@@ -28,6 +28,7 @@ const REPLACED_DIR_NAME := "replaced"
 ## Pre-channel-switch builds parked the old target at `<target>.old`; still
 ## swept by cleanup_leftovers().
 const OLD_SUFFIX := ".old"
+const TRANSLOCATION_DIR := "AppTranslocation/"
 const STAGE_DOWNLOADING := "downloading"
 const STAGE_INSTALLING := "installing"
 const EXEC_PERMISSIONS := FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER \
@@ -62,15 +63,53 @@ static func can_self_update() -> bool:
 
 ## What gets replaced. Windows/Linux: the exe itself (PCK is embedded).
 ## macOS: the whole .app bundle (exe lives at X.app/Contents/MacOS/<exe>).
-static func install_target(exe_path: String = OS.get_executable_path(), os_name: String = OS.get_name()) -> Dictionary:
+## A Gatekeeper-translocated bundle resolves to its original location;
+## `mount_table` is `mount` output (read lazily when empty).
+static func install_target(exe_path: String = OS.get_executable_path(), os_name: String = OS.get_name(), mount_table: String = "") -> Dictionary:
 	if exe_path.is_empty():
 		return {}
 	if os_name == "macOS":
 		var bundle := exe_path.get_base_dir().get_base_dir().get_base_dir()
 		if not bundle.ends_with(".app"):
 			return {}
+		if bundle.contains(TRANSLOCATION_DIR):
+			if mount_table.is_empty():
+				mount_table = _read_mount_table()
+			bundle = translocated_original(bundle, mount_table)
+			if bundle.is_empty():
+				return {}
 		return {"kind": "bundle", "path": bundle, "dir": bundle.get_base_dir()}
 	return {"kind": "file", "path": exe_path, "dir": exe_path.get_base_dir()}
+
+
+## macOS runs a quarantined app opened from where it was unzipped (e.g.
+## ~/Downloads) from a read-only nullfs mount at
+## `$TMPDIR/AppTranslocation/<UUID>/d/X.app`, so the install dir is never
+## writable there. `mount` lists `<original X.app> on <.../AppTranslocation/<UUID>>`;
+## match on the `AppTranslocation/<UUID>` segment (the exe path may carry a
+## /private prefix the mount line lacks, or vice versa). Returns "" when
+## no line matches.
+static func translocated_original(bundle: String, mount_table: String) -> String:
+	var at := bundle.find(TRANSLOCATION_DIR)
+	if at == -1:
+		return ""
+	var key := TRANSLOCATION_DIR + bundle.substr(at + TRANSLOCATION_DIR.length()).get_slice("/", 0)
+	for line in mount_table.split("\n", false):
+		var on_at := line.find(" on /")
+		if on_at == -1:
+			continue
+		var mount_point := line.substr(on_at + 4).get_slice(" (", 0)
+		if mount_point.ends_with(key):
+			var original := line.substr(0, on_at)
+			return original if original.ends_with(".app") else ""
+	return ""
+
+
+static func _read_mount_table() -> String:
+	var out: Array = []
+	if OS.execute("/sbin/mount", [], out) != 0 or out.is_empty():
+		return ""
+	return String(out[0])
 
 
 static func is_dir_writable(dir_path: String) -> bool:

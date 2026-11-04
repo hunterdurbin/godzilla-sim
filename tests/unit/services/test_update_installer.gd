@@ -45,6 +45,31 @@ func test_install_target_mac_outside_bundle_is_unsupported() -> void:
 	assert_dict(UpdateInstaller.install_target("/usr/local/bin/sim", "macOS")).is_empty()
 
 
+const TRANSLOCATED_EXE := "/private/var/folders/14/xyz/T/AppTranslocation/067459A3-87CD/d/sim copy.app/Contents/MacOS/Unofficial Godzilla Sim"
+const MOUNT_TABLE := """/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
+/Users/x/Downloads/Godot.app on /private/var/folders/14/xyz/T/AppTranslocation/21F22D14-DD29 (nullfs, local, nodev, nosuid, read-only, nobrowse, mounted by x)
+/Users/x/Downloads/sim copy.app on /private/var/folders/14/xyz/T/AppTranslocation/067459A3-87CD (nullfs, local, nodev, nosuid, read-only, nobrowse, mounted by x)
+"""
+
+
+func test_install_target_mac_translocated_resolves_original_bundle() -> void:
+	var t := UpdateInstaller.install_target(TRANSLOCATED_EXE, "macOS", MOUNT_TABLE)
+	assert_str(t.get("kind", "")).is_equal("bundle")
+	assert_str(t.get("path", "")).is_equal("/Users/x/Downloads/sim copy.app")
+	assert_str(t.get("dir", "")).is_equal("/Users/x/Downloads")
+
+
+func test_install_target_mac_translocated_tolerates_private_prefix_mismatch() -> void:
+	var exe := TRANSLOCATED_EXE.trim_prefix("/private")
+	var t := UpdateInstaller.install_target(exe, "macOS", MOUNT_TABLE)
+	assert_str(t.get("path", "")).is_equal("/Users/x/Downloads/sim copy.app")
+
+
+func test_install_target_mac_translocated_without_mount_entry_is_unsupported() -> void:
+	var table := "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)\n"
+	assert_dict(UpdateInstaller.install_target(TRANSLOCATED_EXE, "macOS", table)).is_empty()
+
+
 func test_install_target_windows_is_the_exe() -> void:
 	var t := UpdateInstaller.install_target("C:/Games/sim/sim.exe", "Windows")
 	assert_str(t.get("kind", "")).is_equal("file")
