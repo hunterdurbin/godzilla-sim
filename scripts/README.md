@@ -60,5 +60,7 @@ same reason (`_unhandled_input`/`_input` + `_process` injection).
 3. All gameplay notifications ride the **GameEvents bus**
    (`core/game_events.gd`); UI/sync/sfx subscribe — engine never calls them.
 4. All 47 `@rpc`s live in `session/multiplayer_sync.gd` — the single network
-   surface. RPC-facing board methods are duck-typed across three boards
+   surface. It hands what it receives to typed board ports (`ClientBoard`
+   for a client, `HostBoard` for the host), each implemented by GameBoard,
+   the harness stub and the dedicated server's HeadlessBoard
    (see [session/README.md](session/README.md)).

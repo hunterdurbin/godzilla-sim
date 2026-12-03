@@ -276,8 +276,11 @@ var _leave_dialog: ConfirmationDialog = null
 var _action_pending: bool = false
 
 
-# First-player choice state
-var _first_player_id: int = 0 # Which player went first (for * indicator)
+# Which player went first (the turn tracker's * indicator, saves, stats).
+# Owned by GameSession (forwarding property for the board's modules).
+var _first_player_id: int:
+	get: return _session.first_player_id
+	set(v): _session.first_player_id = v
 
 # Rematch state — owned by EndGameController (forwarding properties for the
 # board-side rematch reset and the reconnect cluster during extraction)
@@ -317,10 +320,6 @@ var _pending_interaction: Dictionary:
 var _reconnect_overlay: ColorRect:
 	get: return _reconnect.overlay
 
-# Stats time tracking
-var _player_elapsed_ms: Array[int] = [0, 0]
-var _turn_start_time_ms: int = 0
-var _game_start_time_ms: int = 0
 var _stats_uploaded: bool:
 	get: return _end_game.stats_uploaded
 	set(v): _end_game.stats_uploaded = v
@@ -329,14 +328,6 @@ var _stats_uploaded: bool:
 
 # Monster rank-up selection state
 
-
-# Turn tracker sub-phase index
-# Owned by TurnTrackerModule (forwarding property — MultiplayerSync reads it
-# while serializing, several board paths still write it)
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _current_sub_phase: int:
-	get: return _tracker.current_sub_phase
-	set(v): _tracker.current_sub_phase = v
 
 # Turn tracker transition queue (delays between phase changes)
 
@@ -408,9 +399,11 @@ func _ready() -> void:
 	# Make turn tracker labels clickable to toggle auto settings
 	_tracker.setup_settings_toggles()
 
-	# Client prompt display: MultiplayerSync decodes the host's prompt RPCs
-	# and calls this port.
+	# MultiplayerSync decodes the RPCs this board receives and calls these
+	# ports: the client-bound ones (prompts, state, lifecycle) and the
+	# host-bound ones (the client's choices, concede, rematch, chat).
 	_sync.client_board = GameBoardClientPort.new(self)
+	_sync.host_board = GameBoardHostPort.new(self)
 
 	# Effect prompt router: hooks + per-prompt handlers must be registered
 	# BEFORE the session starts so the router binds them on session_started.
@@ -801,23 +794,6 @@ func _apply_gradients_and_sync() -> void:
 	_sync_boards()
 
 
-# First-player RPC shims — bodies live on FirstPlayerUI
-func _rpc_first_player_waiting() -> void:
-	_first_player.rpc_waiting()
-
-
-func _rpc_first_player_choice_requested() -> void:
-	_first_player.rpc_choice_requested()
-
-
-func _rpc_first_player_choice_resolved(chosen_id: int) -> void:
-	_first_player.rpc_choice_resolved(chosen_id)
-
-
-func _rpc_cleanup_first_player() -> void:
-	_first_player.rpc_cleanup()
-
-
 func _arrange_for_local_player() -> void:
 	_layout._arrange_for_local_player()
 
@@ -923,14 +899,7 @@ func _on_turn_started(player_id: int) -> void:
 	# Don't broadcast here — current_phase is still END from the previous turn.
 	# The subsequent phase_started(START) signal handles the broadcast with correct state.
 
-	# Stats: accumulate previous player's think time and start new timer
-	var now := Time.get_ticks_msec()
-	if _game_start_time_ms == 0:
-		_game_start_time_ms = now
-	elif _turn_start_time_ms > 0:
-		var prev_player := 1 - player_id
-		_player_elapsed_ms[prev_player] += now - _turn_start_time_ms
-	_turn_start_time_ms = now
+	_session.match_clock.turn_started(player_id, Time.get_ticks_msec())
 
 
 func _on_awaiting_action(valid_actions: Array) -> void:
@@ -1179,10 +1148,6 @@ func _on_concede_pressed() -> void:
 	_sys_menu._on_concede_pressed()
 
 
-func _rpc_concede() -> void:
-	_end_game.rpc_concede()
-
-
 func _on_main_menu_pressed() -> void:
 	_sys_menu._on_main_menu_pressed()
 
@@ -1233,9 +1198,7 @@ func _execute_rematch() -> void:
 	_opponent_hand_expanded = false
 	_sync.reset_for_rematch()
 	_client_gradients_applied = false
-	_player_elapsed_ms = [0, 0]
-	_turn_start_time_ms = 0
-	_game_start_time_ms = 0
+	_session.match_clock.reset()
 	_stats_uploaded = false
 
 	# 5. Restore action panel and hide overlays
@@ -1362,25 +1325,6 @@ func _setup_rematch_deck_select() -> void:
 
 func _populate_rematch_deck_select() -> void:
 	_end_game.populate_rematch_deck_select()
-
-
-# --- Rematch RPCs ---
-
-## Rematch RPC shims — bodies live on EndGameController
-func _rpc_rematch_requested() -> void:
-	_end_game.rpc_rematch_requested()
-
-
-func _rpc_rematch_with_deck(payload_json: String) -> void:
-	_end_game.rpc_rematch_with_deck(payload_json)
-
-
-func _rpc_execute_rematch() -> void:
-	_end_game.rpc_execute_rematch()
-
-
-func _rpc_rematch_declined() -> void:
-	_end_game.rpc_rematch_declined()
 
 
 # --- Button handlers ---
@@ -2104,12 +2048,6 @@ func _flush_broadcast() -> void:
 
 # --- Hooks called by MultiplayerSync while applying received state ---
 
-## Append a broadcast log entry (token Dictionary or legacy String) to the
-## local log view.
-func _append_log_entry(entry) -> void:
-	_log_chat.append_remote_entry(entry)
-
-
 ## Apply monster color gradients from the client-side state cache (first
 ## state receive on the client).
 func _apply_client_monster_gradients() -> void:
@@ -2120,21 +2058,16 @@ func _apply_client_monster_gradients() -> void:
 
 
 ## Sync player names from host (disambiguate from client's perspective).
-func _apply_remote_player_names(host_names: Array) -> void:
-	if host_names.size() != 2:
-		return
-	var canonical: Array[String] = []
-	for i in range(2):
-		canonical.append(str(host_names[i]))
-	GameLog.player_names = GameLog.disambiguate(canonical, local_player_id)
+func _apply_remote_player_names(host_names: Array[String]) -> void:
+	GameLog.player_names = GameLog.disambiguate(host_names, local_player_id)
 	for i in range(2):
 		if i < _turn_tracker_headers.size():
 			_turn_tracker_headers[i].text = GameLog.player_name(i)
 
 
-## Host -> Client: valid actions and playable indices
-func _rpc_receive_action_context(actions_json: String, playable_json: String) -> void:
-	RpcLogger.log_receive("receive_action_context", actions_json.length() + playable_json.length())
+## Host -> Client: valid actions and playable data (decoded by MultiplayerSync;
+## `playable.valid_actions` feeds the _on_cancel_pressed path).
+func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 	_action_pending = false
 	# Clean up any stale discard/selection state before enabling action buttons
 	if _discard_selecting:
@@ -2142,28 +2075,8 @@ func _rpc_receive_action_context(actions_json: String, playable_json: String) ->
 	_clear_card_highlight()
 	_cancel_selection()
 
-	var actions: Array = JSON.parse_string(actions_json)
-	_client_playable = JSON.parse_string(playable_json)
-	# Store valid_actions in playable for _on_cancel_pressed path
-	_client_playable["valid_actions"] = actions
-	# Convert float arrays to int arrays
-	for key in _client_playable:
-		if _client_playable[key] is Array:
-			var arr: Array = _client_playable[key]
-			for j in range(arr.size()):
-				if arr[j] is float:
-					arr[j] = int(arr[j])
+	_client_playable = playable
 	_update_action_buttons(actions)
-
-
-## Host -> Client: log message (legacy raw-string path; kept for compatibility)
-func _rpc_receive_log(text: String) -> void:
-	_log_chat.receive_log(text)
-
-
-## Any peer -> Any peer: chat message
-func _rpc_receive_chat(sender_player_id: int, text: String) -> void:
-	_log_chat.receive_chat(sender_player_id, text)
 
 
 # --- Client prompt display (called by GameBoardClientPort; MultiplayerSync
@@ -2241,31 +2154,13 @@ func _play_action_required_if_off_turn() -> void:
 
 
 ## Host UI refresh after a remote player's name landed in game_state
-## (called from MultiplayerSync._rpc_send_player_name).
+## (GameBoardHostPort.player_names_changed).
 func _on_player_names_updated() -> void:
 	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, local_player_id)
 	# Update host UI (disambiguation may affect both labels)
 	for i in range(2):
 		if i < _turn_tracker_headers.size():
 			_turn_tracker_headers[i].text = GameLog.player_name(i)
-
-
-## Host -> Client: a pending play was cancelled (cost declined / invasion
-## aborted) — restore the card this client dragged onto a zone to its hand.
-func _rpc_play_cancelled(player_id: int) -> void:
-	RpcLogger.log_receive("play_cancelled", 4)
-	if NetworkManager.is_host():
-		return
-	_restore_cancelled_play(player_id)
-
-
-## Host -> Client: game over
-func _rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
-	_end_game.rpc_receive_game_ended(winner_id, reason_key)
-
-
-func _rpc_receive_replay(compressed: PackedByteArray) -> void:
-	_end_game.rpc_receive_replay(compressed)
 
 
 # --- Multiplayer: State deserialization (client) ---

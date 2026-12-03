@@ -137,22 +137,17 @@ func _on_chosen(go_first: bool) -> void:
 		result = chosen_id
 
 
-# --- RPC bodies (MultiplayerSync forwards here via the board shims) ---
+# --- RPC bodies (MultiplayerSync gates the direction; the board's ClientBoard /
+# HostBoard adapters call these) ---
 
 ## Host -> Client: tell the client to wait while the host chooses
 func rpc_waiting() -> void:
-	RpcLogger.log_receive("first_player_waiting", 0)
-	if NetworkManager.is_host():
-		return
 	choosing = true
 	_show_waiting()
 
 
 ## Host -> Client: ask the client to choose first/second
 func rpc_choice_requested() -> void:
-	RpcLogger.log_receive("first_player_choice_requested", 0)
-	if NetworkManager.is_host():
-		return
 	choosing = true
 	chooser_id = _board.local_player_id
 	_show_choice()
@@ -160,16 +155,10 @@ func rpc_choice_requested() -> void:
 
 ## Client -> Host: resolve the first-player choice
 func rpc_choice_resolved(chosen_id: int) -> void:
-	RpcLogger.log_receive("first_player_choice_resolved", 4)
-	if not NetworkManager.is_host():
-		return
 	result = chosen_id
 
 
 ## Host -> Client: tell waiting client to restore action panel after coin flip
 func rpc_cleanup() -> void:
-	RpcLogger.log_receive("cleanup_first_player", 0)
-	if NetworkManager.is_host():
-		return
 	choosing = false
 	_cleanup_ui()

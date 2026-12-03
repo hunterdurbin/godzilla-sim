@@ -46,6 +46,7 @@ use stub/headless boards) — only a headful run catches these.
 2. Wire it in GameBoard.tscn under the module container node.
 3. Read board state via forwarded fields (add a forwarding property on
    game_board.gd if missing); never duplicate state.
-4. If the session layer must call it, add a **thin delegate on
-   game_board.gd** instead of exposing the module — the stub/headless boards
-   must stay in lockstep (see `scripts/session/README.md`).
+4. If it handles a received RPC, add a typed method on the `ClientBoard` /
+   `HostBoard` port and forward to the module from `GameBoardClientPort` /
+   `GameBoardHostPort` — the harness stub and HeadlessBoard adapters stay in
+   lockstep (see `scripts/session/README.md`).

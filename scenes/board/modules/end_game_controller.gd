@@ -92,7 +92,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 		_board._sync._rpc_receive_game_ended.rpc(winner_id, reason_key)
 	# Save replay (host)
 	if _session.replay_recorder:
-		_session.replay_recorder.finish(winner_id, reason_key, _board._first_player_id)
+		_session.replay_recorder.finish(winner_id, reason_key, _session.first_player_id)
 		_session.replay_recorder.save()
 		# Send replay to client so they get a complete copy
 		if _board.is_multiplayer_game and NetworkManager.is_host():
@@ -116,14 +116,11 @@ func on_concede_pressed() -> void:
 		_session.turn_manager._on_game_over(winner_id, GameLog.concede_reason_key(loser_id))
 
 
-func rpc_concede() -> void:
-	RpcLogger.log_receive("concede", 0)
-	if not NetworkManager.is_host() or not _session.turn_manager:
+## Host: the client in seat `loser_id` conceded (GameBoardHostPort).
+func rpc_concede(loser_id: int) -> void:
+	if not _session.turn_manager:
 		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	var loser_id := 1 if sender_id != 1 else 0
-	var winner_id := 1 - loser_id
-	_session.turn_manager._on_game_over(winner_id, GameLog.concede_reason_key(loser_id))
+	_session.turn_manager._on_game_over(1 - loser_id, GameLog.concede_reason_key(loser_id))
 
 
 # --- Rematch deck select ---
@@ -227,7 +224,6 @@ func on_rematch_pressed() -> void:
 
 ## Peer -> Peer: signal that this player wants a rematch
 func rpc_rematch_requested() -> void:
-	RpcLogger.log_receive("rematch_requested", 0)
 	opponent_rematch_requested = true
 	_board._on_log_message(GameLog.opponent_wants_rematch(false))
 
@@ -237,14 +233,9 @@ func rpc_rematch_requested() -> void:
 		_board._sync._rpc_execute_rematch.rpc()
 
 
-## Peer -> Peer: rematch request with a changed deck
-func rpc_rematch_with_deck(payload_json: String) -> void:
-	RpcLogger.log_receive("rematch_with_deck", payload_json.length())
-	var json := JSON.new()
-	if json.parse(payload_json) != OK:
-		push_warning("[Rematch] Failed to parse deck payload")
-		return
-	var payload: Dictionary = json.data
+## Peer -> Peer: the player in seat `sender_pid` asks for a rematch with a
+## changed deck ({deck_name, monster, main}).
+func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
 	var deck_name: String = payload.get("deck_name", "")
 	var monster_entries: Array = payload.get("monster", [])
 	var main_entries: Array = payload.get("main", [])
@@ -253,17 +244,6 @@ func rpc_rematch_with_deck(payload_json: String) -> void:
 	var errors := GameModeValidator.validate(NetworkManager.game_mode, monster_entries, main_entries)
 	if not errors.is_empty():
 		push_warning("[Rematch] Opponent's deck is invalid for mode '%s': %s" % [NetworkManager.game_mode, str(errors)])
-		return
-
-	# Determine sender's player_id from RPC sender peer
-	var sender_peer := multiplayer.get_remote_sender_id()
-	var sender_pid: int = -1
-	for peer_id in NetworkManager.peer_player_map:
-		if peer_id == sender_peer:
-			sender_pid = NetworkManager.peer_player_map[peer_id]
-			break
-	if sender_pid == -1:
-		push_warning("[Rematch] Could not determine sender player_id")
 		return
 
 	DecklistManager.set_player_deck_from_entries(sender_pid, deck_name, monster_entries, main_entries)
@@ -278,15 +258,11 @@ func rpc_rematch_with_deck(payload_json: String) -> void:
 
 ## Host -> Client: instruct client to execute the rematch reset
 func rpc_execute_rematch() -> void:
-	RpcLogger.log_receive("execute_rematch", 0)
-	if NetworkManager.is_host():
-		return
 	_board._execute_rematch()
 
 
 ## Peer -> Peer: opponent declined rematch (chose Main Menu)
 func rpc_rematch_declined() -> void:
-	RpcLogger.log_receive("rematch_declined", 0)
 	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
 	if win_label:
 		win_label.text = win_label.text + "\nOpponent returned to menu."
@@ -297,7 +273,6 @@ func rpc_rematch_declined() -> void:
 # --- Client-side game end + replay receive ---
 
 func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
-	RpcLogger.log_receive("receive_game_ended", 4 + reason_key.length())
 	SfxManager.play("game_win" if winner_id == _board.local_player_id else "game_lose")
 	_board._action_pending = false
 	_board._game_ended_by_disconnect = false
@@ -315,7 +290,6 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 
 
 func rpc_receive_replay(compressed: PackedByteArray) -> void:
-	RpcLogger.log_receive("receive_replay", compressed.size())
 	var json_bytes := compressed.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
 	if json_bytes.is_empty():
 		push_warning("[Replay] Failed to decompress replay data")
@@ -377,23 +351,18 @@ func upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
 					"monster_deck": dl.get("monster_deck", []),
 					"main_entries": dl.get("main_entries", []),
 				}
-		# Use host-synced elapsed times
-		_board._player_elapsed_ms = _session.client_stats_elapsed_ms.duplicate()
-		_board._game_start_time_ms = _session.client_stats_game_start_ms
-		_board._turn_start_time_ms = _session.client_stats_turn_start_ms
 
-	# Finalize active player's elapsed time
-	if _board._turn_start_time_ms > 0:
-		var now := Time.get_ticks_msec()
-		var active_pid: int = gs.current_player_id
-		_board._player_elapsed_ms[active_pid] += now - _board._turn_start_time_ms
-	var total_elapsed: int = Time.get_ticks_msec() - _board._game_start_time_ms if _board._game_start_time_ms > 0 else 0
+	# Finalize the active player's think time (a client's clock holds the
+	# host's broadcast numbers).
+	var clock: MatchClock = _session.match_clock
+	var now := Time.get_ticks_msec()
+	clock.close_turn(gs.current_player_id, now)
 	StatsUploader.upload_game_result(
 		gs,
 		winner_id,
 		reason,
-		_board._first_player_id,
-		_board._player_elapsed_ms,
-		total_elapsed,
+		_session.first_player_id,
+		clock.elapsed_ms,
+		clock.total_ms(now),
 		is_disconnect,
 	)

@@ -1,33 +1,28 @@
 extends Node
 
-## Minimal client-side `_board` surface for headless protocol tests against
-## the dedicated server. Pairs with the REAL GameSession + MultiplayerSync
-## chain (node must be named "GameBoard" so the server's branch-relative RPC
-## paths resolve). UI hooks are no-ops; prompts surface as signals (with the
-## ClientBoard port's typed arguments) so a test driver can answer them.
+## Minimal client board for headless protocol tests against the dedicated
+## server. Pairs with the REAL GameSession + MultiplayerSync chain (node must
+## be named "GameBoard" so the server's branch-relative RPC paths resolve).
+## Its ClientBoard adapter turns prompts and lifecycle events into signals
+## (with the port's typed arguments) so a test driver can answer them; it is
+## never a host, so MultiplayerSync keeps the no-op HostBoard.
 
-signal action_context_received(actions: Array, playable: Dictionary)
+# Emitted by the inner Port, not this class.
+@warning_ignore_start("unused_signal")
+signal action_context_received(actions: Array[int], playable: Dictionary)
 signal prompt_received(kind: String, args: Array)
 signal state_applied
 signal match_ended(winner_id: int, reason_key: String)
 signal rematch_executed
+@warning_ignore_restore("unused_signal")
 
-var is_multiplayer_game: bool = true
-var is_bot_game: bool = false
+# The one `_board` field MultiplayerSync and EffectUIRouter read.
 var local_player_id: int = -1
-# Polymorphic `_board` fields written by MultiplayerSync, not read locally.
-@warning_ignore_start("unused_private_class_variable")
-var _first_player_id: int = 0
-var _current_sub_phase: int = 0
-var _client_playable: Dictionary = {}
-var _player_elapsed_ms: Array[int] = [0, 0]
-var _game_start_time_ms: int = 0
-var _turn_start_time_ms: int = 0
-@warning_ignore_restore("unused_private_class_variable")
 
 
 ## The stub's ClientBoard adapter: every decoded prompt becomes
-## prompt_received(kind, typed args).
+## prompt_received(kind, typed args); the lifecycle events a driver needs get
+## their own signals.
 class Port extends ClientBoard:
 	var _board: Node
 
@@ -73,51 +68,25 @@ class Port extends ClientBoard:
 	func show_confirmation(prompt: String, setting: String) -> void:
 		_emit("confirmation", [prompt, setting])
 
+	func receive_action_context(actions: Array[int], playable: Dictionary) -> void:
+		_board.action_context_received.emit(actions, playable)
+
+	func apply_state(_current_player_id: int, _phase: CardEnums.GamePhase, _sub_phase: int) -> void:
+		_board.state_applied.emit()
+
+	func first_player_waiting() -> void:
+		_emit("first_player_waiting", [])
+
+	func first_player_choice_requested() -> void:
+		_emit("first_player_choice", [])
+
+	func game_ended(winner_id: int, reason_key: String) -> void:
+		_board.match_ended.emit(winner_id, reason_key)
+
+	func rematch_executed() -> void:
+		_board.rematch_executed.emit()
+
 
 func _ready() -> void:
 	var sync: MultiplayerSync = get_node("GameSession/MultiplayerSync")
 	sync.client_board = Port.new(self)
-
-
-# --- Client receive-path hooks (no UI) ---
-
-func _append_log_entry(_entry) -> void: pass
-func _apply_remote_player_names(_names) -> void: pass
-func _update_turn_tracker(_pid: int, _phase, _sub: int) -> void: pass
-func _sync_boards() -> void: state_applied.emit()
-func _update_hand_visibility(_pid: int) -> void: pass
-func _apply_client_monster_gradients() -> void: pass
-
-
-# --- RPC forward targets ---
-
-func _rpc_receive_action_context(actions_json: String, playable_json: String) -> void:
-	action_context_received.emit(JSON.parse_string(actions_json), JSON.parse_string(playable_json))
-
-
-func _rpc_first_player_waiting() -> void:
-	prompt_received.emit("first_player_waiting", [])
-
-
-func _rpc_first_player_choice_requested() -> void:
-	prompt_received.emit("first_player_choice", [])
-
-
-func _rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
-	match_ended.emit(winner_id, reason_key)
-
-
-func _rpc_first_player_choice_resolved(_id: int) -> void: pass
-func _rpc_cleanup_first_player() -> void: pass
-func _rpc_receive_log(_text: String) -> void: pass
-func _rpc_receive_chat(_pid: int, _text: String) -> void: pass
-func _rpc_receive_replay(_bytes: PackedByteArray) -> void: pass
-func _rpc_concede() -> void: pass
-func _rpc_rematch_requested() -> void: pass
-func _rpc_rematch_with_deck(_p: String) -> void: pass
-func _rpc_rematch_declined() -> void: pass
-
-
-func _rpc_execute_rematch() -> void:
-	rematch_executed.emit()
-func _on_awaiting_action(_valid_actions: Array) -> void: pass

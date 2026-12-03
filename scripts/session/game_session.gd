@@ -55,10 +55,14 @@ var client_hand_power_mods: Array = [[], []]
 var client_monster_cp_mods: Array = [0, 0]
 var client_modifier_breakdowns: Dictionary = {} # ModifierBreakdown.build_all shape
 var client_gradients_applied: bool = false
+
+# Match facts both peers know (hunterdurbin/godzilla-sim-issue-tracker#44
+# rows 4-5). The host's board writes them; a client reads the host's values
+# from each state broadcast.
+var first_player_id: int = 0
+var match_clock: MatchClock = MatchClock.new()
+
 # Client-side stats snapshot (synced from host for disconnect reporting)
-var client_stats_elapsed_ms: Array[int] = [0, 0]
-var client_stats_game_start_ms: int = 0
-var client_stats_turn_start_ms: int = 0
 var client_stats_opponent_hand: Array = []
 var client_stats_deck_names: Array[String] = ["", ""]
 var client_stats_decklists: Array = [null, null]

@@ -6,7 +6,7 @@ Deeper architecture doc: [docs/game-board-architecture.md](../../docs/game-board
 
 | Piece | Role |
 |---|---|
-| `GameBoard.tscn` / `game_board.gd` | Root scene for a match. Hosts a `GameSession` child (with `MultiplayerSync` + `EffectUIRouter` — contract validated by `scripts/tools/check_designer_contract.gd`), both PlayerBoards, action buttons, log/chat. Implements the `_board` duck-typed contract the session layer calls (see `scripts/session/README.md`) |
+| `GameBoard.tscn` / `game_board.gd` | Root scene for a match. Hosts a `GameSession` child (with `MultiplayerSync` + `EffectUIRouter` — contract validated by `scripts/tools/check_designer_contract.gd`), both PlayerBoards, action buttons, log/chat. Receives RPCs through its `ClientBoard` / `HostBoard` adapters (`game_board_client_port.gd`, `game_board_host_port.gd`; see `scripts/session/README.md`) |
 | `PlayerBoard.tscn` / `player_board.gd` | One player's playmat. Flat `LayoutContainer` whose children (Strategy1–3, RageBg/RageDisplay, CPDisplay, Zone1–8, Deck/Monster/DiscardInfo) are placed by fractional anchors matching the zones.svg layout; `zone_slots` 0-indexed via name lookup. `_update_layout()` sizes LayoutContainer at runtime (aspect-fit 1728:1008 + vertical crop of the SVG's empty band). P2 mirrors via `_apply_mirror()` flipping per-node anchors on both axes |
 | `hud/` | Small bound widgets: phase/turn labels, rage/threat displays, deck/discard counters, hand sort |
 | `overlays/` | Modal card UIs: zoom, select, deck search/arrange, discard/monster-deck/zone-stack viewers (three viewers share `card_grid_viewer.gd`), minimize chip, banners/toasts |
@@ -15,13 +15,10 @@ Deeper architecture doc: [docs/game-board-architecture.md](../../docs/game-board
 ## Extraction idiom (how game_board.gd sheds weight)
 
 State forwards into GameSession via forwarding properties; modules find the
-board through the named "GameBoard" subtree and read `_board._x` fields
-(fields need `@warning_ignore("unused_private_class_variable")` on the
-polymorphic implementations). **Methods the session layer calls stay on
-game_board.gd as thin delegates** — the same surface must exist on
-`tests/harness/stub_client_board.gd` and `scripts/server/headless_board.gd`
-(prompt RPCs go through the `ClientBoard` port instead — see
-`scripts/session/README.md`).
+board through the named "GameBoard" subtree and read `_board._x` fields.
+The session layer never calls the board's methods: received RPCs reach it
+through `GameBoardClientPort` / `GameBoardHostPort`, which forward to the
+board and its modules (see `scripts/session/README.md`).
 
 ## Editor WYSIWYG (@tool preview)
 
