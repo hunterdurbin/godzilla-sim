@@ -67,7 +67,8 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
   `real_cards.gd` `Real.instance(id)` for effect tests — never raw CardData
   templates). Smoke suite fails if `trigger_map.gd` is stale.
 - Multiplayer harness: `./tests/harness/run_harness.sh 3 <godot>` — greps
-  DESYNC / SCRIPT ERROR. Run after touching session/server/board RPC surface.
+  DESYNC / SCRIPT ERROR. Run after touching session/server/board RPC surface;
+  headful multiplayer board UI: `./tests/harness/run_pilot.sh 1 <godot>`.
 - Bot sim diff vs a base ref: `./tests/sim/run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2]`
   — seed-matched `[SimResult]` diff + KAIJU `plan DIVERGED` counts
   (`tests/sim/README.md`). Changed cards or rules → pick decks that run
