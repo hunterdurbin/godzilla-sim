@@ -5,10 +5,10 @@ extends ClientBoard
 ## board's `_show_remote_*` handler (overlays, selection modes, sounds).
 ## Installed on MultiplayerSync.client_board in GameBoard._ready.
 
-var _board: Node
+var _board: GameBoard
 
 
-func _init(board: Node) -> void:
+func _init(board: GameBoard) -> void:
 	_board = board
 
 

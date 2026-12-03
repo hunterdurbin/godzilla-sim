@@ -20,6 +20,12 @@ class RecordingPort extends ClientBoard:
 	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> void:
 		calls.append(["deck_search", matching, all_cards, prompt, allow_skip])
 
+	func show_deck_arrange(cards: Array[Dictionary], prompt: String) -> void:
+		calls.append(["deck_arrange", cards, prompt])
+
+	func show_card_select(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> void:
+		calls.append(["card_select", matching, all_cards, prompt, min_count, max_count])
+
 	func show_cards_revealed(cards: Array[Dictionary], title: String) -> void:
 		calls.append(["cards_revealed", cards, title])
 
@@ -135,10 +141,27 @@ func test_effect_stack_rows_restore_ints_and_drop_empty_rows() -> void:
 	assert_dict(rows[0]["location"]).is_equal({"player_id": 1, "index": 4})
 
 
+## Sends one of each prompt RPC the host must drop (deck search / arrange /
+## card select used to reach GameBoard on the host too).
+func _send_prompt_rpcs() -> void:
+	var ids := '["%s"]' % CARD_ID
+	_sync._rpc_deck_search_requested(ids, ids, "Search", true)
+	_sync._rpc_deck_arrange_requested(ids, "Arrange")
+	_sync._rpc_card_select_requested(ids, ids, "Select", 1, 1)
+	_sync._rpc_zone_target_requested(1, "[2]", "Pick", true, "", "")
+	_sync._rpc_effect_card_highlighted(1, "A-1")
+
+
+func test_client_shows_each_prompt_rpc() -> void:
+	_send_prompt_rpcs()
+
+	var kinds: Array = _port.calls.map(func(rec: Array) -> String: return rec[0])
+	assert_array(kinds).contains_exactly(["deck_search", "deck_arrange", "card_select", "zone_target", "card_highlight"])
+
+
 func test_host_ignores_prompt_rpcs() -> void:
 	_sync.net = HostNet.new()
 
-	_sync._rpc_zone_target_requested(1, "[2]", "Pick", true, "", "")
-	_sync._rpc_effect_card_highlighted(1, "A-1")
+	_send_prompt_rpcs()
 
 	assert_array(_port.calls).is_empty()
