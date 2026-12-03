@@ -167,6 +167,19 @@ func test_label_mods_show_each_players_coming_counter() -> void:
 	for v in mods["strategy_cp"][1]:
 		badge_sum += int(v)
 	assert_int(badge_sum - 6000).is_equal(mods["cp"][1])
+	# The cheap single-number form agrees with the full labels.
+	for pid in 2:
+		assert_int(ModifierBreakdown.threat_label_mod(q, pid)).is_equal(mods["threat"][pid])
+
+
+func test_threat_label_mod_reads_the_opponents_counter() -> void:
+	# EBP01-042-style threat modifiers are turn-gated; the label shows the
+	# threat the opponent's counter will face. A plain state: zero both ways.
+	var state := _restricted_state()
+	var q := _queries(state)
+	assert_int(ModifierBreakdown.threat_label_mod(null, 0)).is_equal(0)
+	assert_int(ModifierBreakdown.threat_label_mod(q, 0)).is_equal(
+			int(RulesEngine.counter_numbers(q, state.players[1], state.players[0])["effect_threat"]))
 
 
 # --- Shin threat surplus ---
@@ -212,3 +225,28 @@ func test_bot_cannot_counter_a_prevented_counter() -> void:
 	var bot := _bot(state)
 	assert_bool(bot.get_cp_gap() <= 0).is_true()
 	assert_bool(bot.can_counter_opponent()).is_false()
+	# CP-investment heuristics ask "ahead on CP?", prevention aside.
+	assert_bool(bot.is_ahead_on_cp()).is_true()
+
+
+# --- EffectContext turn and phase ---
+
+
+func test_context_reads_the_live_turn_and_phase_when_asked() -> void:
+	# A standby entry keeps its context until it resolves: a context built in
+	# MAIN on P0's turn must report the phase and turn it is read in.
+	var state := States.make_state()
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	var ctx := EffectContext.create(state, 0, state.players[0].current_monster, handler)
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.current_player_id = 1
+	assert_int(ctx.phase).is_equal(CardEnums.GamePhase.COUNTER)
+	assert_int(ctx.turn_player_id).is_equal(1)
+	assert_bool(ctx.is_own_turn()).is_false()
+	# Under a counter view (EffectQueries sets counter_view_pid on the
+	# contexts it builds inside in_counter_view) it reports that view.
+	state.current_phase = CardEnums.GamePhase.MAIN
+	ctx.counter_view_pid = 0
+	assert_int(ctx.phase).is_equal(CardEnums.GamePhase.COUNTER)
+	assert_int(ctx.turn_player_id).is_equal(0)
+	assert_bool(ctx.is_own_turn()).is_true()

@@ -177,7 +177,7 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 				max_zone = effect.get_bot_max_advance_zone(player, opponent)
 			if max_zone > 0 and player.monster_zone >= max_zone:
 				score -= 100  # Already past cap — no value
-		elif tag == "boosts_cp" and not _bot.can_counter_opponent():
+		elif tag == "boosts_cp" and not _bot.is_ahead_on_cp():
 			score += 15
 
 	# Playstyle multipliers — amplify tags that align with the deck's strategy
@@ -406,7 +406,7 @@ func _score_choice_options(options: Array[String]) -> int:
 		if "increase rage" in opt or "rage by" in opt:
 			if "opponent" not in opt and "reduce" not in opt:
 				score += 15
-				if _bot.can_counter_opponent():
+				if _bot.is_ahead_on_cp():
 					score += 10  # Already ahead on CP, rage builds threat
 
 		# Rage reduction for opponent — good when opponent has high rage,

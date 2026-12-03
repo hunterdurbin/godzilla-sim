@@ -145,7 +145,7 @@ func compute_counter_label_mods() -> Dictionary:
 func threat_label_mod(pid: int) -> int:
 	if not turn_manager or not turn_manager.effect_handler:
 		return 0
-	return ModifierBreakdown.threat_label_mod(turn_manager.effect_handler.queries, turn_manager.game_state.players, pid)
+	return ModifierBreakdown.threat_label_mod(turn_manager.effect_handler.queries, pid)
 
 
 ## Compute the net play-cost modifier for each card in the given player's hand.

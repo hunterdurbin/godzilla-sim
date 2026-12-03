@@ -1536,8 +1536,8 @@ func _collapse_fab_instant() -> void:
 	_mobile._collapse_fab_instant()
 
 
-func _sync_mobile_cp_tray() -> void:
-	_mobile._sync_mobile_cp_tray()
+func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
+	_mobile._sync_mobile_cp_tray(labels)
 
 
 # --- Selection shims: logic lives on SelectionController ---
@@ -1601,10 +1601,12 @@ func _sync_boards() -> void:
 	# to avoid rebuilding the hand and invalidating selected card references
 	var skip_p1 := _discard_selecting and _discard_player_id == 0
 	var skip_p2 := _discard_selecting and _discard_player_id == 1
+	# The counter labels/badges, computed once per sync (the mobile tray reuses them).
+	var labels: Dictionary = {}
 	if turn_manager and turn_manager.game_state:
 		var state := turn_manager.game_state
 		var eh := turn_manager.effect_handler
-		var labels: Dictionary = _session.compute_counter_label_mods()
+		labels = _session.compute_counter_label_mods()
 		var zone_rank_0: Array = eh.queries.get_zone_rank_modifiers(0) if eh else []
 		var zone_rank_1: Array = eh.queries.get_zone_rank_modifiers(1) if eh else []
 		var hand_rank_0: Array = _session.compute_hand_rank_mods(state.players[0]) if eh else []
@@ -1621,21 +1623,26 @@ func _sync_boards() -> void:
 		if player2_board and not skip_p2:
 			player2_board.sync_to_state(_client_players[1], _client_cp_modifiers[1], _client_threat_modifiers[1], _client_zone_cp_mods[1], _client_strategy_cp_mods[1], _client_zone_rank_mods[1], _client_monster_cp_mods[1], _client_hand_rank_mods[1], _client_hand_power_mods[1], _client_variable_bases(1))
 	if _is_mobile_layout:
-		_sync_mobile_cp_tray()
+		_sync_mobile_cp_tray(labels)
 	call_deferred("_position_hands")
 
 
 ## Resolved variable printed bases ("counter power / threat level X") for the
 ## plain-value badges — see PlayerBoard.sync_to_state. Host reads the effect
 ## handler directly; clients derive the same values from the breakdowns
-## already packed into the state broadcast (no extra sync fields).
+## already packed into the state broadcast (no extra sync fields). Both read
+## the board's views (ModifierBreakdown.in_cp_view / in_threat_view), like the
+## modifiers they are paired with.
 func _host_variable_bases(pid: int) -> Dictionary:
 	var eh := turn_manager.effect_handler
 	if not eh:
 		return {}
+	var q: EffectQueries = eh.queries
+	var zone_cp: Array = ModifierBreakdown.in_cp_view(q, pid, func() -> Array: return q.get_zone_cp_breakdown(pid))
+	var threat: Array = ModifierBreakdown.in_threat_view(q, pid, func() -> Array: return q.get_threat_level_breakdown(pid))
 	return {
-		"zone_cp": ModifierBreakdown.variable_zone_bases(eh.queries.get_zone_cp_breakdown(pid)),
-		"threat": ModifierBreakdown.variable_base(eh.queries.get_threat_level_breakdown(pid), "threat_var_base"),
+		"zone_cp": ModifierBreakdown.variable_zone_bases(zone_cp),
+		"threat": ModifierBreakdown.variable_base(threat, "threat_var_base"),
 	}
 
 

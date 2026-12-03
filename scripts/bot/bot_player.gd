@@ -698,8 +698,15 @@ func get_cp_gap() -> int:
 
 func can_counter_opponent() -> bool:
 	## Returns true if the bot's counter power meets the opponent's threat and
-	## no effect prevents the counter.
+	## no effect prevents the counter — whether the counter will happen.
 	return _our_counter_numbers()["lands"]
+
+
+func is_ahead_on_cp() -> bool:
+	## Returns true if the bot's counter power meets the opponent's threat,
+	## prevention aside — for CP-investment heuristics, where a prevented
+	## counter is no reason to build more CP.
+	return get_cp_gap() <= 0
 
 
 func max_counter_power_remaining(include_hand: bool = true) -> int:

@@ -321,8 +321,13 @@ func _monster_cards_in_hand(p: PlayerState) -> int:
 
 ## Sum of effective zone CP, discounting the share contributed by fragile
 ## sources (strategy-zone cards the opponent can destroy) via the
-## modifier_breakdown data.
+## modifier_breakdown data. Read as of pid's coming counter, the view
+## RulesEngine.counter_numbers uses.
 func _defensive_board_cp(q: EffectQueries, pid: int, discount: float) -> float:
+	return q.in_counter_view(pid, func() -> float: return _board_cp_in_view(q, pid, discount))
+
+
+func _board_cp_in_view(q: EffectQueries, pid: int, discount: float) -> float:
 	var total: float = 0.0
 	var breakdown: Array = q.get_zone_cp_breakdown(pid)
 	for zone_idx in range(8):

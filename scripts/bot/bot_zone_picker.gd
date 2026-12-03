@@ -15,8 +15,11 @@ func _init(bot) -> void:
 
 
 func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: PlayerState, card: Dictionary = {}) -> int:
-	# Compute effective value of each zone's existing card (base CP + effect contributions)
-	var cp_modifiers := _bot.effect_handler.queries.get_zone_cp_modifiers(player.player_id)
+	# Compute effective value of each zone's existing card (base CP + effect
+	# contributions), as of the bot's coming counter (RulesEngine.counter_numbers' view).
+	var q: EffectQueries = _bot.effect_handler.queries
+	var cp_modifiers: Array = q.in_counter_view(player.player_id,
+			func() -> Array: return q.get_zone_cp_modifiers(player.player_id))
 	var card_cp: int = card.get("counter_power", 0) if not card.is_empty() else 0
 
 	# Never overwrite a zone card with higher effective CP — would reduce net counter power
@@ -52,8 +55,8 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 					safe_zones.append(z)
 		if not safe_zones.is_empty():
 			valid_zones = safe_zones
-		elif _bot.can_counter_opponent():
-			# All non-crush zones are occupied — crush zones are expendable since bot can counter.
+		elif _bot.is_ahead_on_cp():
+			# All non-crush zones are occupied — crush zones are expendable since bot is ahead on CP.
 			# Prefer furthest crush zone (highest index = closest to zone 8).
 			crush_zones.sort()
 			for i in range(crush_zones.size() - 1, -1, -1):
@@ -346,7 +349,10 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 
 	# Priority 2: destroy the zone with highest total CP (card + adjacent cards)
 	# Adjacent CP acts as tiebreaker — maximizes value for effects that also hit neighbors
-	var cp_modifiers := _bot.effect_handler.queries.get_zone_cp_modifiers(opponent.player_id)
+	# The opponent's zone CP as of their coming counter (counter_numbers' view).
+	var q: EffectQueries = _bot.effect_handler.queries
+	var cp_modifiers: Array = q.in_counter_view(opponent.player_id,
+			func() -> Array: return q.get_zone_cp_modifiers(opponent.player_id))
 	var best_zone: int = valid_zones[0]
 	var best_cp: int = -1
 	var best_adj_cp: int = -1

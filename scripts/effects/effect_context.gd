@@ -10,11 +10,20 @@ var opponent: PlayerState
 var card_data: Dictionary
 var effect_handler: EffectHandler
 var metadata: Dictionary = {}  ## Extra data set at collection time for deferred resolution
-## The turn and phase this context is evaluated in: the live ones, or a
-## counterer's counter phase under EffectQueries.in_counter_view. Card
-## scripts read turn and phase through these, never game_state directly.
-var turn_player_id: int
-var phase: CardEnums.GamePhase
+## Set by EffectQueries for a context built inside in_counter_view: the
+## counterer whose counter phase this context is evaluated in; -1 = live.
+var counter_view_pid: int = -1
+## The turn and phase this context is evaluated in: the counterer's counter
+## phase under a counter view, else the live ones — read when asked, so a
+## context kept until later (a standby entry resolving after its phase
+## ended) sees the turn and phase it resolves in. Card scripts read turn
+## and phase through these, never game_state directly.
+var turn_player_id: int:
+	get:
+		return counter_view_pid if counter_view_pid >= 0 else game_state.current_player_id
+var phase: CardEnums.GamePhase:
+	get:
+		return CardEnums.GamePhase.COUNTER if counter_view_pid >= 0 else game_state.current_phase
 
 
 static func create(
@@ -29,8 +38,6 @@ static func create(
 	ctx.opponent = p_game_state.players[1 - owner_id]
 	ctx.card_data = p_card_data
 	ctx.effect_handler = p_effect_handler
-	ctx.turn_player_id = p_game_state.current_player_id
-	ctx.phase = p_game_state.current_phase
 	return ctx
 
 

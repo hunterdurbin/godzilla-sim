@@ -46,8 +46,7 @@ func _view_turn_player_id() -> int:
 
 func _build_context(owner_id: int, card_data: Dictionary) -> EffectContext:
 	var ctx := super(owner_id, card_data)
-	ctx.turn_player_id = _view_turn_player_id()
-	ctx.phase = _view_phase()
+	ctx.counter_view_pid = _counter_view_pid
 	return ctx
 
 

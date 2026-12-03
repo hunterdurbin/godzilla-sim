@@ -1158,7 +1158,9 @@ func _toggle_mobile_cp_tray() -> void:
 		_mobile_cp_tween.parallel().tween_property(_mobile_cp_toggle_btn, "offset_right", cp_pad + 50.0, 0.25)
 
 
-func _sync_mobile_cp_tray() -> void:
+## `labels`: GameSession.compute_counter_label_mods() from the caller's sync,
+## computed here when not passed (host only).
+func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
 	if not _mobile_cp_opp_cp_label:
 		return
 	var states: Array[PlayerState] = [null, null]
@@ -1167,7 +1169,7 @@ func _sync_mobile_cp_tray() -> void:
 	if turn_manager and turn_manager.game_state:
 		states[0] = turn_manager.game_state.players[0]
 		states[1] = turn_manager.game_state.players[1]
-		var label_mods: Dictionary = _session.compute_counter_label_mods()
+		var label_mods: Dictionary = labels if not labels.is_empty() else _session.compute_counter_label_mods()
 		for pid in 2:
 			cp_mods[pid] = label_mods["cp"][pid]
 			threat_mods[pid] = label_mods["threat"][pid]

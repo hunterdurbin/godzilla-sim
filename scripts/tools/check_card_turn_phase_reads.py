@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Card scripts read the turn and phase through their EffectContext.
 
-`EffectQueries.begin_counter_view(pid)` evaluates passive queries as of that
+`EffectQueries.in_counter_view(pid, query)` evaluates passive queries as of that
 player's counter phase: every EffectContext it builds reports that turn and
 phase (`ctx.turn_player_id`, `ctx.phase`), which `ctx.is_own_turn()`,
 `ctx.is_opponent_turn()` and `ctx.is_turn()` read. RulesEngine.counter_numbers
@@ -11,8 +11,11 @@ and the board's CP/threat labels rely on it
 live turn instead and silently breaks that view.
 
 Flags, in the per-card scripts (scripts/effects/<set>/*.gd), every
-`.current_player_id` or `.current_phase` access, whatever the receiver (a
-`var gs := ctx.game_state` alias included). In scripts/effects/effect_queries.gd
+`.current_player_id` or `.current_phase` access and every
+`.get_current_player()` / `.get_opponent_of_current()` call (GameState's
+live-turn helpers), whatever the receiver (a `var gs := ctx.game_state`
+alias included). Not covered: a card's query virtual calling an engine
+helper that reads the live turn itself. In scripts/effects/effect_queries.gd
 it flags the same reads outside `_view_phase` / `_view_turn_player_id`, the
 two helpers that apply the view — so in_counter_view's contract ("every turn
 and phase this module reads") holds.
@@ -24,7 +27,7 @@ import sys
 
 from gd_ratchet import card_scripts, read_lines
 
-READ_RE = re.compile(r"\.\s*(current_player_id|current_phase)\b")
+READ_RE = re.compile(r"\.\s*(current_player_id|current_phase|get_current_player\s*\(|get_opponent_of_current\s*\()")
 FUNC_RE = re.compile(r"^(?:static\s+)?func\s+(\w+)")
 QUERIES = "scripts/effects/effect_queries.gd"
 VIEW_HELPERS = {"_view_phase", "_view_turn_player_id"}
@@ -51,6 +54,9 @@ def self_test():
         "\tif ctx.is_own_turn():": False,
         "\t# ctx.game_state.current_phase is live; use ctx.phase": False,
         "\tvar n: int = ctx.game_state.turn_number": False,
+        "\tvar me := ctx.game_state.get_current_player()": True,
+        "\tvar them := gs.get_opponent_of_current()": True,
+        "\tvar mine := ctx.owner.current_monster": False,
     }
     bad = [src for src, expect in cases.items()
            if bool(list(violations(p, src.split("\n")))) != expect]

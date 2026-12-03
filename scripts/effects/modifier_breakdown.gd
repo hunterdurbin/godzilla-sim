@@ -149,23 +149,40 @@ static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dic
 	return out
 
 
-static func threat_label_mod(q: EffectQueries, players: Array[PlayerState], pid: int) -> int:
-	## `pid`'s threat label modifier alone (counter_labels' "threat").
+static func threat_label_mod(q: EffectQueries, pid: int) -> int:
+	## `pid`'s threat label modifier alone — counter_labels' "threat" (the
+	## effect_threat of the opponent's counter_numbers) without the CP sum.
 	if not q:
 		return 0
-	return RulesEngine.counter_numbers(q, players[1 - pid], players[pid])["effect_threat"]
+	return in_threat_view(q, pid, func() -> int: return q.get_threat_level_modifier(pid))
 
 
-static func build_all(eh: EffectHandler, gs: GameState, viewer_id: int) -> Dictionary:
-	## Pack every breakdown for the multiplayer state broadcast. Hand entries
-	## are viewer-only ([] for the opponent) — hands are stripped from the
-	## state message for the same privacy reason.
+static func build_all(eh: EffectHandler, gs: GameState, viewer_id: int,
+		board: Dictionary = {}) -> Dictionary:
+	## Pack every breakdown for the multiplayer state broadcast: build_board's
+	## (pass it in to share one pass across viewers) plus the hand entries,
+	## which are viewer-only ([] for the opponent) — hands are stripped from
+	## the state message for the same privacy reason.
+	var out: Dictionary = (board if not board.is_empty() else build_board(eh, gs)).duplicate()
+	var hand: Array = []
+	for pid in range(2):
+		var hand_cards: Array = []
+		if pid == viewer_id:
+			for card in gs.players[pid].hand:
+				hand_cards.append(hand_entries(eh, pid, card))
+		hand.append(hand_cards)
+	out["hand"] = hand
+	return out
+
+
+static func build_board(eh: EffectHandler, gs: GameState) -> Dictionary:
+	## The viewer-independent breakdowns of build_all: zone CP, field rank,
+	## threat, monster CP and strategy CP per player, in the board's views.
 	var zone_cp: Array = []
 	var field_rank: Array = []
 	var threat: Array = []
 	var monster_cp: Array = []
 	var strategy_cp: Array = []
-	var hand: Array = []
 	for pid in range(2):
 		var player := gs.players[pid]
 		var q: EffectQueries = eh.queries
@@ -186,19 +203,12 @@ static func build_all(eh: EffectHandler, gs: GameState, viewer_id: int) -> Dicti
 				append(slot_entries, "cp", int(strategy_mods[si]), player.strategy_zones[si], -1, pid, "strategy")
 			strategy_slots.append(slot_entries)
 		strategy_cp.append(strategy_slots)
-
-		var hand_cards: Array = []
-		if pid == viewer_id:
-			for card in player.hand:
-				hand_cards.append(hand_entries(eh, pid, card))
-		hand.append(hand_cards)
 	return {
 		"zone_cp": zone_cp,
 		"field_rank": field_rank,
 		"threat": threat,
 		"monster_cp": monster_cp,
 		"strategy_cp": strategy_cp,
-		"hand": hand,
 	}
 
 
