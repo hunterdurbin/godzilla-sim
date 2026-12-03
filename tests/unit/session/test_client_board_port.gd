@@ -133,12 +133,14 @@ func test_card_highlight_on_and_off() -> void:
 
 
 func test_effect_stack_rows_restore_ints_and_drop_empty_rows() -> void:
-	_sync._rpc_effect_stack_changed('[{"player_id": 0.0, "location": {"player_id": 1.0, "index": 4.0}}, {}]')
+	_sync._rpc_effect_stack_changed('[{"player_id": 0.0, "location": {"player_id": 1.0, "index": 4.0}}, {}, {"player_id": 1.0}]')
 
 	var rows: Array[Dictionary] = _port.calls[0][1]
-	assert_int(rows.size()).is_equal(1)
+	assert_int(rows.size()).is_equal(2)
 	assert_int(rows[0]["player_id"]).is_equal(0)
 	assert_dict(rows[0]["location"]).is_equal({"player_id": 1, "index": 4})
+	# A row without a location stays without one.
+	assert_bool(rows[1].has("location")).is_false()
 
 
 ## Sends one of each prompt RPC the host must drop (deck search / arrange /

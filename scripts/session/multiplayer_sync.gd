@@ -1190,9 +1190,8 @@ func _rpc_effect_stack_changed(stack_json: String) -> void:
 			if row.is_empty():
 				continue
 			row["player_id"] = int(row.get("player_id", -1))
-			var loc: Variant = row.get("location", {})
-			if loc is Dictionary:
-				row["location"] = _int_location(loc)
+			if row.get("location") is Dictionary:
+				row["location"] = _int_location(row["location"])
 			rows.append(row)
 	client_board.show_effect_stack(rows)
 
