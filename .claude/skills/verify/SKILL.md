@@ -121,12 +121,16 @@ Menu scenes are directly launchable the same way — e.g. instantiate
 GameSettings for a test, snapshot the original values and restore + `save()`
 before quitting — `user://settings.cfg` is the user's real config.
 
-## Multiplayer harness
+## Multiplayer board UI: online pilot
 
-`./tests/harness/run_harness.sh 3 <godot>` defaults to port 12091,
-which collides with the user's editor-launched dev server if one is running
-(`lsof -nP -iTCP:12091 -sTCP:LISTEN` to check). Run `PORT=12191 ./scenes/...`
-instead of killing anything — the user's processes are not yours to stop.
+For a change to what a multiplayer client's GameBoard shows or sends (prompt
+overlays, first-player choice, rematch, end game, reconnect), run
+`./tests/harness/run_pilot.sh 1 <godot>`: the dedicated server plus two real
+GameBoard clients played through their UI, with a rematch. Add `claimwin` as
+the third argument (`run_pilot.sh 0 <godot> claimwin`) for the disconnect
+win. Done = `PILOT PASS`; look at the shots in the printed log dir. Every
+harness runner picks a free port and kills only its own processes, so it is
+safe beside the user's dev server.
 
 ## Gotchas
 

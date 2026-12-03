@@ -4,27 +4,21 @@
 # Reports per-game results, peak server memory, and error/desync counts.
 #
 # Usage: ./tests/harness/run_concurrency.sh [num_concurrent_games] [godot_binary]
+# Port: $PORT if set, else the first free one from 12091. Only the processes
+# this run starts are killed (tests/harness/lib.sh).
 
 set -u
+cd "$(dirname "$0")/../.." || exit 1
+source tests/harness/lib.sh
 GAMES="${1:-4}"
 GODOT="${2:-godot}"
-PORT="${PORT:-12091}"
+PORT="$(harness_port)" || exit 1
 LOGDIR="$(mktemp -d /tmp/godzilla_conc.XXXXXX)"
 FAIL=0
+trap harness_cleanup EXIT
 
-cleanup() {
-  pkill -f "ServerMain.tscn" 2>/dev/null
-  pkill -f "HeadlessTestClient" 2>/dev/null
-}
-trap cleanup EXIT
-
-cleanup; sleep 1
-"$GODOT" --headless --path . scenes/server/ServerMain.tscn -- --port=$PORT --no-stats > "$LOGDIR/server.log" 2>&1 &
-SERVER_PID=$!
-sleep 5
-if ! grep -q "Listening on port" "$LOGDIR/server.log"; then
-  echo "FAIL: server did not start"; cat "$LOGDIR/server.log"; exit 1
-fi
+harness_start_server "$PORT" || exit 1
+echo "server on port $PORT"
 RSS_START=$(ps -o rss= -p $SERVER_PID | tr -d ' ')
 
 PIDS=""
@@ -33,9 +27,11 @@ for i in $(seq 1 "$GAMES"); do
   CF="$LOGDIR/code_$i.txt"
   "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --create --play --seed=$SEED --codefile="$CF" > "$LOGDIR/g${i}_a.log" 2>&1 &
   PIDS="$PIDS $!"
+  harness_track $!
   sleep 0.5
   "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --join --play --seed=$SEED --codefile="$CF" > "$LOGDIR/g${i}_b.log" 2>&1 &
   PIDS="$PIDS $!"
+  harness_track $!
 done
 echo "=== $GAMES games launched concurrently ($((GAMES * 2)) clients) ==="
 
