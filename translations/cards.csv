@@ -989,6 +989,108 @@ When you place the 30th card, you win the game.","あなたのスタートフェ
 <あなたのターン中>あなたの怪獣カードの<怒り>が減る際、それをこれの下に置く。それが15枚目なら相手の交戦カードをすべて<破壊>し、22枚目なら相手は自分の手札をすべて捨て、30枚目ならあなたはこのゲームに勝利する。"
 CARD_EBP04-T01_NAME,Godzilla Earth,ゴジラ・アース
 CARD_EBP04-T01_DESC,(Tokens cannot be added to the deck. They are banished when removed from zones.),(トークンはデッキに入れられない。エリア外に移動すると消滅する)
+CARD_EBP05-001_NAME,Godzilla(2026),
+CARD_EBP05-001_DESC,"<Dominate> At the beginning of your end phase, if this card invaded this turn, you may decrease its <Rage> by 1. If you do, advance your opponent's monster card by 1 zone. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+CARD_EBP05-002_NAME,Godzilla(2026),
+CARD_EBP05-002_DESC,"<When Invading> If this card advanced into zone 6, reveal the top 5 cards of your deck. Add 1 card with <《MINUS ZERO》> from among them to your hand, then return the rest to your deck and shuffle it. (Also activates if this card passes through zone 6.)",
+CARD_EBP05-003_NAME,Godzilla(2026),
+CARD_EBP05-003_DESC,"<Enter> You may reveal cards from the top of your deck equal to the number of the zone this card is in. If you do, add 1 card with <Step 2> from among them to your hand, return the rest to your deck and shuffle it, then <Destroy> all battle cards in your zones.
+<Awakening 6> This card gains +5,000 threat.",
+CARD_EBP05-004_NAME,Godzilla(2026),
+CARD_EBP05-004_DESC,"<Enter> If there is a card with <《MINUS ZERO》> in your discard pile, advance this card to zone 5.",
+CARD_EBP05-005_NAME,Godzilla(2026),
+CARD_EBP05-005_DESC,"<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)
+At the beginning of your counter phase, if you have 0 cards in your hand, <Destroy> all battle cards of each player that don't have <《Godzilla》>, and increase this card's <Rage> by 3.
+<Opponent’s Turn> <Dominate> This card's <Rage> cannot be reduced below 3. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+CARD_EBP05-006_NAME,Godzilla(2023),
+CARD_EBP05-006_DESC,"<Burst 2> (You can play this card from rank II. If you do, send this card to your discard pile at the beginning of that turn’s end phase.)
+At the beginning of your counter phase, if this card has 2 or more <Rage>, increase its <Rage> by 1.",
+CARD_EBP05-007_NAME,Godzilla(1993),
+CARD_EBP05-007_DESC,"<Your Turn> When this card advances into an even-numbered zone, draw 2 cards, then discard 2 cards from your hand. (Zones 2, 4, 6 and 8 are even-numbered.)",
+CARD_EBP05-008_NAME,Godzilla(1994),
+CARD_EBP05-008_DESC,"<Enter> If this card is in an odd-numbered zone, play 1 battle card with <Evolution> and <《Baby Godzilla》> or <《Little Godzilla》> from your discard pile. (Zones 1, 3, 5 and 7 are odd-numbered.)",
+CARD_EBP05-009_NAME,Godzilla(1995),
+CARD_EBP05-009_DESC,"If this card is in an odd-numbered zone, add +5,000 threat.
+If this card is in an even-numbered zone, add +5,000 counter power to your total.
+<Enter> If this card is in zones 1–5, decrease your opponent's <Rage> by 1.",
+CARD_EBP05-010_NAME,Godzilla(1995),
+CARD_EBP05-010_DESC,"If this card is in zones 6–8, this card gets -30,000 threat.
+If this card is in an odd-numbered zone, all of your battle cards with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in zones adjacent to this card gain +5,000 counter power.
+<Enter> If this card is in an even-numbered zone, decrease your opponent's <Rage> by 1 for each blue battle card in your zones.",
+CARD_EBP05-011_NAME,Destoroyah Aggregate Form,
+CARD_EBP05-011_DESC,"<Enter> Choose up to 1 「Godzilla vs. Destoroyah」 strategy card from your discard pile. If you have 1 or fewer strategy cards in play, play the chosen card and activate it. (Its rank can be ignored.)",
+CARD_EBP05-012_NAME,Destoroyah Perfect Form,
+CARD_EBP05-012_DESC,"This card cannot be advanced by your opponent's effects.
+This card gains +5,000 threat for each strategy card you have in play.",
+CARD_EBP05-014_NAME,King Ghidorah(2026),
+CARD_EBP05-014_DESC,"<Enter> Search your deck for 1 card with <《King Ghidorah》>, send it to your discard pile, then shuffle your deck.",
+CARD_EBP05-015_NAME,King Ghidorah(2026),
+CARD_EBP05-015_DESC,"<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, <Destroy> 1 of your opponent's rank 6 or lower battle cards. (Activates twice if you invade by 2 zones.)",
+CARD_EBP05-016_NAME,King Ghidorah(2026),
+CARD_EBP05-016_DESC,<Enter> Play 1 battle card with <Revenge> from your discard pile in a zone adjacent to this card.,
+CARD_EBP05-017_NAME,King Ghidorah(2026),
+CARD_EBP05-017_DESC,"<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, decrease your opponent's <Rage> by 1. (Activates twice if you invade by 2 zones.)",
+CARD_EBP05-019_NAME,King Ghidorah(2026),
+CARD_EBP05-019_DESC,"<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)
+<When Invading> You may place 3 cards with <《MINUS ZERO》> from your discard pile underneath this card. If you do, <Destroy> 3 of your opponent's battle cards, discard the top 3 cards of your deck, then play up to 3 battle cards with <《King Ghidorah》> from your discard pile.",
+CARD_EBP05-020_NAME,King Ghidorah(1965),
+CARD_EBP05-020_DESC,"Your discard pile cannot be returned to your deck by your opponent's battle card effects. (For example, if an effect would return your discard pile to your deck and shuffle it, only shuffle your deck.)",
+CARD_EBP05-021_NAME,King Ghidorah(1972),
+CARD_EBP05-021_DESC,"Each time this card's <Rage> increases, you may place 1 monster card with <《King Ghidorah》> from your discard pile underneath this card.",
+CARD_EBP05-023_NAME,Mothra Larva(1964),
+CARD_EBP05-023_DESC,"You may play red battle cards with <《Godzilla》> and red battle cards with <《Rodan》> from your hand with their rank reduced by 1. (After being played, they return to their original rank.)",
+CARD_EBP05-024_NAME,Anguirus(1972),
+CARD_EBP05-024_DESC,"Each time you play a battle card with <《Godzilla》>, look at the top 3 cards of your deck. Place any number of them on top of your deck in any order, and send the rest to your discard pile.",
+CARD_EBP05-025_NAME,Godzilla(1972),
+CARD_EBP05-025_DESC,"At the beginning of your counter phase, you may send the top card of your deck to your discard pile. If you sent a card with <Step 2>, place it underneath this card.
+If there is a card underneath this card, this card gains +5,000 counter power.",
+CARD_EBP05-026_NAME,Rodan(1964),
+CARD_EBP05-026_DESC,"If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
+CARD_EBP05-028_NAME,Godzilla & Rodan(1965),
+CARD_EBP05-028_DESC,"<Awakening 6> This card gains +3,000 counter power. (Active if your monster card is in zone 6 or beyond.)
+<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+CARD_EBP05-029_NAME,Godzilla(1964),
+CARD_EBP05-029_DESC,"If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
+CARD_EBP05-030_NAME,Godzilla(2023),
+CARD_EBP05-030_DESC,"If you have 0 cards in your hand, this card gains +10,000 counter power.
+When this card would be <Destroy>, place it on the bottom of your deck instead.
+<Dominate> You may play this card from your hand with its rank reduced by 1. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 7.)",
+CARD_EBP05-031_NAME,Baby Godzilla,
+CARD_EBP05-031_DESC,"You may play battle cards with <《Little Godzilla》> from your hand on top of this card, ignoring their rank.",
+CARD_EBP05-032_NAME,Rodan(1993),
+CARD_EBP05-032_DESC,"<Enter> If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, decrease your opponent's <Rage> by 1.",
+CARD_EBP05-033_NAME,Little Godzilla,
+CARD_EBP05-033_DESC,"<Evolution7> <《Godzilla Jr.》> (At the beginning of your main phase, you may play a rank 7 or lower <《Godzilla Jr.》> battle card from your deck by placing it on top of this card.)",
+CARD_EBP05-034_NAME,Destoroyah Aggregate Form,
+CARD_EBP05-034_DESC,"When this card is <Destroy> by your opponent's effect, you may search your deck for up to 1 card identical to this card, play it in any of zones 1–5, then shuffle your deck.",
+CARD_EBP05-037_NAME,Destoroyah Flying Form,
+CARD_EBP05-037_DESC,"If there is another battle card with <《Destoroyah》> in your zones, this card gains +3,000 counter power.",
+CARD_EBP05-038_NAME,Fire Rodan,
+CARD_EBP05-038_DESC,"When this card is discarded from your hand by your opponent's effect, if your opponent's monster card is in zones 4–8, you may play this card.
+If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your discard pile, this card gains +5,000 counter power.",
+CARD_EBP05-039_NAME,Godzilla Jr.,
+CARD_EBP05-039_DESC,"If your opponent has no strategy cards in play, this card gains +5,000 counter power.
+<Enter> <Destroy> 1 of your opponent's strategy cards. If there is a card underneath this card, <Destroy> all of your opponent's strategy cards instead.",
+CARD_EBP05-040_NAME,Destoroyah Perfect Form,
+CARD_EBP05-040_DESC,"<Awakening 6> This card cannot be <Destroy> by your opponent's monster card effects. (Active if your monster card is in zone 6 or beyond.)
+<Awakening 8> This card cannot be <Destroy> by your opponent's effects. (Active if your monster card is in zone 8.)",
+CARD_EBP05-041_NAME,MOTHER,
+CARD_EBP05-041_DESC,"<Awakening 4> All green battle cards in zones adjacent to this card gain +3,000 counter power. (Active if your monster card is in zone 4 or beyond.)",
+CARD_EBP05-042_NAME,KIDS,
+CARD_EBP05-042_DESC,"<Revenge> Return 1 other battle card with <《23rd century》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)
+<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+CARD_EBP05-044_NAME,Godzilla Tower,
+CARD_EBP05-044_DESC,"This card cannot be moved. (It can still be destroyed.)
+If this card is in the same column as your opponent's monster card, this card gains +3,000 counter power.
+<Your Turn> Add the counter power of the nearest opponent's battle card in the same column as this card to this card's counter power.",
+CARD_EBP05-045_NAME,Gigan(1972),
+CARD_EBP05-045_DESC,"If there is a 「Godzilla Tower」 in your zones, this card gains +3,000 counter power.
+<Opponent’s Turn> If your opponent has no strategy cards in play, your opponent cannot play strategy cards from their hand whose original rank equals the number of the zone this card is in. (For example, if this card is in zone 3, they cannot play strategy cards with an original rank of 3.)",
+CARD_EBP05-049_NAME,Mecha-King Ghidorah,
+CARD_EBP05-049_DESC,"You may play this card from your hand with its rank reduced by 2 for each card with <《King Ghidorah》> in your discard pile that is not rank 23. (After being played, this card is rank 23.)
+<Awakening 6> This card gains +5,000 counter power. (Active if your monster card is in zone 6 or beyond.)",
+CARD_EBP05-067_NAME,Operation Hachiman,
+CARD_EBP05-067_DESC,Advance your opponent's monster card to zone 8.,
 CARD_EPR-001_NAME,"Godzilla, King of the Monsters 70th",
 CARD_EPR-001_DESC,,
 CARD_EPR-002_NAME,GODZILLA THE ART｜Eric Haze,

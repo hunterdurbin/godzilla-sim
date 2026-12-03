@@ -112,3 +112,13 @@ _Avoid_: Invasion win, breakthrough
 **Rage increase**:
 Raising a monster card's <Rage> by one. Raising it by N at once is N increases, so a "whenever … <Rage> is increased" (「【怒り】が増えるたび」) ability triggers N times and each resolves separately (Q381). The Gain Rage action (8.4.1), playing a monster card (8.5.1.1) and an effect's "increase … <Rage> by N" are all increases.
 _Avoid_: Rage gain (for one event of N points)
+
+## Counter phase and ranking
+
+**Overlord**:
+A monster card that no monster card can be played on top of, whatever its rank. It still fills its rank's slot in the monster deck. A player whose topmost monster card is an Overlord can never rank up again, so being countered while it is topmost loses the game, at any rank.
+_Avoid_: Final form, capstone
+
+**Engage**:
+A battle card adding its counter power to its master's total in the counter phase. A card that "cannot engage" or "does not engage" keeps its counter power but adds none to that total (5.16.1).
+_Avoid_: Contribute, count toward
