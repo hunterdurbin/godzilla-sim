@@ -94,7 +94,6 @@ var _client_gradients_applied: bool:
 # and client; its methods forward back here while extraction is in progress.
 @onready var _session: GameSession = $GameSession
 @onready var _sync: MultiplayerSync = $GameSession/MultiplayerSync
-@onready var _board_sfx: BoardSfx = $BoardSfx
 @onready var _log_chat: LogChat = $LogChat
 @onready var _tracker: TurnTrackerModule = $TurnTrackerModule
 @onready var _first_player: FirstPlayerUI = $FirstPlayerUI
@@ -125,16 +124,6 @@ var _client_gradients_applied: bool:
 var _log_tokens: Array:
 	get: return _log_chat.log_tokens
 	set(v): _log_chat.log_tokens = v
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _pending_log_tokens: Array:
-	get: return _log_chat.pending_log_tokens
-	set(v): _log_chat.pending_log_tokens = v
-# Sound events buffered for client — owned by BoardSfx (forwarding property;
-# MultiplayerSync drains it at broadcast time)
-@warning_ignore("unused_private_class_variable")
-var _pending_sound_events: PackedStringArray:
-	get: return _board_sfx._pending_sound_events
-	set(v): _board_sfx._pending_sound_events = v
 @onready var end_game_panel: Control = $EndGamePanel
 @onready var btn_rematch: Button = $EndGamePanel/VBox/ButtonRow/RematchButton
 @onready var btn_end_menu: Button = $EndGamePanel/VBox/ButtonRow/MenuButton
@@ -418,6 +407,10 @@ func _ready() -> void:
 
 	# Make turn tracker labels clickable to toggle auto settings
 	_tracker.setup_settings_toggles()
+
+	# Client prompt display: MultiplayerSync decodes the host's prompt RPCs
+	# and calls this port.
+	_sync.client_board = GameBoardClientPort.new(self)
 
 	# Effect prompt router: hooks + per-prompt handlers must be registered
 	# BEFORE the session starts so the router binds them on session_started.
@@ -2173,53 +2166,78 @@ func _rpc_receive_chat(sender_player_id: int, text: String) -> void:
 	_log_chat.receive_chat(sender_player_id, text)
 
 
-## Host -> Client: deck search request (player must choose a card)
-func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt: String, allow_skip: bool = true) -> void:
-	RpcLogger.log_receive("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
-	var matching_ids: Array = JSON.parse_string(matching_json)
-	var all_ids: Array = JSON.parse_string(all_json)
-	_router.show_deck_search(StateCodec.ids_to_cards(matching_ids), StateCodec.ids_to_cards(all_ids), prompt, allow_skip)
+# --- Client prompt display (called by GameBoardClientPort; MultiplayerSync
+# has already decoded the wire arguments and dropped them on the host) ---
+
+func _show_remote_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> void:
+	_router.show_deck_search(matching, all_cards, prompt, allow_skip)
 
 
-## Host -> Client: deck arrange request (player must reorder/discard cards)
-func _rpc_deck_arrange_requested(cards_json: String, prompt: String) -> void:
-	RpcLogger.log_receive("deck_arrange_requested", cards_json.length() + prompt.length())
-	var ids: Array = JSON.parse_string(cards_json)
-	_router.show_deck_arrange(StateCodec.ids_to_cards(ids), prompt)
+func _show_remote_deck_arrange(cards: Array[Dictionary], prompt: String) -> void:
+	_router.show_deck_arrange(cards, prompt)
 
 
-## Host -> Client: card select request
-func _rpc_card_select_requested(matching_json: String, all_json: String, prompt: String, min_count: int, max_count: int) -> void:
-	RpcLogger.log_receive("card_select_requested", matching_json.length() + all_json.length() + prompt.length())
-	var matching_ids: Array = JSON.parse_string(matching_json)
-	var all_ids: Array = JSON.parse_string(all_json)
-	_router.show_card_select(StateCodec.ids_to_cards(matching_ids), StateCodec.ids_to_cards(all_ids), prompt, min_count, max_count)
+func _show_remote_card_select(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> void:
+	_router.show_card_select(matching, all_cards, prompt, min_count, max_count)
 
 
-## Host -> Client: hand card selection request (player must choose a card from hand)
-func _rpc_hand_card_selection_requested(indices_json: String, prompt: String, allow_skip: bool, source_id: String = "") -> void:
-	RpcLogger.log_receive("hand_card_selection_requested", indices_json.length() + prompt.length() + 1)
-	if NetworkManager.is_host():
-		return
-	var parsed: Array = JSON.parse_string(indices_json)
-	var valid_indices: Array[int] = []
-	for v in parsed:
-		valid_indices.append(int(v))
-	if _client_current_player_id != local_player_id:
-		SfxManager.play("action_required")
+func _show_remote_hand_card_selection(valid_indices: Array[int], prompt: String, allow_skip: bool, source_id: String) -> void:
+	_play_action_required_if_off_turn()
 	_selection._show_hand_card_selection(local_player_id, valid_indices, prompt, allow_skip, source_id)
 
 
-## Host -> Client: confirmation request (draw / next turn)
-func _rpc_confirmation_requested(prompt: String, setting: String) -> void:
-	RpcLogger.log_receive("confirmation_requested", prompt.length() + setting.length())
-	if NetworkManager.is_host():
-		return
+## Draw / next-turn step: answered at once when the player auto-skips it.
+func _show_remote_confirmation(prompt: String, setting: String) -> void:
 	if _player_settings[local_player_id].get(setting, false):
 		RpcLogger.log_send("confirmation_resolved", 0)
 		_sync._rpc_confirmation_resolved.rpc_id(NetworkManager.host_peer_id)
 		return
 	_show_confirmation(prompt)
+
+
+func _show_remote_hand_discard(count: int, source_id: String) -> void:
+	_play_action_required_if_off_turn()
+	_selection._show_hand_discard_selection(local_player_id, count, source_id)
+
+
+func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, card_id: String, source_id: String) -> void:
+	_selection._show_zone_target_selection(local_player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
+
+
+func _show_remote_zones_target(target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, source_id: String, constraints: Dictionary) -> void:
+	_play_action_required_if_off_turn()
+	_selection._show_zones_target_selection(local_player_id, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
+
+
+func _show_remote_strategy_target(target_player_id: int, valid_indices: Array[int], prompt: String, source_id: String) -> void:
+	_selection._show_strategy_target_selection(local_player_id, target_player_id, valid_indices, prompt, source_id)
+
+
+func _show_remote_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
+	_selection._show_choice_selection(local_player_id, options, prompt, card_ids, source_refs)
+
+
+func _show_remote_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> void:
+	_play_action_required_if_off_turn()
+	_router.show_monster_rankup(monsters, valid_indices, prompt)
+
+
+## Display-only: the host already resolved the effect; dismissing only hides
+## the local overlay. Routed through the router so the ability banner shows
+## above it.
+func _show_remote_cards_revealed(cards: Array[Dictionary], title: String) -> void:
+	_router.show_cards_revealed(cards, title)
+
+
+func _show_remote_effect_stack(rows: Array[Dictionary]) -> void:
+	if _effect_stack:
+		_effect_stack.show_stack(rows)
+
+
+## A prompt that lands during the opponent's turn gets an audible cue.
+func _play_action_required_if_off_turn() -> void:
+	if _client_current_player_id != local_player_id:
+		SfxManager.play("action_required")
 
 
 ## Host UI refresh after a remote player's name landed in game_state
@@ -2232,106 +2250,6 @@ func _on_player_names_updated() -> void:
 			_turn_tracker_headers[i].text = GameLog.player_name(i)
 
 
-## Host -> Client: hand discard request (player must choose cards to discard)
-func _rpc_hand_discard_requested(discard_count: int, source_id: String = "") -> void:
-	RpcLogger.log_receive("hand_discard_requested", 4)
-	if NetworkManager.is_host():
-		return # Safety: this RPC is only for clients
-	if _client_current_player_id != local_player_id:
-		SfxManager.play("action_required")
-	_selection._show_hand_discard_selection(local_player_id, discard_count, source_id)
-
-
-## Host -> Client: zone target request (player must choose a zone)
-func _rpc_zone_target_requested(target_player_id: int, zones_json: String, prompt: String, allow_skip: bool, card_id: String = "", source_id: String = "") -> void:
-	RpcLogger.log_receive("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
-	if NetworkManager.is_host():
-		return
-	var parsed: Array = JSON.parse_string(zones_json)
-	var valid_zones: Array[int] = []
-	for v in parsed:
-		valid_zones.append(int(v))
-	_selection._show_zone_target_selection(local_player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
-
-
-## Host -> Client: multi-zone target request (player must choose zones + confirm)
-func _rpc_zones_target_requested(target_player_id: int, zones_json: String, count: int, up_to: bool, prompt: String, source_id: String = "", constraints_json: String = "") -> void:
-	RpcLogger.log_receive("zones_target_requested", 4 + zones_json.length() + prompt.length() + 2)
-	if NetworkManager.is_host():
-		return
-	if _client_current_player_id != local_player_id:
-		SfxManager.play("action_required")
-	var parsed: Array = JSON.parse_string(zones_json)
-	var valid_zones: Array[int] = []
-	for v in parsed:
-		valid_zones.append(int(v))
-	_selection._show_zones_target_selection(local_player_id, target_player_id, valid_zones, count, up_to, prompt, source_id,
-		ZoneSelectConstraints.from_json(constraints_json))
-
-
-## Host -> Client: strategy target request (player must choose a strategy zone)
-func _rpc_strategy_target_requested(target_player_id: int, indices_json: String, prompt: String, source_id: String = "") -> void:
-	RpcLogger.log_receive("strategy_target_requested", 4 + indices_json.length() + prompt.length())
-	if NetworkManager.is_host():
-		return
-	var parsed: Array = JSON.parse_string(indices_json)
-	var valid_indices: Array[int] = []
-	for v in parsed:
-		valid_indices.append(int(v))
-	_selection._show_strategy_target_selection(local_player_id, target_player_id, valid_indices, prompt, source_id)
-
-
-## Host -> Client: choice request (player must choose ability order)
-func _rpc_choice_requested(options_json: String, prompt: String, card_ids_json: String = "[]", source_refs_json: String = "[]") -> void:
-	RpcLogger.log_receive("choice_requested", options_json.length() + prompt.length())
-	if NetworkManager.is_host():
-		return
-	var parsed: Array = JSON.parse_string(options_json)
-	var options: Array[String] = []
-	for v in parsed:
-		options.append(str(v))
-	var parsed_ids = JSON.parse_string(card_ids_json)
-	var card_ids: Array[String] = []
-	if parsed_ids is Array:
-		for v in parsed_ids:
-			card_ids.append(str(v))
-	var parsed_refs = JSON.parse_string(source_refs_json)
-	var source_refs: Array = []
-	if parsed_refs is Array:
-		for v in parsed_refs:
-			# JSON turns ints into floats — re-coerce the numeric fields.
-			var ref: Dictionary = v if v is Dictionary else {}
-			if not ref.is_empty():
-				ref["player_id"] = int(ref.get("player_id", -1))
-				ref["index"] = int(ref.get("index", -1))
-			source_refs.append(ref)
-	_selection._show_choice_selection(local_player_id, options, prompt, card_ids, source_refs)
-
-
-## Host -> Client: prompt monster rank-up selection
-func _rpc_monster_rankup_requested(monsters_json: String, indices_json: String, prompt: String) -> void:
-	RpcLogger.log_receive("monster_rankup_requested", monsters_json.length() + indices_json.length() + prompt.length())
-	if NetworkManager.is_host():
-		return
-	var monster_ids: Array = JSON.parse_string(monsters_json)
-	var parsed_indices: Array = JSON.parse_string(indices_json)
-	if _client_current_player_id != local_player_id:
-		SfxManager.play("action_required")
-	_router.show_monster_rankup(StateCodec.ids_to_cards(monster_ids), parsed_indices, prompt)
-
-
-## Host/Server -> Client: display-only cards-revealed overlay (the host
-## already resolves the effect; dismissing only hides the local overlay).
-## Routed through the router so the ability banner shows above it.
-func _rpc_cards_revealed_shown(cards_json: String, title: String) -> void:
-	if NetworkManager.is_host():
-		return
-	var ids: Variant = JSON.parse_string(cards_json)
-	if not ids is Array or ids.is_empty():
-		return
-	_router.show_cards_revealed(StateCodec.ids_to_cards(ids), title)
-
-
 ## Host -> Client: a pending play was cancelled (cost declined / invasion
 ## aborted) — restore the card this client dragged onto a zone to its hand.
 func _rpc_play_cancelled(player_id: int) -> void:
@@ -2339,61 +2257,6 @@ func _rpc_play_cancelled(player_id: int) -> void:
 	if NetworkManager.is_host():
 		return
 	_restore_cancelled_play(player_id)
-
-
-## Host -> Client: highlight a zone card during effect resolution
-func _rpc_effect_zone_highlighted(pid: int, zone_index: int) -> void:
-	RpcLogger.log_receive("effect_zone_highlighted", 8)
-	if NetworkManager.is_host():
-		return
-	_apply_zone_highlight(pid, zone_index, true)
-
-
-## Host -> Client: unhighlight a zone card after effect resolution
-func _rpc_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
-	RpcLogger.log_receive("effect_zone_unhighlighted", 8)
-	if NetworkManager.is_host():
-		return
-	_apply_zone_highlight(pid, zone_index, false)
-
-
-## Host -> Client: highlight the source card of an active effect
-func _rpc_effect_card_highlighted(pid: int, card_id: String) -> void:
-	RpcLogger.log_receive("effect_card_highlighted", 4 + card_id.length())
-	if NetworkManager.is_host():
-		return
-	_apply_card_highlight(pid, card_id, true)
-
-
-## Host -> Client: unhighlight the source card after effect resolves
-func _rpc_effect_card_unhighlighted(pid: int, card_id: String) -> void:
-	RpcLogger.log_receive("effect_card_unhighlighted", 4 + card_id.length())
-	if NetworkManager.is_host():
-		return
-	_apply_card_highlight(pid, card_id, false)
-
-
-## Host/Server -> Client: pending standby-effect stack snapshot
-func _rpc_effect_stack_changed(stack_json: String) -> void:
-	RpcLogger.log_receive("effect_stack_changed", stack_json.length())
-	if NetworkManager.is_host():
-		return
-	var parsed = JSON.parse_string(stack_json)
-	var rows: Array = []
-	if parsed is Array:
-		for v in parsed:
-			var row: Dictionary = v if v is Dictionary else {}
-			if row.is_empty():
-				continue
-			# JSON turns ints into floats — re-coerce the numeric fields.
-			row["player_id"] = int(row.get("player_id", -1))
-			var loc = row.get("location", {})
-			if loc is Dictionary and not loc.is_empty():
-				loc["player_id"] = int(loc.get("player_id", -1))
-				loc["index"] = int(loc.get("index", -1))
-			rows.append(row)
-	if _effect_stack:
-		_effect_stack.show_stack(rows)
 
 
 ## Host -> Client: game over

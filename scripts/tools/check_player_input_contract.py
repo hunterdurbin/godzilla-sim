@@ -18,6 +18,16 @@ kinds of drift fail silently or only at runtime:
    `.<signal>.connect(func(...)`, and the `[pin.<signal>, <name>]` map form
    accept exactly the signal's arity (required <= N <= total). Connections
    through `.bind(` are skipped.
+3. A prompt a multiplayer client can't show. MultiplayerSync hands every
+   remote prompt to the ClientBoard port (scripts/session/client_board.gd);
+   a prompt kind with no port method has no client-side display. Checked:
+   every `<kind>_requested` signal of SignalPlayerInput has a
+   `func show_<kind>(` on ClientBoard, and every ClientBoard adapter outside
+   tests/unit (GameBoardClientPort, the harness stub's Port) overrides each
+   of those `show_<kind>` methods — a missing one silently falls back to
+   the base no-op and the client never shows the prompt. The dedicated
+   server uses the base class itself, not a subclass. Every ClientBoard
+   override (tests included) matches the base parameter types, as in 1.
 
 No allow-list. Built-in pattern self-test.
 
@@ -32,6 +42,7 @@ from gd_ratchet import ROOT, paren_body, split_top_level, strip_comment
 SCAN = ("scripts", "scenes", "tests")
 BASE_FILE = "scripts/core/input/player_input.gd"
 SIGNAL_FILE = "scripts/core/input/signal_player_input.gd"
+PORT_FILE = "scripts/session/client_board.gd"
 SKIP_FILES = {"scripts/effects/trigger_map.gd"}  # generated
 
 CLASS_NAME_RE = re.compile(r"^class_name\s+(\w+)")
@@ -135,9 +146,9 @@ def classes(path, lines):
     return out
 
 
-def family(all_classes):
-    """Keys of every class that (transitively) extends PlayerInput."""
-    members = {"PlayerInput"}
+def family(all_classes, root="PlayerInput"):
+    """Keys of every class that (transitively) extends `root`."""
+    members = {root}
     changed = True
     while changed:
         changed = False
@@ -145,21 +156,21 @@ def family(all_classes):
             if parent in members and key not in members:
                 members.add(key)
                 changed = True
-    members.discard("PlayerInput")
+    members.discard(root)
     return members
 
 
-def override_violations(all_classes, file_of):
-    base = all_classes["PlayerInput"][1]
-    for key in sorted(family(all_classes)):
+def override_violations(all_classes, file_of, root="PlayerInput"):
+    base = all_classes[root][1]
+    for key in sorted(family(all_classes, root)):
         for name, (params, ret, line_no) in all_classes[key][1].items():
             if name not in base:
                 continue
             b_params, b_ret, _ = base[name]
             if params != b_params or ret != b_ret:
-                yield "%s:%d  %s.%s(%s) -> %s  !=  PlayerInput.%s(%s) -> %s" % (
+                yield "%s:%d  %s.%s(%s) -> %s  !=  %s.%s(%s) -> %s" % (
                     file_of[key], line_no, key, name, fmt(params), ret or "?",
-                    name, fmt(b_params), b_ret or "?")
+                    root, name, fmt(b_params), b_ret or "?")
 
 
 def fmt(params):
@@ -210,6 +221,30 @@ def handler_violations(path, lines, signals, defs_by_name):
                         sig, signals[sig], path, idx + 1)
 
 
+def prompt_methods(signals):
+    return ["show_" + sig[:-len("_requested")] for sig in sorted(signals) if sig.endswith("_requested")]
+
+
+def port_violations(signals, port_lines):
+    """Prompt signals with no ClientBoard.show_<kind> method."""
+    shown = {name for indent, name, _, _, _ in functions(port_lines) if indent == 0}
+    for method in prompt_methods(signals):
+        if method not in shown:
+            yield "%s has no ClientBoard.%s(...) in %s" % (method[len("show_"):] + "_requested", method, PORT_FILE)
+
+
+def adapter_violations(signals, all_classes, file_of):
+    """ClientBoard adapters (outside tests/unit) missing a prompt method."""
+    for key in sorted(family(all_classes, "ClientBoard")):
+        if file_of[key].startswith("tests/unit/"):
+            continue
+        methods = all_classes[key][1]
+        for method in prompt_methods(signals):
+            if method not in methods:
+                yield "%s: ClientBoard adapter %s has no %s(...) — the prompt would never show" % (
+                    file_of[key], key, method)
+
+
 def self_test():
     sig = prompt_signals(["signal zone_target_requested(a: int, b: Array[int], c: bool, d: int)"])
     defs = {"_on_zone": [("x", 1, parse_params("a: int, b: Array[int], c: bool, d: int = -1"))],
@@ -235,6 +270,17 @@ def self_test():
             bad.append(src)
     if len(over) != 1 or "Inner.pick" not in over[0]:
         bad.append("override detection: %r" % over)
+    port = ["class_name ClientBoard", "func show_zone_target(a: int) -> void:", "\tpass"]
+    missing = list(port_violations({**sig, "deck_search_requested": 1}, port))
+    if len(missing) != 1 or "show_deck_search" not in missing[0]:
+        bad.append("port detection: %r" % missing)
+    adapters = classes("a.gd", ["extends ClientBoard", "", "class Port extends ClientBoard:",
+                                "\tfunc show_zone_target(a: int) -> void:", "\t\tpass",
+                                "", "func show_zone_target(a: int) -> void:", "\tpass",
+                                "func show_deck_search(a: int) -> void:", "\tpass"])
+    gaps = list(adapter_violations({**sig, "deck_search_requested": 1}, adapters, {k: "a.gd" for k in adapters}))
+    if len(gaps) != 1 or "Port has no show_deck_search" not in gaps[0]:
+        bad.append("adapter detection: %r" % gaps)
     for b in bad:
         print("SELF-TEST FAILED: " + b)
     return not bad
@@ -253,6 +299,9 @@ def main():
             defs_by_name.setdefault(name, []).append((path, line_no, params))
     signals = prompt_signals(files[SIGNAL_FILE])
     found = list(override_violations(all_classes, file_of))
+    found += port_violations(signals, files[PORT_FILE])
+    found += adapter_violations(signals, all_classes, file_of)
+    found += override_violations(all_classes, file_of, "ClientBoard")
     seen = set()
     for path, lines in files.items():
         for key, msg in handler_violations(path, lines, signals, defs_by_name):
@@ -263,7 +312,7 @@ def main():
         print("PLAYER INPUT CONTRACT  " + v)
     if found:
         print("check_player_input_contract.py: %d violation(s) — match the base "
-              "signature in %s / the signal in %s" % (len(found), BASE_FILE, SIGNAL_FILE))
+              "signature in %s / the signal in %s / the port in %s" % (len(found), BASE_FILE, SIGNAL_FILE, PORT_FILE))
         return 1
     print("check_player_input_contract.py: OK (%d implementations, %d prompt signals)"
           % (len(family(all_classes)), len(signals)))

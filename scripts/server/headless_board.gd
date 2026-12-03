@@ -20,16 +20,6 @@ var is_bot_game: bool = false
 var local_player_id: int = -1 # No local player — every prompt routes remote
 var _current_sub_phase: int = 0
 var _first_player_id: int = 0
-var _pending_log_tokens: Array = []
-# Sound events buffered for broadcast — owned by the BoardSfx child (same
-# forwarding-property pattern as game_board.gd; MultiplayerSync drains it).
-var _board_sfx: Node
-@warning_ignore("unused_private_class_variable") # read via _board._x by MultiplayerSync
-var _pending_sound_events: PackedStringArray:
-	get: return _board_sfx._pending_sound_events if _board_sfx else PackedStringArray()
-	set(v):
-		if _board_sfx:
-			_board_sfx._pending_sound_events = v
 var _player_elapsed_ms: Array[int] = [0, 0]
 var _turn_start_time_ms: int = 0
 var _game_start_time_ms: int = 0
@@ -46,11 +36,11 @@ const BOARD_SFX := preload("res://scenes/board/modules/board_sfx.gd")
 func _ready() -> void:
 	_session = get_node("GameSession")
 	_sync = get_node("GameSession/MultiplayerSync")
-	# Sound concern: SfxManager is inert headless, but BoardSfx's buffering
-	# feeds the broadcast envelope so clients hear opponent actions.
-	_board_sfx = BOARD_SFX.new()
-	_board_sfx.name = "BoardSfx"
-	add_child(_board_sfx)
+	# Sound concern: SfxManager is inert headless, but BoardSfx queues each
+	# sound on MultiplayerSync so clients hear opponent actions.
+	var board_sfx: Node = BOARD_SFX.new()
+	board_sfx.name = "BoardSfx"
+	add_child(board_sfx)
 
 
 ## Build the authoritative session and run the match. Called by GameRoom once
@@ -181,8 +171,7 @@ func _on_state_changed() -> void:
 
 
 func _on_log_message(token: Dictionary) -> void:
-	_pending_log_tokens.append(token)
-	_sync.broadcast_state()
+	_sync.queue_log_token(token)
 
 
 ## Action context must arrive at the active player after fresh state.
@@ -294,7 +283,9 @@ func _rpc_concede() -> void:
 
 
 # --- Client-display RPCs that can land on the server (broadcasts, or a
-# misbehaving client targeting peer 1). All no-ops; M4 adds sender checks. ---
+# misbehaving client targeting peer 1). All no-ops; M4 adds sender checks.
+# Prompt RPCs never reach here: MultiplayerSync drops them on the host and
+# this board keeps the no-op ClientBoard port. ---
 
 func _rpc_first_player_waiting() -> void: pass
 func _rpc_first_player_choice_requested() -> void: pass
@@ -302,22 +293,6 @@ func _rpc_cleanup_first_player() -> void: pass
 func _rpc_receive_action_context(_a: String, _b: String) -> void: pass
 func _rpc_receive_log(_text: String) -> void: pass
 func _rpc_receive_chat(_pid: int, _text: String) -> void: pass
-func _rpc_deck_search_requested(_a: String, _b: String, _c: String, _d: bool = true) -> void: pass
-func _rpc_deck_arrange_requested(_a: String, _b: String) -> void: pass
-func _rpc_card_select_requested(_a: String, _b: String, _c: String, _d: int, _e: int) -> void: pass
-func _rpc_hand_card_selection_requested(_a: String, _b: String, _c: bool, _d: String = "") -> void: pass
-func _rpc_confirmation_requested(_a: String, _b: String) -> void: pass
-func _rpc_hand_discard_requested(_a: int, _b: String = "") -> void: pass
-func _rpc_zone_target_requested(_a: int, _b: String, _c: String, _d: bool, _e: String = "", _f: String = "") -> void: pass
-func _rpc_zones_target_requested(_a: int, _b: String, _c: int, _d: bool, _e: String, _f: String = "", _g: String = "") -> void: pass
-func _rpc_strategy_target_requested(_a: int, _b: String, _c: String, _d: String = "") -> void: pass
-func _rpc_choice_requested(_a: String, _b: String, _c: String = "[]", _d: String = "[]") -> void: pass
-func _rpc_monster_rankup_requested(_a: String, _b: String, _c: String) -> void: pass
-func _rpc_effect_zone_highlighted(_a: int, _b: int) -> void: pass
-func _rpc_effect_zone_unhighlighted(_a: int, _b: int) -> void: pass
-func _rpc_effect_card_highlighted(_a: int, _b: String) -> void: pass
-func _rpc_effect_card_unhighlighted(_a: int, _b: String) -> void: pass
-func _rpc_effect_stack_changed(_a: String) -> void: pass
 func _rpc_receive_game_ended(_a: int, _b: String) -> void: pass
 func _rpc_receive_replay(_a: PackedByteArray) -> void: pass
 func _rpc_execute_rematch() -> void: pass # server-issued; ignore echoes
@@ -367,9 +342,7 @@ func _mark_rematch_want(pid: int) -> void:
 func _execute_server_rematch() -> void:
 	print("[HeadlessBoard %s] Rematch: rebuilding session" % room.code)
 	_rematch_wants = [false, false]
-	_pending_log_tokens.clear()
-	if _board_sfx:
-		_board_sfx._pending_sound_events.clear()
+	_sync.clear_broadcast_buffers()
 	_player_elapsed_ms = [0, 0]
 	_turn_start_time_ms = 0
 	_game_start_time_ms = 0

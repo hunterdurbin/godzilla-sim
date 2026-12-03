@@ -19,7 +19,9 @@ board through the named "GameBoard" subtree and read `_board._x` fields
 (fields need `@warning_ignore("unused_private_class_variable")` on the
 polymorphic implementations). **Methods the session layer calls stay on
 game_board.gd as thin delegates** — the same surface must exist on
-`tests/harness/stub_client_board.gd` and `scripts/server/headless_board.gd`.
+`tests/harness/stub_client_board.gd` and `scripts/server/headless_board.gd`
+(prompt RPCs go through the `ClientBoard` port instead — see
+`scripts/session/README.md`).
 
 ## Editor WYSIWYG (@tool preview)
 

@@ -5,9 +5,9 @@ extends Node
 ## ActionHandler / EffectHandler signals and plays the matching SFX —
 ## game_board.gd handlers keep only their visual/log/broadcast concerns.
 ##
-## Owns the _pending_sound_events buffer: on the multiplayer host every
-## played sound is also queued so MultiplayerSync can piggyback it on the
-## next state broadcast (the client plays envelope sounds directly).
+## On the multiplayer host every played sound is also queued on
+## MultiplayerSync, which piggybacks it on the next state broadcast (the
+## client plays envelope sounds directly).
 ##
 ## Binds on GameSession.session_started, which fires on initial host start
 ## AND on every rematch (start_host_session), so rebinding is automatic.
@@ -15,10 +15,7 @@ extends Node
 
 var _board: Node
 var _session: GameSession
-
-# Sound events buffered for the client (drained by MultiplayerSync at
-# broadcast time, via the board's forwarding property during extraction).
-var _pending_sound_events: PackedStringArray = []
+var _sync: MultiplayerSync
 
 
 func _ready() -> void:
@@ -28,6 +25,9 @@ func _ready() -> void:
 		push_error("[BoardSfx] No GameSession sibling — sounds will not bind.")
 		return
 	_session = session_node
+	_sync = _session.get_node_or_null("MultiplayerSync")
+	if _sync == null:
+		push_warning("[BoardSfx] No MultiplayerSync under GameSession — remote peers will not hear sounds.")
 	_session.session_started.connect(_bind)
 
 
@@ -36,8 +36,8 @@ func _ready() -> void:
 ## next state broadcast so remote clients hear it.
 func play(sound_name: String) -> void:
 	SfxManager.play(sound_name)
-	if _board.is_multiplayer_game and (NetworkManager.is_host() or _board.local_player_id < 0):
-		_pending_sound_events.append(sound_name)
+	if _sync and _board.is_multiplayer_game and (NetworkManager.is_host() or _board.local_player_id < 0):
+		_sync.queue_sound(sound_name)
 
 
 func _bind() -> void:
