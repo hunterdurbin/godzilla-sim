@@ -1127,10 +1127,11 @@ func _on_counter_prevented(player_id: int) -> void:
 
 
 func _threat_mod_for(pid: int) -> int:
-	## Effect-driven threat modifier for a player, working on both host (live
-	## effect handler) and client (synced modifiers from the last broadcast).
+	## The threat label's modifier for a player (bug reports), on both host
+	## (ModifierBreakdown.threat_label_mod via the session) and client (the
+	## last broadcast).
 	if turn_manager and turn_manager.effect_handler:
-		return turn_manager.effect_handler.get_threat_level_modifier(pid)
+		return _session.threat_label_mod(pid)
 	if pid >= 0 and pid < _client_threat_modifiers.size():
 		return int(_client_threat_modifiers[pid])
 	return 0
@@ -1535,8 +1536,8 @@ func _collapse_fab_instant() -> void:
 	_mobile._collapse_fab_instant()
 
 
-func _sync_mobile_cp_tray() -> void:
-	_mobile._sync_mobile_cp_tray()
+func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
+	_mobile._sync_mobile_cp_tray(labels)
 
 
 # --- Selection shims: logic lives on SelectionController ---
@@ -1600,23 +1601,12 @@ func _sync_boards() -> void:
 	# to avoid rebuilding the hand and invalidating selected card references
 	var skip_p1 := _discard_selecting and _discard_player_id == 0
 	var skip_p2 := _discard_selecting and _discard_player_id == 1
+	# The counter labels/badges, computed once per sync (the mobile tray reuses them).
+	var labels: Dictionary = {}
 	if turn_manager and turn_manager.game_state:
 		var state := turn_manager.game_state
 		var eh := turn_manager.effect_handler
-		var zone_cp_0: Array = eh.queries.get_zone_cp_modifiers(0) if eh else []
-		var zone_cp_1: Array = eh.queries.get_zone_cp_modifiers(1) if eh else []
-		var strat_cp_0: Array = eh.queries.get_strategy_cp_modifiers(0) if eh else []
-		var strat_cp_1: Array = eh.queries.get_strategy_cp_modifiers(1) if eh else []
-		var monster_cp_0: int = eh.queries.get_monster_cp_modifier(0) if eh else 0
-		var monster_cp_1: int = eh.queries.get_monster_cp_modifier(1) if eh else 0
-		var cp_mod_0: int = monster_cp_0
-		var cp_mod_1: int = monster_cp_1
-		for v in zone_cp_0: cp_mod_0 += v
-		for v in zone_cp_1: cp_mod_1 += v
-		for v in strat_cp_0: cp_mod_0 += v
-		for v in strat_cp_1: cp_mod_1 += v
-		var threat_mod_0: int = eh.get_threat_level_modifier(0) if eh else 0
-		var threat_mod_1: int = eh.get_threat_level_modifier(1) if eh else 0
+		labels = _session.compute_counter_label_mods()
 		var zone_rank_0: Array = eh.queries.get_zone_rank_modifiers(0) if eh else []
 		var zone_rank_1: Array = eh.queries.get_zone_rank_modifiers(1) if eh else []
 		var hand_rank_0: Array = _session.compute_hand_rank_mods(state.players[0]) if eh else []
@@ -1624,30 +1614,35 @@ func _sync_boards() -> void:
 		var hand_power_0: Array = _session.compute_hand_power_mods(state.players[0]) if eh else []
 		var hand_power_1: Array = _session.compute_hand_power_mods(state.players[1]) if eh else []
 		if player1_board and not skip_p1:
-			player1_board.sync_to_state(state.players[0], cp_mod_0, threat_mod_0, zone_cp_0, strat_cp_0, zone_rank_0, monster_cp_0, hand_rank_0, hand_power_0, _host_variable_bases(0))
+			player1_board.sync_to_state(state.players[0], labels["cp"][0], labels["threat"][0], labels["zone_cp"][0], labels["strategy_cp"][0], zone_rank_0, labels["monster_cp"][0], hand_rank_0, hand_power_0, _host_variable_bases(0))
 		if player2_board and not skip_p2:
-			player2_board.sync_to_state(state.players[1], cp_mod_1, threat_mod_1, zone_cp_1, strat_cp_1, zone_rank_1, monster_cp_1, hand_rank_1, hand_power_1, _host_variable_bases(1))
+			player2_board.sync_to_state(state.players[1], labels["cp"][1], labels["threat"][1], labels["zone_cp"][1], labels["strategy_cp"][1], zone_rank_1, labels["monster_cp"][1], hand_rank_1, hand_power_1, _host_variable_bases(1))
 	elif not _client_players.is_empty():
 		if player1_board and not skip_p1:
 			player1_board.sync_to_state(_client_players[0], _client_cp_modifiers[0], _client_threat_modifiers[0], _client_zone_cp_mods[0], _client_strategy_cp_mods[0], _client_zone_rank_mods[0], _client_monster_cp_mods[0], _client_hand_rank_mods[0], _client_hand_power_mods[0], _client_variable_bases(0))
 		if player2_board and not skip_p2:
 			player2_board.sync_to_state(_client_players[1], _client_cp_modifiers[1], _client_threat_modifiers[1], _client_zone_cp_mods[1], _client_strategy_cp_mods[1], _client_zone_rank_mods[1], _client_monster_cp_mods[1], _client_hand_rank_mods[1], _client_hand_power_mods[1], _client_variable_bases(1))
 	if _is_mobile_layout:
-		_sync_mobile_cp_tray()
+		_sync_mobile_cp_tray(labels)
 	call_deferred("_position_hands")
 
 
 ## Resolved variable printed bases ("counter power / threat level X") for the
 ## plain-value badges — see PlayerBoard.sync_to_state. Host reads the effect
 ## handler directly; clients derive the same values from the breakdowns
-## already packed into the state broadcast (no extra sync fields).
+## already packed into the state broadcast (no extra sync fields). Both read
+## the board's views (ModifierBreakdown.in_cp_view / in_threat_view), like the
+## modifiers they are paired with.
 func _host_variable_bases(pid: int) -> Dictionary:
 	var eh := turn_manager.effect_handler
 	if not eh:
 		return {}
+	var q: EffectQueries = eh.queries
+	var zone_cp: Array = ModifierBreakdown.in_cp_view(q, pid, func() -> Array: return q.get_zone_cp_breakdown(pid))
+	var threat: Array = ModifierBreakdown.in_threat_view(q, pid, func() -> Array: return q.get_threat_level_breakdown(pid))
 	return {
-		"zone_cp": ModifierBreakdown.variable_zone_bases(eh.queries.get_zone_cp_breakdown(pid)),
-		"threat": ModifierBreakdown.variable_base(eh.queries.get_threat_level_breakdown(pid), "threat_var_base"),
+		"zone_cp": ModifierBreakdown.variable_zone_bases(zone_cp),
+		"threat": ModifierBreakdown.variable_base(threat, "threat_var_base"),
 	}
 
 

@@ -86,6 +86,8 @@ var _client_cp_modifiers: Array:
 	get: return _board._client_cp_modifiers
 var _client_threat_modifiers: Array:
 	get: return _board._client_threat_modifiers
+var _session: GameSession:
+	get: return _board._session
 
 var action_panel: Control:
 	get: return _board.action_panel
@@ -205,9 +207,6 @@ func _on_main_menu_pressed() -> void:
 
 func _resolve_translated_text(text: String) -> String:
 	return _board._resolve_translated_text(text)
-
-func _threat_mod_for(pid: int) -> int:
-	return _board._threat_mod_for(pid)
 
 func _get_player_state(pid: int) -> PlayerState:
 	return _board._get_player_state(pid)
@@ -1159,7 +1158,9 @@ func _toggle_mobile_cp_tray() -> void:
 		_mobile_cp_tween.parallel().tween_property(_mobile_cp_toggle_btn, "offset_right", cp_pad + 50.0, 0.25)
 
 
-func _sync_mobile_cp_tray() -> void:
+## `labels`: GameSession.compute_counter_label_mods() from the caller's sync,
+## computed here when not passed (host only).
+func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
 	if not _mobile_cp_opp_cp_label:
 		return
 	var states: Array[PlayerState] = [null, null]
@@ -1168,15 +1169,10 @@ func _sync_mobile_cp_tray() -> void:
 	if turn_manager and turn_manager.game_state:
 		states[0] = turn_manager.game_state.players[0]
 		states[1] = turn_manager.game_state.players[1]
-		var eh := turn_manager.effect_handler
-		if eh:
-			for pid in 2:
-				cp_mods[pid] += eh.queries.get_monster_cp_modifier(pid)
-				var zone_cp: Array = eh.queries.get_zone_cp_modifiers(pid)
-				var strat_cp: Array = eh.queries.get_strategy_cp_modifiers(pid)
-				for v in zone_cp: cp_mods[pid] += v
-				for v in strat_cp: cp_mods[pid] += v
-				threat_mods[pid] = eh.get_threat_level_modifier(pid)
+		var label_mods: Dictionary = labels if not labels.is_empty() else _session.compute_counter_label_mods()
+		for pid in 2:
+			cp_mods[pid] = label_mods["cp"][pid]
+			threat_mods[pid] = label_mods["threat"][pid]
 	elif not _client_players.is_empty():
 		states[0] = _client_players[0]
 		states[1] = _client_players[1]

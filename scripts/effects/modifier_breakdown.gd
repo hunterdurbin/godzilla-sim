@@ -102,47 +102,113 @@ static func hand_entries(eh: EffectHandler, player_id: int, card: Dictionary) ->
 	return out
 
 
-static func build_all(eh: EffectHandler, gs: GameState, viewer_id: int) -> Dictionary:
-	## Pack every breakdown for the multiplayer state broadcast. Hand entries
-	## are viewer-only ([] for the opponent) — hands are stripped from the
-	## state message for the same privacy reason.
+# --- Board views (every CP / threat number the board shows) ---
+#
+# The board shows each player's numbers as of a counter: their CP as of
+# their own counter phase (the counter they will make), their threat as of
+# the opponent's (the counter it will face) — RulesEngine.counter_numbers'
+# view. Labels, badges and zoom breakdowns all read through these, so they
+# agree in any phase or turn.
+
+
+static func in_cp_view(q: EffectQueries, pid: int, query: Callable) -> Variant:
+	## Run a CP query for `pid` in the board's CP view (pid's counter phase).
+	return q.in_counter_view(pid, query)
+
+
+static func in_threat_view(q: EffectQueries, pid: int, query: Callable) -> Variant:
+	## Run a threat query for `pid` in the board's threat view (the opponent's counter phase).
+	return q.in_counter_view(1 - pid, query)
+
+
+static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dictionary:
+	## The board's counter numbers per player, [p0, p1] each:
+	##   "cp"     — CP label modifier over the printed total (engagement
+	##              restriction subtracted);
+	##   "threat" — threat label modifier;
+	##   "zone_cp", "strategy_cp", "monster_cp" — the CP badges.
+	## The badges sum to the label except for a restricted card's printed CP,
+	## which counter_numbers subtracts on top. Immunity and prevention stay
+	## out. Zeros for a null `q`.
+	var out := {"cp": [0, 0], "threat": [0, 0], "zone_cp": [[], []],
+		"strategy_cp": [[], []], "monster_cp": [0, 0]}
+	if not q:
+		return out
+	for pid in 2:
+		var me := players[pid]
+		var our_counter := RulesEngine.counter_numbers(q, me, players[1 - pid])
+		out["cp"][pid] = int(our_counter["total_cp"]) - me.get_total_counter_power()
+		out["threat"][1 - pid] = int(our_counter["effect_threat"])
+		var badges: Dictionary = in_cp_view(q, pid, func() -> Dictionary: return {
+			"zone_cp": q.get_zone_cp_modifiers(pid),
+			"strategy_cp": q.get_strategy_cp_modifiers(pid),
+			"monster_cp": q.get_monster_cp_modifier(pid),
+		})
+		for key in badges:
+			out[key][pid] = badges[key]
+	return out
+
+
+static func threat_label_mod(q: EffectQueries, pid: int) -> int:
+	## `pid`'s threat label modifier alone — counter_labels' "threat" (the
+	## effect_threat of the opponent's counter_numbers) without the CP sum.
+	if not q:
+		return 0
+	return in_threat_view(q, pid, func() -> int: return q.get_threat_level_modifier(pid))
+
+
+static func build_all(eh: EffectHandler, gs: GameState, viewer_id: int,
+		board: Dictionary = {}) -> Dictionary:
+	## Pack every breakdown for the multiplayer state broadcast: build_board's
+	## (pass it in to share one pass across viewers) plus the hand entries,
+	## which are viewer-only ([] for the opponent) — hands are stripped from
+	## the state message for the same privacy reason.
+	var out: Dictionary = (board if not board.is_empty() else build_board(eh, gs)).duplicate()
+	var hand: Array = []
+	for pid in range(2):
+		var hand_cards: Array = []
+		if pid == viewer_id:
+			for card in gs.players[pid].hand:
+				hand_cards.append(hand_entries(eh, pid, card))
+		hand.append(hand_cards)
+	out["hand"] = hand
+	return out
+
+
+static func build_board(eh: EffectHandler, gs: GameState) -> Dictionary:
+	## The viewer-independent breakdowns of build_all: zone CP, field rank,
+	## threat, monster CP and strategy CP per player, in the board's views.
 	var zone_cp: Array = []
 	var field_rank: Array = []
 	var threat: Array = []
 	var monster_cp: Array = []
 	var strategy_cp: Array = []
-	var hand: Array = []
 	for pid in range(2):
 		var player := gs.players[pid]
-		zone_cp.append(eh.queries.get_zone_cp_breakdown(pid))
-		field_rank.append(eh.queries.get_field_rank_breakdown(pid))
-		threat.append(eh.queries.get_threat_level_breakdown(pid))
+		var q: EffectQueries = eh.queries
+		field_rank.append(q.get_field_rank_breakdown(pid))
+		threat.append(in_threat_view(q, pid, func() -> Array: return q.get_threat_level_breakdown(pid)))
+		zone_cp.append(in_cp_view(q, pid, func() -> Array: return q.get_zone_cp_breakdown(pid)))
 
 		var monster_entries: Array = []
-		append(monster_entries, "cp", eh.queries.get_monster_cp_modifier(pid), player.current_monster, -1, pid, "monster")
+		var monster_mod: int = in_cp_view(q, pid, func() -> int: return q.get_monster_cp_modifier(pid))
+		append(monster_entries, "cp", monster_mod, player.current_monster, -1, pid, "monster")
 		monster_cp.append(monster_entries)
 
 		var strategy_slots: Array = []
-		var strategy_mods: Array = eh.queries.get_strategy_cp_modifiers(pid)
+		var strategy_mods: Array = in_cp_view(q, pid, func() -> Array: return q.get_strategy_cp_modifiers(pid))
 		for si in range(strategy_mods.size()):
 			var slot_entries: Array = []
 			if si < player.strategy_zones.size():
 				append(slot_entries, "cp", int(strategy_mods[si]), player.strategy_zones[si], -1, pid, "strategy")
 			strategy_slots.append(slot_entries)
 		strategy_cp.append(strategy_slots)
-
-		var hand_cards: Array = []
-		if pid == viewer_id:
-			for card in player.hand:
-				hand_cards.append(hand_entries(eh, pid, card))
-		hand.append(hand_cards)
 	return {
 		"zone_cp": zone_cp,
 		"field_rank": field_rank,
 		"threat": threat,
 		"monster_cp": monster_cp,
 		"strategy_cp": strategy_cp,
-		"hand": hand,
 	}
 
 

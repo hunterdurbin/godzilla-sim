@@ -464,6 +464,20 @@ func test_build_all_shape_and_hand_privacy() -> void:
 	assert_int((packed["hand"][1] as Array).size()).is_equal(0)
 
 
+func test_build_all_with_a_shared_board_matches_a_fresh_pass() -> void:
+	# A broadcast builds the viewer-independent board once and shares it.
+	var state := States.make_state({
+		"p0": {"hand": [Cards.strategy(4, "HELD-1")], "zone_cards": {7: Real.instance("EBP01-017")}},
+		"p1": {"hand": [Cards.strategy(2, "OPP-1")]},
+	})
+	var handler := _wire(state)
+	var board := ModifierBreakdown.build_board(handler, state)
+	for viewer in 2:
+		assert_dict(ModifierBreakdown.build_all(handler, state, viewer, board)) \
+			.is_equal(ModifierBreakdown.build_all(handler, state, viewer))
+	assert_bool(board.has("hand")).is_false()
+
+
 func test_collect_selects_by_location() -> void:
 	var zone_entry := {"stat": "cp", "amount": 3000, "source": "A", "source_name": "A", "zone": 2}
 	var threat_entry := {"stat": "threat", "amount": 5000, "source": "M", "source_name": "M", "zone": -1}

@@ -10,6 +10,20 @@ var opponent: PlayerState
 var card_data: Dictionary
 var effect_handler: EffectHandler
 var metadata: Dictionary = {}  ## Extra data set at collection time for deferred resolution
+## Set by EffectQueries for a context built inside in_counter_view: the
+## counterer whose counter phase this context is evaluated in; -1 = live.
+var counter_view_pid: int = -1
+## The turn and phase this context is evaluated in: the counterer's counter
+## phase under a counter view, else the live ones — read when asked, so a
+## context kept until later (a standby entry resolving after its phase
+## ended) sees the turn and phase it resolves in. Card scripts read turn
+## and phase through these, never game_state directly.
+var turn_player_id: int:
+	get:
+		return counter_view_pid if counter_view_pid >= 0 else game_state.current_player_id
+var phase: CardEnums.GamePhase:
+	get:
+		return CardEnums.GamePhase.COUNTER if counter_view_pid >= 0 else game_state.current_phase
 
 
 static func create(
@@ -45,15 +59,15 @@ func is_opponent(p_player_id: int) -> bool:
 # --- Turn ownership ---
 
 func is_own_turn() -> bool:
-	return game_state.current_player_id == owner.player_id
+	return turn_player_id == owner.player_id
 
 
 func is_opponent_turn() -> bool:
-	return game_state.current_player_id == opponent.player_id
+	return turn_player_id == opponent.player_id
 
 
 func is_turn(p_player_id: int) -> bool:
-	return game_state.current_player_id == p_player_id
+	return turn_player_id == p_player_id
 
 
 # --- Awakening (rule-text shorthand for owner.monster_zone >= threshold) ---

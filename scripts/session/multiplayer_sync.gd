@@ -75,11 +75,13 @@ func _do_broadcast() -> void:
 
 	_state_version += 1
 	var sent_any := false
+	# Viewer-independent numbers, computed once per broadcast.
+	var shared := _shared_state_numbers()
 	for peer_id in net.peer_player_map:
 		if peer_id == 1:
 			continue # Don't send to self (server peer ID is 1)
 		var viewer_id: int = net.peer_player_map[peer_id]
-		var state_dict := _serialize_game_state(viewer_id)
+		var state_dict := _serialize_game_state(viewer_id, shared)
 
 		var last_state: Dictionary = _last_sent_states.get(peer_id, {})
 		var is_full := last_state.is_empty()
@@ -123,20 +125,25 @@ func _do_broadcast() -> void:
 	_board._pending_sound_events.clear()
 
 
-func _serialize_game_state(viewer_id: int) -> Dictionary:
+## The viewer-independent parts of the state message — the board's counter
+## labels/badges and modifier breakdowns — so a broadcast computes them once
+## for every peer.
+func _shared_state_numbers() -> Dictionary:
+	var tm: TurnManager = _session.turn_manager
+	var eh := tm.effect_handler
+	return {
+		"labels": _session.compute_counter_label_mods(),
+		"breakdowns": ModifierBreakdown.build_board(eh, tm.game_state) if eh else {},
+	}
+
+
+func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionary:
 	var tm: TurnManager = _session.turn_manager
 	var gs := tm.game_state
 	var eh := tm.effect_handler
-	var zone_cp_0: Array = eh.queries.get_zone_cp_modifiers(0) if eh else []
-	var zone_cp_1: Array = eh.queries.get_zone_cp_modifiers(1) if eh else []
-	var strat_cp_0: Array = eh.queries.get_strategy_cp_modifiers(0) if eh else []
-	var strat_cp_1: Array = eh.queries.get_strategy_cp_modifiers(1) if eh else []
-	var cp_total_0: int = eh.queries.get_monster_cp_modifier(0) if eh else 0
-	var cp_total_1: int = eh.queries.get_monster_cp_modifier(1) if eh else 0
-	for v in zone_cp_0: cp_total_0 += v
-	for v in zone_cp_1: cp_total_1 += v
-	for v in strat_cp_0: cp_total_0 += v
-	for v in strat_cp_1: cp_total_1 += v
+	if shared.is_empty():
+		shared = _shared_state_numbers()
+	var label_mods: Dictionary = shared["labels"]
 	var data := {
 		"state_version": _state_version,
 		"current_player_id": gs.current_player_id,
@@ -145,15 +152,15 @@ func _serialize_game_state(viewer_id: int) -> Dictionary:
 		"turn_number": gs.turn_number,
 		"is_game_over": tm.is_game_over,
 		"players": [],
-		"cp_modifiers": [cp_total_0, cp_total_1],
-		"threat_modifiers": [eh.get_threat_level_modifier(0) if eh else 0, eh.get_threat_level_modifier(1) if eh else 0],
-		"zone_cp_modifiers": [zone_cp_0, zone_cp_1],
-		"strategy_cp_modifiers": [strat_cp_0, strat_cp_1],
+		"cp_modifiers": label_mods["cp"],
+		"threat_modifiers": label_mods["threat"],
+		"zone_cp_modifiers": label_mods["zone_cp"],
+		"strategy_cp_modifiers": label_mods["strategy_cp"],
 		"zone_rank_modifiers": [eh.queries.get_zone_rank_modifiers(0) if eh else [], eh.queries.get_zone_rank_modifiers(1) if eh else []],
 		"hand_rank_modifiers": [_session.compute_hand_rank_mods(gs.players[0]) if eh else [], _session.compute_hand_rank_mods(gs.players[1]) if eh else []],
 		"hand_power_modifiers": [_session.compute_hand_power_mods(gs.players[0]) if eh else [], _session.compute_hand_power_mods(gs.players[1]) if eh else []],
-		"monster_cp_modifiers": [eh.queries.get_monster_cp_modifier(0) if eh else 0, eh.queries.get_monster_cp_modifier(1) if eh else 0],
-		"modifier_breakdowns": ModifierBreakdown.build_all(eh, gs, viewer_id) if eh else {},
+		"monster_cp_modifiers": label_mods["monster_cp"],
+		"modifier_breakdowns": ModifierBreakdown.build_all(eh, gs, viewer_id, shared["breakdowns"]) if eh else {},
 		"player_names": Array(gs.player_names),
 		"first_player_id": _board._first_player_id,
 	}

@@ -114,8 +114,10 @@ func _search(bot: BotPlayer, gs: GameState) -> Array[Dictionary]:
 		var root_cands: Array = []
 		for c in _enumerate_candidates(root, pid, config):
 			root_cands.append("%s%s" % [CardEnums.ActionType.keys()[c["action"]], c["params"]])
-		var opp_cp_dbg: int = _evaluator._effective_counter_cp(root.queries(), root.state().players[1 - pid])
-		var threat_dbg: int = root.queries().get_effective_threat_level(pid)
+		var players: Array[PlayerState] = root.state().players
+		var their_counter := RulesEngine.counter_numbers(root.queries(), players[1 - pid], players[pid])
+		var opp_cp_dbg: int = their_counter["total_cp"]
+		var threat_dbg: int = their_counter["threat"]
 		print("[Kaiju]   root cands=%s oppCP=%d ourThreat=%d" % [root_cands, opp_cp_dbg, threat_dbg])
 
 	# Beam entries: {"rollout": KaijuRollout, "steps": Array[Dictionary]}.
@@ -380,7 +382,9 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 					continue
 				if rollout.tm.effect_handler.queries.should_stack_on_play(pid, dump_card, z):
 					continue # stacking keeps the old card — not a cycle
-				var cp: int = queries.get_effective_zone_cp(pid, z)
+				# As of our coming counter (RulesEngine.counter_numbers' view).
+				var cp: int = queries.in_counter_view(pid,
+						func() -> int: return queries.get_effective_zone_cp(pid, z))
 				if dump_zone < 0 or cp < dump_zone_cp:
 					dump_zone = z
 					dump_zone_cp = cp
