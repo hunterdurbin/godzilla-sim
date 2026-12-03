@@ -104,8 +104,9 @@ func receive_log(text: String) -> void:
 	_board._log_chat.receive_log(text)
 
 
-func receive_chat(sender_player_id: int, text: String) -> void:
-	_board._log_chat.receive_chat(sender_player_id, text)
+## A client's only peer is its opponent.
+func receive_chat(text: String) -> void:
+	_board._log_chat.receive_chat(1 - _board.local_player_id, text)
 
 
 # --- First-player choice ---

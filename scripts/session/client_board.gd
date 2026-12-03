@@ -126,8 +126,8 @@ func receive_log(_text: String) -> void:
 	pass
 
 
-## The opponent's chat line; `sender_player_id` is the seat the sender named.
-func receive_chat(_sender_player_id: int, _text: String) -> void:
+## The opponent's chat line (a client's only peer is its opponent).
+func receive_chat(_text: String) -> void:
 	pass
 
 

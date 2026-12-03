@@ -62,6 +62,13 @@ var client_gradients_applied: bool = false
 var first_player_id: int = 0
 var match_clock: MatchClock = MatchClock.new()
 
+
+## Forget the finished match's facts before a rematch. Not part of
+## start_host_session: a save load sets first_player_id before that runs.
+func reset_match_facts() -> void:
+	first_player_id = 0
+	match_clock.reset()
+
 # Client-side stats snapshot (synced from host for disconnect reporting)
 var client_stats_opponent_hand: Array = []
 var client_stats_deck_names: Array[String] = ["", ""]

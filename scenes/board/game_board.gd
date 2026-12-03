@@ -1193,12 +1193,11 @@ func _execute_rematch() -> void:
 	_first_player.choosing = false
 	_first_player.chooser_id = -1
 	_first_player.result = -1
-	_first_player_id = 0
 	_hand_expanded = false
 	_opponent_hand_expanded = false
 	_sync.reset_for_rematch()
 	_client_gradients_applied = false
-	_session.match_clock.reset()
+	_session.reset_match_facts()
 	_stats_uploaded = false
 
 	# 5. Restore action panel and hide overlays

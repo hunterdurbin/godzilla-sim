@@ -153,8 +153,13 @@ func rpc_choice_requested() -> void:
 	_show_choice()
 
 
-## Client -> Host: resolve the first-player choice
-func rpc_choice_resolved(chosen_id: int) -> void:
+## Client -> Host: resolve the first-player choice. Taken only while
+## waiting, from the seat that was asked, for player 0 or 1 (HeadlessBoard's
+## rule).
+func rpc_choice_resolved(sender_player_id: int, chosen_id: int) -> void:
+	if not choosing or sender_player_id != chooser_id or (chosen_id != 0 and chosen_id != 1):
+		push_warning("[FirstPlayer] Rejected first-player choice %d from player %d" % [chosen_id, sender_player_id])
+		return
 	result = chosen_id
 
 

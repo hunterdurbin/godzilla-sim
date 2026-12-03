@@ -5,6 +5,18 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#44 rows 4, 5, 7).
 
 
+## A NetContext whose mode the test flips, like NetworkManager's mode
+## changing under a live board (lobby-bot exit).
+class FlipNet extends NetContext:
+	var multi: bool = false
+
+	func is_multiplayer() -> bool:
+		return multi
+
+	func is_host() -> bool:
+		return true
+
+
 var _session: GameSession
 var _sync: MultiplayerSync
 
@@ -46,3 +58,27 @@ func test_think_time_comes_from_the_session_clock() -> void:
 	assert_array(data["stats_elapsed_ms"]).contains_exactly([3000, 0])
 	assert_int(data["stats_game_start_ms"]).is_equal(1000)
 	assert_int(data["stats_turn_start_ms"]).is_equal(4000)
+
+
+func test_rematch_reset_clears_the_match_facts() -> void:
+	_session.first_player_id = 1
+	_session.match_clock.turn_started(0, 1000)
+
+	_session.reset_match_facts()
+
+	assert_int(_session.first_player_id).is_equal(0)
+	assert_int(_session.match_clock.game_start_ms).is_equal(0)
+
+
+## A lobby-bot board stays a solo match after NetworkManager switches back
+## to online mode: it never broadcasts to the peer that just joined.
+func test_match_type_is_fixed_when_sync_is_ready() -> void:
+	var sync: MultiplayerSync = auto_free(MultiplayerSync.new())
+	var net := FlipNet.new()
+	sync.net = net
+	sync._ready()
+
+	net.multi = true
+
+	assert_bool(sync.is_multiplayer_match).is_false()
+	sync.broadcast_state() # would reach the (absent) session if not gated

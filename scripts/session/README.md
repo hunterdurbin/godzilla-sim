@@ -36,9 +36,10 @@ dropped) and calls a port with typed arguments:
 - **`MultiplayerSync.host_board: HostBoard`** — what the host receives:
   first-player choice, concede, claim-win, rematch, chat. Each takes the
   sender's **seat**, resolved from `net.peer_player_map` (a seatless sender
-  is dropped; host-received chat uses the seat, not the RPC's argument).
-  Dropped on a client. Peer→peer RPCs (chat, rematch requested / with deck /
-  declined) go to whichever port matches the receiving side.
+  is dropped). Dropped on a client. Peer→peer RPCs (chat, rematch requested
+  / with deck / declined) go to whichever port matches the receiving side.
+  Chat never trusts the seat in its RPC argument: the host uses the seat
+  map, a client attributes it to its opponent.
 
 | Board | `client_board` | `host_board` |
 |---|---|---|
@@ -56,8 +57,14 @@ unit-tested in `tests/unit/session/test_client_board_port.gd` and
 (`tests/harness/run_harness.sh`) covers the stub and HeadlessBoard
 end-to-end — run it after touching either port.
 
+Whether the match is a multiplayer one at all is recorded once, when
+MultiplayerSync is ready (`is_multiplayer_match`, also read by `BoardSfx`):
+NetworkManager's mode can change under a live lobby-bot board, which must
+still never broadcast.
+
 Match facts both peers know live on GameSession, not on a board:
-`first_player_id` and `match_clock` (`MatchClock`); the sub-phase comes from
+`first_player_id` and `match_clock` (`MatchClock`), cleared for a rematch
+by `reset_match_facts()`; the sub-phase comes from
 `game_state.current_sub_phase`. The one board field the session layer still
 reads is `_board.local_player_id` (MultiplayerSync, EffectUIRouter).
 

@@ -34,6 +34,12 @@ var client_board: ClientBoard = ClientBoard.new()
 ## a host); GameBoard and HeadlessBoard install their adapter in _ready.
 var host_board: HostBoard = HostBoard.new()
 
+## Whether this board's match is a multiplayer one, recorded once when the
+## node is ready. NetworkManager's mode can change under a live board (a
+## lobby-bot game switches back to online mode just before its scene is
+## freed); that match must still never broadcast.
+var is_multiplayer_match: bool = false
+
 ## Host: GameLog tokens and SFX names buffered for the next state broadcast
 ## (piggybacked on the envelope, then cleared). Appended via queue_log_token /
 ## queue_sound.
@@ -59,6 +65,7 @@ var _last_resync_request_ms: int = 0 # Client: rate-limit resync requests
 
 
 func _ready() -> void:
+	is_multiplayer_match = net.is_multiplayer()
 	_session = get_parent()
 	if _session:
 		_board = _session.get_parent()
@@ -69,7 +76,7 @@ func _ready() -> void:
 ## Queue a state broadcast for the end of the current frame. Multiple calls
 ## per frame coalesce into one packet.
 func broadcast_state() -> void:
-	if not net.is_multiplayer() or not net.is_host():
+	if not is_multiplayer_match or not net.is_host():
 		return
 	if not _session.turn_manager or not _session.turn_manager.game_state:
 		return
@@ -87,7 +94,7 @@ func flush_broadcast() -> void:
 
 func _do_broadcast() -> void:
 	_broadcast_pending = false
-	if not net.is_multiplayer() or not net.is_host():
+	if not is_multiplayer_match or not net.is_host():
 		return
 	if not _session.turn_manager or not _session.turn_manager.game_state:
 		return
@@ -796,13 +803,14 @@ func _rpc_receive_log(text: String) -> void:
 	client_board.receive_log(text)
 
 
-## Peer -> Peer. On the host the sender's seat comes from the seat map, not
-## the argument (a client can't speak as the other player).
+## Peer -> Peer. The sender's seat argument is not trusted: the host takes
+## the seat from its seat map, and a client's only peer is its opponent.
+## (Senders still pass it — the RPC's wire signature is unchanged.)
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_receive_chat(sender_player_id: int, text: String) -> void:
+func _rpc_receive_chat(_sender_player_id: int, text: String) -> void:
 	RpcLogger.log_receive("receive_chat", 4 + text.length())
 	if not net.is_host():
-		client_board.receive_chat(sender_player_id, text)
+		client_board.receive_chat(text)
 		return
 	var seat := _sender_seat()
 	if seat >= 0:

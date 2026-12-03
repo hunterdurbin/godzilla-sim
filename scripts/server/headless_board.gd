@@ -322,8 +322,7 @@ func _execute_server_rematch() -> void:
 	print("[HeadlessBoard %s] Rematch: rebuilding session" % room.code)
 	_rematch_wants = [false, false]
 	_sync.clear_broadcast_buffers()
-	_session.match_clock.reset()
-	_session.first_player_id = 0
+	_session.reset_match_facts()
 	_first_player_result = -1
 	_sync.reset_for_rematch()
 	room.match_over = false

@@ -13,8 +13,8 @@ class RecordingClient extends ClientBoard:
 	func receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 		calls.append(["action_context", actions, playable])
 
-	func receive_chat(sender_player_id: int, text: String) -> void:
-		calls.append(["chat", sender_player_id, text])
+	func receive_chat(text: String) -> void:
+		calls.append(["chat", text])
 
 	func first_player_waiting() -> void:
 		calls.append(["first_player_waiting"])
@@ -112,10 +112,12 @@ func test_client_rematch_payload_arrives_as_a_dictionary() -> void:
 	assert_array(_client.calls).contains_exactly([["rematch_with_deck", {"deck_name": "Mine", "main": []}]])
 
 
-func test_client_chat_keeps_the_senders_seat_argument() -> void:
+## A client's only peer is its opponent; the seat the sender put in the RPC
+## is not trusted (it could name the receiver).
+func test_client_chat_arrives_without_the_senders_seat_claim() -> void:
 	_sync._rpc_receive_chat(0, "hi")
 
-	assert_array(_client.calls).contains_exactly([["chat", 0, "hi"]])
+	assert_array(_client.calls).contains_exactly([["chat", "hi"]])
 
 
 func test_client_receives_lifecycle_events() -> void:
