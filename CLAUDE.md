@@ -44,9 +44,10 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
   tests call its modules (`scripts/effects/README.md`). **GameEvents**
   carries gameplay notifications; **RulesEngine** stays pure/synchronous
   (queries injected).
-- All RPCs live in `scripts/session/multiplayer_sync.gd`; the duck-typed
-  `_board` contract has THREE implementations (game_board, harness stub,
-  headless_board) — **RPC-surface changes must hit all three**
+- All RPCs live in `scripts/session/multiplayer_sync.gd`, which hands what it
+  receives to typed ports — `ClientBoard` (client side) and `HostBoard`
+  (host side, sender's seat) — with adapters on game_board, the harness stub
+  and headless_board: **port changes must hit all three**
   (`scripts/session/README.md`).
 - Board UI splits into `scenes/board/modules/` (BoardModule pattern);
   extraction rules and hard-won binding gotchas:

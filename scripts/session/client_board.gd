@@ -2,16 +2,20 @@ class_name ClientBoard
 extends RefCounted
 
 ## The board a multiplayer CLIENT shows the host's prompts on
-## (hunterdurbin/godzilla-sim-issue-tracker#35 row 30). MultiplayerSync receives each prompt RPC, decodes its wire arguments (JSON
-## strings, floats for ints) and calls one of these methods with typed values.
+## (hunterdurbin/godzilla-sim-issue-tracker#35 row 30), plus everything else a
+## client receives: the action context, applied state, log, chat, first-player
+## choice, rematch and game end (hunterdurbin/godzilla-sim-issue-tracker#44).
+## MultiplayerSync drops these RPCs on the host, decodes the wire arguments
+## (JSON strings, floats for ints) and calls one of these methods with typed
+## values. What the host receives goes to HostBoard instead.
 ## Every method is a no-op here: the dedicated server's HeadlessBoard uses
-## this base as-is (it never shows a prompt). GameBoard and the harness stub
+## this base as-is (it is never a client). GameBoard and the harness stub
 ## each hold an adapter subclass that forwards to their own UI / driver.
 ##
 ## One `show_<kind>` per SignalPlayerInput `<kind>_requested` prompt signal —
-## scripts/tools/check_player_input_contract.py fails on a missing one.
-## Answers go back through MultiplayerSync's `_rpc_*_resolved` RPCs, not
-## through this port.
+## scripts/tools/check_player_input_contract.py fails on a missing one; the
+## `show_` prefix is reserved for those prompts. Answers go back through
+## MultiplayerSync's `_rpc_*_resolved` RPCs, not through this port.
 ##
 ## Card lists arrive as display copies (StateCodec.ids_to_cards).
 
@@ -84,4 +88,97 @@ func set_card_highlight(_player_id: int, _card_id: String, _on: bool) -> void:
 ## Pending standby abilities, top first. Each row carries `player_id` and a
 ## `location` {player_id, index, ...} with ints restored.
 func show_effect_stack(_rows: Array[Dictionary]) -> void:
+	pass
+
+
+# --- Turn flow and applied state ---
+
+## The host awaits this client's action. Top-level arrays of `playable`
+## (StateCodec playable data) hold ints; `playable.valid_actions` = `actions`.
+func receive_action_context(_actions: Array[int], _playable: Dictionary) -> void:
+	pass
+
+
+## A received state broadcast has been applied to GameSession's client cache.
+func apply_state(_current_player_id: int, _phase: CardEnums.GamePhase, _sub_phase: int) -> void:
+	pass
+
+
+## The first applied state: colour the monsters from the client cache.
+func apply_monster_gradients() -> void:
+	pass
+
+
+## The host's player names, in seat order.
+func set_player_names(_names: Array[String]) -> void:
+	pass
+
+
+# --- Log and chat ---
+
+## A broadcast GameLog token (Dictionary) or legacy raw String.
+func append_log_entry(_entry: Variant) -> void:
+	pass
+
+
+## Legacy raw-string log line.
+func receive_log(_text: String) -> void:
+	pass
+
+
+## The opponent's chat line (a client's only peer is its opponent).
+func receive_chat(_text: String) -> void:
+	pass
+
+
+# --- First-player choice ---
+
+## The opponent is choosing who goes first.
+func first_player_waiting() -> void:
+	pass
+
+
+## This client chooses who goes first (answer: _rpc_first_player_choice_resolved).
+func first_player_choice_requested() -> void:
+	pass
+
+
+## The choice is made; restore the action panel.
+func first_player_cleanup() -> void:
+	pass
+
+
+# --- Rematch and game end ---
+
+func rematch_requested() -> void:
+	pass
+
+
+## The opponent asks for a rematch with a changed deck:
+## {deck_name, monster, main}.
+func rematch_with_deck(_payload: Dictionary) -> void:
+	pass
+
+
+func rematch_declined() -> void:
+	pass
+
+
+## The host restarts the match: reset the board.
+func rematch_executed() -> void:
+	pass
+
+
+func game_ended(_winner_id: int, _reason_key: String) -> void:
+	pass
+
+
+## The host's gzip-compressed replay JSON.
+func replay_received(_compressed: PackedByteArray) -> void:
+	pass
+
+
+## The host cancelled `player_id`'s pending play (cost declined / invasion
+## aborted): put the dragged card back in the hand.
+func play_cancelled(_player_id: int) -> void:
 	pass

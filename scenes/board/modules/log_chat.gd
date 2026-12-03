@@ -7,8 +7,9 @@ extends Node
 ## Binds to TurnManager/EffectHandler log_message on
 ## GameSession.session_started (fires on initial start and every rematch;
 ## connects are idempotent). The board keeps thin shims (_on_log_message,
-## _dispatch_chat, _rpc_receive_log, _rpc_receive_chat) for its many direct
-## callers until the final slimming pass.
+## _dispatch_chat) for its many direct callers until the final slimming pass;
+## received log lines and chat arrive through the board's ClientBoard /
+## HostBoard adapters.
 
 var _board: Node
 var _session: GameSession
@@ -209,14 +210,12 @@ func dispatch_chat(text: String) -> void:
 
 ## Host -> Client: log message (legacy raw-string path; kept for compatibility)
 func receive_log(text: String) -> void:
-	RpcLogger.log_receive("receive_log", text.length())
 	log_tokens.append(text)
 	_render_to_output(text)
 
 
 ## Any peer -> Any peer: chat message
 func receive_chat(sender_player_id: int, text: String) -> void:
-	RpcLogger.log_receive("receive_chat", 4 + text.length())
 	if sender_player_id < 0 or sender_player_id > 1:
 		return
 	var filtered := ChatFilter.filter(text)

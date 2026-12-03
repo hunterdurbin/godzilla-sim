@@ -31,12 +31,12 @@ func _ready() -> void:
 	_session.session_started.connect(_bind)
 
 
-## Play a sound locally; on the authoritative side (multiplayer host or
-## dedicated server, where local_player_id is -1) also buffer it for the
-## next state broadcast so remote clients hear it.
+## Play a sound locally; on the authoritative side of a multiplayer match
+## (listen host or dedicated server) also buffer it for the next state
+## broadcast so remote clients hear it.
 func play(sound_name: String) -> void:
 	SfxManager.play(sound_name)
-	if _sync and _board.is_multiplayer_game and (NetworkManager.is_host() or _board.local_player_id < 0):
+	if _sync and _sync.is_multiplayer_match and _sync.net.is_host():
 		_sync.queue_sound(sound_name)
 
 

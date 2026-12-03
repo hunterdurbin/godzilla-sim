@@ -10,10 +10,13 @@ extends Node
 ## via StateCodec), client-side receive/apply, resync + pending-interaction
 ## replay, action submission, and the host-side *_resolved bodies (thin
 ## parse -> player_input.resolve_* calls), and the host's log / sound
-## broadcast buffers. Effect-prompt *request* RPCs (and the effect highlights
-## and stack) are decoded here and handed to the ClientBoard port with typed
-## arguments; the remaining presentation updates on receive go through small
-## _board hooks (_append_log_entry, _apply_remote_player_names, ...).
+## broadcast buffers. Every other RPC is gated by direction, decoded here and
+## handed to a port with typed arguments: what a client receives (prompts,
+## effect highlights and stack, action context, applied state, log, chat,
+## first-player choice, rematch, game end) to ClientBoard; what the host
+## receives (with the sender's seat) to HostBoard
+## (hunterdurbin/godzilla-sim-issue-tracker#44). The only board field read
+## here is `_board.local_player_id`.
 
 const RESYNC_COOLDOWN_MS: int = 2000
 
@@ -26,6 +29,16 @@ var net: NetContext = NetContext.new()
 ## server's HeadlessBoard keeps it); GameBoard and the harness stub install
 ## their adapter in _ready.
 var client_board: ClientBoard = ClientBoard.new()
+
+## Host-side receive port. The base is all no-ops (the harness stub is never
+## a host); GameBoard and HeadlessBoard install their adapter in _ready.
+var host_board: HostBoard = HostBoard.new()
+
+## Whether this board's match is a multiplayer one, recorded once when the
+## node is ready. NetworkManager's mode can change under a live board (a
+## lobby-bot game switches back to online mode just before its scene is
+## freed); that match must still never broadcast.
+var is_multiplayer_match: bool = false
 
 ## Host: GameLog tokens and SFX names buffered for the next state broadcast
 ## (piggybacked on the envelope, then cleared). Appended via queue_log_token /
@@ -52,6 +65,7 @@ var _last_resync_request_ms: int = 0 # Client: rate-limit resync requests
 
 
 func _ready() -> void:
+	is_multiplayer_match = net.is_multiplayer()
 	_session = get_parent()
 	if _session:
 		_board = _session.get_parent()
@@ -62,7 +76,7 @@ func _ready() -> void:
 ## Queue a state broadcast for the end of the current frame. Multiple calls
 ## per frame coalesce into one packet.
 func broadcast_state() -> void:
-	if not _board.is_multiplayer_game or not net.is_host():
+	if not is_multiplayer_match or not net.is_host():
 		return
 	if not _session.turn_manager or not _session.turn_manager.game_state:
 		return
@@ -80,7 +94,7 @@ func flush_broadcast() -> void:
 
 func _do_broadcast() -> void:
 	_broadcast_pending = false
-	if not _board.is_multiplayer_game or not net.is_host():
+	if not is_multiplayer_match or not net.is_host():
 		return
 	if not _session.turn_manager or not _session.turn_manager.game_state:
 		return
@@ -185,7 +199,7 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 		"state_version": _state_version,
 		"current_player_id": gs.current_player_id,
 		"current_phase": int(gs.current_phase),
-		"current_sub_phase": _board._current_sub_phase,
+		"current_sub_phase": gs.current_sub_phase,
 		"turn_number": gs.turn_number,
 		"is_game_over": tm.is_game_over,
 		"players": [],
@@ -199,7 +213,7 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 		"monster_cp_modifiers": label_mods["monster_cp"],
 		"modifier_breakdowns": ModifierBreakdown.build_all(eh, gs, viewer_id, shared["breakdowns"]) if eh else {},
 		"player_names": Array(gs.player_names),
-		"first_player_id": _board._first_player_id,
+		"first_player_id": _session.first_player_id,
 	}
 	for i in range(2):
 		var pd := StateCodec.serialize_player_state(gs.players[i])
@@ -211,9 +225,7 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 			pd.erase("monster_deck")
 		data["players"].append(pd)
 	# Stats data for client disconnect reporting
-	data["stats_elapsed_ms"] = Array(_board._player_elapsed_ms)
-	data["stats_game_start_ms"] = _board._game_start_time_ms
-	data["stats_turn_start_ms"] = _board._turn_start_time_ms
+	_session.match_clock.write_wire(data)
 	var cfg: SessionConfig = tm.session_config
 	if cfg:
 		for i in range(2):
@@ -294,7 +306,7 @@ func resync_client(peer_id: int) -> void:
 		# (_on_awaiting_action handles both host and client turn cases)
 		var valid_actions := _session.turn_manager.rules_engine.get_valid_actions(_session.turn_manager.game_state)
 		if not valid_actions.is_empty():
-			_board._on_awaiting_action(valid_actions)
+			host_board.resume_action_prompt(valid_actions)
 
 
 ## True if the recorded pending prompt belongs to the player seated at
@@ -349,8 +361,8 @@ func _pending_matches(method: String) -> bool:
 	if _pending_interaction.get("method", "") != method:
 		push_warning("[Sync] Rejected %s_resolved: no matching pending prompt" % method)
 		return false
-	if not _pending_interaction_owned_by_peer(multiplayer.get_remote_sender_id()):
-		push_warning("[Sync] Rejected %s_resolved: sender %d doesn't own the prompt" % [method, multiplayer.get_remote_sender_id()])
+	if not _pending_interaction_owned_by_peer(_remote_sender_id()):
+		push_warning("[Sync] Rejected %s_resolved: sender %d doesn't own the prompt" % [method, _remote_sender_id()])
 		return false
 	return true
 
@@ -413,62 +425,125 @@ func _request_resync_throttled() -> void:
 	_rpc_request_resync.rpc_id(net.host_peer_id)
 
 
+## The RPC's sending peer (overridable: unit tests have no SceneMultiplayer).
+func _remote_sender_id() -> int:
+	return multiplayer.get_remote_sender_id()
+
+
+## Host: the sending peer's seat, or -1 when it has none (then the RPC is
+## dropped).
+func _sender_seat() -> int:
+	return int(net.peer_player_map.get(_remote_sender_id(), -1))
+
+
+## A JSON object payload, or null when it isn't one.
+static func _json_dict(json: String) -> Variant:
+	var parsed: Variant = JSON.parse_string(json)
+	return parsed if parsed is Dictionary else null
+
+
 # --- First-player choice ---
 
+## Host -> Client
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_first_player_waiting() -> void:
-	if _board:
-		_board._rpc_first_player_waiting()
+	RpcLogger.log_receive("first_player_waiting", 0)
+	if net.is_host():
+		return
+	client_board.first_player_waiting()
 
 
+## Host -> Client
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_first_player_choice_requested() -> void:
-	if _board:
-		_board._rpc_first_player_choice_requested()
+	RpcLogger.log_receive("first_player_choice_requested", 0)
+	if net.is_host():
+		return
+	client_board.first_player_choice_requested()
 
 
+## Client -> Host
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_first_player_choice_resolved(chosen_id: int) -> void:
-	if _board:
-		_board._rpc_first_player_choice_resolved(chosen_id)
+	RpcLogger.log_receive("first_player_choice_resolved", 4)
+	if not net.is_host():
+		return
+	var seat := _sender_seat()
+	if seat < 0:
+		return
+	host_board.first_player_chosen(seat, chosen_id)
 
 
+## Host -> Client
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_cleanup_first_player() -> void:
-	if _board:
-		_board._rpc_cleanup_first_player()
+	RpcLogger.log_receive("cleanup_first_player", 0)
+	if net.is_host():
+		return
+	client_board.first_player_cleanup()
 
 
 # --- Concede / rematch ---
 
+## Client -> Host
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_concede() -> void:
-	if _board:
-		_board._rpc_concede()
+	RpcLogger.log_receive("concede", 0)
+	if not net.is_host():
+		return
+	var seat := _sender_seat()
+	if seat < 0:
+		return
+	host_board.concede(seat)
 
 
+## Peer -> Peer
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_rematch_requested() -> void:
-	if _board:
-		_board._rpc_rematch_requested()
+	RpcLogger.log_receive("rematch_requested", 0)
+	if not net.is_host():
+		client_board.rematch_requested()
+		return
+	var seat := _sender_seat()
+	if seat >= 0:
+		host_board.rematch_requested(seat)
 
 
+## Peer -> Peer: payload {deck_name, monster, main}; anything else is dropped.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_rematch_with_deck(payload_json: String) -> void:
-	if _board:
-		_board._rpc_rematch_with_deck(payload_json)
+	RpcLogger.log_receive("rematch_with_deck", payload_json.length())
+	var payload: Variant = _json_dict(payload_json)
+	if payload == null:
+		push_warning("[Rematch] Dropped a rematch deck payload that isn't a JSON object")
+		return
+	if not net.is_host():
+		client_board.rematch_with_deck(payload)
+		return
+	var seat := _sender_seat()
+	if seat >= 0:
+		host_board.rematch_with_deck(seat, payload)
 
 
+## Host -> Client
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_execute_rematch() -> void:
-	if _board:
-		_board._rpc_execute_rematch()
+	RpcLogger.log_receive("execute_rematch", 0)
+	if net.is_host():
+		return
+	client_board.rematch_executed()
 
 
+## Peer -> Peer
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_rematch_declined() -> void:
-	if _board:
-		_board._rpc_rematch_declined()
+	RpcLogger.log_receive("rematch_declined", 0)
+	if not net.is_host():
+		client_board.rematch_declined()
+		return
+	var seat := _sender_seat()
+	if seat >= 0:
+		host_board.rematch_declined(seat)
 
 
 # --- Action submission and state sync (real bodies live here) ---
@@ -480,8 +555,7 @@ func _rpc_submit_action(action_type: int, params_json: String) -> void:
 	if not net.is_host() or not _session.turn_manager:
 		return
 
-	var sender_id := multiplayer.get_remote_sender_id()
-	var sender_player_id: int = net.peer_player_map.get(sender_id, -1)
+	var sender_player_id := _sender_seat()
 	if sender_player_id != _session.turn_manager.game_state.current_player_id:
 		return # Not their turn
 
@@ -531,7 +605,7 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	# Extract piggybacked log entries (tokens rendered in local locale)
 	if envelope.has("log"):
 		for entry in envelope["log"]:
-			_board._append_log_entry(entry)
+			client_board.append_log_entry(entry)
 
 	# Play piggybacked sound events from host
 	if envelope.has("sfx"):
@@ -573,7 +647,7 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	_session.client_current_player_id = int(data["current_player_id"])
 	_session.client_turn_number = int(data.get("turn_number", 0))
 	_session.client_phase = int(data.get("current_phase", 0)) as CardEnums.GamePhase
-	_board._first_player_id = int(data.get("first_player_id", 0))
+	_session.first_player_id = int(data.get("first_player_id", 0))
 
 	# Extract effect modifiers
 	if data.has("cp_modifiers"):
@@ -637,23 +711,22 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 			_session.client_stats_decklists[i] = pd["stats_decklist"]
 
 	# Stats timing from host
-	if data.has("stats_elapsed_ms"):
-		var arr: Array = data["stats_elapsed_ms"]
-		_session.client_stats_elapsed_ms = [int(arr[0]), int(arr[1])] as Array[int]
-	if data.has("stats_game_start_ms"):
-		_session.client_stats_game_start_ms = int(data["stats_game_start_ms"])
-	if data.has("stats_turn_start_ms"):
-		_session.client_stats_turn_start_ms = int(data["stats_turn_start_ms"])
+	_session.match_clock.read_wire(data)
 
 	# Apply monster color gradient and send player name on first state receive
 	if not _session.client_gradients_applied:
 		_session.client_gradients_applied = true
-		_board._apply_client_monster_gradients()
+		client_board.apply_monster_gradients()
 		RpcLogger.log_send("send_player_name", GameSettings.player_name.length())
 		_rpc_send_player_name.rpc_id(net.host_peer_id, GameSettings.player_name)
 
 	# Sync player names from host (disambiguate from client's perspective)
-	_board._apply_remote_player_names(data.get("player_names", []))
+	var names_data: Variant = data.get("player_names", [])
+	if names_data is Array and names_data.size() == 2:
+		var names: Array[String] = []
+		for n in names_data:
+			names.append(str(n))
+		client_board.set_player_names(names)
 
 	# Desync detection: compare state hash from host with locally reconstructed state
 	if data.has("state_hash"):
@@ -677,9 +750,7 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	# Update UI
 	var client_phase := int(data["current_phase"]) as CardEnums.GamePhase
 	var client_sub_phase: int = int(data.get("current_sub_phase", 0))
-	_board._update_turn_tracker(_session.client_current_player_id, client_phase, client_sub_phase)
-	_board._sync_boards()
-	_board._update_hand_visibility(_session.client_current_player_id)
+	client_board.apply_state(_session.client_current_player_id, client_phase, client_sub_phase)
 
 	# First successful apply: session is ready for client-side module binding
 	_session.mark_client_started()
@@ -693,25 +764,57 @@ func _rpc_request_resync() -> void:
 	if not net.is_host():
 		return
 	RpcLogger.log_receive("request_resync", 0)
-	resync_client(multiplayer.get_remote_sender_id())
+	resync_client(_remote_sender_id())
 
 
+## Host -> Client: the valid actions and playable card data for this
+## client's turn. Top-level arrays come back as ints; a payload of the wrong
+## shape is dropped.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_receive_action_context(actions_json: String, playable_json: String) -> void:
-	if _board:
-		_board._rpc_receive_action_context(actions_json, playable_json)
+	RpcLogger.log_receive("receive_action_context", actions_json.length() + playable_json.length())
+	if net.is_host():
+		return
+	var parsed_actions: Variant = JSON.parse_string(actions_json)
+	var parsed_playable: Variant = _json_dict(playable_json)
+	if not parsed_actions is Array or parsed_playable == null:
+		push_warning("[Sync] Dropped a malformed action context")
+		return
+	var playable: Dictionary = parsed_playable
+	var actions: Array[int] = []
+	for v in parsed_actions:
+		actions.append(int(v))
+	for key in playable:
+		if playable[key] is Array:
+			var arr: Array = playable[key]
+			for j in range(arr.size()):
+				if arr[j] is float:
+					arr[j] = int(arr[j])
+	playable["valid_actions"] = actions.duplicate()
+	client_board.receive_action_context(actions, playable)
 
 
+## Host -> Client: legacy raw-string log line.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_receive_log(text: String) -> void:
-	if _board:
-		_board._rpc_receive_log(text)
+	RpcLogger.log_receive("receive_log", text.length())
+	if net.is_host():
+		return
+	client_board.receive_log(text)
 
 
+## Peer -> Peer. The sender's seat argument is not trusted: the host takes
+## the seat from its seat map, and a client's only peer is its opponent.
+## (Senders still pass it — the RPC's wire signature is unchanged.)
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_receive_chat(sender_player_id: int, text: String) -> void:
-	if _board:
-		_board._rpc_receive_chat(sender_player_id, text)
+func _rpc_receive_chat(_sender_player_id: int, text: String) -> void:
+	RpcLogger.log_receive("receive_chat", 4 + text.length())
+	if not net.is_host():
+		client_board.receive_chat(text)
+		return
+	var seat := _sender_seat()
+	if seat >= 0:
+		host_board.receive_chat(seat, text)
 
 
 ## Host -> Client: which ability the NEXT prompt belongs to (sent reliably
@@ -899,12 +1002,10 @@ func _rpc_send_player_name(pname: String) -> void:
 	RpcLogger.log_receive("send_player_name", pname.length())
 	if not net.is_host() or not _session.turn_manager:
 		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	var sender_player_id: int = net.peer_player_map.get(sender_id, -1)
+	var sender_player_id := _sender_seat()
 	if sender_player_id >= 0 and sender_player_id < 2:
 		_session.turn_manager.game_state.player_names[sender_player_id] = pname
-		if _board and _board.has_method("_on_player_names_updated"):
-			_board._on_player_names_updated()
+		host_board.player_names_changed()
 		# Re-broadcast so clients get the updated names
 		broadcast_state()
 
@@ -932,8 +1033,7 @@ func _rpc_hand_discard_resolved(indices_json: String) -> void:
 	for v in parsed:
 		hand_indices.append(int(v))
 	# Distinct in-range indices, exactly the requested count (capped by hand).
-	var sender_id := multiplayer.get_remote_sender_id()
-	var sender_player_id: int = net.peer_player_map.get(sender_id, -1)
+	var sender_player_id := _sender_seat()
 	var hand_size: int = _session.turn_manager.game_state.players[sender_player_id].hand.size()
 	var requested: int = int(_pending_interaction["args"][0])
 	var seen := {}
@@ -1111,14 +1211,9 @@ func _rpc_claim_win() -> void:
 	RpcLogger.log_receive("claim_win", 0)
 	if not net.is_host() or not _session.turn_manager or _session.turn_manager.is_game_over:
 		return
-	if not _board.has_method("can_claim_win"):
-		return # Not a dedicated-server board
-	var sender_id := multiplayer.get_remote_sender_id()
-	if not _board.can_claim_win(sender_id):
-		return
-	var winner_id: int = net.peer_player_map.get(sender_id, -1)
-	if winner_id < 0:
-		return
+	var winner_id := _sender_seat()
+	if winner_id < 0 or not host_board.can_claim_win(winner_id):
+		return # Only a dedicated server's HostBoard allows it
 	_session.turn_manager._on_game_over(winner_id, "STR_LOG_REASON_OPPONENT_DISCONNECTED")
 
 
@@ -1139,8 +1234,10 @@ func _rpc_cards_revealed_shown(cards_json: String, title: String) -> void:
 ## aborted) — the acting client restores its dragged card to the hand.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_play_cancelled(player_id: int) -> void:
-	if _board and _board.has_method("_rpc_play_cancelled"):
-		_board._rpc_play_cancelled(player_id)
+	RpcLogger.log_receive("play_cancelled", 4)
+	if net.is_host():
+		return
+	client_board.play_cancelled(player_id)
 
 
 # --- Effect highlights ---
@@ -1200,11 +1297,15 @@ func _rpc_effect_stack_changed(stack_json: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
-	if _board:
-		_board._rpc_receive_game_ended(winner_id, reason_key)
+	RpcLogger.log_receive("receive_game_ended", 4 + reason_key.length())
+	if net.is_host():
+		return
+	client_board.game_ended(winner_id, reason_key)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_receive_replay(compressed: PackedByteArray) -> void:
-	if _board:
-		_board._rpc_receive_replay(compressed)
+	RpcLogger.log_receive("receive_replay", compressed.size())
+	if net.is_host():
+		return
+	client_board.replay_received(compressed)

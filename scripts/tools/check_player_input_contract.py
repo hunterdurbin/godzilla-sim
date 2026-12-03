@@ -28,6 +28,9 @@ kinds of drift fail silently or only at runtime:
    the base no-op and the client never shows the prompt. The dedicated
    server uses the base class itself, not a subclass. Every ClientBoard
    override (tests included) matches the base parameter types, as in 1.
+   So does every override of the host-side HostBoard port
+   (scripts/session/host_board.gd); its adapters implement only what they
+   handle, so a missing method is not a violation.
 
 No allow-list. Built-in pattern self-test.
 
@@ -302,6 +305,7 @@ def main():
     found += port_violations(signals, files[PORT_FILE])
     found += adapter_violations(signals, all_classes, file_of)
     found += override_violations(all_classes, file_of, "ClientBoard")
+    found += override_violations(all_classes, file_of, "HostBoard")
     seen = set()
     for path, lines in files.items():
         for key, msg in handler_violations(path, lines, signals, defs_by_name):

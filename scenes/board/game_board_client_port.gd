@@ -2,8 +2,10 @@ class_name GameBoardClientPort
 extends ClientBoard
 
 ## GameBoard's ClientBoard adapter: forwards each decoded host prompt to the
-## board's `_show_remote_*` handler (overlays, selection modes, sounds).
-## Installed on MultiplayerSync.client_board in GameBoard._ready.
+## board's `_show_remote_*` handler (overlays, selection modes, sounds), and
+## the client lifecycle events to the board's modules. Installed on
+## MultiplayerSync.client_board in GameBoard._ready; GameBoardHostPort is its
+## host-side twin.
 
 var _board: GameBoard
 
@@ -70,3 +72,83 @@ func set_card_highlight(player_id: int, card_id: String, on: bool) -> void:
 
 func show_effect_stack(rows: Array[Dictionary]) -> void:
 	_board._show_remote_effect_stack(rows)
+
+
+# --- Turn flow and applied state ---
+
+func receive_action_context(actions: Array[int], playable: Dictionary) -> void:
+	_board._receive_action_context(actions, playable)
+
+
+func apply_state(current_player_id: int, phase: CardEnums.GamePhase, sub_phase: int) -> void:
+	_board._update_turn_tracker(current_player_id, phase, sub_phase)
+	_board._sync_boards()
+	_board._update_hand_visibility(current_player_id)
+
+
+func apply_monster_gradients() -> void:
+	_board._apply_client_monster_gradients()
+
+
+func set_player_names(names: Array[String]) -> void:
+	_board._apply_remote_player_names(names)
+
+
+# --- Log and chat ---
+
+func append_log_entry(entry: Variant) -> void:
+	_board._log_chat.append_remote_entry(entry)
+
+
+func receive_log(text: String) -> void:
+	_board._log_chat.receive_log(text)
+
+
+## A client's only peer is its opponent.
+func receive_chat(text: String) -> void:
+	_board._log_chat.receive_chat(1 - _board.local_player_id, text)
+
+
+# --- First-player choice ---
+
+func first_player_waiting() -> void:
+	_board._first_player.rpc_waiting()
+
+
+func first_player_choice_requested() -> void:
+	_board._first_player.rpc_choice_requested()
+
+
+func first_player_cleanup() -> void:
+	_board._first_player.rpc_cleanup()
+
+
+# --- Rematch and game end ---
+
+func rematch_requested() -> void:
+	_board._end_game.rpc_rematch_requested()
+
+
+## A client's only peer is its opponent.
+func rematch_with_deck(payload: Dictionary) -> void:
+	_board._end_game.rpc_rematch_with_deck(1 - _board.local_player_id, payload)
+
+
+func rematch_declined() -> void:
+	_board._end_game.rpc_rematch_declined()
+
+
+func rematch_executed() -> void:
+	_board._end_game.rpc_execute_rematch()
+
+
+func game_ended(winner_id: int, reason_key: String) -> void:
+	_board._end_game.rpc_receive_game_ended(winner_id, reason_key)
+
+
+func replay_received(compressed: PackedByteArray) -> void:
+	_board._end_game.rpc_receive_replay(compressed)
+
+
+func play_cancelled(player_id: int) -> void:
+	_board._restore_cancelled_play(player_id)

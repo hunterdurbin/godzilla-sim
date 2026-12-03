@@ -8,8 +8,10 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | File | Role |
 |---|---|
 | `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game |
-| `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound broadcast buffers (`queue_log_token`, `queue_sound`); decodes prompt RPCs onto the `ClientBoard` port; calls the rest of the board via the duck-typed `_board` contract |
-| `client_board.gd` | `ClientBoard` — the client's prompt-display port: no-op typed `show_<kind>` per PlayerInput prompt, plus effect highlights and the effect stack |
+| `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound broadcast buffers (`queue_log_token`, `queue_sound`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads only `_board.local_player_id` |
+| `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, log, chat, first-player choice, rematch, game end |
+| `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt) |
+| `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, written by the host's board, read back from the broadcast on clients |
 | `effect_ui_router.gd` | Routes effect-driven UI requests (choices, zone targets, highlights) between engine PlayerInput signals and board UI / RPCs |
 | `board_module.gd` | `BoardModule` base — helpers for board submodules to find the session/board via the named "GameBoard" subtree |
 | `seat_container.gd` | Seat/player-slot mapping helper for board layouts |
@@ -17,47 +19,63 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `state_codec.gd` | State encode/decode helpers used by sync |
 | `bound_label.gd` / `session_bound_label.gd` | Label bindings that track session state values |
 
-## The `ClientBoard` port (prompt RPCs)
+## The board ports (`ClientBoard` / `HostBoard`)
 
-The host's prompt RPCs (`_rpc_*_requested`, `_rpc_cards_revealed_shown`, the
-four `_rpc_effect_*highlighted` and `_rpc_effect_stack_changed`) never reach
-the board directly. MultiplayerSync drops them on the host, decodes the JSON
-wire arguments (ints restored, card ids → display cards) and calls
-`MultiplayerSync.client_board` with typed arguments:
+No RPC reaches a board directly (hunterdurbin/godzilla-sim-issue-tracker#35
+row 30, hunterdurbin/godzilla-sim-issue-tracker#44). MultiplayerSync gates
+each RPC by direction with `net.is_host()` (a NetContext, so it answers per
+room on the dedicated server), decodes the JSON wire arguments (ints
+restored, card ids → display cards, payloads that aren't the right shape
+dropped) and calls a port with typed arguments:
 
-| Board | Port |
-|---|---|
-| `scenes/board/game_board.gd` | `GameBoardClientPort` (`game_board_client_port.gd`) → the board's `_show_remote_*` handlers |
-| `tests/harness/stub_client_board.gd` | inner `Port` → `prompt_received(kind, typed args)` |
-| `scripts/server/headless_board.gd` | the plain no-op `ClientBoard` |
+- **`MultiplayerSync.client_board: ClientBoard`** — what a client receives:
+  the prompt RPCs (`_rpc_*_requested`, `_rpc_cards_revealed_shown`), effect
+  highlights and stack, action context, applied state (`apply_state` after
+  each broadcast), log, chat, first-player choice, rematch, game end, replay,
+  play cancelled. Dropped on the host.
+- **`MultiplayerSync.host_board: HostBoard`** — what the host receives:
+  first-player choice, concede, claim-win, rematch, chat. Each takes the
+  sender's **seat**, resolved from `net.peer_player_map` (a seatless sender
+  is dropped). Dropped on a client. Peer→peer RPCs (chat, rematch requested
+  / with deck / declined) go to whichever port matches the receiving side.
+  Chat never trusts the seat in its RPC argument: the host uses the seat
+  map, a client attributes it to its opponent.
+
+| Board | `client_board` | `host_board` |
+|---|---|---|
+| `scenes/board/game_board.gd` | `GameBoardClientPort` | `GameBoardHostPort` (listen-server host) |
+| `tests/harness/stub_client_board.gd` | inner `Port` → signals | base no-op (never a host) |
+| `scripts/server/headless_board.gd` | base no-op (never a client) | inner `HostPort` |
 
 A new PlayerInput prompt needs a `show_<kind>` on `ClientBoard` (and the two
 adapters): `check_player_input_contract.py` fails when a `<kind>_requested`
-signal of SignalPlayerInput has no port method. Decoding is unit-tested in
-`tests/unit/session/test_client_board_port.gd`.
+signal of SignalPlayerInput has no port method, and when any `ClientBoard` /
+`HostBoard` override's types drift from the base. A new lifecycle RPC gets a
+typed method on the port for its receiving side. Decoding and routing are
+unit-tested in `tests/unit/session/test_client_board_port.gd` and
+`test_lifecycle_ports.gd`; the multiplayer harness
+(`tests/harness/run_harness.sh`) covers the stub and HeadlessBoard
+end-to-end — run it after touching either port.
 
-## The `_board` duck-typed contract (critical)
+Whether the match is a multiplayer one at all is recorded once, when
+MultiplayerSync is ready (`is_multiplayer_match`, also read by `BoardSfx`):
+NetworkManager's mode can change under a live lobby-bot board, which must
+still never broadcast.
 
-For everything else (action context, lifecycle RPCs, receive-path hooks),
-`multiplayer_sync.gd` (and other session modules) call `_board._rpc_*`,
-`_board._on_*`, and read `_board._x` fields. THREE implementations must stay
-in lockstep:
+Match facts both peers know live on GameSession, not on a board:
+`first_player_id` and `match_clock` (`MatchClock`), cleared for a rematch
+by `reset_match_facts()`; the sub-phase comes from
+`game_state.current_sub_phase`. The one board field the session layer still
+reads is `_board.local_player_id` (MultiplayerSync, EffectUIRouter).
 
-1. `scenes/board/game_board.gd` — the real UI board
-2. `tests/harness/stub_client_board.gd` — headless harness client
-3. `scripts/server/headless_board.gd` — dedicated-server board
-
-**Any change to an RPC-facing board method must hit all three.** Unit tests
-don't exercise this contract; `tests/harness/run_harness.sh` does — run it
-after touching any of these surfaces. Multiplayer battle_zones are per-card
-(`_compute_playable_data()` sends a Dictionary card-id → zones, not a flat
-array).
+Sends are not behind a port yet: modules call `_sync._rpc_X.rpc(...)`
+directly. Multiplayer battle_zones are per-card (`compute_playable_data()`
+sends a Dictionary card-id → zones, not a flat array).
 
 ## Conventions
 
 - Signals on the bus/forwarding shims carry
-  `@warning_ignore("unused_signal")`; polymorphic `_board.*` fields need
-  `@warning_ignore("unused_private_class_variable")` per class.
+  `@warning_ignore("unused_signal")`.
 - Scene contract (validated by `scripts/tools/check_designer_contract.gd`):
   a board scene's root is named `GameBoard` with a `GameSession` child
   containing `MultiplayerSync` (+ `EffectUIRouter` recommended).

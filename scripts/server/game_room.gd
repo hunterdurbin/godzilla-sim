@@ -305,13 +305,10 @@ func reconnect_player(conn_id: int, token: String) -> Dictionary:
 	return {}
 
 
-## True when the seated player at sender_conn may claim the win: the match is
+## True when the player in seat `pid` may claim the win: the match is
 ## live, their opponent is disconnected, and the grace period has elapsed.
-func can_claim_win(sender_conn: int) -> bool:
-	if not match_started or match_over:
-		return false
-	var pid := player_for_peer(sender_conn)
-	if pid < 0:
+func can_claim_win(pid: int) -> bool:
+	if not match_started or match_over or pid < 0 or pid > 1:
 		return false
 	var opp = seats[1 - pid]
 	if opp == null or opp["connected"]:
