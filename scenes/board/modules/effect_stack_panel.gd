@@ -7,8 +7,9 @@ extends Node
 ## effect is mid-resolution (nested prompts included).
 ##
 ## Host/solo: fed by GameEvents.effect_stack_changed (and mirrored to the
-## remote peer). Multiplayer client: fed by _rpc_effect_stack_changed via
-## the board. Dedicated-server clients: fed by EffectUIRouter's broadcast.
+## remote peer). Multiplayer client (host-client or dedicated server): fed
+## by _rpc_effect_stack_changed through the ClientBoard port
+## (GameBoardClientPort.show_effect_stack).
 ##
 ## Rows are display-only except for hover, which pulses the source card on
 ## the board via the board's set_card_attention. The controller cursor can

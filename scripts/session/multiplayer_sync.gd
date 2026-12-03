@@ -9,10 +9,11 @@ extends Node
 ## Owns outright: state broadcast (debounced, versioned, delta+gzip encoded
 ## via StateCodec), client-side receive/apply, resync + pending-interaction
 ## replay, action submission, and the host-side *_resolved bodies (thin
-## parse -> player_input.resolve_* calls). Effect-prompt *request* RPCs are
-## still forwarders into game_board.gd (they drive overlays); presentation
-## updates on receive go through small _board hooks (_append_log_entry,
-## _apply_remote_player_names, _update_turn_tracker, ...).
+## parse -> player_input.resolve_* calls), and the host's log / sound
+## broadcast buffers. Effect-prompt *request* RPCs (and the effect highlights
+## and stack) are decoded here and handed to the ClientBoard port with typed
+## arguments; the remaining presentation updates on receive go through small
+## _board hooks (_append_log_entry, _apply_remote_player_names, ...).
 
 const RESYNC_COOLDOWN_MS: int = 2000
 
@@ -20,6 +21,17 @@ const RESYNC_COOLDOWN_MS: int = 2000
 ## NetworkManager-backed singleton view; a dedicated-server room injects its
 ## own per-room context before the node enters the tree.
 var net: NetContext = NetContext.new()
+
+## Client-side prompt display. The base port is all no-ops (the dedicated
+## server's HeadlessBoard keeps it); GameBoard and the harness stub install
+## their adapter in _ready.
+var client_board: ClientBoard = ClientBoard.new()
+
+## Host: GameLog tokens and SFX names buffered for the next state broadcast
+## (piggybacked on the envelope, then cleared). Appended via queue_log_token /
+## queue_sound.
+var pending_log_tokens: Array = []
+var pending_sound_events: PackedStringArray = []
 
 var _board: Node
 var _session: GameSession
@@ -91,18 +103,18 @@ func _do_broadcast() -> void:
 			envelope = {"v": _state_version, "bv": - 1, "d": state_dict}
 		else:
 			var delta := StateCodec.compute_delta(last_state, state_dict)
-			if delta.is_empty() and _board._pending_log_tokens.is_empty() and _board._pending_sound_events.is_empty():
+			if delta.is_empty() and pending_log_tokens.is_empty() and pending_sound_events.is_empty():
 				# Nothing changed for this peer, no logs, no sounds — skip
 				continue
 			envelope = {"v": _state_version, "bv": _last_sent_versions.get(peer_id, 0), "d": delta}
 
 		# Piggyback buffered log tokens on the envelope (dicts + legacy strings)
-		if not _board._pending_log_tokens.is_empty():
-			envelope["log"] = _board._pending_log_tokens.duplicate()
+		if not pending_log_tokens.is_empty():
+			envelope["log"] = pending_log_tokens.duplicate()
 
 		# Piggyback buffered sound events on the envelope
-		if not _board._pending_sound_events.is_empty():
-			envelope["sfx"] = Array(_board._pending_sound_events)
+		if not pending_sound_events.is_empty():
+			envelope["sfx"] = Array(pending_sound_events)
 
 		_last_sent_states[peer_id] = state_dict.duplicate(true)
 		_last_sent_versions[peer_id] = _state_version
@@ -121,8 +133,33 @@ func _do_broadcast() -> void:
 		# buffers) — reclaim the version so idle frames don't churn it.
 		_state_version -= 1
 		return
-	_board._pending_log_tokens.clear()
-	_board._pending_sound_events.clear()
+	pending_log_tokens.clear()
+	pending_sound_events.clear()
+
+
+## Host: buffer a log token for the next broadcast and request one, so a
+## log-only event (no state change) still reaches the clients — and the
+## pre-prompt flush sends it before the next remote prompt.
+func queue_log_token(token: Dictionary) -> void:
+	pending_log_tokens.append(token)
+	broadcast_state()
+
+
+## Host: buffer a played sound for the next broadcast (clients play the
+## envelope's sounds on receive).
+func queue_sound(sound_name: String) -> void:
+	pending_sound_events.append(sound_name)
+
+
+func has_pending_logs() -> bool:
+	return not pending_log_tokens.is_empty()
+
+
+## Host: drop whatever is buffered for the next broadcast (dedicated-server
+## rematch, before the new match's first broadcast).
+func clear_broadcast_buffers() -> void:
+	pending_log_tokens.clear()
+	pending_sound_events.clear()
 
 
 ## The viewer-independent parts of the state message — the board's counter
@@ -272,13 +309,36 @@ func _pending_interaction_owned_by_peer(peer_id: int) -> bool:
 ## Parse a JSON int-array prompt argument back to real ints. JSON numbers
 ## parse as floats and Array.has() compares types strictly, so validating a
 ## client's int answer against the raw parse would always reject.
-static func _json_int_array(json: String) -> Array:
-	var out: Array = []
+static func _json_int_array(json: String) -> Array[int]:
+	var out: Array[int] = []
 	var parsed: Variant = JSON.parse_string(json)
 	if parsed is Array:
 		for v in parsed:
 			out.append(int(v))
 	return out
+
+
+static func _json_string_array(json: String) -> Array[String]:
+	var out: Array[String] = []
+	var parsed: Variant = JSON.parse_string(json)
+	if parsed is Array:
+		for v in parsed:
+			out.append(str(v))
+	return out
+
+
+## A JSON array of card ids -> display copies.
+static func _json_cards(json: String) -> Array[Dictionary]:
+	var parsed: Variant = JSON.parse_string(json)
+	return StateCodec.ids_to_cards(parsed if parsed is Array else [])
+
+
+## A {player_id, index, ...} card location with its JSON floats restored.
+static func _int_location(loc: Dictionary) -> Dictionary:
+	if not loc.is_empty():
+		loc["player_id"] = int(loc.get("player_id", -1))
+		loc["index"] = int(loc.get("index", -1))
+	return loc
 
 
 ## Host-side gate for *_resolved RPCs: there must be a pending prompt of this
@@ -667,8 +727,10 @@ func _rpc_ability_banner(card_id: String, label: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt: String, allow_skip: bool = true) -> void:
-	if _board:
-		_board._rpc_deck_search_requested(matching_json, all_json, prompt, allow_skip)
+	RpcLogger.log_receive("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
+	if net.is_host():
+		return
+	client_board.show_deck_search(_json_cards(matching_json), _json_cards(all_json), prompt, allow_skip)
 
 
 ## Client -> Host: deck search resolved (player chose a card or skipped)
@@ -700,8 +762,10 @@ func _rpc_deck_search_resolved(selected_json: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deck_arrange_requested(cards_json: String, prompt: String) -> void:
-	if _board:
-		_board._rpc_deck_arrange_requested(cards_json, prompt)
+	RpcLogger.log_receive("deck_arrange_requested", cards_json.length() + prompt.length())
+	if net.is_host():
+		return
+	client_board.show_deck_arrange(_json_cards(cards_json), prompt)
 
 
 ## Client -> Host: deck arrange resolved (player arranged cards)
@@ -743,8 +807,10 @@ func _rpc_deck_arrange_resolved(keep_json: String, discard_json: String) -> void
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_card_select_requested(matching_json: String, all_json: String, prompt: String, min_count: int, max_count: int) -> void:
-	if _board:
-		_board._rpc_card_select_requested(matching_json, all_json, prompt, min_count, max_count)
+	RpcLogger.log_receive("card_select_requested", matching_json.length() + all_json.length() + prompt.length())
+	if net.is_host():
+		return
+	client_board.show_card_select(_json_cards(matching_json), _json_cards(all_json), prompt, min_count, max_count)
 
 
 ## Client -> Host: card select resolved (player selected cards or skipped)
@@ -781,8 +847,10 @@ func _rpc_card_select_resolved(selected_json: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_hand_card_selection_requested(indices_json: String, prompt: String, allow_skip: bool, source_id: String = "") -> void:
-	if _board:
-		_board._rpc_hand_card_selection_requested(indices_json, prompt, allow_skip, source_id)
+	RpcLogger.log_receive("hand_card_selection_requested", indices_json.length() + prompt.length() + 1)
+	if net.is_host():
+		return
+	client_board.show_hand_card_selection(_json_int_array(indices_json), prompt, allow_skip, source_id)
 
 
 ## Client -> Host: hand card selection resolved
@@ -807,8 +875,10 @@ func _rpc_hand_card_selection_resolved(hand_index: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_confirmation_requested(prompt: String, setting: String) -> void:
-	if _board:
-		_board._rpc_confirmation_requested(prompt, setting)
+	RpcLogger.log_receive("confirmation_requested", prompt.length() + setting.length())
+	if net.is_host():
+		return
+	client_board.show_confirmation(prompt, setting)
 
 
 ## Client -> Host: confirmation resolved
@@ -841,8 +911,10 @@ func _rpc_send_player_name(pname: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_hand_discard_requested(discard_count: int, source_id: String = "") -> void:
-	if _board:
-		_board._rpc_hand_discard_requested(discard_count, source_id)
+	RpcLogger.log_receive("hand_discard_requested", 4)
+	if net.is_host():
+		return
+	client_board.show_hand_discard(discard_count, source_id)
 
 
 ## Client -> Host: hand discard resolved (player chose cards)
@@ -879,8 +951,10 @@ func _rpc_hand_discard_resolved(indices_json: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_zone_target_requested(target_player_id: int, zones_json: String, prompt: String, allow_skip: bool, card_id: String = "", source_id: String = "") -> void:
-	if _board:
-		_board._rpc_zone_target_requested(target_player_id, zones_json, prompt, allow_skip, card_id, source_id)
+	RpcLogger.log_receive("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
+	if net.is_host():
+		return
+	client_board.show_zone_target(target_player_id, _json_int_array(zones_json), prompt, allow_skip, card_id, source_id)
 
 
 ## Client -> Host: zone target resolved (player chose a zone)
@@ -905,8 +979,11 @@ func _rpc_zone_target_resolved(zone_index: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_zones_target_requested(target_player_id: int, zones_json: String, count: int, up_to: bool, prompt: String, source_id: String = "", constraints_json: String = "") -> void:
-	if _board:
-		_board._rpc_zones_target_requested(target_player_id, zones_json, count, up_to, prompt, source_id, constraints_json)
+	RpcLogger.log_receive("zones_target_requested", 4 + zones_json.length() + prompt.length() + 2)
+	if net.is_host():
+		return
+	client_board.show_zones_target(target_player_id, _json_int_array(zones_json), count, up_to, prompt, source_id,
+		ZoneSelectConstraints.from_json(constraints_json))
 
 
 ## Client -> Host: multi-zone target resolved (player chose zones + confirmed)
@@ -951,8 +1028,10 @@ func _rpc_zones_target_resolved(zones_json: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_strategy_target_requested(target_player_id: int, indices_json: String, prompt: String, source_id: String = "") -> void:
-	if _board:
-		_board._rpc_strategy_target_requested(target_player_id, indices_json, prompt, source_id)
+	RpcLogger.log_receive("strategy_target_requested", 4 + indices_json.length() + prompt.length())
+	if net.is_host():
+		return
+	client_board.show_strategy_target(target_player_id, _json_int_array(indices_json), prompt, source_id)
 
 
 ## Client -> Host: strategy target resolved (player chose a strategy zone)
@@ -973,8 +1052,16 @@ func _rpc_strategy_target_resolved(strategy_index: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_choice_requested(options_json: String, prompt: String, card_ids_json: String = "[]", source_refs_json: String = "[]") -> void:
-	if _board:
-		_board._rpc_choice_requested(options_json, prompt, card_ids_json, source_refs_json)
+	RpcLogger.log_receive("choice_requested", options_json.length() + prompt.length())
+	if net.is_host():
+		return
+	# One ref per option (an empty ref keeps the list parallel to options).
+	var source_refs: Array[Dictionary] = []
+	var parsed_refs: Variant = JSON.parse_string(source_refs_json)
+	if parsed_refs is Array:
+		for v in parsed_refs:
+			source_refs.append(_int_location(v if v is Dictionary else {}))
+	client_board.show_choice(_json_string_array(options_json), prompt, _json_string_array(card_ids_json), source_refs)
 
 
 ## Client -> Host: choice resolved (player chose an option)
@@ -995,8 +1082,10 @@ func _rpc_choice_resolved(index: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_monster_rankup_requested(monsters_json: String, indices_json: String, prompt: String) -> void:
-	if _board:
-		_board._rpc_monster_rankup_requested(monsters_json, indices_json, prompt)
+	RpcLogger.log_receive("monster_rankup_requested", monsters_json.length() + indices_json.length() + prompt.length())
+	if net.is_host():
+		return
+	client_board.show_monster_rankup(_json_cards(monsters_json), _json_int_array(indices_json), prompt)
 
 
 ## Client -> Host: resolve monster rank-up selection
@@ -1038,8 +1127,12 @@ func _rpc_claim_win() -> void:
 ## dismissing it resolves nothing.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_cards_revealed_shown(cards_json: String, title: String) -> void:
-	if _board and _board.has_method("_rpc_cards_revealed_shown"):
-		_board._rpc_cards_revealed_shown(cards_json, title)
+	RpcLogger.log_receive("cards_revealed_shown", cards_json.length() + title.length())
+	if net.is_host():
+		return
+	var cards := _json_cards(cards_json)
+	if not cards.is_empty():
+		client_board.show_cards_revealed(cards, title)
 
 
 ## Host -> Client: a pending play was cancelled (cost declined / invasion
@@ -1054,32 +1147,54 @@ func _rpc_play_cancelled(player_id: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_zone_highlighted(pid: int, zone_index: int) -> void:
-	if _board:
-		_board._rpc_effect_zone_highlighted(pid, zone_index)
+	RpcLogger.log_receive("effect_zone_highlighted", 8)
+	if net.is_host():
+		return
+	client_board.set_zone_highlight(pid, zone_index, true)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
-	if _board:
-		_board._rpc_effect_zone_unhighlighted(pid, zone_index)
+	RpcLogger.log_receive("effect_zone_unhighlighted", 8)
+	if net.is_host():
+		return
+	client_board.set_zone_highlight(pid, zone_index, false)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_card_highlighted(pid: int, card_id: String) -> void:
-	if _board:
-		_board._rpc_effect_card_highlighted(pid, card_id)
+	RpcLogger.log_receive("effect_card_highlighted", 4 + card_id.length())
+	if net.is_host():
+		return
+	client_board.set_card_highlight(pid, card_id, true)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_card_unhighlighted(pid: int, card_id: String) -> void:
-	if _board:
-		_board._rpc_effect_card_unhighlighted(pid, card_id)
+	RpcLogger.log_receive("effect_card_unhighlighted", 4 + card_id.length())
+	if net.is_host():
+		return
+	client_board.set_card_highlight(pid, card_id, false)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_stack_changed(stack_json: String) -> void:
-	if _board:
-		_board._rpc_effect_stack_changed(stack_json)
+	RpcLogger.log_receive("effect_stack_changed", stack_json.length())
+	if net.is_host():
+		return
+	var rows: Array[Dictionary] = []
+	var parsed: Variant = JSON.parse_string(stack_json)
+	if parsed is Array:
+		for v in parsed:
+			var row: Dictionary = v if v is Dictionary else {}
+			if row.is_empty():
+				continue
+			row["player_id"] = int(row.get("player_id", -1))
+			var loc: Variant = row.get("location", {})
+			if loc is Dictionary:
+				row["location"] = _int_location(loc)
+			rows.append(row)
+	client_board.show_effect_stack(rows)
 
 
 # --- Game end / replay ---

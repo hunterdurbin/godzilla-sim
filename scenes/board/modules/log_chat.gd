@@ -16,7 +16,6 @@ var _session: GameSession
 ## Log entries are Dictionaries (tokens rendered by GameLog.render) or
 ## Strings (legacy/system messages that render as-is).
 var log_tokens: Array = []
-var pending_log_tokens: Array = [] # Buffered for next broadcast
 
 var _log_output: RichTextLabel
 var _chat_input: LineEdit
@@ -142,18 +141,14 @@ func _connect_once(sig: Signal, callback: Callable) -> void:
 
 
 ## Appends a GameLog token, rendered in the local locale via GameLog.render.
-## On the multiplayer host the token is also buffered for the next state
-## broadcast.
+## On the multiplayer host the token also rides the next state broadcast
+## (MultiplayerSync.queue_log_token requests one, so a log-only event such as
+## ESD03-008's announced pick still reaches the client).
 func append_message(token: Dictionary) -> void:
 	log_tokens.append(token)
 	_render_to_output(GameLog.render(token))
 	if _board.is_multiplayer_game and NetworkManager.is_host():
-		pending_log_tokens.append(token)
-		# Log tokens ride the state broadcast; request one so a log-only
-		# event (no state change, e.g. ESD03-008's announced pick) still
-		# reaches the client — and the pre-prompt flush sends it before the
-		# next remote prompt. Mirrors headless_board._on_log_message.
-		_board._broadcast_state()
+		_board._sync.queue_log_token(token)
 
 
 ## Append an entry received from the host (state-broadcast envelope) — same

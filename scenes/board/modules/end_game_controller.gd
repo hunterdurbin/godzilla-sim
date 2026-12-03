@@ -85,7 +85,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 	_board._disable_all_buttons()
 	if _board.is_multiplayer_game and NetworkManager.is_host():
 		# Flush any buffered logs before game end
-		if not _board._pending_log_tokens.is_empty():
+		if _board._sync.has_pending_logs():
 			_board._broadcast_state()
 			_board._flush_broadcast()
 		RpcLogger.log_send("receive_game_ended", 4 + reason_key.length())

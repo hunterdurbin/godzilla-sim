@@ -209,47 +209,44 @@ func _on_prompt(kind: String, args: Array) -> void:
 				indices.append(pool[i])
 			sync_node._rpc_hand_discard_resolved.rpc_id(1, JSON.stringify(indices))
 		"hand_card_selection":
-			var valid: Array = JSON.parse_string(args[0])
+			var valid: Array[int] = args[0]
 			var allow_skip: bool = args[2]
 			if valid.is_empty() or (allow_skip and rng.randf() < 0.3):
 				sync_node._rpc_hand_card_selection_resolved.rpc_id(1, -1)
 			else:
-				sync_node._rpc_hand_card_selection_resolved.rpc_id(1, int(valid[rng.randi() % valid.size()]))
+				sync_node._rpc_hand_card_selection_resolved.rpc_id(1, valid[rng.randi() % valid.size()])
 		"deck_search":
-			var matching: Array = JSON.parse_string(args[0])
+			var matching: Array[Dictionary] = args[0]
 			var allow_skip: bool = args[3]
 			if matching.is_empty() or (allow_skip and rng.randf() < 0.2):
 				sync_node._rpc_deck_search_resolved.rpc_id(1, "")
 			else:
-				var id := str(matching[rng.randi() % matching.size()])
-				var cards := StateCodec.ids_to_cards([id])
-				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify(cards[0]) if not cards.is_empty() else "")
+				sync_node._rpc_deck_search_resolved.rpc_id(1, JSON.stringify(matching[rng.randi() % matching.size()]))
 		"deck_arrange":
 			# Keep everything in the given order, discard nothing.
-			var ids: Array = JSON.parse_string(args[0])
-			var cards := StateCodec.ids_to_cards(ids)
+			var cards: Array[Dictionary] = args[0]
 			sync_node._rpc_deck_arrange_resolved.rpc_id(1, JSON.stringify(cards), "[]")
 		"card_select":
-			var matching: Array = JSON.parse_string(args[0])
-			var min_count := int(args[3])
+			var matching: Array[Dictionary] = args[0]
+			var min_count: int = args[3]
 			var picks: Array = []
 			var pool := matching.duplicate()
 			pool.shuffle()
 			for i in range(mini(min_count, pool.size())):
-				picks.append(pool[i])
+				picks.append(str(pool[i].get("id", "")))
 			sync_node._rpc_card_select_resolved.rpc_id(1, JSON.stringify(picks))
 		"zone_target":
-			var zones: Array = JSON.parse_string(args[1])
+			var zones: Array[int] = args[1]
 			var allow_skip: bool = args[3]
 			if zones.is_empty() or (allow_skip and rng.randf() < 0.2):
 				sync_node._rpc_zone_target_resolved.rpc_id(1, -1)
 			else:
-				sync_node._rpc_zone_target_resolved.rpc_id(1, int(zones[rng.randi() % zones.size()]))
+				sync_node._rpc_zone_target_resolved.rpc_id(1, zones[rng.randi() % zones.size()])
 		"zones_target":
-			var zones: Array = JSON.parse_string(args[1])
-			var count := int(args[2])
+			var zones: Array[int] = (args[1] as Array[int]).duplicate()
+			var count: int = args[2]
 			var up_to: bool = args[3]
-			var constraints := ZoneSelectConstraints.from_json(str(args[5]) if args.size() > 5 else "")
+			var constraints: Dictionary = args[5]
 			zones.shuffle()
 			var take := rng.randi_range(0, mini(count, zones.size())) if up_to \
 				else mini(count, zones.size())
@@ -260,25 +257,25 @@ func _on_prompt(kind: String, args: Array) -> void:
 				for z in zones:
 					if picks.size() >= take:
 						break
-					if int(z) not in picks and ZoneSelectConstraints.can_add(constraints, picks, int(z)):
-						picks.append(int(z))
+					if z not in picks and ZoneSelectConstraints.can_add(constraints, picks, z):
+						picks.append(z)
 						added = true
 			sync_node._rpc_zones_target_resolved.rpc_id(1, JSON.stringify(picks))
 		"strategy_target":
-			var indices: Array = JSON.parse_string(args[1])
+			var indices: Array[int] = args[1]
 			if indices.is_empty():
 				sync_node._rpc_strategy_target_resolved.rpc_id(1, -1)
 			else:
-				sync_node._rpc_strategy_target_resolved.rpc_id(1, int(indices[rng.randi() % indices.size()]))
+				sync_node._rpc_strategy_target_resolved.rpc_id(1, indices[rng.randi() % indices.size()])
 		"choice":
-			var options: Array = JSON.parse_string(args[0])
+			var options: Array[String] = args[0]
 			sync_node._rpc_choice_resolved.rpc_id(1, rng.randi() % maxi(1, options.size()))
 		"monster_rankup":
-			var valid: Array = JSON.parse_string(args[1])
+			var valid: Array[int] = args[1]
 			if valid.is_empty():
 				sync_node._rpc_monster_rankup_resolved.rpc_id(1, -1)
 			else:
-				sync_node._rpc_monster_rankup_resolved.rpc_id(1, int(valid[rng.randi() % valid.size()]))
+				sync_node._rpc_monster_rankup_resolved.rpc_id(1, valid[rng.randi() % valid.size()])
 		_:
 			push_warning("[TestClient %s] Unhandled prompt '%s' (args=%s)" % [_tag(), kind, args])
 
