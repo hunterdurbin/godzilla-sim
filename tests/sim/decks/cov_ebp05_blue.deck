@@ -1,0 +1,34 @@
+# Coverage deck: EBP05 blue Heisei Godzilla. Monster line Godzilla(1993)
+# EBP05-007 -> (1994) -008 -> (1995) -009 -> (1995) -010. Battle cards: the
+# Baby Godzilla -> Little Godzilla -> Godzilla Jr. chain (EBP05-031 hosts
+# -033 on top ignoring rank; -033 <Evolution7>s into -039, whose <Enter>
+# destroys strategies), EBP05-032 Rodan(1993), -038 Fire Rodan, and the
+# Destoroyah battle cards -034 (replays itself when destroyed by the
+# opponent's effect), -037, -040. EBP02-030 Baby Godzilla feeds -008's
+# discard-pile replay; the Godzilla vs. Destoroyah strategies feed -039.
+# The Destoroyah monsters (EBP05-011, -012) cannot share this line (no
+# common trait): cov_ebp05_blue_destoroyah.deck plays them.
+# Opponent: one that destroys battle cards with effects (-034) and plays
+# strategy cards (-039), e.g. cov_ebp05_red.deck / cov_ebp05_green.deck.
+[monster deck]
+1 EBP05-007
+1 EBP05-008
+1 EBP05-009
+1 EBP05-010
+
+[main deck]
+3 EBP05-007
+3 EBP05-008
+3 EBP05-009
+3 EBP05-010
+4 EBP05-031
+4 EBP05-032
+4 EBP05-033
+4 EBP05-034
+4 EBP05-037
+4 EBP05-038
+4 EBP05-039
+4 EBP05-040
+2 EBP02-030
+2 EBP01-062
+2 EBP01-065

@@ -1,0 +1,39 @@
+# Coverage deck: EBP05 green King Ghidorah / 23rd century. Monster line
+# King Ghidorah(1991) EBP02-047 -> EBP05-020 King Ghidorah(1965) (the
+# opponent's battle-card effects cannot return this discard pile to the
+# deck) -> EBP05-021 (1972) (each Rage increase may place a King Ghidorah
+# monster from the discard pile under it) -> EBP05-019 (<Overlord>, rank 4:
+# <When Invading> places 3 MINUS ZERO cards under it, destroys 3, mills 3,
+# replays King Ghidorah battle cards). Main-deck King Ghidorah(2026) monsters
+# EBP05-014/-015 (rank 2) and -016/-017 (rank 3) are played from hand and
+# are the MINUS ZERO discards -015/-017/-019 want; <Revenge> cards (EBP05-042
+# KIDS, Dorat, Cretaceous King Ghidorah, Gigan(1972)) feed -016. Battle
+# cards: EBP05-041 MOTHER, -044 Godzilla Tower (cannot be moved), -045
+# Gigan(1972) (strategy lock), -049 Mecha-King Ghidorah (cheaper per King
+# Ghidorah card in the discard pile); EBP05-067 Operation Hachiman.
+# Opponent: EBP05-020 needs one whose battle cards return the discard pile
+# to the deck (EBP02-035 Biollante Plant Beast Form, e.g. "03 - Biollante");
+# -045 needs one holding strategy cards (cov_ebp05_blue_destoroyah.deck).
+[monster deck]
+1 EBP02-047
+1 EBP05-020
+1 EBP05-021
+1 EBP05-019
+
+[main deck]
+2 EBP02-047
+4 EBP05-014
+3 EBP05-015
+3 EBP05-016
+4 EBP05-017
+2 EBP05-020
+4 EBP05-041
+4 EBP05-042
+4 EBP05-044
+4 EBP05-045
+3 EBP05-049
+4 EBP02-058
+4 EBP03-059
+2 EBP02-064
+2 EBP02-066
+1 EBP05-067

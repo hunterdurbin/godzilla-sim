@@ -81,6 +81,17 @@ cards they run, and ends with `NOT IN ANY DECK: …` for cards nothing plays.
 For those, add a coverage deck to `tests/sim/decks/` (`cov_*.deck`, a
 `#` header saying which cards it covers and what the opponent must do) —
 never a throwaway in the user's decklists dir.
+EBP05 cards: the five `cov_ebp05_*.deck` run all 40; use KAIJU on both
+sides (the HARD bot reads every one as a COUNTER deck and never invades,
+so the <When Invading> and "invaded this turn" cards stay at 0):
+`./tests/sim/run_sim_diff.sh <godot> <base> 20 KAIJU KAIJU`
+`--pair "@tests/sim/decks/cov_ebp05_red.deck|@tests/sim/decks/cov_ebp05_blue.deck"`
+`--pair "@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck"`
+`--pair "@tests/sim/decks/cov_ebp05_red_rank4.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck"`
+`--pair "@tests/sim/decks/cov_ebp05_blue.deck|@tests/sim/decks/cov_ebp05_green.deck"`.
+14 of them are passive-only (modifiers, engage/advance/move/destroy
+queries, EBP05-030's <Destroy> replacement) and read 0 there; the decks
+put each on the board.
 
 **Invariants.** At every turn start the runner takes a census of both
 players' cards (every area; tokens and Rage markers excluded) and prints a
