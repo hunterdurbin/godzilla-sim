@@ -222,6 +222,23 @@ func prevents_rage_reduction(_ctx: EffectContext, _reducer_id: int) -> bool:
 	return false
 
 
+func get_rage_floor(_ctx: EffectContext) -> int:
+	## "This card's <Rage> cannot be reduced below N" (EBP05-005): return N
+	## while it applies, 0 otherwise. Asked of the Rage owner's active cards
+	## (EffectQueries.get_rage_floor); RageMover.decrease never lowers Rage
+	## below the highest floor. The start-phase reset (7.2) is not a decrease.
+	return 0
+
+
+func prevents_discard_return(_ctx: EffectContext, _source_card: Dictionary, _source_player_id: int) -> bool:
+	## Return true if the owner's discard pile cannot be returned to their
+	## deck by the effect of `_source_card`, controlled by `_source_player_id`
+	## (EBP05-020: "by your opponent's battle card effects"). Asked of the
+	## owner's active cards (EffectQueries.is_discard_return_prevented); the
+	## "then shuffle" part still shuffles the deck.
+	return false
+
+
 func on_rage_reset(_ctx: EffectContext) -> int:
 	## Called during start phase rage reset. Return the new rage value to override (0 = no override).
 	## Used by EBP04-010: may discard 2 cards to set rage to 2 instead of 0.
@@ -485,6 +502,40 @@ func blocks_opponent_end_phase_draw(_ctx: EffectContext) -> bool:
 func blocks_invade1_invasion_cost(_ctx: EffectContext) -> bool:
 	## Return true if this card prevents the opponent from using invade1 cards as invasion cost.
 	## Used by EBP04-029 (Gigan R3).
+	return false
+
+
+func can_be_advanced_by_opponent(_ctx: EffectContext) -> bool:
+	## Return false if this monster card cannot be advanced by its owner's
+	## opponent's effects (EBP05-012). Asked of the invading monster
+	## (EffectQueries.is_opponent_advance_blocked) when an effect advances it
+	## (MonsterMover.advance_monster_to_zone); retreats are not advances.
+	return true
+
+
+func can_be_moved(_ctx: EffectContext) -> bool:
+	## Return false if this battle card cannot be moved to another zone
+	## (EBP05-044: "This card cannot be moved. (It can still be
+	## destroyed.)"). Asked of a zone's top card (EffectQueries.can_zone_card_move)
+	## by the Moves: EnterZone.move_stack / move_under and CardMover.swap_zones.
+	return true
+
+
+func hosts_play_on_top(_ctx: EffectContext, _card: Dictionary) -> bool:
+	## Return true if `_card` may be played from its master's hand on top of
+	## this battle card, ignoring its rank (EBP05-031 Baby Godzilla: "You may
+	## play battle cards with <《Little Godzilla》> from your hand on top of
+	## this card, ignoring their rank."). Asked of a zone's top card
+	## (EffectQueries.is_play_on_top_hosted): RulesEngine skips the rank cost
+	## for that zone and EnterZone stacks the card instead of overloading.
+	return false
+
+
+func blocks_opponent_strategy_card(_ctx: EffectContext, _card: Dictionary) -> bool:
+	## Return true if the opponent cannot play the strategy card `_card` from
+	## their hand (EBP05-045: one original rank). Card-specific sibling of
+	## blocks_opponent_strategy_plays; asked by
+	## EffectQueries.is_opponent_strategy_card_blocked.
 	return false
 
 

@@ -13,7 +13,7 @@ extends EffectModule
 ##     watchers (Q381, TriggerDispatcher.trigger_rage_changed).
 ##   * `decrease` — an effect reducing Rage. It asks the prevention effects
 ##     with the controller of the reducing effect (row 20: EBP03-004 stops
-##     only the opponent's effects), leaves one RAGE marker per point for
+##     only the opponent's effects) and stops at the Rage floor (EBP05-005), leaves one RAGE marker per point for
 ##     claiming abilities (EBP04-089) and puts the Rage abilities in standby.
 ##   * `reset` — the start phase (7.2): Rage back to 0 unless an on_rage_reset
 ##     effect intercepts it (EBP04-010); a drop leaves markers and triggers
@@ -61,14 +61,18 @@ func decrease(player_id: int, amount: int, reducer_id: int) -> int:
 	## CheckTiming.run_effect, and a nested one would lend the innermost
 	## ability's player (hunterdurbin/godzilla-sim-issue-tracker#48).
 	## Prevention effects see it (EBP03-004 stops only the opponent's,
-	## hunterdurbin/godzilla-sim-issue-tracker#35 row 20).
+	## hunterdurbin/godzilla-sim-issue-tracker#35 row 20). It never goes
+	## below the Rage floor ("cannot be reduced below N", EBP05-005,
+	## EffectQueries.get_rage_floor).
 	## Leaves one RAGE marker per point and submits the Rage abilities.
 	var player := game_state.players[player_id]
 	if not player.has_rage() or amount <= 0:
 		return 0
 	if queries.is_rage_reduction_prevented(player_id, reducer_id):
 		return 0
-	var actual: int = mini(amount, player.rage)
+	var actual: int = mini(amount, player.rage - queries.get_rage_floor(player_id))
+	if actual <= 0:
+		return 0
 	_lower(player_id, player.rage - actual)
 	return actual
 

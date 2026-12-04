@@ -446,3 +446,194 @@ func test_ebp05_017_other_cost_keeps_opponent_rage() -> void:
 	await _invade(state, ScriptedPlayerInput.new())
 
 	assert_int(state.players[1].rage).is_equal(3)
+
+
+## Run `body` as an ability of `card` controlled by `pid` (CheckTiming.run_effect),
+## so the engine sees whose effect is acting.
+func _as_effect_of(handler: EffectHandler, pid: int, card: Dictionary, body: Callable) -> void:
+	await handler.check_timing.run_effect(pid, card, body)
+	await handler.check_timing.resolve()
+
+
+# --- EBP05-005: <Overlord>; own counter start with an empty hand: destroy
+# --- every non-Godzilla battle card of each player, +3 Rage; <Opponent's
+# --- Turn> <Dominate> its Rage cannot be reduced below 3 ---
+
+
+func test_ebp05_005_empty_hand_wipes_non_godzilla_battle_cards_and_gains_3_rage() -> void:
+	var gz := Cards.battle(3, 3000, "MY-GZ", [CardEnums.CardTrait.GODZILLA])
+	var state := States.make_state({
+		"p0": {"current_monster": Real.instance("EBP05-005"), "monster_zone": 4,
+			"zone_cards": {0: gz, 1: Cards.battle(2, 2000, "MY-OTHER")}},
+		"p1": {"zone_cards": {2: Cards.battle(2, 2000, "OPP-GZ", [CardEnums.CardTrait.GODZILLA]),
+			3: Cards.battle(2, 2000, "OPP-OTHER")}},
+	})
+	var handler := _handler(state)
+
+	await _phase_start(state, handler, CardEnums.GamePhase.COUNTER)
+
+	assert_array(state.players[0].get_battle_card_zone_indices()).is_equal([0])
+	assert_array(state.players[1].get_battle_card_zone_indices()).is_equal([2])
+	assert_int(state.players[0].rage).is_equal(3)
+
+
+func test_ebp05_005_cards_in_hand_do_nothing() -> void:
+	var state := States.make_state({
+		"p0": {"current_monster": Real.instance("EBP05-005"), "monster_zone": 4,
+			"hand": [Cards.battle(1, 1000, "H")], "zone_cards": {1: Cards.battle(2, 2000, "MINE")}},
+	})
+	var handler := _handler(state)
+
+	await _phase_start(state, handler, CardEnums.GamePhase.COUNTER)
+
+	assert_bool(state.players[0].zone_has_battle_card(1)).is_true()
+	assert_int(state.players[0].rage).is_equal(0)
+
+
+func test_ebp05_005_opponent_turn_dominate_keeps_rage_at_3() -> void:
+	var state := States.make_state({"current_player_id": 1,
+		"p0": {"current_monster": Real.instance("EBP05-005"), "monster_zone": 5, "rage": 5},
+		"p1": {"monster_zone": 4}})
+	var handler := _handler(state)
+	var source := Cards.battle(1, 1000, "REDUCER")
+
+	await _as_effect_of(handler, 1, source,
+			func() -> void: handler.reduce_rage(0, 4, 1))
+	assert_int(state.players[0].rage).is_equal(3)
+	await _as_effect_of(handler, 1, source,
+			func() -> void: handler.reduce_rage(0, 1, 1))
+	assert_int(state.players[0].rage).is_equal(3)
+
+
+func test_ebp05_005_rage_floor_off_without_dominate_or_on_own_turn() -> void:
+	var state := States.make_state({"current_player_id": 1,
+		"p0": {"current_monster": Real.instance("EBP05-005"), "monster_zone": 3, "rage": 5},
+		"p1": {"monster_zone": 4}})
+	var handler := _handler(state)
+	handler.reduce_rage(0, 4, 1)
+	assert_int(state.players[0].rage).is_equal(1)
+
+	state.players[0].set_rage(5)
+	state.players[0].monster_zone = 5
+	state.current_player_id = 0
+	handler.reduce_rage(0, 4, 0)
+	assert_int(state.players[0].rage).is_equal(1)
+
+
+# --- EBP05-011: <Enter> choose up to 1 "Godzilla vs. Destoroyah" strategy
+# --- card from the discard pile; with 1 or fewer strategy cards in play,
+# --- play and activate it ---
+
+
+func test_ebp05_011_plays_godzilla_vs_destoroyah_from_discard() -> void:
+	var gvd := Real.instance("ESD04-006")
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-011"),
+		"strategy_zones": [Cards.strategy(1, "IN-PLAY")]}})
+	state.players[0].discard_pile.append_array([Cards.strategy(5, "OTHER-STR"), gvd])
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	await _enter(handler)
+
+	var picks := input.calls_of("search_cards")
+	assert_int(picks.size()).is_equal(1)
+	if picks.size() != 1:
+		return
+	assert_array(_ids(picks[0]["matching"])).is_equal([str(gvd["id"])])
+	assert_dict(state.players[0].strategy_zones[1]).is_same(gvd)
+	assert_array(_ids(state.players[0].discard_pile)).is_equal(["OTHER-STR"])
+
+
+func test_ebp05_011_two_strategy_cards_in_play_plays_nothing() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-011"),
+		"strategy_zones": [Cards.strategy(1, "S1"), Cards.strategy(1, "S2")]}})
+	state.players[0].discard_pile.append(Real.instance("ESD04-006"))
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	await _enter(handler)
+
+	assert_int(input.count_calls("search_cards")).is_equal(0)
+	assert_int(state.players[0].discard_pile.size()).is_equal(1)
+
+
+# --- EBP05-012: cannot be advanced by the opponent's effects; +5000 threat
+# --- per strategy card you have in play ---
+
+
+func test_ebp05_012_opponent_effects_cannot_advance_it() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-012"), "monster_zone": 3}})
+	var handler := _handler(state)
+
+	await _as_effect_of(handler, 1, Real.instance("EBP05-067"),
+			func() -> void: handler.advance_monster_to_zone(0, 8))
+	assert_int(state.players[0].monster_zone).is_equal(3)
+
+	# Its owner's own effects still advance it.
+	await _as_effect_of(handler, 0, Cards.battle(1, 1000, "MINE"),
+			func() -> void: handler.advance_monster_to_zone(0, 5))
+	assert_int(state.players[0].monster_zone).is_equal(5)
+
+
+func test_ebp05_012_threat_per_own_strategy_card_in_play() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-012"),
+		"strategy_zones": [Cards.strategy(1, "S1"), Cards.strategy(1, "S2")]},
+		"p1": {"strategy_zones": [Cards.strategy(1, "OPP")]}})
+	var handler := _handler(state)
+	assert_int(_threat(handler)).is_equal(44000)
+
+
+# --- EBP05-016: <Enter> play 1 <Revenge> battle card from the discard pile
+# --- in a zone adjacent to this card ---
+
+
+func test_ebp05_016_plays_a_revenge_card_adjacent_to_the_monster() -> void:
+	var revenge := Real.instance("EBP05-042")  # KIDS, <Revenge>
+	var plain := Cards.battle(3, 3000, "PLAIN")
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-016"), "monster_zone": 3}})
+	state.players[0].discard_pile.append_array([plain, revenge])
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	await _enter(handler)
+
+	var picks := input.calls_of("search_cards")
+	assert_int(picks.size()).is_equal(1)
+	var zones := input.calls_of("select_zone")
+	assert_int(zones.size()).is_equal(1)
+	if picks.size() != 1 or zones.size() != 1:
+		return
+	assert_array(_ids(picks[0]["matching"])).is_equal([str(revenge["id"])])
+	assert_array(zones[0]["valid"]).is_equal([1, 3, 7])
+	assert_dict(state.players[0].get_zone_top_card(1)).is_same(revenge)
+
+
+# --- EBP05-020: the discard pile cannot be returned to the deck by the
+# --- opponent's battle card effects ---
+
+
+func test_ebp05_020_opponent_battle_card_effect_only_shuffles_the_deck() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-020"),
+		"main_deck": [Cards.battle(1, 1000, "DECK")]}})
+	state.players[0].discard_pile.append_array([Cards.battle(1, 1000, "D1"), Cards.battle(1, 1000, "D2")])
+	var handler := _handler(state)
+
+	await _as_effect_of(handler, 1, Cards.battle(1, 1000, "OPP-BATTLE"),
+			func() -> void: handler.shuffle_discard_into_deck(0))
+
+	assert_int(state.players[0].discard_pile.size()).is_equal(2)
+	assert_int(state.players[0].main_deck.size()).is_equal(1)
+
+
+func test_ebp05_020_other_sources_still_return_the_discard_pile() -> void:
+	for source: Array in [[1, Cards.strategy(1, "OPP-STR")], [1, Cards.monster(1, 5000, [], "OPP-MON")],
+			[0, Cards.battle(1, 1000, "MY-BATTLE")]]:
+		var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-020")}})
+		state.players[0].discard_pile.append(Cards.battle(1, 1000, "D1"))
+		var handler := _handler(state)
+
+		await _as_effect_of(handler, source[0], source[1],
+				func() -> void: handler.shuffle_discard_into_deck(0))
+
+		assert_array(state.players[0].discard_pile).is_empty()
+		assert_int(state.players[0].main_deck.size()).is_equal(1)

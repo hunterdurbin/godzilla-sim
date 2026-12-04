@@ -499,6 +499,12 @@ func move_monster_as_countered(player_id: int) -> void:
 	monster_mover.move_monster_as_countered(player_id)
 
 
+func card_has_revenge(card: Dictionary) -> bool:
+	## "A battle card with <Revenge>" (EBP05-016): the card's script has a
+	## <Revenge> ability (on_revenge, 12.7).
+	return registry.has_trigger(card, "on_revenge")
+
+
 func get_threat_level_modifier(player_id: int) -> int:
 	return queries.get_threat_level_modifier(player_id)
 

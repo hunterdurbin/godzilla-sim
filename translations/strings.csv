@@ -1008,12 +1008,15 @@ STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《MINUS ZERO�
 STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるゾーンの数と同じ枚数、山札の上からカードを公開しますか？
 STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<侵攻2>を持つカード1枚を手札に加える:
 STR_EFF_EBP05_008_PROMPT,Play 1 Evolution battle card with Baby Godzilla or Little Godzilla from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
+STR_EFF_EBP05_011_PROMPT,Choose up to 1 'Godzilla vs. Destoroyah' strategy card from your discard pile to play:,捨て札から「ゴジラVSデストロイア」の戦略カードを最大1枚選んで出現させる:
 STR_EFF_EBP05_014_PROMPT,Send 1 card with King Ghidorah from your deck to your discard pile:,山札から《キングギドラ》を持つカード1枚を捨て札に置く:
+STR_EFF_EBP05_016_PROMPT,Play 1 battle card with Revenge from your discard pile:,捨て札から【報復】を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_019_DESTROY,Destroy 3 of your opponent's battle cards:,相手の交戦カード3枚を<破壊>する:
 STR_EFF_EBP05_019_PLACE,Place 3 MINUS ZERO cards from your discard pile underneath this card (or skip):,捨て札から《MINUS ZERO》を持つカード3枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_019_PLAY,Play up to 3 King Ghidorah battle cards from your discard pile:,捨て札から《キングギドラ》を持つ交戦カードを最大3枚出現させる:
 STR_EFF_EBP05_019_PLAY_PICK,Choose the next King Ghidorah battle card to play:,次に出現させる《キングギドラ》を持つ交戦カードを選ぶ:
 STR_EFF_EBP05_021_PROMPT,Place 1 King Ghidorah monster card from your discard pile underneath this card (or skip):,捨て札から《キングギドラ》を持つ怪獣カード1枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_042_PROMPT,Return 1 other battle card with 23rd century from your discard pile to your hand:,捨て札からこのカード以外の《23世紀》を持つ交戦カード1枚を手札に戻す:
 STR_EFF_ESD02_003_DISCARD_PROMPT,Search discard pile for a rank 4 or lower battle card with Evolution to play:,捨て札から<進化>を持つ等級4以下の交戦カードを出す:
 STR_EFF_EBP02_062_PROMPT,Return a SpaceGodzilla monster card to your hand:,<スペースゴジラ>の怪獣カードを手札に戻す:
 STR_EFF_EBP02_059_DISCARD_PROMPT,Choose a Godzilla(1991) battle card to return to your hand:,手札に戻す「ゴジラ(1991)」の交戦カードを選ぶ:

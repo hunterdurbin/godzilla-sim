@@ -61,7 +61,8 @@ var CARDS: Array[Dictionary] = [
 		"threat_level": 35000,
 		"invasion_icon": 1,
 		"overlord": true,
-		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\nAt the beginning of your counter phase, if you have 0 cards in your hand, <Destroy> all battle cards of each player that don't have <《Godzilla》>, and increase this card's <Rage> by 3.\n<Opponent’s Turn> <Dominate> This card's <Rage> cannot be reduced below 3. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
+		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\nAt the beginning of your counter phase, if you have 0 cards in your hand, <Destroy> all battle cards of each player that don't have <《Godzilla》>, and increase this card's <Rage> by 3.\n<Opponent’s Turn> <Dominate> This card's <Rage> cannot be reduced below 3. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_005.gd"
 	},
 	{
 		"id": "EBP05-006",
@@ -132,7 +133,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"threat_level": 13000,
 		"invasion_icon": 1,
-		"description": "<Enter> Choose up to 1 「Godzilla vs. Destoroyah」 strategy card from your discard pile. If you have 1 or fewer strategy cards in play, play the chosen card and activate it. (Its rank can be ignored.)"
+		"description": "<Enter> Choose up to 1 「Godzilla vs. Destoroyah」 strategy card from your discard pile. If you have 1 or fewer strategy cards in play, play the chosen card and activate it. (Its rank can be ignored.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_011.gd"
 	},
 	{
 		"id": "EBP05-012",
@@ -143,7 +145,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"threat_level": 34000,
 		"invasion_icon": 2,
-		"description": "This card cannot be advanced by your opponent's effects.\nThis card gains +5,000 threat for each strategy card you have in play."
+		"description": "This card cannot be advanced by your opponent's effects.\nThis card gains +5,000 threat for each strategy card you have in play.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_012.gd"
 	},
 	{
 		"id": "EBP05-014",
@@ -178,7 +181,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 23000,
 		"invasion_icon": 1,
-		"description": "<Enter> Play 1 battle card with <Revenge> from your discard pile in a zone adjacent to this card."
+		"description": "<Enter> Play 1 battle card with <Revenge> from your discard pile in a zone adjacent to this card.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_016.gd"
 	},
 	{
 		"id": "EBP05-017",
@@ -214,7 +218,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH],
 		"threat_level": 12000,
 		"invasion_icon": 1,
-		"description": "Your discard pile cannot be returned to your deck by your opponent's battle card effects. (For example, if an effect would return your discard pile to your deck and shuffle it, only shuffle your deck.)"
+		"description": "Your discard pile cannot be returned to your deck by your opponent's battle card effects. (For example, if an effect would return your discard pile to your deck and shuffle it, only shuffle your deck.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_020.gd"
 	},
 	{
 		"id": "EBP05-021",
@@ -417,7 +422,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.MECH, CardEnums.CardTrait.TWENTY_THIRD_CENTURY],
 		"counter_power": 0,
 		"invasion_icon": 1,
-		"description": "<Revenge> Return 1 other battle card with <《23rd century》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)\n<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
+		"description": "<Revenge> Return 1 other battle card with <《23rd century》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)\n<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_042.gd"
 	},
 	{
 		"id": "EBP05-044",

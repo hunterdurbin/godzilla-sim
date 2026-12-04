@@ -1035,4 +1035,10 @@ func shuffle_discard_into_deck(player_id: int) -> int:
 	## and emits the same discard_reshuffled signal as an empty-deck draw — the board's
 	## handler produces the single (clickable) log entry. Returns cards moved.
 	## Use this instead of a raw main_deck.append_array + discard_pile.clear.
+	## When the resolving ability may not return this discard pile
+	## (EffectQueries.is_discard_return_prevented, EBP05-020) only the deck
+	## is shuffled ("then shuffle" still happens) and 0 is returned.
+	if queries.is_discard_return_prevented(player_id):
+		game_state.players[player_id].shuffle_deck()
+		return 0
 	return game_state.players[player_id]._reshuffle_discard().size()

@@ -30,6 +30,8 @@ METHODS=(
 	prevents_opponent_monster_move get_strategy_hand_rank_modifier
 	on_ally_zone_card_destroyed on_opponent_zone_card_destroyed on_card_returned_from_discard
 	on_destroy on_leave_play on_zone_changed get_required_play_zones on_rage_reset can_play_as_monster
+	get_rage_floor prevents_discard_return can_be_advanced_by_opponent can_be_moved
+	hosts_play_on_top blocks_opponent_strategy_card
 )
 
 {
