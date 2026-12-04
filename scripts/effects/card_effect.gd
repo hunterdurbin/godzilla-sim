@@ -33,6 +33,9 @@ extends RefCounted
 ##                on_hand_card_discarded; the discarded card must match the named type
 ##   "played_from_deck": bool — only meaningful for on_battle_card_played; gates by
 ##                whether the played card came from the deck (true) or not (false)
+##   "played_trait": CardEnums.CardTrait — only meaningful for on_battle_card_played;
+##                the played card must have the trait (e.g. EBP05-024 "each time you
+##                play a battle card with <《Godzilla》>")
 ##   "played_from_hand": bool — only meaningful for on_enter; gates by how the
 ##                card entered play. true = only fire when played from hand
 ##                (matches "if played from hand" rule text); false = only fire
@@ -49,8 +52,10 @@ extends RefCounted
 ##                gates by who returned the card from discard (true = watcher's
 ##                opponent returned it).
 ##   "caused_by_opponent": bool — only meaningful for on_discard_from_hand,
-##                prevents_opponent_monster_move, can_be_destroyed, and
-##                protects_card_from_destruction; gates by which player's active
+##                prevents_opponent_monster_move, can_be_destroyed,
+##                protects_card_from_destruction and on_destroy (EBP05-034 "when
+##                this card is <Destroy> by your opponent's effect"; Crush and
+##                Overload are no effect and match neither value); gates by which player's active
 ##                effect caused the action. true = opponent's effect (e.g.
 ##                EBP04-046 Rodan, EBP04-076 Godzilla's Dormancy, EBP01-075 Godzilla KOTM,
 ##                EBP04-048 Little Godzilla); false = owner's own effect.
@@ -213,6 +218,9 @@ func on_would_be_destroyed(_ctx: EffectContext) -> bool:
 
 func can_be_destroyed(_ctx: EffectContext) -> bool:
 	## Return false if this card cannot be destroyed by effects (conditional protection).
+	## `ctx.metadata["destroy_source_card"]` is the card whose ability is
+	## destroying it ({} = none), for protection worded by source type
+	## (EBP05-040 "by your opponent's monster card effects").
 	return true
 
 
@@ -256,6 +264,8 @@ func protects_card_from_destruction(_ctx: EffectContext, _card_data: Dictionary,
 func on_destroy(_ctx: EffectContext, _zone_idx: int) -> void:
 	## Called when this card is <Destroy>: by an effect, crushed (11.3.3) or
 	## overloaded (11.5.1). Not when a replacement effect moved it instead.
+	## TRIGGER_FILTERS "caused_by_opponent" gates it on the destroying
+	## effect's controller (Crush and Overload match neither value).
 	pass
 
 

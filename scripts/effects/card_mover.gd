@@ -753,6 +753,11 @@ func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:
 
 func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	## Swap two zone stacks and fire on_zone_changed for each top card that moved.
+	## Nothing moves when either top card cannot be moved
+	## (EffectQueries.can_zone_card_move, EBP05-044).
+	if not queries.can_zone_card_move(player.player_id, zone_a) \
+			or not queries.can_zone_card_move(player.player_id, zone_b):
+		return
 	var top_a: Dictionary = player.get_zone_top_card(zone_a)
 	var top_b: Dictionary = player.get_zone_top_card(zone_b)
 	player.swap_zone_stacks(zone_a, zone_b)
@@ -832,9 +837,14 @@ func play_battle_card_from_deck(player_id: int, card_data: Dictionary, zone_idx:
 
 
 func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int) -> void:
-	## Place a card under the top card of a zone (into the zone stack below the top).
+	## Place a card under the top card of a zone (into the zone stack below
+	## the top). The card is first taken out of the player's discard pile if
+	## it is still there ("if you sent a card …, place it underneath this
+	## card", EBP05-025); otherwise the caller has already taken it out of
+	## its area. Fires no trigger, never prompts.
 	if zone_idx < 0 or zone_idx >= 8:
 		return
+	player.remove_from_discard(card)
 	player.add_card_under_zone(zone_idx, card)
 
 
@@ -849,10 +859,14 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 	## search_discard / take_hand_card).
 	## Returns the strategy zone index, or -1 (nothing moves) when there is no
 	## empty strategy zone — callers check has_empty_strategy_zone() before
-	## removing the card from a hidden zone such as the deck.
+	## removing the card from a hidden zone such as the deck — or when the
+	## opponent forbids playing that card from the hand
+	## (EffectQueries.is_opponent_strategy_card_blocked, EBP05-045).
 	var player := game_state.players[player_id]
 	var source := EnterZone.Source.DECK
 	if card in player.hand:
+		if queries.is_opponent_strategy_card_blocked(player_id, card):
+			return -1
 		source = EnterZone.Source.HAND
 	elif card in player.discard_pile:
 		source = EnterZone.Source.DISCARD

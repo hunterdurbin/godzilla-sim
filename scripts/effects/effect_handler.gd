@@ -505,6 +505,13 @@ func card_has_revenge(card: Dictionary) -> bool:
 	return registry.has_trigger(card, "on_revenge")
 
 
+func zone_counter_power(player_id: int, zone_idx: int) -> int:
+	## The counter power of the battle card on top of a zone, with every
+	## modifier (0 for an empty zone) — "add the counter power of <card>"
+	## (EBP05-044). EffectQueries.get_effective_zone_cp.
+	return queries.get_effective_zone_cp(player_id, zone_idx)
+
+
 func get_threat_level_modifier(player_id: int) -> int:
 	return queries.get_threat_level_modifier(player_id)
 

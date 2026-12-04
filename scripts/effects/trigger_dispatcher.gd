@@ -153,6 +153,10 @@ func _collect_on_destroy_entries(player_id: int, destroyed_card: Dictionary, zon
 	## (_destroy_by_effect).
 	if not has_trigger(destroyed_card, "on_destroy"):
 		return []
+	# Crush and Overload are rule actions, never an effect: an on_destroy
+	# gated "caused_by_opponent" (EBP05-034) does not trigger.
+	if not TriggerFilters.passes_cause_gate(get_trigger_filter(destroyed_card, "on_destroy"), -1, player_id):
+		return []
 	var effect := get_effect(destroyed_card)
 	if effect == null:
 		return []
@@ -531,7 +535,7 @@ func trigger_monster_played(player_id: int, old_monster: Dictionary, new_monster
 
 
 
-func _passes_battle_card_played_filter(card_data: Dictionary, watcher_player_id: int, played_player_id: int, played_from_deck: bool) -> bool:
+func _passes_battle_card_played_filter(card_data: Dictionary, watcher_player_id: int, played_player_id: int, played_from_deck: bool, played_card: Dictionary) -> bool:
 	## Evaluate TRIGGER_FILTERS["on_battle_card_played"] for battle-card-played triggers.
 	## "own_turn": bool — gate by watcher's turn ownership (false = opponent's turn).
 	## "played_by_opponent": bool — gate by who played the card; true = only when
@@ -541,10 +545,11 @@ func _passes_battle_card_played_filter(card_data: Dictionary, watcher_player_id:
 	##                              your turn via certain effects.
 	## "played_from_deck": bool — true = only when the played card came from the deck;
 	##                            false = only when NOT from the deck (i.e. from hand/discard).
+	## "played_trait": CardTrait — only when the played card has the trait (EBP05-024).
 	return TriggerFilters.passes_battle_card_played(
 		get_trigger_filter(card_data, "on_battle_card_played"),
 		game_state.current_player_id == watcher_player_id,
-		played_player_id != watcher_player_id, played_from_deck)
+		played_player_id != watcher_player_id, played_from_deck, played_card)
 
 
 
@@ -567,7 +572,7 @@ func _collect_battle_card_played_entries(player_id: int, card_data: Dictionary, 
 
 	# Own monster card
 	if has_trigger(player.current_monster, "on_battle_card_played"):
-		if _passes_battle_card_played_filter(player.current_monster, player_id, player_id, played_from_deck):
+		if _passes_battle_card_played_filter(player.current_monster, player_id, player_id, played_from_deck, card_data):
 			var me := get_effect(player.current_monster)
 			var ctx := _build_context(player_id, player.current_monster)
 			entries.append(StandbyEntry.new(player_id, player.current_monster, me.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))
@@ -575,7 +580,7 @@ func _collect_battle_card_played_entries(player_id: int, card_data: Dictionary, 
 	# Own strategy cards (e.g. EBP02-073 Bloody Chainsaw — <Your Turn> effect)
 	for sz_card in player.strategy_zones:
 		if not sz_card.is_empty() and has_trigger(sz_card, "on_battle_card_played"):
-			if _passes_battle_card_played_filter(sz_card, player_id, player_id, played_from_deck):
+			if _passes_battle_card_played_filter(sz_card, player_id, player_id, played_from_deck, card_data):
 				var se := get_effect(sz_card)
 				var ctx := _build_context(player_id, sz_card)
 				entries.append(StandbyEntry.new(player_id, sz_card, se.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))
@@ -584,14 +589,14 @@ func _collect_battle_card_played_entries(player_id: int, card_data: Dictionary, 
 	for i in range(8):
 		var zone_card := player.get_zone_top_card(i)
 		if not zone_card.is_empty() and zone_card.get("id", "") != played_id and has_trigger(zone_card, "on_battle_card_played"):
-			if _passes_battle_card_played_filter(zone_card, player_id, player_id, played_from_deck):
+			if _passes_battle_card_played_filter(zone_card, player_id, player_id, played_from_deck, card_data):
 				var ze := get_effect(zone_card)
 				var ctx := _build_context(player_id, zone_card)
 				entries.append(StandbyEntry.new(player_id, zone_card, ze.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))
 
 	# Opponent monster card (e.g. EBP04-028 Gigan — <Opponent's Turn> effect)
 	if has_trigger(opponent.current_monster, "on_battle_card_played"):
-		if _passes_battle_card_played_filter(opponent.current_monster, opponent_id, player_id, played_from_deck):
+		if _passes_battle_card_played_filter(opponent.current_monster, opponent_id, player_id, played_from_deck, card_data):
 			var ome := get_effect(opponent.current_monster)
 			var octx := _build_context(opponent_id, opponent.current_monster)
 			entries.append(StandbyEntry.new(opponent_id, opponent.current_monster, ome.on_battle_card_played.bind(octx, zone_index, played_from_deck)))
@@ -599,7 +604,7 @@ func _collect_battle_card_played_entries(player_id: int, card_data: Dictionary, 
 	# Opponent strategy cards
 	for sz_card in opponent.strategy_zones:
 		if not sz_card.is_empty() and has_trigger(sz_card, "on_battle_card_played"):
-			if _passes_battle_card_played_filter(sz_card, opponent_id, player_id, played_from_deck):
+			if _passes_battle_card_played_filter(sz_card, opponent_id, player_id, played_from_deck, card_data):
 				var se := get_effect(sz_card)
 				var ctx := _build_context(opponent_id, sz_card)
 				entries.append(StandbyEntry.new(opponent_id, sz_card, se.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))
@@ -608,7 +613,7 @@ func _collect_battle_card_played_entries(player_id: int, card_data: Dictionary, 
 	for i in range(8):
 		var zone_card := opponent.get_zone_top_card(i)
 		if not zone_card.is_empty() and has_trigger(zone_card, "on_battle_card_played"):
-			if _passes_battle_card_played_filter(zone_card, opponent_id, player_id, played_from_deck):
+			if _passes_battle_card_played_filter(zone_card, opponent_id, player_id, played_from_deck, card_data):
 				var ze := get_effect(zone_card)
 				var ctx := _build_context(opponent_id, zone_card)
 				entries.append(StandbyEntry.new(opponent_id, zone_card, ze.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))

@@ -423,7 +423,8 @@ func get_play_rank_modifier(player_id: int, card: Dictionary) -> int:
 
 func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 	## Play rank modifiers for a card being played from hand, with source
-	## attribution (the card's own effect + active strategy cards).
+	## attribution (the card's own effect, battle cards in zones and active
+	## strategy cards).
 	var entries: Array = []
 	var player := game_state.players[player_id]
 
@@ -441,6 +442,18 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 		if not uses_stacking:
 			ModifierBreakdown.append(entries, "play_rank",
 				card_effect.get_play_rank_modifier_for_card(ctx, card), card, -1, player_id)
+
+	# Battle cards in zones (top card only) that lower other cards' rank
+	# (e.g. EBP05-023 Mothra Larva); the self-modifier cards only modify
+	# their own copy, so a copy in play adds nothing to a card in hand.
+	for i in range(8):
+		var zone_card := player.get_zone_top_card(i)
+		if zone_card.is_empty():
+			continue
+		var ze := get_effect(zone_card)
+		if ze:
+			ModifierBreakdown.append(entries, "play_rank",
+				ze.get_play_rank_modifier_for_card(_build_context(player_id, zone_card), card), zone_card, i, player_id, "z%d" % i)
 
 	# Check active strategy cards (e.g. EBP02-039)
 	for sz_card in player.strategy_zones:

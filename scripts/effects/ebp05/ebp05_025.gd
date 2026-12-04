@@ -1,0 +1,51 @@
+extends CardEffect
+
+## EBP05-025: Godzilla(1972) - Battle Rank 4 (Red)
+## At the beginning of your counter phase, you may send the top card of your
+## deck to your discard pile. If you sent a card with <Step 2>, place it
+## underneath this card.
+## If there is a card underneath this card, this card gains +5,000 counter
+## power.
+##
+## Tested: Yes
+## Known issues: None
+## Edge cases: Any card under it counts (e.g. one it was played on top of).
+## Rules: <Step 2> is an invasion icon of 2 (2.8).
+## Interactions: None
+## Implementation notes: No official EBP05 rulings yet.
+
+
+const TRIGGER_FILTERS = {
+	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
+}
+
+
+func get_bot_tags() -> Array[String]:
+	return ["mill_self", "boosts_cp"]
+
+
+func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+	return not owner.main_deck.is_empty()
+
+
+func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
+	if ctx.owner.main_deck.is_empty():
+		return
+	var choice: int = await ctx.effect_handler.select_choice(
+		ctx.owner.player_id, [tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
+		tr("STR_EFF_EBP05_025_CONFIRM"))
+	if choice != 0:
+		return
+	var sent: Dictionary = await ctx.mill_one()
+	if int(sent.get("invasion_icon", 0)) != 2:
+		return
+	var zone_idx := find_zone_of_card(ctx)
+	if zone_idx >= 0:
+		ctx.effect_handler.place_card_under_zone(ctx.owner, sent, zone_idx)
+
+
+func get_counter_power_modifier(ctx: EffectContext) -> int:
+	var zone_idx := find_zone_of_card(ctx)
+	if zone_idx < 0:
+		return 0
+	return 5000 if not ctx.effect_handler.get_cards_under_top(ctx.owner, zone_idx).is_empty() else 0

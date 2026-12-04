@@ -1016,6 +1016,10 @@ STR_EFF_EBP05_019_PLACE,Place 3 MINUS ZERO cards from your discard pile undernea
 STR_EFF_EBP05_019_PLAY,Play up to 3 King Ghidorah battle cards from your discard pile:,捨て札から《キングギドラ》を持つ交戦カードを最大3枚出現させる:
 STR_EFF_EBP05_019_PLAY_PICK,Choose the next King Ghidorah battle card to play:,次に出現させる《キングギドラ》を持つ交戦カードを選ぶ:
 STR_EFF_EBP05_021_PROMPT,Place 1 King Ghidorah monster card from your discard pile underneath this card (or skip):,捨て札から《キングギドラ》を持つ怪獣カード1枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_024_PROMPT,Look at the top 3 cards: keep any on top in any order and send the rest to your discard pile:,山札の上から3枚を見る: 好きな枚数を好きな順番で山札の上に置き、残りを捨て札に置く:
+STR_EFF_EBP05_025_CONFIRM,Send the top card of your deck to your discard pile?,山札の一番上のカードを捨て札に置きますか？
+STR_EFF_EBP05_034_SEARCH,Search your deck for up to 1 card identical to this card (or skip):,山札からこのカードと同じカードを最大1枚探す (またはスキップ):
+STR_EFF_EBP05_034_ZONE,Choose a zone 1–5 to play it in:,出現させるゾーン1〜5を選ぶ:
 STR_EFF_EBP05_042_PROMPT,Return 1 other battle card with 23rd century from your discard pile to your hand:,捨て札からこのカード以外の《23世紀》を持つ交戦カード1枚を手札に戻す:
 STR_EFF_ESD02_003_DISCARD_PROMPT,Search discard pile for a rank 4 or lower battle card with Evolution to play:,捨て札から<進化>を持つ等級4以下の交戦カードを出す:
 STR_EFF_EBP02_062_PROMPT,Return a SpaceGodzilla monster card to your hand:,<スペースゴジラ>の怪獣カードを手札に戻す:

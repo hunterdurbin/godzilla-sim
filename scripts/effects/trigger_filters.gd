@@ -86,8 +86,10 @@ static func passes_phase(filter: Dictionary, phase: CardEnums.GamePhase, is_own_
 
 
 ## "on_battle_card_played" filter.
-## Keys: "own_turn", "played_by_opponent", "played_from_deck".
-static func passes_battle_card_played(filter: Dictionary, is_own_turn: bool, played_by_opponent: bool, played_from_deck: bool) -> bool:
+## Keys: "own_turn", "played_by_opponent", "played_from_deck", "played_trait"
+## (CardEnums.CardTrait — the played card must have it: "each time you play a
+## battle card with <《Godzilla》>", EBP05-024).
+static func passes_battle_card_played(filter: Dictionary, is_own_turn: bool, played_by_opponent: bool, played_from_deck: bool, played_card: Dictionary = {}) -> bool:
 	if filter.is_empty():
 		return true
 	if filter.has("own_turn") and filter.own_turn != is_own_turn:
@@ -95,6 +97,8 @@ static func passes_battle_card_played(filter: Dictionary, is_own_turn: bool, pla
 	if filter.has("played_by_opponent") and filter.played_by_opponent != played_by_opponent:
 		return false
 	if filter.has("played_from_deck") and filter.played_from_deck != played_from_deck:
+		return false
+	if filter.has("played_trait") and not CardUtils.has_trait(played_card, int(filter.played_trait)):
 		return false
 	return true
 

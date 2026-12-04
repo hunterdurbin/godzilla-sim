@@ -487,6 +487,9 @@ func test_all_under_dependent_cp_cards_have_stack_sources() -> void:
 				continue
 			var stem := file.get_basename()
 			var base_id := stem.substr(0, stem.rfind("_")).to_upper() + "-" + stem.substr(stem.rfind("_") + 1)
+			# EBP05-039 reads its under in <Enter> (strategy destroy), not in its CP.
+			if base_id == "EBP05-039":
+				continue
 			if not MaxCounterOptimizer.STACK_SOURCES.has(base_id):
 				missing.append(base_id)
 	assert_array(missing) \
