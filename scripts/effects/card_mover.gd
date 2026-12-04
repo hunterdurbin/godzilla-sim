@@ -850,10 +850,15 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 
 
 func place_cards_under_monster(player_id: int, cards: Array[Dictionary]) -> void:
-	## "Place <cards> under your monster card": append them to the player's
-	## monster_stack. Each card is first removed from the player's discard pile
-	## or monster deck if it is still there (safe to call with cards already
-	## taken out, e.g. by search_discard). No-op when empty.
+	## "Place <cards> under your monster card" / "underneath this card" (the
+	## invading monster): append them to the bottom of the player's
+	## monster_stack, under the topmost card, which stays the invading
+	## monster. Each card is first removed from the player's discard pile or
+	## monster deck if it is still there (safe to call with cards already
+	## taken out, e.g. by search_discard). The stack travels with the
+	## invading monster, so a later monster play keeps it (5.11.2, 3.2.4).
+	## Going under a card is no Leave (GLOSSARY): fires no trigger, submits
+	## nothing to standby, never prompts, writes no log line. No-op when empty.
 	if cards.is_empty():
 		return
 	var player := game_state.players[player_id]

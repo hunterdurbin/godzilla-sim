@@ -17,7 +17,7 @@ const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
 const TriggerMap := preload("res://scripts/effects/trigger_map.gd")
 
-const SETS := ["ebp01", "ebp02", "ebp03", "ebp04", "esd01", "esd02", "epr", "esc01", "efc01"]
+const SETS := ["ebp01", "ebp02", "ebp03", "ebp04", "ebp05", "esd01", "esd02", "epr", "esc01", "efc01"]
 
 const REGENERATE_HINT := "Run: bash scripts/effects/generate_trigger_map.sh (never while a headless game/harness is running)"
 
@@ -142,6 +142,10 @@ func test_crash_sweep_ebp03(_timeout := 300000) -> void:
 
 func test_crash_sweep_ebp04(_timeout := 300000) -> void:
 	await _sweep_set("ebp04")
+
+
+func test_crash_sweep_ebp05(_timeout := 300000) -> void:
+	await _sweep_set("ebp05")
 
 
 func test_crash_sweep_small_sets(_timeout := 300000) -> void:

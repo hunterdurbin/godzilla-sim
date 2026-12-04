@@ -190,7 +190,8 @@ var CARDS: Array[Dictionary] = [
 		"threat_level": 38000,
 		"invasion_icon": 1,
 		"overlord": true,
-		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\n<When Invading> You may place 3 cards with <《MINUS ZERO》> from your discard pile underneath this card. If you do, <Destroy> 3 of your opponent's battle cards, discard the top 3 cards of your deck, then play up to 3 battle cards with <《King Ghidorah》> from your discard pile."
+		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\n<When Invading> You may place 3 cards with <《MINUS ZERO》> from your discard pile underneath this card. If you do, <Destroy> 3 of your opponent's battle cards, discard the top 3 cards of your deck, then play up to 3 battle cards with <《King Ghidorah》> from your discard pile.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_019.gd"
 	},
 	{
 		"id": "EBP05-020",
@@ -212,7 +213,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH],
 		"threat_level": 25000,
 		"invasion_icon": 2,
-		"description": "Each time this card's <Rage> increases, you may place 1 monster card with <《King Ghidorah》> from your discard pile underneath this card."
+		"description": "Each time this card's <Rage> increases, you may place 1 monster card with <《King Ghidorah》> from your discard pile underneath this card.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_021.gd"
 	},
 	{
 		"id": "EBP05-023",
