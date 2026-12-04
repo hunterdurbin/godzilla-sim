@@ -326,6 +326,8 @@ STR_PB_RAGE_ZONE,Rage Zone,怒り置き場
 STR_PB_CP,CP:,撃退力:
 STR_PB_NO_ENGAGE_TIP,"Does not engage: its counter power ({CP}) is not added to your total in the counter phase.",戦闘できない：この撃退力（{CP}）は撃退フェイズの合計撃退力に加算されません。
 STR_PB_NO_ENGAGE_TOTAL_TIP,"Not added (does not engage): {LIST}",加算されない撃退力（戦闘できない）：{LIST}
+STR_ZOOM_MOD_NO_ENGAGE,Does not engage,戦闘できない
+STR_ZOOM_MOD_NO_ENGAGE_DETAIL,"Counter power not added to the total in the counter phase",撃退フェイズの合計撃退力に加算されません
 STR_PB_DISCARD,Discard,捨て札
 STR_GB_TURN_FMT,Turn: {N},ターン: {N}
 STR_GB_TURN_HEADER_FMT,Turn {N} | {PLAYER} - {PHASE},ターン {N} | {PLAYER} - {PHASE}

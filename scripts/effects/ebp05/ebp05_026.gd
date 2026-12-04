@@ -11,12 +11,14 @@ extends CardEffect
 ##   a Mothra under a stack or in the discard pile does not count.
 ## Rules: 5.16.1 — the "cannot engage" status is engine-enforced
 ##   (EffectQueries.cannot_engage, counter phase of the master's turn only;
-##   hunterdurbin/godzilla-sim-issue-tracker#56). The card still counts as a
-##   battle card in the zone (Q208).
+##   hunterdurbin/godzilla-sim-issue-tracker#56). Q208: "When counting battle
+##   cards, are cards that “cannot battle” still included? A: Yes, they are
+##   included. Even if they cannot battle, they are still considered to be in
+##   the zone."
 ## Interactions: Same text as EBP05-029.
 ## Implementation notes: No official EBP05 rulings yet.
 
 
 func can_engage(ctx: EffectContext) -> bool:
-	return ctx.owner.count_battle_cards_matching(
-			func(card: Dictionary) -> bool: return CardUtils.has_trait(card, CardEnums.CardTrait.MOTHRA)) > 0
+	return ctx.owner.has_battle_card_matching(
+			func(card: Dictionary) -> bool: return CardUtils.has_trait(card, CardEnums.CardTrait.MOTHRA))

@@ -147,16 +147,13 @@ func evaluate() -> int:
 
 
 ## Attribution data for the preview modal, read from the same queries the
-## live board HUD uses. zone_mods[i] sums each zone's ModifierBreakdown.
+## live board HUD uses. zone_mods[i] sums each zone's ModifierBreakdown;
+## zone_cp[i] is what the zone adds to total_cp (0 for a card that cannot
+## engage, 5.16.1).
 func breakdown() -> Dictionary:
 	var queries: EffectQueries = effect_handler.queries
 	var zone_mods: Array[int] = queries.get_zone_cp_modifiers(0)
-	var zone_cp: Array[int] = []
-	var player: PlayerState = state.players[0]
-	for i in range(8):
-		var top := player.get_zone_top_card(i)
-		var base: int = top.get("counter_power", 0)
-		zone_cp.append((base + zone_mods[i]) if not top.is_empty() else 0)
+	var zone_cp: Array[int] = queries.get_counted_zone_cps(0)
 	return {
 		"total_cp": evaluate(),
 		"zone_mods": zone_mods,

@@ -594,6 +594,7 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 		# Clamp to zone 8 (index 7) so victory invasion still shows monster
 		if mini(state.monster_zone - 1, zone_slots.size() - 1) == i:
 			slot.set_monster_marker(true)
+			slot.tooltip_text = ""
 			# Remove any battle card visual so the monster card can be placed by _sync_monster
 			if slot.has_card() and slot.get_card() != monster_card:
 				slot.remove_card(true)
@@ -605,11 +606,15 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 		var cp_mod: int = zone_cp_mods[i] if i < zone_cp_mods.size() else 0
 		var rank_mod: int = zone_rank_mods[i] if i < zone_rank_mods.size() else 0
 		var var_base: int = int(zone_var_bases[i]) if i < zone_var_bases.size() else -1
-		# Not engaging: the card's whole counter power (-1 = it engages).
-		var idle_cp: int = -1
-		if not zone_data.is_empty() and i < zone_no_engage.size() and bool(zone_no_engage[i]):
-			idle_cp = int(zone_data.get("counter_power", 0)) + cp_mod
-			left_out.append("%s (%s)" % [_tr_card_name(zone_data), _format_number(idle_cp)])
+		# Does not engage (5.16.1): its whole counter power is left out of the
+		# total. The tooltip sits on the slot — a placed card ignores the mouse.
+		var no_engage: bool = not zone_data.is_empty() and i < zone_no_engage.size() \
+				and bool(zone_no_engage[i])
+		var whole_cp: int = int(zone_data.get("counter_power", 0)) + cp_mod
+		slot.tooltip_text = tr("STR_PB_NO_ENGAGE_TIP").format({"CP": _format_number(whole_cp)}) \
+				if no_engage else ""
+		if no_engage:
+			left_out.append("%s (%s)" % [_tr_card_name(zone_data), _format_number(whole_cp)])
 
 		# Update card in slot
 		if zone_data.is_empty() and slot.has_card() and slot.get_card() != monster_card:
@@ -620,7 +625,7 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 			slot.place_card(card, false)
 			if stack_size > 1:
 				_add_stack_badge(card, stack_size)
-			_update_modifier_badge(card, cp_mod, var_base, idle_cp)
+			_update_modifier_badge(card, cp_mod, var_base, no_engage, whole_cp)
 			_update_rank_modifier_badge(card, rank_mod)
 			_clear_power_preview(card)
 		elif not zone_data.is_empty() and slot.has_card():
@@ -628,7 +633,7 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 			if card.has_method("set_card_data_dict"):
 				card.set_card_data_dict(zone_data)
 			_update_stack_badge(card, stack_size)
-			_update_modifier_badge(card, cp_mod, var_base, idle_cp)
+			_update_modifier_badge(card, cp_mod, var_base, no_engage, whole_cp)
 			_update_rank_modifier_badge(card, rank_mod)
 			_clear_power_preview(card)
 	_left_out_cp_tip = "" if left_out.is_empty() else \
@@ -1200,7 +1205,8 @@ func _update_strategy_modifier_badge(card: Control, modifier: int) -> void:
 	badge.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3, 1) if modifier > 0 else Color(1.0, 0.3, 0.3, 1))
 
 
-func _update_modifier_badge(card: Control, modifier: int, var_base: int = -1, idle_cp: int = -1) -> void:
+func _update_modifier_badge(card: Control, modifier: int, var_base: int = -1,
+		no_engage: bool = false, whole_cp: int = 0) -> void:
 	# Battle-card CP modifier badge — sits in the lower band so the green CP
 	# label lines up with monster cards' green threat label (also lower).
 	# Strategy cards use _update_strategy_modifier_badge instead.
@@ -1212,12 +1218,10 @@ func _update_modifier_badge(card: Control, modifier: int, var_base: int = -1, id
 	# returning the dying node on syncs within the same frame, so a free+recreate
 	# races with the deferred deletion and the badge can vanish (e.g. when an
 	# engagement restriction briefly zeroes the modifier during the counter phase).
-	# idle_cp >= 0: the card does not engage (5.16.1) — the badge shows its
-	# whole counter power greyed out and the card gets a tooltip.
-	card.tooltip_text = "" if idle_cp < 0 else \
-			tr("STR_PB_NO_ENGAGE_TIP").format({"CP": _format_number(idle_cp)})
+	# no_engage: the card does not engage (5.16.1) — the badge shows its
+	# whole counter power (whole_cp) greyed out.
 	var badge := card.get_node_or_null("ModifierBadge") as Label
-	if modifier == 0 and var_base < 0 and idle_cp < 0:
+	if modifier == 0 and var_base < 0 and not no_engage:
 		if badge:
 			badge.visible = false
 		return
@@ -1235,8 +1239,8 @@ func _update_modifier_badge(card: Control, modifier: int, var_base: int = -1, id
 		badge.anchor_bottom = 0.84
 		card.add_child(badge)
 	badge.visible = true
-	if idle_cp >= 0:
-		badge.text = "%d" % idle_cp
+	if no_engage:
+		badge.text = "%d" % whole_cp
 		badge.add_theme_color_override("font_color", NO_ENGAGE_COLOR)
 		return
 	_apply_stat_badge_text(badge, modifier, var_base)

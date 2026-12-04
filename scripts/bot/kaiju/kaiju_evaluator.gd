@@ -330,8 +330,9 @@ func _defensive_board_cp(q: EffectQueries, pid: int, discount: float) -> float:
 func _board_cp_in_view(q: EffectQueries, pid: int, discount: float) -> float:
 	var total: float = 0.0
 	var breakdown: Array = q.get_zone_cp_breakdown(pid)
+	var counted: Array[int] = q.get_counted_zone_cps(pid)
 	for zone_idx in range(8):
-		var cp: int = q.get_counted_zone_cp(pid, zone_idx)
+		var cp: int = counted[zone_idx]
 		if cp == 0:
 			continue
 		var fragile: int = 0

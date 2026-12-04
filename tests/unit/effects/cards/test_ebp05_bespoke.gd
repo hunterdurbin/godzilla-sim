@@ -352,3 +352,15 @@ func test_ebp05_026_board_shows_it_left_out_of_the_counter_total() -> void:
 	state.players[0].zones[5] = [_mothra()]
 	packed = ModifierBreakdown.build_board(handler, state)
 	assert_bool(ModifierBreakdown.non_engaging_zones(packed["zone_cp"][0]).has(true)).is_false()
+
+
+func test_ebp05_026_counted_zone_cp_is_zero_for_the_bots() -> void:
+	# The bots' per-zone counter value (get_counted_zone_cps) agrees with
+	# counter_numbers: the non-engaging Rodan adds 0, the partner its CP.
+	var state := _engage_state("EBP05-026", {4: Cards.battle(2, 3000, "OTHER")})
+	var q: EffectQueries = States.make_rules(state).queries
+	var counted: Array[int] = q.in_counter_view(0, func() -> Array[int]: return q.get_counted_zone_cps(0))
+	assert_array(counted).is_equal([0, 0, 0, 0, 3000, 0, 0, 0])
+	state.players[0].zones[5] = [_mothra()]
+	counted = q.in_counter_view(0, func() -> Array[int]: return q.get_counted_zone_cps(0))
+	assert_array(counted).is_equal([0, 0, 7000, 0, 3000, 2000, 0, 0])

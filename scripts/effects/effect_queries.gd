@@ -442,12 +442,13 @@ func get_non_engaging_cp(player_id: int) -> int:
 	## from the total (RulesEngine.counter_numbers) — the cards keep their
 	## counter power, it is just not added (5.16.1). 0 outside the counter
 	## phase of `player_id`'s turn.
+	var zones := _non_engaging_zones(player_id)
+	if zones.is_empty():
+		return 0  # every card engages: skip the breakdown
 	var player := game_state.players[player_id]
 	var breakdown := get_zone_cp_breakdown(player_id)
 	var total: int = 0
-	for i in range(8):
-		if not ModifierBreakdown.has_stat(breakdown[i], "cp_no_engage"):
-			continue
+	for i in zones:
 		total += int(player.get_zone_top_card(i).get("counter_power", 0)) + ModifierBreakdown.sum(breakdown[i])
 	return total
 
@@ -474,16 +475,31 @@ func _cannot_engage(player_id: int, zone_card: Dictionary, max_restricted_rank: 
 		var card_rank: int = get_effective_field_rank(zone_card, player_id)
 		if card_rank > 0 and card_rank <= max_restricted_rank:
 			return true
+	if not has_trigger(zone_card, "can_engage"):
+		return false
 	var effect := get_effect(zone_card)
 	return effect != null and not effect.can_engage(_build_context(player_id, zone_card))
+
+
+func _non_engaging_zones(player_id: int) -> Array[int]:
+	## Occupied zones whose card cannot engage (one restriction lookup).
+	var player := game_state.players[player_id]
+	var max_restricted_rank: int = get_engagement_restriction(1 - player_id)
+	var out: Array[int] = []
+	for i in range(8):
+		var zone_card := player.get_zone_top_card(i)
+		if not zone_card.is_empty() and _cannot_engage(player_id, zone_card, max_restricted_rank):
+			out.append(i)
+	return out
 
 
 func get_cards_that_can_engage(player_id: int) -> Array[int]:
 	## Zone indices of `player_id`'s battle cards that engage (not cannot_engage).
 	var player := game_state.players[player_id]
+	var idle := _non_engaging_zones(player_id)
 	var engageable: Array[int] = []
 	for i in range(8):
-		if not player.get_zone_top_card(i).is_empty() and not cannot_engage(player_id, i):
+		if not player.get_zone_top_card(i).is_empty() and not i in idle:
 			engageable.append(i)
 	return engageable
 
@@ -825,13 +841,21 @@ func get_effective_zone_cp(player_id: int, zone_idx: int) -> int:
 
 
 
-func get_counted_zone_cp(player_id: int, zone_idx: int) -> int:
-	## What a zone adds to `player_id`'s counter total: get_effective_zone_cp,
-	## or 0 while its card cannot engage (cannot_engage, 5.16.1). Read it in
+func get_counted_zone_cps(player_id: int) -> Array[int]:
+	## What each of the 8 zones adds to `player_id`'s counter total: the top
+	## card's effective counter power, 0 for an empty zone or a card that
+	## cannot engage (cannot_engage, 5.16.1). One breakdown pass. Read it in
 	## the counter view (in_counter_view) to match RulesEngine.counter_numbers.
-	if cannot_engage(player_id, zone_idx):
-		return 0
-	return get_effective_zone_cp(player_id, zone_idx)
+	var player := game_state.players[player_id]
+	var breakdown := get_zone_cp_breakdown(player_id)
+	var out: Array[int] = []
+	out.resize(8)
+	for i in range(8):
+		var top := player.get_zone_top_card(i)
+		if top.is_empty() or ModifierBreakdown.has_stat(breakdown[i], "cp_no_engage"):
+			continue
+		out[i] = int(top.get("counter_power", 0)) + ModifierBreakdown.sum(breakdown[i])
+	return out
 
 
 

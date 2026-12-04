@@ -41,7 +41,7 @@ const AMOUNT_NEUTRAL := Color(0.88, 0.88, 0.93)
 
 ## Sections in display order: [tr key, stats included].
 const SECTIONS := [
-	["STR_ZOOM_MOD_SEC_POWER", ["cp_var_base", "cp", "cp_double"]],
+	["STR_ZOOM_MOD_SEC_POWER", ["cp_no_engage", "cp_var_base", "cp", "cp_double"]],
 	["STR_ZOOM_MOD_SEC_COST", ["play_rank", "zone_play_rank"]],
 	["STR_ZOOM_MOD_SEC_RANK", ["field_rank"]],
 	["STR_ZOOM_MOD_SEC_THREAT", ["threat_var_base", "threat"]],
@@ -410,7 +410,9 @@ func _make_modifier_row(group: Dictionary, own_template: String) -> Control:
 	row.add_child(hbox)
 
 	var is_base_row: bool = BASE_STATS.has(str(group["stat"]))
-	if not is_base_row:
+	# "Does not engage" status row (5.16.1): no amount, no source preview.
+	var is_no_engage: bool = str(group["stat"]) == "cp_no_engage"
+	if not is_base_row and not is_no_engage:
 		var preview := _make_source_preview(str(group["source"]))
 		if preview:
 			hbox.add_child(preview)
@@ -423,7 +425,10 @@ func _make_modifier_row(group: Dictionary, own_template: String) -> Control:
 	hbox.add_child(text_box)
 
 	var amount := Label.new()
-	if is_base_row:
+	if is_no_engage:
+		amount.text = tr("STR_ZOOM_MOD_NO_ENGAGE")
+		amount.add_theme_color_override("font_color", AMOUNT_NEUTRAL)
+	elif is_base_row:
 		amount.text = "%d" % int(group["amount"])
 		amount.add_theme_color_override("font_color", AMOUNT_NEUTRAL)
 	else:
@@ -435,7 +440,9 @@ func _make_modifier_row(group: Dictionary, own_template: String) -> Control:
 	text_box.add_child(amount)
 
 	var name_label := Label.new()
-	if is_base_row:
+	if is_no_engage:
+		name_label.text = tr("STR_ZOOM_MOD_NO_ENGAGE_DETAIL")
+	elif is_base_row:
 		name_label.text = tr(BASE_STATS[str(group["stat"])])
 	elif str(group["source"]) == own_template:
 		name_label.text = tr("STR_ZOOM_MOD_OWN_EFFECT")
@@ -506,6 +513,8 @@ func _row_detail_text(group: Dictionary) -> String:
 	var parts: Array[String] = []
 	if group["stat"] == "cp_double":
 		parts.append(tr("STR_ZOOM_MOD_DOUBLED"))
+	if group["stat"] == "cp_no_engage":
+		return ""
 	if group["stat"] in ["cp_var_base", "threat_var_base"]:
 		# Variable printed base ("X") — resolved by the card's own effect.
 		parts.append(tr("STR_ZOOM_MOD_OWN_EFFECT"))
