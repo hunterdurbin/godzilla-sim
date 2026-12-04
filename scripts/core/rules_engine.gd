@@ -275,9 +275,10 @@ static func counter_numbers(q: EffectQueries, counterer: PlayerState, defender: 
 ## The effect terms of counter_numbers, read inside the counterer's view.
 static func _effect_terms(q: EffectQueries, counterer_id: int, defender_id: int,
 		printed_cp: int) -> Dictionary:
-	# Subtract base CP of cards restricted from engaging by the defender's monster.
+	# Battle cards that cannot engage (5.16.1) add nothing: their whole
+	# counter power comes back out.
 	var total_cp: int = printed_cp + q.get_counter_power_modifier(counterer_id) \
-			- q.get_engagement_restricted_cp(counterer_id)
+			- q.get_non_engaging_cp(counterer_id)
 	return {
 		"total_cp": total_cp,
 		"effect_threat": q.get_threat_level_modifier(defender_id),

@@ -259,3 +259,96 @@ func test_ebp05_019_declining_skips_the_rest() -> void:
 	assert_int(state.players[0].discard_pile.size()).is_equal(3)
 	assert_bool(state.players[1].zone_has_cards(0)).is_true()
 	assert_int(state.players[0].main_deck.size()).is_equal(1)
+
+
+# --- EBP05-026 Rodan(1964) / EBP05-029 Godzilla(1964): without a <《Mothra》>
+# --- battle card in your zones, this card does not engage (rule 5.16.1) ---
+
+
+func _mothra(id: String = "MOTHRA") -> Dictionary:
+	return Cards.battle(3, 2000, id, [CardEnums.CardTrait.MOTHRA])
+
+
+## P0 counters P1's 1000-threat monster with `card_id` (zone 2) and `others`.
+func _engage_state(card_id: String, others: Dictionary = {}) -> GameState:
+	var zones := {2: Real.instance(card_id)}
+	zones.merge(others)
+	return States.make_state({
+		"p0": {"zone_cards": zones},
+		"p1": {"current_monster": Cards.monster(1, 1000)},
+	})
+
+
+func _total_cp(state: GameState) -> int:
+	var rules := States.make_rules(state)
+	return int(RulesEngine.counter_numbers(rules.queries, state.players[0], state.players[1])["total_cp"])
+
+
+func test_ebp05_does_not_engage_without_mothra(card_id: String, printed: int,
+		test_parameters := [["EBP05-026", 7000], ["EBP05-029", 9000]]) -> void:
+	# A non-Mothra partner engages; the card itself adds nothing.
+	var state := _engage_state(card_id, {4: Cards.battle(2, 3000, "OTHER")})
+	assert_int(state.players[0].get_total_counter_power()).is_equal(printed + 3000)
+	assert_int(_total_cp(state)).is_equal(3000)
+
+
+func test_ebp05_engages_with_a_mothra_battle_card_in_zones(card_id: String, printed: int,
+		test_parameters := [["EBP05-026", 7000], ["EBP05-029", 9000]]) -> void:
+	var state := _engage_state(card_id, {5: _mothra()})
+	assert_int(_total_cp(state)).is_equal(printed + 2000)
+
+
+func test_ebp05_026_mothra_outside_the_zone_tops_does_not_count() -> void:
+	# In the discard pile, under another card, or on the opponent's side.
+	var state := _engage_state("EBP05-026", {4: Cards.battle(2, 3000, "TOP")})
+	state.players[0].discard_pile.append(_mothra("M-DISCARD"))
+	state.players[0].zones[4].push_back(_mothra("M-UNDER"))
+	state.players[1].zones[3] = [_mothra("M-OPP")]
+	assert_int(_total_cp(state)).is_equal(3000)
+
+
+func test_ebp05_026_whole_counter_power_is_left_out_but_kept() -> void:
+	# EBP02-021 (monster in zone 2) gives +3000 to the adjacent rank-5 Rodan:
+	# the boosted 10000 stays its counter power, none of it is added.
+	var state := States.make_state({
+		"p0": {"current_monster": Real.instance("EBP02-021"), "monster_zone": 2,
+			"zone_cards": {2: Real.instance("EBP05-026"), 5: Cards.battle(2, 1000, "FAR")}},
+		"p1": {"current_monster": Cards.monster(1, 1000)},
+	})
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	var q: EffectQueries = States.make_rules(state).queries
+	assert_bool(q.cannot_engage(0, 2)).is_true()
+	assert_int(q.get_effective_zone_cp(0, 2)).is_equal(10000)
+	assert_int(int(RulesEngine.counter_numbers(q, state.players[0], state.players[1])["total_cp"])).is_equal(1000)
+
+
+func test_ebp05_026_status_only_in_its_masters_counter_phase() -> void:
+	# 5.16.1: "for the counter phase of that battle card's master's turn".
+	var state := _engage_state("EBP05-026")
+	var q: EffectQueries = States.make_rules(state).queries
+	state.current_phase = CardEnums.GamePhase.MAIN
+	assert_bool(q.cannot_engage(0, 2)).is_false()
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.current_player_id = 1
+	assert_bool(q.cannot_engage(0, 2)).is_false()
+	state.current_player_id = 0
+	assert_bool(q.cannot_engage(0, 2)).is_true()
+	# The board/bot view of P0's coming counter, from any phase or turn.
+	state.current_player_id = 1
+	assert_bool(q.in_counter_view(0, func() -> bool: return q.cannot_engage(0, 2))).is_true()
+
+
+func test_ebp05_026_board_shows_it_left_out_of_the_counter_total() -> void:
+	# The board's view from P0's main phase: the CP label leaves the Rodan
+	# out, the packed breakdown (what clients receive) flags its zone.
+	var state := _engage_state("EBP05-026", {4: Cards.battle(2, 3000, "OTHER")})
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	var labels := ModifierBreakdown.counter_labels(handler.queries, state.players)
+	assert_int(state.players[0].get_total_counter_power() + int(labels["cp"][0])).is_equal(3000)
+	var packed: Dictionary = ModifierBreakdown.build_board(handler, state)
+	var flags := ModifierBreakdown.non_engaging_zones(packed["zone_cp"][0])
+	assert_array(flags).is_equal([false, false, true, false, false, false, false, false])
+	# With a Mothra battle card in play it engages: nothing is flagged.
+	state.players[0].zones[5] = [_mothra()]
+	packed = ModifierBreakdown.build_board(handler, state)
+	assert_bool(ModifierBreakdown.non_engaging_zones(packed["zone_cp"][0]).has(true)).is_false()

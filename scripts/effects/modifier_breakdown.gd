@@ -4,7 +4,7 @@ extends RefCounted
 ## Per-source modifier attribution for the card zoom overlay. Entries are
 ## plain Dictionaries so they survive var_to_bytes and the state delta codec:
 ##   { "stat": "cp"|"cp_double"|"threat"|"play_rank"|"zone_play_rank"|"field_rank"
-##             |"cp_var_base"|"threat_var_base",
+##             |"cp_var_base"|"threat_var_base"|"cp_no_engage",
 ##     "amount": int,          # signed contribution
 ##     "source": String,       # template id of the granting card ("" = none)
 ##     "source_name": String,  # display-name fallback when the tr key is missing
@@ -18,8 +18,12 @@ extends RefCounted
 ## modifiers (the card dict stores 0) but render unsigned as the base value,
 ## and are appended even when 0 (X = 0 is a real value, not "no modifier").
 ##
+## "cp_no_engage" (amount 0, source = the zone's own card) marks a zone whose
+## battle card cannot engage (EffectQueries.cannot_engage, 5.16.1): its
+## counter power is unchanged but not added to the counter total.
+##
 ## Only nonzero entries are ever created (append() skips zeros; the
-## *_var_base kinds via append_base() are the one exception), so
+## *_var_base and cp_no_engage kinds via append_base() are the exceptions), so
 ## sum(entries) always equals the corresponding EffectQueries aggregate.
 ##
 ## "cp_double" is order-dependent: its amount is base CP + the running total
@@ -77,6 +81,22 @@ static func variable_zone_bases(zone_breakdown: Array) -> Array:
 	return out
 
 
+static func non_engaging_zones(zone_breakdown: Array) -> Array:
+	## Per-zone bools: true where a "cp_no_engage" marker flags the zone's
+	## battle card as not engaging (its counter power is not in the total).
+	var out: Array = []
+	for zone_entries in zone_breakdown:
+		out.append(has_stat(zone_entries if zone_entries is Array else [], "cp_no_engage"))
+	return out
+
+
+static func has_stat(entries: Array, stat: String) -> bool:
+	for e in entries:
+		if e.get("stat", "") == stat:
+			return true
+	return false
+
+
 static func sum(entries: Array) -> int:
 	var total: int = 0
 	for e in entries:
@@ -123,12 +143,12 @@ static func in_threat_view(q: EffectQueries, pid: int, query: Callable) -> Varia
 
 static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dictionary:
 	## The board's counter numbers per player, [p0, p1] each:
-	##   "cp"     — CP label modifier over the printed total (engagement
-	##              restriction subtracted);
+	##   "cp"     — CP label modifier over the printed total (non-engaging
+	##              cards' counter power subtracted);
 	##   "threat" — threat label modifier;
 	##   "zone_cp", "strategy_cp", "monster_cp" — the CP badges.
-	## The badges sum to the label except for a restricted card's printed CP,
-	## which counter_numbers subtracts on top. Immunity and prevention stay
+	## The badges sum to the label except for a non-engaging card's counter
+	## power (non_engaging_zones), which counter_numbers subtracts on top. Immunity and prevention stay
 	## out. Zeros for a null `q`.
 	var out := {"cp": [0, 0], "threat": [0, 0], "zone_cp": [[], []],
 		"strategy_cp": [[], []], "monster_cp": [0, 0]}

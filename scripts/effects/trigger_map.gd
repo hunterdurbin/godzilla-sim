@@ -332,6 +332,8 @@ const TRIGGERS: Dictionary = {
 	"res://scripts/effects/ebp04/ebp04_T01.gd": ["on_leave_play","on_zone_changed"],
 	"res://scripts/effects/ebp05/ebp05_019.gd": ["on_when_invading"],
 	"res://scripts/effects/ebp05/ebp05_021.gd": ["on_rage_changed"],
+	"res://scripts/effects/ebp05/ebp05_026.gd": ["can_engage"],
+	"res://scripts/effects/ebp05/ebp05_029.gd": ["can_engage"],
 	"res://scripts/effects/efc01/efc01_001.gd": ["get_counter_power_modifier","get_burst_rank"],
 	"res://scripts/effects/efc01/efc01_002.gd": ["on_enter"],
 	"res://scripts/effects/efc01/efc01_003.gd": ["on_enter"],

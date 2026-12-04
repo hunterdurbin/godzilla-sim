@@ -331,8 +331,10 @@ func get_variable_threat_level(_ctx: EffectContext) -> int:
 
 
 func can_engage(_ctx: EffectContext) -> bool:
-	## Return false if this card "cannot engage" with the monster.
-	## Its counter power won't be included in the total.
+	## Return false if this battle card "does not engage" (its own condition,
+	## e.g. EBP05-026). Read only in the counter phase of its master's turn
+	## via EffectQueries.cannot_engage: its counter power is not added to the
+	## total (5.16.1). Express the condition only.
 	return true
 
 

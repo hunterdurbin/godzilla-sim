@@ -86,7 +86,7 @@ digraph call_categories {
 
         mod_cp [label="get_counter_power_modifier()" fillcolor="#CE93D8" color="#6A1B9A"]
         mod_tl [label="get_threat_level_modifier()" fillcolor="#CE93D8" color="#6A1B9A"]
-        mod_ercp [label="get_engagement_restricted_cp()" fillcolor="#CE93D8" color="#6A1B9A"]
+        mod_ercp [label="get_non_engaging_cp()" fillcolor="#CE93D8" color="#6A1B9A"]
         mod_cit [label="get_counter_immunity_threshold()" fillcolor="#CE93D8" color="#6A1B9A"]
         mod_extra [label="get_extra_end_phase_advance()" fillcolor="#CE93D8" color="#6A1B9A"]
         mod_stack [label="should_stack_on_play()" fillcolor="#CE93D8" color="#6A1B9A"]
