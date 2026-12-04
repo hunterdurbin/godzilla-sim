@@ -568,3 +568,41 @@ func test_ebp05_067_advances_the_opponent_to_zone_8() -> void:
 
 	assert_int(state.players[1].monster_zone).is_equal(8)
 	assert_bool(state.players[1].zone_has_cards(4)).is_false()
+
+
+func test_ebp05_034_copy_played_mid_sweep_survives_the_same_destroy() -> void:
+	# A "destroy all" sweep targets the cards in play when it starts: the copy
+	# played into a later zone of the same sweep is not one of them.
+	var copy := Real.instance("EBP05-034", 1)
+	var state := States.make_state({"p0": {"zone_cards": {1: Real.instance("EBP05-034"),
+		2: Cards.battle(1, 1000, "SWEPT")}, "main_deck": [copy]}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [3]}
+	var handler := _handler(state, input)
+
+	await _as_effect_of(handler, 1, Cards.battle(1, 1000, "OPP"),
+			func() -> void: await handler.destroy_zones(state.players[0], [1, 2, 3, 4] as Array[int]))
+
+	assert_dict(state.players[0].get_zone_top_card(3)).is_same(copy)
+	assert_bool(state.players[0].zone_has_cards(2)).is_false()
+
+
+func test_ebp05_044_move_prompts_do_not_offer_it() -> void:
+	# EBP02-069 swaps 2 of the opponent's battle cards: the Tower is no choice.
+	var state := States.make_state({
+		"p0": {"strategy_zones": [Real.instance("EBP02-069")]},
+		"p1": {"zone_cards": {2: Real.instance("EBP05-044"), 3: Cards.battle(1, 1000, "A"),
+			4: Cards.battle(1, 1000, "B")}}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	handler.dispatcher.trigger_enter(0, state.players[0].strategy_zones[0])
+	await handler.check_timing.resolve()
+
+	var picks := input.calls_of("select_zone")
+	assert_int(picks.size()).is_equal(2)
+	if picks.size() != 2:
+		return
+	assert_array(picks[0]["valid"]).is_equal([3, 4])
+	assert_str(CardUtils.base_id(state.players[1].get_zone_top_card(2))).is_equal("EBP05-044")
+	assert_str(str(state.players[1].get_zone_top_card(3).get("id"))).is_equal("B")

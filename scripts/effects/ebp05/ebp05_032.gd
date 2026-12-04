@@ -13,13 +13,6 @@ extends CardEffect
 ## Implementation notes: No official EBP05 rulings yet.
 
 
-const OFFSPRING := [
-	CardEnums.CardTrait.BABY_GODZILLA,
-	CardEnums.CardTrait.LITTLE_GODZILLA,
-	CardEnums.CardTrait.GODZILLA_JR,
-]
-
-
 func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent"]
 
@@ -35,4 +28,4 @@ func on_enter(ctx: EffectContext) -> void:
 
 
 static func _is_offspring(card: Dictionary) -> bool:
-	return CardUtils.has_any_trait(card, OFFSPRING)
+	return CardUtils.has_any_trait(card, CardUtils.GODZILLA_OFFSPRING_TRAITS)

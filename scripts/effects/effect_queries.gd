@@ -176,25 +176,6 @@ func is_opponent_strategy_card_blocked(player_id: int, card: Dictionary) -> bool
 
 
 
-func _active_cards(player_id: int) -> Array[Dictionary]:
-	## The player's active cards (3.2.3.1, top cards only): the invading
-	## monster, each zone's top card and each strategy card.
-	var player := game_state.players[player_id]
-	var out: Array[Dictionary] = []
-	if not player.current_monster.is_empty():
-		out.append(player.current_monster)
-	for i in range(8):
-		var top := player.get_zone_top_card(i)
-		if not top.is_empty():
-			out.append(top)
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty():
-			out.append(sz_card)
-	return out
-
-
-
-
 func can_monster_be_played_from_hand(player_id: int, card_data: Dictionary) -> bool:
 	## Check if a monster card can be played via an alternate play cost.
 	var effect := get_effect(card_data)
@@ -443,9 +424,8 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 			ModifierBreakdown.append(entries, "play_rank",
 				card_effect.get_play_rank_modifier_for_card(ctx, card), card, -1, player_id)
 
-	# Battle cards in zones (top card only) that lower other cards' rank
-	# (e.g. EBP05-023 Mothra Larva); the self-modifier cards only modify
-	# their own copy, so a copy in play adds nothing to a card in hand.
+	# Battle cards in zones (top card only) that lower the rank of cards in
+	# the hand (e.g. EBP05-023 Mothra Larva).
 	for i in range(8):
 		var zone_card := player.get_zone_top_card(i)
 		if zone_card.is_empty():
@@ -453,7 +433,7 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 		var ze := get_effect(zone_card)
 		if ze:
 			ModifierBreakdown.append(entries, "play_rank",
-				ze.get_play_rank_modifier_for_card(_build_context(player_id, zone_card), card), zone_card, i, player_id, "z%d" % i)
+				ze.get_hand_play_rank_modifier(_build_context(player_id, zone_card), card), zone_card, i, player_id, "z%d" % i)
 
 	# Check active strategy cards (e.g. EBP02-039)
 	for sz_card in player.strategy_zones:

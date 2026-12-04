@@ -349,7 +349,7 @@ const TRIGGERS: Dictionary = {
 	"res://scripts/effects/ebp05/ebp05_019.gd": ["on_when_invading"],
 	"res://scripts/effects/ebp05/ebp05_020.gd": ["prevents_discard_return"],
 	"res://scripts/effects/ebp05/ebp05_021.gd": ["on_rage_changed"],
-	"res://scripts/effects/ebp05/ebp05_023.gd": ["get_play_rank_modifier_for_card","get_effect_categories"],
+	"res://scripts/effects/ebp05/ebp05_023.gd": ["get_effect_categories","get_hand_play_rank_modifier"],
 	"res://scripts/effects/ebp05/ebp05_024.gd": ["on_battle_card_played"],
 	"res://scripts/effects/ebp05/ebp05_025.gd": ["on_phase_start","get_counter_power_modifier"],
 	"res://scripts/effects/ebp05/ebp05_026.gd": ["can_engage"],

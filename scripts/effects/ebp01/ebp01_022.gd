@@ -25,6 +25,8 @@ func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void
 	# Find other occupied zones (excluding this card's zone)
 	var occupied: Array[int] = ctx.owner.get_battle_card_zone_indices()
 	occupied.erase(my_zone)
+	# A card that cannot be moved (EBP05-044) is no choice.
+	occupied = ctx.effect_handler.movable_zones(ctx.owner.player_id, occupied)
 	if occupied.is_empty():
 		return
 

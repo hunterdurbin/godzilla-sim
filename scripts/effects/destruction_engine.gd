@@ -279,10 +279,19 @@ func _destroy_zones_batch(target: PlayerState, zone_indices: Array[int]) -> Dict
 	## Returns {"results": every destroyed-or-replaced top card,
 	##          "destroyed": truly destroyed only}.
 	## Zones whose card can't be destroyed are skipped (and not reported).
+	## The targets are the top cards when the destroy starts: a card that
+	## lands in a later zone meanwhile (an on_destroy playing a copy,
+	## EBP05-034, resolves at once) is not one of them.
 	var results: Array[Dictionary] = []
 	var destroyed: Array[Dictionary] = []
+	var targets: Dictionary = {}
+	for zi in zone_indices:
+		if zi >= 0 and zi < 8:
+			targets[zi] = target.get_zone_top_card(zi).get("id", "")
 	for zi in zone_indices:
 		if zi < 0 or zi >= 8:
+			continue
+		if target.get_zone_top_card(zi).get("id", "") != targets[zi]:
 			continue
 		var outcome: Outcome = await _destroy_by_effect(target, zi)
 		if outcome.card.is_empty():

@@ -384,6 +384,15 @@ func stacks_on_play(_ctx: EffectContext, _zone_index: int) -> bool:
 	return false
 
 
+func get_hand_play_rank_modifier(_ctx: EffectContext, _card: Dictionary) -> int:
+	## Rank adjustment this battle card, on top of one of its master's zones,
+	## gives `_card` played from their hand (EBP05-023 Mothra Larva: -1 for
+	## red Godzilla / Rodan battle cards). Asked of every zone top card by
+	## EffectQueries.get_play_rank_breakdown. A card's rank change for
+	## itself is get_play_rank_modifier_for_card instead.
+	return 0
+
+
 func get_zone_play_rank_modifier(_ctx: EffectContext, _zone_index: int) -> int:
 	## Return additional rank reduction (negative) when playing this card in a specific zone.
 	## Unlike get_play_rank_modifier_for_card which applies globally, this is zone-specific.

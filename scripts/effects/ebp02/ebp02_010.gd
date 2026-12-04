@@ -15,6 +15,8 @@ func on_enter(ctx: EffectContext) -> void:
 	var card_id: String = ctx.card_data.get("id", "")
 	var occupied: Array[int] = ctx.owner.get_battle_card_zone_indices_matching(
 		func(c: Dictionary) -> bool: return c.get("id", "") != card_id)
+	# A card that cannot be moved (EBP05-044) is no choice.
+	occupied = ctx.effect_handler.movable_zones(ctx.owner.player_id, occupied)
 
 	if occupied.is_empty():
 		return

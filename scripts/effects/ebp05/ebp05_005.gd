@@ -45,9 +45,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if not ctx.owner.hand.is_empty():
 		return
 	for player: PlayerState in [ctx.owner, ctx.opponent]:
-		var targets: Array[int] = []
-		for zone_idx in player.get_battle_card_zone_indices():
-			if not CardUtils.has_trait(player.get_zone_top_card(zone_idx), CardEnums.CardTrait.GODZILLA):
-				targets.append(zone_idx)
+		var targets := player.get_battle_card_zone_indices_matching(
+				func(card: Dictionary) -> bool: return not CardUtils.has_trait(card, CardEnums.CardTrait.GODZILLA))
 		await ctx.effect_handler.destroy_zones(player, targets)
 	ctx.effect_handler.gain_rage(ctx.owner.player_id, 3, ctx.card_data.get("id", ""))

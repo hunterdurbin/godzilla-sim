@@ -114,7 +114,7 @@ top of this card, ignoring rank": RulesEngine + EnterZone),
 `blocks_opponent_strategy_card` (a per-card strategy lock), and the
 TRIGGER_FILTERS keys `played_trait` (on_battle_card_played) and
 `caused_by_opponent` on on_destroy. Battle cards in zones may lower other
-cards' play rank (`get_play_rank_modifier_for_card`, EBP05-023).
+cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023).
 
 `scripts/tools/check_card_monster_zone_checks.py` (pre-commit + CI) holds
 the line for play-zone legality: card scripts get legal zones from the

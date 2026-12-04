@@ -314,23 +314,6 @@ func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
 	check_timing.submit(entries)
 
 
-func _active_cards(player_id: int) -> Array[Dictionary]:
-	## The player's current monster, zone top cards and strategy cards, in
-	## that order (empty slots skipped).
-	var player := game_state.players[player_id]
-	var cards: Array[Dictionary] = []
-	if not player.current_monster.is_empty():
-		cards.append(player.current_monster)
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			cards.append(zone_card)
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty():
-			cards.append(sz_card)
-	return cards
-
-
 func _collect_rage_entries(watcher_id: int, card: Dictionary, method: String, old_rage: int, new_rage: int) -> Array:
 	if not has_trigger(card, method):
 		return []

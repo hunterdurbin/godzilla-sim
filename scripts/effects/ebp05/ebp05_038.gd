@@ -22,13 +22,6 @@ const TRIGGER_FILTERS = {
 }
 
 
-const OFFSPRING := [
-	CardEnums.CardTrait.BABY_GODZILLA,
-	CardEnums.CardTrait.LITTLE_GODZILLA,
-	CardEnums.CardTrait.GODZILLA_JR,
-]
-
-
 func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard", "boosts_cp"]
 
@@ -50,4 +43,4 @@ func on_discard_from_hand(ctx: EffectContext) -> void:
 
 
 static func _is_offspring_battle(card: Dictionary) -> bool:
-	return CardUtils.is_battle(card) and CardUtils.has_any_trait(card, OFFSPRING)
+	return CardUtils.is_battle(card) and CardUtils.has_any_trait(card, CardUtils.GODZILLA_OFFSPRING_TRAITS)

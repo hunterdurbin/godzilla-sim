@@ -16,13 +16,6 @@ extends CardEffect
 ## Implementation notes: No official EBP05 rulings yet.
 
 
-const OFFSPRING := [
-	CardEnums.CardTrait.BABY_GODZILLA,
-	CardEnums.CardTrait.LITTLE_GODZILLA,
-	CardEnums.CardTrait.GODZILLA_JR,
-]
-
-
 func get_bot_tags() -> Array[String]:
 	return ["boosts_cp", "weakens_opponent"]
 
@@ -42,7 +35,7 @@ func get_field_cp_modifiers(ctx: EffectContext) -> Dictionary:
 		return mods
 	for zone_idx in get_adjacent_zones(ctx.owner.monster_zone - 1):
 		var top := ctx.owner.get_zone_top_card(zone_idx)
-		if CardUtils.is_battle(top) and CardUtils.has_any_trait(top, OFFSPRING):
+		if CardUtils.is_battle(top) and CardUtils.has_any_trait(top, CardUtils.GODZILLA_OFFSPRING_TRAITS):
 			mods[zone_idx] = 5000
 	return mods
 
