@@ -1550,26 +1550,27 @@ func _sync_boards() -> void:
 		var hand_power_0: Array = _session.compute_hand_power_mods(state.players[0]) if eh else []
 		var hand_power_1: Array = _session.compute_hand_power_mods(state.players[1]) if eh else []
 		if player1_board and not skip_p1:
-			player1_board.sync_to_state(state.players[0], labels["cp"][0], labels["threat"][0], labels["zone_cp"][0], labels["strategy_cp"][0], zone_rank_0, labels["monster_cp"][0], hand_rank_0, hand_power_0, _host_variable_bases(0))
+			player1_board.sync_to_state(state.players[0], labels["cp"][0], labels["threat"][0], labels["zone_cp"][0], labels["strategy_cp"][0], zone_rank_0, labels["monster_cp"][0], hand_rank_0, hand_power_0, _host_badge_marks(0))
 		if player2_board and not skip_p2:
-			player2_board.sync_to_state(state.players[1], labels["cp"][1], labels["threat"][1], labels["zone_cp"][1], labels["strategy_cp"][1], zone_rank_1, labels["monster_cp"][1], hand_rank_1, hand_power_1, _host_variable_bases(1))
+			player2_board.sync_to_state(state.players[1], labels["cp"][1], labels["threat"][1], labels["zone_cp"][1], labels["strategy_cp"][1], zone_rank_1, labels["monster_cp"][1], hand_rank_1, hand_power_1, _host_badge_marks(1))
 	elif not _client_players.is_empty():
 		if player1_board and not skip_p1:
-			player1_board.sync_to_state(_client_players[0], _client_cp_modifiers[0], _client_threat_modifiers[0], _client_zone_cp_mods[0], _client_strategy_cp_mods[0], _client_zone_rank_mods[0], _client_monster_cp_mods[0], _client_hand_rank_mods[0], _client_hand_power_mods[0], _client_variable_bases(0))
+			player1_board.sync_to_state(_client_players[0], _client_cp_modifiers[0], _client_threat_modifiers[0], _client_zone_cp_mods[0], _client_strategy_cp_mods[0], _client_zone_rank_mods[0], _client_monster_cp_mods[0], _client_hand_rank_mods[0], _client_hand_power_mods[0], _client_badge_marks(0))
 		if player2_board and not skip_p2:
-			player2_board.sync_to_state(_client_players[1], _client_cp_modifiers[1], _client_threat_modifiers[1], _client_zone_cp_mods[1], _client_strategy_cp_mods[1], _client_zone_rank_mods[1], _client_monster_cp_mods[1], _client_hand_rank_mods[1], _client_hand_power_mods[1], _client_variable_bases(1))
+			player2_board.sync_to_state(_client_players[1], _client_cp_modifiers[1], _client_threat_modifiers[1], _client_zone_cp_mods[1], _client_strategy_cp_mods[1], _client_zone_rank_mods[1], _client_monster_cp_mods[1], _client_hand_rank_mods[1], _client_hand_power_mods[1], _client_badge_marks(1))
 	if _is_mobile_layout:
 		_sync_mobile_cp_tray(labels)
 	call_deferred("_position_hands")
 
 
-## Resolved variable printed bases ("counter power / threat level X") for the
-## plain-value badges — see PlayerBoard.sync_to_state. Host reads the effect
-## handler directly; clients derive the same values from the breakdowns
-## already packed into the state broadcast (no extra sync fields). Both read
-## the board's views (ModifierBreakdown.in_cp_view / in_threat_view), like the
-## modifiers they are paired with.
-func _host_variable_bases(pid: int) -> Dictionary:
+## Badge marks for PlayerBoard.sync_to_state: resolved variable printed bases
+## ("counter power / threat level X") for the plain-value badges and the
+## zones whose card does not engage (5.16.1, the greyed CP). Host reads the
+## effect handler directly; clients derive the same values from the
+## breakdowns already packed into the state broadcast (no extra sync fields).
+## Both read the board's views (ModifierBreakdown.in_cp_view /
+## in_threat_view), like the modifiers they are paired with.
+func _host_badge_marks(pid: int) -> Dictionary:
 	var eh := turn_manager.effect_handler
 	if not eh:
 		return {}
@@ -1579,16 +1580,19 @@ func _host_variable_bases(pid: int) -> Dictionary:
 	return {
 		"zone_cp": ModifierBreakdown.variable_zone_bases(zone_cp),
 		"threat": ModifierBreakdown.variable_base(threat, "threat_var_base"),
+		"zone_no_engage": ModifierBreakdown.non_engaging_zones(zone_cp),
 	}
 
 
-func _client_variable_bases(pid: int) -> Dictionary:
+func _client_badge_marks(pid: int) -> Dictionary:
 	var breakdowns: Dictionary = _session.client_modifier_breakdowns
 	var zone_cp: Array = breakdowns.get("zone_cp", [])
 	var threat: Array = breakdowns.get("threat", [])
+	var own_zone_cp: Array = zone_cp[pid] if pid < zone_cp.size() else []
 	return {
-		"zone_cp": ModifierBreakdown.variable_zone_bases(zone_cp[pid] if pid < zone_cp.size() else []),
+		"zone_cp": ModifierBreakdown.variable_zone_bases(own_zone_cp),
 		"threat": ModifierBreakdown.variable_base(threat[pid] if pid < threat.size() else [], "threat_var_base"),
+		"zone_no_engage": ModifierBreakdown.non_engaging_zones(own_zone_cp),
 	}
 
 

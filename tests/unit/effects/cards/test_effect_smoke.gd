@@ -204,7 +204,7 @@ func _query_sweep(handler: EffectHandler, state: GameState, card: Dictionary) ->
 		handler.queries.get_zone_play_rank_modifier(pid, card, 2)
 		handler.queries.is_invasion_blocked(pid)
 		handler.queries.get_engagement_restriction(pid)
-		handler.queries.get_engagement_restricted_cp(pid)
+		handler.queries.get_non_engaging_cp(pid)
 		handler.queries.get_cards_that_can_engage(pid)
 		handler.queries.get_opponent_blocked_zones(pid)
 		handler.queries.get_extra_end_phase_advance(pid)

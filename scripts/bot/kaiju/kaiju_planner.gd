@@ -375,6 +375,9 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 					dump_idx = idx
 			var dump_card: Dictionary = player.hand[dump_idx]
 			var queries: EffectQueries = rollout.queries()
+			# As of our coming counter (RulesEngine.counter_numbers' view).
+			var counted: Array[int] = queries.in_counter_view(pid,
+					func() -> Array[int]: return queries.get_counted_zone_cps(pid))
 			var dump_zone: int = -1
 			var dump_zone_cp: int = 0
 			for z in re.get_valid_zones_for_card(dump_card, player, opponent):
@@ -382,9 +385,7 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 					continue
 				if rollout.tm.effect_handler.queries.should_stack_on_play(pid, dump_card, z):
 					continue # stacking keeps the old card — not a cycle
-				# As of our coming counter (RulesEngine.counter_numbers' view).
-				var cp: int = queries.in_counter_view(pid,
-						func() -> int: return queries.get_effective_zone_cp(pid, z))
+				var cp: int = counted[z]
 				if dump_zone < 0 or cp < dump_zone_cp:
 					dump_zone = z
 					dump_zone_cp = cp

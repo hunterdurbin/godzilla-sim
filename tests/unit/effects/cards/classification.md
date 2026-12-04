@@ -62,7 +62,7 @@ Clusters:
 
 ## EBP05 (spoiler set; scripts land per hunterdurbin/godzilla-sim-issue-tracker#52 cluster tickets)
 
-- bespoke (test_ebp05_bespoke.gd): EBP05-019 (when invading: place 3 MINUS ZERO from discard under it → destroy 3 opp, mill 3, play ≤3 King Ghidorah battle from discard), EBP05-021 (each Rage increase: may place 1 King Ghidorah monster from discard under it, Q381 per point)
+- bespoke (test_ebp05_bespoke.gd): EBP05-019 (when invading: place 3 MINUS ZERO from discard under it → destroy 3 opp, mill 3, play ≤3 King Ghidorah battle from discard), EBP05-021 (each Rage increase: may place 1 King Ghidorah monster from discard under it, Q381 per point), EBP05-026 / EBP05-029 (no Mothra battle card in own zones → does not engage, 5.16.1 via EffectQueries.cannot_engage)
 
 NOTE: agent-derived; numbers verified against scripts as rows land in suites.
 Misclassifications discovered while writing tests are corrected here.

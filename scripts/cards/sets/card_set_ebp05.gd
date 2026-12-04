@@ -258,7 +258,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.RODAN],
 		"counter_power": 7000,
 		"invasion_icon": 1,
-		"description": "If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)"
+		"description": "If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_026.gd"
 	},
 	{
 		"id": "EBP05-028",
@@ -280,7 +281,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"counter_power": 9000,
 		"invasion_icon": 1,
-		"description": "If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)"
+		"description": "If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_029.gd"
 	},
 	{
 		"id": "EBP05-030",
