@@ -761,6 +761,7 @@ STR_LOG_EFFECT_RAGE_FROM_MILL_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: {RAGE_ICON} x{N
 STR_LOG_EFFECT_RAGE_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: {RAGE_ICON} +{AMOUNT} (now x{N}),[b]{PLAYER}[/b] {SOURCE_CARD}: {RAGE_ICON} +{AMOUNT} (現在 x{N})
 STR_LOG_EFFECT_DESTROYED_FMT,{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b] Zone {ZONE} {DESTROYED_CARD},{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b] エリア{ZONE} {DESTROYED_CARD}
 STR_LOG_EFFECT_RETURNED_TO_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: returned {RETURNED_CARD} to hand,[b]{PLAYER}[/b] {SOURCE_CARD}: {RETURNED_CARD}を手札に戻す
+STR_LOG_EFFECT_PLACED_UNDER_MONSTER_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: placed {CARDS} under the monster card,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を怪獣カードの下に置く
 STR_LOG_EFFECT_ADDED_TO_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: added {CARD} to hand,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARD}を手札に加える
 STR_LOG_EFFECT_DISCARDED_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: sent {CARDS} to the discard pile,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を捨て札に置く
 STR_LOG_EFFECT_DISCARDED_FROM_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: discarded {CARDS} from hand,[b]{PLAYER}[/b] {SOURCE_CARD}: 手札から{CARDS}を捨てる
@@ -998,6 +999,11 @@ STR_EFF_EBP04_043_CONFIRM,Place an Invade 2 strategy card under this card?,<足2
 STR_EFF_EBP04_086_PROMPT,Play a Valkyrie from your discard pile:,捨て札から「ヴァルキリー」を出す:
 STR_EFF_EBP04_087_PROMPT,Choose a battle card to destroy (one per remaining color; skip when done):,<破壊>する交戦カードを選ぶ (残りの色ごとに1枚; 終わるならスキップ):
 STR_EFF_EBP04_088_PROMPT,Return up to 2 non-green battle cards from your discard pile to your hand:,捨て札から緑以外の交戦カードを最大2枚手札に戻す:
+STR_EFF_EBP05_019_PLACE,Place 3 MINUS ZERO cards from your discard pile underneath this card (or skip):,捨て札から《MINUS ZERO》を持つカード3枚をこのカードの下に置く (またはスキップ):
+STR_EFF_EBP05_019_DESTROY,Destroy 3 of your opponent's battle cards:,相手の交戦カード3枚を<破壊>する:
+STR_EFF_EBP05_019_PLAY,Play up to 3 King Ghidorah battle cards from your discard pile:,捨て札から《キングギドラ》を持つ交戦カードを最大3枚出現させる:
+STR_EFF_EBP05_019_PLAY_PICK,Choose the next King Ghidorah battle card to play:,次に出現させる《キングギドラ》を持つ交戦カードを選ぶ:
+STR_EFF_EBP05_021_PROMPT,Place 1 King Ghidorah monster card from your discard pile underneath this card (or skip):,捨て札から《キングギドラ》を持つ怪獣カード1枚をこのカードの下に置く (またはスキップ):
 STR_EFF_ESD02_003_DISCARD_PROMPT,Search discard pile for a rank 4 or lower battle card with Evolution to play:,捨て札から<進化>を持つ等級4以下の交戦カードを出す:
 STR_EFF_EBP02_062_PROMPT,Return a SpaceGodzilla monster card to your hand:,<スペースゴジラ>の怪獣カードを手札に戻す:
 STR_EFF_EBP02_059_DISCARD_PROMPT,Choose a Godzilla(1991) battle card to return to your hand:,手札に戻す「ゴジラ(1991)」の交戦カードを選ぶ:

@@ -256,6 +256,62 @@ func test_place_cards_under_monster_takes_cards_out_of_discard_and_monster_deck(
 	assert_array(signals).is_equal(["discard", "monster", "monster"])
 
 
+func test_place_cards_under_monster_puts_cards_under_the_topmost_card_and_triggers_nothing() -> void:
+	# Going under a card is not leaving an area for a zone's abilities
+	# (GLOSSARY: Move / Leave): nothing enters standby.
+	var under := Cards.monster(1, 1000, [CardEnums.CardTrait.GODZILLA], "UNDER")
+	var placed := Cards.battle(2, 2000, "PLACED")
+	var state := States.make_state()
+	var p0 := state.players[0]
+	var top: Dictionary = p0.current_monster
+	p0.monster_stack.append(under)
+	p0.discard_pile.append(placed)
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+
+	handler.place_cards_under_monster(0, [placed])
+
+	assert_dict(p0.current_monster).is_same(top)
+	assert_array(_ids(p0.monster_stack)).is_equal(["UNDER", "PLACED"])
+	assert_bool(handler.check_timing.has_pending()).is_false()
+
+
+func test_place_cards_under_monster_logs_one_line_naming_the_cards() -> void:
+	var a := Cards.battle(2, 2000, "PLACED-A")
+	var b := Cards.battle(2, 2000, "PLACED-B")
+	var state := States.make_state()
+	state.players[0].discard_pile.append(a)
+	state.players[0].discard_pile.append(b)
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	var lines: Array[Dictionary] = []
+	handler.log_message.connect(func(entry: Dictionary) -> void: lines.append(entry))
+
+	handler.place_cards_under_monster(0, [a, b])
+
+	assert_int(lines.size()).is_equal(1)
+	if lines.size() != 1:
+		return
+	assert_str(str(lines[0]["type"])).is_equal("effect_placed_under_monster")
+	assert_array(lines[0]["card_ids"]).is_equal(["PLACED-A", "PLACED-B"])
+
+
+func test_place_cards_under_monster_stack_survives_a_rank_up() -> void:
+	# A monster played on top pushes the old one under it (5.11.2); the
+	# cards placed under the old monster stay in the invading monster.
+	var placed := Cards.battle(2, 2000, "PLACED")
+	var rank2 := Cards.monster(2, 2000, [CardEnums.CardTrait.GODZILLA], "RANK2")
+	var state := States.make_state({"p0": {"monster_deck": [rank2]}})
+	var p0 := state.players[0]
+	var old_top: Dictionary = p0.current_monster
+	p0.discard_pile.append(placed)
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	handler.place_cards_under_monster(0, [placed])
+
+	assert_bool(handler.enter_zone.play_monster(0, rank2, EnterZone.MonsterSource.MONSTER_DECK)).is_true()
+
+	assert_dict(p0.current_monster).is_same(rank2)
+	assert_array(_ids(p0.monster_stack)).is_equal([str(old_top["id"]), "PLACED"])
+
+
 func test_place_cards_under_monster_noop_when_empty() -> void:
 	var state := States.make_state()
 	var p0 := state.players[0]
