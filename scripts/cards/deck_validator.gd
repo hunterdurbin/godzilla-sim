@@ -16,9 +16,12 @@ const ERR_COPY_LIMIT := "STR_VALIDATE_COPY_LIMIT_FMT"
 const ERR_MISSING_TRAIT := "STR_VALIDATE_MISSING_TRAIT_FMT"
 const ERR_BELOW_MIN_RANK := "STR_VALIDATE_BELOW_MIN_RANK_FMT"
 const ERR_STRATEGY_COUNT := "STR_VALIDATE_STRATEGY_COUNT_FMT"
+const ERR_OVERLORD_IN_MAIN := "STR_VALIDATE_OVERLORD_IN_MAIN_FMT"
 
 # --- Warning message translation keys ---
 const WARN_NO_SHARED_TRAITS := "STR_VALIDATE_NO_SHARED_TRAITS_FMT"
+const WARN_MULTIPLE_OVERLORDS := "STR_VALIDATE_MULTIPLE_OVERLORDS_FMT"
+const WARN_OVERLORD_BELOW_RANK_4 := "STR_VALIDATE_OVERLORD_BELOW_RANK_4_FMT"
 
 
 static func validate(monster_entries: Array, main_entries: Array, printing := "en") -> Array[String]:
@@ -103,6 +106,10 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 
 		if template.get("card_type") == CardEnums.CardType.RAGE:
 			errors.append(Loc.t(ERR_RAGE_IN_DECK) % cn)
+
+		# <Overlord>: "This card can only be included in your monster deck."
+		if CardUtils.is_overlord(template):
+			errors.append(Loc.t(ERR_OVERLORD_IN_MAIN) % [template.get("name", cn), cn])
 
 		if template.get("invasion_icon", 0) >= 2:
 			invasion2_count += qty
@@ -190,6 +197,8 @@ static func get_invalid_cards(monster_entries: Array, main_entries: Array, print
 			invalid[cn] = true
 		if tmpl.get("card_type") == CardEnums.CardType.RAGE:
 			invalid[cn] = true
+		if CardUtils.is_overlord(tmpl):
+			invalid[cn] = true
 		if allowed_colors.size() > 1 and not _has_allowed_color(tmpl, allowed_colors):
 			invalid[cn] = true
 		var base: String = cn.trim_suffix("+")
@@ -216,16 +225,33 @@ static func warnings(monster_entries: Array, main_entries: Array) -> Array[Strin
 	var _unused := main_entries # main_entries reserved for future warning checks
 	var result: Array[String] = []
 
+	# <Overlord> (hunterdurbin/godzilla-sim-issue-tracker#52 row 7): legal,
+	# but no monster card can be played on top of one, so a second Overlord,
+	# or any monster card ranked above an Overlord, can never be played. The
+	# Overlord itself fills its rank's slot like any monster card (row 4);
+	# `validate` only rejects one in the main deck (its card text).
+	var overlord_count := 0
+	var lowest_overlord_rank := 5
 	var rank_cards: Dictionary = {}
 	for entry in monster_entries:
 		var template: Dictionary = CardData.CARD_TEMPLATES.get(entry["card_number"], {})
 		if template.is_empty():
 			continue
 		rank_cards[template.get("rank", 0)] = template
+		if CardUtils.is_overlord(template):
+			overlord_count += entry["quantity"]
+			lowest_overlord_rank = mini(lowest_overlord_rank, template.get("rank", 0))
+			if template.get("rank", 0) < 4:
+				result.append(Loc.t(WARN_OVERLORD_BELOW_RANK_4) % [
+					template.get("name", entry["card_number"]), template.get("rank", 0)])
+	if overlord_count >= 2:
+		result.append(Loc.t(WARN_MULTIPLE_OVERLORDS) % overlord_count)
 
 	for r in [1, 2, 3]:
 		if r not in rank_cards or (r + 1) not in rank_cards:
 			continue
+		if r >= lowest_overlord_rank:
+			break  # nothing is played on top of an Overlord: gaps above are moot
 		var current: Dictionary = rank_cards[r]
 		var next: Dictionary = rank_cards[r + 1]
 		var current_traits: Array = current.get("traits", [])

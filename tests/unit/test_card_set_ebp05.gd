@@ -61,3 +61,12 @@ func test_ebp05_is_unrestricted_only() -> void:
 		assert_bool(GameModeValidator.is_card_valid_for_mode("EBP05-001", mode)) \
 			.override_failure_message("EBP05 legal in %s before release" % mode).is_false()
 	assert_bool(GameModeValidator.is_card_valid_for_mode("EBP05-001", "unrestricted")).is_true()
+
+
+func test_overlord_cards_carry_the_template_flag() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#54: <Overlord> is a template flag.
+	for id: String in REVEALED:
+		var expected := id in ["EBP05-005", "EBP05-019"]
+		assert_bool(CardUtils.is_overlord(CardData.CARD_TEMPLATES[id])) \
+			.override_failure_message("%s overlord flag should be %s" % [id, expected]) \
+			.is_equal(expected)

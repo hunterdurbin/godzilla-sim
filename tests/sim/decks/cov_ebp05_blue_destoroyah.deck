@@ -1,0 +1,31 @@
+# Coverage deck: EBP05 blue Destoroyah. Monster line Destoroyah Juvenile
+# Form ESD04-001 -> EBP05-011 Aggregate Form (<Enter> replays a
+# 「Godzilla vs. Destoroyah」 strategy from the discard pile) -> ESD04-003 ->
+# EBP05-012 Perfect Form (cannot be advanced by the opponent's effects;
+# +5,000 threat per strategy in play). Many Godzilla vs. Destoroyah
+# strategies (EBP01-062/-065, EBP04-083, ESD04-006), EBP05-034/-037/-040
+# Destoroyah battle cards, and the EBP05-031 -> -033 -> -039 chain.
+# Opponent: one whose effects advance this deck's monster (EBP05-001,
+# -067 Operation Hachiman in cov_ebp05_red*.deck) and destroy battle cards.
+[monster deck]
+1 ESD04-001
+1 EBP05-011
+1 ESD04-003
+1 EBP05-012
+
+[main deck]
+2 ESD04-001
+3 EBP05-011
+3 ESD04-003
+3 EBP05-012
+4 EBP05-034
+4 EBP05-037
+4 EBP05-040
+4 EBP01-049
+4 EBP05-031
+4 EBP05-033
+4 EBP05-039
+3 EBP01-062
+3 EBP01-065
+3 EBP04-083
+2 ESD04-006

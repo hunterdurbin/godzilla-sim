@@ -1,0 +1,27 @@
+# Coverage deck: EBP05-004 Godzilla(2026) as the rank 4 monster (<Enter>
+# advances to zone 5 with a MINUS ZERO card in the discard pile), which
+# cov_ebp05_red.deck cannot play: its rank 4 is the <Overlord> EBP05-005,
+# and nothing is played on top of an Overlord. Same main deck as
+# cov_ebp05_red.deck with EBP05-004 in place of the main-deck EBP05-001.
+# Opponent: any (e.g. cov_ebp05_blue_destoroyah.deck).
+[monster deck]
+1 EBP05-001
+1 EBP05-002
+1 EBP05-003
+1 EBP05-004
+
+[main deck]
+3 EBP05-004
+3 EBP05-002
+3 EBP05-003
+4 EBP05-006
+4 EBP05-023
+4 EBP05-024
+4 EBP05-025
+4 EBP05-026
+4 EBP05-028
+3 EBP05-029
+4 EBP05-030
+4 ESD03-007
+3 EBP01-079
+3 EBP05-067

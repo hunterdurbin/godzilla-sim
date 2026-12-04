@@ -17,14 +17,14 @@ const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
 const TriggerMap := preload("res://scripts/effects/trigger_map.gd")
 
-const SETS := ["ebp01", "ebp02", "ebp03", "ebp04", "esd01", "esd02", "epr", "esc01", "efc01"]
+const SETS := ["ebp01", "ebp02", "ebp03", "ebp04", "ebp05", "esd01", "esd02", "epr", "esc01", "efc01"]
 
 const REGENERATE_HINT := "Run: bash scripts/effects/generate_trigger_map.sh (never while a headless game/harness is running)"
 
 ## CardEffect methods intentionally absent from the generator's METHODS list:
 ## bot heuristics and helpers that are queried directly via get_effect(),
 ## never gated through has_trigger().
-const METHODS_EXEMPT_PREFIXES := ["get_bot_", "bot_can_fulfill_"]
+const METHODS_EXEMPT_PREFIXES := ["get_bot_", "bot_can_fulfill_", "bot_prefers_"]
 const METHODS_EXEMPT_NAMES := [
 	"is_discard_play_optional", "find_zone_of_card",
 	# Turn-scoped state round-trip hooks — called directly by GameSerializer /
@@ -144,6 +144,10 @@ func test_crash_sweep_ebp04(_timeout := 300000) -> void:
 	await _sweep_set("ebp04")
 
 
+func test_crash_sweep_ebp05(_timeout := 300000) -> void:
+	await _sweep_set("ebp05")
+
+
 func test_crash_sweep_small_sets(_timeout := 300000) -> void:
 	for set_prefix in ["esd01", "esd02", "epr", "esc01", "efc01"]:
 		await _sweep_set(set_prefix)
@@ -200,7 +204,7 @@ func _query_sweep(handler: EffectHandler, state: GameState, card: Dictionary) ->
 		handler.queries.get_zone_play_rank_modifier(pid, card, 2)
 		handler.queries.is_invasion_blocked(pid)
 		handler.queries.get_engagement_restriction(pid)
-		handler.queries.get_engagement_restricted_cp(pid)
+		handler.queries.get_non_engaging_cp(pid)
 		handler.queries.get_cards_that_can_engage(pid)
 		handler.queries.get_opponent_blocked_zones(pid)
 		handler.queries.get_extra_end_phase_advance(pid)

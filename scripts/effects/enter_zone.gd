@@ -86,6 +86,19 @@ static func is_rule_legal(q: EffectQueries, player: PlayerState, opponent: Playe
 	return zone_idx in rule_legal_zones(q, player, opponent, card, by_effect)
 
 
+static func can_play_monster_on_top(player: PlayerState) -> bool:
+	## Whether any monster card may be played on top of `player`'s invading
+	## monster (5.11.2) — the Play action (normal, Burst, alternate cost),
+	## an effect play and the counter rank-up alike. False while the topmost
+	## monster card is an <Overlord>: "No monster card can be played on top
+	## of this card." (EBP05-005, EBP05-019), at any rank. So a player whose
+	## topmost monster card is an Overlord can never rank up, and a
+	## successful counter against them wins the game (5.15.1.2.1).
+	## UNCONFIRMED: no official ruling covers Overlord yet; this reading is
+	## the decision in hunterdurbin/godzilla-sim-issue-tracker#52 row 3.
+	return not CardUtils.is_overlord(player.current_monster)
+
+
 func can_enter(player_id: int, card: Dictionary, zone_idx: int, by_effect: bool = true) -> bool:
 	## `is_rule_legal` for `player_id` on the live state.
 	return is_rule_legal(queries, game_state.players[player_id], game_state.players[1 - player_id],
@@ -143,7 +156,7 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	return true
 
 
-func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> void:
+func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bool:
 	## `card` becomes `player_id`'s new invading monster (5.11.2): every
 	## monster play — the Play action, an effect play from the monster deck
 	## and the counter rank-up (Q288: "You can no longer play a monster
@@ -160,7 +173,14 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> vo
 	## alternate cost. A monster play never clears Burst state: the Burst
 	## card is discarded at the end phase wherever it is (12.5.2.1). Never
 	## prompts.
+	## Returns false, with nothing played and nothing taken out of an area,
+	## when no monster card may be played on top of the invading monster
+	## (`can_play_monster_on_top`: an <Overlord>). The Play action checks
+	## first (its card is already out of the hand here) and the rank-up has
+	## no candidates then, so this refuses effect plays (EBP03-074).
 	var player := game_state.players[player_id]
+	if not can_play_monster_on_top(player):
+		return false
 	var old_monster: Dictionary = player.current_monster
 	if source == MonsterSource.MONSTER_DECK:
 		player.remove_from_monster_deck(card)
@@ -179,6 +199,7 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> vo
 	var discard_snapshot: Array = player.discard_pile.duplicate()
 	dispatcher.trigger_enter(player_id, card, source == MonsterSource.MONSTER_DECK)
 	dispatcher.trigger_monster_played(player_id, old_monster, card, discard_snapshot)
+	return true
 
 
 func _log_monster_play(player: PlayerState, card: Dictionary) -> void:
@@ -238,12 +259,15 @@ func _take_from_area(player: PlayerState, card: Dictionary, source: Source) -> v
 func _stacks_on_entry(player: PlayerState, card: Dictionary, zone_idx: int, source: Source,
 		stack_on_top: bool) -> bool:
 	## Whether the card goes on top of the zone's stack instead of
-	## overloading it: Evolve always, "play it on top of" effects, and a
+	## overloading it: Evolve always, "play it on top of" effects, a
 	## stack-on-play card (Godzilla Jr. on Little Godzilla), whether the Play
-	## action or an effect plays it.
+	## action or an effect plays it, and a play from the hand onto a battle
+	## card that hosts it (EBP05-031 Baby Godzilla).
 	if source == Source.EVOLUTION or stack_on_top:
 		return true
 	if player.zone_has_cards(zone_idx):
+		if source == Source.HAND and queries.is_play_on_top_hosted(player.player_id, card, zone_idx):
+			return true
 		return queries.should_stack_on_play(player.player_id, card, zone_idx)
 	return false
 
@@ -289,9 +313,13 @@ func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## it fires the area-changing on_zone_changed (EBP04-067 link), not
 	## <Enter> or "when played", and no legality applies. Never prompts.
 	## Signals: the destroy module's on Overload.
-	## Returns false (nothing moves) for an empty source or to_zone == from_zone.
+	## Returns false (nothing moves) for an empty source, to_zone == from_zone
+	## or a card that cannot be moved (EffectQueries.can_zone_card_move,
+	## EBP05-044).
 	var player := game_state.players[player_id]
 	if from_zone == to_zone or not player.zone_has_cards(from_zone):
+		return false
+	if not queries.can_zone_card_move(player_id, from_zone):
 		return false
 	destruction.destroy(player, to_zone, DestructionEngine.Cause.OVERLOAD)
 	var moved_top: Dictionary = player.get_zone_top_card(from_zone)
@@ -307,12 +335,15 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## on_zone_changed, not on_leave_play. The cards that were under it go to
 	## the discard pile (tokens banished) — not destroyed (5.12.1.1). Never
 	## prompts.
-	## Returns false (nothing moves) for the same zone, a zone outside 0-7, or
-	## when either zone is empty.
+	## Returns false (nothing moves) for the same zone, a zone outside 0-7,
+	## when either zone is empty, or for a card that cannot be moved
+	## (EffectQueries.can_zone_card_move, EBP05-044).
 	var player := game_state.players[player_id]
 	if from_zone == to_zone or from_zone not in range(8) or to_zone not in range(8):
 		return false
 	if not player.zone_has_cards(from_zone) or not player.zone_has_cards(to_zone):
+		return false
+	if not queries.can_zone_card_move(player_id, from_zone):
 		return false
 	var stack: Array = player.clear_zone(from_zone)
 	CardMover.banish_or_discard(player, stack.slice(1))

@@ -66,6 +66,13 @@ func test_battle_card_played_keys() -> void:
 	assert_bool(TriggerFilters.passes_battle_card_played({"own_turn": false}, true, true, true)).is_false()
 
 
+func test_battle_card_played_trait() -> void:
+	var filter := {"played_trait": CardEnums.CardTrait.GODZILLA}
+	var godzilla := Cards.battle(1, 1000, "GZ", [CardEnums.CardTrait.GODZILLA])
+	assert_bool(TriggerFilters.passes_battle_card_played(filter, true, false, false, godzilla)).is_true()
+	assert_bool(TriggerFilters.passes_battle_card_played(filter, true, false, false, Cards.battle(1))).is_false()
+
+
 func test_hand_discarded_card_type() -> void:
 	var battle := Cards.battle(1)
 	var strategy := Cards.strategy(1)

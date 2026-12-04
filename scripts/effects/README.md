@@ -38,12 +38,12 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 | `standby_entry.gd` | `StandbyEntry`: one ability in standby (player, card, callback, `still_applies`) |
 | `trigger_dispatcher.gd` | `trigger_*`: operations report what happened; each finds the watching abilities (private `_collect_*`, the only `StandbyEntry` builders) and submits them to `check_timing`. Also `apply_rage_reset` |
 | `destruction_engine.gd` | The one destroy operation, `destroy(target, zone, cause)` — cause EFFECT / CRUSH / OVERLOAD decides protection (effect only), replacement (all) and <Revenge> (not Overload); on_destroy and the destroyed watchers fire for all three; the card itself leaves through `LeaveZone` (the discard pile, or the deck bottom when replaced); submits the abilities it triggers itself and returns an `Outcome` (card, replaced). Also the effect-driven destroy prompts and strategy destruction |
-| `enter_zone.gd` | `EnterZone`: the one "card enters a zone" operation, `enter(player_id, card, zone, source)` — source HAND (the Play action or an effect) / DECK / DISCARD / TOKEN / EVOLUTION; the Moves `move_stack` (a stack to another zone) and `move_under` (a card under another zone's card), which fire `on_zone_changed`; `play_monster(player_id, card, source)` — source HAND (the Play action) / MONSTER_DECK (an effect play or the counter rank-up, a play by 5.11.2 / Q288) — and `play_strategy(player_id, card, source, by_effect, zone_idx)` (the Activate action, by_effect = false, and effect plays). Owns rule legality (`is_rule_legal`, also asked by RulesEngine, which keeps cost legality), stack-on-play or Overload, placement + signals + log, and submits the leave-play, <Enter> and "when played" entries together |
+| `enter_zone.gd` | `EnterZone`: the one "card enters a zone" operation, `enter(player_id, card, zone, source)` — source HAND (the Play action or an effect) / DECK / DISCARD / TOKEN / EVOLUTION; the Moves `move_stack` (a stack to another zone) and `move_under` (a card under another zone's card), which fire `on_zone_changed`; `play_monster(player_id, card, source)` — source HAND (the Play action) / MONSTER_DECK (an effect play or the counter rank-up, a play by 5.11.2 / Q288; refused, returning false, on top of an <Overlord> — `can_play_monster_on_top`, also asked by RulesEngine) — and `play_strategy(player_id, card, source, by_effect, zone_idx)` (the Activate action, by_effect = false, and effect plays). Owns rule legality (`is_rule_legal`, also asked by RulesEngine, which keeps cost legality), stack-on-play or Overload, placement + signals + log, and submits the leave-play, <Enter> and "when played" entries together |
 | `leave_zone.gd` | `LeaveZone`: the one "battle card leaves a zone" operation (GLOSSARY: Leave), `leave(player_id, zone, destination)` — destination DISCARD / HAND / DECK_TOP / DECK_BOTTOM. Owns emptying the zone (sole `clear_zone(` caller with EnterZone's Moves, `scripts/tools/check_clear_zone_owner.py`), a token disappearing (9.1.4.2), the cards under it to the discard pile and the `on_leave_play` standby. Destroy, the deck-bottom return and the 11.4 cleanup call it; strategy-zone exits don't |
 | `card_mover.gd` | Hand/deck/discard traffic, zone prompts, token instances; its play primitives call `EnterZone` |
 | `monster_mover.gd` | Monster movement: the sole writer of `monster_zone` during play (advance with `from_invasion`, retreat, teleport, counter retreat) + the effect-facing move entry points |
 | `rage_mover.gd` | `RageMover`: the sole writer of Rage during play (`scripts/tools/check_rage_writers.py`). `increase(pid, n, cause)` — cause GAIN_RAGE_ACTION / MONSTER_PLAY / EFFECT picks the log line; every increase emits `rage_gained` and submits the Rage abilities (one per point for increase watchers, Q381). `decrease(pid, n, reducer_id)` — the caller names the reducer (the effect's controller; -1 = a rule), never the resolving ability's player (hunterdurbin/godzilla-sim-issue-tracker#48); it goes to `prevents_rage_reduction`, so EBP03-004 stops only the opponent's effects; leaves the RAGE markers EBP04-089 claims. `reset(pid)` — start phase, keeping the EBP04-010 intercept. `EffectHandler.gain_rage` / `reduce_rage(pid, n, ctx.owner.player_id)` forward to it |
-| `effect_queries.gd` | Read-only modifier/blocking aggregation (injected into RulesEngine). `in_counter_view(pid, query)` runs `query` with its queries scoped to that player's counter phase (every `EffectContext` built inside reports that turn and phase; outside a view a context reads the live ones when asked). Card scripts read `ctx.is_own_turn()` / `ctx.phase`, never `game_state` directly (`check_card_turn_phase_reads.py`). It is how `RulesEngine.counter_numbers`, the bots and the board (`ModifierBreakdown.in_cp_view` / `in_threat_view` / `counter_labels`) see a counter from any phase |
+| `effect_queries.gd` | Read-only modifier/blocking aggregation (injected into RulesEngine). `in_counter_view(pid, query)` runs `query` with its queries scoped to that player's counter phase (every `EffectContext` built inside reports that turn and phase; outside a view a context reads the live ones when asked). Card scripts read `ctx.is_own_turn()` / `ctx.phase`, never `game_state` directly (`check_card_turn_phase_reads.py`). It is how `RulesEngine.counter_numbers`, the bots and the board (`ModifierBreakdown.in_cp_view` / `in_threat_view` / `counter_labels`) see a counter from any phase. `cannot_engage(pid, zone)` is the one engagement query (5.16.1: the opponent's rank restriction or the card's own `CardEffect.can_engage`, counter phase of the card's master's turn only): the card keeps its counter power (a `cp_no_engage` breakdown marker), `get_non_engaging_cp` takes it out of the total and `get_counted_zone_cps` is what each zone adds (bots, deck analysis) |
 
 Facade delegate rule: a delegate containing `await` becomes a coroutine —
 keep query delegates sync. When calling the facade dynamically, hoist
@@ -87,12 +87,15 @@ Primitives for the common intents (all on EffectHandler):
 | "play ... from your discard pile / hand / deck" (overloads, fires <Enter>) | `play_from_discard`, `play_battle_card_from_hand`, `play_battle_card_from_deck` (`stack_on_top` for "play it on top of") |
 | "choose a card in your hand" (card stays put) / take it / discard it | `choose_hand_card` / `take_hand_card` / `select_hand_card` |
 | "move this card / a battle card to a zone" | `move_zone_stack` (overloads), `swap_zones` |
-| "place <card> under this card" | `place_card_under_zone` |
-| "place <cards> from your discard pile / monster deck under your monster card" | `place_cards_under_monster` |
+| "place <card> under this card" (from the discard pile too: "if you sent …, place it underneath this card") | `place_card_under_zone` |
+| "place <cards> from your discard pile / monster deck under your monster card" / "underneath this card" (the monster) | `place_cards_under_monster` (bottom of the invading monster's stack; no Leave, fires nothing, logs one line; the stack survives a monster play on top) |
 | "add <card> to your hand" / "return it from your discard pile to your hand" | `add_card_to_hand(s)` / `return_discard_to_hand` (fires on_card_returned_from_discard) |
 | "send it to your discard pile" (already out of the deck, e.g. revealed) / "discard your (entire) hand" | `discard_cards` / `discard_hand_to(pid, 0)`. Both log one line. Every discard from hand (Gain Rage, invasion cost, effects) goes through the engine-internal `CardMover.discard_from_hand(pid, cards, cause)`, which fires all discard watchers in one batch; card scripts reach it through `select_hand_card` / `discard_hand_to`, never `take_hand_card` + `discard_cards` |
 | "look at the top N cards, put any number on top in any order, send the rest to your discard pile" | `arrange_deck_top` |
 | "reveal the top N cards of your deck" (the card's own select prompt shows them) / with a reveal overlay | `take_deck_top` / `reveal_deck_top` |
+| "reveal the top N cards, add 1 <card> from among them to your hand, return the rest and shuffle" | `reveal_deck_top_add_to_hand` |
+| "a battle card with <Revenge>" | `card_has_revenge` |
+| "add the counter power of <that battle card>" | `zone_counter_power` |
 | "return the rest to your deck and shuffle it" / "then shuffle your deck" | `shuffle_cards_into_deck` |
 | "put this card under <card> in your zones" | `move_zone_card_under_zone` (a Move: fires on_zone_changed) |
 | "add all cards under this card to your hand" | `return_cards_under_top_to_hand` (sync — safe in replacement hooks) |
@@ -100,6 +103,18 @@ Primitives for the common intents (all on EffectHandler):
 | "place a card from your strategy zone under <card>" | `move_strategy_card_under_zone` |
 | "you have N strategy zones" | `ensure_strategy_zone_count` |
 | "move your monster" | `advance_monster_to_zone`, `retreat_monster_to_zone`, `teleport_monster` |
+
+Continuous rules a card states about itself or its board are CardEffect
+query virtuals the engine asks, never checks in the acting card:
+`get_rage_floor` ("Rage cannot be reduced below N", RageMover.decrease),
+`can_be_advanced_by_opponent` (MonsterMover.advance_monster_to_zone),
+`can_be_moved` (the Moves), `hosts_play_on_top` ("play X from your hand on
+top of this card, ignoring rank": RulesEngine + EnterZone),
+`prevents_discard_return` (shuffle_discard_into_deck),
+`blocks_opponent_strategy_card` (a per-card strategy lock), and the
+TRIGGER_FILTERS keys `played_trait` (on_battle_card_played) and
+`caused_by_opponent` on on_destroy. Battle cards in zones may lower other
+cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023).
 
 `scripts/tools/check_card_monster_zone_checks.py` (pre-commit + CI) holds
 the line for play-zone legality: card scripts get legal zones from the

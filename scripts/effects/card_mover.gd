@@ -193,6 +193,37 @@ func take_deck_top(player_id: int, count: int) -> Array[Dictionary]:
 
 
 
+func reveal_deck_top_add_to_hand(player_id: int, count: int, filter: Callable, prompt: String) -> Dictionary:
+	## "Reveal the top <count> cards of your deck. Add 1 <card> from among
+	## them to your hand, then return the rest to your deck and shuffle it."
+	## Takes up to `count` cards off the top (fewer if the deck is short;
+	## nothing happens on an empty deck), shows them all in one select prompt
+	## (`select_from_cards`; the pick is mandatory when a card matches
+	## `filter`), adds the pick to the hand (`add_card_to_hand`: one log line)
+	## and shuffles the rest back (`shuffle_cards_into_deck`). Fires no
+	## trigger. Returns the card added, or {} when none matched.
+	var revealed := take_deck_top(player_id, count)
+	if revealed.is_empty():
+		return {}
+	var valid: Array[Dictionary] = []
+	for card in revealed:
+		if filter.call(card):
+			valid.append(card)
+	var chosen: Dictionary = await select_from_cards(player_id, valid, revealed, prompt, false)
+	if chosen.is_empty() and not valid.is_empty():
+		chosen = valid[0]  # "Add 1" is mandatory.
+	var rest: Array[Dictionary] = []
+	for card in revealed:
+		if not chosen.is_empty() and card.get("id") == chosen.get("id"):
+			add_card_to_hand(player_id, card)
+		else:
+			rest.append(card)
+	shuffle_cards_into_deck(player_id, rest)
+	return chosen
+
+
+
+
 func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	## "Return <cards> to your deck and shuffle it": append the cards (already
 	## removed from wherever they were, e.g. by take_deck_top or search_deck)
@@ -722,6 +753,11 @@ func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:
 
 func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	## Swap two zone stacks and fire on_zone_changed for each top card that moved.
+	## Nothing moves when either top card cannot be moved
+	## (EffectQueries.can_zone_card_move, EBP05-044).
+	if not queries.can_zone_card_move(player.player_id, zone_a) \
+			or not queries.can_zone_card_move(player.player_id, zone_b):
+		return
 	var top_a: Dictionary = player.get_zone_top_card(zone_a)
 	var top_b: Dictionary = player.get_zone_top_card(zone_b)
 	player.swap_zone_stacks(zone_a, zone_b)
@@ -801,9 +837,14 @@ func play_battle_card_from_deck(player_id: int, card_data: Dictionary, zone_idx:
 
 
 func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int) -> void:
-	## Place a card under the top card of a zone (into the zone stack below the top).
+	## Place a card under the top card of a zone (into the zone stack below
+	## the top). The card is first taken out of the player's discard pile if
+	## it is still there ("if you sent a card …, place it underneath this
+	## card", EBP05-025); otherwise the caller has already taken it out of
+	## its area. Fires no trigger, never prompts.
 	if zone_idx < 0 or zone_idx >= 8:
 		return
+	player.remove_from_discard(card)
 	player.add_card_under_zone(zone_idx, card)
 
 
@@ -818,10 +859,14 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 	## search_discard / take_hand_card).
 	## Returns the strategy zone index, or -1 (nothing moves) when there is no
 	## empty strategy zone — callers check has_empty_strategy_zone() before
-	## removing the card from a hidden zone such as the deck.
+	## removing the card from a hidden zone such as the deck — or when the
+	## opponent forbids playing that card from the hand
+	## (EffectQueries.is_opponent_strategy_card_blocked, EBP05-045).
 	var player := game_state.players[player_id]
 	var source := EnterZone.Source.DECK
 	if card in player.hand:
+		if queries.is_opponent_strategy_card_blocked(player_id, card):
+			return -1
 		source = EnterZone.Source.HAND
 	elif card in player.discard_pile:
 		source = EnterZone.Source.DISCARD
@@ -850,10 +895,17 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 
 
 func place_cards_under_monster(player_id: int, cards: Array[Dictionary]) -> void:
-	## "Place <cards> under your monster card": append them to the player's
-	## monster_stack. Each card is first removed from the player's discard pile
-	## or monster deck if it is still there (safe to call with cards already
-	## taken out, e.g. by search_discard). No-op when empty.
+	## "Place <cards> under your monster card" / "underneath this card" (the
+	## invading monster): append them to the bottom of the player's
+	## monster_stack, under the topmost card, which stays the invading
+	## monster. Each card is first removed from the player's discard pile or
+	## monster deck if it is still there (safe to call with cards already
+	## taken out, e.g. by search_discard). The invading monster is the whole
+	## stack (3.3.2) and stacked cards move together (3.2.4), so a monster
+	## played on top keeps them. Going under a card is no Leave (GLOSSARY):
+	## fires no trigger, submits nothing to standby, never prompts. Emits
+	## h.log_message once (GameLog.effect_placed_under_monster, attributed
+	## to the resolving ability). No-op when empty.
 	if cards.is_empty():
 		return
 	var player := game_state.players[player_id]
@@ -861,6 +913,7 @@ func place_cards_under_monster(player_id: int, cards: Array[Dictionary]) -> void
 		if not player.remove_from_discard(card):
 			player.remove_from_monster_deck(card)
 	player.add_cards_under_monster(cards)
+	h.log_message.emit(GameLog.effect_placed_under_monster(player_id, _active_source_id(), cards))
 
 
 
@@ -996,4 +1049,10 @@ func shuffle_discard_into_deck(player_id: int) -> int:
 	## and emits the same discard_reshuffled signal as an empty-deck draw — the board's
 	## handler produces the single (clickable) log entry. Returns cards moved.
 	## Use this instead of a raw main_deck.append_array + discard_pile.clear.
+	## When the resolving ability may not return this discard pile
+	## (EffectQueries.is_discard_return_prevented, EBP05-020) only the deck
+	## is shuffled ("then shuffle" still happens) and 0 is returned.
+	if queries.is_discard_return_prevented(player_id):
+		game_state.players[player_id].shuffle_deck()
+		return 0
 	return game_state.players[player_id]._reshuffle_discard().size()

@@ -87,6 +87,95 @@ func is_rage_reduction_prevented(player_id: int, reducer_id: int) -> bool:
 
 
 
+func get_rage_floor(player_id: int) -> int:
+	## The lowest value an effect may reduce this player's Rage to: the
+	## highest `get_rage_floor` among their active cards (EBP05-005), 0 when
+	## none applies. RageMover.decrease reads it.
+	var floor_value: int = 0
+	for card in _active_cards(player_id):
+		var effect := get_effect(card)
+		if effect:
+			floor_value = maxi(floor_value, effect.get_rage_floor(_build_context(player_id, card)))
+	return floor_value
+
+
+
+
+func is_discard_return_prevented(player_id: int) -> bool:
+	## Whether the resolving ability (check_timing.active_card, controlled by
+	## active_player_id) may not return this player's discard pile to their
+	## deck: any of their active cards' `prevents_discard_return` (EBP05-020).
+	## No resolving ability (a rule) is never prevented.
+	var source: Dictionary = check_timing.active_card
+	if source.is_empty():
+		return false
+	for card in _active_cards(player_id):
+		var effect := get_effect(card)
+		if effect and effect.prevents_discard_return(
+				_build_context(player_id, card), source, check_timing.active_player_id):
+			return true
+	return false
+
+
+
+
+func is_opponent_advance_blocked(target_player_id: int) -> bool:
+	## Whether the resolving ability may not advance this player's monster:
+	## it is the opponent's (check_timing.active_player_id) and the invading
+	## monster's `can_be_advanced_by_opponent` is false (EBP05-012).
+	var active_id: int = check_timing.active_player_id
+	if active_id < 0 or active_id == target_player_id:
+		return false
+	var monster: Dictionary = game_state.players[target_player_id].current_monster
+	var effect := get_effect(monster)
+	return effect != null and not effect.can_be_advanced_by_opponent(_build_context(target_player_id, monster))
+
+
+
+
+func can_zone_card_move(player_id: int, zone_idx: int) -> bool:
+	## Whether the top card of this zone may be moved to another zone: false
+	## when its `can_be_moved` says so (EBP05-044 Godzilla Tower). An empty
+	## zone has nothing to refuse.
+	var top := game_state.players[player_id].get_zone_top_card(zone_idx)
+	if top.is_empty():
+		return true
+	var effect := get_effect(top)
+	return effect == null or effect.can_be_moved(_build_context(player_id, top))
+
+
+
+
+func is_play_on_top_hosted(player_id: int, card: Dictionary, zone_idx: int) -> bool:
+	## Whether `card` may be played from the hand on top of this zone's top
+	## battle card, ignoring its rank: that card's `hosts_play_on_top`
+	## (EBP05-031 Baby Godzilla).
+	if zone_idx < 0 or zone_idx >= 8:
+		return false
+	var top := game_state.players[player_id].get_zone_top_card(zone_idx)
+	if top.is_empty():
+		return false
+	var effect := get_effect(top)
+	return effect != null and effect.hosts_play_on_top(_build_context(player_id, top), card)
+
+
+
+
+func is_opponent_strategy_card_blocked(player_id: int, card: Dictionary) -> bool:
+	## Whether this player cannot play the strategy card `card` from their
+	## hand: any of the opponent's active cards' `blocks_opponent_strategy_card`
+	## (EBP05-045). The card-specific sibling of
+	## are_opponent_strategy_plays_blocked.
+	var opponent_id: int = 1 - player_id
+	for source in _active_cards(opponent_id):
+		var effect := get_effect(source)
+		if effect and effect.blocks_opponent_strategy_card(_build_context(opponent_id, source), card):
+			return true
+	return false
+
+
+
+
 func can_monster_be_played_from_hand(player_id: int, card_data: Dictionary) -> bool:
 	## Check if a monster card can be played via an alternate play cost.
 	var effect := get_effect(card_data)
@@ -175,30 +264,26 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 	for i in range(8):
 		breakdown[i] = []
 
-	# Get engagement restrictions from opponent's monster
 	var opponent_id: int = 1 - player_id
+	# A card that cannot engage (5.16.1) keeps its counter power: every entry
+	# stays, and a "cp_no_engage" marker flags the zone for
+	# get_non_engaging_cp, which takes the whole zone out of the total.
 	var max_restricted_rank: int = get_engagement_restriction(opponent_id)
 
 	for i in range(8):
 		var zone_card := player.get_zone_top_card(i)
 		if not zone_card.is_empty():
+			if _cannot_engage(player_id, zone_card, max_restricted_rank):
+				ModifierBreakdown.append_base(breakdown[i], "cp_no_engage", 0, zone_card, i, player_id, "z%d" % i)
 			var effect := get_effect(zone_card)
 			if effect:
 				var ctx := _build_context(player_id, zone_card)
 				# Variable printed base ("counter power X is ..."): counted in
-				# the same sum (the card dict stores 0) but never engagement-
-				# gated — restriction is handled by get_engagement_restricted_cp.
+				# the same sum (the card dict stores 0).
 				if has_trigger(zone_card, "get_variable_counter_power"):
 					ModifierBreakdown.append_base(breakdown[i], "cp_var_base",
 						effect.get_variable_counter_power(ctx), zone_card, i, player_id, "z%d" % i)
-				var can_card_engage := effect.can_engage(ctx)
-				# Check engagement restriction from opponent's monster
-				if can_card_engage and max_restricted_rank >= 0:
-					var card_rank: int = get_effective_field_rank(zone_card, player_id)
-					if card_rank > 0 and card_rank <= max_restricted_rank:
-						can_card_engage = false
-				if can_card_engage:
-					ModifierBreakdown.append(breakdown[i], "cp", effect.get_counter_power_modifier(ctx), zone_card, i, player_id, "z%d" % i)
+				ModifierBreakdown.append(breakdown[i], "cp", effect.get_counter_power_modifier(ctx), zone_card, i, player_id, "z%d" % i)
 				# Collect field modifiers (bonuses this card grants to other zones)
 				var field_mods: Dictionary = effect.get_field_cp_modifiers(ctx)
 				for zone_idx in field_mods:
@@ -319,7 +404,8 @@ func get_play_rank_modifier(player_id: int, card: Dictionary) -> int:
 
 func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 	## Play rank modifiers for a card being played from hand, with source
-	## attribution (the card's own effect + active strategy cards).
+	## attribution (the card's own effect, battle cards in zones and active
+	## strategy cards).
 	var entries: Array = []
 	var player := game_state.players[player_id]
 
@@ -337,6 +423,17 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 		if not uses_stacking:
 			ModifierBreakdown.append(entries, "play_rank",
 				card_effect.get_play_rank_modifier_for_card(ctx, card), card, -1, player_id)
+
+	# Battle cards in zones (top card only) that lower the rank of cards in
+	# the hand (e.g. EBP05-023 Mothra Larva).
+	for i in range(8):
+		var zone_card := player.get_zone_top_card(i)
+		if zone_card.is_empty():
+			continue
+		var ze := get_effect(zone_card)
+		if ze:
+			ModifierBreakdown.append(entries, "play_rank",
+				ze.get_hand_play_rank_modifier(_build_context(player_id, zone_card), card), zone_card, i, player_id, "z%d" % i)
 
 	# Check active strategy cards (e.g. EBP02-039)
 	for sz_card in player.strategy_zones:
@@ -412,9 +509,8 @@ func get_engagement_restriction(attacker_player_id: int) -> int:
 	## Returns the max rank of opponent battle cards that cannot engage (-1 = no restriction).
 	## If multiple sources restrict, the highest restriction wins.
 	## Restriction only applies during the counter phase — the rule text excludes the
-	## restricted cards' CP "during the counter phase" only. Outside it, those cards
-	## report their normal counter power (e.g. EBP01-014), so effects that read power
-	## in other phases aren't affected. Under in_counter_view it is the counter phase.
+	## restricted cards' CP "during the counter phase" only (5.16.1; see
+	## cannot_engage). Under in_counter_view it is the counter phase.
 	if _view_phase() != CardEnums.GamePhase.COUNTER:
 		return -1
 	var player := game_state.players[attacker_player_id]
@@ -441,60 +537,71 @@ func get_engagement_restriction(attacker_player_id: int) -> int:
 
 
 
-func get_engagement_restricted_cp(defender_player_id: int) -> int:
-	## Get the total base CP of the defender's cards that are restricted from engaging
-	## by the attacker's monster effect. This amount should be subtracted from total CP.
-	var attacker_id: int = 1 - defender_player_id
-	var max_restricted_rank: int = get_engagement_restriction(attacker_id)
-	if max_restricted_rank < 0:
-		return 0
-	var total_restricted: int = 0
-	var defender := game_state.players[defender_player_id]
+func get_non_engaging_cp(player_id: int) -> int:
+	## The counter power of `player_id`'s battle cards that cannot engage
+	## (cannot_engage): base plus every modifier on their zones. Subtracted
+	## from the total (RulesEngine.counter_numbers) — the cards keep their
+	## counter power, it is just not added (5.16.1). 0 outside the counter
+	## phase of `player_id`'s turn.
+	var zones := _non_engaging_zones(player_id)
+	if zones.is_empty():
+		return 0  # every card engages: skip the breakdown
+	var player := game_state.players[player_id]
+	var breakdown := get_zone_cp_breakdown(player_id)
+	var total: int = 0
+	for i in zones:
+		total += int(player.get_zone_top_card(i).get("counter_power", 0)) + ModifierBreakdown.sum(breakdown[i])
+	return total
+
+
+func cannot_engage(player_id: int, zone_idx: int) -> bool:
+	## Whether the top battle card in `player_id`'s zone has the "cannot
+	## engage" status (5.16.1): its counter power is not added to the total
+	## in the counter phase of its master's turn. The one engagement query:
+	## the opponent's rank restriction (get_engagement_restriction) or the
+	## card's own CardEffect.can_engage. A card that cannot engage is still a
+	## battle card in the zone (Q208: "Even if they cannot battle, they are
+	## still considered to be in the zone."). False outside that counter
+	## phase (under in_counter_view: that player's) and for an empty zone.
+	var zone_card := game_state.players[player_id].get_zone_top_card(zone_idx)
+	if zone_card.is_empty():
+		return false
+	return _cannot_engage(player_id, zone_card, get_engagement_restriction(1 - player_id))
+
+
+func _cannot_engage(player_id: int, zone_card: Dictionary, max_restricted_rank: int) -> bool:
+	if _view_phase() != CardEnums.GamePhase.COUNTER or _view_turn_player_id() != player_id:
+		return false
+	if max_restricted_rank >= 0:
+		var card_rank: int = get_effective_field_rank(zone_card, player_id)
+		if card_rank > 0 and card_rank <= max_restricted_rank:
+			return true
+	if not has_trigger(zone_card, "can_engage"):
+		return false
+	var effect := get_effect(zone_card)
+	return effect != null and not effect.can_engage(_build_context(player_id, zone_card))
+
+
+func _non_engaging_zones(player_id: int) -> Array[int]:
+	## Occupied zones whose card cannot engage (one restriction lookup).
+	var player := game_state.players[player_id]
+	var max_restricted_rank: int = get_engagement_restriction(1 - player_id)
+	var out: Array[int] = []
 	for i in range(8):
-		var zone_card := defender.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			var card_rank: int = get_effective_field_rank(zone_card, defender_player_id)
-			if card_rank > 0 and card_rank <= max_restricted_rank:
-				total_restricted += zone_card.get("counter_power", 0) + _variable_base_cp(defender_player_id, zone_card)
-	return total_restricted
-
-
-func _variable_base_cp(player_id: int, card: Dictionary) -> int:
-	## Resolved variable printed CP base ("counter power X"), 0 for cards
-	## without one. The variable base joins the modifier sums un-gated, so
-	## engagement restriction must subtract it alongside the printed base.
-	if not has_trigger(card, "get_variable_counter_power"):
-		return 0
-	var effect := get_effect(card)
-	if effect == null:
-		return 0
-	return effect.get_variable_counter_power(_build_context(player_id, card))
-
-
+		var zone_card := player.get_zone_top_card(i)
+		if not zone_card.is_empty() and _cannot_engage(player_id, zone_card, max_restricted_rank):
+			out.append(i)
+	return out
 
 
 func get_cards_that_can_engage(player_id: int) -> Array[int]:
-	## Return zone indices of battle cards that can engage (not blocked by "cannot engage" effects
-	## or engagement restrictions from the opponent's monster).
-	## Used during counter phase to filter out restricted cards.
+	## Zone indices of `player_id`'s battle cards that engage (not cannot_engage).
 	var player := game_state.players[player_id]
-	var opponent_id: int = 1 - player_id
-	var max_restricted_rank: int = get_engagement_restriction(opponent_id)
+	var idle := _non_engaging_zones(player_id)
 	var engageable: Array[int] = []
 	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			# Check engagement restriction from opponent's monster
-			if max_restricted_rank >= 0:
-				var card_rank: int = get_effective_field_rank(zone_card, player_id)
-				if card_rank > 0 and card_rank <= max_restricted_rank:
-					continue
-			var effect := get_effect(zone_card)
-			if effect:
-				if effect.can_engage(_build_context(player_id, zone_card)):
-					engageable.append(i)
-			else:
-				engageable.append(i)
+		if not player.get_zone_top_card(i).is_empty() and not i in idle:
+			engageable.append(i)
 	return engageable
 
 
@@ -831,6 +938,25 @@ func get_effective_zone_cp(player_id: int, zone_idx: int) -> int:
 		return 0
 	var modifiers := get_zone_cp_modifiers(player_id)
 	return top.get("counter_power", 0) + modifiers[zone_idx]
+
+
+
+
+func get_counted_zone_cps(player_id: int) -> Array[int]:
+	## What each of the 8 zones adds to `player_id`'s counter total: the top
+	## card's effective counter power, 0 for an empty zone or a card that
+	## cannot engage (cannot_engage, 5.16.1). One breakdown pass. Read it in
+	## the counter view (in_counter_view) to match RulesEngine.counter_numbers.
+	var player := game_state.players[player_id]
+	var breakdown := get_zone_cp_breakdown(player_id)
+	var out: Array[int] = []
+	out.resize(8)
+	for i in range(8):
+		var top := player.get_zone_top_card(i)
+		if top.is_empty() or ModifierBreakdown.has_stat(breakdown[i], "cp_no_engage"):
+			continue
+		out[i] = int(top.get("counter_power", 0)) + ModifierBreakdown.sum(breakdown[i])
+	return out
 
 
 

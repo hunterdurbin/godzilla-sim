@@ -319,9 +319,9 @@ func _monster_cards_in_hand(p: PlayerState) -> int:
 	return n
 
 
-## Sum of effective zone CP, discounting the share contributed by fragile
-## sources (strategy-zone cards the opponent can destroy) via the
-## modifier_breakdown data. Read as of pid's coming counter, the view
+## Sum of counted zone CP (a card that cannot engage adds 0), discounting
+## the share contributed by fragile sources (strategy-zone cards the
+## opponent can destroy) via the modifier_breakdown data. Read as of pid's coming counter, the view
 ## RulesEngine.counter_numbers uses.
 func _defensive_board_cp(q: EffectQueries, pid: int, discount: float) -> float:
 	return q.in_counter_view(pid, func() -> float: return _board_cp_in_view(q, pid, discount))
@@ -330,8 +330,9 @@ func _defensive_board_cp(q: EffectQueries, pid: int, discount: float) -> float:
 func _board_cp_in_view(q: EffectQueries, pid: int, discount: float) -> float:
 	var total: float = 0.0
 	var breakdown: Array = q.get_zone_cp_breakdown(pid)
+	var counted: Array[int] = q.get_counted_zone_cps(pid)
 	for zone_idx in range(8):
-		var cp: int = q.get_effective_zone_cp(pid, zone_idx)
+		var cp: int = counted[zone_idx]
 		if cp == 0:
 			continue
 		var fragile: int = 0

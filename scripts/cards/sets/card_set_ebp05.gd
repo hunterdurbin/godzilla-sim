@@ -12,7 +12,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 5000,
 		"invasion_icon": 1,
-		"description": "<Dominate> At the beginning of your end phase, if this card invaded this turn, you may decrease its <Rage> by 1. If you do, advance your opponent's monster card by 1 zone. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
+		"description": "<Dominate> At the beginning of your end phase, if this card invaded this turn, you may decrease its <Rage> by 1. If you do, advance your opponent's monster card by 1 zone. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_001.gd"
 	},
 	{
 		"id": "EBP05-002",
@@ -23,7 +24,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 13000,
 		"invasion_icon": 1,
-		"description": "<When Invading> If this card advanced into zone 6, reveal the top 5 cards of your deck. Add 1 card with <《MINUS ZERO》> from among them to your hand, then return the rest to your deck and shuffle it. (Also activates if this card passes through zone 6.)"
+		"description": "<When Invading> If this card advanced into zone 6, reveal the top 5 cards of your deck. Add 1 card with <《MINUS ZERO》> from among them to your hand, then return the rest to your deck and shuffle it. (Also activates if this card passes through zone 6.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_002.gd"
 	},
 	{
 		"id": "EBP05-003",
@@ -34,7 +36,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 23000,
 		"invasion_icon": 1,
-		"description": "<Enter> You may reveal cards from the top of your deck equal to the number of the zone this card is in. If you do, add 1 card with <Step 2> from among them to your hand, return the rest to your deck and shuffle it, then <Destroy> all battle cards in your zones.\n<Awakening 6> This card gains +5,000 threat."
+		"description": "<Enter> You may reveal cards from the top of your deck equal to the number of the zone this card is in. If you do, add 1 card with <Step 2> from among them to your hand, return the rest to your deck and shuffle it, then <Destroy> all battle cards in your zones.\n<Awakening 6> This card gains +5,000 threat.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_003.gd"
 	},
 	{
 		"id": "EBP05-004",
@@ -45,7 +48,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 37000,
 		"invasion_icon": 1,
-		"description": "<Enter> If there is a card with <《MINUS ZERO》> in your discard pile, advance this card to zone 5."
+		"description": "<Enter> If there is a card with <《MINUS ZERO》> in your discard pile, advance this card to zone 5.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_004.gd"
 	},
 	{
 		"id": "EBP05-005",
@@ -56,7 +60,9 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 35000,
 		"invasion_icon": 1,
-		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\nAt the beginning of your counter phase, if you have 0 cards in your hand, <Destroy> all battle cards of each player that don't have <《Godzilla》>, and increase this card's <Rage> by 3.\n<Opponent’s Turn> <Dominate> This card's <Rage> cannot be reduced below 3. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
+		"overlord": true,
+		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\nAt the beginning of your counter phase, if you have 0 cards in your hand, <Destroy> all battle cards of each player that don't have <《Godzilla》>, and increase this card's <Rage> by 3.\n<Opponent’s Turn> <Dominate> This card's <Rage> cannot be reduced below 3. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_005.gd"
 	},
 	{
 		"id": "EBP05-006",
@@ -67,7 +73,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 22000,
 		"invasion_icon": 1,
-		"description": "<Burst 2> (You can play this card from rank II. If you do, send this card to your discard pile at the beginning of that turn’s end phase.)\nAt the beginning of your counter phase, if this card has 2 or more <Rage>, increase its <Rage> by 1."
+		"description": "<Burst 2> (You can play this card from rank II. If you do, send this card to your discard pile at the beginning of that turn’s end phase.)\nAt the beginning of your counter phase, if this card has 2 or more <Rage>, increase its <Rage> by 1.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_006.gd"
 	},
 	{
 		"id": "EBP05-007",
@@ -78,7 +85,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 5000,
 		"invasion_icon": 1,
-		"description": "<Your Turn> When this card advances into an even-numbered zone, draw 2 cards, then discard 2 cards from your hand. (Zones 2, 4, 6 and 8 are even-numbered.)"
+		"description": "<Your Turn> When this card advances into an even-numbered zone, draw 2 cards, then discard 2 cards from your hand. (Zones 2, 4, 6 and 8 are even-numbered.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_007.gd"
 	},
 	{
 		"id": "EBP05-008",
@@ -89,7 +97,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 14000,
 		"invasion_icon": 1,
-		"description": "<Enter> If this card is in an odd-numbered zone, play 1 battle card with <Evolution> and <《Baby Godzilla》> or <《Little Godzilla》> from your discard pile. (Zones 1, 3, 5 and 7 are odd-numbered.)"
+		"description": "<Enter> If this card is in an odd-numbered zone, play 1 battle card with <Evolution> and <《Baby Godzilla》> or <《Little Godzilla》> from your discard pile. (Zones 1, 3, 5 and 7 are odd-numbered.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_008.gd"
 	},
 	{
 		"id": "EBP05-009",
@@ -100,7 +109,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 20000,
 		"invasion_icon": 1,
-		"description": "If this card is in an odd-numbered zone, add +5,000 threat.\nIf this card is in an even-numbered zone, add +5,000 counter power to your total.\n<Enter> If this card is in zones 1–5, decrease your opponent's <Rage> by 1."
+		"description": "If this card is in an odd-numbered zone, add +5,000 threat.\nIf this card is in an even-numbered zone, add +5,000 counter power to your total.\n<Enter> If this card is in zones 1–5, decrease your opponent's <Rage> by 1.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_009.gd"
 	},
 	{
 		"id": "EBP05-010",
@@ -111,7 +121,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 50000,
 		"invasion_icon": 1,
-		"description": "If this card is in zones 6–8, this card gets -30,000 threat.\nIf this card is in an odd-numbered zone, all of your battle cards with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in zones adjacent to this card gain +5,000 counter power.\n<Enter> If this card is in an even-numbered zone, decrease your opponent's <Rage> by 1 for each blue battle card in your zones."
+		"description": "If this card is in zones 6–8, this card gets -30,000 threat.\nIf this card is in an odd-numbered zone, all of your battle cards with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in zones adjacent to this card gain +5,000 counter power.\n<Enter> If this card is in an even-numbered zone, decrease your opponent's <Rage> by 1 for each blue battle card in your zones.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_010.gd"
 	},
 	{
 		"id": "EBP05-011",
@@ -122,7 +133,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"threat_level": 13000,
 		"invasion_icon": 1,
-		"description": "<Enter> Choose up to 1 「Godzilla vs. Destoroyah」 strategy card from your discard pile. If you have 1 or fewer strategy cards in play, play the chosen card and activate it. (Its rank can be ignored.)"
+		"description": "<Enter> Choose up to 1 「Godzilla vs. Destoroyah」 strategy card from your discard pile. If you have 1 or fewer strategy cards in play, play the chosen card and activate it. (Its rank can be ignored.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_011.gd"
 	},
 	{
 		"id": "EBP05-012",
@@ -133,7 +145,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"threat_level": 34000,
 		"invasion_icon": 2,
-		"description": "This card cannot be advanced by your opponent's effects.\nThis card gains +5,000 threat for each strategy card you have in play."
+		"description": "This card cannot be advanced by your opponent's effects.\nThis card gains +5,000 threat for each strategy card you have in play.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_012.gd"
 	},
 	{
 		"id": "EBP05-014",
@@ -144,7 +157,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 14000,
 		"invasion_icon": 1,
-		"description": "<Enter> Search your deck for 1 card with <《King Ghidorah》>, send it to your discard pile, then shuffle your deck."
+		"description": "<Enter> Search your deck for 1 card with <《King Ghidorah》>, send it to your discard pile, then shuffle your deck.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_014.gd"
 	},
 	{
 		"id": "EBP05-015",
@@ -155,7 +169,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 13000,
 		"invasion_icon": 1,
-		"description": "<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, <Destroy> 1 of your opponent's rank 6 or lower battle cards. (Activates twice if you invade by 2 zones.)"
+		"description": "<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, <Destroy> 1 of your opponent's rank 6 or lower battle cards. (Activates twice if you invade by 2 zones.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_015.gd"
 	},
 	{
 		"id": "EBP05-016",
@@ -166,7 +181,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 23000,
 		"invasion_icon": 1,
-		"description": "<Enter> Play 1 battle card with <Revenge> from your discard pile in a zone adjacent to this card."
+		"description": "<Enter> Play 1 battle card with <Revenge> from your discard pile in a zone adjacent to this card.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_016.gd"
 	},
 	{
 		"id": "EBP05-017",
@@ -177,7 +193,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 24000,
 		"invasion_icon": 2,
-		"description": "<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, decrease your opponent's <Rage> by 1. (Activates twice if you invade by 2 zones.)"
+		"description": "<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, decrease your opponent's <Rage> by 1. (Activates twice if you invade by 2 zones.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_017.gd"
 	},
 	{
 		"id": "EBP05-019",
@@ -188,7 +205,9 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 38000,
 		"invasion_icon": 1,
-		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\n<When Invading> You may place 3 cards with <《MINUS ZERO》> from your discard pile underneath this card. If you do, <Destroy> 3 of your opponent's battle cards, discard the top 3 cards of your deck, then play up to 3 battle cards with <《King Ghidorah》> from your discard pile."
+		"overlord": true,
+		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\n<When Invading> You may place 3 cards with <《MINUS ZERO》> from your discard pile underneath this card. If you do, <Destroy> 3 of your opponent's battle cards, discard the top 3 cards of your deck, then play up to 3 battle cards with <《King Ghidorah》> from your discard pile.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_019.gd"
 	},
 	{
 		"id": "EBP05-020",
@@ -199,7 +218,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH],
 		"threat_level": 12000,
 		"invasion_icon": 1,
-		"description": "Your discard pile cannot be returned to your deck by your opponent's battle card effects. (For example, if an effect would return your discard pile to your deck and shuffle it, only shuffle your deck.)"
+		"description": "Your discard pile cannot be returned to your deck by your opponent's battle card effects. (For example, if an effect would return your discard pile to your deck and shuffle it, only shuffle your deck.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_020.gd"
 	},
 	{
 		"id": "EBP05-021",
@@ -210,7 +230,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH],
 		"threat_level": 25000,
 		"invasion_icon": 2,
-		"description": "Each time this card's <Rage> increases, you may place 1 monster card with <《King Ghidorah》> from your discard pile underneath this card."
+		"description": "Each time this card's <Rage> increases, you may place 1 monster card with <《King Ghidorah》> from your discard pile underneath this card.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_021.gd"
 	},
 	{
 		"id": "EBP05-023",
@@ -221,7 +242,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.MOTHRA],
 		"counter_power": 1000,
 		"invasion_icon": 2,
-		"description": "You may play red battle cards with <《Godzilla》> and red battle cards with <《Rodan》> from your hand with their rank reduced by 1. (After being played, they return to their original rank.)"
+		"description": "You may play red battle cards with <《Godzilla》> and red battle cards with <《Rodan》> from your hand with their rank reduced by 1. (After being played, they return to their original rank.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_023.gd"
 	},
 	{
 		"id": "EBP05-024",
@@ -232,7 +254,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.ANGUIRUS],
 		"counter_power": 2000,
 		"invasion_icon": 1,
-		"description": "Each time you play a battle card with <《Godzilla》>, look at the top 3 cards of your deck. Place any number of them on top of your deck in any order, and send the rest to your discard pile."
+		"description": "Each time you play a battle card with <《Godzilla》>, look at the top 3 cards of your deck. Place any number of them on top of your deck in any order, and send the rest to your discard pile.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_024.gd"
 	},
 	{
 		"id": "EBP05-025",
@@ -243,7 +266,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"counter_power": 3000,
 		"invasion_icon": 1,
-		"description": "At the beginning of your counter phase, you may send the top card of your deck to your discard pile. If you sent a card with <Step 2>, place it underneath this card.\nIf there is a card underneath this card, this card gains +5,000 counter power."
+		"description": "At the beginning of your counter phase, you may send the top card of your deck to your discard pile. If you sent a card with <Step 2>, place it underneath this card.\nIf there is a card underneath this card, this card gains +5,000 counter power.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_025.gd"
 	},
 	{
 		"id": "EBP05-026",
@@ -254,7 +278,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.RODAN],
 		"counter_power": 7000,
 		"invasion_icon": 1,
-		"description": "If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)"
+		"description": "If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_026.gd"
 	},
 	{
 		"id": "EBP05-028",
@@ -265,7 +290,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.RODAN],
 		"counter_power": 3000,
 		"invasion_icon": 1,
-		"description": "<Awakening 6> This card gains +3,000 counter power. (Active if your monster card is in zone 6 or beyond.)\n<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
+		"description": "<Awakening 6> This card gains +3,000 counter power. (Active if your monster card is in zone 6 or beyond.)\n<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_028.gd"
 	},
 	{
 		"id": "EBP05-029",
@@ -276,7 +302,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"counter_power": 9000,
 		"invasion_icon": 1,
-		"description": "If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)"
+		"description": "If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_029.gd"
 	},
 	{
 		"id": "EBP05-030",
@@ -287,7 +314,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"counter_power": 6000,
 		"invasion_icon": 1,
-		"description": "If you have 0 cards in your hand, this card gains +10,000 counter power.\nWhen this card would be <Destroy>, place it on the bottom of your deck instead.\n<Dominate> You may play this card from your hand with its rank reduced by 1. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 7.)"
+		"description": "If you have 0 cards in your hand, this card gains +10,000 counter power.\nWhen this card would be <Destroy>, place it on the bottom of your deck instead.\n<Dominate> You may play this card from your hand with its rank reduced by 1. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 7.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_030.gd"
 	},
 	{
 		"id": "EBP05-031",
@@ -298,7 +326,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.BABY_GODZILLA],
 		"counter_power": 1000,
 		"invasion_icon": 1,
-		"description": "You may play battle cards with <《Little Godzilla》> from your hand on top of this card, ignoring their rank."
+		"description": "You may play battle cards with <《Little Godzilla》> from your hand on top of this card, ignoring their rank.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_031.gd"
 	},
 	{
 		"id": "EBP05-032",
@@ -309,7 +338,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.RODAN],
 		"counter_power": 2000,
 		"invasion_icon": 1,
-		"description": "<Enter> If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, decrease your opponent's <Rage> by 1."
+		"description": "<Enter> If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, decrease your opponent's <Rage> by 1.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_032.gd"
 	},
 	{
 		"id": "EBP05-033",
@@ -322,7 +352,8 @@ var CARDS: Array[Dictionary] = [
 		"invasion_icon": 1,
 		"description": "<Evolution7> <《Godzilla Jr.》> (At the beginning of your main phase, you may play a rank 7 or lower <《Godzilla Jr.》> battle card from your deck by placing it on top of this card.)",
 		"evolution_rank": 7,
-		"evolution_trait": CardEnums.CardTrait.GODZILLA_JR
+		"evolution_trait": CardEnums.CardTrait.GODZILLA_JR,
+		"effect_script": "res://scripts/effects/ebp05/ebp05_033.gd"
 	},
 	{
 		"id": "EBP05-034",
@@ -333,7 +364,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"counter_power": 3000,
 		"invasion_icon": 1,
-		"description": "When this card is <Destroy> by your opponent's effect, you may search your deck for up to 1 card identical to this card, play it in any of zones 1–5, then shuffle your deck."
+		"description": "When this card is <Destroy> by your opponent's effect, you may search your deck for up to 1 card identical to this card, play it in any of zones 1–5, then shuffle your deck.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_034.gd"
 	},
 	{
 		"id": "EBP05-037",
@@ -344,7 +376,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"counter_power": 5000,
 		"invasion_icon": 1,
-		"description": "If there is another battle card with <《Destoroyah》> in your zones, this card gains +3,000 counter power."
+		"description": "If there is another battle card with <《Destoroyah》> in your zones, this card gains +3,000 counter power.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_037.gd"
 	},
 	{
 		"id": "EBP05-038",
@@ -355,7 +388,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.RODAN],
 		"counter_power": 4000,
 		"invasion_icon": 2,
-		"description": "When this card is discarded from your hand by your opponent's effect, if your opponent's monster card is in zones 4–8, you may play this card.\nIf there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your discard pile, this card gains +5,000 counter power."
+		"description": "When this card is discarded from your hand by your opponent's effect, if your opponent's monster card is in zones 4–8, you may play this card.\nIf there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your discard pile, this card gains +5,000 counter power.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_038.gd"
 	},
 	{
 		"id": "EBP05-039",
@@ -366,7 +400,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA_JR],
 		"counter_power": 5000,
 		"invasion_icon": 1,
-		"description": "If your opponent has no strategy cards in play, this card gains +5,000 counter power.\n<Enter> <Destroy> 1 of your opponent's strategy cards. If there is a card underneath this card, <Destroy> all of your opponent's strategy cards instead."
+		"description": "If your opponent has no strategy cards in play, this card gains +5,000 counter power.\n<Enter> <Destroy> 1 of your opponent's strategy cards. If there is a card underneath this card, <Destroy> all of your opponent's strategy cards instead.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_039.gd"
 	},
 	{
 		"id": "EBP05-040",
@@ -377,7 +412,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"counter_power": 11000,
 		"invasion_icon": 1,
-		"description": "<Awakening 6> This card cannot be <Destroy> by your opponent's monster card effects. (Active if your monster card is in zone 6 or beyond.)\n<Awakening 8> This card cannot be <Destroy> by your opponent's effects. (Active if your monster card is in zone 8.)"
+		"description": "<Awakening 6> This card cannot be <Destroy> by your opponent's monster card effects. (Active if your monster card is in zone 6 or beyond.)\n<Awakening 8> This card cannot be <Destroy> by your opponent's effects. (Active if your monster card is in zone 8.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_040.gd"
 	},
 	{
 		"id": "EBP05-041",
@@ -388,7 +424,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.MECH, CardEnums.CardTrait.TWENTY_THIRD_CENTURY],
 		"counter_power": 0,
 		"invasion_icon": 1,
-		"description": "<Awakening 4> All green battle cards in zones adjacent to this card gain +3,000 counter power. (Active if your monster card is in zone 4 or beyond.)"
+		"description": "<Awakening 4> All green battle cards in zones adjacent to this card gain +3,000 counter power. (Active if your monster card is in zone 4 or beyond.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_041.gd"
 	},
 	{
 		"id": "EBP05-042",
@@ -399,7 +436,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.MECH, CardEnums.CardTrait.TWENTY_THIRD_CENTURY],
 		"counter_power": 0,
 		"invasion_icon": 1,
-		"description": "<Revenge> Return 1 other battle card with <《23rd century》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)\n<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
+		"description": "<Revenge> Return 1 other battle card with <《23rd century》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)\n<Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_042.gd"
 	},
 	{
 		"id": "EBP05-044",
@@ -410,7 +448,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.WEAPON],
 		"counter_power": 0,
 		"invasion_icon": 1,
-		"description": "This card cannot be moved. (It can still be destroyed.)\nIf this card is in the same column as your opponent's monster card, this card gains +3,000 counter power.\n<Your Turn> Add the counter power of the nearest opponent's battle card in the same column as this card to this card's counter power."
+		"description": "This card cannot be moved. (It can still be destroyed.)\nIf this card is in the same column as your opponent's monster card, this card gains +3,000 counter power.\n<Your Turn> Add the counter power of the nearest opponent's battle card in the same column as this card to this card's counter power.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_044.gd"
 	},
 	{
 		"id": "EBP05-045",
@@ -421,7 +460,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GIGAN, CardEnums.CardTrait.WEAPON],
 		"counter_power": 3000,
 		"invasion_icon": 1,
-		"description": "If there is a 「Godzilla Tower」 in your zones, this card gains +3,000 counter power.\n<Opponent’s Turn> If your opponent has no strategy cards in play, your opponent cannot play strategy cards from their hand whose original rank equals the number of the zone this card is in. (For example, if this card is in zone 3, they cannot play strategy cards with an original rank of 3.)"
+		"description": "If there is a 「Godzilla Tower」 in your zones, this card gains +3,000 counter power.\n<Opponent’s Turn> If your opponent has no strategy cards in play, your opponent cannot play strategy cards from their hand whose original rank equals the number of the zone this card is in. (For example, if this card is in zone 3, they cannot play strategy cards with an original rank of 3.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_045.gd"
 	},
 	{
 		"id": "EBP05-049",
@@ -432,7 +472,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.TWENTY_THIRD_CENTURY],
 		"counter_power": 7000,
 		"invasion_icon": 2,
-		"description": "You may play this card from your hand with its rank reduced by 2 for each card with <《King Ghidorah》> in your discard pile that is not rank 23. (After being played, this card is rank 23.)\n<Awakening 6> This card gains +5,000 counter power. (Active if your monster card is in zone 6 or beyond.)"
+		"description": "You may play this card from your hand with its rank reduced by 2 for each card with <《King Ghidorah》> in your discard pile that is not rank 23. (After being played, this card is rank 23.)\n<Awakening 6> This card gains +5,000 counter power. (Active if your monster card is in zone 6 or beyond.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_049.gd"
 	},
 	{
 		"id": "EBP05-067",
@@ -442,6 +483,7 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.WHITE],
 		"traits": [CardEnums.CardTrait.MINUS_ZERO],
 		"invasion_icon": 2,
-		"description": "Advance your opponent's monster card to zone 8."
+		"description": "Advance your opponent's monster card to zone 8.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_067.gd"
 	}
 ]

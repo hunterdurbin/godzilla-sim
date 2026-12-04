@@ -323,6 +323,10 @@ func take_deck_top(player_id: int, count: int) -> Array[Dictionary]:
 	return mover.take_deck_top(player_id, count)
 
 
+func reveal_deck_top_add_to_hand(player_id: int, count: int, filter: Callable, prompt: String) -> Dictionary:
+	return await mover.reveal_deck_top_add_to_hand(player_id, count, filter, prompt)
+
+
 func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	mover.shuffle_cards_into_deck(player_id, cards)
 
@@ -493,6 +497,30 @@ func teleport_monster(player_id: int, target_zone: int) -> bool:
 
 func move_monster_as_countered(player_id: int) -> void:
 	monster_mover.move_monster_as_countered(player_id)
+
+
+func movable_zones(player_id: int, zone_indices: Array[int]) -> Array[int]:
+	## The zones among `zone_indices` whose top card may be moved to another
+	## zone — for move / swap prompts, so a card that "cannot be moved"
+	## (EBP05-044) is never offered. EffectQueries.can_zone_card_move.
+	var out: Array[int] = []
+	for zone_idx in zone_indices:
+		if queries.can_zone_card_move(player_id, zone_idx):
+			out.append(zone_idx)
+	return out
+
+
+func card_has_revenge(card: Dictionary) -> bool:
+	## "A battle card with <Revenge>" (EBP05-016): the card's script has a
+	## <Revenge> ability (on_revenge, 12.7).
+	return registry.has_trigger(card, "on_revenge")
+
+
+func zone_counter_power(player_id: int, zone_idx: int) -> int:
+	## The counter power of the battle card on top of a zone, with every
+	## modifier (0 for an empty zone) — "add the counter power of <card>"
+	## (EBP05-044). EffectQueries.get_effective_zone_cp.
+	return queries.get_effective_zone_cp(player_id, zone_idx)
 
 
 func get_threat_level_modifier(player_id: int) -> int:

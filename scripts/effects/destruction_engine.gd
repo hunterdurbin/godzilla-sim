@@ -279,10 +279,19 @@ func _destroy_zones_batch(target: PlayerState, zone_indices: Array[int]) -> Dict
 	## Returns {"results": every destroyed-or-replaced top card,
 	##          "destroyed": truly destroyed only}.
 	## Zones whose card can't be destroyed are skipped (and not reported).
+	## The targets are the top cards when the destroy starts: a card that
+	## lands in a later zone meanwhile (an on_destroy playing a copy,
+	## EBP05-034, resolves at once) is not one of them.
 	var results: Array[Dictionary] = []
 	var destroyed: Array[Dictionary] = []
+	var targets: Dictionary = {}
+	for zi in zone_indices:
+		if zi >= 0 and zi < 8:
+			targets[zi] = target.get_zone_top_card(zi).get("id", "")
 	for zi in zone_indices:
 		if zi < 0 or zi >= 8:
+			continue
+		if target.get_zone_top_card(zi).get("id", "") != targets[zi]:
 			continue
 		var outcome: Outcome = await _destroy_by_effect(target, zi)
 		if outcome.card.is_empty():
@@ -368,10 +377,13 @@ func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
 	## `card_data` may be a battle card (zone_idx 0-7) or a strategy card
 	## (zone_idx -1 since strategies don't sit in numbered zones).
 	var effect := get_effect(card_data)
-	if effect \
-			and _passes_can_be_destroyed_filter(card_data, target.player_id) \
-			and not effect.can_be_destroyed(_build_context(target.player_id, card_data)):
-		return false
+	if effect and _passes_can_be_destroyed_filter(card_data, target.player_id):
+		var ctx := _build_context(target.player_id, card_data)
+		# The destroying card, for protection worded by source type
+		# ("by your opponent's monster card effects", EBP05-040).
+		ctx.metadata["destroy_source_card"] = check_timing.active_card
+		if not effect.can_be_destroyed(ctx):
+			return false
 
 	var card_id: String = card_data.get("id", "")
 	var zone_idx: int = -1
@@ -429,6 +441,11 @@ func _destroy_by_effect(target: PlayerState, zone_idx: int) -> Outcome:
 	## hook (resolved on the spot).
 	var outcome := destroy(target, zone_idx, Cause.EFFECT)
 	if outcome.card.is_empty() or outcome.replaced or not has_trigger(outcome.card, "on_destroy"):
+		return outcome
+	# "When this card is <Destroy> by your opponent's effect" (EBP05-034):
+	# the destroying ability is the one resolving now.
+	if not TriggerFilters.passes_cause_gate(get_trigger_filter(outcome.card, "on_destroy"),
+			check_timing.active_player_id, target.player_id):
 		return outcome
 	var d_effect := get_effect(outcome.card)
 	check_timing.note_effect_resolving(target.player_id, outcome.card)

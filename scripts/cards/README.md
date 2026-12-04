@@ -19,7 +19,7 @@
 Cards are plain Dictionaries, never Resources. Template keys include `id`
 (base id, e.g. `EBP04-067`), `name`, `description`, `card_type`, `colors`,
 `rank`, `traits`, `counter_power` (battle), `threat_level` (monster),
-`invasion_icon`, `effect_script` (**`res://scripts/effects/…` —
+`invasion_icon`, `overlord` (monster, `true` for an <Overlord> card — read it via `CardUtils.is_overlord`, never a text grep), `effect_script` (**`res://scripts/effects/…` —
 path-frozen**), `*_by_printing` variants, and mode/printing metadata.
 In-game copies get per-copy instance ids (`EBP04-067_0_3`) — compare with
 `CardUtils.base_id(card)`.

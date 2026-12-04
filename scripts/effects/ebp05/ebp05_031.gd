@@ -1,0 +1,24 @@
+extends CardEffect
+
+## EBP05-031: Baby Godzilla - Battle Rank 2 (Blue)
+## You may play battle cards with <《Little Godzilla》> from your hand on top
+## of this card, ignoring their rank.
+##
+## Tested: Yes
+## Known issues: None
+## Edge cases: Only from the hand (the Play action or an effect playing it
+##   from the hand). The card stacks on top instead of overloading it.
+## Rules: Engine-enforced through hosts_play_on_top (RulesEngine skips the
+##   rank cost for this zone; EnterZone stacks the card).
+## Interactions: EBP05-033 Little Godzilla evolves into Godzilla Jr.
+## Implementation notes: No official EBP05 rulings yet. A Little Godzilla
+##   played into this zone always stacks (the "may" is playing it here at
+##   all): the overload alternative is not offered.
+
+
+func get_bot_tags() -> Array[String]:
+	return ["plays_other_cards"]
+
+
+func hosts_play_on_top(_ctx: EffectContext, card: Dictionary) -> bool:
+	return CardUtils.is_battle(card) and CardUtils.has_trait(card, CardEnums.CardTrait.LITTLE_GODZILLA)

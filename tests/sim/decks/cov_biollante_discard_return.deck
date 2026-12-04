@@ -1,0 +1,28 @@
+# Coverage opponent: EBP02-035 Biollante Plant Beast Form (<Enter>, with 2+
+# Biollante cards in its discard pile, returns the opponent's discard pile to
+# their deck). Pair with cov_ebp05_green.deck: EBP05-020 King Ghidorah(1965),
+# while it is the topmost monster, keeps that discard pile (only the deck is
+# shuffled). The "03 - Biollante" decklist (39 main-deck cards) filled to 50
+# with more Biollante monsters, Heat Rays and EBP01-063 Guardians Awaken.
+[monster deck]
+1 EBP02-024
+1 EBP02-025
+1 EBP02-027
+1 EBP02-029
+
+[main deck]
+3 EBP02-025
+4 EBP02-026
+3 EBP02-027
+4 EBP02-028
+3 EBP02-029
+4 EBP01-048
+4 EBP02-032
+4 EBP01-058
+4 EBP02-035
+4 ESD01-016
+4 EBP02-039
+4 EBP01-066
+1 EBP04-012
+2 EBP01-063
+2 EPR-004

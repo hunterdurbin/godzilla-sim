@@ -15,11 +15,12 @@ func _init(bot) -> void:
 
 
 func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: PlayerState, card: Dictionary = {}) -> int:
-	# Compute effective value of each zone's existing card (base CP + effect
-	# contributions), as of the bot's coming counter (RulesEngine.counter_numbers' view).
+	# What each zone's existing card adds to the counter (base CP + effect
+	# contributions, 0 if it cannot engage), as of the bot's coming counter
+	# (RulesEngine.counter_numbers' view).
 	var q: EffectQueries = _bot.effect_handler.queries
-	var cp_modifiers: Array = q.in_counter_view(player.player_id,
-			func() -> Array: return q.get_zone_cp_modifiers(player.player_id))
+	var counted: Array[int] = q.in_counter_view(player.player_id,
+			func() -> Array[int]: return q.get_counted_zone_cps(player.player_id))
 	var card_cp: int = card.get("counter_power", 0) if not card.is_empty() else 0
 
 	# Never overwrite a zone card with higher effective CP — would reduce net counter power
@@ -29,7 +30,7 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 		if zone_card.is_empty():
 			no_loss_zones.append(z)
 		else:
-			var effective_cp: int = zone_card.get("counter_power", 0) + cp_modifiers[z]
+			var effective_cp: int = counted[z]
 			if effective_cp <= card_cp:
 				no_loss_zones.append(z)
 	if not no_loss_zones.is_empty():
@@ -50,7 +51,7 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 				var existing := player.get_zone_top_card(z)
 				var existing_effective: int = 0
 				if not existing.is_empty():
-					existing_effective = existing.get("counter_power", 0) + cp_modifiers[z]
+					existing_effective = counted[z]
 				if card_cp - existing_effective >= 2000:
 					safe_zones.append(z)
 		if not safe_zones.is_empty():
@@ -79,6 +80,17 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 	var tags: Array[String] = []
 	if effect:
 		tags = effect.get_bot_tags()
+
+	# Zone counter-power bonus the card declares (CardEffect.get_bot_zone_cp_bonus,
+	# e.g. EBP05-044 Godzilla Tower's column bonuses): the zone where it gains
+	# most, empty zones first — unless zone 8 needs its proactive blocker (the
+	# rule below), which beats a bonus for a card that may never move.
+	if effect and _bot.config.consider_column_tags:
+		var bonus_zone := _best_zone_cp_bonus_zone(effect, valid_zones, player, opponent)
+		if bonus_zone >= 0:
+			var z8_defense: bool = _bot.config.use_zone_priority_table and opponent.monster_zone >= 5 \
+					and 7 in valid_zones and not player.zone_has_cards(7)
+			return 7 if z8_defense else bonus_zone
 
 	# Zone-dependent: prefer the card's preferred zones
 	if "zone_dependent" in tags and effect:
@@ -215,6 +227,29 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 		return valid_zones[randi() % valid_zones.size()]
 
 
+func _best_zone_cp_bonus_zone(effect: CardEffect, valid_zones: Array[int], player: PlayerState, opponent: PlayerState) -> int:
+	## The valid zone where the card's declared CP bonus is largest (an empty
+	## zone over an occupied one; ties keep valid_zones order), or -1 when it
+	## gains nothing anywhere. Read as of the bot's coming counter.
+	var q: EffectQueries = _bot.effect_handler.queries
+	var bonuses: Array = q.in_counter_view(player.player_id, func() -> Array:
+		var out: Array = []
+		for z in valid_zones:
+			out.append(effect.get_bot_zone_cp_bonus(player, opponent, z, _bot.effect_handler))
+		return out)
+	var best_zone: int = -1
+	var best_key: int = 0
+	for i in range(valid_zones.size()):
+		var bonus: int = bonuses[i]
+		if bonus <= 0:
+			continue
+		var key: int = bonus + (1000000 if not player.zone_has_cards(valid_zones[i]) else 0)
+		if key > best_key:
+			best_key = key
+			best_zone = valid_zones[i]
+	return best_zone
+
+
 func _get_zone_priority(monster_zone: int) -> Array[int]:
 	# Randomly pick one of the listed priority orders per monster zone.
 	# Brackets mean "any order" — those sub-arrays get shuffled.
@@ -349,10 +384,11 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 
 	# Priority 2: destroy the zone with highest total CP (card + adjacent cards)
 	# Adjacent CP acts as tiebreaker — maximizes value for effects that also hit neighbors
-	# The opponent's zone CP as of their coming counter (counter_numbers' view).
+	# The opponent's counted zone CP as of their coming counter
+	# (counter_numbers' view; a card that cannot engage adds 0).
 	var q: EffectQueries = _bot.effect_handler.queries
-	var cp_modifiers: Array = q.in_counter_view(opponent.player_id,
-			func() -> Array: return q.get_zone_cp_modifiers(opponent.player_id))
+	var counted: Array[int] = q.in_counter_view(opponent.player_id,
+			func() -> Array[int]: return q.get_counted_zone_cps(opponent.player_id))
 	var best_zone: int = valid_zones[0]
 	var best_cp: int = -1
 	var best_adj_cp: int = -1
@@ -362,7 +398,7 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 			continue
 		if max_rank > 0 and zone_card.get("rank", 0) > max_rank:
 			continue
-		var cp: int = zone_card.get("counter_power", 0) + cp_modifiers[z]
+		var cp: int = counted[z]
 		# Sum adjacent zones' CP as tiebreaker
 		var adj_cp: int = 0
 		for adj_z in CardEffect.get_adjacent_zones(z):
@@ -370,7 +406,7 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 			if not adj_card.is_empty():
 				if max_rank > 0 and adj_card.get("rank", 0) > max_rank:
 					continue
-				adj_cp += adj_card.get("counter_power", 0) + cp_modifiers[adj_z]
+				adj_cp += counted[adj_z]
 		if cp > best_cp or (cp == best_cp and adj_cp > best_adj_cp):
 			best_cp = cp
 			best_adj_cp = adj_cp
