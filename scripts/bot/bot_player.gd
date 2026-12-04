@@ -928,6 +928,10 @@ func find_invade_card_with_steps(player: PlayerState, steps: int, exclude: Array
 	return _invasion.find_invade_card_with_steps(player, steps, exclude)
 
 
+func is_preferred_invasion_cost(player: PlayerState, hand_idx: int) -> bool:
+	return _invasion.is_preferred_invasion_cost(player, hand_idx)
+
+
 func _on_confirmation_requested(_prompt: String, _setting: String) -> void:
 	if not is_bot_turn():
 		return

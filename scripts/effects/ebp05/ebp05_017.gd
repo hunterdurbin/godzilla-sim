@@ -23,6 +23,10 @@ func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState)
 	return opponent.has_rage() and owner.hand.any(_is_minus_zero_cost)
 
 
+func bot_prefers_invasion_cost(_owner: PlayerState, opponent: PlayerState, cost_card: Dictionary) -> bool:
+	return opponent.has_rage() and _is_minus_zero_cost(cost_card)
+
+
 func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
 	if not CardUtils.has_trait(ctx.owner.last_invasion_card, CardEnums.CardTrait.MINUS_ZERO):
 		return

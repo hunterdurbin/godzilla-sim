@@ -22,7 +22,7 @@ const HAND_CP_PREVIEW := true
 
 
 func get_bot_tags() -> Array[String]:
-	return ["boosts_cp", "heals_deck"]
+	return ["boosts_cp", "heals_deck", "wants_empty_hand"]
 
 
 func bot_can_fulfill_counter_power(owner: PlayerState, _opponent: PlayerState) -> bool:

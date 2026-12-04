@@ -110,6 +110,7 @@ func _search(bot: BotPlayer, gs: GameState) -> Array[Dictionary]:
 
 	var snap := KaijuRollout.determinize(KaijuRollout.snapshot(gs, bot.effect_handler), 1 - pid, config.kaiju_info_visibility)
 	var root := KaijuRollout.new(snap, pid, config, bot.playstyle)
+	var try_dump_line := _has_empty_hand_payoff(root.tm.effect_handler, root.state().players[pid])
 	if _debug:
 		var root_cands: Array = []
 		for c in _enumerate_candidates(root, pid, config):
@@ -201,6 +202,27 @@ func _search(bot: BotPlayer, gs: GameState) -> Array[Dictionary]:
 			next_beam.pop_back()["rollout"].release()
 		beam = next_beam
 
+	# Hand-dump line: an empty-hand payoff on our side (tag "wants_empty_hand",
+	# e.g. EBP05-005's counter-phase wipe, EBP05-030's +10,000) needs every
+	# card spent, which the beam cannot reach — the start-phase draw leaves
+	# 6+ cards against kaiju_max_depth. One greedy line plays the hand out;
+	# when it empties the hand it joins the opponent-reply pass (which plays
+	# our counter phase, triggers included) — never chosen on its analytic
+	# score, which cannot see a payoff such as EBP05-005's wipe (of our own
+	# non-《Godzilla》 cards too), unless it already won. Placed first in the
+	# pool so the live time budget cannot skip it. Own bound: at most hand
+	# size + 2 actions.
+	if use_opp_ply and try_dump_line and best_score < KaijuEvaluator.WIN_SCORE \
+			and not (use_time_budget and Time.get_ticks_msec() - start_ms > config.kaiju_time_budget_ms):
+		var dump_line: Dictionary = await _dump_hand_line(bot, snap, pid, phase)
+		expansions += dump_line.get("expansions", 0)
+		if dump_line.get("terminal", false):
+			if dump_line["score"] > best_score:
+				best_score = dump_line["score"]
+				best_steps = dump_line["steps"]
+		elif dump_line.has("steps"):
+			finalists.push_front(dump_line) # one extra slot beyond the cap
+
 	# Opponent-reply pass: revive the top finalists, play out our PASS + a
 	# greedy opponent turn (incl. their counter phase against us), and pick
 	# the line by post-reply score. Catches one-turn opponent CP spikes and
@@ -257,6 +279,72 @@ func _search(bot: BotPlayer, gs: GameState) -> Array[Dictionary]:
 		"predicted_hash": check_hash, "card_id": "", "sub_decisions": [],
 	})
 	return best_steps
+
+
+## True when a card of ours — monster, zone top or hand — pays off an empty
+## hand at our counter phase (bot tag "wants_empty_hand").
+func _has_empty_hand_payoff(handler: EffectHandler, player: PlayerState) -> bool:
+	var cards: Array[Dictionary] = [player.current_monster]
+	for zone_idx in range(8):
+		cards.append(player.get_zone_top_card(zone_idx))
+	cards.append_array(player.hand)
+	for card in cards:
+		if card.is_empty():
+			continue
+		var effect := handler.get_effect(card)
+		if effect and "wants_empty_hand" in effect.get_bot_tags():
+			return true
+	return false
+
+
+## Greedy line that spends the whole hand: at each step the first candidate
+## in dump order (invade first so later plays avoid the crush, then monster,
+## rage, strategies, battle cards best-first). Returns {} when the hand does
+## not empty, else a finalist entry {"steps", "score", "snap"} (or
+## "terminal": true when the line ends the game), plus "expansions" always.
+func _dump_hand_line(bot: BotPlayer, snap: Dictionary, pid: int, phase: String) -> Dictionary:
+	var config: BotConfig = bot.config
+	var rollout := KaijuRollout.new(snap, pid, config, bot.playstyle)
+	var steps: Array[Dictionary] = []
+	var expansions: int = 0
+	var cap: int = rollout.state().players[pid].hand.size() + 2
+	var alive := true
+	while alive and not rollout.state().players[pid].hand.is_empty() and steps.size() < cap:
+		var candidates := _enumerate_candidates(rollout, pid, config)
+		if candidates.is_empty():
+			break
+		var cand: Dictionary = candidates[0]
+		var best_rank: int = _dump_order(cand["action"])
+		for c in candidates:
+			if _dump_order(c["action"]) < best_rank:
+				cand = c
+				best_rank = _dump_order(c["action"])
+		alive = await rollout.apply(cand["action"], cand["params"])
+		expansions += 1
+		steps.append(_make_step(cand, rollout))
+	var result: Dictionary = {"expansions": expansions}
+	if not alive or rollout.state().players[pid].hand.is_empty():
+		result["steps"] = steps
+		result["score"] = _evaluator.evaluate(rollout, pid, phase)
+		if alive:
+			result["snap"] = rollout.capture()
+		else:
+			result["terminal"] = true
+	rollout.release()
+	return result
+
+
+func _dump_order(action: CardEnums.ActionType) -> int:
+	match action:
+		CardEnums.ActionType.INVADE:
+			return 0
+		CardEnums.ActionType.PLAY_MONSTER:
+			return 1
+		CardEnums.ActionType.GAIN_RAGE:
+			return 2
+		CardEnums.ActionType.PLAY_STRATEGY:
+			return 3
+	return 4
 
 
 func _line_has_invade(steps: Array[Dictionary]) -> bool:
@@ -410,14 +498,24 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 				func(idx: int) -> bool: return idx not in invade_excludes))
 		for steps_wanted in [2, 1]:
 			var best_idx: int = -1
+			# Best cost among those the invading monster's effect wants
+			# (e.g. a MINUS ZERO card for EBP05-015): its own candidate, so the
+			# search weighs the effect it fires against the classic cheapest cost.
+			var best_preferred: int = -1
 			for idx in invade_indices:
 				if mini(player.hand[idx].get("invasion_icon", 0), 2) != steps_wanted:
 					continue
 				if best_idx < 0 or _invade_cost_key(player.hand[idx], opponent, policy) \
 						< _invade_cost_key(player.hand[best_idx], opponent, policy):
 					best_idx = idx
+				if policy.is_preferred_invasion_cost(player, idx) and (best_preferred < 0 \
+						or _invade_cost_key(player.hand[idx], opponent, policy) \
+						< _invade_cost_key(player.hand[best_preferred], opponent, policy)):
+					best_preferred = idx
 			if best_idx >= 0:
 				out.append(_candidate(CardEnums.ActionType.INVADE, {"hand_index": best_idx}, player.hand[best_idx]))
+			if best_preferred >= 0 and best_preferred != best_idx:
+				out.append(_candidate(CardEnums.ActionType.INVADE, {"hand_index": best_preferred}, player.hand[best_preferred]))
 
 	return _dedupe_candidates(out)
 
