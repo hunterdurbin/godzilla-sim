@@ -4,6 +4,10 @@
 # while it is the topmost monster, keeps that discard pile (only the deck is
 # shuffled). The "03 - Biollante" decklist (39 main-deck cards) filled to 50
 # with more Biollante monsters, Heat Rays and EBP01-063 Guardians Awaken.
+# No EBP01-058 (its <Enter> shuffles its own discard pile back first, so
+# EBP02-035 met fewer than 2 Biollante cards there and EBP05-020 never
+# applied, hunterdurbin/godzilla-sim-issue-tracker#60): Evolution plays
+# EBP02-035 instead, and EBP02-024 copies are Biollante discard fodder.
 [monster deck]
 1 EBP02-024
 1 EBP02-025
@@ -18,11 +22,11 @@
 3 EBP02-029
 4 EBP01-048
 4 EBP02-032
-4 EBP01-058
+3 EBP02-024
 4 EBP02-035
 4 ESD01-016
 4 EBP02-039
 4 EBP01-066
-1 EBP04-012
+2 EBP04-012
 2 EBP01-063
 2 EPR-004
