@@ -1,0 +1,35 @@
+# Coverage deck: EBP05 red MINUS ZERO Godzilla, <Overlord> line.
+# Monster line Godzilla(2026) EBP05-001 -> -002 -> -003 -> EBP05-005
+# (<Overlord>, rank 4: hand-empty counter-phase sweep, Rage floor 3).
+# EBP05-006 Godzilla(2023) <Burst 2>s from rank II. Battle cards:
+# EBP05-023 Mothra Larva (rank reduction for red Godzilla/Rodan) with
+# EBP05-026 Rodan(1964) / -029 Godzilla(1964) (both "do not engage" without a
+# Mothra: the mix runs both branches), -024 Anguirus (watches Godzilla battle
+# plays: many Godzilla battle cards here), -025 Godzilla(1972) (mills <Step 2>
+# cards: -023, -067), -028, -030; EBP05-067 Operation Hachiman.
+# EBP01-079 Gravity Beam makes the opponent discard: EBP05-038 Fire Rodan
+# (cov_ebp05_blue.deck) plays itself when discarded that way.
+# EBP05-004 cannot sit under an <Overlord>: cov_ebp05_red_rank4.deck plays it.
+# Opponent: any; one that destroys or counters often makes -030's
+# replacement and -005's Rage floor matter (e.g. cov_ebp05_blue.deck).
+[monster deck]
+1 EBP05-001
+1 EBP05-002
+1 EBP05-003
+1 EBP05-005
+
+[main deck]
+3 EBP05-001
+3 EBP05-002
+3 EBP05-003
+4 EBP05-006
+4 EBP05-023
+4 EBP05-024
+4 EBP05-025
+4 EBP05-026
+4 EBP05-028
+3 EBP05-029
+4 EBP05-030
+4 ESD03-007
+3 EBP01-079
+3 EBP05-067
