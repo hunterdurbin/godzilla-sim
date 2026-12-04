@@ -725,6 +725,7 @@ STR_VALIDATE_COPY_LIMIT_FMT,Card %s has %d copies (max 4),カード %s が %d �
 STR_VALIDATE_MISSING_TRAIT_FMT,"%s [%s] missing required trait (%s)","%s [%s] に必要な特徴がありません (%s)"
 STR_VALIDATE_BELOW_MIN_RANK_FMT,"%s [%s] rank %d is below minimum %d","%s [%s] の等級 %d は最低 %d 未満です"
 STR_VALIDATE_STRATEGY_COUNT_FMT,Deck needs at least %d strategy cards (has %d),デッキには戦略カードが最低 %d 枚必要です (現在 %d 枚)
+STR_VALIDATE_OVERLORD_IN_MAIN_FMT,"%s (%s) is an Overlord: it can only be included in the monster deck","%s (%s) は【オーバーロード】です：怪獣デッキにのみ入れられます"
 STR_VALIDATE_NO_SHARED_TRAITS_FMT,"%s (rank %d) shares no traits with %s (rank %d)","%s (等級 %d) と %s (等級 %d) は共通の特徴がありません"
 STR_VALIDATE_MULTIPLE_OVERLORDS_FMT,"%d Overlord monster cards: no monster card can be played on top of an Overlord, so only one of them can ever be played","【オーバーロード】の怪獣カードが %d 枚あります：その上には怪獣カードを出現させられないため、出現できるのは1枚だけです"
 STR_VALIDATE_OVERLORD_BELOW_RANK_4_FMT,"%s (rank %d) is an Overlord: no monster card ranked above it can ever be played","%s (等級 %d) は【オーバーロード】です：それより上の等級の怪獣カードは出現させられません"

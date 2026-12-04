@@ -173,11 +173,11 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 	## alternate cost. A monster play never clears Burst state: the Burst
 	## card is discarded at the end phase wherever it is (12.5.2.1). Never
 	## prompts.
-	## Returns false, with nothing played and the card left in its area,
+	## Returns false, with nothing played and nothing taken out of an area,
 	## when no monster card may be played on top of the invading monster
-	## (`can_play_monster_on_top`: an <Overlord>). The Play action and the
-	## rank-up never get here then — RulesEngine offers neither — so this
-	## refuses effect plays (EBP03-074).
+	## (`can_play_monster_on_top`: an <Overlord>). The Play action checks
+	## first (its card is already out of the hand here) and the rank-up has
+	## no candidates then, so this refuses effect plays (EBP03-074).
 	var player := game_state.players[player_id]
 	if not can_play_monster_on_top(player):
 		return false

@@ -65,3 +65,21 @@ func test_an_overlord_below_rank_4_warns() -> void:
 	assert_array(warnings).contains_exactly(
 			[Loc.t(DeckValidator.WARN_OVERLORD_BELOW_RANK_4) % ["Low Overlord", 2]])
 	assert_str(warnings[0]).starts_with("Low Overlord (rank 2) is an Overlord")
+
+
+func test_an_overlord_in_the_main_deck_is_an_error() -> void:
+	# Card text: "This card can only be included in your monster deck."
+	var monsters := _monsters(["EBP05-001", "EBP05-002", "EBP05-003", "EBP05-004"])
+	var main := [{"card_number": "EBP05-005", "quantity": 1}]
+	var errors := DeckValidator.validate(monsters, main)
+	assert_array(errors).contains([Loc.t(DeckValidator.ERR_OVERLORD_IN_MAIN) % ["Godzilla(2026)", "EBP05-005"]])
+	assert_bool(DeckValidator.get_invalid_cards(monsters, main).has("EBP05-005")).is_true()
+
+
+func test_no_trait_warning_for_rank_ups_above_an_overlord() -> void:
+	# Rank 2 -> 3 and 3 -> 4 share no trait, but nothing can be played on
+	# the rank-2 Overlord anyway, so those gaps are moot.
+	var warnings := DeckValidator.warnings(
+			_monsters(["EBP05-001", LOW_OVERLORD, "EBP05-021", "EBP05-010"]), [])
+	assert_array(warnings).contains_exactly(
+			[Loc.t(DeckValidator.WARN_OVERLORD_BELOW_RANK_4) % ["Low Overlord", 2]])

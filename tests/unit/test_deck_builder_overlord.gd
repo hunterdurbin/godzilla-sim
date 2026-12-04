@@ -44,3 +44,12 @@ func test_other_monsters_have_no_overlord_outline() -> void:
 	assert_object(wrapper).is_not_null()
 	assert_object(wrapper.get_node_or_null("OverlordOutline")).is_null()
 	assert_str(wrapper.tooltip_text).is_empty()
+
+
+func test_an_invalid_overlord_keeps_its_tooltip() -> void:
+	# A second rank-4 card is a duplicate-rank error: both get the red border.
+	_builder._monster_entries.append({"card_number": "EBP05-019", "quantity": 1})
+	_builder._refresh_deck_display()
+	var wrapper := _wrapper_for("EBP05-019")
+	assert_object(wrapper).is_not_null()
+	assert_str(wrapper.tooltip_text).is_equal(tr("STR_DB_OVERLORD_TOOLTIP"))

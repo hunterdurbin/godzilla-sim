@@ -142,3 +142,26 @@ func test_an_effect_cannot_play_a_monster_card_on_top_of_an_overlord() -> void:
 	assert_array(state.players[0].monster_deck).contains_exactly([next])
 	assert_array(played).is_empty()
 	session["action_handler"].teardown()
+
+
+func test_a_play_action_onto_an_overlord_that_slips_past_validation_changes_nothing() -> void:
+	var same_rank := Cards.monster(2, 7000, [GODZILLA], "SAME-RANK")
+	var state := States.make_state({"p0": {"hand": [same_rank], "current_monster": _overlord(2)}})
+	var session := States.make_session(state)
+	var p0: PlayerState = state.players[0]
+
+	await session["action_handler"].execute(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": 0}, state)
+
+	assert_str(str(p0.current_monster.get("id"))).is_equal("OVERLORD")
+	assert_array(p0.hand).contains_exactly([same_rank])
+	assert_bool(p0.has_played_monster_this_turn).is_false()
+	assert_bool(p0.burst_monster.is_empty()).is_true()
+	assert_int(p0.rage).is_equal(0)
+	session["action_handler"].teardown()
+
+
+func test_the_bot_does_not_count_on_ebp03_074_on_top_of_an_overlord() -> void:
+	var player := PlayerState.new(0)
+	player.current_monster = _overlord(2)
+	var effect: CardEffect = load("res://scripts/effects/ebp03/ebp03_074.gd").new()
+	assert_bool(effect.bot_can_fulfill_on_enter(player, PlayerState.new(1))).is_false()
