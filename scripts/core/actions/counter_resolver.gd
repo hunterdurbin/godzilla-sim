@@ -100,7 +100,10 @@ func _rank_up_monster(state: GameState, opponent: PlayerState, winner_player_id:
 		# Rage carries over on counter rank-up — the start-phase reset on the
 		# countered player's next turn handles the decrease (and lets watchers
 		# like EBP04-089, which gate to "<Your Turn>", claim the markers).
-		enter_zone.play_monster(opponent.player_id, m, EnterZone.MonsterSource.MONSTER_DECK)
+		if not enter_zone.play_monster(opponent.player_id, m, EnterZone.MonsterSource.MONSTER_DECK):
+			# No monster card can be played on top (<Overlord>): 5.15.1.2.1.
+			state.game_over.emit(winner_player_id, "STR_LOG_REASON_COUNTER_VICTORY")
+			return
 		events.monster_countered.emit(opponent.player_id, old_monster, m)
 	else:
 		# Opponent loses - can't find valid rank-up monster

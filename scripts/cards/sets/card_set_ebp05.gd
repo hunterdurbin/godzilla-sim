@@ -56,6 +56,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 35000,
 		"invasion_icon": 1,
+		"overlord": true,
 		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\nAt the beginning of your counter phase, if you have 0 cards in your hand, <Destroy> all battle cards of each player that don't have <《Godzilla》>, and increase this card's <Rage> by 3.\n<Opponent’s Turn> <Dominate> This card's <Rage> cannot be reduced below 3. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
 	},
 	{
@@ -188,6 +189,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 38000,
 		"invasion_icon": 1,
+		"overlord": true,
 		"description": "<Overlord> (This card can only be included in your monster deck. No monster card can be played on top of this card.)\n<When Invading> You may place 3 cards with <《MINUS ZERO》> from your discard pile underneath this card. If you do, <Destroy> 3 of your opponent's battle cards, discard the top 3 cards of your deck, then play up to 3 battle cards with <《King Ghidorah》> from your discard pile."
 	},
 	{

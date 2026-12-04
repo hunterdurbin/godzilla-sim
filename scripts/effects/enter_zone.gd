@@ -86,6 +86,19 @@ static func is_rule_legal(q: EffectQueries, player: PlayerState, opponent: Playe
 	return zone_idx in rule_legal_zones(q, player, opponent, card, by_effect)
 
 
+static func can_play_monster_on_top(player: PlayerState) -> bool:
+	## Whether any monster card may be played on top of `player`'s invading
+	## monster (5.11.2) — the Play action (normal, Burst, alternate cost),
+	## an effect play and the counter rank-up alike. False while the topmost
+	## monster card is an <Overlord>: "No monster card can be played on top
+	## of this card." (EBP05-005, EBP05-019), at any rank. So a player whose
+	## topmost monster card is an Overlord can never rank up, and a
+	## successful counter against them wins the game (5.15.1.2.1).
+	## UNCONFIRMED: no official ruling covers Overlord yet; this reading is
+	## the decision in hunterdurbin/godzilla-sim-issue-tracker#52 row 3.
+	return not CardUtils.is_overlord(player.current_monster)
+
+
 func can_enter(player_id: int, card: Dictionary, zone_idx: int, by_effect: bool = true) -> bool:
 	## `is_rule_legal` for `player_id` on the live state.
 	return is_rule_legal(queries, game_state.players[player_id], game_state.players[1 - player_id],
@@ -143,7 +156,7 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	return true
 
 
-func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> void:
+func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bool:
 	## `card` becomes `player_id`'s new invading monster (5.11.2): every
 	## monster play — the Play action, an effect play from the monster deck
 	## and the counter rank-up (Q288: "You can no longer play a monster
@@ -160,7 +173,14 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> vo
 	## alternate cost. A monster play never clears Burst state: the Burst
 	## card is discarded at the end phase wherever it is (12.5.2.1). Never
 	## prompts.
+	## Returns false, with nothing played and nothing taken out of an area,
+	## when no monster card may be played on top of the invading monster
+	## (`can_play_monster_on_top`: an <Overlord>). The Play action checks
+	## first (its card is already out of the hand here) and the rank-up has
+	## no candidates then, so this refuses effect plays (EBP03-074).
 	var player := game_state.players[player_id]
+	if not can_play_monster_on_top(player):
+		return false
 	var old_monster: Dictionary = player.current_monster
 	if source == MonsterSource.MONSTER_DECK:
 		player.remove_from_monster_deck(card)
@@ -179,6 +199,7 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> vo
 	var discard_snapshot: Array = player.discard_pile.duplicate()
 	dispatcher.trigger_enter(player_id, card, source == MonsterSource.MONSTER_DECK)
 	dispatcher.trigger_monster_played(player_id, old_monster, card, discard_snapshot)
+	return true
 
 
 func _log_monster_play(player: PlayerState, card: Dictionary) -> void:

@@ -43,7 +43,12 @@ func play_monster(hand_index: int, state: GameState) -> void:
 	## The Play Monster action. It owns the once-per-turn flag, the +1 Rage,
 	## Burst detection and the alternate cost; EnterZone.play_monster does
 	## the play itself (hunterdurbin/godzilla-sim-issue-tracker#35 row 16).
+	## RulesEngine never offers it onto an <Overlord>; should one slip past
+	## validation, it is cancelled before anything changes.
 	var player := state.get_current_player()
+	if not EnterZone.can_play_monster_on_top(player):
+		events.play_cancelled.emit(player.player_id)
+		return
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
 	var old_monster: Dictionary = player.current_monster
 
@@ -76,4 +81,5 @@ func play_monster_from_effect(_state: GameState, player_id: int, monster_card: D
 	## consume the player's once-per-turn monster-play action.
 	## Used by strategy effects like EBP03-074 (A Journey of 130 Million Years).
 	## A Burst card it covers is still discarded at the end phase (12.5.2.1).
+	## Nothing is played on top of an <Overlord> (EnterZone.play_monster).
 	enter_zone.play_monster(player_id, monster_card, EnterZone.MonsterSource.MONSTER_DECK)

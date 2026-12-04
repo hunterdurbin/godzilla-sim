@@ -662,6 +662,7 @@ STR_DB_SORT_RANK,Sort: Rank,並び替え: ランク
 STR_DB_SORT_TYPE,Sort: Type,並び替え: タイプ
 STR_DB_POOL_COUNT_FMT,({N} cards),({N}枚)
 STR_DB_TO_MAIN,→Main,→メイン
+STR_DB_OVERLORD_TOOLTIP,"Overlord: no monster card can be played on top of this card, so you can never rank up from it. If it is countered, you lose.","【オーバーロード】：このカードの上に怪獣カードを出現させられないため、このカードから等級を上げられません。カウンターされると敗北します。"
 STR_DB_TO_MONSTER,→Mon,→怪獣
 STR_DB_HINT_ADD,Add,追加
 STR_DB_HINT_REMOVE,Remove,削除
@@ -724,7 +725,10 @@ STR_VALIDATE_COPY_LIMIT_FMT,Card %s has %d copies (max 4),カード %s が %d �
 STR_VALIDATE_MISSING_TRAIT_FMT,"%s [%s] missing required trait (%s)","%s [%s] に必要な特徴がありません (%s)"
 STR_VALIDATE_BELOW_MIN_RANK_FMT,"%s [%s] rank %d is below minimum %d","%s [%s] の等級 %d は最低 %d 未満です"
 STR_VALIDATE_STRATEGY_COUNT_FMT,Deck needs at least %d strategy cards (has %d),デッキには戦略カードが最低 %d 枚必要です (現在 %d 枚)
+STR_VALIDATE_OVERLORD_IN_MAIN_FMT,"%s (%s) is an Overlord: it can only be included in the monster deck","%s (%s) は【オーバーロード】です：怪獣デッキにのみ入れられます"
 STR_VALIDATE_NO_SHARED_TRAITS_FMT,"%s (rank %d) shares no traits with %s (rank %d)","%s (等級 %d) と %s (等級 %d) は共通の特徴がありません"
+STR_VALIDATE_MULTIPLE_OVERLORDS_FMT,"%d Overlord monster cards: no monster card can be played on top of an Overlord, so only one of them can ever be played","【オーバーロード】の怪獣カードが %d 枚あります：その上には怪獣カードを出現させられないため、出現できるのは1枚だけです"
+STR_VALIDATE_OVERLORD_BELOW_RANK_4_FMT,"%s (rank %d) is an Overlord: no monster card ranked above it can ever be played","%s (等級 %d) は【オーバーロード】です：それより上の等級の怪獣カードは出現させられません"
 STR_VALIDATE_RANK_FALLBACK_FMT,Rank %d,等級 %d
 STR_VALIDATE_OR_SEPARATOR," or ",または
 STR_VALIDATE_RESTRICTED_FMT,"%s is restricted (max %d copies, has %d)","%s は制限カードです (最大%d枚、現在 %d 枚)"
