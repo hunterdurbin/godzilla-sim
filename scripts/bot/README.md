@@ -39,11 +39,12 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
 - `bot_prefers_invasion_cost(owner, opponent, cost_card)` on the invading
   monster — the cost that makes its own effect fire (EBP05-015 / -017 / -019
   want a 《MINUS ZERO》 card). `BotInvasion.is_preferred_invasion_cost`;
-  HARD prefers it within the icon it picks, KAIJU adds it as an extra INVADE
+  HARD prefers it within the icon count it would pick anyway, KAIJU adds it as an extra INVADE
   candidate so the search weighs the effect against the cheapest cost.
 - `get_bot_zone_cp_bonus(owner, opponent, zone_idx, effect_handler)` — the
   counter power the card would gain in that zone (EBP05-044 Godzilla Tower's
-  column bonuses); `_pick_battle_zone` places it where that is largest.
+  column bonuses); `_pick_battle_zone` places it where that is largest
+  (gated on `consider_column_tags`; the proactive zone-8 blocker still wins).
 
 The `wants_empty_hand` tag (EBP05-005, -030) makes KAIJU try a hand-dump
 line (`kaiju/README.md`).

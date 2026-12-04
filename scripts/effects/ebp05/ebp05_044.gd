@@ -30,7 +30,7 @@ func can_be_moved(_ctx: EffectContext) -> bool:
 
 ## Placed now in `zone_idx`, as of the owner's coming counter (own turn):
 ## the bot plays it where this is largest — it can never move afterwards.
-func get_bot_zone_cp_bonus(_owner: PlayerState, opponent: PlayerState, zone_idx: int, effect_handler = null) -> int:
+func get_bot_zone_cp_bonus(_owner: PlayerState, opponent: PlayerState, zone_idx: int, effect_handler: EffectHandler = null) -> int:
 	return _column_bonus(opponent, zone_idx, true, effect_handler)
 
 
@@ -41,7 +41,7 @@ func get_counter_power_modifier(ctx: EffectContext) -> int:
 	return _column_bonus(ctx.opponent, zone_idx, ctx.is_own_turn(), ctx.effect_handler)
 
 
-func _column_bonus(opponent: PlayerState, zone_idx: int, own_turn: bool, effect_handler) -> int:
+func _column_bonus(opponent: PlayerState, zone_idx: int, own_turn: bool, effect_handler: EffectHandler) -> int:
 	var facing := get_opponent_column_zones(zone_idx)
 	var bonus: int = 0
 	if opponent.monster_zone - 1 in facing:

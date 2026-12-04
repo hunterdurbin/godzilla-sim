@@ -188,9 +188,9 @@ func _is_last_two_step_card(player: PlayerState, hand_idx: int) -> bool:
 
 
 func find_invade_card_with_steps(player: PlayerState, steps: int, exclude: Array = []) -> int:
-	## The first hand card with at least `steps` invasion icons — or, when the
-	## invading monster prefers a cost (is_preferred_invasion_cost), the first
-	## such card that qualifies.
+	## The first hand card with at least `steps` invasion icons — or, with the
+	## same icon count as that card, the first one the invading monster
+	## prefers as the cost (is_preferred_invasion_cost).
 	var block1 := _bot._is_invade1_cost_blocked(player)
 	var first: int = -1
 	for i in range(player.hand.size()):
@@ -202,10 +202,15 @@ func find_invade_card_with_steps(player: PlayerState, steps: int, exclude: Array
 		if block1 and icon == 1:
 			continue
 		if icon >= steps:
-			if is_preferred_invasion_cost(player, i):
-				return i
-			if first < 0:
-				first = i
+			first = i
+			break
+	if first < 0 or is_preferred_invasion_cost(player, first):
+		return first
+	var first_icon: int = player.hand[first].get("invasion_icon", 0)
+	for i in range(first + 1, player.hand.size()):
+		if i not in exclude and player.hand[i].get("invasion_icon", 0) == first_icon \
+				and is_preferred_invasion_cost(player, i):
+			return i
 	return first
 
 

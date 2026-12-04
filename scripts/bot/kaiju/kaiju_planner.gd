@@ -206,20 +206,22 @@ func _search(bot: BotPlayer, gs: GameState) -> Array[Dictionary]:
 	# e.g. EBP05-005's counter-phase wipe, EBP05-030's +10,000) needs every
 	# card spent, which the beam cannot reach — the start-phase draw leaves
 	# 6+ cards against kaiju_max_depth. One greedy line plays the hand out;
-	# when it empties the hand it competes analytically and joins the
-	# opponent-reply pass (which plays our counter phase, triggers included).
-	# Own bound: at most hand size + 2 actions.
-	var dump_line: Dictionary = {}
-	if try_dump_line and best_score < KaijuEvaluator.WIN_SCORE \
+	# when it empties the hand it joins the opponent-reply pass (which plays
+	# our counter phase, triggers included) — never chosen on its analytic
+	# score, which cannot see a payoff such as EBP05-005's wipe (of our own
+	# non-《Godzilla》 cards too), unless it already won. Placed first in the
+	# pool so the live time budget cannot skip it. Own bound: at most hand
+	# size + 2 actions.
+	if use_opp_ply and try_dump_line and best_score < KaijuEvaluator.WIN_SCORE \
 			and not (use_time_budget and Time.get_ticks_msec() - start_ms > config.kaiju_time_budget_ms):
-		dump_line = await _dump_hand_line(bot, snap, pid, phase)
+		var dump_line: Dictionary = await _dump_hand_line(bot, snap, pid, phase)
 		expansions += dump_line.get("expansions", 0)
-		if dump_line.has("steps"):
+		if dump_line.get("terminal", false):
 			if dump_line["score"] > best_score:
 				best_score = dump_line["score"]
 				best_steps = dump_line["steps"]
-			if use_opp_ply and not dump_line.get("terminal", false):
-				finalists.append(dump_line) # one extra slot beyond the cap
+		elif dump_line.has("steps"):
+			finalists.push_front(dump_line) # one extra slot beyond the cap
 
 	# Opponent-reply pass: revive the top finalists, play out our PASS + a
 	# greedy opponent turn (incl. their counter phase against us), and pick

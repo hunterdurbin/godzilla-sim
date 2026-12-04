@@ -71,6 +71,16 @@ func test_invade_2_icon_still_beats_preferred_invade_1() -> void:
 	assert_int(bot._find_best_invade_card(_me(bot))).is_equal(1)
 
 
+func test_one_step_request_keeps_the_icon_of_the_first_match() -> void:
+	# A preferred invade-2 cost must not answer a 1-step request: the
+	# callers (zone 6 -> 7, combo max zone, rage guard) size it by icon.
+	var bot := _make_bot(
+		{"current_monster": Real.instance(KG_017), "monster_zone": 2,
+			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_2)]},
+		{"monster_zone": 2, "rage": 2})
+	assert_int(bot.find_invade_card_with_steps(_me(bot), 1)).is_equal(0)
+
+
 func test_plain_monster_keeps_first_card() -> void:
 	var bot := _make_bot(
 		{"monster_zone": 2, "hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]},
@@ -232,3 +242,25 @@ func test_dump_line_gives_up_when_the_hand_cannot_empty() -> void:
 	var line: Dictionary = await planner._dump_hand_line(bot, KaijuRollout.snapshot(state), 1, "mid")
 	assert_bool(line.has("steps")).is_false()
 	assert_int(line["expansions"]).is_greater(0)
+
+
+func test_picker_keeps_zone_8_blocker_over_tower_bonus() -> void:
+	# Opponent monster in zone 5: the proactive zone-8 defense wins.
+	var bot := _make_bot({"monster_zone": 4},
+		{"monster_zone": 5, "zone_cards": {5: Cards.battle(5, 9000, "BIG")}})
+	var valid: Array[int] = [0, 1, 2, 6, 7]
+	assert_int(bot._pick_battle_zone(valid, _me(bot), _opp(bot), Real.instance(TOWER))).is_equal(7)
+
+
+func test_easy_bot_ignores_tower_bonus() -> void:
+	# EASY skips column heuristics (consider_column_tags = false): the Tower
+	# lands wherever a plain card would, same RNG draw for draw.
+	var bot := _make_bot({"monster_zone": 4},
+		{"monster_zone": 3, "zone_cards": {5: Cards.battle(5, 9000, "BIG")}})
+	bot.config = BotConfig.easy()
+	var valid: Array[int] = [0, 1, 2, 6, 7]
+	seed(4242)
+	var plain := bot._pick_battle_zone(valid, _me(bot), _opp(bot), Cards.battle(4, 0, "PLAIN"))
+	seed(4242)
+	var tower := bot._pick_battle_zone(valid, _me(bot), _opp(bot), Real.instance(TOWER))
+	assert_int(tower).is_equal(plain)

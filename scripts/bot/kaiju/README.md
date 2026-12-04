@@ -143,9 +143,11 @@ start-phase draw leaves 6+ cards against `kaiju_max_depth`. After the beam,
 `_dump_hand_line` plays one greedy line from the root (each step the first
 candidate in dump order: invade, monster, rage, strategy, battle cards
 best-first; at most hand size + 2 actions). When it empties the hand it
-competes analytically and joins the opponent-reply pass as an extra
-finalist — that pass plays our counter phase for real, so the wipe's value
-(and its cost: our own non-《Godzilla》 cards go too) is scored, not guessed.
+joins the opponent-reply pass as an extra finalist (first in the pool, so
+the live time budget cannot skip it; only with `kaiju_opponent_ply`) — that
+pass plays our counter phase for real, so the wipe's value (and its cost:
+our own non-《Godzilla》 cards go too) is scored, not guessed. Its analytic
+score alone never picks it, unless the line already won.
 
 ## Debugging
 

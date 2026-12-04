@@ -83,11 +83,14 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 
 	# Zone counter-power bonus the card declares (CardEffect.get_bot_zone_cp_bonus,
 	# e.g. EBP05-044 Godzilla Tower's column bonuses): the zone where it gains
-	# most, empty zones first.
-	if effect:
+	# most, empty zones first — unless zone 8 needs its proactive blocker (the
+	# rule below), which beats a bonus for a card that may never move.
+	if effect and _bot.config.consider_column_tags:
 		var bonus_zone := _best_zone_cp_bonus_zone(effect, valid_zones, player, opponent)
 		if bonus_zone >= 0:
-			return bonus_zone
+			var z8_defense: bool = _bot.config.use_zone_priority_table and opponent.monster_zone >= 5 \
+					and 7 in valid_zones and not player.zone_has_cards(7)
+			return 7 if z8_defense else bonus_zone
 
 	# Zone-dependent: prefer the card's preferred zones
 	if "zone_dependent" in tags and effect:
