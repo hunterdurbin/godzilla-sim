@@ -76,4 +76,5 @@ func play_monster_from_effect(_state: GameState, player_id: int, monster_card: D
 	## consume the player's once-per-turn monster-play action.
 	## Used by strategy effects like EBP03-074 (A Journey of 130 Million Years).
 	## A Burst card it covers is still discarded at the end phase (12.5.2.1).
+	## Nothing is played on top of an <Overlord> (EnterZone.play_monster).
 	enter_zone.play_monster(player_id, monster_card, EnterZone.MonsterSource.MONSTER_DECK)

@@ -19,6 +19,8 @@ const ERR_STRATEGY_COUNT := "STR_VALIDATE_STRATEGY_COUNT_FMT"
 
 # --- Warning message translation keys ---
 const WARN_NO_SHARED_TRAITS := "STR_VALIDATE_NO_SHARED_TRAITS_FMT"
+const WARN_MULTIPLE_OVERLORDS := "STR_VALIDATE_MULTIPLE_OVERLORDS_FMT"
+const WARN_OVERLORD_BELOW_RANK_4 := "STR_VALIDATE_OVERLORD_BELOW_RANK_4_FMT"
 
 
 static func validate(monster_entries: Array, main_entries: Array, printing := "en") -> Array[String]:
@@ -216,12 +218,25 @@ static func warnings(monster_entries: Array, main_entries: Array) -> Array[Strin
 	var _unused := main_entries # main_entries reserved for future warning checks
 	var result: Array[String] = []
 
+	# <Overlord> (hunterdurbin/godzilla-sim-issue-tracker#52 row 7): legal,
+	# but no monster card can be played on top of one, so a second Overlord,
+	# or any monster card ranked above an Overlord, can never be played. The
+	# Overlord itself fills its rank's slot like any monster card (row 4), so
+	# `validate` is unchanged.
+	var overlord_count := 0
 	var rank_cards: Dictionary = {}
 	for entry in monster_entries:
 		var template: Dictionary = CardData.CARD_TEMPLATES.get(entry["card_number"], {})
 		if template.is_empty():
 			continue
 		rank_cards[template.get("rank", 0)] = template
+		if CardUtils.is_overlord(template):
+			overlord_count += entry["quantity"]
+			if template.get("rank", 0) < 4:
+				result.append(Loc.t(WARN_OVERLORD_BELOW_RANK_4) % [
+					template.get("name", entry["card_number"]), template.get("rank", 0)])
+	if overlord_count >= 2:
+		result.append(Loc.t(WARN_MULTIPLE_OVERLORDS) % overlord_count)
 
 	for r in [1, 2, 3]:
 		if r not in rank_cards or (r + 1) not in rank_cards:

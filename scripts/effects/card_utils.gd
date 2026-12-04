@@ -46,6 +46,11 @@ static func is_monster(card: Dictionary) -> bool:
 	return card.get("card_type") == CardEnums.CardType.MONSTER
 
 
+static func is_overlord(card: Dictionary) -> bool:
+	## <Overlord> (GLOSSARY): the card template's `overlord` flag.
+	return card.get("overlord", false)
+
+
 static func rank_at_least(card: Dictionary, rank: int) -> bool:
 	return card.get("rank", 0) >= rank
 

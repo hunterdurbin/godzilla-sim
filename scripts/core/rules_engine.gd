@@ -178,13 +178,16 @@ func get_monster_cards_for_rage(player: PlayerState) -> Array[int]:
 func get_playable_monsters(player: PlayerState) -> Array[int]:
 	## Returns hand indices of monster cards that can be played onto the invading monster.
 	## Includes Burst monsters: a card with Burst N can be played when current monster is rank N.
-	## Limited to 1 monster play per turn (including burst).
+	## Limited to 1 monster play per turn (including burst). None while the
+	## topmost monster card is an <Overlord> (EnterZone.can_play_monster_on_top).
 	var indices: Array[int] = []
 	var cur_rank: int = player.current_monster.get("rank", 0)
 	var cur_traits: Array = player.current_monster.get("traits", [])
 
 	if player.has_played_monster_this_turn:
 		return indices
+	if not EnterZone.can_play_monster_on_top(player):
+		return indices  # <Overlord> topmost: no normal, Burst or alternate-cost play
 
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
@@ -290,11 +293,14 @@ static func _effect_terms(q: EffectQueries, counterer_id: int, defender_id: int,
 ## next rank with a shared trait, or a monster whose can_play_as_monster()
 ## alternate cost bridges the traits (e.g. EBP04-033/034 "play on top of
 ## Monster X" — their [Kaizer Ghidorah] trait does not overlap [Monster X]).
-## Empty means the counter wins the game (5.15.1.2.1).
+## None while the topmost monster card is an <Overlord>
+## (EnterZone.can_play_monster_on_top). Empty means the counter wins the game (5.15.1.2.1).
 func get_rank_up_candidates(player: PlayerState) -> Array[int]:
+	var valid_indices: Array[int] = []
+	if not EnterZone.can_play_monster_on_top(player):
+		return valid_indices  # <Overlord> topmost: never ranks up, at any rank
 	var next_rank: int = player.current_monster.get("rank", 1) + 1
 	var cur_traits: Array = player.current_monster.get("traits", [])
-	var valid_indices: Array[int] = []
 	for i in range(player.monster_deck.size()):
 		var m: Dictionary = player.monster_deck[i]
 		if m.get("rank") != next_rank:

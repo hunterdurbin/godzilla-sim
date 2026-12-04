@@ -1350,8 +1350,29 @@ func _create_card_wrapper(card_data: Dictionary, is_pool: bool, deck_qty: int = 
 		border_style.set_corner_radius_all(3)
 		border.add_theme_stylebox_override("panel", border_style)
 		wrapper.add_child(border)
+	elif not is_pool and _showing_monster_tab and CardUtils.is_overlord(card_data):
+		_add_overlord_outline(wrapper)
 
 	return wrapper
+
+
+func _add_overlord_outline(wrapper: Control) -> void:
+	## <Overlord> in the monster-deck list
+	## (hunterdurbin/godzilla-sim-issue-tracker#52 row 8): a gold outline and
+	## a tooltip saying nothing can be played on top of it. An invalid card's
+	## red outline takes precedence.
+	var outline := Panel.new()
+	outline.name = "OverlordOutline"
+	outline.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var outline_style := StyleBoxFlat.new()
+	outline_style.bg_color = Color.TRANSPARENT
+	outline_style.border_color = Color(1.0, 0.78, 0.2, 0.95)
+	outline_style.set_border_width_all(3)
+	outline_style.set_corner_radius_all(3)
+	outline.add_theme_stylebox_override("panel", outline_style)
+	wrapper.add_child(outline)
+	wrapper.tooltip_text = tr("STR_DB_OVERLORD_TOOLTIP")
 
 
 func _create_badge(text: String) -> Label:
