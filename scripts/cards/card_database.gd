@@ -8,6 +8,7 @@ const _SET_SCRIPTS: Array = [
 	preload("sets/card_set_ebp02.gd"),
 	preload("sets/card_set_ebp03.gd"),
 	preload("sets/card_set_ebp04.gd"),
+	preload("sets/card_set_ebp05.gd"),
 	preload("sets/card_set_epr.gd"),
 	preload("sets/card_set_esd01.gd"),
 	preload("sets/card_set_esd02.gd"),

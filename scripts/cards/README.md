@@ -31,7 +31,8 @@ picks etc.) — re-map to the canonical dict by id, don't trust field types.
 
 1. Add the template dict to the right `sets/card_set_<set>.gd` (new set →
    new file + add it to `_SET_SCRIPTS` in `card_database.gd` and
-   `CARD_SET_FILES` in `translations/generate_card_csv.py`).
+   `CARD_SET_FILES` in `translations/generate_card_csv.py`, and its prefix
+   to `CARD_ART_SETS` in `scenes/menus/options.gd` for custom-art folders).
 2. New trait? Append it to `CardTrait` in `card_enums.gd` (at the END — keeps
    existing enum ints stable), add its `trait_to_key()` case, and add the
    `STR_TRAIT_*` row to `translations/strings.csv`.

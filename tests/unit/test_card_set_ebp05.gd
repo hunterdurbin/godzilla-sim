@@ -1,0 +1,63 @@
+extends GdUnitTestSuite
+
+## EBP05 card data (hunterdurbin/godzilla-sim-issue-tracker#53): the cards
+## revealed on api.godzillatcg.com load as templates with their printed stats.
+## Later reveals append to REVEALED.
+
+const REVEALED := [
+	"EBP05-001", "EBP05-002", "EBP05-003", "EBP05-004", "EBP05-005",
+	"EBP05-006", "EBP05-007", "EBP05-008", "EBP05-009", "EBP05-010",
+	"EBP05-011", "EBP05-012", "EBP05-014", "EBP05-015", "EBP05-016",
+	"EBP05-017", "EBP05-019", "EBP05-020", "EBP05-021", "EBP05-023",
+	"EBP05-024", "EBP05-025", "EBP05-026", "EBP05-028", "EBP05-029",
+	"EBP05-030", "EBP05-031", "EBP05-032", "EBP05-033", "EBP05-034",
+	"EBP05-037", "EBP05-038", "EBP05-039", "EBP05-040", "EBP05-041",
+	"EBP05-042", "EBP05-044", "EBP05-045", "EBP05-049", "EBP05-067",
+]
+
+
+func test_every_revealed_card_is_a_template() -> void:
+	for id: String in REVEALED:
+		assert_bool(CardData.CARD_TEMPLATES.has(id)) \
+			.override_failure_message("%s missing from CARD_TEMPLATES" % id).is_true()
+
+
+func test_monster_stats() -> void:
+	var card: Dictionary = CardData.CARD_TEMPLATES["EBP05-005"]
+	assert_int(card["card_type"]).is_equal(CardEnums.CardType.MONSTER)
+	assert_int(card["rank"]).is_equal(4)
+	assert_int(card["threat_level"]).is_equal(35000)
+	assert_array(card["colors"]).contains_exactly([CardEnums.CardColor.RED])
+	assert_array(card["traits"]).contains_exactly(
+		[CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO])
+
+
+func test_battle_stats() -> void:
+	var card: Dictionary = CardData.CARD_TEMPLATES["EBP05-049"]
+	assert_int(card["card_type"]).is_equal(CardEnums.CardType.BATTLE)
+	assert_int(card["rank"]).is_equal(23)
+	assert_int(card["counter_power"]).is_equal(7000)
+	assert_int(card["invasion_icon"]).is_equal(2)
+	assert_array(card["traits"]).contains_exactly(
+		[CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.TWENTY_THIRD_CENTURY])
+
+
+func test_strategy_stats() -> void:
+	var card: Dictionary = CardData.CARD_TEMPLATES["EBP05-067"]
+	assert_int(card["card_type"]).is_equal(CardEnums.CardType.STRATEGY)
+	assert_int(card["rank"]).is_equal(8)
+	assert_array(card["colors"]).contains_exactly([CardEnums.CardColor.WHITE])
+	assert_array(card["traits"]).contains_exactly([CardEnums.CardTrait.MINUS_ZERO])
+
+
+func test_little_godzilla_evolves_into_godzilla_jr() -> void:
+	var card: Dictionary = CardData.CARD_TEMPLATES["EBP05-033"]
+	assert_int(card["evolution_rank"]).is_equal(7)
+	assert_int(card["evolution_trait"]).is_equal(CardEnums.CardTrait.GODZILLA_JR)
+
+
+func test_ebp05_is_unrestricted_only() -> void:
+	for mode: String in ["rumble_west", "rumble_east", "bulkzilla"]:
+		assert_bool(GameModeValidator.is_card_valid_for_mode("EBP05-001", mode)) \
+			.override_failure_message("EBP05 legal in %s before release" % mode).is_false()
+	assert_bool(GameModeValidator.is_card_valid_for_mode("EBP05-001", "unrestricted")).is_true()
