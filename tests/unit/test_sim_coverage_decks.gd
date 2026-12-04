@@ -1,19 +1,28 @@
 extends GdUnitTestSuite
 
-## The committed sim coverage decks (tests/sim/decks/cov_ebp05_*.deck,
-## hunterdurbin/godzilla-sim-issue-tracker#58) are legal decks: DeckValidator
-## finds no errors and no warnings. An illegal deck would still load in the
-## sim runner, so its coverage would prove rules on games no player can play.
+## The committed sim coverage decks (tests/sim/decks/cov_*.deck; the
+## cov_ebp05_* set is hunterdurbin/godzilla-sim-issue-tracker#58), bar
+## NOT_LEGAL, are legal decks: DeckValidator finds no errors and no
+## warnings. An illegal deck would still load in the sim runner, so its
+## coverage would prove rules on games no player can play.
 
 const DecklistManagerScript := preload("res://scripts/cards/decklist_manager.gd")
 const DECK_DIR := "res://tests/sim/decks/"
-const PREFIX := "cov_ebp05_"
+## Coverage decks committed before this check that are not legal decks
+## (copy limit, colour, main-deck size or Step-2 limit errors). New ones
+## must be legal: fix one of these and drop it from the list.
+const NOT_LEGAL: Array[String] = [
+	"cov_deck_top.deck",
+	"cov_godzilla_1993.deck",
+	"cov_godzilla_counter.deck",
+	"cov_sanda_fest.deck",
+]
 
 
 func _coverage_decks() -> Array[String]:
 	var paths: Array[String] = []
-	for file in DirAccess.get_files_at(DECK_DIR):
-		if file.begins_with(PREFIX) and file.ends_with(".deck"):
+	for file: String in DirAccess.get_files_at(DECK_DIR):
+		if file.begins_with("cov_") and file.ends_with(".deck") and file not in NOT_LEGAL:
 			paths.append(DECK_DIR + file)
 	return paths
 
@@ -22,24 +31,22 @@ func _parse(path: String) -> Dictionary:
 	return DecklistManagerScript.parse_decklist_text(FileAccess.get_file_as_string(path))
 
 
-func test_the_ebp05_coverage_decks_exist() -> void:
+func test_the_ebp05_coverage_decks_are_found() -> void:
 	# red (Overlord), red rank 4, blue Heisei, blue Destoroyah, green
-	assert_int(_coverage_decks().size()).is_equal(5)
+	var ebp05: Array[String] = _coverage_decks().filter(
+			func(path: String) -> bool: return path.get_file().begins_with("cov_ebp05_"))
+	assert_int(ebp05.size()).is_greater_equal(5)
 
 
-func test_every_ebp05_coverage_deck_is_legal() -> void:
-	for path in _coverage_decks():
+func test_every_coverage_deck_is_legal() -> void:
+	for path: String in _coverage_decks():
 		var deck := _parse(path)
-		assert_array(DeckValidator.validate(deck["monster"], deck["main"])) \
-				.override_failure_message("%s: %s" % [path,
-					DeckValidator.validate(deck["monster"], deck["main"])]) \
-				.is_empty()
+		var errors := DeckValidator.validate(deck["monster"], deck["main"])
+		assert_array(errors).override_failure_message("%s: %s" % [path, errors]).is_empty()
 
 
-func test_no_ebp05_coverage_deck_has_a_validator_warning() -> void:
-	for path in _coverage_decks():
+func test_no_coverage_deck_has_a_validator_warning() -> void:
+	for path: String in _coverage_decks():
 		var deck := _parse(path)
-		assert_array(DeckValidator.warnings(deck["monster"], deck["main"])) \
-				.override_failure_message("%s: %s" % [path,
-					DeckValidator.warnings(deck["monster"], deck["main"])]) \
-				.is_empty()
+		var warnings := DeckValidator.warnings(deck["monster"], deck["main"])
+		assert_array(warnings).override_failure_message("%s: %s" % [path, warnings]).is_empty()

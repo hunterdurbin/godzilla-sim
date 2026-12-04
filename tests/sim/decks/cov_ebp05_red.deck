@@ -8,7 +8,7 @@
 # plays: many Godzilla battle cards here), -025 Godzilla(1972) (mills <Step 2>
 # cards: -023, -067), -028, -030; EBP05-067 Operation Hachiman.
 # EBP01-079 Gravity Beam makes the opponent discard: EBP05-038 Fire Rodan
-# (cov_ebp05_blue.deck) replays itself from that.
+# (cov_ebp05_blue.deck) plays itself when discarded that way.
 # EBP05-004 cannot sit under an <Overlord>: cov_ebp05_red_rank4.deck plays it.
 # Opponent: any; one that destroys or counters often makes -030's
 # replacement and -005's Rage floor matter (e.g. cov_ebp05_blue.deck).

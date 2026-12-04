@@ -8,12 +8,13 @@
 # EBP05-014/-015 (rank 2) and -016/-017 (rank 3) are played from hand and
 # are the MINUS ZERO discards -015/-017/-019 want; <Revenge> cards (EBP05-042
 # KIDS, Dorat, Cretaceous King Ghidorah, Gigan(1972)) feed -016. Battle
-# cards: EBP05-041 MOTHER, -044 Godzilla Tower (cannot be moved), -045
+# cards: EBP05-041 MOTHER, -044 Godzilla Tower (column counter power; its
+# "cannot be moved" meets no mover in the paired decks: unexercised), -045
 # Gigan(1972) (strategy lock), -049 Mecha-King Ghidorah (cheaper per King
 # Ghidorah card in the discard pile); EBP05-067 Operation Hachiman.
 # Opponent: EBP05-020 needs one whose battle cards return the discard pile
-# to the deck (EBP02-035 Biollante Plant Beast Form, e.g. "03 - Biollante");
-# -045 needs one holding strategy cards (cov_ebp05_blue_destoroyah.deck).
+# to the deck (EBP02-035: cov_biollante_discard_return.deck); -045 needs one
+# holding strategy cards (cov_ebp05_blue_destoroyah.deck).
 [monster deck]
 1 EBP02-047
 1 EBP05-020
