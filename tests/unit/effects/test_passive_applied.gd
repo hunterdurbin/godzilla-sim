@@ -160,6 +160,24 @@ func test_play_action_notes_a_self_rank_modifier() -> void:
 	assert_array(seen).contains_exactly(["p0 EBP05-049 play_rank"])
 
 
+func test_play_action_notes_no_modifier_the_printed_rank_did_not_need() -> void:
+	# The red Godzilla is rank 5 and the opponent's monster is in zone 6:
+	# EBP05-023's -1 decided nothing.
+	var red_gz := Cards.battle(5, 5000, "RED-GZ", [CardEnums.CardTrait.GODZILLA])
+	var state := States.make_state({
+		"p0": {"zone_cards": {1: Real.instance("EBP05-023")}, "hand": [red_gz]},
+		"p1": {"monster_zone": 6},
+	})
+	var session := States.make_session(state)
+	var seen := _watch(session["events"])
+
+	await session["action_handler"].execute(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 3}, state)
+
+	assert_dict(state.players[0].get_zone_top_card(3)).is_same(red_gz)
+	assert_array(seen).is_empty()
+
+
 func test_play_action_without_modifiers_notes_nothing() -> void:
 	var state := States.make_state({"p0": {"hand": [Cards.battle(1, 1000, "PLAIN")]}, "p1": {"monster_zone": 4}})
 	var session := States.make_session(state)
@@ -308,17 +326,20 @@ func test_strategy_lock_on_an_effect_play_notes_the_locking_card() -> void:
 
 func test_strategy_lock_at_the_action_prompt_notes_each_locked_card() -> void:
 	# P1's main phase: R3 is locked by Gigan in zone 3 (it would otherwise be
-	# playable), R2 is not locked, R7 is out of rank anyway.
+	# playable), R2 is not locked, R7 is out of rank anyway. Once per phase:
+	# the prompt after another action does not note it again.
 	var state := States.make_state({"current_player_id": 1,
 		"p0": {"zone_cards": {2: Real.instance("EBP05-045")}},
 		"p1": {"monster_zone": 5, "hand": [Cards.strategy(3, "R3"), Cards.strategy(2, "R2"),
-			Cards.strategy(7, "R7")]}})
+			Cards.strategy(7, "R7"), Cards.battle(1, 1000, "B")]}})
 	state.current_sub_phase = 1  # Player Actions: resuming prompts the action
 	var tm := States.make_turn_manager(state)
 	var seen := _watch(tm.events)
 
 	await tm.resume_game()
+	await tm.submit_action(CardEnums.ActionType.PLAY_BATTLE, {"hand_index": 3, "zone_index": 2})
 
+	assert_str(str(state.players[1].get_zone_top_card(2).get("id"))).is_equal("B")
 	assert_array(seen).contains_exactly(["p0 EBP05-045 strategy_lock"])
 	tm.teardown()
 
@@ -339,9 +360,15 @@ func test_blocked_discard_return_notes_the_preventing_card() -> void:
 	assert_array(seen).contains_exactly(["p0 EBP05-020 discard_return_block"])
 
 
-func test_every_kind_emitted_is_a_declared_kind() -> void:
-	# The sim seeds [SimEvents] passive_kind:<kind> from PASSIVE_KINDS.
-	for kind in ["counter_power", "threat", "cannot_engage", "play_rank", "hosts_play_on_top",
-			"destroy_protection", "destroy_replacement", "rage_floor", "advance_block",
-			"cannot_move", "strategy_lock", "discard_return_block"]:
-		assert_bool(kind in GameEvents.PASSIVE_KINDS).override_failure_message(kind).is_true()
+func test_every_passive_kind_constant_is_declared() -> void:
+	# The sim seeds [SimEvents] passive_kind:<kind> from PASSIVE_KINDS, and
+	# every emit site names a GameEvents.PASSIVE_* constant.
+	var constants: Dictionary = GameEvents.new().get_script().get_script_constant_map()
+	var kinds: Array[String] = []
+	for const_name: String in constants:
+		if const_name.begins_with("PASSIVE_") and const_name != "PASSIVE_KINDS":
+			kinds.append(str(constants[const_name]))
+	kinds.sort()
+	var declared: Array[String] = GameEvents.PASSIVE_KINDS.duplicate()
+	declared.sort()
+	assert_array(declared).is_equal(kinds)

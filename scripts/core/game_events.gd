@@ -13,7 +13,7 @@ extends RefCounted
 const PASSIVE_COUNTER_POWER := "counter_power"  # a CP term of the counter
 const PASSIVE_THREAT := "threat"  # a threat term of the counter
 const PASSIVE_CANNOT_ENGAGE := "cannot_engage"  # a battle card left out of the counter (5.16.1)
-const PASSIVE_PLAY_RANK := "play_rank"  # a rank modifier the Play / Activate action used
+const PASSIVE_PLAY_RANK := "play_rank"  # a rank modifier the Play / Activate action needed
 const PASSIVE_HOSTS_PLAY_ON_TOP := "hosts_play_on_top"  # a play stacked on its host
 const PASSIVE_DESTROY_PROTECTION := "destroy_protection"  # a card not destroyed / not offered
 const PASSIVE_DESTROY_REPLACEMENT := "destroy_replacement"  # <Destroy> replaced (10.2.1.3)
@@ -56,8 +56,9 @@ signal play_cancelled(player_id: int)
 ## [SimEffects] counts.
 signal effect_resolving(player_id: int, card: Dictionary)
 ## A card's passive effect — a modifier or rule its text states, not an
-## ability that resolves — was applied and changed an outcome: a term of the
-## counter being resolved, a rank modifier a Play / Activate action used, a
+## ability that resolves — was applied and changed an outcome: a nonzero
+## term in the numbers of the counter being resolved (whether or not it
+## decided the branch), a rank modifier a Play / Activate action needed, a
 ## protection, replacement or block that stopped something. Never emitted
 ## by a query alone (the board and the bots ask them all the time).
 ## `player_id` is the card's master, `card_id` its base id, `kind` one of
