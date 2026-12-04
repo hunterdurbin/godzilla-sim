@@ -1,0 +1,448 @@
+extends GdUnitTestSuite
+
+## Tier C bespoke tests for the EBP05 monster cards scripted by
+## hunterdurbin/godzilla-sim-issue-tracker#57 (classification.md § EBP05);
+## the battle and strategy cards live in test_ebp05_bespoke_c.gd.
+## No official EBP05 rulings exist yet (qa.txt / qa-ja.txt have none).
+
+const Cards := preload("res://tests/fixtures/cards.gd")
+const States := preload("res://tests/fixtures/states.gd")
+const Real := preload("res://tests/fixtures/real_cards.gd")
+
+
+func _ids(cards: Array) -> Array[String]:
+	var out: Array[String] = []
+	for c in cards:
+		out.append(str(c.get("id", "")))
+	return out
+
+
+func _handler(state: GameState, input: PlayerInput = null) -> EffectHandler:
+	return States.make_session(state, input)["effect_handler"]
+
+
+func _mz(id: String) -> Dictionary:
+	return Cards.battle(2, 2000, id, [CardEnums.CardTrait.MINUS_ZERO])
+
+
+func _colored(card: Dictionary, color: int) -> Dictionary:
+	card["colors"] = [color]
+	return card
+
+
+func _threat(handler: EffectHandler, pid: int = 0) -> int:
+	return handler.queries.get_effective_threat_level(pid)
+
+
+func _phase_start(state: GameState, handler: EffectHandler, phase: CardEnums.GamePhase) -> void:
+	state.current_phase = phase
+	handler.dispatcher.trigger_phase_start(phase)
+	await handler.check_timing.resolve()
+
+
+func _enter(handler: EffectHandler, pid: int = 0) -> void:
+	handler.dispatcher.trigger_enter(pid, handler.game_state.players[pid].current_monster)
+	await handler.check_timing.resolve()
+
+
+# --- EBP05-001: <Dominate> end-phase start, invaded this turn: may lower its
+# --- Rage by 1; if you do, advance the opponent's monster card by 1 zone ---
+
+
+func _ebp05_001_state(invaded: bool, rage: int, my_zone: int = 4, opp_zone: int = 3) -> GameState:
+	return States.make_state({
+		"p0": {"current_monster": Real.instance("EBP05-001"), "monster_zone": my_zone,
+			"rage": rage, "has_invaded_this_turn": invaded},
+		"p1": {"monster_zone": opp_zone},
+	})
+
+
+func test_ebp05_001_pays_one_rage_to_advance_the_opponent() -> void:
+	var state := _ebp05_001_state(true, 2)
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	await _phase_start(state, handler, CardEnums.GamePhase.END)
+
+	assert_int(input.count_calls("choose_option")).is_equal(1)
+	assert_int(state.players[0].rage).is_equal(1)
+	assert_int(state.players[1].monster_zone).is_equal(4)
+
+
+func test_ebp05_001_declining_keeps_rage_and_position() -> void:
+	var state := _ebp05_001_state(true, 2)
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [1]}
+	var handler := _handler(state, input)
+
+	await _phase_start(state, handler, CardEnums.GamePhase.END)
+
+	assert_int(state.players[0].rage).is_equal(2)
+	assert_int(state.players[1].monster_zone).is_equal(3)
+
+
+func test_ebp05_001_needs_invasion_rage_and_dominate() -> void:
+	for case: Array in [[false, 2, 4, 3], [true, 0, 4, 3], [true, 2, 2, 3]]:
+		var state := _ebp05_001_state(case[0], case[1], case[2], case[3])
+		var input := ScriptedPlayerInput.new()
+		var handler := _handler(state, input)
+
+		await _phase_start(state, handler, CardEnums.GamePhase.END)
+
+		assert_int(input.count_calls("choose_option")).is_equal(0)
+		assert_int(state.players[1].monster_zone).is_equal(3)
+
+
+# --- EBP05-002: <When Invading> advanced into zone 6: reveal the top 5, add
+# --- 1 MINUS ZERO card to the hand, shuffle the rest back ---
+
+
+func test_ebp05_002_into_zone_6_adds_a_minus_zero_card() -> void:
+	var deck := [Cards.battle(1, 1000, "A"), _mz("MZ"), Cards.battle(1, 1000, "B"),
+		Cards.battle(1, 1000, "C"), Cards.battle(1, 1000, "D"), Cards.battle(1, 1000, "SIXTH")]
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-002"),
+		"monster_zone": 6, "main_deck": deck}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	handler.dispatcher.trigger_when_invading(0, 5, 6)
+	await handler.check_timing.resolve()
+
+	var picks := input.calls_of("search_cards")
+	assert_int(picks.size()).is_equal(1)
+	if picks.size() != 1:
+		return
+	assert_array(_ids(picks[0]["matching"])).is_equal(["MZ"])
+	assert_array(_ids(state.players[0].hand)).is_equal(["MZ"])
+	assert_int(state.players[0].main_deck.size()).is_equal(5)
+
+
+func test_ebp05_002_other_zones_do_nothing() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-002"),
+		"monster_zone": 7, "main_deck": [_mz("MZ")]}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	handler.dispatcher.trigger_when_invading(0, 6, 7)
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("search_cards")).is_equal(0)
+	assert_array(state.players[0].hand).is_empty()
+
+
+# --- EBP05-003: <Enter> may reveal zone-number cards, add 1 Step 2 card,
+# --- shuffle the rest back, then destroy all your battle cards; Awakening 6 ---
+
+
+func test_ebp05_003_reveal_adds_a_step_2_card_then_destroys_own_battle_cards() -> void:
+	var step2 := Cards.battle(3, 3000, "STEP2", [], 2)
+	var deck := [Cards.battle(1, 1000, "A"), step2, Cards.battle(1, 1000, "C"), Cards.battle(1, 1000, "D")]
+	var state := States.make_state({
+		"p0": {"current_monster": Real.instance("EBP05-003"), "monster_zone": 3, "main_deck": deck,
+			"zone_cards": {0: Cards.battle(1, 1000, "MINE-0"), 5: Cards.battle(1, 1000, "MINE-5")}},
+		"p1": {"zone_cards": {3: Cards.battle(1, 1000, "THEIRS")}},
+	})
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	await _enter(handler)
+
+	var picks := input.calls_of("search_cards")
+	assert_int(picks.size()).is_equal(1)
+	if picks.size() != 1:
+		return
+	assert_array(_ids(picks[0]["matching"])).is_equal(["STEP2"])
+	assert_array(_ids(state.players[0].hand)).is_equal(["STEP2"])
+	assert_int(state.players[0].main_deck.size()).is_equal(3)
+	assert_array(state.players[0].get_battle_card_zone_indices()).is_empty()
+	assert_bool(state.players[1].zone_has_battle_card(3)).is_true()
+
+
+func test_ebp05_003_declining_reveals_nothing_and_destroys_nothing() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-003"),
+		"monster_zone": 3, "main_deck": [Cards.battle(3, 3000, "STEP2", [], 2)],
+		"zone_cards": {0: Cards.battle(1, 1000, "MINE")}}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [1]}
+	var handler := _handler(state, input)
+
+	await _enter(handler)
+
+	assert_array(state.players[0].hand).is_empty()
+	assert_bool(state.players[0].zone_has_battle_card(0)).is_true()
+
+
+func test_ebp05_003_awakening_6_gains_5000_threat() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-003"), "monster_zone": 5}})
+	var handler := _handler(state)
+	assert_int(_threat(handler)).is_equal(23000)
+	state.players[0].monster_zone = 6
+	assert_int(_threat(handler)).is_equal(28000)
+
+
+# --- EBP05-004: <Enter> MINUS ZERO card in discard: advance to zone 5 ---
+
+
+func test_ebp05_004_advances_to_zone_5_with_minus_zero_in_discard() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-004"), "monster_zone": 2}})
+	state.players[0].discard_pile.append(_mz("MZ"))
+	var handler := _handler(state)
+
+	await _enter(handler)
+
+	assert_int(state.players[0].monster_zone).is_equal(5)
+
+
+func test_ebp05_004_no_minus_zero_or_already_past_zone_5_stays() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-004"), "monster_zone": 2}})
+	var handler := _handler(state)
+	await _enter(handler)
+	assert_int(state.players[0].monster_zone).is_equal(2)
+
+	state.players[0].discard_pile.append(_mz("MZ"))
+	state.players[0].monster_zone = 6
+	await _enter(handler)
+	assert_int(state.players[0].monster_zone).is_equal(6)
+
+
+# --- EBP05-006: <Burst 2>; own counter start with 2+ Rage: +1 Rage ---
+
+
+func test_ebp05_006_burst_2_and_counter_phase_rage_tick() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-006"), "rage": 2}})
+	var handler := _handler(state)
+	assert_int(handler.queries.get_burst_rank(state.players[0].current_monster)).is_equal(2)
+
+	await _phase_start(state, handler, CardEnums.GamePhase.COUNTER)
+	assert_int(state.players[0].rage).is_equal(3)
+
+
+func test_ebp05_006_below_2_rage_or_opponent_turn_no_tick() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-006"), "rage": 1}})
+	var handler := _handler(state)
+	await _phase_start(state, handler, CardEnums.GamePhase.COUNTER)
+	assert_int(state.players[0].rage).is_equal(1)
+
+	state.players[0].set_rage(2)
+	state.current_player_id = 1
+	await _phase_start(state, handler, CardEnums.GamePhase.COUNTER)
+	assert_int(state.players[0].rage).is_equal(2)
+
+
+# --- EBP05-007: <Your Turn> each advance into an even zone: draw 2, discard 2 ---
+
+
+func test_ebp05_007_advancing_into_even_zones_draws_and_discards_each_time() -> void:
+	var deck: Array = []
+	for i in range(6):
+		deck.append(Cards.battle(1, 1000, "D%d" % i))
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-007"),
+		"monster_zone": 1, "main_deck": deck, "hand": [Cards.battle(1, 1000, "H")]}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	handler.advance_monster_to_zone(0, 4)  # 2 and 4 are even, 3 is odd
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("choose_hand_discards")).is_equal(2)
+	assert_int(state.players[0].hand.size()).is_equal(1)
+	assert_int(state.players[0].main_deck.size()).is_equal(2)
+	assert_int(state.players[0].discard_pile.size()).is_equal(4)
+
+
+func test_ebp05_007_opponent_turn_does_not_trigger() -> void:
+	var state := States.make_state({"current_player_id": 1, "p0": {"current_monster": Real.instance("EBP05-007"),
+		"monster_zone": 1, "main_deck": [Cards.battle(1, 1000, "D0"), Cards.battle(1, 1000, "D1")]}})
+	var handler := _handler(state)
+
+	handler.advance_monster_to_zone(0, 2)
+	await handler.check_timing.resolve()
+
+	assert_array(state.players[0].hand).is_empty()
+
+
+# --- EBP05-008: <Enter> odd zone: play 1 Evolution Baby/Little Godzilla
+# --- battle card from the discard pile ---
+
+
+func test_ebp05_008_odd_zone_plays_an_evolution_baby_or_little_godzilla() -> void:
+	var little := Real.instance("EBP05-033")  # Little Godzilla, Evolution 7
+	var plain_baby := Real.instance("EBP05-031")  # Baby Godzilla, no Evolution
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-008"), "monster_zone": 3}})
+	state.players[0].discard_pile.append_array([plain_baby, little])
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	await _enter(handler)
+
+	var picks := input.calls_of("search_cards")
+	assert_int(picks.size()).is_equal(1)
+	if picks.size() != 1:
+		return
+	assert_array(_ids(picks[0]["matching"])).is_equal([str(little["id"])])
+	assert_array(_ids(state.players[0].discard_pile)).is_equal([str(plain_baby["id"])])
+	assert_int(state.players[0].get_battle_card_zone_indices().size()).is_equal(1)
+
+
+func test_ebp05_008_even_zone_plays_nothing() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-008"), "monster_zone": 4}})
+	state.players[0].discard_pile.append(Real.instance("EBP05-033"))
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	await _enter(handler)
+
+	assert_int(input.count_calls("search_cards")).is_equal(0)
+	assert_int(state.players[0].discard_pile.size()).is_equal(1)
+
+
+# --- EBP05-009: odd zone +5000 threat; even zone +5000 counter power to the
+# --- total; <Enter> in zones 1-5: opponent's Rage -1 ---
+
+
+func test_ebp05_009_odd_zone_threat_even_zone_counter_power() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-009"), "monster_zone": 3}})
+	var handler := _handler(state)
+	assert_int(_threat(handler)).is_equal(25000)
+	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(0)
+	state.players[0].monster_zone = 4
+	assert_int(_threat(handler)).is_equal(20000)
+	assert_int(handler.queries.get_counter_power_modifier(0)).is_equal(5000)
+
+
+func test_ebp05_009_enter_in_zones_1_to_5_lowers_opponent_rage() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-009"), "monster_zone": 5},
+		"p1": {"rage": 2}})
+	var handler := _handler(state)
+	await _enter(handler)
+	assert_int(state.players[1].rage).is_equal(1)
+
+	state.players[0].monster_zone = 6
+	await _enter(handler)
+	assert_int(state.players[1].rage).is_equal(1)
+
+
+# --- EBP05-010: zones 6-8 -30000 threat; odd zone: adjacent Baby/Little/Jr.
+# --- battle cards +5000 CP; <Enter> even zone: opponent's Rage -1 per blue
+# --- battle card in your zones ---
+
+
+func test_ebp05_010_threat_drops_in_zones_6_to_8() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-010"), "monster_zone": 5}})
+	var handler := _handler(state)
+	assert_int(_threat(handler)).is_equal(50000)
+	state.players[0].monster_zone = 6
+	assert_int(_threat(handler)).is_equal(20000)
+
+
+func test_ebp05_010_odd_zone_boosts_adjacent_godzilla_offspring() -> void:
+	# Monster in zone 3 (idx 2): adjacent zones are 2, 4 and 8 (idx 1, 3, 7).
+	var baby := Cards.battle(2, 1000, "BABY", [CardEnums.CardTrait.BABY_GODZILLA])
+	var jr := Cards.battle(7, 5000, "JR", [CardEnums.CardTrait.GODZILLA_JR])
+	var far_little := Cards.battle(4, 3000, "FAR", [CardEnums.CardTrait.LITTLE_GODZILLA])
+	var other := Cards.battle(2, 2000, "OTHER")
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-010"), "monster_zone": 3,
+		"zone_cards": {1: baby, 7: jr, 5: far_little, 3: other}}})
+	var handler := _handler(state)
+	assert_array(handler.queries.get_zone_cp_modifiers(0)).is_equal([0, 5000, 0, 0, 0, 0, 0, 5000])
+	state.players[0].monster_zone = 4
+	state.players[0].zones[3] = []
+	assert_array(handler.queries.get_zone_cp_modifiers(0)).is_equal([0, 0, 0, 0, 0, 0, 0, 0])
+
+
+func test_ebp05_010_enter_even_zone_lowers_rage_per_blue_battle_card() -> void:
+	var blue_a := _colored(Cards.battle(1, 1000, "BLUE-A"), CardEnums.CardColor.BLUE)
+	var blue_b := _colored(Cards.battle(1, 1000, "BLUE-B"), CardEnums.CardColor.BLUE)
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-010"), "monster_zone": 4,
+		"zone_cards": {0: blue_a, 1: blue_b, 2: Cards.battle(1, 1000, "RED")}}, "p1": {"rage": 3}})
+	var handler := _handler(state)
+	await _enter(handler)
+	assert_int(state.players[1].rage).is_equal(1)
+
+	state.players[0].monster_zone = 5
+	await _enter(handler)
+	assert_int(state.players[1].rage).is_equal(1)
+
+
+# --- EBP05-014: <Enter> search the deck for 1 King Ghidorah card, send it to
+# --- the discard pile, shuffle ---
+
+
+func test_ebp05_014_sends_a_king_ghidorah_card_from_deck_to_discard() -> void:
+	var kg := Cards.battle(2, 2000, "KG", [CardEnums.CardTrait.KING_GHIDORAH])
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-014"),
+		"main_deck": [Cards.battle(1, 1000, "A"), kg, Cards.battle(1, 1000, "B")]}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+
+	await _enter(handler)
+
+	var picks := input.calls_of("search_cards")
+	assert_int(picks.size()).is_equal(1)
+	if picks.size() != 1:
+		return
+	assert_array(_ids(picks[0]["matching"])).is_equal(["KG"])
+	assert_array(_ids(state.players[0].discard_pile)).is_equal(["KG"])
+	assert_int(state.players[0].main_deck.size()).is_equal(2)
+
+
+# --- EBP05-015 / -017: <When Invading> if a MINUS ZERO card was discarded
+# --- from the hand for this invasion (twice on an invade 2) ---
+
+
+func _invade_state(monster_id: String, cost: Dictionary, opp: Dictionary = {}, opp_rage: int = 0) -> GameState:
+	return States.make_state({
+		"p0": {"current_monster": Real.instance(monster_id), "monster_zone": 1, "hand": [cost]},
+		"p1": {"monster_zone": 8, "zone_cards": opp, "rage": opp_rage},
+	})
+
+
+func _invade(state: GameState, input: ScriptedPlayerInput) -> void:
+	var session := States.make_session(state, input)
+	await session["action_handler"].execute(CardEnums.ActionType.INVADE, {"hand_index": 0}, state)
+	await session["effect_handler"].check_timing.resolve()
+
+
+func test_ebp05_015_minus_zero_cost_destroys_rank_6_or_lower_per_zone() -> void:
+	var cost := Cards.battle(2, 2000, "MZ-COST", [CardEnums.CardTrait.MINUS_ZERO], 2)
+	var state := _invade_state("EBP05-015", cost, {
+		0: Cards.battle(6, 1000, "R6"), 1: Cards.battle(7, 1000, "R7"), 2: Cards.battle(3, 1000, "R3")})
+	var input := ScriptedPlayerInput.new()
+
+	await _invade(state, input)
+
+	var picks := input.calls_of("select_zone")
+	assert_int(picks.size()).is_equal(2)
+	if picks.size() != 2:
+		return
+	assert_array(picks[0]["valid"]).is_equal([0, 2])
+	assert_array(state.players[1].get_battle_card_zone_indices()).is_equal([1])
+
+
+func test_ebp05_015_other_cost_destroys_nothing() -> void:
+	var state := _invade_state("EBP05-015", Cards.battle(2, 2000, "PLAIN", [], 1),
+		{0: Cards.battle(1, 1000, "R1")})
+	var input := ScriptedPlayerInput.new()
+
+	await _invade(state, input)
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_bool(state.players[1].zone_has_battle_card(0)).is_true()
+
+
+func test_ebp05_017_minus_zero_cost_lowers_opponent_rage_per_zone() -> void:
+	var cost := Cards.monster(2, 12000, [CardEnums.CardTrait.MINUS_ZERO], "MZ-MON", 2)
+	var state := _invade_state("EBP05-017", cost, {}, 3)
+
+	await _invade(state, ScriptedPlayerInput.new())
+
+	assert_int(state.players[0].monster_zone).is_equal(3)
+	assert_int(state.players[1].rage).is_equal(1)
+
+
+func test_ebp05_017_other_cost_keeps_opponent_rage() -> void:
+	var state := _invade_state("EBP05-017", Cards.battle(2, 2000, "PLAIN", [], 1), {}, 3)
+
+	await _invade(state, ScriptedPlayerInput.new())
+
+	assert_int(state.players[1].rage).is_equal(3)

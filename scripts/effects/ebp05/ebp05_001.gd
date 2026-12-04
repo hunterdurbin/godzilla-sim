@@ -1,0 +1,52 @@
+extends CardEffect
+
+## EBP05-001: Godzilla(2026) - Monster Rank 1 (Red)
+## <Dominate> At the beginning of your end phase, if this card invaded this
+## turn, you may decrease its <Rage> by 1. If you do, advance your opponent's
+## monster card by 1 zone. (Active if your monster card is in the same zone as
+## or ahead of your opponent's monster card.)
+##
+## Tested: Yes
+## Known issues: None
+## Edge cases: With 0 Rage there is nothing to decrease, so no prompt. A
+##   decrease the engine refuses (0 reduced) is not "if you do". An opponent
+##   at zone 8 cannot be advanced further (the Rage is still paid).
+## Rules: None
+## Interactions: EBP05-012 (cannot be advanced by its opponent's effects).
+## Implementation notes: No official EBP05 rulings yet. "If this card invaded
+##   this turn" is an armed delayed trigger gated at collection
+##   (phase_start_applies), as EBP01-012; <Dominate> is a board-state
+##   condition, so it is checked at resolution.
+
+
+const TRIGGER_FILTERS = {
+	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true},
+}
+
+
+func get_bot_tags() -> Array[String]:
+	return ["advances_opponent"]
+
+
+func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
+	return owner.has_rage() and opponent.monster_zone < 8
+
+
+func phase_start_applies(ctx: EffectContext, _phase: CardEnums.GamePhase) -> bool:
+	# Armed delayed trigger: has_invaded_this_turn is set only by the
+	# main-phase invade action, never during the end-phase standby batch.
+	return ctx.owner.has_invaded_this_turn
+
+
+func on_phase_start(ctx: EffectContext, phase: CardEnums.GamePhase) -> void:
+	if not phase_start_applies(ctx, phase) or not ctx.is_dominate() or not ctx.has_rage():
+		return
+	var choice: int = await ctx.effect_handler.select_choice(
+		ctx.owner.player_id, [tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
+		tr("STR_EFF_EBP05_001_CONFIRM"))
+	if choice != 0:
+		return
+	if ctx.effect_handler.reduce_rage(ctx.owner.player_id, 1, ctx.owner.player_id) < 1:
+		return
+	if ctx.opponent.monster_zone < 8:
+		ctx.effect_handler.advance_monster_to_zone(ctx.opponent.player_id, ctx.opponent.monster_zone + 1)

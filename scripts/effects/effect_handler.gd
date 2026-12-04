@@ -323,6 +323,10 @@ func take_deck_top(player_id: int, count: int) -> Array[Dictionary]:
 	return mover.take_deck_top(player_id, count)
 
 
+func reveal_deck_top_add_to_hand(player_id: int, count: int, filter: Callable, prompt: String) -> Dictionary:
+	return await mover.reveal_deck_top_add_to_hand(player_id, count, filter, prompt)
+
+
 func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	mover.shuffle_cards_into_deck(player_id, cards)
 

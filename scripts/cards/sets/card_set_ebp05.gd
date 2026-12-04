@@ -12,7 +12,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 5000,
 		"invasion_icon": 1,
-		"description": "<Dominate> At the beginning of your end phase, if this card invaded this turn, you may decrease its <Rage> by 1. If you do, advance your opponent's monster card by 1 zone. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
+		"description": "<Dominate> At the beginning of your end phase, if this card invaded this turn, you may decrease its <Rage> by 1. If you do, advance your opponent's monster card by 1 zone. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_001.gd"
 	},
 	{
 		"id": "EBP05-002",
@@ -23,7 +24,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 13000,
 		"invasion_icon": 1,
-		"description": "<When Invading> If this card advanced into zone 6, reveal the top 5 cards of your deck. Add 1 card with <《MINUS ZERO》> from among them to your hand, then return the rest to your deck and shuffle it. (Also activates if this card passes through zone 6.)"
+		"description": "<When Invading> If this card advanced into zone 6, reveal the top 5 cards of your deck. Add 1 card with <《MINUS ZERO》> from among them to your hand, then return the rest to your deck and shuffle it. (Also activates if this card passes through zone 6.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_002.gd"
 	},
 	{
 		"id": "EBP05-003",
@@ -34,7 +36,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 23000,
 		"invasion_icon": 1,
-		"description": "<Enter> You may reveal cards from the top of your deck equal to the number of the zone this card is in. If you do, add 1 card with <Step 2> from among them to your hand, return the rest to your deck and shuffle it, then <Destroy> all battle cards in your zones.\n<Awakening 6> This card gains +5,000 threat."
+		"description": "<Enter> You may reveal cards from the top of your deck equal to the number of the zone this card is in. If you do, add 1 card with <Step 2> from among them to your hand, return the rest to your deck and shuffle it, then <Destroy> all battle cards in your zones.\n<Awakening 6> This card gains +5,000 threat.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_003.gd"
 	},
 	{
 		"id": "EBP05-004",
@@ -45,7 +48,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 37000,
 		"invasion_icon": 1,
-		"description": "<Enter> If there is a card with <《MINUS ZERO》> in your discard pile, advance this card to zone 5."
+		"description": "<Enter> If there is a card with <《MINUS ZERO》> in your discard pile, advance this card to zone 5.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_004.gd"
 	},
 	{
 		"id": "EBP05-005",
@@ -68,7 +72,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 22000,
 		"invasion_icon": 1,
-		"description": "<Burst 2> (You can play this card from rank II. If you do, send this card to your discard pile at the beginning of that turn’s end phase.)\nAt the beginning of your counter phase, if this card has 2 or more <Rage>, increase its <Rage> by 1."
+		"description": "<Burst 2> (You can play this card from rank II. If you do, send this card to your discard pile at the beginning of that turn’s end phase.)\nAt the beginning of your counter phase, if this card has 2 or more <Rage>, increase its <Rage> by 1.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_006.gd"
 	},
 	{
 		"id": "EBP05-007",
@@ -79,7 +84,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 5000,
 		"invasion_icon": 1,
-		"description": "<Your Turn> When this card advances into an even-numbered zone, draw 2 cards, then discard 2 cards from your hand. (Zones 2, 4, 6 and 8 are even-numbered.)"
+		"description": "<Your Turn> When this card advances into an even-numbered zone, draw 2 cards, then discard 2 cards from your hand. (Zones 2, 4, 6 and 8 are even-numbered.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_007.gd"
 	},
 	{
 		"id": "EBP05-008",
@@ -90,7 +96,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 14000,
 		"invasion_icon": 1,
-		"description": "<Enter> If this card is in an odd-numbered zone, play 1 battle card with <Evolution> and <《Baby Godzilla》> or <《Little Godzilla》> from your discard pile. (Zones 1, 3, 5 and 7 are odd-numbered.)"
+		"description": "<Enter> If this card is in an odd-numbered zone, play 1 battle card with <Evolution> and <《Baby Godzilla》> or <《Little Godzilla》> from your discard pile. (Zones 1, 3, 5 and 7 are odd-numbered.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_008.gd"
 	},
 	{
 		"id": "EBP05-009",
@@ -101,7 +108,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 20000,
 		"invasion_icon": 1,
-		"description": "If this card is in an odd-numbered zone, add +5,000 threat.\nIf this card is in an even-numbered zone, add +5,000 counter power to your total.\n<Enter> If this card is in zones 1–5, decrease your opponent's <Rage> by 1."
+		"description": "If this card is in an odd-numbered zone, add +5,000 threat.\nIf this card is in an even-numbered zone, add +5,000 counter power to your total.\n<Enter> If this card is in zones 1–5, decrease your opponent's <Rage> by 1.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_009.gd"
 	},
 	{
 		"id": "EBP05-010",
@@ -112,7 +120,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"threat_level": 50000,
 		"invasion_icon": 1,
-		"description": "If this card is in zones 6–8, this card gets -30,000 threat.\nIf this card is in an odd-numbered zone, all of your battle cards with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in zones adjacent to this card gain +5,000 counter power.\n<Enter> If this card is in an even-numbered zone, decrease your opponent's <Rage> by 1 for each blue battle card in your zones."
+		"description": "If this card is in zones 6–8, this card gets -30,000 threat.\nIf this card is in an odd-numbered zone, all of your battle cards with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in zones adjacent to this card gain +5,000 counter power.\n<Enter> If this card is in an even-numbered zone, decrease your opponent's <Rage> by 1 for each blue battle card in your zones.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_010.gd"
 	},
 	{
 		"id": "EBP05-011",
@@ -145,7 +154,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 14000,
 		"invasion_icon": 1,
-		"description": "<Enter> Search your deck for 1 card with <《King Ghidorah》>, send it to your discard pile, then shuffle your deck."
+		"description": "<Enter> Search your deck for 1 card with <《King Ghidorah》>, send it to your discard pile, then shuffle your deck.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_014.gd"
 	},
 	{
 		"id": "EBP05-015",
@@ -156,7 +166,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 13000,
 		"invasion_icon": 1,
-		"description": "<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, <Destroy> 1 of your opponent's rank 6 or lower battle cards. (Activates twice if you invade by 2 zones.)"
+		"description": "<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, <Destroy> 1 of your opponent's rank 6 or lower battle cards. (Activates twice if you invade by 2 zones.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_015.gd"
 	},
 	{
 		"id": "EBP05-016",
@@ -178,7 +189,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 24000,
 		"invasion_icon": 2,
-		"description": "<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, decrease your opponent's <Rage> by 1. (Activates twice if you invade by 2 zones.)"
+		"description": "<When Invading> If you discarded a card with <《MINUS ZERO》> from your hand for this invasion, decrease your opponent's <Rage> by 1. (Activates twice if you invade by 2 zones.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_017.gd"
 	},
 	{
 		"id": "EBP05-019",

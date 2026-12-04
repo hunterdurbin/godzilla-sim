@@ -193,6 +193,37 @@ func take_deck_top(player_id: int, count: int) -> Array[Dictionary]:
 
 
 
+func reveal_deck_top_add_to_hand(player_id: int, count: int, filter: Callable, prompt: String) -> Dictionary:
+	## "Reveal the top <count> cards of your deck. Add 1 <card> from among
+	## them to your hand, then return the rest to your deck and shuffle it."
+	## Takes up to `count` cards off the top (fewer if the deck is short;
+	## nothing happens on an empty deck), shows them all in one select prompt
+	## (`select_from_cards`; the pick is mandatory when a card matches
+	## `filter`), adds the pick to the hand (`add_card_to_hand`: one log line)
+	## and shuffles the rest back (`shuffle_cards_into_deck`). Fires no
+	## trigger. Returns the card added, or {} when none matched.
+	var revealed := take_deck_top(player_id, count)
+	if revealed.is_empty():
+		return {}
+	var valid: Array[Dictionary] = []
+	for card in revealed:
+		if filter.call(card):
+			valid.append(card)
+	var chosen: Dictionary = await select_from_cards(player_id, valid, revealed, prompt, false)
+	if chosen.is_empty() and not valid.is_empty():
+		chosen = valid[0]  # "Add 1" is mandatory.
+	var rest: Array[Dictionary] = []
+	for card in revealed:
+		if not chosen.is_empty() and card.get("id") == chosen.get("id"):
+			add_card_to_hand(player_id, card)
+		else:
+			rest.append(card)
+	shuffle_cards_into_deck(player_id, rest)
+	return chosen
+
+
+
+
 func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	## "Return <cards> to your deck and shuffle it": append the cards (already
 	## removed from wherever they were, e.g. by take_deck_top or search_deck)

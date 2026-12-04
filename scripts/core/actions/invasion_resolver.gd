@@ -43,7 +43,6 @@ func _pay_invasion_cost(hand_index: int, state: GameState) -> Dictionary:
 	var card: Dictionary = player.hand[hand_index]
 	var advance_amount: int = card.get("invasion_icon", 0)
 	player.has_invaded_this_turn = true
-	player.last_invasion_card = card
 
 	# Check if invade1 cost is blocked by opponent (e.g. EBP04-029 Gigan R3)
 	if advance_amount == 1 and effect_handler and queries.is_invade1_cost_blocked(player.player_id):
@@ -68,6 +67,9 @@ func _pay_invasion_cost(hand_index: int, state: GameState) -> Dictionary:
 			player.mill_cards(1)
 			replaced_cost = true
 
+	# The card discarded for this invasion ("if you discarded … for this
+	# invasion", EBP05-015 / -017): none when the cost was replaced.
+	player.last_invasion_card = {} if replaced_cost else card
 	if not replaced_cost:
 		mover.discard_from_hand(player.player_id, [card], CardMover.DiscardCause.INVASION_COST)
 

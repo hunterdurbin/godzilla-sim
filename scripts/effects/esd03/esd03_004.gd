@@ -22,27 +22,13 @@ func get_bot_tags() -> Array[String]:
 
 func on_enter(ctx: EffectContext) -> void:
 	var count: int = ctx.owner.monster_zone
-	if count <= 0 or ctx.owner.main_deck.is_empty():
+	if count <= 0:
 		return
+	await ctx.effect_handler.reveal_deck_top_add_to_hand(
+		ctx.owner.player_id, count, _is_red_godzilla_monster, tr("STR_EFF_ESD03_004_SELECT"))
 
-	var revealed: Array[Dictionary] = ctx.effect_handler.take_deck_top(ctx.owner.player_id, count)
 
-	var valid: Array[Dictionary] = []
-	for card in revealed:
-		if CardUtils.is_monster(card) \
-				and CardUtils.has_color(card, CardEnums.CardColor.RED) \
-				and CardUtils.has_trait(card, CardEnums.CardTrait.GODZILLA):
-			valid.append(card)
-
-	var chosen: Dictionary = await ctx.effect_handler.select_from_cards(
-		ctx.owner.player_id, valid, revealed, tr("STR_EFF_ESD03_004_SELECT"), false)
-	if not valid.is_empty() and chosen.is_empty():
-		chosen = valid[0]  # Defensive: "Add 1" is mandatory.
-
-	var rest: Array[Dictionary] = []
-	for card in revealed:
-		if not chosen.is_empty() and card.get("id") == chosen.get("id"):
-			ctx.effect_handler.add_card_to_hand(ctx.owner.player_id, card)
-		else:
-			rest.append(card)
-	ctx.effect_handler.shuffle_cards_into_deck(ctx.owner.player_id, rest)
+func _is_red_godzilla_monster(card: Dictionary) -> bool:
+	return CardUtils.is_monster(card) \
+			and CardUtils.has_color(card, CardEnums.CardColor.RED) \
+			and CardUtils.has_trait(card, CardEnums.CardTrait.GODZILLA)
