@@ -33,6 +33,9 @@ extends RefCounted
 ##                on_hand_card_discarded; the discarded card must match the named type
 ##   "played_from_deck": bool — only meaningful for on_battle_card_played; gates by
 ##                whether the played card came from the deck (true) or not (false)
+##   "played_trait": CardEnums.CardTrait — only meaningful for on_battle_card_played;
+##                the played card must have the trait (e.g. EBP05-024 "each time you
+##                play a battle card with <《Godzilla》>")
 ##   "played_from_hand": bool — only meaningful for on_enter; gates by how the
 ##                card entered play. true = only fire when played from hand
 ##                (matches "if played from hand" rule text); false = only fire
@@ -49,8 +52,10 @@ extends RefCounted
 ##                gates by who returned the card from discard (true = watcher's
 ##                opponent returned it).
 ##   "caused_by_opponent": bool — only meaningful for on_discard_from_hand,
-##                prevents_opponent_monster_move, can_be_destroyed, and
-##                protects_card_from_destruction; gates by which player's active
+##                prevents_opponent_monster_move, can_be_destroyed,
+##                protects_card_from_destruction and on_destroy (EBP05-034 "when
+##                this card is <Destroy> by your opponent's effect"; Crush and
+##                Overload are no effect and match neither value); gates by which player's active
 ##                effect caused the action. true = opponent's effect (e.g.
 ##                EBP04-046 Rodan, EBP04-076 Godzilla's Dormancy, EBP01-075 Godzilla KOTM,
 ##                EBP04-048 Little Godzilla); false = owner's own effect.
@@ -213,12 +218,32 @@ func on_would_be_destroyed(_ctx: EffectContext) -> bool:
 
 func can_be_destroyed(_ctx: EffectContext) -> bool:
 	## Return false if this card cannot be destroyed by effects (conditional protection).
+	## `ctx.metadata["destroy_source_card"]` is the card whose ability is
+	## destroying it ({} = none), for protection worded by source type
+	## (EBP05-040 "by your opponent's monster card effects").
 	return true
 
 
 func prevents_rage_reduction(_ctx: EffectContext, _reducer_id: int) -> bool:
 	## Return true if this card prevents the owner's Rage from being reduced.
 	## `_reducer_id` is the controller of the reducing effect (-1 = no effect).
+	return false
+
+
+func get_rage_floor(_ctx: EffectContext) -> int:
+	## "This card's <Rage> cannot be reduced below N" (EBP05-005): return N
+	## while it applies, 0 otherwise. Asked of the Rage owner's active cards
+	## (EffectQueries.get_rage_floor); RageMover.decrease never lowers Rage
+	## below the highest floor. The start-phase reset (7.2) is not a decrease.
+	return 0
+
+
+func prevents_discard_return(_ctx: EffectContext, _source_card: Dictionary, _source_player_id: int) -> bool:
+	## Return true if the owner's discard pile cannot be returned to their
+	## deck by the effect of `_source_card`, controlled by `_source_player_id`
+	## (EBP05-020: "by your opponent's battle card effects"). Asked of the
+	## owner's active cards (EffectQueries.is_discard_return_prevented); the
+	## "then shuffle" part still shuffles the deck.
 	return false
 
 
@@ -239,6 +264,8 @@ func protects_card_from_destruction(_ctx: EffectContext, _card_data: Dictionary,
 func on_destroy(_ctx: EffectContext, _zone_idx: int) -> void:
 	## Called when this card is <Destroy>: by an effect, crushed (11.3.3) or
 	## overloaded (11.5.1). Not when a replacement effect moved it instead.
+	## TRIGGER_FILTERS "caused_by_opponent" gates it on the destroying
+	## effect's controller (Crush and Overload match neither value).
 	pass
 
 
@@ -355,6 +382,15 @@ func stacks_on_play(_ctx: EffectContext, _zone_index: int) -> bool:
 	## Return true if this card should stack on top of the existing card in the zone
 	## instead of destroying it (overload). Used for cards like Godzilla Jr.
 	return false
+
+
+func get_hand_play_rank_modifier(_ctx: EffectContext, _card: Dictionary) -> int:
+	## Rank adjustment this battle card, on top of one of its master's zones,
+	## gives `_card` played from their hand (EBP05-023 Mothra Larva: -1 for
+	## red Godzilla / Rodan battle cards). Asked of every zone top card by
+	## EffectQueries.get_play_rank_breakdown. A card's rank change for
+	## itself is get_play_rank_modifier_for_card instead.
+	return 0
 
 
 func get_zone_play_rank_modifier(_ctx: EffectContext, _zone_index: int) -> int:
@@ -485,6 +521,40 @@ func blocks_opponent_end_phase_draw(_ctx: EffectContext) -> bool:
 func blocks_invade1_invasion_cost(_ctx: EffectContext) -> bool:
 	## Return true if this card prevents the opponent from using invade1 cards as invasion cost.
 	## Used by EBP04-029 (Gigan R3).
+	return false
+
+
+func can_be_advanced_by_opponent(_ctx: EffectContext) -> bool:
+	## Return false if this monster card cannot be advanced by its owner's
+	## opponent's effects (EBP05-012). Asked of the invading monster
+	## (EffectQueries.is_opponent_advance_blocked) when an effect advances it
+	## (MonsterMover.advance_monster_to_zone); retreats are not advances.
+	return true
+
+
+func can_be_moved(_ctx: EffectContext) -> bool:
+	## Return false if this battle card cannot be moved to another zone
+	## (EBP05-044: "This card cannot be moved. (It can still be
+	## destroyed.)"). Asked of a zone's top card (EffectQueries.can_zone_card_move)
+	## by the Moves: EnterZone.move_stack / move_under and CardMover.swap_zones.
+	return true
+
+
+func hosts_play_on_top(_ctx: EffectContext, _card: Dictionary) -> bool:
+	## Return true if `_card` may be played from its master's hand on top of
+	## this battle card, ignoring its rank (EBP05-031 Baby Godzilla: "You may
+	## play battle cards with <《Little Godzilla》> from your hand on top of
+	## this card, ignoring their rank."). Asked of a zone's top card
+	## (EffectQueries.is_play_on_top_hosted): RulesEngine skips the rank cost
+	## for that zone and EnterZone stacks the card instead of overloading.
+	return false
+
+
+func blocks_opponent_strategy_card(_ctx: EffectContext, _card: Dictionary) -> bool:
+	## Return true if the opponent cannot play the strategy card `_card` from
+	## their hand (EBP05-045: one original rank). Card-specific sibling of
+	## blocks_opponent_strategy_plays; asked by
+	## EffectQueries.is_opponent_strategy_card_blocked.
 	return false
 
 

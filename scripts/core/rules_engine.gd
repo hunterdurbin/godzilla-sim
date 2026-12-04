@@ -89,10 +89,16 @@ func get_playable_battle_cards(player: PlayerState, opponent: PlayerState) -> Ar
 			if base_rank <= opponent.monster_zone:
 				indices.append(i)
 			else:
-				# Check if any zone provides enough rank reduction
+				# Check if any zone provides enough rank reduction, or lets the
+				# card be played on top of its battle card ignoring rank
+				# (EBP05-031).
 				for zi in valid_zones:
 					var zone_mod: int = queries.get_zone_play_rank_modifier(player.player_id, card, zi)
 					if zone_mod != 0 and base_rank + zone_mod <= opponent.monster_zone:
+						indices.append(i)
+						break
+					if queries.is_play_on_top_hosted(player.player_id, card, zi) \
+							and EnterZone.is_rule_legal(queries, player, opponent, card, zi, false):
 						indices.append(i)
 						break
 	return indices
@@ -117,9 +123,12 @@ func get_valid_zones_for_card(card: Dictionary, player: PlayerState, opponent: P
 
 func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: PlayerState, opponent: PlayerState) -> bool:
 	## Cost legality (rank vs the opponent's monster zone, with modifiers) is
-	## checked here; rule legality is asked of EnterZone.
+	## checked here; rule legality is asked of EnterZone. A zone whose battle
+	## card hosts the card on top ignores its rank (EBP05-031).
 	if card.get("card_type") != CardEnums.CardType.BATTLE:
 		return false
+	if queries.is_play_on_top_hosted(player.player_id, card, zone_index):
+		return EnterZone.is_rule_legal(queries, player, opponent, card, zone_index, false)
 	var effective_rank: int = card.get("rank", 99)
 	effective_rank += queries.get_play_rank_modifier(player.player_id, card)
 	effective_rank += queries.get_zone_play_rank_modifier(player.player_id, card, zone_index)
@@ -139,6 +148,9 @@ func get_playable_strategy_cards(player: PlayerState) -> Array[int]:
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
 		if card.get("card_type") == CardEnums.CardType.STRATEGY:
+			# A per-card lock from the opponent (EBP05-045).
+			if queries.is_opponent_strategy_card_blocked(player.player_id, card):
+				continue
 			var effective_rank: int = card.get("rank", 99)
 			effective_rank += queries.get_play_rank_modifier(player.player_id, card)
 			effective_rank += queries.get_strategy_hand_rank_modifier(player.player_id, card)

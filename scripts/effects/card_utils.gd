@@ -18,6 +18,15 @@ static func has_trait(card: Dictionary, trait_id: int) -> bool:
 	return trait_id in card.get("traits", [])
 
 
+## <《Baby Godzilla》>, <《Little Godzilla》> and <《Godzilla Jr.》> — named
+## together by EBP05-010, -032 and -038.
+const GODZILLA_OFFSPRING_TRAITS := [
+	CardEnums.CardTrait.BABY_GODZILLA,
+	CardEnums.CardTrait.LITTLE_GODZILLA,
+	CardEnums.CardTrait.GODZILLA_JR,
+]
+
+
 static func has_any_trait(card: Dictionary, trait_ids: Array) -> bool:
 	var card_traits: Array = card.get("traits", [])
 	for t in trait_ids:

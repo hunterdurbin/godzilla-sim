@@ -81,6 +81,24 @@ func get_trigger_filter(card_data: Dictionary, method_name: String) -> Dictionar
 	return registry.get_trigger_filter(card_data, method_name)
 
 
+func _active_cards(player_id: int) -> Array[Dictionary]:
+	## The player's active cards (3.2.3.1, top cards only): the invading
+	## monster, each zone's top card and each strategy card, in that order
+	## (empty slots skipped).
+	var player := game_state.players[player_id]
+	var cards: Array[Dictionary] = []
+	if not player.current_monster.is_empty():
+		cards.append(player.current_monster)
+	for i in range(8):
+		var zone_card := player.get_zone_top_card(i)
+		if not zone_card.is_empty():
+			cards.append(zone_card)
+	for sz_card in player.strategy_zones:
+		if not sz_card.is_empty():
+			cards.append(sz_card)
+	return cards
+
+
 func _build_context(owner_id: int, card_data: Dictionary) -> EffectContext:
 	return EffectContext.create(game_state, owner_id, card_data, h)
 

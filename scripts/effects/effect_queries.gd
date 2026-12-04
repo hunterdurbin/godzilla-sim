@@ -87,6 +87,95 @@ func is_rage_reduction_prevented(player_id: int, reducer_id: int) -> bool:
 
 
 
+func get_rage_floor(player_id: int) -> int:
+	## The lowest value an effect may reduce this player's Rage to: the
+	## highest `get_rage_floor` among their active cards (EBP05-005), 0 when
+	## none applies. RageMover.decrease reads it.
+	var floor_value: int = 0
+	for card in _active_cards(player_id):
+		var effect := get_effect(card)
+		if effect:
+			floor_value = maxi(floor_value, effect.get_rage_floor(_build_context(player_id, card)))
+	return floor_value
+
+
+
+
+func is_discard_return_prevented(player_id: int) -> bool:
+	## Whether the resolving ability (check_timing.active_card, controlled by
+	## active_player_id) may not return this player's discard pile to their
+	## deck: any of their active cards' `prevents_discard_return` (EBP05-020).
+	## No resolving ability (a rule) is never prevented.
+	var source: Dictionary = check_timing.active_card
+	if source.is_empty():
+		return false
+	for card in _active_cards(player_id):
+		var effect := get_effect(card)
+		if effect and effect.prevents_discard_return(
+				_build_context(player_id, card), source, check_timing.active_player_id):
+			return true
+	return false
+
+
+
+
+func is_opponent_advance_blocked(target_player_id: int) -> bool:
+	## Whether the resolving ability may not advance this player's monster:
+	## it is the opponent's (check_timing.active_player_id) and the invading
+	## monster's `can_be_advanced_by_opponent` is false (EBP05-012).
+	var active_id: int = check_timing.active_player_id
+	if active_id < 0 or active_id == target_player_id:
+		return false
+	var monster: Dictionary = game_state.players[target_player_id].current_monster
+	var effect := get_effect(monster)
+	return effect != null and not effect.can_be_advanced_by_opponent(_build_context(target_player_id, monster))
+
+
+
+
+func can_zone_card_move(player_id: int, zone_idx: int) -> bool:
+	## Whether the top card of this zone may be moved to another zone: false
+	## when its `can_be_moved` says so (EBP05-044 Godzilla Tower). An empty
+	## zone has nothing to refuse.
+	var top := game_state.players[player_id].get_zone_top_card(zone_idx)
+	if top.is_empty():
+		return true
+	var effect := get_effect(top)
+	return effect == null or effect.can_be_moved(_build_context(player_id, top))
+
+
+
+
+func is_play_on_top_hosted(player_id: int, card: Dictionary, zone_idx: int) -> bool:
+	## Whether `card` may be played from the hand on top of this zone's top
+	## battle card, ignoring its rank: that card's `hosts_play_on_top`
+	## (EBP05-031 Baby Godzilla).
+	if zone_idx < 0 or zone_idx >= 8:
+		return false
+	var top := game_state.players[player_id].get_zone_top_card(zone_idx)
+	if top.is_empty():
+		return false
+	var effect := get_effect(top)
+	return effect != null and effect.hosts_play_on_top(_build_context(player_id, top), card)
+
+
+
+
+func is_opponent_strategy_card_blocked(player_id: int, card: Dictionary) -> bool:
+	## Whether this player cannot play the strategy card `card` from their
+	## hand: any of the opponent's active cards' `blocks_opponent_strategy_card`
+	## (EBP05-045). The card-specific sibling of
+	## are_opponent_strategy_plays_blocked.
+	var opponent_id: int = 1 - player_id
+	for source in _active_cards(opponent_id):
+		var effect := get_effect(source)
+		if effect and effect.blocks_opponent_strategy_card(_build_context(opponent_id, source), card):
+			return true
+	return false
+
+
+
+
 func can_monster_be_played_from_hand(player_id: int, card_data: Dictionary) -> bool:
 	## Check if a monster card can be played via an alternate play cost.
 	var effect := get_effect(card_data)
@@ -315,7 +404,8 @@ func get_play_rank_modifier(player_id: int, card: Dictionary) -> int:
 
 func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 	## Play rank modifiers for a card being played from hand, with source
-	## attribution (the card's own effect + active strategy cards).
+	## attribution (the card's own effect, battle cards in zones and active
+	## strategy cards).
 	var entries: Array = []
 	var player := game_state.players[player_id]
 
@@ -333,6 +423,17 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 		if not uses_stacking:
 			ModifierBreakdown.append(entries, "play_rank",
 				card_effect.get_play_rank_modifier_for_card(ctx, card), card, -1, player_id)
+
+	# Battle cards in zones (top card only) that lower the rank of cards in
+	# the hand (e.g. EBP05-023 Mothra Larva).
+	for i in range(8):
+		var zone_card := player.get_zone_top_card(i)
+		if zone_card.is_empty():
+			continue
+		var ze := get_effect(zone_card)
+		if ze:
+			ModifierBreakdown.append(entries, "play_rank",
+				ze.get_hand_play_rank_modifier(_build_context(player_id, zone_card), card), zone_card, i, player_id, "z%d" % i)
 
 	# Check active strategy cards (e.g. EBP02-039)
 	for sz_card in player.strategy_zones:

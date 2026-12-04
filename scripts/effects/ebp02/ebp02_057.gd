@@ -25,6 +25,8 @@ func get_bot_tags() -> Array[String]:
 
 func on_enter(ctx: EffectContext) -> void:
 	var targetable := ctx.get_opponent_column_zones_with_cards(ctx.owner.monster_zone - 1)
+	# A card that cannot be moved (EBP05-044) is no choice.
+	targetable = ctx.effect_handler.movable_zones(ctx.opponent.player_id, targetable)
 	if targetable.is_empty():
 		return
 

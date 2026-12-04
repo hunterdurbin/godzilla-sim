@@ -87,12 +87,15 @@ Primitives for the common intents (all on EffectHandler):
 | "play ... from your discard pile / hand / deck" (overloads, fires <Enter>) | `play_from_discard`, `play_battle_card_from_hand`, `play_battle_card_from_deck` (`stack_on_top` for "play it on top of") |
 | "choose a card in your hand" (card stays put) / take it / discard it | `choose_hand_card` / `take_hand_card` / `select_hand_card` |
 | "move this card / a battle card to a zone" | `move_zone_stack` (overloads), `swap_zones` |
-| "place <card> under this card" | `place_card_under_zone` |
+| "place <card> under this card" (from the discard pile too: "if you sent …, place it underneath this card") | `place_card_under_zone` |
 | "place <cards> from your discard pile / monster deck under your monster card" / "underneath this card" (the monster) | `place_cards_under_monster` (bottom of the invading monster's stack; no Leave, fires nothing, logs one line; the stack survives a monster play on top) |
 | "add <card> to your hand" / "return it from your discard pile to your hand" | `add_card_to_hand(s)` / `return_discard_to_hand` (fires on_card_returned_from_discard) |
 | "send it to your discard pile" (already out of the deck, e.g. revealed) / "discard your (entire) hand" | `discard_cards` / `discard_hand_to(pid, 0)`. Both log one line. Every discard from hand (Gain Rage, invasion cost, effects) goes through the engine-internal `CardMover.discard_from_hand(pid, cards, cause)`, which fires all discard watchers in one batch; card scripts reach it through `select_hand_card` / `discard_hand_to`, never `take_hand_card` + `discard_cards` |
 | "look at the top N cards, put any number on top in any order, send the rest to your discard pile" | `arrange_deck_top` |
 | "reveal the top N cards of your deck" (the card's own select prompt shows them) / with a reveal overlay | `take_deck_top` / `reveal_deck_top` |
+| "reveal the top N cards, add 1 <card> from among them to your hand, return the rest and shuffle" | `reveal_deck_top_add_to_hand` |
+| "a battle card with <Revenge>" | `card_has_revenge` |
+| "add the counter power of <that battle card>" | `zone_counter_power` |
 | "return the rest to your deck and shuffle it" / "then shuffle your deck" | `shuffle_cards_into_deck` |
 | "put this card under <card> in your zones" | `move_zone_card_under_zone` (a Move: fires on_zone_changed) |
 | "add all cards under this card to your hand" | `return_cards_under_top_to_hand` (sync — safe in replacement hooks) |
@@ -100,6 +103,18 @@ Primitives for the common intents (all on EffectHandler):
 | "place a card from your strategy zone under <card>" | `move_strategy_card_under_zone` |
 | "you have N strategy zones" | `ensure_strategy_zone_count` |
 | "move your monster" | `advance_monster_to_zone`, `retreat_monster_to_zone`, `teleport_monster` |
+
+Continuous rules a card states about itself or its board are CardEffect
+query virtuals the engine asks, never checks in the acting card:
+`get_rage_floor` ("Rage cannot be reduced below N", RageMover.decrease),
+`can_be_advanced_by_opponent` (MonsterMover.advance_monster_to_zone),
+`can_be_moved` (the Moves), `hosts_play_on_top` ("play X from your hand on
+top of this card, ignoring rank": RulesEngine + EnterZone),
+`prevents_discard_return` (shuffle_discard_into_deck),
+`blocks_opponent_strategy_card` (a per-card strategy lock), and the
+TRIGGER_FILTERS keys `played_trait` (on_battle_card_played) and
+`caused_by_opponent` on on_destroy. Battle cards in zones may lower other
+cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023).
 
 `scripts/tools/check_card_monster_zone_checks.py` (pre-commit + CI) holds
 the line for play-zone legality: card scripts get legal zones from the

@@ -95,3 +95,26 @@ func test_invade_stops_at_defended_zone_8_mid_movement() -> void:
 
 	assert_int(state.players[0].monster_zone).is_equal(8)
 	assert_int(state.players[0].invasion_zones_crossed).is_equal(1)
+
+
+func test_mill_replaced_cost_discards_no_card_for_this_invasion() -> void:
+	# EBP03-004 lets the invasion mill instead of discarding from the hand: no
+	# card was discarded for this invasion, so "if you discarded … for this
+	# invasion" (EBP05-015 / -017, ESD03-001, EBP02-022) reads nothing.
+	const Real := preload("res://tests/fixtures/real_cards.gd")
+	var state := States.make_state({"p0": {
+		"hand": [Cards.battle(1, 5000, "COST", [], 1)],
+		"main_deck": [Cards.battle(1, 1000, "MILLED")],
+		"current_monster": Real.instance("EBP03-004"),
+		"monster_zone": 1,
+	}})
+	state.players[0].last_invasion_card = Cards.battle(1, 1000, "STALE")
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [0]}  # mill instead
+	var session := States.make_session(state, input)
+
+	await session["action_handler"].execute(CardEnums.ActionType.INVADE, {"hand_index": 0}, state)
+
+	assert_int(state.players[0].monster_zone).is_equal(2)
+	assert_str(str(state.players[0].hand[0].get("id"))).is_equal("COST")
+	assert_dict(state.players[0].last_invasion_card).is_empty()

@@ -19,6 +19,8 @@ func get_bot_tags() -> Array[String]:
 func on_enter(ctx: EffectContext) -> void:
 	# Move 1 battle card to empty zone
 	var occupied: Array[int] = ctx.owner.get_battle_card_zone_indices()
+	# A card that cannot be moved (EBP05-044) is no choice.
+	occupied = ctx.effect_handler.movable_zones(ctx.owner.player_id, occupied)
 
 	if not occupied.is_empty():
 		var source: int = await ctx.effect_handler.select_zone_target(

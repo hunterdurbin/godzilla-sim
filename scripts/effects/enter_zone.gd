@@ -259,12 +259,15 @@ func _take_from_area(player: PlayerState, card: Dictionary, source: Source) -> v
 func _stacks_on_entry(player: PlayerState, card: Dictionary, zone_idx: int, source: Source,
 		stack_on_top: bool) -> bool:
 	## Whether the card goes on top of the zone's stack instead of
-	## overloading it: Evolve always, "play it on top of" effects, and a
+	## overloading it: Evolve always, "play it on top of" effects, a
 	## stack-on-play card (Godzilla Jr. on Little Godzilla), whether the Play
-	## action or an effect plays it.
+	## action or an effect plays it, and a play from the hand onto a battle
+	## card that hosts it (EBP05-031 Baby Godzilla).
 	if source == Source.EVOLUTION or stack_on_top:
 		return true
 	if player.zone_has_cards(zone_idx):
+		if source == Source.HAND and queries.is_play_on_top_hosted(player.player_id, card, zone_idx):
+			return true
 		return queries.should_stack_on_play(player.player_id, card, zone_idx)
 	return false
 
@@ -310,9 +313,13 @@ func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## it fires the area-changing on_zone_changed (EBP04-067 link), not
 	## <Enter> or "when played", and no legality applies. Never prompts.
 	## Signals: the destroy module's on Overload.
-	## Returns false (nothing moves) for an empty source or to_zone == from_zone.
+	## Returns false (nothing moves) for an empty source, to_zone == from_zone
+	## or a card that cannot be moved (EffectQueries.can_zone_card_move,
+	## EBP05-044).
 	var player := game_state.players[player_id]
 	if from_zone == to_zone or not player.zone_has_cards(from_zone):
+		return false
+	if not queries.can_zone_card_move(player_id, from_zone):
 		return false
 	destruction.destroy(player, to_zone, DestructionEngine.Cause.OVERLOAD)
 	var moved_top: Dictionary = player.get_zone_top_card(from_zone)
@@ -328,12 +335,15 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## on_zone_changed, not on_leave_play. The cards that were under it go to
 	## the discard pile (tokens banished) — not destroyed (5.12.1.1). Never
 	## prompts.
-	## Returns false (nothing moves) for the same zone, a zone outside 0-7, or
-	## when either zone is empty.
+	## Returns false (nothing moves) for the same zone, a zone outside 0-7,
+	## when either zone is empty, or for a card that cannot be moved
+	## (EffectQueries.can_zone_card_move, EBP05-044).
 	var player := game_state.players[player_id]
 	if from_zone == to_zone or from_zone not in range(8) or to_zone not in range(8):
 		return false
 	if not player.zone_has_cards(from_zone) or not player.zone_has_cards(to_zone):
+		return false
+	if not queries.can_zone_card_move(player_id, from_zone):
 		return false
 	var stack: Array = player.clear_zone(from_zone)
 	CardMover.banish_or_discard(player, stack.slice(1))

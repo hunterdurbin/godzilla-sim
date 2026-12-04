@@ -66,6 +66,7 @@ const STACK_SOURCES := {
 	"EBP03-051": {"source": "play", "filter": "trait",
 			"trait": CardEnums.CardTrait.LITTLE_GODZILLA},
 	"EBP04-043": {"source": "strategy", "filter": "invasion_icon", "value": 2},
+	"EBP05-025": {"source": "discard", "filter": "any_invasion_icon", "value": 2},
 	"EPR-016": {"source": "hand", "filter": "battle_traits_any",
 			"traits": [CardEnums.CardTrait.MECH, CardEnums.CardTrait.WEAPON,
 					CardEnums.CardTrait.GODZILLA_THE_RIDE]},
@@ -1042,6 +1043,8 @@ func _under_eligible(source: Dictionary, card: Dictionary) -> bool:
 		"invasion_icon":
 			return card.get("card_type") == CardEnums.CardType.STRATEGY \
 					and card.get("invasion_icon", 0) == source["value"]
+		"any_invasion_icon":
+			return int(card.get("invasion_icon", 0)) == source["value"]
 	return false
 
 

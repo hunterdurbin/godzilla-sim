@@ -13,6 +13,8 @@ extends CardEffect
 
 func on_enter(ctx: EffectContext) -> void:
 	var occupied: Array[int] = ctx.opponent.get_battle_card_zone_indices()
+	# A card that cannot be moved (EBP05-044) is no choice.
+	occupied = ctx.effect_handler.movable_zones(ctx.opponent.player_id, occupied)
 
 	if occupied.size() < 2:
 		return
