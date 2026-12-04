@@ -9,6 +9,26 @@ extends RefCounted
 ## state changes in response. PlayerState's fine-grained change signals
 ## (hand_changed, zones_changed, ...) remain the state-diff layer.
 
+## passive_applied kinds (the site that emits each names it).
+const PASSIVE_COUNTER_POWER := "counter_power"  # a CP term of the counter
+const PASSIVE_THREAT := "threat"  # a threat term of the counter
+const PASSIVE_CANNOT_ENGAGE := "cannot_engage"  # a battle card left out of the counter (5.16.1)
+const PASSIVE_PLAY_RANK := "play_rank"  # a rank modifier the Play / Activate action used
+const PASSIVE_HOSTS_PLAY_ON_TOP := "hosts_play_on_top"  # a play stacked on its host
+const PASSIVE_DESTROY_PROTECTION := "destroy_protection"  # a card not destroyed / not offered
+const PASSIVE_DESTROY_REPLACEMENT := "destroy_replacement"  # <Destroy> replaced (10.2.1.3)
+const PASSIVE_RAGE_FLOOR := "rage_floor"  # a Rage reduction stopped at the floor
+const PASSIVE_ADVANCE_BLOCK := "advance_block"  # an opponent's advance refused
+const PASSIVE_CANNOT_MOVE := "cannot_move"  # a Move refused / a card not offered to one
+const PASSIVE_STRATEGY_LOCK := "strategy_lock"  # a strategy card the opponent may not play
+const PASSIVE_DISCARD_RETURN_BLOCK := "discard_return_block"  # a discard pile kept
+const PASSIVE_KINDS: Array[String] = [
+	PASSIVE_COUNTER_POWER, PASSIVE_THREAT, PASSIVE_CANNOT_ENGAGE, PASSIVE_PLAY_RANK,
+	PASSIVE_HOSTS_PLAY_ON_TOP, PASSIVE_DESTROY_PROTECTION, PASSIVE_DESTROY_REPLACEMENT,
+	PASSIVE_RAGE_FLOOR, PASSIVE_ADVANCE_BLOCK, PASSIVE_CANNOT_MOVE, PASSIVE_STRATEGY_LOCK,
+	PASSIVE_DISCARD_RETURN_BLOCK,
+]
+
 # Bus signals: emitted by the logic layer via `events.<signal>.emit(...)`,
 # never from this class — silence the per-class unused_signal analysis.
 @warning_ignore_start("unused_signal")
@@ -35,6 +55,14 @@ signal play_cancelled(player_id: int)
 ## after a nested one does not re-emit. Consumers: the bot sim's per-card
 ## [SimEffects] counts.
 signal effect_resolving(player_id: int, card: Dictionary)
+## A card's passive effect — a modifier or rule its text states, not an
+## ability that resolves — was applied and changed an outcome: a term of the
+## counter being resolved, a rank modifier a Play / Activate action used, a
+## protection, replacement or block that stopped something. Never emitted
+## by a query alone (the board and the bots ask them all the time).
+## `player_id` is the card's master, `card_id` its base id, `kind` one of
+## PASSIVE_KINDS. Consumers: the bot sim's per-card [SimPassives] counts.
+signal passive_applied(player_id: int, card_id: String, kind: String)
 ## Pending standby-effect stack snapshot (see CheckTiming._publish_stack).
 ## Rows: { player_id, base_id, label, status: "resolving"|"pending", location }.
 ## Emitted with [] when the stack drains.

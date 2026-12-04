@@ -37,9 +37,9 @@ a check in `scripts/tools/` instead (see its README) and does not belong here.
 ## Evidence
 
 - **Sim evidence covers the changed cards.** For card-script changes, the
-  `run_sim_diff.sh` output shows each changed card resolving on the head
-  side, or the PR says why it can't (passive-only modifier, no deck plays
-  it and a unit test covers it). For an engine rule change, the PR cites
+  `run_sim_diff.sh` output shows each changed card resolving or its
+  passive applying on the head side, or the PR says why it can't (no deck
+  plays it and a unit test covers it). For an engine rule change, the PR cites
   the `EVENTS:` count (`ability:<card>` or a rule event) that shows the
   rule fired; identical results with that count unmoved are no evidence.
 - **Every seed-matched sim difference is explained.** A differing

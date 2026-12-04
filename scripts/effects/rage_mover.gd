@@ -63,7 +63,8 @@ func decrease(player_id: int, amount: int, reducer_id: int) -> int:
 	## Prevention effects see it (EBP03-004 stops only the opponent's,
 	## hunterdurbin/godzilla-sim-issue-tracker#35 row 20). It never goes
 	## below the Rage floor ("cannot be reduced below N", EBP05-005,
-	## EffectQueries.get_rage_floor).
+	## EffectQueries.get_rage_floor); when the floor holds Rage up, its card
+	## is noted (GameEvents.passive_applied rage_floor).
 	## Leaves one RAGE marker per point and submits the Rage abilities.
 	var player := game_state.players[player_id]
 	if not player.has_rage() or amount <= 0:
@@ -71,6 +72,9 @@ func decrease(player_id: int, amount: int, reducer_id: int) -> int:
 	if queries.is_rage_reduction_prevented(player_id, reducer_id):
 		return 0
 	var actual: int = mini(amount, player.rage - queries.get_rage_floor(player_id))
+	if actual < mini(amount, player.rage):
+		check_timing.note_passive_applied(player_id, queries.rage_floor_card(player_id),
+				GameEvents.PASSIVE_RAGE_FLOOR)
 	if actual <= 0:
 		return 0
 	_lower(player_id, player.rage - actual)

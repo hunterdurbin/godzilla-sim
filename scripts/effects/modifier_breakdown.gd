@@ -97,6 +97,22 @@ static func has_stat(entries: Array, stat: String) -> bool:
 	return false
 
 
+static func passive_terms(entries: Array, kind: String) -> Array:
+	## The entries as passive terms {owner, source, kind} (GameEvents.passive_applied
+	## through CheckTiming.note_passive_terms): every modifier with a source
+	## card and a nonzero amount; the cp_no_engage marker is not a modifier.
+	var out: Array = []
+	for e: Dictionary in entries:
+		if int(e.get("amount", 0)) != 0 and e.get("stat", "") != "cp_no_engage" \
+				and not str(e.get("source", "")).is_empty():
+			out.append(passive_term(int(e.get("owner", -1)), str(e["source"]), kind))
+	return out
+
+
+static func passive_term(owner_id: int, source_id: String, kind: String) -> Dictionary:
+	return {"owner": owner_id, "source": source_id, "kind": kind}
+
+
 static func sum(entries: Array) -> int:
 	var total: int = 0
 	for e in entries:

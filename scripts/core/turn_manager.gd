@@ -250,7 +250,21 @@ func _prompt_player_actions() -> void:
 
 	flow_state = FlowState.AWAITING_ACTION
 	var valid_actions := rules_engine.get_valid_actions(game_state)
+	_note_strategy_locks()
 	awaiting_player_action.emit(valid_actions)
+
+
+func _note_strategy_locks() -> void:
+	## GameEvents.passive_applied (strategy_lock) for each strategy card in
+	## the acting player's hand an opponent's per-card lock keeps out of
+	## this action prompt (RulesEngine.get_strategy_cards_locked_by_opponent).
+	if effect_handler == null or not effect_handler.check_timing.passives_watched():
+		return
+	var player := game_state.get_current_player()
+	for i in rules_engine.get_strategy_cards_locked_by_opponent(player):
+		effect_handler.check_timing.note_passive_applied(1 - player.player_id,
+				effect_handler.queries.opponent_strategy_card_blocker(player.player_id, player.hand[i]),
+				GameEvents.PASSIVE_STRATEGY_LOCK)
 
 
 func _begin_counter_phase(from_sub: int = 0) -> void:

@@ -34,7 +34,7 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 |---|---|
 | `effect_registry.gd` | Effect/filter loading + caching (test injection point) |
 | `trigger_filters.gd` | Pure static `TRIGGER_FILTERS` DSL evaluation |
-| `check_timing.gd` | `CheckTiming`: single owner of check timing (10.4.3) — rule actions (crush, illegal cards), the standby pool, the active ability (`get_active_effect_summary`), `run_effect`, `note_effect_resolving` |
+| `check_timing.gd` | `CheckTiming`: single owner of check timing (10.4.3) — rule actions (crush, illegal cards), the standby pool, the active ability (`get_active_effect_summary`), `run_effect`, `note_effect_resolving`, `note_passive_applied` / `note_passive_terms` |
 | `standby_entry.gd` | `StandbyEntry`: one ability in standby (player, card, callback, `still_applies`) |
 | `trigger_dispatcher.gd` | `trigger_*`: operations report what happened; each finds the watching abilities (private `_collect_*`, the only `StandbyEntry` builders) and submits them to `check_timing`. Also `apply_rage_reset` |
 | `destruction_engine.gd` | The one destroy operation, `destroy(target, zone, cause)` — cause EFFECT / CRUSH / OVERLOAD decides protection (effect only), replacement (all) and <Revenge> (not Overload); on_destroy and the destroyed watchers fire for all three; the card itself leaves through `LeaveZone` (the discard pile, or the deck bottom when replaced); submits the abilities it triggers itself and returns an `Outcome` (card, replaced). Also the effect-driven destroy prompts and strategy destruction |
@@ -115,6 +115,14 @@ top of this card, ignoring rank": RulesEngine + EnterZone),
 TRIGGER_FILTERS keys `played_trait` (on_battle_card_played) and
 `caused_by_opponent` on on_destroy. Battle cards in zones may lower other
 cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023).
+Where the engine acts on such a rule or modifier and it changes the outcome
+(a refused move, a term of the counter being resolved, a rank modifier a
+play used), it notes the card — `check_timing.note_passive_applied` /
+`note_passive_terms` → `GameEvents.passive_applied`, the bot sim's
+`[SimPassives]` counts (`tests/sim/README.md` § Coverage has the kinds and
+sites). Queries never note. A new passive hook gets a note at the engine
+site that enforces it, or a changed card using only that hook reads
+UNEXERCISED in every sim diff.
 
 `scripts/tools/check_card_monster_zone_checks.py` (pre-commit + CI) holds
 the line for play-zone legality: card scripts get legal zones from the

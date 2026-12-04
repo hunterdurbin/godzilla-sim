@@ -502,10 +502,11 @@ func move_monster_as_countered(player_id: int) -> void:
 func movable_zones(player_id: int, zone_indices: Array[int]) -> Array[int]:
 	## The zones among `zone_indices` whose top card may be moved to another
 	## zone — for move / swap prompts, so a card that "cannot be moved"
-	## (EBP05-044) is never offered. EffectQueries.can_zone_card_move.
+	## (EBP05-044) is never offered. EnterZone.can_move_now: each card left
+	## out is noted (GameEvents.passive_applied cannot_move).
 	var out: Array[int] = []
 	for zone_idx in zone_indices:
-		if queries.can_zone_card_move(player_id, zone_idx):
+		if enter_zone.can_move_now(player_id, zone_idx):
 			out.append(zone_idx)
 	return out
 

@@ -1,0 +1,29 @@
+# Coverage opponent: moves the opponent's battle cards, for EBP05-044
+# Godzilla Tower's "cannot be moved" (hunterdurbin/godzilla-sim-issue-tracker#60).
+# Pair with cov_ebp05_green.deck (4 Towers): EBP02-069 Godzilla vs.
+# SpaceGodzilla (strategy rank 1) swaps 2 of the opponent's battle cards and
+# EBP02-057 SpaceGodzilla Flying Form's <Enter> moves one in its column; the
+# Tower is never offered (EffectHandler.movable_zones), which counts as its
+# passive_applied cannot_move. SpaceGodzilla monster line with green battle
+# cards; EBP02-072 for the Crystals tokens.
+[monster deck]
+1 EBP02-052
+1 EBP02-053
+1 EBP02-054
+1 EBP02-057
+
+[main deck]
+3 EBP02-053
+3 EBP02-054
+3 EBP02-057
+4 EBP02-069
+4 EBP02-058
+4 EBP02-059
+4 EBP02-060
+4 EBP02-061
+4 EBP02-062
+4 EBP02-063
+4 EBP02-064
+4 EBP02-065
+2 EBP02-066
+3 EBP02-072
