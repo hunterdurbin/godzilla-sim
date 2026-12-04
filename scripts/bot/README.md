@@ -30,6 +30,24 @@ RefCounted cycle with the bot's strong ref to the helper). Method bodies were
 moved verbatim; `bot_player.gd` keeps one-line delegates, so every call site
 — and therefore the global-RNG call order — is unchanged.
 
+## Card-declared hints
+
+Card scripts tell the bot what they want through CardEffect bot virtuals
+(`scripts/effects/card_effect.gd`): `get_bot_tags`, `bot_can_fulfill_*`,
+`get_bot_destroy_max_rank`, … Two of them steer a choice directly:
+
+- `bot_prefers_invasion_cost(owner, opponent, cost_card)` on the invading
+  monster — the cost that makes its own effect fire (EBP05-015 / -017 / -019
+  want a 《MINUS ZERO》 card). `BotInvasion.is_preferred_invasion_cost`;
+  HARD prefers it within the icon it picks, KAIJU adds it as an extra INVADE
+  candidate so the search weighs the effect against the cheapest cost.
+- `get_bot_zone_cp_bonus(owner, opponent, zone_idx, effect_handler)` — the
+  counter power the card would gain in that zone (EBP05-044 Godzilla Tower's
+  column bonuses); `_pick_battle_zone` places it where that is largest.
+
+The `wants_empty_hand` tag (EBP05-005, -030) makes KAIJU try a hand-dump
+line (`kaiju/README.md`).
+
 ## Behavioral invariants
 
 - Bot code consumes the **global RNG** (sim seeds it per game). Refactors

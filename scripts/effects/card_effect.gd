@@ -629,6 +629,8 @@ func get_bot_tags() -> Array[String]:
 	##   "avoid_own_adjacent" — effect is harmful to own adjacent battle cards (place away from own cards)
 	##   "retreats_opponent" — retreats/moves opponent's monster backward
 	##   "plays_other_cards" — plays/creates additional cards (tokens, from hand, etc.) onto the field
+	##   "wants_empty_hand" — pays off having 0 cards in hand at the owner's counter phase
+	##                        (KAIJU builds a hand-dump line when one is on board or in hand)
 	return []
 
 
@@ -668,6 +670,23 @@ func get_bot_effect_costs() -> Array[Dictionary]:
 	## Empty array = no discard cost. Used by combo system to verify effect
 	## costs don't consume other combo pieces.
 	return []
+
+
+func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary) -> bool:
+	## On the invading monster's effect: true when discarding `_cost_card`
+	## from the hand as the invasion cost would make this effect fire (e.g.
+	## EBP05-015/-017: "if you discarded a card with 《MINUS ZERO》 for this
+	## invasion"). The bot prefers such a cost among the invade cards it
+	## would otherwise pick (BotInvasion.is_preferred_invasion_cost).
+	return false
+
+
+func get_bot_zone_cp_bonus(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler = null) -> int:
+	## The counter power this card would gain from its own effect if played
+	## in own zone `_zone_idx` now, as of the owner's coming counter (e.g.
+	## EBP05-044 Godzilla Tower's column bonuses). Non-zero anywhere → the
+	## zone picker places the card where the bonus is largest.
+	return 0
 
 
 ## Bot fulfill methods — per-trigger activation checks.

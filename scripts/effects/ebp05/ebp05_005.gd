@@ -30,7 +30,7 @@ const TRIGGER_FILTERS = {
 
 
 func get_bot_tags() -> Array[String]:
-	return ["destroys_zone", "boosts_threat"]
+	return ["destroys_zone", "boosts_threat", "wants_empty_hand"]
 
 
 func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:

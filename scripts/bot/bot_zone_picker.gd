@@ -81,6 +81,14 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 	if effect:
 		tags = effect.get_bot_tags()
 
+	# Zone counter-power bonus the card declares (CardEffect.get_bot_zone_cp_bonus,
+	# e.g. EBP05-044 Godzilla Tower's column bonuses): the zone where it gains
+	# most, empty zones first.
+	if effect:
+		var bonus_zone := _best_zone_cp_bonus_zone(effect, valid_zones, player, opponent)
+		if bonus_zone >= 0:
+			return bonus_zone
+
 	# Zone-dependent: prefer the card's preferred zones
 	if "zone_dependent" in tags and effect:
 		var preferred: Array[int] = effect.get_bot_preferred_zones()
@@ -214,6 +222,29 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 		return lowest_cp_zone
 	else:
 		return valid_zones[randi() % valid_zones.size()]
+
+
+func _best_zone_cp_bonus_zone(effect: CardEffect, valid_zones: Array[int], player: PlayerState, opponent: PlayerState) -> int:
+	## The valid zone where the card's declared CP bonus is largest (an empty
+	## zone over an occupied one; ties keep valid_zones order), or -1 when it
+	## gains nothing anywhere. Read as of the bot's coming counter.
+	var q: EffectQueries = _bot.effect_handler.queries
+	var bonuses: Array = q.in_counter_view(player.player_id, func() -> Array:
+		var out: Array = []
+		for z in valid_zones:
+			out.append(effect.get_bot_zone_cp_bonus(player, opponent, z, _bot.effect_handler))
+		return out)
+	var best_zone: int = -1
+	var best_key: int = 0
+	for i in range(valid_zones.size()):
+		var bonus: int = bonuses[i]
+		if bonus <= 0:
+			continue
+		var key: int = bonus + (1000000 if not player.zone_has_cards(valid_zones[i]) else 0)
+		if key > best_key:
+			best_key = key
+			best_zone = valid_zones[i]
+	return best_zone
 
 
 func _get_zone_priority(monster_zone: int) -> Array[int]:

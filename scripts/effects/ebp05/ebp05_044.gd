@@ -28,20 +28,30 @@ func can_be_moved(_ctx: EffectContext) -> bool:
 	return false
 
 
+## Placed now in `zone_idx`, as of the owner's coming counter (own turn):
+## the bot plays it where this is largest — it can never move afterwards.
+func get_bot_zone_cp_bonus(_owner: PlayerState, opponent: PlayerState, zone_idx: int, effect_handler = null) -> int:
+	return _column_bonus(opponent, zone_idx, true, effect_handler)
+
+
 func get_counter_power_modifier(ctx: EffectContext) -> int:
 	var zone_idx := find_zone_of_card(ctx)
 	if zone_idx < 0:
 		return 0
+	return _column_bonus(ctx.opponent, zone_idx, ctx.is_own_turn(), ctx.effect_handler)
+
+
+func _column_bonus(opponent: PlayerState, zone_idx: int, own_turn: bool, effect_handler) -> int:
 	var facing := get_opponent_column_zones(zone_idx)
 	var bonus: int = 0
-	if ctx.opponent.monster_zone - 1 in facing:
+	if opponent.monster_zone - 1 in facing:
 		bonus += 3000
-	if ctx.is_own_turn():
+	if own_turn and effect_handler != null:
 		var nearest: int = -1
 		for opp_zone in facing:
 			# Higher indices are the opponent's front row: nearer.
-			if ctx.opponent.zone_has_battle_card(opp_zone) and opp_zone > nearest:
+			if opponent.zone_has_battle_card(opp_zone) and opp_zone > nearest:
 				nearest = opp_zone
 		if nearest >= 0:
-			bonus += ctx.effect_handler.zone_counter_power(ctx.opponent.player_id, nearest)
+			bonus += effect_handler.zone_counter_power(opponent.player_id, nearest)
 	return bonus

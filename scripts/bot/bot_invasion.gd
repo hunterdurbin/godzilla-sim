@@ -156,6 +156,12 @@ func _find_best_invade_card(player: PlayerState, exclude: Array = []) -> int:
 		if icon > best_icon:
 			best_icon = icon
 			best_idx = i
+	# Same icon, but this cost fires the invading monster's effect (EBP05-015).
+	if best_idx >= 0 and not is_preferred_invasion_cost(player, best_idx):
+		for i in range(best_idx + 1, player.hand.size()):
+			if i not in exclude and player.hand[i].get("invasion_icon", 0) == best_icon \
+					and is_preferred_invasion_cost(player, i):
+				return i
 	return best_idx
 
 
@@ -182,7 +188,11 @@ func _is_last_two_step_card(player: PlayerState, hand_idx: int) -> bool:
 
 
 func find_invade_card_with_steps(player: PlayerState, steps: int, exclude: Array = []) -> int:
+	## The first hand card with at least `steps` invasion icons — or, when the
+	## invading monster prefers a cost (is_preferred_invasion_cost), the first
+	## such card that qualifies.
 	var block1 := _bot._is_invade1_cost_blocked(player)
+	var first: int = -1
 	for i in range(player.hand.size()):
 		if i in exclude:
 			continue
@@ -192,8 +202,24 @@ func find_invade_card_with_steps(player: PlayerState, steps: int, exclude: Array
 		if block1 and icon == 1:
 			continue
 		if icon >= steps:
-			return i
-	return -1
+			if is_preferred_invasion_cost(player, i):
+				return i
+			if first < 0:
+				first = i
+	return first
+
+
+func is_preferred_invasion_cost(player: PlayerState, hand_idx: int) -> bool:
+	## True when discarding this hand card for the invasion makes the invading
+	## monster's own effect fire (CardEffect.bot_prefers_invasion_cost, e.g.
+	## EBP05-015/-017 want a 《MINUS ZERO》 card).
+	if hand_idx < 0 or _bot.effect_handler == null:
+		return false
+	var effect := _bot.effect_handler.get_effect(player.current_monster)
+	if effect == null:
+		return false
+	var opponent := _bot.game_state.players[1 - player.player_id]
+	return effect.bot_prefers_invasion_cost(player, opponent, player.hand[hand_idx])
 
 
 # --- Confirmation ---
