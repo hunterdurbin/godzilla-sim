@@ -40,6 +40,9 @@ var player_input: PlayerInput
 var session_config: SessionConfig
 var is_game_over: bool = false
 var flow_state: FlowState = FlowState.IDLE
+## Instance ids of the strategy cards whose opponent's lock was noted this
+## main phase (_note_strategy_locks): one note per locked card per phase.
+var _strategy_locks_noted: Dictionary[String, bool] = {}
 
 
 # --- Construction (delegates to MatchFactory) ---
@@ -231,6 +234,7 @@ func _begin_main_phase(from_sub: int = 0) -> void:
 		return
 
 	game_state.current_phase = CardEnums.GamePhase.MAIN
+	_strategy_locks_noted.clear()
 	phase_started.emit(CardEnums.GamePhase.MAIN)
 
 	if from_sub <= 0:
@@ -250,7 +254,27 @@ func _prompt_player_actions() -> void:
 
 	flow_state = FlowState.AWAITING_ACTION
 	var valid_actions := rules_engine.get_valid_actions(game_state)
+	_note_strategy_locks()
 	awaiting_player_action.emit(valid_actions)
+
+
+func _note_strategy_locks() -> void:
+	## GameEvents.passive_applied (strategy_lock) for each strategy card in
+	## the acting player's hand an opponent's per-card lock keeps out of
+	## the action prompt (RulesEngine.get_strategy_cards_locked_by_opponent),
+	## once per card per main phase: the number of prompts (actions taken)
+	## does not move the count.
+	if effect_handler == null or not effect_handler.check_timing.passives_watched():
+		return
+	var player := game_state.get_current_player()
+	for i in rules_engine.get_strategy_cards_locked_by_opponent(player):
+		var instance_id := str(player.hand[i].get("id", ""))
+		if _strategy_locks_noted.has(instance_id):
+			continue
+		_strategy_locks_noted[instance_id] = true
+		effect_handler.check_timing.note_passive_applied(1 - player.player_id,
+				effect_handler.queries.opponent_strategy_card_blocker(player.player_id, player.hand[i]),
+				GameEvents.PASSIVE_STRATEGY_LOCK)
 
 
 func _begin_counter_phase(from_sub: int = 0) -> void:

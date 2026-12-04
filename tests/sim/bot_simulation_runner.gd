@@ -7,7 +7,8 @@ extends Node
 ## Command-line args override the exports below (difficulty by enum name).
 ## --only-game=N plays just game N of the run (its seed and starting player),
 ## numbered N. --trace prints [SimTrace] lines: a pile snapshot at each turn
-## start, each log token and each ability that starts resolving. Together
+## start, each log token, each ability that starts resolving and each
+## passive effect applied (`passive:<kind>`). Together
 ## they replay one split game of a sim diff with the detail to explain it
 ## (run_sim_diff.sh, trace_divergence.py).
 
@@ -36,6 +37,13 @@ var _recorder: ReplayRecorder = null
 ## summed over every game. Printed as the [SimEffects] line.
 var _effect_counts: Dictionary[String, int] = {}
 var _effect_counts_available: bool = false
+## base card id -> number of times one of its passive effects was applied
+## and changed an outcome (GameEvents.passive_applied), summed over every
+## game. Printed as the [SimPassives] line ("unavailable" on a tree older
+## than the signal). Each application also counts under
+## `passive_kind:<kind>` in [SimEvents].
+var _passive_counts: Dictionary[String, int] = {}
+var _passive_counts_available: bool = false
 ## Rule-event counts summed over every game, printed as the [SimEvents] line:
 ## each GameEvents script-signal emission under its signal name
 ## (`monster_countered`), and each EffectHandler log token under `log:<type>`
@@ -171,6 +179,14 @@ func _start_next_game() -> void:
 		bus.connect("effect_resolving", _on_effect_resolving)
 		if trace:
 			bus.connect("effect_resolving", _trace_resolving)
+	# Per-card passive counts ([SimPassives]); a base tree older than
+	# GameEvents.passive_applied reports none.
+	if bus.has_signal("passive_applied"):
+		_passive_counts_available = true
+		bus.connect("passive_applied", _on_passive_applied)
+		var kinds: Array = bus.get_script().get_script_constant_map().get("PASSIVE_KINDS", [])
+		for kind: String in kinds:
+			_event_counts.get_or_add("passive_kind:" + kind, 0)
 	for sig: Dictionary in bus.get_script().get_script_signal_list():
 		var sig_name: String = sig["name"]
 		_event_counts.get_or_add(sig_name, 0)
@@ -320,6 +336,13 @@ func _on_effect_resolving(_player_id: int, card: Dictionary) -> void:
 	_effect_counts[id] = _effect_counts.get(id, 0) + 1
 
 
+func _on_passive_applied(player_id: int, card_id: String, kind: String) -> void:
+	_passive_counts[card_id] = _passive_counts.get(card_id, 0) + 1
+	_count_event("passive_kind:" + kind)
+	if trace:
+		_trace("passive:%s p%d %s" % [kind, player_id + 1, card_id])
+
+
 func _count_event(event_name: String) -> void:
 	_event_counts[event_name] = _event_counts.get(event_name, 0) + 1
 
@@ -426,15 +449,21 @@ func _take_card_census() -> Dictionary[String, int]:
 
 
 func _print_summary() -> void:
-	# [SimEvents], then [SimEffects]: run_sim_diff.sh waits for [SimEffects],
-	# so both are printed by then. It reads the event counts per side and the
-	# effect counts for the cards the diff touches.
+	# [SimEvents], [SimPassives], then [SimEffects]: run_sim_diff.sh waits for
+	# [SimEffects], so all are printed by then. It reads the event counts per
+	# side and the ability + passive counts for the cards the diff touches.
 	var event_parts: PackedStringArray = []
 	var event_names: Array[String] = _event_counts.keys()
 	event_names.sort()
 	for event_name in event_names:
 		event_parts.append("%s=%d" % [event_name, _event_counts[event_name]])
 	print("[SimEvents] %s" % " ".join(event_parts))
+	var passive_parts: PackedStringArray = []
+	var passive_ids: Array[String] = _passive_counts.keys()
+	passive_ids.sort()
+	for id in passive_ids:
+		passive_parts.append("%s=%d" % [id, _passive_counts[id]])
+	print("[SimPassives] %s" % (" ".join(passive_parts) if _passive_counts_available else "unavailable"))
 	var parts: PackedStringArray = []
 	var ids: Array[String] = _effect_counts.keys()
 	ids.sort()

@@ -139,6 +139,21 @@ func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: Pla
 
 func get_playable_strategy_cards(player: PlayerState) -> Array[int]:
 	## Returns hand indices of strategy cards that can be activated
+	return _activatable_strategy_cards(player, true)
+
+
+func get_strategy_cards_locked_by_opponent(player: PlayerState) -> Array[int]:
+	## Hand indices of strategy cards the Activate action would offer but for
+	## an opponent's per-card lock (is_opponent_strategy_card_blocked,
+	## EBP05-045) — what that lock keeps from the player right now.
+	var locked: Array[int] = []
+	for i in _activatable_strategy_cards(player, false):
+		if queries.is_opponent_strategy_card_blocked(player.player_id, player.hand[i]):
+			locked.append(i)
+	return locked
+
+
+func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool) -> Array[int]:
 	var indices: Array[int] = []
 	if not player.has_empty_strategy_zone():
 		return indices
@@ -149,7 +164,7 @@ func get_playable_strategy_cards(player: PlayerState) -> Array[int]:
 		var card: Dictionary = player.hand[i]
 		if card.get("card_type") == CardEnums.CardType.STRATEGY:
 			# A per-card lock from the opponent (EBP05-045).
-			if queries.is_opponent_strategy_card_blocked(player.player_id, card):
+			if honour_card_locks and queries.is_opponent_strategy_card_blocked(player.player_id, card):
 				continue
 			var effective_rank: int = card.get("rank", 99)
 			effective_rank += queries.get_play_rank_modifier(player.player_id, card)

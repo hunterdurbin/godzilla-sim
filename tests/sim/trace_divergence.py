@@ -3,10 +3,12 @@
 
 Input: two BotSimulationRunner logs of the same game run with
 `--only-game=N --trace` (run_sim_diff.sh does this for each split game).
-Trace lines are pile snapshots at each turn start, log tokens and ability
-resolutions, in order. Log token types that only one log has (a token the
-change added or removed) are dropped before comparing, so the first
-difference is a behaviour change, not the new line itself.
+Trace lines are pile snapshots at each turn start, log tokens, ability
+resolutions and passive applications (`passive:<kind>`), in order. Log token
+types and passive kinds that only one log has (a token or kind the change
+added or removed, or a base tree older than passive tracing) are dropped
+before comparing, so the first difference is a behaviour change, not the
+new line itself.
 
 Prints the shared lines just before the split, then each side's next lines.
 
@@ -17,7 +19,7 @@ import re
 import sys
 
 TRACE_RE = re.compile(r"^\[SimTrace\] game=\d+ (t=\d+ .*)$")
-LOG_TYPE_RE = re.compile(r"^t=\d+ (log:\w+) ")
+LOG_TYPE_RE = re.compile(r"^t=\d+ ((?:log|passive):\w+) ")
 
 
 def traces(path):

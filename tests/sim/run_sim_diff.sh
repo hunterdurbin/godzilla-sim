@@ -25,9 +25,10 @@
 #     on both trees with --only-game=N --trace; trace_divergence.py prints
 #     the first differing [SimTrace] line (a log token, an ability resolving,
 #     or a turn-start pile snapshot), which names the cause
-#   - EVENTS: the rule-event counts ([SimEvents]: GameEvents signals and
-#     log token types such as log:burst_played) and per-card ability counts
-#     ([SimEffects], as ability:<card_id>) that moved base -> head
+#   - EVENTS: the rule-event counts ([SimEvents]: GameEvents signals,
+#     log token types such as log:burst_played, passive_kind:<kind>) and
+#     per-card ability and passive counts ([SimEffects] as ability:<card_id>,
+#     [SimPassives] as passive:<card_id>) that moved base -> head
 #     (a moved count fails; a signal / token type only one tree has is
 #     listed as added / removed and does not);
 #     the full table, which shows whether a path ran at all, is
@@ -39,10 +40,12 @@
 #     the planner's cached plan stopped matching the live game)
 # and finally, per changed card script (scripts/effects/<set>/*.gd in the
 # snapshot differing from base_ref, incl. untracked): how many times its abilities started
-# resolving, base -> head, per pair and in total ([SimEffects] line). A card
-# whose head total is 0 is UNEXERCISED: the [SimResult] diff says nothing
-# about it — pick decks that run it (decks_with_cards.sh). Passive-only
-# cards (modifiers, replacement queries) never "resolve" and always show 0.
+# resolving plus how many times its passive effects were applied and changed
+# an outcome, base -> head, per pair and in total ([SimEffects] +
+# [SimPassives] lines). A card whose head total is 0 is UNEXERCISED: the
+# [SimResult] diff says nothing about it — pick decks that run it
+# (decks_with_cards.sh). The split per card is in the EVENTS table
+# (ability:<id> / passive:<id>).
 # Exit status (also printed as the final "STATUS: <n> (...)" line):
 #   0 = identical results and no script errors or invariant breaks on this tree;
 #   1 = results differ / splits / event counts differ / script errors /
@@ -275,19 +278,27 @@ for set_file in sorted(glob.glob(os.path.join(repo, "scripts/cards/sets/card_set
         if m and last_id:
             ids_for.setdefault(m.group(1), []).append(last_id)
 def counts(log):
+    # Abilities resolved ([SimEffects]) + passive effects applied
+    # ([SimPassives]) per card; None when the log has no [SimEffects] counts.
+    found = {}
     for line in open(log, encoding="utf-8", errors="replace"):
-        if line.startswith("[SimEffects]"):
-            parts = line.split()[1:]
-            if parts == ["unavailable"]:
-                return None
-            return {k: int(v) for k, v in (p.split("=") for p in parts)}
-    return None
+        for tag in ("[SimEffects]", "[SimPassives]"):
+            if line.startswith(tag + " "):
+                parts = line.split()[1:]
+                if parts != ["unavailable"]:
+                    found[tag] = {k: int(v) for k, v in (p.split("=") for p in parts)}
+    if "[SimEffects]" not in found:
+        return None
+    total = dict(found["[SimEffects]"])
+    for k, v in found.get("[SimPassives]", {}).items():
+        total[k] = total.get(k, 0) + v
+    return total
 pairs = [(counts(logs[2 * i]), counts(logs[2 * i + 1])) for i in range(npairs)]
 def fmt(c, cid):
     return "?" if c is None else str(c.get(cid, 0))
 unexercised = []
 head_cols = "  ".join("[%d] base->head" % (i + 1) for i in range(npairs))
-print("Changed card scripts (abilities resolved): %s%s" % (head_cols, "  total" if npairs > 1 else ""), file=sys.stderr)
+print("Changed card scripts (abilities resolved + passive effects applied): %s%s" % (head_cols, "  total" if npairs > 1 else ""), file=sys.stderr)
 for path in changed:
     for cid in ids_for.get(path, [os.path.basename(path)]):
         cols, head_total, base_total = [], 0, 0

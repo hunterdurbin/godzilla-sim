@@ -754,9 +754,11 @@ func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:
 func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	## Swap two zone stacks and fire on_zone_changed for each top card that moved.
 	## Nothing moves when either top card cannot be moved
-	## (EffectQueries.can_zone_card_move, EBP05-044).
-	if not queries.can_zone_card_move(player.player_id, zone_a) \
-			or not queries.can_zone_card_move(player.player_id, zone_b):
+	## (EffectQueries.can_zone_card_move, EBP05-044; each refusing card is
+	## noted, GameEvents.passive_applied cannot_move).
+	var movable_a := enter_zone.can_move_now(player.player_id, zone_a)
+	var movable_b := enter_zone.can_move_now(player.player_id, zone_b)
+	if not movable_a or not movable_b:
 		return
 	var top_a: Dictionary = player.get_zone_top_card(zone_a)
 	var top_b: Dictionary = player.get_zone_top_card(zone_b)
@@ -861,11 +863,14 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 	## empty strategy zone — callers check has_empty_strategy_zone() before
 	## removing the card from a hidden zone such as the deck — or when the
 	## opponent forbids playing that card from the hand
-	## (EffectQueries.is_opponent_strategy_card_blocked, EBP05-045).
+	## (EffectQueries.is_opponent_strategy_card_blocked, EBP05-045; the
+	## locking card is noted, GameEvents.passive_applied strategy_lock).
 	var player := game_state.players[player_id]
 	var source := EnterZone.Source.DECK
 	if card in player.hand:
-		if queries.is_opponent_strategy_card_blocked(player_id, card):
+		var blocker := queries.opponent_strategy_card_blocker(player_id, card)
+		if not blocker.is_empty():
+			check_timing.note_passive_applied(1 - player_id, blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
 			return -1
 		source = EnterZone.Source.HAND
 	elif card in player.discard_pile:
@@ -1051,8 +1056,11 @@ func shuffle_discard_into_deck(player_id: int) -> int:
 	## Use this instead of a raw main_deck.append_array + discard_pile.clear.
 	## When the resolving ability may not return this discard pile
 	## (EffectQueries.is_discard_return_prevented, EBP05-020) only the deck
-	## is shuffled ("then shuffle" still happens) and 0 is returned.
-	if queries.is_discard_return_prevented(player_id):
+	## is shuffled ("then shuffle" still happens) and 0 is returned; the
+	## preventing card is noted (GameEvents.passive_applied discard_return_block).
+	var preventer := queries.discard_return_preventer(player_id)
+	if not preventer.is_empty():
+		check_timing.note_passive_applied(player_id, preventer, GameEvents.PASSIVE_DISCARD_RETURN_BLOCK)
 		game_state.players[player_id].shuffle_deck()
 		return 0
 	return game_state.players[player_id]._reshuffle_discard().size()
