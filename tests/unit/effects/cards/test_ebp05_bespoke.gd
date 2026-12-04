@@ -40,12 +40,11 @@ func test_ebp05_021_rage_increase_places_a_king_ghidorah_monster_under_it() -> v
 	await handler.check_timing.resolve()
 
 	# Only King Ghidorah MONSTER cards are offered, and the pick is optional.
-	var picks := input.calls_of("select_cards")
+	var picks := input.calls_of("search_cards")
 	assert_int(picks.size()).is_equal(1)
 	if picks.size() != 1:
 		return
 	assert_array(_ids(picks[0]["matching"])).is_equal(["KG-MON"])
-	assert_int(picks[0]["max"]).is_equal(1)
 	assert_dict(state.players[0].current_monster).is_same(top)
 	assert_array(_ids(state.players[0].monster_stack)).is_equal(["KG-MON"])
 	assert_array(_ids(state.players[0].discard_pile)).is_equal(["KG-BTL", "GZ-MON"])
@@ -60,13 +59,13 @@ func test_ebp05_021_rage_plus_two_is_two_increases_each_placing_one() -> void:
 	var kg_b := Cards.monster(1, 8000, [CardEnums.CardTrait.KING_GHIDORAH], "KG-B")
 	var state := _ebp05_021_state([kg_a, kg_b])
 	var input := ScriptedPlayerInput.new()
-	input.answers = {"select_cards": [[{"id": "KG-B"}], [{"id": "KG-A"}]]}
+	input.answers = {"search_cards": [{"id": "KG-B"}, {"id": "KG-A"}]}
 	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
 
 	handler.rage_mover.increase(0, 2, RageMover.Cause.EFFECT)
 	await handler.check_timing.resolve()
 
-	var picks := input.calls_of("select_cards")
+	var picks := input.calls_of("search_cards")
 	assert_int(picks.size()).is_equal(2)
 	if picks.size() != 2:
 		return
@@ -80,13 +79,13 @@ func test_ebp05_021_declining_places_nothing() -> void:
 	var kg := Cards.monster(2, 12000, [CardEnums.CardTrait.KING_GHIDORAH], "KG-MON")
 	var state := _ebp05_021_state([kg])
 	var input := ScriptedPlayerInput.new()
-	input.answers = {"select_cards": [[]]}
+	input.answers = {"search_cards": [{}]}
 	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
 
 	handler.rage_mover.increase(0, 1, RageMover.Cause.EFFECT)
 	await handler.check_timing.resolve()
 
-	assert_int(input.count_calls("select_cards")).is_equal(1)
+	assert_int(input.count_calls("search_cards")).is_equal(1)
 	assert_array(state.players[0].monster_stack).is_empty()
 	assert_array(_ids(state.players[0].discard_pile)).is_equal(["KG-MON"])
 
@@ -99,7 +98,7 @@ func test_ebp05_021_no_king_ghidorah_monster_in_discard_no_prompt() -> void:
 	handler.rage_mover.increase(0, 1, RageMover.Cause.EFFECT)
 	await handler.check_timing.resolve()
 
-	assert_int(input.count_calls("select_cards")).is_equal(0)
+	assert_int(input.count_calls("search_cards")).is_equal(0)
 	assert_array(state.players[0].monster_stack).is_empty()
 
 
@@ -113,7 +112,7 @@ func test_ebp05_021_rage_decrease_does_not_trigger() -> void:
 	handler.rage_mover.decrease(0, 1, 1)
 	await handler.check_timing.resolve()
 
-	assert_int(input.count_calls("select_cards")).is_equal(0)
+	assert_int(input.count_calls("search_cards")).is_equal(0)
 	assert_array(state.players[0].monster_stack).is_empty()
 
 
@@ -146,7 +145,7 @@ func test_ebp05_021_buried_under_another_monster_does_not_trigger() -> void:
 	handler.rage_mover.increase(0, 1, RageMover.Cause.EFFECT)
 	await handler.check_timing.resolve()
 
-	assert_int(input.count_calls("select_cards")).is_equal(0)
+	assert_int(input.count_calls("search_cards")).is_equal(0)
 
 
 # --- EBP05-019: King Ghidorah(2026) — <When Invading> you may place 3 MINUS

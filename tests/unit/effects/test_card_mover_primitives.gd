@@ -275,6 +275,25 @@ func test_place_cards_under_monster_puts_cards_under_the_topmost_card_and_trigge
 	assert_bool(handler.check_timing.has_pending()).is_false()
 
 
+func test_place_cards_under_monster_logs_one_line_naming_the_cards() -> void:
+	var a := Cards.battle(2, 2000, "PLACED-A")
+	var b := Cards.battle(2, 2000, "PLACED-B")
+	var state := States.make_state()
+	state.players[0].discard_pile.append(a)
+	state.players[0].discard_pile.append(b)
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	var lines: Array[Dictionary] = []
+	handler.log_message.connect(func(entry: Dictionary) -> void: lines.append(entry))
+
+	handler.place_cards_under_monster(0, [a, b])
+
+	assert_int(lines.size()).is_equal(1)
+	if lines.size() != 1:
+		return
+	assert_str(str(lines[0]["type"])).is_equal("effect_placed_under_monster")
+	assert_array(lines[0]["card_ids"]).is_equal(["PLACED-A", "PLACED-B"])
+
+
 func test_place_cards_under_monster_stack_survives_a_rank_up() -> void:
 	# A monster played on top pushes the old one under it (5.11.2); the
 	# cards placed under the old monster stay in the invading monster.

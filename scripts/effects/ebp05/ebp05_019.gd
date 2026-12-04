@@ -27,11 +27,11 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState) -> bool:
-	return _minus_zero_cards(owner).size() >= 3
+	return _discard_matching(owner, _is_minus_zero).size() >= 3
 
 
 func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
-	var minus_zero := _minus_zero_cards(ctx.owner)
+	var minus_zero := _discard_matching(ctx.owner, _is_minus_zero)
 	if minus_zero.size() < 3:
 		return
 	var placed: Array[Dictionary] = await ctx.effect_handler.select_cards_from_pool(
@@ -48,10 +48,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 
 	await ctx.mill(3)
 
-	var king_ghidorah: Array[Dictionary] = []
-	for card in ctx.owner.discard_pile:
-		if CardUtils.is_battle(card) and CardUtils.has_trait(card, CardEnums.CardTrait.KING_GHIDORAH):
-			king_ghidorah.append(card)
+	var king_ghidorah := _discard_matching(ctx.owner, _is_king_ghidorah_battle)
 	if king_ghidorah.is_empty():
 		return
 	var to_play: Array[Dictionary] = await ctx.effect_handler.select_cards_from_pool(
@@ -63,9 +60,17 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		ctx.owner, to_play, tr("STR_EFF_EBP05_019_PLAY_PICK"), [], true)
 
 
-func _minus_zero_cards(owner: PlayerState) -> Array[Dictionary]:
+func _discard_matching(owner: PlayerState, filter: Callable) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for card in owner.discard_pile:
-		if CardUtils.has_trait(card, CardEnums.CardTrait.MINUS_ZERO):
+		if filter.call(card):
 			out.append(card)
 	return out
+
+
+func _is_minus_zero(card: Dictionary) -> bool:
+	return CardUtils.has_trait(card, CardEnums.CardTrait.MINUS_ZERO)
+
+
+func _is_king_ghidorah_battle(card: Dictionary) -> bool:
+	return CardUtils.is_battle(card) and CardUtils.has_trait(card, CardEnums.CardTrait.KING_GHIDORAH)

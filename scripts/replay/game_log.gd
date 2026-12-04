@@ -166,6 +166,13 @@ static func effect_added_card_to_hand(player_id: int, effect_source_id: String, 
 	return {"type": "effect_added_card_to_hand", "player_id": player_id, "source_id": effect_source_id, "card_id": card_id}
 
 
+static func effect_placed_under_monster(player_id: int, effect_source_id: String, cards: Array[Dictionary]) -> Dictionary:
+	var card_ids: Array[String] = []
+	for card in cards:
+		card_ids.append(card.get("id", ""))
+	return {"type": "effect_placed_under_monster", "player_id": player_id, "source_id": effect_source_id, "card_ids": card_ids}
+
+
 static func effect_added_cards_to_hand(player_id: int, effect_source_id: String, cards: Array[Dictionary]) -> Dictionary:
 	var card_ids: Array[String] = []
 	for card in cards:
@@ -489,6 +496,14 @@ static func render(token: Dictionary) -> String:
 				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
 				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"effect_placed_under_monster":
+			var placed_links: Array[String] = []
+			for pid_card in token.get("card_ids", []):
+				placed_links.append(card_link(str(pid_card)))
+			return TranslationServer.translate("STR_LOG_EFFECT_PLACED_UNDER_MONSTER_FMT") \
+				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
+				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
+				.replace("{CARDS}", ", ".join(placed_links))
 		"effect_added_cards_to_hand":
 			var added_ids: Array = token.get("card_ids", [])
 			var added_links: Array[String] = []
