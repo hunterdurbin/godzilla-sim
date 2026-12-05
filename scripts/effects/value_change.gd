@@ -86,12 +86,16 @@ func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], sou
 	## Never prompts; emits nothing (PlayerState holds no counter power) and
 	## fires no trigger. Returns the total increase.
 	var player := game_state.players[player_id]
+	# One breakdown pass: each card's increase is its own, so stamping one
+	# zone does not change another zone's value at first application.
+	var modifiers := queries.get_zone_cp_modifiers(player_id)
+	var src_loc := _source_location(source_owner_id, source_card)
 	var total: int = 0
 	for zone_idx in zone_indices:
 		var card := player.get_zone_top_card(zone_idx)
 		if card.is_empty():
 			continue
-		var increase := double_increase(queries.get_effective_zone_cp(player_id, zone_idx), times)
+		var increase := double_increase(int(card.get("counter_power", 0)) + modifiers[zone_idx], times)
 		if increase == 0:
 			continue
 		var increases: Array = card.get(TURN_CP_INCREASES_KEY, []).filter(_is_this_turn)
@@ -101,7 +105,7 @@ func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], sou
 			"source_id": str(source_card.get("id", "")),
 			"source_name": str(source_card.get("name", "")),
 			"owner": source_owner_id,
-			"src_loc": _source_location(source_owner_id, source_card),
+			"src_loc": src_loc,
 		})
 		card[TURN_CP_INCREASES_KEY] = increases
 		total += increase
@@ -132,14 +136,14 @@ func _is_this_turn(entry: Dictionary) -> bool:
 
 func _source_location(owner_id: int, card: Dictionary) -> String:
 	## The source card's board location label for ModifierBreakdown ("monster",
-	## "z<idx>", "strategy", or "" when it is not on the board).
-	var owner := game_state.players[owner_id]
-	if owner.current_monster == card:
-		return "monster"
-	for i in range(8):
-		if owner.get_zone_top_card(i) == card:
-			return "z%d" % i
-	for sz_card: Dictionary in owner.strategy_zones:
-		if sz_card == card:
+	## "z<idx>", "strategy", or "" when it is not on the board), from
+	## CheckTiming.card_location_ref.
+	var ref := CheckTiming.card_location_ref(game_state, owner_id, card)
+	match str(ref["kind"]):
+		"monster":
+			return "monster"
+		"zone":
+			return "z%d" % int(ref["index"])
+		"strategy":
 			return "strategy"
 	return ""

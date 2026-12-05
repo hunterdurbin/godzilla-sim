@@ -313,3 +313,32 @@ func test_5_19_1_applied_double_survives_save_and_rollout_snapshots() -> void:
 	assert_int(increases.size()).is_equal(1)
 	if increases.size() == 1:
 		assert_int(int(increases[0]["amount"])).is_equal(cp_at_resolution)
+
+
+func test_5_19_1_double_ends_for_a_covered_card_leaving_with_its_stack() -> void:
+	# 10.8.2 for every card of a leaving stack: a doubled card later covered
+	# by another card goes to the discard pile with the stack and loses it.
+	var state := _biollante_state()
+	var s := _session(state)
+	await _resolve_counter_phase_start(s)
+	var doubled: Dictionary = state.players[0].get_zone_top_card(0)
+	state.players[0].push_zone_card(0, Cards.battle(2, 1000, "ON-TOP"))
+	(s["effect_handler"] as EffectHandler).leave_zone.leave(0, 0, LeaveZone.Destination.DISCARD)
+	assert_array(ValueChange.turn_cp_increases(doubled, state.turn_number)).is_empty()
+
+
+func test_5_19_1_breakdown_sums_match_the_zone_modifiers() -> void:
+	# The cp_double entries (projected and applied) are in the same sum as
+	# get_zone_cp_modifiers, so the zoom breakdown adds up to the label.
+	var state := _biollante_state()
+	state.current_phase = CardEnums.GamePhase.MAIN
+	var s := _session(state)
+	var q: EffectQueries = (s["effect_handler"] as EffectHandler).queries
+	var projected: Array = q.in_counter_view(0, func() -> Array: return q.get_zone_cp_breakdown(0))
+	var projected_sums: Array = q.in_counter_view(0, func() -> Array: return q.get_zone_cp_modifiers(0))
+	assert_int(ModifierBreakdown.sum(projected[0])).is_equal(int(projected_sums[0]))
+	assert_int(int(projected_sums[0])).is_equal(5000)
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	await _resolve_counter_phase_start(s)
+	assert_int(ModifierBreakdown.sum(q.get_zone_cp_breakdown(0)[0])).is_equal(q.get_zone_cp_modifiers(0)[0])
+	assert_int(q.get_zone_cp_modifiers(0)[0]).is_equal(5000)

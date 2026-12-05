@@ -10,14 +10,27 @@ extends CardEffect
 ## Edge cases: The doubled cards are the ones in the column when the ability
 ##   resolves; Biollante moving later changes nothing, and a card arriving in
 ##   the column later is not doubled. A doubled card keeps the increase when
-##   it moves between zones and loses it when it leaves them (10.8.2).
+##   it moves between zones and loses it when it leaves them (10.8.2). The
+##   ability triggers whatever is in the column (no condition in its text),
+##   and is not gated at collection (an earlier ability of the same batch
+##   may fill the column). Counter views project the doubling until the
+##   counter phase begins; while the turn player's own counter-phase-start
+##   abilities resolve first (10.4.3), it is neither projected nor applied.
 ## Rules: 5.19.1 "double" = increase by the counter power at the point in
 ##   time the effect is first applied — here the ability's resolution, as
 ##   the reminder text says — so a later +3,000 on a doubled 5,000 card
 ##   gives 13,000, not 16,000 (hunterdurbin/godzilla-sim-issue-tracker#74).
-##   Q266: increases from effects at that point are included (1,000 + 3,000
-##   doubled = 8,000). Q305: "same column" = your zone N and the opponent's
-##   zone 9 - N.
+##   Q266: "Q: When doubling Counter Power, are increases from effects also
+##   included before doubling? A: Yes. For example, if “Gorosaurus” with 1000
+##   Counter Power is in the same column and meets “【Awakening 4】 this gets
+##   +3000,” making it 4000, then this effect will increase it to 8000."
+##   Q305: "“Same column” refers to zones aligned vertically. For example,
+##   your Zones 3 and 8 correspond to your opponent’s Zones 8 and 3 as the
+##   same column." (CardEffect.get_opponent_column_zones)
+##   Q342: "Q: If the number of battle cards, Counter Power, or Threat Level
+##   changes at the start of the Counter Phase, how is the battle resolved?
+##   A: It is determined using the value after all increases and decreases
+##   are applied."
 ## Interactions: None
 ## Implementation notes: The engine applies the increase
 ##   (double_counter_power_for_turn); get_opponent_doubled_zones names the
