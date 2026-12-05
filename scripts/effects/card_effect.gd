@@ -698,6 +698,23 @@ func get_bot_zone_cp_bonus(_owner: PlayerState, _opponent: PlayerState, _zone_id
 	return 0
 
 
+func bot_prefers_zone(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int) -> bool:
+	## True when this card's own effect works best from own zone `_zone_idx`
+	## right now, for a reason other than counter power (that is
+	## get_bot_zone_cp_bonus), e.g. EBP05-045 Gigan's zone number decides
+	## which strategy rank it locks. The zone picker places it there (after a
+	## counter-power bonus zone; the proactive zone-8 blocker still wins).
+	return false
+
+
+func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String]) -> int:
+	## The option this card's effect wants when its own resolving ability
+	## asks its owner `select_choice` (`_card` is the instance resolving, as
+	## CheckTiming.active_card), e.g. the yes/no of an optional cost. -1 =
+	## no opinion: the bot's generic keyword scorer answers.
+	return -1
+
+
 ## Bot fulfill methods — per-trigger activation checks.
 ## Override in effect scripts to declare when a specific trigger can't fire.
 ## The bot checks these to skip tag scoring when no trigger can fulfill.

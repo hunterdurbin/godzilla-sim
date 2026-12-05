@@ -36,6 +36,16 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 	if not no_loss_zones.is_empty():
 		valid_zones = no_loss_zones
 
+	# A zone whose battle card hosts a card still to come (hosts_play_on_top,
+	# EBP05-031 Baby Godzilla for a Little Godzilla in the hand or deck) is
+	# kept for it: no other card overwrites it while another zone will do.
+	var unkept: Array[int] = []
+	for z in valid_zones:
+		if not _is_zone_kept_for_hosted(player, z, card):
+			unkept.append(z)
+	if not unkept.is_empty():
+		valid_zones = unkept
+
 	# Crush zone awareness: avoid zones the monster will advance through in the next 2 turns.
 	# Exceptions: zone 8 (won't be crushed), or card nets >= 2000 effective CP over existing.
 	var crush_zones := _bot._get_crush_zone_indices(2)
@@ -83,10 +93,14 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 
 	# Zone counter-power bonus the card declares (CardEffect.get_bot_zone_cp_bonus,
 	# e.g. EBP05-044 Godzilla Tower's column bonuses): the zone where it gains
-	# most, empty zones first — unless zone 8 needs its proactive blocker (the
-	# rule below), which beats a bonus for a card that may never move.
+	# most, empty zones first; failing that, a zone its effect prefers for
+	# another reason (CardEffect.bot_prefers_zone, e.g. EBP05-045 Gigan's
+	# strategy lock) — unless zone 8 needs its proactive blocker (the rule
+	# below), which beats either for a card that may never move.
 	if effect and _bot.config.consider_column_tags:
 		var bonus_zone := _best_zone_cp_bonus_zone(effect, valid_zones, player, opponent)
+		if bonus_zone < 0:
+			bonus_zone = _preferred_effect_zone(effect, valid_zones, player, opponent)
 		if bonus_zone >= 0:
 			var z8_defense: bool = _bot.config.use_zone_priority_table and opponent.monster_zone >= 5 \
 					and 7 in valid_zones and not player.zone_has_cards(7)
@@ -248,6 +262,42 @@ func _best_zone_cp_bonus_zone(effect: CardEffect, valid_zones: Array[int], playe
 			best_key = key
 			best_zone = valid_zones[i]
 	return best_zone
+
+
+func _preferred_effect_zone(effect: CardEffect, valid_zones: Array[int], player: PlayerState, opponent: PlayerState) -> int:
+	## The first valid zone the card's effect prefers (bot_prefers_zone), an
+	## empty one over an occupied one, or -1.
+	var occupied_pick: int = -1
+	for z in valid_zones:
+		if not effect.bot_prefers_zone(player, opponent, z):
+			continue
+		if not player.zone_has_cards(z):
+			return z
+		if occupied_pick < 0:
+			occupied_pick = z
+	return occupied_pick
+
+
+func _is_zone_kept_for_hosted(player: PlayerState, zone_idx: int, card: Dictionary) -> bool:
+	## True when the battle card on top of own zone `zone_idx` hosts a card
+	## played on top of it (CardEffect.hosts_play_on_top, EBP05-031) that is
+	## still in the hand or the deck (own deck contents are fair knowledge),
+	## and `card` is not one it hosts: the zone is kept for what it hosts.
+	var top := player.get_zone_top_card(zone_idx)
+	if top.is_empty():
+		return false
+	var triggers: Array = _bot._TriggerMap.TRIGGERS.get(top.get("effect_script", ""), [])
+	if not "hosts_play_on_top" in triggers:
+		return false
+	var q: EffectQueries = _bot.effect_handler.queries
+	var pid: int = player.player_id
+	if not card.is_empty() and q.is_play_on_top_hosted(pid, card, zone_idx):
+		return false
+	for pool: Array in [player.hand, player.main_deck]:
+		for other: Dictionary in pool:
+			if q.is_play_on_top_hosted(pid, other, zone_idx):
+				return true
+	return false
 
 
 func _get_zone_priority(monster_zone: int) -> Array[int]:

@@ -613,6 +613,10 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 	return _scoring._score_card(card, player, opponent, near_winning, z8_blocked)
 
 
+func _hand_unlock_count(card: Dictionary, player: PlayerState, opponent: PlayerState) -> int:
+	return _scoring._hand_unlock_count(card, player, opponent)
+
+
 func _score_from_triggers(card: Dictionary, opponent: PlayerState) -> int:
 	return _scoring._score_from_triggers(card, opponent)
 
@@ -665,6 +669,10 @@ func _decide_battle_play(player: PlayerState, opponent: PlayerState) -> Array:
 
 func _get_crush_zone_indices(turns: int = 1) -> Array[int]:
 	return _zones._get_crush_zone_indices(turns)
+
+
+func _is_zone_kept_for_hosted(player: PlayerState, zone_idx: int, card: Dictionary) -> bool:
+	return _zones._is_zone_kept_for_hosted(player, zone_idx, card)
 
 
 func _combo_log_state(event: String) -> void:

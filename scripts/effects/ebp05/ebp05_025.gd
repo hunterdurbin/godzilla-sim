@@ -28,6 +28,22 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, 
 	return not owner.main_deck.is_empty()
 
 
+func get_bot_choice(owner: PlayerState, _opponent: PlayerState, card: Dictionary, options: Array[String]) -> int:
+	# Yes / No: mill only while it can still pay — nothing underneath yet
+	# (a second card adds no counter power) and a <Step 2> card left in the
+	# deck (own deck contents are fair knowledge; their order is not).
+	if options.size() != 2:
+		return -1
+	for i in range(8):
+		if owner.get_zone_top_card(i).get("id", "") == card.get("id", "") \
+				and owner.get_zone_stack(i).size() > 1:
+			return 1
+	for deck_card in owner.main_deck:
+		if int(deck_card.get("invasion_icon", 0)) == 2:
+			return 0
+	return 1
+
+
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if ctx.owner.main_deck.is_empty():
 		return

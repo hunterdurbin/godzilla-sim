@@ -473,6 +473,8 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 					continue
 				if rollout.tm.effect_handler.queries.should_stack_on_play(pid, dump_card, z):
 					continue # stacking keeps the old card — not a cycle
+				if policy._is_zone_kept_for_hosted(player, z, dump_card):
+					continue # kept for the card it hosts (EBP05-031)
 				var cp: int = counted[z]
 				if dump_zone < 0 or cp < dump_zone_cp:
 					dump_zone = z

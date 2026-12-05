@@ -25,6 +25,13 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_cp"]
 
 
+func bot_prefers_zone(_owner: PlayerState, opponent: PlayerState, zone_idx: int) -> bool:
+	# Lock the highest strategy rank they can play next turn (rank <= their
+	# monster's zone): the rank their zone just reached, so the strategy they
+	# were holding for it. Nothing to lock while they have one in play.
+	return not opponent.has_any_strategy_in_play() and zone_idx + 1 == opponent.monster_zone
+
+
 func get_counter_power_modifier(ctx: EffectContext) -> int:
 	return 3000 if ctx.owner.has_battle_card_matching(_is_tower) else 0
 
