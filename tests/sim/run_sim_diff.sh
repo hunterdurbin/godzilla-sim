@@ -9,8 +9,10 @@
 #   --bots runs every pair once per bot matchup ("KAIJU,HARD" = KAIJU v
 #   KAIJU and HARD v HARD; "KAIJU:HARD" = KAIJU v HARD), all matchups in
 #   parallel on the same two imported worktrees; p1/p2 are then ignored.
-#   Each matchup's report prints in --bots order; the exit status is the
-#   worst of them (1 over 2 over 0).
+#   Repeated matchups run once. Each matchup's report prints in --bots
+#   order once all have finished (progress: tests/sim/sim_statusline.sh);
+#   card coverage is judged once, over every matchup and pair.
+#   Logs live in $WORK/<P1>-<P2>/ (one dir per matchup, also for one).
 #   --pairs-file (repeatable) reads "deckA|deckB" lines (# comments and
 #   blank lines skipped), e.g. tests/sim/pairs/ebp05.txt.
 #   A deck is a decklist name or @<path> to a .deck file (e.g. a committed
@@ -40,7 +42,7 @@
 #     (a moved count fails; a signal / token type only one tree has is
 #     listed as added / removed and does not);
 #     the full table, which shows whether a path ran at all, is
-#     $WORK/events<n>.txt (event_counts.py)
+#     $WORK/<P1>-<P2>/events<n>.txt (event_counts.py)
 #   - per side: games completed, P1 wins, SCRIPT ERROR count, [SimInvariant]
 #     count (card conservation breaks; the runner is copied into base, so a
 #     break already on base_ref shows on both sides), and
@@ -49,11 +51,13 @@
 # and finally, per changed card script (scripts/effects/<set>/*.gd in the
 # snapshot differing from base_ref, incl. untracked): how many times its abilities started
 # resolving plus how many times its passive effects were applied and changed
-# an outcome, base -> head, per pair and in total ([SimEffects] +
-# [SimPassives] lines). A card whose head total is 0 is UNEXERCISED: the
-# [SimResult] diff says nothing about it — pick decks that run it
-# (decks_with_cards.sh). The split per card is in the EVENTS table
-# (ability:<id> / passive:<id>).
+# an outcome, base -> head, per matchup and pair and in total ([SimEffects]
+# + [SimPassives] lines; card_coverage.py). A card is UNEXERCISED when its
+# head total over every matchup is 0, or, when its script changed only in
+# bot hooks (bot_* / get_bot_*) or by gaining trailing func parameters, when
+# no pair's deck runs it: the [SimResult] diff says nothing about it — pick
+# decks that run it (decks_with_cards.sh). The split per card is in the
+# EVENTS table (ability:<id> / passive:<id>).
 # Exit status (also printed as the final "STATUS: <n> (...)" line):
 #   0 = identical results and no script errors or invariant breaks on this tree;
 #   1 = results differ / splits / event counts differ / script errors /
@@ -116,7 +120,10 @@ if [ -n "$BOTS_ARG" ]; then
 	for b in "${_bots[@]}"; do
 		b="${b// /}"
 		[ -n "$b" ] || continue
-		case "$b" in *:*) BOTS+=("$b") ;; *) BOTS+=("$b:$b") ;; esac
+		case "$b" in *:*) ;; *) b="$b:$b" ;; esac
+		# A repeated matchup would share one log dir with itself.
+		case " ${BOTS[*]+"${BOTS[*]}"} " in *" $b "*) continue ;; esac
+		BOTS+=("$b")
 	done
 	[ "${#BOTS[@]}" -gt 0 ] || bad_args "--bots needs at least one matchup, got '$BOTS_ARG'"
 else
@@ -152,7 +159,7 @@ HEAD_WT="$WORK/head"
 # one key=value file per run, written atomically, removed on exit.
 PROG_DIR="$REPO/.godot/sim_progress"
 PROG="$PROG_DIR/$$"
-GW="$WORK" # this matchup's log dir ($WORK/<P1>-<P2> when --bots has several)
+GW="$WORK" # set per matchup: $WORK/<P1>-<P2>
 mkdir -p "$PROG_DIR" 2>/dev/null
 progress() { # <pair> <phase>
 	printf 'label=%s v %s\ngames=%s\npairs=%s\npair=%s\nphase=%s\nwork=%s\n' \
@@ -164,15 +171,17 @@ progress 0 import
 GROUP_PIDS=()
 
 cleanup() {
+	# Matchup subshells first, so none starts another pair's Godot after the
+	# pkill below; then Godot; then the worktrees.
+	for gp in "${GROUP_PIDS[@]+"${GROUP_PIDS[@]}"}"; do
+		kill -9 "$gp" 2>/dev/null
+		rm -f "$PROG_DIR/$gp" "$PROG_DIR/$gp.tmp"
+	done
 	pkill -9 -f "$BASE_WT" 2>/dev/null
 	pkill -9 -f "$HEAD_WT" 2>/dev/null
 	git -C "$REPO" worktree remove --force "$BASE_WT" 2>/dev/null
 	git -C "$REPO" worktree remove --force "$HEAD_WT" 2>/dev/null
 	rm -f "$PROG" "$PROG.tmp"
-	for gp in "${GROUP_PIDS[@]+"${GROUP_PIDS[@]}"}"; do
-		kill "$gp" 2>/dev/null
-		rm -f "$PROG_DIR/$gp" "$PROG_DIR/$gp.tmp"
-	done
 }
 trap cleanup EXIT
 
@@ -252,7 +261,6 @@ run_group() { # <P1> <P2> <log dir>
 	PROG="$PROG_DIR/$(exec sh -c 'echo "$PPID"')"
 	trap 'rm -f "$PROG" "$PROG.tmp"' EXIT
 	STATUS=0
-	LOGS=()
 	i=0
 	for pair in "${PAIRS[@]}"; do
 		i=$((i + 1))
@@ -321,144 +329,65 @@ run_group() { # <P1> <P2> <log dir>
 			STATUS=1
 		fi
 		[ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ] || STATUS=1
-		LOGS+=("$GW/base$i.log" "$GW/head$i.log")
 	done
-
-	# Changed card scripts -> card ids (via the effect_script paths in the set
-	# files) -> resolution counts per side, per pair.
-	CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_REF" -- 'scripts/effects/*/*.gd';
-		git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
-	if [ -n "$CHANGED" ]; then
-		UNEXERCISED=$(SIM_BASE_REF="$BASE_REF" python3 - "$HEAD_WT" "${#PAIRS[@]}" "${LOGS[@]}" -- $CHANGED <<'PY'
-import glob, os, re, subprocess, sys
-args = sys.argv[1:]
-repo, npairs = args[0], int(args[1])
-logs = args[2:2 + 2 * npairs]
-changed = args[2 + 2 * npairs + 1:]
-ids_for = {}
-for set_file in sorted(glob.glob(os.path.join(repo, "scripts/cards/sets/card_set_*.gd"))):
-    last_id = None
-    for line in open(set_file, encoding="utf-8"):
-        m = re.search(r'"id":\s*"([^"]+)"', line)
-        if m:
-            last_id = m.group(1)
-        m = re.search(r'"effect_script":\s*"res://([^"]+)"', line)
-        if m and last_id:
-            ids_for.setdefault(m.group(1), []).append(last_id)
-def counts(log):
-    # Abilities resolved ([SimEffects]) + passive effects applied
-    # ([SimPassives]) per card; None when the log has no [SimEffects] counts.
-    found = {}
-    for line in open(log, encoding="utf-8", errors="replace"):
-        for tag in ("[SimEffects]", "[SimPassives]"):
-            if line.startswith(tag + " "):
-                parts = line.split()[1:]
-                if parts != ["unavailable"]:
-                    found[tag] = {k: int(v) for k, v in (p.split("=") for p in parts)}
-    if "[SimEffects]" not in found:
-        return None
-    total = dict(found["[SimEffects]"])
-    for k, v in found.get("[SimPassives]", {}).items():
-        total[k] = total.get(k, 0) + v
-    return total
-pairs = [(counts(logs[2 * i]), counts(logs[2 * i + 1])) for i in range(npairs)]
-# A script whose diff is only in bot hints (bot_*, get_bot_*) or only in
-# func signature lines (a parameter added) changes no effect, so its ability
-# and passive counts cannot move: listed, not required to be exercised.
-BOT_HINT = re.compile(r"_?bot_|get_bot_")
-def chunks(text):
-    out, name, sig, buf = {}, "", "", []
-    for line in text.split("\n"):
-        m = re.match(r"(?:static\s+)?func\s+(\w+)\s*\(", line)
-        if m:
-            out[name] = (sig, "\n".join(buf))
-            name, sig, buf = m.group(1), line, []
-        else:
-            buf.append(line)
-    out[name] = (sig, "\n".join(buf))
-    return out
-def effect_unchanged(path):
-    try:
-        base = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (os.environ["SIM_BASE_REF"], path)],
-            capture_output=True, text=True, check=True).stdout
-        head = open(os.path.join(repo, path), encoding="utf-8").read()
-    except (subprocess.CalledProcessError, OSError, KeyError):
-        return False  # new file or unreadable: counts as changed
-    b, h = chunks(base), chunks(head)
-    for k in set(b) | set(h):
-        if b.get(k) == h.get(k) or BOT_HINT.match(k):
-            continue
-        if k in b and k in h and b[k][1] == h[k][1]:
-            continue  # signature line only
-        return False
-    return True
-hint_only = []
-def fmt(c, cid):
-    return "?" if c is None else str(c.get(cid, 0))
-unexercised = []
-head_cols = "  ".join("[%d] base->head" % (i + 1) for i in range(npairs))
-print("Changed card scripts (abilities resolved + passive effects applied): %s%s" % (head_cols, "  total" if npairs > 1 else ""), file=sys.stderr)
-for path in changed:
-    if effect_unchanged(path):
-        hint_only.extend(ids_for.get(path, [os.path.basename(path)]))
-        continue
-    for cid in ids_for.get(path, [os.path.basename(path)]):
-        cols, head_total, base_total = [], 0, 0
-        for b, h in pairs:
-            cols.append("%5s -> %-5s" % (fmt(b, cid), fmt(h, cid)))
-            head_total += h.get(cid, 0) if h is not None else 0
-            base_total += b.get(cid, 0) if b is not None else 0
-        def tot(side_total, idx):
-            return "?" if all(p[idx] is None for p in pairs) else str(side_total)
-        total = ("  %5s -> %-5s" % (tot(base_total, 0), tot(head_total, 1))) if npairs > 1 else ""
-        flag = "  UNEXERCISED" if head_total == 0 else ""
-        print("  %-12s %s%s%s" % (cid, "  ".join(cols), total, flag), file=sys.stderr)
-        if flag:
-            unexercised.append(cid)
-if hint_only:
-    print("  not counted (bot-hint or signature-only changes): %s" % " ".join(hint_only), file=sys.stderr)
-print(" ".join(unexercised))
-PY
-	)
-		if [ -n "$UNEXERCISED" ]; then
-			echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
-			[ "$STATUS" -eq 0 ] && STATUS=2
-		fi
-	fi
 	return $STATUS
 }
 
-if [ "${#BOTS[@]}" -eq 1 ]; then
-	rm -f "$PROG"
-	( run_group "$P1" "$P2" "$WORK" )
-	STATUS=$?
-	LOG_GLOB="$WORK/{base,head}<n>.log"
-else
-	rm -f "$PROG"
-	for m in "${BOTS[@]}"; do
-		( run_group "${m%%:*}" "${m#*:}" "$WORK/${m%%:*}-${m#*:}" ) > "$WORK/${m%%:*}-${m#*:}.out" 2>&1 &
-		GROUP_PIDS+=("$!")
+rm -f "$PROG"
+GROUP_DIRS=()
+for m in "${BOTS[@]}"; do
+	GROUP_DIRS+=("$WORK/${m%%:*}-${m#*:}")
+	( run_group "${m%%:*}" "${m#*:}" "$WORK/${m%%:*}-${m#*:}" ) > "$WORK/${m%%:*}-${m#*:}.out" 2>&1 &
+	GROUP_PIDS+=("$!")
+done
+GROUP_STATUS=()
+for gp in "${GROUP_PIDS[@]}"; do
+	wait "$gp"
+	GROUP_STATUS+=("$?")
+done
+GROUP_PIDS=()
+STATUS=0
+gi=0
+for m in "${BOTS[@]}"; do
+	[ "${#BOTS[@]}" -gt 1 ] && echo "=== ${m%%:*} v ${m#*:} ==="
+	cat "$WORK/${m%%:*}-${m#*:}.out"
+	[ "${GROUP_STATUS[$gi]}" -eq 0 ] || STATUS=1
+	gi=$((gi + 1))
+done
+
+# Changed card scripts -> coverage over every matchup and pair at once
+# (card_coverage.py: an effect change needs a head count > 0; a bot-hint or
+# added-parameter change needs a pair's deck that runs the card).
+CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_REF" -- 'scripts/effects/*/*.gd';
+	git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
+if [ -n "$CHANGED" ]; then
+	. "$REPO/tests/sim/decklist_dir.sh"
+	DECK_DIR="$(decklist_dir)"
+	DECK_FILES=()
+	for pair in "${PAIRS[@]}"; do
+		for d in "${pair%%|*}" "${pair#*|}"; do
+			r="$(resolve_deck "$d")"
+			case "$r" in
+				@res://*) DECK_FILES+=("") ;;
+				@*) DECK_FILES+=("${r#@}") ;;
+				*) DECK_FILES+=("$DECK_DIR/$r.deck") ;;
+			esac
+		done
 	done
-	GROUP_STATUS=()
-	for gp in "${GROUP_PIDS[@]}"; do
-		wait "$gp"
-		GROUP_STATUS+=("$?")
-	done
-	STATUS=0
+	GROUP_ARGS=()
 	gi=0
 	for m in "${BOTS[@]}"; do
-		echo "=== ${m%%:*} v ${m#*:} (status ${GROUP_STATUS[$gi]}) ==="
-		cat "$WORK/${m%%:*}-${m#*:}.out"
-		case "${GROUP_STATUS[$gi]}" in
-			0) ;;
-			2) [ "$STATUS" -eq 0 ] && STATUS=2 ;;
-			*) STATUS=1 ;;
-		esac
+		GROUP_ARGS+=(--group "${m%%:*}-${m#*:}" "${GROUP_DIRS[$gi]}")
 		gi=$((gi + 1))
 	done
-	GROUP_PIDS=()
-	LOG_GLOB="$WORK/<P1>-<P2>/{base,head}<n>.log"
+	UNEXERCISED=$(python3 "$HEAD_WT/tests/sim/card_coverage.py" --repo "$HEAD_WT" --base-ref "$BASE_REF" \
+		"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECK_FILES[@]}" --changed $CHANGED)
+	if [ -n "$UNEXERCISED" ]; then
+		echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
+		[ "$STATUS" -eq 0 ] && STATUS=2
+	fi
 fi
+LOG_GLOB="$WORK/<P1>-<P2>/{base,head}<n>.log"
 echo "Logs: $LOG_GLOB"
 # Last line carries the verdict, so it survives `| grep` / `| tail` filters.
 case "$STATUS" in

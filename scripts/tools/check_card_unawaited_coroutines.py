@@ -20,8 +20,7 @@ import os
 import re
 import sys
 
-from gd_ratchet import EFFECTS_DIR, ROOT, card_scripts, strip_comment
-FUNC_RE = re.compile(r"^(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(")
+from gd_ratchet import EFFECTS_DIR, FUNC_RE, ROOT, card_scripts, strip_comment
 # Optional `await`, then a receiver chain ending in effect_handler/handler/ctx, then .name(
 CALL_RE = re.compile(r"(\bawait\s+)?\b((?:[A-Za-z_]\w*\.)*?)(effect_handler|handler|ctx)\.([A-Za-z_]\w*)\s*\(")
 

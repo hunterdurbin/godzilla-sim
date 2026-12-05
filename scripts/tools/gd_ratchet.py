@@ -8,6 +8,7 @@ allowlisted file is still a new hit.
 """
 import collections
 import os
+import re
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EFFECTS_DIR = os.path.join(ROOT, "scripts", "effects")
@@ -87,6 +88,39 @@ def paren_body(text, open_idx):
             if depth == 0:
                 return text[open_idx + 1:i], text[i + 1:]
     return None
+
+
+# A top-level (unindented) func header: `func name(` or `static func name(`.
+FUNC_RE = re.compile(r"^(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(")
+
+
+def func_chunks(text):
+    """{name: (header_line, body)} per top-level func of a GDScript source;
+    "" keys the text before the first func. The body runs to the next func."""
+    out, name, header, buf = {}, "", "", []
+    for line in text.split("\n"):
+        m = FUNC_RE.match(line)
+        if m:
+            out[name] = (header, "\n".join(buf))
+            name, header, buf = m.group(1), line, []
+        else:
+            buf.append(line)
+    out[name] = (header, "\n".join(buf))
+    return out
+
+
+def func_signature(header):
+    """(prefix, params, tail) of a one-line func header: params split at
+    top-level commas, tail is what follows `)` (return type and `:`, plus an
+    inline body for a one-liner). None when the header does not parse."""
+    m = FUNC_RE.match(header)
+    if not m:
+        return None
+    parsed = paren_body(header, m.end() - 1)
+    if parsed is None:
+        return None
+    inside, tail = parsed
+    return header[:m.end() - 1], split_top_level(inside), tail
 
 
 class Hits:

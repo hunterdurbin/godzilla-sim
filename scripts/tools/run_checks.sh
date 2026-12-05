@@ -47,6 +47,7 @@ CHECKS=(
 	'^(scripts|scenes)/.*\.gd$|check_log_message_tokens.py'
 	'\.gd$|\.gd\.uid$|check_gd_uid_pairs.py'
 	'\.gd$|gdscript_warnings_allowlist\.txt$|check_gdscript_warnings.py'
+	'^tests/sim/card_coverage\.py$|check_sim_card_coverage.py'
 )
 
 FILES=""

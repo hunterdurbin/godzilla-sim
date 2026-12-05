@@ -76,8 +76,9 @@ use it instead of separate invocations; deck1/deck2 are then ignored.
 `--pairs-file tests/sim/pairs/<set>.txt` adds a named set of pairs
 (`ebp05.txt`; `control.txt` = non-EBP05 pairs for collateral when shared
 engine or bot code changed). `--bots KAIJU,HARD` runs every pair for each
-matchup in parallel on one import (one report per matchup; the worst status
-wins) — use it instead of a KAIJU run followed by a HARD run.
+matchup in parallel on one import (one report per matchup, printed when all
+finish; logs in `$WORK/<P1>-<P2>/`; card coverage counted over all
+matchups) — use it instead of a KAIJU run followed by a HARD run.
 
 **Decks.** A deck is a decklist name (the user's decklists dir) or
 `@<path>` to a `.deck` file — relative paths resolve against this repo, so
@@ -124,11 +125,13 @@ base → head counts (abilities + passives) per pair (and a total) for every
 card script that differs from `base_ref`. A changed card whose head total
 is 0 is **UNEXERCISED** and the script exits 2 (when otherwise clean): add
 a pair that plays it. A base older than the effect event shows `?`; one
-older than the passive event counts abilities only. A script whose diff is
-only in bot hints (`bot_*` / `get_bot_*` funcs) or only in func signature
-lines changes no effect, so it is listed as `not counted` instead of
-required — a new non-hint helper, or a comment inside an effect func, still
-counts it as changed.
+older than the passive event counts abilities only. Counts are summed over
+every `--bots` matchup. A script whose diff is only in public bot hooks
+(`bot_*` / `get_bot_*` funcs) or in func headers that only gained trailing
+parameters (same body, no inline body) cannot move those counts, so it is
+**hint-only**: exercised when a pair's deck runs the card, UNEXERCISED when
+none does (`card_coverage.py`). A `_bot_*` helper, a new helper, a changed
+default value or a comment inside an effect func is an effect change.
 
 A passive counts where the engine **acts** on it and it changes the
 outcome, never where it is merely asked (the board and the bots ask the
