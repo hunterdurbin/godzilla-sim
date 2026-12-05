@@ -18,7 +18,7 @@ func get_bot_tags() -> Array[String]:
 	return ["evolves"]
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.has_battle_card_matching(func(c: Dictionary) -> bool:
 		return CardUtils.rank_at_most(c, 6) and c.get("evolution_rank", -1) >= 0)
 

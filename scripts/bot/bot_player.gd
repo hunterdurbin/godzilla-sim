@@ -423,7 +423,8 @@ func _decide_main_action(valid_actions: Array) -> Array:
 	# 7. Invade based on position and playstyle (skip when behind on CP)
 	#    - INVASION: always tries to invade strategically
 	#    - BALANCED: invades unless a base strategy is in play (when config allows)
-	#    - COUNTER: never invades here (only for the win in step 5)
+	#    - COUNTER: invades here only for the invading monster's payoff
+	#      (a <When Invading> / invaded-this-turn ability it can fire)
 	#    Combo may suppress invasion (e.g. pace-matching in early zones).
 	if not needs_defense and not combo_suppress \
 			and CardEnums.ActionType.INVADE in valid_actions:
@@ -435,9 +436,15 @@ func _decide_main_action(valid_actions: Array) -> Array:
 				try_invade = config.balanced_can_invade \
 						and player.monster_zone >= 4 \
 						and not _has_base_strategy_in_play(player)
+		# Off schedule, only the invading monster's own payoff makes it invade
+		# (BALANCED only while its config lets it invade at all).
+		var payoff_only := not try_invade and config.invade_for_payoff \
+				and (playstyle == Playstyle.COUNTER or config.balanced_can_invade)
+		if payoff_only:
+			try_invade = true
 
 		if try_invade:
-			var invade_result := _decide_invade(player, opponent)
+			var invade_result := _decide_invade(player, opponent, payoff_only)
 			if not invade_result.is_empty():
 				return invade_result
 
@@ -606,6 +613,10 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 	return _scoring._score_card(card, player, opponent, near_winning, z8_blocked)
 
 
+func _hand_unlock_count(card: Dictionary, player: PlayerState, opponent: PlayerState) -> int:
+	return _scoring._hand_unlock_count(card, player, opponent)
+
+
 func _score_from_triggers(card: Dictionary, opponent: PlayerState) -> int:
 	return _scoring._score_from_triggers(card, opponent)
 
@@ -629,13 +640,19 @@ const ZONE_PREF_TAGS: Array[String] = [
 
 
 func _card_has_zone_preference(card: Dictionary) -> bool:
-	## Returns true if this card has tags that prefer specific zones.
+	## Returns true if this card has tags that prefer specific zones, or its
+	## effect prefers one now (CardEffect.bot_prefers_zone, EBP05-045).
 	var effect := effect_handler.get_effect(card)
 	if not effect:
 		return false
 	var tags := effect.get_bot_tags()
 	for tag in tags:
 		if tag in ZONE_PREF_TAGS:
+			return true
+	var player := game_state.players[bot_player_id]
+	var opponent := game_state.players[1 - bot_player_id]
+	for z in range(8):
+		if effect.bot_prefers_zone(player, opponent, z):
 			return true
 	return false
 
@@ -658,6 +675,10 @@ func _decide_battle_play(player: PlayerState, opponent: PlayerState) -> Array:
 
 func _get_crush_zone_indices(turns: int = 1) -> Array[int]:
 	return _zones._get_crush_zone_indices(turns)
+
+
+func _is_zone_kept_for_hosted(player: PlayerState, zone_idx: int, card: Dictionary) -> bool:
+	return _zones._is_zone_kept_for_hosted(player, zone_idx, card)
 
 
 func _combo_log_state(event: String) -> void:
@@ -920,16 +941,16 @@ func _should_combo_suppress_invasion(player: PlayerState, opponent: PlayerState)
 	return false
 
 
-func _decide_invade(player: PlayerState, opponent: PlayerState) -> Array:
-	return _invasion._decide_invade(player, opponent)
+func _decide_invade(player: PlayerState, opponent: PlayerState, payoff_only: bool = false) -> Array:
+	return _invasion._decide_invade(player, opponent, payoff_only)
 
 
 func find_invade_card_with_steps(player: PlayerState, steps: int, exclude: Array = []) -> int:
 	return _invasion.find_invade_card_with_steps(player, steps, exclude)
 
 
-func is_preferred_invasion_cost(player: PlayerState, hand_idx: int) -> bool:
-	return _invasion.is_preferred_invasion_cost(player, hand_idx)
+func invasion_cost_preference(player: PlayerState) -> Callable:
+	return _invasion.invasion_cost_preference(player)
 
 
 func _on_confirmation_requested(_prompt: String, _setting: String) -> void:
@@ -988,12 +1009,12 @@ func _on_choice_requested(player_id: int, options: Array[String], _prompt: Strin
 		1:
 			pick = randi() % options.size()
 		_:
-			pick = _score_choice_options(options)
+			pick = _score_choice_options(options, _prompt)
 	player_input.resolve_choice(pick)
 
 
-func _score_choice_options(options: Array[String]) -> int:
-	return _scoring._score_choice_options(options)
+func _score_choice_options(options: Array[String], prompt: String = "") -> int:
+	return _scoring._score_choice_options(options, prompt)
 
 
 func _pick_zone_choice(options: Array[String], opponent: PlayerState) -> int:

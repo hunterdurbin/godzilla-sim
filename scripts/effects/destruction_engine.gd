@@ -48,7 +48,8 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	## destroyed this turn. Either way the card leaves through LeaveZone, which
 	## submits its leave-play for every cause.
 	## Signals: GameEvents.battle_card_crushed for a CRUSH that is not
-	## replaced. EFFECT also logs the destroy and emits
+	## replaced; GameEvents.passive_applied for the protecting card
+	## (destroy_protection) or the replaced one (destroy_replacement). EFFECT also logs the destroy and emits
 	## EffectHandler.card_destroyed, replaced or not.
 	## Synchronous and never prompts: nothing resolves here — the abilities
 	## it triggers enter standby (CheckTiming) for the next check timing.
@@ -64,6 +65,8 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	# to the deck bottom when a replacement effect applies (hunterdurbin/godzilla-sim-issue-tracker#35 row 13), to
 	# the discard pile otherwise.
 	out.replaced = _applies_destroy_replacement(target, top_card)
+	if out.replaced:
+		check_timing.note_passive_applied(target.player_id, top_card, GameEvents.PASSIVE_DESTROY_REPLACEMENT)
 	leave_zone.leave(target.player_id, zone_idx,
 			LeaveZone.Destination.DECK_BOTTOM if out.replaced else LeaveZone.Destination.DISCARD)
 	if not out.replaced:
@@ -337,7 +340,9 @@ func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones:
 
 
 func can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
-	return _can_destroy_card(target, card_data)
+	## Whether no destroy protection stops an effect destroying this card now
+	## (see _destruction_protector). A pure query: nothing is noted.
+	return _destruction_protector(target, card_data).is_empty()
 
 
 
@@ -371,9 +376,21 @@ func _passes_would_be_destroyed_filter(card_data: Dictionary, watcher_player_id:
 
 
 func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
-	## Check if a card can be destroyed (respects destroy prevention effects).
-	## Scans the owner's monster, battle zones, and strategy zones for any
-	## active card whose `protects_card_from_destruction` returns true.
+	## Whether an effect destroying this card now — the destroy itself or a
+	## destroy prompt about to offer it — may destroy it. A protecting card
+	## is noted (GameEvents.passive_applied destroy_protection).
+	var protector := _destruction_protector(target, card_data)
+	if protector.is_empty():
+		return true
+	check_timing.note_passive_applied(target.player_id, protector, GameEvents.PASSIVE_DESTROY_PROTECTION)
+	return false
+
+
+func _destruction_protector(target: PlayerState, card_data: Dictionary) -> Dictionary:
+	## The card whose effect keeps an effect from destroying this card now,
+	## or {}: the card's own can_be_destroyed, else any of the owner's active
+	## cards (monster, battle zones, strategy zones) whose
+	## `protects_card_from_destruction` returns true.
 	## `card_data` may be a battle card (zone_idx 0-7) or a strategy card
 	## (zone_idx -1 since strategies don't sit in numbered zones).
 	var effect := get_effect(card_data)
@@ -383,7 +400,7 @@ func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
 		# ("by your opponent's monster card effects", EBP05-040).
 		ctx.metadata["destroy_source_card"] = check_timing.active_card
 		if not effect.can_be_destroyed(ctx):
-			return false
+			return card_data
 
 	var card_id: String = card_data.get("id", "")
 	var zone_idx: int = -1
@@ -397,7 +414,7 @@ func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
 		var m_effect := get_effect(target.current_monster)
 		if m_effect and m_effect.protects_card_from_destruction(
 				_build_context(target.player_id, target.current_monster), card_data, zone_idx):
-			return false
+			return target.current_monster
 	for i in range(8):
 		var zc := target.get_zone_top_card(i)
 		if zc.is_empty():
@@ -407,7 +424,7 @@ func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
 		var ze := get_effect(zc)
 		if ze and ze.protects_card_from_destruction(
 				_build_context(target.player_id, zc), card_data, zone_idx):
-			return false
+			return zc
 	for sz_card in target.strategy_zones:
 		if sz_card.is_empty():
 			continue
@@ -416,8 +433,8 @@ func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
 		var sz_effect := get_effect(sz_card)
 		if sz_effect and sz_effect.protects_card_from_destruction(
 				_build_context(target.player_id, sz_card), card_data, zone_idx):
-			return false
-	return true
+			return sz_card
+	return {}
 
 
 

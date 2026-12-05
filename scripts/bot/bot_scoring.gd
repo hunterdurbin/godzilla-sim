@@ -24,6 +24,10 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 	if not effect:
 		return score
 
+	# Hand cards this play makes playable (its get_hand_play_rank_modifier,
+	# e.g. EBP05-023 Mothra Larva): the next action can play them.
+	score += _hand_unlock_count(card, player, opponent) * _bot.config.hand_unlock_bonus
+
 	var tags: Array[String] = effect.get_bot_tags()
 	if tags.is_empty():
 		return score
@@ -38,7 +42,7 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 			if method == &"":
 				continue
 			var result: bool
-			if method == &"bot_can_fulfill_on_phase_start":
+			if method == &"bot_can_fulfill_on_phase_start" or method == &"bot_can_fulfill_on_when_invading":
 				result = effect.call(method, player, opponent, _bot.effect_handler)
 			else:
 				result = effect.call(method, player, opponent)
@@ -195,6 +199,36 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 	return score
 
 
+func _hand_unlock_count(card: Dictionary, player: PlayerState, opponent: PlayerState) -> int:
+	## Battle cards in the hand that `card`, once in play, makes playable by
+	## the Play action's rank cost (rank <= the opponent monster's zone): its
+	## hand-play rank modifier (CardEffect.get_hand_play_rank_modifier, e.g.
+	## EBP05-023 Mothra Larva's -1 for red Godzilla / Rodan) brings them
+	## within reach. Cards already playable (a zone-specific reduction or a
+	## hosting zone included) do not count.
+	if card.get("card_type") != CardEnums.CardType.BATTLE:
+		return 0
+	var triggers: Array = _bot._TriggerMap.TRIGGERS.get(card.get("effect_script", ""), [])
+	if not "get_hand_play_rank_modifier" in triggers:
+		return 0
+	var q: EffectQueries = _bot.effect_handler.queries
+	var pid: int = player.player_id
+	var playable := _bot.rules_engine.get_playable_battle_cards(player, opponent)
+	var count: int = 0
+	for i in range(player.hand.size()):
+		var other: Dictionary = player.hand[i]
+		if i in playable or other.get("id", "") == card.get("id", "") \
+				or other.get("card_type") != CardEnums.CardType.BATTLE:
+			continue
+		var delta: int = q.get_hand_play_rank_modifier_from(pid, card, other)
+		if delta >= 0:
+			continue
+		var rank: int = int(other.get("rank", 99)) + q.get_play_rank_modifier(pid, other)
+		if rank + delta <= opponent.monster_zone and q.can_card_be_played(pid, other):
+			count += 1
+	return count
+
+
 func _score_from_triggers(card: Dictionary, opponent: PlayerState) -> int:
 	## Infer a score bonus from the trigger map when bot tags are not defined.
 	var script_path: String = card.get("effect_script", "")
@@ -347,10 +381,16 @@ func _score_rankup_candidates(monsters: Array[Dictionary], valid_indices: Array[
 	return best_idx
 
 
-func _score_choice_options(options: Array[String]) -> int:
+func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 	## Score each choice option based on keywords and game state, return best index.
 	var player := _bot.game_state.players[_bot.bot_player_id]
 	var opponent := _bot.game_state.players[1 - _bot.bot_player_id]
+
+	# The resolving ability's own card answers its prompt when it declares
+	# a preference (CardEffect.get_bot_choice, e.g. EBP05-001's Rage cost).
+	var declared := _declared_choice(options, prompt, player, opponent)
+	if declared >= 0:
+		return declared
 
 	# Zone selection pattern: "Zone N: CardName" — pick highest CP zone
 	if options.size() > 0 and options[0].begins_with("Zone "):
@@ -443,6 +483,23 @@ func _score_choice_options(options: Array[String]) -> int:
 			best_idx = i
 
 	return best_idx
+
+
+func _declared_choice(options: Array[String], prompt: String, player: PlayerState, opponent: PlayerState) -> int:
+	## The option the bot's own resolving ability wants (CheckTiming's active
+	## card, CardEffect.get_bot_choice), or -1: no ability of the bot's is
+	## resolving, or its card has no opinion.
+	var handler: EffectHandler = _bot.effect_handler
+	if handler == null or handler.check_timing == null:
+		return -1
+	if handler.check_timing.active_player_id != _bot.bot_player_id:
+		return -1
+	var card: Dictionary = handler.check_timing.active_card
+	var effect := handler.get_effect(card) if not card.is_empty() else null
+	if effect == null:
+		return -1
+	var pick: int = effect.get_bot_choice(player, opponent, card, options, prompt)
+	return pick if pick >= 0 and pick < options.size() else -1
 
 
 func _card_sort_value(card: Dictionary) -> int:

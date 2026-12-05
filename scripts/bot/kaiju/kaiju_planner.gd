@@ -473,6 +473,8 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 					continue
 				if rollout.tm.effect_handler.queries.should_stack_on_play(pid, dump_card, z):
 					continue # stacking keeps the old card — not a cycle
+				if policy._is_zone_kept_for_hosted(player, z, dump_card):
+					continue # kept for the card it hosts (EBP05-031)
 				var cp: int = counted[z]
 				if dump_zone < 0 or cp < dump_zone_cp:
 					dump_zone = z
@@ -496,6 +498,7 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 		var invade_indices: Array[int] = []
 		invade_indices.assign(re.get_discardable_cards_for_invade(player, opponent).filter(
 				func(idx: int) -> bool: return idx not in invade_excludes))
+		var prefers := policy.invasion_cost_preference(player) if not invade_indices.is_empty() else Callable()
 		for steps_wanted in [2, 1]:
 			var best_idx: int = -1
 			# Best cost among those the invading monster's effect wants
@@ -508,7 +511,7 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 				if best_idx < 0 or _invade_cost_key(player.hand[idx], opponent, policy) \
 						< _invade_cost_key(player.hand[best_idx], opponent, policy):
 					best_idx = idx
-				if policy.is_preferred_invasion_cost(player, idx) and (best_preferred < 0 \
+				if prefers.is_valid() and prefers.call(idx) and (best_preferred < 0 \
 						or _invade_cost_key(player.hand[idx], opponent, policy) \
 						< _invade_cost_key(player.hand[best_preferred], opponent, policy)):
 					best_preferred = idx

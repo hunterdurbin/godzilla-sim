@@ -64,7 +64,7 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 	var bot := _bot_for(player_id)
 	if bot == null:
 		return super(player_id, options, prompt)
-	var pick: int = bot._score_choice_options(options)
+	var pick: int = bot._score_choice_options(options, prompt)
 	_record(player_id, "choice", pick)
 	return pick
 

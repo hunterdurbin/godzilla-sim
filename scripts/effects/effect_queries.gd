@@ -90,13 +90,34 @@ func is_rage_reduction_prevented(player_id: int, reducer_id: int) -> bool:
 func get_rage_floor(player_id: int) -> int:
 	## The lowest value an effect may reduce this player's Rage to: the
 	## highest `get_rage_floor` among their active cards (EBP05-005), 0 when
-	## none applies. RageMover.decrease reads it.
+	## none applies.
+	return int(get_rage_floor_source(player_id)["floor"])
+
+
+func get_rage_floor_source(player_id: int) -> Dictionary:
+	## get_rage_floor with the card that sets it: {floor, card} — the first
+	## active card with the highest floor; card {} when the floor is 0.
+	## RageMover.decrease reads it.
 	var floor_value: int = 0
+	var source: Dictionary = {}
 	for card in _active_cards(player_id):
 		var effect := get_effect(card)
 		if effect:
-			floor_value = maxi(floor_value, effect.get_rage_floor(_build_context(player_id, card)))
-	return floor_value
+			var value: int = effect.get_rage_floor(_build_context(player_id, card))
+			if value > floor_value:
+				floor_value = value
+				source = card
+	return {"floor": floor_value, "card": source}
+
+
+func get_reducible_rage(player_id: int, reducer_id: int) -> int:
+	## How much of this player's Rage an effect controlled by `reducer_id`
+	## could take away now: 0 when prevented (is_rage_reduction_prevented),
+	## else the Rage above the floor (get_rage_floor) — the cap
+	## RageMover.decrease applies.
+	if is_rage_reduction_prevented(player_id, reducer_id):
+		return 0
+	return maxi(0, game_state.players[player_id].rage - get_rage_floor(player_id))
 
 
 
@@ -106,15 +127,21 @@ func is_discard_return_prevented(player_id: int) -> bool:
 	## active_player_id) may not return this player's discard pile to their
 	## deck: any of their active cards' `prevents_discard_return` (EBP05-020).
 	## No resolving ability (a rule) is never prevented.
+	return not discard_return_preventer(player_id).is_empty()
+
+
+func discard_return_preventer(player_id: int) -> Dictionary:
+	## The active card of this player that keeps their discard pile from the
+	## resolving ability (see is_discard_return_prevented), or {}.
 	var source: Dictionary = check_timing.active_card
 	if source.is_empty():
-		return false
+		return {}
 	for card in _active_cards(player_id):
 		var effect := get_effect(card)
 		if effect and effect.prevents_discard_return(
 				_build_context(player_id, card), source, check_timing.active_player_id):
-			return true
-	return false
+			return card
+	return {}
 
 
 
@@ -166,12 +193,19 @@ func is_opponent_strategy_card_blocked(player_id: int, card: Dictionary) -> bool
 	## hand: any of the opponent's active cards' `blocks_opponent_strategy_card`
 	## (EBP05-045). The card-specific sibling of
 	## are_opponent_strategy_plays_blocked.
+	return not opponent_strategy_card_blocker(player_id, card).is_empty()
+
+
+func opponent_strategy_card_blocker(player_id: int, card: Dictionary) -> Dictionary:
+	## The opponent's active card that keeps this player from playing the
+	## strategy card `card` from their hand (see
+	## is_opponent_strategy_card_blocked), or {}.
 	var opponent_id: int = 1 - player_id
 	for source in _active_cards(opponent_id):
 		var effect := get_effect(source)
 		if effect and effect.blocks_opponent_strategy_card(_build_context(opponent_id, source), card):
-			return true
-	return false
+			return source
+	return {}
 
 
 
@@ -446,6 +480,17 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 	return entries
 
 
+func get_hand_play_rank_modifier_from(player_id: int, source_card: Dictionary, card: Dictionary) -> int:
+	## The hand-play rank modifier `source_card` would give `card` once it is
+	## on top of one of the player's zones (its get_hand_play_rank_modifier,
+	## the zone term get_play_rank_breakdown sums) — the bot's look-ahead for
+	## a play that makes other hand cards cheaper (EBP05-023 Mothra Larva).
+	## The context is built for the card where it is now (e.g. the hand): a
+	## modifier that reads its own zone finds none and should return 0.
+	var effect := get_effect(source_card)
+	return effect.get_hand_play_rank_modifier(_build_context(player_id, source_card), card) if effect else 0
+
+
 
 
 func should_stack_on_play(player_id: int, card: Dictionary, zone_index: int) -> bool:
@@ -511,28 +556,32 @@ func get_engagement_restriction(attacker_player_id: int) -> int:
 	## Restriction only applies during the counter phase — the rule text excludes the
 	## restricted cards' CP "during the counter phase" only (5.16.1; see
 	## cannot_engage). Under in_counter_view it is the counter phase.
-	if _view_phase() != CardEnums.GamePhase.COUNTER:
-		return -1
-	var player := game_state.players[attacker_player_id]
 	var max_rank: int = -1
-
-	# Monster card
-	var me := get_effect(player.current_monster)
-	if me:
-		var r: int = me.get_engagement_restriction(_build_context(attacker_player_id, player.current_monster))
-		if r > max_rank:
-			max_rank = r
-
-	# Strategy cards
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty():
-			var se := get_effect(sz_card)
-			if se:
-				var r: int = se.get_engagement_restriction(_build_context(attacker_player_id, sz_card))
-				if r > max_rank:
-					max_rank = r
-
+	for entry: Dictionary in _engagement_restrictions(attacker_player_id):
+		max_rank = maxi(max_rank, int(entry["rank"]))
 	return max_rank
+
+
+func _engagement_restrictions(attacker_player_id: int) -> Array[Dictionary]:
+	## Each engagement restriction of the attacker's monster and strategy
+	## cards, {rank, card}, in that order; none outside the counter phase.
+	## get_engagement_restriction takes the highest; non_engagement_source
+	## names the card.
+	var out: Array[Dictionary] = []
+	if _view_phase() != CardEnums.GamePhase.COUNTER:
+		return out
+	var player := game_state.players[attacker_player_id]
+	var sources: Array[Dictionary] = [player.current_monster]
+	for sz_card: Dictionary in player.strategy_zones:
+		sources.append(sz_card)
+	for source in sources:
+		if source.is_empty():
+			continue
+		var effect := get_effect(source)
+		if effect:
+			out.append({"rank": effect.get_engagement_restriction(_build_context(attacker_player_id, source)),
+					"card": source})
+	return out
 
 
 
@@ -592,6 +641,102 @@ func _non_engaging_zones(player_id: int) -> Array[int]:
 		if not zone_card.is_empty() and _cannot_engage(player_id, zone_card, max_restricted_rank):
 			out.append(i)
 	return out
+
+
+func non_engagement_source(player_id: int, zone_idx: int) -> Dictionary:
+	## Whose effect keeps the top battle card of this zone from engaging
+	## (cannot_engage), as {owner, card}: the opponent's card whose
+	## engagement restriction covers it, else the card itself (its own
+	## can_engage) — the order _cannot_engage checks them in. {} when it
+	## engages.
+	var zone_card := game_state.players[player_id].get_zone_top_card(zone_idx)
+	if zone_card.is_empty() or not cannot_engage(player_id, zone_idx):
+		return {}
+	var restrictor := _engagement_restriction_card(1 - player_id,
+			get_effective_field_rank(zone_card, player_id))
+	if not restrictor.is_empty():
+		return {"owner": 1 - player_id, "card": restrictor}
+	return {"owner": player_id, "card": zone_card}
+
+
+func _engagement_restriction_card(attacker_player_id: int, card_rank: int) -> Dictionary:
+	## The attacker's first card whose engagement restriction covers a
+	## battle card of `card_rank` (_engagement_restrictions), or {}.
+	if card_rank <= 0:
+		return {}
+	for entry: Dictionary in _engagement_restrictions(attacker_player_id):
+		if int(entry["rank"]) >= card_rank:
+			return entry["card"]
+	return {}
+
+
+func get_counter_passive_terms(counterer_id: int, defender_id: int) -> Array:
+	## The passive terms of `counterer_id`'s counter against `defender_id`'s
+	## monster, as of the counterer's counter phase (in_counter_view, like
+	## RulesEngine.counter_numbers): one {owner, source, kind} term
+	## (ModifierBreakdown.passive_term) per card whose CP modifier
+	## (counter_power: zone, field, monster and strategy modifiers, a
+	## variable base) or threat modifier (threat) is in the numbers, and per
+	## battle card left out because it cannot engage (cannot_engage, named
+	## by non_engagement_source; the modifiers on its zone are left out
+	## with it). CounterResolver notes them (GameEvents.passive_applied).
+	return in_counter_view(counterer_id,
+			func() -> Array: return _counter_passive_terms(counterer_id, defender_id))
+
+
+func _counter_passive_terms(counterer_id: int, defender_id: int) -> Array:
+	var terms: Array = []
+	var player := game_state.players[counterer_id]
+	var zones := get_zone_cp_breakdown(counterer_id)
+	for i in range(8):
+		var zone_entries: Array = zones[i]
+		if not ModifierBreakdown.has_stat(zone_entries, "cp_no_engage"):
+			terms.append_array(ModifierBreakdown.passive_terms(zone_entries, GameEvents.PASSIVE_COUNTER_POWER))
+			continue
+		var why := non_engagement_source(counterer_id, i)
+		if not why.is_empty():
+			terms.append(ModifierBreakdown.passive_term(int(why["owner"]),
+					CardUtils.base_id(why["card"]), GameEvents.PASSIVE_CANNOT_ENGAGE))
+	if get_monster_cp_modifier(counterer_id) != 0:
+		terms.append(ModifierBreakdown.passive_term(counterer_id,
+				CardUtils.base_id(player.current_monster), GameEvents.PASSIVE_COUNTER_POWER))
+	var strategy_mods := get_strategy_cp_modifiers(counterer_id)
+	for si in range(mini(strategy_mods.size(), player.strategy_zones.size())):
+		if strategy_mods[si] != 0:
+			terms.append(ModifierBreakdown.passive_term(counterer_id,
+					CardUtils.base_id(player.strategy_zones[si]), GameEvents.PASSIVE_COUNTER_POWER))
+	terms.append_array(ModifierBreakdown.passive_terms(get_threat_level_breakdown(defender_id),
+			GameEvents.PASSIVE_THREAT))
+	return terms
+
+
+func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1) -> Array:
+	## The rank modifiers a play of `card` from the hand uses, as passive
+	## terms (see get_counter_passive_terms): get_play_rank_breakdown, plus
+	## the card's zone-specific modifier for `zone_idx` (a battle card) or
+	## get_strategy_hand_rank_breakdown (a strategy card). None for a battle
+	## card its zone's card hosts (is_play_on_top_hosted: the rank is
+	## ignored; EnterZone notes the host), and none when the printed rank
+	## already fits (the opponent's monster zone for a battle card, the
+	## player's own for a strategy card, as RulesEngine compares): then the
+	## modifiers decided nothing. PlayActions notes them
+	## (GameEvents.passive_applied).
+	var is_battle: bool = card.get("card_type") == CardEnums.CardType.BATTLE
+	if is_battle and is_play_on_top_hosted(player_id, card, zone_idx):
+		return []
+	var rank_limit: int = game_state.players[1 - player_id if is_battle else player_id].monster_zone
+	if int(card.get("rank", 99)) <= rank_limit:
+		return []
+	var terms := ModifierBreakdown.passive_terms(get_play_rank_breakdown(player_id, card),
+			GameEvents.PASSIVE_PLAY_RANK)
+	if is_battle and zone_idx >= 0:
+		if get_zone_play_rank_modifier(player_id, card, zone_idx) != 0:
+			terms.append(ModifierBreakdown.passive_term(player_id, CardUtils.base_id(card),
+					GameEvents.PASSIVE_PLAY_RANK))
+	elif card.get("card_type") == CardEnums.CardType.STRATEGY:
+		terms.append_array(ModifierBreakdown.passive_terms(
+				get_strategy_hand_rank_breakdown(player_id, card), GameEvents.PASSIVE_PLAY_RANK))
+	return terms
 
 
 func get_cards_that_can_engage(player_id: int) -> Array[int]:

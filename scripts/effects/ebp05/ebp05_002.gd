@@ -20,8 +20,15 @@ func get_bot_tags() -> Array[String]:
 	return ["searches_deck"]
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState) -> bool:
-	return owner.monster_zone <= 5 and not owner.main_deck.is_empty()
+func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+	# Only an invasion that steps into zone 6 fires it: from zone 5 any
+	# invade card does, from zone 4 an invade 2 card.
+	if owner.main_deck.is_empty():
+		return false
+	if owner.monster_zone == 5:
+		return true
+	return owner.monster_zone == 4 \
+			and owner.hand.any(func(card: Dictionary) -> bool: return int(card.get("invasion_icon", 0)) >= 2)
 
 
 func on_when_invading(ctx: EffectContext, _from_zone: int, to_zone: int) -> void:

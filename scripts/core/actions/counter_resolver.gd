@@ -9,11 +9,15 @@ extends ActionResolver
 
 
 func resolve_counter(state: GameState) -> void:
+	## The current player's counter (5.15). Signals: GameEvents
+	## counter_prevented / counter_immunity_triggered / counter_succeeded /
+	## counter_failed, and passive_applied per passive term of its numbers.
 	var player := state.get_current_player()
 	var opponent := state.get_opponent_of_current()
 	var numbers := rules_engine.compute_counter_numbers(state)
 	var total_cp: int = numbers["total_cp"]
 	var threat: int = numbers["threat"]
+	_note_counter_passives(player.player_id, opponent.player_id)
 
 	if numbers["prevented"]:
 		events.counter_prevented.emit(opponent.player_id)
@@ -45,6 +49,14 @@ func resolve_counter(state: GameState) -> void:
 		await _rank_up_monster(state, opponent, player.player_id)
 	else:
 		events.counter_failed.emit(player.player_id, total_cp, threat, numbers["rage_threat"], numbers["effect_threat"])
+
+
+func _note_counter_passives(counterer_id: int, defender_id: int) -> void:
+	## GameEvents.passive_applied for every passive term of this counter's
+	## numbers (EffectQueries.get_counter_passive_terms), whatever the
+	## outcome branch: they decided it. Skipped when nothing listens.
+	if effect_handler and check_timing.passives_watched():
+		check_timing.note_passive_terms(queries.get_counter_passive_terms(counterer_id, defender_id))
 
 
 func force_counter(state: GameState, target_player_id: int) -> void:

@@ -36,18 +36,58 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
 (`scripts/effects/card_effect.gd`): `get_bot_tags`, `bot_can_fulfill_*`,
 `get_bot_destroy_max_rank`, … Two of them steer a choice directly:
 
-- `bot_prefers_invasion_cost(owner, opponent, cost_card)` on the invading
+- `bot_prefers_invasion_cost(owner, opponent, cost_card, effect_handler)` on the invading
   monster — the cost that makes its own effect fire (EBP05-015 / -017 / -019
-  want a 《MINUS ZERO》 card). `BotInvasion.is_preferred_invasion_cost`;
+  want a 《MINUS ZERO》 card, `CardUtils.is_minus_zero_cost`). The hint asks the
+  queries the effect asks (EBP05-015 the field rank, -017
+  `EffectQueries.get_reducible_rage`), so hint and effect cannot drift. `BotInvasion.invasion_cost_preference`;
   HARD prefers it within the icon count it would pick anyway, KAIJU adds it as an extra INVADE
   candidate so the search weighs the effect against the cheapest cost.
+- `bot_can_fulfill_on_when_invading(owner, opponent, effect_handler)` / `bot_wants_invasion(owner, opponent)`
+  on the invading monster — the invasion payoff: a <When Invading> ability
+  that can fire now, or one that needs this turn's invasion (EBP05-001's
+  "if this card invaded this turn"). A COUNTER bot, and a BALANCED one off
+  its zone schedule, otherwise never invade before the win; with a payoff
+  they invade for it (`BotInvasion.has_invasion_payoff`, config
+  `invade_for_payoff`, off on EASY), paying with the cost the monster
+  prefers. The default `bot_can_fulfill_*` is `true`, so a <When Invading>
+  monster whose hint is not narrowed reads as a payoff on every turn.
+  The heuristic (non-KAIJU) invade paths keep the rage guard
+  (`_invasion_blocked_by_rage`: no step into zone 7+ with fewer than 2
+  monster cards left to gain Rage with); a monster card paid as the cost
+  is not counted, and a preferred cost never replaces a card the guard
+  lets through with one it refuses.
 - `get_bot_zone_cp_bonus(owner, opponent, zone_idx, effect_handler)` — the
   counter power the card would gain in that zone (EBP05-044 Godzilla Tower's
   column bonuses); `_pick_battle_zone` places it where that is largest
   (gated on `consider_column_tags`; the proactive zone-8 blocker still wins).
 
+- `bot_prefers_zone(owner, opponent, zone_idx)` — a zone the card's effect
+  wants for a reason other than counter power (EBP05-045 Gigan: the zone
+  number is the strategy rank it locks — the highest rank the opponent can
+  play next turn that their discard pile shows, else their monster's zone). `_pick_battle_zone` takes it after a CP-bonus zone, same gate and
+  same zone-8 yield.
+- `get_bot_choice(owner, opponent, card, options, prompt)` — the answer to
+  the card's own resolving ability's `select_choice` prompt (CheckTiming's
+  active card, the bot's side only; the card matches its own prompt, since
+  any prompt shown while it resolves is asked); -1 leaves it to the keyword scorer
+  (`BotScoring._declared_choice`). EBP05-001 pays its Rage only where
+  `bot_wants_invasion` would arm it; EBP05-025 mills only with nothing
+  underneath yet and a <Step 2> card left in the deck.
+
 The `wants_empty_hand` tag (EBP05-005, -030) makes KAIJU try a hand-dump
 line (`kaiju/README.md`).
+
+Two engine hooks are read generically, with no bot hint:
+
+- `hosts_play_on_top` (EBP05-031 Baby Godzilla): while a card it hosts is
+  in the hand or deck, its zone is kept for it — `_pick_battle_zone` and
+  KAIJU's cycling dump overwrite another zone when one will do
+  (`BotZonePicker._is_zone_kept_for_hosted`).
+- `get_hand_play_rank_modifier` (EBP05-023 Mothra Larva): `_score_card`
+  adds `hand_unlock_bonus` per hand battle card the play brings within the
+  rank cost (`BotScoring._hand_unlock_count`, via
+  `EffectQueries.get_hand_play_rank_modifier_from`).
 
 ## Behavioral invariants
 

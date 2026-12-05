@@ -6,8 +6,12 @@ extends ActionResolver
 
 
 func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> void:
+	## The Play action. Signals: GameEvents.play_cancelled when the optional
+	## cost is declined, else passive_applied per rank modifier the play used
+	## (read while the card is still in the hand, as RulesEngine offered it).
 	var player := state.get_current_player()
 
+	var rank_terms := _play_passive_terms(player.player_id, player.hand[hand_index], zone_index)
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
 
 	# Apply optional play costs (e.g., ESC01-001 discard a Godzilla card for rank reduction)
@@ -18,6 +22,7 @@ func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> voi
 		events.play_cancelled.emit(player.player_id)
 		return
 
+	check_timing.note_passive_terms(rank_terms)
 	# Rule legality was decided when RulesEngine offered the action; the
 	# enter-zone operation does the rest: stack-on-play or Overload (11.5),
 	# placement, the log line, and the leave-play / <Enter> / "when played"
@@ -27,9 +32,18 @@ func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> voi
 
 func play_strategy_card(hand_index: int, state: GameState) -> void:
 	## The Activate action; legality was decided when RulesEngine offered it.
+	## Signals: GameEvents.passive_applied per rank modifier the play used.
 	var player := state.get_current_player()
+	check_timing.note_passive_terms(_play_passive_terms(player.player_id, player.hand[hand_index], -1))
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
 	enter_zone.play_strategy(player.player_id, card, EnterZone.Source.HAND, false)
+
+
+func _play_passive_terms(player_id: int, card: Dictionary, zone_index: int) -> Array:
+	## EffectQueries.get_play_passive_terms, or none when nothing listens.
+	if not check_timing.passives_watched():
+		return []
+	return queries.get_play_passive_terms(player_id, card, zone_index)
 
 
 func gain_rage(hand_index: int, state: GameState) -> void:

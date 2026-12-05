@@ -24,7 +24,7 @@ const REGENERATE_HINT := "Run: bash scripts/effects/generate_trigger_map.sh (nev
 ## CardEffect methods intentionally absent from the generator's METHODS list:
 ## bot heuristics and helpers that are queried directly via get_effect(),
 ## never gated through has_trigger().
-const METHODS_EXEMPT_PREFIXES := ["get_bot_", "bot_can_fulfill_", "bot_prefers_"]
+const METHODS_EXEMPT_PREFIXES := ["get_bot_", "bot_can_fulfill_", "bot_prefers_", "bot_wants_"]
 const METHODS_EXEMPT_NAMES := [
 	"is_discard_play_optional", "find_zone_of_card",
 	# Turn-scoped state round-trip hooks — called directly by GameSerializer /

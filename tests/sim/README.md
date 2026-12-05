@@ -24,6 +24,12 @@ byte-identical across runs — so any diff is a real behavior change.
     [--pair "deckA|deckB"]...
 ```
 
+Progress: each run writes `.godot/sim_progress/<pid>` (removed on exit);
+`tests/sim/sim_statusline.sh` turns it into a bar per running diff
+(`sim KAIJU v KAIJU ▓▓▓▓░░░░░░ 38% · pair 3/8 · games 27/40`). Wire it as
+the Claude Code status line in `.claude/settings.local.json`:
+`"statusLine": {"type": "command", "command": "<repo>/tests/sim/sim_statusline.sh", "refreshInterval": 5}`.
+
 It runs a snapshot of the working tree and a detached worktree of
 `base_ref` in parallel, each imported headless once (the base gets the
 snapshot's `bot_simulation_runner.gd`, so both run the same harness) and reports differing `[SimResult]` lines, P1 wins,
@@ -38,16 +44,18 @@ the diff. Under `TRACE game=N` (the first `SIM_TRACE_MAX`, default 3,
 split games per pair) it replays that game alone on both trees with
 `--only-game=N --trace` and prints the first differing `[SimTrace]` line
 (`trace_divergence.py`): a turn-start pile snapshot (hand, discard pile
-bottom-first, zone tops), a log token or an ability resolving. That line
+bottom-first, zone tops), a log token, an ability resolving or a passive
+effect applied (`passive:<kind> p<n> <card_id>`). That line
 names the cause, often many turns before the `[SimTurn]` split (a
 discard-pile order change shows up the turn it happens). Log token types
-only one tree has are ignored there. Explain each divergence from it. To
+and passive kinds only one tree has are ignored there. Explain each divergence from it. To
 trace one game by hand: `godot --headless --path . res://tests/sim/BotSimulationRunner.tscn
 -- --seed=S --deck1=… --deck2=… --only-game=N --trace`. Under `EVENTS:` it
 prints the rule-event counts that moved base -> head (`[SimEvents]`: each
-GameEvents signal, e.g. `monster_countered`, and each log token type, e.g.
-`log:burst_played`; plus each card's `[SimEffects]` ability count as
-`ability:<card_id>`); a moved count fails the diff too. A signal or token
+GameEvents signal, e.g. `monster_countered`, each log token type, e.g.
+`log:burst_played`, and each passive kind, e.g. `passive_kind:cannot_move`;
+plus each card's `[SimEffects]` ability count as `ability:<card_id>` and its
+`[SimPassives]` count as `passive:<card_id>`); a moved count fails the diff too. A signal or token
 type only one tree has is listed as `(added)` / `(removed)` and does not. The full table,
 `events<n>.txt` in the logs dir, shows whether a changed rule path ran at
 all: a semantic PR cites its counts (`grep burst events*.txt`) when results
@@ -82,19 +90,21 @@ For those, add a coverage deck to `tests/sim/decks/` (`cov_*.deck`, a
 `#` header saying which cards it covers and what the opponent must do) —
 never a throwaway in the user's decklists dir.
 EBP05 cards: the five `cov_ebp05_*.deck` hold all 40; use KAIJU on both
-sides (the HARD bot reads every one as a COUNTER deck and never invades,
-so the <When Invading> and "invaded this turn" cards stay at 0):
+sides (the HARD bot reads every one as a COUNTER deck and invades only
+for its monster's payoff, `scripts/bot/README.md` § Card-declared hints, so
+the <When Invading> and "invaded this turn" cards resolve a few times per 20
+games where KAIJU resolves them dozens of times):
 `./tests/sim/run_sim_diff.sh <godot> <base> 20 KAIJU KAIJU`
 `--pair "@tests/sim/decks/cov_ebp05_red.deck|@tests/sim/decks/cov_ebp05_blue.deck"`
 `--pair "@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck"`
 `--pair "@tests/sim/decks/cov_ebp05_red_rank4.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck"`
 `--pair "@tests/sim/decks/cov_ebp05_blue.deck|@tests/sim/decks/cov_ebp05_green.deck"`
-`--pair "@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_biollante_discard_return.deck"`.
-Every EBP05 card with a triggered ability resolves there. 14 are
-passive-only (modifiers, engage/advance/destroy/move queries, EBP05-030's
-<Destroy> replacement): they always read 0 (UNEXERCISED), and only a
-`[SimResult]` / split diff shows a change to one. The pairs put each on
-the board, but EBP05-044's "cannot be moved" meets no card that moves it.
+`--pair "@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_biollante_discard_return.deck"`
+`--pair "@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_ebp05_mover.deck"`.
+Every EBP05 card with a triggered ability resolves there; the 14
+passive-only ones (modifiers, engage/advance/destroy/move queries, EBP05-030's
+<Destroy> replacement) count through `[SimPassives]`, and the mover pair
+meets EBP05-044's "cannot be moved" (`passive_kind:cannot_move`).
 
 **Invariants.** At every turn start the runner takes a census of both
 players' cards (every area; tokens and Rage markers excluded) and prints a
@@ -109,12 +119,42 @@ proves only "no regression", not the new behaviour — so the diff measures
 it: the runner ends with a `[SimEffects] <card_id>=<n> …` line (abilities
 that started resolving, live games only, via `GameEvents.effect_resolving`;
 `scripts/tools/check_effect_resolution_notes.py` keeps every engine site
-announcing), and `run_sim_diff.sh` prints base → head counts per pair (and
-a total) for every card script that differs from `base_ref`. A changed card
-whose head total is 0 is **UNEXERCISED** and the script exits 2 (when
-otherwise clean): add a pair that plays it. Passive-only cards (modifiers,
-replacement queries) never resolve and always read 0; a base older than the
-event shows `?`.
+announcing) and a `[SimPassives] <card_id>=<n> …` line (passive effects
+applied, via `GameEvents.passive_applied`), and `run_sim_diff.sh` prints
+base → head counts (abilities + passives) per pair (and a total) for every
+card script that differs from `base_ref`. A changed card whose head total
+is 0 is **UNEXERCISED** and the script exits 2 (when otherwise clean): add
+a pair that plays it. A base older than the effect event shows `?`; one
+older than the passive event counts abilities only.
+
+A passive counts where the engine **acts** on it and it changes the
+outcome, never where it is merely asked (the board and the bots ask the
+same queries constantly; `EffectQueries` stays side-effect-free). The kinds
+(`GameEvents.PASSIVE_KINDS`) and where each is noted:
+
+| kind | noted by | when |
+|---|---|---|
+| `counter_power` / `threat` | `CounterResolver.resolve_counter` (`EffectQueries.get_counter_passive_terms`) | each card with a nonzero CP / threat modifier in the numbers of the counter being resolved (zone, field, monster, strategy; a variable base), decisive or not |
+| `cannot_engage` | same | each battle card left out of that counter (5.16.1): the opponent's restricting card, else the card's own `can_engage` — the modifiers on its zone are left out with it |
+| `play_rank` | `PlayActions` Play / Activate (`get_play_passive_terms`) | each nonzero rank modifier of a play whose printed rank alone would not fit (self, zone battle cards, strategies, strategy hand-rank) |
+| `hosts_play_on_top` | `EnterZone` | a hand play stacked on its host (EBP05-031); its rank modifiers are not counted |
+| `destroy_protection` | `DestructionEngine` | the protecting card, when an effect destroy or a destroy prompt skips a card |
+| `destroy_replacement` | `DestructionEngine.destroy` | the replaced card (to the deck bottom, 10.2.1.3) |
+| `rage_floor` | `RageMover.decrease` | the floor card, when it holds Rage above where the reduction would take it |
+| `advance_block` | `MonsterMover.advance_monster_to_zone` | the monster an opponent's advance is refused for (EBP05-012) |
+| `cannot_move` | the Moves, `swap_zones`, `EffectHandler.movable_zones` | the card a Move refuses or a move prompt leaves out (EBP05-044) |
+| `strategy_lock` | `TurnManager` action prompt, `play_strategy_from_effect` | the locking card, once per main phase per strategy card it keeps out of the action prompt (one the Activate action would otherwise offer), and per effect play it refuses |
+| `discard_return_block` | `CardMover.shuffle_discard_into_deck` | the card that keeps the discard pile (EBP05-020) |
+
+Older passive blocks (invasion / advance blocks, counter immunity and
+prevention, Rage-reduction prevention, …) are not noted yet: add a kind and
+a note at their engine site when a change needs their counts. Such an
+instrumentation change moves `passive:<card_id>` counts on identical games
+(the new kind shows as `(added) passive_kind:<kind>`), so its diff reads
+STATUS 1 by design: cite the added kind as the cause. The counter terms are
+read from source-tagged breakdowns beside `RulesEngine.counter_numbers`'
+sums, not from them: a new CP / threat source there needs its breakdown
+entry too, or its card reads 0.
 
 **KAIJU replay parity**: run with a KAIJU side and compare `kaiju_diverged`
 — the planner's cached plan stopped matching the live game. It must not rise

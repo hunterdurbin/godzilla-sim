@@ -672,12 +672,23 @@ func get_bot_effect_costs() -> Array[Dictionary]:
 	return []
 
 
-func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary) -> bool:
+func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary, _effect_handler = null) -> bool:
 	## On the invading monster's effect: true when discarding `_cost_card`
 	## from the hand as the invasion cost would make this effect fire (e.g.
 	## EBP05-015/-017: "if you discarded a card with 《MINUS ZERO》 for this
 	## invasion"). The bot prefers such a cost among the invade cards it
-	## would otherwise pick (BotInvasion.is_preferred_invasion_cost).
+	## would otherwise pick (BotInvasion.invasion_cost_preference).
+	## `_effect_handler` (the bot's) answers what the effect itself would ask
+	## its queries, e.g. EBP05-015's field rank, EBP05-017's Rage floor.
+	return false
+
+
+func bot_wants_invasion(_owner: PlayerState, _opponent: PlayerState) -> bool:
+	## On the invading monster's effect: true when invading this turn would
+	## make an ability of it fire that is not a <When Invading> one (those
+	## answer bot_can_fulfill_on_when_invading), e.g. EBP05-001's "if this
+	## card invaded this turn". A bot whose playstyle would hold invades for
+	## it (BotInvasion.has_invasion_payoff).
 	return false
 
 
@@ -687,6 +698,25 @@ func get_bot_zone_cp_bonus(_owner: PlayerState, _opponent: PlayerState, _zone_id
 	## EBP05-044 Godzilla Tower's column bonuses). Non-zero anywhere → the
 	## zone picker places the card where the bonus is largest.
 	return 0
+
+
+func bot_prefers_zone(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int) -> bool:
+	## True when this card's own effect works best from own zone `_zone_idx`
+	## right now, for a reason other than counter power (that is
+	## get_bot_zone_cp_bonus), e.g. EBP05-045 Gigan's zone number decides
+	## which strategy rank it locks. The zone picker places it there (after a
+	## counter-power bonus zone; the proactive zone-8 blocker still wins).
+	return false
+
+
+func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String], _prompt: String) -> int:
+	## The option this card's effect wants when its own resolving ability
+	## asks its owner `select_choice` (`_card` is the instance resolving, as
+	## CheckTiming.active_card), e.g. the yes/no of an optional cost. Answer
+	## only the card's own prompt (match `_prompt`): any prompt the bot sees
+	## while the ability resolves is asked. -1 = no opinion: the bot's
+	## generic keyword scorer answers.
+	return -1
 
 
 ## Bot fulfill methods — per-trigger activation checks.
@@ -699,7 +729,9 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, _opponent: PlayerState) -> bo
 	return true
 
 
-func bot_can_fulfill_on_when_invading(_owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+	## `_effect_handler` as in bot_prefers_invasion_cost; null when the
+	## caller has none.
 	return true
 
 

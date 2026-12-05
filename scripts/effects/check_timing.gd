@@ -86,6 +86,32 @@ func note_effect_resolving(player_id: int, card_data: Dictionary) -> void:
 		h.events.effect_resolving.emit(player_id, card_data)
 
 
+## Announce that card_data's passive effect was applied and changed an
+## outcome (GameEvents.passive_applied; `kind` is a GameEvents.PASSIVE_*
+## constant). Call where the engine ACTS on the passive — a refused move, a
+## kept discard pile, a term of the counter being resolved — never from a
+## query: EffectQueries stays side-effect-free.
+func note_passive_applied(player_id: int, card_data: Dictionary, kind: String) -> void:
+	if passives_watched() and not card_data.is_empty():
+		h.events.passive_applied.emit(player_id, CardUtils.base_id(card_data), kind)
+
+
+## note_passive_applied for each passive term, {owner, source (base id),
+## kind}: EffectQueries.get_counter_passive_terms / get_play_passive_terms.
+func note_passive_terms(terms: Array) -> void:
+	if not passives_watched():
+		return
+	for term: Dictionary in terms:
+		h.events.passive_applied.emit(int(term["owner"]), str(term["source"]), str(term["kind"]))
+
+
+## Whether anything listens to GameEvents.passive_applied (the bot sim):
+## sites that must recompute a breakdown to name the sources skip that work
+## otherwise (KAIJU rollouts run their own unwatched bus).
+func passives_watched() -> bool:
+	return h != null and h.events != null and h.events.passive_applied.get_connections().size() > 0
+
+
 ## {card_id, label} for the ability currently resolving ({} if none) — the
 ## UI shows this above effect prompt overlays. card_id is the base id; label
 ## matches the resolution-order choice option text.
