@@ -42,3 +42,16 @@ func test_opponent_destruction_still_beats_skip() -> void:
 		"Skip",
 	]
 	assert_int(bot._score_choice_options(options)).is_equal(0)
+
+
+func test_up_to_count_prompt_takes_the_maximum(max_count: int, test_parameters := [[1], [3], [5]]) -> void:
+	# EffectHandler.choose_up_to_count lists "Destroy N" … "Destroy 0"
+	# (EBP04-035): destroying more of the opponent's cards scores higher,
+	# past the 3 the "destroy N" keyword table stops at.
+	var bot := _make_bot({"zone_cards": {2: Cards.battle(2), 3: Cards.battle(4)}})
+	var options: Array[String] = []
+	for n in range(max_count, -1, -1):
+		options.append(tr("STR_EFF_EBP04_035_OPTION_FMT") % n)
+	assert_int(bot._score_choice_options(options)) \
+		.override_failure_message("picked from %s" % [options]) \
+		.is_equal(0)
