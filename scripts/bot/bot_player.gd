@@ -640,13 +640,19 @@ const ZONE_PREF_TAGS: Array[String] = [
 
 
 func _card_has_zone_preference(card: Dictionary) -> bool:
-	## Returns true if this card has tags that prefer specific zones.
+	## Returns true if this card has tags that prefer specific zones, or its
+	## effect prefers one now (CardEffect.bot_prefers_zone, EBP05-045).
 	var effect := effect_handler.get_effect(card)
 	if not effect:
 		return false
 	var tags := effect.get_bot_tags()
 	for tag in tags:
 		if tag in ZONE_PREF_TAGS:
+			return true
+	var player := game_state.players[bot_player_id]
+	var opponent := game_state.players[1 - bot_player_id]
+	for z in range(8):
+		if effect.bot_prefers_zone(player, opponent, z):
 			return true
 	return false
 
@@ -1003,12 +1009,12 @@ func _on_choice_requested(player_id: int, options: Array[String], _prompt: Strin
 		1:
 			pick = randi() % options.size()
 		_:
-			pick = _score_choice_options(options)
+			pick = _score_choice_options(options, _prompt)
 	player_input.resolve_choice(pick)
 
 
-func _score_choice_options(options: Array[String]) -> int:
-	return _scoring._score_choice_options(options)
+func _score_choice_options(options: Array[String], prompt: String = "") -> int:
+	return _scoring._score_choice_options(options, prompt)
 
 
 func _pick_zone_choice(options: Array[String], opponent: PlayerState) -> int:

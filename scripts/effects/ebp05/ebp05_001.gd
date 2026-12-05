@@ -29,7 +29,8 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
-	return owner.has_rage() and opponent.monster_zone < 8
+	# The bot pays the Rage only for an advance it wants (get_bot_choice).
+	return owner.has_rage() and _bot_wants_advance(opponent)
 
 
 func bot_wants_invasion(owner: PlayerState, opponent: PlayerState) -> bool:
@@ -39,9 +40,9 @@ func bot_wants_invasion(owner: PlayerState, opponent: PlayerState) -> bool:
 			and owner.monster_zone + 1 >= opponent.monster_zone
 
 
-func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String]) -> int:
+func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String) -> int:
 	# Yes / No: pay the Rage only for an advance worth arming the trigger for.
-	if options.size() != 2:
+	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_001_CONFIRM"):
 		return -1
 	return 0 if _bot_wants_advance(opponent) else 1
 

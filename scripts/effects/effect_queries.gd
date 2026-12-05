@@ -475,6 +475,8 @@ func get_hand_play_rank_modifier_from(player_id: int, source_card: Dictionary, c
 	## on top of one of the player's zones (its get_hand_play_rank_modifier,
 	## the zone term get_play_rank_breakdown sums) — the bot's look-ahead for
 	## a play that makes other hand cards cheaper (EBP05-023 Mothra Larva).
+	## The context is built for the card where it is now (e.g. the hand): a
+	## modifier that reads its own zone finds none and should return 0.
 	var effect := get_effect(source_card)
 	return effect.get_hand_play_rank_modifier(_build_context(player_id, source_card), card) if effect else 0
 

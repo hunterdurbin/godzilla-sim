@@ -707,11 +707,13 @@ func bot_prefers_zone(_owner: PlayerState, _opponent: PlayerState, _zone_idx: in
 	return false
 
 
-func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String]) -> int:
+func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String], _prompt: String) -> int:
 	## The option this card's effect wants when its own resolving ability
 	## asks its owner `select_choice` (`_card` is the instance resolving, as
-	## CheckTiming.active_card), e.g. the yes/no of an optional cost. -1 =
-	## no opinion: the bot's generic keyword scorer answers.
+	## CheckTiming.active_card), e.g. the yes/no of an optional cost. Answer
+	## only the card's own prompt (match `_prompt`): any prompt the bot sees
+	## while the ability resolves is asked. -1 = no opinion: the bot's
+	## generic keyword scorer answers.
 	return -1
 
 

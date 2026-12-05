@@ -60,9 +60,10 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
   number is the strategy rank it locks, so the opponent's highest playable
   one). `_pick_battle_zone` takes it after a CP-bonus zone, same gate and
   same zone-8 yield.
-- `get_bot_choice(owner, opponent, card, options)` — the answer to the card's
-  own resolving ability's `select_choice` prompt (CheckTiming's active card,
-  the bot's side only); -1 leaves it to the keyword scorer
+- `get_bot_choice(owner, opponent, card, options, prompt)` — the answer to
+  the card's own resolving ability's `select_choice` prompt (CheckTiming's
+  active card, the bot's side only; the card matches its own prompt, since
+  any prompt shown while it resolves is asked); -1 leaves it to the keyword scorer
   (`BotScoring._declared_choice`). EBP05-001 pays its Rage only where
   `bot_wants_invasion` would arm it; EBP05-025 mills only with nothing
   underneath yet and a <Step 2> card left in the deck.

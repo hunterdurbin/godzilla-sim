@@ -204,21 +204,27 @@ func _hand_unlock_count(card: Dictionary, player: PlayerState, opponent: PlayerS
 	## the Play action's rank cost (rank <= the opponent monster's zone): its
 	## hand-play rank modifier (CardEffect.get_hand_play_rank_modifier, e.g.
 	## EBP05-023 Mothra Larva's -1 for red Godzilla / Rodan) brings them
-	## within reach. Zone-specific reductions and hosted plays are left out.
+	## within reach. Cards already playable (a zone-specific reduction or a
+	## hosting zone included) do not count.
 	if card.get("card_type") != CardEnums.CardType.BATTLE:
+		return 0
+	var triggers: Array = _bot._TriggerMap.TRIGGERS.get(card.get("effect_script", ""), [])
+	if not "get_hand_play_rank_modifier" in triggers:
 		return 0
 	var q: EffectQueries = _bot.effect_handler.queries
 	var pid: int = player.player_id
+	var playable := _bot.rules_engine.get_playable_battle_cards(player, opponent)
 	var count: int = 0
-	for other in player.hand:
-		if other.get("id", "") == card.get("id", "") or other.get("card_type") != CardEnums.CardType.BATTLE:
+	for i in range(player.hand.size()):
+		var other: Dictionary = player.hand[i]
+		if i in playable or other.get("id", "") == card.get("id", "") \
+				or other.get("card_type") != CardEnums.CardType.BATTLE:
 			continue
 		var delta: int = q.get_hand_play_rank_modifier_from(pid, card, other)
 		if delta >= 0:
 			continue
 		var rank: int = int(other.get("rank", 99)) + q.get_play_rank_modifier(pid, other)
-		if rank > opponent.monster_zone and rank + delta <= opponent.monster_zone \
-				and q.can_card_be_played(pid, other):
+		if rank + delta <= opponent.monster_zone and q.can_card_be_played(pid, other):
 			count += 1
 	return count
 
@@ -375,14 +381,14 @@ func _score_rankup_candidates(monsters: Array[Dictionary], valid_indices: Array[
 	return best_idx
 
 
-func _score_choice_options(options: Array[String]) -> int:
+func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 	## Score each choice option based on keywords and game state, return best index.
 	var player := _bot.game_state.players[_bot.bot_player_id]
 	var opponent := _bot.game_state.players[1 - _bot.bot_player_id]
 
 	# The resolving ability's own card answers its prompt when it declares
 	# a preference (CardEffect.get_bot_choice, e.g. EBP05-001's Rage cost).
-	var declared := _declared_choice(options, player, opponent)
+	var declared := _declared_choice(options, prompt, player, opponent)
 	if declared >= 0:
 		return declared
 
@@ -479,7 +485,7 @@ func _score_choice_options(options: Array[String]) -> int:
 	return best_idx
 
 
-func _declared_choice(options: Array[String], player: PlayerState, opponent: PlayerState) -> int:
+func _declared_choice(options: Array[String], prompt: String, player: PlayerState, opponent: PlayerState) -> int:
 	## The option the bot's own resolving ability wants (CheckTiming's active
 	## card, CardEffect.get_bot_choice), or -1: no ability of the bot's is
 	## resolving, or its card has no opinion.
@@ -492,7 +498,7 @@ func _declared_choice(options: Array[String], player: PlayerState, opponent: Pla
 	var effect := handler.get_effect(card) if not card.is_empty() else null
 	if effect == null:
 		return -1
-	var pick: int = effect.get_bot_choice(player, opponent, card, options)
+	var pick: int = effect.get_bot_choice(player, opponent, card, options, prompt)
 	return pick if pick >= 0 and pick < options.size() else -1
 
 
