@@ -7,7 +7,10 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: 5.12.1.2 (destroy one by one: targets first, then destroy them; Q523).
+## Rules: 5.12.1.2 (destroy one by one). Q523: "With this effect, you first
+##   determine the target zones, then destroy the cards in them. For example,
+##   if there are battle cards in Zones 1, 2, 3, and 6, and the card in Zone 2
+##   cannot be destroyed, the other three are still destroyed."
 ## Interactions: None
 ## Implementation notes: None
 

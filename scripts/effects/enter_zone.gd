@@ -95,8 +95,14 @@ static func can_play_monster_on_top(player: PlayerState) -> bool:
 	## 12.11.3 "If another monster would be stacked on top of an invading
 	## monster with Overlord, it is not stacked, and the monster that would
 	## have been stacked remains in its original area." So a player whose
-	## topmost monster card is an Overlord can never rank up, and a
-	## successful counter against them wins the game (5.15.1.2.1).
+	## topmost monster card is an Overlord can never rank up. Being countered
+	## then loses the game: 1.2.1.2 "A player who is unable to play a new
+	## monster card when their monster card is countered (5.15.1.2.1) loses
+	## the game." (the reading decided in
+	## hunterdurbin/godzilla-sim-issue-tracker#52 row 3; 12.11.3 alone does
+	## not say whether the countered player loses).
+	## Reads the template flag: an Overlord that has lost its abilities still
+	## blocks until hunterdurbin/godzilla-sim-issue-tracker#69.
 	return not CardUtils.is_overlord(player.current_monster)
 
 
