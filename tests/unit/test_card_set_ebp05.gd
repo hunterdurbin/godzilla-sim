@@ -2,24 +2,33 @@ extends GdUnitTestSuite
 
 ## EBP05 card data (hunterdurbin/godzilla-sim-issue-tracker#53): the cards
 ## revealed on api.godzillatcg.com load as templates with their printed stats.
-## Later reveals append to REVEALED.
+## Later reveals append to REVEALED (batch 2,
+## hunterdurbin/godzilla-sim-issue-tracker#66: all but EBP05-018).
 
 const REVEALED := [
 	"EBP05-001", "EBP05-002", "EBP05-003", "EBP05-004", "EBP05-005",
 	"EBP05-006", "EBP05-007", "EBP05-008", "EBP05-009", "EBP05-010",
-	"EBP05-011", "EBP05-012", "EBP05-014", "EBP05-015", "EBP05-016",
-	"EBP05-017", "EBP05-019", "EBP05-020", "EBP05-021", "EBP05-023",
-	"EBP05-024", "EBP05-025", "EBP05-026", "EBP05-028", "EBP05-029",
-	"EBP05-030", "EBP05-031", "EBP05-032", "EBP05-033", "EBP05-034",
+	"EBP05-011", "EBP05-012", "EBP05-013", "EBP05-014", "EBP05-015",
+	"EBP05-016", "EBP05-017", "EBP05-019", "EBP05-020", "EBP05-021",
+	"EBP05-022", "EBP05-023", "EBP05-024", "EBP05-025", "EBP05-026",
+	"EBP05-027", "EBP05-028", "EBP05-029", "EBP05-030", "EBP05-031",
+	"EBP05-032", "EBP05-033", "EBP05-034", "EBP05-035", "EBP05-036",
 	"EBP05-037", "EBP05-038", "EBP05-039", "EBP05-040", "EBP05-041",
-	"EBP05-042", "EBP05-044", "EBP05-045", "EBP05-049", "EBP05-067",
+	"EBP05-042", "EBP05-043", "EBP05-044", "EBP05-045", "EBP05-046",
+	"EBP05-047", "EBP05-048", "EBP05-049", "EBP05-050", "EBP05-051",
+	"EBP05-052", "EBP05-053", "EBP05-054", "EBP05-055", "EBP05-056",
+	"EBP05-057", "EBP05-058", "EBP05-059", "EBP05-060", "EBP05-061",
+	"EBP05-062", "EBP05-063", "EBP05-064", "EBP05-065", "EBP05-066",
+	"EBP05-067",
 ]
 
 
-func test_every_revealed_card_is_a_template() -> void:
-	for id: String in REVEALED:
-		assert_bool(CardData.CARD_TEMPLATES.has(id)) \
-			.override_failure_message("%s missing from CARD_TEMPLATES" % id).is_true()
+func test_set_holds_exactly_the_revealed_cards() -> void:
+	var ids: Array[String] = []
+	for id: String in CardData.CARD_TEMPLATES:
+		if id.begins_with("EBP05-"):
+			ids.append(id)
+	assert_array(ids).contains_exactly_in_any_order(REVEALED)
 
 
 func test_monster_stats() -> void:
@@ -48,6 +57,14 @@ func test_strategy_stats() -> void:
 	assert_int(card["rank"]).is_equal(8)
 	assert_array(card["colors"]).contains_exactly([CardEnums.CardColor.WHITE])
 	assert_array(card["traits"]).contains_exactly([CardEnums.CardTrait.MINUS_ZERO])
+
+
+func test_traitless_strategy_stats() -> void:
+	var card: Dictionary = CardData.CARD_TEMPLATES["EBP05-052"]
+	assert_int(card["card_type"]).is_equal(CardEnums.CardType.STRATEGY)
+	assert_int(card["rank"]).is_equal(4)
+	assert_array(card["colors"]).contains_exactly([CardEnums.CardColor.RED])
+	assert_array(card["traits"]).is_empty()
 
 
 func test_little_godzilla_evolves_into_godzilla_jr() -> void:
