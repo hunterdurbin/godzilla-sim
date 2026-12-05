@@ -20,7 +20,7 @@ func get_bot_tags() -> Array[String]:
 	return ["searches_deck"]
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	# Only an invasion that steps into zone 6 fires it: from zone 5 any
 	# invade card does, from zone 4 an invade 2 card.
 	if owner.main_deck.is_empty():

@@ -16,7 +16,7 @@ func get_bot_tags() -> Array[String]:
 	return ["destroys_zone"]
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	for card in owner.hand:
 		if card.get("card_type") == CardEnums.CardType.BATTLE:
 			return true

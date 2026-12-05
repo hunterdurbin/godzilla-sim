@@ -672,12 +672,14 @@ func get_bot_effect_costs() -> Array[Dictionary]:
 	return []
 
 
-func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary) -> bool:
+func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary, _effect_handler = null) -> bool:
 	## On the invading monster's effect: true when discarding `_cost_card`
 	## from the hand as the invasion cost would make this effect fire (e.g.
 	## EBP05-015/-017: "if you discarded a card with 《MINUS ZERO》 for this
 	## invasion"). The bot prefers such a cost among the invade cards it
-	## would otherwise pick (BotInvasion.is_preferred_invasion_cost).
+	## would otherwise pick (BotInvasion.preferred_invasion_costs).
+	## `_effect_handler` (the bot's) answers what the effect itself would ask
+	## its queries, e.g. EBP05-015's field rank, EBP05-017's Rage floor.
 	return false
 
 
@@ -727,7 +729,9 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, _opponent: PlayerState) -> bo
 	return true
 
 
-func bot_can_fulfill_on_when_invading(_owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+	## `_effect_handler` as in bot_prefers_invasion_cost; null when the
+	## caller has none.
 	return true
 
 

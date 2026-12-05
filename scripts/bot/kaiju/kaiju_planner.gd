@@ -498,6 +498,7 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 		var invade_indices: Array[int] = []
 		invade_indices.assign(re.get_discardable_cards_for_invade(player, opponent).filter(
 				func(idx: int) -> bool: return idx not in invade_excludes))
+		var preferred_costs := policy.preferred_invasion_costs(player)
 		for steps_wanted in [2, 1]:
 			var best_idx: int = -1
 			# Best cost among those the invading monster's effect wants
@@ -510,7 +511,7 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 				if best_idx < 0 or _invade_cost_key(player.hand[idx], opponent, policy) \
 						< _invade_cost_key(player.hand[best_idx], opponent, policy):
 					best_idx = idx
-				if policy.is_preferred_invasion_cost(player, idx) and (best_preferred < 0 \
+				if idx in preferred_costs and (best_preferred < 0 \
 						or _invade_cost_key(player.hand[idx], opponent, policy) \
 						< _invade_cost_key(player.hand[best_preferred], opponent, policy)):
 					best_preferred = idx

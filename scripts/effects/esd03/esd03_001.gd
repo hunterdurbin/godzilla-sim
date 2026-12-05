@@ -19,7 +19,7 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_threat"]
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	for card in owner.hand:
 		if CardUtils.is_monster(card) and int(card.get("invasion_icon", 0)) > 0:
 			return true

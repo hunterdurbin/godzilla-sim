@@ -15,7 +15,10 @@ const Real := preload("res://tests/fixtures/real_cards.gd")
 const GODZILLA_001 := "EBP05-001" # rank 1: invaded this turn → Rage -1, advance opponent
 const GODZILLA_002 := "EBP05-002" # rank 2: <When Invading> into zone 6 → search MINUS ZERO
 const KG_015 := "EBP05-015" # rank 2: MINUS ZERO cost → destroy 1 (rank <= 6)
+const KG_017 := "EBP05-017" # rank 3: MINUS ZERO cost → opponent Rage -1
 const MZ_INVADE_1 := "EBP05-014" # MINUS ZERO monster, invasion icon 1
+const MZ_INVADE_2 := "EBP05-017" # MINUS ZERO monster, invasion icon 2
+const OTHER_MONSTER := "ESD02-001" # monster with no MINUS ZERO
 
 const ACTIONS: Array = [CardEnums.ActionType.INVADE, CardEnums.ActionType.PASS]
 
@@ -134,6 +137,28 @@ func test_payoff_invade_falls_back_to_invade_1_under_the_rage_guard() -> void:
 		{"monster_zone": 2})
 	_assert_invades_with(bot._decide_main_action(ACTIONS), 1)
 
+
+func test_rage_guard_does_not_count_a_monster_paid_as_the_cost() -> void:
+	# Zone 5, two monsters in hand, one of them the invade 2 MINUS ZERO cost
+	# EBP05-017 wants: paying it leaves one monster for Rage, so 5 -> 7 is
+	# refused and no preferred invade 1 card is left to fall back on.
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(KG_017), "monster_zone": 5,
+			"hand": [Real.instance(MZ_INVADE_2, 1), Real.instance(OTHER_MONSTER)]},
+		{"monster_zone": 2, "rage": 2})
+	_assert_passes(bot._decide_main_action(ACTIONS))
+	# A third monster keeps two after the cost: the guard lets it through.
+	bot.game_state.players[1].hand.append(Real.instance(OTHER_MONSTER, 1))
+	_assert_invades_with(bot._decide_main_action(ACTIONS), 0)
+
+
+func test_rage_guard_on_the_schedule_does_not_count_the_monster_cost() -> void:
+	# INVASION playstyle, zone 5: the invade 2 monster card is the only
+	# 2-step cost, and paying it leaves one monster in hand.
+	var bot := _make_bot(BotPlayer.Playstyle.INVASION,
+		{"monster_zone": 5, "hand": [Real.instance(MZ_INVADE_2, 1), Real.instance(OTHER_MONSTER)]},
+		{"monster_zone": 2})
+	_assert_passes(bot._decide_main_action(ACTIONS))
 
 func test_base_strategy_in_play_holds_the_payoff_invade() -> void:
 	var base := Cards.strategy(1, "BASE")

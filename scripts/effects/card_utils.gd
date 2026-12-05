@@ -35,6 +35,12 @@ static func has_any_trait(card: Dictionary, trait_ids: Array) -> bool:
 	return false
 
 
+static func is_minus_zero_cost(card: Dictionary) -> bool:
+	## A card with <《MINUS ZERO》> that can be discarded as an invasion cost
+	## (it has an invasion icon) — what EBP05-015, -017 and -019 want paid.
+	return int(card.get("invasion_icon", 0)) > 0 and has_trait(card, CardEnums.CardTrait.MINUS_ZERO)
+
+
 static func has_color(card: Dictionary, color: int) -> bool:
 	return color in card.get("colors", [])
 

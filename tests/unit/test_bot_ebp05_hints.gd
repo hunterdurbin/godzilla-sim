@@ -16,6 +16,9 @@ const KG_017 := "EBP05-017" # rank 3: MINUS ZERO cost → opponent Rage -1
 const KG_019 := "EBP05-019" # rank 4 <Overlord>: 3 MINUS ZERO in discard
 const MZ_INVADE_1 := "EBP05-014" # MINUS ZERO monster, invasion icon 1
 const MZ_INVADE_2 := "EBP05-017" # MINUS ZERO monster, invasion icon 2
+const GODZILLA_005 := "EBP05-005" # <Opponent's Turn> <Dominate> Rage floor 3
+const RAGE_GUARD_004 := "EBP03-004" # opponent's effects cannot reduce its Rage
+const RANK_SHIFT_015 := "res://tests/fixtures/effects/field_rank_shift_015.gd"
 const TOWER := "EBP05-044"
 const VANILLA := "ESD01-008" # battle rank 2, 2000 CP, invasion icon 1
 
@@ -119,6 +122,52 @@ func test_019_cannot_fulfill_with_two_in_discard_and_no_cost_card() -> void:
 	var effect := bot.effect_handler.get_effect(_me(bot).current_monster)
 	assert_bool(effect.bot_can_fulfill_on_when_invading(_me(bot), _opp(bot))).is_false()
 
+
+func test_015_reads_the_field_rank_its_destroy_reads() -> void:
+	# Printed rank 8, field rank 6 under the monster's -2: the destroy can
+	# take it, so the MINUS ZERO cost is preferred.
+	var monster := Real.instance(KG_015)
+	monster["effect_script"] = RANK_SHIFT_015
+	var bot := _make_bot(
+		{"current_monster": monster, "monster_zone": 2,
+			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]},
+		{"monster_zone": 2, "zone_cards": {4: Cards.battle(8, 6000, "BIG")}})
+	assert_int(bot.find_invade_card_with_steps(_me(bot), 1)).is_equal(1)
+
+
+func test_017_no_preference_when_the_rage_floor_holds() -> void:
+	# The opponent's EBP05-005 keeps their Rage at 3 on our turn while it
+	# dominates: the reduction does nothing, so the cost choice stays generic.
+	var opts := {"current_monster": Real.instance(KG_017), "monster_zone": 2,
+			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]}
+	var held := _make_bot(opts.duplicate(true),
+		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 3})
+	assert_int(held.find_invade_card_with_steps(_me(held), 1)).is_equal(0)
+	var effect := held.effect_handler.get_effect(_me(held).current_monster)
+	assert_bool(effect.bot_can_fulfill_on_when_invading(_me(held), _opp(held), held.effect_handler)).is_false()
+	var above := _make_bot(opts.duplicate(true),
+		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 4})
+	assert_int(above.find_invade_card_with_steps(_me(above), 1)).is_equal(1)
+	assert_bool(effect.bot_can_fulfill_on_when_invading(_me(above), _opp(above), above.effect_handler)).is_true()
+
+
+func test_017_no_preference_when_rage_reduction_is_prevented() -> void:
+	# EBP03-004 (<Awakening4>) stops the opponent's effects from reducing
+	# its owner's Rage on our turn.
+	var bot := _make_bot(
+		{"current_monster": Real.instance(KG_017), "monster_zone": 2,
+			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]},
+		{"current_monster": Real.instance(RAGE_GUARD_004), "monster_zone": 4, "rage": 2})
+	assert_int(bot.find_invade_card_with_steps(_me(bot), 1)).is_equal(0)
+
+
+func test_015_cannot_fulfill_without_a_destroy_target() -> void:
+	var bot := _make_bot(
+		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
+			"hand": [Real.instance(MZ_INVADE_1)]},
+		{"monster_zone": 2, "zone_cards": {4: Cards.battle(7, 6000, "HIGH")}})
+	var effect := bot.effect_handler.get_effect(_me(bot).current_monster)
+	assert_bool(effect.bot_can_fulfill_on_when_invading(_me(bot), _opp(bot), bot.effect_handler)).is_false()
 
 func test_kaiju_offers_the_preferred_invasion_cost() -> void:
 	# The planner's classic cost pick (lowest sort value) spends the vanilla

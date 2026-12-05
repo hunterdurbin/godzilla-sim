@@ -15,21 +15,23 @@ extends CardEffect
 ## Implementation notes: No official EBP05 rulings yet.
 
 
+const MAX_RANK := 6
+
+
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone"]
 
 
 func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> int:
-	return 6
+	return MAX_RANK
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState) -> bool:
-	return owner.hand.any(_is_minus_zero_cost)
+func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState, effect_handler = null) -> bool:
+	return owner.hand.any(CardUtils.is_minus_zero_cost) and _has_target(opponent, effect_handler)
 
 
-func bot_prefers_invasion_cost(_owner: PlayerState, opponent: PlayerState, cost_card: Dictionary) -> bool:
-	return _is_minus_zero_cost(cost_card) and opponent.get_battle_card_zone_indices_matching(
-			func(card: Dictionary) -> bool: return int(card.get("rank", 0)) <= 6).size() > 0
+func bot_prefers_invasion_cost(_owner: PlayerState, opponent: PlayerState, cost_card: Dictionary, effect_handler = null) -> bool:
+	return CardUtils.is_minus_zero_cost(cost_card) and _has_target(opponent, effect_handler)
 
 
 func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
@@ -37,9 +39,19 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		return
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
-		func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) <= 6,
-		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 6)
+		_is_target.bind(ctx.effect_handler, ctx.opponent.player_id),
+		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % MAX_RANK)
 
 
-static func _is_minus_zero_cost(card: Dictionary) -> bool:
-	return int(card.get("invasion_icon", 0)) > 0 and CardUtils.has_trait(card, CardEnums.CardTrait.MINUS_ZERO)
+func _has_target(opponent: PlayerState, effect_handler) -> bool:
+	## The bot hints ask what the destroy asks (_is_target); without an
+	## EffectHandler, the printed rank stands in for the field rank.
+	if effect_handler == null:
+		return opponent.get_battle_card_zone_indices_matching(
+				func(card: Dictionary) -> bool: return CardUtils.rank_at_most(card, MAX_RANK)).size() > 0
+	return opponent.get_battle_card_zone_indices_matching(
+			_is_target.bind(effect_handler, opponent.player_id)).size() > 0
+
+
+static func _is_target(card: Dictionary, effect_handler: EffectHandler, opponent_id: int) -> bool:
+	return effect_handler.get_effective_field_rank(card, opponent_id) <= MAX_RANK

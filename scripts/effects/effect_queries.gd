@@ -110,6 +110,16 @@ func get_rage_floor_source(player_id: int) -> Dictionary:
 	return {"floor": floor_value, "card": source}
 
 
+func get_reducible_rage(player_id: int, reducer_id: int) -> int:
+	## How much of this player's Rage an effect controlled by `reducer_id`
+	## could take away now: 0 when prevented (is_rage_reduction_prevented),
+	## else the Rage above the floor (get_rage_floor) — the cap
+	## RageMover.decrease applies.
+	if is_rage_reduction_prevented(player_id, reducer_id):
+		return 0
+	return maxi(0, game_state.players[player_id].rage - get_rage_floor(player_id))
+
+
 
 
 func is_discard_return_prevented(player_id: int) -> bool:

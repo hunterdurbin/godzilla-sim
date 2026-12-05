@@ -42,7 +42,7 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 			if method == &"":
 				continue
 			var result: bool
-			if method == &"bot_can_fulfill_on_phase_start":
+			if method == &"bot_can_fulfill_on_phase_start" or method == &"bot_can_fulfill_on_when_invading":
 				result = effect.call(method, player, opponent, _bot.effect_handler)
 			else:
 				result = effect.call(method, player, opponent)

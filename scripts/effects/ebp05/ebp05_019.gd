@@ -26,15 +26,15 @@ func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "mill_self", "plays_from_discard"]
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	# The MINUS ZERO card discarded for this invasion's cost is already in the
 	# discard pile when this resolves.
 	var in_discard := _discard_matching(owner, _is_minus_zero).size()
-	return in_discard >= 3 or (in_discard == 2 and owner.hand.any(_is_minus_zero_cost))
+	return in_discard >= 3 or (in_discard == 2 and owner.hand.any(CardUtils.is_minus_zero_cost))
 
 
-func bot_prefers_invasion_cost(owner: PlayerState, _opponent: PlayerState, cost_card: Dictionary) -> bool:
-	return _discard_matching(owner, _is_minus_zero).size() == 2 and _is_minus_zero_cost(cost_card)
+func bot_prefers_invasion_cost(owner: PlayerState, _opponent: PlayerState, cost_card: Dictionary, _effect_handler = null) -> bool:
+	return CardUtils.is_minus_zero_cost(cost_card) and _discard_matching(owner, _is_minus_zero).size() == 2
 
 
 func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
@@ -77,10 +77,6 @@ func _discard_matching(owner: PlayerState, filter: Callable) -> Array[Dictionary
 
 func _is_minus_zero(card: Dictionary) -> bool:
 	return CardUtils.has_trait(card, CardEnums.CardTrait.MINUS_ZERO)
-
-
-func _is_minus_zero_cost(card: Dictionary) -> bool:
-	return int(card.get("invasion_icon", 0)) > 0 and _is_minus_zero(card)
 
 
 func _is_king_ghidorah_battle(card: Dictionary) -> bool:

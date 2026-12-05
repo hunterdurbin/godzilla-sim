@@ -18,7 +18,7 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "disrupts_hand"]
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.has_monster_stack(5) and opponent.hand.size() > 4
 
 
