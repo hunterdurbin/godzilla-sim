@@ -14,7 +14,10 @@ func _init(bot) -> void:
 	_bot_ref = weakref(bot)
 
 
-func _decide_invade(player: PlayerState, opponent: PlayerState) -> Array:
+## payoff_only: the playstyle would hold this turn (COUNTER; BALANCED below
+## its zone gate) — invade only for the invading monster's own payoff
+## (has_invasion_payoff), skipping the combo-target and zone schedules.
+func _decide_invade(player: PlayerState, opponent: PlayerState, payoff_only: bool = false) -> Array:
 	var invade_cards := _bot.rules_engine.get_discardable_cards_for_invade(player, opponent)
 	if invade_cards.is_empty():
 		return []
@@ -51,7 +54,7 @@ func _decide_invade(player: PlayerState, opponent: PlayerState) -> Array:
 	var combo_steps: int = combo_pref.get("preferred_steps", 0)
 
 	# If combo has a target zone, try to reach it
-	if combo_target > 0 and mz < combo_target:
+	if not payoff_only and combo_target > 0 and mz < combo_target:
 		var steps_needed: int = combo_target - mz
 		if combo_steps > 0:
 			var idx := _bot.find_invade_card_with_steps(player, combo_steps, exclude)
@@ -80,7 +83,7 @@ func _decide_invade(player: PlayerState, opponent: PlayerState) -> Array:
 		if inv_idx >= 0:
 			if not _bot._invasion_blocked_by_rage(player, inv_idx, monsters_in_hand):
 				return [CardEnums.ActionType.INVADE, {"hand_index": inv_idx}]
-	else:
+	elif not payoff_only:
 		# Balanced: conservative invade path
 		# Zone 6 → z7 for win setup
 		if mz == 6:
@@ -106,7 +109,68 @@ func _decide_invade(player: PlayerState, opponent: PlayerState) -> Array:
 			if not _bot._invasion_blocked_by_rage(player, inv_idx, monsters_in_hand):
 				return [CardEnums.ActionType.INVADE, {"hand_index": inv_idx}]
 
+	# Off schedule, invade when the invasion itself fires the invading
+	# monster's ability (hunterdurbin/godzilla-sim-issue-tracker#61).
+	# A <Base> strategy in play holds it, as it holds BALANCED's schedule.
+	if _bot.playstyle != _bot.Playstyle.INVASION and _bot.config.invade_for_payoff \
+			and not _bot._has_base_strategy_in_play(player) \
+			and has_invasion_payoff(player, opponent):
+		inv_idx = _find_payoff_invade_card(player, exclude, monsters_in_hand)
+		if inv_idx >= 0 and combo_max > 0 \
+				and mz + int(player.hand[inv_idx].get("invasion_icon", 0)) > combo_max:
+			inv_idx = -1
+		if inv_idx >= 0:
+			return [CardEnums.ActionType.INVADE, {"hand_index": inv_idx}]
+
 	return []
+
+
+func has_invasion_payoff(player: PlayerState, opponent: PlayerState) -> bool:
+	## True when invading now fires an ability of the invading monster: a
+	## <When Invading> one it can fulfil (bot_can_fulfill_on_when_invading),
+	## or one that needs this turn's invasion (bot_wants_invasion, e.g.
+	## EBP05-001). Only the invading monster's own <When Invading> ability
+	## triggers on an invasion (TriggerDispatcher).
+	if _bot.effect_handler == null:
+		return false
+	var effect := _bot.effect_handler.get_effect(player.current_monster)
+	if effect == null:
+		return false
+	if effect.bot_wants_invasion(player, opponent):
+		return true
+	var triggers: Array = _bot._TriggerMap.TRIGGERS.get(player.current_monster.get("effect_script", ""), [])
+	return "on_when_invading" in triggers and effect.bot_can_fulfill_on_when_invading(player, opponent)
+
+
+func _find_payoff_invade_card(player: PlayerState, exclude: Array, monsters_in_hand: int) -> int:
+	## The cost for a payoff invasion: the biggest-icon cost the invading
+	## monster prefers (its effect may need it, e.g. EBP05-015), else the
+	## biggest icon (_find_best_invade_card). When the rage guard refuses
+	## that card (_invasion_blocked_by_rage), an Invade 1 card from the same
+	## pool (preferred costs only, when one was preferred); -1 if none fits.
+	var block1 := _is_invade1_cost_blocked(player)
+	var preferred: int = -1
+	for i in range(player.hand.size()):
+		if i in exclude or not is_preferred_invasion_cost(player, i):
+			continue
+		var icon: int = player.hand[i].get("invasion_icon", 0)
+		if icon <= 0 or (block1 and icon == 1):
+			continue
+		if preferred < 0 or icon > int(player.hand[preferred].get("invasion_icon", 0)):
+			preferred = i
+	var idx := preferred if preferred >= 0 else _find_best_invade_card(player, exclude)
+	if idx < 0 or not _invasion_blocked_by_rage(player, idx, monsters_in_hand):
+		return idx
+	if block1:
+		return -1
+	for i in range(player.hand.size()):
+		if i in exclude or player.hand[i].get("invasion_icon", 0) != 1:
+			continue
+		if preferred >= 0 and not is_preferred_invasion_cost(player, i):
+			continue
+		if not _invasion_blocked_by_rage(player, i, monsters_in_hand):
+			return i
+	return -1
 
 
 func _invasion_blocked_by_rage(player: PlayerState, inv_idx: int, monsters_in_hand: int) -> bool:

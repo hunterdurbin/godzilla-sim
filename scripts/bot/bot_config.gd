@@ -112,6 +112,9 @@ var use_early_invasion: bool = true
 var early_invasion_zone_threshold: int = 5
 var zone_6_two_step_chance: float = 0.5
 var balanced_can_invade: bool = true
+# COUNTER (and BALANCED off its schedule) still invade when the invasion fires
+# the invading monster's own ability (BotInvasion.has_invasion_payoff).
+var invade_for_payoff: bool = true
 var protect_two_step_cards: bool = true
 
 # Zone selection
@@ -308,6 +311,8 @@ static func easy() -> BotConfig:
 	c.consider_column_tags = false
 	# No early invasion
 	c.use_early_invasion = false
+	# No off-schedule invasions for an invasion ability
+	c.invade_for_payoff = false
 	# Random zone picks
 	c.use_zone_priority_table = false
 	# Always evolve (don't require CP upgrade)
