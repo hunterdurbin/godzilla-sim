@@ -1022,6 +1022,8 @@ CARD_EBP05-011_DESC,"<Enter> Choose up to 1 「Godzilla vs. Destoroyah」 strate
 CARD_EBP05-012_NAME,Destoroyah Perfect Form,
 CARD_EBP05-012_DESC,"This card cannot be advanced by your opponent's effects.
 This card gains +5,000 threat for each strategy card you have in play.",
+CARD_EBP05-013_NAME,Ghidorah,
+CARD_EBP05-013_DESC,"When this card's <Rage> increases, send the top 2 cards of your deck to your discard pile. This ability can only activate once per turn. (If <Rage> increases by 2 or more at once, you still only send 2 cards.)",
 CARD_EBP05-014_NAME,King Ghidorah(2026),
 CARD_EBP05-014_DESC,"<Enter> Search your deck for 1 card with <《King Ghidorah》>, send it to your discard pile, then shuffle your deck.",
 CARD_EBP05-015_NAME,King Ghidorah(2026),
@@ -1037,6 +1039,8 @@ CARD_EBP05-020_NAME,King Ghidorah(1965),
 CARD_EBP05-020_DESC,"Your discard pile cannot be returned to your deck by your opponent's battle card effects. (For example, if an effect would return your discard pile to your deck and shuffle it, only shuffle your deck.)",
 CARD_EBP05-021_NAME,King Ghidorah(1972),
 CARD_EBP05-021_DESC,"Each time this card's <Rage> increases, you may place 1 monster card with <《King Ghidorah》> from your discard pile underneath this card.",
+CARD_EBP05-022_NAME,Chuo Ward Ginza Forbidden Zone,
+CARD_EBP05-022_DESC,"If you have a strategy card with a trait in play, add +4,000 counter power to your total.",
 CARD_EBP05-023_NAME,Mothra Larva(1964),
 CARD_EBP05-023_DESC,"You may play red battle cards with <《Godzilla》> and red battle cards with <《Rodan》> from your hand with their rank reduced by 1. (After being played, they return to their original rank.)",
 CARD_EBP05-024_NAME,Anguirus(1972),
@@ -1046,6 +1050,8 @@ CARD_EBP05-025_DESC,"At the beginning of your counter phase, you may send the to
 If there is a card underneath this card, this card gains +5,000 counter power.",
 CARD_EBP05-026_NAME,Rodan(1964),
 CARD_EBP05-026_DESC,"If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
+CARD_EBP05-027_NAME,Godzilla(2026),
+CARD_EBP05-027_DESC,"<Enter> If your monster card invaded this turn, increase your monster card's <Rage> by 1.",
 CARD_EBP05-028_NAME,Godzilla & Rodan(1965),
 CARD_EBP05-028_DESC,"<Awakening 6> This card gains +3,000 counter power. (Active if your monster card is in zone 6 or beyond.)
 <Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
@@ -1063,6 +1069,12 @@ CARD_EBP05-033_NAME,Little Godzilla,
 CARD_EBP05-033_DESC,"<Evolution7> <《Godzilla Jr.》> (At the beginning of your main phase, you may play a rank 7 or lower <《Godzilla Jr.》> battle card from your deck by placing it on top of this card.)",
 CARD_EBP05-034_NAME,Destoroyah Aggregate Form,
 CARD_EBP05-034_DESC,"When this card is <Destroy> by your opponent's effect, you may search your deck for up to 1 card identical to this card, play it in any of zones 1–5, then shuffle your deck.",
+CARD_EBP05-035_NAME,Super X3,
+CARD_EBP05-035_DESC,"<Enter> You may place 1 「Operation Freezing Maser!」 from your hand underneath this card.
+At the beginning of your counter phase, if there are cards underneath this card, you may send all of them to your discard pile. If you do, decrease your opponent's <Rage> by 3.",
+CARD_EBP05-036_NAME,Mechagodzilla(1993),
+CARD_EBP05-036_DESC,"<Dominate> This card gains +5,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)
+At the beginning of your end phase, if this card's counter power is 5,000 or more, <Destroy> this card.",
 CARD_EBP05-037_NAME,Destoroyah Flying Form,
 CARD_EBP05-037_DESC,"If there is another battle card with <《Destoroyah》> in your zones, this card gains +3,000 counter power.",
 CARD_EBP05-038_NAME,Fire Rodan,
@@ -1079,6 +1091,8 @@ CARD_EBP05-041_DESC,"<Awakening 4> All green battle cards in zones adjacent to t
 CARD_EBP05-042_NAME,KIDS,
 CARD_EBP05-042_DESC,"<Revenge> Return 1 other battle card with <《23rd century》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)
 <Dominate> This card gains +3,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+CARD_EBP05-043_NAME,Ghidorah,
+CARD_EBP05-043_DESC,"<Revenge> You may discard 1 card from your hand. If you do, return 1 other green card with <《MINUS ZERO》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)",
 CARD_EBP05-044_NAME,Godzilla Tower,
 CARD_EBP05-044_DESC,"This card cannot be moved. (It can still be destroyed.)
 If this card is in the same column as your opponent's monster card, this card gains +3,000 counter power.
@@ -1086,9 +1100,59 @@ If this card is in the same column as your opponent's monster card, this card ga
 CARD_EBP05-045_NAME,Gigan(1972),
 CARD_EBP05-045_DESC,"If there is a 「Godzilla Tower」 in your zones, this card gains +3,000 counter power.
 <Opponent’s Turn> If your opponent has no strategy cards in play, your opponent cannot play strategy cards from their hand whose original rank equals the number of the zone this card is in. (For example, if this card is in zone 3, they cannot play strategy cards with an original rank of 3.)",
+CARD_EBP05-046_NAME,King Ghidorah(2026),
+CARD_EBP05-046_DESC,"If this card is in zone 8, each time your opponent draws cards with a battle card effect, increase your monster card's <Rage> by 1 for each card drawn. (For example, if they draw 2 and discard 2, increase <Rage> by 2.)",
+CARD_EBP05-047_NAME,Godzilla(1991),
+CARD_EBP05-047_DESC,"If there are 7 or more cards underneath your monster card, this card gains +10,000 counter power.",
+CARD_EBP05-048_NAME,G Ghidorah,
+CARD_EBP05-048_DESC,"If you play this card on top of your battle card with <《Godzilla》> or <《MINUS ZERO》>, you may play it from your hand with its rank reduced by 2. (After being played, this card is rank 8.)
+If there is a battle card with <《Godzilla》> underneath this card, this card gains +5,000 counter power.",
 CARD_EBP05-049_NAME,Mecha-King Ghidorah,
 CARD_EBP05-049_DESC,"You may play this card from your hand with its rank reduced by 2 for each card with <《King Ghidorah》> in your discard pile that is not rank 23. (After being played, this card is rank 23.)
 <Awakening 6> This card gains +5,000 counter power. (Active if your monster card is in zone 6 or beyond.)",
+CARD_EBP05-050_NAME,Godzilla(2026),
+CARD_EBP05-050_DESC,"This card gains +5,000 counter power for each 「Heat Ray」 you have in play.
+<Dominate> If there are 5 or more cards with <《MINUS ZERO》> in your discard pile, you may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 8.)",
+CARD_EBP05-051_NAME,Find the Anomaly!,
+CARD_EBP05-051_DESC,"Send the top card of your deck to your discard pile. If it is a battle card whose rank is less than or equal to the number of the zone your monster card is in, play it.",
+CARD_EBP05-052_NAME,Silk Soaring Through the Sky,
+CARD_EBP05-052_DESC,"<Opponent’s Turn> If you have 2 or more battle cards in your zones, your opponent's rank 6 or lower battle cards cannot engage your monster card. (Their counter power is not added to the total in the counter phase.)",
+CARD_EBP05-053_NAME,Beat of Destruction,
+CARD_EBP05-053_DESC,"Reveal the rank IV card in your monster deck. If it has <Step 2> or <Overlord>, draw 1 card.
+<Opponent’s Turn> At the beginning of the counter phase, if your monster card is rank III or higher, has <《MINUS ZERO》>, and has 3 or more <Rage>, <Destroy> 1 of your opponent's battle cards.",
+CARD_EBP05-054_NAME,Eye of the King of the Monsters,
+CARD_EBP05-054_DESC,"Each player returns all cards in their hand to their deck and shuffles it. Then, your opponent draws until they have 3 cards in their hand.",
+CARD_EBP05-055_NAME,Decisive Battle,
+CARD_EBP05-055_DESC,"<Destroy> all of your opponent's battle cards in zones numbered less than or equal to the zone your monster card is in.
+<Dominate> You may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+CARD_EBP05-056_NAME,Uranium Heat Ray,
+CARD_EBP05-056_DESC,Choose 1 battle card with <《Rodan》> in your zones. <Destroy> all of your opponent's battle cards in the same column as it.,
+CARD_EBP05-057_NAME,Operation Freezing Maser!,
+CARD_EBP05-057_DESC,"Choose 1 of the following:
+• Choose 1 of your opponent's zones. <Destroy> all of your opponent's rank 4 or lower battle cards in that zone and adjacent zones.
+• <Destroy> 1 of your opponent's battle cards with <《Destoroyah》>.",
+CARD_EBP05-058_NAME,Crystal Prison,
+CARD_EBP05-058_DESC,"<Your Turn> At the beginning of the end phase, place all rank 4 or lower battle cards in your zones underneath this card, keeping them stacked.
+When this card leaves the strategy card area, play each battle card underneath it, keeping them stacked. (Evolved cards and the like move while stacked. You choose the zones they are played in.)",
+CARD_EBP05-059_NAME,Persistent Threat,
+CARD_EBP05-059_DESC,"<Opponent’s Turn> When a battle card with <《Destoroyah》> is discarded from your hand by your opponent's effect, you may play it. (Its rank can be ignored.)",
+CARD_EBP05-060_NAME,Familial Bond,
+CARD_EBP05-060_DESC,"If your monster card is a rank IV card with <《Godzilla》>, you may play this card from your hand ignoring its rank.
+If there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, add +10,000 counter power to your total.
+<Opponent’s Turn> Your monster card with <《Godzilla》> loses its abilities.",
+CARD_EBP05-061_NAME,King Ghidorah Appears,
+CARD_EBP05-061_DESC,Play 1 battle card with <《King Ghidorah》> from your discard pile whose rank is less than or equal to the number of the zone your monster card is in.,
+CARD_EBP05-062_NAME,Gravity Beam,
+CARD_EBP05-062_DESC,"Halve your opponent's <Rage>, rounding up. (For example, 8 <Rage> becomes 4, and 3 becomes 2.)",
+CARD_EBP05-063_NAME,Destruction Beam,
+CARD_EBP05-063_DESC,<Destroy> 1 of your opponent's lowest-rank battle cards.,
+CARD_EBP05-064_NAME,Operation Narukami,
+CARD_EBP05-064_DESC,"If your monster card invaded this turn, increase your monster card's <Rage> by 2.
+<Your Turn> If your monster card has <《Ghidorah》> or <《King Ghidorah》>, add +5,000 counter power to your total.",
+CARD_EBP05-065_NAME,Hunter Nebula M Aliens’ Trap,
+CARD_EBP05-065_DESC,"<Opponent’s Turn> All battle cards in your opponent's hand get +1 rank. (After being played, they return to their original rank.)",
+CARD_EBP05-066_NAME,Heat Ray,
+CARD_EBP05-066_DESC,"<Destroy> all of your opponent's battle cards in the same column as your monster card. If you <Destroy> 2 cards, increase your monster card's <Rage> by 1.",
 CARD_EBP05-067_NAME,Operation Hachiman,
 CARD_EBP05-067_DESC,Advance your opponent's monster card to zone 8.,
 CARD_EPR-001_NAME,"Godzilla, King of the Monsters 70th",

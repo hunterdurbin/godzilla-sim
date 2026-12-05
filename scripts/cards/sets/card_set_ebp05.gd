@@ -149,6 +149,17 @@ var CARDS: Array[Dictionary] = [
 		"effect_script": "res://scripts/effects/ebp05/ebp05_012.gd"
 	},
 	{
+		"id": "EBP05-013",
+		"name": "Ghidorah",
+		"card_type": CardEnums.CardType.MONSTER,
+		"rank": 1,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
+		"threat_level": 5000,
+		"invasion_icon": 1,
+		"description": "When this card's <Rage> increases, send the top 2 cards of your deck to your discard pile. This ability can only activate once per turn. (If <Rage> increases by 2 or more at once, you still only send 2 cards.)"
+	},
+	{
 		"id": "EBP05-014",
 		"name": "King Ghidorah(2026)",
 		"card_type": CardEnums.CardType.MONSTER,
@@ -234,6 +245,17 @@ var CARDS: Array[Dictionary] = [
 		"effect_script": "res://scripts/effects/ebp05/ebp05_021.gd"
 	},
 	{
+		"id": "EBP05-022",
+		"name": "Chuo Ward Ginza Forbidden Zone",
+		"card_type": CardEnums.CardType.BATTLE,
+		"rank": 2,
+		"colors": [CardEnums.CardColor.RED],
+		"traits": [CardEnums.CardTrait.CITY, CardEnums.CardTrait.MINUS_ZERO],
+		"counter_power": 0,
+		"invasion_icon": 1,
+		"description": "If you have a strategy card with a trait in play, add +4,000 counter power to your total."
+	},
+	{
 		"id": "EBP05-023",
 		"name": "Mothra Larva(1964)",
 		"card_type": CardEnums.CardType.BATTLE,
@@ -280,6 +302,17 @@ var CARDS: Array[Dictionary] = [
 		"invasion_icon": 1,
 		"description": "If there is no battle card with <《Mothra》> in your zones, this card does not engage your opponent's monster card. (Its counter power is not added to your total in the counter phase.)",
 		"effect_script": "res://scripts/effects/ebp05/ebp05_026.gd"
+	},
+	{
+		"id": "EBP05-027",
+		"name": "Godzilla(2026)",
+		"card_type": CardEnums.CardType.BATTLE,
+		"rank": 5,
+		"colors": [CardEnums.CardColor.RED],
+		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
+		"counter_power": 3000,
+		"invasion_icon": 1,
+		"description": "<Enter> If your monster card invaded this turn, increase your monster card's <Rage> by 1."
 	},
 	{
 		"id": "EBP05-028",
@@ -368,6 +401,28 @@ var CARDS: Array[Dictionary] = [
 		"effect_script": "res://scripts/effects/ebp05/ebp05_034.gd"
 	},
 	{
+		"id": "EBP05-035",
+		"name": "Super X3",
+		"card_type": CardEnums.CardType.BATTLE,
+		"rank": 5,
+		"colors": [CardEnums.CardColor.BLUE],
+		"traits": [CardEnums.CardTrait.SUPER_X, CardEnums.CardTrait.WEAPON],
+		"counter_power": 4000,
+		"invasion_icon": 1,
+		"description": "<Enter> You may place 1 「Operation Freezing Maser!」 from your hand underneath this card.\nAt the beginning of your counter phase, if there are cards underneath this card, you may send all of them to your discard pile. If you do, decrease your opponent's <Rage> by 3."
+	},
+	{
+		"id": "EBP05-036",
+		"name": "Mechagodzilla(1993)",
+		"card_type": CardEnums.CardType.BATTLE,
+		"rank": 5,
+		"colors": [CardEnums.CardColor.BLUE],
+		"traits": [CardEnums.CardTrait.MECHAGODZILLA, CardEnums.CardTrait.WEAPON],
+		"counter_power": 4000,
+		"invasion_icon": 1,
+		"description": "<Dominate> This card gains +5,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)\nAt the beginning of your end phase, if this card's counter power is 5,000 or more, <Destroy> this card."
+	},
+	{
 		"id": "EBP05-037",
 		"name": "Destoroyah Flying Form",
 		"card_type": CardEnums.CardType.BATTLE,
@@ -440,6 +495,17 @@ var CARDS: Array[Dictionary] = [
 		"effect_script": "res://scripts/effects/ebp05/ebp05_042.gd"
 	},
 	{
+		"id": "EBP05-043",
+		"name": "Ghidorah",
+		"card_type": CardEnums.CardType.BATTLE,
+		"rank": 3,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
+		"counter_power": 2000,
+		"invasion_icon": 1,
+		"description": "<Revenge> You may discard 1 card from your hand. If you do, return 1 other green card with <《MINUS ZERO》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)"
+	},
+	{
 		"id": "EBP05-044",
 		"name": "Godzilla Tower",
 		"card_type": CardEnums.CardType.BATTLE,
@@ -464,6 +530,39 @@ var CARDS: Array[Dictionary] = [
 		"effect_script": "res://scripts/effects/ebp05/ebp05_045.gd"
 	},
 	{
+		"id": "EBP05-046",
+		"name": "King Ghidorah(2026)",
+		"card_type": CardEnums.CardType.BATTLE,
+		"rank": 5,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
+		"counter_power": 4000,
+		"invasion_icon": 1,
+		"description": "If this card is in zone 8, each time your opponent draws cards with a battle card effect, increase your monster card's <Rage> by 1 for each card drawn. (For example, if they draw 2 and discard 2, increase <Rage> by 2.)"
+	},
+	{
+		"id": "EBP05-047",
+		"name": "Godzilla(1991)",
+		"card_type": CardEnums.CardType.BATTLE,
+		"rank": 7,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.GODZILLA],
+		"counter_power": 6000,
+		"invasion_icon": 1,
+		"description": "If there are 7 or more cards underneath your monster card, this card gains +10,000 counter power."
+	},
+	{
+		"id": "EBP05-048",
+		"name": "G Ghidorah",
+		"card_type": CardEnums.CardType.BATTLE,
+		"rank": 8,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
+		"counter_power": 9000,
+		"invasion_icon": 1,
+		"description": "If you play this card on top of your battle card with <《Godzilla》> or <《MINUS ZERO》>, you may play it from your hand with its rank reduced by 2. (After being played, this card is rank 8.)\nIf there is a battle card with <《Godzilla》> underneath this card, this card gains +5,000 counter power."
+	},
+	{
 		"id": "EBP05-049",
 		"name": "Mecha-King Ghidorah",
 		"card_type": CardEnums.CardType.BATTLE,
@@ -474,6 +573,177 @@ var CARDS: Array[Dictionary] = [
 		"invasion_icon": 2,
 		"description": "You may play this card from your hand with its rank reduced by 2 for each card with <《King Ghidorah》> in your discard pile that is not rank 23. (After being played, this card is rank 23.)\n<Awakening 6> This card gains +5,000 counter power. (Active if your monster card is in zone 6 or beyond.)",
 		"effect_script": "res://scripts/effects/ebp05/ebp05_049.gd"
+	},
+	{
+		"id": "EBP05-050",
+		"name": "Godzilla(2026)",
+		"card_type": CardEnums.CardType.BATTLE,
+		"rank": 8,
+		"colors": [CardEnums.CardColor.WHITE],
+		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
+		"counter_power": 10000,
+		"invasion_icon": 2,
+		"description": "This card gains +5,000 counter power for each 「Heat Ray」 you have in play.\n<Dominate> If there are 5 or more cards with <《MINUS ZERO》> in your discard pile, you may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 8.)"
+	},
+	{
+		"id": "EBP05-051",
+		"name": "Find the Anomaly!",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 1,
+		"colors": [CardEnums.CardColor.RED],
+		"traits": [],
+		"invasion_icon": 1,
+		"description": "Send the top card of your deck to your discard pile. If it is a battle card whose rank is less than or equal to the number of the zone your monster card is in, play it."
+	},
+	{
+		"id": "EBP05-052",
+		"name": "Silk Soaring Through the Sky",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 4,
+		"colors": [CardEnums.CardColor.RED],
+		"traits": [],
+		"invasion_icon": 1,
+		"description": "<Opponent’s Turn> If you have 2 or more battle cards in your zones, your opponent's rank 6 or lower battle cards cannot engage your monster card. (Their counter power is not added to the total in the counter phase.)"
+	},
+	{
+		"id": "EBP05-053",
+		"name": "Beat of Destruction",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 5,
+		"colors": [CardEnums.CardColor.RED],
+		"traits": [CardEnums.CardTrait.MINUS_ZERO],
+		"invasion_icon": 1,
+		"description": "Reveal the rank IV card in your monster deck. If it has <Step 2> or <Overlord>, draw 1 card.\n<Opponent’s Turn> At the beginning of the counter phase, if your monster card is rank III or higher, has <《MINUS ZERO》>, and has 3 or more <Rage>, <Destroy> 1 of your opponent's battle cards."
+	},
+	{
+		"id": "EBP05-054",
+		"name": "Eye of the King of the Monsters",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 5,
+		"colors": [CardEnums.CardColor.RED],
+		"traits": [CardEnums.CardTrait.MINUS_ZERO],
+		"invasion_icon": 2,
+		"description": "Each player returns all cards in their hand to their deck and shuffles it. Then, your opponent draws until they have 3 cards in their hand."
+	},
+	{
+		"id": "EBP05-055",
+		"name": "Decisive Battle",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 8,
+		"colors": [CardEnums.CardColor.RED],
+		"traits": [CardEnums.CardTrait.MINUS_ZERO],
+		"invasion_icon": 1,
+		"description": "<Destroy> all of your opponent's battle cards in zones numbered less than or equal to the zone your monster card is in.\n<Dominate> You may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
+	},
+	{
+		"id": "EBP05-056",
+		"name": "Uranium Heat Ray",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 2,
+		"colors": [CardEnums.CardColor.BLUE],
+		"traits": [],
+		"invasion_icon": 1,
+		"description": "Choose 1 battle card with <《Rodan》> in your zones. <Destroy> all of your opponent's battle cards in the same column as it."
+	},
+	{
+		"id": "EBP05-057",
+		"name": "Operation Freezing Maser!",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 3,
+		"colors": [CardEnums.CardColor.BLUE],
+		"traits": [],
+		"invasion_icon": 1,
+		"description": "Choose 1 of the following:\n• Choose 1 of your opponent's zones. <Destroy> all of your opponent's rank 4 or lower battle cards in that zone and adjacent zones.\n• <Destroy> 1 of your opponent's battle cards with <《Destoroyah》>."
+	},
+	{
+		"id": "EBP05-058",
+		"name": "Crystal Prison",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 5,
+		"colors": [CardEnums.CardColor.BLUE],
+		"traits": [],
+		"invasion_icon": 1,
+		"description": "<Your Turn> At the beginning of the end phase, place all rank 4 or lower battle cards in your zones underneath this card, keeping them stacked.\nWhen this card leaves the strategy card area, play each battle card underneath it, keeping them stacked. (Evolved cards and the like move while stacked. You choose the zones they are played in.)"
+	},
+	{
+		"id": "EBP05-059",
+		"name": "Persistent Threat",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 5,
+		"colors": [CardEnums.CardColor.BLUE],
+		"traits": [],
+		"invasion_icon": 1,
+		"description": "<Opponent’s Turn> When a battle card with <《Destoroyah》> is discarded from your hand by your opponent's effect, you may play it. (Its rank can be ignored.)"
+	},
+	{
+		"id": "EBP05-060",
+		"name": "Familial Bond",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 7,
+		"colors": [CardEnums.CardColor.BLUE],
+		"traits": [],
+		"invasion_icon": 1,
+		"description": "If your monster card is a rank IV card with <《Godzilla》>, you may play this card from your hand ignoring its rank.\nIf there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, add +10,000 counter power to your total.\n<Opponent’s Turn> Your monster card with <《Godzilla》> loses its abilities."
+	},
+	{
+		"id": "EBP05-061",
+		"name": "King Ghidorah Appears",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 3,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.FEST],
+		"invasion_icon": 1,
+		"description": "Play 1 battle card with <《King Ghidorah》> from your discard pile whose rank is less than or equal to the number of the zone your monster card is in."
+	},
+	{
+		"id": "EBP05-062",
+		"name": "Gravity Beam",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 4,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.MINUS_ZERO],
+		"invasion_icon": 1,
+		"description": "Halve your opponent's <Rage>, rounding up. (For example, 8 <Rage> becomes 4, and 3 becomes 2.)"
+	},
+	{
+		"id": "EBP05-063",
+		"name": "Destruction Beam",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 4,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.MINUS_ZERO],
+		"invasion_icon": 1,
+		"description": "<Destroy> 1 of your opponent's lowest-rank battle cards."
+	},
+	{
+		"id": "EBP05-064",
+		"name": "Operation Narukami",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 6,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [CardEnums.CardTrait.MINUS_ZERO],
+		"invasion_icon": 1,
+		"description": "If your monster card invaded this turn, increase your monster card's <Rage> by 2.\n<Your Turn> If your monster card has <《Ghidorah》> or <《King Ghidorah》>, add +5,000 counter power to your total."
+	},
+	{
+		"id": "EBP05-065",
+		"name": "Hunter Nebula M Aliens’ Trap",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 7,
+		"colors": [CardEnums.CardColor.GREEN],
+		"traits": [],
+		"invasion_icon": 1,
+		"description": "<Opponent’s Turn> All battle cards in your opponent's hand get +1 rank. (After being played, they return to their original rank.)"
+	},
+	{
+		"id": "EBP05-066",
+		"name": "Heat Ray",
+		"card_type": CardEnums.CardType.STRATEGY,
+		"rank": 2,
+		"colors": [CardEnums.CardColor.WHITE],
+		"traits": [CardEnums.CardTrait.MINUS_ZERO],
+		"invasion_icon": 1,
+		"description": "<Destroy> all of your opponent's battle cards in the same column as your monster card. If you <Destroy> 2 cards, increase your monster card's <Rage> by 1."
 	},
 	{
 		"id": "EBP05-067",
