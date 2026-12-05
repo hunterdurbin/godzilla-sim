@@ -2,7 +2,8 @@ extends GdUnitTestSuite
 
 ## EBP05 card data (hunterdurbin/godzilla-sim-issue-tracker#53): the cards
 ## revealed on api.godzillatcg.com load as templates with their printed stats.
-## Later reveals append to REVEALED (batch 2, #66: all but EBP05-018).
+## Later reveals append to REVEALED (batch 2,
+## hunterdurbin/godzilla-sim-issue-tracker#66: all but EBP05-018).
 
 const REVEALED := [
 	"EBP05-001", "EBP05-002", "EBP05-003", "EBP05-004", "EBP05-005",
@@ -22,18 +23,11 @@ const REVEALED := [
 ]
 
 
-func test_every_revealed_card_is_a_template() -> void:
-	for id: String in REVEALED:
-		assert_bool(CardData.CARD_TEMPLATES.has(id)) \
-			.override_failure_message("%s missing from CARD_TEMPLATES" % id).is_true()
-
-
 func test_set_holds_exactly_the_revealed_cards() -> void:
 	var ids: Array[String] = []
 	for id: String in CardData.CARD_TEMPLATES:
 		if id.begins_with("EBP05-"):
 			ids.append(id)
-	assert_int(ids.size()).is_equal(66)
 	assert_array(ids).contains_exactly_in_any_order(REVEALED)
 
 
