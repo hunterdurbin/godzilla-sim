@@ -39,6 +39,30 @@ static func ids_to_cards(ids: Array) -> Array[Dictionary]:
 			cards.append(card)
 	return cards
 
+static func stacks_under_strategy_to_ids(ps: PlayerState) -> Dictionary:
+	## PlayerState.stacks_under_strategy as {strategy id: [[card ids, top first], …]}.
+	var out: Dictionary = {}
+	for strategy_id: String in ps.stacks_under_strategy:
+		var stacks: Array = []
+		for stack: Array in ps.stacks_under_strategy[strategy_id]:
+			stacks.append(cards_to_ids(stack))
+		out[strategy_id] = stacks
+	return out
+
+
+static func stacks_under_strategy_from_ids(data: Dictionary) -> Dictionary:
+	## The inverse of stacks_under_strategy_to_ids (JSON-safe input).
+	var out: Dictionary = {}
+	for strategy_id in data:
+		var stacks: Array = []
+		for ids in data[strategy_id]:
+			var stack: Array = Array(ids_to_cards(ids))
+			if not stack.is_empty():
+				stacks.append(stack)
+		if not stacks.is_empty():
+			out[str(strategy_id)] = stacks
+	return out
+
 
 static func serialize_player_state(ps: PlayerState, effect_handler: EffectHandler = null) -> Dictionary:
 	var zone_ids: Array = []
@@ -59,6 +83,7 @@ static func serialize_player_state(ps: PlayerState, effect_handler: EffectHandle
 		"zones": zone_ids,
 		"strategy_zones": strat_ids,
 		"strategy_zone_stacks": strat_stack_ids,
+		"stacks_under_strategy": stacks_under_strategy_to_ids(ps),
 		"hand": cards_to_ids(ps.hand),
 		"hand_count": ps.hand.size(),
 		"main_deck": cards_to_ids(ps.main_deck),
@@ -178,6 +203,7 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 	ps.strategy_zone_stacks.resize(strat_count)
 	for i in range(strat_count):
 		ps.strategy_zone_stacks[i] = Array(ids_to_cards(szs_data[i])) if i < szs_data.size() else []
+	ps.stacks_under_strategy = stacks_under_strategy_from_ids(data.get("stacks_under_strategy", {}))
 
 	return ps
 

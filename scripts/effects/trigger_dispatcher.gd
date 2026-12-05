@@ -10,6 +10,36 @@ extends EffectModule
 ## caller outside this module handles StandbyEntry arrays.
 
 
+func has_trigger(card_data: Dictionary, method_name: String) -> bool:
+	## EffectModule.has_trigger, noting the source when a card's ability is
+	## skipped because the card lost its abilities (GameEvents.passive_applied
+	## lose_abilities): the dispatcher is where the engine acts on the loss.
+	## Only an ability whose TRIGGER_FILTERS turn / phase gates pass now is
+	## noted — one its filter would have dropped anyway changed nothing.
+	if not registry.has_trigger(card_data, method_name):
+		return false
+	var remover := queries.ability_remover(card_data)
+	if remover.is_empty():
+		return true
+	if _turn_and_phase_gates_pass(card_data, method_name):
+		check_timing.note_passive_applied(int(remover["owner"]), remover["card"],
+				GameEvents.PASSIVE_LOSE_ABILITIES)
+	return false
+
+
+func _turn_and_phase_gates_pass(card_data: Dictionary, method_name: String) -> bool:
+	## The "own_turn" and "phase" keys of the card's TRIGGER_FILTERS for
+	## `method_name`, against the live turn and phase (its master is the
+	## player whose topmost monster card it is).
+	var filter := registry.get_trigger_filter(card_data, method_name)
+	if filter.has("phase") and int(filter["phase"]) != game_state.current_phase:
+		return false
+	if filter.has("own_turn"):
+		var master_id: int = 0 if game_state.players[0].current_monster.get("id", "") == card_data.get("id", "") else 1
+		if bool(filter["own_turn"]) != (game_state.current_player_id == master_id):
+			return false
+	return true
+
 
 func _passes_trigger_filter(filter: Dictionary, player_id: int, old_value: int, new_value: int) -> bool:
 	return TriggerFilters.passes_basic(filter, game_state.current_phase, game_state.current_player_id == player_id, old_value, new_value)
@@ -661,9 +691,11 @@ func _passes_hand_discarded_filter(card_data: Dictionary, watcher_player_id: int
 	## Evaluate TRIGGER_FILTERS["on_hand_card_discarded"] for hand-discard triggers.
 	## "card_type": "battle" | "strategy" | "monster" — discarded card's type must match.
 	## "own_turn": bool — gate by watcher's turn ownership (false = opponent's turn).
+	## "caused_by_opponent": bool — gate by whose active effect discarded it.
 	return TriggerFilters.passes_hand_discarded(
 		get_trigger_filter(card_data, "on_hand_card_discarded"),
-		game_state.current_player_id == watcher_player_id, discarded_card)
+		game_state.current_player_id == watcher_player_id, discarded_card,
+		check_timing.active_player_id, watcher_player_id)
 
 
 
@@ -789,6 +821,22 @@ func _collect_strategy_discarded_entries(player_id: int, strategy_card: Dictiona
 	return entries
 
 
+
+
+func trigger_strategy_area_left(player_id: int, strategy_card: Dictionary) -> void:
+	## The strategy card left the strategy card area (any way: discarded,
+	## intercepted, put under a battle card): its own on_strategy_area_left
+	## enters standby (10.6.7: it resolves though the card changed areas).
+	check_timing.submit(_collect_strategy_area_left_entries(player_id, strategy_card))
+
+
+func _collect_strategy_area_left_entries(player_id: int, strategy_card: Dictionary) -> Array:
+	var entries: Array = []
+	if has_trigger(strategy_card, "on_strategy_area_left"):
+		var effect := get_effect(strategy_card)
+		entries.append(StandbyEntry.new(player_id, strategy_card,
+				effect.on_strategy_area_left.bind(_build_context(player_id, strategy_card))))
+	return entries
 
 
 func trigger_strategy_discarded(player_id: int, strategy_card: Dictionary) -> void:

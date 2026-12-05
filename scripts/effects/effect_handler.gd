@@ -485,6 +485,14 @@ func place_cards_under_monster(player_id: int, cards: Array[Dictionary]) -> void
 	mover.place_cards_under_monster(player_id, cards)
 
 
+func place_battle_cards_under_strategy(player_id: int, zone_indices: Array[int], strategy_card: Dictionary) -> int:
+	return mover.place_battle_cards_under_strategy(player_id, zone_indices, strategy_card)
+
+
+func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> int:
+	return await mover.play_stacks_under_strategy(player_id, strategy_card)
+
+
 func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int = -1) -> int:
 	return mover.play_strategy_from_effect(player_id, card, zone_idx)
 

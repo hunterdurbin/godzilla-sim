@@ -653,6 +653,10 @@ func _sync_strategy_zones(state: PlayerState, strategy_cp_mods: Array = []) -> v
 			continue
 		var sz_data: Dictionary = state.strategy_zones[i]
 		var cp_mod: int = strategy_cp_mods[i] if i < strategy_cp_mods.size() else 0
+		# Battle cards placed under it (EBP05-058): public to both players,
+		# shown as the stack size; clicking the slot lists them.
+		var held: int = 0 if sz_data.is_empty() \
+				else state.count_cards_under_strategy(str(sz_data.get("id", "")))
 
 		if sz_data.is_empty() and slot.has_card():
 			slot.remove_card(true)
@@ -661,8 +665,10 @@ func _sync_strategy_zones(state: PlayerState, strategy_cp_mods: Array = []) -> v
 			card.drag_enabled = false
 			slot.place_card(card, false)
 			_update_strategy_modifier_badge(card, cp_mod)
+			_update_stack_badge(card, 1 + held)
 		elif not sz_data.is_empty() and slot.has_card():
 			_update_strategy_modifier_badge(slot.get_card(), cp_mod)
+			_update_stack_badge(slot.get_card(), 1 + held)
 
 
 func _redistribute_strategy_slots(count: int) -> void:

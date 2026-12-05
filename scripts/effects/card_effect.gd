@@ -52,7 +52,7 @@ extends RefCounted
 ##                gates by who returned the card from discard (true = watcher's
 ##                opponent returned it).
 ##   "caused_by_opponent": bool — only meaningful for on_discard_from_hand,
-##                prevents_opponent_monster_move, can_be_destroyed,
+##                on_hand_card_discarded (EBP05-059), prevents_opponent_monster_move, can_be_destroyed,
 ##                protects_card_from_destruction and on_destroy (EBP05-034 "when
 ##                this card is <Destroy> by your opponent's effect"; Crush and
 ##                Overload are no effect and match neither value); gates by which player's active
@@ -212,6 +212,15 @@ func on_self_countered(_ctx: EffectContext) -> void:
 func on_strategy_discarded(_ctx: EffectContext, _strategy_card: Dictionary) -> void:
 	## Called on active cards when a strategy card is sent from a strategy zone to discard.
 	## Covers "When a strategy card is sent to discard" triggers.
+	pass
+
+
+func on_strategy_area_left(_ctx: EffectContext) -> void:
+	## Called on a strategy card itself when it leaves the strategy card area
+	## for any reason — discarded at the start phase (7.2.3), destroyed,
+	## intercepted (EBP02-012) or put under a battle card — "When this card
+	## leaves the strategy card area" (EBP05-058). It resolves after the card
+	## changed areas (10.6.7).
 	pass
 
 
@@ -415,6 +424,24 @@ func get_hand_play_rank_modifier(_ctx: EffectContext, _card: Dictionary) -> int:
 	return 0
 
 
+func can_play_ignoring_rank(_ctx: EffectContext) -> bool:
+	## Return true while this card, in its master's hand, may be played
+	## ignoring its rank ("If <condition>, you may play this card from your
+	## hand ignoring its rank.", EBP05-060). Asked of the card itself by
+	## EffectQueries.ignores_play_rank: RulesEngine skips the rank cost of the
+	## Play / Activate action. Express the condition only.
+	return false
+
+
+func get_opponent_battle_hand_rank_modifier(_ctx: EffectContext, _card: Dictionary) -> int:
+	## Rank adjustment this card gives `_card`, a battle card in its
+	## master's opponent's hand (EBP05-065 "<Opponent's Turn> All battle
+	## cards in your opponent's hand get +1 rank."). Asked of the opponent's
+	## active cards by EffectQueries.get_play_rank_breakdown; a card played
+	## from the hand is back to its printed rank once it is in a zone.
+	return 0
+
+
 func get_zone_play_rank_modifier(_ctx: EffectContext, _zone_index: int) -> int:
 	## Return additional rank reduction (negative) when playing this card in a specific zone.
 	## Unlike get_play_rank_modifier_for_card which applies globally, this is zone-specific.
@@ -580,6 +607,17 @@ func blocks_opponent_strategy_card(_ctx: EffectContext, _card: Dictionary) -> bo
 	## their hand (EBP05-045: one original rank). Card-specific sibling of
 	## blocks_opponent_strategy_plays; asked by
 	## EffectQueries.is_opponent_strategy_card_blocked.
+	return false
+
+
+func makes_lose_abilities(_ctx: EffectContext, _card: Dictionary) -> bool:
+	## Return true while this card makes `_card` — a topmost monster card,
+	## either player's — lose its abilities (GLOSSARY: Lose abilities;
+	## EBP05-060 "<Opponent's Turn> Your monster card with <《Godzilla》>
+	## loses its abilities."). Asked of both players' active cards by
+	## EffectQueries.ability_remover, the one query behind every effect read
+	## (EffectModule.get_effect / has_trigger). Express the condition only;
+	## it must not depend on `_card`'s own effect.
 	return false
 
 

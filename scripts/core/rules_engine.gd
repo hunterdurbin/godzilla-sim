@@ -86,7 +86,7 @@ func get_playable_battle_cards(player: PlayerState, opponent: PlayerState) -> Ar
 				continue
 			var base_rank: int = card.get("rank", 99)
 			base_rank += queries.get_play_rank_modifier(player.player_id, card)
-			if base_rank <= opponent.monster_zone:
+			if base_rank <= opponent.monster_zone or queries.ignores_play_rank(player.player_id, card):
 				indices.append(i)
 			else:
 				# Check if any zone provides enough rank reduction, or lets the
@@ -124,10 +124,12 @@ func get_valid_zones_for_card(card: Dictionary, player: PlayerState, opponent: P
 func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: PlayerState, opponent: PlayerState) -> bool:
 	## Cost legality (rank vs the opponent's monster zone, with modifiers) is
 	## checked here; rule legality is asked of EnterZone. A zone whose battle
-	## card hosts the card on top ignores its rank (EBP05-031).
+	## card hosts the card on top ignores its rank (EBP05-031), as does a card
+	## whose own text lets it (EffectQueries.ignores_play_rank, EBP05-060).
 	if card.get("card_type") != CardEnums.CardType.BATTLE:
 		return false
-	if queries.is_play_on_top_hosted(player.player_id, card, zone_index):
+	if queries.is_play_on_top_hosted(player.player_id, card, zone_index) \
+			or queries.ignores_play_rank(player.player_id, card):
 		return EnterZone.is_rule_legal(queries, player, opponent, card, zone_index, false)
 	var effective_rank: int = card.get("rank", 99)
 	effective_rank += queries.get_play_rank_modifier(player.player_id, card)
@@ -153,6 +155,32 @@ func get_strategy_cards_locked_by_opponent(player: PlayerState) -> Array[int]:
 	return locked
 
 
+func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: PlayerState) -> Array[int]:
+	## Hand indices of battle cards the Play action would offer but for the
+	## opponent's rank raise on the hand (EffectQueries.
+	## get_opponent_battle_hand_rank_breakdown, EBP05-065): not playable now,
+	## free of a play restriction, with a rule-legal zone, and their rank
+	## without the raise fits the opponent's monster zone.
+	var kept_out: Array[int] = []
+	if get_valid_zones_for_battle_card(player, opponent).is_empty():
+		return kept_out  # nothing is playable for a reason other than rank
+	var playable := get_playable_battle_cards(player, opponent)
+	for i in range(player.hand.size()):
+		var card: Dictionary = player.hand[i]
+		if not CardUtils.is_battle(card) or i in playable \
+				or not queries.can_card_be_played(player.player_id, card):
+			continue
+		var raise: int = 0
+		for entry: Dictionary in queries.get_opponent_battle_hand_rank_breakdown(player.player_id, card):
+			raise += maxi(0, int(entry.get("amount", 0)))
+		if raise == 0:
+			continue
+		var rank: int = int(card.get("rank", 99)) + queries.get_play_rank_modifier(player.player_id, card) - raise
+		if rank <= opponent.monster_zone:
+			kept_out.append(i)
+	return kept_out
+
+
 func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool) -> Array[int]:
 	var indices: Array[int] = []
 	if not player.has_empty_strategy_zone():
@@ -169,7 +197,7 @@ func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool) -
 			var effective_rank: int = card.get("rank", 99)
 			effective_rank += queries.get_play_rank_modifier(player.player_id, card)
 			effective_rank += queries.get_strategy_hand_rank_modifier(player.player_id, card)
-			if effective_rank <= player.monster_zone:
+			if effective_rank <= player.monster_zone or queries.ignores_play_rank(player.player_id, card):
 				indices.append(i)
 	return indices
 
@@ -213,7 +241,7 @@ func get_playable_monsters(player: PlayerState) -> Array[int]:
 
 	if player.has_played_monster_this_turn:
 		return indices
-	if not EnterZone.can_play_monster_on_top(player):
+	if not EnterZone.can_play_monster_on_top(player, queries):
 		return indices  # <Overlord> topmost: no normal, Burst or alternate-cost play
 
 	for i in range(player.hand.size()):
@@ -325,7 +353,7 @@ static func _effect_terms(q: EffectQueries, counterer_id: int, defender_id: int,
 ## (EnterZone.can_play_monster_on_top). Empty means the counter wins the game (5.15.1.2.1).
 func get_rank_up_candidates(player: PlayerState) -> Array[int]:
 	var valid_indices: Array[int] = []
-	if not EnterZone.can_play_monster_on_top(player):
+	if not EnterZone.can_play_monster_on_top(player, queries):
 		return valid_indices  # <Overlord> topmost: never ranks up, at any rank
 	var next_rank: int = player.current_monster.get("rank", 1) + 1
 	var cur_traits: Array = player.current_monster.get("traits", [])

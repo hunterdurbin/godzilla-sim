@@ -766,6 +766,7 @@ STR_LOG_EFFECT_RAGE_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: {RAGE_ICON} +{AMOUNT} (no
 STR_LOG_EFFECT_DESTROYED_FMT,{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b] Zone {ZONE} {DESTROYED_CARD},{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b] エリア{ZONE} {DESTROYED_CARD}
 STR_LOG_EFFECT_RETURNED_TO_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: returned {RETURNED_CARD} to hand,[b]{PLAYER}[/b] {SOURCE_CARD}: {RETURNED_CARD}を手札に戻す
 STR_LOG_EFFECT_PLACED_UNDER_MONSTER_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: placed {CARDS} under the monster card,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を怪獣カードの下に置く
+STR_LOG_EFFECT_PLACED_UNDER_STRATEGY_FMT,"[b]{PLAYER}[/b] {SOURCE_CARD}: placed {CARDS} under {STRATEGY}, keeping them stacked","[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を重ねたまま{STRATEGY}の下に置く"
 STR_LOG_EFFECT_ADDED_TO_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: added {CARD} to hand,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARD}を手札に加える
 STR_LOG_EFFECT_DISCARDED_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: sent {CARDS} to the discard pile,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を捨て札に置く
 STR_LOG_EFFECT_DISCARDED_FROM_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: discarded {CARDS} from hand,[b]{PLAYER}[/b] {SOURCE_CARD}: 手札から{CARDS}を捨てる
@@ -854,6 +855,7 @@ STR_EFF_PLAY_FROM_DISCARD_ZONE_FMT,Choose a zone to play %s from discard:,%sを�
 STR_EFF_PLACE_DISCARD_FMT,Play %s from discard to a zone (or skip):,%sを捨て札からエリアに置く (またはスキップ):
 STR_EFF_TOKEN_ZONE_FMT,Choose a zone for a token (%d remaining):,トークンを置くエリアを選ぶ (残り%d):
 STR_EFF_PLAY_ZONES_FMT,Play %s — choose a zone:,%sを置く — エリアを選ぶ:
+STR_EFF_PLAY_STACK_PICK,Choose the next stack to play,次に出現させるカードを選ぶ
 STR_EFF_AVAILABLE_ZONES_FMT,(available: %s),（空き: %s）
 STR_EFF_SEARCH_EVOLVE_FMT,Search for a rank %d or lower battle card to evolve into:,進化先の等級%d以下の交戦カードを探す:
 STR_EFF_SEARCH_DECK_OR_SKIP,Search your deck for a card to add to your hand (or skip):,山札からカードを探して手札に加える (またはスキップ):
@@ -1033,6 +1035,7 @@ STR_EFF_EBP05_057_DESTOROYAH,Destroy 1 of your opponent's Destoroyah battle card
 STR_EFF_EBP05_057_DESTOROYAH_PROMPT,Destroy 1 of your opponent's Destoroyah battle cards:,相手の《デストロイア》を持つ交戦カード1枚を<破壊>する:
 STR_EFF_EBP05_057_ZONE,Destroy the rank 4 or lower battle cards in an opponent's zone and adjacent zones,相手のエリア1つとその隣接エリアにある等級4以下の交戦カードを<破壊>する
 STR_EFF_EBP05_057_ZONE_PROMPT,Choose an opponent's zone (rank 4 or lower cards there and in adjacent zones are destroyed):,相手のエリアを選ぶ (そこと隣接エリアの等級4以下の交戦カードを<破壊>する):
+STR_EFF_EBP05_059_PROMPT_FMT,Persistent Threat: play %s? Choose a zone (or skip).,%sを出現させる？エリアを選ぶ（スキップ可）
 STR_EFF_EBP05_061_PROMPT,Play 1 King Ghidorah battle card from your discard pile:,捨て札から《キングギドラ》を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_063_PROMPT,Destroy 1 of your opponent's lowest-rank battle cards:,相手の最も等級が低い交戦カード1枚を<破壊>する:
 STR_EFF_ESD02_003_DISCARD_PROMPT,Search discard pile for a rank 4 or lower battle card with Evolution to play:,捨て札から<進化>を持つ等級4以下の交戦カードを出す:

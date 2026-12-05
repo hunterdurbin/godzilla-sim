@@ -73,11 +73,26 @@ func unwire() -> void:
 
 
 func get_effect(card_data: Dictionary) -> CardEffect:
+	## The card's effect, or null when it has none — or has lost its
+	## abilities (GLOSSARY: Lose abilities): its effect text counts as not
+	## existing, so no module reads a modifier, restriction or keyword from
+	## it (EffectQueries.has_abilities).
+	if not _has_abilities(card_data):
+		return null
 	return registry.get_effect(card_data)
 
 
 func has_trigger(card_data: Dictionary, method_name: String) -> bool:
-	return registry.has_trigger(card_data, method_name)
+	## Whether the card's effect overrides `method_name` and the card has
+	## its abilities (get_effect). The one dispatch point every collector
+	## and query asks before reading a card's ability — where a later
+	## condition-keyword gate (<Dominate> at trigger time, 12.10.1,
+	## hunterdurbin/godzilla-sim-issue-tracker#76) belongs too.
+	return registry.has_trigger(card_data, method_name) and _has_abilities(card_data)
+
+
+func _has_abilities(card_data: Dictionary) -> bool:
+	return queries == null or queries.has_abilities(card_data)
 
 
 func get_trigger_filter(card_data: Dictionary, method_name: String) -> Dictionary:

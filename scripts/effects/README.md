@@ -38,8 +38,8 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 | `standby_entry.gd` | `StandbyEntry`: one ability in standby (player, card, callback, `still_applies`) |
 | `trigger_dispatcher.gd` | `trigger_*`: operations report what happened; each finds the watching abilities (private `_collect_*`, the only `StandbyEntry` builders) and submits them to `check_timing`. Also `apply_rage_reset` |
 | `destruction_engine.gd` | The one destroy operation, `destroy(target, zone, cause)` — cause EFFECT / CRUSH / OVERLOAD decides protection (effect only), replacement (all) and <Revenge> (not Overload); on_destroy and the destroyed watchers fire for all three; the card itself leaves through `LeaveZone` (the discard pile, or the deck bottom when replaced); submits the abilities it triggers itself and returns an `Outcome` (card, replaced). Also the effect-driven destroy prompts and strategy destruction |
-| `enter_zone.gd` | `EnterZone`: the one "card enters a zone" operation, `enter(player_id, card, zone, source)` — source HAND (the Play action or an effect) / DECK / DISCARD / TOKEN / EVOLUTION; the Moves `move_stack` (a stack to another zone) and `move_under` (a card under another zone's card), which fire `on_zone_changed`; `play_monster(player_id, card, source)` — source HAND (the Play action) / MONSTER_DECK (an effect play or the counter rank-up, a play by 5.11.2 / Q288; refused, returning false, on top of an <Overlord> — `can_play_monster_on_top`, also asked by RulesEngine) — and `play_strategy(player_id, card, source, by_effect, zone_idx)` (the Activate action, by_effect = false, and effect plays). Owns rule legality (`is_rule_legal`, also asked by RulesEngine, which keeps cost legality), stack-on-play or Overload, placement + signals + log, and submits the leave-play, <Enter> and "when played" entries together |
-| `leave_zone.gd` | `LeaveZone`: the one "battle card leaves a zone" operation (GLOSSARY: Leave), `leave(player_id, zone, destination)` — destination DISCARD / HAND / DECK_TOP / DECK_BOTTOM. Owns emptying the zone (sole `clear_zone(` caller with EnterZone's Moves, `scripts/tools/check_clear_zone_owner.py`), a token disappearing (9.1.4.2), the cards under it to the discard pile and the `on_leave_play` standby. Destroy, the deck-bottom return and the 11.4 cleanup call it; strategy-zone exits don't |
+| `enter_zone.gd` | `EnterZone`: the one "card enters a zone" operation, `enter(player_id, card, zone, source)` — source HAND (the Play action or an effect) / DECK / DISCARD / TOKEN / EVOLUTION; the Moves `move_stack` (a stack to another zone) and `move_under` (a card under another zone's card), which fire `on_zone_changed`; `play_monster(player_id, card, source)` — source HAND (the Play action) / MONSTER_DECK (an effect play or the counter rank-up, a play by 5.11.2 / Q288; refused, returning false, on top of an <Overlord> — `can_play_monster_on_top`, also asked by RulesEngine) — and `play_strategy(player_id, card, source, by_effect, zone_idx)` (the Activate action, by_effect = false, and effect plays). `enter_stack(player_id, stack, zone)` plays a stack placed under a strategy card back, still stacked (EBP05-058). Owns rule legality (`is_rule_legal`, also asked by RulesEngine, which keeps cost legality), stack-on-play or Overload, placement + signals + log, and submits the leave-play, <Enter> and "when played" entries together |
+| `leave_zone.gd` | `LeaveZone`: the one "battle card leaves a zone" operation (GLOSSARY: Leave), `leave(player_id, zone, destination)` — destination DISCARD / HAND / DECK_TOP / DECK_BOTTOM. Owns emptying the zone (sole `clear_zone(` caller with EnterZone's Moves, `scripts/tools/check_clear_zone_owner.py`), a token disappearing (9.1.4.2), the cards under it to the discard pile and the `on_leave_play` standby. Destroy, the deck-bottom return and the 11.4 cleanup call it; strategy-zone exits don't. Also `place_under_strategy`, the one way out of a zone that is no Leave (EBP05-058) |
 | `card_mover.gd` | Hand/deck/discard traffic, zone prompts, token instances; its play primitives call `EnterZone` |
 | `monster_mover.gd` | Monster movement: the sole writer of `monster_zone` during play (advance with `from_invasion`, retreat, teleport, counter retreat) + the effect-facing move entry points |
 | `rage_mover.gd` | `RageMover`: the sole writer of Rage during play (`scripts/tools/check_rage_writers.py`). `increase(pid, n, cause)` — cause GAIN_RAGE_ACTION / MONSTER_PLAY / EFFECT picks the log line; every increase emits `rage_gained` and submits the Rage abilities (one per point for increase watchers, Q381). `decrease(pid, n, reducer_id)` — the caller names the reducer (the effect's controller; -1 = a rule), never the resolving ability's player (hunterdurbin/godzilla-sim-issue-tracker#48); it goes to `prevents_rage_reduction`, so EBP03-004 stops only the opponent's effects; leaves the RAGE markers EBP04-089 claims. `reduce_by_half(pid, reducer_id)` / `set_to_zero(pid, reducer_id)` — rule 5.19.2 / 5.19.3 (ValueChange arithmetic) through `decrease`, so the Rage floor (5.19.2.1) and prevention apply. `reset(pid)` — the 7.2.4 start phase, a 5.19.3 set to 0 (reducer -1, a rule), keeping the EBP04-010 intercept. `EffectHandler.gain_rage` / `reduce_rage(pid, n, ctx.owner.player_id)` / `reduce_rage_by_half` / `set_rage_to_zero` forward to it |
@@ -102,6 +102,8 @@ Primitives for the common intents (all on EffectHandler):
 | "add all cards under this card to your hand" | `return_cards_under_top_to_hand` (sync — safe in replacement hooks) |
 | "play / put into play / place … and activate a strategy card" (from deck, discard or hand; 5.9.1 activate = play) | `play_strategy_from_effect` |
 | "place a card from your strategy zone under <card>" | `move_strategy_card_under_zone` |
+| "place <battle cards in your zones> underneath this card, keeping them stacked" (a strategy card; neither a Move nor a Leave — GLOSSARY: Place under a strategy card) | `place_battle_cards_under_strategy` (stacks kept in `PlayerState.stacks_under_strategy`, keyed by the strategy card's instance id; public, saved and synced) |
+| "play each battle card underneath it, keeping them stacked (you choose the zones)" | `play_stacks_under_strategy` (`EnterZone.enter_stack`: rule legality only, the top card's <Enter> fires; a stack with no legal zone goes to the discard pile) |
 | "you have N strategy zones" | `ensure_strategy_zone_count` |
 | "move your monster" | `advance_monster_to_zone`, `retreat_monster_to_zone`, `teleport_monster` |
 | "halve <player>'s <Rage>, rounding up" (5.19.2: a decrease by half the Rage now, rounded down; 5.19.2.1: a Rage floor stops it there, prevention applies) | `reduce_rage_by_half` |
@@ -114,6 +116,20 @@ Primitives for the common intents (all on EffectHandler):
 | "This ability can only activate once per turn" | TRIGGER_FILTERS `"once_per_turn": true` (on_rage_changed only so far): CheckTiming records the activation (PlayerState.note_ability_activated) |
 | "… Then, …" (5.20.1.1: rule actions are performed when the effect reaches "Then,") | `reach_then()` at that point — sync, never prompts; the crush and illegal cards run, their abilities wait in standby for the check timing after the effect. `check_card_then_rule.py` holds every scripted card with "Then," in its text to it |
 
+**Lose abilities is one gate, not a per-card check** (GLOSSARY; ADR 0002).
+`EffectQueries.has_abilities(card)` / `ability_remover(card)` ask every
+active card's `makes_lose_abilities(ctx, card)` (EBP05-060) whether a
+topmost monster card has lost its abilities; `EffectModule.get_effect` /
+`has_trigger` consult it, so a card that lost them has no effect for any
+module — no trigger is collected, no modifier or restriction is read, and
+<Overlord> stops blocking (`EnterZone.can_play_monster_on_top(player, q)`).
+Template flags other than `overlord` are not effect text. The dispatcher
+notes the remover when it skips an ability (`lose_abilities`). Code that
+reads `registry.get_effect` directly (bot heuristics, the serializer) sees
+the raw effect. A later condition-keyword gate (<Dominate> at trigger time,
+hunterdurbin/godzilla-sim-issue-tracker#76) belongs in the same
+`has_trigger` dispatch point.
+
 Continuous rules a card states about itself or its board are CardEffect
 query virtuals the engine asks, never checks in the acting card:
 `get_rage_floor` ("Rage cannot be reduced below N", RageMover.decrease),
@@ -124,7 +140,13 @@ top of this card, ignoring rank": RulesEngine + EnterZone),
 `blocks_opponent_strategy_card` (a per-card strategy lock), and the
 TRIGGER_FILTERS keys `played_trait` (on_battle_card_played) and
 `caused_by_opponent` on on_destroy. Battle cards in zones may lower other
-cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023).
+cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023);
+the opponent's active cards may change battle cards in your hand
+(`get_opponent_battle_hand_rank_modifier`, EBP05-065); a card may be played
+from the hand ignoring its rank by its own text (`can_play_ignoring_rank`,
+EBP05-060, `EffectQueries.ignores_play_rank`). A strategy card's
+`on_strategy_area_left` fires whenever it leaves the strategy card area
+(EBP05-058).
 Where the engine acts on such a rule or modifier and it changes the outcome
 (a refused move, a term of the counter being resolved, a rank modifier a
 play used), it notes the card — `check_timing.note_passive_applied` /

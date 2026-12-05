@@ -39,6 +39,7 @@ enum Source {
 	DISCARD,     ## an effect playing it from the discard pile
 	TOKEN,       ## an effect putting a token into existence
 	EVOLUTION,   ## Evolve: played from the deck on top of the zone's battle card (5.17)
+	UNDER_STRATEGY,  ## a stack placed under a strategy card, played back still stacked (EBP05-058; `enter_stack`)
 }
 
 ## Where a monster card played as the new invading monster comes from.
@@ -86,7 +87,7 @@ static func is_rule_legal(q: EffectQueries, player: PlayerState, opponent: Playe
 	return zone_idx in rule_legal_zones(q, player, opponent, card, by_effect)
 
 
-static func can_play_monster_on_top(player: PlayerState) -> bool:
+static func can_play_monster_on_top(player: PlayerState, q: EffectQueries = null) -> bool:
 	## Whether any monster card may be played on top of `player`'s invading
 	## monster (5.11.2) — the Play action (normal, Burst, alternate cost),
 	## an effect play and the counter rank-up alike. False while the topmost
@@ -101,9 +102,14 @@ static func can_play_monster_on_top(player: PlayerState) -> bool:
 	## the game." (the reading decided in
 	## hunterdurbin/godzilla-sim-issue-tracker#52 row 3; 12.11.3 alone does
 	## not say whether the countered player loses).
-	## Reads the template flag: an Overlord that has lost its abilities still
-	## blocks until hunterdurbin/godzilla-sim-issue-tracker#69.
-	return not CardUtils.is_overlord(player.current_monster)
+	## <Overlord> is effect text, so an Overlord that has lost its abilities
+	## (EffectQueries.has_abilities, `q`) no longer blocks
+	## (hunterdurbin/godzilla-sim-issue-tracker#65 row 12) — this matters on
+	## the opponent's turn, where the rank-up happens. Without `q` (a bot
+	## hint holding no queries) only the template flag is read.
+	if not CardUtils.is_overlord(player.current_monster):
+		return true
+	return q != null and not q.has_abilities(player.current_monster)
 
 
 func can_enter(player_id: int, card: Dictionary, zone_idx: int, by_effect: bool = true) -> bool:
@@ -164,6 +170,36 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	return true
 
 
+func enter_stack(player_id: int, stack: Array, zone_idx: int) -> bool:
+	## A battle-card stack placed under a strategy card (top first) is played
+	## into `zone_idx`, keeping it stacked ("play each battle card underneath
+	## it, keeping them stacked", EBP05-058;
+	## hunterdurbin/godzilla-sim-issue-tracker#65 row 4). An effect play of
+	## the top card: rule legality applies (the monster's zone, a zone the
+	## opponent blocks — Q270: "Q: Does this effect also prevent cards from
+	## being played via effects such as 【Evolution】? A: Yes, it does."), rank
+	## does not; the zone's old stack is overloaded, unless the top card
+	## stacks on play (Godzilla Jr. on Little Godzilla, as `enter`), when
+	## the whole stack goes on top of it; the top card's <Enter> and the
+	## "when played" watchers enter standby. The caller has taken the stack out of
+	## PlayerState.stacks_under_strategy. Never prompts.
+	## Signals: the destroy module's own on Overload; one log_message.
+	## Returns false (nothing enters) for a rule-illegal zone or an empty stack.
+	if stack.is_empty() or not can_enter(player_id, stack[0], zone_idx):
+		return false
+	var player := game_state.players[player_id]
+	var top: Dictionary = stack[0]
+	if not (player.zone_has_cards(zone_idx) and queries.should_stack_on_play(player_id, top, zone_idx)):
+		destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
+	for i in range(stack.size() - 1, -1, -1):
+		player.push_zone_card(zone_idx, stack[i])
+	_log_entry(player_id, top, zone_idx, Source.UNDER_STRATEGY, true)
+	dispatcher.trigger_enter(player_id, top, true)
+	if _fires_played(top, Source.UNDER_STRATEGY):
+		dispatcher.trigger_battle_card_played(player_id, top, zone_idx, false)
+	return true
+
+
 func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bool:
 	## `card` becomes `player_id`'s new invading monster (5.11.2): every
 	## monster play — the Play action, an effect play from the monster deck
@@ -183,13 +219,22 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 	## prompts.
 	## Returns false, with nothing played and nothing taken out of an area,
 	## when no monster card may be played on top of the invading monster
-	## (`can_play_monster_on_top`: an <Overlord>). The Play action checks
+	## (`can_play_monster_on_top`: an <Overlord>). A play on an Overlord that
+	## lost its abilities notes the remover (GameEvents.passive_applied
+	## lose_abilities). The Play action checks
 	## first (its card is already out of the hand here) and the rank-up has
 	## no candidates then, so this refuses effect plays (EBP03-074).
 	var player := game_state.players[player_id]
-	if not can_play_monster_on_top(player):
+	if not can_play_monster_on_top(player, queries):
 		return false
 	var old_monster: Dictionary = player.current_monster
+	if CardUtils.is_overlord(old_monster):
+		# Played on an <Overlord> that lost its abilities
+		# (hunterdurbin/godzilla-sim-issue-tracker#65 row 12).
+		var remover := queries.ability_remover(old_monster)
+		if not remover.is_empty():
+			check_timing.note_passive_applied(int(remover["owner"]), remover["card"],
+					GameEvents.PASSIVE_LOSE_ABILITIES)
 	if source == MonsterSource.MONSTER_DECK:
 		player.remove_from_monster_deck(card)
 	else:
@@ -288,7 +333,7 @@ func _fires_played(card: Dictionary, source: Source) -> bool:
 	## plays from the deck (Q176: "山札から…重ねて出現させる"), so it counts
 	## as played from the deck for EBP04-028 / EBP04-072.
 	match source:
-		Source.HAND, Source.DECK, Source.DISCARD, Source.EVOLUTION:
+		Source.HAND, Source.DECK, Source.DISCARD, Source.EVOLUTION, Source.UNDER_STRATEGY:
 			return true
 		Source.TOKEN:
 			return card.get("card_type") == CardEnums.CardType.BATTLE
@@ -311,7 +356,7 @@ func _log_entry(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	if not by_effect:
 		h.log_message.emit(GameLog.played_battle(player_id, card.get("id", ""), zone_idx,
 				has_trigger(card, "on_enter")))
-	elif source == Source.HAND:
+	elif source == Source.HAND or source == Source.UNDER_STRATEGY:
 		var active := check_timing.active_card
 		var source_id: String = active.get("id", "") if not active.is_empty() else ""
 		h.log_message.emit(GameLog.effect_played_card(player_id, source_id, card.get("id", ""), zone_idx))

@@ -51,10 +51,14 @@ static func ids_to_cards(ids: Array) -> Array[Dictionary]:
 			cards.append(card)
 	return cards
 
+static func stacks_under_strategy_to_ids(ps: PlayerState) -> Dictionary:
+	## The save format's encoding (GameSerializer): one wire format for both.
+	return GameSerializer.stacks_under_strategy_to_ids(ps)
 
-# --- Payload compression ---
-# Wire format: [flag: u8][payload...]  where flag is STATE_FLAG_RAW or
-# STATE_FLAG_GZIP.
+
+static func stacks_under_strategy_from_ids(data: Dictionary) -> Dictionary:
+	return GameSerializer.stacks_under_strategy_from_ids(data)
+
 
 static func wrap_state_payload(raw_bytes: PackedByteArray) -> PackedByteArray:
 	var out := PackedByteArray()
@@ -205,6 +209,7 @@ static func serialize_player_state(ps: PlayerState) -> Dictionary:
 		"zones": zone_ids,
 		"strategy_zones": strat_ids,
 		"strategy_zone_stacks": strat_stack_ids,
+		"stacks_under_strategy": stacks_under_strategy_to_ids(ps),
 		"hand": cards_to_ids(ps.hand),
 		"hand_count": ps.hand.size(),
 		"main_deck_count": ps.main_deck.size(),
@@ -264,6 +269,9 @@ static func dict_to_player_state(data: Dictionary, is_local: bool) -> PlayerStat
 				if not c.is_empty():
 					under.append(c)
 		ps.strategy_zone_stacks[i] = under
+	# Battle-card stacks under a strategy card (EBP05-058): public to both
+	# players (hunterdurbin/godzilla-sim-issue-tracker#65 row 13).
+	ps.stacks_under_strategy = stacks_under_strategy_from_ids(data.get("stacks_under_strategy", {}))
 
 	# Hand: IDs for local player, face-down placeholders for opponent
 	if is_local and data.has("hand"):
@@ -334,4 +342,8 @@ static func _hash_players(players: Array, turn_number: int, current_player_id: i
 		for s in range(ps.strategy_zones.size()):
 			if not ps.strategy_zones[s].is_empty():
 				parts.append("s%d_%d:%s" % [i, s, ps.strategy_zones[s].get("id", "")])
+		# Hash the stacks placed under strategy cards (EBP05-058)
+		for strategy_id: String in ps.stacks_under_strategy:
+			for stack: Array in ps.stacks_under_strategy[strategy_id]:
+				parts.append("u%d_%s:%s" % [i, strategy_id, str(cards_to_ids(stack))])
 	return "".join(parts).hash()

@@ -142,7 +142,7 @@ same queries constantly; `EffectQueries` stays side-effect-free). The kinds
 |---|---|---|
 | `counter_power` / `threat` | `CounterResolver.resolve_counter` (`EffectQueries.get_counter_passive_terms`) | each card with a nonzero CP / threat modifier in the numbers of the counter being resolved (zone, field, monster, strategy; a variable base), decisive or not |
 | `cannot_engage` | same | each battle card left out of that counter (5.16.1): the opponent's restricting card, else the card's own `can_engage` — the modifiers on its zone are left out with it |
-| `play_rank` | `PlayActions` Play / Activate (`get_play_passive_terms`) | each nonzero rank modifier of a play whose printed rank alone would not fit (self, zone battle cards, strategies, strategy hand-rank) |
+| `play_rank` | `PlayActions` Play / Activate (`get_play_passive_terms`); `TurnManager` action prompt | each nonzero rank modifier of a play whose printed rank alone would not fit (self, zone battle cards, strategies, strategy hand-rank), or the card itself when its own text ignores its rank (EBP05-060); at the prompt, once per main phase per hand battle card an opponent's rank raise keeps out (EBP05-065) |
 | `hosts_play_on_top` | `EnterZone` | a hand play stacked on its host (EBP05-031); its rank modifiers are not counted |
 | `destroy_protection` | `DestructionEngine` | the protecting card, when an effect destroy or a destroy prompt skips a card |
 | `destroy_replacement` | `DestructionEngine.destroy` | the replaced card (to the deck bottom, 10.2.1.3) |
@@ -151,6 +151,7 @@ same queries constantly; `EffectQueries` stays side-effect-free). The kinds
 | `cannot_move` | the Moves, `swap_zones`, `EffectHandler.movable_zones` | the card a Move refuses or a move prompt leaves out (EBP05-044) |
 | `strategy_lock` | `TurnManager` action prompt, `play_strategy_from_effect` | the locking card, once per main phase per strategy card it keeps out of the action prompt (one the Activate action would otherwise offer), and per effect play it refuses |
 | `discard_return_block` | `CardMover.shuffle_discard_into_deck` | the card that keeps the discard pile (EBP05-020) |
+| `lose_abilities` | `TriggerDispatcher.has_trigger`, `EnterZone.play_monster` | the card that makes a topmost monster card lose its abilities (EBP05-060), per ability of the monster the dispatcher skips whose turn / phase filter passes, and when a monster card is played onto an <Overlord> that lost them (the rank-up included) |
 
 Older passive blocks (invasion / advance blocks, counter immunity and
 prevention, Rage-reduction prevention, …) are not noted yet: add a kind and

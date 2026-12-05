@@ -522,7 +522,8 @@ func destroy_strategy_zone(player: PlayerState, zone_index: int) -> Dictionary:
 func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protection: bool = false) -> Dictionary:
 	## Remove a strategy card from a strategy zone, applying replacement effects (10.2.1.3).
 	## If an interceptor is active, stacks the card under it instead of discarding.
-	## The strategy_discarded abilities enter standby.
+	## The strategy_discarded abilities (not when intercepted) and the card's
+	## own on_strategy_area_left enter standby.
 	## When bypass_protection is true, skips the destruction-protection check —
 	## set this for rule-driven moves (start phase discard, invasion-base destruction)
 	## that aren't <Destroy> by an effect. Effect-driven destroys leave it false so
@@ -557,9 +558,11 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 	else:
 		CardMover.banish_or_discard(player, [card])
 
-	# Replacement means it wasn't truly discarded — skip discard triggers
+	# Replacement means it wasn't truly discarded — skip discard triggers;
+	# it left the strategy card area either way.
 	if not intercepted:
 		dispatcher.trigger_strategy_discarded(player_id, card)
+	dispatcher.trigger_strategy_area_left(player_id, card)
 	return card
 
 

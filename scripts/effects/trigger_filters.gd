@@ -73,8 +73,8 @@ static func passes_enter(filter: Dictionary, played_from_effect: bool) -> bool:
 	return true
 
 
-## Shared "caused_by_opponent" gate (on_discard_from_hand, can_be_destroyed,
-## protects_card_from_destruction, prevents_opponent_monster_move).
+## Shared "caused_by_opponent" gate (on_discard_from_hand, on_hand_card_discarded,
+## can_be_destroyed, protects_card_from_destruction, prevents_opponent_monster_move).
 ## true = pass only when the opponent's active effect is the cause; false =
 ## only when the watcher's own effect is. Rules-based causes (no active
 ## effect) match neither value.
@@ -132,10 +132,15 @@ static func passes_battle_card_played(filter: Dictionary, is_own_turn: bool, pla
 
 
 ## "on_hand_card_discarded" filter. Keys: "card_type" ("battle" | "strategy" |
-## "monster"), "own_turn".
-static func passes_hand_discarded(filter: Dictionary, is_own_turn: bool, discarded_card: Dictionary) -> bool:
+## "monster"), "own_turn", "caused_by_opponent" (passes_cause_gate: whose
+## active effect discarded it — EBP05-059 "discarded from your hand by your
+## opponent's effect").
+static func passes_hand_discarded(filter: Dictionary, is_own_turn: bool, discarded_card: Dictionary,
+		active_effect_player_id: int = -1, watcher_player_id: int = -1) -> bool:
 	if filter.is_empty():
 		return true
+	if not passes_cause_gate(filter, active_effect_player_id, watcher_player_id):
+		return false
 	if filter.has("card_type"):
 		match String(filter.card_type):
 			"battle":
