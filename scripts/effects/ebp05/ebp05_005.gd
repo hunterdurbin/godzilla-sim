@@ -15,7 +15,7 @@ extends CardEffect
 ## Edge cases: The Rage increase does not depend on anything being
 ##   destroyed. Rage already at 3 or less is not reduced at all; above 3 a
 ##   reduction stops at 3.
-## Rules: <Overlord> is engine-enforced (EnterZone.can_play_monster_on_top,
+## Rules: <Overlord> (12.11) is engine-enforced (EnterZone.can_play_monster_on_top,
 ##   hunterdurbin/godzilla-sim-issue-tracker#54), not by this script. The
 ##   Rage floor is engine-enforced (RageMover.decrease, get_rage_floor).
 ## Interactions: None

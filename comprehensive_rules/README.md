@@ -1,8 +1,13 @@
 # comprehensive_rules/ — official game rules
 
-`251223-v1.1-Godzilla-TCG-Comprehensive-Rules.pdf` — the official Godzilla
-TCG comprehensive rules (v1.1, 2025-12-23). The `.gdignore` keeps Godot from
-importing this directory.
+`261201-v1.3-Godzilla-TCG-Comprehensive-Rules.pdf` — the official Godzilla
+TCG comprehensive rules (v1.3, 2026-12-01). The `.gdignore` keeps Godot from
+importing this directory. v1.2 added 2.4.4.1 (printed as 2.4.5 in the
+English PDF) and 5.12.1.2; v1.3 added 5.18 (X), 5.19 (double / reduce by
+half / set to 0), 5.20 ("Then,"), 12.10 (Dominate) and 12.11 (Overlord).
+No earlier rule was renumbered. Older versions are in git history.
+The table of contents still lists 12 sections; the body has 13 (rule
+actions are 11, keywords 12, miscellaneous 13).
 
 Engine code cites rules by section number — e.g.
 `scripts/effects/check_timing.gd` implements "rule 10.4.3" (standby
@@ -31,6 +36,8 @@ EBP02-055); the rule numbers are the same.
   comprehensive rules. `rules-ja.txt` is its greppable copy:
   `./extract_text.sh GodzillaTCG_cr_1.06_261102-ja.pdf rules-ja.txt`.
   Lines wrap mid-sentence (Japanese has no spaces), so use `grep -A4`.
+  ver. 1.06 has 2.4.4.1 and 12.10 but not yet 5.18–5.20 or 12.11, which
+  only the English v1.3 has.
 - `qa-ja.txt` holds every Japanese ruling, in the same format as `qa.txt`.
   It comes from `https://godzilla-cardgame.com/manage/rule-qa/list?per_page=1000`
   with the recipe below, run on `https://godzilla-cardgame.com/question/`,
@@ -92,5 +99,7 @@ A single card's rulings are also at
 ## New rules versions
 
 When a new rules version releases, drop the new PDF here (keep the dated
-filename scheme), run `extract_text.sh` to regenerate `rules.txt`, and
-update this README.
+filename scheme) and delete the old one (git history keeps it), run
+`extract_text.sh` to regenerate `rules.txt`, and update this README. Then
+diff the numbered rules of the old and new `rules.txt` and re-check every
+comment that cites a rule whose number or text changed.
