@@ -213,7 +213,7 @@ func get_playable_monsters(player: PlayerState) -> Array[int]:
 
 	if player.has_played_monster_this_turn:
 		return indices
-	if not EnterZone.can_play_monster_on_top(player):
+	if not EnterZone.can_play_monster_on_top(player, queries):
 		return indices  # <Overlord> topmost: no normal, Burst or alternate-cost play
 
 	for i in range(player.hand.size()):
@@ -325,7 +325,7 @@ static func _effect_terms(q: EffectQueries, counterer_id: int, defender_id: int,
 ## (EnterZone.can_play_monster_on_top). Empty means the counter wins the game (5.15.1.2.1).
 func get_rank_up_candidates(player: PlayerState) -> Array[int]:
 	var valid_indices: Array[int] = []
-	if not EnterZone.can_play_monster_on_top(player):
+	if not EnterZone.can_play_monster_on_top(player, queries):
 		return valid_indices  # <Overlord> topmost: never ranks up, at any rank
 	var next_rank: int = player.current_monster.get("rank", 1) + 1
 	var cur_traits: Array = player.current_monster.get("traits", [])

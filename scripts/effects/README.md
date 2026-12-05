@@ -114,6 +114,20 @@ Primitives for the common intents (all on EffectHandler):
 | "This ability can only activate once per turn" | TRIGGER_FILTERS `"once_per_turn": true` (on_rage_changed only so far): CheckTiming records the activation (PlayerState.note_ability_activated) |
 | "… Then, …" (5.20.1.1: rule actions are performed when the effect reaches "Then,") | `reach_then()` at that point — sync, never prompts; the crush and illegal cards run, their abilities wait in standby for the check timing after the effect. `check_card_then_rule.py` holds every scripted card with "Then," in its text to it |
 
+**Lose abilities is one gate, not a per-card check** (GLOSSARY; ADR 0002).
+`EffectQueries.has_abilities(card)` / `ability_remover(card)` ask every
+active card's `makes_lose_abilities(ctx, card)` (EBP05-060) whether a
+topmost monster card has lost its abilities; `EffectModule.get_effect` /
+`has_trigger` consult it, so a card that lost them has no effect for any
+module — no trigger is collected, no modifier or restriction is read, and
+<Overlord> stops blocking (`EnterZone.can_play_monster_on_top(player, q)`).
+Template flags other than `overlord` are not effect text. The dispatcher
+notes the remover when it skips an ability (`lose_abilities`). Code that
+reads `registry.get_effect` directly (bot heuristics, the serializer) sees
+the raw effect. A later condition-keyword gate (<Dominate> at trigger time,
+hunterdurbin/godzilla-sim-issue-tracker#76) belongs in the same
+`has_trigger` dispatch point.
+
 Continuous rules a card states about itself or its board are CardEffect
 query virtuals the engine asks, never checks in the acting card:
 `get_rage_floor` ("Rage cannot be reduced below N", RageMover.decrease),

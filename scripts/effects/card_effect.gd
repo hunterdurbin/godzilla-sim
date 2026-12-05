@@ -583,6 +583,17 @@ func blocks_opponent_strategy_card(_ctx: EffectContext, _card: Dictionary) -> bo
 	return false
 
 
+func makes_lose_abilities(_ctx: EffectContext, _card: Dictionary) -> bool:
+	## Return true while this card makes `_card` — a topmost monster card,
+	## either player's — lose its abilities (GLOSSARY: Lose abilities;
+	## EBP05-060 "<Opponent's Turn> Your monster card with <《Godzilla》>
+	## loses its abilities."). Asked of both players' active cards by
+	## EffectQueries.ability_remover, the one query behind every effect read
+	## (EffectModule.get_effect / has_trigger). Express the condition only;
+	## it must not depend on `_card`'s own effect.
+	return false
+
+
 func prevents_opponent_monster_move(_ctx: EffectContext) -> bool:
 	## Return true if this card prevents the opponent from moving this player's monster via effects.
 	## Used by EBP04-076 (Godzilla's Dormancy base strategy).

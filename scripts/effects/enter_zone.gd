@@ -86,7 +86,7 @@ static func is_rule_legal(q: EffectQueries, player: PlayerState, opponent: Playe
 	return zone_idx in rule_legal_zones(q, player, opponent, card, by_effect)
 
 
-static func can_play_monster_on_top(player: PlayerState) -> bool:
+static func can_play_monster_on_top(player: PlayerState, q: EffectQueries = null) -> bool:
 	## Whether any monster card may be played on top of `player`'s invading
 	## monster (5.11.2) — the Play action (normal, Burst, alternate cost),
 	## an effect play and the counter rank-up alike. False while the topmost
@@ -101,9 +101,14 @@ static func can_play_monster_on_top(player: PlayerState) -> bool:
 	## the game." (the reading decided in
 	## hunterdurbin/godzilla-sim-issue-tracker#52 row 3; 12.11.3 alone does
 	## not say whether the countered player loses).
-	## Reads the template flag: an Overlord that has lost its abilities still
-	## blocks until hunterdurbin/godzilla-sim-issue-tracker#69.
-	return not CardUtils.is_overlord(player.current_monster)
+	## <Overlord> is effect text, so an Overlord that has lost its abilities
+	## (EffectQueries.has_abilities, `q`) no longer blocks
+	## (hunterdurbin/godzilla-sim-issue-tracker#65 row 12) — this matters on
+	## the opponent's turn, where the rank-up happens. Without `q` (a bot
+	## hint holding no queries) only the template flag is read.
+	if not CardUtils.is_overlord(player.current_monster):
+		return true
+	return q != null and not q.has_abilities(player.current_monster)
 
 
 func can_enter(player_id: int, card: Dictionary, zone_idx: int, by_effect: bool = true) -> bool:
@@ -187,7 +192,7 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 	## first (its card is already out of the hand here) and the rank-up has
 	## no candidates then, so this refuses effect plays (EBP03-074).
 	var player := game_state.players[player_id]
-	if not can_play_monster_on_top(player):
+	if not can_play_monster_on_top(player, queries):
 		return false
 	var old_monster: Dictionary = player.current_monster
 	if source == MonsterSource.MONSTER_DECK:

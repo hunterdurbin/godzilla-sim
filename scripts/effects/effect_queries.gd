@@ -9,6 +9,8 @@ extends EffectModule
 ## Player whose counter phase the passive queries evaluate in, or -1 for the
 ## live turn and phase. Set only by in_counter_view.
 var _counter_view_pid: int = -1
+## True while ability_remover asks the sources (its re-entry guard).
+var _asking_abilities: bool = false
 
 
 # --- Counter view ---
@@ -48,6 +50,56 @@ func _build_context(owner_id: int, card_data: Dictionary) -> EffectContext:
 	var ctx := super(owner_id, card_data)
 	ctx.counter_view_pid = _counter_view_pid
 	return ctx
+
+
+# --- Lose abilities ---
+
+
+func has_abilities(card: Dictionary) -> bool:
+	## Whether `card` has its abilities (GLOSSARY: Lose abilities;
+	## hunterdurbin/godzilla-sim-issue-tracker#65 rows 1 and 12). False only
+	## for a topmost monster card some active card makes lose them
+	## (ability_remover): then all of its effect text counts as not existing
+	## — automatic abilities, continuous effects and the keywords written in
+	## it (<Overlord>, <Dominate>, <Revenge>). Its stats, traits and <Step N>
+	## stay. Every module reads effects through it (EffectModule.get_effect /
+	## has_trigger), and the <Overlord> rank-up block asks it
+	## (EnterZone.can_play_monster_on_top).
+	return ability_remover(card).is_empty()
+
+
+func ability_remover(card: Dictionary) -> Dictionary:
+	## The card that makes `card` lose its abilities, as {owner, card}, or {}
+	## when it has them. Only a topmost monster card can lose them (row 1);
+	## each player's active cards are asked (CardEffect.makes_lose_abilities)
+	## through the registry, never through get_effect, so the question never
+	## asks itself; a source asking a query about the monster meanwhile sees
+	## it with its abilities.
+	if card.is_empty() or _asking_abilities or not _is_topmost_monster(card):
+		return {}
+	_asking_abilities = true
+	var found: Dictionary = {}
+	for pid in range(2):
+		for source: Dictionary in _active_cards(pid):
+			if source.get("id", "") == card.get("id", "") \
+					or not registry.has_trigger(source, "makes_lose_abilities"):
+				continue
+			var effect := registry.get_effect(source)
+			if effect and effect.makes_lose_abilities(_build_context(pid, source), card):
+				found = {"owner": pid, "card": source}
+				break
+		if not found.is_empty():
+			break
+	_asking_abilities = false
+	return found
+
+
+func _is_topmost_monster(card: Dictionary) -> bool:
+	var card_id: String = card.get("id", "")
+	for player: PlayerState in game_state.players:
+		if not player.current_monster.is_empty() and player.current_monster.get("id", "") == card_id:
+			return true
+	return false
 
 
 func get_burst_rank(card: Dictionary) -> int:

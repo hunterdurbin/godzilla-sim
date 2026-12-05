@@ -10,6 +10,19 @@ extends EffectModule
 ## caller outside this module handles StandbyEntry arrays.
 
 
+func has_trigger(card_data: Dictionary, method_name: String) -> bool:
+	## EffectModule.has_trigger, noting the source when a card's ability is
+	## skipped because the card lost its abilities (GameEvents.passive_applied
+	## lose_abilities): the dispatcher is where the engine acts on the loss.
+	if not registry.has_trigger(card_data, method_name):
+		return false
+	var remover := queries.ability_remover(card_data)
+	if remover.is_empty():
+		return true
+	check_timing.note_passive_applied(int(remover["owner"]), remover["card"],
+			GameEvents.PASSIVE_LOSE_ABILITIES)
+	return false
+
 
 func _passes_trigger_filter(filter: Dictionary, player_id: int, old_value: int, new_value: int) -> bool:
 	return TriggerFilters.passes_basic(filter, game_state.current_phase, game_state.current_player_id == player_id, old_value, new_value)

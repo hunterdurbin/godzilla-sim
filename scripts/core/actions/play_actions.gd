@@ -60,7 +60,7 @@ func play_monster(hand_index: int, state: GameState) -> void:
 	## RulesEngine never offers it onto an <Overlord>; should one slip past
 	## validation, it is cancelled before anything changes.
 	var player := state.get_current_player()
-	if not EnterZone.can_play_monster_on_top(player):
+	if not EnterZone.can_play_monster_on_top(player, queries):
 		events.play_cancelled.emit(player.player_id)
 		return
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
