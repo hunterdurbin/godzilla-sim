@@ -33,7 +33,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
 
 
-func _reduces_rage(owner: PlayerState, opponent: PlayerState, effect_handler) -> bool:
+func _reduces_rage(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler) -> bool:
 	## The reduction would lower the opponent's Rage now: not prevented, and
 	## above its floor (EffectHandler.get_reducible_rage, what
 	## RageMover.decrease applies). Read before the invasion moves our

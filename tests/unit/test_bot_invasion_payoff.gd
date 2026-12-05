@@ -160,6 +160,19 @@ func test_rage_guard_on_the_schedule_does_not_count_the_monster_cost() -> void:
 		{"monster_zone": 2})
 	_assert_passes(bot._decide_main_action(ACTIONS))
 
+
+func test_preferred_monster_cost_does_not_trip_the_rage_guard() -> void:
+	# INVASION, zone 5, -017 wants the MINUS ZERO invade 2 monster card, but
+	# paying it leaves one monster for Rage. The plain invade 2 card keeps
+	# two, so the guard lets it through: the preference must not swap it out.
+	var bot := _make_bot(BotPlayer.Playstyle.INVASION,
+		{"current_monster": Real.instance(KG_017), "monster_zone": 5,
+			"hand": [Cards.battle(1, 5000, "TWO", [], 2), Real.instance(MZ_INVADE_2, 1),
+				Real.instance(OTHER_MONSTER)]},
+		{"monster_zone": 2, "rage": 2})
+	_assert_invades_with(bot._decide_main_action(ACTIONS), 0)
+
+
 func test_base_strategy_in_play_holds_the_payoff_invade() -> void:
 	var base := Cards.strategy(1, "BASE")
 	base["is_base"] = true

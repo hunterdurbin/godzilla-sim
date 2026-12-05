@@ -43,7 +43,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % MAX_RANK)
 
 
-func _has_target(opponent: PlayerState, effect_handler) -> bool:
+func _has_target(opponent: PlayerState, effect_handler: EffectHandler) -> bool:
 	## The bot hints ask what the destroy asks (_is_target); without an
 	## EffectHandler, the printed rank stands in for the field rank.
 	if effect_handler == null:

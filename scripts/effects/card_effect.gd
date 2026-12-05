@@ -677,7 +677,7 @@ func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cos
 	## from the hand as the invasion cost would make this effect fire (e.g.
 	## EBP05-015/-017: "if you discarded a card with 《MINUS ZERO》 for this
 	## invasion"). The bot prefers such a cost among the invade cards it
-	## would otherwise pick (BotInvasion.preferred_invasion_costs).
+	## would otherwise pick (BotInvasion.invasion_cost_preference).
 	## `_effect_handler` (the bot's) answers what the effect itself would ask
 	## its queries, e.g. EBP05-015's field rank, EBP05-017's Rage floor.
 	return false

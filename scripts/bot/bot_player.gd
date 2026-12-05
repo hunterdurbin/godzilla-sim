@@ -949,8 +949,8 @@ func find_invade_card_with_steps(player: PlayerState, steps: int, exclude: Array
 	return _invasion.find_invade_card_with_steps(player, steps, exclude)
 
 
-func preferred_invasion_costs(player: PlayerState) -> Array[int]:
-	return _invasion.preferred_invasion_costs(player)
+func invasion_cost_preference(player: PlayerState) -> Callable:
+	return _invasion.invasion_cost_preference(player)
 
 
 func _on_confirmation_requested(_prompt: String, _setting: String) -> void:

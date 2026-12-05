@@ -169,6 +169,7 @@ func test_015_cannot_fulfill_without_a_destroy_target() -> void:
 	var effect := bot.effect_handler.get_effect(_me(bot).current_monster)
 	assert_bool(effect.bot_can_fulfill_on_when_invading(_me(bot), _opp(bot), bot.effect_handler)).is_false()
 
+
 func test_kaiju_offers_the_preferred_invasion_cost() -> void:
 	# The planner's classic cost pick (lowest sort value) spends the vanilla
 	# battle card; the preferred MINUS ZERO cost must be a candidate too, so
