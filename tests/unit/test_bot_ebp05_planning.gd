@@ -57,6 +57,16 @@ func test_gigan_prefers_the_zone_of_the_opponents_top_playable_strategy_rank() -
 	assert_bool(effect.bot_prefers_zone(_me(bot), _opp(bot), 4)).is_false()
 
 
+func test_gigan_locks_the_top_playable_rank_their_discard_pile_shows() -> void:
+	# A rank-3 strategy (playable) and a rank-7 one (not yet) in their
+	# discard pile: lock rank 3 over their zone's own number.
+	var bot := _make_bot({"monster_zone": 2}, {"monster_zone": 6})
+	_opp(bot).discard_pile.append_array([Cards.strategy(3, "S3"), Cards.strategy(7, "S7")])
+	var effect := bot.effect_handler.get_effect(Real.instance(GIGAN))
+	assert_bool(effect.bot_prefers_zone(_me(bot), _opp(bot), 2)).is_true()
+	assert_bool(effect.bot_prefers_zone(_me(bot), _opp(bot), 5)).is_false()
+
+
 func test_gigan_has_no_zone_preference_while_they_hold_a_strategy_in_play() -> void:
 	var bot := _make_bot({"monster_zone": 2},
 		{"monster_zone": 6, "strategy_zones": [Cards.strategy(2)]})

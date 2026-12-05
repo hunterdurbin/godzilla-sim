@@ -26,10 +26,23 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_prefers_zone(_owner: PlayerState, opponent: PlayerState, zone_idx: int) -> bool:
-	# Lock the highest strategy rank they can play next turn (rank <= their
-	# monster's zone): the rank their zone just reached, so the strategy they
-	# were holding for it. Nothing to lock while they have one in play.
-	return not opponent.has_any_strategy_in_play() and zone_idx + 1 == opponent.monster_zone
+	# Nothing to lock while they have a strategy in play.
+	return not opponent.has_any_strategy_in_play() and zone_idx + 1 == _bot_lock_rank(opponent)
+
+
+static func _bot_lock_rank(opponent: PlayerState) -> int:
+	# The strategy rank to lock, from public information only: the highest
+	# rank they can play next turn (rank <= their monster's zone) among the
+	# strategies their discard pile shows the deck runs; else their zone's
+	# own number — the rank it just reached, so a strategy held for it.
+	var best: int = 0
+	for card in opponent.discard_pile:
+		if card.get("card_type") != CardEnums.CardType.STRATEGY:
+			continue
+		var rank: int = int(card.get("rank", 0))
+		if rank <= opponent.monster_zone and rank > best:
+			best = rank
+	return best if best > 0 else opponent.monster_zone
 
 
 func get_counter_power_modifier(ctx: EffectContext) -> int:

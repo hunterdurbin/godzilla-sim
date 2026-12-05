@@ -57,8 +57,8 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
 
 - `bot_prefers_zone(owner, opponent, zone_idx)` — a zone the card's effect
   wants for a reason other than counter power (EBP05-045 Gigan: the zone
-  number is the strategy rank it locks, so the opponent's highest playable
-  one). `_pick_battle_zone` takes it after a CP-bonus zone, same gate and
+  number is the strategy rank it locks — the highest rank the opponent can
+  play next turn that their discard pile shows, else their monster's zone). `_pick_battle_zone` takes it after a CP-bonus zone, same gate and
   same zone-8 yield.
 - `get_bot_choice(owner, opponent, card, options, prompt)` — the answer to
   the card's own resolving ability's `select_choice` prompt (CheckTiming's
