@@ -18,14 +18,8 @@ set -u
 [ "$#" -ge 1 ] || { sed -n '2,16p' "$0"; exit 2; }
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-APP="Unofficial Godzilla Sim"
-if [ -n "${SIM_DECKLIST_DIR:-}" ]; then
-	DIR="$SIM_DECKLIST_DIR"
-elif [ -d "$HOME/Library/Application Support/Godot/app_userdata/$APP/decklists" ]; then
-	DIR="$HOME/Library/Application Support/Godot/app_userdata/$APP/decklists"
-else
-	DIR="${XDG_DATA_HOME:-$HOME/.local/share}/godot/app_userdata/$APP/decklists"
-fi
+. "$REPO/tests/sim/decklist_dir.sh"
+DIR="$(decklist_dir)"
 [ -d "$DIR" ] || { echo "No user decklist dir: $DIR (set SIM_DECKLIST_DIR); scanning tests/sim/decks only" >&2; DIR=""; }
 
 # One space-separated list, whatever whitespace the caller used: ids built
