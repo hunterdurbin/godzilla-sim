@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Base for the engine modules behind the EffectHandler facade
 ## (TriggerDispatcher, DestructionEngine, CardMover, MonsterMover, EnterZone,
-## LeaveZone, RageMover, EffectQueries). EffectHandler.setup wires each module once with direct
+## LeaveZone, RageMover, ValueChange, EffectQueries). EffectHandler.setup wires each module once with direct
 ## references to the others (`wire`), so cross-module calls go straight to
 ## the owning module (`dispatcher.trigger_enter`, `queries.…`) —
 ## never through a facade delegate. The facade `h` is used only for what the
@@ -26,6 +26,7 @@ var monster_mover: MonsterMover
 var enter_zone: EnterZone
 var leave_zone: LeaveZone
 var rage_mover: RageMover
+var value_change: ValueChange
 var queries: EffectQueries
 
 ## Wired after EffectHandler.setup (MatchFactory / TurnManager), so read
@@ -49,6 +50,7 @@ func wire(hub: EffectHandler) -> void:
 	enter_zone = hub.enter_zone
 	leave_zone = hub.leave_zone
 	rage_mover = hub.rage_mover
+	value_change = hub.value_change
 	queries = hub.queries
 
 
@@ -66,6 +68,7 @@ func unwire() -> void:
 	enter_zone = null
 	leave_zone = null
 	rage_mover = null
+	value_change = null
 	queries = null
 
 

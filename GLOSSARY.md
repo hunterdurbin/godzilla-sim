@@ -129,6 +129,12 @@ _Avoid_: Step, push
 Winning because your invading monster advanced from an invasion out of zone 8 while your opponent's zone 8 held no battle card (5.13.1.1.2).
 _Avoid_: Invasion win, breakthrough
 
+## Values
+
+**Value at first application**:
+The value a double, reduce-by-half or set-to-0 is computed from: the information's value when that effect was first applied, not its live value (5.19.1–5.19.3). The change is then a fixed increase or decrease, so a later modifier is added to the result, never doubled or halved with it (a 5,000 card doubled, then +3,000, is 13,000). A floor stops a decrease early (5.19.2.1), and the 7.2.4 start-phase Rage reset is a set to 0.
+_Avoid_: Multiplier, running total
+
 ## Rage
 
 **Rage increase**:

@@ -435,18 +435,21 @@ func prevents_counter(_ctx: EffectContext, _total_cp: int) -> bool:
 
 func get_opponent_zone_cp_modifiers(_ctx: EffectContext) -> Dictionary:
 	## Return {zone_index: cp_bonus} for additive bonuses this card grants to
-	## the OPPONENT's zones. For doubling effects use `get_opponent_doubled_zones`
-	## instead so the multiplier applies to base + all other modifiers.
+	## the OPPONENT's zones. A doubling is not a modifier query: it is a rule
+	## 5.19.1 increase fixed when its effect is first applied
+	## (EffectHandler.double_counter_power_for_turn).
 	return {}
 
 
 func get_opponent_doubled_zones(_ctx: EffectContext) -> Array[int]:
-	## Return zone indices on the opponent's board whose total CP should be
-	## doubled by this card. Doubling is applied AFTER all additive modifiers
-	## (base CP + own bonuses + field bonuses + strategy bonuses), so existing
-	## bonus modifiers are doubled too. Used by EBP02-029 (Biollante Plant
-	## Beast Form R4): "double the counter power of all of your opponent's
-	## battle cards in the same column as this card".
+	## The opponent's zones this monster's "at the beginning of the counter
+	## phase, double …" ability would double (rule 5.19.1) if it resolved now
+	## — EBP02-029 (Biollante Plant Beast Form R4): "double the counter power
+	## of all of your opponent's battle cards in the same column as this
+	## card". Its trigger body applies the doubling to these zones
+	## (EffectHandler.double_counter_power_for_turn); EffectQueries only reads
+	## this to PROJECT the increase in a counter view before that counter
+	## phase begins (bots, board labels), at the zone's value so far.
 	return []
 
 

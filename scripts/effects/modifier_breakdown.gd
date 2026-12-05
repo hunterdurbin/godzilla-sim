@@ -26,10 +26,11 @@ extends RefCounted
 ## *_var_base and cp_no_engage kinds via append_base() are the exceptions), so
 ## sum(entries) always equals the corresponding EffectQueries aggregate.
 ##
-## "cp_double" is order-dependent: its amount is base CP + the running total
-## of the entries appended before it (mirrors the doubling-after-additive
-## ordering in EffectQueries.get_zone_cp_breakdown). The sum stays exact, but
-## the entry only reads as "doubled" while doubling resolves last.
+## "cp_double" is a rule 5.19.1 doubling: a fixed increase equal to the
+## counter power when the effect was first applied (ValueChange), so later
+## modifiers add to it. The projected one a counter view shows before the
+## counter phase (EffectQueries.get_zone_cp_breakdown) is base CP + the
+## running total of the entries appended before it.
 
 
 static func template_id(card_data: Dictionary) -> String:

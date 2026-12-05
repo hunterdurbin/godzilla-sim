@@ -37,6 +37,10 @@ func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionar
 	if top_card.is_empty():
 		return {}
 	var stack: Array = player.clear_zone(zone_idx)
+	# 10.8.2: an effect of a non-continuous ability ends for each card leaving
+	# for another area, covered ones included (a 5.19.1 doubling, EBP02-029).
+	for card: Dictionary in stack:
+		ValueChange.end_on_leaving_the_zones(card)
 	if destination == Destination.DISCARD:
 		CardMover.banish_or_discard(player, stack)
 	else:
