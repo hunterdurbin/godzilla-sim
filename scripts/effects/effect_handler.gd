@@ -166,6 +166,20 @@ func set_rage_to_zero(player_id: int, reducer_id: int) -> int:
 
 
 
+func reduce_rage_by_half(player_id: int, reducer_id: int) -> int:
+	## "Halve <player>'s <Rage>, rounding up" — rule 5.19.2: 'To "reduce" the
+	## value of a piece of information "by half" means to "decrease the value
+	## of that information by half of the value of that information at the
+	## point in time this effect was first applied". Any fractions are rounded
+	## down.' (8 → 4, 3 → 2: the Rage left is rounded up.) Per 5.19.2.1 a
+	## Rage floor (EBP05-005) stops the decrease there, and prevention
+	## (EBP03-004) judges `reducer_id` (a card script passes
+	## `ctx.owner.player_id`). Never prompts. Returns the amount reduced.
+	## RageMover.reduce_by_half.
+	return rage_mover.reduce_by_half(player_id, reducer_id)
+
+
+
 func gain_rage(player_id: int, amount: int, source_card_id: String = "") -> int:
 	## Increase a player's Rage by `amount`; `source_card_id` attributes it in
 	## the log. Returns the amount gained. RageMover.increase.
@@ -340,6 +354,15 @@ func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	## active effect's card. Never prompts. Returns the cards drawn.
 	## CardMover.draw_cards.
 	return mover.draw_cards(player_id, count)
+
+
+func shuffle_hand_into_deck(player_id: int) -> int:
+	## "<Player> returns all cards in their hand to their deck and shuffles
+	## it": the whole hand goes into the main deck, which is shuffled (even
+	## with an empty hand). Not a discard — no discard watchers. Logs one line
+	## naming the count (the hand is private). Never prompts. Returns the
+	## number of cards returned. CardMover.shuffle_hand_into_deck.
+	return mover.shuffle_hand_into_deck(player_id)
 
 
 func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:

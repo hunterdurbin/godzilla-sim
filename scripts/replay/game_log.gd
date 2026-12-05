@@ -212,6 +212,10 @@ static func effect_shuffled_discard_into_deck(player_id: int, card_ids: Array) -
 	return {"type": "effect_shuffled_discard_into_deck", "player_id": player_id, "cards": card_ids}
 
 
+static func effect_shuffled_hand_into_deck(player_id: int, effect_source_id: String, count: int) -> Dictionary:
+	return {"type": "effect_shuffled_hand_into_deck", "player_id": player_id, "source_id": effect_source_id, "count": count}
+
+
 static func battle_card_crushed(card_id: String, player_id: int, zone_index: int) -> Dictionary:
 	return {"type": "battle_card_crushed", "card_id": card_id, "player_id": player_id, "zone_index": zone_index}
 
@@ -550,6 +554,11 @@ static func render(token: Dictionary) -> String:
 				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
 				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"effect_shuffled_hand_into_deck":
+			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_HAND_FMT") \
+				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
+				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
+				.replace("{COUNT}", str(int(token.get("count", 0))))
 		"effect_shuffled_discard_into_deck":
 			var shuffled_ids: Array = token.get("cards", [])
 			# Encode the card ids into the meta so the log line is clickable and shows

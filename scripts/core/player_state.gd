@@ -164,6 +164,17 @@ func remove_hand_card_at(index: int) -> Dictionary:
 	return card
 
 
+func take_hand() -> Array[Dictionary]:
+	## Take every card out of the hand and return them, in hand order.
+	var cards: Array[Dictionary] = []
+	cards.assign(hand)
+	if cards.is_empty():
+		return cards
+	hand.clear()
+	hand_changed.emit()
+	return cards
+
+
 func remove_from_hand(card: Dictionary) -> bool:
 	## Remove the first hand card equal to `card`; false (no signal) if absent.
 	var i: int = hand.find(card)
