@@ -385,3 +385,25 @@ func test_ebp05_065_does_nothing_on_its_owners_turn_or_to_strategy_cards() -> vo
 	state.current_player_id = 0
 	assert_int(queries.get_play_rank_modifier(0, Cards.strategy(3, "STRAT"))).is_equal(0)
 	assert_int(queries.get_play_rank_modifier(0, state.players[0].hand[0])).is_equal(1)
+
+
+class CannotBePlayed:
+	extends CardEffect
+	func can_be_played(_ctx: EffectContext) -> bool:
+		return false
+
+
+func test_ebp05_065_counts_only_cards_its_raise_keeps_out() -> void:
+	# THREE is kept out by the +1; RESTRICTED would be out anyway (its own
+	# play restriction), so the raise decided nothing for it.
+	var restricted := Cards.battle(3, 3000, "RESTRICTED")
+	restricted["effect_script"] = "test://cannot_be_played"
+	var state := States.make_state({"current_player_id": 0,
+		"p0": {"hand": [Cards.battle(3, 3000, "THREE"), restricted]},
+		"p1": {"monster_zone": 3, "strategy_zones": [Real.instance("EBP05-065")]}})
+	var session := _session(state)
+	session["effect_handler"].registry.register_for_test("test://cannot_be_played", CannotBePlayed.new(),
+			["can_be_played"])
+	var rules: RulesEngine = session["rules"]
+
+	assert_array(rules.get_battle_cards_raised_out_by_opponent(state.players[0], state.players[1])).is_equal([0])

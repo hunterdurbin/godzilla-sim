@@ -159,12 +159,16 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 	## Hand indices of battle cards the Play action would offer but for the
 	## opponent's rank raise on the hand (EffectQueries.
 	## get_opponent_battle_hand_rank_breakdown, EBP05-065): not playable now,
-	## and their rank without the raise fits the opponent's monster zone.
+	## free of a play restriction, with a rule-legal zone, and their rank
+	## without the raise fits the opponent's monster zone.
 	var kept_out: Array[int] = []
+	if get_valid_zones_for_battle_card(player, opponent).is_empty():
+		return kept_out  # nothing is playable for a reason other than rank
 	var playable := get_playable_battle_cards(player, opponent)
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
-		if not CardUtils.is_battle(card) or i in playable:
+		if not CardUtils.is_battle(card) or i in playable \
+				or not queries.can_card_be_played(player.player_id, card):
 			continue
 		var raise: int = 0
 		for entry: Dictionary in queries.get_opponent_battle_hand_rank_breakdown(player.player_id, card):

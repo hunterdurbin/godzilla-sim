@@ -151,7 +151,7 @@ same queries constantly; `EffectQueries` stays side-effect-free). The kinds
 | `cannot_move` | the Moves, `swap_zones`, `EffectHandler.movable_zones` | the card a Move refuses or a move prompt leaves out (EBP05-044) |
 | `strategy_lock` | `TurnManager` action prompt, `play_strategy_from_effect` | the locking card, once per main phase per strategy card it keeps out of the action prompt (one the Activate action would otherwise offer), and per effect play it refuses |
 | `discard_return_block` | `CardMover.shuffle_discard_into_deck` | the card that keeps the discard pile (EBP05-020) |
-| `lose_abilities` | `TriggerDispatcher.has_trigger`, `CounterResolver` rank-up | the card that makes a topmost monster card lose its abilities (EBP05-060), per ability of the monster the dispatcher skips, and when a rank-up goes onto an <Overlord> that lost them |
+| `lose_abilities` | `TriggerDispatcher.has_trigger`, `EnterZone.play_monster` | the card that makes a topmost monster card lose its abilities (EBP05-060), per ability of the monster the dispatcher skips whose turn / phase filter passes, and when a monster card is played onto an <Overlord> that lost them (the rank-up included) |
 
 Older passive blocks (invasion / advance blocks, counter immunity and
 prevention, Rage-reduction prevention, …) are not noted yet: add a kind and

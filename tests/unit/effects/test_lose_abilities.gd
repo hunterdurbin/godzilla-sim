@@ -213,3 +213,23 @@ func test_countered_with_an_overlord_that_lost_its_abilities_ranks_up() -> void:
 	assert_array(game_overs).is_empty()
 	assert_str(str(state.players[1].current_monster.get("id"))).is_equal("RANK-3")
 	handler.action_handler.teardown()
+
+
+func test_a_skipped_ability_its_filter_would_drop_notes_nothing() -> void:
+	# The monster's phase-start ability is "<Your Turn>" only: on the
+	# opponent's turn it would not have triggered anyway.
+	var state := States.make_state({"current_player_id": 1, "p0": {"current_monster": _monster(),
+		"strategy_zones": [_silencer_card()]}})
+	var w := _wire(state)
+	var handler: EffectHandler = w["handler"]
+	handler.registry.register_for_test(MONSTER, w["monster_effect"],
+			["on_phase_start", "get_threat_level_modifier", "get_counter_power_modifier"],
+			{"on_phase_start": {"own_turn": true}})
+	var seen: Array[String] = []
+	w["events"].passive_applied.connect(func(pid: int, card_id: String, kind: String) -> void:
+		seen.append("p%d %s %s" % [pid, card_id, kind]))
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.MAIN)
+	await handler.check_timing.resolve()
+
+	assert_array(seen).is_empty()

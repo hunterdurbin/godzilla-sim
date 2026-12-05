@@ -250,3 +250,23 @@ func test_the_stacks_reach_the_client_state() -> void:
 	if stacks.size() != 2:
 		return
 	assert_array(_ids(stacks[1])).is_equal(expected_second)
+
+
+func test_a_released_stack_whose_top_stacks_on_play_goes_on_top() -> void:
+	# Godzilla Jr. (EBP03-051) stacks on Little Godzilla when played, so its
+	# released stack goes on top of the Little Godzilla zone, not overloading it.
+	var state := States.make_state({"p0": {"monster_zone": 1, "strategy_zones": [_prison()],
+		"zone_cards": {2: Real.instance("EBP03-051"),
+			5: Cards.battle(2, 2000, "LITTLE", [CardEnums.CardTrait.LITTLE_GODZILLA])}}})
+	var input := ScriptedPlayerInput.new()
+	var w := _wire(state, input)
+	var handler: EffectHandler = w["handler"]
+	var p0: PlayerState = state.players[0]
+	var jr_id: String = p0.get_zone_top_card(2)["id"]
+	handler.place_battle_cards_under_strategy(0, [2] as Array[int], p0.strategy_zones[0])
+	input.answers = {"select_zone": [5]}
+
+	await handler.play_stacks_under_strategy(0, p0.strategy_zones[0])
+
+	assert_array(_ids(p0.get_zone_stack(5))).is_equal([jr_id, "LITTLE"])
+	assert_array(p0.discard_pile).is_empty()

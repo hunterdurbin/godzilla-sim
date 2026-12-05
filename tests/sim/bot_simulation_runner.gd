@@ -440,8 +440,11 @@ func _take_card_census() -> Dictionary[String, int]:
 				cards.append(strategy)
 		for stack: Array in p.strategy_zone_stacks:
 			cards.append_array(stack)
-		for strategy_id: String in p.stacks_under_strategy:
-			for stack: Array in p.stacks_under_strategy[strategy_id]:
+		# Read by name: the base worktree of a sim diff runs this runner
+		# against a PlayerState that may predate the field.
+		var under_strategy: Dictionary = p.get("stacks_under_strategy") if "stacks_under_strategy" in p else {}
+		for strategy_id: String in under_strategy:
+			for stack: Array in under_strategy[strategy_id]:
 				cards.append_array(stack)
 		for card: Dictionary in cards:
 			if PlayerState.is_token(card) or card.get("card_type") == CardEnums.CardType.RAGE:

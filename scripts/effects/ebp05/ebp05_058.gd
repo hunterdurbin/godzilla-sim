@@ -19,7 +19,10 @@ extends CardEffect
 ##   rows 2–4, 13, provisional): no leave / move ability triggers. The
 ##   release plays each stack still stacked, with no rank or zone
 ##   restriction; <Enter> fires; the owner chooses the zones. A stack that
-##   cannot be played (an opponent's lock, Q270) goes to the discard pile.
+##   cannot be played goes to the discard pile — an opponent's lock stops
+##   effect plays too, Q270 (EBP02-055): "Q: Does this effect also prevent
+##   cards from being played via effects such as 【Evolution】? A: Yes, it
+##   does."
 ## Interactions: Both players see the stacks (board badge, stack view).
 ## Implementation notes: No official EBP05 rulings yet.
 

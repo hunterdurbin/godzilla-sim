@@ -14,14 +14,31 @@ func has_trigger(card_data: Dictionary, method_name: String) -> bool:
 	## EffectModule.has_trigger, noting the source when a card's ability is
 	## skipped because the card lost its abilities (GameEvents.passive_applied
 	## lose_abilities): the dispatcher is where the engine acts on the loss.
+	## Only an ability whose TRIGGER_FILTERS turn / phase gates pass now is
+	## noted — one its filter would have dropped anyway changed nothing.
 	if not registry.has_trigger(card_data, method_name):
 		return false
 	var remover := queries.ability_remover(card_data)
 	if remover.is_empty():
 		return true
-	check_timing.note_passive_applied(int(remover["owner"]), remover["card"],
-			GameEvents.PASSIVE_LOSE_ABILITIES)
+	if _turn_and_phase_gates_pass(card_data, method_name):
+		check_timing.note_passive_applied(int(remover["owner"]), remover["card"],
+				GameEvents.PASSIVE_LOSE_ABILITIES)
 	return false
+
+
+func _turn_and_phase_gates_pass(card_data: Dictionary, method_name: String) -> bool:
+	## The "own_turn" and "phase" keys of the card's TRIGGER_FILTERS for
+	## `method_name`, against the live turn and phase (its master is the
+	## player whose topmost monster card it is).
+	var filter := registry.get_trigger_filter(card_data, method_name)
+	if filter.has("phase") and int(filter["phase"]) != game_state.current_phase:
+		return false
+	if filter.has("own_turn"):
+		var master_id: int = 0 if game_state.players[0].current_monster.get("id", "") == card_data.get("id", "") else 1
+		if bool(filter["own_turn"]) != (game_state.current_player_id == master_id):
+			return false
+	return true
 
 
 func _passes_trigger_filter(filter: Dictionary, player_id: int, old_value: int, new_value: int) -> bool:

@@ -43,7 +43,7 @@ var flow_state: FlowState = FlowState.IDLE
 ## Instance ids of the hand cards whose opponent's lock (_note_strategy_locks)
 ## or rank raise ("raise:<id>", _note_hand_rank_raises) was noted this main
 ## phase: one note per card per phase.
-var _strategy_locks_noted: Dictionary[String, bool] = {}
+var _hand_notes_this_phase: Dictionary[String, bool] = {}
 
 
 # --- Construction (delegates to MatchFactory) ---
@@ -235,7 +235,7 @@ func _begin_main_phase(from_sub: int = 0) -> void:
 		return
 
 	game_state.current_phase = CardEnums.GamePhase.MAIN
-	_strategy_locks_noted.clear()
+	_hand_notes_this_phase.clear()
 	phase_started.emit(CardEnums.GamePhase.MAIN)
 
 	if from_sub <= 0:
@@ -271,9 +271,9 @@ func _note_strategy_locks() -> void:
 	var player := game_state.get_current_player()
 	for i in rules_engine.get_strategy_cards_locked_by_opponent(player):
 		var instance_id := str(player.hand[i].get("id", ""))
-		if _strategy_locks_noted.has(instance_id):
+		if _hand_notes_this_phase.has(instance_id):
 			continue
-		_strategy_locks_noted[instance_id] = true
+		_hand_notes_this_phase[instance_id] = true
 		effect_handler.check_timing.note_passive_applied(1 - player.player_id,
 				effect_handler.queries.opponent_strategy_card_blocker(player.player_id, player.hand[i]),
 				GameEvents.PASSIVE_STRATEGY_LOCK)
@@ -290,9 +290,9 @@ func _note_hand_rank_raises() -> void:
 	var opponent := game_state.get_opponent_of_current()
 	for i in rules_engine.get_battle_cards_raised_out_by_opponent(player, opponent):
 		var key := "raise:" + str(player.hand[i].get("id", ""))
-		if _strategy_locks_noted.has(key):
+		if _hand_notes_this_phase.has(key):
 			continue
-		_strategy_locks_noted[key] = true
+		_hand_notes_this_phase[key] = true
 		var raises: Array = []
 		for entry: Dictionary in effect_handler.queries.get_opponent_battle_hand_rank_breakdown(
 				player.player_id, player.hand[i]):

@@ -52,33 +52,13 @@ static func ids_to_cards(ids: Array) -> Array[Dictionary]:
 	return cards
 
 static func stacks_under_strategy_to_ids(ps: PlayerState) -> Dictionary:
-	## PlayerState.stacks_under_strategy as {strategy id: [[card ids, top first], …]}.
-	var out: Dictionary = {}
-	for strategy_id: String in ps.stacks_under_strategy:
-		var stacks: Array = []
-		for stack: Array in ps.stacks_under_strategy[strategy_id]:
-			stacks.append(cards_to_ids(stack))
-		out[strategy_id] = stacks
-	return out
+	## The save format's encoding (GameSerializer): one wire format for both.
+	return GameSerializer.stacks_under_strategy_to_ids(ps)
 
 
 static func stacks_under_strategy_from_ids(data: Dictionary) -> Dictionary:
-	## The inverse of stacks_under_strategy_to_ids (JSON-safe input).
-	var out: Dictionary = {}
-	for strategy_id in data:
-		var stacks: Array = []
-		for ids in data[strategy_id]:
-			var stack: Array = Array(ids_to_cards(ids))
-			if not stack.is_empty():
-				stacks.append(stack)
-		if not stacks.is_empty():
-			out[str(strategy_id)] = stacks
-	return out
+	return GameSerializer.stacks_under_strategy_from_ids(data)
 
-
-# --- Payload compression ---
-# Wire format: [flag: u8][payload...]  where flag is STATE_FLAG_RAW or
-# STATE_FLAG_GZIP.
 
 static func wrap_state_payload(raw_bytes: PackedByteArray) -> PackedByteArray:
 	var out := PackedByteArray()
@@ -364,5 +344,6 @@ static func _hash_players(players: Array, turn_number: int, current_player_id: i
 				parts.append("s%d_%d:%s" % [i, s, ps.strategy_zones[s].get("id", "")])
 		# Hash the stacks placed under strategy cards (EBP05-058)
 		for strategy_id: String in ps.stacks_under_strategy:
-			parts.append("u%d_%s:%d" % [i, strategy_id, ps.count_cards_under_strategy(strategy_id)])
+			for stack: Array in ps.stacks_under_strategy[strategy_id]:
+				parts.append("u%d_%s:%s" % [i, strategy_id, str(cards_to_ids(stack))])
 	return "".join(parts).hash()

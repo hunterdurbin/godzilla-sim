@@ -1056,7 +1056,9 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 	## (select_from_cards over the top cards, when more than one is left) and
 	## its zone (select_zone), each stack into a different zone if possible
 	## (5.11.1.3). A stack with no zone it may enter (the monster's zone, an
-	## opponent's lock — Q270) goes to the discard pile, tokens removed from
+	## opponent's lock — Q270 on EBP02-055: "Q: Does this effect also prevent
+	## cards from being played via effects such as 【Evolution】? A: Yes, it
+	## does.") goes to the discard pile, tokens removed from
 	## the game (9.1.4.2). Prompts; returns the number of stacks played.
 	var pid := player_id
 	var player := game_state.players[pid]
