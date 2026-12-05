@@ -157,7 +157,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 5000,
 		"invasion_icon": 1,
-		"description": "When this card's <Rage> increases, send the top 2 cards of your deck to your discard pile. This ability can only activate once per turn. (If <Rage> increases by 2 or more at once, you still only send 2 cards.)"
+		"description": "When this card's <Rage> increases, send the top 2 cards of your deck to your discard pile. This ability can only activate once per turn. (If <Rage> increases by 2 or more at once, you still only send 2 cards.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_013.gd"
 	},
 	{
 		"id": "EBP05-014",
@@ -253,7 +254,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.CITY, CardEnums.CardTrait.MINUS_ZERO],
 		"counter_power": 0,
 		"invasion_icon": 1,
-		"description": "If you have a strategy card with a trait in play, add +4,000 counter power to your total."
+		"description": "If you have a strategy card with a trait in play, add +4,000 counter power to your total.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_022.gd"
 	},
 	{
 		"id": "EBP05-023",
@@ -312,7 +314,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"counter_power": 3000,
 		"invasion_icon": 1,
-		"description": "<Enter> If your monster card invaded this turn, increase your monster card's <Rage> by 1."
+		"description": "<Enter> If your monster card invaded this turn, increase your monster card's <Rage> by 1.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_027.gd"
 	},
 	{
 		"id": "EBP05-028",
@@ -409,7 +412,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.SUPER_X, CardEnums.CardTrait.WEAPON],
 		"counter_power": 4000,
 		"invasion_icon": 1,
-		"description": "<Enter> You may place 1 「Operation Freezing Maser!」 from your hand underneath this card.\nAt the beginning of your counter phase, if there are cards underneath this card, you may send all of them to your discard pile. If you do, decrease your opponent's <Rage> by 3."
+		"description": "<Enter> You may place 1 「Operation Freezing Maser!」 from your hand underneath this card.\nAt the beginning of your counter phase, if there are cards underneath this card, you may send all of them to your discard pile. If you do, decrease your opponent's <Rage> by 3.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_035.gd"
 	},
 	{
 		"id": "EBP05-036",
@@ -420,7 +424,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.MECHAGODZILLA, CardEnums.CardTrait.WEAPON],
 		"counter_power": 4000,
 		"invasion_icon": 1,
-		"description": "<Dominate> This card gains +5,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)\nAt the beginning of your end phase, if this card's counter power is 5,000 or more, <Destroy> this card."
+		"description": "<Dominate> This card gains +5,000 counter power. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)\nAt the beginning of your end phase, if this card's counter power is 5,000 or more, <Destroy> this card.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_036.gd"
 	},
 	{
 		"id": "EBP05-037",
@@ -503,7 +508,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"counter_power": 2000,
 		"invasion_icon": 1,
-		"description": "<Revenge> You may discard 1 card from your hand. If you do, return 1 other green card with <《MINUS ZERO》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)"
+		"description": "<Revenge> You may discard 1 card from your hand. If you do, return 1 other green card with <《MINUS ZERO》> from your discard pile to your hand. (Activates when destroyed by a card effect or monster card movement. This card cannot be returned.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_043.gd"
 	},
 	{
 		"id": "EBP05-044",
@@ -538,7 +544,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"counter_power": 4000,
 		"invasion_icon": 1,
-		"description": "If this card is in zone 8, each time your opponent draws cards with a battle card effect, increase your monster card's <Rage> by 1 for each card drawn. (For example, if they draw 2 and discard 2, increase <Rage> by 2.)"
+		"description": "If this card is in zone 8, each time your opponent draws cards with a battle card effect, increase your monster card's <Rage> by 1 for each card drawn. (For example, if they draw 2 and discard 2, increase <Rage> by 2.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_046.gd"
 	},
 	{
 		"id": "EBP05-047",
@@ -549,7 +556,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA],
 		"counter_power": 6000,
 		"invasion_icon": 1,
-		"description": "If there are 7 or more cards underneath your monster card, this card gains +10,000 counter power."
+		"description": "If there are 7 or more cards underneath your monster card, this card gains +10,000 counter power.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_047.gd"
 	},
 	{
 		"id": "EBP05-048",
@@ -560,7 +568,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.KING_GHIDORAH, CardEnums.CardTrait.MINUS_ZERO],
 		"counter_power": 9000,
 		"invasion_icon": 1,
-		"description": "If you play this card on top of your battle card with <《Godzilla》> or <《MINUS ZERO》>, you may play it from your hand with its rank reduced by 2. (After being played, this card is rank 8.)\nIf there is a battle card with <《Godzilla》> underneath this card, this card gains +5,000 counter power."
+		"description": "If you play this card on top of your battle card with <《Godzilla》> or <《MINUS ZERO》>, you may play it from your hand with its rank reduced by 2. (After being played, this card is rank 8.)\nIf there is a battle card with <《Godzilla》> underneath this card, this card gains +5,000 counter power.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_048.gd"
 	},
 	{
 		"id": "EBP05-049",
@@ -583,7 +592,8 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"counter_power": 10000,
 		"invasion_icon": 2,
-		"description": "This card gains +5,000 counter power for each 「Heat Ray」 you have in play.\n<Dominate> If there are 5 or more cards with <《MINUS ZERO》> in your discard pile, you may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 8.)"
+		"description": "This card gains +5,000 counter power for each 「Heat Ray」 you have in play.\n<Dominate> If there are 5 or more cards with <《MINUS ZERO》> in your discard pile, you may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card. After being played, this card is rank 8.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_050.gd"
 	},
 	{
 		"id": "EBP05-051",

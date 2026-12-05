@@ -1020,7 +1020,11 @@ STR_EFF_EBP05_024_PROMPT,Look at the top 3 cards: keep any on top in any order a
 STR_EFF_EBP05_025_CONFIRM,Send the top card of your deck to your discard pile?,山札の一番上のカードを捨て札に置きますか？
 STR_EFF_EBP05_034_SEARCH,Search your deck for up to 1 card identical to this card (or skip):,山札からこのカードと同じカードを最大1枚探す (またはスキップ):
 STR_EFF_EBP05_034_ZONE,Choose a zone 1–5 to play it in:,出現させるゾーン1〜5を選ぶ:
+STR_EFF_EBP05_035_CONFIRM,Send all cards underneath this card to your discard pile to decrease your opponent's Rage by 3?,このカードの下にあるカードをすべて捨て札に置き、相手の<怒り>を3減らしますか？
+STR_EFF_EBP05_035_PLACE,Place 1 「Operation Freezing Maser!」 from your hand underneath this card (or skip):,手札から「Operation Freezing Maser!」1枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_042_PROMPT,Return 1 other battle card with 23rd century from your discard pile to your hand:,捨て札からこのカード以外の《23世紀》を持つ交戦カード1枚を手札に戻す:
+STR_EFF_EBP05_043_DISCARD,Discard 1 card from your hand to return a green MINUS ZERO card (or skip):,手札を1枚捨てて、緑の《MINUS ZERO》を持つカードを手札に戻す (またはスキップ):
+STR_EFF_EBP05_043_PROMPT,Return 1 other green card with MINUS ZERO from your discard pile to your hand:,捨て札からこのカード以外の《MINUS ZERO》を持つ緑のカード1枚を手札に戻す:
 STR_EFF_ESD02_003_DISCARD_PROMPT,Search discard pile for a rank 4 or lower battle card with Evolution to play:,捨て札から<進化>を持つ等級4以下の交戦カードを出す:
 STR_EFF_EBP02_062_PROMPT,Return a SpaceGodzilla monster card to your hand:,<スペースゴジラ>の怪獣カードを手札に戻す:
 STR_EFF_EBP02_059_DISCARD_PROMPT,Choose a Godzilla(1991) battle card to return to your hand:,手札に戻す「ゴジラ(1991)」の交戦カードを選ぶ:

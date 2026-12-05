@@ -482,6 +482,13 @@ func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array
 	return mover.return_cards_under_top_to_hand(player, zone_idx)
 
 
+func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Array[Dictionary]:
+	## "Send all cards underneath this card to your discard pile" — the top
+	## card stays; no Leave, fires nothing, never prompts, logs one discard
+	## line. Returns the cards sent. CardMover.send_cards_under_top_to_discard.
+	return mover.send_cards_under_top_to_discard(player, zone_idx)
+
+
 func get_cards_under_top(player: PlayerState, zone_idx: int) -> Array:
 	return mover.get_cards_under_top(player, zone_idx)
 
