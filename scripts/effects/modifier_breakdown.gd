@@ -165,8 +165,10 @@ static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dic
 	##   "threat" — threat label modifier;
 	##   "zone_cp", "strategy_cp", "monster_cp" — the CP badges.
 	## The badges sum to the label except for a non-engaging card's counter
-	## power (non_engaging_zones), which counter_numbers subtracts on top. Immunity and prevention stay
-	## out. Zeros for a null `q`.
+	## power (non_engaging_zones), which counter_numbers subtracts on top,
+	## and a battle card's "add … to your total" (EffectQueries.
+	## get_zone_total_cp_modifiers, EBP05-022), which has no badge. Immunity
+	## and prevention stay out. Zeros for a null `q`.
 	var out := {"cp": [0, 0], "threat": [0, 0], "zone_cp": [[], []],
 		"strategy_cp": [[], []], "monster_cp": [0, 0]}
 	if not q:

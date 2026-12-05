@@ -67,6 +67,8 @@ const STACK_SOURCES := {
 			"trait": CardEnums.CardTrait.LITTLE_GODZILLA},
 	"EBP04-043": {"source": "strategy", "filter": "invasion_icon", "value": 2},
 	"EBP05-025": {"source": "discard", "filter": "any_invasion_icon", "value": 2},
+	"EBP05-048": {"source": "play", "filter": "trait",
+			"trait": CardEnums.CardTrait.GODZILLA},
 	"EPR-016": {"source": "hand", "filter": "battle_traits_any",
 			"traits": [CardEnums.CardTrait.MECH, CardEnums.CardTrait.WEAPON,
 					CardEnums.CardTrait.GODZILLA_THE_RIDE]},
