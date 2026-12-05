@@ -753,6 +753,9 @@ func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:
 
 func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	## Swap two zone stacks and fire on_zone_changed for each top card that moved.
+	## A stack swapped into its monster's zone (the other zone empty) is
+	## crushed right away (11.3, an interrupt rule action, 11.1.2.1; emits
+	## GameEvents.battle_card_crushed).
 	## Nothing moves when either top card cannot be moved
 	## (EffectQueries.can_zone_card_move, EBP05-044; each refusing card is
 	## noted, GameEvents.passive_applied cannot_move).
@@ -765,6 +768,7 @@ func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	player.swap_zone_stacks(zone_a, zone_b)
 	dispatcher.trigger_zone_changed(player.player_id, top_a, zone_a, zone_b)
 	dispatcher.trigger_zone_changed(player.player_id, top_b, zone_b, zone_a)
+	check_timing.crush_now(player.player_id)
 
 
 
