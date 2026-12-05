@@ -696,6 +696,52 @@ func test_ebp03_058_self_destructs_when_moving_next_to_own_monster() -> void:
 	assert_str(str(p0.discard_pile[0].get("id"))).is_equal(str(card.get("id")))
 
 
+func test_ebp03_058_then_performs_rule_actions_before_the_self_destroy() -> void:
+	# "Then," (5.20.1.1): rule actions run when the effect reaches it. An
+	# illegal strategy card (11.4) that appears while Zilla moves (the
+	# zones_changed listener stands in for it) is discarded at "Then,",
+	# before Zilla's <Destroy>, not at the check timing after the effect.
+	var card := Real.instance("EBP03-058")
+	var state := States.make_state({"p0": {"zone_cards": {2: card}}})
+	state.current_phase = CardEnums.GamePhase.END
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [1]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	var p0 := state.players[0]
+	var place_illegal := func() -> void:
+		if not p0.zone_has_cards(6):
+			p0.push_zone_card(6, Cards.strategy(1, "ILLEGAL"))
+	p0.zones_changed.connect(place_illegal, CONNECT_ONE_SHOT)
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
+	await handler.check_timing.resolve()
+
+	var discard_ids: Array = p0.discard_pile.map(func(c: Dictionary) -> String: return str(c.get("id")))
+	assert_array(discard_ids).contains_exactly(["ILLEGAL", str(card.get("id"))])
+
+
+func test_ebp03_058_with_no_zone_to_move_to_still_checks_adjacency() -> void:
+	# Zone 1 with the monster in zone 2: its only horizontal neighbour is the
+	# monster's zone, so it does not move (Q479: it cannot stay put by
+	# choosing a zone that does not exist). The "Then," clause still applies:
+	# it is next to the monster, so it destroys itself.
+	var card := Real.instance("EBP03-058")
+	var state := States.make_state({"p0": {"monster_zone": 2, "zone_cards": {0: card}}})
+	state.current_phase = CardEnums.GamePhase.END
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
+	await handler.check_timing.resolve()
+
+	var p0 := state.players[0]
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_bool(p0.zone_has_cards(0)).is_false()
+	assert_str(str(p0.discard_pile[0].get("id"))).is_equal(str(card.get("id")))
+
+
 # --- EBP03-059: Cretaceous King Ghidorah(1998) — Revenge: recover King Ghidorah monster ---
 
 
@@ -1224,6 +1270,36 @@ func test_ebp03_069_only_discards_without_mechagodzilla_in_zone_8() -> void:
 	await handler.check_timing.resolve()
 
 	assert_int(state.players[1].hand.size()).is_equal(4)
+	assert_bool(state.players[1].zone_has_cards(1)).is_true()
+
+
+func test_ebp03_069_then_discards_an_illegal_zone_8_card_before_the_check() -> void:
+	# "Then," (5.20.1.1): rule actions run before the zone-8 check. A
+	# <《Mechagodzilla》> strategy card alone in zone 8 (illegal, 11.4) that
+	# appears while the opponent discards (the discard_changed listener stands
+	# in for it) is discarded at "Then,", so the destroy clause does not apply.
+	var card := Real.instance("EBP03-069")
+	var opp_hand: Array = []
+	for i in range(6):
+		opp_hand.append(Cards.battle(2, 2000, "OH-%d" % i))
+	var state := States.make_state({
+		"p1": {"hand": opp_hand, "zone_cards": {1: Cards.battle(4, 3000, "OPP-R4")}},
+	})
+	var s := _session(state)
+	var handler: EffectHandler = s["effect_handler"]
+	var p0 := state.players[0]
+	var mecha_strategy := Cards.strategy(4, "MECHA-STR")
+	mecha_strategy["traits"] = [CardEnums.CardTrait.MECHAGODZILLA]
+	var place_illegal := func() -> void:
+		if not p0.zone_has_cards(7):
+			p0.push_zone_card(7, mecha_strategy)
+	state.players[1].discard_changed.connect(place_illegal, CONNECT_ONE_SHOT)
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	assert_int(state.players[1].hand.size()).is_equal(4)
+	assert_bool(p0.zone_has_cards(7)).is_false()
 	assert_bool(state.players[1].zone_has_cards(1)).is_true()
 
 

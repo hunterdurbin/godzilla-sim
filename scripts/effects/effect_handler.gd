@@ -265,6 +265,17 @@ func force_counter(target_player_id: int) -> void:
 		await action_handler.force_counter(game_state, target_player_id)
 
 
+func reach_then() -> void:
+	## Card text "Then," (5.20.1.1): the effect has reached "Then,", so the
+	## rule actions are performed once, here, before the rest of the effect —
+	## the crush (11.3) and illegal cards (11.4), repeated until none remain
+	## as in a check timing's rule-action step (10.4.3.1). Abilities they
+	## trigger enter standby and wait for the check timing after the effect
+	## (10.4.3.2); nothing in standby resolves here. Synchronous; never
+	## prompts. Signals: GameEvents.battle_card_crushed for a crush.
+	check_timing.perform_rule_actions()
+
+
 # --- Delegates to the engine modules (card-script primitives) ---
 
 func trigger_all_monster_enter_abilities(player_id: int) -> void:

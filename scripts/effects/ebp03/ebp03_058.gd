@@ -6,8 +6,10 @@ extends CardEffect
 #
 # Tested: Yes
 # Known issues: None
-# Edge cases: Occupied destination zone is overloaded (not destroyed)
-# Rules: None
+# Edge cases: Occupied destination zone is overloaded (not destroyed). With no zone
+#   to move to (the only neighbour is the monster's) or a refused move, the "Then,"
+#   check still runs from where it is (adjacent to the monster -> <Destroy>).
+# Rules: 5.20.1.1 "Then," performs rule actions before the adjacency check
 # Interactions: None
 # Implementation notes: None
 
@@ -45,19 +47,20 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		if adj != monster_idx:
 			valid.append(adj)
 
-	if valid.is_empty():
-		return
+	if not valid.is_empty():
+		var dest := await ctx.effect_handler.select_zone_target(
+			ctx.owner.player_id, ctx.owner.player_id, valid,
+			tr("STR_EFF_EBP03_058_PROMPT"))
+		if dest >= 0:
+			ctx.effect_handler.move_zone_stack(ctx.owner, zone_idx, dest)
 
-	var dest := await ctx.effect_handler.select_zone_target(
-		ctx.owner.player_id, ctx.owner.player_id, valid,
-		tr("STR_EFF_EBP03_058_PROMPT"))
-	if dest < 0:
-		return
+	# "Then," (5.20.1.1): rule actions before the adjacency check. The check
+	# reads where this card is now — moved, refused a move (EBP05-044), or
+	# left with no zone to go to — and that it is still in play.
+	ctx.effect_handler.reach_then()
 
-	ctx.effect_handler.move_zone_stack(ctx.owner, zone_idx, dest)
-
-	# Check if now adjacent to own monster
-	if monster_idx in get_adjacent_zones(dest):
+	var here := find_zone_of_card(ctx)
+	if here >= 0 and (ctx.owner.monster_zone - 1) in get_adjacent_zones(here):
 		# <Destroy> this card — the engine fires <Revenge> and the other
 		# "when destroyed" abilities.
-		await ctx.effect_handler.destroy_zones(ctx.owner, [dest])
+		await ctx.effect_handler.destroy_zones(ctx.owner, [here])

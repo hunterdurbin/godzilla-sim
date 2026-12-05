@@ -59,6 +59,12 @@ when its condition is met. Rule actions resolve at a check timing, before any
 ability in standby (11.1, 10.4.3.1).
 _Avoid_: State-based action, cleanup
 
+**"Then,"**:
+The card text at which an effect stops to perform rule actions once before it
+goes on (5.20.1.1). Abilities those rule actions trigger still wait in standby
+for the check timing after the effect.
+_Avoid_: Afterwards, mid-effect check timing
+
 **Interrupt rule action**:
 A rule action performed the moment its condition is met, even in the middle
 of an effect; the effect then continues. The turn player's are performed first

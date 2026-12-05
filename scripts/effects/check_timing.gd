@@ -12,6 +12,10 @@ extends RefCounted
 ## the non-turn player picks one of theirs (10.4.3.3); repeat until none
 ## remain (10.4.3.4). Abilities triggered while one resolves join the pool.
 ##
+## An effect that reaches "Then," performs the same rule actions once at that
+## point (5.20.1.1, `perform_rule_actions` via EffectHandler.reach_then);
+## its standby still waits for the check timing.
+##
 ## Overload (11.5) has no step here: the engine performs it when a card is
 ## placed (docs/adr/0001-overload-at-placement.md).
 ##
@@ -170,7 +174,7 @@ func resolve() -> void:
 	## When a standby pass is already running (this check timing sits between
 	## two of its abilities) or an ability is resolving, only the rule actions
 	## run: their abilities join the standby the running pass drains.
-	_perform_rule_actions()
+	perform_rule_actions()
 	if _in_resolution or has_active_effect():
 		return
 	if _stack_dirty:
@@ -182,9 +186,12 @@ func resolve() -> void:
 		player.clear_pending_rage_markers()
 
 
-func _perform_rule_actions() -> void:
+func perform_rule_actions() -> void:
 	## 10.4.3.1: every rule action until none remain; the abilities they
-	## trigger enter standby.
+	## trigger enter standby. Runs at each check timing (resolve, and before
+	## every ability of a pass) and when an effect reaches "Then,"
+	## (5.20.1.1, EffectHandler.reach_then) — the one point mid-effect where
+	## the non-interrupt rule actions (11.1.2.2) are performed.
 	var changed := true
 	while changed:
 		changed = false
@@ -298,7 +305,7 @@ func _run_pass() -> void:
 	while true:
 		# 10.4.3.1: perform rule actions. Abilities they trigger (crush) join
 		# the pool below, with everything submitted meanwhile.
-		_perform_rule_actions()
+		perform_rule_actions()
 		_merge_pending(pool)
 
 		# 10.6.3.2: an ability in standby that can no longer be played ceases
