@@ -242,8 +242,11 @@ func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prom
 	## unless a number is specified for the lower limit, you can choose 0."
 	## One select_choice prompt (UI / RPC / bot / scripted alike); its options
 	## are `option_fmt % n`, listed highest first ("N" … "0") so a first-pick
-	## answer takes the maximum. Returns the chosen count; 0 when max_count
-	## <= 0 (nothing to ask) or the answer is out of range.
+	## answer (the PlayerInput default) takes the maximum. Prompts only when
+	## max_count >= 1; like select_choice it emits effect_card_highlighted /
+	## effect_card_unhighlighted around the prompt. Mutates nothing, fires no
+	## trigger. Returns the chosen count: 0 when max_count <= 0, max_count
+	## for an out-of-range answer (the first-pick convention).
 	if max_count <= 0:
 		return 0
 	var options: Array[String] = []
@@ -251,7 +254,7 @@ func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prom
 		options.append(option_fmt % n)
 	var index: int = await select_choice(player_id, options, prompt)
 	if index < 0 or index >= options.size():
-		return 0
+		return max_count
 	return max_count - index
 
 

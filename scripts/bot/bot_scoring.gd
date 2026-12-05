@@ -5,7 +5,7 @@ extends RefCounted
 ## ref back would form an uncollectable RefCounted cycle.
 
 var _bot_ref: WeakRef
-var _destroy_count_re: RegEx  # "destroy N" — built on first use (_destroy_count_in)
+static var _destroy_count_re := RegEx.create_from_string("destroy (\\d+)")  # _destroy_count_in
 var _bot: BotPlayer:
 	get:
 		return _bot_ref.get_ref()
@@ -426,11 +426,12 @@ func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 			# count prompt's "Destroy 5" … "Destroy 0", EffectHandler.
 			# choose_up_to_count) — not the bot's own cards ("in your zones").
 			var own_cards: bool = "your" in opt and "opponent" not in opt
-			var destroy_count: int = _destroy_count_in(opt)
-			if "destroy all" in opt:
-				score += 30
-			elif destroy_count > 0 and not own_cards:
-				score += destroy_count * 5
+			if not own_cards:
+				var destroy_count: int = _destroy_count_in(opt)
+				if "destroy all" in opt:
+					score += 30
+				elif destroy_count > 0:
+					score += destroy_count * 5
 
 			# Zone 8 destruction is high priority when near winning
 			if "zone 8" in opt and player.monster_zone >= 6:
@@ -490,8 +491,6 @@ func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 
 func _destroy_count_in(opt: String) -> int:
 	## The N of the first "destroy N" in a lower-cased option, or -1.
-	if _destroy_count_re == null:
-		_destroy_count_re = RegEx.create_from_string("destroy (\\d+)")
 	var m := _destroy_count_re.search(opt)
 	return int(m.get_string(1)) if m != null else -1
 
