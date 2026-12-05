@@ -1,0 +1,9 @@
+# EBP05 coverage: every EBP05 card id runs in at least one pair; the green
+# side of the last two brings the discard-return and battle-card movers
+# that EBP05-020 and EBP05-044 react to.
+@tests/sim/decks/cov_ebp05_red.deck|@tests/sim/decks/cov_ebp05_blue.deck
+@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck
+@tests/sim/decks/cov_ebp05_red_rank4.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck
+@tests/sim/decks/cov_ebp05_blue.deck|@tests/sim/decks/cov_ebp05_green.deck
+@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_biollante_discard_return.deck
+@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_ebp05_mover.deck
