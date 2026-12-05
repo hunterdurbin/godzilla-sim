@@ -1,7 +1,7 @@
 extends GdUnitTestSuite
 
 ## The committed sim coverage decks (tests/sim/decks/cov_*.deck; the
-## cov_ebp05_* set is hunterdurbin/godzilla-sim-issue-tracker#58), bar
+## cov_ebp05_* set is hunterdurbin/godzilla-sim-issue-tracker#58 and #70), bar
 ## NOT_LEGAL, are legal decks: DeckValidator finds no errors and no
 ## warnings. An illegal deck would still load in the sim runner, so its
 ## coverage would prove rules on games no player can play.
@@ -32,10 +32,11 @@ func _parse(path: String) -> Dictionary:
 
 
 func test_the_ebp05_coverage_decks_are_found() -> void:
-	# red (Overlord), red rank 4, blue Heisei, blue Destoroyah, green
+	# red (Overlord), red rank 4, blue Heisei, blue Destoroyah, green, mover;
+	# batch 2 (#70): red MINUS ZERO, blue Maser, green MINUS ZERO
 	var ebp05: Array[String] = _coverage_decks().filter(
 			func(path: String) -> bool: return path.get_file().begins_with("cov_ebp05_"))
-	assert_int(ebp05.size()).is_greater_equal(5)
+	assert_int(ebp05.size()).is_greater_equal(9)
 
 
 func test_every_coverage_deck_is_legal() -> void:

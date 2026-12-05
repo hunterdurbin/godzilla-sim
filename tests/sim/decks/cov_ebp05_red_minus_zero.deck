@@ -1,0 +1,37 @@
+# Coverage deck: EBP05 red MINUS ZERO strategies (batch 2). Monster line
+# Godzilla(2026) EBP05-001 -> -002 -> -003 -> EBP05-005 (<Overlord>, so
+# EBP05-053 Beat of Destruction's rank IV check draws). Strategies with a
+# trait (EBP05-053/-054/-055/-066) switch on EBP05-022 Ginza Forbidden Zone;
+# EBP05-051 Find the Anomaly! mills and plays a battle card; EBP05-052 Silk
+# Soaring (2+ own battle cards, opponent's turn); EBP05-054 Eye of the King
+# of the Monsters (both hands back, opponent draws to 3); EBP05-055 Decisive
+# Battle (<Dominate> rank -2); EBP05-066 Heat Ray, which stays in play and
+# feeds EBP05-050 Godzilla(2026)'s +5,000 per Heat Ray (MINUS ZERO cards in
+# the discard pile give its <Dominate> rank -2); EBP05-027 (<Enter> after an
+# invasion: +1 Rage). EBP05-030 / -025 / -028 are Godzilla battle cards.
+# Opponent: one with battle cards to destroy (-053 needs this monster at
+# rank III+ with 3+ Rage on the opponent's counter phase; -055 / -066 destroy
+# by zone or column) and that engages this monster (-052):
+# cov_ebp05_blue_maser.deck, cov_ebp05_green_minus_zero.deck.
+[monster deck]
+1 EBP05-001
+1 EBP05-002
+1 EBP05-003
+1 EBP05-005
+
+[main deck]
+3 EBP05-001
+3 EBP05-002
+3 EBP05-003
+4 EBP05-022
+4 EBP05-027
+3 EBP05-025
+3 EBP05-028
+3 EBP05-030
+4 EBP05-050
+3 EBP05-051
+3 EBP05-052
+3 EBP05-053
+3 EBP05-054
+4 EBP05-055
+4 EBP05-066

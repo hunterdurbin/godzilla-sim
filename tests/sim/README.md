@@ -95,12 +95,13 @@ cards they run, and ends with `NOT IN ANY DECK: …` for cards nothing plays.
 For those, add a coverage deck to `tests/sim/decks/` (`cov_*.deck`, a
 `#` header saying which cards it covers and what the opponent must do) —
 never a throwaway in the user's decklists dir.
-EBP05 cards: the five `cov_ebp05_*.deck` hold all 40; use KAIJU on both
-sides (the HARD bot reads every one as a COUNTER deck and invades only
-for its monster's payoff, `scripts/bot/README.md` § Card-declared hints, so
-the <When Invading> and "invaded this turn" cards resolve a few times per 20
-games where KAIJU resolves them dozens of times):
-`./tests/sim/run_sim_diff.sh <godot> <base> 20 KAIJU KAIJU --pairs-file tests/sim/pairs/ebp05.txt`.
+EBP05 cards: the `cov_ebp05_*.deck` decks hold all 66 revealed ones
+(the `*_minus_zero` / `blue_maser` three carry the second reveal batch);
+run both bots, since the HARD bot reads every one as a COUNTER deck and
+invades only for its monster's payoff (`scripts/bot/README.md` §
+Card-declared hints), so the <When Invading> and "invaded this turn" cards
+resolve a few times per 20 games where KAIJU resolves them dozens of times:
+`./tests/sim/run_sim_diff.sh <godot> <base> 20 --bots KAIJU,HARD --pairs-file tests/sim/pairs/ebp05.txt`.
 Every EBP05 card with a triggered ability resolves there; the 14
 passive-only ones (modifiers, engage/advance/destroy/move queries, EBP05-030's
 <Destroy> replacement) count through `[SimPassives]`, and the mover pair

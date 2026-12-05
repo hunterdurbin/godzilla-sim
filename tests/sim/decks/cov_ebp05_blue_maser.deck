@@ -1,0 +1,39 @@
+# Coverage deck: EBP05 blue Heisei Godzilla strategies (batch 2). Monster
+# line Godzilla(1993) EBP05-007 -> -008 -> -009 -> -010 (rank IV Godzilla:
+# EBP05-060 Familial Bond plays ignoring its rank, and its +10,000 needs the
+# EBP05-031 Baby Godzilla / -033 Little Godzilla here). EBP05-035 Super X3
+# stores 「Operation Freezing Maser!」 (EBP05-057, 4 copies) and sends it for
+# -3 opponent Rage; EBP05-036 Mechagodzilla(1993) (<Dominate> +5,000, then
+# destroys itself at the end phase); EBP05-056 Uranium Heat Ray needs a Rodan
+# battle card in these zones (EBP05-032 Rodan(1993)); EBP05-058 Crystal
+# Prison stores the rank 4 or lower battle cards and replays them when it
+# leaves; EBP05-059 Persistent Threat replays Destoroyah battle cards
+# (EBP05-037, EBP02-037) the opponent's effects discard from this hand.
+# EBP01-047 Orga and EBP02-037 draw with battle card effects: the
+# opponent's EBP05-046 King Ghidorah(2026) in zone 8 gains Rage from them.
+# Opponent: one whose effects discard from this hand (-059: EBP01-079
+# Gravity Beam, cov_ebp05_red.deck) and one running EBP05-046
+# (cov_ebp05_green_minus_zero.deck); -057's second mode needs a Destoroyah
+# battle card opposite (cov_ebp05_blue_destoroyah.deck).
+[monster deck]
+1 EBP05-007
+1 EBP05-008
+1 EBP05-009
+1 EBP05-010
+
+[main deck]
+3 EBP05-008
+3 EBP05-009
+4 EBP05-031
+3 EBP05-033
+4 EBP05-032
+4 EBP05-035
+4 EBP05-036
+3 EBP05-037
+2 EBP02-037
+4 EBP01-047
+3 EBP05-056
+4 EBP05-057
+3 EBP05-058
+3 EBP05-059
+3 EBP05-060
