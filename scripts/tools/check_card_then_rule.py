@@ -7,8 +7,10 @@ expresses that with `ctx.effect_handler.reach_then()` at that point
 (hunterdurbin/godzilla-sim-issue-tracker#73).
 
 Reads every card in scripts/cards/sets/card_set_*.gd and flags:
-  - a card whose description contains "Then," and whose effect_script exists
-    but never calls `reach_then(`;
+  - a card whose description contains "Then," and whose effect_script calls
+    `reach_then(` fewer times than the text says "Then,";
+  - a card whose description contains "Then," and whose effect_script names
+    no per-card script under scripts/effects/<set>/;
   - an effect script calling `reach_then(` that no card with "Then," in its
     description uses (5.20 applies to that text only).
 A card with "Then," and no effect script yet is skipped: its script must call
@@ -43,21 +45,25 @@ def cards_in(text):
                desc.group(1) if desc else "")
 
 
-def calls_reach_then(lines):
-    return any(CALL_RE.search(strip_comment(l)) for l in lines)
+def count_reach_then(lines):
+    """reach_then( calls in comment-stripped lines (read_lines strips them)."""
+    return sum(len(CALL_RE.findall(l)) for l in lines)
 
 
 def violations(cards, script_calls):
-    """cards: [(id, script, description)]; script_calls: {script: bool}."""
+    """cards: [(id, script, description)]; script_calls: {script: call count}."""
     then_scripts = set()
     found = []
     for card_id, script, desc in cards:
         if THEN not in desc or script is None:
             continue
         then_scripts.add(script)
-        if script in script_calls and not script_calls[script]:
-            found.append('%s (%s): text has "Then," but the script never calls reach_then()'
+        if script not in script_calls:
+            found.append('%s (%s): text has "Then," but its effect_script is not a per-card script'
                          % (card_id, script))
+        elif script_calls[script] < desc.count(THEN):
+            found.append('%s (%s): text says "Then," %d time(s), the script calls reach_then() %d'
+                         % (card_id, script, desc.count(THEN), script_calls[script]))
     for script, calls in sorted(script_calls.items()):
         if calls and script not in then_scripts:
             found.append('%s: calls reach_then() but no card using it has "Then," in its text'
@@ -76,16 +82,21 @@ def self_test():
                    ("A-002", None, 'Do X. Then, do \\"Y\\".'),
                    ("A-003", "s/c.gd", "Do X.")]
     cases = [
-        ({"s/a.gd": True, "s/c.gd": False}, 0),
-        ({"s/a.gd": False, "s/c.gd": False}, 1),
-        ({"s/a.gd": True, "s/c.gd": True}, 1),
+        ({"s/a.gd": 1, "s/c.gd": 0}, 0),
+        ({"s/a.gd": 0, "s/c.gd": 0}, 1),
+        ({"s/a.gd": 1, "s/c.gd": 1}, 1),
+        ({"s/c.gd": 0}, 1),
     ]
     for calls, expect in cases:
         if len(violations(cards, calls)) != expect:
             ok = False
             print("SELF-TEST mismatch: %r" % calls)
-    if not calls_reach_then(["\tctx.effect_handler.reach_then()"]) \
-            or calls_reach_then(["\t# ctx.effect_handler.reach_then()"]):
+    two = [("B-001", "s/b.gd", "X. Then, Y. Then, Z.")]
+    if len(violations(two, {"s/b.gd": 1})) != 1 or violations(two, {"s/b.gd": 2}):
+        ok = False
+        print("SELF-TEST mismatch: two \"Then,\" clauses")
+    if count_reach_then([strip_comment("\tctx.effect_handler.reach_then()")]) != 1 \
+            or count_reach_then([strip_comment("\t# ctx.effect_handler.reach_then()")]) != 0:
         ok = False
         print("SELF-TEST mismatch: comment handling")
     if not ok:
@@ -103,8 +114,8 @@ def main():
                 cards.extend(cards_in(f.read()))
     script_calls = {}
     for path in card_scripts():
-        rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
-        script_calls[rel] = calls_reach_then(read_lines(path))
+        # card_scripts() yields repo-relative paths already.
+        script_calls[path.replace(os.sep, "/")] = count_reach_then(read_lines(path))
     found = violations(cards, script_calls)
     for v in found:
         print(v)

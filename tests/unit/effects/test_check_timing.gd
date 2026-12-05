@@ -136,6 +136,22 @@ func test_reach_then_leaves_standby_for_the_check_timing() -> void:
 	assert_array(ran).contains_exactly(["after-then", "waiting"])
 
 
+func test_reach_then_outside_a_pass_never_resolves_standby() -> void:
+	# With no pass or ability running, a check timing would play the pool;
+	# "Then," performs rule actions only (5.20.1.1).
+	var state := States.make_state({"p0": {"zone_cards": {4: Cards.strategy(1, "ILLEGAL")}}})
+	var handler := _handler(state)
+	var ct := handler.check_timing
+	var ran: Array = []
+	ct.submit([_entry(0, Cards.battle(1, 5000, "WAITING"), func() -> void: ran.append("waiting"))])
+
+	handler.reach_then()
+
+	assert_bool(state.players[0].zone_has_cards(4)).is_false()
+	assert_array(ran).is_empty()
+	assert_bool(ct.has_pending()).is_true()
+
+
 # --- Standby pool ---
 
 func test_submit_only_queues_until_the_check_timing() -> void:

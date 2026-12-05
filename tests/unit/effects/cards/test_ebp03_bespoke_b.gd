@@ -721,6 +721,27 @@ func test_ebp03_058_then_performs_rule_actions_before_the_self_destroy() -> void
 	assert_array(discard_ids).contains_exactly(["ILLEGAL", str(card.get("id"))])
 
 
+func test_ebp03_058_with_no_zone_to_move_to_still_checks_adjacency() -> void:
+	# Zone 1 with the monster in zone 2: its only horizontal neighbour is the
+	# monster's zone, so it does not move (Q479: it cannot stay put by
+	# choosing a zone that does not exist). The "Then," clause still applies:
+	# it is next to the monster, so it destroys itself.
+	var card := Real.instance("EBP03-058")
+	var state := States.make_state({"p0": {"monster_zone": 2, "zone_cards": {0: card}}})
+	state.current_phase = CardEnums.GamePhase.END
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
+	await handler.check_timing.resolve()
+
+	var p0 := state.players[0]
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_bool(p0.zone_has_cards(0)).is_false()
+	assert_str(str(p0.discard_pile[0].get("id"))).is_equal(str(card.get("id")))
+
+
 # --- EBP03-059: Cretaceous King Ghidorah(1998) — Revenge: recover King Ghidorah monster ---
 
 
