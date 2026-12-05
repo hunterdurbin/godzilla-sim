@@ -29,15 +29,27 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
-	return owner.has_rage() and opponent.monster_zone < 8
+	# The bot pays the Rage only for an advance it wants (get_bot_choice).
+	return owner.has_rage() and _bot_wants_advance(opponent)
 
 
 func bot_wants_invasion(owner: PlayerState, opponent: PlayerState) -> bool:
 	# The end-phase trigger arms only on an invaded turn; <Dominate> is read
-	# then, after a 1-zone invasion at least. Not worth arming once the
-	# advance would carry the opponent into zone 6+.
-	return owner.has_rage() and opponent.monster_zone < 5 \
+	# then, after a 1-zone invasion at least.
+	return owner.has_rage() and _bot_wants_advance(opponent) \
 			and owner.monster_zone + 1 >= opponent.monster_zone
+
+
+func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String) -> int:
+	# Yes / No: pay the Rage only for an advance worth arming the trigger for.
+	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_001_CONFIRM"):
+		return -1
+	return 0 if _bot_wants_advance(opponent) else 1
+
+
+static func _bot_wants_advance(opponent: PlayerState) -> bool:
+	# Not worth it once the advance would carry the opponent into zone 6+.
+	return opponent.monster_zone < 5
 
 
 func phase_start_applies(ctx: EffectContext, _phase: CardEnums.GamePhase) -> bool:

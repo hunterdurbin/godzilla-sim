@@ -54,6 +54,10 @@ var tag_situational_bonuses: Dictionary = {
 	"advances_opponent": {},
 }
 
+# Per hand battle card a play makes playable through its hand-play rank
+# reduction (BotScoring._hand_unlock_count, e.g. EBP05-023 Mothra Larva).
+var hand_unlock_bonus: int = 15
+
 # Column/zone-dependent tag scoring
 var zone_dependent_bonus: int = 10
 var column_dependent_battle_base: int = 10
@@ -293,6 +297,7 @@ static func easy() -> BotConfig:
 	c.column_dependent_battle_base = int(c.column_dependent_battle_base * 0.6)
 	c.column_dependent_battle_per_card = int(c.column_dependent_battle_per_card * 0.6)
 	c.column_dependent_monster_bonus = int(c.column_dependent_monster_bonus * 0.6)
+	c.hand_unlock_bonus = int(c.hand_unlock_bonus * 0.6)
 	# Scale trigger scores
 	for i in c.trigger_score_rules.size():
 		c.trigger_score_rules[i] = [c.trigger_score_rules[i][0], int(c.trigger_score_rules[i][1] * 0.6)]
@@ -341,6 +346,7 @@ static func hard() -> BotConfig:
 	c.column_dependent_battle_base = int(c.column_dependent_battle_base * 1.3)
 	c.column_dependent_battle_per_card = int(c.column_dependent_battle_per_card * 1.3)
 	c.column_dependent_monster_bonus = int(c.column_dependent_monster_bonus * 1.3)
+	c.hand_unlock_bonus = int(c.hand_unlock_bonus * 1.3)
 	# Scale trigger scores
 	for i in c.trigger_score_rules.size():
 		c.trigger_score_rules[i] = [c.trigger_score_rules[i][0], int(c.trigger_score_rules[i][1] * 1.3)]

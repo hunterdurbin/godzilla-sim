@@ -470,6 +470,17 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 	return entries
 
 
+func get_hand_play_rank_modifier_from(player_id: int, source_card: Dictionary, card: Dictionary) -> int:
+	## The hand-play rank modifier `source_card` would give `card` once it is
+	## on top of one of the player's zones (its get_hand_play_rank_modifier,
+	## the zone term get_play_rank_breakdown sums) — the bot's look-ahead for
+	## a play that makes other hand cards cheaper (EBP05-023 Mothra Larva).
+	## The context is built for the card where it is now (e.g. the hand): a
+	## modifier that reads its own zone finds none and should return 0.
+	var effect := get_effect(source_card)
+	return effect.get_hand_play_rank_modifier(_build_context(player_id, source_card), card) if effect else 0
+
+
 
 
 func should_stack_on_play(player_id: int, card: Dictionary, zone_index: int) -> bool:

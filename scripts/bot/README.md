@@ -55,8 +55,32 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
   column bonuses); `_pick_battle_zone` places it where that is largest
   (gated on `consider_column_tags`; the proactive zone-8 blocker still wins).
 
+- `bot_prefers_zone(owner, opponent, zone_idx)` — a zone the card's effect
+  wants for a reason other than counter power (EBP05-045 Gigan: the zone
+  number is the strategy rank it locks — the highest rank the opponent can
+  play next turn that their discard pile shows, else their monster's zone). `_pick_battle_zone` takes it after a CP-bonus zone, same gate and
+  same zone-8 yield.
+- `get_bot_choice(owner, opponent, card, options, prompt)` — the answer to
+  the card's own resolving ability's `select_choice` prompt (CheckTiming's
+  active card, the bot's side only; the card matches its own prompt, since
+  any prompt shown while it resolves is asked); -1 leaves it to the keyword scorer
+  (`BotScoring._declared_choice`). EBP05-001 pays its Rage only where
+  `bot_wants_invasion` would arm it; EBP05-025 mills only with nothing
+  underneath yet and a <Step 2> card left in the deck.
+
 The `wants_empty_hand` tag (EBP05-005, -030) makes KAIJU try a hand-dump
 line (`kaiju/README.md`).
+
+Two engine hooks are read generically, with no bot hint:
+
+- `hosts_play_on_top` (EBP05-031 Baby Godzilla): while a card it hosts is
+  in the hand or deck, its zone is kept for it — `_pick_battle_zone` and
+  KAIJU's cycling dump overwrite another zone when one will do
+  (`BotZonePicker._is_zone_kept_for_hosted`).
+- `get_hand_play_rank_modifier` (EBP05-023 Mothra Larva): `_score_card`
+  adds `hand_unlock_bonus` per hand battle card the play brings within the
+  rank cost (`BotScoring._hand_unlock_count`, via
+  `EffectQueries.get_hand_play_rank_modifier_from`).
 
 ## Behavioral invariants
 
