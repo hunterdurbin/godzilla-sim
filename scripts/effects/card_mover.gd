@@ -261,6 +261,19 @@ func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 
 
 
+func shuffle_hand_into_deck(player_id: int) -> int:
+	## "Returns all cards in their hand to their deck and shuffles it"
+	## (EBP05-054): the whole hand to the main deck, then shuffle with the
+	## global RNG (as shuffle_cards_into_deck). Not a discard, so no discard
+	## watchers. One log line with the count: the hand is private. Returns
+	## the number of cards returned.
+	var cards := game_state.players[player_id].take_hand()
+	shuffle_cards_into_deck(player_id, cards)
+	h.log_message.emit(GameLog.effect_shuffled_hand_into_deck(player_id, _active_source_id(), cards.size()))
+	return cards.size()
+
+
+
 func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int = -1, pool_filter: Callable = Callable()) -> Array[Dictionary]:
 	## Ask a player to select between min_count and max_count cards from the matching pool.
 	## If max_count == -1, it defaults to min_count (exact count required).

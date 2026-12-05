@@ -603,7 +603,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.RED],
 		"traits": [],
 		"invasion_icon": 1,
-		"description": "Send the top card of your deck to your discard pile. If it is a battle card whose rank is less than or equal to the number of the zone your monster card is in, play it."
+		"description": "Send the top card of your deck to your discard pile. If it is a battle card whose rank is less than or equal to the number of the zone your monster card is in, play it.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_051.gd"
 	},
 	{
 		"id": "EBP05-052",
@@ -623,7 +624,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.RED],
 		"traits": [CardEnums.CardTrait.MINUS_ZERO],
 		"invasion_icon": 1,
-		"description": "Reveal the rank IV card in your monster deck. If it has <Step 2> or <Overlord>, draw 1 card.\n<Opponent’s Turn> At the beginning of the counter phase, if your monster card is rank III or higher, has <《MINUS ZERO》>, and has 3 or more <Rage>, <Destroy> 1 of your opponent's battle cards."
+		"description": "Reveal the rank IV card in your monster deck. If it has <Step 2> or <Overlord>, draw 1 card.\n<Opponent’s Turn> At the beginning of the counter phase, if your monster card is rank III or higher, has <《MINUS ZERO》>, and has 3 or more <Rage>, <Destroy> 1 of your opponent's battle cards.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_053.gd"
 	},
 	{
 		"id": "EBP05-054",
@@ -633,7 +635,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.RED],
 		"traits": [CardEnums.CardTrait.MINUS_ZERO],
 		"invasion_icon": 2,
-		"description": "Each player returns all cards in their hand to their deck and shuffles it. Then, your opponent draws until they have 3 cards in their hand."
+		"description": "Each player returns all cards in their hand to their deck and shuffles it. Then, your opponent draws until they have 3 cards in their hand.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_054.gd"
 	},
 	{
 		"id": "EBP05-055",
@@ -643,7 +646,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.RED],
 		"traits": [CardEnums.CardTrait.MINUS_ZERO],
 		"invasion_icon": 1,
-		"description": "<Destroy> all of your opponent's battle cards in zones numbered less than or equal to the zone your monster card is in.\n<Dominate> You may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)"
+		"description": "<Destroy> all of your opponent's battle cards in zones numbered less than or equal to the zone your monster card is in.\n<Dominate> You may play this card from your hand with its rank reduced by 2. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_055.gd"
 	},
 	{
 		"id": "EBP05-056",
@@ -653,7 +657,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.BLUE],
 		"traits": [],
 		"invasion_icon": 1,
-		"description": "Choose 1 battle card with <《Rodan》> in your zones. <Destroy> all of your opponent's battle cards in the same column as it."
+		"description": "Choose 1 battle card with <《Rodan》> in your zones. <Destroy> all of your opponent's battle cards in the same column as it.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_056.gd"
 	},
 	{
 		"id": "EBP05-057",
@@ -663,7 +668,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.BLUE],
 		"traits": [],
 		"invasion_icon": 1,
-		"description": "Choose 1 of the following:\n• Choose 1 of your opponent's zones. <Destroy> all of your opponent's rank 4 or lower battle cards in that zone and adjacent zones.\n• <Destroy> 1 of your opponent's battle cards with <《Destoroyah》>."
+		"description": "Choose 1 of the following:\n• Choose 1 of your opponent's zones. <Destroy> all of your opponent's rank 4 or lower battle cards in that zone and adjacent zones.\n• <Destroy> 1 of your opponent's battle cards with <《Destoroyah》>.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_057.gd"
 	},
 	{
 		"id": "EBP05-058",
@@ -703,7 +709,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.GREEN],
 		"traits": [CardEnums.CardTrait.FEST],
 		"invasion_icon": 1,
-		"description": "Play 1 battle card with <《King Ghidorah》> from your discard pile whose rank is less than or equal to the number of the zone your monster card is in."
+		"description": "Play 1 battle card with <《King Ghidorah》> from your discard pile whose rank is less than or equal to the number of the zone your monster card is in.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_061.gd"
 	},
 	{
 		"id": "EBP05-062",
@@ -713,7 +720,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.GREEN],
 		"traits": [CardEnums.CardTrait.MINUS_ZERO],
 		"invasion_icon": 1,
-		"description": "Halve your opponent's <Rage>, rounding up. (For example, 8 <Rage> becomes 4, and 3 becomes 2.)"
+		"description": "Halve your opponent's <Rage>, rounding up. (For example, 8 <Rage> becomes 4, and 3 becomes 2.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_062.gd"
 	},
 	{
 		"id": "EBP05-063",
@@ -723,7 +731,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.GREEN],
 		"traits": [CardEnums.CardTrait.MINUS_ZERO],
 		"invasion_icon": 1,
-		"description": "<Destroy> 1 of your opponent's lowest-rank battle cards."
+		"description": "<Destroy> 1 of your opponent's lowest-rank battle cards.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_063.gd"
 	},
 	{
 		"id": "EBP05-064",
@@ -753,7 +762,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.WHITE],
 		"traits": [CardEnums.CardTrait.MINUS_ZERO],
 		"invasion_icon": 1,
-		"description": "<Destroy> all of your opponent's battle cards in the same column as your monster card. If you <Destroy> 2 cards, increase your monster card's <Rage> by 1."
+		"description": "<Destroy> all of your opponent's battle cards in the same column as your monster card. If you <Destroy> 2 cards, increase your monster card's <Rage> by 1.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_066.gd"
 	},
 	{
 		"id": "EBP05-067",
