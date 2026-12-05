@@ -111,3 +111,48 @@ func test_putting_a_card_under_an_empty_zone_or_itself_does_nothing() -> void:
 	assert_array(s["state"].players[0].zones[1]).contains_exactly([top])
 	assert_array(await _resolve(s)).is_empty()
 	_teardown(s)
+
+
+## Crush (11.3) is an interrupt rule action (11.1.2.1): a stack moved into
+## its master's monster's zone is destroyed by the move itself, not at the
+## next check timing. Its abilities still enter standby.
+func test_a_stack_moved_into_its_monsters_zone_is_crushed_at_once() -> void:
+	var top := Probe.card("TOP")
+	var s := _setup({"zone_cards": {1: top}})
+	var p0: PlayerState = s["state"].players[0]
+	var crushed := _watch_crushes(s)
+
+	assert_bool(s["effect_handler"].enter_zone.move_stack(0, 1, MONSTER_ZONE_IDX)).is_true()
+
+	assert_bool(p0.zone_has_cards(MONSTER_ZONE_IDX)).is_false()
+	assert_array(p0.discard_pile).contains_exactly([top])
+	assert_array(crushed).contains_exactly([[0, MONSTER_ZONE_IDX, "TOP"]])
+	assert_array(await _resolve(s)).contains_exactly_in_any_order([
+			"moved:TOP:1>%d" % MONSTER_ZONE_IDX, "leave:TOP:%d" % MONSTER_ZONE_IDX])
+	_teardown(s)
+
+
+## CardMover.swap_zones with the (empty) monster's zone moves the other stack
+## into it: the same immediate Crush (11.3, 11.1.2.1).
+func test_a_stack_swapped_into_its_monsters_zone_is_crushed_at_once() -> void:
+	var top := Probe.card("TOP")
+	var s := _setup({"zone_cards": {1: top}})
+	var p0: PlayerState = s["state"].players[0]
+	var crushed := _watch_crushes(s)
+
+	s["effect_handler"].swap_zones(p0, 1, MONSTER_ZONE_IDX)
+
+	assert_bool(p0.zone_has_cards(1)).is_false()
+	assert_bool(p0.zone_has_cards(MONSTER_ZONE_IDX)).is_false()
+	assert_array(p0.discard_pile).contains_exactly([top])
+	assert_array(crushed).contains_exactly([[0, MONSTER_ZONE_IDX, "TOP"]])
+	_teardown(s)
+
+
+## Record each GameEvents.battle_card_crushed as [player, zone, card id].
+func _watch_crushes(s: Dictionary) -> Array:
+	var crushed: Array = []
+	var events: GameEvents = s["events"]
+	events.battle_card_crushed.connect(func(pid: int, zone: int, card: Dictionary) -> void:
+		crushed.append([pid, zone, card.get("id")]))
+	return crushed

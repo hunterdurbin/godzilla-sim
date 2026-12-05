@@ -175,7 +175,9 @@ moment) and the destroy submits the crushed card's leave-play, crush and
 <Revenge> abilities to standby. Callers: monster movement (per step of an
 advance or retreat), `teleport` — which crushes only its destination, e.g.
 EBP03-068 Godzilla Flies, and the counter retreat, which crushes before the
-new monster's <Enter> — and the board editor. `check_timing.resolve()` runs
+new monster's <Enter> — the battle-card Moves that can put a stack in its
+monster's zone (`EnterZone.move_stack`, `CardMover.swap_zones`), and the
+board editor. `check_timing.resolve()` runs
 the same crush as a rule action.
 
 **Play-zone legality is enforced by the play primitives** (5.11.1.1),
