@@ -1,29 +1,29 @@
-# Coverage deck: EBP03 green, for EBP03-058 Zilla (at the start of your end
-# phase it moves to a horizontally adjacent zone; "Then," (5.20.1.1) rule
-# actions run, and it destroys itself if it now sits next to your monster).
-# Monster line: the Baragon(2001) / Mothra(2001) / Thousand-Year Dragon King
-# Ghidorah line (EBP03-024 -> -025 -> -027 -> -029, green/red). Main deck:
-# the green EBP03 battle and strategy cards. Any opponent works: Zilla's
-# effect needs only an end phase of its own with Zilla in a zone.
+# Coverage deck: EBP03-058 Zilla (at the start of your end phase it moves to
+# a horizontally adjacent zone; at "Then," (5.20.1.1) rule actions run, and
+# it destroys itself if it now sits next to your monster). It is
+# cov_ebp05_green.deck with 4 Zilla in place of the 4 EBP02-058, so the
+# King Ghidorah line and its legality carry over. Any opponent works: Zilla
+# needs only an end phase of its own with Zilla in a zone.
 [monster deck]
-1 EBP03-024
-1 EBP03-025
-1 EBP03-027
-1 EBP03-029
+1 EBP02-047
+1 EBP05-020
+1 EBP05-021
+1 EBP05-019
 
 [main deck]
-4 EBP03-055
-4 EBP03-056
-4 EBP03-057
+2 EBP02-047
+4 EBP05-014
+3 EBP05-015
+3 EBP05-016
+4 EBP05-017
+2 EBP05-020
+4 EBP05-041
+4 EBP05-042
+4 EBP05-044
+4 EBP05-045
+3 EBP05-049
 4 EBP03-058
 4 EBP03-059
-3 EBP03-060
-4 EBP03-061
-4 EBP03-062
-3 EBP03-063
-4 EBP03-064
-4 EBP03-065
-2 EBP03-066
-2 EBP03-076
-2 EBP03-077
-2 EBP03-078
+2 EBP02-064
+2 EBP02-066
+1 EBP05-067
