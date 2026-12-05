@@ -24,6 +24,12 @@ byte-identical across runs — so any diff is a real behavior change.
     [--pair "deckA|deckB"]...
 ```
 
+Progress: each run writes `.godot/sim_progress/<pid>` (removed on exit);
+`tests/sim/sim_statusline.sh` turns it into a bar per running diff
+(`sim KAIJU v KAIJU ▓▓▓▓░░░░░░ 38% · pair 3/8 · games 27/40`). Wire it as
+the Claude Code status line in `.claude/settings.local.json`:
+`"statusLine": {"type": "command", "command": "<repo>/tests/sim/sim_statusline.sh", "refreshInterval": 5}`.
+
 It runs a snapshot of the working tree and a detached worktree of
 `base_ref` in parallel, each imported headless once (the base gets the
 snapshot's `bot_simulation_runner.gd`, so both run the same harness) and reports differing `[SimResult]` lines, P1 wins,

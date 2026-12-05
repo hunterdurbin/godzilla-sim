@@ -110,11 +110,24 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/simdiff.XXXXXX")"
 BASE_WT="$WORK/base"
 HEAD_WT="$WORK/head"
 
+# Progress for the Claude Code status line (tests/sim/sim_statusline.sh):
+# one key=value file per run, written atomically, removed on exit.
+PROG_DIR="$REPO/.godot/sim_progress"
+PROG="$PROG_DIR/$$"
+mkdir -p "$PROG_DIR" 2>/dev/null
+progress() { # <pair> <phase>
+	printf 'label=%s v %s\ngames=%s\npairs=%s\npair=%s\nphase=%s\nwork=%s\n' \
+		"$P1" "$P2" "$GAMES" "${#PAIRS[@]}" "$1" "$2" "$WORK" > "$PROG.tmp" 2>/dev/null \
+		&& mv -f "$PROG.tmp" "$PROG" 2>/dev/null
+}
+progress 0 import
+
 cleanup() {
 	pkill -9 -f "$BASE_WT" 2>/dev/null
 	pkill -9 -f "$HEAD_WT" 2>/dev/null
 	git -C "$REPO" worktree remove --force "$BASE_WT" 2>/dev/null
 	git -C "$REPO" worktree remove --force "$HEAD_WT" 2>/dev/null
+	rm -f "$PROG" "$PROG.tmp"
 }
 trap cleanup EXIT
 
@@ -191,6 +204,7 @@ i=0
 for pair in "${PAIRS[@]}"; do
 	i=$((i + 1))
 	d1="${pair%%|*}"; d2="${pair#*|}"
+	progress "$i" sim
 	echo "[$i] Sim diff: $BASE_REF vs working tree (snapshot) | $GAMES games, seed $SEED, $P1 ($d1) vs $P2 ($d2)"
 	run_sim "$BASE_WT" "$WORK/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 	run_sim "$HEAD_WT" "$WORK/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
@@ -219,6 +233,7 @@ for pair in "${PAIRS[@]}"; do
 			# Replay the first TRACE_MAX split games traced on both trees: the
 			# first differing [SimTrace] line (log token, ability, pile
 			# snapshot) is the cause, not just the turn it surfaced in.
+			progress "$i" trace
 			for g in $(sed -n 's/^game=//p' "$WORK/split$i.txt" | head -n "$TRACE_MAX"); do
 				run_sim "$BASE_WT" "$WORK/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 				run_sim "$HEAD_WT" "$WORK/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
