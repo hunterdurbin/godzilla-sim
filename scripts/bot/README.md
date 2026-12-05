@@ -43,7 +43,7 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
   candidate so the search weighs the effect against the cheapest cost.
 - `bot_can_fulfill_on_when_invading` / `bot_wants_invasion(owner, opponent)`
   on the invading monster — the invasion payoff: a <When Invading> ability
-  that can fire now, or one that needs this turn's invasion (EBP05-001 and EBP01-012's
+  that can fire now, or one that needs this turn's invasion (EBP05-001's
   "if this card invaded this turn"). A COUNTER bot, and a BALANCED one off
   its zone schedule, otherwise never invade before the win; with a payoff
   they invade for it (`BotInvasion.has_invasion_payoff`, config

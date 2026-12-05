@@ -16,7 +16,6 @@ const GODZILLA_001 := "EBP05-001" # rank 1: invaded this turn → Rage -1, advan
 const GODZILLA_002 := "EBP05-002" # rank 2: <When Invading> into zone 6 → search MINUS ZERO
 const KG_015 := "EBP05-015" # rank 2: MINUS ZERO cost → destroy 1 (rank <= 6)
 const MZ_INVADE_1 := "EBP05-014" # MINUS ZERO monster, invasion icon 1
-const FEST_012 := "EBP01-012" # rank 2: invaded this turn → advance opponent
 
 const ACTIONS: Array = [CardEnums.ActionType.INVADE, CardEnums.ActionType.PASS]
 
@@ -199,11 +198,3 @@ func test_001_wants_no_invasion_that_would_advance_the_opponent_to_zone_6() -> v
 		{"monster_zone": 5})
 	_assert_passes(bot._decide_main_action(ACTIONS))
 
-
-func test_counter_deck_invades_to_arm_ebp01_012() -> void:
-	# Same "if this card invaded this turn" end-phase advance, no Rage cost.
-	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
-		{"current_monster": Real.instance(FEST_012), "monster_zone": 2,
-			"hand": [Cards.battle(1, 5000, "PLAIN")]},
-		{"monster_zone": 3})
-	_assert_invades_with(bot._decide_main_action(ACTIONS), 0)
