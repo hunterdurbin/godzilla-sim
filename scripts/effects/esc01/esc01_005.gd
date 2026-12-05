@@ -19,7 +19,7 @@ func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "mill_self"]
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.has_monster_stack(3)
 
 

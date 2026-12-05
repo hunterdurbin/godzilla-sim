@@ -20,7 +20,7 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 	return 5
 
 
-func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	var has_monster_in_hand := false
 	for card in owner.hand:
 		if CardUtils.is_monster(card):

@@ -541,6 +541,18 @@ func get_card_required_play_zones(player_id: int, card_data: Dictionary) -> Arra
 	return queries.get_card_required_play_zones(player_id, card_data)
 
 
+func get_effective_field_rank(card_data: Dictionary, owner_player_id: int) -> int:
+	## An in-play battle card's rank with field rank modifiers
+	## (EffectQueries.get_effective_field_rank; EffectContext.field_rank).
+	return queries.get_effective_field_rank(card_data, owner_player_id)
+
+
+func get_reducible_rage(player_id: int, reducer_id: int) -> int:
+	## How much Rage an effect of `reducer_id` could take from the player now
+	## (EffectQueries.get_reducible_rage: prevention, Rage floor).
+	return queries.get_reducible_rage(player_id, reducer_id)
+
+
 func get_zones_in_rank_range(player_id: int, min_rank: int = -1, max_rank: int = -1) -> Array[int]:
 	return queries.get_zones_in_rank_range(player_id, min_rank, max_rank)
 
