@@ -12,6 +12,9 @@ extends RefCounted
 ##    (-1 when no effect is active, i.e. a rules-based cause)
 ##
 ## An empty/missing filter dict always passes.
+## "once_per_turn" is not evaluated here: TriggerDispatcher honours it on
+## on_rage_changed only (StandbyEntry.once_per_turn_key);
+## test_ebp05_bespoke_d.gd fails on any other method declaring it.
 
 
 ## Generic filter for delta triggers (on_rage_changed and friends).
@@ -29,6 +32,31 @@ static func passes_basic(filter: Dictionary, current_phase: CardEnums.GamePhase,
 			return false
 		if dir == "decrease" and new_value >= old_value:
 			return false
+	return true
+
+
+## "on_opponent_draw" filter. Keys: "source_card_type" ("battle" |
+## "strategy" | "monster" — the card whose effect drew), "zone" (the zone
+## number, 1–8, the watcher must be in; EBP05-046 "If this card is in zone
+## 8"). Checked when the draw happens: they are the trigger condition.
+## `watcher_zone` is the watcher's zone number (0 when not in a zone).
+static func passes_draw(filter: Dictionary, source_card: Dictionary, watcher_zone: int) -> bool:
+	if filter.is_empty():
+		return true
+	if filter.has("source_card_type"):
+		var wanted: String = filter.source_card_type
+		var is_type := false
+		match wanted:
+			"battle":
+				is_type = CardUtils.is_battle(source_card)
+			"strategy":
+				is_type = source_card.get("card_type", -1) == CardEnums.CardType.STRATEGY
+			"monster":
+				is_type = CardUtils.is_monster(source_card)
+		if not is_type:
+			return false
+	if filter.has("zone") and int(filter.zone) != watcher_zone:
+		return false
 	return true
 
 

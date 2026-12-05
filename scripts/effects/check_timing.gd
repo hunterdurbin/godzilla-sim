@@ -324,6 +324,10 @@ func _run_pass() -> void:
 		_stack_active = entry
 		_publish_stack()
 
+		# "Can only activate once per turn": playing it is the activation.
+		if not entry.once_per_turn_key.is_empty():
+			game_state.players[entry.player_id].note_ability_activated(
+					entry.once_per_turn_key, game_state.turn_number)
 		await run_effect(entry.player_id, entry.card, entry.callback)
 
 		_stack_active = null

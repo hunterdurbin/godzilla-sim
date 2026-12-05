@@ -304,7 +304,11 @@ func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
 	## one-step span, sharing a copy_key so the order prompt lists the
 	## ability once. Other watchers (EBP04-089 "place that many", the
 	## on_opponent_rage_changed ones) get one entry with the whole span
-	## (hunterdurbin/godzilla-sim-issue-tracker#29 row 2).
+	## (hunterdurbin/godzilla-sim-issue-tracker#29 row 2). A "once per
+	## turn" increase watcher (TRIGGER_FILTERS once_per_turn, EBP05-013:
+	## "If <Rage> increases by 2 or more at once, you still only send 2
+	## cards") gets one entry for the whole increase, and none once it has
+	## activated this turn.
 	var entries: Array = []
 	for card in _active_cards(player_id):
 		entries.append_array(_collect_rage_entries(player_id, card, "on_rage_changed", old_rage, new_rage))
@@ -323,6 +327,8 @@ func _collect_rage_entries(watcher_id: int, card: Dictionary, method: String, ol
 	var effect := get_effect(card)
 	var ctx := _build_context(watcher_id, card)
 	var hook := Callable(effect, method)
+	if filter.get("once_per_turn", false):
+		return _once_per_turn_entries(watcher_id, card, method, hook.bind(ctx, old_rage, new_rage))
 	if method != "on_rage_changed" or filter.get("direction", "") != "increase":
 		return [StandbyEntry.new(watcher_id, card, hook.bind(ctx, old_rage, new_rage))]
 	var entries: Array = []
@@ -332,6 +338,51 @@ func _collect_rage_entries(watcher_id: int, card: Dictionary, method: String, ol
 		entry.copy_key = copy_key
 		entries.append(entry)
 	return entries
+
+
+
+
+func _once_per_turn_entries(watcher_id: int, card: Dictionary, method: String, callback: Callable) -> Array:
+	## The standby entry of an ability that "can only activate once per
+	## turn": none once it has activated this turn; otherwise one entry
+	## whose still_applies gate drops it if another copy activates first
+	## (10.6.3.2). CheckTiming records the activation when it plays it.
+	var key := "%s:%s" % [card.get("id", ""), method]
+	var player := game_state.players[watcher_id]
+	if player.ability_activated_in_turn(key, game_state.turn_number):
+		return []
+	var entry := StandbyEntry.new(watcher_id, card, callback,
+			func() -> bool: return not player.ability_activated_in_turn(key, game_state.turn_number))
+	entry.once_per_turn_key = key
+	entry.copy_key = key
+	return [entry]
+
+
+
+
+func trigger_cards_drawn(player_id: int, count: int, source_card: Dictionary) -> void:
+	## `player_id` drew `count` cards with the effect of `source_card`
+	## (CardMover.draw_cards): the on_opponent_draw abilities on the other
+	## player's active cards (3.2.3.1) enter standby, one entry per draw.
+	## TRIGGER_FILTERS (TriggerFilters.passes_draw) are the trigger
+	## condition: checked now, not when the ability resolves.
+	var watcher_id: int = 1 - player_id
+	var watcher := game_state.players[watcher_id]
+	var entries: Array = []
+	for card in _active_cards(watcher_id):
+		if not has_trigger(card, "on_opponent_draw"):
+			continue
+		var zone_number: int = 0
+		for i in range(8):
+			if watcher.get_zone_top_card(i) == card:
+				zone_number = i + 1
+				break
+		if not TriggerFilters.passes_draw(get_trigger_filter(card, "on_opponent_draw"), source_card, zone_number):
+			continue
+		var effect := get_effect(card)
+		var ctx := _build_context(watcher_id, card)
+		entries.append(StandbyEntry.new(watcher_id, card, effect.on_opponent_draw.bind(ctx, count, source_card)))
+	check_timing.submit(entries)
 
 
 

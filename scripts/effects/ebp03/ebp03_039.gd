@@ -37,7 +37,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 
 
 func on_strategy_discarded(ctx: EffectContext, _strategy_card: Dictionary) -> void:
-	ctx.owner.draw_cards(1)
+	ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
 
 
 func get_counter_power_modifier(ctx: EffectContext) -> int:

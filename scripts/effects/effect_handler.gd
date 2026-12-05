@@ -334,6 +334,14 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 	return await destruction.discard_strategy_from_zone(player_id, zone_index, bypass_protection)
 
 
+func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
+	## "Draw N cards" by the effect now resolving (reshuffles an empty deck).
+	## The opponent's on_opponent_draw watchers enter standby, naming the
+	## active effect's card. Never prompts. Returns the cards drawn.
+	## CardMover.draw_cards.
+	return mover.draw_cards(player_id, count)
+
+
 func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:
 	return await mover.discard_hand_to(player_id, target_count)
 
@@ -472,6 +480,13 @@ func move_zone_card_under_zone(player: PlayerState, from_zone: int, to_zone: int
 
 func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array[Dictionary]:
 	return mover.return_cards_under_top_to_hand(player, zone_idx)
+
+
+func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Array[Dictionary]:
+	## "Send all cards underneath this card to your discard pile" — the top
+	## card stays; no Leave, fires nothing, never prompts, logs one discard
+	## line. Returns the cards sent. CardMover.send_cards_under_top_to_discard.
+	return mover.send_cards_under_top_to_discard(player, zone_idx)
 
 
 func get_cards_under_top(player: PlayerState, zone_idx: int) -> Array:

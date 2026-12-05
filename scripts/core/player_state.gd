@@ -34,6 +34,10 @@ var pre_burst_monster: Dictionary = {}  # Monster that was active before Burst p
 var last_invasion_card: Dictionary = {}  # Card discarded from the hand for the most recent invade action ({} when its cost was replaced, EBP03-004)
 var invasion_zones_crossed: int = 0  # Zones actually crossed during invasion this turn
 var cards_destroyed_this_turn: Array[Dictionary] = []  # Cards destroyed on this player's board this turn
+## "This ability can only activate once per turn" (EBP05-013): ability key
+## ("<card instance id>:<method>") -> the turn number it last activated in.
+## Written by CheckTiming when it plays such an ability (note_ability_activated).
+var abilities_activated: Dictionary = {}
 # Transient claim bucket: holds RAGE-MARKER instances from a rage decrease
 # until the check timing that resolves its triggers, so claiming effects
 # (e.g. EBP04-089) can pop them. Populated by the rage-decrease site, drained
@@ -346,7 +350,21 @@ func clear_strategy_zone(i: int) -> Dictionary:
 	return card
 
 
+func note_ability_activated(ability_key: String, turn_number: int) -> void:
+	## Record that a once-per-turn ability of this player's activated in
+	## `turn_number` (CheckTiming, when it plays the ability). No signal: no
+	## area changes.
+	abilities_activated[ability_key] = turn_number
+
+
 # --- Effect predicate helpers (rule-text shorthands) ---
+
+func ability_activated_in_turn(ability_key: String, turn_number: int) -> bool:
+	## Whether the once-per-turn ability `ability_key` already activated in
+	## `turn_number` (note_ability_activated).
+	return int(abilities_activated.get(ability_key, -1)) == turn_number
+
+
 
 func get_threat_level() -> int:
 	return current_monster.get("threat_level", 0) + (rage * 5000)

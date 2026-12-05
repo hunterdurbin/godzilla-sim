@@ -39,7 +39,7 @@ func on_invasion_observed(ctx: EffectContext, invading_player_id: int, _from_zon
 
 	match chosen:
 		0:
-			ctx.owner.draw_cards(1)
+			ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
 			await ctx.effect_handler.select_hand_card(
 				ctx.owner.player_id,
 				func(_card): return true,

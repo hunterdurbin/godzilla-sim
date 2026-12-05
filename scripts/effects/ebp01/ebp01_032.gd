@@ -16,4 +16,4 @@ func get_bot_tags() -> Array[String]:
 
 
 func on_enter(ctx: EffectContext) -> void:
-	ctx.owner.draw_cards(2)
+	ctx.effect_handler.draw_cards(ctx.owner.player_id, 2)
