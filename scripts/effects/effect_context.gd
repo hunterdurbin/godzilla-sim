@@ -77,8 +77,9 @@ func is_awakening(threshold: int) -> bool:
 
 
 func is_dominate() -> bool:
-	## <Dominate> (early fan translations: "Overwhelm"): active while owner's monster is in the same zone as, or
-	## ahead of, the opponent's monster card.
+	## <Dominate> (early fan translations: "Overwhelm"), 12.10.2: active while
+	## the zone number of owner's invading monster is equal to or greater than
+	## the opponent's.
 	return owner.monster_zone >= opponent.monster_zone
 
 

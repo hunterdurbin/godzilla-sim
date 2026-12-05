@@ -90,12 +90,13 @@ static func can_play_monster_on_top(player: PlayerState) -> bool:
 	## Whether any monster card may be played on top of `player`'s invading
 	## monster (5.11.2) — the Play action (normal, Burst, alternate cost),
 	## an effect play and the counter rank-up alike. False while the topmost
-	## monster card is an <Overlord>: "No monster card can be played on top
-	## of this card." (EBP05-005, EBP05-019), at any rank. So a player whose
+	## monster card is an <Overlord> (EBP05-005, EBP05-019), at any rank:
+	## <Overlord> means "you cannot play monster cards" (12.11.2), and
+	## 12.11.3 "If another monster would be stacked on top of an invading
+	## monster with Overlord, it is not stacked, and the monster that would
+	## have been stacked remains in its original area." So a player whose
 	## topmost monster card is an Overlord can never rank up, and a
 	## successful counter against them wins the game (5.15.1.2.1).
-	## UNCONFIRMED: no official ruling covers Overlord yet; this reading is
-	## the decision in hunterdurbin/godzilla-sim-issue-tracker#52 row 3.
 	return not CardUtils.is_overlord(player.current_monster)
 
 

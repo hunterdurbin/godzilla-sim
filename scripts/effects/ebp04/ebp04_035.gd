@@ -7,7 +7,7 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: 5.12.1.2 (destroy one by one: targets first, then destroy them; Q523).
 ## Interactions: None
 ## Implementation notes: None
 

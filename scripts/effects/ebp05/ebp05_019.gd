@@ -15,7 +15,7 @@ extends CardEffect
 ##   opponent has fewer. The mill comes before the play, so a milled King
 ##   Ghidorah battle card can be played. Each played card takes a different
 ##   zone (5.11.1.3).
-## Rules: <Overlord> is engine-enforced (EnterZone.can_play_monster_on_top,
+## Rules: <Overlord> (12.11) is engine-enforced (EnterZone.can_play_monster_on_top,
 ##   hunterdurbin/godzilla-sim-issue-tracker#54), not by this script.
 ## Interactions: A MINUS ZERO monster placed underneath (e.g. EBP05-005, also
 ##   an <Overlord>) does not block plays: only the topmost card counts.

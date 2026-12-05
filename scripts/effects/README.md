@@ -59,7 +59,7 @@ the CardEffect base and overrides trigger virtuals; awakening effects key off
 Which cards override a hook, with their text and rulings:
 `python3 scripts/tools/cards_with_hook.py <hook>`.
 `<Dominate>` effects gate on `ctx.is_dominate()` — active while your
-monster is in the same zone as, or ahead of, the opponent's monster.
+monster is in the same zone as, or ahead of, the opponent's monster (12.10).
 
 **Card scripts express intent; the engine enforces the rules.** A card script
 should read like its card text: "move my monster to zone 8", "play this card
