@@ -28,4 +28,4 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		true
 	)
 	if not selected.is_empty():
-		ctx.owner.draw_cards(1)
+		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)

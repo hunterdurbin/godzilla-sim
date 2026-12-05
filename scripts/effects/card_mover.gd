@@ -68,6 +68,21 @@ func _active_source_id() -> String:
 
 # --- Player choice helpers ---
 
+func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
+	## "Draw N cards" by the effect now resolving: PlayerState.draw_cards
+	## (reshuffling the discard pile into an empty deck), then the opponent's
+	## draw watchers enter standby (TriggerDispatcher.trigger_cards_drawn,
+	## naming check_timing.active_card as the drawing effect's card). Never
+	## prompts, logs nothing. Returns the drawn cards (fewer than `count` when
+	## deck and discard pile run out).
+	var drawn := game_state.players[player_id].draw_cards(count)
+	if not drawn.is_empty():
+		dispatcher.trigger_cards_drawn(player_id, drawn.size(), check_timing.active_card)
+	return drawn
+
+
+
+
 func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:
 	## Force a player to discard cards until they have target_count remaining.
 	## The player picks which cards via the input layer (UI/RPC/bot); the
@@ -943,6 +958,26 @@ func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array
 	if under.is_empty():
 		return under
 	add_cards_to_hand(player.player_id, under)
+	return under
+
+
+
+
+func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Array[Dictionary]:
+	## "Send all cards underneath this card to your discard pile"
+	## (EBP05-035): strip the cards under a zone's top card to the owner's
+	## discard pile (a token is removed from the game instead, 9.1.4.2),
+	## logged as one discard line attributed to the effect now resolving. The
+	## top card stays; no Leave, fires nothing, never prompts. Returns the
+	## cards stripped, top-of-stack first ([] when none).
+	var under: Array[Dictionary] = []
+	if zone_idx < 0 or zone_idx >= 8:
+		return under
+	under.assign(player.remove_cards_under_top(zone_idx))
+	if under.is_empty():
+		return under
+	banish_or_discard(player, under)
+	_log_effect_discard(player.player_id, under, false)
 	return under
 
 

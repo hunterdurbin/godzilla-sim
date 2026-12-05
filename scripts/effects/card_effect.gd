@@ -67,6 +67,11 @@ extends RefCounted
 ##                false = only fire when the opponent owns it (e.g. EBP04-028,
 ##                EBP04-066 raise ranks of strategies in the opponent's hand).
 ##
+##   "once_per_turn": bool — only meaningful for on_rage_changed; "this ability
+##                can only activate once per turn" (EBP05-013): one standby entry
+##                per Rage change (not one per point), none once the ability has
+##                activated this turn, and a pending copy ceases to exist when
+##                another one activates (StandbyEntry.once_per_turn_key).
 ## Empty per-method dict or missing entry = always fire (backward compatible).
 ## See EffectHandler.get_trigger_filter / _passes_trigger_filter for the dispatcher side.
 
@@ -122,6 +127,14 @@ func on_rage_changed(_ctx: EffectContext, _old_rage: int, _new_rage: int) -> voi
 func on_opponent_rage_changed(_ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
 	## Called on active cards when the opponent's rage changes.
 	## Covers "When your opponent's <Rage> is increased" triggers.
+	pass
+
+
+func on_opponent_draw(_ctx: EffectContext, _count: int, _source_card: Dictionary) -> void:
+	## Called when this card's master's opponent draws `_count` cards with a
+	## card effect (EffectHandler.draw_cards). `_source_card` is the card
+	## whose effect drew them (EBP05-046: "with a battle card effect").
+	## Rule draws (the draw phase, the end-phase draw) do not trigger it.
 	pass
 
 
@@ -328,8 +341,11 @@ func get_counter_power_modifier(_ctx: EffectContext) -> int:
 
 
 func get_total_cp_modifier(_ctx: EffectContext) -> int:
-	## Return a flat bonus to the player's total counter power (e.g., strategy effects).
-	## Called during counter phase calculation on strategy cards.
+	## Return a flat bonus to the player's total counter power ("add +N
+	## counter power to your total"). Asked of strategy cards (EBP02-017)
+	## and of the battle card on top of each zone (EBP05-022,
+	## EffectQueries.get_zone_total_cp_modifiers) — never the card's own
+	## counter power (that is get_counter_power_modifier).
 	return 0
 
 

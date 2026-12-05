@@ -232,6 +232,12 @@ func get_counter_power_modifier(player_id: int) -> int:
 
 	total += get_monster_cp_modifier(player_id)
 
+	# Battle cards' "add … counter power to your total" (EBP05-022): the
+	# total's, not the card's counter power, so it stays out of the zone
+	# breakdown (doubling, "this card's counter power", not engaging).
+	for mod in get_zone_total_cp_modifiers(player_id):
+		total += mod
+
 	# Strategy card flat CP modifiers (e.g. EBP02-017)
 	var player := game_state.players[player_id]
 	for sz_card in player.strategy_zones:
@@ -252,6 +258,24 @@ func get_monster_cp_modifier(player_id: int) -> int:
 	if monster_effect:
 		return monster_effect.get_counter_power_modifier(_build_context(player_id, player.current_monster))
 	return 0
+
+
+
+
+func get_zone_total_cp_modifiers(player_id: int) -> Array[int]:
+	## Per-zone "add +N counter power to your total" from the battle card on
+	## top of each zone (get_total_cp_modifier, EBP05-022): 8 entries, 0 for
+	## an empty zone. Added to the total even when the card does not engage
+	## — it is not the card's counter power.
+	var player := game_state.players[player_id]
+	var modifiers: Array[int] = []
+	modifiers.resize(8)
+	for i in range(8):
+		var zone_card := player.get_zone_top_card(i)
+		if zone_card.is_empty() or not has_trigger(zone_card, "get_total_cp_modifier"):
+			continue
+		modifiers[i] = get_effect(zone_card).get_total_cp_modifier(_build_context(player_id, zone_card))
+	return modifiers
 
 
 
@@ -740,6 +764,11 @@ func _counter_passive_terms(counterer_id: int, defender_id: int) -> Array:
 	if get_monster_cp_modifier(counterer_id) != 0:
 		terms.append(ModifierBreakdown.passive_term(counterer_id,
 				CardUtils.base_id(player.current_monster), GameEvents.PASSIVE_COUNTER_POWER))
+	var zone_total_mods := get_zone_total_cp_modifiers(counterer_id)
+	for i in range(8):
+		if zone_total_mods[i] != 0:
+			terms.append(ModifierBreakdown.passive_term(counterer_id,
+					CardUtils.base_id(player.get_zone_top_card(i)), GameEvents.PASSIVE_COUNTER_POWER))
 	var strategy_mods := get_strategy_cp_modifiers(counterer_id)
 	for si in range(mini(strategy_mods.size(), player.strategy_zones.size())):
 		if strategy_mods[si] != 0:

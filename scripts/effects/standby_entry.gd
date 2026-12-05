@@ -26,6 +26,12 @@ var seq: int = -1
 ## increase triggered it. The order prompt lists a key once and resolves one
 ## copy per pick. Empty = this entry is its own ability.
 var copy_key: String = ""
+## Non-empty on an ability that "can only activate once per turn"
+## (TRIGGER_FILTERS once_per_turn, EBP05-013): names the (card, ability).
+## CheckTiming records it on the master's PlayerState when it plays the entry
+## (note_ability_activated); the dispatcher's still_applies gate drops a copy
+## whose ability already activated this turn (10.6.3.2).
+var once_per_turn_key: String = ""
 
 
 func _init(p_player_id: int, p_card: Dictionary, p_callback: Callable,

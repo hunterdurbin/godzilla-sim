@@ -141,6 +141,10 @@ _Avoid_: Multiplier, running total
 Raising a monster card's <Rage> by one. Raising it by N at once is N increases, so a "whenever … <Rage> is increased" (「【怒り】が増えるたび」) ability triggers N times and each resolves separately (Q381). The Gain Rage action (8.4.1), playing a monster card (8.5.1.1) and an effect's "increase … <Rage> by N" are all increases.
 _Avoid_: Rage gain (for one event of N points)
 
+**Once per turn**:
+An automatic ability that "can only activate once per turn" (EBP05-013) activates when it is played from standby; after that, in the same turn (either player's), it does not enter standby again, and a copy already in standby ceases to exist (10.6.3.2). A Rage increase of N triggers it once, not N times.
+_Avoid_: Once per round, limited trigger
+
 ## Counter phase and ranking
 
 **Overlord**:
@@ -150,3 +154,7 @@ _Avoid_: Final form, capstone
 **Engage**:
 A battle card adding its counter power to its master's total in the counter phase. A card that "cannot engage" or "does not engage" keeps its counter power but adds none to that total (5.16.1).
 _Avoid_: Contribute, count toward
+
+**Add to your total**:
+"Add +N counter power to your total" adds to the player's total counter power, not to the card's own counter power: it is added even when the card does not engage, and a double, a "this card's counter power" check or another card reading it leaves it out (EBP05-022).
+_Avoid_: Gains counter power (for a total bonus)

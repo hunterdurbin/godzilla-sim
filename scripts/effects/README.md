@@ -106,6 +106,10 @@ Primitives for the common intents (all on EffectHandler):
 | "move your monster" | `advance_monster_to_zone`, `retreat_monster_to_zone`, `teleport_monster` |
 | "set <player>'s <Rage> to 0" (5.19.3: a decrease by the Rage now — floors and prevention apply) | `set_rage_to_zero` |
 | "for the rest of the turn, double the counter power of <battle cards>" (5.19.1: a fixed increase equal to the counter power when it resolves; later modifiers add, not double) | `double_counter_power_for_turn` |
+| "draw N cards" | `draw_cards` (the opponent's `on_opponent_draw` watchers enter standby with the drawing effect's card, EBP05-046; `check_card_mutations.py` flags `ctx.owner.draw_cards(`) |
+| "send all cards underneath this card to your discard pile" | `send_cards_under_top_to_discard` (no Leave, fires nothing) |
+| "add +N counter power to your total" (a battle card) | `get_total_cp_modifier` on the card — the total's, not the card's counter power (EffectQueries.get_zone_total_cp_modifiers) |
+| "This ability can only activate once per turn" | TRIGGER_FILTERS `"once_per_turn": true` (on_rage_changed only so far): CheckTiming records the activation (PlayerState.note_ability_activated) |
 | "… Then, …" (5.20.1.1: rule actions are performed when the effect reaches "Then,") | `reach_then()` at that point — sync, never prompts; the crush and illegal cards run, their abilities wait in standby for the check timing after the effect. `check_card_then_rule.py` holds every scripted card with "Then," in its text to it |
 
 Continuous rules a card states about itself or its board are CardEffect

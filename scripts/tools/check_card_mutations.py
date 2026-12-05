@@ -26,10 +26,11 @@ allowlist -- the tree is clean; add the missing primitive instead:
       scripts/core/player_state.gd § Mutators (read from that section, so a
       new mutator is covered automatically). A card calling set_rage skips
       the log line and the Rage triggers that gain_rage applies
-      (hunterdurbin/godzilla-sim-issue-tracker#30). draw_cards / mill_cards
-      sit outside that section and stay allowed: each is a whole-rule
-      operation with its own reshuffle, and there is no EffectHandler draw
-      primitive.
+      (hunterdurbin/godzilla-sim-issue-tracker#30). draw_cards sits outside
+      that section (the engine's rule draws call it) but is flagged in card
+      scripts too: EffectHandler.draw_cards puts the opponent's draw watchers
+      in standby (EBP05-046). mill_cards stays allowed: a whole-rule
+      operation with its own reshuffle.
 
 Engine scope (scripts/core/**, scripts/effects/*.gd) -- a ratchet with
 engine_player_state_writes_allowlist.txt. The engine changes a player's
@@ -107,6 +108,11 @@ def player_state_mutators(path=PLAYER_STATE):
         if in_section and f:
             names.append(f.group(1))
     return names
+
+
+# PlayerState methods outside § Mutators that card scripts still reach
+# through an EffectHandler primitive.
+CARD_ONLY_CALLS = ("draw_cards",)
 
 
 def mutator_call_re(names):
@@ -243,6 +249,11 @@ def self_test():
         "ctx.opponent.add_to_hand(card)",
         "ctx.owner .put_on_deck_bottom(card)",
     ]
+    card_call_re = mutator_call_re(mutators + list(CARD_ONLY_CALLS))
+    if not list(mutator_calls(["ctx.owner.draw_cards(1)"], card_call_re)):
+        failures.append("ctx.owner.draw_cards(1) (card-only call)")
+    if list(mutator_calls(["ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)"], card_call_re)):
+        failures.append("ctx.effect_handler.draw_cards(...) (the primitive)")
     call_ok = [
         "ctx.owner.draw_cards(1)",
         "ctx.opponent.mill_cards(2)",
@@ -285,7 +296,7 @@ def self_test():
 
 def card_main():
     violations = []
-    call_re = mutator_call_re(player_state_mutators())
+    call_re = mutator_call_re(player_state_mutators() + list(CARD_ONLY_CALLS))
     for path in gd_ratchet.card_scripts():
         lines = gd_ratchet.read_lines(path)
         for lineno, label, code in zone_violations(lines):

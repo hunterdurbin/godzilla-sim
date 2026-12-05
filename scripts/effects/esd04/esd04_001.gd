@@ -39,4 +39,4 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if card.is_empty():
 		return
 	ctx.effect_handler.put_card_on_bottom_of_deck(ctx.owner.player_id, card)
-	ctx.owner.draw_cards(1)
+	ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)

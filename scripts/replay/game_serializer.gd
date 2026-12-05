@@ -75,6 +75,7 @@ static func serialize_player_state(ps: PlayerState, effect_handler: EffectHandle
 		"invasion_zones_crossed": ps.invasion_zones_crossed,
 		"last_invasion_card": card_to_id(ps.last_invasion_card),
 		"cards_destroyed_this_turn": cards_to_ids(ps.cards_destroyed_this_turn),
+		"abilities_activated": ps.abilities_activated.duplicate(),
 	}
 	# Rule 5.19.1 counter-power increases (ValueChange) are per-copy state on
 	# the zone cards' dicts; ids alone would drop them.
@@ -138,6 +139,10 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 	ps.monster_stack = Array(ids_to_cards(data.get("monster_stack", [])), TYPE_DICTIONARY, "", null)
 	ps.last_invasion_card = id_to_card(str(data.get("last_invasion_card", "")))
 	ps.cards_destroyed_this_turn = Array(ids_to_cards(data.get("cards_destroyed_this_turn", [])), TYPE_DICTIONARY, "", null)
+	# JSON round trips turn ints into floats; ability_activated_in_turn compares ints.
+	var activated: Dictionary = data.get("abilities_activated", {})
+	for ability_key in activated:
+		ps.note_ability_activated(str(ability_key), int(activated[ability_key]))
 
 	# Zones: array of 8 zone stacks
 	var zone_ids: Array = data.get("zones", [])
