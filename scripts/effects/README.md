@@ -103,6 +103,7 @@ Primitives for the common intents (all on EffectHandler):
 | "place a card from your strategy zone under <card>" | `move_strategy_card_under_zone` |
 | "you have N strategy zones" | `ensure_strategy_zone_count` |
 | "move your monster" | `advance_monster_to_zone`, `retreat_monster_to_zone`, `teleport_monster` |
+| "… Then, …" (5.20.1.1: rule actions are performed when the effect reaches "Then,") | `reach_then()` at that point — sync, never prompts; the crush and illegal cards run, their abilities wait in standby for the check timing after the effect. `check_card_then_rule.py` holds every scripted card with "Then," in its text to it |
 
 Continuous rules a card states about itself or its board are CardEffect
 query virtuals the engine asks, never checks in the acting card:
@@ -177,6 +178,14 @@ advance or retreat), `teleport` — which crushes only its destination, e.g.
 EBP03-068 Godzilla Flies, and the counter retreat, which crushes before the
 new monster's <Enter> — and the board editor. `check_timing.resolve()` runs
 the same crush as a rule action.
+
+**"Then," is the one mid-effect rule-action point** (5.20.1.1). A card
+script calls `reach_then()` where its text says "Then,": CheckTiming's
+`perform_rule_actions` runs once there, the same step a check timing starts
+with (10.4.3.1). In practice only illegal cards (11.4) can be waiting at that
+point — crush is an interrupt the monster moves already perform, Overload happens at
+placement (ADR 0001) and the reshuffle happens inside a draw — but the card
+does not need to know which. Nothing in standby resolves at "Then,".
 
 **Play-zone legality is enforced by the play primitives** (5.11.1.1),
 through `EnterZone` — the one owner of rule legality (`EnterZone.rule_legal_zones`).

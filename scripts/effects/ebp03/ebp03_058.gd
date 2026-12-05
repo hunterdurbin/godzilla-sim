@@ -7,7 +7,7 @@ extends CardEffect
 # Tested: Yes
 # Known issues: None
 # Edge cases: Occupied destination zone is overloaded (not destroyed)
-# Rules: None
+# Rules: 5.20.1.1 "Then," performs rule actions before the adjacency check
 # Interactions: None
 # Implementation notes: None
 
@@ -55,6 +55,9 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		return
 
 	ctx.effect_handler.move_zone_stack(ctx.owner, zone_idx, dest)
+
+	# "Then," (5.20.1.1): rule actions before the adjacency check.
+	ctx.effect_handler.reach_then()
 
 	# Check if now adjacent to own monster
 	if monster_idx in get_adjacent_zones(dest):
