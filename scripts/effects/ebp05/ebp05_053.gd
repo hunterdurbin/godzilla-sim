@@ -12,8 +12,9 @@ extends CardEffect
 ## Edge cases: No rank IV card left in the monster deck (already played) →
 ##   nothing is revealed and nothing is drawn. <Step 2> is the printed
 ##   invasion icon (GLOSSARY: a printed value, not effect text). The counter
-##   phase condition is checked when the ability resolves; the destroy is
-##   mandatory (not "up to").
+##   phase condition is checked when the ability resolves, not gated at
+##   collection (scripts/effects/README.md § Conditional phase-start
+##   triggers); the destroy is mandatory (not "up to").
 ## Rules: <Overlord> (12.11). Effect draws go through EffectHandler.draw_cards.
 ## Interactions: EBP05-005 / EBP05-019 (<Overlord> rank IV MINUS ZERO).
 ## Implementation notes: No official EBP05 rulings yet.
@@ -30,10 +31,6 @@ func get_bot_tags() -> Array[String]:
 
 func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.ONE_SHOT, CardEnums.EffectCategory.ACTIVATED]
-
-
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
-	return _draws_for(_rank_iv(owner))
 
 
 func on_enter(ctx: EffectContext) -> void:

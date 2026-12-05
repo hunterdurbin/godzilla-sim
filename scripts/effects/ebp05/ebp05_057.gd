@@ -32,6 +32,12 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 	return MAX_RANK
 
 
+func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState) -> bool:
+	return opponent.has_battle_card_matching(func(card: Dictionary) -> bool:
+		return int(card.get("rank", 0)) <= MAX_RANK \
+			or CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH))
+
+
 func on_enter(ctx: EffectContext) -> void:
 	var handler := ctx.effect_handler
 	var options: Array[String] = [tr("STR_EFF_EBP05_057_ZONE"), tr("STR_EFF_EBP05_057_DESTOROYAH")]

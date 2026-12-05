@@ -26,6 +26,13 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.ONE_SHOT]
 
 
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState) -> bool:
+	for opp_zi in get_opponent_column_zones(owner.monster_zone - 1):
+		if opponent.zone_has_cards(opp_zi):
+			return true
+	return false
+
+
 func on_enter(ctx: EffectContext) -> void:
 	var targets := ctx.get_opponent_column_zones_with_cards(ctx.owner.monster_zone - 1)
 	if targets.is_empty():

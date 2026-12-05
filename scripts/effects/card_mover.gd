@@ -267,10 +267,8 @@ func shuffle_hand_into_deck(player_id: int) -> int:
 	## global RNG (as shuffle_cards_into_deck). Not a discard, so no discard
 	## watchers. One log line with the count: the hand is private. Returns
 	## the number of cards returned.
-	var player := game_state.players[player_id]
-	var cards := player.take_hand()
-	player.put_cards_on_deck_bottom(cards)
-	player.shuffle_deck()
+	var cards := game_state.players[player_id].take_hand()
+	shuffle_cards_into_deck(player_id, cards)
 	h.log_message.emit(GameLog.effect_shuffled_hand_into_deck(player_id, _active_source_id(), cards.size()))
 	return cards.size()
 
