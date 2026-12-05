@@ -385,6 +385,7 @@ const TRIGGERS: Dictionary = {
 	"res://scripts/effects/ebp05/ebp05_055.gd": ["on_enter","get_play_rank_modifier_for_card","get_effect_categories"],
 	"res://scripts/effects/ebp05/ebp05_056.gd": ["on_enter","get_effect_categories"],
 	"res://scripts/effects/ebp05/ebp05_057.gd": ["on_enter","get_effect_categories"],
+	"res://scripts/effects/ebp05/ebp05_058.gd": ["on_phase_start","get_effect_categories","on_strategy_area_left"],
 	"res://scripts/effects/ebp05/ebp05_061.gd": ["on_enter","get_effect_categories"],
 	"res://scripts/effects/ebp05/ebp05_062.gd": ["on_enter","get_effect_categories"],
 	"res://scripts/effects/ebp05/ebp05_063.gd": ["on_enter","get_effect_categories"],

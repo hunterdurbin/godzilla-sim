@@ -25,6 +25,12 @@ var discard_pile: Array[Dictionary] = []
 var zones: Array = []  # 8 entries, each an Array of Dictionaries (card stack, index 0 = top)
 var strategy_zones: Array = []  # Up to 2 entries, each {} or a strategy card dict
 var strategy_zone_stacks: Array = []  # Parallel to strategy_zones: cards stacked under each strategy (e.g. EBP04-089)
+## Battle-card stacks placed under a strategy card (GLOSSARY: Place under a
+## strategy card, EBP05-058): strategy card instance id -> Array of stacks,
+## each an Array of card dicts, top first. Keyed by the strategy card, not
+## its strategy zone, so the stacks stay under it after it leaves the
+## strategy area, until its ability plays them. Public to both players.
+var stacks_under_strategy: Dictionary = {}
 var has_invaded_this_turn: bool = false
 var has_played_monster_this_turn: bool = false
 var strategy_zone_turn_placed: Array[int] = [0, 0]  # Turn number when each was placed
@@ -361,6 +367,28 @@ func clear_strategy_zone(i: int) -> Dictionary:
 	return card
 
 
+func place_stack_under_strategy(strategy_id: String, stack: Array) -> void:
+	## Put a battle-card stack (top first) under the strategy card
+	## `strategy_id`, keeping it stacked.
+	if stack.is_empty():
+		return
+	if not stacks_under_strategy.has(strategy_id):
+		stacks_under_strategy[strategy_id] = []
+	stacks_under_strategy[strategy_id].append(stack.duplicate())
+	strategy_zones_changed.emit()
+
+
+func take_stacks_under_strategy(strategy_id: String) -> Array:
+	## Take every stack placed under the strategy card `strategy_id` and
+	## return them (each top first). Emits nothing when there are none.
+	if not stacks_under_strategy.has(strategy_id):
+		return []
+	var stacks: Array = stacks_under_strategy[strategy_id]
+	stacks_under_strategy.erase(strategy_id)
+	strategy_zones_changed.emit()
+	return stacks
+
+
 func note_ability_activated(ability_key: String, turn_number: int) -> void:
 	## Record that a once-per-turn ability of this player's activated in
 	## `turn_number` (CheckTiming, when it plays the ability). No signal: no
@@ -375,6 +403,18 @@ func ability_activated_in_turn(ability_key: String, turn_number: int) -> bool:
 	## `turn_number` (note_ability_activated).
 	return int(abilities_activated.get(ability_key, -1)) == turn_number
 
+
+
+func get_stacks_under_strategy(strategy_id: String) -> Array:
+	## The stacks placed under the strategy card `strategy_id` ([] if none).
+	return stacks_under_strategy.get(strategy_id, [])
+
+
+func count_cards_under_strategy(strategy_id: String) -> int:
+	var n: int = 0
+	for stack: Array in get_stacks_under_strategy(strategy_id):
+		n += stack.size()
+	return n
 
 
 func get_threat_level() -> int:

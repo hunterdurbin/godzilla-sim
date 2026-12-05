@@ -766,6 +766,7 @@ STR_LOG_EFFECT_RAGE_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: {RAGE_ICON} +{AMOUNT} (no
 STR_LOG_EFFECT_DESTROYED_FMT,{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b] Zone {ZONE} {DESTROYED_CARD},{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b] エリア{ZONE} {DESTROYED_CARD}
 STR_LOG_EFFECT_RETURNED_TO_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: returned {RETURNED_CARD} to hand,[b]{PLAYER}[/b] {SOURCE_CARD}: {RETURNED_CARD}を手札に戻す
 STR_LOG_EFFECT_PLACED_UNDER_MONSTER_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: placed {CARDS} under the monster card,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を怪獣カードの下に置く
+STR_LOG_EFFECT_PLACED_UNDER_STRATEGY_FMT,"[b]{PLAYER}[/b] {SOURCE_CARD}: placed {CARDS} under {STRATEGY}, keeping them stacked","[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を重ねたまま{STRATEGY}の下に置く"
 STR_LOG_EFFECT_ADDED_TO_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: added {CARD} to hand,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARD}を手札に加える
 STR_LOG_EFFECT_DISCARDED_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: sent {CARDS} to the discard pile,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を捨て札に置く
 STR_LOG_EFFECT_DISCARDED_FROM_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: discarded {CARDS} from hand,[b]{PLAYER}[/b] {SOURCE_CARD}: 手札から{CARDS}を捨てる
@@ -854,6 +855,7 @@ STR_EFF_PLAY_FROM_DISCARD_ZONE_FMT,Choose a zone to play %s from discard:,%sを�
 STR_EFF_PLACE_DISCARD_FMT,Play %s from discard to a zone (or skip):,%sを捨て札からエリアに置く (またはスキップ):
 STR_EFF_TOKEN_ZONE_FMT,Choose a zone for a token (%d remaining):,トークンを置くエリアを選ぶ (残り%d):
 STR_EFF_PLAY_ZONES_FMT,Play %s — choose a zone:,%sを置く — エリアを選ぶ:
+STR_EFF_PLAY_STACK_PICK,Choose the next stack to play,次に出現させるカードを選ぶ
 STR_EFF_AVAILABLE_ZONES_FMT,(available: %s),（空き: %s）
 STR_EFF_SEARCH_EVOLVE_FMT,Search for a rank %d or lower battle card to evolve into:,進化先の等級%d以下の交戦カードを探す:
 STR_EFF_SEARCH_DECK_OR_SKIP,Search your deck for a card to add to your hand (or skip):,山札からカードを探して手札に加える (またはスキップ):

@@ -215,6 +215,15 @@ func on_strategy_discarded(_ctx: EffectContext, _strategy_card: Dictionary) -> v
 	pass
 
 
+func on_strategy_area_left(_ctx: EffectContext) -> void:
+	## Called on a strategy card itself when it leaves the strategy card area
+	## for any reason — discarded at the start phase (7.2.3), destroyed,
+	## intercepted (EBP02-012) or put under a battle card — "When this card
+	## leaves the strategy card area" (EBP05-058). It resolves after the card
+	## changed areas (10.6.7).
+	pass
+
+
 func on_invasion_observed(_ctx: EffectContext, _invading_player_id: int, _from_zone: int, _to_zone: int) -> void:
 	## Called on ALL active cards for BOTH players when a monster invades.
 	## Covers battle card reactions to invasion events (not the monster's own on_when_invading).

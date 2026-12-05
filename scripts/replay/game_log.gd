@@ -173,6 +173,16 @@ static func effect_placed_under_monster(player_id: int, effect_source_id: String
 	return {"type": "effect_placed_under_monster", "player_id": player_id, "source_id": effect_source_id, "card_ids": card_ids}
 
 
+static func effect_placed_under_strategy(player_id: int, effect_source_id: String, strategy_id: String, cards: Array[Dictionary]) -> Dictionary:
+	## Battle-card stacks placed under a strategy card (EBP05-058): the top
+	## card of each stack.
+	var card_ids: Array[String] = []
+	for card in cards:
+		card_ids.append(card.get("id", ""))
+	return {"type": "effect_placed_under_strategy", "player_id": player_id, "source_id": effect_source_id,
+		"strategy_id": strategy_id, "card_ids": card_ids}
+
+
 static func effect_added_cards_to_hand(player_id: int, effect_source_id: String, cards: Array[Dictionary]) -> Dictionary:
 	var card_ids: Array[String] = []
 	for card in cards:
@@ -508,6 +518,15 @@ static func render(token: Dictionary) -> String:
 				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
 				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
 				.replace("{CARDS}", ", ".join(placed_links))
+		"effect_placed_under_strategy":
+			var stack_links: Array[String] = []
+			for top_id in token.get("card_ids", []):
+				stack_links.append(card_link(str(top_id)))
+			return TranslationServer.translate("STR_LOG_EFFECT_PLACED_UNDER_STRATEGY_FMT") \
+				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
+				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
+				.replace("{STRATEGY}", card_link(token.get("strategy_id", ""))) \
+				.replace("{CARDS}", ", ".join(stack_links))
 		"effect_added_cards_to_hand":
 			var added_ids: Array = token.get("card_ids", [])
 			var added_links: Array[String] = []

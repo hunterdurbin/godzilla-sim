@@ -1855,6 +1855,10 @@ func _on_strategy_slot_clicked(strategy_idx: int, pid: int) -> void:
 	var cards: Array[Dictionary] = [card_data]
 	for c in stack:
 		cards.append(c)
+	# Battle-card stacks placed under it (EBP05-058), each top first.
+	for held: Array in player.get_stacks_under_strategy(str(card_data.get("id", ""))):
+		for c: Dictionary in held:
+			cards.append(c)
 	zone_stack_view_overlay.show_cards(cards, _stack_view_header(
 		"STR_GB_STRATEGY_HEADER_FMT", "STR_GB_STRATEGY_HEADER_UNDER_FMT", strategy_idx + 1, cards.size()))
 

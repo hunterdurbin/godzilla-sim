@@ -804,6 +804,22 @@ func _collect_strategy_discarded_entries(player_id: int, strategy_card: Dictiona
 
 
 
+func trigger_strategy_area_left(player_id: int, strategy_card: Dictionary) -> void:
+	## The strategy card left the strategy card area (any way: discarded,
+	## intercepted, put under a battle card): its own on_strategy_area_left
+	## enters standby (10.6.7: it resolves though the card changed areas).
+	check_timing.submit(_collect_strategy_area_left_entries(player_id, strategy_card))
+
+
+func _collect_strategy_area_left_entries(player_id: int, strategy_card: Dictionary) -> Array:
+	var entries: Array = []
+	if has_trigger(strategy_card, "on_strategy_area_left"):
+		var effect := get_effect(strategy_card)
+		entries.append(StandbyEntry.new(player_id, strategy_card,
+				effect.on_strategy_area_left.bind(_build_context(player_id, strategy_card))))
+	return entries
+
+
 func trigger_strategy_discarded(player_id: int, strategy_card: Dictionary) -> void:
 	## Trigger on the discarded card itself + ALL active cards when a strategy
 	## is sent from strategy zone to discard. Collects all applicable effects

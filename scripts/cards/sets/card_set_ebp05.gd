@@ -679,7 +679,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.BLUE],
 		"traits": [],
 		"invasion_icon": 1,
-		"description": "<Your Turn> At the beginning of the end phase, place all rank 4 or lower battle cards in your zones underneath this card, keeping them stacked.\nWhen this card leaves the strategy card area, play each battle card underneath it, keeping them stacked. (Evolved cards and the like move while stacked. You choose the zones they are played in.)"
+		"description": "<Your Turn> At the beginning of the end phase, place all rank 4 or lower battle cards in your zones underneath this card, keeping them stacked.\nWhen this card leaves the strategy card area, play each battle card underneath it, keeping them stacked. (Evolved cards and the like move while stacked. You choose the zones they are played in.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_058.gd"
 	},
 	{
 		"id": "EBP05-059",

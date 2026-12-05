@@ -920,8 +920,9 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 	## "Place a card from your strategy zone under <battle card>": move the
 	## strategy card to the bottom of zone_idx's stack. This is a move, not a
 	## discard, so strategy-discarded triggers and the discard interceptor do
-	## not apply. Cards that were stacked under the strategy (RAGE markers)
-	## are dropped, as discard_strategy_from_zone does. Returns false (nothing
+	## not apply; the card's own on_strategy_area_left enters standby. Cards
+	## that were stacked under the strategy (RAGE markers) are dropped, as
+	## discard_strategy_from_zone does. Returns false (nothing
 	## moves) when the strategy zone or the target zone is empty.
 	if strat_idx < 0 or strat_idx >= player.strategy_zones.size():
 		return false
@@ -930,6 +931,7 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 		return false
 	player.clear_strategy_zone(strat_idx)
 	place_card_under_zone(player, card, zone_idx)
+	dispatcher.trigger_strategy_area_left(player.player_id, card)
 	return true
 
 
@@ -1024,6 +1026,69 @@ func place_card_under_strategy_zone(player: PlayerState, card: Dictionary, strat
 	player.add_card_under_strategy(strat_idx, card)
 
 
+
+
+func place_battle_cards_under_strategy(player_id: int, zone_indices: Array[int], strategy_card: Dictionary) -> int:
+	## "Place <battle cards in your zones> underneath this card, keeping them
+	## stacked" (EBP05-058): each listed zone's whole stack goes under
+	## `strategy_card` (LeaveZone.place_under_strategy) — neither a Move nor
+	## a Leave, so it fires nothing; tokens go too. Never prompts. Emits
+	## h.log_message once (GameLog.effect_placed_under_strategy, attributed to
+	## the resolving ability). Returns the number of stacks placed.
+	var placed: Array[Dictionary] = []
+	for zone_idx in zone_indices:
+		var stack: Array = leave_zone.place_under_strategy(player_id, zone_idx, strategy_card)
+		if not stack.is_empty():
+			placed.append(stack[0])
+	if not placed.is_empty():
+		h.log_message.emit(GameLog.effect_placed_under_strategy(player_id, _active_source_id(),
+				str(strategy_card.get("id", "")), placed))
+	return placed.size()
+
+
+func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> int:
+	## "Play each battle card underneath it, keeping them stacked. (You choose
+	## the zones they are played in.)" (EBP05-058,
+	## hunterdurbin/godzilla-sim-issue-tracker#65 row 4): take every stack
+	## placed under `strategy_card` and play each, still stacked
+	## (EnterZone.enter_stack): no rank or required-zone restriction, the top
+	## card's <Enter> fires. The owner picks which stack goes next
+	## (select_from_cards over the top cards, when more than one is left) and
+	## its zone (select_zone), each stack into a different zone if possible
+	## (5.11.1.3). A stack with no zone it may enter (the monster's zone, an
+	## opponent's lock — Q270) goes to the discard pile, tokens removed from
+	## the game (9.1.4.2). Prompts; returns the number of stacks played.
+	var pid := player_id
+	var player := game_state.players[pid]
+	var remaining: Array = player.take_stacks_under_strategy(str(strategy_card.get("id", "")))
+	var used_zones: Array[int] = []
+	var played: int = 0
+	while not remaining.is_empty():
+		var stack: Array = remaining[0]
+		if remaining.size() > 1:
+			var tops: Array[Dictionary] = []
+			for s: Array in remaining:
+				tops.append(s[0])
+			var picked: Dictionary = await select_from_cards(pid, tops, tops,
+					tr("STR_EFF_PLAY_STACK_PICK"), false)
+			for s: Array in remaining:
+				if not picked.is_empty() and s[0].get("id", "") == picked.get("id", ""):
+					stack = s
+					break
+		remaining.erase(stack)
+		var top: Dictionary = stack[0]
+		var candidates: Array[int] = []
+		if _open_zones(pid, top, [], used_zones).is_empty():
+			used_zones.clear()  # "if possible" (5.11.1.3): every zone is taken
+		var enter_at := func(z: int) -> bool: return enter_zone.enter_stack(pid, stack, z)
+		var zone_idx: int = await _prompt_zone_and_enter(pid, top, candidates, used_zones,
+				tr("STR_EFF_PLAY_ZONES_FMT") % top.get("name", "card"), false, enter_at)
+		if zone_idx < 0:
+			banish_or_discard(player, stack)
+			continue
+		used_zones.append(zone_idx)
+		played += 1
+	return played
 
 
 func get_cards_under_strategy_top(player: PlayerState, strat_idx: int) -> Array:
