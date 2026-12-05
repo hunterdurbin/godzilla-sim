@@ -1,0 +1,209 @@
+extends GdUnitTestSuite
+
+## The invasion payoff (hunterdurbin/godzilla-sim-issue-tracker#61): a
+## COUNTER or BALANCED HARD bot, which otherwise invades only on its zone
+## schedule, invades whenever the invasion itself fires the invading
+## monster's ability — a <When Invading> ability it can fulfil
+## (CardEffect.bot_can_fulfill_on_when_invading) or an "if this card invaded
+## this turn" one (CardEffect.bot_wants_invasion). Each test drives
+## BotPlayer._decide_main_action on a scripted main-phase board.
+
+const States := preload("res://tests/fixtures/states.gd")
+const Cards := preload("res://tests/fixtures/cards.gd")
+const Real := preload("res://tests/fixtures/real_cards.gd")
+
+const GODZILLA_001 := "EBP05-001" # rank 1: invaded this turn → Rage -1, advance opponent
+const GODZILLA_002 := "EBP05-002" # rank 2: <When Invading> into zone 6 → search MINUS ZERO
+const KG_015 := "EBP05-015" # rank 2: MINUS ZERO cost → destroy 1 (rank <= 6)
+const MZ_INVADE_1 := "EBP05-014" # MINUS ZERO monster, invasion icon 1
+const FEST_012 := "EBP01-012" # rank 2: invaded this turn → advance opponent
+
+const ACTIONS: Array = [CardEnums.ActionType.INVADE, CardEnums.ActionType.PASS]
+
+
+## Bot is player 1; player 0 is the opponent. The bot's zone-1 wall keeps
+## it ahead on counter power, so the CP-defense gate stays out of the way.
+func _make_bot(playstyle: BotPlayer.Playstyle, bot_opts: Dictionary,
+		opponent_opts: Dictionary = {}) -> BotPlayer:
+	var bot := BotPlayer.new()
+	bot.config = BotConfig.hard()
+	if not bot_opts.has("zone_cards"):
+		bot_opts["zone_cards"] = {7: Cards.battle(1, 30000, "WALL")}
+	bot.game_state = States.make_state({"current_player_id": 1, "p0": opponent_opts, "p1": bot_opts})
+	var session := States.make_session(bot.game_state)
+	bot.rules_engine = session["rules"]
+	bot.effect_handler = session["effect_handler"]
+	bot.action_handler = session["action_handler"]
+	bot.playstyle = playstyle
+	return bot
+
+
+func _assert_invades_with(action: Array, hand_index: int) -> void:
+	assert_int(action[0]).is_equal(CardEnums.ActionType.INVADE)
+	assert_int(action[1].get("hand_index", -1)).is_equal(hand_index)
+
+
+func _assert_passes(action: Array) -> void:
+	assert_int(action[0]).is_equal(CardEnums.ActionType.PASS)
+
+
+func _main_deck() -> Array:
+	return [Cards.battle(1, 1000, "D1"), Cards.battle(1, 1000, "D2")]
+
+
+# --- <When Invading> payoff -----------------------------------------------------
+
+
+func test_counter_deck_invades_to_fire_015_with_the_minus_zero_cost() -> void:
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
+			"hand": [Cards.battle(1, 5000, "TWO", [], 2), Real.instance(MZ_INVADE_1)]},
+		{"monster_zone": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
+	# The preferred cost wins over the bigger icon: only it fires the destroy.
+	_assert_invades_with(bot._decide_main_action(ACTIONS), 1)
+
+
+func test_counter_deck_holds_when_015_cannot_fire() -> void:
+	# No MINUS ZERO card to pay with: the invasion buys nothing.
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
+			"hand": [Cards.battle(1, 5000, "PLAIN")]},
+		{"monster_zone": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_counter_deck_without_an_invasion_ability_still_holds() -> void:
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"monster_zone": 2, "hand": [Cards.battle(1, 5000, "PLAIN")]},
+		{"monster_zone": 2})
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_002_payoff_needs_a_step_into_zone_6() -> void:
+	var far := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_002), "monster_zone": 2,
+			"hand": [Cards.battle(1, 5000, "PLAIN")], "main_deck": _main_deck()},
+		{"monster_zone": 2})
+	_assert_passes(far._decide_main_action(ACTIONS))
+
+	var near := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_002), "monster_zone": 5,
+			"hand": [Cards.battle(1, 5000, "PLAIN")], "main_deck": _main_deck()},
+		{"monster_zone": 2})
+	_assert_invades_with(near._decide_main_action(ACTIONS), 0)
+
+
+func test_002_at_zone_4_needs_an_invade_2_card() -> void:
+	var one_step := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_002), "monster_zone": 4,
+			"hand": [Cards.battle(1, 5000, "PLAIN")], "main_deck": _main_deck()},
+		{"monster_zone": 2})
+	_assert_passes(one_step._decide_main_action(ACTIONS))
+
+	var two_step := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_002), "monster_zone": 4,
+			"hand": [Cards.battle(1, 5000, "PLAIN"), Cards.battle(1, 5000, "TWO", [], 2)],
+			"main_deck": _main_deck()},
+		{"monster_zone": 2})
+	_assert_invades_with(two_step._decide_main_action(ACTIONS), 1)
+
+
+func test_balanced_deck_invades_for_the_payoff_below_its_zone_4_gate() -> void:
+	var bot := _make_bot(BotPlayer.Playstyle.BALANCED,
+		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
+			"hand": [Real.instance(MZ_INVADE_1)]},
+		{"monster_zone": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
+	_assert_invades_with(bot._decide_main_action(ACTIONS), 0)
+
+
+func test_payoff_invade_still_yields_to_cp_defense() -> void:
+	# Behind on counter power (no wall vs a raged opponent): cards first.
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
+			"hand": [Real.instance(MZ_INVADE_1)], "zone_cards": {}},
+		{"monster_zone": 2, "rage": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_payoff_invade_falls_back_to_invade_1_under_the_rage_guard() -> void:
+	# Zone 5 with no monsters in hand: the invade 2 card (5 → 7) is refused,
+	# the invade 1 card still steps into zone 6.
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_002), "monster_zone": 5,
+			"hand": [Cards.battle(1, 5000, "TWO", [], 2), Cards.battle(1, 5000, "ONE")],
+			"main_deck": _main_deck()},
+		{"monster_zone": 2})
+	_assert_invades_with(bot._decide_main_action(ACTIONS), 1)
+
+
+func test_base_strategy_in_play_holds_the_payoff_invade() -> void:
+	var base := Cards.strategy(1, "BASE")
+	base["is_base"] = true
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
+			"hand": [Real.instance(MZ_INVADE_1)], "strategy_zones": [base]},
+		{"monster_zone": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_balanced_deck_that_may_not_invade_holds_the_payoff_invade() -> void:
+	var bot := _make_bot(BotPlayer.Playstyle.BALANCED,
+		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
+			"hand": [Real.instance(MZ_INVADE_1)]},
+		{"monster_zone": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
+	bot.config.balanced_can_invade = false
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_easy_bot_never_invades_for_a_payoff() -> void:
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
+			"hand": [Real.instance(MZ_INVADE_1)]},
+		{"monster_zone": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
+	bot.config = BotConfig.easy()
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+# --- "If this card invaded this turn" payoff ------------------------------------
+
+
+func test_counter_deck_invades_to_arm_001() -> void:
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_001), "monster_zone": 2, "rage": 1,
+			"hand": [Cards.battle(1, 5000, "PLAIN")]},
+		{"monster_zone": 2})
+	_assert_invades_with(bot._decide_main_action(ACTIONS), 0)
+
+
+func test_001_wants_no_invasion_without_rage_to_pay() -> void:
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_001), "monster_zone": 2,
+			"hand": [Cards.battle(1, 5000, "PLAIN")]},
+		{"monster_zone": 2})
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_001_wants_no_invasion_when_dominate_stays_off() -> void:
+	# Two zones behind: a 1-step invasion leaves the opponent ahead.
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_001), "monster_zone": 1, "rage": 1,
+			"hand": [Cards.battle(1, 5000, "PLAIN")]},
+		{"monster_zone": 3})
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_001_wants_no_invasion_that_would_advance_the_opponent_to_zone_6() -> void:
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(GODZILLA_001), "monster_zone": 5, "rage": 1,
+			"hand": [Cards.battle(1, 5000, "PLAIN")]},
+		{"monster_zone": 5})
+	_assert_passes(bot._decide_main_action(ACTIONS))
+
+
+func test_counter_deck_invades_to_arm_ebp01_012() -> void:
+	# Same "if this card invaded this turn" end-phase advance, no Rage cost.
+	var bot := _make_bot(BotPlayer.Playstyle.COUNTER,
+		{"current_monster": Real.instance(FEST_012), "monster_zone": 2,
+			"hand": [Cards.battle(1, 5000, "PLAIN")]},
+		{"monster_zone": 3})
+	_assert_invades_with(bot._decide_main_action(ACTIONS), 0)

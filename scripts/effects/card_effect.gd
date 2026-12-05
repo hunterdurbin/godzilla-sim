@@ -681,6 +681,15 @@ func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cos
 	return false
 
 
+func bot_wants_invasion(_owner: PlayerState, _opponent: PlayerState) -> bool:
+	## On the invading monster's effect: true when invading this turn would
+	## make an ability of it fire that is not a <When Invading> one (those
+	## answer bot_can_fulfill_on_when_invading), e.g. EBP05-001's "if this
+	## card invaded this turn". A bot whose playstyle would hold invades for
+	## it (BotInvasion.has_invasion_payoff).
+	return false
+
+
 func get_bot_zone_cp_bonus(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler = null) -> int:
 	## The counter power this card would gain from its own effect if played
 	## in own zone `_zone_idx` now, as of the owner's coming counter (e.g.

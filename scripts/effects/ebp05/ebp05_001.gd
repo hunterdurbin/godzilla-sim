@@ -32,6 +32,14 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, _
 	return owner.has_rage() and opponent.monster_zone < 8
 
 
+func bot_wants_invasion(owner: PlayerState, opponent: PlayerState) -> bool:
+	# The end-phase trigger arms only on an invaded turn; <Dominate> is read
+	# then, after a 1-zone invasion at least. Not worth arming once the
+	# advance would carry the opponent into zone 6+.
+	return owner.has_rage() and opponent.monster_zone < 5 \
+			and owner.monster_zone + 1 >= opponent.monster_zone
+
+
 func phase_start_applies(ctx: EffectContext, _phase: CardEnums.GamePhase) -> bool:
 	# Armed delayed trigger: has_invaded_this_turn is set only by the
 	# main-phase invade action, never during the end-phase standby batch.

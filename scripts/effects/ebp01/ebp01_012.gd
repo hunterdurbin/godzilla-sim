@@ -25,6 +25,12 @@ func bot_can_fulfill_on_phase_start(_owner: PlayerState, opponent: PlayerState, 
 	return opponent.monster_zone < 8
 
 
+func bot_wants_invasion(_owner: PlayerState, opponent: PlayerState) -> bool:
+	# The end-phase advance arms only on an invaded turn; not worth arming once
+	# it would carry the opponent into zone 6+.
+	return opponent.monster_zone < 5
+
+
 func phase_start_applies(ctx: EffectContext, _phase: CardEnums.GamePhase) -> bool:
 	# Armed delayed trigger — only exists if this card invaded this turn.
 	# Safe to gate at collection: has_invaded_this_turn is set only by the

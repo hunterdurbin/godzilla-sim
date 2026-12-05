@@ -423,7 +423,8 @@ func _decide_main_action(valid_actions: Array) -> Array:
 	# 7. Invade based on position and playstyle (skip when behind on CP)
 	#    - INVASION: always tries to invade strategically
 	#    - BALANCED: invades unless a base strategy is in play (when config allows)
-	#    - COUNTER: never invades here (only for the win in step 5)
+	#    - COUNTER: invades here only for the invading monster's payoff
+	#      (a <When Invading> / invaded-this-turn ability it can fire)
 	#    Combo may suppress invasion (e.g. pace-matching in early zones).
 	if not needs_defense and not combo_suppress \
 			and CardEnums.ActionType.INVADE in valid_actions:
@@ -435,9 +436,15 @@ func _decide_main_action(valid_actions: Array) -> Array:
 				try_invade = config.balanced_can_invade \
 						and player.monster_zone >= 4 \
 						and not _has_base_strategy_in_play(player)
+		# Off schedule, only the invading monster's own payoff makes it invade
+		# (BALANCED only while its config lets it invade at all).
+		var payoff_only := not try_invade and config.invade_for_payoff \
+				and (playstyle == Playstyle.COUNTER or config.balanced_can_invade)
+		if payoff_only:
+			try_invade = true
 
 		if try_invade:
-			var invade_result := _decide_invade(player, opponent)
+			var invade_result := _decide_invade(player, opponent, payoff_only)
 			if not invade_result.is_empty():
 				return invade_result
 
@@ -920,8 +927,8 @@ func _should_combo_suppress_invasion(player: PlayerState, opponent: PlayerState)
 	return false
 
 
-func _decide_invade(player: PlayerState, opponent: PlayerState) -> Array:
-	return _invasion._decide_invade(player, opponent)
+func _decide_invade(player: PlayerState, opponent: PlayerState, payoff_only: bool = false) -> Array:
+	return _invasion._decide_invade(player, opponent, payoff_only)
 
 
 func find_invade_card_with_steps(player: PlayerState, steps: int, exclude: Array = []) -> int:
