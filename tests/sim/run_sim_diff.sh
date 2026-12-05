@@ -2,9 +2,17 @@
 # Seed-matched bot-sim behavioral diff: the working tree vs a base ref.
 #
 # Usage: ./tests/sim/run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed]
-#                                    [--pair "deckA|deckB"]...
+#                                    [--pair "deckA|deckB"]... [--pairs-file <file>]...
+#                                    [--bots "P1[:P2],..."]
 #   defaults: main 50 HARD HARD "ESD01 Starter" "ESD02 Starter" 424242
 #   p1/p2 are BotConfig.Difficulty names (EASY NORMAL HARD KAIJU).
+#   --bots runs every pair once per bot matchup ("KAIJU,HARD" = KAIJU v
+#   KAIJU and HARD v HARD; "KAIJU:HARD" = KAIJU v HARD), all matchups in
+#   parallel on the same two imported worktrees; p1/p2 are then ignored.
+#   Each matchup's report prints in --bots order; the exit status is the
+#   worst of them (1 over 2 over 0).
+#   --pairs-file (repeatable) reads "deckA|deckB" lines (# comments and
+#   blank lines skipped), e.g. tests/sim/pairs/ebp05.txt.
 #   A deck is a decklist name or @<path> to a .deck file (e.g. a committed
 #   @tests/sim/decks/cov_*.deck; relative paths resolve against this repo).
 #   --pair (repeatable, anywhere in the args) runs several deck pairs against
@@ -62,10 +70,16 @@ REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 
 POS=()
 PAIRS=()
+PAIR_FILES=()
+BOTS_ARG=""
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--pair) PAIRS+=("${2:?--pair needs \"deckA|deckB\"}"); shift 2 ;;
 		--pair=*) PAIRS+=("${1#--pair=}"); shift ;;
+		--pairs-file) PAIR_FILES+=("${2:?--pairs-file needs a file}"); shift 2 ;;
+		--pairs-file=*) PAIR_FILES+=("${1#--pairs-file=}"); shift ;;
+		--bots) BOTS_ARG="${2:?--bots needs \"P1[:P2],...\"}"; shift 2 ;;
+		--bots=*) BOTS_ARG="${1#--bots=}"; shift ;;
 		*) POS+=("$1"); shift ;;
 	esac
 done
@@ -95,11 +109,35 @@ bad_args() {
 [ "${#POS[@]}" -le 8 ] || bad_args "too many positional args (${#POS[@]}): quote deck names; a pair is --pair \"A|B\""
 [[ "$GAMES" =~ ^[0-9]+$ ]] || bad_args "games must be an integer, got '$GAMES'"
 [[ "$SEED" =~ ^-?[0-9]+$ ]] || bad_args "seed must be an integer, got '$SEED'"
-for side in "$P1" "$P2"; do
-	case "$side" in
-		EASY|NORMAL|HARD|KAIJU) ;;
-		*) bad_args "p1/p2 must be EASY, NORMAL, HARD or KAIJU, got '$side'" ;;
-	esac
+# Bot matchups as "P1:P2"; --bots replaces the positional p1/p2.
+BOTS=()
+if [ -n "$BOTS_ARG" ]; then
+	IFS=',' read -r -a _bots <<< "$BOTS_ARG"
+	for b in "${_bots[@]}"; do
+		b="${b// /}"
+		[ -n "$b" ] || continue
+		case "$b" in *:*) BOTS+=("$b") ;; *) BOTS+=("$b:$b") ;; esac
+	done
+	[ "${#BOTS[@]}" -gt 0 ] || bad_args "--bots needs at least one matchup, got '$BOTS_ARG'"
+else
+	BOTS=("$P1:$P2")
+fi
+for m in "${BOTS[@]}"; do
+	for side in "${m%%:*}" "${m#*:}"; do
+		case "$side" in
+			EASY|NORMAL|HARD|KAIJU) ;;
+			*) bad_args "p1/p2 (and --bots sides) must be EASY, NORMAL, HARD or KAIJU, got '$side'" ;;
+		esac
+	done
+done
+for f in "${PAIR_FILES[@]+"${PAIR_FILES[@]}"}"; do
+	case "$f" in /*) ;; *) [ -f "$f" ] || f="$REPO/$f" ;; esac
+	[ -f "$f" ] || bad_args "--pairs-file: no such file '$f'"
+	while IFS= read -r line || [ -n "$line" ]; do
+		line="${line%%#*}"
+		line="$(printf '%s' "$line" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+		[ -n "$line" ] && PAIRS+=("$line")
+	done < "$f"
 done
 for pair in "${PAIRS[@]+"${PAIRS[@]}"}"; do
 	[[ "$pair" == *"|"* ]] || bad_args "--pair needs \"deckA|deckB\", got '$pair'"
@@ -114,13 +152,16 @@ HEAD_WT="$WORK/head"
 # one key=value file per run, written atomically, removed on exit.
 PROG_DIR="$REPO/.godot/sim_progress"
 PROG="$PROG_DIR/$$"
+GW="$WORK" # this matchup's log dir ($WORK/<P1>-<P2> when --bots has several)
 mkdir -p "$PROG_DIR" 2>/dev/null
 progress() { # <pair> <phase>
 	printf 'label=%s v %s\ngames=%s\npairs=%s\npair=%s\nphase=%s\nwork=%s\n' \
-		"$P1" "$P2" "$GAMES" "${#PAIRS[@]}" "$1" "$2" "$WORK" > "$PROG.tmp" 2>/dev/null \
+		"$P1" "$P2" "$GAMES" "${#PAIRS[@]}" "$1" "$2" "$GW" > "$PROG.tmp" 2>/dev/null \
 		&& mv -f "$PROG.tmp" "$PROG" 2>/dev/null
 }
+P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
 progress 0 import
+GROUP_PIDS=()
 
 cleanup() {
 	pkill -9 -f "$BASE_WT" 2>/dev/null
@@ -128,6 +169,10 @@ cleanup() {
 	git -C "$REPO" worktree remove --force "$BASE_WT" 2>/dev/null
 	git -C "$REPO" worktree remove --force "$HEAD_WT" 2>/dev/null
 	rm -f "$PROG" "$PROG.tmp"
+	for gp in "${GROUP_PIDS[@]+"${GROUP_PIDS[@]}"}"; do
+		kill "$gp" 2>/dev/null
+		rm -f "$PROG_DIR/$gp" "$PROG_DIR/$gp.tmp"
+	done
 }
 trap cleanup EXIT
 
@@ -198,86 +243,94 @@ summary() { # <label> <log>
 		"$(grep -c 'plan DIVERGED' "$2")" "$(grep -q '^TIMEOUT' "$2" && echo ' TIMEOUT')"
 }
 
-STATUS=0
-LOGS=()
-i=0
-for pair in "${PAIRS[@]}"; do
-	i=$((i + 1))
-	d1="${pair%%|*}"; d2="${pair#*|}"
-	progress "$i" sim
-	echo "[$i] Sim diff: $BASE_REF vs working tree (snapshot) | $GAMES games, seed $SEED, $P1 ($d1) vs $P2 ($d2)"
-	run_sim "$BASE_WT" "$WORK/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
-	run_sim "$HEAD_WT" "$WORK/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
-	wait
-	summary base "$WORK/base$i.log"
-	summary head "$WORK/head$i.log"
-	grep '\[SimResult\]' "$WORK/base$i.log" > "$WORK/base$i.res"
-	grep '\[SimResult\]' "$WORK/head$i.log" > "$WORK/head$i.res"
-	if diff "$WORK/base$i.res" "$WORK/head$i.res" > "$WORK/diff$i.txt"; then
-		echo "  RESULT: identical [SimResult] lines"
-	else
-		echo "  RESULT: $(grep -c '^>' "$WORK/diff$i.txt") differing games:"
-		sed 's/^/    /' "$WORK/diff$i.txt"
-		STATUS=1
-	fi
-	# Turn traces catch games that split mid-game, even ones that reconverge
-	# on the same [SimResult]; the first differing [SimTurn] is where to look.
-	python3 "$HEAD_WT/tests/sim/first_divergence.py" "$WORK/base$i.log" "$WORK/head$i.log" \
-		> "$WORK/split$i.txt"
-	case $? in
-		0) ;;
-		1)
-			echo "  SPLIT: $(grep -c '^game=' "$WORK/split$i.txt") games' turn traces differ (last shared, then first differing [SimTurn]):"
-			sed 's/^/    /' "$WORK/split$i.txt"
+# One bot matchup over every pair; prints its report, returns its status.
+run_group() { # <P1> <P2> <log dir>
+	P1="$1"; P2="$2"; GW="$3"
+	mkdir -p "$GW"
+	# This subshell's pid (bash 3.2 has no BASHPID): the status line reads
+	# one progress file per running matchup and drops it once the pid exits.
+	PROG="$PROG_DIR/$(exec sh -c 'echo "$PPID"')"
+	trap 'rm -f "$PROG" "$PROG.tmp"' EXIT
+	STATUS=0
+	LOGS=()
+	i=0
+	for pair in "${PAIRS[@]}"; do
+		i=$((i + 1))
+		d1="${pair%%|*}"; d2="${pair#*|}"
+		progress "$i" sim
+		echo "[$i] Sim diff: $BASE_REF vs working tree (snapshot) | $GAMES games, seed $SEED, $P1 ($d1) vs $P2 ($d2)"
+		run_sim "$BASE_WT" "$GW/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
+		run_sim "$HEAD_WT" "$GW/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
+		wait
+		summary base "$GW/base$i.log"
+		summary head "$GW/head$i.log"
+		grep '\[SimResult\]' "$GW/base$i.log" > "$GW/base$i.res"
+		grep '\[SimResult\]' "$GW/head$i.log" > "$GW/head$i.res"
+		if diff "$GW/base$i.res" "$GW/head$i.res" > "$GW/diff$i.txt"; then
+			echo "  RESULT: identical [SimResult] lines"
+		else
+			echo "  RESULT: $(grep -c '^>' "$GW/diff$i.txt") differing games:"
+			sed 's/^/    /' "$GW/diff$i.txt"
 			STATUS=1
-			# Replay the first TRACE_MAX split games traced on both trees: the
-			# first differing [SimTrace] line (log token, ability, pile
-			# snapshot) is the cause, not just the turn it surfaced in.
-			progress "$i" trace
-			for g in $(sed -n 's/^game=//p' "$WORK/split$i.txt" | head -n "$TRACE_MAX"); do
-				run_sim "$BASE_WT" "$WORK/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
-				run_sim "$HEAD_WT" "$WORK/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
-				wait
-				echo "  TRACE game=$g (first differing [SimTrace]; logs $WORK/trace${i}_g${g}_{base,head}.log):"
-				python3 "$HEAD_WT/tests/sim/trace_divergence.py" \
-					"$WORK/trace${i}_g${g}_base.log" "$WORK/trace${i}_g${g}_head.log" | sed 's/^/    /'
-				[ "${PIPESTATUS[0]}" -eq 0 ] && echo "    (traces match: the split needs games before $g; rerun them in order)"
-			done ;;
-		*) echo "  SPLIT: first_divergence.py failed (see its error above)"; STATUS=1 ;;
-	esac
-	# Rule events (GameEvents signals, log token types): a count that moved
-	# is a divergence to explain; the full table shows which paths ran at all.
-	EVENTS_DIFF=$(python3 "$HEAD_WT/tests/sim/event_counts.py" \
-		"$WORK/base$i.log" "$WORK/head$i.log" "$WORK/events$i.txt")
-	case $? in
-		0) if [ -n "$EVENTS_DIFF" ]; then
-				echo "  EVENTS: no count moved; names only one tree has (all: $WORK/events$i.txt):"
+		fi
+		# Turn traces catch games that split mid-game, even ones that reconverge
+		# on the same [SimResult]; the first differing [SimTurn] is where to look.
+		python3 "$HEAD_WT/tests/sim/first_divergence.py" "$GW/base$i.log" "$GW/head$i.log" \
+			> "$GW/split$i.txt"
+		case $? in
+			0) ;;
+			1)
+				echo "  SPLIT: $(grep -c '^game=' "$GW/split$i.txt") games' turn traces differ (last shared, then first differing [SimTurn]):"
+				sed 's/^/    /' "$GW/split$i.txt"
+				STATUS=1
+				# Replay the first TRACE_MAX split games traced on both trees: the
+				# first differing [SimTrace] line (log token, ability, pile
+				# snapshot) is the cause, not just the turn it surfaced in.
+				progress "$i" trace
+				for g in $(sed -n 's/^game=//p' "$GW/split$i.txt" | head -n "$TRACE_MAX"); do
+					run_sim "$BASE_WT" "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
+					run_sim "$HEAD_WT" "$GW/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
+					wait
+					echo "  TRACE game=$g (first differing [SimTrace]; logs $GW/trace${i}_g${g}_{base,head}.log):"
+					python3 "$HEAD_WT/tests/sim/trace_divergence.py" \
+						"$GW/trace${i}_g${g}_base.log" "$GW/trace${i}_g${g}_head.log" | sed 's/^/    /'
+					[ "${PIPESTATUS[0]}" -eq 0 ] && echo "    (traces match: the split needs games before $g; rerun them in order)"
+				done ;;
+			*) echo "  SPLIT: first_divergence.py failed (see its error above)"; STATUS=1 ;;
+		esac
+		# Rule events (GameEvents signals, log token types): a count that moved
+		# is a divergence to explain; the full table shows which paths ran at all.
+		EVENTS_DIFF=$(python3 "$HEAD_WT/tests/sim/event_counts.py" \
+			"$GW/base$i.log" "$GW/head$i.log" "$GW/events$i.txt")
+		case $? in
+			0) if [ -n "$EVENTS_DIFF" ]; then
+					echo "  EVENTS: no count moved; names only one tree has (all: $GW/events$i.txt):"
+					printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
+				else
+					echo "  EVENTS: identical counts ($GW/events$i.txt)"
+				fi ;;
+			1) echo "  EVENTS: counts moved (base -> head; all: $GW/events$i.txt):"
 				printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
-			else
-				echo "  EVENTS: identical counts ($WORK/events$i.txt)"
-			fi ;;
-		1) echo "  EVENTS: counts moved (base -> head; all: $WORK/events$i.txt):"
-			printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
-			STATUS=1 ;;
-		*) echo "  EVENTS: event_counts.py could not compare (see its error above)"; STATUS=1 ;;
-	esac
-	[ "$(grep -c 'SCRIPT ERROR' "$WORK/head$i.log")" -eq 0 ] || STATUS=1
-	if grep -q '\[SimInvariant\]' "$WORK/head$i.log"; then
-		echo "  INVARIANT: card conservation broke on this tree (first 5):"
-		grep '\[SimInvariant\]' "$WORK/head$i.log" | head -5 | sed 's/^/    /'
-		STATUS=1
-	fi
-	[ "$(grep -c '\[SimResult\]' "$WORK/head$i.log")" -ge "$GAMES" ] || STATUS=1
-	LOGS+=("$WORK/base$i.log" "$WORK/head$i.log")
-done
+				STATUS=1 ;;
+			*) echo "  EVENTS: event_counts.py could not compare (see its error above)"; STATUS=1 ;;
+		esac
+		[ "$(grep -c 'SCRIPT ERROR' "$GW/head$i.log")" -eq 0 ] || STATUS=1
+		if grep -q '\[SimInvariant\]' "$GW/head$i.log"; then
+			echo "  INVARIANT: card conservation broke on this tree (first 5):"
+			grep '\[SimInvariant\]' "$GW/head$i.log" | head -5 | sed 's/^/    /'
+			STATUS=1
+		fi
+		[ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ] || STATUS=1
+		LOGS+=("$GW/base$i.log" "$GW/head$i.log")
+	done
 
-# Changed card scripts -> card ids (via the effect_script paths in the set
-# files) -> resolution counts per side, per pair.
-CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_REF" -- 'scripts/effects/*/*.gd';
-	git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
-if [ -n "$CHANGED" ]; then
-	UNEXERCISED=$(python3 - "$HEAD_WT" "${#PAIRS[@]}" "${LOGS[@]}" -- $CHANGED <<'PY'
-import glob, os, re, sys
+	# Changed card scripts -> card ids (via the effect_script paths in the set
+	# files) -> resolution counts per side, per pair.
+	CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_REF" -- 'scripts/effects/*/*.gd';
+		git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
+	if [ -n "$CHANGED" ]; then
+		UNEXERCISED=$(SIM_BASE_REF="$BASE_REF" python3 - "$HEAD_WT" "${#PAIRS[@]}" "${LOGS[@]}" -- $CHANGED <<'PY'
+import glob, os, re, subprocess, sys
 args = sys.argv[1:]
 repo, npairs = args[0], int(args[1])
 logs = args[2:2 + 2 * npairs]
@@ -309,12 +362,46 @@ def counts(log):
         total[k] = total.get(k, 0) + v
     return total
 pairs = [(counts(logs[2 * i]), counts(logs[2 * i + 1])) for i in range(npairs)]
+# A script whose diff is only in bot hints (bot_*, get_bot_*) or only in
+# func signature lines (a parameter added) changes no effect, so its ability
+# and passive counts cannot move: listed, not required to be exercised.
+BOT_HINT = re.compile(r"_?bot_|get_bot_")
+def chunks(text):
+    out, name, sig, buf = {}, "", "", []
+    for line in text.split("\n"):
+        m = re.match(r"(?:static\s+)?func\s+(\w+)\s*\(", line)
+        if m:
+            out[name] = (sig, "\n".join(buf))
+            name, sig, buf = m.group(1), line, []
+        else:
+            buf.append(line)
+    out[name] = (sig, "\n".join(buf))
+    return out
+def effect_unchanged(path):
+    try:
+        base = subprocess.run(["git", "-C", repo, "show", "%s:%s" % (os.environ["SIM_BASE_REF"], path)],
+            capture_output=True, text=True, check=True).stdout
+        head = open(os.path.join(repo, path), encoding="utf-8").read()
+    except (subprocess.CalledProcessError, OSError, KeyError):
+        return False  # new file or unreadable: counts as changed
+    b, h = chunks(base), chunks(head)
+    for k in set(b) | set(h):
+        if b.get(k) == h.get(k) or BOT_HINT.match(k):
+            continue
+        if k in b and k in h and b[k][1] == h[k][1]:
+            continue  # signature line only
+        return False
+    return True
+hint_only = []
 def fmt(c, cid):
     return "?" if c is None else str(c.get(cid, 0))
 unexercised = []
 head_cols = "  ".join("[%d] base->head" % (i + 1) for i in range(npairs))
 print("Changed card scripts (abilities resolved + passive effects applied): %s%s" % (head_cols, "  total" if npairs > 1 else ""), file=sys.stderr)
 for path in changed:
+    if effect_unchanged(path):
+        hint_only.extend(ids_for.get(path, [os.path.basename(path)]))
+        continue
     for cid in ids_for.get(path, [os.path.basename(path)]):
         cols, head_total, base_total = [], 0, 0
         for b, h in pairs:
@@ -328,15 +415,51 @@ for path in changed:
         print("  %-12s %s%s%s" % (cid, "  ".join(cols), total, flag), file=sys.stderr)
         if flag:
             unexercised.append(cid)
+if hint_only:
+    print("  not counted (bot-hint or signature-only changes): %s" % " ".join(hint_only), file=sys.stderr)
 print(" ".join(unexercised))
 PY
-)
-	if [ -n "$UNEXERCISED" ]; then
-		echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
-		[ "$STATUS" -eq 0 ] && STATUS=2
+	)
+		if [ -n "$UNEXERCISED" ]; then
+			echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
+			[ "$STATUS" -eq 0 ] && STATUS=2
+		fi
 	fi
+	return $STATUS
+}
+
+if [ "${#BOTS[@]}" -eq 1 ]; then
+	rm -f "$PROG"
+	( run_group "$P1" "$P2" "$WORK" )
+	STATUS=$?
+	LOG_GLOB="$WORK/{base,head}<n>.log"
+else
+	rm -f "$PROG"
+	for m in "${BOTS[@]}"; do
+		( run_group "${m%%:*}" "${m#*:}" "$WORK/${m%%:*}-${m#*:}" ) > "$WORK/${m%%:*}-${m#*:}.out" 2>&1 &
+		GROUP_PIDS+=("$!")
+	done
+	GROUP_STATUS=()
+	for gp in "${GROUP_PIDS[@]}"; do
+		wait "$gp"
+		GROUP_STATUS+=("$?")
+	done
+	STATUS=0
+	gi=0
+	for m in "${BOTS[@]}"; do
+		echo "=== ${m%%:*} v ${m#*:} (status ${GROUP_STATUS[$gi]}) ==="
+		cat "$WORK/${m%%:*}-${m#*:}.out"
+		case "${GROUP_STATUS[$gi]}" in
+			0) ;;
+			2) [ "$STATUS" -eq 0 ] && STATUS=2 ;;
+			*) STATUS=1 ;;
+		esac
+		gi=$((gi + 1))
+	done
+	GROUP_PIDS=()
+	LOG_GLOB="$WORK/<P1>-<P2>/{base,head}<n>.log"
 fi
-echo "Logs: $WORK/{base,head}<n>.log"
+echo "Logs: $LOG_GLOB"
 # Last line carries the verdict, so it survives `| grep` / `| tail` filters.
 case "$STATUS" in
 	0) echo "STATUS: 0 (identical)" ;;

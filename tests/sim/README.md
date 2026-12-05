@@ -21,7 +21,7 @@ byte-identical across runs — so any diff is a real behavior change.
 ```bash
 ./tests/sim/run_sim_diff.sh <godot> [base_ref=main] [games=50] [p1=HARD] [p2=HARD] \
     [deck1="ESD01 Starter"] [deck2="ESD02 Starter"] [seed=424242] \
-    [--pair "deckA|deckB"]...
+    [--pair "deckA|deckB"]... [--pairs-file <file>]... [--bots "P1[:P2],..."]
 ```
 
 Progress: each run writes `.godot/sim_progress/<pid>` (removed on exit);
@@ -73,6 +73,11 @@ is safe (the pre-commit hook's `trigger_map.gd` regeneration only touches
 this tree).
 `--pair` (repeatable) runs several deck pairs against one base import —
 use it instead of separate invocations; deck1/deck2 are then ignored.
+`--pairs-file tests/sim/pairs/<set>.txt` adds a named set of pairs
+(`ebp05.txt`; `control.txt` = non-EBP05 pairs for collateral when shared
+engine or bot code changed). `--bots KAIJU,HARD` runs every pair for each
+matchup in parallel on one import (one report per matchup; the worst status
+wins) — use it instead of a KAIJU run followed by a HARD run.
 
 **Decks.** A deck is a decklist name (the user's decklists dir) or
 `@<path>` to a `.deck` file — relative paths resolve against this repo, so
@@ -94,13 +99,7 @@ sides (the HARD bot reads every one as a COUNTER deck and invades only
 for its monster's payoff, `scripts/bot/README.md` § Card-declared hints, so
 the <When Invading> and "invaded this turn" cards resolve a few times per 20
 games where KAIJU resolves them dozens of times):
-`./tests/sim/run_sim_diff.sh <godot> <base> 20 KAIJU KAIJU`
-`--pair "@tests/sim/decks/cov_ebp05_red.deck|@tests/sim/decks/cov_ebp05_blue.deck"`
-`--pair "@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck"`
-`--pair "@tests/sim/decks/cov_ebp05_red_rank4.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck"`
-`--pair "@tests/sim/decks/cov_ebp05_blue.deck|@tests/sim/decks/cov_ebp05_green.deck"`
-`--pair "@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_biollante_discard_return.deck"`
-`--pair "@tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_ebp05_mover.deck"`.
+`./tests/sim/run_sim_diff.sh <godot> <base> 20 KAIJU KAIJU --pairs-file tests/sim/pairs/ebp05.txt`.
 Every EBP05 card with a triggered ability resolves there; the 14
 passive-only ones (modifiers, engage/advance/destroy/move queries, EBP05-030's
 <Destroy> replacement) count through `[SimPassives]`, and the mover pair
@@ -125,7 +124,11 @@ base → head counts (abilities + passives) per pair (and a total) for every
 card script that differs from `base_ref`. A changed card whose head total
 is 0 is **UNEXERCISED** and the script exits 2 (when otherwise clean): add
 a pair that plays it. A base older than the effect event shows `?`; one
-older than the passive event counts abilities only.
+older than the passive event counts abilities only. A script whose diff is
+only in bot hints (`bot_*` / `get_bot_*` funcs) or only in func signature
+lines changes no effect, so it is listed as `not counted` instead of
+required — a new non-hint helper, or a comment inside an effect func, still
+counts it as changed.
 
 A passive counts where the engine **acts** on it and it changes the
 outcome, never where it is merely asked (the board and the bots ask the

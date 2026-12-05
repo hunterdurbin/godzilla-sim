@@ -1,0 +1,4 @@
+# Collateral control: no EBP05 cards. Add next to a targeted set when shared
+# engine or bot code changed; identical results here = no spill-over.
+ESD01 Starter|ESD02 Starter
+@tests/sim/decks/cov_counter_rules.deck|King Ghidorah
