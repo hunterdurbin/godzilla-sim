@@ -29,6 +29,13 @@ from, or between areas, such as leaving its zone or moving to another zone
 (10.6.4).
 _Avoid_: Leave-play effect, link trigger
 
+**Lose abilities**:
+A card that has lost its abilities is treated as though all of its effect text
+did not exist, for as long as the loss lasts. Keywords written in that text,
+<Overlord> included, go with it; <Step N> is a printed value, not effect text,
+and stays, as do the card's stats and traits. No official rule or ruling defines this yet (EBP05-060).
+_Avoid_: Silence, blank, negate
+
 ## Timing
 
 **Standby**:
@@ -87,6 +94,15 @@ _Avoid_: Exit, remove (for the act itself)
 A card in a zone going to another zone, including being put under the card in another zone. It does not leave. "If this card leaves its zone or moves" names both.
 _Avoid_: Shift, relocate
 
+**Place under a strategy card**:
+Putting a battle card from a zone underneath a strategy card, keeping a stack
+stacked (EBP05-058). It is neither a Move nor a Leave, so abilities that watch
+a card leaving or moving do not trigger; tokens go too. The placed cards stay
+public: both players can see every stack under the strategy card. The rules only define
+"place" as moving a card to an area (5.2.1); this reading is provisional until
+an official ruling.
+_Avoid_: Leave, store, imprison
+
 **Burst**:
 Playing a monster card from the hand as though its rank were lower (12.5). At the start of its master's next end phase that card goes to the discard pile wherever it is in the monster's stack, even if another card now covers it (12.5.2.1). If it was topmost, the card under it becomes topmost again without entering (12.5.3, Q107).
 _Avoid_: Temporary evolution
@@ -116,7 +132,7 @@ _Avoid_: Rage gain (for one event of N points)
 ## Counter phase and ranking
 
 **Overlord**:
-A monster card that no monster card can be played on top of, whatever its rank. It still fills its rank's slot in the monster deck. A player whose topmost monster card is an Overlord can never rank up again, so being countered while it is topmost loses the game, at any rank.
+A monster card that no monster card can be played on top of, whatever its rank (12.11). It still fills its rank's slot in the monster deck. While the topmost monster card is an Overlord that has its abilities, its player cannot rank up, so being countered then loses the game, at any rank; an Overlord that has lost its abilities (Lose abilities) no longer blocks.
 _Avoid_: Final form, capstone
 
 **Engage**:
