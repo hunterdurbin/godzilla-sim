@@ -40,8 +40,9 @@ var player_input: PlayerInput
 var session_config: SessionConfig
 var is_game_over: bool = false
 var flow_state: FlowState = FlowState.IDLE
-## Instance ids of the strategy cards whose opponent's lock was noted this
-## main phase (_note_strategy_locks): one note per locked card per phase.
+## Instance ids of the hand cards whose opponent's lock (_note_strategy_locks)
+## or rank raise ("raise:<id>", _note_hand_rank_raises) was noted this main
+## phase: one note per card per phase.
 var _strategy_locks_noted: Dictionary[String, bool] = {}
 
 
@@ -255,6 +256,7 @@ func _prompt_player_actions() -> void:
 	flow_state = FlowState.AWAITING_ACTION
 	var valid_actions := rules_engine.get_valid_actions(game_state)
 	_note_strategy_locks()
+	_note_hand_rank_raises()
 	awaiting_player_action.emit(valid_actions)
 
 
@@ -275,6 +277,29 @@ func _note_strategy_locks() -> void:
 		effect_handler.check_timing.note_passive_applied(1 - player.player_id,
 				effect_handler.queries.opponent_strategy_card_blocker(player.player_id, player.hand[i]),
 				GameEvents.PASSIVE_STRATEGY_LOCK)
+
+
+func _note_hand_rank_raises() -> void:
+	## GameEvents.passive_applied (play_rank) for each opponent's card whose
+	## rank raise on the acting player's hand keeps a battle card out of the
+	## action prompt (RulesEngine.get_battle_cards_raised_out_by_opponent,
+	## EBP05-065), once per card per main phase like _note_strategy_locks.
+	if effect_handler == null or not effect_handler.check_timing.passives_watched():
+		return
+	var player := game_state.get_current_player()
+	var opponent := game_state.get_opponent_of_current()
+	for i in rules_engine.get_battle_cards_raised_out_by_opponent(player, opponent):
+		var key := "raise:" + str(player.hand[i].get("id", ""))
+		if _strategy_locks_noted.has(key):
+			continue
+		_strategy_locks_noted[key] = true
+		var raises: Array = []
+		for entry: Dictionary in effect_handler.queries.get_opponent_battle_hand_rank_breakdown(
+				player.player_id, player.hand[i]):
+			if int(entry.get("amount", 0)) > 0:
+				raises.append(entry)
+		effect_handler.check_timing.note_passive_terms(
+				ModifierBreakdown.passive_terms(raises, GameEvents.PASSIVE_PLAY_RANK))
 
 
 func _begin_counter_phase(from_sub: int = 0) -> void:

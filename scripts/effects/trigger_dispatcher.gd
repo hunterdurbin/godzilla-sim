@@ -674,9 +674,11 @@ func _passes_hand_discarded_filter(card_data: Dictionary, watcher_player_id: int
 	## Evaluate TRIGGER_FILTERS["on_hand_card_discarded"] for hand-discard triggers.
 	## "card_type": "battle" | "strategy" | "monster" — discarded card's type must match.
 	## "own_turn": bool — gate by watcher's turn ownership (false = opponent's turn).
+	## "caused_by_opponent": bool — gate by whose active effect discarded it.
 	return TriggerFilters.passes_hand_discarded(
 		get_trigger_filter(card_data, "on_hand_card_discarded"),
-		game_state.current_player_id == watcher_player_id, discarded_card)
+		game_state.current_player_id == watcher_player_id, discarded_card,
+		check_timing.active_player_id, watcher_player_id)
 
 
 

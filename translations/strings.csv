@@ -1035,6 +1035,7 @@ STR_EFF_EBP05_057_DESTOROYAH,Destroy 1 of your opponent's Destoroyah battle card
 STR_EFF_EBP05_057_DESTOROYAH_PROMPT,Destroy 1 of your opponent's Destoroyah battle cards:,相手の《デストロイア》を持つ交戦カード1枚を<破壊>する:
 STR_EFF_EBP05_057_ZONE,Destroy the rank 4 or lower battle cards in an opponent's zone and adjacent zones,相手のエリア1つとその隣接エリアにある等級4以下の交戦カードを<破壊>する
 STR_EFF_EBP05_057_ZONE_PROMPT,Choose an opponent's zone (rank 4 or lower cards there and in adjacent zones are destroyed):,相手のエリアを選ぶ (そこと隣接エリアの等級4以下の交戦カードを<破壊>する):
+STR_EFF_EBP05_059_PROMPT_FMT,Persistent Threat: play %s? Choose a zone (or skip).,%sを出現させる？エリアを選ぶ（スキップ可）
 STR_EFF_EBP05_061_PROMPT,Play 1 King Ghidorah battle card from your discard pile:,捨て札から《キングギドラ》を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_063_PROMPT,Destroy 1 of your opponent's lowest-rank battle cards:,相手の最も等級が低い交戦カード1枚を<破壊>する:
 STR_EFF_ESD02_003_DISCARD_PROMPT,Search discard pile for a rank 4 or lower battle card with Evolution to play:,捨て札から<進化>を持つ等級4以下の交戦カードを出す:

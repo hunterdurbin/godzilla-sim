@@ -140,7 +140,13 @@ top of this card, ignoring rank": RulesEngine + EnterZone),
 `blocks_opponent_strategy_card` (a per-card strategy lock), and the
 TRIGGER_FILTERS keys `played_trait` (on_battle_card_played) and
 `caused_by_opponent` on on_destroy. Battle cards in zones may lower other
-cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023).
+cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023);
+the opponent's active cards may change battle cards in your hand
+(`get_opponent_battle_hand_rank_modifier`, EBP05-065); a card may be played
+from the hand ignoring its rank by its own text (`can_play_ignoring_rank`,
+EBP05-060, `EffectQueries.ignores_play_rank`). A strategy card's
+`on_strategy_area_left` fires whenever it leaves the strategy card area
+(EBP05-058).
 Where the engine acts on such a rule or modifier and it changes the outcome
 (a refused move, a term of the counter being resolved, a rank modifier a
 play used), it notes the card — `check_timing.note_passive_applied` /

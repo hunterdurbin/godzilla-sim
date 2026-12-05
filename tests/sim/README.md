@@ -142,7 +142,7 @@ same queries constantly; `EffectQueries` stays side-effect-free). The kinds
 |---|---|---|
 | `counter_power` / `threat` | `CounterResolver.resolve_counter` (`EffectQueries.get_counter_passive_terms`) | each card with a nonzero CP / threat modifier in the numbers of the counter being resolved (zone, field, monster, strategy; a variable base), decisive or not |
 | `cannot_engage` | same | each battle card left out of that counter (5.16.1): the opponent's restricting card, else the card's own `can_engage` — the modifiers on its zone are left out with it |
-| `play_rank` | `PlayActions` Play / Activate (`get_play_passive_terms`) | each nonzero rank modifier of a play whose printed rank alone would not fit (self, zone battle cards, strategies, strategy hand-rank) |
+| `play_rank` | `PlayActions` Play / Activate (`get_play_passive_terms`); `TurnManager` action prompt | each nonzero rank modifier of a play whose printed rank alone would not fit (self, zone battle cards, strategies, strategy hand-rank), or the card itself when its own text ignores its rank (EBP05-060); at the prompt, once per main phase per hand battle card an opponent's rank raise keeps out (EBP05-065) |
 | `hosts_play_on_top` | `EnterZone` | a hand play stacked on its host (EBP05-031); its rank modifiers are not counted |
 | `destroy_protection` | `DestructionEngine` | the protecting card, when an effect destroy or a destroy prompt skips a card |
 | `destroy_replacement` | `DestructionEngine.destroy` | the replaced card (to the deck bottom, 10.2.1.3) |

@@ -614,7 +614,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.RED],
 		"traits": [],
 		"invasion_icon": 1,
-		"description": "<Opponent’s Turn> If you have 2 or more battle cards in your zones, your opponent's rank 6 or lower battle cards cannot engage your monster card. (Their counter power is not added to the total in the counter phase.)"
+		"description": "<Opponent’s Turn> If you have 2 or more battle cards in your zones, your opponent's rank 6 or lower battle cards cannot engage your monster card. (Their counter power is not added to the total in the counter phase.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_052.gd"
 	},
 	{
 		"id": "EBP05-053",
@@ -690,7 +691,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.BLUE],
 		"traits": [],
 		"invasion_icon": 1,
-		"description": "<Opponent’s Turn> When a battle card with <《Destoroyah》> is discarded from your hand by your opponent's effect, you may play it. (Its rank can be ignored.)"
+		"description": "<Opponent’s Turn> When a battle card with <《Destoroyah》> is discarded from your hand by your opponent's effect, you may play it. (Its rank can be ignored.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_059.gd"
 	},
 	{
 		"id": "EBP05-060",
@@ -700,7 +702,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.BLUE],
 		"traits": [],
 		"invasion_icon": 1,
-		"description": "If your monster card is a rank IV card with <《Godzilla》>, you may play this card from your hand ignoring its rank.\nIf there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, add +10,000 counter power to your total.\n<Opponent’s Turn> Your monster card with <《Godzilla》> loses its abilities."
+		"description": "If your monster card is a rank IV card with <《Godzilla》>, you may play this card from your hand ignoring its rank.\nIf there is a battle card with <《Baby Godzilla》>, <《Little Godzilla》> or <《Godzilla Jr.》> in your zones, add +10,000 counter power to your total.\n<Opponent’s Turn> Your monster card with <《Godzilla》> loses its abilities.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_060.gd"
 	},
 	{
 		"id": "EBP05-061",
@@ -743,7 +746,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.GREEN],
 		"traits": [CardEnums.CardTrait.MINUS_ZERO],
 		"invasion_icon": 1,
-		"description": "If your monster card invaded this turn, increase your monster card's <Rage> by 2.\n<Your Turn> If your monster card has <《Ghidorah》> or <《King Ghidorah》>, add +5,000 counter power to your total."
+		"description": "If your monster card invaded this turn, increase your monster card's <Rage> by 2.\n<Your Turn> If your monster card has <《Ghidorah》> or <《King Ghidorah》>, add +5,000 counter power to your total.",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_064.gd"
 	},
 	{
 		"id": "EBP05-065",
@@ -753,7 +757,8 @@ var CARDS: Array[Dictionary] = [
 		"colors": [CardEnums.CardColor.GREEN],
 		"traits": [],
 		"invasion_icon": 1,
-		"description": "<Opponent’s Turn> All battle cards in your opponent's hand get +1 rank. (After being played, they return to their original rank.)"
+		"description": "<Opponent’s Turn> All battle cards in your opponent's hand get +1 rank. (After being played, they return to their original rank.)",
+		"effect_script": "res://scripts/effects/ebp05/ebp05_065.gd"
 	},
 	{
 		"id": "EBP05-066",

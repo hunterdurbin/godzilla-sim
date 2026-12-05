@@ -344,6 +344,39 @@ func test_strategy_lock_at_the_action_prompt_notes_each_locked_card() -> void:
 	tm.teardown()
 
 
+func test_hand_rank_raise_at_the_action_prompt_notes_each_card_it_keeps_out() -> void:
+	# P1's main phase: EBP05-065 (P0's) raises P1's hand battle cards by 1.
+	# THREE no longer fits P0's monster zone 3; TWO still does; NINE never
+	# did. Once per phase, as the strategy lock.
+	var state := States.make_state({"current_player_id": 1,
+		"p0": {"monster_zone": 3, "strategy_zones": [Real.instance("EBP05-065")]},
+		"p1": {"hand": [Cards.battle(3, 3000, "THREE"), Cards.battle(2, 2000, "TWO"),
+			Cards.battle(9, 9000, "NINE")]}})
+	state.current_sub_phase = 1
+	var tm := States.make_turn_manager(state)
+	var seen := _watch(tm.events)
+
+	await tm.resume_game()
+	await tm.submit_action(CardEnums.ActionType.PLAY_BATTLE, {"hand_index": 1, "zone_index": 4})
+
+	assert_array(seen).contains_exactly(["p0 EBP05-065 play_rank"])
+	tm.teardown()
+
+
+func test_a_card_activated_ignoring_its_rank_notes_itself() -> void:
+	# EBP05-060 (rank 7) with a rank IV Godzilla monster in zone 2.
+	var bond := Real.instance("EBP05-060")
+	var state := States.make_state({"p0": {"hand": [bond], "monster_zone": 2,
+		"current_monster": Cards.monster(4, 12000, [CardEnums.CardTrait.GODZILLA], "G4")}})
+	var session := States.make_session(state)
+	var seen := _watch(session["events"])
+
+	await session["action_handler"].execute(CardEnums.ActionType.PLAY_STRATEGY, {"hand_index": 0}, state)
+
+	assert_array(seen).contains_exactly(["p0 EBP05-060 play_rank"])
+	session["action_handler"].teardown()
+
+
 func test_blocked_discard_return_notes_the_preventing_card() -> void:
 	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-020"),
 		"main_deck": [Cards.battle(1, 1000, "DECK")]}})

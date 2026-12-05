@@ -52,7 +52,7 @@ extends RefCounted
 ##                gates by who returned the card from discard (true = watcher's
 ##                opponent returned it).
 ##   "caused_by_opponent": bool — only meaningful for on_discard_from_hand,
-##                prevents_opponent_monster_move, can_be_destroyed,
+##                on_hand_card_discarded (EBP05-059), prevents_opponent_monster_move, can_be_destroyed,
 ##                protects_card_from_destruction and on_destroy (EBP05-034 "when
 ##                this card is <Destroy> by your opponent's effect"; Crush and
 ##                Overload are no effect and match neither value); gates by which player's active
@@ -421,6 +421,24 @@ func get_hand_play_rank_modifier(_ctx: EffectContext, _card: Dictionary) -> int:
 	## red Godzilla / Rodan battle cards). Asked of every zone top card by
 	## EffectQueries.get_play_rank_breakdown. A card's rank change for
 	## itself is get_play_rank_modifier_for_card instead.
+	return 0
+
+
+func can_play_ignoring_rank(_ctx: EffectContext) -> bool:
+	## Return true while this card, in its master's hand, may be played
+	## ignoring its rank ("If <condition>, you may play this card from your
+	## hand ignoring its rank.", EBP05-060). Asked of the card itself by
+	## EffectQueries.ignores_play_rank: RulesEngine skips the rank cost of the
+	## Play / Activate action. Express the condition only.
+	return false
+
+
+func get_opponent_battle_hand_rank_modifier(_ctx: EffectContext, _card: Dictionary) -> int:
+	## Rank adjustment this card gives `_card`, a battle card in its
+	## master's opponent's hand (EBP05-065 "<Opponent's Turn> All battle
+	## cards in your opponent's hand get +1 rank."). Asked of the opponent's
+	## active cards by EffectQueries.get_play_rank_breakdown; a card played
+	## from the hand is back to its printed rank once it is in a zone.
 	return 0
 
 

@@ -593,7 +593,35 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 				ModifierBreakdown.append(entries, "play_rank",
 					effect.get_play_rank_modifier_for_card(_build_context(player_id, sz_card), card), sz_card, -1, player_id, "strategy")
 
+	# The opponent's cards that change battle cards in this hand (EBP05-065).
+	if CardUtils.is_battle(card):
+		entries.append_array(get_opponent_battle_hand_rank_breakdown(player_id, card))
+
 	return entries
+
+
+func get_opponent_battle_hand_rank_breakdown(player_id: int, card: Dictionary) -> Array:
+	## The rank modifiers the opponent's active cards give `card`, a battle
+	## card in `player_id`'s hand (CardEffect.get_opponent_battle_hand_rank_modifier,
+	## EBP05-065), with source attribution. Part of get_play_rank_breakdown.
+	var entries: Array = []
+	var opponent_id: int = 1 - player_id
+	for source: Dictionary in _active_cards(opponent_id):
+		if not has_trigger(source, "get_opponent_battle_hand_rank_modifier"):
+			continue
+		ModifierBreakdown.append(entries, "play_rank",
+			get_effect(source).get_opponent_battle_hand_rank_modifier(_build_context(opponent_id, source), card),
+			source, -1, opponent_id, "opponent")
+	return entries
+
+
+func ignores_play_rank(player_id: int, card: Dictionary) -> bool:
+	## Whether `card` in `player_id`'s hand may be played ignoring its rank
+	## by its own text right now (CardEffect.can_play_ignoring_rank,
+	## EBP05-060): RulesEngine skips the Play / Activate rank cost.
+	if not has_trigger(card, "can_play_ignoring_rank"):
+		return false
+	return get_effect(card).can_play_ignoring_rank(_build_context(player_id, card))
 
 
 func get_hand_play_rank_modifier_from(player_id: int, source_card: Dictionary, card: Dictionary) -> int:
@@ -837,7 +865,8 @@ func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1
 	## the card's zone-specific modifier for `zone_idx` (a battle card) or
 	## get_strategy_hand_rank_breakdown (a strategy card). None for a battle
 	## card its zone's card hosts (is_play_on_top_hosted: the rank is
-	## ignored; EnterZone notes the host), and none when the printed rank
+	## ignored; EnterZone notes the host); only the card itself when its own
+	## text ignores its rank (ignores_play_rank); and none when the printed rank
 	## already fits (the opponent's monster zone for a battle card, the
 	## player's own for a strategy card, as RulesEngine compares): then the
 	## modifiers decided nothing. PlayActions notes them
@@ -848,6 +877,9 @@ func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1
 	var rank_limit: int = game_state.players[1 - player_id if is_battle else player_id].monster_zone
 	if int(card.get("rank", 99)) <= rank_limit:
 		return []
+	if ignores_play_rank(player_id, card):
+		# Its own text let it ignore its rank (EBP05-060): no modifier decided.
+		return [ModifierBreakdown.passive_term(player_id, CardUtils.base_id(card), GameEvents.PASSIVE_PLAY_RANK)]
 	var terms := ModifierBreakdown.passive_terms(get_play_rank_breakdown(player_id, card),
 			GameEvents.PASSIVE_PLAY_RANK)
 	if is_battle and zone_idx >= 0:
