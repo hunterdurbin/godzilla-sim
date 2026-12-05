@@ -15,9 +15,12 @@ extends EffectModule
 ##     with the controller of the reducing effect (row 20: EBP03-004 stops
 ##     only the opponent's effects) and stops at the Rage floor (EBP05-005), leaves one RAGE marker per point for
 ##     claiming abilities (EBP04-089) and puts the Rage abilities in standby.
-##   * `reset` — the start phase (7.2): Rage back to 0 unless an on_rage_reset
-##     effect intercepts it (EBP04-010); a drop leaves markers and triggers
-##     like a decrease.
+##   * `reduce_by_half` / `set_to_zero` — rule 5.19.2 / 5.19.3 for Rage
+##     (ValueChange): a decrease by an amount fixed from the Rage at first
+##     application, through `decrease` (floor = 5.19.2.1, prevention).
+##   * `reset` — the start phase (7.2.4): a 5.19.3 set to 0 (`set_to_zero`)
+##     unless an on_rage_reset effect intercepts it (EBP04-010); a decrease,
+##     so floors and prevention apply.
 ## The abilities enter standby; they resolve at the next check timing.
 
 ## What caused an increase; picks the log line (the Gain Rage action has its
@@ -82,15 +85,52 @@ func decrease(player_id: int, amount: int, reducer_id: int) -> int:
 	return actual
 
 
+func reduce_by_half(player_id: int, reducer_id: int) -> int:
+	## Rule 5.19.2 "reduce by half" for Rage: decrease the player's Rage by
+	## half of its value at this point in time — the point the effect is first
+	## applied — fractions rounded down (ValueChange.half_decrease: 8 → 4,
+	## 3 → 2; EBP05-062 Gravity Beam). The decrease goes through `decrease`,
+	## so 5.19.2.1 holds ("If, for any reason, this value can only be
+	## decreased down to a certain value, the value is decreased until it
+	## reaches that value": the Rage floor, EBP05-005) and reduction
+	## prevention (EBP03-004) judges `reducer_id` as for any decrease.
+	## Never prompts; markers, triggers and the rage_floor note as `decrease`.
+	## Returns the amount reduced.
+	var at_first_application: int = game_state.players[player_id].rage
+	return decrease(player_id, ValueChange.half_decrease(at_first_application), reducer_id)
+
+
+func set_to_zero(player_id: int, reducer_id: int) -> int:
+	## Rule 5.19.3 "set to 0" for Rage: change the player's Rage by the
+	## difference that makes its value at this point in time 0
+	## (ValueChange.set_to_zero_change) — a decrease, through `decrease`, so
+	## the Rage floor stops it (EBP05-005) and reduction prevention
+	## (EBP03-004) judges `reducer_id` (-1 = a rule, as the 7.2.4 reset).
+	## Never prompts; markers, triggers and the rage_floor note as `decrease`.
+	## Returns the amount reduced.
+	var at_first_application: int = game_state.players[player_id].rage
+	return decrease(player_id, -ValueChange.set_to_zero_change(at_first_application), reducer_id)
+
+
 func reset(player_id: int) -> void:
-	## Start phase Rage reset (7.2): 0, or the value an on_rage_reset effect
-	## keeps (EBP04-010 keeps 2; its choice may prompt, so await this). The
-	## kept value is a drop, never an increase — Q508: "No, it does not
-	## increase. For example, if Rage is 5, it becomes 5 → 2. It does not go
-	## 5 → 0 → 2." A drop leaves markers and triggers like a decrease.
-	var new_rage: int = await dispatcher.apply_rage_reset(player_id)
-	if new_rage < game_state.players[player_id].rage:
-		_lower(player_id, new_rage)
+	## Start phase Rage reset, rule 7.2.4: "The rage of the turn player's
+	## invading monster is set to 0." — a rule 5.19.3 "set to 0"
+	## (`set_to_zero`, reducer -1: a rule, no effect), so it is a decrease by
+	## the difference: a Rage floor stops it and reduction prevention judges
+	## it like any decrease (hunterdurbin/godzilla-sim-issue-tracker#74).
+	## An on_rage_reset effect may set it to another value instead (EBP04-010
+	## keeps 2; its choice may prompt, so await this). The kept value is a
+	## drop, never an increase — Q508: "No, it does not increase. For
+	## example, if Rage is 5, it becomes 5 → 2. It does not go 5 → 0 → 2." —
+	## the same decrease by the difference, to that value.
+	## A drop leaves markers and triggers like any decrease.
+	var kept: int = await dispatcher.apply_rage_reset(player_id)
+	if kept == 0:
+		set_to_zero(player_id, -1)
+		return
+	var at_first_application: int = game_state.players[player_id].rage
+	if kept < at_first_application:
+		decrease(player_id, at_first_application - kept, -1)
 
 
 func _lower(player_id: int, new_rage: int) -> void:

@@ -289,9 +289,9 @@ func get_zone_cp_modifiers(player_id: int) -> Array[int]:
 
 func get_zone_cp_breakdown(player_id: int) -> Array:
 	## Per-zone counter power modifiers with source attribution: Array of 8
-	## Arrays of ModifierBreakdown entries. Entry order matters — the doubling
-	## entry's amount is base CP + the running total of everything before it,
-	## so sum(entries) stays exact.
+	## Arrays of ModifierBreakdown entries. Entry order matters for the
+	## projected 5.19.1 doubling: its amount is base CP + the running total of
+	## everything before it (the value it would be first applied to).
 	var player := game_state.players[player_id]
 	var breakdown: Array = []
 	breakdown.resize(8)
@@ -346,28 +346,68 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 			if zone_idx >= 0 and zone_idx < 8:
 				ModifierBreakdown.append(breakdown[zone_idx], "cp", sz_field_mods[zone_idx], sz_card, zone_idx, player_id, "strategy")
 
-	# Opponent's monster CP modifiers that affect this player's zones —
-	# additive bonuses first, then doubling (so the doubling sees base + all
-	# other modifiers and doubles the running total, not just base CP).
+	# Opponent's monster CP modifiers that affect this player's zones.
 	var opp_monster: Dictionary = game_state.players[opponent_id].current_monster
 	var opp_monster_effect := get_effect(opp_monster)
+	var opp_ctx: EffectContext = null
 	if opp_monster_effect:
-		var opp_ctx := _build_context(opponent_id, opp_monster)
+		opp_ctx = _build_context(opponent_id, opp_monster)
 		var opp_mods: Dictionary = opp_monster_effect.get_opponent_zone_cp_modifiers(opp_ctx)
 		for zone_idx in opp_mods:
 			if zone_idx >= 0 and zone_idx < 8:
 				ModifierBreakdown.append(breakdown[zone_idx], "cp", opp_mods[zone_idx], opp_monster, zone_idx, opponent_id, "monster")
+
+	# Rule 5.19.1 double, applied: the fixed increase each battle card got
+	# when the doubling effect was first applied (ValueChange.
+	# double_counter_power_for_turn), for the rest of that turn. A counter
+	# view of another turn (a later counter) is past this turn's increases.
+	if _view_is_live_turn():
+		for i in range(8):
+			var zone_card := player.get_zone_top_card(i)
+			if zone_card.is_empty():
+				continue
+			for inc: Dictionary in ValueChange.turn_cp_increases(zone_card, game_state.turn_number):
+				ModifierBreakdown.append(breakdown[i], "cp_double", int(inc["amount"]),
+						{"id": inc["source_id"], "name": inc["source_name"]}, i,
+						int(inc["owner"]), str(inc["src_loc"]))
+
+	# Rule 5.19.1 double, projected: a counter view before that counter phase
+	# has begun shows the increase EBP02-029's "at the beginning of the
+	# counter phase" ability would add if it resolved now — the zone's value
+	# so far (base + every entry before this one), as 5.19.1 fixes it at
+	# first application. Once the counter phase begins, only the applied
+	# increase above counts.
+	if opp_monster_effect and _projects_counter_phase_start():
 		var doubled_zones: Array[int] = opp_monster_effect.get_opponent_doubled_zones(opp_ctx)
 		for zone_idx in doubled_zones:
 			if zone_idx >= 0 and zone_idx < 8:
 				var base_cp: int = player.get_zone_top_card(zone_idx).get("counter_power", 0)
-				# Doubling total = 2 * (base + mod). Add the existing total to
-				# turn modifier into base + 2 * modifier. A cp_var_base entry is
-				# already in the running sum, so variable-X bases double too.
 				ModifierBreakdown.append(breakdown[zone_idx], "cp_double",
-					base_cp + ModifierBreakdown.sum(breakdown[zone_idx]), opp_monster, zone_idx, opponent_id, "monster")
+					ValueChange.double_increase(base_cp + ModifierBreakdown.sum(breakdown[zone_idx])),
+					opp_monster, zone_idx, opponent_id, "monster")
 
 	return breakdown
+
+
+
+
+func _view_is_live_turn() -> bool:
+	## Whether queries evaluate in the live turn: no counter view, or a view
+	## of the turn player's own counter (a view of the other player is a
+	## later turn, past this turn's "for the rest of the turn" effects).
+	return _counter_view_pid < 0 or _counter_view_pid == game_state.current_player_id
+
+
+func _projects_counter_phase_start() -> bool:
+	## Whether the CP breakdown projects the "at the beginning of the counter
+	## phase" 5.19.1 doubling (get_opponent_doubled_zones): only in a counter
+	## view, and only while that counter phase has not begun yet — from its
+	## start the ability has resolved (or is about to), and the increase it
+	## applied is what counts.
+	if _counter_view_pid < 0:
+		return false
+	return not (game_state.current_player_id == _counter_view_pid
+			and game_state.current_phase >= CardEnums.GamePhase.COUNTER)
 
 
 

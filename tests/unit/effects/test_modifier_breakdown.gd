@@ -76,26 +76,30 @@ func test_zone_cp_field_source_from_strategy() -> void:
 
 
 func test_zone_cp_doubling_after_additive() -> void:
-	# P1's monster EBP02-029 doubles opponent battle cards in its column from
-	# the counter phase on. P1 monster at zone 3 (idx 2) -> doubles P0 zones
-	# [2, 7]. P0's EBP02-068 at idx 2 is in the opponent monster's column, so
-	# its own +3000 applies first and the doubling entry reflects base + 3000.
+	# P1's monster EBP02-029 doubles opponent battle cards in its column at
+	# the beginning of the counter phase (rule 5.19.1). P1 monster at zone 3
+	# (idx 2) -> P0 zones [2, 7]. P0's EBP02-068 at idx 2 is in the opponent
+	# monster's column, so its own +3000 applies; the counter view before
+	# the counter phase projects the doubling at the value so far
+	# (base + 3000), the value 5.19.1 would fix at first application.
 	var mkg := Real.instance("EBP02-068")
 	var base_cp: int = mkg.get("counter_power", 0)
 	var state := States.make_state({
 		"p0": {"zone_cards": {2: mkg}},
 		"p1": {"current_monster": Real.instance("EBP02-029"), "monster_zone": 3},
 	})
-	state.current_phase = CardEnums.GamePhase.COUNTER
 	var handler := _wire(state)
+	var q: EffectQueries = handler.queries
 
-	var breakdown: Array = handler.queries.get_zone_cp_breakdown(0)
+	var breakdown: Array = q.in_counter_view(0, func() -> Array: return q.get_zone_cp_breakdown(0))
 	assert_int(breakdown[2].size()).is_equal(2)
 	_assert_entry(breakdown[2][0], "cp", 3000, "EBP02-068", 2, 0)
 	_assert_entry(breakdown[2][1], "cp_double", base_cp + 3000, "EBP02-029", 2, 1)
-	_assert_zone_cp_sums_match(handler, 0)
 	# Doubling total = 2 * (base + mod).
-	assert_int(handler.queries.get_effective_zone_cp(0, 2)).is_equal(2 * (base_cp + 3000))
+	assert_int(q.in_counter_view(0, func() -> int: return q.get_effective_zone_cp(0, 2))) \
+		.is_equal(2 * (base_cp + 3000))
+	# Outside the view, in the main phase, nothing is doubled yet.
+	assert_int(q.get_effective_zone_cp(0, 2)).is_equal(base_cp + 3000)
 
 
 func test_zone_cp_engagement_marks_zone_and_keeps_entries() -> void:

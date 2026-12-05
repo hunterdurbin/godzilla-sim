@@ -76,6 +76,15 @@ static func serialize_player_state(ps: PlayerState, effect_handler: EffectHandle
 		"last_invasion_card": card_to_id(ps.last_invasion_card),
 		"cards_destroyed_this_turn": cards_to_ids(ps.cards_destroyed_this_turn),
 	}
+	# Rule 5.19.1 counter-power increases (ValueChange) are per-copy state on
+	# the zone cards' dicts; ids alone would drop them.
+	var cp_increases: Dictionary = {}
+	for zone_stack in ps.zones:
+		for card: Dictionary in zone_stack:
+			if card.has(ValueChange.TURN_CP_INCREASES_KEY):
+				cp_increases[card.get("id", "")] = card[ValueChange.TURN_CP_INCREASES_KEY].duplicate(true)
+	if not cp_increases.is_empty():
+		data[ValueChange.TURN_CP_INCREASES_KEY] = cp_increases
 	# Turn-scoped CardEffect member state (e.g. "until end of turn" modifiers)
 	# lives on effect instances, not card dicts — capture it when the caller
 	# can supply the handler (save games, KAIJU rollouts). Keyed by card
@@ -137,6 +146,11 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 			ps.zones[i] = Array(ids_to_cards(zone_ids[i]))
 		else:
 			ps.zones[i] = []
+	var cp_increases: Dictionary = data.get(ValueChange.TURN_CP_INCREASES_KEY, {})
+	for zone_stack in ps.zones:
+		for card: Dictionary in zone_stack:
+			if cp_increases.has(card.get("id", "")):
+				card[ValueChange.TURN_CP_INCREASES_KEY] = cp_increases[card["id"]]
 
 	# Strategy zones
 	var strat_ids: Array = data.get("strategy_zones", [])

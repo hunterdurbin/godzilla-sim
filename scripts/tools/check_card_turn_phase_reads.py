@@ -16,8 +16,9 @@ Flags, in the per-card scripts (scripts/effects/<set>/*.gd), every
 live-turn helpers), whatever the receiver (a `var gs := ctx.game_state`
 alias included). Not covered: a card's query virtual calling an engine
 helper that reads the live turn itself. In scripts/effects/effect_queries.gd
-it flags the same reads outside `_view_phase` / `_view_turn_player_id`, the
-two helpers that apply the view — so in_counter_view's contract ("every turn
+it flags the same reads outside the VIEW_HELPERS (`_view_phase` /
+`_view_turn_player_id`, which apply the view, and the two that compare it
+with the live turn) — so in_counter_view's contract ("every turn
 and phase this module reads") holds.
 
 Usage: python3 scripts/tools/check_card_turn_phase_reads.py
@@ -30,7 +31,10 @@ from gd_ratchet import card_scripts, read_lines
 READ_RE = re.compile(r"\.\s*(current_player_id|current_phase|get_current_player\s*\(|get_opponent_of_current\s*\()")
 FUNC_RE = re.compile(r"^(?:static\s+)?func\s+(\w+)")
 QUERIES = "scripts/effects/effect_queries.gd"
-VIEW_HELPERS = {"_view_phase", "_view_turn_player_id"}
+# The view helpers: the two that apply the view, and the two that compare the
+# view with the live turn (rule 5.19.1 doublings: applied this turn vs
+# projected before the counter phase, hunterdurbin/godzilla-sim-issue-tracker#74).
+VIEW_HELPERS = {"_view_phase", "_view_turn_player_id", "_view_is_live_turn", "_projects_counter_phase_start"}
 
 
 def violations(path, lines, allowed_funcs=frozenset()):
