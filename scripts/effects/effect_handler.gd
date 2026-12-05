@@ -236,6 +236,29 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 
 
 
+func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prompt: String) -> int:
+	## "Up to X": ask the player how many, 0..max_count. Rule 1.3.6: "If a
+	## number is specified for the upper limit in a form such as 'up to X',
+	## unless a number is specified for the lower limit, you can choose 0."
+	## One select_choice prompt (UI / RPC / bot / scripted alike); its options
+	## are `option_fmt % n`, listed highest first ("N" … "0") so a first-pick
+	## answer (the PlayerInput default) takes the maximum. Prompts only when
+	## max_count >= 1; like select_choice it emits effect_card_highlighted /
+	## effect_card_unhighlighted around the prompt. Mutates nothing, fires no
+	## trigger. Returns the chosen count: 0 when max_count <= 0, max_count
+	## for an out-of-range answer (the first-pick convention).
+	if max_count <= 0:
+		return 0
+	var options: Array[String] = []
+	for n in range(max_count, -1, -1):
+		options.append(option_fmt % n)
+	var index: int = await select_choice(player_id, options, prompt)
+	if index < 0 or index >= options.size():
+		return max_count
+	return max_count - index
+
+
+
 func reveal_cards(player_id: int, cards: Array[Dictionary], title: String) -> void:
 	## Show a set of cards to the player and wait for them to dismiss the overlay.
 	if cards.is_empty():
