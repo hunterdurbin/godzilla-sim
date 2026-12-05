@@ -39,6 +39,26 @@ func test_the_ebp05_coverage_decks_are_found() -> void:
 	assert_int(ebp05.size()).is_greater_equal(9)
 
 
+func test_every_ebp05_card_runs_in_a_coverage_deck() -> void:
+	# tests/sim/pairs/ebp05.txt pairs the cov_ebp05_* decks: a card none of
+	# them runs is never exercised by the EBP05 sim diff (#70).
+	var in_decks: Dictionary = {}
+	for path: String in _coverage_decks():
+		if not path.get_file().begins_with("cov_ebp05_"):
+			continue
+		var deck := _parse(path)
+		for entry: Dictionary in deck["monster"] + deck["main"]:
+			if int(entry["quantity"]) > 0:
+				in_decks[String(entry["card_number"]).trim_suffix("+")] = true
+	var missing: Array[String] = []
+	for card_id: String in CardData.CARD_TEMPLATES:
+		var base: String = card_id.trim_suffix("+")
+		if base.begins_with("EBP05-") and not in_decks.has(base) and base not in missing:
+			missing.append(base)
+	assert_array(missing).override_failure_message(
+			"EBP05 cards in no cov_ebp05_* deck: %s" % [missing]).is_empty()
+
+
 func test_every_coverage_deck_is_legal() -> void:
 	for path: String in _coverage_decks():
 		var deck := _parse(path)

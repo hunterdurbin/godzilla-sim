@@ -96,16 +96,21 @@ For those, add a coverage deck to `tests/sim/decks/` (`cov_*.deck`, a
 `#` header saying which cards it covers and what the opponent must do) —
 never a throwaway in the user's decklists dir.
 EBP05 cards: the `cov_ebp05_*.deck` decks hold all 66 revealed ones
-(the `*_minus_zero` / `blue_maser` three carry the second reveal batch);
-run both bots, since the HARD bot reads every one as a COUNTER deck and
-invades only for its monster's payoff (`scripts/bot/README.md` §
-Card-declared hints), so the <When Invading> and "invaded this turn" cards
-resolve a few times per 20 games where KAIJU resolves them dozens of times:
+(`*_minus_zero` and `blue_maser` carry the second reveal batch;
+`test_sim_coverage_decks.gd` fails when one is in no deck). Run KAIJU: the
+HARD bot reads every one as a COUNTER deck and invades only for its
+monster's payoff (`scripts/bot/README.md` § Card-declared hints), so the
+<When Invading> and "invaded this turn" cards resolve a few times per 20
+games where KAIJU resolves them dozens of times. Add HARD alongside it:
+its counter-deck play reaches the counter-phase and opponent's-turn
+cards (EBP05-035, -053, -059) that KAIJU, invading first, meets less, and
+counts sum over both:
 `./tests/sim/run_sim_diff.sh <godot> <base> 20 --bots KAIJU,HARD --pairs-file tests/sim/pairs/ebp05.txt`.
-Every EBP05 card with a triggered ability resolves there; the 14
-passive-only ones (modifiers, engage/advance/destroy/move queries, EBP05-030's
-<Destroy> replacement) count through `[SimPassives]`, and the mover pair
-meets EBP05-044's "cannot be moved" (`passive_kind:cannot_move`).
+Every EBP05 card with a triggered ability resolves there; the passive-only
+ones (modifiers, engage/advance/destroy/move queries, EBP05-030's <Destroy>
+replacement, EBP05-060 / -065's lose-abilities and hand-rank effects) count
+through `[SimPassives]`, and the mover pair meets EBP05-044's "cannot be
+moved" (`passive_kind:cannot_move`).
 
 **Invariants.** At every turn start the runner takes a census of both
 players' cards (every area; tokens and Rage markers excluded) and prints a
