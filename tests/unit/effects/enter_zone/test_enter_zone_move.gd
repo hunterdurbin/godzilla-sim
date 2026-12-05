@@ -146,6 +146,27 @@ func test_a_stack_swapped_into_its_monsters_zone_is_crushed_at_once() -> void:
 	assert_bool(p0.zone_has_cards(MONSTER_ZONE_IDX)).is_false()
 	assert_array(p0.discard_pile).contains_exactly([top])
 	assert_array(crushed).contains_exactly([[0, MONSTER_ZONE_IDX, "TOP"]])
+	assert_array(await _resolve(s)).contains_exactly_in_any_order([
+			"moved:TOP:1>%d" % MONSTER_ZONE_IDX, "leave:TOP:%d" % MONSTER_ZONE_IDX])
+	_teardown(s)
+
+
+## A Move on the opponent's field (EBP02-057 moves the opponent's battle
+## card) crushes against that field's monster: the crushed card's master is
+## the field's player (11.3.3), not the effect's.
+func test_a_stack_moved_on_the_opponents_field_is_crushed_by_their_monster() -> void:
+	var state := States.make_state({"p1": {"monster_zone": MONSTER_ZONE_IDX + 1,
+			"zone_cards": {1: Probe.card("THEIRS")}},
+			"p0": {"monster_zone": 1, "zone_cards": {MONSTER_ZONE_IDX: Probe.card("MINE")}}})
+	var s := States.make_session(state)
+	Probe.register(s["effect_handler"])
+	var crushed := _watch_crushes(s)
+
+	assert_bool(s["effect_handler"].enter_zone.move_stack(1, 1, MONSTER_ZONE_IDX)).is_true()
+
+	assert_bool(state.players[1].zone_has_cards(MONSTER_ZONE_IDX)).is_false()
+	assert_bool(state.players[0].zone_has_cards(MONSTER_ZONE_IDX)).is_true()
+	assert_array(crushed).contains_exactly([[1, MONSTER_ZONE_IDX, "THEIRS"]])
 	_teardown(s)
 
 
