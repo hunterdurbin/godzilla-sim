@@ -9,13 +9,20 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Any battle card's effect counts (the effect that drew:
 ##   EffectHandler.draw_cards names it); rule draws and strategy or monster
-##   effects do not. Counts the cards actually drawn. Zone 8 is checked when
-##   the ability resolves.
+##   effects do not. Counts the cards actually drawn. Zone 8 and the battle
+##   card source are the trigger condition, checked when the opponent draws
+##   (TRIGGER_FILTERS); the Rage increase follows even if this card has left
+##   zone 8 by the time it resolves (10.6.7).
 ## Rules: None
 ## Interactions: EBP01-032 / EBP01-047 / EBP03-049 and the other battle card
 ##   draws.
 ## Implementation notes: No official EBP05 rulings yet. on_opponent_draw is
 ##   the engine's draw watcher (TriggerDispatcher.trigger_cards_drawn).
+
+
+const TRIGGER_FILTERS = {
+	"on_opponent_draw": {"source_card_type": "battle", "zone": 8},
+}
 
 
 func get_bot_tags() -> Array[String]:
@@ -26,7 +33,5 @@ func get_bot_preferred_zones() -> Array[int]:
 	return [7]
 
 
-func on_opponent_draw(ctx: EffectContext, count: int, source_card: Dictionary) -> void:
-	if not CardUtils.is_battle(source_card) or find_zone_of_card(ctx) != 7:
-		return
+func on_opponent_draw(ctx: EffectContext, count: int, _source_card: Dictionary) -> void:
 	ctx.effect_handler.gain_rage(ctx.owner.player_id, count, ctx.card_data.get("id", ""))

@@ -67,6 +67,10 @@ extends RefCounted
 ##                false = only fire when the opponent owns it (e.g. EBP04-028,
 ##                EBP04-066 raise ranks of strategies in the opponent's hand).
 ##
+##   "source_card_type": "battle" | "strategy" | "monster" and "zone": int (1–8) —
+##                only meaningful for on_opponent_draw; the drawing effect's card
+##                type and the zone the watcher must be in, checked when the draw
+##                happens (EBP05-046)
 ##   "once_per_turn": bool — only meaningful for on_rage_changed; "this ability
 ##                can only activate once per turn" (EBP05-013): one standby entry
 ##                per Rage change (not one per point), none once the ability has
@@ -133,8 +137,10 @@ func on_opponent_rage_changed(_ctx: EffectContext, _old_rage: int, _new_rage: in
 func on_opponent_draw(_ctx: EffectContext, _count: int, _source_card: Dictionary) -> void:
 	## Called when this card's master's opponent draws `_count` cards with a
 	## card effect (EffectHandler.draw_cards). `_source_card` is the card
-	## whose effect drew them (EBP05-046: "with a battle card effect").
-	## Rule draws (the draw phase, the end-phase draw) do not trigger it.
+	## whose effect drew them. Rule draws (the draw phase, the end-phase draw)
+	## do not trigger it. TRIGGER_FILTERS keys "source_card_type" and "zone"
+	## (TriggerFilters.passes_draw) state the trigger condition (EBP05-046:
+	## "If this card is in zone 8 … with a battle card effect").
 	pass
 
 

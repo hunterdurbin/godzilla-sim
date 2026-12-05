@@ -70,13 +70,21 @@ func _active_source_id() -> String:
 
 func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	## "Draw N cards" by the effect now resolving: PlayerState.draw_cards
-	## (reshuffling the discard pile into an empty deck), then the opponent's
-	## draw watchers enter standby (TriggerDispatcher.trigger_cards_drawn,
-	## naming check_timing.active_card as the drawing effect's card). Never
-	## prompts, logs nothing. Returns the drawn cards (fewer than `count` when
-	## deck and discard pile run out).
+	## (reshuffling the discard pile into an empty deck), emits
+	## GameEvents.cards_drawn, then the opponent's draw watchers enter
+	## standby (TriggerDispatcher.trigger_cards_drawn, naming
+	## check_timing.active_card as the drawing effect's card). During the end
+	## phase an EBP04-030 draw block stops it (Q518: the block covers the
+	## end-phase draw "also", so effect draws first; logged like the rule
+	## draw). Never prompts. Returns the drawn cards (fewer than `count` when
+	## deck and discard pile run out, none when blocked).
+	if game_state.current_phase == CardEnums.GamePhase.END \
+			and queries.is_opponent_end_phase_draw_blocked(player_id):
+		h.log_message.emit(GameLog.end_phase_draw_blocked())
+		return [] as Array[Dictionary]
 	var drawn := game_state.players[player_id].draw_cards(count)
 	if not drawn.is_empty():
+		events.cards_drawn.emit(player_id, drawn.size())
 		dispatcher.trigger_cards_drawn(player_id, drawn.size(), check_timing.active_card)
 	return drawn
 

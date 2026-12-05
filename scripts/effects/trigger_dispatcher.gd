@@ -364,10 +364,20 @@ func trigger_cards_drawn(player_id: int, count: int, source_card: Dictionary) ->
 	## `player_id` drew `count` cards with the effect of `source_card`
 	## (CardMover.draw_cards): the on_opponent_draw abilities on the other
 	## player's active cards (3.2.3.1) enter standby, one entry per draw.
+	## TRIGGER_FILTERS (TriggerFilters.passes_draw) are the trigger
+	## condition: checked now, not when the ability resolves.
 	var watcher_id: int = 1 - player_id
+	var watcher := game_state.players[watcher_id]
 	var entries: Array = []
 	for card in _active_cards(watcher_id):
 		if not has_trigger(card, "on_opponent_draw"):
+			continue
+		var zone_number: int = 0
+		for i in range(8):
+			if watcher.get_zone_top_card(i) == card:
+				zone_number = i + 1
+				break
+		if not TriggerFilters.passes_draw(get_trigger_filter(card, "on_opponent_draw"), source_card, zone_number):
 			continue
 		var effect := get_effect(card)
 		var ctx := _build_context(watcher_id, card)

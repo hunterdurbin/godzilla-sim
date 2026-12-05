@@ -394,6 +394,24 @@ func test_ebp05_043_declining_the_discard_returns_nothing() -> void:
 	assert_array(_ids(state.players[0].hand)).is_equal(["FODDER"])
 
 
+func test_ebp05_043_nothing_to_return_asks_nothing() -> void:
+	var r := await _ebp05_043_destroyed({}, [Cards.battle(1, 1000, "FODDER")],
+			[Cards.battle(2, 2000, "RED-MZ", [CardEnums.CardTrait.MINUS_ZERO])])
+	var state: GameState = r["state"]
+	var input: ScriptedPlayerInput = r["input"]
+
+	assert_int(input.count_calls("select_hand_card")).is_equal(0)
+	assert_array(_ids(state.players[0].hand)).is_equal(["FODDER"])
+
+
+func test_ebp05_043_green_minus_zero_in_hand_can_be_discarded_and_returned() -> void:
+	var green_mz := _colored(Cards.battle(2, 2000, "GREEN-MZ", [CardEnums.CardTrait.MINUS_ZERO]), CardEnums.CardColor.GREEN)
+	var r := await _ebp05_043_destroyed({}, [green_mz], [])
+	var state: GameState = r["state"]
+
+	assert_array(_ids(state.players[0].hand)).is_equal(["GREEN-MZ"])
+
+
 func test_ebp05_043_empty_hand_asks_nothing() -> void:
 	var green_mz := _colored(Cards.battle(2, 2000, "GREEN-MZ", [CardEnums.CardTrait.MINUS_ZERO]), CardEnums.CardColor.GREEN)
 	var r := await _ebp05_043_destroyed({}, [], [green_mz])
@@ -439,6 +457,32 @@ func test_ebp05_046_outside_zone_8_does_not_trigger() -> void:
 			func() -> void: handler.draw_cards(1, 2))
 
 	assert_int(state.players[0].rage).is_equal(0)
+
+
+func test_ebp05_046_draw_outside_zone_8_puts_nothing_in_standby() -> void:
+	# Zone 8 and the battle card source are the trigger condition.
+	var state := States.make_state({"p0": {"zone_cards": {6: Real.instance("EBP05-046")}},
+		"p1": {"main_deck": _deck(4)}})
+	var handler := _handler(state)
+
+	await handler.check_timing.run_effect(1, Cards.battle(1, 1000, "OPP-DRAWER"),
+			func() -> void: handler.draw_cards(1, 2))
+
+	assert_bool(handler.check_timing.has_pending()).is_false()
+
+
+func test_ebp05_046_leaving_zone_8_before_it_resolves_still_gains() -> void:
+	# 10.6.7: an ability in standby resolves even after its card moved.
+	var state := States.make_state({"p0": {"zone_cards": {7: Real.instance("EBP05-046")}},
+		"p1": {"main_deck": _deck(4)}})
+	var handler := _handler(state)
+
+	await handler.check_timing.run_effect(1, Cards.battle(1, 1000, "OPP-DRAWER"),
+			func() -> void: handler.draw_cards(1, 2))
+	handler.move_zone_stack(state.players[0], 7, 5)
+	await handler.check_timing.resolve()
+
+	assert_int(state.players[0].rage).is_equal(2)
 
 
 func test_ebp05_046_own_draw_does_not_trigger() -> void:
@@ -588,3 +632,47 @@ func test_draw_cards_draws_and_reports_the_drawn_cards() -> void:
 
 	assert_array(_ids(drawn)).is_equal(["D0", "D1"])
 	assert_array(_ids(state.players[0].hand)).is_equal(["D0", "D1"])
+
+
+func test_draw_cards_emits_cards_drawn() -> void:
+	var state := States.make_state({"p0": {"main_deck": _deck(3)}})
+	var session := States.make_session(state)
+	var handler: EffectHandler = session["effect_handler"]
+	var events: GameEvents = session["events"]
+	var seen: Array = []
+	events.cards_drawn.connect(func(pid: int, n: int) -> void: seen.append([pid, n]))
+
+	handler.draw_cards(0, 2)
+
+	assert_array(seen).is_equal([[0, 2]])
+
+
+func test_draw_cards_blocked_in_the_end_phase_by_ebp04_030() -> void:
+	# Q518: "Does this also prevent the standard End Phase action of drawing
+	# up to 5 cards? A: Yes, it does." — effect draws in the end phase too.
+	var state := States.make_state({"p0": {"main_deck": _deck(3)},
+		"p1": {"zone_cards": {3: Real.instance("EBP04-030")}}})
+	var handler := _handler(state)
+	state.current_phase = CardEnums.GamePhase.END
+
+	assert_array(handler.draw_cards(0, 1)).is_empty()
+	assert_array(state.players[0].hand).is_empty()
+
+	state.current_phase = CardEnums.GamePhase.MAIN
+	assert_int(handler.draw_cards(0, 1).size()).is_equal(1)
+
+
+func test_once_per_turn_filter_is_declared_on_on_rage_changed_only() -> void:
+	# TriggerDispatcher honours "once_per_turn" on on_rage_changed alone.
+	var offenders: Array[String] = []
+	var root := "res://scripts/effects"
+	for set_dir in DirAccess.get_directories_at(root):
+		for file in DirAccess.get_files_at("%s/%s" % [root, set_dir]):
+			if not file.ends_with(".gd"):
+				continue
+			var path := "%s/%s/%s" % [root, set_dir, file]
+			var filters: Dictionary = (load(path) as Script).get_script_constant_map().get("TRIGGER_FILTERS", {})
+			for method in filters:
+				if (filters[method] as Dictionary).get("once_per_turn", false) and method != "on_rage_changed":
+					offenders.append("%s:%s" % [file, method])
+	assert_array(offenders).is_empty()

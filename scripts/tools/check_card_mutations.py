@@ -255,7 +255,6 @@ def self_test():
     if list(mutator_calls(["ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)"], card_call_re)):
         failures.append("ctx.effect_handler.draw_cards(...) (the primitive)")
     call_ok = [
-        "ctx.owner.draw_cards(1)",
         "ctx.opponent.mill_cards(2)",
         "var t := ctx.owner.get_threat_level()",
         "ctx.effect_handler.gain_rage(ctx.owner.player_id, 2)",

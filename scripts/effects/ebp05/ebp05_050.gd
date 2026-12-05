@@ -35,16 +35,11 @@ func get_counter_power_modifier(ctx: EffectContext) -> int:
 func get_play_rank_modifier_for_card(ctx: EffectContext, target_card: Dictionary) -> int:
 	if target_card.get("id") != ctx.card_data.get("id") or not ctx.is_dominate():
 		return 0
-	var minus_zero: int = 0
-	for card in ctx.owner.discard_pile:
-		if CardUtils.has_trait(card, CardEnums.CardTrait.MINUS_ZERO):
-			minus_zero += 1
+	var minus_zero := CardUtils.count(ctx.owner.discard_pile,
+			func(card: Dictionary) -> bool: return CardUtils.has_trait(card, CardEnums.CardTrait.MINUS_ZERO))
 	return -2 if minus_zero >= 5 else 0
 
 
 static func _heat_rays(owner: PlayerState) -> int:
-	var count: int = 0
-	for sz_card in owner.strategy_zones:
-		if sz_card is Dictionary and sz_card.get("name", "") == HEAT_RAY:
-			count += 1
-	return count
+	return CardUtils.count(owner.strategy_zones,
+			func(sz_card: Variant) -> bool: return sz_card is Dictionary and sz_card.get("name", "") == HEAT_RAY)
