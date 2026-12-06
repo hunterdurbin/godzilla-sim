@@ -37,6 +37,7 @@ CHECKS=(
 	'\.gd$|check_player_input_contract.py'
 	'^scripts/.*\.gd$|check_standby_entry_builders.py'
 	'^(scripts|scenes)/.*\.gd$|check_monster_zone_writers.py'
+	'^scripts/(core|effects)/.*\.gd$|check_zone_write_crush.py'
 	'^(scripts|scenes)/.*\.gd$|check_clear_zone_owner.py'
 	'^(scripts|scenes)/.*\.gd$|check_rage_writers.py'
 	'^(scripts|scenes)/.*\.gd$|check_hand_discard_owner.py'

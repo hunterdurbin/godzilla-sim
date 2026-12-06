@@ -555,6 +555,8 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 
 	if intercepted:
 		player.add_card_under_zone(intercept_zone, card)
+		# The zone-write hook; the interceptor's zone holds it, so this is a no-op.
+		check_timing.crush_now(player_id)
 	else:
 		CardMover.banish_or_discard(player, [card])
 

@@ -19,8 +19,9 @@ extends EffectModule
 ##   * `place_at_start` — the starting zone at match setup (no move, no
 ##     events).
 ## The abilities a move triggers enter standby as it happens (through
-## TriggerDispatcher and CheckTiming.crush_now); they resolve at the next
-## check timing, after the whole move. Blocking checks (advance
+## TriggerDispatcher and CheckTiming.crush_now — the zone-write hook, run
+## after each step's report whether or not an ActionHandler is wired); they
+## resolve at the next check timing, after the whole move. Blocking checks (advance
 ## blocked, e.g. Biollante Rose Form; opponent-move blocked, EBP04-076) are
 ## the CALLERS' job — the operations themselves always move.
 ##
@@ -71,8 +72,7 @@ func advance(player_id: int, steps: int, from_invasion: bool) -> bool:
 		if from_invasion:
 			dispatcher.trigger_when_invading(player_id, old_zone, player.monster_zone)
 		dispatcher.trigger_monster_advance(player_id, old_zone, player.monster_zone)
-		if action_handler:
-			check_timing.crush_now()
+		check_timing.crush_now(player_id)
 	return false
 
 
@@ -94,8 +94,7 @@ func retreat_to_zone(player_id: int, target_zone: int) -> void:
 		var old_zone: int = player.monster_zone
 		player.set_monster_zone(old_zone - 1)
 		_emit_advanced(player_id, old_zone, player.monster_zone)
-		if action_handler:
-			check_timing.crush_now()
+		check_timing.crush_now(player_id)
 
 
 func teleport(player_id: int, target_zone: int) -> void:
