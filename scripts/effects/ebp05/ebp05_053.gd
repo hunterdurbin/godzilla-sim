@@ -42,15 +42,24 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
 
 
+func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
+	return _destroy_condition(owner) and not opponent.get_battle_card_zone_indices().is_empty()
+
+
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	var monster := ctx.owner.current_monster
-	if ctx.owner.get_monster_rank() < 3 or ctx.owner.rage < 3 \
-			or not CardUtils.has_trait(monster, CardEnums.CardTrait.MINUS_ZERO):
+	if not _destroy_condition(ctx.owner):
 		return
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		func(_card: Dictionary) -> bool: return true,
 		tr("STR_EFF_DESTROY_OPP_BATTLE"))
+
+
+static func _destroy_condition(owner: PlayerState) -> bool:
+	## The counter-phase destroy's condition: a rank III or higher monster
+	## card with <《MINUS ZERO》> and 3 or more <Rage>.
+	return owner.get_monster_rank() >= 3 and owner.rage >= 3 \
+			and CardUtils.has_trait(owner.current_monster, CardEnums.CardTrait.MINUS_ZERO)
 
 
 static func _rank_iv(owner: PlayerState) -> Dictionary:

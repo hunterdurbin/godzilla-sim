@@ -184,7 +184,11 @@ func evaluate(rollout: KaijuRollout, pid: int, phase: String) -> float:
 	var per_card: float = w["opp_cp_growth"]
 	if trust > 0.0:
 		per_card = lerpf(per_card, float(op.get("cp_per_card", per_card)), trust)
-	var growth: float = o.hand.size() * per_card * clampf(p.monster_zone / 8.0, 0.0, 1.0)
+	# A raise of their hand battle cards' ranks on their turn (our cards'
+	# get_opponent_battle_hand_rank_modifier, EBP05-065) unlocks that many
+	# fewer ranks.
+	var unlocked: float = p.monster_zone - _opp_hand_rank_raise(q, o)
+	var growth: float = o.hand.size() * per_card * clampf(unlocked / 8.0, 0.0, 1.0)
 	if trust > 0.0:
 		# Hoarders (large steady hand) realize less of their hand per turn.
 		growth *= lerpf(1.0, clampf(1.3 - 0.1 * float(op.get("hand_hoard", 3.0)), 0.7, 1.2), trust)
@@ -283,6 +287,23 @@ static func _hand_bricks(p: PlayerState, o: PlayerState) -> float:
 		if rank > o.monster_zone + 1:
 			bricks += 2.0 if rank >= 7 and o.monster_zone < 6 else 1.0
 	return bricks
+
+
+## The mean rank raise our cards give the battle cards in the opponent's
+## hand on their turn (EffectQueries.get_opponent_battle_hand_rank_breakdown,
+## read in their counter view: their turn, though its phase is COUNTER, not
+## the main phase they play in — EBP05-065 reads only the turn), 0 with none
+## in hand.
+func _opp_hand_rank_raise(q: EffectQueries, o: PlayerState) -> float:
+	return q.in_counter_view(o.player_id, func() -> float:
+		var total: int = 0
+		var battle_cards: int = 0
+		for card: Dictionary in o.hand:
+			if not CardUtils.is_battle(card):
+				continue
+			battle_cards += 1
+			total += ModifierBreakdown.sum(q.get_opponent_battle_hand_rank_breakdown(o.player_id, card))
+		return float(total) / battle_cards if battle_cards > 0 else 0.0)
 
 
 ## True if any card in hand or on our zones carries a destroys_zone effect —

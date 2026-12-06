@@ -472,6 +472,18 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 	return best_zone
 
 
+func _declared_zone_target(target_player_id: int, valid_zones: Array[int], prompt: String, player: PlayerState, opponent: PlayerState) -> int:
+	## The zone the bot's own resolving ability wants (CheckTiming's active
+	## card, CardEffect.get_bot_zone_target), or -1: no ability of the bot's
+	## is resolving, or its card has no opinion (or names an invalid zone).
+	var card: Dictionary = _bot._own_resolving_card()
+	var effect := _bot.effect_handler.get_effect(card) if not card.is_empty() else null
+	if effect == null:
+		return -1
+	var pick: int = effect.get_bot_zone_target(player, opponent, card, target_player_id, valid_zones, prompt)
+	return pick if pick in valid_zones else -1
+
+
 func _pick_own_zone_target(valid_zones: Array[int], player: PlayerState) -> int:
 	## Pick one of the bot's own zones (for placement, movement, etc.)
 	var mz := player.monster_zone
