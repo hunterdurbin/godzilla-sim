@@ -95,16 +95,22 @@ cards they run, and ends with `NOT IN ANY DECK: …` for cards nothing plays.
 For those, add a coverage deck to `tests/sim/decks/` (`cov_*.deck`, a
 `#` header saying which cards it covers and what the opponent must do) —
 never a throwaway in the user's decklists dir.
-EBP05 cards: the five `cov_ebp05_*.deck` hold all 40; use KAIJU on both
-sides (the HARD bot reads every one as a COUNTER deck and invades only
-for its monster's payoff, `scripts/bot/README.md` § Card-declared hints, so
-the <When Invading> and "invaded this turn" cards resolve a few times per 20
-games where KAIJU resolves them dozens of times):
-`./tests/sim/run_sim_diff.sh <godot> <base> 20 KAIJU KAIJU --pairs-file tests/sim/pairs/ebp05.txt`.
-Every EBP05 card with a triggered ability resolves there; the 14
-passive-only ones (modifiers, engage/advance/destroy/move queries, EBP05-030's
-<Destroy> replacement) count through `[SimPassives]`, and the mover pair
-meets EBP05-044's "cannot be moved" (`passive_kind:cannot_move`).
+EBP05 cards: the `cov_ebp05_*.deck` decks hold all 66 revealed ones
+(`*_minus_zero` and `blue_maser` carry the second reveal batch;
+`test_sim_coverage_decks.gd` fails when one is in no deck). Run KAIJU: the
+HARD bot reads every one as a COUNTER deck and invades only for its
+monster's payoff (`scripts/bot/README.md` § Card-declared hints), so the
+<When Invading> and "invaded this turn" cards resolve a few times per 20
+games where KAIJU resolves them dozens of times. Add HARD alongside it:
+its counter-deck play reaches the counter-phase and opponent's-turn
+cards (EBP05-035, -053, -059) that KAIJU, invading first, meets less, and
+counts sum over both:
+`./tests/sim/run_sim_diff.sh <godot> <base> 20 --bots KAIJU,HARD --pairs-file tests/sim/pairs/ebp05.txt`.
+Every EBP05 card with a triggered ability resolves there; the passive-only
+ones (modifiers, engage/advance/destroy/move queries, EBP05-030's <Destroy>
+replacement, EBP05-060 / -065's lose-abilities and hand-rank effects) count
+through `[SimPassives]`, and the mover pair meets EBP05-044's "cannot be
+moved" (`passive_kind:cannot_move`).
 
 **Invariants.** At every turn start the runner takes a census of both
 players' cards (every area; tokens and Rage markers excluded) and prints a
@@ -142,7 +148,7 @@ same queries constantly; `EffectQueries` stays side-effect-free). The kinds
 |---|---|---|
 | `counter_power` / `threat` | `CounterResolver.resolve_counter` (`EffectQueries.get_counter_passive_terms`) | each card with a nonzero CP / threat modifier in the numbers of the counter being resolved (zone, field, monster, strategy; a variable base), decisive or not |
 | `cannot_engage` | same | each battle card left out of that counter (5.16.1): the opponent's restricting card, else the card's own `can_engage` — the modifiers on its zone are left out with it |
-| `play_rank` | `PlayActions` Play / Activate (`get_play_passive_terms`) | each nonzero rank modifier of a play whose printed rank alone would not fit (self, zone battle cards, strategies, strategy hand-rank) |
+| `play_rank` | `PlayActions` Play / Activate (`get_play_passive_terms`); `TurnManager` action prompt | each nonzero rank modifier of a play whose printed rank alone would not fit (self, zone battle cards, strategies, strategy hand-rank), or the card itself when its own text ignores its rank (EBP05-060); at the prompt, once per main phase per hand battle card an opponent's rank raise keeps out (EBP05-065) |
 | `hosts_play_on_top` | `EnterZone` | a hand play stacked on its host (EBP05-031); its rank modifiers are not counted |
 | `destroy_protection` | `DestructionEngine` | the protecting card, when an effect destroy or a destroy prompt skips a card |
 | `destroy_replacement` | `DestructionEngine.destroy` | the replaced card (to the deck bottom, 10.2.1.3) |
@@ -151,6 +157,7 @@ same queries constantly; `EffectQueries` stays side-effect-free). The kinds
 | `cannot_move` | the Moves, `swap_zones`, `EffectHandler.movable_zones` | the card a Move refuses or a move prompt leaves out (EBP05-044) |
 | `strategy_lock` | `TurnManager` action prompt, `play_strategy_from_effect` | the locking card, once per main phase per strategy card it keeps out of the action prompt (one the Activate action would otherwise offer), and per effect play it refuses |
 | `discard_return_block` | `CardMover.shuffle_discard_into_deck` | the card that keeps the discard pile (EBP05-020) |
+| `lose_abilities` | `TriggerDispatcher.has_trigger`, `EnterZone.play_monster` | the card that makes a topmost monster card lose its abilities (EBP05-060), per ability of the monster the dispatcher skips whose turn / phase filter passes, and when a monster card is played onto an <Overlord> that lost them (the rank-up included) |
 
 Older passive blocks (invasion / advance blocks, counter immunity and
 prevention, Rage-reduction prevention, …) are not noted yet: add a kind and

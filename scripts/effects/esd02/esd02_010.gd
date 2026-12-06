@@ -17,4 +17,4 @@ func get_bot_tags() -> Array[String]:
 
 func on_enter(ctx: EffectContext) -> void:
 	if ctx.card_data.get("played_through_evolution", false):
-		ctx.owner.draw_cards(1)
+		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)

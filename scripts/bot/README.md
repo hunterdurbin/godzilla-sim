@@ -73,12 +73,19 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
   any prompt shown while it resolves is asked); -1 leaves it to the keyword scorer
   (`BotScoring._declared_choice`). EBP05-001 pays its Rage only where
   `bot_wants_invasion` would arm it; EBP05-025 mills only with nothing
-  underneath yet and a <Step 2> card left in the deck.
+  underneath yet and a <Step 2> card left in the deck; EBP05-057 takes its
+  Destoroyah mode when the best zone pick would destroy at most one card.
+- `get_bot_zone_target(owner, opponent, card, target_player_id, valid_zones, prompt)`
+  — the same for the card's own `select_zone_target` prompt
+  (`BotPlayer.pick_zone_target`, live and in KAIJU rollouts; -1 leaves it
+  to the opponent-zone pick / zone priority): EBP05-056 picks the Rodan
+  whose column holds the most opponent cards; EBP05-057's zone mode
+  centres where it destroys most (the count its mode choice uses).
 
 The `wants_empty_hand` tag (EBP05-005, -030) makes KAIJU try a hand-dump
 line (`kaiju/README.md`).
 
-Two engine hooks are read generically, with no bot hint:
+Three engine hooks are read generically, with no bot hint:
 
 - `hosts_play_on_top` (EBP05-031 Baby Godzilla): while a card it hosts is
   in the hand or deck, its zone is kept for it — `_pick_battle_zone` and
@@ -88,6 +95,9 @@ Two engine hooks are read generically, with no bot hint:
   adds `hand_unlock_bonus` per hand battle card the play brings within the
   rank cost (`BotScoring._hand_unlock_count`, via
   `EffectQueries.get_hand_play_rank_modifier_from`).
+- `get_opponent_battle_hand_rank_modifier` (EBP05-065 Hunter Nebula):
+  KAIJU's projection of the opponent's next-turn counter power unlocks that
+  many fewer of their hand ranks (`KaijuEvaluator._opp_hand_rank_raise`).
 
 ## Behavioral invariants
 

@@ -23,5 +23,5 @@ func get_bot_tags() -> Array[String]:
 func on_monster_advance(ctx: EffectContext, _from_zone: int, to_zone: int) -> void:
 	if not ctx.is_own_turn() or to_zone % 2 != 0 or to_zone > 8:
 		return
-	ctx.owner.draw_cards(2)
+	ctx.effect_handler.draw_cards(ctx.owner.player_id, 2)
 	await ctx.effect_handler.discard_hand_to(ctx.owner.player_id, maxi(0, ctx.owner.hand.size() - 2))

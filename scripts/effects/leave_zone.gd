@@ -21,6 +21,9 @@ extends EffectModule
 ## Destroy-specific parts (replacement effects, on_destroy, <Revenge>, the
 ## destroyed watchers) stay in DestructionEngine. Strategy-zone exits are not
 ## battle-zone leaves and stay where they are.
+## `place_under_strategy` is the one way out of a zone that is no Leave
+## (GLOSSARY: Place under a strategy card): it lives here because this
+## module owns emptying a zone.
 
 ## Where the leaving card goes.
 enum Destination { DISCARD, HAND, DECK_TOP, DECK_BOTTOM }
@@ -37,6 +40,10 @@ func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionar
 	if top_card.is_empty():
 		return {}
 	var stack: Array = player.clear_zone(zone_idx)
+	# 10.8.2: an effect of a non-continuous ability ends for each card leaving
+	# for another area, covered ones included (a 5.19.1 doubling, EBP02-029).
+	for card: Dictionary in stack:
+		ValueChange.end_on_leaving_the_zones(card)
 	if destination == Destination.DISCARD:
 		CardMover.banish_or_discard(player, stack)
 	else:
@@ -58,3 +65,21 @@ func _send_top_card(player: PlayerState, card: Dictionary, destination: Destinat
 			player.put_on_deck_top(card)
 		Destination.DECK_BOTTOM:
 			player.put_on_deck_bottom(card)
+
+
+func place_under_strategy(player_id: int, zone_idx: int, strategy_card: Dictionary) -> Array:
+	## Place the whole stack of `player_id`'s zone `zone_idx` under
+	## `strategy_card`, keeping it stacked (GLOSSARY: Place under a strategy
+	## card; EBP05-058, hunterdurbin/godzilla-sim-issue-tracker#65 rows 2–3).
+	## Neither a Move nor a Leave: no area-changing trigger enters standby,
+	## and a token goes too. The cards leave the zones, so effects of
+	## non-continuous abilities on them end (10.8.2). Never prompts, fires
+	## nothing. Returns the placed stack (top first), or [] for an empty zone.
+	var player := game_state.players[player_id]
+	if not player.zone_has_cards(zone_idx):
+		return []
+	var stack: Array = player.clear_zone(zone_idx)
+	for card: Dictionary in stack:
+		ValueChange.end_on_leaving_the_zones(card)
+	player.place_stack_under_strategy(str(strategy_card.get("id", "")), stack)
+	return stack

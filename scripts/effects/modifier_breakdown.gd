@@ -26,10 +26,11 @@ extends RefCounted
 ## *_var_base and cp_no_engage kinds via append_base() are the exceptions), so
 ## sum(entries) always equals the corresponding EffectQueries aggregate.
 ##
-## "cp_double" is order-dependent: its amount is base CP + the running total
-## of the entries appended before it (mirrors the doubling-after-additive
-## ordering in EffectQueries.get_zone_cp_breakdown). The sum stays exact, but
-## the entry only reads as "doubled" while doubling resolves last.
+## "cp_double" is a rule 5.19.1 doubling: a fixed increase equal to the
+## counter power when the effect was first applied (ValueChange), so later
+## modifiers add to it. The projected one a counter view shows before the
+## counter phase (EffectQueries.get_zone_cp_breakdown) is base CP + the
+## running total of the entries appended before it.
 
 
 static func template_id(card_data: Dictionary) -> String:
@@ -164,8 +165,10 @@ static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dic
 	##   "threat" — threat label modifier;
 	##   "zone_cp", "strategy_cp", "monster_cp" — the CP badges.
 	## The badges sum to the label except for a non-engaging card's counter
-	## power (non_engaging_zones), which counter_numbers subtracts on top. Immunity and prevention stay
-	## out. Zeros for a null `q`.
+	## power (non_engaging_zones), which counter_numbers subtracts on top,
+	## and a battle card's "add … to your total" (EffectQueries.
+	## get_zone_total_cp_modifiers, EBP05-022), which has no badge. Immunity
+	## and prevention stay out. Zeros for a null `q`.
 	var out := {"cp": [0, 0], "threat": [0, 0], "zone_cp": [[], []],
 		"strategy_cp": [[], []], "monster_cp": [0, 0]}
 	if not q:

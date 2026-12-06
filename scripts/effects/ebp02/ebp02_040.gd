@@ -33,4 +33,4 @@ func on_enter(ctx: EffectContext) -> void:
 
 	# Discard entire hand, then draw 5
 	await ctx.effect_handler.discard_hand_to(ctx.owner.player_id, 0)
-	ctx.owner.draw_cards(5)
+	ctx.effect_handler.draw_cards(ctx.owner.player_id, 5)

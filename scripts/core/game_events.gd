@@ -22,11 +22,12 @@ const PASSIVE_ADVANCE_BLOCK := "advance_block"  # an opponent's advance refused
 const PASSIVE_CANNOT_MOVE := "cannot_move"  # a Move refused / a card not offered to one
 const PASSIVE_STRATEGY_LOCK := "strategy_lock"  # a strategy card the opponent may not play
 const PASSIVE_DISCARD_RETURN_BLOCK := "discard_return_block"  # a discard pile kept
+const PASSIVE_LOSE_ABILITIES := "lose_abilities"  # a monster ability skipped, or an Overlord ranked up on
 const PASSIVE_KINDS: Array[String] = [
 	PASSIVE_COUNTER_POWER, PASSIVE_THREAT, PASSIVE_CANNOT_ENGAGE, PASSIVE_PLAY_RANK,
 	PASSIVE_HOSTS_PLAY_ON_TOP, PASSIVE_DESTROY_PROTECTION, PASSIVE_DESTROY_REPLACEMENT,
 	PASSIVE_RAGE_FLOOR, PASSIVE_ADVANCE_BLOCK, PASSIVE_CANNOT_MOVE, PASSIVE_STRATEGY_LOCK,
-	PASSIVE_DISCARD_RETURN_BLOCK,
+	PASSIVE_DISCARD_RETURN_BLOCK, PASSIVE_LOSE_ABILITIES,
 ]
 
 # Bus signals: emitted by the logic layer via `events.<signal>.emit(...)`,

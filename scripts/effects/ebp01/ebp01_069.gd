@@ -24,5 +24,5 @@ func on_enter(ctx: EffectContext) -> void:
 	if not ctx.is_awakening(6):
 		return
 
-	ctx.owner.draw_cards(2)
+	ctx.effect_handler.draw_cards(ctx.owner.player_id, 2)
 	await ctx.effect_handler.discard_hand_to(ctx.owner.player_id, ctx.owner.hand.size() - 2)

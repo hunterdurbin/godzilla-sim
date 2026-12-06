@@ -7,7 +7,7 @@ extends CardEffect
 # Tested: Yes
 # Known issues: None
 # Edge cases: None
-# Rules: None
+# Rules: 5.20.1.1 "Then," performs rule actions before the zone-8 check
 # Interactions: None
 # Implementation notes: None
 
@@ -22,6 +22,9 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 
 func on_enter(ctx: EffectContext) -> void:
 	await ctx.effect_handler.discard_hand_to(ctx.opponent.player_id, 4)
+
+	# "Then," (5.20.1.1): rule actions before the zone-8 check.
+	ctx.effect_handler.reach_then()
 
 	# Check for Mechagodzilla in zone 8
 	var zone8_card := ctx.owner.get_zone_top_card(7) # zone 8 = index 7

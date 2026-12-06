@@ -23,7 +23,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if zone_idx != 7: # zone 8 = index 7
 		return
 
-	ctx.owner.draw_cards(2)
+	ctx.effect_handler.draw_cards(ctx.owner.player_id, 2)
 
 	# Discard 2 cards
 	await ctx.effect_handler.discard_hand_to(ctx.owner.player_id, ctx.owner.hand.size() - 2)

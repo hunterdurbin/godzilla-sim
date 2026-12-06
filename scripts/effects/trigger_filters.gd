@@ -12,6 +12,9 @@ extends RefCounted
 ##    (-1 when no effect is active, i.e. a rules-based cause)
 ##
 ## An empty/missing filter dict always passes.
+## "once_per_turn" is not evaluated here: TriggerDispatcher honours it on
+## on_rage_changed only (StandbyEntry.once_per_turn_key);
+## test_ebp05_bespoke_d.gd fails on any other method declaring it.
 
 
 ## Generic filter for delta triggers (on_rage_changed and friends).
@@ -32,6 +35,31 @@ static func passes_basic(filter: Dictionary, current_phase: CardEnums.GamePhase,
 	return true
 
 
+## "on_opponent_draw" filter. Keys: "source_card_type" ("battle" |
+## "strategy" | "monster" — the card whose effect drew), "zone" (the zone
+## number, 1–8, the watcher must be in; EBP05-046 "If this card is in zone
+## 8"). Checked when the draw happens: they are the trigger condition.
+## `watcher_zone` is the watcher's zone number (0 when not in a zone).
+static func passes_draw(filter: Dictionary, source_card: Dictionary, watcher_zone: int) -> bool:
+	if filter.is_empty():
+		return true
+	if filter.has("source_card_type"):
+		var wanted: String = filter.source_card_type
+		var is_type := false
+		match wanted:
+			"battle":
+				is_type = CardUtils.is_battle(source_card)
+			"strategy":
+				is_type = source_card.get("card_type", -1) == CardEnums.CardType.STRATEGY
+			"monster":
+				is_type = CardUtils.is_monster(source_card)
+		if not is_type:
+			return false
+	if filter.has("zone") and int(filter.zone) != watcher_zone:
+		return false
+	return true
+
+
 ## "on_enter" filter. Key: "played_from_hand" (true = only when played from
 ## hand; false = only when entered via an effect). `played_from_effect` is the
 ## card's entry-mode flag (set by trigger_enter).
@@ -45,8 +73,8 @@ static func passes_enter(filter: Dictionary, played_from_effect: bool) -> bool:
 	return true
 
 
-## Shared "caused_by_opponent" gate (on_discard_from_hand, can_be_destroyed,
-## protects_card_from_destruction, prevents_opponent_monster_move).
+## Shared "caused_by_opponent" gate (on_discard_from_hand, on_hand_card_discarded,
+## can_be_destroyed, protects_card_from_destruction, prevents_opponent_monster_move).
 ## true = pass only when the opponent's active effect is the cause; false =
 ## only when the watcher's own effect is. Rules-based causes (no active
 ## effect) match neither value.
@@ -104,10 +132,15 @@ static func passes_battle_card_played(filter: Dictionary, is_own_turn: bool, pla
 
 
 ## "on_hand_card_discarded" filter. Keys: "card_type" ("battle" | "strategy" |
-## "monster"), "own_turn".
-static func passes_hand_discarded(filter: Dictionary, is_own_turn: bool, discarded_card: Dictionary) -> bool:
+## "monster"), "own_turn", "caused_by_opponent" (passes_cause_gate: whose
+## active effect discarded it — EBP05-059 "discarded from your hand by your
+## opponent's effect").
+static func passes_hand_discarded(filter: Dictionary, is_own_turn: bool, discarded_card: Dictionary,
+		active_effect_player_id: int = -1, watcher_player_id: int = -1) -> bool:
 	if filter.is_empty():
 		return true
+	if not passes_cause_gate(filter, active_effect_player_id, watcher_player_id):
+		return false
 	if filter.has("card_type"):
 		match String(filter.card_type):
 			"battle":

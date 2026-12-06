@@ -664,7 +664,9 @@ func test_total_cp_crystals_own_turn_ebp02_072() -> void:
 
 func test_opp_column_cp_doubled_ebp02_029() -> void:
 	# P1's monster (card owner) at zone 5 (idx 4) → doubles P0's zones in
-	# column 5 (cross-board: P0 idx 0). Active from counter phase on P0's turn.
+	# column 5 (cross-board: P0 idx 0) when its "at the beginning of the
+	# counter phase" ability resolves on P0's turn (rule 5.19.1; the value
+	# rules are in tests/unit/effects/test_rule_5_19.gd).
 	var state := States.make_state({
 		"p0": {"monster_zone": 2, "zone_cards": {
 			0: Cards.battle(2, 5000, "COL"),
@@ -672,9 +674,14 @@ func test_opp_column_cp_doubled_ebp02_029() -> void:
 		}},
 		"p1": {"current_monster": Real.instance("EBP02-029"), "monster_zone": 5},
 	})
-	state.current_phase = CardEnums.GamePhase.COUNTER
 	var handler := _wire(state)
 
+	# Before the counter phase nothing is doubled.
+	assert_int(handler.queries.get_effective_zone_cp(0, 0)).is_equal(5000)
+
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.COUNTER)
+	await handler.check_timing.resolve()
 	assert_int(handler.queries.get_effective_zone_cp(0, 0)) \
 		.override_failure_message("EBP02-029: column CP doubled during counter phase") \
 		.is_equal(10000)
@@ -682,11 +689,16 @@ func test_opp_column_cp_doubled_ebp02_029() -> void:
 		.override_failure_message("EBP02-029: off-column zone unaffected") \
 		.is_equal(4000)
 
-	# Before the counter phase nothing is doubled.
-	state.current_phase = CardEnums.GamePhase.MAIN
-	assert_int(handler.queries.get_effective_zone_cp(0, 0)).is_equal(5000)
 
-	# On the card owner's own turn nothing is doubled.
+func test_opp_column_cp_not_doubled_on_owner_turn_ebp02_029() -> void:
+	# <Opponent's Turn>: on the card owner's own turn the ability does not trigger.
+	var state := States.make_state({
+		"current_player_id": 1,
+		"p0": {"monster_zone": 2, "zone_cards": {0: Cards.battle(2, 5000, "COL")}},
+		"p1": {"current_monster": Real.instance("EBP02-029"), "monster_zone": 5},
+	})
 	state.current_phase = CardEnums.GamePhase.COUNTER
-	state.current_player_id = 1
+	var handler := _wire(state)
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.COUNTER)
+	await handler.check_timing.resolve()
 	assert_int(handler.queries.get_effective_zone_cp(0, 0)).is_equal(5000)

@@ -39,6 +39,30 @@ static func ids_to_cards(ids: Array) -> Array[Dictionary]:
 			cards.append(card)
 	return cards
 
+static func stacks_under_strategy_to_ids(ps: PlayerState) -> Dictionary:
+	## PlayerState.stacks_under_strategy as {strategy id: [[card ids, top first], …]}.
+	var out: Dictionary = {}
+	for strategy_id: String in ps.stacks_under_strategy:
+		var stacks: Array = []
+		for stack: Array in ps.stacks_under_strategy[strategy_id]:
+			stacks.append(cards_to_ids(stack))
+		out[strategy_id] = stacks
+	return out
+
+
+static func stacks_under_strategy_from_ids(data: Dictionary) -> Dictionary:
+	## The inverse of stacks_under_strategy_to_ids (JSON-safe input).
+	var out: Dictionary = {}
+	for strategy_id in data:
+		var stacks: Array = []
+		for ids in data[strategy_id]:
+			var stack: Array = Array(ids_to_cards(ids))
+			if not stack.is_empty():
+				stacks.append(stack)
+		if not stacks.is_empty():
+			out[str(strategy_id)] = stacks
+	return out
+
 
 static func serialize_player_state(ps: PlayerState, effect_handler: EffectHandler = null) -> Dictionary:
 	var zone_ids: Array = []
@@ -59,6 +83,7 @@ static func serialize_player_state(ps: PlayerState, effect_handler: EffectHandle
 		"zones": zone_ids,
 		"strategy_zones": strat_ids,
 		"strategy_zone_stacks": strat_stack_ids,
+		"stacks_under_strategy": stacks_under_strategy_to_ids(ps),
 		"hand": cards_to_ids(ps.hand),
 		"hand_count": ps.hand.size(),
 		"main_deck": cards_to_ids(ps.main_deck),
@@ -75,7 +100,17 @@ static func serialize_player_state(ps: PlayerState, effect_handler: EffectHandle
 		"invasion_zones_crossed": ps.invasion_zones_crossed,
 		"last_invasion_card": card_to_id(ps.last_invasion_card),
 		"cards_destroyed_this_turn": cards_to_ids(ps.cards_destroyed_this_turn),
+		"abilities_activated": ps.abilities_activated.duplicate(),
 	}
+	# Rule 5.19.1 counter-power increases (ValueChange) are per-copy state on
+	# the zone cards' dicts; ids alone would drop them.
+	var cp_increases: Dictionary = {}
+	for zone_stack in ps.zones:
+		for card: Dictionary in zone_stack:
+			if card.has(ValueChange.TURN_CP_INCREASES_KEY):
+				cp_increases[card.get("id", "")] = card[ValueChange.TURN_CP_INCREASES_KEY].duplicate(true)
+	if not cp_increases.is_empty():
+		data[ValueChange.TURN_CP_INCREASES_KEY] = cp_increases
 	# Turn-scoped CardEffect member state (e.g. "until end of turn" modifiers)
 	# lives on effect instances, not card dicts — capture it when the caller
 	# can supply the handler (save games, KAIJU rollouts). Keyed by card
@@ -129,6 +164,10 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 	ps.monster_stack = Array(ids_to_cards(data.get("monster_stack", [])), TYPE_DICTIONARY, "", null)
 	ps.last_invasion_card = id_to_card(str(data.get("last_invasion_card", "")))
 	ps.cards_destroyed_this_turn = Array(ids_to_cards(data.get("cards_destroyed_this_turn", [])), TYPE_DICTIONARY, "", null)
+	# JSON round trips turn ints into floats; ability_activated_in_turn compares ints.
+	var activated: Dictionary = data.get("abilities_activated", {})
+	for ability_key in activated:
+		ps.note_ability_activated(str(ability_key), int(activated[ability_key]))
 
 	# Zones: array of 8 zone stacks
 	var zone_ids: Array = data.get("zones", [])
@@ -137,6 +176,11 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 			ps.zones[i] = Array(ids_to_cards(zone_ids[i]))
 		else:
 			ps.zones[i] = []
+	var cp_increases: Dictionary = data.get(ValueChange.TURN_CP_INCREASES_KEY, {})
+	for zone_stack in ps.zones:
+		for card: Dictionary in zone_stack:
+			if cp_increases.has(card.get("id", "")):
+				card[ValueChange.TURN_CP_INCREASES_KEY] = cp_increases[card["id"]]
 
 	# Strategy zones
 	var strat_ids: Array = data.get("strategy_zones", [])
@@ -159,6 +203,7 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 	ps.strategy_zone_stacks.resize(strat_count)
 	for i in range(strat_count):
 		ps.strategy_zone_stacks[i] = Array(ids_to_cards(szs_data[i])) if i < szs_data.size() else []
+	ps.stacks_under_strategy = stacks_under_strategy_from_ids(data.get("stacks_under_strategy", {}))
 
 	return ps
 

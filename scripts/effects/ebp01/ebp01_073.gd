@@ -9,7 +9,8 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: 5.19.3 "set to 0" = decrease by the difference from the Rage when
+##   it is first applied (set_rage_to_zero): a Rage floor stops it.
 ## Interactions: None
 ## Implementation notes: None
 
@@ -52,5 +53,5 @@ func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zo
 	# Place under this card
 	ctx.effect_handler.place_card_under_zone(ctx.owner, selected, zone_idx)
 
-	# Set opponent's rage to 0
-	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, ctx.opponent.rage, ctx.owner.player_id)
+	# Rule 5.19.3 set to 0: a decrease by the difference (floors apply).
+	ctx.effect_handler.set_rage_to_zero(ctx.opponent.player_id, ctx.owner.player_id)

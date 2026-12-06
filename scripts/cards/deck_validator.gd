@@ -107,7 +107,7 @@ static func validate(monster_entries: Array, main_entries: Array, printing := "e
 		if template.get("card_type") == CardEnums.CardType.RAGE:
 			errors.append(Loc.t(ERR_RAGE_IN_DECK) % cn)
 
-		# <Overlord>: "This card can only be included in your monster deck."
+		# <Overlord>: "this card can only be included in a monster deck" (12.11.2).
 		if CardUtils.is_overlord(template):
 			errors.append(Loc.t(ERR_OVERLORD_IN_MAIN) % [template.get("name", cn), cn])
 
@@ -226,10 +226,10 @@ static func warnings(monster_entries: Array, main_entries: Array) -> Array[Strin
 	var result: Array[String] = []
 
 	# <Overlord> (hunterdurbin/godzilla-sim-issue-tracker#52 row 7): legal,
-	# but no monster card can be played on top of one, so a second Overlord,
-	# or any monster card ranked above an Overlord, can never be played. The
-	# Overlord itself fills its rank's slot like any monster card (row 4);
-	# `validate` only rejects one in the main deck (its card text).
+	# but no monster card can be played on top of one (12.11.2, 12.11.3), so a
+	# second Overlord, or any monster card ranked above an Overlord, can never
+	# be played. The Overlord itself fills its rank's slot like any monster
+	# card (row 4); `validate` only rejects one in the main deck (12.11.2).
 	var overlord_count := 0
 	var lowest_overlord_rank := 5
 	var rank_cards: Dictionary = {}

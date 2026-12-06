@@ -1,0 +1,42 @@
+# Coverage deck: EBP05 green MINUS ZERO Ghidorah (batch 2). Monster line
+# EBP05-013 Ghidorah (mills 2 on its first Rage increase each turn) ->
+# EBP05-014 King Ghidorah(2026) -> EBP05-021 King Ghidorah(1972) (places
+# King Ghidorah monsters from the discard pile under it) -> EBP05-019
+# (<Overlord>: <When Invading> places 3 MINUS ZERO cards under it), so
+# EBP05-047 Godzilla(1991) can see 7+ cards under the monster. EBP05-043
+# Ghidorah (<Revenge>: returns a green MINUS ZERO card), EBP05-046 King
+# Ghidorah(2026) (zone 8: Rage per card the opponent draws with a battle
+# card effect), EBP05-048 G Ghidorah (rank -2 on top of a Godzilla / MINUS
+# ZERO battle card: -043, -046, -047; +5,000 over a Godzilla), EBP05-061
+# King Ghidorah Appears (replays -046 / -048 from the discard pile once
+# the monster is in zone 5 / 8; rank 23 -049 never qualifies),
+# EBP05-062 Gravity Beam (halves the opponent's Rage), EBP05-063
+# Destruction Beam, EBP05-064 Operation Narukami, EBP05-065 Hunter Nebula M
+# Aliens' Trap (opponent's hand battle cards +1 rank). Main-deck
+# EBP05-015 / -016 / -017 are more MINUS ZERO monsters.
+# Opponent: one whose battle cards draw (-046: EBP01-047 Orga, EBP02-037 in
+# cov_ebp05_blue_maser.deck), holds battle cards in hand (-065) and gains
+# Rage (-062).
+[monster deck]
+1 EBP05-013
+1 EBP05-014
+1 EBP05-021
+1 EBP05-019
+
+[main deck]
+3 EBP05-013
+2 EBP05-014
+3 EBP05-015
+3 EBP05-017
+2 EBP05-016
+4 EBP05-043
+4 EBP05-046
+4 EBP05-047
+4 EBP05-048
+3 EBP05-049
+3 EBP05-041
+3 EBP05-061
+3 EBP05-062
+3 EBP05-063
+3 EBP05-064
+3 EBP05-065

@@ -5,8 +5,11 @@ extends GdUnitTestSuite
 ## Play action (normal, Burst or alternate cost), not an effect play, not
 ## the counter rank-up. A player whose topmost monster card is an Overlord
 ## can never rank up, so being countered with it topmost loses, at any rank.
-## No official ruling covers Overlord yet (decision hunterdurbin/godzilla-sim-issue-tracker#52
-## row 3).
+## Rules 12.11.2 ("you cannot play monster cards") and 12.11.3 (a monster
+## that would be stacked on top of an Overlord is not stacked and stays in
+## its original area); the counter loss is 1.2.1.2 (unable to play a new
+## monster card when countered), the reading decided in
+## hunterdurbin/godzilla-sim-issue-tracker#52 row 3.
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")

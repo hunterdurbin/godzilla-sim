@@ -7,7 +7,7 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: No opponent battle card or no colors in the discard → no prompt.
-## Rules: 1.3.6 — "If a number is specified for the upper limit in a form such
+## Rules: 5.12.1.2 (destroy one by one: targets first). 1.3.6 — "If a number is specified for the upper limit in a form such
 ##   as “up to X”, unless a number is specified for the lower limit, you can
 ##   choose 0." The controller chooses how many (0..X); no ruling addresses
 ##   choosing fewer (Q520, Q522, Q523, Q526, Q553–Q555, Q588, Q589, Q593).

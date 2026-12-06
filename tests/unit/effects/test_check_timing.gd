@@ -95,6 +95,63 @@ func test_illegal_battle_card_in_strategy_zone_discarded() -> void:
 	assert_int(state.players[0].discard_pile.size()).is_equal(1)
 
 
+# --- "Then," (5.20) ---
+
+func test_reach_then_performs_rule_actions_mid_effect() -> void:
+	# 5.20.1.1: when the effect reaches "Then," rule actions are performed
+	# once, inside the resolving effect, before the rest of it — here the
+	# crush (11.3) and an illegal strategy card in a zone (11.4).
+	var state := States.make_state({"allow_illegal": true, "p0": {
+		"monster_zone": 3,
+		"zone_cards": {2: Cards.battle(1, 5000, "UNDER"), 4: Cards.strategy(1, "ILLEGAL")},
+	}})
+	var handler := _handler(state)
+	var p0 := state.players[0]
+	var seen: Array = []
+	var effect := func() -> void:
+		seen.append(p0.discard_pile.size())
+		handler.reach_then()
+		seen.append(p0.discard_pile.size())
+	await handler.check_timing.run_effect(0, Cards.strategy(1, "SOURCE"), effect)
+
+	assert_array(seen).contains_exactly([0, 2])
+	assert_bool(p0.zone_has_cards(2)).is_false()
+	assert_bool(p0.zone_has_cards(4)).is_false()
+
+
+func test_reach_then_leaves_standby_for_the_check_timing() -> void:
+	# 5.20.1.1 performs rule actions only: abilities in standby still wait for
+	# the check timing after the effect (10.4.3.2).
+	var state := States.make_state()
+	var handler := _handler(state)
+	var ct := handler.check_timing
+	var ran: Array = []
+	var effect := func() -> void:
+		ct.submit([_entry(0, Cards.battle(1, 5000, "WAITING"), func() -> void: ran.append("waiting"))])
+		handler.reach_then()
+		ran.append("after-then")
+	ct.submit([_entry(0, Cards.strategy(1, "SOURCE"), effect)])
+	await ct.resolve()
+
+	assert_array(ran).contains_exactly(["after-then", "waiting"])
+
+
+func test_reach_then_outside_a_pass_never_resolves_standby() -> void:
+	# With no pass or ability running, a check timing would play the pool;
+	# "Then," performs rule actions only (5.20.1.1).
+	var state := States.make_state({"p0": {"zone_cards": {4: Cards.strategy(1, "ILLEGAL")}}})
+	var handler := _handler(state)
+	var ct := handler.check_timing
+	var ran: Array = []
+	ct.submit([_entry(0, Cards.battle(1, 5000, "WAITING"), func() -> void: ran.append("waiting"))])
+
+	handler.reach_then()
+
+	assert_bool(state.players[0].zone_has_cards(4)).is_false()
+	assert_array(ran).is_empty()
+	assert_bool(ct.has_pending()).is_true()
+
+
 # --- Standby pool ---
 
 func test_submit_only_queues_until_the_check_timing() -> void:

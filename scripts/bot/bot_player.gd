@@ -1260,7 +1260,7 @@ func _is_last_two_step_card(player: PlayerState, hand_idx: int) -> bool:
 	return _invasion._is_last_two_step_card(player, hand_idx)
 
 
-func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], _prompt: String, allow_skip: bool, max_rank: int = -1) -> void:
+func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, max_rank: int = -1) -> void:
 	if player_id != bot_player_id:
 		return
 	await _delay()
@@ -1271,17 +1271,34 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 		if scripted is int and (scripted in valid_zones or (scripted == -1 and allow_skip)):
 			player_input.resolve_zone_target(scripted)
 			return
-		var player := game_state.players[bot_player_id]
-		var opponent := game_state.players[1 - bot_player_id]
-
-		if target_player_id != bot_player_id:
-			# Targeting opponent's zones — pick strategically
-			player_input.resolve_zone_target(_pick_opponent_zone_target(valid_zones, player, opponent, max_rank))
-		else:
-			# Targeting own zones — use existing priority logic
-			player_input.resolve_zone_target(_pick_own_zone_target(valid_zones, player))
+		player_input.resolve_zone_target(pick_zone_target(target_player_id, valid_zones, prompt, max_rank))
 	else:
 		player_input.resolve_zone_target(-1)
+
+
+func _own_resolving_card() -> Dictionary:
+	## The card whose ability CheckTiming is resolving, when it is the
+	## bot's ({} otherwise): the card that answers its own prompts
+	## (CardEffect.get_bot_choice / get_bot_zone_target).
+	if effect_handler == null or effect_handler.check_timing == null \
+			or effect_handler.check_timing.active_player_id != bot_player_id:
+		return {}
+	return effect_handler.check_timing.active_card
+
+
+func pick_zone_target(target_player_id: int, valid_zones: Array[int], prompt: String, max_rank: int = -1) -> int:
+	## The bot's answer to a select_zone_target prompt (non-empty
+	## `valid_zones`): what the bot's own resolving ability declares
+	## (CardEffect.get_bot_zone_target, e.g. EBP05-056's Rodan), else the
+	## opponent-zone pick for their zones and the zone priority for its own.
+	var player := game_state.players[bot_player_id]
+	var opponent := game_state.players[1 - bot_player_id]
+	var declared: int = _zones._declared_zone_target(target_player_id, valid_zones, prompt, player, opponent)
+	if declared >= 0:
+		return declared
+	if target_player_id != bot_player_id:
+		return _pick_opponent_zone_target(valid_zones, player, opponent, max_rank)
+	return _pick_own_zone_target(valid_zones, player)
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, _prompt: String, constraints: Dictionary = {}) -> void:

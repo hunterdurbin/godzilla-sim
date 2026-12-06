@@ -499,13 +499,8 @@ func _declared_choice(options: Array[String], prompt: String, player: PlayerStat
 	## The option the bot's own resolving ability wants (CheckTiming's active
 	## card, CardEffect.get_bot_choice), or -1: no ability of the bot's is
 	## resolving, or its card has no opinion.
-	var handler: EffectHandler = _bot.effect_handler
-	if handler == null or handler.check_timing == null:
-		return -1
-	if handler.check_timing.active_player_id != _bot.bot_player_id:
-		return -1
-	var card: Dictionary = handler.check_timing.active_card
-	var effect := handler.get_effect(card) if not card.is_empty() else null
+	var card: Dictionary = _bot._own_resolving_card()
+	var effect := _bot.effect_handler.get_effect(card) if not card.is_empty() else null
 	if effect == null:
 		return -1
 	var pick: int = effect.get_bot_choice(player, opponent, card, options, prompt)

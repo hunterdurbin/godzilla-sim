@@ -1,0 +1,45 @@
+extends CardEffect
+
+## EBP05-058: Crystal Prison - Strategy Rank 5 (Blue)
+## <Your Turn> At the beginning of the end phase, place all rank 4 or lower
+## battle cards in your zones underneath this card, keeping them stacked.
+## When this card leaves the strategy card area, play each battle card
+## underneath it, keeping them stacked. (Evolved cards and the like move
+## while stacked. You choose the zones they are played in.)
+##
+## Tested: Yes
+## Known issues: None
+## Edge cases: Rank is the current field rank (as EBP05-052,
+##   hunterdurbin/godzilla-sim-issue-tracker#65 row 5).
+##   Tokens are placed too. It normally leaves at your next start phase
+##   (7.2.3), so the stacks come back then; a destroy, an EBP02-012
+##   intercept or a move under a battle card releases them too.
+## Rules: Placing under a strategy card is neither a Move nor a Leave
+##   (GLOSSARY: Place under a strategy card; hunterdurbin/godzilla-sim-issue-tracker#65
+##   rows 2–4, 13, provisional): no leave / move ability triggers. The
+##   release plays each stack still stacked, with no rank or zone
+##   restriction; <Enter> fires; the owner chooses the zones. A stack that
+##   cannot be played goes to the discard pile — an opponent's lock stops
+##   effect plays too, Q270 (EBP02-055): "Q: Does this effect also prevent
+##   cards from being played via effects such as 【Evolution】? A: Yes, it
+##   does."
+## Interactions: Both players see the stacks (board badge, stack view).
+## Implementation notes: No official EBP05 rulings yet.
+
+
+const TRIGGER_FILTERS = {
+	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true},
+}
+
+
+func get_effect_categories() -> Array[CardEnums.EffectCategory]:
+	return [CardEnums.EffectCategory.CONTINUOUS]
+
+
+func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
+	var zones: Array[int] = ctx.effect_handler.get_zones_in_rank_range(ctx.owner.player_id, -1, 4)
+	ctx.effect_handler.place_battle_cards_under_strategy(ctx.owner.player_id, zones, ctx.card_data)
+
+
+func on_strategy_area_left(ctx: EffectContext) -> void:
+	await ctx.effect_handler.play_stacks_under_strategy(ctx.owner.player_id, ctx.card_data)

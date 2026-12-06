@@ -8,7 +8,7 @@ extends RefCounted
 ## below, wired once in `setup` with direct references to each other; core,
 ## UI, bot and test code call those modules (`queries`, `dispatcher`,
 ## `check_timing`, `destruction`, `mover`, `monster_mover`, `enter_zone`,
-## `leave_zone`, `rage_mover`, `registry`), never a facade delegate.
+## `leave_zone`, `rage_mover`, `value_change`, `registry`), never a facade delegate.
 ##
 ## Player decisions (deck search, zone targets, choices, ...) go through the
 ## injected PlayerInput — SignalPlayerInput in live play (request signals +
@@ -46,6 +46,7 @@ var monster_mover: MonsterMover
 var enter_zone: EnterZone
 var leave_zone: LeaveZone
 var rage_mover: RageMover
+var value_change: ValueChange
 var queries: EffectQueries
 @warning_ignore("unused_private_class_variable") # written by effects, read by the card-select UI
 var _card_select_pool_filter: Callable = Callable()  # Optional: func(card, selection) -> bool
@@ -79,12 +80,13 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	enter_zone = EnterZone.new()
 	leave_zone = LeaveZone.new()
 	rage_mover = RageMover.new()
+	value_change = ValueChange.new()
 	queries = EffectQueries.new()
 	check_timing.game_state = game_state
 	check_timing.destruction = destruction
 	check_timing.leave_zone = leave_zone
 	check_timing.h = self
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, queries]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, queries]:
 		m.wire(self)
 
 
@@ -92,7 +94,7 @@ func teardown() -> void:
 	## Break the internal RefCounted reference cycles (module <-> module,
 	## module.h -> self, action_handler <-> self) so the match component graph
 	## can be freed once the owner drops its reference. Idempotent.
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, queries]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, queries]:
 		if m:
 			m.unwire()
 	if check_timing:
@@ -105,6 +107,7 @@ func teardown() -> void:
 	enter_zone = null
 	leave_zone = null
 	rage_mover = null
+	value_change = null
 	queries = null
 	action_handler = null
 	events = null
@@ -147,6 +150,33 @@ func reduce_rage(player_id: int, amount: int, reducer_id: int) -> int:
 	## -1 = a rule, no effect) — prevention effects such as EBP03-004 judge it.
 	## Returns the amount reduced. RageMover.decrease.
 	return rage_mover.decrease(player_id, amount, reducer_id)
+
+
+
+func set_rage_to_zero(player_id: int, reducer_id: int) -> int:
+	## "Set <player>'s <Rage> to 0" — rule 5.19.3: 'To "set" the value of a
+	## piece of information "to 0" means to "increase or decrease the value of
+	## that information by the difference required for the value of that
+	## information at the point in time this effect was first applied to
+	## become 0".' A decrease by the Rage at this point, so a Rage floor
+	## (EBP05-005) stops it and prevention (EBP03-004) judges `reducer_id`
+	## (a card script passes `ctx.owner.player_id`). Never prompts. Returns
+	## the amount reduced. RageMover.set_to_zero.
+	return rage_mover.set_to_zero(player_id, reducer_id)
+
+
+
+func reduce_rage_by_half(player_id: int, reducer_id: int) -> int:
+	## "Halve <player>'s <Rage>, rounding up" — rule 5.19.2: 'To "reduce" the
+	## value of a piece of information "by half" means to "decrease the value
+	## of that information by half of the value of that information at the
+	## point in time this effect was first applied". Any fractions are rounded
+	## down.' (8 → 4, 3 → 2: the Rage left is rounded up.) Per 5.19.2.1 a
+	## Rage floor (EBP05-005) stops the decrease there, and prevention
+	## (EBP03-004) judges `reducer_id` (a card script passes
+	## `ctx.owner.player_id`). Never prompts. Returns the amount reduced.
+	## RageMover.reduce_by_half.
+	return rage_mover.reduce_by_half(player_id, reducer_id)
 
 
 
@@ -288,6 +318,17 @@ func force_counter(target_player_id: int) -> void:
 		await action_handler.force_counter(game_state, target_player_id)
 
 
+func reach_then() -> void:
+	## Card text "Then," (5.20.1.1): the effect has reached "Then,", so the
+	## rule actions are performed once, here, before the rest of the effect —
+	## the crush (11.3) and illegal cards (11.4), repeated until none remain
+	## as in a check timing's rule-action step (10.4.3.1). Abilities they
+	## trigger enter standby and wait for the check timing after the effect
+	## (10.4.3.2); nothing in standby resolves here. Synchronous; never
+	## prompts. Signals: GameEvents.battle_card_crushed for a crush.
+	check_timing.perform_rule_actions()
+
+
 # --- Delegates to the engine modules (card-script primitives) ---
 
 func trigger_all_monster_enter_abilities(player_id: int) -> void:
@@ -328,6 +369,23 @@ func destroy_strategy_zone(player: PlayerState, zone_index: int) -> Dictionary:
 
 func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protection: bool = false) -> Dictionary:
 	return await destruction.discard_strategy_from_zone(player_id, zone_index, bypass_protection)
+
+
+func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
+	## "Draw N cards" by the effect now resolving (reshuffles an empty deck).
+	## The opponent's on_opponent_draw watchers enter standby, naming the
+	## active effect's card. Never prompts. Returns the cards drawn.
+	## CardMover.draw_cards.
+	return mover.draw_cards(player_id, count)
+
+
+func shuffle_hand_into_deck(player_id: int) -> int:
+	## "<Player> returns all cards in their hand to their deck and shuffles
+	## it": the whole hand goes into the main deck, which is shuffled (even
+	## with an empty hand). Not a discard — no discard watchers. Logs one line
+	## naming the count (the hand is private). Never prompts. Returns the
+	## number of cards returned. CardMover.shuffle_hand_into_deck.
+	return mover.shuffle_hand_into_deck(player_id)
 
 
 func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:
@@ -450,6 +508,14 @@ func place_cards_under_monster(player_id: int, cards: Array[Dictionary]) -> void
 	mover.place_cards_under_monster(player_id, cards)
 
 
+func place_battle_cards_under_strategy(player_id: int, zone_indices: Array[int], strategy_card: Dictionary) -> int:
+	return mover.place_battle_cards_under_strategy(player_id, zone_indices, strategy_card)
+
+
+func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> int:
+	return await mover.play_stacks_under_strategy(player_id, strategy_card)
+
+
 func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int = -1) -> int:
 	return mover.play_strategy_from_effect(player_id, card, zone_idx)
 
@@ -468,6 +534,13 @@ func move_zone_card_under_zone(player: PlayerState, from_zone: int, to_zone: int
 
 func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array[Dictionary]:
 	return mover.return_cards_under_top_to_hand(player, zone_idx)
+
+
+func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Array[Dictionary]:
+	## "Send all cards underneath this card to your discard pile" — the top
+	## card stays; no Leave, fires nothing, never prompts, logs one discard
+	## line. Returns the cards sent. CardMover.send_cards_under_top_to_discard.
+	return mover.send_cards_under_top_to_discard(player, zone_idx)
 
 
 func get_cards_under_top(player: PlayerState, zone_idx: int) -> Array:
@@ -533,6 +606,19 @@ func movable_zones(player_id: int, zone_indices: Array[int]) -> Array[int]:
 		if enter_zone.can_move_now(player_id, zone_idx):
 			out.append(zone_idx)
 	return out
+
+
+func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], source_card: Dictionary, source_owner_id: int) -> int:
+	## "For the rest of the turn, double the counter power of <battle cards>"
+	## (EBP02-029) — rule 5.19.1: 'To "double" the value of a piece of
+	## information means to "increase the value of that information by an
+	## amount equal to the value of that information at the point in time
+	## this effect was first applied".' Each battle card on top of the zones
+	## gets a fixed increase equal to its counter power now (with every
+	## modifier, Q266) for the rest of the turn; a later modifier is added,
+	## not doubled. Never prompts. Returns the total increase.
+	## ValueChange.double_counter_power_for_turn.
+	return value_change.double_counter_power_for_turn(player_id, zone_indices, source_card, source_owner_id)
 
 
 func card_has_revenge(card: Dictionary) -> bool:

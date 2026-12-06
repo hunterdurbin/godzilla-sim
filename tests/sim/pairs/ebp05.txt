@@ -1,9 +1,20 @@
-# EBP05 coverage: every EBP05 card id runs in at least one pair; the green
-# side of the last two brings the discard-return and battle-card movers
-# that EBP05-020 and EBP05-044 react to.
+# EBP05 coverage: every revealed EBP05 card id runs in at least one pair
+# (batch 1 first, batch 2 below). cov_ebp05_green.deck meets the
+# discard-return (cov_biollante_discard_return.deck) and battle-card mover
+# (cov_ebp05_mover.deck) decks that EBP05-020 and EBP05-044 react to.
 @tests/sim/decks/cov_ebp05_red.deck|@tests/sim/decks/cov_ebp05_blue.deck
 @tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck
 @tests/sim/decks/cov_ebp05_red_rank4.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck
 @tests/sim/decks/cov_ebp05_blue.deck|@tests/sim/decks/cov_ebp05_green.deck
 @tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_biollante_discard_return.deck
 @tests/sim/decks/cov_ebp05_green.deck|@tests/sim/decks/cov_ebp05_mover.deck
+# Batch 2 (hunterdurbin/godzilla-sim-issue-tracker#70): the red / blue /
+# green MINUS ZERO and Heisei strategy decks against each other; the blue
+# deck's Orga and EBP02-037 draws feed EBP05-046, and cov_ebp05_red.deck's
+# Gravity Beam discards meet EBP05-059; cov_ebp05_blue_destoroyah.deck's
+# Destoroyah battle cards are EBP05-057's second-mode targets.
+@tests/sim/decks/cov_ebp05_red_minus_zero.deck|@tests/sim/decks/cov_ebp05_blue_maser.deck
+@tests/sim/decks/cov_ebp05_green_minus_zero.deck|@tests/sim/decks/cov_ebp05_blue_maser.deck
+@tests/sim/decks/cov_ebp05_blue_maser.deck|@tests/sim/decks/cov_ebp05_red.deck
+@tests/sim/decks/cov_ebp05_green_minus_zero.deck|@tests/sim/decks/cov_ebp05_red_minus_zero.deck
+@tests/sim/decks/cov_ebp05_blue_maser.deck|@tests/sim/decks/cov_ebp05_blue_destoroyah.deck

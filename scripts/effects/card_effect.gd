@@ -52,7 +52,7 @@ extends RefCounted
 ##                gates by who returned the card from discard (true = watcher's
 ##                opponent returned it).
 ##   "caused_by_opponent": bool — only meaningful for on_discard_from_hand,
-##                prevents_opponent_monster_move, can_be_destroyed,
+##                on_hand_card_discarded (EBP05-059), prevents_opponent_monster_move, can_be_destroyed,
 ##                protects_card_from_destruction and on_destroy (EBP05-034 "when
 ##                this card is <Destroy> by your opponent's effect"; Crush and
 ##                Overload are no effect and match neither value); gates by which player's active
@@ -67,6 +67,15 @@ extends RefCounted
 ##                false = only fire when the opponent owns it (e.g. EBP04-028,
 ##                EBP04-066 raise ranks of strategies in the opponent's hand).
 ##
+##   "source_card_type": "battle" | "strategy" | "monster" and "zone": int (1–8) —
+##                only meaningful for on_opponent_draw; the drawing effect's card
+##                type and the zone the watcher must be in, checked when the draw
+##                happens (EBP05-046)
+##   "once_per_turn": bool — only meaningful for on_rage_changed; "this ability
+##                can only activate once per turn" (EBP05-013): one standby entry
+##                per Rage change (not one per point), none once the ability has
+##                activated this turn, and a pending copy ceases to exist when
+##                another one activates (StandbyEntry.once_per_turn_key).
 ## Empty per-method dict or missing entry = always fire (backward compatible).
 ## See EffectHandler.get_trigger_filter / _passes_trigger_filter for the dispatcher side.
 
@@ -122,6 +131,16 @@ func on_rage_changed(_ctx: EffectContext, _old_rage: int, _new_rage: int) -> voi
 func on_opponent_rage_changed(_ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
 	## Called on active cards when the opponent's rage changes.
 	## Covers "When your opponent's <Rage> is increased" triggers.
+	pass
+
+
+func on_opponent_draw(_ctx: EffectContext, _count: int, _source_card: Dictionary) -> void:
+	## Called when this card's master's opponent draws `_count` cards with a
+	## card effect (EffectHandler.draw_cards). `_source_card` is the card
+	## whose effect drew them. Rule draws (the draw phase, the end-phase draw)
+	## do not trigger it. TRIGGER_FILTERS keys "source_card_type" and "zone"
+	## (TriggerFilters.passes_draw) state the trigger condition (EBP05-046:
+	## "If this card is in zone 8 … with a battle card effect").
 	pass
 
 
@@ -193,6 +212,15 @@ func on_self_countered(_ctx: EffectContext) -> void:
 func on_strategy_discarded(_ctx: EffectContext, _strategy_card: Dictionary) -> void:
 	## Called on active cards when a strategy card is sent from a strategy zone to discard.
 	## Covers "When a strategy card is sent to discard" triggers.
+	pass
+
+
+func on_strategy_area_left(_ctx: EffectContext) -> void:
+	## Called on a strategy card itself when it leaves the strategy card area
+	## for any reason — discarded at the start phase (7.2.3), destroyed,
+	## intercepted (EBP02-012) or put under a battle card — "When this card
+	## leaves the strategy card area" (EBP05-058). It resolves after the card
+	## changed areas (10.6.7).
 	pass
 
 
@@ -328,8 +356,11 @@ func get_counter_power_modifier(_ctx: EffectContext) -> int:
 
 
 func get_total_cp_modifier(_ctx: EffectContext) -> int:
-	## Return a flat bonus to the player's total counter power (e.g., strategy effects).
-	## Called during counter phase calculation on strategy cards.
+	## Return a flat bonus to the player's total counter power ("add +N
+	## counter power to your total"). Asked of strategy cards (EBP02-017)
+	## and of the battle card on top of each zone (EBP05-022,
+	## EffectQueries.get_zone_total_cp_modifiers) — never the card's own
+	## counter power (that is get_counter_power_modifier).
 	return 0
 
 
@@ -393,6 +424,24 @@ func get_hand_play_rank_modifier(_ctx: EffectContext, _card: Dictionary) -> int:
 	return 0
 
 
+func can_play_ignoring_rank(_ctx: EffectContext) -> bool:
+	## Return true while this card, in its master's hand, may be played
+	## ignoring its rank ("If <condition>, you may play this card from your
+	## hand ignoring its rank.", EBP05-060). Asked of the card itself by
+	## EffectQueries.ignores_play_rank: RulesEngine skips the rank cost of the
+	## Play / Activate action. Express the condition only.
+	return false
+
+
+func get_opponent_battle_hand_rank_modifier(_ctx: EffectContext, _card: Dictionary) -> int:
+	## Rank adjustment this card gives `_card`, a battle card in its
+	## master's opponent's hand (EBP05-065 "<Opponent's Turn> All battle
+	## cards in your opponent's hand get +1 rank."). Asked of the opponent's
+	## active cards by EffectQueries.get_play_rank_breakdown; a card played
+	## from the hand is back to its printed rank once it is in a zone.
+	return 0
+
+
 func get_zone_play_rank_modifier(_ctx: EffectContext, _zone_index: int) -> int:
 	## Return additional rank reduction (negative) when playing this card in a specific zone.
 	## Unlike get_play_rank_modifier_for_card which applies globally, this is zone-specific.
@@ -435,18 +484,21 @@ func prevents_counter(_ctx: EffectContext, _total_cp: int) -> bool:
 
 func get_opponent_zone_cp_modifiers(_ctx: EffectContext) -> Dictionary:
 	## Return {zone_index: cp_bonus} for additive bonuses this card grants to
-	## the OPPONENT's zones. For doubling effects use `get_opponent_doubled_zones`
-	## instead so the multiplier applies to base + all other modifiers.
+	## the OPPONENT's zones. A doubling is not a modifier query: it is a rule
+	## 5.19.1 increase fixed when its effect is first applied
+	## (EffectHandler.double_counter_power_for_turn).
 	return {}
 
 
 func get_opponent_doubled_zones(_ctx: EffectContext) -> Array[int]:
-	## Return zone indices on the opponent's board whose total CP should be
-	## doubled by this card. Doubling is applied AFTER all additive modifiers
-	## (base CP + own bonuses + field bonuses + strategy bonuses), so existing
-	## bonus modifiers are doubled too. Used by EBP02-029 (Biollante Plant
-	## Beast Form R4): "double the counter power of all of your opponent's
-	## battle cards in the same column as this card".
+	## The opponent's zones this monster's "at the beginning of the counter
+	## phase, double …" ability would double (rule 5.19.1) if it resolved now
+	## — EBP02-029 (Biollante Plant Beast Form R4): "double the counter power
+	## of all of your opponent's battle cards in the same column as this
+	## card". Its trigger body applies the doubling to these zones
+	## (EffectHandler.double_counter_power_for_turn); EffectQueries only reads
+	## this to PROJECT the increase in a counter view before that counter
+	## phase begins (bots, board labels), at the zone's value so far.
 	return []
 
 
@@ -555,6 +607,17 @@ func blocks_opponent_strategy_card(_ctx: EffectContext, _card: Dictionary) -> bo
 	## their hand (EBP05-045: one original rank). Card-specific sibling of
 	## blocks_opponent_strategy_plays; asked by
 	## EffectQueries.is_opponent_strategy_card_blocked.
+	return false
+
+
+func makes_lose_abilities(_ctx: EffectContext, _card: Dictionary) -> bool:
+	## Return true while this card makes `_card` — a topmost monster card,
+	## either player's — lose its abilities (GLOSSARY: Lose abilities;
+	## EBP05-060 "<Opponent's Turn> Your monster card with <《Godzilla》>
+	## loses its abilities."). Asked of both players' active cards by
+	## EffectQueries.ability_remover, the one query behind every effect read
+	## (EffectModule.get_effect / has_trigger). Express the condition only;
+	## it must not depend on `_card`'s own effect.
 	return false
 
 
@@ -716,6 +779,16 @@ func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictiona
 	## only the card's own prompt (match `_prompt`): any prompt the bot sees
 	## while the ability resolves is asked. -1 = no opinion: the bot's
 	## generic keyword scorer answers.
+	return -1
+
+
+func get_bot_zone_target(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _target_player_id: int, _valid_zones: Array[int], _prompt: String) -> int:
+	## The zone this card's effect wants when its own resolving ability asks
+	## its owner `select_zone_target` (one of `_valid_zones`, zones of player
+	## `_target_player_id`; `_card` as in get_bot_choice), e.g. EBP05-056's
+	## Rodan whose column holds the most opponent cards. Answer only the
+	## card's own prompt (match `_prompt`). -1 = no opinion: the bot's zone
+	## pickers answer.
 	return -1
 
 
