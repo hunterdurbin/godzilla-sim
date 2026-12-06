@@ -29,6 +29,7 @@ CHECKS=(
 	'\.gd$|engine_private_calls_allowlist\.txt$|check_engine_private_calls.py'
 	'\.gd$|effect_handler_card_api_allowlist\.txt$|check_effect_handler_card_api.py'
 	'^scripts/effects/.*\.gd$|card_monster_zone_checks_allowlist\.txt$|check_card_monster_zone_checks.py'
+	'^scripts/effects/.*\.gd$|card_duplicate_helpers_allowlist\.txt$|check_card_duplicate_helpers.py'
 	'^scripts/(core|effects)/.*\.gd$|engine_player_state_writes_allowlist\.txt$|check_card_mutations.py'
 	'^scripts/effects/[^/]+\.gd$|check_effect_resolution_notes.py'
 	'^scripts/effects/.*\.gd$|check_card_unawaited_coroutines.py'

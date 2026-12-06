@@ -164,6 +164,9 @@ UNEXERCISED in every sim diff.
 `scripts/tools/check_card_monster_zone_checks.py` (pre-commit + CI) holds
 the line for play-zone legality: card scripts get legal zones from the
 engine instead of comparing against the monster's zone index.
+`scripts/tools/check_card_duplicate_helpers.py` (pre-commit + CI) fails on
+a private helper copied into a second card script: a helper two cards
+share goes in `CardUtils` or behind an EffectHandler primitive.
 
 ## Check timing — automatic abilities never interrupt an effect
 
