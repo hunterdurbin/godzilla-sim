@@ -85,9 +85,9 @@ func get_effect(card_data: Dictionary) -> CardEffect:
 func has_trigger(card_data: Dictionary, method_name: String) -> bool:
 	## Whether the card's effect overrides `method_name` and the card has
 	## its abilities (get_effect). The one dispatch point every collector
-	## and query asks before reading a card's ability — where a later
-	## condition-keyword gate (<Dominate> at trigger time, 12.10.1,
-	## hunterdurbin/godzilla-sim-issue-tracker#76) belongs too.
+	## and query asks before reading a card's ability. TriggerDispatcher
+	## overrides it for automatic abilities, adding the condition-keyword
+	## gate (<Dominate> at trigger time, 12.10.1; ADR 0004).
 	return registry.has_trigger(card_data, method_name) and _has_abilities(card_data)
 
 

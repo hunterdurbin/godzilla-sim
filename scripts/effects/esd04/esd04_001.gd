@@ -8,15 +8,16 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Dominate is checked when the end phase begins (no prompt
-##   otherwise).
+##   otherwise), not at resolution (12.10.1, 10.6.7).
 ## Rules: None
 ## Interactions: None
-## Implementation notes: <Dominate> = ctx.is_dominate(). The reveal is the
-##   put_card_on_bottom_of_deck log line (names the card for both players).
+## Implementation notes: <Dominate> = TRIGGER_FILTERS "dominate" (ADR 0004).
+##   The reveal is the put_card_on_bottom_of_deck log line (names the card
+##   for both players).
 
 
 const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true},
+	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true, "dominate": true},
 }
 
 
@@ -29,8 +30,6 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, _
 
 
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	if not ctx.is_dominate():
-		return
 	var card := await ctx.effect_handler.take_hand_card(
 		ctx.owner.player_id,
 		CardUtils.is_battle,

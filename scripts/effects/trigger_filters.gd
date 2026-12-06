@@ -238,3 +238,32 @@ static func passes_zone_destroyed(filter: Dictionary, watcher_monster_zone: int,
 				if zone_idx not in allowed:
 					return false
 	return true
+
+
+## The condition keywords an automatic ability's filter can declare. Each is a
+## continuous ability that makes the automatic ability active only while its
+## condition holds (10.3.3), so the ability triggers only then (10.6.2).
+## TriggerDispatcher.has_trigger checks them when the trigger condition occurs
+## — for every automatic ability, whatever its method — and never again: an
+## ability already in standby resolves after the condition stops holding
+## (10.6.7; ADR 0004). A new keyword is a key here and a clause in
+## passes_condition_keywords.
+const CONDITION_KEYWORDS: Array[String] = ["dominate"]
+
+
+## Whether `filter` declares any CONDITION_KEYWORDS key.
+static func has_condition_keyword(filter: Dictionary) -> bool:
+	for key in CONDITION_KEYWORDS:
+		if filter.has(key):
+			return true
+	return false
+
+
+## Condition-keyword filter for any automatic ability. Key: "dominate": true —
+## <Dominate> (12.10.2): active while the zone number of the master's invading
+## monster (`own_zone`) is equal to or greater than the opponent's
+## (`opponent_zone`).
+static func passes_condition_keywords(filter: Dictionary, own_zone: int, opponent_zone: int) -> bool:
+	if bool(filter.get("dominate", false)) and own_zone < opponent_zone:
+		return false
+	return true

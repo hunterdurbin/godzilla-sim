@@ -10,14 +10,14 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Empty deck → the enter effect does nothing. Dominate is checked
-##   when the counter phase begins.
+##   when the counter phase begins, not at resolution (12.10.1, 10.6.7).
 ## Rules: None
 ## Interactions: None
-## Implementation notes: <Dominate> = ctx.is_dominate(). The counter-phase
-##   sweep mirrors EBP01-006 (rank cap 6 instead of 5).
+## Implementation notes: <Dominate> = TRIGGER_FILTERS "dominate" (ADR 0004).
+##   The counter-phase sweep mirrors EBP01-006 (rank cap 6 instead of 5).
 
 const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false},
+	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false, "dominate": true},
 }
 
 const MAX_RANK := 6
@@ -42,8 +42,6 @@ func on_enter(ctx: EffectContext) -> void:
 
 
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	if not ctx.is_dominate():
-		return
 	var monster_zone_idx: int = ctx.owner.monster_zone - 1
 	var zones_to_destroy: Array[int] = []
 	for zi in ctx.get_opponent_column_zones_with_cards(monster_zone_idx):

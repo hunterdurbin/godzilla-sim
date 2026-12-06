@@ -15,12 +15,13 @@ extends CardEffect
 ## Interactions: EBP05-012 (cannot be advanced by its opponent's effects).
 ## Implementation notes: No official EBP05 rulings yet. "If this card invaded
 ##   this turn" is an armed delayed trigger gated at collection
-##   (phase_start_applies), as EBP01-012; <Dominate> is a board-state
-##   condition, so it is checked at resolution.
+##   (phase_start_applies), as EBP01-012. <Dominate> is TRIGGER_FILTERS
+##   "dominate": checked when the end phase begins, not at resolution
+##   (12.10.1, 10.6.7; ADR 0004).
 
 
 const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true},
+	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true, "dominate": true},
 }
 
 
@@ -59,7 +60,7 @@ func phase_start_applies(ctx: EffectContext, _phase: CardEnums.GamePhase) -> boo
 
 
 func on_phase_start(ctx: EffectContext, phase: CardEnums.GamePhase) -> void:
-	if not phase_start_applies(ctx, phase) or not ctx.is_dominate() or not ctx.has_rage():
+	if not phase_start_applies(ctx, phase) or not ctx.has_rage():
 		return
 	var choice: int = await ctx.effect_handler.select_choice(
 		ctx.owner.player_id, [tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],
