@@ -91,6 +91,8 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
   or `Tracker: none` (`docs/agents/issue-tracker.md` § Closing tickets).
   Merge after CI passes (main requires it; auto-merge is disabled):
   `gh pr checks <n> --watch && gh pr merge <n> --squash --delete-branch`.
+  Ticket branch into a `feat/*` branch: `scripts/tools/merge_ticket.sh`
+  (`docs/agents/issue-tracker.md` § Merging a ticket into a feat/* branch).
 
 ## Codegen & data invariants
 
