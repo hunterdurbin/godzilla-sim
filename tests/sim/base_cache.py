@@ -36,6 +36,7 @@ import argparse
 import hashlib
 import os
 import re
+import shutil
 import sys
 import tempfile
 
@@ -87,12 +88,13 @@ def _mask_text(text, work):
 
 
 def key(args):
-    st = os.stat(args.godot)
+    godot = os.path.realpath(shutil.which(args.godot) or args.godot)
+    st = os.stat(godot)
     lines = [
         "format=" + FORMAT,
         "base=" + args.base,
         "runner=" + _file_digest(args.runner),
-        "godot=%s %d %d" % (os.path.realpath(args.godot), st.st_size, st.st_mtime_ns),
+        "godot=%s %d %d" % (godot, st.st_size, st.st_mtime_ns),
     ]
     for a in args.runner_args:
         lines.append("arg=" + _mask_text(a, args.work))
