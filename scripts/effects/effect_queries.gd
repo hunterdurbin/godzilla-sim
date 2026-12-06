@@ -172,6 +172,17 @@ func get_reducible_rage(player_id: int, reducer_id: int) -> int:
 	return maxi(0, game_state.players[player_id].rage - get_rage_floor(player_id))
 
 
+func get_half_reducible_rage(player_id: int, reducer_id: int) -> int:
+	## How much Rage "reduce by half" by an effect controlled by `reducer_id`
+	## would take from this player now (RageMover.reduce_by_half): half of
+	## it, rounded down (5.19.2, ValueChange.half_decrease), stopped at the
+	## floor or by prevention (5.19.2.1, get_reducible_rage).
+	var half := ValueChange.half_decrease(game_state.players[player_id].rage)
+	if half <= 0:
+		return 0
+	return mini(half, get_reducible_rage(player_id, reducer_id))
+
+
 
 
 func is_discard_return_prevented(player_id: int) -> bool:

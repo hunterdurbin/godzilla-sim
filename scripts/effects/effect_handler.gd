@@ -662,6 +662,13 @@ func get_reducible_rage(player_id: int, reducer_id: int) -> int:
 	return queries.get_reducible_rage(player_id, reducer_id)
 
 
+func get_half_reducible_rage(player_id: int, reducer_id: int) -> int:
+	## How much Rage reduce_rage_by_half by `reducer_id` would take from the
+	## player now (EffectQueries.get_half_reducible_rage: half rounded down,
+	## prevention, Rage floor).
+	return queries.get_half_reducible_rage(player_id, reducer_id)
+
+
 func get_zones_in_rank_range(player_id: int, min_rank: int = -1, max_rank: int = -1) -> Array[int]:
 	return queries.get_zones_in_rank_range(player_id, min_rank, max_rank)
 
