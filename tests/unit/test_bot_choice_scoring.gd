@@ -42,3 +42,25 @@ func test_opponent_destruction_still_beats_skip() -> void:
 		"Skip",
 	]
 	assert_int(bot._score_choice_options(options)).is_equal(0)
+
+
+func test_up_to_count_prompt_takes_the_maximum(max_count: int, test_parameters := [[4], [5]]) -> void:
+	# EffectHandler.choose_up_to_count lists "Destroy N" … "Destroy 0"
+	# (EBP04-035's English labels, literal so the test is locale-independent):
+	# destroying more of the opponent's cards scores higher, also past 3.
+	var bot := _make_bot({"zone_cards": {2: Cards.battle(2), 3: Cards.battle(4)}})
+	var options: Array[String] = []
+	for n in range(max_count, -1, -1):
+		options.append("Destroy %d" % n)
+	assert_int(bot._score_choice_options(options)) \
+		.override_failure_message("picked from %s" % [options]) \
+		.is_equal(0)
+
+
+func test_destroying_all_own_cards_gets_no_count_bonus() -> void:
+	var bot := _make_bot({"zone_cards": {2: Cards.battle(4)}})
+	var options: Array[String] = [
+		"Destroy all battle cards in your zones",
+		"Destroy 2 of opponent's rank 4 or lower battle cards",
+	]
+	assert_int(bot._score_choice_options(options)).is_equal(1)

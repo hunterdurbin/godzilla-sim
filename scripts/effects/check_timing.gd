@@ -209,8 +209,9 @@ func crush_now(player_id: int = -1) -> void:
 	## destroy the battle card sharing a zone with the monster, for one
 	## player, or for both with the turn player first (11.1.2.1.1) when
 	## player_id < 0. The single Crush entry point outside a check timing —
-	## for monster moves (MonsterMover per step, teleport) and the board
-	## editor. The crushed cards' leave-play, crush and <Revenge> abilities
+	## for monster moves (MonsterMover per step, teleport), battle-card Moves
+	## (EnterZone.move_stack, CardMover.swap_zones) and the board editor.
+	## The crushed cards' leave-play, crush and <Revenge> abilities
 	## enter standby and wait for the next check timing.
 	## Emits battle_card_crushed (GameEvents).
 	if player_id < 0:

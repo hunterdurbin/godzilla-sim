@@ -366,8 +366,12 @@ func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## A zone's whole stack moves to another zone of the same field,
 	## overloading the stack there (11.5). The moved card stays in play, so
 	## it fires the area-changing on_zone_changed (EBP04-067 link), not
-	## <Enter> or "when played", and no legality applies. Never prompts.
-	## Signals: the destroy module's on Overload.
+	## <Enter> or "when played", and no legality applies. A stack moved into
+	## its monster's zone is crushed right away (11.3) — Crush is an
+	## interrupt rule action (11.1.2.1) — and the abilities that triggers
+	## enter standby. Never prompts.
+	## Signals: the destroy module's on Overload; battle_card_crushed
+	## (GameEvents) on Crush.
 	## Returns false (nothing moves) for an empty source, to_zone == from_zone
 	## or a card that cannot be moved (EffectQueries.can_zone_card_move,
 	## EBP05-044; GameEvents.passive_applied cannot_move).
@@ -380,6 +384,7 @@ func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	var moved_top: Dictionary = player.get_zone_top_card(from_zone)
 	player.move_zone_stack(from_zone, to_zone)
 	dispatcher.trigger_zone_changed(player.player_id, moved_top, from_zone, to_zone)
+	check_timing.crush_now(player_id)
 	return true
 
 
