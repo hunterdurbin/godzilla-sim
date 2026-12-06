@@ -883,11 +883,14 @@ func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int)
 	## the top). The card is first taken out of the player's discard pile if
 	## it is still there ("if you sent a card …, place it underneath this
 	## card", EBP05-025); otherwise the caller has already taken it out of
-	## its area. Fires no trigger, never prompts.
+	## its area. Fires no trigger, never prompts. A card placed into its
+	## monster's empty zone is crushed at once (11.3, 11.1.2.1; emits
+	## GameEvents.battle_card_crushed).
 	if zone_idx < 0 or zone_idx >= 8:
 		return
 	player.remove_from_discard(card)
 	player.add_card_under_zone(zone_idx, card)
+	check_timing.crush_now(player.player_id)
 
 
 
