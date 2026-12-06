@@ -364,30 +364,101 @@ func test_destroys_chosen_zone_and_adjacent(card_id: String, max_rank: int,
 # --- Lowest zones, one per discard color (EBP04-035) ---
 
 
-func test_ebp04_035_destroys_lowest_zones_up_to_discard_color_count() -> void:
-	# 2 colors among battle cards in own discard → destroy the 2 lowest-numbered
-	# occupied opponent zones, no player choice involved.
-	var low1 := Cards.battle(3, 3000, "OPP-LOW1")
-	var low2 := Cards.battle(7, 3000, "OPP-LOW2")  # rank irrelevant for this card
-	var high := Cards.battle(2, 3000, "OPP-HIGH")
-	var s := _setup("EBP04-035", {
+## Opponent battle cards in zone indices 1, 4 and 6 and a 2-color discard:
+## up to 2 targets, the two lowest-numbered zones (1 and 4).
+func _setup_ebp04_035_two_colors() -> Dictionary:
+	return _setup("EBP04-035", {
 		"p0_discard": [
 			_colored_battle(CardEnums.CardColor.RED, "DIS-R"),
 			_colored_battle(CardEnums.CardColor.BLUE, "DIS-B"),
 		],
-		"opp_zone_cards": {1: low1, 4: low2, 6: high},
+		"opp_zone_cards": {
+			1: Cards.battle(3, 3000, "OPP-LOW1"),
+			4: Cards.battle(7, 3000, "OPP-LOW2"),  # rank irrelevant for this card
+			6: Cards.battle(2, 3000, "OPP-HIGH"),
+		},
+	})
+
+
+## The count prompt lists its options highest first ("N" … "0"), so
+## choosing k of max_count is option index max_count - k.
+func _ebp04_035_choose(s: Dictionary, k: int, max_count: int) -> void:
+	var input: ScriptedPlayerInput = s["input"]
+	input.answers = {"choose_option": [max_count - k]}
+
+
+func _opp_occupied_zones(state: GameState) -> Array[int]:
+	var zones: Array[int] = []
+	for z in range(8):
+		if not state.players[1].get_zone_top_card(z).is_empty():
+			zones.append(z)
+	return zones
+
+
+func _ebp04_035_option_counts(input: ScriptedPlayerInput) -> Array[int]:
+	var sizes: Array[int] = []
+	for c in input.calls:
+		if c["kind"] == "choose_option":
+			sizes.append((c["options"] as Array).size())
+	return sizes
+
+
+func test_ebp04_035_controller_chooses_how_many(chosen: int, surviving_zones: Array,
+		test_parameters := [
+			# Rule 1.3.6: "up to X" with no lower limit — 0 is a legal choice.
+			[0, [1, 4, 6]],
+			# Starting with the lowest-numbered zone: 1 destroys zone index 1 only.
+			[1, [4, 6]],
+			# The maximum (2 discard colors): the two lowest zones.
+			[2, [6]],
+		]) -> void:
+	var s := _setup_ebp04_035_two_colors()
+	var state: GameState = s["state"]
+	var input: ScriptedPlayerInput = s["input"]
+	_ebp04_035_choose(s, chosen, 2)
+
+	await _fire(s, "enter")
+
+	assert_array(_ebp04_035_option_counts(input)) \
+		.override_failure_message("EBP04-035: one count prompt offering 0..2") \
+		.contains_exactly([3])
+	assert_array(_opp_occupied_zones(state)) \
+		.override_failure_message("EBP04-035 chose %d: surviving zones %s" % [chosen, _opp_occupied_zones(state)]) \
+		.contains_exactly(surviving_zones)
+	assert_int(state.players[1].discard_pile.size()).is_equal(3 - surviving_zones.size())
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+
+
+func test_ebp04_035_count_capped_by_opponent_battle_cards() -> void:
+	# 3 discard colors but one opponent battle card: the choice is 0..1.
+	var lone := Cards.battle(4, 3000, "OPP-LONE")
+	var s := _setup("EBP04-035", {
+		"p0_discard": [
+			_colored_battle(CardEnums.CardColor.RED, "DIS-R"),
+			_colored_battle(CardEnums.CardColor.BLUE, "DIS-B"),
+			_colored_battle(CardEnums.CardColor.GREEN, "DIS-G"),
+		],
+		"opp_zone_cards": {5: lone},
 	})
 	var state: GameState = s["state"]
+	var input: ScriptedPlayerInput = s["input"]
+	_ebp04_035_choose(s, 1, 1)
+
+	await _fire(s, "enter")
+
+	assert_array(_ebp04_035_option_counts(input)).contains_exactly([2])
+	assert_bool(_opp_discard_has(state, lone)).is_true()
+
+
+func test_ebp04_035_no_opponent_battle_card_asks_nothing() -> void:
+	var s := _setup("EBP04-035", {
+		"p0_discard": [_colored_battle(CardEnums.CardColor.RED, "DIS-R")],
+	})
 	var input: ScriptedPlayerInput = s["input"]
 
 	await _fire(s, "enter")
 
-	assert_bool(_opp_discard_has(state, low1)).is_true()
-	assert_bool(_opp_discard_has(state, low2)).is_true()
-	assert_str(state.players[1].get_zone_top_card(6).get("id", "")) \
-		.override_failure_message("EBP04-035: third occupied zone exceeds the 2-color budget and must survive") \
-		.is_equal(high["id"])
-	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_int(input.count_calls("choose_option")).is_equal(0)
 
 
 # --- Strategy destroy (EBP04-074) ---

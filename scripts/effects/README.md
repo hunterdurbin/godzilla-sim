@@ -84,6 +84,7 @@ Primitives for the common intents (all on EffectHandler):
 | Card text | Primitive |
 |---|---|
 | "<Destroy> this card / that card" | `destroy_zones` (+ the `destroy_zone_target(s)` prompt variants) |
+| "up to X" where the card fixes which ones (e.g. "starting with the lowest-numbered zone") — rule 1.3.6, 0 is legal | `choose_up_to_count` (a `select_choice` of "N" … "0"; the bot scorer reads "destroy N"), then act on that many. Up to X *chosen* targets: the `up_to` of `destroy_zone_targets` |
 | "play ... from your discard pile / hand / deck" (overloads, fires <Enter>) | `play_from_discard`, `play_battle_card_from_hand`, `play_battle_card_from_deck` (`stack_on_top` for "play it on top of") |
 | "choose a card in your hand" (card stays put) / take it / discard it | `choose_hand_card` / `take_hand_card` / `select_hand_card` |
 | "move this card / a battle card to a zone" | `move_zone_stack` (overloads), `swap_zones` |
@@ -175,7 +176,9 @@ moment) and the destroy submits the crushed card's leave-play, crush and
 <Revenge> abilities to standby. Callers: monster movement (per step of an
 advance or retreat), `teleport` — which crushes only its destination, e.g.
 EBP03-068 Godzilla Flies, and the counter retreat, which crushes before the
-new monster's <Enter> — and the board editor. `check_timing.resolve()` runs
+new monster's <Enter> — the battle-card Moves that can put a stack in its
+monster's zone (`EnterZone.move_stack`, `CardMover.swap_zones`), and the
+board editor. `check_timing.resolve()` runs
 the same crush as a rule action.
 
 **Play-zone legality is enforced by the play primitives** (5.11.1.1),
