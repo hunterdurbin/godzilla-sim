@@ -73,6 +73,19 @@ func test_057_takes_the_zone_mode_with_no_destoroyah_to_destroy() -> void:
 	assert_int(await _maser_mode(bot)).is_equal(0)
 
 
+func test_057_zone_pick_centres_where_it_destroys_most_even_on_an_empty_zone() -> void:
+	# Rank 2 cards in their zones 1 and 3: centring on the empty zone 2 hits
+	# both, which is what the mode choice counted.
+	var bot := _make_bot({"monster_zone": 3}, {"monster_zone": 7, "zone_cards": {
+		0: Real.instance(VANILLA), 2: Real.instance(VANILLA, 1), 4: Real.instance(DESTOROYAH_6)}})
+	assert_int(await _maser_mode(bot)).is_equal(0)
+	var out := {"pick": -1}
+	await bot.effect_handler.check_timing.run_effect(1, Real.instance(FREEZING_MASER),
+		func() -> void: out["pick"] = bot.pick_zone_target(0, [0, 1, 2, 3, 4, 5, 6, 7] as Array[int],
+			tr("STR_EFF_EBP05_057_ZONE_PROMPT"), 4))
+	assert_int(out["pick"]).is_equal(1)
+
+
 # --- EBP05-056 Uranium Heat Ray: the Rodan whose column holds most cards ----
 
 

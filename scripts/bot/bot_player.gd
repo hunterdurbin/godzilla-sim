@@ -1276,6 +1276,16 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 		player_input.resolve_zone_target(-1)
 
 
+func _own_resolving_card() -> Dictionary:
+	## The card whose ability CheckTiming is resolving, when it is the
+	## bot's ({} otherwise): the card that answers its own prompts
+	## (CardEffect.get_bot_choice / get_bot_zone_target).
+	if effect_handler == null or effect_handler.check_timing == null \
+			or effect_handler.check_timing.active_player_id != bot_player_id:
+		return {}
+	return effect_handler.check_timing.active_card
+
+
 func pick_zone_target(target_player_id: int, valid_zones: Array[int], prompt: String, max_rank: int = -1) -> int:
 	## The bot's answer to a select_zone_target prompt (non-empty
 	## `valid_zones`): what the bot's own resolving ability declares

@@ -40,24 +40,45 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState) -> boo
 
 func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String) -> int:
 	# Mode: the Destoroyah destroy when there is one to destroy and the best
-	# zone pick would destroy at most one card (a Destoroyah battle card is
-	# rank 6+, out of the zone mode's reach); else the zone mode.
+	# zone pick (get_bot_zone_target's) would destroy at most one card (a
+	# Destoroyah battle card is rank 6+, out of the zone mode's reach); else
+	# the zone mode.
 	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_057_CHOICE"):
 		return -1
 	if not opponent.has_battle_card_matching(func(card: Dictionary) -> bool:
 			return CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH)):
 		return 0
-	# The most rank <= MAX_RANK battle cards one zone pick (the zone and its
-	# adjacent zones) destroys, by printed rank.
 	var zone_best: int = 0
 	for zone_idx in range(8):
-		var count: int = 0
-		for zi: int in [zone_idx] + Array(get_adjacent_zones(zone_idx)):
-			var top := opponent.get_zone_top_card(zi)
-			if CardUtils.is_battle(top) and int(top.get("rank", 0)) <= MAX_RANK:
-				count += 1
-		zone_best = maxi(zone_best, count)
+		zone_best = maxi(zone_best, bot_zone_mode_hits(opponent, zone_idx))
 	return 1 if zone_best <= 1 else 0
+
+
+func get_bot_zone_target(owner: PlayerState, opponent: PlayerState, _card: Dictionary, target_player_id: int, valid_zones: Array[int], prompt: String) -> int:
+	# The zone mode's pick: where it destroys the most cards, an empty zone
+	# included (the mode choice counted the same).
+	if target_player_id == owner.player_id or prompt != tr("STR_EFF_EBP05_057_ZONE_PROMPT"):
+		return -1
+	var best: int = -1
+	var best_hits: int = -1
+	for zone_idx in valid_zones:
+		var hits := bot_zone_mode_hits(opponent, zone_idx)
+		if hits > best_hits:
+			best = zone_idx
+			best_hits = hits
+	return best
+
+
+static func bot_zone_mode_hits(opponent: PlayerState, zone_idx: int) -> int:
+	## The opponent battle cards of rank MAX_RANK or lower that the zone mode
+	## centred on `zone_idx` destroys (the zone and its adjacent zones), by
+	## printed rank: the bot hooks have no queries for field rank.
+	var hits: int = 0
+	for zi: int in [zone_idx] + Array(get_adjacent_zones(zone_idx)):
+		var top := opponent.get_zone_top_card(zi)
+		if CardUtils.is_battle(top) and int(top.get("rank", 0)) <= MAX_RANK:
+			hits += 1
+	return hits
 
 
 func on_enter(ctx: EffectContext) -> void:

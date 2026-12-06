@@ -291,7 +291,9 @@ static func _hand_bricks(p: PlayerState, o: PlayerState) -> float:
 
 ## The mean rank raise our cards give the battle cards in the opponent's
 ## hand on their turn (EffectQueries.get_opponent_battle_hand_rank_breakdown,
-## read in their counter view: their turn), 0 with none in hand.
+## read in their counter view: their turn, though its phase is COUNTER, not
+## the main phase they play in — EBP05-065 reads only the turn), 0 with none
+## in hand.
 func _opp_hand_rank_raise(q: EffectQueries, o: PlayerState) -> float:
 	return q.in_counter_view(o.player_id, func() -> float:
 		var total: int = 0

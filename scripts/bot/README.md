@@ -79,7 +79,8 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
   — the same for the card's own `select_zone_target` prompt
   (`BotPlayer.pick_zone_target`, live and in KAIJU rollouts; -1 leaves it
   to the opponent-zone pick / zone priority): EBP05-056 picks the Rodan
-  whose column holds the most opponent cards.
+  whose column holds the most opponent cards; EBP05-057's zone mode
+  centres where it destroys most (the count its mode choice uses).
 - `bot_can_fulfill_on_enter` on a strategy whose effect categories are
   exactly ONE_SHOT: false means playing it now does nothing, so KAIJU
   offers no candidate for it (`KaijuPlanner._is_dead_one_shot`; the
