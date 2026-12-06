@@ -44,6 +44,23 @@ file before `gh pr create`: `python3 scripts/tools/check_pr_tracker_link.py < bo
 After merging, close a parent ticket (`Part of #N`) by hand once its last
 child is closed: `gh issue close <parent> --repo $ISSUES --comment "..."`.
 
+## Merging a ticket into a feat/* branch
+
+Several tickets can land on one `feat/*` branch before its PR to `main`, and
+CI runs only on that PR — so a ticket that breaks the suite would surface
+tickets later. Merge each ticket branch with
+
+    scripts/tools/merge_ticket.sh <ticket-branch> [<godot>]
+
+run in the tree where the `feat/*` branch is checked out, never a bare
+`git merge`. It merges `--no-ff` in a temporary worktree, imports it, runs the
+full unit suite there (Godot never touches your tree, so an open editor is
+fine), and fast-forwards the feat branch to that tested merge commit only when
+the suite passes. A conflict, a failing suite, a dirty tree (modified or
+staged tracked files) or a non-`feat/*` branch refuses the merge and leaves the
+feat branch as it was. The suite takes several minutes; don't commit on the
+feat branch meanwhile (the script refuses if the branch moved).
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(PRs live in the code repo
