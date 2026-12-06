@@ -15,7 +15,10 @@ monster -- push_zone_card, add_card_under_zone, move_zone_stack,
 swap_zone_stacks, set_monster_zone -- without also calling `crush_now(` in
 the same function. The ALLOWED functions below write without crushing, each
 with its reason. Outside-play writers (state restore, hypothetical states,
-the board editor) live outside this scope.
+the board editor) live outside this scope. The check is per function, not
+per path: a crush_now anywhere in the function satisfies it, so put the hook
+last, after the operation's reports. Receivers named like an engine module
+(MODULE_RECEIVERS) are skipped -- don't name a PlayerState local that way.
 
 Usage: python3 scripts/tools/check_zone_write_crush.py
 """
@@ -30,8 +33,10 @@ PLAYER_STATE = "scripts/core/player_state.gd"
 # Receivers that are engine modules / the facade, not a PlayerState: their
 # same-named methods are operations that run the hook themselves.
 MODULE_RECEIVERS = {"mover", "effect_handler", "h", "enter_zone", "monster_mover"}
+# The receiver is a plain name (group 1) or any other expression ending in
+# `]` / `)` (`game_state.players[pid].`, `get_player(x).`; group 1 empty).
 WRITE_RE = re.compile(
-    r"\b(\w+)\s*\.\s*(push_zone_card|add_card_under_zone|move_zone_stack"
+    r"(?:\b(\w+)|[\])])\s*\.\s*(push_zone_card|add_card_under_zone|move_zone_stack"
     r"|swap_zone_stacks|set_monster_zone)\s*\(")
 HOOK_RE = re.compile(r"\bcrush_now\s*\(")
 # "<file>::<func>" -> why it writes without crushing.
@@ -73,9 +78,11 @@ def self_test():
         "func f() -> void:\n\tplayer.push_zone_card(1, c)  # check_timing.crush_now(0)\n": True,
         "func f() -> void:\n\tmover.move_zone_stack(player, 1, 2)\n": False,
         "func f() -> void:\n\tplayer.get_zone_stack(1)\n": False,
+        "func f() -> void:\n\tgame_state.players[pid].push_zone_card(1, c)\n": True,
+        "func f() -> void:\n\tget_player(0).set_monster_zone(3)\n": True,
     }
     bad = [src for src, expect in cases.items() if bool(list(violations(p, src))) != expect]
-    allowed = "func place_at_start(z: int) -> void:\n\tplayer.set_monster_zone(z)\n"
+    allowed = "func place_at_start(z: int) -> void:\n\tgame_state.players[0].set_monster_zone(z)\n"
     if list(violations("scripts/effects/monster_mover.gd", allowed)):
         bad.append("ALLOWED place_at_start flagged")
     for b in bad:

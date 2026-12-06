@@ -72,7 +72,7 @@ func advance(player_id: int, steps: int, from_invasion: bool) -> bool:
 		if from_invasion:
 			dispatcher.trigger_when_invading(player_id, old_zone, player.monster_zone)
 		dispatcher.trigger_monster_advance(player_id, old_zone, player.monster_zone)
-		check_timing.crush_now(player_id)
+		check_timing.crush_now()
 	return false
 
 
@@ -94,7 +94,7 @@ func retreat_to_zone(player_id: int, target_zone: int) -> void:
 		var old_zone: int = player.monster_zone
 		player.set_monster_zone(old_zone - 1)
 		_emit_advanced(player_id, old_zone, player.monster_zone)
-		check_timing.crush_now(player_id)
+		check_timing.crush_now()
 
 
 func teleport(player_id: int, target_zone: int) -> void:
@@ -163,8 +163,6 @@ func teleport_monster(player_id: int, target_zone: int) -> bool:
 	## EBP04-078 The Slithering Disaster): a teleport to a zone 1-8 other
 	## than the current one. Blocked by `prevents_opponent_monster_move`
 	## (e.g. EBP04-076). Returns true if the move happened.
-	if not action_handler:
-		return false
 	if queries.is_opponent_monster_move_blocked(player_id):
 		return false
 	var player := game_state.players[player_id]
@@ -182,8 +180,6 @@ func move_monster_as_countered(player_id: int) -> void:
 	## countered" wording (e.g. EBP01-077 Oxygen Destroyer). Blocked by
 	## `prevents_opponent_monster_move` (e.g. EBP04-076); the counter phase's
 	## own retreat is a rule action and is not.
-	if not action_handler:
-		return
 	if queries.is_opponent_monster_move_blocked(player_id):
 		return
 	counter_retreat(player_id)

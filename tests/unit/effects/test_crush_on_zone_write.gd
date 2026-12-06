@@ -86,6 +86,31 @@ func test_a_counter_retreat_crushes_at_once_without_an_action_handler() -> void:
 	_teardown(s)
 
 
+func test_an_effect_teleport_crushes_at_once_without_an_action_handler() -> void:
+	# EffectHandler.teleport_monster (EBP03-068 Godzilla Flies) on a bare handler.
+	var landed := Cards.battle(1, 5000, "LANDED")
+	var state := _state(3, {7: landed})  # zone 8
+	var s := _bare(state)
+
+	assert_bool(s["handler"].teleport_monster(0, 8)).is_true()
+
+	_assert_crushed(state, s, 7, landed)
+	_teardown(s)
+
+
+func test_a_move_as_though_countered_crushes_at_once_without_an_action_handler() -> void:
+	# EffectHandler.move_monster_as_countered (EBP01-077 Oxygen Destroyer).
+	var landed := Cards.battle(1, 5000, "LANDED")
+	var state := _state(8, {2: landed})  # zone 3
+	var s := _bare(state)
+
+	s["handler"].move_monster_as_countered(0)
+
+	assert_int(state.players[0].monster_zone).is_equal(3)
+	_assert_crushed(state, s, 2, landed)
+	_teardown(s)
+
+
 # --- Battle-card moves ---
 
 

@@ -555,8 +555,6 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 
 	if intercepted:
 		player.add_card_under_zone(intercept_zone, card)
-		# The zone-write hook; the interceptor's zone holds it, so this is a no-op.
-		check_timing.crush_now(player_id)
 	else:
 		CardMover.banish_or_discard(player, [card])
 
@@ -565,6 +563,9 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 	if not intercepted:
 		dispatcher.trigger_strategy_discarded(player_id, card)
 	dispatcher.trigger_strategy_area_left(player_id, card)
+	# The zone-write hook, after the reports (a no-op: the interceptor's
+	# zone holds a card, so it is not the monster's).
+	check_timing.crush_now(player_id)
 	return card
 
 

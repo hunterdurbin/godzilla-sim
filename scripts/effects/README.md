@@ -214,7 +214,7 @@ entry point: it performs the crush (replacement effects apply at that
 moment) and the destroy submits the crushed card's leave-play, crush and
 <Revenge> abilities to standby. It is the **zone-write hook**: every engine
 operation that writes a player's zones or monster position ends with
-`crush_now(<that player>)`, right after reporting its own event to
+`crush_now(<that player>)` (a monster step: both players), right after reporting its own event to
 TriggerDispatcher (Crush is an interrupt, 11.1.2.1; the move's own abilities —
 "monster advances", <When invading>'s `zone_had_card` — still see the zone
 before it), with or without an ActionHandler. That covers monster movement

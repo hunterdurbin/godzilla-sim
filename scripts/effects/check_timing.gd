@@ -212,8 +212,9 @@ func crush_now(player_id: int = -1) -> void:
 	##
 	## The zone-write hook: every engine operation that writes a player's
 	## zones or monster position (EnterZone, CardMover, MonsterMover,
-	## DestructionEngine) ends with crush_now(<that player>), after it has
-	## reported its own event to TriggerDispatcher — whether or not an
+	## DestructionEngine) ends with crush_now(<that player>) — a monster
+	## step with crush_now() (both, turn player first) — after it has
+	## reported its own event to TriggerDispatcher, whether or not an
 	## ActionHandler is wired. 11.1.2.1: "Interrupt type rule actions are
 	## performed regardless of the check timing when any player fulfills the
 	## conditions at any point of the game. If that point is in the middle of
