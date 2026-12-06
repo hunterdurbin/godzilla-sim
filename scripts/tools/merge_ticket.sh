@@ -34,6 +34,12 @@
 # $MERGE_TICKET_KEEP=1 keeps the temporary worktree for inspection.
 set -u
 
+# Trap signals first. bash runs a trap only after the running child returns,
+# and a child that then exits 0 would let the script carry on to the
+# fast-forward: remember the signal and refuse before touching the branch.
+INTERRUPTED=""
+trap 'INTERRUPTED=1' INT TERM HUP
+
 TICKET="${1:-}"
 GODOT="${2:-${GODOT_BIN:-godot}}"
 
@@ -92,11 +98,6 @@ cleanup() {
 	fi
 }
 trap cleanup EXIT
-# bash runs a signal trap only after the running child returns, and a child
-# that exits 0 would let the script carry on to the fast-forward: remember
-# the signal and refuse before touching the feat branch.
-INTERRUPTED=""
-trap 'INTERRUPTED=1' INT TERM HUP
 
 git worktree add --detach "$WT" "$START_SHA" > /dev/null 2>&1 \
 	|| refuse "cannot create a test worktree at $WT"
