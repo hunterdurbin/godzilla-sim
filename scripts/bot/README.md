@@ -81,11 +81,13 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
   to the opponent-zone pick / zone priority): EBP05-056 picks the Rodan
   whose column holds the most opponent cards; EBP05-057's zone mode
   centres where it destroys most (the count its mode choice uses).
-- `bot_can_fulfill_on_enter` on a strategy whose effect categories are
-  exactly ONE_SHOT: false means playing it now does nothing, so KAIJU
-  offers no candidate for it (`KaijuPlanner._is_dead_one_shot`; the
-  hand-dump line still spends it) — e.g. EBP05-057 / -056 with no target,
-  EBP05-062 with the opponent's Rage below 2.
+- `bot_can_fulfill_on_enter` on a `destroys_zone` strategy whose effect
+  categories are exactly ONE_SHOT: false means playing it now destroys
+  nothing, so KAIJU offers no candidate for it
+  (`KaijuPlanner._is_dead_one_shot`; the hand-dump line still spends it) —
+  e.g. EBP05-057 / -056 with no target. Other dead one-shots (EBP05-062
+  below 2 Rage) are still cycled: holding them cost the green MINUS ZERO
+  deck ~16 win points over 50 KAIJU games (#71).
 
 The `wants_empty_hand` tag (EBP05-005, -030) makes KAIJU try a hand-dump
 line (`kaiju/README.md`).

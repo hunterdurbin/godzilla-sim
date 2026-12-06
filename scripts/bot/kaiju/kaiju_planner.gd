@@ -423,10 +423,11 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig, h
 			out.append(_candidate(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": idx}, player.hand[idx]))
 
 	if CardEnums.ActionType.PLAY_STRATEGY in valid:
-		# A one-shot strategy whose effect would do nothing now (its
+		# A one-shot destroy strategy whose effect would do nothing now (its
 		# bot_can_fulfill_on_enter, e.g. EBP05-057 with no target) is held
-		# for a turn it does something, not played as a free cycle; the
-		# hand-dump line still spends it.
+		# for a turn it has a target, not played as a free cycle; the
+		# hand-dump line still spends it. Other dead one-shots still cycle:
+		# holding EBP05-062 cost its deck ~16 win points (#71 sims).
 		var handler: EffectHandler = rollout.tm.effect_handler
 		var strategy_pool := re.get_playable_strategy_cards(player).filter(
 				func(idx: int) -> bool: return idx not in combo_reserved \
@@ -529,15 +530,16 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig, h
 	return _dedupe_candidates(out)
 
 
-## True for a strategy card whose only effect is one-shot (its effect
-## categories are exactly ONE_SHOT) and whose <Enter> the card says cannot
-## do anything now (CardEffect.bot_can_fulfill_on_enter).
+## True for a destroy strategy (bot tag destroys_zone) whose only effect is
+## one-shot (its effect categories are exactly ONE_SHOT) and whose <Enter>
+## the card says cannot do anything now (CardEffect.bot_can_fulfill_on_enter).
 func _is_dead_one_shot(handler: EffectHandler, card: Dictionary, player: PlayerState, opponent: PlayerState) -> bool:
 	var effect := handler.get_effect(card)
 	if effect == null:
 		return false
 	var categories := effect.get_effect_categories()
 	return categories.size() == 1 and categories[0] == CardEnums.EffectCategory.ONE_SHOT \
+			and "destroys_zone" in effect.get_bot_tags() \
 			and not effect.bot_can_fulfill_on_enter(player, opponent)
 
 

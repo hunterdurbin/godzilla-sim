@@ -20,6 +20,7 @@ const RODAN := "EBP05-032" # Rodan(1993), rank 3
 const GODZILLA_R1 := "ESD01-001"
 const BEAT_OF_DESTRUCTION := "EBP05-053" # opponent's counter phase: destroy 1
 const MINUS_ZERO_R3 := "EBP05-017" # King Ghidorah, MINUS ZERO, rank 3
+const GRAVITY_BEAM := "EBP05-062" # halves the opponent's Rage; nothing below 2
 const HUNTER_NEBULA := "EBP05-065" # opponent's turn: their hand battle cards +1 rank
 const PROMPT_057 := "STR_EFF_EBP05_057_CHOICE"
 
@@ -160,6 +161,14 @@ func test_kaiju_offers_a_one_shot_strategy_with_something_to_hit() -> void:
 
 func test_kaiju_holds_a_one_shot_strategy_that_would_hit_nothing() -> void:
 	assert_array(_strategy_candidates(_kaiju_state({}))).not_contains([FREEZING_MASER])
+
+
+func test_kaiju_still_cycles_a_dead_one_shot_strategy_that_destroys_nothing() -> void:
+	# Only destroy strategies are held: EBP05-062 with the opponent at 0 Rage
+	# does nothing, but cycling it measurably beat holding it (#71 sims).
+	var state := _kaiju_state({})
+	state.players[1].hand.append(Real.instance(GRAVITY_BEAM))
+	assert_array(_strategy_candidates(state)).contains([GRAVITY_BEAM])
 
 
 # --- KAIJU: a raise of the opponent's hand ranks slows their next turn -------
