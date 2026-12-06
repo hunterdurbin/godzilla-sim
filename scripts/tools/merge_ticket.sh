@@ -92,6 +92,11 @@ cleanup() {
 	fi
 }
 trap cleanup EXIT
+# bash runs a signal trap only after the running child returns, and a child
+# that exits 0 would let the script carry on to the fast-forward: remember
+# the signal and refuse before touching the feat branch.
+INTERRUPTED=""
+trap 'INTERRUPTED=1' INT TERM HUP
 
 git worktree add --detach "$WT" "$START_SHA" > /dev/null 2>&1 \
 	|| refuse "cannot create a test worktree at $WT"
@@ -123,6 +128,7 @@ if ! "$WT/scripts/tools/run_checks.sh" "$GODOT"; then
 	refuse "scripts/tools/run_checks.sh fails on '$TICKET' merged into '$TARGET'; '$TARGET' is untouched"
 fi
 
+[ -z "$INTERRUPTED" ] || refuse "interrupted; '$TARGET' is untouched"
 # The suite took minutes: make sure nobody moved the branch or dirtied the
 # tree meanwhile, or the fast-forward would land something untested.
 [ "$(git symbolic-ref --quiet --short HEAD)" = "$TARGET" ] \
