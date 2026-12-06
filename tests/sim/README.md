@@ -21,7 +21,8 @@ byte-identical across runs — so any diff is a real behavior change.
 ```bash
 ./tests/sim/run_sim_diff.sh <godot> [base_ref=main] [games=50] [p1=HARD] [p2=HARD] \
     [deck1="ESD01 Starter"] [deck2="ESD02 Starter"] [seed=424242] \
-    [--pair "deckA|deckB"]... [--pairs-file <file>]... [--bots "P1[:P2],..."]
+    [--pair "deckA|deckB"]... [--pairs-file <file>]... [--bots "P1[:P2],..."] \
+    [--no-cache]
 ```
 
 Progress: each run writes `.godot/sim_progress/<pid>` (removed on exit);
@@ -79,6 +80,39 @@ engine or bot code changed). `--bots KAIJU,HARD` runs every pair for each
 matchup in parallel on one import (one report per matchup, printed when all
 finish; logs in `$WORK/<P1>-<P2>/`; card coverage counted over all
 matchups) — use it instead of a KAIJU run followed by a HARD run.
+
+**Base cache.** The base side only changes when its inputs do, so each
+base run's log is cached and a rerun against the same base (the usual
+diff after review fixes) replays only the head: base games marked
+`(cached)` in the report, and when every pair's base run is cached the base
+worktree is not even imported. The closing `Base cache: <hits> hit(s), <n>
+base run(s) played (<n> stored) in <dir>; <s>s total` line counts it.
+- **Where:** `<main checkout>/.godot/sim_cache/` — the parent of
+  `git rev-parse --git-common-dir`, so the main tree, every agent worktree
+  and the diff's own temp worktrees share one cache; `.godot/` is ignored
+  and disposable (delete it, or the dir, to clear; nothing evicts entries,
+  a few hundred KB per pair). `SIM_CACHE_DIR` overrides it.
+- **Key** (`base_cache.py`): the base commit SHA (a branch name is pinned
+  to its commit at start), the snapshot's `bot_simulation_runner.gd` (the
+  base runs that copy), the Godot binary (path, size, mtime), the runner
+  args — games, seed, matchup, decks, and `--only-game`/`--trace` for
+  trace replays — and each deck's **contents** (an `@` file, or every
+  `<name>.deck` under the decklists dir; `@res://` decks are in the base
+  commit), plus `KAIJU_DEBUG`. Any change misses.
+- **Stored** only when complete (every game's `[SimResult]`, the closing
+  `[SimEffects]`, no TIMEOUT), never for seed 0 (random), written to a
+  temp file and renamed into place, so a killed run or two concurrent runs
+  (parallel `--bots` matchups, two worktrees) never leave a half entry.
+  The run's temp dir in a log (snapshot deck paths) is masked on store and
+  put back on restore, so a restored log is byte-identical to a fresh one
+  (`tests/sim/test_base_cache.sh` checks this against a fake Godot).
+- `--no-cache` replays every base game and neither reads nor writes it.
+
+**Overlap the sim with the code review.** A ticket's sim diff runs in the
+background (`run_in_background`) while the code review runs, not after it:
+start the diff once the implementation is committed, review meanwhile, and
+read `STATUS` when it reports. A rerun after review fixes then replays only
+the head (the base is cached).
 
 **Decks.** A deck is a decklist name (the user's decklists dir) or
 `@<path>` to a `.deck` file — relative paths resolve against this repo, so
