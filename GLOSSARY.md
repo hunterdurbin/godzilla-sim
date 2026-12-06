@@ -36,6 +36,13 @@ did not exist, for as long as the loss lasts. Keywords written in that text,
 and stays, as do the card's stats and traits. No official rule or ruling defines this yet (EBP05-060).
 _Avoid_: Silence, blank, negate
 
+**Dominate**:
+A keyword that makes its ability active only while your invading monster is in
+the same zone as, or ahead of, the opponent's (12.10.2). On an automatic
+ability it decides whether the ability triggers. An ability already in standby
+resolves even if Dominate stops holding (10.6.7).
+_Avoid_: Overwhelm
+
 ## Timing
 
 **Standby**:

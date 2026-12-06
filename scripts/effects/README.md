@@ -59,8 +59,12 @@ the CardEffect base and overrides trigger virtuals; awakening effects key off
 **monster_zone** (`AwakeningN` = `monster_zone >= N`), not rage.
 Which cards override a hook, with their text and rulings:
 `python3 scripts/tools/cards_with_hook.py <hook>`.
-`<Dominate>` effects gate on `ctx.is_dominate()` — active while your
-monster is in the same zone as, or ahead of, the opponent's monster (12.10).
+`<Dominate>` is active while your monster is in the same zone as, or ahead
+of, the opponent's monster (12.10). A continuous <Dominate> ability (a
+modifier, a play-rank reduction) reads `ctx.is_dominate()`; an automatic
+one declares TRIGGER_FILTERS `"dominate": true` on its method and the
+dispatcher checks it when the ability triggers, never at resolution
+(10.6.7; ADR 0004, `check_card_dominate_gate.py`).
 
 **Card scripts express intent; the engine enforces the rules.** A card script
 should read like its card text: "move my monster to zone 8", "play this card
@@ -127,9 +131,9 @@ module — no trigger is collected, no modifier or restriction is read, and
 Template flags other than `overlord` are not effect text. The dispatcher
 notes the remover when it skips an ability (`lose_abilities`). Code that
 reads `registry.get_effect` directly (bot heuristics, the serializer) sees
-the raw effect. A later condition-keyword gate (<Dominate> at trigger time,
-hunterdurbin/godzilla-sim-issue-tracker#76) belongs in the same
-`has_trigger` dispatch point.
+the raw effect. Condition keywords on automatic abilities (<Dominate>,
+`TriggerFilters.CONDITION_KEYWORDS`) are gated at the same dispatch point,
+`EffectModule.has_trigger`, when the ability triggers (ADR 0004).
 
 Continuous rules a card states about itself or its board are CardEffect
 query virtuals the engine asks, never checks in the acting card:

@@ -22,27 +22,10 @@ import os
 import re
 import sys
 
-from gd_ratchet import ROOT, card_scripts, read_lines, strip_comment
+from gd_ratchet import SETS_DIR, card_scripts, cards_in, read_lines, strip_comment
 
-SETS_DIR = os.path.join(ROOT, "scripts", "cards", "sets")
-ID_RE = re.compile(r'^\s*"id"\s*:\s*"([^"]+)"', re.M)
-SCRIPT_RE = re.compile(r'"effect_script"\s*:\s*"res://([^"]+)"')
-DESC_RE = re.compile(r'"description"\s*:\s*"((?:[^"\\]|\\.)*)"')
 CALL_RE = re.compile(r"\breach_then\s*\(")
 THEN = "Then,"
-
-
-def cards_in(text):
-    """(id, effect_script path or None, description) per card entry: an entry
-    runs from its "id" line to the next one."""
-    starts = [m for m in ID_RE.finditer(text)]
-    for i, m in enumerate(starts):
-        end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
-        chunk = text[m.start():end]
-        script = SCRIPT_RE.search(chunk)
-        desc = DESC_RE.search(chunk)
-        yield (m.group(1), script.group(1) if script else None,
-               desc.group(1) if desc else "")
 
 
 def count_reach_then(lines):

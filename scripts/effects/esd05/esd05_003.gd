@@ -8,7 +8,13 @@ extends CardEffect
 ## Edge cases: None
 ## Rules: None
 ## Interactions: None
-## Implementation notes: <Dominate> = ctx.is_dominate(), checked on entry.
+## Implementation notes: <Dominate> = TRIGGER_FILTERS "dominate", checked
+##   when the card enters, not at resolution (12.10.1, 10.6.7; ADR 0004).
+
+
+const TRIGGER_FILTERS = {
+	"on_enter": {"dominate": true},
+}
 
 
 func get_bot_tags() -> Array[String]:
@@ -20,5 +26,4 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState) -> bool
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if ctx.is_dominate():
-		await ctx.mill(3)
+	await ctx.mill(3)

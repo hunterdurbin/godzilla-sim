@@ -124,3 +124,14 @@ func test_prevents_monster_move_combines_gates() -> void:
 	assert_bool(TriggerFilters.passes_prevents_monster_move(filter, true, 1, 0)).is_true()
 	assert_bool(TriggerFilters.passes_prevents_monster_move(filter, true, -1, 0)).is_false()
 	assert_bool(TriggerFilters.passes_prevents_monster_move({"own_turn": true}, false, -1, 0)).is_false()
+
+
+func test_condition_keywords_dominate() -> void:
+	# <Dominate> (12.10.2): your invading monster's zone number >= the opponent's.
+	var filter := {"phase": CardEnums.GamePhase.END, "dominate": true}
+	assert_bool(TriggerFilters.passes_condition_keywords(filter, 3, 3)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords(filter, 5, 2)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords(filter, 2, 3)).is_false()
+	# No condition keyword declared: always passes.
+	assert_bool(TriggerFilters.passes_condition_keywords({}, 1, 8)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords({"phase": CardEnums.GamePhase.END}, 1, 8)).is_true()
