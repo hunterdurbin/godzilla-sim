@@ -204,6 +204,29 @@ func test_breakdown_reports_per_zone_cp() -> void:
 	mcs.teardown()
 
 
+func test_breakdown_reports_zone_total_bonuses() -> void:
+	# EBP05-022 adds +4000 to the total, not to its own counter power: the
+	# breakdown carries it per zone so the preview's cells add up to total_cp.
+	var bonus := Real.instance("EBP05-022")
+	var traited := Real.instance("EBP05-066")
+	var vanilla := Cards.battle(2, 4000, "T-VAN")
+	var pool: Array[Dictionary] = [bonus, vanilla, traited]
+	var mcs := MaxCounterState.new(pool, [Cards.monster(1)])
+	mcs.apply({"monster": Cards.monster(1), "monster_zone": 8,
+		"zones": _zones_with([bonus, vanilla], 8), "strategies": [traited, {}], "rage": 0})
+	var data := mcs.breakdown()
+	assert_array(data["zone_total_mods"]).is_equal([4000, 0, 0, 0, 0, 0, 0, 0])
+	assert_int(data["zone_cp"][0]).is_equal(0)
+	var cells: int = data["monster_cp_mod"]
+	for i in range(8):
+		cells += data["zone_cp"][i] + data["zone_total_mods"][i]
+	for mod: int in data["strategy_cp_mods"]:
+		cells += mod
+	assert_int(cells).is_equal(data["total_cp"])
+	assert_int(data["total_cp"]).is_equal(8000)
+	mcs.teardown()
+
+
 func test_apply_places_under_card_and_opp_zone() -> void:
 	var top := Cards.battle(2, 5000, "T-TOP")
 	var under := Cards.battle(1, 1000, "T-UNDER")

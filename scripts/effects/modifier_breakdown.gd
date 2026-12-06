@@ -4,7 +4,7 @@ extends RefCounted
 ## Per-source modifier attribution for the card zoom overlay. Entries are
 ## plain Dictionaries so they survive var_to_bytes and the state delta codec:
 ##   { "stat": "cp"|"cp_double"|"threat"|"play_rank"|"zone_play_rank"|"field_rank"
-##             |"cp_var_base"|"threat_var_base"|"cp_no_engage",
+##             |"cp_var_base"|"threat_var_base"|"cp_no_engage"|"cp_total",
 ##     "amount": int,          # signed contribution
 ##     "source": String,       # template id of the granting card ("" = none)
 ##     "source_name": String,  # display-name fallback when the tr key is missing
@@ -17,6 +17,8 @@ extends RefCounted
 ## card's counter power X is ..."): they count toward the same sums as
 ## modifiers (the card dict stores 0) but render unsigned as the base value,
 ## and are appended even when 0 (X = 0 is a real value, not "no modifier").
+## "cp_total" is a battle card's "add … to your total" (zone_total_cp): the
+## total's, not the card's counter power, so it has its own breakdown.
 ##
 ## "cp_no_engage" (amount 0, source = the zone's own card) marks a zone whose
 ## battle card cannot engage (EffectQueries.cannot_engage, 5.16.1): its
@@ -88,6 +90,14 @@ static func non_engaging_zones(zone_breakdown: Array) -> Array:
 	var out: Array = []
 	for zone_entries in zone_breakdown:
 		out.append(has_stat(zone_entries if zone_entries is Array else [], "cp_no_engage"))
+	return out
+
+
+static func zone_amounts(zone_breakdown: Array) -> Array:
+	## Per-zone sums of a per-zone breakdown (8 entry lists -> 8 ints).
+	var out: Array = []
+	for zone_entries in zone_breakdown:
+		out.append(sum(zone_entries if zone_entries is Array else []))
 	return out
 
 
@@ -167,8 +177,9 @@ static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dic
 	## The badges sum to the label except for a non-engaging card's counter
 	## power (non_engaging_zones), which counter_numbers subtracts on top,
 	## and a battle card's "add … to your total" (EffectQueries.
-	## get_zone_total_cp_modifiers, EBP05-022), which has no badge. Immunity
-	## and prevention stay out. Zeros for a null `q`.
+	## get_zone_total_cp_modifiers, EBP05-022), whose badge reads
+	## zone_total_cp instead. Immunity and prevention stay out. Zeros for a
+	## null `q`.
 	var out := {"cp": [0, 0], "threat": [0, 0], "zone_cp": [[], []],
 		"strategy_cp": [[], []], "monster_cp": [0, 0]}
 	if not q:
@@ -196,6 +207,22 @@ static func threat_label_mod(q: EffectQueries, pid: int) -> int:
 	return in_threat_view(q, pid, func() -> int: return q.get_threat_level_modifier(pid))
 
 
+static func zone_total_cp(q: EffectQueries, pid: int) -> Array:
+	## `pid`'s battle cards' "add … counter power to your total" (EffectQueries.
+	## get_zone_total_cp_modifiers, EBP05-022) in the board's CP view, as a
+	## per-zone breakdown: 8 lists, each one "cp_total" entry sourced by the
+	## zone's top card, or empty. The total's, not the card's counter power,
+	## so it stays out of zone_cp; the board badges it on the card.
+	var mods: Array = in_cp_view(q, pid, func() -> Array: return q.get_zone_total_cp_modifiers(pid))
+	var player := q.game_state.players[pid]
+	var out: Array = []
+	for i in range(8):
+		var zone_entries: Array = []
+		append(zone_entries, "cp_total", int(mods[i]), player.get_zone_top_card(i), i, pid, "z%d" % i)
+		out.append(zone_entries)
+	return out
+
+
 static func build_all(eh: EffectHandler, gs: GameState, viewer_id: int,
 		board: Dictionary = {}) -> Dictionary:
 	## Pack every breakdown for the multiplayer state broadcast: build_board's
@@ -215,9 +242,11 @@ static func build_all(eh: EffectHandler, gs: GameState, viewer_id: int,
 
 
 static func build_board(eh: EffectHandler, gs: GameState) -> Dictionary:
-	## The viewer-independent breakdowns of build_all: zone CP, field rank,
-	## threat, monster CP and strategy CP per player, in the board's views.
+	## The viewer-independent breakdowns of build_all: zone CP, zone total CP
+	## bonuses (zone_total_cp), field rank, threat, monster CP and strategy
+	## CP per player, in the board's views.
 	var zone_cp: Array = []
+	var zone_total: Array = []
 	var field_rank: Array = []
 	var threat: Array = []
 	var monster_cp: Array = []
@@ -228,6 +257,7 @@ static func build_board(eh: EffectHandler, gs: GameState) -> Dictionary:
 		field_rank.append(q.get_field_rank_breakdown(pid))
 		threat.append(in_threat_view(q, pid, func() -> Array: return q.get_threat_level_breakdown(pid)))
 		zone_cp.append(in_cp_view(q, pid, func() -> Array: return q.get_zone_cp_breakdown(pid)))
+		zone_total.append(zone_total_cp(q, pid))
 
 		var monster_entries: Array = []
 		var monster_mod: int = in_cp_view(q, pid, func() -> int: return q.get_monster_cp_modifier(pid))
@@ -244,6 +274,7 @@ static func build_board(eh: EffectHandler, gs: GameState) -> Dictionary:
 		strategy_cp.append(strategy_slots)
 	return {
 		"zone_cp": zone_cp,
+		"zone_total_cp": zone_total,
 		"field_rank": field_rank,
 		"threat": threat,
 		"monster_cp": monster_cp,

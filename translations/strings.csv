@@ -326,6 +326,8 @@ STR_PB_RAGE_ZONE,Rage Zone,怒り置き場
 STR_PB_CP,CP:,撃退力:
 STR_PB_NO_ENGAGE_TIP,"Does not engage: its counter power ({CP}) is not added to your total in the counter phase.",戦闘できない：この撃退力（{CP}）は撃退フェイズの合計撃退力に加算されません。
 STR_PB_NO_ENGAGE_TOTAL_TIP,"Not added (does not engage): {LIST}",加算されない撃退力（戦闘できない）：{LIST}
+STR_PB_TOTAL_CP_BADGE,Total {N},合計{N}
+STR_PB_TOTAL_CP_TIP,"Added to your total: {LIST}",合計撃退力に加算：{LIST}
 STR_ZOOM_MOD_NO_ENGAGE,Does not engage,戦闘できない
 STR_ZOOM_MOD_NO_ENGAGE_DETAIL,"Counter power not added to the total in the counter phase",撃退フェイズの合計撃退力に加算されません
 STR_PB_DISCARD,Discard,捨て札
@@ -714,6 +716,7 @@ STR_DB_MAXCP_PARAM_RANK,Monster rank:,怪獣ランク:
 STR_DB_MAXCP_PARAM_OPP_RANK,Opp. monster rank:,相手怪獣ランク:
 STR_DB_MAXCP_PIN_RANK,Monster rank {R},怪獣ランク {R}
 STR_DB_MAXCP_PIN_OPP_RANK,Opponent monster rank {R},相手怪獣ランク {R}
+STR_DB_MAXCP_TOTAL_BONUS,{N} to total,合計に{N}
 STR_DB_MAXCP_BEST_OPP_RANK,Best vs. opponent monster rank {R},相手怪獣がランク {R} の場合が最大
 STR_VALIDATE_UNKNOWN_CARD_FMT,Unknown card: %s,不明なカード: %s
 STR_VALIDATE_NOT_MONSTER_FMT,%s is not a monster card,%s は怪獣カードではありません

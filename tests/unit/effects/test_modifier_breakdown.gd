@@ -475,6 +475,25 @@ func test_build_all_shape_and_hand_privacy() -> void:
 	assert_int((packed["hand"][1] as Array).size()).is_equal(0)
 
 
+func test_build_board_packs_zone_total_cp_bonuses() -> void:
+	# EBP05-022 adds +4000 to its owner's total, not to its own counter power
+	# (get_zone_total_cp_modifiers): its own cp_total entry on its zone, out
+	# of the zone CP breakdown, so the board can badge it on clients too.
+	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")},
+		"strategy_zones": [Real.instance("EBP05-066")]}})
+	var handler := _wire(state)
+
+	var board := ModifierBreakdown.build_board(handler, state)
+	var own: Array = board["zone_total_cp"][0]
+	assert_int(own.size()).is_equal(8)
+	assert_int((own[2] as Array).size()).is_equal(1)
+	_assert_entry(own[2][0], "cp_total", 4000, "EBP05-022", 2, 0)
+	assert_array(ModifierBreakdown.zone_amounts(own)).is_equal([0, 0, 4000, 0, 0, 0, 0, 0])
+	assert_array(ModifierBreakdown.zone_amounts(board["zone_total_cp"][1])) \
+		.is_equal([0, 0, 0, 0, 0, 0, 0, 0])
+	assert_array(board["zone_cp"][0][2]).is_empty()
+
+
 func test_build_all_with_a_shared_board_matches_a_fresh_pass() -> void:
 	# A broadcast builds the viewer-independent board once and shares it.
 	var state := States.make_state({

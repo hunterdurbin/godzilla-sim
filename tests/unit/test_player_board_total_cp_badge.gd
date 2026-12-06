@@ -1,0 +1,55 @@
+extends GdUnitTestSuite
+
+## PlayerBoard's badge for a battle card's "add … counter power to your
+## total" (EBP05-022 / -060 / -064; EffectQueries.get_zone_total_cp_modifiers):
+## a TotalCPBadge on the card, plus a line naming it on the CP total label's
+## tooltip. The bonus reaches sync_to_state through badge_marks
+## ("zone_total_cp"), on host and client alike.
+
+const States := preload("res://tests/fixtures/states.gd")
+const Real := preload("res://tests/fixtures/real_cards.gd")
+
+
+func _board() -> Control:
+	var board: Control = auto_free(load("res://scenes/board/PlayerBoard.tscn").instantiate())
+	add_child(board)
+	return board
+
+
+func _player() -> PlayerState:
+	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")},
+		"strategy_zones": [Real.instance("EBP05-066")], "monster_zone": 1}})
+	return state.players[0]
+
+
+func _sync(board: Control, player: PlayerState, total: Array) -> void:
+	board.sync_to_state(player, int(total[2]), 0, [], [], [], 0, [], [], {"zone_total_cp": total})
+
+
+func test_total_bonus_badges_its_card_and_names_it_on_the_total() -> void:
+	var board := _board()
+	var player := _player()
+	_sync(board, player, [0, 0, 4000, 0, 0, 0, 0, 0])
+
+	var card: Control = board.zone_slots[2].get_card()
+	var badge := card.get_node_or_null("TotalCPBadge") as Label
+	assert_object(badge).is_not_null()
+	assert_bool(badge.visible).is_true()
+	assert_str(badge.text).contains("+4000")
+	assert_str(board.cp_label.tooltip_text).contains("+4,000")
+	assert_int(board.cp_label.mouse_filter).is_equal(Control.MOUSE_FILTER_PASS)
+
+
+func test_total_bonus_badge_hides_when_the_bonus_lapses() -> void:
+	var board := _board()
+	var player := _player()
+	_sync(board, player, [0, 0, 4000, 0, 0, 0, 0, 0])
+	var card: Control = board.zone_slots[2].get_card()
+	var badge := card.get_node_or_null("TotalCPBadge") as Label
+
+	_sync(board, player, [0, 0, 0, 0, 0, 0, 0, 0])
+
+	# Hidden, never queue_free'd (scenes/README.md: the deferred free races).
+	assert_bool(is_instance_valid(badge) and not badge.is_queued_for_deletion()).is_true()
+	assert_bool(badge.visible).is_false()
+	assert_str(board.cp_label.tooltip_text).is_empty()

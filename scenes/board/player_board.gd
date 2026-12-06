@@ -55,9 +55,9 @@ var discard_display: Control
 var monster_info_display: Control
 var cp_label: Label
 var threat_label: Label
-## CP label tooltip naming the cards left out of the total (5.16.1), set by
-## _sync_zones for _sync_info.
-var _left_out_cp_tip: String = ""
+## CP label tooltip naming the cards left out of the total (5.16.1) and the
+## cards adding to it (EBP05-022), set by _sync_zones for _sync_info.
+var _cp_total_tip: String = ""
 
 # Card-based info displays
 var _deck_display: Control = null
@@ -73,6 +73,8 @@ var _monster_deck_count_badge: Label = null
 # Active-turn glow (pulsing border around the playmat, color from settings)
 ## Badge colour of a card that does not engage (its CP is not in the total).
 const NO_ENGAGE_COLOR := Color(0.6, 0.6, 0.62, 1)
+## Badge colour of a battle card's "add … to your total" (the monster CP blue).
+const TOTAL_CP_COLOR := Color(0.3, 0.6, 1.0, 1)
 const GLOW_INSET := 6.0 # keeps the outward shadow inside the clipped rect
 var _active_glow: Panel = null
 var _glow_style: StyleBoxFlat = null
@@ -572,10 +574,12 @@ func apply_monster_gradient(monster_data: Dictionary) -> void:
 ## whose printed stat is a variable X show the resolved base as a plain value
 ## instead of a "+N" modifier badge; a card that does not engage (5.16.1)
 ## shows its counter power greyed out, with a tooltip on it and on the CP
-## total it is left out of.
+## total it is left out of. "zone_total_cp": Array (8 per-zone "add …
+## counter power to your total" bonuses, EBP05-022) — a TotalCPBadge on the
+## card and a line naming it on the CP total's tooltip.
 func sync_to_state(player_state: PlayerState, cp_modifier: int = 0, threat_modifier: int = 0, zone_cp_mods: Array = [], strategy_cp_mods: Array = [], zone_rank_mods: Array = [], monster_cp_mod: int = 0, hand_rank_mods: Array = [], hand_power_mods: Array = [], badge_marks: Dictionary = {}) -> void:
 	_sync_zones(player_state, zone_cp_mods, zone_rank_mods, badge_marks.get("zone_cp", []),
-			badge_marks.get("zone_no_engage", []))
+			badge_marks.get("zone_no_engage", []), badge_marks.get("zone_total_cp", []))
 	_sync_strategy_zones(player_state, strategy_cp_mods)
 	_sync_monster(player_state, threat_modifier, monster_cp_mod, int(badge_marks.get("threat", -1)))
 	_sync_hand(player_state)
@@ -583,8 +587,9 @@ func sync_to_state(player_state: PlayerState, cp_modifier: int = 0, threat_modif
 	_sync_info(player_state, cp_modifier, threat_modifier)
 
 
-func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: Array = [], zone_var_bases: Array = [], zone_no_engage: Array = []) -> void:
+func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: Array = [], zone_var_bases: Array = [], zone_no_engage: Array = [], zone_total_bonuses: Array = []) -> void:
 	var left_out: Array[String] = []
+	var added: Array[String] = []
 	for i in range(mini(zone_slots.size(), 8)):
 		var slot := zone_slots[i]
 		if not slot:
@@ -615,6 +620,13 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 				if no_engage else ""
 		if no_engage:
 			left_out.append("%s (%s)" % [_tr_card_name(zone_data), _format_number(whole_cp)])
+		# "Add … counter power to your total" (EBP05-022): the total's, not
+		# the card's counter power — added even when the card does not engage.
+		var total_bonus: int = int(zone_total_bonuses[i]) \
+				if not zone_data.is_empty() and i < zone_total_bonuses.size() else 0
+		if total_bonus != 0:
+			added.append("%s (%s%s)" % [_tr_card_name(zone_data), "+" if total_bonus > 0 else "",
+					_format_number(total_bonus)])
 
 		# Update card in slot
 		if zone_data.is_empty() and slot.has_card() and slot.get_card() != monster_card:
@@ -627,6 +639,7 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 				_add_stack_badge(card, stack_size)
 			_update_modifier_badge(card, cp_mod, var_base, no_engage, whole_cp)
 			_update_rank_modifier_badge(card, rank_mod)
+			_update_total_cp_badge(card, total_bonus)
 			_clear_power_preview(card)
 		elif not zone_data.is_empty() and slot.has_card():
 			var card := slot.get_card()
@@ -635,9 +648,14 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 			_update_stack_badge(card, stack_size)
 			_update_modifier_badge(card, cp_mod, var_base, no_engage, whole_cp)
 			_update_rank_modifier_badge(card, rank_mod)
+			_update_total_cp_badge(card, total_bonus)
 			_clear_power_preview(card)
-	_left_out_cp_tip = "" if left_out.is_empty() else \
-			tr("STR_PB_NO_ENGAGE_TOTAL_TIP").format({"LIST": ", ".join(left_out)})
+	var tips: Array[String] = []
+	if not left_out.is_empty():
+		tips.append(tr("STR_PB_NO_ENGAGE_TOTAL_TIP").format({"LIST": ", ".join(left_out)}))
+	if not added.is_empty():
+		tips.append(tr("STR_PB_TOTAL_CP_TIP").format({"LIST": ", ".join(added)}))
+	_cp_total_tip = "\n".join(tips)
 
 
 func _sync_strategy_zones(state: PlayerState, strategy_cp_mods: Array = []) -> void:
@@ -905,8 +923,8 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 	if cp_label:
 		var total_cp: int = state.get_total_counter_power() + cp_modifier
 		_set_label_autofit(cp_label, _format_number(total_cp))
-		cp_label.tooltip_text = _left_out_cp_tip
-		cp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE if _left_out_cp_tip.is_empty() \
+		cp_label.tooltip_text = _cp_total_tip
+		cp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE if _cp_total_tip.is_empty() \
 				else Control.MOUSE_FILTER_PASS
 	if threat_label:
 		var total_threat: int = state.get_threat_level() + threat_modifier
@@ -1320,6 +1338,36 @@ func _update_rank_modifier_badge(card: Control, modifier: int) -> void:
 	var prefix := "+" if modifier > 0 else ""
 	badge.text = "%s%d" % [prefix, modifier]
 	badge.add_theme_color_override("font_color", Color(0.3, 1.0, 0.3, 1) if modifier > 0 else Color(1.0, 0.3, 0.3, 1))
+
+
+func _update_total_cp_badge(card: Control, bonus: int) -> void:
+	# A battle card's "add … counter power to your total" (EBP05-022): blue
+	# like the monster's CP badge (a contribution to the total, not this
+	# card's counter power), in the band above the green ModifierBadge.
+	# Shown/hidden, never queue_free'd — see _update_modifier_badge for why.
+	var badge := card.get_node_or_null("TotalCPBadge") as Label
+	if bonus == 0:
+		if badge:
+			badge.visible = false
+		return
+	if not badge:
+		badge = Label.new()
+		badge.name = "TotalCPBadge"
+		# Centred and a size down: the label is wider than the stat badges.
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_theme_font_size_override("font_size", 10)
+		badge.add_theme_color_override("font_outline_color", Color.BLACK)
+		badge.add_theme_constant_override("outline_size", 3)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.anchor_left = 0.05
+		badge.anchor_right = 0.95
+		badge.anchor_top = 0.60
+		badge.anchor_bottom = 0.72
+		card.add_child(badge)
+	badge.visible = true
+	badge.text = tr("STR_PB_TOTAL_CP_BADGE").format({"N": "%+d" % bonus})
+	badge.add_theme_color_override("font_color", TOTAL_CP_COLOR if bonus > 0 else Color(1.0, 0.3, 0.3, 1))
 
 
 func _update_monster_cp_badge(card: Control, modifier: int) -> void:
