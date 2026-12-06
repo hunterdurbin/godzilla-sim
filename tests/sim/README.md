@@ -89,8 +89,10 @@ worktree is not even imported. The closing `Base cache: <hits> hit(s), <n>
 base run(s) played (<n> stored) in <dir>; <s>s total` line counts it.
 Base and head play in parallel, so on an idle machine the wall time barely
 moves (3 pairs × 10 games × `--bots KAIJU,HARD`: 221 s cold, 215 s warm);
-what a hit saves is the base's half of the Godot processes, CPU and import,
-which is wall time whenever other sims or test runs share the machine.
+what a hit saves is the base's half of the Godot processes, CPU and import
+(1 pair × 4 games × `--bots KAIJU,HARD`: 70 s CPU with `--no-cache`, 35 s
+cached), which is wall time whenever other sims or test runs share the
+machine.
 - **Where:** `<main checkout>/.godot/sim_cache/` — the parent of
   `git rev-parse --git-common-dir`, so the main tree, every agent worktree
   and the diff's own temp worktrees share one cache; `.godot/` is ignored
