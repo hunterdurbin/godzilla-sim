@@ -61,7 +61,10 @@ wait "$PID" 2>/dev/null
 strip
 
 grep -E "SCRIPT ERROR|Parse Error|^ERROR" -A1 "$PLAIN"
-if grep -qE "SCRIPT ERROR|Parse Error" "$PLAIN"; then
+# The fresh-checkout theme noise above includes a "Parse Error" line for
+# default_theme.tres (its font isn't imported yet): printed, not a failure.
+NOISE='default_theme\.tres:[0-9]+ - Parse Error: \[ext_resource\] referenced non-existent resource at: res://assets/ui/fonts/'
+if grep -E "SCRIPT ERROR|Parse Error" "$PLAIN" | grep -qvE "$NOISE"; then
 	STATUS=1
 fi
 if [ "$STATUS" = 0 ]; then
