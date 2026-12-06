@@ -224,6 +224,65 @@ func test_clear_strategy_returns_card_and_stack() -> void:
 	assert_int(state.players[0].strategy_zone_stacks[0].size()).is_equal(0)
 
 
+## Stacks held under a strategy card (EBP05-058 Crystal Prison, ADR 0003) are
+## keyed by the card's instance id, not its slot — clearing the slot must take
+## them too, or they outlive the card (hunterdurbin/godzilla-sim-issue-tracker#87).
+func _prison_with_held_stacks(ed: BoardEditor, state: GameState) -> void:
+	ed.set_strategy(0, 0, Cards.strategy(1, "PRISON"))
+	ed.add_under_strategy(0, 0, Cards.battle(1, 5000, "MARKER"), true)
+	state.players[0].place_stack_under_strategy("PRISON",
+		[Cards.battle(1, 5000, "H1_TOP"), Cards.battle(1, 5000, "H1_BOT")])
+	state.players[0].place_stack_under_strategy("PRISON", [Cards.battle(1, 5000, "H2")])
+
+
+func test_clear_strategy_takes_stacks_held_under_the_card() -> void:
+	var ctx := _make()
+	var ed: BoardEditor = ctx["ed"]
+	var state: GameState = ctx["state"]
+	_prison_with_held_stacks(ed, state)
+	var cleared: Array = ed.clear_strategy(0, 0)
+	var ids: Array = cleared.map(func(c: Dictionary) -> String: return str(c.get("id", "")))
+	assert_array(ids).is_equal(["PRISON", "MARKER", "H1_TOP", "H1_BOT", "H2"])
+	assert_array(state.players[0].get_stacks_under_strategy("PRISON")).is_empty()
+	assert_bool(state.players[0].stacks_under_strategy.has("PRISON")).is_false()
+
+
+func test_set_strategy_evicts_stacks_held_under_the_old_card() -> void:
+	var ctx := _make()
+	var ed: BoardEditor = ctx["ed"]
+	var state: GameState = ctx["state"]
+	_prison_with_held_stacks(ed, state)
+	var evicted: Array = ed.set_strategy(0, 0, Cards.strategy(1, "NEW"))
+	var ids: Array = evicted.map(func(c: Dictionary) -> String: return str(c.get("id", "")))
+	assert_array(ids).is_equal(["PRISON", "MARKER", "H1_TOP", "H1_BOT", "H2"])
+	assert_bool(state.players[0].stacks_under_strategy.has("PRISON")).is_false()
+
+
+func test_move_card_from_strategy_drops_stacks_held_under_it() -> void:
+	# A "strategy" source takes only the strategy card (the slot's RAGE-marker
+	# under-stack stays with the slot), but held stacks belong to the card and
+	# no release ability fires in the editor — they leave the board with it.
+	var ctx := _make()
+	var ed: BoardEditor = ctx["ed"]
+	var state: GameState = ctx["state"]
+	_prison_with_held_stacks(ed, state)
+	ed.move_card({"pid": 0, "container": "strategy", "slot": 0}, {"pid": 0, "container": "hand"})
+	assert_str(_id_at(state.players[0].hand, 0)).is_equal("PRISON")
+	assert_bool(state.players[0].stacks_under_strategy.has("PRISON")).is_false()
+	assert_str(_id_at(state.players[0].strategy_zone_stacks[0], 0)).is_equal("MARKER")
+
+
+func test_clear_strategy_leaves_other_cards_held_stacks() -> void:
+	var ctx := _make()
+	var ed: BoardEditor = ctx["ed"]
+	var state: GameState = ctx["state"]
+	_prison_with_held_stacks(ed, state)
+	ed.set_strategy(0, 1, Cards.strategy(1, "OTHER"))
+	state.players[0].place_stack_under_strategy("OTHER", [Cards.battle(1, 5000, "KEEP")])
+	ed.clear_strategy(0, 0)
+	assert_int(state.players[0].count_cards_under_strategy("OTHER")).is_equal(1)
+
+
 func test_under_strategy_ordering_and_removal() -> void:
 	var ctx := _make()
 	var ed: BoardEditor = ctx["ed"]
