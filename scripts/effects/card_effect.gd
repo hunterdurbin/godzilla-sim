@@ -782,6 +782,16 @@ func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictiona
 	return -1
 
 
+func get_bot_zone_target(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _target_player_id: int, _valid_zones: Array[int], _prompt: String) -> int:
+	## The zone this card's effect wants when its own resolving ability asks
+	## its owner `select_zone_target` (one of `_valid_zones`, zones of player
+	## `_target_player_id`; `_card` as in get_bot_choice), e.g. EBP05-056's
+	## Rodan whose column holds the most opponent cards. Answer only the
+	## card's own prompt (match `_prompt`). -1 = no opinion: the bot's zone
+	## pickers answer.
+	return -1
+
+
 ## Bot fulfill methods — per-trigger activation checks.
 ## Override in effect scripts to declare when a specific trigger can't fire.
 ## The bot checks these to skip tag scoring when no trigger can fulfill.

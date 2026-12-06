@@ -38,6 +38,28 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState) -> boo
 			or CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH))
 
 
+func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String) -> int:
+	# Mode: the Destoroyah destroy when there is one to destroy and the best
+	# zone pick would destroy at most one card (a Destoroyah battle card is
+	# rank 6+, out of the zone mode's reach); else the zone mode.
+	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_057_CHOICE"):
+		return -1
+	if not opponent.has_battle_card_matching(func(card: Dictionary) -> bool:
+			return CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH)):
+		return 0
+	# The most rank <= MAX_RANK battle cards one zone pick (the zone and its
+	# adjacent zones) destroys, by printed rank.
+	var zone_best: int = 0
+	for zone_idx in range(8):
+		var count: int = 0
+		for zi: int in [zone_idx] + Array(get_adjacent_zones(zone_idx)):
+			var top := opponent.get_zone_top_card(zi)
+			if CardUtils.is_battle(top) and int(top.get("rank", 0)) <= MAX_RANK:
+				count += 1
+		zone_best = maxi(zone_best, count)
+	return 1 if zone_best <= 1 else 0
+
+
 func on_enter(ctx: EffectContext) -> void:
 	var handler := ctx.effect_handler
 	var options: Array[String] = [tr("STR_EFF_EBP05_057_ZONE"), tr("STR_EFF_EBP05_057_DESTOROYAH")]
