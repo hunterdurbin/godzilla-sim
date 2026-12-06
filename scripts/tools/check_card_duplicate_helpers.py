@@ -11,18 +11,22 @@ drift: reviewers caught the Baby/Little/Jr. trait list and
 "Identical" means the same after normalising what a copy-paste changes
 without changing behaviour:
   - comments (`#`, `##`), blank lines and runs of spaces inside a line;
-  - the names of locally bound identifiers: parameters, `var x`, `for x`
-    and lambda parameters are renamed to $0, $1, ... in binding order, so a
+  - the names of locally bound identifiers: parameters, `var x`,
+    `const x`, `for x` and lambda parameters are renamed to $0, $1, ... in binding order, so a
     copy whose loop variable was renamed is still a copy;
   - the function's own name: a copy renamed `_has_base` vs `_has_base_in_play`
     is the same helper under two names, so the name is not part of the key.
 The parameter types, defaults and return type ARE part of the key (they
 are behaviour), as is every free identifier, member access, literal and the
 indentation (block structure). One-line helpers count: `_is_minus_zero` was
-one. Public functions (CardEffect overrides such as `on_enter`) are not
+one, and a one-liner reflowed into a block is the same helper. A helper
+that reads a file-local const or private func compares by that name, not
+its value: two copies over different consts still match (allowlist such a
+pair with its reason in the PR). Public functions (CardEffect overrides such as `on_enter`) are not
 scanned — every card has its own.
 
-Ratchet keys are `<file>: <func header>`, one per copy, grandfathered in
+Ratchet keys are `<file>: <func header>` (comment dropped, a wrapped
+header joined onto one line), one per copy, grandfathered in
 card_duplicate_helpers_allowlist.txt. Fixing a group (moving it to
 CardUtils) makes its keys STALE, so the list only shrinks; a new copy of a
 grandfathered helper is a NEW hit (gd_ratchet.py).
@@ -41,9 +45,9 @@ ALLOWLIST = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 IDENT_RE = re.compile(r"[A-Za-z_]\w*")
 # Binding sites: `var x`, `const x` (local), `for x`, and the params of a
-# lambda `func(x: T, y)`.
+# lambda `func(x: T, y)` or a named one `func pick(x)`.
 VAR_RE = re.compile(r"\b(?:var|const|for)\s+([A-Za-z_]\w*)")
-LAMBDA_RE = re.compile(r"\bfunc\s*\(")
+LAMBDA_RE = re.compile(r"\bfunc\s*(?:[A-Za-z_]\w*\s*)?\(")
 
 
 def _code_spans(line):
@@ -97,8 +101,9 @@ def _rename(line, bound):
 
 
 def canonical(header, body):
-    """Normalised (signature-without-name, body) text of one func, or None
-    for a header that does not parse. `body` is func_chunks' body: it runs
+    """(header, key) of one func, or None for a header that does not parse:
+    the header with its comment dropped and wrapped lines joined, and the
+    normalised signature-without-name + body text. `body` is func_chunks' body: it runs
     to the next func, so it is cut at the first unindented line. A header
     whose parameters span several lines takes body lines until it parses."""
     header = gd_ratchet.strip_comment(header)
@@ -114,7 +119,7 @@ def canonical(header, body):
     ret, _, inline = tail.partition(":")
     lines = []
     if inline.strip():
-        lines.append(inline.strip())
+        lines.append("\t" + " ".join(inline.split()))
     for line in body.split("\n"):
         line = gd_ratchet.strip_comment(line)
         if not line.strip():
@@ -138,19 +143,19 @@ def canonical(header, body):
             bind(name)
     sig_text = "(%s)%s" % (", ".join(_rename(p, bound) for p in params),
                            " ".join(ret.split()))
-    return sig_text + "\n" + "\n".join(_rename(l, bound) for l in lines)
+    return header.strip(), sig_text + "\n" + "\n".join(_rename(l, bound) for l in lines)
 
 
-def private_helpers(path, text):
-    """(name, header, header line number, canonical key) per private
-    top-level func of one script."""
+def private_helpers(text):
+    """(header, header line number, canonical key) per private top-level
+    func of one script."""
     lines = text.split("\n")
     for name, (header, body) in gd_ratchet.func_chunks(text).items():
         if not name.startswith("_"):
             continue
-        key = canonical(header, body)
-        if key is not None:
-            yield name, header, lines.index(header) + 1, key
+        parsed = canonical(header, body)
+        if parsed is not None:
+            yield parsed[0], lines.index(header) + 1, parsed[1]
 
 
 def find_duplicates(sources):
@@ -158,7 +163,7 @@ def find_duplicates(sources):
     helper whose canonical form occurs in two or more files."""
     groups = collections.defaultdict(list)
     for path in sorted(sources):
-        for _name, header, lineno, key in private_helpers(path, sources[path]):
+        for header, lineno, key in private_helpers(sources[path]):
             groups[key].append((path, header, lineno))
     hits = gd_ratchet.Hits()
     for copies in groups.values():
@@ -167,7 +172,7 @@ def find_duplicates(sources):
             continue
         for path, header, lineno in copies:
             others = [f for f in files if f != path]
-            hits.add("%s: %s" % (path, header.strip()),
+            hits.add("%s: %s" % (path, header),
                      "%s:%d, same body as %s" % (path, lineno, " ".join(others)))
     return hits
 
@@ -193,7 +198,9 @@ def self_test():
     one_liner = "func _mz(card: Dictionary) -> bool: return CardUtils.has_trait(card, 3)\n"
     lambdas = ("func _pick(ctx) -> Array:\n"
                "\treturn ctx.owner.hand.filter(func(card: Dictionary) -> bool: return card.rank == 1)\n")
-    lambdas2 = lambdas.replace("card", "c").replace("c.rank", "c.rank")
+    lambdas2 = lambdas.replace("card", "c")
+    named = "func _pick(ctx) -> Callable:\n\treturn func pick(card): return card.rank\n"
+    block = "func _mz(card: Dictionary) -> bool:\n\treturn CardUtils.has_trait(card, 3)\n"
     public = helper.replace("func _has_base", "func has_base")
     cases = {
         "comments, blank lines, spacing, locals and name": ({"a": helper, "b": renamed}, 2),
@@ -204,6 +211,8 @@ def self_test():
         "parameters wrapped over lines": ({"a": helper, "b": wrapped}, 2),
         "one-liner copies": ({"a": one_liner, "b": one_liner, "c": one_liner}, 3),
         "lambda parameter renamed": ({"a": lambdas, "b": lambdas2}, 2),
+        "named lambda parameter renamed": ({"a": named, "b": named.replace("card", "c")}, 2),
+        "one-liner reflowed to a block": ({"a": one_liner, "b": block}, 2),
         "public functions": ({"a": public, "b": public}, 0),
     }
     bad = []
@@ -211,6 +220,13 @@ def self_test():
         got = sum(find_duplicates(sources).count.values())
         if got != expect:
             bad.append("%s: %d hit(s), expected %d" % (label, got, expect))
+    # Keys: the whole header (wrapped lines joined), comments dropped.
+    keys = sorted(find_duplicates({
+        "a": helper.replace("-> bool:", "-> bool:  # note"), "b": wrapped}).count)
+    want = ["a: func _has_base(ctx: EffectContext) -> bool:",
+            "b: func _has_base( ctx: EffectContext, ) -> bool:"]
+    if keys != want:
+        bad.append("keys %r, expected %r" % (keys, want))
     for b in bad:
         print("SELF-TEST mismatch: " + b)
     return not bad
