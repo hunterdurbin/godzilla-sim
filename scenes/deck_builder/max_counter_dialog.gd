@@ -22,6 +22,8 @@ const BOTTOM_CELLS: Array = [0, 1, 2, 3, 4]
 
 ## A zone card's "add … to your total" line (the board's TotalCPBadge blue).
 const TOTAL_BONUS_COLOR := Color(0.3, 0.6, 1.0, 1)
+## A negative bonus (the board badges' red).
+const LOSS_COLOR := Color(1.0, 0.3, 0.3, 1)
 ## Monster rank 1-4 -> the card frames' roman notation (index 0 unused).
 const RANK_NUMERALS: Array[String] = ["", "I", "II", "III", "IV"]
 
@@ -341,7 +343,6 @@ func _build_cell(row: HBoxContainer) -> Dictionary:
 	var bonus_label := Label.new()
 	bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bonus_label.add_theme_font_size_override("font_size", 11)
-	bonus_label.add_theme_color_override("font_color", TOTAL_BONUS_COLOR)
 	bonus_label.visible = false
 	body.add_child(bonus_label)
 
@@ -352,6 +353,7 @@ func _build_cell(row: HBoxContainer) -> Dictionary:
 func _set_total_bonus(cell: Dictionary, bonus: int) -> void:
 	var bonus_label: Label = cell["bonus_label"]
 	bonus_label.visible = bonus != 0
+	bonus_label.add_theme_color_override("font_color", TOTAL_BONUS_COLOR if bonus > 0 else LOSS_COLOR)
 	bonus_label.text = tr("STR_DB_MAXCP_TOTAL_BONUS").format(
 			{"N": ("+" if bonus > 0 else "") + _format_number(bonus)}) if bonus != 0 else ""
 
@@ -359,6 +361,7 @@ func _set_total_bonus(cell: Dictionary, bonus: int) -> void:
 func _fill_cell(cell: Dictionary, card_data: Dictionary, label: String,
 		cp: int, mod: int, is_monster: bool) -> void:
 	cell["name_label"].text = label
+	_set_total_bonus(cell, 0)  # a zone card's caller sets its own after
 	var wrapper: PanelContainer = cell["wrapper"]
 	var card_node: Control = CARD_SCENE.instantiate()
 	card_node.use_custom_art = false
@@ -384,6 +387,7 @@ func _fill_cell(cell: Dictionary, card_data: Dictionary, label: String,
 
 func _empty_cell(cell: Dictionary, label: String) -> void:
 	cell["name_label"].text = label
+	_set_total_bonus(cell, 0)
 	cell["cp_label"].text = "—"
 	cell["panel"].modulate = Color(1, 1, 1, 0.4)
 

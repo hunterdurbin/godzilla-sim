@@ -117,3 +117,32 @@ func test_zone_cell_shows_its_total_bonus() -> void:
 	plain["zone_total_mods"] = [0, 0, 0, 0, 0, 0, 0, 0] as Array[int]
 	dialog._render(plain)
 	assert_bool(bonus_label.visible).is_false()
+
+
+func test_bonus_line_clears_when_its_zone_empties_or_holds_the_monster() -> void:
+	# Every cell kind resets the line, not only a zone card's.
+	var dialog: MaxCounterDialog = auto_free(MaxCounterDialog.new())
+	add_child(dialog)
+	dialog._render(_result_with_bonus())
+	var moved := _result_with_bonus()
+	moved["zones"][0] = {}
+	moved["monster"] = Real.instance("EBP05-001")
+	moved["monster_zone"] = 1
+	dialog._render(moved)
+	assert_bool(dialog._cells[0]["bonus_label"].visible).is_false()
+	var emptied := _result_with_bonus()
+	emptied["zones"][0] = {}
+	dialog._render(_result_with_bonus())
+	dialog._render(emptied)
+	assert_bool(dialog._cells[0]["bonus_label"].visible).is_false()
+
+
+func test_negative_bonus_line_is_red() -> void:
+	var dialog: MaxCounterDialog = auto_free(MaxCounterDialog.new())
+	add_child(dialog)
+	var result := _result_with_bonus()
+	result["zone_total_mods"] = [-2000, 0, 0, 0, 0, 0, 0, 0] as Array[int]
+	dialog._render(result)
+	var bonus_label: Label = dialog._cells[0]["bonus_label"]
+	assert_str(bonus_label.text).contains("-2,000")
+	assert_object(bonus_label.get_theme_color("font_color")).is_not_equal(MaxCounterDialog.TOTAL_BONUS_COLOR)
