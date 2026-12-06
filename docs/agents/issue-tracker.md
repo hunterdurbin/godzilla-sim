@@ -54,11 +54,12 @@ tickets later. Merge each ticket branch with
 
 run in the tree where the `feat/*` branch is checked out, never a bare
 `git merge`. It merges `--no-ff` in a temporary worktree, imports it, runs the
-full unit suite there (Godot never touches your tree, so an open editor is
-fine), and fast-forwards the feat branch to that tested merge commit only when
-the suite passes. A conflict, a failing suite, a dirty tree (modified or
+full unit suite and `scripts/tools/run_checks.sh` there (Godot never touches
+your tree, so an open editor is fine — but it shares user://, so don't play
+from the editor meanwhile), and fast-forwards the feat branch to that tested
+merge commit only when both pass. A conflict, a failing suite or check, a dirty tree (modified or
 staged tracked files) or a non-`feat/*` branch refuses the merge and leaves the
-feat branch as it was. The suite takes several minutes; don't commit on the
+feat branch as it was. The run takes a minute or two; don't commit on the
 feat branch meanwhile (the script refuses if the branch moved).
 
 ## Pull requests as a triage surface

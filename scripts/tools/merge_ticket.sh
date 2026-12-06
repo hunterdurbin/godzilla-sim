@@ -13,9 +13,10 @@
 #   2. In a temporary detached worktree at the feat tip, `git merge --no-ff`
 #      the ticket branch (message "Merge branch '<ticket>' into <feat>").
 #      A conflict refuses: resolve it on the ticket branch and rerun.
-#   3. Import that worktree (tests/import.sh) and run the full unit suite
-#      there (tests/run_unit_tests.sh). A failure refuses; the log path is
-#      printed and the feat branch is untouched.
+#   3. Import that worktree (tests/import.sh), run the full unit suite there
+#      (tests/run_unit_tests.sh), then scripts/tools/run_checks.sh (the same
+#      mechanical checks + GDScript-warning ratchet CI runs). A failure
+#      refuses; the log path is printed and the feat branch is untouched.
 #   4. Fast-forward the feat branch to that tested merge commit
 #      (`git merge --ff-only`), so what lands is byte-for-byte what passed,
 #      still a --no-ff merge commit with the ticket as its second parent.
@@ -25,6 +26,9 @@
 # .godot/ and the imported files), and a failed suite leaves nothing to undo
 # — the target tree is only touched by the final fast-forward. The worktree
 # lives under $TMPDIR, outside the project, so the editor never scans it.
+# The suite still shares user:// (settings.cfg, decks) with the editor, as
+# every headless run of this project does: don't play from the editor
+# meanwhile.
 #
 # Exit status: 0 = merged (or the ticket was already merged); 1 = refused.
 # $MERGE_TICKET_KEEP=1 keeps the temporary worktree for inspection.
@@ -39,6 +43,12 @@ refuse() { echo "merge_ticket.sh: REFUSED: $*" >&2; exit 1; }
 if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	refuse "Godot binary not found: $GODOT (pass it as \$2 or set GODOT_BIN)"
 fi
+# A relative path would resolve against the test worktree once the child
+# scripts cd there.
+case "$GODOT" in
+	/*) ;;
+	*/*) GODOT="$(cd "$(dirname "$GODOT")" && pwd)/$(basename "$GODOT")" ;;
+esac
 
 REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || refuse "not inside a git work tree"
 cd "$REPO" || exit 1
@@ -59,25 +69,42 @@ if git merge-base --is-ancestor "$TICKET_SHA" "$START_SHA"; then
 	exit 0
 fi
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/merge_ticket.XXXXXX")"
+WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/merge_ticket.XXXXXX")" && pwd -P)"
 WT="$WORK/tree"
+# The child scripts start Godot with `--path .` from inside $WT, so its
+# command line never names $WT, and an interrupted run orphans it (a
+# background job ignores SIGINT): find our Godot by its working directory.
+kill_tree_godot() {
+	local pid cwd
+	for pid in $(pgrep -f -- '--headless --path \.' 2>/dev/null); do
+		cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
+		case "$cwd" in "$WT"|"$WT"/*) kill -9 "$pid" 2>/dev/null ;; esac
+	done
+}
 cleanup() {
-	pkill -9 -f "$WT" 2>/dev/null
+	kill_tree_godot
 	if [ "${MERGE_TICKET_KEEP:-0}" = 1 ]; then
 		echo "merge_ticket.sh: kept the test worktree at $WT (git worktree remove --force $WT)"
 	else
 		git -C "$REPO" worktree remove --force "$WT" 2>/dev/null
 		rm -rf "$WORK"
+		git -C "$REPO" worktree prune 2>/dev/null
 	fi
 }
 trap cleanup EXIT
 
 git worktree add --detach "$WT" "$START_SHA" > /dev/null 2>&1 \
 	|| refuse "cannot create a test worktree at $WT"
-MSG="Merge branch '$TICKET' into $TARGET"
+if git show-ref --verify --quiet "refs/heads/$TICKET"; then
+	MSG="Merge branch '$TICKET' into $TARGET"
+else
+	MSG="Merge commit '$TICKET' into $TARGET"
+fi
 if ! git -C "$WT" merge --no-ff --no-edit -m "$MSG" "$TICKET_SHA" > "$WORK/merge.log" 2>&1; then
 	cat "$WORK/merge.log" >&2
+	CONFLICTS="$(git -C "$WT" diff --name-only --diff-filter=U)"
 	git -C "$WT" merge --abort 2>/dev/null
+	[ -n "$CONFLICTS" ] || refuse "git merge failed in the test worktree (see above)"
 	refuse "'$TICKET' does not merge cleanly into '$TARGET'; resolve on the ticket branch and rerun"
 fi
 MERGE_SHA="$(git -C "$WT" rev-parse HEAD)"
@@ -92,6 +119,9 @@ echo "merge_ticket.sh: testing $MSG (${MERGE_SHA:0:10}) in $WT"
 if ! "$WT/tests/run_unit_tests.sh" "$GODOT"; then
 	refuse "the unit suite fails on '$TICKET' merged into '$TARGET'; '$TARGET' is untouched"
 fi
+if ! "$WT/scripts/tools/run_checks.sh" "$GODOT"; then
+	refuse "scripts/tools/run_checks.sh fails on '$TICKET' merged into '$TARGET'; '$TARGET' is untouched"
+fi
 
 # The suite took minutes: make sure nobody moved the branch or dirtied the
 # tree meanwhile, or the fast-forward would land something untested.
@@ -102,4 +132,7 @@ fi
 	|| refuse "'$TARGET' gained modified files while the suite ran; commit or discard them and rerun"
 
 git merge --ff-only "$MERGE_SHA" || refuse "fast-forward of '$TARGET' to the tested merge failed"
-echo "merge_ticket.sh: MERGED '$TICKET' into '$TARGET' ($(git rev-parse --short HEAD)) — unit suite passed"
+echo "merge_ticket.sh: MERGED '$TICKET' (${TICKET_SHA:0:10}) into '$TARGET' ($(git rev-parse --short HEAD)) — unit suite and checks passed"
+if [ "$(git rev-parse --verify --quiet "$TICKET^{commit}")" != "$TICKET_SHA" ]; then
+	echo "merge_ticket.sh: WARNING: '$TICKET' moved while the suite ran; its newer commits are NOT merged — rerun" >&2
+fi

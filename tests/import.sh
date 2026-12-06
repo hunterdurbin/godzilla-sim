@@ -62,11 +62,19 @@ strip
 
 grep -E "SCRIPT ERROR|Parse Error|^ERROR" -A1 "$PLAIN"
 # The fresh-checkout theme noise above includes a "Parse Error" line for
-# default_theme.tres (its font isn't imported yet): printed, not a failure.
+# default_theme.tres (its font isn't imported yet when the theme loads):
+# printed, not a failure — provided the import did produce that font. A
+# missing or unimported font still fails.
 NOISE='default_theme\.tres:[0-9]+ - Parse Error: \[ext_resource\] referenced non-existent resource at: res://assets/ui/fonts/'
 if grep -E "SCRIPT ERROR|Parse Error" "$PLAIN" | grep -qvE "$NOISE"; then
 	STATUS=1
 fi
+for font in $(grep -E "$NOISE" "$PLAIN" | sed -n 's|.*at: res://\(.*\)\.$|\1|p' | sort -u); do
+	if ! ls ".godot/imported/$(basename "$font")"-*.fontdata > /dev/null 2>&1; then
+		echo "import.sh: $font was not imported"
+		STATUS=1
+	fi
+done
 if [ "$STATUS" = 0 ]; then
 	echo "IMPORT OK (${ELAPSED}s)"
 else
