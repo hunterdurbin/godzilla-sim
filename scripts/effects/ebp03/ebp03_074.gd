@@ -17,7 +17,7 @@ func get_bot_tags() -> Array[String]:
 	return ["plays_other_cards", "searches_deck"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return CardUtils.rank_at_most(owner.current_monster, 3) \
 			and EnterZone.can_play_monster_on_top(owner)
 

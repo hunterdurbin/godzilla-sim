@@ -20,6 +20,7 @@ const GODZILLA_005 := "EBP05-005" # <Opponent's Turn> <Dominate> Rage floor 3
 const RAGE_GUARD_004 := "EBP03-004" # opponent's effects cannot reduce its Rage
 const RANK_SHIFT_015 := "res://tests/fixtures/effects/field_rank_shift_015.gd"
 const TOWER := "EBP05-044"
+const GRAVITY_BEAM := "EBP05-062" # strategy: halve the opponent's Rage
 const VANILLA := "ESD01-008" # battle rank 2, 2000 CP, invasion icon 1
 
 
@@ -194,6 +195,51 @@ func test_kaiju_offers_the_preferred_invasion_cost() -> void:
 			invade_indices.append(cand["params"]["hand_index"])
 	rollout.release()
 	assert_array(invade_indices).contains_exactly_in_any_order([0, 1])
+
+
+# --- Gravity Beam Rage guard (hunterdurbin/godzilla-sim-issue-tracker#80) ----
+
+
+func test_062_cannot_fulfill_when_the_rage_floor_holds() -> void:
+	# The opponent's EBP05-005 keeps their Rage at 3 on our turn while it
+	# dominates: halving 3 would take 1, the floor takes it back.
+	var held := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
+		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 3})
+	var effect := held.effect_handler.get_effect(_me(held).hand[0])
+	assert_bool(effect.bot_can_fulfill_on_enter(_me(held), _opp(held), held.effect_handler)).is_false()
+	# Rage 4: halving takes 2, the floor lets 1 through.
+	var above := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
+		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 4})
+	assert_bool(effect.bot_can_fulfill_on_enter(_me(above), _opp(above), above.effect_handler)).is_true()
+
+
+func test_062_cannot_fulfill_when_rage_reduction_is_prevented() -> void:
+	# EBP03-004 (<Awakening4>) stops the opponent's effects from reducing
+	# its owner's Rage.
+	var bot := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
+		{"current_monster": Real.instance(RAGE_GUARD_004), "monster_zone": 4, "rage": 4})
+	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
+	assert_bool(effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot), bot.effect_handler)).is_false()
+
+
+func test_062_without_a_handler_reads_the_printed_rage() -> void:
+	var bot := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]}, {"rage": 2})
+	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
+	assert_bool(effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot))).is_true()
+	var low := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]}, {"rage": 1})
+	assert_bool(effect.bot_can_fulfill_on_enter(_me(low), _opp(low))).is_false()
+
+
+func test_062_scoring_penalises_the_held_rage() -> void:
+	# The card scorer passes its EffectHandler to the on_enter hint: against
+	# the floor, -062 loses exactly the unfulfilled-trigger penalty.
+	var bot := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
+		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 3})
+	var card: Dictionary = _me(bot).hand[0]
+	var checked: int = bot._score_card(card, _me(bot), _opp(bot), false, false)
+	bot.config.use_activation_check = false
+	var unchecked: int = bot._score_card(card, _me(bot), _opp(bot), false, false)
+	assert_int(checked).is_equal(unchecked - bot.config.unfulfilled_trigger_penalty)
 
 
 # --- Godzilla Tower zone bonus ------------------------------------------------

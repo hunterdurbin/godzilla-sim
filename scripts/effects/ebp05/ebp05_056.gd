@@ -22,7 +22,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.ONE_SHOT]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	for zi in _rodan_zones(owner):
 		for opp_zi in get_opponent_column_zones(zi):
 			if opponent.zone_has_cards(opp_zi):

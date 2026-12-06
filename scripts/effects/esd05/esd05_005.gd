@@ -41,7 +41,7 @@ func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	## Cast only when the forced lowest-rank 3 will all really be destroyed
 	## and the play-back beats the best of what we're giving up. Uses printed
 	## ranks — the bot hook has no field-modifier access.

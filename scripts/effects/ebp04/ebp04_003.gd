@@ -25,7 +25,7 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 	return 6
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	return not opponent.get_battle_card_zone_indices().is_empty()
 
 

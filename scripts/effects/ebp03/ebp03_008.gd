@@ -27,7 +27,7 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 	return 5
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.has_battle_card_matching(func(c: Dictionary) -> bool:
 		return CardUtils.is_battle(c) and CardUtils.has_color(c, CardEnums.CardColor.BLUE))
 

@@ -15,7 +15,7 @@ func get_bot_tags() -> Array[String]:
 	return ["destroys_zone"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	for sz in owner.strategy_zones:
 		if not sz.is_empty() and sz.get("is_base", false):
 			return true

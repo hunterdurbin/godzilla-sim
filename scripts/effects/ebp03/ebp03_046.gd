@@ -16,7 +16,7 @@ func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "weakens_opponent"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	if not owner.is_awakening(4):
 		return false
 	return owner.has_card_in_zones_matching(func(c: Dictionary) -> bool:

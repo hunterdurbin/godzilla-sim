@@ -26,7 +26,7 @@ func get_bot_advance_reliability(_owner: PlayerState, _opponent: PlayerState) ->
 	return 100
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	# Check active monster and stack — GUC will be in the stack by the time
 	# this card is played (it gets stacked when ranked up from).
 	if owner.current_monster.get("name", "") == "Giant Unknown Creature":

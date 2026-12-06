@@ -27,7 +27,7 @@ func get_threat_level_modifier(ctx: EffectContext) -> int:
 	return _green_battle_discard_count(ctx) * 1000
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	return not opponent.get_battle_card_zone_indices().is_empty()
 
 

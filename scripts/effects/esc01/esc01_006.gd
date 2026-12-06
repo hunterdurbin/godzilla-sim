@@ -16,7 +16,7 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_threat"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	for card in owner.hand:
 		if CardUtils.is_strategy(card):
 			return true

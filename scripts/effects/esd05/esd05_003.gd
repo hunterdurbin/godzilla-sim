@@ -21,7 +21,7 @@ func get_bot_tags() -> Array[String]:
 	return ["mill_self"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.monster_zone >= opponent.monster_zone
 
 

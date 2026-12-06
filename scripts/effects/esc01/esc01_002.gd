@@ -18,7 +18,7 @@ func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard", "evolves"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	for card in owner.discard_pile:
 		if CardUtils.is_battle(card) and card.get("rank", 0) <= 3 and card.has("evolution_rank"):
 			return true

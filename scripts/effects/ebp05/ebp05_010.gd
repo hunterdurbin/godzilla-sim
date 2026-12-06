@@ -20,7 +20,7 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_cp", "weakens_opponent"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.monster_zone % 2 == 0 and opponent.has_rage() \
 			and owner.has_battle_card_matching(_is_blue)
 
