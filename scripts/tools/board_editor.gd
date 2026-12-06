@@ -104,7 +104,7 @@ func _strategy_slot_ok(player: PlayerState, slot: int) -> bool:
 
 
 ## Set the slot's strategy card. Returns the evicted old card + its
-## under-stack (caller decides where they go).
+## under-stack + the stacks held under it (caller decides where they go).
 func set_strategy(pid: int, slot: int, card: Dictionary) -> Array:
 	var player := _player(pid)
 	if not _strategy_slot_ok(player, slot):
@@ -117,6 +117,8 @@ func set_strategy(pid: int, slot: int, card: Dictionary) -> Array:
 	return evicted
 
 
+## Empty the slot. Returns what _take_strategy took (caller decides where
+## it goes).
 func clear_strategy(pid: int, slot: int) -> Array:
 	var player := _player(pid)
 	if not _strategy_slot_ok(player, slot):
@@ -126,15 +128,46 @@ func clear_strategy(pid: int, slot: int) -> Array:
 	return cleared
 
 
+## Empty the slot. Returns the strategy card, then the slot's under-stack,
+## then the cards held under that card (_take_held_stacks). Emits nothing.
 func _take_strategy(player: PlayerState, slot: int) -> Array:
 	var taken: Array = []
-	var old: Dictionary = player.strategy_zones[slot]
+	var old: Dictionary = _take_strategy_card(player, slot)
 	if not old.is_empty():
 		taken.append(old)
 	taken.append_array(player.strategy_zone_stacks[slot])
-	player.strategy_zones[slot] = {}
 	player.strategy_zone_stacks[slot] = []
+	taken.append_array(_take_held_stacks(player, old))
 	return taken
+
+
+## Take only the slot's strategy card; its under-stack and held stacks stay.
+## Emits nothing.
+func _take_strategy_card(player: PlayerState, slot: int) -> Dictionary:
+	var card: Dictionary = player.strategy_zones[slot]
+	player.strategy_zones[slot] = {}
+	return card
+
+
+## Take the battle-card stacks held under `card` (EBP05-058 Crystal Prison,
+## PlayerState.stacks_under_strategy, ADR 0003), flattened top first. They
+## are keyed by the card and the editor fires no release ability, so a
+## strategy card the editor takes out of the strategy area takes them with it
+## — otherwise they outlive the card, invisible
+## (hunterdurbin/godzilla-sim-issue-tracker#87). Tokens are dropped: no
+## destination off the field can hold one (9.1.4.2). Erases the entry
+## directly so the caller's single strategy_zones_changed covers it.
+func _take_held_stacks(player: PlayerState, card: Dictionary) -> Array:
+	var held: Array = []
+	var strategy_id: String = str(card.get("id", ""))
+	if card.is_empty() or not player.stacks_under_strategy.has(strategy_id):
+		return held
+	for stack: Array in player.stacks_under_strategy[strategy_id]:
+		for c: Dictionary in stack:
+			if not PlayerState.is_token(c):
+				held.append(c)
+	player.stacks_under_strategy.erase(strategy_id)
+	return held
 
 
 func add_under_strategy(pid: int, slot: int, card: Dictionary, on_top: bool) -> void:
@@ -360,16 +393,21 @@ func set_turn_flag(pid: int, flag: String, value: bool) -> void:
 ##    "discard"|"monster"|"monster_stack", zone, slot, index, on_top, old_to}
 ## Composed from the remove/add primitives so signals and effect
 ## registration are always right. A "strategy" destination discards any
-## evicted card + under-stack; a "strategy" source takes only the strategy
-## card and leaves its under-stack in place.
+## evicted card + under-stack + held stacks; a "strategy" source takes only
+## the strategy card and leaves its slot's under-stack in place. The stacks
+## held under the card go to the discard pile with it leaving the strategy
+## area, and stay under it on a strategy-to-strategy move.
 func move_card(src: Dictionary, dst: Dictionary) -> void:
-	var card: Dictionary = _remove_desc(src)
+	var stays_in_strategy_area: bool = str(dst.get("container", "")) == "strategy"
+	var card: Dictionary = _remove_desc(src, stays_in_strategy_area)
 	if card.is_empty():
 		return
 	_add_desc(dst, card)
 
 
-func _remove_desc(src: Dictionary) -> Dictionary:
+## keep_held: a "strategy" source keeps the stacks held under its card
+## (move_card to another strategy slot); otherwise they are discarded.
+func _remove_desc(src: Dictionary, keep_held: bool = false) -> Dictionary:
 	var pid: int = src.get("pid", 0)
 	var index: int = src.get("index", 0)
 	match str(src.get("container", "")):
@@ -380,9 +418,10 @@ func _remove_desc(src: Dictionary) -> Dictionary:
 			var slot: int = src.get("slot", 0)
 			if not _strategy_slot_ok(player, slot):
 				return {}
-			var card: Dictionary = player.strategy_zones[slot]
-			player.strategy_zones[slot] = {}
+			var card: Dictionary = _take_strategy_card(player, slot)
+			var held: Array = [] if keep_held else _take_held_stacks(player, card)
 			player.strategy_zones_changed.emit()
+			player.add_cards_to_discard(held)
 			return card
 		"strategy_under":
 			return remove_under_strategy(pid, src.get("slot", 0), index)
