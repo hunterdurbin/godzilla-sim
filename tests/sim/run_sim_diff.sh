@@ -196,7 +196,12 @@ git -C "$REPO" ls-files --others --exclude-standard -z \
 	| rsync -a --from0 --files-from=- "$REPO/" "$HEAD_WT/" \
 	|| { echo "FAIL: cannot copy untracked files into the snapshot"; exit 1; }
 
-git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_REF" >/dev/null 2>&1 \
+# Pin the base to its commit now: a branch name moved mid-run (a merge in
+# this tree) would otherwise make the coverage diff below compare against a
+# different commit than the base games ran on.
+BASE_SHA="$(git -C "$REPO" rev-parse --verify --quiet "$BASE_REF^{commit}")" \
+	|| { echo "FAIL: no commit for base_ref $BASE_REF"; exit 1; }
+git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" >/dev/null 2>&1 \
 	|| { echo "FAIL: cannot create worktree for $BASE_REF"; exit 1; }
 cp "$HEAD_WT/tests/sim/bot_simulation_runner.gd" "$BASE_WT/tests/sim/bot_simulation_runner.gd"
 
@@ -358,7 +363,7 @@ done
 # Changed card scripts -> coverage over every matchup and pair at once
 # (card_coverage.py: an effect change needs a head count > 0; a bot-hint or
 # added-parameter change needs a pair's deck that runs the card).
-CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_REF" -- 'scripts/effects/*/*.gd';
+CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_SHA" -- 'scripts/effects/*/*.gd';
 	git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
 if [ -n "$CHANGED" ]; then
 	. "$REPO/tests/sim/decklist_dir.sh"
@@ -380,7 +385,7 @@ if [ -n "$CHANGED" ]; then
 		GROUP_ARGS+=(--group "${m%%:*}-${m#*:}" "${GROUP_DIRS[$gi]}")
 		gi=$((gi + 1))
 	done
-	UNEXERCISED=$(python3 "$HEAD_WT/tests/sim/card_coverage.py" --repo "$HEAD_WT" --base-ref "$BASE_REF" \
+	UNEXERCISED=$(python3 "$HEAD_WT/tests/sim/card_coverage.py" --repo "$HEAD_WT" --base-ref "$BASE_SHA" \
 		"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECK_FILES[@]}" --changed $CHANGED)
 	if [ -n "$UNEXERCISED" ]; then
 		echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
