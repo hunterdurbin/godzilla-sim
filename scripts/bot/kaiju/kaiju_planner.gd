@@ -310,7 +310,7 @@ func _dump_hand_line(bot: BotPlayer, snap: Dictionary, pid: int, phase: String) 
 	var cap: int = rollout.state().players[pid].hand.size() + 2
 	var alive := true
 	while alive and not rollout.state().players[pid].hand.is_empty() and steps.size() < cap:
-		var candidates := _enumerate_candidates(rollout, pid, config, false)
+		var candidates := _enumerate_candidates(rollout, pid, config)
 		if candidates.is_empty():
 			break
 		var cand: Dictionary = candidates[0]
@@ -388,7 +388,7 @@ func _make_step(cand: Dictionary, branch: KaijuRollout) -> Dictionary:
 ## Deterministically ordered candidate actions at a rollout position.
 ## Heuristic pre-scoring (the existing bot scorers) prunes wide card pools to
 ## top-K before the expensive rollout clones.
-func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig, hold_dead_strategies: bool = true) -> Array[Dictionary]:
+func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -> Array[Dictionary]:
 	var gs: GameState = rollout.state()
 	var re: RulesEngine = rollout.rules()
 	var policy: BotPlayer = rollout.policy
@@ -423,15 +423,8 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig, h
 			out.append(_candidate(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": idx}, player.hand[idx]))
 
 	if CardEnums.ActionType.PLAY_STRATEGY in valid:
-		# A one-shot destroy strategy whose effect would do nothing now (its
-		# bot_can_fulfill_on_enter, e.g. EBP05-057 with no target) is held
-		# for a turn it has a target, not played as a free cycle; the
-		# hand-dump line still spends it. Other dead one-shots still cycle:
-		# holding EBP05-062 cost its deck ~16 win points (#71 sims).
-		var handler: EffectHandler = rollout.tm.effect_handler
 		var strategy_pool := re.get_playable_strategy_cards(player).filter(
-				func(idx: int) -> bool: return idx not in combo_reserved \
-						and (not hold_dead_strategies or not _is_dead_one_shot(handler, player.hand[idx], player, opponent)))
+				func(idx: int) -> bool: return idx not in combo_reserved)
 		var strategy_order := _score_hand_indices(strategy_pool, policy, player, opponent, near_winning, z8_blocked)
 		for i in range(mini(config.kaiju_strategy_candidates, strategy_order.size())):
 			var idx: int = strategy_order[i]
@@ -528,19 +521,6 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig, h
 				out.append(_candidate(CardEnums.ActionType.INVADE, {"hand_index": best_preferred}, player.hand[best_preferred]))
 
 	return _dedupe_candidates(out)
-
-
-## True for a destroy strategy (bot tag destroys_zone) whose only effect is
-## one-shot (its effect categories are exactly ONE_SHOT) and whose <Enter>
-## the card says cannot do anything now (CardEffect.bot_can_fulfill_on_enter).
-func _is_dead_one_shot(handler: EffectHandler, card: Dictionary, player: PlayerState, opponent: PlayerState) -> bool:
-	var effect := handler.get_effect(card)
-	if effect == null:
-		return false
-	var categories := effect.get_effect_categories()
-	return categories.size() == 1 and categories[0] == CardEnums.EffectCategory.ONE_SHOT \
-			and "destroys_zone" in effect.get_bot_tags() \
-			and not effect.bot_can_fulfill_on_enter(player, opponent)
 
 
 ## The combo's forced action can repeat a generic candidate; keep first

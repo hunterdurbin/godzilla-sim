@@ -2,8 +2,8 @@ extends GdUnitTestSuite
 
 ## EBP05 batch 2 KAIJU hints (hunterdurbin/godzilla-sim-issue-tracker#71):
 ## EBP05-057's mode choice (CardEffect.get_bot_choice) and EBP05-056's Rodan
-## pick (CardEffect.get_bot_zone_target), and KAIJU leaving out a one-shot
-## strategy whose effect would do nothing (bot_can_fulfill_on_enter), and
+## pick (CardEffect.get_bot_zone_target), KAIJU still offering a one-shot
+## strategy whose effect would do nothing (no hold: measured), and
 ## KAIJU's projection of the opponent's next-turn plays reading a raise of
 ## their hand ranks (EBP05-065, get_opponent_battle_hand_rank_modifier),
 ## and EBP05-053's opponent's-turn destroy counting only when it can fire.
@@ -20,7 +20,6 @@ const RODAN := "EBP05-032" # Rodan(1993), rank 3
 const GODZILLA_R1 := "ESD01-001"
 const BEAT_OF_DESTRUCTION := "EBP05-053" # opponent's counter phase: destroy 1
 const MINUS_ZERO_R3 := "EBP05-017" # King Ghidorah, MINUS ZERO, rank 3
-const GRAVITY_BEAM := "EBP05-062" # halves the opponent's Rage; nothing below 2
 const HUNTER_NEBULA := "EBP05-065" # opponent's turn: their hand battle cards +1 rank
 const PROMPT_057 := "STR_EFF_EBP05_057_CHOICE"
 
@@ -118,7 +117,7 @@ func test_056_leaves_another_prompt_to_the_zone_priority() -> void:
 	assert_int(out["pick"]).is_equal(bot._pick_own_zone_target([0, 4] as Array[int], bot.game_state.players[1]))
 
 
-# --- KAIJU: no candidate for a one-shot strategy that would do nothing -------
+# --- KAIJU: a one-shot strategy that would do nothing is still a candidate ---
 
 
 func _kaiju_state(opponent_zone_cards: Dictionary) -> GameState:
@@ -155,20 +154,11 @@ func _strategy_candidates(state: GameState) -> Array[String]:
 	return out
 
 
-func test_kaiju_offers_a_one_shot_strategy_with_something_to_hit() -> void:
-	assert_array(_strategy_candidates(_kaiju_state({1: Real.instance(VANILLA)}))).contains([FREEZING_MASER])
-
-
-func test_kaiju_holds_a_one_shot_strategy_that_would_hit_nothing() -> void:
-	assert_array(_strategy_candidates(_kaiju_state({}))).not_contains([FREEZING_MASER])
-
-
-func test_kaiju_still_cycles_a_dead_one_shot_strategy_that_destroys_nothing() -> void:
-	# Only destroy strategies are held: EBP05-062 with the opponent at 0 Rage
-	# does nothing, but cycling it measurably beat holding it (#71 sims).
-	var state := _kaiju_state({})
-	state.players[1].hand.append(Real.instance(GRAVITY_BEAM))
-	assert_array(_strategy_candidates(state)).contains([GRAVITY_BEAM])
+func test_kaiju_still_offers_a_one_shot_strategy_that_would_hit_nothing() -> void:
+	# Holding dead one-shot strategies was tried and dropped (#71): over 50
+	# seed-matched KAIJU games per pair, cycling them did as well for the
+	# blue destroy decks and better for green's EBP05-062. Pins that rule.
+	assert_array(_strategy_candidates(_kaiju_state({}))).contains([FREEZING_MASER])
 
 
 # --- KAIJU: a raise of the opponent's hand ranks slows their next turn -------
