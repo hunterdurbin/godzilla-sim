@@ -99,10 +99,17 @@ def _rename(line, bound):
 def canonical(header, body):
     """Normalised (signature-without-name, body) text of one func, or None
     for a header that does not parse. `body` is func_chunks' body: it runs
-    to the next func, so it is cut at the first unindented line."""
+    to the next func, so it is cut at the first unindented line. A header
+    whose parameters span several lines takes body lines until it parses."""
+    header = gd_ratchet.strip_comment(header)
+    rest = body.split("\n")
     sig = gd_ratchet.func_signature(header)
+    while sig is None and rest:
+        header += " " + gd_ratchet.strip_comment(rest.pop(0)).strip()
+        sig = gd_ratchet.func_signature(header)
     if sig is None:
         return None
+    body = "\n".join(rest)
     _prefix, params, tail = sig
     ret, _, inline = tail.partition(":")
     lines = []
@@ -181,6 +188,8 @@ def self_test():
     literal = helper.replace('"is_base"', '"is_token"')
     member = helper.replace(".strategy_zones", ".zones")
     retype = helper.replace("-> bool", "-> Variant")
+    wrapped = helper.replace("func _has_base(ctx: EffectContext) -> bool:",
+                             "func _has_base(\n\t\tctx: EffectContext,  # the context\n) -> bool:")
     one_liner = "func _mz(card: Dictionary) -> bool: return CardUtils.has_trait(card, 3)\n"
     lambdas = ("func _pick(ctx) -> Array:\n"
                "\treturn ctx.owner.hand.filter(func(card: Dictionary) -> bool: return card.rank == 1)\n")
@@ -192,6 +201,7 @@ def self_test():
         "a different string literal": ({"a": helper, "b": literal}, 0),
         "a different member": ({"a": helper, "b": member}, 0),
         "a different return type": ({"a": helper, "b": retype}, 0),
+        "parameters wrapped over lines": ({"a": helper, "b": wrapped}, 2),
         "one-liner copies": ({"a": one_liner, "b": one_liner, "c": one_liner}, 3),
         "lambda parameter renamed": ({"a": lambdas, "b": lambdas2}, 2),
         "public functions": ({"a": public, "b": public}, 0),
