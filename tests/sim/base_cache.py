@@ -5,7 +5,7 @@
 A base run's log depends only on what goes into it, so it is keyed by
 every such input and replayed from the cache instead of from Godot:
 
-  key   --base SHA --runner FILE --godot BIN --work DIR --decklist-dir DIR
+  key   --base SHA --runner FILE --godot BIN --work DIR --decklist-dir DIR...
         -- <runner args after `--`>
         Print the key (sha256 hex) of one base run. It hashes: FORMAT, the
         base commit, the runner script's contents (the snapshot's
@@ -13,24 +13,30 @@ every such input and replayed from the cache instead of from Godot:
         (resolved path, size, mtime), the runner args (games, seed, p1/p2,
         decks, --only-game / --trace) with the run's temp dir masked, the
         contents of each deck they name (an @/abs file, or every
-        <name>.deck under the decklists dir, as DecklistManager looks one up
-        there; @res:// decks are in the base commit) and the env vars the
-        game reads (ENV_VARS).
+        <sanitized name>.deck under each decklists dir, as DecklistManager
+        looks one up; @res:// decks are in the base commit) and the env vars
+        the game reads (ENV_VARS). The Godot binary is the file named, so a
+        wrapper script that execs another binary hides an engine upgrade
+        (pass the binary itself, or --no-cache).
   has   --cache DIR --key KEY
         Exit 0 when the entry exists.
   restore --cache DIR --key KEY --work DIR --out FILE
-        Write the entry to FILE with this run's temp dir put back; exit 0,
-        or 1 on a miss.
+        Write the entry to FILE with this run's temp dir put back and mark
+        it used (mtime); exit 0, or 1 on a miss.
   store --cache DIR --key KEY --work DIR --log FILE --want N
-        Store LOG when it is a complete run (N [SimResult] lines, the
-        closing [SimEffects] line, no TIMEOUT) and exit 0; else exit 1.
+        Store LOG when it is a complete, clean run (N [SimResult] lines, the
+        closing [SimEffects] line, no TIMEOUT, no SCRIPT ERROR: a broken
+        import can cause one, and a rerun may not repeat it) and exit 0;
+        else exit 1. Each store prunes entries unused for MAX_AGE_DAYS and
+        temp files older than a day (a killed store's).
 
 An entry is <KEY>.log, written to a temp file in DIR and renamed into place,
 so a killed run leaves at most a .tmp.* file that no read looks at, and two
 runs storing the same key concurrently each rename a complete file (the
 same bytes: the run is deterministic).
 Logs carry the run's temp dir (deck paths in the snapshot), so it is stored
-masked (both its given and its resolved spelling) and put back on restore.
+masked and put back on restore (run_sim_diff.sh passes its physical path,
+the spelling Godot prints).
 """
 import argparse
 import hashlib
@@ -39,15 +45,18 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 
 # Bump when the entry layout or the key's meaning changes.
 FORMAT = "1"
 # Environment the game reads that changes its output (kaiju_planner.gd).
 ENV_VARS = ("KAIJU_DEBUG",)
 WORK_MASK = b"@SIMDIFF_WORK@"
-WORK_REAL_MASK = b"@SIMDIFF_WORK_REAL@"
-# DecklistManager.sanitize_filename: characters illegal in Windows names.
-_ILLEGAL = re.compile(r'[\\/:*?"<>|]')
+MAX_AGE_DAYS = 30
+# DecklistManager.sanitize_filename: characters illegal in Windows names
+# and what it writes for each.
+_SANITIZE = {"\\": "_", "/": "_", ":": "-", "*": "_", "?": "_", '"': "'",
+             "<": "_", ">": "_", "|": "_"}
 
 
 def _file_digest(path):
@@ -62,7 +71,7 @@ def _named_deck_digests(name, decklist_dir):
     """Every <name>.deck under the decklists dir (root and any folder): the
     one DecklistManager._find_decklist_path picks is among them, so any edit
     to the deck it reads changes the key."""
-    target = _ILLEGAL.sub("", name) + ".deck"
+    target = "".join(_SANITIZE.get(c, c) for c in name) + ".deck"
     found = []
     for root, dirs, files in os.walk(decklist_dir):
         dirs.sort()
@@ -72,19 +81,12 @@ def _named_deck_digests(name, decklist_dir):
     return found or ["missing"]
 
 
-def _deck_part(value, decklist_dir):
+def _deck_part(value, decklist_dirs):
     if value.startswith("@res://"):
         return []  # in the base commit
     if value.startswith("@"):
         return [_file_digest(value[1:])]
-    return _named_deck_digests(value, decklist_dir)
-
-
-def _mask_text(text, work):
-    real = os.path.realpath(work)
-    if real != work:
-        text = text.replace(real, WORK_REAL_MASK.decode())
-    return text.replace(work, WORK_MASK.decode())
+    return [d for dl in decklist_dirs for d in _named_deck_digests(value, dl)]
 
 
 def key(args):
@@ -97,7 +99,7 @@ def key(args):
         "godot=%s %d %d" % (godot, st.st_size, st.st_mtime_ns),
     ]
     for a in args.runner_args:
-        lines.append("arg=" + _mask_text(a, args.work))
+        lines.append("arg=" + a.replace(args.work, WORK_MASK.decode()))
         m = re.match(r"--deck[12]=(.*)", a, re.S)
         if m:
             lines.extend("deck=" + d for d in _deck_part(m.group(1), args.decklist_dir))
@@ -123,12 +125,27 @@ def restore(args):
             data = f.read()
     except OSError:
         return 1
-    work = os.fsencode(args.work)
-    data = data.replace(WORK_REAL_MASK, os.fsencode(os.path.realpath(args.work)))
-    data = data.replace(WORK_MASK, work)
     with open(args.out, "wb") as f:
-        f.write(data)
+        f.write(data.replace(WORK_MASK, os.fsencode(args.work)))
+    try:
+        os.utime(_entry(args.cache, args.key))  # used: keep it from pruning
+    except OSError:
+        pass
     return 0
+
+
+def _prune(cache):
+    now = time.time()
+    for name in os.listdir(cache):
+        path = os.path.join(cache, name)
+        limit = 86400 if name.startswith(".tmp.") else MAX_AGE_DAYS * 86400
+        if not (name.startswith(".tmp.") or name.endswith(".log")):
+            continue
+        try:
+            if now - os.stat(path).st_mtime > limit:
+                os.unlink(path)
+        except OSError:
+            pass  # another run pruned or replaced it
 
 
 def store(args):
@@ -139,13 +156,9 @@ def store(args):
         return 1
     results = len(re.findall(rb"\[SimResult\]", data))
     if (results < args.want or not re.search(rb"(?m)^\[SimEffects\]", data)
-            or re.search(rb"(?m)^TIMEOUT", data)):
+            or re.search(rb"(?m)^TIMEOUT", data) or b"SCRIPT ERROR" in data):
         return 1
-    work = os.fsencode(args.work)
-    real = os.fsencode(os.path.realpath(args.work))
-    if real != work:
-        data = data.replace(real, WORK_REAL_MASK)
-    data = data.replace(work, WORK_MASK)
+    data = data.replace(os.fsencode(args.work), WORK_MASK)
     fd, tmp = tempfile.mkstemp(prefix=".tmp.", dir=args.cache)
     try:
         with os.fdopen(fd, "wb") as f:
@@ -159,6 +172,7 @@ def store(args):
         except OSError:
             pass
         raise
+    _prune(args.cache)
     return 0
 
 
@@ -166,8 +180,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     k = sub.add_parser("key")
-    for opt in ("--base", "--runner", "--godot", "--work", "--decklist-dir"):
+    for opt in ("--base", "--runner", "--godot", "--work"):
         k.add_argument(opt, required=True)
+    k.add_argument("--decklist-dir", action="append", required=True)
     k.add_argument("runner_args", nargs=argparse.REMAINDER)
     h = sub.add_parser("has")
     r = sub.add_parser("restore")

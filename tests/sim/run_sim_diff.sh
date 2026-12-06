@@ -27,9 +27,10 @@
 # commit, the snapshot's runner script, the Godot binary, games, seed,
 # matchup, the decks' contents, --only-game/--trace, KAIJU_DEBUG;
 # base_cache.py), and replayed from there on the next run with the same key
-# — the base worktree is then not even imported. Only complete runs are
-# stored, never a seed-0 (random) run; entries are renamed into place, so a
-# killed or concurrent run never leaves a half entry.
+# — the base worktree is then not even imported. Only complete runs without
+# a SCRIPT ERROR are stored, never a seed-0 (random) run; entries are
+# renamed into place, so a killed or concurrent run never leaves a half
+# entry, and pruned after 30 days unreplayed.
 #
 # Builds two detached worktrees, each imported headless once: base_ref, and
 # a snapshot of THIS working tree taken at start (HEAD + tracked changes via
@@ -256,7 +257,9 @@ ensure_base_wt() {
 		return 1
 	fi
 	while [ ! -f "$WORK/base.ready" ] && [ ! -f "$WORK/base.failed" ]; do sleep 1; done
-	[ -f "$WORK/base.ready" ]
+	[ -f "$WORK/base.ready" ] && return 0
+	echo "FAIL: cannot create worktree for $BASE_REF"
+	return 1
 }
 
 # Base cache (header; base_cache.py). Off for --no-cache and seed 0, which
@@ -283,6 +286,10 @@ fi
 CACHE_PY="$HEAD_WT/tests/sim/base_cache.py"
 . "$REPO/tests/sim/decklist_dir.sh"
 DECK_DIR="$(decklist_dir)"
+# The key hashes named decks in the dir Godot reads (user://decklists, the
+# default decklist_dir) and in $SIM_DECKLIST_DIR when that points elsewhere.
+KEY_DECK_DIRS=(--decklist-dir "$(SIM_DECKLIST_DIR='' decklist_dir)")
+[ "$DECK_DIR" = "${KEY_DECK_DIRS[1]}" ] || KEY_DECK_DIRS+=(--decklist-dir "$DECK_DIR")
 
 # The runner's args after `--` for <deck1> <deck2> [extra...], into SIM_ARGS.
 sim_args() {
@@ -295,7 +302,7 @@ sim_args() {
 base_key() {
 	sim_args "$@"
 	python3 "$CACHE_PY" key --base "$BASE_SHA" --runner "$HEAD_WT/tests/sim/bot_simulation_runner.gd" \
-		--godot "$GODOT" --work "$WORK" --decklist-dir "$DECK_DIR" -- "${SIM_ARGS[@]}"
+		--godot "$GODOT" --work "$WORK" "${KEY_DECK_DIRS[@]}" -- "${SIM_ARGS[@]}"
 }
 
 # [SimResult] lines a run of [extra...] must print: --only-game=N plays one.
@@ -305,6 +312,8 @@ want_games() {
 
 # Import the base up front, alongside the head, unless the cache holds every
 # main base run (trace replays that miss import it then, ensure_base_wt).
+# The head imports while the keys are checked.
+import_tree "$HEAD_WT" "$WORK/import_head.log" &
 NEED_BASE=1
 if [ -n "$CACHE_DIR" ]; then
 	NEED_BASE=0
@@ -318,7 +327,6 @@ if [ -n "$CACHE_DIR" ]; then
 	P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
 fi
 [ "$NEED_BASE" -eq 1 ] && { ensure_base_wt > "$WORK/ensure_base.log" 2>&1 & }
-import_tree "$HEAD_WT" "$WORK/import_head.log" &
 wait
 if [ -f "$WORK/base.failed" ]; then cat "$WORK/ensure_base.log"; exit 1; fi
 

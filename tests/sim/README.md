@@ -87,20 +87,29 @@ diff after review fixes) replays only the head: base games marked
 `(cached)` in the report, and when every pair's base run is cached the base
 worktree is not even imported. The closing `Base cache: <hits> hit(s), <n>
 base run(s) played (<n> stored) in <dir>; <s>s total` line counts it.
+Base and head play in parallel, so on an idle machine the wall time barely
+moves (3 pairs × 10 games × `--bots KAIJU,HARD`: 221 s cold, 215 s warm);
+what a hit saves is the base's half of the Godot processes, CPU and import,
+which is wall time whenever other sims or test runs share the machine.
 - **Where:** `<main checkout>/.godot/sim_cache/` — the parent of
   `git rev-parse --git-common-dir`, so the main tree, every agent worktree
   and the diff's own temp worktrees share one cache; `.godot/` is ignored
-  and disposable (delete it, or the dir, to clear; nothing evicts entries,
-  a few hundred KB per pair). `SIM_CACHE_DIR` overrides it.
+  and disposable (delete it, or the dir, to clear). An entry is one base
+  log (~25 KB per 10 games; trace replays more); each store prunes entries
+  not replayed for 30 days. `SIM_CACHE_DIR` overrides it.
 - **Key** (`base_cache.py`): the base commit SHA (a branch name is pinned
   to its commit at start), the snapshot's `bot_simulation_runner.gd` (the
   base runs that copy), the Godot binary (path, size, mtime), the runner
   args — games, seed, matchup, decks, and `--only-game`/`--trace` for
   trace replays — and each deck's **contents** (an `@` file, or every
-  `<name>.deck` under the decklists dir; `@res://` decks are in the base
-  commit), plus `KAIJU_DEBUG`. Any change misses.
-- **Stored** only when complete (every game's `[SimResult]`, the closing
-  `[SimEffects]`, no TIMEOUT), never for seed 0 (random), written to a
+  `<name>.deck`, sanitized as `DecklistManager` names files, in any folder
+  of the decklists dir Godot reads, and of `$SIM_DECKLIST_DIR` when set;
+  `@res://` decks are in the base commit), plus `KAIJU_DEBUG`. Any change
+  misses. The Godot binary is the file passed: a wrapper script that execs
+  another binary hides an engine upgrade (pass the binary, or `--no-cache`).
+- **Stored** only when complete and clean (every game's `[SimResult]`, the
+  closing `[SimEffects]`, no TIMEOUT, no SCRIPT ERROR — a wedged import can
+  cause one that a rerun heals), never for seed 0 (random), written to a
   temp file and renamed into place, so a killed run or two concurrent runs
   (parallel `--bots` matchups, two worktrees) never leave a half entry.
   The run's temp dir in a log (snapshot deck paths) is masked on store and

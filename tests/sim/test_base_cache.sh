@@ -20,13 +20,18 @@ mkdir -p "$SIM_DECKLIST_DIR"
 printf 'monster deck A\n' > "$T/deckA.deck"
 printf 'monster deck B\n' > "$T/deckB.deck"
 printf 'named deck\n' > "$SIM_DECKLIST_DIR/Named.deck"
+# "Rush: X" is stored sanitized ("Rush- X.deck", DecklistManager.sanitize_filename)
+# in a folder, where DecklistManager finds it by name.
+mkdir -p "$SIM_DECKLIST_DIR/Iterations"
+printf 'folder deck\n' > "$SIM_DECKLIST_DIR/Iterations/Rush- X.deck"
 
 # Fake Godot: --import exits at once; a sim run logs its worktree to
 # $FAKE_GODOT_CALLS and prints [SimTurn]/[SimResult] lines that depend on
 # the seed, the matchup and the deck files' contents (so a changed deck
 # changes the output), the snapshot path of each deck (real logs can carry
 # it), then the closing [SimEvents]/[SimPassives]/[SimEffects] lines.
-# FAKE_GODOT_SHORT=1 stops one game short (a run that died mid-way).
+# FAKE_GODOT_SHORT=1 stops one game short (a run that died mid-way);
+# FAKE_GODOT_SCRIPT_ERROR=1 adds a SCRIPT ERROR line.
 cat > "$T/godot" <<'FAKE'
 #!/bin/bash
 dir=""; prev=""; games=0; seed=0; p1=""; p2=""; d1=""; d2=""; only=""
@@ -48,13 +53,15 @@ echo "$dir" >> "$FAKE_GODOT_CALLS"
 deck_sum() {
 	case "$1" in
 		@/*) cksum < "${1#@}" | cut -d' ' -f1 ;;
-		*) cksum < "$SIM_DECKLIST_DIR/$1.deck" | cut -d' ' -f1 ;;
+		*) n="$(printf '%s' "$1" | sed 's/:/-/g')"
+			cksum < "$(find "$SIM_DECKLIST_DIR" -name "$n.deck" | head -1)" | cut -d' ' -f1 ;;
 	esac
 }
 h=$(( ($(deck_sum "$d1") + $(deck_sum "$d2") + ${#p1} * 7 + ${#p2}) % 97 ))
 echo "=== Bot Simulation Starting ($games games, seed=$seed) ==="
 echo "P1: $p1 ($d1)  |  P2: $p2 ($d2)"
 [ "${FAKE_GODOT_SHORT:-0}" = 1 ] && games=$((games - 1))
+[ "${FAKE_GODOT_SCRIPT_ERROR:-0}" = 1 ] && echo "SCRIPT ERROR: fake"
 first=1
 [ -n "$only" ] && { first="$only"; games="$only"; }
 for g in $(seq "$first" "$games"); do
@@ -136,21 +143,36 @@ run named 3 HARD HARD --pair "Named|@$T/deckB.deck"
 printf 'named deck, edited\n' > "$SIM_DECKLIST_DIR/Named.deck"
 run named2 3 HARD HARD --pair "Named|@$T/deckB.deck"
 [ "$(base_calls)" -eq 1 ] || fail "named deck edited: base ran $(base_calls) times, want 1"
+run folder 3 HARD HARD --pair "Rush: X|@$T/deckB.deck"
+[ "$(base_calls)" -eq 1 ] || fail "folder deck cold: base ran $(base_calls) times, want 1"
+run folder_warm 3 HARD HARD --pair "Rush: X|@$T/deckB.deck"
+[ "$(base_calls)" -eq 0 ] || fail "folder deck warm: base ran $(base_calls) times, want 0"
+printf 'folder deck, edited\n' > "$SIM_DECKLIST_DIR/Iterations/Rush- X.deck"
+run folder2 3 HARD HARD --pair "Rush: X|@$T/deckB.deck"
+[ "$(base_calls)" -eq 1 ] || fail "sanitized folder deck edited: base ran $(base_calls) times, want 1"
 
 # 5. A base run that came up short is not stored.
 before="$(entries)"
 FAKE_GODOT_SHORT=1 run short 3 HARD HARD "x" "y" 99 --pair "$PAIR"
 [ "$(entries)" -eq "$before" ] || fail "short run: stored an incomplete base log"
+# ... nor one with a SCRIPT ERROR (a wedged import, say: a rerun may heal it).
+FAKE_GODOT_SCRIPT_ERROR=1 run script_error 3 HARD HARD "x" "y" 98 --pair "$PAIR"
+[ "$(entries)" -eq "$before" ] || fail "SCRIPT ERROR run: stored its base log"
 
 # 6. Seed 0 is a random seed: never cached.
 run seed0 3 HARD HARD "x" "y" 0 --pair "$PAIR"
 [ "$(entries)" -eq "$before" ] || fail "seed 0: stored a base log"
 grep -q '^Base cache: off' "$OUT" || fail "seed 0: no 'Base cache: off' line"
 
-# 7. Leftover temp files (a store killed mid-write) never read as entries.
+# 7. A store prunes entries unused for 30 days and temp files a killed
+#    store left behind a day ago; a replay keeps an entry fresh.
 for f in "$CACHE"/.tmp.*; do [ -e "$f" ] && fail "leftover temp file $f"; done
 key_log="$(find "$CACHE" -name '*.log' | head -1)"
+old_log="$CACHE/$(printf '0%.0s' $(seq 64)).log"
+printf 'stale' > "$old_log"
 printf 'half' > "$CACHE/.tmp.killed"
+touch -t 202001010000 "$old_log" "$CACHE/.tmp.killed"
+printf 'half' > "$CACHE/.tmp.fresh"
 
 # 8. Parallel --bots matchups: both stored on the cold run, both hit warm.
 run par_cold 3 --bots HARD,KAIJU:HARD --pair "$PAIR"
@@ -159,6 +181,9 @@ run par_warm 3 --bots HARD,KAIJU:HARD --pair "$PAIR"
 [ "$(base_calls)" -eq 0 ] || fail "--bots warm: base ran $(base_calls) times, want 0"
 grep -q '^Base cache: 2 hit' "$OUT" || fail "--bots warm: $(grep '^Base cache' "$OUT")"
 [ -n "$key_log" ] && [ -s "$key_log" ] || fail "cache entry emptied"
+[ -e "$old_log" ] && fail "a store kept an entry unused for 30 days"
+[ -e "$CACHE/.tmp.killed" ] && fail "a store kept a day-old temp file"
+[ -e "$CACHE/.tmp.fresh" ] || fail "a store removed a temp file another run may be writing"
 
 rm -rf "$T" "${WORKS[@]}"
 if [ "$FAILS" -gt 0 ]; then
