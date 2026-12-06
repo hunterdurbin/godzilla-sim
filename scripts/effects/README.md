@@ -133,7 +133,7 @@ notes the remover when it skips an ability (`lose_abilities`). Code that
 reads `registry.get_effect` directly (bot heuristics, the serializer) sees
 the raw effect. Condition keywords on automatic abilities (<Dominate>,
 `TriggerFilters.CONDITION_KEYWORDS`) are gated at the same dispatch point,
-`TriggerDispatcher.has_trigger`, when the ability triggers (ADR 0004).
+`EffectModule.has_trigger`, when the ability triggers (ADR 0004).
 
 Continuous rules a card states about itself or its board are CardEffect
 query virtuals the engine asks, never checks in the acting card:

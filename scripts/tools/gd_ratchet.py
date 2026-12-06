@@ -26,6 +26,26 @@ def card_scripts():
                 yield os.path.relpath(os.path.join(set_dir, f), ROOT)
 
 
+SETS_DIR = os.path.join(ROOT, "scripts", "cards", "sets")
+_CARD_ID_RE = re.compile(r'^\s*"id"\s*:\s*"([^"]+)"', re.M)
+_CARD_SCRIPT_RE = re.compile(r'"effect_script"\s*:\s*"res://([^"]+)"')
+_CARD_DESC_RE = re.compile(r'"description"\s*:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def cards_in(text):
+    """(id, effect_script path or None, description) per card entry of a
+    scripts/cards/sets/card_set_*.gd file's text: an entry runs from its
+    "id" line to the next one."""
+    starts = list(_CARD_ID_RE.finditer(text))
+    for i, m in enumerate(starts):
+        end = starts[i + 1].start() if i + 1 < len(starts) else len(text)
+        chunk = text[m.start():end]
+        script = _CARD_SCRIPT_RE.search(chunk)
+        desc = _CARD_DESC_RE.search(chunk)
+        yield (m.group(1), script.group(1) if script else None,
+               desc.group(1) if desc else "")
+
+
 def read_lines(path):
     """A repo-relative file's lines, trailing comments stripped."""
     with open(os.path.join(ROOT, path), encoding="utf-8") as fh:

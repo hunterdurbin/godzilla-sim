@@ -79,7 +79,7 @@ extends RefCounted
 ##   "dominate": true — any automatic ability (on_* trigger method): <Dominate>
 ##                (12.10). The ability triggers only while its master's monster is
 ##                in the same zone as, or ahead of, the opponent's; checked when the
-##                trigger condition occurs (TriggerDispatcher.has_trigger), never at
+##                trigger condition occurs (EffectModule.has_trigger), never at
 ##                resolution (10.6.7; ADR 0004). The script does not re-check
 ##                ctx.is_dominate() (check_card_dominate_gate.py). Continuous
 ##                <Dominate> abilities keep reading ctx.is_dominate().

@@ -243,10 +243,11 @@ static func passes_zone_destroyed(filter: Dictionary, watcher_monster_zone: int,
 ## The condition keywords an automatic ability's filter can declare. Each is a
 ## continuous ability that makes the automatic ability active only while its
 ## condition holds (10.3.3), so the ability triggers only then (10.6.2).
-## TriggerDispatcher.has_trigger checks them when the trigger condition occurs
-## — for every automatic ability, whatever its method — and never again: an
-## ability already in standby resolves after the condition stops holding
-## (10.6.7; ADR 0004). A new keyword is a key here and a clause in
+## EffectModule.has_trigger (which TriggerDispatcher's collectors and the
+## destruction engine's on-the-spot on_destroy ask) checks them when the
+## trigger condition occurs — for every automatic ability, whatever its
+## method — and never again: an ability already in standby resolves after the
+## condition stops holding (10.6.7; ADR 0004). A new keyword is a key here and a clause in
 ## passes_condition_keywords.
 const CONDITION_KEYWORDS: Array[String] = ["dominate"]
 
@@ -264,6 +265,13 @@ static func has_condition_keyword(filter: Dictionary) -> bool:
 ## monster (`own_zone`) is equal to or greater than the opponent's
 ## (`opponent_zone`).
 static func passes_condition_keywords(filter: Dictionary, own_zone: int, opponent_zone: int) -> bool:
-	if bool(filter.get("dominate", false)) and own_zone < opponent_zone:
+	if bool(filter.get("dominate", false)) and not is_dominate(own_zone, opponent_zone):
 		return false
 	return true
+
+
+## <Dominate> (12.10.2), the one definition: the zone number of your invading
+## monster is equal to or greater than the opponent's. EffectContext.is_dominate
+## (continuous abilities) and passes_condition_keywords (automatic ones) read it.
+static func is_dominate(own_zone: int, opponent_zone: int) -> bool:
+	return own_zone >= opponent_zone

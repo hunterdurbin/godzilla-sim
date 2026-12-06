@@ -83,16 +83,60 @@ func get_effect(card_data: Dictionary) -> CardEffect:
 
 
 func has_trigger(card_data: Dictionary, method_name: String) -> bool:
-	## Whether the card's effect overrides `method_name` and the card has
-	## its abilities (get_effect). The one dispatch point every collector
-	## and query asks before reading a card's ability. TriggerDispatcher
-	## overrides it for automatic abilities, adding the condition-keyword
-	## gate (<Dominate> at trigger time, 12.10.1; ADR 0004).
-	return registry.has_trigger(card_data, method_name) and _has_abilities(card_data)
+	## Whether the card's effect overrides `method_name`, the card has its
+	## abilities (get_effect), and the condition keywords its TRIGGER_FILTERS
+	## declare for the method hold (<Dominate>, 12.10; ADR 0004). The one
+	## dispatch point every collector and query asks before reading a card's
+	## ability; an automatic ability asks it when it triggers, so a condition
+	## keyword is checked then and not at resolution (10.6.7).
+	return registry.has_trigger(card_data, method_name) and _has_abilities(card_data) \
+			and _condition_keywords_pass(card_data, method_name)
 
 
 func _has_abilities(card_data: Dictionary) -> bool:
 	return queries == null or queries.has_abilities(card_data)
+
+
+func _condition_keywords_pass(card_data: Dictionary, method_name: String) -> bool:
+	## The condition-keyword keys of the card's TRIGGER_FILTERS for
+	## `method_name` (TriggerFilters.passes_condition_keywords), against its
+	## master's board. A card in no player's area has no "your invading
+	## monster" to compare, so a declared keyword fails.
+	var filter := registry.get_trigger_filter(card_data, method_name)
+	if not TriggerFilters.has_condition_keyword(filter):
+		return true
+	var master_id := _master_of(card_data)
+	if master_id < 0:
+		return false
+	return TriggerFilters.passes_condition_keywords(filter,
+			game_state.players[master_id].monster_zone, game_state.players[1 - master_id].monster_zone)
+
+
+func _master_of(card_data: Dictionary) -> int:
+	## The player whose area holds the card (per-copy instance id): its
+	## active cards first, then every other PlayerState area — the cards
+	## under the monster and in zone stacks, the Burst monsters, the hand,
+	## discard pile, decks, and the cards under a strategy card. -1 when no
+	## area holds it (a token that left play).
+	var card_id: String = card_data.get("id", "")
+	for pid in range(2):
+		for card: Dictionary in _active_cards(pid):
+			if card.get("id", "") == card_id:
+				return pid
+	for pid in range(2):
+		var player := game_state.players[pid]
+		var areas: Array = [player.monster_stack, [player.burst_monster, player.pre_burst_monster],
+				player.hand, player.discard_pile, player.main_deck, player.monster_deck]
+		for i in range(8):
+			areas.append(player.get_zone_stack(i))
+		areas.append_array(player.strategy_zone_stacks)
+		for stacks: Array in player.stacks_under_strategy.values():
+			areas.append_array(stacks)
+		for area: Array in areas:
+			for card: Dictionary in area:
+				if card.get("id", "") == card_id:
+					return pid
+	return -1
 
 
 func get_trigger_filter(card_data: Dictionary, method_name: String) -> Dictionary:

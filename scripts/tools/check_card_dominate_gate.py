@@ -6,7 +6,7 @@ ability active only while your invading monster is in the same zone as, or
 ahead of, the opponent's. On an automatic ability that decides whether the
 ability triggers (10.6.2); once in standby it resolves even if Dominate stops
 holding (10.6.7). The card declares it as TRIGGER_FILTERS
-`"<method>": {..., "dominate": true}` and TriggerDispatcher.has_trigger checks
+`"<method>": {..., "dominate": true}` and EffectModule.has_trigger checks
 it when the trigger condition occurs (ADR 0004,
 hunterdurbin/godzilla-sim-issue-tracker#76).
 
@@ -22,7 +22,9 @@ Reads every card in scripts/cards/sets/card_set_*.gd and flags:
     <Dominate> ability uses.
 Continuous <Dominate> abilities (modifiers, play-rank reductions) keep
 reading `ctx.is_dominate()` in their query virtuals and are not flagged. Not
-covered: a helper called from an `on_*` method reading `is_dominate()`.
+covered: a helper called from an `on_*` method reading `is_dominate()`, a
+condition written between <Dominate> and the trigger words, and a declaration
+on the wrong method of a script (the declaration is checked per script).
 No allow-list. Built-in self-test.
 
 Usage: python3 scripts/tools/check_card_dominate_gate.py
@@ -32,8 +34,7 @@ import os
 import re
 import sys
 
-from check_card_then_rule import SETS_DIR, cards_in
-from gd_ratchet import card_scripts, read_lines
+from gd_ratchet import SETS_DIR, card_scripts, cards_in, read_lines
 
 FUNC_RE = re.compile(r"^(?:static\s+)?func\s+(\w+)")
 AUTOMATIC_FUNC_RE = re.compile(r"^(on_\w+|phase_start_applies)$")
@@ -42,6 +43,9 @@ DECLARES_RE = re.compile(r'"dominate"\s*:')
 DOMINATE = "<Dominate>"
 TRIGGER_TAGS = ("<Enter>", "<When Invading>", "<When invading>", "<Crush>", "<Revenge>")
 TRIGGER_WORDS_RE = re.compile(r"(At the (beginning|end) of|When|Whenever|Each time)\b")
+# "When ... would ..." is a replacement effect (10.2.1.3), not an automatic ability.
+REPLACEMENT_RE = re.compile(r"When\b[^,.]*\bwould\b")
+LEADING_TAG_RE = re.compile(r"^<[^>]+>\s*")
 
 
 def resolution_checks(path, lines):
@@ -59,7 +63,12 @@ def has_automatic_dominate(description):
     """Whether any <Dominate> in the text heads an automatic ability."""
     for part in description.split(DOMINATE)[1:]:
         after = part.lstrip()
-        if after.startswith(TRIGGER_TAGS) or TRIGGER_WORDS_RE.match(after):
+        # Skip non-trigger tags between (<Dominate> <Opponent's Turn> At ...).
+        while not after.startswith(TRIGGER_TAGS) and LEADING_TAG_RE.match(after):
+            after = LEADING_TAG_RE.sub("", after, count=1)
+        if after.startswith(TRIGGER_TAGS):
+            return True
+        if TRIGGER_WORDS_RE.match(after) and not REPLACEMENT_RE.match(after):
             return True
     return False
 
@@ -103,6 +112,8 @@ def self_test():
         "<Dominate> This card gains +3,000 counter power.": False,
         "<Dominate> If your monster card invaded this turn, you may play this card.": False,
         "<Enter> Draw 1.\\n<Dominate> This card gains +3000 counter power.": False,
+        "<Dominate> <Opponent’s Turn> At the beginning of the counter phase, draw 1.": True,
+        "<Dominate> When this card would be <Destroy>ed, discard 1 instead.": False,
     }
     bad += [t for t, expect in texts.items() if has_automatic_dominate(t) != expect]
     cards = [("A-1", "s/a.gd", "<Dominate> <Enter> Mill 3."),
@@ -135,7 +146,7 @@ def main():
         print(v)
     if found:
         print('\nAn automatic <Dominate> ability declares TRIGGER_FILTERS "dominate": true'
-              " on its method; TriggerDispatcher.has_trigger checks it when the ability"
+              " on its method; EffectModule.has_trigger checks it when the ability"
               " triggers, and the script does not re-check is_dominate() (12.10.1,"
               " 10.6.7; ADR 0004, hunterdurbin/godzilla-sim-issue-tracker#76).")
         return 1

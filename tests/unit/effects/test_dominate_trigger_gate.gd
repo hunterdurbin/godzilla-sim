@@ -181,3 +181,36 @@ func test_ebp05_001_no_dominate_at_trigger_stays_untriggered_after_the_opponent_
 	assert_int(input.count_calls("choose_option")).is_equal(0)
 	assert_int(state.players[0].rage).is_equal(2)
 	assert_int(state.players[1].monster_zone).is_equal(1)
+
+
+# --- The gate lives in EffectModule.has_trigger, so the destruction engine's
+# --- on-the-spot "when this card is destroyed" ability honours it too ---
+
+const DOMINATE_ON_DESTROY := "res://tests/fake/dominate_on_destroy.gd"
+
+
+class DominateOnDestroy:
+	extends CardEffect
+	var resolved := 0
+	func on_destroy(_ctx: EffectContext, _zone_idx: int) -> void:
+		resolved += 1
+
+
+func test_on_destroy_by_effect_triggers_only_while_dominate_holds(my_zone: int, resolves: bool,
+		_test_parameters := [[3, true], [2, false]]) -> void:
+	var card := Cards.battle(2, 3000, "WATCHER")
+	card["effect_script"] = DOMINATE_ON_DESTROY
+	var state := States.make_state({
+		"p0": {"monster_zone": my_zone, "zone_cards": {5: card}},
+		"p1": {"monster_zone": 3},
+	})
+	var handler := _session(state)
+	var effect := DominateOnDestroy.new()
+	handler.registry.register_for_test(DOMINATE_ON_DESTROY, effect, ["on_destroy"],
+			{"on_destroy": {"dominate": true}})
+
+	var targets: Array[int] = [5]
+	await handler.destroy_zones(state.players[0], targets)
+	await handler.check_timing.resolve()
+
+	assert_int(effect.resolved).is_equal(1 if resolves else 0)

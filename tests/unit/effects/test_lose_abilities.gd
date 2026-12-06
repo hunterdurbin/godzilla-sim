@@ -233,3 +233,23 @@ func test_a_skipped_ability_its_filter_would_drop_notes_nothing() -> void:
 	await handler.check_timing.resolve()
 
 	assert_array(seen).is_empty()
+
+
+func test_a_skipped_ability_its_dominate_gate_would_drop_notes_nothing() -> void:
+	# The monster's phase-start ability is <Dominate>: behind the opponent's
+	# monster it would not have triggered anyway (ADR 0004).
+	var state := States.make_state({"p0": {"current_monster": _monster(), "monster_zone": 2,
+		"strategy_zones": [_silencer_card()]}, "p1": {"monster_zone": 3}})
+	var w := _wire(state)
+	var handler: EffectHandler = w["handler"]
+	handler.registry.register_for_test(MONSTER, w["monster_effect"],
+			["on_phase_start", "get_threat_level_modifier", "get_counter_power_modifier"],
+			{"on_phase_start": {"dominate": true}})
+	var seen: Array[String] = []
+	w["events"].passive_applied.connect(func(pid: int, card_id: String, kind: String) -> void:
+		seen.append("p%d %s %s" % [pid, card_id, kind]))
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.MAIN)
+	await handler.check_timing.resolve()
+
+	assert_array(seen).is_empty()

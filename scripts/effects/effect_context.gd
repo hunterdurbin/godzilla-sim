@@ -80,7 +80,7 @@ func is_dominate() -> bool:
 	## <Dominate> (early fan translations: "Overwhelm"), 12.10.2: active while
 	## the zone number of owner's invading monster is equal to or greater than
 	## the opponent's.
-	return owner.monster_zone >= opponent.monster_zone
+	return TriggerFilters.is_dominate(owner.monster_zone, opponent.monster_zone)
 
 
 # --- Monster stack ---

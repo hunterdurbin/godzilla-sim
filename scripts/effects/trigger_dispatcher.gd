@@ -12,74 +12,39 @@ extends EffectModule
 
 func has_trigger(card_data: Dictionary, method_name: String) -> bool:
 	## EffectModule.has_trigger for automatic abilities: every _collect_*
-	## function asks it when the trigger condition occurs. Two gates on the
-	## ability existing, both read here and nowhere else (ADR 0002, ADR 0004):
+	## function asks it when the trigger condition occurs. The same two gates
+	## on the ability existing (ADR 0002, ADR 0004), plus the note:
 	## - Lose abilities: noting the source when a card's ability is skipped
 	##   because the card lost its abilities (GameEvents.passive_applied
 	##   lose_abilities): the dispatcher is where the engine acts on the loss.
-	##   Only an ability whose TRIGGER_FILTERS turn / phase gates pass now is
-	##   noted — one its filter would have dropped anyway changed nothing.
+	##   Only an ability whose TRIGGER_FILTERS turn / phase gates and
+	##   condition keywords pass now is noted — one its filter would have
+	##   dropped anyway changed nothing.
 	## - Condition keywords (TriggerFilters.CONDITION_KEYWORDS, <Dominate>
-	##   12.10): the ability is active, so can trigger, only while the
-	##   keyword's condition holds. Checked at trigger time only — an ability
-	##   in standby still resolves after the condition stops holding (10.6.7).
-	if not registry.has_trigger(card_data, method_name):
+	##   12.10; EffectModule._condition_keywords_pass): the ability is active,
+	##   so can trigger, only while the keyword's condition holds. Checked at
+	##   trigger time only — an ability in standby still resolves after the
+	##   condition stops holding (10.6.7).
+	if not registry.has_trigger(card_data, method_name) \
+			or not _condition_keywords_pass(card_data, method_name):
 		return false
 	var remover := queries.ability_remover(card_data)
 	if remover.is_empty():
-		return _condition_keywords_pass(card_data, method_name)
+		return true
 	if _turn_and_phase_gates_pass(card_data, method_name):
 		check_timing.note_passive_applied(int(remover["owner"]), remover["card"],
 				GameEvents.PASSIVE_LOSE_ABILITIES)
 	return false
 
 
-func _condition_keywords_pass(card_data: Dictionary, method_name: String) -> bool:
-	## The condition-keyword keys of the card's TRIGGER_FILTERS for
-	## `method_name` (TriggerFilters.passes_condition_keywords), against its
-	## master's board. A card with no master in any area fails a declared
-	## keyword (no "your invading monster" to compare).
-	var filter := registry.get_trigger_filter(card_data, method_name)
-	if not TriggerFilters.has_condition_keyword(filter):
-		return true
-	var master_id := _master_of(card_data)
-	if master_id < 0:
-		return false
-	return TriggerFilters.passes_condition_keywords(filter,
-			game_state.players[master_id].monster_zone, game_state.players[1 - master_id].monster_zone)
-
-
-func _master_of(card_data: Dictionary) -> int:
-	## The player whose area holds the card (per-copy instance id): its
-	## active cards first, then the cards under them, the hand, the discard
-	## pile and the deck. -1 when no area holds it.
-	var card_id: String = card_data.get("id", "")
-	for pid in range(2):
-		for card: Dictionary in _active_cards(pid):
-			if card.get("id", "") == card_id:
-				return pid
-	for pid in range(2):
-		var player := game_state.players[pid]
-		var areas: Array = [player.monster_stack, player.hand, player.discard_pile, player.main_deck]
-		for i in range(8):
-			areas.append(player.get_zone_stack(i))
-		for area: Array in areas:
-			for card: Dictionary in area:
-				if card.get("id", "") == card_id:
-					return pid
-	return -1
-
-
 func _turn_and_phase_gates_pass(card_data: Dictionary, method_name: String) -> bool:
 	## The "own_turn" and "phase" keys of the card's TRIGGER_FILTERS for
-	## `method_name`, against the live turn and phase (its master is the
-	## player whose topmost monster card it is).
+	## `method_name`, against the live turn and phase.
 	var filter := registry.get_trigger_filter(card_data, method_name)
 	if filter.has("phase") and int(filter["phase"]) != game_state.current_phase:
 		return false
 	if filter.has("own_turn"):
-		var master_id: int = 0 if game_state.players[0].current_monster.get("id", "") == card_data.get("id", "") else 1
-		if bool(filter["own_turn"]) != (game_state.current_player_id == master_id):
+		if bool(filter["own_turn"]) != (game_state.current_player_id == _master_of(card_data)):
 			return false
 	return true
 
