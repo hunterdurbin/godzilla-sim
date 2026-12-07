@@ -37,7 +37,9 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
 `get_bot_destroy_max_rank`, … `bot_can_fulfill_on_enter`, `_on_when_invading`
 and `_on_phase_start` also take the bot's EffectHandler (optional, last), so a
 hint can ask the query its effect asks (EBP05-062 Gravity Beam:
-`get_reducible_rage`, the Rage floor and reduction prevention); the scorer's
+`get_reducible_rage`, the Rage floor and reduction prevention; EBP03-002:
+`is_turn_player`, whose counter phase comes next decides which <Awakening>
+ability can trigger, read through the card's own TRIGGER_FILTERS); the scorer's
 list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice directly:
 
 - `bot_prefers_invasion_cost(owner, opponent, cost_card, effect_handler)` on the invading

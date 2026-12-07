@@ -669,6 +669,12 @@ func get_half_reducible_rage(player_id: int, reducer_id: int) -> int:
 	return queries.get_half_reducible_rage(player_id, reducer_id)
 
 
+func is_turn_player(player_id: int) -> bool:
+	## Whether it is `player_id`'s turn (EffectQueries.is_turn_player): a
+	## bot hint's ctx.is_own_turn().
+	return queries.is_turn_player(player_id)
+
+
 func get_zones_in_rank_range(player_id: int, min_rank: int = -1, max_rank: int = -1) -> Array[int]:
 	return queries.get_zones_in_rank_range(player_id, min_rank, max_rank)
 

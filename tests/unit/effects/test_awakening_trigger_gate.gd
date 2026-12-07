@@ -363,6 +363,32 @@ func test_every_automatic_awakening_ability_declares_its_threshold() -> void:
 	assert_dict(two.get("awakening", {})).is_equal({"own_turn": 8, "opponent_turn": 4})
 
 
+func test_condition_keywords_are_declared_on_automatic_abilities_only() -> void:
+	# EffectModule._condition_keywords_pass reads the live turn, not a counter
+	# view: only EffectQueries applies one (in_counter_view), and it asks
+	# has_trigger of continuous-ability virtuals only. A keyword declared on
+	# one of those would be read under a view; EBP03-002's per-turn
+	# "awakening" would then pick the live turn's ability
+	# (hunterdurbin/godzilla-sim-issue-tracker#96).
+	var offenders: Array[String] = []
+	var declared := 0
+	var root := "res://scripts/effects"
+	for set_dir in DirAccess.get_directories_at(root):
+		for file in DirAccess.get_files_at("%s/%s" % [root, set_dir]):
+			if not file.ends_with(".gd"):
+				continue
+			var path := "%s/%s/%s" % [root, set_dir, file]
+			var filters: Dictionary = (load(path) as Script).get_script_constant_map().get("TRIGGER_FILTERS", {})
+			for method: String in filters:
+				if not TriggerFilters.has_condition_keyword(filters[method]):
+					continue
+				declared += 1
+				if not (method.begins_with("on_") or method == "can_play_from_discard_on_monster_played"):
+					offenders.append("%s:%s" % [file, method])
+	assert_int(declared).is_greater(0)
+	assert_array(offenders).is_empty()
+
+
 func test_a_card_in_no_area_is_checked_against_the_master_it_is_given() -> void:
 	# An Evolve card is announced (EnterZone._announce_evolution) before it
 	# lands, so no area holds it: the caller names its master.

@@ -46,6 +46,13 @@ func _view_turn_player_id() -> int:
 	return game_state.current_player_id
 
 
+func is_turn_player(player_id: int) -> bool:
+	## Whether it is `player_id`'s turn as the queries see it (the counterer's
+	## under a counter view, else live): what ctx.is_own_turn() answers, for
+	## a card's bot hint, which has no context (EBP03-002).
+	return _view_turn_player_id() == player_id
+
+
 func _build_context(owner_id: int, card_data: Dictionary) -> EffectContext:
 	var ctx := super(owner_id, card_data)
 	ctx.counter_view_pid = _counter_view_pid

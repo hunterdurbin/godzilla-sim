@@ -13,7 +13,8 @@ extends CardEffect
 # Interactions: None
 # Implementation notes: Both abilities are on_phase_start; TRIGGER_FILTERS
 #   "awakening" takes a per-turn threshold for them, checked when the counter
-#   phase begins (12.4.2, 10.6.7; ADR 0004).
+#   phase begins (12.4.2, 10.6.7; ADR 0004). The bot hint reads the same
+#   filter for the turn it is asked in (EffectHandler.is_turn_player).
 
 
 const TRIGGER_FILTERS = {
@@ -25,8 +26,18 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_threat"]
 
 
-func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	if not owner.is_awakening(4):
+func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, effect_handler = null) -> bool:
+	# The coming counter phase is this turn's: on yours only the <Awakening8>
+	# ability can trigger, on your opponent's only the <Awakening4> one.
+	# Without the handler the turn is unknown, so either will do.
+	var turns: Array[bool] = [true, false]
+	if effect_handler:
+		turns = [effect_handler.is_turn_player(owner.player_id)]
+	var triggers := false
+	for is_own_turn in turns:
+		triggers = triggers or TriggerFilters.passes_condition_keywords(TRIGGER_FILTERS.on_phase_start,
+				owner.monster_zone, opponent.monster_zone, is_own_turn)
+	if not triggers:
 		return false
 	for card in owner.hand:
 		if CardUtils.is_battle(card) and CardUtils.rank_at_least(card, 5):
