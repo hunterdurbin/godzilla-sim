@@ -4,9 +4,10 @@
 # or lower battle cards" (hunterdurbin/godzilla-sim-issue-tracker#96).
 # The ESD02 Starter (tests/sim/decks/esd02_starter.deck) with its rank 4
 # monster swapped for EBP01-043 and its 2 Heat Ray + 2 Burning Godzilla's
-# Rampage swapped for 4 A Journey of 130 Million Years (EBP03-074: a rank III
-# or lower monster ranks up), so it reaches rank 4 early and still has the
-# starter's counter power. Its main-deck monster cards fill the discard pile.
+# Rampage swapped for 4 A Journey of 130 Million Years (EBP03-074, a rank 6
+# strategy: a rank III or lower monster ranks up without being countered),
+# keeping the starter's counter power. Against ESD01 it reached rank 4 and
+# fired EBP01-043 3-4 times per 20 games (KAIJU and HARD, seed 424242). Its main-deck monster cards fill the discard pile.
 # Opponent: one this deck counters at rank 4 in zone 4 or beyond
 # (tests/sim/pairs/awakening.txt).
 [monster deck]

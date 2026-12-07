@@ -28,9 +28,9 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	# Either ability will do: the card stays in play, so the opponent's
-	# counter phase, where <Awakening4> is enough, is never more than a turn
-	# away, whoever's turn it is (<Awakening8> implies it).
+	# Either ability will do, whoever's turn it is: the opponent's counter
+	# phase, where <Awakening4> is enough, comes next unless this monster is
+	# countered (and ranked up) first (<Awakening8> implies it).
 	if not owner.is_awakening(4):
 		return false
 	for card in owner.hand:
