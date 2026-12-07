@@ -1362,8 +1362,8 @@ func _update_total_cp_badge(card: Control, bonus: int) -> void:
 		badge.add_theme_color_override("font_outline_color", Color.BLACK)
 		badge.add_theme_constant_override("outline_size", 3)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.anchor_left = 0.05
-		badge.anchor_right = 0.95
+		badge.anchor_left = 0.02
+		badge.anchor_right = 0.98
 		badge.anchor_top = 0.60
 		badge.anchor_bottom = 0.72
 		# Never wider than its anchors: the font shrinks to fit (the mobile
@@ -1378,20 +1378,19 @@ func _update_total_cp_badge(card: Control, bonus: int) -> void:
 
 
 ## TotalCPBadge font: the largest size up to TOTAL_CP_FONT_SIZE whose text
-## fits the badge's anchored width (the card's, not the label's own size,
-## which a resize may not have laid out yet). Static: the card's resized
-## signal holds it, and a card can outlive the board that badged it.
+## (and outline) fits the badge's anchored width (the card's, not the
+## label's own size, which a resize may not have laid out yet). Static: the
+## card's resized signal holds it, and a card can outlive the board that
+## badged it.
 static func _fit_total_cp_badge(badge: Label) -> void:
 	var card := badge.get_parent() as Control
-	if card == null or card.size.x <= 0.0:
+	if not badge.visible or card == null or card.size.x <= 0.0:
 		return
-	var available := card.size.x * (badge.anchor_right - badge.anchor_left)
-	var font := badge.get_theme_font("font")
-	var fs := TOTAL_CP_FONT_SIZE
-	while fs > TOTAL_CP_MIN_FONT_SIZE \
-			and font.get_string_size(badge.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > available:
-		fs -= 1
-	badge.add_theme_font_size_override("font_size", fs)
+	var available := card.size.x * (badge.anchor_right - badge.anchor_left) \
+			- badge.get_theme_constant("outline_size")
+	var fs := _fitting_font_size(badge, available, TOTAL_CP_FONT_SIZE, TOTAL_CP_MIN_FONT_SIZE)
+	if fs != badge.get_theme_font_size("font_size"):
+		badge.add_theme_font_size_override("font_size", fs)
 
 
 func _update_monster_cp_badge(card: Control, modifier: int) -> void:
@@ -1440,16 +1439,21 @@ func _set_label_autofit(label: Label, text: String, min_size: int = 8) -> void:
 
 
 func _apply_autofit(label: Label, min_size: int) -> void:
-	var font := label.get_theme_font("font")
 	var available := label.size.x
 	if available <= 0.0:
 		return
-	var fs := _target_value_font_size
-	while fs > min_size:
-		if font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= available:
-			break
+	label.add_theme_font_size_override("font_size",
+			_fitting_font_size(label, available, _target_value_font_size, min_size))
+
+
+## The largest font size from max_size down to min_size at which `label`'s
+## text fits `available` px (min_size when none does).
+static func _fitting_font_size(label: Label, available: float, max_size: int, min_size: int) -> int:
+	var font := label.get_theme_font("font")
+	var fs := max_size
+	while fs > min_size and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > available:
 		fs -= 1
-	label.add_theme_font_size_override("font_size", fs)
+	return fs
 
 
 func _tr_card_name(card: Dictionary) -> String:

@@ -72,7 +72,10 @@ func test_total_bonus_badge_fits_a_narrow_card() -> void:
 	assert_float(rect.position.x).is_greater_equal(0.0)
 	assert_float(rect.end.x).is_less_equal(card.size.x)
 	assert_float(absf(rect.get_center().x - card.size.x / 2.0)).is_less(1.0)
+	# The text and its outline fit the badge's own (anchored) width, so
+	# clip_text cuts nothing.
 	var font := badge.get_theme_font("font")
 	var text_w := font.get_string_size(badge.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			badge.get_theme_font_size("font_size")).x
-	assert_float(text_w).is_less_equal(card.size.x)
+			badge.get_theme_font_size("font_size")).x + badge.get_theme_constant("outline_size")
+	assert_float(text_w).is_less_equal(rect.size.x)
+
