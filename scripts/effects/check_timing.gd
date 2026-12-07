@@ -262,9 +262,9 @@ func _check_crush_for_player(player_id: int) -> bool:
 	# invading monster, destroy (5.12) that battle card." Only the top card
 	# of the stack is in the zone — Q163: "Cards stacked underneath are not
 	# considered to be in the zone." — so the zone crushes when that card is
-	# a battle card. A strategy card on top is not crushed: it is an illegal
-	# card (11.4.1, "strategy cards that are not stacked under another
-	# card"), discarded by _resolve_illegal_cards with the stack under it.
+	# a battle card. A strategy or monster card on top is not crushed: it is
+	# an illegal card (11.4.1), discarded by _resolve_illegal_cards with the
+	# stack under it.
 	var monster_zone_idx: int = player.monster_zone - 1  # 0-indexed
 	if monster_zone_idx < 0 or monster_zone_idx >= 8:
 		return false
@@ -279,16 +279,20 @@ func _check_crush_for_player(player_id: int) -> bool:
 
 func _resolve_illegal_cards(player: PlayerState) -> bool:
 	## Rule 11.4 - Illegal Cards (non-interrupt rule action).
-	## Strategy cards in zones that are not stacked under a battle/monster card → discard.
-	## Non-strategy cards in strategy zones → discard.
+	## A strategy or monster card on top of a zone's stack → discard, with
+	## the stack under it. Non-strategy cards in strategy zones → discard.
 	var changed := false
 
-	# Check zones: strategy cards not stacked under another card are illegal
+	# 11.4.1: "If any zone has strategy cards that are not stacked under
+	# another card or monster cards that are not a part of an invading
+	# monster, ... place that card in its owner's discard pile." Only the top
+	# card is not stacked under another card (the invading monster is the
+	# monster stack, never a zone card).
 	for i in range(8):
 		if player.is_zone_empty(i):
 			continue
 		var top_card := player.get_zone_top_card(i)
-		if top_card.get("card_type") == CardEnums.CardType.STRATEGY:
+		if CardUtils.is_strategy(top_card) or CardUtils.is_monster(top_card):
 			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DISCARD)
 			changed = true
 

@@ -164,6 +164,28 @@ func test_illegal_strategy_in_zone_discarded() -> void:
 	assert_int(state.players[0].discard_pile.size()).is_equal(1)
 
 
+func test_a_lone_monster_card_in_a_zone_is_an_illegal_card() -> void:
+	# 11.4.1: "monster cards that are not a part of an invading monster" in a
+	# zone are illegal: discarded, not crushed (11.3.3 crushes a battle card).
+	var stray := Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "STRAY")
+	var state := States.make_state({"allow_illegal": true, "p0": {
+		"monster_zone": 3,
+		"zone_cards": {2: stray},
+	}})
+	var handler := _handler(state)
+	handler.events = GameEvents.new()
+	var crushed: Array = []
+	handler.events.battle_card_crushed.connect(func(_p: int, _z: int, c: Dictionary) -> void:
+		crushed.append(c["id"]))
+
+	await handler.check_timing.resolve()
+
+	assert_bool(state.players[0].zone_has_cards(2)).is_false()
+	assert_array(state.players[0].discard_pile).contains_exactly([stray])
+	assert_array(crushed).is_empty()
+	assert_array(state.players[0].cards_destroyed_this_turn).is_empty()
+
+
 func test_illegal_battle_card_in_strategy_zone_discarded() -> void:
 	var state := States.make_state({"p0": {
 		"strategy_zones": [Cards.battle(1, 5000, "WRONG-SLOT")],

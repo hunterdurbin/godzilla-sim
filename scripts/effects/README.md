@@ -196,7 +196,7 @@ a no-op: legality keeps them out of the monster's zone).
 writes a zone without it, or that reports to TriggerDispatcher after it has
 crushed (directly or through a same-file helper). Only a **battle card** on
 top of the monster's zone is crushed (11.3.3; Q163: cards stacked underneath
-are not in the zone): a strategy card on top there is an illegal card, which
+are not in the zone): a strategy or monster card on top there is an illegal card, which
 the next rule actions discard with its stack (11.4.1). State restores, hypothetical states and the board
 editor (which crushes on a monster move only) write outside play and do not
 crush. `check_timing.resolve()` runs the same crush as a rule action.
