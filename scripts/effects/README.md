@@ -132,8 +132,8 @@ top of this card, ignoring rank": RulesEngine + EnterZone),
 declaration keys (`TriggerEvent.SUPPORTED_KEYS` lists which
 methods take which: e.g. `subject_trait` on on_battle_card_played /
 on_hand_card_discarded, `caused_by_opponent` on on_destroy,
-`invaded_by_opponent` on on_invasion_observed). Battle cards in zones may lower other
-cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023);
+`invaded_by_opponent` on on_invasion_observed). Battle cards in zones may lower
+other cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023);
 the opponent's active cards may change battle cards in your hand
 (`get_opponent_battle_hand_rank_modifier`, EBP05-065); a card may be played
 from the hand ignoring its rank by its own text (`can_play_ignoring_rank`,
@@ -293,9 +293,10 @@ exactly TWO narrow classes, and the default is to NOT use it:
   trigger occurs, and never re-checked at resolution — `ebp03_067.gd` (the
   2-color check when it is discarded from hand, e.g. as an invasion cost:
   evaluated before invasion movement/crush mutate the board). No official
-  Q&A fixes this timing (EBP03-067's Q425, Q431, Q437 and Q483 rule on other
-  points); it is the engine's reading of the "When …, if …" text. Branch on `event.method`; the body does not re-check. This
-  replaces the former `discard_from_hand_condition` virtual.
+  Q&A fixes this timing (EBP03-067's Q383 — playing via effects regardless
+  of the monster zone — and Q425, Q431, Q437 and Q483 rule on other points);
+  it is the engine's reading of the "When …, if …" text. Branch on
+  `event.method`; the body does not re-check. This replaces the former `discard_from_hand_condition` virtual.
 - When you do gate: read PUBLIC state only (the pending list is visible to
   both players — hand/deck contents would leak), and keep the body
   re-check (except for a trigger-moment condition above).

@@ -102,7 +102,7 @@ static func validate(declarations: Dictionary, overrides: Array) -> PackedString
 	## for the method; a key only automatic abilities declare (a condition
 	## keyword, once_per_turn) on a query virtual; more than one entry on a
 	## query virtual; a value of the wrong type for its key
-	## (TriggerEvent.KEY_TYPES: a bool, or an int for "awakening", "zone",
+	## ("takes a value of type X, got Y"; TriggerEvent.KEY_TYPES: a bool, or an int for "awakening", "zone",
 	## "phase" and a trait; the per-turn "awakening" dict is gone, row 11); a
 	## value outside a key's closed set (TriggerEvent.KEY_VALUES).
 	## The registry runs it when it caches a script, and
@@ -141,7 +141,7 @@ static func _validate_method(method: String, abilities: Variant) -> PackedString
 			elif not keys.has(key):
 				errors.append("%s: unknown key \"%s\"" % [where, key])
 			elif TriggerEvent.KEY_TYPES.has(key) and typeof(ability[key]) != TriggerEvent.KEY_TYPES[key]:
-				errors.append("%s: \"%s\" takes %s, not %s" % [where, key,
+				errors.append("%s: \"%s\" takes a value of type %s, got %s" % [where, key,
 						type_string(TriggerEvent.KEY_TYPES[key]), ability[key]])
 			elif TriggerEvent.KEY_VALUES.has(key) and not (TriggerEvent.KEY_VALUES[key] as Array).has(ability[key]):
 				errors.append("%s: \"%s\" is one of %s, not %s"

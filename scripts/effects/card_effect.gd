@@ -182,8 +182,9 @@ func ability_applies(_ctx: EffectContext, _event: TriggerEvent, _ability: int) -
 	## condition keywords, once-per-turn record and lose abilities passed).
 	## Two uses only. (1) Armed delayed triggers ("If you do, … at the
 	## beginning of <phase>": e.g. EPR-016, EBP01-012): an unarmed copy's
-	## trigger does not exist, so it must not enter the standby batch / pending-effects UI. Do
-	## NOT gate ordinary conditions (board state, targets): those are
+	## trigger does not exist, so it must not enter the standby batch /
+	## pending-effects UI. Do NOT gate ordinary conditions (board state,
+	## targets): those are
 	## deliberately checked in the body at resolution time, because an
 	## earlier pending effect in the same batch can make them true — a
 	## trigger-time gate would wrongly drop the ability entirely. Condition
