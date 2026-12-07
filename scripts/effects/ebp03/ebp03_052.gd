@@ -15,14 +15,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-## The would-be-destroyed rescue only applies to destruction by an opponent's
-## effect — not crush or overload (rule-driven destroys have no active effect).
-const TRIGGER_FILTERS = {
-	"on_would_be_destroyed": {"caused_by_opponent": true},
-	"on_enter": {"awakening": 6},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["searches_deck", "draws_cards"]
 
@@ -31,6 +23,9 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effec
 	return owner.is_awakening(6)
 
 
+## The would-be-destroyed rescue only applies to destruction by an opponent's
+## effect — not crush or overload (rule-driven destroys have no active effect).
+const ON_WOULD_BE_DESTROYED_ABILITIES := [{"caused_by_opponent": true}]
 func on_would_be_destroyed(ctx: EffectContext) -> bool:
 	# Add all cards under this card to hand before destruction
 	var my_zone: int = find_zone_of_card(ctx)
@@ -43,6 +38,7 @@ func on_would_be_destroyed(ctx: EffectContext) -> bool:
 	return false
 
 
+const ON_ENTER_ABILITIES := [{"awakening": 6}]
 func on_enter(ctx: EffectContext) -> void:
 	var my_zone: int = find_zone_of_card(ctx)
 	if my_zone < 0:

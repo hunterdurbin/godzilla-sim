@@ -12,17 +12,15 @@ extends CardEffect
 ## Rules: None
 ## Interactions: None
 ## Implementation notes: No official EBP05 rulings yet. The played card's
-##   trait is checked at trigger time (TRIGGER_FILTERS "played_trait").
-
-
-const TRIGGER_FILTERS = {
-	"on_battle_card_played": {"played_by_opponent": false, "played_trait": CardEnums.CardTrait.GODZILLA},
-}
+##   trait is checked at trigger time ("played_trait" in ON_BATTLE_CARD_PLAYED_ABILITIES).
 
 
 func get_bot_tags() -> Array[String]:
 	return ["mill_self"]
 
 
+const ON_BATTLE_CARD_PLAYED_ABILITIES := [
+	{"played_by_opponent": false, "played_trait": CardEnums.CardTrait.GODZILLA},
+]
 func on_battle_card_played(ctx: EffectContext, _zone_index: int, _played_from_deck: bool = false) -> void:
 	await ctx.effect_handler.arrange_deck_top(ctx.owner.player_id, 3, tr("STR_EFF_EBP05_024_PROMPT"))

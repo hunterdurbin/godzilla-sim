@@ -6,7 +6,8 @@
 # Usage: scripts/tools/run_checks.sh [--staged] [<godot>]
 #   --staged  only the checks whose path filter matches a staged file
 #             (pre-commit); default: every check.
-#   <godot>   Godot binary for check_gdscript_warnings.py (or set GODOT_BIN;
+#   <godot>   Godot binary for check_gdscript_warnings.py and
+#             check_ability_declarations.py's validation (or set GODOT_BIN;
 #             `godot` on PATH is the fallback). Skipped when none is found.
 # Runs every selected check, then exits 1 if any failed, naming them.
 set -u
@@ -17,7 +18,7 @@ GD_BIN="${GODOT_BIN:-}"
 for arg in "$@"; do
 	case "$arg" in
 		--staged) STAGED=1 ;;
-		-h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+		-h|--help) sed -n '2,12p' "$0"; exit 0 ;;
 		*) GD_BIN="$arg" ;;
 	esac
 done
@@ -45,6 +46,8 @@ CHECKS=(
 	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|check_card_then_rule.py'
 	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|check_card_condition_keyword_gate.py'
 	'^scripts/effects/.*\.gd$|check_card_turn_phase_reads.py'
+	'^scripts/effects/trigger_(gate|event|filters)\.gd$|check_trigger_gate_reads.py'
+	'^scripts/.*\.gd$|check_ability_declarations.py'
 	'^scripts/(core|effects)/.*\.gd$|check_docstring_signals.py'
 	'^(scripts|scenes|tests|githooks)/|check_tracker_refs.py'
 	'^(scripts|scenes)/.*\.gd$|rank_up_rule_allowlist\.txt$|check_rank_up_rule_owner.py'
@@ -75,6 +78,10 @@ for row in "${CHECKS[@]}"; do
 			echo "run_checks: no Godot binary (pass one or set GODOT_BIN), skipping $check (CI runs it)"
 			continue
 		fi
+		args=("$GD_BIN")
+	elif [ "$check" = "check_ability_declarations.py" ] && [ -n "$GD_BIN" ]; then
+		# Its headless validation part needs Godot; without one it still
+		# runs the text parts.
 		args=("$GD_BIN")
 	fi
 	python3 "scripts/tools/$check" "${args[@]+"${args[@]}"}" || FAILED+=("$check")

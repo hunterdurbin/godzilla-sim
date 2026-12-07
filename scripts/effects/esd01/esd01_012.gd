@@ -23,11 +23,8 @@ func get_bot_preferred_zones() -> Array[int]:
 	return [7]  # zone 8 (0-indexed) — gains +3000 CP in zone 8
 
 
+const ON_MONSTER_PLAYED_ABILITIES := [{"own_turn": true}]
 func on_monster_played(ctx: EffectContext, _old_monster: Dictionary, _new_monster: Dictionary) -> void:
-	# Only during your turn
-	if ctx.is_opponent_turn():
-		return
-
 	# Find which zone this card is in
 	var current_zone_idx: int = find_zone_of_card(ctx)
 	if current_zone_idx < 0:

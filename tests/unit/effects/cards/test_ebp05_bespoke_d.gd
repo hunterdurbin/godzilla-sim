@@ -4,7 +4,7 @@ extends GdUnitTestSuite
 ## scripted by hunterdurbin/godzilla-sim-issue-tracker#67 (classification.md
 ## § EBP05) and the engine primitives they added: the effect draw
 ## (EffectHandler.draw_cards → on_opponent_draw), "once per turn" automatic
-## abilities (TRIGGER_FILTERS once_per_turn) and battle cards' "add … to your
+## abilities ("once_per_turn" in <METHOD>_ABILITIES) and battle cards' "add … to your
 ## total" (get_total_cp_modifier on zone cards).
 ## No official EBP05 rulings exist yet (qa.txt / qa-ja.txt have none);
 ## decisions cite hunterdurbin/godzilla-sim-issue-tracker#65.
@@ -662,8 +662,9 @@ func test_draw_cards_blocked_in_the_end_phase_by_ebp04_030() -> void:
 	assert_int(handler.draw_cards(0, 1).size()).is_equal(1)
 
 
-func test_once_per_turn_filter_is_declared_on_on_rage_changed_only() -> void:
-	# TriggerDispatcher honours "once_per_turn" on on_rage_changed alone.
+func test_once_per_turn_filter_is_declared_on_automatic_methods_only() -> void:
+	# TriggerGate honours "once_per_turn" on every automatic method
+	# (TriggerEvent.AUTOMATIC_KEYS), never on a query virtual.
 	var offenders: Array[String] = []
 	var root := "res://scripts/effects"
 	for set_dir in DirAccess.get_directories_at(root):
@@ -671,8 +672,9 @@ func test_once_per_turn_filter_is_declared_on_on_rage_changed_only() -> void:
 			if not file.ends_with(".gd"):
 				continue
 			var path := "%s/%s/%s" % [root, set_dir, file]
-			var filters: Dictionary = (load(path) as Script).get_script_constant_map().get("TRIGGER_FILTERS", {})
-			for method in filters:
-				if (filters[method] as Dictionary).get("once_per_turn", false) and method != "on_rage_changed":
-					offenders.append("%s:%s" % [file, method])
+			var declarations := EffectRegistry.declared_abilities(load(path) as Script)
+			for method: String in declarations:
+				for ability: Dictionary in declarations[method]:
+					if ability.get("once_per_turn", false) and not TriggerEvent.is_automatic(method):
+						offenders.append("%s:%s" % [file, method])
 	assert_array(offenders).is_empty()

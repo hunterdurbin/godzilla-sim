@@ -3,8 +3,7 @@ extends GdUnitTestSuite
 ## <Dominate> on an automatic ability is checked when the ability triggers,
 ## not when it resolves (12.10.1-12.10.2, 10.6.2, 10.6.7;
 ## hunterdurbin/godzilla-sim-issue-tracker#76, ADR 0004). The cards declare
-## it as TRIGGER_FILTERS "dominate": true, and TriggerDispatcher.has_trigger
-## reads it. Each case changes the zone relation between the trigger and the
+## it as "dominate": true in <METHOD>_ABILITIES, and TriggerGate reads it. Each case changes the zone relation between the trigger and the
 ## check timing that resolves it. An ability that triggered while Dominate held
 ## resolves even when Dominate no longer holds. An ability that could not
 ## trigger stays untriggered when Dominate holds later.
@@ -183,7 +182,7 @@ func test_ebp05_001_no_dominate_at_trigger_stays_untriggered_after_the_opponent_
 	assert_int(state.players[1].monster_zone).is_equal(1)
 
 
-# --- The gate lives in EffectModule.has_trigger, so the destruction engine's
+# --- The gate is TriggerGate, so the destruction engine's
 # --- on-the-spot "when this card is destroyed" ability honours it too ---
 
 const DOMINATE_ON_DESTROY := "res://tests/fake/dominate_on_destroy.gd"
@@ -207,7 +206,7 @@ func test_on_destroy_by_effect_triggers_only_while_dominate_holds(my_zone: int, 
 	var handler := _session(state)
 	var effect := DominateOnDestroy.new()
 	handler.registry.register_for_test(DOMINATE_ON_DESTROY, effect, ["on_destroy"],
-			{"on_destroy": {"dominate": true}})
+			{"on_destroy": [{"dominate": true}]})
 
 	var targets: Array[int] = [5]
 	await handler.destroy_zones(state.players[0], targets)

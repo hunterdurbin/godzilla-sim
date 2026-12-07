@@ -27,15 +27,11 @@ extends CardEffect
 ## Implementation notes: No official EBP05 rulings yet.
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true},
-}
-
-
 func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.END, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var zones: Array[int] = ctx.effect_handler.get_zones_in_rank_range(ctx.owner.player_id, -1, 4)
 	ctx.effect_handler.place_battle_cards_under_strategy(ctx.owner.player_id, zones, ctx.card_data)

@@ -183,7 +183,7 @@ func test_ebp04_052_zone8_gains_2_rage_when_opp_effect_discards_hand_cards() -> 
 	await s2["effect_handler"].check_timing.resolve()
 	assert_int(state2.players[0].rage).is_equal(0)
 
-	# Own turn: TRIGGER_FILTERS gates it off.
+	# Own turn: its declaration gates it off.
 	var card3 := Real.instance("EBP04-052", 2)
 	var state3 := States.make_state({"p0": {"zone_cards": {7: card3}}})
 	var s3 := _session(state3)
@@ -631,7 +631,7 @@ func test_ebp04_072_silent_outside_zone_5_or_for_hand_plays() -> void:
 	await handler.check_timing.resolve()
 	assert_int(input.count_calls("search_cards")).is_equal(0)
 
-	# Played from hand (not deck): TRIGGER_FILTERS gates it off.
+	# Played from hand (not deck): its declaration gates it off.
 	var card2 := Real.instance("EBP04-072", 1)
 	var state2 := States.make_state({
 		"current_player_id": 1,

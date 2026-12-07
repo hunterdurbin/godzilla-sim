@@ -13,11 +13,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_opponent_rage_changed": {"direction": "increase"},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["boosts_cp", "column_dependent_monster"]
 
@@ -32,6 +27,7 @@ func get_counter_power_modifier(ctx: EffectContext) -> int:
 	return 0
 
 
+const ON_OPPONENT_RAGE_CHANGED_ABILITIES := [{"direction": "increase"}]
 func on_opponent_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
 	var zone_idx := find_zone_of_card(ctx)
 	if zone_idx < 0:

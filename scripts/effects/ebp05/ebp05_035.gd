@@ -16,10 +16,6 @@ extends CardEffect
 ## Implementation notes: No official EBP05 rulings yet.
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
-}
-
 const FREEZING_MASER := "Operation Freezing Maser!"
 
 
@@ -52,6 +48,7 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.effect_handler.place_card_under_zone(ctx.owner, maser, zone_idx)
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var zone_idx := find_zone_of_card(ctx)
 	if zone_idx < 0 or ctx.effect_handler.get_cards_under_top(ctx.owner, zone_idx).is_empty():

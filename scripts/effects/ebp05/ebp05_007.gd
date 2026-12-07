@@ -11,17 +11,18 @@ extends CardEffect
 ##   advance — one zone at a time, so 1→4 triggers in zones 2 and 4.
 ## Rules: None
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet. on_monster_advance
-##   is collected without TRIGGER_FILTERS, so <Your Turn> is checked in the
-##   body.
+## Implementation notes: No official EBP05 rulings yet. <Your Turn> is the
+##   "own_turn" key in ON_MONSTER_ADVANCE_ABILITIES (checked when the ability
+##   triggers); the even-zone test stays in the body.
 
 
 func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
 
+const ON_MONSTER_ADVANCE_ABILITIES := [{"own_turn": true}]
 func on_monster_advance(ctx: EffectContext, _from_zone: int, to_zone: int) -> void:
-	if not ctx.is_own_turn() or to_zone % 2 != 0 or to_zone > 8:
+	if to_zone % 2 != 0 or to_zone > 8:
 		return
 	ctx.effect_handler.draw_cards(ctx.owner.player_id, 2)
 	await ctx.effect_handler.discard_hand_to(ctx.owner.player_id, maxi(0, ctx.owner.hand.size() - 2))

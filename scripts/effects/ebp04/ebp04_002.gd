@@ -12,11 +12,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_opponent_zone_card_destroyed": {"column": "monster"},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["disrupts_hand", "column_dependent_monster_self"]
 
@@ -25,6 +20,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const ON_OPPONENT_ZONE_CARD_DESTROYED_ABILITIES := [{"column": "monster"}]
 func on_opponent_zone_card_destroyed(ctx: EffectContext, _destroyed_card: Dictionary, _zone_idx: int) -> void:
 	var has_rank1_strategy := false
 	for sz in ctx.owner.strategy_zones:

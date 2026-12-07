@@ -12,11 +12,6 @@ extends CardEffect
 # Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_enter": {"awakening": 4},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "weakens_opponent"]
 
@@ -28,6 +23,7 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effec
 		return c.get("name", "") == "Star Falcon")
 
 
+const ON_ENTER_ABILITIES := [{"awakening": 4}]
 func on_enter(ctx: EffectContext) -> void:
 	# Check for Star Falcon in zones
 	var has_star_falcon := ctx.owner.has_card_in_zones_matching(func(c: Dictionary) -> bool:

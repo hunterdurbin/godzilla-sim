@@ -827,7 +827,10 @@ func test_ebp02_035_recycles_opponent_discard_and_plays_two_tentacles() -> void:
 	assert_str(CardUtils.base_id(p0.get_zone_top_card(1))).is_equal("EBP02-T02")
 	assert_str(CardUtils.base_id(p0.get_zone_top_card(3))).is_equal("EBP02-T02")
 	# Rule 5.11.1.3: the second token must go to a different adjacent zone.
-	assert_array(input.calls[1]["valid"]).contains_exactly([3, 7])
+	# (The two <Enter> abilities are separate entries: the first call is the
+	# player's order choice, so the zone prompts are the select_zone calls.)
+	var zone_calls := input.calls.filter(func(c: Dictionary) -> bool: return c["kind"] == "select_zone")
+	assert_array(zone_calls[1]["valid"]).contains_exactly([3, 7])
 
 
 func test_ebp02_035_one_biollante_skips_recycle_and_skip_stops_tokens() -> void:

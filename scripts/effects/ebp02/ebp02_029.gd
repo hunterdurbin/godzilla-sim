@@ -38,11 +38,6 @@ extends CardEffect
 ##   counter views before the counter phase.
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["boosts_cp"]
 
@@ -51,6 +46,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# Rule 5.19.1: the counter power to double is read now, at resolution.
 	ctx.effect_handler.double_counter_power_for_turn(ctx.opponent.player_id,

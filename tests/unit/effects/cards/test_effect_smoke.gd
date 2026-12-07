@@ -3,12 +3,12 @@ extends GdUnitTestSuite
 ## Tier A smoke + consistency suite covering EVERY per-card effect script.
 ##
 ## Consistency checks: every script loads as a CardEffect, trigger_map.gd is
-## current, TRIGGER_FILTERS only reference mapped methods, and the generator's
+## current, every <METHOD>_ABILITIES declaration validates, and the generator's
 ## METHODS list covers all CardEffect virtuals.
 ##
 ## Crash sweep: each card is placed on a populated board and every trigger its
 ## script declares is fired through the real EffectHandler dispatch (registry →
-## trigger_map → TRIGGER_FILTERS → standby), with PlayerInput defaults answering
+## trigger_map → TriggerGate → standby), with PlayerInput defaults answering
 ## prompts. A scripted-error crash aborts the awaited coroutine, so the test
 ## hangs and fails on timeout — the per-card print identifies the culprit.
 
@@ -33,9 +33,9 @@ const METHODS_EXEMPT_NAMES := [
 	# Resolution-time gate on on_leave_play / on_zone_changed standby entries —
 	# bound by the dispatcher only after has_trigger() passed.
 	"area_change_still_applies",
-	# Collection-time gate — direct-called by the dispatcher on effects that
-	# already passed has_trigger(on_phase_start), never has_trigger()-gated.
-	"phase_start_applies",
+	# Trigger-time gate — direct-called by TriggerGate on every ability it
+	# matches, never has_trigger()-gated.
+	"ability_applies",
 ]
 
 
@@ -89,17 +89,17 @@ func test_trigger_map_is_current() -> void:
 			.contains_exactly_in_any_order(actual)
 
 
-func test_trigger_filters_reference_mapped_methods() -> void:
-	## A TRIGGER_FILTERS key for a method the script doesn't override (per the
-	## trigger map) is dead config — the dispatcher never reads it.
-	for path in _effect_script_paths():
-		var script: GDScript = load(path)
-		var filters: Dictionary = script.get_script_constant_map().get("TRIGGER_FILTERS", {})
-		var mapped: Array = TriggerMap.TRIGGERS.get(path, [])
-		for method_name in filters:
-			assert_bool(method_name in mapped) \
-				.override_failure_message("%s: TRIGGER_FILTERS[\"%s\"] but the trigger map has no such override. %s" % [path, method_name, REGENERATE_HINT]) \
-				.is_true()
+func test_ability_declarations_validate() -> void:
+	## Every script's <METHOD>_ABILITIES declarations pass TriggerGate.validate
+	## (as the registry checks on cache): among others, a declaration for a
+	## method the script doesn't override (per the trigger map) is dead
+	## config — the gate never reads it.
+	# Every set dir, not only SETS (the crash sweep's list).
+	for path in _all_effect_script_paths():
+		var errors := EffectRegistry.validate_declarations(path, EffectRegistry.declared_abilities(load(path)))
+		assert_array(errors) \
+			.override_failure_message("%s: %s. %s" % [path, errors, REGENERATE_HINT]) \
+			.is_empty()
 
 
 func test_generator_methods_list_covers_card_effect_virtuals() -> void:
@@ -420,6 +420,17 @@ func _find_zone_of(player: PlayerState, card: Dictionary) -> int:
 
 
 # --- Helpers for consistency checks ---
+
+
+func _all_effect_script_paths() -> Array[String]:
+	## Every per-card script, in every set dir under scripts/effects/.
+	var paths: Array[String] = []
+	var root := "res://scripts/effects"
+	for set_dir in DirAccess.get_directories_at(root):
+		for file in DirAccess.get_files_at(root.path_join(set_dir)):
+			if file.ends_with(".gd"):
+				paths.append(root.path_join(set_dir).path_join(file))
+	return paths
 
 
 func _effect_script_paths() -> Array[String]:

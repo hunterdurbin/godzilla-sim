@@ -13,16 +13,11 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_discard_from_hand": {"caused_by_opponent": true},
-	"on_hand_card_discarded": {"own_turn": false},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard", "boosts_threat"]
 
 
+const ON_DISCARD_FROM_HAND_ABILITIES := [{"caused_by_opponent": true}]
 func on_discard_from_hand(ctx: EffectContext) -> void:
 	# Opponent's monster must be in zones 4-8
 	if ctx.opponent.monster_zone < 4:
@@ -32,6 +27,7 @@ func on_discard_from_hand(ctx: EffectContext) -> void:
 		tr("STR_EFF_PLACE_DISCARD_FMT") % ctx.card_data.get("name", "card"))
 
 
+const ON_HAND_CARD_DISCARDED_ABILITIES := [{"own_turn": false}]
 func on_hand_card_discarded(ctx: EffectContext, _discarded_card: Dictionary) -> void:
 	# Rage +2 when ANY hand card discarded by opponent + this is in area 8
 	var my_zone: int = find_zone_of_card(ctx)

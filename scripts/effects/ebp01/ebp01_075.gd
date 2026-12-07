@@ -19,11 +19,6 @@ extends CardEffect
 const HAND_CP_PREVIEW := true
 
 
-const TRIGGER_FILTERS = {
-	"can_be_destroyed": {"caused_by_opponent": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["boosts_cp", "weakens_opponent"]
 
@@ -42,6 +37,7 @@ func get_play_rank_modifier_for_card(ctx: EffectContext, target_card: Dictionary
 	return 0
 
 
+const CAN_BE_DESTROYED_ABILITIES := [{"caused_by_opponent": true}]
 func can_be_destroyed(ctx: EffectContext) -> bool:
 	# If monster has 3+ rage and this card is in zones 1-5, cannot be destroyed by opponent
 	if ctx.owner.rage >= 3:

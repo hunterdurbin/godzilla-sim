@@ -15,12 +15,6 @@ extends CardEffect
 ## direction filter (old > new) plus the new == 0 check in the body.
 
 
-const TRIGGER_FILTERS = {
-	"on_hand_card_discarded": {"card_type": "battle"},
-	"on_opponent_rage_changed": {"direction": "decrease", "own_turn": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "boosts_threat"]
 
@@ -29,10 +23,12 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const ON_HAND_CARD_DISCARDED_ABILITIES := [{"card_type": "battle"}]
 func on_hand_card_discarded(ctx: EffectContext, _discarded_card: Dictionary) -> void:
 	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
 
 
+const ON_OPPONENT_RAGE_CHANGED_ABILITIES := [{"direction": "decrease", "own_turn": true}]
 func on_opponent_rage_changed(ctx: EffectContext, _old_rage: int, new_rage: int) -> void:
 	if new_rage != 0:
 		return

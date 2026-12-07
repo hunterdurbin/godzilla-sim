@@ -3,8 +3,8 @@ extends GdUnitTestSuite
 ## Tier B cluster: cards with phase-gated (and related play-event) triggers,
 ## driven through the real dispatch seams (effect_handler.dispatcher.trigger_phase_start /
 ## trigger_battle_card_played / trigger_when_invading / trigger_enter →
-## registry → trigger_map → TRIGGER_FILTERS → standby resolution).
-## Every TRIGGER_FILTERS-gated card here is also covered by the generic
+## registry → trigger_map → TriggerGate → standby resolution).
+## Every declaration-gated card here is also covered by the generic
 ## wrong-phase / wrong-turn gating test at the bottom.
 ## See classification.md for cluster membership.
 
@@ -365,5 +365,5 @@ func test_phase_trigger_gating_blocks_wrong_phase_or_turn(card_id: String, zone_
 		.override_failure_message("%s: trigger fired in phase %d with current player %d" % [card_id, phase, current_pid]) \
 		.is_equal(snapshot_before)
 	assert_array(input.calls) \
-		.override_failure_message("%s: prompts issued despite TRIGGER_FILTERS gating" % card_id) \
+		.override_failure_message("%s: prompts issued despite declaration gating" % card_id) \
 		.is_empty()

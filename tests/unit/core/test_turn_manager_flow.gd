@@ -208,7 +208,7 @@ func test_end_phase_end_ability_resolves_before_the_turn_ends() -> void:
 	var effect := EndOfTurnRecorder.new()
 	effect.state = state
 	tm.effect_handler.registry.register_for_test("test://end_of_turn_recorder", effect,
-			["on_phase_end"], {"on_phase_end": {"phase": CardEnums.GamePhase.END, "own_turn": true}})
+			["on_phase_end"], {"on_phase_end": [{"phase": CardEnums.GamePhase.END, "own_turn": true}]})
 	tm.start_game(0)
 
 	await tm.submit_action(CardEnums.ActionType.PASS)

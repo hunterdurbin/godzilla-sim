@@ -156,7 +156,7 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 		destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
 
 	if source == Source.EVOLUTION:
-		_announce_evolution(player, card, zone_idx)
+		_announce_evolution(player, card, zone_idx, by_effect)
 	player.push_zone_card(zone_idx, card)
 	if not by_effect and events != null:
 		events.battle_card_played.emit(player_id, card, zone_idx)
@@ -344,22 +344,30 @@ func _fires_played(card: Dictionary, source: Source) -> bool:
 	return false
 
 
-func _announce_evolution(player: PlayerState, card: Dictionary, zone_idx: int) -> void:
+func _announce_evolution(player: PlayerState, card: Dictionary, zone_idx: int, by_effect: bool) -> void:
 	## Evolve's log line and card_evolved signal, before the new card lands
 	## on top. The early through-evolution mark (re-stamped with the <Enter>
 	## entry) keeps the flag on the dict for the board's zone sync.
 	var under := player.get_zone_top_card(zone_idx)
 	h.log_message.emit(GameLog.evolution(player.player_id, zone_idx, under.get("evolution_rank", -1),
-			under.get("id", ""), card.get("id", ""), has_trigger(card, "on_enter", player.player_id)))
+			under.get("id", ""), card.get("id", ""), _enter_triggers(player.player_id, card, by_effect)))
 	h.card_evolved.emit(player.player_id, card, zone_idx)
 	card["played_through_evolution"] = true
+
+
+func _enter_triggers(player_id: int, card: Dictionary, by_effect: bool) -> bool:
+	## Whether the entering card's <Enter> ability triggers, for its log line.
+	## `player_id` names its master: an Evolve card is announced before it
+	## lands, so no area holds it yet.
+	var ev := _live_event("on_enter").for_master(player_id).from_effect(by_effect)
+	return queries.ability_triggers(card, ev)
 
 
 func _log_entry(player_id: int, card: Dictionary, zone_idx: int, source: Source, by_effect: bool) -> void:
 	## The play's log line, before its triggered abilities (causal order).
 	if not by_effect:
 		h.log_message.emit(GameLog.played_battle(player_id, card.get("id", ""), zone_idx,
-				has_trigger(card, "on_enter")))
+				_enter_triggers(player_id, card, false)))
 	elif source == Source.HAND or source == Source.UNDER_STRATEGY:
 		var active := check_timing.active_card
 		var source_id: String = active.get("id", "") if not active.is_empty() else ""

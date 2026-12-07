@@ -550,7 +550,7 @@ func test_efc01_005_discards_hand_at_own_counter_phase_only() -> void:
 	state.players[0].strategy_zones[0] = card
 	var s := _session(state)
 
-	# Wrong phase: nothing happens (TRIGGER_FILTERS gates it off).
+	# Wrong phase: nothing happens (its declaration gates it off).
 	state.current_phase = CardEnums.GamePhase.MAIN
 	s["effect_handler"].dispatcher.trigger_phase_start(CardEnums.GamePhase.MAIN)
 	await s["effect_handler"].check_timing.resolve()

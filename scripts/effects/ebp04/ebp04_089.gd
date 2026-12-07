@@ -23,11 +23,6 @@ extends CardEffect
 ##   markers; the second sees an empty bucket — so the resource is never
 ##   double-counted.
 
-const TRIGGER_FILTERS = {
-	"on_rage_changed": {"own_turn": true, "direction": "decrease"},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["win_condition"]
 
@@ -45,8 +40,9 @@ func _find_own_strategy_zone(ctx: EffectContext) -> int:
 	return -1
 
 
+const ON_RAGE_CHANGED_ABILITIES := [{"own_turn": true, "direction": "decrease"}]
 func on_rage_changed(ctx: EffectContext, old_rage: int, new_rage: int) -> void:
-	# Turn ownership and rage-direction guards live in TRIGGER_FILTERS — by the
+	# Turn ownership and rage-direction guards live in the declaration above — by the
 	# time we get here, it's the controller's turn and rage is decreasing.
 	var delta := old_rage - new_rage
 	var strategy_idx := _find_own_strategy_zone(ctx)

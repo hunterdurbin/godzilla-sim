@@ -24,11 +24,6 @@ extends CardEffect
 ##   opponent's.
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "boosts_threat", "wants_empty_hand"]
 
@@ -41,6 +36,7 @@ func get_rage_floor(ctx: EffectContext) -> int:
 	return 3 if ctx.is_opponent_turn() and ctx.is_dominate() else 0
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if not ctx.owner.hand.is_empty():
 		return

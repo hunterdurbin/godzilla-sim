@@ -14,11 +14,6 @@ extends CardEffect
 ## Implementation notes: Uses caused_by_opponent filter + play_from_discard_or_skip
 
 
-const TRIGGER_FILTERS = {
-	"on_discard_from_hand": {"caused_by_opponent": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard", "boosts_cp", "zone_dependent"]
 
@@ -33,6 +28,7 @@ func get_counter_power_modifier(ctx: EffectContext) -> int:
 	return 0
 
 
+const ON_DISCARD_FROM_HAND_ABILITIES := [{"caused_by_opponent": true}]
 func on_discard_from_hand(ctx: EffectContext) -> void:
 	# Opponent's monster must be in zones 4-8
 	if ctx.opponent.monster_zone < 4:

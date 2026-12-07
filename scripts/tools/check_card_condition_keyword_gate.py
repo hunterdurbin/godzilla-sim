@@ -5,18 +5,17 @@
 abilities that make their ability active only while a condition on the
 invading monsters' zones holds. On an automatic ability that decides whether
 the ability triggers (10.3.3, 10.6.2); once in standby it resolves even if the
-condition stops holding (10.6.7). The card declares the keyword in
-TRIGGER_FILTERS on the ability's method -- `"dominate": true`,
-`"awakening": N` (or `{"own_turn": N, "opponent_turn": M}` when one method
-carries two <Awakening> abilities that differ by turn) -- and
-EffectModule.has_trigger checks it when the trigger condition occurs (ADR 0004;
+condition stops holding (10.6.7). The card declares the keyword on the
+ability's entry in its method's `<METHOD>_ABILITIES` const --
+`"dominate": true`, `"awakening": N` (two abilities on one method that
+differ by threshold are two entries, EBP03-002) -- and TriggerGate checks it when the trigger condition occurs (ADR 0004, ADR 0006;
 hunterdurbin/godzilla-sim-issue-tracker#76 and
 hunterdurbin/godzilla-sim-issue-tracker#81).
 
 Reads every card in scripts/cards/sets/card_set_*.gd and flags, per keyword:
   - a per-card script (scripts/effects/<set>/*.gd) calling the keyword's
     query (`is_dominate(`, `is_awakening(`) inside an automatic-ability
-    method (`func on_*`, `phase_start_applies`,
+    method (`func on_*`, `ability_applies`,
     `can_play_from_discard_on_monster_played`): a re-check of a gate the engine
     already applied.
     For <Awakening> only in the scripts of cards with an automatic
@@ -31,13 +30,14 @@ Reads every card in scripts/cards/sets/card_set_*.gd and flags, per keyword:
     automatic ability uses;
   - for <Awakening>, a script whose declared thresholds differ from the N of
     its card's automatic <Awakening N> abilities;
-  - a TRIGGER_FILTERS entry declaring a keyword on a key has_trigger is not
-    asked with for an automatic ability (an `on_*` trigger or
-    can_play_from_discard_on_monster_played). EffectModule._condition_keywords_pass reads the
-    live turn, which only the per-turn "awakening" value uses; the one module
-    that evaluates in a counter view (EffectQueries.in_counter_view) asks
-    has_trigger of continuous-ability virtuals only, so a keyword there
-    would be read in the wrong turn (hunterdurbin/godzilla-sim-issue-tracker#96).
+  - a `<METHOD>_ABILITIES` const declaring a keyword for a method that is
+    not an automatic ability's (an `on_*` trigger or
+    can_play_from_discard_on_monster_played): the rules put the keywords on
+    automatic abilities only, and TriggerGate reads them for automatic
+    methods only (TriggerEvent.SUPPORTED_KEYS; ADR 0006,
+    hunterdurbin/godzilla-sim-issue-tracker#96). TriggerGate.validate
+    rejects it too (check_ability_declarations.py); this check also runs
+    without Godot.
 Continuous abilities (modifiers, play-rank reductions, bot hooks) keep
 reading `ctx.is_dominate()` / `is_awakening(N)` in their own virtuals and are
 not flagged. Not covered: a helper called from an `on_*` method reading the
@@ -54,7 +54,7 @@ import sys
 
 from gd_ratchet import SETS_DIR, card_scripts, cards_in, line_owners, read_lines, strip_comment
 
-AUTOMATIC_FUNC_RE = re.compile(r"^(on_\w+|phase_start_applies|can_play_from_discard_on_monster_played)$")
+AUTOMATIC_FUNC_RE = re.compile(r"^(on_\w+|ability_applies|can_play_from_discard_on_monster_played)$")
 TRIGGER_TAGS = ("<Enter>", "<When Invading>", "<When invading>", "<Crush>", "<Revenge>")
 TRIGGER_WORDS_RE = re.compile(r"(At the (beginning|end) of|When|Whenever|Each time)\b")
 # "When ... would ..." is a replacement effect (10.2.1.3), not an automatic ability.
@@ -79,35 +79,31 @@ class Keyword:
 DOMINATE = Keyword("dominate", r"<Dominate>", "is_dominate", '"dominate": true')
 AWAKENING = Keyword("awakening", r"<Awakening ?(\d+)>", "is_awakening", '"awakening": N', scoped=True)
 KEYWORDS = (DOMINATE, AWAKENING)
-AWAKENING_DECLARED_RE = re.compile(r'"awakening"\s*:\s*(\{[^}]*\}|\d+)')
-# The TRIGGER_FILTERS keys EffectModule.has_trigger is asked with for an
-# automatic ability (phase_start_applies is called directly, never gated).
-GATED_KEY_RE = re.compile(r"^(on_\w+|can_play_from_discard_on_monster_played)$")
-# One TRIGGER_FILTERS entry: "method": {...}, one level of nesting inside.
-FILTER_ENTRY_RE = re.compile(r'"(\w+)"\s*:\s*\{((?:[^{}]|\{[^{}]*\})*)\}')
+AWAKENING_DECLARED_RE = re.compile(r'"awakening"\s*:\s*(\d+)')
+# The methods whose declarations TriggerGate reads as an automatic ability's
+# (ability_applies is called directly, never gated).
+GATED_METHOD_RE = re.compile(r"^(on_\w+|can_play_from_discard_on_monster_played)$")
+# A declaration const: `const <METHOD>_ABILITIES := [`.
+DECLARATION_RE = re.compile(r"^const ([A-Z0-9_]+)_ABILITIES\b")
 
 
 def misplaced_declarations(path, lines):
-    """TRIGGER_FILTERS entries declaring a condition keyword on a key that
-    has_trigger is not asked with for an automatic ability."""
+    """`<METHOD>_ABILITIES` consts declaring a condition keyword for a method
+    that is not an automatic ability's."""
     code = [strip_comment(line) for line in lines]
     for start, line in enumerate(code):
-        if not line.startswith("const TRIGGER_FILTERS"):
+        m = DECLARATION_RE.match(line)
+        if not m or GATED_METHOD_RE.match(m.group(1).lower()):
             continue
-        # The dict runs to the brace that closes the one after "=".
+        # The list runs to the bracket that closes the one after "=".
         depth, end = 0, start
         for end in range(start, len(code)):
-            depth += code[end].count("{") - code[end].count("}")
-            if depth <= 0 and "{" in "".join(code[start:end + 1]):
+            depth += code[end].count("[") - code[end].count("]")
+            if depth <= 0 and "[" in "".join(code[start:end + 1]):
                 break
         for i in range(start, end + 1):
-            text = code[i].split("=", 1)[1] if i == start else code[i]
-            if i == start:
-                text = text.strip()[1:]  # the outer brace
-            for m in FILTER_ENTRY_RE.finditer(text):
-                if any(kw.declares_re.search(m.group(2)) for kw in KEYWORDS) \
-                        and not GATED_KEY_RE.match(m.group(1)):
-                    yield "%s:%d  %s" % (path, i + 1, lines[i].strip())
+            if any(kw.declares_re.search(code[i]) for kw in KEYWORDS):
+                yield "%s:%d  %s" % (path, i + 1, lines[i].strip())
 
 
 def resolution_checks(keyword, path, lines):
@@ -141,11 +137,11 @@ def automatic_abilities(keyword, description):
 
 
 def declared_thresholds(lines):
-    """The <Awakening> thresholds a script's TRIGGER_FILTERS declare."""
+    """The <Awakening> thresholds a script's declarations name."""
     found = set()
     for line in lines:
         for m in AWAKENING_DECLARED_RE.finditer(line):
-            found.update(int(n) for n in re.findall(r"\d+", m.group(1)))
+            found.add(int(m.group(1)))
     return found
 
 
@@ -162,7 +158,7 @@ def gate_violations(keyword, cards, declares, thresholds=None):
             continue
         gated.setdefault(script, set()).update(numbers)
         if script in declares and not declares[script]:
-            found.append("%s (%s): automatic <%s> ability, but no TRIGGER_FILTERS %s"
+            found.append("%s (%s): automatic <%s> ability, but no <METHOD>_ABILITIES %s"
                          % (card_id, script, keyword.key.capitalize(), keyword.example))
     for script, declared in sorted(declares.items()):
         if declared and script not in gated:
@@ -181,7 +177,7 @@ def self_test():
     cases = {
         (DOMINATE, "func on_phase_start(ctx, _p) -> void:\n\tif not ctx.is_dominate():\n\t\treturn"): True,
         (DOMINATE, "func on_enter(ctx) -> void:\n\tif ctx.is_dominate():\n\t\tawait ctx.mill(3)"): True,
-        (DOMINATE, "func phase_start_applies(ctx, _p) -> bool:\n\treturn ctx.is_dominate()"): True,
+        (DOMINATE, "func ability_applies(ctx, _e, _a) -> bool:\n\treturn ctx.is_dominate()"): True,
         (DOMINATE, "func get_counter_power_modifier(ctx) -> int:\n\treturn 3000 if ctx.is_dominate() else 0"): False,
         (DOMINATE, "func bot_can_fulfill_on_enter(o, p) -> bool:\n\treturn o.monster_zone >= p.monster_zone"): False,
         (DOMINATE, "func on_enter(ctx) -> void:\n\tawait ctx.mill(3)\n\nfunc get_x(ctx) -> int:\n\treturn int(ctx.is_dominate())"): False,
@@ -218,8 +214,9 @@ def self_test():
         (AWAKENING, "<Your Turn> <Awakening4> When your monster card is played, play this."): {4},
     }
     bad += [t for (kw, t), expect in texts.items() if automatic_abilities(kw, t) != expect]
-    if declared_thresholds(['\t"on_x": {"phase": 3, "awakening": {"own_turn": 8, "opponent_turn": 4}},']) != {4, 8}:
-        bad.append("declared_thresholds: dict form")
+    if declared_thresholds(['\t{"phase": 3, "own_turn": false, "awakening": 4},',
+                            '\t{"phase": 3, "own_turn": true, "awakening": 8},']) != {4, 8}:
+        bad.append("declared_thresholds: two entries")
     cards = [("A-1", "s/a.gd", "<Dominate> <Enter> Mill 3."),
              ("A-2", "s/b.gd", "<Dominate> This card gains +3000 counter power."),
              ("A-3", "s/c.gd", "<Dominate> When X, do Y.")]
@@ -233,23 +230,23 @@ def self_test():
                           {"s/a.gd": {6}, "s/b.gd": {6}})
     if len(got) != 2 or "B-3" not in got[0] or "s/b.gd" not in got[1]:
         bad.append("gate_violations awakening: %r" % got)
-    filters = ["const TRIGGER_FILTERS = {",
-               '\t"on_phase_start": {"phase": 3, "awakening": {"own_turn": 8, "opponent_turn": 4}},',
-               '\t"get_counter_power_modifier": {"dominate": true},',
-               '\t"can_monster_advance": {"own_turn": true},',
-               '\t"can_play_from_discard_on_monster_played": {"awakening": 4},',
-               '\t"phase_start_applies": {"dominate": true},',
-               '\t"get_threat_level_modifier": {"dominate": true},  # Dominate {threat}',
-               "}",
-               'const OTHER = {',
-               '\t"get_x": {"dominate": true},',
-               "}",
-               'const TRIGGER_FILTERS = {"get_y": {"awakening": 4}, "on_enter": {"awakening": 6}}',
-               'const MORE = {',
-               '\t"get_z": {"dominate": true},',
-               "}"]
-    got = [g.split("  ", 1)[0] for g in misplaced_declarations(p, filters)]
-    if got != [p + ":3", p + ":6", p + ":7", p + ":12"]:
+    decls = ["const ON_PHASE_START_ABILITIES := [",
+             '\t{"phase": 3, "own_turn": false, "awakening": 4},',
+             "]",
+             'const GET_COUNTER_POWER_MODIFIER_ABILITIES := [{"dominate": true}]',
+             'const CAN_MONSTER_ADVANCE_ABILITIES := [{"own_turn": true}]',
+             'const CAN_PLAY_FROM_DISCARD_ON_MONSTER_PLAYED_ABILITIES := [{"awakening": 4}]',
+             'const ABILITY_APPLIES_ABILITIES := [{"dominate": true}]',
+             "const GET_THREAT_LEVEL_MODIFIER_ABILITIES := [",
+             '\t{"own_turn": true},',
+             '\t{"dominate": true},  # Dominate {threat}',
+             "]",
+             'const OTHER := [{"dominate": true}]',
+             'const ON_ENTER_ABILITIES := [{"awakening": 6}]',
+             '# const GET_Y_ABILITIES := [{"awakening": 4}]',
+             'const GET_Z_ABILITIES := [{"awakening": 4}]']
+    got = [g.split("  ", 1)[0] for g in misplaced_declarations(p, decls)]
+    if got != [p + ":4", p + ":7", p + ":10", p + ":15"]:
         bad.append("misplaced_declarations: %r" % got)
     for b in bad:
         print("SELF-TEST mismatch: %s" % (b,))
@@ -286,8 +283,8 @@ def main():
     for v in found:
         print(v)
     if found:
-        print("\nAn automatic <Dominate> / <Awakening N> ability declares TRIGGER_FILTERS"
-              ' "dominate": true / "awakening": N on its method; EffectModule.has_trigger'
+        print("\nAn automatic <Dominate> / <Awakening N> ability declares"
+              ' "dominate": true / "awakening": N in its method\'s <METHOD>_ABILITIES; TriggerGate'
               " checks it when the ability triggers, and the script does not re-check"
               " is_dominate() / is_awakening() (12.10.1, 12.4.2, 10.6.7; ADR 0004,"
               " hunterdurbin/godzilla-sim-issue-tracker#76,"

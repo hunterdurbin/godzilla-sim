@@ -90,6 +90,16 @@ func note_effect_resolving(player_id: int, card_data: Dictionary) -> void:
 		h.events.effect_resolving.emit(player_id, card_data)
 
 
+## "Can only activate once per turn": record that `player_id`'s ability
+## `once_per_turn_key` (TriggerMatch / StandbyEntry; "" = not such an
+## ability) activates now. Playing a standby entry is the activation; so is
+## an ability the engine resolves on the spot (Rage reset, a destroyed card's
+## own on_destroy), so those paths call it too.
+func note_ability_activated(player_id: int, once_per_turn_key: String) -> void:
+	if not once_per_turn_key.is_empty():
+		game_state.players[player_id].note_ability_activated(once_per_turn_key, game_state.turn_number)
+
+
 ## Announce that card_data's passive effect was applied and changed an
 ## outcome (GameEvents.passive_applied; `kind` is a GameEvents.PASSIVE_*
 ## constant). Call where the engine ACTS on the passive — a refused move, a
@@ -362,9 +372,7 @@ func _run_pass() -> void:
 		_publish_stack()
 
 		# "Can only activate once per turn": playing it is the activation.
-		if not entry.once_per_turn_key.is_empty():
-			game_state.players[entry.player_id].note_ability_activated(
-					entry.once_per_turn_key, game_state.turn_number)
+		note_ability_activated(entry.player_id, entry.once_per_turn_key)
 		await run_effect(entry.player_id, entry.card, entry.callback)
 
 		_stack_active = null
@@ -475,7 +483,7 @@ func _choose_entry(player_id: int, pool: Array) -> StandbyEntry:
 	for i in indices:
 		var e: StandbyEntry = pool[i]
 		var ref := card_location_ref(game_state, e.player_id, e.card)
-		options.append(ref["label"])
+		options.append(_entry_label(e, ref["label"], pool))
 		option_card_ids.append(CardUtils.base_id(e.card))
 		source_refs.append(ref)
 	h.choice_source_refs = source_refs
@@ -483,6 +491,17 @@ func _choose_entry(player_id: int, pool: Array) -> StandbyEntry:
 	if chosen < 0 or chosen >= indices.size():
 		chosen = 0
 	return pool.pop_at(indices[chosen])
+
+
+func _entry_label(entry: StandbyEntry, label: String, pool: Array) -> String:
+	## `label` plus an ability marker when `pool` holds another entry of the
+	## same card instance (a card with several printed abilities triggering
+	## at once), so the player can tell them apart.
+	for other: StandbyEntry in pool:
+		if other != entry and other.card.get("id", "") == entry.card.get("id", "") \
+				and other.player_id == entry.player_id:
+			return tr("STR_EFF_ABILITY_LABEL_FMT") % [label, entry.ability + 1]
+	return label
 
 
 func _merge_pending(pool: Array) -> void:
@@ -519,10 +538,13 @@ func _publish_stack() -> void:
 
 func _stack_row(entry: StandbyEntry, status: String) -> Dictionary:
 	var loc := card_location_ref(game_state, entry.player_id, entry.card)
+	var all: Array = _stack_pool + _pending
+	if _stack_active != null:
+		all.append(_stack_active)
 	return {
 		"player_id": entry.player_id,
 		"base_id": loc["base_id"],
-		"label": loc["label"],
+		"label": _entry_label(entry, loc["label"], all),
 		"status": status,
 		"location": loc,
 	}

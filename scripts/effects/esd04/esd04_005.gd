@@ -13,14 +13,10 @@ extends CardEffect
 ## Rules: 10.4.3 — revenge triggers from the swept cards resolve after the
 ##   whole batch is destroyed (destroy_zones defers them).
 ## Interactions: None
-## Implementation notes: No phase_start_applies gate — this is an ordinary
+## Implementation notes: No ability_applies gate — this is an ordinary
 ##   board-state condition (see scripts/effects/README.md).
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false},
-}
-
-
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if ctx.owner.has_any_strategy_in_play():
 		return

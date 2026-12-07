@@ -14,11 +14,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"protects_card_from_destruction": {"caused_by_opponent": true},
-}
-
-
 func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
@@ -31,6 +26,7 @@ func get_play_rank_modifier_for_card(ctx: EffectContext, target_card: Dictionary
 	return -2 if ctx.opponent.has_any_strategy_in_play() else 0
 
 
+const PROTECTS_CARD_FROM_DESTRUCTION_ABILITIES := [{"caused_by_opponent": true}]
 func protects_card_from_destruction(ctx: EffectContext, card_data: Dictionary, zone_idx: int) -> bool:
 	# Protect rank 5 or lower battle cards in zones 1-5 (indices 0-4)
 	if zone_idx > 4:

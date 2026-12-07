@@ -11,14 +11,10 @@ extends CardEffect
 ##   otherwise), not at resolution (12.10.1, 10.6.7).
 ## Rules: None
 ## Interactions: None
-## Implementation notes: <Dominate> = TRIGGER_FILTERS "dominate" (ADR 0004).
+## Implementation notes: <Dominate> = "dominate" in ON_PHASE_START_ABILITIES
+##   (ADR 0004).
 ##   The reveal is the put_card_on_bottom_of_deck log line (names the card
 ##   for both players).
-
-
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true, "dominate": true},
-}
 
 
 func get_bot_tags() -> Array[String]:
@@ -29,6 +25,9 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, _
 	return owner.monster_zone >= opponent.monster_zone and owner.hand.any(CardUtils.is_battle)
 
 
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.END, "own_turn": true, "dominate": true},
+]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var card := await ctx.effect_handler.take_hand_card(
 		ctx.owner.player_id,

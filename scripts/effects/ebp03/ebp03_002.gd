@@ -11,16 +11,12 @@ extends CardEffect
 # Edge cases: None
 # Rules: None
 # Interactions: None
-# Implementation notes: Both abilities are on_phase_start; TRIGGER_FILTERS
-#   "awakening" takes a per-turn threshold for them, checked when the counter
-#   phase begins (12.4.2, 10.6.7; ADR 0004). The bot hint answers for
+# Implementation notes: Both abilities are on_phase_start, declared as two
+#   entries of ON_PHASE_START_ABILITIES, each with its own turn and
+#   <Awakening> threshold, checked when the counter phase begins (12.4.2,
+#   10.6.7; ADR 0004, ADR 0006). The bot hint answers for
 #   either ability (hunterdurbin/godzilla-sim-issue-tracker#96); BotScoring
 #   scores strategy and battle cards only, so no bot reads it today.
-
-
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "awakening": {"own_turn": 8, "opponent_turn": 4}},
-}
 
 
 func get_bot_tags() -> Array[String]:
@@ -39,10 +35,16 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, 
 	return false
 
 
+const ABILITY_AWAKENING_8 := 1
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false, "awakening": 4},
+	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 8},
+]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	# Your turn: the <Awakening8> ability, +2 Rage. Opponent's turn: the
-	# <Awakening4> one, +1. TRIGGER_FILTERS gates each at trigger time.
-	await _try_discard_for_rage(ctx, 2 if ctx.is_own_turn() else 1)
+	# Ability 1 is the <Awakening8> one (your turn, +2 Rage); ability 0 is
+	# the <Opponent's Turn> <Awakening4> one (+1). TriggerGate gates each at
+	# trigger time; only one can match a given counter phase.
+	await _try_discard_for_rage(ctx, 2 if ctx.ability == ABILITY_AWAKENING_8 else 1)
 
 
 func _try_discard_for_rage(ctx: EffectContext, rage_gain: int) -> void:

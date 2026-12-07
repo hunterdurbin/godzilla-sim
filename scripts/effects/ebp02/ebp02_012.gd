@@ -14,11 +14,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.MAIN, "own_turn": true, "awakening": 4},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["zone_dependent"]
 
@@ -49,6 +44,9 @@ func should_intercept_strategy_discard(ctx: EffectContext, discarded_card: Dicti
 	return chosen == 0
 
 
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.MAIN, "own_turn": true, "awakening": 4},
+]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# Need 2+ cards under this card
 	var zone_idx := find_zone_of_card(ctx)

@@ -12,19 +12,13 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_invasion_observed": {"own_turn": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "draws_cards"]
 
 
-func on_invasion_observed(ctx: EffectContext, invading_player_id: int, _from_zone: int, _to_zone: int) -> void:
-	if invading_player_id != ctx.owner.player_id:
-		return
-
+# The owner check lives in "invaded_by_opponent": false.
+const ON_INVASION_OBSERVED_ABILITIES := [{"own_turn": true, "invaded_by_opponent": false}]
+func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zone: int, _to_zone: int) -> void:
 	var my_zone: int = find_zone_of_card(ctx)
 	if my_zone != 7: # Must be zone 8 (index 7)
 		return

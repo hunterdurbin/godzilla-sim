@@ -262,9 +262,10 @@ func _best_battle_play_destroy_zones(valid_zones: Array[int], player: PlayerStat
 	## the opponent's battle cards when a battle card is played there
 	## (CardEffect.get_bot_battle_play_destroys), in valid_zones order; empty
 	## when none destroys anything or column tags are off. Only cards whose
-	## battle-card-played ability is live count (has_trigger: abilities not
-	## lost, condition keywords met). Read from the bot's own main phase,
-	## where a <Your Turn> watcher holds.
+	## battle-card-played ability would trigger count (TriggerGate: abilities
+	## not lost, keys and condition keywords met) for a battle card the bot
+	## plays from its hand in its own main phase, where a <Your Turn> watcher
+	## holds.
 	if not _bot.config.consider_column_tags:
 		return []
 	var handler: EffectHandler = _bot.effect_handler
@@ -273,10 +274,14 @@ func _best_battle_play_destroy_zones(valid_zones: Array[int], player: PlayerStat
 	sources.append_array(player.strategy_zones)
 	for z in range(8):
 		sources.append(player.get_zone_top_card(z))
-	# EffectModule.has_trigger, not the dispatcher's: a planning query must
-	# not note lose-abilities passives (GameEvents.passive_applied).
+	# Through EffectQueries: a planning query must not note lose-abilities
+	# passives (GameEvents.passive_applied). The played card is not known
+	# here: a "played_trait" watcher does not count.
+	var event := TriggerEvent.new("on_battle_card_played").for_master(player.player_id) \
+			.in_turn(player.player_id, CardEnums.GamePhase.MAIN).by_player(player.player_id) \
+			.about({}).from_deck(false)
 	for src in sources:
-		if not src.is_empty() and handler.queries.has_trigger(src, "on_battle_card_played"):
+		if handler.queries.ability_triggers(src, event):
 			effects.append(handler.get_effect(src))
 	var best: Array[int] = []
 	if effects.is_empty():

@@ -12,11 +12,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_enter": {"awakening": 6},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
@@ -25,6 +20,7 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effec
 	return owner.is_awakening(6)
 
 
+const ON_ENTER_ABILITIES := [{"awakening": 6}]
 func on_enter(ctx: EffectContext) -> void:
 	ctx.effect_handler.draw_cards(ctx.owner.player_id, 2)
 	await ctx.effect_handler.discard_hand_to(ctx.owner.player_id, ctx.owner.hand.size() - 2)

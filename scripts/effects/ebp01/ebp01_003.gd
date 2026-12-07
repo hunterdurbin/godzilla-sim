@@ -13,11 +13,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_rage_changed": {"direction": "increase"},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "mill_self"]
 
@@ -26,6 +21,7 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 	return 6
 
 
+const ON_RAGE_CHANGED_ABILITIES := [{"direction": "increase"}]
 func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
 	var card := await ctx.mill_one()
 	if card.is_empty():

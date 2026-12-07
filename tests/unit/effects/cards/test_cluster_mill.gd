@@ -230,7 +230,7 @@ func test_ebp04_021_counter_start_mill_forces_opp_discard_to_4(top_kind: String,
 	assert_int(input.count_calls("choose_hand_discards")).is_equal(1 if expected_opp_hand == 4 else 0)
 
 
-## EBP04-021 TRIGGER_FILTERS gate: own_turn=true — silent on the opponent's
+## EBP04-021 declared gate: own_turn=true — silent on the opponent's
 ## counter phase.
 func test_ebp04_021_does_not_fire_on_opponent_turn() -> void:
 	var card := Real.instance("EBP04-021")

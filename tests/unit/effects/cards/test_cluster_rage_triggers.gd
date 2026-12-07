@@ -4,7 +4,7 @@ extends GdUnitTestSuite
 ## when_invading / enter / hand-discard / counter-success rage bodies the
 ## classification ledger grouped here), driven through the real seams:
 ## effect_handler.gain_rage / reduce_rage do the old/new rage bookkeeping and
-## dispatch trigger_rage_changed → registry → TRIGGER_FILTERS (direction /
+## dispatch trigger_rage_changed → registry → TriggerGate (direction /
 ## own_turn) → standby resolution. Direction and turn gating get explicit
 ## negative coverage. See classification.md for cluster membership.
 
@@ -476,7 +476,7 @@ func test_q381_each_copy_carries_its_own_one_point_step() -> void:
 	var s := States.make_session(state)
 	var effect := SpanRecorder.new()
 	(s["effect_handler"] as EffectHandler).registry.register_for_test("test://span_recorder", effect, ["on_rage_changed"],
-			{"on_rage_changed": {"direction": "increase"}})
+			{"on_rage_changed": [{"direction": "increase"}]})
 
 	s["effect_handler"].gain_rage(0, 2)
 	await s["effect_handler"].check_timing.resolve()
@@ -519,7 +519,7 @@ func test_q381_decrease_watcher_keeps_one_entry_per_decrease() -> void:
 	var s := States.make_session(state)
 	var effect := SpanRecorder.new()
 	(s["effect_handler"] as EffectHandler).registry.register_for_test("test://dec_recorder", effect, ["on_rage_changed"],
-			{"on_rage_changed": {"direction": "decrease"}})
+			{"on_rage_changed": [{"direction": "decrease"}]})
 
 	s["effect_handler"].reduce_rage(0, 2, 1)
 	await s["effect_handler"].check_timing.resolve()

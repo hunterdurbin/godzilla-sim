@@ -15,11 +15,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "destroys_zone"]
 
@@ -50,6 +45,7 @@ func get_opponent_field_rank_modifier(ctx: EffectContext) -> int:
 	return -3
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# Place exactly 3 monster cards from discard under this card (or skip entirely)
 	var monsters: Array[Dictionary] = []
