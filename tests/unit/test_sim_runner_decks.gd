@@ -72,9 +72,10 @@ func test_resolve_decks_names_an_empty_deck_spec() -> void:
 
 
 func test_the_default_decks_are_committed_files() -> void:
-	# #102: the defaults must not depend on the user's decklists, or a sim on
-	# a fresh machine goes FATAL before any game.
+	# The defaults must not depend on the user's decklists, or a sim on a
+	# fresh machine goes FATAL before any game
+	# (hunterdurbin/godzilla-sim-issue-tracker#102).
 	var runner: Node = auto_free(RunnerScript.new())
 	for spec: String in [runner.p1_deck_name, runner.p2_deck_name]:
-		assert_str(spec).starts_with("@res://tests/sim/decks/")
+		assert_str(spec).starts_with("@tests/sim/decks/")
 	assert_str(runner.resolve_decks()).is_empty()

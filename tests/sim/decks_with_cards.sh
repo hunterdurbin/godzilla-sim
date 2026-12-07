@@ -32,9 +32,16 @@ IDS="${IDS# }"
 [ -n "$IDS" ] || { echo "decks_with_cards.sh: no card ids given" >&2; sed -n '2,19p' "$0"; exit 2; }
 RANKED=$(
 	{
-		[ -n "$DECKLISTS" ] && printf '%s\n' "$DECKLISTS"
 		for f in "$REPO"/tests/sim/decks/*.deck; do
 			[ -e "$f" ] && printf '@%s\t%s\n' "${f#"$REPO"/}" "$f"
+		done
+		# A user decklist with a committed copy (the default starters) is
+		# listed once, under the committed spec.
+		[ -n "$DECKLISTS" ] && printf '%s\n' "$DECKLISTS" | while IFS=$'\t' read -r name f; do
+			for c in "$REPO"/tests/sim/decks/*.deck; do
+				cmp -s "$f" "$c" && continue 2
+			done
+			printf '%s\t%s\n' "$name" "$f"
 		done
 	} | while IFS=$'\t' read -r name f; do
 		awk -v ids="$IDS" -v name="$name" '

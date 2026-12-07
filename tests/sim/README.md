@@ -10,7 +10,7 @@ behavioral diffing** — proving a refactor changed no bot-visible behavior.
 
 Scene exports (overridable per run with `-- --games= --seed= --p1= --p2= --deck1= --deck2=`):
 `num_games` (default 200), `p1_difficulty`/`p2_difficulty` (default HARD),
-`p1_deck_name`/`p2_deck_name` (default `@res://tests/sim/decks/esd01_starter.deck` /
+`p1_deck_name`/`p2_deck_name` (default `@tests/sim/decks/esd01_starter.deck` /
 `esd02_starter.deck`, § Decks), `base_seed`
 (0 = random; game *i* seeds the global RNG with `base_seed + i`).
 Before any game it prints `[SimDeck] p<n> <absolute path>` for the `.deck`
@@ -178,7 +178,11 @@ on a machine with no decklists runs them: `esd01_starter.deck`,
 the "ESD01 Starter", "ESD02 Starter" and "King Ghidorah" decklists the
 control results were recorded with (not the game's own "Starter Deck - …"
 decklists, which `DecklistManager` seeds with other counts), and play the
-same games under either spec (#102).
+same games under either spec (hunterdurbin/godzilla-sim-issue-tracker#102).
+Keep them byte-identical to those decklists, illegal sizes included (42 and
+46 main-deck cards): editing one changes every control baseline.
+`decks_with_cards.sh` lists a user decklist with a committed copy once,
+under the committed spec.
 EBP05 cards: the `cov_ebp05_*.deck` decks hold all 66 revealed ones
 (`*_minus_zero` and `blue_maser` carry the second reveal batch;
 `test_sim_coverage_decks.gd` fails when one is in no deck). Run KAIJU: the

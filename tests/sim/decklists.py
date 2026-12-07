@@ -14,16 +14,18 @@ A deck spec is what run_sim_diff.sh / the runner's --deck1= take:
                   a file_exists per folder, so the filesystem's case rules
                   apply; hidden folders are not listed, so not searched).
 
-Named decks are looked up in the dir Godot reads (user://decklists) and then
-$SIM_DECKLIST_DIR when set (decks kept elsewhere, or a test's fixtures).
+The search dirs are the dir Godot reads (user://decklists), then
+$SIM_DECKLIST_DIR when set (decks kept elsewhere, or a test's fixtures). A
+name resolves in Godot's dir only, as in the game: the runner never reads
+$SIM_DECKLIST_DIR, so a deck kept there is named by its @/abs/path.
 
   dirs                    print the search dirs, one per line
   resolve [--repo R] SPEC print the file SPEC names; exit 1 when none
   list                    print "<spec>\\t<file>" for every .deck in the
                           search dirs; <spec> is the name when the game reads
-                          that file under it (Godot's dir, and no same-name
-                          deck shadows it), else @<file>: the game never
-                          reads $SIM_DECKLIST_DIR, so a name there goes FATAL
+                          that file under it (resolve), else @<file>: a deck
+                          only in $SIM_DECKLIST_DIR, a shadowed same-name one,
+                          or a file whose name sanitize_filename changes
 """
 import argparse
 import os
@@ -54,7 +56,8 @@ def user_dir(env=None):
 
 
 def search_dirs(env=None):
-    """Where named decks are looked up: Godot's dir, then $SIM_DECKLIST_DIR."""
+    """The dirs scanned for decks (list, the base-cache key): Godot's dir,
+    then $SIM_DECKLIST_DIR. Names resolve in the first one only (resolve)."""
     env = os.environ if env is None else env
     dirs = [user_dir(env)]
     extra = env.get("SIM_DECKLIST_DIR", "")
@@ -94,7 +97,9 @@ def find_named(name, decklist_dir):
 
 
 def resolve(spec, repo=REPO, dirs=None):
-    """The .deck file a deck spec names (module docstring), or None."""
+    """The .deck file a deck spec names (module docstring), or None. A name
+    resolves in the first dir only (Godot's, by default), as the runner's
+    DecklistManager lookup does."""
     if not spec:
         return None
     if spec.startswith("@"):
@@ -102,34 +107,23 @@ def resolve(spec, repo=REPO, dirs=None):
         if path.startswith("res://"):
             path = path[len("res://"):]
         return os.path.join(repo, path)  # an absolute path stays as it is
-    for d in search_dirs() if dirs is None else dirs:
-        path = find_named(spec, d)
-        if path:
-            return path
-    return None
+    dirs = search_dirs() if dirs is None else dirs
+    return find_named(spec, dirs[0]) if dirs else None
 
 
 def list_decks(dirs=None):
-    """(spec, file) for every .deck in the search dirs: the deck name when the
-    game reads that file under it, else @<file>. Only the first dir (Godot's)
-    is read by the game; a deck found only in a later one ($SIM_DECKLIST_DIR)
-    is listed as @<file>, since its name makes the runner go FATAL."""
+    """(spec, file) for every .deck in the search dirs: the deck name when
+    resolve() reads that file under it, else @<file> (a name would read
+    another file, or none and go [SimFatal])."""
     dirs = search_dirs() if dirs is None else dirs
-    files = []  # every .deck, in dir then walk order
-    winner = {}  # deck name -> the file the game reads (Godot's dir, best folder)
-    for i, d in enumerate(dirs):
-        best = {}
+    files = []  # (name, file) for every .deck, in dir then walk order
+    for d in dirs:
         for root in _folders(d):
             for f in sorted(os.listdir(root)):
                 path = os.path.join(root, f)
                 if f.endswith(DECK_EXT) and os.path.isfile(path):
-                    name = f[:-len(DECK_EXT)]
-                    files.append((name, path))
-                    if name not in best or _order(path, d) < _order(best[name], d):
-                        best[name] = path
-        if i == 0:
-            winner = best
-    return [(name if winner.get(name) == path else "@" + path, path) for name, path in files]
+                    files.append((f[:-len(DECK_EXT)], path))
+    return [(name if resolve(name, dirs=dirs) == path else "@" + path, path) for name, path in files]
 
 
 def main(argv):
