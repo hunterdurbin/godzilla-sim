@@ -53,11 +53,10 @@ extends RefCounted
 ##                the discarded card's type.
 ##   "played_from_deck": bool — on_battle_card_played; whether the played card
 ##                came from the deck.
-##   "played_trait": CardEnums.CardTrait — on_battle_card_played; the played
-##                card has the trait (EBP05-024 "each time you play a battle
-##                card with <《Godzilla》>").
-##   "subject_trait": CardEnums.CardTrait — on_hand_card_discarded; the
-##                discarded card has the trait (EBP05-059 "a battle card with
+##   "subject_trait": CardEnums.CardTrait — on_battle_card_played,
+##                on_hand_card_discarded; the played / discarded card has the
+##                trait (EBP05-024 "each time you play a battle card with
+##                <《Godzilla》>"; EBP05-059 "a battle card with
 ##                <《Destoroyah》> is discarded").
 ##   "invaded_by_opponent": bool — on_invasion_observed; whose monster
 ##                invaded (true = the master's opponent's; false = the

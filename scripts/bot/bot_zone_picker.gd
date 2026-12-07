@@ -276,7 +276,7 @@ func _best_battle_play_destroy_zones(valid_zones: Array[int], player: PlayerStat
 		sources.append(player.get_zone_top_card(z))
 	# Through EffectQueries: a planning query must not note lose-abilities
 	# passives (GameEvents.passive_applied). The played card is not known
-	# here: a "played_trait" watcher does not count.
+	# here: a "subject_trait" watcher does not count.
 	var event := TriggerEvent.new("on_battle_card_played").for_master(player.player_id) \
 			.in_turn(player.player_id, CardEnums.GamePhase.MAIN).by_player(player.player_id) \
 			.about({}).from_deck(false)
