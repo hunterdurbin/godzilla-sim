@@ -84,6 +84,8 @@ static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
 				_register_field_effect(tm, strat, effect_state)
 		if not player.current_monster.is_empty():
 			_register_field_effect(tm, player.current_monster, effect_state)
+	# The restored PlayerStates replaced the ones EffectHandler.setup watched.
+	tm.effect_handler.mover.watch_players()
 
 	_connect_turn_manager(tm)
 

@@ -160,7 +160,6 @@ func _collect_crush_and_revenge_entries(player_id: int, card_data: Dictionary, c
 		var combined_cb := func():
 			@warning_ignore("redundant_await")
 			await effect.on_crush(crush_ctx)
-			h.log_message.emit(GameLog.revenge_triggered(player_id, card_data.get("id", "")))
 			@warning_ignore("redundant_await")
 			await effect.on_revenge(revenge_ctx)
 		entries.append(_entry(player_id, card_data, revenges[0], combined_cb))
@@ -168,12 +167,7 @@ func _collect_crush_and_revenge_entries(player_id: int, card_data: Dictionary, c
 	for found_match in crushes:
 		entries.append(_entry(player_id, card_data, found_match, effect.on_crush.bind(found_match.ctx)))
 	for found_match in revenges:
-		var ctx := found_match.ctx
-		var revenge_cb := func():
-			h.log_message.emit(GameLog.revenge_triggered(player_id, card_data.get("id", "")))
-			@warning_ignore("redundant_await")
-			await effect.on_revenge(ctx)
-		entries.append(_entry(player_id, card_data, found_match, revenge_cb))
+		entries.append(_entry(player_id, card_data, found_match, effect.on_revenge.bind(found_match.ctx)))
 	return entries
 
 

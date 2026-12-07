@@ -56,6 +56,7 @@ func _pay_invasion_cost(hand_index: int, state: GameState) -> Dictionary:
 
 	# Check for invasion cost replacement (e.g. EBP03-004: mill from deck instead)
 	var replaced_cost := false
+	var cost_card := card
 	if effect_handler and queries.can_replace_invasion_cost(player.player_id):
 		var choice: int = await effect_handler.select_choice(
 			player.player_id,
@@ -63,8 +64,11 @@ func _pay_invasion_cost(hand_index: int, state: GameState) -> Dictionary:
 			tr("STR_AH_INVADE_COST_PROMPT")
 		)
 		if choice == 0 and not player.main_deck.is_empty():
-			# Mill from deck; the invasion card stays in hand
-			player.mill_cards(1)
+			# Mill from deck; the invasion card stays in hand (unnamed: the
+			# log names the milled card instead)
+			var milled := player.mill_cards(1)
+			if not milled.is_empty():
+				cost_card = milled[0]
 			replaced_cost = true
 
 	# The card discarded for this invasion ("if you discarded … for this
@@ -77,8 +81,8 @@ func _pay_invasion_cost(hand_index: int, state: GameState) -> Dictionary:
 	# effects fire, so the log reads in causal order (action announced first, then effects).
 	if effect_handler:
 		effect_handler.log_message.emit(GameLog.invaded(
-			player.player_id, card.get("id", ""),
-			card.get("invasion_icon", 0) >= 2))
+			player.player_id, cost_card.get("id", ""),
+			card.get("invasion_icon", 0) >= 2, replaced_cost))
 
 	# Apply per-monster invasion advance bonuses (e.g. EBP04-007 Godzilla 1962: +1 on Invade 1).
 	if effect_handler:

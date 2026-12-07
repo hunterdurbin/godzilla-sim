@@ -226,7 +226,6 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 		game_state.current_sub_phase = 1
 		sub_phase_changed.emit(1) # Draw Cards
 		await _await_confirmation("Draw %d card(s)" % opponent.get_monster_rank(), "auto_draw")
-		log_message.emit(GameLog.start_phase_draw(opponent.get_monster_rank()))
 		action_handler.execute_start_phase_draw(game_state)
 
 	if from_sub <= 2:
@@ -406,6 +405,8 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	# turn cannot end while abilities it triggered are unresolved (7.5.7).
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.END)
 	await effect_handler.check_timing.resolve() # 7.5.5
+	if not is_game_over:
+		log_message.emit(GameLog.turn_end(game_state.turn_number, game_state.current_player_id))
 
 	phase_ended.emit(CardEnums.GamePhase.END)
 	turn_ended.emit(game_state.current_player_id)

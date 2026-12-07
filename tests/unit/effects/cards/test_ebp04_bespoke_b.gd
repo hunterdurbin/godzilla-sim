@@ -817,7 +817,8 @@ func test_ebp04_078_teleports_opponent_monster_vertically() -> void:
 	s["effect_handler"].dispatcher.trigger_enter(0, card)
 	await s["effect_handler"].check_timing.resolve()
 	assert_int(state.players[1].monster_zone).is_equal(8)
-	assert_array(LogTokens.entries(tokens)).contains([GameLog.crawling_calamity_teleported(3, 8)])
+	# MonsterMover logs the move (the card writes no line of its own).
+	assert_array(LogTokens.entries(tokens)).contains([GameLog.monster_moved(1, 3, 8)])
 
 	var card2 := Real.instance("EBP04-078", 1)
 	var state2 := States.make_state({"p1": {"monster_zone": 4}})
@@ -839,7 +840,10 @@ func test_ebp04_078_logs_blocked_move_under_ebp04_076() -> void:
 	s["effect_handler"].dispatcher.trigger_enter(0, card)
 	await s["effect_handler"].check_timing.resolve()
 	assert_int(state.players[1].monster_zone).is_equal(3)
-	assert_array(LogTokens.entries(tokens)).contains([GameLog.crawling_calamity_blocked()])
+	# Nothing moved: its ability resolution entry reads "no effect".
+	var entry: Dictionary = tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "ability_resolved")[0]
+	assert_str(str(entry.get(CauseScope.KEY_RESULT, ""))).is_equal(CauseScope.RESULT_NO_EFFECT)
+	assert_int(tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "monster_moved").size()).is_equal(0)
 
 
 func test_ebp04_078_silent_outside_zones_3_5() -> void:

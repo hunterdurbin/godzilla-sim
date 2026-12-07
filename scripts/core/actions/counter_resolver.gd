@@ -11,7 +11,8 @@ extends ActionResolver
 func resolve_counter(state: GameState) -> void:
 	## The current player's counter (5.15). Signals: GameEvents
 	## counter_prevented / counter_immunity_triggered / counter_succeeded /
-	## counter_failed, and passive_applied per passive term of its numbers.
+	## counter_failed, each after its log line (the counter action's opener,
+	## ADR 0007), and passive_applied per passive term of its numbers.
 	var player := state.get_current_player()
 	var opponent := state.get_opponent_of_current()
 	var numbers := rules_engine.compute_counter_numbers(state)
@@ -20,7 +21,8 @@ func resolve_counter(state: GameState) -> void:
 	_note_counter_passives(player.player_id, opponent.player_id)
 
 	if numbers["prevented"]:
-		_announce_log_entry("counter_prevented")
+		if effect_handler:
+			effect_handler.log_message.emit(GameLog.counter_prevented(opponent.player_id))
 		events.counter_prevented.emit(opponent.player_id)
 		return
 
@@ -31,11 +33,14 @@ func resolve_counter(state: GameState) -> void:
 	var immunity_threshold: int = numbers["immunity_threshold"]
 	if immunity_threshold > 0 and total_cp >= threat and total_cp <= immunity_threshold:
 		# Counter is immune — monster retreats but does NOT rank up
-		_announce_log_entry("counter_immunity")
+		if effect_handler:
+			effect_handler.log_message.emit(GameLog.counter_immunity(player.player_id, total_cp, immunity_threshold))
 		events.counter_immunity_triggered.emit(player.player_id, total_cp, immunity_threshold)
 		_apply_counter_retreat(opponent)
 	elif total_cp >= threat:
-		_announce_log_entry("counter_succeeded")
+		if effect_handler:
+			effect_handler.log_message.emit(GameLog.counter_succeeded(player.player_id, total_cp, threat,
+					numbers["rage_threat"], numbers["effect_threat"]))
 		events.counter_succeeded.emit(player.player_id, total_cp, threat, numbers["rage_threat"], numbers["effect_threat"])
 		_apply_counter_retreat(opponent)
 
@@ -51,16 +56,10 @@ func resolve_counter(state: GameState) -> void:
 		# Opponent must rank up their monster
 		await _rank_up_monster(state, opponent, player.player_id)
 	else:
-		_announce_log_entry("counter_failed")
+		if effect_handler:
+			effect_handler.log_message.emit(GameLog.counter_failed(player.player_id, total_cp, threat,
+					numbers["rage_threat"], numbers["effect_threat"]))
 		events.counter_failed.emit(player.player_id, total_cp, threat, numbers["rage_threat"], numbers["effect_threat"])
-
-
-func _announce_log_entry(type: String) -> void:
-	## The counter's log line (GameLog `type`) is built from the GameEvents
-	## notification that follows by the board and the replay recorder: the
-	## cause scope reserves it now, opening the counter action (ADR 0007).
-	if effect_handler:
-		effect_handler.log_scope.reserve_entry(type)
 
 
 func _note_counter_passives(counterer_id: int, defender_id: int) -> void:

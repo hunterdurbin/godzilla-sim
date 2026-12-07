@@ -33,12 +33,11 @@ extends RefCounted
 ## A StandbyEntry captures `standby_cause()` and `trigger_entry()` when it
 ## enters standby (CheckTiming.submit); the resolution reopens that cause.
 ##
-## Tokens other code builds from a GameEvents notification (the board's
-## crush and reshuffle lines, the board's and replay recorder's counter
-## lines) go through `stamp`. The counter line is announced by the engine
-## (`reserve_entry`, CounterResolver) just before its notification, so the
-## counter action opens even where nothing builds the line (sim, dedicated
-## server) and the board's and recorder's copies share the reserved stamp.
+## Every log line comes from the engine itself (GameEvents notifications
+## are not turned into lines anywhere else: the crush, counter and
+## reshuffle lines are the engine's too, hunterdurbin/godzilla-sim-issue-tracker#123
+## row 20), so every listener — board, replay recorder, dedicated server,
+## sim — sees the same stamped token.
 ##
 ## Public cards in flight (hunterdurbin/godzilla-sim-issue-tracker#123 row 16):
 ## a card an effect revealed (5.10.1) or took out of a public area is in the
@@ -64,7 +63,7 @@ const ACTION_OPENERS: Dictionary[String, bool] = {
 	"counter_failed": true, "counter_immunity": true, "counter_prevented": true,
 }
 ## Token types always at depth 0.
-const TURN_LEVEL: Dictionary[String, bool] = {"turn_start": true, "phase_start": true}
+const TURN_LEVEL: Dictionary[String, bool] = {"turn_start": true, "phase_start": true, "turn_end": true}
 ## standby_cause() of an ability that entered standby during a player action
 ## before its opener line (a cost discard): the action, once it opens.
 const CAUSE_PENDING_ACTION := -3
@@ -99,9 +98,6 @@ var _action_armed: bool = false
 var _action_frame: Frame = null
 ## The first eid taken after begin_action (trigger_entry while armed).
 var _action_start_eid: int = 0
-## The entry reserve_entry announced ({type, eid, cause}; {} = none): the
-## `stamp` copies of that type get its stamp. Cleared by any other entry.
-var _reserved: Dictionary = {}
 ## note_public's cards while no scope is open (until the next turn).
 var _turn_public_ids: Dictionary[String, bool] = {}
 
@@ -147,33 +143,7 @@ func on_entry(token: Dictionary) -> void:
 	## Already-stamped tokens (a flushed resolution entry) pass through.
 	if token.has(KEY_EID):
 		return
-	_reserved = {}
 	_stamp_new(token)
-
-
-func stamp(token: Dictionary) -> Dictionary:
-	## Stamp a token built outside the log_message signals from a GameEvents
-	## notification and return it. A copy of the entry reserve_entry just
-	## announced gets its stamp.
-	if token.has(KEY_EID):
-		return token
-	if not _reserved.is_empty() and str(token.get("type", "")) == _reserved["type"]:
-		token[KEY_EID] = _reserved["eid"]
-		if int(_reserved["cause"]) >= 0:
-			token[KEY_CAUSE] = _reserved["cause"]
-		return token
-	_reserved = {}
-	_stamp_new(token)
-	return token
-
-
-func reserve_entry(type: String) -> void:
-	## The engine announces an entry of `type` that only other code builds
-	## (from the GameEvents notification it is about to send): take its eid,
-	## open the action it is the line of, and stamp its `stamp` copies.
-	var token := {"type": type}
-	_stamp_new(token)
-	_reserved = {"type": type, "eid": token[KEY_EID], "cause": int(token.get(KEY_CAUSE, -1))}
 
 
 func _stamp_new(token: Dictionary) -> void:

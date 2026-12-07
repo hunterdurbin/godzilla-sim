@@ -32,15 +32,10 @@ func test_end_phase_draw_blocked_renders_its_str_text() -> void:
 	assert_str(GameLog.render(token)).is_equal(_tr("STR_AH_END_PHASE_DRAW_BLOCKED"))
 
 
-func test_crawling_calamity_blocked_renders_its_str_text() -> void:
-	var token := GameLog.crawling_calamity_blocked()
-	assert_str(str(token["type"])).is_equal("crawling_calamity_blocked")
-	assert_str(GameLog.render(token)).is_equal(_tr("STR_EFF_EBP04_078_BLOCKED"))
-
-
-func test_crawling_calamity_teleported_renders_its_fmt_args() -> void:
-	var token := GameLog.crawling_calamity_teleported(4, 7)
-	assert_str(str(token["type"])).is_equal("crawling_calamity_teleported")
+func test_an_older_replays_crawling_calamity_lines_still_render() -> void:
+	# No longer written (MonsterMover logs the move); older replays keep them.
+	assert_str(GameLog.render({"type": "crawling_calamity_blocked"})).is_equal(_tr("STR_EFF_EBP04_078_BLOCKED"))
+	var token := {"type": "crawling_calamity_teleported", "from_zone": 4, "to_zone": 7}
 	var expected := _tr("STR_EFF_EBP04_078_TELEPORT_FMT") % [4, 7]
 	assert_str(GameLog.render(token)).is_equal(expected)
 	assert_str(GameLog.render(_json_round_trip(token))).is_equal(expected)

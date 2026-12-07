@@ -177,9 +177,10 @@ func test_discard_line_renders() -> void:
 	assert_str(to_pile).not_contains("STR_LOG")
 
 
-func test_opponent_discard_names_both_players() -> void:
-	# P1's effect makes P2 discard (EBP03-010 etc.): the line credits the
-	# source card to P1 and the discard to P2.
+func test_opponent_discard_reads_as_the_owners_discard() -> void:
+	# P1's effect makes P2 discard (EBP03-010 etc.): the token keeps both
+	# players; the line reads "Player 2 discarded …" — the ability resolution
+	# entry above it names P1's card (hunterdurbin/godzilla-sim-issue-tracker#127).
 	var a := Cards.battle(1, 2000, "A")
 	var state := States.make_state({"p1": {"hand": [a]}})
 	var s := _session(state)
@@ -192,7 +193,8 @@ func test_opponent_discard_names_both_players() -> void:
 	assert_array(LogTokens.entries(s["logs"])).contains_exactly([GameLog.effect_discarded_cards(0, "SRC", 1, [a], true)])
 	var own := GameLog.render_plain(GameLog.effect_discarded_cards(1, "SRC", 1, [a], true))
 	var other := GameLog.render_plain(LogTokens.entries(s["logs"])[0])
-	assert_str(other).is_not_equal(own)
+	assert_str(other).is_equal(own)
+	assert_str(other).contains(GameLog.player_name(1))
 	assert_str(other).not_contains("{")
 	assert_str(other).not_contains("STR_LOG")
 
