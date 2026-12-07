@@ -568,7 +568,10 @@ func _decide_best_card_play(valid_actions: Array, player: PlayerState, opponent:
 			if not entry.has_zone_pref or not entry.has_zone_pref:
 				continue
 			var zone := _pick_battle_zone(entry.valid_zones, player, opponent, entry.card)
-			reserved_zones[zone] = entry.hand_idx
+			# An in-play card's destroy zone (EBP02-073 Bloody Chainsaw) serves
+			# any battle card: not reserved for this one.
+			if zone not in _zones._best_battle_play_destroy_zones(entry.valid_zones, player, opponent):
+				reserved_zones[zone] = entry.hand_idx
 			entry["assigned_zone"] = zone
 
 		# Pass 2: generic cards pick zones, avoiding reserved ones

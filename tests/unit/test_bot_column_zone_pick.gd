@@ -127,3 +127,20 @@ func test_chainsaw_prefers_the_zone_destroying_most() -> void:
 				3: Cards.battle(2, 2000, "TWO_A"), 6: Cards.battle(2, 2000, "TWO_B")}})
 		var valid: Array[int] = [0, 1]
 		assert_int(_pick(bot, valid)).is_equal(1)
+
+
+func test_chainsaw_zone_not_reserved_by_a_zone_preferring_card() -> void:
+	# A zone-preferring card in hand (the column probe) must not reserve the
+	# Chainsaw zone away from the higher-scoring plain card actually played.
+	# Their zone 4 (idx 3) faces only our zone 2 (idx 1).
+	var bot := _make_bot({"monster_zone": 3, "strategy_zones": [Real.instance(CHAINSAW)]},
+		{"monster_zone": 2, "zone_cards": {3: Cards.battle(6, 2000, "FACED")}})
+	var me: PlayerState = bot.game_state.players[1]
+	var opp: PlayerState = bot.game_state.players[0]
+	var probe := Cards.battle(1, 1000, "PREF")
+	probe["effect_script"] = COLUMN_PROBE
+	me.hand.append(probe)
+	me.hand.append(Cards.battle(1, 30000, "STRONG"))
+	var play := bot._decide_best_card_play([CardEnums.ActionType.PLAY_BATTLE], me, opp, false, false)
+	assert_int(play[1]["hand_index"]).is_equal(1)
+	assert_int(play[1]["zone_index"]).is_equal(1)

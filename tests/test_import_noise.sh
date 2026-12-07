@@ -33,6 +33,7 @@ case_run() {
 	printf '%s\n' "$line" > "$T/$label.log"
 	FAKE_IMPORT_LOG="$T/$label.log" IMPORT_TIMEOUT=10 "$REPO/tests/import.sh" "$T/godot" "$proj" > "$T/$label.out" 2>&1
 	local got=$?
+	rm -f "$(sed -n 's/^Full log: //p' "$T/$label.out")"
 	[ "$got" = "$want" ] || fail "$label: exit $got, want $want"$'\n'"$(cat "$T/$label.out")"
 }
 
