@@ -38,6 +38,21 @@ static var player_names: Array[String] = ["Player 1", "Player 2"]
 ## by name.
 const NO_VIEWER := -1
 
+## Hidden information (GLOSSARY "Log entry"; hunterdurbin/godzilla-sim-issue-tracker#123
+## rows 16–18). A card that moved from one hidden area to another without
+## an effect revealing it is only counted, for both seats, its owner
+## included. The engine primitive that emits the token decides (CardMover,
+## CauseScope.is_public); a card script never does. Single-card tokens
+## carry `hidden: true` next to `card_id`; multi-card tokens keep their
+## named cards in `card_ids` and the counted ones in `hidden_ids`. The host
+## blanks hidden ids before broadcasting (for_broadcast, row 17); its
+## replay recorder keeps them, and a replay names them as hidden chips
+## (render's `names_hidden`, row 18).
+const KEY_HIDDEN := "hidden"
+const KEY_HIDDEN_IDS := "hidden_ids"
+## The card-link meta prefix GameLogRow draws as a dimmed hidden chip.
+const HIDDEN_META_PREFIX := "hidden:"
+
 ## Entry kinds (hunterdurbin/godzilla-sim-issue-tracker#123 row 12): each has an
 ## icon and accent colour in the game log view.
 enum Kind { ACTION, ABILITY, MOVE, DRAW_SEARCH, RAGE, LOOK_REVEAL, RULE_ACTION, TURN_PHASE, SYSTEM, CHAT }
@@ -176,10 +191,11 @@ static func _strip_card_id(raw_id: String) -> String:
 	return raw_id.substr(0, underscore_pos) if underscore_pos != -1 else raw_id
 
 
-static func card_link(raw_id: String) -> String:
+static func card_link(raw_id: String, meta_prefix: String = "") -> String:
 	## Build a BBCode URL link for a card ID. The displayed label is translated
 	## to the current locale via `CARD_<id>_NAME` with a fallback to the
 	## English name from `CardData.CARD_TEMPLATES` and finally to the raw ID.
+	## `meta_prefix` HIDDEN_META_PREFIX marks a replay's hidden card.
 	var card_number := _strip_card_id(raw_id)
 	if card_number.is_empty():
 		return ""
@@ -198,7 +214,71 @@ static func card_link(raw_id: String) -> String:
 		label = raw_name
 	if label.length() > 18:
 		label = label.left(15) + "..."
-	return "[url=%s]❰%s❱[/url]" % [card_number, label]
+	return "[url=%s%s]❰%s❱[/url]" % [meta_prefix, card_number, label]
+
+
+## `count` cards a log entry only counts ("1 card", "2 cards").
+static func hidden_count(count: int) -> String:
+	if count == 1:
+		return String(TranslationServer.translate("STR_LOG_HIDDEN_CARD_ONE"))
+	return String(TranslationServer.translate("STR_LOG_HIDDEN_CARDS_FMT")).replace("{N}", str(count))
+
+
+## The card a single-card token names under `id_key`: a chip, or — moved
+## hidden → hidden (KEY_HIDDEN) — "1 card" live and a hidden chip in a
+## replay (`names_hidden`) that still has its id.
+static func _card_text(token: Dictionary, id_key: String, names_hidden: bool) -> String:
+	var raw_id := str(token.get(id_key, ""))
+	if not bool(token.get(KEY_HIDDEN, false)):
+		return card_link(raw_id)
+	return card_link(raw_id, HIDDEN_META_PREFIX) if names_hidden and hidden_ids_kept(token) else hidden_count(1)
+
+
+## A multi-card token's cards: its named `card_ids` as chips, then its
+## `hidden_ids` as one count live or as hidden chips in a replay.
+static func _cards_text(token: Dictionary, names_hidden: bool) -> String:
+	var parts: Array[String] = []
+	for raw_id: Variant in token.get("card_ids", []):
+		parts.append(card_link(str(raw_id)))
+	var hidden_ids: Array = token.get(KEY_HIDDEN_IDS, [])
+	if names_hidden and hidden_ids_kept(token):
+		for raw_id: Variant in hidden_ids:
+			parts.append(card_link(str(raw_id), HIDDEN_META_PREFIX))
+	elif not hidden_ids.is_empty():
+		parts.append(hidden_count(hidden_ids.size()))
+	return ", ".join(parts)
+
+
+## Whether `token` counts a card that moved hidden → hidden (KEY_HIDDEN /
+## KEY_HIDDEN_IDS), with or without its id.
+static func has_hidden(token: Dictionary) -> bool:
+	return bool(token.get(KEY_HIDDEN, false)) or token.has(KEY_HIDDEN_IDS)
+
+
+## Whether the ids of `token`'s hidden cards are there (the host's own copy
+## and its replay recorder's), not blanked by for_broadcast.
+static func hidden_ids_kept(token: Dictionary) -> bool:
+	if bool(token.get(KEY_HIDDEN, false)) and str(token.get("card_id", "")).is_empty():
+		return false
+	return not (token.get(KEY_HIDDEN_IDS, []) as Array).has("")
+
+
+## The copy of `token` the host broadcasts (hunterdurbin/godzilla-sim-issue-tracker#123
+## row 17): the ids of hidden cards blanked, their count kept. `token`
+## itself (the host's own log and replay recorder) is untouched; a token
+## with nothing hidden is returned as is.
+static func for_broadcast(token: Dictionary) -> Dictionary:
+	if not has_hidden(token):
+		return token
+	var out := token.duplicate(true)
+	if bool(token.get(KEY_HIDDEN, false)):
+		out["card_id"] = ""
+	if out.has(KEY_HIDDEN_IDS):
+		var blanks: Array[String] = []
+		blanks.resize((out[KEY_HIDDEN_IDS] as Array).size())
+		blanks.fill("")
+		out[KEY_HIDDEN_IDS] = blanks
+	return out
 
 
 # --- Token constructors ---------------------------------------------------
@@ -298,8 +378,11 @@ static func effect_returned_card_to_hand(player_id: int, effect_source_id: Strin
 	return {"type": "effect_returned_card_to_hand", "player_id": player_id, "source_id": effect_source_id, "returned_id": returned_id}
 
 
-static func effect_added_card_to_hand(player_id: int, effect_source_id: String, card_id: String) -> Dictionary:
-	return {"type": "effect_added_card_to_hand", "player_id": player_id, "source_id": effect_source_id, "card_id": card_id}
+static func effect_added_card_to_hand(player_id: int, effect_source_id: String, card_id: String,
+		hidden: bool = false) -> Dictionary:
+	## `hidden`: the card came from a hidden area unrevealed (see KEY_HIDDEN).
+	return _with_hidden({"type": "effect_added_card_to_hand", "player_id": player_id, "source_id": effect_source_id,
+			"card_id": card_id}, hidden)
 
 
 static func effect_placed_under_monster(player_id: int, effect_source_id: String, cards: Array[Dictionary]) -> Dictionary:
@@ -319,11 +402,20 @@ static func effect_placed_under_strategy(player_id: int, effect_source_id: Strin
 		"strategy_id": strategy_id, "card_ids": card_ids}
 
 
-static func effect_added_cards_to_hand(player_id: int, effect_source_id: String, cards: Array[Dictionary]) -> Dictionary:
+static func effect_added_cards_to_hand(player_id: int, effect_source_id: String, cards: Array[Dictionary],
+		hidden_cards: Array[Dictionary] = []) -> Dictionary:
+	## `cards` are named; `hidden_cards` came from a hidden area unrevealed
+	## and are only counted (KEY_HIDDEN_IDS).
 	var card_ids: Array[String] = []
 	for card in cards:
 		card_ids.append(card.get("id", ""))
-	return {"type": "effect_added_cards_to_hand", "player_id": player_id, "source_id": effect_source_id, "card_ids": card_ids}
+	var token := {"type": "effect_added_cards_to_hand", "player_id": player_id, "source_id": effect_source_id, "card_ids": card_ids}
+	if not hidden_cards.is_empty():
+		var hidden_ids: Array[String] = []
+		for card in hidden_cards:
+			hidden_ids.append(card.get("id", ""))
+		token[KEY_HIDDEN_IDS] = hidden_ids
+	return token
 
 
 static func effect_discarded_cards(source_player_id: int, effect_source_id: String, player_id: int, cards: Array[Dictionary], from_hand: bool) -> Dictionary:
@@ -346,12 +438,22 @@ static func effect_chose_zone(player_id: int, effect_source_id: String, zone: in
 	return {"type": "effect_chose_zone", "player_id": player_id, "source_id": effect_source_id, "zone": zone, "card_id": card_id}
 
 
-static func effect_put_card_on_top_of_deck(player_id: int, effect_source_id: String, card_id: String) -> Dictionary:
-	return {"type": "effect_put_card_on_top_of_deck", "player_id": player_id, "source_id": effect_source_id, "card_id": card_id}
+static func effect_put_card_on_top_of_deck(player_id: int, effect_source_id: String, card_id: String,
+		hidden: bool = false) -> Dictionary:
+	return _with_hidden({"type": "effect_put_card_on_top_of_deck", "player_id": player_id, "source_id": effect_source_id,
+			"card_id": card_id}, hidden)
 
 
-static func effect_put_card_on_bottom_of_deck(player_id: int, effect_source_id: String, card_id: String) -> Dictionary:
-	return {"type": "effect_put_card_on_bottom_of_deck", "player_id": player_id, "source_id": effect_source_id, "card_id": card_id}
+static func effect_put_card_on_bottom_of_deck(player_id: int, effect_source_id: String, card_id: String,
+		hidden: bool = false) -> Dictionary:
+	return _with_hidden({"type": "effect_put_card_on_bottom_of_deck", "player_id": player_id, "source_id": effect_source_id,
+			"card_id": card_id}, hidden)
+
+
+static func _with_hidden(token: Dictionary, hidden: bool) -> Dictionary:
+	if hidden:
+		token[KEY_HIDDEN] = true
+	return token
 
 
 static func effect_shuffled_discard_into_deck(player_id: int, card_ids: Array) -> Dictionary:
@@ -501,10 +603,12 @@ static func _icon_or_fallback(icon_path: String, fallback_key: String, rank: int
 	return TranslationServer.translate(fallback_key).replace("{N}", str(rank))
 
 
-static func render(token: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
+static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
 	## Render a log token as BBCode in the current locale. The viewer's own
 	## seat reads "You" (hunterdurbin/godzilla-sim-issue-tracker#123 row 10);
-	## NO_VIEWER (replays) names both players.
+	## NO_VIEWER (replays) names both players. Hidden cards (KEY_HIDDEN) are
+	## counted, the same text on both seats (row 16); `names_hidden` (a
+	## replay, row 18) names them as hidden chips instead.
 	var t: String = token.get("type", "")
 	match t:
 		"turn_start":
@@ -657,7 +761,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
 			return TranslationServer.translate("STR_LOG_EFFECT_ADDED_TO_HAND_FMT") \
 				.replace("{PLAYER}", _who_short(token.get("player_id", 0), viewer_seat)) \
 				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARD}", card_link(token.get("card_id", "")))
+				.replace("{CARD}", _card_text(token, "card_id", names_hidden))
 		"effect_placed_under_monster":
 			var placed_links: Array[String] = []
 			for pid_card in token.get("card_ids", []):
@@ -676,14 +780,10 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
 				.replace("{STRATEGY}", card_link(token.get("strategy_id", ""))) \
 				.replace("{CARDS}", ", ".join(stack_links))
 		"effect_added_cards_to_hand":
-			var added_ids: Array = token.get("card_ids", [])
-			var added_links: Array[String] = []
-			for aid in added_ids:
-				added_links.append(card_link(str(aid)))
 			return TranslationServer.translate("STR_LOG_EFFECT_ADDED_TO_HAND_FMT") \
 				.replace("{PLAYER}", _who_short(token.get("player_id", 0), viewer_seat)) \
 				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARD}", ", ".join(added_links))
+				.replace("{CARD}", _cards_text(token, names_hidden))
 		"effect_discarded_cards":
 			var discarded_links: Array[String] = []
 			for did in token.get("card_ids", []):
@@ -715,12 +815,12 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
 			return TranslationServer.translate("STR_LOG_EFFECT_TOP_OF_DECK_FMT") \
 				.replace("{PLAYER}", _who_short(token.get("player_id", 0), viewer_seat)) \
 				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARD}", card_link(token.get("card_id", "")))
+				.replace("{CARD}", _card_text(token, "card_id", names_hidden))
 		"effect_put_card_on_bottom_of_deck":
 			return TranslationServer.translate("STR_LOG_EFFECT_BOTTOM_OF_DECK_FMT") \
 				.replace("{PLAYER}", _who_short(token.get("player_id", 0), viewer_seat)) \
 				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARD}", card_link(token.get("card_id", "")))
+				.replace("{CARD}", _card_text(token, "card_id", names_hidden))
 		"effect_shuffled_hand_into_deck":
 			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_HAND_FMT") \
 				.replace("{PLAYER}", _who_short(token.get("player_id", 0), viewer_seat)) \
@@ -812,8 +912,8 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
 			return ""
 
 
-static func render_plain(token: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
-	return to_plain_text(render(token, viewer_seat))
+static func render_plain(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
+	return to_plain_text(render(token, viewer_seat, names_hidden))
 
 
 ## The turn banner's text ("Turn 5 · You", hunterdurbin/godzilla-sim-issue-tracker#123 row 13) for a `turn_start`.
@@ -825,9 +925,9 @@ static func turn_banner_text(token: Dictionary, viewer_seat: int = NO_VIEWER) ->
 
 ## The `⤷ from "<entry>"` caption of an automatic ability's resolution entry
 ## (hunterdurbin/godzilla-sim-issue-tracker#123 row 2): `from_entry` is the entry that made it trigger.
-static func from_caption(from_entry: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
+static func from_caption(from_entry: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
 	return TranslationServer.translate("STR_LOG_FROM_FMT") \
-		.replace("{ENTRY}", render_plain(from_entry, viewer_seat))
+		.replace("{ENTRY}", render_plain(from_entry, viewer_seat, names_hidden))
 
 
 ## The whole log as plain-text lines, laid out like the game log view

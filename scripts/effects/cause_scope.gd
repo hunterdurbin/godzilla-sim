@@ -39,6 +39,14 @@ extends RefCounted
 ## (`reserve_entry`, CounterResolver) just before its notification, so the
 ## counter action opens even where nothing builds the line (sim, dedicated
 ## server) and the board's and recorder's copies share the reserved stamp.
+##
+## Public cards in flight (hunterdurbin/godzilla-sim-issue-tracker#123 row 16):
+## a card an effect revealed (5.10.1) or took out of a public area is in the
+## public state while the effect goes on, so the line that moves it on names
+## it. note_public records such cards in the innermost open scope; they
+## return to their own visibility (5.10.1.1) when they move on
+## (forget_public) or when that scope closes. CardMover asks is_public to
+## decide whether a hidden → hidden move is named or only counted.
 
 const KEY_EID := "eid"
 const KEY_CAUSE := "cause"
@@ -75,6 +83,8 @@ class Frame:
 	var flushed: bool = true
 	## A prompt was declined while this resolution was innermost.
 	var declined: bool = false
+	## Instance ids of the cards note_public recorded in this scope.
+	var public_ids: Dictionary[String, bool] = {}
 
 	func _init(p_eid: int) -> void:
 		eid = p_eid
@@ -92,6 +102,8 @@ var _action_start_eid: int = 0
 ## The entry reserve_entry announced ({type, eid, cause}; {} = none): the
 ## `stamp` copies of that type get its stamp. Cleared by any other entry.
 var _reserved: Dictionary = {}
+## note_public's cards while no scope is open (until the next turn).
+var _turn_public_ids: Dictionary[String, bool] = {}
 
 
 func teardown() -> void:
@@ -105,6 +117,7 @@ func reset() -> void:
 	_frames.clear()
 	_action_armed = false
 	_action_frame = null
+	_turn_public_ids.clear()
 
 
 ## The eid entries emitted now belong to (-1 = turn level).
@@ -276,3 +289,33 @@ func pop(eid: int) -> void:
 	## Close the scope push(eid) reopened.
 	if not _frames.is_empty() and _frames[-1].eid == eid and _frames[-1].resolution_entry.is_empty():
 		_frames.pop_back()
+
+
+# --- Public cards in flight --------------------------------------------------
+
+func note_public(cards: Array[Dictionary]) -> void:
+	## `cards` are in the public state for the rest of the innermost open
+	## scope: an effect revealed them (5.10.1) or took them out of a public
+	## area.
+	var ids: Dictionary[String, bool] = _frames[-1].public_ids if not _frames.is_empty() else _turn_public_ids
+	for card: Dictionary in cards:
+		ids[str(card.get("id", ""))] = true
+
+
+func is_public(card: Dictionary) -> bool:
+	## Whether note_public recorded `card` in a scope still open.
+	var id := str(card.get("id", ""))
+	if _turn_public_ids.has(id):
+		return true
+	for frame in _frames:
+		if frame.public_ids.has(id):
+			return true
+	return false
+
+
+func forget_public(card: Dictionary) -> void:
+	## `card` moved on: it returns to its own visibility (5.10.1.1).
+	var id := str(card.get("id", ""))
+	_turn_public_ids.erase(id)
+	for frame in _frames:
+		frame.public_ids.erase(id)

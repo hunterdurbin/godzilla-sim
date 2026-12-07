@@ -121,8 +121,10 @@ func _ready() -> void:
 	_connect_board_signals(player1_board)
 	_connect_board_signals(player2_board)
 
-	# Log chip hover previews; a replay names both players (no "You").
+	# Log chip hover previews; a replay names both players (no "You") and
+	# names hidden cards as hidden chips (hunterdurbin/godzilla-sim-issue-tracker#123 row 18).
 	log_view.viewer_seat = GameLog.NO_VIEWER
+	log_view.names_hidden = true
 	log_view.card_hovered.connect(_on_log_card_hovered)
 	log_view.card_unhovered.connect(_hide_card_preview)
 

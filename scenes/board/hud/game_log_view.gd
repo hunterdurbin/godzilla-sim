@@ -11,6 +11,8 @@ extends Control
 ## - Turn banners ("Turn 5 · You"), phase dividers only once their phase has
 ##   an entry, chat at depth 0 (rows 9, 13).
 ## - `viewer_seat` reads "You" (row 10); replays leave it at GameLog.NO_VIEWER.
+## - Cards that moved hidden → hidden show as a count (row 16); a replay sets
+##   `names_hidden` and shows them as dimmed hidden chips (row 18).
 ## - Card chips preview on hover and on pad focus; no click action (row 15).
 ##   Other links (the reshuffle snapshot) arrive as `link_clicked`.
 ## - Auto-scroll stays pinned only while at the bottom; scrolled up, a
@@ -27,6 +29,8 @@ const PIN_SLACK := 4.0
 
 ## The seat that reads "You"; GameLog.NO_VIEWER names both players.
 var viewer_seat: int = GameLog.NO_VIEWER
+## A replay: name hidden cards as hidden chips instead of counting them.
+var names_hidden: bool = false
 ## Turns a legacy String entry into BBCode (the board translates STR keys;
 ## pass the same to GameLog.render_plain_lines); unset, it shows as-is.
 var string_resolver: Callable = Callable()
@@ -122,11 +126,11 @@ func _add_row(layout_row: GameLogLayout.Row) -> void:
 						font_size)
 			_:
 				var kind := GameLog.kind_of(token)
-				var bbcode := GameLog.render(token, viewer_seat)
+				var bbcode := GameLog.render(token, viewer_seat, names_hidden)
 				if kind == GameLog.Kind.ABILITY:
 					bbcode = bbcode.trim_prefix("✦ ") # the kind icon is the ✦
 				var caption := "" if layout_row.from_entry.is_empty() \
-						else GameLog.from_caption(layout_row.from_entry, viewer_seat)
+						else GameLog.from_caption(layout_row.from_entry, viewer_seat, names_hidden)
 				row.setup_entry(layout_row, kind, bbcode, caption, font_size)
 	row.chip_hovered.connect(func(card_id: String) -> void: card_hovered.emit(card_id))
 	row.chip_unhovered.connect(func() -> void: card_unhovered.emit())

@@ -608,11 +608,16 @@ func test_ebp04_072_searches_deck_when_opponent_plays_from_deck() -> void:
 	var input := ScriptedPlayerInput.new()
 	input.answers = {"search_cards": [{"id": "W1"}]}
 	var s := States.make_session(state, input)
+	var logs: Array = []
+	s["effect_handler"].log_message.connect(func(t: Dictionary) -> void: logs.append(t))
 
 	s["effect_handler"].dispatcher.trigger_battle_card_played(1, Cards.battle(3, 3000, "OPP-PLAY"), 2, true)
 	await s["effect_handler"].check_timing.resolve()
 
 	assert_str(str(state.players[0].hand[0].get("id"))).is_equal("W1")
+	# No "reveal" in the text: the log only counts the card (GLOSSARY "Log entry").
+	var adds := logs.filter(func(t: Dictionary) -> bool: return t.get("type") == "effect_added_card_to_hand")
+	assert_bool(adds[0].get(GameLog.KEY_HIDDEN, false)).is_true()
 	assert_int(state.players[0].main_deck.size()).is_equal(1)
 	# Unfiltered search: the whole deck matched.
 	assert_int(_calls(input, "search_cards")[0]["matching"].size()).is_equal(2)
