@@ -1,0 +1,29 @@
+# Coverage deck (hunterdurbin/godzilla-sim-issue-tracker#121): Gigan green line
+# plus white support. EBP02-044 Modified Gigan (When Invading / end phase),
+# EBP03-062 Baragon(2001) (opponent invades), EBP04-085 Golden Demise,
+# EBP04-086 Mechagodzilla City (Vulture from discard; green battle cards fill
+# the discard), EBP02-070 Godzilla vs. SpaceGodzilla (opponent hand over 5).
+# White: EBP01-071 Giant Condor, EBP04-073 Gaira (opponent returns a card from
+# discard — pair with cov_biollante_discard_return), EFC01-006 KG's Defense.
+# Opponent: must invade and let the monster advance.
+[monster deck]
+1 EBP02-041
+1 EBP02-042
+1 EBP02-043
+1 EBP02-044
+
+[main deck]
+2 EBP02-044
+4 EBP03-062
+4 EBP04-060
+2 EBP04-086
+4 EBP04-085
+3 EBP02-070
+4 EBP01-071
+4 EBP04-073
+4 EFC01-006
+4 EBP04-061
+4 EBP04-062
+4 EBP04-063
+4 EBP04-064
+3 EBP02-059
