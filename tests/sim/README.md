@@ -201,8 +201,14 @@ every `--bots` matchup. A script whose diff is only in public bot hooks
 (`bot_*` / `get_bot_*` funcs) or in func headers that only gained trailing
 parameters (same body, no inline body) cannot move those counts, so it is
 **hint-only**: exercised when a pair's deck runs the card, UNEXERCISED when
-none does (`card_coverage.py`). A `_bot_*` helper, a new helper, a changed
-default value or a comment inside an effect func is an effect change.
+none does (`card_coverage.py`). A script whose every changed func is a
+public `bot_*` hook with an unchanged body and a header that only appended
+parameters which all have defaults (single- or multi-line) is **inert**: no
+caller can tell, so it is exercised whether or not a deck runs it (#95). A
+body change, a removed, renamed or reordered parameter, a new parameter
+without a default, or the same edit on a `get_bot_*` / non-hook func keeps
+it hint-only. A `_bot_*` helper, a new helper, a changed default value or a
+comment inside an effect func is an effect change.
 
 A passive counts where the engine **acts** on it and it changes the
 outcome, never where it is merely asked (the board and the bots ask the
@@ -256,7 +262,7 @@ When a ticket's sim diff counts as done:
   breaks and 0 KAIJU `plan DIVERGED`, and every control pair
   (`pairs/control.txt`) is identical.
 - **`STATUS: 2` (UNEXERCISED)**: add a pair or a `cov_*.deck` (§ Decks) and
-  rerun. One exception (hunterdurbin/godzilla-sim-issue-tracker#80): when
-  every UNEXERCISED card's only change is a defaulted trailing parameter on
-  a `bot_*` hook, accept it with a note in the ticket report naming those
-  cards, until hunterdurbin/godzilla-sim-issue-tracker#95 automates it.
+  rerun. (A card whose only change is defaulted trailing parameters on
+  `bot_*` hooks — the case #80 accepted by hand — is no longer flagged:
+  `card_coverage.py` classes it **inert** (§ Seed-matched behavioral diff) since
+  hunterdurbin/godzilla-sim-issue-tracker#95.)

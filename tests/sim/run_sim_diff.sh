@@ -70,8 +70,9 @@
 # head total over every matchup is 0, or, when its script changed only in
 # bot hooks (bot_* / get_bot_*) or by gaining trailing func parameters, when
 # no pair's deck runs it: the [SimResult] diff says nothing about it — pick
-# decks that run it (decks_with_cards.sh). The split per card is in the
-# EVENTS table (ability:<id> / passive:<id>).
+# decks that run it (decks_with_cards.sh). A script whose only change is
+# bot_* hooks appending defaulted params (same body) is never UNEXERCISED.
+# The split per card is in the EVENTS table (ability:<id> / passive:<id>).
 # Exit status (also printed as the final "STATUS: <n> (...)" line):
 #   0 = identical results and no script errors or invariant breaks on this tree;
 #   1 = results differ / splits / event counts differ / script errors /
@@ -527,7 +528,8 @@ main() {
 
 	# Changed card scripts -> coverage over every matchup and pair at once
 	# (card_coverage.py: an effect change needs a head count > 0; a bot-hint or
-	# added-parameter change needs a pair's deck that runs the card).
+	# added-parameter change needs a pair's deck that runs the card; an inert
+	# bot_* defaulted-param change needs nothing).
 	CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_SHA" -- 'scripts/effects/*/*.gd';
 		git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
 	if [ -n "$CHANGED" ]; then

@@ -14,6 +14,12 @@ script carries decides what "exercised" means:
            body, same tail, no inline body): its counts cannot move, so it
            is exercised when a deck of some pair runs the card (a bot only
            consults a hint for a card it holds).
+  inert    every changed func is a public `bot_*` hook whose body is
+           unchanged and whose header only appended parameters that all have
+           defaults (#95: e.g. #80 adding `_effect_handler = null` to every
+           bot_can_fulfill_on_enter override, which GDScript forces on
+           overrides): no caller can see a difference, so it is always
+           exercised, deck or not.
 
 Prints the UNEXERCISED card ids (space-separated) on stdout; the table on
 stderr.
@@ -32,12 +38,13 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "tools"))
-from gd_ratchet import func_chunks, func_signature  # noqa: E402
+from gd_ratchet import FUNC_RE, func_chunks, paren_body, split_top_level  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import decklists  # noqa: E402
 
 BOT_HOOK = re.compile(r"(?:bot_|get_bot_)")
+PUBLIC_BOT_HOOK = re.compile(r"bot_")
 
 
 def card_ids_by_script(repo):
@@ -75,28 +82,52 @@ def counts(log):
     return total
 
 
-def header_only_gained_params(old, new):
-    a, b = func_signature(old), func_signature(new)
+def split_func(chunk):
+    """(prefix, params, tail, body) of a func_chunks (header, body) chunk;
+    the parameter list may span lines (it continues into func_chunks' body).
+    tail is the rest of the line after `)`; None when it does not parse."""
+    header, body = chunk
+    m = FUNC_RE.match(header)
+    if not m:
+        return None
+    parsed = paren_body(header + "\n" + body, m.end() - 1)
+    if parsed is None:
+        return None
+    inside, rest = parsed
+    tail, _, after = rest.partition("\n")
+    return header[:m.end() - 1], split_top_level(inside), tail, after
+
+
+def gained_params(old, new):
+    """The params a func's header appended when nothing else of the func
+    changed (same prefix, params, tail and body; no inline body), else None."""
+    a, b = split_func(old), split_func(new)
     if a is None or b is None:
-        return False
-    (pa, xa, ta), (pb, xb, tb) = a, b
-    return (pa == pb and ta == tb and ta.strip().endswith(":")
-            and len(xb) > len(xa) and xb[:len(xa)] == xa)
+        return None
+    (pa, xa, ta, ba), (pb, xb, tb, bb) = a, b
+    if (pa == pb and ta == tb and ba == bb and ta.strip().endswith(":")
+            and len(xb) > len(xa) and xb[:len(xa)] == xa):
+        return xb[len(xa):]
+    return None
 
 
 def change_kind(base_text, head_text):
-    """'hint' when only bot hooks or added trailing params changed, else 'effect'."""
+    """'effect', 'hint' or 'inert' (see the module doc) for a script's change."""
     if base_text is None:
         return "effect"  # new script
     b, h = func_chunks(base_text), func_chunks(head_text)
+    kinds = set()
     for name in set(b) | set(h):
-        if b.get(name) == h.get(name) or BOT_HOOK.match(name):
+        if b.get(name) == h.get(name):
             continue
-        if name in b and name in h and b[name][1] == h[name][1] \
-                and header_only_gained_params(b[name][0], h[name][0]):
-            continue
-        return "effect"
-    return "hint"
+        added = gained_params(b[name], h[name]) if name in b and name in h else None
+        if added is not None and PUBLIC_BOT_HOOK.match(name) and all("=" in p for p in added):
+            kinds.add("inert")
+        elif added is not None or BOT_HOOK.match(name):
+            kinds.add("hint")
+        else:
+            return "effect"
+    return "inert" if kinds == {"inert"} else "hint"
 
 
 def deck_ids(spec, repo, dirs=None):
@@ -160,7 +191,10 @@ def main(argv):
                     cells.append("%s->%s" % (fmt(b, cid), fmt(h, cid)))
                     base_total += (b or {}).get(cid, 0)
                     head_total += (h or {}).get(cid, 0)
-            if kind == "hint":
+            if kind == "inert":
+                ok = True
+                note = "  inert: bot_* hook only gained defaulted params"
+            elif kind == "hint":
                 ok = cid in in_decks
                 note = "  hint-only: %s" % ("in a pair's deck" if ok else "in NO pair's deck")
             else:
