@@ -422,7 +422,8 @@ func get_threat_level() -> int:
 
 
 func is_awakening(threshold: int) -> bool:
-	return monster_zone >= threshold
+	## <Awakening N> (12.4.2) holds for this player: TriggerFilters.is_awakening.
+	return TriggerFilters.is_awakening(monster_zone, threshold)
 
 
 func has_monster_stack(min_count: int) -> bool:

@@ -85,10 +85,11 @@ func get_effect(card_data: Dictionary) -> CardEffect:
 func has_trigger(card_data: Dictionary, method_name: String) -> bool:
 	## Whether the card's effect overrides `method_name`, the card has its
 	## abilities (get_effect), and the condition keywords its TRIGGER_FILTERS
-	## declare for the method hold (<Dominate>, 12.10; ADR 0004). The one
-	## dispatch point every collector and query asks before reading a card's
-	## ability; an automatic ability asks it when it triggers, so a condition
-	## keyword is checked then and not at resolution (10.6.7).
+	## declare for the method hold (<Dominate> 12.10, <Awakening N> 12.4;
+	## ADR 0004). The one dispatch point every collector and query asks
+	## before reading a card's ability; an automatic ability asks it when it
+	## triggers, so a condition keyword is checked then and not at resolution
+	## (10.6.7).
 	return registry.has_trigger(card_data, method_name) and _has_abilities(card_data) \
 			and _condition_keywords_pass(card_data, method_name)
 
@@ -109,7 +110,8 @@ func _condition_keywords_pass(card_data: Dictionary, method_name: String) -> boo
 	if master_id < 0:
 		return false
 	return TriggerFilters.passes_condition_keywords(filter,
-			game_state.players[master_id].monster_zone, game_state.players[1 - master_id].monster_zone)
+			game_state.players[master_id].monster_zone, game_state.players[1 - master_id].monster_zone,
+			game_state.current_player_id == master_id)
 
 
 func _master_of(card_data: Dictionary) -> int:

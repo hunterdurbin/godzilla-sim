@@ -16,7 +16,7 @@ extends CardEffect
 
 
 const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false},
+	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false, "awakening": 6},
 	"on_phase_end": {"phase": CardEnums.GamePhase.END, "own_turn": false},
 	"on_hand_card_discarded": {"card_type": "battle"},
 }
@@ -50,8 +50,6 @@ func on_phase_end(_ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 
 
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	if not ctx.is_awakening(6):
-		return
 	if ctx.owner.get_battle_card_zone_indices().size() < 2:
 		return
 

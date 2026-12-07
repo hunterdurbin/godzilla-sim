@@ -15,6 +15,11 @@ extends CardEffect
 const HAND_CP_PREVIEW := true
 
 
+const TRIGGER_FILTERS = {
+	"on_enter": {"awakening": 8},
+}
+
+
 func get_bot_tags() -> Array[String]:
 	return ["boosts_cp", "boosts_threat"]
 
@@ -28,8 +33,6 @@ func bot_can_fulfill_counter_power(owner: PlayerState, _opponent: PlayerState) -
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if not ctx.is_awakening(8):
-		return
 	ctx.effect_handler.gain_rage(ctx.owner.player_id, 1, ctx.card_data.get("id", ""))
 
 

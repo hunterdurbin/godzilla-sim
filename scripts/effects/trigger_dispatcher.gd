@@ -21,7 +21,7 @@ func has_trigger(card_data: Dictionary, method_name: String) -> bool:
 	##   condition keywords pass now is noted — one its filter would have
 	##   dropped anyway changed nothing.
 	## - Condition keywords (TriggerFilters.CONDITION_KEYWORDS, <Dominate>
-	##   12.10; EffectModule._condition_keywords_pass): the ability is active,
+	##   12.10, <Awakening N> 12.4; EffectModule._condition_keywords_pass): the ability is active,
 	##   so can trigger, only while the keyword's condition holds. Checked at
 	##   trigger time only — an ability in standby still resolves after the
 	##   condition stops holding (10.6.7).
@@ -594,6 +594,8 @@ func trigger_monster_played(player_id: int, old_monster: Dictionary, new_monster
 	var discard_entries: Array = []
 	for discard_card in pool:
 		if not discard_card in player.discard_pile:
+			continue
+		if not has_trigger(discard_card, "can_play_from_discard_on_monster_played"):
 			continue
 		var de := get_effect(discard_card)
 		if de:

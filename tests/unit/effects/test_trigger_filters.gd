@@ -129,9 +129,30 @@ func test_prevents_monster_move_combines_gates() -> void:
 func test_condition_keywords_dominate() -> void:
 	# <Dominate> (12.10.2): your invading monster's zone number >= the opponent's.
 	var filter := {"phase": CardEnums.GamePhase.END, "dominate": true}
-	assert_bool(TriggerFilters.passes_condition_keywords(filter, 3, 3)).is_true()
-	assert_bool(TriggerFilters.passes_condition_keywords(filter, 5, 2)).is_true()
-	assert_bool(TriggerFilters.passes_condition_keywords(filter, 2, 3)).is_false()
+	assert_bool(TriggerFilters.passes_condition_keywords(filter, 3, 3, true)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords(filter, 5, 2, true)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords(filter, 2, 3, true)).is_false()
 	# No condition keyword declared: always passes.
-	assert_bool(TriggerFilters.passes_condition_keywords({}, 1, 8)).is_true()
-	assert_bool(TriggerFilters.passes_condition_keywords({"phase": CardEnums.GamePhase.END}, 1, 8)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords({}, 1, 8, true)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords({"phase": CardEnums.GamePhase.END}, 1, 8, true)).is_true()
+
+
+func test_condition_keywords_awakening() -> void:
+	# <Awakening N> (12.4.2): your invading monster's zone number is N or greater.
+	var filter := {"phase": CardEnums.GamePhase.COUNTER, "awakening": 6}
+	assert_bool(TriggerFilters.passes_condition_keywords(filter, 6, 8, true)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords(filter, 8, 1, false)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords(filter, 5, 1, true)).is_false()
+	# Two abilities on one method that differ by turn (EBP03-002).
+	var by_turn := {"awakening": {"own_turn": 8, "opponent_turn": 4}}
+	assert_bool(TriggerFilters.passes_condition_keywords(by_turn, 4, 1, false)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords(by_turn, 3, 1, false)).is_false()
+	assert_bool(TriggerFilters.passes_condition_keywords(by_turn, 8, 1, true)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords(by_turn, 7, 1, true)).is_false()
+	# A turn the dict leaves out has no ability.
+	assert_bool(TriggerFilters.passes_condition_keywords({"awakening": {"own_turn": 4}}, 8, 1, false)).is_false()
+	# Both keywords declared: both must hold.
+	var both := {"awakening": 4, "dominate": true}
+	assert_bool(TriggerFilters.passes_condition_keywords(both, 4, 4, true)).is_true()
+	assert_bool(TriggerFilters.passes_condition_keywords(both, 4, 5, true)).is_false()
+	assert_bool(TriggerFilters.passes_condition_keywords(both, 3, 2, true)).is_false()

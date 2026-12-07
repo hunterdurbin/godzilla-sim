@@ -15,7 +15,7 @@ extends CardEffect
 
 
 const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.MAIN, "own_turn": true},
+	"on_phase_start": {"phase": CardEnums.GamePhase.MAIN, "own_turn": true, "awakening": 4},
 }
 
 
@@ -50,9 +50,6 @@ func should_intercept_strategy_discard(ctx: EffectContext, discarded_card: Dicti
 
 
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	# Awakening4: monster must be in zone 4+
-	if not ctx.is_awakening(4):
-		return
 	# Need 2+ cards under this card
 	var zone_idx := find_zone_of_card(ctx)
 	var stack_size: int = ctx.owner.get_zone_stack(zone_idx).size()

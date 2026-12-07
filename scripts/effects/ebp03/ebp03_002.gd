@@ -11,11 +11,13 @@ extends CardEffect
 # Edge cases: None
 # Rules: None
 # Interactions: None
-# Implementation notes: None
+# Implementation notes: Both abilities are on_phase_start; TRIGGER_FILTERS
+#   "awakening" takes a per-turn threshold for them, checked when the counter
+#   phase begins (12.4.2, 10.6.7; ADR 0004).
 
 
 const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER},
+	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "awakening": {"own_turn": 8, "opponent_turn": 4}},
 }
 
 
@@ -33,14 +35,9 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, 
 
 
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	var is_own_turn := ctx.is_own_turn()
-
-	# Effect 1: Opponent's turn, Awakening4, +1 rage
-	if not is_own_turn and ctx.is_awakening(4):
-		await _try_discard_for_rage(ctx, 1)
-	# Effect 2: Your turn, Awakening8, +2 rage
-	elif is_own_turn and ctx.is_awakening(8):
-		await _try_discard_for_rage(ctx, 2)
+	# Your turn: the <Awakening8> ability, +2 Rage. Opponent's turn: the
+	# <Awakening4> one, +1. TRIGGER_FILTERS gates each at trigger time.
+	await _try_discard_for_rage(ctx, 2 if ctx.is_own_turn() else 1)
 
 
 func _try_discard_for_rage(ctx: EffectContext, rage_gain: int) -> void:

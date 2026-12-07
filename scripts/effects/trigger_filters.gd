@@ -249,7 +249,7 @@ static func passes_zone_destroyed(filter: Dictionary, watcher_monster_zone: int,
 ## method — and never again: an ability already in standby resolves after the
 ## condition stops holding (10.6.7; ADR 0004). A new keyword is a key here and a clause in
 ## passes_condition_keywords.
-const CONDITION_KEYWORDS: Array[String] = ["dominate"]
+const CONDITION_KEYWORDS: Array[String] = ["dominate", "awakening"]
 
 
 ## Whether `filter` declares any CONDITION_KEYWORDS key.
@@ -260,14 +260,35 @@ static func has_condition_keyword(filter: Dictionary) -> bool:
 	return false
 
 
-## Condition-keyword filter for any automatic ability. Key: "dominate": true —
-## <Dominate> (12.10.2): active while the zone number of the master's invading
-## monster (`own_zone`) is equal to or greater than the opponent's
-## (`opponent_zone`).
-static func passes_condition_keywords(filter: Dictionary, own_zone: int, opponent_zone: int) -> bool:
+## Condition-keyword filter for any automatic ability, against the master's
+## board: `own_zone` / `opponent_zone` are the zone numbers of the master's
+## and the opponent's invading monsters, `is_own_turn` whether it is the
+## master's turn. Keys:
+##  - "dominate": true — <Dominate> (12.10.2): own_zone is equal to or greater
+##    than opponent_zone.
+##  - "awakening": N — <Awakening N> (12.4.2): own_zone is N or greater. Or
+##    {"own_turn": N, "opponent_turn": M} when one method carries two
+##    <Awakening> abilities that differ by turn (EBP03-002); a turn missing
+##    from the dict has no ability, so it fails.
+static func passes_condition_keywords(filter: Dictionary, own_zone: int, opponent_zone: int,
+		is_own_turn: bool) -> bool:
 	if bool(filter.get("dominate", false)) and not is_dominate(own_zone, opponent_zone):
 		return false
+	if filter.has("awakening") and not is_awakening(own_zone, awakening_threshold(filter, is_own_turn)):
+		return false
 	return true
+
+
+## The <Awakening N> threshold `filter` declares for this turn (see
+## passes_condition_keywords); 0 when none applies.
+static func awakening_threshold(filter: Dictionary, is_own_turn: bool) -> int:
+	var value: Variant = filter.get("awakening", 0)
+	if value is Dictionary:
+		var by_turn: Dictionary = value
+		var threshold: int = int(by_turn.get("own_turn" if is_own_turn else "opponent_turn", 0))
+		# No ability on this turn: a threshold no zone reaches.
+		return threshold if threshold > 0 else 99
+	return int(value)
 
 
 ## <Dominate> (12.10.2), the one definition: the zone number of your invading
@@ -275,3 +296,10 @@ static func passes_condition_keywords(filter: Dictionary, own_zone: int, opponen
 ## (continuous abilities) and passes_condition_keywords (automatic ones) read it.
 static func is_dominate(own_zone: int, opponent_zone: int) -> bool:
 	return own_zone >= opponent_zone
+
+
+## <Awakening N> (12.4.2), the one definition: the zone number of your invading
+## monster is N or greater. PlayerState.is_awakening (continuous abilities,
+## bot hooks) and passes_condition_keywords (automatic ones) read it.
+static func is_awakening(own_zone: int, threshold: int) -> bool:
+	return own_zone >= threshold

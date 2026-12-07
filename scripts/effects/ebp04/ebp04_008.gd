@@ -14,7 +14,7 @@ extends CardEffect
 
 
 const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
+	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 8},
 }
 
 
@@ -27,6 +27,4 @@ func get_burst_rank() -> int:
 
 
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	if not ctx.is_awakening(8):
-		return
 	await ctx.effect_handler.discard_hand_to(ctx.opponent.player_id, 3)
