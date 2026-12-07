@@ -114,19 +114,138 @@ def paren_body(text, open_idx):
 FUNC_RE = re.compile(r"^(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(")
 
 
-def func_chunks(text):
-    """{name: (header_line, body)} per top-level func of a GDScript source;
-    "" keys the text before the first func. The body runs to the next func."""
-    out, name, header, buf = {}, "", "", []
-    for line in text.split("\n"):
-        m = FUNC_RE.match(line)
-        if m:
-            out[name] = (header, "\n".join(buf))
-            name, header, buf = m.group(1), line, []
-        else:
-            buf.append(line)
-    out[name] = (header, "\n".join(buf))
+# An annotation with nothing after it on its line (`@warning_ignore("x")`,
+# `@rpc(` opening args that wrap): it applies to the declaration below it.
+# The script- and region-level ones (`@tool`, `@export_group`,
+# `@warning_ignore_start`, ...) do not, and stay module-level code.
+_STANDALONE_ANNOTATION_RE = re.compile(
+    r"^@(?!(?:tool|icon|static_unload|abstract|export_group|export_subgroup|export_category"
+    r"|warning_ignore_start|warning_ignore_restore)\b)\w+\s*(?:\(.*\)\s*|\([^)]*)?$")
+
+
+def _continued(lines):
+    """Per line, whether it continues the statement above it: it starts
+    inside brackets or a multi-line string, or after a trailing `\\`."""
+    out, depth, triple, backslash = [], 0, None, False
+    for line in lines:
+        out.append(depth > 0 or triple is not None or backslash)
+        comment, quote, i = False, None, 0
+        while i < len(line):
+            if triple:
+                if line.startswith(triple, i):
+                    i, triple = i + 3, None
+                    continue
+                i += 2 if line[i] == "\\" else 1
+                continue
+            ch = line[i]
+            if quote:
+                if ch == "\\":
+                    i += 1
+                elif ch == quote:
+                    quote = None
+            elif line.startswith('"""', i) or line.startswith("'''", i):
+                triple = line[i:i + 3]
+                i += 3
+                continue
+            elif ch in "\"'":
+                quote = ch
+            elif ch == "#":
+                comment = True
+                break
+            elif ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth = max(0, depth - 1)
+            i += 1
+        backslash = not comment and triple is None and line.rstrip().endswith("\\")
     return out
+
+
+def _line_parts(lines):
+    """Per line, (owner, part): owner is the top-level func the line belongs
+    to, "" for module-level code; part is "lead" (the annotations, comments
+    and blank lines above a func header), "header", "body" or "module".
+
+    A top-level item starts at a column-0 line that is not a comment and does
+    not continue the line above (a wrapped call's `)`, a multi-line string's
+    text). A func runs from its header to the next item, minus the blank and
+    column-0 comment lines just above that item, which go with it; an
+    annotation standing alone on its line goes with the item below it."""
+    cont = _continued(lines)
+    items = [i for i, line in enumerate(lines)
+             if not cont[i] and line[:1] not in ("", " ", "\t", "#")]
+
+    def trivia(i):
+        return not cont[i] and (not lines[i].strip() or lines[i].startswith("#"))
+
+    owners = {}
+    for i in items:
+        m = FUNC_RE.match(lines[i])
+        if m:
+            owners[i] = m.group(1)
+        elif _STANDALONE_ANNOTATION_RE.match(strip_comment(lines[i]).rstrip()):
+            owners[i] = None  # the owner of the next item that is not one
+        else:
+            owners[i] = ""
+    below = ""
+    for i in reversed(items):
+        if owners[i] is None:
+            owners[i] = below
+        else:
+            below = owners[i]
+
+    parts = [("", "module")] * len(lines)
+    starts = set(items)
+    for n, i in enumerate(items):
+        owner = owners[i]
+        is_func = bool(FUNC_RE.match(lines[i]))
+        lead_part = "lead" if owner else "module"
+        j = i - 1
+        while j >= 0 and j not in starts and trivia(j):
+            parts[j] = (owner, lead_part)
+            j -= 1
+        if is_func:
+            parts[i] = (owner, "header")
+            own = "body"
+        else:
+            parts[i] = (owner, lead_part)
+            own = lead_part
+        end = items[n + 1] if n + 1 < len(items) else len(lines)
+        for k in range(i + 1, end):
+            parts[k] = (owner, own)
+    return parts
+
+
+def line_owners(lines):
+    """Per line of a GDScript source, the top-level func it belongs to (its
+    lead, header or body; see func_chunks), "" for module-level code."""
+    return [owner for owner, _part in _line_parts(lines)]
+
+
+# One top-level func: its first header line, the lines after it (a wrapped
+# header's other lines, then the body) and its lead (the annotations,
+# comments and blank lines above the header).
+Chunk = collections.namedtuple("Chunk", "header body lead")
+
+
+def func_chunks(text):
+    """{name: Chunk(header, body, lead)} per top-level func of a GDScript
+    source. "" keys the module-level code (header and lead ""): everything
+    outside a func, including a const, var or inner class between two funcs.
+    A func ends at the next column-0 line that is not a comment or a
+    continuation (a wrapped call's `)`, a multi-line string's text); an
+    annotation standing alone above a func, and the comment and blank lines
+    just above it, are that func's lead."""
+    lines = text.split("\n")
+    acc = collections.defaultdict(lambda: {"header": "", "body": [], "lead": []})
+    acc[""]
+    for line, (owner, part) in zip(lines, _line_parts(lines)):
+        if part == "header":
+            acc[owner]["header"] = line
+        else:
+            acc[owner]["lead" if part == "lead" else "body"].append(line)
+    return {name: Chunk(c["header"], "\n".join(c["body"]), "\n".join(c["lead"]))
+            for name, c in acc.items()}
 
 
 def func_signature(header):

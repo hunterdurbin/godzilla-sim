@@ -72,6 +72,14 @@ CASES = [
     ("bot_ hook gained constant-name default", BASE.replace("opponent) -> bool:", "opponent, _h = LIMIT) -> bool:"), "hint"),
     ("multi-line bot_ hook gained param, '=' only in a comment", BASE.replace("\t\topponent,\n)", "\t\topponent,\n\t\t_h  # = null later\n)"), "hint"),
     ("multi-line bot_ hook gained defaulted param + comment", BASE.replace("\t\topponent,\n)", "\t\topponent,  # who\n\t\t_h = null,  # (a, b)\n)"), "inert"),
+    # #101: func_chunks ends a func at the next top-level line and gives an
+    # annotation / doc comment to the func below it.
+    ("annotation added above a bot_ hook", BASE.replace("func bot_can_fulfill_on_enter", "@warning_ignore(\"unused_parameter\")\nfunc bot_can_fulfill_on_enter"), "hint"),
+    ("doc comment added above a bot_ hook", BASE.replace("func bot_can_fulfill_on_enter", "## Always.\nfunc bot_can_fulfill_on_enter"), "hint"),
+    ("annotation added above an effect func", BASE.replace("static func _bot_pick", "@warning_ignore(\"unused_parameter\")\nstatic func _bot_pick"), "effect"),
+    ("bot_ hook gained defaulted param + annotation", BASE.replace("func bot_can_fulfill_on_enter(owner, opponent)", "@warning_ignore(\"unused_parameter\")\nfunc bot_can_fulfill_on_enter(owner, opponent, _h = null)"), "hint"),
+    ("const added after a bot_ hook", BASE.replace("\treturn true\n", "\treturn true\n\nconst LIMIT := 2\n", 1), "effect"),
+    ("inner class added after a bot_ hook", BASE.replace("\treturn true\n", "\treturn true\n\nclass Pick:\n\tvar n := 1\n", 1), "effect"),
     ("multi-line bot_ hook gained defaulted param + body", BASE.replace("\t\topponent,\n) -> int:\n\treturn 1", "\t\topponent,\n\t\t_h = null,\n) -> int:\n\treturn 2"), "hint"),
 ]
 
@@ -80,7 +88,13 @@ SHADOW = BASE.replace("extends CardEffect\n", "extends CardEffect\n\nvar flag = 
     "\treturn true\n", "\treturn flag == 1\n", 1)
 MULTI_EFFECT = BASE.replace("func on_enter(owner, opponent, handler = null) -> void:",
                             "func on_enter(\n\t\towner,\n\t\topponent,\n) -> void:")
+CONST_AFTER_HOOK = BASE.replace("\treturn true\n", "\treturn true\n\nconst LIMIT := 2\n", 1)
+STRING_IN_HOOK = BASE.replace("\treturn true\n", '\tvar s := """\nline\n"""\n\treturn s != ""\n', 1)
 BASED_CASES = [
+    ("const after a bot_ hook changed (module-level, #101)", CONST_AFTER_HOOK,
+     CONST_AFTER_HOOK.replace("LIMIT := 2", "LIMIT := 3"), "effect"),
+    ("column-0 line in a bot_ hook's multi-line string changed", STRING_IN_HOOK,
+     STRING_IN_HOOK.replace("\nline\n", "\nother\n"), "hint"),
     ("unchanged", BASE, BASE, "hint"),
     ("bot_ hook gained param its body reads (shadows a member)", SHADOW,
      SHADOW.replace("opponent) -> bool:\n\treturn flag", "opponent, flag = null) -> bool:\n\treturn flag"), "hint"),

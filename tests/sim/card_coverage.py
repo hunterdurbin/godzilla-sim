@@ -6,8 +6,11 @@ pair, base -> head counts of abilities resolved ([SimEffects]) plus passive
 effects applied ([SimPassives]), summed over every matchup. Which change a
 script carries decides what "exercised" means:
 
-  effect   any change outside the cases below: exercised when its head
-           total across all matchups and pairs is > 0.
+  effect   any change outside the cases below, module-level code (a
+           const, var or inner class, even between two funcs) included:
+           exercised when its head total across all matchups and pairs
+           is > 0. A func's annotations and the comments above it count
+           as part of that func (gd_ratchet.func_chunks).
   hint     only bot hooks changed (public `bot_*` / `get_bot_*` funcs; a
            `_bot_*` helper may serve the effect too, so it is an effect
            change) or a func header only gained trailing parameters (same
@@ -17,8 +20,9 @@ script carries decides what "exercised" means:
            files its head runs loaded (their [SimDeck] lines); a pair whose
            head logs have none (a run that failed before any game) falls
            back to resolving its --decks specs (decklists.py).
-  inert    every changed func is a public `bot_*` hook whose body is
-           unchanged and whose header only appended parameters that all have
+  inert    every changed func is a public `bot_*` hook whose body and
+           lead (annotations, comments above it) are unchanged and whose
+           header only appended parameters that all have
            literal defaults and names the body never mentions (#95: e.g.
            #80 adding `_effect_handler = null` to every
            bot_can_fulfill_on_enter override, which GDScript forces on
@@ -94,7 +98,7 @@ def counts(log):
 
 
 def split_func(chunk):
-    """(prefix, params, tail, body) of a func_chunks (header, body) chunk;
+    """(prefix, params, tail, body) of a func_chunks Chunk;
     the parameter list may span lines (it continues into func_chunks' body)
     and is read with comments stripped. tail is the rest of the line after
     `)`, body the raw lines after it; None when it does not parse."""
@@ -110,9 +114,10 @@ def split_func(chunk):
 
 def gained_params(old, new):
     """The params a func's header appended when nothing else of the func
-    changed (same prefix, params, tail and body; no inline body), else None."""
+    changed (same lead, prefix, params, tail and body; no inline body), else
+    None."""
     a, b = split_func(old), split_func(new)
-    if a is None or b is None:
+    if a is None or b is None or old.lead != new.lead:
         return None
     (pa, xa, ta, ba), (pb, xb, tb, bb) = a, b
     if (pa == pb and ta == tb and ba == bb and ta.strip().endswith(":")

@@ -26,10 +26,9 @@ Usage: python3 scripts/tools/check_card_turn_phase_reads.py
 import re
 import sys
 
-from gd_ratchet import card_scripts, read_lines
+from gd_ratchet import card_scripts, line_owners, read_lines
 
 READ_RE = re.compile(r"\.\s*(current_player_id|current_phase|get_current_player\s*\(|get_opponent_of_current\s*\()")
-FUNC_RE = re.compile(r"^(?:static\s+)?func\s+(\w+)")
 QUERIES = "scripts/effects/effect_queries.gd"
 # The view helpers: the two that apply the view, and the two that compare the
 # view with the live turn (rule 5.19.1 doublings: applied this turn vs
@@ -38,11 +37,7 @@ VIEW_HELPERS = {"_view_phase", "_view_turn_player_id", "_view_is_live_turn", "_p
 
 
 def violations(path, lines, allowed_funcs=frozenset()):
-    func = None
-    for i, line in enumerate(lines, 1):
-        m = FUNC_RE.match(line)
-        if m:
-            func = m.group(1)
+    for i, (line, func) in enumerate(zip(lines, line_owners(lines)), 1):
         code = line.split("#", 1)[0]
         if READ_RE.search(code) and func not in allowed_funcs:
             yield "%s:%d  %s" % (path, i, line.strip())
@@ -68,6 +63,8 @@ def self_test():
         "func _view_phase() -> int:\n\treturn game_state.current_phase": False,
         "func _view_turn_player_id() -> int:\n\treturn game_state.current_player_id": False,
         "func _passes_filter(w: int) -> bool:\n\treturn game_state.current_player_id == w": True,
+        # #101: top-level code after a view helper is not in it.
+        "func _view_phase() -> int:\n\treturn 0\n\nvar live := func(): return game_state.current_phase": True,
     }
     bad += [src for src, expect in q_cases.items()
             if bool(list(violations(QUERIES, src.split("\n"), VIEW_HELPERS))) != expect]
