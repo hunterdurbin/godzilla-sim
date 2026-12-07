@@ -42,6 +42,9 @@ const AMOUNT_NEUTRAL := Color(0.88, 0.88, 0.93)
 ## Sections in display order: [tr key, stats included].
 const SECTIONS := [
 	["STR_ZOOM_MOD_SEC_POWER", ["cp_no_engage", "cp_var_base", "cp", "cp_double"]],
+	# A battle card's "add … counter power to your total" (EBP05-022): the
+	# total's, not this card's counter power, so not under Power.
+	["STR_ZOOM_MOD_SEC_TOTAL", ["cp_total"]],
 	["STR_ZOOM_MOD_SEC_COST", ["play_rank", "zone_play_rank"]],
 	["STR_ZOOM_MOD_SEC_RANK", ["field_rank"]],
 	["STR_ZOOM_MOD_SEC_THREAT", ["threat_var_base", "threat"]],
