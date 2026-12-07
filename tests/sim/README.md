@@ -69,7 +69,7 @@ the last line, `STATUS: <n> (…)`, repeats the verdict so it survives a `| grep
 Head runs from a snapshot taken at start (HEAD + tracked changes via
 `git stash create`, which leaves the stash stack alone, + untracked
 non-ignored files), and so does every helper the diff runs or sources
-(`base_cache.py`, `first_divergence.py`, `decklist_dir.sh`, …), so editing
+(`base_cache.py`, `first_divergence.py`, `decklists.py`, …), so editing
 the tree during a run does not affect it. That includes `run_sim_diff.sh`
 itself: bash reads a script lazily, so its body is one `main` function
 called on the last line with `exit` — parsed whole before anything runs.
@@ -139,7 +139,15 @@ the head (the base is cached).
 
 **Decks.** A deck is a decklist name (the user's decklists dir) or
 `@<path>` to a `.deck` file — relative paths resolve against this repo, so
-the base worktree reads the same file. For rules-engine changes pick decks
+the base worktree reads the same file. A name resolves as the game resolves
+it (`DecklistManager`): `<name>.deck` with `sanitize_filename` applied
+(`Rush: X` is `Rush- X.deck`), at the root of the decklists dir, else in its
+alphabetically-first folder (hidden folders are skipped, case follows the
+filesystem). `tests/sim/decklists.py` is that resolver for
+every sim tool (the coverage step, the base-cache key, `decks_with_cards.sh`);
+it looks in the dir Godot reads (`user://decklists`), then in
+`$SIM_DECKLIST_DIR` when set — the game itself reads only the former.
+`scripts/tools/check_sim_decklists.py` pins it to the GDScript. For rules-engine changes pick decks
 that exercise them, and cite the `ability:` or event count that proves the
 rule fired (an engine-only change has no UNEXERCISED guard; e.g. a Rage
 trigger change must move the watchers' `ability:` counts). Examples:
@@ -193,8 +201,16 @@ every `--bots` matchup. A script whose diff is only in public bot hooks
 (`bot_*` / `get_bot_*` funcs) or in func headers that only gained trailing
 parameters (same body, no inline body) cannot move those counts, so it is
 **hint-only**: exercised when a pair's deck runs the card, UNEXERCISED when
-none does (`card_coverage.py`). A `_bot_*` helper, a new helper, a changed
-default value or a comment inside an effect func is an effect change.
+none does (`card_coverage.py`). A script whose every changed func is a
+public `bot_*` hook with an unchanged body and a header (single- or
+multi-line) that only appended parameters which all have a literal default
+(`null`, a number, a string, `true`/`false`, `[]`, `{}`) and a name the body
+never mentions is **inert**: no caller can tell, so it is exercised whether
+or not a deck runs it (#95; `test_effect_smoke` still loads every script).
+A body change, a removed, renamed or reordered parameter, a new parameter
+without a literal default, or the same edit on a `get_bot_*` / non-hook func
+keeps it hint-only. A `_bot_*` helper, a new helper, a changed default value or a
+comment inside an effect func is an effect change.
 
 A passive counts where the engine **acts** on it and it changes the
 outcome, never where it is merely asked (the board and the bots ask the
@@ -248,7 +264,7 @@ When a ticket's sim diff counts as done:
   breaks and 0 KAIJU `plan DIVERGED`, and every control pair
   (`pairs/control.txt`) is identical.
 - **`STATUS: 2` (UNEXERCISED)**: add a pair or a `cov_*.deck` (§ Decks) and
-  rerun. One exception (hunterdurbin/godzilla-sim-issue-tracker#80): when
-  every UNEXERCISED card's only change is a defaulted trailing parameter on
-  a `bot_*` hook, accept it with a note in the ticket report naming those
-  cards, until hunterdurbin/godzilla-sim-issue-tracker#95 automates it.
+  rerun. (A card whose only change is defaulted trailing parameters on
+  `bot_*` hooks — the case #80 accepted by hand — is no longer flagged:
+  `card_coverage.py` classes it **inert** (§ Seed-matched behavioral diff) since
+  hunterdurbin/godzilla-sim-issue-tracker#95.)

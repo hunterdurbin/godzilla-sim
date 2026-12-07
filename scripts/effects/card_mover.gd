@@ -883,9 +883,10 @@ func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int)
 	## the top). The card is first taken out of the player's discard pile if
 	## it is still there ("if you sent a card …, place it underneath this
 	## card", EBP05-025); otherwise the caller has already taken it out of
-	## its area. Fires no trigger, never prompts. A card placed into its
-	## monster's empty zone is crushed at once (11.3, 11.1.2.1; emits
-	## GameEvents.battle_card_crushed).
+	## its area. Fires no trigger, never prompts. A battle card placed into
+	## its monster's empty zone is crushed at once (11.3, 11.1.2.1; emits
+	## GameEvents.battle_card_crushed); a strategy card left alone there is an
+	## illegal card for the next rule actions (11.4.1).
 	if zone_idx < 0 or zone_idx >= 8:
 		return
 	player.remove_from_discard(card)
@@ -937,8 +938,10 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 	if card.is_empty() or zone_idx < 0 or zone_idx >= 8 or not player.zone_has_cards(zone_idx):
 		return false
 	player.clear_strategy_zone(strat_idx)
-	place_card_under_zone(player, card, zone_idx)
+	player.add_card_under_zone(zone_idx, card)
 	dispatcher.trigger_strategy_area_left(player.player_id, card)
+	# ADR 0005: write, report, then crush (11.1.2.1).
+	check_timing.crush_now(player.player_id)
 	return true
 
 

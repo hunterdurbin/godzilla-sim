@@ -3,8 +3,10 @@
 
 run_sim_diff.sh lets a card script whose change is "hint" (only public bot
 hooks, or func headers that only gained trailing parameters) pass coverage
-with no ability count, so a misclassified effect change would ship
-unexercised. These cases pin which edits stay "effect".
+with no ability count, and an "inert" one (public bot_ hooks that only
+appended defaulted parameters) pass with no deck at all, so a misclassified
+change would ship unexercised. These cases pin which edits stay "effect" or
+"hint".
 """
 import os
 import sys
@@ -26,11 +28,16 @@ func get_bot_tags() -> Array[String]:
 static func _bot_pick(owner) -> int:
 \treturn 0
 
+func bot_pick_zone(
+\t\towner,
+\t\topponent,
+) -> int:
+\treturn 1
+
 func is_x() -> bool: return true
 """
 
 CASES = [
-    ("unchanged", BASE, "hint"),
     ("bot_ hook body", BASE.replace("\treturn true\n", "\treturn false\n", 1), "hint"),
     ("get_bot_ hook body", BASE.replace('["boosts_cp"]', '["boosts_threat"]'), "hint"),
     ("new bot_ hook", BASE + "\nfunc bot_wants_invasion(owner) -> bool:\n\treturn true\n", "hint"),
@@ -45,20 +52,60 @@ CASES = [
     ("new helper", BASE + "\nfunc _helper() -> int:\n\treturn 1\n", "effect"),
     ("comment in effect", BASE.replace("handler.destroy(owner)", "handler.destroy(owner)  # x"), "effect"),
     ("new script", None, "effect"),
+    # #95: a public bot_ hook whose body is unchanged and whose header only
+    # gained defaulted trailing params cannot change behaviour -> "inert".
+    ("bot_ hook gained defaulted param", BASE.replace("opponent) -> bool:", "opponent, _h = null) -> bool:"), "inert"),
+    ("bot_ hook gained typed defaulted params", BASE.replace("opponent) -> bool:", "opponent, h: Object = null, n := 2) -> bool:"), "inert"),
+    ("bot_ hook gained param, no default", BASE.replace("opponent) -> bool:", "opponent, _h) -> bool:"), "hint"),
+    ("bot_ hook gained defaulted param + body", BASE.replace("opponent) -> bool:\n\treturn true", "opponent, _h = null) -> bool:\n\treturn false"), "hint"),
+    ("bot_ hook param reordered", BASE.replace("(owner, opponent) -> bool:", "(opponent, owner) -> bool:"), "hint"),
+    ("bot_ hook param removed", BASE.replace("(owner, opponent) -> bool:", "(owner) -> bool:"), "hint"),
+    ("bot_ hook param renamed + default added", BASE.replace("(owner, opponent) -> bool:", "(owner, opp, _h = null) -> bool:"), "hint"),
+    ("bot_ hook return type", BASE.replace("opponent) -> bool:", "opponent, _h = null) -> Variant:"), "hint"),
+    ("get_bot_ hook gained defaulted param", BASE.replace("get_bot_tags() ->", "get_bot_tags(_h = null) ->"), "hint"),
+    ("_bot_ helper gained defaulted param", BASE.replace("_bot_pick(owner) ->", "_bot_pick(owner, _h = null) ->"), "hint"),
+    ("effect func gained defaulted param + bot_ inert", BASE.replace("handler = null) -> void:", "handler = null, extra := 0) -> void:").replace("opponent) -> bool:", "opponent, _h = null) -> bool:"), "hint"),
+    ("bot_ inert + effect body", BASE.replace("opponent) -> bool:", "opponent, _h = null) -> bool:").replace("handler.destroy(owner)", "handler.destroy(opponent)"), "effect"),
+    ("multi-line bot_ hook gained defaulted param", BASE.replace("\t\topponent,\n)", "\t\topponent,\n\t\t_h = null,\n)"), "inert"),
+    ("multi-line bot_ hook gained param, no default", BASE.replace("\t\topponent,\n)", "\t\topponent,\n\t\t_h,\n)"), "hint"),
+    ("bot_ hook gained side-effecting default", BASE.replace("opponent) -> bool:", "opponent, _h = owner.discard_hand()) -> bool:"), "hint"),
+    ("bot_ hook gained constant-name default", BASE.replace("opponent) -> bool:", "opponent, _h = LIMIT) -> bool:"), "hint"),
+    ("multi-line bot_ hook gained param, '=' only in a comment", BASE.replace("\t\topponent,\n)", "\t\topponent,\n\t\t_h  # = null later\n)"), "hint"),
+    ("multi-line bot_ hook gained defaulted param + comment", BASE.replace("\t\topponent,\n)", "\t\topponent,  # who\n\t\t_h = null,  # (a, b)\n)"), "inert"),
+    ("multi-line bot_ hook gained defaulted param + body", BASE.replace("\t\topponent,\n) -> int:\n\treturn 1", "\t\topponent,\n\t\t_h = null,\n) -> int:\n\treturn 2"), "hint"),
+]
+
+# Cases on their own base: (label, base, head, want).
+SHADOW = BASE.replace("extends CardEffect\n", "extends CardEffect\n\nvar flag = 1\n").replace(
+    "\treturn true\n", "\treturn flag == 1\n", 1)
+MULTI_EFFECT = BASE.replace("func on_enter(owner, opponent, handler = null) -> void:",
+                            "func on_enter(\n\t\towner,\n\t\topponent,\n) -> void:")
+BASED_CASES = [
+    ("unchanged", BASE, BASE, "hint"),
+    ("bot_ hook gained param its body reads (shadows a member)", SHADOW,
+     SHADOW.replace("opponent) -> bool:\n\treturn flag", "opponent, flag = null) -> bool:\n\treturn flag"), "hint"),
+    ("multi-line effect func gained trailing param", MULTI_EFFECT,
+     MULTI_EFFECT.replace("\t\topponent,\n) -> void:", "\t\topponent,\n\t\textra = 0,\n) -> void:"), "hint"),
 ]
 
 
 def main():
     failed = 0
-    for label, head, want in CASES:
-        got = change_kind(None, BASE) if head is None else change_kind(BASE, head)
+    cases = [(label, BASE, head, want) for label, head, want in CASES] + BASED_CASES
+    for label, base, head, want in cases:
+        if head == base:
+            if label != "unchanged":
+                print("sim card coverage: case %r does not edit its base" % label)
+                failed += 1
+                continue
+        got = change_kind(None, base) if head is None else change_kind(base, head)
         if got != want:
             print("sim card coverage: %s -> %s, want %s" % (label, got, want))
             failed += 1
     if failed:
         print("sim card coverage: FAILED (%d case(s); tests/sim/card_coverage.py change_kind)" % failed)
         return 1
-    print("sim card coverage: OK (%d cases)" % len(CASES))
+    print("sim card coverage: OK (%d cases)" % len(cases))
     return 0
 
 

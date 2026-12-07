@@ -70,8 +70,9 @@
 # head total over every matchup is 0, or, when its script changed only in
 # bot hooks (bot_* / get_bot_*) or by gaining trailing func parameters, when
 # no pair's deck runs it: the [SimResult] diff says nothing about it — pick
-# decks that run it (decks_with_cards.sh). The split per card is in the
-# EVENTS table (ability:<id> / passive:<id>).
+# decks that run it (decks_with_cards.sh). A script whose only change is
+# bot_* hooks appending defaulted params (same body) is never UNEXERCISED.
+# The split per card is in the EVENTS table (ability:<id> / passive:<id>).
 # Exit status (also printed as the final "STATUS: <n> (...)" line):
 #   0 = identical results and no script errors or invariant breaks on this tree;
 #   1 = results differ / splits / event counts differ / script errors /
@@ -302,12 +303,14 @@ main() {
 		fi
 	fi
 	CACHE_PY="$HEAD_WT/tests/sim/base_cache.py"
-	. "$HEAD_WT/tests/sim/decklist_dir.sh"
-	DECK_DIR="$(decklist_dir)"
-	# The key hashes named decks in the dir Godot reads (user://decklists, the
-	# default decklist_dir) and in $SIM_DECKLIST_DIR when that points elsewhere.
-	KEY_DECK_DIRS=(--decklist-dir "$(SIM_DECKLIST_DIR='' decklist_dir)")
-	[ "$DECK_DIR" = "${KEY_DECK_DIRS[1]}" ] || KEY_DECK_DIRS+=(--decklist-dir "$DECK_DIR")
+	# The key hashes named decks in every dir decklists.py looks them up in:
+	# the one Godot reads (user://decklists), then $SIM_DECKLIST_DIR when set.
+	DECKLIST_DIRS="$(python3 "$HEAD_WT/tests/sim/decklists.py" dirs)" \
+		&& [ -n "$DECKLIST_DIRS" ] || fail_run "tests/sim/decklists.py dirs failed"
+	KEY_DECK_DIRS=()
+	while IFS= read -r d; do
+		KEY_DECK_DIRS+=(--decklist-dir "$d")
+	done <<< "$DECKLIST_DIRS"
 
 	# The runner's args after `--` for <deck1> <deck2> [extra...], into SIM_ARGS.
 	sim_args() {
@@ -525,20 +528,14 @@ main() {
 
 	# Changed card scripts -> coverage over every matchup and pair at once
 	# (card_coverage.py: an effect change needs a head count > 0; a bot-hint or
-	# added-parameter change needs a pair's deck that runs the card).
+	# added-parameter change needs a pair's deck that runs the card; an inert
+	# bot_* defaulted-param change needs nothing).
 	CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_SHA" -- 'scripts/effects/*/*.gd';
 		git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
 	if [ -n "$CHANGED" ]; then
-		DECK_FILES=()
+		DECKS=()
 		for pair in "${PAIRS[@]}"; do
-			for d in "${pair%%|*}" "${pair#*|}"; do
-				r="$(resolve_deck "$d")"
-				case "$r" in
-					@res://*) DECK_FILES+=("") ;;
-					@*) DECK_FILES+=("${r#@}") ;;
-					*) DECK_FILES+=("$DECK_DIR/$r.deck") ;;
-				esac
-			done
+			DECKS+=("$(resolve_deck "${pair%%|*}")" "$(resolve_deck "${pair#*|}")")
 		done
 		GROUP_ARGS=()
 		gi=0
@@ -547,7 +544,7 @@ main() {
 			gi=$((gi + 1))
 		done
 		UNEXERCISED=$(python3 "$HEAD_WT/tests/sim/card_coverage.py" --repo "$HEAD_WT" --base-ref "$BASE_SHA" \
-			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECK_FILES[@]}" --changed $CHANGED)
+			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECKS[@]}" --changed $CHANGED)
 		if [ -n "$UNEXERCISED" ]; then
 			echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
 			[ "$STATUS" -eq 0 ] && STATUS=2
