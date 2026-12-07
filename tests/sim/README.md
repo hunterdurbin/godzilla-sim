@@ -68,7 +68,18 @@ which plays the opponent's turn, counter phase included, against the bot:
 the last line, `STATUS: <n> (…)`, repeats the verdict so it survives a `| grep`.
 Head runs from a snapshot taken at start (HEAD + tracked changes via
 `git stash create`, which leaves the stash stack alone, + untracked
-non-ignored files), so editing the tree during a run does not affect it.
+non-ignored files), and so does every helper the diff runs or sources
+(`base_cache.py`, `first_divergence.py`, `decklist_dir.sh`, …), so editing
+the tree during a run does not affect it. That includes `run_sim_diff.sh`
+itself: bash reads a script lazily, so its body is one `main` function
+called on the last line with `exit` — parsed whole before anything runs.
+`scripts/tools/check_shell_main_wrapper.py` keeps it that way.
+Both trees are imported with the snapshot's `tests/import.sh`; when either
+import fails (crash, timeout, SCRIPT/Parse error) the run prints `FAIL:`
+and the import log and ends with `STATUS: 1` before any game. A base
+imported late (every main base run cached, then a trace replay misses)
+prints the `FAIL:` line in the report of each matchup that needed it, in
+place of that pair's or replay's comparison.
 Both sides run in their own worktrees, so committing in this tree mid-run
 is safe (the pre-commit hook's `trigger_map.gd` regeneration only touches
 this tree).
