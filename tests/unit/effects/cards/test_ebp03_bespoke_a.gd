@@ -141,6 +141,31 @@ func test_ebp03_002_own_turn_below_awakening8_is_silent() -> void:
 	assert_int(state.players[0].rage).is_equal(0)
 
 
+# The bot hint answers for either ability, whoever's turn it is: the
+# opponent's counter phase, where <Awakening4> is enough, comes next unless
+# the monster is countered first (hunterdurbin/godzilla-sim-issue-tracker#96).
+func test_ebp03_002_bot_hint_answers_for_either_ability(turn_player: int, zone: int, fulfils: bool,
+		_test_parameters := [[0, 4, true], [0, 8, true], [1, 4, true], [0, 3, false], [1, 3, false]]) -> void:
+	var state := States.make_state({
+		"current_player_id": turn_player,
+		"p0": {"current_monster": Real.instance("EBP03-002"), "monster_zone": zone,
+			"hand": [Cards.battle(5, 3000, "R5")]},
+	})
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	var effect := handler.get_effect(state.players[0].current_monster)
+
+	assert_bool(effect.bot_can_fulfill_on_phase_start(state.players[0], state.players[1], handler)).is_equal(fulfils)
+
+
+func test_ebp03_002_bot_hint_needs_a_rank_5_battle_card() -> void:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP03-002"),
+		"monster_zone": 8, "hand": [Cards.battle(4, 3000, "R4")]}})
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	var effect := handler.get_effect(state.players[0].current_monster)
+
+	assert_bool(effect.bot_can_fulfill_on_phase_start(state.players[0], state.players[1], handler)).is_false()
+
+
 # --- EBP03-003: Godzilla(2001) R3 — Burst2; Awk8 counter-start +2 rage + destroy ≤6 ---
 
 
