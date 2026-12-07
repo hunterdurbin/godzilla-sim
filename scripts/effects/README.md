@@ -86,42 +86,8 @@ with no allow-list: it fails on zone / monster-position mutation
 `discard_pile` / `main_deck` / `monster_deck` / `strategy_zones`. Add the
 missing primitive instead.
 
-Primitives for the common intents (all on EffectHandler):
-
-| Card text | Primitive |
-|---|---|
-| "<Destroy> this card / that card" | `destroy_zones` (+ the `destroy_zone_target(s)` prompt variants) |
-| "up to X" where the card fixes which ones (e.g. "starting with the lowest-numbered zone") — rule 1.3.6, 0 is legal | `choose_up_to_count` (a `select_choice` of "N" … "0"; the bot scorer reads "destroy N"), then act on that many. Up to X *chosen* targets: the `up_to` of `destroy_zone_targets` |
-| "play ... from your discard pile / hand / deck" (overloads, fires <Enter>) | `play_from_discard`, `play_battle_card_from_hand`, `play_battle_card_from_deck` (`stack_on_top` for "play it on top of") |
-| "choose a card in your hand" (card stays put) / take it / discard it | `choose_hand_card` / `take_hand_card` / `select_hand_card` |
-| "move this card / a battle card to a zone" | `move_zone_stack` (overloads), `swap_zones` |
-| "place <card> under this card" (from the discard pile too: "if you sent …, place it underneath this card") | `place_card_under_zone` |
-| "place <cards> from your discard pile / monster deck under your monster card" / "underneath this card" (the monster) | `place_cards_under_monster` (bottom of the invading monster's stack; no Leave, fires nothing, logs one line; the stack survives a monster play on top) |
-| "add <card> to your hand" / "return it from your discard pile to your hand" | `add_card_to_hand(s)` / `return_discard_to_hand` (fires on_card_returned_from_discard) |
-| "send it to your discard pile" (already out of the deck, e.g. revealed) / "discard your (entire) hand" | `discard_cards` / `discard_hand_to(pid, 0)`. Both log one line. Every discard from hand (Gain Rage, invasion cost, effects) goes through the engine-internal `CardMover.discard_from_hand(pid, cards, cause)`, which fires all discard watchers in one batch; card scripts reach it through `select_hand_card` / `discard_hand_to`, never `take_hand_card` + `discard_cards` |
-| "look at the top N cards, put any number on top in any order, send the rest to your discard pile" | `arrange_deck_top` |
-| "reveal the top N cards of your deck" (the card's own select prompt shows them) / with a reveal overlay | `take_deck_top` / `reveal_deck_top` |
-| "reveal the top N cards, add 1 <card> from among them to your hand, return the rest and shuffle" | `reveal_deck_top_add_to_hand` |
-| "a battle card with <Revenge>" | `card_has_revenge` |
-| "add the counter power of <that battle card>" | `zone_counter_power` |
-| "return the rest to your deck and shuffle it" / "then shuffle your deck" | `shuffle_cards_into_deck` |
-| "put this card under <card> in your zones" | `move_zone_card_under_zone` (a Move: fires on_zone_changed) |
-| "add all cards under this card to your hand" | `return_cards_under_top_to_hand` (sync — safe in replacement hooks) |
-| "play / put into play / place … and activate a strategy card" (from deck, discard or hand; 5.9.1 activate = play) | `play_strategy_from_effect` |
-| "place a card from your strategy zone under <card>" | `move_strategy_card_under_zone` |
-| "place <battle cards in your zones> underneath this card, keeping them stacked" (a strategy card; neither a Move nor a Leave — GLOSSARY: Place under a strategy card) | `place_battle_cards_under_strategy` (stacks kept in `PlayerState.stacks_under_strategy`, keyed by the strategy card's instance id; public, saved and synced) |
-| "play each battle card underneath it, keeping them stacked (you choose the zones)" | `play_stacks_under_strategy` (`EnterZone.enter_stack`: rule legality only, the top card's <Enter> fires; a stack with no legal zone goes to the discard pile) |
-| "you have N strategy zones" | `ensure_strategy_zone_count` |
-| "move your monster" | `advance_monster_to_zone`, `retreat_monster_to_zone`, `teleport_monster` |
-| "halve <player>'s <Rage>, rounding up" (5.19.2: a decrease by half the Rage now, rounded down; 5.19.2.1: a Rage floor stops it there, prevention applies) | `reduce_rage_by_half` |
-| "set <player>'s <Rage> to 0" (5.19.3: a decrease by the Rage now — floors and prevention apply) | `set_rage_to_zero` |
-| "for the rest of the turn, double the counter power of <battle cards>" (5.19.1: a fixed increase equal to the counter power when it resolves; later modifiers add, not double) | `double_counter_power_for_turn` |
-| "each player returns all cards in their hand to their deck and shuffles it" (not a discard) | `shuffle_hand_into_deck` (one log line with the count) |
-| "draw N cards" | `draw_cards` (the opponent's `on_opponent_draw` watchers enter standby with the drawing effect's card, EBP05-046; `check_card_mutations.py` flags `ctx.owner.draw_cards(`) |
-| "send all cards underneath this card to your discard pile" | `send_cards_under_top_to_discard` (no Leave, fires nothing) |
-| "add +N counter power to your total" (a battle card) | `get_total_cp_modifier` on the card — the total's, not the card's counter power (EffectQueries.get_zone_total_cp_modifiers; the board badges it via `ModifierBreakdown.zone_total_cp`, Max Counter via `zone_total_mods`) |
-| "This ability can only activate once per turn" | TRIGGER_FILTERS `"once_per_turn": true` (on_rage_changed only so far): CheckTiming records the activation (PlayerState.note_ability_activated) |
-| "… Then, …" (5.20.1.1: rule actions are performed when the effect reaches "Then,") | `reach_then()` at that point — sync, never prompts; the crush and illegal cards run, their abilities wait in standby for the check timing after the effect. `check_card_then_rule.py` holds every scripted card with "Then," in its text to it |
+Primitives by card-text intent, one row each: [PRIMITIVES.md](PRIMITIVES.md).
+Find the row before writing a card script; add one with a new primitive.
 
 **Lose abilities is one gate, not a per-card check** (GLOSSARY; ADR 0002).
 `EffectQueries.has_abilities(card)` / `ability_remover(card)` ask every

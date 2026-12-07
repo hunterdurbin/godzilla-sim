@@ -4,8 +4,8 @@
 A card script that edits game state by hand skips what the EffectHandler
 primitives apply: overload, replacement effects, leave-play, Revenge/standby,
 logging, change signals, and triggers such as on_card_returned_from_discard or
-discard-from-hand watchers. Use a primitive (scripts/effects/README.md
-§ Per-card scripts has the table) or add one to the engine.
+discard-from-hand watchers. Use a primitive (scripts/effects/PRIMITIVES.md
+has the table) or add one to the engine.
 
 Flagged in per-card scripts only (scripts/effects/<set>/*.gd), with no
 allowlist -- the tree is clean; add the missing primitive instead:
@@ -310,7 +310,7 @@ def card_main():
         print("CARD MUTATION  " + v)
     if violations:
         print("\nCard scripts mutate state only through EffectHandler primitives (table:"
-              " scripts/effects/README.md § Per-card scripts). Add the missing primitive to"
+              " scripts/effects/PRIMITIVES.md). Add the missing primitive to"
               " the engine instead.")
         return 1
     print("card mutations: OK")
