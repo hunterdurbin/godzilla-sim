@@ -19,13 +19,10 @@ func get_bot_preferred_zones() -> Array[int]:
 	return [7]
 
 
+const ON_ENTER_ABILITIES := [{"played_from_hand": true}]
 func on_enter(ctx: EffectContext) -> void:
 	var zone_idx := find_zone_of_card(ctx)
 	if zone_idx != 7: # zone 8 = index 7
-		return
-
-	# Only from hand (not through evolution, search, or other effects)
-	if ctx.card_data.get("played_from_effect", false):
 		return
 
 	var found := await ctx.effect_handler.search_deck(

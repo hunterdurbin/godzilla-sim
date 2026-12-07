@@ -56,6 +56,12 @@ extends RefCounted
 ##   "played_trait": CardEnums.CardTrait — on_battle_card_played; the played
 ##                card has the trait (EBP05-024 "each time you play a battle
 ##                card with <《Godzilla》>").
+##   "subject_trait": CardEnums.CardTrait — on_hand_card_discarded; the
+##                discarded card has the trait (EBP05-059 "a battle card with
+##                <《Destoroyah》> is discarded").
+##   "invaded_by_opponent": bool — on_invasion_observed; whose monster
+##                invaded (true = the master's opponent's; false = the
+##                master's own, EBP04-050 "whenever your monster card invades").
 ##   "played_from_hand": bool — on_enter; true = only when played from hand,
 ##                false = only when it entered by an effect (search /
 ##                evolution / discard / etc.).

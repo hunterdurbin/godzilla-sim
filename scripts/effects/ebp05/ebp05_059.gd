@@ -27,11 +27,10 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 
 
 const ON_HAND_CARD_DISCARDED_ABILITIES := [
-	{"own_turn": false, "card_type": "battle", "caused_by_opponent": true},
+	{"own_turn": false, "card_type": "battle", "subject_trait": CardEnums.CardTrait.DESTOROYAH,
+		"caused_by_opponent": true},
 ]
 func on_hand_card_discarded(ctx: EffectContext, discarded_card: Dictionary) -> void:
-	if not CardUtils.has_trait(discarded_card, CardEnums.CardTrait.DESTOROYAH):
-		return
 	if not discarded_card in ctx.owner.discard_pile:
 		return
 	await ctx.effect_handler.play_from_discard_or_skip(ctx.owner.player_id, discarded_card,

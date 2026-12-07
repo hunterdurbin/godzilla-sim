@@ -204,11 +204,11 @@ func _key_passes(key: String, value: Variant, card: Dictionary, event: TriggerEv
 			return bool(value) == (not event.played_from_effect)
 		"caused_by_opponent":
 			return TriggerFilters.cause_matches(bool(value), event.cause_player_id, event.master_id)
-		"played_by_opponent", "returned_by_opponent":
+		"played_by_opponent", "returned_by_opponent", "invaded_by_opponent":
 			return bool(value) == (event.actor_id != event.master_id)
 		"played_from_deck":
 			return bool(value) == event.played_from_deck
-		"played_trait":
+		"played_trait", "subject_trait":
 			return CardUtils.has_trait(event.subject_card, int(value))
 		"card_type", "source_card_type":
 			return TriggerFilters.card_is_type(event.subject_card, str(value))

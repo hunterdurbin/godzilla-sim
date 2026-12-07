@@ -17,11 +17,8 @@ func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
 
+const ON_MONSTER_PLAYED_ABILITIES := [{"own_turn": true}]
 func on_monster_played(ctx: EffectContext, _old_monster: Dictionary, _new_monster: Dictionary) -> void:
-	# Only during your turn
-	if ctx.is_opponent_turn():
-		return
-
 	# Reveal top 5 cards (taken off the deck, shown to both players)
 	var revealed: Array[Dictionary] = await ctx.effect_handler.reveal_deck_top(
 		ctx.owner.player_id, 5, "STR_EFF_REVEALED_CARDS")

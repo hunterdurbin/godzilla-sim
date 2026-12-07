@@ -595,7 +595,8 @@ func trigger_invasion_observed(invading_player_id: int, from_zone: int, to_zone:
 func _collect_invasion_observed_entries(invading_player_id: int, from_zone: int, to_zone: int) -> Array:
 	var entries: Array = []
 	for pid in range(2):
-		entries.append_array(_collect(_live_event("on_invasion_observed").for_master(pid), _active_cards(pid),
+		entries.append_array(_collect(_live_event("on_invasion_observed").for_master(pid)
+				.by_player(invading_player_id), _active_cards(pid),
 				[invading_player_id, from_zone, to_zone]))
 	return entries
 
