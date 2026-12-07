@@ -48,6 +48,22 @@ def write(path, text):
         f.write(text)
 
 
+def committed_specs():
+    """The default deck specs (run_sim_diff.sh, the runner's exports) and
+    every deck of tests/sim/pairs/control.txt."""
+    specs = []
+    sh = open(os.path.join(REPO, "tests/sim/run_sim_diff.sh"), encoding="utf-8").read()
+    specs += re.findall(r'DECK[12]="\$\{[67]:-([^}]*)\}"', sh)
+    gd = open(os.path.join(REPO, "tests/sim/bot_simulation_runner.gd"), encoding="utf-8").read()
+    specs += re.findall(r'@export var p[12]_deck_name: String = "([^"]*)"', gd)
+    check("default deck specs found (2 in run_sim_diff.sh, 2 in the runner)", len(specs), 4)
+    for line in open(os.path.join(REPO, "tests/sim/pairs/control.txt"), encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            specs += line.split("|")
+    return specs
+
+
 def main():
     # The mapping is DecklistManager's, character for character.
     pairs = gd_sanitize_pairs()
@@ -146,8 +162,32 @@ def main():
         out = subprocess.run([os.path.join(REPO, "tests/sim/decks_with_cards.sh"), "TST90-002", "TST90-004"],
                              env=env, capture_output=True, text=True).stdout
         names = [line.split(None, 2)[2] for line in out.splitlines() if not line.startswith("NOT IN")]
-        check("decks_with_cards: names resolve to the files", [decklists.resolve(n, REPO, [user]) for n in names],
-              [os.path.join(user, "Iterations", "Rush- X.deck"), os.path.join(user, "A", "Dup.deck")])
+        # Here every deck is in $SIM_DECKLIST_DIR only (HOME is fresh), which
+        # the game never reads: each is listed as @/abs/path (#102).
+        check("decks_with_cards: $SIM_DECKLIST_DIR-only decks as @/abs/path", names,
+              ["@" + os.path.join(user, "Iterations", "Rush- X.deck"), "@" + os.path.join(user, "A", "Dup.deck")])
+
+        # list: a name only for the file the game reads under it (Godot's dir,
+        # dirs[0]); a deck only in $SIM_DECKLIST_DIR, or shadowed, as @/abs/path.
+        listed = dict((path, spec) for spec, path in decklists.list_decks(dirs))
+        check("list: Godot-dir deck by name", listed[os.path.join(user, "Root.deck")], "Root")
+        check("list: folder deck by name", listed[os.path.join(user, "Iterations", "Rush- X.deck")], "Rush- X")
+        check("list: shadowed folder deck as @path", listed[os.path.join(user, "A", "Dup.deck")],
+              "@" + os.path.join(user, "A", "Dup.deck"))
+        check("list: $SIM_DECKLIST_DIR deck a Godot-dir one shadows as @path", listed[os.path.join(sim, "Root.deck")],
+              "@" + os.path.join(sim, "Root.deck"))
+        check("list: $SIM_DECKLIST_DIR-only deck as @path", listed[os.path.join(sim, "OnlySim.deck")],
+              "@" + os.path.join(sim, "OnlySim.deck"))
+
+        # The default decks (runner exports, run_sim_diff.sh) and the control
+        # pairs name committed files: they resolve with no user decklists at
+        # all, as on a fresh machine (#102).
+        empty = os.path.join(t, "empty")
+        os.makedirs(empty)
+        for spec in committed_specs():
+            path = decklists.resolve(spec, REPO, [empty])
+            check("committed spec %r resolves with no user decklists" % spec,
+                  bool(spec.startswith("@") and path and os.path.isfile(path)), True)
 
     for line in FAILS:
         print("sim decklists: " + line)

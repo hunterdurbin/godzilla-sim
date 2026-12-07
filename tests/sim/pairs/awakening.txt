@@ -5,5 +5,5 @@
 # with it.
 03 - Blue Mech|Shin (02)
 @tests/sim/decks/cov_kamacuras.deck|115
-@tests/sim/decks/cov_godzilla_2001.deck|ESD02 Starter
+@tests/sim/decks/cov_godzilla_2001.deck|@tests/sim/decks/esd02_starter.deck
 @tests/sim/decks/cov_godzilla_counter.deck|Kaizer of War

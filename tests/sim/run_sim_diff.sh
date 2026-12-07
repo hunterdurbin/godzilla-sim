@@ -4,7 +4,9 @@
 # Usage: ./tests/sim/run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed]
 #                                    [--pair "deckA|deckB"]... [--pairs-file <file>]...
 #                                    [--bots "P1[:P2],..."] [--no-cache]
-#   defaults: main 50 HARD HARD "ESD01 Starter" "ESD02 Starter" 424242
+#   defaults: main 50 HARD HARD @tests/sim/decks/esd01_starter.deck
+#             @tests/sim/decks/esd02_starter.deck 424242 (committed copies of
+#             the "ESD01 Starter" / "ESD02 Starter" decklists; tests/sim/README.md)
 #   p1/p2 are BotConfig.Difficulty names (EASY NORMAL HARD KAIJU).
 #   --bots runs every pair once per bot matchup ("KAIJU,HARD" = KAIJU v
 #   KAIJU and HARD v HARD; "KAIJU:HARD" = KAIJU v HARD), all matchups in
@@ -125,8 +127,8 @@ main() {
 	GAMES="${3:-50}"
 	P1="${4:-HARD}"
 	P2="${5:-HARD}"
-	DECK1="${6:-ESD01 Starter}"
-	DECK2="${7:-ESD02 Starter}"
+	DECK1="${6:-@tests/sim/decks/esd01_starter.deck}"
+	DECK2="${7:-@tests/sim/decks/esd02_starter.deck}"
 	SEED="${8:-424242}"
 	TIMEOUT="${SIM_TIMEOUT:-3600}"
 	# Split games replayed with --trace per pair (env SIM_TRACE_MAX; 0 = off).

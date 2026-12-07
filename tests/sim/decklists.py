@@ -20,8 +20,10 @@ $SIM_DECKLIST_DIR when set (decks kept elsewhere, or a test's fixtures).
   dirs                    print the search dirs, one per line
   resolve [--repo R] SPEC print the file SPEC names; exit 1 when none
   list                    print "<spec>\\t<file>" for every .deck in the
-                          search dirs; <spec> is the name when it resolves to
-                          that file, else @<file> (a same-name deck shadows it)
+                          search dirs; <spec> is the name when the game reads
+                          that file under it (Godot's dir, and no same-name
+                          deck shadows it), else @<file>: the game never
+                          reads $SIM_DECKLIST_DIR, so a name there goes FATAL
 """
 import argparse
 import os
@@ -108,11 +110,14 @@ def resolve(spec, repo=REPO, dirs=None):
 
 
 def list_decks(dirs=None):
-    """(spec, file) for every .deck in the search dirs."""
+    """(spec, file) for every .deck in the search dirs: the deck name when the
+    game reads that file under it, else @<file>. Only the first dir (Godot's)
+    is read by the game; a deck found only in a later one ($SIM_DECKLIST_DIR)
+    is listed as @<file>, since its name makes the runner go FATAL."""
     dirs = search_dirs() if dirs is None else dirs
     files = []  # every .deck, in dir then walk order
-    winner = {}  # deck name -> the file resolve() picks (first dir, best folder)
-    for d in dirs:
+    winner = {}  # deck name -> the file the game reads (Godot's dir, best folder)
+    for i, d in enumerate(dirs):
         best = {}
         for root in _folders(d):
             for f in sorted(os.listdir(root)):
@@ -122,9 +127,9 @@ def list_decks(dirs=None):
                     files.append((name, path))
                     if name not in best or _order(path, d) < _order(best[name], d):
                         best[name] = path
-        for name, path in best.items():
-            winner.setdefault(name, path)
-    return [(name if winner[name] == path else "@" + path, path) for name, path in files]
+        if i == 0:
+            winner = best
+    return [(name if winner.get(name) == path else "@" + path, path) for name, path in files]
 
 
 def main(argv):

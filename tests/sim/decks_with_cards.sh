@@ -8,8 +8,9 @@
 # Output: copies  distinct/N  deck   (best first; decks with 0 hits omitted)
 #   then "NOT IN ANY DECK: <ids>" for cards no deck runs.
 #   The deck column is what run_sim_diff.sh / --deck1= expects: a decklist
-#   name, @/abs/path for a decklist a same-name one shadows, or
-#   @tests/sim/decks/<file>.deck for the committed coverage decks.
+#   name, @/abs/path for a decklist the game does not read under its name
+#   (a same-name one shadows it, or it is only in $SIM_DECKLIST_DIR), or
+#   @tests/sim/decks/<file>.deck for the committed decks.
 # Scans every folder of the user's decklists (the Godot user-data decklists
 # dir on macOS / Linux, then $SIM_DECKLIST_DIR when set; decklists.py) and
 # tests/sim/decks/. Card ids are base ids
@@ -17,7 +18,7 @@
 # (see tests/sim/README.md) rather than a throwaway in the user's decklists.
 set -u
 
-[ "$#" -ge 1 ] || { sed -n '2,18p' "$0"; exit 2; }
+[ "$#" -ge 1 ] || { sed -n '2,19p' "$0"; exit 2; }
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 DECKLISTS="$(python3 "$REPO/tests/sim/decklists.py" list)" || exit 1
@@ -28,7 +29,7 @@ DECKLISTS="$(python3 "$REPO/tests/sim/decklists.py" list)" || exit 1
 IDS=$(printf '%s ' "$@" | tr -s '[:space:]' ' ')
 IDS="${IDS% }"
 IDS="${IDS# }"
-[ -n "$IDS" ] || { echo "decks_with_cards.sh: no card ids given" >&2; sed -n '2,18p' "$0"; exit 2; }
+[ -n "$IDS" ] || { echo "decks_with_cards.sh: no card ids given" >&2; sed -n '2,19p' "$0"; exit 2; }
 RANKED=$(
 	{
 		[ -n "$DECKLISTS" ] && printf '%s\n' "$DECKLISTS"
