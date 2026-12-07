@@ -142,7 +142,8 @@ the head (the base is cached).
 the base worktree reads the same file. A name resolves as the game resolves
 it (`DecklistManager`): `<name>.deck` with `sanitize_filename` applied
 (`Rush: X` is `Rush- X.deck`), at the root of the decklists dir, else in its
-alphabetically-first folder. `tests/sim/decklists.py` is that resolver for
+alphabetically-first folder (hidden folders are skipped, case follows the
+filesystem). `tests/sim/decklists.py` is that resolver for
 every sim tool (the coverage step, the base-cache key, `decks_with_cards.sh`);
 it looks in the dir Godot reads (`user://decklists`), then in
 `$SIM_DECKLIST_DIR` when set — the game itself reads only the former.

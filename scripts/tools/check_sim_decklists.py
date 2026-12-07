@@ -69,6 +69,7 @@ def main():
         write(os.path.join(user, "Alpha", "Nested", "Deep.deck"), "1 EBP03-005\n")
         write(os.path.join(user, "Dup.deck"), "1 EBP04-001\n")
         write(os.path.join(user, "A", "Dup.deck"), "1 TST90-004\n")
+        write(os.path.join(user, ".hidden", "Hidden.deck"), "1 EBP04-003\n")
         write(os.path.join(sim, "OnlySim.deck"), "2 EBP05-001\n")
         write(os.path.join(sim, "Root.deck"), "9 EBP09-009\n")
         write(os.path.join(t, "repo", "tests", "sim", "decks", "cov_x.deck"), "1 EBP06-001\n")
@@ -86,6 +87,9 @@ def main():
         check("user dir before $SIM_DECKLIST_DIR", r("Root"), os.path.join(user, "Root.deck"))
         check("$SIM_DECKLIST_DIR", r("OnlySim"), os.path.join(sim, "OnlySim.deck"))
         check("missing name", r("Nope"), None)
+        check("hidden folder not searched (DirAccess skips it)", r("Hidden"), None)
+        if os.path.isfile(os.path.join(user, "ROOT.deck")):  # case-insensitive filesystem
+            check("filesystem case rules (file_exists)", r("root") is not None, True)
         check("@relative", r("@tests/sim/decks/cov_x.deck"), os.path.join(repo, "tests/sim/decks/cov_x.deck"))
         check("@res://", r("@res://tests/sim/decks/cov_x.deck"), os.path.join(repo, "tests/sim/decks/cov_x.deck"))
         check("@/abs", r("@" + os.path.join(sim, "Root.deck")), os.path.join(sim, "Root.deck"))
@@ -97,6 +101,8 @@ def main():
         check("search_dirs: user dir then $SIM_DECKLIST_DIR", got[1:], [sim])
         check("search_dirs: user dir is Godot's", got[0].endswith(
             os.path.join("app_userdata", decklists.APP_NAME, "decklists")), True)
+        env["SIM_DECKLIST_DIR"] = got[0] + "/"
+        check("search_dirs: same dir spelled differently searched once", len(decklists.search_dirs(env)), 1)
         env["SIM_DECKLIST_DIR"] = ""
         check("search_dirs: empty $SIM_DECKLIST_DIR ignored", len(decklists.search_dirs(env)), 1)
 
@@ -131,6 +137,7 @@ def main():
     if FAILS:
         print("sim decklists: FAILED (%d case(s); tests/sim/decklists.py)" % len(FAILS))
         return 1
+    print("sim decklists: OK")
     return 0
 
 

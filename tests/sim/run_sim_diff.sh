@@ -304,10 +304,12 @@ main() {
 	CACHE_PY="$HEAD_WT/tests/sim/base_cache.py"
 	# The key hashes named decks in every dir decklists.py looks them up in:
 	# the one Godot reads (user://decklists), then $SIM_DECKLIST_DIR when set.
+	DECKLIST_DIRS="$(python3 "$HEAD_WT/tests/sim/decklists.py" dirs)" \
+		&& [ -n "$DECKLIST_DIRS" ] || fail_run "tests/sim/decklists.py dirs failed"
 	KEY_DECK_DIRS=()
 	while IFS= read -r d; do
 		KEY_DECK_DIRS+=(--decklist-dir "$d")
-	done < <(python3 "$HEAD_WT/tests/sim/decklists.py" dirs)
+	done <<< "$DECKLIST_DIRS"
 
 	# The runner's args after `--` for <deck1> <deck2> [extra...], into SIM_ARGS.
 	sim_args() {

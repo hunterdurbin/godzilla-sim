@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deck name -> .deck file, as the game resolves it: the one resolver of the
-sim tools (card_coverage.py, base_cache.py, decks_with_cards.sh,
-run_sim_diff.sh; tests/sim/README.md § Decks).
+sim tools (card_coverage.py, base_cache.py's key, decks_with_cards.sh;
+tests/sim/README.md § Decks).
 
 A deck spec is what run_sim_diff.sh / the runner's --deck1= take:
   @res://<path>   a file in the repo (the runner's res://)
@@ -9,7 +9,9 @@ A deck spec is what run_sim_diff.sh / the runner's --deck1= take:
   @<path>         a file relative to the repo
   <name>          a decklist: <sanitized name>.deck in the decklists dir,
                   root first, then the alphabetically-first folder
-                  (DecklistManager.sanitize_filename / _find_decklist_path).
+                  (DecklistManager.sanitize_filename / _find_decklist_path:
+                  a file_exists per folder, so the filesystem's case rules
+                  apply; hidden folders are not listed, so not searched).
 
 Named decks are looked up in the dir Godot reads (user://decklists) and then
 $SIM_DECKLIST_DIR when set (decks kept elsewhere, or a test's fixtures).
@@ -53,9 +55,23 @@ def search_dirs(env=None):
     env = os.environ if env is None else env
     dirs = [user_dir(env)]
     extra = env.get("SIM_DECKLIST_DIR", "")
-    if extra and extra not in dirs:
+    if extra and os.path.realpath(extra) != os.path.realpath(dirs[0]):
         dirs.append(extra)
     return dirs
+
+
+def _folders(decklist_dir):
+    """The dir and its folders, in os.walk order with folders sorted; hidden
+    folders skipped (Godot's DirAccess does not list them)."""
+    for root, dirs, _files in os.walk(decklist_dir):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        yield root
+
+
+def _order(path, decklist_dir):
+    """DecklistManager's preference: root, then folders by relative path."""
+    folder = os.path.dirname(os.path.relpath(path, decklist_dir))
+    return (folder != "", folder)
 
 
 def named_matches(name, decklist_dir):
@@ -63,22 +79,15 @@ def named_matches(name, decklist_dir):
     os.walk order with folders sorted. DecklistManager reads one of them
     (find_named), so a digest of all of them changes with that one."""
     target = sanitize_filename(name) + DECK_EXT
-    found = []
-    for root, dirs, files in os.walk(decklist_dir):
-        dirs.sort()
-        if target in files:
-            found.append(os.path.join(root, target))
-    return found
+    return [os.path.join(root, target) for root in _folders(decklist_dir)
+            if os.path.isfile(os.path.join(root, target))]
 
 
 def find_named(name, decklist_dir):
     """The file DecklistManager._find_decklist_path picks in one dir: root,
     else the first matching folder in sorted relative-path order."""
     matches = named_matches(name, decklist_dir)
-    if not matches:
-        return None
-    return min(matches, key=lambda p: (os.path.dirname(os.path.relpath(p, decklist_dir)) != "",
-                                       os.path.dirname(os.path.relpath(p, decklist_dir))))
+    return min(matches, key=lambda p: _order(p, decklist_dir)) if matches else None
 
 
 def resolve(spec, repo=REPO, dirs=None):
@@ -100,16 +109,21 @@ def resolve(spec, repo=REPO, dirs=None):
 def list_decks(dirs=None):
     """(spec, file) for every .deck in the search dirs."""
     dirs = search_dirs() if dirs is None else dirs
-    out = []
+    files = []  # every .deck, in dir then walk order
+    winner = {}  # deck name -> the file resolve() picks (first dir, best folder)
     for d in dirs:
-        for root, sub, files in os.walk(d):
-            sub.sort()
-            for f in sorted(files):
-                if f.endswith(DECK_EXT):
-                    path = os.path.join(root, f)
+        best = {}
+        for root in _folders(d):
+            for f in sorted(os.listdir(root)):
+                path = os.path.join(root, f)
+                if f.endswith(DECK_EXT) and os.path.isfile(path):
                     name = f[:-len(DECK_EXT)]
-                    out.append((name if resolve(name, dirs=dirs) == path else "@" + path, path))
-    return out
+                    files.append((name, path))
+                    if name not in best or _order(path, d) < _order(best[name], d):
+                        best[name] = path
+        for name, path in best.items():
+            winner.setdefault(name, path)
+    return [(name if winner[name] == path else "@" + path, path) for name, path in files]
 
 
 def main(argv):
