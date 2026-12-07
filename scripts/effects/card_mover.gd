@@ -72,7 +72,13 @@ func reveal(cards: Array[Dictionary]) -> void:
 	h.log_scope.note_public(cards)
 
 
-func _moves_hidden(card: Dictionary) -> bool:
+func _from_public_area(cards: Array[Dictionary]) -> void:
+	## `cards` just left a public area (the discard pile, under a zone card):
+	## both players know them, so the line that moves them on names them.
+	h.log_scope.note_public(cards)
+
+
+func _consume_hidden(card: Dictionary) -> bool:
 	## Whether `card`, about to enter a hidden area (hand, deck), comes from
 	## one unrevealed — the log only counts it (GLOSSARY "Log entry";
 	## hunterdurbin/godzilla-sim-issue-tracker#123 row 16). A card the
@@ -368,7 +374,7 @@ func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip
 		for i in range(player.discard_pile.size()):
 			if player.discard_pile[i].get("id") == card_id:
 				selected = player.remove_discard_card_at(i)
-				h.log_scope.note_public([selected])  # out of a public area
+				_from_public_area([selected])
 				break
 	return selected
 
@@ -1023,7 +1029,7 @@ func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array
 	under.assign(player.remove_cards_under_top(zone_idx))
 	if under.is_empty():
 		return under
-	h.log_scope.note_public(under)  # out of a public area: named
+	_from_public_area(under)
 	add_cards_to_hand(player.player_id, under)
 	return under
 
@@ -1168,11 +1174,11 @@ func add_card_to_hand(player_id: int, card: Dictionary) -> void:
 	## so the add is visible in the game log. For returns from the discard pile use
 	## return_discard_to_hand instead — it also fires on_card_returned_from_discard.
 	## A card from a hidden area (a deck search) that the effect did not
-	## reveal is only counted in the log (_moves_hidden).
+	## reveal is only counted in the log (_consume_hidden).
 	game_state.players[player_id].add_to_hand(card)
 	var source_id: String = _active_source_id()
 	h.log_message.emit(GameLog.effect_added_card_to_hand(player_id, source_id, card.get("id", ""),
-			_moves_hidden(card)))
+			_consume_hidden(card)))
 
 
 
@@ -1187,7 +1193,7 @@ func add_cards_to_hand(player_id: int, cards: Array[Dictionary]) -> void:
 	var named: Array[Dictionary] = []
 	var hidden: Array[Dictionary] = []
 	for card in cards:
-		if _moves_hidden(card):
+		if _consume_hidden(card):
 			hidden.append(card)
 		else:
 			named.append(card)
@@ -1204,14 +1210,14 @@ func put_card_on_top_of_deck(player_id: int, card: Dictionary) -> void:
 	## erase becomes a no-op. Use this instead of a raw main_deck.push_front
 	## so the placement is visible in the game log.
 	## From the discard pile (or revealed) the line names the card; from the
-	## hand unrevealed it only counts it (_moves_hidden).
+	## hand unrevealed it only counts it (_consume_hidden).
 	var player := game_state.players[player_id]
 	if player.remove_from_discard(card):
-		h.log_scope.note_public([card])
+		_from_public_area([card])
 	player.put_on_deck_top(card)
 	var source_id: String = _active_source_id()
 	h.log_message.emit(GameLog.effect_put_card_on_top_of_deck(player_id, source_id, card.get("id", ""),
-			_moves_hidden(card)))
+			_consume_hidden(card)))
 
 
 
@@ -1222,11 +1228,11 @@ func put_card_on_bottom_of_deck(player_id: int, card: Dictionary) -> void:
 	## log it, attributed to the active effect. The line names the card when
 	## it comes from a public area (search_discard) or was revealed ("reveal
 	## … and place it on the bottom of your deck", ESD04-001: reveal first);
-	## from the hand unrevealed it only counts it (_moves_hidden).
+	## from the hand unrevealed it only counts it (_consume_hidden).
 	game_state.players[player_id].put_on_deck_bottom(card)
 	var source_id: String = _active_source_id()
 	h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player_id, source_id, card.get("id", ""),
-			_moves_hidden(card)))
+			_consume_hidden(card)))
 
 
 

@@ -293,7 +293,7 @@ func pop(eid: int) -> void:
 
 # --- Public cards in flight --------------------------------------------------
 
-func note_public(cards: Array) -> void:
+func note_public(cards: Array[Dictionary]) -> void:
 	## `cards` are in the public state for the rest of the innermost open
 	## scope: an effect revealed them (5.10.1) or took them out of a public
 	## area.

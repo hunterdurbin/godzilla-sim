@@ -42,7 +42,7 @@ const NO_VIEWER := -1
 ## rows 16–18). A card that moved from one hidden area to another without
 ## an effect revealing it is only counted, for both seats, its owner
 ## included. The engine primitive that emits the token decides (CardMover,
-## CauseScope.is_revealed); a card script never does. Single-card tokens
+## CauseScope.is_public); a card script never does. Single-card tokens
 ## carry `hidden: true` next to `card_id`; multi-card tokens keep their
 ## named cards in `card_ids` and the counted ones in `hidden_ids`. The host
 ## blanks hidden ids before broadcasting (for_broadcast, row 17); its
@@ -231,7 +231,7 @@ static func _card_text(token: Dictionary, id_key: String, names_hidden: bool) ->
 	var raw_id := str(token.get(id_key, ""))
 	if not bool(token.get(KEY_HIDDEN, false)):
 		return card_link(raw_id)
-	return card_link(raw_id, HIDDEN_META_PREFIX) if names_hidden and not raw_id.is_empty() else hidden_count(1)
+	return card_link(raw_id, HIDDEN_META_PREFIX) if names_hidden and hidden_ids_kept(token) else hidden_count(1)
 
 
 ## A multi-card token's cards: its named `card_ids` as chips, then its
@@ -241,7 +241,7 @@ static func _cards_text(token: Dictionary, names_hidden: bool) -> String:
 	for raw_id: Variant in token.get("card_ids", []):
 		parts.append(card_link(str(raw_id)))
 	var hidden_ids: Array = token.get(KEY_HIDDEN_IDS, [])
-	if names_hidden and not hidden_ids.has(""):
+	if names_hidden and hidden_ids_kept(token):
 		for raw_id: Variant in hidden_ids:
 			parts.append(card_link(str(raw_id), HIDDEN_META_PREFIX))
 	elif not hidden_ids.is_empty():
@@ -249,16 +249,29 @@ static func _cards_text(token: Dictionary, names_hidden: bool) -> String:
 	return ", ".join(parts)
 
 
+## Whether `token` counts a card that moved hidden → hidden (KEY_HIDDEN /
+## KEY_HIDDEN_IDS), with or without its id.
+static func has_hidden(token: Dictionary) -> bool:
+	return bool(token.get(KEY_HIDDEN, false)) or token.has(KEY_HIDDEN_IDS)
+
+
+## Whether the ids of `token`'s hidden cards are there (the host's own copy
+## and its replay recorder's), not blanked by for_broadcast.
+static func hidden_ids_kept(token: Dictionary) -> bool:
+	if bool(token.get(KEY_HIDDEN, false)) and str(token.get("card_id", "")).is_empty():
+		return false
+	return not (token.get(KEY_HIDDEN_IDS, []) as Array).has("")
+
+
 ## The copy of `token` the host broadcasts (hunterdurbin/godzilla-sim-issue-tracker#123
 ## row 17): the ids of hidden cards blanked, their count kept. `token`
 ## itself (the host's own log and replay recorder) is untouched; a token
 ## with nothing hidden is returned as is.
 static func for_broadcast(token: Dictionary) -> Dictionary:
-	var hidden_single := bool(token.get(KEY_HIDDEN, false))
-	if not hidden_single and not token.has(KEY_HIDDEN_IDS):
+	if not has_hidden(token):
 		return token
 	var out := token.duplicate(true)
-	if hidden_single:
+	if bool(token.get(KEY_HIDDEN, false)):
 		out["card_id"] = ""
 	if out.has(KEY_HIDDEN_IDS):
 		var blanks: Array[String] = []

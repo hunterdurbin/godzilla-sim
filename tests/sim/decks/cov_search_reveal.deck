@@ -1,0 +1,29 @@
+# Coverage deck (hunterdurbin/godzilla-sim-issue-tracker#126): the
+# "search your deck …, reveal it, add it to your hand" cards no other deck
+# plays. EBP03-033 Mechagodzilla(1975) (<Enter>: discard a rank 5+ battle
+# card, fetch EBP03-069 Space Beam); EBP03-070 Mechagodzilla Hangar (your
+# counter phase: fetch a Weapon / Mech battle card); EFC01-003 Jet
+# Jaguar(Gojika Festival) (<Enter>: discard a Gigan + Fest card — EFC01-002 /
+# EBP01-072 — fetch a Weapon / Mech with Invade 2). Red monster line of
+# cov_red_rage_1969; EPR-018 (blue) is in cov_search_reveal_blue. Opponent: anything that lets games run long
+# (ESD01 Starter).
+[monster deck]
+1 EBP01-001
+1 EBP01-002
+1 EBP02-008
+1 EBP01-007
+
+[main deck]
+4 EBP03-033
+4 EBP03-069
+3 EBP03-070
+4 EFC01-003
+4 EFC01-002
+4 EBP01-072
+4 EBP01-021
+3 EBP01-022
+4 EBP01-023
+4 EBP01-024
+4 EBP01-025
+4 EBP02-011
+4 EBP02-012

@@ -11,7 +11,7 @@ const States := preload("res://tests/fixtures/states.gd")
 const LogTokens := preload("res://tests/fixtures/log_tokens.gd")
 
 
-var _logs: Array = []
+var _logs: Array[Dictionary] = []
 
 
 func _session(state: GameState, input: ScriptedPlayerInput = null) -> EffectHandler:

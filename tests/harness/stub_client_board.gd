@@ -90,7 +90,7 @@ class Port extends ClientBoard:
 	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 17): one that still
 	## carries one fails the run (the runner counts DESYNC lines).
 	func append_log_entry(entry: Variant) -> void:
-		if entry is Dictionary and GameLog.for_broadcast(entry) != entry:
+		if entry is Dictionary and GameLog.has_hidden(entry) and GameLog.hidden_ids_kept(entry):
 			print("DESYNC: hidden card id in a broadcast log token: %s" % str(entry))
 
 
