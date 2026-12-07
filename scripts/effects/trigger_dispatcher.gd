@@ -198,16 +198,6 @@ func _collect_on_destroy_entries(player_id: int, destroyed_card: Dictionary, zon
 
 
 
-func _passes_discard_condition(effect: CardEffect, card_data: Dictionary, ctx: EffectContext) -> bool:
-	## Card-specific trigger-time gate (e.g. EBP03-067's 2-color check), checked
-	## once at discard time; NOT re-evaluated when a deferred entry resolves.
-	if not registry.has_trigger(card_data, "discard_from_hand_condition"):
-		return true
-	return effect.discard_from_hand_condition(ctx)
-
-
-
-
 func trigger_discard_from_hand(player_id: int, card_data: Dictionary) -> void:
 	## Discard-from-hand ability of the card being discarded. It's an automatic
 	## ability: it enters standby (10.6.2) and resolves at the next check
@@ -227,8 +217,7 @@ func _collect_discard_from_hand_entries(player_id: int, card_data: Dictionary) -
 	var ev := _live_event("on_discard_from_hand").for_master(player_id).caused_by(check_timing.active_player_id)
 	for found_match in gate.matches(card_data, ev):
 		var effect := get_effect(card_data)
-		if _passes_discard_condition(effect, card_data, found_match.ctx):
-			entries.append(_entry(player_id, card_data, found_match, effect.on_discard_from_hand.bind(found_match.ctx)))
+		entries.append(_entry(player_id, card_data, found_match, effect.on_discard_from_hand.bind(found_match.ctx)))
 	return entries
 
 
