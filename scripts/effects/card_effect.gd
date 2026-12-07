@@ -180,9 +180,9 @@ func ability_applies(_ctx: EffectContext, _event: TriggerEvent, _ability: int) -
 	## The card's own last say on whether printed ability `_ability` of
 	## `_event.method` triggers (TriggerGate step 5, after its declared keys,
 	## condition keywords, once-per-turn record and lose abilities passed).
-	## For ARMED DELAYED TRIGGERS ONLY ("If you do, … at the beginning of
-	## <phase>": e.g. EPR-016, EBP01-012): an unarmed copy's trigger does not
-	## exist, so it must not enter the standby batch / pending-effects UI. Do
+	## Two uses only. (1) Armed delayed triggers ("If you do, … at the
+	## beginning of <phase>": e.g. EPR-016, EBP01-012): an unarmed copy's
+	## trigger does not exist, so it must not enter the standby batch / pending-effects UI. Do
 	## NOT gate ordinary conditions (board state, targets): those are
 	## deliberately checked in the body at resolution time, because an
 	## earlier pending effect in the same batch can make them true — a
@@ -191,10 +191,12 @@ func ability_applies(_ctx: EffectContext, _event: TriggerEvent, _ability: int) -
 	## (ADR 0004). Only override when the arming event is completed and cannot
 	## occur during the current batch; see scripts/effects/README.md
 	## "Conditional triggers". MUST stay synchronous.
-	## The one other use: a condition a ruling fixes AT the trigger moment,
-	## never re-checked at resolution (EBP03-067: the 2-color check when the
-	## card is discarded, before invasion movement/crush; branch on
-	## `_event.method`). The card is already in the discard pile then.
+	## (2) A trigger-moment condition: checked AT the trigger, never
+	## re-checked at resolution (EBP03-067: the 2-color check when the card
+	## is discarded, before invasion movement/crush; branch on
+	## `_event.method`). No official ruling fixes this timing; it is the
+	## engine's reading of the card text. The card is already in the discard
+	## pile then.
 	## Direct-called by the gate on every ability it matches, so it is
 	## intentionally absent from generate_trigger_map.sh METHODS (like
 	## serialize_state).

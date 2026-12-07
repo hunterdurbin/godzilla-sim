@@ -599,3 +599,26 @@ func test_validate_passes_good_declarations() -> void:
 	}, ["on_phase_start", "on_rage_changed", "on_hand_card_discarded",
 			"on_opponent_zone_card_destroyed", "can_be_destroyed", "on_battle_card_played",
 			"on_opponent_draw"])).is_empty()
+
+
+func test_every_declarable_key_has_exactly_one_value_check() -> void:
+	# A key in AUTOMATIC_KEYS or any method's SUPPORTED_KEYS is type-checked
+	# (KEY_TYPES) or closed-set-checked (KEY_VALUES), never both and never
+	# neither: a key in neither would let a wrong value through validate.
+	var keys := {}
+	for key: String in TriggerEvent.AUTOMATIC_KEYS:
+		keys[key] = true
+	for method: String in TriggerEvent.SUPPORTED_KEYS:
+		for key: String in (TriggerEvent.SUPPORTED_KEYS[method]["keys"] as Dictionary):
+			keys[key] = true
+	var unchecked: Array[String] = []
+	var doubled: Array[String] = []
+	for key: String in keys:
+		var in_types := TriggerEvent.KEY_TYPES.has(key)
+		var in_values := TriggerEvent.KEY_VALUES.has(key)
+		if not in_types and not in_values:
+			unchecked.append(key)
+		elif in_types and in_values:
+			doubled.append(key)
+	assert_array(unchecked).is_empty()
+	assert_array(doubled).is_empty()

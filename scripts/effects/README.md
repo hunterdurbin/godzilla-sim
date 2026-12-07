@@ -34,7 +34,7 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 |---|---|
 | `effect_registry.gd` | Effect loading + caching; `get_abilities(card, method)`: a method's declarations, one dict per printed ability (`register_for_test` is the test injection point, filters `{method: [ability, …]}`) |
 | `trigger_gate.gd` | `TriggerGate`: the one answer to "does this printed ability trigger now?" (ADR 0006). `matches(card, event)` → `Array[TriggerMatch]` for automatic abilities, `applies(card, event)` for the seven filtered query / protection virtuals. Per ability: static keys, condition keywords (<Dominate>, <Awakening N>), once per turn, lose abilities (noted for automatic abilities only), then `CardEffect.ability_applies`. Synchronous; reads no live turn or phase (`check_trigger_gate_reads.py`). Every module holds one (`EffectModule.gate`) |
-| `trigger_event.gd` | `TriggerEvent`: what happened, as a filtered method sees it (master, turn, phase, cause, …; chained setters). Built by `EffectModule._live_event(method)` (live turn and phase) and `EffectQueries._view_event(method)` (the counter view's); the one exception is `bot_zone_picker.gd`, which builds a hypothetical event (its own turn, MAIN) to plan a play. `KEY_VALUES`: the closed value sets `validate` checks. `SUPPORTED_KEYS`: the keys each method may declare and the event field each reads |
+| `trigger_event.gd` | `TriggerEvent`: what happened, as a filtered method sees it (master, turn, phase, cause, …; chained setters). Built by `EffectModule._live_event(method)` (live turn and phase) and `EffectQueries._view_event(method)` (the counter view's); the one exception is `bot_zone_picker.gd`, which builds a hypothetical event (its own turn, MAIN) to plan a play. `KEY_TYPES`: the type each key's value must have; `KEY_VALUES`: the closed value sets `validate` checks. `SUPPORTED_KEYS`: the keys each method may declare and the event field each reads |
 | `trigger_match.gd` | `TriggerMatch`: one matched ability — `ability` (index), `ctx` (`ctx.ability` set), `once_per_turn_key`, `per_step` (Q381 per-point Rage split) |
 | `trigger_filters.gd` | Pure static clauses of the filter keys (cause, direction, card type, monster column, <Dominate>) for TriggerGate |
 | `check_timing.gd` | `CheckTiming`: single owner of check timing (10.4.3) — rule actions (crush, illegal cards), the standby pool, the active ability (`get_active_effect_summary`), `run_effect`, `note_effect_resolving`, `note_passive_applied` / `note_passive_terms` |
@@ -71,8 +71,8 @@ virtual has exactly one entry. Keys per method: `TriggerEvent.SUPPORTED_KEYS`
 (meanings in the `card_effect.gd` header). The registry validates a script's
 declarations when it caches it (`TriggerGate.validate`: unknown key, a
 method the script doesn't override, a condition keyword or `once_per_turn`
-on a query virtual, more than one entry on a query virtual, a non-int
-`awakening`, a value outside `TriggerEvent.KEY_VALUES`); a method whose
+on a query virtual, more than one entry on a query virtual, a value of the
+wrong type (`TriggerEvent.KEY_TYPES`), a value outside `TriggerEvent.KEY_VALUES`); a method whose
 declaration fails matches nothing (fail closed, never unfiltered), and
 `scripts/tools/check_ability_declarations.py` runs the same validation and
 the placement rule over every script.
@@ -129,8 +129,10 @@ query virtuals the engine asks, never checks in the acting card:
 top of this card, ignoring rank": RulesEngine + EnterZone),
 `prevents_discard_return` (shuffle_discard_into_deck),
 `blocks_opponent_strategy_card` (a per-card strategy lock), and the
-declaration keys `subject_trait` (on_battle_card_played, on_hand_card_discarded) and
-`caused_by_opponent` on on_destroy, and `invaded_by_opponent` (on_invasion_observed). Battle cards in zones may lower other
+declaration keys (`TriggerEvent.SUPPORTED_KEYS` lists which
+methods take which: e.g. `subject_trait` on on_battle_card_played /
+on_hand_card_discarded, `caused_by_opponent` on on_destroy,
+`invaded_by_opponent` on on_invasion_observed). Battle cards in zones may lower other
 cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023);
 the opponent's active cards may change battle cards in your hand
 (`get_opponent_battle_hand_rank_modifier`, EBP05-065); a card may be played
@@ -287,11 +289,12 @@ exactly TWO narrow classes, and the default is to NOT use it:
   turn" — `has_invaded_this_turn` is set only by the main-phase invade
   action, never by effects). An unarmed copy's trigger does not exist, so
   it must not appear in Pending Effects.
-- **Trigger-moment conditions fixed by a ruling:** a condition checked
-  once, when the trigger occurs, and never re-checked at resolution —
-  `ebp03_067.gd` (the 2-color check when it is discarded from hand, e.g. as
-  an invasion cost: evaluated before invasion movement/crush mutate the
-  board). Branch on `event.method`; the body does not re-check. This
+- **Trigger-moment conditions:** a condition checked once, when the
+  trigger occurs, and never re-checked at resolution — `ebp03_067.gd` (the
+  2-color check when it is discarded from hand, e.g. as an invasion cost:
+  evaluated before invasion movement/crush mutate the board). No official
+  Q&A fixes this timing (EBP03-067's Q425, Q431, Q437 and Q483 rule on other
+  points); it is the engine's reading of the "When …, if …" text. Branch on `event.method`; the body does not re-check. This
   replaces the former `discard_from_hand_condition` virtual.
 - When you do gate: read PUBLIC state only (the pending list is visible to
   both players — hand/deck contents would leak), and keep the body

@@ -8,6 +8,7 @@ extends CardEffect
 ## [EBP04-050 : Battra(larva)] Q&A about cards
 ## Q: Does 【When Invading】 also trigger from advancement during the End Phase or from card effects?
 ## A: No, the effect does not activate. An invasion will always result in advancing.
+##
 ## An invasion happens only in its controller's invasion step, so the printed
 ## text needs no <Your Turn> and the declaration carries no "own_turn" key
 ## (hunterdurbin/godzilla-sim-issue-tracker#117).
@@ -15,7 +16,8 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q582 (above): <When Invading> does not trigger from End Phase
+##   advancement or card effects.
 ## Interactions: None
 ## Implementation notes: None
 

@@ -3,8 +3,9 @@
 # EBP03-062 Baragon(2001) (opponent invades), EBP04-085 Golden Demise,
 # EBP04-086 Mechagodzilla City (Vulture from discard; green battle cards fill
 # the discard), EBP02-070 Godzilla vs. SpaceGodzilla (opponent hand over 5).
-# White: EBP01-071 Giant Condor, EBP04-073 Gaira (opponent returns a card from
-# discard — pair with cov_biollante_discard_return), EFC01-006 KG's Defense.
+# White: EBP01-071 Giant Condor, EBP04-073 Gaira (reached by the green mirror:
+# Golden Demise returns itself from discard on the opponent's turn, see
+# pairs/coverage_followup.txt), EFC01-006 KG's Defense.
 # Opponent: must invade and let the monster advance.
 [monster deck]
 1 EBP02-041

@@ -224,6 +224,10 @@ func test_ebp02_035_entries_keep_the_ability_marker() -> void:
 
 	var pool: Array = handler.check_timing.get("_pending")
 	assert_int(pool.size()).is_equal(2)
+	var labels: Array[String] = []
 	for e: StandbyEntry in pool:
 		var label: String = handler.check_timing.call("_entry_label", e, "Zone 3", pool)
 		assert_str(label).is_not_equal("Zone 3")
+		labels.append(label)
+	# The two labels differ: the marker carries a different N per ability.
+	assert_str(labels[0]).is_not_equal(labels[1])

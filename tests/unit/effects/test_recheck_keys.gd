@@ -149,6 +149,16 @@ func test_ebp04_050_triggers_only_when_your_monster_invades() -> void:
 	assert_int(_gate_count(handler, card, theirs)).is_equal(0)
 
 
+func test_ebp04_050_triggers_on_the_opponents_turn_when_your_monster_invades() -> void:
+	# The key is "invaded_by_opponent": false, not "own_turn": an invasion of
+	# the master's monster passes the gate whoever's turn the event carries.
+	var card := Real.instance("EBP04-050")
+	var handler := _handler(_board(card, 1, 7))
+	var event := TriggerEvent.new("on_invasion_observed").for_master(0).in_turn(1, MAIN).by_player(0)
+
+	assert_int(_gate_count(handler, card, event)).is_equal(1)
+
+
 # Q582 (EBP04-050): 【When Invading】 does not trigger from End Phase advancement
 # or card effects, so an invasion only happens in its controller's invasion
 # step. There is no "opponent's-turn invasion of your monster" to test, and the

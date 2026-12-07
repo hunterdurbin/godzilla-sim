@@ -10,9 +10,11 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: The 2-color condition is checked once, at the moment this card is
-##   discarded (e.g. as an invasion cost) — it is NOT re-checked after invasion
-##   movement/crush. Only the counter power X reads the board continuously.
+## Rules: No official Q&A fixes when the 2-color condition is checked (Q425,
+##   Q431, Q437 and Q483 rule on other points). The engine checks it once, at
+##   the moment this card is discarded (e.g. as an invasion cost) — it is NOT
+##   re-checked after invasion movement/crush. Only the counter power X reads
+##   the board continuously.
 ## Interactions: None
 ## Implementation notes: <Your Turn> is the declared "own_turn" key; the
 ##   2-color check is the ability_applies hook (trigger time, via TriggerGate);
