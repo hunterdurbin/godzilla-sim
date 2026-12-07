@@ -13,12 +13,9 @@ extends CardEffect
 ##   when the counter phase begins, not at resolution (12.10.1, 10.6.7).
 ## Rules: None
 ## Interactions: None
-## Implementation notes: <Dominate> = TRIGGER_FILTERS "dominate" (ADR 0004).
+## Implementation notes: <Dominate> = "dominate" in ON_PHASE_START_ABILITIES
+##   (ADR 0004).
 ##   The counter-phase sweep mirrors EBP01-006 (rank cap 6 instead of 5).
-
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false, "dominate": true},
-}
 
 const MAX_RANK := 6
 
@@ -41,6 +38,9 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.effect_handler.discard_cards(ctx.owner.player_id, revealed)
 
 
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false, "dominate": true},
+]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var monster_zone_idx: int = ctx.owner.monster_zone - 1
 	var zones_to_destroy: Array[int] = []

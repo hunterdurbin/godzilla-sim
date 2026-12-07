@@ -1,7 +1,8 @@
 # scripts/effects/ — primitives by card text
 
 The primitive a card script uses for each card-text intent: an EffectHandler
-method, or where a row says so a CardEffect virtual or a TRIGGER_FILTERS key.
+method, or where a row says so a CardEffect virtual or a declaration key
+(`<METHOD>_ABILITIES`, README.md § Per-card scripts).
 The rules a card script follows are in [README.md](README.md) § Per-card
 scripts. A new primitive gets a row here (`CODING_STANDARDS.md`).
 
@@ -43,5 +44,5 @@ Primitives for the common intents:
 | "draw N cards" | `draw_cards` (the opponent's `on_opponent_draw` watchers enter standby with the drawing effect's card, EBP05-046; `check_card_mutations.py` flags `ctx.owner.draw_cards(`) |
 | "send all cards underneath this card to your discard pile" | `send_cards_under_top_to_discard` (no Leave, fires nothing) |
 | "add +N counter power to your total" (a battle card) | `get_total_cp_modifier` on the card — the total's, not the card's counter power (EffectQueries.get_zone_total_cp_modifiers; the board badges it via `ModifierBreakdown.zone_total_cp`, Max Counter via `zone_total_mods`) |
-| "This ability can only activate once per turn" | TRIGGER_FILTERS `"once_per_turn": true` (any automatic method; TriggerGate): CheckTiming records the activation (PlayerState.note_ability_activated) |
+| "This ability can only activate once per turn" | `"once_per_turn": true` in the method's `<METHOD>_ABILITIES` (any automatic method; TriggerGate): CheckTiming records the activation (`CheckTiming.note_ability_activated`, also on the on-the-spot Rage-reset and on_destroy paths) |
 | "… Then, …" (5.20.1.1: rule actions are performed when the effect reaches "Then,") | `reach_then()` at that point — sync, never prompts; the crush and illegal cards run, their abilities wait in standby for the check timing after the effect. `check_card_then_rule.py` holds every scripted card with "Then," in its text to it |

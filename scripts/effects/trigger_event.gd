@@ -5,9 +5,11 @@ extends RefCounted
 ## TriggerGate answers (ADR 0006; hunterdurbin/godzilla-sim-issue-tracker#112
 ## rows 2 and 15). The module that saw it happen builds one with its event
 ## factory — `_live_event(method)` (EffectModule: the live turn and phase) or
-## `_view_event(method)` (EffectQueries: the counter view's) — the only code
-## that reads the turn and phase, then adds what it knows with the chained
-## setters. A field the method doesn't use stays unset; a declared key whose
+## `_view_event(method)` (EffectQueries: the counter view's) — the only engine
+## code that reads the turn and phase, then adds what it knows with the
+## chained setters. The one exception is bot_zone_picker.gd, which builds a
+## hypothetical event (its own turn, MAIN) to plan a play that hasn't
+## happened. A field the method doesn't use stays unset; a declared key whose
 ## field is unset never matches (row 19).
 ##
 ## SUPPORTED_KEYS is the one table of the keys each method may declare and
@@ -28,6 +30,16 @@ const AUTOMATIC_KEYS := {
 	"dominate": "master_id",
 	"awakening": "master_id",
 	"once_per_turn": "master_id",
+}
+
+## The keys whose value is one of a closed set; TriggerGate.validate rejects
+## any other value, so a typo fails when the script is cached instead of never
+## matching (TriggerFilters.card_is_type is false for an unknown type).
+const KEY_VALUES := {
+	"card_type": ["battle", "strategy", "monster"],
+	"source_card_type": ["battle", "strategy", "monster"],
+	"column": ["monster"],
+	"direction": ["increase", "decrease", "both"],
 }
 
 ## Per method: whether it is an automatic ability or a query / protection
@@ -108,7 +120,8 @@ var zone_idx: int = -1
 ## The player whose hand holds the modified strategy card.
 var target_player_id: int = -1
 
-var _set: Dictionary = {}
+## The fields a setter gave a value (has).
+var _given: Dictionary = {}
 
 
 func _init(p_method: String) -> void:
@@ -117,74 +130,74 @@ func _init(p_method: String) -> void:
 
 ## Whether a setter gave `field` a value.
 func has(field: String) -> bool:
-	return _set.has(field)
+	return _given.has(field)
 
 
 func for_master(player_id: int) -> TriggerEvent:
 	master_id = player_id
-	_set["master_id"] = true
+	_given["master_id"] = true
 	return self
 
 
 func in_turn(p_turn_player_id: int, p_phase: CardEnums.GamePhase) -> TriggerEvent:
 	turn_player_id = p_turn_player_id
-	_set["turn_player_id"] = true
+	_given["turn_player_id"] = true
 	return in_phase(p_phase)
 
 
 func in_phase(p_phase: CardEnums.GamePhase) -> TriggerEvent:
 	## A phase trigger names the phase it reports (trigger_phase_start / _end).
 	phase = p_phase
-	_set["phase"] = true
+	_given["phase"] = true
 	return self
 
 
 func rage(p_old: int, p_new: int) -> TriggerEvent:
 	old_value = p_old
 	new_value = p_new
-	_set["old_value"] = true
+	_given["old_value"] = true
 	return self
 
 
 func caused_by(player_id: int) -> TriggerEvent:
 	cause_player_id = player_id
-	_set["cause_player_id"] = true
+	_given["cause_player_id"] = true
 	return self
 
 
 func by_player(player_id: int) -> TriggerEvent:
 	actor_id = player_id
-	_set["actor_id"] = true
+	_given["actor_id"] = true
 	return self
 
 
 func about(card: Dictionary) -> TriggerEvent:
 	subject_card = card
-	_set["subject_card"] = true
+	_given["subject_card"] = true
 	return self
 
 
 func from_effect(by_effect: bool) -> TriggerEvent:
 	played_from_effect = by_effect
-	_set["played_from_effect"] = true
+	_given["played_from_effect"] = true
 	return self
 
 
 func from_deck(p_from_deck: bool) -> TriggerEvent:
 	played_from_deck = p_from_deck
-	_set["played_from_deck"] = true
+	_given["played_from_deck"] = true
 	return self
 
 
 func at_zone(p_zone_idx: int) -> TriggerEvent:
 	zone_idx = p_zone_idx
-	_set["zone_idx"] = true
+	_given["zone_idx"] = true
 	return self
 
 
 func targeting(player_id: int) -> TriggerEvent:
 	target_player_id = player_id
-	_set["target_player_id"] = true
+	_given["target_player_id"] = true
 	return self
 
 

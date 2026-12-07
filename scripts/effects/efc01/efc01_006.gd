@@ -12,17 +12,13 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"protects_card_from_destruction": {"own_turn": false, "caused_by_opponent": true},
-}
-
-
 func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const PROTECTS_CARD_FROM_DESTRUCTION_ABILITIES := [{"own_turn": false, "caused_by_opponent": true}]
 func protects_card_from_destruction(ctx: EffectContext, card_data: Dictionary, _zone_idx: int) -> bool:
-	# Turn / cause-by-opponent gating handled by TRIGGER_FILTERS.
+	# Turn / cause-by-opponent gating handled by the declaration above.
 	# Count opponent's battle cards in zones — only protect when ≤2.
 	var count: int = ctx.opponent.count_battle_cards_matching(CardUtils.is_battle)
 	if count > 2:

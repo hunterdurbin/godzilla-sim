@@ -15,11 +15,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_opponent_zone_card_destroyed": {"column": "monster"},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["searches_deck", "destroys_zone"]
 
@@ -47,6 +42,7 @@ func on_enter(ctx: EffectContext) -> void:
 	ctx.effect_handler.play_strategy_from_effect(ctx.owner.player_id, found)
 
 
+const ON_OPPONENT_ZONE_CARD_DESTROYED_ABILITIES := [{"column": "monster"}]
 func on_opponent_zone_card_destroyed(ctx: EffectContext, destroyed_card: Dictionary, _zone_idx: int) -> void:
 	var rank1_strategies_in_discard: int = 0
 	for card in ctx.owner.discard_pile:

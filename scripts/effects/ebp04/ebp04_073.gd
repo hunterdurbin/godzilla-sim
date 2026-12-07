@@ -12,11 +12,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_card_returned_from_discard": {"own_turn": false, "returned_by_opponent": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
@@ -25,6 +20,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const ON_CARD_RETURNED_FROM_DISCARD_ABILITIES := [{"own_turn": false, "returned_by_opponent": true}]
 func on_card_returned_from_discard(ctx: EffectContext, _card: Dictionary) -> void:
 	# This card must be in zone 1 (index 0) — location check stays inline.
 	if find_zone_of_card(ctx) != 0:

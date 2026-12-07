@@ -164,6 +164,7 @@ func _hook_applies_to_own_effects(card: Dictionary, method_name: String) -> bool
 	var script_res := load(path) as GDScript
 	if script_res == null:
 		return true
-	var filters: Dictionary = script_res.get_script_constant_map().get("TRIGGER_FILTERS", {})
-	var gate: Dictionary = filters.get(method_name, {})
-	return not bool(gate.get("caused_by_opponent", false))
+	# A query virtual declares one ability (TriggerGate.validate).
+	var abilities: Array = EffectRegistry.declared_abilities(script_res).get(method_name, [{}])
+	var ability: Dictionary = abilities[0] if not abilities.is_empty() else {}
+	return not bool(ability.get("caused_by_opponent", false))

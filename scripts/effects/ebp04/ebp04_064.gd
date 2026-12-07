@@ -12,15 +12,11 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent"]
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# Only condition is 10+ green battle cards in discard. Opponent's current
 	# rage isn't a gate — the player may still choose to destroy this even if

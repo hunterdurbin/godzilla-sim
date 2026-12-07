@@ -12,11 +12,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "column_dependent_monster_self"]
 
@@ -25,6 +20,7 @@ func is_base_strategy() -> bool:
 	return false
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var top_card := await ctx.mill_one()
 	if top_card.is_empty():

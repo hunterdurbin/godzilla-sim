@@ -13,15 +13,11 @@ extends CardEffect
 ## Implementation notes: Uses can_be_destroyed system hook
 
 
-const TRIGGER_FILTERS = {
-	"can_be_destroyed": {"caused_by_opponent": true},
-}
-
-
 func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const CAN_BE_DESTROYED_ABILITIES := [{"caused_by_opponent": true}]
 func can_be_destroyed(ctx: EffectContext) -> bool:
 	# Awakening4: owner's monster must be in zone 4 or higher
 	if not ctx.is_awakening(4):

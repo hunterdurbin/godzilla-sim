@@ -288,9 +288,11 @@ func apply_rage_reset(player_id: int) -> int:
 	var candidates: Array = []
 	for card in _active_cards(player_id):
 		for found_match in gate.matches(card, ev):
-			candidates.append({"card": card, "effect": get_effect(card), "ctx": found_match.ctx})
+			candidates.append({"card": card, "effect": get_effect(card), "ctx": found_match.ctx,
+					"once_per_turn_key": found_match.once_per_turn_key})
 	for entry in candidates:
 		check_timing.note_effect_resolving(player_id, entry.card)
+		check_timing.note_ability_activated(player_id, entry.once_per_turn_key)
 		var result: int = await entry.effect.on_rage_reset(entry.ctx)
 		if result != 0:
 			return result
@@ -313,7 +315,7 @@ func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
 	## on_opponent_rage_changed ones) get one entry with the whole span
 	## (hunterdurbin/godzilla-sim-issue-tracker#29 row 2); TriggerMatch.per_step
 	## says which. A "once per
-	## turn" increase watcher (TRIGGER_FILTERS once_per_turn, EBP05-013:
+	## turn" increase watcher ("once_per_turn", EBP05-013:
 	## "If <Rage> increases by 2 or more at once, you still only send 2
 	## cards") gets one entry for the whole increase, and none once it has
 	## activated this turn.

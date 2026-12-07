@@ -14,11 +14,6 @@ extends CardEffect
 # Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "column_dependent_monster_self"]
 
@@ -41,6 +36,7 @@ func on_enter(ctx: EffectContext) -> void:
 		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 5)
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if not _has_color_battle_in_zones(ctx, CardEnums.CardColor.RED):
 		return

@@ -6,9 +6,11 @@ extends RefCounted
 ## unit-testable, and tests can inject synthetic effects via register_for_test.
 
 const _TriggerMap = preload("res://scripts/effects/trigger_map.gd")
+## A declaration const is `<METHOD>_ABILITIES` (ADR 0006).
+const ABILITIES_SUFFIX := "_ABILITIES"
 
 var _effect_cache: Dictionary = {}  # script_path -> CardEffect instance
-var _abilities_cache: Dictionary = {}  # script_path -> {method: Array[Dictionary]} (get_abilities)
+var _abilities_cache: Dictionary = {}  # script_path -> {method: [ability, ...]} (get_abilities)
 var _hand_preview_cache: Dictionary = {}  # script_path -> bool (HAND_CP_PREVIEW const)
 var _test_triggers: Dictionary = {}  # script_path -> Array[String] (test-registered override list)
 
@@ -52,42 +54,55 @@ func has_trigger(card_data: Dictionary, method_name: String) -> bool:
 
 func get_abilities(card_data: Dictionary, method_name: String) -> Array:
 	## The card's declarations for `method_name`, one Dictionary of filter keys
-	## per printed ability, in printed order (ADR 0006). Empty = the script
-	## declares none: one unfiltered ability. Only TriggerGate reads them.
+	## per printed ability, in printed order (ADR 0006): the script's
+	## `<METHOD>_ABILITIES` const. No const = [{}], one unfiltered ability.
+	## Only TriggerGate reads them. Caching a script validates its
+	## declarations (TriggerGate.validate) and push_errors what is wrong; a
+	## method whose declaration fails gets [] — it fails closed, matching
+	## nothing, never running unfiltered.
 	var script_path: String = card_data.get("effect_script", "")
 	if script_path.is_empty():
-		return []
+		return [{}]
 	if not _abilities_cache.has(script_path):
 		var script: Script = load(script_path)
-		var consts: Dictionary = script.get_script_constant_map() if script else {}
-		_abilities_cache[script_path] = _abilities_from_filters(consts.get("TRIGGER_FILTERS", {}))
+		var declarations := declared_abilities(script) if script else {}
+		_abilities_cache[script_path] = _validated(script_path, declarations,
+				_TriggerMap.TRIGGERS.get(script_path, []))
 	var by_method: Dictionary = _abilities_cache[script_path]
-	return by_method.get(method_name, [])
+	return by_method.get(method_name, [{}])
 
 
-static func _abilities_from_filters(filters: Dictionary) -> Dictionary:
-	## The TRIGGER_FILTERS dict ({method: {keys}}) as declaration lists: each
-	## method's dict is its one ability. The per-turn <Awakening> value
-	## ({"own_turn": N, "opponent_turn": M}, EBP03-002) is two printed
-	## abilities that differ by turn, so it becomes two entries with "own_turn"
-	## true / false (hunterdurbin/godzilla-sim-issue-tracker#112 row 11).
-	## Slice 2 of hunterdurbin/godzilla-sim-issue-tracker#112 replaces
-	## TRIGGER_FILTERS with per-method lists and drops this adapter.
+static func _validated(script_path: String, declarations: Dictionary, overrides: Array) -> Dictionary:
+	## The cacheable form of `declarations`: each method's list as declared
+	## when TriggerGate.validate passes it, else [] (fail closed: no
+	## ability matches, and a malformed entry never reaches the gate).
 	var by_method: Dictionary = {}
-	for method: String in filters:
-		var filter: Dictionary = filters[method]
-		var awakening: Variant = filter.get("awakening")
-		if not awakening is Dictionary:
-			by_method[method] = [filter]
-			continue
-		var abilities: Array = []
-		for turn_key: String in awakening:
-			var ability := filter.duplicate()
-			ability["own_turn"] = turn_key == "own_turn"
-			ability["awakening"] = int(awakening[turn_key])
-			abilities.append(ability)
-		by_method[method] = abilities
+	for method: String in declarations:
+		var errors := TriggerGate.validate({method: declarations[method]}, overrides)
+		for error: String in errors:
+			push_error("EffectRegistry: %s: %s" % [script_path, error])
+		by_method[method] = declarations[method] if errors.is_empty() else []
 	return by_method
+
+
+static func declared_abilities(script: Script) -> Dictionary:
+	## A script's declarations, {method: its `<METHOD>_ABILITIES` value}
+	## (hunterdurbin/godzilla-sim-issue-tracker#112 row 9): every class-level
+	## const named for a method, read through get_script_constant_map
+	## (exported builds keep it). Values are as declared; TriggerGate.validate
+	## says whether they are well formed.
+	var declarations: Dictionary = {}
+	var consts := script.get_script_constant_map()
+	for const_name: String in consts:
+		if const_name.ends_with(ABILITIES_SUFFIX):
+			declarations[const_name.trim_suffix(ABILITIES_SUFFIX).to_lower()] = consts[const_name]
+	return declarations
+
+
+static func validate_declarations(script_path: String, declarations: Dictionary) -> PackedStringArray:
+	## TriggerGate.validate against the methods the trigger map says
+	## `script_path` overrides.
+	return TriggerGate.validate(declarations, _TriggerMap.TRIGGERS.get(script_path, []))
 
 
 func has_hand_cp_preview(card_data: Dictionary) -> bool:
@@ -110,7 +125,8 @@ func register_for_test(script_path: String, effect: CardEffect, triggers: Array 
 	## Test hook: register a synthetic CardEffect under a fake script path so
 	## tests can exercise trigger dispatch without effect-script files on disk.
 	## `triggers` lists the method names has_trigger() should report for it;
-	## `filters` is {method: [ability, ...]}, what get_abilities returns.
+	## `filters` is {method: [ability, ...]}, validated against `triggers`
+	## like a script's declarations (an invalid one fails closed).
 	_effect_cache[script_path] = effect
 	_test_triggers[script_path] = triggers
-	_abilities_cache[script_path] = filters
+	_abilities_cache[script_path] = _validated(script_path, filters, triggers)

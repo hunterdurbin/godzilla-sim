@@ -90,6 +90,16 @@ func note_effect_resolving(player_id: int, card_data: Dictionary) -> void:
 		h.events.effect_resolving.emit(player_id, card_data)
 
 
+## "Can only activate once per turn": record that `player_id`'s ability
+## `once_per_turn_key` (TriggerMatch / StandbyEntry; "" = not such an
+## ability) activates now. Playing a standby entry is the activation; so is
+## an ability the engine resolves on the spot (Rage reset, a destroyed card's
+## own on_destroy), so those paths call it too.
+func note_ability_activated(player_id: int, once_per_turn_key: String) -> void:
+	if not once_per_turn_key.is_empty():
+		game_state.players[player_id].note_ability_activated(once_per_turn_key, game_state.turn_number)
+
+
 ## Announce that card_data's passive effect was applied and changed an
 ## outcome (GameEvents.passive_applied; `kind` is a GameEvents.PASSIVE_*
 ## constant). Call where the engine ACTS on the passive — a refused move, a
@@ -362,9 +372,7 @@ func _run_pass() -> void:
 		_publish_stack()
 
 		# "Can only activate once per turn": playing it is the activation.
-		if not entry.once_per_turn_key.is_empty():
-			game_state.players[entry.player_id].note_ability_activated(
-					entry.once_per_turn_key, game_state.turn_number)
+		note_ability_activated(entry.player_id, entry.once_per_turn_key)
 		await run_effect(entry.player_id, entry.card, entry.callback)
 
 		_stack_active = null

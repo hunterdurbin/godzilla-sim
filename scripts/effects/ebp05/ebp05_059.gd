@@ -11,15 +11,11 @@ extends CardEffect
 ##   discard pile into a zone you choose (an effect play: rank never
 ##   applies), or you decline. A card no longer in the discard pile when it
 ##   resolves is not played.
-## Rules: "By your opponent's effect" — TRIGGER_FILTERS caused_by_opponent:
-##   the Gain Rage action or the invasion cost (no effect) never count.
+## Rules: "By your opponent's effect" — "caused_by_opponent" in
+##   ON_HAND_CARD_DISCARDED_ABILITIES: the Gain Rage action or the invasion
+##   cost (no effect) never count.
 ## Interactions: Destoroyah battle cards (EBP05-037 and the like).
 ## Implementation notes: No official EBP05 rulings yet.
-
-
-const TRIGGER_FILTERS = {
-	"on_hand_card_discarded": {"own_turn": false, "card_type": "battle", "caused_by_opponent": true},
-}
 
 
 func get_bot_tags() -> Array[String]:
@@ -30,6 +26,9 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const ON_HAND_CARD_DISCARDED_ABILITIES := [
+	{"own_turn": false, "card_type": "battle", "caused_by_opponent": true},
+]
 func on_hand_card_discarded(ctx: EffectContext, discarded_card: Dictionary) -> void:
 	if not CardUtils.has_trait(discarded_card, CardEnums.CardTrait.DESTOROYAH):
 		return

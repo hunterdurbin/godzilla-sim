@@ -13,11 +13,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 8},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["disrupts_hand"]
 
@@ -26,5 +21,8 @@ func get_burst_rank() -> int:
 	return 2
 
 
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 8},
+]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	await ctx.effect_handler.discard_hand_to(ctx.opponent.player_id, 3)

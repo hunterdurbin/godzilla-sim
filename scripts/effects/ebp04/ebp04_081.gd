@@ -10,12 +10,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"can_monster_advance": {"own_turn": true},
-	"can_monster_invade": {"own_turn": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return []
 
@@ -24,9 +18,11 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const CAN_MONSTER_ADVANCE_ABILITIES := [{"own_turn": true}]
 func can_monster_advance(_ctx: EffectContext) -> bool:
 	return false
 
 
+const CAN_MONSTER_INVADE_ABILITIES := [{"own_turn": true}]
 func can_monster_invade(_ctx: EffectContext) -> bool:
 	return false

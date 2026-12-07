@@ -6,15 +6,9 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: Q561 (Opponent's Turn = active only on the opponent's turn, TRIGGER_FILTERS own_turn false); Q525 (moving onto a battle card destroys it)
+## Rules: Q561 (Opponent's Turn = active only on the opponent's turn, "own_turn": false); Q525 (moving onto a battle card destroys it)
 ## Interactions: None
 ## Implementation notes: None
-
-
-# <Opponent's Turn>: the ability only triggers on the opponent's turn.
-const TRIGGER_FILTERS = {
-	"on_ally_zone_card_destroyed": {"own_turn": false},
-}
 
 
 func get_bot_tags() -> Array[String]:
@@ -25,6 +19,8 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+# <Opponent's Turn>: the ability only triggers on the opponent's turn.
+const ON_ALLY_ZONE_CARD_DESTROYED_ABILITIES := [{"own_turn": false}]
 func on_ally_zone_card_destroyed(ctx: EffectContext, destroyed_card: Dictionary, _zone_idx: int) -> void:
 	# Destroyed card must be a non-red battle card (not this card itself)
 	if not CardUtils.is_battle(destroyed_card):

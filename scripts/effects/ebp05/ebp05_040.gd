@@ -15,15 +15,11 @@ extends CardEffect
 ## Implementation notes: No official EBP05 rulings yet.
 
 
-const TRIGGER_FILTERS = {
-	"can_be_destroyed": {"caused_by_opponent": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["protects_cards"]
 
 
+const CAN_BE_DESTROYED_ABILITIES := [{"caused_by_opponent": true}]
 func can_be_destroyed(ctx: EffectContext) -> bool:
 	if ctx.is_awakening(8):
 		return false

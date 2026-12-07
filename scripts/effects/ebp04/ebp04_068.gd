@@ -12,11 +12,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"get_strategy_hand_rank_modifier": {"own_turn": true, "target_is_owner": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent"]
 
@@ -25,8 +20,9 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const GET_STRATEGY_HAND_RANK_MODIFIER_ABILITIES := [{"own_turn": true, "target_is_owner": true}]
 func get_strategy_hand_rank_modifier(ctx: EffectContext, card: Dictionary, _target_player_id: int) -> int:
-	# Turn ownership and target-hand-owner guards live in TRIGGER_FILTERS.
+	# Turn ownership and target-hand-owner guards live in the declaration above.
 	if not CardUtils.is_strategy(card):
 		return 0
 	if ctx.owner.has_any_strategy_in_play():

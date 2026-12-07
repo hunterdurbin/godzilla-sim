@@ -15,11 +15,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 4},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["searches_deck", "plays_other_cards"]
 
@@ -31,6 +26,9 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, 
 		return c.get("name", "") == "Land Moguera")
 
 
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 4},
+]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var my_zone: int = find_zone_of_card(ctx)
 	if my_zone < 0:

@@ -22,11 +22,6 @@ extends CardEffect
 ##   placement changes no score the bot reads.
 
 
-const TRIGGER_FILTERS = {
-	"on_rage_changed": {"direction": "increase"},
-}
-
-
 func bot_can_fulfill_on_rage_changed(owner: PlayerState, _opponent: PlayerState) -> bool:
 	for card in owner.discard_pile:
 		if _is_king_ghidorah_monster(card):
@@ -34,6 +29,7 @@ func bot_can_fulfill_on_rage_changed(owner: PlayerState, _opponent: PlayerState)
 	return false
 
 
+const ON_RAGE_CHANGED_ABILITIES := [{"direction": "increase"}]
 func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
 	if not bot_can_fulfill_on_rage_changed(ctx.owner, ctx.opponent):
 		return

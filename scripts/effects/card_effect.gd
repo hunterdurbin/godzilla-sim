@@ -9,28 +9,41 @@ extends RefCounted
 ##
 ## # Declarative trigger filters
 ##
-## A subclass may declare a class-level constant `TRIGGER_FILTERS` to gate when a
-## filtered method's ability triggers (or a query virtual is consulted),
-## replacing early-return guards inside method bodies. TriggerGate is the one
-## reader (ADR 0006): EffectRegistry.get_abilities hands it each method's dict
-## as that method's one printed ability, and the gate evaluates every key
-## against the TriggerEvent the caller built.
+## A subclass declares when a filtered method's abilities trigger (or a query
+## virtual is consulted), instead of early-return guards in the method body,
+## with one class-level const per method, directly above it (only comment
+## lines between): `<METHOD>_ABILITIES`, a list with one dict of filter keys
+## per printed ability, in printed order (ADR 0006). TriggerGate is the one
+## reader: EffectRegistry.get_abilities hands it the list, and the gate
+## evaluates every key against the TriggerEvent the caller built. Each
+## matching ability enters standby on its own; the body learns which one
+## from ctx.ability (the index into the list).
 ##
 ## Shape:
-##     const TRIGGER_FILTERS = {
-##         "on_rage_changed": {"own_turn": true, "direction": "decrease"},
-##         "on_phase_start":  {"phase": CardEnums.GamePhase.MAIN},
-##     }
+##     const ON_RAGE_CHANGED_ABILITIES := [{"own_turn": true, "direction": "decrease"}]
+##     func on_rage_changed(ctx: EffectContext, old_rage: int, new_rage: int) -> void:
+##
+##     const ON_PHASE_START_ABILITIES := [
+##         {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false, "awakening": 4},
+##         {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 8},
+##     ]
+##     func on_phase_start(ctx: EffectContext, phase: CardEnums.GamePhase) -> void:
+##
+## No const = one unfiltered ability; a query virtual declares exactly one.
+## The registry validates the declarations when it caches the script
+## (TriggerGate.validate; scripts/tools/check_ability_declarations.py runs it
+## over every script, with the placement rule).
 ##
 ## Which keys each method may declare, and the event field each reads, is the
-## one table TriggerEvent.SUPPORTED_KEYS; a key a method can't read, or whose
-## event field its caller leaves unset, never matches. Key meanings:
+## one table TriggerEvent.SUPPORTED_KEYS; a key a method can't read is a
+## validation error, and a key whose event field its caller leaves unset never
+## matches. Key meanings:
 ##   "own_turn":  bool — true = the master's turn; false = the opponent's turn.
 ##                Every automatic method and every query virtual; a query
 ##                reads the turn its caller's view sees (a counter view's
 ##                included, EffectQueries.in_counter_view).
 ##   "phase":     CardEnums.GamePhase — every automatic method.
-##   "direction": "increase" | "decrease" | "both" (default) — on_rage_changed /
+##   "direction": "increase" | "decrease" | "both" (= no key) — on_rage_changed /
 ##                on_opponent_rage_changed. An on_rage_changed "increase"
 ##                watcher gets one standby entry per point (Q381).
 ##   "column":    "monster" — on_ally_zone_card_destroyed /
@@ -81,16 +94,14 @@ extends RefCounted
 ##                ADR 0004). The script does not re-check ctx.is_dominate()
 ##                (check_card_condition_keyword_gate.py). Continuous
 ##                <Dominate> abilities keep reading ctx.is_dominate().
-##   "awakening": N — every automatic method (on_* triggers and
+##   "awakening": int N — every automatic method (on_* triggers and
 ##                can_play_from_discard_on_monster_played): <Awakening N>
 ##                (12.4.2), checked like "dominate"; the script does not
-##                re-check ctx.is_awakening(N). Until the per-ability lists
-##                land, {"own_turn": N, "opponent_turn": M} declares two
-##                <Awakening> abilities that differ by turn (EBP03-002; the
-##                registry splits it in two). Continuous <Awakening> abilities
-##                (modifiers, play-rank reductions) keep reading
-##                ctx.is_awakening(N).
-## Empty per-method dict or missing entry = one unfiltered ability.
+##                re-check ctx.is_awakening(N). Two abilities on one method
+##                with different thresholds are two entries (EBP03-002).
+##                Continuous <Awakening> abilities (modifiers, play-rank
+##                reductions) keep reading ctx.is_awakening(N).
+## An empty dict = that ability is unfiltered.
 
 
 # --- Trigger methods (override in subclasses) ---
@@ -151,7 +162,7 @@ func on_opponent_draw(_ctx: EffectContext, _count: int, _source_card: Dictionary
 	## Called when this card's master's opponent draws `_count` cards with a
 	## card effect (EffectHandler.draw_cards). `_source_card` is the card
 	## whose effect drew them. Rule draws (the draw phase, the end-phase draw)
-	## do not trigger it. TRIGGER_FILTERS keys "source_card_type" and "zone"
+	## do not trigger it. Declaration keys "source_card_type" and "zone"
 	## (TriggerGate) state the trigger condition (EBP05-046:
 	## "If this card is in zone 8 … with a battle card effect").
 	pass
@@ -309,7 +320,7 @@ func protects_card_from_destruction(_ctx: EffectContext, _card_data: Dictionary,
 func on_destroy(_ctx: EffectContext, _zone_idx: int) -> void:
 	## Called when this card is <Destroy>: by an effect, crushed (11.3.3) or
 	## overloaded (11.5.1). Not when a replacement effect moved it instead.
-	## TRIGGER_FILTERS "caused_by_opponent" gates it on the destroying
+	## The declaration key "caused_by_opponent" gates it on the destroying
 	## effect's controller (Crush and Overload match neither value).
 	pass
 

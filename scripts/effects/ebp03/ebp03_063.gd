@@ -12,11 +12,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"can_play_from_discard_on_monster_played": {"awakening": 4},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard"]
 
@@ -25,6 +20,7 @@ func is_discard_play_optional() -> bool:
 	return true
 
 
+const CAN_PLAY_FROM_DISCARD_ON_MONSTER_PLAYED_ABILITIES := [{"awakening": 4}]
 func can_play_from_discard_on_monster_played(ctx: EffectContext) -> bool:
 	# Only on your turn
 	if ctx.is_opponent_turn():

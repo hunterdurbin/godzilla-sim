@@ -11,9 +11,9 @@ extends CardEffect
 ##   advance — one zone at a time, so 1→4 triggers in zones 2 and 4.
 ## Rules: None
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet. on_monster_advance
-##   is collected without TRIGGER_FILTERS, so <Your Turn> is checked in the
-##   body.
+## Implementation notes: No official EBP05 rulings yet. <Your Turn>
+##   is checked in the body (the script declares no
+##   ON_MONSTER_ADVANCE_ABILITIES).
 
 
 func get_bot_tags() -> Array[String]:

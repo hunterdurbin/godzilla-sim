@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 ## <Dominate> on an automatic ability is checked when the ability triggers,
 ## not when it resolves (12.10.1-12.10.2, 10.6.2, 10.6.7;
 ## hunterdurbin/godzilla-sim-issue-tracker#76, ADR 0004). The cards declare
-## it as TRIGGER_FILTERS "dominate": true, and TriggerGate reads it. Each case changes the zone relation between the trigger and the
+## it as "dominate": true in <METHOD>_ABILITIES, and TriggerGate reads it. Each case changes the zone relation between the trigger and the
 ## check timing that resolves it. An ability that triggered while Dominate held
 ## resolves even when Dominate no longer holds. An ability that could not
 ## trigger stays untriggered when Dominate holds later.

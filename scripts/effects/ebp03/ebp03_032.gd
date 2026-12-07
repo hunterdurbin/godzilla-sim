@@ -12,10 +12,6 @@ extends CardEffect
 # Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
-}
-
 var _bonus_cp: int = 0
 
 
@@ -33,6 +29,7 @@ func restore_state(data: Dictionary) -> void:
 	_bonus_cp = int(data.get("bonus_cp", 0))
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	_bonus_cp = 0
 	var zone_idx := find_zone_of_card(ctx)

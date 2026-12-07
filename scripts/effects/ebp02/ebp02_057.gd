@@ -14,11 +14,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_rage_changed": {"direction": "increase"},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["plays_other_cards"]
 
@@ -49,5 +44,6 @@ func on_enter(ctx: EffectContext) -> void:
 	ctx.effect_handler.move_zone_stack(ctx.opponent, source, dest)
 
 
+const ON_RAGE_CHANGED_ABILITIES := [{"direction": "increase"}]
 func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
 	await ctx.effect_handler.create_tokens_in_zones(ctx.owner, "EBP02-T03", 2)

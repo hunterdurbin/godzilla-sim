@@ -15,21 +15,17 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_rage_changed": {"direction": "increase"},
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "column_dependent_battle"]
 
 
+const ON_RAGE_CHANGED_ABILITIES := [{"direction": "increase"}]
 func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
 	var monster_zone_idx: int = ctx.owner.monster_zone - 1
 	await ctx.effect_handler.destroy_zones(ctx.opponent, ctx.get_opponent_column_zones_with_cards(monster_zone_idx))
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if ctx.owner.rage < 3:
 		return

@@ -12,15 +12,11 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_enter": {"awakening": 6},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["boosts_threat"]
 
 
+const ON_ENTER_ABILITIES := [{"awakening": 6}]
 func on_enter(ctx: EffectContext) -> void:
 	var has_rodan: bool = ctx.owner.has_battle_card_matching(
 		func(c: Dictionary) -> bool: return CardUtils.has_trait(c, CardEnums.CardTrait.RODAN))

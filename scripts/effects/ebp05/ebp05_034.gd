@@ -15,18 +15,14 @@ extends CardEffect
 ## Interactions: Fuels EBP05-011's strategy recursion deck plan.
 ## Implementation notes: No official EBP05 rulings yet. The engine resolves
 ##   an effect destroy's on_destroy at once (DestructionEngine), gated by
-##   TRIGGER_FILTERS "caused_by_opponent".
-
-
-const TRIGGER_FILTERS = {
-	"on_destroy": {"caused_by_opponent": true},
-}
+##   "caused_by_opponent" in ON_DESTROY_ABILITIES.
 
 
 func get_bot_tags() -> Array[String]:
 	return ["searches_deck", "plays_other_cards"]
 
 
+const ON_DESTROY_ABILITIES := [{"caused_by_opponent": true}]
 func on_destroy(ctx: EffectContext, _zone_idx: int) -> void:
 	var base_id := CardUtils.base_id(ctx.card_data)
 	var is_copy := func(card: Dictionary) -> bool: return CardUtils.base_id(card) == base_id

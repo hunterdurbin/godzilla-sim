@@ -14,11 +14,6 @@ extends CardEffect
 ##   picker what a battle card played in each zone would destroy.
 
 
-const TRIGGER_FILTERS = {
-	"on_battle_card_played": {"own_turn": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "column_dependent_battle"]
 
@@ -38,6 +33,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.CONTINUOUS]
 
 
+const ON_BATTLE_CARD_PLAYED_ABILITIES := [{"own_turn": true}]
 func on_battle_card_played(ctx: EffectContext, zone_index: int, _played_from_deck: bool = false) -> void:
 	var zones_to_destroy := _destroyed_zones(ctx.opponent, zone_index, ctx.effect_handler)
 	if not zones_to_destroy.is_empty():

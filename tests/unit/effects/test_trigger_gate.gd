@@ -32,9 +32,18 @@ class Probe:
 		return false
 
 
-## {state, gate, card, probe, notes} for one method's abilities, on a fresh
-## state: player 0's turn, MAIN, both monsters in zone 1, the probe card in
-## player 0's zone 8. `notes` collects note_loss calls.
+## Counts its Rage-reset resolutions and leaves the reset alone (0).
+class RageResetProbe:
+	extends CardEffect
+	var calls: int = 0
+	func on_rage_reset(_ctx: EffectContext) -> int:
+		calls += 1
+		return 0
+
+
+## {state, gate, card, probe, notes, registry} for one method's abilities,
+## on a fresh state: player 0's turn, MAIN, both monsters in zone 1, the
+## probe card in player 0's zone 8. `notes` collects note_loss calls.
 func _fixture(method: String, abilities: Array, queries: EffectQueries = null,
 		state: GameState = null) -> Dictionary:
 	var card := Cards.battle(1, 1000, "PROBE")
@@ -53,7 +62,8 @@ func _fixture(method: String, abilities: Array, queries: EffectQueries = null,
 	var make_ctx := func(owner_id: int, card_data: Dictionary) -> EffectContext:
 		return EffectContext.create(state, owner_id, card_data, null)
 	var gate := TriggerGate.new(state, registry, queries, note_loss, make_ctx)
-	return {"state": state, "gate": gate, "card": card, "probe": probe, "notes": notes}
+	return {"state": state, "gate": gate, "card": card, "probe": probe, "notes": notes,
+			"registry": registry}
 
 
 ## Player 0's event for `method` on its own MAIN phase, every field set to a
@@ -450,12 +460,109 @@ func test_once_per_turn_works_on_any_automatic_method() -> void:
 	assert_array(probe.resolved).is_equal([0])
 
 
-# --- validate (wired by the registry in slice 2) ---
+func test_once_per_turn_is_recorded_on_a_rage_reset() -> void:
+	# apply_rage_reset resolves on the spot, without standby: the gate's
+	# once-per-turn record must still be written there.
+	var card := Cards.battle(1, 1000, "PROBE")
+	card["effect_script"] = PATH
+	var state := States.make_state({"p0": {"zone_cards": {PROBE_ZONE_IDX: card}}})
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	var probe := RageResetProbe.new()
+	handler.registry.register_for_test(PATH, probe, ["on_rage_reset"],
+			{"on_rage_reset": [{"once_per_turn": true}]})
+
+	await handler.dispatcher.apply_rage_reset(0)
+	await handler.dispatcher.apply_rage_reset(0)
+
+	assert_int(probe.calls).is_equal(1)
+
+
+func test_once_per_turn_is_recorded_on_an_on_the_spot_destroy() -> void:
+	# A card destroyed by an effect resolves its own on_destroy on the spot.
+	var card := Cards.battle(1, 1000, "PROBE")
+	card["effect_script"] = PATH
+	var state := States.make_state({"p0": {"zone_cards": {PROBE_ZONE_IDX: card}}})
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	handler.registry.register_for_test(PATH, Probe.new(), ["on_destroy"],
+			{"on_destroy": [{"once_per_turn": true}]})
+
+	await handler.destruction.destroy_zones(state.players[0], [PROBE_ZONE_IDX] as Array[int])
+
+	assert_bool(state.players[0].ability_activated_in_turn(
+			TriggerGate.ability_key(card, "on_destroy", 0), state.turn_number)).is_true()
+
+
+func test_a_master_outside_the_players_matches_nothing() -> void:
+	var f := _fixture("on_phase_start", [{"dominate": true}])
+	var gate: TriggerGate = f["gate"]
+	assert_array(gate.matches(f["card"], _event("on_phase_start").for_master(2))).is_empty()
+
+
+func test_a_dict_shaped_declaration_fails_closed() -> void:
+	# `const ON_PHASE_START_ABILITIES := {"own_turn": false}` (a dict, not a
+	# list) must not run as one unfiltered ability.
+	var f := _fixture("on_phase_start", [])
+	var registry: EffectRegistry = f["registry"]
+	registry.register_for_test(PATH, f["probe"], ["on_phase_start"], {"on_phase_start": {"own_turn": false}})
+	assert_array(registry.get_abilities(f["card"], "on_phase_start")).is_empty()
+	assert_bool(_triggers(f, _event("on_phase_start"))).is_false()
+
+
+func test_a_non_dict_entry_never_reaches_the_gate() -> void:
+	var f := _fixture("on_phase_start", [])
+	var registry: EffectRegistry = f["registry"]
+	registry.register_for_test(PATH, f["probe"], ["on_phase_start"], {"on_phase_start": [{}, "own_turn"]})
+	assert_array(registry.get_abilities(f["card"], "on_phase_start")).is_empty()
+	assert_bool(_triggers(f, _event("on_phase_start"))).is_false()
+
+
+# --- validate: the registry runs it when it caches a script ---
+
+
+## One declaration per error kind (hunterdurbin/godzilla-sim-issue-tracker#112
+## rows 10 and 11, and the closed value sets): {declarations, overrides, a
+## word the one error must name}.
+func _bad_declarations() -> Array:
+	var main := CardEnums.GamePhase.MAIN
+	return [
+		[{"on_burst_discard": [{}]}, ["on_burst_discard"], "not a filtered method"],
+		[{"on_enter": [{}]}, ["on_crush"], "does not override"],
+		[{"on_enter": {"played_from_hand": true}}, ["on_enter"], "list"],
+		[{"on_enter": []}, ["on_enter"], "no ability"],
+		[{"on_enter": [{"played_from_hand": true}, "awakening"]}, ["on_enter"], "ability 1"],
+		[{"on_phase_start": [{"column": "monster"}]}, ["on_phase_start"], "unknown key"],
+		[{"can_be_destroyed": [{"dominate": true}]}, ["can_be_destroyed"], "automatic"],
+		[{"can_monster_invade": [{"awakening": 4}]}, ["can_monster_invade"], "automatic"],
+		[{"protects_card_from_destruction": [{"once_per_turn": true}]},
+				["protects_card_from_destruction"], "automatic"],
+		[{"can_be_destroyed": [{}, {"own_turn": true}]}, ["can_be_destroyed"], "one ability"],
+		[{"on_phase_start": [{"phase": main, "awakening": {"own_turn": 8, "opponent_turn": 4}}]},
+				["on_phase_start"], "awakening"],
+		[{"on_hand_card_discarded": [{"card_type": "battel"}]}, ["on_hand_card_discarded"], "card_type"],
+		[{"on_opponent_draw": [{"source_card_type": "spell"}]}, ["on_opponent_draw"], "source_card_type"],
+		[{"on_ally_zone_card_destroyed": [{"column": "row"}]}, ["on_ally_zone_card_destroyed"], "column"],
+		[{"on_rage_changed": [{"direction": "up"}]}, ["on_rage_changed"], "direction"],
+	]
 
 
 func test_validate_names_each_bad_declaration() -> void:
-	assert_array(TriggerGate.validate("on_phase_start", [{"phase": CardEnums.GamePhase.MAIN}, {}])).is_empty()
-	assert_int(TriggerGate.validate("on_phase_start", [{"column": "monster"}]).size()).is_equal(1)
-	assert_int(TriggerGate.validate("can_be_destroyed", [{"dominate": true}]).size()).is_equal(1)
-	assert_int(TriggerGate.validate("can_be_destroyed", [{}, {}]).size()).is_equal(1)
-	assert_int(TriggerGate.validate("on_burst_discard", [{}]).size()).is_equal(1)
+	for bad: Array in _bad_declarations():
+		var errors := TriggerGate.validate(bad[0], bad[1])
+		assert_int(errors.size()) \
+			.override_failure_message("%s: expected one error, got %s" % [bad[0], errors]) \
+			.is_equal(1)
+		if errors.size() == 1:
+			assert_str(errors[0]).contains(bad[2])
+
+
+func test_validate_passes_good_declarations() -> void:
+	var main := CardEnums.GamePhase.MAIN
+	assert_array(TriggerGate.validate({}, [])).is_empty()
+	assert_array(TriggerGate.validate({
+		"on_phase_start": [{"phase": main, "own_turn": false, "awakening": 4}, {"phase": main, "awakening": 8}],
+		"on_rage_changed": [{"direction": "both", "once_per_turn": true, "dominate": true}],
+		"on_hand_card_discarded": [{"card_type": "strategy"}],
+		"on_opponent_zone_card_destroyed": [{"column": "monster"}],
+		"can_be_destroyed": [{"own_turn": true, "caused_by_opponent": true}],
+	}, ["on_phase_start", "on_rage_changed", "on_hand_card_discarded",
+			"on_opponent_zone_card_destroyed", "can_be_destroyed"])).is_empty()
