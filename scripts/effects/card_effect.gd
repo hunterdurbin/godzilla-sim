@@ -1013,3 +1013,13 @@ static func get_opponent_column_zones(zone_idx: int) -> Array[int]:
 		6: return [1]      # zone 7 → opponent zone 2
 		7: return [2, 7]   # zone 8 → opponent zones 3, 8
 	return []
+
+
+static func get_opponent_column_zones_with_cards(opponent: PlayerState, zone_idx: int) -> Array[int]:
+	## The opponent's zone indices in the same column as own zone `zone_idx`
+	## (get_opponent_column_zones, 4.4.5.4) that hold a battle card.
+	var out: Array[int] = []
+	for zi in get_opponent_column_zones(zone_idx):
+		if opponent.zone_has_cards(zi):
+			out.append(zi)
+	return out
