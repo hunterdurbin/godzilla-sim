@@ -161,7 +161,8 @@ func test_ebp04_050_triggers_on_the_opponents_turn_when_your_monster_invades() -
 
 # Q582 (EBP04-050): 【When Invading】 does not trigger from End Phase advancement
 # or card effects, so an invasion only happens in its controller's invasion
-# step. There is no "opponent's-turn invasion of your monster" to test, and the
+# step. An invasion on the opponent's turn cannot happen in play, but the gate
+# still accepts such an event (pinned by the test above), because the
 # declaration carries no own_turn key (#117).
 func test_ebp04_050_declares_no_own_turn_key() -> void:
 	var script: GDScript = load("res://scripts/effects/ebp04/ebp04_050.gd")
