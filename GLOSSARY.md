@@ -29,6 +29,12 @@ from, or between areas, such as leaving its zone or moving to another zone
 (10.6.4).
 _Avoid_: Leave-play effect, link trigger
 
+**Printed ability**:
+One ability as written on a card, with its own keywords and conditions. Two
+printed abilities with the same trigger condition are two automatic abilities:
+each triggers, enters standby and resolves on its own (10.6).
+_Avoid_: Effect (for the ability), trigger (for the ability)
+
 **Lose abilities**:
 A card that has lost its abilities is treated as though all of its effect text
 did not exist, for as long as the loss lasts. Keywords written in that text,
@@ -40,14 +46,17 @@ _Avoid_: Silence, blank, negate
 A keyword that makes its ability active only while your invading monster is in
 the same zone as, or ahead of, the opponent's (12.10.2). On an automatic
 ability it decides whether the ability triggers. An ability already in standby
-resolves even if Dominate stops holding (10.6.7).
+resolves even if Dominate stops holding (10.6.7). It gates only the printed
+ability it is written on.
 _Avoid_: Overwhelm
 
 **Awakening**:
 A keyword that makes its ability active only while your invading monster is in
 zone N or beyond (12.4.2). Like Dominate, on an automatic ability it decides
 whether the ability triggers, and an ability already in standby resolves even
-if the monster falls back (10.6.7).
+if the monster falls back (10.6.7). Each printed ability carries its own
+keywords: when a card has two abilities on the same trigger, each keyword gates
+only the ability it is printed on.
 
 ## Timing
 
@@ -156,7 +165,7 @@ Raising a monster card's <Rage> by one. Raising it by N at once is N increases, 
 _Avoid_: Rage gain (for one event of N points)
 
 **Once per turn**:
-An automatic ability that "can only activate once per turn" (EBP05-013) activates when it is played from standby; after that, in the same turn (either player's), it does not enter standby again, and a copy already in standby ceases to exist (10.6.3.2). A Rage increase of N triggers it once, not N times.
+An automatic ability that "can only activate once per turn" (EBP05-013) activates when it is played from standby; after that, in the same turn (either player's), it does not enter standby again, and a copy already in standby ceases to exist (10.6.3.2). A Rage increase of N triggers it once, not N times. It limits only the printed ability it is written on.
 _Avoid_: Once per round, limited trigger
 
 ## Counter phase and ranking
