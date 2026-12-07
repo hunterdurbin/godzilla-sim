@@ -18,8 +18,9 @@ func get_bot_tags() -> Array[String]:
 
 func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
 	## The -1 resolves on our turn. Read before the invasion moves our
-	## monster, so a floor that depends on the zones (EBP05-005's
-	## <Dominate>) is read on the current ones, as EBP05-017 does.
+	## monster, as EBP05-017 does: a floor that depends on the zones
+	## (EBP05-005's <Dominate>) is read on the current ones, so an invasion
+	## that ends the <Dominate> is under-rated (approximate).
 	return opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 

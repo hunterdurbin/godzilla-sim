@@ -20,11 +20,11 @@ func bot_can_fulfill_on_revenge(_owner: PlayerState, opponent: PlayerState) -> b
 	## (EBP05-005) and reduction prevention (EBP03-004) are both <Opponent's
 	## Turn> abilities, on during our turn (when this is scored) only. Q449
 	## (What is 【Revenge】?): 'It can activate during either player’s turn,
-	## but it must be destroyed by an effect or movement.' The KAIJU and HARD
-	## sims resolve it about as often on each turn, and an own-turn crush
-	## moves our monster, which can end EBP05-005's <Dominate>. A
-	## current-state read would penalise the card for a floor that is often
-	## off when it resolves (hunterdurbin/godzilla-sim-issue-tracker#92).
+	## but it must be destroyed by an effect or movement.' (The KAIJU and
+	## HARD sims of hunterdurbin/godzilla-sim-issue-tracker#92 resolved it
+	## about as often on each turn.) An own-turn crush moves our monster,
+	## which can end EBP05-005's <Dominate>. A current-state read would
+	## penalise the card for a floor that is often off when it resolves.
 	return opponent.has_rage()
 
 
