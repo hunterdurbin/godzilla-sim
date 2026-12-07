@@ -56,6 +56,14 @@ var _pending: Array = []
 ## Next submission sequence number (StandbyEntry.seq).
 var _next_seq: int = 0
 
+## open_ability_entry's `cause` for an ability resolved on the spot: the
+## cause scope open now.
+const CAUSE_OPEN := -2
+
+## The eid of the ability resolution entry run_effect last closed (-1 =
+## none): the rule actions after it take its scope (hunterdurbin/godzilla-sim-issue-tracker#123 row 5).
+var _last_resolution_eid: int = -1
+
 ## Snapshot state for the effect_stack_changed notification: the entry whose
 ## callback is executing and the rest of the live pool (alias of the live
 ## array — rows are composed fresh at each publish).
@@ -146,21 +154,52 @@ func has_pending() -> bool:
 	return not _pending.is_empty()
 
 
-func run_effect(player_id: int, card: Dictionary, callback: Callable) -> void:
-	## Resolve one ability: mark it active, announce it, await it, then
-	## restore the ability that was active before (or clear). Abilities
-	## submitted meanwhile queue for the next check timing.
+func run_effect(player_id: int, card: Dictionary, callback: Callable, method: String = "") -> void:
+	## Resolve one ability, logged inside the cause scope open now.
+	await _run_ability(player_id, card, callback, method, CAUSE_OPEN, -1)
+
+
+func _run_ability(player_id: int, card: Dictionary, callback: Callable, method: String,
+		cause: int, from: int) -> void:
+	## Resolve one ability: mark it active, open its ability resolution entry
+	## (in `cause`, open_ability_entry), announce it, await it, then restore
+	## the ability that was active before (or clear). Abilities submitted
+	## meanwhile queue for the next check timing.
 	var saved_player_id: int = _active_player_id
 	var saved_card: Dictionary = _active_card
 	_active_player_id = player_id
 	_active_card = card
+	var eid := open_ability_entry(player_id, card, method, cause, from)
 	note_effect_resolving(player_id, card)
 	await callback.call()
+	close_ability_entry(eid)
+	_last_resolution_eid = eid
 	if saved_card.is_empty():
 		_clear_active()
 	else:
 		_active_player_id = saved_player_id
 		_active_card = saved_card
+
+
+func open_ability_entry(player_id: int, card: Dictionary, method: String, cause: int = CAUSE_OPEN,
+		from: int = -1) -> int:
+	## An ability of `card` starts resolving: open its ability resolution
+	## entry (GameLog.ability_resolved, GLOSSARY) and its cause scope
+	## (ADR 0007). `cause` is the scope it belongs in — a standby entry's
+	## captured StandbyEntry.cause, or CAUSE_OPEN for an ability resolved on
+	## the spot — and `from` the entry that triggered it. Returns the
+	## entry's eid for close_ability_entry (-1 without a handler).
+	if h == null:
+		return -1
+	var scope := h.log_scope
+	return scope.open_resolution(GameLog.ability_resolved(player_id, str(card.get("id", "")), method),
+			scope.current_cause() if cause == CAUSE_OPEN else cause, from)
+
+
+func close_ability_entry(eid: int) -> void:
+	## The ability open_ability_entry opened finished resolving.
+	if h != null and eid >= 0:
+		h.log_scope.close_resolution(eid)
 
 
 func _clear_active() -> void:
@@ -187,6 +226,7 @@ func resolve() -> void:
 	perform_rule_actions()
 	if _in_resolution or has_active_effect():
 		return
+	_last_resolution_eid = -1
 	if _stack_dirty:
 		_publish_stack()
 	await _run_pass()
@@ -331,9 +371,15 @@ func submit(entries: Array) -> void:
 	## resolve() starts and between abilities, not here.
 	if entries.is_empty():
 		return
+	# Cause scope (ADR 0007): the entry belongs to the action or resolution
+	# open now, triggered by the last entry emitted inside it.
+	var cause := h.log_scope.current_cause() if h != null else -1
+	var from := h.log_scope.trigger_entry() if h != null else -1
 	for e: StandbyEntry in entries:
 		e.seq = _next_seq
 		_next_seq += 1
+		e.cause = cause
+		e.from = from
 	_pending.append_array(entries)
 	_stack_dirty = true
 
@@ -351,8 +397,15 @@ func _run_pass() -> void:
 
 	while true:
 		# 10.4.3.1: perform rule actions. Abilities they trigger (crush) join
-		# the pool below, with everything submitted meanwhile.
+		# the pool below, with everything submitted meanwhile. After an
+		# ability they take its scope: they follow from its effect
+		# (hunterdurbin/godzilla-sim-issue-tracker#123 row 5, ADR 0005).
+		var rule_scope := _last_resolution_eid
+		if rule_scope >= 0 and h != null:
+			h.log_scope.push(rule_scope)
 		perform_rule_actions()
+		if rule_scope >= 0 and h != null:
+			h.log_scope.pop(rule_scope)
 		_merge_pending(pool)
 
 		# 10.6.3.2: an ability in standby that can no longer be played ceases
@@ -373,7 +426,8 @@ func _run_pass() -> void:
 
 		# "Can only activate once per turn": playing it is the activation.
 		note_ability_activated(entry.player_id, entry.once_per_turn_key)
-		await run_effect(entry.player_id, entry.card, entry.callback)
+		await _run_ability(entry.player_id, entry.card, entry.callback, entry.method,
+				entry.cause, entry.from)
 
 		_stack_active = null
 		_publish_stack()

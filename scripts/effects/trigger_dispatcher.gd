@@ -36,6 +36,7 @@ func _entry(player_id: int, card: Dictionary, found: TriggerMatch, callback: Cal
 	## plays the entry.
 	var entry := StandbyEntry.new(player_id, card, callback, still_applies)
 	entry.ability = found.ability
+	entry.method = found.method
 	var key := found.once_per_turn_key
 	if key.is_empty():
 		return entry
@@ -266,7 +267,8 @@ func trigger_burst_discard(player_id: int, card_data: Dictionary) -> void:
 	## Trigger on_burst_discard on the Burst monster being discarded at end of turn.
 	var effect := get_effect(card_data)
 	if effect:
-		await check_timing.run_effect(player_id, card_data, effect.on_burst_discard.bind(_build_context(player_id, card_data)))
+		await check_timing.run_effect(player_id, card_data,
+				effect.on_burst_discard.bind(_build_context(player_id, card_data)), "on_burst_discard")
 
 
 
@@ -281,9 +283,11 @@ func apply_rage_reset(player_id: int) -> int:
 			candidates.append({"card": card, "effect": get_effect(card), "ctx": found_match.ctx,
 					"once_per_turn_key": found_match.once_per_turn_key})
 	for entry in candidates:
+		var eid := check_timing.open_ability_entry(player_id, entry.card, "on_rage_reset")
 		check_timing.note_effect_resolving(player_id, entry.card)
 		check_timing.note_ability_activated(player_id, entry.once_per_turn_key)
 		var result: int = await entry.effect.on_rage_reset(entry.ctx)
+		check_timing.close_ability_entry(eid)
 		if result != 0:
 			return result
 	return 0

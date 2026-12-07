@@ -8,6 +8,7 @@ extends GdUnitTestSuite
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
+const LogTokens := preload("res://tests/fixtures/log_tokens.gd")
 
 
 func _tr(key: String) -> String:
@@ -67,7 +68,7 @@ func test_engine_emits_invade1_blocked_token() -> void:
 	await session["action_handler"].execute(CardEnums.ActionType.INVADE, {"hand_index": 0}, state)
 
 	assert_int(state.players[0].monster_zone).is_equal(1)
-	assert_array(tokens).contains([GameLog.invade1_blocked()])
+	assert_array(LogTokens.entries(tokens)).contains([GameLog.invade1_blocked()])
 
 
 func test_engine_emits_end_phase_draw_blocked_token() -> void:
@@ -86,7 +87,7 @@ func test_engine_emits_end_phase_draw_blocked_token() -> void:
 	session["action_handler"].execute_end_phase_draw(state)
 
 	assert_int(state.players[0].hand.size()).is_equal(1)
-	assert_array(tokens).contains([GameLog.end_phase_draw_blocked()])
+	assert_array(LogTokens.entries(tokens)).contains([GameLog.end_phase_draw_blocked()])
 
 
 func test_game_session_replay_keeps_invade1_blocked_line() -> void:
@@ -115,6 +116,6 @@ func test_game_session_replay_keeps_invade1_blocked_line() -> void:
 	var lines: Array = []
 	for snap: Dictionary in replay.snapshots:
 		lines.append_array(snap.get("log_lines", []))
-	assert_array(lines).contains([GameLog.invade1_blocked()])
+	assert_array(LogTokens.entries(lines)).contains([GameLog.invade1_blocked()])
 	game_session.turn_manager = null
 	tm.teardown()

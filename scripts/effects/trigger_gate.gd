@@ -59,6 +59,7 @@ func matches(card: Dictionary, event: TriggerEvent) -> Array[TriggerMatch]:
 			continue
 		var found_match := TriggerMatch.new()
 		found_match.ability = i
+		found_match.method = event.method
 		found_match.ctx = ctx
 		var ability := _ability(card, event.method, i)
 		if bool(ability.get("once_per_turn", false)):

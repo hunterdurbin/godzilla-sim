@@ -742,6 +742,16 @@ STR_VALIDATE_RESTRICTED_FMT,"%s is restricted (max %d copies, has %d)","%s は�
 STR_VALIDATE_CHOICE_RESTRICTED_FMT,%s and %s are choice restricted (only one allowed),%s と %s は選択制限カードです (どちらか1枚のみ)
 STR_VALIDATE_NOT_IN_FORMAT_FMT,"%s [%s] is not allowed in %s","%s [%s] は %s では使用できません"
 STR_LOG_TURN_START_FMT,--- Turn {N}: {PLAYER} ---,--- ターン {N}: {PLAYER} ---
+STR_LOG_PHASE_START_FMT,— {PHASE} —,— {PHASE} —
+STR_LOG_ABILITY_RESOLVED_FMT,✦ {CARD} · {ABILITY}{RESULT},✦ {CARD} · {ABILITY}{RESULT}
+STR_LOG_ABILITY_DECLINED," (declined)",（使用しない）
+STR_LOG_ABILITY_NO_EFFECT," (no effect)",（効果なし）
+STR_LOG_ABILITY_ENTER,Enter,出現時
+STR_LOG_ABILITY_WHEN_INVADING,When Invading,進攻時
+STR_LOG_ABILITY_REVENGE,Revenge,逆襲
+STR_LOG_ABILITY_BURST,Burst,強襲
+STR_LOG_ABILITY_ON_DESTROY,On destroy,破壊時
+STR_LOG_ABILITY_GENERIC,Ability,能力
 STR_LOG_START_PHASE_DRAW_FMT,Start Phase: Drawing {N} card(s),スタートフェイズ: {N}枚ドロー
 STR_LOG_PLAYER_PASS_FMT,[b]{PLAYER}[/b] passes.,[b]{PLAYER}[/b] パス。
 STR_LOG_PLAYED_BATTLE_FMT,[b]{PLAYER}[/b]: Played {CARD} to Zone {ZONE},[b]{PLAYER}[/b]: {CARD} をエリア{ZONE}に出現

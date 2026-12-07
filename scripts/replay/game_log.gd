@@ -84,6 +84,37 @@ static func turn_start(turn_number: int, player_id: int) -> Dictionary:
 	return {"type": "turn_start", "turn": turn_number, "player_id": player_id}
 
 
+static func phase_start(phase: int) -> Dictionary:
+	## A phase begins (CardEnums.GamePhase). Always at depth 0.
+	return {"type": "phase_start", "phase": phase}
+
+
+static func ability_resolved(player_id: int, card_id: String, ability: String) -> Dictionary:
+	## An ability resolution entry ("✦ A · Enter", GLOSSARY): `ability` is the
+	## CardEffect method that resolves ("on_enter", "on_revenge", …). The
+	## cause scope adds `result` ("declined" / "no_effect") when the
+	## resolution logged nothing (hunterdurbin/godzilla-sim-issue-tracker#123 row 4).
+	return {"type": "ability_resolved", "player_id": player_id, "card_id": card_id, "ability": ability}
+
+
+## Ability resolution entry labels by CardEffect method; others read
+## STR_LOG_ABILITY_GENERIC.
+const ABILITY_LABEL_KEYS: Dictionary[String, String] = {
+	"on_enter": "STR_LOG_ABILITY_ENTER",
+	"on_when_invading": "STR_LOG_ABILITY_WHEN_INVADING",
+	"on_revenge": "STR_LOG_ABILITY_REVENGE",
+	"on_burst_discard": "STR_LOG_ABILITY_BURST",
+	"on_destroy": "STR_LOG_ABILITY_ON_DESTROY",
+}
+
+const PHASE_NAME_KEYS: Dictionary[int, String] = {
+	CardEnums.GamePhase.START: "STR_PHASE_START",
+	CardEnums.GamePhase.MAIN: "STR_PHASE_MAIN",
+	CardEnums.GamePhase.COUNTER: "STR_PHASE_COUNTER",
+	CardEnums.GamePhase.END: "STR_PHASE_END",
+}
+
+
 static func start_phase_draw(count: int) -> Dictionary:
 	return {"type": "start_phase_draw", "count": count}
 
@@ -373,6 +404,19 @@ static func render(token: Dictionary) -> String:
 			return TranslationServer.translate("STR_LOG_TURN_START_FMT") \
 				.replace("{N}", str(token.get("turn", 0))) \
 				.replace("{PLAYER}", player_name(token.get("player_id", 0)))
+		"phase_start":
+			return TranslationServer.translate("STR_LOG_PHASE_START_FMT") \
+				.replace("{PHASE}", TranslationServer.translate(PHASE_NAME_KEYS.get(int(token.get("phase", -1)), "")))
+		"ability_resolved":
+			var result_key: String = {
+				"declined": "STR_LOG_ABILITY_DECLINED",
+				"no_effect": "STR_LOG_ABILITY_NO_EFFECT",
+			}.get(str(token.get("result", "")), "")
+			return TranslationServer.translate("STR_LOG_ABILITY_RESOLVED_FMT") \
+				.replace("{CARD}", card_link(token.get("card_id", ""))) \
+				.replace("{ABILITY}", TranslationServer.translate(
+						ABILITY_LABEL_KEYS.get(str(token.get("ability", "")), "STR_LOG_ABILITY_GENERIC"))) \
+				.replace("{RESULT}", String(TranslationServer.translate(result_key)) if not result_key.is_empty() else "")
 		"start_phase_draw":
 			return TranslationServer.translate("STR_LOG_START_PHASE_DRAW_FMT") \
 				.replace("{N}", str(token.get("count", 0)))

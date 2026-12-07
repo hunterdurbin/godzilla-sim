@@ -8,6 +8,8 @@ extends RefCounted
 
 ## Index of the ability in its method's declaration list (0 when there is one).
 var ability: int = 0
+## The automatic method it plays ("on_enter", …; StandbyEntry.method).
+var method: String = ""
 ## The context its body runs with; ctx.ability == ability.
 var ctx: EffectContext
 ## Non-empty when the ability "can only activate once per turn": the key

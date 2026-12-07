@@ -48,6 +48,10 @@ var leave_zone: LeaveZone
 var rage_mover: RageMover
 var value_change: ValueChange
 var queries: EffectQueries
+## The game log's cause scope (ADR 0007): stamps every log_message token
+## with its entry id and cause. Connected to log_message in _init, before
+## any other listener, so they all see the stamped token.
+var log_scope := CauseScope.new()
 @warning_ignore("unused_private_class_variable") # written by effects, read by the card-select UI
 var _card_select_pool_filter: Callable = Callable()  # Optional: func(card, selection) -> bool
 
@@ -67,6 +71,11 @@ var choice_source_refs: Array[Dictionary] = []
 ## this to show a preview of the card; cleared when the target resolves.
 var zone_target_card_id: String = ""
 
+
+
+func _init() -> void:
+	log_scope.emit_entry = log_message.emit
+	log_message.connect(log_scope.on_entry)
 
 
 func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
@@ -99,6 +108,7 @@ func teardown() -> void:
 			m.unwire()
 	if check_timing:
 		check_timing.teardown()
+	log_scope.teardown()
 	check_timing = null
 	dispatcher = null
 	destruction = null
@@ -204,6 +214,8 @@ func select_zone_target(player_id: int, target_player_id: int, valid_zones: Arra
 	@warning_ignore("redundant_await")
 	var zone_index: int = await input.select_zone(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
 	_unhighlight_active_effect()
+	if allow_skip and zone_index < 0:
+		log_scope.note_declined()
 	zone_target_card_id = ""
 	return zone_index
 
@@ -225,6 +237,8 @@ func select_zones_target(player_id: int, target_player_id: int, valid_zones: Arr
 	@warning_ignore("redundant_await")
 	var zones: Array[int] = await input.select_zones(player_id, target_player_id, valid_zones, count, up_to, prompt, constraints)
 	_unhighlight_active_effect()
+	if up_to and zones.is_empty():
+		log_scope.note_declined()
 	return zones
 
 
@@ -262,6 +276,10 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	_unhighlight_active_effect()
 	choice_card_ids = []
 	choice_source_refs = []
+	# A "may" asked as Yes / No (or Skip) and refused.
+	if index >= 0 and index < options.size() \
+			and options[index] in [tr("STR_EFF_BTN_NO"), tr("STR_EFF_BTN_SKIP")]:
+		log_scope.note_declined()
 	return index
 
 
@@ -285,6 +303,8 @@ func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prom
 	var index: int = await select_choice(player_id, options, prompt)
 	if index < 0 or index >= options.size():
 		return max_count
+	if index == max_count:
+		log_scope.note_declined() # "up to": 0 chosen
 	return max_count - index
 
 

@@ -6,6 +6,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const LogTokens := preload("res://tests/fixtures/log_tokens.gd")
 
 
 func _session(state: GameState) -> Dictionary:
@@ -29,7 +30,7 @@ func test_effect_gain_emits_rage_gained_and_logs() -> void:
 	assert_int(gained).is_equal(2)
 	assert_int(state.players[0].rage).is_equal(3)
 	assert_array(emitted).contains_exactly([[0, 3]])
-	assert_array(logged).contains_exactly([GameLog.rage_gained(0, 2, 3, "SRC-CARD")])
+	assert_array(LogTokens.entries(logged)).contains_exactly([GameLog.rage_gained(0, 2, 3, "SRC-CARD")])
 
 
 ## Records the Rage spans its watcher resolves with, and answers
@@ -71,7 +72,7 @@ func test_gain_rage_action_emits_rage_gained_and_logs() -> void:
 
 	assert_int(state.players[0].rage).is_equal(1)
 	assert_array(rec["events"]).contains_exactly([[0, 1]])
-	assert_array(rec["logs"]).contains([GameLog.gained_rage(0, 1, "DISCARDED")])
+	assert_array(LogTokens.entries(rec["logs"])).contains([GameLog.gained_rage(0, 1, "DISCARDED")])
 
 
 func test_monster_play_increase_emits_logs_and_reaches_the_played_monster() -> void:
@@ -89,7 +90,7 @@ func test_monster_play_increase_emits_logs_and_reaches_the_played_monster() -> v
 	assert_str(str(state.players[0].current_monster.get("id"))).is_equal("NEW-M")
 	assert_int(state.players[0].rage).is_equal(1)
 	assert_array(rec["events"]).contains_exactly([[0, 1]])
-	assert_array(rec["logs"]).contains([GameLog.rage_gained(0, 1, 1, "NEW-M")])
+	assert_array(LogTokens.entries(rec["logs"])).contains([GameLog.rage_gained(0, 1, 1, "NEW-M")])
 	assert_array(probe.spans).contains_exactly([[0, 1]])
 
 

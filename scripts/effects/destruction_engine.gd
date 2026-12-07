@@ -427,10 +427,13 @@ func _destroy_by_effect(target: PlayerState, zone_idx: int) -> Outcome:
 	var found := gate.matches(outcome.card, _destroy_event("on_destroy", target.player_id))
 	var d_effect := get_effect(outcome.card)
 	for found_match: TriggerMatch in found:
+		# Resolved on the spot: logged inside the ability destroying it.
+		var eid := check_timing.open_ability_entry(target.player_id, outcome.card, "on_destroy")
 		check_timing.note_effect_resolving(target.player_id, outcome.card)
 		check_timing.note_ability_activated(target.player_id, found_match.once_per_turn_key)
 		@warning_ignore("redundant_await")
 		await d_effect.on_destroy(found_match.ctx, zone_idx)
+		check_timing.close_ability_entry(eid)
 	return outcome
 
 

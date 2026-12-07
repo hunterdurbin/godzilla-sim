@@ -989,6 +989,15 @@ func _on_log_message(token: Dictionary) -> void:
 	_log_chat.append_message(token)
 
 
+## A log token the board builds from a GameEvents notification (crush,
+## counter, reshuffle), stamped by the engine's cause scope (ADR 0007) so it
+## nests like the engine's own lines. Host only: clients get stamped tokens.
+func _stamped(token: Dictionary) -> Dictionary:
+	if turn_manager and turn_manager.effect_handler:
+		return turn_manager.effect_handler.log_scope.stamp(token)
+	return token
+
+
 ## Defensive client-side fallback: log lines and prompts ship from the host
 ## as already-translated strings (host's `tr()` baked the result into the RPC
 ## payload). If the host's `tr()` ever returns the key literally — e.g. a
@@ -1017,7 +1026,7 @@ func _on_discard_reshuffled(moved_cards: Array, player_id: int) -> void:
 	var ids: Array = []
 	for card in moved_cards:
 		ids.append(CardUtils.base_id(card))
-	_on_log_message(GameLog.effect_shuffled_discard_into_deck(player_id, ids))
+	_on_log_message(_stamped(GameLog.effect_shuffled_discard_into_deck(player_id, ids)))
 
 
 # --- Action handler visual feedback ---
@@ -1065,27 +1074,27 @@ func _on_monster_advanced(_player_id: int, _from_zone: int, _to_zone: int) -> vo
 
 
 func _on_battle_card_crushed(player_id: int, zone_index: int, card: Dictionary) -> void:
-	_on_log_message(GameLog.battle_card_crushed(card.get("id", ""), player_id, zone_index))
+	_on_log_message(_stamped(GameLog.battle_card_crushed(card.get("id", ""), player_id, zone_index)))
 	_sync_boards()
 	_broadcast_state()
 
 
 func _on_counter_succeeded(player_id: int, total_cp: int, threat: int, rage_threat: int, effect_threat: int) -> void:
-	_on_log_message(GameLog.counter_succeeded(player_id, total_cp, threat, rage_threat, effect_threat))
+	_on_log_message(_stamped(GameLog.counter_succeeded(player_id, total_cp, threat, rage_threat, effect_threat)))
 	_sync_boards()
 	_broadcast_state()
 
 
 func _on_counter_failed(player_id: int, total_cp: int, threat: int, rage_threat: int, effect_threat: int) -> void:
-	_on_log_message(GameLog.counter_failed(player_id, total_cp, threat, rage_threat, effect_threat))
+	_on_log_message(_stamped(GameLog.counter_failed(player_id, total_cp, threat, rage_threat, effect_threat)))
 
 
 func _on_counter_immunity_triggered(player_id: int, total_cp: int, threshold: int) -> void:
-	_on_log_message(GameLog.counter_immunity(player_id, total_cp, threshold))
+	_on_log_message(_stamped(GameLog.counter_immunity(player_id, total_cp, threshold)))
 
 
 func _on_counter_prevented(player_id: int) -> void:
-	_on_log_message(GameLog.counter_prevented(player_id))
+	_on_log_message(_stamped(GameLog.counter_prevented(player_id)))
 
 
 func _threat_mod_for(pid: int) -> int:

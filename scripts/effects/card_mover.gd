@@ -148,6 +148,8 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 	@warning_ignore("redundant_await")
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt, allow_skip)
 	_unhighlight_active_effect()
+	if allow_skip and selected.is_empty() and not matching.is_empty():
+		h.log_scope.note_declined()
 
 	if not selected.is_empty():
 		# Look up the original card from the deck (the resolved selection may have come
@@ -293,6 +295,8 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	@warning_ignore("redundant_await")
 	var result: Array[Dictionary] = await input.select_cards(player_id, matching, all_cards, prompt, min_count, max_count)
 	_unhighlight_active_effect()
+	if min_count == 0 and result.is_empty():
+		h.log_scope.note_declined()
 	h._card_select_pool_filter = Callable()
 	# Map picks back to the canonical offered dicts by per-copy id: remote
 	# players answer with minimal {"id": ...} dicts (JSON over RPC), and
@@ -333,6 +337,8 @@ func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip
 	@warning_ignore("redundant_await")
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.discard_pile.duplicate(), prompt, effective_skip)
 	_unhighlight_active_effect()
+	if allow_skip and selected.is_empty() and not matching.is_empty():
+		h.log_scope.note_declined()
 
 	if not selected.is_empty():
 		# Look up the original card from discard pile by ID
@@ -407,6 +413,8 @@ func _pick_hand_index(player_id: int, filter: Callable, prompt: String, allow_sk
 	@warning_ignore("redundant_await")
 	var chosen_index: int = await input.select_hand_card(player_id, valid_indices, prompt, allow_skip)
 	_unhighlight_active_effect()
+	if allow_skip and chosen_index < 0:
+		h.log_scope.note_declined()
 
 	if chosen_index < 0 or chosen_index >= player.hand.size():
 		return -1
@@ -429,6 +437,8 @@ func select_from_cards(player_id: int, options: Array[Dictionary], all_visible: 
 	@warning_ignore("redundant_await")
 	var selected: Dictionary = await input.search_cards(player_id, options, all_visible, prompt, allow_skip or options.is_empty())
 	_unhighlight_active_effect()
+	if allow_skip and selected.is_empty() and not options.is_empty():
+		h.log_scope.note_declined()
 	# Re-map the resolved selection back to the caller's own dict. In
 	# multiplayer the client's pick round-trips through JSON, which converts
 	# enums/ints to floats — the returned dict would no longer == the

@@ -48,6 +48,17 @@ var _hand_notes_this_phase: Dictionary[String, bool] = {}
 
 # --- Construction (delegates to MatchFactory) ---
 
+func _init() -> void:
+	# First listener: the cause scope stamps each token before the board,
+	# replay recorder or sim runner sees it (ADR 0007).
+	log_message.connect(_stamp_log_entry)
+
+
+func _stamp_log_entry(token: Dictionary) -> void:
+	if effect_handler:
+		effect_handler.log_scope.on_entry(token)
+
+
 func setup(card_data_node: Node, config: SessionConfig = null) -> void:
 	MatchFactory.setup(self, card_data_node, config)
 
@@ -123,8 +134,12 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 	flow_state = FlowState.PROCESSING_ACTION
 
 	if action == CardEnums.ActionType.PASS:
+		# The pass is an action (cause scope): the main phase's end abilities
+		# it triggers belong to it, wherever they resolve.
+		effect_handler.log_scope.begin_action()
 		log_message.emit(GameLog.player_pass(game_state.current_player_id))
 		effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
+		effect_handler.log_scope.end_action()
 		phase_ended.emit(CardEnums.GamePhase.MAIN)
 		# Stay out of AWAITING_ACTION through the automated phases
 		# (COUNTER → END → START) so submit_action calls are dropped until
@@ -154,11 +169,15 @@ func execute_action(action: CardEnums.ActionType, params: Dictionary) -> int:
 	## the game before the abilities the invasion put in standby resolve.
 	## Action handlers emit their own log lines during execute() (after the
 	## action's state mutations, before its abilities resolve), so the log
-	## reads in causal order.
+	## reads in causal order. The action's own log line opens the cause
+	## scope, which closes after its check timing (ADR 0007).
+	var scope := effect_handler.log_scope
+	scope.begin_action()
 	await action_handler.execute(action, params, game_state)
 	if is_game_over:
 		return -1
 	await effect_handler.check_timing.resolve() # 10.4.4.1
+	scope.end_action()
 	if is_game_over:
 		return -1
 	return rules_engine.check_win_condition(game_state)
@@ -180,6 +199,7 @@ func _begin_turn(player_id: int) -> void:
 	game_state.current_player_id = player_id
 	game_state.turn_number += 1
 
+	effect_handler.log_scope.reset()
 	log_message.emit(GameLog.turn_start(game_state.turn_number, player_id))
 	turn_started.emit(player_id)
 
@@ -192,6 +212,7 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 
 	game_state.current_phase = CardEnums.GamePhase.START
 	phase_started.emit(CardEnums.GamePhase.START)
+	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.START))
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
@@ -237,6 +258,7 @@ func _begin_main_phase(from_sub: int = 0) -> void:
 	game_state.current_phase = CardEnums.GamePhase.MAIN
 	_hand_notes_this_phase.clear()
 	phase_started.emit(CardEnums.GamePhase.MAIN)
+	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.MAIN))
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
@@ -308,6 +330,7 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 
 	game_state.current_phase = CardEnums.GamePhase.COUNTER
 	phase_started.emit(CardEnums.GamePhase.COUNTER)
+	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.COUNTER))
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
@@ -319,12 +342,16 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 		game_state.current_sub_phase = 1
 		sub_phase_changed.emit(1) # Counter Check
 		await _await_confirmation("Counter Check", "auto_counter_check")
+		# The counter is an action (cause scope): its counter line opens it,
+		# through the check timing after it.
+		effect_handler.log_scope.begin_action()
 		await action_handler.resolve_counter(game_state)
 
 	if is_game_over:
 		return
 
 	await effect_handler.check_timing.resolve() # 7.4.4
+	effect_handler.log_scope.end_action()
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.COUNTER)
 	phase_ended.emit(CardEnums.GamePhase.COUNTER)
 	await _await_confirmation("End Phase", "auto_phase_advance")
@@ -337,6 +364,7 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 
 	game_state.current_phase = CardEnums.GamePhase.END
 	phase_started.emit(CardEnums.GamePhase.END)
+	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.END))
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
