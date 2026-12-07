@@ -157,7 +157,7 @@ func _stamp_new(token: Dictionary) -> void:
 	var cause := current_cause()
 	if cause >= 0:
 		token[KEY_CAUSE] = cause
-	if _action_armed and ACTION_OPENERS.has(type):
+	if _action_armed and ACTION_OPENERS.has(type) and not bool(token.get(GameLog.KEY_BY_EFFECT, false)):
 		_action_armed = false
 		_action_frame = Frame.new(eid)
 		_frames.append(_action_frame)
@@ -223,9 +223,11 @@ func open_resolution(entry: Dictionary, cause: int, from: int) -> int:
 	return eid
 
 
-func close_resolution(eid: int) -> void:
+func close_resolution(eid: int, drop_if_empty: bool = false) -> void:
 	## The resolution `eid` finished. With no child entry its ability
-	## resolution entry is emitted now, `declined` or `no_effect`.
+	## resolution entry is emitted now, `declined` or `no_effect` — or,
+	## with `drop_if_empty` and nothing declined, not at all: a replacement
+	## effect whose condition was not met did not resolve (apply_rage_reset).
 	var at := -1
 	for i in range(_frames.size() - 1, -1, -1):
 		if _frames[i].eid == eid:
@@ -234,7 +236,7 @@ func close_resolution(eid: int) -> void:
 	if at < 0:
 		return
 	var frame := _frames[at]
-	if not frame.flushed:
+	if not frame.flushed and not (drop_if_empty and not frame.declined):
 		frame.resolution_entry[KEY_RESULT] = RESULT_DECLINED if frame.declined else RESULT_NO_EFFECT
 		_frames.resize(at + 1)
 		_flush()

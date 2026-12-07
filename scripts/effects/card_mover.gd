@@ -75,8 +75,9 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 
 func _log_effect_discard(player_id: int, cards: Array[Dictionary], from_hand: bool) -> void:
 	## One discard line attributed to the resolving effect and its controller.
-	## Outside an effect there is no source to name, so nothing is logged.
-	if check_timing.active_card.is_empty():
+	## Outside an effect there is no source to name, so nothing is logged
+	## (nor with no card: a batch of banished tokens).
+	if check_timing.active_card.is_empty() or cards.is_empty():
 		return
 	h.log_message.emit(GameLog.effect_discarded_cards(check_timing.active_player_id,
 			_active_source_id(), player_id, cards, from_hand))
@@ -538,11 +539,17 @@ func reveal_deck_top(player_id: int, count: int, title_key: String = "STR_EFF_RE
 static func banish_or_discard(player: PlayerState, stack: Array) -> void:
 	## Route cards to banishment (tokens) or discard pile (non-tokens).
 	## Tokens are removed from the game entirely; non-tokens go to discard pile.
-	var discarded: Array = []
-	for card in stack:
+	player.add_cards_to_discard(discarded_of(stack))
+
+
+static func discarded_of(stack: Array) -> Array[Dictionary]:
+	## The cards of `stack` banish_or_discard sends to the discard pile (the
+	## tokens are banished, 9.1.4.2): what a discard log line names.
+	var discarded: Array[Dictionary] = []
+	for card: Dictionary in stack:
 		if not PlayerState.is_token(card):
 			discarded.append(card)
-	player.add_cards_to_discard(discarded)
+	return discarded
 
 
 
@@ -1098,7 +1105,7 @@ func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Arra
 	if under.is_empty():
 		return under
 	banish_or_discard(player, under)
-	_log_effect_discard(player.player_id, under, false)
+	_log_effect_discard(player.player_id, discarded_of(under), false)
 	return under
 
 
@@ -1185,18 +1192,11 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 				tr("STR_EFF_PLAY_ZONES_FMT") % top.get("name", "card"), false, enter_at)
 		if zone_idx < 0:
 			banish_or_discard(player, stack)
-			_log_effect_discard(pid, stack_cards(stack), false)
+			_log_effect_discard(pid, discarded_of(stack), false)
 			continue
 		used_zones.append(zone_idx)
 		played += 1
 	return played
-
-
-static func stack_cards(stack: Array) -> Array[Dictionary]:
-	## A zone stack as a typed card array (for the log constructors).
-	var cards: Array[Dictionary] = []
-	cards.assign(stack)
-	return cards
 
 
 func get_cards_under_strategy_top(player: PlayerState, strat_idx: int) -> Array:

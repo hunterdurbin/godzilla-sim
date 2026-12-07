@@ -800,6 +800,7 @@ STR_LOG_GAINED_RAGE_FMT,[b]{PLAYER}[/b]: {RAGE_ICON} x{N} (discarded: {CARD}),[b
 STR_LOG_RAGE_GAINED_FMT,[b]{PLAYER}[/b]: {RAGE_ICON} +{AMOUNT} (now x{N}){SOURCE},[b]{PLAYER}[/b]: {RAGE_ICON} +{AMOUNT} (現在 x{N}){SOURCE}
 STR_LOG_PLAYED_MONSTER_FMT,[b]{PLAYER}[/b]: Played {CARD} as Monster ({RAGE_ICON} x{N}),[b]{PLAYER}[/b]: {CARD} を怪獣として出現 ({RAGE_ICON} x{N})
 STR_LOG_INVADED_FMT,[b]{PLAYER}[/b]: Invaded! (discarded {CARD}),[b]{PLAYER}[/b]: 進攻! (捨て札 {CARD})
+STR_LOG_INVADED_STEP2_MILLED_FMT,[b]{PLAYER}[/b]: {STEP2_ICON} Invaded! (milled {CARD}),[b]{PLAYER}[/b]: {STEP2_ICON} 進攻! (デッキから捨て札 {CARD})
 STR_LOG_INVADED_STEP2_FMT,[b]{PLAYER}[/b]: {STEP2_ICON} Invaded! (discarded {CARD}),[b]{PLAYER}[/b]: {STEP2_ICON} 進攻! (捨て札 {CARD})
 STR_LOG_GAME_OVER_FMT,GAME OVER! Winner: {PLAYER} — {REASON},ゲーム終了! {PLAYER} の勝利: {REASON}
 STR_LOG_BURST_PLAYED_FMT,[b]{PLAYER}[/b]: {BURST_PREFIX} {CARD} {RAGE_ICON} x{N},[b]{PLAYER}[/b]: {BURST_PREFIX} {CARD} {RAGE_ICON} x{N}

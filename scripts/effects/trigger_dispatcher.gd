@@ -258,9 +258,10 @@ func _resolve_discarded_for_invasion(player_id: int, card_data: Dictionary, ctx:
 
 
 func trigger_burst_discard(player_id: int, card_data: Dictionary) -> void:
-	## Trigger on_burst_discard on the Burst monster being discarded at end of turn.
+	## Trigger on_burst_discard on the Burst monster being discarded at end of
+	## turn — only a card with that ability resolves (and logs) one.
 	var effect := get_effect(card_data)
-	if effect:
+	if effect and has_trigger(card_data, "on_burst_discard"):
 		await check_timing.run_effect(player_id, card_data,
 				effect.on_burst_discard.bind(_build_context(player_id, card_data)), "on_burst_discard")
 
@@ -281,7 +282,9 @@ func apply_rage_reset(player_id: int) -> int:
 		check_timing.note_effect_resolving(player_id, entry.card)
 		check_timing.note_ability_activated(player_id, entry.once_per_turn_key)
 		var result: int = await entry.effect.on_rage_reset(entry.ctx)
-		check_timing.close_ability_entry(eid)
+		# A replacement that kept nothing and logged nothing did not apply
+		# (its condition failed, EBP04-010): no ability resolution entry.
+		check_timing.close_ability_entry(eid, result == 0)
 		if result != 0:
 			return result
 	return 0

@@ -50,6 +50,8 @@ const NO_VIEWER := -1
 ## (render's `names_hidden`, row 18).
 const KEY_HIDDEN := "hidden"
 const KEY_HIDDEN_IDS := "hidden_ids"
+## A play an effect made (played_strategy): a move, not a player action.
+const KEY_BY_EFFECT := "by_effect"
 ## The card-link meta prefix GameLogRow draws as a dimmed hidden chip.
 const HIDDEN_META_PREFIX := "hidden:"
 
@@ -172,7 +174,10 @@ static func player_name(player_id: int) -> String:
 static func kind_of(entry: Variant) -> Kind:
 	if typeof(entry) != TYPE_DICTIONARY:
 		return Kind.SYSTEM
-	return KIND_BY_TYPE.get(str((entry as Dictionary).get("type", "")), Kind.SYSTEM)
+	var token := entry as Dictionary
+	if bool(token.get(KEY_BY_EFFECT, false)):
+		return Kind.MOVE
+	return KIND_BY_TYPE.get(str(token.get("type", "")), Kind.SYSTEM)
 
 
 ## Whether `player_id` is the viewer (never for NO_VIEWER).
@@ -356,8 +361,14 @@ static func played_battle(player_id: int, card_id: String, zone: int, has_enter:
 	return {"type": "played_battle", "player_id": player_id, "card_id": card_id, "zone": zone, "has_enter": has_enter}
 
 
-static func played_strategy(player_id: int, card_id: String, is_base: bool = false) -> Dictionary:
-	return {"type": "played_strategy", "player_id": player_id, "card_id": card_id, "is_base": is_base}
+static func played_strategy(player_id: int, card_id: String, is_base: bool = false,
+		by_effect: bool = false) -> Dictionary:
+	## `by_effect`: an effect played it, not the Activate action — a move,
+	## not a player action (no cause scope of its own, Kind.MOVE).
+	var token := {"type": "played_strategy", "player_id": player_id, "card_id": card_id, "is_base": is_base}
+	if by_effect:
+		token[KEY_BY_EFFECT] = true
+	return token
 
 
 static func gained_rage(player_id: int, rage: int, card_id: String) -> Dictionary:
@@ -781,7 +792,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 		"invaded":
 			var key := "STR_LOG_INVADED_STEP2_FMT" if token.get("is_step2", false) else "STR_LOG_INVADED_FMT"
 			if token.get("cost_milled", false):
-				key = "STR_LOG_INVADED_MILLED_FMT"
+				key = "STR_LOG_INVADED_STEP2_MILLED_FMT" if token.get("is_step2", false) else "STR_LOG_INVADED_MILLED_FMT"
 			return TranslationServer.translate(key) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{STEP2_ICON}", _icon(20, "others", "Step2.png")) \
