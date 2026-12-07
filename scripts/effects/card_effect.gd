@@ -957,6 +957,23 @@ func is_in_opponent_monster_column(ctx: EffectContext) -> bool:
 	return opp_monster_idx in get_opponent_column_zones(zone_idx)
 
 
+# --- Bot hint utilities ---
+
+static func opponent_rage_reducible_now(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler) -> bool:
+	## For a bot_can_fulfill_* hint whose effect reduces the opponent's Rage
+	## and resolves on this turn: the reduction would lower it now — neither
+	## prevented (EBP03-004) nor held at a Rage floor (EBP05-005; 5.19.2.1:
+	## 'If, for any reason, this value can only be decreased down to a
+	## certain value, the value is decreased until it reaches that value.')
+	## — EffectHandler.get_reducible_rage, the cap RageMover applies. Both
+	## are <Opponent's Turn> abilities: a hint for an effect that may resolve
+	## on the other turn should not ask (EBP03-060). Without a handler, the
+	## printed Rage.
+	if effect_handler == null:
+		return opponent.has_rage()
+	return effect_handler.get_reducible_rage(opponent.player_id, owner.player_id) > 0
+
+
 # --- Monster stack utilities ---
 
 static func monster_has_trait(player: PlayerState, trait_id: int) -> bool:

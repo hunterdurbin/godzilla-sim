@@ -6,7 +6,7 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: 5.19.2.1 (Rage floor caps the reduction; bot hint)
 ## Interactions: None
 ## Implementation notes: None
 
@@ -15,8 +15,9 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent"]
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
-	return opponent.has_rage()
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## The -1 resolves on our turn (<Enter>).
+	return opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func on_enter(ctx: EffectContext) -> void:
