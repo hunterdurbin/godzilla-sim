@@ -57,7 +57,8 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
 - **Card scripts express intent; the engine enforces rules.** Per-card effect
   scripts call EffectHandler primitives and never mutate zones/monster
   position or fire triggers by hand; missing primitive → add it to the engine
-  (`scripts/effects/README.md` § Per-card scripts).
+  (`scripts/effects/README.md` § Per-card scripts; primitive by card text:
+  `scripts/effects/PRIMITIVES.md`).
 
 ## Testing & verification
 

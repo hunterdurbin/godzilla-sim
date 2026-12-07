@@ -24,7 +24,7 @@ a check in `scripts/tools/` instead (see its README) and does not belong here.
   stated reason for the move matches what the code did before it.
 - **A primitive serves the intent, not one card.** Its name and parameters
   read as card text ("place cards under your monster"), and the effects
-  README primitives table gains a row for it.
+  primitives table (`scripts/effects/PRIMITIVES.md`) gains a row for it.
 - **Rule-number citations.** Engine code implementing a comprehensive-rules
   clause cites the number (`10.4.3`) so the next reader can look it up.
 - **Rulings match.** A diff that changes a card's behaviour — its script, or
