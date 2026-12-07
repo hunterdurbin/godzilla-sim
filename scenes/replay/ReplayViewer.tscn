@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scenes/replay/replay_viewer.gd" id="1_rv"]
+[ext_resource type="PackedScene" path="res://scenes/board/hud/GameLogView.tscn" id="2_glv"]
 
 [node name="ReplayViewer" type="Control"]
 layout_mode = 3
@@ -101,12 +102,10 @@ horizontal_alignment = 1
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
 
-[node name="LogOutput" type="RichTextLabel" parent="VBoxContainer/Content/RightPanel/LogPanel/LogVBox"]
+[node name="LogView" parent="VBoxContainer/Content/RightPanel/LogPanel/LogVBox" instance=ExtResource("2_glv")]
 layout_mode = 2
 size_flags_vertical = 3
-bbcode_enabled = true
-scroll_following = true
-theme_override_font_sizes/normal_font_size = 13
+font_size = 13
 
 [node name="P1HandPanel" type="PanelContainer" parent="VBoxContainer/Content/RightPanel"]
 layout_mode = 2

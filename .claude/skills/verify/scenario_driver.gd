@@ -93,10 +93,10 @@ func close_overlays() -> void:
 
 
 func log_tail(n: int) -> PackedStringArray:
-	var log_node := board.get_node_or_null("LogPanel/LogVBox/LogOutput")
-	if log_node == null:
+	var view: GameLogView = board.get_node_or_null("LogPanel/LogVBox/LogView")
+	if view == null:
 		return PackedStringArray()
-	var lines: PackedStringArray = log_node.get_parsed_text().strip_edges().split("\n")
+	var lines := view.plain_lines()
 	return lines.slice(maxi(0, lines.size() - n))
 
 

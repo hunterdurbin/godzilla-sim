@@ -97,13 +97,10 @@ static func build_body(board: Node) -> String:
 		lines.append("<summary>Game Log (last 50 lines)</summary>")
 		lines.append("")
 		lines.append("```")
-		var start_idx := maxi(0, board._log_tokens.size() - 50)
-		for i in range(start_idx, board._log_tokens.size()):
-			var entry = board._log_tokens[i]
-			if typeof(entry) == TYPE_DICTIONARY:
-				lines.append(GameLog.render_plain(entry))
-			else:
-				lines.append(GameLog.to_plain_text(str(entry)))
+		# Laid out over the whole log (depth needs every cause), then cut.
+		var log_lines := GameLog.render_plain_lines(board._log_tokens, board.log_view.viewer_seat,
+				board._resolve_translated_text)
+		lines.append_array(log_lines.slice(maxi(0, log_lines.size() - 50)))
 		lines.append("```")
 		lines.append("")
 		lines.append("</details>")

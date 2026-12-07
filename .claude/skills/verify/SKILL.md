@@ -96,7 +96,7 @@ Run **headfully** (viewport capture needs rendering):
   the action panel, so `ActionPanel/Row2/EndMain` paths break there.
 - Read state via `board._get_current_pid()`, `board.turn_manager.game_state`
   (turn_number/current_phase/current_sub_phase), and the game log tail:
-  `board.get_node("LogPanel/LogVBox/LogOutput").get_parsed_text()`.
+  `board.log_view.plain_lines()` (the GameLogView, one line per shown row).
 - **Card-effect overlays stall phase advance**: effects (e.g. mill reveals)
   pop a card-reveal overlay with a Close button and the engine awaits it.
   Poll for any visible enabled Button whose text contains "close"
