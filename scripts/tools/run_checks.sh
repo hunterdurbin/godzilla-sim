@@ -52,6 +52,7 @@ CHECKS=(
 	'\.gd$|\.gd\.uid$|check_gd_uid_pairs.py'
 	'\.gd$|gdscript_warnings_allowlist\.txt$|check_gdscript_warnings.py'
 	'^tests/sim/card_coverage\.py$|check_sim_card_coverage.py'
+	'^tests/sim/run_sim_diff\.sh$|check_shell_main_wrapper.py'
 )
 
 FILES=""

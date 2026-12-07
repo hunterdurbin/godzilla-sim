@@ -1,8 +1,9 @@
 #!/bin/bash
 # Self-test of run_sim_diff.sh's base-run cache (tests/sim/README.md
-# § Base cache), against a fake Godot that prints runner-shaped logs in
-# milliseconds — no import, no real games. Takes about a minute (each
-# run_sim_diff.sh call polls its sims every 5 s).
+# § Base cache) and of its failed-import handling, against a fake Godot
+# that prints runner-shaped logs in milliseconds — no real import, no real
+# games. Takes about three minutes (each run_sim_diff.sh call polls its
+# sims every 5 s).
 #
 # Usage: ./tests/sim/test_base_cache.sh
 # Exit 0 when every case passes; prints FAIL lines and exits 1 otherwise.
@@ -32,6 +33,9 @@ printf 'folder deck\n' > "$SIM_DECKLIST_DIR/Iterations/Rush- X.deck"
 # it), then the closing [SimEvents]/[SimPassives]/[SimEffects] lines.
 # FAKE_GODOT_SHORT=1 stops one game short (a run that died mid-way);
 # FAKE_GODOT_SCRIPT_ERROR=1 adds a SCRIPT ERROR line.
+# FAKE_GODOT_IMPORT_FAIL=base|head fails that worktree's --import (a SCRIPT
+# ERROR line, exit 1; tests/import.sh runs it from inside the tree);
+# FAKE_GODOT_SPLIT=1 shifts the head's games, so every game splits.
 cat > "$T/godot" <<'FAKE'
 #!/bin/bash
 dir=""; prev=""; games=0; seed=0; p1=""; p2=""; d1=""; d2=""; only=""
@@ -39,7 +43,11 @@ for a in "$@"; do
 	[ "$prev" = "--path" ] && dir="$a"
 	prev="$a"
 	case "$a" in
-		--import) exit 0 ;;
+		--import)
+			case "$(pwd -P)" in
+				*/"${FAKE_GODOT_IMPORT_FAIL:-none}") echo "SCRIPT ERROR: fake import failure"; exit 1 ;;
+			esac
+			exit 0 ;;
 		--games=*) games="${a#*=}" ;;
 		--seed=*) seed="${a#*=}" ;;
 		--p1=*) p1="${a#*=}" ;;
@@ -58,6 +66,7 @@ deck_sum() {
 	esac
 }
 h=$(( ($(deck_sum "$d1") + $(deck_sum "$d2") + ${#p1} * 7 + ${#p2}) % 97 ))
+case "$dir" in */head) [ "${FAKE_GODOT_SPLIT:-0}" = 1 ] && h=$((h + 1)) ;; esac
 echo "=== Bot Simulation Starting ($games games, seed=$seed) ==="
 echo "P1: $p1 ($d1)  |  P2: $p2 ($d2)"
 [ "${FAKE_GODOT_SHORT:-0}" = 1 ] && games=$((games - 1))
@@ -84,7 +93,7 @@ run() {
 	: > "$CALLS"
 	OUT="$T/$label.out"
 	"$REPO/tests/sim/run_sim_diff.sh" "$T/godot" HEAD "$@" > "$OUT" 2>&1
-	WORK="$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p' "$OUT")"
+	WORK="$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p; s|^FAIL: .*Import log: \(.*\)/import_.*|\1|p' "$OUT")"
 	WORKS+=("$WORK")
 	[ -n "$WORK" ] || fail "$label: no Logs: line"$'\n'"$(cat "$OUT")"
 }
@@ -184,6 +193,28 @@ grep -q '^Base cache: 2 hit' "$OUT" || fail "--bots warm: $(grep '^Base cache' "
 [ -e "$old_log" ] && fail "a store kept an entry unused for 30 days"
 [ -e "$CACHE/.tmp.killed" ] && fail "a store kept a day-old temp file"
 [ -e "$CACHE/.tmp.fresh" ] || fail "a store removed a temp file another run may be writing"
+
+# 9. A failed import fails the run loudly, before any game: the base's
+#    (imported up front: --no-cache) and the head's.
+FAKE_GODOT_IMPORT_FAIL=base run import_base 3 HARD HARD --pair "$PAIR" --no-cache
+[ "$(wc -l < "$CALLS" | tr -d ' ')" -eq 0 ] || fail "base import failed: $(wc -l < "$CALLS" | tr -d ' ') games ran, want 0"
+grep -q '^FAIL: .*import.*base' "$OUT" || fail "base import failed: no FAIL line"$'\n'"$(cat "$OUT")"
+[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "base import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
+FAKE_GODOT_IMPORT_FAIL=head run import_head 3 HARD HARD --pair "$PAIR"
+[ "$(wc -l < "$CALLS" | tr -d ' ')" -eq 0 ] || fail "head import failed: $(wc -l < "$CALLS" | tr -d ' ') games ran, want 0"
+grep -q '^FAIL: .*import.*head\|^FAIL: .*working tree' "$OUT" || fail "head import failed: no FAIL line"$'\n'"$(cat "$OUT")"
+[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "head import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
+
+# 10. A base imported late (every main base run cached, a trace replay
+#     misses) whose import fails: both parallel matchups report the FAIL —
+#     the one that imported it and the one waiting on it (base.failed).
+run lazy_cold 3 HARD HARD "x" "y" 77 --bots HARD,KAIJU --pair "$PAIR"
+FAKE_GODOT_IMPORT_FAIL=base FAKE_GODOT_SPLIT=1 SIM_TRACE_MAX=1 run lazy 3 HARD HARD "x" "y" 77 --bots HARD,KAIJU --pair "$PAIR"
+[ "$(base_calls)" -eq 0 ] || fail "lazy base import failed: base games ran $(base_calls) times, want 0"
+for m in HARD-HARD KAIJU-KAIJU; do
+	grep -q 'FAIL: .*import.*base' "$WORK/$m.out" || fail "lazy base import failed: $m report has no FAIL line"$'\n'"$(cat "$WORK/$m.out")"
+done
+[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "lazy base import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
 
 rm -rf "$T" "${WORKS[@]}"
 if [ "$FAILS" -gt 0 ]; then

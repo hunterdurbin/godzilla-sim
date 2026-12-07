@@ -2,8 +2,10 @@
 # Headless project import (regenerates .uid files and the class-name cache).
 # Run after adding, moving or renaming scripts/scenes outside the editor.
 #
-# Usage: ./tests/import.sh [godot_binary]
+# Usage: ./tests/import.sh [godot_binary] [project_dir]
 #   godot_binary  default: $GODOT_BIN, then `godot`
+#   project_dir   default: this repo (tests/sim/run_sim_diff.sh passes its
+#                 snapshot and base worktrees)
 #
 # Prints a digest (SCRIPT/Parse errors and ERROR lines) and the full log path.
 # Exit status: 0 = import finished; 1 = missing binary, crash, timeout, or a
@@ -22,7 +24,12 @@ set -u
 
 GODOT="${1:-${GODOT_BIN:-godot}}"
 TIMEOUT="${IMPORT_TIMEOUT:-300}"
-cd "$(dirname "$0")/.."
+# A relative binary path names a file from the caller's dir, not the project's.
+case "$GODOT" in
+	/*) ;;
+	*/*) GODOT="$(pwd)/$GODOT" ;;
+esac
+cd "${2:-$(dirname "$0")/..}" || { echo "import.sh: no project dir: $2"; exit 1; }
 
 if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "import.sh: Godot binary not found: $GODOT (pass it as \$1 or set GODOT_BIN)"
