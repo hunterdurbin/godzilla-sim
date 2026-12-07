@@ -14,6 +14,14 @@ script carries decides what "exercised" means:
            body, same tail, no inline body): its counts cannot move, so it
            is exercised when a deck of some pair runs the card (a bot only
            consults a hint for a card it holds).
+  inert    every changed func is a public `bot_*` hook whose body is
+           unchanged and whose header only appended parameters that all have
+           literal defaults and names the body never mentions (#95: e.g.
+           #80 adding `_effect_handler = null` to every
+           bot_can_fulfill_on_enter override, which GDScript forces on
+           overrides): no caller can see a difference, so it is always
+           exercised, deck or not (test_effect_smoke still loads every
+           script, so a signature GDScript rejects fails the unit suite).
 
 Prints the UNEXERCISED card ids (space-separated) on stdout; the table on
 stderr.
@@ -32,12 +40,19 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "tools"))
-from gd_ratchet import func_chunks, func_signature  # noqa: E402
+from gd_ratchet import func_chunks, func_signature, strip_comment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import decklists  # noqa: E402
 
 BOT_HOOK = re.compile(r"(?:bot_|get_bot_)")
+PUBLIC_BOT_HOOK = re.compile(r"bot_")
+# A param with a literal default (`h = null`, `n: int = 2`, `s := ""`): a
+# default is an expression run on every call that omits it, so only a literal
+# one is known to have no effect.
+LITERAL_DEFAULT = re.compile(
+    r"([A-Za-z_]\w*)\s*(?::\s*[\w.\[\]]+\s*)?:?=\s*"
+    r"(?:null|true|false|-?\d[\w.]*|\"[^\"]*\"|'[^']*'|\[\]|\{\})$")
 
 
 def card_ids_by_script(repo):
@@ -75,28 +90,62 @@ def counts(log):
     return total
 
 
-def header_only_gained_params(old, new):
-    a, b = func_signature(old), func_signature(new)
+def split_func(chunk):
+    """(prefix, params, tail, body) of a func_chunks (header, body) chunk;
+    the parameter list may span lines (it continues into func_chunks' body)
+    and is read with comments stripped. tail is the rest of the line after
+    `)`, body the raw lines after it; None when it does not parse."""
+    lines = (chunk[0] + "\n" + chunk[1]).split("\n")
+    stripped = "\n".join(strip_comment(line) for line in lines)
+    sig = func_signature(stripped)
+    if sig is None:
+        return None
+    prefix, params, rest = sig
+    close_line = stripped[:len(stripped) - len(rest)].count("\n")
+    return prefix, params, rest.partition("\n")[0], "\n".join(lines[close_line + 1:])
+
+
+def gained_params(old, new):
+    """The params a func's header appended when nothing else of the func
+    changed (same prefix, params, tail and body; no inline body), else None."""
+    a, b = split_func(old), split_func(new)
     if a is None or b is None:
-        return False
-    (pa, xa, ta), (pb, xb, tb) = a, b
-    return (pa == pb and ta == tb and ta.strip().endswith(":")
-            and len(xb) > len(xa) and xb[:len(xa)] == xa)
+        return None
+    (pa, xa, ta, ba), (pb, xb, tb, bb) = a, b
+    if (pa == pb and ta == tb and ba == bb and ta.strip().endswith(":")
+            and len(xb) > len(xa) and xb[:len(xa)] == xa):
+        return xb[len(xa):]
+    return None
+
+
+def inert_params(added, body):
+    """Every added param has a literal default and a name the (unchanged)
+    body never mentions, so it cannot shadow a member the body reads."""
+    words = set(re.findall(r"\w+", body))
+    for p in added:
+        m = LITERAL_DEFAULT.match(p)
+        if not m or m.group(1) in words:
+            return False
+    return True
 
 
 def change_kind(base_text, head_text):
-    """'hint' when only bot hooks or added trailing params changed, else 'effect'."""
+    """'effect', 'hint' or 'inert' (see the module doc) for a script's change."""
     if base_text is None:
         return "effect"  # new script
     b, h = func_chunks(base_text), func_chunks(head_text)
+    kinds = set()
     for name in set(b) | set(h):
-        if b.get(name) == h.get(name) or BOT_HOOK.match(name):
+        if b.get(name) == h.get(name):
             continue
-        if name in b and name in h and b[name][1] == h[name][1] \
-                and header_only_gained_params(b[name][0], h[name][0]):
-            continue
-        return "effect"
-    return "hint"
+        added = gained_params(b[name], h[name]) if name in b and name in h else None
+        if added is not None and PUBLIC_BOT_HOOK.match(name) and inert_params(added, split_func(h[name])[3]):
+            kinds.add("inert")
+        elif added is not None or BOT_HOOK.match(name):
+            kinds.add("hint")
+        else:
+            return "effect"
+    return "inert" if kinds == {"inert"} else "hint"
 
 
 def deck_ids(spec, repo, dirs=None):
@@ -160,7 +209,10 @@ def main(argv):
                     cells.append("%s->%s" % (fmt(b, cid), fmt(h, cid)))
                     base_total += (b or {}).get(cid, 0)
                     head_total += (h or {}).get(cid, 0)
-            if kind == "hint":
+            if kind == "inert":
+                ok = True
+                note = "  inert: bot_* hook only gained defaulted params"
+            elif kind == "hint":
                 ok = cid in in_decks
                 note = "  hint-only: %s" % ("in a pair's deck" if ok else "in NO pair's deck")
             else:
