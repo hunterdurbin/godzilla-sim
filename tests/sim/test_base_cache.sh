@@ -213,6 +213,8 @@ FAKE_GODOT_IMPORT_FAIL=base FAKE_GODOT_SPLIT=1 SIM_TRACE_MAX=1 run lazy 3 HARD H
 [ "$(base_calls)" -eq 0 ] || fail "lazy base import failed: base games ran $(base_calls) times, want 0"
 for m in HARD-HARD KAIJU-KAIJU; do
 	grep -q 'FAIL: .*import.*base' "$WORK/$m.out" || fail "lazy base import failed: $m report has no FAIL line"$'\n'"$(cat "$WORK/$m.out")"
+	# ... in place of the trace comparison, not above a bogus one.
+	grep -q 'TRACE game=' "$WORK/$m.out" && fail "lazy base import failed: $m compared a trace against the failed base"
 done
 [ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "lazy base import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
 

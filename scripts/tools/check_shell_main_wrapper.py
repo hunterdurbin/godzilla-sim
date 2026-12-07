@@ -39,7 +39,7 @@ def problem(text):
             if line == "}":
                 depth = 0
             continue
-        if line.startswith("#") or line.startswith("set "):
+        if line.lstrip().startswith("#") or line.startswith("set "):
             continue
         return "a top-level command outside main: %s" % line.strip()
     return None

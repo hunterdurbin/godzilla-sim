@@ -29,7 +29,7 @@ case "$GODOT" in
 	/*) ;;
 	*/*) GODOT="$(pwd)/$GODOT" ;;
 esac
-cd "${2:-$(dirname "$0")/..}" || { echo "import.sh: no project dir: $2"; exit 1; }
+cd "${2:-$(dirname "$0")/..}" || { echo "import.sh: no project dir: ${2:-$(dirname "$0")/..}" >&2; exit 1; }
 
 if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "import.sh: Godot binary not found: $GODOT (pass it as \$1 or set GODOT_BIN)"
@@ -39,7 +39,9 @@ fi
 LOG="$(mktemp "${TMPDIR:-/tmp}/godot_import_raw.XXXXXX")"
 PLAIN="$(mktemp "${TMPDIR:-/tmp}/godot_import_log.XXXXXX")"
 
-"$GODOT" --headless --path . --import > "$LOG" 2>&1 &
+# The absolute path, so the command line names the tree (a caller's
+# `pkill -f <tree>` cleanup finds this Godot).
+"$GODOT" --headless --path "$(pwd -P)" --import > "$LOG" 2>&1 &
 PID=$!
 
 strip() { sed $'s/\x1b\\[[0-9;]*m//g' "$LOG" > "$PLAIN"; }
@@ -51,6 +53,9 @@ while :; do
 	ELAPSED=$((ELAPSED + 1))
 	if ! kill -0 "$PID" 2>/dev/null; then
 		wait "$PID"; STATUS=$?
+		# A crash at exit after the import's final step is not a failed import.
+		strip
+		grep -q "\[ DONE \] loading_editor_layout" "$PLAIN" && STATUS=0
 		break
 	fi
 	strip
@@ -64,7 +69,13 @@ while :; do
 	fi
 done
 kill -9 "$PID" 2>/dev/null
-wait "$PID" 2>/dev/null
+# Never `wait` on it: a Godot wedged at exit can ignore even SIGKILL for a
+# while. Give it a few seconds to go, then move on without it.
+# (Unreaped, a killed child is a zombie: gone, though `kill -0` still sees it.)
+for _ in 1 2 3 4 5; do
+	case "$(ps -o stat= -p "$PID" 2>/dev/null)" in ''|Z*) break ;; esac
+	sleep 1
+done
 strip
 
 grep -E "SCRIPT ERROR|Parse Error|^ERROR" -A1 "$PLAIN"

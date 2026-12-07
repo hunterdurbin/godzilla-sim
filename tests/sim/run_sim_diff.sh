@@ -84,8 +84,9 @@
 #       running unmatched seeds.
 #   A worktree that cannot be made or imported (tests/import.sh fails: crash,
 #   timeout, SCRIPT/Parse error) prints FAIL and ends the run with STATUS 1
-#   before any game; a base imported late, for a trace replay the cache
-#   misses, prints FAIL in each matchup's report.
+#   before any game; a base imported late (a base run the cache misses after
+#   all) prints FAIL in the report of each matchup that needed it, in place
+#   of that pair's (or trace replay's) comparison.
 set -u
 
 # The whole body is one function, called on the last line together with
@@ -261,13 +262,15 @@ main() {
 		if mkdir "$WORK/base.lock" 2>/dev/null; then
 			if ! git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" >/dev/null 2>&1 \
 				|| ! cp "$HEAD_WT/tests/sim/bot_simulation_runner.gd" "$BASE_WT/tests/sim/bot_simulation_runner.gd"; then
-				echo "FAIL: cannot create the base worktree for $BASE_REF" > "$WORK/base.failed"
+				echo "FAIL: cannot create the base worktree for $BASE_REF" > "$WORK/base.failed.tmp"
 			elif ! import_tree "$BASE_WT" "$WORK/import_base.log"; then
-				echo "FAIL: import of the base worktree ($BASE_REF) failed; Import log: $WORK/import_base.log" > "$WORK/base.failed"
+				echo "FAIL: import of the base worktree ($BASE_REF) failed; Import log: $WORK/import_base.log" > "$WORK/base.failed.tmp"
 			else
 				touch "$WORK/base.ready"
 				return 0
 			fi
+			# Renamed into place: a waiter never reads it half written.
+			mv -f "$WORK/base.failed.tmp" "$WORK/base.failed"
 			cat "$WORK/base.failed"
 			return 1
 		fi
@@ -328,7 +331,8 @@ main() {
 	# Import the base up front, alongside the head, unless the cache holds every
 	# main base run (trace replays that miss import it then, ensure_base_wt).
 	# The head imports while the keys are checked.
-	{ import_tree "$HEAD_WT" "$WORK/import_head.log" || touch "$WORK/head.failed"; } &
+	import_tree "$HEAD_WT" "$WORK/import_head.log" &
+	HEAD_IMPORT=$!
 	NEED_BASE=1
 	if [ -n "$CACHE_DIR" ]; then
 		NEED_BASE=0
@@ -341,12 +345,15 @@ main() {
 		done
 		P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
 	fi
-	[ "$NEED_BASE" -eq 1 ] && { ensure_base_wt > "$WORK/ensure_base.log" 2>&1 & }
-	wait
-	if [ -f "$WORK/head.failed" ]; then
+	# base.failed carries ensure_base_wt's FAIL line.
+	[ "$NEED_BASE" -eq 1 ] && { ensure_base_wt > /dev/null 2>&1 & }
+	# The head first: its failure need not wait out the base import (cleanup
+	# kills that).
+	if ! wait "$HEAD_IMPORT"; then
 		sed 's/^/  /' "$WORK/import_head.log"
 		fail_run "import of the working-tree snapshot (head) failed; Import log: $WORK/import_head.log"
 	fi
+	wait
 	if [ -f "$WORK/base.failed" ]; then
 		[ -f "$WORK/import_base.log" ] && sed 's/^/  /' "$WORK/import_base.log"
 		fail_run "$(sed 's/^FAIL: //' "$WORK/base.failed")"
@@ -403,9 +410,10 @@ main() {
 	}
 
 	# A base log that holds ensure_base_wt's FAIL line instead of games (a base
-	# imported late, for a run the cache misses): print it, fail the matchup.
+	# imported late, for a run the cache misses): print it, fail the matchup,
+	# return 0 so the caller skips comparing against it.
 	base_failed() { # <log>
-		grep -q '^FAIL: ' "$1" || return 0
+		grep -q '^FAIL: ' "$1" || return 1
 		sed -n 's/^FAIL: /  FAIL: /p' "$1"
 		STATUS=1
 	}
@@ -428,7 +436,7 @@ main() {
 			run_base "$GW/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 			run_sim "$HEAD_WT" "$GW/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 			wait
-			base_failed "$GW/base$i.log"
+			base_failed "$GW/base$i.log" && continue
 			summary base "$GW/base$i.log"
 			summary head "$GW/head$i.log"
 			grep '\[SimResult\]' "$GW/base$i.log" > "$GW/base$i.res"
@@ -458,7 +466,7 @@ main() {
 						run_base "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 						run_sim "$HEAD_WT" "$GW/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 						wait
-						base_failed "$GW/trace${i}_g${g}_base.log"
+						base_failed "$GW/trace${i}_g${g}_base.log" && continue
 						echo "  TRACE game=$g (first differing [SimTrace]; logs $GW/trace${i}_g${g}_{base,head}.log):"
 						python3 "$HEAD_WT/tests/sim/trace_divergence.py" \
 							"$GW/trace${i}_g${g}_base.log" "$GW/trace${i}_g${g}_head.log" | sed 's/^/    /'

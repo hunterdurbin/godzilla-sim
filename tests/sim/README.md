@@ -77,8 +77,9 @@ called on the last line with `exit` — parsed whole before anything runs.
 Both trees are imported with the snapshot's `tests/import.sh`; when either
 import fails (crash, timeout, SCRIPT/Parse error) the run prints `FAIL:`
 and the import log and ends with `STATUS: 1` before any game. A base
-imported late (every main base run cached, a trace replay misses) prints
-the `FAIL:` line in every matchup's report instead.
+imported late (every main base run cached, then a trace replay misses)
+prints the `FAIL:` line in the report of each matchup that needed it, in
+place of that pair's or replay's comparison.
 Both sides run in their own worktrees, so committing in this tree mid-run
 is safe (the pre-commit hook's `trigger_map.gd` regeneration only touches
 this tree).
