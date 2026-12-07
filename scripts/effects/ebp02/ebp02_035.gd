@@ -18,8 +18,18 @@ func get_bot_tags() -> Array[String]:
 	return ["heals_deck"]
 
 
+# Two printed <Enter> abilities, in printed order; each is its own standby
+# entry, so the player orders them (10.6.3.1).
+const ABILITY_RECYCLE_DISCARD := 0
+const ON_ENTER_ABILITIES := [{}, {}]
 func on_enter(ctx: EffectContext) -> void:
-	# Count Biollante cards in discard
+	if ctx.ability == ABILITY_RECYCLE_DISCARD:
+		_recycle_opponent_discard(ctx)
+	else:
+		await _play_tentacles(ctx)
+
+
+func _recycle_opponent_discard(ctx: EffectContext) -> void:
 	var bio_count: int = 0
 	for card in ctx.owner.discard_pile:
 		if CardUtils.has_trait(card, CardEnums.CardTrait.BIOLLANTE):
@@ -29,6 +39,8 @@ func on_enter(ctx: EffectContext) -> void:
 		# Return all opponent discard to deck and shuffle
 		ctx.effect_handler.shuffle_discard_into_deck(ctx.opponent.player_id)
 
+
+func _play_tentacles(ctx: EffectContext) -> void:
 	# Play 2 Tentacles tokens in zones adjacent to this card (player chooses,
 	# each in a different zone per rule 5.11.1.3).
 	var zone_idx := find_zone_of_card(ctx)
