@@ -118,7 +118,7 @@ is read, and <Overlord> stops blocking
 automatic ability that would otherwise have triggered (`lose_abilities`);
 queries never note. Code that reads `registry.get_effect` directly (bot
 heuristics, the serializer) sees the raw effect. Condition keywords on
-automatic abilities (<Dominate>, `TriggerFilters.CONDITION_KEYWORDS`) are
+automatic abilities (<Dominate>, <Awakening N>: `TriggerEvent.AUTOMATIC_KEYS`) are
 gated by the same TriggerGate, when the ability triggers (ADR 0004, ADR 0006).
 
 Continuous rules a card states about itself or its board are CardEffect
@@ -130,7 +130,7 @@ top of this card, ignoring rank": RulesEngine + EnterZone),
 `prevents_discard_return` (shuffle_discard_into_deck),
 `blocks_opponent_strategy_card` (a per-card strategy lock), and the
 declaration keys `played_trait` (on_battle_card_played) and
-`caused_by_opponent` on on_destroy. Battle cards in zones may lower other
+`caused_by_opponent` on on_destroy, `subject_trait` (on_hand_card_discarded) and `invaded_by_opponent` (on_invasion_observed). Battle cards in zones may lower other
 cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023);
 the opponent's active cards may change battle cards in your hand
 (`get_opponent_battle_hand_rank_modifier`, EBP05-065); a card may be played

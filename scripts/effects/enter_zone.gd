@@ -360,7 +360,7 @@ func _enter_triggers(player_id: int, card: Dictionary, by_effect: bool) -> bool:
 	## `player_id` names its master: an Evolve card is announced before it
 	## lands, so no area holds it yet.
 	var ev := _live_event("on_enter").for_master(player_id).from_effect(by_effect)
-	return not gate.matches(card, ev).is_empty()
+	return queries.ability_triggers(card, ev)
 
 
 func _log_entry(player_id: int, card: Dictionary, zone_idx: int, source: Source, by_effect: bool) -> void:

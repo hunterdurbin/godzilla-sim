@@ -155,15 +155,21 @@ func test_ebp02_035_enter_queues_two_entries_in_order() -> void:
 
 	assert_array(_queued(handler)).is_equal(["0:EBP02-035", "0:EBP02-035"])
 	var seqs: Array[int] = []
+	var abilities: Array[int] = []
 	for e: StandbyEntry in handler.check_timing.get("_pending"):
 		seqs.append(e.seq)
+		abilities.append(e.ability)
+	assert_array(abilities).is_equal([0, 1])
 	assert_int(seqs.size()).is_equal(2)
 	if seqs.size() == 2:
 		assert_bool(seqs[0] < seqs[1]).is_true()
 
 
 func test_ebp02_035_each_ability_does_only_its_own_half() -> void:
-	# Tokens first, then the recycle: the order is the player's to choose.
+	# Tokens first, then the recycle: the player picks the second entry
+	# (index 1) at the order prompt. The two halves touch disjoint state, so
+	# which ran first is not observable; the prompt's two labels, though,
+	# must differ (the ability marker).
 	var card := Real.instance("EBP02-035")
 	var state := States.make_state({
 		"p0": {"zone_cards": {2: card}},
@@ -180,6 +186,10 @@ func test_ebp02_035_each_ability_does_only_its_own_half() -> void:
 	await handler.check_timing.resolve()
 
 	assert_int(input.count_calls("choose_option")).is_equal(1)
+	var options: Array = input.calls_of("choose_option")[0]["options"] if input.count_calls("choose_option") == 1 else []
+	assert_int(options.size()).is_equal(2)
+	if options.size() == 2:
+		assert_str(options[0]).is_not_equal(options[1])
 	assert_int(state.players[1].discard_pile.size()).is_equal(0)
 	assert_int(state.players[1].main_deck.size()).is_equal(2)
 	assert_str(CardUtils.base_id(state.players[0].get_zone_top_card(1))).is_equal("EBP02-T02")

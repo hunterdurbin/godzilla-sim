@@ -41,7 +41,8 @@ var last_invasion_card: Dictionary = {}  # Card discarded from the hand for the 
 var invasion_zones_crossed: int = 0  # Zones actually crossed during invasion this turn
 var cards_destroyed_this_turn: Array[Dictionary] = []  # Cards destroyed on this player's board this turn
 ## "This ability can only activate once per turn" (EBP05-013): ability key
-## ("<card instance id>:<method>") -> the turn number it last activated in.
+## ("<card instance id>:<method>", with ":<N>" appended for ability N >= 1)
+## -> the turn number it last activated in.
 ## Written by CheckTiming when it plays such an ability (note_ability_activated).
 var abilities_activated: Dictionary = {}
 # Transient claim bucket: holds RAGE-MARKER instances from a rage decrease

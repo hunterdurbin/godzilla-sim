@@ -21,12 +21,14 @@ func get_bot_tags() -> Array[String]:
 # Two printed <Enter> abilities, in printed order; each is its own standby
 # entry, so the player orders them (10.6.3.1).
 const ABILITY_RECYCLE_DISCARD := 0
+const ABILITY_PLAY_TENTACLES := 1
 const ON_ENTER_ABILITIES := [{}, {}]
 func on_enter(ctx: EffectContext) -> void:
-	if ctx.ability == ABILITY_RECYCLE_DISCARD:
-		_recycle_opponent_discard(ctx)
-	else:
-		await _play_tentacles(ctx)
+	match ctx.ability:
+		ABILITY_RECYCLE_DISCARD:
+			_recycle_opponent_discard(ctx)
+		ABILITY_PLAY_TENTACLES:
+			await _play_tentacles(ctx)
 
 
 func _recycle_opponent_discard(ctx: EffectContext) -> void:

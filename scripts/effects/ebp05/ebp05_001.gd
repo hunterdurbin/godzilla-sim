@@ -58,7 +58,7 @@ const ON_PHASE_START_ABILITIES := [
 	{"phase": CardEnums.GamePhase.END, "own_turn": true, "dominate": true},
 ]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	if not ctx.owner.has_invaded_this_turn or not ctx.has_rage():
+	if not ctx.has_rage():
 		return
 	var choice: int = await ctx.effect_handler.select_choice(
 		ctx.owner.player_id, [tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],

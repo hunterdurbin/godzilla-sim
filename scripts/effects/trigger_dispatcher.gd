@@ -35,6 +35,7 @@ func _entry(player_id: int, card: Dictionary, found: TriggerMatch, callback: Cal
 	## activates first (10.6.3.2); CheckTiming records the activation when it
 	## plays the entry.
 	var entry := StandbyEntry.new(player_id, card, callback, still_applies)
+	entry.ability = found.ability
 	var key := found.once_per_turn_key
 	if key.is_empty():
 		return entry

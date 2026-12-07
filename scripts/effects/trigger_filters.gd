@@ -14,9 +14,8 @@ extends RefCounted
 ## TriggerGate checks them when the trigger condition occurs, against the
 ## master's monster zone, and never again: an ability already in standby
 ## resolves after the condition stops holding (10.6.7; ADR 0004). A new
-## keyword is a key here, a row in TriggerEvent.AUTOMATIC_KEYS and a clause
-## in TriggerGate._keywords_pass.
-const CONDITION_KEYWORDS: Array[String] = ["dominate", "awakening"]
+## keyword is a row in TriggerEvent.AUTOMATIC_KEYS and a clause in
+## TriggerGate._keywords_pass.
 
 
 ## "caused_by_opponent": true = only when the opponent's active effect is

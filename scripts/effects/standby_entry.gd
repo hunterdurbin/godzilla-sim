@@ -16,6 +16,9 @@ var callback: Callable
 ## false means the ability cannot be played and ceases to exist. Empty
 ## Callable = always applies. The only way an entry is dropped.
 var still_applies: Callable
+## Index of the printed ability this entry plays (TriggerMatch.ability); the
+## order prompt and stack rows tell one card's entries apart by it.
+var ability: int = 0
 ## Submission sequence number, stamped by CheckTiming.submit (-1 = not yet
 ## submitted). The order-choice prompt (10.4.3) lists a player's abilities in
 ## this order.

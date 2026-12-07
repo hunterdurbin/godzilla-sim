@@ -16,6 +16,7 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "draws_cards"]
 
 
+# The owner check lives in "invaded_by_opponent": false.
 const ON_INVASION_OBSERVED_ABILITIES := [{"own_turn": true, "invaded_by_opponent": false}]
 func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zone: int, _to_zone: int) -> void:
 	var my_zone: int = find_zone_of_card(ctx)
