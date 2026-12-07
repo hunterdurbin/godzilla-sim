@@ -85,6 +85,20 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 		if not combo_safe.is_empty():
 			valid_zones = combo_safe
 
+	# Zone 8 needs its proactive blocker (opponent at zone 5+): that rule
+	# beats the zone hints below.
+	var z8_blocker_needed: bool = _bot.config.use_zone_priority_table and opponent.monster_zone >= 5 \
+			and 7 in valid_zones and not player.zone_has_cards(7)
+
+	# An own in-play card that destroys on a battle-card play (CardEffect.
+	# get_bot_battle_play_destroys, EBP02-073 Bloody Chainsaw: the opponent's
+	# rank <= 6 cards in the played card's column, 4.4.5.4): only the zones
+	# where it destroys most stay; the rules below pick among them.
+	if not z8_blocker_needed:
+		var destroy_zones := _best_battle_play_destroy_zones(valid_zones, player, opponent)
+		if not destroy_zones.is_empty():
+			valid_zones = destroy_zones
+
 	# Check card effect tags for zone preferences
 	var effect := _bot.effect_handler.get_effect(card) if not card.is_empty() else null
 	var tags: Array[String] = []
@@ -102,9 +116,7 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 		if bonus_zone < 0:
 			bonus_zone = _preferred_effect_zone(effect, valid_zones, player, opponent)
 		if bonus_zone >= 0:
-			var z8_defense: bool = _bot.config.use_zone_priority_table and opponent.monster_zone >= 5 \
-					and 7 in valid_zones and not player.zone_has_cards(7)
-			return 7 if z8_defense else bonus_zone
+			return 7 if z8_blocker_needed else bonus_zone
 
 	# Zone-dependent: prefer the card's preferred zones
 	if "zone_dependent" in tags and effect:
@@ -120,7 +132,9 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 
 	# Column-dependent tags — guarded by config
 	if _bot.config.consider_column_tags:
-		# Column-dependent on opponent's monster: must be in same column as opponent's monster
+		# Column-dependent on opponent's monster: must be in same column as opponent's monster.
+		# 4.4.5.4's column relation is symmetric, so own zones facing the opponent's
+		# monster zone are get_opponent_column_zones of its index.
 		if "column_dependent_monster" in tags:
 			var opp_monster_idx: int = opponent.monster_zone - 1
 			if opp_monster_idx >= 0:
@@ -133,35 +147,6 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 				for z in opp_column_zones:
 					if z in valid_zones:
 						return z
-
-		# Column-dependent on own monster: prefer zones in same column as own
-		# monster (own side of the column, 4.4.5.4)
-		if "column_dependent_monster_self" in tags:
-			var own_monster_idx: int = player.monster_zone - 1
-			if own_monster_idx >= 0:
-				var own_column_zones := CardEffect.get_column_zones(own_monster_idx)
-				for z in own_column_zones:
-					if z in valid_zones and not player.zone_has_cards(z):
-						return z
-				for z in own_column_zones:
-					if z in valid_zones:
-						return z
-
-		# Column-avoid: avoid zones in same column as opponent's battle cards
-		if "column_avoid_battle_cards" in tags:
-			var avoid_zones: Array[int] = []
-			for z in valid_zones:
-				if _faces_opponent_battle_card(opponent, z):
-					avoid_zones.append(z)
-			var safe_zones: Array[int] = []
-			for z in valid_zones:
-				if z not in avoid_zones:
-					safe_zones.append(z)
-			if not safe_zones.is_empty():
-				for z in safe_zones:
-					if not player.zone_has_cards(z):
-						return z
-				return safe_zones[0]
 
 		# Avoid own adjacent: prefer zones with fewest own adjacent cards
 		if "avoid_own_adjacent" in tags:
@@ -208,9 +193,8 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 
 	# Proactive z8 defense: start placing cards in z8 when opponent is approaching
 	# z7 (at z5+), not just when they've already arrived. Gives 2-3 extra turns.
-	if opponent.monster_zone >= 5:
-		if 7 in valid_zones and not player.zone_has_cards(7):
-			return 7
+	if z8_blocker_needed:
+		return 7
 
 	# Build priority considering current zone AND zone+1 (monster advances at end of turn)
 	var priority := _bot._get_zone_priority(player.monster_zone)
@@ -271,6 +255,44 @@ func _best_zone_cp_bonus_zone(effect: CardEffect, valid_zones: Array[int], playe
 			best_key = key
 			best_zone = valid_zones[i]
 	return best_zone
+
+
+func _best_battle_play_destroy_zones(valid_zones: Array[int], player: PlayerState, opponent: PlayerState) -> Array[int]:
+	## The valid zones where own in-play cards' abilities destroy the most of
+	## the opponent's battle cards when a battle card is played there
+	## (CardEffect.get_bot_battle_play_destroys), in valid_zones order; empty
+	## when none destroys anything or column tags are off. Only cards whose
+	## battle-card-played ability is live count (has_trigger: abilities not
+	## lost, condition keywords met). Read from the bot's own main phase,
+	## where a <Your Turn> watcher holds.
+	if not _bot.config.consider_column_tags:
+		return []
+	var handler: EffectHandler = _bot.effect_handler
+	var effects: Array[CardEffect] = []
+	var sources: Array[Dictionary] = [player.current_monster]
+	sources.append_array(player.strategy_zones)
+	for z in range(8):
+		sources.append(player.get_zone_top_card(z))
+	# EffectModule.has_trigger, not the dispatcher's: a planning query must
+	# not note lose-abilities passives (GameEvents.passive_applied).
+	for src in sources:
+		if not src.is_empty() and handler.queries.has_trigger(src, "on_battle_card_played"):
+			effects.append(handler.get_effect(src))
+	var best: Array[int] = []
+	if effects.is_empty():
+		return best
+	var best_destroys: int = 0
+	for z in valid_zones:
+		var destroys: int = 0
+		for e in effects:
+			destroys += e.get_bot_battle_play_destroys(player, opponent, z, handler)
+		if destroys <= 0 or destroys < best_destroys:
+			continue
+		if destroys > best_destroys:
+			best_destroys = destroys
+			best.clear()
+		best.append(z)
+	return best
 
 
 func _preferred_effect_zone(effect: CardEffect, valid_zones: Array[int], player: PlayerState, opponent: PlayerState) -> int:

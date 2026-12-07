@@ -30,16 +30,10 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effec
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if not _has_rank1_strategy(ctx):
+	if not ctx.owner.has_strategy_in_play_matching(
+			func(c: Dictionary) -> bool: return c.get("rank", 99) == 1):
 		return
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) <= 6,
 		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 6)
-
-
-func _has_rank1_strategy(ctx: EffectContext) -> bool:
-	for sz_card in ctx.owner.strategy_zones:
-		if not sz_card.is_empty() and sz_card.get("rank", 99) == 1:
-			return true
-	return false

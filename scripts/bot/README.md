@@ -71,6 +71,15 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   number is the strategy rank it locks — the highest rank the opponent can
   play next turn that their discard pile shows, else their monster's zone). `_pick_battle_zone` takes it after a CP-bonus zone, same gate and
   same zone-8 yield.
+- `get_bot_battle_play_destroys(owner, opponent, zone_idx, effect_handler)` —
+  on an own **in-play** card: how many opponent battle cards its ability
+  destroys when its owner plays a battle card in that zone (EBP02-073 Bloody
+  Chainsaw: rank 6 or lower in the column, 4.4.5.4 — the same helper its
+  effect uses). `_pick_battle_zone` keeps only the zones where the sum over
+  own monster, strategy and zone cards (live `on_battle_card_played` only)
+  is largest, then picks among them as usual (the card's own hints, zone
+  priority); same gate, and not while zone 8 needs its proactive blocker.
+  Such a zone is not reserved for a zone-preferring card in the hand.
 - `get_bot_choice(owner, opponent, card, options, prompt)` — the answer to
   the card's own resolving ability's `select_choice` prompt (CheckTiming's
   active card, the bot's side only; the card matches its own prompt, since

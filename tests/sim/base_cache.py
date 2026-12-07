@@ -26,7 +26,8 @@ every such input and replayed from the cache instead of from Godot:
   store --cache DIR --key KEY --work DIR --log FILE --want N
         Store LOG when it is a complete, clean run (N [SimResult] lines, the
         closing [SimEffects] line, no TIMEOUT, no SCRIPT ERROR: a broken
-        import can cause one, and a rerun may not repeat it) and exit 0;
+        import can cause one, and a rerun may not repeat it; no [SimFatal]:
+        a deck that names no file, which a new deck file heals) and exit 0;
         else exit 1. Each store prunes entries unused for MAX_AGE_DAYS and
         temp files older than a day (a killed store's).
 
@@ -47,16 +48,15 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decklists  # noqa: E402
+
 # Bump when the entry layout or the key's meaning changes.
 FORMAT = "1"
 # Environment the game reads that changes its output (kaiju_planner.gd).
 ENV_VARS = ("KAIJU_DEBUG",)
 WORK_MASK = b"@SIMDIFF_WORK@"
 MAX_AGE_DAYS = 30
-# DecklistManager.sanitize_filename: characters illegal in Windows names
-# and what it writes for each.
-_SANITIZE = {"\\": "_", "/": "_", ":": "-", "*": "_", "?": "_", '"': "'",
-             "<": "_", ">": "_", "|": "_"}
 
 
 def _file_digest(path):
@@ -68,17 +68,11 @@ def _file_digest(path):
 
 
 def _named_deck_digests(name, decklist_dir):
-    """Every <name>.deck under the decklists dir (root and any folder): the
-    one DecklistManager._find_decklist_path picks is among them, so any edit
-    to the deck it reads changes the key."""
-    target = "".join(_SANITIZE.get(c, c) for c in name) + ".deck"
-    found = []
-    for root, dirs, files in os.walk(decklist_dir):
-        dirs.sort()
-        if target in files:
-            path = os.path.join(root, target)
-            found.append("%s=%s" % (os.path.relpath(path, decklist_dir), _file_digest(path)))
-    return found or ["missing"]
+    """Every <name>.deck under the decklists dir (root and any folder,
+    decklists.named_matches): the one DecklistManager picks is among them,
+    so any edit to the deck it reads changes the key."""
+    return ["%s=%s" % (os.path.relpath(path, decklist_dir), _file_digest(path))
+            for path in decklists.named_matches(name, decklist_dir)] or ["missing"]
 
 
 def _deck_part(value, decklist_dirs):
@@ -156,7 +150,7 @@ def store(args):
         return 1
     results = len(re.findall(rb"\[SimResult\]", data))
     if (results < args.want or not re.search(rb"(?m)^\[SimEffects\]", data)
-            or re.search(rb"(?m)^TIMEOUT", data) or b"SCRIPT ERROR" in data):
+            or re.search(rb"(?m)^(?:TIMEOUT|\[SimFatal\])", data) or b"SCRIPT ERROR" in data):
         return 1
     data = data.replace(os.fsencode(args.work), WORK_MASK)
     fd, tmp = tempfile.mkstemp(prefix=".tmp.", dir=args.cache)

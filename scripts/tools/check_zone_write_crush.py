@@ -16,9 +16,14 @@ swap_zone_stacks, set_monster_zone -- without also calling `crush_now(` in
 the same function. The ALLOWED functions below write without crushing, each
 with its reason. Outside-play writers (state restore, hypothetical states,
 the board editor) live outside this scope. The check is per function, not
-per path: a crush_now anywhere in the function satisfies it, so put the hook
-last, after the operation's reports. Receivers named like an engine module
-(MODULE_RECEIVERS) are skipped -- don't name a PlayerState local that way.
+per path: a crush_now anywhere in the function satisfies it. Receivers
+named like an engine module (MODULE_RECEIVERS) are skipped -- don't name a
+PlayerState local that way.
+
+Also flags an engine function that reports to TriggerDispatcher
+(`dispatcher.trigger_*(`) AFTER it crushes -- a `crush_now(` call or a call to
+a function of the same file that calls it -- the reverse of ADR 0005's order
+(write, report, crush; hunterdurbin/godzilla-sim-issue-tracker#88).
 
 Usage: python3 scripts/tools/check_zone_write_crush.py
 """
@@ -39,6 +44,7 @@ WRITE_RE = re.compile(
     r"(?:\b(\w+)|[\])])\s*\.\s*(push_zone_card|add_card_under_zone|move_zone_stack"
     r"|swap_zone_stacks|set_monster_zone)\s*\(")
 HOOK_RE = re.compile(r"\bcrush_now\s*\(")
+REPORT_RE = re.compile(r"\bdispatcher\s*\.\s*trigger_\w+\s*\(")
 # "<file>::<func>" -> why it writes without crushing.
 ALLOWED = {
     "scripts/effects/monster_mover.gd::place_at_start":
@@ -53,11 +59,36 @@ def engine_files():
         yield os.path.relpath(path, ROOT)
 
 
+def _crushing_call_re(chunks):
+    """A call to this file's functions that call crush_now (bare or `self.`),
+    or None when none does."""
+    names = [n for n, chunk in chunks.items() if n and any(
+        HOOK_RE.search(strip_comment(l)) for l in chunk.body.split("\n"))]
+    if not names:
+        return None
+    return re.compile(r"(?<![\w.])(?:self\s*\.\s*)?(?:%s)\s*\(" % "|".join(map(re.escape, names)))
+
+
+def report_after_crush(path, text):
+    """`<file>::<func>  <report line>` per report made after the function has
+    crushed (ADR 0005: write, report, crush)."""
+    chunks = func_chunks(text)
+    helper_re = _crushing_call_re(chunks)
+    for name, chunk in chunks.items():
+        lines = [strip_comment(l) for l in chunk.body.split("\n")]
+        crushed = False
+        for l in lines:
+            if crushed and REPORT_RE.search(l):
+                yield "%s::%s  %s" % (path, name, l.strip())
+            if HOOK_RE.search(l) or (helper_re and helper_re.search(l)):
+                crushed = True
+
+
 def violations(path, text):
     if path == PLAYER_STATE:
         return
-    for name, (_header, body) in func_chunks(text).items():
-        lines = [strip_comment(l) for l in body.split("\n")]
+    for name, chunk in func_chunks(text).items():
+        lines = [strip_comment(l) for l in chunk.body.split("\n")]
         writes = [(m.group(1), l.strip()) for l in lines for m in WRITE_RE.finditer(l)
                   if m.group(1) not in MODULE_RECEIVERS]
         if not writes or "%s::%s" % (path, name) in ALLOWED:
@@ -80,11 +111,33 @@ def self_test():
         "func f() -> void:\n\tplayer.get_zone_stack(1)\n": False,
         "func f() -> void:\n\tgame_state.players[pid].push_zone_card(1, c)\n": True,
         "func f() -> void:\n\tget_player(0).set_monster_zone(3)\n": True,
+        # #101: an inner class after a crushing func is not part of it.
+        "func f() -> void:\n\tcheck_timing.crush_now(0)\n\nclass Op:\n\tfunc w(p) -> void:\n"
+        "\t\tp.push_zone_card(1, c)\n": True,
+        # a wrapped call's column-0 `)` does not end the func.
+        "func f() -> void:\n\tplayer.move_zone_stack(\n\t\t1, 2,\n)\n\tcheck_timing.crush_now(0)\n": False,
     }
     bad = [src for src, expect in cases.items() if bool(list(violations(p, src))) != expect]
     allowed = "func place_at_start(z: int) -> void:\n\tgame_state.players[0].set_monster_zone(z)\n"
     if list(violations("scripts/effects/monster_mover.gd", allowed)):
         bad.append("ALLOWED place_at_start flagged")
+    order_cases = {
+        # report, then crush: ADR 0005's order.
+        "func f() -> void:\n\tp.push_zone_card(1, c)\n\tdispatcher.trigger_x(0, c)\n"
+        "\tcheck_timing.crush_now(0)\n": False,
+        # crush, then report.
+        "func f() -> void:\n\tp.push_zone_card(1, c)\n\tcheck_timing.crush_now(0)\n"
+        "\tdispatcher.trigger_x(0, c)\n": True,
+        # crush through a same-file helper, then report (#88).
+        "func g() -> void:\n\tp.add_card_under_zone(1, c)\n\tcheck_timing.crush_now(0)\n\n\n"
+        "func f() -> void:\n\tg()\n\tdispatcher.trigger_x(0, c)\n": True,
+        "func g() -> void:\n\tcheck_timing.crush_now(0)\n\n\n"
+        "func f() -> void:\n\tdispatcher.trigger_x(0, c)\n\tg()\n": False,
+        # a commented-out crush is no crush.
+        "func f() -> void:\n\t# crush_now(0)\n\tdispatcher.trigger_x(0, c)\n": False,
+    }
+    bad.extend(src for src, expect in order_cases.items()
+               if bool(list(report_after_crush(p, src))) != expect)
     for b in bad:
         print("SELF-TEST mismatch: " + b.replace("\n", "\\n"))
     return not bad
@@ -94,22 +147,26 @@ def main():
     if not self_test():
         return 1
     found = []
+    late = []
     seen = set()
     for path in engine_files():
         with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
             text = fh.read()
         found.extend(violations(path, text))
+        late.extend(report_after_crush(path, text))
         seen.update("%s::%s" % (path, n) for n in func_chunks(text))
     stale = [k for k in ALLOWED if k not in seen]
     for v in found:
         print("ZONE WRITE without the Crush hook  " + v)
+    for v in late:
+        print("REPORT after the Crush hook  " + v)
     for k in stale:
         print("ALLOWED entry no longer exists: " + k)
-    if found:
+    if found or late:
         print("\nEnd the operation with check_timing.crush_now(<player>) after reporting its"
-              " event (CheckTiming.crush_now: Crush is an interrupt, 11.1.2.1, 11.3), or add"
-              " it to ALLOWED in scripts/tools/check_zone_write_crush.py with the reason.")
-    if found or stale:
+              " event (ADR 0005; CheckTiming.crush_now: Crush is an interrupt, 11.1.2.1, 11.3),"
+              " or add it to ALLOWED in scripts/tools/check_zone_write_crush.py with the reason.")
+    if found or late or stale:
         return 1
     print("zone write crush hook: OK (%d allowed)" % len(ALLOWED))
     return 0

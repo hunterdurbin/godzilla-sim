@@ -5,7 +5,8 @@ extends GdUnitTestSuite
 ## the Max Counter Power preview with the 3-zone assumption pre-selected.
 ## Plus window/pad invariants: fixed (borderless) window, and the d-pad mesh
 ## covering exactly the param OptionButtons and the OK button. And the
-## render: a zone card's "add … to your total" bonus gets its own line.
+## render: a zone card's "add … to your total" bonus and the monster's CP
+## modifier each get their own line, so the cells sum to the total.
 
 const Real := preload("res://tests/fixtures/real_cards.gd")
 
@@ -146,3 +147,87 @@ func test_negative_bonus_line_is_red() -> void:
 	var bonus_label: Label = dialog._cells[0]["bonus_label"]
 	assert_str(bonus_label.text).contains("-2,000")
 	assert_object(bonus_label.get_theme_color("font_color")).is_not_equal(MaxCounterDialog.TOTAL_BONUS_COLOR)
+
+
+## The number a rendered cell contributes to the total: its counter-power
+## line plus its "… to total" line (an empty cell's "—" contributes 0).
+## Parses the one `_format_number` token per line, not every digit in it.
+static func _cell_sum(cell: Dictionary) -> int:
+	var number := RegEx.create_from_string("[-+]?\\d{1,3}(,\\d{3})*")
+	var sum := 0
+	for key in ["cp_label", "bonus_label"]:
+		var label: Label = cell[key]
+		if not label.visible:
+			continue
+		var found := number.search(label.text)
+		if found:
+			sum += found.get_string().replace(",", "").to_int()
+	return sum
+
+
+func _result_with_monster_mod() -> Dictionary:
+	# EBP04-017 in zone 8 vs the opponent's monster in zone 1: "If the number
+	# of the zone this card is in is equal to or greater than the number of
+	# the zone the opponent's monster card is in, increase your total counter
+	# power by +5000" — its monster CP modifier.
+	var result := _result_with_bonus()
+	result["zones"][1] = Real.instance("EBP05-066")
+	result["zone_cp"] = [0, 3000, 0, 0, 0, 0, 0, 0] as Array[int]
+	result["monster"] = Real.instance("EBP04-017")
+	result["monster_zone"] = 8
+	result["monster_cp_mod"] = 5000
+	result["total_cp"] = 4000 + 3000 + 5000
+	return result
+
+
+func test_cells_sum_to_total_with_a_monster_cp_modifier() -> void:
+	var dialog: MaxCounterDialog = auto_free(MaxCounterDialog.new())
+	add_child(dialog)
+	var result := _result_with_monster_mod()
+	dialog._render(result)
+	var sum := 0
+	for key in dialog._cells:
+		sum += _cell_sum(dialog._cells[key])
+	assert_int(sum).override_failure_message("cells sum to %d, total is %d" % [sum, result["total_cp"]]) \
+		.is_equal(result["total_cp"])
+	var monster_line: Label = dialog._cells[7]["bonus_label"]
+	assert_bool(monster_line.visible).is_true()
+	assert_str(monster_line.text).contains("+5,000")
+	assert_object(monster_line.get_theme_color("font_color")).is_equal(MaxCounterDialog.TOTAL_BONUS_COLOR)
+	# The monster has no counter power of its own: no blank line above it.
+	assert_bool(dialog._cells[7]["cp_label"].visible).is_false()
+
+
+func test_monster_cp_modifier_is_not_repeated_in_the_assumptions() -> void:
+	# The monster cell carries the modifier; the assumptions line lists only
+	# assumptions, so it must not report the same +5,000 a second time.
+	var dialog: MaxCounterDialog = auto_free(MaxCounterDialog.new())
+	add_child(dialog)
+	dialog._render(_result_with_monster_mod())
+	assert_str(dialog._assumptions_label.text).not_contains("5,000")
+
+
+func test_monster_cell_without_a_modifier_has_no_bonus_line() -> void:
+	var dialog: MaxCounterDialog = auto_free(MaxCounterDialog.new())
+	add_child(dialog)
+	dialog._render(_result_with_monster_mod())
+	var plain := _result_with_monster_mod()
+	plain["monster_cp_mod"] = 0
+	plain["total_cp"] = 7000
+	dialog._clear_board()  # as _calculate does before every render
+	dialog._render(plain)
+	assert_bool(dialog._cells[7]["bonus_label"].visible).is_false()
+
+
+func test_zone_cell_after_the_monster_leaves_shows_its_cp_line() -> void:
+	# The monster cell hides its cp line; the next card in that cell shows it.
+	var dialog: MaxCounterDialog = auto_free(MaxCounterDialog.new())
+	add_child(dialog)
+	dialog._render(_result_with_monster_mod())
+	var moved := _result_with_monster_mod()
+	moved["zones"][7] = Real.instance("EBP05-066")
+	moved["monster_zone"] = 3
+	dialog._clear_board()
+	dialog._render(moved)
+	assert_bool(dialog._cells[7]["cp_label"].visible).is_true()
+	assert_bool(dialog._cells[2]["cp_label"].visible).is_false()

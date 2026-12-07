@@ -1903,10 +1903,6 @@ func _front_load_variable_base(out: Array) -> void:
 	_zoom_ctl._front_load_variable_base(out)
 
 
-func _host_zoom_entries(pid: int, location: String, index: int) -> Array:
-	return _zoom_ctl._host_zoom_entries(pid, location, index)
-
-
 func _on_card_zoom_hidden() -> void:
 	_zoom_ctl._on_card_zoom_hidden()
 

@@ -2,8 +2,10 @@
 # Headless project import (regenerates .uid files and the class-name cache).
 # Run after adding, moving or renaming scripts/scenes outside the editor.
 #
-# Usage: ./tests/import.sh [godot_binary]
+# Usage: ./tests/import.sh [godot_binary] [project_dir]
 #   godot_binary  default: $GODOT_BIN, then `godot`
+#   project_dir   default: this repo (tests/sim/run_sim_diff.sh passes its
+#                 snapshot and base worktrees)
 #
 # Prints a digest (SCRIPT/Parse errors and ERROR lines) and the full log path.
 # Exit status: 0 = import finished; 1 = missing binary, crash, timeout, or a
@@ -22,7 +24,12 @@ set -u
 
 GODOT="${1:-${GODOT_BIN:-godot}}"
 TIMEOUT="${IMPORT_TIMEOUT:-300}"
-cd "$(dirname "$0")/.."
+# A relative binary path names a file from the caller's dir, not the project's.
+case "$GODOT" in
+	/*) ;;
+	*/*) GODOT="$(pwd)/$GODOT" ;;
+esac
+cd "${2:-$(dirname "$0")/..}" || { echo "import.sh: no project dir: ${2:-$(dirname "$0")/..}" >&2; exit 1; }
 
 if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "import.sh: Godot binary not found: $GODOT (pass it as \$1 or set GODOT_BIN)"
@@ -32,7 +39,9 @@ fi
 LOG="$(mktemp "${TMPDIR:-/tmp}/godot_import_raw.XXXXXX")"
 PLAIN="$(mktemp "${TMPDIR:-/tmp}/godot_import_log.XXXXXX")"
 
-"$GODOT" --headless --path . --import > "$LOG" 2>&1 &
+# The absolute path, so the command line names the tree (a caller's
+# `pkill -f <tree>` cleanup finds this Godot).
+"$GODOT" --headless --path "$(pwd -P)" --import > "$LOG" 2>&1 &
 PID=$!
 
 strip() { sed $'s/\x1b\\[[0-9;]*m//g' "$LOG" > "$PLAIN"; }
@@ -44,6 +53,9 @@ while :; do
 	ELAPSED=$((ELAPSED + 1))
 	if ! kill -0 "$PID" 2>/dev/null; then
 		wait "$PID"; STATUS=$?
+		# A crash at exit after the import's final step is not a failed import.
+		strip
+		grep -q "\[ DONE \] loading_editor_layout" "$PLAIN" && STATUS=0
 		break
 	fi
 	strip
@@ -57,7 +69,13 @@ while :; do
 	fi
 done
 kill -9 "$PID" 2>/dev/null
-wait "$PID" 2>/dev/null
+# Never `wait` on it: a Godot wedged at exit can ignore even SIGKILL for a
+# while. Give it a few seconds to go, then move on without it.
+# (Unreaped, a killed child is a zombie: gone, though `kill -0` still sees it.)
+for _ in 1 2 3 4 5; do
+	case "$(ps -o stat= -p "$PID" 2>/dev/null)" in ''|Z*) break ;; esac
+	sleep 1
+done
 strip
 
 grep -E "SCRIPT ERROR|Parse Error|^ERROR" -A1 "$PLAIN"
@@ -69,12 +87,18 @@ NOISE='default_theme\.tres:[0-9]+ - Parse Error: \[ext_resource\] referenced non
 if grep -E "SCRIPT ERROR|Parse Error" "$PLAIN" | grep -qvE "$NOISE"; then
 	STATUS=1
 fi
-for font in $(grep -E "$NOISE" "$PLAIN" | sed -n 's|.*at: res://\(.*\)\.$|\1|p' | sort -u); do
-	if ! ls ".godot/imported/$(basename "$font")"-*.fontdata > /dev/null 2>&1; then
+# A noise line whose font path can't be read (a reworded message) fails too:
+# otherwise it would pass with its font never checked.
+while IFS= read -r line; do
+	font="$(printf '%s\n' "$line" | sed -n 's|.*at: res://\(.*\)\.$|\1|p')"
+	if [ -z "$font" ]; then
+		echo "import.sh: no font path in: $line"
+		STATUS=1
+	elif ! ls ".godot/imported/$(basename "$font")"-*.fontdata > /dev/null 2>&1; then
 		echo "import.sh: $font was not imported"
 		STATUS=1
 	fi
-done
+done < <(grep -E "$NOISE" "$PLAIN" | sort -u)
 if [ "$STATUS" = 0 ]; then
 	echo "IMPORT OK (${ELAPSED}s)"
 else

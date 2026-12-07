@@ -435,7 +435,7 @@ func _decide_main_action(valid_actions: Array) -> Array:
 			Playstyle.BALANCED:
 				try_invade = config.balanced_can_invade \
 						and player.monster_zone >= 4 \
-						and not _has_base_strategy_in_play(player)
+						and not player.has_strategy_in_play_matching(CardUtils.is_base)
 		# Off schedule, only the invading monster's own payoff makes it invade
 		# (BALANCED only while its config lets it invade at all).
 		var payoff_only := not try_invade and config.invade_for_payoff \
@@ -568,7 +568,10 @@ func _decide_best_card_play(valid_actions: Array, player: PlayerState, opponent:
 			if not entry.has_zone_pref or not entry.has_zone_pref:
 				continue
 			var zone := _pick_battle_zone(entry.valid_zones, player, opponent, entry.card)
-			reserved_zones[zone] = entry.hand_idx
+			# An in-play card's destroy zone (EBP02-073 Bloody Chainsaw) serves
+			# any battle card: not reserved for this one.
+			if zone not in _zones._best_battle_play_destroy_zones(entry.valid_zones, player, opponent):
+				reserved_zones[zone] = entry.hand_idx
 			entry["assigned_zone"] = zone
 
 		# Pass 2: generic cards pick zones, avoiding reserved ones
@@ -634,8 +637,8 @@ func _score_enabler_bonus(my_idx: int, my_tags: Array, all_playable_tags: Dictio
 
 
 const ZONE_PREF_TAGS: Array[String] = [
-	"zone_dependent", "column_dependent_monster", "column_dependent_monster_self",
-	"column_dependent_battle", "column_avoid_battle_cards", "avoid_own_adjacent",
+	"zone_dependent", "column_dependent_monster", "column_dependent_battle",
+	"avoid_own_adjacent",
 ]
 
 
@@ -754,13 +757,6 @@ func _shuffled(arr: Array) -> Array:
 	var copy := arr.duplicate()
 	copy.shuffle()
 	return copy
-
-
-func _has_base_strategy_in_play(player: PlayerState) -> bool:
-	for sz in player.strategy_zones:
-		if not sz.is_empty() and sz.get("is_base", false):
-			return true
-	return false
 
 
 func _all_hand_cards_are_monsters(player: PlayerState) -> bool:

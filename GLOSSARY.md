@@ -86,7 +86,8 @@ _Avoid_: Immediate rule, instant rule action
 
 **Crush**:
 The interrupt rule action that destroys a battle card in the same zone as its
-master's monster (11.3).
+master's monster (11.3). Only the top card of the zone's stack is in the zone
+(Q163); a strategy card there is an illegal card (11.4), not crushed.
 _Avoid_: Trample, squash
 
 **Overload**:

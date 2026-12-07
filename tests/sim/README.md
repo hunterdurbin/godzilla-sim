@@ -10,8 +10,16 @@ behavioral diffing** — proving a refactor changed no bot-visible behavior.
 
 Scene exports (overridable per run with `-- --games= --seed= --p1= --p2= --deck1= --deck2=`):
 `num_games` (default 200), `p1_difficulty`/`p2_difficulty` (default HARD),
-`p1_deck_name`/`p2_deck_name` (default ESD01/ESD02 Starter), `base_seed`
+`p1_deck_name`/`p2_deck_name` (default `@tests/sim/decks/esd01_starter.deck` /
+`esd02_starter.deck`, § Decks), `base_seed`
 (0 = random; game *i* seeds the global RNG with `base_seed + i`).
+Before any game it prints `[SimDeck] p<n> <absolute path>` for the `.deck`
+file each player's deck resolved to (§ Decks). A deck that names no file —
+an unknown decklist name, a missing `@` file — prints one
+`[SimFatal] <reason>` line instead and quits with exit code 1, no game
+played: a sim never silently plays another deck. `run_sim_diff.sh` stops
+waiting on such a run and reports `FATAL (base|head): <reason>` in place of
+that pair's comparison (STATUS 1).
 
 ## Seed-matched behavioral diff
 
@@ -20,7 +28,7 @@ byte-identical across runs — so any diff is a real behavior change.
 
 ```bash
 ./tests/sim/run_sim_diff.sh <godot> [base_ref=main] [games=50] [p1=HARD] [p2=HARD] \
-    [deck1="ESD01 Starter"] [deck2="ESD02 Starter"] [seed=424242] \
+    [deck1=@tests/sim/decks/esd01_starter.deck] [deck2=@tests/sim/decks/esd02_starter.deck] [seed=424242] \
     [--pair "deckA|deckB"]... [--pairs-file <file>]... [--bots "P1[:P2],..."] \
     [--no-cache]
 ```
@@ -68,7 +76,18 @@ which plays the opponent's turn, counter phase included, against the bot:
 the last line, `STATUS: <n> (…)`, repeats the verdict so it survives a `| grep`.
 Head runs from a snapshot taken at start (HEAD + tracked changes via
 `git stash create`, which leaves the stash stack alone, + untracked
-non-ignored files), so editing the tree during a run does not affect it.
+non-ignored files), and so does every helper the diff runs or sources
+(`base_cache.py`, `first_divergence.py`, `decklists.py`, …), so editing
+the tree during a run does not affect it. That includes `run_sim_diff.sh`
+itself: bash reads a script lazily, so its body is one `main` function
+called on the last line with `exit` — parsed whole before anything runs.
+`scripts/tools/check_shell_main_wrapper.py` keeps it that way.
+Both trees are imported with the snapshot's `tests/import.sh`; when either
+import fails (crash, timeout, SCRIPT/Parse error) the run prints `FAIL:`
+and the import log and ends with `STATUS: 1` before any game. A base
+imported late (every main base run cached, then a trace replay misses)
+prints the `FAIL:` line in the report of each matchup that needed it, in
+place of that pair's or replay's comparison.
 Both sides run in their own worktrees, so committing in this tree mid-run
 is safe (the pre-commit hook's `trigger_map.gd` regeneration only touches
 this tree).
@@ -112,7 +131,7 @@ machine.
   another binary hides an engine upgrade (pass the binary, or `--no-cache`).
 - **Stored** only when complete and clean (every game's `[SimResult]`, the
   closing `[SimEffects]`, no TIMEOUT, no SCRIPT ERROR — a wedged import can
-  cause one that a rerun heals), never for seed 0 (random), written to a
+  cause one that a rerun heals — and no `[SimFatal]`), never for seed 0 (random), written to a
   temp file and renamed into place, so a killed run or two concurrent runs
   (parallel `--bots` matchups, two worktrees) never leave a half entry.
   The run's temp dir in a log (snapshot deck paths) is masked on store and
@@ -128,12 +147,24 @@ the head (the base is cached).
 
 **Decks.** A deck is a decklist name (the user's decklists dir) or
 `@<path>` to a `.deck` file — relative paths resolve against this repo, so
-the base worktree reads the same file. For rules-engine changes pick decks
+the base worktree reads the same file. A name resolves as the game resolves
+it (`DecklistManager`): `<name>.deck` with `sanitize_filename` applied
+(`Rush: X` is `Rush- X.deck`), at the root of the decklists dir, else in its
+alphabetically-first folder (hidden folders are skipped, case follows the
+filesystem). `tests/sim/decklists.py` is that resolver for
+the sim tools that run before a game (the base-cache key, `decks_with_cards.sh`);
+it looks in the dir Godot reads (`user://decklists`), then in
+`$SIM_DECKLIST_DIR` when set — the game itself reads only the former, so
+`decks_with_cards.sh` lists a deck found only in `$SIM_DECKLIST_DIR` as
+`@/abs/path` (its name would go `[SimFatal]`).
+`scripts/tools/check_sim_decklists.py` pins it to the GDScript. The coverage
+step reads the files the head runs actually loaded (their `[SimDeck]` lines)
+and resolves a pair's names itself only when its runs printed none. For rules-engine changes pick decks
 that exercise them, and cite the `ability:` or event count that proves the
 rule fired (an engine-only change has no UNEXERCISED guard; e.g. a Rage
 trigger change must move the watchers' `ability:` counts). Examples:
-"King Ghidorah" carries 3 <Revenge> cards; for
-counter or rank-up rules add `--pair "@tests/sim/decks/cov_counter_rules.deck|King Ghidorah"`,
+`king_ghidorah.deck` carries 3 <Revenge> cards; for
+counter or rank-up rules add `--pair "@tests/sim/decks/cov_counter_rules.deck|@tests/sim/decks/king_ghidorah.deck"`,
 whose header says what it covers). For
 card-script changes, `./tests/sim/decks_with_cards.sh <card_id>...` ranks
 the user's decklists and the committed coverage decks by how many of those
@@ -141,6 +172,17 @@ cards they run, and ends with `NOT IN ANY DECK: …` for cards nothing plays.
 For those, add a coverage deck to `tests/sim/decks/` (`cov_*.deck`, a
 `#` header saying which cards it covers and what the opponent must do) —
 never a throwaway in the user's decklists dir.
+The default decks and every `control.txt` deck are committed too, so a sim
+on a machine with no decklists runs them: `esd01_starter.deck`,
+`esd02_starter.deck` and `king_ghidorah.deck` are byte-for-byte copies of
+the "ESD01 Starter", "ESD02 Starter" and "King Ghidorah" decklists the
+control results were recorded with (not the game's own "Starter Deck - …"
+decklists, which `DecklistManager` seeds with other counts), and play the
+same games under either spec (hunterdurbin/godzilla-sim-issue-tracker#102).
+Keep them byte-identical to those decklists, illegal sizes included (42 and
+46 main-deck cards): editing one changes every control baseline.
+`decks_with_cards.sh` lists a user decklist with a committed copy once,
+under the committed spec.
 EBP05 cards: the `cov_ebp05_*.deck` decks hold all 66 revealed ones
 (`*_minus_zero` and `blue_maser` carry the second reveal batch;
 `test_sim_coverage_decks.gd` fails when one is in no deck). Run KAIJU: the
@@ -182,8 +224,16 @@ every `--bots` matchup. A script whose diff is only in public bot hooks
 (`bot_*` / `get_bot_*` funcs) or in func headers that only gained trailing
 parameters (same body, no inline body) cannot move those counts, so it is
 **hint-only**: exercised when a pair's deck runs the card, UNEXERCISED when
-none does (`card_coverage.py`). A `_bot_*` helper, a new helper, a changed
-default value or a comment inside an effect func is an effect change.
+none does (`card_coverage.py`). A script whose every changed func is a
+public `bot_*` hook with an unchanged body and a header (single- or
+multi-line) that only appended parameters which all have a literal default
+(`null`, a number, a string, `true`/`false`, `[]`, `{}`) and a name the body
+never mentions is **inert**: no caller can tell, so it is exercised whether
+or not a deck runs it (#95; `test_effect_smoke` still loads every script).
+A body change, a removed, renamed or reordered parameter, a new parameter
+without a literal default, or the same edit on a `get_bot_*` / non-hook func
+keeps it hint-only. A `_bot_*` helper, a new helper, a changed default value or a
+comment inside an effect func is an effect change.
 
 A passive counts where the engine **acts** on it and it changes the
 outcome, never where it is merely asked (the board and the bots ask the
@@ -220,7 +270,7 @@ entry too, or its card reads 0.
 above the base.
 
 Ad hoc runs take the same args after `--` (they override the scene exports):
-`<godot> --headless --path . res://tests/sim/BotSimulationRunner.tscn -- --games=20 --seed=7 --p2=KAIJU --deck2="King Ghidorah"`
+`<godot> --headless --path . res://tests/sim/BotSimulationRunner.tscn -- --games=20 --seed=7 --p2=KAIJU --deck2=@tests/sim/decks/king_ghidorah.deck`
 
 Caveats: bot code must consume the global RNG in identical order for diffs
 to be meaningful (see `docs/restructure/conventions.md` → RNG rule). The
@@ -237,7 +287,7 @@ When a ticket's sim diff counts as done:
   breaks and 0 KAIJU `plan DIVERGED`, and every control pair
   (`pairs/control.txt`) is identical.
 - **`STATUS: 2` (UNEXERCISED)**: add a pair or a `cov_*.deck` (§ Decks) and
-  rerun. One exception (hunterdurbin/godzilla-sim-issue-tracker#80): when
-  every UNEXERCISED card's only change is a defaulted trailing parameter on
-  a `bot_*` hook, accept it with a note in the ticket report naming those
-  cards, until hunterdurbin/godzilla-sim-issue-tracker#95 automates it.
+  rerun. (A card whose only change is defaulted trailing parameters on
+  `bot_*` hooks — the case #80 accepted by hand — is no longer flagged:
+  `card_coverage.py` classes it **inert** (§ Seed-matched behavioral diff) since
+  hunterdurbin/godzilla-sim-issue-tracker#95.)

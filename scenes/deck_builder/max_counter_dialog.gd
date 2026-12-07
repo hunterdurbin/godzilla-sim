@@ -255,11 +255,14 @@ func _render(result: Dictionary) -> void:
 		if unders.has(i):
 			zone_label += " · " + tr("STR_DB_MAXCP_UNDER")
 		if i == monster_idx and not monster.is_empty():
-			_fill_cell(cell, monster, "%s · %s" % [tr("STR_TYPE_MONSTER"), zone_label], 0, -1, true)
+			# The monster's own "+N counter power" (EFC01-001, EBP04-017)
+			# adds to the total like a zone card's total bonus — same line.
+			_fill_cell(cell, monster, "%s · %s" % [tr("STR_TYPE_MONSTER"), zone_label], 0, -1, true,
+					result["monster_cp_mod"])
 		elif not zone_card.is_empty():
 			_fill_cell(cell, zone_card, zone_label,
-				result["zone_cp"][i], result["zone_mods"][i], false)
-			_set_total_bonus(cell, int(total_mods[i]) if i < total_mods.size() else 0)
+				result["zone_cp"][i], result["zone_mods"][i], false,
+				int(total_mods[i]) if i < total_mods.size() else 0)
 		else:
 			_empty_cell(cell, zone_label)
 
@@ -298,8 +301,6 @@ func _render(result: Dictionary) -> void:
 				{"R": RANK_NUMERALS[result["opp_monster_rank"]]}))
 	if _strategy_count_option.selected == 1:
 		parts.append(tr("STR_DB_MAXCP_THIRD_ZONE"))
-	if result["monster_cp_mod"] != 0:
-		parts.append("%s: +%s" % [tr("STR_TYPE_MONSTER"), _format_number(result["monster_cp_mod"])])
 	_assumptions_label.text = "  ·  ".join(parts)
 
 
@@ -338,8 +339,9 @@ func _build_cell(row: HBoxContainer) -> Dictionary:
 	cp_label.add_theme_font_size_override("font_size", 12)
 	body.add_child(cp_label)
 
-	# A zone card's "add … counter power to your total" (EBP05-022): not its
-	# counter power, so a line of its own — the cells still sum to the total.
+	# A zone card's "add … counter power to your total" (EBP05-022), or the
+	# monster's counter-power modifier (EFC01-001): not a zone card's counter
+	# power, so a line of its own — the cells still sum to the total.
 	var bonus_label := Label.new()
 	bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bonus_label.add_theme_font_size_override("font_size", 11)
@@ -358,10 +360,11 @@ func _set_total_bonus(cell: Dictionary, bonus: int) -> void:
 			{"N": ("+" if bonus > 0 else "") + _format_number(bonus)}) if bonus != 0 else ""
 
 
+## `total_bonus` is the cell's "… to total" line (0 hides it).
 func _fill_cell(cell: Dictionary, card_data: Dictionary, label: String,
-		cp: int, mod: int, is_monster: bool) -> void:
+		cp: int, mod: int, is_monster: bool, total_bonus: int = 0) -> void:
 	cell["name_label"].text = label
-	_set_total_bonus(cell, 0)  # a zone card's caller sets its own after
+	_set_total_bonus(cell, total_bonus)
 	var wrapper: PanelContainer = cell["wrapper"]
 	var card_node: Control = CARD_SCENE.instantiate()
 	card_node.use_custom_art = false
@@ -376,12 +379,15 @@ func _fill_cell(cell: Dictionary, card_data: Dictionary, label: String,
 	if mod > 0:
 		card_node.set_power_preview(mod)
 	if is_monster:
-		cell["cp_label"].text = ""
+		# No counter power of its own: hidden, so a bonus line sits where
+		# the other cells' numbers do.
+		cell["cp_label"].visible = false
 		var style: StyleBoxFlat = cell["panel"].get_theme_stylebox("panel")
 		style.border_color = Color(0.9, 0.3, 0.1, 1.0)
 		style.set_border_width_all(2)
 	else:
 		cell["cp_label"].text = _format_number(cp)
+		cell["cp_label"].visible = true
 	cell["panel"].modulate = Color.WHITE
 
 
@@ -389,6 +395,7 @@ func _empty_cell(cell: Dictionary, label: String) -> void:
 	cell["name_label"].text = label
 	_set_total_bonus(cell, 0)
 	cell["cp_label"].text = "—"
+	cell["cp_label"].visible = true
 	cell["panel"].modulate = Color(1, 1, 1, 0.4)
 
 
@@ -402,6 +409,7 @@ func _clear_board() -> void:
 		style.set_border_width_all(1)
 		cell["name_label"].text = ""
 		cell["cp_label"].text = ""
+		cell["cp_label"].visible = true
 		_set_total_bonus(cell, 0)
 		cell["panel"].modulate = Color.WHITE
 

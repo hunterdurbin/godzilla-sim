@@ -673,6 +673,12 @@ func get_zones_in_rank_range(player_id: int, min_rank: int = -1, max_rank: int =
 	return queries.get_zones_in_rank_range(player_id, min_rank, max_rank)
 
 
+func get_lowest_field_rank(player_id: int) -> int:
+	## The lowest field rank among the player's battle cards in their zones,
+	## or -1 when they have none (EffectQueries.get_lowest_field_rank).
+	return queries.get_lowest_field_rank(player_id)
+
+
 func get_zones_in_cp_range(player_id: int, min_cp: int = -1, max_cp: int = -1) -> Array[int]:
 	return queries.get_zones_in_cp_range(player_id, min_cp, max_cp)
 

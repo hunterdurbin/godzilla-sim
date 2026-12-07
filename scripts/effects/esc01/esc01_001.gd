@@ -48,7 +48,7 @@ func apply_play_cost(ctx: EffectContext, _zone_index: int) -> bool:
 
 
 func get_counter_power_modifier(ctx: EffectContext) -> int:
-	if _is_in_opponent_monster_column(ctx):
+	if is_in_opponent_monster_column(ctx):
 		return 3000
 	return 0
 
@@ -67,14 +67,3 @@ func _has_godzilla_in_hand(ctx: EffectContext) -> bool:
 		if CardEnums.CardTrait.GODZILLA in card.get("traits", []):
 			return true
 	return false
-
-
-func _is_in_opponent_monster_column(ctx: EffectContext) -> bool:
-	var zone_idx := find_zone_of_card(ctx)
-	if zone_idx < 0:
-		return false
-	var opp_monster_idx: int = ctx.opponent.monster_zone - 1
-	if opp_monster_idx < 0:
-		return false
-	var facing_zones := get_opponent_column_zones(zone_idx)
-	return opp_monster_idx in facing_zones

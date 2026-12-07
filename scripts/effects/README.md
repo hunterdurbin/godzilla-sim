@@ -184,7 +184,7 @@ moment) and the destroy submits the crushed card's leave-play, crush and
 operation that writes a player's zones or monster position ends with
 `crush_now(<that player>)` (a monster step: both players), right after reporting its own event to
 TriggerDispatcher (Crush is an interrupt, 11.1.2.1; the move's own abilities —
-"monster advances", <When invading>'s `zone_had_card` — still see the zone
+"monster advances", <When invading>'s `zone_had_battle_card` — still see the zone
 before it), with or without an ActionHandler. That covers monster movement
 (per step of an advance or retreat), `teleport` — which crushes only its
 destination, e.g. EBP03-068 Godzilla Flies, and the counter retreat, which
@@ -193,7 +193,11 @@ crushes before the new monster's <Enter> — the battle-card Moves
 `place_card_under_zone`) and the entries (`EnterZone.enter` / `enter_stack`,
 a no-op: legality keeps them out of the monster's zone).
 `scripts/tools/check_zone_write_crush.py` fails an engine function that
-writes a zone without it. State restores, hypothetical states and the board
+writes a zone without it, or that reports to TriggerDispatcher after it has
+crushed (directly or through a same-file helper). Only a **battle card** on
+top of the monster's zone is crushed (11.3.3; Q163: cards stacked underneath
+are not in the zone): a strategy or monster card on top there is an illegal card, which
+the next rule actions discard with its stack (11.4.1). State restores, hypothetical states and the board
 editor (which crushes on a monster move only) write outside play and do not
 crush. `check_timing.resolve()` runs the same crush as a rule action.
 

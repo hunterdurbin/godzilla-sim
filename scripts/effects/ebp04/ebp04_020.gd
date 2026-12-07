@@ -16,14 +16,11 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	for sz in owner.strategy_zones:
-		if not sz.is_empty() and sz.get("is_base", false):
-			return true
-	return false
+	return owner.has_strategy_in_play_matching(CardUtils.is_base)
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if not _has_base(ctx):
+	if not ctx.owner.has_strategy_in_play_matching(CardUtils.is_base):
 		return
 
 	var opp_monster_idx: int = ctx.opponent.monster_zone - 1
@@ -36,10 +33,3 @@ func on_enter(ctx: EffectContext) -> void:
 
 	if not zones_to_destroy.is_empty():
 		await ctx.effect_handler.destroy_zones(ctx.opponent, zones_to_destroy)
-
-
-func _has_base(ctx: EffectContext) -> bool:
-	for sz in ctx.owner.strategy_zones:
-		if not sz.is_empty() and sz.get("is_base", false):
-			return true
-	return false

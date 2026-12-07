@@ -113,7 +113,7 @@ func _decide_invade(player: PlayerState, opponent: PlayerState, payoff_only: boo
 	# monster's ability (hunterdurbin/godzilla-sim-issue-tracker#61).
 	# A <Base> strategy in play holds it, as it holds BALANCED's schedule.
 	if _bot.playstyle != _bot.Playstyle.INVASION and _bot.config.invade_for_payoff \
-			and not _bot._has_base_strategy_in_play(player) \
+			and not player.has_strategy_in_play_matching(CardUtils.is_base) \
 			and has_invasion_payoff(player, opponent):
 		inv_idx = _find_payoff_invade_card(player, exclude, monsters_in_hand)
 		if inv_idx >= 0 and combo_max > 0 \

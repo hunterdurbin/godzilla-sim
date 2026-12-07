@@ -2,7 +2,9 @@
 # EBP04-002 / EBP04-005 Godzilla(2004) as the rank 2 / 4 monsters watch the
 # opponent's battle card in their column; rank 1 strategies (EBP04-075,
 # EPR-004, EPR-005) meet their conditions. EBP04-039 Zilla watches this
-# deck's non-red (white) battle cards on the opponent's turn.
+# deck's non-red (white) battle cards on the opponent's turn. EBP04-003
+# (monster deck) and EBP04-004 (main deck) are the two rank 3 Godzilla(2004)
+# whose <Enter> reads "if you have a rank 1 strategy card in play".
 # Opponent: must destroy, crush or overload battle cards — e.g. ESD02 Starter
 # (it overloads its own column cards; see hunterdurbin/godzilla-sim-issue-tracker#15).
 [monster deck]
@@ -14,7 +16,7 @@
 [main deck]
 3 EBP04-001
 3 EBP04-002
-3 EBP04-003
+3 EBP04-004
 3 EBP04-005
 4 EBP04-039
 2 EBP04-042

@@ -1115,6 +1115,7 @@ STR_GB_EFFECT_STACK_TITLE,Pending Effects,待機中の効果
 STR_GB_STACK_OPPONENT,Opponent,相手
 STR_ZOOM_MOD_HEADER,Active modifiers,適用中の効果
 STR_ZOOM_MOD_SEC_POWER,Power,カウンターパワー
+STR_ZOOM_MOD_SEC_TOTAL,Added to your total,合計撃退力に加算
 STR_ZOOM_MOD_SEC_COST,Cost,コスト
 STR_ZOOM_MOD_SEC_RANK,Rank,ランク
 STR_ZOOM_MOD_SEC_THREAT,Threat,脅威レベル

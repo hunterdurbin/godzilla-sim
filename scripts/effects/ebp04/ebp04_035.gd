@@ -23,7 +23,7 @@ func get_bot_tags() -> Array[String]:
 
 
 func on_enter(ctx: EffectContext) -> void:
-	var color_count: int = _count_discard_colors(ctx)
+	var color_count: int = CardUtils.count_distinct_colors(ctx.owner.discard_pile, CardUtils.is_battle)
 	var occupied: Array[int] = ctx.opponent.get_battle_card_zone_indices()
 	var max_count: int = mini(color_count, occupied.size())
 	if max_count == 0:
@@ -51,13 +51,3 @@ func on_enter(ctx: EffectContext) -> void:
 	# generally cannot interrupt during its resolution." One batch: the
 	# destroyed cards' abilities enter standby and resolve afterwards.
 	await ctx.effect_handler.destroy_zones(ctx.opponent, candidates.slice(0, chosen))
-
-
-func _count_discard_colors(ctx: EffectContext) -> int:
-	var colors: Array[int] = []
-	for card in ctx.owner.discard_pile:
-		if CardUtils.is_battle(card):
-			for c: int in card.get("colors", []):
-				if c not in colors:
-					colors.append(c)
-	return colors.size()

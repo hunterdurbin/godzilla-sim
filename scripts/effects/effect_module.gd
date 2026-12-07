@@ -104,6 +104,13 @@ func _condition_keywords_pass(card_data: Dictionary, method_name: String, master
 	## `method_name` (TriggerFilters.passes_condition_keywords), against its
 	## master's board. A card in no player's area has no "your invading
 	## monster" to compare, so a declared keyword fails.
+	## The turn is the live one, not a counter view's: the keywords sit on
+	## automatic abilities only, which trigger in the live turn, and the one
+	## module that applies a view (EffectQueries.in_counter_view) asks
+	## has_trigger of continuous-ability virtuals only. Only the per-turn
+	## "awakening" (EBP03-002) reads the turn
+	## (check_card_condition_keyword_gate.py keeps the keywords on automatic
+	## abilities; hunterdurbin/godzilla-sim-issue-tracker#96).
 	var filter := registry.get_trigger_filter(card_data, method_name)
 	if not TriggerFilters.has_condition_keyword(filter):
 		return true

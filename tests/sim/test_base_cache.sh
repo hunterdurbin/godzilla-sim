@@ -1,8 +1,9 @@
 #!/bin/bash
 # Self-test of run_sim_diff.sh's base-run cache (tests/sim/README.md
-# § Base cache), against a fake Godot that prints runner-shaped logs in
-# milliseconds — no import, no real games. Takes about a minute (each
-# run_sim_diff.sh call polls its sims every 5 s).
+# § Base cache) and of its failed-import handling, against a fake Godot
+# that prints runner-shaped logs in milliseconds — no real import, no real
+# games. Takes about three minutes (each run_sim_diff.sh call polls its
+# sims every 5 s).
 #
 # Usage: ./tests/sim/test_base_cache.sh
 # Exit 0 when every case passes; prints FAIL lines and exits 1 otherwise.
@@ -16,6 +17,10 @@ FAILS=0
 WORKS=()
 export SIM_CACHE_DIR="$CACHE" SIM_TRACE_MAX=0 FAKE_GODOT_CALLS="$CALLS"
 export SIM_DECKLIST_DIR="$T/decklists"
+# decklists.py searches Godot's user decklists dir before $SIM_DECKLIST_DIR:
+# point it into $T so the developer's real decks never feed a key.
+export XDG_DATA_HOME="$T/xdg" GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-$HOME/.gitconfig}" HOME="$T/home"
+mkdir -p "$HOME"
 mkdir -p "$SIM_DECKLIST_DIR"
 printf 'monster deck A\n' > "$T/deckA.deck"
 printf 'monster deck B\n' > "$T/deckB.deck"
@@ -32,6 +37,12 @@ printf 'folder deck\n' > "$SIM_DECKLIST_DIR/Iterations/Rush- X.deck"
 # it), then the closing [SimEvents]/[SimPassives]/[SimEffects] lines.
 # FAKE_GODOT_SHORT=1 stops one game short (a run that died mid-way);
 # FAKE_GODOT_SCRIPT_ERROR=1 adds a SCRIPT ERROR line.
+# FAKE_GODOT_IMPORT_FAIL=base|head fails that worktree's --import (a SCRIPT
+# ERROR line, exit 1; tests/import.sh runs it from inside the tree);
+# FAKE_GODOT_SPLIT=1 shifts the head's games, so every game splits.
+# Like the runner, it prints a [SimDeck] line per deck, or a [SimFatal] line
+# and exit 1 for a named deck it cannot find (no game);
+# FAKE_GODOT_WEDGE=1 then hangs instead of exiting (Godot can wedge at exit).
 cat > "$T/godot" <<'FAKE'
 #!/bin/bash
 dir=""; prev=""; games=0; seed=0; p1=""; p2=""; d1=""; d2=""; only=""
@@ -39,7 +50,11 @@ for a in "$@"; do
 	[ "$prev" = "--path" ] && dir="$a"
 	prev="$a"
 	case "$a" in
-		--import) exit 0 ;;
+		--import)
+			case "$(pwd -P)" in
+				*/"${FAKE_GODOT_IMPORT_FAIL:-none}") echo "SCRIPT ERROR: fake import failure"; exit 1 ;;
+			esac
+			exit 0 ;;
 		--games=*) games="${a#*=}" ;;
 		--seed=*) seed="${a#*=}" ;;
 		--p1=*) p1="${a#*=}" ;;
@@ -50,16 +65,27 @@ for a in "$@"; do
 	esac
 done
 echo "$dir" >> "$FAKE_GODOT_CALLS"
-deck_sum() {
+deck_path() {
 	case "$1" in
-		@/*) cksum < "${1#@}" | cut -d' ' -f1 ;;
-		*) n="$(printf '%s' "$1" | sed 's/:/-/g')"
-			cksum < "$(find "$SIM_DECKLIST_DIR" -name "$n.deck" | head -1)" | cut -d' ' -f1 ;;
+		@/*) [ -f "${1#@}" ] && printf '%s' "${1#@}" ;;
+		*) find "$SIM_DECKLIST_DIR" -name "$(printf '%s' "$1" | sed 's/:/-/g').deck" | head -1 ;;
 	esac
 }
-h=$(( ($(deck_sum "$d1") + $(deck_sum "$d2") + ${#p1} * 7 + ${#p2}) % 97 ))
 echo "=== Bot Simulation Starting ($games games, seed=$seed) ==="
-echo "P1: $p1 ($d1)  |  P2: $p2 ($d2)"
+echo "P1: $p1  |  P2: $p2"
+n=0
+for d in "$d1" "$d2"; do
+	n=$((n + 1))
+	if [ -z "$(deck_path "$d")" ]; then
+		echo "[SimFatal] deck$n \"$d\" names no .deck file"
+		[ "${FAKE_GODOT_WEDGE:-0}" = 1 ] && exec sleep 60
+		exit 1
+	fi
+	echo "[SimDeck] p$n $(deck_path "$d")"
+done
+deck_sum() { cksum < "$(deck_path "$1")" | cut -d' ' -f1; }
+h=$(( ($(deck_sum "$d1") + $(deck_sum "$d2") + ${#p1} * 7 + ${#p2}) % 97 ))
+case "$dir" in */head) [ "${FAKE_GODOT_SPLIT:-0}" = 1 ] && h=$((h + 1)) ;; esac
 [ "${FAKE_GODOT_SHORT:-0}" = 1 ] && games=$((games - 1))
 [ "${FAKE_GODOT_SCRIPT_ERROR:-0}" = 1 ] && echo "SCRIPT ERROR: fake"
 first=1
@@ -84,7 +110,7 @@ run() {
 	: > "$CALLS"
 	OUT="$T/$label.out"
 	"$REPO/tests/sim/run_sim_diff.sh" "$T/godot" HEAD "$@" > "$OUT" 2>&1
-	WORK="$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p' "$OUT")"
+	WORK="$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p; s|^FAIL: .*Import log: \(.*\)/import_.*|\1|p' "$OUT")"
 	WORKS+=("$WORK")
 	[ -n "$WORK" ] || fail "$label: no Logs: line"$'\n'"$(cat "$OUT")"
 }
@@ -184,6 +210,52 @@ grep -q '^Base cache: 2 hit' "$OUT" || fail "--bots warm: $(grep '^Base cache' "
 [ -e "$old_log" ] && fail "a store kept an entry unused for 30 days"
 [ -e "$CACHE/.tmp.killed" ] && fail "a store kept a day-old temp file"
 [ -e "$CACHE/.tmp.fresh" ] || fail "a store removed a temp file another run may be writing"
+
+# 9. A failed import fails the run loudly, before any game: the base's
+#    (imported up front: --no-cache) and the head's.
+FAKE_GODOT_IMPORT_FAIL=base run import_base 3 HARD HARD --pair "$PAIR" --no-cache
+[ "$(wc -l < "$CALLS" | tr -d ' ')" -eq 0 ] || fail "base import failed: $(wc -l < "$CALLS" | tr -d ' ') games ran, want 0"
+grep -q '^FAIL: .*import.*base' "$OUT" || fail "base import failed: no FAIL line"$'\n'"$(cat "$OUT")"
+[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "base import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
+FAKE_GODOT_IMPORT_FAIL=head run import_head 3 HARD HARD --pair "$PAIR"
+[ "$(wc -l < "$CALLS" | tr -d ' ')" -eq 0 ] || fail "head import failed: $(wc -l < "$CALLS" | tr -d ' ') games ran, want 0"
+grep -q '^FAIL: .*import.*head\|^FAIL: .*working tree' "$OUT" || fail "head import failed: no FAIL line"$'\n'"$(cat "$OUT")"
+[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "head import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
+
+# 10. A base imported late (every main base run cached, a trace replay
+#     misses) whose import fails: both parallel matchups report the FAIL —
+#     the one that imported it and the one waiting on it (base.failed).
+run lazy_cold 3 HARD HARD "x" "y" 77 --bots HARD,KAIJU --pair "$PAIR"
+FAKE_GODOT_IMPORT_FAIL=base FAKE_GODOT_SPLIT=1 SIM_TRACE_MAX=1 run lazy 3 HARD HARD "x" "y" 77 --bots HARD,KAIJU --pair "$PAIR"
+[ "$(base_calls)" -eq 0 ] || fail "lazy base import failed: base games ran $(base_calls) times, want 0"
+for m in HARD-HARD KAIJU-KAIJU; do
+	grep -q 'FAIL: .*import.*base' "$WORK/$m.out" || fail "lazy base import failed: $m report has no FAIL line"$'\n'"$(cat "$WORK/$m.out")"
+	# ... in place of the trace comparison, not above a bogus one.
+	grep -q 'TRACE game=' "$WORK/$m.out" && fail "lazy base import failed: $m compared a trace against the failed base"
+done
+[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "lazy base import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
+
+# 11. A deck that names no file: the runner prints [SimFatal] before any
+#     game. The pair fails loudly (FATAL line, STATUS 1) without waiting out
+#     SIM_TIMEOUT on a Godot wedged at exit, and the base log is not stored.
+before="$(entries)"
+FAKE_GODOT_WEDGE=1 SIM_TIMEOUT=30 run missing_deck 3 HARD HARD "x" "y" 55 --pair "No Such Deck|@$T/deckB.deck"
+grep -q '^  FATAL (head): deck1 "No Such Deck" names no .deck file' "$OUT" \
+	|| fail "unknown deck: no FATAL (head) line"$'\n'"$(cat "$OUT")"
+grep -q '^  FATAL (base): ' "$OUT" || fail "unknown deck: no FATAL (base) line"
+grep -q '^  RESULT: ' "$OUT" && fail "unknown deck: compared results of runs that played no game"
+grep -q '^TIMEOUT' "$WORK"/HARD-HARD/*.log && fail "unknown deck: waited out SIM_TIMEOUT on a wedged runner"
+[ "$(entries)" -eq "$before" ] || fail "unknown deck: stored the failed base log"
+[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "unknown deck: last line '$(tail -1 "$OUT")', want STATUS: 1"
+# A missing @file fails the same way.
+run missing_file 3 HARD HARD "x" "y" 56 --pair "@$T/deckA.deck|@$T/no_such.deck"
+grep -q '^  FATAL (head): deck2 ' "$OUT" || fail "missing @file: no FATAL (head) line"$'\n'"$(cat "$OUT")"
+[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "missing @file: last line '$(tail -1 "$OUT")', want STATUS: 1"
+# ... and the cache refuses a log carrying [SimFatal] even if it had every game.
+fatal_log="$T/fatal.log"
+{ grep -v '^\[SimFatal\]' "$key_log"; echo "[SimFatal] deck1 \"X\" failed to load"; } > "$fatal_log"
+python3 "$REPO/tests/sim/base_cache.py" store --cache "$CACHE" --key "$(printf 'f%.0s' $(seq 64))" \
+	--work "$T" --log "$fatal_log" --want 3 && fail "base_cache.py stored a log with a [SimFatal] line"
 
 rm -rf "$T" "${WORKS[@]}"
 if [ "$FAILS" -gt 0 ]; then

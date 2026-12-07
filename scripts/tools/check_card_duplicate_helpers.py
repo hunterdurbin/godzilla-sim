@@ -103,9 +103,10 @@ def _rename(line, bound):
 def canonical(header, body):
     """(header, key) of one func, or None for a header that does not parse:
     the header with its comment dropped and wrapped lines joined, and the
-    normalised signature-without-name + body text. `body` is func_chunks' body: it runs
-    to the next func, so it is cut at the first unindented line. A header
-    whose parameters span several lines takes body lines until it parses."""
+    normalised signature-without-name + body text. `body` is func_chunks' body
+    (it ends before the next top-level line, a column-0 continuation such as
+    a multi-line string's text stays in it). A header whose parameters span
+    several lines takes body lines until it parses."""
     header = gd_ratchet.strip_comment(header)
     rest = body.split("\n")
     sig = gd_ratchet.func_signature(header)
@@ -124,8 +125,6 @@ def canonical(header, body):
         line = gd_ratchet.strip_comment(line)
         if not line.strip():
             continue
-        if not line[0].isspace():
-            break
         indent = len(line) - len(line.lstrip("\t"))
         lines.append("\t" * indent + " ".join(line.split()))
 
@@ -150,7 +149,7 @@ def private_helpers(text):
     """(header, header line number, canonical key) per private top-level
     func of one script."""
     lines = text.split("\n")
-    for name, (header, body) in gd_ratchet.func_chunks(text).items():
+    for name, (header, body, _lead) in gd_ratchet.func_chunks(text).items():
         if not name.startswith("_"):
             continue
         parsed = canonical(header, body)
@@ -202,6 +201,9 @@ def self_test():
     named = "func _pick(ctx) -> Callable:\n\treturn func pick(card): return card.rank\n"
     block = "func _mz(card: Dictionary) -> bool:\n\treturn CardUtils.has_trait(card, 3)\n"
     public = helper.replace("func _has_base", "func has_base")
+    text = '\tvar s := """\nfirst\n"""\n\treturn s\n'
+    multiline = "func _text() -> String:\n" + text
+    annotated = '@warning_ignore("unused_parameter")\n' + helper
     cases = {
         "comments, blank lines, spacing, locals and name": ({"a": helper, "b": renamed}, 2),
         "one file defines it twice": ({"a": helper + "\n" + helper.replace("_has_base", "_x")}, 0),
@@ -214,6 +216,13 @@ def self_test():
         "named lambda parameter renamed": ({"a": named, "b": named.replace("card", "c")}, 2),
         "one-liner reflowed to a block": ({"a": one_liner, "b": block}, 2),
         "public functions": ({"a": public, "b": public}, 0),
+        # #101: a column-0 line in a multi-line string is body, not the end
+        # of the func; an annotation belongs to the func below it.
+        "multi-line strings differ past a column-0 line": (
+            {"a": multiline, "b": multiline.replace("\treturn s\n", "\treturn s + s\n")}, 0),
+        "annotation above one copy": ({"a": annotated, "b": helper}, 2),
+        "annotation between two helpers": (
+            {"a": one_liner + '@warning_ignore("x")\n' + helper, "b": one_liner + helper}, 4),
     }
     bad = []
     for label, (sources, expect) in cases.items():

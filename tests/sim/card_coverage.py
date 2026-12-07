@@ -6,21 +6,38 @@ pair, base -> head counts of abilities resolved ([SimEffects]) plus passive
 effects applied ([SimPassives]), summed over every matchup. Which change a
 script carries decides what "exercised" means:
 
-  effect   any change outside the cases below: exercised when its head
-           total across all matchups and pairs is > 0.
+  effect   any change outside the cases below, module-level code (a
+           const, var or inner class, even between two funcs) included:
+           exercised when its head total across all matchups and pairs
+           is > 0. A func's annotations and the comments above it count
+           as part of that func (gd_ratchet.func_chunks).
   hint     only bot hooks changed (public `bot_*` / `get_bot_*` funcs; a
            `_bot_*` helper may serve the effect too, so it is an effect
            change) or a func header only gained trailing parameters (same
            body, same tail, no inline body): its counts cannot move, so it
            is exercised when a deck of some pair runs the card (a bot only
-           consults a hint for a card it holds).
+           consults a hint for a card it holds). A pair's decks are the
+           files its head runs loaded (their [SimDeck] lines); a pair whose
+           head logs have none (a run that failed before any game) falls
+           back to resolving its --decks specs (decklists.py).
+  inert    every changed func is a public `bot_*` hook whose body and
+           lead (annotations, comments above it) are unchanged and whose
+           header only appended parameters that all have
+           literal defaults and names the body never mentions (#95: e.g.
+           #80 adding `_effect_handler = null` to every
+           bot_can_fulfill_on_enter override, which GDScript forces on
+           overrides): no caller can see a difference, so it is always
+           exercised, deck or not (test_effect_smoke still loads every
+           script, so a signature GDScript rejects fails the unit suite).
 
 Prints the UNEXERCISED card ids (space-separated) on stdout; the table on
 stderr.
 
 Usage: card_coverage.py --repo <head worktree> --base-ref <ref>
          --group <label> <log dir> [--group ...] --pairs <n>
-         --decks <deck file or ""> ... (2 per pair) --changed <path> ...
+         --decks <deck> ... (2 per pair) --changed <path> ...
+       A deck is a run_sim_diff.sh deck spec (a decklist name, @<path>,
+       @res://<path>; decklists.py resolves it as the game does).
 """
 import argparse
 import glob
@@ -30,9 +47,19 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "tools"))
-from gd_ratchet import func_chunks, func_signature  # noqa: E402
+from gd_ratchet import func_chunks, func_signature, strip_comment  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decklists  # noqa: E402
 
 BOT_HOOK = re.compile(r"(?:bot_|get_bot_)")
+PUBLIC_BOT_HOOK = re.compile(r"bot_")
+# A param with a literal default (`h = null`, `n: int = 2`, `s := ""`): a
+# default is an expression run on every call that omits it, so only a literal
+# one is known to have no effect.
+LITERAL_DEFAULT = re.compile(
+    r"([A-Za-z_]\w*)\s*(?::\s*[\w.\[\]]+\s*)?:?=\s*"
+    r"(?:null|true|false|-?\d[\w.]*|\"[^\"]*\"|'[^']*'|\[\]|\{\})$")
 
 
 def card_ids_by_script(repo):
@@ -70,31 +97,109 @@ def counts(log):
     return total
 
 
-def header_only_gained_params(old, new):
-    a, b = func_signature(old), func_signature(new)
-    if a is None or b is None:
-        return False
-    (pa, xa, ta), (pb, xb, tb) = a, b
-    return (pa == pb and ta == tb and ta.strip().endswith(":")
-            and len(xb) > len(xa) and xb[:len(xa)] == xa)
+def split_func(chunk):
+    """(prefix, params, tail, body) of a func_chunks Chunk;
+    the parameter list may span lines (it continues into func_chunks' body)
+    and is read with comments stripped. tail is the rest of the line after
+    `)`, body the raw lines after it; None when it does not parse."""
+    lines = (chunk[0] + "\n" + chunk[1]).split("\n")
+    stripped = "\n".join(strip_comment(line) for line in lines)
+    sig = func_signature(stripped)
+    if sig is None:
+        return None
+    prefix, params, rest = sig
+    close_line = stripped[:len(stripped) - len(rest)].count("\n")
+    return prefix, params, rest.partition("\n")[0], "\n".join(lines[close_line + 1:])
+
+
+def gained_params(old, new):
+    """The params a func's header appended when nothing else of the func
+    changed (same lead, prefix, params, tail and body; no inline body), else
+    None."""
+    a, b = split_func(old), split_func(new)
+    if a is None or b is None or old.lead != new.lead:
+        return None
+    (pa, xa, ta, ba), (pb, xb, tb, bb) = a, b
+    if (pa == pb and ta == tb and ba == bb and ta.strip().endswith(":")
+            and len(xb) > len(xa) and xb[:len(xa)] == xa):
+        return xb[len(xa):]
+    return None
+
+
+def inert_params(added, body):
+    """Every added param has a literal default and a name the (unchanged)
+    body never mentions, so it cannot shadow a member the body reads."""
+    words = set(re.findall(r"\w+", body))
+    for p in added:
+        m = LITERAL_DEFAULT.match(p)
+        if not m or m.group(1) in words:
+            return False
+    return True
 
 
 def change_kind(base_text, head_text):
-    """'hint' when only bot hooks or added trailing params changed, else 'effect'."""
+    """'effect', 'hint' or 'inert' (see the module doc) for a script's change."""
     if base_text is None:
         return "effect"  # new script
     b, h = func_chunks(base_text), func_chunks(head_text)
+    kinds = set()
     for name in set(b) | set(h):
-        if b.get(name) == h.get(name) or BOT_HOOK.match(name):
+        if b.get(name) == h.get(name):
             continue
-        if name in b and name in h and b[name][1] == h[name][1] \
-                and header_only_gained_params(b[name][0], h[name][0]):
-            continue
-        return "effect"
-    return "hint"
+        added = gained_params(b[name], h[name]) if name in b and name in h else None
+        if added is not None and PUBLIC_BOT_HOOK.match(name) and inert_params(added, split_func(h[name])[3]):
+            kinds.add("inert")
+        elif added is not None or BOT_HOOK.match(name):
+            kinds.add("hint")
+        else:
+            return "effect"
+    return "inert" if kinds == {"inert"} else "hint"
 
 
-def deck_ids(path):
+SIM_DECK = re.compile(r"^\[SimDeck\] p[12] (.+)$")
+
+
+def deck_ids(spec, repo, dirs=None):
+    """Card ids of the deck a spec names (decklists.resolve), or none."""
+    return deck_file_ids(decklists.resolve(spec, repo, dirs))
+
+
+def logged_deck_files(log):
+    """The .deck files a runner log says it loaded: its [SimDeck] lines, all
+    printed before the first game (so reading stops there)."""
+    files = []
+    try:
+        with open(log, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith(("[SimTurn]", "[SimResult]")):
+                    break
+                m = SIM_DECK.match(line.rstrip("\n"))
+                if m:
+                    files.append(m.group(1))
+    except OSError:
+        pass
+    return files
+
+
+def pair_deck_ids(groups, pairs, decks, repo, dirs=None):
+    """Card ids of every deck some pair ran: the files its head logs (one per
+    matchup dir in groups) name in [SimDeck] lines, else its two --decks specs
+    resolved as the game would."""
+    ids = set()
+    for i in range(1, pairs + 1):
+        files = {path for _label, gdir in groups
+                 for path in logged_deck_files(os.path.join(gdir, "head%d.log" % i))}
+        if files:
+            for path in files:
+                ids |= deck_file_ids(path)
+        else:
+            for spec in decks[2 * (i - 1):2 * i]:
+                ids |= deck_ids(spec, repo, dirs)
+    return ids
+
+
+def deck_file_ids(path):
+    """Card ids of a .deck file, or none."""
     ids = set()
     if not path:
         return ids
@@ -119,9 +224,7 @@ def main(argv):
     args = ap.parse_args(argv)
 
     ids_for = card_ids_by_script(args.repo)
-    in_decks = set()
-    for d in args.decks:
-        in_decks |= deck_ids(d)
+    in_decks = pair_deck_ids(args.group, args.pairs, args.decks, args.repo)
     cols = []  # (label, [(base counts, head counts)] per pair)
     for label, gdir in args.group:
         cols.append((label, [(counts(os.path.join(gdir, "base%d.log" % i)),
@@ -153,7 +256,10 @@ def main(argv):
                     cells.append("%s->%s" % (fmt(b, cid), fmt(h, cid)))
                     base_total += (b or {}).get(cid, 0)
                     head_total += (h or {}).get(cid, 0)
-            if kind == "hint":
+            if kind == "inert":
+                ok = True
+                note = "  inert: bot_* hook only gained defaulted params"
+            elif kind == "hint":
                 ok = cid in in_decks
                 note = "  hint-only: %s" % ("in a pair's deck" if ok else "in NO pair's deck")
             else:

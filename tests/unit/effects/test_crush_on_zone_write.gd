@@ -148,3 +148,17 @@ func test_a_card_placed_under_its_monsters_empty_zone_is_crushed_at_once() -> vo
 
 	_assert_crushed(state, s, 3, placed)
 	_teardown(s)
+
+
+func test_a_strategy_card_placed_in_its_monsters_empty_zone_is_not_crushed() -> void:
+	# Crush destroys a battle card (11.3.3); a lone strategy card there is an
+	# illegal card, left for the next rule actions (11.4.1).
+	var placed := Cards.strategy(1, "PLACED")
+	var state := _state(4, {})
+	var s := _bare(state)
+
+	s["handler"].mover.place_card_under_zone(state.players[0], placed, 3)
+
+	assert_array(state.players[0].get_zone_stack(3)).contains_exactly([placed])
+	assert_array(s["crushed"]).is_empty()
+	_teardown(s)

@@ -11,12 +11,17 @@ extends Node
 ## passive effect applied (`passive:<kind>`). Together
 ## they replay one split game of a sim diff with the detail to explain it
 ## (run_sim_diff.sh, trace_divergence.py).
+## Before any game it resolves both deck specs to .deck files and prints a
+## `[SimDeck] p<n> <absolute path>` line per player; a spec that names no
+## file (an unknown decklist name, a missing @file) prints one
+## `[SimFatal] <reason>` line instead and quits with exit code 1, with no
+## game played (run_sim_diff.sh fails the pair on it).
 
 @export var num_games: int = 200
 @export var p1_difficulty: BotConfig.Difficulty = BotConfig.Difficulty.HARD
 @export var p2_difficulty: BotConfig.Difficulty = BotConfig.Difficulty.HARD
-@export var p1_deck_name: String = "ESD01 Starter"
-@export var p2_deck_name: String = "ESD02 Starter"
+@export var p1_deck_name: String = "@tests/sim/decks/esd01_starter.deck"
+@export var p2_deck_name: String = "@tests/sim/decks/esd02_starter.deck"
 @export var base_seed: int = 0
 ## Record a replay JSON per game for the replay-stats tuning loop
 ## (scripts/tools/replay_stats/). Off by default: recording consumes no RNG,
@@ -26,6 +31,10 @@ extends Node
 @export var replay_dir: String = "user://replays/sim/"
 ## Print [SimTrace] lines (see the header). Consumes no RNG.
 @export var trace: bool = false
+
+## The .deck file each player's spec resolved to (absolute), set by
+## resolve_decks() before the first game.
+var deck_files: Array[String] = ["", ""]
 
 var _games_completed: int = 0
 var _results: Array[Dictionary] = []
@@ -71,7 +80,55 @@ func _ready() -> void:
 	print("P1: %s  |  P2: %s" % [
 		BotConfig.Difficulty.keys()[p1_difficulty],
 		BotConfig.Difficulty.keys()[p2_difficulty]])
+	var failure := resolve_decks()
+	if not failure.is_empty():
+		_fatal(failure)
+		return
+	for i in range(2):
+		print("[SimDeck] p%d %s" % [i + 1, deck_files[i]])
 	_start_next_game()
+
+
+## The absolute path of the .deck file a deck spec names, or "" when none:
+## "@<path>" is that file (res://, absolute, or relative to the project);
+## any other spec is a decklist name, looked up as the game looks it up.
+func deck_file(spec: String) -> String:
+	if spec.is_empty():
+		return ""
+	var path: String
+	if spec.begins_with("@"):
+		path = spec.substr(1)
+		if not path.begins_with("res://") and not path.is_absolute_path():
+			path = "res://" + path
+	else:
+		# The private lookup by name: the base worktree of a sim diff runs this
+		# runner against its own DecklistManager, and every tree has this one.
+		path = DecklistManager._find_decklist_path(spec)
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return ""
+	return ProjectSettings.globalize_path(path)
+
+
+## Resolves both deck specs into deck_files. Returns "" when both name a
+## file, else why the first one does not (the [SimFatal] reason).
+func resolve_decks() -> String:
+	for i in range(2):
+		var spec: String = p1_deck_name if i == 0 else p2_deck_name
+		deck_files[i] = deck_file(spec)
+		if spec.is_empty():
+			return "deck%d is empty: pass a decklist name or @<path>" % (i + 1)
+		if deck_files[i].is_empty():
+			return "deck%d \"%s\" names no .deck file (a decklist name in %s, or @<path>)" % [
+					i + 1, spec, ProjectSettings.globalize_path(DecklistManager.DECKLIST_DIR)]
+	return ""
+
+
+## Ends the run before (or instead of) the next game: one [SimFatal] line,
+## exit code 1. run_sim_diff.sh stops waiting on it and fails the pair.
+func _fatal(reason: String) -> void:
+	print("[SimFatal] %s" % reason)
+	_game_running = false
+	get_tree().quit(1)
 
 
 func _apply_cmdline_overrides() -> void:
@@ -97,14 +154,15 @@ func _apply_cmdline_overrides() -> void:
 		num_games = only_game
 
 
-func _select_deck_file(player_id: int, path: String) -> void:
-	var full: String = path if path.begins_with("res://") or path.is_absolute_path() else "res://" + path
-	var text := FileAccess.get_file_as_string(full)
+## Loads the .deck file at <path> (absolute, from deck_file) as the player's
+## deck, named <deck_name>; false when it cannot be read.
+func _select_deck_file(player_id: int, path: String, deck_name: String) -> bool:
+	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
-		push_error("BotSimulationRunner: cannot read deck file %s" % full)
-		return
+		return false
 	var data: Dictionary = DecklistManager.parse_decklist_text(text)
-	DecklistManager.set_player_deck_from_entries(player_id, full.get_file().get_basename(), data["monster"], data["main"])
+	DecklistManager.set_player_deck_from_entries(player_id, deck_name, data["monster"], data["main"])
+	return true
 
 
 func _difficulty(value: String, fallback: BotConfig.Difficulty) -> BotConfig.Difficulty:
@@ -132,15 +190,18 @@ func _start_next_game() -> void:
 
 	seed(base_seed + _games_completed)
 
-	# Set up decks via DecklistManager. "@<path>" loads a .deck file directly
-	# (res:// or absolute, e.g. a committed tests/sim/decks/ coverage deck);
-	# anything else is a decklist name from the user's decklists dir.
+	# Set up decks via DecklistManager from the .deck files resolve_decks()
+	# found and [SimDeck] reported, so every game plays exactly that file (a
+	# deck saved mid-run under the same name cannot swap in). Named as
+	# select_deck_for_player names it: the decklist name, or an @file's
+	# basename. A deck that fails to load ends the run: playing on would use
+	# another deck.
 	for i in range(2):
-		var deck_name: String = p1_deck_name if i == 0 else p2_deck_name
-		if deck_name.begins_with("@"):
-			_select_deck_file(i, deck_name.substr(1))
-		elif not deck_name.is_empty():
-			DecklistManager.select_deck_for_player(i, deck_name)
+		var spec: String = p1_deck_name if i == 0 else p2_deck_name
+		var deck_name: String = deck_files[i].get_file().get_basename() if spec.begins_with("@") else spec
+		if not _select_deck_file(i, deck_files[i], deck_name):
+			_fatal("deck%d \"%s\" failed to load from %s" % [i + 1, spec, deck_files[i]])
+			return
 
 	# Create TurnManager and set up the game
 	_current_turn_manager = TurnManager.new()

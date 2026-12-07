@@ -8,33 +8,40 @@
 # Output: copies  distinct/N  deck   (best first; decks with 0 hits omitted)
 #   then "NOT IN ANY DECK: <ids>" for cards no deck runs.
 #   The deck column is what run_sim_diff.sh / --deck1= expects: a decklist
-#   name, or @tests/sim/decks/<file>.deck for the committed coverage decks.
-# Scans the user's decklists ($SIM_DECKLIST_DIR, else the Godot user-data
-# decklists dir on macOS / Linux) and tests/sim/decks/. Card ids are base ids
+#   name, @/abs/path for a decklist the game does not read under its name
+#   (a same-name one shadows it, or it is only in $SIM_DECKLIST_DIR), or
+#   @tests/sim/decks/<file>.deck for the committed decks.
+# Scans every folder of the user's decklists (the Godot user-data decklists
+# dir on macOS / Linux, then $SIM_DECKLIST_DIR when set; decklists.py) and
+# tests/sim/decks/. Card ids are base ids
 # (EBP03-080). A card in no deck: add a coverage deck to tests/sim/decks/
 # (see tests/sim/README.md) rather than a throwaway in the user's decklists.
 set -u
 
-[ "$#" -ge 1 ] || { sed -n '2,16p' "$0"; exit 2; }
+[ "$#" -ge 1 ] || { sed -n '2,19p' "$0"; exit 2; }
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-. "$REPO/tests/sim/decklist_dir.sh"
-DIR="$(decklist_dir)"
-[ -d "$DIR" ] || { echo "No user decklist dir: $DIR (set SIM_DECKLIST_DIR); scanning tests/sim/decks only" >&2; DIR=""; }
+DECKLISTS="$(python3 "$REPO/tests/sim/decklists.py" list)" || exit 1
+[ -n "$DECKLISTS" ] || echo "No user decklists in: $(python3 "$REPO/tests/sim/decklists.py" dirs | paste -sd ',' -) (set SIM_DECKLIST_DIR); scanning tests/sim/decks only" >&2
 
 # One space-separated list, whatever whitespace the caller used: ids built
 # with `grep | tr` arrive newline-separated, which awk -v rejects.
 IDS=$(printf '%s ' "$@" | tr -s '[:space:]' ' ')
 IDS="${IDS% }"
 IDS="${IDS# }"
-[ -n "$IDS" ] || { echo "decks_with_cards.sh: no card ids given" >&2; sed -n '2,16p' "$0"; exit 2; }
+[ -n "$IDS" ] || { echo "decks_with_cards.sh: no card ids given" >&2; sed -n '2,19p' "$0"; exit 2; }
 RANKED=$(
 	{
-		[ -n "$DIR" ] && find "$DIR" -name '*.deck' -print0 | while IFS= read -r -d '' f; do
-			printf '%s\t%s\n' "$(basename "$f" .deck)" "$f"
-		done
 		for f in "$REPO"/tests/sim/decks/*.deck; do
 			[ -e "$f" ] && printf '@%s\t%s\n' "${f#"$REPO"/}" "$f"
+		done
+		# A user decklist with a committed copy (the default starters) is
+		# listed once, under the committed spec.
+		[ -n "$DECKLISTS" ] && printf '%s\n' "$DECKLISTS" | while IFS=$'\t' read -r name f; do
+			for c in "$REPO"/tests/sim/decks/*.deck; do
+				cmp -s "$f" "$c" && continue 2
+			done
+			printf '%s\t%s\n' "$name" "$f"
 		done
 	} | while IFS=$'\t' read -r name f; do
 		awk -v ids="$IDS" -v name="$name" '

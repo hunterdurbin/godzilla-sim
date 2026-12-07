@@ -1203,6 +1203,20 @@ func get_zones_in_rank_range(player_id: int, min_rank: int = -1, max_rank: int =
 
 
 
+func get_lowest_field_rank(player_id: int) -> int:
+	## The lowest effective field rank among the player's battle cards in
+	## their zones (the top card of each zone, get_effective_field_rank), or
+	## -1 when they have none — "<Destroy> 1 of your opponent's lowest-rank
+	## battle cards" (EBP03-067, EBP05-063).
+	var lowest: int = -1
+	var player := game_state.players[player_id]
+	for zi in player.get_battle_card_zone_indices():
+		var rank: int = get_effective_field_rank(player.get_zone_top_card(zi), player_id)
+		if lowest < 0 or rank < lowest:
+			lowest = rank
+	return lowest
+
+
 func get_hand_cp_preview(player_id: int, card: Dictionary) -> int:
 	## Preview of a battle card's own counter power modifier while it is
 	## still in hand. Only effects tagged with `const HAND_CP_PREVIEW := true`

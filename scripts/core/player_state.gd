@@ -71,7 +71,12 @@ func is_zone_empty(i: int) -> bool:
 
 
 func zone_has_battle_card(i: int) -> bool:
-	return not zones[i].is_empty()
+	## Zone i's top card is a battle card. Only the top card is in the zone —
+	## Q163: "Cards stacked underneath are not considered to be in the
+	## zone." — so a lone strategy or monster card on top (an illegal card,
+	## 11.4.1, until the next rule actions) is no battle card. Use
+	## `zone_has_cards` for "the zone is not empty".
+	return CardUtils.is_battle(get_zone_top_card(i))
 
 
 func zone_has_cards(i: int) -> bool:
@@ -509,9 +514,10 @@ func get_empty_zone_indices() -> Array[int]:
 
 
 func get_battle_card_zone_indices() -> Array[int]:
-	## Zones holding a battle card. The monster zone is included only if a
-	## battle card is also stacked there. Use this for "battle cards in zones"
-	## semantics; use `get_empty_zone_indices` for placement.
+	## Zones whose top card is a battle card (zone_has_battle_card). The
+	## monster zone is included only if a battle card is also stacked there.
+	## Use this for "battle cards in zones" semantics; use
+	## `get_empty_zone_indices` for placement.
 	var indices: Array[int] = []
 	for i in range(8):
 		if zone_has_battle_card(i):
@@ -527,11 +533,17 @@ func get_battle_card_zone_indices() -> Array[int]:
 # your zones" text, which also covers the monster and strategy cards.
 # Filter signature: func(card: Dictionary) -> bool.
 
+func _top_battle_card(i: int) -> Dictionary:
+	## Zone i's top card when it is a battle card (zone_has_battle_card),
+	## else {}.
+	return get_zone_top_card(i) if zone_has_battle_card(i) else {}
+
+
 func get_battle_card_zone_indices_matching(filter: Callable) -> Array[int]:
 	## Indices (0-7) of battle zones whose top battle card matches the filter.
 	var indices: Array[int] = []
 	for i in range(8):
-		var top: Dictionary = get_zone_top_card(i)
+		var top: Dictionary = _top_battle_card(i)
 		if not top.is_empty() and filter.call(top):
 			indices.append(i)
 	return indices
@@ -541,7 +553,7 @@ func get_battle_cards_matching(filter: Callable) -> Array[Dictionary]:
 	## Top battle cards of the 8 battle zones that match the filter.
 	var cards: Array[Dictionary] = []
 	for i in range(8):
-		var top: Dictionary = get_zone_top_card(i)
+		var top: Dictionary = _top_battle_card(i)
 		if not top.is_empty() and filter.call(top):
 			cards.append(top)
 	return cards
@@ -551,7 +563,7 @@ func count_battle_cards_matching(filter: Callable) -> int:
 	## Count battle zones whose top battle card matches the filter.
 	var n: int = 0
 	for i in range(8):
-		var top: Dictionary = get_zone_top_card(i)
+		var top: Dictionary = _top_battle_card(i)
 		if not top.is_empty() and filter.call(top):
 			n += 1
 	return n
@@ -560,18 +572,20 @@ func count_battle_cards_matching(filter: Callable) -> int:
 func has_battle_card_matching(filter: Callable) -> bool:
 	## True if any battle zone's top battle card matches the filter.
 	for i in range(8):
-		var top: Dictionary = get_zone_top_card(i)
+		var top: Dictionary = _top_battle_card(i)
 		if not top.is_empty() and filter.call(top):
 			return true
 	return false
 
 
 func has_card_in_zones_matching(filter: Callable) -> bool:
-	## True if any card in your zones matches the filter: a top battle card,
-	## the monster card, or a strategy card. Cards stacked underneath (monster
+	## True if any card in your zones matches the filter: a zone's top card
+	## (any type), the monster card, or a strategy card. Cards stacked underneath (monster
 	## stack, evolution stacks, strategy_zone_stacks) are not scanned.
-	if has_battle_card_matching(filter):
-		return true
+	for i in range(8):
+		var top: Dictionary = get_zone_top_card(i)
+		if not top.is_empty() and filter.call(top):
+			return true
 	if not current_monster.is_empty() and filter.call(current_monster):
 		return true
 	for sz in strategy_zones:
@@ -637,6 +651,16 @@ func count_strategies_in_play() -> int:
 func has_any_strategy_in_play() -> bool:
 	for sz in strategy_zones:
 		if not sz.is_empty():
+			return true
+	return false
+
+
+func has_strategy_in_play_matching(filter: Callable) -> bool:
+	## "if you have a <Base> / a rank 1 strategy card in play": whether a
+	## card in one of the strategy zones matches `filter` (never called with
+	## an empty zone).
+	for sz in strategy_zones:
+		if not sz.is_empty() and filter.call(sz):
 			return true
 	return false
 
