@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Self-test of tests/sim/decklists.py, the one deck-name -> .deck file
+resolver of the sim tools (run_sim_diff.sh's coverage step via
+card_coverage.py, base_cache.py's key, decks_with_cards.sh).
+
+A sim names a deck the way the game looks one up
+(DecklistManager._find_decklist_path: the sanitized name, root first, then
+the alphabetically-first folder); a tool that resolves it differently reads
+another deck, or none, and judges coverage or caches a base run on the wrong
+contents. These cases pin the mapping against the GDScript source, the
+lookup order, and each caller's use of it.
+"""
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+sys.path.insert(0, os.path.join(REPO, "tests", "sim"))
+import base_cache  # noqa: E402
+import card_coverage  # noqa: E402
+import decklists  # noqa: E402
+
+FAILS = []
+
+
+def check(label, got, want):
+    if got != want:
+        FAILS.append("%s: got %r, want %r" % (label, got, want))
+
+
+def gd_sanitize_pairs():
+    """The (from, to) replace() pairs of DecklistManager.sanitize_filename."""
+    src = open(os.path.join(REPO, "scripts/cards/decklist_manager.gd"), encoding="utf-8").read()
+    m = re.search(r"static func sanitize_filename\(.*?\n(?=\S)", src, re.S)
+    if not m:
+        return None
+    pairs = re.findall(r'\.replace\("((?:\\.|[^"\\])*)", "((?:\\.|[^"\\])*)"\)', m.group(0))
+    unescape = lambda s: re.sub(r"\\(.)", r"\1", s)  # noqa: E731
+    return [(unescape(a), unescape(b)) for a, b in pairs]
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def main():
+    # The mapping is DecklistManager's, character for character.
+    pairs = gd_sanitize_pairs()
+    check("sanitize_filename parsed from decklist_manager.gd", bool(pairs), True)
+    if pairs:
+        check("sanitize table == GDScript replace() pairs", dict(pairs), decklists.SANITIZE)
+    check("':' -> '-'", decklists.sanitize_filename("Rush: X"), "Rush- X")
+    check("'\"' -> \"'\"", decklists.sanitize_filename('a"b'), "a'b")
+    check("'/' and '?' -> '_'", decklists.sanitize_filename("A/B?"), "A_B_")
+
+    with tempfile.TemporaryDirectory() as t:
+        t = os.path.realpath(t)
+        user = os.path.join(t, "user")
+        sim = os.path.join(t, "sim")
+        write(os.path.join(user, "Root.deck"), "4 EBP01-001\n")
+        write(os.path.join(user, "Iterations", "Rush- X.deck"), "3 TST90-002\n")
+        write(os.path.join(user, "Zeta", "Both.deck"), "1 EBP03-003\n")
+        write(os.path.join(user, "Alpha", "Both.deck"), "1 EBP03-004\n")
+        write(os.path.join(user, "Alpha", "Nested", "Deep.deck"), "1 EBP03-005\n")
+        write(os.path.join(user, "Dup.deck"), "1 EBP04-001\n")
+        write(os.path.join(user, "A", "Dup.deck"), "1 TST90-004\n")
+        write(os.path.join(sim, "OnlySim.deck"), "2 EBP05-001\n")
+        write(os.path.join(sim, "Root.deck"), "9 EBP09-009\n")
+        write(os.path.join(t, "repo", "tests", "sim", "decks", "cov_x.deck"), "1 EBP06-001\n")
+        repo = os.path.join(t, "repo")
+        dirs = [user, sim]
+
+        # Lookup order (DecklistManager._find_decklist_path).
+        r = lambda spec: decklists.resolve(spec, repo, dirs)  # noqa: E731
+        check("root deck", r("Root"), os.path.join(user, "Root.deck"))
+        check("sanitized name in a folder", r("Rush: X"), os.path.join(user, "Iterations", "Rush- X.deck"))
+        check("already-sanitized name", r("Rush- X"), os.path.join(user, "Iterations", "Rush- X.deck"))
+        check("alphabetically-first folder", r("Both"), os.path.join(user, "Alpha", "Both.deck"))
+        check("nested folder", r("Deep"), os.path.join(user, "Alpha", "Nested", "Deep.deck"))
+        check("root before a folder", r("Dup"), os.path.join(user, "Dup.deck"))
+        check("user dir before $SIM_DECKLIST_DIR", r("Root"), os.path.join(user, "Root.deck"))
+        check("$SIM_DECKLIST_DIR", r("OnlySim"), os.path.join(sim, "OnlySim.deck"))
+        check("missing name", r("Nope"), None)
+        check("@relative", r("@tests/sim/decks/cov_x.deck"), os.path.join(repo, "tests/sim/decks/cov_x.deck"))
+        check("@res://", r("@res://tests/sim/decks/cov_x.deck"), os.path.join(repo, "tests/sim/decks/cov_x.deck"))
+        check("@/abs", r("@" + os.path.join(sim, "Root.deck")), os.path.join(sim, "Root.deck"))
+        check("empty spec", r(""), None)
+
+        # Search dirs: Godot's user dir, then $SIM_DECKLIST_DIR (deduped).
+        env = {"HOME": t, "SIM_DECKLIST_DIR": sim, "XDG_DATA_HOME": os.path.join(t, "xdg")}
+        got = decklists.search_dirs(env)
+        check("search_dirs: user dir then $SIM_DECKLIST_DIR", got[1:], [sim])
+        check("search_dirs: user dir is Godot's", got[0].endswith(
+            os.path.join("app_userdata", decklists.APP_NAME, "decklists")), True)
+        env["SIM_DECKLIST_DIR"] = ""
+        check("search_dirs: empty $SIM_DECKLIST_DIR ignored", len(decklists.search_dirs(env)), 1)
+
+        # card_coverage: a named deck's card ids come from the file the game reads.
+        cov = lambda spec: card_coverage.deck_ids(spec, repo, dirs)  # noqa: E731
+        check("coverage: sanitized folder deck", cov("Rush: X"), {"TST90-002"})
+        check("coverage: @res:// deck", cov("@res://tests/sim/decks/cov_x.deck"), {"EBP06-001"})
+        check("coverage: no deck", cov(""), set())
+
+        # base_cache: every <sanitized>.deck in a dir, walk order, relpath=sha256.
+        def digest(path):
+            return hashlib.sha256(open(path, "rb").read()).hexdigest()
+        check("base_cache: folder deck digests", base_cache._named_deck_digests("Rush: X", user),
+              ["Iterations/Rush- X.deck=" + digest(os.path.join(user, "Iterations", "Rush- X.deck"))])
+        check("base_cache: every match, walk order", base_cache._named_deck_digests("Both", user),
+              ["Alpha/Both.deck=" + digest(os.path.join(user, "Alpha", "Both.deck")),
+               "Zeta/Both.deck=" + digest(os.path.join(user, "Zeta", "Both.deck"))])
+        check("base_cache: missing", base_cache._named_deck_digests("Nope", user), ["missing"])
+
+        # decks_with_cards.sh: a folder deck is listed under a name that resolves
+        # to it; a shadowed same-name deck under its @path.
+        env = dict(os.environ, HOME=os.path.join(t, "home"), XDG_DATA_HOME=os.path.join(t, "xdg"),
+                   SIM_DECKLIST_DIR=user)
+        out = subprocess.run([os.path.join(REPO, "tests/sim/decks_with_cards.sh"), "TST90-002", "TST90-004"],
+                             env=env, capture_output=True, text=True).stdout
+        names = [line.split(None, 2)[2] for line in out.splitlines() if not line.startswith("NOT IN")]
+        check("decks_with_cards: names resolve to the files", [decklists.resolve(n, REPO, [user]) for n in names],
+              [os.path.join(user, "Iterations", "Rush- X.deck"), os.path.join(user, "A", "Dup.deck")])
+
+    for line in FAILS:
+        print("sim decklists: " + line)
+    if FAILS:
+        print("sim decklists: FAILED (%d case(s); tests/sim/decklists.py)" % len(FAILS))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
