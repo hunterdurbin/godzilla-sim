@@ -10,8 +10,9 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: No official Q&A fixes when the 2-color condition is checked (Q425,
-##   Q431, Q437 and Q483 rule on other points). The engine checks it once, at
+## Rules: No official Q&A fixes when the 2-color condition is checked (Q383
+##   rules that playing via effects ignores the monster zone; Q425, Q431,
+##   Q437 and Q483 rule on other points). The engine checks it once, at
 ##   the moment this card is discarded (e.g. as an invasion cost) — it is NOT
 ##   re-checked after invasion movement/crush. Only the counter power X reads
 ##   the board continuously.

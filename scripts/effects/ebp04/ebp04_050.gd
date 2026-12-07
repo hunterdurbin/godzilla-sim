@@ -4,8 +4,7 @@ extends CardEffect
 ## ・Draw 1 card, then discard 1 card.
 ## ・Discard 1 card from your hand. If you do, reduce your opponent’s <Rage> by 1.
 ##
-## Q582 (2026/07/04) [EBP04-025 : Godzilla Ultima] [EBP04-026 : SpaceGodzilla]
-## [EBP04-050 : Battra(larva)] Q&A about cards
+## Q582 (2026/07/04) [EBP04-025 : Godzilla Ultima] [EBP04-026 : SpaceGodzilla] [EBP04-050 : Battra(larva)] Q&A about cards
 ## Q: Does 【When Invading】 also trigger from advancement during the End Phase or from card effects?
 ## A: No, the effect does not activate. An invasion will always result in advancing.
 ##
