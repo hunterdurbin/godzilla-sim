@@ -101,8 +101,9 @@ static func validate(declarations: Dictionary, overrides: Array) -> PackedString
 	## override; a value that isn't a non-empty list of dicts; an unknown key
 	## for the method; a key only automatic abilities declare (a condition
 	## keyword, once_per_turn) on a query virtual; more than one entry on a
-	## query virtual; a non-int "awakening" (the per-turn dict is gone, row
-	## 11); a value outside a key's closed set (TriggerEvent.KEY_VALUES).
+	## query virtual; a value of the wrong type for its key
+	## (TriggerEvent.KEY_TYPES: a bool, or an int for "awakening", "zone",
+	## "phase" and a trait; the per-turn "awakening" dict is gone, row 11); a value outside a key's closed set (TriggerEvent.KEY_VALUES).
 	## The registry runs it when it caches a script, and
 	## scripts/tools/check_ability_declarations.py over every effect script.
 	var errors := PackedStringArray()
@@ -138,12 +139,17 @@ static func _validate_method(method: String, abilities: Variant) -> PackedString
 				errors.append("%s: \"%s\" is for automatic abilities only" % [where, key])
 			elif not keys.has(key):
 				errors.append("%s: unknown key \"%s\"" % [where, key])
-			elif key == "awakening" and typeof(ability[key]) != TYPE_INT:
-				errors.append("%s: \"awakening\" takes an int, not %s" % [where, ability[key]])
+			elif TriggerEvent.KEY_TYPES.has(key) and typeof(ability[key]) != TriggerEvent.KEY_TYPES[key]:
+				errors.append("%s: \"%s\" takes %s, not %s" % [where, key,
+						_type_name(TriggerEvent.KEY_TYPES[key]), ability[key]])
 			elif TriggerEvent.KEY_VALUES.has(key) and not (TriggerEvent.KEY_VALUES[key] as Array).has(ability[key]):
 				errors.append("%s: \"%s\" is one of %s, not %s"
 						% [where, key, TriggerEvent.KEY_VALUES[key], ability[key]])
 	return errors
+
+
+static func _type_name(type: int) -> String:
+	return "a bool" if type == TYPE_BOOL else "an int"
 
 
 # --- Evaluation ---
@@ -208,7 +214,7 @@ func _key_passes(key: String, value: Variant, card: Dictionary, event: TriggerEv
 			return bool(value) == (event.actor_id != event.master_id)
 		"played_from_deck":
 			return bool(value) == event.played_from_deck
-		"played_trait", "subject_trait":
+		"subject_trait":
 			return CardUtils.has_trait(event.subject_card, int(value))
 		"card_type", "source_card_type":
 			return TriggerFilters.card_is_type(event.subject_card, str(value))
