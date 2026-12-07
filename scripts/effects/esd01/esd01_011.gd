@@ -18,7 +18,7 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "heals_deck"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.rage >= 2 and opponent.has_rage()
 
 

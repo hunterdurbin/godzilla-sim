@@ -14,7 +14,7 @@ func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	for card in owner.discard_pile:
 		if CardUtils.is_strategy(card) and card.get("is_base", false):
 			return true

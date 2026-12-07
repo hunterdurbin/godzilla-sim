@@ -27,7 +27,7 @@ func get_bot_max_advance_zone(_owner: PlayerState, _opponent: PlayerState) -> in
 	return 8
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.monster_zone == 3 and CardUtils.rank_at_least(owner.current_monster, 3)
 
 

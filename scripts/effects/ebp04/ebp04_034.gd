@@ -32,7 +32,7 @@ func can_play_as_monster(ctx: EffectContext) -> bool:
 	return CardUtils.has_trait(ctx.owner.current_monster, CardEnums.CardTrait.MONSTER_X)
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	return not opponent.get_battle_card_zone_indices().is_empty()
 
 

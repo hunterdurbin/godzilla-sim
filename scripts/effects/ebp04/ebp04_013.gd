@@ -20,7 +20,7 @@ func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "retreats_opponent"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	var monster_count: int = 0
 	for card in owner.discard_pile:
 		if CardUtils.is_monster(card):

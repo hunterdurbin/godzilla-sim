@@ -603,7 +603,7 @@ func _find_advancement_card_at_zone_6(player: PlayerState, opponent: PlayerState
 		if max_zone != -1 and max_zone < 7:
 			continue
 		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent):
+			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
 				continue
 		var reliability: int = effect.get_bot_advance_reliability(player, opponent)
 		if reliability > best_reliability:
@@ -636,7 +636,7 @@ func _find_advancement_card_at_zone_6(player: PlayerState, opponent: PlayerState
 		if max_zone != -1 and max_zone < 7:
 			continue
 		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent):
+			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
 				continue
 		var reliability: int = effect.get_bot_advance_reliability(player, opponent)
 		if reliability > best_reliability:
@@ -675,7 +675,7 @@ func _find_crush_z8_cards(player: PlayerState, opponent: PlayerState,
 		if "advances_opponent" not in effect.get_bot_tags():
 			continue
 		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent):
+			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
 				continue
 		found.append(hand_idx)
 		if found.size() >= zones_needed:
@@ -708,7 +708,7 @@ func _find_advance_to_zone_6_card(player: PlayerState, opponent: PlayerState,
 		if max_zone != -1 and max_zone < 6:
 			continue
 		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent):
+			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
 				continue
 		var reliability: int = effect.get_bot_advance_reliability(player, opponent)
 		if reliability > best_reliability:
@@ -739,7 +739,7 @@ func _find_zone_8_destroy_card(player: PlayerState, opponent: PlayerState,
 		if max_rank > 0 and z8_rank > max_rank:
 			continue
 		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent):
+			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
 				continue
 		return hand_idx
 
@@ -755,7 +755,7 @@ func _find_zone_8_destroy_card(player: PlayerState, opponent: PlayerState,
 		if max_rank > 0 and z8_rank > max_rank:
 			continue
 		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent):
+			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
 				continue
 		return hand_idx
 

@@ -15,7 +15,7 @@ func get_bot_tags() -> Array[String]:
 	return ["searches_deck", "plays_other_cards"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	if owner.count_strategies_in_play() > 1:
 		return false
 	if not owner.has_empty_strategy_zone():

@@ -16,7 +16,7 @@ func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	var mb_weapon_count: int = owner.count_battle_cards_matching(
 		func(c: Dictionary) -> bool:
 			return CardUtils.has_trait(c, CardEnums.CardTrait.WEAPON) and "MB" in c.get("name", ""))

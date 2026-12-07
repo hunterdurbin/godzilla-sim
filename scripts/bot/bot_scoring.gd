@@ -4,6 +4,15 @@ extends RefCounted
 ## Weak back-reference: BotPlayer owns this helper strongly, so a strong
 ## ref back would form an uncollectable RefCounted cycle.
 
+## The bot_can_fulfill_* hooks that take the bot's EffectHandler as a third
+## argument (CardEffect: hints that ask the engine, e.g. EBP05-062's Rage
+## floor); the rest take (owner, opponent).
+const _HANDLER_FULFILL_METHODS: Array[StringName] = [
+	&"bot_can_fulfill_on_enter",
+	&"bot_can_fulfill_on_when_invading",
+	&"bot_can_fulfill_on_phase_start",
+]
+
 var _bot_ref: WeakRef
 static var _destroy_count_re := RegEx.create_from_string("destroy (\\d+)")  # _destroy_count_in
 var _bot: BotPlayer:
@@ -43,7 +52,7 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 			if method == &"":
 				continue
 			var result: bool
-			if method == &"bot_can_fulfill_on_phase_start" or method == &"bot_can_fulfill_on_when_invading":
+			if method in _HANDLER_FULFILL_METHODS:
 				result = effect.call(method, player, opponent, _bot.effect_handler)
 			else:
 				result = effect.call(method, player, opponent)
