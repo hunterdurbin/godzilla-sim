@@ -273,8 +273,10 @@ func _best_battle_play_destroy_zones(valid_zones: Array[int], player: PlayerStat
 	sources.append_array(player.strategy_zones)
 	for z in range(8):
 		sources.append(player.get_zone_top_card(z))
+	# EffectModule.has_trigger, not the dispatcher's: a planning query must
+	# not note lose-abilities passives (GameEvents.passive_applied).
 	for src in sources:
-		if not src.is_empty() and handler.dispatcher.has_trigger(src, "on_battle_card_played"):
+		if not src.is_empty() and handler.queries.has_trigger(src, "on_battle_card_played"):
 			effects.append(handler.get_effect(src))
 	var best: Array[int] = []
 	if effects.is_empty():
