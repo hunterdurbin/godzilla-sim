@@ -202,12 +202,14 @@ every `--bots` matchup. A script whose diff is only in public bot hooks
 parameters (same body, no inline body) cannot move those counts, so it is
 **hint-only**: exercised when a pair's deck runs the card, UNEXERCISED when
 none does (`card_coverage.py`). A script whose every changed func is a
-public `bot_*` hook with an unchanged body and a header that only appended
-parameters which all have defaults (single- or multi-line) is **inert**: no
-caller can tell, so it is exercised whether or not a deck runs it (#95). A
-body change, a removed, renamed or reordered parameter, a new parameter
-without a default, or the same edit on a `get_bot_*` / non-hook func keeps
-it hint-only. A `_bot_*` helper, a new helper, a changed default value or a
+public `bot_*` hook with an unchanged body and a header (single- or
+multi-line) that only appended parameters which all have a literal default
+(`null`, a number, a string, `true`/`false`, `[]`, `{}`) and a name the body
+never mentions is **inert**: no caller can tell, so it is exercised whether
+or not a deck runs it (#95; `test_effect_smoke` still loads every script).
+A body change, a removed, renamed or reordered parameter, a new parameter
+without a literal default, or the same edit on a `get_bot_*` / non-hook func
+keeps it hint-only. A `_bot_*` helper, a new helper, a changed default value or a
 comment inside an effect func is an effect change.
 
 A passive counts where the engine **acts** on it and it changes the

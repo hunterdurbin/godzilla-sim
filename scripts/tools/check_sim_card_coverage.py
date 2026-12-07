@@ -38,7 +38,6 @@ func is_x() -> bool: return true
 """
 
 CASES = [
-    ("unchanged", BASE, "hint"),
     ("bot_ hook body", BASE.replace("\treturn true\n", "\treturn false\n", 1), "hint"),
     ("get_bot_ hook body", BASE.replace('["boosts_cp"]', '["boosts_threat"]'), "hint"),
     ("new bot_ hook", BASE + "\nfunc bot_wants_invasion(owner) -> bool:\n\treturn true\n", "hint"),
@@ -69,25 +68,44 @@ CASES = [
     ("bot_ inert + effect body", BASE.replace("opponent) -> bool:", "opponent, _h = null) -> bool:").replace("handler.destroy(owner)", "handler.destroy(opponent)"), "effect"),
     ("multi-line bot_ hook gained defaulted param", BASE.replace("\t\topponent,\n)", "\t\topponent,\n\t\t_h = null,\n)"), "inert"),
     ("multi-line bot_ hook gained param, no default", BASE.replace("\t\topponent,\n)", "\t\topponent,\n\t\t_h,\n)"), "hint"),
+    ("bot_ hook gained side-effecting default", BASE.replace("opponent) -> bool:", "opponent, _h = owner.discard_hand()) -> bool:"), "hint"),
+    ("bot_ hook gained constant-name default", BASE.replace("opponent) -> bool:", "opponent, _h = LIMIT) -> bool:"), "hint"),
+    ("multi-line bot_ hook gained param, '=' only in a comment", BASE.replace("\t\topponent,\n)", "\t\topponent,\n\t\t_h  # = null later\n)"), "hint"),
+    ("multi-line bot_ hook gained defaulted param + comment", BASE.replace("\t\topponent,\n)", "\t\topponent,  # who\n\t\t_h = null,  # (a, b)\n)"), "inert"),
     ("multi-line bot_ hook gained defaulted param + body", BASE.replace("\t\topponent,\n) -> int:\n\treturn 1", "\t\topponent,\n\t\t_h = null,\n) -> int:\n\treturn 2"), "hint"),
+]
+
+# Cases on their own base: (label, base, head, want).
+SHADOW = BASE.replace("extends CardEffect\n", "extends CardEffect\n\nvar flag = 1\n").replace(
+    "\treturn true\n", "\treturn flag == 1\n", 1)
+MULTI_EFFECT = BASE.replace("func on_enter(owner, opponent, handler = null) -> void:",
+                            "func on_enter(\n\t\towner,\n\t\topponent,\n) -> void:")
+BASED_CASES = [
+    ("unchanged", BASE, BASE, "hint"),
+    ("bot_ hook gained param its body reads (shadows a member)", SHADOW,
+     SHADOW.replace("opponent) -> bool:\n\treturn flag", "opponent, flag = null) -> bool:\n\treturn flag"), "hint"),
+    ("multi-line effect func gained trailing param", MULTI_EFFECT,
+     MULTI_EFFECT.replace("\t\topponent,\n) -> void:", "\t\topponent,\n\t\textra = 0,\n) -> void:"), "hint"),
 ]
 
 
 def main():
     failed = 0
-    for label, head, want in CASES:
-        if head is not None and head == BASE and label != "unchanged":
-            print("sim card coverage: case %r does not edit BASE" % label)
-            failed += 1
-            continue
-        got = change_kind(None, BASE) if head is None else change_kind(BASE, head)
+    cases = [(label, BASE, head, want) for label, head, want in CASES] + BASED_CASES
+    for label, base, head, want in cases:
+        if head == base:
+            if label != "unchanged":
+                print("sim card coverage: case %r does not edit its base" % label)
+                failed += 1
+                continue
+        got = change_kind(None, base) if head is None else change_kind(base, head)
         if got != want:
             print("sim card coverage: %s -> %s, want %s" % (label, got, want))
             failed += 1
     if failed:
         print("sim card coverage: FAILED (%d case(s); tests/sim/card_coverage.py change_kind)" % failed)
         return 1
-    print("sim card coverage: OK (%d cases)" % len(CASES))
+    print("sim card coverage: OK (%d cases)" % len(cases))
     return 0
 
 
