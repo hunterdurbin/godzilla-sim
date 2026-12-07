@@ -212,8 +212,9 @@ Related pieces elsewhere:
 
 A/south = confirm (and, on a hovered hand card, PLAYS it by its type —
 monster/battle/strategy) · B/east = cancel · Y/north = inspect/zoom ·
-X/west = primary phase button · **LB = focus game log/chat** (dpad scrolls,
-A enters the chat field, LB/B returns the cursor where it was) · **RB =
+X/west = primary phase button · **LB = focus game log/chat** (lands on the newest
+row; dpad up/down steps rows, left/right a row's card chips, the focused
+chip shows in the card preview; A enters the chat field, LB/B returns the cursor where it was) · **RB =
 focus turn tracker** (dpad walks the labels, A toggles that auto setting,
 RB/B returns) — both bumpers work DURING prompts (movement stays inside the
 bumper region until return; any prompt jail is restored after) and slide the matching tray open

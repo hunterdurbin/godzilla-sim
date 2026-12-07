@@ -134,7 +134,7 @@ func _build_bug_report_body() -> String:
 
 func _on_export_log_pressed() -> void:
 	SfxManager.play("ui_click")
-	var path := GameLogExport.export_log(_board._log_tokens)
+	var path := GameLogExport.export_log(_board._log_tokens, _board.log_view.viewer_seat)
 	if path.is_empty():
 		_board._log_chat.append_remote_entry("STR_LOG_EXPORT_FAILED")
 		return

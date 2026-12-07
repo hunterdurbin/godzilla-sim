@@ -2,7 +2,8 @@ class_name LogChat
 extends Node
 
 ## Game log + chat concern for the game board. Owns the log token list, the
-## broadcast buffer, rendering into the LogPanel, and chat dispatch/receive.
+## broadcast buffer, feeding the LogPanel's GameLogView (one row per entry,
+## hunterdurbin/godzilla-sim-issue-tracker#125), and chat dispatch/receive.
 ##
 ## Binds to TurnManager/EffectHandler log_message on
 ## GameSession.session_started (fires on initial start and every rematch;
@@ -15,10 +16,10 @@ var _board: Node
 var _session: GameSession
 
 ## Log entries are Dictionaries (tokens rendered by GameLog.render) or
-## Strings (legacy/system messages that render as-is).
+## Strings (legacy/system messages, translated by the board).
 var log_tokens: Array = []
 
-var _log_output: RichTextLabel
+var _log_view: GameLogView
 var _chat_input: LineEdit
 var _chat_char_count: Label
 
@@ -41,7 +42,7 @@ func _ready() -> void:
 		return
 	_session = session_node
 	_session.session_started.connect(_bind_session)
-	_log_output = _board.get_node_or_null("LogPanel/LogVBox/LogOutput")
+	_log_view = _board.get_node_or_null("LogPanel/LogVBox/LogView")
 	_chat_input = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/ChatInput")
 	_chat_char_count = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/CharCount")
 	if _chat_input:
@@ -94,15 +95,16 @@ func set_cursor_hover(on: bool) -> void:
 		_tween_log_alpha(1.0 if on else 0.5)
 
 
-## Scroll the log text by `lines` (negative = up). Drives the RichTextLabel's
-## own scrollbar so it clamps and follows content exactly like the wheel.
+## Scroll the log by `lines` (negative = up). Drives the view's own
+## scrollbar so it clamps exactly like the wheel; scrolling up unpins it.
 func scroll_log(lines: int) -> void:
-	if _log_output == null:
-		return
-	var font := _log_output.get_theme_font("normal_font")
-	var font_size := _log_output.get_theme_font_size("normal_font_size")
-	var line_height: float = font.get_height(font_size) if font else 20.0
-	_log_output.get_v_scroll_bar().value += lines * line_height
+	if _log_view:
+		_log_view.scroll_by(lines * _log_view.line_height())
+
+
+## The log panel's view (pad focus: GamepadBoardNav steps its rows).
+func log_view() -> GameLogView:
+	return _log_view
 
 
 ## Put the caret in the chat entry — the desktop LineEdit (the one sanctioned
@@ -147,7 +149,7 @@ func _connect_once(sig: Signal, callback: Callable) -> void:
 ## ESD03-008's announced pick still reaches the client).
 func append_message(token: Dictionary) -> void:
 	log_tokens.append(token)
-	_render_to_output(GameLog.render(token))
+	_show(token)
 	if _board.is_multiplayer_game and NetworkManager.is_host():
 		_board._sync.queue_log_token(token)
 
@@ -156,25 +158,18 @@ func append_message(token: Dictionary) -> void:
 ## rendering, but never re-buffered for broadcast.
 func append_remote_entry(entry) -> void:
 	log_tokens.append(entry)
-	_render_to_output(render_entry(entry))
-
-
-func render_entry(entry) -> String:
-	if typeof(entry) == TYPE_DICTIONARY:
-		return GameLog.render(entry)
-	return _board._resolve_translated_text(str(entry))
+	_show(entry)
 
 
 func clear() -> void:
 	log_tokens.clear()
-	if _log_output:
-		_log_output.clear()
+	if _log_view:
+		_log_view.clear()
 
 
-func _render_to_output(rendered: String) -> void:
-	if _log_output:
-		_log_output.append_text(rendered + "\n")
-		_log_output.scroll_to_line(_log_output.get_line_count() - 1)
+func _show(entry: Variant) -> void:
+	if _log_view:
+		_log_view.append(entry)
 
 
 # --- Chat ---
@@ -200,7 +195,7 @@ func dispatch_chat(text: String) -> void:
 	var filtered := ChatFilter.filter(trimmed)
 	var token := {"type": "chat", "sender_id": _board.local_player_id, "text": filtered}
 	log_tokens.append(token)
-	_render_to_output(GameLog.render(token))
+	_show(token)
 	if _board.is_multiplayer_game:
 		RpcLogger.log_send("receive_chat", 4 + filtered.length())
 		_board._sync._rpc_receive_chat.rpc(_board.local_player_id, filtered)
@@ -211,7 +206,7 @@ func dispatch_chat(text: String) -> void:
 ## Host -> Client: log message (legacy raw-string path; kept for compatibility)
 func receive_log(text: String) -> void:
 	log_tokens.append(text)
-	_render_to_output(text)
+	_show(text)
 
 
 ## Any peer -> Any peer: chat message
@@ -221,5 +216,5 @@ func receive_chat(sender_player_id: int, text: String) -> void:
 	var filtered := ChatFilter.filter(text)
 	var token := {"type": "chat", "sender_id": sender_player_id, "text": filtered}
 	log_tokens.append(token)
-	_render_to_output(GameLog.render(token))
+	_show(token)
 	_board._notify_mobile_log_chat()

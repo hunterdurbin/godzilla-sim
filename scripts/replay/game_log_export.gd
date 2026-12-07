@@ -3,7 +3,9 @@ extends RefCounted
 
 ## Exports the in-game log to plain-text files under user://game_logs/.
 ## Entries are GameLog token Dictionaries or raw Strings (same shape as
-## LogChat.log_tokens); rendering matches BugReport.build_body.
+## LogChat.log_tokens), laid out by GameLog.render_plain_lines like the game
+## log view (2 spaces per depth, banners, `⤷ from` captions) — the same path
+## as BugReport.build_body.
 
 const LOG_DIR := "user://game_logs/"
 
@@ -12,19 +14,14 @@ static func get_log_base_dir() -> String:
 	return ProjectSettings.globalize_path(LOG_DIR)
 
 
-## Renders every log entry to plain text and writes a timestamped file.
-## Returns the saved path, or "" on failure.
-static func export_log(log_tokens: Array) -> String:
+## Renders every log entry to plain text and writes a timestamped file;
+## `viewer_seat` reads "You". Returns the saved path, or "" on failure.
+static func export_log(log_tokens: Array, viewer_seat: int = GameLog.NO_VIEWER) -> String:
 	var err := DirAccess.make_dir_recursive_absolute(LOG_DIR)
 	if err != OK and err != ERR_ALREADY_EXISTS:
 		push_error("GameLogExport: failed to create log dir (%s)" % err)
 		return ""
-	var lines: Array[String] = []
-	for entry in log_tokens:
-		if typeof(entry) == TYPE_DICTIONARY:
-			lines.append(GameLog.render_plain(entry))
-		else:
-			lines.append(GameLog.to_plain_text(str(entry)))
+	var lines := GameLog.render_plain_lines(log_tokens, viewer_seat)
 	var path := _unique_path()
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:

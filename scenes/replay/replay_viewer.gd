@@ -6,6 +6,8 @@ extends Control
 
 var _replay: ReplayData
 var _snapshot_index: int = 0
+## Snapshots whose log lines the log view already shows (0.._log_snapshot_end-1).
+var _log_snapshot_end: int = 0
 var _auto_playing: bool = false
 var _auto_timer: float = 0.0
 
@@ -29,7 +31,7 @@ var _player_states: Array = []  # Array of PlayerState
 @onready var exit_button: Button = $VBoxContainer/TopBar/ExitButton
 @onready var board_column: VBoxContainer = $VBoxContainer/Content/BoardColumn
 @onready var log_panel: PanelContainer = $VBoxContainer/Content/RightPanel/LogPanel
-@onready var log_output: RichTextLabel = $VBoxContainer/Content/RightPanel/LogPanel/LogVBox/LogOutput
+@onready var log_view: GameLogView = $VBoxContainer/Content/RightPanel/LogPanel/LogVBox/LogView
 @onready var prev_turn_button: Button = $VBoxContainer/Controls/PrevTurnButton
 @onready var prev_button: Button = $VBoxContainer/Controls/PrevButton
 @onready var play_pause_button: Button = $VBoxContainer/Controls/PlayPauseButton
@@ -119,10 +121,10 @@ func _ready() -> void:
 	_connect_board_signals(player1_board)
 	_connect_board_signals(player2_board)
 
-	# Log hover previews
-	log_output.meta_underlined = false
-	log_output.meta_hover_started.connect(_on_log_meta_hover_started)
-	log_output.meta_hover_ended.connect(_on_log_meta_hover_ended)
+	# Log chip hover previews; a replay names both players (no "You").
+	log_view.viewer_seat = GameLog.NO_VIEWER
+	log_view.card_hovered.connect(_on_log_card_hovered)
+	log_view.card_unhovered.connect(_hide_card_preview)
 
 	# Build overlay UIs
 	_build_preview_container()
@@ -234,15 +236,18 @@ func _render_snapshot(index: int) -> void:
 		p1_hand_title.add_theme_color_override("font_color", active_color if current_pid == 0 else inactive_color)
 		p2_hand_title.add_theme_color_override("font_color", active_color if current_pid == 1 else inactive_color)
 
-	# Display accumulated log lines up to (and including) this snapshot
-	log_output.clear()
-	for i in range(index + 1):
-		var log_lines: Array = _replay.snapshots[i].get("log_lines", [])
-		for line in log_lines:
-			if typeof(line) == TYPE_DICTIONARY:
-				log_output.append_text(GameLog.render(line) + "\n")
-			else:
-				log_output.append_text(str(line) + "\n")
+	# Display accumulated log lines up to (and including) this snapshot:
+	# stepping forward appends the new snapshots' lines (the log is
+	# append-only); stepping back rebuilds.
+	var from_snapshot := _log_snapshot_end
+	if index + 1 < _log_snapshot_end:
+		log_view.clear()
+		from_snapshot = 0
+	var lines: Array = []
+	for i in range(from_snapshot, index + 1):
+		lines.append_array(_replay.snapshots[i].get("log_lines", []))
+	log_view.append_all(lines)
+	_log_snapshot_end = index + 1
 
 	# Update button states
 	prev_button.disabled = index <= 0
@@ -739,15 +744,10 @@ func _on_monster_deck_clicked(pid: int) -> void:
 
 # --- Log hover ---
 
-func _on_log_meta_hover_started(meta: Variant) -> void:
-	var card_id: String = str(meta)
+func _on_log_card_hovered(card_id: String) -> void:
 	var data: Dictionary = CardData.get_card_by_id(card_id)
 	if not data.is_empty():
 		_show_card_preview(data)
-
-
-func _on_log_meta_hover_ended(_meta: Variant) -> void:
-	_hide_card_preview()
 
 
 # --- Input handling (Escape dismissal) ---

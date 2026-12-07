@@ -12,7 +12,7 @@ extends Node
 ##     (never a selection), and prompt teardown re-homes the cursor;
 ##   - free browse walks the map (board rows, hand, action-panel buttons,
 ##     log panel, tracker labels) with NO control ever holding real focus;
-##   - bumpers: LB focuses the log (dpad scrolls), RB the tracker (A toggles
+##   - bumpers: LB focuses the log (dpad steps its rows), RB the tracker (A toggles
 ##     a setting), same bumper / B returns the cursor — including during
 ##     prompts, where movement stays inside the bumper region until return;
 ##   - sorted hand keeps the same card under the cursor; post-play return
@@ -227,12 +227,13 @@ func _ready() -> void:
 	# restricted to the bumper region, B returns to the prompt element ---
 	await _tap(&"pad_focus_log")
 	assert(nav._element == "log_panel", "LB did not focus the log panel: %s" % nav._element)
-	var log_out: RichTextLabel = board.log_output
-	var scroll_before: float = log_out.get_v_scroll_bar().value
+	var log_view: GameLogView = board.log_view
+	assert(log_view.has_pad_focus(), "LB did not focus the newest log row")
+	var focused_before: Control = log_view.pad_focus_control()
 	await _tap(&"pad_nav_up")
 	assert(nav._element == "log_panel", "dpad left the log during a prompt")
-	assert(log_out.get_v_scroll_bar().value <= scroll_before,
-		"dpad up did not scroll the log upward")
+	assert(log_view.focus_stop_count() < 2 or log_view.pad_focus_control() != focused_before,
+		"dpad up did not move the log row focus")
 	await _tap(&"pad_nav_right")
 	assert(nav._element == "log_panel", "bumper focus let the cursor onto the board")
 	await _press_b()

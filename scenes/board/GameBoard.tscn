@@ -40,6 +40,7 @@
 [ext_resource type="Script" path="res://scenes/board/modules/nav_debug_overlay.gd" id="m_navdebugoverlay"]
 [ext_resource type="PackedScene" path="res://scenes/board/overlays/BoardEditorOverlay.tscn" id="beo_scene"]
 [ext_resource type="Script" uid="uid://cj13yxiiuclr8" path="res://scenes/board/modules/system_menu_controller.gd" id="m_systemmenucontroller"]
+[ext_resource type="PackedScene" path="res://scenes/board/hud/GameLogView.tscn" id="glv_scene"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_prompt"]
 content_margin_left = 12.0
@@ -731,13 +732,10 @@ offset_right = 50.0
 [node name="LogVBox" type="VBoxContainer" parent="LogPanel" unique_id=503237084]
 layout_mode = 2
 
-[node name="LogOutput" type="RichTextLabel" parent="LogPanel/LogVBox" unique_id=1596132669]
+[node name="LogView" parent="LogPanel/LogVBox" unique_id=1596132669 instance=ExtResource("glv_scene")]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_font_sizes/normal_font_size = 11
-theme_override_font_sizes/bold_font_size = 11
-text = "STR_GB_GAME_LOG"
-scroll_following = true
+font_size = 11
 
 [node name="ChatRow" type="HBoxContainer" parent="LogPanel/LogVBox" unique_id=1715491337]
 layout_mode = 2
