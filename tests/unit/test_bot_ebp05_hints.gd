@@ -313,8 +313,8 @@ func _revenge_hint(opponent_opts: Dictionary) -> bool:
 
 func test_060_revenge_hint_ignores_the_opponent_turn_floor() -> void:
 	# Deliberate (hunterdurbin/godzilla-sim-issue-tracker#92): the floor and
-	# prevention are <Opponent's Turn>, off on the turn -060 is usually
-	# destroyed, so its <Revenge> hint reads the printed Rage.
+	# prevention are <Opponent's Turn>, and -060's <Revenge> resolves on
+	# either turn (Q449), so its hint reads the printed Rage.
 	assert_bool(_revenge_hint(_floor_opp(3))).is_true()
 	assert_bool(_revenge_hint(_guard_opp())).is_true()
 
