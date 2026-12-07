@@ -109,7 +109,8 @@ func _condition_keywords_pass(card_data: Dictionary, method_name: String, master
 	## module that applies a view (EffectQueries.in_counter_view) asks
 	## has_trigger of continuous-ability virtuals only. Only the per-turn
 	## "awakening" (EBP03-002) reads the turn
-	## (test_condition_keywords_are_declared_on_automatic_abilities_only).
+	## (check_card_condition_keyword_gate.py keeps the keywords on automatic
+	## abilities; hunterdurbin/godzilla-sim-issue-tracker#96).
 	var filter := registry.get_trigger_filter(card_data, method_name)
 	if not TriggerFilters.has_condition_keyword(filter):
 		return true

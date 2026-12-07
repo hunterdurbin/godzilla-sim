@@ -141,14 +141,11 @@ func test_ebp03_002_own_turn_below_awakening8_is_silent() -> void:
 	assert_int(state.players[0].rage).is_equal(0)
 
 
-# The bot hint answers for the counter phase of the turn it is asked in: the
-# <Awakening8> ability on the owner's turn, the <Awakening4> one on the
-# opponent's (hunterdurbin/godzilla-sim-issue-tracker#96). Without the
-# handler it cannot tell the turn and answers for either ability.
-func test_ebp03_002_bot_hint_follows_the_turn_awakening(turn_player: int, zone: int, with_handler: bool,
-		fulfils: bool, _test_parameters := [
-			[0, 4, true, false], [0, 8, true, true], [1, 4, true, true], [1, 3, true, false],
-			[0, 4, false, true], [0, 3, false, false]]) -> void:
+# The bot hint answers for either ability, whoever's turn it is: the card
+# stays in play, so the opponent's counter phase, where <Awakening4> is
+# enough, is at most a turn away (hunterdurbin/godzilla-sim-issue-tracker#96).
+func test_ebp03_002_bot_hint_answers_for_either_ability(turn_player: int, zone: int, fulfils: bool,
+		_test_parameters := [[0, 4, true], [0, 8, true], [1, 4, true], [0, 3, false], [1, 3, false]]) -> void:
 	var state := States.make_state({
 		"current_player_id": turn_player,
 		"p0": {"current_monster": Real.instance("EBP03-002"), "monster_zone": zone,
@@ -157,8 +154,7 @@ func test_ebp03_002_bot_hint_follows_the_turn_awakening(turn_player: int, zone: 
 	var handler: EffectHandler = States.make_session(state)["effect_handler"]
 	var effect := handler.get_effect(state.players[0].current_monster)
 
-	assert_bool(effect.bot_can_fulfill_on_phase_start(state.players[0], state.players[1],
-			handler if with_handler else null)).is_equal(fulfils)
+	assert_bool(effect.bot_can_fulfill_on_phase_start(state.players[0], state.players[1], handler)).is_equal(fulfils)
 
 
 func test_ebp03_002_bot_hint_needs_a_rank_5_battle_card() -> void:

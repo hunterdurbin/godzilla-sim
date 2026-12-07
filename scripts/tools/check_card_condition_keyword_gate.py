@@ -30,7 +30,13 @@ Reads every card in scripts/cards/sets/card_set_*.gd and flags, per keyword:
   - a per-card script declaring the keyword that no card with such an
     automatic ability uses;
   - for <Awakening>, a script whose declared thresholds differ from the N of
-    its card's automatic <Awakening N> abilities.
+    its card's automatic <Awakening N> abilities;
+  - a TRIGGER_FILTERS entry declaring a keyword on a method that is not an
+    automatic ability's. EffectModule._condition_keywords_pass reads the
+    live turn, which only the per-turn "awakening" value uses; the one module
+    that evaluates in a counter view (EffectQueries.in_counter_view) asks
+    has_trigger of continuous-ability virtuals only, so a keyword there
+    would be read in the wrong turn (hunterdurbin/godzilla-sim-issue-tracker#96).
 Continuous abilities (modifiers, play-rank reductions, bot hooks) keep
 reading `ctx.is_dominate()` / `is_awakening(N)` in their own virtuals and are
 not flagged. Not covered: a helper called from an `on_*` method reading the
@@ -74,6 +80,23 @@ DOMINATE = Keyword("dominate", r"<Dominate>", "is_dominate", '"dominate": true')
 AWAKENING = Keyword("awakening", r"<Awakening ?(\d+)>", "is_awakening", '"awakening": N', scoped=True)
 KEYWORDS = (DOMINATE, AWAKENING)
 AWAKENING_DECLARED_RE = re.compile(r'"awakening"\s*:\s*(\{[^}]*\}|\d+)')
+FILTER_ENTRY_RE = re.compile(r'^\s*"(\w+)"\s*:\s*\{(.*)\}\s*,?\s*$')
+
+
+def misplaced_declarations(path, lines):
+    """TRIGGER_FILTERS entries declaring a condition keyword on a method that
+    is not an automatic ability's."""
+    in_filters = False
+    for i, line in enumerate(lines, 1):
+        if line.startswith("const TRIGGER_FILTERS"):
+            in_filters = True
+            continue
+        if in_filters and line.startswith("}"):
+            in_filters = False
+        m = FILTER_ENTRY_RE.match(line) if in_filters else None
+        if m and any(kw.declares_re.search(m.group(2)) for kw in KEYWORDS) \
+                and not AUTOMATIC_FUNC_RE.match(m.group(1)):
+            yield "%s:%d  %s" % (path, i, line.strip())
 
 
 def resolution_checks(keyword, path, lines):
@@ -197,6 +220,18 @@ def self_test():
                           {"s/a.gd": {6}, "s/b.gd": {6}})
     if len(got) != 2 or "B-3" not in got[0] or "s/b.gd" not in got[1]:
         bad.append("gate_violations awakening: %r" % got)
+    filters = ["const TRIGGER_FILTERS = {",
+               '\t"on_phase_start": {"phase": 3, "awakening": {"own_turn": 8, "opponent_turn": 4}},',
+               '\t"get_counter_power_modifier": {"dominate": true},',
+               '\t"can_monster_advance": {"own_turn": true},',
+               '\t"can_play_from_discard_on_monster_played": {"awakening": 4},',
+               "}",
+               'const OTHER = {',
+               '\t"get_x": {"dominate": true},',
+               "}"]
+    got = list(misplaced_declarations(p, filters))
+    if len(got) != 1 or "get_counter_power_modifier" not in got[0]:
+        bad.append("misplaced_declarations: %r" % got)
     for b in bad:
         print("SELF-TEST mismatch: %s" % (b,))
     return not bad
@@ -211,6 +246,9 @@ def main():
             cards.extend(cards_in(fh.read()))
     scripts = {path.replace(os.sep, "/"): read_lines(path) for path in card_scripts()}
     found = []
+    for path, lines in scripts.items():
+        found.extend("condition keyword on a method that is not an automatic ability's  %s" % v
+                     for v in misplaced_declarations(path, lines))
     counts = []
     for keyword in KEYWORDS:
         gated = {script for _, script, desc in cards
