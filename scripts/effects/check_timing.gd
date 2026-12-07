@@ -494,11 +494,12 @@ func _choose_entry(player_id: int, pool: Array) -> StandbyEntry:
 
 
 func _entry_label(entry: StandbyEntry, label: String, pool: Array) -> String:
-	## `label` plus an ability marker when `pool` holds another entry of the
-	## same card instance (a card with several printed abilities triggering
-	## at once), so the player can tell them apart.
+	## `label` plus an ability marker when `pool` holds an entry of the same
+	## card instance for a DIFFERENT printed ability (a card with several
+	## abilities triggering at once), so the player can tell them apart.
+	## Copies of one ability (Q381) get none: the marker would not help.
 	for other: StandbyEntry in pool:
-		if other != entry and other.card.get("id", "") == entry.card.get("id", "") \
+		if other.ability != entry.ability and other.card.get("id", "") == entry.card.get("id", "") \
 				and other.player_id == entry.player_id:
 			return tr("STR_EFF_ABILITY_LABEL_FMT") % [label, entry.ability + 1]
 	return label

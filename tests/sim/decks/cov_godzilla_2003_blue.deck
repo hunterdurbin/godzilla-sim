@@ -1,0 +1,31 @@
+# Coverage deck (hunterdurbin/godzilla-sim-issue-tracker#121): Godzilla(2002/
+# 2003) blue discard line. EBP03-015/016/017, EPR-020 and EBP04-015 react to
+# discarding a battle card from hand (invasion icons, EBP03-017 Enter) by
+# cutting the opponent's Rage; -016/-017 and EPR-020 also rise at 0 Rage.
+# EBP01-052 Megaguirus (Awakening4, 5 monster cards in discard — the monsters
+# in the main deck feed it), EBP04-049 Ebirah(2004) with EBP01-060 as its
+# rank 8 battle card, EBP01-059 Fire Rodan (played when the opponent's effect
+# discards it — pair with cov_red_rage_1969, Space Beam).
+# Opponent: any deck that lets the monster advance and makes it discard.
+[monster deck]
+1 EBP03-014
+1 EBP03-015
+1 EBP03-016
+1 EBP03-017
+
+[main deck]
+2 EPR-020
+2 EBP03-016
+3 EBP01-052
+3 EBP04-049
+4 EBP04-015
+3 EBP03-017
+3 EBP03-015
+4 EBP01-059
+4 EBP01-060
+4 EBP01-053
+4 EBP01-054
+4 EBP01-055
+4 EBP01-058
+3 EBP01-049
+3 EBP01-050

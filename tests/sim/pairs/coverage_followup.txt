@@ -1,0 +1,13 @@
+# Coverage decks for converted cards no deck played
+# (hunterdurbin/godzilla-sim-issue-tracker#121). cov_red_rage_1969's Space
+# Beam makes cov_godzilla_2003_blue discard (EBP01-059 Fire Rodan);
+# cov_biollante_discard_return returns cards from discard (EBP04-073 Gaira);
+# the cov_green_gigan mirror is what reaches Gaira: EBP04-085 Golden Demise
+# returns itself from discard on the opponent's turn while Gaira sits in zone 1.
+@tests/sim/decks/cov_ebp04_050.deck|@tests/sim/decks/esd01_starter.deck
+@tests/sim/decks/cov_red_rage_1969.deck|@tests/sim/decks/cov_godzilla_2003_blue.deck
+@tests/sim/decks/cov_godzilla_2003_blue.deck|@tests/sim/decks/cov_red_rage_1969.deck
+@tests/sim/decks/cov_green_gigan.deck|@tests/sim/decks/cov_biollante_discard_return.deck
+@tests/sim/decks/cov_green_gigan.deck|@tests/sim/decks/esd01_starter.deck
+@tests/sim/decks/cov_red_rage_1969.deck|@tests/sim/decks/cov_green_gigan.deck
+@tests/sim/decks/cov_green_gigan.deck|@tests/sim/decks/cov_green_gigan.deck

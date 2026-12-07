@@ -16,7 +16,8 @@ parts:
    and runs TriggerGate.validate over its declarations, the check the
    registry makes when it caches a script (unknown keys, a method the script
    doesn't override, keywords or once_per_turn on a query virtual, more
-   than one entry on a query virtual, a non-int "awakening", a value outside
+   than one entry on a query virtual, a value of the wrong type
+   (TriggerEvent.KEY_TYPES), a value outside
    TriggerEvent.KEY_VALUES). Any error, or a SCRIPT ERROR, fails.
    Without one, part 3 is skipped: CI's mechanical-checks job has no
    Godot and runs parts 1-2; its Unit Tests job runs the whole check with

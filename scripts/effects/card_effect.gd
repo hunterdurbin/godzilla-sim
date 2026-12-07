@@ -53,11 +53,10 @@ extends RefCounted
 ##                the discarded card's type.
 ##   "played_from_deck": bool — on_battle_card_played; whether the played card
 ##                came from the deck.
-##   "played_trait": CardEnums.CardTrait — on_battle_card_played; the played
-##                card has the trait (EBP05-024 "each time you play a battle
-##                card with <《Godzilla》>").
-##   "subject_trait": CardEnums.CardTrait — on_hand_card_discarded; the
-##                discarded card has the trait (EBP05-059 "a battle card with
+##   "subject_trait": CardEnums.CardTrait — on_battle_card_played,
+##                on_hand_card_discarded; the played / discarded card has the
+##                trait (EBP05-024 "each time you play a battle card with
+##                <《Godzilla》>"; EBP05-059 "a battle card with
 ##                <《Destoroyah》> is discarded").
 ##   "invaded_by_opponent": bool — on_invasion_observed; whose monster
 ##                invaded (true = the master's opponent's; false = the
@@ -137,15 +136,6 @@ func on_discard_from_hand(_ctx: EffectContext) -> void:
 	pass
 
 
-func discard_from_hand_condition(_ctx: EffectContext) -> bool:
-	## Trigger-time gate for on_discard_from_hand, evaluated at the MOMENT the
-	## card is discarded — before invasion movement/crush mutate the board —
-	## and never re-checked when the deferred entry resolves.
-	## MUST stay synchronous (no await): both dispatcher paths call it inline.
-	## The card is already in the discard pile when this runs.
-	return true
-
-
 func on_burst_discard(_ctx: EffectContext) -> void:
 	## Called when this card is discarded by the Burst mechanic at end of turn.
 	## The card is already in the discard pile when this triggers.
@@ -201,6 +191,10 @@ func ability_applies(_ctx: EffectContext, _event: TriggerEvent, _ability: int) -
 	## (ADR 0004). Only override when the arming event is completed and cannot
 	## occur during the current batch; see scripts/effects/README.md
 	## "Conditional triggers". MUST stay synchronous.
+	## The one other use: a condition a ruling fixes AT the trigger moment,
+	## never re-checked at resolution (EBP03-067: the 2-color check when the
+	## card is discarded, before invasion movement/crush; branch on
+	## `_event.method`). The card is already in the discard pile then.
 	## Direct-called by the gate on every ability it matches, so it is
 	## intentionally absent from generate_trigger_map.sh METHODS (like
 	## serialize_state).

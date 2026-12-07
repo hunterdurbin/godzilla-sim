@@ -1090,6 +1090,27 @@ func test_ebp03_067_stays_in_discard_on_opponent_turn() -> void:
 	assert_int(state.players[0].discard_pile.size()).is_equal(1)
 
 
+func _ebp03_067_discard_event(master: int, turn_player: int) -> TriggerEvent:
+	return TriggerEvent.new("on_discard_from_hand").for_master(master) \
+			.in_turn(turn_player, CardEnums.GamePhase.MAIN).rage(0, 0).caused_by(-1) \
+			.by_player(0).about({}).from_effect(false).from_deck(false).at_zone(-1).targeting(0)
+
+
+func test_ebp03_067_gate_requires_two_colors_and_own_turn() -> void:
+	# Gate level: the 2-color check is ability_applies, <Your Turn> the declared key.
+	var card := Real.instance("EBP03-067")
+	var blue := Cards.battle(2, 2000, "BLUE")
+	blue["colors"] = [CardEnums.CardColor.BLUE]
+	var two := States.make_state({"p0": {"zone_cards": {1: Cards.battle(2, 2000, "RED"), 2: blue}}})
+	var one := States.make_state({"p0": {"zone_cards": {1: Cards.battle(2, 2000, "RED-A"), 2: Cards.battle(2, 2000, "RED-B")}}})
+	var gate_two: TriggerGate = States.make_session(two, ScriptedPlayerInput.new())["effect_handler"].dispatcher.gate
+	var gate_one: TriggerGate = States.make_session(one, ScriptedPlayerInput.new())["effect_handler"].dispatcher.gate
+
+	assert_int(gate_two.matches(card, _ebp03_067_discard_event(0, 0)).size()).is_equal(1)
+	assert_int(gate_two.matches(card, _ebp03_067_discard_event(0, 1)).size()).is_equal(0)
+	assert_int(gate_one.matches(card, _ebp03_067_discard_event(0, 0)).size()).is_equal(0)
+
+
 func test_ebp03_067_invasion_crush_does_not_recheck_color_condition() -> void:
 	# Ruling: the 2-color condition is checked once, when the card is discarded
 	# as the invasion cost — NOT re-checked after movement/crush. Here the

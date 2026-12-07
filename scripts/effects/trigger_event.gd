@@ -42,6 +42,27 @@ const KEY_VALUES := {
 	"direction": ["increase", "decrease", "both"],
 }
 
+## The type each key's value must have (a Variant.Type); TriggerGate.validate
+## rejects any other, so `"own_turn": 1` or a trait given by name fails when
+## the script is cached instead of silently comparing wrong. Keys of a closed
+## set (KEY_VALUES) are strings and not listed.
+const KEY_TYPES := {
+	"own_turn": TYPE_BOOL,
+	"phase": TYPE_INT,
+	"dominate": TYPE_BOOL,
+	"awakening": TYPE_INT,
+	"once_per_turn": TYPE_BOOL,
+	"zone": TYPE_INT,
+	"subject_trait": TYPE_INT,
+	"played_from_hand": TYPE_BOOL,
+	"played_from_deck": TYPE_BOOL,
+	"caused_by_opponent": TYPE_BOOL,
+	"played_by_opponent": TYPE_BOOL,
+	"returned_by_opponent": TYPE_BOOL,
+	"invaded_by_opponent": TYPE_BOOL,
+	"target_is_owner": TYPE_BOOL,
+}
+
 ## Per method: whether it is an automatic ability or a query / protection
 ## virtual (row 1), and the keys it may declare beyond AUTOMATIC_KEYS, each
 ## with the event field it reads. A query virtual declares only these.
@@ -65,7 +86,7 @@ const SUPPORTED_KEYS := {
 	"on_monster_played": {"kind": Kind.AUTOMATIC, "keys": {}},
 	"can_play_from_discard_on_monster_played": {"kind": Kind.AUTOMATIC, "keys": {}},
 	"on_battle_card_played": {"kind": Kind.AUTOMATIC, "keys": {"played_by_opponent": "actor_id",
-		"played_from_deck": "played_from_deck", "played_trait": "subject_card"}},
+		"played_from_deck": "played_from_deck", "subject_trait": "subject_card"}},
 	"on_hand_card_discarded": {"kind": Kind.AUTOMATIC,
 		"keys": {"card_type": "subject_card", "subject_trait": "subject_card",
 			"caused_by_opponent": "cause_player_id"}},

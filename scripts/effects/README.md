@@ -129,8 +129,8 @@ query virtuals the engine asks, never checks in the acting card:
 top of this card, ignoring rank": RulesEngine + EnterZone),
 `prevents_discard_return` (shuffle_discard_into_deck),
 `blocks_opponent_strategy_card` (a per-card strategy lock), and the
-declaration keys `played_trait` (on_battle_card_played) and
-`caused_by_opponent` on on_destroy, `subject_trait` (on_hand_card_discarded) and `invaded_by_opponent` (on_invasion_observed). Battle cards in zones may lower other
+declaration keys `subject_trait` (on_battle_card_played, on_hand_card_discarded) and
+`caused_by_opponent` on on_destroy, and `invaded_by_opponent` (on_invasion_observed). Battle cards in zones may lower other
 cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023);
 the opponent's active cards may change battle cards in your hand
 (`get_opponent_battle_hand_rank_modifier`, EBP05-065); a card may be played
@@ -265,7 +265,7 @@ func ability_applies(ctx: EffectContext, event: TriggerEvent, ability: int) -> b
 
 (TriggerGate's last step, for every filtered method — check
 `event.method`; `false` = that printed ability never enqueues) exists for
-exactly ONE narrow class, and the default is to NOT use it:
+exactly TWO narrow classes, and the default is to NOT use it:
 
 - **Do not gate ordinary conditions** (board-state "if" clauses, target
   availability). Conditions are checked in the body at RESOLUTION time on
@@ -287,9 +287,15 @@ exactly ONE narrow class, and the default is to NOT use it:
   turn" — `has_invaded_this_turn` is set only by the main-phase invade
   action, never by effects). An unarmed copy's trigger does not exist, so
   it must not appear in Pending Effects.
+- **Trigger-moment conditions fixed by a ruling:** a condition checked
+  once, when the trigger occurs, and never re-checked at resolution —
+  `ebp03_067.gd` (the 2-color check when it is discarded from hand, e.g. as
+  an invasion cost: evaluated before invasion movement/crush mutate the
+  board). Branch on `event.method`; the body does not re-check. This
+  replaces the former `discard_from_hand_condition` virtual.
 - When you do gate: read PUBLIC state only (the pending list is visible to
   both players — hand/deck contents would leak), and keep the body
-  re-check.
+  re-check (except for a trigger-moment condition above).
 - The virtual is direct-called (like `serialize_state`): do NOT add it to
   `generate_trigger_map.sh` METHODS — it is exempted in
   `test_effect_smoke.gd` `METHODS_EXEMPT_NAMES`.

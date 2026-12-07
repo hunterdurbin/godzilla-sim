@@ -113,9 +113,6 @@ func _cases() -> Dictionary:
 		"played_from_deck": {"value": true,
 			"pass": func(_f: Dictionary, e: TriggerEvent) -> void: e.from_deck(true),
 			"fail": func(_f: Dictionary, _e: TriggerEvent) -> void: pass},
-		"played_trait": {"value": CardEnums.CardTrait.GODZILLA,
-			"pass": func(_f: Dictionary, e: TriggerEvent) -> void: e.about(godzilla),
-			"fail": func(_f: Dictionary, _e: TriggerEvent) -> void: pass},
 		"invaded_by_opponent": {"value": true,
 			"pass": func(_f: Dictionary, e: TriggerEvent) -> void: e.by_player(1),
 			"fail": func(_f: Dictionary, _e: TriggerEvent) -> void: pass},
@@ -565,6 +562,15 @@ func _bad_declarations() -> Array:
 		[{"on_opponent_draw": [{"source_card_type": "spell"}]}, ["on_opponent_draw"], "source_card_type"],
 		[{"on_ally_zone_card_destroyed": [{"column": "row"}]}, ["on_ally_zone_card_destroyed"], "column"],
 		[{"on_rage_changed": [{"direction": "up"}]}, ["on_rage_changed"], "direction"],
+		[{"on_battle_card_played": [{"subject_trait": "Godzilla"}]}, ["on_battle_card_played"], "subject_trait"],
+		[{"on_enter": [{"played_from_hand": 1}]}, ["on_enter"], "played_from_hand"],
+		[{"on_destroy": [{"caused_by_opponent": "yes"}]}, ["on_destroy"], "caused_by_opponent"],
+		[{"on_phase_start": [{"own_turn": 0}]}, ["on_phase_start"], "own_turn"],
+		[{"on_rage_changed": [{"dominate": "true"}]}, ["on_rage_changed"], "dominate"],
+		[{"on_rage_changed": [{"once_per_turn": 1}]}, ["on_rage_changed"], "once_per_turn"],
+		[{"on_opponent_draw": [{"zone": "8"}]}, ["on_opponent_draw"], "zone"],
+		[{"on_phase_start": [{"phase": "main"}]}, ["on_phase_start"], "phase"],
+		[{"on_phase_start": [{"awakening": true}]}, ["on_phase_start"], "awakening"],
 	]
 
 
@@ -587,5 +593,9 @@ func test_validate_passes_good_declarations() -> void:
 		"on_hand_card_discarded": [{"card_type": "strategy"}],
 		"on_opponent_zone_card_destroyed": [{"column": "monster"}],
 		"can_be_destroyed": [{"own_turn": true, "caused_by_opponent": true}],
+		"on_battle_card_played": [{"played_by_opponent": false, "played_from_deck": true,
+				"subject_trait": CardEnums.CardTrait.GODZILLA}],
+		"on_opponent_draw": [{"zone": 8}],
 	}, ["on_phase_start", "on_rage_changed", "on_hand_card_discarded",
-			"on_opponent_zone_card_destroyed", "can_be_destroyed"])).is_empty()
+			"on_opponent_zone_card_destroyed", "can_be_destroyed", "on_battle_card_played",
+			"on_opponent_draw"])).is_empty()

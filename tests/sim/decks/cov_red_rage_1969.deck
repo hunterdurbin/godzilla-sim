@@ -1,0 +1,33 @@
+# Coverage deck (hunterdurbin/godzilla-sim-issue-tracker#121): converted red
+# cards no other deck plays.
+#  EBP01-006 Godzilla(1974): opponent's counter phase, destroys their rank 5-
+#    battle cards in its column. EBP02-008 Godzilla(1969) (Burst4): destroys on
+#    its own Rage increase. EBP01-020 Anguirus(1968): zone 8 + invasion, fetches
+#    a Burst monster (EBP02-008). EBP01-022 Titanosaurus: moves a battle card
+#    when the monster's Rage rises. EBP03-038 MFS-3: needs the opponent at 2+
+#    Rage. EBP03-068 Godzilla Flies: moves a rank III monster in zone 3 to
+#    zone 8. EBP04-041 New Gotengo: zone 8 + Enter abilities of the monster.
+#  EBP03-069 Space Beam makes the opponent discard (the blue deck's Fire Rodan).
+# Opponent: must let the monster advance and invade (zones 3-8) — ESD01 Starter
+# or cov_godzilla_2003_blue.
+[monster deck]
+1 EBP01-001
+1 EBP01-002
+1 EBP02-008
+1 EBP01-007
+
+[main deck]
+3 EBP01-006
+3 EBP02-008
+4 EBP01-020
+4 EBP01-022
+4 EBP03-038
+2 EBP03-068
+2 EBP04-041
+4 EBP03-069
+4 EBP01-021
+4 EBP01-023
+4 EBP01-024
+4 EBP01-025
+4 EBP02-011
+4 EBP02-012
