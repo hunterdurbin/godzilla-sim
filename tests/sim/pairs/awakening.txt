@@ -1,7 +1,9 @@
 # <Awakening N> automatic abilities (hunterdurbin/godzilla-sim-issue-tracker#81):
 # decks running the cards whose Awakening gate moved to trigger time.
+# EBP01-043 (rank 4, fires on your successful counter) is unit-tested only:
+# a deck with it as rank 4 reached it once in 20 games and never countered
+# with it.
 03 - Blue Mech|Shin (02)
 @tests/sim/decks/cov_kamacuras.deck|115
 @tests/sim/decks/cov_godzilla_2001.deck|ESD02 Starter
 @tests/sim/decks/cov_godzilla_counter.deck|Kaizer of War
-@tests/sim/decks/cov_godzilla_2000.deck|ESD01 Starter
