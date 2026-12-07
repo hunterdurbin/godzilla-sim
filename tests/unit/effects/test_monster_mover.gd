@@ -8,6 +8,7 @@ extends GdUnitTestSuite
 ## triggers; teleport crushes only its destination.
 
 const States := preload("res://tests/fixtures/states.gd")
+const Cards := preload("res://tests/fixtures/cards.gd")
 const Probe := preload("res://tests/fixtures/effects/monster_movement_probe.gd")
 
 
@@ -104,6 +105,19 @@ func test_an_invasion_stops_at_zone_8_when_the_opponent_defends_it() -> void:
 	assert_bool(victory).is_false()
 	assert_int(_p0(s).monster_zone).is_equal(8)
 	assert_bool((s["effect_handler"] as EffectHandler).check_timing.has_pending()).is_false()
+	_teardown(s)
+
+
+func test_an_invasion_past_a_zone_8_holding_a_lone_strategy_card_is_victory() -> void:
+	# 5.13.1.1.2: "your opponent's zone with the zone number 8 is not
+	# occupied by a battle card". A lone strategy card is an illegal card
+	# (11.4.1) awaiting the next rule actions, not a battle card.
+	var s := _setup(8, {}, {"zone_cards": {7: Cards.strategy(1)}})
+
+	var victory := _mover(s).advance(0, 1, true)
+
+	assert_bool(victory).is_true()
+	assert_int(_p0(s).monster_zone).is_equal(9)
 	_teardown(s)
 
 
