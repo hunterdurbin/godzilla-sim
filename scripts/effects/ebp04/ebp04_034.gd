@@ -37,19 +37,9 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effec
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if _count_discard_colors(ctx) < 3:
+	if CardUtils.count_distinct_colors(ctx.owner.discard_pile, CardUtils.is_battle) < 3:
 		return
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) <= 5,
 		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 5)
-
-
-func _count_discard_colors(ctx: EffectContext) -> int:
-	var colors: Array[int] = []
-	for card in ctx.owner.discard_pile:
-		if CardUtils.is_battle(card):
-			for c: int in card.get("colors", []):
-				if c not in colors:
-					colors.append(c)
-	return colors.size()

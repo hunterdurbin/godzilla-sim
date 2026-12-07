@@ -21,23 +21,13 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 
 
 func bot_can_fulfill_counter_success(owner: PlayerState, _opponent: PlayerState) -> bool:
-	for sz_card in owner.strategy_zones:
-		if not sz_card.is_empty() and sz_card.get("is_base", false):
-			return true
-	return false
+	return owner.has_strategy_in_play_matching(CardUtils.is_base)
 
 
 func on_counter_success(ctx: EffectContext) -> void:
-	if not _has_base_in_play(ctx):
+	if not ctx.owner.has_strategy_in_play_matching(CardUtils.is_base):
 		return
 	await ctx.effect_handler.destroy_zone_target(
 		ctx.owner.player_id, ctx.opponent,
 		func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) <= 7,
 		tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 7)
-
-
-func _has_base_in_play(ctx: EffectContext) -> bool:
-	for sz_card in ctx.owner.strategy_zones:
-		if not sz_card.is_empty() and sz_card.get("is_base", false):
-			return true
-	return false

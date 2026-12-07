@@ -602,9 +602,8 @@ func _find_advancement_card_at_zone_6(player: PlayerState, opponent: PlayerState
 		var max_zone: int = effect.get_bot_max_advance_zone(player, opponent)
 		if max_zone != -1 and max_zone < 7:
 			continue
-		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
-				continue
+		if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
+			continue
 		var reliability: int = effect.get_bot_advance_reliability(player, opponent)
 		if reliability > best_reliability:
 			best_reliability = reliability
@@ -621,23 +620,20 @@ func _find_advancement_card_at_zone_6(player: PlayerState, opponent: PlayerState
 		var card: Dictionary = player.hand[hand_idx]
 		if card.get("card_type") != CardEnums.CardType.MONSTER:
 			continue
-		var card_rank: int = card.get("rank", 0)
-		var burst_rank: int = -1
 		var effect := effects.get_effect(card)
-		if effect and effect.has_method(&"get_burst_rank"):
-			burst_rank = effect.get_burst_rank()
-		if card_rank < cur_rank and burst_rank < cur_rank:
-			continue
 		if not effect:
+			continue
+		var card_rank: int = card.get("rank", 0)
+		var burst_rank: int = effect.get_burst_rank()
+		if card_rank < cur_rank and burst_rank < cur_rank:
 			continue
 		if "advances_self" not in effect.get_bot_tags():
 			continue
 		var max_zone: int = effect.get_bot_max_advance_zone(player, opponent)
 		if max_zone != -1 and max_zone < 7:
 			continue
-		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
-				continue
+		if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
+			continue
 		var reliability: int = effect.get_bot_advance_reliability(player, opponent)
 		if reliability > best_reliability:
 			best_reliability = reliability
@@ -674,9 +670,8 @@ func _find_crush_z8_cards(player: PlayerState, opponent: PlayerState,
 			continue
 		if "advances_opponent" not in effect.get_bot_tags():
 			continue
-		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
-				continue
+		if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
+			continue
 		found.append(hand_idx)
 		if found.size() >= zones_needed:
 			return found
@@ -707,9 +702,8 @@ func _find_advance_to_zone_6_card(player: PlayerState, opponent: PlayerState,
 		var max_zone: int = effect.get_bot_max_advance_zone(player, opponent)
 		if max_zone != -1 and max_zone < 6:
 			continue
-		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
-				continue
+		if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
+			continue
 		var reliability: int = effect.get_bot_advance_reliability(player, opponent)
 		if reliability > best_reliability:
 			best_reliability = reliability
@@ -738,9 +732,8 @@ func _find_zone_8_destroy_card(player: PlayerState, opponent: PlayerState,
 		var max_rank: int = effect.get_bot_destroy_max_rank(player, opponent)
 		if max_rank > 0 and z8_rank > max_rank:
 			continue
-		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
-				continue
+		if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
+			continue
 		return hand_idx
 
 	for hand_idx in rules_eng.get_playable_strategy_cards(player):
@@ -754,9 +747,8 @@ func _find_zone_8_destroy_card(player: PlayerState, opponent: PlayerState,
 		var max_rank: int = effect.get_bot_destroy_max_rank(player, opponent)
 		if max_rank > 0 and z8_rank > max_rank:
 			continue
-		if effect.has_method(&"bot_can_fulfill_on_enter"):
-			if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
-				continue
+		if not effect.bot_can_fulfill_on_enter(player, opponent, effects):
+			continue
 		return hand_idx
 
 	return -1
@@ -794,9 +786,7 @@ func _scan_deck_for_combo_pieces(player: PlayerState, opponent: PlayerState,
 			# For monster cards, check rank reachability
 			if card.get("card_type") == CardEnums.CardType.MONSTER:
 				var card_rank: int = card.get("rank", 0)
-				var burst_rank: int = -1
-				if effect.has_method(&"get_burst_rank"):
-					burst_rank = effect.get_burst_rank()
+				var burst_rank: int = effect.get_burst_rank()
 				if card_rank < cur_rank and burst_rank < cur_rank:
 					continue
 			player.monster_zone = maxi(saved_zone, 6)

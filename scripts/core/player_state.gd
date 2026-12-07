@@ -641,6 +641,16 @@ func has_any_strategy_in_play() -> bool:
 	return false
 
 
+func has_strategy_in_play_matching(filter: Callable) -> bool:
+	## "if you have a <Base> / a rank 1 strategy card in play": whether a
+	## card in one of the strategy zones matches `filter` (never called with
+	## an empty zone).
+	for sz in strategy_zones:
+		if not sz.is_empty() and filter.call(sz):
+			return true
+	return false
+
+
 func get_monster_rank() -> int:
 	return current_monster.get("rank", 1)
 

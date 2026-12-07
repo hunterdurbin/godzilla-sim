@@ -35,10 +35,15 @@ static func has_any_trait(card: Dictionary, trait_ids: Array) -> bool:
 	return false
 
 
+static func is_minus_zero(card: Dictionary) -> bool:
+	## "a card with <《MINUS ZERO》>", any card type (EBP05-004, -019).
+	return has_trait(card, CardEnums.CardTrait.MINUS_ZERO)
+
+
 static func is_minus_zero_cost(card: Dictionary) -> bool:
 	## A card with <《MINUS ZERO》> that can be discarded as an invasion cost
 	## (it has an invasion icon) — what EBP05-015, -017 and -019 want paid.
-	return int(card.get("invasion_icon", 0)) > 0 and has_trait(card, CardEnums.CardTrait.MINUS_ZERO)
+	return int(card.get("invasion_icon", 0)) > 0 and is_minus_zero(card)
 
 
 static func has_color(card: Dictionary, color: int) -> bool:
@@ -59,6 +64,12 @@ static func is_strategy(card: Dictionary) -> bool:
 
 static func is_monster(card: Dictionary) -> bool:
 	return card.get("card_type") == CardEnums.CardType.MONSTER
+
+
+static func is_base(card: Dictionary) -> bool:
+	## "a <Base>" (12.9): the card template's `is_base` flag. Scan strategy
+	## zones with PlayerState.has_strategy_in_play_matching(CardUtils.is_base).
+	return card.get("is_base", false)
 
 
 static func is_overlord(card: Dictionary) -> bool:
