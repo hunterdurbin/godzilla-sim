@@ -620,14 +620,12 @@ func _find_advancement_card_at_zone_6(player: PlayerState, opponent: PlayerState
 		var card: Dictionary = player.hand[hand_idx]
 		if card.get("card_type") != CardEnums.CardType.MONSTER:
 			continue
-		var card_rank: int = card.get("rank", 0)
-		var burst_rank: int = -1
 		var effect := effects.get_effect(card)
-		if effect:
-			burst_rank = effect.get_burst_rank()
-		if card_rank < cur_rank and burst_rank < cur_rank:
-			continue
 		if not effect:
+			continue
+		var card_rank: int = card.get("rank", 0)
+		var burst_rank: int = effect.get_burst_rank()
+		if card_rank < cur_rank and burst_rank < cur_rank:
 			continue
 		if "advances_self" not in effect.get_bot_tags():
 			continue
