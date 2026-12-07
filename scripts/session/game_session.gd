@@ -316,11 +316,13 @@ func setup_replay_recorder(is_bot_game: bool) -> ReplayRecorder:
 	# Counter tokens: game_board synthesizes these for the chat log only, so
 	# mirror the sim runner and record them here (the only place effect-inclusive
 	# CP/threat breakdowns are available without re-running the engine).
+	# Stamped by the cause scope: the same entry as the board's copy.
+	var scope := turn_manager.effect_handler.log_scope
 	events.counter_succeeded.connect(func(pid: int, cp: int, threat: int, rage_t: int, eff_t: int) -> void:
 		if replay_recorder:
-			replay_recorder.on_log_message(GameLog.counter_succeeded(pid, cp, threat, rage_t, eff_t)))
+			replay_recorder.on_log_message(scope.stamp(GameLog.counter_succeeded(pid, cp, threat, rage_t, eff_t))))
 	events.counter_failed.connect(func(pid: int, cp: int, threat: int, rage_t: int, eff_t: int) -> void:
 		if replay_recorder:
-			replay_recorder.on_log_message(GameLog.counter_failed(pid, cp, threat, rage_t, eff_t)))
+			replay_recorder.on_log_message(scope.stamp(GameLog.counter_failed(pid, cp, threat, rage_t, eff_t))))
 	turn_manager.sub_phase_changed.connect(replay_recorder.on_phase_boundary)
 	return replay_recorder

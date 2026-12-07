@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # A log entry's cause comes from an implicit engine scope, not a parameter

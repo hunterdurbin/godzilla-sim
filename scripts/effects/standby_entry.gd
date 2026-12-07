@@ -35,6 +35,16 @@ var copy_key: String = ""
 ## (note_ability_activated); the dispatcher's still_applies gate drops a copy
 ## whose ability already activated this turn (10.6.3.2).
 var once_per_turn_key: String = ""
+## The CardEffect method that resolves ("on_enter", "on_revenge", …): the
+## ability label of its ability resolution entry (GameLog.ability_resolved).
+var method: String = ""
+## Game log cause scope (ADR 0007), captured by CheckTiming.submit when the
+## entry enters standby: the eid of the action or resolution open then
+## (`cause`, -1 = turn level) and of the last entry emitted inside it, the
+## one that made it trigger (`from`, -1 = none). The resolution reopens
+## `cause`, so the ability is logged inside it.
+var cause: int = -1
+var from: int = -1
 
 
 func _init(p_player_id: int, p_card: Dictionary, p_callback: Callable,
