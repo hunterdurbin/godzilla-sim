@@ -40,10 +40,10 @@ const ON_PHASE_START_ABILITIES := [
 	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 8},
 ]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	# Your turn: the <Awakening8> ability, +2 Rage. Opponent's turn: the
-	# <Awakening4> one, +1. TriggerGate gates each at trigger time; only one
-	# can match a given counter phase.
-	await _try_discard_for_rage(ctx, 2 if ctx.is_own_turn() else 1)
+	# Ability 1 is the <Awakening8> one (your turn, +2 Rage); ability 0 is
+	# the <Opponent's Turn> <Awakening4> one (+1). TriggerGate gates each at
+	# trigger time; only one can match a given counter phase.
+	await _try_discard_for_rage(ctx, 2 if ctx.ability == 1 else 1)
 
 
 func _try_discard_for_rage(ctx: EffectContext, rage_gain: int) -> void:

@@ -26,10 +26,15 @@ func can_monster_invade(_ctx: EffectContext) -> bool:
 	return false
 
 
-const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.MAIN}]
+# Two printed abilities, in printed order: <Your Turn> (the owner pays) and
+# <Opponent's Turn> (the opponent pays).
+const ABILITY_YOUR_TURN := 0
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.MAIN, "own_turn": true},
+	{"phase": CardEnums.GamePhase.MAIN, "own_turn": false},
+]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	var is_own_turn := ctx.is_own_turn()
-	var acting_player: PlayerState = ctx.owner if is_own_turn else ctx.opponent
+	var acting_player: PlayerState = ctx.owner if ctx.ability == ABILITY_YOUR_TURN else ctx.opponent
 	var acting_player_id: int = acting_player.player_id
 
 	var selected := await ctx.effect_handler.select_hand_card(

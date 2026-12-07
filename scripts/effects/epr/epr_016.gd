@@ -30,23 +30,26 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_cp"]
 
 
-func ability_applies(ctx: EffectContext, event: TriggerEvent, _ability: int) -> bool:
-	## "If you do, <Destroy>…" — the end-phase trigger only exists for a copy
-	## whose ability tucked a card this turn; any other copy must not show up
-	## in the standby batch (pending-effects list / order-choice prompt).
-	if event.method != "on_phase_start" or event.phase != CardEnums.GamePhase.END:
-		return true
-	return _used_ability_this_turn(ctx)
+func ability_applies(ctx: EffectContext, _event: TriggerEvent, ability: int) -> bool:
+	## "If you do, <Destroy>…" — the end-phase ability only exists for a copy
+	## whose counter-phase ability tucked a card this turn; any other copy
+	## must not show up in the standby batch (pending-effects list /
+	## order-choice prompt).
+	return ability != ABILITY_DESTROY or _used_ability_this_turn(ctx)
 
 
-# No "phase" key: this one method must fire at both COUNTER and END
-# starts, branching on the phase argument inside.
-const ON_PHASE_START_ABILITIES := [{"own_turn": true}]
-func on_phase_start(ctx: EffectContext, phase: CardEnums.GamePhase) -> void:
-	match phase:
-		CardEnums.GamePhase.COUNTER:
+const ABILITY_TUCK := 0
+const ABILITY_DESTROY := 1
+
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
+	{"phase": CardEnums.GamePhase.END, "own_turn": true},
+]
+func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
+	match ctx.ability:
+		ABILITY_TUCK:
 			await _offer_place_under(ctx)
-		CardEnums.GamePhase.END:
+		ABILITY_DESTROY:
 			await _destroy_if_loaded(ctx)
 
 
