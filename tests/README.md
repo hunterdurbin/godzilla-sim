@@ -11,6 +11,13 @@ binary (e.g. `/Users/hunterdurbin/Downloads/Godot.app/Contents/MacOS/Godot`).
 
 Plus `ui/` — one-off headful geometry/debug scenes (not part of any gate).
 
+Run the harness after touching the session/server/board RPC surface. Unit
+and harness never run the real GameBoard `_ready`: verify board UI headfully
+with the `verify` skill (`.claude/skills/verify/`). After moving files
+outside the editor, run `./tests/import.sh <godot>` (wedge-safe headless
+import): a stale class-name cache breaks headless runs. The unit and
+sim-diff runners import on their own when it is stale.
+
 CI (`.github/workflows/tests.yml` on every PR and push to main, plus
 `release.yml` on tags) runs `tests/run_unit_tests.sh`; do not move or rename
 that script. It prints a digest (failure reports, SCRIPT/Parse errors,

@@ -225,3 +225,19 @@ Ad hoc runs take the same args after `--` (they override the scene exports):
 Caveats: bot code must consume the global RNG in identical order for diffs
 to be meaningful (see `docs/restructure/conventions.md` → RNG rule). The
 `ObjectDB instances leaked` warning at exit is pre-existing noise.
+
+## Acceptance
+
+When a ticket's sim diff counts as done:
+
+- **No behaviour change intended** (a refactor, tooling): `STATUS: 0`.
+- **Intended behaviour change**: `STATUS: 1` is done when the ticket report
+  traces each changed pair to the fixed code path (from its `TRACE`,
+  `SPLIT:` and `EVENTS:` lines), the run shows 0 SCRIPT ERRORs, 0 invariant
+  breaks and 0 KAIJU `plan DIVERGED`, and every control pair
+  (`pairs/control.txt`) is identical.
+- **`STATUS: 2` (UNEXERCISED)**: add a pair or a `cov_*.deck` (§ Decks) and
+  rerun. One exception (hunterdurbin/godzilla-sim-issue-tracker#80): when
+  every UNEXERCISED card's only change is a defaulted trailing parameter on
+  a `bot_*` hook, accept it with a note in the ticket report naming those
+  cards, until hunterdurbin/godzilla-sim-issue-tracker#95 automates it.
