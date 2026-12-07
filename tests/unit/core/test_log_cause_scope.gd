@@ -20,6 +20,7 @@ const PATH_E1 := "test://log_scope_e1"
 const PATH_E2 := "test://log_scope_e2"
 const PATH_F := "test://log_scope_f"
 const PATH_CRUSHER := "test://log_scope_crusher"
+const PATH_DISCARD := "test://log_scope_discard"
 
 
 # --- Synthetic effects -------------------------------------------------------
@@ -104,6 +105,14 @@ class EffectCrusher:
 
 	func on_enter(ctx: EffectContext) -> void:
 		ctx.effect_handler.advance_monster_to_zone(ctx.owner.player_id, 3)
+
+
+## "When this card is discarded from your hand, Rage +1."
+class EffectDiscard:
+	extends CardEffect
+
+	func on_discard_from_hand(ctx: EffectContext) -> void:
+		ctx.effect_handler.gain_rage(ctx.owner.player_id, 1, ctx.card_data["id"])
 
 
 # --- Helpers -----------------------------------------------------------------
@@ -379,32 +388,56 @@ func test_turn_and_phase_tokens_sit_at_depth_zero_and_the_action_scope_closes() 
 	_assert_ids_in_order(tokens)
 
 
-func test_copies_of_one_entry_built_from_a_notification_share_a_stamp() -> void:
-	# The board and the replay recorder each build the counter line from
-	# GameEvents.counter_succeeded: one entry, one stamp.
-	var scope := CauseScope.new()
-	var board_copy := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
-	var recorder_copy := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
-	assert_int(_eid(recorder_copy)).is_equal(_eid(board_copy))
-	var next := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
-	assert_int(_eid(next)).is_equal(_eid(board_copy))
-	var other := {"type": "chat"}
-	scope.on_entry(other)
-	var later := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
-	assert_int(_eid(later)).is_greater(_eid(other))
-
-
-func test_counter_line_opens_the_counter_action_scope() -> void:
+func test_the_counter_action_opens_and_its_copies_share_the_reserved_stamp() -> void:
+	# The counter line is built from GameEvents by the board and by the replay
+	# recorder; the engine reserves it, so the counter action opens even with
+	# no copy (sim, dedicated server) and both copies are one entry.
 	var scope := CauseScope.new()
 	scope.begin_action()
-	var counter := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
-	var copy := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
+	scope.reserve_entry("counter_succeeded")
+	var board_copy := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
+	var recorder_copy := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
 	var child := {"type": "rage_gained"}
 	scope.on_entry(child)
 	scope.end_action()
 	var later := {"type": "rage_gained"}
 	scope.on_entry(later)
-	assert_bool(counter.has("cause")).is_false()
-	assert_bool(copy.has("cause")).is_false()
-	assert_int(_cause(child)).is_equal(_eid(counter))
+	assert_int(_eid(recorder_copy)).is_equal(_eid(board_copy))
+	assert_bool(board_copy.has("cause")).is_false()
+	assert_int(_cause(child)).is_equal(_eid(board_copy))
 	assert_bool(later.has("cause")).is_false()
+	# A crush line built after other entries is its own entry.
+	var crush := scope.stamp(GameLog.battle_card_crushed("X", 0, 2))
+	assert_int(_eid(crush)).is_greater(_eid(later))
+
+
+func test_counter_phase_abilities_nest_under_the_counter_without_a_board() -> void:
+	# Counter success abilities enter standby inside the counter action,
+	# whose line only the board / recorder build: they still nest under it.
+	var state := States.make_state({"current_player_id": 0})
+	var tm := States.make_turn_manager(state, ScriptedPlayerInput.new())
+	var scope := tm.effect_handler.log_scope
+	scope.begin_action()
+	scope.reserve_entry("counter_failed")
+	var counter := scope.stamp(GameLog.counter_failed(0, 0, 5000))
+	tm.effect_handler.check_timing.submit([StandbyEntry.new(0, Cards.battle(1, 5000, "W"), func() -> void: pass)])
+	var tokens: Array[Dictionary] = []
+	tm.effect_handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
+	await tm.effect_handler.check_timing.resolve()
+	scope.end_action()
+	var entry := _resolution(tokens, "W", "")
+	assert_int(_cause(entry)).is_equal(_eid(counter))
+
+
+func test_an_ability_a_cost_triggers_belongs_to_the_action() -> void:
+	# Gain Rage discards its card before the Rage line opens the action: the
+	# discard's watcher still resolves inside the action.
+	var cost := _card("COST", PATH_DISCARD)
+	var state := States.make_state({"p0": {"hand": [cost], "main_deck": _deck(5)}})
+	var m := _match(state, ScriptedPlayerInput.new(), {PATH_DISCARD: [EffectDiscard.new(), ["on_discard_from_hand"]]})
+	var tokens: Array[Dictionary] = m["tokens"]
+	await (m["tm"] as TurnManager).execute_action(CardEnums.ActionType.GAIN_RAGE, {"hand_index": 0})
+	var gained := _one(tokens, "gained_rage")
+	var watcher := _resolution(tokens, "COST", "on_discard_from_hand")
+	assert_int(_cause(watcher)).is_equal(_eid(gained))
+	_assert_ids_in_order(tokens)

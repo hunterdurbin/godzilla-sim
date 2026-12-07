@@ -295,7 +295,7 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	@warning_ignore("redundant_await")
 	var result: Array[Dictionary] = await input.select_cards(player_id, matching, all_cards, prompt, min_count, max_count)
 	_unhighlight_active_effect()
-	if min_count == 0 and result.is_empty():
+	if min_count == 0 and result.is_empty() and not matching.is_empty():
 		h.log_scope.note_declined()
 	h._card_select_pool_filter = Callable()
 	# Map picks back to the canonical offered dicts by per-copy id: remote

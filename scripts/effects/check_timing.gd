@@ -34,6 +34,10 @@ extends RefCounted
 ## module (crush), the leave module (11.4 illegal cards), and the facade `h` for what it owns — the order-choice
 ## prompt, the highlight signals and the GameEvents bus.
 
+## open_ability_entry's `cause` for an ability resolved on the spot: the
+## cause scope open now.
+const CAUSE_OPEN := -2
+
 var game_state: GameState
 var destruction: DestructionEngine
 var leave_zone: LeaveZone
@@ -55,10 +59,6 @@ var _pending: Array = []
 
 ## Next submission sequence number (StandbyEntry.seq).
 var _next_seq: int = 0
-
-## open_ability_entry's `cause` for an ability resolved on the spot: the
-## cause scope open now.
-const CAUSE_OPEN := -2
 
 ## The eid of the ability resolution entry run_effect last closed (-1 =
 ## none): the rule actions after it take its scope (hunterdurbin/godzilla-sim-issue-tracker#123 row 5).
@@ -373,7 +373,7 @@ func submit(entries: Array) -> void:
 		return
 	# Cause scope (ADR 0007): the entry belongs to the action or resolution
 	# open now, triggered by the last entry emitted inside it.
-	var cause := h.log_scope.current_cause() if h != null else -1
+	var cause := h.log_scope.standby_cause() if h != null else -1
 	var from := h.log_scope.trigger_entry() if h != null else -1
 	for e: StandbyEntry in entries:
 		e.seq = _next_seq

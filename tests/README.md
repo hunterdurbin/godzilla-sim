@@ -30,7 +30,7 @@ It kills the headless run once gdUnit reports, so it never wedges.
 tests/
 ├── run_unit_tests.sh    # headless gdUnit4 runner (also used by CI)
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
-├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states
+├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd
 ├── harness/             # multiplayer integration harness — see harness/README.md
 ├── sim/                 # bot self-play simulation — see sim/README.md
 └── ui/                  # ChoicePanelGeometryTest.tscn + script
@@ -63,6 +63,11 @@ tests/
 - Synthetic effects (no script file on disk):
   `handler.registry.register_for_test("test://name", effect, ["on_enter", …])`
   — see `unit/effects/test_check_timing.gd`.
+- Log tokens carry the cause scope's stamp (`eid` / `cause` / `from` /
+  `result`, ADR 0007) and every ability resolution logs an `ability_resolved`
+  entry. To compare logged tokens with `GameLog` constructors, pass them
+  through `fixtures/log_tokens.gd` (`LogTokens.entries(tokens)`: stamps
+  dropped, ability resolution and phase entries left out).
 - Player decisions in tests are scripted with `ScriptedPlayerInput`
   (`scripts/core/input/`) — queue answers, resolve synchronously. Assert on
   decisions via `input.calls_of(kind)` (size first, then contents): indexing

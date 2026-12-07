@@ -18,8 +18,9 @@ extends RefCounted
 ## Openers:
 ##   - a player action: TurnManager brackets it with begin_action /
 ##     end_action (the action and the check timing after it); the action's
-##     own token (ACTION_OPENERS) opens the scope. Tokens before it (a play
-##     cost) stay at the level they were emitted at.
+##     own token (ACTION_OPENERS) opens the scope. Lines before it (a play or
+##     invasion cost) stay at the level they were emitted at, but abilities
+##     they put in standby belong to the action (CAUSE_PENDING_ACTION).
 ##   - an ability resolution: CheckTiming brackets it with open_resolution /
 ##     close_resolution. Its ability resolution entry (`ability_resolved`)
 ##     reserves its eid when the resolution starts but is emitted only just
@@ -29,13 +30,15 @@ extends RefCounted
 ##     stays append-only and every client sees the final token.
 ##   - rule actions take the scope of the resolution that just finished
 ##     (row 5): CheckTiming reopens it with push / pop around them.
-## A StandbyEntry captures `current_cause()` and `trigger_entry()` when it
+## A StandbyEntry captures `standby_cause()` and `trigger_entry()` when it
 ## enters standby (CheckTiming.submit); the resolution reopens that cause.
 ##
-## Tokens other code builds from a GameEvents notification (the board's and
-## the replay recorder's crush / counter lines) go through `stamp`: the board
-## and the recorder each build their own copy of one entry, so consecutive
-## equal copies share one stamp.
+## Tokens other code builds from a GameEvents notification (the board's
+## crush and reshuffle lines, the board's and replay recorder's counter
+## lines) go through `stamp`. The counter line is announced by the engine
+## (`reserve_entry`, CounterResolver) just before its notification, so the
+## counter action opens even where nothing builds the line (sim, dedicated
+## server) and the board's and recorder's copies share the reserved stamp.
 
 const KEY_EID := "eid"
 const KEY_CAUSE := "cause"
@@ -54,6 +57,9 @@ const ACTION_OPENERS: Dictionary[String, bool] = {
 }
 ## Token types always at depth 0.
 const TURN_LEVEL: Dictionary[String, bool] = {"turn_start": true, "phase_start": true}
+## standby_cause() of an ability that entered standby during a player action
+## before its opener line (a cost discard): the action, once it opens.
+const CAUSE_PENDING_ACTION := -3
 
 ## Emits a pending ability resolution entry (EffectHandler.log_message.emit).
 var emit_entry: Callable = Callable()
@@ -65,7 +71,7 @@ class Frame:
 	var eid: int
 	## The pending ability resolution entry ({} for an action or a reopened
 	## scope); emitted (flushed) before its first child or at close.
-	var header: Dictionary = {}
+	var resolution_entry: Dictionary = {}
 	var flushed: bool = true
 	## A prompt was declined while this resolution was innermost.
 	var declined: bool = false
@@ -81,10 +87,11 @@ var _frames: Array[Frame] = []
 var _action_armed: bool = false
 ## The open action's frame (null when none, or not opened yet).
 var _action_frame: Frame = null
-## The last token stamped through `stamp` (stamp fields stripped) and its
-## stamp; cleared by any other entry.
-var _last_copy: Dictionary = {}
-var _last_copy_stamp: Dictionary = {}
+## The first eid taken after begin_action (trigger_entry while armed).
+var _action_start_eid: int = 0
+## The entry reserve_entry announced ({type, eid, cause}; {} = none): the
+## `stamp` copies of that type get its stamp. Cleared by any other entry.
+var _reserved: Dictionary = {}
 
 
 func teardown() -> void:
@@ -105,9 +112,17 @@ func current_cause() -> int:
 	return _frames[-1].eid if not _frames.is_empty() else -1
 
 
+## The cause an ability entering standby now captures: current_cause(), or
+## CAUSE_PENDING_ACTION inside a player action whose line is not out yet.
+func standby_cause() -> int:
+	return CAUSE_PENDING_ACTION if _action_armed else current_cause()
+
+
 ## The entry that made an ability trigger now: the last entry emitted inside
-## the open scope (-1 when none was, or at turn level).
+## the open scope or the armed action (-1 when none was, or at turn level).
 func trigger_entry() -> int:
+	if _action_armed:
+		return _last_eid if _last_eid >= _action_start_eid else -1
 	var cause := current_cause()
 	return _last_eid if cause >= 0 and _last_eid > cause else -1
 
@@ -119,27 +134,33 @@ func on_entry(token: Dictionary) -> void:
 	## Already-stamped tokens (a flushed resolution entry) pass through.
 	if token.has(KEY_EID):
 		return
-	_last_copy = {}
+	_reserved = {}
 	_stamp_new(token)
 
 
 func stamp(token: Dictionary) -> Dictionary:
 	## Stamp a token built outside the log_message signals from a GameEvents
-	## notification and return it. A copy equal to the previous `stamp`
-	## token, with no entry in between, is the same entry: same stamp.
+	## notification and return it. A copy of the entry reserve_entry just
+	## announced gets its stamp.
 	if token.has(KEY_EID):
 		return token
-	if not _last_copy.is_empty() and _last_copy == token:
-		token.merge(_last_copy_stamp, true)
+	if not _reserved.is_empty() and str(token.get("type", "")) == _reserved["type"]:
+		token[KEY_EID] = _reserved["eid"]
+		if int(_reserved["cause"]) >= 0:
+			token[KEY_CAUSE] = _reserved["cause"]
 		return token
-	var content := token.duplicate()
+	_reserved = {}
 	_stamp_new(token)
-	_last_copy = content
-	_last_copy_stamp = {}
-	for key: String in [KEY_EID, KEY_CAUSE]:
-		if token.has(key):
-			_last_copy_stamp[key] = token[key]
 	return token
+
+
+func reserve_entry(type: String) -> void:
+	## The engine announces an entry of `type` that only other code builds
+	## (from the GameEvents notification it is about to send): take its eid,
+	## open the action it is the line of, and stamp its `stamp` copies.
+	var token := {"type": type}
+	_stamp_new(token)
+	_reserved = {"type": type, "eid": token[KEY_EID], "cause": int(token.get(KEY_CAUSE, -1))}
 
 
 func _stamp_new(token: Dictionary) -> void:
@@ -174,7 +195,7 @@ func _flush() -> void:
 		frame.flushed = true
 		_last_eid = frame.eid
 		if emit_entry.is_valid():
-			emit_entry.call(frame.header)
+			emit_entry.call(frame.resolution_entry)
 
 
 # --- Player actions ----------------------------------------------------------
@@ -182,6 +203,7 @@ func _flush() -> void:
 func begin_action() -> void:
 	## A player action starts: its own token (ACTION_OPENERS) opens the scope.
 	_action_armed = true
+	_action_start_eid = _next_eid
 
 
 func end_action() -> void:
@@ -197,20 +219,22 @@ func end_action() -> void:
 
 # --- Ability resolutions -----------------------------------------------------
 
-func open_resolution(header: Dictionary, cause: int, from: int) -> int:
-	## An ability starts resolving. `header` is its unstamped
+func open_resolution(entry: Dictionary, cause: int, from: int) -> int:
+	## An ability starts resolving. `entry` is its unstamped
 	## GameLog.ability_resolved token; `cause` the scope it belongs in (the
 	## one its standby entry captured, or current_cause() for one resolved on
 	## the spot), `from` the entry that triggered it (-1 = none). Returns
 	## the entry's eid.
+	if cause == CAUSE_PENDING_ACTION:
+		cause = _action_frame.eid if _action_frame != null else -1
 	var eid := _take_eid()
-	header[KEY_EID] = eid
+	entry[KEY_EID] = eid
 	if cause >= 0:
-		header[KEY_CAUSE] = cause
+		entry[KEY_CAUSE] = cause
 	if from >= 0:
-		header[KEY_FROM] = from
+		entry[KEY_FROM] = from
 	var frame := Frame.new(eid)
-	frame.header = header
+	frame.resolution_entry = entry
 	frame.flushed = false
 	_frames.append(frame)
 	return eid
@@ -228,7 +252,7 @@ func close_resolution(eid: int) -> void:
 		return
 	var frame := _frames[at]
 	if not frame.flushed:
-		frame.header[KEY_RESULT] = RESULT_DECLINED if frame.declined else RESULT_NO_EFFECT
+		frame.resolution_entry[KEY_RESULT] = RESULT_DECLINED if frame.declined else RESULT_NO_EFFECT
 		_frames.resize(at + 1)
 		_flush()
 	_frames.resize(at)
@@ -237,7 +261,7 @@ func close_resolution(eid: int) -> void:
 func note_declined() -> void:
 	## A player declined an optional prompt ("may": No, skip, none chosen)
 	## inside the innermost resolution. The prompt primitives call it.
-	if not _frames.is_empty() and not _frames[-1].header.is_empty():
+	if not _frames.is_empty() and not _frames[-1].resolution_entry.is_empty():
 		_frames[-1].declined = true
 
 
@@ -250,5 +274,5 @@ func push(eid: int) -> void:
 
 func pop(eid: int) -> void:
 	## Close the scope push(eid) reopened.
-	if not _frames.is_empty() and _frames[-1].eid == eid and _frames[-1].header.is_empty():
+	if not _frames.is_empty() and _frames[-1].eid == eid and _frames[-1].resolution_entry.is_empty():
 		_frames.pop_back()
