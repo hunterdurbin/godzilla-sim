@@ -19,6 +19,7 @@ extends CardEffect
 ## effect — not crush or overload (rule-driven destroys have no active effect).
 const TRIGGER_FILTERS = {
 	"on_would_be_destroyed": {"caused_by_opponent": true},
+	"on_enter": {"awakening": 6},
 }
 
 
@@ -26,7 +27,7 @@ func get_bot_tags() -> Array[String]:
 	return ["searches_deck", "draws_cards"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.is_awakening(6)
 
 
@@ -43,10 +44,6 @@ func on_would_be_destroyed(ctx: EffectContext) -> bool:
 
 
 func on_enter(ctx: EffectContext) -> void:
-	# Awakening6: monster must be in zone 6+
-	if not ctx.is_awakening(6):
-		return
-
 	var my_zone: int = find_zone_of_card(ctx)
 	if my_zone < 0:
 		return

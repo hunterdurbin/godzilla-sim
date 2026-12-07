@@ -1564,8 +1564,9 @@ func _sync_boards() -> void:
 
 
 ## Badge marks for PlayerBoard.sync_to_state: resolved variable printed bases
-## ("counter power / threat level X") for the plain-value badges and the
-## zones whose card does not engage (5.16.1, the greyed CP). Host reads the
+## ("counter power / threat level X") for the plain-value badges, the
+## zones whose card does not engage (5.16.1, the greyed CP) and the battle
+## cards' "add … to your total" bonuses (EBP05-022). Host reads the
 ## effect handler directly; clients derive the same values from the
 ## breakdowns already packed into the state broadcast (no extra sync fields).
 ## Both read the board's views (ModifierBreakdown.in_cp_view /
@@ -1581,6 +1582,7 @@ func _host_badge_marks(pid: int) -> Dictionary:
 		"zone_cp": ModifierBreakdown.variable_zone_bases(zone_cp),
 		"threat": ModifierBreakdown.variable_base(threat, "threat_var_base"),
 		"zone_no_engage": ModifierBreakdown.non_engaging_zones(zone_cp),
+		"zone_total_cp": ModifierBreakdown.zone_amounts(ModifierBreakdown.zone_total_cp(q, pid)),
 	}
 
 
@@ -1588,11 +1590,13 @@ func _client_badge_marks(pid: int) -> Dictionary:
 	var breakdowns: Dictionary = _session.client_modifier_breakdowns
 	var zone_cp: Array = breakdowns.get("zone_cp", [])
 	var threat: Array = breakdowns.get("threat", [])
+	var zone_total: Array = breakdowns.get("zone_total_cp", [])
 	var own_zone_cp: Array = zone_cp[pid] if pid < zone_cp.size() else []
 	return {
 		"zone_cp": ModifierBreakdown.variable_zone_bases(own_zone_cp),
 		"threat": ModifierBreakdown.variable_base(threat[pid] if pid < threat.size() else [], "threat_var_base"),
 		"zone_no_engage": ModifierBreakdown.non_engaging_zones(own_zone_cp),
+		"zone_total_cp": ModifierBreakdown.zone_amounts(zone_total[pid] if pid < zone_total.size() else []),
 	}
 
 

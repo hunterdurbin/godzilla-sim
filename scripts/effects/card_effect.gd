@@ -81,8 +81,16 @@ extends RefCounted
 ##                in the same zone as, or ahead of, the opponent's; checked when the
 ##                trigger condition occurs (EffectModule.has_trigger), never at
 ##                resolution (10.6.7; ADR 0004). The script does not re-check
-##                ctx.is_dominate() (check_card_dominate_gate.py). Continuous
+##                ctx.is_dominate() (check_card_condition_keyword_gate.py). Continuous
 ##                <Dominate> abilities keep reading ctx.is_dominate().
+##   "awakening": N — any automatic ability (on_* trigger method, or
+##                can_play_from_discard_on_monster_played): <Awakening N> (12.4.2).
+##                The ability triggers only while its master's monster is in zone N
+##                or beyond; checked like "dominate" (ADR 0004), and the script does
+##                not re-check ctx.is_awakening(N). {"own_turn": N, "opponent_turn": M}
+##                when one method carries two <Awakening> abilities that differ by
+##                turn (EBP03-002). Continuous <Awakening> abilities (modifiers,
+##                play-rank reductions) keep reading ctx.is_awakening(N).
 ## Empty per-method dict or missing entry = always fire (backward compatible).
 ## See EffectHandler.get_trigger_filter / _passes_trigger_filter for the dispatcher side.
 
@@ -168,10 +176,12 @@ func phase_start_applies(_ctx: EffectContext, _phase: CardEnums.GamePhase) -> bo
 	## ONLY ("If you do, … at the beginning of <phase>": e.g. EPR-016,
 	## EBP01-012). An unarmed copy's trigger does not exist, so it must not
 	## enter the standby batch / pending-effects UI. Do NOT gate ordinary
-	## conditions (awakening, board state, targets): those are deliberately
-	## checked in the body at resolution time, because an earlier pending
-	## effect in the same batch can make them true — a collection gate would
-	## wrongly drop the ability entirely. Only override when the arming event
+	## conditions (board state, targets): those are deliberately checked in
+	## the body at resolution time, because an earlier pending effect in the
+	## same batch can make them true — a collection gate would wrongly drop
+	## the ability entirely. Condition keywords (<Dominate>, <Awakening N>)
+	## are not ordinary conditions: they decide whether the ability triggers,
+	## and TRIGGER_FILTERS declares them (ADR 0004). Only override when the arming event
 	## is completed and cannot occur during the current batch; see
 	## scripts/effects/README.md "Conditional phase-start triggers".
 	## Direct-called by the dispatcher on already-collected effects, so it is
@@ -805,7 +815,9 @@ func get_bot_zone_target(_owner: PlayerState, _opponent: PlayerState, _card: Dic
 ## All return true by default (assume can fulfill).
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+	## `_effect_handler` as in bot_prefers_invasion_cost (e.g. EBP05-062's
+	## Rage floor); null when the caller has none.
 	return true
 
 
@@ -1001,3 +1013,13 @@ static func get_opponent_column_zones(zone_idx: int) -> Array[int]:
 		6: return [1]      # zone 7 → opponent zone 2
 		7: return [2, 7]   # zone 8 → opponent zones 3, 8
 	return []
+
+
+static func get_opponent_column_zones_with_cards(opponent: PlayerState, zone_idx: int) -> Array[int]:
+	## The opponent's zone indices in the same column as own zone `zone_idx`
+	## (get_opponent_column_zones, 4.4.5.4) that hold a battle card.
+	var out: Array[int] = []
+	for zi in get_opponent_column_zones(zone_idx):
+		if opponent.zone_has_cards(zi):
+			out.append(zi)
+	return out

@@ -14,7 +14,7 @@ extends CardEffect
 
 
 const TRIGGER_FILTERS = {
-	"on_rage_changed": {"own_turn": true, "direction": "increase"},
+	"on_rage_changed": {"own_turn": true, "direction": "increase", "awakening": 6},
 }
 
 
@@ -27,9 +27,6 @@ func bot_can_fulfill_on_rage_changed(owner: PlayerState, _opponent: PlayerState)
 
 
 func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
-	if not ctx.is_awakening(6):
-		return
-
 	var has_strategy: bool = ctx.owner.has_any_strategy_in_play()
 
 	if has_strategy:

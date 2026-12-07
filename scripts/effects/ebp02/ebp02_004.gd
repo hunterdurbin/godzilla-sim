@@ -22,7 +22,7 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 	return 6
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return CardEffect.monster_has_trait(owner, CardEnums.CardTrait.SECOND_FORM)
 
 

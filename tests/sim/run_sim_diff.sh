@@ -3,7 +3,7 @@
 #
 # Usage: ./tests/sim/run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed]
 #                                    [--pair "deckA|deckB"]... [--pairs-file <file>]...
-#                                    [--bots "P1[:P2],..."]
+#                                    [--bots "P1[:P2],..."] [--no-cache]
 #   defaults: main 50 HARD HARD "ESD01 Starter" "ESD02 Starter" 424242
 #   p1/p2 are BotConfig.Difficulty names (EASY NORMAL HARD KAIJU).
 #   --bots runs every pair once per bot matchup ("KAIJU,HARD" = KAIJU v
@@ -19,6 +19,18 @@
 #   @tests/sim/decks/cov_*.deck; relative paths resolve against this repo).
 #   --pair (repeatable, anywhere in the args) runs several deck pairs against
 #   ONE imported base worktree; when given, deck1/deck2 are ignored.
+#   --no-cache replays every base game instead of reading or writing the
+#   base cache (below).
+#
+# Base cache: a base run's log is stored under <main repo>/.godot/sim_cache/
+# (env SIM_CACHE_DIR overrides), keyed by everything that feeds it (base
+# commit, the snapshot's runner script, the Godot binary, games, seed,
+# matchup, the decks' contents, --only-game/--trace, KAIJU_DEBUG;
+# base_cache.py), and replayed from there on the next run with the same key
+# — the base worktree is then not even imported. Only complete runs without
+# a SCRIPT ERROR are stored, never a seed-0 (random) run; entries are
+# renamed into place, so a killed or concurrent run never leaves a half
+# entry, and pruned after 30 days unreplayed.
 #
 # Builds two detached worktrees, each imported headless once: base_ref, and
 # a snapshot of THIS working tree taken at start (HEAD + tracked changes via
@@ -76,6 +88,7 @@ POS=()
 PAIRS=()
 PAIR_FILES=()
 BOTS_ARG=""
+NO_CACHE=0
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 		--pair) PAIRS+=("${2:?--pair needs \"deckA|deckB\"}"); shift 2 ;;
@@ -84,6 +97,7 @@ while [ "$#" -gt 0 ]; do
 		--pairs-file=*) PAIR_FILES+=("${1#--pairs-file=}"); shift ;;
 		--bots) BOTS_ARG="${2:?--bots needs \"P1[:P2],...\"}"; shift 2 ;;
 		--bots=*) BOTS_ARG="${1#--bots=}"; shift ;;
+		--no-cache) NO_CACHE=1; shift ;;
 		*) POS+=("$1"); shift ;;
 	esac
 done
@@ -151,7 +165,9 @@ for pair in "${PAIRS[@]+"${PAIRS[@]}"}"; do
 done
 [ "${#PAIRS[@]}" -gt 0 ] || PAIRS=("$DECK1|$DECK2")
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/simdiff.XXXXXX")"
+# Physical path (no symlinks, no `//`): logs carry it, and the base cache
+# masks it by its exact spelling.
+WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/simdiff.XXXXXX")" && pwd -P)"
 BASE_WT="$WORK/base"
 HEAD_WT="$WORK/head"
 
@@ -201,9 +217,6 @@ git -C "$REPO" ls-files --others --exclude-standard -z \
 # different commit than the base games ran on.
 BASE_SHA="$(git -C "$REPO" rev-parse --verify --quiet "$BASE_REF^{commit}")" \
 	|| { echo "FAIL: no commit for base_ref $BASE_REF"; exit 1; }
-git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" >/dev/null 2>&1 \
-	|| { echo "FAIL: cannot create worktree for $BASE_REF"; exit 1; }
-cp "$HEAD_WT/tests/sim/bot_simulation_runner.gd" "$BASE_WT/tests/sim/bot_simulation_runner.gd"
 
 # @relative -> @/abs/path in the snapshot, so the base worktree (which may
 # not have the deck file) reads the same deck.
@@ -226,18 +239,104 @@ import_tree() { # <dir> <log>
 	done
 	kill -9 "$pid" 2>/dev/null
 }
-import_tree "$BASE_WT" "$WORK/import_base.log" &
+
+# The base worktree at BASE_SHA with the snapshot's runner, imported; made
+# once, by whichever caller gets here first (a matchup subshell may need it
+# only for a trace replay the cache misses). Returns 1 when it failed.
+ensure_base_wt() {
+	[ -f "$WORK/base.ready" ] && return 0
+	if mkdir "$WORK/base.lock" 2>/dev/null; then
+		if git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" >/dev/null 2>&1 \
+			&& cp "$HEAD_WT/tests/sim/bot_simulation_runner.gd" "$BASE_WT/tests/sim/bot_simulation_runner.gd"; then
+			import_tree "$BASE_WT" "$WORK/import_base.log"
+			touch "$WORK/base.ready"
+			return 0
+		fi
+		echo "FAIL: cannot create worktree for $BASE_REF"
+		touch "$WORK/base.failed"
+		return 1
+	fi
+	while [ ! -f "$WORK/base.ready" ] && [ ! -f "$WORK/base.failed" ]; do sleep 1; done
+	[ -f "$WORK/base.ready" ] && return 0
+	echo "FAIL: cannot create worktree for $BASE_REF"
+	return 1
+}
+
+# Base cache (header; base_cache.py). Off for --no-cache and seed 0, which
+# the runner turns into a random seed.
+CACHE_DIR=""
+CACHE_OFF=""
+if [ "$NO_CACHE" -eq 1 ]; then
+	CACHE_OFF="--no-cache"
+elif [ "$SEED" -eq 0 ]; then
+	CACHE_OFF="seed 0 is random"
+else
+	CACHE_DIR="${SIM_CACHE_DIR:-}"
+	if [ -z "$CACHE_DIR" ]; then
+		# The main checkout's .godot/ (ignored, a disposable cache like the
+		# rest of .godot/): every worktree of this repo shares one cache.
+		GIT_COMMON="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+		[ -n "$GIT_COMMON" ] && CACHE_DIR="$(dirname "$GIT_COMMON")/.godot/sim_cache"
+	fi
+	if [ -z "$CACHE_DIR" ] || ! mkdir -p "$CACHE_DIR" 2>/dev/null; then
+		CACHE_OFF="no cache dir${CACHE_DIR:+ ($CACHE_DIR not writable)}"
+		CACHE_DIR=""
+	fi
+fi
+CACHE_PY="$HEAD_WT/tests/sim/base_cache.py"
+. "$REPO/tests/sim/decklist_dir.sh"
+DECK_DIR="$(decklist_dir)"
+# The key hashes named decks in the dir Godot reads (user://decklists, the
+# default decklist_dir) and in $SIM_DECKLIST_DIR when that points elsewhere.
+KEY_DECK_DIRS=(--decklist-dir "$(SIM_DECKLIST_DIR='' decklist_dir)")
+[ "$DECK_DIR" = "${KEY_DECK_DIRS[1]}" ] || KEY_DECK_DIRS+=(--decklist-dir "$DECK_DIR")
+
+# The runner's args after `--` for <deck1> <deck2> [extra...], into SIM_ARGS.
+sim_args() {
+	local d1="$1" d2="$2"
+	shift 2
+	SIM_ARGS=(--games="$GAMES" --seed="$SEED" --p1="$P1" --p2="$P2" --deck1="$d1" --deck2="$d2" "$@")
+}
+
+# Cache key of the base run for <deck1> <deck2> [extra...] (P1/P2 as set).
+base_key() {
+	sim_args "$@"
+	python3 "$CACHE_PY" key --base "$BASE_SHA" --runner "$HEAD_WT/tests/sim/bot_simulation_runner.gd" \
+		--godot "$GODOT" --work "$WORK" "${KEY_DECK_DIRS[@]}" -- "${SIM_ARGS[@]}"
+}
+
+# [SimResult] lines a run of [extra...] must print: --only-game=N plays one.
+want_games() {
+	case " $* " in *" --only-game="*) echo 1 ;; *) echo "$GAMES" ;; esac
+}
+
+# Import the base up front, alongside the head, unless the cache holds every
+# main base run (trace replays that miss import it then, ensure_base_wt).
+# The head imports while the keys are checked.
 import_tree "$HEAD_WT" "$WORK/import_head.log" &
+NEED_BASE=1
+if [ -n "$CACHE_DIR" ]; then
+	NEED_BASE=0
+	for m in "${BOTS[@]}"; do
+		P1="${m%%:*}"; P2="${m#*:}"
+		for pair in "${PAIRS[@]}"; do
+			k="$(base_key "$(resolve_deck "${pair%%|*}")" "$(resolve_deck "${pair#*|}")")"
+			python3 "$CACHE_PY" has --cache "$CACHE_DIR" --key "$k" 2>/dev/null || NEED_BASE=1
+		done
+	done
+	P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
+fi
+[ "$NEED_BASE" -eq 1 ] && { ensure_base_wt > "$WORK/ensure_base.log" 2>&1 & }
 wait
+if [ -f "$WORK/base.failed" ]; then cat "$WORK/ensure_base.log"; exit 1; fi
 
 run_sim() { # <dir> <out> <deck1> <deck2> [extra runner args...]
-	local dir="$1" out="$2" d1="$3" d2="$4" want="$GAMES"
-	shift 4
-	# --only-game=N plays one game.
-	case " $* " in *" --only-game="*) want=1 ;; esac
+	local dir="$1" out="$2" want
+	shift 2
+	want="$(want_games "$@")"
+	sim_args "$@"
 	"$GODOT" --headless --path "$dir" res://tests/sim/BotSimulationRunner.tscn -- \
-		--games="$GAMES" --seed="$SEED" --p1="$P1" --p2="$P2" \
-		--deck1="$d1" --deck2="$d2" "$@" > "$out" 2>&1 &
+		"${SIM_ARGS[@]}" > "$out" 2>&1 &
 	local pid=$! elapsed=0
 	while kill -0 "$pid" 2>/dev/null; do
 		sleep 5; elapsed=$((elapsed + 5))
@@ -248,13 +347,37 @@ run_sim() { # <dir> <out> <deck1> <deck2> [extra runner args...]
 	kill -9 "$pid" 2>/dev/null
 }
 
+# A base run: replayed from the cache when it holds the key, else run on the
+# base worktree (made on first need) and stored when complete. Marks a
+# replayed log with <out>.cached; tallies $WORK/cache_{hits,runs}.
+run_base() { # <out> <deck1> <deck2> [extra runner args...]
+	local out="$1" k=""
+	shift
+	rm -f "$out.cached"
+	if [ -n "$CACHE_DIR" ]; then
+		k="$(base_key "$@")"
+		if [ -n "$k" ] && python3 "$CACHE_PY" restore --cache "$CACHE_DIR" --key "$k" --work "$WORK" --out "$out"; then
+			touch "$out.cached"
+			echo "$out" >> "$WORK/cache_hits"
+			return 0
+		fi
+	fi
+	echo "$out" >> "$WORK/cache_runs"
+	ensure_base_wt > "$out" 2>&1 || return 1
+	run_sim "$BASE_WT" "$out" "$@"
+	[ -n "$k" ] && python3 "$CACHE_PY" store --cache "$CACHE_DIR" --key "$k" --work "$WORK" \
+		--log "$out" --want "$(want_games "$@")" && echo "$out" >> "$WORK/cache_stored"
+	return 0
+}
+
 summary() { # <label> <log>
 	local res wins
 	res=$(grep -c '\[SimResult\]' "$2")
 	wins=$(grep '\[SimResult\]' "$2" | grep -c 'winner=0')
-	printf '  %-5s games=%s/%s p1_wins=%s script_errors=%s invariants=%s kaiju_diverged=%s%s\n' "$1" \
+	printf '  %-5s games=%s/%s p1_wins=%s script_errors=%s invariants=%s kaiju_diverged=%s%s%s\n' "$1" \
 		"$res" "$GAMES" "$wins" "$(grep -c 'SCRIPT ERROR' "$2")" "$(grep -c '\[SimInvariant\]' "$2")" \
-		"$(grep -c 'plan DIVERGED' "$2")" "$(grep -q '^TIMEOUT' "$2" && echo ' TIMEOUT')"
+		"$(grep -c 'plan DIVERGED' "$2")" "$(grep -q '^TIMEOUT' "$2" && echo ' TIMEOUT')" \
+		"$([ -f "$2.cached" ] && echo ' (cached)')"
 }
 
 # One bot matchup over every pair; prints its report, returns its status.
@@ -272,7 +395,7 @@ run_group() { # <P1> <P2> <log dir>
 		d1="${pair%%|*}"; d2="${pair#*|}"
 		progress "$i" sim
 		echo "[$i] Sim diff: $BASE_REF vs working tree (snapshot) | $GAMES games, seed $SEED, $P1 ($d1) vs $P2 ($d2)"
-		run_sim "$BASE_WT" "$GW/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
+		run_base "$GW/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 		run_sim "$HEAD_WT" "$GW/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 		wait
 		summary base "$GW/base$i.log"
@@ -301,7 +424,7 @@ run_group() { # <P1> <P2> <log dir>
 				# snapshot) is the cause, not just the turn it surfaced in.
 				progress "$i" trace
 				for g in $(sed -n 's/^game=//p' "$GW/split$i.txt" | head -n "$TRACE_MAX"); do
-					run_sim "$BASE_WT" "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
+					run_base "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 					run_sim "$HEAD_WT" "$GW/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 					wait
 					echo "  TRACE game=$g (first differing [SimTrace]; logs $GW/trace${i}_g${g}_{base,head}.log):"
@@ -366,8 +489,6 @@ done
 CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_SHA" -- 'scripts/effects/*/*.gd';
 	git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
 if [ -n "$CHANGED" ]; then
-	. "$REPO/tests/sim/decklist_dir.sh"
-	DECK_DIR="$(decklist_dir)"
 	DECK_FILES=()
 	for pair in "${PAIRS[@]}"; do
 		for d in "${pair%%|*}" "${pair#*|}"; do
@@ -391,6 +512,12 @@ if [ -n "$CHANGED" ]; then
 		echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
 		[ "$STATUS" -eq 0 ] && STATUS=2
 	fi
+fi
+if [ -n "$CACHE_DIR" ]; then
+	count() { [ -f "$1" ] && wc -l < "$1" | tr -d ' ' || echo 0; }
+	echo "Base cache: $(count "$WORK/cache_hits") hit(s), $(count "$WORK/cache_runs") base run(s) played ($(count "$WORK/cache_stored") stored) in $CACHE_DIR; ${SECONDS}s total"
+else
+	echo "Base cache: off ($CACHE_OFF); ${SECONDS}s total"
 fi
 LOG_GLOB="$WORK/<P1>-<P2>/{base,head}<n>.log"
 echo "Logs: $LOG_GLOB"

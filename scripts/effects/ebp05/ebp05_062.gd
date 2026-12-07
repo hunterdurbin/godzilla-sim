@@ -29,8 +29,16 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 	return [CardEnums.EffectCategory.ONE_SHOT]
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState) -> bool:
-	return opponent.rage >= 2
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## The halving would lower the opponent's Rage now: half of it, rounded
+	## down (5.19.2), is at least 1, and the reduction is neither prevented
+	## (EBP03-004) nor held at a Rage floor (EBP05-005; 5.19.2.1: 'If, for
+	## any reason, this value can only be decreased down to a certain value,
+	## the value is decreased until it reaches that value.') —
+	## EffectHandler.get_half_reducible_rage, what reduce_rage_by_half takes.
+	if effect_handler == null:
+		return opponent.rage >= 2
+	return effect_handler.get_half_reducible_rage(opponent.player_id, owner.player_id) > 0
 
 
 func on_enter(ctx: EffectContext) -> void:

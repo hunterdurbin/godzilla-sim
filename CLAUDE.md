@@ -57,40 +57,24 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
 - **Card scripts express intent; the engine enforces rules.** Per-card effect
   scripts call EffectHandler primitives and never mutate zones/monster
   position or fire triggers by hand; missing primitive → add it to the engine
-  (`scripts/effects/README.md` § Per-card scripts).
+  (`scripts/effects/README.md` § Per-card scripts; primitive by card text:
+  `scripts/effects/PRIMITIVES.md`).
 
 ## Testing & verification
 
-- Unit (gdUnit4): `./tests/run_unit_tests.sh <godot> [path]` (digest output;
-  `--per-suite` when a SCRIPT ERROR aborts the run); suites in
-  `tests/unit/`, fixtures in `tests/fixtures/` (hand-built dicts for core;
-  `real_cards.gd` `Real.instance(id)` for effect tests — never raw CardData
-  templates). Smoke suite fails if `trigger_map.gd` is stale.
-- Multiplayer harness: `./tests/harness/run_harness.sh 3 <godot>` — greps
-  DESYNC / SCRIPT ERROR. Run after touching session/server/board RPC surface;
-  headful multiplayer board UI: `./tests/harness/run_pilot.sh 1 <godot>`.
-- Bot sim diff vs a base ref: `./tests/sim/run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2]`
-  — seed-matched `[SimResult]` diff + KAIJU `plan DIVERGED` counts
-  (`tests/sim/README.md`). Changed cards or rules → pick decks that run
-  them first: `./tests/sim/decks_with_cards.sh <card_id>...` (README § Decks).
-  Done = `STATUS: 0`; `2` (UNEXERCISED) → add a pair or a `cov_*.deck`.
+Each runner's README owns its commands, flags and pass contract.
+
+- Unit (gdUnit4): `tests/run_unit_tests.sh` — `tests/README.md` (fixture policy).
+- Multiplayer harness, after touching the session/server/board RPC surface:
+  `tests/harness/README.md`.
+- Bot sim diff, after changing cards, rules or bot code: `tests/sim/README.md`;
+  done per its § Acceptance.
 - Mechanical rules (a pattern grep can catch) get a check in `scripts/tools/`
-  and a row in `scripts/tools/run_checks.sh` (pre-commit and `tests.yml` run
-  it), not prose. All checks before committing: `scripts/tools/run_checks.sh <godot>`.
-- Headful verification of board UI: the `verify` skill
-  (`.claude/skills/verify/`) — unit+harness do NOT exercise the real
+  and a row in `run_checks.sh`, not prose; run
+  `scripts/tools/run_checks.sh <godot>` before committing (`scripts/tools/README.md`).
+- Headful board UI: the `verify` skill — unit and harness never run the real
   GameBoard `_ready`.
-- After moving files outside the editor: `./tests/import.sh <godot>`
-  (wedge-safe headless import; a stale class-name cache breaks headless runs —
-  the unit and sim-diff runners import on their own when it is stale).
-- Review: after implementing a ticket, `mattpocock-skills:code-review`
-  (standards + spec, against the ticket); before merging a PR, the built-in
-  `/code-review` (skill `code-review`, correctness). Judgement rules live in
-  `CODING_STANDARDS.md`; mechanical ones are checks in `scripts/tools/`.
-  PR body closes its ticket: `Closes hunterdurbin/godzilla-sim-issue-tracker#N`,
-  or `Tracker: none` (`docs/agents/issue-tracker.md` § Closing tickets).
-  Merge after CI passes (main requires it; auto-merge is disabled):
-  `gh pr checks <n> --watch && gh pr merge <n> --squash --delete-branch`.
+- After moving files outside the editor: `tests/import.sh` (`tests/README.md`).
 
 ## Codegen & data invariants
 
@@ -113,18 +97,13 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
   style guide.
 - Godot editor formatting: tabs (see project settings).
 
-## Game rules quick reference
+## Game rules
 
-`comprehensive_rules/` holds the official PDF; engine comments cite rule
-numbers (e.g. 10.4.3 standby ordering) — look them up in the greppable
-`comprehensive_rules/rules.txt` (`grep -A4 '^10\.4\.3\.'`). Official Q&A rulings
-override the rules text: `comprehensive_rules/qa.txt` (`grep -A2 '^Q480 '`, or
-grep a card id). Quote a ruling verbatim, with its Q number, wherever a design
-or comment depends on it. The Japanese originals (`rules-ja.txt`, `qa-ja.txt`)
-settle English wording: one verb, 出現, covers play, appear and Evolve. 2 players, 8 zones + 2 strategy
-zones; win by invading past zone 8 or when the opponent can't rank up while
-countered. Turn: Start → Main → Counter → End. Threat = base + rage × 5000.
-Deck: 50 main (≤10 invade-2), 4 monsters rank 1–4.
+Engine comments cite comprehensive-rule numbers; official Q&A rulings
+override the rules text and are quoted verbatim, with their Q number,
+wherever a design or comment depends on one. Lookup (`rules.txt`, `qa.txt`),
+the Japanese originals that settle wording, and the game basics:
+`comprehensive_rules/README.md`.
 
 ## History
 
@@ -134,12 +113,12 @@ resuming any unfinished phase.
 
 ## Agent skills
 
-### Issue tracker
+### Issue tracker & ticket workflow
 
 GitHub Issues in the separate repo `hunterdurbin/godzilla-sim-issue-tracker`
-(always pass `--repo`). Before implementing a ticket, check its open blockers
-(`gh api repos/hunterdurbin/godzilla-sim-issue-tracker/issues/<n> --jq
-.issue_dependencies_summary.blocked_by`); see `docs/agents/issue-tracker.md`.
+(always pass `--repo`). Blockers, branch per ticket, review, the
+`DESIGN QUESTION` stop, merging into `feat/*` (`merge_ticket.sh`) and PRs to
+main: `docs/agents/issue-tracker.md` § Working a ticket.
 
 ### Triage labels
 
@@ -152,4 +131,4 @@ Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/d
 
 ---
 
-**Last Updated:** 2026-07-05
+**Last Updated:** 2026-12-06

@@ -27,7 +27,7 @@ func get_bot_advance_reliability(owner: PlayerState, _opponent: PlayerState) -> 
 	return 30 # Can't play yet — needs zone 4+
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return not owner.is_awakening(6)
 
 

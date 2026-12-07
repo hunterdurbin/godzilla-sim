@@ -20,7 +20,7 @@ func get_bot_max_advance_zone(_owner: PlayerState, _opponent: PlayerState) -> in
 	return 5
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.monster_zone < 5 and owner.discard_pile.any(_is_minus_zero)
 
 

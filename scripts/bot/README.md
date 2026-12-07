@@ -34,7 +34,11 @@ moved verbatim; `bot_player.gd` keeps one-line delegates, so every call site
 
 Card scripts tell the bot what they want through CardEffect bot virtuals
 (`scripts/effects/card_effect.gd`): `get_bot_tags`, `bot_can_fulfill_*`,
-`get_bot_destroy_max_rank`, … Two of them steer a choice directly:
+`get_bot_destroy_max_rank`, … `bot_can_fulfill_on_enter`, `_on_when_invading`
+and `_on_phase_start` also take the bot's EffectHandler (optional, last), so a
+hint can ask the query its effect asks (EBP05-062 Gravity Beam:
+`get_reducible_rage`, the Rage floor and reduction prevention); the scorer's
+list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice directly:
 
 - `bot_prefers_invasion_cost(owner, opponent, cost_card, effect_handler)` on the invading
   monster — the cost that makes its own effect fire (EBP05-015 / -017 / -019

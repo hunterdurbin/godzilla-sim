@@ -32,7 +32,7 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 	return MAX_RANK
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	return opponent.has_battle_card_matching(func(card: Dictionary) -> bool:
 		return int(card.get("rank", 0)) <= MAX_RANK \
 			or CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH))

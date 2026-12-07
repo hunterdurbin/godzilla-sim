@@ -18,7 +18,7 @@ func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "mill_self"]
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	return not opponent.get_battle_card_zone_indices().is_empty()
 
 

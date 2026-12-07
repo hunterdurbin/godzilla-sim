@@ -16,7 +16,7 @@ func get_bot_tags() -> Array[String]:
 	return ["disrupts_hand"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.rage >= 2
 
 

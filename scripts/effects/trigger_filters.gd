@@ -249,7 +249,7 @@ static func passes_zone_destroyed(filter: Dictionary, watcher_monster_zone: int,
 ## method — and never again: an ability already in standby resolves after the
 ## condition stops holding (10.6.7; ADR 0004). A new keyword is a key here and a clause in
 ## passes_condition_keywords.
-const CONDITION_KEYWORDS: Array[String] = ["dominate"]
+const CONDITION_KEYWORDS: Array[String] = ["dominate", "awakening"]
 
 
 ## Whether `filter` declares any CONDITION_KEYWORDS key.
@@ -260,14 +260,32 @@ static func has_condition_keyword(filter: Dictionary) -> bool:
 	return false
 
 
-## Condition-keyword filter for any automatic ability. Key: "dominate": true —
-## <Dominate> (12.10.2): active while the zone number of the master's invading
-## monster (`own_zone`) is equal to or greater than the opponent's
-## (`opponent_zone`).
-static func passes_condition_keywords(filter: Dictionary, own_zone: int, opponent_zone: int) -> bool:
+## Condition-keyword filter for any automatic ability, against the master's
+## board: `own_zone` / `opponent_zone` are the zone numbers of the master's
+## and the opponent's invading monsters, `is_own_turn` whether it is the
+## master's turn. Keys:
+##  - "dominate": true — <Dominate> (12.10.2): own_zone is equal to or greater
+##    than opponent_zone.
+##  - "awakening": N — <Awakening N> (12.4.2): own_zone is N or greater. Or
+##    {"own_turn": N, "opponent_turn": M} when one method carries two
+##    <Awakening> abilities that differ by turn (EBP03-002); a turn missing
+##    from the dict has no ability, so it fails.
+static func passes_condition_keywords(filter: Dictionary, own_zone: int, opponent_zone: int,
+		is_own_turn: bool) -> bool:
 	if bool(filter.get("dominate", false)) and not is_dominate(own_zone, opponent_zone):
 		return false
+	if filter.has("awakening") and not _awakening_holds(filter["awakening"], own_zone, is_own_turn):
+		return false
 	return true
+
+
+## The "awakening" value (N, or N per turn) against the master's monster zone.
+static func _awakening_holds(value: Variant, own_zone: int, is_own_turn: bool) -> bool:
+	if value is Dictionary:
+		var turn_key := "own_turn" if is_own_turn else "opponent_turn"
+		# A turn the dict leaves out has no <Awakening> ability to trigger.
+		return value.has(turn_key) and PlayerState.awakening_holds(own_zone, int(value[turn_key]))
+	return PlayerState.awakening_holds(own_zone, int(value))
 
 
 ## <Dominate> (12.10.2), the one definition: the zone number of your invading
@@ -275,3 +293,4 @@ static func passes_condition_keywords(filter: Dictionary, own_zone: int, opponen
 ## (continuous abilities) and passes_condition_keywords (automatic ones) read it.
 static func is_dominate(own_zone: int, opponent_zone: int) -> bool:
 	return own_zone >= opponent_zone
+

@@ -208,9 +208,30 @@ func crush_now(player_id: int = -1) -> void:
 	## Perform the crush rule (11.3, an interrupt rule action, 11.1.2.1) now:
 	## destroy the battle card sharing a zone with the monster, for one
 	## player, or for both with the turn player first (11.1.2.1.1) when
-	## player_id < 0. The single Crush entry point outside a check timing —
-	## for monster moves (MonsterMover per step, teleport), battle-card Moves
-	## (EnterZone.move_stack, CardMover.swap_zones) and the board editor.
+	## player_id < 0.
+	##
+	## The zone-write hook: every engine operation that writes a player's
+	## zones or monster position (EnterZone, CardMover, MonsterMover,
+	## DestructionEngine) ends with crush_now(<that player>) — a monster
+	## step with crush_now() (both, turn player first) — after it has
+	## reported its own event to TriggerDispatcher, whether or not an
+	## ActionHandler is wired. 11.1.2.1: "Interrupt type rule actions are
+	## performed regardless of the check timing when any player fulfills the
+	## conditions at any point of the game. If that point is in the middle of
+	## performing another process, supend that process, perform the rule
+	## action, and then continue with performing that process." 11.3.2: "The
+	## crush and destroy process is performed when there is a battle card in
+	## the same zone as any invading monster." The hook runs after the
+	## operation's report, not inside the PlayerState mutator, because the
+	## move's own abilities trigger on the move itself: the "monster
+	## advances" abilities of a card about to be crushed, and <When
+	## invading>'s zone_had_card, must see the zone before the crush.
+	## scripts/tools/check_zone_write_crush.py holds every engine zone write
+	## to this hook. State restores (GameSerializer, StateCodec), hypothetical
+	## states (MaxCounterState, bot planning) and the F4 board editor write
+	## PlayerState fields outside play and do not crush (the board editor
+	## calls this for a monster move only).
+	##
 	## The crushed cards' leave-play, crush and <Revenge> abilities
 	## enter standby and wait for the next check timing.
 	## Emits battle_card_crushed (GameEvents).

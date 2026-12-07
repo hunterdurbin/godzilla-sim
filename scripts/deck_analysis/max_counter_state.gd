@@ -148,8 +148,11 @@ func evaluate() -> int:
 
 ## Attribution data for the preview modal, read from the same queries the
 ## live board HUD uses. zone_mods[i] sums each zone's ModifierBreakdown;
-## zone_cp[i] is what the zone adds to total_cp (0 for a card that cannot
-## engage, 5.16.1).
+## zone_cp[i] is what the zone's card adds to total_cp as its counter power
+## (0 for a card that cannot engage, 5.16.1); zone_total_mods[i] is its "add
+## … counter power to your total" (EBP05-022), which is not its counter
+## power. The zone_cp, zone_total_mods, strategy_cp_mods and monster_cp_mod
+## cells sum to total_cp.
 func breakdown() -> Dictionary:
 	var queries: EffectQueries = effect_handler.queries
 	var zone_mods: Array[int] = queries.get_zone_cp_modifiers(0)
@@ -158,6 +161,7 @@ func breakdown() -> Dictionary:
 		"total_cp": evaluate(),
 		"zone_mods": zone_mods,
 		"zone_cp": zone_cp,
+		"zone_total_mods": queries.get_zone_total_cp_modifiers(0),
 		"monster_cp_mod": queries.get_monster_cp_modifier(0),
 		"strategy_cp_mods": queries.get_strategy_cp_modifiers(0),
 	}

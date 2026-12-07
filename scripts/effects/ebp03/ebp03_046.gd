@@ -12,11 +12,16 @@ extends CardEffect
 # Implementation notes: None
 
 
+const TRIGGER_FILTERS = {
+	"on_enter": {"awakening": 4},
+}
+
+
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "weakens_opponent"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	if not owner.is_awakening(4):
 		return false
 	return owner.has_card_in_zones_matching(func(c: Dictionary) -> bool:
@@ -24,9 +29,6 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> boo
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if not ctx.is_awakening(4):
-		return
-
 	# Check for Star Falcon in zones
 	var has_star_falcon := ctx.owner.has_card_in_zones_matching(func(c: Dictionary) -> bool:
 		return c.get("name", "") == "Star Falcon")

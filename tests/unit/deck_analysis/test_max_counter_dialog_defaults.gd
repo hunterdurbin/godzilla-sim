@@ -4,7 +4,10 @@ extends GdUnitTestSuite
 ## runs EBP03-013 (grows strategy zones to 3 for the rest of the game) open
 ## the Max Counter Power preview with the 3-zone assumption pre-selected.
 ## Plus window/pad invariants: fixed (borderless) window, and the d-pad mesh
-## covering exactly the param OptionButtons and the OK button.
+## covering exactly the param OptionButtons and the OK button. And the
+## render: a zone card's "add … to your total" bonus gets its own line.
+
+const Real := preload("res://tests/fixtures/real_cards.gd")
 
 
 func test_deck_with_ebp03_013_expands_strategy_zones() -> void:
@@ -84,3 +87,62 @@ func test_pad_back_closes_on_leading_pad_cancel() -> void:
 	twin.pressed = true
 	assert_bool(GamepadHelper.is_swallowed_cancel(twin)) \
 		.override_failure_message("the close did not stamp the twin swallow").is_true()
+
+
+func _result_with_bonus() -> Dictionary:
+	var zones: Array = []
+	zones.resize(8)
+	zones.fill({})
+	zones[0] = Real.instance("EBP05-022")
+	var zone_total: Array[int] = [4000, 0, 0, 0, 0, 0, 0, 0]
+	var zero: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0]
+	return {"total_cp": 4000, "monster": {}, "monster_zone": 8, "unders": {},
+		"zones": zones, "zone_cp": zero, "zone_mods": zero, "zone_total_mods": zone_total,
+		"strategies": [Real.instance("EBP05-066"), {}], "strategy_cp_mods": [0, 0],
+		"monster_cp_mod": 0, "rage": 0, "opp_monster_zone": 1, "opp_monster_rank": 1}
+
+
+func test_zone_cell_shows_its_total_bonus() -> void:
+	# EBP05-022's +4000 is the total's, not its counter power: its cell shows
+	# the bonus on a line of its own so the cells add up to the total.
+	var dialog: MaxCounterDialog = auto_free(MaxCounterDialog.new())
+	add_child(dialog)
+	dialog._render(_result_with_bonus())
+	var bonus_label: Label = dialog._cells[0]["bonus_label"]
+	assert_bool(bonus_label.visible).is_true()
+	assert_str(bonus_label.text).contains("4,000")
+	assert_bool(dialog._cells[1]["bonus_label"].visible).is_false()
+	# A later render without the bonus hides it again.
+	var plain := _result_with_bonus()
+	plain["zone_total_mods"] = [0, 0, 0, 0, 0, 0, 0, 0] as Array[int]
+	dialog._render(plain)
+	assert_bool(bonus_label.visible).is_false()
+
+
+func test_bonus_line_clears_when_its_zone_empties_or_holds_the_monster() -> void:
+	# Every cell kind resets the line, not only a zone card's.
+	var dialog: MaxCounterDialog = auto_free(MaxCounterDialog.new())
+	add_child(dialog)
+	dialog._render(_result_with_bonus())
+	var moved := _result_with_bonus()
+	moved["zones"][0] = {}
+	moved["monster"] = Real.instance("EBP05-001")
+	moved["monster_zone"] = 1
+	dialog._render(moved)
+	assert_bool(dialog._cells[0]["bonus_label"].visible).is_false()
+	var emptied := _result_with_bonus()
+	emptied["zones"][0] = {}
+	dialog._render(_result_with_bonus())
+	dialog._render(emptied)
+	assert_bool(dialog._cells[0]["bonus_label"].visible).is_false()
+
+
+func test_negative_bonus_line_is_red() -> void:
+	var dialog: MaxCounterDialog = auto_free(MaxCounterDialog.new())
+	add_child(dialog)
+	var result := _result_with_bonus()
+	result["zone_total_mods"] = [-2000, 0, 0, 0, 0, 0, 0, 0] as Array[int]
+	dialog._render(result)
+	var bonus_label: Label = dialog._cells[0]["bonus_label"]
+	assert_str(bonus_label.text).contains("-2,000")
+	assert_object(bonus_label.get_theme_color("font_color")).is_not_equal(MaxCounterDialog.TOTAL_BONUS_COLOR)

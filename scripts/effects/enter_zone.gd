@@ -167,6 +167,9 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	if _fires_played(card, source):
 		dispatcher.trigger_battle_card_played(
 				player_id, card, zone_idx, source == Source.DECK or source == Source.EVOLUTION)
+	# The zone-write hook (CheckTiming.crush_now). Rule legality keeps an
+	# entry out of the monster's zone (5.11.1.1), so this never crushes today.
+	check_timing.crush_now(player_id)
 	return true
 
 
@@ -197,6 +200,7 @@ func enter_stack(player_id: int, stack: Array, zone_idx: int) -> bool:
 	dispatcher.trigger_enter(player_id, top, true)
 	if _fires_played(top, Source.UNDER_STRATEGY):
 		dispatcher.trigger_battle_card_played(player_id, top, zone_idx, false)
+	check_timing.crush_now(player_id)  # zone-write hook; legality keeps it a no-op
 	return true
 
 
@@ -346,7 +350,7 @@ func _announce_evolution(player: PlayerState, card: Dictionary, zone_idx: int) -
 	## entry) keeps the flag on the dict for the board's zone sync.
 	var under := player.get_zone_top_card(zone_idx)
 	h.log_message.emit(GameLog.evolution(player.player_id, zone_idx, under.get("evolution_rank", -1),
-			under.get("id", ""), card.get("id", ""), has_trigger(card, "on_enter")))
+			under.get("id", ""), card.get("id", ""), has_trigger(card, "on_enter", player.player_id)))
 	h.card_evolved.emit(player.player_id, card, zone_idx)
 	card["played_through_evolution"] = true
 
@@ -410,6 +414,8 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	CardMover.banish_or_discard(player, stack.slice(1))
 	player.add_card_under_zone(to_zone, stack[0])
 	dispatcher.trigger_zone_changed(player_id, stack[0], from_zone, to_zone)
+	# The zone-write hook; to_zone holds a card, so it is not the monster's.
+	check_timing.crush_now(player_id)
 	return true
 
 

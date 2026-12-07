@@ -18,7 +18,7 @@ func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return owner.monster_zone % 2 == 1 and owner.discard_pile.any(_is_target)
 
 
