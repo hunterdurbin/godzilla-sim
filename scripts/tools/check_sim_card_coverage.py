@@ -90,7 +90,11 @@ MULTI_EFFECT = BASE.replace("func on_enter(owner, opponent, handler = null) -> v
                             "func on_enter(\n\t\towner,\n\t\topponent,\n) -> void:")
 CONST_AFTER_HOOK = BASE.replace("\treturn true\n", "\treturn true\n\nconst LIMIT := 2\n", 1)
 STRING_IN_HOOK = BASE.replace("\treturn true\n", '\tvar s := """\nline\n"""\n\treturn s != ""\n', 1)
+DOC_HEADER = BASE.replace("extends CardEffect\n", "extends CardEffect\n\n## X-001: card text\n## Tested: Yes\n\n")
 BASED_CASES = [
+    ("new bot_ hook between the file doc comment and an effect func", DOC_HEADER,
+     DOC_HEADER.replace("\nfunc on_enter", "\nfunc bot_x() -> bool:\n\treturn true\n\n\nfunc on_enter"), "hint"),
+    ("file doc comment edited (module-level)", DOC_HEADER, DOC_HEADER.replace("Tested: Yes", "Tested: No"), "effect"),
     ("const after a bot_ hook changed (module-level, #101)", CONST_AFTER_HOOK,
      CONST_AFTER_HOOK.replace("LIMIT := 2", "LIMIT := 3"), "effect"),
     ("column-0 line in a bot_ hook's multi-line string changed", STRING_IN_HOOK,

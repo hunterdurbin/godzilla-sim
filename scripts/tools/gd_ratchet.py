@@ -163,20 +163,22 @@ def _continued(lines):
 
 def _line_parts(lines):
     """Per line, (owner, part): owner is the top-level func the line belongs
-    to, "" for module-level code; part is "lead" (the annotations, comments
-    and blank lines above a func header), "header", "body" or "module".
+    to, "" for module-level code; part is "lead" (the annotations and the
+    comment lines touching them or the func header, above it), "header", "body" or "module".
 
     A top-level item starts at a column-0 line that is not a comment and does
     not continue the line above (a wrapped call's `)`, a multi-line string's
-    text). A func runs from its header to the next item, minus the blank and
-    column-0 comment lines just above that item, which go with it; an
-    annotation standing alone on its line goes with the item below it."""
+    text). A func runs from its header to the next item, minus the column-0
+    comment lines right above that item (no blank line between), which go
+    with it; an annotation standing alone on its line goes with the item
+    below it. Blank lines stay with the chunk above them, so a file's
+    header comment block stays module-level."""
     cont = _continued(lines)
     items = [i for i, line in enumerate(lines)
              if not cont[i] and line[:1] not in ("", " ", "\t", "#")]
 
-    def trivia(i):
-        return not cont[i] and (not lines[i].strip() or lines[i].startswith("#"))
+    def comment(i):
+        return not cont[i] and lines[i].startswith("#")
 
     owners = {}
     for i in items:
@@ -201,7 +203,7 @@ def _line_parts(lines):
         is_func = bool(FUNC_RE.match(lines[i]))
         lead_part = "lead" if owner else "module"
         j = i - 1
-        while j >= 0 and j not in starts and trivia(j):
+        while j >= 0 and j not in starts and comment(j):
             parts[j] = (owner, lead_part)
             j -= 1
         if is_func:
@@ -223,8 +225,8 @@ def line_owners(lines):
 
 
 # One top-level func: its first header line, the lines after it (a wrapped
-# header's other lines, then the body) and its lead (the annotations,
-# comments and blank lines above the header).
+# header's other lines, then the body) and its lead (the annotations and
+# doc comments above the header).
 Chunk = collections.namedtuple("Chunk", "header body lead")
 
 
@@ -234,8 +236,9 @@ def func_chunks(text):
     outside a func, including a const, var or inner class between two funcs.
     A func ends at the next column-0 line that is not a comment or a
     continuation (a wrapped call's `)`, a multi-line string's text); an
-    annotation standing alone above a func, and the comment and blank lines
-    just above it, are that func's lead."""
+    annotation standing alone above a func and the comment lines right above
+    the header or an annotation (no blank line between) are that func's
+    lead; blank lines stay with the chunk above them."""
     lines = text.split("\n")
     acc = collections.defaultdict(lambda: {"header": "", "body": [], "lead": []})
     acc[""]
