@@ -194,3 +194,36 @@ func test_ebp02_035_each_ability_does_only_its_own_half() -> void:
 	assert_int(state.players[1].main_deck.size()).is_equal(2)
 	assert_str(CardUtils.base_id(state.players[0].get_zone_top_card(1))).is_equal("EBP02-T02")
 	assert_str(CardUtils.base_id(state.players[0].get_zone_top_card(3))).is_equal("EBP02-T02")
+
+
+# --- #118: the "(ability N)" marker tells different abilities apart ---
+
+
+func test_copies_of_one_ability_get_no_ability_marker() -> void:
+	# EBP02-008 has one Rage-increase ability; Rage 0 -> 2 queues two copies
+	# (Q381). A marker would not tell them apart, so there is none.
+	var card := Real.instance("EBP02-008")
+	var state := States.make_state({"p0": {"zone_cards": {2: card}}})
+	var handler := _handler(state)
+
+	handler.dispatcher.trigger_rage_changed(0, 0, 2)
+
+	var pool: Array = handler.check_timing.get("_pending")
+	assert_int(pool.size()).is_equal(2)
+	for e: StandbyEntry in pool:
+		var label: String = handler.check_timing.call("_entry_label", e, "Zone 3", pool)
+		assert_str(label).is_equal("Zone 3")
+
+
+func test_ebp02_035_entries_keep_the_ability_marker() -> void:
+	var card := Real.instance("EBP02-035")
+	var state := States.make_state({"p0": {"zone_cards": {2: card}}})
+	var handler := _handler(state)
+
+	handler.dispatcher.trigger_enter(0, card)
+
+	var pool: Array = handler.check_timing.get("_pending")
+	assert_int(pool.size()).is_equal(2)
+	for e: StandbyEntry in pool:
+		var label: String = handler.check_timing.call("_entry_label", e, "Zone 3", pool)
+		assert_str(label).is_not_equal("Zone 3")
