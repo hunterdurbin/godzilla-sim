@@ -34,7 +34,7 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 |---|---|
 | `effect_registry.gd` | Effect loading + caching; `get_abilities(card, method)`: a method's declarations, one dict per printed ability (`register_for_test` is the test injection point, filters `{method: [ability, …]}`) |
 | `trigger_gate.gd` | `TriggerGate`: the one answer to "does this printed ability trigger now?" (ADR 0006). `matches(card, event)` → `Array[TriggerMatch]` for automatic abilities, `applies(card, event)` for the seven filtered query / protection virtuals. Per ability: static keys, condition keywords (<Dominate>, <Awakening N>), once per turn, lose abilities (noted for automatic abilities only), then `CardEffect.ability_applies`. Synchronous; reads no live turn or phase (`check_trigger_gate_reads.py`). Every module holds one (`EffectModule.gate`) |
-| `trigger_event.gd` | `TriggerEvent`: what happened, as a filtered method sees it (master, turn, phase, cause, …; chained setters). Built only by `EffectModule._live_event(method)` (live turn and phase) and `EffectQueries._view_event(method)` (the counter view's). `SUPPORTED_KEYS`: the keys each method may declare and the event field each reads |
+| `trigger_event.gd` | `TriggerEvent`: what happened, as a filtered method sees it (master, turn, phase, cause, …; chained setters). Built by `EffectModule._live_event(method)` (live turn and phase) and `EffectQueries._view_event(method)` (the counter view's); the one exception is `bot_zone_picker.gd`, which builds a hypothetical event (its own turn, MAIN) to plan a play. `KEY_VALUES`: the closed value sets `validate` checks. `SUPPORTED_KEYS`: the keys each method may declare and the event field each reads |
 | `trigger_match.gd` | `TriggerMatch`: one matched ability — `ability` (index), `ctx` (`ctx.ability` set), `once_per_turn_key`, `per_step` (Q381 per-point Rage split) |
 | `trigger_filters.gd` | Pure static clauses of the filter keys (cause, direction, card type, monster column, <Dominate>) for TriggerGate |
 | `check_timing.gd` | `CheckTiming`: single owner of check timing (10.4.3) — rule actions (crush, illegal cards), the standby pool, the active ability (`get_active_effect_summary`), `run_effect`, `note_effect_resolving`, `note_passive_applied` / `note_passive_terms` |
@@ -62,10 +62,23 @@ the CardEffect base and overrides trigger virtuals; awakening effects key off
 **monster_zone** (`AwakeningN` = `monster_zone >= N`), not rage.
 Which cards override a hook, with their text and rulings:
 `python3 scripts/tools/cards_with_hook.py <hook>`.
+
+**Trigger filters are declared per printed ability** (ADR 0006): a
+`const <METHOD>_ABILITIES := [{...}, ...]` directly above the method it
+gates (only comment lines between), one dict of filter keys per printed
+ability, in printed order. No const = one unfiltered ability; a query
+virtual has exactly one entry. Keys per method: `TriggerEvent.SUPPORTED_KEYS`
+(meanings in the `card_effect.gd` header). The registry validates a script's
+declarations when it caches it (`TriggerGate.validate`: unknown key, a
+method the script doesn't override, a condition keyword or `once_per_turn`
+on a query virtual, more than one entry on a query virtual, a non-int
+`awakening`, a value outside `TriggerEvent.KEY_VALUES`), and
+`scripts/tools/check_ability_declarations.py` runs the same validation and
+the placement rule over every script.
 `<Dominate>` is active while your monster is in the same zone as, or ahead
 of, the opponent's monster (12.10). A continuous <Dominate> ability (a
 modifier, a play-rank reduction) reads `ctx.is_dominate()`; an automatic
-one declares TRIGGER_FILTERS `"dominate": true` on its method and
+one declares `"dominate": true` in its method's `<METHOD>_ABILITIES` and
 TriggerGate checks it when the ability triggers, never at resolution
 (10.6.7; ADR 0004, `check_card_condition_keyword_gate.py`). `<Awakening N>`
 (12.4.2) works the same way: continuous abilities read
@@ -115,7 +128,7 @@ query virtuals the engine asks, never checks in the acting card:
 top of this card, ignoring rank": RulesEngine + EnterZone),
 `prevents_discard_return` (shuffle_discard_into_deck),
 `blocks_opponent_strategy_card` (a per-card strategy lock), and the
-TRIGGER_FILTERS keys `played_trait` (on_battle_card_played) and
+declaration keys `played_trait` (on_battle_card_played) and
 `caused_by_opponent` on on_destroy. Battle cards in zones may lower other
 cards' play rank from the hand (`get_hand_play_rank_modifier`, EBP05-023);
 the opponent's active cards may change battle cards in your hand
@@ -241,7 +254,7 @@ non-turn player's abilities therefore resolves next.
 
 ## Conditional triggers — `ability_applies`
 
-Every ability whose `TRIGGER_FILTERS` pass when its trigger occurs enters
+Every ability whose declared keys pass when its trigger occurs enters
 the standby batch — the Pending Effects list and (with 2+ entries) the
 10.6.3.1 order-choice prompt. The optional trigger-time gate
 
@@ -263,7 +276,7 @@ exactly ONE narrow class, and the default is to NOT use it:
   exception: they make the ability active, so they decide whether it
   triggers (10.3.3, 10.6.2). A monster advanced into zone 4 by another
   standby effect does not get an <Awakening 4> ability that did not
-  trigger. They are TRIGGER_FILTERS keys, not `ability_applies`
+  trigger. They are declaration keys, not `ability_applies`
   (ADR 0004).
 - **Gate ONLY armed delayed triggers** — "If you do[, then] … at the
   beginning of <phase>" abilities whose arming event is completed and

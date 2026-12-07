@@ -15,12 +15,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": false, "awakening": 6},
-	"on_phase_end": {"phase": CardEnums.GamePhase.END, "own_turn": false},
-	"on_hand_card_discarded": {"card_type": "battle"},
-}
-
 var _counter_prevention_threshold: int = 0
 
 
@@ -45,10 +39,14 @@ func prevents_counter(_ctx: EffectContext, total_cp: int) -> bool:
 	return _counter_prevention_threshold > 0 and total_cp <= _counter_prevention_threshold
 
 
+const ON_PHASE_END_ABILITIES := [{"phase": CardEnums.GamePhase.END, "own_turn": false}]
 func on_phase_end(_ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	_counter_prevention_threshold = 0
 
 
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false, "awakening": 6},
+]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if ctx.owner.get_battle_card_zone_indices().size() < 2:
 		return
@@ -62,6 +60,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		_counter_prevention_threshold = 30000
 
 
+const ON_HAND_CARD_DISCARDED_ABILITIES := [{"card_type": "battle"}]
 func on_hand_card_discarded(ctx: EffectContext, _discarded_card: Dictionary) -> void:
 	if ctx.opponent_has_rage():
 		return

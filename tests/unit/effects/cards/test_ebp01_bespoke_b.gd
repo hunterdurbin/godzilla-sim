@@ -586,7 +586,7 @@ func test_ebp01_066_gains_2_rage_when_discarded_by_opponent_effect() -> void:
 	await handler.check_timing.resolve()
 
 	assert_int(state.players[0].rage).is_equal(2)
-	# NOTE: the script declares no caused_by_opponent TRIGGER_FILTERS gate, so
+	# NOTE: the script declares no caused_by_opponent gate, so
 	# it would ALSO fire for self/rules-caused discards, contradicting the card
 	# text ("by your opponent's effect"). Reported as a suspected bug; the
 	# negative case is intentionally not asserted here.

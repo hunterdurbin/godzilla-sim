@@ -85,7 +85,7 @@ func test_ebp02_042_end_phase_rage_gain_only_with_opponent_in_zones_1_to_5() -> 
 	await handler2.check_timing.resolve()
 	assert_int(state2.players[0].rage).is_equal(0)
 
-	# Opponent's end phase: TRIGGER_FILTERS gates it off.
+	# Opponent's end phase: its declaration gates it off.
 	var card3 := Real.instance("EBP02-042", 2)
 	var state3 := States.make_state({"current_player_id": 1, "p0": {"current_monster": card3}, "p1": {"monster_zone": 5}})
 	state3.current_phase = CardEnums.GamePhase.END
@@ -493,7 +493,7 @@ func test_ebp02_054_rage_increase_destroys_one_target_per_crystal() -> void:
 
 
 func test_ebp02_054_no_destroy_on_rage_decrease_or_without_crystals() -> void:
-	# Rage decrease: TRIGGER_FILTERS direction gate keeps it silent.
+	# Rage decrease: the declared direction gate keeps it silent.
 	var card := Real.instance("EBP02-054")
 	var state := States.make_state({
 		"p0": {"current_monster": card, "rage": 2, "zone_cards": {1: _token("EBP02-T03")}},

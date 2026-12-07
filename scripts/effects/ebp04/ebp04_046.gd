@@ -17,15 +17,11 @@ extends CardEffect
 const HAND_CP_PREVIEW := true
 
 
-const TRIGGER_FILTERS = {
-	"on_discard_from_hand": {"caused_by_opponent": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard", "boosts_cp"]
 
 
+const ON_DISCARD_FROM_HAND_ABILITIES := [{"caused_by_opponent": true}]
 func on_discard_from_hand(ctx: EffectContext) -> void:
 	await ctx.effect_handler.play_from_discard_or_skip(
 		ctx.owner.player_id, ctx.card_data,

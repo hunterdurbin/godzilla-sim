@@ -13,15 +13,11 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_invasion_observed": {"own_turn": false},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
 
+const ON_INVASION_OBSERVED_ABILITIES := [{"own_turn": false}]
 func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zone: int, _to_zone: int) -> void:
 	# Destroy self
 	var my_zone: int = find_zone_of_card(ctx)

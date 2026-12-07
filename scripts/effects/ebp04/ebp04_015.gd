@@ -11,15 +11,11 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_hand_card_discarded": {"card_type": "battle"},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone"]
 
 
+const ON_HAND_CARD_DISCARDED_ABILITIES := [{"card_type": "battle"}]
 func on_hand_card_discarded(ctx: EffectContext, _discarded_card: Dictionary) -> void:
 	if ctx.opponent_has_rage():
 		return

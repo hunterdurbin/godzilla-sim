@@ -15,14 +15,9 @@ extends CardEffect
 ## Interactions: EBP05-012 (cannot be advanced by its opponent's effects).
 ## Implementation notes: No official EBP05 rulings yet. "If this card invaded
 ##   this turn" is an armed delayed trigger gated at collection
-##   (ability_applies), as EBP01-012. <Dominate> is TRIGGER_FILTERS
-##   "dominate": checked when the end phase begins, not at resolution
-##   (12.10.1, 10.6.7; ADR 0004).
-
-
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true, "dominate": true},
-}
+##   (ability_applies), as EBP01-012. <Dominate> is "dominate" in
+##   ON_PHASE_START_ABILITIES: checked when the end phase begins, not at
+##   resolution (12.10.1, 10.6.7; ADR 0004).
 
 
 func get_bot_tags() -> Array[String]:
@@ -59,6 +54,9 @@ func ability_applies(ctx: EffectContext, event: TriggerEvent, _ability: int) -> 
 	return event.method != "on_phase_start" or ctx.owner.has_invaded_this_turn
 
 
+const ON_PHASE_START_ABILITIES := [
+	{"phase": CardEnums.GamePhase.END, "own_turn": true, "dominate": true},
+]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if not ctx.owner.has_invaded_this_turn or not ctx.has_rage():
 		return

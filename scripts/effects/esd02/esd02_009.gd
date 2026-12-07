@@ -12,11 +12,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_enter": {"awakening": 4},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "zone_dependent"]
 
@@ -29,6 +24,7 @@ func get_bot_preferred_zones() -> Array[int]:
 	return [7]  # zone 8 (0-indexed) — effect only activates in zone 8
 
 
+const ON_ENTER_ABILITIES := [{"awakening": 4}]
 func on_enter(ctx: EffectContext) -> void:
 	# Must be in zone 8 (index 7)
 	if find_zone_of_card(ctx) != 7:

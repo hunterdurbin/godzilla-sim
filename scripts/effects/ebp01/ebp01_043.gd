@@ -12,11 +12,6 @@ extends CardEffect
 # Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_counter_success": {"awakening": 4},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone"]
 
@@ -37,6 +32,7 @@ func bot_can_fulfill_counter_success(owner: PlayerState, _opponent: PlayerState)
 	return false
 
 
+const ON_COUNTER_SUCCESS_ABILITIES := [{"awakening": 4}]
 func on_counter_success(ctx: EffectContext) -> void:
 	# Need 5 or more monster cards in discard pile
 	var monster_count: int = 0

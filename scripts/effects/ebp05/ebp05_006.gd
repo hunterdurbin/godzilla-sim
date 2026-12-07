@@ -14,11 +14,6 @@ extends CardEffect
 ## Implementation notes: No official EBP05 rulings yet.
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["boosts_threat"]
 
@@ -31,6 +26,7 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, 
 	return owner.rage >= 2
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if ctx.owner.rage < 2:
 		return

@@ -13,11 +13,6 @@ extends CardEffect
 # Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["evolves"]
 
@@ -31,6 +26,7 @@ func is_base_strategy() -> bool:
 	return true
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# Find zones with R4 or lower battle cards that have Evolution
 	var valid_zones: Array[int] = ctx.owner.get_battle_card_zone_indices_matching(func(c: Dictionary) -> bool:

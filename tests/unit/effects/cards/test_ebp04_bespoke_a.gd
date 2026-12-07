@@ -67,7 +67,7 @@ func test_ebp04_001_silent_with_column_card_or_on_own_turn() -> void:
 	await s["effect_handler"].check_timing.resolve()
 	assert_int(state.players[0].rage).is_equal(0)
 
-	# Own turn: TRIGGER_FILTERS gates it off.
+	# Own turn: its declaration gates it off.
 	var monster2 := Real.instance("EBP04-001", 1)
 	var state2 := States.make_state({"p0": {"current_monster": monster2, "monster_zone": 4}})
 	state2.current_phase = CardEnums.GamePhase.COUNTER
@@ -665,7 +665,7 @@ func test_ebp04_014_no_destroy_with_opp_rage_or_strategy_discard() -> void:
 	await s["effect_handler"].check_timing.resolve()
 	assert_int(input.count_calls("select_zone")).is_equal(0)
 
-	# Strategy card discarded: TRIGGER_FILTERS card_type gate blocks it.
+	# Strategy card discarded: the declared card_type gate blocks it.
 	s["effect_handler"].dispatcher.trigger_hand_card_discarded(0, Cards.strategy(2, "D-STR"))
 	await s["effect_handler"].check_timing.resolve()
 	assert_int(input.count_calls("select_zone")).is_equal(0)

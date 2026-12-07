@@ -92,23 +92,57 @@ static func ability_key(card: Dictionary, method: String, ability: int) -> Strin
 	return key if ability == 0 else "%s:%d" % [key, ability]
 
 
-static func validate(method: String, abilities: Array) -> PackedStringArray:
-	## What is wrong with `abilities`, the declaration list of `method` (row
-	## 10): a method the table doesn't name, an unknown key for the method, a
-	## condition keyword or once_per_turn on a query virtual (both are
-	## SUPPORTED_KEYS misses there), or more than one entry on a query
-	## virtual. Empty = valid. The registry runs it on cache from slice 2.
+static func validate(declarations: Dictionary, overrides: Array) -> PackedStringArray:
+	## What is wrong with one script's declarations, {method: its
+	## `<METHOD>_ABILITIES` value} (EffectRegistry.declared_abilities), given
+	## the methods the script overrides
+	## (hunterdurbin/godzilla-sim-issue-tracker#112 rows 9–11). Empty = valid.
+	## Errors: a method the table doesn't name; a method the script doesn't
+	## override; a value that isn't a non-empty list of dicts; an unknown key
+	## for the method; a key only automatic abilities declare (a condition
+	## keyword, once_per_turn) on a query virtual; more than one entry on a
+	## query virtual; a non-int "awakening" (the per-turn dict is gone, row
+	## 11); a value outside a key's closed set (TriggerEvent.KEY_VALUES).
+	## The registry runs it when it caches a script, and
+	## scripts/tools/check_ability_declarations.py over every effect script.
 	var errors := PackedStringArray()
-	if not TriggerEvent.SUPPORTED_KEYS.has(method):
-		errors.append("%s: not a filtered method" % method)
+	for method: String in declarations:
+		if not TriggerEvent.SUPPORTED_KEYS.has(method):
+			errors.append("%s: not a filtered method" % method)
+		elif not overrides.has(method):
+			errors.append("%s: declared, but the script does not override it" % method)
+		else:
+			errors.append_array(_validate_method(method, declarations[method]))
+	return errors
+
+
+static func _validate_method(method: String, abilities: Variant) -> PackedStringArray:
+	var errors := PackedStringArray()
+	if not abilities is Array:
+		errors.append("%s: the declaration must be a list, one dict per printed ability" % method)
 		return errors
-	if TriggerEvent.is_query(method) and abilities.size() > 1:
-		errors.append("%s: a query virtual has one ability, not %d" % [method, abilities.size()])
+	var list: Array = abilities
+	if list.is_empty():
+		errors.append("%s: the list declares no ability (drop the const for one unfiltered ability)" % method)
+	if TriggerEvent.is_query(method) and list.size() > 1:
+		errors.append("%s: a query virtual has one ability, not %d" % [method, list.size()])
 	var keys := TriggerEvent.supported_keys(method)
-	for i in abilities.size():
-		for key: String in (abilities[i] as Dictionary):
-			if not keys.has(key):
-				errors.append("%s ability %d: unknown key \"%s\"" % [method, i, key])
+	for i in list.size():
+		if not list[i] is Dictionary:
+			errors.append("%s ability %d: not a dict of filter keys" % [method, i])
+			continue
+		var ability: Dictionary = list[i]
+		for key: String in ability:
+			var where := "%s ability %d" % [method, i]
+			if TriggerEvent.AUTOMATIC_KEYS.has(key) and not keys.has(key):
+				errors.append("%s: \"%s\" is for automatic abilities only" % [where, key])
+			elif not keys.has(key):
+				errors.append("%s: unknown key \"%s\"" % [where, key])
+			elif key == "awakening" and typeof(ability[key]) != TYPE_INT:
+				errors.append("%s: \"awakening\" takes an int, not %s" % [where, ability[key]])
+			elif TriggerEvent.KEY_VALUES.has(key) and not (TriggerEvent.KEY_VALUES[key] as Array).has(ability[key]):
+				errors.append("%s: \"%s\" is one of %s, not %s"
+						% [where, key, TriggerEvent.KEY_VALUES[key], ability[key]])
 	return errors
 
 
@@ -127,9 +161,10 @@ func _passing_abilities(card: Dictionary, event: TriggerEvent) -> Array[int]:
 	if not event.has("master_id"):
 		push_error("TriggerGate: a %s event names no master" % event.method)
 		return passing
+	if event.master_id < 0 or event.master_id >= _game_state.players.size():
+		push_error("TriggerGate: a %s event names master %d, not a player" % [event.method, event.master_id])
+		return passing
 	var abilities := _registry.get_abilities(card, event.method)
-	if abilities.is_empty():
-		abilities = [{}]
 	for i in abilities.size():
 		var ability: Dictionary = abilities[i]
 		if _keys_pass(card, event, ability) and _keywords_pass(event, ability) \

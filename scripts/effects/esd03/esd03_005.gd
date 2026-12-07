@@ -16,11 +16,6 @@ extends CardEffect
 ##   (same guard as EBP03-001).
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["advances_self", "boosts_threat"]
 
@@ -46,6 +41,7 @@ func get_threat_level_modifier(ctx: EffectContext) -> int:
 	return bonus
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.END, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	if ctx.owner.rage < 3 or ctx.is_awakening(8):
 		return

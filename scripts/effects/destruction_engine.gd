@@ -428,6 +428,7 @@ func _destroy_by_effect(target: PlayerState, zone_idx: int) -> Outcome:
 	var d_effect := get_effect(outcome.card)
 	for found_match: TriggerMatch in found:
 		check_timing.note_effect_resolving(target.player_id, outcome.card)
+		check_timing.note_ability_activated(target.player_id, found_match.once_per_turn_key)
 		@warning_ignore("redundant_await")
 		await d_effect.on_destroy(found_match.ctx, zone_idx)
 	return outcome

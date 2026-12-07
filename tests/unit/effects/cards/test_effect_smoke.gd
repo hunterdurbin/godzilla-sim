@@ -3,12 +3,12 @@ extends GdUnitTestSuite
 ## Tier A smoke + consistency suite covering EVERY per-card effect script.
 ##
 ## Consistency checks: every script loads as a CardEffect, trigger_map.gd is
-## current, TRIGGER_FILTERS only reference mapped methods, and the generator's
+## current, every <METHOD>_ABILITIES declaration validates, and the generator's
 ## METHODS list covers all CardEffect virtuals.
 ##
 ## Crash sweep: each card is placed on a populated board and every trigger its
 ## script declares is fired through the real EffectHandler dispatch (registry →
-## trigger_map → TRIGGER_FILTERS → standby), with PlayerInput defaults answering
+## trigger_map → TriggerGate → standby), with PlayerInput defaults answering
 ## prompts. A scripted-error crash aborts the awaited coroutine, so the test
 ## hangs and fails on timeout — the per-card print identifies the culprit.
 
@@ -89,17 +89,16 @@ func test_trigger_map_is_current() -> void:
 			.contains_exactly_in_any_order(actual)
 
 
-func test_trigger_filters_reference_mapped_methods() -> void:
-	## A TRIGGER_FILTERS key for a method the script doesn't override (per the
-	## trigger map) is dead config — the dispatcher never reads it.
+func test_ability_declarations_validate() -> void:
+	## Every script's <METHOD>_ABILITIES declarations pass TriggerGate.validate
+	## (as the registry checks on cache): among others, a declaration for a
+	## method the script doesn't override (per the trigger map) is dead
+	## config — the gate never reads it.
 	for path in _effect_script_paths():
-		var script: GDScript = load(path)
-		var filters: Dictionary = script.get_script_constant_map().get("TRIGGER_FILTERS", {})
-		var mapped: Array = TriggerMap.TRIGGERS.get(path, [])
-		for method_name in filters:
-			assert_bool(method_name in mapped) \
-				.override_failure_message("%s: TRIGGER_FILTERS[\"%s\"] but the trigger map has no such override. %s" % [path, method_name, REGENERATE_HINT]) \
-				.is_true()
+		var errors := EffectRegistry.validate_declarations(path, EffectRegistry.declared_abilities(load(path)))
+		assert_array(errors) \
+			.override_failure_message("%s: %s. %s" % [path, errors, REGENERATE_HINT]) \
+			.is_empty()
 
 
 func test_generator_methods_list_covers_card_effect_virtuals() -> void:

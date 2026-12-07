@@ -17,11 +17,6 @@ extends CardEffect
 const HAND_CP_PREVIEW := true
 
 
-const TRIGGER_FILTERS = {
-	"on_discard_from_hand": {"caused_by_opponent": true},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard", "boosts_cp"]
 
@@ -34,6 +29,7 @@ func get_counter_power_modifier(ctx: EffectContext) -> int:
 	return 5000 if ctx.owner.discard_pile.any(_is_offspring_battle) else 0
 
 
+const ON_DISCARD_FROM_HAND_ABILITIES := [{"caused_by_opponent": true}]
 func on_discard_from_hand(ctx: EffectContext) -> void:
 	if ctx.opponent.monster_zone < 4:
 		return

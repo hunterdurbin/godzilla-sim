@@ -90,7 +90,7 @@ func get_effect(card_data: Dictionary) -> CardEffect:
 
 func has_trigger(card_data: Dictionary, method_name: String) -> bool:
 	## Whether the card's effect overrides `method_name` and the card has its
-	## abilities (get_effect) — for the virtuals no TRIGGER_FILTERS key
+	## abilities (get_effect) — for the virtuals no <METHOD>_ABILITIES key
 	## gates. A filtered method (TriggerEvent.SUPPORTED_KEYS: every automatic
 	## ability, the seven query / protection virtuals) asks `gate` instead.
 	return registry.has_trigger(card_data, method_name) and _has_abilities(card_data)

@@ -1002,8 +1002,8 @@ func can_play_as_monster(player_id: int, card: Dictionary) -> bool:
 func is_monster_advance_blocked(player_id: int) -> bool:
 	## Check if the player's monster cannot advance. Queries the monster card
 	## itself plus all active strategy cards (any can override
-	## `can_monster_advance` to return false). TRIGGER_FILTERS supports
-	## `own_turn` for turn-gated overrides.
+	## `can_monster_advance` to return false). CAN_MONSTER_ADVANCE_ABILITIES
+	## supports `own_turn` for turn-gated overrides.
 	var player := game_state.players[player_id]
 	var event := _view_event("can_monster_advance").for_master(player_id)
 	if gate.applies(player.current_monster, event):
@@ -1024,8 +1024,8 @@ func is_monster_advance_blocked(player_id: int) -> bool:
 func is_own_invasion_blocked(player_id: int) -> bool:
 	## Check if the player's monster cannot invade. Queries the monster card
 	## itself plus all active strategy cards (any can override
-	## `can_monster_invade` to return false). TRIGGER_FILTERS supports
-	## `own_turn` for turn-gated overrides.
+	## `can_monster_invade` to return false). CAN_MONSTER_INVADE_ABILITIES
+	## supports `own_turn` for turn-gated overrides.
 	var player := game_state.players[player_id]
 	var event := _view_event("can_monster_invade").for_master(player_id)
 	if gate.applies(player.current_monster, event):
@@ -1376,7 +1376,7 @@ func is_opponent_end_phase_draw_blocked(drawing_player_id: int) -> bool:
 func is_opponent_monster_move_blocked(target_player_id: int) -> bool:
 	## Check if the target player's monster is protected from being moved by opponent effects.
 	## Checks target player's strategy zones for prevents_opponent_monster_move.
-	## TRIGGER_FILTERS keys: own_turn, caused_by_opponent.
+	## Declarable keys: own_turn, caused_by_opponent.
 	var player := game_state.players[target_player_id]
 	var event := _view_event("prevents_opponent_monster_move").for_master(target_player_id) \
 			.caused_by(check_timing.active_player_id)
@@ -1413,7 +1413,7 @@ func is_invade1_cost_blocked(invading_player_id: int) -> bool:
 func get_strategy_hand_rank_modifier(player_id: int, card: Dictionary) -> int:
 	## Sum rank modifiers applied to a strategy card while held in player_id's hand.
 	## Queries all cards from both players so effects can target owner, opponent, or both.
-	## TRIGGER_FILTERS keys: own_turn, target_is_owner.
+	## Declarable keys: own_turn, target_is_owner.
 	return ModifierBreakdown.sum(get_strategy_hand_rank_breakdown(player_id, card))
 
 

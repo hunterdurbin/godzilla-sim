@@ -4,7 +4,7 @@ extends GdUnitTestSuite
 ## when_invading / enter / hand-discard / counter-success rage bodies the
 ## classification ledger grouped here), driven through the real seams:
 ## effect_handler.gain_rage / reduce_rage do the old/new rage bookkeeping and
-## dispatch trigger_rage_changed → registry → TRIGGER_FILTERS (direction /
+## dispatch trigger_rage_changed → registry → TriggerGate (direction /
 ## own_turn) → standby resolution. Direction and turn gating get explicit
 ## negative coverage. See classification.md for cluster membership.
 

@@ -12,11 +12,7 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_rage_changed": {"own_turn": true, "direction": "increase"},
-}
-
-
+const ON_RAGE_CHANGED_ABILITIES := [{"own_turn": true, "direction": "increase"}]
 func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
 	var my_zone := find_zone_of_card(ctx)
 	if my_zone < 0:

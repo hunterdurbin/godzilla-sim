@@ -13,11 +13,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_enter": {"played_from_hand": true, "awakening": 6},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return ["searches_deck"]
 
@@ -26,6 +21,7 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effec
 	return owner.is_awakening(6)
 
 
+const ON_ENTER_ABILITIES := [{"played_from_hand": true, "awakening": 6}]
 func on_enter(ctx: EffectContext) -> void:
 	var valid_zones: Array[int] = ctx.effect_handler.legal_play_zones(ctx.owner.player_id, {})
 

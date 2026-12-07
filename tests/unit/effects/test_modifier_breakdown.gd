@@ -209,7 +209,7 @@ func test_play_rank_stacking_self_skip() -> void:
 
 func test_strategy_hand_rank_source_and_filter() -> void:
 	# EBP04-028 (P1 monster) <Opponent's Turn>: strategies in the opponent's
-	# hand gain +3 rank. TRIGGER_FILTERS gate by turn and hand owner.
+	# hand gain +3 rank. Their declarations gate by turn and hand owner.
 	var held := Cards.strategy(4, "HELD-1")
 	var state := States.make_state({
 		"p0": {"hand": [held]},

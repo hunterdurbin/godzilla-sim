@@ -21,12 +21,6 @@ extends CardEffect
 ## other cards.
 
 
-const TRIGGER_FILTERS = {
-	# No "phase" key: this one method must fire at both COUNTER and END
-	# starts, branching on the phase argument inside.
-	"on_phase_start": {"own_turn": true},
-}
-
 ## Card-dict key: turn number in which this copy tucked a card via its own
 ## ability — the end-phase destroy trigger only exists while it matches.
 const _DESTROY_TURN_KEY := "pending_end_phase_destroy_turn"
@@ -45,6 +39,9 @@ func ability_applies(ctx: EffectContext, event: TriggerEvent, _ability: int) -> 
 	return _used_ability_this_turn(ctx)
 
 
+# No "phase" key: this one method must fire at both COUNTER and END
+# starts, branching on the phase argument inside.
+const ON_PHASE_START_ABILITIES := [{"own_turn": true}]
 func on_phase_start(ctx: EffectContext, phase: CardEnums.GamePhase) -> void:
 	match phase:
 		CardEnums.GamePhase.COUNTER:

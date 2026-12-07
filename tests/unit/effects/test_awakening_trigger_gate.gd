@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 ## <Awakening N> on an automatic ability is checked when the ability triggers,
 ## not when it resolves (12.4.2, 10.3.3, 10.6.2, 10.6.7; ADR 0004,
 ## hunterdurbin/godzilla-sim-issue-tracker#81). The cards declare it as
-## TRIGGER_FILTERS "awakening": N, and TriggerGate reads it. Each
+## "awakening": N in its method's <METHOD>_ABILITIES, and TriggerGate reads it. Each
 ## case moves the master's monster between the trigger and the check timing
 ## that resolves it. An ability that triggered while Awakening held resolves
 ## after the monster falls back. An ability that could not trigger stays
@@ -364,7 +364,7 @@ func test_every_automatic_awakening_ability_declares_its_threshold() -> void:
 	var by_turn: Array = []
 	for ability: Dictionary in two:
 		by_turn.append([ability.get("own_turn"), ability.get("awakening")])
-	assert_array(by_turn).is_equal([[true, 8], [false, 4]])
+	assert_array(by_turn).is_equal([[false, 4], [true, 8]])
 
 
 func test_a_card_in_no_area_is_checked_against_the_master_it_is_given() -> void:

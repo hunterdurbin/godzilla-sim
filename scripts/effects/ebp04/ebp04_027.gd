@@ -14,11 +14,6 @@ extends CardEffect
 ## Implementation notes: None
 
 
-const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.MAIN},
-}
-
-
 func get_bot_tags() -> Array[String]:
 	return []
 
@@ -31,6 +26,7 @@ func can_monster_invade(_ctx: EffectContext) -> bool:
 	return false
 
 
+const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.MAIN}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var is_own_turn := ctx.is_own_turn()
 	var acting_player: PlayerState = ctx.owner if is_own_turn else ctx.opponent
