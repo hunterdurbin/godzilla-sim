@@ -62,8 +62,8 @@ def engine_files():
 def _crushing_call_re(chunks):
     """A call to this file's functions that call crush_now (bare or `self.`),
     or None when none does."""
-    names = [n for n, (_h, body) in chunks.items() if n and any(
-        HOOK_RE.search(strip_comment(l)) for l in body.split("\n"))]
+    names = [n for n, chunk in chunks.items() if n and any(
+        HOOK_RE.search(strip_comment(l)) for l in chunk.body.split("\n"))]
     if not names:
         return None
     return re.compile(r"(?<![\w.])(?:self\s*\.\s*)?(?:%s)\s*\(" % "|".join(map(re.escape, names)))
@@ -74,8 +74,8 @@ def report_after_crush(path, text):
     crushed (ADR 0005: write, report, crush)."""
     chunks = func_chunks(text)
     helper_re = _crushing_call_re(chunks)
-    for name, (_header, body) in chunks.items():
-        lines = [strip_comment(l) for l in body.split("\n")]
+    for name, chunk in chunks.items():
+        lines = [strip_comment(l) for l in chunk.body.split("\n")]
         crushed = False
         for l in lines:
             if crushed and REPORT_RE.search(l):
@@ -87,8 +87,8 @@ def report_after_crush(path, text):
 def violations(path, text):
     if path == PLAYER_STATE:
         return
-    for name, (_header, body) in func_chunks(text).items():
-        lines = [strip_comment(l) for l in body.split("\n")]
+    for name, chunk in func_chunks(text).items():
+        lines = [strip_comment(l) for l in chunk.body.split("\n")]
         writes = [(m.group(1), l.strip()) for l in lines for m in WRITE_RE.finditer(l)
                   if m.group(1) not in MODULE_RECEIVERS]
         if not writes or "%s::%s" % (path, name) in ALLOWED:
@@ -111,6 +111,11 @@ def self_test():
         "func f() -> void:\n\tplayer.get_zone_stack(1)\n": False,
         "func f() -> void:\n\tgame_state.players[pid].push_zone_card(1, c)\n": True,
         "func f() -> void:\n\tget_player(0).set_monster_zone(3)\n": True,
+        # #101: an inner class after a crushing func is not part of it.
+        "func f() -> void:\n\tcheck_timing.crush_now(0)\n\nclass Op:\n\tfunc w(p) -> void:\n"
+        "\t\tp.push_zone_card(1, c)\n": True,
+        # a wrapped call's column-0 `)` does not end the func.
+        "func f() -> void:\n\tplayer.move_zone_stack(\n\t\t1, 2,\n)\n\tcheck_timing.crush_now(0)\n": False,
     }
     bad = [src for src, expect in cases.items() if bool(list(violations(p, src))) != expect]
     allowed = "func place_at_start(z: int) -> void:\n\tgame_state.players[0].set_monster_zone(z)\n"
