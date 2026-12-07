@@ -789,6 +789,15 @@ func bot_prefers_zone(_owner: PlayerState, _opponent: PlayerState, _zone_idx: in
 	return false
 
 
+func get_bot_battle_play_destroys(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler = null) -> int:
+	## On an own in-play card: how many of the opponent's battle cards its
+	## ability would destroy if its owner played a battle card in own zone
+	## `_zone_idx` now (e.g. EBP02-073 Bloody Chainsaw: those in that zone's
+	## column). Non-zero anywhere → the zone picker places any battle card
+	## where it is largest.
+	return 0
+
+
 func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String], _prompt: String) -> int:
 	## The option this card's effect wants when its own resolving ability
 	## asks its owner `select_choice` (`_card` is the instance resolving, as

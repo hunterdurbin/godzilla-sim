@@ -79,3 +79,51 @@ func test_monster_column_battle_score_counts_cards_facing_the_monster() -> void:
 	var facing_score := facing._score_card(card, facing.game_state.players[1], facing.game_state.players[0], false, false)
 	var elsewhere_score := elsewhere._score_card(card, elsewhere.game_state.players[1], elsewhere.game_state.players[0], false, false)
 	assert_int(facing_score).is_greater(elsewhere_score)
+
+
+# --- EBP02-073 Bloody Chainsaw in play (hunterdurbin/godzilla-sim-issue-tracker#97) ---
+# "<Your Turn> Whenever you play a battle card, <Destroy> all of your
+# opponent's rank 6 or lower battle cards in the same column as that battle
+# card." The bot places a battle card where that destroys most.
+
+const CHAINSAW := "EBP02-073"
+
+
+## Bot monster in zone 1, opponent's in zone 3: no behind-the-monster or
+## zone-8 rule applies; the priority table puts our zone 6 (idx 5) before
+## zone 4 (idx 3). Crush zones (idx 1, 2) are not offered.
+func _chainsaw_bot(opp_zone_cards: Dictionary, with_chainsaw: bool = true) -> BotPlayer:
+	var strategies: Array = [Real.instance(CHAINSAW)] if with_chainsaw else []
+	return _make_bot({"monster_zone": 1, "strategy_zones": strategies},
+		{"monster_zone": 3, "zone_cards": opp_zone_cards})
+
+
+func _pick(bot: BotPlayer, valid: Array[int]) -> int:
+	return bot._pick_battle_zone(valid, bot.game_state.players[1], bot.game_state.players[0],
+			Cards.battle(3, 4000, "PLAIN"))
+
+
+func test_chainsaw_places_battle_card_facing_a_destroyable_card() -> void:
+	# Our zone 4 (idx 3) faces the opponent's zone 2 (idx 1), 4.4.5.4.
+	var valid: Array[int] = [3, 5]
+	var cards := {1: Cards.battle(6, 2000, "FACED")}
+	assert_int(_pick(_chainsaw_bot(cards, false), valid)).is_equal(5)
+	assert_int(_pick(_chainsaw_bot(cards), valid)).is_equal(3)
+
+
+func test_chainsaw_ignores_a_card_above_rank_6() -> void:
+	var valid: Array[int] = [3, 5]
+	assert_int(_pick(_chainsaw_bot({1: Cards.battle(7, 2000, "BIG")}), valid)).is_equal(5)
+
+
+func test_chainsaw_prefers_the_zone_destroying_most() -> void:
+	# Our zone 1 (idx 0) faces their zones 5 and 6 (idx 4, 5): one card;
+	# our zone 2 (idx 1) faces their zones 4 and 7 (idx 3, 6): two cards.
+	# The priority table shuffles zones 1-3 at monster zone 5, so repeat.
+	for i in range(8):
+		var bot := _make_bot({"monster_zone": 5, "strategy_zones": [Real.instance(CHAINSAW)]},
+			{"monster_zone": 6, "zone_cards": {
+				4: Cards.battle(2, 2000, "ONE"),
+				3: Cards.battle(2, 2000, "TWO_A"), 6: Cards.battle(2, 2000, "TWO_B")}})
+		var valid: Array[int] = [0, 1]
+		assert_int(_pick(bot, valid)).is_equal(1)
