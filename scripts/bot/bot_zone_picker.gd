@@ -120,7 +120,9 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 
 	# Column-dependent tags — guarded by config
 	if _bot.config.consider_column_tags:
-		# Column-dependent on opponent's monster: must be in same column as opponent's monster
+		# Column-dependent on opponent's monster: must be in same column as opponent's monster.
+		# 4.4.5.4's column relation is symmetric, so own zones facing the opponent's
+		# monster zone are get_opponent_column_zones of its index.
 		if "column_dependent_monster" in tags:
 			var opp_monster_idx: int = opponent.monster_zone - 1
 			if opp_monster_idx >= 0:
@@ -133,35 +135,6 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 				for z in opp_column_zones:
 					if z in valid_zones:
 						return z
-
-		# Column-dependent on own monster: prefer zones in same column as own
-		# monster (own side of the column, 4.4.5.4)
-		if "column_dependent_monster_self" in tags:
-			var own_monster_idx: int = player.monster_zone - 1
-			if own_monster_idx >= 0:
-				var own_column_zones := CardEffect.get_column_zones(own_monster_idx)
-				for z in own_column_zones:
-					if z in valid_zones and not player.zone_has_cards(z):
-						return z
-				for z in own_column_zones:
-					if z in valid_zones:
-						return z
-
-		# Column-avoid: avoid zones in same column as opponent's battle cards
-		if "column_avoid_battle_cards" in tags:
-			var avoid_zones: Array[int] = []
-			for z in valid_zones:
-				if _faces_opponent_battle_card(opponent, z):
-					avoid_zones.append(z)
-			var safe_zones: Array[int] = []
-			for z in valid_zones:
-				if z not in avoid_zones:
-					safe_zones.append(z)
-			if not safe_zones.is_empty():
-				for z in safe_zones:
-					if not player.zone_has_cards(z):
-						return z
-				return safe_zones[0]
 
 		# Avoid own adjacent: prefer zones with fewest own adjacent cards
 		if "avoid_own_adjacent" in tags:

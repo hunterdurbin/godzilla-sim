@@ -8,7 +8,6 @@ const States := preload("res://tests/fixtures/states.gd")
 const Cards := preload("res://tests/fixtures/cards.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
 const COLUMN_PROBE := "res://tests/fixtures/effects/column_battle_probe.gd"
-const MONSTER_SELF_PROBE := "res://tests/fixtures/effects/column_monster_self_probe.gd"
 const GODZILLA_1974 := "EBP01-006" # monster: destroys rank <= 5 cards facing it
 
 
@@ -67,17 +66,6 @@ func test_column_battle_skips_same_index_zone_that_faces_nothing() -> void:
 	var probe_zone := bot._pick_battle_zone(valid, me, opp, _probe_card())
 	var plain_zone := bot._pick_battle_zone(valid, me, opp, Cards.battle(3, 4000, "PLAIN"))
 	assert_int(probe_zone).is_equal(plain_zone)
-
-
-func test_monster_self_prefers_own_monster_column() -> void:
-	# Own column of our zone 4 (idx 3) is our zone 7 (idx 6), 4.4.5.4 /
-	# CardEffect.get_column_zones — not the opponent-side indices [1].
-	var bot := _make_bot({"monster_zone": 4},
-		{"monster_zone": 2})
-	var valid: Array[int] = [1, 6, 7]
-	var me: PlayerState = bot.game_state.players[1]
-	var opp: PlayerState = bot.game_state.players[0]
-	assert_int(bot._pick_battle_zone(valid, me, opp, _probe_card(MONSTER_SELF_PROBE))).is_equal(6)
 
 
 func test_monster_column_battle_score_counts_cards_facing_the_monster() -> void:

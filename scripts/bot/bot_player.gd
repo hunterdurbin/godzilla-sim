@@ -634,8 +634,8 @@ func _score_enabler_bonus(my_idx: int, my_tags: Array, all_playable_tags: Dictio
 
 
 const ZONE_PREF_TAGS: Array[String] = [
-	"zone_dependent", "column_dependent_monster", "column_dependent_monster_self",
-	"column_dependent_battle", "column_avoid_battle_cards", "avoid_own_adjacent",
+	"zone_dependent", "column_dependent_monster", "column_dependent_battle",
+	"avoid_own_adjacent",
 ]
 
 
