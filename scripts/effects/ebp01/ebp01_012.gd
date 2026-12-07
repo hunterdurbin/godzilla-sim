@@ -30,7 +30,5 @@ func ability_applies(ctx: EffectContext, event: TriggerEvent, _ability: int) -> 
 
 const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.END, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	if not ctx.owner.has_invaded_this_turn:
-		return
 	if ctx.opponent.monster_zone < 8:
 		ctx.effect_handler.advance_monster_to_zone(ctx.opponent.player_id, ctx.opponent.monster_zone + 1)

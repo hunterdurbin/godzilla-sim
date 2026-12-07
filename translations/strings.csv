@@ -807,6 +807,7 @@ STR_LOG_CLAIMED_WIN_DISCONNECT,Claimed win due to opponent disconnect.,対戦相
 STR_EFF_CHOOSE_ONE,Choose one:,ひとつ選ぶ:
 STR_EFF_CHOOSE_EFFECT,Choose an effect:,効果を選ぶ:
 STR_EFF_CHOOSE_ABILITY,Choose which ability to resolve:,発動する能力を選ぶ:
+STR_EFF_ABILITY_LABEL_FMT,%s (ability %d),%s (能力%d)
 STR_EFF_CHOOSE_ORDER,Choose effect order:,効果の解決順を選ぶ:
 STR_EFF_DESTROY_THEN_RETREAT_FMT,"Destroy zones %s first, then retreat","先にエリア%sを<破壊>、次に後退"
 STR_EFF_RETREAT_THEN_DESTROY_FMT,"Retreat first, then destroy zones %s","先に後退、次にエリア%sを<破壊>"

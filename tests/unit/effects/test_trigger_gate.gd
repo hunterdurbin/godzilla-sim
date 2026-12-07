@@ -116,6 +116,12 @@ func _cases() -> Dictionary:
 		"played_trait": {"value": CardEnums.CardTrait.GODZILLA,
 			"pass": func(_f: Dictionary, e: TriggerEvent) -> void: e.about(godzilla),
 			"fail": func(_f: Dictionary, _e: TriggerEvent) -> void: pass},
+		"invaded_by_opponent": {"value": true,
+			"pass": func(_f: Dictionary, e: TriggerEvent) -> void: e.by_player(1),
+			"fail": func(_f: Dictionary, _e: TriggerEvent) -> void: pass},
+		"subject_trait": {"value": CardEnums.CardTrait.GODZILLA,
+			"pass": func(_f: Dictionary, e: TriggerEvent) -> void: e.about(godzilla),
+			"fail": func(_f: Dictionary, _e: TriggerEvent) -> void: pass},
 		"card_type": {"value": "strategy",
 			"pass": func(_f: Dictionary, e: TriggerEvent) -> void: e.about(Cards.strategy()),
 			"fail": func(_f: Dictionary, _e: TriggerEvent) -> void: pass},
@@ -187,6 +193,23 @@ func test_the_table_names_the_seven_query_virtuals() -> void:
 		for key: String in ["dominate", "awakening", "once_per_turn"]:
 			assert_bool(TriggerEvent.supported_keys(method).has(key)) \
 				.override_failure_message("%s: %s" % [method, key]).is_false()
+
+
+func test_every_supported_method_is_in_the_trigger_map_generator() -> void:
+	## A virtual missing from generate_trigger_map.sh's METHODS never reaches
+	## trigger_map.gd, so its declared abilities would silently never trigger.
+	var script_text := FileAccess.get_file_as_string("res://scripts/effects/generate_trigger_map.sh")
+	var start := script_text.find("METHODS=(")
+	var end := script_text.find("\n)", start)
+	assert_int(start).is_greater_equal(0)
+	var listed := script_text.substr(start, end - start).split(" ", false)
+	var names: Dictionary = {}
+	for token in listed:
+		for part in token.split("\n", false):
+			names[part.strip_edges()] = true
+	for method: String in TriggerEvent.SUPPORTED_KEYS:
+		if TriggerEvent.is_automatic(method):
+			assert_bool(names.has(method)).override_failure_message(method).is_true()
 
 
 # --- Matches ---

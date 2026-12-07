@@ -21,10 +21,8 @@ func get_bot_max_advance_zone(_owner: PlayerState, _opponent: PlayerState) -> in
 	return 6
 
 
+const ON_ENTER_ABILITIES := [{"own_turn": true}]
 func on_enter(ctx: EffectContext) -> void:
-	if ctx.is_opponent_turn():
-		return
-
 	var revealed := await ctx.effect_handler.reveal_deck_top(ctx.owner.player_id, 5)
 	if revealed.is_empty():
 		return

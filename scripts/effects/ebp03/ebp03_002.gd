@@ -35,6 +35,7 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, 
 	return false
 
 
+const ABILITY_AWAKENING_8 := 1
 const ON_PHASE_START_ABILITIES := [
 	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": false, "awakening": 4},
 	{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 8},
@@ -43,7 +44,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# Ability 1 is the <Awakening8> one (your turn, +2 Rage); ability 0 is
 	# the <Opponent's Turn> <Awakening4> one (+1). TriggerGate gates each at
 	# trigger time; only one can match a given counter phase.
-	await _try_discard_for_rage(ctx, 2 if ctx.ability == 1 else 1)
+	await _try_discard_for_rage(ctx, 2 if ctx.ability == ABILITY_AWAKENING_8 else 1)
 
 
 func _try_discard_for_rage(ctx: EffectContext, rage_gain: int) -> void:
