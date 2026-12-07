@@ -77,6 +77,84 @@ func test_crush_now_crushes_only_the_named_player() -> void:
 	assert_bool(state.players[1].zone_has_cards(4)).is_false()
 
 
+func test_a_lone_strategy_card_in_the_monsters_zone_is_an_illegal_card_not_crushed() -> void:
+	# 11.3.3 crushes a battle card; a strategy card not stacked under another
+	# card is an illegal card (11.4.1): discarded, not destroyed (no crush).
+	var lone := Cards.strategy(1, "LONE")
+	var state := States.make_state({"allow_illegal": true, "p0": {
+		"monster_zone": 3,
+		"zone_cards": {2: lone},
+	}})
+	var handler := _handler(state)
+	handler.events = GameEvents.new()
+	var crushed: Array = []
+	handler.events.battle_card_crushed.connect(func(_p: int, _z: int, c: Dictionary) -> void:
+		crushed.append(c["id"]))
+
+	handler.check_timing.crush_now(0)
+	assert_array(crushed).is_empty()
+	assert_bool(state.players[0].zone_has_cards(2)).is_true()
+
+	await handler.check_timing.resolve()
+
+	assert_bool(state.players[0].zone_has_cards(2)).is_false()
+	assert_array(state.players[0].discard_pile).contains_exactly([lone])
+	assert_array(crushed).is_empty()
+	assert_array(state.players[0].cards_destroyed_this_turn).is_empty()
+
+
+func test_crush_destroys_the_battle_card_on_top_and_discards_the_cards_under_it() -> void:
+	# The battle card on top is in the zone and is destroyed (11.3.3); the
+	# strategy card under it goes to the discard with it but is not
+	# destroyed (5.12.1.1: "other than a card below the topmost card").
+	var top := Cards.battle(1, 5000, "TOP")
+	var under := Cards.strategy(1, "UNDER")
+	var state := States.make_state({"allow_illegal": true, "p0": {
+		"monster_zone": 3,
+		"zone_cards": {2: top},
+	}})
+	state.players[0].add_card_under_zone(2, under)
+	var handler := _handler(state)
+	handler.events = GameEvents.new()
+	var crushed: Array = []
+	handler.events.battle_card_crushed.connect(func(_p: int, _z: int, c: Dictionary) -> void:
+		crushed.append(c["id"]))
+
+	handler.check_timing.crush_now(0)
+
+	assert_array(crushed).contains_exactly(["TOP"])
+	assert_bool(state.players[0].zone_has_cards(2)).is_false()
+	assert_array(state.players[0].discard_pile).contains_exactly_in_any_order([top, under])
+	assert_array(state.players[0].cards_destroyed_this_turn).contains_exactly([top])
+
+
+func test_a_battle_card_under_a_strategy_card_in_the_monsters_zone_is_not_crushed() -> void:
+	# Q163: "Cards stacked underneath are not considered to be in the zone."
+	# With a strategy card on top, no battle card is in the monster's zone:
+	# no crush (11.3.2). The strategy card is an illegal card (11.4.1) and
+	# leaves for the discard, taking the stack under it along; nothing is
+	# destroyed.
+	var top := Cards.strategy(1, "TOP")
+	var under := Cards.battle(1, 5000, "UNDER")
+	var state := States.make_state({"allow_illegal": true, "p0": {
+		"monster_zone": 3,
+		"zone_cards": {2: top},
+	}})
+	state.players[0].add_card_under_zone(2, under)
+	var handler := _handler(state)
+	handler.events = GameEvents.new()
+	var crushed: Array = []
+	handler.events.battle_card_crushed.connect(func(_p: int, _z: int, c: Dictionary) -> void:
+		crushed.append(c["id"]))
+
+	await handler.check_timing.resolve()
+
+	assert_array(crushed).is_empty()
+	assert_bool(state.players[0].zone_has_cards(2)).is_false()
+	assert_array(state.players[0].discard_pile).contains_exactly_in_any_order([top, under])
+	assert_array(state.players[0].cards_destroyed_this_turn).is_empty()
+
+
 func test_illegal_strategy_in_zone_discarded() -> void:
 	var state := States.make_state({"p0": {
 		"zone_cards": {4: Cards.strategy(1, "ILLEGAL")},
@@ -84,6 +162,28 @@ func test_illegal_strategy_in_zone_discarded() -> void:
 	await _handler(state).check_timing.resolve()
 	assert_bool(state.players[0].zone_has_cards(4)).is_false()
 	assert_int(state.players[0].discard_pile.size()).is_equal(1)
+
+
+func test_a_lone_monster_card_in_a_zone_is_an_illegal_card() -> void:
+	# 11.4.1: "monster cards that are not a part of an invading monster" in a
+	# zone are illegal: discarded, not crushed (11.3.3 crushes a battle card).
+	var stray := Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "STRAY")
+	var state := States.make_state({"allow_illegal": true, "p0": {
+		"monster_zone": 3,
+		"zone_cards": {2: stray},
+	}})
+	var handler := _handler(state)
+	handler.events = GameEvents.new()
+	var crushed: Array = []
+	handler.events.battle_card_crushed.connect(func(_p: int, _z: int, c: Dictionary) -> void:
+		crushed.append(c["id"]))
+
+	await handler.check_timing.resolve()
+
+	assert_bool(state.players[0].zone_has_cards(2)).is_false()
+	assert_array(state.players[0].discard_pile).contains_exactly([stray])
+	assert_array(crushed).is_empty()
+	assert_array(state.players[0].cards_destroyed_this_turn).is_empty()
 
 
 func test_illegal_battle_card_in_strategy_zone_discarded() -> void:
