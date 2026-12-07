@@ -105,6 +105,7 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 				score += _bot.config.column_dependent_battle_base + opp_card_count * _bot.config.column_dependent_battle_per_card
 
 		if "column_dependent_monster" in tags:
+			# Own zones facing the opponent's monster (4.4.5.4 is symmetric).
 			var opp_monster_idx: int = opponent.monster_zone - 1
 			var opp_column_zones := CardEffect.get_opponent_column_zones(opp_monster_idx)
 			if not opp_column_zones.is_empty():
@@ -130,13 +131,6 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 		if "column_dependent_monster_self" in tags:
 			var own_monster_idx: int = player.monster_zone - 1
 			var column_zones := CardEffect.get_opponent_column_zones(own_monster_idx)
-			effective_target_count = 0
-			for z in column_zones:
-				if _bot._is_valid_destroy_target(opponent, z, destroy_max_rank):
-					effective_target_count += 1
-		elif "column_dependent_monster" in tags:
-			var opp_monster_idx: int = opponent.monster_zone - 1
-			var column_zones := CardEffect.get_opponent_column_zones(opp_monster_idx)
 			effective_target_count = 0
 			for z in column_zones:
 				if _bot._is_valid_destroy_target(opponent, z, destroy_max_rank):
