@@ -137,15 +137,6 @@ func on_discard_from_hand(_ctx: EffectContext) -> void:
 	pass
 
 
-func discard_from_hand_condition(_ctx: EffectContext) -> bool:
-	## Trigger-time gate for on_discard_from_hand, evaluated at the MOMENT the
-	## card is discarded — before invasion movement/crush mutate the board —
-	## and never re-checked when the deferred entry resolves.
-	## MUST stay synchronous (no await): both dispatcher paths call it inline.
-	## The card is already in the discard pile when this runs.
-	return true
-
-
 func on_burst_discard(_ctx: EffectContext) -> void:
 	## Called when this card is discarded by the Burst mechanic at end of turn.
 	## The card is already in the discard pile when this triggers.
@@ -201,6 +192,10 @@ func ability_applies(_ctx: EffectContext, _event: TriggerEvent, _ability: int) -
 	## (ADR 0004). Only override when the arming event is completed and cannot
 	## occur during the current batch; see scripts/effects/README.md
 	## "Conditional triggers". MUST stay synchronous.
+	## The one other use: a condition a ruling fixes AT the trigger moment,
+	## never re-checked at resolution (EBP03-067: the 2-color check when the
+	## card is discarded, before invasion movement/crush; branch on
+	## `_event.method`). The card is already in the discard pile then.
 	## Direct-called by the gate on every ability it matches, so it is
 	## intentionally absent from generate_trigger_map.sh METHODS (like
 	## serialize_state).
