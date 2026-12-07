@@ -150,7 +150,7 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 		if "column_avoid_battle_cards" in tags:
 			var avoid_zones: Array[int] = []
 			for z in valid_zones:
-				if opponent.zone_has_cards(z):
+				if _faces_opponent_battle_card(opponent, z):
 					avoid_zones.append(z)
 			var safe_zones: Array[int] = []
 			for z in valid_zones:
@@ -176,10 +176,11 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 					best_z = z
 			return best_z
 
-		# Column-dependent on opponent's battle cards: prefer zones where opponent has cards
+		# Column-dependent on opponent's battle cards: prefer an empty zone
+		# whose column (4.4.5.4) holds an opponent's battle card
 		if "column_dependent_battle" in tags:
 			for z in valid_zones:
-				if not player.zone_has_cards(z) and opponent.zone_has_cards(z):
+				if not player.zone_has_cards(z) and _faces_opponent_battle_card(opponent, z):
 					return z
 
 	# Early game: when opponent is in zones 1-4, prioritize placing behind the bot's monster
@@ -239,6 +240,16 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 		return lowest_cp_zone
 	else:
 		return valid_zones[randi() % valid_zones.size()]
+
+
+func _faces_opponent_battle_card(opponent: PlayerState, zone_idx: int) -> bool:
+	## True when one of the opponent's zones in the same column as own zone
+	## `zone_idx` (4.4.5.4: the facing column, CardEffect.get_opponent_column_zones
+	## — not the opponent's zone with the same number) holds a battle card.
+	for opp_zone in CardEffect.get_opponent_column_zones(zone_idx):
+		if opponent.zone_has_battle_card(opp_zone):
+			return true
+	return false
 
 
 func _best_zone_cp_bonus_zone(effect: CardEffect, valid_zones: Array[int], player: PlayerState, opponent: PlayerState) -> int:

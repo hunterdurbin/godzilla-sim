@@ -89,6 +89,8 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 
 	if _bot.config.consider_column_tags:
 		if "column_dependent_battle" in tags:
+			# Every opponent zone faces one of ours (4.4.5.4), so the cards a
+			# column effect can reach, over all our zones, are all of theirs.
 			var opp_card_count: int = 0
 			for z in range(8):
 				if opponent.zone_has_cards(z):
