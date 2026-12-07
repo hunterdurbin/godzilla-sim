@@ -250,14 +250,25 @@ func _crush_both() -> bool:
 
 
 func _check_crush_for_player(player_id: int) -> bool:
-	## Crush this player's battle card sharing a zone with their monster.
-	## Returns true if a card left the field.
+	## Crush this player's battle card sharing a zone with their monster: the
+	## zone's top card, when it is a battle card (11.3.3). Returns true if a
+	## card left the field.
 	var player := game_state.players[player_id]
 
 	# Monsters and battle cards occupy the SAME player's zones.
-	# The crush rule (11.3): if a battle card is in the same zone as the monster, destroy it.
+	# 11.3.2: "The crush and destroy process is performed when there is a
+	# battle card in the same zone as any invading monster." 11.3.3: "if a
+	# battle card you are the master of occupies the same zone as any
+	# invading monster, destroy (5.12) that battle card." Only the top card
+	# of the stack is in the zone — Q163: "Cards stacked underneath are not
+	# considered to be in the zone." — so the zone crushes when that card is
+	# a battle card. A strategy card on top is not crushed: it is an illegal
+	# card (11.4.1, "strategy cards that are not stacked under another
+	# card"), discarded by _resolve_illegal_cards with the stack under it.
 	var monster_zone_idx: int = player.monster_zone - 1  # 0-indexed
-	if monster_zone_idx < 0 or monster_zone_idx >= 8 or not player.zone_has_cards(monster_zone_idx):
+	if monster_zone_idx < 0 or monster_zone_idx >= 8:
+		return false
+	if not CardUtils.is_battle(player.get_zone_top_card(monster_zone_idx)):
 		return false
 	# Crush is <Destroy> (11.3.3): the destroy module applies replacements
 	# and submits the abilities it triggers (leave-play, on_destroy, crush,
