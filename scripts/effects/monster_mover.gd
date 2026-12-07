@@ -29,9 +29,9 @@ extends EffectModule
 ## …) are such callers: they apply the blocking checks, then use the
 ## operations above.
 ##
-## Every move emits GameEvents.monster_advanced(player, from, to) — per
-## step for advance and retreat, once for a teleport; `to < from` is a
-## move back. `monster_changed` follows each step, except during an
+## Every move emits GameEvents.monster_advanced(player, from, to) and its
+## log line (GameLog.monster_moved) — per step for advance and retreat,
+## once for a teleport; `to < from` is a move back. `monster_changed` follows each step, except during an
 ## invasion, whose resolver emits it once after movement.
 
 
@@ -124,6 +124,8 @@ func counter_retreat(player_id: int) -> bool:
 
 
 func _emit_advanced(player_id: int, from_zone: int, to_zone: int) -> void:
+	## Every move's notification and log line (one per step).
+	h.log_message.emit(GameLog.monster_moved(player_id, from_zone, to_zone))
 	if events:
 		events.monster_advanced.emit(player_id, from_zone, to_zone)
 

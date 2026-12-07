@@ -468,9 +468,6 @@ func _ready() -> void:
 		turn_manager.events.battle_card_crushed.connect(_on_battle_card_crushed)
 		turn_manager.events.counter_succeeded.connect(_on_counter_succeeded)
 		turn_manager.events.play_cancelled.connect(_on_play_cancelled)
-		turn_manager.events.counter_failed.connect(_on_counter_failed)
-		turn_manager.events.counter_immunity_triggered.connect(_on_counter_immunity_triggered)
-		turn_manager.events.counter_prevented.connect(_on_counter_prevented)
 		turn_manager.events.monster_countered.connect(_on_monster_countered)
 
 		# Connect effect handler signals for player choice UIs
@@ -496,7 +493,6 @@ func _ready() -> void:
 			player.discard_changed.connect(_on_state_changed)
 			player.deck_changed.connect(_on_state_changed)
 			player.strategy_zones_changed.connect(_on_state_changed)
-			player.discard_reshuffled.connect(_on_discard_reshuffled.bind(player.player_id))
 	else:
 		# Client: initialize empty client state, wait for host RPCs
 		_client_players = [PlayerState.new(0), PlayerState.new(1)]
@@ -993,15 +989,6 @@ func _on_log_message(token: Dictionary) -> void:
 	_log_chat.append_message(token)
 
 
-## A log token the board builds from a GameEvents notification (crush,
-## counter, reshuffle), stamped by the engine's cause scope (ADR 0007) so it
-## nests like the engine's own lines. Host only: clients get stamped tokens.
-func _stamped(token: Dictionary) -> Dictionary:
-	if turn_manager and turn_manager.effect_handler:
-		return turn_manager.effect_handler.log_scope.stamp(token)
-	return token
-
-
 ## Defensive client-side fallback: log lines and prompts ship from the host
 ## as already-translated strings (host's `tr()` baked the result into the RPC
 ## payload). If the host's `tr()` ever returns the key literally — e.g. a
@@ -1021,16 +1008,6 @@ func _resolve_translated_text(text: String) -> String:
 
 func _dispatch_chat(text: String) -> void:
 	_log_chat.dispatch_chat(text)
-
-
-func _on_discard_reshuffled(moved_cards: Array, player_id: int) -> void:
-	# Discard (public) → deck (private): log the move for both players, with a
-	# clickable snapshot of what was shuffled in. Fires for effect-driven shuffles
-	# and for the automatic reshuffle when drawing from an empty deck.
-	var ids: Array = []
-	for card in moved_cards:
-		ids.append(CardUtils.base_id(card))
-	_on_log_message(_stamped(GameLog.effect_shuffled_discard_into_deck(player_id, ids)))
 
 
 # --- Action handler visual feedback ---
@@ -1077,28 +1054,14 @@ func _on_monster_advanced(_player_id: int, _from_zone: int, _to_zone: int) -> vo
 	_broadcast_state()
 
 
-func _on_battle_card_crushed(player_id: int, zone_index: int, card: Dictionary) -> void:
-	_on_log_message(_stamped(GameLog.battle_card_crushed(card.get("id", ""), player_id, zone_index)))
+func _on_battle_card_crushed(_player_id: int, _zone_index: int, _card: Dictionary) -> void:
 	_sync_boards()
 	_broadcast_state()
 
 
-func _on_counter_succeeded(player_id: int, total_cp: int, threat: int, rage_threat: int, effect_threat: int) -> void:
-	_on_log_message(_stamped(GameLog.counter_succeeded(player_id, total_cp, threat, rage_threat, effect_threat)))
+func _on_counter_succeeded(_player_id: int, _total_cp: int, _threat: int, _rage_threat: int, _effect_threat: int) -> void:
 	_sync_boards()
 	_broadcast_state()
-
-
-func _on_counter_failed(player_id: int, total_cp: int, threat: int, rage_threat: int, effect_threat: int) -> void:
-	_on_log_message(_stamped(GameLog.counter_failed(player_id, total_cp, threat, rage_threat, effect_threat)))
-
-
-func _on_counter_immunity_triggered(player_id: int, total_cp: int, threshold: int) -> void:
-	_on_log_message(_stamped(GameLog.counter_immunity(player_id, total_cp, threshold)))
-
-
-func _on_counter_prevented(player_id: int) -> void:
-	_on_log_message(_stamped(GameLog.counter_prevented(player_id)))
 
 
 func _threat_mod_for(pid: int) -> int:
@@ -1291,9 +1254,6 @@ func _execute_rematch() -> void:
 		turn_manager.events.battle_card_crushed.connect(_on_battle_card_crushed)
 		turn_manager.events.counter_succeeded.connect(_on_counter_succeeded)
 		turn_manager.events.play_cancelled.connect(_on_play_cancelled)
-		turn_manager.events.counter_failed.connect(_on_counter_failed)
-		turn_manager.events.counter_immunity_triggered.connect(_on_counter_immunity_triggered)
-		turn_manager.events.counter_prevented.connect(_on_counter_prevented)
 		turn_manager.events.monster_countered.connect(_on_monster_countered)
 
 		# Reconnect effect handler signals
@@ -1315,7 +1275,6 @@ func _execute_rematch() -> void:
 			player.discard_changed.connect(_on_state_changed)
 			player.deck_changed.connect(_on_state_changed)
 			player.strategy_zones_changed.connect(_on_state_changed)
-			player.discard_reshuffled.connect(_on_discard_reshuffled.bind(player.player_id))
 
 		# Set up replay recorder for the new game
 		_setup_replay_recorder()

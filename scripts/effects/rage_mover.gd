@@ -13,7 +13,7 @@ extends EffectModule
 ##     watchers (Q381, TriggerDispatcher.trigger_rage_changed).
 ##   * `decrease` — an effect reducing Rage. It asks the prevention effects
 ##     with the controller of the reducing effect (row 20: EBP03-004 stops
-##     only the opponent's effects) and stops at the Rage floor (EBP05-005), leaves one RAGE marker per point for
+##     only the opponent's effects) and stops at the Rage floor (EBP05-005), writes the log line, leaves one RAGE marker per point for
 ##     claiming abilities (EBP04-089) and puts the Rage abilities in standby.
 ##   * `reduce_by_half` / `set_to_zero` — rule 5.19.2 / 5.19.3 for Rage
 ##     (ValueChange): a decrease by an amount fixed from the Rage at first
@@ -134,11 +134,13 @@ func reset(player_id: int) -> void:
 
 
 func _lower(player_id: int, new_rage: int) -> void:
-	## Set the lower Rage, leave one RAGE marker per point for claiming
+	## Set the lower Rage, log it (GameLog.rage_reduced: every decrease,
+	## the start phase reset included), leave one RAGE marker per point for claiming
 	## abilities (EBP04-089; CheckTiming.resolve drops the unclaimed ones) and
 	## put the Rage abilities in standby.
 	var player := game_state.players[player_id]
 	var old_rage: int = player.rage
 	player.set_rage(new_rage)
+	h.log_message.emit(GameLog.rage_reduced(player_id, old_rage - new_rage, new_rage))
 	player.push_pending_rage_markers(old_rage - new_rage)
 	dispatcher.trigger_rage_changed(player_id, old_rage, new_rage)

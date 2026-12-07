@@ -124,6 +124,8 @@ func _add_row(layout_row: GameLogLayout.Row) -> void:
 			"phase_start":
 				row.setup_divider(CardEnums.phase_to_string(int(token.get("phase", -1)) as CardEnums.GamePhase),
 						font_size)
+			"turn_end":
+				row.setup_divider(GameLog.render_plain(token, viewer_seat), font_size)
 			_:
 				var kind := GameLog.kind_of(token)
 				var bbcode := GameLog.render(token, viewer_seat, names_hidden)

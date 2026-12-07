@@ -132,8 +132,7 @@ func _deck(n: int) -> Array:
 
 ## A TurnManager over `state` with the given synthetic effects registered,
 ## and every log token it emits appended to the returned array (the
-## board's / replay recorder's view: TurnManager + EffectHandler log_message;
-## the crush line the board and the recorder build from GameEvents).
+## board's / replay recorder's view: TurnManager + EffectHandler log_message).
 func _match(state: GameState, input: ScriptedPlayerInput, effects: Dictionary) -> Dictionary:
 	var tm := States.make_turn_manager(state, input)
 	for path: String in effects:
@@ -142,9 +141,6 @@ func _match(state: GameState, input: ScriptedPlayerInput, effects: Dictionary) -
 	var tokens: Array[Dictionary] = []
 	tm.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
 	tm.effect_handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
-	var scope := tm.effect_handler.log_scope
-	tm.events.battle_card_crushed.connect(func(pid: int, zone: int, c: Dictionary) -> void:
-		tokens.append(scope.stamp(GameLog.battle_card_crushed(c.get("id", ""), pid, zone))))
 	return {"tm": tm, "tokens": tokens}
 
 
@@ -324,11 +320,15 @@ func test_a_refused_may_is_logged_declined_inside_the_play() -> void:
 	_assert_ids_in_order(tokens)
 
 
-func test_a_resolution_that_logs_nothing_is_logged_no_effect() -> void:
-	# Accepted, but its draw writes no log line (yet): no_effect, not declined.
+func test_an_accepted_may_shows_what_it_did_inside_it() -> void:
+	# Accepted: its draw is logged inside it (hunterdurbin/godzilla-sim-issue-tracker#127),
+	# so it is neither declined nor no_effect. (An empty resolution reads
+	# no_effect: test_log_coverage's Revenge.)
 	var m: Dictionary = await _may_match(0)
-	var entry := _resolution(m["tokens"], "MAY", "on_enter")
-	assert_str(str(entry.get("result", ""))).is_equal("no_effect")
+	var tokens: Array[Dictionary] = m["tokens"]
+	var entry := _resolution(tokens, "MAY", "on_enter")
+	assert_bool(entry.has("result")).is_false()
+	assert_int(_cause(_one(tokens, "cards_drawn"))).is_equal(_eid(entry))
 
 
 func test_a_resolution_with_child_entries_has_no_result() -> void:
@@ -388,45 +388,26 @@ func test_turn_and_phase_tokens_sit_at_depth_zero_and_the_action_scope_closes() 
 	_assert_ids_in_order(tokens)
 
 
-func test_the_counter_action_opens_and_its_copies_share_the_reserved_stamp() -> void:
-	# The counter line is built from GameEvents by the board and by the replay
-	# recorder; the engine reserves it, so the counter action opens even with
-	# no copy (sim, dedicated server) and both copies are one entry.
-	var scope := CauseScope.new()
-	scope.begin_action()
-	scope.reserve_entry("counter_succeeded")
-	var board_copy := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
-	var recorder_copy := scope.stamp(GameLog.counter_succeeded(0, 9000, 8000))
-	var child := {"type": "rage_gained"}
-	scope.on_entry(child)
-	scope.end_action()
-	var later := {"type": "rage_gained"}
-	scope.on_entry(later)
-	assert_int(_eid(recorder_copy)).is_equal(_eid(board_copy))
-	assert_bool(board_copy.has("cause")).is_false()
-	assert_int(_cause(child)).is_equal(_eid(board_copy))
-	assert_bool(later.has("cause")).is_false()
-	# A crush line built after other entries is its own entry.
-	var crush := scope.stamp(GameLog.battle_card_crushed("X", 0, 2))
-	assert_int(_eid(crush)).is_greater(_eid(later))
-
-
-func test_counter_phase_abilities_nest_under_the_counter_without_a_board() -> void:
-	# Counter success abilities enter standby inside the counter action,
-	# whose line only the board / recorder build: they still nest under it.
+func test_the_counter_line_opens_the_counter_action() -> void:
+	# The engine writes the counter line itself (CounterResolver): it opens
+	# the counter action, so the counter-phase abilities and the retreat
+	# nest under it on every listener — board, recorder, server, sim.
 	var state := States.make_state({"current_player_id": 0})
 	var tm := States.make_turn_manager(state, ScriptedPlayerInput.new())
-	var scope := tm.effect_handler.log_scope
-	scope.begin_action()
-	scope.reserve_entry("counter_failed")
-	var counter := scope.stamp(GameLog.counter_failed(0, 0, 5000))
-	tm.effect_handler.check_timing.submit([StandbyEntry.new(0, Cards.battle(1, 5000, "W"), func() -> void: pass)])
 	var tokens: Array[Dictionary] = []
 	tm.effect_handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
+	var scope := tm.effect_handler.log_scope
+	scope.begin_action()
+	await tm.action_handler.resolve_counter(state)
+	tm.effect_handler.check_timing.submit([StandbyEntry.new(0, Cards.battle(1, 5000, "W"), func() -> void: pass)])
 	await tm.effect_handler.check_timing.resolve()
 	scope.end_action()
+	var counter: Dictionary = tokens.filter(func(t: Dictionary) -> bool:
+			return str(t.get("type", "")).begins_with("counter_"))[0]
+	assert_bool(counter.has("cause")).is_false()
 	var entry := _resolution(tokens, "W", "")
 	assert_int(_cause(entry)).is_equal(_eid(counter))
+	_assert_ids_in_order(tokens)
 
 
 func test_an_ability_a_cost_triggers_belongs_to_the_action() -> void:

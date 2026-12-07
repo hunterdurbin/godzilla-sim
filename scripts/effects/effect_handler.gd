@@ -97,6 +97,7 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	check_timing.h = self
 	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, queries]:
 		m.wire(self)
+	mover.watch_players()
 
 
 func teardown() -> void:

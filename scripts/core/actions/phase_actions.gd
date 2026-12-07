@@ -9,7 +9,9 @@ func execute_start_phase_draw(state: GameState) -> void:
 	var player := state.get_current_player()
 	var opponent := state.get_opponent_of_current()
 	var draw_count: int = opponent.get_monster_rank()
-	player.draw_cards(draw_count)
+	var drawn := player.draw_cards(draw_count)
+	if not drawn.is_empty():
+		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
 	events.cards_drawn.emit(player.player_id, draw_count)
 
 
@@ -66,7 +68,8 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 	## it is still on top does the monster card under it become the invading
 	## monster again; neither case is a play, so nothing enters (12.5.3,
 	## Q107: "No, it does not.")
-	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15).
+	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15). Logged
+	## (GameLog.burst_discarded).
 	var player := state.get_current_player()
 	if player.burst_monster.is_empty():
 		return
@@ -80,6 +83,7 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 	elif not player.remove_from_monster_stack(burst_card):
 		return  # an effect already moved it out of the invading monster
 	player.add_to_discard(burst_card)
+	effect_handler.log_message.emit(GameLog.burst_discarded(player.player_id, burst_card.get("id", "")))
 	await dispatcher.trigger_burst_discard(player.player_id, burst_card)
 
 
@@ -101,7 +105,7 @@ func execute_end_phase_advance(state: GameState) -> void:
 
 
 func execute_end_phase_draw(state: GameState) -> void:
-	## Draw up to 5 cards (7.5.4).
+	## Draw up to 5 cards (7.5.4), logged (GameLog.cards_drawn).
 	var player := state.get_current_player()
 	# Skip silently if hand is already at the cap — no draw would happen anyway,
 	# so the "draw blocked" log line would just be noise.
@@ -112,4 +116,5 @@ func execute_end_phase_draw(state: GameState) -> void:
 		return
 	var drawn := player.draw_up_to(5)
 	if drawn.size() > 0:
+		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
 		events.cards_drawn.emit(player.player_id, drawn.size())

@@ -83,8 +83,9 @@ func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], sou
 	## never doubled (5,000 doubled then +3,000 = 13,000). Empty zones and a
 	## counter power of 0 change nothing. `source_card` / `source_owner_id`
 	## attribute the increase (the zoom overlay's "cp_double" entry).
-	## Never prompts; emits nothing (PlayerState holds no counter power) and
-	## fires no trigger. Returns the total increase.
+	## Never prompts; logs each card's increase (GameLog.counter_power_increased),
+	## emits no signal (PlayerState holds no counter power) and fires no
+	## trigger. Returns the total increase.
 	var player := game_state.players[player_id]
 	# One breakdown pass: each card's increase is its own, so stamping one
 	# zone does not change another zone's value at first application.
@@ -108,6 +109,7 @@ func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], sou
 			"src_loc": src_loc,
 		})
 		card[TURN_CP_INCREASES_KEY] = increases
+		h.log_message.emit(GameLog.counter_power_increased(player_id, str(card.get("id", "")), zone_idx, increase))
 		total += increase
 	return total
 

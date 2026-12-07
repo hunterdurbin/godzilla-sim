@@ -2063,7 +2063,7 @@ func test_esd05_005_revenge_resolves_after_play_back() -> void:
 	var handler: EffectHandler = s["effect_handler"]
 	var order: Array[String] = []
 	handler.log_message.connect(func(t: Dictionary) -> void:
-		if t.get("type") == "revenge_triggered":
+		if t.get("type") == "ability_resolved" and t.get("ability") == "on_revenge":
 			order.append("revenge"))
 	state.players[0].zones_changed.connect(func() -> void:
 		if state.players[0].get_zone_top_card(7).get("id", "") == "R6" and not order.has("play"):

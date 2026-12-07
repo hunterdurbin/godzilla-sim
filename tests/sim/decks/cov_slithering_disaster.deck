@@ -1,0 +1,27 @@
+# Coverage deck (hunterdurbin/godzilla-sim-issue-tracker#127): EBP04-078 The
+#  Slithering Disaster (rank 5 strategy: moves the opponent's monster in zones
+#  3-5 vertically; MonsterMover logs the move) and EBP01-001 Godzilla(1954)
+#  (counter-phase mill, Rage +1 on a monster) — cov_red_rage_1969 with
+#  EBP04-078 in place of EBP03-038.
+# Opponent: must let its monster reach zone 5 — ESD01 Starter.
+[monster deck]
+1 EBP01-001
+1 EBP01-002
+1 EBP02-008
+1 EBP01-007
+
+[main deck]
+3 EBP01-006
+3 EBP02-008
+4 EBP01-020
+4 EBP01-022
+4 EBP04-078
+2 EBP03-068
+2 EBP04-041
+4 EBP03-069
+4 EBP01-021
+4 EBP01-023
+4 EBP01-024
+4 EBP01-025
+4 EBP02-011
+4 EBP02-012

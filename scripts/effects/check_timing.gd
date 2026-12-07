@@ -343,6 +343,7 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 			continue
 		var top_card := player.get_zone_top_card(i)
 		if CardUtils.is_strategy(top_card) or CardUtils.is_monster(top_card):
+			h.log_message.emit(GameLog.illegal_card_discarded(player.player_id, top_card.get("id", ""), i))
 			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DISCARD)
 			changed = true
 
@@ -351,7 +352,9 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 		if player.strategy_zones[i].is_empty():
 			continue
 		if player.strategy_zones[i].get("card_type") != CardEnums.CardType.STRATEGY:
-			CardMover.banish_or_discard(player, [player.clear_strategy_zone(i)])
+			var illegal := player.clear_strategy_zone(i)
+			h.log_message.emit(GameLog.strategy_left(player.player_id, illegal.get("id", "")))
+			CardMover.banish_or_discard(player, [illegal])
 			changed = true
 
 	return changed

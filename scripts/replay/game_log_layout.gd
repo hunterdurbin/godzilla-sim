@@ -18,7 +18,7 @@ extends RefCounted
 
 const MAX_INDENT := 4
 ## Entry types that never nest and never reveal a held-back phase divider.
-const TURN_LEVEL_TYPES: Array[String] = ["turn_start", "phase_start"]
+const TURN_LEVEL_TYPES: Array[String] = ["turn_start", "phase_start", "turn_end"]
 
 
 ## One shown row.
@@ -70,7 +70,7 @@ func add(entry: Variant) -> Array[Row]:
 	if type == "phase_start":
 		_held_phase = row
 		return shown
-	if type == "turn_start":
+	if type == "turn_start" or type == "turn_end":
 		_held_phase = null
 	elif type != "chat" and _held_phase != null:
 		shown.append(_held_phase)

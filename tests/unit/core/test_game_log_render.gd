@@ -27,7 +27,10 @@ func test_each_entry_kind_comes_from_the_kind_table() -> void:
 		GameLog.effect_destroyed_card(0, "A", 1, 2, "B"): GameLog.Kind.MOVE,
 		GameLog.effect_returned_card_to_hand(0, "A", "B"): GameLog.Kind.MOVE,
 		GameLog.effect_added_card_to_hand(0, "A", "B"): GameLog.Kind.DRAW_SEARCH,
-		GameLog.start_phase_draw(1): GameLog.Kind.DRAW_SEARCH,
+		GameLog.cards_drawn(0, 1): GameLog.Kind.DRAW_SEARCH,
+		GameLog.monster_moved(0, 3, 4): GameLog.Kind.MOVE,
+		GameLog.rage_reduced(0, 1, 2): GameLog.Kind.RAGE,
+		GameLog.turn_end(2, 1): GameLog.Kind.TURN_PHASE,
 		GameLog.rage_gained(0, 1, 3): GameLog.Kind.RAGE,
 		GameLog.battle_card_crushed("B", 1, 2): GameLog.Kind.RULE_ACTION,
 		GameLog.turn_start(2, 1): GameLog.Kind.TURN_PHASE,
@@ -64,7 +67,7 @@ func test_a_replay_viewer_reads_both_players_by_name() -> void:
 		assert_str(line).not_contains(you)
 
 
-func test_you_covers_short_names_chat_and_banners() -> void:
+func test_you_covers_effect_lines_chat_and_banners() -> void:
 	var you := TranslationServer.translate("STR_LOG_YOU")
 	assert_str(GameLog.render_plain(GameLog.effect_returned_card_to_hand(1, "A", "B"), 1)).contains(you)
 	assert_str(GameLog.render_plain({"type": "chat", "sender_id": 1, "text": "gg"}, 1)).contains(you)
@@ -118,3 +121,52 @@ func test_plain_lines_of_an_old_log_without_stamps_are_flat() -> void:
 func test_plain_lines_resolve_string_entries_like_the_view() -> void:
 	var resolve := func(text: String) -> String: return "[b]resolved %s[/b]" % text
 	assert_array(GameLog.render_plain_lines(["STR_X"], 0, resolve)).is_equal(["resolved STR_X"] as Array[String])
+
+
+# --- Wording inside the nesting (hunterdurbin/godzilla-sim-issue-tracker#127) ---
+
+func test_player_names_are_never_shortened() -> void:
+	# "Player 1" / "Player 2" used to both read "Player".
+	GameLog.player_names = ["Player 1", "Player 2"] as Array[String]
+	var line := GameLog.render_plain(GameLog.effect_destroyed_card(0, "A", 1, 2, "B"), 0)
+	assert_str(line).contains("Player 2's Zone 3")
+
+
+func test_a_nested_effect_line_is_a_sentence_without_its_source_card() -> void:
+	# Inside its ability resolution entry the source card is the parent row's.
+	var nested := _stamp(GameLog.effect_destroyed_card(0, "SRC", 1, 2, "B"), 4, 3)
+	var line := GameLog.render_plain(nested, 0)
+	assert_str(line).is_equal("Destroy: %s destroyed ❰B❱ in Bob's Zone 3" % TranslationServer.translate("STR_LOG_YOU"))
+	# The viewer's own zone reads "your".
+	var own := GameLog.render_plain(_stamp(GameLog.effect_destroyed_card(1, "SRC", 0, 2, "B"), 5, 3), 0)
+	assert_str(own).is_equal("Destroy: Bob destroyed ❰B❱ in your Zone 3")
+
+
+func test_a_flat_effect_line_keeps_its_source_card() -> void:
+	# An older replay without stamps has no resolution entry to sit under.
+	var line := GameLog.render_plain(GameLog.effect_added_card_to_hand(0, "SRC", "B"), GameLog.NO_VIEWER)
+	assert_str(line).is_equal("Alice added ❰B❱ to hand (❰SRC❱)")
+
+
+func test_every_new_line_renders_in_english_and_japanese() -> void:
+	var tokens: Array[Dictionary] = [
+		GameLog.cards_drawn(0, 1), GameLog.cards_drawn(0, 3), GameLog.play_cancelled(0),
+		GameLog.rage_reduced(0, 2, 1), GameLog.monster_moved(0, 3, 4), GameLog.monster_moved(0, 8, 9),
+		GameLog.monster_deck_played(0, "M"), GameLog.zone_card_moved(0, "A", 1, 2),
+		GameLog.zone_card_moved(0, "A", 1, 2, true), GameLog.placed_under_zone(0, "A", 2),
+		GameLog.strategy_left(0, "S"), GameLog.strategy_left(0, "S", 3),
+		GameLog.illegal_card_discarded(0, "S", 3), GameLog.turn_end(4, 1),
+		GameLog.effect_shuffled_cards_into_deck(0, "SRC", [{"id": "A"}] as Array[Dictionary]),
+		GameLog.invaded(0, "TOP", false, true), GameLog.battle_card_crushed("B", 1, 2),
+		GameLog.battle_card_overloaded("B", 1, 2), GameLog.burst_discarded(0, "M"),
+		GameLog.counter_power_increased(0, "B", 2, 4000), GameLog.destroy_replaced("B", 1, 2),
+	]
+	var saved := TranslationServer.get_locale()
+	for locale: String in ["en", "ja"]:
+		TranslationServer.set_locale(locale)
+		for token in tokens:
+			var line := GameLog.render_plain(token, 0)
+			assert_str(line).override_failure_message("%s %s" % [locale, str(token)]).is_not_empty()
+			assert_bool(line.contains("STR_") or line.contains("{")).override_failure_message(
+					"%s %s -> %s" % [locale, str(token), line]).is_false()
+	TranslationServer.set_locale(saved)

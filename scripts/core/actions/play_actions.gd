@@ -19,7 +19,7 @@ func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> voi
 	if not proceed:
 		# Cost declined — restore card to hand
 		player.insert_into_hand(mini(hand_index, player.hand.size()), card)
-		events.play_cancelled.emit(player.player_id)
+		_cancel(player.player_id)
 		return
 
 	check_timing.note_passive_terms(rank_terms)
@@ -28,6 +28,14 @@ func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> voi
 	# placement, the log line, and the leave-play / <Enter> / "when played"
 	# entries.
 	enter_zone.enter(player.player_id, card, zone_index, EnterZone.Source.HAND, false)
+
+
+func _cancel(player_id: int) -> void:
+	## A Play action called off before anything moved: its log line, then
+	## GameEvents.play_cancelled (the board restores the dragged card).
+	if effect_handler:
+		effect_handler.log_message.emit(GameLog.play_cancelled(player_id))
+	events.play_cancelled.emit(player_id)
 
 
 func play_strategy_card(hand_index: int, state: GameState) -> void:
@@ -61,7 +69,7 @@ func play_monster(hand_index: int, state: GameState) -> void:
 	## validation, it is cancelled before anything changes.
 	var player := state.get_current_player()
 	if not EnterZone.can_play_monster_on_top(player, queries):
-		events.play_cancelled.emit(player.player_id)
+		_cancel(player.player_id)
 		return
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
 	var old_monster: Dictionary = player.current_monster
@@ -73,7 +81,7 @@ func play_monster(hand_index: int, state: GameState) -> void:
 		if not cost_ok:
 			# Cost declined — restore card to hand
 			player.insert_into_hand(hand_index, card)
-			events.play_cancelled.emit(player.player_id)
+			_cancel(player.player_id)
 			return
 		rank_mismatch = false  # Not a burst play — cost was paid
 
