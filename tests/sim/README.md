@@ -69,7 +69,7 @@ the last line, `STATUS: <n> (…)`, repeats the verdict so it survives a `| grep
 Head runs from a snapshot taken at start (HEAD + tracked changes via
 `git stash create`, which leaves the stash stack alone, + untracked
 non-ignored files), and so does every helper the diff runs or sources
-(`base_cache.py`, `first_divergence.py`, `decklist_dir.sh`, …), so editing
+(`base_cache.py`, `first_divergence.py`, `decklists.py`, …), so editing
 the tree during a run does not affect it. That includes `run_sim_diff.sh`
 itself: bash reads a script lazily, so its body is one `main` function
 called on the last line with `exit` — parsed whole before anything runs.
@@ -139,7 +139,15 @@ the head (the base is cached).
 
 **Decks.** A deck is a decklist name (the user's decklists dir) or
 `@<path>` to a `.deck` file — relative paths resolve against this repo, so
-the base worktree reads the same file. For rules-engine changes pick decks
+the base worktree reads the same file. A name resolves as the game resolves
+it (`DecklistManager`): `<name>.deck` with `sanitize_filename` applied
+(`Rush: X` is `Rush- X.deck`), at the root of the decklists dir, else in its
+alphabetically-first folder (hidden folders are skipped, case follows the
+filesystem). `tests/sim/decklists.py` is that resolver for
+every sim tool (the coverage step, the base-cache key, `decks_with_cards.sh`);
+it looks in the dir Godot reads (`user://decklists`), then in
+`$SIM_DECKLIST_DIR` when set — the game itself reads only the former.
+`scripts/tools/check_sim_decklists.py` pins it to the GDScript. For rules-engine changes pick decks
 that exercise them, and cite the `ability:` or event count that proves the
 rule fired (an engine-only change has no UNEXERCISED guard; e.g. a Rage
 trigger change must move the watchers' `ability:` counts). Examples:

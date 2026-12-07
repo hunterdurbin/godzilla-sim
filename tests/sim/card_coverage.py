@@ -20,7 +20,9 @@ stderr.
 
 Usage: card_coverage.py --repo <head worktree> --base-ref <ref>
          --group <label> <log dir> [--group ...] --pairs <n>
-         --decks <deck file or ""> ... (2 per pair) --changed <path> ...
+         --decks <deck> ... (2 per pair) --changed <path> ...
+       A deck is a run_sim_diff.sh deck spec (a decklist name, @<path>,
+       @res://<path>; decklists.py resolves it as the game does).
 """
 import argparse
 import glob
@@ -31,6 +33,9 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "tools"))
 from gd_ratchet import func_chunks, func_signature  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decklists  # noqa: E402
 
 BOT_HOOK = re.compile(r"(?:bot_|get_bot_)")
 
@@ -94,8 +99,10 @@ def change_kind(base_text, head_text):
     return "hint"
 
 
-def deck_ids(path):
+def deck_ids(spec, repo, dirs=None):
+    """Card ids of the deck a spec names (decklists.resolve), or none."""
     ids = set()
+    path = decklists.resolve(spec, repo, dirs)
     if not path:
         return ids
     try:
@@ -121,7 +128,7 @@ def main(argv):
     ids_for = card_ids_by_script(args.repo)
     in_decks = set()
     for d in args.decks:
-        in_decks |= deck_ids(d)
+        in_decks |= deck_ids(d, args.repo)
     cols = []  # (label, [(base counts, head counts)] per pair)
     for label, gdir in args.group:
         cols.append((label, [(counts(os.path.join(gdir, "base%d.log" % i)),

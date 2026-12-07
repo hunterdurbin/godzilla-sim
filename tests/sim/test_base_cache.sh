@@ -17,6 +17,10 @@ FAILS=0
 WORKS=()
 export SIM_CACHE_DIR="$CACHE" SIM_TRACE_MAX=0 FAKE_GODOT_CALLS="$CALLS"
 export SIM_DECKLIST_DIR="$T/decklists"
+# decklists.py searches Godot's user decklists dir before $SIM_DECKLIST_DIR:
+# point it into $T so the developer's real decks never feed a key.
+export XDG_DATA_HOME="$T/xdg" GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-$HOME/.gitconfig}" HOME="$T/home"
+mkdir -p "$HOME"
 mkdir -p "$SIM_DECKLIST_DIR"
 printf 'monster deck A\n' > "$T/deckA.deck"
 printf 'monster deck B\n' > "$T/deckB.deck"

@@ -47,16 +47,15 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decklists  # noqa: E402
+
 # Bump when the entry layout or the key's meaning changes.
 FORMAT = "1"
 # Environment the game reads that changes its output (kaiju_planner.gd).
 ENV_VARS = ("KAIJU_DEBUG",)
 WORK_MASK = b"@SIMDIFF_WORK@"
 MAX_AGE_DAYS = 30
-# DecklistManager.sanitize_filename: characters illegal in Windows names
-# and what it writes for each.
-_SANITIZE = {"\\": "_", "/": "_", ":": "-", "*": "_", "?": "_", '"': "'",
-             "<": "_", ">": "_", "|": "_"}
 
 
 def _file_digest(path):
@@ -68,17 +67,11 @@ def _file_digest(path):
 
 
 def _named_deck_digests(name, decklist_dir):
-    """Every <name>.deck under the decklists dir (root and any folder): the
-    one DecklistManager._find_decklist_path picks is among them, so any edit
-    to the deck it reads changes the key."""
-    target = "".join(_SANITIZE.get(c, c) for c in name) + ".deck"
-    found = []
-    for root, dirs, files in os.walk(decklist_dir):
-        dirs.sort()
-        if target in files:
-            path = os.path.join(root, target)
-            found.append("%s=%s" % (os.path.relpath(path, decklist_dir), _file_digest(path)))
-    return found or ["missing"]
+    """Every <name>.deck under the decklists dir (root and any folder,
+    decklists.named_matches): the one DecklistManager picks is among them,
+    so any edit to the deck it reads changes the key."""
+    return ["%s=%s" % (os.path.relpath(path, decklist_dir), _file_digest(path))
+            for path in decklists.named_matches(name, decklist_dir)] or ["missing"]
 
 
 def _deck_part(value, decklist_dirs):

@@ -302,12 +302,14 @@ main() {
 		fi
 	fi
 	CACHE_PY="$HEAD_WT/tests/sim/base_cache.py"
-	. "$HEAD_WT/tests/sim/decklist_dir.sh"
-	DECK_DIR="$(decklist_dir)"
-	# The key hashes named decks in the dir Godot reads (user://decklists, the
-	# default decklist_dir) and in $SIM_DECKLIST_DIR when that points elsewhere.
-	KEY_DECK_DIRS=(--decklist-dir "$(SIM_DECKLIST_DIR='' decklist_dir)")
-	[ "$DECK_DIR" = "${KEY_DECK_DIRS[1]}" ] || KEY_DECK_DIRS+=(--decklist-dir "$DECK_DIR")
+	# The key hashes named decks in every dir decklists.py looks them up in:
+	# the one Godot reads (user://decklists), then $SIM_DECKLIST_DIR when set.
+	DECKLIST_DIRS="$(python3 "$HEAD_WT/tests/sim/decklists.py" dirs)" \
+		&& [ -n "$DECKLIST_DIRS" ] || fail_run "tests/sim/decklists.py dirs failed"
+	KEY_DECK_DIRS=()
+	while IFS= read -r d; do
+		KEY_DECK_DIRS+=(--decklist-dir "$d")
+	done <<< "$DECKLIST_DIRS"
 
 	# The runner's args after `--` for <deck1> <deck2> [extra...], into SIM_ARGS.
 	sim_args() {
@@ -529,16 +531,9 @@ main() {
 	CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_SHA" -- 'scripts/effects/*/*.gd';
 		git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
 	if [ -n "$CHANGED" ]; then
-		DECK_FILES=()
+		DECKS=()
 		for pair in "${PAIRS[@]}"; do
-			for d in "${pair%%|*}" "${pair#*|}"; do
-				r="$(resolve_deck "$d")"
-				case "$r" in
-					@res://*) DECK_FILES+=("") ;;
-					@*) DECK_FILES+=("${r#@}") ;;
-					*) DECK_FILES+=("$DECK_DIR/$r.deck") ;;
-				esac
-			done
+			DECKS+=("$(resolve_deck "${pair%%|*}")" "$(resolve_deck "${pair#*|}")")
 		done
 		GROUP_ARGS=()
 		gi=0
@@ -547,7 +542,7 @@ main() {
 			gi=$((gi + 1))
 		done
 		UNEXERCISED=$(python3 "$HEAD_WT/tests/sim/card_coverage.py" --repo "$HEAD_WT" --base-ref "$BASE_SHA" \
-			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECK_FILES[@]}" --changed $CHANGED)
+			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECKS[@]}" --changed $CHANGED)
 		if [ -n "$UNEXERCISED" ]; then
 			echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
 			[ "$STATUS" -eq 0 ] && STATUS=2
