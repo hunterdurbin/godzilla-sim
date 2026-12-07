@@ -15,7 +15,7 @@ func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
 
-func bot_can_fulfill_on_revenge(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_revenge(owner: PlayerState, _opponent: PlayerState) -> bool:
 	for card in owner.discard_pile:
 		if CardUtils.is_monster(card) \
 			and CardUtils.has_trait(card, CardEnums.CardTrait.KING_GHIDORAH):

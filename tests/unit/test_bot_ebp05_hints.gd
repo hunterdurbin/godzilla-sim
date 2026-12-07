@@ -5,8 +5,8 @@ extends GdUnitTestSuite
 ## (CardEffect.bot_prefers_invasion_cost: EBP05-015 / -017 / -019 want a
 ## MINUS ZERO cost) and the zone counter-power bonus a column-dependent card
 ## declares (CardEffect.get_bot_zone_cp_bonus: EBP05-044 Godzilla Tower),
-## and the Rage-reduction hints that ask the EBP05-005 Rage floor
-## (EBP05-062, and EBP03-060's <Revenge>).
+## and the Rage-reduction hints against the EBP05-005 Rage floor and EBP03-004
+## prevention (hunterdurbin/godzilla-sim-issue-tracker#80, #92).
 ## Each test drives one bot seam with a scripted board state.
 
 const States := preload("res://tests/fixtures/states.gd")
@@ -24,6 +24,9 @@ const RANK_SHIFT_015 := "res://tests/fixtures/effects/field_rank_shift_015.gd"
 const TOWER := "EBP05-044"
 const GRAVITY_BEAM := "EBP05-062" # strategy: halve the opponent's Rage
 const MOTHRA_060 := "EBP03-060" # <Revenge> opponent Rage -1
+const JET_JAGUAR_034 := "EBP03-034" # <Enter> discard a strategy: opponent Rage -1
+const MOTHRA_042 := "EBP04-042" # <Enter> 3 rank 1 strategies in discard: opponent Rage -1
+const GODZILLA_ESD02_005 := "ESD02-005" # <When Invading> opponent Rage -1
 const VANILLA := "ESD01-008" # battle rank 2, 2000 CP, invasion icon 1
 
 
@@ -245,46 +248,75 @@ func test_062_scoring_penalises_the_held_rage() -> void:
 	assert_int(checked).is_equal(unchecked - bot.config.unfulfilled_trigger_penalty)
 
 
-# --- Mothra(imago)(1961) Revenge Rage guard (hunterdurbin/godzilla-sim-issue-tracker#92)
+# --- Rage -1 hints vs floor / prevention (hunterdurbin/godzilla-sim-issue-tracker#92)
+# On the bot's turn the opponent's <Opponent's Turn> floor (EBP05-005 at
+# Rage 3) and prevention (EBP03-004 <Awakening4>) are active: an <Enter> or
+# <When Invading> -1 resolving now takes nothing.
 
 
-func test_060_cannot_fulfill_revenge_when_the_rage_floor_holds() -> void:
-	# The opponent's EBP05-005 keeps their Rage at 3 on our turn: -060's
-	# <Revenge> -1 has nothing to take.
-	var held := _make_bot({"hand": [Real.instance(MOTHRA_060)]},
-		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 3})
-	var effect := held.effect_handler.get_effect(_me(held).hand[0])
-	assert_bool(effect.bot_can_fulfill_on_revenge(_me(held), _opp(held), held.effect_handler)).is_false()
-	var above := _make_bot({"hand": [Real.instance(MOTHRA_060)]},
-		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 4})
-	assert_bool(effect.bot_can_fulfill_on_revenge(_me(above), _opp(above), above.effect_handler)).is_true()
+func _floor_opp(rage: int) -> Dictionary:
+	return {"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": rage}
 
 
-func test_060_cannot_fulfill_revenge_when_rage_reduction_is_prevented() -> void:
-	var bot := _make_bot({"hand": [Real.instance(MOTHRA_060)]},
-		{"current_monster": Real.instance(RAGE_GUARD_004), "monster_zone": 4, "rage": 4})
+func _guard_opp() -> Dictionary:
+	return {"current_monster": Real.instance(RAGE_GUARD_004), "monster_zone": 4, "rage": 4}
+
+
+func _enter_hint(card_id: String, opponent_opts: Dictionary, with_handler: bool = true) -> bool:
+	var bot := _make_bot({"hand": [Real.instance(card_id)]}, opponent_opts)
 	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
-	assert_bool(effect.bot_can_fulfill_on_revenge(_me(bot), _opp(bot), bot.effect_handler)).is_false()
+	if not with_handler:
+		return effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot))
+	return effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot), bot.effect_handler)
 
 
-func test_060_without_a_handler_reads_the_printed_rage() -> void:
-	var bot := _make_bot({"hand": [Real.instance(MOTHRA_060)]}, {"rage": 1})
+func _invading_hint(opponent_opts: Dictionary, with_handler: bool = true) -> bool:
+	var bot := _make_bot({"current_monster": Real.instance(GODZILLA_ESD02_005), "monster_zone": 2},
+		opponent_opts)
+	var effect := bot.effect_handler.get_effect(_me(bot).current_monster)
+	if not with_handler:
+		return effect.bot_can_fulfill_on_when_invading(_me(bot), _opp(bot))
+	return effect.bot_can_fulfill_on_when_invading(_me(bot), _opp(bot), bot.effect_handler)
+
+
+func test_034_enter_hint_respects_floor_and_prevention() -> void:
+	assert_bool(_enter_hint(JET_JAGUAR_034, _floor_opp(3))).is_false()
+	assert_bool(_enter_hint(JET_JAGUAR_034, _floor_opp(4))).is_true()
+	assert_bool(_enter_hint(JET_JAGUAR_034, _guard_opp())).is_false()
+
+
+func test_042_enter_hint_respects_floor_and_prevention() -> void:
+	assert_bool(_enter_hint(MOTHRA_042, _floor_opp(3))).is_false()
+	assert_bool(_enter_hint(MOTHRA_042, _floor_opp(4))).is_true()
+	assert_bool(_enter_hint(MOTHRA_042, _guard_opp())).is_false()
+
+
+func test_esd02_005_when_invading_hint_respects_floor_and_prevention() -> void:
+	assert_bool(_invading_hint(_floor_opp(3))).is_false()
+	assert_bool(_invading_hint(_floor_opp(4))).is_true()
+	assert_bool(_invading_hint(_guard_opp())).is_false()
+
+
+func test_rage_minus_one_hints_without_a_handler_read_the_printed_rage() -> void:
+	for card_id: String in [JET_JAGUAR_034, MOTHRA_042]:
+		assert_bool(_enter_hint(card_id, _floor_opp(3), false)).is_true()
+		assert_bool(_enter_hint(card_id, {"rage": 0}, false)).is_false()
+	assert_bool(_invading_hint(_floor_opp(3), false)).is_true()
+	assert_bool(_invading_hint({"rage": 0}, false)).is_false()
+
+
+func _revenge_hint(opponent_opts: Dictionary) -> bool:
+	var bot := _make_bot({"hand": [Real.instance(MOTHRA_060)]}, opponent_opts)
 	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
-	assert_bool(effect.bot_can_fulfill_on_revenge(_me(bot), _opp(bot))).is_true()
-	var none := _make_bot({"hand": [Real.instance(MOTHRA_060)]}, {"rage": 0})
-	assert_bool(effect.bot_can_fulfill_on_revenge(_me(none), _opp(none))).is_false()
+	return effect.bot_can_fulfill_on_revenge(_me(bot), _opp(bot))
 
 
-func test_060_scoring_penalises_the_held_rage() -> void:
-	# The card scorer passes its EffectHandler to the revenge hint: against
-	# the floor, -060 loses exactly the unfulfilled-trigger penalty.
-	var bot := _make_bot({"hand": [Real.instance(MOTHRA_060)]},
-		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 3})
-	var card: Dictionary = _me(bot).hand[0]
-	var checked: int = bot._score_card(card, _me(bot), _opp(bot), false, false)
-	bot.config.use_activation_check = false
-	var unchecked: int = bot._score_card(card, _me(bot), _opp(bot), false, false)
-	assert_int(checked).is_equal(unchecked - bot.config.unfulfilled_trigger_penalty)
+func test_060_revenge_hint_ignores_the_opponent_turn_floor() -> void:
+	# Deliberate (hunterdurbin/godzilla-sim-issue-tracker#92): the floor and
+	# prevention are <Opponent's Turn>, off on the turn -060 is usually
+	# destroyed, so its <Revenge> hint reads the printed Rage.
+	assert_bool(_revenge_hint(_floor_opp(3))).is_true()
+	assert_bool(_revenge_hint(_guard_opp())).is_true()
 
 
 # --- Godzilla Tower zone bonus ------------------------------------------------
