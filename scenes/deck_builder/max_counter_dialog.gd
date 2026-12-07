@@ -256,6 +256,9 @@ func _render(result: Dictionary) -> void:
 			zone_label += " · " + tr("STR_DB_MAXCP_UNDER")
 		if i == monster_idx and not monster.is_empty():
 			_fill_cell(cell, monster, "%s · %s" % [tr("STR_TYPE_MONSTER"), zone_label], 0, -1, true)
+			# The monster's own "+N counter power" (EFC01-001, EBP04-017)
+			# adds to the total like a zone card's total bonus — same line.
+			_set_total_bonus(cell, int(result.get("monster_cp_mod", 0)))
 		elif not zone_card.is_empty():
 			_fill_cell(cell, zone_card, zone_label,
 				result["zone_cp"][i], result["zone_mods"][i], false)
@@ -298,8 +301,6 @@ func _render(result: Dictionary) -> void:
 				{"R": RANK_NUMERALS[result["opp_monster_rank"]]}))
 	if _strategy_count_option.selected == 1:
 		parts.append(tr("STR_DB_MAXCP_THIRD_ZONE"))
-	if result["monster_cp_mod"] != 0:
-		parts.append("%s: +%s" % [tr("STR_TYPE_MONSTER"), _format_number(result["monster_cp_mod"])])
 	_assumptions_label.text = "  ·  ".join(parts)
 
 
@@ -338,8 +339,9 @@ func _build_cell(row: HBoxContainer) -> Dictionary:
 	cp_label.add_theme_font_size_override("font_size", 12)
 	body.add_child(cp_label)
 
-	# A zone card's "add … counter power to your total" (EBP05-022): not its
-	# counter power, so a line of its own — the cells still sum to the total.
+	# A zone card's "add … counter power to your total" (EBP05-022), or the
+	# monster's counter-power modifier (EFC01-001): not a zone card's counter
+	# power, so a line of its own — the cells still sum to the total.
 	var bonus_label := Label.new()
 	bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bonus_label.add_theme_font_size_override("font_size", 11)
@@ -361,7 +363,7 @@ func _set_total_bonus(cell: Dictionary, bonus: int) -> void:
 func _fill_cell(cell: Dictionary, card_data: Dictionary, label: String,
 		cp: int, mod: int, is_monster: bool) -> void:
 	cell["name_label"].text = label
-	_set_total_bonus(cell, 0)  # a zone card's caller sets its own after
+	_set_total_bonus(cell, 0)  # zone and monster cells set their own after
 	var wrapper: PanelContainer = cell["wrapper"]
 	var card_node: Control = CARD_SCENE.instantiate()
 	card_node.use_custom_art = false
