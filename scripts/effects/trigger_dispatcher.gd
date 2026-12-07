@@ -116,16 +116,19 @@ func trigger_when_invading(player_id: int, from_zone: int, to_zone: int) -> void
 
 
 func _collect_when_invading_entries(player_id: int, from_zone: int, to_zone: int) -> Array:
-	## The <When invading> entry; zone_had_card captures the zone before Crush.
+	## The <When invading> entry; zone_had_battle_card captures the zone
+	## before Crush.
 	var entries: Array = []
 	var player := game_state.players[player_id]
 	if has_trigger(player.current_monster, "on_when_invading"):
 		var effect := get_effect(player.current_monster)
 		var ctx := _build_context(player_id, player.current_monster)
-		# Capture zone state before crush resolves (for effects that check zone occupancy)
+		# Capture the zone before the crush resolves: whether the monster
+		# entered a zone whose top card is a battle card, the one card the
+		# crush destroys (11.3.3; Q163). EBP01-007 reads it.
 		var zone_idx := to_zone - 1
 		if zone_idx >= 0 and zone_idx < 8:
-			ctx.metadata["zone_had_card"] = player.zone_has_cards(zone_idx)
+			ctx.metadata["zone_had_battle_card"] = player.zone_has_battle_card(zone_idx)
 		entries.append(StandbyEntry.new(player_id, player.current_monster, effect.on_when_invading.bind(ctx, from_zone, to_zone)))
 	return entries
 

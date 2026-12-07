@@ -24,6 +24,23 @@ func test_battle_card_zone_indices_exclude_bare_monster_zone() -> void:
 	assert_array(player.get_empty_zone_indices()).contains_exactly([0, 2, 3, 5, 6, 7])
 
 
+func test_zone_has_battle_card_reads_the_top_card_only() -> void:
+	# Q163: "Cards stacked underneath are not considered to be in the zone."
+	var player := PlayerState.new(0)
+	player.push_zone_card(0, Cards.battle(1))
+	player.push_zone_card(1, Cards.strategy(1))
+	player.push_zone_card(2, Cards.battle(1, 5000, "UNDER"))
+	player.push_zone_card(2, Cards.strategy(1, "TOP-STR"))
+	player.push_zone_card(3, Cards.strategy(1, "UNDER-STR"))
+	player.push_zone_card(3, Cards.battle(1, 5000, "TOP-BTL"))
+	assert_bool(player.zone_has_battle_card(0)).is_true()
+	assert_bool(player.zone_has_battle_card(1)).is_false()
+	assert_bool(player.zone_has_battle_card(2)).is_false()
+	assert_bool(player.zone_has_battle_card(3)).is_true()
+	assert_bool(player.zone_has_battle_card(4)).is_false()
+	assert_array(player.get_battle_card_zone_indices()).contains_exactly([0, 3])
+
+
 func test_zone_stack_push_and_top() -> void:
 	var player := PlayerState.new(0)
 	var bottom := Cards.battle(1, 5000, "BOTTOM")

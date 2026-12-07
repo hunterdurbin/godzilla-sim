@@ -27,7 +27,8 @@ func get_burst_rank() -> int:
 
 
 func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
-	# Check if the zone the monster invaded into had a battle card (crushed during movement)
-	# Zone state is captured at collection time since crush resolves before deferred abilities
-	if ctx.metadata.get("zone_had_card", false):
+	# "When this card <Destroy> your battle cards": the zone it invaded into
+	# had a battle card on top, which the crush destroys (11.3.3). Captured
+	# at collection time since the crush resolves before deferred abilities.
+	if ctx.metadata.get("zone_had_battle_card", false):
 		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 2, ctx.owner.player_id)

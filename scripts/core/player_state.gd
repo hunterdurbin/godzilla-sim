@@ -71,7 +71,12 @@ func is_zone_empty(i: int) -> bool:
 
 
 func zone_has_battle_card(i: int) -> bool:
-	return not zones[i].is_empty()
+	## Zone i's top card is a battle card. Only the top card is in the zone —
+	## Q163: "Cards stacked underneath are not considered to be in the
+	## zone." — so a lone strategy or monster card on top (an illegal card,
+	## 11.4.1, until the next rule actions) is no battle card. Use
+	## `zone_has_cards` for "the zone is not empty".
+	return CardUtils.is_battle(get_zone_top_card(i))
 
 
 func zone_has_cards(i: int) -> bool:

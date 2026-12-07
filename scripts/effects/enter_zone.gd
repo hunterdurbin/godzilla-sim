@@ -414,7 +414,10 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	CardMover.banish_or_discard(player, stack.slice(1))
 	player.add_card_under_zone(to_zone, stack[0])
 	dispatcher.trigger_zone_changed(player_id, stack[0], from_zone, to_zone)
-	# The zone-write hook; to_zone holds a card, so it is not the monster's.
+	# The zone-write hook. The card goes under to_zone's top card, which the
+	# crush reads alone (11.3.3; Q163: "Cards stacked underneath are not
+	# considered to be in the zone."): this move puts no battle card on top
+	# of any zone.
 	check_timing.crush_now(player_id)
 	return true
 

@@ -302,19 +302,24 @@ func test_esd02_005_when_invading_reduces_opponent_rage() -> void:
 
 # --- EBP01-007: <When Invading> — reduce opp rage 2 when the invaded zone had
 #     an own battle card (crush). Uses the deferred collect path because the
-#     zone_had_card metadata is captured at collection time. ---
+#     zone_had_battle_card metadata is captured at collection time. ---
 # (when_invading trigger, not a rage trigger — reclassify.)
 
-func test_ebp01_007_when_invading_reduces_rage_when_invaded_zone_had_card(zone_occupied: bool, expected_opp_rage: int,
+func test_ebp01_007_when_invading_reduces_rage_when_invaded_zone_had_battle_card(zone_card: String, expected_opp_rage: int,
 		test_parameters := [
-			[true, 1],
-			[false, 3],
+			["battle", 1],
+			["none", 3],
+			# Only a battle card is crushed (11.3.3): a lone strategy card on
+			# top is an illegal card (11.4.1), discarded, not <Destroy>ed.
+			["strategy", 3],
 		]) -> void:
 	var p0_opts := {"monster_zone": 3}
-	if zone_occupied:
+	if zone_card == "battle":
 		p0_opts["zone_cards"] = {2: Cards.battle(2, 3000, "OWN-CRUSHED")}
-	# Mid-invasion state: the monster just entered the occupied zone 3; the
-	# crush is still pending (<When invading> sees zone_had_card).
+	elif zone_card == "strategy":
+		p0_opts["zone_cards"] = {2: Cards.strategy(1, "OWN-STRATEGY")}
+	# Mid-invasion state: the monster just entered zone 3; the crush is still
+	# pending (<When invading> sees zone_had_battle_card).
 	var s := _setup("EBP01-007", {"p0": p0_opts, "p1": {"rage": 3}, "allow_illegal": true})
 	var state: GameState = s["state"]
 	var handler: EffectHandler = s["effect_handler"]
@@ -324,7 +329,7 @@ func test_ebp01_007_when_invading_reduces_rage_when_invaded_zone_had_card(zone_o
 	await handler.check_timing.resolve()
 
 	assert_int(state.players[1].rage) \
-		.override_failure_message("EBP01-007: zone_occupied=%s" % zone_occupied) \
+		.override_failure_message("EBP01-007: zone_card=%s" % zone_card) \
 		.is_equal(expected_opp_rage)
 
 
