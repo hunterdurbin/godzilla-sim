@@ -225,7 +225,7 @@ func crush_now(player_id: int = -1) -> void:
 	## operation's report, not inside the PlayerState mutator, because the
 	## move's own abilities trigger on the move itself: the "monster
 	## advances" abilities of a card about to be crushed, and <When
-	## invading>'s zone_had_card, must see the zone before the crush.
+	## invading>'s zone_had_battle_card, must see the zone before the crush.
 	## scripts/tools/check_zone_write_crush.py holds every engine zone write
 	## to this hook. State restores (GameSerializer, StateCodec), hypothetical
 	## states (MaxCounterState, bot planning) and the F4 board editor write
@@ -268,7 +268,7 @@ func _check_crush_for_player(player_id: int) -> bool:
 	var monster_zone_idx: int = player.monster_zone - 1  # 0-indexed
 	if monster_zone_idx < 0 or monster_zone_idx >= 8:
 		return false
-	if not CardUtils.is_battle(player.get_zone_top_card(monster_zone_idx)):
+	if not player.zone_has_battle_card(monster_zone_idx):
 		return false
 	# Crush is <Destroy> (11.3.3): the destroy module applies replacements
 	# and submits the abilities it triggers (leave-play, on_destroy, crush,

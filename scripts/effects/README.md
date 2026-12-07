@@ -184,7 +184,7 @@ moment) and the destroy submits the crushed card's leave-play, crush and
 operation that writes a player's zones or monster position ends with
 `crush_now(<that player>)` (a monster step: both players), right after reporting its own event to
 TriggerDispatcher (Crush is an interrupt, 11.1.2.1; the move's own abilities —
-"monster advances", <When invading>'s `zone_had_card` — still see the zone
+"monster advances", <When invading>'s `zone_had_battle_card` — still see the zone
 before it), with or without an ActionHandler. That covers monster movement
 (per step of an advance or retreat), `teleport` — which crushes only its
 destination, e.g. EBP03-068 Godzilla Flies, and the counter retreat, which

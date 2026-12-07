@@ -149,6 +149,17 @@ func test_check_win_condition() -> void:
 	assert_int(rules.check_win_condition(state)).is_equal(-1)
 
 
+func test_check_win_condition_ignores_a_lone_strategy_card_in_zone_8() -> void:
+	# 5.13.1.1.2: the invasion wins when zone 8 "is not occupied by a battle
+	# card". A lone strategy card there (an illegal card, 11.4.1, until the
+	# next rule actions) is no battle card.
+	var state := States.make_state()
+	rules = States.make_rules(state)
+	state.players[0].monster_zone = 9
+	state.players[1].push_zone_card(7, Cards.strategy(1))
+	assert_int(rules.check_win_condition(state)).is_equal(0)
+
+
 func test_compute_counter_numbers_without_effects() -> void:
 	var state := States.make_state({
 		"p0": {"monster_zone": 2, "zone_cards": {0: Cards.battle(1, 6000), 4: Cards.battle(1, 4000, "B")}},

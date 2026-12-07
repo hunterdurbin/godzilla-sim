@@ -13,7 +13,9 @@ extends CardEffect
 # Interactions: None
 # Implementation notes: Both abilities are on_phase_start; TRIGGER_FILTERS
 #   "awakening" takes a per-turn threshold for them, checked when the counter
-#   phase begins (12.4.2, 10.6.7; ADR 0004).
+#   phase begins (12.4.2, 10.6.7; ADR 0004). The bot hint answers for
+#   either ability (hunterdurbin/godzilla-sim-issue-tracker#96); BotScoring
+#   scores strategy and battle cards only, so no bot reads it today.
 
 
 const TRIGGER_FILTERS = {
@@ -26,6 +28,9 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+	# Either ability will do, whoever's turn it is: the opponent's counter
+	# phase, where <Awakening4> is enough, comes next unless this monster is
+	# countered (and ranked up) first (<Awakening8> implies it).
 	if not owner.is_awakening(4):
 		return false
 	for card in owner.hand:

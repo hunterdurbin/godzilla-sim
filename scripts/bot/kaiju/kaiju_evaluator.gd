@@ -368,7 +368,7 @@ func _board_cp_in_view(q: EffectQueries, pid: int, discount: float) -> float:
 ## next turn: main-phase invasion steps (rule 5.14, once per turn) followed
 ## by the end-phase advance (rule 7.5.2). Advance is capped at zone 8 and
 ## never crosses (phase_actions breaks past zone 7); only invasion crosses
-## past 8, and only while OUR zone-8 slot is empty (invasion_resolver checks
+## past 8, and only while OUR zone-8 slot is empty (MonsterMover.advance checks
 ## opponent.zone_has_battle_card(7)). Returns 9 = "they can win next turn".
 ## Known underestimates (acceptable): their start-phase draw isn't added to
 ## the COUNTS hand-size heuristic, and get_invasion_advance_bonus is skipped
