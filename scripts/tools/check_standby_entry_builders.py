@@ -3,8 +3,9 @@
 
 A triggered ability enters standby (10.6.2) through a private
 `_collect_*_entries` function in scripts/effects/trigger_dispatcher.gd: that
-one place applies the TRIGGER_FILTERS gates, builds the EffectContext and
-attaches the `still_applies` gate (10.6.3). Engine operations report what
+one place asks TriggerGate which printed abilities trigger, builds one entry
+per matched ability with its EffectContext and attaches the `still_applies`
+gate (10.6.3). Engine operations report what
 happened through the dispatcher's `trigger_*` functions, which submit the
 entries to CheckTiming; a missing trigger is added to the dispatcher.
 

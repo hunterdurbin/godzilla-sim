@@ -102,10 +102,10 @@ func _applies_destroy_replacement(target: PlayerState, top_card: Dictionary) -> 
 	## then sends the card to the deck bottom instead (LeaveZone). The hook
 	## may change the zone itself first (e.g. return the cards under it to
 	## the hand); it never moves the top card.
-	var effect := get_effect(top_card)
-	if not effect or not _passes_would_be_destroyed_filter(top_card, target.player_id):
+	if not gate.applies(top_card, _destroy_event("on_would_be_destroyed", target.player_id)):
 		return false
-	return effect.on_would_be_destroyed(_build_context(target.player_id, top_card))
+	var effect := get_effect(top_card)
+	return effect != null and effect.on_would_be_destroyed(_build_context(target.player_id, top_card))
 
 
 
@@ -347,30 +347,11 @@ func can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
 
 
 
-func _passes_can_be_destroyed_filter(card_data: Dictionary, watcher_player_id: int) -> bool:
-	## Evaluate TRIGGER_FILTERS["can_be_destroyed"]. When the filter doesn't
-	## pass, the card's can_be_destroyed override is skipped (defaulting to
-	## "can be destroyed").
-	## "caused_by_opponent": bool — true = override fires only when the
-	##   opponent's active effect is causing the destruction (e.g.
-	##   EBP01-075 "cannot be Destroyed by your opponent's effects").
-	## "own_turn": bool — gate by the card owner's turn ownership.
-	return TriggerFilters.passes_destruction_gate(
-		get_trigger_filter(card_data, "can_be_destroyed"),
-		game_state.current_player_id == watcher_player_id, check_timing.active_player_id, watcher_player_id)
-
-
-
-
-func _passes_would_be_destroyed_filter(card_data: Dictionary, watcher_player_id: int) -> bool:
-	## Evaluate TRIGGER_FILTERS["on_would_be_destroyed"]. When the filter doesn't
-	## pass, the card's replacement hook is skipped (normal destruction proceeds).
-	## Same keys as can_be_destroyed: "caused_by_opponent" gates on the opponent's
-	## active effect causing the destruction (rule-driven overload/crush have no
-	## active effect, so such hooks stay silent there), "own_turn" gates by turn.
-	return TriggerFilters.passes_destruction_gate(
-		get_trigger_filter(card_data, "on_would_be_destroyed"),
-		game_state.current_player_id == watcher_player_id, check_timing.active_player_id, watcher_player_id)
+func _destroy_event(method_name: String, master_id: int) -> TriggerEvent:
+	## The live event of a destroy protection / replacement query for a card
+	## of `master_id`'s: the effect destroying it is the one resolving now
+	## (-1 for a rule: Crush and Overload match no "caused_by_opponent").
+	return _live_event(method_name).for_master(master_id).caused_by(check_timing.active_player_id)
 
 
 
@@ -394,7 +375,7 @@ func _destruction_protector(target: PlayerState, card_data: Dictionary) -> Dicti
 	## `card_data` may be a battle card (zone_idx 0-7) or a strategy card
 	## (zone_idx -1 since strategies don't sit in numbered zones).
 	var effect := get_effect(card_data)
-	if effect and _passes_can_be_destroyed_filter(card_data, target.player_id):
+	if effect and gate.applies(card_data, _destroy_event("can_be_destroyed", target.player_id)):
 		var ctx := _build_context(target.player_id, card_data)
 		# The destroying card, for protection worded by source type
 		# ("by your opponent's monster card effects", EBP05-040).
@@ -409,26 +390,22 @@ func _destruction_protector(target: PlayerState, card_data: Dictionary) -> Dicti
 			zone_idx = i
 			break
 
-	if not target.current_monster.is_empty() \
-			and _passes_protects_filter(target.current_monster, target.player_id):
+	var protects := _destroy_event("protects_card_from_destruction", target.player_id)
+	if gate.applies(target.current_monster, protects):
 		var m_effect := get_effect(target.current_monster)
 		if m_effect and m_effect.protects_card_from_destruction(
 				_build_context(target.player_id, target.current_monster), card_data, zone_idx):
 			return target.current_monster
 	for i in range(8):
 		var zc := target.get_zone_top_card(i)
-		if zc.is_empty():
-			continue
-		if not _passes_protects_filter(zc, target.player_id):
+		if not gate.applies(zc, protects):
 			continue
 		var ze := get_effect(zc)
 		if ze and ze.protects_card_from_destruction(
 				_build_context(target.player_id, zc), card_data, zone_idx):
 			return zc
 	for sz_card in target.strategy_zones:
-		if sz_card.is_empty():
-			continue
-		if not _passes_protects_filter(sz_card, target.player_id):
+		if not gate.applies(sz_card, protects):
 			continue
 		var sz_effect := get_effect(sz_card)
 		if sz_effect and sz_effect.protects_card_from_destruction(
@@ -439,35 +416,20 @@ func _destruction_protector(target: PlayerState, card_data: Dictionary) -> Dicti
 
 
 
-func _passes_protects_filter(card_data: Dictionary, watcher_player_id: int) -> bool:
-	## Evaluate TRIGGER_FILTERS["protects_card_from_destruction"] for protector
-	## cards. When the filter doesn't pass the override is skipped.
-	## Supported keys (same semantics as can_be_destroyed):
-	## "caused_by_opponent": bool — true = protect only when opponent's effect
-	##   caused the destruction (e.g. EBP04-048 Little Godzilla).
-	## "own_turn": bool — gate by the protector's turn ownership.
-	return TriggerFilters.passes_destruction_gate(
-		get_trigger_filter(card_data, "protects_card_from_destruction"),
-		game_state.current_player_id == watcher_player_id, check_timing.active_player_id, watcher_player_id)
-
-
-
-
 func _destroy_by_effect(target: PlayerState, zone_idx: int) -> Outcome:
 	## destroy() with cause EFFECT, plus the destroyed card's own on_destroy
 	## hook (resolved on the spot).
 	var outcome := destroy(target, zone_idx, Cause.EFFECT)
-	if outcome.card.is_empty() or outcome.replaced or not has_trigger(outcome.card, "on_destroy"):
+	if outcome.card.is_empty() or outcome.replaced:
 		return outcome
 	# "When this card is <Destroy> by your opponent's effect" (EBP05-034):
 	# the destroying ability is the one resolving now.
-	if not TriggerFilters.passes_cause_gate(get_trigger_filter(outcome.card, "on_destroy"),
-			check_timing.active_player_id, target.player_id):
-		return outcome
+	var found := gate.matches(outcome.card, _destroy_event("on_destroy", target.player_id))
 	var d_effect := get_effect(outcome.card)
-	check_timing.note_effect_resolving(target.player_id, outcome.card)
-	@warning_ignore("redundant_await")
-	await d_effect.on_destroy(_build_context(target.player_id, outcome.card), zone_idx)
+	for found_match: TriggerMatch in found:
+		check_timing.note_effect_resolving(target.player_id, outcome.card)
+		@warning_ignore("redundant_await")
+		await d_effect.on_destroy(found_match.ctx, zone_idx)
 	return outcome
 
 

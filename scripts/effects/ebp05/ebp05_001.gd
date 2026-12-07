@@ -15,7 +15,7 @@ extends CardEffect
 ## Interactions: EBP05-012 (cannot be advanced by its opponent's effects).
 ## Implementation notes: No official EBP05 rulings yet. "If this card invaded
 ##   this turn" is an armed delayed trigger gated at collection
-##   (phase_start_applies), as EBP01-012. <Dominate> is TRIGGER_FILTERS
+##   (ability_applies), as EBP01-012. <Dominate> is TRIGGER_FILTERS
 ##   "dominate": checked when the end phase begins, not at resolution
 ##   (12.10.1, 10.6.7; ADR 0004).
 
@@ -53,14 +53,14 @@ static func _bot_wants_advance(opponent: PlayerState) -> bool:
 	return opponent.monster_zone < 5
 
 
-func phase_start_applies(ctx: EffectContext, _phase: CardEnums.GamePhase) -> bool:
+func ability_applies(ctx: EffectContext, event: TriggerEvent, _ability: int) -> bool:
 	# Armed delayed trigger: has_invaded_this_turn is set only by the
 	# main-phase invade action, never during the end-phase standby batch.
-	return ctx.owner.has_invaded_this_turn
+	return event.method != "on_phase_start" or ctx.owner.has_invaded_this_turn
 
 
-func on_phase_start(ctx: EffectContext, phase: CardEnums.GamePhase) -> void:
-	if not phase_start_applies(ctx, phase) or not ctx.has_rage():
+func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
+	if not ctx.owner.has_invaded_this_turn or not ctx.has_rage():
 		return
 	var choice: int = await ctx.effect_handler.select_choice(
 		ctx.owner.player_id, [tr("STR_EFF_BTN_YES"), tr("STR_EFF_BTN_NO")],

@@ -50,7 +50,7 @@ func _probe(s: Dictionary, card: Dictionary, triggers: Array, direction: String)
 	card["effect_script"] = "test://rage_probe"
 	var probe := RageProbe.new()
 	(s["effect_handler"] as EffectHandler).registry.register_for_test("test://rage_probe", probe, triggers,
-			{"on_rage_changed": {"direction": direction}})
+			{"on_rage_changed": [{"direction": direction}]})
 	return probe
 
 

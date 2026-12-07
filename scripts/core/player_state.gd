@@ -434,8 +434,7 @@ func is_awakening(threshold: int) -> bool:
 static func awakening_holds(zone: int, threshold: int) -> bool:
 	## <Awakening N> (12.4.2), the one definition: the zone number of your
 	## invading monster is N or greater. is_awakening (continuous abilities,
-	## bot hooks) and TriggerFilters.passes_condition_keywords (automatic
-	## ones) read it.
+	## bot hooks) and TriggerGate (automatic ones) read it.
 	return zone >= threshold
 
 

@@ -52,6 +52,25 @@ func _build_context(owner_id: int, card_data: Dictionary) -> EffectContext:
 	return ctx
 
 
+func _view_event(method_name: String) -> TriggerEvent:
+	## A TriggerEvent for `method_name` in the turn and phase queries evaluate
+	## in (the counter view's, else live): the gate reads its "own_turn" there.
+	return TriggerEvent.new(method_name).in_turn(_view_turn_player_id(), _view_phase())
+
+
+func _loss_note() -> Callable:
+	## Queries never note a lost ability: they only read (a planning query
+	## through ability_triggers included).
+	return Callable()
+
+
+func ability_triggers(card: Dictionary, event: TriggerEvent) -> bool:
+	## Whether one of `card`'s printed abilities on `event.method` would
+	## trigger for `event` (TriggerGate.matches), without noting a lost
+	## ability: for planning (the bot), which describes the event it plans.
+	return not gate.matches(card, event).is_empty()
+
+
 # --- Lose abilities ---
 
 
@@ -980,29 +999,19 @@ func can_play_as_monster(player_id: int, card: Dictionary) -> bool:
 
 
 
-func _passes_own_turn_filter(card_data: Dictionary, method_name: String, watcher_player_id: int) -> bool:
-	## Generic own-turn filter check for query-style virtuals
-	## (can_monster_advance / can_monster_invade). Empty/missing filter = pass.
-	return TriggerFilters.passes_own_turn(get_trigger_filter(card_data, method_name), _view_turn_player_id() == watcher_player_id)
-
-
-
-
 func is_monster_advance_blocked(player_id: int) -> bool:
 	## Check if the player's monster cannot advance. Queries the monster card
 	## itself plus all active strategy cards (any can override
 	## `can_monster_advance` to return false). TRIGGER_FILTERS supports
 	## `own_turn` for turn-gated overrides.
 	var player := game_state.players[player_id]
-	if not player.current_monster.is_empty() \
-			and _passes_own_turn_filter(player.current_monster, "can_monster_advance", player_id):
+	var event := _view_event("can_monster_advance").for_master(player_id)
+	if gate.applies(player.current_monster, event):
 		var effect := get_effect(player.current_monster)
 		if effect and not effect.can_monster_advance(_build_context(player_id, player.current_monster)):
 			return true
 	for sz_card in player.strategy_zones:
-		if sz_card.is_empty():
-			continue
-		if not _passes_own_turn_filter(sz_card, "can_monster_advance", player_id):
+		if not gate.applies(sz_card, event):
 			continue
 		var se := get_effect(sz_card)
 		if se and not se.can_monster_advance(_build_context(player_id, sz_card)):
@@ -1018,15 +1027,13 @@ func is_own_invasion_blocked(player_id: int) -> bool:
 	## `can_monster_invade` to return false). TRIGGER_FILTERS supports
 	## `own_turn` for turn-gated overrides.
 	var player := game_state.players[player_id]
-	if not player.current_monster.is_empty() \
-			and _passes_own_turn_filter(player.current_monster, "can_monster_invade", player_id):
+	var event := _view_event("can_monster_invade").for_master(player_id)
+	if gate.applies(player.current_monster, event):
 		var effect := get_effect(player.current_monster)
 		if effect and not effect.can_monster_invade(_build_context(player_id, player.current_monster)):
 			return true
 	for sz_card in player.strategy_zones:
-		if sz_card.is_empty():
-			continue
-		if not _passes_own_turn_filter(sz_card, "can_monster_invade", player_id):
+		if not gate.applies(sz_card, event):
 			continue
 		var se := get_effect(sz_card)
 		if se and not se.can_monster_invade(_build_context(player_id, sz_card)):
@@ -1366,30 +1373,15 @@ func is_opponent_end_phase_draw_blocked(drawing_player_id: int) -> bool:
 
 
 
-func _passes_prevents_monster_move_filter(card_data: Dictionary, watcher_player_id: int) -> bool:
-	## Evaluate TRIGGER_FILTERS["prevents_opponent_monster_move"] for the
-	## passive-query protector. Even though this is a query (not a triggered
-	## ability), authors can gate it by turn ownership or by who's causing
-	## the move:
-	## "own_turn": bool — gate by watcher's turn ownership.
-	## "caused_by_opponent": bool — gate by `check_timing.active_player_id`. true =
-	##   only block when the opponent's active effect is moving the monster.
-	return TriggerFilters.passes_prevents_monster_move(
-		get_trigger_filter(card_data, "prevents_opponent_monster_move"),
-		_view_turn_player_id() == watcher_player_id, check_timing.active_player_id, watcher_player_id)
-
-
-
-
 func is_opponent_monster_move_blocked(target_player_id: int) -> bool:
 	## Check if the target player's monster is protected from being moved by opponent effects.
 	## Checks target player's strategy zones for prevents_opponent_monster_move.
 	## TRIGGER_FILTERS keys: own_turn, caused_by_opponent.
 	var player := game_state.players[target_player_id]
+	var event := _view_event("prevents_opponent_monster_move").for_master(target_player_id) \
+			.caused_by(check_timing.active_player_id)
 	for sz_card in player.strategy_zones:
-		if sz_card.is_empty():
-			continue
-		if not _passes_prevents_monster_move_filter(sz_card, target_player_id):
+		if not gate.applies(sz_card, event):
 			continue
 		var effect := get_effect(sz_card)
 		if effect and effect.prevents_opponent_monster_move(_build_context(target_player_id, sz_card)):
@@ -1418,22 +1410,6 @@ func is_invade1_cost_blocked(invading_player_id: int) -> bool:
 
 
 
-func _passes_strategy_hand_rank_modifier_filter(
-	card_data: Dictionary, watcher_player_id: int, target_player_id: int
-) -> bool:
-	## Evaluate TRIGGER_FILTERS["get_strategy_hand_rank_modifier"] for the
-	## passive-query rank modifier. Authors can gate by turn ownership or by
-	## whose hand the modified strategy is in:
-	## "own_turn": bool — gate by watcher's turn ownership.
-	## "target_is_owner": bool — gate by whose hand is being modified. true =
-	##   only fire when the watcher itself owns the strategy being modified.
-	return TriggerFilters.passes_strategy_hand_rank_modifier(
-		get_trigger_filter(card_data, "get_strategy_hand_rank_modifier"),
-		_view_turn_player_id() == watcher_player_id, target_player_id == watcher_player_id)
-
-
-
-
 func get_strategy_hand_rank_modifier(player_id: int, card: Dictionary) -> int:
 	## Sum rank modifiers applied to a strategy card while held in player_id's hand.
 	## Queries all cards from both players so effects can target owner, opponent, or both.
@@ -1449,8 +1425,8 @@ func get_strategy_hand_rank_breakdown(player_id: int, card: Dictionary) -> Array
 	var entries: Array = []
 	for source_id in range(2):
 		var source := game_state.players[source_id]
-		if not source.current_monster.is_empty() \
-				and _passes_strategy_hand_rank_modifier_filter(source.current_monster, source_id, player_id):
+		var event := _view_event("get_strategy_hand_rank_modifier").for_master(source_id).targeting(player_id)
+		if gate.applies(source.current_monster, event):
 			var effect := get_effect(source.current_monster)
 			if effect:
 				ModifierBreakdown.append(entries, "play_rank",
@@ -1461,7 +1437,7 @@ func get_strategy_hand_rank_breakdown(player_id: int, card: Dictionary) -> Array
 			var zone_card := source.get_zone_top_card(i)
 			if zone_card.is_empty():
 				continue
-			if not _passes_strategy_hand_rank_modifier_filter(zone_card, source_id, player_id):
+			if not gate.applies(zone_card, event):
 				continue
 			var ze := get_effect(zone_card)
 			if ze:

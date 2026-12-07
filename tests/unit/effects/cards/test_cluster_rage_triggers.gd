@@ -476,7 +476,7 @@ func test_q381_each_copy_carries_its_own_one_point_step() -> void:
 	var s := States.make_session(state)
 	var effect := SpanRecorder.new()
 	(s["effect_handler"] as EffectHandler).registry.register_for_test("test://span_recorder", effect, ["on_rage_changed"],
-			{"on_rage_changed": {"direction": "increase"}})
+			{"on_rage_changed": [{"direction": "increase"}]})
 
 	s["effect_handler"].gain_rage(0, 2)
 	await s["effect_handler"].check_timing.resolve()
@@ -519,7 +519,7 @@ func test_q381_decrease_watcher_keeps_one_entry_per_decrease() -> void:
 	var s := States.make_session(state)
 	var effect := SpanRecorder.new()
 	(s["effect_handler"] as EffectHandler).registry.register_for_test("test://dec_recorder", effect, ["on_rage_changed"],
-			{"on_rage_changed": {"direction": "decrease"}})
+			{"on_rage_changed": [{"direction": "decrease"}]})
 
 	s["effect_handler"].reduce_rage(0, 2, 1)
 	await s["effect_handler"].check_timing.resolve()

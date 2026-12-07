@@ -10,9 +10,11 @@ extends RefCounted
 ## # Declarative trigger filters
 ##
 ## A subclass may declare a class-level constant `TRIGGER_FILTERS` to gate when a
-## trigger fires, replacing repeated early-return guards inside method bodies. The
-## EffectHandler dispatcher reads the constant via Script.get_script_constant_map()
-## before invoking each trigger and skips entries whose filter doesn't match.
+## filtered method's ability triggers (or a query virtual is consulted),
+## replacing early-return guards inside method bodies. TriggerGate is the one
+## reader (ADR 0006): EffectRegistry.get_abilities hands it each method's dict
+## as that method's one printed ability, and the gate evaluates every key
+## against the TriggerEvent the caller built.
 ##
 ## Shape:
 ##     const TRIGGER_FILTERS = {
@@ -20,79 +22,75 @@ extends RefCounted
 ##         "on_phase_start":  {"phase": CardEnums.GamePhase.MAIN},
 ##     }
 ##
-## Supported keys (all optional within a per-method dict):
-##   "phase":     CardEnums.GamePhase — fire only during this phase
-##   "own_turn":  bool                — true = controller's turn; false = opponent's turn
-##   "direction": "increase" | "decrease" | "both" — defaults to "both"; only meaningful
-##                for triggers that pass old/new values (e.g. on_rage_changed); ignored
-##                for phase/turn-only triggers; unknown values pass through
-##   "column":    "monster" — only meaningful for on_ally_zone_card_destroyed /
-##                on_opponent_zone_card_destroyed; destroyed zone must be in the watcher's
-##                monster column (those two triggers also honour "own_turn")
-##   "card_type": "battle" | "strategy" | "monster" — only meaningful for
-##                on_hand_card_discarded; the discarded card must match the named type
-##   "played_from_deck": bool — only meaningful for on_battle_card_played; gates by
-##                whether the played card came from the deck (true) or not (false)
-##   "played_trait": CardEnums.CardTrait — only meaningful for on_battle_card_played;
-##                the played card must have the trait (e.g. EBP05-024 "each time you
-##                play a battle card with <《Godzilla》>")
-##   "played_from_hand": bool — only meaningful for on_enter; gates by how the
-##                card entered play. true = only fire when played from hand
-##                (matches "if played from hand" rule text); false = only fire
-##                when entered via an effect (search / evolution / discard / etc.).
-##   "own_turn" on can_monster_advance / can_monster_invade gates whether the
-##                override is consulted by turn ownership; both virtuals are
-##                queried across the monster card AND every active strategy
-##                card (a strategy returning false blocks the action).
-##   "played_by_opponent": bool — only meaningful for on_battle_card_played; gates by
-##                who played the card (true = the watcher's opponent played it).
-##                Use this for "your opponent plays..." rule wording instead of
-##                own_turn, since opponents can play cards on your turn via effects.
-##   "returned_by_opponent": bool — only meaningful for on_card_returned_from_discard;
-##                gates by who returned the card from discard (true = watcher's
-##                opponent returned it).
-##   "caused_by_opponent": bool — only meaningful for on_discard_from_hand,
-##                on_hand_card_discarded (EBP05-059), prevents_opponent_monster_move, can_be_destroyed,
-##                protects_card_from_destruction and on_destroy (EBP05-034 "when
-##                this card is <Destroy> by your opponent's effect"; Crush and
-##                Overload are no effect and match neither value); gates by which player's active
-##                effect caused the action. true = opponent's effect (e.g.
-##                EBP04-046 Rodan, EBP04-076 Godzilla's Dormancy, EBP01-075 Godzilla KOTM,
-##                EBP04-048 Little Godzilla); false = owner's own effect.
-##                Rules-based actions (no active effect) match neither value.
-##   "target_is_owner": bool — only meaningful for get_strategy_hand_rank_modifier;
-##                gates by whose hand the modified strategy is in. true = only
-##                fire when the watcher itself owns the targeted strategy
-##                (e.g. EBP04-068 reduces ranks of strategies in your own hand);
-##                false = only fire when the opponent owns it (e.g. EBP04-028,
-##                EBP04-066 raise ranks of strategies in the opponent's hand).
-##
+## Which keys each method may declare, and the event field each reads, is the
+## one table TriggerEvent.SUPPORTED_KEYS; a key a method can't read, or whose
+## event field its caller leaves unset, never matches. Key meanings:
+##   "own_turn":  bool — true = the master's turn; false = the opponent's turn.
+##                Every automatic method and every query virtual; a query
+##                reads the turn its caller's view sees (a counter view's
+##                included, EffectQueries.in_counter_view).
+##   "phase":     CardEnums.GamePhase — every automatic method.
+##   "direction": "increase" | "decrease" | "both" (default) — on_rage_changed /
+##                on_opponent_rage_changed. An on_rage_changed "increase"
+##                watcher gets one standby entry per point (Q381).
+##   "column":    "monster" — on_ally_zone_card_destroyed /
+##                on_opponent_zone_card_destroyed; the destroyed zone is in the
+##                master's monster column.
+##   "card_type": "battle" | "strategy" | "monster" — on_hand_card_discarded;
+##                the discarded card's type.
+##   "played_from_deck": bool — on_battle_card_played; whether the played card
+##                came from the deck.
+##   "played_trait": CardEnums.CardTrait — on_battle_card_played; the played
+##                card has the trait (EBP05-024 "each time you play a battle
+##                card with <《Godzilla》>").
+##   "played_from_hand": bool — on_enter; true = only when played from hand,
+##                false = only when it entered by an effect (search /
+##                evolution / discard / etc.).
+##   "played_by_opponent": bool — on_battle_card_played; who played the card
+##                (true = the master's opponent). Use it for "your opponent
+##                plays..." wording instead of own_turn: opponents can play
+##                cards on your turn via effects.
+##   "returned_by_opponent": bool — on_card_returned_from_discard; who
+##                returned the card (true = the master's opponent).
+##   "caused_by_opponent": bool — on_discard_from_hand, on_hand_card_discarded
+##                (EBP05-059), on_destroy (EBP05-034 "when this card is
+##                <Destroy> by your opponent's effect"), can_be_destroyed,
+##                protects_card_from_destruction, on_would_be_destroyed and
+##                prevents_opponent_monster_move: which player's active effect
+##                caused the action. true = the opponent's effect (e.g.
+##                EBP04-046 Rodan, EBP04-076 Godzilla's Dormancy, EBP01-075
+##                Godzilla KOTM, EBP04-048 Little Godzilla); false = the
+##                master's own. Rules-based actions (Crush, Overload, no active
+##                effect) match neither value.
+##   "target_is_owner": bool — get_strategy_hand_rank_modifier; whose hand
+##                holds the modified strategy. true = the master's own
+##                (EBP04-068); false = the opponent's (EBP04-028, EBP04-066).
 ##   "source_card_type": "battle" | "strategy" | "monster" and "zone": int (1–8) —
-##                only meaningful for on_opponent_draw; the drawing effect's card
-##                type and the zone the watcher must be in, checked when the draw
-##                happens (EBP05-046)
-##   "once_per_turn": bool — only meaningful for on_rage_changed; "this ability
-##                can only activate once per turn" (EBP05-013): one standby entry
-##                per Rage change (not one per point), none once the ability has
-##                activated this turn, and a pending copy ceases to exist when
-##                another one activates (StandbyEntry.once_per_turn_key).
-##   "dominate": true — any automatic ability (on_* trigger method): <Dominate>
-##                (12.10). The ability triggers only while its master's monster is
-##                in the same zone as, or ahead of, the opponent's; checked when the
-##                trigger condition occurs (EffectModule.has_trigger), never at
-##                resolution (10.6.7; ADR 0004). The script does not re-check
-##                ctx.is_dominate() (check_card_condition_keyword_gate.py). Continuous
+##                on_opponent_draw; the drawing effect's card type and the zone
+##                the watcher must be in, checked when the draw happens
+##                (EBP05-046).
+##   "once_per_turn": bool — every automatic method; "this ability can only
+##                activate once per turn" (EBP05-013): it does not trigger once
+##                it has activated this turn, a pending copy ceases to exist
+##                when another one activates (StandbyEntry.once_per_turn_key),
+##                and a Rage increase gets one entry, not one per point.
+##   "dominate": true — every automatic method: <Dominate> (12.10). The ability
+##                triggers only while its master's monster is in the same zone
+##                as, or ahead of, the opponent's; checked when the trigger
+##                condition occurs (TriggerGate), never at resolution (10.6.7;
+##                ADR 0004). The script does not re-check ctx.is_dominate()
+##                (check_card_condition_keyword_gate.py). Continuous
 ##                <Dominate> abilities keep reading ctx.is_dominate().
-##   "awakening": N — any automatic ability (on_* trigger method, or
-##                can_play_from_discard_on_monster_played): <Awakening N> (12.4.2).
-##                The ability triggers only while its master's monster is in zone N
-##                or beyond; checked like "dominate" (ADR 0004), and the script does
-##                not re-check ctx.is_awakening(N). {"own_turn": N, "opponent_turn": M}
-##                when one method carries two <Awakening> abilities that differ by
-##                turn (EBP03-002). Continuous <Awakening> abilities (modifiers,
-##                play-rank reductions) keep reading ctx.is_awakening(N).
-## Empty per-method dict or missing entry = always fire (backward compatible).
-## See EffectHandler.get_trigger_filter / _passes_trigger_filter for the dispatcher side.
+##   "awakening": N — every automatic method (on_* triggers and
+##                can_play_from_discard_on_monster_played): <Awakening N>
+##                (12.4.2), checked like "dominate"; the script does not
+##                re-check ctx.is_awakening(N). Until the per-ability lists
+##                land, {"own_turn": N, "opponent_turn": M} declares two
+##                <Awakening> abilities that differ by turn (EBP03-002; the
+##                registry splits it in two). Continuous <Awakening> abilities
+##                (modifiers, play-rank reductions) keep reading
+##                ctx.is_awakening(N).
+## Empty per-method dict or missing entry = one unfiltered ability.
 
 
 # --- Trigger methods (override in subclasses) ---
@@ -154,7 +152,7 @@ func on_opponent_draw(_ctx: EffectContext, _count: int, _source_card: Dictionary
 	## card effect (EffectHandler.draw_cards). `_source_card` is the card
 	## whose effect drew them. Rule draws (the draw phase, the end-phase draw)
 	## do not trigger it. TRIGGER_FILTERS keys "source_card_type" and "zone"
-	## (TriggerFilters.passes_draw) state the trigger condition (EBP05-046:
+	## (TriggerGate) state the trigger condition (EBP05-046:
 	## "If this card is in zone 8 … with a battle card effect").
 	pass
 
@@ -171,20 +169,22 @@ func on_phase_start(_ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	pass
 
 
-func phase_start_applies(_ctx: EffectContext, _phase: CardEnums.GamePhase) -> bool:
-	## Collection-time gate for on_phase_start — for ARMED DELAYED TRIGGERS
-	## ONLY ("If you do, … at the beginning of <phase>": e.g. EPR-016,
-	## EBP01-012). An unarmed copy's trigger does not exist, so it must not
-	## enter the standby batch / pending-effects UI. Do NOT gate ordinary
-	## conditions (board state, targets): those are deliberately checked in
-	## the body at resolution time, because an earlier pending effect in the
-	## same batch can make them true — a collection gate would wrongly drop
-	## the ability entirely. Condition keywords (<Dominate>, <Awakening N>)
-	## are not ordinary conditions: they decide whether the ability triggers,
-	## and TRIGGER_FILTERS declares them (ADR 0004). Only override when the arming event
-	## is completed and cannot occur during the current batch; see
-	## scripts/effects/README.md "Conditional phase-start triggers".
-	## Direct-called by the dispatcher on already-collected effects, so it is
+func ability_applies(_ctx: EffectContext, _event: TriggerEvent, _ability: int) -> bool:
+	## The card's own last say on whether printed ability `_ability` of
+	## `_event.method` triggers (TriggerGate step 5, after its declared keys,
+	## condition keywords, once-per-turn record and lose abilities passed).
+	## For ARMED DELAYED TRIGGERS ONLY ("If you do, … at the beginning of
+	## <phase>": e.g. EPR-016, EBP01-012): an unarmed copy's trigger does not
+	## exist, so it must not enter the standby batch / pending-effects UI. Do
+	## NOT gate ordinary conditions (board state, targets): those are
+	## deliberately checked in the body at resolution time, because an
+	## earlier pending effect in the same batch can make them true — a
+	## trigger-time gate would wrongly drop the ability entirely. Condition
+	## keywords (<Dominate>, <Awakening N>) are declared, not checked here
+	## (ADR 0004). Only override when the arming event is completed and cannot
+	## occur during the current batch; see scripts/effects/README.md
+	## "Conditional triggers". MUST stay synchronous.
+	## Direct-called by the gate on every ability it matches, so it is
 	## intentionally absent from generate_trigger_map.sh METHODS (like
 	## serialize_state).
 	return true
@@ -633,7 +633,7 @@ func makes_lose_abilities(_ctx: EffectContext, _card: Dictionary) -> bool:
 	## EBP05-060 "<Opponent's Turn> Your monster card with <《Godzilla》>
 	## loses its abilities."). Asked of both players' active cards by
 	## EffectQueries.ability_remover, the one query behind every effect read
-	## (EffectModule.get_effect / has_trigger). Express the condition only;
+	## (EffectModule.get_effect / has_trigger, TriggerGate). Express the condition only;
 	## it must not depend on `_card`'s own effect.
 	return false
 

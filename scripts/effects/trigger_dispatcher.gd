@@ -1,74 +1,74 @@
 class_name TriggerDispatcher
 extends EffectModule
 
-## Dispatches CardEffect trigger methods across active cards:
-## iterates monster / zone tops / strategies, consults the registry and
-## TRIGGER_FILTERS gates, builds contexts, and feeds CheckTiming.
+## Dispatches CardEffect trigger methods across active cards: walks the
+## monster / zone tops / strategies, asks TriggerGate which printed abilities
+## trigger (one live TriggerEvent per event and watching player), and feeds
+## CheckTiming one StandbyEntry per matched ability (10.6).
 ## Operations report what happened through the trigger_* functions, which
 ## find the watching abilities and submit them to CheckTiming; the private
 ## _collect_* functions are the only builders of StandbyEntry, and no
 ## caller outside this module handles StandbyEntry arrays.
 
 
-func has_trigger(card_data: Dictionary, method_name: String, master_id: int = -1) -> bool:
-	## EffectModule.has_trigger for automatic abilities: every _collect_*
-	## function asks it when the trigger condition occurs. The same two gates
-	## on the ability existing (ADR 0002, ADR 0004), plus the note:
-	## - Lose abilities: noting the source when a card's ability is skipped
-	##   because the card lost its abilities (GameEvents.passive_applied
-	##   lose_abilities): the dispatcher is where the engine acts on the loss.
-	##   Only an ability whose TRIGGER_FILTERS turn / phase gates and
-	##   condition keywords pass now is noted — one its filter would have
-	##   dropped anyway changed nothing.
-	## - Condition keywords (TriggerFilters.CONDITION_KEYWORDS, <Dominate>
-	##   12.10, <Awakening N> 12.4; EffectModule._condition_keywords_pass):
-	##   the ability is active, so can trigger, only while the keyword's
-	##   condition holds. Checked at
-	##   trigger time only — an ability in standby still resolves after the
-	##   condition stops holding (10.6.7).
-	if not registry.has_trigger(card_data, method_name) \
-			or not _condition_keywords_pass(card_data, method_name, master_id):
-		return false
-	var remover := queries.ability_remover(card_data)
-	if remover.is_empty():
-		return true
-	if _turn_and_phase_gates_pass(card_data, method_name):
-		check_timing.note_passive_applied(int(remover["owner"]), remover["card"],
-				GameEvents.PASSIVE_LOSE_ABILITIES)
-	return false
+func _collect(ev: TriggerEvent, areas: Array, args: Array = []) -> Array:
+	## One standby entry per printed ability the gate matches for `ev` on each
+	## card of `areas`, in that order (the order-choice prompt lists a
+	## player's entries in submission order). Each calls `ev.method` with its
+	## context, then `args`. Empty slots are skipped.
+	var entries: Array = []
+	for card: Dictionary in areas:
+		var found := gate.matches(card, ev)
+		if found.is_empty():
+			continue
+		var effect := get_effect(card)
+		for found_match: TriggerMatch in found:
+			var callback := Callable(effect, ev.method).bindv([found_match.ctx] + args)
+			entries.append(_entry(ev.master_id, card, found_match, callback))
+	return entries
 
 
-func _turn_and_phase_gates_pass(card_data: Dictionary, method_name: String) -> bool:
-	## The "own_turn" and "phase" keys of the card's TRIGGER_FILTERS for
-	## `method_name`, against the live turn and phase.
-	var filter := registry.get_trigger_filter(card_data, method_name)
-	if filter.has("phase") and int(filter["phase"]) != game_state.current_phase:
-		return false
-	if filter.has("own_turn"):
-		if bool(filter["own_turn"]) != (game_state.current_player_id == _master_of(card_data)):
-			return false
-	return true
+func _entry(player_id: int, card: Dictionary, found: TriggerMatch, callback: Callable,
+		still_applies: Callable = Callable()) -> StandbyEntry:
+	## The standby entry of one matched ability. A "once per turn" ability
+	## (TriggerMatch.once_per_turn_key) ceases to exist when another copy
+	## activates first (10.6.3.2); CheckTiming records the activation when it
+	## plays the entry.
+	var entry := StandbyEntry.new(player_id, card, callback, still_applies)
+	var key := found.once_per_turn_key
+	if key.is_empty():
+		return entry
+	var player := game_state.players[player_id]
+	entry.still_applies = func() -> bool:
+		return not player.ability_activated_in_turn(key, game_state.turn_number) \
+				and (not still_applies.is_valid() or bool(still_applies.call()))
+	entry.once_per_turn_key = key
+	entry.copy_key = key
+	return entry
 
 
-func _passes_trigger_filter(filter: Dictionary, player_id: int, old_value: int, new_value: int) -> bool:
-	return TriggerFilters.passes_basic(filter, game_state.current_phase, game_state.current_player_id == player_id, old_value, new_value)
+func _zone_tops(player: PlayerState, skip_id: String = "") -> Array[Dictionary]:
+	## The player's zone top cards in zone order, but the one with `skip_id`.
+	var cards: Array[Dictionary] = []
+	for i in range(8):
+		var zone_card := player.get_zone_top_card(i)
+		if not zone_card.is_empty() and (skip_id.is_empty() or zone_card.get("id", "") != skip_id):
+			cards.append(zone_card)
+	return cards
+
+
+func _strategies(player: PlayerState, skip_id: String = "") -> Array[Dictionary]:
+	## The player's strategy cards in slot order, but the one with `skip_id`.
+	var cards: Array[Dictionary] = []
+	for sz_card in player.strategy_zones:
+		if not sz_card.is_empty() and (skip_id.is_empty() or sz_card.get("id", "") != skip_id):
+			cards.append(sz_card)
+	return cards
 
 
 
 
 # --- Trigger dispatchers ---
-
-func _passes_enter_filter(card_data: Dictionary) -> bool:
-	## Evaluate TRIGGER_FILTERS["on_enter"].
-	## "played_from_hand": bool — gate by how the card entered play. true =
-	##   only fire when played from hand (matches "if played from hand" rule
-	##   text); false = only when entered via an effect (search / evolution /
-	##   discard / etc.). Reads `card_data["played_from_effect"]` (set by
-	##   trigger_enter) and inverts it for the filter API.
-	return TriggerFilters.passes_enter(get_trigger_filter(card_data, "on_enter"), card_data.get("played_from_effect", false))
-
-
-
 
 func trigger_enter(player_id: int, card_data: Dictionary, from_effect: bool = false, through_evolution: bool = false) -> void:
 	## Trigger <Enter> effect on the card that just entered play.
@@ -94,15 +94,7 @@ func _collect_enter_entries(player_id: int, card_data: Dictionary, from_effect: 
 		card_data["played_through_evolution"] = true
 	else:
 		card_data.erase("played_through_evolution")
-	if not has_trigger(card_data, "on_enter"):
-		return []
-	if not _passes_enter_filter(card_data):
-		return []
-	var effect := get_effect(card_data)
-	if not effect:
-		return []
-	return [StandbyEntry.new(
-			player_id, card_data, effect.on_enter.bind(_build_context(player_id, card_data)))]
+	return _collect(_live_event("on_enter").for_master(player_id).from_effect(from_effect), [card_data])
 
 
 
@@ -120,16 +112,16 @@ func _collect_when_invading_entries(player_id: int, from_zone: int, to_zone: int
 	## before Crush.
 	var entries: Array = []
 	var player := game_state.players[player_id]
-	if has_trigger(player.current_monster, "on_when_invading"):
-		var effect := get_effect(player.current_monster)
-		var ctx := _build_context(player_id, player.current_monster)
+	var monster := player.current_monster
+	var zone_idx := to_zone - 1
+	for found_match in gate.matches(monster, _live_event("on_when_invading").for_master(player_id)):
 		# Capture the zone before the crush resolves: whether the monster
 		# entered a zone whose top card is a battle card, the one card the
 		# crush destroys (11.3.3; Q163). EBP01-007 reads it.
-		var zone_idx := to_zone - 1
 		if zone_idx >= 0 and zone_idx < 8:
-			ctx.metadata["zone_had_battle_card"] = player.zone_has_battle_card(zone_idx)
-		entries.append(StandbyEntry.new(player_id, player.current_monster, effect.on_when_invading.bind(ctx, from_zone, to_zone)))
+			found_match.ctx.metadata["zone_had_battle_card"] = player.zone_has_battle_card(zone_idx)
+		entries.append(_entry(player_id, monster, found_match,
+				get_effect(monster).on_when_invading.bind(found_match.ctx, from_zone, to_zone)))
 	return entries
 
 
@@ -150,31 +142,36 @@ func _collect_crush_and_revenge_entries(player_id: int, card_data: Dictionary, c
 	## has both on_crush and on_revenge, they are merged into a single entry
 	## so the card only appears once in standby choice prompts.
 	## DestructionEngine.destroy decides which causes fire <Revenge>.
+	## With several printed crush or <Revenge> abilities, each is its own
+	## entry; one of each merges.
 	var entries: Array = []
-	var has_crush := crushed and has_trigger(card_data, "on_crush")
-	var has_revenge := has_trigger(card_data, "on_revenge")
-	if has_crush and has_revenge:
-		var effect := get_effect(card_data)
-		var ctx := _build_context(player_id, card_data)
+	var crushes: Array[TriggerMatch] = []
+	if crushed:
+		crushes = gate.matches(card_data, _live_event("on_crush").for_master(player_id))
+	var revenges := gate.matches(card_data, _live_event("on_revenge").for_master(player_id))
+	if crushes.is_empty() and revenges.is_empty():
+		return entries
+	var effect := get_effect(card_data)
+	if crushes.size() == 1 and revenges.size() == 1:
+		var crush_ctx := crushes[0].ctx
+		var revenge_ctx := revenges[0].ctx
 		var combined_cb := func():
 			@warning_ignore("redundant_await")
-			await effect.on_crush(ctx)
+			await effect.on_crush(crush_ctx)
 			h.log_message.emit(GameLog.revenge_triggered(player_id, card_data.get("id", "")))
 			@warning_ignore("redundant_await")
-			await effect.on_revenge(ctx)
-		entries.append(StandbyEntry.new(player_id, card_data, combined_cb))
-	elif has_crush:
-		var effect := get_effect(card_data)
-		var ctx := _build_context(player_id, card_data)
-		entries.append(StandbyEntry.new(player_id, card_data, effect.on_crush.bind(ctx)))
-	elif has_revenge:
-		var effect := get_effect(card_data)
-		var ctx := _build_context(player_id, card_data)
+			await effect.on_revenge(revenge_ctx)
+		entries.append(_entry(player_id, card_data, revenges[0], combined_cb))
+		return entries
+	for found_match in crushes:
+		entries.append(_entry(player_id, card_data, found_match, effect.on_crush.bind(found_match.ctx)))
+	for found_match in revenges:
+		var ctx := found_match.ctx
 		var revenge_cb := func():
 			h.log_message.emit(GameLog.revenge_triggered(player_id, card_data.get("id", "")))
 			@warning_ignore("redundant_await")
 			await effect.on_revenge(ctx)
-		entries.append(StandbyEntry.new(player_id, card_data, revenge_cb))
+		entries.append(_entry(player_id, card_data, found_match, revenge_cb))
 	return entries
 
 
@@ -193,39 +190,17 @@ func _collect_on_destroy_entries(player_id: int, destroyed_card: Dictionary, zon
 	## Submitted (trigger_on_destroy) by DestructionEngine.destroy for Crush
 	## and Overload; an effect destroy resolves on_destroy on the spot
 	## (_destroy_by_effect).
-	if not has_trigger(destroyed_card, "on_destroy"):
-		return []
 	# Crush and Overload are rule actions, never an effect: an on_destroy
 	# gated "caused_by_opponent" (EBP05-034) does not trigger.
-	if not TriggerFilters.passes_cause_gate(get_trigger_filter(destroyed_card, "on_destroy"), -1, player_id):
-		return []
-	var effect := get_effect(destroyed_card)
-	if effect == null:
-		return []
-	return [StandbyEntry.new(player_id, destroyed_card,
-			effect.on_destroy.bind(_build_context(player_id, destroyed_card), zone_idx))]
+	return _collect(_live_event("on_destroy").for_master(player_id).caused_by(-1), [destroyed_card], [zone_idx])
 
 
-
-
-func _passes_discard_from_hand_filter(card_data: Dictionary, player_id: int) -> bool:
-	## Evaluate TRIGGER_FILTERS["on_discard_from_hand"] for the discarded card's
-	## self-trigger. The discard may happen on either player's turn, so the
-	## relevant gate is who *caused* the discard, not whose turn it is.
-	## "caused_by_opponent": bool — true = fire only when an opponent effect caused
-	##   the discard (e.g. EBP04-046 Rodan); false = fire only when the owner's own
-	##   effect caused it. Rules-based discards (no active effect) match neither
-	##   value, so the trigger is skipped under either setting.
-	## "own_turn": bool — secondary gate by the card owner's turn ownership.
-	return TriggerFilters.passes_discard_from_hand(
-		get_trigger_filter(card_data, "on_discard_from_hand"),
-		game_state.current_player_id == player_id, check_timing.active_player_id, player_id)
 
 
 func _passes_discard_condition(effect: CardEffect, card_data: Dictionary, ctx: EffectContext) -> bool:
 	## Card-specific trigger-time gate (e.g. EBP03-067's 2-color check), checked
 	## once at discard time; NOT re-evaluated when a deferred entry resolves.
-	if not has_trigger(card_data, "discard_from_hand_condition"):
+	if not registry.has_trigger(card_data, "discard_from_hand_condition"):
 		return true
 	return effect.discard_from_hand_condition(ctx)
 
@@ -244,12 +219,15 @@ func trigger_discard_from_hand(player_id: int, card_data: Dictionary) -> void:
 
 
 func _collect_discard_from_hand_entries(player_id: int, card_data: Dictionary) -> Array:
+	## The discard may happen on either player's turn, so "caused_by_opponent"
+	## names who caused it (EBP04-046 Rodan): the active effect's controller;
+	## a rule discard (no active effect) matches neither value.
 	var entries: Array = []
-	if has_trigger(card_data, "on_discard_from_hand") and _passes_discard_from_hand_filter(card_data, player_id):
+	var ev := _live_event("on_discard_from_hand").for_master(player_id).caused_by(check_timing.active_player_id)
+	for found_match in gate.matches(card_data, ev):
 		var effect := get_effect(card_data)
-		var ctx := _build_context(player_id, card_data)
-		if _passes_discard_condition(effect, card_data, ctx):
-			entries.append(StandbyEntry.new(player_id, card_data, effect.on_discard_from_hand.bind(ctx)))
+		if _passes_discard_condition(effect, card_data, found_match.ctx):
+			entries.append(_entry(player_id, card_data, found_match, effect.on_discard_from_hand.bind(found_match.ctx)))
 	return entries
 
 
@@ -278,19 +256,18 @@ func trigger_hand_cards_discarded_batch(player_id: int, cards: Array, cause: Car
 func _collect_discarded_for_invasion_entries(player_id: int, card_data: Dictionary) -> Array:
 	## The callback checks on_discarded_for_invasion and plays from discard if true.
 	var entries: Array = []
-	if has_trigger(card_data, "on_discarded_for_invasion"):
-		entries.append(StandbyEntry.new(player_id, card_data, _resolve_discarded_for_invasion.bind(player_id, card_data)))
+	for found_match in gate.matches(card_data, _live_event("on_discarded_for_invasion").for_master(player_id)):
+		entries.append(_entry(player_id, card_data, found_match,
+				_resolve_discarded_for_invasion.bind(player_id, card_data, found_match.ctx)))
 	return entries
 
 
 
 
-func _resolve_discarded_for_invasion(player_id: int, card_data: Dictionary) -> void:
+func _resolve_discarded_for_invasion(player_id: int, card_data: Dictionary, ctx: EffectContext) -> void:
 	var effect := get_effect(card_data)
-	if effect:
-		var ctx := _build_context(player_id, card_data)
-		if effect.on_discarded_for_invasion(ctx):
-			await mover.play_from_discard(player_id, card_data)
+	if effect and effect.on_discarded_for_invasion(ctx):
+		await mover.play_from_discard(player_id, card_data)
 
 
 
@@ -307,26 +284,14 @@ func trigger_burst_discard(player_id: int, card_data: Dictionary) -> void:
 func apply_rage_reset(player_id: int) -> int:
 	## Called at start phase rage reset. Returns new rage value (0 by default).
 	## Effects can intercept by returning a non-zero value from on_rage_reset.
-	var player := game_state.players[player_id]
+	var ev := _live_event("on_rage_reset").for_master(player_id)
 	var candidates: Array = []
-	var me := get_effect(player.current_monster)
-	if me and has_trigger(player.current_monster, "on_rage_reset"):
-		candidates.append({"card": player.current_monster, "effect": me})
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			var ze := get_effect(zone_card)
-			if ze and has_trigger(zone_card, "on_rage_reset"):
-				candidates.append({"card": zone_card, "effect": ze})
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty():
-			var se := get_effect(sz_card)
-			if se and has_trigger(sz_card, "on_rage_reset"):
-				candidates.append({"card": sz_card, "effect": se})
+	for card in _active_cards(player_id):
+		for found_match in gate.matches(card, ev):
+			candidates.append({"card": card, "effect": get_effect(card), "ctx": found_match.ctx})
 	for entry in candidates:
-		var ctx := _build_context(player_id, entry.card)
 		check_timing.note_effect_resolving(player_id, entry.card)
-		var result: int = await entry.effect.on_rage_reset(ctx)
+		var result: int = await entry.effect.on_rage_reset(entry.ctx)
 		if result != 0:
 			return result
 	return 0
@@ -338,15 +303,16 @@ func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
 	## Rage abilities on both players' active cards (monster + zone tops —
 	## stacked cards are inactive, 12.7.3 — + strategies) enter standby:
 	## on_rage_changed on this player's, on_opponent_rage_changed on the
-	## other player's. Each candidate is gated through TRIGGER_FILTERS
-	## (phase / own_turn / direction).
+	## other player's. TriggerGate gates each (phase / own_turn / direction
+	## and the rest).
 	## A Rage increase of N is N increases (Q381: "each time 【Rage】
 	## increases … resolve them one at a time"): an on_rage_changed
 	## "increase" watcher gets one entry per point, each with its own
 	## one-step span, sharing a copy_key so the order prompt lists the
 	## ability once. Other watchers (EBP04-089 "place that many", the
 	## on_opponent_rage_changed ones) get one entry with the whole span
-	## (hunterdurbin/godzilla-sim-issue-tracker#29 row 2). A "once per
+	## (hunterdurbin/godzilla-sim-issue-tracker#29 row 2); TriggerMatch.per_step
+	## says which. A "once per
 	## turn" increase watcher (TRIGGER_FILTERS once_per_turn, EBP05-013:
 	## "If <Rage> increases by 2 or more at once, you still only send 2
 	## cards") gets one entry for the whole increase, and none once it has
@@ -361,43 +327,21 @@ func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
 
 
 func _collect_rage_entries(watcher_id: int, card: Dictionary, method: String, old_rage: int, new_rage: int) -> Array:
-	if not has_trigger(card, method):
-		return []
-	var filter := get_trigger_filter(card, method)
-	if not _passes_trigger_filter(filter, watcher_id, old_rage, new_rage):
-		return []
-	var effect := get_effect(card)
-	var ctx := _build_context(watcher_id, card)
-	var hook := Callable(effect, method)
-	if filter.get("once_per_turn", false):
-		return _once_per_turn_entries(watcher_id, card, method, hook.bind(ctx, old_rage, new_rage))
-	if method != "on_rage_changed" or filter.get("direction", "") != "increase":
-		return [StandbyEntry.new(watcher_id, card, hook.bind(ctx, old_rage, new_rage))]
 	var entries: Array = []
-	var copy_key := "%s:%s" % [card.get("id", ""), method]
-	for step in range(old_rage, new_rage):
-		var entry := StandbyEntry.new(watcher_id, card, hook.bind(ctx, step, step + 1))
-		entry.copy_key = copy_key
-		entries.append(entry)
+	var found := gate.matches(card, _live_event(method).for_master(watcher_id).rage(old_rage, new_rage))
+	if found.is_empty():
+		return entries
+	var hook := Callable(get_effect(card), method)
+	for found_match in found:
+		if not found_match.per_step:
+			entries.append(_entry(watcher_id, card, found_match, hook.bind(found_match.ctx, old_rage, new_rage)))
+			continue
+		var copy_key := TriggerGate.ability_key(card, method, found_match.ability)
+		for step in range(old_rage, new_rage):
+			var entry := _entry(watcher_id, card, found_match, hook.bind(found_match.ctx, step, step + 1))
+			entry.copy_key = copy_key
+			entries.append(entry)
 	return entries
-
-
-
-
-func _once_per_turn_entries(watcher_id: int, card: Dictionary, method: String, callback: Callable) -> Array:
-	## The standby entry of an ability that "can only activate once per
-	## turn": none once it has activated this turn; otherwise one entry
-	## whose still_applies gate drops it if another copy activates first
-	## (10.6.3.2). CheckTiming records the activation when it plays it.
-	var key := "%s:%s" % [card.get("id", ""), method]
-	var player := game_state.players[watcher_id]
-	if player.ability_activated_in_turn(key, game_state.turn_number):
-		return []
-	var entry := StandbyEntry.new(watcher_id, card, callback,
-			func() -> bool: return not player.ability_activated_in_turn(key, game_state.turn_number))
-	entry.once_per_turn_key = key
-	entry.copy_key = key
-	return [entry]
 
 
 
@@ -406,25 +350,11 @@ func trigger_cards_drawn(player_id: int, count: int, source_card: Dictionary) ->
 	## `player_id` drew `count` cards with the effect of `source_card`
 	## (CardMover.draw_cards): the on_opponent_draw abilities on the other
 	## player's active cards (3.2.3.1) enter standby, one entry per draw.
-	## TRIGGER_FILTERS (TriggerFilters.passes_draw) are the trigger
-	## condition: checked now, not when the ability resolves.
+	## Their "source_card_type" / "zone" keys are the trigger condition,
+	## checked now (TriggerGate), not when the ability resolves.
 	var watcher_id: int = 1 - player_id
-	var watcher := game_state.players[watcher_id]
-	var entries: Array = []
-	for card in _active_cards(watcher_id):
-		if not has_trigger(card, "on_opponent_draw"):
-			continue
-		var zone_number: int = 0
-		for i in range(8):
-			if watcher.get_zone_top_card(i) == card:
-				zone_number = i + 1
-				break
-		if not TriggerFilters.passes_draw(get_trigger_filter(card, "on_opponent_draw"), source_card, zone_number):
-			continue
-		var effect := get_effect(card)
-		var ctx := _build_context(watcher_id, card)
-		entries.append(StandbyEntry.new(watcher_id, card, effect.on_opponent_draw.bind(ctx, count, source_card)))
-	check_timing.submit(entries)
+	var ev := _live_event("on_opponent_draw").for_master(watcher_id).about(source_card)
+	check_timing.submit(_collect(ev, _active_cards(watcher_id), [count, source_card]))
 
 
 
@@ -438,28 +368,8 @@ func trigger_monster_advance(player_id: int, from_zone: int, to_zone: int) -> vo
 
 
 func _collect_monster_advance_entries(player_id: int, from_zone: int, to_zone: int) -> Array:
-	var entries: Array = []
-	var player := game_state.players[player_id]
-
-	if has_trigger(player.current_monster, "on_monster_advance"):
-		var me := get_effect(player.current_monster)
-		var ctx := _build_context(player_id, player.current_monster)
-		entries.append(StandbyEntry.new(player_id, player.current_monster, me.on_monster_advance.bind(ctx, from_zone, to_zone)))
-
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty() and has_trigger(zone_card, "on_monster_advance"):
-			var ze := get_effect(zone_card)
-			var ctx := _build_context(player_id, zone_card)
-			entries.append(StandbyEntry.new(player_id, zone_card, ze.on_monster_advance.bind(ctx, from_zone, to_zone)))
-
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty() and has_trigger(sz_card, "on_monster_advance"):
-			var se := get_effect(sz_card)
-			var ctx := _build_context(player_id, sz_card)
-			entries.append(StandbyEntry.new(player_id, sz_card, se.on_monster_advance.bind(ctx, from_zone, to_zone)))
-
-	return entries
+	return _collect(_live_event("on_monster_advance").for_master(player_id), _active_cards(player_id),
+			[from_zone, to_zone])
 
 
 
@@ -486,52 +396,13 @@ func trigger_phase_end(phase: CardEnums.GamePhase) -> void:
 
 
 
-func _passes_phase_filter(card_data: Dictionary, method_name: String, player_id: int, phase: CardEnums.GamePhase) -> bool:
-	## Check if a card's TRIGGER_FILTERS[method_name] entry matches the given
-	## phase and turn ownership. method_name is "on_phase_start" or "on_phase_end".
-	return TriggerFilters.passes_phase(get_trigger_filter(card_data, method_name), phase, game_state.current_player_id == player_id)
-
-
-
-
 func _collect_phase_entries(player_id: int, phase: CardEnums.GamePhase, is_start: bool) -> Array:
-	## Collect standby entries for phase triggers from all active cards of a player.
-	## Only includes cards whose effect script overrides the method AND passes the phase filter.
-	var entries: Array = []
-	var player := game_state.players[player_id]
+	## Standby entries for the phase-start / phase-end abilities on a
+	## player's active cards (monster, zone tops, strategies). The event's
+	## phase is the one starting or ending.
 	var method_name: String = "on_phase_start" if is_start else "on_phase_end"
-
-	# Monster card
-	if has_trigger(player.current_monster, method_name):
-		var me := get_effect(player.current_monster)
-		if _passes_phase_filter(player.current_monster, method_name, player_id, phase):
-			var ctx := _build_context(player_id, player.current_monster)
-			if not is_start or me.phase_start_applies(ctx, phase):
-				var method: Callable = me.on_phase_start if is_start else me.on_phase_end
-				entries.append(StandbyEntry.new(player_id, player.current_monster, method.bind(ctx, phase)))
-
-	# Battle cards in zones (top card only)
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty() and has_trigger(zone_card, method_name):
-			var ze := get_effect(zone_card)
-			if _passes_phase_filter(zone_card, method_name, player_id, phase):
-				var ctx := _build_context(player_id, zone_card)
-				if not is_start or ze.phase_start_applies(ctx, phase):
-					var method: Callable = ze.on_phase_start if is_start else ze.on_phase_end
-					entries.append(StandbyEntry.new(player_id, zone_card, method.bind(ctx, phase)))
-
-	# Strategy cards
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty() and has_trigger(sz_card, method_name):
-			var se := get_effect(sz_card)
-			if _passes_phase_filter(sz_card, method_name, player_id, phase):
-				var ctx := _build_context(player_id, sz_card)
-				if not is_start or se.phase_start_applies(ctx, phase):
-					var method: Callable = se.on_phase_start if is_start else se.on_phase_end
-					entries.append(StandbyEntry.new(player_id, sz_card, method.bind(ctx, phase)))
-
-	return entries
+	var ev := _live_event(method_name).for_master(player_id).in_phase(phase)
+	return _collect(ev, _active_cards(player_id), [phase])
 
 
 
@@ -564,31 +435,18 @@ func trigger_monster_played(player_id: int, old_monster: Dictionary, new_monster
 	## EBP02-048 King Ghidorah 1991's mill 3) shouldn't qualify for
 	## can_play_from_discard_on_monster_played because they weren't there to
 	## "see" the monster get played. Empty array = use the current pile.
-	var entries: Array = []
 	var player := game_state.players[player_id]
-	var triggered_ids: Array[String] = []
-
-	# Battle cards in zones (top card only)
-	# Track triggered IDs because effects can move cards to new zones during iteration.
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty() and has_trigger(zone_card, "on_monster_played"):
-			var card_id: String = zone_card.get("id", "")
-			if card_id in triggered_ids:
-				continue
-			triggered_ids.append(card_id)
-			var ze := get_effect(zone_card)
-			var ctx := _build_context(player_id, zone_card)
-			entries.append(StandbyEntry.new(player_id, zone_card, ze.on_monster_played.bind(ctx, old_monster, new_monster)))
-
-	# Strategy cards
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty() and has_trigger(sz_card, "on_monster_played"):
-			var se := get_effect(sz_card)
-			var ctx := _build_context(player_id, sz_card)
-			entries.append(StandbyEntry.new(player_id, sz_card, se.on_monster_played.bind(ctx, old_monster, new_monster)))
-
-	check_timing.submit(entries)
+	# Battle cards in zones (top card only), each copy once, then strategies.
+	var watchers: Array[Dictionary] = []
+	var seen_ids: Array[String] = []
+	for zone_card in _zone_tops(player):
+		var card_id: String = zone_card.get("id", "")
+		if card_id not in seen_ids:
+			seen_ids.append(card_id)
+			watchers.append(zone_card)
+	watchers.append_array(_strategies(player))
+	check_timing.submit(_collect(_live_event("on_monster_played").for_master(player_id), watchers,
+			[old_monster, new_monster]))
 
 	# Check discard pile for cards that can play from discard on monster played.
 	# Use the pre-enter snapshot when provided so newly-milled cards don't
@@ -596,38 +454,18 @@ func trigger_monster_played(player_id: int, old_monster: Dictionary, new_monster
 	# (so something an effect already removed doesn't try to play).
 	var pool: Array = discard_snapshot if not discard_snapshot.is_empty() else player.discard_pile.duplicate()
 	var discard_entries: Array = []
+	var discard_ev := _live_event("can_play_from_discard_on_monster_played").for_master(player_id)
 	for discard_card in pool:
 		if not discard_card in player.discard_pile:
 			continue
-		if not has_trigger(discard_card, "can_play_from_discard_on_monster_played"):
-			continue
-		var de := get_effect(discard_card)
-		if de:
-			var ctx := _build_context(player_id, discard_card)
-			if de.can_play_from_discard_on_monster_played(ctx):
+		for found_match in gate.matches(discard_card, discard_ev):
+			var de := get_effect(discard_card)
+			if de.can_play_from_discard_on_monster_played(found_match.ctx):
 				var optional: bool = de.is_discard_play_optional()
-				discard_entries.append(StandbyEntry.new(player_id, discard_card, _resolve_discard_play.bind(player_id, discard_card, optional)))
+				discard_entries.append(_entry(player_id, discard_card, found_match,
+						_resolve_discard_play.bind(player_id, discard_card, optional)))
 
 	check_timing.submit(discard_entries)
-
-
-
-
-func _passes_battle_card_played_filter(card_data: Dictionary, watcher_player_id: int, played_player_id: int, played_from_deck: bool, played_card: Dictionary) -> bool:
-	## Evaluate TRIGGER_FILTERS["on_battle_card_played"] for battle-card-played triggers.
-	## "own_turn": bool — gate by watcher's turn ownership (false = opponent's turn).
-	## "played_by_opponent": bool — gate by who played the card; true = only when
-	##                              the watcher's opponent played it. Use this
-	##                              instead of own_turn for "your opponent plays..."
-	##                              wording, since opponents can play cards on
-	##                              your turn via certain effects.
-	## "played_from_deck": bool — true = only when the played card came from the deck;
-	##                            false = only when NOT from the deck (i.e. from hand/discard).
-	## "played_trait": CardTrait — only when the played card has the trait (EBP05-024).
-	return TriggerFilters.passes_battle_card_played(
-		get_trigger_filter(card_data, "on_battle_card_played"),
-		game_state.current_player_id == watcher_player_id,
-		played_player_id != watcher_player_id, played_from_deck, played_card)
 
 
 
@@ -641,75 +479,33 @@ func trigger_battle_card_played(player_id: int, card_data: Dictionary, zone_inde
 
 func _collect_battle_card_played_entries(player_id: int, card_data: Dictionary, zone_index: int, played_from_deck: bool = false) -> Array:
 	## The "when a battle card is played" watchers' entries (see
-	## trigger_battle_card_played), without submitting them.
-	var entries: Array = []
+	## trigger_battle_card_played), without submitting them: the player's
+	## monster, strategies (e.g. EBP02-073 Bloody Chainsaw — <Your Turn>) and
+	## zone tops but the played card, then the opponent's monster (e.g.
+	## EBP04-028 Gigan — <Opponent's Turn>), strategies and zone tops.
+	## "played_by_opponent" (who played it) and "played_from_deck" gate them;
+	## use it for "your opponent plays..." wording instead of own_turn, since
+	## opponents can play cards on your turn via effects.
 	var player := game_state.players[player_id]
 	var opponent_id: int = 1 - player_id
 	var opponent := game_state.players[opponent_id]
-	var played_id: String = card_data.get("id", "")
-
-	# Own monster card
-	if has_trigger(player.current_monster, "on_battle_card_played"):
-		if _passes_battle_card_played_filter(player.current_monster, player_id, player_id, played_from_deck, card_data):
-			var me := get_effect(player.current_monster)
-			var ctx := _build_context(player_id, player.current_monster)
-			entries.append(StandbyEntry.new(player_id, player.current_monster, me.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))
-
-	# Own strategy cards (e.g. EBP02-073 Bloody Chainsaw — <Your Turn> effect)
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty() and has_trigger(sz_card, "on_battle_card_played"):
-			if _passes_battle_card_played_filter(sz_card, player_id, player_id, played_from_deck, card_data):
-				var se := get_effect(sz_card)
-				var ctx := _build_context(player_id, sz_card)
-				entries.append(StandbyEntry.new(player_id, sz_card, se.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))
-
-	# Own battle cards in zones (top card only, skip the card that was just played)
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty() and zone_card.get("id", "") != played_id and has_trigger(zone_card, "on_battle_card_played"):
-			if _passes_battle_card_played_filter(zone_card, player_id, player_id, played_from_deck, card_data):
-				var ze := get_effect(zone_card)
-				var ctx := _build_context(player_id, zone_card)
-				entries.append(StandbyEntry.new(player_id, zone_card, ze.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))
-
-	# Opponent monster card (e.g. EBP04-028 Gigan — <Opponent's Turn> effect)
-	if has_trigger(opponent.current_monster, "on_battle_card_played"):
-		if _passes_battle_card_played_filter(opponent.current_monster, opponent_id, player_id, played_from_deck, card_data):
-			var ome := get_effect(opponent.current_monster)
-			var octx := _build_context(opponent_id, opponent.current_monster)
-			entries.append(StandbyEntry.new(opponent_id, opponent.current_monster, ome.on_battle_card_played.bind(octx, zone_index, played_from_deck)))
-
-	# Opponent strategy cards
-	for sz_card in opponent.strategy_zones:
-		if not sz_card.is_empty() and has_trigger(sz_card, "on_battle_card_played"):
-			if _passes_battle_card_played_filter(sz_card, opponent_id, player_id, played_from_deck, card_data):
-				var se := get_effect(sz_card)
-				var ctx := _build_context(opponent_id, sz_card)
-				entries.append(StandbyEntry.new(opponent_id, sz_card, se.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))
-
-	# Opponent battle cards in zones (top card only)
-	for i in range(8):
-		var zone_card := opponent.get_zone_top_card(i)
-		if not zone_card.is_empty() and has_trigger(zone_card, "on_battle_card_played"):
-			if _passes_battle_card_played_filter(zone_card, opponent_id, player_id, played_from_deck, card_data):
-				var ze := get_effect(zone_card)
-				var ctx := _build_context(opponent_id, zone_card)
-				entries.append(StandbyEntry.new(opponent_id, zone_card, ze.on_battle_card_played.bind(ctx, zone_index, played_from_deck)))
-
+	var args: Array = [zone_index, played_from_deck]
+	var own: Array[Dictionary] = [player.current_monster]
+	own.append_array(_strategies(player))
+	own.append_array(_zone_tops(player, card_data.get("id", "")))
+	var theirs: Array[Dictionary] = [opponent.current_monster]
+	theirs.append_array(_strategies(opponent))
+	theirs.append_array(_zone_tops(opponent))
+	var entries := _collect(_battle_card_played_event(player_id, player_id, card_data, played_from_deck), own, args)
+	entries.append_array(_collect(
+			_battle_card_played_event(opponent_id, player_id, card_data, played_from_deck), theirs, args))
 	return entries
 
 
-
-
-func _passes_hand_discarded_filter(card_data: Dictionary, watcher_player_id: int, discarded_card: Dictionary) -> bool:
-	## Evaluate TRIGGER_FILTERS["on_hand_card_discarded"] for hand-discard triggers.
-	## "card_type": "battle" | "strategy" | "monster" — discarded card's type must match.
-	## "own_turn": bool — gate by watcher's turn ownership (false = opponent's turn).
-	## "caused_by_opponent": bool — gate by whose active effect discarded it.
-	return TriggerFilters.passes_hand_discarded(
-		get_trigger_filter(card_data, "on_hand_card_discarded"),
-		game_state.current_player_id == watcher_player_id, discarded_card,
-		check_timing.active_player_id, watcher_player_id)
+func _battle_card_played_event(watcher_id: int, played_player_id: int, card_data: Dictionary,
+		played_from_deck: bool) -> TriggerEvent:
+	return _live_event("on_battle_card_played").for_master(watcher_id).by_player(played_player_id) \
+			.about(card_data).from_deck(played_from_deck)
 
 
 
@@ -725,34 +521,12 @@ func trigger_hand_card_discarded(player_id: int, card_data: Dictionary) -> void:
 
 
 func _collect_hand_card_discarded_entries(player_id: int, card_data: Dictionary) -> Array:
-	var entries: Array = []
-	var player := game_state.players[player_id]
-
-	# Monster card
-	if has_trigger(player.current_monster, "on_hand_card_discarded"):
-		if _passes_hand_discarded_filter(player.current_monster, player_id, card_data):
-			var me := get_effect(player.current_monster)
-			var ctx := _build_context(player_id, player.current_monster)
-			entries.append(StandbyEntry.new(player_id, player.current_monster, me.on_hand_card_discarded.bind(ctx, card_data)))
-
-	# Battle cards in zones (top card only)
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty() and has_trigger(zone_card, "on_hand_card_discarded"):
-			if _passes_hand_discarded_filter(zone_card, player_id, card_data):
-				var ze := get_effect(zone_card)
-				var ctx := _build_context(player_id, zone_card)
-				entries.append(StandbyEntry.new(player_id, zone_card, ze.on_hand_card_discarded.bind(ctx, card_data)))
-
-	# Strategy cards
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty() and has_trigger(sz_card, "on_hand_card_discarded"):
-			if _passes_hand_discarded_filter(sz_card, player_id, card_data):
-				var se := get_effect(sz_card)
-				var ctx := _build_context(player_id, sz_card)
-				entries.append(StandbyEntry.new(player_id, sz_card, se.on_hand_card_discarded.bind(ctx, card_data)))
-
-	return entries
+	## The player's monster, zone tops and strategies watching the discard:
+	## "card_type" is the discarded card's, "caused_by_opponent" whose active
+	## effect discarded it.
+	var ev := _live_event("on_hand_card_discarded").for_master(player_id).about(card_data) \
+			.caused_by(check_timing.active_player_id)
+	return _collect(ev, _active_cards(player_id), [card_data])
 
 
 
@@ -764,75 +538,26 @@ func trigger_counter_success(counterer_player_id: int, countered_player_id: int)
 	##   - on_self_countered on the countered player's monster card (the one whose
 	##     monster retreats and ranks up — the opponent in this game)
 	## Resolves with rule action checks between each ability.
-	var entries: Array = []
-	var counterer := game_state.players[counterer_player_id]
-
 	# Counterer side — "When you successfully counter your opponent's monster" cards
-	if has_trigger(counterer.current_monster, "on_counter_success"):
-		var me := get_effect(counterer.current_monster)
-		var ctx := _build_context(counterer_player_id, counterer.current_monster)
-		entries.append(StandbyEntry.new(counterer_player_id, counterer.current_monster, me.on_counter_success.bind(ctx)))
-
-	for i in range(8):
-		var zone_card := counterer.get_zone_top_card(i)
-		if not zone_card.is_empty() and has_trigger(zone_card, "on_counter_success"):
-			var ze := get_effect(zone_card)
-			var ctx := _build_context(counterer_player_id, zone_card)
-			entries.append(StandbyEntry.new(counterer_player_id, zone_card, ze.on_counter_success.bind(ctx)))
-
-	for sz_card in counterer.strategy_zones:
-		if not sz_card.is_empty() and has_trigger(sz_card, "on_counter_success"):
-			var se := get_effect(sz_card)
-			var ctx := _build_context(counterer_player_id, sz_card)
-			entries.append(StandbyEntry.new(counterer_player_id, sz_card, se.on_counter_success.bind(ctx)))
-
+	var entries := _collect(_live_event("on_counter_success").for_master(counterer_player_id),
+			_active_cards(counterer_player_id))
 	# Countered side — only the monster card itself gets "countered" (battle cards aren't)
-	var countered := game_state.players[countered_player_id]
-	if has_trigger(countered.current_monster, "on_self_countered"):
-		var cme := get_effect(countered.current_monster)
-		var cctx := _build_context(countered_player_id, countered.current_monster)
-		entries.append(StandbyEntry.new(countered_player_id, countered.current_monster, cme.on_self_countered.bind(cctx)))
-
+	entries.append_array(_collect(_live_event("on_self_countered").for_master(countered_player_id),
+			[game_state.players[countered_player_id].current_monster]))
 	check_timing.submit(entries)
 
 
 
 
 func _collect_strategy_discarded_entries(player_id: int, strategy_card: Dictionary) -> Array:
-	var entries: Array = []
+	## The discarded card itself first — it reacts to its own discard, already
+	## in the discard pile; it still resolves (10.6.7) — then the player's
+	## monster, zone tops and the other strategies.
 	var player := game_state.players[player_id]
-	var discarded_id: String = strategy_card.get("id", "")
-
-	# Self-trigger: the card being discarded reacts to its own discard
-	# (already in the discard pile; it still resolves, 10.6.7).
-	if has_trigger(strategy_card, "on_strategy_discarded"):
-		var ds := get_effect(strategy_card)
-		var dctx := _build_context(player_id, strategy_card)
-		entries.append(StandbyEntry.new(player_id, strategy_card,
-				ds.on_strategy_discarded.bind(dctx, strategy_card)))
-
-	# Monster card
-	if has_trigger(player.current_monster, "on_strategy_discarded"):
-		var me := get_effect(player.current_monster)
-		var ctx := _build_context(player_id, player.current_monster)
-		entries.append(StandbyEntry.new(player_id, player.current_monster, me.on_strategy_discarded.bind(ctx, strategy_card)))
-
-	# Battle cards in zones (top card only)
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty() and has_trigger(zone_card, "on_strategy_discarded"):
-			var ze := get_effect(zone_card)
-			var ctx := _build_context(player_id, zone_card)
-			entries.append(StandbyEntry.new(player_id, zone_card, ze.on_strategy_discarded.bind(ctx, strategy_card)))
-
-	# Strategy cards (skip the just-discarded card; it's already handled by self-trigger)
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty() and sz_card.get("id", "") != discarded_id and has_trigger(sz_card, "on_strategy_discarded"):
-			var se := get_effect(sz_card)
-			var ctx := _build_context(player_id, sz_card)
-			entries.append(StandbyEntry.new(player_id, sz_card, se.on_strategy_discarded.bind(ctx, strategy_card)))
-
-	return entries
+	var watchers: Array[Dictionary] = [strategy_card, player.current_monster]
+	watchers.append_array(_zone_tops(player))
+	watchers.append_array(_strategies(player, strategy_card.get("id", "")))
+	return _collect(_live_event("on_strategy_discarded").for_master(player_id), watchers, [strategy_card])
 
 
 
@@ -845,12 +570,7 @@ func trigger_strategy_area_left(player_id: int, strategy_card: Dictionary) -> vo
 
 
 func _collect_strategy_area_left_entries(player_id: int, strategy_card: Dictionary) -> Array:
-	var entries: Array = []
-	if has_trigger(strategy_card, "on_strategy_area_left"):
-		var effect := get_effect(strategy_card)
-		entries.append(StandbyEntry.new(player_id, strategy_card,
-				effect.on_strategy_area_left.bind(_build_context(player_id, strategy_card))))
-	return entries
+	return _collect(_live_event("on_strategy_area_left").for_master(player_id), [strategy_card])
 
 
 func trigger_strategy_discarded(player_id: int, strategy_card: Dictionary) -> void:
@@ -858,14 +578,6 @@ func trigger_strategy_discarded(player_id: int, strategy_card: Dictionary) -> vo
 	## is sent from strategy zone to discard. Collects all applicable effects
 	## and submits them to standby (they resolve at the next check timing).
 	check_timing.submit(_collect_strategy_discarded_entries(player_id, strategy_card))
-
-
-
-
-func _passes_invasion_observed_filter(card_data: Dictionary, player_id: int) -> bool:
-	## Evaluate TRIGGER_FILTERS["on_invasion_observed"] for an observer card.
-	## "own_turn": bool — gate by the watcher's turn ownership.
-	return TriggerFilters.passes_own_turn(get_trigger_filter(card_data, "on_invasion_observed"), game_state.current_player_id == player_id)
 
 
 
@@ -881,29 +593,8 @@ func trigger_invasion_observed(invading_player_id: int, from_zone: int, to_zone:
 func _collect_invasion_observed_entries(invading_player_id: int, from_zone: int, to_zone: int) -> Array:
 	var entries: Array = []
 	for pid in range(2):
-		var player := game_state.players[pid]
-
-		if has_trigger(player.current_monster, "on_invasion_observed") \
-				and _passes_invasion_observed_filter(player.current_monster, pid):
-			var me := get_effect(player.current_monster)
-			var ctx := _build_context(pid, player.current_monster)
-			entries.append(StandbyEntry.new(pid, player.current_monster, me.on_invasion_observed.bind(ctx, invading_player_id, from_zone, to_zone)))
-
-		for i in range(8):
-			var zone_card := player.get_zone_top_card(i)
-			if not zone_card.is_empty() and has_trigger(zone_card, "on_invasion_observed") \
-					and _passes_invasion_observed_filter(zone_card, pid):
-				var ze := get_effect(zone_card)
-				var ctx := _build_context(pid, zone_card)
-				entries.append(StandbyEntry.new(pid, zone_card, ze.on_invasion_observed.bind(ctx, invading_player_id, from_zone, to_zone)))
-
-		for sz_card in player.strategy_zones:
-			if not sz_card.is_empty() and has_trigger(sz_card, "on_invasion_observed") \
-					and _passes_invasion_observed_filter(sz_card, pid):
-				var se := get_effect(sz_card)
-				var ctx := _build_context(pid, sz_card)
-				entries.append(StandbyEntry.new(pid, sz_card, se.on_invasion_observed.bind(ctx, invading_player_id, from_zone, to_zone)))
-
+		entries.append_array(_collect(_live_event("on_invasion_observed").for_master(pid), _active_cards(pid),
+				[invading_player_id, from_zone, to_zone]))
 	return entries
 
 
@@ -923,14 +614,12 @@ func trigger_leave_play(player_id: int, leaving_card: Dictionary, zone_index: in
 
 func _collect_leave_play_entries(player_id: int, leaving_card: Dictionary, zone_index: int) -> Array:
 	## Standby entry for the leaving card's on_leave_play ability.
-	if leaving_card.is_empty() or not has_trigger(leaving_card, "on_leave_play"):
-		return []
-	var effect := get_effect(leaving_card)
-	if effect == null:
-		return []
-	var ctx := _build_context(player_id, leaving_card)
-	return [StandbyEntry.new(player_id, leaving_card, effect.on_leave_play.bind(ctx, zone_index),
-			effect.area_change_still_applies.bind(ctx))]
+	var entries: Array = []
+	for found_match in gate.matches(leaving_card, _live_event("on_leave_play").for_master(player_id)):
+		var effect := get_effect(leaving_card)
+		entries.append(_entry(player_id, leaving_card, found_match, effect.on_leave_play.bind(found_match.ctx, zone_index),
+				effect.area_change_still_applies.bind(found_match.ctx)))
+	return entries
 
 
 
@@ -942,14 +631,13 @@ func trigger_zone_changed(player_id: int, moved_card: Dictionary, from_zone: int
 
 
 func _collect_zone_changed_entries(player_id: int, moved_card: Dictionary, from_zone: int, to_zone: int) -> Array:
-	if moved_card.is_empty() or not has_trigger(moved_card, "on_zone_changed"):
-		return []
-	var effect := get_effect(moved_card)
-	if effect == null:
-		return []
-	var ctx := _build_context(player_id, moved_card)
-	return [StandbyEntry.new(player_id, moved_card, effect.on_zone_changed.bind(ctx, from_zone, to_zone),
-			effect.area_change_still_applies.bind(ctx))]
+	var entries: Array = []
+	for found_match in gate.matches(moved_card, _live_event("on_zone_changed").for_master(player_id)):
+		var effect := get_effect(moved_card)
+		entries.append(_entry(player_id, moved_card, found_match,
+				effect.on_zone_changed.bind(found_match.ctx, from_zone, to_zone),
+				effect.area_change_still_applies.bind(found_match.ctx)))
+	return entries
 
 
 
@@ -978,99 +666,37 @@ func trigger_zone_card_destroyed(player_id: int, destroyed_card: Dictionary, zon
 
 
 func _collect_ally_zone_card_destroyed_entries(player_id: int, destroyed_card: Dictionary, zone_idx: int) -> Array:
-	## Collect standby entries for on_ally_zone_card_destroyed triggers.
-	## Iterates the destroying player's zone cards for cards with this trigger.
-	var entries: Array = []
-	var player := game_state.players[player_id]
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if zone_card.is_empty():
-			continue
-		if zone_card.get("id", "") == destroyed_card.get("id", ""):
-			continue  # Skip the card that was just destroyed
-		if not has_trigger(zone_card, "on_ally_zone_card_destroyed"):
-			continue
-		if not _passes_zone_destroyed_filter(zone_card, "on_ally_zone_card_destroyed", player, zone_idx, false):
-			continue
-		var effect := get_effect(zone_card)
-		if effect:
-			var ctx := _build_context(player_id, zone_card)
-			entries.append(StandbyEntry.new(player_id, zone_card, effect.on_ally_zone_card_destroyed.bind(ctx, destroyed_card, zone_idx)))
-	return entries
+	## Standby entries for on_ally_zone_card_destroyed: the destroyed card's
+	## owner's other zone tops ("column": "monster" — the destroyed zone is in
+	## their monster's column).
+	var ev := _live_event("on_ally_zone_card_destroyed").for_master(player_id).at_zone(zone_idx)
+	return _collect(ev, _zone_tops(game_state.players[player_id], destroyed_card.get("id", "")),
+			[destroyed_card, zone_idx])
 
 
 
 
 func _collect_opponent_zone_card_destroyed_entries(destroyed_player_id: int, destroyed_card: Dictionary, zone_idx: int) -> Array:
-	## Collect standby entries for on_opponent_zone_card_destroyed triggers.
-	## Iterates the opponent of the destroyed card's owner (they react when opponent's card is destroyed).
-	var entries: Array = []
+	## Standby entries for on_opponent_zone_card_destroyed: the other player's
+	## monster and zone tops ("column": "monster" — across the board from
+	## their monster's column).
 	var watcher_id: int = 1 - destroyed_player_id
 	var watcher := game_state.players[watcher_id]
-	var monster := watcher.current_monster
-	if not monster.is_empty() and has_trigger(monster, "on_opponent_zone_card_destroyed"):
-		if _passes_zone_destroyed_filter(monster, "on_opponent_zone_card_destroyed", watcher, zone_idx, true):
-			var effect := get_effect(monster)
-			if effect:
-				var ctx := _build_context(watcher_id, monster)
-				entries.append(StandbyEntry.new(watcher_id, monster, effect.on_opponent_zone_card_destroyed.bind(ctx, destroyed_card, zone_idx)))
-	for i in range(8):
-		var zone_card := watcher.get_zone_top_card(i)
-		if zone_card.is_empty():
-			continue
-		if not has_trigger(zone_card, "on_opponent_zone_card_destroyed"):
-			continue
-		if not _passes_zone_destroyed_filter(zone_card, "on_opponent_zone_card_destroyed", watcher, zone_idx, true):
-			continue
-		var effect := get_effect(zone_card)
-		if effect:
-			var ctx := _build_context(watcher_id, zone_card)
-			entries.append(StandbyEntry.new(watcher_id, zone_card, effect.on_opponent_zone_card_destroyed.bind(ctx, destroyed_card, zone_idx)))
-	return entries
-
-
-
-
-func _passes_zone_destroyed_filter(card_data: Dictionary, method_name: String, watcher: PlayerState, zone_idx: int, is_cross_board: bool) -> bool:
-	## Evaluate TRIGGER_FILTERS[method_name] for zone-card-destroyed triggers.
-	## `column: "monster"` — destroyed zone must be in the watcher's monster column.
-	## `is_cross_board` distinguishes ally (false, same side) vs opponent (true, cross-board).
-	return TriggerFilters.passes_zone_destroyed(get_trigger_filter(card_data, method_name), watcher.monster_zone, zone_idx, is_cross_board,
-			game_state.current_player_id == watcher.player_id)
-
-
-
-
-func _passes_card_returned_filter(card_data: Dictionary, watcher_player_id: int, returning_player_id: int) -> bool:
-	## Evaluate TRIGGER_FILTERS["on_card_returned_from_discard"].
-	## "own_turn": bool — gate by watcher's turn ownership.
-	## "returned_by_opponent": bool — true = only when the watcher's opponent
-	##                                returned the card.
-	return TriggerFilters.passes_card_returned(
-		get_trigger_filter(card_data, "on_card_returned_from_discard"),
-		game_state.current_player_id == watcher_player_id, returning_player_id != watcher_player_id)
+	var watchers: Array[Dictionary] = [watcher.current_monster]
+	watchers.append_array(_zone_tops(watcher))
+	var ev := _live_event("on_opponent_zone_card_destroyed").for_master(watcher_id).at_zone(zone_idx)
+	return _collect(ev, watchers, [destroyed_card, zone_idx])
 
 
 
 
 func _collect_card_returned_from_discard_entries(returning_player_id: int, card: Dictionary) -> Array:
-	## Collect standby entries for on_card_returned_from_discard triggers from
-	## active cards on BOTH players. TRIGGER_FILTERS gates by turn / who returned.
+	## Standby entries for on_card_returned_from_discard on BOTH players' zone
+	## tops: "returned_by_opponent" names who returned it.
 	var entries: Array = []
 	for pid in range(2):
-		var observer := game_state.players[pid]
-		for i in range(8):
-			var zone_card := observer.get_zone_top_card(i)
-			if zone_card.is_empty():
-				continue
-			if not has_trigger(zone_card, "on_card_returned_from_discard"):
-				continue
-			if not _passes_card_returned_filter(zone_card, pid, returning_player_id):
-				continue
-			var effect := get_effect(zone_card)
-			if effect:
-				var ctx := _build_context(pid, zone_card)
-				entries.append(StandbyEntry.new(pid, zone_card, effect.on_card_returned_from_discard.bind(ctx, card)))
+		var ev := _live_event("on_card_returned_from_discard").for_master(pid).by_player(returning_player_id)
+		entries.append_array(_collect(ev, _zone_tops(game_state.players[pid]), [card]))
 	return entries
 
 

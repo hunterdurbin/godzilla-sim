@@ -9,14 +9,14 @@ condition stops holding (10.6.7). The card declares the keyword in
 TRIGGER_FILTERS on the ability's method -- `"dominate": true`,
 `"awakening": N` (or `{"own_turn": N, "opponent_turn": M}` when one method
 carries two <Awakening> abilities that differ by turn) -- and
-EffectModule.has_trigger checks it when the trigger condition occurs (ADR 0004;
+TriggerGate checks it when the trigger condition occurs (ADR 0004, ADR 0006;
 hunterdurbin/godzilla-sim-issue-tracker#76 and
 hunterdurbin/godzilla-sim-issue-tracker#81).
 
 Reads every card in scripts/cards/sets/card_set_*.gd and flags, per keyword:
   - a per-card script (scripts/effects/<set>/*.gd) calling the keyword's
     query (`is_dominate(`, `is_awakening(`) inside an automatic-ability
-    method (`func on_*`, `phase_start_applies`,
+    method (`func on_*`, `ability_applies`,
     `can_play_from_discard_on_monster_played`): a re-check of a gate the engine
     already applied.
     For <Awakening> only in the scripts of cards with an automatic
@@ -31,13 +31,12 @@ Reads every card in scripts/cards/sets/card_set_*.gd and flags, per keyword:
     automatic ability uses;
   - for <Awakening>, a script whose declared thresholds differ from the N of
     its card's automatic <Awakening N> abilities;
-  - a TRIGGER_FILTERS entry declaring a keyword on a key has_trigger is not
-    asked with for an automatic ability (an `on_*` trigger or
-    can_play_from_discard_on_monster_played). EffectModule._condition_keywords_pass reads the
-    live turn, which only the per-turn "awakening" value uses; the one module
-    that evaluates in a counter view (EffectQueries.in_counter_view) asks
-    has_trigger of continuous-ability virtuals only, so a keyword there
-    would be read in the wrong turn (hunterdurbin/godzilla-sim-issue-tracker#96).
+  - a TRIGGER_FILTERS entry declaring a keyword on a key that is not an
+    automatic ability's (an `on_*` trigger or
+    can_play_from_discard_on_monster_played): the rules put the keywords on
+    automatic abilities only, and TriggerGate reads them for automatic
+    methods only (TriggerEvent.SUPPORTED_KEYS; ADR 0006,
+    hunterdurbin/godzilla-sim-issue-tracker#96).
 Continuous abilities (modifiers, play-rank reductions, bot hooks) keep
 reading `ctx.is_dominate()` / `is_awakening(N)` in their own virtuals and are
 not flagged. Not covered: a helper called from an `on_*` method reading the
@@ -54,7 +53,7 @@ import sys
 
 from gd_ratchet import SETS_DIR, card_scripts, cards_in, line_owners, read_lines, strip_comment
 
-AUTOMATIC_FUNC_RE = re.compile(r"^(on_\w+|phase_start_applies|can_play_from_discard_on_monster_played)$")
+AUTOMATIC_FUNC_RE = re.compile(r"^(on_\w+|ability_applies|can_play_from_discard_on_monster_played)$")
 TRIGGER_TAGS = ("<Enter>", "<When Invading>", "<When invading>", "<Crush>", "<Revenge>")
 TRIGGER_WORDS_RE = re.compile(r"(At the (beginning|end) of|When|Whenever|Each time)\b")
 # "When ... would ..." is a replacement effect (10.2.1.3), not an automatic ability.
@@ -80,16 +79,16 @@ DOMINATE = Keyword("dominate", r"<Dominate>", "is_dominate", '"dominate": true')
 AWAKENING = Keyword("awakening", r"<Awakening ?(\d+)>", "is_awakening", '"awakening": N', scoped=True)
 KEYWORDS = (DOMINATE, AWAKENING)
 AWAKENING_DECLARED_RE = re.compile(r'"awakening"\s*:\s*(\{[^}]*\}|\d+)')
-# The TRIGGER_FILTERS keys EffectModule.has_trigger is asked with for an
-# automatic ability (phase_start_applies is called directly, never gated).
+# The TRIGGER_FILTERS keys TriggerGate reads for an automatic ability
+# (ability_applies is called directly, never gated).
 GATED_KEY_RE = re.compile(r"^(on_\w+|can_play_from_discard_on_monster_played)$")
 # One TRIGGER_FILTERS entry: "method": {...}, one level of nesting inside.
 FILTER_ENTRY_RE = re.compile(r'"(\w+)"\s*:\s*\{((?:[^{}]|\{[^{}]*\})*)\}')
 
 
 def misplaced_declarations(path, lines):
-    """TRIGGER_FILTERS entries declaring a condition keyword on a key that
-    has_trigger is not asked with for an automatic ability."""
+    """TRIGGER_FILTERS entries declaring a condition keyword on a key that is
+    not an automatic ability's."""
     code = [strip_comment(line) for line in lines]
     for start, line in enumerate(code):
         if not line.startswith("const TRIGGER_FILTERS"):
@@ -181,7 +180,7 @@ def self_test():
     cases = {
         (DOMINATE, "func on_phase_start(ctx, _p) -> void:\n\tif not ctx.is_dominate():\n\t\treturn"): True,
         (DOMINATE, "func on_enter(ctx) -> void:\n\tif ctx.is_dominate():\n\t\tawait ctx.mill(3)"): True,
-        (DOMINATE, "func phase_start_applies(ctx, _p) -> bool:\n\treturn ctx.is_dominate()"): True,
+        (DOMINATE, "func ability_applies(ctx, _e, _a) -> bool:\n\treturn ctx.is_dominate()"): True,
         (DOMINATE, "func get_counter_power_modifier(ctx) -> int:\n\treturn 3000 if ctx.is_dominate() else 0"): False,
         (DOMINATE, "func bot_can_fulfill_on_enter(o, p) -> bool:\n\treturn o.monster_zone >= p.monster_zone"): False,
         (DOMINATE, "func on_enter(ctx) -> void:\n\tawait ctx.mill(3)\n\nfunc get_x(ctx) -> int:\n\treturn int(ctx.is_dominate())"): False,
@@ -238,7 +237,7 @@ def self_test():
                '\t"get_counter_power_modifier": {"dominate": true},',
                '\t"can_monster_advance": {"own_turn": true},',
                '\t"can_play_from_discard_on_monster_played": {"awakening": 4},',
-               '\t"phase_start_applies": {"dominate": true},',
+               '\t"ability_applies": {"dominate": true},',
                '\t"get_threat_level_modifier": {"dominate": true},  # Dominate {threat}',
                "}",
                'const OTHER = {',
@@ -287,7 +286,7 @@ def main():
         print(v)
     if found:
         print("\nAn automatic <Dominate> / <Awakening N> ability declares TRIGGER_FILTERS"
-              ' "dominate": true / "awakening": N on its method; EffectModule.has_trigger'
+              ' "dominate": true / "awakening": N on its method; TriggerGate'
               " checks it when the ability triggers, and the script does not re-check"
               " is_dominate() / is_awakening() (12.10.1, 12.4.2, 10.6.7; ADR 0004,"
               " hunterdurbin/godzilla-sim-issue-tracker#76,"

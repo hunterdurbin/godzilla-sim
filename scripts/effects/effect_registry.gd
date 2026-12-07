@@ -8,7 +8,7 @@ extends RefCounted
 const _TriggerMap = preload("res://scripts/effects/trigger_map.gd")
 
 var _effect_cache: Dictionary = {}  # script_path -> CardEffect instance
-var _filters_cache: Dictionary = {}  # script_path -> TRIGGER_FILTERS dict (declarative trigger gating)
+var _abilities_cache: Dictionary = {}  # script_path -> {method: Array[Dictionary]} (get_abilities)
 var _hand_preview_cache: Dictionary = {}  # script_path -> bool (HAND_CP_PREVIEW const)
 var _test_triggers: Dictionary = {}  # script_path -> Array[String] (test-registered override list)
 
@@ -50,19 +50,44 @@ func has_trigger(card_data: Dictionary, method_name: String) -> bool:
 	return method_name in triggers
 
 
-func get_trigger_filter(card_data: Dictionary, method_name: String) -> Dictionary:
-	## Read the per-method filter dict an effect script declares as a class-level
-	## TRIGGER_FILTERS constant. Returns {} if the script has no filter for the method.
-	## See card_effect.gd header for the supported filter keys and semantics.
+func get_abilities(card_data: Dictionary, method_name: String) -> Array:
+	## The card's declarations for `method_name`, one Dictionary of filter keys
+	## per printed ability, in printed order (ADR 0006). Empty = the script
+	## declares none: one unfiltered ability. Only TriggerGate reads them.
 	var script_path: String = card_data.get("effect_script", "")
 	if script_path.is_empty():
-		return {}
-	if not _filters_cache.has(script_path):
+		return []
+	if not _abilities_cache.has(script_path):
 		var script: Script = load(script_path)
 		var consts: Dictionary = script.get_script_constant_map() if script else {}
-		_filters_cache[script_path] = consts.get("TRIGGER_FILTERS", {})
-	var all_filters: Dictionary = _filters_cache[script_path]
-	return all_filters.get(method_name, {})
+		_abilities_cache[script_path] = _abilities_from_filters(consts.get("TRIGGER_FILTERS", {}))
+	var by_method: Dictionary = _abilities_cache[script_path]
+	return by_method.get(method_name, [])
+
+
+static func _abilities_from_filters(filters: Dictionary) -> Dictionary:
+	## The TRIGGER_FILTERS dict ({method: {keys}}) as declaration lists: each
+	## method's dict is its one ability. The per-turn <Awakening> value
+	## ({"own_turn": N, "opponent_turn": M}, EBP03-002) is two printed
+	## abilities that differ by turn, so it becomes two entries with "own_turn"
+	## true / false (hunterdurbin/godzilla-sim-issue-tracker#112 row 11).
+	## Slice 2 of hunterdurbin/godzilla-sim-issue-tracker#112 replaces
+	## TRIGGER_FILTERS with per-method lists and drops this adapter.
+	var by_method: Dictionary = {}
+	for method: String in filters:
+		var filter: Dictionary = filters[method]
+		var awakening: Variant = filter.get("awakening")
+		if not awakening is Dictionary:
+			by_method[method] = [filter]
+			continue
+		var abilities: Array = []
+		for turn_key: String in awakening:
+			var ability := filter.duplicate()
+			ability["own_turn"] = turn_key == "own_turn"
+			ability["awakening"] = int(awakening[turn_key])
+			abilities.append(ability)
+		by_method[method] = abilities
+	return by_method
 
 
 func has_hand_cp_preview(card_data: Dictionary) -> bool:
@@ -85,7 +110,7 @@ func register_for_test(script_path: String, effect: CardEffect, triggers: Array 
 	## Test hook: register a synthetic CardEffect under a fake script path so
 	## tests can exercise trigger dispatch without effect-script files on disk.
 	## `triggers` lists the method names has_trigger() should report for it;
-	## `filters` plays the role of the script's TRIGGER_FILTERS constant.
+	## `filters` is {method: [ability, ...]}, what get_abilities returns.
 	_effect_cache[script_path] = effect
 	_test_triggers[script_path] = triggers
-	_filters_cache[script_path] = filters
+	_abilities_cache[script_path] = filters

@@ -1,0 +1,241 @@
+class_name TriggerGate
+extends RefCounted
+
+## The one answer to "does this printed ability trigger now?" for every
+## filtered CardEffect method (ADR 0006; hunterdurbin/godzilla-sim-issue-tracker#112).
+## A caller describes what happened in a TriggerEvent; the gate reads the
+## card's declarations for the event's method (EffectRegistry.get_abilities,
+## one dict per printed ability) and evaluates each declared key generically
+## from TriggerEvent.SUPPORTED_KEYS. Per ability, in this order:
+##  1. the static keys, against the event;
+##  2. the condition keywords (<Dominate> 12.10, <Awakening N> 12.4), against
+##     the master's and the opponent's monster zones — at trigger time only
+##     (10.6.7; ADR 0004);
+##  3. once per turn, against the master's activation record;
+##  4. lose abilities (ADR 0002): when an ability survived but the card has
+##     lost its abilities, note it once (automatic methods only) and match
+##     nothing — an ability its keys would have dropped changed nothing;
+##  5. the card's CardEffect.ability_applies hook.
+## Fully synchronous, and it reads no turn or phase itself: the event carries
+## them (scripts/tools/check_trigger_gate_reads.py). Walking the board stays
+## with the callers.
+
+var _game_state: GameState
+var _registry: EffectRegistry
+## null = every card has its abilities (tests).
+var _queries: EffectQueries
+## (owner_id: int, remover_card: Dictionary) — the lose-abilities note;
+## an invalid Callable notes nothing (planning queries).
+var _note_loss: Callable
+## (owner_id: int, card: Dictionary) -> EffectContext.
+var _make_ctx: Callable
+
+
+func _init(game_state: GameState, registry: EffectRegistry, queries: EffectQueries,
+		note_loss: Callable, make_ctx: Callable) -> void:
+	_game_state = game_state
+	_registry = registry
+	_queries = queries
+	_note_loss = note_loss
+	_make_ctx = make_ctx
+
+
+func matches(card: Dictionary, event: TriggerEvent) -> Array[TriggerMatch]:
+	## The printed abilities of `card` on the event's automatic method that
+	## trigger now, in declaration order, each with its own context.
+	var found: Array[TriggerMatch] = []
+	if not TriggerEvent.is_automatic(event.method):
+		push_error("TriggerGate.matches: %s is not a filtered automatic method" % event.method)
+		return found
+	var passing := _passing_abilities(card, event)
+	if passing.is_empty() or _lost_abilities(card, true):
+		return found
+	var effect := _registry.get_effect(card)
+	if effect == null:
+		return found
+	for i: int in passing:
+		var ctx := _context(card, event, i)
+		if not effect.ability_applies(ctx, event, i):
+			continue
+		var found_match := TriggerMatch.new()
+		found_match.ability = i
+		found_match.ctx = ctx
+		var ability := _ability(card, event.method, i)
+		if bool(ability.get("once_per_turn", false)):
+			found_match.once_per_turn_key = ability_key(card, event.method, i)
+		else:
+			found_match.per_step = event.method == "on_rage_changed" \
+					and str(ability.get("direction", "")) == "increase"
+		found.append(found_match)
+	return found
+
+
+func applies(card: Dictionary, event: TriggerEvent) -> bool:
+	## Whether the card's override of the event's query / protection virtual
+	## is consulted now. Never notes a lost ability.
+	if not TriggerEvent.is_query(event.method):
+		push_error("TriggerGate.applies: %s is not a filtered query virtual" % event.method)
+		return false
+	var passing := _passing_abilities(card, event)
+	if passing.is_empty() or _lost_abilities(card, false):
+		return false
+	var effect := _registry.get_effect(card)
+	return effect != null and effect.ability_applies(_context(card, event, 0), event, 0)
+
+
+static func ability_key(card: Dictionary, method: String, ability: int) -> String:
+	## Names one printed ability of one card copy: "id:method" for the first
+	## (the format saves and replays already hold), "id:method:N" after it
+	## (row 18). The once-per-turn key, and the copy key of a per-point Rage
+	## split.
+	var key := "%s:%s" % [card.get("id", ""), method]
+	return key if ability == 0 else "%s:%d" % [key, ability]
+
+
+static func validate(method: String, abilities: Array) -> PackedStringArray:
+	## What is wrong with `abilities`, the declaration list of `method` (row
+	## 10): a method the table doesn't name, an unknown key for the method, a
+	## condition keyword or once_per_turn on a query virtual (both are
+	## SUPPORTED_KEYS misses there), or more than one entry on a query
+	## virtual. Empty = valid. The registry runs it on cache from slice 2.
+	var errors := PackedStringArray()
+	if not TriggerEvent.SUPPORTED_KEYS.has(method):
+		errors.append("%s: not a filtered method" % method)
+		return errors
+	if TriggerEvent.is_query(method) and abilities.size() > 1:
+		errors.append("%s: a query virtual has one ability, not %d" % [method, abilities.size()])
+	var keys := TriggerEvent.supported_keys(method)
+	for i in abilities.size():
+		for key: String in (abilities[i] as Dictionary):
+			if not keys.has(key):
+				errors.append("%s ability %d: unknown key \"%s\"" % [method, i, key])
+	return errors
+
+
+# --- Evaluation ---
+
+
+func _passing_abilities(card: Dictionary, event: TriggerEvent) -> Array[int]:
+	## Steps 1–3: the indexes of the abilities whose static keys, condition
+	## keywords and once-per-turn record let them trigger. An automatic
+	## ability exists only where the trigger map lists the override; a query
+	## virtual is asked of any effect (a non-override returns the default).
+	var passing: Array[int] = []
+	if card.is_empty() or (TriggerEvent.is_automatic(event.method)
+			and not _registry.has_trigger(card, event.method)):
+		return passing
+	if not event.has("master_id"):
+		push_error("TriggerGate: a %s event names no master" % event.method)
+		return passing
+	var abilities := _registry.get_abilities(card, event.method)
+	if abilities.is_empty():
+		abilities = [{}]
+	for i in abilities.size():
+		var ability: Dictionary = abilities[i]
+		if _keys_pass(card, event, ability) and _keywords_pass(event, ability) \
+				and _once_per_turn_passes(card, event, ability, i):
+			passing.append(i)
+	return passing
+
+
+func _keys_pass(card: Dictionary, event: TriggerEvent, ability: Dictionary) -> bool:
+	## Step 1. A key the method can't declare, or whose event field the
+	## caller left unset, fails the ability (and is an error).
+	var supported := TriggerEvent.supported_keys(event.method)
+	for key: String in ability:
+		if not supported.has(key):
+			push_error("TriggerGate: %s declares unknown key \"%s\" on %s"
+					% [card.get("effect_script", ""), key, event.method])
+			return false
+		if not event.has(supported[key]):
+			push_error("TriggerGate: %s declares \"%s\" on %s, but the event has no %s"
+					% [card.get("effect_script", ""), key, event.method, supported[key]])
+			return false
+		if not _key_passes(key, ability[key], card, event):
+			return false
+	return true
+
+
+func _key_passes(key: String, value: Variant, card: Dictionary, event: TriggerEvent) -> bool:
+	## One static key. Keys evaluated in later steps pass here.
+	match key:
+		"phase":
+			return int(value) == event.phase
+		"own_turn":
+			return bool(value) == (event.turn_player_id == event.master_id)
+		"direction":
+			return TriggerFilters.direction_matches(str(value), event.old_value, event.new_value)
+		"played_from_hand":
+			return bool(value) == (not event.played_from_effect)
+		"caused_by_opponent":
+			return TriggerFilters.cause_matches(bool(value), event.cause_player_id, event.master_id)
+		"played_by_opponent", "returned_by_opponent":
+			return bool(value) == (event.actor_id != event.master_id)
+		"played_from_deck":
+			return bool(value) == event.played_from_deck
+		"played_trait":
+			return CardUtils.has_trait(event.subject_card, int(value))
+		"card_type", "source_card_type":
+			return TriggerFilters.card_is_type(event.subject_card, str(value))
+		"zone":
+			return _zone_number(card, event.master_id) == int(value)
+		"column":
+			return TriggerFilters.in_monster_column(_game_state.players[event.master_id].monster_zone,
+					event.zone_idx, event.method == "on_opponent_zone_card_destroyed")
+		"target_is_owner":
+			return bool(value) == (event.target_player_id == event.master_id)
+	return true
+
+
+func _keywords_pass(event: TriggerEvent, ability: Dictionary) -> bool:
+	## Step 2: the condition keywords, against the master's board.
+	var own_zone: int = _game_state.players[event.master_id].monster_zone
+	var opponent_zone: int = _game_state.players[1 - event.master_id].monster_zone
+	if bool(ability.get("dominate", false)) and not TriggerFilters.is_dominate(own_zone, opponent_zone):
+		return false
+	if ability.has("awakening") and not PlayerState.awakening_holds(own_zone, int(ability["awakening"])):
+		return false
+	return true
+
+
+func _once_per_turn_passes(card: Dictionary, event: TriggerEvent, ability: Dictionary, index: int) -> bool:
+	## Step 3: an ability that "can only activate once per turn" and already
+	## activated this turn does not trigger.
+	if not bool(ability.get("once_per_turn", false)):
+		return true
+	return not _game_state.players[event.master_id].ability_activated_in_turn(
+			ability_key(card, event.method, index), _game_state.turn_number)
+
+
+func _lost_abilities(card: Dictionary, note: bool) -> bool:
+	## Step 4: whether the card has lost its abilities; when `note`, the
+	## remover is noted (GameEvents.passive_applied lose_abilities).
+	if _queries == null:
+		return false
+	var remover := _queries.ability_remover(card)
+	if remover.is_empty():
+		return false
+	if note and _note_loss.is_valid():
+		_note_loss.call(int(remover["owner"]), remover["card"])
+	return true
+
+
+func _context(card: Dictionary, event: TriggerEvent, ability: int) -> EffectContext:
+	var ctx: EffectContext = _make_ctx.call(event.master_id, card)
+	ctx.ability = ability
+	return ctx
+
+
+func _ability(card: Dictionary, method: String, index: int) -> Dictionary:
+	var abilities := _registry.get_abilities(card, method)
+	return abilities[index] if index < abilities.size() else {}
+
+
+func _zone_number(card: Dictionary, player_id: int) -> int:
+	## The number (1–8) of the master's zone whose top card is `card`; 0 = none.
+	var card_id: String = card.get("id", "")
+	var player := _game_state.players[player_id]
+	for i in range(8):
+		if player.get_zone_top_card(i).get("id", "") == card_id:
+			return i + 1
+	return 0

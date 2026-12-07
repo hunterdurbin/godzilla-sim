@@ -33,9 +33,9 @@ const METHODS_EXEMPT_NAMES := [
 	# Resolution-time gate on on_leave_play / on_zone_changed standby entries —
 	# bound by the dispatcher only after has_trigger() passed.
 	"area_change_still_applies",
-	# Collection-time gate — direct-called by the dispatcher on effects that
-	# already passed has_trigger(on_phase_start), never has_trigger()-gated.
-	"phase_start_applies",
+	# Trigger-time gate — direct-called by TriggerGate on every ability it
+	# matches, never has_trigger()-gated.
+	"ability_applies",
 ]
 
 
