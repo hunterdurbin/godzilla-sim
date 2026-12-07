@@ -330,6 +330,34 @@ func test_move_card_cross_player_strategy_signals_see_the_carried_stacks() -> vo
 	assert_array(seen).is_equal([["p0", false], ["p1", true]])
 
 
+func test_move_card_strategy_onto_its_own_slot_changes_nothing() -> void:
+	# Re-placing into the emptied slot would evict (discard) the slot's own
+	# RAGE-marker under-stack.
+	var ctx := _make()
+	var ed: BoardEditor = ctx["ed"]
+	var state: GameState = ctx["state"]
+	_prison_with_held_stacks(ed, state)
+	var slot0 := {"pid": 0, "container": "strategy", "slot": 0}
+	assert_bool(ed.move_card(slot0, slot0)).is_true()
+	assert_str(state.players[0].strategy_zones[0].get("id", "")).is_equal("PRISON")
+	assert_str(_id_at(state.players[0].strategy_zone_stacks[0], 0)).is_equal("MARKER")
+	assert_int(state.players[0].count_cards_under_strategy("PRISON")).is_equal(3)
+	assert_array(state.players[0].discard_pile).is_empty()
+
+
+func test_move_card_cross_player_merges_with_a_stale_held_entry() -> void:
+	# ADR 0003: an entry can outlive the card's time in the strategy area.
+	# Carrying the card back must not overwrite what is already keyed to it.
+	var ctx := _make()
+	var ed: BoardEditor = ctx["ed"]
+	var state: GameState = ctx["state"]
+	_prison_with_held_stacks(ed, state)
+	state.players[1].place_stack_under_strategy("PRISON", [Cards.battle(1, 5000, "STALE")])
+	ed.move_card({"pid": 0, "container": "strategy", "slot": 0},
+		{"pid": 1, "container": "strategy", "slot": 0})
+	assert_int(state.players[1].count_cards_under_strategy("PRISON")).is_equal(4)
+
+
 func test_move_card_to_out_of_range_strategy_slot_is_refused() -> void:
 	# The engine has 2 strategy zones; slot 2 must not swallow the card.
 	var ctx := _make()
