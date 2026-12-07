@@ -289,6 +289,7 @@ static func collect(breakdowns: Dictionary, player_id: int, location: String, in
 	match location:
 		"zone":
 			out.append_array(_indexed(breakdowns, "zone_cp", player_id, index))
+			out.append_array(_indexed(breakdowns, "zone_total_cp", player_id, index))
 			out.append_array(_indexed(breakdowns, "field_rank", player_id, index))
 		"monster":
 			out.append_array(_per_player(breakdowns, "monster_cp", player_id))
@@ -297,6 +298,38 @@ static func collect(breakdowns: Dictionary, player_id: int, location: String, in
 			out.append_array(_indexed(breakdowns, "strategy_cp", player_id, index))
 		"hand":
 			out.append_array(_indexed(breakdowns, "hand", player_id, index))
+	return out
+
+
+static func zoom_entries(eh: EffectHandler, player_id: int, location: String, index: int) -> Array:
+	## The entries collect() would select for one zoomed card, built on demand
+	## from the effect handler (host/solo path; clients read the broadcast).
+	## Same views and order as build_board, so both list the same lines.
+	var q: EffectQueries = eh.queries
+	var player: PlayerState = q.game_state.players[player_id]
+	var out: Array = []
+	match location:
+		"zone":
+			if index >= 0 and index < 8:
+				var zone_cp: Array = in_cp_view(q, player_id,
+						func() -> Array: return q.get_zone_cp_breakdown(player_id))
+				out.append_array(zone_cp[index])
+				out.append_array(zone_total_cp(q, player_id)[index])
+				out.append_array(q.get_field_rank_breakdown(player_id)[index])
+		"monster":
+			var monster_mod: int = in_cp_view(q, player_id,
+					func() -> int: return q.get_monster_cp_modifier(player_id))
+			append(out, "cp", monster_mod, player.current_monster, -1, player_id, "monster")
+			out.append_array(in_threat_view(q, player_id,
+					func() -> Array: return q.get_threat_level_breakdown(player_id)))
+		"strategy":
+			var mods: Array = in_cp_view(q, player_id,
+					func() -> Array: return q.get_strategy_cp_modifiers(player_id))
+			if index >= 0 and index < mods.size() and index < player.strategy_zones.size():
+				append(out, "cp", int(mods[index]), player.strategy_zones[index], -1, player_id, "strategy")
+		"hand":
+			if index >= 0 and index < player.hand.size():
+				out = hand_entries(eh, player_id, player.hand[index])
 	return out
 
 

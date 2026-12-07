@@ -494,6 +494,30 @@ func test_build_board_packs_zone_total_cp_bonuses() -> void:
 	assert_array(board["zone_cp"][0][2]).is_empty()
 
 
+func test_zone_zoom_lists_the_total_cp_bonus_on_host_and_client() -> void:
+	# The card zoom names EBP05-022's "add 4000 to your total" on the card's
+	# zone (hunterdurbin/godzilla-sim-issue-tracker#93): the client reads it
+	# from the broadcast (collect), the host builds it (zoom_entries), and
+	# both list the same entries for every zone.
+	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")},
+		"strategy_zones": [Real.instance("EBP05-066")]}})
+	var handler := _wire(state)
+
+	var packed: Dictionary = ModifierBreakdown.build_all(handler, state, 0)
+	var client := ModifierBreakdown.collect(packed, 0, "zone", 2)
+	assert_int(client.size()).is_equal(1)
+	_assert_entry(client[0], "cp_total", 4000, "EBP05-022", 2, 0, "z2")
+	for pid in 2:
+		for i in 8:
+			assert_array(ModifierBreakdown.zoom_entries(handler, pid, "zone", i)) \
+				.override_failure_message("p%d zone %d: host != client" % [pid, i]) \
+				.is_equal(ModifierBreakdown.collect(packed, pid, "zone", i))
+		for loc: String in ["monster", "strategy"]:
+			assert_array(ModifierBreakdown.zoom_entries(handler, pid, loc, 0)) \
+				.override_failure_message("p%d %s: host != client" % [pid, loc]) \
+				.is_equal(ModifierBreakdown.collect(packed, pid, loc, 0))
+
+
 func test_build_all_with_a_shared_board_matches_a_fresh_pass() -> void:
 	# A broadcast builds the viewer-independent board once and shares it.
 	var state := States.make_state({
