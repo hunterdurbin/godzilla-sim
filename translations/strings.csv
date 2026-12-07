@@ -765,6 +765,7 @@ STR_LOG_STRATEGY_DISCARDED_FMT,[b]{PLAYER}[/b] sent {CARD} from the strategy zon
 STR_LOG_STRATEGY_PLACED_UNDER_FMT,[b]{PLAYER}[/b] placed {CARD} from the strategy zone under the card in Zone {ZONE},[b]{PLAYER}[/b]: 戦略置き場の{CARD}をエリア{ZONE}のカードの下に置く
 STR_LOG_ILLEGAL_CARD_FMT,{CARD} in {ZONE} was an illegal card and went to the discard pile,{ZONE}の{CARD}は不正なカードとして捨て札に置かれた
 STR_LOG_CARD_OVERLOADED_FMT,{CARD} in {ZONE} was overloaded,{ZONE}の{CARD}はオーバーロードで捨て札に置かれた
+STR_LOG_DESTROY_REPLACED_FMT,{CARD} in {ZONE} went to the bottom of the deck instead of being destroyed,{ZONE}の{CARD}は破壊される代わりにデッキの下に置かれた
 STR_LOG_BURST_DISCARDED_FMT,[b]{PLAYER}[/b]: the Burst card {CARD} went to the discard pile,[b]{PLAYER}[/b]: 強襲カード{CARD}を捨て札に置く
 STR_LOG_CP_INCREASED_FMT,{CARD} in {ZONE}: counter power +{AMOUNT} this turn,{ZONE}の{CARD}: このターン撃退力+{AMOUNT}
 STR_LOG_EFFECT_SHUFFLE_CARDS_FMT,[b]{PLAYER}[/b] returned {CARDS} to the deck and shuffled it{SOURCE},[b]{PLAYER}[/b]: {CARDS}をデッキに戻してシャッフル{SOURCE}

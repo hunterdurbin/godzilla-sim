@@ -100,7 +100,7 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	"monster_deck_played": Kind.MOVE,
 	"zone_card_moved": Kind.MOVE,
 	"placed_under_zone": Kind.MOVE,
-	"strategy_discarded": Kind.MOVE,
+	"strategy_left": Kind.MOVE,
 	"crawling_calamity_teleported": Kind.MOVE, # render-only: older replays
 	# Draws and searches.
 	"cards_drawn": Kind.DRAW_SEARCH,
@@ -117,6 +117,7 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	# Rule actions and engine notes.
 	"battle_card_crushed": Kind.RULE_ACTION,
 	"battle_card_overloaded": Kind.RULE_ACTION,
+	"destroy_replaced": Kind.MOVE,
 	"burst_discarded": Kind.RULE_ACTION,
 	"illegal_card_discarded": Kind.RULE_ACTION,
 	"end_phase_draw_blocked": Kind.RULE_ACTION,
@@ -427,17 +428,23 @@ static func placed_under_zone(player_id: int, card_id: String, zone_index: int) 
 	return {"type": "placed_under_zone", "player_id": player_id, "card_id": card_id, "zone_index": zone_index}
 
 
-static func strategy_discarded(player_id: int, card_id: String, under_zone: int = -1) -> Dictionary:
+static func strategy_left(player_id: int, card_id: String, under_zone: int = -1) -> Dictionary:
 	## A strategy card left its strategy zone: to the discard pile (the start
 	## phase's 7.2.3, a <Base> destroyed on invasion, an effect), or — a
 	## discard interceptor (EBP02-012) — under the card in `under_zone`.
-	return {"type": "strategy_discarded", "player_id": player_id, "card_id": card_id, "under_zone": under_zone}
+	return {"type": "strategy_left", "player_id": player_id, "card_id": card_id, "under_zone": under_zone}
 
 
 static func battle_card_overloaded(card_id: String, player_id: int, zone_index: int) -> Dictionary:
 	## Rule 11.5: a card played into an occupied zone sent the stack there to
 	## the discard pile (its top card is <Destroy>).
 	return {"type": "battle_card_overloaded", "card_id": card_id, "player_id": player_id, "zone_index": zone_index}
+
+
+static func destroy_replaced(card_id: String, player_id: int, zone_index: int) -> Dictionary:
+	## A <Destroy> replacement (on_would_be_destroyed, 10.2.1.3) sent the
+	## card to the deck bottom instead: it was not destroyed.
+	return {"type": "destroy_replaced", "card_id": card_id, "player_id": player_id, "zone_index": zone_index}
 
 
 static func burst_discarded(player_id: int, card_id: String) -> Dictionary:
@@ -962,6 +969,10 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_CARD_OVERLOADED_FMT") \
 				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"destroy_replaced":
+			return TranslationServer.translate("STR_LOG_DESTROY_REPLACED_FMT") \
+				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"burst_discarded":
 			return TranslationServer.translate("STR_LOG_BURST_DISCARDED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
@@ -999,7 +1010,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
 				.replace("{ZONE}", str(int(token.get("zone_index", 0)) + 1))
-		"strategy_discarded":
+		"strategy_left":
 			var under_zone := int(token.get("under_zone", -1))
 			var strategy_key := "STR_LOG_STRATEGY_PLACED_UNDER_FMT" if under_zone >= 0 \
 					else "STR_LOG_STRATEGY_DISCARDED_FMT"

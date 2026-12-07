@@ -32,7 +32,8 @@ enum Destination { DISCARD, HAND, DECK_TOP, DECK_BOTTOM }
 func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionary:
 	## The top card of `player_id`'s zone `zone_idx` leaves it for
 	## `destination`, taking the cards under it out too (to the discard pile).
-	## Never prompts; fires on_leave_play, which only enters standby
+	## Logs the cards under it when the top card does not go to the discard
+	## pile with them. Never prompts; fires on_leave_play, which only enters standby
 	## (CheckTiming.submit).
 	## Returns the card that left, or {} (nothing happens) for an empty zone.
 	var player := game_state.players[player_id]
@@ -49,6 +50,11 @@ func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionar
 	else:
 		_send_top_card(player, top_card, destination)
 		CardMover.banish_or_discard(player, stack.slice(1))
+		if stack.size() > 1:
+			# The cards under it go to the discard pile (5.12.1.1): named,
+			# from a public area. The top card's line is its caller's.
+			h.log_message.emit(GameLog.effect_discarded_cards(check_timing.active_player_id,
+					check_timing.active_card.get("id", ""), player_id, CardMover.stack_cards(stack.slice(1)), false))
 	dispatcher.trigger_leave_play(player_id, top_card, zone_idx)
 	return top_card
 

@@ -1013,7 +1013,8 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 	## "Place a card from your strategy zone under <battle card>": move the
 	## strategy card to the bottom of zone_idx's stack. This is a move, not a
 	## discard, so strategy-discarded triggers and the discard interceptor do
-	## not apply; the card's own on_strategy_area_left enters standby. Cards
+	## not apply; the card's own on_strategy_area_left enters standby. Logged
+	## (GameLog.strategy_left, under the zone). Cards
 	## that were stacked under the strategy (RAGE markers) are dropped, as
 	## discard_strategy_from_zone does. Returns false (nothing
 	## moves) when the strategy zone or the target zone is empty.
@@ -1024,7 +1025,7 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 		return false
 	player.clear_strategy_zone(strat_idx)
 	player.add_card_under_zone(zone_idx, card)
-	h.log_message.emit(GameLog.strategy_discarded(player.player_id, card.get("id", ""), zone_idx))
+	h.log_message.emit(GameLog.strategy_left(player.player_id, card.get("id", ""), zone_idx))
 	dispatcher.trigger_strategy_area_left(player.player_id, card)
 	# ADR 0005: write, report, then crush (11.1.2.1).
 	check_timing.crush_now(player.player_id)
@@ -1184,10 +1185,18 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 				tr("STR_EFF_PLAY_ZONES_FMT") % top.get("name", "card"), false, enter_at)
 		if zone_idx < 0:
 			banish_or_discard(player, stack)
+			_log_effect_discard(pid, stack_cards(stack), false)
 			continue
 		used_zones.append(zone_idx)
 		played += 1
 	return played
+
+
+static func stack_cards(stack: Array) -> Array[Dictionary]:
+	## A zone stack as a typed card array (for the log constructors).
+	var cards: Array[Dictionary] = []
+	cards.assign(stack)
+	return cards
 
 
 func get_cards_under_strategy_top(player: PlayerState, strat_idx: int) -> Array:

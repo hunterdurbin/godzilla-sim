@@ -413,6 +413,7 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## on_zone_changed, not on_leave_play. The cards that were under it go to
 	## the discard pile (tokens banished) — not destroyed (5.12.1.1). Never
 	## prompts.
+	## Signals: one log_message (zone_card_moved, `under`).
 	## Returns false (nothing moves) for the same zone, a zone outside 0-7,
 	## when either zone is empty, or for a card that cannot be moved
 	## (EffectQueries.can_zone_card_move, EBP05-044; GameEvents.passive_applied

@@ -49,7 +49,9 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	## submits its leave-play for every cause.
 	## Signals: GameEvents.battle_card_crushed and its log line for a CRUSH
 	## that is not replaced, the overload line for an OVERLOAD; GameEvents.passive_applied for the protecting card
-	## (destroy_protection) or the replaced one (destroy_replacement). EFFECT also logs the destroy and emits
+	## (destroy_protection) or the replaced one (destroy_replacement). A
+	## replaced card logs GameLog.destroy_replaced (any cause); an EFFECT
+	## destroy otherwise logs the destroy. EFFECT emits
 	## EffectHandler.card_destroyed, replaced or not.
 	## Synchronous and never prompts: nothing resolves here — the abilities
 	## it triggers enter standby (CheckTiming) for the next check timing.
@@ -79,8 +81,11 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 			h.log_message.emit(GameLog.battle_card_overloaded(top_card.get("id", ""), target.player_id, zone_idx))
 	# Crush and Overload have their own lines (above), written before the
 	# play's line: the stack goes before the new card lands.
-	if cause == Cause.EFFECT:
+	if out.replaced:
+		h.log_message.emit(GameLog.destroy_replaced(top_card.get("id", ""), target.player_id, zone_idx))
+	elif cause == Cause.EFFECT:
 		_log_destroy(target.player_id, zone_idx, top_card)
+	if cause == Cause.EFFECT:
 		h.card_destroyed.emit(target.player_id, zone_idx)
 	if out.replaced:
 		return out
@@ -492,7 +497,7 @@ func destroy_strategy_zone(player: PlayerState, zone_index: int) -> Dictionary:
 func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protection: bool = false) -> Dictionary:
 	## Remove a strategy card from a strategy zone, applying replacement effects (10.2.1.3).
 	## If an interceptor is active, stacks the card under it instead of discarding.
-	## Logs where it went (GameLog.strategy_discarded).
+	## Logs where it went (GameLog.strategy_left).
 	## The strategy_discarded abilities (not when intercepted) and the card's
 	## own on_strategy_area_left enter standby.
 	## When bypass_protection is true, skips the destruction-protection check —
@@ -528,7 +533,7 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 		player.add_card_under_zone(intercept_zone, card)
 	else:
 		CardMover.banish_or_discard(player, [card])
-	h.log_message.emit(GameLog.strategy_discarded(player_id, card.get("id", ""),
+	h.log_message.emit(GameLog.strategy_left(player_id, card.get("id", ""),
 			intercept_zone if intercepted else -1))
 
 	# Replacement means it wasn't truly discarded — skip discard triggers;

@@ -163,7 +163,7 @@ func test_the_start_phase_strategy_discard_is_logged() -> void:
 	var action_handler: ActionHandler = _session(state)["action_handler"]
 	state.players[0].strategy_zone_turn_placed[0] = 1
 	await action_handler.execute_start_phase_discard(state)
-	assert_array(_of("strategy_discarded")).contains_exactly([GameLog.strategy_discarded(0, "S1")])
+	assert_array(_of("strategy_left")).contains_exactly([GameLog.strategy_left(0, "S1")])
 
 
 func test_a_strategy_moved_under_a_zone_card_is_logged() -> void:
@@ -171,7 +171,7 @@ func test_a_strategy_moved_under_a_zone_card_is_logged() -> void:
 			"zone_cards": {3: Cards.battle(1, 5000, "B")}}})
 	var handler: EffectHandler = _session(state)["effect_handler"]
 	handler.mover.move_strategy_card_under_zone(state.players[0], 0, 3)
-	assert_array(_of("strategy_discarded")).contains_exactly([GameLog.strategy_discarded(0, "S1", 3)])
+	assert_array(_of("strategy_left")).contains_exactly([GameLog.strategy_left(0, "S1", 3)])
 
 
 # --- Zone cards --------------------------------------------------------------
@@ -336,3 +336,33 @@ func test_a_doubled_counter_power_is_logged_per_card() -> void:
 	var handler: EffectHandler = _session(state)["effect_handler"]
 	handler.value_change.double_counter_power_for_turn(0, [3, 4] as Array[int], {"id": "SRC"}, 0)
 	assert_array(_of("counter_power_increased")).contains_exactly([GameLog.counter_power_increased(0, "B", 3, 4000)])
+
+
+## "<Destroy> replacement: to the deck bottom instead."
+class ReplaceDestroy:
+	extends CardEffect
+
+	func on_would_be_destroyed(_ctx: EffectContext) -> bool:
+		return true
+
+
+func test_a_replaced_destroy_says_so_and_is_not_a_destroy() -> void:
+	var card := _with_script(Cards.battle(1, 5000, "R"), "test://log_coverage_replace")
+	var state := States.make_state({"p1": {"zone_cards": {2: card}}})
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	handler.registry.register_for_test("test://log_coverage_replace", ReplaceDestroy.new(), ["on_would_be_destroyed"])
+	await handler.check_timing.run_effect(0, {"id": "SRC"}, func() -> void:
+		await handler.destroy_zones(state.players[1], [2] as Array[int]))
+	assert_array(_of("destroy_replaced")).contains_exactly([GameLog.destroy_replaced("R", 1, 2)])
+	assert_int(_of("effect_destroyed_card").size()).is_equal(0)
+
+
+func test_the_cards_under_a_card_sent_to_the_deck_are_named_as_discarded() -> void:
+	var top := Cards.battle(1, 5000, "TOP")
+	var state := States.make_state({"p0": {"zone_cards": {3: Cards.battle(1, 5000, "UNDER")}}})
+	state.players[0].push_zone_card(3, top)
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	handler.mover.move_zone_card_to_deck_bottom(state.players[0], top)
+	var discarded := _of("effect_discarded_cards")
+	assert_int(discarded.size()).is_equal(1)
+	assert_array(discarded[0]["card_ids"]).contains_exactly(["UNDER"])

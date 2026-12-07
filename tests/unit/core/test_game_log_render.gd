@@ -154,12 +154,12 @@ func test_every_new_line_renders_in_english_and_japanese() -> void:
 		GameLog.rage_reduced(0, 2, 1), GameLog.monster_moved(0, 3, 4), GameLog.monster_moved(0, 8, 9),
 		GameLog.monster_deck_played(0, "M"), GameLog.zone_card_moved(0, "A", 1, 2),
 		GameLog.zone_card_moved(0, "A", 1, 2, true), GameLog.placed_under_zone(0, "A", 2),
-		GameLog.strategy_discarded(0, "S"), GameLog.strategy_discarded(0, "S", 3),
+		GameLog.strategy_left(0, "S"), GameLog.strategy_left(0, "S", 3),
 		GameLog.illegal_card_discarded(0, "S", 3), GameLog.turn_end(4, 1),
 		GameLog.effect_shuffled_cards_into_deck(0, "SRC", [{"id": "A"}] as Array[Dictionary]),
 		GameLog.invaded(0, "TOP", false, true), GameLog.battle_card_crushed("B", 1, 2),
 		GameLog.battle_card_overloaded("B", 1, 2), GameLog.burst_discarded(0, "M"),
-		GameLog.counter_power_increased(0, "B", 2, 4000),
+		GameLog.counter_power_increased(0, "B", 2, 4000), GameLog.destroy_replaced("B", 1, 2),
 	]
 	var saved := TranslationServer.get_locale()
 	for locale: String in ["en", "ja"]:

@@ -353,7 +353,7 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 			continue
 		if player.strategy_zones[i].get("card_type") != CardEnums.CardType.STRATEGY:
 			var illegal := player.clear_strategy_zone(i)
-			h.log_message.emit(GameLog.strategy_discarded(player.player_id, illegal.get("id", "")))
+			h.log_message.emit(GameLog.strategy_left(player.player_id, illegal.get("id", "")))
 			CardMover.banish_or_discard(player, [illegal])
 			changed = true
 

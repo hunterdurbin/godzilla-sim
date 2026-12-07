@@ -254,7 +254,7 @@ func _start_next_game() -> void:
 		bus.connect(sig_name, _count_event.bind(sig_name).unbind(sig["args"].size()))
 	_seed_log_types()
 	# Both log sources: the engine's (effects, plays) and the turn flow's
-	# (turn_start, player_pass, start_phase_draw, game_over).
+	# (turn_start, phase_start, player_pass, turn_end, game_over).
 	_current_turn_manager.action_handler.effect_handler.log_message.connect(_on_log_message)
 	_current_turn_manager.log_message.connect(_on_log_message)
 
