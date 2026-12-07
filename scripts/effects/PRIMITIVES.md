@@ -1,10 +1,11 @@
-# scripts/effects/ — EffectHandler primitives by card text
+# scripts/effects/ — primitives by card text
 
-The EffectHandler primitive a card script calls for each card-text intent.
+The primitive a card script uses for each card-text intent: an EffectHandler
+method, or where a row says so a CardEffect virtual or a TRIGGER_FILTERS key.
 The rules a card script follows are in [README.md](README.md) § Per-card
 scripts. A new primitive gets a row here (`CODING_STANDARDS.md`).
 
-Primitives for the common intents (all on EffectHandler):
+Primitives for the common intents:
 
 | Card text | Primitive |
 |---|---|

@@ -40,7 +40,8 @@ picks etc.) — re-map to the canonical dict by id, don't trust field types.
    card from a set newer than the file's `fetched` date → refresh it first
    (`comprehensive_rules/README.md`).
 4. Write its effect script under `scripts/effects/<set>/` (see
-   `scripts/effects/README.md`) and set `effect_script` in the template.
+   `scripts/effects/README.md`; the primitive for each card-text intent:
+   `scripts/effects/PRIMITIVES.md`) and set `effect_script` in the template.
 5. Check format legality in `game_mode_validator.gd` `MODES` pools. A newly
    spoiled set is playable in `unrestricted` automatically (no `card_pool` =
    every card); add its prefix to a Rumble format's `include_sets` (and
