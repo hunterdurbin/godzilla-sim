@@ -704,8 +704,8 @@ func get_bot_tags() -> Array[String]:
 	##   "evolution"            — this card has Evolution and can be evolved into a stronger form
 	##   "column_dependent_battle" — effect is stronger in the same column as opponent's battle card
 	##   "column_dependent_monster" — effect depends on opponent's monster being in the same column
-	##   "column_dependent_monster_self" — effect depends on own monster being in the same column as opponent's battle card(s)
-	##   "column_avoid_battle_cards" — effect is harmful when opponent's battle cards are in the same column
+	##   "column_dependent_monster_self" — (monster or strategy card) effect reaches the opponent's battle cards in
+	##                        own monster's column; the scorer counts destroy targets there
 	##   "avoid_own_adjacent" — effect is harmful to own adjacent battle cards (place away from own cards)
 	##   "retreats_opponent" — retreats/moves opponent's monster backward
 	##   "plays_other_cards" — plays/creates additional cards (tokens, from hand, etc.) onto the field
@@ -787,6 +787,15 @@ func bot_prefers_zone(_owner: PlayerState, _opponent: PlayerState, _zone_idx: in
 	## which strategy rank it locks. The zone picker places it there (after a
 	## counter-power bonus zone; the proactive zone-8 blocker still wins).
 	return false
+
+
+func get_bot_battle_play_destroys(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler = null) -> int:
+	## On an own in-play card: how many of the opponent's battle cards its
+	## ability would destroy if its owner played a battle card in own zone
+	## `_zone_idx` now (e.g. EBP02-073 Bloody Chainsaw: those in that zone's
+	## column). Non-zero anywhere → the zone picker places any battle card
+	## where it is largest.
+	return 0
 
 
 func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String], _prompt: String) -> int:

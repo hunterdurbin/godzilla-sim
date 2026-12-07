@@ -87,12 +87,18 @@ NOISE='default_theme\.tres:[0-9]+ - Parse Error: \[ext_resource\] referenced non
 if grep -E "SCRIPT ERROR|Parse Error" "$PLAIN" | grep -qvE "$NOISE"; then
 	STATUS=1
 fi
-for font in $(grep -E "$NOISE" "$PLAIN" | sed -n 's|.*at: res://\(.*\)\.$|\1|p' | sort -u); do
-	if ! ls ".godot/imported/$(basename "$font")"-*.fontdata > /dev/null 2>&1; then
+# A noise line whose font path can't be read (a reworded message) fails too:
+# otherwise it would pass with its font never checked.
+while IFS= read -r line; do
+	font="$(printf '%s\n' "$line" | sed -n 's|.*at: res://\(.*\)\.$|\1|p')"
+	if [ -z "$font" ]; then
+		echo "import.sh: no font path in: $line"
+		STATUS=1
+	elif ! ls ".godot/imported/$(basename "$font")"-*.fontdata > /dev/null 2>&1; then
 		echo "import.sh: $font was not imported"
 		STATUS=1
 	fi
-done
+done < <(grep -E "$NOISE" "$PLAIN" | sort -u)
 if [ "$STATUS" = 0 ]; then
 	echo "IMPORT OK (${ELAPSED}s)"
 else
