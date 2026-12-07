@@ -41,9 +41,9 @@ class RageResetProbe:
 		return 0
 
 
-## {state, gate, card, probe, notes} for one method's abilities, on a fresh
-## state: player 0's turn, MAIN, both monsters in zone 1, the probe card in
-## player 0's zone 8. `notes` collects note_loss calls.
+## {state, gate, card, probe, notes, registry} for one method's abilities,
+## on a fresh state: player 0's turn, MAIN, both monsters in zone 1, the
+## probe card in player 0's zone 8. `notes` collects note_loss calls.
 func _fixture(method: String, abilities: Array, queries: EffectQueries = null,
 		state: GameState = null) -> Dictionary:
 	var card := Cards.battle(1, 1000, "PROBE")
@@ -62,7 +62,8 @@ func _fixture(method: String, abilities: Array, queries: EffectQueries = null,
 	var make_ctx := func(owner_id: int, card_data: Dictionary) -> EffectContext:
 		return EffectContext.create(state, owner_id, card_data, null)
 	var gate := TriggerGate.new(state, registry, queries, note_loss, make_ctx)
-	return {"state": state, "gate": gate, "card": card, "probe": probe, "notes": notes}
+	return {"state": state, "gate": gate, "card": card, "probe": probe, "notes": notes,
+			"registry": registry}
 
 
 ## Player 0's event for `method` on its own MAIN phase, every field set to a
@@ -495,6 +496,24 @@ func test_a_master_outside_the_players_matches_nothing() -> void:
 	var f := _fixture("on_phase_start", [{"dominate": true}])
 	var gate: TriggerGate = f["gate"]
 	assert_array(gate.matches(f["card"], _event("on_phase_start").for_master(2))).is_empty()
+
+
+func test_a_dict_shaped_declaration_fails_closed() -> void:
+	# `const ON_PHASE_START_ABILITIES := {"own_turn": false}` (a dict, not a
+	# list) must not run as one unfiltered ability.
+	var f := _fixture("on_phase_start", [])
+	var registry: EffectRegistry = f["registry"]
+	registry.register_for_test(PATH, f["probe"], ["on_phase_start"], {"on_phase_start": {"own_turn": false}})
+	assert_array(registry.get_abilities(f["card"], "on_phase_start")).is_empty()
+	assert_bool(_triggers(f, _event("on_phase_start"))).is_false()
+
+
+func test_a_non_dict_entry_never_reaches_the_gate() -> void:
+	var f := _fixture("on_phase_start", [])
+	var registry: EffectRegistry = f["registry"]
+	registry.register_for_test(PATH, f["probe"], ["on_phase_start"], {"on_phase_start": [{}, "own_turn"]})
+	assert_array(registry.get_abilities(f["card"], "on_phase_start")).is_empty()
+	assert_bool(_triggers(f, _event("on_phase_start"))).is_false()
 
 
 # --- validate: the registry runs it when it caches a script ---

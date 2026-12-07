@@ -94,7 +94,8 @@ func test_ability_declarations_validate() -> void:
 	## (as the registry checks on cache): among others, a declaration for a
 	## method the script doesn't override (per the trigger map) is dead
 	## config — the gate never reads it.
-	for path in _effect_script_paths():
+	# Every set dir, not only SETS (the crash sweep's list).
+	for path in _all_effect_script_paths():
 		var errors := EffectRegistry.validate_declarations(path, EffectRegistry.declared_abilities(load(path)))
 		assert_array(errors) \
 			.override_failure_message("%s: %s. %s" % [path, errors, REGENERATE_HINT]) \
@@ -419,6 +420,17 @@ func _find_zone_of(player: PlayerState, card: Dictionary) -> int:
 
 
 # --- Helpers for consistency checks ---
+
+
+func _all_effect_script_paths() -> Array[String]:
+	## Every per-card script, in every set dir under scripts/effects/.
+	var paths: Array[String] = []
+	var root := "res://scripts/effects"
+	for set_dir in DirAccess.get_directories_at(root):
+		for file in DirAccess.get_files_at(root.path_join(set_dir)):
+			if file.ends_with(".gd"):
+				paths.append(root.path_join(set_dir).path_join(file))
+	return paths
 
 
 func _effect_script_paths() -> Array[String]:

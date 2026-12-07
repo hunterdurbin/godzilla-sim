@@ -57,19 +57,32 @@ func get_abilities(card_data: Dictionary, method_name: String) -> Array:
 	## per printed ability, in printed order (ADR 0006): the script's
 	## `<METHOD>_ABILITIES` const. No const = [{}], one unfiltered ability.
 	## Only TriggerGate reads them. Caching a script validates its
-	## declarations (TriggerGate.validate) and push_errors what is wrong.
+	## declarations (TriggerGate.validate) and push_errors what is wrong; a
+	## method whose declaration fails gets [] — it fails closed, matching
+	## nothing, never running unfiltered.
 	var script_path: String = card_data.get("effect_script", "")
 	if script_path.is_empty():
 		return [{}]
 	if not _abilities_cache.has(script_path):
 		var script: Script = load(script_path)
 		var declarations := declared_abilities(script) if script else {}
-		for error: String in validate_declarations(script_path, declarations):
-			push_error("EffectRegistry: %s: %s" % [script_path, error])
-		_abilities_cache[script_path] = declarations
+		_abilities_cache[script_path] = _validated(script_path, declarations,
+				_TriggerMap.TRIGGERS.get(script_path, []))
 	var by_method: Dictionary = _abilities_cache[script_path]
-	var abilities: Variant = by_method.get(method_name, [{}])
-	return abilities if abilities is Array and not (abilities as Array).is_empty() else [{}]
+	return by_method.get(method_name, [{}])
+
+
+static func _validated(script_path: String, declarations: Dictionary, overrides: Array) -> Dictionary:
+	## The cacheable form of `declarations`: each method's list as declared
+	## when TriggerGate.validate passes it, else [] (fail closed: no
+	## ability matches, and a malformed entry never reaches the gate).
+	var by_method: Dictionary = {}
+	for method: String in declarations:
+		var errors := TriggerGate.validate({method: declarations[method]}, overrides)
+		for error: String in errors:
+			push_error("EffectRegistry: %s: %s" % [script_path, error])
+		by_method[method] = declarations[method] if errors.is_empty() else []
+	return by_method
 
 
 static func declared_abilities(script: Script) -> Dictionary:
@@ -112,7 +125,8 @@ func register_for_test(script_path: String, effect: CardEffect, triggers: Array 
 	## Test hook: register a synthetic CardEffect under a fake script path so
 	## tests can exercise trigger dispatch without effect-script files on disk.
 	## `triggers` lists the method names has_trigger() should report for it;
-	## `filters` is {method: [ability, ...]}, what get_abilities returns.
+	## `filters` is {method: [ability, ...]}, validated against `triggers`
+	## like a script's declarations (an invalid one fails closed).
 	_effect_cache[script_path] = effect
 	_test_triggers[script_path] = triggers
-	_abilities_cache[script_path] = filters
+	_abilities_cache[script_path] = _validated(script_path, filters, triggers)

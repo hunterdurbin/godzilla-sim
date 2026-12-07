@@ -18,7 +18,9 @@ parts:
    doesn't override, keywords or once_per_turn on a query virtual, more
    than one entry on a query virtual, a non-int "awakening", a value outside
    TriggerEvent.KEY_VALUES). Any error, or a SCRIPT ERROR, fails.
-   Without one, part 3 is skipped (CI passes the binary).
+   Without one, part 3 is skipped: CI's mechanical-checks job has no
+   Godot and runs parts 1-2; its Unit Tests job runs the whole check with
+   the binary (tests.yml).
 
 No allow-list. Built-in self-test for parts 1 and 2.
 

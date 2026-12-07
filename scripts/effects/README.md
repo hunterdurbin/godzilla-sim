@@ -72,7 +72,8 @@ virtual has exactly one entry. Keys per method: `TriggerEvent.SUPPORTED_KEYS`
 declarations when it caches it (`TriggerGate.validate`: unknown key, a
 method the script doesn't override, a condition keyword or `once_per_turn`
 on a query virtual, more than one entry on a query virtual, a non-int
-`awakening`, a value outside `TriggerEvent.KEY_VALUES`), and
+`awakening`, a value outside `TriggerEvent.KEY_VALUES`); a method whose
+declaration fails matches nothing (fail closed, never unfiltered), and
 `scripts/tools/check_ability_declarations.py` runs the same validation and
 the placement rule over every script.
 `<Dominate>` is active while your monster is in the same zone as, or ahead
