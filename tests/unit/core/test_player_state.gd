@@ -41,6 +41,22 @@ func test_zone_has_battle_card_reads_the_top_card_only() -> void:
 	assert_array(player.get_battle_card_zone_indices()).contains_exactly([0, 3])
 
 
+func test_battle_card_matching_helpers_skip_a_non_battle_top_card() -> void:
+	# The *_battle_card* scans read the top card only, and only a battle card
+	# (Q163). A lone strategy card on top (11.4.1) is still "a card in your
+	# zones" for has_card_in_zones_matching.
+	var player := PlayerState.new(0)
+	player.push_zone_card(0, Cards.battle(1))
+	player.push_zone_card(1, Cards.strategy(1))
+	var match_all := func(_card: Dictionary) -> bool: return true
+	var is_str := func(card: Dictionary) -> bool: return CardUtils.is_strategy(card)
+	assert_array(player.get_battle_card_zone_indices_matching(match_all)).contains_exactly([0])
+	assert_int(player.get_battle_cards_matching(match_all).size()).is_equal(1)
+	assert_int(player.count_battle_cards_matching(match_all)).is_equal(1)
+	assert_bool(player.has_battle_card_matching(is_str)).is_false()
+	assert_bool(player.has_card_in_zones_matching(is_str)).is_true()
+
+
 func test_zone_stack_push_and_top() -> void:
 	var player := PlayerState.new(0)
 	var bottom := Cards.battle(1, 5000, "BOTTOM")
