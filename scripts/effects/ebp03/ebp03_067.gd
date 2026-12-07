@@ -28,7 +28,10 @@ func get_bot_tags() -> Array[String]:
 func discard_from_hand_condition(ctx: EffectContext) -> bool:
 	# <Your Turn> + 2-color check, evaluated once at discard time (e.g. as
 	# invasion cost); not re-checked after invasion movement/crush.
-	return ctx.is_own_turn() and _count_zone_colors(ctx) >= 2
+	if not ctx.is_own_turn():
+		return false
+	var battle_cards := ctx.owner.get_battle_cards_matching(CardUtils.is_battle)
+	return CardUtils.count_distinct_colors(battle_cards) >= 2
 
 
 func on_discard_from_hand(ctx: EffectContext) -> void:
@@ -36,15 +39,8 @@ func on_discard_from_hand(ctx: EffectContext) -> void:
 	await ctx.effect_handler.play_from_discard(ctx.owner.player_id, ctx.card_data)
 
 	# Destroy up to 1 of opponent's lowest ranked battle cards
-	var lowest_rank: int = 99
-	for i in range(8):
-		var zone_card := ctx.opponent.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			var rank: int = ctx.field_rank(zone_card, ctx.opponent.player_id)
-			if rank < lowest_rank:
-				lowest_rank = rank
-
-	if lowest_rank < 99:
+	var lowest_rank: int = ctx.effect_handler.get_lowest_field_rank(ctx.opponent.player_id)
+	if lowest_rank >= 0:
 		await ctx.effect_handler.destroy_zone_target(
 			ctx.owner.player_id, ctx.opponent,
 			func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) == lowest_rank,
@@ -64,14 +60,3 @@ func get_variable_counter_power(ctx: EffectContext) -> int:
 				if c not in colors:
 					colors.append(c)
 	return 3000 * colors.size()
-
-
-func _count_zone_colors(ctx: EffectContext) -> int:
-	var colors: Array[int] = []
-	for i in range(8):
-		var zone_card := ctx.owner.get_zone_top_card(i)
-		if not zone_card.is_empty() and CardUtils.is_battle(zone_card):
-			for c: int in zone_card.get("colors", []):
-				if c not in colors:
-					colors.append(c)
-	return colors.size()

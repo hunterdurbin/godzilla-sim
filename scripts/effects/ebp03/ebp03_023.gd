@@ -26,15 +26,8 @@ func on_enter(ctx: EffectContext) -> void:
 
 
 func on_counter_success(ctx: EffectContext) -> void:
-	if not _has_base_in_play(ctx):
+	if not ctx.owner.has_strategy_in_play_matching(CardUtils.is_base):
 		return
 	# Retreat opponent's monster to zone 1
 	if ctx.opponent.monster_zone > 1:
 		ctx.effect_handler.retreat_monster_to_zone(ctx.opponent.player_id, 1)
-
-
-func _has_base_in_play(ctx: EffectContext) -> bool:
-	for sz_card in ctx.owner.strategy_zones:
-		if not sz_card.is_empty() and sz_card.get("is_base", false):
-			return true
-	return false

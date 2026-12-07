@@ -435,7 +435,7 @@ func _decide_main_action(valid_actions: Array) -> Array:
 			Playstyle.BALANCED:
 				try_invade = config.balanced_can_invade \
 						and player.monster_zone >= 4 \
-						and not _has_base_strategy_in_play(player)
+						and not player.has_strategy_in_play_matching(CardUtils.is_base)
 		# Off schedule, only the invading monster's own payoff makes it invade
 		# (BALANCED only while its config lets it invade at all).
 		var payoff_only := not try_invade and config.invade_for_payoff \
@@ -754,13 +754,6 @@ func _shuffled(arr: Array) -> Array:
 	var copy := arr.duplicate()
 	copy.shuffle()
 	return copy
-
-
-func _has_base_strategy_in_play(player: PlayerState) -> bool:
-	for sz in player.strategy_zones:
-		if not sz.is_empty() and sz.get("is_base", false):
-			return true
-	return false
 
 
 func _all_hand_cards_are_monsters(player: PlayerState) -> bool:

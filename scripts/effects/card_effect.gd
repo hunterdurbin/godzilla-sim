@@ -935,6 +935,19 @@ func find_zone_of_card(ctx: EffectContext) -> int:
 	return -1
 
 
+func is_in_opponent_monster_column(ctx: EffectContext) -> bool:
+	## "If this card is in the same column as your opponent's monster card"
+	## (4.4.5.4): this card is on top of one of the owner's zones, and the
+	## opponent's monster stands in a zone facing it (get_opponent_column_zones).
+	## False when the card is not in a zone or the opponent has no monster on
+	## the board (monster_zone 0).
+	var zone_idx := find_zone_of_card(ctx)
+	if zone_idx < 0:
+		return false
+	var opp_monster_idx: int = ctx.opponent.monster_zone - 1
+	return opp_monster_idx in get_opponent_column_zones(zone_idx)
+
+
 # --- Monster stack utilities ---
 
 static func monster_has_trait(player: PlayerState, trait_id: int) -> bool:

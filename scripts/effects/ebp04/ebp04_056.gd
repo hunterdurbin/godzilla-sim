@@ -22,12 +22,4 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 func prevents_opponent_invasion(ctx: EffectContext) -> bool:
 	if ctx.opponent_has_rage():
 		return false
-	return _is_in_opponent_monster_column(ctx)
-
-
-func _is_in_opponent_monster_column(ctx: EffectContext) -> bool:
-	var zone_idx := find_zone_of_card(ctx)
-	if zone_idx < 0:
-		return false
-	var opp_monster_idx: int = ctx.opponent.monster_zone - 1
-	return opp_monster_idx in get_opponent_column_zones(zone_idx)
+	return is_in_opponent_monster_column(ctx)

@@ -30,7 +30,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if not _has_base_in_play(ctx):
+	if not ctx.owner.has_strategy_in_play_matching(CardUtils.is_base):
 		return
 
 	var opp_tl: int = ctx.opponent.current_monster.get("threat_level", 0) + ctx.opponent.rage * 5000
@@ -43,10 +43,3 @@ func on_enter(ctx: EffectContext) -> void:
 		return
 
 	ctx.effect_handler.retreat_monster_to_zone(ctx.opponent.player_id, ctx.opponent.monster_zone - 1)
-
-
-func _has_base_in_play(ctx: EffectContext) -> bool:
-	for strategy in ctx.owner.strategy_zones:
-		if not strategy.is_empty() and strategy.get("is_base", false):
-			return true
-	return false

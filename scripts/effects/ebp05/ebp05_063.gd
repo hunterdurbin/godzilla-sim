@@ -28,11 +28,7 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effec
 
 func on_enter(ctx: EffectContext) -> void:
 	var opp_id: int = ctx.opponent.player_id
-	var lowest: int = -1
-	for zi in ctx.opponent.get_battle_card_zone_indices():
-		var rank: int = ctx.field_rank(ctx.opponent.get_zone_top_card(zi), opp_id)
-		if lowest < 0 or rank < lowest:
-			lowest = rank
+	var lowest: int = ctx.effect_handler.get_lowest_field_rank(opp_id)
 	if lowest < 0:
 		return
 	await ctx.effect_handler.destroy_zone_target(
