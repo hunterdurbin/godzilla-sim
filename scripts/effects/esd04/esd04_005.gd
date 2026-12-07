@@ -13,7 +13,7 @@ extends CardEffect
 ## Rules: 10.4.3 — revenge triggers from the swept cards resolve after the
 ##   whole batch is destroyed (destroy_zones defers them).
 ## Interactions: None
-## Implementation notes: No phase_start_applies gate — this is an ordinary
+## Implementation notes: No ability_applies gate — this is an ordinary
 ##   board-state condition (see scripts/effects/README.md).
 
 const TRIGGER_FILTERS = {

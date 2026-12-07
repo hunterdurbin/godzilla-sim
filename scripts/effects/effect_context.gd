@@ -10,6 +10,9 @@ var opponent: PlayerState
 var card_data: Dictionary
 var effect_handler: EffectHandler
 var metadata: Dictionary = {}  ## Extra data set at collection time for deferred resolution
+## Which printed ability of the method this context runs: the index into the
+## method's declaration list (TriggerGate; 0 when it has one ability).
+var ability: int = 0
 ## Set by EffectQueries for a context built inside in_counter_view: the
 ## counterer whose counter phase this context is evaluated in; -1 = live.
 var counter_view_pid: int = -1

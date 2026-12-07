@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 ## <Awakening N> on an automatic ability is checked when the ability triggers,
 ## not when it resolves (12.4.2, 10.3.3, 10.6.2, 10.6.7; ADR 0004,
 ## hunterdurbin/godzilla-sim-issue-tracker#81). The cards declare it as
-## TRIGGER_FILTERS "awakening": N, and EffectModule.has_trigger reads it. Each
+## TRIGGER_FILTERS "awakening": N, and TriggerGate reads it. Each
 ## case moves the master's monster between the trigger and the check timing
 ## that resolves it. An ability that triggered while Awakening held resolves
 ## after the monster falls back. An ability that could not trigger stays
@@ -321,7 +321,7 @@ func test_ebp02_005(trigger_zone: int, resolve_zone: int, opp_hand: int,
 # EBP03-063: <Your Turn> <Awakening4> When your monster card is played, you may
 # play this card from your discard pile. Already decided when the monster is
 # played (the discard-play collector); the declaration moves the gate to
-# has_trigger without changing behaviour.
+# TriggerGate without changing behaviour.
 func test_ebp03_063(trigger_zone: int, resolve_zone: int, played: bool,
 		_test_parameters := [[4, 2, true], [3, 5, false]]) -> void:
 	var card := Real.instance("EBP03-063")
@@ -355,12 +355,16 @@ func test_every_automatic_awakening_ability_declares_its_threshold() -> void:
 	}
 	for card_id: String in expected:
 		var method: String = expected[card_id][0]
-		var filter := handler.registry.get_trigger_filter(Real.instance(card_id), method)
-		assert_int(int(filter.get("awakening", 0))) \
-			.override_failure_message("%s %s: awakening %s" % [card_id, method, filter.get("awakening")]) \
+		var abilities := handler.registry.get_abilities(Real.instance(card_id), method)
+		var declared: int = int(abilities[0].get("awakening", 0)) if abilities.size() == 1 else -1
+		assert_int(declared) \
+			.override_failure_message("%s %s: abilities %s" % [card_id, method, abilities]) \
 			.is_equal(int(expected[card_id][1]))
-	var two := handler.registry.get_trigger_filter(Real.instance("EBP03-002"), "on_phase_start")
-	assert_dict(two.get("awakening", {})).is_equal({"own_turn": 8, "opponent_turn": 4})
+	var two := handler.registry.get_abilities(Real.instance("EBP03-002"), "on_phase_start")
+	var by_turn: Array = []
+	for ability: Dictionary in two:
+		by_turn.append([ability.get("own_turn"), ability.get("awakening")])
+	assert_array(by_turn).is_equal([[true, 8], [false, 4]])
 
 
 func test_a_card_in_no_area_is_checked_against_the_master_it_is_given() -> void:
@@ -368,7 +372,9 @@ func test_a_card_in_no_area_is_checked_against_the_master_it_is_given() -> void:
 	# lands, so no area holds it: the caller names its master.
 	var card := Real.instance("EBP01-069")
 	var handler := _session(States.make_state({"p0": {"monster_zone": 6}}))
+	var on_enter := func(master_id: int) -> TriggerEvent:
+		return TriggerEvent.new("on_enter").for_master(master_id).in_turn(0, CardEnums.GamePhase.MAIN) \
+				.from_effect(true)
 
-	assert_bool(handler.dispatcher.has_trigger(card, "on_enter")).is_false()
-	assert_bool(handler.dispatcher.has_trigger(card, "on_enter", 0)).is_true()
-	assert_bool(handler.dispatcher.has_trigger(card, "on_enter", 1)).is_false()
+	assert_bool(handler.queries.ability_triggers(card, on_enter.call(0))).is_true()
+	assert_bool(handler.queries.ability_triggers(card, on_enter.call(1))).is_false()

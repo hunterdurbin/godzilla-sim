@@ -28,6 +28,10 @@ var leave_zone: LeaveZone
 var rage_mover: RageMover
 var value_change: ValueChange
 var queries: EffectQueries
+## Answers whether a filtered method's ability triggers / a filtered query
+## virtual is consulted (ADR 0006). Built by `wire` with this module's
+## context builder and lose-abilities note (_loss_note).
+var gate: TriggerGate
 
 ## Wired after EffectHandler.setup (MatchFactory / TurnManager), so read
 ## through the facade on use.
@@ -52,6 +56,7 @@ func wire(hub: EffectHandler) -> void:
 	rage_mover = hub.rage_mover
 	value_change = hub.value_change
 	queries = hub.queries
+	gate = TriggerGate.new(game_state, registry, queries, _loss_note(), _build_context)
 
 
 func unwire() -> void:
@@ -70,6 +75,7 @@ func unwire() -> void:
 	rage_mover = null
 	value_change = null
 	queries = null
+	gate = null
 
 
 func get_effect(card_data: Dictionary) -> CardEffect:
@@ -82,76 +88,30 @@ func get_effect(card_data: Dictionary) -> CardEffect:
 	return registry.get_effect(card_data)
 
 
-func has_trigger(card_data: Dictionary, method_name: String, master_id: int = -1) -> bool:
-	## Whether the card's effect overrides `method_name`, the card has its
-	## abilities (get_effect), and the condition keywords its TRIGGER_FILTERS
-	## declare for the method hold (<Dominate> 12.10, <Awakening N> 12.4;
-	## ADR 0004). The one dispatch point every collector and query asks
-	## before reading a card's ability; an automatic ability asks it when it
-	## triggers, so a condition keyword is checked then and not at resolution
-	## (10.6.7). `master_id` names the card's master when no area holds it
-	## yet (an Evolve card announced before it lands); -1 = find it.
-	return registry.has_trigger(card_data, method_name) and _has_abilities(card_data) \
-			and _condition_keywords_pass(card_data, method_name, master_id)
+func has_trigger(card_data: Dictionary, method_name: String) -> bool:
+	## Whether the card's effect overrides `method_name` and the card has its
+	## abilities (get_effect) — for the virtuals no TRIGGER_FILTERS key
+	## gates. A filtered method (TriggerEvent.SUPPORTED_KEYS: every automatic
+	## ability, the seven query / protection virtuals) asks `gate` instead.
+	return registry.has_trigger(card_data, method_name) and _has_abilities(card_data)
 
 
 func _has_abilities(card_data: Dictionary) -> bool:
 	return queries == null or queries.has_abilities(card_data)
 
 
-func _condition_keywords_pass(card_data: Dictionary, method_name: String, master_id: int = -1) -> bool:
-	## The condition-keyword keys of the card's TRIGGER_FILTERS for
-	## `method_name` (TriggerFilters.passes_condition_keywords), against its
-	## master's board. A card in no player's area has no "your invading
-	## monster" to compare, so a declared keyword fails.
-	## The turn is the live one, not a counter view's: the keywords sit on
-	## automatic abilities only, which trigger in the live turn, and the one
-	## module that applies a view (EffectQueries.in_counter_view) asks
-	## has_trigger of continuous-ability virtuals only. Only the per-turn
-	## "awakening" (EBP03-002) reads the turn
-	## (check_card_condition_keyword_gate.py keeps the keywords on automatic
-	## abilities; hunterdurbin/godzilla-sim-issue-tracker#96).
-	var filter := registry.get_trigger_filter(card_data, method_name)
-	if not TriggerFilters.has_condition_keyword(filter):
-		return true
-	if master_id < 0:
-		master_id = _master_of(card_data)
-	if master_id < 0:
-		return false
-	return TriggerFilters.passes_condition_keywords(filter,
-			game_state.players[master_id].monster_zone, game_state.players[1 - master_id].monster_zone,
-			game_state.current_player_id == master_id)
+func _live_event(method_name: String) -> TriggerEvent:
+	## A TriggerEvent for `method_name` in the live turn and phase: with
+	## EffectQueries._view_event, the only code that reads them for the gate.
+	return TriggerEvent.new(method_name).in_turn(game_state.current_player_id, game_state.current_phase)
 
 
-func _master_of(card_data: Dictionary) -> int:
-	## The player whose area holds the card (per-copy instance id): its
-	## active cards first, then every other PlayerState area — the cards
-	## under the monster and in zone stacks, the Burst monsters, the hand,
-	## discard pile, decks, and the cards under a strategy card. -1 when no
-	## area holds it (a token that left play).
-	var card_id: String = card_data.get("id", "")
-	for pid in range(2):
-		for card: Dictionary in _active_cards(pid):
-			if card.get("id", "") == card_id:
-				return pid
-	for pid in range(2):
-		var player := game_state.players[pid]
-		var areas: Array = [player.monster_stack, [player.burst_monster, player.pre_burst_monster],
-				player.hand, player.discard_pile, player.main_deck, player.monster_deck]
-		for i in range(8):
-			areas.append(player.get_zone_stack(i))
-		areas.append_array(player.strategy_zone_stacks)
-		for stacks: Array in player.stacks_under_strategy.values():
-			areas.append_array(stacks)
-		for area: Array in areas:
-			for card: Dictionary in area:
-				if card.get("id", "") == card_id:
-					return pid
-	return -1
-
-
-func get_trigger_filter(card_data: Dictionary, method_name: String) -> Dictionary:
-	return registry.get_trigger_filter(card_data, method_name)
+func _loss_note() -> Callable:
+	## The gate's lose-abilities note: GameEvents.passive_applied
+	## lose_abilities, the engine acting on the loss (ADR 0002).
+	if check_timing == null:
+		return Callable()
+	return check_timing.note_passive_applied.bind(GameEvents.PASSIVE_LOSE_ABILITIES)
 
 
 func _active_cards(player_id: int) -> Array[Dictionary]:

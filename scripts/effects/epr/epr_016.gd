@@ -36,11 +36,11 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_cp"]
 
 
-func phase_start_applies(ctx: EffectContext, phase: CardEnums.GamePhase) -> bool:
+func ability_applies(ctx: EffectContext, event: TriggerEvent, _ability: int) -> bool:
 	## "If you do, <Destroy>…" — the end-phase trigger only exists for a copy
 	## whose ability tucked a card this turn; any other copy must not show up
 	## in the standby batch (pending-effects list / order-choice prompt).
-	if phase != CardEnums.GamePhase.END:
+	if event.method != "on_phase_start" or event.phase != CardEnums.GamePhase.END:
 		return true
 	return _used_ability_this_turn(ctx)
 

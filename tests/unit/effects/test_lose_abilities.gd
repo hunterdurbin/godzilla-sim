@@ -7,7 +7,7 @@ extends GdUnitTestSuite
 ## keywords written in that text (<Overlord> included) go with it. Its stats
 ## and traits stay. One engine query (EffectQueries.has_abilities) is asked
 ## wherever the engine reads a card's effect (EffectModule.get_effect /
-## has_trigger), never per card.
+## has_trigger, TriggerGate), never per card.
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
@@ -224,7 +224,7 @@ func test_a_skipped_ability_its_filter_would_drop_notes_nothing() -> void:
 	var handler: EffectHandler = w["handler"]
 	handler.registry.register_for_test(MONSTER, w["monster_effect"],
 			["on_phase_start", "get_threat_level_modifier", "get_counter_power_modifier"],
-			{"on_phase_start": {"own_turn": true}})
+			{"on_phase_start": [{"own_turn": true}]})
 	var seen: Array[String] = []
 	w["events"].passive_applied.connect(func(pid: int, card_id: String, kind: String) -> void:
 		seen.append("p%d %s %s" % [pid, card_id, kind]))
@@ -244,7 +244,7 @@ func test_a_skipped_ability_its_dominate_gate_would_drop_notes_nothing() -> void
 	var handler: EffectHandler = w["handler"]
 	handler.registry.register_for_test(MONSTER, w["monster_effect"],
 			["on_phase_start", "get_threat_level_modifier", "get_counter_power_modifier"],
-			{"on_phase_start": {"dominate": true}})
+			{"on_phase_start": [{"dominate": true}]})
 	var seen: Array[String] = []
 	w["events"].passive_applied.connect(func(pid: int, card_id: String, kind: String) -> void:
 		seen.append("p%d %s %s" % [pid, card_id, kind]))
