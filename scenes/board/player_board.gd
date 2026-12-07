@@ -75,6 +75,9 @@ var _monster_deck_count_badge: Label = null
 const NO_ENGAGE_COLOR := Color(0.6, 0.6, 0.62, 1)
 ## Badge colour of a battle card's "add … to your total" (the monster CP blue).
 const TOTAL_CP_COLOR := Color(0.3, 0.6, 1.0, 1)
+## TotalCPBadge font size, and the floor _fit_total_cp_badge shrinks it to.
+const TOTAL_CP_FONT_SIZE := 10
+const TOTAL_CP_MIN_FONT_SIZE := 6
 const GLOW_INSET := 6.0 # keeps the outward shadow inside the clipped rect
 var _active_glow: Panel = null
 var _glow_style: StyleBoxFlat = null
@@ -1356,7 +1359,6 @@ func _update_total_cp_badge(card: Control, bonus: int) -> void:
 		# Centred and a size down: the label is wider than the stat badges.
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		badge.add_theme_font_size_override("font_size", 10)
 		badge.add_theme_color_override("font_outline_color", Color.BLACK)
 		badge.add_theme_constant_override("outline_size", 3)
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1364,10 +1366,32 @@ func _update_total_cp_badge(card: Control, bonus: int) -> void:
 		badge.anchor_right = 0.95
 		badge.anchor_top = 0.60
 		badge.anchor_bottom = 0.72
+		# Never wider than its anchors: the font shrinks to fit (the mobile
+		# opponent board's cards are ~43px wide), clipping is the last resort.
+		badge.clip_text = true
 		card.add_child(badge)
+		card.resized.connect(_fit_total_cp_badge.bind(badge))
 	badge.visible = true
 	badge.text = tr("STR_PB_TOTAL_CP_BADGE").format({"N": "%+d" % bonus})
 	badge.add_theme_color_override("font_color", TOTAL_CP_COLOR if bonus > 0 else Color(1.0, 0.3, 0.3, 1))
+	_fit_total_cp_badge(badge)
+
+
+## TotalCPBadge font: the largest size up to TOTAL_CP_FONT_SIZE whose text
+## fits the badge's anchored width (the card's, not the label's own size,
+## which a resize may not have laid out yet). Static: the card's resized
+## signal holds it, and a card can outlive the board that badged it.
+static func _fit_total_cp_badge(badge: Label) -> void:
+	var card := badge.get_parent() as Control
+	if card == null or card.size.x <= 0.0:
+		return
+	var available := card.size.x * (badge.anchor_right - badge.anchor_left)
+	var font := badge.get_theme_font("font")
+	var fs := TOTAL_CP_FONT_SIZE
+	while fs > TOTAL_CP_MIN_FONT_SIZE \
+			and font.get_string_size(badge.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > available:
+		fs -= 1
+	badge.add_theme_font_size_override("font_size", fs)
 
 
 func _update_monster_cp_badge(card: Control, modifier: int) -> void:

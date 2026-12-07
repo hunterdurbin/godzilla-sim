@@ -53,3 +53,26 @@ func test_total_bonus_badge_hides_when_the_bonus_lapses() -> void:
 	assert_bool(is_instance_valid(badge) and not badge.is_queued_for_deletion()).is_true()
 	assert_bool(badge.visible).is_false()
 	assert_str(board.cp_label.tooltip_text).is_empty()
+
+
+func test_total_bonus_badge_fits_a_narrow_card() -> void:
+	# The mobile layout's opponent board draws zone cards ~43px wide; the
+	# widest bonus (EBP05-060's +10000) must shrink to the card, centred,
+	# not run past its edge (hunterdurbin/godzilla-sim-issue-tracker#93).
+	var board := _board()
+	var player := _player()
+	_sync(board, player, [0, 0, 10000, 0, 0, 0, 0, 0])
+	var card: Control = board.zone_slots[2].get_card()
+	var badge := card.get_node_or_null("TotalCPBadge") as Label
+
+	card.size = Vector2(43, 63)
+	await await_idle_frame()
+
+	var rect := badge.get_rect()
+	assert_float(rect.position.x).is_greater_equal(0.0)
+	assert_float(rect.end.x).is_less_equal(card.size.x)
+	assert_float(absf(rect.get_center().x - card.size.x / 2.0)).is_less(1.0)
+	var font := badge.get_theme_font("font")
+	var text_w := font.get_string_size(badge.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			badge.get_theme_font_size("font_size")).x
+	assert_float(text_w).is_less_equal(card.size.x)
