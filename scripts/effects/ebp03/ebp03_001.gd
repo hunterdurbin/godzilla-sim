@@ -13,7 +13,7 @@ extends CardEffect
 
 
 const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true},
+	"on_phase_start": {"phase": CardEnums.GamePhase.END, "own_turn": true, "awakening": 4},
 }
 
 
@@ -35,8 +35,6 @@ func bot_can_fulfill_threat_level(owner: PlayerState, _opponent: PlayerState) ->
 
 
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	if not ctx.is_awakening(4):
-		return
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,
 		func(card): return CardUtils.is_battle(card) and CardUtils.rank_at_least(card, 5),
@@ -44,7 +42,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		true
 	)
 	if not selected.is_empty():
-		if not ctx.is_awakening(8):
+		if ctx.owner.monster_zone < 8:
 			ctx.effect_handler.advance_monster_to_zone(ctx.owner.player_id, ctx.owner.monster_zone + 1)
 
 

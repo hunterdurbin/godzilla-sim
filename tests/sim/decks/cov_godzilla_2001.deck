@@ -1,0 +1,31 @@
+# Coverage deck: the Godzilla(2001) <Awakening N> automatic abilities
+# (hunterdurbin/godzilla-sim-issue-tracker#81, gated when they trigger).
+# Monster line EBP03-001 (Awakening4 end-phase advance) -> EBP03-002
+# (Awakening4 / 8 counter-phase Rage) -> EBP04-008 (Awakening 8 counter-phase
+# hand disruption) -> EBP03-005 (Awakening8 counter-phase Rage + destroy);
+# EBP03-003 (Burst2, Awakening8) is played from hand. Rank 5+ battle cards
+# feed their discards. EBP03-037 (Awakening8 <Enter>) and EBP04-040
+# (Awakening 6 <Enter> with Rodan + King Caesar) are the battle cards.
+# Opponent: anything that lets this deck invade deep (zone 8 for the
+# Awakening8 abilities) — e.g. ESD01 Starter.
+[monster deck]
+1 EBP03-001
+1 EBP03-002
+1 EBP04-008
+1 EBP03-005
+
+[main deck]
+3 EBP03-001
+3 EBP03-002
+3 EBP04-008
+3 EBP03-005
+4 EBP03-003
+4 EBP03-037
+4 EBP04-040
+4 EBP02-015
+4 EBP01-025
+4 EBP04-042
+4 EBP04-075
+4 EPR-004
+4 EPR-005
+2 EBP04-076

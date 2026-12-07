@@ -43,6 +43,12 @@ ability it decides whether the ability triggers. An ability already in standby
 resolves even if Dominate stops holding (10.6.7).
 _Avoid_: Overwhelm
 
+**Awakening**:
+A keyword that makes its ability active only while your invading monster is in
+zone N or beyond (12.4.2). Like Dominate, on an automatic ability it decides
+whether the ability triggers, and an ability already in standby resolves even
+if the monster falls back (10.6.7).
+
 ## Timing
 
 **Standby**:

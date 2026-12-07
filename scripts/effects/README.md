@@ -64,7 +64,9 @@ of, the opponent's monster (12.10). A continuous <Dominate> ability (a
 modifier, a play-rank reduction) reads `ctx.is_dominate()`; an automatic
 one declares TRIGGER_FILTERS `"dominate": true` on its method and the
 dispatcher checks it when the ability triggers, never at resolution
-(10.6.7; ADR 0004, `check_card_dominate_gate.py`).
+(10.6.7; ADR 0004, `check_card_condition_keyword_gate.py`). `<Awakening N>`
+(12.4.2) works the same way: continuous abilities read
+`ctx.is_awakening(N)`, automatic ones declare `"awakening": N`.
 
 **Card scripts express intent; the engine enforces the rules.** A card script
 should read like its card text: "move my monster to zone 8", "play this card
@@ -277,13 +279,18 @@ func phase_start_applies(ctx: EffectContext, phase: CardEnums.GamePhase) -> bool
 card never enqueues) exists for exactly ONE narrow class, and the default
 is to NOT use it:
 
-- **Do not gate ordinary conditions** (awakening, board-state "if"
-  clauses, target availability). Conditions are checked in the body at
-  RESOLUTION time on purpose: an earlier pending effect in the same batch
-  can make them true — e.g. a monster advanced into zone 4+ by another
-  standby effect must still get its Awakening4 ability that same phase
-  start. A collection-gated card would never have entered the batch, so
-  gating changes gameplay, not just UI.
+- **Do not gate ordinary conditions** (board-state "if" clauses, target
+  availability). Conditions are checked in the body at RESOLUTION time on
+  purpose: an earlier pending effect in the same batch can make them true —
+  e.g. a card played into your zones by another standby effect still counts
+  for an "if you have 2 or more battle cards" ability. A collection-gated
+  card would never have entered the batch, so gating changes gameplay, not
+  just UI. Condition keywords (<Dominate>, <Awakening N>) are the
+  exception: they make the ability active, so they decide whether it
+  triggers (10.3.3, 10.6.2). A monster advanced into zone 4 by another
+  standby effect does not get an <Awakening 4> ability that did not
+  trigger. They are TRIGGER_FILTERS keys, not `phase_start_applies`
+  (ADR 0004).
 - **Gate ONLY armed delayed triggers** — "If you do[, then] … at the
   beginning of <phase>" abilities whose arming event is completed and
   CANNOT occur during the current batch. Examples: `epr_016.gd` (armed by

@@ -16,7 +16,7 @@ extends CardEffect
 
 
 const TRIGGER_FILTERS = {
-	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true},
+	"on_phase_start": {"phase": CardEnums.GamePhase.COUNTER, "own_turn": true, "awakening": 4},
 }
 
 
@@ -32,10 +32,6 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, 
 
 
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	# Awakening4: monster must be in zone 4+
-	if not ctx.is_awakening(4):
-		return
-
 	var my_zone: int = find_zone_of_card(ctx)
 	if my_zone < 0:
 		return

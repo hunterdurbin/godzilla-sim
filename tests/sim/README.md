@@ -75,8 +75,9 @@ this tree).
 `--pair` (repeatable) runs several deck pairs against one base import —
 use it instead of separate invocations; deck1/deck2 are then ignored.
 `--pairs-file tests/sim/pairs/<set>.txt` adds a named set of pairs
-(`ebp05.txt`; `control.txt` = non-EBP05 pairs for collateral when shared
-engine or bot code changed). `--bots KAIJU,HARD` runs every pair for each
+(`ebp05.txt`; `awakening.txt` = the automatic <Awakening N> cards;
+`control.txt` = non-EBP05 pairs for collateral when shared engine or bot
+code changed). `--bots KAIJU,HARD` runs every pair for each
 matchup in parallel on one import (one report per matchup, printed when all
 finish; logs in `$WORK/<P1>-<P2>/`; card coverage counted over all
 matchups) — use it instead of a KAIJU run followed by a HARD run.

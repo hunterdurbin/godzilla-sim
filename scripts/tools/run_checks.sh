@@ -43,7 +43,7 @@ CHECKS=(
 	'^(scripts|scenes)/.*\.gd$|check_hand_discard_owner.py'
 	'^scripts/effects/.*\.gd$|check_card_rage_reducer.py'
 	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|check_card_then_rule.py'
-	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|check_card_dominate_gate.py'
+	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|check_card_condition_keyword_gate.py'
 	'^scripts/effects/.*\.gd$|check_card_turn_phase_reads.py'
 	'^scripts/(core|effects)/.*\.gd$|check_docstring_signals.py'
 	'^(scripts|scenes|tests|githooks)/|check_tracker_refs.py'
