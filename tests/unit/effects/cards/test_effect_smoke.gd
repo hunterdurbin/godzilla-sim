@@ -26,7 +26,7 @@ const REGENERATE_HINT := "Run: bash scripts/effects/generate_trigger_map.sh (nev
 ## never gated through has_trigger().
 const METHODS_EXEMPT_PREFIXES := ["get_bot_", "bot_can_fulfill_", "bot_prefers_", "bot_wants_"]
 const METHODS_EXEMPT_NAMES := [
-	"is_discard_play_optional", "find_zone_of_card",
+	"is_discard_play_optional", "find_zone_of_card", "is_in_opponent_monster_column",
 	# Turn-scoped state round-trip hooks — called directly by GameSerializer /
 	# MatchFactory, never dispatched through the trigger map.
 	"serialize_state", "restore_state",

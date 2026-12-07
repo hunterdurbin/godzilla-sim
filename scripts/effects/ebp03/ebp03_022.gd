@@ -15,20 +15,10 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_threat_level(owner: PlayerState, _opponent: PlayerState) -> bool:
-	for strategy in owner.strategy_zones:
-		if not strategy.is_empty() and strategy.get("is_base", false):
-			return true
-	return false
+	return owner.has_strategy_in_play_matching(CardUtils.is_base)
 
 
 func get_threat_level_modifier(ctx: EffectContext) -> int:
-	if _has_base_in_play(ctx):
+	if ctx.owner.has_strategy_in_play_matching(CardUtils.is_base):
 		return 10000
 	return 0
-
-
-func _has_base_in_play(ctx: EffectContext) -> bool:
-	for strategy in ctx.owner.strategy_zones:
-		if not strategy.is_empty() and strategy.get("is_base", false):
-			return true
-	return false

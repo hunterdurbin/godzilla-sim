@@ -21,14 +21,10 @@ func get_bot_max_advance_zone(_owner: PlayerState, _opponent: PlayerState) -> in
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	return owner.monster_zone < 5 and owner.discard_pile.any(_is_minus_zero)
+	return owner.monster_zone < 5 and owner.discard_pile.any(CardUtils.is_minus_zero)
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if not ctx.owner.discard_pile.any(_is_minus_zero) or ctx.owner.monster_zone >= 5:
+	if not ctx.owner.discard_pile.any(CardUtils.is_minus_zero) or ctx.owner.monster_zone >= 5:
 		return
 	ctx.effect_handler.advance_monster_to_zone(ctx.owner.player_id, 5)
-
-
-static func _is_minus_zero(card: Dictionary) -> bool:
-	return CardUtils.has_trait(card, CardEnums.CardTrait.MINUS_ZERO)

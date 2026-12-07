@@ -33,16 +33,6 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effec
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if _count_discard_colors(ctx) < 3:
+	if CardUtils.count_distinct_colors(ctx.owner.discard_pile, CardUtils.is_battle) < 3:
 		return
 	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
-
-
-func _count_discard_colors(ctx: EffectContext) -> int:
-	var colors: Array[int] = []
-	for card in ctx.owner.discard_pile:
-		if CardUtils.is_battle(card):
-			for c: int in card.get("colors", []):
-				if c not in colors:
-					colors.append(c)
-	return colors.size()

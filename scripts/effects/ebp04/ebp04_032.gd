@@ -19,7 +19,8 @@ func get_bot_tags() -> Array[String]:
 
 
 func get_variable_threat_level(ctx: EffectContext) -> int:
-	return _count_zone_colors(ctx) * 10000
+	return CardUtils.count_distinct_colors(
+		ctx.owner.get_battle_cards_matching(CardUtils.is_battle)) * 10000
 
 
 func prevents_counter(ctx: EffectContext, _total_cp: int) -> bool:
@@ -28,14 +29,3 @@ func prevents_counter(ctx: EffectContext, _total_cp: int) -> bool:
 	var battle_count: int = ctx.opponent.get_battle_cards_matching(
 		func(c: Dictionary) -> bool: return CardUtils.is_battle(c)).size()
 	return battle_count <= 1
-
-
-func _count_zone_colors(ctx: EffectContext) -> int:
-	var colors: Array[int] = []
-	var battle_tops: Array[Dictionary] = ctx.owner.get_battle_cards_matching(
-		func(c: Dictionary) -> bool: return CardUtils.is_battle(c))
-	for zone_card in battle_tops:
-		for c: int in zone_card.get("colors", []):
-			if c not in colors:
-				colors.append(c)
-	return colors.size()

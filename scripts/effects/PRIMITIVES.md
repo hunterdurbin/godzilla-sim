@@ -22,6 +22,10 @@ Primitives for the common intents:
 | "reveal the top N cards of your deck" (the card's own select prompt shows them) / with a reveal overlay | `take_deck_top` / `reveal_deck_top` |
 | "reveal the top N cards, add 1 <card> from among them to your hand, return the rest and shuffle" | `reveal_deck_top_add_to_hand` |
 | "a battle card with <Revenge>" | `card_has_revenge` |
+| "if you have a <Base> in play" / "a rank 1 strategy card in play" | `ctx.owner.has_strategy_in_play_matching(CardUtils.is_base)` / a rank filter (PlayerState: works in `bot_can_fulfill_*` too, which get no EffectHandler) |
+| "if this card is in the same column as your opponent's monster card" (4.4.5.4) | `is_in_opponent_monster_column(ctx)` (CardEffect helper over `find_zone_of_card` + `get_opponent_column_zones`) |
+| "<Destroy> 1 of your opponent's lowest-rank battle cards" | `get_lowest_field_rank` (-1: none), then `destroy_zone_target` filtered to `ctx.field_rank(card, pid) == lowest` |
+| "the number of different colors among battle cards in your zones / discard pile" | `CardUtils.count_distinct_colors(ctx.owner.get_battle_cards_matching(CardUtils.is_battle))` / `(ctx.owner.discard_pile, CardUtils.is_battle)` |
 | "add the counter power of <that battle card>" | `zone_counter_power` |
 | "return the rest to your deck and shuffle it" / "then shuffle your deck" | `shuffle_cards_into_deck` |
 | "put this card under <card> in your zones" | `move_zone_card_under_zone` (a Move: fires on_zone_changed) |

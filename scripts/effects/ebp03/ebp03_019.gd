@@ -17,13 +17,6 @@ func get_bot_tags() -> Array[String]:
 
 
 func on_counter_success(ctx: EffectContext) -> void:
-	if not _has_base_in_play(ctx):
+	if not ctx.owner.has_strategy_in_play_matching(CardUtils.is_base):
 		return
 	ctx.effect_handler.gain_rage(ctx.owner.player_id, 2, ctx.card_data.get("id", ""))
-
-
-func _has_base_in_play(ctx: EffectContext) -> bool:
-	for sz_card in ctx.owner.strategy_zones:
-		if not sz_card.is_empty() and sz_card.get("is_base", false):
-			return true
-	return false
