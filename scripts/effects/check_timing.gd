@@ -196,10 +196,11 @@ func open_ability_entry(player_id: int, card: Dictionary, method: String, cause:
 			scope.current_cause() if cause == CAUSE_OPEN else cause, from)
 
 
-func close_ability_entry(eid: int) -> void:
-	## The ability open_ability_entry opened finished resolving.
+func close_ability_entry(eid: int, drop_if_empty: bool = false) -> void:
+	## The ability open_ability_entry opened finished resolving
+	## (`drop_if_empty`: CauseScope.close_resolution).
 	if h != null and eid >= 0:
-		h.log_scope.close_resolution(eid)
+		h.log_scope.close_resolution(eid, drop_if_empty)
 
 
 func _clear_active() -> void:
@@ -353,7 +354,8 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 			continue
 		if player.strategy_zones[i].get("card_type") != CardEnums.CardType.STRATEGY:
 			var illegal := player.clear_strategy_zone(i)
-			h.log_message.emit(GameLog.strategy_left(player.player_id, illegal.get("id", "")))
+			if not PlayerState.is_token(illegal): # a token is banished (9.1.4.2)
+				h.log_message.emit(GameLog.strategy_left(player.player_id, illegal.get("id", "")))
 			CardMover.banish_or_discard(player, [illegal])
 			changed = true
 

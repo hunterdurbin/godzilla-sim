@@ -117,6 +117,22 @@ class EffectDiscard:
 
 # --- Helpers -----------------------------------------------------------------
 
+## Every TurnManager a test builds, torn down after it (CLAUDE.md: every
+## TurnManager owner calls teardown() or the cyclic engine graph leaks).
+var _tms: Array[TurnManager] = []
+
+
+func after_test() -> void:
+	for tm in _tms:
+		tm.teardown()
+	_tms.clear()
+
+
+func _turn_manager(state: GameState, input: ScriptedPlayerInput) -> TurnManager:
+	var tm := States.make_turn_manager(state, input)
+	_tms.append(tm)
+	return tm
+
 func _card(id: String, path: String, strategy: bool = false) -> Dictionary:
 	var card := Cards.strategy(1, id) if strategy else Cards.battle(1, 5000, id)
 	card["effect_script"] = path
@@ -134,7 +150,7 @@ func _deck(n: int) -> Array:
 ## and every log token it emits appended to the returned array (the
 ## board's / replay recorder's view: TurnManager + EffectHandler log_message).
 func _match(state: GameState, input: ScriptedPlayerInput, effects: Dictionary) -> Dictionary:
-	var tm := States.make_turn_manager(state, input)
+	var tm := _turn_manager(state, input)
 	for path: String in effects:
 		var entry: Array = effects[path]
 		tm.effect_handler.registry.register_for_test(path, entry[0], entry[1])
@@ -393,7 +409,7 @@ func test_the_counter_line_opens_the_counter_action() -> void:
 	# the counter action, so the counter-phase abilities and the retreat
 	# nest under it on every listener — board, recorder, server, sim.
 	var state := States.make_state({"current_player_id": 0})
-	var tm := States.make_turn_manager(state, ScriptedPlayerInput.new())
+	var tm := _turn_manager(state, ScriptedPlayerInput.new())
 	var tokens: Array[Dictionary] = []
 	tm.effect_handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
 	var scope := tm.effect_handler.log_scope

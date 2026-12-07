@@ -50,11 +50,13 @@ func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionar
 	else:
 		_send_top_card(player, top_card, destination)
 		CardMover.banish_or_discard(player, stack.slice(1))
-		if stack.size() > 1:
-			# The cards under it go to the discard pile (5.12.1.1): named,
-			# from a public area. The top card's line is its caller's.
+		var discarded := CardMover.discarded_of(stack.slice(1))
+		if not discarded.is_empty():
+			# The cards under it go to the discard pile (5.12.1.1; tokens are
+			# banished): named, from a public area. The top card's line is
+			# its caller's.
 			h.log_message.emit(GameLog.effect_discarded_cards(check_timing.active_player_id,
-					check_timing.active_card.get("id", ""), player_id, CardMover.stack_cards(stack.slice(1)), false))
+					check_timing.active_card.get("id", ""), player_id, discarded, false))
 	dispatcher.trigger_leave_play(player_id, top_card, zone_idx)
 	return top_card
 

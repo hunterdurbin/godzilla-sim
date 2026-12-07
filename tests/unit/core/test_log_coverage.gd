@@ -366,3 +366,90 @@ func test_the_cards_under_a_card_sent_to_the_deck_are_named_as_discarded() -> vo
 	var discarded := _of("effect_discarded_cards")
 	assert_int(discarded.size()).is_equal(1)
 	assert_array(discarded[0]["card_ids"]).contains_exactly(["UNDER"])
+
+
+func test_cards_under_a_card_sent_to_the_deck_leave_banished_tokens_out() -> void:
+	# A token under it is banished (9.1.4.2), not sent to the discard pile.
+	var token := Cards.battle(1, 1000, "TOKEN", [CardEnums.CardTrait.TOKEN])
+	var state := States.make_state({"p0": {"zone_cards": {3: token}}})
+	state.players[0].push_zone_card(3, Cards.battle(1, 5000, "UNDER"))
+	var top := Cards.battle(1, 5000, "TOP")
+	state.players[0].push_zone_card(3, top)
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	handler.mover.move_zone_card_to_deck_bottom(state.players[0], top)
+	var discarded := _of("effect_discarded_cards")
+	assert_int(discarded.size()).is_equal(1)
+	assert_array(discarded[0]["card_ids"]).contains_exactly(["UNDER"])
+
+
+func test_only_a_banished_token_under_a_card_writes_no_discard_line() -> void:
+	var state := States.make_state({"p0": {"zone_cards": {3: Cards.battle(1, 1000, "TOKEN",
+			[CardEnums.CardTrait.TOKEN])}}})
+	var top := Cards.battle(1, 5000, "TOP")
+	state.players[0].push_zone_card(3, top)
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	handler.mover.move_zone_card_to_deck_bottom(state.players[0], top)
+	assert_int(_of("effect_discarded_cards").size()).is_equal(0)
+
+
+## A Burst monster with no ability of its own at the end-phase discard.
+class PlainBurst:
+	extends CardEffect
+
+	func get_burst_rank() -> int:
+		return 3
+
+
+func test_a_burst_discard_without_an_ability_writes_no_ability_entry() -> void:
+	var under := Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "UNDER")
+	var burst := _with_script(Cards.monster(3, 9000, [CardEnums.CardTrait.GODZILLA], "BURST"), "test://log_plain_burst")
+	var state := States.make_state({"p0": {"current_monster": burst}})
+	var session := _session(state)
+	(session["effect_handler"] as EffectHandler).registry.register_for_test("test://log_plain_burst",
+			PlainBurst.new(), ["get_burst_rank"])
+	var player := state.players[0]
+	player.push_under_monster(under)
+	player.burst_monster = burst
+	player.pre_burst_monster = under
+	await (session["action_handler"] as ActionHandler).execute_end_phase_burst_discard(state)
+	assert_int(_tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "ability_resolved").size()) \
+			.is_equal(0)
+
+
+## "When your Rage would be set to 0, if <condition>, …": the condition
+## is not met, so nothing replaces the reset.
+class UnmetRageReset:
+	extends CardEffect
+
+	func on_rage_reset(_ctx: EffectContext) -> int:
+		return 0
+
+
+func test_a_rage_reset_replacement_that_does_not_apply_writes_no_ability_entry() -> void:
+	var card := _with_script(Cards.battle(1, 5000, "KEEPER"), "test://log_unmet_rage_reset")
+	var state := States.make_state({"p0": {"zone_cards": {2: card}}})
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	handler.registry.register_for_test("test://log_unmet_rage_reset", UnmetRageReset.new(), ["on_rage_reset"])
+	assert_int(await handler.dispatcher.apply_rage_reset(0)).is_equal(0)
+	assert_int(_tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "ability_resolved").size()) \
+			.is_equal(0)
+
+
+func test_a_step_2_invasion_paid_by_milling_keeps_its_step_2_icon() -> void:
+	var line := GameLog.render(GameLog.invaded(0, "X", true, true), 0)
+	assert_str(line).contains("Step2.png")
+	assert_str(GameLog.render_plain(GameLog.invaded(0, "X", true, true), 0)).contains("milled")
+
+
+func test_a_strategy_an_effect_plays_does_not_open_the_armed_action() -> void:
+	# An effect's strategy play before the action's own line (a cost) is
+	# not the action: the action's line still opens its scope.
+	var scope := CauseScope.new()
+	scope.begin_action()
+	var by_effect := GameLog.played_strategy(0, "S", false, true)
+	scope.on_entry(by_effect)
+	var play := GameLog.played_battle(0, "B", 2)
+	scope.on_entry(play)
+	assert_int(scope.current_cause()).is_equal(int(play[CauseScope.KEY_EID]))
+	assert_int(GameLog.kind_of(by_effect)).is_equal(GameLog.Kind.MOVE)
+	assert_int(GameLog.kind_of(GameLog.played_strategy(0, "S"))).is_equal(GameLog.Kind.ACTION)
