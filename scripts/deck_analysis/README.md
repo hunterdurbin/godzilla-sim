@@ -89,9 +89,9 @@ when nothing is free). `deck_order_known` is a reserved no-op placeholder:
 the pool is a multiset (own-deck contents are inferable, draw order is
 not); a future version may weight candidates by draw distance. `result()`
 returns `{total_cp, monster, monster_zone, zones[8], strategies[2..3],
-zone_cp[8], zone_mods[8], monster_cp_mod, strategy_cp_mods, rage,
-opp_monster_zone, opp_monster_rank, unders}` — all numbers read back from
-`compute_counter_numbers` / `get_zone_cp_breakdown`.
+zone_cp[8], zone_mods[8], zone_total_mods[8], monster_cp_mod,
+strategy_cp_mods, rage, opp_monster_zone, opp_monster_rank, unders}` — all
+numbers read back from `compute_counter_numbers` / `get_zone_cp_breakdown`.
 
 Shape: (monster × monster_zone) config loop → up to three greedy seeds per
 config (solo-score order; effectful-cards-first order so adjacency-
