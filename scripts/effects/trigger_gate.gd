@@ -102,8 +102,9 @@ static func validate(declarations: Dictionary, overrides: Array) -> PackedString
 	## for the method; a key only automatic abilities declare (a condition
 	## keyword, once_per_turn) on a query virtual; more than one entry on a
 	## query virtual; a value of the wrong type for its key
-	## ("takes a value of type X, got Y"; TriggerEvent.KEY_TYPES: a bool, or an int for "awakening", "zone",
-	## "phase" and a trait; the per-turn "awakening" dict is gone, row 11); a
+	## ("takes a value of type X, got Y"; TriggerEvent.KEY_TYPES: a bool, or
+	## an int for "awakening", "zone", "phase" and a trait; the per-turn
+	## "awakening" dict is gone, row 11); a
 	## value outside a key's closed set (TriggerEvent.KEY_VALUES).
 	## The registry runs it when it caches a script, and
 	## scripts/tools/check_ability_declarations.py over every effect script.
