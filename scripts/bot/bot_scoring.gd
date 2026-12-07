@@ -5,11 +5,12 @@ extends RefCounted
 ## ref back would form an uncollectable RefCounted cycle.
 
 ## The bot_can_fulfill_* hooks that take the bot's EffectHandler as a third
-## argument (CardEffect: hints that ask the engine, e.g. EBP05-062's Rage
-## floor); the rest take (owner, opponent).
+## argument (CardEffect: hints that ask the engine, e.g. EBP05-062's and
+## EBP03-060's Rage floor); the rest take (owner, opponent).
 const _HANDLER_FULFILL_METHODS: Array[StringName] = [
 	&"bot_can_fulfill_on_enter",
 	&"bot_can_fulfill_on_when_invading",
+	&"bot_can_fulfill_on_revenge",
 	&"bot_can_fulfill_on_phase_start",
 ]
 

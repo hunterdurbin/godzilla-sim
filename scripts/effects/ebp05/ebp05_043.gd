@@ -21,7 +21,7 @@ func get_bot_tags() -> Array[String]:
 	return ["heals_deck"]
 
 
-func bot_can_fulfill_on_revenge(owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_revenge(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
 	return not owner.hand.is_empty() and (owner.discard_pile.any(_is_green_minus_zero)
 			or owner.hand.any(_is_green_minus_zero))
 

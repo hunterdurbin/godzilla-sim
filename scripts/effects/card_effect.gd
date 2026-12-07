@@ -836,7 +836,9 @@ func bot_can_fulfill_on_when_invading(_owner: PlayerState, _opponent: PlayerStat
 	return true
 
 
-func bot_can_fulfill_on_revenge(_owner: PlayerState, _opponent: PlayerState) -> bool:
+func bot_can_fulfill_on_revenge(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+	## `_effect_handler` as in bot_prefers_invasion_cost (e.g. EBP03-060's
+	## Rage floor); null when the caller has none.
 	return true
 
 
