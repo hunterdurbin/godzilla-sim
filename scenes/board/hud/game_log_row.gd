@@ -20,6 +20,8 @@ const ICON_SLOT := 17.0
 const ICON_SIZE := 11.0
 const BANNER_HEIGHT := 24.0
 const DIVIDER_HEIGHT := 18.0
+## Right margin a depth badge reserves.
+const BADGE_WIDTH := 26
 
 const INK := Color("d8dce6")
 const DIM := Color("8a90a3")
@@ -108,7 +110,7 @@ func setup_entry(layout_row: GameLogLayout.Row, entry_kind: GameLog.Kind, bbcode
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	var left := GUTTER + indent * STEP + ICON_SLOT
 	add_theme_constant_override("margin_left", int(left))
-	add_theme_constant_override("margin_right", 4 + (_badge_width() if layout_row.shows_depth_badge() else 0))
+	add_theme_constant_override("margin_right", 4 + (BADGE_WIDTH if layout_row.shows_depth_badge() else 0))
 	add_theme_constant_override("margin_top", 2)
 	add_theme_constant_override("margin_bottom", 2)
 	var box := VBoxContainer.new()
@@ -255,10 +257,6 @@ func _on_meta_clicked(meta: Variant) -> void:
 	link_clicked.emit(str(meta))
 
 
-func _badge_width() -> int:
-	return 26
-
-
 func _draw() -> void:
 	var font := get_theme_default_font()
 	match mode:
@@ -289,7 +287,7 @@ func _draw_entry(font: Font) -> void:
 	if depth > GameLogLayout.MAX_INDENT:
 		var badge := TranslationServer.translate("STR_LOG_DEPTH_BADGE_FMT").replace("{N}", str(depth))
 		var small := maxi(7, _font_size - 3)
-		var w := float(_badge_width()) - 2.0
+		var w := float(BADGE_WIDTH) - 2.0
 		var r := Rect2(size.x - w - 2.0, 3, w, font.get_height(small) + 1)
 		draw_style_box(_pill(Color(1, 1, 1, 0.1)), r)
 		draw_string(font, Vector2(r.position.x, r.position.y + font.get_ascent(small) + 0.5), badge,

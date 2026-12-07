@@ -15,13 +15,15 @@ static func get_log_base_dir() -> String:
 
 
 ## Renders every log entry to plain text and writes a timestamped file;
-## `viewer_seat` reads "You". Returns the saved path, or "" on failure.
-static func export_log(log_tokens: Array, viewer_seat: int = GameLog.NO_VIEWER) -> String:
+## `viewer_seat` reads "You"; `string_resolver` translates String entries.
+## Returns the saved path, or "" on failure.
+static func export_log(log_tokens: Array, viewer_seat: int = GameLog.NO_VIEWER,
+		string_resolver: Callable = Callable()) -> String:
 	var err := DirAccess.make_dir_recursive_absolute(LOG_DIR)
 	if err != OK and err != ERR_ALREADY_EXISTS:
 		push_error("GameLogExport: failed to create log dir (%s)" % err)
 		return ""
-	var lines := GameLog.render_plain_lines(log_tokens, viewer_seat)
+	var lines := GameLog.render_plain_lines(log_tokens, viewer_seat, string_resolver)
 	var path := _unique_path()
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:

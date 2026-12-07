@@ -102,11 +102,6 @@ func scroll_log(lines: int) -> void:
 		_log_view.scroll_by(lines * _log_view.line_height())
 
 
-## The log panel's view (pad focus: GamepadBoardNav steps its rows).
-func log_view() -> GameLogView:
-	return _log_view
-
-
 ## Put the caret in the chat entry — the desktop LineEdit (the one sanctioned
 ## real-focus hole, fenced by GamepadInput's text-editing guard) or the
 ## mobile floating chat bar. Shared by the pad_chat button and A on the

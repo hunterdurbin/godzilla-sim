@@ -19,8 +19,6 @@ extends Control
 signal card_hovered(card_id: String)
 signal card_unhovered
 signal link_clicked(meta: String)
-## Emitted after rows were appended (the mobile unread badge, the pilot).
-signal rows_appended
 
 ## Below this many pixels from the end the view counts as at the bottom.
 const PIN_SLACK := 4.0
@@ -29,8 +27,8 @@ const PIN_SLACK := 4.0
 
 ## The seat that reads "You"; GameLog.NO_VIEWER names both players.
 var viewer_seat: int = GameLog.NO_VIEWER
-## Turns a legacy String entry into BBCode (the board translates STR keys);
-## unset, the string shows as-is.
+## Turns a legacy String entry into BBCode (the board translates STR keys;
+## pass the same to GameLog.render_plain_lines); unset, it shows as-is.
 var string_resolver: Callable = Callable()
 
 var _layout := GameLogLayout.new()
@@ -69,15 +67,11 @@ func append(entry: Variant) -> void:
 	_entries.append(entry)
 	for row in _layout.add(entry):
 		_add_row(row)
-	rows_appended.emit()
 
 
 func append_all(entries: Array) -> void:
 	for entry: Variant in entries:
-		_entries.append(entry)
-		for row in _layout.add(entry):
-			_add_row(row)
-	rows_appended.emit()
+		append(entry)
 
 
 func clear() -> void:
@@ -96,10 +90,6 @@ func clear() -> void:
 ## Entries added (shown or held back).
 func entry_count() -> int:
 	return _entries.size()
-
-
-func row_count() -> int:
-	return _rows.size()
 
 
 ## The shown rows as plain text, one per row (scenario log_tail, tests).
@@ -124,7 +114,8 @@ func _add_row(layout_row: GameLogLayout.Row) -> void:
 		match str(token.get("type", "")):
 			"turn_start":
 				var seat := int(token.get("player_id", 0))
-				var mine := seat == viewer_seat if viewer_seat != GameLog.NO_VIEWER else seat == 0
+				# Replays: seat 0 takes the "mine" accent.
+				var mine := GameLog.is_viewer(seat, viewer_seat if viewer_seat != GameLog.NO_VIEWER else 0)
 				row.setup_banner(GameLog.turn_banner_text(token, viewer_seat), mine, font_size)
 			"phase_start":
 				row.setup_divider(CardEnums.phase_to_string(int(token.get("phase", -1)) as CardEnums.GamePhase),
@@ -145,10 +136,6 @@ func _add_row(layout_row: GameLogLayout.Row) -> void:
 
 
 # --- Scrolling ---------------------------------------------------------------
-
-func is_pinned() -> bool:
-	return _pinned
-
 
 ## Scroll by `pixels` (negative = up), clamped like the wheel.
 func scroll_by(pixels: float) -> void:
@@ -248,7 +235,8 @@ func pad_clear() -> void:
 	_pad_chip = -1
 
 
-## The focused row (null for none): the cursor ring follows it.
+## The focused row (null for none). The cursor ring stays on the panel; the
+## row draws its own focus edge.
 func pad_focus_control() -> Control:
 	return _rows[_pad_row] if _pad_row >= 0 and _pad_row < _rows.size() else null
 
@@ -273,6 +261,5 @@ func _set_pad_focus(row_index: int, chip: int) -> void:
 	_pad_chip = chip
 	var row := _rows[row_index]
 	row.set_focused(true, chip)
-	_scroll.ensure_control_visible(row)
-	_pinned = row_index == _rows.size() - 1 and _at_bottom()
+	_scroll.ensure_control_visible(row) # value_changed re-pins / unpins
 	_update_latest()

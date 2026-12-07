@@ -1449,8 +1449,8 @@ func _cursor_preview_data() -> Dictionary:
 
 
 func _log_view() -> GameLogView:
-	var log_chat: LogChat = _board.get_node_or_null("LogChat")
-	return log_chat.log_view() if log_chat else null
+	var view: GameLogView = _board.log_view
+	return view if is_instance_valid(view) else null
 
 
 func _clear_preview() -> void:

@@ -145,17 +145,18 @@ static func kind_of(entry: Variant) -> Kind:
 	return KIND_BY_TYPE.get(str((entry as Dictionary).get("type", "")), Kind.SYSTEM)
 
 
+## Whether `player_id` is the viewer (never for NO_VIEWER).
+static func is_viewer(player_id: int, viewer_seat: int) -> bool:
+	return viewer_seat != NO_VIEWER and player_id == viewer_seat
+
+
 ## A player as `viewer_seat` reads them: "You" for their own seat.
 static func _who(player_id: int, viewer_seat: int) -> String:
-	if viewer_seat != NO_VIEWER and player_id == viewer_seat:
-		return TranslationServer.translate("STR_LOG_YOU")
-	return player_name(player_id)
+	return String(TranslationServer.translate("STR_LOG_YOU")) if is_viewer(player_id, viewer_seat) else player_name(player_id)
 
 
 static func _who_short(player_id: int, viewer_seat: int) -> String:
-	if viewer_seat != NO_VIEWER and player_id == viewer_seat:
-		return TranslationServer.translate("STR_LOG_YOU")
-	return short_name(player_id)
+	return String(TranslationServer.translate("STR_LOG_YOU")) if is_viewer(player_id, viewer_seat) else short_name(player_id)
 
 
 static func short_name(player_id: int) -> String:
@@ -833,19 +834,24 @@ static func from_caption(from_entry: Dictionary, viewer_seat: int = NO_VIEWER) -
 ## (GameLogLayout): 2 spaces per depth, turn banners, phase dividers only
 ## for phases where something happened, and `⤷ from` captions at the end
 ## of the line (hunterdurbin/godzilla-sim-issue-tracker#123 row 19). The shared path of the log export and the bug
-## report. String entries (legacy / system lines) are stripped of BBCode.
-static func render_plain_lines(entries: Array, viewer_seat: int = NO_VIEWER) -> Array[String]:
+## report. String entries (legacy / system lines) go through
+## `string_resolver` (the board's, as in GameLogView) and lose their BBCode.
+static func render_plain_lines(entries: Array, viewer_seat: int = NO_VIEWER,
+		string_resolver: Callable = Callable()) -> Array[String]:
 	var layout := GameLogLayout.new()
 	var lines: Array[String] = []
 	for entry: Variant in entries:
 		for row: GameLogLayout.Row in layout.add(entry):
-			lines.append(_plain_row(row, viewer_seat))
+			lines.append(_plain_row(row, viewer_seat, string_resolver))
 	return lines
 
 
-static func _plain_row(row: GameLogLayout.Row, viewer_seat: int) -> String:
+static func _plain_row(row: GameLogLayout.Row, viewer_seat: int, string_resolver: Callable) -> String:
 	if typeof(row.entry) != TYPE_DICTIONARY:
-		return to_plain_text(str(row.entry))
+		var text := str(row.entry)
+		return to_plain_text(str(string_resolver.call(text)) if string_resolver.is_valid() else text)
+	if str((row.entry as Dictionary).get("type", "")) == "turn_start":
+		return "=== %s ===" % turn_banner_text(row.entry, viewer_seat) # the view's banner wording
 	var line := "  ".repeat(row.depth) + render_plain(row.entry, viewer_seat)
 	if not row.from_entry.is_empty():
 		line += "  " + from_caption(row.from_entry, viewer_seat)

@@ -97,7 +97,7 @@ func test_plain_lines_indent_two_spaces_per_depth_with_banners_and_captions() ->
 		"STR_LOG_EXPORT_FAILED",
 	], 0)
 	assert_int(lines.size()).is_equal(8)
-	assert_str(lines[0]).is_equal(GameLog.render_plain(GameLog.turn_start(1, 0), 0))
+	assert_str(lines[0]).is_equal("=== Turn 1 · %s ===" % TranslationServer.translate("STR_LOG_YOU"))
 	assert_str(lines[1]).is_equal(GameLog.render_plain(GameLog.phase_start(CardEnums.GamePhase.MAIN), 0))
 	assert_str(lines[2]).is_equal(GameLog.render_plain(played, 0))
 	assert_str(lines[3]).is_equal("  " + GameLog.render_plain(enter, 0))
@@ -113,3 +113,8 @@ func test_plain_lines_of_an_old_log_without_stamps_are_flat() -> void:
 			GameLog.effect_destroyed_card(0, "A", 1, 2, "B")], 0)
 	for line in lines:
 		assert_bool(line.begins_with(" ")).is_false()
+
+
+func test_plain_lines_resolve_string_entries_like_the_view() -> void:
+	var resolve := func(text: String) -> String: return "[b]resolved %s[/b]" % text
+	assert_array(GameLog.render_plain_lines(["STR_X"], 0, resolve)).is_equal(["resolved STR_X"] as Array[String])
