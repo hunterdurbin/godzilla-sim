@@ -156,6 +156,8 @@ def self_test():
         (AWAKENING, "func get_counter_power_modifier(ctx) -> int:\n\treturn 3000 if ctx.is_awakening(4) else 0"): False,
         # #101: top-level code after an automatic-ability method is not in it.
         (DOMINATE, "func on_enter(ctx) -> void:\n\tpass\n\nvar gate := func(ctx): return ctx.is_dominate()"): False,
+        (DOMINATE, "func get_x(ctx) -> int:\n\treturn 0\n\n@warning_ignore(\"x\") func on_enter(ctx) -> void:\n"
+                   "\tif ctx.is_dominate():\n\t\treturn"): True,
         (DOMINATE, "func get_x(ctx) -> int:\n\treturn 0\n\n@warning_ignore(\"x\")\nfunc on_enter(ctx) -> void:\n"
                    "\tif ctx.is_dominate():\n\t\treturn"): True,
     }

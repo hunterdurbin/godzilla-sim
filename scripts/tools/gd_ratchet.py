@@ -114,12 +114,17 @@ def paren_body(text, open_idx):
 FUNC_RE = re.compile(r"^(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(")
 
 
+# A func header as a top-level item: FUNC_RE, after any annotations written
+# on the same line (`@rpc("any_peer") func f(`).
+_ITEM_FUNC_RE = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(")
+
 # An annotation with nothing after it on its line (`@warning_ignore("x")`,
 # `@rpc(` opening args that wrap): it applies to the declaration below it.
 # The script- and region-level ones (`@tool`, `@export_group`,
-# `@warning_ignore_start`, ...) do not, and stay module-level code.
+# `@warning_ignore_start`, ...) do not, and stay module-level code
+# (`@abstract` is either: it leads a func when one follows it).
 _STANDALONE_ANNOTATION_RE = re.compile(
-    r"^@(?!(?:tool|icon|static_unload|abstract|export_group|export_subgroup|export_category"
+    r"^@(?!(?:tool|icon|static_unload|export_group|export_subgroup|export_category"
     r"|warning_ignore_start|warning_ignore_restore)\b)\w+\s*(?:\(.*\)\s*|\([^)]*)?$")
 
 
@@ -164,7 +169,8 @@ def _continued(lines):
 def _line_parts(lines):
     """Per line, (owner, part): owner is the top-level func the line belongs
     to, "" for module-level code; part is "lead" (the annotations and the
-    comment lines touching them or the func header, above it), "header", "body" or "module".
+    comment lines touching them or the func header, above it), "header",
+    "body" or "module".
 
     A top-level item starts at a column-0 line that is not a comment and does
     not continue the line above (a wrapped call's `)`, a multi-line string's
@@ -175,16 +181,17 @@ def _line_parts(lines):
     header comment block stays module-level."""
     cont = _continued(lines)
     items = [i for i, line in enumerate(lines)
-             if not cont[i] and line[:1] not in ("", " ", "\t", "#")]
+             if not cont[i] and line.strip() and line[0] not in " \t#"]
 
     def comment(i):
         return not cont[i] and lines[i].startswith("#")
 
-    owners = {}
+    owners, funcs = {}, set()
     for i in items:
-        m = FUNC_RE.match(lines[i])
+        m = _ITEM_FUNC_RE.match(lines[i])
         if m:
             owners[i] = m.group(1)
+            funcs.add(i)
         elif _STANDALONE_ANNOTATION_RE.match(strip_comment(lines[i]).rstrip()):
             owners[i] = None  # the owner of the next item that is not one
         else:
@@ -200,7 +207,7 @@ def _line_parts(lines):
     starts = set(items)
     for n, i in enumerate(items):
         owner = owners[i]
-        is_func = bool(FUNC_RE.match(lines[i]))
+        is_func = i in funcs
         lead_part = "lead" if owner else "module"
         j = i - 1
         while j >= 0 and j not in starts and comment(j):
@@ -238,15 +245,19 @@ def func_chunks(text):
     continuation (a wrapped call's `)`, a multi-line string's text); an
     annotation standing alone above a func and the comment lines right above
     the header or an annotation (no blank line between) are that func's
-    lead; blank lines stay with the chunk above them."""
+    lead; blank lines stay with the chunk above them, but a func's body
+    drops its trailing ones (appending a func after it is no change to it)."""
     lines = text.split("\n")
     acc = collections.defaultdict(lambda: {"header": "", "body": [], "lead": []})
-    acc[""]
+    acc.setdefault("", {"header": "", "body": [], "lead": []})
     for line, (owner, part) in zip(lines, _line_parts(lines)):
         if part == "header":
             acc[owner]["header"] = line
         else:
             acc[owner]["lead" if part == "lead" else "body"].append(line)
+    for name, c in acc.items():
+        while name and c["body"] and not c["body"][-1].strip():
+            c["body"].pop()
     return {name: Chunk(c["header"], "\n".join(c["body"]), "\n".join(c["lead"]))
             for name, c in acc.items()}
 
