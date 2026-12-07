@@ -160,12 +160,20 @@ def deck_ids(spec, repo, dirs=None):
 
 
 def logged_deck_files(log):
-    """The .deck files a runner log says it loaded: its [SimDeck] lines."""
+    """The .deck files a runner log says it loaded: its [SimDeck] lines, all
+    printed before the first game (so reading stops there)."""
+    files = []
     try:
         with open(log, encoding="utf-8", errors="replace") as f:
-            return [m.group(1) for m in map(SIM_DECK.match, f.read().splitlines()) if m]
+            for line in f:
+                if line.startswith(("[SimTurn]", "[SimResult]")):
+                    break
+                m = SIM_DECK.match(line.rstrip("\n"))
+                if m:
+                    files.append(m.group(1))
     except OSError:
-        return []
+        pass
+    return files
 
 
 def pair_deck_ids(groups, pairs, decks, repo, dirs=None):

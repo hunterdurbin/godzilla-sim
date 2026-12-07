@@ -115,6 +115,8 @@ func resolve_decks() -> String:
 	for i in range(2):
 		var spec: String = p1_deck_name if i == 0 else p2_deck_name
 		deck_files[i] = deck_file(spec)
+		if spec.is_empty():
+			return "deck%d is empty: pass a decklist name or @<path>" % (i + 1)
 		if deck_files[i].is_empty():
 			return "deck%d \"%s\" names no .deck file (a decklist name in %s, or @<path>)" % [
 					i + 1, spec, ProjectSettings.globalize_path(DecklistManager.DECKLIST_DIR)]
@@ -153,13 +155,13 @@ func _apply_cmdline_overrides() -> void:
 
 
 ## Loads the .deck file at <path> (absolute, from deck_file) as the player's
-## deck; false when it cannot be read.
-func _select_deck_file(player_id: int, path: String) -> bool:
+## deck, named <deck_name>; false when it cannot be read.
+func _select_deck_file(player_id: int, path: String, deck_name: String) -> bool:
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
 		return false
 	var data: Dictionary = DecklistManager.parse_decklist_text(text)
-	DecklistManager.set_player_deck_from_entries(player_id, path.get_file().get_basename(), data["monster"], data["main"])
+	DecklistManager.set_player_deck_from_entries(player_id, deck_name, data["monster"], data["main"])
 	return true
 
 
@@ -188,16 +190,17 @@ func _start_next_game() -> void:
 
 	seed(base_seed + _games_completed)
 
-	# Set up decks via DecklistManager. "@<path>" loads the .deck file
-	# resolve_decks() found (e.g. a committed tests/sim/decks/ coverage deck);
-	# anything else is a decklist name from the user's decklists dir. A deck
-	# that fails to load ends the run: playing on would use another deck.
+	# Set up decks via DecklistManager from the .deck files resolve_decks()
+	# found and [SimDeck] reported, so every game plays exactly that file (a
+	# deck saved mid-run under the same name cannot swap in). Named as
+	# select_deck_for_player names it: the decklist name, or an @file's
+	# basename. A deck that fails to load ends the run: playing on would use
+	# another deck.
 	for i in range(2):
-		var deck_name: String = p1_deck_name if i == 0 else p2_deck_name
-		var loaded: bool = _select_deck_file(i, deck_files[i]) if deck_name.begins_with("@") \
-				else DecklistManager.select_deck_for_player(i, deck_name)
-		if not loaded:
-			_fatal("deck%d \"%s\" failed to load from %s" % [i + 1, deck_name, deck_files[i]])
+		var spec: String = p1_deck_name if i == 0 else p2_deck_name
+		var deck_name: String = deck_files[i].get_file().get_basename() if spec.begins_with("@") else spec
+		if not _select_deck_file(i, deck_files[i], deck_name):
+			_fatal("deck%d \"%s\" failed to load from %s" % [i + 1, spec, deck_files[i]])
 			return
 
 	# Create TurnManager and set up the game

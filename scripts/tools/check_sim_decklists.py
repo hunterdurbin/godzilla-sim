@@ -112,11 +112,13 @@ def main():
         check("coverage: @res:// deck", cov("@res://tests/sim/decks/cov_x.deck"), {"EBP06-001"})
         check("coverage: no deck", cov(""), set())
         # ... and a pair's decks are the files its head runs loaded ([SimDeck],
-        # #100), over every matchup; a pair with none (failed before any game)
+        # #100, printed before game 1: a later look-alike line is not read),
+        # over every matchup; a pair with none (failed before any game)
         # resolves its specs instead.
         g1, g2 = os.path.join(t, "KAIJU-KAIJU"), os.path.join(t, "HARD-HARD")
-        write(os.path.join(g1, "head1.log"), "[SimResult] game=1\n[SimDeck] p1 %s\n[SimDeck] p2 %s\n"
-              % (os.path.join(user, "Dup.deck"), os.path.join(user, "A", "Dup.deck")))
+        write(os.path.join(g1, "head1.log"), "[SimDeck] p1 %s\n[SimDeck] p2 %s\n[SimResult] game=1\n"
+              "[SimDeck] p1 %s\n" % (os.path.join(user, "Dup.deck"), os.path.join(user, "A", "Dup.deck"),
+                                     os.path.join(sim, "OnlySim.deck")))
         write(os.path.join(g2, "head1.log"), "[SimDeck] p1 %s\n" % os.path.join(user, "Root.deck"))
         write(os.path.join(g1, "head2.log"), "[SimFatal] deck1 \"Nope\" names no .deck file\n")
         groups = [("KAIJU-KAIJU", g1), ("HARD-HARD", g2)]

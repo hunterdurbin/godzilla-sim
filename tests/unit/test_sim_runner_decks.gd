@@ -64,3 +64,8 @@ func test_resolve_decks_records_both_files() -> void:
 		ProjectSettings.globalize_path("res://" + COV_DECK),
 		ProjectSettings.globalize_path("res://tests/sim/decks/cov_counter_rules.deck"),
 	])
+
+
+func test_resolve_decks_names_an_empty_deck_spec() -> void:
+	assert_str(_runner("@" + COV_DECK, "").resolve_decks()).is_equal(
+			"deck2 is empty: pass a decklist name or @<path>")

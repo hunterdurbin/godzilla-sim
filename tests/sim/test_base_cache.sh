@@ -67,7 +67,7 @@ done
 echo "$dir" >> "$FAKE_GODOT_CALLS"
 deck_path() {
 	case "$1" in
-		@/*) printf '%s' "${1#@}" ;;
+		@/*) [ -f "${1#@}" ] && printf '%s' "${1#@}" ;;
 		*) find "$SIM_DECKLIST_DIR" -name "$(printf '%s' "$1" | sed 's/:/-/g').deck" | head -1 ;;
 	esac
 }
@@ -78,7 +78,7 @@ for d in "$d1" "$d2"; do
 	n=$((n + 1))
 	if [ -z "$(deck_path "$d")" ]; then
 		echo "[SimFatal] deck$n \"$d\" names no .deck file"
-		[ "${FAKE_GODOT_WEDGE:-0}" = 1 ] && sleep 60
+		[ "${FAKE_GODOT_WEDGE:-0}" = 1 ] && exec sleep 60
 		exit 1
 	fi
 	echo "[SimDeck] p$n $(deck_path "$d")"
@@ -247,6 +247,10 @@ grep -q '^  RESULT: ' "$OUT" && fail "unknown deck: compared results of runs tha
 grep -q '^TIMEOUT' "$WORK"/HARD-HARD/*.log && fail "unknown deck: waited out SIM_TIMEOUT on a wedged runner"
 [ "$(entries)" -eq "$before" ] || fail "unknown deck: stored the failed base log"
 [ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "unknown deck: last line '$(tail -1 "$OUT")', want STATUS: 1"
+# A missing @file fails the same way.
+run missing_file 3 HARD HARD "x" "y" 56 --pair "@$T/deckA.deck|@$T/no_such.deck"
+grep -q '^  FATAL (head): deck2 ' "$OUT" || fail "missing @file: no FATAL (head) line"$'\n'"$(cat "$OUT")"
+[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "missing @file: last line '$(tail -1 "$OUT")', want STATUS: 1"
 # ... and the cache refuses a log carrying [SimFatal] even if it had every game.
 fatal_log="$T/fatal.log"
 { grep -v '^\[SimFatal\]' "$key_log"; echo "[SimFatal] deck1 \"X\" failed to load"; } > "$fatal_log"

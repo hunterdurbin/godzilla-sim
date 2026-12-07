@@ -585,7 +585,7 @@ main() {
 	case "$STATUS" in
 		0) echo "STATUS: 0 (identical)" ;;
 		2) echo "STATUS: 2 (unexercised)" ;;
-		*) echo "STATUS: $STATUS (differs, splits, event counts, script errors, invariant breaks or missing games)" ;;
+		*) echo "STATUS: $STATUS (differs, splits, event counts, script errors, invariant breaks, missing games or a FATAL deck)" ;;
 	esac
 	exit $STATUS
 }
