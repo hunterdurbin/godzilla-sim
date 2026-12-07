@@ -111,6 +111,23 @@ def main():
         check("coverage: sanitized folder deck", cov("Rush: X"), {"TST90-002"})
         check("coverage: @res:// deck", cov("@res://tests/sim/decks/cov_x.deck"), {"EBP06-001"})
         check("coverage: no deck", cov(""), set())
+        # ... and a pair's decks are the files its head runs loaded ([SimDeck],
+        # #100, printed before game 1: a later look-alike line is not read),
+        # over every matchup; a pair with none (failed before any game)
+        # resolves its specs instead.
+        g1, g2 = os.path.join(t, "KAIJU-KAIJU"), os.path.join(t, "HARD-HARD")
+        write(os.path.join(g1, "head1.log"), "[SimDeck] p1 %s\n[SimDeck] p2 %s\n[SimResult] game=1\n"
+              "[SimDeck] p1 %s\n" % (os.path.join(user, "Dup.deck"), os.path.join(user, "A", "Dup.deck"),
+                                     os.path.join(sim, "OnlySim.deck")))
+        write(os.path.join(g2, "head1.log"), "[SimDeck] p1 %s\n" % os.path.join(user, "Root.deck"))
+        write(os.path.join(g1, "head2.log"), "[SimFatal] deck1 \"Nope\" names no .deck file\n")
+        groups = [("KAIJU-KAIJU", g1), ("HARD-HARD", g2)]
+        check("coverage: [SimDeck] files of every matchup",
+              card_coverage.pair_deck_ids(groups, 1, ["Nope", "Nope"], repo, dirs),
+              {"EBP04-001", "TST90-004", "EBP01-001"})
+        check("coverage: no [SimDeck] line -> the pair's specs",
+              card_coverage.pair_deck_ids(groups, 2, ["Nope", "Nope", "Rush: X", "OnlySim"], repo, dirs),
+              {"EBP04-001", "TST90-004", "EBP01-001", "TST90-002", "EBP05-001"})
 
         # base_cache: every <sanitized>.deck in a dir, walk order, relpath=sha256.
         def digest(path):

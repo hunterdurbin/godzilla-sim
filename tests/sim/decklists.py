@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Deck name -> .deck file, as the game resolves it: the one resolver of the
-sim tools (card_coverage.py, base_cache.py's key, decks_with_cards.sh;
-tests/sim/README.md § Decks).
+sim tools that need a deck before (or without) a run: base_cache.py's key,
+decks_with_cards.sh, and card_coverage.py for a pair whose runs printed no
+[SimDeck] line (tests/sim/README.md § Decks).
 
 A deck spec is what run_sim_diff.sh / the runner's --deck1= take:
   @res://<path>   a file in the repo (the runner's res://)

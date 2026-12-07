@@ -12,6 +12,13 @@ Scene exports (overridable per run with `-- --games= --seed= --p1= --p2= --deck1
 `num_games` (default 200), `p1_difficulty`/`p2_difficulty` (default HARD),
 `p1_deck_name`/`p2_deck_name` (default ESD01/ESD02 Starter), `base_seed`
 (0 = random; game *i* seeds the global RNG with `base_seed + i`).
+Before any game it prints `[SimDeck] p<n> <absolute path>` for the `.deck`
+file each player's deck resolved to (§ Decks). A deck that names no file —
+an unknown decklist name, a missing `@` file — prints one
+`[SimFatal] <reason>` line instead and quits with exit code 1, no game
+played: a sim never silently plays another deck. `run_sim_diff.sh` stops
+waiting on such a run and reports `FATAL (base|head): <reason>` in place of
+that pair's comparison (STATUS 1).
 
 ## Seed-matched behavioral diff
 
@@ -123,7 +130,7 @@ machine.
   another binary hides an engine upgrade (pass the binary, or `--no-cache`).
 - **Stored** only when complete and clean (every game's `[SimResult]`, the
   closing `[SimEffects]`, no TIMEOUT, no SCRIPT ERROR — a wedged import can
-  cause one that a rerun heals), never for seed 0 (random), written to a
+  cause one that a rerun heals — and no `[SimFatal]`), never for seed 0 (random), written to a
   temp file and renamed into place, so a killed run or two concurrent runs
   (parallel `--bots` matchups, two worktrees) never leave a half entry.
   The run's temp dir in a log (snapshot deck paths) is masked on store and
@@ -144,10 +151,12 @@ it (`DecklistManager`): `<name>.deck` with `sanitize_filename` applied
 (`Rush: X` is `Rush- X.deck`), at the root of the decklists dir, else in its
 alphabetically-first folder (hidden folders are skipped, case follows the
 filesystem). `tests/sim/decklists.py` is that resolver for
-every sim tool (the coverage step, the base-cache key, `decks_with_cards.sh`);
+the sim tools that run before a game (the base-cache key, `decks_with_cards.sh`);
 it looks in the dir Godot reads (`user://decklists`), then in
 `$SIM_DECKLIST_DIR` when set — the game itself reads only the former.
-`scripts/tools/check_sim_decklists.py` pins it to the GDScript. For rules-engine changes pick decks
+`scripts/tools/check_sim_decklists.py` pins it to the GDScript. The coverage
+step reads the files the head runs actually loaded (their `[SimDeck]` lines)
+and resolves a pair's names itself only when its runs printed none. For rules-engine changes pick decks
 that exercise them, and cite the `ability:` or event count that proves the
 rule fired (an engine-only change has no UNEXERCISED guard; e.g. a Rage
 trigger change must move the watchers' `ability:` counts). Examples:
