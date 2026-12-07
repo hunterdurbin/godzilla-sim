@@ -20,8 +20,8 @@ extends Node
 @export var num_games: int = 200
 @export var p1_difficulty: BotConfig.Difficulty = BotConfig.Difficulty.HARD
 @export var p2_difficulty: BotConfig.Difficulty = BotConfig.Difficulty.HARD
-@export var p1_deck_name: String = "ESD01 Starter"
-@export var p2_deck_name: String = "ESD02 Starter"
+@export var p1_deck_name: String = "@tests/sim/decks/esd01_starter.deck"
+@export var p2_deck_name: String = "@tests/sim/decks/esd02_starter.deck"
 @export var base_seed: int = 0
 ## Record a replay JSON per game for the replay-stats tuning loop
 ## (scripts/tools/replay_stats/). Off by default: recording consumes no RNG,

@@ -48,6 +48,20 @@ def write(path, text):
         f.write(text)
 
 
+def committed_specs():
+    """run_sim_diff.sh's default deck specs and every deck of
+    tests/sim/pairs/control.txt (the runner's export defaults:
+    test_sim_runner_decks.gd)."""
+    sh = open(os.path.join(REPO, "tests/sim/run_sim_diff.sh"), encoding="utf-8").read()
+    specs = re.findall(r'DECK[12]="\$\{[67]:-([^}]*)\}"', sh)
+    check("run_sim_diff.sh default deck specs found", len(specs), 2)
+    for line in open(os.path.join(REPO, "tests/sim/pairs/control.txt"), encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            specs += line.split("|")
+    return specs
+
+
 def main():
     # The mapping is DecklistManager's, character for character.
     pairs = gd_sanitize_pairs()
@@ -70,6 +84,7 @@ def main():
         write(os.path.join(user, "Dup.deck"), "1 EBP04-001\n")
         write(os.path.join(user, "A", "Dup.deck"), "1 TST90-004\n")
         write(os.path.join(user, ".hidden", "Hidden.deck"), "1 EBP04-003\n")
+        write(os.path.join(user, "Q?.deck"), "1 EBP04-004\n")  # hand-placed: the game reads "Q?" as Q_.deck
         write(os.path.join(sim, "OnlySim.deck"), "2 EBP05-001\n")
         write(os.path.join(sim, "Root.deck"), "9 EBP09-009\n")
         write(os.path.join(t, "repo", "tests", "sim", "decks", "cov_x.deck"), "1 EBP06-001\n")
@@ -85,7 +100,11 @@ def main():
         check("nested folder", r("Deep"), os.path.join(user, "Alpha", "Nested", "Deep.deck"))
         check("root before a folder", r("Dup"), os.path.join(user, "Dup.deck"))
         check("user dir before $SIM_DECKLIST_DIR", r("Root"), os.path.join(user, "Root.deck"))
-        check("$SIM_DECKLIST_DIR", r("OnlySim"), os.path.join(sim, "OnlySim.deck"))
+        # The runner never reads $SIM_DECKLIST_DIR: a name there names nothing
+        # (hunterdurbin/godzilla-sim-issue-tracker#102); its @/abs/path does.
+        check("$SIM_DECKLIST_DIR-only name: none", r("OnlySim"), None)
+        check("$SIM_DECKLIST_DIR deck by @path", r("@" + os.path.join(sim, "OnlySim.deck")),
+              os.path.join(sim, "OnlySim.deck"))
         check("missing name", r("Nope"), None)
         check("hidden folder not searched (DirAccess skips it)", r("Hidden"), None)
         if os.path.isfile(os.path.join(user, "ROOT.deck")):  # case-insensitive filesystem
@@ -126,7 +145,8 @@ def main():
               card_coverage.pair_deck_ids(groups, 1, ["Nope", "Nope"], repo, dirs),
               {"EBP04-001", "TST90-004", "EBP01-001"})
         check("coverage: no [SimDeck] line -> the pair's specs",
-              card_coverage.pair_deck_ids(groups, 2, ["Nope", "Nope", "Rush: X", "OnlySim"], repo, dirs),
+              card_coverage.pair_deck_ids(groups, 2, ["Nope", "Nope", "Rush: X", "@" + os.path.join(sim, "OnlySim.deck")],
+                                           repo, dirs),
               {"EBP04-001", "TST90-004", "EBP01-001", "TST90-002", "EBP05-001"})
 
         # base_cache: every <sanitized>.deck in a dir, walk order, relpath=sha256.
@@ -146,8 +166,36 @@ def main():
         out = subprocess.run([os.path.join(REPO, "tests/sim/decks_with_cards.sh"), "TST90-002", "TST90-004"],
                              env=env, capture_output=True, text=True).stdout
         names = [line.split(None, 2)[2] for line in out.splitlines() if not line.startswith("NOT IN")]
-        check("decks_with_cards: names resolve to the files", [decklists.resolve(n, REPO, [user]) for n in names],
-              [os.path.join(user, "Iterations", "Rush- X.deck"), os.path.join(user, "A", "Dup.deck")])
+        # Here every deck is in $SIM_DECKLIST_DIR only (HOME is fresh), which
+        # the game never reads: each is listed as @/abs/path
+        # (hunterdurbin/godzilla-sim-issue-tracker#102).
+        check("decks_with_cards: $SIM_DECKLIST_DIR-only decks as @/abs/path", names,
+              ["@" + os.path.join(user, "Iterations", "Rush- X.deck"), "@" + os.path.join(user, "A", "Dup.deck")])
+
+        # list: a name only for the file the game reads under it (Godot's dir,
+        # dirs[0]); a deck only in $SIM_DECKLIST_DIR, or shadowed, as @/abs/path.
+        listed = dict((path, spec) for spec, path in decklists.list_decks(dirs))
+        check("list: Godot-dir deck by name", listed[os.path.join(user, "Root.deck")], "Root")
+        check("list: folder deck by name", listed[os.path.join(user, "Iterations", "Rush- X.deck")], "Rush- X")
+        check("list: shadowed folder deck as @path", listed[os.path.join(user, "A", "Dup.deck")],
+              "@" + os.path.join(user, "A", "Dup.deck"))
+        check("list: $SIM_DECKLIST_DIR deck a Godot-dir one shadows as @path", listed[os.path.join(sim, "Root.deck")],
+              "@" + os.path.join(sim, "Root.deck"))
+        check("list: a file sanitize_filename renames as @path", listed[os.path.join(user, "Q?.deck")],
+              "@" + os.path.join(user, "Q?.deck"))
+        check("list: $SIM_DECKLIST_DIR-only deck as @path", listed[os.path.join(sim, "OnlySim.deck")],
+              "@" + os.path.join(sim, "OnlySim.deck"))
+
+        # run_sim_diff.sh's default decks and the control
+        # pairs name committed files: they resolve with no user decklists at
+        # all, as on a fresh machine
+        # (hunterdurbin/godzilla-sim-issue-tracker#102).
+        empty = os.path.join(t, "empty")
+        os.makedirs(empty)
+        for spec in committed_specs():
+            path = decklists.resolve(spec, REPO, [empty])
+            check("committed spec %r resolves with no user decklists" % spec,
+                  bool(spec.startswith("@") and path and os.path.isfile(path)), True)
 
     for line in FAILS:
         print("sim decklists: " + line)

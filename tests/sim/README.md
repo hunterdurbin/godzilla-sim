@@ -10,7 +10,8 @@ behavioral diffing** — proving a refactor changed no bot-visible behavior.
 
 Scene exports (overridable per run with `-- --games= --seed= --p1= --p2= --deck1= --deck2=`):
 `num_games` (default 200), `p1_difficulty`/`p2_difficulty` (default HARD),
-`p1_deck_name`/`p2_deck_name` (default ESD01/ESD02 Starter), `base_seed`
+`p1_deck_name`/`p2_deck_name` (default `@tests/sim/decks/esd01_starter.deck` /
+`esd02_starter.deck`, § Decks), `base_seed`
 (0 = random; game *i* seeds the global RNG with `base_seed + i`).
 Before any game it prints `[SimDeck] p<n> <absolute path>` for the `.deck`
 file each player's deck resolved to (§ Decks). A deck that names no file —
@@ -27,7 +28,7 @@ byte-identical across runs — so any diff is a real behavior change.
 
 ```bash
 ./tests/sim/run_sim_diff.sh <godot> [base_ref=main] [games=50] [p1=HARD] [p2=HARD] \
-    [deck1="ESD01 Starter"] [deck2="ESD02 Starter"] [seed=424242] \
+    [deck1=@tests/sim/decks/esd01_starter.deck] [deck2=@tests/sim/decks/esd02_starter.deck] [seed=424242] \
     [--pair "deckA|deckB"]... [--pairs-file <file>]... [--bots "P1[:P2],..."] \
     [--no-cache]
 ```
@@ -153,15 +154,17 @@ alphabetically-first folder (hidden folders are skipped, case follows the
 filesystem). `tests/sim/decklists.py` is that resolver for
 the sim tools that run before a game (the base-cache key, `decks_with_cards.sh`);
 it looks in the dir Godot reads (`user://decklists`), then in
-`$SIM_DECKLIST_DIR` when set — the game itself reads only the former.
+`$SIM_DECKLIST_DIR` when set — the game itself reads only the former, so
+`decks_with_cards.sh` lists a deck found only in `$SIM_DECKLIST_DIR` as
+`@/abs/path` (its name would go `[SimFatal]`).
 `scripts/tools/check_sim_decklists.py` pins it to the GDScript. The coverage
 step reads the files the head runs actually loaded (their `[SimDeck]` lines)
 and resolves a pair's names itself only when its runs printed none. For rules-engine changes pick decks
 that exercise them, and cite the `ability:` or event count that proves the
 rule fired (an engine-only change has no UNEXERCISED guard; e.g. a Rage
 trigger change must move the watchers' `ability:` counts). Examples:
-"King Ghidorah" carries 3 <Revenge> cards; for
-counter or rank-up rules add `--pair "@tests/sim/decks/cov_counter_rules.deck|King Ghidorah"`,
+`king_ghidorah.deck` carries 3 <Revenge> cards; for
+counter or rank-up rules add `--pair "@tests/sim/decks/cov_counter_rules.deck|@tests/sim/decks/king_ghidorah.deck"`,
 whose header says what it covers). For
 card-script changes, `./tests/sim/decks_with_cards.sh <card_id>...` ranks
 the user's decklists and the committed coverage decks by how many of those
@@ -169,6 +172,17 @@ cards they run, and ends with `NOT IN ANY DECK: …` for cards nothing plays.
 For those, add a coverage deck to `tests/sim/decks/` (`cov_*.deck`, a
 `#` header saying which cards it covers and what the opponent must do) —
 never a throwaway in the user's decklists dir.
+The default decks and every `control.txt` deck are committed too, so a sim
+on a machine with no decklists runs them: `esd01_starter.deck`,
+`esd02_starter.deck` and `king_ghidorah.deck` are byte-for-byte copies of
+the "ESD01 Starter", "ESD02 Starter" and "King Ghidorah" decklists the
+control results were recorded with (not the game's own "Starter Deck - …"
+decklists, which `DecklistManager` seeds with other counts), and play the
+same games under either spec (hunterdurbin/godzilla-sim-issue-tracker#102).
+Keep them byte-identical to those decklists, illegal sizes included (42 and
+46 main-deck cards): editing one changes every control baseline.
+`decks_with_cards.sh` lists a user decklist with a committed copy once,
+under the committed spec.
 EBP05 cards: the `cov_ebp05_*.deck` decks hold all 66 revealed ones
 (`*_minus_zero` and `blue_maser` carry the second reveal batch;
 `test_sim_coverage_decks.gd` fails when one is in no deck). Run KAIJU: the
@@ -256,7 +270,7 @@ entry too, or its card reads 0.
 above the base.
 
 Ad hoc runs take the same args after `--` (they override the scene exports):
-`<godot> --headless --path . res://tests/sim/BotSimulationRunner.tscn -- --games=20 --seed=7 --p2=KAIJU --deck2="King Ghidorah"`
+`<godot> --headless --path . res://tests/sim/BotSimulationRunner.tscn -- --games=20 --seed=7 --p2=KAIJU --deck2=@tests/sim/decks/king_ghidorah.deck`
 
 Caveats: bot code must consume the global RNG in identical order for diffs
 to be meaningful (see `docs/restructure/conventions.md` → RNG rule). The
