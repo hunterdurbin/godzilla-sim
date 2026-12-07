@@ -45,9 +45,8 @@ import os
 import re
 import sys
 
-from gd_ratchet import SETS_DIR, card_scripts, cards_in, read_lines
+from gd_ratchet import SETS_DIR, card_scripts, cards_in, line_owners, read_lines
 
-FUNC_RE = re.compile(r"^(?:static\s+)?func\s+(\w+)")
 AUTOMATIC_FUNC_RE = re.compile(r"^(on_\w+|phase_start_applies|can_play_from_discard_on_monster_played)$")
 TRIGGER_TAGS = ("<Enter>", "<When Invading>", "<When invading>", "<Crush>", "<Revenge>")
 TRIGGER_WORDS_RE = re.compile(r"(At the (beginning|end) of|When|Whenever|Each time)\b")
@@ -78,11 +77,7 @@ AWAKENING_DECLARED_RE = re.compile(r'"awakening"\s*:\s*(\{[^}]*\}|\d+)')
 
 def resolution_checks(keyword, path, lines):
     """The keyword's query inside an automatic-ability method body."""
-    func = None
-    for i, line in enumerate(lines, 1):
-        m = FUNC_RE.match(line)
-        if m:
-            func = m.group(1)
+    for i, (line, func) in enumerate(zip(lines, line_owners(lines)), 1):
         if func and AUTOMATIC_FUNC_RE.match(func) and keyword.query_re.search(line):
             yield "%s:%d  %s" % (path, i, line.strip())
 
@@ -159,6 +154,12 @@ def self_test():
         (AWAKENING, "func bot_can_fulfill_on_enter(o, _p) -> bool:\n\treturn o.is_awakening(6)"): False,
         (AWAKENING, "func can_play_from_discard_on_monster_played(ctx) -> bool:\n\treturn ctx.is_awakening(4)"): True,
         (AWAKENING, "func get_counter_power_modifier(ctx) -> int:\n\treturn 3000 if ctx.is_awakening(4) else 0"): False,
+        # #101: top-level code after an automatic-ability method is not in it.
+        (DOMINATE, "func on_enter(ctx) -> void:\n\tpass\n\nvar gate := func(ctx): return ctx.is_dominate()"): False,
+        (DOMINATE, "func get_x(ctx) -> int:\n\treturn 0\n\n@warning_ignore(\"x\") func on_enter(ctx) -> void:\n"
+                   "\tif ctx.is_dominate():\n\t\treturn"): True,
+        (DOMINATE, "func get_x(ctx) -> int:\n\treturn 0\n\n@warning_ignore(\"x\")\nfunc on_enter(ctx) -> void:\n"
+                   "\tif ctx.is_dominate():\n\t\treturn"): True,
     }
     bad += [src for (kw, src), expect in cases.items()
             if bool(list(resolution_checks(kw, p, src.split("\n")))) != expect]
