@@ -311,8 +311,10 @@ func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prom
 
 func reveal_cards(player_id: int, cards: Array[Dictionary], title: String) -> void:
 	## Show a set of cards to the player and wait for them to dismiss the overlay.
+	## The cards are revealed (reveal): the line that moves them on names them.
 	if cards.is_empty():
 		return
+	mover.reveal(cards)
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
 	await input.acknowledge_reveal(player_id, cards, title)
@@ -414,6 +416,15 @@ func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:
 
 func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
 	return await mover.search_deck(player_id, filter, prompt, allow_skip)
+
+
+func reveal(cards: Array[Dictionary]) -> void:
+	## "Reveal it / them" (5.10.1), e.g. "search your deck for X, reveal it,
+	## add it to your hand": the cards are public for the rest of the effect,
+	## so the log names them where they go next instead of counting them
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 16). Shows no
+	## overlay (that is reveal_cards).
+	mover.reveal(cards)
 
 
 func arrange_deck_top(player_id: int, count: int, prompt: String) -> Dictionary:

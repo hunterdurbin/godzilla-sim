@@ -35,7 +35,7 @@ const CHIP_FOCUS := Color("f2c94c")
 const CHIP_HIDDEN_INK := Color("6c7284")
 ## `[url=<meta>]` of a card the viewer saw only as hidden information
 ## (hunterdurbin/godzilla-sim-issue-tracker#123 row 18): a dimmed chip with an eye-slash icon.
-const HIDDEN_META_PREFIX := "hidden:"
+const HIDDEN_META_PREFIX := GameLog.HIDDEN_META_PREFIX
 const HIDDEN_ICON := "res://assets/ui/log_kinds/hidden.svg"
 
 const KIND_ACCENTS: Dictionary[GameLog.Kind, Color] = {

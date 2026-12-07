@@ -153,9 +153,13 @@ func _do_broadcast() -> void:
 
 ## Host: buffer a log token for the next broadcast and request one, so a
 ## log-only event (no state change) still reaches the clients — and the
-## pre-prompt flush sends it before the next remote prompt.
+## pre-prompt flush sends it before the next remote prompt. Hidden cards'
+## ids are blanked first (GameLog.for_broadcast,
+## hunterdurbin/godzilla-sim-issue-tracker#123 row 17): a client never
+## receives the id of a card that moved hidden → hidden, while `token`
+## itself (the host's log and replay recorder) keeps it.
 func queue_log_token(token: Dictionary) -> void:
-	pending_log_tokens.append(token)
+	pending_log_tokens.append(GameLog.for_broadcast(token))
 	broadcast_state()
 
 

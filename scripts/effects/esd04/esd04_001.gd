@@ -13,8 +13,8 @@ extends CardEffect
 ## Interactions: None
 ## Implementation notes: <Dominate> = "dominate" in ON_PHASE_START_ABILITIES
 ##   (ADR 0004).
-##   The reveal is the put_card_on_bottom_of_deck log line (names the card
-##   for both players).
+##   reveal() makes the put_card_on_bottom_of_deck log line name the card
+##   for both players (unrevealed, it would only count it).
 
 
 func get_bot_tags() -> Array[String]:
@@ -36,5 +36,6 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		true)
 	if card.is_empty():
 		return
+	ctx.effect_handler.reveal([card])
 	ctx.effect_handler.put_card_on_bottom_of_deck(ctx.owner.player_id, card)
 	ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
