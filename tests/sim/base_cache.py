@@ -26,7 +26,8 @@ every such input and replayed from the cache instead of from Godot:
   store --cache DIR --key KEY --work DIR --log FILE --want N
         Store LOG when it is a complete, clean run (N [SimResult] lines, the
         closing [SimEffects] line, no TIMEOUT, no SCRIPT ERROR: a broken
-        import can cause one, and a rerun may not repeat it) and exit 0;
+        import can cause one, and a rerun may not repeat it; no [SimFatal]:
+        a deck that names no file, which a new deck file heals) and exit 0;
         else exit 1. Each store prunes entries unused for MAX_AGE_DAYS and
         temp files older than a day (a killed store's).
 
@@ -149,7 +150,7 @@ def store(args):
         return 1
     results = len(re.findall(rb"\[SimResult\]", data))
     if (results < args.want or not re.search(rb"(?m)^\[SimEffects\]", data)
-            or re.search(rb"(?m)^TIMEOUT", data) or b"SCRIPT ERROR" in data):
+            or re.search(rb"(?m)^(?:TIMEOUT|\[SimFatal\])", data) or b"SCRIPT ERROR" in data):
         return 1
     data = data.replace(os.fsencode(args.work), WORK_MASK)
     fd, tmp = tempfile.mkstemp(prefix=".tmp.", dir=args.cache)

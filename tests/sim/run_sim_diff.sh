@@ -83,6 +83,11 @@
 #       a --pair without "|"): nothing ran. A deck name passed as a
 #       positional arg (e.g. `--pair "A" "B"`) lands here instead of
 #       running unmatched seeds.
+#   A deck that names no .deck file (an unknown decklist name, a missing
+#   @file): the runner prints `[SimFatal] <reason>` before any game (its
+#   [SimDeck] lines otherwise name the file each side loaded); that pair
+#   prints `FATAL (base|head): <reason>` in place of its comparison and
+#   fails (STATUS 1), and its base log is never cached.
 #   A worktree that cannot be made or imported (tests/import.sh fails: crash,
 #   timeout, SCRIPT/Parse error) prints FAIL and ends the run with STATUS 1
 #   before any game; a base imported late (a base run the cache misses after
@@ -373,6 +378,8 @@ main() {
 		while kill -0 "$pid" 2>/dev/null; do
 			sleep 5; elapsed=$((elapsed + 5))
 			grep -q '^\[SimEffects\]' "$out" && { sleep 1; break; }
+			# Failed before (or instead of) a game: no more lines are coming.
+			grep -q '^\[SimFatal\]' "$out" && break
 			[ "$(grep -c '\[SimResult\]' "$out")" -ge "$want" ] && { sleep 3; break; }
 			[ "$elapsed" -ge "$TIMEOUT" ] && { echo "TIMEOUT: $out" >> "$out"; break; }
 		done
@@ -421,6 +428,21 @@ main() {
 		STATUS=1
 	}
 
+	# A runner that stopped on [SimFatal] (a deck that names no file): print
+	# each side's reason, fail the matchup, return 0 so the caller skips
+	# comparing runs that played no game.
+	sim_fatal() { # <base log> <head log>
+		local side log found=1
+		for side in base head; do
+			[ "$side" = base ] && log="$1" || log="$2"
+			grep -q '^\[SimFatal\]' "$log" || continue
+			sed -n "s/^\[SimFatal\] /  FATAL ($side): /p" "$log"
+			found=0
+		done
+		[ "$found" -eq 0 ] && STATUS=1
+		return $found
+	}
+
 	# One bot matchup over every pair; prints its report, returns its status.
 	run_group() { # <P1> <P2> <log dir>
 		P1="$1"; P2="$2"; GW="$3"
@@ -440,6 +462,7 @@ main() {
 			run_sim "$HEAD_WT" "$GW/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
 			wait
 			base_failed "$GW/base$i.log" && continue
+			sim_fatal "$GW/base$i.log" "$GW/head$i.log" && continue
 			summary base "$GW/base$i.log"
 			summary head "$GW/head$i.log"
 			grep '\[SimResult\]' "$GW/base$i.log" > "$GW/base$i.res"

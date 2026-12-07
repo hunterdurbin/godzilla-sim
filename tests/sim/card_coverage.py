@@ -13,7 +13,10 @@ script carries decides what "exercised" means:
            change) or a func header only gained trailing parameters (same
            body, same tail, no inline body): its counts cannot move, so it
            is exercised when a deck of some pair runs the card (a bot only
-           consults a hint for a card it holds).
+           consults a hint for a card it holds). A pair's decks are the
+           files its head runs loaded (their [SimDeck] lines); a pair whose
+           head logs have none (a run that failed before any game) falls
+           back to resolving its --decks specs (decklists.py).
   inert    every changed func is a public `bot_*` hook whose body is
            unchanged and whose header only appended parameters that all have
            literal defaults and names the body never mentions (#95: e.g.
@@ -148,10 +151,43 @@ def change_kind(base_text, head_text):
     return "inert" if kinds == {"inert"} else "hint"
 
 
+SIM_DECK = re.compile(r"^\[SimDeck\] p[12] (.+)$")
+
+
 def deck_ids(spec, repo, dirs=None):
     """Card ids of the deck a spec names (decklists.resolve), or none."""
+    return deck_file_ids(decklists.resolve(spec, repo, dirs))
+
+
+def logged_deck_files(log):
+    """The .deck files a runner log says it loaded: its [SimDeck] lines."""
+    try:
+        with open(log, encoding="utf-8", errors="replace") as f:
+            return [m.group(1) for m in map(SIM_DECK.match, f.read().splitlines()) if m]
+    except OSError:
+        return []
+
+
+def pair_deck_ids(groups, pairs, decks, repo, dirs=None):
+    """Card ids of every deck some pair ran: the files its head logs (one per
+    matchup dir in groups) name in [SimDeck] lines, else its two --decks specs
+    resolved as the game would."""
     ids = set()
-    path = decklists.resolve(spec, repo, dirs)
+    for i in range(1, pairs + 1):
+        files = {path for _label, gdir in groups
+                 for path in logged_deck_files(os.path.join(gdir, "head%d.log" % i))}
+        if files:
+            for path in files:
+                ids |= deck_file_ids(path)
+        else:
+            for spec in decks[2 * (i - 1):2 * i]:
+                ids |= deck_ids(spec, repo, dirs)
+    return ids
+
+
+def deck_file_ids(path):
+    """Card ids of a .deck file, or none."""
+    ids = set()
     if not path:
         return ids
     try:
@@ -175,9 +211,7 @@ def main(argv):
     args = ap.parse_args(argv)
 
     ids_for = card_ids_by_script(args.repo)
-    in_decks = set()
-    for d in args.decks:
-        in_decks |= deck_ids(d, args.repo)
+    in_decks = pair_deck_ids(args.group, args.pairs, args.decks, args.repo)
     cols = []  # (label, [(base counts, head counts)] per pair)
     for label, gdir in args.group:
         cols.append((label, [(counts(os.path.join(gdir, "base%d.log" % i)),
