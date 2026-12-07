@@ -208,7 +208,7 @@ at the moment of the action. An area-changing entry that has nothing left to
 do when it comes up is dropped before the order prompt via
 `area_change_still_applies` (10.6.3).
 
-**Crush has one path.** Outside a check timing, `CheckTiming.crush_now(player_id)`
+**Crush has one path** (why it runs after the report, not on the write: [ADR 0005](../../docs/adr/0005-crush-runs-after-the-operation-reports.md)). Outside a check timing, `CheckTiming.crush_now(player_id)`
 (both players, turn player first, when `player_id < 0`) is the only Crush
 entry point: it performs the crush (replacement effects apply at that
 moment) and the destroy submits the crushed card's leave-play, crush and
