@@ -4,6 +4,14 @@ extends CardEffect
 ## ・Draw 1 card, then discard 1 card.
 ## ・Discard 1 card from your hand. If you do, reduce your opponent’s <Rage> by 1.
 ##
+## Q582 (2026/07/04) [EBP04-025 : Godzilla Ultima] [EBP04-026 : SpaceGodzilla]
+## [EBP04-050 : Battra(larva)] Q&A about cards
+## Q: Does 【When Invading】 also trigger from advancement during the End Phase or from card effects?
+## A: No, the effect does not activate. An invasion will always result in advancing.
+## An invasion happens only in its controller's invasion step, so the printed
+## text needs no <Your Turn> and the declaration carries no "own_turn" key
+## (hunterdurbin/godzilla-sim-issue-tracker#117).
+##
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
@@ -17,7 +25,7 @@ func get_bot_tags() -> Array[String]:
 
 
 # The owner check lives in "invaded_by_opponent": false.
-const ON_INVASION_OBSERVED_ABILITIES := [{"own_turn": true, "invaded_by_opponent": false}]
+const ON_INVASION_OBSERVED_ABILITIES := [{"invaded_by_opponent": false}]
 func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zone: int, _to_zone: int) -> void:
 	var my_zone: int = find_zone_of_card(ctx)
 	if my_zone != 7: # Must be zone 8 (index 7)

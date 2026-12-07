@@ -1,0 +1,28 @@
+# Coverage deck: EBP04-050 Battra(larva) — "Whenever your monster card
+# invades, if this card is in zone 8" (Q582: only invasions in its
+# controller's invasion step trigger it). Blue Godzilla(Fest GodzillaII) line
+# (EBP04-016..019); four copies of -050 plus blue rank 6-7 battle cards and
+# white filler give it a zone-8 slot while the monster invades by discarding
+# invasion icons (hunterdurbin/godzilla-sim-issue-tracker#117).
+# Opponent: any deck that lets the monster advance — e.g. ESD01 Starter.
+[monster deck]
+1 EBP04-016
+1 EBP04-017
+1 EBP04-018
+1 EBP04-019
+
+[main deck]
+3 EBP04-016
+3 EBP04-017
+3 EBP04-018
+3 EBP04-019
+4 EBP04-050
+4 EBP04-051
+4 EBP04-052
+4 EBP04-053
+4 EBP04-069
+4 EBP04-070
+4 EBP04-071
+4 EBP04-074
+4 EBP04-089
+2 EBP04-080

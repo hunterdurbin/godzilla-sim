@@ -149,6 +149,19 @@ func test_ebp04_050_triggers_only_when_your_monster_invades() -> void:
 	assert_int(_gate_count(handler, card, theirs)).is_equal(0)
 
 
+# Q582 (EBP04-050): 【When Invading】 does not trigger from End Phase advancement
+# or card effects, so an invasion only happens in its controller's invasion
+# step. There is no "opponent's-turn invasion of your monster" to test, and the
+# declaration carries no own_turn key (#117).
+func test_ebp04_050_declares_no_own_turn_key() -> void:
+	var script: GDScript = load("res://scripts/effects/ebp04/ebp04_050.gd")
+	var declared: Array = script.get_script_constant_map()["ON_INVASION_OBSERVED_ABILITIES"]
+
+	assert_int(declared.size()).is_equal(1)
+	assert_bool((declared[0] as Dictionary).has("own_turn")).is_false()
+	assert_dict(declared[0]).is_equal({"invaded_by_opponent": false})
+
+
 func test_ebp04_050_queues_nothing_when_the_opponent_invades() -> void:
 	var card := Real.instance("EBP04-050")
 	var mine := _handler(_board(card, 0, 7))
