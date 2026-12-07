@@ -89,12 +89,18 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 
 	if _bot.config.consider_column_tags:
 		if "column_dependent_battle" in tags:
-			# Every opponent zone faces one of ours (4.4.5.4), so the cards a
-			# column effect can reach, over all our zones, are all of theirs.
 			var opp_card_count: int = 0
-			for z in range(8):
-				if opponent.zone_has_cards(z):
-					opp_card_count += 1
+			if CardUtils.is_monster(card):
+				# A monster's column effect reaches the cards facing its own
+				# zone (4.4.5.4).
+				opp_card_count = CardEffect.get_opponent_column_zones_with_cards(
+						opponent, player.monster_zone - 1).size()
+			else:
+				# A battle or strategy card's column is where a battle card is
+				# placed; every opponent zone faces one of ours (4.4.5.4).
+				for z in range(8):
+					if opponent.zone_has_cards(z):
+						opp_card_count += 1
 			if opp_card_count > 0:
 				score += _bot.config.column_dependent_battle_base + opp_card_count * _bot.config.column_dependent_battle_per_card
 
@@ -133,6 +139,12 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 			var column_zones := CardEffect.get_opponent_column_zones(opp_monster_idx)
 			effective_target_count = 0
 			for z in column_zones:
+				if _bot._is_valid_destroy_target(opponent, z, destroy_max_rank):
+					effective_target_count += 1
+		elif "column_dependent_battle" in tags and CardUtils.is_monster(card):
+			# Destroys only in its own column (4.4.5.4).
+			effective_target_count = 0
+			for z in CardEffect.get_opponent_column_zones(player.monster_zone - 1):
 				if _bot._is_valid_destroy_target(opponent, z, destroy_max_rank):
 					effective_target_count += 1
 		elif destroy_max_rank > 0:

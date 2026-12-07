@@ -134,11 +134,12 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 					if z in valid_zones:
 						return z
 
-		# Column-dependent on own monster: prefer zones in same column as own monster
+		# Column-dependent on own monster: prefer zones in same column as own
+		# monster (own side of the column, 4.4.5.4)
 		if "column_dependent_monster_self" in tags:
 			var own_monster_idx: int = player.monster_zone - 1
 			if own_monster_idx >= 0:
-				var own_column_zones := CardEffect.get_opponent_column_zones(own_monster_idx)
+				var own_column_zones := CardEffect.get_column_zones(own_monster_idx)
 				for z in own_column_zones:
 					if z in valid_zones and not player.zone_has_cards(z):
 						return z
@@ -244,12 +245,9 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 
 func _faces_opponent_battle_card(opponent: PlayerState, zone_idx: int) -> bool:
 	## True when one of the opponent's zones in the same column as own zone
-	## `zone_idx` (4.4.5.4: the facing column, CardEffect.get_opponent_column_zones
-	## — not the opponent's zone with the same number) holds a battle card.
-	for opp_zone in CardEffect.get_opponent_column_zones(zone_idx):
-		if opponent.zone_has_battle_card(opp_zone):
-			return true
-	return false
+	## `zone_idx` (4.4.5.4: the facing column — not the opponent's zone with
+	## the same number) holds a battle card.
+	return not CardEffect.get_opponent_column_zones_with_cards(opponent, zone_idx).is_empty()
 
 
 func _best_zone_cp_bonus_zone(effect: CardEffect, valid_zones: Array[int], player: PlayerState, opponent: PlayerState) -> int:
