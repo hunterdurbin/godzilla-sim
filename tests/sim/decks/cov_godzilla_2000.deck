@@ -1,0 +1,28 @@
+# Coverage deck: EBP01-043 Godzilla(2000), rank 4 — <Awakening4> "when you
+# successfully counter your opponent's monster card, if you have 5 or more
+# monster cards in your discard pile, destroy all of the opponent's rank 6 or
+# lower battle cards" (hunterdurbin/godzilla-sim-issue-tracker#81, gated when
+# it triggers). ESD02 Starter with EBP01-043 as the rank 4 monster and 4
+# EBP01-034 Godzilla(1989) for ESD02-014, so invasions discard more monster
+# cards. Opponent: a deck it counters in the counter phase — e.g. ESD01 Starter.
+[monster deck]
+1 ESD02-001
+1 ESD02-002
+1 ESD02-003
+1 EBP01-043
+
+[main deck]
+3 ESD02-003
+4 ESD02-005
+3 ESD02-004
+4 ESD02-006
+4 ESD02-007
+4 ESD02-008
+4 ESD02-009
+4 ESD02-010
+4 ESD02-011
+4 ESD02-012
+2 ESD02-013
+2 ESD01-016
+4 EBP01-034
+4 ESD02-015

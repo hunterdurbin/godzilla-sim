@@ -274,21 +274,18 @@ static func passes_condition_keywords(filter: Dictionary, own_zone: int, opponen
 		is_own_turn: bool) -> bool:
 	if bool(filter.get("dominate", false)) and not is_dominate(own_zone, opponent_zone):
 		return false
-	if filter.has("awakening") and not is_awakening(own_zone, awakening_threshold(filter, is_own_turn)):
+	if filter.has("awakening") and not _awakening_holds(filter["awakening"], own_zone, is_own_turn):
 		return false
 	return true
 
 
-## The <Awakening N> threshold `filter` declares for this turn (see
-## passes_condition_keywords); 0 when none applies.
-static func awakening_threshold(filter: Dictionary, is_own_turn: bool) -> int:
-	var value: Variant = filter.get("awakening", 0)
+## The "awakening" value (N, or N per turn) against the master's monster zone.
+static func _awakening_holds(value: Variant, own_zone: int, is_own_turn: bool) -> bool:
 	if value is Dictionary:
-		var by_turn: Dictionary = value
-		var threshold: int = int(by_turn.get("own_turn" if is_own_turn else "opponent_turn", 0))
-		# No ability on this turn: a threshold no zone reaches.
-		return threshold if threshold > 0 else 99
-	return int(value)
+		var turn_key := "own_turn" if is_own_turn else "opponent_turn"
+		# A turn the dict leaves out has no <Awakening> ability to trigger.
+		return value.has(turn_key) and PlayerState.awakening_holds(own_zone, int(value[turn_key]))
+	return PlayerState.awakening_holds(own_zone, int(value))
 
 
 ## <Dominate> (12.10.2), the one definition: the zone number of your invading
@@ -297,9 +294,3 @@ static func awakening_threshold(filter: Dictionary, is_own_turn: bool) -> int:
 static func is_dominate(own_zone: int, opponent_zone: int) -> bool:
 	return own_zone >= opponent_zone
 
-
-## <Awakening N> (12.4.2), the one definition: the zone number of your invading
-## monster is N or greater. PlayerState.is_awakening (continuous abilities,
-## bot hooks) and passes_condition_keywords (automatic ones) read it.
-static func is_awakening(own_zone: int, threshold: int) -> bool:
-	return own_zone >= threshold

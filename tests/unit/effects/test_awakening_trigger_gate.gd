@@ -361,3 +361,14 @@ func test_every_automatic_awakening_ability_declares_its_threshold() -> void:
 			.is_equal(int(expected[card_id][1]))
 	var two := handler.registry.get_trigger_filter(Real.instance("EBP03-002"), "on_phase_start")
 	assert_dict(two.get("awakening", {})).is_equal({"own_turn": 8, "opponent_turn": 4})
+
+
+func test_a_card_in_no_area_is_checked_against_the_master_it_is_given() -> void:
+	# An Evolve card is announced (EnterZone._announce_evolution) before it
+	# lands, so no area holds it: the caller names its master.
+	var card := Real.instance("EBP01-069")
+	var handler := _session(States.make_state({"p0": {"monster_zone": 6}}))
+
+	assert_bool(handler.dispatcher.has_trigger(card, "on_enter")).is_false()
+	assert_bool(handler.dispatcher.has_trigger(card, "on_enter", 0)).is_true()
+	assert_bool(handler.dispatcher.has_trigger(card, "on_enter", 1)).is_false()

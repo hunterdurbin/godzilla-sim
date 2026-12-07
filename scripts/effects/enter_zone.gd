@@ -350,7 +350,7 @@ func _announce_evolution(player: PlayerState, card: Dictionary, zone_idx: int) -
 	## entry) keeps the flag on the dict for the board's zone sync.
 	var under := player.get_zone_top_card(zone_idx)
 	h.log_message.emit(GameLog.evolution(player.player_id, zone_idx, under.get("evolution_rank", -1),
-			under.get("id", ""), card.get("id", ""), has_trigger(card, "on_enter")))
+			under.get("id", ""), card.get("id", ""), has_trigger(card, "on_enter", player.player_id)))
 	h.card_evolved.emit(player.player_id, card, zone_idx)
 	card["played_through_evolution"] = true
 

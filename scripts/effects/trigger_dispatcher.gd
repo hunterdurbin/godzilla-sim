@@ -10,7 +10,7 @@ extends EffectModule
 ## caller outside this module handles StandbyEntry arrays.
 
 
-func has_trigger(card_data: Dictionary, method_name: String) -> bool:
+func has_trigger(card_data: Dictionary, method_name: String, master_id: int = -1) -> bool:
 	## EffectModule.has_trigger for automatic abilities: every _collect_*
 	## function asks it when the trigger condition occurs. The same two gates
 	## on the ability existing (ADR 0002, ADR 0004), plus the note:
@@ -21,12 +21,13 @@ func has_trigger(card_data: Dictionary, method_name: String) -> bool:
 	##   condition keywords pass now is noted — one its filter would have
 	##   dropped anyway changed nothing.
 	## - Condition keywords (TriggerFilters.CONDITION_KEYWORDS, <Dominate>
-	##   12.10, <Awakening N> 12.4; EffectModule._condition_keywords_pass): the ability is active,
-	##   so can trigger, only while the keyword's condition holds. Checked at
+	##   12.10, <Awakening N> 12.4; EffectModule._condition_keywords_pass):
+	##   the ability is active, so can trigger, only while the keyword's
+	##   condition holds. Checked at
 	##   trigger time only — an ability in standby still resolves after the
 	##   condition stops holding (10.6.7).
 	if not registry.has_trigger(card_data, method_name) \
-			or not _condition_keywords_pass(card_data, method_name):
+			or not _condition_keywords_pass(card_data, method_name, master_id):
 		return false
 	var remover := queries.ability_remover(card_data)
 	if remover.is_empty():

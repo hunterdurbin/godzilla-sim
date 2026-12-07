@@ -10,12 +10,15 @@ TRIGGER_FILTERS on the ability's method -- `"dominate": true`,
 `"awakening": N` (or `{"own_turn": N, "opponent_turn": M}` when one method
 carries two <Awakening> abilities that differ by turn) -- and
 EffectModule.has_trigger checks it when the trigger condition occurs (ADR 0004;
-hunterdurbin/godzilla-sim-issue-tracker#76, #81).
+hunterdurbin/godzilla-sim-issue-tracker#76 and
+hunterdurbin/godzilla-sim-issue-tracker#81).
 
 Reads every card in scripts/cards/sets/card_set_*.gd and flags, per keyword:
   - a per-card script (scripts/effects/<set>/*.gd) calling the keyword's
     query (`is_dominate(`, `is_awakening(`) inside an automatic-ability
-    method (`func on_*`, `phase_start_applies`): a resolution-time re-check.
+    method (`func on_*`, `phase_start_applies`,
+    `can_play_from_discard_on_monster_played`): a re-check of a gate the engine
+    already applied.
     For <Awakening> only in the scripts of cards with an automatic
     <Awakening> ability: `is_awakening(N)` is also the plain "your monster is
     in zone N or beyond" query, which other scripts use at resolution for a
@@ -45,7 +48,7 @@ import sys
 from gd_ratchet import SETS_DIR, card_scripts, cards_in, read_lines
 
 FUNC_RE = re.compile(r"^(?:static\s+)?func\s+(\w+)")
-AUTOMATIC_FUNC_RE = re.compile(r"^(on_\w+|phase_start_applies)$")
+AUTOMATIC_FUNC_RE = re.compile(r"^(on_\w+|phase_start_applies|can_play_from_discard_on_monster_played)$")
 TRIGGER_TAGS = ("<Enter>", "<When Invading>", "<When invading>", "<Crush>", "<Revenge>")
 TRIGGER_WORDS_RE = re.compile(r"(At the (beginning|end) of|When|Whenever|Each time)\b")
 # "When ... would ..." is a replacement effect (10.2.1.3), not an automatic ability.
@@ -154,6 +157,7 @@ def self_test():
         (DOMINATE, "func on_enter(ctx) -> void:\n\tawait ctx.mill(3)\n\nfunc get_x(ctx) -> int:\n\treturn int(ctx.is_dominate())"): False,
         (AWAKENING, "func on_enter(ctx) -> void:\n\tif not ctx.is_awakening(6):\n\t\treturn"): True,
         (AWAKENING, "func bot_can_fulfill_on_enter(o, _p) -> bool:\n\treturn o.is_awakening(6)"): False,
+        (AWAKENING, "func can_play_from_discard_on_monster_played(ctx) -> bool:\n\treturn ctx.is_awakening(4)"): True,
         (AWAKENING, "func get_counter_power_modifier(ctx) -> int:\n\treturn 3000 if ctx.is_awakening(4) else 0"): False,
     }
     bad += [src for (kw, src), expect in cases.items()
@@ -229,7 +233,8 @@ def main():
               ' "dominate": true / "awakening": N on its method; EffectModule.has_trigger'
               " checks it when the ability triggers, and the script does not re-check"
               " is_dominate() / is_awakening() (12.10.1, 12.4.2, 10.6.7; ADR 0004,"
-              " hunterdurbin/godzilla-sim-issue-tracker#76, #81).")
+              " hunterdurbin/godzilla-sim-issue-tracker#76,"
+              " hunterdurbin/godzilla-sim-issue-tracker#81).")
         return 1
     print("card condition-keyword gates: OK (%s; no automatic ability re-checks"
           " is_dominate() or is_awakening())" % ", ".join(counts))

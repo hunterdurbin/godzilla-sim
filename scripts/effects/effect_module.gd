@@ -82,23 +82,24 @@ func get_effect(card_data: Dictionary) -> CardEffect:
 	return registry.get_effect(card_data)
 
 
-func has_trigger(card_data: Dictionary, method_name: String) -> bool:
+func has_trigger(card_data: Dictionary, method_name: String, master_id: int = -1) -> bool:
 	## Whether the card's effect overrides `method_name`, the card has its
 	## abilities (get_effect), and the condition keywords its TRIGGER_FILTERS
 	## declare for the method hold (<Dominate> 12.10, <Awakening N> 12.4;
 	## ADR 0004). The one dispatch point every collector and query asks
 	## before reading a card's ability; an automatic ability asks it when it
 	## triggers, so a condition keyword is checked then and not at resolution
-	## (10.6.7).
+	## (10.6.7). `master_id` names the card's master when no area holds it
+	## yet (an Evolve card announced before it lands); -1 = find it.
 	return registry.has_trigger(card_data, method_name) and _has_abilities(card_data) \
-			and _condition_keywords_pass(card_data, method_name)
+			and _condition_keywords_pass(card_data, method_name, master_id)
 
 
 func _has_abilities(card_data: Dictionary) -> bool:
 	return queries == null or queries.has_abilities(card_data)
 
 
-func _condition_keywords_pass(card_data: Dictionary, method_name: String) -> bool:
+func _condition_keywords_pass(card_data: Dictionary, method_name: String, master_id: int = -1) -> bool:
 	## The condition-keyword keys of the card's TRIGGER_FILTERS for
 	## `method_name` (TriggerFilters.passes_condition_keywords), against its
 	## master's board. A card in no player's area has no "your invading
@@ -106,7 +107,8 @@ func _condition_keywords_pass(card_data: Dictionary, method_name: String) -> boo
 	var filter := registry.get_trigger_filter(card_data, method_name)
 	if not TriggerFilters.has_condition_keyword(filter):
 		return true
-	var master_id := _master_of(card_data)
+	if master_id < 0:
+		master_id = _master_of(card_data)
 	if master_id < 0:
 		return false
 	return TriggerFilters.passes_condition_keywords(filter,
