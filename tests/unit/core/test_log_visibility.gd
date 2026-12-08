@@ -251,7 +251,7 @@ func test_a_replay_names_a_hidden_card_as_a_hidden_chip() -> void:
 
 	var replay_text := GameLog.render(token, GameLog.NO_VIEWER, true)
 
-	assert_str(replay_text).contains("[url=%sEBP04-072]" % GameLog.HIDDEN_META_PREFIX)
+	assert_str(replay_text).contains("[url=%sEBP04-072_1_2]" % GameLog.HIDDEN_META_PREFIX)
 	assert_str(GameLog.render(token, GameLog.NO_VIEWER)).not_contains("EBP04-072")
 
 

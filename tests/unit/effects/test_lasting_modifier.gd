@@ -87,7 +87,8 @@ func test_the_counter_prevention_line_names_the_monster_and_threshold() -> void:
 
 func _unstamped(token: Dictionary) -> Dictionary:
 	var plain := token.duplicate()
-	for key in [CauseScope.KEY_EID, CauseScope.KEY_CAUSE, CauseScope.KEY_FROM, CauseScope.KEY_RESULT]:
+	for key in [CauseScope.KEY_EID, CauseScope.KEY_CAUSE, CauseScope.KEY_FROM, CauseScope.KEY_RESULT,
+			LogPlace.KEY_PLACES]:
 		plain.erase(key)
 	return plain
 

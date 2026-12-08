@@ -840,7 +840,10 @@ func move_zone_card_to_deck_bottom(player: PlayerState, card_data: Dictionary) -
 	for i in range(8):
 		if player.get_zone_top_card(i).get("id", "") == card_id:
 			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DECK_BOTTOM)
-			h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player.player_id, _active_source_id(), card_id))
+			# The cards under it were logged first: name the zone it left
+			# (LogPlaces).
+			h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player.player_id, _active_source_id(),
+					card_id, false, LogPlace.location(player.player_id, LogPlace.AREA_ZONE, i)))
 			return
 
 

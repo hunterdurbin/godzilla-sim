@@ -944,6 +944,56 @@ func set_hand_face_down(face_down: bool) -> void:
 			card.set_play_cost_modifier(0)
 
 
+## Global rects a log hover outlines for `area` / `index` on this board
+## (LogPlace areas; hunterdurbin/godzilla-sim-issue-tracker#131):
+## `card` the card shown there, else the slot or pile. Read-only — the
+## outline is its own overlay and never touches slot or card highlights
+## (row H7). Strategy zone `index` missing (a 2-zone snapshot) → every
+## shown strategy slot (row H8); the hand → its cards ([] when none show:
+## the host outlines its own hand widget).
+func log_location_rects(area: String, index: int, card: bool) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	match area:
+		LogPlace.AREA_ZONE:
+			if index >= 0 and index < zone_slots.size() and zone_slots[index]:
+				out.append(_slot_rect(zone_slots[index], card))
+		LogPlace.AREA_MONSTER:
+			if card and is_instance_valid(monster_card) and monster_card.is_visible_in_tree():
+				out.append(monster_card.get_global_rect())
+			elif monster_card_zone >= 0 and monster_card_zone < zone_slots.size():
+				out.append(_slot_rect(zone_slots[monster_card_zone], false))
+		LogPlace.AREA_STRATEGY:
+			if index >= 0 and index < strategy_slots.size() and strategy_slots[index] \
+					and strategy_slots[index].is_visible_in_tree():
+				out.append(_slot_rect(strategy_slots[index], card))
+			else:
+				for slot: Slot in strategy_slots:
+					if slot and slot.is_visible_in_tree():
+						out.append(_slot_rect(slot, false))
+		LogPlace.AREA_DISCARD:
+			if discard_display:
+				out.append(discard_display.get_global_rect())
+		LogPlace.AREA_DECK:
+			if _deck_display:
+				out.append(_deck_display.get_global_rect())
+		LogPlace.AREA_MONSTER_DECK:
+			if monster_info_display:
+				out.append(monster_info_display.get_global_rect())
+		LogPlace.AREA_HAND:
+			if hand_manager:
+				for hand_card: Control in hand_manager.get_cards():
+					if hand_card.is_visible_in_tree():
+						out.append(hand_card.get_global_rect())
+	return out
+
+
+static func _slot_rect(slot: Slot, card: bool) -> Rect2:
+	var held := slot.get_card()
+	if card and held and held.is_visible_in_tree():
+		return held.get_global_rect()
+	return slot.get_global_rect()
+
+
 func highlight_valid_zones(valid_zone_indices: Array[int]) -> void:
 	for i in range(zone_slots.size()):
 		if zone_slots[i]:
