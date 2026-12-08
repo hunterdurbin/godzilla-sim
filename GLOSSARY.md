@@ -204,6 +204,10 @@ _Avoid_: Log message, log line, token
 The player action or ability resolution a log entry belongs to. An automatic ability's cause is the action or resolution whose effect made it trigger, not the Check timing that resolved it, so an ability in standby is shown inside its cause even though it resolves after that effect has finished.
 _Avoid_: Parent, source (for the cause), trigger
 
+**Source card**:
+The card whose ability an ability resolution entry resolves, or the card a player action played or moved. Hovering a log entry points at it.
+_Avoid_: Origin card, effect card
+
 **Ability resolution entry**:
 The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").
 _Avoid_: Trigger line, effect header
