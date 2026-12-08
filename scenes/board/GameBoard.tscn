@@ -769,7 +769,6 @@ layout_mode = 3
 card_spacing = 120.0
 
 [node name="LogOutlineOverlay" parent="." unique_id=1311310132 instance=ExtResource("loo_scene")]
-z_index = 60
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

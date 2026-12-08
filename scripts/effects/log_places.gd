@@ -22,8 +22,8 @@ extends RefCounted
 ##   (`zone_index`): their line is written before the move
 ##   (illegal_card_discarded) or after other lines of the same operation
 ##   (a replaced destroy logs the cards under it first, LeaveZone.leave),
-##   when the index no longer holds the card's zone. DEST_BEFORE_MOVE names
-##   where such a card goes when it has not got there yet.
+##   when the index no longer holds the card's zone. DEST_BEFORE_MOVE and
+##   LANDS_IN_ZONE name where a card logged before its move goes.
 ## - An emit site may put a field's place in itself (a primitive whose
 ##   operation logged another line first): `stamp` keeps it and fills in
 ##   what it lacks.
@@ -45,6 +45,10 @@ const ZONE_ORIGIN_SIDE: Dictionary[String, String] = {
 }
 ## Types logged before their card moves → the area it goes to.
 const DEST_BEFORE_MOVE: Dictionary[String, String] = {"illegal_card_discarded": LogPlace.AREA_DISCARD}
+## Types logged before their card lands in a zone → [card field, zone
+## field] (Evolve announces the evolved card before it goes on top: its
+## line reads the card it evolves from).
+const LANDS_IN_ZONE: Dictionary[String, Array] = {"evolution": ["to_id", "zone_idx"]}
 
 var game_state: GameState
 ## Every card's location when the previous token was stamped.
@@ -94,6 +98,7 @@ func stamp(token: Dictionary) -> void:
 		else:
 			var place := _place(str(value), now, still)
 			_apply_declared(place, token, type, now.get(str(value), {}))
+			_apply_landing(place, token, type, field)
 			if not place.is_empty():
 				places[field] = place
 	if not places.is_empty():
@@ -138,3 +143,13 @@ func _apply_declared(place: Dictionary, token: Dictionary, type: String, now_loc
 	place[LogPlace.KEY_ORIGIN] = origin
 	if not dest.is_empty() and not LogPlace.same(dest, origin):
 		place[LogPlace.KEY_DEST] = dest
+
+
+func _apply_landing(place: Dictionary, token: Dictionary, type: String, field: String) -> void:
+	## LANDS_IN_ZONE: the card is still in flight, its zone is the token's.
+	if not LANDS_IN_ZONE.has(type) or LANDS_IN_ZONE[type][0] != field or place.has(LogPlace.KEY_DEST):
+		return
+	var zone_field: String = LANDS_IN_ZONE[type][1]
+	if token.has(zone_field):
+		place[LogPlace.KEY_DEST] = LogPlace.location(int(token.get("player_id", -1)), LogPlace.AREA_ZONE,
+				int(token[zone_field]))

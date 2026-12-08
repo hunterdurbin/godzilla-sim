@@ -23,9 +23,9 @@ extends RefCounted
 
 ## A moved card's origin (dashed), its destination (solid), and the place
 ## of a card that did not move (solid) (row H3).
-const ROLE_ORIGIN := "origin"
-const ROLE_DEST := "dest"
-const ROLE_AT := "at"
+const ROLE_ORIGIN := LogPlace.KEY_ORIGIN
+const ROLE_DEST := LogPlace.KEY_DEST
+const ROLE_AT := LogPlace.KEY_AT
 
 const MODE_CARD := "card"
 const MODE_AREA := "area"

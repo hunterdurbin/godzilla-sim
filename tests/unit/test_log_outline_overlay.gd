@@ -101,3 +101,33 @@ func test_the_log_view_emits_row_chip_and_pad_targets() -> void:
 	view.pad_clear()
 	assert_int(seen.size()).is_equal(2)
 	assert_int((seen[1] as Array).size()).is_equal(0)
+
+
+func test_a_touch_pin_toggles_and_goes_when_the_tray_closes() -> void:
+	var view: GameLogView = auto_free(load("res://scenes/board/hud/GameLogView.tscn").instantiate())
+	view.size = Vector2(320, 400)
+	add_child(view)
+	var entry := GameLog.effect_destroyed_card(0, "SRC_0_1", 1, 2, "K_1_5")
+	entry[LogPlace.KEY_PLACES] = {"destroyed_id": {LogPlace.KEY_ORIGIN: LogPlace.location(1, LogPlace.AREA_ZONE, 2),
+			LogPlace.KEY_DEST: LogPlace.location(1, LogPlace.AREA_DISCARD)}}
+	view.append(entry)
+	var row: GameLogRow = view._rows[view._rows.size() - 1]
+	var meta: String = row.chip_metas()[0]
+	view._touch = true
+	# Tap the chip: pinned (row H6).
+	view._on_tap_down()
+	row._on_meta_clicked(meta)
+	assert_int(view.current_targets().size()).is_equal(2)
+	# Tap it again: unpinned.
+	view._on_tap_down()
+	row._on_meta_clicked(meta)
+	assert_int(view.current_targets().size()).is_equal(0)
+	# Pin, then the tray closes.
+	view._on_tap_down()
+	row._on_meta_clicked(meta)
+	view.clear_hover()
+	assert_int(view.current_targets().size()).is_equal(0)
+	# The mouse never pins (hunterdurbin/godzilla-sim-issue-tracker#123 row 15).
+	view._touch = false
+	row._on_meta_clicked(meta)
+	assert_int(view.current_targets().size()).is_equal(0)

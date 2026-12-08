@@ -37,11 +37,12 @@ const EDGE_MARGIN := 4.0
 const SETTLE_TIME := 0.12
 const SETTLE_FROM := 9.0
 
+@export var badge_font_size: int = 12
+
 ## () -> Array of PlayerState.
 var players_provider: Callable = Callable()
 ## (location: Dictionary, card: bool) -> Array[Rect2] in global coordinates.
 var rect_provider: Callable = Callable()
-@export var badge_font_size: int = 12
 
 var _targets: Array[Dictionary] = []
 var _shown_at: float = 0.0
@@ -52,11 +53,8 @@ func _ready() -> void:
 	set_process(false)
 
 
-func show_targets(next_targets: Array) -> void:
-	var next: Array[Dictionary] = []
-	for t: Variant in next_targets:
-		if typeof(t) == TYPE_DICTIONARY:
-			next.append(t)
+func show_targets(next_targets: Array[Dictionary]) -> void:
+	var next: Array[Dictionary] = next_targets.duplicate()
 	if next == _targets:
 		return
 	if _targets.is_empty():
@@ -67,11 +65,17 @@ func show_targets(next_targets: Array) -> void:
 
 
 func clear_targets() -> void:
-	show_targets([])
+	show_targets([] as Array[Dictionary])
 
 
-func shown_targets() -> Array[Dictionary]:
-	return _targets
+## The rects of `loc` on the PlayerBoard of its side (`boards` by seat):
+## the hosts' shared part of `rect_provider`.
+static func board_rects(boards: Array, loc: Dictionary, card: bool) -> Array[Rect2]:
+	var side := LogPlace.side_of(loc)
+	if side < 0 or side >= boards.size() or not is_instance_valid(boards[side]):
+		return [] as Array[Rect2]
+	var board: Control = boards[side]
+	return board.log_location_rects(LogPlace.area_of(loc), LogPlace.index_of(loc), card)
 
 
 ## What is drawn now: one entry per target, LogLocator.resolve plus its
@@ -82,7 +86,7 @@ func resolved() -> Array[Dictionary]:
 		return out
 	var players: Array = players_provider.call() if players_provider.is_valid() else []
 	var to_local := get_global_transform().affine_inverse()
-	for t in _targets:
+	for t: Dictionary in _targets:
 		var r := LogLocator.resolve(t, players)
 		var rect := Rect2()
 		if rect_provider.is_valid():
@@ -107,13 +111,13 @@ func _draw() -> void:
 	var extra := SETTLE_FROM * (1.0 - ease(settle, 0.4))
 	var alpha := 0.35 + 0.65 * settle
 	# Origins under destinations, badges on top.
-	for r in items:
+	for r: Dictionary in items:
 		if r["role"] == LogLocator.ROLE_ORIGIN and (r["rect"] as Rect2).has_area():
 			_draw_dashed((r["rect"] as Rect2).grow(ORIGIN_OUTSET + extra), Color(ORIGIN_COLOR, alpha))
-	for r in items:
+	for r: Dictionary in items:
 		if r["role"] != LogLocator.ROLE_ORIGIN and (r["rect"] as Rect2).has_area():
 			_draw_solid((r["rect"] as Rect2).grow(DEST_OUTSET + extra), Color(DEST_COLOR, alpha))
-	for r in items:
+	for r: Dictionary in items:
 		if r["mode"] == LogLocator.MODE_BADGE and (r["rect"] as Rect2).has_area():
 			_draw_badge(r)
 
@@ -141,7 +145,7 @@ func _draw_solid(rect: Rect2, color: Color) -> void:
 func _draw_dashed(rect: Rect2, color: Color) -> void:
 	# A dark hairline under the dashes keeps them readable on light art.
 	var under := Color(0, 0, 0, 0.45 * color.a)
-	var corners := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+	var corners: Array[Vector2] = [rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
 			Vector2(rect.position.x, rect.end.y), rect.position]
 	for i in range(4):
 		draw_line(corners[i], corners[i + 1], under, ORIGIN_WIDTH + 2.0)

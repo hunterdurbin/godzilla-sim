@@ -27,6 +27,8 @@ var _player_states: Array = []  # Array of PlayerState
 @onready var p2_hand_title: Label = $VBoxContainer/Content/RightPanel/P2HandPanel/P2HandVBox/P2HandTitle
 @onready var p2_hand_grid: HBoxContainer = $VBoxContainer/Content/RightPanel/P2HandPanel/P2HandVBox/P2HandScroll/P2HandGrid
 @onready var p2_hand_scroll: ScrollContainer = $VBoxContainer/Content/RightPanel/P2HandPanel/P2HandVBox/P2HandScroll
+@onready var p1_hand_panel: PanelContainer = $VBoxContainer/Content/RightPanel/P1HandPanel
+@onready var p2_hand_panel: PanelContainer = $VBoxContainer/Content/RightPanel/P2HandPanel
 
 @onready var turn_label: Label = $VBoxContainer/TopBar/TurnLabel
 @onready var exit_button: Button = $VBoxContainer/TopBar/ExitButton
@@ -757,7 +759,6 @@ func _build_log_outline() -> void:
 	## built after it; ignores the mouse.
 	_log_outline = log_outline_scene.instantiate() as LogOutlineOverlay
 	add_child(_log_outline)
-	_log_outline.z_index = 50
 	_log_outline.players_provider = func() -> Array: return _player_states
 	_log_outline.rect_provider = _log_outline_rects
 	log_view.log_targets_changed.connect(_log_outline.show_targets)
@@ -765,14 +766,10 @@ func _build_log_outline() -> void:
 
 func _log_outline_rects(loc: Dictionary, card: bool) -> Array[Rect2]:
 	var side := LogPlace.side_of(loc)
-	if side < 0 or side > 1:
-		return [] as Array[Rect2]
-	if LogPlace.area_of(loc) == LogPlace.AREA_HAND:
+	if LogPlace.area_of(loc) == LogPlace.AREA_HAND and (side == 0 or side == 1):
 		# The replay shows each hand face up in its own panel.
-		var panel: Control = (p1_hand_scroll if side == 0 else p2_hand_scroll).get_parent().get_parent()
-		return [panel.get_global_rect()] as Array[Rect2]
-	var board: Control = player1_board if side == 0 else player2_board
-	return board.log_location_rects(LogPlace.area_of(loc), LogPlace.index_of(loc), card)
+		return [(p1_hand_panel if side == 0 else p2_hand_panel).get_global_rect()] as Array[Rect2]
+	return LogOutlineOverlay.board_rects([player1_board, player2_board], loc, card)
 
 
 func _on_log_card_hovered(card_id: String) -> void:

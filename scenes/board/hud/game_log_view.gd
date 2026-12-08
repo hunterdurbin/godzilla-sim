@@ -323,6 +323,18 @@ func current_targets() -> Array[Dictionary]:
 	return [] as Array[Dictionary]
 
 
+## Drop the mouse hover and the touch pin (the mobile tray closed).
+func clear_hover() -> void:
+	var had_pin := _pin_row != null
+	_hover_row = null
+	_hover_meta = ""
+	_pin_row = null
+	_pin_meta = ""
+	if had_pin:
+		card_unhovered.emit()
+	_update_targets()
+
+
 func _update_targets() -> void:
 	var now := current_targets()
 	if now == _last_targets:
@@ -364,7 +376,7 @@ func _on_chip_clicked(meta: String, row: GameLogRow) -> void:
 		return
 	_pin_row = row
 	_pin_meta = meta
-	card_hovered.emit(GameLogRow._card_id_of(meta))
+	card_hovered.emit(GameLogRow.card_number_of(meta))
 	_update_targets()
 
 

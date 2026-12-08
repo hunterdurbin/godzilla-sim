@@ -967,7 +967,7 @@ func log_location_rects(area: String, index: int, card: bool) -> Array[Rect2]:
 					and strategy_slots[index].is_visible_in_tree():
 				out.append(_slot_rect(strategy_slots[index], card))
 			else:
-				for slot in strategy_slots:
+				for slot: Slot in strategy_slots:
 					if slot and slot.is_visible_in_tree():
 						out.append(_slot_rect(slot, false))
 		LogPlace.AREA_DISCARD:
@@ -981,7 +981,7 @@ func log_location_rects(area: String, index: int, card: bool) -> Array[Rect2]:
 				out.append(monster_info_display.get_global_rect())
 		LogPlace.AREA_HAND:
 			if hand_manager:
-				for hand_card in hand_manager.get_cards():
+				for hand_card: Control in hand_manager.get_cards():
 					if hand_card.is_visible_in_tree():
 						out.append(hand_card.get_global_rect())
 	return out

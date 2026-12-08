@@ -338,3 +338,44 @@ func test_a_token_without_cards_has_no_places() -> void:
 	handler.draw_cards(0, 2)
 	var drawn: Dictionary = _tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "cards_drawn")[0]
 	assert_bool(drawn.has(LogPlace.KEY_PLACES)).is_false()
+
+
+func test_an_evolution_plays_from_the_deck_onto_the_card_that_stays() -> void:
+	var base := Cards.battle(2, 2000, "BASE")
+	base["evolution_rank"] = 5
+	base["evolution_trait"] = CardEnums.CardTrait.GODZILLA
+	var evolved := Cards.battle(3, 3000, "EVOLVED", [CardEnums.CardTrait.GODZILLA])
+	var state := States.make_state({"p0": {"zone_cards": {3: base}, "main_deck": [evolved]}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"search_cards": [evolved]}
+	var handler: EffectHandler = _session(state, input)["effect_handler"]
+	assert_bool(await handler.perform_evolution(0, 3)).is_true()
+	assert_dict(_places("evolution", "from_id")).is_equal({LogPlace.KEY_AT: LogPlace.location(0, LogPlace.AREA_ZONE, 3)})
+	assert_dict(_places("evolution", "to_id")).is_equal(
+			_moved(0, LogPlace.AREA_DECK, -1, 0, LogPlace.AREA_ZONE, 3))
+
+
+func test_a_discard_card_put_on_top_of_the_deck() -> void:
+	var state := States.make_state()
+	var card := Cards.battle(1, 5000, "TOPPED")
+	state.players[0].add_to_discard(card)
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	handler.log_places.setup(state)
+	handler.mover.put_card_on_top_of_deck(0, card)
+	assert_dict(_places("effect_put_card_on_top_of_deck", "card_id")).is_equal(
+			_moved(0, LogPlace.AREA_DISCARD, -1, 0, LogPlace.AREA_DECK))
+
+
+func test_cards_under_a_zone_card_returned_to_the_hand() -> void:
+	var state := States.make_state({"p0": {"zone_cards": {3: Cards.battle(1, 5000, "UNDER")}}})
+	state.players[0].push_zone_card(3, Cards.battle(1, 5000, "TOP"))
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	handler.log_places.setup(state)
+	handler.return_cards_under_top_to_hand(state.players[0], 3)
+	var token: Dictionary = _tokens.filter(func(t: Dictionary) -> bool:
+			return str(t.get("type", "")).begins_with("effect_added_card"))[0]
+	var field := "card_id" if token.has("card_id") else "card_ids"
+	var place: Variant = (token[LogPlace.KEY_PLACES] as Dictionary)[field]
+	if typeof(place) == TYPE_ARRAY:
+		place = (place as Array)[0]
+	assert_dict(place).is_equal(_moved(0, LogPlace.AREA_ZONE, 3, 0, LogPlace.AREA_HAND))
