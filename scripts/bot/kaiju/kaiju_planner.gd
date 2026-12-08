@@ -108,7 +108,7 @@ func _search(bot: BotPlayer, gs: GameState) -> Array[Dictionary]:
 	var use_time_budget: bool = bot.scene_tree != null and config.action_delay > 0.0
 	var expansions: int = 0
 
-	var snap := KaijuRollout.determinize(KaijuRollout.snapshot(gs, bot.effect_handler), 1 - pid, config.kaiju_info_visibility)
+	var snap := KaijuRollout.determinize(KaijuRollout.snapshot(gs), 1 - pid, config.kaiju_info_visibility)
 	var root := KaijuRollout.new(snap, pid, config, bot.playstyle)
 	var try_dump_line := _has_empty_hand_payoff(root.tm.effect_handler, root.state().players[pid])
 	if _debug:

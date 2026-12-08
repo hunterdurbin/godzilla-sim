@@ -109,6 +109,7 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	"awakening_triggered": Kind.ABILITY, # render-only: older replays
 	"inherited_life_milestone": Kind.ABILITY,
 	"counter_power_increased": Kind.ABILITY,
+	"counter_prevention_granted": Kind.ABILITY,
 	# Cards and monsters moving.
 	"effect_milled_card": Kind.MOVE,
 	"effect_milled_cards": Kind.MOVE,
@@ -515,10 +516,19 @@ static func burst_discarded(player_id: int, card_id: String) -> Dictionary:
 
 
 static func counter_power_increased(player_id: int, card_id: String, zone_index: int, amount: int) -> Dictionary:
-	## Rule 5.19.1: a battle card's counter power doubled (or more) for the
-	## rest of the turn — the fixed increase it got.
+	## A battle card's counter power went up for the rest of the turn by
+	## `amount`: a rule 5.19.1 double (ValueChange, the fixed increase it
+	## got) or a lasting modifier (LastingModifier, EBP03-032).
 	return {"type": "counter_power_increased", "player_id": player_id, "card_id": card_id,
 			"zone_index": zone_index, "amount": amount}
+
+
+static func counter_prevention_granted(player_id: int, card_id: String, threshold: int) -> Dictionary:
+	## A lasting modifier (LastingModifier, EBP04-014): `player_id`'s
+	## monster card `card_id` cannot be countered by `threshold` or lower
+	## counter power this turn.
+	return {"type": "counter_prevention_granted", "player_id": player_id, "card_id": card_id,
+			"threshold": threshold}
 
 
 static func illegal_card_discarded(player_id: int, card_id: String, zone_index: int) -> Dictionary:
@@ -1046,6 +1056,10 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
 				.replace("{AMOUNT}", str(int(token.get("amount", 0))))
+		"counter_prevention_granted":
+			return TranslationServer.translate("STR_LOG_COUNTER_PREVENTION_GRANTED_FMT") \
+				.replace("{CARD}", card_link(token.get("card_id", ""))) \
+				.replace("{CP}", str(int(token.get("threshold", 0))))
 		"illegal_card_discarded":
 			return TranslationServer.translate("STR_LOG_ILLEGAL_CARD_FMT") \
 				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \

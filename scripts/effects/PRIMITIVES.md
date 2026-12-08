@@ -41,6 +41,7 @@ Primitives for the common intents:
 | "halve <player>'s <Rage>, rounding up" (5.19.2: a decrease by half the Rage now, rounded down; 5.19.2.1: a Rage floor stops it there, prevention applies) | `reduce_rage_by_half` |
 | "set <player>'s <Rage> to 0" (5.19.3: a decrease by the Rage now — floors and prevention apply) | `set_rage_to_zero` |
 | "for the rest of the turn, double the counter power of <battle cards>" (5.19.1: a fixed increase equal to the counter power when it resolves; later modifiers add, not double) | `double_counter_power_for_turn` |
+| "this card gains +N counter power for the rest of the turn" / "this card cannot be countered by N or lower counter power this turn" (any "until end of turn" modifier an ability applies) | `apply_lasting_modifier(pid, card, LastingModifier.Stat.X, amount, LastingModifier.Duration.END_OF_TURN)` — the engine stores it on the card, logs it, ends it at the end of the turn (7.5.6) or when a battle card leaves the zones (10.8.2). A new modifier kind is a new `Stat` with its read in EffectQueries, never a member var (`check_card_lasting_state.py`) |
 | "each player returns all cards in their hand to their deck and shuffles it" (not a discard) | `shuffle_hand_into_deck` (one log line with the count) |
 | "draw N cards" | `draw_cards` (the opponent's `on_opponent_draw` watchers enter standby with the drawing effect's card, EBP05-046; `check_card_mutations.py` flags `ctx.owner.draw_cards(`) |
 | "send all cards underneath this card to your discard pile" | `send_cards_under_top_to_discard` (no Leave, fires nothing) |

@@ -33,7 +33,7 @@ QUERIES = "scripts/effects/effect_queries.gd"
 # The view helpers: the two that apply the view, and the two that compare the
 # view with the live turn (rule 5.19.1 doublings: applied this turn vs
 # projected before the counter phase, hunterdurbin/godzilla-sim-issue-tracker#74).
-VIEW_HELPERS = {"_view_phase", "_view_turn_player_id", "_view_is_live_turn", "_projects_counter_phase_start"}
+VIEW_HELPERS = {"_view_phase", "_view_turn_player_id", "view_is_live_turn", "_projects_counter_phase_start"}
 
 
 def violations(path, lines, allowed_funcs=frozenset()):

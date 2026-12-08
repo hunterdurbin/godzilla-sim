@@ -106,9 +106,8 @@ func resume_game() -> void:
 	## runs — resume executes the saved sub-phase's step and everything after,
 	## then flows naturally into later phases/turns.
 	## Saves taken mid-sub-phase re-run that sub-phase from its entry, so
-	## partially resolved effects may re-apply. Turn-scoped CardEffect member
-	## state (e.g. "until end of turn" modifiers) rides in the save's
-	## effect_state dicts (CardEffect.serialize_state/restore_state).
+	## partially resolved effects may re-apply. "Until end of turn"
+	## modifiers ride on the saved cards (GameSerializer.per_copy_state_to_dict).
 	var from_sub: int = game_state.current_sub_phase
 	flow_state = FlowState.ADVANCING_PHASES
 
@@ -421,6 +420,10 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	# turn cannot end while abilities it triggered are unresolved (7.5.7).
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.END)
 	await effect_handler.check_timing.resolve() # 7.5.5
+	# 7.5.6: "All effects with “until end of turn” and “during that turn”
+	# durations disappear." — after the 7.5.5 check timing, so an end-phase
+	# ability resolving there still sees them (LastingModifier).
+	effect_handler.lasting_modifier.end_turn()
 	if not is_game_over:
 		log_message.emit(GameLog.turn_end(game_state.turn_number, game_state.current_player_id))
 

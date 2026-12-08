@@ -770,6 +770,7 @@ STR_LOG_CARD_OVERLOADED_FMT,{CARD} in {ZONE} was overloaded,{ZONE}の{CARD}は�
 STR_LOG_DESTROY_REPLACED_FMT,{CARD} in {ZONE} went to the bottom of the deck instead of being destroyed,{ZONE}の{CARD}は破壊される代わりにデッキの下に置かれた
 STR_LOG_BURST_DISCARDED_FMT,[b]{PLAYER}[/b]: the Burst card {CARD} went to the discard pile,[b]{PLAYER}[/b]: 強襲カード{CARD}を捨て札に置く
 STR_LOG_CP_INCREASED_FMT,{CARD} in {ZONE}: counter power +{AMOUNT} this turn,{ZONE}の{CARD}: このターン撃退力+{AMOUNT}
+STR_LOG_COUNTER_PREVENTION_GRANTED_FMT,{CARD} cannot be countered by {CP} or lower counter power this turn,{CARD}: このターン、撃退力{CP}以下では撃退されない
 STR_LOG_EFFECT_SHUFFLE_CARDS_FMT,[b]{PLAYER}[/b] returned {CARDS} to the deck and shuffled it{SOURCE},[b]{PLAYER}[/b]: {CARDS}をデッキに戻してシャッフル{SOURCE}
 STR_LOG_INVADED_MILLED_FMT,[b]{PLAYER}[/b]: Invaded! (milled {CARD}),[b]{PLAYER}[/b]: 進攻! (デッキから捨て札 {CARD})
 STR_LOG_FROM_FMT,"⤷ from ""{ENTRY}""",⤷ 「{ENTRY}」から

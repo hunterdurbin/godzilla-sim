@@ -464,7 +464,7 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 	# when the doubling effect was first applied (ValueChange.
 	# double_counter_power_for_turn), for the rest of that turn. A counter
 	# view of another turn (a later counter) is past this turn's increases.
-	if _view_is_live_turn():
+	if view_is_live_turn():
 		for i in range(8):
 			var zone_card := player.get_zone_top_card(i)
 			if zone_card.is_empty():
@@ -473,6 +473,17 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 				ModifierBreakdown.append(breakdown[i], "cp_double", int(inc["amount"]),
 						{"id": inc["source_id"], "name": inc["source_name"]}, i,
 						int(inc["owner"]), str(inc["src_loc"]))
+
+	# Lasting counter-power modifiers ("+N counter power for the rest of the
+	# turn", LastingModifier): live turn only, like the applied doubles.
+	for i in range(8):
+		var zone_card := player.get_zone_top_card(i)
+		if zone_card.is_empty():
+			continue
+		for mod: Dictionary in lasting_modifier.in_effect(zone_card, LastingModifier.Stat.COUNTER_POWER):
+			ModifierBreakdown.append(breakdown[i], "cp", int(mod["amount"]),
+					{"id": mod["source_id"], "name": mod["source_name"]}, i,
+					int(mod["owner"]), str(mod["src_loc"]))
 
 	# Rule 5.19.1 double, projected: a counter view before that counter phase
 	# has begun shows the increase EBP02-029's "at the beginning of the
@@ -494,7 +505,7 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 
 
 
-func _view_is_live_turn() -> bool:
+func view_is_live_turn() -> bool:
 	## Whether queries evaluate in the live turn: no counter view, or a view
 	## of the turn player's own counter (a view of the other player is a
 	## later turn, past this turn's "for the rest of the turn" effects).
@@ -1092,6 +1103,11 @@ func is_counter_prevented(player_id: int, total_cp: int) -> bool:
 	## `total_cp` is the defender's effective CP so effects can gate prevention
 	## on a CP threshold (e.g. EBP04-014: prevented only when CP <= 30000).
 	var player := game_state.players[player_id]
+	# "Cannot be countered by N or lower counter power this turn"
+	# (LastingModifier, EBP04-014).
+	for mod: Dictionary in lasting_modifier.in_effect(player.current_monster, LastingModifier.Stat.COUNTER_PREVENTION):
+		if total_cp <= int(mod["amount"]):
+			return true
 	var effect := get_effect(player.current_monster)
 	if effect and effect.prevents_counter(_build_context(player_id, player.current_monster), total_cp):
 		return true
