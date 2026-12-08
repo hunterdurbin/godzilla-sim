@@ -39,7 +39,7 @@ _Avoid_: Effect (for the ability), trigger (for the ability)
 A card that has lost its abilities is treated as though all of its effect text
 did not exist, for as long as the loss lasts. Keywords written in that text,
 <Overlord> included, go with it; <Step N> is a printed value, not effect text,
-and stays, as do the card's stats and traits. No official rule or ruling defines this yet (EBP05-060).
+and stays, as do the card's stats and traits. What its abilities already did keeps applying: a modifier an ability applied before the loss, such as "cannot be countered this turn", lasts its full duration, because it is an effect, not effect text. No official rule or ruling defines this yet (EBP05-060).
 _Avoid_: Silence, blank, negate
 
 **Dominate**:
@@ -203,6 +203,10 @@ _Avoid_: Log message, log line, token
 **Cause**:
 The player action or ability resolution a log entry belongs to. An automatic ability's cause is the action or resolution whose effect made it trigger, not the Check timing that resolved it, so an ability in standby is shown inside its cause even though it resolves after that effect has finished.
 _Avoid_: Parent, source (for the cause), trigger
+
+**Source card**:
+The card whose ability an ability resolution entry resolves, or the card a player action played or moved. Hovering a log entry points at it.
+_Avoid_: Origin card, effect card
 
 **Ability resolution entry**:
 The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").

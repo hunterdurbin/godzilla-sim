@@ -250,14 +250,16 @@ same queries constantly; `EffectQueries` stays side-effect-free). The kinds
 | `destroy_protection` | `DestructionEngine` | the protecting card, when an effect destroy or a destroy prompt skips a card |
 | `destroy_replacement` | `DestructionEngine.destroy` | the replaced card (to the deck bottom, 10.2.1.3) |
 | `rage_floor` | `RageMover.decrease` | the floor card, when it holds Rage above where the reduction would take it |
-| `advance_block` | `MonsterMover.advance_monster_to_zone` | the monster an opponent's advance is refused for (EBP05-012) |
+| `advance_block` | `MonsterMover.advance_monster_to_zone`, `PhaseActions.execute_end_phase_advance` | the monster an opponent's advance is refused for (EBP05-012); the card whose `can_monster_advance` refuses an effect or end-phase advance (Biollante Rose Form, EBP04-081) |
+| `monster_move_block` | `MonsterMover` effect-driven advance / retreat / teleport / move as countered | the card that keeps an opponent's effect from moving the monster (EBP04-076) |
+| `invasion_block` | `TurnManager` pass | the card whose block kept the Invade action out of a main phase that passes with a card that could pay the cost, not yet invaded: the monster's / strategy's `can_monster_invade` before the opponent's `prevents_opponent_invasion` (EBP02-068) |
+| `rage_reduction_block` | `RageMover.decrease` | the card that prevents a Rage reduction (EBP03-004) |
 | `cannot_move` | the Moves, `swap_zones`, `EffectHandler.movable_zones` | the card a Move refuses or a move prompt leaves out (EBP05-044) |
 | `strategy_lock` | `TurnManager` action prompt, `play_strategy_from_effect` | the locking card, once per main phase per strategy card it keeps out of the action prompt (one the Activate action would otherwise offer), and per effect play it refuses |
 | `discard_return_block` | `CardMover.shuffle_discard_into_deck` | the card that keeps the discard pile (EBP05-020) |
 | `lose_abilities` | `TriggerDispatcher.has_trigger`, `EnterZone.play_monster` | the card that makes a topmost monster card lose its abilities (EBP05-060), per ability of the monster the dispatcher skips whose turn / phase filter passes, and when a monster card is played onto an <Overlord> that lost them (the rank-up included) |
 
-Older passive blocks (invasion / advance blocks, counter immunity and
-prevention, Rage-reduction prevention, …) are not noted yet: add a kind and
+Older passive blocks (counter immunity and prevention, …) are not noted yet: add a kind and
 a note at their engine site when a change needs their counts. Such an
 instrumentation change moves `passive:<card_id>` counts on identical games
 (the new kind shows as `(added) passive_kind:<kind>`), so its diff reads

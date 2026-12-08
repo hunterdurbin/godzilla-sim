@@ -58,7 +58,9 @@ func increase(player_id: int, amount: int, cause: Cause, source_card_id: String 
 
 func decrease(player_id: int, amount: int, reducer_id: int) -> int:
 	## Reduce the player's Rage by up to `amount`. Returns the amount reduced
-	## (0 when prevented or already 0). `reducer_id` is the controller of the
+	## (0 when prevented — the preventing card noted and logged,
+	## CheckTiming.note_passive_stopped rage_reduction_block, EBP03-004 — or
+	## already 0). `reducer_id` is the controller of the
 	## reducing effect, -1 for none (a rule). It is named by the caller, never
 	## taken from the resolving ability: a passive or engine path runs outside
 	## CheckTiming.run_effect, and a nested one would lend the innermost
@@ -72,7 +74,9 @@ func decrease(player_id: int, amount: int, reducer_id: int) -> int:
 	var player := game_state.players[player_id]
 	if not player.has_rage() or amount <= 0:
 		return 0
-	if queries.is_rage_reduction_prevented(player_id, reducer_id):
+	var preventer := queries.rage_reduction_preventer(player_id, reducer_id)
+	if not preventer.is_empty():
+		check_timing.note_passive_stopped(player_id, preventer, GameEvents.PASSIVE_RAGE_REDUCTION_BLOCK)
 		return 0
 	# The cap is the bot hints' too (EBP05-017): one rule for both.
 	var actual: int = mini(amount, queries.get_reducible_rage(player_id, reducer_id))

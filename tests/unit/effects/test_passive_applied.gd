@@ -393,6 +393,52 @@ func test_blocked_discard_return_notes_the_preventing_card() -> void:
 	assert_array(seen).contains_exactly(["p0 EBP05-020 discard_return_block"])
 
 
+func test_an_advance_block_notes_the_blocking_card() -> void:
+	# EBP02-024 Biollante Rose Form: "This card cannot advance nor invade."
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP02-024"), "monster_zone": 5}})
+	var session := States.make_session(state)
+	var seen := _watch(session["events"])
+
+	(session["action_handler"] as ActionHandler).execute_end_phase_advance(state)
+
+	assert_int(state.players[0].monster_zone).is_equal(5)
+	assert_array(seen).contains_exactly(["p0 EBP02-024 advance_block"])
+
+
+func test_a_monster_move_block_notes_the_blocking_card() -> void:
+	# EBP04-076 Godzilla's Dormancy: the opponent's effects cannot move p0's
+	# monster; p0's own effect still does, and a no-op move notes nothing.
+	var state := States.make_state({"p0": {"monster_zone": 3, "strategy_zones": [Real.instance("EBP04-076")]}})
+	var session := States.make_session(state)
+	var handler: EffectHandler = session["effect_handler"]
+	var seen := _watch(session["events"])
+
+	await _as_effect_of(handler, 1, Cards.battle(1, 1000, "OPP"),
+			func() -> void: handler.teleport_monster(0, 6))
+	await _as_effect_of(handler, 1, Cards.battle(1, 1000, "OPP"),
+			func() -> void: handler.teleport_monster(0, 3))
+	await _as_effect_of(handler, 0, Cards.battle(1, 1000, "MINE"),
+			func() -> void: handler.teleport_monster(0, 5))
+
+	assert_int(state.players[0].monster_zone).is_equal(5)
+	assert_array(seen).contains_exactly(["p0 EBP04-076 monster_move_block"])
+
+
+func test_a_rage_reduction_prevention_notes_the_preventing_card() -> void:
+	# EBP03-004 (<Opponent's Turn> <Awakening4>): the opponent's effects
+	# cannot reduce its Rage; its owner's own effects still do.
+	var state := States.make_state({"current_player_id": 1,
+		"p0": {"current_monster": Real.instance("EBP03-004"), "monster_zone": 4, "rage": 3},
+		"p1": {"monster_zone": 2}})
+	var session := States.make_session(state)
+	var handler: EffectHandler = session["effect_handler"]
+	var seen := _watch(session["events"])
+
+	assert_int(handler.reduce_rage(0, 1, 1)).is_equal(0)
+	assert_int(handler.reduce_rage(0, 1, 0)).is_equal(1)
+	assert_array(seen).contains_exactly(["p0 EBP03-004 rage_reduction_block"])
+
+
 func test_every_passive_kind_constant_is_declared() -> void:
 	# The sim seeds [SimEvents] passive_kind:<kind> from PASSIVE_KINDS, and
 	# every emit site names a GameEvents.PASSIVE_* constant.

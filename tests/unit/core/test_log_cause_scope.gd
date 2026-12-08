@@ -628,3 +628,231 @@ func test_a_may_declined_through_its_own_label_is_logged_declined() -> void:
 	await tm.effect_handler.check_timing.resolve()
 	var entry := _resolution(m["tokens"], "SKIP", "on_enter")
 	assert_str(str(entry.get("result", ""))).is_equal(CauseScope.RESULT_DECLINED)
+
+
+# --- Yes/no blocks name their card (hunterdurbin/godzilla-sim-issue-tracker#130) ---
+
+## (strategy) "Your monster cannot advance."
+class EffectNoAdvance:
+	extends CardEffect
+
+	func can_monster_advance(_ctx: EffectContext) -> bool:
+		return false
+
+
+## (monster) "This card cannot invade."
+class EffectNoInvade:
+	extends CardEffect
+
+	func can_monster_invade(_ctx: EffectContext) -> bool:
+		return false
+
+
+## "Your opponent cannot invade."
+class EffectInvasionLock:
+	extends CardEffect
+
+	func prevents_opponent_invasion(_ctx: EffectContext) -> bool:
+		return true
+
+
+## (strategy) "Your monster cannot be moved by your opponent's effects."
+class EffectMoveLock:
+	extends CardEffect
+
+	func prevents_opponent_monster_move(_ctx: EffectContext) -> bool:
+		return true
+
+
+## "Your Rage cannot be reduced by your opponent's effects."
+class EffectRageGuard:
+	extends CardEffect
+
+	func prevents_rage_reduction(ctx: EffectContext, reducer_id: int) -> bool:
+		return reducer_id >= 0 and reducer_id != ctx.owner.player_id
+
+
+## "<Enter> Move your opponent's monster to zone 5."
+class EffectOpponentMover:
+	extends CardEffect
+
+	func on_enter(ctx: EffectContext) -> void:
+		ctx.effect_handler.teleport_monster(ctx.opponent.player_id, 5)
+
+
+## "<Enter> Reduce your opponent's Rage by 1."
+class EffectRageReducer:
+	extends CardEffect
+
+	func on_enter(ctx: EffectContext) -> void:
+		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
+
+
+const PATH_NO_ADVANCE := "test://log_scope_no_advance"
+const PATH_NO_INVADE := "test://log_scope_no_invade"
+const PATH_INVASION_LOCK := "test://log_scope_invasion_lock"
+const PATH_MOVE_LOCK := "test://log_scope_move_lock"
+const PATH_RAGE_GUARD := "test://log_scope_rage_guard"
+const PATH_OPPONENT_MOVER := "test://log_scope_opponent_mover"
+const PATH_RAGE_REDUCER := "test://log_scope_rage_reducer"
+
+
+## The one stop line, checked: its card's kind, master and rendering.
+func _stop(tokens: Array[Dictionary], card_id: String, kind: String, master: int, text: String) -> Dictionary:
+	var stop := _one(tokens, "continuous_stop", card_id)
+	assert_str(str(stop.get("kind", ""))).is_equal(kind)
+	assert_int(int(stop.get("player_id", -1))).is_equal(master)
+	assert_str(GameLog.render_plain(stop)).is_equal(text)
+	assert_int(GameLog.kind_of(stop)).is_equal(GameLog.Kind.RULE_ACTION)
+	return stop
+
+
+func test_an_advance_block_is_logged_inside_the_stopped_resolution() -> void:
+	var advancer := _card("ADV", PATH_ADVANCER)
+	var lock := _card("NOADV", PATH_NO_ADVANCE, true)
+	var state := States.make_state({"p0": {"zone_cards": {5: advancer}, "strategy_zones": [lock]}})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_ADVANCER: [EffectAdvancer.new(), ["on_enter"]],
+		PATH_NO_ADVANCE: [EffectNoAdvance.new(), ["can_monster_advance"]],
+	})
+	var tm: TurnManager = m["tm"]
+	var tokens: Array[Dictionary] = m["tokens"]
+	tm.effect_handler.dispatcher.trigger_enter(0, advancer)
+	await tm.effect_handler.check_timing.resolve()
+	var stop := _stop(tokens, "NOADV", GameEvents.PASSIVE_ADVANCE_BLOCK, 0, "❰NOADV❱ prevented the advance")
+	assert_int(_cause(stop)).is_equal(_eid(_resolution(tokens, "ADV", "on_enter")))
+	assert_int(state.players[0].monster_zone).is_equal(1)
+
+
+func test_the_end_phase_advance_block_is_logged_at_phase_level() -> void:
+	var lock := _card("NOADV", PATH_NO_ADVANCE, true)
+	var state := States.make_state({"p0": {"strategy_zones": [lock]}})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_NO_ADVANCE: [EffectNoAdvance.new(), ["can_monster_advance"]],
+	})
+	var tm: TurnManager = m["tm"]
+	tm.action_handler.execute_end_phase_advance(state)
+	var stop := _stop(m["tokens"], "NOADV", GameEvents.PASSIVE_ADVANCE_BLOCK, 0, "❰NOADV❱ prevented the advance")
+	assert_int(_cause(stop)).is_equal(-1)
+	assert_int(state.players[0].monster_zone).is_equal(1)
+
+
+func test_a_monster_move_block_is_logged_inside_the_stopped_resolution() -> void:
+	var mover := _card("MOVER", PATH_OPPONENT_MOVER)
+	var lock := _card("DORMANT", PATH_MOVE_LOCK, true)
+	var state := States.make_state({"p0": {"zone_cards": {3: mover}},
+		"p1": {"monster_zone": 2, "strategy_zones": [lock]}})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_OPPONENT_MOVER: [EffectOpponentMover.new(), ["on_enter"]],
+		PATH_MOVE_LOCK: [EffectMoveLock.new(), ["prevents_opponent_monster_move"]],
+	})
+	var tm: TurnManager = m["tm"]
+	var tokens: Array[Dictionary] = m["tokens"]
+	tm.effect_handler.dispatcher.trigger_enter(0, mover)
+	await tm.effect_handler.check_timing.resolve()
+	var stop := _stop(tokens, "DORMANT", GameEvents.PASSIVE_MONSTER_MOVE_BLOCK, 1,
+			"❰DORMANT❱ prevented moving the monster")
+	var enter := _resolution(tokens, "MOVER", "on_enter")
+	assert_int(_cause(stop)).is_equal(_eid(enter))
+	assert_bool(enter.has("result")).is_false()
+	assert_int(state.players[1].monster_zone).is_equal(2)
+
+
+func test_a_rage_reduction_prevention_is_logged_inside_the_stopped_resolution() -> void:
+	var reducer := _card("REDUCER", PATH_RAGE_REDUCER)
+	var guard := _card("GUARD", PATH_RAGE_GUARD, true)
+	var state := States.make_state({"p0": {"zone_cards": {3: reducer}},
+		"p1": {"rage": 3, "strategy_zones": [guard]}})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_RAGE_REDUCER: [EffectRageReducer.new(), ["on_enter"]],
+		PATH_RAGE_GUARD: [EffectRageGuard.new(), ["prevents_rage_reduction"]],
+	})
+	var tm: TurnManager = m["tm"]
+	var tokens: Array[Dictionary] = m["tokens"]
+	tm.effect_handler.dispatcher.trigger_enter(0, reducer)
+	await tm.effect_handler.check_timing.resolve()
+	var stop := _stop(tokens, "GUARD", GameEvents.PASSIVE_RAGE_REDUCTION_BLOCK, 1,
+			"❰GUARD❱ prevented the Rage reduction")
+	assert_int(_cause(stop)).is_equal(_eid(_resolution(tokens, "REDUCER", "on_enter")))
+	assert_int(state.players[1].rage).is_equal(3)
+
+
+## Pass the main phase of p0 (with `p0` / `p1` state options) and return
+## the log tokens.
+func _pass_main_phase(p0: Dictionary, p1: Dictionary) -> Dictionary:
+	var deck := _deck(10)
+	p0["main_deck"] = deck
+	p1["main_deck"] = _deck(10)
+	var state := States.make_state({"p0": p0, "p1": p1})
+	state.current_phase = CardEnums.GamePhase.MAIN
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_NO_INVADE: [EffectNoInvade.new(), ["can_monster_invade"]],
+		PATH_INVASION_LOCK: [EffectInvasionLock.new(), ["prevents_opponent_invasion"]],
+	})
+	var tm: TurnManager = m["tm"]
+	tm.flow_state = TurnManager.FlowState.AWAITING_ACTION
+	await tm.submit_action(CardEnums.ActionType.PASS)
+	return m
+
+
+func _no_invade_monster() -> Dictionary:
+	var monster := Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "ROSE")
+	monster["effect_script"] = PATH_NO_INVADE
+	return monster
+
+
+func test_the_monsters_own_invasion_block_is_logged_inside_the_pass() -> void:
+	var m: Dictionary = await _pass_main_phase(
+			{"current_monster": _no_invade_monster(), "hand": [Cards.battle(1, 5000, "INV")]}, {})
+	var tokens: Array[Dictionary] = m["tokens"]
+	var stop := _stop(tokens, "ROSE", GameEvents.PASSIVE_INVASION_BLOCK, 0, "❰ROSE❱ prevented the invasion")
+	assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
+
+
+func test_the_opponents_invasion_block_is_logged_inside_the_pass() -> void:
+	var m: Dictionary = await _pass_main_phase({"hand": [Cards.battle(1, 5000, "INV")]},
+			{"zone_cards": {4: _card("LOCK", PATH_INVASION_LOCK)}})
+	var tokens: Array[Dictionary] = m["tokens"]
+	var stop := _stop(tokens, "LOCK", GameEvents.PASSIVE_INVASION_BLOCK, 1, "❰LOCK❱ prevented the invasion")
+	assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
+
+
+func test_an_invasion_block_that_stops_nothing_is_not_logged() -> void:
+	# No card in hand could pay the invasion cost, and a player who already
+	# invaded has nothing left to stop.
+	var no_card: Dictionary = await _pass_main_phase({"current_monster": _no_invade_monster(),
+		"hand": [Cards.strategy(1, "NOICON")]}, {})
+	assert_array((no_card["tokens"] as Array).filter(func(t: Dictionary) -> bool:
+		return t.get("type") == "continuous_stop")).is_empty()
+	var invaded: Dictionary = await _pass_main_phase({"current_monster": _no_invade_monster(),
+		"hand": [Cards.battle(1, 5000, "INV")], "has_invaded_this_turn": true}, {})
+	assert_array((invaded["tokens"] as Array).filter(func(t: Dictionary) -> bool:
+		return t.get("type") == "continuous_stop")).is_empty()
+
+
+func test_asking_the_block_queries_logs_nothing() -> void:
+	# The board and the bots ask the same queries hypothetically; only the
+	# engine site that applies a stop logs it.
+	var state := States.make_state({
+		"p0": {"current_monster": _no_invade_monster(), "rage": 2, "hand": [Cards.battle(1, 5000, "INV")],
+			"strategy_zones": [_card("NOADV", PATH_NO_ADVANCE, true), _card("DORMANT", PATH_MOVE_LOCK, true)],
+			"zone_cards": {3: _card("GUARD", PATH_RAGE_GUARD)}},
+		"p1": {"zone_cards": {4: _card("LOCK", PATH_INVASION_LOCK)}},
+	})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_NO_INVADE: [EffectNoInvade.new(), ["can_monster_invade"]],
+		PATH_INVASION_LOCK: [EffectInvasionLock.new(), ["prevents_opponent_invasion"]],
+		PATH_NO_ADVANCE: [EffectNoAdvance.new(), ["can_monster_advance"]],
+		PATH_MOVE_LOCK: [EffectMoveLock.new(), ["prevents_opponent_monster_move"]],
+		PATH_RAGE_GUARD: [EffectRageGuard.new(), ["prevents_rage_reduction"]],
+	})
+	var tm: TurnManager = m["tm"]
+	var q := tm.effect_handler.queries
+	assert_bool(q.is_monster_advance_blocked(0)).is_true()
+	assert_bool(q.is_own_invasion_blocked(0)).is_true()
+	assert_bool(q.is_invasion_blocked(1)).is_true()
+	assert_bool(q.is_opponent_monster_move_blocked(0)).is_true()
+	assert_bool(q.is_rage_reduction_prevented(0, 1)).is_true()
+	assert_int(q.get_reducible_rage(0, 1)).is_equal(0)
+	assert_bool(tm.rules_engine.get_valid_actions(state).has(CardEnums.ActionType.INVADE)).is_false()
+	assert_array(m["tokens"]).is_empty()

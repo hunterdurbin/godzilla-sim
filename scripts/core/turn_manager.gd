@@ -137,6 +137,7 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 		# it triggers belong to it, wherever they resolve.
 		effect_handler.log_scope.begin_action()
 		log_message.emit(GameLog.player_pass(game_state.current_player_id))
+		_note_invasion_block()
 		effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
 		effect_handler.log_scope.end_action()
 		phase_ended.emit(CardEnums.GamePhase.MAIN)
@@ -278,6 +279,21 @@ func _prompt_player_actions() -> void:
 	_note_strategy_locks()
 	_note_hand_rank_raises()
 	awaiting_player_action.emit(valid_actions)
+
+
+func _note_invasion_block() -> void:
+	## The main phase passes: a card whose block kept the acting player from
+	## the Invade action they could otherwise take stopped that invasion —
+	## noted and logged inside the pass (RulesEngine.invasion_blocker,
+	## CheckTiming.note_passive_stopped invasion_block;
+	## hunterdurbin/godzilla-sim-issue-tracker#123 row 22,
+	## hunterdurbin/godzilla-sim-issue-tracker#130). Asked once, at the pass:
+	## the action prompts before it only offer what is legal.
+	var blocker := rules_engine.invasion_blocker(game_state.get_current_player(),
+			game_state.get_opponent_of_current())
+	if not blocker.is_empty():
+		effect_handler.check_timing.note_passive_stopped(int(blocker["owner"]), blocker["card"],
+				GameEvents.PASSIVE_INVASION_BLOCK)
 
 
 func _note_strategy_locks() -> void:
