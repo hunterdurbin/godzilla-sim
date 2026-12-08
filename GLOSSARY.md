@@ -39,7 +39,7 @@ _Avoid_: Effect (for the ability), trigger (for the ability)
 A card that has lost its abilities is treated as though all of its effect text
 did not exist, for as long as the loss lasts. Keywords written in that text,
 <Overlord> included, go with it; <Step N> is a printed value, not effect text,
-and stays, as do the card's stats and traits. No official rule or ruling defines this yet (EBP05-060).
+and stays, as do the card's stats and traits. What its abilities already did keeps applying: a modifier an ability applied before the loss, such as "cannot be countered this turn", lasts its full duration, because it is an effect, not effect text. No official rule or ruling defines this yet (EBP05-060).
 _Avoid_: Silence, blank, negate
 
 **Dominate**:
