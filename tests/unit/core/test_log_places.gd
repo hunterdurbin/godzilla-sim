@@ -8,6 +8,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const Real := preload("res://tests/fixtures/real_cards.gd")
 
 const PATH_REVENGE := "test://log_places_revenge"
 const PATH_REPLACE := "test://log_places_replace"
@@ -221,6 +222,22 @@ func test_zone_moves_go_from_zone_to_zone() -> void:
 	handler.mover.move_zone_stack(state.players[0], 2, 5)
 	assert_dict(_places("zone_card_moved", "card_id")).is_equal(
 			_moved(0, LogPlace.AREA_ZONE, 2, 0, LogPlace.AREA_ZONE, 5))
+
+
+func test_a_loaded_save_knows_where_its_cards_were() -> void:
+	# setup_from_save swaps in the saved PlayerStates after EffectHandler.setup
+	# indexed the empty ones: the first move after a load still has its origin.
+	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("ESD01-008")}}})
+	var save := GameSerializer.serialize_game_state(state, 0, "solo", "", [] as Array[String])
+	var tm := TurnManager.new()
+	tm.player_input = ScriptedPlayerInput.new()
+	tm.setup_from_save(JSON.parse_string(JSON.stringify(save)))
+	_tokens = []
+	tm.effect_handler.log_message.connect(func(t: Dictionary) -> void: _tokens.append(t))
+	tm.effect_handler.mover.move_zone_stack(tm.game_state.players[0], 2, 5)
+	assert_dict(_places("zone_card_moved", "card_id")).is_equal(
+			_moved(0, LogPlace.AREA_ZONE, 2, 0, LogPlace.AREA_ZONE, 5))
+	tm.teardown()
 
 
 func test_a_card_placed_under_a_zone_card_comes_from_the_discard_pile() -> void:

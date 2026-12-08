@@ -68,6 +68,9 @@ func _init(snap: Dictionary, pid: int, config: BotConfig, playstyle: int = BotPl
 	var rollout_input := KaijuRolloutInput.new()
 	tm.player_input = rollout_input # must precede setup_from_save (MatchFactory only creates one if null)
 	tm.setup_from_save(snap)
+	# Nothing reads a rollout's log: skip LogPlaces, which indexes every
+	# card's location for each token (hunterdurbin/godzilla-sim-issue-tracker#131).
+	tm.effect_handler.log_scope.stamp_places = Callable()
 	tm.game_ended.connect(func(winner_id: int, _reason: String) -> void: res["winner"] = winner_id)
 
 	# Throwaway policy bot: answers effect sub-decisions inside the rollout with

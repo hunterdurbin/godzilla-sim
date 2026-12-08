@@ -758,6 +758,8 @@ func _build_log_outline() -> void:
 	## Above the boards and hand panels, below the zoom / gallery overlays
 	## built after it; ignores the mouse.
 	_log_outline = log_outline_scene.instantiate() as LogOutlineOverlay
+	# Under the card preview (z 50): the scene's z 60 is the board's.
+	_log_outline.z_index = 49
 	add_child(_log_outline)
 	_log_outline.players_provider = func() -> Array: return _player_states
 	_log_outline.rect_provider = _log_outline_rects

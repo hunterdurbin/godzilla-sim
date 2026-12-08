@@ -93,6 +93,10 @@ func execute_end_phase_advance(state: GameState) -> void:
 	## The abilities the movement triggers enter standby and resolve at the
 	## 7.5.3 check timing, after the whole advance.
 	var player := state.get_current_player()
+	# At zone 8 the 7.5.2 advance moves nothing (MonsterMover.advance): no
+	# advance for a block to stop, so no stop line.
+	if player.monster_zone >= 8:
+		return
 
 	# Blocked from advancing (e.g. Biollante Rose Form): the blocking card is
 	# noted and logged (CheckTiming.note_passive_stopped advance_block).
