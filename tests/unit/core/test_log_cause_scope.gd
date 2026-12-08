@@ -836,20 +836,26 @@ func _stops(m: Dictionary) -> Array:
 	return (m["tokens"] as Array).filter(func(t: Dictionary) -> bool: return t.get("type") == "continuous_stop")
 
 
-func test_an_invasion_block_that_stops_nothing_is_not_logged() -> void:
-	# No card in hand could pay the invasion cost, and a player who already
-	# invaded has nothing left to stop.
-	var no_card: Dictionary = await _pass_main_phase({"current_monster": _no_invade_monster(),
-		"hand": [Cards.strategy(1, "NOICON")]}, {})
-	assert_array(_stops(no_card)).is_empty()
+func test_an_invasion_block_is_logged_whatever_the_hand_holds() -> void:
+	# A line only when the hand could pay the cost would reveal the hidden
+	# hand (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	for hand: Array in [[], [Cards.strategy(1, "NOICON")]]:
+		var m: Dictionary = await _pass_main_phase({"current_monster": _no_invade_monster(),
+			"hand": hand}, {})
+		var tokens: Array[Dictionary] = m["tokens"]
+		var stop := _stop(tokens, "ROSE", GameEvents.PASSIVE_INVASION_BLOCK, 0, "❰ROSE❱ prevented the invasion")
+		assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
+
+
+func test_an_invasion_block_after_the_invasion_is_not_logged() -> void:
+	# A player who already invaded (public) has nothing left to stop.
 	var invaded: Dictionary = await _pass_main_phase({"current_monster": _no_invade_monster(),
 		"hand": [Cards.battle(1, 5000, "INV")], "has_invaded_this_turn": true}, {})
 	assert_array(_stops(invaded)).is_empty()
 
 
 func test_the_strategy_lock_is_logged_inside_the_pass() -> void:
-	# EBP02-070 (player 1's strategy): player 0 held a strategy card they
-	# could otherwise have played.
+	# EBP02-070 (player 1's strategy) locks player 0's strategy plays.
 	var m: Dictionary = await _pass_main_phase({"hand": [Cards.strategy(1, "STRAT")]},
 			{"strategy_zones": [Real.instance("EBP02-070")]})
 	var tokens: Array[Dictionary] = m["tokens"]
@@ -858,17 +864,25 @@ func test_the_strategy_lock_is_logged_inside_the_pass() -> void:
 	assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
 
 
-func test_a_strategy_lock_that_stops_nothing_is_not_logged() -> void:
-	# No strategy card in hand, one whose rank does not fit, or no empty
-	# strategy zone: the lock kept nothing out.
-	var lock := {"strategy_zones": [Real.instance("EBP02-070")]}
-	var none: Dictionary = await _pass_main_phase({"hand": [Cards.battle(1, 5000, "BTL")]}, lock.duplicate(true))
-	assert_array(_stops(none)).is_empty()
-	var too_high: Dictionary = await _pass_main_phase({"hand": [Cards.strategy(9, "BIG")]}, lock.duplicate(true))
-	assert_array(_stops(too_high)).is_empty()
+func test_the_strategy_lock_is_logged_whatever_the_hand_holds() -> void:
+	# An empty hand, no strategy card, or one whose rank does not fit: a
+	# line only for a playable strategy card would reveal the hidden hand
+	# (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	for hand: Array in [[], [Cards.battle(1, 5000, "BTL")], [Cards.strategy(9, "BIG")]]:
+		var m: Dictionary = await _pass_main_phase({"hand": hand},
+				{"strategy_zones": [Real.instance("EBP02-070")]})
+		var tokens: Array[Dictionary] = m["tokens"]
+		var stop := _stop(tokens, "EBP02-070_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
+				"❰%s❱ prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
+		assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
+
+
+func test_a_strategy_lock_with_no_empty_strategy_zone_is_not_logged() -> void:
+	# No empty strategy zone (public): no strategy card could be played, so
+	# the lock kept nothing out.
 	var full: Dictionary = await _pass_main_phase({"hand": [Cards.strategy(1, "STRAT")],
 		"strategy_zones": [Cards.strategy(1, "S1"), Cards.strategy(1, "S2")]},
-			lock.duplicate(true))
+			{"strategy_zones": [Real.instance("EBP02-070")]})
 	assert_array(_stops(full)).is_empty()
 
 

@@ -183,27 +183,24 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 
 func strategy_lock_blocker(player: PlayerState) -> Dictionary:
 	## The opponent's card whose lock on every strategy play
-	## (blocks_opponent_strategy_plays, EBP02-070) keeps `player` from a
-	## strategy card the Activate action would otherwise offer now, or {}
-	## when nothing locks or no card would be offered anyway. TurnManager
-	## logs it when the main phase passes, like invasion_blocker.
-	var blocker := queries.opponent_strategy_plays_blocker(player.player_id)
-	if blocker.is_empty():
+	## (blocks_opponent_strategy_plays, EBP02-070) keeps `player` from the
+	## Activate action now, or {} when nothing locks or `player` has no empty
+	## strategy zone to play into anyway. TurnManager logs it when the main
+	## phase passes, like invasion_blocker. Only public state counts: whether
+	## the hand holds a strategy card that could be played does not, or the
+	## line would reveal the hidden hand
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	if not player.has_empty_strategy_zone():
 		return {}
-	var honour_card_locks := true
-	var honour_play_lock := false  # what would be offered but for this lock
-	if _activatable_strategy_cards(player, honour_card_locks, honour_play_lock).is_empty():
-		return {}
-	return blocker
+	return queries.opponent_strategy_plays_blocker(player.player_id)
 
 
-func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool,
-		honour_play_lock: bool = true) -> Array[int]:
+func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool) -> Array[int]:
 	var indices: Array[int] = []
 	if not player.has_empty_strategy_zone():
 		return indices
 	# Check if opponent blocks strategy plays (e.g. EBP02-070)
-	if honour_play_lock and queries.are_opponent_strategy_plays_blocked(player.player_id):
+	if queries.are_opponent_strategy_plays_blocked(player.player_id):
 		return indices
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
@@ -242,10 +239,12 @@ func invasion_blocker(player: PlayerState, opponent: PlayerState) -> Dictionary:
 	## The card whose block alone keeps `player` from the Invade action now
 	## — their own (`can_monster_invade`, Biollante Rose Form) before the
 	## opponent's (`prevents_opponent_invasion`, EBP02-068) — as {card,
-	## owner}, or {} when nothing blocks or the action is out anyway (already
-	## invaded, no card that pays the cost). TurnManager logs it when the
-	## main phase passes.
-	if player.has_invaded_this_turn or not _has_invasion_card(player):
+	## owner}, or {} when nothing blocks or the player already invaded this
+	## turn. TurnManager logs it when the main phase passes. Only public
+	## state counts: whether the hand holds a card that pays the cost does
+	## not, or the line would reveal the hidden hand
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	if player.has_invaded_this_turn:
 		return {}
 	var own := queries.own_invasion_blocker(player.player_id)
 	if not own.is_empty():
