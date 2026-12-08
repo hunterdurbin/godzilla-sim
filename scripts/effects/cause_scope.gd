@@ -18,9 +18,20 @@ extends RefCounted
 ## Openers:
 ##   - a player action: TurnManager brackets it with begin_action /
 ##     end_action (the action and the check timing after it); the action's
-##     own token (ACTION_OPENERS) opens the scope. Lines before it (a play or
-##     invasion cost) stay at the level they were emitted at, but abilities
-##     they put in standby belong to the action (CAUSE_PENDING_ACTION).
+##     own token (ACTION_OPENERS) opens the scope, and it always comes
+##     first (hunterdurbin/godzilla-sim-issue-tracker#123 row 27). An
+##     action whose cost or placement logs lines before its own line is
+##     known (a play cost, Overload at placement, ADR 0001) announces it
+##     first (announce_action): the entry's eid is reserved and the
+##     announced token is emitted just before the first line inside it, so
+##     costs, Overload and replacements nest under it. When no such line
+##     came, the action's own line takes the reserved eid as it is emitted
+##     (its content final); when one did, the emit site skips its line
+##     (action_line_due). A cancelled action gives its eid back
+##     (cancel_action). An action that announces nothing and logs a line
+##     before its own leaves that line at the outer level, but abilities
+##     put in standby before the opener belong to the action
+##     (CAUSE_PENDING_ACTION).
 ##   - an ability resolution: CheckTiming brackets it with open_resolution /
 ##     close_resolution. Its ability resolution entry (`ability_resolved`)
 ##     reserves its eid when the resolution starts but is emitted only just
@@ -98,6 +109,9 @@ class Frame:
 	var declined: bool = false
 	## Instance ids of the cards note_public recorded in this scope.
 	var public_ids: Dictionary[String, bool] = {}
+	## An announced action entry: its places are stamped when it is emitted
+	## (its card moves between the announcement and the first child).
+	var stamp_on_flush: bool = false
 
 	func _init(p_eid: int) -> void:
 		eid = p_eid
@@ -167,9 +181,14 @@ func on_entry(token: Dictionary) -> void:
 
 
 func _stamp_new(token: Dictionary) -> void:
+	var type := str(token.get("type", ""))
+	if _claims_announced_action(token, type):
+		return
+	# Emit what is pending (an announced action's places are stamped as it
+	# goes) before this token's places are stamped.
+	_flush()
 	if stamp_places.is_valid():
 		stamp_places.call(token)
-	var type := str(token.get("type", ""))
 	_stamp_eid(token, not TURN_LEVEL.has(type))
 	if TURN_LEVEL.has(type):
 		return
@@ -206,6 +225,8 @@ func _flush() -> void:
 			continue
 		frame.flushed = true
 		_last_eid = frame.eid
+		if frame.stamp_on_flush and stamp_places.is_valid():
+			stamp_places.call(frame.resolution_entry)
 		if emit_entry.is_valid():
 			emit_entry.call(frame.resolution_entry)
 
@@ -257,11 +278,80 @@ func begin_action() -> void:
 	_action_start_eid = _next_eid
 
 
+func announce_action(token: Dictionary) -> void:
+	## The action begin_action started is `token` (an unstamped
+	## ACTION_OPENERS token, its content as known now). Its entry's eid is
+	## reserved and the scope opens on it; the token is emitted just before
+	## the first line inside the action — unless the action's own line comes
+	## first and takes the eid (_claims_announced_action). Outside
+	## begin_action (an action run on its own, in a test) it does nothing.
+	if not _action_armed:
+		return
+	_emit_held_move()
+	_action_armed = false
+	var eid := _take_eid()
+	token[KEY_EID] = eid
+	_action_frame = Frame.new(eid)
+	_action_frame.resolution_entry = token
+	_action_frame.flushed = false
+	_action_frame.stamp_on_flush = true
+	_frames.append(_action_frame)
+
+
+func action_line_due() -> bool:
+	## Whether the emit site of the action's own line still has to
+	## emit it: false when the announced entry is out already (a line inside
+	## the action came first). Then the announced entry stands for that line
+	## from here on: an ability the action triggers now (a played card's
+	## <Enter>) has the action as its cause and no other entry as its
+	## trigger (trigger_entry), as when its line had just been emitted.
+	if _action_frame == null or not _action_frame.stamp_on_flush or not _action_frame.flushed:
+		return true
+	_action_frame.stamp_on_flush = false
+	_last_eid = _action_frame.eid
+	return false
+
+
+func cancel_action() -> void:
+	## The announced action was called off before anything was logged inside
+	## it (a declined play cost): drop its entry and give its eid back, so the
+	## next entry takes it. Re-arms the action (its cancel line sits at the
+	## outer level). An entry already out stays.
+	if _action_frame == null or _action_frame.flushed:
+		return
+	_frames.erase(_action_frame)
+	if _next_eid == _action_frame.eid + 1:
+		_next_eid = _action_frame.eid
+	_action_frame = null
+	_action_armed = true
+
+
+func _claims_announced_action(token: Dictionary, type: String) -> bool:
+	## The action's own line arrives while its announced entry is still
+	## pending: it becomes that entry, with the reserved eid. Returns whether
+	## it did.
+	if _action_frame == null or _action_frame.flushed or not _action_frame.stamp_on_flush \
+			or not ACTION_OPENERS.has(type) or bool(token.get(GameLog.KEY_BY_EFFECT, false)):
+		return false
+	_emit_held_move()
+	if stamp_places.is_valid():
+		stamp_places.call(token)
+	token[KEY_EID] = _action_frame.eid
+	_last_eid = _action_frame.eid
+	_action_frame.flushed = true
+	_action_frame.stamp_on_flush = false
+	_action_frame.resolution_entry = {}
+	return true
+
+
 func end_action() -> void:
 	## The action and the check timing after it finished: close its scope.
+	## An announced entry nothing emitted yet is emitted now.
 	_action_armed = false
 	if _action_frame == null:
 		return
+	if not _action_frame.flushed:
+		_flush()
 	var at := _frames.find(_action_frame)
 	if at >= 0:
 		_frames.resize(at)
@@ -326,6 +416,14 @@ func note_declined() -> void:
 func push(eid: int) -> void:
 	## Reopen the scope `eid` (rule actions after the resolution `eid`).
 	_frames.append(Frame.new(eid))
+
+
+func push_last_entry() -> int:
+	## Open the scope of the entry just emitted (a replaced destroy's "would
+	## be …" entry, hunterdurbin/godzilla-sim-issue-tracker#123 row 28) and
+	## return its eid for pop.
+	push(_last_eid)
+	return _last_eid
 
 
 func pop(eid: int) -> void:

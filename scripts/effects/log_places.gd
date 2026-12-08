@@ -36,6 +36,9 @@ const STILL_TYPES: Dictionary[String, bool] = {
 	"counter_prevention_granted": true, "effect_chose_zone": true,
 	# Block lines naming their blocking card (hunterdurbin/godzilla-sim-issue-tracker#123 row 22).
 	"counter_prevented": true, "end_phase_draw_blocked": true, "invade1_blocked": true,
+	# A destroy about to be replaced: logged before its card moves
+	# (hunterdurbin/godzilla-sim-issue-tracker#123 row 28).
+	"would_be_destroyed": true,
 }
 
 ## Types whose `zone_index` is the zone their card left → the field naming
@@ -43,6 +46,7 @@ const STILL_TYPES: Dictionary[String, bool] = {
 const ZONE_ORIGIN_SIDE: Dictionary[String, String] = {
 	"battle_card_crushed": "player_id", "battle_card_overloaded": "player_id",
 	"illegal_card_discarded": "player_id", "destroy_replaced": "player_id",
+	"destroy_replacement": "player_id",
 	"effect_destroyed_card": "target_player_id",
 }
 ## Types logged before their card moves → the area it goes to.
@@ -50,7 +54,14 @@ const DEST_BEFORE_MOVE: Dictionary[String, String] = {"illegal_card_discarded": 
 ## Types logged before their card lands in a zone → [card field, zone
 ## field] (Evolve announces the evolved card before it goes on top: its
 ## line reads the card it evolves from).
-const LANDS_IN_ZONE: Dictionary[String, Array] = {"evolution": ["to_id", "zone_idx"]}
+## The Play action's entry, announced before its card lands
+## (CauseScope.announce_action), is emitted while the card is in flight
+## when a cost or Overload logs first (hunterdurbin/godzilla-sim-issue-tracker#123 row 27).
+const LANDS_IN_ZONE: Dictionary[String, Array] = {"evolution": ["to_id", "zone_idx"],
+		"played_battle": ["card_id", "zone"]}
+## Types logged before their card becomes the invading monster (an announced
+## Play Monster entry whose alternate cost logged first).
+const LANDS_AS_MONSTER: Dictionary[String, bool] = {"played_monster": true, "burst_played": true}
 
 var game_state: GameState
 ## Every card's location when the previous token was stamped.
@@ -99,7 +110,8 @@ func stamp(token: Dictionary) -> void:
 				places[field] = list
 		else:
 			var place := _place(str(value), now, still)
-			_apply_declared(place, token, type, now.get(str(value), {}))
+			if str(value) == _zone_origin_card(token):
+				_apply_declared(place, token, type, now.get(str(value), {}))
 			_apply_landing(place, token, type, field)
 			if not place.is_empty():
 				places[field] = place
@@ -131,6 +143,13 @@ func _complete(place: Dictionary, id: String, now: Dictionary[String, Dictionary
 		place[LogPlace.KEY_DEST] = dest
 
 
+func _zone_origin_card(token: Dictionary) -> String:
+	## The card a ZONE_ORIGIN_SIDE type moved out of `zone_index` (another
+	## card it names, such as a replacement's replacing card, keeps its own
+	## place).
+	return str(token.get("destroyed_id", token.get("card_id", "")))
+
+
 func _apply_declared(place: Dictionary, token: Dictionary, type: String, now_loc: Dictionary) -> void:
 	## ZONE_ORIGIN_SIDE / DEST_BEFORE_MOVE: the token's own zone fields
 	## override the index.
@@ -149,7 +168,13 @@ func _apply_declared(place: Dictionary, token: Dictionary, type: String, now_loc
 
 func _apply_landing(place: Dictionary, token: Dictionary, type: String, field: String) -> void:
 	## LANDS_IN_ZONE: the card is still in flight, its zone is the token's.
-	if not LANDS_IN_ZONE.has(type) or LANDS_IN_ZONE[type][0] != field or place.has(LogPlace.KEY_DEST):
+	## LANDS_AS_MONSTER: it becomes its player's invading monster.
+	if place.has(LogPlace.KEY_DEST) or place.has(LogPlace.KEY_AT):
+		return
+	if LANDS_AS_MONSTER.has(type) and field == "card_id":
+		place[LogPlace.KEY_DEST] = LogPlace.location(int(token.get("player_id", -1)), LogPlace.AREA_MONSTER)
+		return
+	if not LANDS_IN_ZONE.has(type) or LANDS_IN_ZONE[type][0] != field:
 		return
 	var zone_field: String = LANDS_IN_ZONE[type][1]
 	if token.has(zone_field):

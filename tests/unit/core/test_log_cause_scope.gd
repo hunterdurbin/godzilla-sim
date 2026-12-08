@@ -29,6 +29,7 @@ const PATH_KEYWORD := "test://log_scope_keyword"
 const PATH_PROTECTED := "test://log_scope_protected"
 const PATH_DESTROYER := "test://log_scope_destroyer"
 const PATH_CUSTOM_SKIP := "test://log_scope_custom_skip"
+const PATH_COST := "test://log_scope_cost"
 
 
 # --- Synthetic effects -------------------------------------------------------
@@ -183,6 +184,24 @@ class EffectCustomSkip:
 				["Draw 1", "Keep my hand"] as Array[String], "Draw 1?", [], 1)
 		if choice == 0:
 			ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
+
+
+## "To play this card, you may place the top card of your monster deck under
+## your monster." (EBP04-012's cost primitive); "<Enter> Draw 1."
+class EffectCost:
+	extends CardEffect
+
+	func apply_play_cost(ctx: EffectContext, _zone_index: int) -> bool:
+		var choice: int = await ctx.effect_handler.select_choice(ctx.owner.player_id,
+				["Pay", "Cancel"] as Array[String], "Discard 1?")
+		if choice != 0:
+			return false
+		ctx.effect_handler.place_cards_under_monster(ctx.owner.player_id,
+				[ctx.owner.monster_deck[0]] as Array[Dictionary])
+		return true
+
+	func on_enter(ctx: EffectContext) -> void:
+		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
 
 
 # --- Helpers -----------------------------------------------------------------
@@ -454,6 +473,191 @@ func test_a_crush_is_logged_inside_the_resolution_that_caused_it() -> void:
 	assert_int(_cause(crushed)).is_equal(_eid(enter))
 	assert_int(_cause(revenge)).is_equal(_eid(enter))
 	assert_int(_from(revenge)).is_equal(_eid(crushed))
+	_assert_ids_in_order(tokens)
+
+
+# --- Action first; replacements (hunterdurbin/godzilla-sim-issue-tracker#123 rows 27, 28) ---
+
+func test_a_play_that_overloads_logs_the_play_first_with_the_overload_under_it() -> void:
+	# Overload happens at placement (ADR 0001), before the card lands, but the
+	# play's own entry comes first and the overload nests under it (row 27).
+	var old := Cards.battle(1, 5000, "OLD")
+	var new_card := Cards.battle(1, 5000, "NEW")
+	var state := States.make_state({"p0": {"hand": [new_card], "zone_cards": {2: old}, "main_deck": _deck(5)}})
+	var m := _match(state, ScriptedPlayerInput.new(), {})
+	var tokens: Array[Dictionary] = m["tokens"]
+
+	await (m["tm"] as TurnManager).execute_action(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 2})
+
+	var played := _one(tokens, "played_battle", "NEW")
+	var overloaded := _one(tokens, "battle_card_overloaded", "OLD")
+	assert_bool(played.has("cause")).is_false()
+	assert_int(_cause(overloaded)).is_equal(_eid(played))
+	assert_int(_eid(overloaded)).is_greater(_eid(played))
+	assert_int(tokens.find(played)).is_equal(0)
+	# Emitted while the card is in flight, it still points at where it lands.
+	assert_dict((played[LogPlace.KEY_PLACES] as Dictionary)["card_id"]).is_equal({
+		LogPlace.KEY_ORIGIN: LogPlace.location(0, LogPlace.AREA_HAND),
+		LogPlace.KEY_DEST: LogPlace.location(0, LogPlace.AREA_ZONE, 2)})
+	_assert_ids_in_order(tokens)
+
+
+func test_an_enter_after_an_overload_belongs_to_the_play_without_a_from_caption() -> void:
+	# The play's own entry, not the overload line above the card's landing,
+	# made its <Enter> trigger.
+	var old := Cards.battle(1, 5000, "OLD")
+	var new_card := _card("NEW", PATH_KEYWORD)
+	var state := States.make_state({"p0": {"hand": [new_card], "zone_cards": {2: old}, "main_deck": _deck(5)}})
+	var m := _match(state, ScriptedPlayerInput.new(), {PATH_KEYWORD: [EffectKeyword.new(), ["on_enter"]]})
+	var tokens: Array[Dictionary] = m["tokens"]
+
+	await (m["tm"] as TurnManager).execute_action(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 2})
+
+	var played := _one(tokens, "played_battle", "NEW")
+	var enter := _resolution(tokens, "NEW", "on_enter")
+	assert_int(_cause(enter)).is_equal(_eid(played))
+	assert_bool(enter.has("from")).is_false()
+	assert_int(_one(tokens, "battle_card_overloaded", "OLD").size()).is_greater(0)
+	_assert_ids_in_order(tokens)
+
+
+func test_a_replaced_overload_is_a_would_be_entry_with_the_replacement_under_it() -> void:
+	# Row 28: play › "OLD would be overloaded" › "OLD's effect: it went to the
+	# bottom of the deck instead".
+	var old := _card("OLD", PATH_C)
+	var new_card := Cards.battle(1, 5000, "NEW")
+	var state := States.make_state({"p0": {"hand": [new_card], "zone_cards": {2: old}, "main_deck": _deck(5)}})
+	var m := _match(state, ScriptedPlayerInput.new(), {PATH_C: [EffectC.new(), ["on_would_be_destroyed"]]})
+	var tokens: Array[Dictionary] = m["tokens"]
+
+	await (m["tm"] as TurnManager).execute_action(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 2})
+
+	var played := _one(tokens, "played_battle", "NEW")
+	var would := _one(tokens, "would_be_destroyed", "OLD")
+	var replacement := _one(tokens, "destroy_replacement", "OLD", "replacer_id")
+	assert_int(_cause(would)).is_equal(_eid(played))
+	assert_int(_cause(replacement)).is_equal(_eid(would))
+	assert_int(tokens.filter(func(t: Dictionary) -> bool:
+			return t.get("type", "") == "battle_card_overloaded").size()).is_equal(0)
+	assert_str(GameLog.render_plain(would, 0)).is_equal("❰OLD❱ in your Zone 3 would be overloaded")
+	assert_str(GameLog.render_plain(replacement, 0)) \
+			.is_equal("⟲ ❰OLD❱'s effect: it went to the bottom of the deck instead")
+	assert_int(GameLog.kind_of(would)).is_equal(GameLog.Kind.RULE_ACTION)
+	assert_int(GameLog.kind_of(replacement)).is_equal(GameLog.Kind.ABILITY)
+	assert_str(str(state.players[0].main_deck[-1].get("id", ""))).is_equal("OLD")
+	_assert_ids_in_order(tokens)
+
+
+func test_an_effect_destroy_that_is_replaced_nests_under_the_ability() -> void:
+	# ability › "would be destroyed" › replacement.
+	var destroyer := _card("DESTROYER", PATH_DESTROYER)
+	var replacer := _card("REPL", PATH_C)
+	var state := States.make_state({"p0": {"zone_cards": {3: destroyer}},
+		"p1": {"zone_cards": {2: replacer}, "main_deck": _deck(5)}})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_DESTROYER: [EffectDestroyer.new(), ["on_enter"]],
+		PATH_C: [EffectC.new(), ["on_would_be_destroyed"]],
+	})
+	var tm: TurnManager = m["tm"]
+	var tokens: Array[Dictionary] = m["tokens"]
+	tm.effect_handler.dispatcher.trigger_enter(0, destroyer)
+	await tm.effect_handler.check_timing.resolve()
+
+	var enter := _resolution(tokens, "DESTROYER", "on_enter")
+	var would := _one(tokens, "would_be_destroyed", "REPL")
+	var replacement := _one(tokens, "destroy_replacement", "REPL", "replacer_id")
+	assert_int(_cause(would)).is_equal(_eid(enter))
+	assert_int(_cause(replacement)).is_equal(_eid(would))
+	assert_str(GameLog.render_plain(would, 0)).is_equal("❰REPL❱ in Player 2's Zone 3 would be destroyed")
+	_assert_ids_in_order(tokens)
+
+
+func test_a_replaced_crush_is_a_would_be_crushed_entry() -> void:
+	var crusher := _card("CRUSHER", PATH_CRUSHER)
+	var victim := _card("VICTIM", PATH_C)
+	var state := States.make_state({
+		"p0": {"hand": [crusher], "zone_cards": {2: victim}, "main_deck": _deck(5)},
+	})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_CRUSHER: [EffectCrusher.new(), ["on_enter"]],
+		PATH_C: [EffectC.new(), ["on_would_be_destroyed"]],
+	})
+	var tokens: Array[Dictionary] = m["tokens"]
+
+	await (m["tm"] as TurnManager).execute_action(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 4})
+
+	var enter := _resolution(tokens, "CRUSHER", "on_enter")
+	var would := _one(tokens, "would_be_destroyed", "VICTIM")
+	var replacement := _one(tokens, "destroy_replacement", "VICTIM", "replacer_id")
+	assert_int(_cause(would)).is_equal(_eid(enter))
+	assert_int(_cause(replacement)).is_equal(_eid(would))
+	assert_str(GameLog.render_plain(would, 0)).is_equal("❰VICTIM❱ in your Zone 3 would be crushed")
+	_assert_ids_in_order(tokens)
+
+
+func test_a_paid_cost_nests_under_its_play() -> void:
+	var payer := _card("PAYER", PATH_COST)
+	var state := States.make_state({"p0": {"hand": [payer], "main_deck": _deck(5),
+			"monster_deck": [Cards.monster(3, 5000, [CardEnums.CardTrait.GODZILLA], "UNDER")]}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [0]}
+	var m := _match(state, input, {PATH_COST: [EffectCost.new(), ["apply_play_cost", "on_enter"]]})
+	var tokens: Array[Dictionary] = m["tokens"]
+
+	await (m["tm"] as TurnManager).execute_action(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 2})
+
+	var played := _one(tokens, "played_battle", "PAYER")
+	assert_int(tokens.find(played)).is_equal(0)
+	assert_bool(bool(played.get("has_enter", false))).is_true()
+	var cost: Dictionary = tokens[1]
+	assert_str(str(cost.get("type", ""))).is_equal("effect_placed_under_monster")
+	assert_int(_cause(cost)).is_equal(_eid(played))
+	_assert_ids_in_order(tokens)
+
+
+func test_a_declined_cost_logs_the_cancel_and_no_play() -> void:
+	var payer := _card("PAYER", PATH_COST)
+	var state := States.make_state({"p0": {"hand": [payer], "main_deck": _deck(5),
+			"monster_deck": [Cards.monster(3, 5000, [CardEnums.CardTrait.GODZILLA], "UNDER")]}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [1]}
+	var m := _match(state, input, {PATH_COST: [EffectCost.new(), ["apply_play_cost", "on_enter"]]})
+	var tm: TurnManager = m["tm"]
+	var tokens: Array[Dictionary] = m["tokens"]
+
+	await tm.execute_action(CardEnums.ActionType.PLAY_BATTLE, {"hand_index": 0, "zone_index": 2})
+	tm.effect_handler.log_message.emit(GameLog.player_pass(0))
+
+	assert_int(tokens.size()).is_equal(2)
+	var cancelled := _one(tokens, "play_cancelled")
+	assert_bool(cancelled.has("cause")).is_false()
+	# The reserved entry id was given back: no gap.
+	assert_int(_eid(tokens[1])).is_equal(_eid(cancelled) + 1)
+	_assert_ids_in_order(tokens)
+
+
+func test_a_monster_play_with_a_paid_alternate_cost_logs_the_play_first() -> void:
+	var monster := Cards.monster(3, 5000, [CardEnums.CardTrait.GODZILLA], "NEWMON")
+	monster["effect_script"] = PATH_COST
+	var state := States.make_state({"p0": {"hand": [monster], "main_deck": _deck(5),
+			"monster_deck": [Cards.monster(3, 5000, [CardEnums.CardTrait.GODZILLA], "UNDER")]}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [0]}
+	var m := _match(state, input, {PATH_COST: [EffectCost.new(), ["apply_play_cost"]]})
+	var tokens: Array[Dictionary] = m["tokens"]
+
+	await (m["tm"] as TurnManager).execute_action(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": 0})
+
+	var played := _one(tokens, "played_monster", "NEWMON")
+	assert_int(tokens.find(played)).is_equal(0)
+	assert_dict(((played[LogPlace.KEY_PLACES] as Dictionary)["card_id"] as Dictionary)[LogPlace.KEY_DEST]) \
+			.is_equal(LogPlace.location(0, LogPlace.AREA_MONSTER))
+	assert_int(_cause(tokens[1])).is_equal(_eid(played))
 	_assert_ids_in_order(tokens)
 
 

@@ -13,12 +13,17 @@ func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> voi
 
 	var rank_terms := _play_passive_terms(player.player_id, player.hand[hand_index], zone_index)
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
+	# The play's entry comes first: its cost and the Overload at placement
+	# nest under it (CauseScope.announce_action;
+	# hunterdurbin/godzilla-sim-issue-tracker#123 row 27).
+	effect_handler.log_scope.announce_action(enter_zone.played_battle_token(player.player_id, card, zone_index))
 
 	# Apply optional play costs (e.g., ESC01-001 discard a Godzilla card for rank reduction)
 	var proceed: bool = await mover.apply_play_cost(player.player_id, card, zone_index)
 	if not proceed:
 		# Cost declined — restore card to hand
 		player.insert_into_hand(mini(hand_index, player.hand.size()), card)
+		effect_handler.log_scope.cancel_action()
 		_cancel(player.player_id)
 		return
 
@@ -77,10 +82,14 @@ func play_monster(hand_index: int, state: GameState) -> void:
 	# Alternate play cost (e.g. EBP04-012): execute cost before committing, allow cancel
 	var rank_mismatch: bool = card.get("rank", 0) != old_monster.get("rank", 0)
 	if rank_mismatch and effect_handler and registry.has_trigger(card, "apply_play_cost"):
+		# The play's entry comes first, its alternate cost under it (row 27):
+		# a paid cost makes it a normal play.
+		effect_handler.log_scope.announce_action(enter_zone.monster_play_token(player, card, false))
 		var cost_ok: bool = await mover.apply_play_cost(player.player_id, card, -1)
 		if not cost_ok:
 			# Cost declined — restore card to hand
 			player.insert_into_hand(hand_index, card)
+			effect_handler.log_scope.cancel_action()
 			_cancel(player.player_id)
 			return
 		rank_mismatch = false  # Not a burst play — cost was paid
