@@ -145,14 +145,21 @@ func _emit_advanced(player_id: int, from_zone: int, to_zone: int) -> void:
 
 func advance_monster_to_zone(player_id: int, target_zone: int) -> void:
 	## Effect-driven advance to `target_zone`. Blocked by advance blocking
-	## (e.g. Biollante Rose Form), by `prevents_opponent_monster_move`
-	## (e.g. EBP04-076 Godzilla's Dormancy when the caller is the opponent's
-	## effect) and, for the opponent's effects, by the monster's own
-	## `can_be_advanced_by_opponent` (EBP05-012; noted and logged,
-	## CheckTiming.note_passive_stopped advance_block). Emits GameEvents.monster_advanced per step (see `advance`).
-	if queries.is_monster_advance_blocked(player_id):
+	## (e.g. Biollante Rose Form; advance_block), by
+	## `prevents_opponent_monster_move` (e.g. EBP04-076 Godzilla's Dormancy
+	## when the caller is the opponent's effect; monster_move_block) and, for
+	## the opponent's effects, by the monster's own
+	## `can_be_advanced_by_opponent` (EBP05-012; advance_block). The blocking
+	## card is noted and logged (CheckTiming.note_passive_stopped).
+	## Emits GameEvents.monster_advanced per step (see `advance`). A target
+	## at or behind the monster is no advance: nothing to block.
+	if target_zone <= game_state.players[player_id].monster_zone:
 		return
-	if queries.is_opponent_monster_move_blocked(player_id):
+	var blocker := queries.monster_advance_blocker(player_id)
+	if not blocker.is_empty():
+		check_timing.note_passive_stopped(player_id, blocker, GameEvents.PASSIVE_ADVANCE_BLOCK)
+		return
+	if _move_blocked(player_id):
 		return
 	if queries.is_opponent_advance_blocked(player_id):
 		check_timing.note_passive_stopped(player_id, game_state.players[player_id].current_monster,
@@ -163,9 +170,10 @@ func advance_monster_to_zone(player_id: int, target_zone: int) -> void:
 
 func retreat_monster_to_zone(player_id: int, target_zone: int) -> void:
 	## Effect-driven retreat to `target_zone`. Blocked by
-	## `prevents_opponent_monster_move` (e.g. EBP04-076). Emits
-	## GameEvents.monster_advanced per step (see `retreat_to_zone`).
-	if queries.is_opponent_monster_move_blocked(player_id):
+	## `prevents_opponent_monster_move` (e.g. EBP04-076; `_move_blocked`).
+	## Emits GameEvents.monster_advanced per step (see `retreat_to_zone`).
+	## A target at or ahead of the monster is no retreat: nothing to block.
+	if target_zone >= game_state.players[player_id].monster_zone or _move_blocked(player_id):
 		return
 	retreat_to_zone(player_id, target_zone)
 
@@ -174,11 +182,11 @@ func teleport_monster(player_id: int, target_zone: int) -> bool:
 	## Effect-driven "move vertically" (e.g. EBP03-068 Godzilla Flies,
 	## EBP04-078 The Slithering Disaster): a teleport to a zone 1-8 other
 	## than the current one. Blocked by `prevents_opponent_monster_move`
-	## (e.g. EBP04-076). Returns true if the move happened.
-	if queries.is_opponent_monster_move_blocked(player_id):
-		return false
+	## (e.g. EBP04-076; `_move_blocked`). Returns true if the move happened.
 	var player := game_state.players[player_id]
 	if target_zone == player.monster_zone or target_zone < 1 or target_zone > 8:
+		return false
+	if _move_blocked(player_id):
 		return false
 	teleport(player_id, target_zone)
 	return true
@@ -190,8 +198,23 @@ func move_monster_as_countered(player_id: int) -> void:
 	## retreat_monster_to_zone (which crushes step by step) and force_counter
 	## (which also forces a rank-up). Used for "moves as though it were
 	## countered" wording (e.g. EBP01-077 Oxygen Destroyer). Blocked by
-	## `prevents_opponent_monster_move` (e.g. EBP04-076); the counter phase's
-	## own retreat is a rule action and is not.
-	if queries.is_opponent_monster_move_blocked(player_id):
+	## `prevents_opponent_monster_move` (e.g. EBP04-076; `_move_blocked`); the
+	## counter phase's own retreat is a rule action and is not. Outside
+	## zones 6-8 the monster stays put: nothing to block.
+	var player := game_state.players[player_id]
+	if ActionHandler.get_counter_retreat_zone(player.monster_zone) == player.monster_zone \
+			or _move_blocked(player_id):
 		return
 	counter_retreat(player_id)
+
+
+func _move_blocked(player_id: int) -> bool:
+	## Whether `prevents_opponent_monster_move` stops the effect moving this
+	## player's monster now (EffectQueries.opponent_monster_move_blocker,
+	## EBP04-076); the blocking card is noted and logged
+	## (CheckTiming.note_passive_stopped monster_move_block).
+	var blocker := queries.opponent_monster_move_blocker(player_id)
+	if blocker.is_empty():
+		return false
+	check_timing.note_passive_stopped(player_id, blocker, GameEvents.PASSIVE_MONSTER_MOVE_BLOCK)
+	return true

@@ -131,29 +131,26 @@ func is_rage_reduction_prevented(player_id: int, reducer_id: int) -> bool:
 	## Check if any active effect prevents reducing this player's Rage.
 	## `reducer_id` is the controller of the reducing effect (-1 = no effect,
 	## a rules cause); prevention effects compare it to their owner.
+	return not rage_reduction_preventer(player_id, reducer_id).is_empty()
+
+
+func rage_reduction_preventer(player_id: int, reducer_id: int) -> Dictionary:
+	## The card of this player that prevents the reduction (see
+	## is_rage_reduction_prevented): their monster, then the top battle
+	## cards, then the strategy cards — or {}. RageMover.decrease logs it.
 	var player := game_state.players[player_id]
-
-	# Check monster card
-	var me := get_effect(player.current_monster)
-	if me and me.prevents_rage_reduction(_build_context(player_id, player.current_monster), reducer_id):
-		return true
-
-	# Check battle cards in zones (top card only)
+	var candidates: Array[Dictionary] = [player.current_monster]
 	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			var ze := get_effect(zone_card)
-			if ze and ze.prevents_rage_reduction(_build_context(player_id, zone_card), reducer_id):
-				return true
-
-	# Check strategy cards
-	for sz_card in player.strategy_zones:
-		if not sz_card.is_empty():
-			var se := get_effect(sz_card)
-			if se and se.prevents_rage_reduction(_build_context(player_id, sz_card), reducer_id):
-				return true
-
-	return false
+		candidates.append(player.get_zone_top_card(i))
+	for sz_card: Dictionary in player.strategy_zones:
+		candidates.append(sz_card)
+	for card in candidates:
+		if card.is_empty():
+			continue
+		var effect := get_effect(card)
+		if effect and effect.prevents_rage_reduction(_build_context(player_id, card), reducer_id):
+			return card
+	return {}
 
 
 
@@ -709,16 +706,20 @@ func get_zone_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 
 func is_invasion_blocked(defender_player_id: int) -> bool:
 	## Check if any of the defender's battle cards prevent the opponent from invading.
+	return not invasion_blocker(defender_player_id).is_empty()
+
+
+func invasion_blocker(defender_player_id: int) -> Dictionary:
+	## The defender's top battle card that keeps the opponent from invading
+	## (see is_invasion_blocked; EBP02-068), or {}.
 	var player := game_state.players[defender_player_id]
 	for i in range(8):
 		var zone_card := player.get_zone_top_card(i)
 		if not zone_card.is_empty():
 			var effect := get_effect(zone_card)
-			if effect:
-				var ctx := _build_context(defender_player_id, zone_card)
-				if effect.prevents_opponent_invasion(ctx):
-					return true
-	return false
+			if effect and effect.prevents_opponent_invasion(_build_context(defender_player_id, zone_card)):
+				return zone_card
+	return {}
 
 
 
@@ -1004,21 +1005,13 @@ func is_monster_advance_blocked(player_id: int) -> bool:
 	## itself plus all active strategy cards (any can override
 	## `can_monster_advance` to return false). CAN_MONSTER_ADVANCE_ABILITIES
 	## supports `own_turn` for turn-gated overrides.
-	var player := game_state.players[player_id]
-	var event := _view_event("can_monster_advance").for_master(player_id)
-	if gate.applies(player.current_monster, event):
-		var effect := get_effect(player.current_monster)
-		if effect and not effect.can_monster_advance(_build_context(player_id, player.current_monster)):
-			return true
-	for sz_card in player.strategy_zones:
-		if not gate.applies(sz_card, event):
-			continue
-		var se := get_effect(sz_card)
-		if se and not se.can_monster_advance(_build_context(player_id, sz_card)):
-			return true
-	return false
+	return not monster_advance_blocker(player_id).is_empty()
 
 
+func monster_advance_blocker(player_id: int) -> Dictionary:
+	## The card that keeps this player's monster from advancing (see
+	## is_monster_advance_blocked; Biollante Rose Form, EBP04-081), or {}.
+	return _own_monster_refuser(player_id, false)
 
 
 func is_own_invasion_blocked(player_id: int) -> bool:
@@ -1026,19 +1019,35 @@ func is_own_invasion_blocked(player_id: int) -> bool:
 	## itself plus all active strategy cards (any can override
 	## `can_monster_invade` to return false). CAN_MONSTER_INVADE_ABILITIES
 	## supports `own_turn` for turn-gated overrides.
+	return not own_invasion_blocker(player_id).is_empty()
+
+
+func own_invasion_blocker(player_id: int) -> Dictionary:
+	## The card of this player's that keeps their monster from invading (see
+	## is_own_invasion_blocked), or {}.
+	return _own_monster_refuser(player_id, true)
+
+
+func _own_monster_refuser(player_id: int, invade: bool) -> Dictionary:
+	## The first of this player's monster and strategy cards whose
+	## can_monster_invade (`invade`) / can_monster_advance the gate consults
+	## and that answers false, or {}.
 	var player := game_state.players[player_id]
-	var event := _view_event("can_monster_invade").for_master(player_id)
-	if gate.applies(player.current_monster, event):
-		var effect := get_effect(player.current_monster)
-		if effect and not effect.can_monster_invade(_build_context(player_id, player.current_monster)):
-			return true
-	for sz_card in player.strategy_zones:
-		if not gate.applies(sz_card, event):
+	var event := _view_event("can_monster_invade" if invade else "can_monster_advance").for_master(player_id)
+	var candidates: Array[Dictionary] = [player.current_monster]
+	for sz_card: Dictionary in player.strategy_zones:
+		candidates.append(sz_card)
+	for card in candidates:
+		if not gate.applies(card, event):
 			continue
-		var se := get_effect(sz_card)
-		if se and not se.can_monster_invade(_build_context(player_id, sz_card)):
-			return true
-	return false
+		var effect := get_effect(card)
+		if effect == null:
+			continue
+		var ctx := _build_context(player_id, card)
+		var allowed := effect.can_monster_invade(ctx) if invade else effect.can_monster_advance(ctx)
+		if not allowed:
+			return card
+	return {}
 
 
 
@@ -1377,6 +1386,12 @@ func is_opponent_monster_move_blocked(target_player_id: int) -> bool:
 	## Check if the target player's monster is protected from being moved by opponent effects.
 	## Checks target player's strategy zones for prevents_opponent_monster_move.
 	## Declarable keys: own_turn, caused_by_opponent.
+	return not opponent_monster_move_blocker(target_player_id).is_empty()
+
+
+func opponent_monster_move_blocker(target_player_id: int) -> Dictionary:
+	## The target player's strategy card that keeps their monster from being
+	## moved now (see is_opponent_monster_move_blocked; EBP04-076), or {}.
 	var player := game_state.players[target_player_id]
 	var event := _view_event("prevents_opponent_monster_move").for_master(target_player_id) \
 			.caused_by(check_timing.active_player_id)
@@ -1385,8 +1400,8 @@ func is_opponent_monster_move_blocked(target_player_id: int) -> bool:
 			continue
 		var effect := get_effect(sz_card)
 		if effect and effect.prevents_opponent_monster_move(_build_context(target_player_id, sz_card)):
-			return true
-	return false
+			return sz_card
+	return {}
 
 
 

@@ -221,6 +221,24 @@ func get_discardable_cards_for_invade(player: PlayerState, opponent: PlayerState
 	return indices
 
 
+func invasion_blocker(player: PlayerState, opponent: PlayerState) -> Dictionary:
+	## The card whose block alone keeps `player` from the Invade action now
+	## — their own (`can_monster_invade`, Biollante Rose Form) before the
+	## opponent's (`prevents_opponent_invasion`, EBP02-068) — as {card,
+	## owner}, or {} when nothing blocks or the action is out anyway (already
+	## invaded, no card that pays the cost). TurnManager logs it when the
+	## main phase passes.
+	if player.has_invaded_this_turn or not _has_invasion_card(player):
+		return {}
+	var own := queries.own_invasion_blocker(player.player_id)
+	if not own.is_empty():
+		return {"card": own, "owner": player.player_id}
+	var theirs := queries.invasion_blocker(opponent.player_id)
+	if not theirs.is_empty():
+		return {"card": theirs, "owner": opponent.player_id}
+	return {}
+
+
 func get_monster_cards_for_rage(player: PlayerState) -> Array[int]:
 	## Returns hand indices of monster cards that can be discarded for rage
 	var indices: Array[int] = []
@@ -395,6 +413,11 @@ func _can_invade(player: PlayerState) -> bool:
 		return false
 	# Note: a defended opponent zone 8 does NOT block the action — the invade
 	# still resolves as a discard-only invade (monster just doesn't advance).
+	return _has_invasion_card(player)
+
+
+func _has_invasion_card(player: PlayerState) -> bool:
+	## Whether a card in the hand could pay the invasion cost.
 	for card in player.hand:
 		if card.get("invasion_icon", 0) > 0:
 			return true

@@ -94,8 +94,12 @@ func execute_end_phase_advance(state: GameState) -> void:
 	## 7.5.3 check timing, after the whole advance.
 	var player := state.get_current_player()
 
-	# Check if monster is blocked from advancing (e.g. Biollante Rose Form)
-	if queries.is_monster_advance_blocked(player.player_id):
+	# Blocked from advancing (e.g. Biollante Rose Form): the blocking card is
+	# noted and logged (CheckTiming.note_passive_stopped advance_block).
+	var blocker := queries.monster_advance_blocker(player.player_id)
+	if not blocker.is_empty():
+		effect_handler.check_timing.note_passive_stopped(player.player_id, blocker,
+				GameEvents.PASSIVE_ADVANCE_BLOCK)
 		return
 
 	var extra: int = queries.get_extra_end_phase_advance(player.player_id)
