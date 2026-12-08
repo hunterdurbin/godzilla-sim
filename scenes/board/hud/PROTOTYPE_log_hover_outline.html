@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE — throwaway. Question: when hovering a game-log row/chip, what should the board outline?
+  Three variants of the hover-outline rule, switchable via ?variant=A|B|C (bottom bar or ←/→).
+  A: card if that copy is still visible at the recorded location, else the zone/area.
+  B: card only if still visible there, else nothing.
+  C: A, plus a "❰X❱ is in here" badge when the copy is still at the location but not visible
+     (under a monster, inside the discard pile, under a zone card).
+  Dashed = origin, solid = destination. Hover a ROW = whole entry; hover a CHIP = that card only.
+  Not part of the game; not imported by anything. Tracker: hunterdurbin/godzilla-sim-issue-tracker#123
+-->
+<html lang="en"><head><meta charset="utf-8"><title>PROTOTYPE — log hover outline</title>
+<style>
+  :root { --bg:#120d0d; --panel:#1b1414; --line:#3a2a2a; --txt:#e9dcd0; --dim:#8f7f74; --gold:#f0c24b; --blue:#7fb8ff; --origin:#7fd1ff; --dest:#ffd34d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px/1.35 system-ui, sans-serif; display:grid; grid-template-columns:420px 1fr; height:100vh; }
+  #log { background:var(--panel); border-right:1px solid var(--line); overflow:auto; padding:8px 0 80px; }
+  .banner { margin:6px 8px; padding:3px 8px; border-left:3px solid var(--gold); background:#2a2015; font-weight:600; }
+  .banner.opp { border-color:var(--blue); background:#15202a; }
+  .row { position:relative; padding:3px 8px 3px calc(10px + var(--d) * 16px); cursor:default; }
+  .row::before { content:""; position:absolute; left:calc(4px + var(--d) * 16px); top:0; bottom:0; border-left:1px solid #4a3a3a; display:var(--rail); }
+  .row:hover { background:#2a1f1f; }
+  .row .ico { color:var(--dim); margin-right:4px; }
+  .row.ability .ico { color:#9fd0ff; }
+  .chip { color:#a9cfff; border-bottom:1px dotted #a9cfff55; padding:0 1px; }
+  .chip .num { color:var(--dim); font-size:11px; margin-right:3px; }
+  .chip:hover { color:#fff; border-bottom-color:var(--gold); }
+  #board { padding:16px 24px; display:flex; flex-direction:column; gap:18px; overflow:auto; }
+  .side { border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .side h3 { margin:0 0 8px; font-size:13px; color:var(--dim); font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(8, 92px) 14px 92px 92px 92px; gap:8px; align-items:start; }
+  .grid2 { display:grid; grid-template-columns:repeat(3, 92px) 14px 140px 92px 92px; gap:8px; margin-top:10px; }
+  .slot { position:relative; height:112px; border:1px solid #4a3a3a; border-radius:6px; background:#1e1717; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; }
+  .slot .lbl { position:absolute; top:3px; left:5px; font-size:10px; color:var(--dim); }
+  .slot .cnt { position:absolute; bottom:3px; right:6px; font-size:10px; color:var(--dim); }
+  .card { width:72px; height:74px; border-radius:4px; background:linear-gradient(160deg,#5a3b2b,#2c1f1a); border:1px solid #7a5a45; font-size:11px; display:flex; align-items:center; justify-content:center; text-align:center; padding:3px; }
+  .card.under { position:absolute; width:72px; height:12px; bottom:6px; font-size:9px; background:#3a2a22; opacity:.8; }
+  .back { background:repeating-linear-gradient(45deg,#3a1d1d,#3a1d1d 6px,#2a1515 6px,#2a1515 12px); border-color:#5a2a2a; }
+  /* outlines */
+  .ol-origin { outline:3px dashed var(--origin); outline-offset:3px; }
+  .ol-dest   { outline:3px solid var(--dest);  outline-offset:3px; box-shadow:0 0 14px #ffd34d88; }
+  .badge { position:absolute; top:-12px; left:50%; transform:translateX(-50%); white-space:nowrap; background:var(--dest); color:#201505; font-size:11px; font-weight:600; padding:1px 6px; border-radius:9px; z-index:3; }
+  .badge.origin { background:var(--origin); }
+  #state { font:12px/1.4 ui-monospace, monospace; background:#0d0a0a; border:1px solid var(--line); border-radius:8px; padding:8px 10px; white-space:pre-wrap; min-height:90px; color:#cdbfb2; }
+  #legend { color:var(--dim); font-size:12px; }
+  #legend b.o { color:var(--origin); } #legend b.d { color:var(--dest); }
+  /* prototype switcher */
+  #switcher { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:10px; background:#fff; color:#111; border-radius:999px; padding:6px 10px; box-shadow:0 4px 20px #0008; font:600 13px system-ui; z-index:10; }
+  #switcher button { border:0; background:#eee; border-radius:50%; width:28px; height:28px; cursor:pointer; font-size:15px; }
+  #switcher .lab { min-width:330px; text-align:center; }
+</style></head>
+<body>
+<div id="log"></div>
+<div id="board">
+  <div id="legend">Hover a log <b>row</b> (whole entry) or a <b>card chip</b> (that card only). <b class="o">dashed blue</b> = origin · <b class="d">solid gold</b> = destination. The board below is the CURRENT board (turn 4), after later plays moved things.</div>
+  <div class="side" id="side-bob"><h3>Bob (opponent)</h3></div>
+  <div class="side" id="side-you"><h3>You</h3></div>
+  <div id="state">Hover something in the log…</div>
+</div>
+<div id="switcher"><button id="prev">◀</button><span class="lab" id="vlabel"></span><button id="next">▶</button></div>
+
+<script>
+const VARIANTS = {
+  A: "A — card if still there, else zone/area",
+  B: "B — card only, nothing if gone",
+  C: "C — A + \"is in here\" badge for buried copies",
+};
+const KEYS = Object.keys(VARIANTS);
+let variant = new URLSearchParams(location.search).get("variant") || "A";
+if (!KEYS.includes(variant)) variant = "A";
+
+// ---- CURRENT board (turn 4). Stacks are bottom→top. ----
+const board = {
+  bob: {
+    zone: {1:[],2:[],3:["Gezora"],4:[],5:[],6:[],7:[],8:[]},   // Kumonga was destroyed from Z3; Gezora played there later
+    monster: { card:"King Ghidorah", zone:6, under:["Kamacuras"] },
+    discard: ["Kumonga", "Hedorah"],                            // Hedorah discarded on top later → Kumonga buried
+    strategy: ["Unthinkable Destruction", null, null],
+    hand: 4, deck: 31,
+  },
+  you: {
+    zone: {1:[],2:[],3:["Anguirus"],4:[],5:[],6:[],7:[],8:[]},  // Rodan destroyed from Z3; Anguirus played there later
+    monster: { card:"Godzilla(1954)", zone:2, under:[] },
+    discard: ["Rodan"],                                          // Rodan still top of your discard
+    strategy: [null, null, null],
+    hand: 5, deck: 29,
+  },
+};
+
+// ---- the log. Each chip/row target: {loc, role: origin|dest, card?} ----
+// loc grammar: "<side>.zone.<n>" | "<side>.discard" | "<side>.monster" | "<side>.strategy.<n>" | "<side>.hand" | "<side>.deck"
+const C = (num, name, targets) => ({num, name, targets});
+const log = [
+  {banner:"Turn 3 · You"},
+  {d:0, ico:"▶", parts:["You played ", C("EBP01-021","Rodan", [{loc:"you.zone.3",role:"dest",card:"Rodan"}]), " to Zone 3"]},
+  {d:1, ico:"✦", ability:true, src:{loc:"you.zone.3",role:"origin",card:"Rodan"}, parts:[C("EBP01-021","Rodan",[{loc:"you.zone.3",role:"origin",card:"Rodan"}]), " · Enter"]},
+  {d:2, ico:"→", parts:["You destroyed ", C("EBP01-017","Kumonga",[{loc:"bob.zone.3",role:"origin",card:"Kumonga"},{loc:"bob.discard",role:"dest",card:"Kumonga"}]), " in Bob's Zone 3"]},
+  {d:2, ico:"↧", parts:[C("EBP01-019","Kamacuras",[{loc:"bob.zone.4",role:"origin",card:"Kamacuras"},{loc:"bob.monster",role:"dest",card:"Kamacuras"}]), " was placed under Bob's monster"]},
+  {d:2, ico:"▭", parts:["You drew 1 card"], rowTargets:[{loc:"you.deck",role:"origin"},{loc:"you.hand",role:"dest"}]},
+  {d:2, ico:"✦", ability:true, src:{loc:"bob.discard",role:"origin",card:"Kumonga"}, parts:[C("EBP01-017","Kumonga",[{loc:"bob.discard",role:"origin",card:"Kumonga"}]), " · Revenge"]},
+  {d:3, ico:"♨", parts:["Bob's Rage +1 (now 1)"], rowTargets:[{loc:"bob.monster",role:"dest",card:"King Ghidorah"}]},
+  {d:3, ico:"✦", ability:true, src:{loc:"bob.strategy.1",role:"origin",card:"Unthinkable Destruction"}, parts:[C("EBP01-029","Unthinkable Destruction",[{loc:"bob.strategy.1",role:"origin",card:"Unthinkable Destruction"}]), " · Rage"]},
+  {d:4, ico:"→", parts:["Bob destroyed ", C("EBP01-021","Rodan",[{loc:"you.zone.3",role:"origin",card:"Rodan"},{loc:"you.discard",role:"dest",card:"Rodan"}]), " in your Zone 3"]},
+  {d:0, ico:"▶", parts:["You played ", C("EBP02-004","Anguirus",[{loc:"you.zone.3",role:"dest",card:"Anguirus"}]), " to Zone 3"]},
+  {banner:"Turn 4 · Bob", opp:true},
+  {d:0, ico:"▶", parts:["Bob played ", C("EBP02-031","Gezora",[{loc:"bob.zone.3",role:"dest",card:"Gezora"}]), " to Zone 3"]},
+  {d:0, ico:"→", parts:["Bob discarded ", C("EBP03-012","Hedorah",[{loc:"bob.hand",role:"origin"},{loc:"bob.discard",role:"dest",card:"Hedorah"}]), " from hand"]},
+  {d:0, ico:"▭", parts:["Bob added 1 card to hand"], rowTargets:[{loc:"bob.deck",role:"origin"},{loc:"bob.hand",role:"dest"}]},
+];
+
+// ---- board rendering ----
+function slot(id, label, inner, cnt="") {
+  return `<div class="slot" id="${id}"><span class="lbl">${label}</span>${inner}${cnt?`<span class="cnt">${cnt}</span>`:""}</div>`;
+}
+function cardEl(side, loc, name, extraCls="") {
+  return `<div class="card ${extraCls}" data-loc="${loc}" data-card="${name}">${name}</div>`;
+}
+function renderSide(side) {
+  const b = board[side];
+  let g = `<div class="grid">`;
+  for (let z=1; z<=8; z++) {
+    const loc = `${side}.zone.${z}`;
+    let inner = "";
+    if (b.monster.zone === z) {
+      inner = cardEl(side, `${side}.monster`, b.monster.card) + b.monster.under.map(u=>`<div class="card under">under: ${u}</div>`).join("");
+      g += `<div class="slot" id="${side}.monster" data-zone="${loc}"><span class="lbl">Z${z} · monster</span>${inner}</div>`;
+      continue;
+    }
+    const stack = b.zone[z];
+    if (stack.length) inner = cardEl(side, loc, stack[stack.length-1]);
+    g += slot(loc, `Z${z}`, inner);
+  }
+  g += `<div></div>`;
+  const top = b.discard[b.discard.length-1];
+  g += slot(`${side}.discard`, "Discard", top ? cardEl(side, `${side}.discard`, top) : "", `${b.discard.length}`);
+  g += slot(`${side}.deck`, "Deck", `<div class="card back"></div>`, `${b.deck}`);
+  g += slot(`${side}.hand`, "Hand", `<div class="card back"></div>`, `${b.hand}`);
+  g += `</div><div class="grid2">`;
+  for (let s=1; s<=3; s++) {
+    const n = b.strategy[s-1];
+    g += slot(`${side}.strategy.${s}`, `Strategy ${s}`, n ? cardEl(side, `${side}.strategy.${s}`, n) : "");
+  }
+  g += `</div>`;
+  document.getElementById(`side-${side}`).insertAdjacentHTML("beforeend", g);
+}
+renderSide("bob"); renderSide("you");
+
+// ---- the rule under test ----
+function stackAt(loc) {
+  const [side, kind, n] = loc.split(".");
+  const b = board[side];
+  if (kind === "zone") return b.zone[+n];
+  if (kind === "discard") return b.discard;
+  if (kind === "monster") return [...b.monster.under, b.monster.card];
+  if (kind === "strategy") return b.strategy[+n-1] ? [b.strategy[+n-1]] : [];
+  return null; // hand/deck: hidden area
+}
+function decide(t) {
+  // returns {mode: "card"|"area"|"badge"|"none", reason}
+  const stack = stackAt(t.loc);
+  if (stack === null) {
+    return variant === "B" ? {mode:"none", reason:"hidden area; B outlines cards only"} : {mode:"area", reason:"hidden area → outline the area"};
+  }
+  if (t.card && stack.length && stack[stack.length-1] === t.card) return {mode:"card", reason:`${t.card} is still the visible card here`};
+  if (t.card && stack.includes(t.card)) {
+    if (variant === "C") return {mode:"badge", reason:`${t.card} is here but buried → area + badge`};
+    if (variant === "A") return {mode:"area", reason:`${t.card} is buried here → zone/area`};
+    return {mode:"none", reason:`${t.card} not visible here → nothing`};
+  }
+  if (!t.card) return variant === "B" ? {mode:"none", reason:"no card to outline"} : {mode:"area", reason:"location only"};
+  return variant === "B" ? {mode:"none", reason:`${t.card} no longer here → nothing`} : {mode:"area", reason:`${t.card} no longer here → zone/area`};
+}
+function slotFor(loc) { return document.getElementById(loc); }
+function clear() {
+  document.querySelectorAll(".ol-origin,.ol-dest").forEach(e=>e.classList.remove("ol-origin","ol-dest"));
+  document.querySelectorAll(".badge").forEach(e=>e.remove());
+}
+function apply(targets, what) {
+  clear();
+  const lines = [`variant ${variant} · hovering ${what}`];
+  for (const t of targets) {
+    const r = decide(t);
+    const cls = t.role === "origin" ? "ol-origin" : "ol-dest";
+    const s = slotFor(t.loc);
+    if (r.mode === "card") s.querySelector(`.card[data-card="${t.card}"]`)?.classList.add(cls);
+    else if (r.mode === "area" || r.mode === "badge") s?.classList.add(cls);
+    if (r.mode === "badge" && s) s.insertAdjacentHTML("beforeend", `<span class="badge ${t.role==='origin'?'origin':''}">❰${t.card}❱ is in here</span>`);
+    lines.push(`  ${t.role.padEnd(6)} ${t.loc.padEnd(18)} → ${r.mode.padEnd(5)}  (${r.reason})`);
+  }
+  document.getElementById("state").textContent = lines.join("\n");
+}
+
+// ---- log rendering ----
+const logEl = document.getElementById("log");
+for (const e of log) {
+  if (e.banner) { logEl.insertAdjacentHTML("beforeend", `<div class="banner ${e.opp?'opp':''}">${e.banner}</div>`); continue; }
+  const row = document.createElement("div");
+  row.className = "row" + (e.ability ? " ability" : "");
+  row.style.setProperty("--d", e.d);
+  row.style.setProperty("--rail", e.d ? "block" : "none");
+  row.innerHTML = `<span class="ico">${e.ico}</span>`;
+  const chipTargets = [];
+  for (const p of e.parts) {
+    if (typeof p === "string") { row.insertAdjacentText("beforeend", p); continue; }
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.innerHTML = `<span class="num">${p.num}</span>${p.name}`;
+    c.addEventListener("mouseenter", ev => { ev.stopPropagation(); apply(p.targets, `chip ❰${p.name}❱`); });
+    c.addEventListener("mouseleave", () => rowEnter());
+    row.appendChild(c);
+    chipTargets.push(...p.targets);
+  }
+  const rowTargets = e.ability ? [e.src] : (e.rowTargets || chipTargets);
+  const rowEnter = () => apply(rowTargets, `row "${row.textContent.trim()}"`);
+  row.addEventListener("mouseenter", rowEnter);
+  row.addEventListener("mouseleave", () => { clear(); document.getElementById("state").textContent = "Hover something in the log…"; });
+  logEl.appendChild(row);
+}
+
+// ---- prototype switcher ----
+function setVariant(v) {
+  variant = v;
+  const u = new URL(location.href); u.searchParams.set("variant", v); history.replaceState(null, "", u);
+  document.getElementById("vlabel").textContent = VARIANTS[v];
+  clear(); document.getElementById("state").textContent = `variant ${v} — hover something in the log…`;
+}
+const step = d => setVariant(KEYS[(KEYS.indexOf(variant) + d + KEYS.length) % KEYS.length]);
+document.getElementById("prev").onclick = () => step(-1);
+document.getElementById("next").onclick = () => step(1);
+addEventListener("keydown", e => {
+  if (e.target.closest("input,textarea,[contenteditable]")) return;
+  if (e.key === "ArrowLeft") step(-1);
+  if (e.key === "ArrowRight") step(1);
+});
+setVariant(variant);
+</script>
+</body></html>
