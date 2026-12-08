@@ -22,7 +22,10 @@ func resolve_counter(state: GameState) -> void:
 
 	if numbers["prevented"]:
 		if effect_handler:
-			effect_handler.log_message.emit(GameLog.counter_prevented(opponent.player_id))
+			# The line names the preventing card (hunterdurbin/godzilla-sim-issue-tracker#123 row 22).
+			var preventer := queries.counter_preventer(opponent.player_id, total_cp)
+			effect_handler.log_message.emit(GameLog.counter_prevented(opponent.player_id,
+					str(preventer.get("id", ""))))
 		events.counter_prevented.emit(opponent.player_id)
 		return
 

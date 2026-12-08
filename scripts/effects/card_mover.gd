@@ -125,9 +125,10 @@ func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	## end-phase draw "also", so effect draws first; logged like the rule
 	## draw). Never prompts. Returns the drawn cards (fewer than `count` when
 	## deck and discard pile run out, none when blocked).
-	if game_state.current_phase == CardEnums.GamePhase.END \
-			and queries.is_opponent_end_phase_draw_blocked(player_id):
-		h.log_message.emit(GameLog.end_phase_draw_blocked())
+	var blocker: Dictionary = queries.opponent_end_phase_draw_blocker(player_id) \
+			if game_state.current_phase == CardEnums.GamePhase.END else {}
+	if not blocker.is_empty():
+		h.log_message.emit(GameLog.end_phase_draw_blocked(str(blocker.get("id", ""))))
 		return [] as Array[Dictionary]
 	var drawn := game_state.players[player_id].draw_cards(count)
 	if not drawn.is_empty():

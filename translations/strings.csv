@@ -849,6 +849,7 @@ STR_LOG_COUNTER_SUCCESS_FMT,Counter SUCCESS! [b]{PLAYER}[/b] CP {CP} >= Threat {
 STR_LOG_COUNTER_FAIL_FMT,Counter failed. [b]{PLAYER}[/b] CP {CP} < Threat {THREAT},撃退失敗。 [b]{PLAYER}[/b] 撃退力 {CP} < 脅威度 {THREAT}
 STR_LOG_COUNTER_IMMUNE_FMT,Counter IMMUNE! [b]{PLAYER}[/b] CP {CP} <= Threshold {THRESHOLD} — no rank up,撃退無効! [b]{PLAYER}[/b] 撃退力 {CP} <= 閾値 {THRESHOLD} — 等級アップなし
 STR_LOG_COUNTER_PREVENTED_FMT,Counter PREVENTED — [b]{PLAYER}[/b] cannot be countered,撃退不可 — [b]{PLAYER}[/b] は撃退できない
+STR_LOG_COUNTER_PREVENTED_BY_FMT,Counter PREVENTED by {CARD} — [b]{PLAYER}[/b] cannot be countered,撃退不可 — {CARD}により[b]{PLAYER}[/b] は撃退できない
 STR_LOG_THREAT_BREAKDOWN_FMT, ({BASE} base + {RAGE} rage + {EFFECTS} effects),（基本 {BASE} + 怒り {RAGE} + 効果 {EFFECTS}）
 STR_LOG_REASON_COUNTER_VICTORY,Victory through countering!,撃退による勝利!
 STR_LOG_REASON_INVASION_VICTORY,Victory through invasion!,進攻による勝利!
@@ -1137,6 +1138,8 @@ STR_EFF_EBP04_089_MILESTONE_30,Inherited Life: 30 rage cards — you win the gam
 STR_AH_CHOOSE_RANKUP_FMT,Choose a Rank %d monster to rank up to.,等級%dの怪獣を選んで等級アップ。
 STR_AH_END_PHASE_DRAW_BLOCKED,End phase draw blocked by opponent's effect.,相手の効果でエンドフェイズのドローが妨げられました。
 STR_AH_INVADE1_BLOCKED,Invasion blocked: opponent prevents using Invade 1 cards as cost.,進攻不可: 相手が<足1>カードのコスト使用を阻止しています。
+STR_LOG_INVADE1_BLOCKED_BY_FMT,Invasion blocked: {CARD} prevents using Invade 1 cards as cost.,進攻不可: {CARD}が<足1>カードのコスト使用を阻止しています。
+STR_LOG_END_PHASE_DRAW_BLOCKED_BY_FMT,{CARD} blocked the End Phase draw.,{CARD}がエンドフェイズのドローを妨げました。
 STR_AH_INVADE_COST_PROMPT,Choose invasion cost method:,進攻コストの方法を選ぶ:
 STR_AH_INVADE_COST_MILL,Send top deck card to discard,山札の上を捨て札へ
 STR_AH_INVADE_COST_HAND,Discard from hand,手札から捨てる

@@ -115,8 +115,9 @@ func execute_end_phase_draw(state: GameState) -> void:
 	# so the "draw blocked" log line would just be noise.
 	if player.hand.size() >= 5:
 		return
-	if queries.is_opponent_end_phase_draw_blocked(player.player_id):
-		effect_handler.log_message.emit(GameLog.end_phase_draw_blocked())
+	var blocker := queries.opponent_end_phase_draw_blocker(player.player_id)
+	if not blocker.is_empty():
+		effect_handler.log_message.emit(GameLog.end_phase_draw_blocked(str(blocker.get("id", ""))))
 		return
 	var drawn := player.draw_up_to(5)
 	if drawn.size() > 0:

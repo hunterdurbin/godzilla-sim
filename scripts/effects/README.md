@@ -169,7 +169,16 @@ card (`monster_advance_blocker`, `opponent_monster_move_blocker`,
 `own_invasion_blocker` / `invasion_blocker`, `rage_reduction_preventer`;
 hunterdurbin/godzilla-sim-issue-tracker#130); the `is_*` form stays for the
 board and the bots. An Invade the prompt kept out is noted where the main
-phase passes (`TurnManager`, `RulesEngine.invasion_blocker`).
+phase passes (`TurnManager`, `RulesEngine.invasion_blocker`), and so is a
+strategy card a lock on every strategy play kept out (EBP02-070,
+`opponent_strategy_plays_blocker`, `RulesEngine.strategy_lock_blocker`).
+The blocks that log their own line name their card the same way
+(hunterdurbin/godzilla-sim-issue-tracker#132): `counter_prevented`
+(`counter_preventer`: a lasting modifier's source, else a printed
+`prevents_counter`), `end_phase_draw_blocked`
+(`opponent_end_phase_draw_blocker`), `invade1_blocked`
+(`invade1_cost_blocker`); an older token without the card renders the
+card-less text.
 Queries never note. A new passive hook gets a note at the engine
 site that enforces it, or a changed card using only that hook reads
 UNEXERCISED in every sim diff.
