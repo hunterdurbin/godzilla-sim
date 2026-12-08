@@ -57,8 +57,10 @@ const DEST_BEFORE_MOVE: Dictionary[String, String] = {"illegal_card_discarded": 
 ## The Play action's entry, announced before its card lands
 ## (CauseScope.announce_action), is emitted while the card is in flight
 ## when a cost or Overload logs first (hunterdurbin/godzilla-sim-issue-tracker#123 row 27).
+## An effect play onto a stack is logged before its Overload, the card in
+## flight too (EnterZone._overload_for_entry; hunterdurbin/godzilla-sim-issue-tracker#136).
 const LANDS_IN_ZONE: Dictionary[String, Array] = {"evolution": ["to_id", "zone_idx"],
-		"played_battle": ["card_id", "zone"]}
+		"played_battle": ["card_id", "zone"], "effect_played_card": ["card_id", "zone"]}
 ## Types logged before their card becomes the invading monster (an announced
 ## Play Monster entry whose alternate cost logged first).
 const LANDS_AS_MONSTER: Dictionary[String, bool] = {"played_monster": true, "burst_played": true}

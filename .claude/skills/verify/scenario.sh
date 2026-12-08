@@ -13,6 +13,7 @@
 #              1 = FAIL (error, scenario failed to load, crash, or timeout).
 # Wedge guard: killed once "[Scenario] DONE" prints or after
 # $SCENARIO_TIMEOUT seconds (default 180).
+# SCENARIO_MOBILE=1 boots the mobile layout (in memory; settings.cfg untouched).
 set -u
 
 GODOT="${1:-${GODOT_BIN:-godot}}"
@@ -31,7 +32,7 @@ mkdir -p "$SHOTS"
 LOG="$(mktemp "${TMPDIR:-/tmp}/scenario_log.XXXXXX")"
 
 "$GODOT" --path . res://.claude/skills/verify/scenario_driver.tscn \
-	-- --scenario="$SCENARIO" --shots="$SHOTS" > "$LOG" 2>&1 &
+	-- --scenario="$SCENARIO" --shots="$SHOTS" ${SCENARIO_MOBILE:+--mobile} > "$LOG" 2>&1 &
 PID=$!
 
 STATUS=""

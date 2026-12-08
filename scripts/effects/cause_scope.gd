@@ -41,6 +41,11 @@ extends RefCounted
 ##     stays append-only and every client sees the final token.
 ##   - rule actions take the scope of the resolution that just finished
 ##     (row 5): CheckTiming reopens it with push / pop around them.
+##   - an entry whose operation logs lines under it opens their scope on
+##     itself (push_last_entry / pop): a replaced destroy's "would be …"
+##     entry (row 28), and an effect play that overloads — its line is
+##     written before the Overload, which nests under it (pop_to_entry;
+##     hunterdurbin/godzilla-sim-issue-tracker#136).
 ## A StandbyEntry captures `standby_cause()` and `trigger_entry()` when it
 ## enters standby (CheckTiming.submit); the resolution reopens that cause.
 ##
@@ -432,6 +437,15 @@ func pop(eid: int) -> void:
 	## Close the scope push(eid) reopened.
 	if not _frames.is_empty() and _frames[-1].eid == eid and _frames[-1].resolution_entry.is_empty():
 		_frames.pop_back()
+
+
+func pop_to_entry(eid: int) -> void:
+	## Close the scope push_last_entry opened on entry `eid` and make that
+	## entry the last one again: an ability triggered from here on was
+	## triggered by it, not by the lines inside it (an effect play's
+	## <Enter> after its Overload, EnterZone.enter).
+	pop(eid)
+	_last_eid = eid
 
 
 # --- Public cards in flight --------------------------------------------------

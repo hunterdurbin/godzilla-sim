@@ -30,6 +30,8 @@ const PATH_PROTECTED := "test://log_scope_protected"
 const PATH_DESTROYER := "test://log_scope_destroyer"
 const PATH_CUSTOM_SKIP := "test://log_scope_custom_skip"
 const PATH_COST := "test://log_scope_cost"
+const PATH_PLAYER := "test://log_scope_player"
+const PATH_LEAVE := "test://log_scope_leave"
 
 
 # --- Synthetic effects -------------------------------------------------------
@@ -201,6 +203,22 @@ class EffectCost:
 		return true
 
 	func on_enter(ctx: EffectContext) -> void:
+		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
+
+
+## "<Enter> Play the card in your hand into your zone 3."
+class EffectPlayer:
+	extends CardEffect
+
+	func on_enter(ctx: EffectContext) -> void:
+		ctx.effect_handler.play_battle_card_from_hand(ctx.owner.player_id, ctx.owner.hand[0], 2)
+
+
+## "When this card leaves play, draw 1."
+class EffectLeave:
+	extends CardEffect
+
+	func on_leave_play(ctx: EffectContext, _zone_idx: int) -> void:
 		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
 
 
@@ -544,7 +562,7 @@ func test_a_replaced_overload_is_a_would_be_entry_with_the_replacement_under_it(
 			return t.get("type", "") == "battle_card_overloaded").size()).is_equal(0)
 	assert_str(GameLog.render_plain(would, 0)).is_equal("❰OLD❱ in your Zone 3 would be overloaded")
 	assert_str(GameLog.render_plain(replacement, 0)) \
-			.is_equal("⟲ ❰OLD❱'s effect: it went to the bottom of the deck instead")
+			.is_equal("❰OLD❱'s effect: it went to the bottom of the deck instead")
 	assert_int(GameLog.kind_of(would)).is_equal(GameLog.Kind.RULE_ACTION)
 	assert_int(GameLog.kind_of(replacement)).is_equal(GameLog.Kind.ABILITY)
 	assert_str(str(state.players[0].main_deck[-1].get("id", ""))).is_equal("OLD")
@@ -572,6 +590,83 @@ func test_an_effect_destroy_that_is_replaced_nests_under_the_ability() -> void:
 	assert_int(_cause(would)).is_equal(_eid(enter))
 	assert_int(_cause(replacement)).is_equal(_eid(would))
 	assert_str(GameLog.render_plain(would, 0)).is_equal("❰REPL❱ in Player 2's Zone 3 would be destroyed")
+	_assert_ids_in_order(tokens)
+
+
+## An effect play that overloads: Player's <Enter> plays NEW from the hand
+## onto OLD in zone 3. Returns the match.
+func _effect_play_onto(old: Dictionary, effects: Dictionary) -> Dictionary:
+	var player := _card("PLAYER", PATH_PLAYER)
+	var new_card := _card("NEW", PATH_KEYWORD)
+	var state := States.make_state({"p0": {"hand": [new_card], "zone_cards": {2: old, 4: player},
+		"main_deck": _deck(5)}})
+	effects[PATH_PLAYER] = [EffectPlayer.new(), ["on_enter"]]
+	effects[PATH_KEYWORD] = [EffectKeyword.new(), ["on_enter"]]
+	var m := _match(state, ScriptedPlayerInput.new(), effects)
+	var tm: TurnManager = m["tm"]
+	tm.effect_handler.dispatcher.trigger_enter(0, player)
+	await tm.effect_handler.check_timing.resolve()
+	return m
+
+
+func test_an_effect_play_that_overloads_logs_the_play_first_with_the_overload_under_it() -> void:
+	# ability › "played NEW" › "OLD was overloaded"
+	# (hunterdurbin/godzilla-sim-issue-tracker#136, on the principle of
+	# hunterdurbin/godzilla-sim-issue-tracker#123 row 27): the overloaded
+	# card's leave-play ability is under the play too; NEW's <Enter> was
+	# triggered by the play line.
+	var m: Dictionary = await _effect_play_onto(_card("OLD", PATH_LEAVE), {PATH_LEAVE: [EffectLeave.new(), ["on_leave_play"]]})
+	var tokens: Array[Dictionary] = m["tokens"]
+	var ability := _resolution(tokens, "PLAYER", "on_enter")
+	var played := _one(tokens, "effect_played_card", "NEW")
+	var overloaded := _one(tokens, "battle_card_overloaded", "OLD")
+	var leave := _resolution(tokens, "OLD", "on_leave_play")
+	var enter := _resolution(tokens, "NEW", "on_enter")
+	assert_int(_cause(played)).is_equal(_eid(ability))
+	assert_int(_cause(overloaded)).is_equal(_eid(played))
+	assert_int(_eid(overloaded)).is_greater(_eid(played))
+	assert_int(_cause(leave)).is_equal(_eid(played))
+	# Triggered as the old stack left, before its overload line: the play
+	# it sits under is its trigger, so no `⤷ from` caption.
+	assert_bool(leave.has("from")).is_false()
+	assert_int(_cause(enter)).is_equal(_eid(ability))
+	assert_int(_from(enter)).is_equal(_eid(played))
+	# Emitted while the card is in flight, it still points at where it lands.
+	assert_dict((played[LogPlace.KEY_PLACES] as Dictionary)["card_id"]).is_equal({
+		LogPlace.KEY_ORIGIN: LogPlace.location(0, LogPlace.AREA_HAND),
+		LogPlace.KEY_DEST: LogPlace.location(0, LogPlace.AREA_ZONE, 2)})
+	_assert_ids_in_order(tokens)
+
+
+func test_an_effect_play_whose_overload_is_replaced_nests_the_would_be_entry_under_the_play() -> void:
+	# ability › "played NEW" › "OLD would be overloaded" › replacement.
+	var m: Dictionary = await _effect_play_onto(_card("OLD", PATH_C), {PATH_C: [EffectC.new(), ["on_would_be_destroyed"]]})
+	var tokens: Array[Dictionary] = m["tokens"]
+	var played := _one(tokens, "effect_played_card", "NEW")
+	var would := _one(tokens, "would_be_destroyed", "OLD")
+	var replacement := _one(tokens, "destroy_replacement", "OLD", "replacer_id")
+	assert_int(_cause(would)).is_equal(_eid(played))
+	assert_int(_cause(replacement)).is_equal(_eid(would))
+	assert_int(_from(_resolution(tokens, "NEW", "on_enter"))).is_equal(_eid(played))
+	_assert_ids_in_order(tokens)
+
+
+func test_an_effect_play_into_an_empty_zone_is_unchanged() -> void:
+	var player := _card("PLAYER", PATH_PLAYER)
+	var new_card := _card("NEW", PATH_KEYWORD)
+	var state := States.make_state({"p0": {"hand": [new_card], "zone_cards": {4: player}, "main_deck": _deck(5)}})
+	var m := _match(state, ScriptedPlayerInput.new(), {PATH_PLAYER: [EffectPlayer.new(), ["on_enter"]],
+		PATH_KEYWORD: [EffectKeyword.new(), ["on_enter"]]})
+	var tm: TurnManager = m["tm"]
+	var tokens: Array[Dictionary] = m["tokens"]
+	tm.effect_handler.dispatcher.trigger_enter(0, player)
+	await tm.effect_handler.check_timing.resolve()
+	var played := _one(tokens, "effect_played_card", "NEW")
+	assert_int(_cause(played)).is_equal(_eid(_resolution(tokens, "PLAYER", "on_enter")))
+	assert_int(_from(_resolution(tokens, "NEW", "on_enter"))).is_equal(_eid(played))
+	assert_dict((played[LogPlace.KEY_PLACES] as Dictionary)["card_id"]).is_equal({
+		LogPlace.KEY_ORIGIN: LogPlace.location(0, LogPlace.AREA_HAND),
+		LogPlace.KEY_DEST: LogPlace.location(0, LogPlace.AREA_ZONE, 2)})
 	_assert_ids_in_order(tokens)
 
 

@@ -197,3 +197,28 @@ func test_every_new_line_renders_in_english_and_japanese() -> void:
 			assert_bool(line.contains("STR_") or line.contains("{")).override_failure_message(
 					"%s %s -> %s" % [locale, str(token), line]).is_false()
 	TranslationServer.set_locale(saved)
+
+
+## Symbols the log may use that the bundled font (NotoSans) lacks: each one
+## renders through the system fallback font on every platform we ship. Any
+## other non-Latin symbol shows as a "○" placeholder: ⟲ on a replacement
+## row did (hunterdurbin/godzilla-sim-issue-tracker#136).
+const FALLBACK_SYMBOLS := "✦↳⤷↓"
+
+
+func test_every_log_string_uses_glyphs_that_render() -> void:
+	var font: FontFile = load("res://assets/ui/fonts/NotoSans-Regular.ttf")
+	var csv := FileAccess.open("res://translations/strings.csv", FileAccess.READ)
+	var missing: Array[String] = []
+	while not csv.eof_reached():
+		var row := csv.get_csv_line()
+		if row.size() < 3 or not row[0].begins_with("STR_LOG"):
+			continue
+		for column: int in [1, 2]:
+			for ch: String in row[column]:
+				var code := ch.unicode_at(0)
+				# CJK and kana come from the system's Japanese font.
+				var cjk := (code >= 0x3000 and code <= 0x9FFF) or (code >= 0xFF00 and code <= 0xFFEF)
+				if code > 127 and not cjk and not font.has_char(code) and not FALLBACK_SYMBOLS.contains(ch):
+					missing.append("%s: %s" % [row[0], ch])
+	assert_array(missing).is_empty()

@@ -49,36 +49,37 @@ func test_a_target_without_a_card_outlines_the_location() -> void:
 	assert_str(_resolve(LogLocator.ROLE_DEST, _zone(0, 3), "", state.players)).is_equal(LogLocator.MODE_AREA)
 
 
-# --- Row H2: still there but buried → the area and a badge ------------------
+# --- Row H2: still there but buried → the area only, no badge ---------------
+# (hunterdurbin/godzilla-sim-issue-tracker#123 row 29)
 
-func test_a_card_buried_in_the_discard_pile_gets_a_badge() -> void:
+func test_a_card_buried_in_the_discard_pile_outlines_the_pile() -> void:
 	var state := States.make_state()
 	state.players[1].add_to_discard(Cards.battle(1, 5000, "KUMONGA_1_3"))
 	state.players[1].add_to_discard(Cards.battle(1, 5000, "HEDORAH_1_4"))
 	var pile := LogPlace.location(1, LogPlace.AREA_DISCARD)
-	assert_str(_resolve(LogLocator.ROLE_DEST, pile, "KUMONGA_1_3", state.players)).is_equal(LogLocator.MODE_BADGE)
+	assert_str(_resolve(LogLocator.ROLE_DEST, pile, "KUMONGA_1_3", state.players)).is_equal(LogLocator.MODE_AREA)
 
 
-func test_a_card_under_the_monster_gets_a_badge() -> void:
+func test_a_card_under_the_monster_outlines_the_monster_area() -> void:
 	var state := States.make_state()
 	state.players[1].push_under_monster(Cards.battle(1, 5000, "KAMACURAS_1_2"))
 	var monster_area := LogPlace.location(1, LogPlace.AREA_MONSTER)
 	assert_str(_resolve(LogLocator.ROLE_DEST, monster_area, "KAMACURAS_1_2", state.players)) \
-			.is_equal(LogLocator.MODE_BADGE)
+			.is_equal(LogLocator.MODE_AREA)
 
 
-func test_a_card_under_a_zone_card_gets_a_badge() -> void:
+func test_a_card_under_a_zone_card_outlines_the_zone() -> void:
 	var state := States.make_state({"p0": {"zone_cards": {3: Cards.battle(1, 5000, "UNDER_0_1")}}})
 	state.players[0].push_zone_card(3, Cards.battle(1, 5000, "TOP_0_2"))
-	assert_str(_resolve(LogLocator.ROLE_DEST, _zone(0, 3), "UNDER_0_1", state.players)).is_equal(LogLocator.MODE_BADGE)
+	assert_str(_resolve(LogLocator.ROLE_DEST, _zone(0, 3), "UNDER_0_1", state.players)).is_equal(LogLocator.MODE_AREA)
 
 
-func test_a_card_under_a_strategy_card_gets_a_badge() -> void:
+func test_a_card_under_a_strategy_card_outlines_the_strategy_zone() -> void:
 	var strategy := Cards.strategy(1, "S_0_1")
 	var state := States.make_state({"p0": {"strategy_zones": [strategy]}})
 	state.players[0].strategy_zone_stacks[0].append(Cards.battle(1, 5000, "HELD_0_2"))
 	var loc := LogPlace.location(0, LogPlace.AREA_STRATEGY, 0)
-	assert_str(_resolve(LogLocator.ROLE_DEST, loc, "HELD_0_2", state.players)).is_equal(LogLocator.MODE_BADGE)
+	assert_str(_resolve(LogLocator.ROLE_DEST, loc, "HELD_0_2", state.players)).is_equal(LogLocator.MODE_AREA)
 	assert_str(_resolve(LogLocator.ROLE_AT, loc, "S_0_1", state.players)).is_equal(LogLocator.MODE_CARD)
 
 

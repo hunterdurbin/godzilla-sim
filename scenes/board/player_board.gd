@@ -959,7 +959,7 @@ func log_location_rects(area: String, index: int, card: bool) -> Array[Rect2]:
 				out.append(_slot_rect(zone_slots[index], card))
 		LogPlace.AREA_MONSTER:
 			if card and is_instance_valid(monster_card) and monster_card.is_visible_in_tree():
-				out.append(monster_card.get_global_rect())
+				out.append(drawn_rect(monster_card))
 			elif monster_card_zone >= 0 and monster_card_zone < zone_slots.size():
 				out.append(_slot_rect(zone_slots[monster_card_zone], false))
 		LogPlace.AREA_STRATEGY:
@@ -983,15 +983,24 @@ func log_location_rects(area: String, index: int, card: bool) -> Array[Rect2]:
 			if hand_manager:
 				for hand_card: Control in hand_manager.get_cards():
 					if hand_card.is_visible_in_tree():
-						out.append(hand_card.get_global_rect())
+						out.append(drawn_rect(hand_card))
 	return out
 
 
 static func _slot_rect(slot: Slot, card: bool) -> Rect2:
 	var held := slot.get_card()
 	if card and held and held.is_visible_in_tree():
-		return held.get_global_rect()
+		return drawn_rect(held)
 	return slot.get_global_rect()
+
+
+## The global bounds of `control` as drawn. get_global_rect() ignores
+## rotation: a strategy card is a portrait card turned -90° in its
+## landscape slot (Slot._fit_card_in_slot), so its unrotated box hangs
+## below the card (hunterdurbin/godzilla-sim-issue-tracker#136); a fanned
+## hand card is tilted.
+static func drawn_rect(control: Control) -> Rect2:
+	return control.get_global_transform() * Rect2(Vector2.ZERO, control.size)
 
 
 func highlight_valid_zones(valid_zone_indices: Array[int]) -> void:
