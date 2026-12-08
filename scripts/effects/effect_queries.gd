@@ -1102,22 +1102,30 @@ func is_counter_prevented(player_id: int, total_cp: int) -> bool:
 	## the counter — counter doesn't happen at all (no retreat, no rank up).
 	## `total_cp` is the defender's effective CP so effects can gate prevention
 	## on a CP threshold (e.g. EBP04-014: prevented only when CP <= 30000).
+	return not counter_preventer(player_id, total_cp).is_empty()
+
+
+func counter_preventer(player_id: int, total_cp: int) -> Dictionary:
+	## The card that keeps the invader (player_id) from being countered by
+	## `total_cp` (see is_counter_prevented), or {}: the card whose ability
+	## applied a "cannot be countered by N or lower" lasting modifier
+	## ({id, name} of its source; LastingModifier, EBP04-014), else the
+	## monster card's or a strategy card's own prevents_counter
+	## (EBP04-031/032). CounterResolver names it in its counter_prevented line.
 	var player := game_state.players[player_id]
-	# "Cannot be countered by N or lower counter power this turn"
-	# (LastingModifier, EBP04-014).
 	for mod: Dictionary in lasting_modifier.in_effect(player.current_monster, LastingModifier.Stat.COUNTER_PREVENTION):
 		if total_cp <= int(mod["amount"]):
-			return true
+			return {"id": mod["source_id"], "name": mod["source_name"]}
 	var effect := get_effect(player.current_monster)
 	if effect and effect.prevents_counter(_build_context(player_id, player.current_monster), total_cp):
-		return true
+		return player.current_monster
 	for sz_card in player.strategy_zones:
 		if sz_card.is_empty():
 			continue
 		var se := get_effect(sz_card)
 		if se and se.prevents_counter(_build_context(player_id, sz_card), total_cp):
-			return true
-	return false
+			return sz_card
+	return {}
 
 
 
@@ -1125,27 +1133,28 @@ func is_counter_prevented(player_id: int, total_cp: int) -> bool:
 func are_opponent_strategy_plays_blocked(player_id: int) -> bool:
 	## Check if the opponent of the given player has cards that block strategy plays.
 	## player_id is the player trying to play a strategy card.
+	return not opponent_strategy_plays_blocker(player_id).is_empty()
+
+
+func opponent_strategy_plays_blocker(player_id: int) -> Dictionary:
+	## The opponent's card that keeps this player from playing any strategy
+	## card (blocks_opponent_strategy_plays, EBP02-070; see
+	## are_opponent_strategy_plays_blocked), or {}. Strategy zones first,
+	## then the zones.
 	var opponent_id: int = 1 - player_id
 	var opponent := game_state.players[opponent_id]
-
-	# Check opponent's strategy cards
 	for sz_card in opponent.strategy_zones:
 		if not sz_card.is_empty():
 			var effect := get_effect(sz_card)
-			if effect:
-				if effect.blocks_opponent_strategy_plays(_build_context(opponent_id, sz_card)):
-					return true
-
-	# Check opponent's zone cards
+			if effect and effect.blocks_opponent_strategy_plays(_build_context(opponent_id, sz_card)):
+				return sz_card
 	for i in range(8):
 		var zone_card := opponent.get_zone_top_card(i)
 		if not zone_card.is_empty():
 			var ze := get_effect(zone_card)
-			if ze:
-				if ze.blocks_opponent_strategy_plays(_build_context(opponent_id, zone_card)):
-					return true
-
-	return false
+			if ze and ze.blocks_opponent_strategy_plays(_build_context(opponent_id, zone_card)):
+				return zone_card
+	return {}
 
 
 
@@ -1380,20 +1389,26 @@ func get_field_rank_breakdown(player_id: int) -> Array:
 
 func is_opponent_end_phase_draw_blocked(drawing_player_id: int) -> bool:
 	## Check if the drawing player is blocked from drawing during end phase.
-	## Checks opponent's zone cards and monster for blocks_opponent_end_phase_draw.
+	return not opponent_end_phase_draw_blocker(drawing_player_id).is_empty()
+
+
+func opponent_end_phase_draw_blocker(drawing_player_id: int) -> Dictionary:
+	## The opponent's card that blocks the drawing player's end-phase draw
+	## (blocks_opponent_end_phase_draw, EBP04-030; see
+	## is_opponent_end_phase_draw_blocked), or {}: the monster, then the zones.
 	var opponent_id: int = 1 - drawing_player_id
 	var opponent := game_state.players[opponent_id]
 	var ctx_card := opponent.current_monster
 	var effect := get_effect(ctx_card)
 	if effect and effect.blocks_opponent_end_phase_draw(_build_context(opponent_id, ctx_card)):
-		return true
+		return ctx_card
 	for i in range(8):
 		var zone_card := opponent.get_zone_top_card(i)
 		if not zone_card.is_empty():
 			var ze := get_effect(zone_card)
 			if ze and ze.blocks_opponent_end_phase_draw(_build_context(opponent_id, zone_card)):
-				return true
-	return false
+				return zone_card
+	return {}
 
 
 
@@ -1424,19 +1439,26 @@ func opponent_monster_move_blocker(target_player_id: int) -> Dictionary:
 
 func is_invade1_cost_blocked(invading_player_id: int) -> bool:
 	## Check if the invading player is blocked from using invade1 cards as invasion cost.
-	## Checks opponent's zone cards and monster for blocks_invade1_invasion_cost.
+	return not invade1_cost_blocker(invading_player_id).is_empty()
+
+
+func invade1_cost_blocker(invading_player_id: int) -> Dictionary:
+	## The opponent's card that keeps the invading player from paying the
+	## invasion cost with an Invade-1 card (blocks_invade1_invasion_cost,
+	## EBP04-029; see is_invade1_cost_blocked), or {}: the monster, then
+	## the zones.
 	var opponent_id: int = 1 - invading_player_id
 	var opponent := game_state.players[opponent_id]
 	var effect := get_effect(opponent.current_monster)
 	if effect and effect.blocks_invade1_invasion_cost(_build_context(opponent_id, opponent.current_monster)):
-		return true
+		return opponent.current_monster
 	for i in range(8):
 		var zone_card := opponent.get_zone_top_card(i)
 		if not zone_card.is_empty():
 			var ze := get_effect(zone_card)
 			if ze and ze.blocks_invade1_invasion_cost(_build_context(opponent_id, zone_card)):
-				return true
-	return false
+				return zone_card
+	return {}
 
 
 

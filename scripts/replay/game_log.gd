@@ -293,6 +293,16 @@ static func card_link(raw_id: String, meta_prefix: String = "") -> String:
 	return "[url=%s%s]❰%s❱[/url]" % [meta_prefix, raw_id, card_label(raw_id)]
 
 
+## A block line's text (hunterdurbin/godzilla-sim-issue-tracker#123 row
+## 22): `named_key` with {CARD} the token's blocking card, or `older_key`
+## for an older token that carries none.
+static func _named_or(named_key: String, older_key: String, token: Dictionary) -> String:
+	var card_id := str(token.get("card_id", ""))
+	if card_id.is_empty():
+		return String(TranslationServer.translate(older_key))
+	return String(TranslationServer.translate(named_key)).replace("{CARD}", card_link(card_id))
+
+
 ## `count` cards a log entry only counts ("1 card", "2 cards").
 static func hidden_count(count: int) -> String:
 	if count == 1:
@@ -695,14 +705,18 @@ static func counter_immunity(player_id: int, total_cp: int, threshold: int) -> D
 # Engine and card notes. Each renders one fixed STR key; a FMT key's
 # arguments are the token's fields.
 
-## An Invade-1 card can't pay the invasion cost (e.g. EBP04-029).
-static func invade1_blocked() -> Dictionary:
-	return {"type": "invade1_blocked"}
+## An Invade-1 card can't pay the invasion cost: `card_id`'s block
+## (EBP04-029; hunterdurbin/godzilla-sim-issue-tracker#123 row 22). Older
+## tokens carry no card and render the card-less text.
+static func invade1_blocked(card_id: String) -> Dictionary:
+	return {"type": "invade1_blocked", "card_id": card_id}
 
 
-## The opponent's effect prevents the End Phase draw.
-static func end_phase_draw_blocked() -> Dictionary:
-	return {"type": "end_phase_draw_blocked"}
+## `card_id`, the opponent's card, prevents the End Phase draw (EBP04-030;
+## hunterdurbin/godzilla-sim-issue-tracker#123 row 22). Older tokens carry
+## no card and render the card-less text.
+static func end_phase_draw_blocked(card_id: String) -> Dictionary:
+	return {"type": "end_phase_draw_blocked", "card_id": card_id}
 
 
 ## EBP04-089 (Inherited Life): a rage-card milestone (15, 22 or 30) was reached.
@@ -710,8 +724,12 @@ static func inherited_life_milestone(milestone: int) -> Dictionary:
 	return {"type": "inherited_life_milestone", "milestone": milestone}
 
 
-static func counter_prevented(player_id: int) -> Dictionary:
-	return {"type": "counter_prevented", "player_id": player_id}
+## `player_id`'s monster cannot be countered: `card_id` prevents it — a
+## printed passive (EBP04-031/032) or the card whose ability applied a
+## lasting modifier (EBP04-014; hunterdurbin/godzilla-sim-issue-tracker#123
+## row 22). Older tokens carry no card and render the card-less text.
+static func counter_prevented(player_id: int, card_id: String) -> Dictionary:
+	return {"type": "counter_prevented", "player_id": player_id, "card_id": card_id}
 
 
 static func _threat_breakdown_suffix(token: Dictionary) -> String:
@@ -1154,12 +1172,12 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{CP}", str(token.get("total_cp", 0))) \
 				.replace("{THRESHOLD}", str(token.get("threshold", 0)))
 		"counter_prevented":
-			return TranslationServer.translate("STR_LOG_COUNTER_PREVENTED_FMT") \
+			return _named_or("STR_LOG_COUNTER_PREVENTED_BY_FMT", "STR_LOG_COUNTER_PREVENTED_FMT", token) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"invade1_blocked":
-			return TranslationServer.translate("STR_AH_INVADE1_BLOCKED")
+			return _named_or("STR_LOG_INVADE1_BLOCKED_BY_FMT", "STR_AH_INVADE1_BLOCKED", token)
 		"end_phase_draw_blocked":
-			return TranslationServer.translate("STR_AH_END_PHASE_DRAW_BLOCKED")
+			return _named_or("STR_LOG_END_PHASE_DRAW_BLOCKED_BY_FMT", "STR_AH_END_PHASE_DRAW_BLOCKED", token)
 		"crawling_calamity_blocked":
 			# No longer written (EBP04-078's own lines: MonsterMover logs the
 			# move, a blocked one reads "no effect"); kept for older replays.

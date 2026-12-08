@@ -255,7 +255,7 @@ same queries constantly; `EffectQueries` stays side-effect-free). The kinds
 | `invasion_block` | `TurnManager` pass | the card whose block kept the Invade action out of a main phase that passes with a card that could pay the cost, not yet invaded: the monster's / strategy's `can_monster_invade` before the opponent's `prevents_opponent_invasion` (EBP02-068) |
 | `rage_reduction_block` | `RageMover.decrease` | the card that prevents a Rage reduction (EBP03-004) |
 | `cannot_move` | the Moves, `swap_zones`, `EffectHandler.movable_zones` | the card a Move refuses or a move prompt leaves out (EBP05-044) |
-| `strategy_lock` | `TurnManager` action prompt, `play_strategy_from_effect` | the locking card, once per main phase per strategy card it keeps out of the action prompt (one the Activate action would otherwise offer), and per effect play it refuses |
+| `strategy_lock` | `TurnManager` action prompt and pass, `play_strategy_from_effect` | the locking card, once per main phase per strategy card it keeps out of the action prompt (one the Activate action would otherwise offer), and per effect play it refuses; a lock on every strategy play (EBP02-070) once, at the pass of a main phase in which a strategy card would otherwise have been offered |
 | `discard_return_block` | `CardMover.shuffle_discard_into_deck` | the card that keeps the discard pile (EBP05-020) |
 | `lose_abilities` | `TriggerDispatcher.has_trigger`, `EnterZone.play_monster` | the card that makes a topmost monster card lose its abilities (EBP05-060), per ability of the monster the dispatcher skips whose turn / phase filter passes, and when a monster card is played onto an <Overlord> that lost them (the rank-up included) |
 

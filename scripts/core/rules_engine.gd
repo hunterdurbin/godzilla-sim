@@ -181,12 +181,25 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 	return kept_out
 
 
-func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool) -> Array[int]:
+func strategy_lock_blocker(player: PlayerState) -> Dictionary:
+	## The opponent's card whose lock on every strategy play
+	## (blocks_opponent_strategy_plays, EBP02-070) keeps `player` from a
+	## strategy card the Activate action would otherwise offer now, or {}
+	## when nothing locks or no card would be offered anyway. TurnManager
+	## logs it when the main phase passes, like invasion_blocker.
+	var blocker := queries.opponent_strategy_plays_blocker(player.player_id)
+	if blocker.is_empty() or _activatable_strategy_cards(player, true, false).is_empty():
+		return {}
+	return blocker
+
+
+func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool,
+		honour_play_lock: bool = true) -> Array[int]:
 	var indices: Array[int] = []
 	if not player.has_empty_strategy_zone():
 		return indices
 	# Check if opponent blocks strategy plays (e.g. EBP02-070)
-	if queries.are_opponent_strategy_plays_blocked(player.player_id):
+	if honour_play_lock and queries.are_opponent_strategy_plays_blocked(player.player_id):
 		return indices
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]

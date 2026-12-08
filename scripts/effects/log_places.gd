@@ -34,6 +34,8 @@ extends RefCounted
 const STILL_TYPES: Dictionary[String, bool] = {
 	"ability_resolved": true, "continuous_stop": true, "counter_power_increased": true,
 	"counter_prevention_granted": true, "effect_chose_zone": true,
+	# Block lines naming their blocking card (hunterdurbin/godzilla-sim-issue-tracker#123 row 22).
+	"counter_prevented": true, "end_phase_draw_blocked": true, "invade1_blocked": true,
 }
 
 ## Types whose `zone_index` is the zone their card left → the field naming

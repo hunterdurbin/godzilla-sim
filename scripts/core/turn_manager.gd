@@ -138,6 +138,7 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 		effect_handler.log_scope.begin_action()
 		log_message.emit(GameLog.player_pass(game_state.current_player_id))
 		_note_invasion_block()
+		_note_strategy_lock_block()
 		effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
 		effect_handler.log_scope.end_action()
 		phase_ended.emit(CardEnums.GamePhase.MAIN)
@@ -294,6 +295,21 @@ func _note_invasion_block() -> void:
 	if not blocker.is_empty():
 		effect_handler.check_timing.note_passive_stopped(int(blocker["owner"]), blocker["card"],
 				GameEvents.PASSIVE_INVASION_BLOCK)
+
+
+func _note_strategy_lock_block() -> void:
+	## The main phase passes: an opponent's card that locks every strategy
+	## play (EBP02-070) stopped the strategy card the acting player could
+	## otherwise have played — noted and logged inside the pass like
+	## _note_invasion_block (RulesEngine.strategy_lock_blocker,
+	## CheckTiming.note_passive_stopped strategy_lock;
+	## hunterdurbin/godzilla-sim-issue-tracker#123 row 22,
+	## hunterdurbin/godzilla-sim-issue-tracker#132).
+	var player := game_state.get_current_player()
+	var blocker := rules_engine.strategy_lock_blocker(player)
+	if not blocker.is_empty():
+		effect_handler.check_timing.note_passive_stopped(1 - player.player_id, blocker,
+				GameEvents.PASSIVE_STRATEGY_LOCK)
 
 
 func _note_strategy_locks() -> void:

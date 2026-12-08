@@ -10,6 +10,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const Real := preload("res://tests/fixtures/real_cards.gd")
 
 const PATH_A := "test://log_scope_a"
 const PATH_B := "test://log_scope_b"
@@ -466,7 +467,7 @@ func test_turn_and_phase_tokens_sit_at_depth_zero_and_the_action_scope_closes() 
 	await tm.execute_action(CardEnums.ActionType.PLAY_BATTLE, {"hand_index": 0, "zone_index": 2})
 	# A line after the action and its check timing is at turn level again.
 	tm.log_message.emit(GameLog.phase_start(CardEnums.GamePhase.COUNTER))
-	tm.effect_handler.log_message.emit(GameLog.invade1_blocked())
+	tm.effect_handler.log_message.emit(GameLog.invade1_blocked("BLOCK"))
 	var phase := _one(tokens, "phase_start")
 	assert_bool(phase.has("cause")).is_false()
 	assert_bool(tokens[-1].has("cause")).is_false()
@@ -828,6 +829,48 @@ func test_an_invasion_block_that_stops_nothing_is_not_logged() -> void:
 		"hand": [Cards.battle(1, 5000, "INV")], "has_invaded_this_turn": true}, {})
 	assert_array((invaded["tokens"] as Array).filter(func(t: Dictionary) -> bool:
 		return t.get("type") == "continuous_stop")).is_empty()
+
+
+func _stops(m: Dictionary) -> Array:
+	return (m["tokens"] as Array).filter(func(t: Dictionary) -> bool: return t.get("type") == "continuous_stop")
+
+
+func test_the_strategy_lock_is_logged_inside_the_pass() -> void:
+	# EBP02-070 (player 1's strategy): player 0 held a strategy card they
+	# could otherwise have played.
+	var m: Dictionary = await _pass_main_phase({"hand": [Cards.strategy(1, "STRAT")]},
+			{"strategy_zones": [Real.instance("EBP02-070")]})
+	var tokens: Array[Dictionary] = m["tokens"]
+	var stop := _stop(tokens, "EBP02-070_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
+			"❰%s❱ prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
+	assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
+
+
+func test_a_strategy_lock_that_stops_nothing_is_not_logged() -> void:
+	# No strategy card in hand, one whose rank does not fit, or no empty
+	# strategy zone: the lock kept nothing out.
+	var lock := {"strategy_zones": [Real.instance("EBP02-070")]}
+	var none: Dictionary = await _pass_main_phase({"hand": [Cards.battle(1, 5000, "BTL")]}, lock.duplicate(true))
+	assert_array(_stops(none)).is_empty()
+	var too_high: Dictionary = await _pass_main_phase({"hand": [Cards.strategy(9, "BIG")]}, lock.duplicate(true))
+	assert_array(_stops(too_high)).is_empty()
+	var full: Dictionary = await _pass_main_phase({"hand": [Cards.strategy(1, "STRAT")],
+		"strategy_zones": [Cards.strategy(1, "S1"), Cards.strategy(1, "S2")]},
+			lock.duplicate(true))
+	assert_array(_stops(full)).is_empty()
+
+
+func test_asking_the_strategy_lock_logs_nothing() -> void:
+	var state := States.make_state({"p0": {"hand": [Cards.strategy(1, "STRAT")]},
+		"p1": {"strategy_zones": [Real.instance("EBP02-070")]}})
+	var m := _match(state, ScriptedPlayerInput.new(), {})
+	var tm: TurnManager = m["tm"]
+	var q := tm.effect_handler.queries
+	assert_str(str(q.opponent_strategy_plays_blocker(0).get("id", ""))).is_equal("EBP02-070_T_0")
+	assert_bool(q.are_opponent_strategy_plays_blocked(0)).is_true()
+	assert_array(tm.rules_engine.get_playable_strategy_cards(state.players[0])).is_empty()
+	assert_bool(tm.rules_engine.strategy_lock_blocker(state.players[0]).is_empty()).is_false()
+	assert_array(m["tokens"]).is_empty()
 
 
 func test_asking_the_block_queries_logs_nothing() -> void:
