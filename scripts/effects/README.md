@@ -47,7 +47,8 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 | `card_mover.gd` | Hand/deck/discard traffic, zone prompts, token instances; its play primitives call `EnterZone` |
 | `monster_mover.gd` | Monster movement: the sole writer of `monster_zone` during play (advance with `from_invasion`, retreat, teleport, counter retreat) + the effect-facing move entry points |
 | `rage_mover.gd` | `RageMover`: the sole writer of Rage during play (`scripts/tools/check_rage_writers.py`). `increase(pid, n, cause)` — cause GAIN_RAGE_ACTION / MONSTER_PLAY / EFFECT picks the log line; every increase emits `rage_gained` and submits the Rage abilities (one per point for increase watchers, Q381). `decrease(pid, n, reducer_id)` — the caller names the reducer (the effect's controller; -1 = a rule), never the resolving ability's player (hunterdurbin/godzilla-sim-issue-tracker#48); it goes to `prevents_rage_reduction`, so EBP03-004 stops only the opponent's effects; leaves the RAGE markers EBP04-089 claims. `reduce_by_half(pid, reducer_id)` / `set_to_zero(pid, reducer_id)` — rule 5.19.2 / 5.19.3 (ValueChange arithmetic) through `decrease`, so the Rage floor (5.19.2.1) and prevention apply. `reset(pid)` — the 7.2.4 start phase, a 5.19.3 set to 0 (reducer -1, a rule), keeping the EBP04-010 intercept. `EffectHandler.gain_rage` / `reduce_rage(pid, n, ctx.owner.player_id)` / `reduce_rage_by_half` / `set_rage_to_zero` forward to it |
-| `value_change.gd` | `ValueChange`: rule 5.19 double / reduce by half / set to 0 — each a change by an amount fixed from "the value … at the point in time this effect was first applied". Static arithmetic (`double_increase` 5.19.1 / 5.19.1.1, `half_decrease` 5.19.2, `set_to_zero_change` 5.19.3) for every site, and `double_counter_power_for_turn`: a fixed counter-power increase stamped on each battle card's dict for the rest of the turn (`turn_cp_increases`; EffectQueries adds it as `cp_double`; LeaveZone ends it, 10.8.2; GameSerializer carries it) |
+| `value_change.gd` | `ValueChange`: rule 5.19 double / reduce by half / set to 0 — each a change by an amount fixed from "the value … at the point in time this effect was first applied". Static arithmetic (`double_increase` 5.19.1 / 5.19.1.1, `half_decrease` 5.19.2, `set_to_zero_change` 5.19.3) for every site, and `double_counter_power_for_turn`: a fixed counter-power increase stamped on each battle card's dict for the rest of the turn (`turn_cp_increases`; EffectQueries adds it as `cp_double`; LeaveZone ends it, 10.8.2; GameSerializer and StateCodec carry it) |
+| `lasting_modifier.gd` | `LastingModifier`: an ability's "until end of turn" / "this turn" modifier (`Stat` COUNTER_POWER: +N on a battle card in the zones; COUNTER_PREVENTION: the monster card cannot be countered by N or lower; `Duration` END_OF_TURN), applied through `EffectHandler.apply_lasting_modifier` (hunterdurbin/godzilla-sim-issue-tracker#129, hunterdurbin/godzilla-sim-issue-tracker#123 row 23). Stored per copy on the target card's dict (`KEY`, never on the shared effect instance), read by EffectQueries (`get_zone_cp_breakdown` as a `cp` entry naming the source; `is_counter_prevented`) in the live turn only, logged when applied (`counter_power_increased` / `counter_prevention_granted`, inside the resolving ability), ended when the end phase ends (`end_turn` from `trigger_phase_end(END)`, 7.5.6) and, on a battle card, when it leaves the zones (10.8.2, LeaveZone). GameSerializer and StateCodec carry it (`per_copy_state_to_dict`). `check_card_lasting_state.py` keeps card scripts from storing their own |
 | `effect_queries.gd` | Read-only modifier/blocking aggregation (injected into RulesEngine). `in_counter_view(pid, query)` runs `query` with its queries scoped to that player's counter phase (every `EffectContext` built inside reports that turn and phase; outside a view a context reads the live ones when asked). Card scripts read `ctx.is_own_turn()` / `ctx.phase`, never `game_state` directly (`check_card_turn_phase_reads.py`). It is how `RulesEngine.counter_numbers`, the bots and the board (`ModifierBreakdown.in_cp_view` / `in_threat_view` / `counter_labels`) see a counter from any phase. `cannot_engage(pid, zone)` is the one engagement query (5.16.1: the opponent's rank restriction or the card's own `CardEffect.can_engage`, counter phase of the card's master's turn only): the card keeps its counter power (a `cp_no_engage` breakdown marker), `get_non_engaging_cp` takes it out of the total and `get_counted_zone_cps` is what each zone adds (bots, deck analysis) |
 
 Facade delegate rule: a delegate containing `await` becomes a coroutine —
@@ -108,6 +109,13 @@ with no allow-list: it fails on zone / monster-position mutation
 `discard_pile` / `main_deck` / `monster_deck` / `strategy_zones`. Add the
 missing primitive instead.
 
+A modifier an ability applies for a while ("this card gains +1000 counter
+power for the rest of the turn", "cannot be countered … this turn") is the
+engine's too: `apply_lasting_modifier` stores it on the card, logs it and
+ends it. A card script keeps no state of its own — one effect instance
+serves every copy for both players
+(`scripts/tools/check_card_lasting_state.py`: no script-level `var`, no
+card-dict turn stamp; its `ALLOWED` names the exceptions).
 Primitives by card-text intent, one row each: [PRIMITIVES.md](PRIMITIVES.md).
 Find the row before writing a card script; add one with a new primitive.
 
@@ -310,7 +318,7 @@ exactly TWO narrow classes, and the default is to NOT use it:
 - When you do gate: read PUBLIC state only (the pending list is visible to
   both players — hand/deck contents would leak), and keep the body
   re-check (except for a trigger-moment condition above).
-- The virtual is direct-called (like `serialize_state`): do NOT add it to
+- The virtual is direct-called (like `area_change_still_applies`): do NOT add it to
   `generate_trigger_map.sh` METHODS — it is exempted in
   `test_effect_smoke.gd` `METHODS_EXEMPT_NAMES`.
 

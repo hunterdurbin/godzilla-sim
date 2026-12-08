@@ -388,10 +388,17 @@ func trigger_phase_start(phase: CardEnums.GamePhase) -> void:
 func trigger_phase_end(phase: CardEnums.GamePhase) -> void:
 	## Trigger phase end on all active cards for both players.
 	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first.
+	## The end phase's end is also where the turn's "until end of turn"
+	## modifiers disappear (LastingModifier.end_turn). Rule 7.5.6 ends them
+	## after the 7.5.5 check timing; ending them as its abilities enter
+	## standby is the same unless one of those abilities reads a lasting
+	## modifier (none does).
 	var entries: Array = []
 	for player_id in range(2):
 		entries.append_array(_collect_phase_entries(player_id, phase, false))
 	check_timing.submit(entries)
+	if phase == CardEnums.GamePhase.END:
+		lasting_modifier.end_turn()
 
 
 

@@ -904,7 +904,7 @@ func _serialize_current() -> Dictionary:
 	]
 	var data := GameSerializer.serialize_game_state(
 			_board.turn_manager.game_state, _board._first_player_id, mode_str,
-			diff_str, d_names, randi(), _board.turn_manager.effect_handler)
+			diff_str, d_names, randi())
 	data["editor_snapshot"] = true
 	return data
 

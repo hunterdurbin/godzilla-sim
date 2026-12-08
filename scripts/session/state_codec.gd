@@ -201,7 +201,7 @@ static func serialize_player_state(ps: PlayerState) -> Dictionary:
 	var strat_stack_ids: Array = []
 	for stack in ps.strategy_zone_stacks:
 		strat_stack_ids.append(cards_to_ids(stack) if stack is Array else [])
-	return {
+	var data := {
 		"player_id": ps.player_id,
 		"monster_zone": ps.monster_zone,
 		"rage": ps.rage,
@@ -222,6 +222,13 @@ static func serialize_player_state(ps: PlayerState) -> Dictionary:
 		"pre_burst_monster": card_to_id(ps.pre_burst_monster),
 		"monster_deck": cards_to_ids(ps.monster_deck),
 	}
+	# Per-copy effect state on the cards in play (lasting modifiers, rule
+	# 5.19.1 increases): public, and the client's queries read it. Every key
+	# is always sent, so a delta clears one that ended.
+	var per_copy := GameSerializer.per_copy_state_to_dict(ps)
+	for key in GameSerializer.PER_COPY_KEYS:
+		data[key] = per_copy.get(key, {})
+	return data
 
 
 static func dict_to_player_state(data: Dictionary, is_local: bool) -> PlayerState:
@@ -306,6 +313,7 @@ static func dict_to_player_state(data: Dictionary, is_local: bool) -> PlayerStat
 		for j in range(discard_count):
 			ps.discard_pile[j] = {}
 
+	GameSerializer.per_copy_state_from_dict(ps, data)
 	return ps
 
 

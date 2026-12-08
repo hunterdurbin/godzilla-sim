@@ -12,26 +12,12 @@ extends CardEffect
 # Implementation notes: None
 
 
-var _bonus_cp: int = 0
-
-
 func get_bot_tags() -> Array[String]:
 	return ["boosts_cp"]
 
 
-func serialize_state() -> Dictionary:
-	if _bonus_cp == 0:
-		return {}
-	return {"bonus_cp": _bonus_cp}
-
-
-func restore_state(data: Dictionary) -> void:
-	_bonus_cp = int(data.get("bonus_cp", 0))
-
-
 const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	_bonus_cp = 0
 	var zone_idx := find_zone_of_card(ctx)
 	if zone_idx < 0:
 		return
@@ -56,10 +42,6 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	# The selected card is already discarded by select_hand_card. Discard the rest.
 	var discarded_count: int = 1 + ctx.owner.hand.size()
 	await ctx.effect_handler.discard_hand_to(ctx.owner.player_id, 0)
-	_bonus_cp = discarded_count * 1000
-
-
-func get_counter_power_modifier(ctx: EffectContext) -> int:
-	if ctx.is_opponent_turn():
-		return 0
-	return _bonus_cp
+	ctx.effect_handler.apply_lasting_modifier(ctx.owner.player_id, ctx.card_data,
+			LastingModifier.Stat.COUNTER_POWER, discarded_count * 1000,
+			LastingModifier.Duration.END_OF_TURN)

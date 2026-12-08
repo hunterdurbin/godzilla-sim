@@ -8,7 +8,7 @@ extends RefCounted
 ## below, wired once in `setup` with direct references to each other; core,
 ## UI, bot and test code call those modules (`queries`, `dispatcher`,
 ## `check_timing`, `destruction`, `mover`, `monster_mover`, `enter_zone`,
-## `leave_zone`, `rage_mover`, `value_change`, `registry`), never a facade delegate.
+## `leave_zone`, `rage_mover`, `value_change`, `lasting_modifier`, `registry`), never a facade delegate.
 ##
 ## Player decisions (deck search, zone targets, choices, ...) go through the
 ## injected PlayerInput — SignalPlayerInput in live play (request signals +
@@ -47,6 +47,7 @@ var enter_zone: EnterZone
 var leave_zone: LeaveZone
 var rage_mover: RageMover
 var value_change: ValueChange
+var lasting_modifier: LastingModifier
 var queries: EffectQueries
 ## The game log's cause scope (ADR 0007): stamps every log_message token
 ## with its entry id and cause. Connected to log_message in _init, before
@@ -90,12 +91,13 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	leave_zone = LeaveZone.new()
 	rage_mover = RageMover.new()
 	value_change = ValueChange.new()
+	lasting_modifier = LastingModifier.new()
 	queries = EffectQueries.new()
 	check_timing.game_state = game_state
 	check_timing.destruction = destruction
 	check_timing.leave_zone = leave_zone
 	check_timing.h = self
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, queries]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries]:
 		m.wire(self)
 	mover.watch_players()
 
@@ -104,7 +106,7 @@ func teardown() -> void:
 	## Break the internal RefCounted reference cycles (module <-> module,
 	## module.h -> self, action_handler <-> self) so the match component graph
 	## can be freed once the owner drops its reference. Idempotent.
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, queries]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries]:
 		if m:
 			m.unwire()
 	if check_timing:
@@ -119,6 +121,7 @@ func teardown() -> void:
 	leave_zone = null
 	rage_mover = null
 	value_change = null
+	lasting_modifier = null
 	queries = null
 	action_handler = null
 	events = null
@@ -657,6 +660,18 @@ func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], sou
 	## not doubled. Never prompts. Returns the total increase.
 	## ValueChange.double_counter_power_for_turn.
 	return value_change.double_counter_power_for_turn(player_id, zone_indices, source_card, source_owner_id)
+
+
+func apply_lasting_modifier(player_id: int, target: Dictionary, stat: LastingModifier.Stat, amount: int, duration: LastingModifier.Duration) -> bool:
+	## "<target> gains +N counter power for the rest of the turn" (EBP03-032)
+	## / "<target> cannot be countered by N or lower counter power this
+	## turn" (EBP04-014): `stat` `amount` on `player_id`'s `target` for
+	## `duration`. The engine keeps it on the card, applies it, logs it
+	## inside the resolving ability and ends it (7.5.6, 10.8.2) — a card
+	## script never stores its own modifier
+	## (scripts/tools/check_card_lasting_state.py). Never prompts. Returns
+	## whether it applied. LastingModifier.apply.
+	return lasting_modifier.apply(player_id, target, stat, amount, duration)
 
 
 func card_has_revenge(card: Dictionary) -> bool:

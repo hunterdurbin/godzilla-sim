@@ -42,9 +42,11 @@ func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionar
 		return {}
 	var stack: Array = player.clear_zone(zone_idx)
 	# 10.8.2: an effect of a non-continuous ability ends for each card leaving
-	# for another area, covered ones included (a 5.19.1 doubling, EBP02-029).
+	# for another area, covered ones included (a 5.19.1 doubling, EBP02-029;
+	# a lasting modifier, EBP03-032).
 	for card: Dictionary in stack:
 		ValueChange.end_on_leaving_the_zones(card)
+		LastingModifier.end_on_leaving_the_zones(card)
 	if destination == Destination.DISCARD:
 		CardMover.banish_or_discard(player, stack)
 	else:
@@ -89,5 +91,6 @@ func place_under_strategy(player_id: int, zone_idx: int, strategy_card: Dictiona
 	var stack: Array = player.clear_zone(zone_idx)
 	for card: Dictionary in stack:
 		ValueChange.end_on_leaving_the_zones(card)
+		LastingModifier.end_on_leaving_the_zones(card)
 	player.place_stack_under_strategy(str(strategy_card.get("id", "")), stack)
 	return stack

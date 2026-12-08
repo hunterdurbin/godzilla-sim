@@ -64,7 +64,7 @@ static func stacks_under_strategy_from_ids(data: Dictionary) -> Dictionary:
 	return out
 
 
-static func serialize_player_state(ps: PlayerState, effect_handler: EffectHandler = null) -> Dictionary:
+static func serialize_player_state(ps: PlayerState) -> Dictionary:
 	var zone_ids: Array = []
 	for zone_stack in ps.zones:
 		zone_ids.append(cards_to_ids(zone_stack))
@@ -102,36 +102,20 @@ static func serialize_player_state(ps: PlayerState, effect_handler: EffectHandle
 		"cards_destroyed_this_turn": cards_to_ids(ps.cards_destroyed_this_turn),
 		"abilities_activated": ps.abilities_activated.duplicate(),
 	}
-	# Rule 5.19.1 counter-power increases (ValueChange) are per-copy state on
-	# the zone cards' dicts; ids alone would drop them.
-	var cp_increases: Dictionary = {}
-	for zone_stack in ps.zones:
-		for card: Dictionary in zone_stack:
-			if card.has(ValueChange.TURN_CP_INCREASES_KEY):
-				cp_increases[card.get("id", "")] = card[ValueChange.TURN_CP_INCREASES_KEY].duplicate(true)
-	if not cp_increases.is_empty():
-		data[ValueChange.TURN_CP_INCREASES_KEY] = cp_increases
-	# Turn-scoped CardEffect member state (e.g. "until end of turn" modifiers)
-	# lives on effect instances, not card dicts — capture it when the caller
-	# can supply the handler (save games, KAIJU rollouts). Keyed by card
-	# instance id so restore targets the right copy.
-	if effect_handler != null:
-		var effect_state: Dictionary = {}
-		for card in _field_cards(ps):
-			var effect: CardEffect = effect_handler.get_effect(card)
-			if effect == null:
-				continue
-			var state: Dictionary = effect.serialize_state()
-			if not state.is_empty():
-				effect_state[card.get("id", "")] = state
-		if not effect_state.is_empty():
-			data["effect_state"] = effect_state
+	data.merge(per_copy_state_to_dict(ps))
 	return data
 
 
-## Field cards that can carry effect state — mirrors the registration loop in
-## MatchFactory.setup_from_save (zone stacks, strategy zones, current monster).
-static func _field_cards(ps: PlayerState) -> Array[Dictionary]:
+## Card-dict keys of per-copy state an effect put on a card in play, saved
+## with its instance id (ids alone rebuild a bare card): rule 5.19.1
+## counter-power increases (ValueChange) and lasting modifiers
+## (LastingModifier). StateCodec sends the same.
+const PER_COPY_KEYS: Array[String] = [ValueChange.TURN_CP_INCREASES_KEY, LastingModifier.KEY]
+
+
+static func field_cards(ps: PlayerState) -> Array[Dictionary]:
+	## The player's cards in play that can carry per-copy state: every card
+	## of each zone stack, the strategy cards and the invading monster card.
 	var cards: Array[Dictionary] = []
 	for zone_stack in ps.zones:
 		for card in zone_stack:
@@ -142,6 +126,31 @@ static func _field_cards(ps: PlayerState) -> Array[Dictionary]:
 	if not ps.current_monster.is_empty():
 		cards.append(ps.current_monster)
 	return cards
+
+
+static func per_copy_state_to_dict(ps: PlayerState) -> Dictionary:
+	## {key: {instance id: value}} for each PER_COPY_KEYS key some card in
+	## play carries.
+	var out: Dictionary = {}
+	for key in PER_COPY_KEYS:
+		var by_id: Dictionary = {}
+		for card in field_cards(ps):
+			if card.has(key):
+				by_id[card.get("id", "")] = (card[key] as Array).duplicate(true)
+		if not by_id.is_empty():
+			out[key] = by_id
+	return out
+
+
+static func per_copy_state_from_dict(ps: PlayerState, data: Dictionary) -> void:
+	## Put per_copy_state_to_dict's values back on the restored cards in play.
+	for key in PER_COPY_KEYS:
+		var by_id: Dictionary = data.get(key, {})
+		if by_id.is_empty():
+			continue
+		for card in field_cards(ps):
+			if by_id.has(card.get("id", "")):
+				card[key] = (by_id[card["id"]] as Array).duplicate(true)
 
 
 static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
@@ -176,11 +185,6 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 			ps.zones[i] = Array(ids_to_cards(zone_ids[i]))
 		else:
 			ps.zones[i] = []
-	var cp_increases: Dictionary = data.get(ValueChange.TURN_CP_INCREASES_KEY, {})
-	for zone_stack in ps.zones:
-		for card: Dictionary in zone_stack:
-			if cp_increases.has(card.get("id", "")):
-				card[ValueChange.TURN_CP_INCREASES_KEY] = cp_increases[card["id"]]
 
 	# Strategy zones
 	var strat_ids: Array = data.get("strategy_zones", [])
@@ -204,6 +208,7 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 	for i in range(strat_count):
 		ps.strategy_zone_stacks[i] = Array(ids_to_cards(szs_data[i])) if i < szs_data.size() else []
 	ps.stacks_under_strategy = stacks_under_strategy_from_ids(data.get("stacks_under_strategy", {}))
+	per_copy_state_from_dict(ps, data)
 
 	return ps
 
@@ -217,7 +222,7 @@ const MAX_RECENT_SAVES := 50
 static var pending_load: Dictionary = {}
 
 
-static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0, effect_handler: EffectHandler = null) -> Dictionary:
+static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0) -> Dictionary:
 	return {
 		"version": 1,
 		"game_version": ProjectSettings.get_setting("application/config/version", ""),
@@ -234,8 +239,8 @@ static func serialize_game_state(gs: GameState, first_player_id: int, mode: Stri
 		"game_seed": game_seed,
 		"label": "",
 		"players": [
-			serialize_player_state(gs.players[0], effect_handler),
-			serialize_player_state(gs.players[1], effect_handler),
+			serialize_player_state(gs.players[0]),
+			serialize_player_state(gs.players[1]),
 		],
 	}
 
