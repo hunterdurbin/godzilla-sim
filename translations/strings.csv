@@ -768,6 +768,10 @@ STR_LOG_STRATEGY_PLACED_UNDER_FMT,[b]{PLAYER}[/b] placed {CARD} from the strateg
 STR_LOG_ILLEGAL_CARD_FMT,{CARD} in {ZONE} was an illegal card and went to the discard pile,{ZONE}の{CARD}は不正なカードとして捨て札に置かれた
 STR_LOG_CARD_OVERLOADED_FMT,{CARD} in {ZONE} was overloaded,{ZONE}の{CARD}はオーバーロードで捨て札に置かれた
 STR_LOG_DESTROY_REPLACED_FMT,{CARD} in {ZONE} went to the bottom of the deck instead of being destroyed,{ZONE}の{CARD}は破壊される代わりにデッキの下に置かれた
+STR_LOG_WOULD_BE_DESTROYED_FMT,{CARD} in {ZONE} would be destroyed,{ZONE}の{CARD}が破壊されようとした
+STR_LOG_WOULD_BE_CRUSHED_FMT,{CARD} in {ZONE} would be crushed,{ZONE}の{CARD}が踏み潰されようとした
+STR_LOG_WOULD_BE_OVERLOADED_FMT,{CARD} in {ZONE} would be overloaded,{ZONE}の{CARD}がオーバーロードされようとした
+STR_LOG_DESTROY_REPLACEMENT_FMT,⟲ {CARD}'s effect: it went to the bottom of the deck instead,⟲ {CARD}の効果: 代わりにデッキの下に置かれた
 STR_LOG_BURST_DISCARDED_FMT,[b]{PLAYER}[/b]: the Burst card {CARD} went to the discard pile,[b]{PLAYER}[/b]: 強襲カード{CARD}を捨て札に置く
 STR_LOG_CP_INCREASED_FMT,{CARD} in {ZONE}: counter power +{AMOUNT} this turn,{ZONE}の{CARD}: このターン撃退力+{AMOUNT}
 STR_LOG_COUNTER_PREVENTION_GRANTED_FMT,{CARD} cannot be countered by {CP} or lower counter power this turn,{CARD}: このターン、撃退力{CP}以下では撃退されない

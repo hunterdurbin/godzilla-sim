@@ -41,6 +41,15 @@ const KEYWORD_LABEL_KEYS: Dictionary[String, String] = {
 	"awakening": "STR_LOG_KEYWORD_AWAKENING_FMT",
 	"dominate": "STR_LOG_KEYWORD_DOMINATE",
 }
+## would_be_destroyed's `by`: what was about to destroy the card (row 28).
+const WOULD_BE_DESTROYED := "effect"
+const WOULD_BE_CRUSHED := "crush"
+const WOULD_BE_OVERLOADED := "overload"
+const WOULD_BE_KEYS: Dictionary[String, String] = {
+	WOULD_BE_DESTROYED: "STR_LOG_WOULD_BE_DESTROYED_FMT",
+	WOULD_BE_CRUSHED: "STR_LOG_WOULD_BE_CRUSHED_FMT",
+	WOULD_BE_OVERLOADED: "STR_LOG_WOULD_BE_OVERLOADED_FMT",
+}
 ## A folded monster move's steps, [[from, to], …] (monster_moved; row 24).
 const KEY_STEPS := "steps"
 
@@ -145,7 +154,9 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	# Rule actions and engine notes.
 	"battle_card_crushed": Kind.RULE_ACTION,
 	"battle_card_overloaded": Kind.RULE_ACTION,
-	"destroy_replaced": Kind.MOVE,
+	"would_be_destroyed": Kind.RULE_ACTION,
+	"destroy_replacement": Kind.ABILITY,
+	"destroy_replaced": Kind.MOVE, # render-only: older replays
 	"burst_discarded": Kind.RULE_ACTION,
 	"illegal_card_discarded": Kind.RULE_ACTION,
 	"continuous_stop": Kind.RULE_ACTION,
@@ -526,10 +537,25 @@ static func battle_card_overloaded(card_id: String, player_id: int, zone_index: 
 	return {"type": "battle_card_overloaded", "card_id": card_id, "player_id": player_id, "zone_index": zone_index}
 
 
-static func destroy_replaced(card_id: String, player_id: int, zone_index: int) -> Dictionary:
-	## A <Destroy> replacement (on_would_be_destroyed, 10.2.1.3) sent the
-	## card to the deck bottom instead: it was not destroyed.
-	return {"type": "destroy_replaced", "card_id": card_id, "player_id": player_id, "zone_index": zone_index}
+static func would_be_destroyed(card_id: String, player_id: int, zone_index: int, by: String) -> Dictionary:
+	## The battle card in `player_id`'s zone `zone_index` would be destroyed
+	## — `by` WOULD_BE_DESTROYED (an effect), WOULD_BE_CRUSHED or
+	## WOULD_BE_OVERLOADED — but a replacement effect applies: the parent
+	## of the destroy_replacement entry
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 28).
+	return {"type": "would_be_destroyed", "card_id": card_id, "player_id": player_id,
+			"zone_index": zone_index, "by": by}
+
+
+static func destroy_replacement(replacer_id: String, card_id: String, player_id: int,
+		zone_index: int) -> Dictionary:
+	## `replacer_id`'s <Destroy> replacement effect (on_would_be_destroyed,
+	## 10.2.1.3) applied: `card_id` went from `player_id`'s zone
+	## `zone_index` to the deck bottom instead and was not destroyed. Under
+	## its would_be_destroyed entry (row 28). (Older replays have one
+	## destroy_replaced line instead.)
+	return {"type": "destroy_replacement", "replacer_id": replacer_id, "card_id": card_id,
+			"player_id": player_id, "zone_index": zone_index}
 
 
 static func burst_discarded(player_id: int, card_id: String) -> Dictionary:
@@ -1079,7 +1105,17 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return TranslationServer.translate("STR_LOG_CARD_OVERLOADED_FMT") \
 				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"would_be_destroyed":
+			return String(TranslationServer.translate(
+					WOULD_BE_KEYS.get(str(token.get("by", "")), "STR_LOG_WOULD_BE_DESTROYED_FMT"))) \
+				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"destroy_replacement":
+			return TranslationServer.translate("STR_LOG_DESTROY_REPLACEMENT_FMT") \
+				.replace("{CARD}", card_link(token.get("replacer_id", "")))
 		"destroy_replaced":
+			# No longer written (would_be_destroyed + destroy_replacement); kept
+			# so older replays still render (row 7).
 			return TranslationServer.translate("STR_LOG_DESTROY_REPLACED_FMT") \
 				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))

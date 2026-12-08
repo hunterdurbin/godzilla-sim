@@ -93,7 +93,11 @@ func test_a_replaced_destroy_goes_to_the_deck_after_the_cards_under_it_are_logge
 	handler.registry.register_for_test(PATH_REPLACE, ReplaceDestroy.new(), ["on_would_be_destroyed"])
 	await handler.check_timing.run_effect(0, {"id": "SRC"}, func() -> void:
 		await handler.destroy_zones(state.players[1], [2] as Array[int]))
-	assert_dict(_places("destroy_replaced", "card_id")).is_equal(
+	assert_dict(_places("would_be_destroyed", "card_id")).is_equal(
+			{LogPlace.KEY_AT: LogPlace.location(1, LogPlace.AREA_ZONE, 2)})
+	assert_dict(_places("destroy_replacement", "card_id")).is_equal(
+			_moved(1, LogPlace.AREA_ZONE, 2, 1, LogPlace.AREA_DECK))
+	assert_dict(_places("destroy_replacement", "replacer_id")).is_equal(
 			_moved(1, LogPlace.AREA_ZONE, 2, 1, LogPlace.AREA_DECK))
 	assert_array(_places("effect_discarded_cards", "card_ids")).is_equal(
 			[_moved(1, LogPlace.AREA_ZONE, 2, 1, LogPlace.AREA_DISCARD)])

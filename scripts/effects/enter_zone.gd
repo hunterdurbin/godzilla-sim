@@ -16,7 +16,9 @@ extends EffectModule
 ##   2. taking the card out of its area (hand / discard);
 ##   3. stack-on-play, or Overload of the old stack through the destroy
 ##      module (placement-time, ADR 0001);
-##   4. placement and its signals / log line;
+##   4. placement and its signals / log line (the Play action announced
+##      its entry before step 2, so the Overload nests under it:
+##      CauseScope.announce_action);
 ##   5. collecting the overloaded stack's leave-play entries, the card's
 ##      <Enter> entry and the "when played" watchers' entries, then
 ##      submitting them to CheckTiming together, so they share one pool.
@@ -263,7 +265,11 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 
 
 func _log_monster_play(player: PlayerState, card: Dictionary) -> void:
-	## The Play action's log line: a Burst play names its Burst rank.
+	## The Play action's log line: a Burst play names its Burst rank. Not
+	## emitted when the action announced its entry and it is out already
+	## (CauseScope.action_line_due).
+	if not h.log_scope.action_line_due():
+		return
 	if player.burst_monster == card:
 		var burst_effect := get_effect(card)
 		var burst_rank: int = burst_effect.get_burst_rank() if burst_effect else -1
@@ -367,13 +373,22 @@ func _enter_triggers(player_id: int, card: Dictionary, by_effect: bool) -> bool:
 	return queries.ability_triggers(card, ev)
 
 
+func played_battle_token(player_id: int, card: Dictionary, zone_idx: int) -> Dictionary:
+	## The Play action's log token. Built before placement too, when the
+	## action announces its entry (CauseScope.announce_action): whether the
+	## <Enter> triggers is then read with no area holding the card, as for
+	## Evolve.
+	return GameLog.played_battle(player_id, card.get("id", ""), zone_idx, _enter_triggers(player_id, card, false))
+
+
 func _log_entry(player_id: int, card: Dictionary, zone_idx: int, source: Source, by_effect: bool) -> void:
 	## The play's log line, before its triggered abilities (causal order):
 	## the Play action's, or an effect play's from any area (Evolve has its
 	## own, _announce_evolution).
 	if not by_effect:
-		h.log_message.emit(GameLog.played_battle(player_id, card.get("id", ""), zone_idx,
-				_enter_triggers(player_id, card, false)))
+		if h.log_scope.action_line_due():
+			h.log_message.emit(GameLog.played_battle(player_id, card.get("id", ""), zone_idx,
+					_enter_triggers(player_id, card, false)))
 	elif source != Source.EVOLUTION:
 		var active := check_timing.active_card
 		var source_id: String = active.get("id", "") if not active.is_empty() else ""

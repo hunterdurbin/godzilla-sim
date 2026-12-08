@@ -50,8 +50,9 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	## Signals: GameEvents.battle_card_crushed and its log line for a CRUSH
 	## that is not replaced, the overload line for an OVERLOAD; GameEvents.passive_applied for the protecting card
 	## (destroy_protection) or the replaced one (destroy_replacement). A
-	## replaced card logs GameLog.destroy_replaced (any cause); an EFFECT
-	## destroy otherwise logs the destroy. EFFECT emits
+	## replaced card logs GameLog.would_be_destroyed with the replacement
+	## (GameLog.destroy_replacement) under it, any cause (_replace_destroy);
+	## an EFFECT destroy otherwise logs the destroy. EFFECT emits
 	## EffectHandler.card_destroyed, replaced or not.
 	## Synchronous and never prompts: nothing resolves here — the abilities
 	## it triggers enter standby (CheckTiming) for the next check timing.
@@ -69,9 +70,9 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	out.replaced = _applies_destroy_replacement(target, top_card)
 	if out.replaced:
 		check_timing.note_passive_applied(target.player_id, top_card, GameEvents.PASSIVE_DESTROY_REPLACEMENT)
-	leave_zone.leave(target.player_id, zone_idx,
-			LeaveZone.Destination.DECK_BOTTOM if out.replaced else LeaveZone.Destination.DISCARD)
-	if not out.replaced:
+		_replace_destroy(target, zone_idx, top_card, cause)
+	else:
+		leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DISCARD)
 		target.cards_destroyed_this_turn.append(top_card)
 		if cause == Cause.CRUSH:
 			h.log_message.emit(GameLog.battle_card_crushed(top_card.get("id", ""), target.player_id, zone_idx))
@@ -79,11 +80,9 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 				events.battle_card_crushed.emit(target.player_id, zone_idx, top_card)
 		elif cause == Cause.OVERLOAD:
 			h.log_message.emit(GameLog.battle_card_overloaded(top_card.get("id", ""), target.player_id, zone_idx))
-	# Crush and Overload have their own lines (above), written before the
-	# play's line: the stack goes before the new card lands.
-	if out.replaced:
-		h.log_message.emit(GameLog.destroy_replaced(top_card.get("id", ""), target.player_id, zone_idx))
-	elif cause == Cause.EFFECT:
+	# Crush and Overload have their own lines (above); the Play action's
+	# entry, announced first, holds an Overload's (CauseScope.announce_action).
+	if not out.replaced and cause == Cause.EFFECT:
 		_log_destroy(target.player_id, zone_idx, top_card)
 	if cause == Cause.EFFECT:
 		h.card_destroyed.emit(target.player_id, zone_idx)
@@ -103,6 +102,30 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	return out
 
 
+
+
+const _WOULD_BE_BY: Dictionary[Cause, String] = {
+	Cause.EFFECT: GameLog.WOULD_BE_DESTROYED, Cause.CRUSH: GameLog.WOULD_BE_CRUSHED,
+	Cause.OVERLOAD: GameLog.WOULD_BE_OVERLOADED,
+}
+
+
+func _replace_destroy(target: PlayerState, zone_idx: int, top_card: Dictionary, cause: Cause) -> void:
+	## `top_card`'s own replacement effect applies to its destroy (10.2.1.3;
+	## the only <Destroy> replacement the engine runs, _applies_destroy_replacement,
+	## is the top card's on_would_be_destroyed): the card goes to the deck bottom instead
+	## (LeaveZone; the cards under it to the discard pile). Logged as two
+	## levels (hunterdurbin/godzilla-sim-issue-tracker#123 row 28): the
+	## "would be …" entry, and under it the lines of the move and the
+	## replacement entry naming the replacing card (here the card itself); abilities the move triggers
+	## (leave-play) are under it too.
+	h.log_message.emit(GameLog.would_be_destroyed(top_card.get("id", ""), target.player_id, zone_idx,
+			_WOULD_BE_BY[cause]))
+	var scope_eid := h.log_scope.push_last_entry()
+	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM)
+	h.log_message.emit(GameLog.destroy_replacement(top_card.get("id", ""), top_card.get("id", ""),
+			target.player_id, zone_idx))
+	h.log_scope.pop(scope_eid)
 
 
 func _applies_destroy_replacement(target: PlayerState, top_card: Dictionary) -> bool:

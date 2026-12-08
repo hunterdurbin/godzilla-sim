@@ -43,7 +43,7 @@ const HIDDEN_AREAS: Dictionary[String, bool] = {AREA_HAND: true, AREA_DECK: true
 ## their targets. `source_id` is not one: the effect's card is the ability
 ## resolution entry's Source card, and the entry above names it.
 const CARD_FIELDS: Array[String] = ["card_id", "destroyed_id", "returned_id", "milled_id", "from_id",
-		"to_id", "strategy_id", "milled_ids", "card_ids", "hidden_ids"]
+		"to_id", "strategy_id", "milled_ids", "card_ids", "hidden_ids", "replacer_id"]
 
 
 static func location(side: int, area: String, index: int = -1) -> Dictionary:

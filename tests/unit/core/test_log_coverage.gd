@@ -385,7 +385,20 @@ func test_a_replaced_destroy_says_so_and_is_not_a_destroy() -> void:
 	handler.registry.register_for_test("test://log_coverage_replace", ReplaceDestroy.new(), ["on_would_be_destroyed"])
 	await handler.check_timing.run_effect(0, {"id": "SRC"}, func() -> void:
 		await handler.destroy_zones(state.players[1], [2] as Array[int]))
-	assert_array(_of("destroy_replaced")).contains_exactly([GameLog.destroy_replaced("R", 1, 2)])
+	# hunterdurbin/godzilla-sim-issue-tracker#123 row 28: "would be destroyed",
+	# then the replacement naming the card whose effect applied.
+	var would: Array = _of("would_be_destroyed")
+	assert_int(would.size()).is_equal(1)
+	assert_str(GameLog.render_plain(would[0], 0)).is_equal("❰R❱ in Player 2's Zone 3 would be destroyed")
+	var replaced: Array = _of("destroy_replacement")
+	assert_int(replaced.size()).is_equal(1)
+	assert_str(str(replaced[0]["replacer_id"])).is_equal("R")
+	var raw := _tokens.filter(func(t: Dictionary) -> bool:
+			return str(t.get("type", "")) in ["would_be_destroyed", "destroy_replacement"])
+	assert_int(raw.size()).is_equal(2)
+	if raw.size() != 2:
+		return
+	assert_int(int(raw[1].get("cause", -1))).is_equal(int(raw[0].get("eid", -2)))
 	assert_int(_of("effect_destroyed_card").size()).is_equal(0)
 
 
