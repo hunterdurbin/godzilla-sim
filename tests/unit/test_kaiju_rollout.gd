@@ -121,3 +121,17 @@ func test_release_is_idempotent() -> void:
 	rollout.release()
 	rollout.release()
 	assert_object(rollout.tm).is_null()
+
+
+func test_a_rollout_stamps_no_log_places() -> void:
+	# Nothing reads a rollout's log: its tokens skip the card-place index
+	# (LogPlaces), which rebuilds every card's location per token.
+	var rollout := _rollout_from(_build_state())
+	var tokens: Array[Dictionary] = []
+	var handler := rollout.tm.effect_handler
+	handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
+	handler.mover.move_zone_stack(rollout.tm.game_state.players[0], 2, 5)
+	assert_int(tokens.size()).is_greater(0)
+	for t: Dictionary in tokens:
+		assert_bool(t.has(LogPlace.KEY_PLACES)).is_false()
+	rollout.release()

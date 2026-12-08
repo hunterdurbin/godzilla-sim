@@ -75,8 +75,10 @@ static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
 	for i in range(2):
 		for card in tm.game_state.players[i].get_cards_in_play():
 			tm.effect_handler.get_effect(card)
-	# The restored PlayerStates replaced the ones EffectHandler.setup watched.
+	# The restored PlayerStates replaced the ones EffectHandler.setup watched
+	# and indexed (LogPlaces: the first entry after the load keeps its origins).
 	tm.effect_handler.mover.watch_players()
+	tm.effect_handler.log_places.setup(tm.game_state)
 
 	_connect_turn_manager(tm)
 

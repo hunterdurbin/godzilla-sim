@@ -738,6 +738,20 @@ func test_the_end_phase_advance_block_is_logged_at_phase_level() -> void:
 	assert_int(state.players[0].monster_zone).is_equal(1)
 
 
+func test_no_end_phase_advance_block_line_at_zone_8() -> void:
+	# The 7.5.2 advance stops at zone 8 anyway: the block stopped nothing.
+	var lock := _card("NOADV", PATH_NO_ADVANCE, true)
+	var state := States.make_state({"p0": {"strategy_zones": [lock], "monster_zone": 8}})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_NO_ADVANCE: [EffectNoAdvance.new(), ["can_monster_advance"]],
+	})
+	var tm: TurnManager = m["tm"]
+	tm.action_handler.execute_end_phase_advance(state)
+	var tokens: Array[Dictionary] = m["tokens"]
+	assert_array(tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "continuous_stop")).is_empty()
+	assert_int(state.players[0].monster_zone).is_equal(8)
+
+
 func test_a_monster_move_block_is_logged_inside_the_stopped_resolution() -> void:
 	var mover := _card("MOVER", PATH_OPPONENT_MOVER)
 	var lock := _card("DORMANT", PATH_MOVE_LOCK, true)
