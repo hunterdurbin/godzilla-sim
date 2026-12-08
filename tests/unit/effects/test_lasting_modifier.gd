@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 ## hunterdurbin/godzilla-sim-issue-tracker#123 row 23). The engine stores
 ## the modifier on the target card, applies it in the queries, logs it
 ## inside the ability that applied it and ends it with the turn (7.5.6).
-## Seams: EffectHandler.apply_lasting_modifier (the card-script primitive),
+## Seams: LastingModifier.apply (EffectHandler.apply_lasting_modifier for card scripts),
 ## EffectQueries (what the rules read), the log tokens, and the save /
 ## wire formats (GameSerializer, StateCodec, KaijuRollout).
 
@@ -80,7 +80,7 @@ func test_the_counter_prevention_line_names_the_monster_and_threshold() -> void:
 	var monster := Cards.monster(2, 5000, [CardEnums.CardTrait.GODZILLA], "MON")
 	var state := States.make_state({"p0": {"current_monster": monster}})
 	var handler := _handler(state)
-	assert_bool(handler.apply_lasting_modifier(0, monster, PREVENTION, 30000, END_OF_TURN)).is_true()
+	assert_bool(handler.lasting_modifier.apply(0, monster, PREVENTION, 30000, END_OF_TURN)).is_true()
 	assert_array(_of("counter_prevention_granted").map(_unstamped)).contains_exactly([
 		GameLog.counter_prevention_granted(0, "MON", 30000)])
 
@@ -97,9 +97,9 @@ func test_a_target_not_where_the_stat_applies_gets_nothing() -> void:
 	var handler := _handler(state)
 	var buffer: Dictionary = state.players[0].get_zone_top_card(2)
 	# A battle card is not the monster card; a card in hand is in no zone.
-	assert_bool(handler.apply_lasting_modifier(0, buffer, PREVENTION, 30000, END_OF_TURN)).is_false()
-	assert_bool(handler.apply_lasting_modifier(0, Cards.battle(2, 1000, "HAND"), CP, 1000, END_OF_TURN)).is_false()
-	assert_bool(handler.apply_lasting_modifier(0, buffer, CP, 0, END_OF_TURN)).is_false()
+	assert_bool(handler.lasting_modifier.apply(0, buffer, PREVENTION, 30000, END_OF_TURN)).is_false()
+	assert_bool(handler.lasting_modifier.apply(0, Cards.battle(2, 1000, "HAND"), CP, 1000, END_OF_TURN)).is_false()
+	assert_bool(handler.lasting_modifier.apply(0, buffer, CP, 0, END_OF_TURN)).is_false()
 	assert_array(_tokens).is_empty()
 
 
@@ -110,8 +110,8 @@ func test_a_counter_power_modifier_adds_to_the_card_and_names_its_source() -> vo
 	var state := _buffer_state()
 	var handler := _handler(state)
 	var buffer: Dictionary = state.players[0].get_zone_top_card(2)
-	handler.apply_lasting_modifier(0, buffer, CP, 2000, END_OF_TURN)
-	handler.apply_lasting_modifier(0, buffer, CP, 1000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, buffer, CP, 2000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, buffer, CP, 1000, END_OF_TURN)
 	assert_int(handler.queries.get_effective_zone_cp(0, 2)).is_equal(6000)
 	var entries: Array = handler.queries.get_zone_cp_breakdown(0)[2]
 	assert_int(entries.size()).is_equal(2)
@@ -126,7 +126,7 @@ func test_counter_prevention_stops_a_counter_at_or_below_the_threshold() -> void
 	var monster := Cards.monster(2, 5000, [CardEnums.CardTrait.GODZILLA], "MON")
 	var state := States.make_state({"p0": {"current_monster": monster}})
 	var handler := _handler(state)
-	handler.apply_lasting_modifier(0, monster, PREVENTION, 30000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, monster, PREVENTION, 30000, END_OF_TURN)
 	assert_bool(handler.queries.is_counter_prevented(0, 30000)).is_true()
 	assert_bool(handler.queries.is_counter_prevented(0, 30001)).is_false()
 
@@ -138,8 +138,8 @@ func test_modifiers_end_when_the_end_phase_ends() -> void:
 	var monster := Cards.monster(2, 5000, [CardEnums.CardTrait.GODZILLA], "MON")
 	var state := States.make_state({"p0": {"current_monster": monster, "zone_cards": {2: Cards.battle(2, 3000, "BUFF")}}})
 	var handler := _handler(state)
-	handler.apply_lasting_modifier(0, state.players[0].get_zone_top_card(2), CP, 2000, END_OF_TURN)
-	handler.apply_lasting_modifier(0, monster, PREVENTION, 30000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, state.players[0].get_zone_top_card(2), CP, 2000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, monster, PREVENTION, 30000, END_OF_TURN)
 	handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
 	assert_int(handler.queries.get_effective_zone_cp(0, 2)).is_equal(5000)
 	handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.END)
@@ -151,7 +151,7 @@ func test_modifiers_end_when_the_end_phase_ends() -> void:
 func test_a_modifier_applies_only_in_the_turn_it_was_applied() -> void:
 	var state := _buffer_state()
 	var handler := _handler(state)
-	handler.apply_lasting_modifier(0, state.players[0].get_zone_top_card(2), CP, 2000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, state.players[0].get_zone_top_card(2), CP, 2000, END_OF_TURN)
 	state.current_player_id = 1
 	assert_int(handler.queries.get_effective_zone_cp(0, 2)).is_equal(3000)
 	state.current_player_id = 0
@@ -162,7 +162,7 @@ func test_a_modifier_applies_only_in_the_turn_it_was_applied() -> void:
 func test_a_counter_view_of_a_later_turn_does_not_see_it() -> void:
 	var state := _buffer_state()
 	var handler := _handler(state)
-	handler.apply_lasting_modifier(0, state.players[0].get_zone_top_card(2), CP, 2000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, state.players[0].get_zone_top_card(2), CP, 2000, END_OF_TURN)
 	var own_view: int = handler.queries.in_counter_view(0, func() -> int: return handler.queries.get_effective_zone_cp(0, 2))
 	var later_view: int = handler.queries.in_counter_view(1, func() -> int: return handler.queries.get_effective_zone_cp(0, 2))
 	assert_int(own_view).is_equal(5000)
@@ -174,7 +174,7 @@ func test_a_counter_power_modifier_ends_when_the_card_leaves_the_zones() -> void
 	var state := _buffer_state()
 	var handler := _handler(state)
 	var buffer: Dictionary = state.players[0].get_zone_top_card(2)
-	handler.apply_lasting_modifier(0, buffer, CP, 2000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, buffer, CP, 2000, END_OF_TURN)
 	handler.leave_zone.leave(0, 2, LeaveZone.Destination.HAND)
 	assert_bool(buffer.has(LastingModifier.KEY)).is_false()
 
@@ -182,7 +182,7 @@ func test_a_counter_power_modifier_ends_when_the_card_leaves_the_zones() -> void
 func test_a_counter_power_modifier_follows_the_card_between_zones() -> void:
 	var state := _buffer_state()
 	var handler := _handler(state)
-	handler.apply_lasting_modifier(0, state.players[0].get_zone_top_card(2), CP, 2000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, state.players[0].get_zone_top_card(2), CP, 2000, END_OF_TURN)
 	state.players[0].move_zone_stack(2, 5)
 	assert_int(handler.queries.get_effective_zone_cp(0, 5)).is_equal(5000)
 
@@ -204,8 +204,8 @@ func _modified_state() -> GameState:
 
 func _apply_both(state: GameState) -> void:
 	var handler := _handler(state)
-	handler.apply_lasting_modifier(0, state.players[0].get_zone_top_card(2), CP, 3000, END_OF_TURN)
-	handler.apply_lasting_modifier(0, state.players[0].current_monster, PREVENTION, 30000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, state.players[0].get_zone_top_card(2), CP, 3000, END_OF_TURN)
+	handler.lasting_modifier.apply(0, state.players[0].current_monster, PREVENTION, 30000, END_OF_TURN)
 
 
 func _assert_restored(queries: EffectQueries) -> void:

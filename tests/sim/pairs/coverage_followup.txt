@@ -11,3 +11,4 @@
 @tests/sim/decks/cov_green_gigan.deck|@tests/sim/decks/esd01_starter.deck
 @tests/sim/decks/cov_red_rage_1969.deck|@tests/sim/decks/cov_green_gigan.deck
 @tests/sim/decks/cov_green_gigan.deck|@tests/sim/decks/cov_green_gigan.deck
+@tests/sim/decks/cov_mechagodzilla_1974.deck|@tests/sim/decks/king_ghidorah.deck

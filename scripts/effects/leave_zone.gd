@@ -45,8 +45,7 @@ func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionar
 	# for another area, covered ones included (a 5.19.1 doubling, EBP02-029;
 	# a lasting modifier, EBP03-032).
 	for card: Dictionary in stack:
-		ValueChange.end_on_leaving_the_zones(card)
-		LastingModifier.end_on_leaving_the_zones(card)
+		_end_effects_on_leaving(card)
 	if destination == Destination.DISCARD:
 		CardMover.banish_or_discard(player, stack)
 	else:
@@ -90,7 +89,13 @@ func place_under_strategy(player_id: int, zone_idx: int, strategy_card: Dictiona
 		return []
 	var stack: Array = player.clear_zone(zone_idx)
 	for card: Dictionary in stack:
-		ValueChange.end_on_leaving_the_zones(card)
-		LastingModifier.end_on_leaving_the_zones(card)
+		_end_effects_on_leaving(card)
 	player.place_stack_under_strategy(str(strategy_card.get("id", "")), stack)
 	return stack
+
+
+static func _end_effects_on_leaving(card: Dictionary) -> void:
+	## 10.8.2: the effects of non-continuous abilities on a card leaving the
+	## zones end — a 5.19.1 doubling and a lasting modifier.
+	ValueChange.end_on_leaving_the_zones(card)
+	LastingModifier.end_on_leaving_the_zones(card)

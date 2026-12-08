@@ -73,7 +73,7 @@ static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
 
 	# Register effects for all cards currently on the field.
 	for i in range(2):
-		for card in GameSerializer.field_cards(tm.game_state.players[i]):
+		for card in tm.game_state.players[i].get_cards_in_play():
 			tm.effect_handler.get_effect(card)
 	# The restored PlayerStates replaced the ones EffectHandler.setup watched.
 	tm.effect_handler.mover.watch_players()

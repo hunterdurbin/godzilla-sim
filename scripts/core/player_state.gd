@@ -655,6 +655,22 @@ func has_any_strategy_in_play() -> bool:
 	return false
 
 
+func get_cards_in_play() -> Array[Dictionary]:
+	## Every card of each zone stack (covered ones included), the strategy
+	## cards and the invading monster card — the cards that can carry
+	## per-copy effect state (LastingModifier, ValueChange).
+	var cards: Array[Dictionary] = []
+	for zone_stack in zones:
+		for card: Dictionary in zone_stack:
+			cards.append(card)
+	for strat in strategy_zones:
+		if strat is Dictionary and not strat.is_empty():
+			cards.append(strat)
+	if not current_monster.is_empty():
+		cards.append(current_monster)
+	return cards
+
+
 func has_strategy_in_play_matching(filter: Callable) -> bool:
 	## "if you have a <Base> / a rank 1 strategy card in play": whether a
 	## card in one of the strategy zones matches `filter` (never called with

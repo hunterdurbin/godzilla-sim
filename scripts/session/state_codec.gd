@@ -226,7 +226,7 @@ static func serialize_player_state(ps: PlayerState) -> Dictionary:
 	# 5.19.1 increases): public, and the client's queries read it. Every key
 	# is always sent, so a delta clears one that ended.
 	var per_copy := GameSerializer.per_copy_state_to_dict(ps)
-	for key in GameSerializer.PER_COPY_KEYS:
+	for key: String in GameSerializer.PER_COPY_KEYS:
 		data[key] = per_copy.get(key, {})
 	return data
 

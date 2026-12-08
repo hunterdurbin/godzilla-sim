@@ -113,7 +113,7 @@ func in_effect(card: Dictionary, stat: Stat) -> Array[Dictionary]:
 func end_turn() -> void:
 	## 7.5.6: every "until end of turn" modifier disappears.
 	for player: PlayerState in game_state.players:
-		for card: Dictionary in GameSerializer.field_cards(player):
+		for card: Dictionary in player.get_cards_in_play():
 			card.erase(KEY)
 
 

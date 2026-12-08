@@ -113,28 +113,13 @@ static func serialize_player_state(ps: PlayerState) -> Dictionary:
 const PER_COPY_KEYS: Array[String] = [ValueChange.TURN_CP_INCREASES_KEY, LastingModifier.KEY]
 
 
-static func field_cards(ps: PlayerState) -> Array[Dictionary]:
-	## The player's cards in play that can carry per-copy state: every card
-	## of each zone stack, the strategy cards and the invading monster card.
-	var cards: Array[Dictionary] = []
-	for zone_stack in ps.zones:
-		for card in zone_stack:
-			cards.append(card)
-	for strat in ps.strategy_zones:
-		if strat is Dictionary and not strat.is_empty():
-			cards.append(strat)
-	if not ps.current_monster.is_empty():
-		cards.append(ps.current_monster)
-	return cards
-
-
 static func per_copy_state_to_dict(ps: PlayerState) -> Dictionary:
 	## {key: {instance id: value}} for each PER_COPY_KEYS key some card in
 	## play carries.
 	var out: Dictionary = {}
-	for key in PER_COPY_KEYS:
+	for key: String in PER_COPY_KEYS:
 		var by_id: Dictionary = {}
-		for card in field_cards(ps):
+		for card in ps.get_cards_in_play():
 			if card.has(key):
 				by_id[card.get("id", "")] = (card[key] as Array).duplicate(true)
 		if not by_id.is_empty():
@@ -144,11 +129,11 @@ static func per_copy_state_to_dict(ps: PlayerState) -> Dictionary:
 
 static func per_copy_state_from_dict(ps: PlayerState, data: Dictionary) -> void:
 	## Put per_copy_state_to_dict's values back on the restored cards in play.
-	for key in PER_COPY_KEYS:
+	for key: String in PER_COPY_KEYS:
 		var by_id: Dictionary = data.get(key, {})
 		if by_id.is_empty():
 			continue
-		for card in field_cards(ps):
+		for card in ps.get_cards_in_play():
 			if by_id.has(card.get("id", "")):
 				card[key] = (by_id[card["id"]] as Array).duplicate(true)
 
