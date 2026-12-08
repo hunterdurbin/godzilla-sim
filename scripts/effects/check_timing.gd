@@ -63,6 +63,9 @@ var _next_seq: int = 0
 ## The eid of the ability resolution entry run_effect last closed (-1 =
 ## none): the rule actions after it take its scope (hunterdurbin/godzilla-sim-issue-tracker#123 row 5).
 var _last_resolution_eid: int = -1
+## note_passive_stopped's lines this turn ("cause|card|kind"), one per cause.
+var _stops_logged: Dictionary[String, bool] = {}
+var _stops_turn: int = -1
 
 ## Snapshot state for the effect_stack_changed notification: the entry whose
 ## callback is executing and the rest of the live pool (alias of the live
@@ -118,6 +121,28 @@ func note_passive_applied(player_id: int, card_data: Dictionary, kind: String) -
 		h.events.passive_applied.emit(player_id, CardUtils.base_id(card_data), kind)
 
 
+## A continuous effect of card_data's stopped something: its line
+## (GameLog.continuous_stop, in the cause scope open now — inside the action
+## or ability it stopped; hunterdurbin/godzilla-sim-issue-tracker#123 row 22),
+## then note_passive_applied. `kind` is one of GameEvents.STOP_KINDS. Call
+## it where the engine applies the stop, never from a query. One line per
+## card and kind within one cause: a prompt that leaves out three protected
+## cards names their protector once.
+func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String) -> void:
+	if card_data.is_empty():
+		return
+	if h != null:
+		var cause := h.log_scope.current_cause()
+		var key := "%d|%s|%s" % [cause, card_data.get("id", ""), kind]
+		if _stops_turn != game_state.turn_number:
+			_stops_turn = game_state.turn_number
+			_stops_logged.clear()
+		if cause < 0 or not _stops_logged.has(key):
+			_stops_logged[key] = true
+			h.log_message.emit(GameLog.continuous_stop(player_id, str(card_data.get("id", "")), kind))
+	note_passive_applied(player_id, card_data, kind)
+
+
 ## note_passive_applied for each passive term, {owner, source (base id),
 ## kind}: EffectQueries.get_counter_passive_terms / get_play_passive_terms.
 func note_passive_terms(terms: Array) -> void:
@@ -160,7 +185,7 @@ func run_effect(player_id: int, card: Dictionary, callback: Callable, method: St
 
 
 func _run_ability(player_id: int, card: Dictionary, callback: Callable, method: String,
-		cause: int, from: int) -> void:
+		cause: int, from: int, keywords: Dictionary = {}) -> void:
 	## Resolve one ability: mark it active, open its ability resolution entry
 	## (in `cause`, open_ability_entry), announce it, await it, then restore
 	## the ability that was active before (or clear). Abilities submitted
@@ -169,7 +194,7 @@ func _run_ability(player_id: int, card: Dictionary, callback: Callable, method: 
 	var saved_card: Dictionary = _active_card
 	_active_player_id = player_id
 	_active_card = card
-	var eid := open_ability_entry(player_id, card, method, cause, from)
+	var eid := open_ability_entry(player_id, card, method, cause, from, keywords)
 	note_effect_resolving(player_id, card)
 	await callback.call()
 	close_ability_entry(eid)
@@ -182,17 +207,18 @@ func _run_ability(player_id: int, card: Dictionary, callback: Callable, method: 
 
 
 func open_ability_entry(player_id: int, card: Dictionary, method: String, cause: int = CAUSE_OPEN,
-		from: int = -1) -> int:
+		from: int = -1, keywords: Dictionary = {}) -> int:
 	## An ability of `card` starts resolving: open its ability resolution
 	## entry (GameLog.ability_resolved, GLOSSARY) and its cause scope
 	## (ADR 0007). `cause` is the scope it belongs in — a standby entry's
 	## captured StandbyEntry.cause, or CAUSE_OPEN for an ability resolved on
-	## the spot — and `from` the entry that triggered it. Returns the
+	## the spot — and `from` the entry that triggered it; `keywords` the
+	## condition keywords that gated it (TriggerMatch.keywords). Returns the
 	## entry's eid for close_ability_entry (-1 without a handler).
 	if h == null:
 		return -1
 	var scope := h.log_scope
-	return scope.open_resolution(GameLog.ability_resolved(player_id, str(card.get("id", "")), method),
+	return scope.open_resolution(GameLog.ability_resolved(player_id, str(card.get("id", "")), method, keywords),
 			scope.current_cause() if cause == CAUSE_OPEN else cause, from)
 
 
@@ -432,7 +458,7 @@ func _run_pass() -> void:
 		# "Can only activate once per turn": playing it is the activation.
 		note_ability_activated(entry.player_id, entry.once_per_turn_key)
 		await _run_ability(entry.player_id, entry.card, entry.callback, entry.method,
-				entry.cause, entry.from)
+				entry.cause, entry.from, entry.keywords)
 
 		_stack_active = null
 		_publish_stack()

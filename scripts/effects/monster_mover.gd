@@ -29,9 +29,11 @@ extends EffectModule
 ## …) are such callers: they apply the blocking checks, then use the
 ## operations above.
 ##
-## Every move emits GameEvents.monster_advanced(player, from, to) and its
-## log line (GameLog.monster_moved) — per step for advance and retreat,
-## once for a teleport; `to < from` is a move back. `monster_changed` follows each step, except during an
+## Every move emits GameEvents.monster_advanced(player, from, to) per step
+## for advance and retreat, once for a teleport; `to < from` is a move back.
+## Its log entry (GameLog.monster_moved) is one per move: the cause scope
+## folds the steps (CauseScope.hold_move, hunterdurbin/godzilla-sim-issue-tracker#123
+## row 24) and each operation ends the fold when it returns. `monster_changed` follows each step, except during an
 ## invasion, whose resolver emits it once after movement.
 
 
@@ -53,6 +55,12 @@ func advance(player_id: int, steps: int, from_invasion: bool) -> bool:
 	## card — victory through invasion (5.13.1.1.2), returned as true — and
 	## otherwise stops.
 	## Every step emits GameEvents.monster_advanced.
+	var victory := _advance_steps(player_id, steps, from_invasion)
+	h.log_scope.end_move()
+	return victory
+
+
+func _advance_steps(player_id: int, steps: int, from_invasion: bool) -> bool:
 	var player := game_state.players[player_id]
 	for _step in range(steps):
 		if player.monster_zone >= 8:
@@ -95,6 +103,7 @@ func retreat_to_zone(player_id: int, target_zone: int) -> void:
 		player.set_monster_zone(old_zone - 1)
 		_emit_advanced(player_id, old_zone, player.monster_zone)
 		check_timing.crush_now()
+	h.log_scope.end_move()
 
 
 func teleport(player_id: int, target_zone: int) -> void:
@@ -108,6 +117,7 @@ func teleport(player_id: int, target_zone: int) -> void:
 	var old_zone: int = player.monster_zone
 	player.set_monster_zone(target_zone)
 	_emit_advanced(player_id, old_zone, player.monster_zone)
+	h.log_scope.end_move()
 	check_timing.crush_now(player_id)
 
 
@@ -124,8 +134,8 @@ func counter_retreat(player_id: int) -> bool:
 
 
 func _emit_advanced(player_id: int, from_zone: int, to_zone: int) -> void:
-	## Every move's notification and log line (one per step).
-	h.log_message.emit(GameLog.monster_moved(player_id, from_zone, to_zone))
+	## Every step's notification and log step (folded per move).
+	h.log_scope.hold_move(GameLog.monster_moved(player_id, from_zone, to_zone))
 	if events:
 		events.monster_advanced.emit(player_id, from_zone, to_zone)
 
@@ -145,7 +155,7 @@ func advance_monster_to_zone(player_id: int, target_zone: int) -> void:
 	if queries.is_opponent_monster_move_blocked(player_id):
 		return
 	if queries.is_opponent_advance_blocked(player_id):
-		check_timing.note_passive_applied(player_id, game_state.players[player_id].current_monster,
+		check_timing.note_passive_stopped(player_id, game_state.players[player_id].current_monster,
 				GameEvents.PASSIVE_ADVANCE_BLOCK)
 		return
 	advance_to_zone(player_id, target_zone)

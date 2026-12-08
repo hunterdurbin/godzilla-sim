@@ -446,6 +446,6 @@ func can_move_now(player_id: int, zone_idx: int) -> bool:
 	## EffectHandler.movable_zones ask it; the bots ask the query.
 	if queries.can_zone_card_move(player_id, zone_idx):
 		return true
-	check_timing.note_passive_applied(player_id, game_state.players[player_id].get_zone_top_card(zone_idx),
+	check_timing.note_passive_stopped(player_id, game_state.players[player_id].get_zone_top_card(zone_idx),
 			GameEvents.PASSIVE_CANNOT_MOVE)
 	return false

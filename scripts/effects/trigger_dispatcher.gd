@@ -37,6 +37,7 @@ func _entry(player_id: int, card: Dictionary, found: TriggerMatch, callback: Cal
 	var entry := StandbyEntry.new(player_id, card, callback, still_applies)
 	entry.ability = found.ability
 	entry.method = found.method
+	entry.keywords = found.keywords
 	var key := found.once_per_turn_key
 	if key.is_empty():
 		return entry
@@ -162,7 +163,12 @@ func _collect_crush_and_revenge_entries(player_id: int, card_data: Dictionary, c
 			await effect.on_crush(crush_ctx)
 			@warning_ignore("redundant_await")
 			await effect.on_revenge(revenge_ctx)
-		entries.append(_entry(player_id, card_data, revenges[0], combined_cb))
+		var combined := _entry(player_id, card_data, revenges[0], combined_cb)
+		# One entry plays both: its resolution entry names both
+		# ("Crush · Revenge"), with the keywords of each.
+		combined.method = "on_crush" + GameLog.ABILITY_JOIN + "on_revenge"
+		combined.keywords = crushes[0].keywords.merged(revenges[0].keywords)
+		entries.append(combined)
 		return entries
 	for found_match in crushes:
 		entries.append(_entry(player_id, card_data, found_match, effect.on_crush.bind(found_match.ctx)))
@@ -276,9 +282,10 @@ func apply_rage_reset(player_id: int) -> int:
 	for card in _active_cards(player_id):
 		for found_match in gate.matches(card, ev):
 			candidates.append({"card": card, "effect": get_effect(card), "ctx": found_match.ctx,
-					"once_per_turn_key": found_match.once_per_turn_key})
+					"once_per_turn_key": found_match.once_per_turn_key, "keywords": found_match.keywords})
 	for entry in candidates:
-		var eid := check_timing.open_ability_entry(player_id, entry.card, "on_rage_reset")
+		var eid := check_timing.open_ability_entry(player_id, entry.card, "on_rage_reset",
+				CheckTiming.CAUSE_OPEN, -1, entry.keywords)
 		check_timing.note_effect_resolving(player_id, entry.card)
 		check_timing.note_ability_activated(player_id, entry.once_per_turn_key)
 		var result: int = await entry.effect.on_rage_reset(entry.ctx)

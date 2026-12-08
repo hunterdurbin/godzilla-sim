@@ -372,7 +372,7 @@ func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
 	var protector := _destruction_protector(target, card_data)
 	if protector.is_empty():
 		return true
-	check_timing.note_passive_applied(target.player_id, protector, GameEvents.PASSIVE_DESTROY_PROTECTION)
+	check_timing.note_passive_stopped(target.player_id, protector, GameEvents.PASSIVE_DESTROY_PROTECTION)
 	return false
 
 
@@ -437,7 +437,8 @@ func _destroy_by_effect(target: PlayerState, zone_idx: int) -> Outcome:
 	var d_effect := get_effect(outcome.card)
 	for found_match: TriggerMatch in found:
 		# Resolved on the spot: logged inside the ability destroying it.
-		var eid := check_timing.open_ability_entry(target.player_id, outcome.card, "on_destroy")
+		var eid := check_timing.open_ability_entry(target.player_id, outcome.card, "on_destroy",
+				CheckTiming.CAUSE_OPEN, -1, found_match.keywords)
 		check_timing.note_effect_resolving(target.player_id, outcome.card)
 		check_timing.note_ability_activated(target.player_id, found_match.once_per_turn_key)
 		@warning_ignore("redundant_await")

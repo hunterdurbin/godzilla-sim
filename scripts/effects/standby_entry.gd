@@ -37,7 +37,12 @@ var copy_key: String = ""
 var once_per_turn_key: String = ""
 ## The CardEffect method that resolves ("on_enter", "on_revenge", …): the
 ## ability label of its ability resolution entry (GameLog.ability_resolved).
+## An entry that plays two methods names both, joined by
+## GameLog.ABILITY_JOIN ("on_crush+on_revenge").
 var method: String = ""
+## The condition keywords that gated the ability (TriggerMatch.keywords),
+## shown on its ability resolution entry.
+var keywords: Dictionary = {}
 ## Game log cause scope (ADR 0007), captured by CheckTiming.submit when the
 ## entry enters standby: the eid of the action or resolution open then
 ## (`cause`, -1 = turn level) and of the last entry emitted inside it, the

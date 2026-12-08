@@ -261,11 +261,16 @@ func select_strategy_target(player_id: int, target_player_id: int, valid_indices
 
 
 
-func select_choice(player_id: int, options: Array[String], prompt: String, card_ids: Array[String] = []) -> int:
+func select_choice(player_id: int, options: Array[String], prompt: String, card_ids: Array[String] = [],
+		decline_index: int = -1) -> int:
 	## Present multiple text options to the player and let them choose one.
 	## Returns the chosen index (0-based), or 0 as fallback if no UI connected.
 	## `card_ids` (optional) gives the base card id behind each option so the
 	## UI can show the card's art next to the text.
+	## A "may" is declined (CauseScope.note_declined: the ability resolution
+	## entry reads "declined") when the player picks the No / Skip button, or
+	## `decline_index` — the option a caller with its own labels marks as the
+	## refusal ("Skip (this card will be Destroyed)", EBP04-055).
 	if options.is_empty():
 		return -1
 
@@ -278,8 +283,8 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	choice_card_ids = []
 	choice_source_refs = []
 	# A "may" asked as Yes / No (or Skip) and refused.
-	if index >= 0 and index < options.size() \
-			and options[index] in [tr("STR_EFF_BTN_NO"), tr("STR_EFF_BTN_SKIP")]:
+	if index >= 0 and index < options.size() and (index == decline_index
+			or options[index] in [tr("STR_EFF_BTN_NO"), tr("STR_EFF_BTN_SKIP")]):
 		log_scope.note_declined()
 	return index
 

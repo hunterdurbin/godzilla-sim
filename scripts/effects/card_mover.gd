@@ -1006,7 +1006,7 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 	if card in player.hand:
 		var blocker := queries.opponent_strategy_card_blocker(player_id, card)
 		if not blocker.is_empty():
-			check_timing.note_passive_applied(1 - player_id, blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
+			check_timing.note_passive_stopped(1 - player_id, blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
 			return -1
 		source = EnterZone.Source.HAND
 	elif card in player.discard_pile:
@@ -1306,7 +1306,7 @@ func shuffle_discard_into_deck(player_id: int) -> int:
 	## preventing card is noted (GameEvents.passive_applied discard_return_block).
 	var preventer := queries.discard_return_preventer(player_id)
 	if not preventer.is_empty():
-		check_timing.note_passive_applied(player_id, preventer, GameEvents.PASSIVE_DISCARD_RETURN_BLOCK)
+		check_timing.note_passive_stopped(player_id, preventer, GameEvents.PASSIVE_DISCARD_RETURN_BLOCK)
 		game_state.players[player_id].shuffle_deck()
 		return 0
 	return game_state.players[player_id]._reshuffle_discard().size()

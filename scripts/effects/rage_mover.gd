@@ -77,7 +77,7 @@ func decrease(player_id: int, amount: int, reducer_id: int) -> int:
 	# The cap is the bot hints' too (EBP05-017): one rule for both.
 	var actual: int = mini(amount, queries.get_reducible_rage(player_id, reducer_id))
 	if actual < mini(amount, player.rage):
-		check_timing.note_passive_applied(player_id,
+		check_timing.note_passive_stopped(player_id,
 				queries.get_rage_floor_source(player_id)["card"], GameEvents.PASSIVE_RAGE_FLOOR)
 	if actual <= 0:
 		return 0

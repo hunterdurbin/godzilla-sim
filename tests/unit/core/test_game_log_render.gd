@@ -33,6 +33,7 @@ func test_each_entry_kind_comes_from_the_kind_table() -> void:
 		GameLog.turn_end(2, 1): GameLog.Kind.TURN_PHASE,
 		GameLog.rage_gained(0, 1, 3): GameLog.Kind.RAGE,
 		GameLog.battle_card_crushed("B", 1, 2): GameLog.Kind.RULE_ACTION,
+		GameLog.continuous_stop(1, "P", GameEvents.PASSIVE_DESTROY_PROTECTION): GameLog.Kind.RULE_ACTION,
 		GameLog.turn_start(2, 1): GameLog.Kind.TURN_PHASE,
 		GameLog.phase_start(CardEnums.GamePhase.MAIN): GameLog.Kind.TURN_PHASE,
 		GameLog.seed_announce(7): GameLog.Kind.SYSTEM,
@@ -111,6 +112,21 @@ func test_plain_lines_indent_two_spaces_per_depth_with_banners_and_captions() ->
 	assert_str(lines[7]).is_equal("STR_LOG_EXPORT_FAILED")
 
 
+func test_the_plain_export_shows_the_keyword_on_the_resolution_entry() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#123 rows 19, 25.
+	var played := _stamp(GameLog.played_battle(0, "A", 2), 1)
+	var awakening := _stamp(GameLog.ability_resolved(0, "A", "on_enter", {"awakening": 6}), 2, 1)
+	var dominate := _stamp(GameLog.ability_resolved(0, "B", "on_phase_start", {"dominate": true}), 3)
+	var lines := GameLog.render_plain_lines([played, awakening, dominate], 0)
+	assert_str(lines[1]).is_equal("  ✦ ❰A❱ · Enter · Awakening 6")
+	assert_str(lines[2]).is_equal("✦ ❰B❱ · Phase start · Dominate")
+
+
+func test_a_folded_move_past_zone_8_counts_its_steps() -> void:
+	var line := GameLog.render_plain(GameLog.monster_moved(1, 7, 9, [[7, 8], [8, 9]]), 0)
+	assert_str(line).is_equal("Bob: monster moved from Zone 7 past Zone 8 (2 steps)")
+
+
 func test_plain_lines_of_an_old_log_without_stamps_are_flat() -> void:
 	var lines := GameLog.render_plain_lines([GameLog.played_battle(0, "A", 2),
 			GameLog.effect_destroyed_card(0, "A", 1, 2, "B")], 0)
@@ -160,7 +176,14 @@ func test_every_new_line_renders_in_english_and_japanese() -> void:
 		GameLog.invaded(0, "TOP", false, true), GameLog.battle_card_crushed("B", 1, 2),
 		GameLog.battle_card_overloaded("B", 1, 2), GameLog.burst_discarded(0, "M"),
 		GameLog.counter_power_increased(0, "B", 2, 4000), GameLog.destroy_replaced("B", 1, 2),
+		GameLog.monster_moved(0, 1, 4, [[1, 2], [2, 3], [3, 4]]),
+		GameLog.monster_moved(0, 7, 9, [[7, 8], [8, 9]]),
+		GameLog.ability_resolved(0, "A", "on_enter", {"awakening": 6}),
+		GameLog.ability_resolved(0, "A", "on_enter", {"dominate": true}),
+		GameLog.ability_resolved(0, "A", "on_crush+on_revenge"),
 	]
+	for kind: String in GameEvents.STOP_KINDS:
+		tokens.append(GameLog.continuous_stop(1, "P", kind))
 	var saved := TranslationServer.get_locale()
 	for locale: String in ["en", "ja"]:
 		TranslationServer.set_locale(locale)

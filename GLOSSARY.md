@@ -205,5 +205,5 @@ The player action or ability resolution a log entry belongs to. An automatic abi
 _Avoid_: Parent, source (for the cause), trigger
 
 **Ability resolution entry**:
-The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it.
+The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").
 _Avoid_: Trigger line, effect header

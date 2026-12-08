@@ -757,6 +757,8 @@ STR_LOG_PLAY_CANCELLED_FMT,[b]{PLAYER}[/b] cancelled the play,[b]{PLAYER}[/b]: �
 STR_LOG_RAGE_REDUCED_FMT,[b]{PLAYER}[/b]: {RAGE_ICON} −{AMOUNT} (now x{N}),[b]{PLAYER}[/b]: {RAGE_ICON} −{AMOUNT} (現在 x{N})
 STR_LOG_MONSTER_MOVED_FMT,[b]{PLAYER}[/b]: monster moved from Zone {FROM} to Zone {TO},[b]{PLAYER}[/b]: 怪獣がエリア{FROM}からエリア{TO}へ移動
 STR_LOG_MONSTER_MOVED_PAST_FMT,[b]{PLAYER}[/b]: monster moved past Zone {FROM},[b]{PLAYER}[/b]: 怪獣がエリア{FROM}を越えて移動
+STR_LOG_MONSTER_MOVED_STEPS_FMT,[b]{PLAYER}[/b]: monster moved from Zone {FROM} to Zone {TO} ({N} steps),[b]{PLAYER}[/b]: 怪獣がエリア{FROM}からエリア{TO}へ移動（{N}エリア分）
+STR_LOG_MONSTER_MOVED_PAST_STEPS_FMT,[b]{PLAYER}[/b]: monster moved from Zone {FROM} past Zone 8 ({N} steps),[b]{PLAYER}[/b]: 怪獣がエリア{FROM}からエリア8を越えて移動（{N}エリア分）
 STR_LOG_MONSTER_DECK_PLAYED_FMT,[b]{PLAYER}[/b] played {CARD} from the monster deck,[b]{PLAYER}[/b]: 怪獣デッキから{CARD}を出現
 STR_LOG_ZONE_CARD_MOVED_FMT,[b]{PLAYER}[/b] moved {CARD} from Zone {FROM} to Zone {TO},[b]{PLAYER}[/b]: {CARD}をエリア{FROM}からエリア{TO}へ移動
 STR_LOG_ZONE_CARD_MOVED_UNDER_FMT,[b]{PLAYER}[/b] moved {CARD} from Zone {FROM} under the card in Zone {TO},[b]{PLAYER}[/b]: {CARD}をエリア{FROM}からエリア{TO}のカードの下へ移動
@@ -790,6 +792,16 @@ STR_LOG_ABILITY_PHASE_END,Phase end,フェイズ終了時
 STR_LOG_ABILITY_LEAVE_PLAY,Leave play,場を離れた時
 STR_LOG_ABILITY_DISCARDED,Discarded,捨てられた時
 STR_LOG_ABILITY_GENERIC,Ability,能力
+STR_LOG_LABEL_SEPARATOR," · "," · "
+STR_LOG_KEYWORD_AWAKENING_FMT,Awakening {N},覚醒{N}
+STR_LOG_KEYWORD_DOMINATE,Dominate,圧倒
+STR_LOG_STOP_DESTROY_FMT,{CARD} prevented the destroy,{CARD}が破壊を防いだ
+STR_LOG_STOP_RAGE_FLOOR_FMT,{CARD} kept Rage from going lower,{CARD}が<怒り>の減少を止めた
+STR_LOG_STOP_ADVANCE_FMT,{CARD} prevented the advance,{CARD}が前進を防いだ
+STR_LOG_STOP_MOVE_FMT,{CARD} could not be moved,{CARD}は移動できない
+STR_LOG_STOP_STRATEGY_FMT,{CARD} prevented playing a strategy card,{CARD}が戦略カードの出現を防いだ
+STR_LOG_STOP_DISCARD_RETURN_FMT,{CARD} kept the discard pile out of the deck,{CARD}が捨て札を山札に戻させなかった
+STR_LOG_STOP_GENERIC_FMT,{CARD} prevented it,{CARD}が防いだ
 STR_LOG_START_PHASE_DRAW_FMT,Start Phase: Drawing {N} card(s),スタートフェイズ: {N}枚ドロー
 STR_LOG_PLAYER_PASS_FMT,[b]{PLAYER}[/b]: Pass,[b]{PLAYER}[/b]: パス
 STR_LOG_PLAYED_BATTLE_FMT,[b]{PLAYER}[/b]: Played {CARD} to Zone {ZONE},[b]{PLAYER}[/b]: {CARD} をエリア{ZONE}に出現

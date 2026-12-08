@@ -31,6 +31,9 @@ const AUTOMATIC_KEYS := {
 	"awakening": "master_id",
 	"once_per_turn": "master_id",
 }
+## The condition keywords among AUTOMATIC_KEYS (TriggerGate step 2), in the
+## order the ability resolution entry shows them (TriggerMatch.keywords).
+const CONDITION_KEYWORDS: Array[String] = ["awakening", "dominate"]
 
 ## The keys whose value is one of a closed set; TriggerGate.validate rejects
 ## any other value, so a typo fails when the script is cached instead of never
