@@ -161,7 +161,8 @@ func test_an_end_phase_ability_at_the_7_5_5_check_timing_still_sees_it() -> void
 	var deck: Array = []
 	for i in range(12):
 		deck.append(Cards.battle(1, 5000, "DECK-%d" % i))
-	var buffed := Cards.battle(1, 0, "BUFF")  # 0 + 1000: the counter fails
+	# 0 + 1000 counter power: the counter fails, so no rank-up ends the game.
+	var buffed := Cards.battle(1, 0, "BUFF")
 	var recorder := Cards.battle(1, 0, "EOT")
 	recorder["effect_script"] = "test://end_of_turn_cp_recorder"
 	var state := States.make_state({"turn_number": 0,
