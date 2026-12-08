@@ -109,9 +109,11 @@ class Frame:
 	var declined: bool = false
 	## Instance ids of the cards note_public recorded in this scope.
 	var public_ids: Dictionary[String, bool] = {}
-	## An announced action entry: its places are stamped when it is emitted
-	## (its card moves between the announcement and the first child).
-	var stamp_on_flush: bool = false
+	## An announced action entry (announce_action) that still stands for the
+	## action's own line: cleared once that line is emitted or skipped. Its
+	## places are stamped when it is emitted (its card moves between the
+	## announcement and the first child).
+	var announced: bool = false
 
 	func _init(p_eid: int) -> void:
 		eid = p_eid
@@ -225,7 +227,7 @@ func _flush() -> void:
 			continue
 		frame.flushed = true
 		_last_eid = frame.eid
-		if frame.stamp_on_flush and stamp_places.is_valid():
+		if frame.announced and stamp_places.is_valid():
 			stamp_places.call(frame.resolution_entry)
 		if emit_entry.is_valid():
 			emit_entry.call(frame.resolution_entry)
@@ -294,7 +296,7 @@ func announce_action(token: Dictionary) -> void:
 	_action_frame = Frame.new(eid)
 	_action_frame.resolution_entry = token
 	_action_frame.flushed = false
-	_action_frame.stamp_on_flush = true
+	_action_frame.announced = true
 	_frames.append(_action_frame)
 
 
@@ -305,9 +307,9 @@ func action_line_due() -> bool:
 	## from here on: an ability the action triggers now (a played card's
 	## <Enter>) has the action as its cause and no other entry as its
 	## trigger (trigger_entry), as when its line had just been emitted.
-	if _action_frame == null or not _action_frame.stamp_on_flush or not _action_frame.flushed:
+	if _action_frame == null or not _action_frame.announced or not _action_frame.flushed:
 		return true
-	_action_frame.stamp_on_flush = false
+	_action_frame.announced = false
 	_last_eid = _action_frame.eid
 	return false
 
@@ -330,7 +332,7 @@ func _claims_announced_action(token: Dictionary, type: String) -> bool:
 	## The action's own line arrives while its announced entry is still
 	## pending: it becomes that entry, with the reserved eid. Returns whether
 	## it did.
-	if _action_frame == null or _action_frame.flushed or not _action_frame.stamp_on_flush \
+	if _action_frame == null or _action_frame.flushed or not _action_frame.announced \
 			or not ACTION_OPENERS.has(type) or bool(token.get(GameLog.KEY_BY_EFFECT, false)):
 		return false
 	_emit_held_move()
@@ -339,7 +341,7 @@ func _claims_announced_action(token: Dictionary, type: String) -> bool:
 	token[KEY_EID] = _action_frame.eid
 	_last_eid = _action_frame.eid
 	_action_frame.flushed = true
-	_action_frame.stamp_on_flush = false
+	_action_frame.announced = false
 	_action_frame.resolution_entry = {}
 	return true
 

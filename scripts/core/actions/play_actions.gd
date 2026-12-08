@@ -84,7 +84,7 @@ func play_monster(hand_index: int, state: GameState) -> void:
 	if rank_mismatch and effect_handler and registry.has_trigger(card, "apply_play_cost"):
 		# The play's entry comes first, its alternate cost under it (row 27):
 		# a paid cost makes it a normal play.
-		effect_handler.log_scope.announce_action(enter_zone.monster_play_token(player, card, false))
+		effect_handler.log_scope.announce_action(GameLog.played_monster(player.player_id, card.get("id", ""), player.rage))
 		var cost_ok: bool = await mover.apply_play_cost(player.player_id, card, -1)
 		if not cost_ok:
 			# Cost declined — restore card to hand

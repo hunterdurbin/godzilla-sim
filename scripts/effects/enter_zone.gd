@@ -271,23 +271,11 @@ func _log_monster_play(player: PlayerState, card: Dictionary) -> void:
 	if not h.log_scope.action_line_due():
 		return
 	if player.burst_monster == card:
-		h.log_message.emit(GameLog.burst_played(player.player_id, card.get("id", ""), _burst_rank(card), player.rage))
+		var burst_effect := get_effect(card)
+		var burst_rank: int = burst_effect.get_burst_rank() if burst_effect else -1
+		h.log_message.emit(GameLog.burst_played(player.player_id, card.get("id", ""), burst_rank, player.rage))
 	else:
 		h.log_message.emit(GameLog.played_monster(player.player_id, card.get("id", ""), player.rage))
-
-
-func monster_play_token(player: PlayerState, card: Dictionary, burst: bool) -> Dictionary:
-	## The Play Monster action's log token for `card` (`burst`: names its
-	## Burst rank), with the Rage before the action's +1: what an announced
-	## entry (CauseScope.announce_action) says.
-	if burst:
-		return GameLog.burst_played(player.player_id, card.get("id", ""), _burst_rank(card), player.rage)
-	return GameLog.played_monster(player.player_id, card.get("id", ""), player.rage)
-
-
-func _burst_rank(card: Dictionary) -> int:
-	var burst_effect := get_effect(card)
-	return burst_effect.get_burst_rank() if burst_effect else -1
 
 
 func play_strategy(player_id: int, card: Dictionary, source: Source, by_effect: bool = true,

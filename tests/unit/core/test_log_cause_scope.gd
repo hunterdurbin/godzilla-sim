@@ -187,13 +187,13 @@ class EffectCustomSkip:
 
 
 ## "To play this card, you may place the top card of your monster deck under
-## your monster." (EBP04-012's cost primitive); "<Enter> Draw 1."
+## your monster." (the primitive EBP04-012's alternate cost uses); "<Enter> Draw 1."
 class EffectCost:
 	extends CardEffect
 
 	func apply_play_cost(ctx: EffectContext, _zone_index: int) -> bool:
 		var choice: int = await ctx.effect_handler.select_choice(ctx.owner.player_id,
-				["Pay", "Cancel"] as Array[String], "Discard 1?")
+				["Pay", "Cancel"] as Array[String], "Pay the cost?")
 		if choice != 0:
 			return false
 		ctx.effect_handler.place_cards_under_monster(ctx.owner.player_id,
@@ -614,6 +614,9 @@ func test_a_paid_cost_nests_under_its_play() -> void:
 	var played := _one(tokens, "played_battle", "PAYER")
 	assert_int(tokens.find(played)).is_equal(0)
 	assert_bool(bool(played.get("has_enter", false))).is_true()
+	assert_int(tokens.size()).is_greater(1)
+	if tokens.size() < 2:
+		return
 	var cost: Dictionary = tokens[1]
 	assert_str(str(cost.get("type", ""))).is_equal("effect_placed_under_monster")
 	assert_int(_cause(cost)).is_equal(_eid(played))
@@ -657,6 +660,9 @@ func test_a_monster_play_with_a_paid_alternate_cost_logs_the_play_first() -> voi
 	assert_int(tokens.find(played)).is_equal(0)
 	assert_dict(((played[LogPlace.KEY_PLACES] as Dictionary)["card_id"] as Dictionary)[LogPlace.KEY_DEST]) \
 			.is_equal(LogPlace.location(0, LogPlace.AREA_MONSTER))
+	assert_int(tokens.size()).is_greater(1)
+	if tokens.size() < 2:
+		return
 	assert_int(_cause(tokens[1])).is_equal(_eid(played))
 	_assert_ids_in_order(tokens)
 

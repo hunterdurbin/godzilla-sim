@@ -70,10 +70,9 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	out.replaced = _applies_destroy_replacement(target, top_card)
 	if out.replaced:
 		check_timing.note_passive_applied(target.player_id, top_card, GameEvents.PASSIVE_DESTROY_REPLACEMENT)
-		_replace_destroy(target, zone_idx, top_card, top_card, cause)
+		_replace_destroy(target, zone_idx, top_card, cause)
 	else:
 		leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DISCARD)
-	if not out.replaced:
 		target.cards_destroyed_this_turn.append(top_card)
 		if cause == Cause.CRUSH:
 			h.log_message.emit(GameLog.battle_card_crushed(top_card.get("id", ""), target.player_id, zone_idx))
@@ -111,20 +110,20 @@ const _WOULD_BE_BY: Dictionary[Cause, String] = {
 }
 
 
-func _replace_destroy(target: PlayerState, zone_idx: int, top_card: Dictionary, replacer: Dictionary,
-		cause: Cause) -> void:
-	## A replacement effect of `replacer` applies to the destroy of
-	## `top_card` (10.2.1.3): the card goes to the deck bottom instead
+func _replace_destroy(target: PlayerState, zone_idx: int, top_card: Dictionary, cause: Cause) -> void:
+	## `top_card`'s own replacement effect applies to its destroy (10.2.1.3;
+	## the only <Destroy> replacement the engine runs, _applies_destroy_replacement,
+	## is the top card's on_would_be_destroyed): the card goes to the deck bottom instead
 	## (LeaveZone; the cards under it to the discard pile). Logged as two
 	## levels (hunterdurbin/godzilla-sim-issue-tracker#123 row 28): the
 	## "would be …" entry, and under it the lines of the move and the
-	## replacement entry naming `replacer`; abilities the move triggers
+	## replacement entry naming the replacing card (here the card itself); abilities the move triggers
 	## (leave-play) are under it too.
 	h.log_message.emit(GameLog.would_be_destroyed(top_card.get("id", ""), target.player_id, zone_idx,
 			_WOULD_BE_BY[cause]))
 	var scope_eid := h.log_scope.push_last_entry()
 	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM)
-	h.log_message.emit(GameLog.destroy_replacement(replacer.get("id", ""), top_card.get("id", ""),
+	h.log_message.emit(GameLog.destroy_replacement(top_card.get("id", ""), top_card.get("id", ""),
 			target.player_id, zone_idx))
 	h.log_scope.pop(scope_eid)
 

@@ -395,6 +395,9 @@ func test_a_replaced_destroy_says_so_and_is_not_a_destroy() -> void:
 	assert_str(str(replaced[0]["replacer_id"])).is_equal("R")
 	var raw := _tokens.filter(func(t: Dictionary) -> bool:
 			return str(t.get("type", "")) in ["would_be_destroyed", "destroy_replacement"])
+	assert_int(raw.size()).is_equal(2)
+	if raw.size() != 2:
+		return
 	assert_int(int(raw[1].get("cause", -1))).is_equal(int(raw[0].get("eid", -2)))
 	assert_int(_of("effect_destroyed_card").size()).is_equal(0)
 
