@@ -20,6 +20,10 @@ func _json_round_trip(token: Dictionary) -> Dictionary:
 	return JSON.parse_string(JSON.stringify(token))
 
 
+func _label(base_id: String) -> String:
+	return "❰%s❱" % GameLog.card_label(base_id)
+
+
 func test_an_older_invade1_blocked_line_without_its_card_still_renders() -> void:
 	assert_str(GameLog.render({"type": "invade1_blocked"})).is_equal(_tr("STR_AH_INVADE1_BLOCKED"))
 
@@ -51,10 +55,6 @@ func test_counter_prevented_names_the_preventing_card() -> void:
 	var token := GameLog.counter_prevented(1, "EBP04-031_T_0")
 	assert_str(GameLog.render_plain(token)).is_equal(
 			"Counter PREVENTED by %s — %s cannot be countered" % [_label("EBP04-031"), GameLog.player_name(1)])
-
-
-func _label(base_id: String) -> String:
-	return "❰%s❱" % GameLog.card_label(base_id)
 
 
 func test_an_older_replays_crawling_calamity_lines_still_render() -> void:
@@ -159,6 +159,12 @@ func test_engine_names_the_printed_counter_preventer() -> void:
 	# EBP04-031: the opponent's zones hold 1 or fewer battle cards.
 	var r: Dictionary = await _counter_tokens(Real.instance("EBP04-031"))
 	assert_array(LogTokens.entries(r["tokens"])).contains([GameLog.counter_prevented(0, "EBP04-031_T_0")])
+	# The preventer did not move: its chip outlines it where it is (LogPlaces).
+	var line: Dictionary = (r["tokens"] as Array).filter(func(t: Dictionary) -> bool:
+		return t.get("type") == "counter_prevented")[0]
+	var place: Dictionary = line.get(LogPlace.KEY_PLACES, {}).get("card_id", {})
+	assert_bool(place.has(LogPlace.KEY_AT)).is_true()
+	assert_bool(place.has(LogPlace.KEY_ORIGIN)).is_false()
 
 
 func test_engine_names_the_lasting_modifier_that_prevents_the_counter() -> void:

@@ -110,6 +110,12 @@ func in_effect(card: Dictionary, stat: Stat) -> Array[Dictionary]:
 	return out
 
 
+static func source_card(entry: Dictionary) -> Dictionary:
+	## The card whose ability applied the modifier `entry` (one of
+	## in_effect's), as {id, name}: what a breakdown or a log line names.
+	return {"id": entry["source_id"], "name": entry["source_name"]}
+
+
 func end_turn() -> void:
 	## 7.5.6: every "until end of turn" modifier disappears. TurnManager
 	## calls it after the end phase's 7.5.5 check timing.

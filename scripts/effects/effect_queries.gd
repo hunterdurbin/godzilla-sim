@@ -482,7 +482,7 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 			continue
 		for mod: Dictionary in lasting_modifier.in_effect(zone_card, LastingModifier.Stat.COUNTER_POWER):
 			ModifierBreakdown.append(breakdown[i], "cp", int(mod["amount"]),
-					{"id": mod["source_id"], "name": mod["source_name"]}, i,
+					LastingModifier.source_card(mod), i,
 					int(mod["owner"]), str(mod["src_loc"]))
 
 	# Rule 5.19.1 double, projected: a counter view before that counter phase
@@ -1115,7 +1115,7 @@ func counter_preventer(player_id: int, total_cp: int) -> Dictionary:
 	var player := game_state.players[player_id]
 	for mod: Dictionary in lasting_modifier.in_effect(player.current_monster, LastingModifier.Stat.COUNTER_PREVENTION):
 		if total_cp <= int(mod["amount"]):
-			return {"id": mod["source_id"], "name": mod["source_name"]}
+			return LastingModifier.source_card(mod)
 	var effect := get_effect(player.current_monster)
 	if effect and effect.prevents_counter(_build_context(player_id, player.current_monster), total_cp):
 		return player.current_monster

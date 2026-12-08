@@ -818,21 +818,19 @@ func test_the_opponents_invasion_block_is_logged_inside_the_pass() -> void:
 	assert_int(_cause(stop)).is_equal(_eid(_one(tokens, "player_pass", "")))
 
 
+func _stops(m: Dictionary) -> Array:
+	return (m["tokens"] as Array).filter(func(t: Dictionary) -> bool: return t.get("type") == "continuous_stop")
+
+
 func test_an_invasion_block_that_stops_nothing_is_not_logged() -> void:
 	# No card in hand could pay the invasion cost, and a player who already
 	# invaded has nothing left to stop.
 	var no_card: Dictionary = await _pass_main_phase({"current_monster": _no_invade_monster(),
 		"hand": [Cards.strategy(1, "NOICON")]}, {})
-	assert_array((no_card["tokens"] as Array).filter(func(t: Dictionary) -> bool:
-		return t.get("type") == "continuous_stop")).is_empty()
+	assert_array(_stops(no_card)).is_empty()
 	var invaded: Dictionary = await _pass_main_phase({"current_monster": _no_invade_monster(),
 		"hand": [Cards.battle(1, 5000, "INV")], "has_invaded_this_turn": true}, {})
-	assert_array((invaded["tokens"] as Array).filter(func(t: Dictionary) -> bool:
-		return t.get("type") == "continuous_stop")).is_empty()
-
-
-func _stops(m: Dictionary) -> Array:
-	return (m["tokens"] as Array).filter(func(t: Dictionary) -> bool: return t.get("type") == "continuous_stop")
+	assert_array(_stops(invaded)).is_empty()
 
 
 func test_the_strategy_lock_is_logged_inside_the_pass() -> void:

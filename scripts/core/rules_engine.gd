@@ -188,7 +188,11 @@ func strategy_lock_blocker(player: PlayerState) -> Dictionary:
 	## when nothing locks or no card would be offered anyway. TurnManager
 	## logs it when the main phase passes, like invasion_blocker.
 	var blocker := queries.opponent_strategy_plays_blocker(player.player_id)
-	if blocker.is_empty() or _activatable_strategy_cards(player, true, false).is_empty():
+	if blocker.is_empty():
+		return {}
+	var honour_card_locks := true
+	var honour_play_lock := false  # what would be offered but for this lock
+	if _activatable_strategy_cards(player, honour_card_locks, honour_play_lock).is_empty():
 		return {}
 	return blocker
 
