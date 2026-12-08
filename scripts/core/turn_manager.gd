@@ -283,13 +283,15 @@ func _prompt_player_actions() -> void:
 
 
 func _note_invasion_block() -> void:
-	## The main phase passes: a card whose block kept the acting player from
-	## the Invade action they could otherwise take stopped that invasion —
-	## noted and logged inside the pass (RulesEngine.invasion_blocker,
-	## CheckTiming.note_passive_stopped invasion_block;
-	## hunterdurbin/godzilla-sim-issue-tracker#123 row 22,
-	## hunterdurbin/godzilla-sim-issue-tracker#130). Asked once, at the pass:
-	## the action prompts before it only offer what is legal.
+	## The main phase passes: a card whose block keeps the acting player from
+	## the Invade action stopped that invasion — noted and logged inside the
+	## pass (RulesEngine.invasion_blocker, CheckTiming.note_passive_stopped
+	## invasion_block; hunterdurbin/godzilla-sim-issue-tracker#123 row 22,
+	## hunterdurbin/godzilla-sim-issue-tracker#130). At every pass while the
+	## block is active and the player has not invaded, whatever the hand
+	## holds: a line that depended on the hand would reveal it
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26). Asked once, at
+	## the pass: the action prompts before it only offer what is legal.
 	var blocker := rules_engine.invasion_blocker(game_state.get_current_player(),
 			game_state.get_opponent_of_current())
 	if not blocker.is_empty():
@@ -299,12 +301,13 @@ func _note_invasion_block() -> void:
 
 func _note_strategy_lock_block() -> void:
 	## The main phase passes: an opponent's card that locks every strategy
-	## play (EBP02-070) stopped the strategy card the acting player could
-	## otherwise have played — noted and logged inside the pass like
-	## _note_invasion_block (RulesEngine.strategy_lock_blocker,
-	## CheckTiming.note_passive_stopped strategy_lock;
-	## hunterdurbin/godzilla-sim-issue-tracker#123 row 22,
-	## hunterdurbin/godzilla-sim-issue-tracker#132).
+	## play (EBP02-070) stopped the acting player's Activate action — noted
+	## and logged inside the pass like _note_invasion_block
+	## (RulesEngine.strategy_lock_blocker, CheckTiming.note_passive_stopped
+	## strategy_lock; hunterdurbin/godzilla-sim-issue-tracker#123 row 22,
+	## hunterdurbin/godzilla-sim-issue-tracker#132). At every pass while the
+	## lock is active and a strategy zone is empty, whatever the hand holds
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
 	var player := game_state.get_current_player()
 	var blocker := rules_engine.strategy_lock_blocker(player)
 	if not blocker.is_empty():

@@ -168,10 +168,13 @@ A yes/no block names its card through the query beside it that returns the
 card (`monster_advance_blocker`, `opponent_monster_move_blocker`,
 `own_invasion_blocker` / `invasion_blocker`, `rage_reduction_preventer`;
 hunterdurbin/godzilla-sim-issue-tracker#130); the `is_*` form stays for the
-board and the bots. An Invade the prompt kept out is noted where the main
-phase passes (`TurnManager`, `RulesEngine.invasion_blocker`), and so is a
-strategy card a lock on every strategy play kept out (EBP02-070,
-`opponent_strategy_plays_blocker`, `RulesEngine.strategy_lock_blocker`).
+board and the bots. An Invade block is noted where the main phase passes
+(`TurnManager`, `RulesEngine.invasion_blocker`), and so is a lock on every
+strategy play (EBP02-070, `opponent_strategy_plays_blocker`,
+`RulesEngine.strategy_lock_blocker`): at every pass while the block is active,
+whatever the hand holds, since a line that depended on the hidden hand would
+reveal it; only public state gates them (not yet invaded; an empty strategy
+zone) (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
 The blocks that log their own line name their card the same way
 (hunterdurbin/godzilla-sim-issue-tracker#132): `counter_prevented`
 (`counter_preventer`: a lasting modifier's source, else a printed
