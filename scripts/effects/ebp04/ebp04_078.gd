@@ -33,6 +33,6 @@ func on_enter(ctx: EffectContext) -> void:
 		_: return
 
 	# teleport_monster respects EBP04-076 (Godzilla's Dormancy) via the
-	# prevents_opponent_monster_move filter. MonsterMover logs the move; a
-	# blocked move logs nothing, so the resolution entry reads "no effect".
+	# prevents_opponent_monster_move filter. MonsterMover logs the move, or
+	# the stop line naming the blocking card.
 	ctx.effect_handler.teleport_monster(ctx.opponent.player_id, target_zone)

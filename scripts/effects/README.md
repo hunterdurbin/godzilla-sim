@@ -155,6 +155,12 @@ sites). When the passive stops something — a protection, prevention or block
 instead, which also logs a rule-action line naming the card
 (`GameLog.continuous_stop`) inside the cause scope open there, so it sits in the
 ability or action it stopped (hunterdurbin/godzilla-sim-issue-tracker#123 row 22).
+A yes/no block names its card through the query beside it that returns the
+card (`monster_advance_blocker`, `opponent_monster_move_blocker`,
+`own_invasion_blocker` / `invasion_blocker`, `rage_reduction_preventer`;
+hunterdurbin/godzilla-sim-issue-tracker#130); the `is_*` form stays for the
+board and the bots. An Invade the prompt kept out is noted where the main
+phase passes (`TurnManager`, `RulesEngine.invasion_blocker`).
 Queries never note. A new passive hook gets a note at the engine
 site that enforces it, or a changed card using only that hook reads
 UNEXERCISED in every sim diff.

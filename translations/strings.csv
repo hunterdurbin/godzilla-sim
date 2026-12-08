@@ -801,6 +801,9 @@ STR_LOG_STOP_ADVANCE_FMT,{CARD} prevented the advance,{CARD}が前進を防い�
 STR_LOG_STOP_MOVE_FMT,{CARD} could not be moved,{CARD}は移動できない
 STR_LOG_STOP_STRATEGY_FMT,{CARD} prevented playing a strategy card,{CARD}が戦略カードの出現を防いだ
 STR_LOG_STOP_DISCARD_RETURN_FMT,{CARD} kept the discard pile out of the deck,{CARD}が捨て札を山札に戻させなかった
+STR_LOG_STOP_MONSTER_MOVE_FMT,{CARD} prevented moving the monster,{CARD}が怪獣の移動を防いだ
+STR_LOG_STOP_INVASION_FMT,{CARD} prevented the invasion,{CARD}が進攻を防いだ
+STR_LOG_STOP_RAGE_REDUCTION_FMT,{CARD} prevented the Rage reduction,{CARD}が<怒り>の減少を防いだ
 STR_LOG_STOP_GENERIC_FMT,{CARD} prevented it,{CARD}が防いだ
 STR_LOG_START_PHASE_DRAW_FMT,Start Phase: Drawing {N} card(s),スタートフェイズ: {N}枚ドロー
 STR_LOG_PLAYER_PASS_FMT,[b]{PLAYER}[/b]: Pass,[b]{PLAYER}[/b]: パス

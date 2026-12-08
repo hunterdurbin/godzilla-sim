@@ -840,9 +840,18 @@ func test_ebp04_078_logs_blocked_move_under_ebp04_076() -> void:
 	s["effect_handler"].dispatcher.trigger_enter(0, card)
 	await s["effect_handler"].check_timing.resolve()
 	assert_int(state.players[1].monster_zone).is_equal(3)
-	# Nothing moved: its ability resolution entry reads "no effect".
-	var entry: Dictionary = tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "ability_resolved")[0]
-	assert_str(str(entry.get(CauseScope.KEY_RESULT, ""))).is_equal(CauseScope.RESULT_NO_EFFECT)
+	# Nothing moved: the stop line names Dormancy inside the ability
+	# resolution entry (hunterdurbin/godzilla-sim-issue-tracker#130).
+	var entries := tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "ability_resolved")
+	var stops := tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "continuous_stop")
+	assert_int(entries.size()).is_equal(1)
+	assert_int(stops.size()).is_equal(1)
+	if entries.size() != 1 or stops.size() != 1:
+		return
+	assert_bool((entries[0] as Dictionary).has(CauseScope.KEY_RESULT)).is_false()
+	assert_str(str(stops[0]["card_id"])).is_equal(str(state.players[1].strategy_zones[0]["id"]))
+	assert_str(str(stops[0]["kind"])).is_equal(GameEvents.PASSIVE_MONSTER_MOVE_BLOCK)
+	assert_int(int(stops[0]["cause"])).is_equal(int(entries[0]["eid"]))
 	assert_int(tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "monster_moved").size()).is_equal(0)
 
 
