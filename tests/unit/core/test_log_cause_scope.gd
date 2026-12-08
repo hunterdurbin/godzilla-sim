@@ -21,6 +21,13 @@ const PATH_E2 := "test://log_scope_e2"
 const PATH_F := "test://log_scope_f"
 const PATH_CRUSHER := "test://log_scope_crusher"
 const PATH_DISCARD := "test://log_scope_discard"
+const PATH_ADVANCER := "test://log_scope_advancer"
+const PATH_ADVANCE_WATCH := "test://log_scope_advance_watch"
+const PATH_CRUSH_REVENGE := "test://log_scope_crush_revenge"
+const PATH_KEYWORD := "test://log_scope_keyword"
+const PATH_PROTECTED := "test://log_scope_protected"
+const PATH_DESTROYER := "test://log_scope_destroyer"
+const PATH_CUSTOM_SKIP := "test://log_scope_custom_skip"
 
 
 # --- Synthetic effects -------------------------------------------------------
@@ -115,6 +122,68 @@ class EffectDiscard:
 		ctx.effect_handler.gain_rage(ctx.owner.player_id, 1, ctx.card_data["id"])
 
 
+## "<Enter> Advance your monster to zone 4."
+class EffectAdvancer:
+	extends CardEffect
+
+	func on_enter(ctx: EffectContext) -> void:
+		ctx.effect_handler.advance_monster_to_zone(ctx.owner.player_id, 4)
+
+
+## (strategy) "When your monster advances, draw 1."
+class EffectAdvanceWatch:
+	extends CardEffect
+
+	func on_monster_advance(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
+		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
+
+
+## "When this card is crushed, draw 1." / "<Revenge> Your Rage +1."
+class EffectCrushRevenge:
+	extends CardEffect
+
+	func on_crush(ctx: EffectContext) -> void:
+		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
+
+	func on_revenge(ctx: EffectContext) -> void:
+		ctx.effect_handler.gain_rage(ctx.owner.player_id, 1, ctx.card_data["id"])
+
+
+## "<Enter> Draw 1." — declared with a condition keyword by each test.
+class EffectKeyword:
+	extends CardEffect
+
+	func on_enter(ctx: EffectContext) -> void:
+		ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
+
+
+## "This card cannot be <Destroy> by effects."
+class EffectProtected:
+	extends CardEffect
+
+	func can_be_destroyed(_ctx: EffectContext) -> bool:
+		return false
+
+
+## "<Enter> <Destroy> the battle card in your opponent's zone 3."
+class EffectDestroyer:
+	extends CardEffect
+
+	func on_enter(ctx: EffectContext) -> void:
+		await ctx.effect_handler.destroy_zones(ctx.opponent, [2] as Array[int])
+
+
+## "<Enter> You may draw 1." asked with its own labels; option 1 declines.
+class EffectCustomSkip:
+	extends CardEffect
+
+	func on_enter(ctx: EffectContext) -> void:
+		var choice: int = await ctx.effect_handler.select_choice(ctx.owner.player_id,
+				["Draw 1", "Keep my hand"] as Array[String], "Draw 1?", [], 1)
+		if choice == 0:
+			ctx.effect_handler.draw_cards(ctx.owner.player_id, 1)
+
+
 # --- Helpers -----------------------------------------------------------------
 
 ## Every TurnManager a test builds, torn down after it (CLAUDE.md: every
@@ -153,7 +222,8 @@ func _match(state: GameState, input: ScriptedPlayerInput, effects: Dictionary) -
 	var tm := _turn_manager(state, input)
 	for path: String in effects:
 		var entry: Array = effects[path]
-		tm.effect_handler.registry.register_for_test(path, entry[0], entry[1])
+		tm.effect_handler.registry.register_for_test(path, entry[0], entry[1],
+				entry[2] if entry.size() > 2 else {})
 	var tokens: Array[Dictionary] = []
 	tm.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
 	tm.effect_handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
@@ -438,3 +508,123 @@ func test_an_ability_a_cost_triggers_belongs_to_the_action() -> void:
 	var watcher := _resolution(tokens, "COST", "on_discard_from_hand")
 	assert_int(_cause(watcher)).is_equal(_eid(gained))
 	_assert_ids_in_order(tokens)
+
+
+# --- Folded monster moves (hunterdurbin/godzilla-sim-issue-tracker#123 row 24) ---
+
+func test_abilities_a_folded_move_triggers_point_at_its_one_entry() -> void:
+	# A 3-step advance is one entry; the watcher triggers on every step, and
+	# each copy resolves inside the Enter with its caption on that entry.
+	var advancer := _card("ADV", PATH_ADVANCER)
+	var watcher := _card("WATCH", PATH_ADVANCE_WATCH, true)
+	var state := States.make_state({"p0": {"hand": [advancer], "strategy_zones": [watcher],
+		"main_deck": _deck(5)}})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_ADVANCER: [EffectAdvancer.new(), ["on_enter"]],
+		PATH_ADVANCE_WATCH: [EffectAdvanceWatch.new(), ["on_monster_advance"]],
+	})
+	var tokens: Array[Dictionary] = m["tokens"]
+	await (m["tm"] as TurnManager).execute_action(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 6})
+	var enter := _resolution(tokens, "ADV", "on_enter")
+	var moved := _one(tokens, "monster_moved")
+	assert_int((moved["steps"] as Array).size()).is_equal(3)
+	assert_int(_cause(moved)).is_equal(_eid(enter))
+	var watches := tokens.filter(func(t: Dictionary) -> bool:
+		return t.get("type") == "ability_resolved" and t.get("card_id") == "WATCH")
+	assert_int(watches.size()).is_equal(3)
+	for w: Dictionary in watches:
+		assert_int(_cause(w)).is_equal(_eid(enter))
+		assert_int(_from(w)).is_equal(_eid(moved))
+	_assert_ids_in_order(tokens)
+
+
+# --- Crush and Revenge in one standby entry ------------------------------------
+
+func test_a_crushed_card_with_crush_and_revenge_shows_both_on_its_entry() -> void:
+	var crusher := _card("CRUSHER", PATH_CRUSHER)
+	var victim := _card("VICTIM", PATH_CRUSH_REVENGE)
+	var state := States.make_state({
+		"p0": {"hand": [crusher], "zone_cards": {2: victim}, "main_deck": _deck(5)},
+	})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_CRUSHER: [EffectCrusher.new(), ["on_enter"]],
+		PATH_CRUSH_REVENGE: [EffectCrushRevenge.new(), ["on_crush", "on_revenge"]],
+	})
+	var tokens: Array[Dictionary] = m["tokens"]
+	await (m["tm"] as TurnManager).execute_action(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 4})
+	var entry := _one(tokens, "ability_resolved", "VICTIM")
+	assert_str(GameLog.render_plain(entry)).contains("Crush · Revenge")
+	assert_int(_cause(_one(tokens, "cards_drawn"))).is_equal(_eid(entry))
+
+
+# --- Keyword on the resolution entry (hunterdurbin/godzilla-sim-issue-tracker#123 row 25) ---
+
+func _keyword_entry(filters: Dictionary, monster_zone: int) -> Dictionary:
+	var card := _card("KW", PATH_KEYWORD)
+	var state := States.make_state({"p0": {"monster_zone": monster_zone, "zone_cards": {0: card},
+		"main_deck": _deck(5)}})
+	var m := _match(state, ScriptedPlayerInput.new(), {PATH_KEYWORD: [EffectKeyword.new(), ["on_enter"],
+		{"on_enter": [filters]}]})
+	var tm: TurnManager = m["tm"]
+	tm.effect_handler.dispatcher.trigger_enter(0, card)
+	await tm.effect_handler.check_timing.resolve()
+	return _resolution(m["tokens"], "KW", "on_enter")
+
+
+func test_an_awakening_ability_shows_its_keyword_on_its_entry() -> void:
+	var entry: Dictionary = await _keyword_entry({"awakening": 6}, 6)
+	assert_int(int(entry.get("awakening", 0))).is_equal(6)
+	assert_str(GameLog.render_plain(entry)).is_equal("✦ ❰KW❱ · Enter · Awakening 6")
+
+
+func test_a_dominate_ability_shows_its_keyword_on_its_entry() -> void:
+	var entry: Dictionary = await _keyword_entry({"dominate": true}, 3)
+	assert_bool(bool(entry.get("dominate", false))).is_true()
+	assert_str(GameLog.render_plain(entry)).is_equal("✦ ❰KW❱ · Enter · Dominate")
+
+
+func test_an_ability_without_a_keyword_shows_none() -> void:
+	var entry: Dictionary = await _keyword_entry({"played_from_hand": true}, 6)
+	assert_bool(entry.has("awakening") or entry.has("dominate")).is_false()
+
+
+# --- Continuous effects that stop something (hunterdurbin/godzilla-sim-issue-tracker#123 row 22) ---
+
+func test_a_protection_that_stops_a_destroy_is_logged_inside_the_stopped_resolution() -> void:
+	var destroyer := _card("DESTROYER", PATH_DESTROYER)
+	var protected := _card("PROT", PATH_PROTECTED)
+	var state := States.make_state({"p0": {"zone_cards": {3: destroyer}},
+		"p1": {"zone_cards": {2: protected}}})
+	var m := _match(state, ScriptedPlayerInput.new(), {
+		PATH_DESTROYER: [EffectDestroyer.new(), ["on_enter"]],
+		PATH_PROTECTED: [EffectProtected.new(), []],
+	})
+	var tm: TurnManager = m["tm"]
+	var tokens: Array[Dictionary] = m["tokens"]
+	tm.effect_handler.dispatcher.trigger_enter(0, destroyer)
+	await tm.effect_handler.check_timing.resolve()
+	var enter := _resolution(tokens, "DESTROYER", "on_enter")
+	var stop := _one(tokens, "continuous_stop", "PROT")
+	assert_str(str(stop["kind"])).is_equal(GameEvents.PASSIVE_DESTROY_PROTECTION)
+	assert_int(_cause(stop)).is_equal(_eid(enter))
+	assert_bool(enter.has("result")).is_false()
+	assert_str(GameLog.render_plain(stop)).is_equal("❰PROT❱ prevented the destroy")
+	assert_int(GameLog.kind_of(stop)).is_equal(GameLog.Kind.RULE_ACTION)
+	assert_int(state.players[1].get_zone_top_card(2).size()).is_greater(0)
+
+
+# --- A "may" declined through a custom-labelled option -----------------------
+
+func test_a_may_declined_through_its_own_label_is_logged_declined() -> void:
+	var card := _card("SKIP", PATH_CUSTOM_SKIP)
+	var state := States.make_state({"p0": {"zone_cards": {3: card}, "main_deck": _deck(5)}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [1]}
+	var m := _match(state, input, {PATH_CUSTOM_SKIP: [EffectCustomSkip.new(), ["on_enter"]]})
+	var tm: TurnManager = m["tm"]
+	tm.effect_handler.dispatcher.trigger_enter(0, card)
+	await tm.effect_handler.check_timing.resolve()
+	var entry := _resolution(m["tokens"], "SKIP", "on_enter")
+	assert_str(str(entry.get("result", ""))).is_equal(CauseScope.RESULT_DECLINED)

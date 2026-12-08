@@ -62,6 +62,9 @@ func matches(card: Dictionary, event: TriggerEvent) -> Array[TriggerMatch]:
 		found_match.method = event.method
 		found_match.ctx = ctx
 		var ability := _ability(card, event.method, i)
+		for key: String in TriggerEvent.CONDITION_KEYWORDS:
+			if ability.has(key):
+				found_match.keywords[key] = ability[key]
 		if bool(ability.get("once_per_turn", false)):
 			found_match.once_per_turn_key = ability_key(card, event.method, i)
 		else:

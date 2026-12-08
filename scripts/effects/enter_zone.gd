@@ -392,7 +392,7 @@ func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## (zone_card_moved); battle_card_crushed (GameEvents) on Crush.
 	## Returns false (nothing moves) for an empty source, to_zone == from_zone
 	## or a card that cannot be moved (EffectQueries.can_zone_card_move,
-	## EBP05-044; GameEvents.passive_applied cannot_move).
+	## EBP05-044; noted and logged, CheckTiming.note_passive_stopped cannot_move).
 	var player := game_state.players[player_id]
 	if from_zone == to_zone or not player.zone_has_cards(from_zone):
 		return false
@@ -442,10 +442,10 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 func can_move_now(player_id: int, zone_idx: int) -> bool:
 	## EffectQueries.can_zone_card_move for a Move about to happen, or a move
 	## prompt about to offer the zone: a refusal is noted
-	## (GameEvents.passive_applied cannot_move). The Moves, swap_zones and
+	## and logged (CheckTiming.note_passive_stopped cannot_move). The Moves, swap_zones and
 	## EffectHandler.movable_zones ask it; the bots ask the query.
 	if queries.can_zone_card_move(player_id, zone_idx):
 		return true
-	check_timing.note_passive_applied(player_id, game_state.players[player_id].get_zone_top_card(zone_idx),
+	check_timing.note_passive_stopped(player_id, game_state.players[player_id].get_zone_top_card(zone_idx),
 			GameEvents.PASSIVE_CANNOT_MOVE)
 	return false

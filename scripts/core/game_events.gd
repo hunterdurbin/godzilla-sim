@@ -29,6 +29,16 @@ const PASSIVE_KINDS: Array[String] = [
 	PASSIVE_RAGE_FLOOR, PASSIVE_ADVANCE_BLOCK, PASSIVE_CANNOT_MOVE, PASSIVE_STRATEGY_LOCK,
 	PASSIVE_DISCARD_RETURN_BLOCK, PASSIVE_LOSE_ABILITIES,
 ]
+## The kinds that stop something — a protection, prevention or block. They
+## also get a log line where the engine applies them
+## (CheckTiming.note_passive_stopped, GameLog.continuous_stop;
+## hunterdurbin/godzilla-sim-issue-tracker#123 row 22); the others (counter
+## terms, rank modifiers, hosted plays, a replacement with its own line,
+## lose abilities) stay unlogged.
+const STOP_KINDS: Array[String] = [
+	PASSIVE_DESTROY_PROTECTION, PASSIVE_RAGE_FLOOR, PASSIVE_ADVANCE_BLOCK, PASSIVE_CANNOT_MOVE,
+	PASSIVE_STRATEGY_LOCK, PASSIVE_DISCARD_RETURN_BLOCK,
+]
 
 # Bus signals: emitted by the logic layer via `events.<signal>.emit(...)`,
 # never from this class — silence the per-class unused_signal analysis.

@@ -131,13 +131,45 @@ func test_the_start_and_end_phase_draws_are_logged() -> void:
 
 # --- Monster and Rage --------------------------------------------------------
 
-func test_each_monster_step_is_logged() -> void:
+func test_a_three_step_advance_is_one_entry_that_keeps_its_steps() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#123 row 24: one entry per move,
+	# every step kept in the token.
 	var state := States.make_state()
 	var handler: EffectHandler = _session(state)["effect_handler"]
-	handler.monster_mover.advance(0, 2, false)
+	handler.monster_mover.advance(0, 3, false)
 	handler.monster_mover.teleport(0, 7)
+	handler.monster_mover.retreat_to_zone(0, 5)
+	assert_array(_of("monster_moved")).contains_exactly([
+			GameLog.monster_moved(0, 1, 4, [[1, 2], [2, 3], [3, 4]]),
+			GameLog.monster_moved(0, 4, 7),
+			GameLog.monster_moved(0, 7, 5, [[7, 6], [6, 5]])])
+	assert_str(GameLog.render_plain(_of("monster_moved")[0], 0)).is_equal(
+			"You: monster moved from Zone 1 to Zone 4 (3 steps)")
+
+
+func test_two_moves_by_one_ability_stay_two_entries() -> void:
+	var state := States.make_state()
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	handler.monster_mover.advance(0, 1, false)
+	handler.monster_mover.advance(0, 1, false)
 	assert_array(_of("monster_moved")).contains_exactly([GameLog.monster_moved(0, 1, 2),
-			GameLog.monster_moved(0, 2, 3), GameLog.monster_moved(0, 3, 7)])
+			GameLog.monster_moved(0, 2, 3)])
+
+
+func test_a_crush_between_steps_splits_the_move_in_log_order() -> void:
+	# The crush at zone 2 is an interrupt rule action (11.1.2.1): it is logged
+	# when it happens, so the steps either side of it are not consecutive.
+	var state := States.make_state({"p0": {"zone_cards": {1: Cards.battle(1, 5000, "V")}}})
+	var handler: EffectHandler = _session(state)["effect_handler"]
+	handler.monster_mover.advance(0, 3, false)
+	var types: Array = LogTokens.entries(_tokens).map(func(t: Dictionary) -> String: return str(t["type"]))
+	assert_array(types).contains_exactly(["monster_moved", "battle_card_crushed", "monster_moved"])
+	assert_array(_of("monster_moved")).contains_exactly([GameLog.monster_moved(0, 1, 2),
+			GameLog.monster_moved(0, 2, 4, [[2, 3], [3, 4]])])
+	var eids: Array = _tokens.map(func(t: Dictionary) -> int: return int(t[CauseScope.KEY_EID]))
+	var sorted := eids.duplicate()
+	sorted.sort()
+	assert_array(eids).is_equal(sorted)
 
 
 func test_a_rage_decrease_is_logged_reset_included() -> void:

@@ -33,6 +33,16 @@ extends RefCounted
 ## A StandbyEntry captures `standby_cause()` and `trigger_entry()` when it
 ## enters standby (CheckTiming.submit); the resolution reopens that cause.
 ##
+## Folded monster moves (hunterdurbin/godzilla-sim-issue-tracker#123 row 24):
+## MonsterMover hands each step to hold_move instead of emitting it. The
+## steps of one move that follow each other in the log become one
+## `monster_moved` entry with every step in its `steps`. The entry is
+## stamped when its first step is held, so an ability a later step triggers
+## still names it (trigger_entry), and it is emitted when the move ends
+## (end_move) or just before any other entry — a crush between two steps
+## ends it there, and the steps after the crush start a new entry. The log
+## stays append-only and in eid order.
+##
 ## Every log line comes from the engine itself (GameEvents notifications
 ## are not turned into lines anywhere else: the crush, counter and
 ## reshuffle lines are the engine's too, hunterdurbin/godzilla-sim-issue-tracker#123
@@ -100,16 +110,21 @@ var _action_frame: Frame = null
 var _action_start_eid: int = 0
 ## note_public's cards while no scope is open (until the next turn).
 var _turn_public_ids: Dictionary[String, bool] = {}
+## The monster move hold_move is folding ({} when none): stamped, not yet
+## emitted.
+var _held_move: Dictionary = {}
 
 
 func teardown() -> void:
 	emit_entry = Callable()
 	_frames.clear()
 	_action_frame = null
+	_held_move = {}
 
 
 func reset() -> void:
 	## A new turn: nothing is open.
+	_emit_held_move()
 	_frames.clear()
 	_action_armed = false
 	_action_frame = null
@@ -148,19 +163,25 @@ func on_entry(token: Dictionary) -> void:
 
 func _stamp_new(token: Dictionary) -> void:
 	var type := str(token.get("type", ""))
+	_stamp_eid(token, not TURN_LEVEL.has(type))
+	if TURN_LEVEL.has(type):
+		return
+	if _action_armed and ACTION_OPENERS.has(type) and not bool(token.get(GameLog.KEY_BY_EFFECT, false)):
+		_action_armed = false
+		_action_frame = Frame.new(int(token[KEY_EID]))
+		_frames.append(_action_frame)
+
+
+func _stamp_eid(token: Dictionary, with_cause: bool) -> void:
+	## Emit what is pending, then give `token` the next eid and, `with_cause`,
+	## the open scope's cause.
 	_flush()
 	var eid := _take_eid()
 	token[KEY_EID] = eid
 	_last_eid = eid
-	if TURN_LEVEL.has(type):
-		return
 	var cause := current_cause()
-	if cause >= 0:
+	if with_cause and cause >= 0:
 		token[KEY_CAUSE] = cause
-	if _action_armed and ACTION_OPENERS.has(type) and not bool(token.get(GameLog.KEY_BY_EFFECT, false)):
-		_action_armed = false
-		_action_frame = Frame.new(eid)
-		_frames.append(_action_frame)
 
 
 func _take_eid() -> int:
@@ -170,8 +191,9 @@ func _take_eid() -> int:
 
 
 func _flush() -> void:
-	## Emit every pending ability resolution entry, outermost first: an entry
-	## is about to be emitted inside them.
+	## Emit the held move, then every pending ability resolution entry,
+	## outermost first: an entry is about to be emitted inside them.
+	_emit_held_move()
 	for frame in _frames:
 		if frame.flushed:
 			continue
@@ -179,6 +201,45 @@ func _flush() -> void:
 		_last_eid = frame.eid
 		if emit_entry.is_valid():
 			emit_entry.call(frame.resolution_entry)
+
+
+# --- Folded monster moves ----------------------------------------------------
+
+func hold_move(step: Dictionary) -> void:
+	## One step of a monster move (an unstamped GameLog.monster_moved token).
+	## It joins the held entry when it carries on from it, else it becomes
+	## the held entry, stamped now.
+	if _continues_held_move(step):
+		var steps: Array = _held_move.get(GameLog.KEY_STEPS, [])
+		if steps.is_empty():
+			steps.append([int(_held_move["from_zone"]), int(_held_move["to_zone"])])
+		steps.append([int(step["from_zone"]), int(step["to_zone"])])
+		_held_move[GameLog.KEY_STEPS] = steps
+		_held_move["to_zone"] = int(step["to_zone"])
+		return
+	_stamp_eid(step, true)
+	_held_move = step
+
+
+func end_move() -> void:
+	## The move finished: emit its entry.
+	_emit_held_move()
+
+
+func _continues_held_move(step: Dictionary) -> bool:
+	return not _held_move.is_empty() \
+			and int(_held_move["player_id"]) == int(step["player_id"]) \
+			and int(_held_move["to_zone"]) == int(step["from_zone"]) \
+			and int(_held_move.get(KEY_CAUSE, -1)) == current_cause()
+
+
+func _emit_held_move() -> void:
+	if _held_move.is_empty():
+		return
+	var token := _held_move
+	_held_move = {}
+	if emit_entry.is_valid():
+		emit_entry.call(token)
 
 
 # --- Player actions ----------------------------------------------------------
@@ -210,6 +271,7 @@ func open_resolution(entry: Dictionary, cause: int, from: int) -> int:
 	## the entry's eid.
 	if cause == CAUSE_PENDING_ACTION:
 		cause = _action_frame.eid if _action_frame != null else -1
+	_emit_held_move()
 	var eid := _take_eid()
 	entry[KEY_EID] = eid
 	if cause >= 0:

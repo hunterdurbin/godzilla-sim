@@ -15,7 +15,9 @@ const ABILITY_RESULT_KEYS: Dictionary[String, String] = {
 }
 
 ## Ability resolution entry labels by CardEffect method; others read
-## STR_LOG_ABILITY_GENERIC.
+## STR_LOG_ABILITY_GENERIC. One standby entry that plays several methods
+## names them joined by ABILITY_JOIN (a crushed card's crush ability and
+## <Revenge>: "on_crush+on_revenge", read "Crush · Revenge").
 const ABILITY_LABEL_KEYS: Dictionary[String, String] = {
 	"on_enter": "STR_LOG_ABILITY_ENTER",
 	"on_when_invading": "STR_LOG_ABILITY_WHEN_INVADING",
@@ -31,6 +33,16 @@ const ABILITY_LABEL_KEYS: Dictionary[String, String] = {
 	"on_leave_play": "STR_LOG_ABILITY_LEAVE_PLAY",
 	"on_discard_from_hand": "STR_LOG_ABILITY_DISCARDED",
 }
+
+const ABILITY_JOIN := "+"
+## Condition keyword labels (TriggerEvent.CONDITION_KEYWORDS) on an ability
+## resolution entry; {N} is the keyword's value (Awakening's zone).
+const KEYWORD_LABEL_KEYS: Dictionary[String, String] = {
+	"awakening": "STR_LOG_KEYWORD_AWAKENING_FMT",
+	"dominate": "STR_LOG_KEYWORD_DOMINATE",
+}
+## A folded monster move's steps, [[from, to], …] (monster_moved; row 24).
+const KEY_STEPS := "steps"
 
 static var player_names: Array[String] = ["Player 1", "Player 2"]
 
@@ -54,6 +66,16 @@ const KEY_HIDDEN_IDS := "hidden_ids"
 const KEY_BY_EFFECT := "by_effect"
 ## The card-link meta prefix GameLogRow draws as a dimmed hidden chip.
 const HIDDEN_META_PREFIX := "hidden:"
+
+## continuous_stop lines by GameEvents stop kind.
+const STOP_KEYS: Dictionary[String, String] = {
+	GameEvents.PASSIVE_DESTROY_PROTECTION: "STR_LOG_STOP_DESTROY_FMT",
+	GameEvents.PASSIVE_RAGE_FLOOR: "STR_LOG_STOP_RAGE_FLOOR_FMT",
+	GameEvents.PASSIVE_ADVANCE_BLOCK: "STR_LOG_STOP_ADVANCE_FMT",
+	GameEvents.PASSIVE_CANNOT_MOVE: "STR_LOG_STOP_MOVE_FMT",
+	GameEvents.PASSIVE_STRATEGY_LOCK: "STR_LOG_STOP_STRATEGY_FMT",
+	GameEvents.PASSIVE_DISCARD_RETURN_BLOCK: "STR_LOG_STOP_DISCARD_RETURN_FMT",
+}
 
 ## Entry kinds (hunterdurbin/godzilla-sim-issue-tracker#123 row 12): each has an
 ## icon and accent colour in the game log view.
@@ -122,6 +144,7 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	"destroy_replaced": Kind.MOVE,
 	"burst_discarded": Kind.RULE_ACTION,
 	"illegal_card_discarded": Kind.RULE_ACTION,
+	"continuous_stop": Kind.RULE_ACTION,
 	"end_phase_draw_blocked": Kind.RULE_ACTION,
 	"crawling_calamity_blocked": Kind.RULE_ACTION, # render-only: older replays
 	# Turn and phase.
@@ -333,12 +356,21 @@ static func turn_end(turn_number: int, player_id: int) -> Dictionary:
 	return {"type": "turn_end", "turn": turn_number, "player_id": player_id}
 
 
-static func ability_resolved(player_id: int, card_id: String, ability: String) -> Dictionary:
+static func ability_resolved(player_id: int, card_id: String, ability: String,
+		keywords: Dictionary = {}) -> Dictionary:
 	## An ability resolution entry ("✦ A · Enter", GLOSSARY): `ability` is the
-	## CardEffect method that resolves ("on_enter", "on_revenge", …). The
-	## cause scope adds `result` ("declined" / "no_effect") when the
-	## resolution logged nothing (hunterdurbin/godzilla-sim-issue-tracker#123 row 4).
-	return {"type": "ability_resolved", "player_id": player_id, "card_id": card_id, "ability": ability}
+	## CardEffect method that resolves ("on_enter", "on_revenge", …; methods
+	## joined by ABILITY_JOIN for one entry that plays several). `keywords`
+	## are the condition keywords its declaration gated it with
+	## (TriggerMatch.keywords: `awakening` N, `dominate` true), shown after the label
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 25). The cause scope
+	## adds `result` ("declined" / "no_effect") when the resolution logged
+	## nothing (row 4).
+	var token := {"type": "ability_resolved", "player_id": player_id, "card_id": card_id, "ability": ability}
+	for key in TriggerEvent.CONDITION_KEYWORDS:
+		if keywords.has(key):
+			token[key] = keywords[key]
+	return token
 
 
 static func cards_drawn(player_id: int, count: int) -> Dictionary:
@@ -413,10 +445,25 @@ static func evolution(player_id: int, zone_idx: int, evo_rank: int, from_id: Str
 	return {"type": "evolution", "player_id": player_id, "zone_idx": zone_idx, "evo_rank": evo_rank, "from_id": from_id, "to_id": to_id, "has_enter": has_enter}
 
 
-static func monster_moved(player_id: int, from_zone: int, to_zone: int) -> Dictionary:
-	## The monster moved (MonsterMover): one step of an advance or retreat,
-	## or a teleport. Zones are 1-8; 9 is past zone 8.
-	return {"type": "monster_moved", "player_id": player_id, "from_zone": from_zone, "to_zone": to_zone}
+static func monster_moved(player_id: int, from_zone: int, to_zone: int, steps: Array = []) -> Dictionary:
+	## The monster moved (MonsterMover): a teleport, or an advance or retreat
+	## — one step, or several folded into one entry by the cause scope
+	## (CauseScope.hold_move; hunterdurbin/godzilla-sim-issue-tracker#123
+	## row 24) with every step, [[from, to], …], in `steps`. Zones are 1-8;
+	## 9 is past zone 8.
+	var token := {"type": "monster_moved", "player_id": player_id, "from_zone": from_zone, "to_zone": to_zone}
+	if steps.size() > 1:
+		token[KEY_STEPS] = steps
+	return token
+
+
+static func continuous_stop(player_id: int, card_id: String, kind: String) -> Dictionary:
+	## A continuous effect stopped something: `card_id`'s (master
+	## `player_id`) protection, prevention or block, `kind` one of
+	## GameEvents.STOP_KINDS (hunterdurbin/godzilla-sim-issue-tracker#123
+	## row 22). Logged where the engine applies the stop
+	## (CheckTiming.note_passive_stopped), inside the cause it stopped.
+	return {"type": "continuous_stop", "player_id": player_id, "card_id": card_id, "kind": kind}
 
 
 static func monster_deck_played(player_id: int, card_id: String) -> Dictionary:
@@ -746,9 +793,12 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			var result_key: String = ABILITY_RESULT_KEYS.get(str(token.get("result", "")), "")
 			return TranslationServer.translate("STR_LOG_ABILITY_RESOLVED_FMT") \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
-				.replace("{ABILITY}", TranslationServer.translate(
-						ABILITY_LABEL_KEYS.get(str(token.get("ability", "")), "STR_LOG_ABILITY_GENERIC"))) \
+				.replace("{ABILITY}", _ability_label(token)) \
 				.replace("{RESULT}", String(TranslationServer.translate(result_key)) if not result_key.is_empty() else "")
+		"continuous_stop":
+			return String(TranslationServer.translate(
+					STOP_KEYS.get(str(token.get("kind", "")), "STR_LOG_STOP_GENERIC_FMT"))) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"start_phase_draw":
 			# No longer written (draws log cards_drawn); kept so older replays
 			# still render.
@@ -999,11 +1049,15 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"monster_moved":
 			var to_zone := int(token.get("to_zone", 0))
+			var step_count := (token.get(KEY_STEPS, []) as Array).size()
 			var move_key := "STR_LOG_MONSTER_MOVED_PAST_FMT" if to_zone > 8 else "STR_LOG_MONSTER_MOVED_FMT"
+			if step_count > 1:
+				move_key = "STR_LOG_MONSTER_MOVED_PAST_STEPS_FMT" if to_zone > 8 else "STR_LOG_MONSTER_MOVED_STEPS_FMT"
 			return TranslationServer.translate(move_key) \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{FROM}", str(int(token.get("from_zone", 0)))) \
-				.replace("{TO}", str(to_zone))
+				.replace("{TO}", str(to_zone)) \
+				.replace("{N}", str(step_count))
 		"monster_deck_played":
 			return TranslationServer.translate("STR_LOG_MONSTER_DECK_PLAYED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
@@ -1117,6 +1171,18 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{FILE}", str(token.get("file", "")))
 		_:
 			return ""
+
+
+static func _ability_label(token: Dictionary) -> String:
+	## "Enter", "Crush · Revenge", "Enter · Awakening 6" (rows 4, 25).
+	var parts: Array[String] = []
+	for method in str(token.get("ability", "")).split(ABILITY_JOIN):
+		parts.append(String(TranslationServer.translate(ABILITY_LABEL_KEYS.get(method, "STR_LOG_ABILITY_GENERIC"))))
+	for key: String in TriggerEvent.CONDITION_KEYWORDS:
+		if token.has(key) and KEYWORD_LABEL_KEYS.has(key):
+			parts.append(String(TranslationServer.translate(KEYWORD_LABEL_KEYS[key]))
+					.replace("{N}", str(int(token[key]))))
+	return String(TranslationServer.translate("STR_LOG_LABEL_SEPARATOR")).join(parts)
 
 
 static func render_plain(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
