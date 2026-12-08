@@ -134,18 +134,52 @@ func test_counter_prevention_stops_a_counter_at_or_below_the_threshold() -> void
 # --- Expiry ---------------------------------------------------------------------
 
 
-func test_modifiers_end_when_the_end_phase_ends() -> void:
+func test_end_turn_ends_every_modifier() -> void:
 	var monster := Cards.monster(2, 5000, [CardEnums.CardTrait.GODZILLA], "MON")
 	var state := States.make_state({"p0": {"current_monster": monster, "zone_cards": {2: Cards.battle(2, 3000, "BUFF")}}})
 	var handler := _handler(state)
 	handler.lasting_modifier.apply(0, state.players[0].get_zone_top_card(2), CP, 2000, END_OF_TURN)
 	handler.lasting_modifier.apply(0, monster, PREVENTION, 30000, END_OF_TURN)
-	handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
-	assert_int(handler.queries.get_effective_zone_cp(0, 2)).is_equal(5000)
-	handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.END)
-	await handler.check_timing.resolve()
+	handler.lasting_modifier.end_turn()
 	assert_int(handler.queries.get_effective_zone_cp(0, 2)).is_equal(3000)
 	assert_bool(handler.queries.is_counter_prevented(0, 1000)).is_false()
+
+
+## An end-of-turn ability that records the counter power of zone 3 (index 2)
+## when it resolves.
+class EndOfTurnCpRecorder:
+	extends CardEffect
+	var seen: Array[int] = []
+
+	func on_phase_end(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
+		seen.append(ctx.effect_handler.queries.get_effective_zone_cp(ctx.owner.player_id, 2))
+
+
+func test_an_end_phase_ability_at_the_7_5_5_check_timing_still_sees_it() -> void:
+	# 7.5.6 comes after the 7.5.5 check timing: the end-of-turn ability sees
+	# the modifier, and it is gone once the turn has ended.
+	var deck: Array = []
+	for i in range(12):
+		deck.append(Cards.battle(1, 5000, "DECK-%d" % i))
+	var buffed := Cards.battle(1, 0, "BUFF")  # 0 + 1000: the counter fails
+	var recorder := Cards.battle(1, 0, "EOT")
+	recorder["effect_script"] = "test://end_of_turn_cp_recorder"
+	var state := States.make_state({"turn_number": 0,
+		"p0": {"main_deck": deck.duplicate(true), "zone_cards": {2: buffed, 4: recorder}},
+		"p1": {"main_deck": deck.duplicate(true)}})
+	var tm := States.make_turn_manager(state, ScriptedPlayerInput.new())
+	var effect := EndOfTurnCpRecorder.new()
+	tm.effect_handler.registry.register_for_test("test://end_of_turn_cp_recorder", effect,
+			["on_phase_end"], {"on_phase_end": [{"phase": CardEnums.GamePhase.END, "own_turn": true}]})
+	tm.start_game(0)
+	tm.effect_handler.lasting_modifier.apply(0, buffed, CP, 1000, END_OF_TURN)
+
+	await tm.submit_action(CardEnums.ActionType.PASS)
+
+	assert_array(effect.seen).is_equal([1000] as Array[int])
+	assert_int(state.current_player_id).is_equal(1)
+	assert_bool(buffed.has(LastingModifier.KEY)).is_false()
+	tm.teardown()
 
 
 func test_a_modifier_applies_only_in_the_turn_it_was_applied() -> void:

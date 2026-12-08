@@ -17,8 +17,8 @@ extends EffectModule
 ##   * the rules read — EffectQueries asks `in_effect` (the counter-power
 ##     breakdown, counter prevention).
 ##   * expiry — 7.5.6: 'All effects with "until end of turn" and "during
-##     that turn" durations disappear.' `end_turn` drops them when the end
-##     phase ends (TriggerDispatcher.trigger_phase_end), and an entry
+##     that turn" durations disappear.' `end_turn` drops them there, after
+##     the 7.5.5 check timing (TurnManager's end phase), and an entry
 ##     stamped with another turn never applies (a counter view of a later
 ##     turn, a test that changes the turn player). 10.8.2: one on a battle
 ##     card ends when the card leaves the zones (`end_on_leaving_the_zones`,
@@ -111,7 +111,8 @@ func in_effect(card: Dictionary, stat: Stat) -> Array[Dictionary]:
 
 
 func end_turn() -> void:
-	## 7.5.6: every "until end of turn" modifier disappears.
+	## 7.5.6: every "until end of turn" modifier disappears. TurnManager
+	## calls it after the end phase's 7.5.5 check timing.
 	for player: PlayerState in game_state.players:
 		for card: Dictionary in player.get_cards_in_play():
 			card.erase(KEY)

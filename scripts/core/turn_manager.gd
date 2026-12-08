@@ -404,6 +404,10 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	# turn cannot end while abilities it triggered are unresolved (7.5.7).
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.END)
 	await effect_handler.check_timing.resolve() # 7.5.5
+	# 7.5.6: "All effects with “until end of turn” and “during that turn”
+	# durations disappear." — after the 7.5.5 check timing, so an end-phase
+	# ability resolving there still sees them (LastingModifier).
+	effect_handler.lasting_modifier.end_turn()
 	if not is_game_over:
 		log_message.emit(GameLog.turn_end(game_state.turn_number, game_state.current_player_id))
 
