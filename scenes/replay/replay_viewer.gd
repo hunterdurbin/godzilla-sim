@@ -12,6 +12,7 @@ var _auto_playing: bool = false
 var _auto_timer: float = 0.0
 
 var player_board_scene: PackedScene = preload("res://scenes/board/PlayerBoard.tscn")
+var log_outline_scene: PackedScene = preload("res://scenes/board/hud/LogOutlineOverlay.tscn")
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 var player1_board: Control
 var player2_board: Control
@@ -64,6 +65,10 @@ var _gallery_cards: Array[Dictionary] = []
 
 # Controller support
 var _pad_hint_row: OverlayHintRow
+
+# Log hover outline (hunterdurbin/godzilla-sim-issue-tracker#131): against the
+# snapshot on screen (row H8).
+var _log_outline: LogOutlineOverlay
 
 
 func _ready() -> void:
@@ -127,6 +132,7 @@ func _ready() -> void:
 	log_view.names_hidden = true
 	log_view.card_hovered.connect(_on_log_card_hovered)
 	log_view.card_unhovered.connect(_hide_card_preview)
+	_build_log_outline()
 
 	# Build overlay UIs
 	_build_preview_container()
@@ -745,6 +751,29 @@ func _on_monster_deck_clicked(pid: int) -> void:
 
 
 # --- Log hover ---
+
+func _build_log_outline() -> void:
+	## Above the boards and hand panels, below the zoom / gallery overlays
+	## built after it; ignores the mouse.
+	_log_outline = log_outline_scene.instantiate() as LogOutlineOverlay
+	add_child(_log_outline)
+	_log_outline.z_index = 50
+	_log_outline.players_provider = func() -> Array: return _player_states
+	_log_outline.rect_provider = _log_outline_rects
+	log_view.log_targets_changed.connect(_log_outline.show_targets)
+
+
+func _log_outline_rects(loc: Dictionary, card: bool) -> Array[Rect2]:
+	var side := LogPlace.side_of(loc)
+	if side < 0 or side > 1:
+		return [] as Array[Rect2]
+	if LogPlace.area_of(loc) == LogPlace.AREA_HAND:
+		# The replay shows each hand face up in its own panel.
+		var panel: Control = (p1_hand_scroll if side == 0 else p2_hand_scroll).get_parent().get_parent()
+		return [panel.get_global_rect()] as Array[Rect2]
+	var board: Control = player1_board if side == 0 else player2_board
+	return board.log_location_rects(LogPlace.area_of(loc), LogPlace.index_of(loc), card)
+
 
 func _on_log_card_hovered(card_id: String) -> void:
 	var data: Dictionary = CardData.get_card_by_id(card_id)

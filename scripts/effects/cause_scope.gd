@@ -80,6 +80,10 @@ const CAUSE_PENDING_ACTION := -3
 
 ## Emits a pending ability resolution entry (EffectHandler.log_message.emit).
 var emit_entry: Callable = Callable()
+## Stamps the places of the cards a new token names (LogPlaces.stamp,
+## hunterdurbin/godzilla-sim-issue-tracker#131); called before the token takes its eid, so before
+## any pending entry it flushes. Unset (a bare scope in a test): no places.
+var stamp_places: Callable = Callable()
 
 
 ## One open scope.
@@ -117,6 +121,7 @@ var _held_move: Dictionary = {}
 
 func teardown() -> void:
 	emit_entry = Callable()
+	stamp_places = Callable()
 	_frames.clear()
 	_action_frame = null
 	_held_move = {}
@@ -162,6 +167,8 @@ func on_entry(token: Dictionary) -> void:
 
 
 func _stamp_new(token: Dictionary) -> void:
+	if stamp_places.is_valid():
+		stamp_places.call(token)
 	var type := str(token.get("type", ""))
 	_stamp_eid(token, not TURN_LEVEL.has(type))
 	if TURN_LEVEL.has(type):
@@ -271,6 +278,8 @@ func open_resolution(entry: Dictionary, cause: int, from: int) -> int:
 	## the entry's eid.
 	if cause == CAUSE_PENDING_ACTION:
 		cause = _action_frame.eid if _action_frame != null else -1
+	if stamp_places.is_valid():
+		stamp_places.call(entry) # the Source card where it starts resolving
 	_emit_held_move()
 	var eid := _take_eid()
 	entry[KEY_EID] = eid

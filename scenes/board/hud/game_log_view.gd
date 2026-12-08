@@ -17,10 +17,19 @@ extends Control
 ##   Other links (the reshuffle snapshot) arrive as `link_clicked`.
 ## - Auto-scroll stays pinned only while at the bottom; scrolled up, a
 ##   "latest" pill jumps back (row 14).
+## - Hovering a row or chip asks the host to outline its places on the
+##   board (`log_targets_changed`, LogLocator targets;
+##   hunterdurbin/godzilla-sim-issue-tracker#131 rows H4, H6): a row outlines
+##   the whole entry, a chip narrows to its card; pad focus works like
+##   hover; on touch, tapping a chip toggles its preview and outline until
+##   the next tap elsewhere (the one click action on touch).
 
 signal card_hovered(card_id: String)
 signal card_unhovered
 signal link_clicked(meta: String)
+## The board outline for what the pointer, the pad or a touch pin is on
+## now ([] = none). Emitted on change only.
+signal log_targets_changed(targets: Array[Dictionary])
 
 ## Below this many pixels from the end the view counts as at the bottom.
 const PIN_SLACK := 4.0
@@ -42,6 +51,16 @@ var _pinned := true
 ## Pad focus: row index (-1 none) and chip within it.
 var _pad_row := -1
 var _pad_chip := -1
+## Mouse hover: the row and the chip meta under the pointer.
+var _hover_row: GameLogRow = null
+var _hover_meta := ""
+## Touch: the pinned chip (row + meta) and the pin a tap just cleared.
+var _touch := false
+var _pin_row: GameLogRow = null
+var _pin_meta := ""
+var _tap_cleared_row: GameLogRow = null
+var _tap_cleared_meta := ""
+var _last_targets: Array[Dictionary] = []
 
 @onready var _scroll: ScrollContainer = $Scroll
 @onready var _list: VBoxContainer = $Scroll/Rows
@@ -86,9 +105,14 @@ func clear() -> void:
 	_rows.clear()
 	_pad_row = -1
 	_pad_chip = -1
+	_hover_row = null
+	_hover_meta = ""
+	_pin_row = null
+	_pin_meta = ""
 	_pinned = true
 	_latest.visible = false
 	card_unhovered.emit()
+	_update_targets()
 
 
 ## Entries added (shown or held back).
@@ -134,9 +158,18 @@ func _add_row(layout_row: GameLogLayout.Row) -> void:
 				var caption := "" if layout_row.from_entry.is_empty() \
 						else GameLog.from_caption(layout_row.from_entry, viewer_seat, names_hidden)
 				row.setup_entry(layout_row, kind, bbcode, caption, font_size)
-	row.chip_hovered.connect(func(card_id: String) -> void: card_hovered.emit(card_id))
-	row.chip_unhovered.connect(func() -> void: card_unhovered.emit())
+	row.chip_hovered.connect(func(card_id: String) -> void:
+		if not _touch:
+			card_hovered.emit(card_id))
+	row.chip_unhovered.connect(func() -> void:
+		_on_chip_left(row)
+		if not _touch:
+			card_unhovered.emit())
 	row.link_clicked.connect(func(meta: String) -> void: link_clicked.emit(meta))
+	row.chip_meta_hovered.connect(_on_chip_hovered.bind(row))
+	row.chip_meta_clicked.connect(_on_chip_clicked.bind(row))
+	row.mouse_entered.connect(_on_row_entered.bind(row))
+	row.mouse_exited.connect(_on_row_exited.bind(row))
 	_list.add_child(row)
 	_rows.append(row)
 
@@ -239,6 +272,7 @@ func pad_clear() -> void:
 		_rows[_pad_row].set_focused(false)
 	_pad_row = -1
 	_pad_chip = -1
+	_update_targets()
 
 
 ## The focused row (null for none). The cursor ring stays on the panel; the
@@ -269,3 +303,99 @@ func _set_pad_focus(row_index: int, chip: int) -> void:
 	row.set_focused(true, chip)
 	_scroll.ensure_control_visible(row) # value_changed re-pins / unpins
 	_update_latest()
+	_update_targets()
+
+
+# --- Board outline targets (hunterdurbin/godzilla-sim-issue-tracker#131) -----
+
+## What the board outlines now: a touch pin, else the chip or row under
+## the mouse, else the pad focus (its chip, or the row when it has none).
+func current_targets() -> Array[Dictionary]:
+	if _pin_row != null and is_instance_valid(_pin_row):
+		return _pin_row.chip_targets(_pin_meta)
+	if _hover_row != null and is_instance_valid(_hover_row):
+		if not _hover_meta.is_empty():
+			return _hover_row.chip_targets(_hover_meta)
+		return _hover_row.row_targets()
+	if _pad_row >= 0 and _pad_row < _rows.size():
+		var row := _rows[_pad_row]
+		return row.chip_targets_at(_pad_chip) if _pad_chip >= 0 else row.row_targets()
+	return [] as Array[Dictionary]
+
+
+func _update_targets() -> void:
+	var now := current_targets()
+	if now == _last_targets:
+		return
+	_last_targets = now
+	log_targets_changed.emit(now)
+
+
+func _input(event: InputEvent) -> void:
+	# Tell touch from mouse: a touch's emulated mouse events come from
+	# DEVICE_ID_EMULATION.
+	if event is InputEventScreenTouch:
+		_touch = true
+		if (event as InputEventScreenTouch).pressed:
+			_on_tap_down()
+	elif event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_touch = false
+
+
+func _on_tap_down() -> void:
+	## Any tap clears the pin; the chip tap that follows (on release)
+	## pins its chip unless it was the pinned one (a toggle).
+	_tap_cleared_row = _pin_row
+	_tap_cleared_meta = _pin_meta
+	if _pin_row != null:
+		_pin_row = null
+		_pin_meta = ""
+		card_unhovered.emit()
+		_update_targets()
+
+
+func _on_chip_clicked(meta: String, row: GameLogRow) -> void:
+	if not _touch:
+		return # row 15: no click action for the mouse
+	var toggled_off := row == _tap_cleared_row and meta == _tap_cleared_meta
+	_tap_cleared_row = null
+	_tap_cleared_meta = ""
+	if toggled_off:
+		return
+	_pin_row = row
+	_pin_meta = meta
+	card_hovered.emit(GameLogRow._card_id_of(meta))
+	_update_targets()
+
+
+func _on_chip_hovered(meta: String, row: GameLogRow) -> void:
+	if _touch:
+		return
+	_hover_row = row
+	_hover_meta = meta
+	_update_targets()
+
+
+func _on_row_entered(row: GameLogRow) -> void:
+	if _touch:
+		return
+	_hover_row = row
+	_hover_meta = ""
+	_update_targets()
+
+
+func _on_row_exited(row: GameLogRow) -> void:
+	if _hover_row != row:
+		return
+	# Leaving a chip for the row's text keeps the row (mouse_exited fires
+	# only when the pointer leaves the row and its children).
+	_hover_row = null
+	_hover_meta = ""
+	_update_targets()
+
+
+## A chip's hover ended inside its row: back to the whole entry.
+func _on_chip_left(row: GameLogRow) -> void:
+	if _hover_row == row:
+		_hover_meta = ""
+		_update_targets()

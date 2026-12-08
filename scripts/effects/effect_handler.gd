@@ -53,6 +53,9 @@ var queries: EffectQueries
 ## with its entry id and cause. Connected to log_message in _init, before
 ## any other listener, so they all see the stamped token.
 var log_scope := CauseScope.new()
+## The game log's card places (LogPlaces, hunterdurbin/godzilla-sim-issue-tracker#131): the cause
+## scope has it stamp each new token.
+var log_places := LogPlaces.new()
 @warning_ignore("unused_private_class_variable") # written by effects, read by the card-select UI
 var _card_select_pool_filter: Callable = Callable()  # Optional: func(card, selection) -> bool
 
@@ -93,6 +96,8 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	value_change = ValueChange.new()
 	lasting_modifier = LastingModifier.new()
 	queries = EffectQueries.new()
+	log_places.setup(game_state)
+	log_scope.stamp_places = log_places.stamp
 	check_timing.game_state = game_state
 	check_timing.destruction = destruction
 	check_timing.leave_zone = leave_zone
@@ -112,6 +117,7 @@ func teardown() -> void:
 	if check_timing:
 		check_timing.teardown()
 	log_scope.teardown()
+	log_places.teardown()
 	check_timing = null
 	dispatcher = null
 	destruction = null

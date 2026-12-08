@@ -775,6 +775,7 @@ STR_LOG_EFFECT_SHUFFLE_CARDS_FMT,[b]{PLAYER}[/b] returned {CARDS} to the deck an
 STR_LOG_INVADED_MILLED_FMT,[b]{PLAYER}[/b]: Invaded! (milled {CARD}),[b]{PLAYER}[/b]: 進攻! (デッキから捨て札 {CARD})
 STR_LOG_FROM_FMT,"⤷ from ""{ENTRY}""",⤷ 「{ENTRY}」から
 STR_LOG_LATEST,↓ Latest,↓ 最新
+STR_LOG_OUTLINE_IN_HERE_FMT,❰{CARD}❱ is in here,❰{CARD}❱ はこの中
 STR_LOG_DEPTH_BADGE_FMT,↳{N},↳{N}
 STR_LOG_PHASE_START_FMT,— {PHASE} —,— {PHASE} —
 STR_LOG_ABILITY_RESOLVED_FMT,✦ {CARD} · {ABILITY}{RESULT},✦ {CARD} · {ABILITY}{RESULT}

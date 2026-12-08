@@ -10,6 +10,10 @@ extends MarginContainer
 signal chip_hovered(card_id: String)
 signal chip_unhovered
 signal link_clicked(meta: String)
+## A chip's own hover / tap, by its meta (the view turns it into outline
+## targets, hunterdurbin/godzilla-sim-issue-tracker#131).
+signal chip_meta_hovered(meta: String)
+signal chip_meta_clicked(meta: String)
 
 enum Mode { ENTRY, BANNER, DIVIDER }
 
@@ -76,6 +80,9 @@ var depth: int = 0
 var indent: int = 0
 ## Pad focus (GamepadBoardNav LB on the log panel).
 var focused: bool = false
+## The log token behind an entry row ({} for a String line, a banner or a
+## divider): its places give the hover outline (LogLocator).
+var token: Dictionary = {}
 
 var _font_size: int = 12
 var _accent: Color = INK
@@ -104,6 +111,7 @@ func setup_entry(layout_row: GameLogLayout.Row, entry_kind: GameLog.Kind, bbcode
 	depth = layout_row.depth
 	indent = layout_row.indent
 	_font_size = font_size
+	token = layout_row.entry if typeof(layout_row.entry) == TYPE_DICTIONARY else {}
 	_accent = KIND_ACCENTS.get(kind, INK)
 	_icon = load(KIND_ICONS[kind]) as Texture2D
 	_bbcode = bbcode
@@ -179,6 +187,29 @@ func chip_card_id(index: int) -> String:
 	return _card_id_of(_chip_metas[index])
 
 
+## The board outline for the whole row (LogLocator.row_targets; row H4).
+func row_targets() -> Array[Dictionary]:
+	return LogLocator.row_targets(token) if not token.is_empty() else [] as Array[Dictionary]
+
+
+## The board outline for the chip with `meta` (LogLocator.chip_targets).
+func chip_targets(meta: String) -> Array[Dictionary]:
+	if token.is_empty():
+		return [] as Array[Dictionary]
+	return LogLocator.chip_targets(token, meta.trim_prefix(HIDDEN_META_PREFIX))
+
+
+## The board outline for chip `index` (pad focus).
+func chip_targets_at(index: int) -> Array[Dictionary]:
+	if index < 0 or index >= _chip_metas.size():
+		return [] as Array[Dictionary]
+	return chip_targets(_chip_metas[index])
+
+
+func is_chip_meta(meta: String) -> bool:
+	return meta in _chip_metas
+
+
 func set_focused(on: bool, chip: int = -1) -> void:
 	if on == focused and chip == _focused_chip:
 		return
@@ -238,14 +269,16 @@ func _chip(meta: String, label: String, is_focused: bool) -> String:
 		meta, eye, number_ink.to_html(false), small, _card_id_of(meta), name_part]
 
 
+## The card number behind a chip meta (its instance id, maybe hidden:).
 static func _card_id_of(meta: String) -> String:
-	return meta.trim_prefix(HIDDEN_META_PREFIX)
+	return GameLog.card_number(meta.trim_prefix(HIDDEN_META_PREFIX))
 
 
 func _on_meta_hover_started(meta: Variant) -> void:
 	var m := str(meta)
 	if m in _chip_metas:
 		chip_hovered.emit(_card_id_of(m))
+		chip_meta_hovered.emit(m)
 
 
 func _on_meta_hover_ended(meta: Variant) -> void:
@@ -254,7 +287,10 @@ func _on_meta_hover_ended(meta: Variant) -> void:
 
 
 func _on_meta_clicked(meta: Variant) -> void:
-	link_clicked.emit(str(meta))
+	var m := str(meta)
+	if m in _chip_metas:
+		chip_meta_clicked.emit(m)
+	link_clicked.emit(m)
 
 
 func _draw() -> void:

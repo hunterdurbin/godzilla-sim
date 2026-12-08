@@ -254,22 +254,24 @@ static func _strip_card_id(raw_id: String) -> String:
 	return raw_id.substr(0, underscore_pos) if underscore_pos != -1 else raw_id
 
 
-static func card_link(raw_id: String, meta_prefix: String = "") -> String:
-	## Build a BBCode URL link for a card ID. The displayed label is translated
-	## to the current locale via `CARD_<id>_NAME` with a fallback to the
-	## English name from `CardData.CARD_TEMPLATES` and finally to the raw ID.
-	## `meta_prefix` HIDDEN_META_PREFIX marks a replay's hidden card.
-	var card_number := _strip_card_id(raw_id)
-	if card_number.is_empty():
-		return ""
-	var label := card_number
+## The card number of an instance id: "EBP01-001_0_1" -> "EBP01-001".
+static func card_number(raw_id: String) -> String:
+	return _strip_card_id(raw_id)
+
+
+## A card's chip label: its name in the current locale (`CARD_<id>_NAME`),
+## else the English name from CardData, else the card number; long names
+## shortened.
+static func card_label(raw_id: String) -> String:
+	var number := _strip_card_id(raw_id)
+	var label := number
 	var card_data: Node = Engine.get_main_loop().root.get_node_or_null("CardData")
 	var raw_name := ""
 	if card_data:
-		var template: Dictionary = card_data.get_card_by_id(card_number)
+		var template: Dictionary = card_data.get_card_by_id(number)
 		if not template.is_empty():
 			raw_name = template.get("name", "")
-	var key := "CARD_%s_NAME" % card_number
+	var key := "CARD_%s_NAME" % number
 	var translated: String = TranslationServer.translate(key)
 	if translated != key:
 		label = translated
@@ -277,7 +279,18 @@ static func card_link(raw_id: String, meta_prefix: String = "") -> String:
 		label = raw_name
 	if label.length() > 18:
 		label = label.left(15) + "..."
-	return "[url=%s%s]❰%s❱[/url]" % [meta_prefix, card_number, label]
+	return label
+
+
+static func card_link(raw_id: String, meta_prefix: String = "") -> String:
+	## Build a BBCode URL link for a card. The meta is the card's instance
+	## id, so a chip knows which copy it names (its places, LogLocator;
+	## hunterdurbin/godzilla-sim-issue-tracker#131); the label is
+	## card_label's. `meta_prefix` HIDDEN_META_PREFIX marks a replay's
+	## hidden card.
+	if _strip_card_id(raw_id).is_empty():
+		return ""
+	return "[url=%s%s]❰%s❱[/url]" % [meta_prefix, raw_id, card_label(raw_id)]
 
 
 ## `count` cards a log entry only counts ("1 card", "2 cards").
@@ -622,9 +635,14 @@ static func effect_put_card_on_top_of_deck(player_id: int, effect_source_id: Str
 
 
 static func effect_put_card_on_bottom_of_deck(player_id: int, effect_source_id: String, card_id: String,
-		hidden: bool = false) -> Dictionary:
-	return _with_hidden({"type": "effect_put_card_on_bottom_of_deck", "player_id": player_id, "source_id": effect_source_id,
-			"card_id": card_id}, hidden)
+		hidden: bool = false, origin: Dictionary = {}) -> Dictionary:
+	## `origin`: where the card was, when the operation logged another line
+	## after it moved (LogPlace.set_origin; LogPlaces).
+	var token := _with_hidden({"type": "effect_put_card_on_bottom_of_deck", "player_id": player_id,
+			"source_id": effect_source_id, "card_id": card_id}, hidden)
+	if not origin.is_empty():
+		LogPlace.set_origin(token, "card_id", origin)
+	return token
 
 
 static func _with_hidden(token: Dictionary, hidden: bool) -> Dictionary:
