@@ -15,6 +15,10 @@ func get_bot_tags() -> Array[String]:
 	return ["destroys_zone"]
 
 
+## Option B is the refusal of the "may" (EffectHandler.select_choice).
+const DECLINE := 1
+
+
 func on_enter(ctx: EffectContext) -> void:
 	var my_zone: int = find_zone_of_card(ctx)
 
@@ -35,7 +39,7 @@ func on_enter(ctx: EffectContext) -> void:
 		tr("STR_EFF_EBP04_055_CHOICE_B"),
 	]
 	var chosen: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, options, tr("STR_EFF_EBP04_055_PROMPT"), [], 1)
+		ctx.owner.player_id, options, tr("STR_EFF_EBP04_055_PROMPT"), [], DECLINE)
 
 	if chosen == 1:
 		if my_zone >= 0:

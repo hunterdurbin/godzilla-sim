@@ -163,19 +163,25 @@ func on_entry(token: Dictionary) -> void:
 
 func _stamp_new(token: Dictionary) -> void:
 	var type := str(token.get("type", ""))
+	_stamp_eid(token, not TURN_LEVEL.has(type))
+	if TURN_LEVEL.has(type):
+		return
+	if _action_armed and ACTION_OPENERS.has(type) and not bool(token.get(GameLog.KEY_BY_EFFECT, false)):
+		_action_armed = false
+		_action_frame = Frame.new(int(token[KEY_EID]))
+		_frames.append(_action_frame)
+
+
+func _stamp_eid(token: Dictionary, with_cause: bool) -> void:
+	## Emit what is pending, then give `token` the next eid and, `with_cause`,
+	## the open scope's cause.
 	_flush()
 	var eid := _take_eid()
 	token[KEY_EID] = eid
 	_last_eid = eid
-	if TURN_LEVEL.has(type):
-		return
 	var cause := current_cause()
-	if cause >= 0:
+	if with_cause and cause >= 0:
 		token[KEY_CAUSE] = cause
-	if _action_armed and ACTION_OPENERS.has(type) and not bool(token.get(GameLog.KEY_BY_EFFECT, false)):
-		_action_armed = false
-		_action_frame = Frame.new(eid)
-		_frames.append(_action_frame)
 
 
 func _take_eid() -> int:
@@ -211,13 +217,7 @@ func hold_move(step: Dictionary) -> void:
 		_held_move[GameLog.KEY_STEPS] = steps
 		_held_move["to_zone"] = int(step["to_zone"])
 		return
-	_flush()
-	var eid := _take_eid()
-	step[KEY_EID] = eid
-	_last_eid = eid
-	var cause := current_cause()
-	if cause >= 0:
-		step[KEY_CAUSE] = cause
+	_stamp_eid(step, true)
 	_held_move = step
 
 

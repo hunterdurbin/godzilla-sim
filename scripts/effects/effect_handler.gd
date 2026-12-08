@@ -636,7 +636,8 @@ func movable_zones(player_id: int, zone_indices: Array[int]) -> Array[int]:
 	## The zones among `zone_indices` whose top card may be moved to another
 	## zone — for move / swap prompts, so a card that "cannot be moved"
 	## (EBP05-044) is never offered. EnterZone.can_move_now: each card left
-	## out is noted (GameEvents.passive_applied cannot_move), so call it only
+	## out is noted and logged ("❰X❱ could not be moved",
+	## CheckTiming.note_passive_stopped cannot_move), so call it only
 	## to build the prompt the effect is resolving, not to test a condition.
 	var out: Array[int] = []
 	for zone_idx in zone_indices:

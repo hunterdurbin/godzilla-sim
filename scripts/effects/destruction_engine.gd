@@ -368,7 +368,9 @@ func _destroy_event(method_name: String, master_id: int) -> TriggerEvent:
 func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
 	## Whether an effect destroying this card now — the destroy itself or a
 	## destroy prompt about to offer it — may destroy it. A protecting card
-	## is noted (GameEvents.passive_applied destroy_protection).
+	## is noted and logged (CheckTiming.note_passive_stopped destroy_protection):
+	## a protected card left out of a destroy prompt counts, as the effect
+	## could not choose it.
 	var protector := _destruction_protector(target, card_data)
 	if protector.is_empty():
 		return true

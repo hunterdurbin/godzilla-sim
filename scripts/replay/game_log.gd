@@ -35,6 +35,12 @@ const ABILITY_LABEL_KEYS: Dictionary[String, String] = {
 }
 
 const ABILITY_JOIN := "+"
+## Condition keyword labels (TriggerEvent.CONDITION_KEYWORDS) on an ability
+## resolution entry; {N} is the keyword's value (Awakening's zone).
+const KEYWORD_LABEL_KEYS: Dictionary[String, String] = {
+	"awakening": "STR_LOG_KEYWORD_AWAKENING_FMT",
+	"dominate": "STR_LOG_KEYWORD_DOMINATE",
+}
 ## A folded monster move's steps, [[from, to], …] (monster_moved; row 24).
 const KEY_STEPS := "steps"
 
@@ -1172,11 +1178,10 @@ static func _ability_label(token: Dictionary) -> String:
 	var parts: Array[String] = []
 	for method in str(token.get("ability", "")).split(ABILITY_JOIN):
 		parts.append(String(TranslationServer.translate(ABILITY_LABEL_KEYS.get(method, "STR_LOG_ABILITY_GENERIC"))))
-	if token.has("awakening"):
-		parts.append(String(TranslationServer.translate("STR_LOG_KEYWORD_AWAKENING_FMT"))
-				.replace("{N}", str(int(token["awakening"]))))
-	if bool(token.get("dominate", false)):
-		parts.append(String(TranslationServer.translate("STR_LOG_KEYWORD_DOMINATE")))
+	for key: String in TriggerEvent.CONDITION_KEYWORDS:
+		if token.has(key) and KEYWORD_LABEL_KEYS.has(key):
+			parts.append(String(TranslationServer.translate(KEYWORD_LABEL_KEYS[key]))
+					.replace("{N}", str(int(token[key]))))
 	return String(TranslationServer.translate("STR_LOG_LABEL_SEPARATOR")).join(parts)
 
 

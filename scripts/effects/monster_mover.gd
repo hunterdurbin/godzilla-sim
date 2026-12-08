@@ -148,8 +148,8 @@ func advance_monster_to_zone(player_id: int, target_zone: int) -> void:
 	## (e.g. Biollante Rose Form), by `prevents_opponent_monster_move`
 	## (e.g. EBP04-076 Godzilla's Dormancy when the caller is the opponent's
 	## effect) and, for the opponent's effects, by the monster's own
-	## `can_be_advanced_by_opponent` (EBP05-012; noted, GameEvents.passive_applied
-	## advance_block). Emits GameEvents.monster_advanced per step (see `advance`).
+	## `can_be_advanced_by_opponent` (EBP05-012; noted and logged,
+	## CheckTiming.note_passive_stopped advance_block). Emits GameEvents.monster_advanced per step (see `advance`).
 	if queries.is_monster_advance_blocked(player_id):
 		return
 	if queries.is_opponent_monster_move_blocked(player_id):

@@ -67,7 +67,7 @@ func decrease(player_id: int, amount: int, reducer_id: int) -> int:
 	## hunterdurbin/godzilla-sim-issue-tracker#35 row 20). It never goes
 	## below the Rage floor ("cannot be reduced below N", EBP05-005,
 	## EffectQueries.get_rage_floor_source); when the floor holds Rage up, its card
-	## is noted (GameEvents.passive_applied rage_floor).
+	## is noted and logged (CheckTiming.note_passive_stopped rage_floor).
 	## Leaves one RAGE marker per point and submits the Rage abilities.
 	var player := game_state.players[player_id]
 	if not player.has_rage() or amount <= 0:

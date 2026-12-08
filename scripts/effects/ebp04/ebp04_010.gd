@@ -16,6 +16,10 @@ func get_bot_tags() -> Array[String]:
 	return ["retains_rage"]
 
 
+## Option B is the refusal of the "may" (EffectHandler.select_choice).
+const DECLINE := 1
+
+
 func on_rage_reset(ctx: EffectContext) -> int:
 	if ctx.owner.rage < 2:
 		return 0
@@ -23,7 +27,7 @@ func on_rage_reset(ctx: EffectContext) -> int:
 		return 0
 	var options: Array[String] = [tr("STR_EFF_EBP04_010_CHOICE_A"), tr("STR_EFF_EBP04_010_CHOICE_B")]
 	var chosen: int = await ctx.effect_handler.select_choice(
-		ctx.owner.player_id, options, tr("STR_EFF_EBP04_010_PROMPT"), [], 1)
+		ctx.owner.player_id, options, tr("STR_EFF_EBP04_010_PROMPT"), [], DECLINE)
 	if chosen != 0:
 		return 0
 	await ctx.effect_handler.discard_hand_to(ctx.owner.player_id, ctx.owner.hand.size() - 2)

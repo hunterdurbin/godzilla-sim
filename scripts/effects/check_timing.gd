@@ -127,7 +127,9 @@ func note_passive_applied(player_id: int, card_data: Dictionary, kind: String) -
 ## then note_passive_applied. `kind` is one of GameEvents.STOP_KINDS. Call
 ## it where the engine applies the stop, never from a query. One line per
 ## card and kind within one cause: a prompt that leaves out three protected
-## cards names their protector once.
+## cards names their protector once. (A stop before a player action's own
+## line, during its cost, sits at the level it is emitted at, like the cost
+## lines: CauseScope.)
 func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String) -> void:
 	if card_data.is_empty():
 		return
@@ -138,7 +140,8 @@ func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String) -
 			_stops_turn = game_state.turn_number
 			_stops_logged.clear()
 		if cause < 0 or not _stops_logged.has(key):
-			_stops_logged[key] = true
+			if cause >= 0:
+				_stops_logged[key] = true
 			h.log_message.emit(GameLog.continuous_stop(player_id, str(card_data.get("id", "")), kind))
 	note_passive_applied(player_id, card_data, kind)
 
