@@ -55,8 +55,9 @@
 #     log token types such as log:burst_played, passive_kind:<kind>) and
 #     per-card ability and passive counts ([SimEffects] as ability:<card_id>,
 #     [SimPassives] as passive:<card_id>) that moved base -> head
-#     (a moved count fails; a signal / token type only one tree has is
-#     listed as added / removed and does not);
+#     (a moved count fails; one that moved only among log:* token types
+#     gives the log-only verdict, 3, when nothing else differs; a signal /
+#     token type only one tree has is listed as added / removed and does not);
 #     the full table, which shows whether a path ran at all, is
 #     $WORK/<P1>-<P2>/events<n>.txt (event_counts.py)
 #   - per side: games completed, P1 wins, SCRIPT ERROR count, [SimInvariant]
@@ -79,8 +80,13 @@
 #   0 = identical results and no script errors or invariant breaks on this tree;
 #   1 = results differ / splits / event counts differ / script errors /
 #       invariant breaks / missing games (any pair);
-#   2 = otherwise clean, but some changed card was UNEXERCISED;
-#   3 = no longer used (was: tree edited mid-run; head now runs a snapshot);
+#   2 = otherwise clean (or log-only), but some changed card was UNEXERCISED;
+#   3 = log-only: every [SimResult] identical, no split, no script error,
+#       invariant break or KAIJU `plan DIVERGED` (KAIJU_DEBUG=1 prints it)
+#       on this tree, and the only
+#       counts that moved are log:* token types (listed with their deltas
+#       under EVENTS:); an ability:, passive:, passive_kind: or GameEvents
+#       signal count that moved still gives 1;
 #   4 = bad arguments (games / seed not integers, p1/p2 not a difficulty,
 #       a --pair without "|"): nothing ran. A deck name passed as a
 #       positional arg (e.g. `--pair "A" "B"`) lands here instead of
@@ -454,6 +460,7 @@ main() {
 		PROG="$PROG_DIR/$(exec sh -c 'echo "$PPID"')"
 		trap 'rm -f "$PROG" "$PROG.tmp"' EXIT
 		STATUS=0
+		LOG_ONLY=0
 		i=0
 		for pair in "${PAIRS[@]}"; do
 			i=$((i + 1))
@@ -516,6 +523,9 @@ main() {
 				1) echo "  EVENTS: counts moved (base -> head; all: $GW/events$i.txt):"
 					printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
 					STATUS=1 ;;
+				3) echo "  EVENTS: only log:* counts moved (base -> head (delta); all: $GW/events$i.txt):"
+					printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
+					LOG_ONLY=1 ;;
 				*) echo "  EVENTS: event_counts.py could not compare (see its error above)"; STATUS=1 ;;
 			esac
 			[ "$(grep -c 'SCRIPT ERROR' "$GW/head$i.log")" -eq 0 ] || STATUS=1
@@ -526,6 +536,7 @@ main() {
 			fi
 			[ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ] || STATUS=1
 		done
+		[ "$STATUS" -eq 0 ] && [ "$LOG_ONLY" -eq 1 ] && STATUS=3
 		return $STATUS
 	}
 
@@ -547,9 +558,19 @@ main() {
 	for m in "${BOTS[@]}"; do
 		[ "${#BOTS[@]}" -gt 1 ] && echo "=== ${m%%:*} v ${m#*:} ==="
 		cat "$WORK/${m%%:*}-${m#*:}.out"
-		[ "${GROUP_STATUS[$gi]}" -eq 0 ] || STATUS=1
+		case "${GROUP_STATUS[$gi]}" in
+			0) ;;
+			3) [ "$STATUS" -eq 0 ] && STATUS=3 ;;
+			*) STATUS=1 ;;
+		esac
 		gi=$((gi + 1))
 	done
+	# A KAIJU plan divergence anywhere on this tree (any matchup, any pair;
+	# printed only under KAIJU_DEBUG=1) is behaviour to trace, not logging.
+	if [ "$STATUS" -eq 3 ] && cat "$WORK"/*/head[0-9]*.log 2>/dev/null | grep -q 'plan DIVERGED'; then
+		echo "NOT LOG-ONLY: KAIJU plan DIVERGED on this tree"
+		STATUS=1
+	fi
 
 	# Changed card scripts -> coverage over every matchup and pair at once
 	# (card_coverage.py: an effect change needs a head count > 0; a bot-hint or
@@ -572,7 +593,7 @@ main() {
 			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECKS[@]}" --changed $CHANGED)
 		if [ -n "$UNEXERCISED" ]; then
 			echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
-			[ "$STATUS" -eq 0 ] && STATUS=2
+			{ [ "$STATUS" -eq 0 ] || [ "$STATUS" -eq 3 ]; } && STATUS=2
 		fi
 	fi
 	if [ -n "$CACHE_DIR" ]; then
@@ -587,6 +608,7 @@ main() {
 	case "$STATUS" in
 		0) echo "STATUS: 0 (identical)" ;;
 		2) echo "STATUS: 2 (unexercised)" ;;
+		3) echo "STATUS: 3 (log-only: identical results, only log:* counts moved)" ;;
 		*) echo "STATUS: $STATUS (differs, splits, event counts, script errors, invariant breaks, missing games or a FATAL deck)" ;;
 	esac
 	exit $STATUS

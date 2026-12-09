@@ -1,0 +1,105 @@
+#!/bin/bash
+# Self-test of run_sim_diff.sh's verdicts (tests/sim/README.md § Acceptance):
+# identical (0), differs (1), unexercised (2) and log-only (3), each checked
+# on the exit code and on the last `STATUS: <n>` line, against the fake Godot
+# (tests/sim/fake_godot.sh) — no real import, no real games. Takes about a
+# minute and a half (each run_sim_diff.sh call polls its sims every 5 s).
+#
+# Usage: ./tests/sim/test_sim_verdicts.sh
+# Exit 0 when every case passes; prints FAIL lines and exits 1 otherwise.
+set -u
+
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+T="$(mktemp -d "${TMPDIR:-/tmp}/simverdict_test.XXXXXX")"
+FAKE_GODOT="$REPO/tests/sim/fake_godot.sh"
+FAILS=0
+WORKS=()
+export SIM_CACHE_DIR="$T/cache" SIM_TRACE_MAX=0 FAKE_GODOT_CALLS="$T/calls"
+export SIM_DECKLIST_DIR="$T/decklists"
+# decklists.py searches Godot's user decklists dir: point it into $T.
+export XDG_DATA_HOME="$T/xdg" GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-$HOME/.gitconfig}" HOME="$T/home"
+mkdir -p "$HOME" "$SIM_DECKLIST_DIR"
+printf '1 ESD01-002\n' > "$T/deckA.deck"
+printf '1 ESD02-002\n' > "$T/deckB.deck"
+PAIR="@$T/deckA.deck|@$T/deckB.deck"
+
+WT=""
+# Also on an interrupted run: never leave the scratch worktree registered.
+cleanup() {
+	[ -n "$WT" ] && git -C "$REPO" worktree remove --force "$WT" > /dev/null 2>&1
+	rm -rf "$T" ${WORKS[@]+"${WORKS[@]}"}
+}
+trap cleanup EXIT
+fail() { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }
+# <label> <want status> <repo> [env assignments...] -- [run_sim_diff args]:
+# runs it with base_ref HEAD and checks the exit code and the STATUS line.
+expect() {
+	local label="$1" want="$2" repo="$3" envs=() code
+	shift 3
+	while [ "$1" != "--" ]; do envs+=("$1"); shift; done
+	shift
+	OUT="$T/$label.out"
+	env ${envs[@]+"${envs[@]}"} "$repo/tests/sim/run_sim_diff.sh" "$FAKE_GODOT" HEAD 3 HARD HARD "$@" > "$OUT" 2>&1
+	code=$?
+	WORKS+=("$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p' "$OUT")")
+	[ "$code" -eq "$want" ] || fail "$label: exit $code, want $want"$'\n'"$(cat "$OUT")"
+	[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: $want" ] \
+		|| fail "$label: last line '$(tail -1 "$OUT")', want STATUS: $want"
+}
+
+# 1. Same games, same counts: identical.
+expect identical 0 "$REPO" -- --pair "$PAIR"
+
+# 2. Same games, only log:* counts moved: log-only, listing each moved type
+#    with its delta.
+expect log_only 3 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=7 log:burst_played=0 passive_kind:cannot_move=0" \
+	-- --pair "$PAIR"
+grep -q '^    log:card_played 5 -> 7 (+2)$' "$OUT" || fail "log_only: moved type and delta not listed"$'\n'"$(cat "$OUT")"
+grep -q 'STATUS: 3 (log-only' "$OUT" || fail "log_only: verdict not named log-only"
+# ... over several pairs and --bots matchups too.
+expect log_only_multi 3 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=4 passive_kind:cannot_move=0" \
+	-- --bots HARD,KAIJU --pair "$PAIR" --pair "@$T/deckB.deck|@$T/deckA.deck"
+
+# 3. Anything but a log:* count moving still differs: a card's ability count,
+#    a passive kind, a GameEvents signal (beside a log:* move), and a log-only
+#    move on a run with a KAIJU plan divergence.
+expect ability_moved 1 "$REPO" FAKE_GODOT_HEAD_EFFECTS="ESD01-002=1" -- --pair "$PAIR"
+expect passive_kind_moved 1 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=5 passive_kind:cannot_move=2" \
+	-- --pair "$PAIR"
+expect signal_and_log_moved 1 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=6 passive_kind:cannot_move=0 monster_countered=999" \
+	-- --pair "$PAIR"
+expect log_only_kaiju 1 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=6 passive_kind:cannot_move=0" \
+	FAKE_GODOT_HEAD_KAIJU=1 -- --pair "$PAIR"
+# ... the divergence in another matchup, whose counts are identical, too.
+expect log_only_kaiju_elsewhere 1 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=6 passive_kind:cannot_move=0" \
+	FAKE_GODOT_HEAD_P1=HARD FAKE_GODOT_HEAD_KAIJU=KAIJU -- --bots HARD,KAIJU --pair "$PAIR"
+grep -q '^NOT LOG-ONLY: KAIJU plan DIVERGED' "$OUT" || fail "log_only_kaiju_elsewhere: divergence not named"
+# ... and so do differing games whose only moved count is a log:* type.
+expect split_and_log 1 "$REPO" FAKE_GODOT_SPLIT=1 \
+	FAKE_GODOT_HEAD_EVENTS="log:card_played=6 passive_kind:cannot_move=0" -- --pair "$PAIR"
+
+# 4. A changed card script no ability or passive of the head reached:
+#    unexercised, and it outranks log-only. Runs from a scratch worktree of
+#    HEAD carrying this tree's sim tooling plus a card edit.
+if git -C "$REPO" worktree add --detach "$T/repo" HEAD > /dev/null 2>&1; then
+	WT="$T/repo"
+	(cd "$REPO" && git ls-files --cached --others --exclude-standard tests/sim scripts/tools) | while read -r f; do
+		[ -f "$REPO/$f" ] && mkdir -p "$WT/$(dirname "$f")" && cp -p "$REPO/$f" "$WT/$f"
+	done
+	printf '\nconst _VERDICT_TEST := 0\n' >> "$WT/scripts/effects/esd01/esd01_002.gd"
+	expect unexercised 2 "$WT" -- --pair "$PAIR"
+	grep -q '^UNEXERCISED on this tree: ESD01-002' "$OUT" || fail "unexercised: ESD01-002 not flagged"$'\n'"$(cat "$OUT")"
+	expect unexercised_log_only 2 "$WT" FAKE_GODOT_HEAD_EVENTS="log:card_played=7 passive_kind:cannot_move=0" \
+		-- --pair "$PAIR"
+	# ... while one it reached is not, and the log-only verdict stands.
+	expect exercised_log_only 3 "$WT" FAKE_GODOT_HEAD_EVENTS="log:card_played=7 passive_kind:cannot_move=0" \
+		FAKE_GODOT_EFFECTS="ESD01-002=2" -- --pair "$PAIR" --no-cache
+else
+	fail "could not make a scratch worktree; unexercised cases skipped"
+fi
+
+if [ "$FAILS" -gt 0 ]; then
+	echo "test_sim_verdicts: $FAILS failure(s)"
+	exit 1
+fi
+echo "test_sim_verdicts: all cases pass"
