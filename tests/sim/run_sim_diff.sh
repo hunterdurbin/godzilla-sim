@@ -3,7 +3,7 @@
 #
 # Usage: ./tests/sim/run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed]
 #                                    [--pair "deckA|deckB"]... [--pairs-file <file>]...
-#                                    [--bots "P1[:P2],..."] [--no-cache]
+#                                    [--bots "P1[:P2],..."] [--jobs N] [--no-cache]
 #   defaults: main 50 HARD HARD @tests/sim/decks/esd01_starter.deck
 #             @tests/sim/decks/esd02_starter.deck 424242 (committed copies of
 #             the "ESD01 Starter" / "ESD02 Starter" decklists; tests/sim/README.md)
@@ -21,6 +21,10 @@
 #   @tests/sim/decks/cov_*.deck; relative paths resolve against this repo).
 #   --pair (repeatable, anywhere in the args) runs several deck pairs against
 #   ONE imported base worktree; when given, deck1/deck2 are ignored.
+#   --jobs N (env SIM_JOBS) runs up to N pairs at once within each matchup
+#   (default: cores / (2 * matchups), at least 1; --jobs 1 runs pairs one
+#   after another). Reports, STATUS and exit code do not depend on it; the
+#   matchup's pairs print in input order once all have finished.
 #   --no-cache replays every base game instead of reading or writing the
 #   base cache (below).
 #
@@ -114,6 +118,7 @@ main() {
 	PAIR_FILES=()
 	BOTS_ARG=""
 	NO_CACHE=0
+	JOBS_ARG="${SIM_JOBS:-}"
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
 			--pair) PAIRS+=("${2:?--pair needs \"deckA|deckB\"}"); shift 2 ;;
@@ -122,6 +127,8 @@ main() {
 			--pairs-file=*) PAIR_FILES+=("${1#--pairs-file=}"); shift ;;
 			--bots) BOTS_ARG="${2:?--bots needs \"P1[:P2],...\"}"; shift 2 ;;
 			--bots=*) BOTS_ARG="${1#--bots=}"; shift ;;
+			--jobs) JOBS_ARG="${2:?--jobs needs a number}"; shift 2 ;;
+			--jobs=*) JOBS_ARG="${1#--jobs=}"; shift ;;
 			--no-cache) NO_CACHE=1; shift ;;
 			*) POS+=("$1"); shift ;;
 		esac
@@ -174,6 +181,17 @@ main() {
 	else
 		BOTS=("$P1:$P2")
 	fi
+	# Pair runs at once per matchup. Default: the cores divided by the Godot
+	# processes one pair run holds (base + head), over the matchups running
+	# side by side, so a run does not oversubscribe the machine.
+	if [ -z "$JOBS_ARG" ]; then
+		CORES="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+		JOBS=$((CORES / (2 * ${#BOTS[@]})))
+		[ "$JOBS" -ge 1 ] || JOBS=1
+	else
+		[[ "$JOBS_ARG" =~ ^[1-9][0-9]*$ ]] || bad_args "--jobs (SIM_JOBS) must be a positive integer, got '$JOBS_ARG'"
+		JOBS="$JOBS_ARG"
+	fi
 	for m in "${BOTS[@]}"; do
 		for side in "${m%%:*}" "${m#*:}"; do
 			case "$side" in
@@ -210,8 +228,8 @@ main() {
 	mkdir -p "$PROG_DIR" 2>/dev/null
 	progress() { # <pair> <phase>
 		printf 'label=%s v %s\ngames=%s\npairs=%s\npair=%s\nphase=%s\nwork=%s\n' \
-			"$P1" "$P2" "$GAMES" "${#PAIRS[@]}" "$1" "$2" "$GW" > "$PROG.tmp" 2>/dev/null \
-			&& mv -f "$PROG.tmp" "$PROG" 2>/dev/null
+			"$P1" "$P2" "$GAMES" "${#PAIRS[@]}" "$1" "$2" "$GW" > "$PROG.tmp$1" 2>/dev/null \
+			&& mv -f "$PROG.tmp$1" "$PROG" 2>/dev/null
 	}
 	P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
 	progress 0 import
@@ -221,14 +239,15 @@ main() {
 		# Matchup subshells first, so none starts another pair's Godot after the
 		# pkill below; then Godot; then the worktrees.
 		for gp in "${GROUP_PIDS[@]+"${GROUP_PIDS[@]}"}"; do
+			pkill -9 -P "$gp" 2>/dev/null # its pair subshells
 			kill -9 "$gp" 2>/dev/null
-			rm -f "$PROG_DIR/$gp" "$PROG_DIR/$gp.tmp"
+			rm -f "$PROG_DIR/$gp" "$PROG_DIR/$gp".tmp*
 		done
 		pkill -9 -f "$BASE_WT" 2>/dev/null
 		pkill -9 -f "$HEAD_WT" 2>/dev/null
 		git -C "$REPO" worktree remove --force "$BASE_WT" 2>/dev/null
 		git -C "$REPO" worktree remove --force "$HEAD_WT" 2>/dev/null
-		rm -f "$PROG" "$PROG.tmp"
+		rm -f "$PROG" "$PROG".tmp*
 	}
 	trap cleanup EXIT
 
@@ -451,91 +470,134 @@ main() {
 		return $found
 	}
 
-	# One bot matchup over every pair; prints its report, returns its status.
+	# One pair of one matchup (GW, P1, P2 as run_group set them), run in its
+	# own subshell: prints its report block to stdout and leaves STATUS /
+	# LOG_ONLY for the caller to save. Every file it writes is numbered by
+	# <i>, so pairs running at once never share one.
+	run_pair() { # <i> <deckA|deckB>
+		local i="$1" pair="$2" d1 d2 g
+		d1="${pair%%|*}"; d2="${pair#*|}"
+		progress "$i" sim
+		echo "[$i] Sim diff: $BASE_REF vs working tree (snapshot) | $GAMES games, seed $SEED, $P1 ($d1) vs $P2 ($d2)"
+		run_base "$GW/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
+		run_sim "$HEAD_WT" "$GW/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
+		wait
+		base_failed "$GW/base$i.log" && return 0
+		sim_fatal "$GW/base$i.log" "$GW/head$i.log" && return 0
+		summary base "$GW/base$i.log"
+		summary head "$GW/head$i.log"
+		grep '\[SimResult\]' "$GW/base$i.log" > "$GW/base$i.res"
+		grep '\[SimResult\]' "$GW/head$i.log" > "$GW/head$i.res"
+		if diff "$GW/base$i.res" "$GW/head$i.res" > "$GW/diff$i.txt"; then
+			echo "  RESULT: identical [SimResult] lines"
+		else
+			echo "  RESULT: $(grep -c '^>' "$GW/diff$i.txt") differing games:"
+			sed 's/^/    /' "$GW/diff$i.txt"
+			STATUS=1
+		fi
+		# Turn traces catch games that split mid-game, even ones that reconverge
+		# on the same [SimResult]; the first differing [SimTurn] is where to look.
+		python3 "$HEAD_WT/tests/sim/first_divergence.py" "$GW/base$i.log" "$GW/head$i.log" \
+			> "$GW/split$i.txt"
+		case $? in
+			0) ;;
+			1)
+				echo "  SPLIT: $(grep -c '^game=' "$GW/split$i.txt") games' turn traces differ (last shared, then first differing [SimTurn]):"
+				sed 's/^/    /' "$GW/split$i.txt"
+				STATUS=1
+				# Replay the first TRACE_MAX split games traced on both trees: the
+				# first differing [SimTrace] line (log token, ability, pile
+				# snapshot) is the cause, not just the turn it surfaced in.
+				progress "$i" trace
+				for g in $(sed -n 's/^game=//p' "$GW/split$i.txt" | head -n "$TRACE_MAX"); do
+					run_base "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
+					run_sim "$HEAD_WT" "$GW/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
+					wait
+					base_failed "$GW/trace${i}_g${g}_base.log" && continue
+					echo "  TRACE game=$g (first differing [SimTrace]; logs $GW/trace${i}_g${g}_{base,head}.log):"
+					python3 "$HEAD_WT/tests/sim/trace_divergence.py" \
+						"$GW/trace${i}_g${g}_base.log" "$GW/trace${i}_g${g}_head.log" | sed 's/^/    /'
+					[ "${PIPESTATUS[0]}" -eq 0 ] && echo "    (traces match: the split needs games before $g; rerun them in order)"
+				done ;;
+			*) echo "  SPLIT: first_divergence.py failed (see its error above)"; STATUS=1 ;;
+		esac
+		# Rule events (GameEvents signals, log token types): a count that moved
+		# is a divergence to explain; the full table shows which paths ran at all.
+		EVENTS_DIFF=$(python3 "$HEAD_WT/tests/sim/event_counts.py" \
+			"$GW/base$i.log" "$GW/head$i.log" "$GW/events$i.txt")
+		case $? in
+			0) if [ -n "$EVENTS_DIFF" ]; then
+					echo "  EVENTS: no count moved; names only one tree has (all: $GW/events$i.txt):"
+					printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
+				else
+					echo "  EVENTS: identical counts ($GW/events$i.txt)"
+				fi ;;
+			1) echo "  EVENTS: counts moved (base -> head; all: $GW/events$i.txt):"
+				printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
+				STATUS=1 ;;
+			3) echo "  EVENTS: only log:* counts moved (base -> head (delta); all: $GW/events$i.txt):"
+				printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
+				LOG_ONLY=1 ;;
+			*) echo "  EVENTS: event_counts.py could not compare (see its error above)"; STATUS=1 ;;
+		esac
+		[ "$(grep -c 'SCRIPT ERROR' "$GW/head$i.log")" -eq 0 ] || STATUS=1
+		if grep -q '\[SimInvariant\]' "$GW/head$i.log"; then
+			echo "  INVARIANT: card conservation broke on this tree (first 5):"
+			grep '\[SimInvariant\]' "$GW/head$i.log" | head -5 | sed 's/^/    /'
+			STATUS=1
+		fi
+		[ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ] || STATUS=1
+	}
+
+	# One bot matchup over every pair, up to JOBS pairs at once; prints its
+	# report (pairs in input order), returns its status.
 	run_group() { # <P1> <P2> <log dir>
 		P1="$1"; P2="$2"; GW="$3"
 		mkdir -p "$GW"
 		# This subshell's pid (bash 3.2 has no BASHPID): the status line reads
 		# one progress file per running matchup and drops it once the pid exits.
 		PROG="$PROG_DIR/$(exec sh -c 'echo "$PPID"')"
-		trap 'rm -f "$PROG" "$PROG.tmp"' EXIT
+		local pair_pids=() slot_pids=() live=() p n lo i=0
+		# Group exit: its progress files, and any pair subshell still running.
+		trap 'rm -f "$PROG" "$PROG".tmp*; for p in ${pair_pids[@]+"${pair_pids[@]}"}; do kill -9 "$p" 2>/dev/null; done' EXIT
 		STATUS=0
 		LOG_ONLY=0
-		i=0
 		for pair in "${PAIRS[@]}"; do
 			i=$((i + 1))
-			d1="${pair%%|*}"; d2="${pair#*|}"
-			progress "$i" sim
-			echo "[$i] Sim diff: $BASE_REF vs working tree (snapshot) | $GAMES games, seed $SEED, $P1 ($d1) vs $P2 ($d2)"
-			run_base "$GW/base$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
-			run_sim "$HEAD_WT" "$GW/head$i.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" &
-			wait
-			base_failed "$GW/base$i.log" && continue
-			sim_fatal "$GW/base$i.log" "$GW/head$i.log" && continue
-			summary base "$GW/base$i.log"
-			summary head "$GW/head$i.log"
-			grep '\[SimResult\]' "$GW/base$i.log" > "$GW/base$i.res"
-			grep '\[SimResult\]' "$GW/head$i.log" > "$GW/head$i.res"
-			if diff "$GW/base$i.res" "$GW/head$i.res" > "$GW/diff$i.txt"; then
-				echo "  RESULT: identical [SimResult] lines"
-			else
-				echo "  RESULT: $(grep -c '^>' "$GW/diff$i.txt") differing games:"
-				sed 's/^/    /' "$GW/diff$i.txt"
-				STATUS=1
-			fi
-			# Turn traces catch games that split mid-game, even ones that reconverge
-			# on the same [SimResult]; the first differing [SimTurn] is where to look.
-			python3 "$HEAD_WT/tests/sim/first_divergence.py" "$GW/base$i.log" "$GW/head$i.log" \
-				> "$GW/split$i.txt"
-			case $? in
-				0) ;;
-				1)
-					echo "  SPLIT: $(grep -c '^game=' "$GW/split$i.txt") games' turn traces differ (last shared, then first differing [SimTurn]):"
-					sed 's/^/    /' "$GW/split$i.txt"
-					STATUS=1
-					# Replay the first TRACE_MAX split games traced on both trees: the
-					# first differing [SimTrace] line (log token, ability, pile
-					# snapshot) is the cause, not just the turn it surfaced in.
-					progress "$i" trace
-					for g in $(sed -n 's/^game=//p' "$GW/split$i.txt" | head -n "$TRACE_MAX"); do
-						run_base "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
-						run_sim "$HEAD_WT" "$GW/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
-						wait
-						base_failed "$GW/trace${i}_g${g}_base.log" && continue
-						echo "  TRACE game=$g (first differing [SimTrace]; logs $GW/trace${i}_g${g}_{base,head}.log):"
-						python3 "$HEAD_WT/tests/sim/trace_divergence.py" \
-							"$GW/trace${i}_g${g}_base.log" "$GW/trace${i}_g${g}_head.log" | sed 's/^/    /'
-						[ "${PIPESTATUS[0]}" -eq 0 ] && echo "    (traces match: the split needs games before $g; rerun them in order)"
-					done ;;
-				*) echo "  SPLIT: first_divergence.py failed (see its error above)"; STATUS=1 ;;
-			esac
-			# Rule events (GameEvents signals, log token types): a count that moved
-			# is a divergence to explain; the full table shows which paths ran at all.
-			EVENTS_DIFF=$(python3 "$HEAD_WT/tests/sim/event_counts.py" \
-				"$GW/base$i.log" "$GW/head$i.log" "$GW/events$i.txt")
-			case $? in
-				0) if [ -n "$EVENTS_DIFF" ]; then
-						echo "  EVENTS: no count moved; names only one tree has (all: $GW/events$i.txt):"
-						printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
-					else
-						echo "  EVENTS: identical counts ($GW/events$i.txt)"
-					fi ;;
-				1) echo "  EVENTS: counts moved (base -> head; all: $GW/events$i.txt):"
-					printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
-					STATUS=1 ;;
-				3) echo "  EVENTS: only log:* counts moved (base -> head (delta); all: $GW/events$i.txt):"
-					printf '%s\n' "$EVENTS_DIFF" | sed 's/^/    /'
-					LOG_ONLY=1 ;;
-				*) echo "  EVENTS: event_counts.py could not compare (see its error above)"; STATUS=1 ;;
-			esac
-			[ "$(grep -c 'SCRIPT ERROR' "$GW/head$i.log")" -eq 0 ] || STATUS=1
-			if grep -q '\[SimInvariant\]' "$GW/head$i.log"; then
-				echo "  INVARIANT: card conservation broke on this tree (first 5):"
-				grep '\[SimInvariant\]' "$GW/head$i.log" | head -5 | sed 's/^/    /'
-				STATUS=1
-			fi
-			[ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ] || STATUS=1
+			# Wait for a free slot (bash 3.2 has no `wait -n`: poll the pids).
+			while :; do
+				live=()
+				for p in ${slot_pids[@]+"${slot_pids[@]}"}; do
+					kill -0 "$p" 2>/dev/null && live+=("$p")
+				done
+				slot_pids=(${live[@]+"${live[@]}"})
+				[ "${#slot_pids[@]}" -lt "$JOBS" ] && break
+				sleep 1
+			done
+			(
+				STATUS=0
+				LOG_ONLY=0
+				run_pair "$i" "$pair"
+				echo "$STATUS $LOG_ONLY" > "$GW/pair$i.status"
+			) > "$GW/pair$i.out" 2>&1 &
+			pair_pids+=("$!")
+			slot_pids+=("$!")
 		done
+		i=0
+		for p in ${pair_pids[@]+"${pair_pids[@]}"}; do
+			i=$((i + 1))
+			wait "$p"
+			cat "$GW/pair$i.out"
+			# A pair killed before it wrote its status failed.
+			if read -r n lo 2>/dev/null < "$GW/pair$i.status"; then
+				[ "$n" -eq 0 ] || STATUS=1
+				[ "$lo" -eq 1 ] && LOG_ONLY=1
+			else
+				echo "  FAIL: pair $i ended without a verdict (see $GW/pair$i.out)"
+				STATUS=1
+			fi
+		done
+		pair_pids=()
 		[ "$STATUS" -eq 0 ] && [ "$LOG_ONLY" -eq 1 ] && STATUS=3
 		return $STATUS
 	}
