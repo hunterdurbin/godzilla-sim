@@ -59,6 +59,7 @@ CHECKS=(
 	'\.gd$|gdscript_warnings_allowlist\.txt$|check_gdscript_warnings.py'
 	'^tests/sim/card_coverage\.py$|check_sim_card_coverage.py'
 	'^tests/sim/run_sim_diff\.sh$|check_shell_main_wrapper.py'
+	'^scripts/tools/merge_ticket\.sh$|^tests/import\.sh$|check_merge_ticket.py'
 	'^tests/sim/(decklists|base_cache|card_coverage)\.py$|^tests/sim/(decks_with_cards|run_sim_diff)\.sh$|^tests/sim/(decks/.*\.deck|pairs/control\.txt)$|^scripts/cards/decklist_manager\.gd$|check_sim_decklists.py'
 )
 
