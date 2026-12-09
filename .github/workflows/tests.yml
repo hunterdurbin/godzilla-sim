@@ -20,11 +20,13 @@ jobs:
       - uses: actions/checkout@v4
 
       # The one list of checks (pre-commit runs the same script with
-      # --staged). No Godot here, so check_gdscript_warnings.py and the
-      # headless part of check_ability_declarations.py run in Unit Tests
-      # below.
+      # --staged). Under Actions each check's output is a collapsed group and
+      # a failure an annotation naming the check. No Godot here, so
+      # check_gdscript_warnings.py is skipped (here a missing binary would
+      # fail it) and the headless part of check_ability_declarations.py runs
+      # in Unit Tests below.
       - name: Mechanical checks (scripts/tools/run_checks.sh)
-        run: bash scripts/tools/run_checks.sh
+        run: bash scripts/tools/run_checks.sh --skip check_gdscript_warnings.py
 
   unit-tests:
     name: Unit Tests
