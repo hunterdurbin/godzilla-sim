@@ -6,13 +6,15 @@ Usage: event_counts.py <base.log> <head.log> <table_out>
 
 Writes every event to <table_out> as `name  base -> head` (sorted; "-" for
 a name that side's tree does not have), then prints to stdout:
-  `name base -> head`          a count that moved (both trees have the name)
+  `name base -> head (+d)`     a count that moved (both trees have the name),
+                               with its delta
   `(added) name head`          only head's tree has it (a new signal / token)
   `(removed) name base`        only base's tree has it
 Exit status: 0 = no count moved (added / removed names are informational);
-1 = some count moved; 2 = no comparison: a log without a [SimEvents] line
-(a run that died early, or a harness that predates it) or one that does not
-parse.
+1 = some count moved other than a log token type's; 2 = no comparison: a
+log without a [SimEvents] line (a run that died early, or a harness that
+predates it) or one that does not parse; 3 = only `log:*` counts moved
+(run_sim_diff.sh's log-only verdict when nothing else differs).
 
 An event is a GameEvents signal emission (`monster_countered`) or a log
 token type (`log:burst_played`); each tree seeds every name it can emit at
@@ -38,6 +40,8 @@ import sys
 
 # Per-card count lines -> the name prefix they join the table under.
 PER_CARD = {"[SimEffects]": "ability:", "[SimPassives]": "passive:"}
+# Log token types: a count that moves only among these is a log-only diff.
+LOG_PREFIX = "log:"
 
 
 def counts(path):
@@ -88,16 +92,18 @@ def main():
     with open(sys.argv[3], "w", encoding="utf-8") as table:
         for name in names:
             table.write("%-40s %6s -> %s\n" % (name, fmt(base, name), fmt(head, name)))
-    moved = False
+    moved = set()
     for name in names:
         if name not in base:
             print("(added) %s %d" % (name, head[name]))
         elif name not in head:
             print("(removed) %s %d" % (name, base[name]))
         elif base[name] != head[name]:
-            print("%s %d -> %d" % (name, base[name], head[name]))
-            moved = True
-    return 1 if moved else 0
+            print("%s %d -> %d (%+d)" % (name, base[name], head[name], head[name] - base[name]))
+            moved.add(name)
+    if not moved:
+        return 0
+    return 3 if all(name.startswith(LOG_PREFIX) for name in moved) else 1
 
 
 if __name__ == "__main__":

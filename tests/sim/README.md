@@ -64,7 +64,10 @@ prints the rule-event counts that moved base -> head (`[SimEvents]`: each
 GameEvents signal, e.g. `monster_countered`, each log token type, e.g.
 `log:burst_played`, and each passive kind, e.g. `passive_kind:cannot_move`;
 plus each card's `[SimEffects]` ability count as `ability:<card_id>` and its
-`[SimPassives]` count as `passive:<card_id>`); a moved count fails the diff too. A signal or token
+`[SimPassives]` count as `passive:<card_id>`), each moved line ending in
+its delta (`log:card_played 5 -> 7 (+2)`); a moved count fails the diff too,
+except that a run whose only moved counts are `log:*` token types gets the
+log-only verdict (`STATUS: 3`, below). A signal or token
 type only one tree has is listed as `(added)` / `(removed)` and does not. The full table,
 `events<n>.txt` in the logs dir, shows whether a changed rule path ran at
 all: a semantic PR cites its counts (`grep burst events*.txt`) when results
@@ -72,8 +75,22 @@ come back identical, since 0 means the sim never reached it. A KAIJU split that 
 before the changed state exists (e.g. a rank-2 rule diverging while the
 monster is rank 1) usually comes from the planner's opponent-reply pass,
 which plays the opponent's turn, counter phase included, against the bot:
-`scripts/bot/kaiju/README.md` § `kaiju_planner.gd`. Exit 0 = identical;
-the last line, `STATUS: <n> (…)`, repeats the verdict so it survives a `| grep`.
+`scripts/bot/kaiju/README.md` § `kaiju_planner.gd`. The exit code is the
+verdict, and the last line, `STATUS: <n> (…)`, repeats it so it survives a
+`| grep`: 0 = identical; 1 = differs (results, splits, a moved count other
+than `log:*`, script errors, invariant breaks, missing games, a FATAL deck
+or a failed import); 2 = unexercised (§ Coverage; otherwise clean or
+log-only); 3 = log-only: every `[SimResult]` identical, no `SPLIT:`, 0
+script errors, 0 invariant breaks and 0 KAIJU `plan DIVERGED` on this tree
+(the planner prints that line only under `KAIJU_DEBUG=1`: set it on a
+KAIJU run to have the check mean anything), and every moved count a
+`log:*` token type (the `EVENTS:` lines list each with its delta) — an
+`ability:`, `passive:`, `passive_kind:` or GameEvents signal count that
+moved still gives 1 (a base whose `[SimEffects]` / `[SimPassives]` reads
+`unavailable` compares none of those per-card counts, for 0 and 3 alike); 4 = bad arguments (nothing ran).
+`tests/sim/test_sim_verdicts.sh` checks each verdict against a fake Godot
+(`fake_godot.sh`, shared with `test_base_cache.sh`); run both after
+changing the diff tooling.
 Head runs from a snapshot taken at start (HEAD + tracked changes via
 `git stash create`, which leaves the stash stack alone, + untracked
 non-ignored files), and so does every helper the diff runs or sources
@@ -289,6 +306,11 @@ When a ticket's sim diff counts as done:
   `SPLIT:` and `EVENTS:` lines), the run shows 0 SCRIPT ERRORs, 0 invariant
   breaks and 0 KAIJU `plan DIVERGED`, and every control pair
   (`pairs/control.txt`) is identical.
+- **`STATUS: 3` (log-only)**: done for a ticket whose stated change is
+  logging (log tokens, log text, game-log entries); cite the listed `log:*`
+  deltas. Any other ticket treats it like `STATUS: 1`: trace it. A logging
+  ticket that gets `STATUS: 1` still needs the trace — a moved `ability:`,
+  `passive:`, `passive_kind:` or signal count is behaviour, not logging.
 - **`STATUS: 2` (UNEXERCISED)**: add a pair or a `cov_*.deck` (§ Decks) and
   rerun. (A card whose only change is defaulted trailing parameters on
   `bot_*` hooks — the case #80 accepted by hand — is no longer flagged:

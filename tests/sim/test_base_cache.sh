@@ -30,75 +30,9 @@ printf 'named deck\n' > "$SIM_DECKLIST_DIR/Named.deck"
 mkdir -p "$SIM_DECKLIST_DIR/Iterations"
 printf 'folder deck\n' > "$SIM_DECKLIST_DIR/Iterations/Rush- X.deck"
 
-# Fake Godot: --import exits at once; a sim run logs its worktree to
-# $FAKE_GODOT_CALLS and prints [SimTurn]/[SimResult] lines that depend on
-# the seed, the matchup and the deck files' contents (so a changed deck
-# changes the output), the snapshot path of each deck (real logs can carry
-# it), then the closing [SimEvents]/[SimPassives]/[SimEffects] lines.
-# FAKE_GODOT_SHORT=1 stops one game short (a run that died mid-way);
-# FAKE_GODOT_SCRIPT_ERROR=1 adds a SCRIPT ERROR line.
-# FAKE_GODOT_IMPORT_FAIL=base|head fails that worktree's --import (a SCRIPT
-# ERROR line, exit 1; tests/import.sh runs it from inside the tree);
-# FAKE_GODOT_SPLIT=1 shifts the head's games, so every game splits.
-# Like the runner, it prints a [SimDeck] line per deck, or a [SimFatal] line
-# and exit 1 for a named deck it cannot find (no game);
-# FAKE_GODOT_WEDGE=1 then hangs instead of exiting (Godot can wedge at exit).
-cat > "$T/godot" <<'FAKE'
-#!/bin/bash
-dir=""; prev=""; games=0; seed=0; p1=""; p2=""; d1=""; d2=""; only=""
-for a in "$@"; do
-	[ "$prev" = "--path" ] && dir="$a"
-	prev="$a"
-	case "$a" in
-		--import)
-			case "$(pwd -P)" in
-				*/"${FAKE_GODOT_IMPORT_FAIL:-none}") echo "SCRIPT ERROR: fake import failure"; exit 1 ;;
-			esac
-			exit 0 ;;
-		--games=*) games="${a#*=}" ;;
-		--seed=*) seed="${a#*=}" ;;
-		--p1=*) p1="${a#*=}" ;;
-		--p2=*) p2="${a#*=}" ;;
-		--deck1=*) d1="${a#*=}" ;;
-		--deck2=*) d2="${a#*=}" ;;
-		--only-game=*) only="${a#*=}" ;;
-	esac
-done
-echo "$dir" >> "$FAKE_GODOT_CALLS"
-deck_path() {
-	case "$1" in
-		@/*) [ -f "${1#@}" ] && printf '%s' "${1#@}" ;;
-		*) find "$SIM_DECKLIST_DIR" -name "$(printf '%s' "$1" | sed 's/:/-/g').deck" | head -1 ;;
-	esac
-}
-echo "=== Bot Simulation Starting ($games games, seed=$seed) ==="
-echo "P1: $p1  |  P2: $p2"
-n=0
-for d in "$d1" "$d2"; do
-	n=$((n + 1))
-	if [ -z "$(deck_path "$d")" ]; then
-		echo "[SimFatal] deck$n \"$d\" names no .deck file"
-		[ "${FAKE_GODOT_WEDGE:-0}" = 1 ] && exec sleep 60
-		exit 1
-	fi
-	echo "[SimDeck] p$n $(deck_path "$d")"
-done
-deck_sum() { cksum < "$(deck_path "$1")" | cut -d' ' -f1; }
-h=$(( ($(deck_sum "$d1") + $(deck_sum "$d2") + ${#p1} * 7 + ${#p2}) % 97 ))
-case "$dir" in */head) [ "${FAKE_GODOT_SPLIT:-0}" = 1 ] && h=$((h + 1)) ;; esac
-[ "${FAKE_GODOT_SHORT:-0}" = 1 ] && games=$((games - 1))
-[ "${FAKE_GODOT_SCRIPT_ERROR:-0}" = 1 ] && echo "SCRIPT ERROR: fake"
-first=1
-[ -n "$only" ] && { first="$only"; games="$only"; }
-for g in $(seq "$first" "$games"); do
-	echo "[SimTurn] game=$g t=1 active=p1 | h=$h"
-	echo "[SimResult] game=$g winner=$(( (seed + g + h) % 2 )) turns=$(( (seed + h) % 9 + 3 )) p1z=1 p2z=2 reason=invade"
-done
-echo "[SimEvents] monster_countered=$h"
-echo "[SimPassives] "
-echo "[SimEffects] "
-FAKE
-chmod +x "$T/godot"
+# Fake Godot (tests/sim/fake_godot.sh): runner-shaped logs in milliseconds;
+# its header lists the FAKE_GODOT_* knobs the cases below set.
+FAKE_GODOT="$REPO/tests/sim/fake_godot.sh"
 
 fail() { echo "FAIL: $*"; FAILS=$((FAILS + 1)); }
 base_calls() { grep -c '/base$' "$CALLS" 2>/dev/null || true; }
@@ -109,7 +43,7 @@ run() {
 	shift
 	: > "$CALLS"
 	OUT="$T/$label.out"
-	"$REPO/tests/sim/run_sim_diff.sh" "$T/godot" HEAD "$@" > "$OUT" 2>&1
+	"$REPO/tests/sim/run_sim_diff.sh" "$FAKE_GODOT" HEAD "$@" > "$OUT" 2>&1
 	WORK="$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p; s|^FAIL: .*Import log: \(.*\)/import_.*|\1|p' "$OUT")"
 	WORKS+=("$WORK")
 	[ -n "$WORK" ] || fail "$label: no Logs: line"$'\n'"$(cat "$OUT")"
