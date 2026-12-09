@@ -880,7 +880,8 @@ func apply_play_cost(player_id: int, card_data: Dictionary, zone_index: int) -> 
 
 func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:
 	## Move a zone's full stack to another zone, overloading any existing
-	## contents at the destination per rule 11.5. No-op if the source is empty
+	## contents at the destination (11.5; at placement, a known deviation:
+	## docs/adr/0001-overload-at-placement.md). No-op if the source is empty
 	## or from_zone == to_zone.
 	## The overloaded card's leave-play and the moved card's on_zone_changed
 	## enter standby, so cards like EBP04-067 react to forced movement.

@@ -742,6 +742,86 @@ func test_ebp03_058_with_no_zone_to_move_to_still_checks_adjacency() -> void:
 	assert_str(str(p0.discard_pile[0].get("id"))).is_equal(str(card.get("id")))
 
 
+## Answers each move prompt with the offered zone that holds a card, so each
+## Zilla moves toward the other whichever resolves first.
+class _TowardOccupiedInput extends ScriptedPlayerInput:
+	var player: PlayerState
+
+	func select_zone(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String,
+			allow_skip: bool, max_rank: int = -1) -> int:
+		# super records the call (count_calls); its answer is only the fallback.
+		var fallback := super(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
+		for z in valid_zones:
+			if player.zone_has_cards(z):
+				return z
+		return fallback
+
+
+func test_ebp03_058_two_adjacent_zillas_cannot_pass_by_each_other_q480() -> void:
+	# Q480 (comprehensive_rules/qa.txt):
+	#   "Q: If two of these cards are adjacent left and right, can they “pass
+	#   by” each other and both survive?
+	#   A: No, you may not. Resolve and move them one at a time."
+	# Both abilities enter standby at the beginning of the end phase and
+	# resolve one at a time. The first Zilla moves into the other's zone and
+	# overloads it (11.5; at placement, docs/adr/0001-overload-at-placement.md);
+	# the second's ability then finds its card in the discard pile and does
+	# nothing (no second move prompt).
+	var zilla_a := Real.instance("EBP03-058")
+	var zilla_b := Real.instance("EBP03-058", 1)
+	var id_a := str(zilla_a.get("id"))
+	var id_b := str(zilla_b.get("id"))
+	var state := States.make_state({"p0": {"zone_cards": {2: zilla_a, 3: zilla_b}}})
+	state.current_phase = CardEnums.GamePhase.END
+	var p0 := state.players[0]
+	var input := _TowardOccupiedInput.new()
+	input.player = p0
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(1)
+	# Exactly one Zilla left, alone in the other's original zone.
+	var a_survived := p0.zone_has_cards(3)
+	var survivor_zone := 3 if a_survived else 2
+	assert_bool(p0.zone_has_cards(5 - survivor_zone)).is_false()
+	assert_int(p0.get_zone_stack(survivor_zone).size()).is_equal(1)
+	assert_str(str(p0.get_zone_top_card(survivor_zone).get("id"))).is_equal(id_a if a_survived else id_b)
+	assert_int(p0.discard_pile.size()).is_equal(1)
+	assert_str(str(p0.discard_pile[0].get("id"))).is_equal(id_b if a_survived else id_a)
+
+
+func test_ebp03_058_overloading_a_revenge_card_does_not_fire_revenge_q477() -> void:
+	# Q477 (comprehensive_rules/qa.txt):
+	#   "Q: If this card moves to a left or right zone and the battle card
+	#   there has 【Revenge】, does that 【Revenge】 activate?
+	#   A: No, it does not activate. Destruction caused by overlap due to
+	#   movement is not considered “destruction by an effect.”"
+	# Overload never triggers <Revenge> (12.7.2). Q476 confirms the
+	# destination card is destroyed. EBP03-060's <Revenge> would reduce the
+	# opponent's rage by 1.
+	var zilla := Real.instance("EBP03-058")
+	var revenge := Real.instance("EBP03-060")
+	var state := States.make_state({"p0": {"zone_cards": {2: zilla, 3: revenge}}, "p1": {"rage": 2}})
+	state.current_phase = CardEnums.GamePhase.END
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [3]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
+	await handler.check_timing.resolve()
+
+	var p0 := state.players[0]
+	assert_bool(p0.zone_has_cards(2)).is_false()
+	assert_str(str(p0.get_zone_top_card(3).get("id"))).is_equal(str(zilla.get("id")))
+	assert_int(p0.discard_pile.size()).is_equal(1)
+	assert_str(str(p0.discard_pile[0].get("id"))).is_equal(str(revenge.get("id")))
+	assert_int(state.players[1].rage).is_equal(2)
+
+
 # --- EBP03-059: Cretaceous King Ghidorah(1998) — Revenge: recover King Ghidorah monster ---
 
 

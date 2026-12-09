@@ -17,7 +17,11 @@ extends RefCounted
 ## its standby still waits for the check timing.
 ##
 ## Overload (11.5) has no step here: the engine performs it when a card is
-## placed (docs/adr/0001-overload-at-placement.md).
+## placed (docs/adr/0001-overload-at-placement.md) — a known deviation from
+## 11.1.2.2, which performs it at the check timing. It only ever concerns
+## battle-card zones: the engine never places a strategy card into a taken
+## strategy zone (EnterZone.play_strategy refuses it), so the strategy-zone
+## half of 11.5.1 cannot arise.
 ##
 ## Operations report what happened to TriggerDispatcher, which submits the
 ## watching abilities here (`submit`); nothing resolves on the spot. Each

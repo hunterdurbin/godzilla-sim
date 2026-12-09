@@ -424,8 +424,9 @@ func _overload_logging_play_first(player: PlayerState, card: Dictionary, zone_id
 
 func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## A zone's whole stack moves to another zone of the same field,
-	## overloading the stack there (11.5). The moved card stays in play, so
-	## it fires the area-changing on_zone_changed (EBP04-067 link), not
+	## overloading the stack there (11.5) before the move — at placement,
+	## not the check timing (ADR 0001, a known deviation). The moved card
+	## stays in play, so it fires the area-changing on_zone_changed (EBP04-067 link), not
 	## <Enter> or "when played", and no legality applies. A stack moved into
 	## its monster's zone is crushed right away (11.3) — Crush is an
 	## interrupt rule action (11.1.2.1) — and the abilities that triggers
