@@ -1253,6 +1253,56 @@ func test_ebp04_039_moves_adjacent_to_monster_when_non_red_ally_destroyed() -> v
 	assert_array(input.calls[0]["valid"]).contains_exactly([2, 4, 6])
 
 
+func test_ebp04_039_move_is_mandatory_and_offers_no_skip() -> void:
+	# Q596: "Is this effect mandatory? A: Yes." Q524: "you move it as much as
+	# possible" — Zilla already adjacent (zone 3, monster in zone 4) still
+	# moves, and the zone prompt cannot be declined.
+	var card := Real.instance("EBP04-039")
+	var blue := _colored_battle(3, 3000, "ALLY-BLUE", CardEnums.CardColor.BLUE)
+	var state := States.make_state({
+		"current_player_id": 1,
+		"p0": {"zone_cards": {2: card, 0: blue}, "monster_zone": 4},
+	})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [6]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	await handler.destroy_zones(state.players[0], [0])
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(1)
+	var calls := _calls(input, "select_zone")
+	assert_bool(calls[0].get("allow_skip", true)).is_false()
+	# Its own zone is no destination (Q524: no "move" to the same zone).
+	assert_array(calls[0]["valid"]).contains_exactly([4, 6])
+	var p0 := state.players[0]
+	assert_bool(p0.zone_has_cards(2)).is_false()
+	assert_str(str(p0.get_zone_top_card(6).get("id"))).is_equal(str(card.get("id")))
+
+
+func test_ebp04_039_no_destination_no_prompt() -> void:
+	# Q524: "if your monster card is in Zone 1 and this card is in Zone 2,
+	# moving to an adjacent zone is impossible, so nothing happens."
+	var card := Real.instance("EBP04-039")
+	var blue := _colored_battle(3, 3000, "ALLY-BLUE", CardEnums.CardColor.BLUE)
+	var state := States.make_state({
+		"current_player_id": 1,
+		"p0": {"zone_cards": {1: card, 4: blue}, "monster_zone": 1},
+	})
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	await handler.destroy_zones(state.players[0], [4])
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	var p0 := state.players[0]
+	assert_bool(p0.zone_has_cards(4)).is_false()
+	assert_str(str(p0.get_zone_top_card(1).get("id"))).is_equal(str(card.get("id")))
+
+
 func test_ebp04_039_moves_when_non_red_ally_is_crushed() -> void:
 	# Crush is <Destroy> (11.3.3): on the opponent's turn the owner's monster
 	# (zone 4, idx 3) crushes the blue ally sharing its zone.

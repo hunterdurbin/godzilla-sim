@@ -8,7 +8,9 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q596 "Q: Is this effect mandatory? A: Yes." — no prompt: the <Enter>
+##   abilities are always triggered when the condition holds. Q528 (the monster card
+##   is the source); Q529 (the triggered <Enter> abilities keep their conditions).
 ## Interactions: None
 ## Implementation notes: None
 
