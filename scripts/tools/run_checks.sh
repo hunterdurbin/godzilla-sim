@@ -3,26 +3,43 @@
 # githooks/pre-commit and .github/workflows/tests.yml both call, so a new
 # check is wired in one place (add a row to CHECKS below).
 #
-# Usage: scripts/tools/run_checks.sh [--staged] [<godot>]
+# Usage: scripts/tools/run_checks.sh [--staged] [--skip <check>]... [<godot>]
 #   --staged  only the checks whose path filter matches a staged file
 #             (pre-commit); default: every check.
+#   --skip    don't run <check> (a CHECKS script name, e.g.
+#             check_gdscript_warnings.py); repeatable.
 #   <godot>   Godot binary for check_gdscript_warnings.py and
 #             check_ability_declarations.py's validation (or set GODOT_BIN;
 #             `godot` on PATH is the fallback). Skipped when none is found.
 # Runs every selected check, then exits 1 if any failed, naming them.
+# Under GitHub Actions (GITHUB_ACTIONS=true) each check's output is a
+# collapsed ::group:: and each failure an ::error annotation naming the
+# check, so the run summary shows which one failed
+# (hunterdurbin/godzilla-sim-issue-tracker#46); there a missing Godot binary
+# fails check_gdscript_warnings.py instead of skipping it — CI passes
+# --skip for it, as its Unit Tests job runs it with Godot.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 
 STAGED=0
 GD_BIN="${GODOT_BIN:-}"
-for arg in "$@"; do
-	case "$arg" in
+SKIP=()
+while [ "$#" -gt 0 ]; do
+	case "$1" in
 		--staged) STAGED=1 ;;
-		-h|--help) sed -n '2,12p' "$0"; exit 0 ;;
-		*) GD_BIN="$arg" ;;
+		--skip)
+			[ "$#" -ge 2 ] || { echo "run_checks: --skip needs a check name" >&2; exit 2; }
+			SKIP+=("$2")
+			shift
+			;;
+		-h|--help) sed -n '2,/^set -u$/{/^set -u$/d;p;}' "$0"; exit 0 ;;
+		*) GD_BIN="$1" ;;
 	esac
+	shift
 done
 [ -n "$GD_BIN" ] || GD_BIN="$(command -v godot || true)"
+GHA=0
+[ "${GITHUB_ACTIONS:-}" = "true" ] && GHA=1
 
 # <staged-path regex>|<check script> [args]. The regex is the set of files
 # that can change the check's verdict; a full run ignores it.
@@ -60,16 +77,47 @@ CHECKS=(
 	'^tests/sim/card_coverage\.py$|check_sim_card_coverage.py'
 	'^tests/sim/run_sim_diff\.sh$|check_shell_main_wrapper.py'
 	'^scripts/tools/merge_ticket\.sh$|^tests/import\.sh$|check_merge_ticket.py'
+	'^scripts/tools/run_checks\.sh$|check_run_checks.py'
 	'^tests/sim/(decklists|base_cache|card_coverage)\.py$|^tests/sim/(decks_with_cards|run_sim_diff)\.sh$|^tests/sim/(decks/.*\.deck|pairs/control\.txt)$|^scripts/cards/decklist_manager\.gd$|check_sim_decklists.py'
 )
+
+# contains <needle> <item>...: is <needle> one of the items?
+contains() {
+	local needle="$1" item
+	shift
+	for item in "$@"; do
+		[ "$item" = "$needle" ] && return 0
+	done
+	return 1
+}
+
+NAMES=()
+for row in "${CHECKS[@]}"; do
+	NAMES+=("${row##*|}")
+done
+for skip in "${SKIP[@]+"${SKIP[@]}"}"; do
+	if ! contains "$skip" "${NAMES[@]}"; then
+		echo "run_checks: --skip $skip: no such check in CHECKS" >&2
+		exit 2
+	fi
+done
 
 FILES=""
 [ "$STAGED" -eq 1 ] && FILES="$(git diff --cached --name-only)"
 
+# fail <check> <message>: record a failure; under GitHub Actions also
+# annotate it (outside the check's group, so the log shows it unfolded).
 FAILED=()
+fail() {
+	FAILED+=("$1")
+	[ "$GHA" -eq 1 ] && echo "::error title=$1::$2"
+	return 0
+}
+
 for row in "${CHECKS[@]}"; do
 	check="${row##*|}"
 	regex="${row%|*}"
+	contains "$check" "${SKIP[@]+"${SKIP[@]}"}" && continue
 	# A check script edited or added counts as touching its own check, and
 	# their shared library (gd_ratchet.py) as touching every check.
 	if [ "$STAGED" -eq 1 ] && ! printf '%s\n' "$FILES" \
@@ -79,7 +127,11 @@ for row in "${CHECKS[@]}"; do
 	args=()
 	if [ "$check" = "check_gdscript_warnings.py" ]; then
 		if [ -z "$GD_BIN" ]; then
-			echo "run_checks: no Godot binary (pass one or set GODOT_BIN), skipping $check (CI runs it)"
+			if [ "$GHA" -eq 1 ]; then
+				fail "$check" "no Godot binary: pass one or --skip $check"
+			else
+				echo "run_checks: no Godot binary (pass one or set GODOT_BIN), skipping $check (CI runs it)"
+			fi
 			continue
 		fi
 		args=("$GD_BIN")
@@ -88,7 +140,11 @@ for row in "${CHECKS[@]}"; do
 		# runs the text parts.
 		args=("$GD_BIN")
 	fi
-	python3 "scripts/tools/$check" "${args[@]+"${args[@]}"}" || FAILED+=("$check")
+	[ "$GHA" -eq 1 ] && echo "::group::$check"
+	python3 "scripts/tools/$check" "${args[@]+"${args[@]}"}"
+	rc=$?
+	[ "$GHA" -eq 1 ] && echo "::endgroup::"
+	[ "$rc" -eq 0 ] || fail "$check" "$check failed"
 done
 
 if [ "${#FAILED[@]}" -gt 0 ]; then
