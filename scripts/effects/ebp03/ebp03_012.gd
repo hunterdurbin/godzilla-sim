@@ -15,7 +15,9 @@ func get_bot_tags() -> Array[String]:
 	return ["searches_deck", "plays_other_cards"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	if effect_handler != null and effect_handler.are_opponent_strategy_plays_blocked(owner.player_id):
+		return false  # EBP02-070: the play would be stopped (Q354)
 	if owner.count_strategies_in_play() > 1:
 		return false
 	if not owner.has_empty_strategy_zone():
@@ -47,7 +49,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if valid_indices.is_empty():
 		return
 
-	var selected := await ctx.effect_handler.take_hand_card(
+	var selected := await ctx.effect_handler.choose_hand_card(
 		ctx.owner.player_id,
 		func(card): return CardUtils.is_strategy(card) \
 			and CardUtils.has_color(card, CardEnums.CardColor.BLUE) \
@@ -59,5 +61,6 @@ func on_enter(ctx: EffectContext) -> void:
 		return
 
 	# Place it into the strategy zone and activate it (5.9.1: activate = play).
-	# take_hand_card removes it from hand without discarding it.
+	# choose_hand_card leaves it in hand: the play takes it out, and a play
+	# the rules stop leaves it there.
 	ctx.effect_handler.play_strategy_from_effect(ctx.owner.player_id, selected)

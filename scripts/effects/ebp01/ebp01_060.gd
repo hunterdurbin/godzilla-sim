@@ -9,13 +9,20 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q354 — while EBP02-070 locks strategy plays, the chosen card cannot be
+##   played and stays in the discard pile (CardMover.play_strategy_from_effect).
 ## Interactions: None
 ## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard"]
+
+
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## The chosen card cannot be played while the opponent locks strategy
+	## plays (EBP02-070; Q354).
+	return effect_handler == null or not effect_handler.are_opponent_strategy_plays_blocked(owner.player_id)
 
 
 func on_enter(ctx: EffectContext) -> void:
@@ -27,7 +34,7 @@ func on_enter(ctx: EffectContext) -> void:
 		return
 
 	# Search discard for "Godzilla vs. Destoroyah" strategy
-	var selected := await ctx.effect_handler.search_discard(
+	var selected := await ctx.effect_handler.choose_discard_card(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
 			return CardUtils.is_strategy(card) \
@@ -37,5 +44,6 @@ func on_enter(ctx: EffectContext) -> void:
 	if selected.is_empty():
 		return
 
-	# Play and activate it, regardless of rank (5.9.1)
+	# Play and activate it, regardless of rank (5.9.1); a play the rules stop
+	# leaves it in the discard pile (Q354).
 	ctx.effect_handler.play_strategy_from_effect(ctx.owner.player_id, selected)

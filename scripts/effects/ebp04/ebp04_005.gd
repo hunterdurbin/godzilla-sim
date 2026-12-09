@@ -19,8 +19,10 @@ func get_bot_tags() -> Array[String]:
 	return ["searches_deck", "destroys_zone"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	return owner.count_strategies_in_play() <= 1
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## Also false while the opponent locks strategy plays (EBP02-070; Q354).
+	return owner.count_strategies_in_play() <= 1 \
+			and (effect_handler == null or not effect_handler.are_opponent_strategy_plays_blocked(owner.player_id))
 
 
 func on_enter(ctx: EffectContext) -> void:

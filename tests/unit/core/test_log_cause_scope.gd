@@ -1203,6 +1203,28 @@ func test_a_strategy_lock_with_no_empty_strategy_zone_is_not_logged() -> void:
 	assert_array(_stops(full)).is_empty()
 
 
+func test_a_strategy_lock_on_an_effect_play_is_logged_inside_the_stopped_resolution() -> void:
+	# Q354: Destoroyah Perfect Form's <Enter> cannot play the chosen
+	# "Godzilla vs. Destoroyah" while EBP02-070 locks player 0's strategy plays
+	# (hunterdurbin/godzilla-sim-issue-tracker#133).
+	var destoroyah := Real.instance("EBP01-060")
+	var gvd := Real.instance("EBP01-065")
+	var state := States.make_state({"p0": {"zone_cards": {4: destoroyah}},
+		"p1": {"strategy_zones": [Real.instance("EBP02-070")]}})
+	state.players[0].discard_pile.append(gvd)
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"search_cards": [{"id": gvd.get("id")}]}
+	var m := _match(state, input, {})
+	var tm: TurnManager = m["tm"]
+	var tokens: Array[Dictionary] = m["tokens"]
+	tm.effect_handler.dispatcher.trigger_enter(0, destoroyah, true, true)
+	await tm.effect_handler.check_timing.resolve()
+	var stop := _stop(tokens, "EBP02-070_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
+			"❰%s❱ prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
+	assert_int(_cause(stop)).is_equal(_eid(_resolution(tokens, "EBP01-060_T_0", "on_enter")))
+	assert_bool(state.players[0].strategy_zones[0].is_empty()).is_true()
+
+
 func test_asking_the_strategy_lock_logs_nothing() -> void:
 	var state := States.make_state({"p0": {"hand": [Cards.strategy(1, "STRAT")]},
 		"p1": {"strategy_zones": [Real.instance("EBP02-070")]}})
