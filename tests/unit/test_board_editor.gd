@@ -740,7 +740,6 @@ func test_editor_state_survives_serializer_round_trip() -> void:
 	var ctx := _make({"p0": {"current_monster": Cards.monster(1, 6000, [CardEnums.CardTrait.GODZILLA], "CUR")}})
 	var ed: BoardEditor = ctx["ed"]
 	var state: GameState = ctx["state"]
-	var tm: TurnManager = ctx["tm"]
 	var base_id: String = Real.ids_with_effects()[0]
 	ed.add_to_zone(0, 3, ed.mint_card(base_id), true)
 	ed.add_to_hand(1, ed.mint_card(base_id))
@@ -749,7 +748,7 @@ func test_editor_state_survives_serializer_round_trip() -> void:
 	ed.set_monster_zone(0, 6)
 
 	var data: Dictionary = GameSerializer.serialize_game_state(
-		state, 0, "solo", "", _no_deck_names(), 0, tm.effect_handler)
+		state, 0, "solo", "", _no_deck_names(), 0)
 
 	var tm2 := TurnManager.new()
 	tm2.player_input = ScriptedPlayerInput.new()

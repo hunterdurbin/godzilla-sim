@@ -1,0 +1,31 @@
+# Coverage deck: EBP03-032 Mechagodzilla(1974) (2 copies), whose
+# "+1000 counter power per card discarded, for the rest of the turn" runs
+# on the LastingModifier primitive (hunterdurbin/godzilla-sim-issue-tracker#129).
+# Its counter-phase ability fires when it sits next to the monster and the
+# bot dumps its hand; KAIJU and HARD both do it often. Copied from the
+# "03 - Blue Mech" decklist. Any opponent works (e.g. king_ghidorah.deck).
+[monster deck]
+1 EBP03-006
+1 EBP03-007
+1 EBP03-008
+1 EBP03-009
+
+[main deck]
+2 EBP03-008
+2 EBP03-009
+3 EBP03-010
+3 EBP03-011
+3 EBP03-030
+2 EBP03-032
+3 EBP03-033
+3 EBP03-047
+3 EBP03-053
+3 EBP03-069
+2 EBP03-036
+3 EBP03-052
+3 EBP03-043
+3 EBP03-046
+2 ESD01-016
+2 EBP03-073
+4 EBP03-070
+4 ESD02-012

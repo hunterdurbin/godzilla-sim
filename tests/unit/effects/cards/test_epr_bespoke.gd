@@ -211,10 +211,16 @@ func test_epr_018_discards_then_searches_deck_for_mech_weapon_ride_battle() -> v
 	input.answers = {"select_hand_card": [1], "search_cards": [{"id": mech["id"]}]}
 	var s := States.make_session(state, input)
 	var handler: EffectHandler = s["effect_handler"]
+	var logs: Array = []
+	handler.log_message.connect(func(t: Dictionary) -> void: logs.append(t))
 
 	handler.dispatcher.trigger_enter(0, card)
 	await handler.check_timing.resolve()
 
+	# "reveal it": the log names the card it adds.
+	var adds := logs.filter(func(t: Dictionary) -> bool: return t.get("type") == "effect_added_card_to_hand")
+	assert_str(str(adds[0].get("card_id"))).is_equal(mech["id"])
+	assert_bool(adds[0].has(GameLog.KEY_HIDDEN)).is_false()
 	# Any hand card is a valid discard.
 	assert_array(input.calls[0]["valid"]).contains_exactly([0, 1])
 	assert_int(state.players[0].discard_pile.size()).is_equal(1)

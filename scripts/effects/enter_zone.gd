@@ -16,7 +16,10 @@ extends EffectModule
 ##   2. taking the card out of its area (hand / discard);
 ##   3. stack-on-play, or Overload of the old stack through the destroy
 ##      module (placement-time, ADR 0001);
-##   4. placement and its signals / log line;
+##   4. placement and its signals / log line (the Play action announced
+##      its entry before step 2, and an effect play onto a stack logs its
+##      line before step 3, so the Overload nests under it:
+##      CauseScope.announce_action, _overload_logging_play_first);
 ##   5. collecting the overloaded stack's leave-play entries, the card's
 ##      <Enter> entry and the "when played" watchers' entries, then
 ##      submitting them to CheckTiming together, so they share one pool.
@@ -140,7 +143,8 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	## Signals: the destroy module's own on Overload; card_evolved (Evolve);
 	## GameEvents.battle_card_played (the Play action); GameEvents.passive_applied
 	## (hosts_play_on_top) when the zone's card hosts it on top; one
-	## log_message (Play action, effect hand play, Evolve).
+	## log_message (the Play action's line, an effect play's from any area,
+	## or Evolve's).
 	## Returns false when the zone is rule-illegal for the source: nothing
 	## enters, the card stays in its area (a deck or Evolve card goes back
 	## on the deck bottom).
@@ -152,15 +156,17 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 
 	_take_from_area(player, card, source)
 
+	var play_logged := false
 	if not _stacks_on_entry(player, card, zone_idx, source, stack_on_top):
-		destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
+		play_logged = _overload_logging_play_first(player, card, zone_idx, source, by_effect)
 
 	if source == Source.EVOLUTION:
 		_announce_evolution(player, card, zone_idx, by_effect)
 	player.push_zone_card(zone_idx, card)
 	if not by_effect and events != null:
 		events.battle_card_played.emit(player_id, card, zone_idx)
-	_log_entry(player_id, card, zone_idx, source, by_effect)
+	if not play_logged:
+		_log_entry(player_id, card, zone_idx, source, by_effect)
 
 	# One play's leave-play, <Enter> and "when played" abilities share a pool.
 	dispatcher.trigger_enter(player_id, card, by_effect, source == Source.EVOLUTION)
@@ -192,11 +198,13 @@ func enter_stack(player_id: int, stack: Array, zone_idx: int) -> bool:
 		return false
 	var player := game_state.players[player_id]
 	var top: Dictionary = stack[0]
+	var play_logged := false
 	if not (player.zone_has_cards(zone_idx) and queries.should_stack_on_play(player_id, top, zone_idx)):
-		destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
+		play_logged = _overload_logging_play_first(player, top, zone_idx, Source.UNDER_STRATEGY, true)
 	for i in range(stack.size() - 1, -1, -1):
 		player.push_zone_card(zone_idx, stack[i])
-	_log_entry(player_id, top, zone_idx, Source.UNDER_STRATEGY, true)
+	if not play_logged:
+		_log_entry(player_id, top, zone_idx, Source.UNDER_STRATEGY, true)
 	dispatcher.trigger_enter(player_id, top, true)
 	if _fires_played(top, Source.UNDER_STRATEGY):
 		dispatcher.trigger_battle_card_played(player_id, top, zone_idx, false)
@@ -212,8 +220,8 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 	## fires the card's <Enter> and the "when your monster card is played"
 	## watchers (hunterdurbin/godzilla-sim-issue-tracker#35 rows 14, 16).
 	## Owns taking the card out of its area, pushing the old monster under
-	## it, setting the current monster, GameEvents.monster_played, the Play
-	## action's log line and the standby entries. The caller owns the rest
+	## it, setting the current monster, GameEvents.monster_played, the log
+	## line (the Play action's, or monster_deck_played) and the standby entries. The caller owns the rest
 	## of the Play action — the once-per-turn flag, the +1 Rage (raised
 	## after this call through RageMover, 8.5.1.1, so this log line shows
 	## the Rage before it and RageMover's line follows), Burst detection (set
@@ -250,6 +258,8 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 		events.monster_played.emit(player_id, old_monster, card)
 	if source == MonsterSource.HAND:
 		_log_monster_play(player, card)
+	else:
+		h.log_message.emit(GameLog.monster_deck_played(player_id, card.get("id", "")))
 	# Snapshot the discard pile before <Enter> runs, so cards milled during
 	# it don't retroactively qualify for can_play_from_discard_on_monster_played
 	# (e.g. EBP02-048 milling EBP03-063 into the discard pile).
@@ -260,7 +270,11 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 
 
 func _log_monster_play(player: PlayerState, card: Dictionary) -> void:
-	## The Play action's log line: a Burst play names its Burst rank.
+	## The Play action's log line: a Burst play names its Burst rank. Not
+	## emitted when the action announced its entry and it is out already
+	## (CauseScope.action_line_due).
+	if not h.log_scope.action_line_due():
+		return
 	if player.burst_monster == card:
 		var burst_effect := get_effect(card)
 		var burst_rank: int = burst_effect.get_burst_rank() if burst_effect else -1
@@ -290,7 +304,8 @@ func play_strategy(player_id: int, card: Dictionary, source: Source, by_effect: 
 	player.place_strategy(idx, card, game_state.turn_number)
 	if events != null:
 		events.strategy_card_played.emit(player_id, card, idx)
-	h.log_message.emit(GameLog.played_strategy(player_id, card.get("id", ""), card.get("is_base", false)))
+	h.log_message.emit(GameLog.played_strategy(player_id, card.get("id", ""), card.get("is_base", false),
+			by_effect))
 	dispatcher.trigger_enter(player_id, card, by_effect)
 	return idx
 
@@ -363,15 +378,48 @@ func _enter_triggers(player_id: int, card: Dictionary, by_effect: bool) -> bool:
 	return queries.ability_triggers(card, ev)
 
 
+func played_battle_token(player_id: int, card: Dictionary, zone_idx: int) -> Dictionary:
+	## The Play action's log token. Built before placement too, when the
+	## action announces its entry (CauseScope.announce_action): whether the
+	## <Enter> triggers is then read with no area holding the card, as for
+	## Evolve.
+	return GameLog.played_battle(player_id, card.get("id", ""), zone_idx, _enter_triggers(player_id, card, false))
+
+
 func _log_entry(player_id: int, card: Dictionary, zone_idx: int, source: Source, by_effect: bool) -> void:
-	## The play's log line, before its triggered abilities (causal order).
+	## The play's log line, before its triggered abilities (causal order):
+	## the Play action's, or an effect play's from any area (Evolve has its
+	## own, _announce_evolution).
 	if not by_effect:
-		h.log_message.emit(GameLog.played_battle(player_id, card.get("id", ""), zone_idx,
-				_enter_triggers(player_id, card, false)))
-	elif source == Source.HAND or source == Source.UNDER_STRATEGY:
+		if h.log_scope.action_line_due():
+			h.log_message.emit(GameLog.played_battle(player_id, card.get("id", ""), zone_idx,
+					_enter_triggers(player_id, card, false)))
+	elif source != Source.EVOLUTION:
 		var active := check_timing.active_card
 		var source_id: String = active.get("id", "") if not active.is_empty() else ""
 		h.log_message.emit(GameLog.effect_played_card(player_id, source_id, card.get("id", ""), zone_idx))
+
+
+func _overload_logging_play_first(player: PlayerState, card: Dictionary, zone_idx: int, source: Source,
+		by_effect: bool) -> bool:
+	## Overload the zone's old stack before `card` lands (ADR 0001). An
+	## effect play onto a stack first logs its own line (_log_entry), with
+	## the Overload (or its "would be …" entry) and the abilities it
+	## triggers under it, as the Play action's announced entry does
+	## (CauseScope.announce_action;
+	## hunterdurbin/godzilla-sim-issue-tracker#136;
+	## hunterdurbin/godzilla-sim-issue-tracker#123 row 27). The line is
+	## emitted while the card is in flight: LogPlaces lands it in the zone
+	## (LANDS_IN_ZONE). Returns whether it logged the play's line (the
+	## caller then skips it).
+	if not by_effect or source == Source.EVOLUTION or not player.zone_has_cards(zone_idx):
+		destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
+		return false
+	_log_entry(player.player_id, card, zone_idx, source, by_effect)
+	var scope_eid := h.log_scope.push_last_entry()
+	destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
+	h.log_scope.pop_to_entry(scope_eid)
+	return true
 
 
 func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
@@ -382,11 +430,11 @@ func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## its monster's zone is crushed right away (11.3) — Crush is an
 	## interrupt rule action (11.1.2.1) — and the abilities that triggers
 	## enter standby. Never prompts.
-	## Signals: the destroy module's on Overload; battle_card_crushed
-	## (GameEvents) on Crush.
+	## Signals: the destroy module's on Overload; one log_message
+	## (zone_card_moved); battle_card_crushed (GameEvents) on Crush.
 	## Returns false (nothing moves) for an empty source, to_zone == from_zone
 	## or a card that cannot be moved (EffectQueries.can_zone_card_move,
-	## EBP05-044; GameEvents.passive_applied cannot_move).
+	## EBP05-044; noted and logged, CheckTiming.note_passive_stopped cannot_move).
 	var player := game_state.players[player_id]
 	if from_zone == to_zone or not player.zone_has_cards(from_zone):
 		return false
@@ -395,6 +443,7 @@ func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	destruction.destroy(player, to_zone, DestructionEngine.Cause.OVERLOAD)
 	var moved_top: Dictionary = player.get_zone_top_card(from_zone)
 	player.move_zone_stack(from_zone, to_zone)
+	h.log_message.emit(GameLog.zone_card_moved(player_id, moved_top.get("id", ""), from_zone, to_zone))
 	dispatcher.trigger_zone_changed(player.player_id, moved_top, from_zone, to_zone)
 	check_timing.crush_now(player_id)
 	return true
@@ -407,6 +456,7 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## on_zone_changed, not on_leave_play. The cards that were under it go to
 	## the discard pile (tokens banished) — not destroyed (5.12.1.1). Never
 	## prompts.
+	## Signals: one log_message (zone_card_moved, `under`).
 	## Returns false (nothing moves) for the same zone, a zone outside 0-7,
 	## when either zone is empty, or for a card that cannot be moved
 	## (EffectQueries.can_zone_card_move, EBP05-044; GameEvents.passive_applied
@@ -421,6 +471,7 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	var stack: Array = player.clear_zone(from_zone)
 	CardMover.banish_or_discard(player, stack.slice(1))
 	player.add_card_under_zone(to_zone, stack[0])
+	h.log_message.emit(GameLog.zone_card_moved(player_id, stack[0].get("id", ""), from_zone, to_zone, true))
 	dispatcher.trigger_zone_changed(player_id, stack[0], from_zone, to_zone)
 	# The zone-write hook. The card goes to the bottom of to_zone's stack,
 	# below its top card, which the crush reads alone (11.3.3; Q163: "Cards stacked underneath are not
@@ -433,10 +484,10 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 func can_move_now(player_id: int, zone_idx: int) -> bool:
 	## EffectQueries.can_zone_card_move for a Move about to happen, or a move
 	## prompt about to offer the zone: a refusal is noted
-	## (GameEvents.passive_applied cannot_move). The Moves, swap_zones and
+	## and logged (CheckTiming.note_passive_stopped cannot_move). The Moves, swap_zones and
 	## EffectHandler.movable_zones ask it; the bots ask the query.
 	if queries.can_zone_card_move(player_id, zone_idx):
 		return true
-	check_timing.note_passive_applied(player_id, game_state.players[player_id].get_zone_top_card(zone_idx),
+	check_timing.note_passive_stopped(player_id, game_state.players[player_id].get_zone_top_card(zone_idx),
 			GameEvents.PASSIVE_CANNOT_MOVE)
 	return false

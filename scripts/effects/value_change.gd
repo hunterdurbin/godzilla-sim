@@ -83,13 +83,14 @@ func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], sou
 	## never doubled (5,000 doubled then +3,000 = 13,000). Empty zones and a
 	## counter power of 0 change nothing. `source_card` / `source_owner_id`
 	## attribute the increase (the zoom overlay's "cp_double" entry).
-	## Never prompts; emits nothing (PlayerState holds no counter power) and
-	## fires no trigger. Returns the total increase.
+	## Never prompts; logs each card's increase (GameLog.counter_power_increased),
+	## emits no signal (PlayerState holds no counter power) and fires no
+	## trigger. Returns the total increase.
 	var player := game_state.players[player_id]
 	# One breakdown pass: each card's increase is its own, so stamping one
 	# zone does not change another zone's value at first application.
 	var modifiers := queries.get_zone_cp_modifiers(player_id)
-	var src_loc := _source_location(source_owner_id, source_card)
+	var src_loc := source_location(game_state, source_owner_id, source_card)
 	var total: int = 0
 	for zone_idx in zone_indices:
 		var card := player.get_zone_top_card(zone_idx)
@@ -108,6 +109,7 @@ func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], sou
 			"src_loc": src_loc,
 		})
 		card[TURN_CP_INCREASES_KEY] = increases
+		h.log_message.emit(GameLog.counter_power_increased(player_id, str(card.get("id", "")), zone_idx, increase))
 		total += increase
 	return total
 
@@ -134,11 +136,11 @@ func _is_this_turn(entry: Dictionary) -> bool:
 	return int(entry.get("turn", -1)) == game_state.turn_number
 
 
-func _source_location(owner_id: int, card: Dictionary) -> String:
+static func source_location(state: GameState, owner_id: int, card: Dictionary) -> String:
 	## The source card's board location label for ModifierBreakdown ("monster",
 	## "z<idx>", "strategy", or "" when it is not on the board), from
-	## CheckTiming.card_location_ref.
-	var ref := CheckTiming.card_location_ref(game_state, owner_id, card)
+	## CheckTiming.card_location_ref. LastingModifier records it too.
+	var ref := CheckTiming.card_location_ref(state, owner_id, card)
 	match str(ref["kind"]):
 		"monster":
 			return "monster"

@@ -1,0 +1,27 @@
+# Coverage deck (hunterdurbin/godzilla-sim-issue-tracker#126): EPR-018
+# GODZILLA THE RIDE: GREAT CLASH (discard 1 card from hand, search your deck
+# for a Mech / Weapon / RIDE battle card, reveal it, add it to your hand) on
+# the cov_godzilla_2003_blue line (its 4 EBP01-058 swapped for EPR-018).
+# Opponent: any (ESD01 Starter).
+[monster deck]
+1 EBP03-014
+1 EBP03-015
+1 EBP03-016
+1 EBP03-017
+
+[main deck]
+2 EPR-020
+2 EBP03-016
+3 EBP01-052
+3 EBP04-049
+4 EBP04-015
+3 EBP03-017
+3 EBP03-015
+4 EBP01-059
+4 EBP01-060
+4 EBP01-053
+4 EBP01-054
+4 EBP01-055
+4 EPR-018
+3 EBP01-049
+3 EBP01-050

@@ -32,7 +32,8 @@ enum Destination { DISCARD, HAND, DECK_TOP, DECK_BOTTOM }
 func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionary:
 	## The top card of `player_id`'s zone `zone_idx` leaves it for
 	## `destination`, taking the cards under it out too (to the discard pile).
-	## Never prompts; fires on_leave_play, which only enters standby
+	## Logs the cards under it when the top card does not go to the discard
+	## pile with them. Never prompts; fires on_leave_play, which only enters standby
 	## (CheckTiming.submit).
 	## Returns the card that left, or {} (nothing happens) for an empty zone.
 	var player := game_state.players[player_id]
@@ -41,14 +42,22 @@ func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionar
 		return {}
 	var stack: Array = player.clear_zone(zone_idx)
 	# 10.8.2: an effect of a non-continuous ability ends for each card leaving
-	# for another area, covered ones included (a 5.19.1 doubling, EBP02-029).
+	# for another area, covered ones included (a 5.19.1 doubling, EBP02-029;
+	# a lasting modifier, EBP03-032).
 	for card: Dictionary in stack:
-		ValueChange.end_on_leaving_the_zones(card)
+		_end_effects_on_leaving(card)
 	if destination == Destination.DISCARD:
 		CardMover.banish_or_discard(player, stack)
 	else:
 		_send_top_card(player, top_card, destination)
 		CardMover.banish_or_discard(player, stack.slice(1))
+		var discarded := CardMover.discarded_of(stack.slice(1))
+		if not discarded.is_empty():
+			# The cards under it go to the discard pile (5.12.1.1; tokens are
+			# banished): named, from a public area. The top card's line is
+			# its caller's.
+			h.log_message.emit(GameLog.effect_discarded_cards(check_timing.active_player_id,
+					check_timing.active_card.get("id", ""), player_id, discarded, false))
 	dispatcher.trigger_leave_play(player_id, top_card, zone_idx)
 	return top_card
 
@@ -80,6 +89,13 @@ func place_under_strategy(player_id: int, zone_idx: int, strategy_card: Dictiona
 		return []
 	var stack: Array = player.clear_zone(zone_idx)
 	for card: Dictionary in stack:
-		ValueChange.end_on_leaving_the_zones(card)
+		_end_effects_on_leaving(card)
 	player.place_stack_under_strategy(str(strategy_card.get("id", "")), stack)
 	return stack
+
+
+static func _end_effects_on_leaving(card: Dictionary) -> void:
+	## 10.8.2: the effects of non-continuous abilities on a card leaving the
+	## zones end — a 5.19.1 doubling and a lasting modifier.
+	ValueChange.end_on_leaving_the_zones(card)
+	LastingModifier.end_on_leaving_the_zones(card)

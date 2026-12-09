@@ -37,8 +37,10 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 | `trigger_event.gd` | `TriggerEvent`: what happened, as a filtered method sees it (master, turn, phase, cause, …; chained setters). Built by `EffectModule._live_event(method)` (live turn and phase) and `EffectQueries._view_event(method)` (the counter view's); the one exception is `bot_zone_picker.gd`, which builds a hypothetical event (its own turn, MAIN) to plan a play. `KEY_TYPES`: the type each key's value must have; `KEY_VALUES`: the closed value sets `validate` checks. `SUPPORTED_KEYS`: the keys each method may declare and the event field each reads |
 | `trigger_match.gd` | `TriggerMatch`: one matched ability — `ability` (index), `ctx` (`ctx.ability` set), `once_per_turn_key`, `per_step` (Q381 per-point Rage split) |
 | `trigger_filters.gd` | Pure static clauses of the filter keys (cause, direction, card type, monster column, <Dominate>) for TriggerGate |
-| `check_timing.gd` | `CheckTiming`: single owner of check timing (10.4.3) — rule actions (crush, illegal cards), the standby pool, the active ability (`get_active_effect_summary`), `run_effect`, `note_effect_resolving`, `note_passive_applied` / `note_passive_terms` |
-| `standby_entry.gd` | `StandbyEntry`: one ability in standby (player, card, callback, `still_applies`) |
+| `check_timing.gd` | `CheckTiming`: single owner of check timing (10.4.3) — rule actions (crush, illegal cards), the standby pool, the active ability (`get_active_effect_summary`), `run_effect`, `note_effect_resolving`, `note_passive_applied` / `note_passive_stopped` / `note_passive_terms` |
+| `standby_entry.gd` | `StandbyEntry`: one ability in standby (player, card, callback, `still_applies`; `method`, and the game log `cause` / `from` CheckTiming.submit captures) |
+| `cause_scope.gd` | `CauseScope` (`EffectHandler.log_scope`, ADR 0007): the game log's cause scope. First listener of both `log_message` signals; stamps every token in place with `eid`, `cause` and (ability resolution entries) `from`. TurnManager opens a player action's scope (`begin_action` / `end_action`, opened by the action's own line); CheckTiming opens each ability resolution (`open_ability_entry` / `close_ability_entry`, also called by the on-the-spot on_destroy / rage-reset resolutions) and reopens the last one's scope for the rule actions after it. An entry whose operation logs lines under it opens their scope on itself (`push_last_entry` / `pop`): a replaced destroy's "would be …" entry, and an effect play onto a stack, logged before its Overload (`pop_to_entry`, hunterdurbin/godzilla-sim-issue-tracker#136). The `ability_resolved` entry is emitted just before its first child, or at the end marked `declined` (the prompt primitives call `note_declined`) / `no_effect`; it carries the condition keywords that gated the ability (`TriggerMatch.keywords` → "· Awakening 6", "· Dominate"). MonsterMover hands each step to `hold_move`, which folds the consecutive steps of one move into one `monster_moved` entry (`steps` keeps them; `end_move` or the next entry emits it). Every log line is the engine's own (crush, counter and reshuffle included), so no listener builds or stamps a copy. Also tracks the cards in the public state while an effect goes on (`note_public` / `is_public` / `forget_public`, 5.10.1): CardMover counts, rather than names, a card moving hidden → hidden that no effect revealed (`GameLog.KEY_HIDDEN`, hunterdurbin/godzilla-sim-issue-tracker#123 row 16) |
+| `log_places.gd` | `LogPlaces` (`EffectHandler.log_places`, hunterdurbin/godzilla-sim-issue-tracker#131): stamps the `places` of every card a log token names (`LogPlace`, `scripts/replay/`) — its origin (where the card was when the previous token was stamped) and destination (where it is now), or `at` for a card that did not move (an ability resolution entry's Source card when it starts resolving). Implicit like the cause scope: `CauseScope` calls it on each new token and resolution entry; token types whose `zone_index` names the zone left override the index (a line logged before its move or after another line of the same operation), and an emit site may name an origin itself (`GameLog.effect_put_card_on_bottom_of_deck`'s `origin`) |
 | `trigger_dispatcher.gd` | `trigger_*`: operations report what happened; each finds the watching abilities (private `_collect_*`, the only `StandbyEntry` builders) and submits them to `check_timing`. Also `apply_rage_reset` |
 | `destruction_engine.gd` | The one destroy operation, `destroy(target, zone, cause)` — cause EFFECT / CRUSH / OVERLOAD decides protection (effect only), replacement (all) and <Revenge> (not Overload); on_destroy and the destroyed watchers fire for all three; the card itself leaves through `LeaveZone` (the discard pile, or the deck bottom when replaced); submits the abilities it triggers itself and returns an `Outcome` (card, replaced). Also the effect-driven destroy prompts and strategy destruction |
 | `enter_zone.gd` | `EnterZone`: the one "card enters a zone" operation, `enter(player_id, card, zone, source)` — source HAND (the Play action or an effect) / DECK / DISCARD / TOKEN / EVOLUTION; the Moves `move_stack` (a stack to another zone) and `move_under` (a card under another zone's card), which fire `on_zone_changed`; `play_monster(player_id, card, source)` — source HAND (the Play action) / MONSTER_DECK (an effect play or the counter rank-up, a play by 5.11.2 / Q288; refused, returning false, on top of an <Overlord> — `can_play_monster_on_top`, also asked by RulesEngine) — and `play_strategy(player_id, card, source, by_effect, zone_idx)` (the Activate action, by_effect = false, and effect plays). `enter_stack(player_id, stack, zone)` plays a stack placed under a strategy card back, still stacked (EBP05-058). Owns rule legality (`is_rule_legal`, also asked by RulesEngine, which keeps cost legality), stack-on-play or Overload, placement + signals + log, and submits the leave-play, <Enter> and "when played" entries together |
@@ -46,7 +48,8 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 | `card_mover.gd` | Hand/deck/discard traffic, zone prompts, token instances; its play primitives call `EnterZone` |
 | `monster_mover.gd` | Monster movement: the sole writer of `monster_zone` during play (advance with `from_invasion`, retreat, teleport, counter retreat) + the effect-facing move entry points |
 | `rage_mover.gd` | `RageMover`: the sole writer of Rage during play (`scripts/tools/check_rage_writers.py`). `increase(pid, n, cause)` — cause GAIN_RAGE_ACTION / MONSTER_PLAY / EFFECT picks the log line; every increase emits `rage_gained` and submits the Rage abilities (one per point for increase watchers, Q381). `decrease(pid, n, reducer_id)` — the caller names the reducer (the effect's controller; -1 = a rule), never the resolving ability's player (hunterdurbin/godzilla-sim-issue-tracker#48); it goes to `prevents_rage_reduction`, so EBP03-004 stops only the opponent's effects; leaves the RAGE markers EBP04-089 claims. `reduce_by_half(pid, reducer_id)` / `set_to_zero(pid, reducer_id)` — rule 5.19.2 / 5.19.3 (ValueChange arithmetic) through `decrease`, so the Rage floor (5.19.2.1) and prevention apply. `reset(pid)` — the 7.2.4 start phase, a 5.19.3 set to 0 (reducer -1, a rule), keeping the EBP04-010 intercept. `EffectHandler.gain_rage` / `reduce_rage(pid, n, ctx.owner.player_id)` / `reduce_rage_by_half` / `set_rage_to_zero` forward to it |
-| `value_change.gd` | `ValueChange`: rule 5.19 double / reduce by half / set to 0 — each a change by an amount fixed from "the value … at the point in time this effect was first applied". Static arithmetic (`double_increase` 5.19.1 / 5.19.1.1, `half_decrease` 5.19.2, `set_to_zero_change` 5.19.3) for every site, and `double_counter_power_for_turn`: a fixed counter-power increase stamped on each battle card's dict for the rest of the turn (`turn_cp_increases`; EffectQueries adds it as `cp_double`; LeaveZone ends it, 10.8.2; GameSerializer carries it) |
+| `value_change.gd` | `ValueChange`: rule 5.19 double / reduce by half / set to 0 — each a change by an amount fixed from "the value … at the point in time this effect was first applied". Static arithmetic (`double_increase` 5.19.1 / 5.19.1.1, `half_decrease` 5.19.2, `set_to_zero_change` 5.19.3) for every site, and `double_counter_power_for_turn`: a fixed counter-power increase stamped on each battle card's dict for the rest of the turn (`turn_cp_increases`; EffectQueries adds it as `cp_double`; LeaveZone ends it, 10.8.2; GameSerializer and StateCodec carry it) |
+| `lasting_modifier.gd` | `LastingModifier`: an ability's "until end of turn" / "this turn" modifier (`Stat` COUNTER_POWER: +N on a battle card in the zones; COUNTER_PREVENTION: the monster card cannot be countered by N or lower; `Duration` END_OF_TURN), applied through `EffectHandler.apply_lasting_modifier` (hunterdurbin/godzilla-sim-issue-tracker#129, hunterdurbin/godzilla-sim-issue-tracker#123 row 23). Stored per copy on the target card's dict (`KEY`, never on the shared effect instance), read by EffectQueries (`get_zone_cp_breakdown` as a `cp` entry naming the source; `is_counter_prevented`) in the live turn only, logged when applied (`counter_power_increased` / `counter_prevention_granted`, inside the resolving ability), ended at 7.5.6 (`end_turn`, called by TurnManager after the end phase's 7.5.5 check timing) and, on a battle card, when it leaves the zones (10.8.2, LeaveZone). GameSerializer and StateCodec carry it (`per_copy_state_to_dict`). `check_card_lasting_state.py` keeps card scripts from storing their own |
 | `effect_queries.gd` | Read-only modifier/blocking aggregation (injected into RulesEngine). `in_counter_view(pid, query)` runs `query` with its queries scoped to that player's counter phase (every `EffectContext` built inside reports that turn and phase; outside a view a context reads the live ones when asked). Card scripts read `ctx.is_own_turn()` / `ctx.phase`, never `game_state` directly (`check_card_turn_phase_reads.py`). It is how `RulesEngine.counter_numbers`, the bots and the board (`ModifierBreakdown.in_cp_view` / `in_threat_view` / `counter_labels`) see a counter from any phase. `cannot_engage(pid, zone)` is the one engagement query (5.16.1: the opponent's rank restriction or the card's own `CardEffect.can_engage`, counter phase of the card's master's turn only): the card keeps its counter power (a `cp_no_engage` breakdown marker), `get_non_engaging_cp` takes it out of the total and `get_counted_zone_cps` is what each zone adds (bots, deck analysis) |
 
 Facade delegate rule: a delegate containing `await` becomes a coroutine —
@@ -96,6 +99,10 @@ monster's position directly (`clear_zone`, `push_zone_card`,
 by hand. If no primitive fits, add one to the engine instead of hand-coding
 the rule in the card, so every card gets the rule the same way. Hand-coded
 rule logic in a card script is where rules bugs come from.
+The same goes for the game log: the primitive writes the line for what it
+did (hunterdurbin/godzilla-sim-issue-tracker#123 row 20), so a card script
+never calls `log_message.emit` (`scripts/tools/check_card_log_emits.py`;
+its `ALLOWED` names the card-specific lines no primitive knows).
 `scripts/tools/check_card_mutations.py` (pre-commit + CI) holds the line,
 with no allow-list: it fails on zone / monster-position mutation
 (`clear_zone(` / `push_zone_card(` / `banish_or_discard(`, assigning
@@ -103,6 +110,13 @@ with no allow-list: it fails on zone / monster-position mutation
 `discard_pile` / `main_deck` / `monster_deck` / `strategy_zones`. Add the
 missing primitive instead.
 
+A modifier an ability applies for a while ("this card gains +1000 counter
+power for the rest of the turn", "cannot be countered … this turn") is the
+engine's too: `apply_lasting_modifier` stores it on the card, logs it and
+ends it. A card script keeps no state of its own — one effect instance
+serves every copy for both players
+(`scripts/tools/check_card_lasting_state.py`: no script-level `var`, no
+card-dict turn stamp; its `ALLOWED` names the exceptions).
 Primitives by card-text intent, one row each: [PRIMITIVES.md](PRIMITIVES.md).
 Find the row before writing a card script; add one with a new primitive.
 
@@ -145,7 +159,30 @@ Where the engine acts on such a rule or modifier and it changes the outcome
 play used), it notes the card — `check_timing.note_passive_applied` /
 `note_passive_terms` → `GameEvents.passive_applied`, the bot sim's
 `[SimPassives]` counts (`tests/sim/README.md` § Coverage has the kinds and
-sites). Queries never note. A new passive hook gets a note at the engine
+sites). When the passive stops something — a protection, prevention or block
+(`GameEvents.STOP_KINDS`) — the site calls `check_timing.note_passive_stopped`
+instead, which also logs a rule-action line naming the card
+(`GameLog.continuous_stop`) inside the cause scope open there, so it sits in the
+ability or action it stopped (hunterdurbin/godzilla-sim-issue-tracker#123 row 22).
+A yes/no block names its card through the query beside it that returns the
+card (`monster_advance_blocker`, `opponent_monster_move_blocker`,
+`own_invasion_blocker` / `invasion_blocker`, `rage_reduction_preventer`;
+hunterdurbin/godzilla-sim-issue-tracker#130); the `is_*` form stays for the
+board and the bots. An Invade block is noted where the main phase passes
+(`TurnManager`, `RulesEngine.invasion_blocker`), and so is a lock on every
+strategy play (EBP02-070, `opponent_strategy_plays_blocker`,
+`RulesEngine.strategy_lock_blocker`): at every pass while the block is active,
+whatever the hand holds, since a line that depended on the hidden hand would
+reveal it; only public state gates them (not yet invaded; an empty strategy
+zone) (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+The blocks that log their own line name their card the same way
+(hunterdurbin/godzilla-sim-issue-tracker#132): `counter_prevented`
+(`counter_preventer`: a lasting modifier's source, else a printed
+`prevents_counter`), `end_phase_draw_blocked`
+(`opponent_end_phase_draw_blocker`), `invade1_blocked`
+(`invade1_cost_blocker`); an older token without the card renders the
+card-less text.
+Queries never note. A new passive hook gets a note at the engine
 site that enforces it, or a changed card using only that hook reads
 UNEXERCISED in every sim diff.
 
@@ -300,7 +337,7 @@ exactly TWO narrow classes, and the default is to NOT use it:
 - When you do gate: read PUBLIC state only (the pending list is visible to
   both players — hand/deck contents would leak), and keep the body
   re-check (except for a trigger-moment condition above).
-- The virtual is direct-called (like `serialize_state`): do NOT add it to
+- The virtual is direct-called (like `area_change_still_applies`): do NOT add it to
   `generate_trigger_map.sh` METHODS — it is exempted in
   `test_effect_smoke.gd` `METHODS_EXEMPT_NAMES`.
 

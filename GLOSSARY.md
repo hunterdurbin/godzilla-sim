@@ -39,7 +39,7 @@ _Avoid_: Effect (for the ability), trigger (for the ability)
 A card that has lost its abilities is treated as though all of its effect text
 did not exist, for as long as the loss lasts. Keywords written in that text,
 <Overlord> included, go with it; <Step N> is a printed value, not effect text,
-and stays, as do the card's stats and traits. No official rule or ruling defines this yet (EBP05-060).
+and stays, as do the card's stats and traits. What its abilities already did keeps applying: a modifier an ability applied before the loss, such as "cannot be countered this turn", lasts its full duration, because it is an effect, not effect text. No official rule or ruling defines this yet (EBP05-060).
 _Avoid_: Silence, blank, negate
 
 **Dominate**:
@@ -111,6 +111,14 @@ _Avoid_: Kill, remove
 
 ## Zones and movement
 
+**Public area**:
+An area whose cards every player may see: the zones (4.4.7), the strategy zone, the invading monster zone, the discard pile and the resolution area (4.1.2).
+_Avoid_: Open zone, visible area
+
+**Hidden area**:
+An area whose cards some player may not see: the deck, the monster deck zone and the hand, which only its owner sees (4.1.2). A card in one is named to another player only if an effect reveals it.
+_Avoid_: Private area, secret zone
+
 **Play**:
 Placing a battle card on a zone from outside the field, or putting a token into existence in a zone (5.11.1, 5.11.4). Japanese 出現. Evolve is a play from the deck. "Whenever … plays a battle card" abilities watch every play, and EBP02-055's "cannot play" refuses every play (Q270). Playing a monster card means making it the new invading monster (5.11.2), so the rank-up after a counter is a play too (Q288).
 _Avoid_: Summon, deploy, enter (for the act itself)
@@ -181,3 +189,25 @@ _Avoid_: Contribute, count toward
 **Add to your total**:
 "Add +N counter power to your total" adds to the player's total counter power, not to the card's own counter power: it is added even when the card does not engage, and a double, a "this card's counter power" check or another card reading it leaves it out (EBP05-022).
 _Avoid_: Gains counter power (for a total bonus)
+
+## Game log
+
+**Game log**:
+The record of a match as both players read it: every player action and every ability resolution, in the order they happened, each shown inside the action or resolution that caused it.
+_Avoid_: History, feed, event list
+
+**Log entry**:
+One line of the game log: a player action, an ability resolution, one thing an effect or rule did, a turn banner or a chat line. Both players read the same entry. It names a card that left or entered a public area, or that an effect revealed; a card moving from one hidden area to another unrevealed is only counted ("added 1 card to hand"), even for its owner.
+_Avoid_: Log message, log line, token
+
+**Cause**:
+The player action or ability resolution a log entry belongs to. An automatic ability's cause is the action or resolution whose effect made it trigger, not the Check timing that resolved it, so an ability in standby is shown inside its cause even though it resolves after that effect has finished.
+_Avoid_: Parent, source (for the cause), trigger
+
+**Source card**:
+The card whose ability an ability resolution entry resolves, or the card a player action played or moved. Hovering a log entry points at it.
+_Avoid_: Origin card, effect card
+
+**Ability resolution entry**:
+The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").
+_Avoid_: Trigger line, effect header

@@ -54,7 +54,6 @@ const BROWSE_DEFAULT := "ap_end_main"
 ## Zone-index prompts: _ctx_valid carries zone indices that _ctx_valid_ids
 ## maps to <side>_z<n> element ids (strategy_target maps its own ids).
 const ZONE_SLOT_MODES: Array[String] = ["card_to_zone", "zone_target", "zones_target"]
-const LOG_SCROLL_LINES := 3
 ## Frames after the device flips to gamepad mode during which pad_* actions
 ## are swallowed: the physical press that switched modes injects its logical
 ## twin a frame later, which must not activate the element the cursor just
@@ -531,11 +530,19 @@ func _move(dir: String) -> void:
 	if _element == "":
 		_relocate_cursor([BROWSE_DEFAULT, DEFAULT_ELEMENT])
 		return
-	# On the log panel the dpad scrolls the log text; left/right (and the
-	# graph edges) leave it.
-	if _element == "log_panel" and (dir == "up" or dir == "down"):
-		_board._log_chat.scroll_log(-LOG_SCROLL_LINES if dir == "up" else LOG_SCROLL_LINES)
-		return
+	# On the log panel up/down step through the rows (each previews its
+	# first card chip) and left/right through a row's chips; past the
+	# row's chips, left/right (and the graph edges) leave the panel
+	# (hunterdurbin/godzilla-sim-issue-tracker#123 row 15).
+	if _element == "log_panel":
+		var view := _log_view()
+		if view and (dir == "up" or dir == "down"):
+			view.pad_step_row(-1 if dir == "up" else 1)
+			_refresh_preview()
+			return
+		if view and view.pad_step_chip(-1 if dir == "left" else 1):
+			_refresh_preview()
+			return
 	var target := _map.next(_element, dir, _element_valid)
 	if target == "":
 		return
@@ -550,6 +557,12 @@ func _move(dir: String) -> void:
 func _enter_element(id: String) -> void:
 	_clear_preview()
 	_element = id
+	var view := _log_view()
+	if view:
+		if id == "log_panel":
+			view.pad_step_row(0) # lands on the newest row
+		else:
+			view.pad_clear()
 	_map.push_visited(id)
 	# Landing back on the effects area by any route ends the roam.
 	if _choice_roaming and _in_effects_region(id):
@@ -1388,6 +1401,9 @@ func _process(_delta: float) -> void:
 
 func _hide_cursor() -> void:
 	_clear_preview()
+	var view := _log_view()
+	if view:
+		view.pad_clear()
 	_set_hovered_card(null)
 	_set_hovered_choice(null)
 	_set_hovered_stack(null)
@@ -1424,7 +1440,17 @@ func _cursor_preview_data() -> Dictionary:
 			var player: Variant = _board._get_player_state(int(entry["pid"]))
 			if player and not player.discard_pile.is_empty():
 				return player.discard_pile.back()
+		"log":
+			var view := _log_view()
+			var card_id := view.pad_card_id() if view else ""
+			if not card_id.is_empty():
+				return CardData.get_card_by_id(card_id)
 	return {}
+
+
+func _log_view() -> GameLogView:
+	var view: GameLogView = _board.log_view
+	return view if is_instance_valid(view) else null
 
 
 func _clear_preview() -> void:

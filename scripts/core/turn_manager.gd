@@ -48,6 +48,17 @@ var _hand_notes_this_phase: Dictionary[String, bool] = {}
 
 # --- Construction (delegates to MatchFactory) ---
 
+func _init() -> void:
+	# First listener: the cause scope stamps each token before the board,
+	# replay recorder or sim runner sees it (ADR 0007).
+	log_message.connect(_stamp_log_entry)
+
+
+func _stamp_log_entry(token: Dictionary) -> void:
+	if effect_handler:
+		effect_handler.log_scope.on_entry(token)
+
+
 func setup(card_data_node: Node, config: SessionConfig = null) -> void:
 	MatchFactory.setup(self, card_data_node, config)
 
@@ -95,9 +106,8 @@ func resume_game() -> void:
 	## runs — resume executes the saved sub-phase's step and everything after,
 	## then flows naturally into later phases/turns.
 	## Saves taken mid-sub-phase re-run that sub-phase from its entry, so
-	## partially resolved effects may re-apply. Turn-scoped CardEffect member
-	## state (e.g. "until end of turn" modifiers) rides in the save's
-	## effect_state dicts (CardEffect.serialize_state/restore_state).
+	## partially resolved effects may re-apply. "Until end of turn"
+	## modifiers ride on the saved cards (GameSerializer.per_copy_state_to_dict).
 	var from_sub: int = game_state.current_sub_phase
 	flow_state = FlowState.ADVANCING_PHASES
 
@@ -123,8 +133,14 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 	flow_state = FlowState.PROCESSING_ACTION
 
 	if action == CardEnums.ActionType.PASS:
+		# The pass is an action (cause scope): the main phase's end abilities
+		# it triggers belong to it, wherever they resolve.
+		effect_handler.log_scope.begin_action()
 		log_message.emit(GameLog.player_pass(game_state.current_player_id))
+		_note_invasion_block()
+		_note_strategy_lock_block()
 		effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
+		effect_handler.log_scope.end_action()
 		phase_ended.emit(CardEnums.GamePhase.MAIN)
 		# Stay out of AWAITING_ACTION through the automated phases
 		# (COUNTER → END → START) so submit_action calls are dropped until
@@ -154,11 +170,15 @@ func execute_action(action: CardEnums.ActionType, params: Dictionary) -> int:
 	## the game before the abilities the invasion put in standby resolve.
 	## Action handlers emit their own log lines during execute() (after the
 	## action's state mutations, before its abilities resolve), so the log
-	## reads in causal order.
+	## reads in causal order. The action's own log line opens the cause
+	## scope, which closes after its check timing (ADR 0007).
+	var scope := effect_handler.log_scope
+	scope.begin_action()
 	await action_handler.execute(action, params, game_state)
 	if is_game_over:
 		return -1
 	await effect_handler.check_timing.resolve() # 10.4.4.1
+	scope.end_action()
 	if is_game_over:
 		return -1
 	return rules_engine.check_win_condition(game_state)
@@ -180,6 +200,7 @@ func _begin_turn(player_id: int) -> void:
 	game_state.current_player_id = player_id
 	game_state.turn_number += 1
 
+	effect_handler.log_scope.reset()
 	log_message.emit(GameLog.turn_start(game_state.turn_number, player_id))
 	turn_started.emit(player_id)
 
@@ -192,6 +213,7 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 
 	game_state.current_phase = CardEnums.GamePhase.START
 	phase_started.emit(CardEnums.GamePhase.START)
+	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.START))
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
@@ -205,7 +227,6 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 		game_state.current_sub_phase = 1
 		sub_phase_changed.emit(1) # Draw Cards
 		await _await_confirmation("Draw %d card(s)" % opponent.get_monster_rank(), "auto_draw")
-		log_message.emit(GameLog.start_phase_draw(opponent.get_monster_rank()))
 		action_handler.execute_start_phase_draw(game_state)
 
 	if from_sub <= 2:
@@ -237,6 +258,7 @@ func _begin_main_phase(from_sub: int = 0) -> void:
 	game_state.current_phase = CardEnums.GamePhase.MAIN
 	_hand_notes_this_phase.clear()
 	phase_started.emit(CardEnums.GamePhase.MAIN)
+	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.MAIN))
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
@@ -258,6 +280,39 @@ func _prompt_player_actions() -> void:
 	_note_strategy_locks()
 	_note_hand_rank_raises()
 	awaiting_player_action.emit(valid_actions)
+
+
+func _note_invasion_block() -> void:
+	## The main phase passes: a card whose block keeps the acting player from
+	## the Invade action stopped that invasion — noted and logged inside the
+	## pass (RulesEngine.invasion_blocker, CheckTiming.note_passive_stopped
+	## invasion_block; hunterdurbin/godzilla-sim-issue-tracker#123 row 22,
+	## hunterdurbin/godzilla-sim-issue-tracker#130). At every pass while the
+	## block is active and the player has not invaded, whatever the hand
+	## holds: a line that depended on the hand would reveal it
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26). Asked once, at
+	## the pass: the action prompts before it only offer what is legal.
+	var blocker := rules_engine.invasion_blocker(game_state.get_current_player(),
+			game_state.get_opponent_of_current())
+	if not blocker.is_empty():
+		effect_handler.check_timing.note_passive_stopped(int(blocker["owner"]), blocker["card"],
+				GameEvents.PASSIVE_INVASION_BLOCK)
+
+
+func _note_strategy_lock_block() -> void:
+	## The main phase passes: an opponent's card that locks every strategy
+	## play (EBP02-070) stopped the acting player's Activate action — noted
+	## and logged inside the pass like _note_invasion_block
+	## (RulesEngine.strategy_lock_blocker, CheckTiming.note_passive_stopped
+	## strategy_lock; hunterdurbin/godzilla-sim-issue-tracker#123 row 22,
+	## hunterdurbin/godzilla-sim-issue-tracker#132). At every pass while the
+	## lock is active and a strategy zone is empty, whatever the hand holds
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	var player := game_state.get_current_player()
+	var blocker := rules_engine.strategy_lock_blocker(player)
+	if not blocker.is_empty():
+		effect_handler.check_timing.note_passive_stopped(1 - player.player_id, blocker,
+				GameEvents.PASSIVE_STRATEGY_LOCK)
 
 
 func _note_strategy_locks() -> void:
@@ -308,6 +363,7 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 
 	game_state.current_phase = CardEnums.GamePhase.COUNTER
 	phase_started.emit(CardEnums.GamePhase.COUNTER)
+	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.COUNTER))
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
@@ -319,12 +375,16 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 		game_state.current_sub_phase = 1
 		sub_phase_changed.emit(1) # Counter Check
 		await _await_confirmation("Counter Check", "auto_counter_check")
+		# The counter is an action (cause scope): its counter line opens it,
+		# through the check timing after it.
+		effect_handler.log_scope.begin_action()
 		await action_handler.resolve_counter(game_state)
 
 	if is_game_over:
 		return
 
 	await effect_handler.check_timing.resolve() # 7.4.4
+	effect_handler.log_scope.end_action()
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.COUNTER)
 	phase_ended.emit(CardEnums.GamePhase.COUNTER)
 	await _await_confirmation("End Phase", "auto_phase_advance")
@@ -337,6 +397,7 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 
 	game_state.current_phase = CardEnums.GamePhase.END
 	phase_started.emit(CardEnums.GamePhase.END)
+	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.END))
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
@@ -378,6 +439,12 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	# turn cannot end while abilities it triggered are unresolved (7.5.7).
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.END)
 	await effect_handler.check_timing.resolve() # 7.5.5
+	# 7.5.6: "All effects with “until end of turn” and “during that turn”
+	# durations disappear." — after the 7.5.5 check timing, so an end-phase
+	# ability resolving there still sees them (LastingModifier).
+	effect_handler.lasting_modifier.end_turn()
+	if not is_game_over:
+		log_message.emit(GameLog.turn_end(game_state.turn_number, game_state.current_player_id))
 
 	phase_ended.emit(CardEnums.GamePhase.END)
 	turn_ended.emit(game_state.current_player_id)

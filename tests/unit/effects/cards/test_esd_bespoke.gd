@@ -1439,10 +1439,11 @@ func test_esd04_001_end_phase_puts_battle_card_on_deck_bottom_and_draws() -> voi
 	assert_array(p0.hand.map(func(c: Dictionary) -> String: return str(c.get("id")))) \
 		.contains_exactly(["STR", "TOP"])
 	assert_int(p0.discard_pile.size()).is_equal(0)
-	# The reveal is public via the log line naming the card.
+	# "reveal": the log line names the card for both players.
 	var bottom_logs := logs.filter(func(e: Dictionary) -> bool: return e.get("type") == "effect_put_card_on_bottom_of_deck")
 	assert_int(bottom_logs.size()).is_equal(1)
 	assert_str(str(bottom_logs[0].get("card_id"))).is_equal("BTL")
+	assert_bool(bottom_logs[0].has(GameLog.KEY_HIDDEN)).is_false()
 
 
 func test_esd04_001_skip_or_no_dominate_does_nothing() -> void:
@@ -2062,7 +2063,7 @@ func test_esd05_005_revenge_resolves_after_play_back() -> void:
 	var handler: EffectHandler = s["effect_handler"]
 	var order: Array[String] = []
 	handler.log_message.connect(func(t: Dictionary) -> void:
-		if t.get("type") == "revenge_triggered":
+		if t.get("type") == "ability_resolved" and t.get("ability") == "on_revenge":
 			order.append("revenge"))
 	state.players[0].zones_changed.connect(func() -> void:
 		if state.players[0].get_zone_top_card(7).get("id", "") == "R6" and not order.has("play"):

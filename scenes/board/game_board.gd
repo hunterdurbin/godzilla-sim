@@ -117,10 +117,12 @@ var _client_gradients_applied: bool:
 @onready var player1_board: Control = $VBoxContainer/BoardArea/BoardColumn/Player1Board
 @onready var player2_board: Control = $VBoxContainer/BoardArea/BoardColumn/Player2Board
 @onready var action_panel: Control = $ActionPanel
-@onready var log_output: RichTextLabel = $LogPanel/LogVBox/LogOutput
+@onready var log_view: GameLogView = $LogPanel/LogVBox/LogView
 @onready var chat_input: LineEdit = $LogPanel/LogVBox/ChatRow/ChatInput
 @onready var chat_char_count: Label = $LogPanel/LogVBox/ChatRow/CharCount
-## Log entries — owned by LogChat (forwarding properties during extraction)
+## Log entries — owned by LogChat (forwarding properties during extraction;
+## read by BugReport and SystemMenuController)
+@warning_ignore("unused_private_class_variable")
 var _log_tokens: Array:
 	get: return _log_chat.log_tokens
 	set(v): _log_chat.log_tokens = v
@@ -388,6 +390,10 @@ func _ready() -> void:
 	is_bot_game = NetworkManager.mode == NetworkManager.Mode.SOLO_BOT
 	_is_lobby_bot = NetworkManager.is_lobby_bot_game()
 	local_player_id = NetworkManager.get_local_player_id() if is_multiplayer_game else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
+	# The local player reads "You" in the log; a hotseat game (both seats at
+	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
+	log_view.viewer_seat = local_player_id if (is_multiplayer_game or is_bot_game) else GameLog.NO_VIEWER
+	log_view.string_resolver = _resolve_translated_text
 
 	# Wire hand CardManagers to PlayerBoards
 	player1_board.hand_manager = player1_hand
@@ -462,9 +468,6 @@ func _ready() -> void:
 		turn_manager.events.battle_card_crushed.connect(_on_battle_card_crushed)
 		turn_manager.events.counter_succeeded.connect(_on_counter_succeeded)
 		turn_manager.events.play_cancelled.connect(_on_play_cancelled)
-		turn_manager.events.counter_failed.connect(_on_counter_failed)
-		turn_manager.events.counter_immunity_triggered.connect(_on_counter_immunity_triggered)
-		turn_manager.events.counter_prevented.connect(_on_counter_prevented)
 		turn_manager.events.monster_countered.connect(_on_monster_countered)
 
 		# Connect effect handler signals for player choice UIs
@@ -490,7 +493,6 @@ func _ready() -> void:
 			player.discard_changed.connect(_on_state_changed)
 			player.deck_changed.connect(_on_state_changed)
 			player.strategy_zones_changed.connect(_on_state_changed)
-			player.discard_reshuffled.connect(_on_discard_reshuffled.bind(player.player_id))
 	else:
 		# Client: initialize empty client state, wait for host RPCs
 		_client_players = [PlayerState.new(0), PlayerState.new(1)]
@@ -583,12 +585,10 @@ func _ready() -> void:
 	player1_board.strategy_slot_right_clicked.connect(_on_strategy_slot_right_clicked)
 	player2_board.strategy_slot_right_clicked.connect(_on_strategy_slot_right_clicked)
 
-	# Enable BBCode on log for hoverable card links (no underline)
-	log_output.bbcode_enabled = true
-	log_output.meta_underlined = false
-	log_output.meta_hover_started.connect(_on_log_meta_hover_started)
-	log_output.meta_hover_ended.connect(_on_log_meta_hover_ended)
-	log_output.meta_clicked.connect(_on_log_meta_clicked)
+	# Log card chips preview on hover; the reshuffle link opens its snapshot.
+	log_view.card_hovered.connect(_on_log_card_hovered)
+	log_view.card_unhovered.connect(_on_log_card_unhovered)
+	log_view.link_clicked.connect(_on_log_link_clicked)
 
 	# Hide overlays and prompts
 	end_game_panel.visible = false
@@ -1010,16 +1010,6 @@ func _dispatch_chat(text: String) -> void:
 	_log_chat.dispatch_chat(text)
 
 
-func _on_discard_reshuffled(moved_cards: Array, player_id: int) -> void:
-	# Discard (public) → deck (private): log the move for both players, with a
-	# clickable snapshot of what was shuffled in. Fires for effect-driven shuffles
-	# and for the automatic reshuffle when drawing from an empty deck.
-	var ids: Array = []
-	for card in moved_cards:
-		ids.append(CardUtils.base_id(card))
-	_on_log_message(GameLog.effect_shuffled_discard_into_deck(player_id, ids))
-
-
 # --- Action handler visual feedback ---
 
 func _on_play_cancelled(player_id: int) -> void:
@@ -1064,28 +1054,14 @@ func _on_monster_advanced(_player_id: int, _from_zone: int, _to_zone: int) -> vo
 	_broadcast_state()
 
 
-func _on_battle_card_crushed(player_id: int, zone_index: int, card: Dictionary) -> void:
-	_on_log_message(GameLog.battle_card_crushed(card.get("id", ""), player_id, zone_index))
+func _on_battle_card_crushed(_player_id: int, _zone_index: int, _card: Dictionary) -> void:
 	_sync_boards()
 	_broadcast_state()
 
 
-func _on_counter_succeeded(player_id: int, total_cp: int, threat: int, rage_threat: int, effect_threat: int) -> void:
-	_on_log_message(GameLog.counter_succeeded(player_id, total_cp, threat, rage_threat, effect_threat))
+func _on_counter_succeeded(_player_id: int, _total_cp: int, _threat: int, _rage_threat: int, _effect_threat: int) -> void:
 	_sync_boards()
 	_broadcast_state()
-
-
-func _on_counter_failed(player_id: int, total_cp: int, threat: int, rage_threat: int, effect_threat: int) -> void:
-	_on_log_message(GameLog.counter_failed(player_id, total_cp, threat, rage_threat, effect_threat))
-
-
-func _on_counter_immunity_triggered(player_id: int, total_cp: int, threshold: int) -> void:
-	_on_log_message(GameLog.counter_immunity(player_id, total_cp, threshold))
-
-
-func _on_counter_prevented(player_id: int) -> void:
-	_on_log_message(GameLog.counter_prevented(player_id))
 
 
 func _threat_mod_for(pid: int) -> int:
@@ -1236,9 +1212,7 @@ func _execute_rematch() -> void:
 	_client_modifier_breakdowns = {}
 
 	# 7. Clear game log
-	_log_tokens.clear()
-	if log_output:
-		log_output.clear()
+	_log_chat.clear()
 
 	# 8. Reset turn tracker display
 	_tracker.reset_for_rematch()
@@ -1280,9 +1254,6 @@ func _execute_rematch() -> void:
 		turn_manager.events.battle_card_crushed.connect(_on_battle_card_crushed)
 		turn_manager.events.counter_succeeded.connect(_on_counter_succeeded)
 		turn_manager.events.play_cancelled.connect(_on_play_cancelled)
-		turn_manager.events.counter_failed.connect(_on_counter_failed)
-		turn_manager.events.counter_immunity_triggered.connect(_on_counter_immunity_triggered)
-		turn_manager.events.counter_prevented.connect(_on_counter_prevented)
 		turn_manager.events.monster_countered.connect(_on_monster_countered)
 
 		# Reconnect effect handler signals
@@ -1304,7 +1275,6 @@ func _execute_rematch() -> void:
 			player.discard_changed.connect(_on_state_changed)
 			player.deck_changed.connect(_on_state_changed)
 			player.strategy_zones_changed.connect(_on_state_changed)
-			player.discard_reshuffled.connect(_on_discard_reshuffled.bind(player.player_id))
 
 		# Set up replay recorder for the new game
 		_setup_replay_recorder()
@@ -1923,19 +1893,17 @@ func _hide_card_preview() -> void:
 	_zoom_ctl._hide_card_preview()
 
 
-func _on_log_meta_hover_started(meta: Variant) -> void:
-	var card_id: String = str(meta)
+func _on_log_card_hovered(card_id: String) -> void:
 	var data: Dictionary = CardData.get_card_by_id(card_id)
 	if not data.is_empty():
 		_show_card_preview(data)
 
 
-func _on_log_meta_hover_ended(_meta: Variant) -> void:
+func _on_log_card_unhovered() -> void:
 	_hide_card_preview()
 
 
-func _on_log_meta_clicked(meta: Variant) -> void:
-	var m: String = str(meta)
+func _on_log_link_clicked(m: String) -> void:
 	if m.begins_with("reshuffle:"):
 		_hide_card_preview()
 		_show_reshuffle_snapshot(m.substr("reshuffle:".length()))

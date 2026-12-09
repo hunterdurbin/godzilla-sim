@@ -1026,6 +1026,8 @@ func _clear_mobile_log_badge() -> void:
 func _toggle_mobile_log_tray() -> void:
 	var log_panel := _board.get_node("LogPanel") as PanelContainer
 	_mobile_log_tray_open = not _mobile_log_tray_open
+	if not _mobile_log_tray_open and _board.log_view:
+		_board.log_view.clear_hover() # its board outline goes with the tray (hunterdurbin/godzilla-sim-issue-tracker#131)
 
 	if _mobile_log_tween and _mobile_log_tween.is_valid():
 		_mobile_log_tween.kill()

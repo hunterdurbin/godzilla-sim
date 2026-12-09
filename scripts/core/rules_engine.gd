@@ -181,6 +181,20 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 	return kept_out
 
 
+func strategy_lock_blocker(player: PlayerState) -> Dictionary:
+	## The opponent's card whose lock on every strategy play
+	## (blocks_opponent_strategy_plays, EBP02-070) keeps `player` from the
+	## Activate action now, or {} when nothing locks or `player` has no empty
+	## strategy zone to play into anyway. TurnManager logs it when the main
+	## phase passes, like invasion_blocker. Only public state counts: whether
+	## the hand holds a strategy card that could be played does not, or the
+	## line would reveal the hidden hand
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	if not player.has_empty_strategy_zone():
+		return {}
+	return queries.opponent_strategy_plays_blocker(player.player_id)
+
+
 func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool) -> Array[int]:
 	var indices: Array[int] = []
 	if not player.has_empty_strategy_zone():
@@ -219,6 +233,26 @@ func get_discardable_cards_for_invade(player: PlayerState, opponent: PlayerState
 		if player.hand[i].get("invasion_icon", 0) > 0:
 			indices.append(i)
 	return indices
+
+
+func invasion_blocker(player: PlayerState, opponent: PlayerState) -> Dictionary:
+	## The card whose block alone keeps `player` from the Invade action now
+	## — their own (`can_monster_invade`, Biollante Rose Form) before the
+	## opponent's (`prevents_opponent_invasion`, EBP02-068) — as {card,
+	## owner}, or {} when nothing blocks or the player already invaded this
+	## turn. TurnManager logs it when the main phase passes. Only public
+	## state counts: whether the hand holds a card that pays the cost does
+	## not, or the line would reveal the hidden hand
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	if player.has_invaded_this_turn:
+		return {}
+	var own := queries.own_invasion_blocker(player.player_id)
+	if not own.is_empty():
+		return {"card": own, "owner": player.player_id}
+	var theirs := queries.invasion_blocker(opponent.player_id)
+	if not theirs.is_empty():
+		return {"card": theirs, "owner": opponent.player_id}
+	return {}
 
 
 func get_monster_cards_for_rage(player: PlayerState) -> Array[int]:
@@ -395,6 +429,11 @@ func _can_invade(player: PlayerState) -> bool:
 		return false
 	# Note: a defended opponent zone 8 does NOT block the action — the invade
 	# still resolves as a discard-only invade (monster just doesn't advance).
+	return _has_invasion_card(player)
+
+
+func _has_invasion_card(player: PlayerState) -> bool:
+	## Whether a card in the hand could pay the invasion cost.
 	for card in player.hand:
 		if card.get("invasion_icon", 0) > 0:
 			return true

@@ -742,18 +742,87 @@ STR_VALIDATE_RESTRICTED_FMT,"%s is restricted (max %d copies, has %d)","%s は�
 STR_VALIDATE_CHOICE_RESTRICTED_FMT,%s and %s are choice restricted (only one allowed),%s と %s は選択制限カードです (どちらか1枚のみ)
 STR_VALIDATE_NOT_IN_FORMAT_FMT,"%s [%s] is not allowed in %s","%s [%s] は %s では使用できません"
 STR_LOG_TURN_START_FMT,--- Turn {N}: {PLAYER} ---,--- ターン {N}: {PLAYER} ---
+STR_LOG_TURN_BANNER_FMT,Turn {N} · {PLAYER},ターン {N} · {PLAYER}
+STR_LOG_YOU,You,あなた
+STR_LOG_HIDDEN_CARD_ONE,1 card,カード1枚
+STR_LOG_HIDDEN_CARDS_FMT,{N} cards,カード{N}枚
+STR_LOG_YOUR,your,あなたの
+STR_LOG_POSSESSIVE_FMT,{PLAYER}'s,{PLAYER}の
+STR_LOG_ZONE_OF_FMT,{OWNER} Zone {ZONE},{OWNER}エリア{ZONE}
+STR_LOG_SOURCE_SUFFIX_FMT, ({CARD}),（{CARD}）
+STR_LOG_TURN_END_FMT,End of turn {N} ({PLAYER}),ターン {N} 終了（{PLAYER}）
+STR_LOG_DREW_ONE_FMT,[b]{PLAYER}[/b] drew 1 card,[b]{PLAYER}[/b]: 1枚ドロー
+STR_LOG_DREW_FMT,[b]{PLAYER}[/b] drew {N} cards,[b]{PLAYER}[/b]: {N}枚ドロー
+STR_LOG_PLAY_CANCELLED_FMT,[b]{PLAYER}[/b] cancelled the play,[b]{PLAYER}[/b]: 出現を取りやめ
+STR_LOG_RAGE_REDUCED_FMT,[b]{PLAYER}[/b]: {RAGE_ICON} −{AMOUNT} (now x{N}),[b]{PLAYER}[/b]: {RAGE_ICON} −{AMOUNT} (現在 x{N})
+STR_LOG_MONSTER_MOVED_FMT,[b]{PLAYER}[/b]: monster moved from Zone {FROM} to Zone {TO},[b]{PLAYER}[/b]: 怪獣がエリア{FROM}からエリア{TO}へ移動
+STR_LOG_MONSTER_MOVED_PAST_FMT,[b]{PLAYER}[/b]: monster moved past Zone {FROM},[b]{PLAYER}[/b]: 怪獣がエリア{FROM}を越えて移動
+STR_LOG_MONSTER_MOVED_STEPS_FMT,[b]{PLAYER}[/b]: monster moved from Zone {FROM} to Zone {TO} ({N} steps),[b]{PLAYER}[/b]: 怪獣がエリア{FROM}からエリア{TO}へ移動（{N}エリア分）
+STR_LOG_MONSTER_MOVED_PAST_STEPS_FMT,[b]{PLAYER}[/b]: monster moved from Zone {FROM} past Zone 8 ({N} steps),[b]{PLAYER}[/b]: 怪獣がエリア{FROM}からエリア8を越えて移動（{N}エリア分）
+STR_LOG_MONSTER_DECK_PLAYED_FMT,[b]{PLAYER}[/b] played {CARD} from the monster deck,[b]{PLAYER}[/b]: 怪獣デッキから{CARD}を出現
+STR_LOG_ZONE_CARD_MOVED_FMT,[b]{PLAYER}[/b] moved {CARD} from Zone {FROM} to Zone {TO},[b]{PLAYER}[/b]: {CARD}をエリア{FROM}からエリア{TO}へ移動
+STR_LOG_ZONE_CARD_MOVED_UNDER_FMT,[b]{PLAYER}[/b] moved {CARD} from Zone {FROM} under the card in Zone {TO},[b]{PLAYER}[/b]: {CARD}をエリア{FROM}からエリア{TO}のカードの下へ移動
+STR_LOG_PLACED_UNDER_ZONE_FMT,[b]{PLAYER}[/b] placed {CARD} under the card in Zone {ZONE},[b]{PLAYER}[/b]: {CARD}をエリア{ZONE}のカードの下に置く
+STR_LOG_STRATEGY_DISCARDED_FMT,[b]{PLAYER}[/b] sent {CARD} from the strategy zone to the discard pile,[b]{PLAYER}[/b]: 戦略置き場の{CARD}を捨て札に置く
+STR_LOG_STRATEGY_PLACED_UNDER_FMT,[b]{PLAYER}[/b] placed {CARD} from the strategy zone under the card in Zone {ZONE},[b]{PLAYER}[/b]: 戦略置き場の{CARD}をエリア{ZONE}のカードの下に置く
+STR_LOG_ILLEGAL_CARD_FMT,{CARD} in {ZONE} was an illegal card and went to the discard pile,{ZONE}の{CARD}は不正なカードとして捨て札に置かれた
+STR_LOG_CARD_OVERLOADED_FMT,{CARD} in {ZONE} was overloaded,{ZONE}の{CARD}はオーバーロードで捨て札に置かれた
+STR_LOG_DESTROY_REPLACED_FMT,{CARD} in {ZONE} went to the bottom of the deck instead of being destroyed,{ZONE}の{CARD}は破壊される代わりにデッキの下に置かれた
+STR_LOG_WOULD_BE_DESTROYED_FMT,{CARD} in {ZONE} would be destroyed,{ZONE}の{CARD}が破壊されようとした
+STR_LOG_WOULD_BE_CRUSHED_FMT,{CARD} in {ZONE} would be crushed,{ZONE}の{CARD}が踏み潰されようとした
+STR_LOG_WOULD_BE_OVERLOADED_FMT,{CARD} in {ZONE} would be overloaded,{ZONE}の{CARD}がオーバーロードされようとした
+STR_LOG_DESTROY_REPLACEMENT_FMT,{CARD}'s effect: it went to the bottom of the deck instead,{CARD}の効果: 代わりにデッキの下に置かれた
+STR_LOG_BURST_DISCARDED_FMT,[b]{PLAYER}[/b]: the Burst card {CARD} went to the discard pile,[b]{PLAYER}[/b]: 強襲カード{CARD}を捨て札に置く
+STR_LOG_CP_INCREASED_FMT,{CARD} in {ZONE}: counter power +{AMOUNT} this turn,{ZONE}の{CARD}: このターン撃退力+{AMOUNT}
+STR_LOG_COUNTER_PREVENTION_GRANTED_FMT,{CARD} cannot be countered by {CP} or lower counter power this turn,{CARD}: このターン、撃退力{CP}以下では撃退されない
+STR_LOG_EFFECT_SHUFFLE_CARDS_FMT,[b]{PLAYER}[/b] returned {CARDS} to the deck and shuffled it{SOURCE},[b]{PLAYER}[/b]: {CARDS}をデッキに戻してシャッフル{SOURCE}
+STR_LOG_INVADED_MILLED_FMT,[b]{PLAYER}[/b]: Invaded! (milled {CARD}),[b]{PLAYER}[/b]: 進攻! (デッキから捨て札 {CARD})
+STR_LOG_FROM_FMT,"⤷ from ""{ENTRY}""",⤷ 「{ENTRY}」から
+STR_LOG_LATEST,↓ Latest,↓ 最新
+STR_LOG_DEPTH_BADGE_FMT,↳{N},↳{N}
+STR_LOG_PHASE_START_FMT,— {PHASE} —,— {PHASE} —
+STR_LOG_ABILITY_RESOLVED_FMT,✦ {CARD} · {ABILITY}{RESULT},✦ {CARD} · {ABILITY}{RESULT}
+STR_LOG_ABILITY_DECLINED," (declined)",（使用しない）
+STR_LOG_ABILITY_NO_EFFECT," (no effect)",（効果なし）
+STR_LOG_ABILITY_ENTER,Enter,出現時
+STR_LOG_ABILITY_WHEN_INVADING,When Invading,進攻時
+STR_LOG_ABILITY_REVENGE,Revenge,逆襲
+STR_LOG_ABILITY_BURST,Burst,強襲
+STR_LOG_ABILITY_ON_DESTROY,On destroy,破壊時
+STR_LOG_ABILITY_CRUSH,Crush,踏み潰し
+STR_LOG_ABILITY_RAGE,Rage,怒り
+STR_LOG_ABILITY_RAGE_RESET,Rage reset,怒りリセット
+STR_LOG_ABILITY_PHASE_START,Phase start,フェイズ開始時
+STR_LOG_ABILITY_PHASE_END,Phase end,フェイズ終了時
+STR_LOG_ABILITY_LEAVE_PLAY,Leave play,場を離れた時
+STR_LOG_ABILITY_DISCARDED,Discarded,捨てられた時
+STR_LOG_ABILITY_GENERIC,Ability,能力
+STR_LOG_LABEL_SEPARATOR," · "," · "
+STR_LOG_KEYWORD_AWAKENING_FMT,Awakening {N},覚醒{N}
+STR_LOG_KEYWORD_DOMINATE,Dominate,圧倒
+STR_LOG_STOP_DESTROY_FMT,{CARD} prevented the destroy,{CARD}が破壊を防いだ
+STR_LOG_STOP_RAGE_FLOOR_FMT,{CARD} kept Rage from going lower,{CARD}が<怒り>の減少を止めた
+STR_LOG_STOP_ADVANCE_FMT,{CARD} prevented the advance,{CARD}が前進を防いだ
+STR_LOG_STOP_MOVE_FMT,{CARD} could not be moved,{CARD}は移動できない
+STR_LOG_STOP_STRATEGY_FMT,{CARD} prevented playing a strategy card,{CARD}が戦略カードの出現を防いだ
+STR_LOG_STOP_DISCARD_RETURN_FMT,{CARD} kept the discard pile out of the deck,{CARD}が捨て札を山札に戻させなかった
+STR_LOG_STOP_MONSTER_MOVE_FMT,{CARD} prevented moving the monster,{CARD}が怪獣の移動を防いだ
+STR_LOG_STOP_INVASION_FMT,{CARD} prevented the invasion,{CARD}が進攻を防いだ
+STR_LOG_STOP_RAGE_REDUCTION_FMT,{CARD} prevented the Rage reduction,{CARD}が<怒り>の減少を防いだ
+STR_LOG_STOP_GENERIC_FMT,{CARD} prevented it,{CARD}が防いだ
 STR_LOG_START_PHASE_DRAW_FMT,Start Phase: Drawing {N} card(s),スタートフェイズ: {N}枚ドロー
-STR_LOG_PLAYER_PASS_FMT,[b]{PLAYER}[/b] passes.,[b]{PLAYER}[/b] パス。
+STR_LOG_PLAYER_PASS_FMT,[b]{PLAYER}[/b]: Pass,[b]{PLAYER}[/b]: パス
 STR_LOG_PLAYED_BATTLE_FMT,[b]{PLAYER}[/b]: Played {CARD} to Zone {ZONE},[b]{PLAYER}[/b]: {CARD} をエリア{ZONE}に出現
 STR_LOG_PLAYED_BATTLE_ENTER_FMT,[b]{PLAYER}[/b]: {ENTER_ICON} {CARD} to Zone {ZONE},[b]{PLAYER}[/b]: {ENTER_ICON} {CARD} をエリア{ZONE}に出現
 STR_LOG_PLAYED_STRATEGY_FMT,[b]{PLAYER}[/b]: Played {CARD} to Strategy Zone,[b]{PLAYER}[/b]: {CARD} を戦略置き場に出現
 STR_LOG_PLAYED_STRATEGY_BASE_FMT,[b]{PLAYER}[/b]: {BASE_ICON} Played {CARD} to Strategy Zone,[b]{PLAYER}[/b]: {BASE_ICON} {CARD} を戦略置き場に出現
 STR_LOG_GAINED_RAGE_FMT,[b]{PLAYER}[/b]: {RAGE_ICON} x{N} (discarded: {CARD}),[b]{PLAYER}[/b]: {RAGE_ICON} x{N} (捨て札: {CARD})
-STR_LOG_RAGE_GAINED_FMT,[b]{PLAYER}[/b]: {RAGE_ICON} +{AMOUNT} (now x{N}),[b]{PLAYER}[/b]: {RAGE_ICON} +{AMOUNT} (現在 x{N})
+STR_LOG_RAGE_GAINED_FMT,[b]{PLAYER}[/b]: {RAGE_ICON} +{AMOUNT} (now x{N}){SOURCE},[b]{PLAYER}[/b]: {RAGE_ICON} +{AMOUNT} (現在 x{N}){SOURCE}
 STR_LOG_PLAYED_MONSTER_FMT,[b]{PLAYER}[/b]: Played {CARD} as Monster ({RAGE_ICON} x{N}),[b]{PLAYER}[/b]: {CARD} を怪獣として出現 ({RAGE_ICON} x{N})
 STR_LOG_INVADED_FMT,[b]{PLAYER}[/b]: Invaded! (discarded {CARD}),[b]{PLAYER}[/b]: 進攻! (捨て札 {CARD})
+STR_LOG_INVADED_STEP2_MILLED_FMT,[b]{PLAYER}[/b]: {STEP2_ICON} Invaded! (milled {CARD}),[b]{PLAYER}[/b]: {STEP2_ICON} 進攻! (デッキから捨て札 {CARD})
 STR_LOG_INVADED_STEP2_FMT,[b]{PLAYER}[/b]: {STEP2_ICON} Invaded! (discarded {CARD}),[b]{PLAYER}[/b]: {STEP2_ICON} 進攻! (捨て札 {CARD})
-STR_LOG_GAME_OVER_FMT,GAME OVER! {PLAYER} wins: {REASON},ゲーム終了! {PLAYER} の勝利: {REASON}
+STR_LOG_GAME_OVER_FMT,GAME OVER! Winner: {PLAYER} — {REASON},ゲーム終了! {PLAYER} の勝利: {REASON}
 STR_LOG_BURST_PLAYED_FMT,[b]{PLAYER}[/b]: {BURST_PREFIX} {CARD} {RAGE_ICON} x{N},[b]{PLAYER}[/b]: {BURST_PREFIX} {CARD} {RAGE_ICON} x{N}
 STR_LOG_BURST_FALLBACK_PREFIX_FMT,Burst {N}:,強襲 {N}:
 STR_LOG_REVENGE_FMT,[b]{PLAYER}[/b]: {REVENGE_ICON} {CARD},[b]{PLAYER}[/b]: {REVENGE_ICON} {CARD}
@@ -762,30 +831,28 @@ STR_LOG_AWAKENING_FALLBACK_PREFIX_FMT,Awakening {N}:,覚醒 {N}:
 STR_LOG_EVOLUTION_FMT,[b]{PLAYER}[/b] Zone {ZONE}: {EVO_PREFIX} {FROM_CARD} => {TO_CARD},[b]{PLAYER}[/b] エリア{ZONE}: {EVO_PREFIX} {FROM_CARD} => {TO_CARD}
 STR_LOG_EVOLUTION_ENTER_FMT,[b]{PLAYER}[/b] Zone {ZONE}: {EVO_PREFIX} {FROM_CARD} => {ENTER_ICON} {TO_CARD},[b]{PLAYER}[/b] エリア{ZONE}: {EVO_PREFIX} {FROM_CARD} => {ENTER_ICON} {TO_CARD}
 STR_LOG_EVOLUTION_FALLBACK_PREFIX_FMT,Evolution {N}:,進化 {N}:
-STR_LOG_MILLED_CARD_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: Sent {MILLED_CARD} to discard pile,[b]{PLAYER}[/b] {SOURCE_CARD}: {MILLED_CARD} を捨て札に送る
-STR_LOG_MILLED_CARDS_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: Sent {MILLED_CARDS} to discard pile,[b]{PLAYER}[/b] {SOURCE_CARD}: {MILLED_CARDS} を捨て札に送る
-STR_LOG_EFFECT_RAGE_FROM_MILL_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: {RAGE_ICON} x{N} (milled monster: {MILLED_CARD}),[b]{PLAYER}[/b] {SOURCE_CARD}: {RAGE_ICON} x{N} (捨てた怪獣: {MILLED_CARD})
-STR_LOG_EFFECT_RAGE_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: {RAGE_ICON} +{AMOUNT} (now x{N}),[b]{PLAYER}[/b] {SOURCE_CARD}: {RAGE_ICON} +{AMOUNT} (現在 x{N})
-STR_LOG_EFFECT_DESTROYED_FMT,{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b] Zone {ZONE} {DESTROYED_CARD},{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b] エリア{ZONE} {DESTROYED_CARD}
-STR_LOG_EFFECT_RETURNED_TO_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: returned {RETURNED_CARD} to hand,[b]{PLAYER}[/b] {SOURCE_CARD}: {RETURNED_CARD}を手札に戻す
-STR_LOG_EFFECT_PLACED_UNDER_MONSTER_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: placed {CARDS} under the monster card,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を怪獣カードの下に置く
-STR_LOG_EFFECT_PLACED_UNDER_STRATEGY_FMT,"[b]{PLAYER}[/b] {SOURCE_CARD}: placed {CARDS} under {STRATEGY}, keeping them stacked","[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を重ねたまま{STRATEGY}の下に置く"
-STR_LOG_EFFECT_ADDED_TO_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: added {CARD} to hand,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARD}を手札に加える
-STR_LOG_EFFECT_DISCARDED_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: sent {CARDS} to the discard pile,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARDS}を捨て札に置く
-STR_LOG_EFFECT_DISCARDED_FROM_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: discarded {CARDS} from hand,[b]{PLAYER}[/b] {SOURCE_CARD}: 手札から{CARDS}を捨てる
-STR_LOG_EFFECT_DISCARDED_OTHER_FMT,[b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: sent [b]{TARGET_PLAYER}[/b]'s {CARDS} to the discard pile,[b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b]の{CARDS}を捨て札に置く
-STR_LOG_EFFECT_DISCARDED_FROM_HAND_OTHER_FMT,[b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b] discarded {CARDS} from hand,[b]{SOURCE_PLAYER}[/b] {SOURCE_CARD}: [b]{TARGET_PLAYER}[/b]は手札から{CARDS}を捨てる
-STR_LOG_EFFECT_PLAYED_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: played {CARD} to Zone {ZONE},[b]{PLAYER}[/b] {SOURCE_CARD}: {CARD}をエリア{ZONE}に出現
-STR_LOG_EFFECT_CHOSE_ZONE_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: chose {CARD} in Zone {ZONE},[b]{PLAYER}[/b] {SOURCE_CARD}: エリア{ZONE}の{CARD}を選択
-STR_LOG_EFFECT_TOP_OF_DECK_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: put {CARD} on top of deck,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARD}をデッキの上に置く
-STR_LOG_EFFECT_BOTTOM_OF_DECK_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: revealed {CARD} and put it on the bottom of deck,[b]{PLAYER}[/b] {SOURCE_CARD}: {CARD}を公開してデッキの下に置く
+STR_LOG_MILLED_CARD_FMT,[b]{PLAYER}[/b] sent {MILLED_CARD} from the deck to the discard pile{SOURCE},[b]{PLAYER}[/b]: デッキから{MILLED_CARD}を捨て札に置く{SOURCE}
+STR_LOG_EFFECT_RAGE_FROM_MILL_FMT,[b]{PLAYER}[/b]: {RAGE_ICON} x{N} (milled monster: {MILLED_CARD}){SOURCE},[b]{PLAYER}[/b]: {RAGE_ICON} x{N} (捨てた怪獣: {MILLED_CARD}){SOURCE}
+STR_LOG_EFFECT_DESTROYED_FMT,{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b] destroyed {DESTROYED_CARD} in {TARGET_ZONE}{SOURCE},{DESTROY_ICON} [b]{SOURCE_PLAYER}[/b]: {TARGET_ZONE}の{DESTROYED_CARD}を破壊{SOURCE}
+STR_LOG_EFFECT_RETURNED_TO_HAND_FMT,[b]{PLAYER}[/b] returned {RETURNED_CARD} to hand{SOURCE},[b]{PLAYER}[/b]: {RETURNED_CARD}を手札に戻す{SOURCE}
+STR_LOG_EFFECT_PLACED_UNDER_MONSTER_FMT,[b]{PLAYER}[/b] placed {CARDS} under the monster card{SOURCE},[b]{PLAYER}[/b]: {CARDS}を怪獣カードの下に置く{SOURCE}
+STR_LOG_EFFECT_PLACED_UNDER_STRATEGY_FMT,"[b]{PLAYER}[/b] placed {CARDS} under {STRATEGY}, keeping them stacked{SOURCE}",[b]{PLAYER}[/b]: {CARDS}を重ねたまま{STRATEGY}の下に置く{SOURCE}
+STR_LOG_EFFECT_ADDED_TO_HAND_FMT,[b]{PLAYER}[/b] added {CARD} to hand{SOURCE},[b]{PLAYER}[/b]: {CARD}を手札に加える{SOURCE}
+STR_LOG_EFFECT_DISCARDED_FMT,[b]{PLAYER}[/b] sent {CARDS} to the discard pile{SOURCE},[b]{PLAYER}[/b]: {CARDS}を捨て札に置く{SOURCE}
+STR_LOG_EFFECT_DISCARDED_FROM_HAND_FMT,[b]{PLAYER}[/b] discarded {CARDS} from hand{SOURCE},[b]{PLAYER}[/b]: 手札から{CARDS}を捨てる{SOURCE}
+STR_LOG_EFFECT_DISCARDED_OTHER_FMT,[b]{SOURCE_PLAYER}[/b] sent {TARGET_OWNER} {CARDS} to the discard pile{SOURCE},[b]{SOURCE_PLAYER}[/b]: {TARGET_OWNER}{CARDS}を捨て札に置く{SOURCE}
+STR_LOG_EFFECT_PLAYED_FMT,[b]{PLAYER}[/b] played {CARD} to Zone {ZONE}{SOURCE},[b]{PLAYER}[/b]: {CARD}をエリア{ZONE}に出現{SOURCE}
+STR_LOG_EFFECT_CHOSE_ZONE_FMT,[b]{PLAYER}[/b] chose {CARD} in Zone {ZONE}{SOURCE},[b]{PLAYER}[/b]: エリア{ZONE}の{CARD}を選択{SOURCE}
+STR_LOG_EFFECT_TOP_OF_DECK_FMT,[b]{PLAYER}[/b] put {CARD} on top of the deck{SOURCE},[b]{PLAYER}[/b]: {CARD}をデッキの上に置く{SOURCE}
+STR_LOG_EFFECT_BOTTOM_OF_DECK_FMT,[b]{PLAYER}[/b] put {CARD} on the bottom of the deck{SOURCE},[b]{PLAYER}[/b]: {CARD}をデッキの下に置く{SOURCE}
 STR_LOG_EFFECT_SHUFFLE_DISCARD_FMT,[b]{PLAYER}[/b] shuffled discard pile into deck ([url={IDS}]{N} cards[/url]),[b]{PLAYER}[/b] 捨て札をデッキに戻してシャッフル ([url={IDS}]{N}枚[/url])
-STR_LOG_EFFECT_SHUFFLE_HAND_FMT,[b]{PLAYER}[/b] {SOURCE_CARD}: returned {COUNT} cards from hand to the deck and shuffled it,[b]{PLAYER}[/b] {SOURCE_CARD}: 手札{COUNT}枚をデッキに戻してシャッフル
-STR_LOG_CARD_CRUSHED_FMT,{DESTROY_ICON} [b]{PLAYER}[/b] Zone {ZONE}: {CARD} crushed!,{DESTROY_ICON} [b]{PLAYER}[/b] エリア{ZONE}: {CARD} 撃破!
+STR_LOG_EFFECT_SHUFFLE_HAND_FMT,[b]{PLAYER}[/b] returned {COUNT} cards from hand to the deck and shuffled it{SOURCE},[b]{PLAYER}[/b]: 手札{COUNT}枚をデッキに戻してシャッフル{SOURCE}
+STR_LOG_CARD_CRUSHED_FMT,{DESTROY_ICON} {CARD} in {ZONE} was crushed,{DESTROY_ICON} {ZONE}の{CARD}が踏み潰された
 STR_LOG_COUNTER_SUCCESS_FMT,Counter SUCCESS! [b]{PLAYER}[/b] CP {CP} >= Threat {THREAT},撃退成功! [b]{PLAYER}[/b] 撃退力 {CP} >= 脅威度 {THREAT}
 STR_LOG_COUNTER_FAIL_FMT,Counter failed. [b]{PLAYER}[/b] CP {CP} < Threat {THREAT},撃退失敗。 [b]{PLAYER}[/b] 撃退力 {CP} < 脅威度 {THREAT}
 STR_LOG_COUNTER_IMMUNE_FMT,Counter IMMUNE! [b]{PLAYER}[/b] CP {CP} <= Threshold {THRESHOLD} — no rank up,撃退無効! [b]{PLAYER}[/b] 撃退力 {CP} <= 閾値 {THRESHOLD} — 等級アップなし
 STR_LOG_COUNTER_PREVENTED_FMT,Counter PREVENTED — [b]{PLAYER}[/b] cannot be countered,撃退不可 — [b]{PLAYER}[/b] は撃退できない
+STR_LOG_COUNTER_PREVENTED_BY_FMT,Counter PREVENTED by {CARD} — [b]{PLAYER}[/b] cannot be countered,撃退不可 — {CARD}により[b]{PLAYER}[/b] は撃退できない
 STR_LOG_THREAT_BREAKDOWN_FMT, ({BASE} base + {RAGE} rage + {EFFECTS} effects),（基本 {BASE} + 怒り {RAGE} + 効果 {EFFECTS}）
 STR_LOG_REASON_COUNTER_VICTORY,Victory through countering!,撃退による勝利!
 STR_LOG_REASON_INVASION_VICTORY,Victory through invasion!,進攻による勝利!
@@ -1074,6 +1141,8 @@ STR_EFF_EBP04_089_MILESTONE_30,Inherited Life: 30 rage cards — you win the gam
 STR_AH_CHOOSE_RANKUP_FMT,Choose a Rank %d monster to rank up to.,等級%dの怪獣を選んで等級アップ。
 STR_AH_END_PHASE_DRAW_BLOCKED,End phase draw blocked by opponent's effect.,相手の効果でエンドフェイズのドローが妨げられました。
 STR_AH_INVADE1_BLOCKED,Invasion blocked: opponent prevents using Invade 1 cards as cost.,進攻不可: 相手が<足1>カードのコスト使用を阻止しています。
+STR_LOG_INVADE1_BLOCKED_BY_FMT,Invasion blocked: {CARD} prevents using Invade 1 cards as cost.,進攻不可: {CARD}が<足1>カードのコスト使用を阻止しています。
+STR_LOG_END_PHASE_DRAW_BLOCKED_BY_FMT,{CARD} blocked the End Phase draw.,{CARD}がエンドフェイズのドローを妨げました。
 STR_AH_INVADE_COST_PROMPT,Choose invasion cost method:,進攻コストの方法を選ぶ:
 STR_AH_INVADE_COST_MILL,Send top deck card to discard,山札の上を捨て札へ
 STR_AH_INVADE_COST_HAND,Discard from hand,手札から捨てる

@@ -30,7 +30,8 @@ func test_export_creates_readable_file() -> void:
 	var text := GameLogExport.load_log_text(path)
 	var lines := text.strip_edges().split("\n")
 	assert_int(lines.size()).is_equal(3)
-	assert_str(lines[0]).is_equal(GameLog.render_plain(GameLog.turn_start(1, 0)))
+	# The turn banner in the view's wording (GameLog.render_plain_lines).
+	assert_str(lines[0]).is_equal("=== %s ===" % GameLog.turn_banner_text(GameLog.turn_start(1, 0)))
 	assert_str(lines[1]).is_equal("Pre-formatted system line")
 
 

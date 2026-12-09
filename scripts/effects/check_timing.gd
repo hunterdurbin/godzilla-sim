@@ -34,6 +34,10 @@ extends RefCounted
 ## module (crush), the leave module (11.4 illegal cards), and the facade `h` for what it owns — the order-choice
 ## prompt, the highlight signals and the GameEvents bus.
 
+## open_ability_entry's `cause` for an ability resolved on the spot: the
+## cause scope open now.
+const CAUSE_OPEN := -2
+
 var game_state: GameState
 var destruction: DestructionEngine
 var leave_zone: LeaveZone
@@ -55,6 +59,13 @@ var _pending: Array = []
 
 ## Next submission sequence number (StandbyEntry.seq).
 var _next_seq: int = 0
+
+## The eid of the ability resolution entry run_effect last closed (-1 =
+## none): the rule actions after it take its scope (hunterdurbin/godzilla-sim-issue-tracker#123 row 5).
+var _last_resolution_eid: int = -1
+## note_passive_stopped's lines this turn ("cause|card|kind"), one per cause.
+var _stops_logged: Dictionary[String, bool] = {}
+var _stops_turn: int = -1
 
 ## Snapshot state for the effect_stack_changed notification: the entry whose
 ## callback is executing and the rest of the live pool (alias of the live
@@ -110,6 +121,31 @@ func note_passive_applied(player_id: int, card_data: Dictionary, kind: String) -
 		h.events.passive_applied.emit(player_id, CardUtils.base_id(card_data), kind)
 
 
+## A continuous effect of card_data's stopped something: its line
+## (GameLog.continuous_stop, in the cause scope open now — inside the action
+## or ability it stopped; hunterdurbin/godzilla-sim-issue-tracker#123 row 22),
+## then note_passive_applied. `kind` is one of GameEvents.STOP_KINDS. Call
+## it where the engine applies the stop, never from a query. One line per
+## card and kind within one cause: a prompt that leaves out three protected
+## cards names their protector once. (A stop before a player action's own
+## line, during its cost, sits at the level it is emitted at, like the cost
+## lines: CauseScope.)
+func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String) -> void:
+	if card_data.is_empty():
+		return
+	if h != null:
+		var cause := h.log_scope.current_cause()
+		var key := "%d|%s|%s" % [cause, card_data.get("id", ""), kind]
+		if _stops_turn != game_state.turn_number:
+			_stops_turn = game_state.turn_number
+			_stops_logged.clear()
+		if cause < 0 or not _stops_logged.has(key):
+			if cause >= 0:
+				_stops_logged[key] = true
+			h.log_message.emit(GameLog.continuous_stop(player_id, str(card_data.get("id", "")), kind))
+	note_passive_applied(player_id, card_data, kind)
+
+
 ## note_passive_applied for each passive term, {owner, source (base id),
 ## kind}: EffectQueries.get_counter_passive_terms / get_play_passive_terms.
 func note_passive_terms(terms: Array) -> void:
@@ -146,21 +182,54 @@ func has_pending() -> bool:
 	return not _pending.is_empty()
 
 
-func run_effect(player_id: int, card: Dictionary, callback: Callable) -> void:
-	## Resolve one ability: mark it active, announce it, await it, then
-	## restore the ability that was active before (or clear). Abilities
-	## submitted meanwhile queue for the next check timing.
+func run_effect(player_id: int, card: Dictionary, callback: Callable, method: String = "") -> void:
+	## Resolve one ability, logged inside the cause scope open now.
+	await _run_ability(player_id, card, callback, method, CAUSE_OPEN, -1)
+
+
+func _run_ability(player_id: int, card: Dictionary, callback: Callable, method: String,
+		cause: int, from: int, keywords: Dictionary = {}) -> void:
+	## Resolve one ability: mark it active, open its ability resolution entry
+	## (in `cause`, open_ability_entry), announce it, await it, then restore
+	## the ability that was active before (or clear). Abilities submitted
+	## meanwhile queue for the next check timing.
 	var saved_player_id: int = _active_player_id
 	var saved_card: Dictionary = _active_card
 	_active_player_id = player_id
 	_active_card = card
+	var eid := open_ability_entry(player_id, card, method, cause, from, keywords)
 	note_effect_resolving(player_id, card)
 	await callback.call()
+	close_ability_entry(eid)
+	_last_resolution_eid = eid
 	if saved_card.is_empty():
 		_clear_active()
 	else:
 		_active_player_id = saved_player_id
 		_active_card = saved_card
+
+
+func open_ability_entry(player_id: int, card: Dictionary, method: String, cause: int = CAUSE_OPEN,
+		from: int = -1, keywords: Dictionary = {}) -> int:
+	## An ability of `card` starts resolving: open its ability resolution
+	## entry (GameLog.ability_resolved, GLOSSARY) and its cause scope
+	## (ADR 0007). `cause` is the scope it belongs in — a standby entry's
+	## captured StandbyEntry.cause, or CAUSE_OPEN for an ability resolved on
+	## the spot — and `from` the entry that triggered it; `keywords` the
+	## condition keywords that gated it (TriggerMatch.keywords). Returns the
+	## entry's eid for close_ability_entry (-1 without a handler).
+	if h == null:
+		return -1
+	var scope := h.log_scope
+	return scope.open_resolution(GameLog.ability_resolved(player_id, str(card.get("id", "")), method, keywords),
+			scope.current_cause() if cause == CAUSE_OPEN else cause, from)
+
+
+func close_ability_entry(eid: int, drop_if_empty: bool = false) -> void:
+	## The ability open_ability_entry opened finished resolving
+	## (`drop_if_empty`: CauseScope.close_resolution).
+	if h != null and eid >= 0:
+		h.log_scope.close_resolution(eid, drop_if_empty)
 
 
 func _clear_active() -> void:
@@ -187,6 +256,7 @@ func resolve() -> void:
 	perform_rule_actions()
 	if _in_resolution or has_active_effect():
 		return
+	_last_resolution_eid = -1
 	if _stack_dirty:
 		_publish_stack()
 	await _run_pass()
@@ -303,6 +373,7 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 			continue
 		var top_card := player.get_zone_top_card(i)
 		if CardUtils.is_strategy(top_card) or CardUtils.is_monster(top_card):
+			h.log_message.emit(GameLog.illegal_card_discarded(player.player_id, top_card.get("id", ""), i))
 			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DISCARD)
 			changed = true
 
@@ -311,7 +382,10 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 		if player.strategy_zones[i].is_empty():
 			continue
 		if player.strategy_zones[i].get("card_type") != CardEnums.CardType.STRATEGY:
-			CardMover.banish_or_discard(player, [player.clear_strategy_zone(i)])
+			var illegal := player.clear_strategy_zone(i)
+			if not PlayerState.is_token(illegal): # a token is banished (9.1.4.2)
+				h.log_message.emit(GameLog.strategy_left(player.player_id, illegal.get("id", "")))
+			CardMover.banish_or_discard(player, [illegal])
 			changed = true
 
 	return changed
@@ -331,9 +405,15 @@ func submit(entries: Array) -> void:
 	## resolve() starts and between abilities, not here.
 	if entries.is_empty():
 		return
+	# Cause scope (ADR 0007): the entry belongs to the action or resolution
+	# open now, triggered by the last entry emitted inside it.
+	var cause := h.log_scope.standby_cause() if h != null else -1
+	var from := h.log_scope.trigger_entry() if h != null else -1
 	for e: StandbyEntry in entries:
 		e.seq = _next_seq
 		_next_seq += 1
+		e.cause = cause
+		e.from = from
 	_pending.append_array(entries)
 	_stack_dirty = true
 
@@ -351,8 +431,15 @@ func _run_pass() -> void:
 
 	while true:
 		# 10.4.3.1: perform rule actions. Abilities they trigger (crush) join
-		# the pool below, with everything submitted meanwhile.
+		# the pool below, with everything submitted meanwhile. After an
+		# ability they take its scope: they follow from its effect
+		# (hunterdurbin/godzilla-sim-issue-tracker#123 row 5, ADR 0005).
+		var rule_scope := _last_resolution_eid
+		if rule_scope >= 0 and h != null:
+			h.log_scope.push(rule_scope)
 		perform_rule_actions()
+		if rule_scope >= 0 and h != null:
+			h.log_scope.pop(rule_scope)
 		_merge_pending(pool)
 
 		# 10.6.3.2: an ability in standby that can no longer be played ceases
@@ -373,7 +460,8 @@ func _run_pass() -> void:
 
 		# "Can only activate once per turn": playing it is the activation.
 		note_ability_activated(entry.player_id, entry.once_per_turn_key)
-		await run_effect(entry.player_id, entry.card, entry.callback)
+		await _run_ability(entry.player_id, entry.card, entry.callback, entry.method,
+				entry.cause, entry.from, entry.keywords)
 
 		_stack_active = null
 		_publish_stack()

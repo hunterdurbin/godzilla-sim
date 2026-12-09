@@ -47,9 +47,12 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	## Otherwise the stack goes to the discard and the top card counts as
 	## destroyed this turn. Either way the card leaves through LeaveZone, which
 	## submits its leave-play for every cause.
-	## Signals: GameEvents.battle_card_crushed for a CRUSH that is not
-	## replaced; GameEvents.passive_applied for the protecting card
-	## (destroy_protection) or the replaced one (destroy_replacement). EFFECT also logs the destroy and emits
+	## Signals: GameEvents.battle_card_crushed and its log line for a CRUSH
+	## that is not replaced, the overload line for an OVERLOAD; GameEvents.passive_applied for the protecting card
+	## (destroy_protection) or the replaced one (destroy_replacement). A
+	## replaced card logs GameLog.would_be_destroyed with the replacement
+	## (GameLog.destroy_replacement) under it, any cause (_replace_destroy);
+	## an EFFECT destroy otherwise logs the destroy. EFFECT emits
 	## EffectHandler.card_destroyed, replaced or not.
 	## Synchronous and never prompts: nothing resolves here — the abilities
 	## it triggers enter standby (CheckTiming) for the next check timing.
@@ -67,16 +70,21 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	out.replaced = _applies_destroy_replacement(target, top_card)
 	if out.replaced:
 		check_timing.note_passive_applied(target.player_id, top_card, GameEvents.PASSIVE_DESTROY_REPLACEMENT)
-	leave_zone.leave(target.player_id, zone_idx,
-			LeaveZone.Destination.DECK_BOTTOM if out.replaced else LeaveZone.Destination.DISCARD)
-	if not out.replaced:
+		_replace_destroy(target, zone_idx, top_card, cause)
+	else:
+		leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DISCARD)
 		target.cards_destroyed_this_turn.append(top_card)
-		if cause == Cause.CRUSH and events:
-			events.battle_card_crushed.emit(target.player_id, zone_idx, top_card)
-	# Crush has its own notification (battle_card_crushed, above); an overload
-	# is logged as the play that caused it.
-	if cause == Cause.EFFECT:
+		if cause == Cause.CRUSH:
+			h.log_message.emit(GameLog.battle_card_crushed(top_card.get("id", ""), target.player_id, zone_idx))
+			if events:
+				events.battle_card_crushed.emit(target.player_id, zone_idx, top_card)
+		elif cause == Cause.OVERLOAD:
+			h.log_message.emit(GameLog.battle_card_overloaded(top_card.get("id", ""), target.player_id, zone_idx))
+	# Crush and Overload have their own lines (above); the Play action's
+	# entry, announced first, holds an Overload's (CauseScope.announce_action).
+	if not out.replaced and cause == Cause.EFFECT:
 		_log_destroy(target.player_id, zone_idx, top_card)
+	if cause == Cause.EFFECT:
 		h.card_destroyed.emit(target.player_id, zone_idx)
 	if out.replaced:
 		return out
@@ -94,6 +102,30 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	return out
 
 
+
+
+const _WOULD_BE_BY: Dictionary[Cause, String] = {
+	Cause.EFFECT: GameLog.WOULD_BE_DESTROYED, Cause.CRUSH: GameLog.WOULD_BE_CRUSHED,
+	Cause.OVERLOAD: GameLog.WOULD_BE_OVERLOADED,
+}
+
+
+func _replace_destroy(target: PlayerState, zone_idx: int, top_card: Dictionary, cause: Cause) -> void:
+	## `top_card`'s own replacement effect applies to its destroy (10.2.1.3;
+	## the only <Destroy> replacement the engine runs, _applies_destroy_replacement,
+	## is the top card's on_would_be_destroyed): the card goes to the deck bottom instead
+	## (LeaveZone; the cards under it to the discard pile). Logged as two
+	## levels (hunterdurbin/godzilla-sim-issue-tracker#123 row 28): the
+	## "would be …" entry, and under it the lines of the move and the
+	## replacement entry naming the replacing card (here the card itself); abilities the move triggers
+	## (leave-play) are under it too.
+	h.log_message.emit(GameLog.would_be_destroyed(top_card.get("id", ""), target.player_id, zone_idx,
+			_WOULD_BE_BY[cause]))
+	var scope_eid := h.log_scope.push_last_entry()
+	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM)
+	h.log_message.emit(GameLog.destroy_replacement(top_card.get("id", ""), top_card.get("id", ""),
+			target.player_id, zone_idx))
+	h.log_scope.pop(scope_eid)
 
 
 func _applies_destroy_replacement(target: PlayerState, top_card: Dictionary) -> bool:
@@ -359,11 +391,13 @@ func _destroy_event(method_name: String, master_id: int) -> TriggerEvent:
 func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
 	## Whether an effect destroying this card now — the destroy itself or a
 	## destroy prompt about to offer it — may destroy it. A protecting card
-	## is noted (GameEvents.passive_applied destroy_protection).
+	## is noted and logged (CheckTiming.note_passive_stopped destroy_protection):
+	## a protected card left out of a destroy prompt counts, as the effect
+	## could not choose it.
 	var protector := _destruction_protector(target, card_data)
 	if protector.is_empty():
 		return true
-	check_timing.note_passive_applied(target.player_id, protector, GameEvents.PASSIVE_DESTROY_PROTECTION)
+	check_timing.note_passive_stopped(target.player_id, protector, GameEvents.PASSIVE_DESTROY_PROTECTION)
 	return false
 
 
@@ -427,10 +461,14 @@ func _destroy_by_effect(target: PlayerState, zone_idx: int) -> Outcome:
 	var found := gate.matches(outcome.card, _destroy_event("on_destroy", target.player_id))
 	var d_effect := get_effect(outcome.card)
 	for found_match: TriggerMatch in found:
+		# Resolved on the spot: logged inside the ability destroying it.
+		var eid := check_timing.open_ability_entry(target.player_id, outcome.card, "on_destroy",
+				CheckTiming.CAUSE_OPEN, -1, found_match.keywords)
 		check_timing.note_effect_resolving(target.player_id, outcome.card)
 		check_timing.note_ability_activated(target.player_id, found_match.once_per_turn_key)
 		@warning_ignore("redundant_await")
 		await d_effect.on_destroy(found_match.ctx, zone_idx)
+		check_timing.close_ability_entry(eid)
 	return outcome
 
 
@@ -485,6 +523,7 @@ func destroy_strategy_zone(player: PlayerState, zone_index: int) -> Dictionary:
 func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protection: bool = false) -> Dictionary:
 	## Remove a strategy card from a strategy zone, applying replacement effects (10.2.1.3).
 	## If an interceptor is active, stacks the card under it instead of discarding.
+	## Logs where it went (GameLog.strategy_left).
 	## The strategy_discarded abilities (not when intercepted) and the card's
 	## own on_strategy_area_left enter standby.
 	## When bypass_protection is true, skips the destruction-protection check —
@@ -520,6 +559,8 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 		player.add_card_under_zone(intercept_zone, card)
 	else:
 		CardMover.banish_or_discard(player, [card])
+	h.log_message.emit(GameLog.strategy_left(player_id, card.get("id", ""),
+			intercept_zone if intercepted else -1))
 
 	# Replacement means it wasn't truly discarded — skip discard triggers;
 	# it left the strategy card area either way.

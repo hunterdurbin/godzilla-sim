@@ -6,10 +6,13 @@ extends Control
 
 var _replay: ReplayData
 var _snapshot_index: int = 0
+## Snapshots whose log lines the log view already shows (0.._log_snapshot_end-1).
+var _log_snapshot_end: int = 0
 var _auto_playing: bool = false
 var _auto_timer: float = 0.0
 
 var player_board_scene: PackedScene = preload("res://scenes/board/PlayerBoard.tscn")
+var log_outline_scene: PackedScene = preload("res://scenes/board/hud/LogOutlineOverlay.tscn")
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 var player1_board: Control
 var player2_board: Control
@@ -24,12 +27,14 @@ var _player_states: Array = []  # Array of PlayerState
 @onready var p2_hand_title: Label = $VBoxContainer/Content/RightPanel/P2HandPanel/P2HandVBox/P2HandTitle
 @onready var p2_hand_grid: HBoxContainer = $VBoxContainer/Content/RightPanel/P2HandPanel/P2HandVBox/P2HandScroll/P2HandGrid
 @onready var p2_hand_scroll: ScrollContainer = $VBoxContainer/Content/RightPanel/P2HandPanel/P2HandVBox/P2HandScroll
+@onready var p1_hand_panel: PanelContainer = $VBoxContainer/Content/RightPanel/P1HandPanel
+@onready var p2_hand_panel: PanelContainer = $VBoxContainer/Content/RightPanel/P2HandPanel
 
 @onready var turn_label: Label = $VBoxContainer/TopBar/TurnLabel
 @onready var exit_button: Button = $VBoxContainer/TopBar/ExitButton
 @onready var board_column: VBoxContainer = $VBoxContainer/Content/BoardColumn
 @onready var log_panel: PanelContainer = $VBoxContainer/Content/RightPanel/LogPanel
-@onready var log_output: RichTextLabel = $VBoxContainer/Content/RightPanel/LogPanel/LogVBox/LogOutput
+@onready var log_view: GameLogView = $VBoxContainer/Content/RightPanel/LogPanel/LogVBox/LogView
 @onready var prev_turn_button: Button = $VBoxContainer/Controls/PrevTurnButton
 @onready var prev_button: Button = $VBoxContainer/Controls/PrevButton
 @onready var play_pause_button: Button = $VBoxContainer/Controls/PlayPauseButton
@@ -62,6 +67,10 @@ var _gallery_cards: Array[Dictionary] = []
 
 # Controller support
 var _pad_hint_row: OverlayHintRow
+
+# Log hover outline (hunterdurbin/godzilla-sim-issue-tracker#131): against the
+# snapshot on screen (row H8).
+var _log_outline: LogOutlineOverlay
 
 
 func _ready() -> void:
@@ -119,10 +128,13 @@ func _ready() -> void:
 	_connect_board_signals(player1_board)
 	_connect_board_signals(player2_board)
 
-	# Log hover previews
-	log_output.meta_underlined = false
-	log_output.meta_hover_started.connect(_on_log_meta_hover_started)
-	log_output.meta_hover_ended.connect(_on_log_meta_hover_ended)
+	# Log chip hover previews; a replay names both players (no "You") and
+	# names hidden cards as hidden chips (hunterdurbin/godzilla-sim-issue-tracker#123 row 18).
+	log_view.viewer_seat = GameLog.NO_VIEWER
+	log_view.names_hidden = true
+	log_view.card_hovered.connect(_on_log_card_hovered)
+	log_view.card_unhovered.connect(_hide_card_preview)
+	_build_log_outline()
 
 	# Build overlay UIs
 	_build_preview_container()
@@ -234,15 +246,18 @@ func _render_snapshot(index: int) -> void:
 		p1_hand_title.add_theme_color_override("font_color", active_color if current_pid == 0 else inactive_color)
 		p2_hand_title.add_theme_color_override("font_color", active_color if current_pid == 1 else inactive_color)
 
-	# Display accumulated log lines up to (and including) this snapshot
-	log_output.clear()
-	for i in range(index + 1):
-		var log_lines: Array = _replay.snapshots[i].get("log_lines", [])
-		for line in log_lines:
-			if typeof(line) == TYPE_DICTIONARY:
-				log_output.append_text(GameLog.render(line) + "\n")
-			else:
-				log_output.append_text(str(line) + "\n")
+	# Display accumulated log lines up to (and including) this snapshot:
+	# stepping forward appends the new snapshots' lines (the log is
+	# append-only); stepping back rebuilds.
+	var from_snapshot := _log_snapshot_end
+	if index + 1 < _log_snapshot_end:
+		log_view.clear()
+		from_snapshot = 0
+	var lines: Array = []
+	for i in range(from_snapshot, index + 1):
+		lines.append_array(_replay.snapshots[i].get("log_lines", []))
+	log_view.append_all(lines)
+	_log_snapshot_end = index + 1
 
 	# Update button states
 	prev_button.disabled = index <= 0
@@ -739,15 +754,30 @@ func _on_monster_deck_clicked(pid: int) -> void:
 
 # --- Log hover ---
 
-func _on_log_meta_hover_started(meta: Variant) -> void:
-	var card_id: String = str(meta)
+func _build_log_outline() -> void:
+	## Above the boards and hand panels, below the zoom / gallery overlays
+	## built after it; ignores the mouse.
+	_log_outline = log_outline_scene.instantiate() as LogOutlineOverlay
+	# Under the card preview (z 50): the scene's z 60 is the board's.
+	_log_outline.z_index = 49
+	add_child(_log_outline)
+	_log_outline.players_provider = func() -> Array: return _player_states
+	_log_outline.rect_provider = _log_outline_rects
+	log_view.log_targets_changed.connect(_log_outline.show_targets)
+
+
+func _log_outline_rects(loc: Dictionary, card: bool) -> Array[Rect2]:
+	var side := LogPlace.side_of(loc)
+	if LogPlace.area_of(loc) == LogPlace.AREA_HAND and (side == 0 or side == 1):
+		# The replay shows each hand face up in its own panel.
+		return [(p1_hand_panel if side == 0 else p2_hand_panel).get_global_rect()] as Array[Rect2]
+	return LogOutlineOverlay.board_rects([player1_board, player2_board], loc, card)
+
+
+func _on_log_card_hovered(card_id: String) -> void:
 	var data: Dictionary = CardData.get_card_by_id(card_id)
 	if not data.is_empty():
 		_show_card_preview(data)
-
-
-func _on_log_meta_hover_ended(_meta: Variant) -> void:
-	_hide_card_preview()
 
 
 # --- Input handling (Escape dismissal) ---

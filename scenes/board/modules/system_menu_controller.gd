@@ -44,7 +44,7 @@ func _on_save_game_pressed() -> void:
 	# deterministic bot behavior (the original seed is stale — RNG has advanced).
 	var save_seed: int = randi()
 	print("[Save] Capturing game_seed=%d for save file" % save_seed)
-	var data := GameSerializer.serialize_game_state(_board.turn_manager.game_state, _board._first_player_id, mode_str, diff_str, d_names, save_seed, _board.turn_manager.effect_handler)
+	var data := GameSerializer.serialize_game_state(_board.turn_manager.game_state, _board._first_player_id, mode_str, diff_str, d_names, save_seed)
 	var path := GameSerializer.save_game_to_file(data)
 	if not path.is_empty():
 		_save_game_button.text = tr("STR_GB_SAVED")
@@ -134,7 +134,8 @@ func _build_bug_report_body() -> String:
 
 func _on_export_log_pressed() -> void:
 	SfxManager.play("ui_click")
-	var path := GameLogExport.export_log(_board._log_tokens)
+	var path := GameLogExport.export_log(_board._log_tokens, _board.log_view.viewer_seat,
+			_board._resolve_translated_text)
 	if path.is_empty():
 		_board._log_chat.append_remote_entry("STR_LOG_EXPORT_FAILED")
 		return

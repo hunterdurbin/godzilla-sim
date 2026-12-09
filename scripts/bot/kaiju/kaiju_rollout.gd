@@ -20,10 +20,10 @@ var _result: Dictionary
 
 ## The exact subset of GameSerializer.serialize_game_state that
 ## MatchFactory.setup_from_save reads. Card contents are id strings,
-## rehydrated to independent dicts on restore. Pass the position's
-## EffectHandler so turn-scoped effect member state (e.g. "until end of
-## turn" modifiers) rides along in "effect_state".
-static func snapshot(gs: GameState, effect_handler: EffectHandler = null) -> Dictionary:
+## rehydrated to independent dicts on restore; per-copy effect state on the
+## cards in play (lasting modifiers, 5.19.1 increases) rides along
+## (GameSerializer.per_copy_state_to_dict).
+static func snapshot(gs: GameState) -> Dictionary:
 	return {
 		"turn_number": gs.turn_number,
 		"current_player_id": gs.current_player_id,
@@ -31,8 +31,8 @@ static func snapshot(gs: GameState, effect_handler: EffectHandler = null) -> Dic
 		"current_sub_phase": gs.current_sub_phase,
 		"player_names": gs.player_names.duplicate(),
 		"players": [
-			GameSerializer.serialize_player_state(gs.players[0], effect_handler),
-			GameSerializer.serialize_player_state(gs.players[1], effect_handler),
+			GameSerializer.serialize_player_state(gs.players[0]),
+			GameSerializer.serialize_player_state(gs.players[1]),
 		],
 	}
 
@@ -68,6 +68,9 @@ func _init(snap: Dictionary, pid: int, config: BotConfig, playstyle: int = BotPl
 	var rollout_input := KaijuRolloutInput.new()
 	tm.player_input = rollout_input # must precede setup_from_save (MatchFactory only creates one if null)
 	tm.setup_from_save(snap)
+	# Nothing reads a rollout's log: skip LogPlaces, which indexes every
+	# card's location for each token (hunterdurbin/godzilla-sim-issue-tracker#131).
+	tm.effect_handler.log_scope.stamp_places = Callable()
 	tm.game_ended.connect(func(winner_id: int, _reason: String) -> void: res["winner"] = winner_id)
 
 	# Throwaway policy bot: answers effect sub-decisions inside the rollout with
@@ -185,7 +188,7 @@ func state_hash() -> int:
 ## restorable later via KaijuRollout.new — used by the planner to revive beam
 ## finalists for opponent-reply scoring without keeping rollouts alive.
 func capture() -> Dictionary:
-	return snapshot(tm.game_state, tm.effect_handler)
+	return snapshot(tm.game_state)
 
 
 ## Independent copy of the current rollout position (beam expansion).

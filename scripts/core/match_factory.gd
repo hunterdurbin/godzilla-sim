@@ -71,30 +71,16 @@ static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
 		if i < players_data.size():
 			tm.game_state.players[i] = GameSerializer.deserialize_to_player_state(players_data[i])
 
-	# Register effects for all cards currently on the field, restoring any
-	# serialized turn-scoped effect member state (see CardEffect.serialize_state).
+	# Register effects for all cards currently on the field.
 	for i in range(2):
-		var player := tm.game_state.players[i]
-		var effect_state: Dictionary = players_data[i].get("effect_state", {}) if i < players_data.size() else {}
-		for zone_stack in player.zones:
-			for card in zone_stack:
-				_register_field_effect(tm, card, effect_state)
-		for strat in player.strategy_zones:
-			if strat is Dictionary and not strat.is_empty():
-				_register_field_effect(tm, strat, effect_state)
-		if not player.current_monster.is_empty():
-			_register_field_effect(tm, player.current_monster, effect_state)
+		for card in tm.game_state.players[i].get_cards_in_play():
+			tm.effect_handler.get_effect(card)
+	# The restored PlayerStates replaced the ones EffectHandler.setup watched
+	# and indexed (LogPlaces: the first entry after the load keeps its origins).
+	tm.effect_handler.mover.watch_players()
+	tm.effect_handler.log_places.setup(tm.game_state)
 
 	_connect_turn_manager(tm)
-
-
-static func _register_field_effect(tm: TurnManager, card: Dictionary, effect_state: Dictionary) -> void:
-	var effect: CardEffect = tm.effect_handler.get_effect(card)
-	if effect == null:
-		return
-	var saved: Variant = effect_state.get(card.get("id", ""), {})
-	if saved is Dictionary and not (saved as Dictionary).is_empty():
-		effect.restore_state(saved)
 
 
 static func _build_components(tm: TurnManager) -> void:

@@ -40,6 +40,9 @@
 [ext_resource type="Script" path="res://scenes/board/modules/nav_debug_overlay.gd" id="m_navdebugoverlay"]
 [ext_resource type="PackedScene" path="res://scenes/board/overlays/BoardEditorOverlay.tscn" id="beo_scene"]
 [ext_resource type="Script" uid="uid://cj13yxiiuclr8" path="res://scenes/board/modules/system_menu_controller.gd" id="m_systemmenucontroller"]
+[ext_resource type="PackedScene" path="res://scenes/board/hud/GameLogView.tscn" id="glv_scene"]
+[ext_resource type="Script" path="res://scenes/board/modules/log_outline.gd" id="m_logoutline"]
+[ext_resource type="PackedScene" path="res://scenes/board/hud/LogOutlineOverlay.tscn" id="loo_scene"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_prompt"]
 content_margin_left = 12.0
@@ -120,6 +123,9 @@ script = ExtResource("m_cardzoomcontroller")
 
 [node name="LobbyBotController" type="Node" parent="." unique_id=1836073744]
 script = ExtResource("m_lobbybotcontroller")
+
+[node name="LogOutline" type="Node" parent="." unique_id=1311310131]
+script = ExtResource("m_logoutline")
 
 [node name="ActiveAbilityBanner" type="Control" parent="." unique_id=1714801074]
 anchors_preset = 0
@@ -731,13 +737,10 @@ offset_right = 50.0
 [node name="LogVBox" type="VBoxContainer" parent="LogPanel" unique_id=503237084]
 layout_mode = 2
 
-[node name="LogOutput" type="RichTextLabel" parent="LogPanel/LogVBox" unique_id=1596132669]
+[node name="LogView" parent="LogPanel/LogVBox" unique_id=1596132669 instance=ExtResource("glv_scene")]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_font_sizes/normal_font_size = 11
-theme_override_font_sizes/bold_font_size = 11
-text = "STR_GB_GAME_LOG"
-scroll_following = true
+font_size = 11
 
 [node name="ChatRow" type="HBoxContainer" parent="LogPanel/LogVBox" unique_id=1715491337]
 layout_mode = 2
@@ -764,6 +767,15 @@ card_spacing = 120.0
 script = ExtResource("3_cm")
 layout_mode = 3
 card_spacing = 120.0
+
+[node name="LogOutlineOverlay" parent="." unique_id=1311310132 instance=ExtResource("loo_scene")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="DeckSearchOverlay" parent="." unique_id=1842811382 instance=ExtResource("13_dso")]
 layout_mode = 1

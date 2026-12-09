@@ -254,7 +254,7 @@ func _start_next_game() -> void:
 		bus.connect(sig_name, _count_event.bind(sig_name).unbind(sig["args"].size()))
 	_seed_log_types()
 	# Both log sources: the engine's (effects, plays) and the turn flow's
-	# (turn_start, player_pass, start_phase_draw, game_over).
+	# (turn_start, phase_start, player_pass, turn_end, game_over).
 	_current_turn_manager.action_handler.effect_handler.log_message.connect(_on_log_message)
 	_current_turn_manager.log_message.connect(_on_log_message)
 
@@ -300,15 +300,6 @@ func _start_next_game() -> void:
 		# Effect-layer tokens (played_*, rage_gained, invaded, effect_*) are
 		# emitted on the effect handler, not the TurnManager.
 		_current_turn_manager.effect_handler.log_message.connect(_recorder.on_log_message)
-		# Counter tokens are synthesized from GameEvents in live games
-		# (game_board._on_counter_*) — mirror that here for threat-swing stats.
-		var ev: GameEvents = _current_turn_manager.events
-		ev.counter_succeeded.connect(func(pid: int, cp: int, threat: int, rage_t: int, eff_t: int) -> void:
-			if _recorder:
-				_recorder.on_log_message(GameLog.counter_succeeded(pid, cp, threat, rage_t, eff_t)))
-		ev.counter_failed.connect(func(pid: int, cp: int, threat: int, rage_t: int, eff_t: int) -> void:
-			if _recorder:
-				_recorder.on_log_message(GameLog.counter_failed(pid, cp, threat, rage_t, eff_t)))
 		_current_turn_manager.sub_phase_changed.connect(_recorder.on_phase_boundary)
 		_current_turn_manager.turn_started.connect(func(_pid: int) -> void:
 			if _recorder:

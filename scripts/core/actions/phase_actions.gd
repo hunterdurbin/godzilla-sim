@@ -9,7 +9,9 @@ func execute_start_phase_draw(state: GameState) -> void:
 	var player := state.get_current_player()
 	var opponent := state.get_opponent_of_current()
 	var draw_count: int = opponent.get_monster_rank()
-	player.draw_cards(draw_count)
+	var drawn := player.draw_cards(draw_count)
+	if not drawn.is_empty():
+		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
 	events.cards_drawn.emit(player.player_id, draw_count)
 
 
@@ -66,7 +68,8 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 	## it is still on top does the monster card under it become the invading
 	## monster again; neither case is a play, so nothing enters (12.5.3,
 	## Q107: "No, it does not.")
-	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15).
+	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15). Logged
+	## (GameLog.burst_discarded).
 	var player := state.get_current_player()
 	if player.burst_monster.is_empty():
 		return
@@ -80,6 +83,7 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 	elif not player.remove_from_monster_stack(burst_card):
 		return  # an effect already moved it out of the invading monster
 	player.add_to_discard(burst_card)
+	effect_handler.log_message.emit(GameLog.burst_discarded(player.player_id, burst_card.get("id", "")))
 	await dispatcher.trigger_burst_discard(player.player_id, burst_card)
 
 
@@ -89,9 +93,17 @@ func execute_end_phase_advance(state: GameState) -> void:
 	## The abilities the movement triggers enter standby and resolve at the
 	## 7.5.3 check timing, after the whole advance.
 	var player := state.get_current_player()
+	# At zone 8 the 7.5.2 advance moves nothing (MonsterMover.advance): no
+	# advance for a block to stop, so no stop line.
+	if player.monster_zone >= 8:
+		return
 
-	# Check if monster is blocked from advancing (e.g. Biollante Rose Form)
-	if queries.is_monster_advance_blocked(player.player_id):
+	# Blocked from advancing (e.g. Biollante Rose Form): the blocking card is
+	# noted and logged (CheckTiming.note_passive_stopped advance_block).
+	var blocker := queries.monster_advance_blocker(player.player_id)
+	if not blocker.is_empty():
+		effect_handler.check_timing.note_passive_stopped(player.player_id, blocker,
+				GameEvents.PASSIVE_ADVANCE_BLOCK)
 		return
 
 	var extra: int = queries.get_extra_end_phase_advance(player.player_id)
@@ -101,15 +113,17 @@ func execute_end_phase_advance(state: GameState) -> void:
 
 
 func execute_end_phase_draw(state: GameState) -> void:
-	## Draw up to 5 cards (7.5.4).
+	## Draw up to 5 cards (7.5.4), logged (GameLog.cards_drawn).
 	var player := state.get_current_player()
 	# Skip silently if hand is already at the cap — no draw would happen anyway,
 	# so the "draw blocked" log line would just be noise.
 	if player.hand.size() >= 5:
 		return
-	if queries.is_opponent_end_phase_draw_blocked(player.player_id):
-		effect_handler.log_message.emit(GameLog.end_phase_draw_blocked())
+	var blocker := queries.opponent_end_phase_draw_blocker(player.player_id)
+	if not blocker.is_empty():
+		effect_handler.log_message.emit(GameLog.end_phase_draw_blocked(str(blocker.get("id", ""))))
 		return
 	var drawn := player.draw_up_to(5)
 	if drawn.size() > 0:
+		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
 		events.cards_drawn.emit(player.player_id, drawn.size())

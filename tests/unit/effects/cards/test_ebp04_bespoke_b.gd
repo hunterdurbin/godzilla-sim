@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
+const LogTokens := preload("res://tests/fixtures/log_tokens.gd")
 
 
 func _session(state: GameState) -> Dictionary:
@@ -607,11 +608,16 @@ func test_ebp04_072_searches_deck_when_opponent_plays_from_deck() -> void:
 	var input := ScriptedPlayerInput.new()
 	input.answers = {"search_cards": [{"id": "W1"}]}
 	var s := States.make_session(state, input)
+	var logs: Array = []
+	s["effect_handler"].log_message.connect(func(t: Dictionary) -> void: logs.append(t))
 
 	s["effect_handler"].dispatcher.trigger_battle_card_played(1, Cards.battle(3, 3000, "OPP-PLAY"), 2, true)
 	await s["effect_handler"].check_timing.resolve()
 
 	assert_str(str(state.players[0].hand[0].get("id"))).is_equal("W1")
+	# No "reveal" in the text: the log only counts the card (GLOSSARY "Log entry").
+	var adds := logs.filter(func(t: Dictionary) -> bool: return t.get("type") == "effect_added_card_to_hand")
+	assert_bool(adds[0].get(GameLog.KEY_HIDDEN, false)).is_true()
 	assert_int(state.players[0].main_deck.size()).is_equal(1)
 	# Unfiltered search: the whole deck matched.
 	assert_int(_calls(input, "search_cards")[0]["matching"].size()).is_equal(2)
@@ -811,7 +817,8 @@ func test_ebp04_078_teleports_opponent_monster_vertically() -> void:
 	s["effect_handler"].dispatcher.trigger_enter(0, card)
 	await s["effect_handler"].check_timing.resolve()
 	assert_int(state.players[1].monster_zone).is_equal(8)
-	assert_array(tokens).contains([GameLog.crawling_calamity_teleported(3, 8)])
+	# MonsterMover logs the move (the card writes no line of its own).
+	assert_array(LogTokens.entries(tokens)).contains([GameLog.monster_moved(1, 3, 8)])
 
 	var card2 := Real.instance("EBP04-078", 1)
 	var state2 := States.make_state({"p1": {"monster_zone": 4}})
@@ -833,7 +840,19 @@ func test_ebp04_078_logs_blocked_move_under_ebp04_076() -> void:
 	s["effect_handler"].dispatcher.trigger_enter(0, card)
 	await s["effect_handler"].check_timing.resolve()
 	assert_int(state.players[1].monster_zone).is_equal(3)
-	assert_array(tokens).contains([GameLog.crawling_calamity_blocked()])
+	# Nothing moved: the stop line names Dormancy inside the ability
+	# resolution entry (hunterdurbin/godzilla-sim-issue-tracker#130).
+	var entries := tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "ability_resolved")
+	var stops := tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "continuous_stop")
+	assert_int(entries.size()).is_equal(1)
+	assert_int(stops.size()).is_equal(1)
+	if entries.size() != 1 or stops.size() != 1:
+		return
+	assert_bool((entries[0] as Dictionary).has(CauseScope.KEY_RESULT)).is_false()
+	assert_str(str(stops[0]["card_id"])).is_equal(str(state.players[1].strategy_zones[0]["id"]))
+	assert_str(str(stops[0]["kind"])).is_equal(GameEvents.PASSIVE_MONSTER_MOVE_BLOCK)
+	assert_int(int(stops[0]["cause"])).is_equal(int(entries[0]["eid"]))
+	assert_int(tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == "monster_moved").size()).is_equal(0)
 
 
 func test_ebp04_078_silent_outside_zones_3_5() -> void:
@@ -1232,7 +1251,7 @@ func test_ebp04_089_milestones_15_22_and_30() -> void:
 	await handler.check_timing.resolve()
 	assert_int(handler.get_cards_under_strategy_top(p0, 0).size()).is_equal(30)
 	assert_int(winner[0]).is_equal(0)
-	assert_array(tokens).contains([
+	assert_array(LogTokens.entries(tokens)).contains([
 		GameLog.inherited_life_milestone(15),
 		GameLog.inherited_life_milestone(22),
 		GameLog.inherited_life_milestone(30),

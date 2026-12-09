@@ -8,7 +8,179 @@ class_name GameLog
 ## `chat_message()` and the `_bold`/`card_link` helpers produce BBCode
 ## directly (used inside `render()` and by chat).
 
+## Ability resolution entry results (CauseScope.RESULT_*) and their suffixes.
+const ABILITY_RESULT_KEYS: Dictionary[String, String] = {
+	CauseScope.RESULT_DECLINED: "STR_LOG_ABILITY_DECLINED",
+	CauseScope.RESULT_NO_EFFECT: "STR_LOG_ABILITY_NO_EFFECT",
+}
+
+## Ability resolution entry labels by CardEffect method; others read
+## STR_LOG_ABILITY_GENERIC. One standby entry that plays several methods
+## names them joined by ABILITY_JOIN (a crushed card's crush ability and
+## <Revenge>: "on_crush+on_revenge", read "Crush · Revenge").
+const ABILITY_LABEL_KEYS: Dictionary[String, String] = {
+	"on_enter": "STR_LOG_ABILITY_ENTER",
+	"on_when_invading": "STR_LOG_ABILITY_WHEN_INVADING",
+	"on_revenge": "STR_LOG_ABILITY_REVENGE",
+	"on_burst_discard": "STR_LOG_ABILITY_BURST",
+	"on_destroy": "STR_LOG_ABILITY_ON_DESTROY",
+	"on_crush": "STR_LOG_ABILITY_CRUSH",
+	"on_rage_changed": "STR_LOG_ABILITY_RAGE",
+	"on_opponent_rage_changed": "STR_LOG_ABILITY_RAGE",
+	"on_rage_reset": "STR_LOG_ABILITY_RAGE_RESET",
+	"on_phase_start": "STR_LOG_ABILITY_PHASE_START",
+	"on_phase_end": "STR_LOG_ABILITY_PHASE_END",
+	"on_leave_play": "STR_LOG_ABILITY_LEAVE_PLAY",
+	"on_discard_from_hand": "STR_LOG_ABILITY_DISCARDED",
+}
+
+const ABILITY_JOIN := "+"
+## Condition keyword labels (TriggerEvent.CONDITION_KEYWORDS) on an ability
+## resolution entry; {N} is the keyword's value (Awakening's zone).
+const KEYWORD_LABEL_KEYS: Dictionary[String, String] = {
+	"awakening": "STR_LOG_KEYWORD_AWAKENING_FMT",
+	"dominate": "STR_LOG_KEYWORD_DOMINATE",
+}
+## would_be_destroyed's `by`: what was about to destroy the card (row 28).
+const WOULD_BE_DESTROYED := "effect"
+const WOULD_BE_CRUSHED := "crush"
+const WOULD_BE_OVERLOADED := "overload"
+const WOULD_BE_KEYS: Dictionary[String, String] = {
+	WOULD_BE_DESTROYED: "STR_LOG_WOULD_BE_DESTROYED_FMT",
+	WOULD_BE_CRUSHED: "STR_LOG_WOULD_BE_CRUSHED_FMT",
+	WOULD_BE_OVERLOADED: "STR_LOG_WOULD_BE_OVERLOADED_FMT",
+}
+## A folded monster move's steps, [[from, to], …] (monster_moved; row 24).
+const KEY_STEPS := "steps"
+
 static var player_names: Array[String] = ["Player 1", "Player 2"]
+
+## render()'s viewer seat for a log nobody plays in (replays): both players
+## by name.
+const NO_VIEWER := -1
+
+## Hidden information (GLOSSARY "Log entry"; hunterdurbin/godzilla-sim-issue-tracker#123
+## rows 16–18). A card that moved from one hidden area to another without
+## an effect revealing it is only counted, for both seats, its owner
+## included. The engine primitive that emits the token decides (CardMover,
+## CauseScope.is_public); a card script never does. Single-card tokens
+## carry `hidden: true` next to `card_id`; multi-card tokens keep their
+## named cards in `card_ids` and the counted ones in `hidden_ids`. The host
+## blanks hidden ids before broadcasting (for_broadcast, row 17); its
+## replay recorder keeps them, and a replay names them as hidden chips
+## (render's `names_hidden`, row 18).
+const KEY_HIDDEN := "hidden"
+const KEY_HIDDEN_IDS := "hidden_ids"
+## A play an effect made (played_strategy): a move, not a player action.
+const KEY_BY_EFFECT := "by_effect"
+## The card-link meta prefix GameLogRow draws as a dimmed hidden chip.
+const HIDDEN_META_PREFIX := "hidden:"
+
+## continuous_stop lines by GameEvents stop kind.
+const STOP_KEYS: Dictionary[String, String] = {
+	GameEvents.PASSIVE_DESTROY_PROTECTION: "STR_LOG_STOP_DESTROY_FMT",
+	GameEvents.PASSIVE_RAGE_FLOOR: "STR_LOG_STOP_RAGE_FLOOR_FMT",
+	GameEvents.PASSIVE_ADVANCE_BLOCK: "STR_LOG_STOP_ADVANCE_FMT",
+	GameEvents.PASSIVE_CANNOT_MOVE: "STR_LOG_STOP_MOVE_FMT",
+	GameEvents.PASSIVE_STRATEGY_LOCK: "STR_LOG_STOP_STRATEGY_FMT",
+	GameEvents.PASSIVE_DISCARD_RETURN_BLOCK: "STR_LOG_STOP_DISCARD_RETURN_FMT",
+	GameEvents.PASSIVE_MONSTER_MOVE_BLOCK: "STR_LOG_STOP_MONSTER_MOVE_FMT",
+	GameEvents.PASSIVE_INVASION_BLOCK: "STR_LOG_STOP_INVASION_FMT",
+	GameEvents.PASSIVE_RAGE_REDUCTION_BLOCK: "STR_LOG_STOP_RAGE_REDUCTION_FMT",
+}
+
+## Entry kinds (hunterdurbin/godzilla-sim-issue-tracker#123 row 12): each has an
+## icon and accent colour in the game log view.
+enum Kind { ACTION, ABILITY, MOVE, DRAW_SEARCH, RAGE, LOOK_REVEAL, RULE_ACTION, TURN_PHASE, SYSTEM, CHAT }
+
+## Every token type → its kind. scripts/tools/check_log_kinds.py fails when a
+## constructor below returns a type that is missing here. Types not listed
+## (a newer build's log) show as SYSTEM.
+const KIND_BY_TYPE: Dictionary[String, Kind] = {
+	# Player actions (the cause scope's ACTION_OPENERS) and Evolution.
+	"player_pass": Kind.ACTION,
+	"played_battle": Kind.ACTION,
+	"played_strategy": Kind.ACTION,
+	"played_monster": Kind.ACTION,
+	"burst_played": Kind.ACTION,
+	"gained_rage": Kind.ACTION,
+	"invaded": Kind.ACTION,
+	"invade1_blocked": Kind.ACTION,
+	"play_cancelled": Kind.ACTION,
+	"evolution": Kind.ACTION,
+	"counter_succeeded": Kind.ACTION,
+	"counter_failed": Kind.ACTION,
+	"counter_immunity": Kind.ACTION,
+	"counter_prevented": Kind.ACTION,
+	# Abilities and card notes.
+	"ability_resolved": Kind.ABILITY,
+	"revenge_triggered": Kind.ABILITY, # render-only: older replays
+	"awakening_triggered": Kind.ABILITY, # render-only: older replays
+	"inherited_life_milestone": Kind.ABILITY,
+	"counter_power_increased": Kind.ABILITY,
+	"counter_prevention_granted": Kind.ABILITY,
+	# Cards and monsters moving.
+	"effect_milled_card": Kind.MOVE,
+	"effect_milled_cards": Kind.MOVE,
+	"effect_destroyed_card": Kind.MOVE,
+	"effect_returned_card_to_hand": Kind.MOVE,
+	"effect_placed_under_monster": Kind.MOVE,
+	"effect_placed_under_strategy": Kind.MOVE,
+	"effect_discarded_cards": Kind.MOVE,
+	"effect_played_card": Kind.MOVE,
+	"effect_put_card_on_top_of_deck": Kind.MOVE,
+	"effect_put_card_on_bottom_of_deck": Kind.MOVE,
+	"effect_shuffled_discard_into_deck": Kind.MOVE,
+	"effect_shuffled_hand_into_deck": Kind.MOVE,
+	"effect_shuffled_cards_into_deck": Kind.MOVE,
+	"monster_moved": Kind.MOVE,
+	"monster_deck_played": Kind.MOVE,
+	"zone_card_moved": Kind.MOVE,
+	"placed_under_zone": Kind.MOVE,
+	"strategy_left": Kind.MOVE,
+	"crawling_calamity_teleported": Kind.MOVE, # render-only: older replays
+	# Draws and searches.
+	"cards_drawn": Kind.DRAW_SEARCH,
+	"start_phase_draw": Kind.DRAW_SEARCH, # render-only: older replays
+	"effect_added_card_to_hand": Kind.DRAW_SEARCH,
+	"effect_added_cards_to_hand": Kind.DRAW_SEARCH,
+	# Rage.
+	"rage_gained": Kind.RAGE,
+	"rage_reduced": Kind.RAGE,
+	"effect_gained_rage": Kind.RAGE, # render-only: older replays
+	"effect_gained_rage_from_mill": Kind.RAGE, # render-only: older replays
+	# Looks and reveals.
+	"effect_chose_zone": Kind.LOOK_REVEAL,
+	# Rule actions and engine notes.
+	"battle_card_crushed": Kind.RULE_ACTION,
+	"battle_card_overloaded": Kind.RULE_ACTION,
+	"would_be_destroyed": Kind.RULE_ACTION,
+	"destroy_replacement": Kind.ABILITY,
+	"destroy_replaced": Kind.MOVE, # render-only: older replays
+	"burst_discarded": Kind.RULE_ACTION,
+	"illegal_card_discarded": Kind.RULE_ACTION,
+	"continuous_stop": Kind.RULE_ACTION,
+	"end_phase_draw_blocked": Kind.RULE_ACTION,
+	"crawling_calamity_blocked": Kind.RULE_ACTION, # render-only: older replays
+	# Turn and phase.
+	"turn_start": Kind.TURN_PHASE,
+	"phase_start": Kind.TURN_PHASE,
+	"turn_end": Kind.TURN_PHASE,
+	# Match and connection notices.
+	"game_over": Kind.SYSTEM,
+	"coin_flip_won": Kind.SYSTEM,
+	"first_player_chose": Kind.SYSTEM,
+	"seed": Kind.SYSTEM,
+	"opponent_wants_rematch": Kind.SYSTEM,
+	"opponent_disconnected_waiting": Kind.SYSTEM,
+	"connection_lost_reconnecting": Kind.SYSTEM,
+	"reconnected": Kind.SYSTEM,
+	"opponent_reconnected": Kind.SYSTEM,
+	"claimed_win_disconnect": Kind.SYSTEM,
+	"log_exported": Kind.SYSTEM,
+	# Chat (built by LogChat, not a constructor here).
+	"chat": Kind.CHAT,
+}
 
 
 static func _icon_locale_dir() -> String:
@@ -36,11 +208,51 @@ static func player_name(player_id: int) -> String:
 	return "Player %d" % (player_id + 1)
 
 
-static func short_name(player_id: int) -> String:
-	var full := player_name(player_id)
-	if full.length() > 6:
-		return full.left(6)
-	return full
+## The kind of a log entry (a token or a legacy String line).
+static func kind_of(entry: Variant) -> Kind:
+	if typeof(entry) != TYPE_DICTIONARY:
+		return Kind.SYSTEM
+	var token := entry as Dictionary
+	if bool(token.get(KEY_BY_EFFECT, false)):
+		return Kind.MOVE
+	return KIND_BY_TYPE.get(str(token.get("type", "")), Kind.SYSTEM)
+
+
+## Whether `player_id` is the viewer (never for NO_VIEWER).
+static func is_viewer(player_id: int, viewer_seat: int) -> bool:
+	return viewer_seat != NO_VIEWER and player_id == viewer_seat
+
+
+## A player as `viewer_seat` reads them: "You" for their own seat.
+static func _who(player_id: int, viewer_seat: int) -> String:
+	return String(TranslationServer.translate("STR_LOG_YOU")) if is_viewer(player_id, viewer_seat) else player_name(player_id)
+
+
+## A player's possessive as `viewer_seat` reads it, mid-sentence: "your"
+## for their own seat, else "<name>'s". Names are never shortened: two
+## players must stay distinguishable ("Player 1" / "Player 2").
+static func _whose(player_id: int, viewer_seat: int) -> String:
+	if is_viewer(player_id, viewer_seat):
+		return String(TranslationServer.translate("STR_LOG_YOUR"))
+	return String(TranslationServer.translate("STR_LOG_POSSESSIVE_FMT")).replace("{PLAYER}", player_name(player_id))
+
+
+## "your Zone 3" / "Bob's Zone 3" (`zone_index` 0-based).
+static func _zone_of(player_id: int, zone_index: int, viewer_seat: int) -> String:
+	return String(TranslationServer.translate("STR_LOG_ZONE_OF_FMT")) \
+		.replace("{OWNER}", _whose(player_id, viewer_seat)) \
+		.replace("{ZONE}", str(zone_index + 1))
+
+
+## The effect line's source card, for a line shown outside its ability
+## resolution entry only (a token with no `cause`: an older flat replay).
+## Nested, the resolution entry above it already names the card
+## (hunterdurbin/godzilla-sim-issue-tracker#123 row 7).
+static func _source(token: Dictionary, key: String = "source_id") -> String:
+	var source_id := str(token.get(key, ""))
+	if source_id.is_empty() or token.has(CauseScope.KEY_CAUSE):
+		return ""
+	return String(TranslationServer.translate("STR_LOG_SOURCE_SUFFIX_FMT")).replace("{CARD}", card_link(source_id))
 
 
 static func _bold(text: String) -> String:
@@ -53,21 +265,24 @@ static func _strip_card_id(raw_id: String) -> String:
 	return raw_id.substr(0, underscore_pos) if underscore_pos != -1 else raw_id
 
 
-static func card_link(raw_id: String) -> String:
-	## Build a BBCode URL link for a card ID. The displayed label is translated
-	## to the current locale via `CARD_<id>_NAME` with a fallback to the
-	## English name from `CardData.CARD_TEMPLATES` and finally to the raw ID.
-	var card_number := _strip_card_id(raw_id)
-	if card_number.is_empty():
-		return ""
-	var label := card_number
+## The card number of an instance id: "EBP01-001_0_1" -> "EBP01-001".
+static func card_number(raw_id: String) -> String:
+	return _strip_card_id(raw_id)
+
+
+## A card's chip label: its name in the current locale (`CARD_<id>_NAME`),
+## else the English name from CardData, else the card number; long names
+## shortened.
+static func card_label(raw_id: String) -> String:
+	var number := _strip_card_id(raw_id)
+	var label := number
 	var card_data: Node = Engine.get_main_loop().root.get_node_or_null("CardData")
 	var raw_name := ""
 	if card_data:
-		var template: Dictionary = card_data.get_card_by_id(card_number)
+		var template: Dictionary = card_data.get_card_by_id(number)
 		if not template.is_empty():
 			raw_name = template.get("name", "")
-	var key := "CARD_%s_NAME" % card_number
+	var key := "CARD_%s_NAME" % number
 	var translated: String = TranslationServer.translate(key)
 	if translated != key:
 		label = translated
@@ -75,7 +290,92 @@ static func card_link(raw_id: String) -> String:
 		label = raw_name
 	if label.length() > 18:
 		label = label.left(15) + "..."
-	return "[url=%s]❰%s❱[/url]" % [card_number, label]
+	return label
+
+
+static func card_link(raw_id: String, meta_prefix: String = "") -> String:
+	## Build a BBCode URL link for a card. The meta is the card's instance
+	## id, so a chip knows which copy it names (its places, LogLocator;
+	## hunterdurbin/godzilla-sim-issue-tracker#131); the label is
+	## card_label's. `meta_prefix` HIDDEN_META_PREFIX marks a replay's
+	## hidden card.
+	if _strip_card_id(raw_id).is_empty():
+		return ""
+	return "[url=%s%s]❰%s❱[/url]" % [meta_prefix, raw_id, card_label(raw_id)]
+
+
+## A block line's text (hunterdurbin/godzilla-sim-issue-tracker#123 row
+## 22): `named_key` with {CARD} the token's blocking card, or `older_key`
+## for an older token that carries none.
+static func _named_or(named_key: String, older_key: String, token: Dictionary) -> String:
+	var card_id := str(token.get("card_id", ""))
+	if card_id.is_empty():
+		return String(TranslationServer.translate(older_key))
+	return String(TranslationServer.translate(named_key)).replace("{CARD}", card_link(card_id))
+
+
+## `count` cards a log entry only counts ("1 card", "2 cards").
+static func hidden_count(count: int) -> String:
+	if count == 1:
+		return String(TranslationServer.translate("STR_LOG_HIDDEN_CARD_ONE"))
+	return String(TranslationServer.translate("STR_LOG_HIDDEN_CARDS_FMT")).replace("{N}", str(count))
+
+
+## The card a single-card token names under `id_key`: a chip, or — moved
+## hidden → hidden (KEY_HIDDEN) — "1 card" live and a hidden chip in a
+## replay (`names_hidden`) that still has its id.
+static func _card_text(token: Dictionary, id_key: String, names_hidden: bool) -> String:
+	var raw_id := str(token.get(id_key, ""))
+	if not bool(token.get(KEY_HIDDEN, false)):
+		return card_link(raw_id)
+	return card_link(raw_id, HIDDEN_META_PREFIX) if names_hidden and hidden_ids_kept(token) else hidden_count(1)
+
+
+## A multi-card token's cards: its named `card_ids` as chips, then its
+## `hidden_ids` as one count live or as hidden chips in a replay.
+static func _cards_text(token: Dictionary, names_hidden: bool) -> String:
+	var parts: Array[String] = []
+	for raw_id: Variant in token.get("card_ids", []):
+		parts.append(card_link(str(raw_id)))
+	var hidden_ids: Array = token.get(KEY_HIDDEN_IDS, [])
+	if names_hidden and hidden_ids_kept(token):
+		for raw_id: Variant in hidden_ids:
+			parts.append(card_link(str(raw_id), HIDDEN_META_PREFIX))
+	elif not hidden_ids.is_empty():
+		parts.append(hidden_count(hidden_ids.size()))
+	return ", ".join(parts)
+
+
+## Whether `token` counts a card that moved hidden → hidden (KEY_HIDDEN /
+## KEY_HIDDEN_IDS), with or without its id.
+static func has_hidden(token: Dictionary) -> bool:
+	return bool(token.get(KEY_HIDDEN, false)) or token.has(KEY_HIDDEN_IDS)
+
+
+## Whether the ids of `token`'s hidden cards are there (the host's own copy
+## and its replay recorder's), not blanked by for_broadcast.
+static func hidden_ids_kept(token: Dictionary) -> bool:
+	if bool(token.get(KEY_HIDDEN, false)) and str(token.get("card_id", "")).is_empty():
+		return false
+	return not (token.get(KEY_HIDDEN_IDS, []) as Array).has("")
+
+
+## The copy of `token` the host broadcasts (hunterdurbin/godzilla-sim-issue-tracker#123
+## row 17): the ids of hidden cards blanked, their count kept. `token`
+## itself (the host's own log and replay recorder) is untouched; a token
+## with nothing hidden is returned as is.
+static func for_broadcast(token: Dictionary) -> Dictionary:
+	if not has_hidden(token):
+		return token
+	var out := token.duplicate(true)
+	if bool(token.get(KEY_HIDDEN, false)):
+		out["card_id"] = ""
+	if out.has(KEY_HIDDEN_IDS):
+		var blanks: Array[String] = []
+		blanks.resize((out[KEY_HIDDEN_IDS] as Array).size())
+		blanks.fill("")
+		out[KEY_HIDDEN_IDS] = blanks
+	return out
 
 
 # --- Token constructors ---------------------------------------------------
@@ -84,8 +384,43 @@ static func turn_start(turn_number: int, player_id: int) -> Dictionary:
 	return {"type": "turn_start", "turn": turn_number, "player_id": player_id}
 
 
-static func start_phase_draw(count: int) -> Dictionary:
-	return {"type": "start_phase_draw", "count": count}
+static func phase_start(phase: int) -> Dictionary:
+	## A phase begins (CardEnums.GamePhase). Always at depth 0.
+	return {"type": "phase_start", "phase": phase}
+
+
+static func turn_end(turn_number: int, player_id: int) -> Dictionary:
+	## The turn ends (7.5.5, after its last check timing). Always at depth 0.
+	return {"type": "turn_end", "turn": turn_number, "player_id": player_id}
+
+
+static func ability_resolved(player_id: int, card_id: String, ability: String,
+		keywords: Dictionary = {}) -> Dictionary:
+	## An ability resolution entry ("✦ A · Enter", GLOSSARY): `ability` is the
+	## CardEffect method that resolves ("on_enter", "on_revenge", …; methods
+	## joined by ABILITY_JOIN for one entry that plays several). `keywords`
+	## are the condition keywords its declaration gated it with
+	## (TriggerMatch.keywords: `awakening` N, `dominate` true), shown after the label
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 25). The cause scope
+	## adds `result` ("declined" / "no_effect") when the resolution logged
+	## nothing (row 4).
+	var token := {"type": "ability_resolved", "player_id": player_id, "card_id": card_id, "ability": ability}
+	for key in TriggerEvent.CONDITION_KEYWORDS:
+		if keywords.has(key):
+			token[key] = keywords[key]
+	return token
+
+
+static func cards_drawn(player_id: int, count: int) -> Dictionary:
+	## A draw: the start phase's (7.2.2), the end phase's (7.5.4) or an
+	## effect's. Drawn cards go deck → hand, so they are only counted.
+	return {"type": "cards_drawn", "player_id": player_id, "count": count}
+
+
+static func play_cancelled(player_id: int) -> Dictionary:
+	## A Play action called off before anything moved (its optional cost
+	## declined). The card went back to the hand unrevealed: not named.
+	return {"type": "play_cancelled", "player_id": player_id}
 
 
 static func player_pass(player_id: int) -> Dictionary:
@@ -96,8 +431,14 @@ static func played_battle(player_id: int, card_id: String, zone: int, has_enter:
 	return {"type": "played_battle", "player_id": player_id, "card_id": card_id, "zone": zone, "has_enter": has_enter}
 
 
-static func played_strategy(player_id: int, card_id: String, is_base: bool = false) -> Dictionary:
-	return {"type": "played_strategy", "player_id": player_id, "card_id": card_id, "is_base": is_base}
+static func played_strategy(player_id: int, card_id: String, is_base: bool = false,
+		by_effect: bool = false) -> Dictionary:
+	## `by_effect`: an effect played it, not the Activate action — a move,
+	## not a player action (no cause scope of its own, Kind.MOVE).
+	var token := {"type": "played_strategy", "player_id": player_id, "card_id": card_id, "is_base": is_base}
+	if by_effect:
+		token[KEY_BY_EFFECT] = true
+	return token
 
 
 static func gained_rage(player_id: int, rage: int, card_id: String) -> Dictionary:
@@ -111,12 +452,23 @@ static func rage_gained(player_id: int, amount: int, total: int, source_card_id:
 	return {"type": "rage_gained", "player_id": player_id, "amount": amount, "total": total, "source_id": source_card_id}
 
 
+static func rage_reduced(player_id: int, amount: int, total: int) -> Dictionary:
+	## A Rage decrease (RageMover): an effect's, or the start phase reset.
+	return {"type": "rage_reduced", "player_id": player_id, "amount": amount, "total": total}
+
+
 static func played_monster(player_id: int, card_id: String, rage: int) -> Dictionary:
 	return {"type": "played_monster", "player_id": player_id, "card_id": card_id, "rage": rage}
 
 
-static func invaded(player_id: int, card_id: String, is_step2: bool = false) -> Dictionary:
-	return {"type": "invaded", "player_id": player_id, "card_id": card_id, "is_step2": is_step2}
+static func invaded(player_id: int, card_id: String, is_step2: bool = false, cost_milled: bool = false) -> Dictionary:
+	## `card_id` is the card the invasion cost sent to the discard pile: the
+	## discarded hand card, or with `cost_milled` the deck's top card a
+	## replacement cost milled (EBP03-004) — the hand card stays unnamed.
+	var token := {"type": "invaded", "player_id": player_id, "card_id": card_id, "is_step2": is_step2}
+	if cost_milled:
+		token["cost_milled"] = true
+	return token
 
 
 static func game_over(winner_id: int, reason_key: String) -> Dictionary:
@@ -127,16 +479,110 @@ static func burst_played(player_id: int, card_id: String, burst_rank: int, rage:
 	return {"type": "burst_played", "player_id": player_id, "card_id": card_id, "burst_rank": burst_rank, "rage": rage}
 
 
-static func revenge_triggered(player_id: int, card_id: String) -> Dictionary:
-	return {"type": "revenge_triggered", "player_id": player_id, "card_id": card_id}
-
-
-static func awakening_triggered(player_id: int, card_id: String, awakening_level: int) -> Dictionary:
-	return {"type": "awakening_triggered", "player_id": player_id, "card_id": card_id, "awakening_level": awakening_level}
-
-
 static func evolution(player_id: int, zone_idx: int, evo_rank: int, from_id: String, to_id: String, has_enter: bool = false) -> Dictionary:
 	return {"type": "evolution", "player_id": player_id, "zone_idx": zone_idx, "evo_rank": evo_rank, "from_id": from_id, "to_id": to_id, "has_enter": has_enter}
+
+
+static func monster_moved(player_id: int, from_zone: int, to_zone: int, steps: Array = []) -> Dictionary:
+	## The monster moved (MonsterMover): a teleport, or an advance or retreat
+	## — one step, or several folded into one entry by the cause scope
+	## (CauseScope.hold_move; hunterdurbin/godzilla-sim-issue-tracker#123
+	## row 24) with every step, [[from, to], …], in `steps`. Zones are 1-8;
+	## 9 is past zone 8.
+	var token := {"type": "monster_moved", "player_id": player_id, "from_zone": from_zone, "to_zone": to_zone}
+	if steps.size() > 1:
+		token[KEY_STEPS] = steps
+	return token
+
+
+static func continuous_stop(player_id: int, card_id: String, kind: String) -> Dictionary:
+	## A continuous effect stopped something: `card_id`'s (master
+	## `player_id`) protection, prevention or block, `kind` one of
+	## GameEvents.STOP_KINDS (hunterdurbin/godzilla-sim-issue-tracker#123
+	## row 22). Logged where the engine applies the stop
+	## (CheckTiming.note_passive_stopped), inside the cause it stopped.
+	return {"type": "continuous_stop", "player_id": player_id, "card_id": card_id, "kind": kind}
+
+
+static func monster_deck_played(player_id: int, card_id: String) -> Dictionary:
+	## A monster card played from the monster deck: the counter rank-up
+	## (5.15.1.2) or an effect play. The Play action has its own lines.
+	return {"type": "monster_deck_played", "player_id": player_id, "card_id": card_id}
+
+
+static func zone_card_moved(player_id: int, card_id: String, from_zone: int, to_zone: int,
+		under: bool = false) -> Dictionary:
+	## A battle card moved between zones of its field (a Move): its stack to
+	## another zone (`under` false: Overload there, or a swap), or itself to
+	## the bottom of another zone's stack (`under`). Zones are 0-based.
+	return {"type": "zone_card_moved", "player_id": player_id, "card_id": card_id,
+			"from_zone": from_zone, "to_zone": to_zone, "under": under}
+
+
+static func placed_under_zone(player_id: int, card_id: String, zone_index: int) -> Dictionary:
+	## A card placed under the top card of a zone (a public area: named).
+	return {"type": "placed_under_zone", "player_id": player_id, "card_id": card_id, "zone_index": zone_index}
+
+
+static func strategy_left(player_id: int, card_id: String, under_zone: int = -1) -> Dictionary:
+	## A strategy card left its strategy zone: to the discard pile (the start
+	## phase's 7.2.3, a <Base> destroyed on invasion, an effect), or — a
+	## discard interceptor (EBP02-012) — under the card in `under_zone`.
+	return {"type": "strategy_left", "player_id": player_id, "card_id": card_id, "under_zone": under_zone}
+
+
+static func battle_card_overloaded(card_id: String, player_id: int, zone_index: int) -> Dictionary:
+	## Rule 11.5: a card played into an occupied zone sent the stack there to
+	## the discard pile (its top card is <Destroy>).
+	return {"type": "battle_card_overloaded", "card_id": card_id, "player_id": player_id, "zone_index": zone_index}
+
+
+static func would_be_destroyed(card_id: String, player_id: int, zone_index: int, by: String) -> Dictionary:
+	## The battle card in `player_id`'s zone `zone_index` would be destroyed
+	## — `by` WOULD_BE_DESTROYED (an effect), WOULD_BE_CRUSHED or
+	## WOULD_BE_OVERLOADED — but a replacement effect applies: the parent
+	## of the destroy_replacement entry
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 28).
+	return {"type": "would_be_destroyed", "card_id": card_id, "player_id": player_id,
+			"zone_index": zone_index, "by": by}
+
+
+static func destroy_replacement(replacer_id: String, card_id: String, player_id: int,
+		zone_index: int) -> Dictionary:
+	## `replacer_id`'s <Destroy> replacement effect (on_would_be_destroyed,
+	## 10.2.1.3) applied: `card_id` went from `player_id`'s zone
+	## `zone_index` to the deck bottom instead and was not destroyed. Under
+	## its would_be_destroyed entry (row 28). (Older replays have one
+	## destroy_replaced line instead.)
+	return {"type": "destroy_replacement", "replacer_id": replacer_id, "card_id": card_id,
+			"player_id": player_id, "zone_index": zone_index}
+
+
+static func burst_discarded(player_id: int, card_id: String) -> Dictionary:
+	## Rule 12.5.2: at the beginning of the end phase the Burst card went from
+	## the invading monster to the discard pile.
+	return {"type": "burst_discarded", "player_id": player_id, "card_id": card_id}
+
+
+static func counter_power_increased(player_id: int, card_id: String, zone_index: int, amount: int) -> Dictionary:
+	## A battle card's counter power went up for the rest of the turn by
+	## `amount`: a rule 5.19.1 double (ValueChange, the fixed increase it
+	## got) or a lasting modifier (LastingModifier, EBP03-032).
+	return {"type": "counter_power_increased", "player_id": player_id, "card_id": card_id,
+			"zone_index": zone_index, "amount": amount}
+
+
+static func counter_prevention_granted(player_id: int, card_id: String, threshold: int) -> Dictionary:
+	## A lasting modifier (LastingModifier, EBP04-014): `player_id`'s
+	## monster card `card_id` cannot be countered by `threshold` or lower
+	## counter power this turn.
+	return {"type": "counter_prevention_granted", "player_id": player_id, "card_id": card_id,
+			"threshold": threshold}
+
+
+static func illegal_card_discarded(player_id: int, card_id: String, zone_index: int) -> Dictionary:
+	## Rule 11.4: an illegal card on top of a zone went to the discard pile.
+	return {"type": "illegal_card_discarded", "player_id": player_id, "card_id": card_id, "zone_index": zone_index}
 
 
 static func effect_milled_card(player_id: int, effect_source_id: String, milled_id: String) -> Dictionary:
@@ -150,10 +596,6 @@ static func effect_milled_cards(player_id: int, effect_source_id: String, milled
 	return {"type": "effect_milled_cards", "player_id": player_id, "source_id": effect_source_id, "milled_ids": milled_ids}
 
 
-static func effect_gained_rage_from_mill(player_id: int, effect_source_id: String, rage: int, milled_id: String) -> Dictionary:
-	return {"type": "effect_gained_rage_from_mill", "player_id": player_id, "source_id": effect_source_id, "rage": rage, "milled_id": milled_id}
-
-
 static func effect_destroyed_card(source_player_id: int, effect_source_id: String, target_player_id: int, zone_index: int, destroyed_id: String) -> Dictionary:
 	return {"type": "effect_destroyed_card", "source_player_id": source_player_id, "source_id": effect_source_id, "target_player_id": target_player_id, "zone_index": zone_index, "destroyed_id": destroyed_id}
 
@@ -162,8 +604,11 @@ static func effect_returned_card_to_hand(player_id: int, effect_source_id: Strin
 	return {"type": "effect_returned_card_to_hand", "player_id": player_id, "source_id": effect_source_id, "returned_id": returned_id}
 
 
-static func effect_added_card_to_hand(player_id: int, effect_source_id: String, card_id: String) -> Dictionary:
-	return {"type": "effect_added_card_to_hand", "player_id": player_id, "source_id": effect_source_id, "card_id": card_id}
+static func effect_added_card_to_hand(player_id: int, effect_source_id: String, card_id: String,
+		hidden: bool = false) -> Dictionary:
+	## `hidden`: the card came from a hidden area unrevealed (see KEY_HIDDEN).
+	return _with_hidden({"type": "effect_added_card_to_hand", "player_id": player_id, "source_id": effect_source_id,
+			"card_id": card_id}, hidden)
 
 
 static func effect_placed_under_monster(player_id: int, effect_source_id: String, cards: Array[Dictionary]) -> Dictionary:
@@ -183,11 +628,20 @@ static func effect_placed_under_strategy(player_id: int, effect_source_id: Strin
 		"strategy_id": strategy_id, "card_ids": card_ids}
 
 
-static func effect_added_cards_to_hand(player_id: int, effect_source_id: String, cards: Array[Dictionary]) -> Dictionary:
+static func effect_added_cards_to_hand(player_id: int, effect_source_id: String, cards: Array[Dictionary],
+		hidden_cards: Array[Dictionary] = []) -> Dictionary:
+	## `cards` are named; `hidden_cards` came from a hidden area unrevealed
+	## and are only counted (KEY_HIDDEN_IDS).
 	var card_ids: Array[String] = []
 	for card in cards:
 		card_ids.append(card.get("id", ""))
-	return {"type": "effect_added_cards_to_hand", "player_id": player_id, "source_id": effect_source_id, "card_ids": card_ids}
+	var token := {"type": "effect_added_cards_to_hand", "player_id": player_id, "source_id": effect_source_id, "card_ids": card_ids}
+	if not hidden_cards.is_empty():
+		var hidden_ids: Array[String] = []
+		for card in hidden_cards:
+			hidden_ids.append(card.get("id", ""))
+		token[KEY_HIDDEN_IDS] = hidden_ids
+	return token
 
 
 static func effect_discarded_cards(source_player_id: int, effect_source_id: String, player_id: int, cards: Array[Dictionary], from_hand: bool) -> Dictionary:
@@ -210,16 +664,48 @@ static func effect_chose_zone(player_id: int, effect_source_id: String, zone: in
 	return {"type": "effect_chose_zone", "player_id": player_id, "source_id": effect_source_id, "zone": zone, "card_id": card_id}
 
 
-static func effect_put_card_on_top_of_deck(player_id: int, effect_source_id: String, card_id: String) -> Dictionary:
-	return {"type": "effect_put_card_on_top_of_deck", "player_id": player_id, "source_id": effect_source_id, "card_id": card_id}
+static func effect_put_card_on_top_of_deck(player_id: int, effect_source_id: String, card_id: String,
+		hidden: bool = false) -> Dictionary:
+	return _with_hidden({"type": "effect_put_card_on_top_of_deck", "player_id": player_id, "source_id": effect_source_id,
+			"card_id": card_id}, hidden)
 
 
-static func effect_put_card_on_bottom_of_deck(player_id: int, effect_source_id: String, card_id: String) -> Dictionary:
-	return {"type": "effect_put_card_on_bottom_of_deck", "player_id": player_id, "source_id": effect_source_id, "card_id": card_id}
+static func effect_put_card_on_bottom_of_deck(player_id: int, effect_source_id: String, card_id: String,
+		hidden: bool = false, origin: Dictionary = {}) -> Dictionary:
+	## `origin`: where the card was, when the operation logged another line
+	## after it moved (LogPlace.set_origin; LogPlaces).
+	var token := _with_hidden({"type": "effect_put_card_on_bottom_of_deck", "player_id": player_id,
+			"source_id": effect_source_id, "card_id": card_id}, hidden)
+	if not origin.is_empty():
+		LogPlace.set_origin(token, "card_id", origin)
+	return token
+
+
+static func _with_hidden(token: Dictionary, hidden: bool) -> Dictionary:
+	if hidden:
+		token[KEY_HIDDEN] = true
+	return token
 
 
 static func effect_shuffled_discard_into_deck(player_id: int, card_ids: Array) -> Dictionary:
 	return {"type": "effect_shuffled_discard_into_deck", "player_id": player_id, "cards": card_ids}
+
+
+static func effect_shuffled_cards_into_deck(player_id: int, effect_source_id: String, cards: Array[Dictionary],
+		hidden_cards: Array[Dictionary] = []) -> Dictionary:
+	## Cards returned to the deck, which is shuffled: `cards` named (revealed
+	## or from a public area), `hidden_cards` only counted (KEY_HIDDEN_IDS).
+	var card_ids: Array[String] = []
+	for card in cards:
+		card_ids.append(card.get("id", ""))
+	var token := {"type": "effect_shuffled_cards_into_deck", "player_id": player_id, "source_id": effect_source_id,
+			"card_ids": card_ids}
+	if not hidden_cards.is_empty():
+		var hidden_ids: Array[String] = []
+		for card in hidden_cards:
+			hidden_ids.append(card.get("id", ""))
+		token[KEY_HIDDEN_IDS] = hidden_ids
+	return token
 
 
 static func effect_shuffled_hand_into_deck(player_id: int, effect_source_id: String, count: int) -> Dictionary:
@@ -245,24 +731,18 @@ static func counter_immunity(player_id: int, total_cp: int, threshold: int) -> D
 # Engine and card notes. Each renders one fixed STR key; a FMT key's
 # arguments are the token's fields.
 
-## An Invade-1 card can't pay the invasion cost (e.g. EBP04-029).
-static func invade1_blocked() -> Dictionary:
-	return {"type": "invade1_blocked"}
+## An Invade-1 card can't pay the invasion cost: `card_id`'s block
+## (EBP04-029; hunterdurbin/godzilla-sim-issue-tracker#123 row 22). Older
+## tokens carry no card and render the card-less text.
+static func invade1_blocked(card_id: String) -> Dictionary:
+	return {"type": "invade1_blocked", "card_id": card_id}
 
 
-## The opponent's effect prevents the End Phase draw.
-static func end_phase_draw_blocked() -> Dictionary:
-	return {"type": "end_phase_draw_blocked"}
-
-
-## EBP04-078 (Crawling Calamity): the opponent's monster move was prevented.
-static func crawling_calamity_blocked() -> Dictionary:
-	return {"type": "crawling_calamity_blocked"}
-
-
-## EBP04-078 (Crawling Calamity): the opponent's monster moved from_zone → to_zone.
-static func crawling_calamity_teleported(from_zone: int, to_zone: int) -> Dictionary:
-	return {"type": "crawling_calamity_teleported", "from_zone": from_zone, "to_zone": to_zone}
+## `card_id`, the opponent's card, prevents the End Phase draw (EBP04-030;
+## hunterdurbin/godzilla-sim-issue-tracker#123 row 22). Older tokens carry
+## no card and render the card-less text.
+static func end_phase_draw_blocked(card_id: String) -> Dictionary:
+	return {"type": "end_phase_draw_blocked", "card_id": card_id}
 
 
 ## EBP04-089 (Inherited Life): a rage-card milestone (15, 22 or 30) was reached.
@@ -270,8 +750,12 @@ static func inherited_life_milestone(milestone: int) -> Dictionary:
 	return {"type": "inherited_life_milestone", "milestone": milestone}
 
 
-static func counter_prevented(player_id: int) -> Dictionary:
-	return {"type": "counter_prevented", "player_id": player_id}
+## `player_id`'s monster cannot be countered: `card_id` prevents it — a
+## printed passive (EBP04-031/032) or the card whose ability applied a
+## lasting modifier (EBP04-014; hunterdurbin/godzilla-sim-issue-tracker#123
+## row 22). Older tokens carry no card and render the card-less text.
+static func counter_prevented(player_id: int, card_id: String) -> Dictionary:
+	return {"type": "counter_prevented", "player_id": player_id, "card_id": card_id}
 
 
 static func _threat_breakdown_suffix(token: Dictionary) -> String:
@@ -365,90 +849,107 @@ static func _icon_or_fallback(icon_path: String, fallback_key: String, rank: int
 	return TranslationServer.translate(fallback_key).replace("{N}", str(rank))
 
 
-static func render(token: Dictionary) -> String:
-	## Render a log token as BBCode in the current locale.
+static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
+	## Render a log token as BBCode in the current locale. The viewer's own
+	## seat reads "You" (hunterdurbin/godzilla-sim-issue-tracker#123 row 10);
+	## NO_VIEWER (replays) names both players. Hidden cards (KEY_HIDDEN) are
+	## counted, the same text on both seats (row 16); `names_hidden` (a
+	## replay, row 18) names them as hidden chips instead.
 	var t: String = token.get("type", "")
 	match t:
 		"turn_start":
 			return TranslationServer.translate("STR_LOG_TURN_START_FMT") \
 				.replace("{N}", str(token.get("turn", 0))) \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0)))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
+		"phase_start":
+			return TranslationServer.translate("STR_LOG_PHASE_START_FMT") \
+				.replace("{PHASE}", CardEnums.phase_to_string(int(token.get("phase", -1)) as CardEnums.GamePhase))
+		"ability_resolved":
+			var result_key: String = ABILITY_RESULT_KEYS.get(str(token.get("result", "")), "")
+			return TranslationServer.translate("STR_LOG_ABILITY_RESOLVED_FMT") \
+				.replace("{CARD}", card_link(token.get("card_id", ""))) \
+				.replace("{ABILITY}", _ability_label(token)) \
+				.replace("{RESULT}", String(TranslationServer.translate(result_key)) if not result_key.is_empty() else "")
+		"continuous_stop":
+			return String(TranslationServer.translate(
+					STOP_KEYS.get(str(token.get("kind", "")), "STR_LOG_STOP_GENERIC_FMT"))) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"start_phase_draw":
+			# No longer written (draws log cards_drawn); kept so older replays
+			# still render.
 			return TranslationServer.translate("STR_LOG_START_PHASE_DRAW_FMT") \
 				.replace("{N}", str(token.get("count", 0)))
 		"player_pass":
 			return TranslationServer.translate("STR_LOG_PLAYER_PASS_FMT") \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0)))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"played_battle":
 			var key := "STR_LOG_PLAYED_BATTLE_ENTER_FMT" if token.get("has_enter", false) else "STR_LOG_PLAYED_BATTLE_FMT"
 			return TranslationServer.translate(key) \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{ENTER_ICON}", _icon(20, "others", "Enter.png")) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
 				.replace("{ZONE}", str(int(token.get("zone", 0)) + 1))
 		"played_strategy":
 			var key := "STR_LOG_PLAYED_STRATEGY_BASE_FMT" if token.get("is_base", false) else "STR_LOG_PLAYED_STRATEGY_FMT"
 			return TranslationServer.translate(key) \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{BASE_ICON}", _icon(40, "others", "Base.png")) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"gained_rage":
 			return TranslationServer.translate("STR_LOG_GAINED_RAGE_FMT") \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
 				.replace("{N}", str(token.get("rage", 0))) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"rage_gained":
-			var source_id: String = String(token.get("source_id", ""))
-			if source_id != "":
-				return TranslationServer.translate("STR_LOG_EFFECT_RAGE_FMT") \
-					.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
-					.replace("{SOURCE_CARD}", card_link(source_id)) \
-					.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
-					.replace("{AMOUNT}", str(token.get("amount", 0))) \
-					.replace("{N}", str(token.get("total", 0)))
 			return TranslationServer.translate("STR_LOG_RAGE_GAINED_FMT") \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
 				.replace("{AMOUNT}", str(token.get("amount", 0))) \
-				.replace("{N}", str(token.get("total", 0)))
+				.replace("{N}", str(token.get("total", 0))) \
+				.replace("{SOURCE}", _source(token))
 		"played_monster":
 			return TranslationServer.translate("STR_LOG_PLAYED_MONSTER_FMT") \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
 				.replace("{N}", str(token.get("rage", 0)))
 		"invaded":
 			var key := "STR_LOG_INVADED_STEP2_FMT" if token.get("is_step2", false) else "STR_LOG_INVADED_FMT"
+			if token.get("cost_milled", false):
+				key = "STR_LOG_INVADED_STEP2_MILLED_FMT" if token.get("is_step2", false) else "STR_LOG_INVADED_MILLED_FMT"
 			return TranslationServer.translate(key) \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{STEP2_ICON}", _icon(20, "others", "Step2.png")) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"game_over":
 			var reason_key: String = token.get("reason_key", "")
 			var reason: String = String(TranslationServer.translate(reason_key)) if not reason_key.is_empty() else ""
 			return TranslationServer.translate("STR_LOG_GAME_OVER_FMT") \
-				.replace("{PLAYER}", player_name(token.get("winner_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("winner_id", 0), viewer_seat)) \
 				.replace("{REASON}", reason)
 		"burst_played":
 			var rank: int = int(token.get("burst_rank", 0))
 			var prefix := _icon_or_fallback("res://assets/effects/icons/%s/bursts/Burst%d.png" % [_icon_locale_dir(), rank], "STR_LOG_BURST_FALLBACK_PREFIX_FMT", rank)
 			return TranslationServer.translate("STR_LOG_BURST_PLAYED_FMT") \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{BURST_PREFIX}", prefix) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
 				.replace("{N}", str(token.get("rage", 0)))
 		"revenge_triggered":
+			# No longer written: the <Revenge> ability resolution entry says
+			# it (hunterdurbin/godzilla-sim-issue-tracker#123 row 4); kept so
+			# older replays still render. Likewise awakening_triggered.
 			return TranslationServer.translate("STR_LOG_REVENGE_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{REVENGE_ICON}", _icon(40, "others", "Revenge.png")) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"awakening_triggered":
 			var level: int = int(token.get("awakening_level", 0))
 			var awk_prefix := _icon_or_fallback("res://assets/effects/icons/%s/awakenings/Awakening%d.png" % [_icon_locale_dir(), level], "STR_LOG_AWAKENING_FALLBACK_PREFIX_FMT", level)
 			return TranslationServer.translate("STR_LOG_AWAKENING_FMT") \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{AWK_PREFIX}", awk_prefix) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"evolution":
@@ -456,7 +957,7 @@ static func render(token: Dictionary) -> String:
 			var evo_prefix := _icon_or_fallback("res://assets/effects/icons/%s/evolutions/Evolution%d.png" % [_icon_locale_dir(), evo_rank], "STR_LOG_EVOLUTION_FALLBACK_PREFIX_FMT", evo_rank)
 			var evo_key := "STR_LOG_EVOLUTION_ENTER_FMT" if token.get("has_enter", false) else "STR_LOG_EVOLUTION_FMT"
 			return TranslationServer.translate(evo_key) \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{ZONE}", str(int(token.get("zone_idx", 0)) + 1)) \
 				.replace("{EVO_PREFIX}", evo_prefix) \
 				.replace("{ENTER_ICON}", _icon(20, "others", "Enter.png")) \
@@ -464,120 +965,127 @@ static func render(token: Dictionary) -> String:
 				.replace("{TO_CARD}", card_link(token.get("to_id", "")))
 		"effect_milled_card":
 			return TranslationServer.translate("STR_LOG_MILLED_CARD_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{MILLED_CARD}", card_link(token.get("milled_id", "")))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{MILLED_CARD}", card_link(token.get("milled_id", ""))) \
+				.replace("{SOURCE}", _source(token))
 		"effect_milled_cards":
 			var milled_ids: Array = token.get("milled_ids", [])
 			var links: Array[String] = []
 			for mid in milled_ids:
 				links.append(card_link(str(mid)))
-			return TranslationServer.translate("STR_LOG_MILLED_CARDS_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{MILLED_CARDS}", ", ".join(links))
+			return TranslationServer.translate("STR_LOG_MILLED_CARD_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{MILLED_CARD}", ", ".join(links)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_gained_rage_from_mill":
+			# No longer written (EBP01-001's own line; the mill and the Rage
+			# gain log themselves); kept so older replays still render.
 			return TranslationServer.translate("STR_LOG_EFFECT_RAGE_FROM_MILL_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
 				.replace("{N}", str(token.get("rage", 0))) \
-				.replace("{MILLED_CARD}", card_link(token.get("milled_id", "")))
+				.replace("{MILLED_CARD}", card_link(token.get("milled_id", ""))) \
+				.replace("{SOURCE}", _source(token))
 		"effect_gained_rage":
 			# No longer written (effect gains log rage_gained); kept so older
 			# replays still render.
-			return TranslationServer.translate("STR_LOG_EFFECT_RAGE_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
+			return TranslationServer.translate("STR_LOG_RAGE_GAINED_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
 				.replace("{AMOUNT}", str(token.get("amount", 0))) \
-				.replace("{N}", str(token.get("rage", 0)))
+				.replace("{N}", str(token.get("rage", 0))) \
+				.replace("{SOURCE}", _source(token))
 		"effect_destroyed_card":
 			return TranslationServer.translate("STR_LOG_EFFECT_DESTROYED_FMT") \
 				.replace("{DESTROY_ICON}", _icon(40, "others", "Destroy.png")) \
-				.replace("{SOURCE_PLAYER}", short_name(token.get("source_player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{TARGET_PLAYER}", short_name(token.get("target_player_id", 0))) \
-				.replace("{ZONE}", str(int(token.get("zone_index", 0)) + 1)) \
-				.replace("{DESTROYED_CARD}", card_link(token.get("destroyed_id", "")))
+				.replace("{SOURCE_PLAYER}", _who(token.get("source_player_id", 0), viewer_seat)) \
+				.replace("{TARGET_ZONE}", _zone_of(int(token.get("target_player_id", 0)),
+						int(token.get("zone_index", 0)), viewer_seat)) \
+				.replace("{DESTROYED_CARD}", card_link(token.get("destroyed_id", ""))) \
+				.replace("{SOURCE}", _source(token))
 		"effect_returned_card_to_hand":
 			return TranslationServer.translate("STR_LOG_EFFECT_RETURNED_TO_HAND_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{RETURNED_CARD}", card_link(token.get("returned_id", "")))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{RETURNED_CARD}", card_link(token.get("returned_id", ""))) \
+				.replace("{SOURCE}", _source(token))
 		"effect_added_card_to_hand":
 			return TranslationServer.translate("STR_LOG_EFFECT_ADDED_TO_HAND_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARD}", card_link(token.get("card_id", "")))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARD}", _card_text(token, "card_id", names_hidden)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_placed_under_monster":
 			var placed_links: Array[String] = []
 			for pid_card in token.get("card_ids", []):
 				placed_links.append(card_link(str(pid_card)))
 			return TranslationServer.translate("STR_LOG_EFFECT_PLACED_UNDER_MONSTER_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARDS}", ", ".join(placed_links))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARDS}", ", ".join(placed_links)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_placed_under_strategy":
 			var stack_links: Array[String] = []
 			for top_id in token.get("card_ids", []):
 				stack_links.append(card_link(str(top_id)))
 			return TranslationServer.translate("STR_LOG_EFFECT_PLACED_UNDER_STRATEGY_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{STRATEGY}", card_link(token.get("strategy_id", ""))) \
-				.replace("{CARDS}", ", ".join(stack_links))
+				.replace("{CARDS}", ", ".join(stack_links)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_added_cards_to_hand":
-			var added_ids: Array = token.get("card_ids", [])
-			var added_links: Array[String] = []
-			for aid in added_ids:
-				added_links.append(card_link(str(aid)))
 			return TranslationServer.translate("STR_LOG_EFFECT_ADDED_TO_HAND_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARD}", ", ".join(added_links))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARD}", _cards_text(token, names_hidden)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_discarded_cards":
 			var discarded_links: Array[String] = []
 			for did in token.get("card_ids", []):
 				discarded_links.append(card_link(str(did)))
 			var owner_id: int = token.get("player_id", 0)
 			var controller_id: int = token.get("source_player_id", owner_id)
-			var discard_key := "STR_LOG_EFFECT_DISCARDED_FROM_HAND_FMT" if token.get("from_hand", false) else "STR_LOG_EFFECT_DISCARDED_FMT"
-			if controller_id >= 0 and controller_id != owner_id:
-				discard_key = discard_key.replace("_FMT", "_OTHER_FMT")
+			# From the hand the owner discards, whoever's effect made them
+			# (the resolution entry above names it); other cards are sent by
+			# the effect's controller.
+			var discard_key := "STR_LOG_EFFECT_DISCARDED_FROM_HAND_FMT" if token.get("from_hand", false) \
+					else "STR_LOG_EFFECT_DISCARDED_FMT"
+			if not token.get("from_hand", false) and controller_id >= 0 and controller_id != owner_id:
+				discard_key = "STR_LOG_EFFECT_DISCARDED_OTHER_FMT"
 			return TranslationServer.translate(discard_key) \
-				.replace("{SOURCE_PLAYER}", short_name(controller_id)) \
-				.replace("{TARGET_PLAYER}", short_name(owner_id)) \
-				.replace("{PLAYER}", short_name(owner_id)) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARDS}", ", ".join(discarded_links))
+				.replace("{SOURCE_PLAYER}", _who(controller_id, viewer_seat)) \
+				.replace("{TARGET_OWNER}", _whose(owner_id, viewer_seat)) \
+				.replace("{PLAYER}", _who(owner_id, viewer_seat)) \
+				.replace("{CARDS}", ", ".join(discarded_links)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_played_card":
 			return TranslationServer.translate("STR_LOG_EFFECT_PLAYED_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
-				.replace("{ZONE}", str(int(token.get("zone", 0)) + 1))
+				.replace("{ZONE}", str(int(token.get("zone", 0)) + 1)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_chose_zone":
 			return TranslationServer.translate("STR_LOG_EFFECT_CHOSE_ZONE_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", ""))) \
-				.replace("{ZONE}", str(int(token.get("zone", 0)) + 1))
+				.replace("{ZONE}", str(int(token.get("zone", 0)) + 1)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_put_card_on_top_of_deck":
 			return TranslationServer.translate("STR_LOG_EFFECT_TOP_OF_DECK_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARD}", card_link(token.get("card_id", "")))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARD}", _card_text(token, "card_id", names_hidden)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_put_card_on_bottom_of_deck":
 			return TranslationServer.translate("STR_LOG_EFFECT_BOTTOM_OF_DECK_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{CARD}", card_link(token.get("card_id", "")))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARD}", _card_text(token, "card_id", names_hidden)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_shuffled_hand_into_deck":
 			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_HAND_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{SOURCE_CARD}", card_link(token.get("source_id", ""))) \
-				.replace("{COUNT}", str(int(token.get("count", 0))))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{COUNT}", str(int(token.get("count", 0)))) \
+				.replace("{SOURCE}", _source(token))
+		"effect_shuffled_cards_into_deck":
+			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_CARDS_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARDS}", _cards_text(token, names_hidden)) \
+				.replace("{SOURCE}", _source(token))
 		"effect_shuffled_discard_into_deck":
 			var shuffled_ids: Array = token.get("cards", [])
 			# Encode the card ids into the meta so the log line is clickable and shows
@@ -585,40 +1093,130 @@ static func render(token: Dictionary) -> String:
 			# on host and client without a separate registry.
 			var snapshot_meta := "reshuffle:" + ",".join(PackedStringArray(shuffled_ids))
 			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_DISCARD_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{IDS}", snapshot_meta) \
 				.replace("{N}", str(shuffled_ids.size()))
 		"battle_card_crushed":
 			return TranslationServer.translate("STR_LOG_CARD_CRUSHED_FMT") \
 				.replace("{DESTROY_ICON}", _icon(40, "others", "Destroy.png")) \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
-				.replace("{ZONE}", str(int(token.get("zone_index", 0)) + 1)) \
+				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
 				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"battle_card_overloaded":
+			return TranslationServer.translate("STR_LOG_CARD_OVERLOADED_FMT") \
+				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"would_be_destroyed":
+			return String(TranslationServer.translate(
+					WOULD_BE_KEYS.get(str(token.get("by", "")), "STR_LOG_WOULD_BE_DESTROYED_FMT"))) \
+				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"destroy_replacement":
+			return TranslationServer.translate("STR_LOG_DESTROY_REPLACEMENT_FMT") \
+				.replace("{CARD}", card_link(token.get("replacer_id", "")))
+		"destroy_replaced":
+			# No longer written (would_be_destroyed + destroy_replacement); kept
+			# so older replays still render (row 7).
+			return TranslationServer.translate("STR_LOG_DESTROY_REPLACED_FMT") \
+				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"burst_discarded":
+			return TranslationServer.translate("STR_LOG_BURST_DISCARDED_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"counter_power_increased":
+			return TranslationServer.translate("STR_LOG_CP_INCREASED_FMT") \
+				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", ""))) \
+				.replace("{AMOUNT}", str(int(token.get("amount", 0))))
+		"counter_prevention_granted":
+			return TranslationServer.translate("STR_LOG_COUNTER_PREVENTION_GRANTED_FMT") \
+				.replace("{CARD}", card_link(token.get("card_id", ""))) \
+				.replace("{CP}", str(int(token.get("threshold", 0))))
+		"illegal_card_discarded":
+			return TranslationServer.translate("STR_LOG_ILLEGAL_CARD_FMT") \
+				.replace("{ZONE}", _zone_of(int(token.get("player_id", 0)), int(token.get("zone_index", 0)), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"monster_moved":
+			var to_zone := int(token.get("to_zone", 0))
+			var step_count := (token.get(KEY_STEPS, []) as Array).size()
+			var move_key := "STR_LOG_MONSTER_MOVED_PAST_FMT" if to_zone > 8 else "STR_LOG_MONSTER_MOVED_FMT"
+			if step_count > 1:
+				move_key = "STR_LOG_MONSTER_MOVED_PAST_STEPS_FMT" if to_zone > 8 else "STR_LOG_MONSTER_MOVED_STEPS_FMT"
+			return TranslationServer.translate(move_key) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{FROM}", str(int(token.get("from_zone", 0)))) \
+				.replace("{TO}", str(to_zone)) \
+				.replace("{N}", str(step_count))
+		"monster_deck_played":
+			return TranslationServer.translate("STR_LOG_MONSTER_DECK_PLAYED_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", "")))
+		"zone_card_moved":
+			var moved_key := "STR_LOG_ZONE_CARD_MOVED_UNDER_FMT" if token.get("under", false) \
+					else "STR_LOG_ZONE_CARD_MOVED_FMT"
+			return TranslationServer.translate(moved_key) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", ""))) \
+				.replace("{FROM}", str(int(token.get("from_zone", 0)) + 1)) \
+				.replace("{TO}", str(int(token.get("to_zone", 0)) + 1))
+		"placed_under_zone":
+			return TranslationServer.translate("STR_LOG_PLACED_UNDER_ZONE_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", ""))) \
+				.replace("{ZONE}", str(int(token.get("zone_index", 0)) + 1))
+		"strategy_left":
+			var under_zone := int(token.get("under_zone", -1))
+			var strategy_key := "STR_LOG_STRATEGY_PLACED_UNDER_FMT" if under_zone >= 0 \
+					else "STR_LOG_STRATEGY_DISCARDED_FMT"
+			return TranslationServer.translate(strategy_key) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{CARD}", card_link(token.get("card_id", ""))) \
+				.replace("{ZONE}", str(under_zone + 1))
+		"rage_reduced":
+			return TranslationServer.translate("STR_LOG_RAGE_REDUCED_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{RAGE_ICON}", _icon(30, "others", "Rage.png")) \
+				.replace("{AMOUNT}", str(token.get("amount", 0))) \
+				.replace("{N}", str(token.get("total", 0)))
+		"cards_drawn":
+			var count := int(token.get("count", 0))
+			return TranslationServer.translate("STR_LOG_DREW_ONE_FMT" if count == 1 else "STR_LOG_DREW_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
+				.replace("{N}", str(count))
+		"play_cancelled":
+			return TranslationServer.translate("STR_LOG_PLAY_CANCELLED_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
+		"turn_end":
+			return TranslationServer.translate("STR_LOG_TURN_END_FMT") \
+				.replace("{N}", str(int(token.get("turn", 0)))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"counter_succeeded":
 			return TranslationServer.translate("STR_LOG_COUNTER_SUCCESS_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CP}", str(token.get("total_cp", 0))) \
 				.replace("{THREAT}", str(token.get("threat", 0))) \
 				+ _threat_breakdown_suffix(token)
 		"counter_failed":
 			return TranslationServer.translate("STR_LOG_COUNTER_FAIL_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CP}", str(token.get("total_cp", 0))) \
 				.replace("{THREAT}", str(token.get("threat", 0))) \
 				+ _threat_breakdown_suffix(token)
 		"counter_immunity":
 			return TranslationServer.translate("STR_LOG_COUNTER_IMMUNE_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{CP}", str(token.get("total_cp", 0))) \
 				.replace("{THRESHOLD}", str(token.get("threshold", 0)))
 		"counter_prevented":
-			return TranslationServer.translate("STR_LOG_COUNTER_PREVENTED_FMT") \
-				.replace("{PLAYER}", short_name(token.get("player_id", 0)))
+			return _named_or("STR_LOG_COUNTER_PREVENTED_BY_FMT", "STR_LOG_COUNTER_PREVENTED_FMT", token) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"invade1_blocked":
-			return TranslationServer.translate("STR_AH_INVADE1_BLOCKED")
+			return _named_or("STR_LOG_INVADE1_BLOCKED_BY_FMT", "STR_AH_INVADE1_BLOCKED", token)
 		"end_phase_draw_blocked":
-			return TranslationServer.translate("STR_AH_END_PHASE_DRAW_BLOCKED")
+			return _named_or("STR_LOG_END_PHASE_DRAW_BLOCKED_BY_FMT", "STR_AH_END_PHASE_DRAW_BLOCKED", token)
 		"crawling_calamity_blocked":
+			# No longer written (EBP04-078's own lines: MonsterMover logs the
+			# move, a blocked one reads "no effect"); kept for older replays.
 			return TranslationServer.translate("STR_EFF_EBP04_078_BLOCKED")
 		"crawling_calamity_teleported":
 			return TranslationServer.translate("STR_EFF_EBP04_078_TELEPORT_FMT") \
@@ -631,15 +1229,15 @@ static func render(token: Dictionary) -> String:
 			return ""
 		"chat":
 			var sender_id: int = int(token.get("sender_id", -1))
-			var pname := player_name(sender_id) if sender_id >= 0 else String(token.get("sender_name", ""))
+			var pname := _who(sender_id, viewer_seat) if sender_id >= 0 else String(token.get("sender_name", ""))
 			return chat_message(pname, String(token.get("text", "")))
 		"coin_flip_won":
 			return TranslationServer.translate("STR_LOG_COIN_FLIP_WON_FMT") \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0)))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"first_player_chose":
 			var key := "STR_LOG_CHOSE_TO_GO_FIRST_FMT" if token.get("went_first", true) else "STR_LOG_CHOSE_TO_GO_SECOND_FMT"
 			return TranslationServer.translate(key) \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0)))
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"seed":
 			return TranslationServer.translate("STR_LOG_SEED_FMT") \
 				.replace("{N}", str(token.get("seed", 0)))
@@ -658,14 +1256,68 @@ static func render(token: Dictionary) -> String:
 			return TranslationServer.translate("STR_LOG_CLAIMED_WIN_DISCONNECT")
 		"log_exported":
 			return TranslationServer.translate("STR_LOG_EXPORTED_FMT") \
-				.replace("{PLAYER}", player_name(token.get("player_id", 0))) \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{FILE}", str(token.get("file", "")))
 		_:
 			return ""
 
 
-static func render_plain(token: Dictionary) -> String:
-	return to_plain_text(render(token))
+static func _ability_label(token: Dictionary) -> String:
+	## "Enter", "Crush · Revenge", "Enter · Awakening 6" (rows 4, 25).
+	var parts: Array[String] = []
+	for method in str(token.get("ability", "")).split(ABILITY_JOIN):
+		parts.append(String(TranslationServer.translate(ABILITY_LABEL_KEYS.get(method, "STR_LOG_ABILITY_GENERIC"))))
+	for key: String in TriggerEvent.CONDITION_KEYWORDS:
+		if token.has(key) and KEYWORD_LABEL_KEYS.has(key):
+			parts.append(String(TranslationServer.translate(KEYWORD_LABEL_KEYS[key]))
+					.replace("{N}", str(int(token[key]))))
+	return String(TranslationServer.translate("STR_LOG_LABEL_SEPARATOR")).join(parts)
+
+
+static func render_plain(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
+	return to_plain_text(render(token, viewer_seat, names_hidden))
+
+
+## The turn banner's text ("Turn 5 · You", hunterdurbin/godzilla-sim-issue-tracker#123 row 13) for a `turn_start`.
+static func turn_banner_text(token: Dictionary, viewer_seat: int = NO_VIEWER) -> String:
+	return TranslationServer.translate("STR_LOG_TURN_BANNER_FMT") \
+		.replace("{N}", str(int(token.get("turn", 0)))) \
+		.replace("{PLAYER}", _who(int(token.get("player_id", 0)), viewer_seat))
+
+
+## The `⤷ from "<entry>"` caption of an automatic ability's resolution entry
+## (hunterdurbin/godzilla-sim-issue-tracker#123 row 2): `from_entry` is the entry that made it trigger.
+static func from_caption(from_entry: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden: bool = false) -> String:
+	return TranslationServer.translate("STR_LOG_FROM_FMT") \
+		.replace("{ENTRY}", render_plain(from_entry, viewer_seat, names_hidden))
+
+
+## The whole log as plain-text lines, laid out like the game log view
+## (GameLogLayout): 2 spaces per depth, turn banners, phase dividers only
+## for phases where something happened, and `⤷ from` captions at the end
+## of the line (hunterdurbin/godzilla-sim-issue-tracker#123 row 19). The shared path of the log export and the bug
+## report. String entries (legacy / system lines) go through
+## `string_resolver` (the board's, as in GameLogView) and lose their BBCode.
+static func render_plain_lines(entries: Array, viewer_seat: int = NO_VIEWER,
+		string_resolver: Callable = Callable()) -> Array[String]:
+	var layout := GameLogLayout.new()
+	var lines: Array[String] = []
+	for entry: Variant in entries:
+		for row: GameLogLayout.Row in layout.add(entry):
+			lines.append(_plain_row(row, viewer_seat, string_resolver))
+	return lines
+
+
+static func _plain_row(row: GameLogLayout.Row, viewer_seat: int, string_resolver: Callable) -> String:
+	if typeof(row.entry) != TYPE_DICTIONARY:
+		var text := str(row.entry)
+		return to_plain_text(str(string_resolver.call(text)) if string_resolver.is_valid() else text)
+	if str((row.entry as Dictionary).get("type", "")) == "turn_start":
+		return "=== %s ===" % turn_banner_text(row.entry, viewer_seat) # the view's banner wording
+	var line := "  ".repeat(row.depth) + render_plain(row.entry, viewer_seat)
+	if not row.from_entry.is_empty():
+		line += "  " + from_caption(row.from_entry, viewer_seat)
+	return line
 
 
 # --- Utilities ------------------------------------------------------------

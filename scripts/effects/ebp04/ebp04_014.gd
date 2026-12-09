@@ -15,33 +15,8 @@ extends CardEffect
 ## Implementation notes: None
 
 
-var _counter_prevention_threshold: int = 0
-
-
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone"]
-
-
-func serialize_state() -> Dictionary:
-	if _counter_prevention_threshold == 0:
-		return {}
-	return {"counter_prevention_threshold": _counter_prevention_threshold}
-
-
-func restore_state(data: Dictionary) -> void:
-	_counter_prevention_threshold = int(data.get("counter_prevention_threshold", 0))
-
-
-func prevents_counter(_ctx: EffectContext, total_cp: int) -> bool:
-	# "cannot be countered by 30,000 or less counter power" — Japanese clarifies
-	# "(does not retreat either)" so this is full prevention, not the
-	# EBP02-027 retreat-anyway immunity.
-	return _counter_prevention_threshold > 0 and total_cp <= _counter_prevention_threshold
-
-
-const ON_PHASE_END_ABILITIES := [{"phase": CardEnums.GamePhase.END, "own_turn": false}]
-func on_phase_end(_ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
-	_counter_prevention_threshold = 0
 
 
 const ON_PHASE_START_ABILITIES := [
@@ -57,7 +32,12 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		tr("STR_EFF_EBP04_014_PROMPT"),
 		true)
 	if not selected.is_empty():
-		_counter_prevention_threshold = 30000
+		# "cannot be countered by 30,000 or less counter power" — Japanese
+		# clarifies "(does not retreat either)" so this is full prevention,
+		# not the EBP02-027 retreat-anyway immunity.
+		ctx.effect_handler.apply_lasting_modifier(ctx.owner.player_id, ctx.card_data,
+				LastingModifier.Stat.COUNTER_PREVENTION, 30000,
+				LastingModifier.Duration.END_OF_TURN)
 
 
 const ON_HAND_CARD_DISCARDED_ABILITIES := [{"card_type": "battle"}]

@@ -402,7 +402,7 @@ func _ladder() -> void:
 
 ## Stall watchdog: any observable progress resets the clock.
 func _watchdog() -> void:
-	var log_len: int = board.log_output.get_total_character_count() if board.log_output else 0
+	var log_len: int = board.log_view.entry_count() if board.log_view else 0
 	var fingerprint := "%d|%d|%d|%d|%s%s%s%s%s|%s|%d" % [
 		matches_done, _actions_total, session.client_turn_number, session.client_current_player_id,
 		str(board.deck_search_overlay.visible), str(board.deck_arrange_overlay.visible),

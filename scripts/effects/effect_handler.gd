@@ -8,7 +8,7 @@ extends RefCounted
 ## below, wired once in `setup` with direct references to each other; core,
 ## UI, bot and test code call those modules (`queries`, `dispatcher`,
 ## `check_timing`, `destruction`, `mover`, `monster_mover`, `enter_zone`,
-## `leave_zone`, `rage_mover`, `value_change`, `registry`), never a facade delegate.
+## `leave_zone`, `rage_mover`, `value_change`, `lasting_modifier`, `registry`), never a facade delegate.
 ##
 ## Player decisions (deck search, zone targets, choices, ...) go through the
 ## injected PlayerInput — SignalPlayerInput in live play (request signals +
@@ -47,7 +47,15 @@ var enter_zone: EnterZone
 var leave_zone: LeaveZone
 var rage_mover: RageMover
 var value_change: ValueChange
+var lasting_modifier: LastingModifier
 var queries: EffectQueries
+## The game log's cause scope (ADR 0007): stamps every log_message token
+## with its entry id and cause. Connected to log_message in _init, before
+## any other listener, so they all see the stamped token.
+var log_scope := CauseScope.new()
+## The game log's card places (LogPlaces, hunterdurbin/godzilla-sim-issue-tracker#131): the cause
+## scope has it stamp each new token.
+var log_places := LogPlaces.new()
 @warning_ignore("unused_private_class_variable") # written by effects, read by the card-select UI
 var _card_select_pool_filter: Callable = Callable()  # Optional: func(card, selection) -> bool
 
@@ -69,6 +77,11 @@ var zone_target_card_id: String = ""
 
 
 
+func _init() -> void:
+	log_scope.emit_entry = log_message.emit
+	log_message.connect(log_scope.on_entry)
+
+
 func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	game_state = p_game_state
 	input = p_input if p_input else PlayerInput.new()
@@ -81,24 +94,30 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	leave_zone = LeaveZone.new()
 	rage_mover = RageMover.new()
 	value_change = ValueChange.new()
+	lasting_modifier = LastingModifier.new()
 	queries = EffectQueries.new()
+	log_places.setup(game_state)
+	log_scope.stamp_places = log_places.stamp
 	check_timing.game_state = game_state
 	check_timing.destruction = destruction
 	check_timing.leave_zone = leave_zone
 	check_timing.h = self
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, queries]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries]:
 		m.wire(self)
+	mover.watch_players()
 
 
 func teardown() -> void:
 	## Break the internal RefCounted reference cycles (module <-> module,
 	## module.h -> self, action_handler <-> self) so the match component graph
 	## can be freed once the owner drops its reference. Idempotent.
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, queries]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries]:
 		if m:
 			m.unwire()
 	if check_timing:
 		check_timing.teardown()
+	log_scope.teardown()
+	log_places.teardown()
 	check_timing = null
 	dispatcher = null
 	destruction = null
@@ -108,6 +127,7 @@ func teardown() -> void:
 	leave_zone = null
 	rage_mover = null
 	value_change = null
+	lasting_modifier = null
 	queries = null
 	action_handler = null
 	events = null
@@ -204,6 +224,8 @@ func select_zone_target(player_id: int, target_player_id: int, valid_zones: Arra
 	@warning_ignore("redundant_await")
 	var zone_index: int = await input.select_zone(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
 	_unhighlight_active_effect()
+	if allow_skip and zone_index < 0:
+		log_scope.note_declined()
 	zone_target_card_id = ""
 	return zone_index
 
@@ -225,6 +247,8 @@ func select_zones_target(player_id: int, target_player_id: int, valid_zones: Arr
 	@warning_ignore("redundant_await")
 	var zones: Array[int] = await input.select_zones(player_id, target_player_id, valid_zones, count, up_to, prompt, constraints)
 	_unhighlight_active_effect()
+	if up_to and zones.is_empty():
+		log_scope.note_declined()
 	return zones
 
 
@@ -246,11 +270,16 @@ func select_strategy_target(player_id: int, target_player_id: int, valid_indices
 
 
 
-func select_choice(player_id: int, options: Array[String], prompt: String, card_ids: Array[String] = []) -> int:
+func select_choice(player_id: int, options: Array[String], prompt: String, card_ids: Array[String] = [],
+		decline_index: int = -1) -> int:
 	## Present multiple text options to the player and let them choose one.
 	## Returns the chosen index (0-based), or 0 as fallback if no UI connected.
 	## `card_ids` (optional) gives the base card id behind each option so the
 	## UI can show the card's art next to the text.
+	## A "may" is declined (CauseScope.note_declined: the ability resolution
+	## entry reads "declined") when the player picks the No / Skip button, or
+	## `decline_index` — the option a caller with its own labels marks as the
+	## refusal ("Skip (this card will be Destroyed)", EBP04-055).
 	if options.is_empty():
 		return -1
 
@@ -262,6 +291,10 @@ func select_choice(player_id: int, options: Array[String], prompt: String, card_
 	_unhighlight_active_effect()
 	choice_card_ids = []
 	choice_source_refs = []
+	# A "may" asked as Yes / No (or Skip) and refused.
+	if index >= 0 and index < options.size() and (index == decline_index
+			or options[index] in [tr("STR_EFF_BTN_NO"), tr("STR_EFF_BTN_SKIP")]):
+		log_scope.note_declined()
 	return index
 
 
@@ -285,14 +318,18 @@ func choose_up_to_count(player_id: int, max_count: int, option_fmt: String, prom
 	var index: int = await select_choice(player_id, options, prompt)
 	if index < 0 or index >= options.size():
 		return max_count
+	if index == max_count:
+		log_scope.note_declined() # "up to": 0 chosen
 	return max_count - index
 
 
 
 func reveal_cards(player_id: int, cards: Array[Dictionary], title: String) -> void:
 	## Show a set of cards to the player and wait for them to dismiss the overlay.
+	## The cards are revealed (reveal): the line that moves them on names them.
 	if cards.is_empty():
 		return
+	mover.reveal(cards)
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
 	await input.acknowledge_reveal(player_id, cards, title)
@@ -394,6 +431,15 @@ func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:
 
 func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
 	return await mover.search_deck(player_id, filter, prompt, allow_skip)
+
+
+func reveal(cards: Array[Dictionary]) -> void:
+	## "Reveal it / them" (5.10.1), e.g. "search your deck for X, reveal it,
+	## add it to your hand": the cards are public for the rest of the effect,
+	## so the log names them where they go next instead of counting them
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 16). Shows no
+	## overlay (that is reveal_cards).
+	mover.reveal(cards)
 
 
 func arrange_deck_top(player_id: int, count: int, prompt: String) -> Dictionary:
@@ -599,7 +645,8 @@ func movable_zones(player_id: int, zone_indices: Array[int]) -> Array[int]:
 	## The zones among `zone_indices` whose top card may be moved to another
 	## zone — for move / swap prompts, so a card that "cannot be moved"
 	## (EBP05-044) is never offered. EnterZone.can_move_now: each card left
-	## out is noted (GameEvents.passive_applied cannot_move), so call it only
+	## out is noted and logged ("❰X❱ could not be moved",
+	## CheckTiming.note_passive_stopped cannot_move), so call it only
 	## to build the prompt the effect is resolving, not to test a condition.
 	var out: Array[int] = []
 	for zone_idx in zone_indices:
@@ -619,6 +666,18 @@ func double_counter_power_for_turn(player_id: int, zone_indices: Array[int], sou
 	## not doubled. Never prompts. Returns the total increase.
 	## ValueChange.double_counter_power_for_turn.
 	return value_change.double_counter_power_for_turn(player_id, zone_indices, source_card, source_owner_id)
+
+
+func apply_lasting_modifier(player_id: int, target: Dictionary, stat: LastingModifier.Stat, amount: int, duration: LastingModifier.Duration) -> bool:
+	## "<target> gains +N counter power for the rest of the turn" (EBP03-032)
+	## / "<target> cannot be countered by N or lower counter power this
+	## turn" (EBP04-014): `stat` `amount` on `player_id`'s `target` for
+	## `duration`. The engine keeps it on the card, applies it, logs it
+	## inside the resolving ability and ends it (7.5.6, 10.8.2) — a card
+	## script never stores its own modifier
+	## (scripts/tools/check_card_lasting_state.py). Never prompts. Returns
+	## whether it applied. LastingModifier.apply.
+	return lasting_modifier.apply(player_id, target, stat, amount, duration)
 
 
 func card_has_revenge(card: Dictionary) -> bool:

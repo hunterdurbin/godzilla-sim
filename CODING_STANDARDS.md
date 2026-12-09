@@ -34,6 +34,15 @@ a check in `scripts/tools/` instead (see its README) and does not belong here.
   its Q number. Where the English wording decides the outcome, the Japanese
   originals rule (`qa-ja.txt`, `rules-ja.txt`; ids drop the `E`).
 
+## Game log
+
+- **A log line never depends on hidden information.** Whether an entry is
+  emitted, and what it says, is decided only from public areas and what an
+  effect revealed (GLOSSARY: Public area, Hidden area, Log entry). A
+  condition that reads a hand, deck or monster deck to decide whether to log
+  leaks that area to the opponent, even when the line names no hidden card
+  (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+
 ## Evidence
 
 - **Sim evidence covers the changed cards.** For card-script changes, the

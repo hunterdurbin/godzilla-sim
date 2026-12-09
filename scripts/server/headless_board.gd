@@ -89,7 +89,10 @@ func start_match(config: SessionConfig) -> void:
 	tm.turn_started.connect(_on_turn_started)
 	tm.player_input.confirmation_requested.connect(_on_confirmation_requested)
 	tm.game_ended.connect(_on_game_ended)
+	# Both log sources, as the board's LogChat binds them: the turn flow's
+	# and the engine's (plays, effects, rule actions, counters).
 	tm.log_message.connect(_on_log_message)
+	tm.effect_handler.log_message.connect(_on_log_message)
 
 	for player in tm.game_state.players:
 		player.hand_changed.connect(_on_state_changed)

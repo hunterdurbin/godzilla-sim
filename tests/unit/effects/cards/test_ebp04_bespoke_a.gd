@@ -695,9 +695,9 @@ func test_ebp04_014_counter_prevention_after_discarding_battle_at_awakening_6() 
 	# Only battle cards were offered as the cost.
 	assert_array(input.calls[0]["valid"]).contains_exactly([0])
 
-	# End phase (opponent's turn) resets the prevention window.
-	handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.END)
-	await handler.check_timing.resolve()
+	# "This turn": it ends with the opponent's turn (7.5.6, after the end
+	# phase's 7.5.5 check timing — TurnManager calls end_turn there).
+	handler.lasting_modifier.end_turn()
 	assert_bool(handler.queries.is_counter_prevented(0, 30000)).is_false()
 
 

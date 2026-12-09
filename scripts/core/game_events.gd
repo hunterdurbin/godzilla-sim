@@ -18,16 +18,31 @@ const PASSIVE_HOSTS_PLAY_ON_TOP := "hosts_play_on_top"  # a play stacked on its 
 const PASSIVE_DESTROY_PROTECTION := "destroy_protection"  # a card not destroyed / not offered
 const PASSIVE_DESTROY_REPLACEMENT := "destroy_replacement"  # <Destroy> replaced (10.2.1.3)
 const PASSIVE_RAGE_FLOOR := "rage_floor"  # a Rage reduction stopped at the floor
-const PASSIVE_ADVANCE_BLOCK := "advance_block"  # an opponent's advance refused
+const PASSIVE_ADVANCE_BLOCK := "advance_block"  # an advance refused (EBP05-012; a can_monster_advance block)
+const PASSIVE_MONSTER_MOVE_BLOCK := "monster_move_block"  # an opponent's effect may not move the monster (EBP04-076)
+const PASSIVE_INVASION_BLOCK := "invasion_block"  # an Invade action kept out of a main phase that passed
+const PASSIVE_RAGE_REDUCTION_BLOCK := "rage_reduction_block"  # a Rage reduction prevented (EBP03-004)
 const PASSIVE_CANNOT_MOVE := "cannot_move"  # a Move refused / a card not offered to one
-const PASSIVE_STRATEGY_LOCK := "strategy_lock"  # a strategy card the opponent may not play
+const PASSIVE_STRATEGY_LOCK := "strategy_lock"  # a strategy card the opponent may not play, or a lock on every strategy play (EBP02-070)
 const PASSIVE_DISCARD_RETURN_BLOCK := "discard_return_block"  # a discard pile kept
 const PASSIVE_LOSE_ABILITIES := "lose_abilities"  # a monster ability skipped, or an Overlord ranked up on
 const PASSIVE_KINDS: Array[String] = [
 	PASSIVE_COUNTER_POWER, PASSIVE_THREAT, PASSIVE_CANNOT_ENGAGE, PASSIVE_PLAY_RANK,
 	PASSIVE_HOSTS_PLAY_ON_TOP, PASSIVE_DESTROY_PROTECTION, PASSIVE_DESTROY_REPLACEMENT,
 	PASSIVE_RAGE_FLOOR, PASSIVE_ADVANCE_BLOCK, PASSIVE_CANNOT_MOVE, PASSIVE_STRATEGY_LOCK,
-	PASSIVE_DISCARD_RETURN_BLOCK, PASSIVE_LOSE_ABILITIES,
+	PASSIVE_DISCARD_RETURN_BLOCK, PASSIVE_LOSE_ABILITIES, PASSIVE_MONSTER_MOVE_BLOCK,
+	PASSIVE_INVASION_BLOCK, PASSIVE_RAGE_REDUCTION_BLOCK,
+]
+## The kinds that stop something — a protection, prevention or block. They
+## also get a log line where the engine applies them
+## (CheckTiming.note_passive_stopped, GameLog.continuous_stop;
+## hunterdurbin/godzilla-sim-issue-tracker#123 row 22); the others (counter
+## terms, rank modifiers, hosted plays, a replacement with its own line,
+## lose abilities) stay unlogged.
+const STOP_KINDS: Array[String] = [
+	PASSIVE_DESTROY_PROTECTION, PASSIVE_RAGE_FLOOR, PASSIVE_ADVANCE_BLOCK, PASSIVE_CANNOT_MOVE,
+	PASSIVE_STRATEGY_LOCK, PASSIVE_DISCARD_RETURN_BLOCK, PASSIVE_MONSTER_MOVE_BLOCK,
+	PASSIVE_INVASION_BLOCK, PASSIVE_RAGE_REDUCTION_BLOCK,
 ]
 
 # Bus signals: emitted by the logic layer via `events.<signal>.emit(...)`,

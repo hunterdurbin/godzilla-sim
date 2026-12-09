@@ -23,6 +23,28 @@ enum DiscardCause {
 }
 
 
+# --- Reshuffles ---
+
+func watch_players() -> void:
+	## Log every discard-pile reshuffle (PlayerState.discard_reshuffled):
+	## an empty-deck draw's and shuffle_discard_into_deck's alike. Called
+	## once the match's PlayerStates exist (EffectHandler.setup, and
+	## MatchFactory.setup_from_save after it restores them); idempotent.
+	for player in game_state.players:
+		var on_reshuffled := _log_reshuffle.bind(player.player_id)
+		if not player.discard_reshuffled.is_connected(on_reshuffled):
+			player.discard_reshuffled.connect(on_reshuffled)
+
+
+func _log_reshuffle(moved_cards: Array, player_id: int) -> void:
+	## Discard pile (public) → deck: named for both players, as a clickable
+	## snapshot of what was shuffled in.
+	var ids: Array = []
+	for card: Dictionary in moved_cards:
+		ids.append(CardUtils.base_id(card))
+	h.log_message.emit(GameLog.effect_shuffled_discard_into_deck(player_id, ids))
+
+
 # --- Discard from hand ---
 
 func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardCause) -> void:
@@ -53,8 +75,9 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 
 func _log_effect_discard(player_id: int, cards: Array[Dictionary], from_hand: bool) -> void:
 	## One discard line attributed to the resolving effect and its controller.
-	## Outside an effect there is no source to name, so nothing is logged.
-	if check_timing.active_card.is_empty():
+	## Outside an effect there is no source to name, so nothing is logged
+	## (nor with no card: a batch of banished tokens).
+	if check_timing.active_card.is_empty() or cards.is_empty():
 		return
 	h.log_message.emit(GameLog.effect_discarded_cards(check_timing.active_player_id,
 			_active_source_id(), player_id, cards, from_hand))
@@ -65,25 +88,51 @@ func _active_source_id() -> String:
 	return check_timing.active_card.get("id", "") if not check_timing.active_card.is_empty() else ""
 
 
+func reveal(cards: Array[Dictionary]) -> void:
+	## "Reveal it / them" (5.10.1): `cards` are public for the rest of the
+	## effect, so the line that moves them on names them (CauseScope
+	## note_public). Shows nothing: a reveal overlay is reveal_cards.
+	h.log_scope.note_public(cards)
+
+
+func _from_public_area(cards: Array[Dictionary]) -> void:
+	## `cards` just left a public area (the discard pile, under a zone card):
+	## both players know them, so the line that moves them on names them.
+	h.log_scope.note_public(cards)
+
+
+func _consume_hidden(card: Dictionary) -> bool:
+	## Whether `card`, about to enter a hidden area (hand, deck), comes from
+	## one unrevealed — the log only counts it (GLOSSARY "Log entry";
+	## hunterdurbin/godzilla-sim-issue-tracker#123 row 16). A card the
+	## effect revealed or took out of a public area is named. Either way it
+	## returns to its own visibility now (5.10.1.1).
+	var named := h.log_scope.is_public(card)
+	h.log_scope.forget_public(card)
+	return not named
+
+
 
 # --- Player choice helpers ---
 
 func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	## "Draw N cards" by the effect now resolving: PlayerState.draw_cards
-	## (reshuffling the discard pile into an empty deck), emits
-	## GameEvents.cards_drawn, then the opponent's draw watchers enter
+	## (reshuffling the discard pile into an empty deck), logs the draw and
+	## emits GameEvents.cards_drawn, then the opponent's draw watchers enter
 	## standby (TriggerDispatcher.trigger_cards_drawn, naming
 	## check_timing.active_card as the drawing effect's card). During the end
 	## phase an EBP04-030 draw block stops it (Q518: the block covers the
 	## end-phase draw "also", so effect draws first; logged like the rule
 	## draw). Never prompts. Returns the drawn cards (fewer than `count` when
 	## deck and discard pile run out, none when blocked).
-	if game_state.current_phase == CardEnums.GamePhase.END \
-			and queries.is_opponent_end_phase_draw_blocked(player_id):
-		h.log_message.emit(GameLog.end_phase_draw_blocked())
+	var blocker: Dictionary = queries.opponent_end_phase_draw_blocker(player_id) \
+			if game_state.current_phase == CardEnums.GamePhase.END else {}
+	if not blocker.is_empty():
+		h.log_message.emit(GameLog.end_phase_draw_blocked(str(blocker.get("id", ""))))
 		return [] as Array[Dictionary]
 	var drawn := game_state.players[player_id].draw_cards(count)
 	if not drawn.is_empty():
+		h.log_message.emit(GameLog.cards_drawn(player_id, drawn.size()))
 		events.cards_drawn.emit(player_id, drawn.size())
 		dispatcher.trigger_cards_drawn(player_id, drawn.size(), check_timing.active_card)
 	return drawn
@@ -148,6 +197,8 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 	@warning_ignore("redundant_await")
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt, allow_skip)
 	_unhighlight_active_effect()
+	if allow_skip and selected.is_empty() and not matching.is_empty():
+		h.log_scope.note_declined()
 
 	if not selected.is_empty():
 		# Look up the original card from the deck (the resolved selection may have come
@@ -188,7 +239,7 @@ func arrange_deck_top(player_id: int, count: int, prompt: String) -> Dictionary:
 	## arrange_deck_cards, puts the kept cards back on top (keep[0] ends up on
 	## top) and discards the rest through discard_cards. The look is private:
 	## kept cards are not logged. Returns {"keep": [...], "discard": [...]}.
-	var cards := take_deck_top(player_id, count)
+	var cards := game_state.players[player_id].take_deck_top_cards(count)
 	if cards.is_empty():
 		return {"keep": [], "discard": []}
 	var result: Dictionary = await arrange_deck_cards(player_id, cards, prompt)
@@ -210,8 +261,12 @@ func take_deck_top(player_id: int, count: int) -> Array[Dictionary]:
 	## all_visible), and the caller decides where each card goes (hand via
 	## add_card(s)_to_hand, discard via discard_cards, back via
 	## shuffle_cards_into_deck).
-	## For a reveal overlay use reveal_deck_top instead.
-	return game_state.players[player_id].take_deck_top_cards(count)
+	## For a reveal overlay use reveal_deck_top instead. "Reveal the top N"
+	## (PRIMITIVES.md): the cards are public for the rest of the effect
+	## (reveal), so the line that moves each on names it.
+	var cards := game_state.players[player_id].take_deck_top_cards(count)
+	reveal(cards)
+	return cards
 
 
 
@@ -253,7 +308,22 @@ func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	## to the player's main deck, then shuffle the whole deck with the global
 	## RNG (the same stream search_deck's shuffle uses, so seeded sims and
 	## replays stay deterministic). With no cards it still shuffles: "then
-	## shuffle your deck" happens either way.
+	## shuffle your deck" happens either way. One log line for the cards
+	## (none without): revealed ones named, the others counted (_consume_hidden).
+	_shuffle_into_deck(player_id, cards)
+	if cards.is_empty():
+		return
+	var named: Array[Dictionary] = []
+	var hidden: Array[Dictionary] = []
+	for card in cards:
+		if _consume_hidden(card):
+			hidden.append(card)
+		else:
+			named.append(card)
+	h.log_message.emit(GameLog.effect_shuffled_cards_into_deck(player_id, _active_source_id(), named, hidden))
+
+
+func _shuffle_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	var player := game_state.players[player_id]
 	player.put_cards_on_deck_bottom(cards)
 	player.shuffle_deck()
@@ -268,7 +338,7 @@ func shuffle_hand_into_deck(player_id: int) -> int:
 	## watchers. One log line with the count: the hand is private. Returns
 	## the number of cards returned.
 	var cards := game_state.players[player_id].take_hand()
-	shuffle_cards_into_deck(player_id, cards)
+	_shuffle_into_deck(player_id, cards)
 	h.log_message.emit(GameLog.effect_shuffled_hand_into_deck(player_id, _active_source_id(), cards.size()))
 	return cards.size()
 
@@ -293,6 +363,8 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 	@warning_ignore("redundant_await")
 	var result: Array[Dictionary] = await input.select_cards(player_id, matching, all_cards, prompt, min_count, max_count)
 	_unhighlight_active_effect()
+	if min_count == 0 and result.is_empty() and not matching.is_empty():
+		h.log_scope.note_declined()
 	h._card_select_pool_filter = Callable()
 	# Map picks back to the canonical offered dicts by per-copy id: remote
 	# players answer with minimal {"id": ...} dicts (JSON over RPC), and
@@ -333,6 +405,8 @@ func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip
 	@warning_ignore("redundant_await")
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.discard_pile.duplicate(), prompt, effective_skip)
 	_unhighlight_active_effect()
+	if allow_skip and selected.is_empty() and not matching.is_empty():
+		h.log_scope.note_declined()
 
 	if not selected.is_empty():
 		# Look up the original card from discard pile by ID
@@ -340,6 +414,7 @@ func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip
 		for i in range(player.discard_pile.size()):
 			if player.discard_pile[i].get("id") == card_id:
 				selected = player.remove_discard_card_at(i)
+				_from_public_area([selected])
 				break
 	return selected
 
@@ -407,6 +482,8 @@ func _pick_hand_index(player_id: int, filter: Callable, prompt: String, allow_sk
 	@warning_ignore("redundant_await")
 	var chosen_index: int = await input.select_hand_card(player_id, valid_indices, prompt, allow_skip)
 	_unhighlight_active_effect()
+	if allow_skip and chosen_index < 0:
+		h.log_scope.note_declined()
 
 	if chosen_index < 0 or chosen_index >= player.hand.size():
 		return -1
@@ -429,6 +506,8 @@ func select_from_cards(player_id: int, options: Array[Dictionary], all_visible: 
 	@warning_ignore("redundant_await")
 	var selected: Dictionary = await input.search_cards(player_id, options, all_visible, prompt, allow_skip or options.is_empty())
 	_unhighlight_active_effect()
+	if allow_skip and selected.is_empty() and not options.is_empty():
+		h.log_scope.note_declined()
 	# Re-map the resolved selection back to the caller's own dict. In
 	# multiplayer the client's pick round-trips through JSON, which converts
 	# enums/ints to floats — the returned dict would no longer == the
@@ -449,7 +528,7 @@ func reveal_deck_top(player_id: int, count: int, title_key: String = "STR_EFF_RE
 	## Pop up to `count` cards from the top of the player's deck and present them
 	## with a reveal overlay. Returns the popped cards — caller decides disposition
 	## (discard, partition, play, etc.).
-	var revealed: Array[Dictionary] = game_state.players[player_id].take_deck_top_cards(count)
+	var revealed := take_deck_top(player_id, count)
 	if revealed.is_empty():
 		return revealed
 	await h.reveal_cards(player_id, revealed, tr(title_key))
@@ -461,11 +540,17 @@ func reveal_deck_top(player_id: int, count: int, title_key: String = "STR_EFF_RE
 static func banish_or_discard(player: PlayerState, stack: Array) -> void:
 	## Route cards to banishment (tokens) or discard pile (non-tokens).
 	## Tokens are removed from the game entirely; non-tokens go to discard pile.
-	var discarded: Array = []
-	for card in stack:
+	player.add_cards_to_discard(discarded_of(stack))
+
+
+static func discarded_of(stack: Array) -> Array[Dictionary]:
+	## The cards of `stack` banish_or_discard sends to the discard pile (the
+	## tokens are banished, 9.1.4.2): what a discard log line names.
+	var discarded: Array[Dictionary] = []
+	for card: Dictionary in stack:
 		if not PlayerState.is_token(card):
 			discarded.append(card)
-	player.add_cards_to_discard(discarded)
+	return discarded
 
 
 
@@ -492,7 +577,7 @@ func search_and_discard_deck_top(player_id: int, count: int, filter: Callable, p
 	## non-matching cards are accessible via the "Show All" toggle in the UI so
 	## the player can see the full reveal. Everything not picked is discarded.
 	## Returns the picked card, or {} if there were no matches or the player skipped.
-	var popped: Array[Dictionary] = game_state.players[player_id].take_deck_top_cards(count)
+	var popped := take_deck_top(player_id, count)
 	if popped.is_empty():
 		return {}
 
@@ -750,12 +835,16 @@ func _format_zone_list(zones: Array[int]) -> String:
 func move_zone_card_to_deck_bottom(player: PlayerState, card_data: Dictionary) -> void:
 	## Return a battle card on top of one of the player's zones to the bottom
 	## of their deck — a Leave (LeaveZone): the cards under it go to the
-	## discard pile and its on_leave_play enters standby. No-op when the card
-	## is not on top of a zone.
+	## discard pile and its on_leave_play enters standby. Logged, named (it
+	## left a public area). No-op when the card is not on top of a zone.
 	var card_id: String = card_data.get("id", "")
 	for i in range(8):
 		if player.get_zone_top_card(i).get("id", "") == card_id:
 			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DECK_BOTTOM)
+			# The cards under it were logged first: name the zone it left
+			# (LogPlaces).
+			h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player.player_id, _active_source_id(),
+					card_id, false, LogPlace.location(player.player_id, LogPlace.AREA_ZONE, i)))
 			return
 
 
@@ -788,13 +877,14 @@ func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:
 
 
 func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
-	## Swap two zone stacks and fire on_zone_changed for each top card that moved.
+	## Swap two zone stacks, log each top card that moved and fire its
+	## on_zone_changed.
 	## A stack swapped into its monster's zone (the other zone empty) is
 	## crushed right away (11.3, an interrupt rule action, 11.1.2.1; emits
 	## GameEvents.battle_card_crushed).
 	## Nothing moves when either top card cannot be moved
 	## (EffectQueries.can_zone_card_move, EBP05-044; each refusing card is
-	## noted, GameEvents.passive_applied cannot_move).
+	## noted and logged, CheckTiming.note_passive_stopped cannot_move).
 	var movable_a := enter_zone.can_move_now(player.player_id, zone_a)
 	var movable_b := enter_zone.can_move_now(player.player_id, zone_b)
 	if not movable_a or not movable_b:
@@ -802,6 +892,10 @@ func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	var top_a: Dictionary = player.get_zone_top_card(zone_a)
 	var top_b: Dictionary = player.get_zone_top_card(zone_b)
 	player.swap_zone_stacks(zone_a, zone_b)
+	if not top_a.is_empty():
+		h.log_message.emit(GameLog.zone_card_moved(player.player_id, top_a.get("id", ""), zone_a, zone_b))
+	if not top_b.is_empty():
+		h.log_message.emit(GameLog.zone_card_moved(player.player_id, top_b.get("id", ""), zone_b, zone_a))
 	dispatcher.trigger_zone_changed(player.player_id, top_a, zone_a, zone_b)
 	dispatcher.trigger_zone_changed(player.player_id, top_b, zone_b, zone_a)
 	check_timing.crush_now(player.player_id)
@@ -871,7 +965,8 @@ func play_battle_card_from_deck(player_id: int, card_data: Dictionary, zone_idx:
 	## Moguera card on top of Land Moguera) so the existing stack is preserved instead of
 	## overloaded/discarded.
 	## Returns false for the monster's zone (5.11.1.1) or a zone the opponent
-	## blocks (EBP02-055): not played, so the card stays in the deck. Callers have usually taken it out already, so it goes
+	## blocks (EBP02-055): not played, so the card stays in the deck. Callers take it out of the deck first (the play's
+	## log line can be written before the card lands, while it is in flight: EnterZone), so it goes
 	## back on the bottom (the effect's own shuffle, if any, still follows).
 	return enter_zone.enter(player_id, card_data, zone_idx, EnterZone.Source.DECK, true, stack_on_top)
 
@@ -883,7 +978,8 @@ func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int)
 	## the top). The card is first taken out of the player's discard pile if
 	## it is still there ("if you sent a card …, place it underneath this
 	## card", EBP05-025); otherwise the caller has already taken it out of
-	## its area. Fires no trigger, never prompts. A battle card placed into
+	## its area. Logged, named (under a zone card is a public area). Fires
+	## no trigger, never prompts. A battle card placed into
 	## its monster's empty zone is crushed at once (11.3, 11.1.2.1; emits
 	## GameEvents.battle_card_crushed); a strategy card left alone there is an
 	## illegal card for the next rule actions (11.4.1).
@@ -891,6 +987,7 @@ func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int)
 		return
 	player.remove_from_discard(card)
 	player.add_card_under_zone(zone_idx, card)
+	h.log_message.emit(GameLog.placed_under_zone(player.player_id, card.get("id", ""), zone_idx))
 	check_timing.crush_now(player.player_id)
 
 
@@ -908,13 +1005,13 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 	## removing the card from a hidden zone such as the deck — or when the
 	## opponent forbids playing that card from the hand
 	## (EffectQueries.is_opponent_strategy_card_blocked, EBP05-045; the
-	## locking card is noted, GameEvents.passive_applied strategy_lock).
+	## locking card is noted and logged, CheckTiming.note_passive_stopped strategy_lock).
 	var player := game_state.players[player_id]
 	var source := EnterZone.Source.DECK
 	if card in player.hand:
 		var blocker := queries.opponent_strategy_card_blocker(player_id, card)
 		if not blocker.is_empty():
-			check_timing.note_passive_applied(1 - player_id, blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
+			check_timing.note_passive_stopped(1 - player_id, blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
 			return -1
 		source = EnterZone.Source.HAND
 	elif card in player.discard_pile:
@@ -928,7 +1025,8 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 	## "Place a card from your strategy zone under <battle card>": move the
 	## strategy card to the bottom of zone_idx's stack. This is a move, not a
 	## discard, so strategy-discarded triggers and the discard interceptor do
-	## not apply; the card's own on_strategy_area_left enters standby. Cards
+	## not apply; the card's own on_strategy_area_left enters standby. Logged
+	## (GameLog.strategy_left, under the zone). Cards
 	## that were stacked under the strategy (RAGE markers) are dropped, as
 	## discard_strategy_from_zone does. Returns false (nothing
 	## moves) when the strategy zone or the target zone is empty.
@@ -939,6 +1037,7 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 		return false
 	player.clear_strategy_zone(strat_idx)
 	player.add_card_under_zone(zone_idx, card)
+	h.log_message.emit(GameLog.strategy_left(player.player_id, card.get("id", ""), zone_idx))
 	dispatcher.trigger_strategy_area_left(player.player_id, card)
 	# ADR 0005: write, report, then crush (11.1.2.1).
 	check_timing.crush_now(player.player_id)
@@ -990,6 +1089,7 @@ func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array
 	under.assign(player.remove_cards_under_top(zone_idx))
 	if under.is_empty():
 		return under
+	_from_public_area(under)
 	add_cards_to_hand(player.player_id, under)
 	return under
 
@@ -1010,7 +1110,7 @@ func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Arra
 	if under.is_empty():
 		return under
 	banish_or_discard(player, under)
-	_log_effect_discard(player.player_id, under, false)
+	_log_effect_discard(player.player_id, discarded_of(under), false)
 	return under
 
 
@@ -1097,6 +1197,7 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 				tr("STR_EFF_PLAY_ZONES_FMT") % top.get("name", "card"), false, enter_at)
 		if zone_idx < 0:
 			banish_or_discard(player, stack)
+			_log_effect_discard(pid, discarded_of(stack), false)
 			continue
 		used_zones.append(zone_idx)
 		played += 1
@@ -1133,9 +1234,12 @@ func add_card_to_hand(player_id: int, card: Dictionary) -> void:
 	## (deck top reveal, search result, etc.). Use this instead of a raw hand.append
 	## so the add is visible in the game log. For returns from the discard pile use
 	## return_discard_to_hand instead — it also fires on_card_returned_from_discard.
+	## A card from a hidden area (a deck search) that the effect did not
+	## reveal is only counted in the log (_consume_hidden).
 	game_state.players[player_id].add_to_hand(card)
 	var source_id: String = _active_source_id()
-	h.log_message.emit(GameLog.effect_added_card_to_hand(player_id, source_id, card.get("id", "")))
+	h.log_message.emit(GameLog.effect_added_card_to_hand(player_id, source_id, card.get("id", ""),
+			_consume_hidden(card)))
 
 
 
@@ -1145,9 +1249,17 @@ func add_cards_to_hand(player_id: int, cards: Array[Dictionary]) -> void:
 	## to a player's hand and log them as a single combined line. No-op when empty.
 	if cards.is_empty():
 		return
+	## Cards that come from a hidden area unrevealed are only counted.
 	game_state.players[player_id].add_cards_to_hand(cards)
+	var named: Array[Dictionary] = []
+	var hidden: Array[Dictionary] = []
+	for card in cards:
+		if _consume_hidden(card):
+			hidden.append(card)
+		else:
+			named.append(card)
 	var source_id: String = _active_source_id()
-	h.log_message.emit(GameLog.effect_added_cards_to_hand(player_id, source_id, cards))
+	h.log_message.emit(GameLog.effect_added_cards_to_hand(player_id, source_id, named, hidden))
 
 
 
@@ -1158,11 +1270,15 @@ func put_card_on_top_of_deck(player_id: int, card: Dictionary) -> void:
 	## card has already been popped from discard (e.g. by search_discard) — the
 	## erase becomes a no-op. Use this instead of a raw main_deck.push_front
 	## so the placement is visible in the game log.
+	## From the discard pile (or revealed) the line names the card; from the
+	## hand unrevealed it only counts it (_consume_hidden).
 	var player := game_state.players[player_id]
-	player.remove_from_discard(card)
+	if player.remove_from_discard(card):
+		_from_public_area([card])
 	player.put_on_deck_top(card)
 	var source_id: String = _active_source_id()
-	h.log_message.emit(GameLog.effect_put_card_on_top_of_deck(player_id, source_id, card.get("id", "")))
+	h.log_message.emit(GameLog.effect_put_card_on_top_of_deck(player_id, source_id, card.get("id", ""),
+			_consume_hidden(card)))
 
 
 
@@ -1170,12 +1286,14 @@ func put_card_on_top_of_deck(player_id: int, card: Dictionary) -> void:
 func put_card_on_bottom_of_deck(player_id: int, card: Dictionary) -> void:
 	## Place a card (already removed from wherever it was, e.g. via
 	## take_hand_card) on the bottom of (the back of) a player's main deck and
-	## log it, attributed to the active effect. The log line names the card,
-	## which doubles as the public reveal for "reveal … and place it on the
-	## bottom of your deck" text (ESD04-001).
+	## log it, attributed to the active effect. The line names the card when
+	## it comes from a public area (search_discard) or was revealed ("reveal
+	## … and place it on the bottom of your deck", ESD04-001: reveal first);
+	## from the hand unrevealed it only counts it (_consume_hidden).
 	game_state.players[player_id].put_on_deck_bottom(card)
 	var source_id: String = _active_source_id()
-	h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player_id, source_id, card.get("id", "")))
+	h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player_id, source_id, card.get("id", ""),
+			_consume_hidden(card)))
 
 
 
@@ -1184,16 +1302,16 @@ func shuffle_discard_into_deck(player_id: int) -> int:
 	## Return every card from a player's discard pile to their main deck and shuffle.
 	## Discard is public and the deck is private, so the move must be logged for both
 	## players. Delegates to PlayerState._reshuffle_discard so the move is token-safe
-	## and emits the same discard_reshuffled signal as an empty-deck draw — the board's
-	## handler produces the single (clickable) log entry. Returns cards moved.
+	## and emits the same discard_reshuffled signal as an empty-deck draw, which
+	## writes the single (clickable) log entry (watch_players). Returns cards moved.
 	## Use this instead of a raw main_deck.append_array + discard_pile.clear.
 	## When the resolving ability may not return this discard pile
 	## (EffectQueries.is_discard_return_prevented, EBP05-020) only the deck
 	## is shuffled ("then shuffle" still happens) and 0 is returned; the
-	## preventing card is noted (GameEvents.passive_applied discard_return_block).
+	## preventing card is noted and logged (CheckTiming.note_passive_stopped discard_return_block).
 	var preventer := queries.discard_return_preventer(player_id)
 	if not preventer.is_empty():
-		check_timing.note_passive_applied(player_id, preventer, GameEvents.PASSIVE_DISCARD_RETURN_BLOCK)
+		check_timing.note_passive_stopped(player_id, preventer, GameEvents.PASSIVE_DISCARD_RETURN_BLOCK)
 		game_state.players[player_id].shuffle_deck()
 		return 0
 	return game_state.players[player_id]._reshuffle_discard().size()

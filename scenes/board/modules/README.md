@@ -16,6 +16,7 @@ reads the board's forwarded `_board._x` state.
 | `first_player_ui.gd` | First-player decision UI |
 | `turn_tracker.gd` | Turn/phase tracker panel |
 | `log_chat.gd` | Game log + chat panel |
+| `log_outline.gd` | Log hover outline host: GameLogView targets (hover, pad focus, touch pin) → `LogOutlineOverlay` over the playmat, against the live PlayerStates and `PlayerBoard.log_location_rects` (hunterdurbin/godzilla-sim-issue-tracker#131) |
 | `board_sfx.gd` | GameEvents → SfxManager bridge |
 | `lobby_bot_controller.gd` | Public-lobby bot fallback: waiting banner, opponent found/disconnected dialogs, countdown |
 | `card_zoom_controller.gd` | Card zoom overlay + hover/long-press previews, zoom-source inference |
@@ -39,6 +40,12 @@ board must be redirected: bare `$Path` → `_board.get_node("Path")`,
 `reparent(_board)`, `self` passed as "the board" → `_board`. The unit suite
 and multiplayer harness do NOT execute the real GameBoard's `_ready` (they
 use stub/headless boards) — only a headful run catches these.
+
+## Board geometry
+
+`Control.get_global_rect()` ignores rotation, and strategy cards are drawn
+rotated −90° in their slots. Rects of board cards come from
+`PlayerBoard.drawn_rect` (hunterdurbin/godzilla-sim-issue-tracker#136).
 
 ## Adding a module
 

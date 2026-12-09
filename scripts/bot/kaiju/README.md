@@ -158,10 +158,10 @@ the chosen plan, and cache hits/divergences.
 ## Known v1 limitations
 
 - ~~Turn-scoped "until end of turn" effect state is not serialized~~ FIXED:
-  `CardEffect.serialize_state`/`restore_state` round-trip effect member state
-  through `GameSerializer.serialize_player_state(ps, effect_handler)` →
-  `MatchFactory.setup_from_save` (`effect_state` sub-dict, keyed by card
-  instance id). Stateful effect scripts must override both hooks.
+  such state lives on the card dicts (`LastingModifier`, rule 5.19.1
+  increases), and `GameSerializer.serialize_player_state` carries it by card
+  instance id (`per_copy_state_to_dict`) into `MatchFactory.setup_from_save`.
+  Effect scripts keep no member state (`check_card_lasting_state.py`).
 - ~~Mid-effect choices in the LIVE game still use the heuristic `_on_*`
   handlers~~ FIXED: the rollout input records every planner-side answer
   (`KaijuRolloutInput.decision_log`, per-apply), the planner stores them on
