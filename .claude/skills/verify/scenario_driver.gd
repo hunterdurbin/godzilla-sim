@@ -4,7 +4,8 @@ extends Node
 ## source at runtime, so it can live anywhere (committed under scenarios/,
 ## or a throwaway in the scratchpad).
 ##
-## User args: --scenario=<path to .gd> --shots=<dir>. Prints "[Scenario] ..."
+## User args: --scenario=<path to .gd> --shots=<dir> [--mobile] (the mobile
+## layout, set in memory only: settings.cfg is never saved). Prints "[Scenario] ..."
 ## lines; "[Scenario] DONE" is the completion marker.
 ##
 ## What a scenario gets (`v` = this node):
@@ -42,6 +43,8 @@ func _ready() -> void:
 			_scenario_path = arg.get_slice("=", 1)
 		elif arg.begins_with("--shots="):
 			shots_dir = arg.get_slice("=", 1)
+		elif arg == "--mobile":
+			GameSettings.use_mobile_layout = true
 	board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	add_child(board)
 	_run()

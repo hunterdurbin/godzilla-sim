@@ -341,13 +341,14 @@ func test_revenge_writes_no_line_besides_its_resolution_entry() -> void:
 
 # --- Rule actions and value changes ------------------------------------------
 
-func test_an_overload_is_logged_before_the_play() -> void:
+func test_an_effect_play_is_logged_before_its_overload() -> void:
+	# The play's line first, the Overload under it (hunterdurbin/godzilla-sim-issue-tracker#136).
 	var state := States.make_state({"p0": {"zone_cards": {3: Cards.battle(1, 5000, "OLD")}}})
 	var handler: EffectHandler = _session(state)["effect_handler"]
 	handler.mover.play_battle_card_from_deck(0, Cards.battle(1, 5000, "NEW"), 3)
 	var types: Array = LogTokens.entries(_tokens).map(func(t: Dictionary) -> String: return str(t["type"]))
 	assert_array(_of("battle_card_overloaded")).contains_exactly([GameLog.battle_card_overloaded("OLD", 0, 3)])
-	assert_int(types.find("battle_card_overloaded")).is_less(types.find("effect_played_card"))
+	assert_int(types.find("effect_played_card")).is_less(types.find("battle_card_overloaded"))
 
 
 func test_the_end_phase_burst_discard_is_logged() -> void:

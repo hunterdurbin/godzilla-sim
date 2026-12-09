@@ -27,6 +27,7 @@ a real solo game and calls the scenario's `run(v)`. A scenario is a
 scratchpad works; copy `scenarios/effect_strategy_and_reveal.gd` to start,
 and commit one under `scenarios/` when it is worth re-running.
 Done = `SCENARIO PASS`; read the `[Scenario]` lines and look at the shots.
+`SCENARIO_MOBILE=1` runs it on the mobile layout (set in memory only).
 `scenario.sh` and `smoke.sh` kill Godot themselves on DONE or timeout: run
 them bare (macOS has no `timeout`) and redirect to a log before grepping.
 

@@ -17,8 +17,9 @@ extends EffectModule
 ##   3. stack-on-play, or Overload of the old stack through the destroy
 ##      module (placement-time, ADR 0001);
 ##   4. placement and its signals / log line (the Play action announced
-##      its entry before step 2, so the Overload nests under it:
-##      CauseScope.announce_action);
+##      its entry before step 2, and an effect play onto a stack logs its
+##      line before step 3, so the Overload nests under it:
+##      CauseScope.announce_action, _overload_logging_play_first);
 ##   5. collecting the overloaded stack's leave-play entries, the card's
 ##      <Enter> entry and the "when played" watchers' entries, then
 ##      submitting them to CheckTiming together, so they share one pool.
@@ -155,15 +156,17 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 
 	_take_from_area(player, card, source)
 
+	var play_logged := false
 	if not _stacks_on_entry(player, card, zone_idx, source, stack_on_top):
-		destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
+		play_logged = _overload_logging_play_first(player, card, zone_idx, source, by_effect)
 
 	if source == Source.EVOLUTION:
 		_announce_evolution(player, card, zone_idx, by_effect)
 	player.push_zone_card(zone_idx, card)
 	if not by_effect and events != null:
 		events.battle_card_played.emit(player_id, card, zone_idx)
-	_log_entry(player_id, card, zone_idx, source, by_effect)
+	if not play_logged:
+		_log_entry(player_id, card, zone_idx, source, by_effect)
 
 	# One play's leave-play, <Enter> and "when played" abilities share a pool.
 	dispatcher.trigger_enter(player_id, card, by_effect, source == Source.EVOLUTION)
@@ -195,11 +198,13 @@ func enter_stack(player_id: int, stack: Array, zone_idx: int) -> bool:
 		return false
 	var player := game_state.players[player_id]
 	var top: Dictionary = stack[0]
+	var play_logged := false
 	if not (player.zone_has_cards(zone_idx) and queries.should_stack_on_play(player_id, top, zone_idx)):
-		destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
+		play_logged = _overload_logging_play_first(player, top, zone_idx, Source.UNDER_STRATEGY, true)
 	for i in range(stack.size() - 1, -1, -1):
 		player.push_zone_card(zone_idx, stack[i])
-	_log_entry(player_id, top, zone_idx, Source.UNDER_STRATEGY, true)
+	if not play_logged:
+		_log_entry(player_id, top, zone_idx, Source.UNDER_STRATEGY, true)
 	dispatcher.trigger_enter(player_id, top, true)
 	if _fires_played(top, Source.UNDER_STRATEGY):
 		dispatcher.trigger_battle_card_played(player_id, top, zone_idx, false)
@@ -393,6 +398,28 @@ func _log_entry(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 		var active := check_timing.active_card
 		var source_id: String = active.get("id", "") if not active.is_empty() else ""
 		h.log_message.emit(GameLog.effect_played_card(player_id, source_id, card.get("id", ""), zone_idx))
+
+
+func _overload_logging_play_first(player: PlayerState, card: Dictionary, zone_idx: int, source: Source,
+		by_effect: bool) -> bool:
+	## Overload the zone's old stack before `card` lands (ADR 0001). An
+	## effect play onto a stack first logs its own line (_log_entry), with
+	## the Overload (or its "would be …" entry) and the abilities it
+	## triggers under it, as the Play action's announced entry does
+	## (CauseScope.announce_action;
+	## hunterdurbin/godzilla-sim-issue-tracker#136;
+	## hunterdurbin/godzilla-sim-issue-tracker#123 row 27). The line is
+	## emitted while the card is in flight: LogPlaces lands it in the zone
+	## (LANDS_IN_ZONE). Returns whether it logged the play's line (the
+	## caller then skips it).
+	if not by_effect or source == Source.EVOLUTION or not player.zone_has_cards(zone_idx):
+		destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
+		return false
+	_log_entry(player.player_id, card, zone_idx, source, by_effect)
+	var scope_eid := h.log_scope.push_last_entry()
+	destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
+	h.log_scope.pop_to_entry(scope_eid)
+	return true
 
 
 func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:

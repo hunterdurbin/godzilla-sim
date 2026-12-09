@@ -107,7 +107,10 @@ func test_an_overloaded_card_goes_to_the_discard_pile_and_the_play_comes_from_th
 	var state := States.make_state({"p0": {"zone_cards": {3: Cards.battle(1, 5000, "OLD")},
 			"main_deck": [Cards.battle(1, 5000, "NEW")]}})
 	var handler: EffectHandler = _session(state)["effect_handler"]
-	var new_card: Dictionary = state.players[0].main_deck[0]
+	# The caller takes a deck card out (play_battle_card_from_deck); the
+	# play's line is written before the Overload, the card in flight
+	# (hunterdurbin/godzilla-sim-issue-tracker#136).
+	var new_card: Dictionary = state.players[0].main_deck.pop_front()
 	handler.mover.play_battle_card_from_deck(0, new_card, 3)
 	assert_dict(_places("battle_card_overloaded", "card_id")).is_equal(
 			_moved(0, LogPlace.AREA_ZONE, 3, 0, LogPlace.AREA_DISCARD))

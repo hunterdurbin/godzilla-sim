@@ -11,14 +11,14 @@ extends RefCounted
 ## `resolve` turns it into what to draw (rows H1, H2, H5):
 ##   - MODE_CARD  — that copy is still the visible card at the recorded
 ##                  location: outline the card;
-##   - MODE_BADGE — it is still there but not visible (inside the discard
-##                  pile, under a monster, a strategy card or a zone card):
-##                  outline the area and badge "❰X❱ is in here" (all public
-##                  areas, so the badge reveals nothing);
-##   - MODE_AREA  — anything else: the card left (row H9: the origin still
-##                  shows), a hidden area (row H5: the area widget, never a
-##                  card, for either seat), no card, or a location the
-##                  snapshot does not have (row H8).
+##   - MODE_AREA  — anything else: the zone or area only. The copy is
+##                  buried there (inside the discard pile, under a monster,
+##                  a strategy card or a zone card: no badge,
+##                  hunterdurbin/godzilla-sim-issue-tracker#123 row 29),
+##                  it left (row H9: the origin still shows), a hidden area
+##                  (row H5: the area widget, never a card, for either
+##                  seat), no card, or a location the snapshot does not
+##                  have (row H8).
 ## Never where the copy is now if that is somewhere else (row H1).
 
 ## A moved card's origin (dashed), its destination (solid), and the place
@@ -29,7 +29,6 @@ const ROLE_AT := LogPlace.KEY_AT
 
 const MODE_CARD := "card"
 const MODE_AREA := "area"
-const MODE_BADGE := "badge"
 
 
 ## The targets of chip `instance_id` in `token`: that card's places
@@ -145,11 +144,6 @@ static func resolve(t: Dictionary, players: Array) -> Dictionary:
 		return out
 	if str((stack[0] as Dictionary).get("id", "")) == id:
 		out["mode"] = MODE_CARD
-		return out
-	for i in range(1, stack.size()):
-		if str((stack[i] as Dictionary).get("id", "")) == id:
-			out["mode"] = MODE_BADGE
-			return out
 	return out
 
 

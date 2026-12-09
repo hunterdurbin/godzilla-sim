@@ -965,7 +965,8 @@ func play_battle_card_from_deck(player_id: int, card_data: Dictionary, zone_idx:
 	## Moguera card on top of Land Moguera) so the existing stack is preserved instead of
 	## overloaded/discarded.
 	## Returns false for the monster's zone (5.11.1.1) or a zone the opponent
-	## blocks (EBP02-055): not played, so the card stays in the deck. Callers have usually taken it out already, so it goes
+	## blocks (EBP02-055): not played, so the card stays in the deck. Callers take it out of the deck first (the play's
+	## log line can be written before the card lands, while it is in flight: EnterZone), so it goes
 	## back on the bottom (the effect's own shuffle, if any, still follows).
 	return enter_zone.enter(player_id, card_data, zone_idx, EnterZone.Source.DECK, true, stack_on_top)
 
