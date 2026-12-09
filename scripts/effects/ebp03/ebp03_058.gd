@@ -5,11 +5,17 @@ extends CardEffect
 # your monster card, <Destroy> this card..
 #
 # Tested: Yes
-# Known issues: None
-# Edge cases: Occupied destination zone is overloaded (not destroyed). With no zone
-#   to move to (the only neighbour is the monster's) or a refused move, the "Then,"
-#   check still runs from where it is (adjacent to the monster -> <Destroy>).
-# Rules: 5.20.1.1 "Then," performs rule actions before the adjacency check
+# Known issues: The occupant of the destination zone is overloaded just before
+#   this card moves in, not at the next check timing (11.5, 11.1.2.2) — a known
+#   deviation, docs/adr/0001-overload-at-placement.md. Same result for Q476,
+#   Q477 and Q480; differs only while this effect is still resolving.
+# Edge cases: Occupied destination zone: its card is overloaded (<Destroy>,
+#   11.5.1; never <Revenge>, 12.7.2, Q477). Two adjacent Zillas resolve one at
+#   a time, so they cannot pass by each other (Q480). With no zone to move to
+#   (the only neighbour is the monster's) or a refused move, the "Then," check
+#   still runs from where it is (adjacent to the monster -> <Destroy>).
+# Rules: 11.5, Q476, Q477, Q478, Q479, Q480 (comprehensive_rules/qa.txt); 5.20.1.1
+#   "Then," performs rule actions before the adjacency check
 # Interactions: None
 # Implementation notes: None
 

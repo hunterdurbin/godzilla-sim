@@ -12,7 +12,9 @@ extends EffectModule
 ##   EFFECT   — a card effect's <Destroy>.
 ##   CRUSH    — the crush rule action (11.3; <Destroy> per 11.3.3).
 ##   OVERLOAD — a card placed onto an occupied zone (11.5; <Destroy> per
-##              11.5.1). Happens at placement (docs/adr/0001).
+##              11.5.1). Happens at placement, not at the check timing
+##              (11.1.2.2): a known deviation,
+##              docs/adr/0001-overload-at-placement.md.
 enum Cause { EFFECT, CRUSH, OVERLOAD }
 
 
