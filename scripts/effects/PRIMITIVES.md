@@ -14,6 +14,7 @@ Primitives for the common intents:
 | "up to X" where the card fixes which ones (e.g. "starting with the lowest-numbered zone") — rule 1.3.6, 0 is legal | `choose_up_to_count` (a `select_choice` of "N" … "0"; the bot scorer reads "destroy N"), then act on that many. Up to X *chosen* targets: the `up_to` of `destroy_zone_targets` |
 | "play ... from your discard pile / hand / deck" (overloads, fires <Enter>) | `play_from_discard`, `play_battle_card_from_hand`, `play_battle_card_from_deck` (`stack_on_top` for "play it on top of") |
 | "choose a card in your hand" (card stays put) / take it / discard it | `choose_hand_card` / `take_hand_card` / `select_hand_card` |
+| "choose a card in your discard pile" (card stays put) / take it out | `choose_discard_card` / `search_discard` |
 | "move this card / a battle card to a zone" | `move_zone_stack` (overloads), `swap_zones` |
 | "place <card> under this card" (from the discard pile too: "if you sent …, place it underneath this card") | `place_card_under_zone` |
 | "place <cards> from your discard pile / monster deck under your monster card" / "underneath this card" (the monster) | `place_cards_under_monster` (bottom of the invading monster's stack; no Leave, fires nothing, logs one line; the stack survives a monster play on top) |
@@ -32,7 +33,7 @@ Primitives for the common intents:
 | "return the rest to your deck and shuffle it" / "then shuffle your deck" | `shuffle_cards_into_deck` |
 | "put this card under <card> in your zones" | `move_zone_card_under_zone` (a Move: fires on_zone_changed) |
 | "add all cards under this card to your hand" | `return_cards_under_top_to_hand` (sync — safe in replacement hooks) |
-| "play / put into play / place … and activate a strategy card" (from deck, discard or hand; 5.9.1 activate = play) | `play_strategy_from_effect` |
+| "play / put into play / place … and activate a strategy card" (from deck, discard or hand; 5.9.1 activate = play) | `play_strategy_from_effect` (refuses while the opponent locks strategy plays, EBP02-070 / Q354, and the card remains where it was: choose a hand or discard card with `choose_hand_card` / `choose_discard_card`, not `take_hand_card` / `search_discard`; a `search_deck` card goes back into the deck) |
 | "place a card from your strategy zone under <card>" | `move_strategy_card_under_zone` |
 | "place <battle cards in your zones> underneath this card, keeping them stacked" (a strategy card; neither a Move nor a Leave — GLOSSARY: Place under a strategy card) | `place_battle_cards_under_strategy` (stacks kept in `PlayerState.stacks_under_strategy`, keyed by the strategy card's instance id; public, saved and synced) |
 | "play each battle card underneath it, keeping them stacked (you choose the zones)" | `play_stacks_under_strategy` (`EnterZone.enter_stack`: rule legality only, the top card's <Enter> fires; a stack with no legal zone goes to the discard pile) |

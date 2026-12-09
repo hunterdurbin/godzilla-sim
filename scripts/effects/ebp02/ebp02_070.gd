@@ -10,7 +10,8 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q354 / Q277 — the lock stops an effect's strategy play too
+##   (CardMover.play_strategy_from_effect).
 ## Interactions: None
 ## Implementation notes: None
 

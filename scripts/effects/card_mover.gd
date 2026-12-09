@@ -389,6 +389,21 @@ func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip
 	## Search a player's discard pile for cards matching filter. Shows UI for player choice.
 	## Returns the selected card (already removed from discard pile).
 	## Returns empty dict if no matches found or (when allow_skip) player skips.
+	var selected: Dictionary = await choose_discard_card(player_id, filter, prompt, allow_skip)
+	if not selected.is_empty():
+		if game_state.players[player_id].remove_from_discard(selected):
+			_from_public_area([selected])
+	return selected
+
+
+func choose_discard_card(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
+	## "Choose a card in your discard pile" (card stays put): the search_discard
+	## prompt, WITHOUT moving the card — the caller hands it to a primitive
+	## that moves it (e.g. play_strategy_from_effect for "choose … play the
+	## chosen card"), so a move the rules stop leaves it where it was.
+	## Returns the chosen card (the discard pile's own dict; the answer as
+	## given if no pile card has its id), or empty dict if no matches found
+	## or (when allow_skip) the player skips.
 	var player := game_state.players[player_id]
 	var matching: Array[Dictionary] = []
 	for card in player.discard_pile:
@@ -408,17 +423,15 @@ func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip
 	if allow_skip and selected.is_empty() and not matching.is_empty():
 		h.log_scope.note_declined()
 
-	if not selected.is_empty():
-		# Look up the original card from discard pile by ID
-		var card_id: String = selected.get("id", "")
-		for i in range(player.discard_pile.size()):
-			if player.discard_pile[i].get("id") == card_id:
-				selected = player.remove_discard_card_at(i)
-				_from_public_area([selected])
-				break
+	if selected.is_empty():
+		return {}
+	# Look up the original card from discard pile by ID (a multiplayer
+	# answer comes back through JSON).
+	var card_id: String = selected.get("id", "")
+	for card in player.discard_pile:
+		if card.get("id") == card_id:
+			return card
 	return selected
-
-
 
 
 func select_hand_card(player_id: int, filter: Callable, prompt: String, allow_skip: bool = false) -> Dictionary:
@@ -998,25 +1011,45 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 	## card, regardless of rank (8.3.1 restricts only the Activate action),
 	## through EnterZone.play_strategy: into zone_idx, or the first empty
 	## strategy zone when -1. The card is first taken out of the player's
-	## hand or discard pile if it is still there (safe after search_deck /
-	## search_discard / take_hand_card).
-	## Returns the strategy zone index, or -1 (nothing moves) when there is no
-	## empty strategy zone — callers check has_empty_strategy_zone() before
-	## removing the card from a hidden zone such as the deck — or when the
-	## opponent forbids playing that card from the hand
-	## (EffectQueries.is_opponent_strategy_card_blocked, EBP05-045; the
-	## locking card is noted and logged, CheckTiming.note_passive_stopped strategy_lock).
+	## hand or discard pile if it is still there; a card in neither came out
+	## of the deck (search_deck). Callers that choose the card first
+	## (choose_hand_card / choose_discard_card) leave it in place, so a play
+	## the rules stop moves nothing.
+	## Returns the strategy zone index, or -1 when the play does not happen:
+	## - no empty strategy zone (nothing moves) — callers check
+	##   has_empty_strategy_zone() before removing the card from a hidden
+	##   zone such as the deck;
+	## - the opponent locks every strategy play
+	##   (EffectQueries.opponent_strategy_plays_blocker, EBP02-070; Q354:
+	##   "the portion of its ability that places and activates a strategy
+	##   card cannot be carried out"; Q277: "In general, 'cannot' takes
+	##   priority.") — the card remains in its original area (the outcome
+	##   12.11.3 gives a monster that cannot be stacked): a deck card goes back and the deck is
+	##   shuffled (search_deck shuffled it out);
+	## - the opponent forbids playing that card from the hand
+	##   (EffectQueries.opponent_strategy_card_blocker, EBP05-045).
+	## A lock is noted (GameEvents.passive_applied) and logged inside the
+	## resolving ability (CheckTiming.note_passive_stopped strategy_lock).
 	var player := game_state.players[player_id]
 	var source := EnterZone.Source.DECK
 	if card in player.hand:
-		var blocker := queries.opponent_strategy_card_blocker(player_id, card)
-		if not blocker.is_empty():
-			check_timing.note_passive_stopped(1 - player_id, blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
-			return -1
 		source = EnterZone.Source.HAND
 	elif card in player.discard_pile:
 		source = EnterZone.Source.DISCARD
-	return enter_zone.play_strategy(player_id, card, source, true, zone_idx)
+	var idx: int = zone_idx if zone_idx >= 0 else player.get_first_empty_strategy_zone_index()
+	if idx < 0 or idx >= player.strategy_zones.size() or not player.strategy_zones[idx].is_empty():
+		return -1  # no room: nothing could be played, so no lock kept it out
+	var blocker := queries.opponent_strategy_plays_blocker(player_id)
+	if blocker.is_empty() and source == EnterZone.Source.HAND:
+		blocker = queries.opponent_strategy_card_blocker(player_id, card)
+	if not blocker.is_empty():
+		check_timing.note_passive_stopped(1 - player_id, blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
+		if source == EnterZone.Source.DECK:
+			# Silently: the card goes back to the hidden deck it never left
+			# in the rules' eyes; the stop line explains the missing play.
+			_shuffle_into_deck(player_id, [card])
+		return -1
+	return enter_zone.play_strategy(player_id, card, source, true, idx)
 
 
 

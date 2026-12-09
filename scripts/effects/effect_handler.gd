@@ -466,6 +466,10 @@ func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip
 	return await mover.search_discard(player_id, filter, prompt, allow_skip)
 
 
+func choose_discard_card(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
+	return await mover.choose_discard_card(player_id, filter, prompt, allow_skip)
+
+
 func select_hand_card(player_id: int, filter: Callable, prompt: String, allow_skip: bool = false) -> Dictionary:
 	return await mover.select_hand_card(player_id, filter, prompt, allow_skip)
 
@@ -726,6 +730,13 @@ func get_half_reducible_rage(player_id: int, reducer_id: int) -> int:
 	## player now (EffectQueries.get_half_reducible_rage: half rounded down,
 	## prevention, Rage floor).
 	return queries.get_half_reducible_rage(player_id, reducer_id)
+
+
+func are_opponent_strategy_plays_blocked(player_id: int) -> bool:
+	## Whether the opponent keeps the player from playing any strategy card
+	## now, by an effect too (EffectQueries.are_opponent_strategy_plays_blocked,
+	## EBP02-070) — what play_strategy_from_effect refuses. For bot hints.
+	return queries.are_opponent_strategy_plays_blocked(player_id)
 
 
 func get_zones_in_rank_range(player_id: int, min_rank: int = -1, max_rank: int = -1) -> Array[int]:

@@ -22,15 +22,17 @@ func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## Also false while the opponent locks strategy plays (EBP02-070; Q354).
 	return owner.count_strategies_in_play() <= 1 and owner.has_empty_strategy_zone() \
-			and owner.discard_pile.any(_is_gvd)
+			and owner.discard_pile.any(_is_gvd) \
+			and (effect_handler == null or not effect_handler.are_opponent_strategy_plays_blocked(owner.player_id))
 
 
 func on_enter(ctx: EffectContext) -> void:
 	if not bot_can_fulfill_on_enter(ctx.owner, ctx.opponent):
 		return
-	var selected := await ctx.effect_handler.search_discard(
+	var selected := await ctx.effect_handler.choose_discard_card(
 		ctx.owner.player_id, _is_gvd, tr("STR_EFF_EBP05_011_PROMPT"))
 	if selected.is_empty():
 		return
