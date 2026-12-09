@@ -4,6 +4,12 @@ extends GdUnitTestSuite
 ## the kind table (hunterdurbin/godzilla-sim-issue-tracker#123 row 12), "You" for the viewer's seat (hunterdurbin/godzilla-sim-issue-tracker#123 row 10)
 ## and the plain-text lines the export and bug report share (hunterdurbin/godzilla-sim-issue-tracker#123 row 19).
 
+## Symbols the log may use that the bundled font (NotoSans) lacks: each one
+## renders through the system fallback font on every platform we ship. Any
+## other non-Latin symbol shows as a "○" placeholder: ⟲ on a replacement
+## row did (hunterdurbin/godzilla-sim-issue-tracker#136).
+const FALLBACK_SYMBOLS := "✦↳⤷↓"
+
 var _saved_names: Array[String] = []
 
 
@@ -197,13 +203,6 @@ func test_every_new_line_renders_in_english_and_japanese() -> void:
 			assert_bool(line.contains("STR_") or line.contains("{")).override_failure_message(
 					"%s %s -> %s" % [locale, str(token), line]).is_false()
 	TranslationServer.set_locale(saved)
-
-
-## Symbols the log may use that the bundled font (NotoSans) lacks: each one
-## renders through the system fallback font on every platform we ship. Any
-## other non-Latin symbol shows as a "○" placeholder: ⟲ on a replacement
-## row did (hunterdurbin/godzilla-sim-issue-tracker#136).
-const FALLBACK_SYMBOLS := "✦↳⤷↓"
 
 
 func test_every_log_string_uses_glyphs_that_render() -> void:

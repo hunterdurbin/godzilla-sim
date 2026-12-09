@@ -171,3 +171,32 @@ func test_strategy_zone_index_outlines_the_card_in_its_own_slot() -> void:
 					assert_bool(rects[0].get_center().distance_to(slot_rect.get_center()) < 1.0) \
 							.override_failure_message(where).is_true()
 			board.queue_free()
+
+
+## The same class of error elsewhere (hunterdurbin/godzilla-sim-issue-tracker#136):
+## a zone card and the monster card outline inside their own slot on both
+## seats, and the piles outline their own widget.
+func test_zone_monster_and_pile_rects_sit_on_their_widgets_on_both_seats() -> void:
+	for mirrored: bool in [false, true]:
+		var monster := Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "MON_0_1")
+		var state := States.make_state({"p0": {"zone_cards": {5: Cards.battle(1, 5000, "K_0_2")},
+				"current_monster": monster, "monster_zone": 2}})
+		var board: Control = auto_free(load("res://scenes/board/PlayerBoard.tscn").instantiate())
+		board.is_mirrored = mirrored
+		board.size = Vector2(1200, 400)
+		add_child(board)
+		board.sync_to_state(state.players[0])
+		await await_idle_frame()
+		var cases := {
+			[LogPlace.AREA_ZONE, 5]: board.zone_slots[5].get_global_rect(),
+			[LogPlace.AREA_MONSTER, -1]: board.zone_slots[1].get_global_rect(),
+			[LogPlace.AREA_DISCARD, -1]: board.discard_display.get_global_rect(),
+			[LogPlace.AREA_DECK, -1]: board._deck_display.get_global_rect(),
+			[LogPlace.AREA_MONSTER_DECK, -1]: board.monster_info_display.get_global_rect(),
+		}
+		for key: Array in cases:
+			var rects: Array[Rect2] = board.log_location_rects(str(key[0]), int(key[1]), true)
+			var where := "mirrored=%s %s rects=%s widget=%s" % [mirrored, key, rects, cases[key]]
+			assert_int(rects.size()).override_failure_message(where).is_equal(1)
+			assert_bool((cases[key] as Rect2).grow(0.5).encloses(rects[0])).override_failure_message(where).is_true()
+		board.queue_free()

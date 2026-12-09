@@ -593,12 +593,15 @@ func test_an_effect_destroy_that_is_replaced_nests_under_the_ability() -> void:
 	_assert_ids_in_order(tokens)
 
 
-## An effect play that overloads: Player's <Enter> plays NEW from the hand
-## onto OLD in zone 3. Returns the match.
+## An effect play: Player's <Enter> plays NEW from the hand onto `old` in
+## zone 3 (an empty zone when `old` is {}). Returns the match.
 func _effect_play_onto(old: Dictionary, effects: Dictionary) -> Dictionary:
 	var player := _card("PLAYER", PATH_PLAYER)
 	var new_card := _card("NEW", PATH_KEYWORD)
-	var state := States.make_state({"p0": {"hand": [new_card], "zone_cards": {2: old, 4: player},
+	var zone_cards := {4: player}
+	if not old.is_empty():
+		zone_cards[2] = old
+	var state := States.make_state({"p0": {"hand": [new_card], "zone_cards": zone_cards,
 		"main_deck": _deck(5)}})
 	effects[PATH_PLAYER] = [EffectPlayer.new(), ["on_enter"]]
 	effects[PATH_KEYWORD] = [EffectKeyword.new(), ["on_enter"]]
@@ -652,21 +655,30 @@ func test_an_effect_play_whose_overload_is_replaced_nests_the_would_be_entry_und
 
 
 func test_an_effect_play_into_an_empty_zone_is_unchanged() -> void:
-	var player := _card("PLAYER", PATH_PLAYER)
-	var new_card := _card("NEW", PATH_KEYWORD)
-	var state := States.make_state({"p0": {"hand": [new_card], "zone_cards": {4: player}, "main_deck": _deck(5)}})
-	var m := _match(state, ScriptedPlayerInput.new(), {PATH_PLAYER: [EffectPlayer.new(), ["on_enter"]],
-		PATH_KEYWORD: [EffectKeyword.new(), ["on_enter"]]})
-	var tm: TurnManager = m["tm"]
+	var m: Dictionary = await _effect_play_onto({}, {})
 	var tokens: Array[Dictionary] = m["tokens"]
-	tm.effect_handler.dispatcher.trigger_enter(0, player)
-	await tm.effect_handler.check_timing.resolve()
 	var played := _one(tokens, "effect_played_card", "NEW")
 	assert_int(_cause(played)).is_equal(_eid(_resolution(tokens, "PLAYER", "on_enter")))
 	assert_int(_from(_resolution(tokens, "NEW", "on_enter"))).is_equal(_eid(played))
 	assert_dict((played[LogPlace.KEY_PLACES] as Dictionary)["card_id"]).is_equal({
 		LogPlace.KEY_ORIGIN: LogPlace.location(0, LogPlace.AREA_HAND),
 		LogPlace.KEY_DEST: LogPlace.location(0, LogPlace.AREA_ZONE, 2)})
+	_assert_ids_in_order(tokens)
+
+
+func test_a_stack_played_from_under_a_strategy_logs_the_play_before_its_overload() -> void:
+	# EBP05-058's play of a held stack (EnterZone.enter_stack) onto OLD.
+	var state := States.make_state({"p0": {"zone_cards": {2: Cards.battle(1, 5000, "OLD")}, "main_deck": _deck(5)}})
+	var m := _match(state, ScriptedPlayerInput.new(), {})
+	var tm: TurnManager = m["tm"]
+	var tokens: Array[Dictionary] = m["tokens"]
+	tm.effect_handler.enter_zone.enter_stack(0, [Cards.battle(1, 5000, "TOP"), Cards.battle(1, 5000, "UNDER")], 2)
+	var played := _one(tokens, "effect_played_card", "TOP")
+	var overloaded := _one(tokens, "battle_card_overloaded", "OLD")
+	assert_int(_cause(overloaded)).is_equal(_eid(played))
+	assert_int(_eid(overloaded)).is_greater(_eid(played))
+	assert_dict((played[LogPlace.KEY_PLACES] as Dictionary)["card_id"]).is_equal(
+			{LogPlace.KEY_DEST: LogPlace.location(0, LogPlace.AREA_ZONE, 2)})
 	_assert_ids_in_order(tokens)
 
 
