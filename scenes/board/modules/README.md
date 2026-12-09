@@ -41,6 +41,12 @@ board must be redirected: bare `$Path` → `_board.get_node("Path")`,
 and multiplayer harness do NOT execute the real GameBoard's `_ready` (they
 use stub/headless boards) — only a headful run catches these.
 
+## Board geometry
+
+`Control.get_global_rect()` ignores rotation, and strategy cards are drawn
+rotated −90° in their slots. Rects of board cards come from
+`PlayerBoard.drawn_rect` (hunterdurbin/godzilla-sim-issue-tracker#136).
+
 ## Adding a module
 
 1. Create `snake_case.gd` here extending the BoardModule base.

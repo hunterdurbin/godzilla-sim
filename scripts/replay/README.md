@@ -14,6 +14,22 @@ structured log both features share.
 | `game_log_layout.gd` | `GameLogLayout` — pure layout of an append-only log: depth by following `cause` (indent capped at 4, deeper rows badge), `⤷ from` entry, phase dividers held back until their phase has an entry. Shared by `GameLogView` (`scenes/board/hud/`) and `render_plain_lines` |
 | `game_log_export.gd` | `GameLogExport.export_log()` — dumps the log as plain text (`GameLog.render_plain_lines`) to `user://game_logs/game_log_<timestamp>.txt` |
 
+## Pipeline
+
+One log entry, from the engine to the hover outline:
+
+```text
+log_message.emit(token)                  # TurnManager / EffectHandler primitives, never card scripts
+  CauseScope (scripts/effects/)          # eid, cause, from, result; action/resolution scopes (ADR 0007)
+    LogPlaces (scripts/effects/)         # origin / dest / at per named card (LogPlace format)
+  LogChat.append_message (board) / HeadlessBoard
+    GameLog.for_broadcast                # host blanks hidden→hidden ids, then the state envelope
+  ReplayRecorder.on_log_message          # keeps the full token
+GameLogView (scenes/board/hud/)          # GameLogLayout depth, GameLog.render(token, viewer_seat)
+  log_targets_changed → LogLocator.resolve → LogOutlineOverlay
+                                         # board: modules/log_outline.gd; replay: replay_viewer.gd
+```
+
 Design note: the log is transmitted as token Dictionaries, not rendered
 strings — rendering happens client-side per locale. When adding a log event,
 add a token constructor here, its kind in `GameLog.KIND_BY_TYPE`, and a

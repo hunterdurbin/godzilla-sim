@@ -54,6 +54,8 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
   `scenes/board/modules/README.md`.
 - Every TurnManager owner must call `teardown()` or the cyclic engine graph
   leaks.
+- Game log (cause nesting, visibility, hover outlines): the pipeline map is
+  `scripts/replay/README.md` § Pipeline.
 - **Card scripts express intent; the engine enforces rules.** Per-card effect
   scripts call EffectHandler primitives and never mutate zones/monster
   position or fire triggers by hand; missing primitive → add it to the engine
