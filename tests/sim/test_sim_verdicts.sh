@@ -2,8 +2,8 @@
 # Self-test of run_sim_diff.sh's verdicts (tests/sim/README.md § Acceptance):
 # identical (0), differs (1), unexercised (2) and log-only (3), each checked
 # on the exit code and on the last `STATUS: <n>` line, against the fake Godot
-# (tests/sim/fake_godot.sh) — no real import, no real games. Takes about a
-# minute and a half (each run_sim_diff.sh call polls its sims every 5 s).
+# (tests/sim/fake_godot.sh) — no real import, no real games. Takes about four
+# minutes (each run_sim_diff.sh call polls its sims every 5 s).
 #
 # Usage: ./tests/sim/test_sim_verdicts.sh
 # Exit 0 when every case passes; prints FAIL lines and exits 1 otherwise.
@@ -46,6 +46,28 @@ expect() {
 	[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: $want" ] \
 		|| fail "$label: last line '$(tail -1 "$OUT")', want STATUS: $want"
 }
+
+# <label> <want status> <repo> [env assignments...] -- [run_sim_diff args]:
+# the same diff at --jobs 1 and --jobs 3 (--no-cache: no hit/run tallies to
+# differ): same verdict, and reports that match byte for byte once the work
+# dir and the timing are masked (parallel pairs must not change the report).
+expect_jobs() {
+	local label="$1" want="$2" repo="$3" envs=() work1 work3
+	shift 3
+	while [ "$1" != "--" ]; do envs+=("$1"); shift; done
+	shift
+	expect "${label}_j1" "$want" "$repo" ${envs[@]+"${envs[@]}"} -- --jobs 1 --no-cache "$@"
+	work1="$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p' "$OUT")"
+	norm "$OUT" "$work1" > "$T/${label}_j1.norm"
+	expect "${label}_j3" "$want" "$repo" ${envs[@]+"${envs[@]}"} -- --jobs 3 --no-cache "$@"
+	work3="$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p' "$OUT")"
+	norm "$OUT" "$work3" > "$T/${label}_j3.norm"
+	cmp -s "$T/${label}_j1.norm" "$T/${label}_j3.norm" \
+		|| fail "$label: --jobs 3 report differs from --jobs 1"$'\n'"$(diff "$T/${label}_j1.norm" "$T/${label}_j3.norm")"
+	[ "$(grep -c '^\[[0-9]*\] Sim diff' "$T/${label}_j3.norm")" -ge 3 ] || fail "$label: expected a multi-pair report"
+}
+norm() { sed "s|$2|WORK|g; s|; [0-9]*s total|; Ns total|" "$1"; }
+PAIRS3=(--pair "$PAIR" --pair "@$T/deckB.deck|@$T/deckA.deck" --pair "@$T/deckA.deck|@$T/deckA.deck")
 
 # 1. Same games, same counts: identical.
 expect identical 0 "$REPO" -- --pair "$PAIR"
@@ -97,6 +119,16 @@ if git -C "$REPO" worktree add --detach "$T/repo" HEAD > /dev/null 2>&1; then
 else
 	fail "could not make a scratch worktree; unexercised cases skipped"
 fi
+
+# 5. --jobs N does not change the report: identical, log-only, split (two
+#    matchups), and (in the scratch worktree) unexercised.
+expect_jobs jobs_identical 0 "$REPO" -- "${PAIRS3[@]}"
+expect_jobs jobs_log_only 3 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=7 passive_kind:cannot_move=0" \
+	-- "${PAIRS3[@]}"
+expect_jobs jobs_split 1 "$REPO" FAKE_GODOT_SPLIT=1 -- --bots HARD,KAIJU "${PAIRS3[@]}"
+[ -n "$WT" ] && expect_jobs jobs_unexercised 2 "$WT" -- "${PAIRS3[@]}"
+# A bad --jobs is a bad argument.
+expect jobs_bad 4 "$REPO" -- --jobs 0 --pair "$PAIR"
 
 if [ "$FAILS" -gt 0 ]; then
 	echo "test_sim_verdicts: $FAILS failure(s)"

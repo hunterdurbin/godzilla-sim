@@ -30,7 +30,7 @@ byte-identical across runs — so any diff is a real behavior change.
 ./tests/sim/run_sim_diff.sh <godot> [base_ref=main] [games=50] [p1=HARD] [p2=HARD] \
     [deck1=@tests/sim/decks/esd01_starter.deck] [deck2=@tests/sim/decks/esd02_starter.deck] [seed=424242] \
     [--pair "deckA|deckB"]... [--pairs-file <file>]... [--bots "P1[:P2],..."] \
-    [--no-cache]
+    [--jobs N] [--no-cache]
 ```
 
 Progress: each run writes `.godot/sim_progress/<pid>` (removed on exit);
@@ -119,6 +119,20 @@ matchup in parallel on one import (one report per matchup, printed when all
 finish; logs in `$WORK/<P1>-<P2>/`; card coverage counted over all
 matchups) — use it instead of a KAIJU run followed by a HARD run.
 
+**Parallel pairs (`--jobs N`, env `SIM_JOBS`).** Within each matchup up to N
+pairs run at once (base and head of a pair already run side by side, so a
+pair holds two Godot processes, and `--bots` matchups run side by side too).
+Default: cores / (2 x matchups), at least 1 (12 cores: 6 for one matchup, 3 for two); `--jobs 1` runs the pairs one after
+another. A pair's report is written to `$WORK/<P1>-<P2>/pair<n>.out` and
+the matchup prints them in input order once all have finished, so the
+report, the `STATUS:` line and the exit code do not depend on N
+(`test_sim_verdicts.sh` checks `--jobs 1` against `--jobs 3`); each pair's
+logs stay `base<n>.log` / `head<n>.log` in the matchup's dir. Wall time
+falls about N-fold until `2 x N x matchups` passes the core count; set
+N lower on a machine that is also doing other work. The status line's pair
+counter shows the latest pair started, so its percentage is approximate
+at N > 1.
+
 **Base cache.** The base side only changes when its inputs do, so each
 base run's log is cached and a rerun against the same base (the usual
 diff after review fixes) replays only the head: base games marked
@@ -151,7 +165,7 @@ machine.
   closing `[SimEffects]`, no TIMEOUT, no SCRIPT ERROR — a wedged import can
   cause one that a rerun heals — and no `[SimFatal]`), never for seed 0 (random), written to a
   temp file and renamed into place, so a killed run or two concurrent runs
-  (parallel `--bots` matchups, two worktrees) never leave a half entry.
+  (parallel `--bots` matchups and `--jobs` pairs, two worktrees) never leave a half entry.
   The run's temp dir in a log (snapshot deck paths) is masked on store and
   put back on restore, so a restored log is byte-identical to a fresh one
   (`tests/sim/test_base_cache.sh` checks this against a fake Godot).
