@@ -115,8 +115,8 @@ fi
 # from the translations/*.csv beside them, so two branches that both edit a
 # CSV conflict on them even when the CSV merges cleanly. When those are the
 # ONLY conflicts (so no CSV conflicted), regenerate them from the merged CSV
-# with the merged tree's own import and conclude the merge. Returns 1 on any
-# other conflict, or when the regeneration fails.
+# with the merged tree's own import and conclude the merge. Returns 1 when
+# the conflicts don't qualify, 2 when the regeneration fails.
 regenerate_translations() {
 	local path
 	[ -n "$CONFLICTS" ] || return 1
@@ -135,30 +135,33 @@ regenerate_translations() {
 	"$WT/tests/import.sh" "$GODOT" > "$WORK/regen.log" 2>&1 || {
 		cat "$WORK/regen.log" >&2
 		echo "merge_ticket.sh: the import that regenerates the translations failed" >&2
-		return 1
+		return 2
 	}
 	while IFS= read -r path; do
 		if [ ! -f "$WT/$path" ]; then
 			echo "merge_ticket.sh: the import did not regenerate $path" >&2
-			return 1
+			return 2
 		fi
-		git -C "$WT" add -- "$path" || return 1
+		git -C "$WT" add -- "$path" || return 2
 	done <<< "$CONFLICTS"
-	[ -z "$(git -C "$WT" diff --name-only --diff-filter=U)" ] || return 1
+	[ -z "$(git -C "$WT" diff --name-only --diff-filter=U)" ] || return 2
 	# --no-verify: the hooks are the target repo's pre-commit (run_checks.sh
 	# runs on this tree below anyway), and a clean `git merge` runs none.
 	git -C "$WT" commit --no-verify -q -m "$MSG" > "$WORK/commit.log" 2>&1 || {
 		cat "$WORK/commit.log" >&2
-		return 1
+		return 2
 	}
 }
 
 if ! git -C "$WT" merge --no-ff --no-edit -m "$MSG" "$TICKET_SHA" > "$WORK/merge.log" 2>&1; then
 	CONFLICTS="$(git -C "$WT" diff --name-only --diff-filter=U)"
-	if ! regenerate_translations; then
+	regenerate_translations
+	REGEN=$?
+	if [ "$REGEN" != 0 ]; then
 		cat "$WORK/merge.log" >&2
 		git -C "$WT" merge --abort 2>/dev/null
 		[ -n "$CONFLICTS" ] || refuse "git merge failed in the test worktree (see above)"
+		[ "$REGEN" = 1 ] || refuse "regenerating the conflicted translations failed (see above); '$TARGET' is untouched"
 		refuse "'$TICKET' does not merge cleanly into '$TARGET'; resolve on the ticket branch and rerun"
 	fi
 fi

@@ -12,7 +12,7 @@ Each case builds a repo with a main base, a feat/x branch and a ticket/y
 branch, and runs the real merge_ticket.sh there against a fake Godot: on
 --import it writes translations/strings.<locale>.translation from the CSV
 (gen_translation below). The fixture carries the real tests/import.sh and
-stub unit-suite / run_checks scripts, so no real Godot runs (~2 s).
+stub unit-suite / run_checks scripts, so no real Godot runs (~5 s).
 """
 import os
 import shutil
@@ -38,7 +38,7 @@ import os, sys
 args = sys.argv[1:]
 if "--import" in args:
     root = args[args.index("--path") + 1]
-    rows = [l.split(",") for l in open(os.path.join(root, "translations/strings.csv"), encoding="utf-8").read().splitlines()[1:]]
+    rows = [line.split(",") for line in open(os.path.join(root, "translations/strings.csv"), encoding="utf-8").read().splitlines()[1:]]
     for name, col in (("en", 1), ("ja", 2)):
         path = "translations/strings.%s.translation" % name
         if os.environ.get("FAKE_IMPORT_SKIP") == path:
@@ -52,7 +52,7 @@ STUB = "#!/bin/bash\nexit 0\n"
 
 
 def gen_translation(csv_text, col):
-    rows = [l.split(",") for l in csv_text.splitlines()[1:]]
+    rows = [line.split(",") for line in csv_text.splitlines()[1:]]
     return b"\0" + "\n".join(r[col] for r in rows).encode("utf-8")
 
 
@@ -69,6 +69,9 @@ class Fixture:
         # A pre-commit hook's GIT_DIR / GIT_INDEX_FILE would point every git
         # call (ours and merge_ticket.sh's) at the real repo.
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        # Nor may the user's global config (hooksPath, merge.ff, ...) shape it.
+        self.env["GIT_CONFIG_GLOBAL"] = os.devnull
+        self.env["GIT_CONFIG_NOSYSTEM"] = "1"
         self.env["TMPDIR"] = os.path.join(root, "tmp")
         os.makedirs(self.env["TMPDIR"])
         self.godot = os.path.join(root, "godot")
@@ -189,11 +192,12 @@ def case_regen_missing(root):
     fx = build(root, FEAT_CSV, TICKET_CSV)
     res = refused(fx, "regen-missing", {"FAKE_IMPORT_SKIP": JA})
     check("regen-missing: names the file", "did not regenerate " + JA in res.stderr, True)
+    check("regen-missing: says the regeneration failed", "regenerating the conflicted translations failed" in res.stderr, True)
 
 
 def main():
-    with tempfile.TemporaryDirectory() as t:
-        t = os.path.realpath(t)
+    with tempfile.TemporaryDirectory() as tmp:
+        t = os.path.realpath(tmp)
         case_translation_only(os.path.join(t, "translation_only"))
         case_csv_conflict(os.path.join(t, "csv_conflict"))
         case_code_conflict(os.path.join(t, "code_conflict"))

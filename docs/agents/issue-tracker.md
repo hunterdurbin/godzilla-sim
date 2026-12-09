@@ -88,8 +88,8 @@ merge commit only when both pass. A conflict, a failing suite or check, a dirty 
 staged tracked files) or a non-`feat/*` branch refuses the merge and leaves the
 feat branch as it was. The one conflict it resolves itself is generated
 `translations/*.translation` files alone (their CSV merged cleanly): it
-regenerates them from the merged CSV and goes on. The run takes a minute or two; don't commit on the
-feat branch meanwhile (the script refuses if the branch moved).
+regenerates them from the merged CSV and goes on. The run takes a minute or
+two; don't commit on the feat branch meanwhile (the script refuses if the branch moved).
 
 ## Pull requests as a triage surface
 
