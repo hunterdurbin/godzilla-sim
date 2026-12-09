@@ -6,7 +6,10 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q596 "Q: Is this effect mandatory? A: Yes." — the ability always
+##   resolves: declining the "may" ("破壊してよい。そうしないなら") destroys this card,
+##   so one of the two always happens. Q532 (3 or fewer other green cards → this card
+##   is destroyed).
 ## Interactions: None
 ## Implementation notes: None
 

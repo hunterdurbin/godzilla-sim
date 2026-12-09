@@ -5,7 +5,9 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q596 "Q: Is this effect mandatory? A: Yes." — the ability always
+##   resolves; the swap itself stays optional ("入れ替えてよい", "you may swap"). Choosing
+##   2 cards and not swapping changes nothing, so one skippable first prompt covers both.
 ## Interactions: None
 ## Implementation notes: None
 

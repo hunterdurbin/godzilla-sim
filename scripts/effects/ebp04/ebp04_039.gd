@@ -6,7 +6,12 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: Q561 (Opponent's Turn = active only on the opponent's turn, "own_turn": false); Q525 (moving onto a battle card destroys it)
+## Rules: Q561 (Opponent's Turn = active only on the opponent's turn, "own_turn": false); Q525 (moving onto a battle card destroys it);
+##   Q596 "Q: Is this effect mandatory? A: Yes." — the zone prompt offers no skip;
+##   Q524 "Since this effect is mandatory, you move it as much as possible. However,
+##   if your monster card is in Zone 1 and this card is in Zone 2, moving to an
+##   adjacent zone is impossible, so nothing happens." — its own zone is never a
+##   destination, and with no other adjacent zone there is no prompt.
 ## Interactions: None
 ## Implementation notes: None
 
@@ -41,12 +46,14 @@ func on_ally_zone_card_destroyed(ctx: EffectContext, destroyed_card: Dictionary,
 		if zi != self_zone:
 			valid_targets.append(zi)
 
+	# Q524: staying put is no "move"; no other adjacent zone → nothing happens.
 	if valid_targets.is_empty():
 		return
 
+	# Q596: mandatory — the prompt cannot be declined.
 	var chosen: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, valid_targets,
-		tr("STR_EFF_EBP04_039_PROMPT"), true)
+		tr("STR_EFF_EBP04_039_PROMPT"))
 	if chosen < 0:
 		return
 
