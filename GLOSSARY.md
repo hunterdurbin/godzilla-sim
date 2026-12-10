@@ -11,6 +11,13 @@ The actions an ability performs when it resolves, from start to finish, as one
 uninterrupted unit.
 _Avoid_: Action (for the whole effect), resolution step
 
+**Written order**:
+The order in which the parts of one effect resolve: the order the card text
+states them, in both the English and the Japanese text. A player chooses that
+order only where the text says so (as with options chosen from a list,
+10.5.2.2.1.2).
+_Avoid_: Resolution order (for one effect's parts), player-chosen order
+
 **Automatic ability**:
 An ability that triggers when its condition is fulfilled ("when destroyed",
 "<Enter>", "<Revenge>", "if this card leaves its zone…"). It never interrupts

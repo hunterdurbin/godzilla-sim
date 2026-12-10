@@ -9,6 +9,9 @@ const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
 
+## "Cannot be <Destroy>": stops effect destroys, not Crush (Q227).
+const INDESTRUCTIBLE := "res://tests/fixtures/effects/indestructible_effect.gd"
+
 
 func _session(state: GameState) -> Dictionary:
 	var session := States.make_session(state)
@@ -1457,15 +1460,12 @@ func test_ebp03_073_destroys_matching_zones_and_retreats_opponent_monster() -> v
 	var state := States.make_state({
 		"p0": {"main_deck": [Cards.battle(2, 2000, "M-R2"), Cards.battle(5, 2000, "M-R5A"),
 			Cards.battle(5, 2000, "M-R5B"), Cards.battle(1, 2000, "BELOW")]},
-		"p1": {"monster_zone": 4, "zone_cards": {
+		"p1": {"monster_zone": 5, "zone_cards": {
 			1: Cards.battle(3, 3000, "OPP-Z2"),
-			4: Cards.battle(3, 3000, "OPP-Z5"),
 			6: Cards.battle(3, 3000, "OPP-Z7"),
 		}},
 	})
-	var input := ScriptedPlayerInput.new()
-	input.answers = {"choose_option": [0]}  # destroy first, then retreat
-	var s := States.make_session(state, input)
+	var s := States.make_session(state)
 	var handler: EffectHandler = s["effect_handler"]
 
 	handler.dispatcher.trigger_enter(0, card)
@@ -1476,9 +1476,60 @@ func test_ebp03_073_destroys_matching_zones_and_retreats_opponent_monster() -> v
 	assert_int(p0.discard_pile.size()).is_equal(3)
 	assert_str(str(p0.main_deck[0].get("id"))).is_equal("BELOW")
 	assert_bool(p1.zone_has_cards(1)).is_false()   # zone 2 matched revealed rank 2
-	assert_bool(p1.zone_has_cards(4)).is_false()   # zone 5 matched revealed rank 5
 	assert_str(str(p1.get_zone_top_card(6).get("id"))).is_equal("OPP-Z7")
-	assert_int(p1.monster_zone).is_equal(4)        # monster was in matched zone 5
+	# Monster in zone 5 (revealed twice): retreats once, to zone 4 (Q493).
+	assert_int(p1.monster_zone).is_equal(4)
+
+
+## The opponent's monster in zone 5 retreats into zone 4; revealed ranks 5 and
+## 4 put zone 4 in the <Destroy> too. Written order: the <Destroy> resolves
+## first, then the retreat, with no order prompt (hunterdurbin/godzilla-sim-issue-tracker#151).
+## Returns the ids GameEvents reported crushed (11.3).
+func _ebp03_073_retreat_into_matched_zone(zone_4_card: Dictionary) -> Dictionary:
+	var card := Real.instance("EBP03-073")
+	var state := States.make_state({
+		"p0": {"main_deck": [Cards.battle(5, 2000, "M-R5"), Cards.battle(4, 2000, "M-R4"),
+			Cards.battle(8, 2000, "M-R8")]},
+		"p1": {"monster_zone": 5, "zone_cards": {3: zone_4_card}},
+	})
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	var crushed: Array[String] = []
+	(s["events"] as GameEvents).battle_card_crushed.connect(
+		func(_pid: int, _zone: int, c: Dictionary) -> void: crushed.append(str(c.get("id"))))
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	return {"state": state, "input": input, "crushed": crushed}
+
+
+func test_ebp03_073_destroys_before_retreating_in_written_order() -> void:
+	var victim := Cards.battle(3, 3000, "OPP-Z4")
+	var r := await _ebp03_073_retreat_into_matched_zone(victim)
+
+	var p1: PlayerState = r["state"].players[1]
+	assert_int((r["input"] as ScriptedPlayerInput).count_calls("choose_option")).is_equal(0)
+	assert_int(p1.monster_zone).is_equal(4)
+	assert_bool(p1.discard_pile.has(victim)).is_true()
+	# Left by the effect <Destroy>, before the monster arrived: not crushed.
+	assert_array(r["crushed"]).is_empty()
+
+
+func test_ebp03_073_protected_card_survives_destroy_then_is_crushed_by_retreat() -> void:
+	# Q227: a monster moved by an opponent's effect into a zone with a card that
+	# "cannot be destroyed" destroys it. The <Destroy> skips the protected card;
+	# the retreat that follows crushes it.
+	var safe := Cards.battle(3, 3000, "SAFE")
+	safe["effect_script"] = INDESTRUCTIBLE
+	var r := await _ebp03_073_retreat_into_matched_zone(safe)
+
+	var p1: PlayerState = r["state"].players[1]
+	assert_int((r["input"] as ScriptedPlayerInput).count_calls("choose_option")).is_equal(0)
+	assert_int(p1.monster_zone).is_equal(4)
+	assert_bool(p1.discard_pile.has(safe)).is_true()
+	assert_array(r["crushed"]).contains_exactly(["SAFE"])
 
 
 func test_ebp03_073_mill_without_matches_changes_nothing_else() -> void:
