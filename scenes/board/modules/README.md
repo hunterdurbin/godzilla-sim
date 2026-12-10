@@ -7,6 +7,7 @@ reads the board's forwarded `_board._x` state.
 
 | Module | Responsibility |
 |---|---|
+| `board_input_router.gd` | `BoardInputRouter` — the one place board input becomes a game action (ADR 0009): handlers `submit(BoardIntent)`, the `policy` (IntentPolicy, default allow-all) is asked first, commit intents run through its executor to MatchCommands and announce `intent_committed`. No legality checks: the handlers keep their gates. Golden: `tests/ui/BoardIntentTraceTest.tscn` |
 | `selection_controller.gd` | Card/zone selection flows and confirm/cancel state machine; prompt previews are controller-cursor stops (`hint_<i>` registry + `prompt_previews_changed` re-resolve) |
 | `hand_controller.gd` | Hand fan layout, sorting, drag interactions |
 | `mobile_layout.gd` | Mobile re-layout (reparents action panel etc.) |

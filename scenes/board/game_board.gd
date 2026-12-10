@@ -103,6 +103,7 @@ var _client_gradients_applied: bool:
 @onready var _ability_banner: ActiveAbilityBanner = $ActiveAbilityBanner
 @onready var _hand: HandController = $HandController
 @onready var _selection: SelectionController = $SelectionController
+@onready var _input_router: BoardInputRouter = $BoardInputRouter
 @onready var _mobile: MobileLayout = $MobileLayout
 @onready var _effect_stack: EffectStackPanel = $EffectStackPanel
 @onready var _sys_menu: SystemMenuController = $SystemMenuController
@@ -856,9 +857,11 @@ func _get_opponent_player() -> PlayerState:
 	return _get_player_state(1 - _get_current_pid())
 
 
-# --- Action submission (sent through the session's MatchCommands port) ---
+# --- Action submission (BoardInputRouter sends it through MatchCommands) ---
 
-func _submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> void:
+## UI bookkeeping BoardInputRouter runs right before it sends a PLAY /
+## END_MAIN game action: mark it pending and lock the action buttons.
+func _before_action_sent() -> void:
 	_action_pending = true
 	_action_submitted_ms = Time.get_ticks_msec()
 	_disable_all_buttons()
@@ -866,7 +869,6 @@ func _submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> vo
 	# host's _rpc_receive_action_context handles this, but solo never gets that
 	# RPC so a clicked-then-played card kept its yellow HighlightOverlay forever.
 	_clear_card_highlight()
-	_session.commands.submit_action(action, params)
 
 
 ## Tracker shim — display logic lives on TurnTrackerModule (sync and a few
@@ -955,12 +957,13 @@ func _on_confirmation_requested(prompt: String, setting: String) -> void:
 		return
 	# Local player: check their per-player settings
 	if _player_settings[current_pid].get(setting, false):
-		_session.commands.resolve_confirmation()
+		_input_router.submit(BoardIntent.confirm_step(current_pid, &"auto_skip"))
 		return
-	_show_confirmation(prompt)
+	_show_confirmation(prompt, current_pid)
 
 
-func _show_confirmation(prompt: String) -> void:
+## Draw / next-turn step for `seat` (the local player answering it).
+func _show_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
 	_disable_all_buttons()
 	btn_confirm.text = _resolve_translated_text(prompt)
@@ -970,7 +973,7 @@ func _show_confirmation(prompt: String) -> void:
 	_awaiting_confirmation = false
 	btn_confirm.disabled = true
 	btn_confirm.add_theme_font_size_override("font_size", 18)
-	_session.commands.resolve_confirmation()
+	_input_router.submit(BoardIntent.confirm_step(seat, &"confirm_button"))
 
 
 func _on_state_changed() -> void:
@@ -1406,14 +1409,13 @@ func _input(event: InputEvent) -> void:
 			var slot: Slot = board.zone_slots[i]
 			var rect := Rect2(slot.global_position, slot.size)
 			if rect.has_point(mouse_pos):
-				var hand_idx: int = _find_hand_index_by_id(selected_card_id)
+				var card_id: String = selected_card_id
+				var hand_idx: int = _find_hand_index_by_id(card_id)
 				_cancel_selection()
 				get_viewport().set_input_as_handled()
 				if hand_idx >= 0:
-					_submit_action(CardEnums.ActionType.PLAY_BATTLE, {
-						"hand_index": hand_idx,
-						"zone_index": i
-					})
+					_input_router.submit(BoardIntent.play(_get_current_pid(),
+							CardEnums.ActionType.PLAY_BATTLE, card_id, i, &"zone_click"))
 				return
 
 
@@ -2074,9 +2076,9 @@ func _show_remote_hand_card_selection(valid_indices: Array[int], prompt: String,
 ## Draw / next-turn step: answered at once when the player auto-skips it.
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
 	if _player_settings[local_player_id].get(setting, false):
-		_session.commands.resolve_confirmation()
+		_input_router.submit(BoardIntent.confirm_step(local_player_id, &"auto_skip"))
 		return
-	_show_confirmation(prompt)
+	_show_confirmation(prompt, local_player_id)
 
 
 func _show_remote_hand_discard(count: int, source_id: String) -> void:
