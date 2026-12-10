@@ -6,7 +6,9 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q333 "Q: Is this effect mandatory? A: Yes." — neither prompt offers a skip;
+##   Q257 "Q: What happens if there are no empty zones or no other battle cards?
+##   A: Nothing happens." — then there is no prompt.
 ## Interactions: None
 ## Implementation notes: None
 
@@ -18,17 +20,16 @@ func on_enter(ctx: EffectContext) -> void:
 	# A card that cannot be moved (EBP05-044) is no choice.
 	occupied = ctx.effect_handler.movable_zones(ctx.owner.player_id, occupied)
 
-	if occupied.is_empty():
+	var empty := ctx.owner.get_empty_zone_indices()
+	# Q257: no other battle card or no unoccupied zone → nothing happens.
+	if occupied.is_empty() or empty.is_empty():
 		return
 
+	# Q333: mandatory — the prompts cannot be declined.
 	var source: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, occupied,
-		tr("STR_EFF_MOVE_BATTLE"), true)
+		tr("STR_EFF_MOVE_BATTLE"))
 	if source < 0:
-		return
-
-	var empty := ctx.owner.get_empty_zone_indices()
-	if empty.is_empty():
 		return
 
 	var dest: int = await ctx.effect_handler.select_zone_target(

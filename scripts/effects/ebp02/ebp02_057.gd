@@ -9,7 +9,8 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q333 "Q: Is this effect mandatory? A: Yes." — neither prompt offers a skip;
+##   with no movable card in the column or no unoccupied zone nothing happens.
 ## Interactions: None
 ## Implementation notes: None
 
@@ -22,17 +23,16 @@ func on_enter(ctx: EffectContext) -> void:
 	var targetable := ctx.get_opponent_column_zones_with_cards(ctx.owner.monster_zone - 1)
 	# A card that cannot be moved (EBP05-044) is no choice.
 	targetable = ctx.effect_handler.movable_zones(ctx.opponent.player_id, targetable)
-	if targetable.is_empty():
+	var empty := ctx.opponent.get_empty_zone_indices()
+	# No card to move or nowhere to move it → nothing happens.
+	if targetable.is_empty() or empty.is_empty():
 		return
 
+	# Q333: mandatory — the prompts cannot be declined.
 	var source: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.opponent.player_id, targetable,
-		tr("STR_EFF_MOVE_OPP_SAME_COLUMN"), true)
+		tr("STR_EFF_MOVE_OPP_SAME_COLUMN"))
 	if source < 0:
-		return
-
-	var empty := ctx.opponent.get_empty_zone_indices()
-	if empty.is_empty():
 		return
 
 	var dest: int = await ctx.effect_handler.select_zone_target(

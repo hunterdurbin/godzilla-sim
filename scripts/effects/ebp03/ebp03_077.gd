@@ -8,7 +8,7 @@ extends CardEffect
 # Tested: Yes
 # Known issues: None
 # Edge cases: None
-# Rules: None
+# Rules: "return 1 ... monster card" (JA 「手札に戻す」) has no optional wording — the discard pick offers no skip.
 # Interactions: None
 # Implementation notes: None
 
@@ -78,7 +78,8 @@ func _return_low_rank_monster(ctx: EffectContext) -> void:
 	var selected := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(card): return CardUtils.is_monster(card) and CardUtils.rank_at_most(card, 2),
-		tr("STR_EFF_EBP03_077_PROMPT_A")
+		tr("STR_EFF_EBP03_077_PROMPT_A"),
+		false  # mandatory: no optional wording
 	)
 	if not selected.is_empty():
 		ctx.effect_handler.return_discard_to_hand(ctx.owner.player_id, selected)
@@ -88,7 +89,8 @@ func _return_any_monster(ctx: EffectContext) -> void:
 	var selected := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
 		func(card): return CardUtils.is_monster(card),
-		tr("STR_EFF_EBP03_077_PROMPT_B")
+		tr("STR_EFF_EBP03_077_PROMPT_B"),
+		false  # mandatory: no optional wording
 	)
 	if not selected.is_empty():
 		ctx.effect_handler.return_discard_to_hand(ctx.owner.player_id, selected)

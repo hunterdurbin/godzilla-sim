@@ -8,7 +8,10 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q189 "Q: Is this effect mandatory? A: Yes." — each discard pick offers no skip;
+##   Q197 "Q: If there is only one valid Evolution target in the discard pile, what
+##   happens? A: Play that card in any adjacent zone." — with no adjacent zone left
+##   the next card stays in the discard pile.
 ## Interactions: None
 ## Implementation notes: None
 
@@ -35,8 +38,11 @@ func on_enter(ctx: EffectContext) -> void:
 	if valid_adjacent.is_empty():
 		return
 
-	# Play up to 2 matching cards from discard pile
+	# Play 2 matching cards from discard pile (fewer if fewer exist)
 	for _i in range(2):
+		# No adjacent zone left: the next card has nowhere to be played.
+		if valid_adjacent.is_empty():
+			break
 		# Search discard for rank 4 or lower battle cards with Evolution
 		var selected := await ctx.effect_handler.search_discard(
 			player.player_id,
@@ -46,7 +52,8 @@ func on_enter(ctx: EffectContext) -> void:
 				if card.get("rank", 0) > 4:
 					return false
 				return card.has("evolution_rank"),
-			tr("STR_EFF_ESD02_003_DISCARD_PROMPT")
+			tr("STR_EFF_ESD02_003_DISCARD_PROMPT"),
+			false  # Q189: mandatory
 		)
 		if selected.is_empty():
 			break

@@ -132,6 +132,41 @@ func test_ebp01_034_overload_applies_destroy_replacement() -> void:
 	assert_array(_ids(p0.discard_pile)).not_contains([str(g2023["id"])])
 
 
+## EBP01-034 is mandatory — Q189: "Q: Is this effect mandatory? A: Yes." —
+## so the discard search offers no skip while an Evolution card is there.
+func test_ebp01_034_play_is_mandatory_and_offers_no_skip() -> void:
+	var card := Real.instance("EBP01-034")
+	var wanted := Real.instance("EBP01-044")
+	var state := States.make_state({"p0": {"current_monster": card, "monster_zone": 1}})
+	state.players[0].discard_pile.append(wanted)
+	var s := States.make_session(state)
+	var input: ScriptedPlayerInput = s["input"]
+
+	s["effect_handler"].dispatcher.trigger_enter(0, card)
+	await s["effect_handler"].check_timing.resolve()
+
+	var searches := _calls_of(input, "search_cards")
+	assert_int(searches.size()).is_equal(1)
+	assert_bool(searches[0].get("allow_skip", true)).is_false()
+	assert_str(str(state.players[0].get_zone_top_card(1).get("id"))).is_equal(str(wanted["id"]))
+
+
+## EBP01-034 with no Evolution card in the discard pile: nothing happens.
+func test_ebp01_034_no_evolution_card_does_nothing() -> void:
+	var card := Real.instance("EBP01-034")
+	var state := States.make_state({"p0": {"current_monster": card, "monster_zone": 1}})
+	state.players[0].discard_pile.append(Cards.battle(2, 3000, "DIS-BTL"))
+	var s := States.make_session(state)
+	var input: ScriptedPlayerInput = s["input"]
+
+	s["effect_handler"].dispatcher.trigger_enter(0, card)
+	await s["effect_handler"].check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_bool(state.players[0].zone_has_cards(1)).is_false()
+	assert_int(state.players[0].discard_pile.size()).is_equal(1)
+
+
 ## EBP02-058 / EBP02-062 <Revenge>: return up to 1 trait-matching monster card
 ## from the discard pile to hand.
 func test_revenge_returns_trait_monster_from_discard(card_id: String, wanted_id: String,
@@ -185,6 +220,39 @@ func test_ebp03_021_enter_returns_base_strategy_from_discard() -> void:
 	assert_array(_ids(_calls_of(input, "search_cards")[0]["matching"])).contains_exactly([wanted["id"]])
 
 
+## EBP03-021: "Return 1 strategy card with <Base>" (JA 「手札に戻す」) has no
+## optional wording — the discard search offers no skip.
+func test_ebp03_021_return_is_mandatory_and_offers_no_skip() -> void:
+	var card := Real.instance("EBP03-021")
+	var wanted := Real.instance("EBP03-070")
+	var state := States.make_state({"p0": {"current_monster": card, "monster_zone": 1}})
+	state.players[0].discard_pile.append(wanted)
+	var s := States.make_session(state)
+	var input: ScriptedPlayerInput = s["input"]
+
+	s["effect_handler"].dispatcher.trigger_enter(0, card)
+	await s["effect_handler"].check_timing.resolve()
+
+	var searches := _calls_of(input, "search_cards")
+	assert_int(searches.size()).is_equal(1)
+	assert_bool(searches[0].get("allow_skip", true)).is_false()
+	assert_array(_ids(state.players[0].hand)).contains_exactly([wanted["id"]])
+
+
+## EBP03-021 with no <Base> strategy in the discard pile: nothing happens.
+func test_ebp03_021_no_base_strategy_does_nothing() -> void:
+	var card := Real.instance("EBP03-021")
+	var state := States.make_state({"p0": {"current_monster": card, "monster_zone": 1}})
+	state.players[0].discard_pile.append(Cards.strategy(1, "DIS-STR"))
+	var s := States.make_session(state)
+
+	s["effect_handler"].dispatcher.trigger_enter(0, card)
+	await s["effect_handler"].check_timing.resolve()
+
+	assert_int(state.players[0].hand.size()).is_equal(0)
+	assert_int(state.players[0].discard_pile.size()).is_equal(1)
+
+
 ## EBP03-007 <When Invading> (monster): reveal deck-top cards equal to the
 ## opponent monster's rank, add 1 red/blue battle card to hand, discard the rest.
 func test_ebp03_007_invading_reveals_and_adds_red_or_blue_battle() -> void:
@@ -210,6 +278,46 @@ func test_ebp03_007_invading_reveals_and_adds_red_or_blue_battle() -> void:
 	assert_array(_ids(state.players[0].discard_pile)).contains_exactly_in_any_order(["RV-STR", "RV-MON"])
 	assert_int(state.players[0].main_deck.size()).is_equal(1)
 	assert_array(_ids(_calls_of(input, "search_cards")[0]["matching"])).contains_exactly(["RV-RED"])
+
+
+## EBP03-007: "Add 1 red or blue battle card among them to your hand" (JA
+## 「手札に加え」) has no optional wording — the pick offers no skip while a
+## red/blue battle card was revealed.
+func test_ebp03_007_add_is_mandatory_and_offers_no_skip() -> void:
+	var card := Real.instance("EBP03-007")
+	var deck: Array[Dictionary] = [Cards.battle(2, 3000, "RV-RED"), Cards.strategy(1, "RV-STR")]
+	var state := States.make_state({
+		"p0": {"current_monster": card, "monster_zone": 2, "main_deck": deck},
+		"p1": {"current_monster": Cards.monster(2, 9000)},
+	})
+	var s := States.make_session(state)
+	var input: ScriptedPlayerInput = s["input"]
+
+	s["effect_handler"].dispatcher.trigger_when_invading(0, 1, 2)
+	await s["effect_handler"].check_timing.resolve()
+
+	var picks := _calls_of(input, "search_cards")
+	assert_int(picks.size()).is_equal(1)
+	assert_bool(picks[0].get("allow_skip", true)).is_false()
+	assert_array(_ids(state.players[0].hand)).contains_exactly(["RV-RED"])
+
+
+## EBP03-007 with no red/blue battle card revealed: nothing is added and the
+## revealed cards all go to the discard pile.
+func test_ebp03_007_no_red_or_blue_battle_adds_nothing() -> void:
+	var card := Real.instance("EBP03-007")
+	var deck: Array[Dictionary] = [Cards.strategy(1, "RV-STR"), Cards.monster(1, 5000, [], "RV-MON")]
+	var state := States.make_state({
+		"p0": {"current_monster": card, "monster_zone": 2, "main_deck": deck},
+		"p1": {"current_monster": Cards.monster(2, 9000)},
+	})
+	var s := States.make_session(state)
+
+	s["effect_handler"].dispatcher.trigger_when_invading(0, 1, 2)
+	await s["effect_handler"].check_timing.resolve()
+
+	assert_int(state.players[0].hand.size()).is_equal(0)
+	assert_array(_ids(state.players[0].discard_pile)).contains_exactly_in_any_order(["RV-STR", "RV-MON"])
 
 
 ## EBP03-011 <Enter> (monster): reveal deck-top cards equal to the opponent
