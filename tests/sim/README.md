@@ -30,7 +30,7 @@ byte-identical across runs — so any diff is a real behavior change.
 ./tests/sim/run_sim_diff.sh <godot> [base_ref=main] [games=50] [p1=HARD] [p2=HARD] \
     [deck1=@tests/sim/decks/esd01_starter.deck] [deck2=@tests/sim/decks/esd02_starter.deck] [seed=424242] \
     [--pair "deckA|deckB"]... [--pairs-file <file>]... [--bots "P1[:P2],..."] \
-    [--tier fast|full|auto] [--pairs auto] [--jobs N] [--no-cache]
+    [--tier smoke|fast|full|auto] [--pairs auto] [--jobs N] [--no-cache]
 ```
 
 Progress: each run writes `.godot/sim_progress/<pid>` (removed on exit);
@@ -171,37 +171,45 @@ machine.
   (`tests/sim/test_base_cache.sh` checks this against a fake Godot).
 - `--no-cache` replays every base game and neither reads nor writes it.
 
-**Auto tier and pairs (`--tier`, `--pairs auto`).** A KAIJU game takes about
-7 s and a HARD game under 1 s, so KAIJU is ~90% of a sim's time, and agents
-guessed pair files by hand. Two flags let the diff choose
-(`sim_plan.py`, from the snapshot's change against the base):
+**Smoke tier, auto tier and pairs (`--tier`, `--pairs auto`).** A KAIJU game
+takes about 7 s and a HARD game under 1 s, so KAIJU is ~90% of a broad sim's
+time; about 15 per-ticket diffs caught zero regressions (unit tests, the
+harness and code review caught every real bug). So a ticket runs a small
+smoke, and the broad KAIJU + HARD sweep runs nightly on `main`
+(§ Nightly sweep). `sim_plan.py` reads the snapshot's change against the base:
 
-- `--tier fast` = `--bots HARD`; `--tier full` = `--bots KAIJU,HARD`;
-  `--tier auto` = `full` only when the diff reaches the KAIJU planner, else
-  `fast`. The report opens with `Tier: auto -> <tier> (<why>)`. An explicit
-  `--bots` wins (the report says so); `--tier` replaces positional p1/p2.
-  Rules changes show under HARD too, so `fast` is a real check, not a skip.
-  `auto` picks `full` when any changed file is:
-  - under `scripts/bot/` (the planner is `scripts/bot/kaiju/`);
-  - `scripts/effects/effect_queries.gd` or `scripts/core/rules_engine.gd`
-    (the queries and rules the planner scores boards with);
-  - a per-card script (`scripts/effects/<set>/*.gd`) with an added or removed
-    `bot_*` line (a planner hint; `get_bot_*` too), or a new one with any.
-  Nothing else counts: a card-only, UI, docs or other `scripts/core/` change
-  is `fast`. Change the list in `sim_plan.py` (`FULL_DIRS`, `FULL_FILES`,
-  `touches_bot_hint`).
-- `--pairs auto` adds pairs on top of any explicit `--pair` / `--pairs-file`
-  (those run first; a repeated pair runs once). From the changed files:
-  - each changed card script (`scripts/effects/<set>/*.gd`): its card ids
-    (`card_coverage.py`) and one deck that plays them, against a starter
-    (`esd02_starter`, or `esd01_starter` when the deck is esd02's). The deck
-    is the committed one (`tests/sim/decks/`) with the most copies, else a
-    user decklist; a card an already chosen deck plays adds no pair;
+- `--tier smoke` = HARD v HARD, **5 games** (an explicit `[games]` wins) on
+  `--pairs auto` limited to **one pair per changed card script**
+  (`scripts/effects/<set>/*.gd`) **plus the `pairs/control.txt` pairs**. A
+  shared engine or bot change adds no other `pairs/*.txt` set in smoke; the
+  note says so. Target: 30-90 s for a typical ticket.
+- `--tier auto` = `smoke`, always. The report opens with
+  `Tier: auto -> smoke (5 games HARD v HARD; <why>)`; when the change reaches
+  the KAIJU planner (under `scripts/bot/`, `effect_queries.gd`,
+  `rules_engine.gd`, or a card script with an added / removed `bot_*` line;
+  `FULL_DIRS`, `FULL_FILES`, `touches_bot_hint` in `sim_plan.py`) the reason
+  says KAIJU is left to the nightly sweep. A ticket that wants KAIJU or a
+  coverage set now asks for it: `--tier full`, `--pairs-file pairs/<set>.txt`.
+- `--tier fast` = `--bots HARD` and `--tier full` = `--bots KAIJU,HARD`, for
+  explicit use (50 games by default; they do not imply `--pairs auto`). An
+  explicit `--bots` wins over `--tier` (the report says so); `--tier` replaces
+  positional p1/p2. With `--bots` given, `--tier smoke|auto` is ignored: 50
+  games and no smoke pairs unless `--pairs auto` is passed.
+- `--pairs auto` (with fast / full / no tier) adds pairs on top of any
+  explicit `--pair` / `--pairs-file` (those run first; a repeated pair runs
+  once). From the changed files:
+  - each changed card script: its card ids (`card_coverage.py`) and one deck
+    that plays them, against a starter (`esd02_starter`, or `esd01_starter`
+    when the deck is esd02's). The deck is the committed one
+    (`tests/sim/decks/`) with the most copies, else a user decklist; a card an
+    already chosen deck plays adds no pair;
   - a shared engine file (`scripts/core/**`, `scripts/effects/*.gd` outside
     the set dirs; `trigger_map.gd` is generated and does not count): every
     pair of `pairs/control.txt` and then of every other `pairs/*.txt`;
   - a `scripts/bot/` change: the `control.txt` pairs;
   - a change that touches none of these leaves the default pair.
+  Smoke uses the same card rule but always adds `control.txt` and never the
+  engine sets.
   Each pair prints as `Pairs: + <deckA|deckB> (<why>)`. A changed card no
   deck plays prints `Pairs: UNCOVERED: no deck plays <ids>; add a
   tests/sim/decks/cov_*.deck` **before anything runs**: add the coverage deck
@@ -210,12 +218,11 @@ guessed pair files by hand. Two flags let the diff choose
 `./tests/sim/test_sim_plan.sh` checks both against edited scratch worktrees
 and the fake Godot.
 
-**Run the sim once, late.** Iterate on the unit tests and `--tier fast`
-(`--tier auto --pairs auto` costs the same). Run the ticket's sim once the
+**Run the sim once, late.** Iterate on the unit tests. Run the ticket's smoke
+(`--tier auto`) once the
 design questions are settled and the code-review fixes are in, in the
 background (`run_in_background`): a run started before the review is wasted
-whenever the review changes code. Tier `full` runs once, after the review
-fixes, never while iterating. A rerun after a late fix replays only the
+whenever the review changes code. A rerun after a late fix replays only the
 head (the base is cached).
 
 **Decks.** A deck is a decklist name (the user's decklists dir) or
@@ -351,11 +358,43 @@ Caveats: bot code must consume the global RNG in identical order for diffs
 to be meaningful (see `docs/restructure/conventions.md` → RNG rule). The
 `ObjectDB instances leaked` warning at exit is pre-existing noise.
 
+## Nightly sweep
+
+`.github/workflows/nightly-sim.yml` (daily 06:17 UTC, or `workflow_dispatch`
+with a `games` input) runs `run_sim_diff.sh godot <base> 20 --tier full`, KAIJU
+v KAIJU and HARD v HARD, in the `barichello/godot-ci:4.6` image (python3 and
+rsync installed in the job). One matrix leg per `pairs/*.txt` file, plus a
+`changed` leg (`--pairs auto`: the cards changed since the base, and every set
+again on an engine change).
+
+- **Base ref:** the tag `sim-nightly`, the commit the last fully green nightly
+  tested. The `advance` job force-moves it to the tested commit only when every
+  leg ended STATUS 0 or 3. No tag: the first run records one and runs nothing.
+  Main unmoved since the tag: nothing runs. A red night leaves the tag, so the
+  next night re-covers the same range.
+- **Red = STATUS 1 or 4 (or a crash) in any leg, or STATUS 2 in the `changed`
+  leg** (in a set leg a changed card is UNEXERCISED simply because that set's
+  decks lack it, so 2 is not a failure there). The run fails, each leg uploads
+  its report as artifact `sim-report-<leg>` and prints it in the job summary.
+  Nothing opens a tracker issue: that needs a token for
+  `hunterdurbin/godzilla-sim-issue-tracker`, which `GITHUB_TOKEN` is not and no
+  PAT is configured. Triage a red run by hand per § Acceptance (trace the
+  splits, then file a ticket).
+- **Time:** about 7 s per KAIJU game x 20 games per pair, base and head in
+  parallel, so ~3 minutes per pair; 4-5 min for `control`, ~75 min for a
+  `changed` leg that runs every set. Each leg may run 180 min (a job may run 6 h).
+
 ## Acceptance
 
-When a ticket's sim diff counts as done: the default run is
-`--tier auto --pairs auto` (§ Auto tier and pairs), plus any explicit pair
-the change needs (an engine-only change wants decks that exercise it, § Decks).
+When a ticket's sim diff counts as done: the default run is `--tier auto`
+(= smoke, § Smoke tier), plus any explicit pair the change needs (an
+engine-only change wants decks that exercise it, § Decks: smoke runs
+control only, so add a `--pair` / `--pairs-file` when control does not fire
+the rule). Done means: a
+STATUS 0, 2 (with the card's unit-test-only reason), or 3 as below, or a
+traced STATUS 1; 0 SCRIPT ERRORs; and every changed card exercised (or a
+unit-test-only reason, per `CODING_STANDARDS.md` § Evidence). The broad
+safety net is the nightly sweep, not the ticket.
 
 - **No behaviour change intended** (a refactor, tooling): `STATUS: 0`.
 - **Intended behaviour change**: `STATUS: 1` is done when the ticket report

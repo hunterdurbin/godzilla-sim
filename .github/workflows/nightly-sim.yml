@@ -1,0 +1,175 @@
+name: Nightly Sim
+
+# The broad bot-sim sweep (tests/sim/README.md § Nightly sweep). Per-ticket
+# runs are a small smoke (`--tier auto` = smoke); this is the safety net:
+# every deck pair of tests/sim/pairs/*.txt, 20 games, KAIJU v KAIJU and
+# HARD v HARD, seed-matched against the commit the last green nightly ran on.
+#
+# Base ref: the tag `sim-nightly`, moved to the tested commit when every leg
+# ends STATUS 0 or 3 (and nothing else touches it). No tag yet = first run:
+# the tag is recorded at today's commit and nothing runs. A red night leaves
+# the tag, so the next night re-covers the same range plus the new commits.
+#
+# A red leg (STATUS 1 / 2 / 4, or a crash) fails the run and uploads its
+# report as the artifact `sim-report-<leg>` (also in the job summary).
+# Opening an issue in hunterdurbin/godzilla-sim-issue-tracker would need a
+# token for that repo: GITHUB_TOKEN is scoped to this one, and no PAT is
+# configured. So the failed run is the signal; triage the report by hand.
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # daily, 06:17 UTC (off the hour: the top of it is busy)
+  workflow_dispatch:
+    inputs:
+      games:
+        description: Games per pair (the nightly default is 20)
+        default: "20"
+
+concurrency:
+  group: nightly-sim
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GAMES: ${{ github.event.inputs.games || '20' }}
+
+jobs:
+  plan:
+    name: Plan (base ref)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.base.outputs.run }}
+      base: ${{ steps.base.outputs.base }}
+      head: ${{ steps.base.outputs.head }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Resolve base (tag sim-nightly) and head
+        id: base
+        run: |
+          head="$(git rev-parse HEAD)"
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+          git fetch --force --tags origin
+          if ! base="$(git rev-parse --verify --quiet 'refs/tags/sim-nightly^{commit}')"; then
+            echo "No sim-nightly tag yet: the first run records $head and runs nothing."
+            echo "run=bootstrap" >> "$GITHUB_OUTPUT"
+            echo "base=$head" >> "$GITHUB_OUTPUT"
+          elif ! git merge-base --is-ancestor "$base" "$head"; then
+            echo "sim-nightly ($base) is not an ancestor of $head (force-push?): re-recording it, nothing runs."
+            echo "run=bootstrap" >> "$GITHUB_OUTPUT"
+            echo "base=$head" >> "$GITHUB_OUTPUT"
+          elif [ "$base" = "$head" ]; then
+            echo "main is still at the last green nightly ($head): nothing to compare."
+            echo "run=no" >> "$GITHUB_OUTPUT"
+            echo "base=$base" >> "$GITHUB_OUTPUT"
+          else
+            echo "Comparing $base (sim-nightly) -> $head"
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+            echo "base=$base" >> "$GITHUB_OUTPUT"
+          fi
+
+  sweep:
+    name: Sweep (${{ matrix.leg }})
+    needs: plan
+    if: needs.plan.outputs.run == 'yes'
+    runs-on: ubuntu-latest
+    # One leg = one pairs file (a KAIJU game is ~7 s; the longest leg is the
+    # `changed` one on a day that touched the engine, ~26 pairs). A job may
+    # run 6 h; this stops a wedged Godot well before that.
+    timeout-minutes: 180
+    container:
+      image: barichello/godot-ci:4.6
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # one leg per tests/sim/pairs/*.txt: a new pairs file needs a leg here
+          - leg: control
+            args: --pairs-file tests/sim/pairs/control.txt
+          - leg: ebp05
+            args: --pairs-file tests/sim/pairs/ebp05.txt
+          - leg: awakening
+            args: --pairs-file tests/sim/pairs/awakening.txt
+          - leg: coverage_followup
+            args: --pairs-file tests/sim/pairs/coverage_followup.txt
+          # The cards changed since the base, each against a deck that plays
+          # it (plus every set again on a shared-engine change). Only this
+          # leg fails on STATUS 2 (UNEXERCISED): in the set legs a changed
+          # card is "unexercised" just because that set's decks lack it.
+          - leg: changed
+            args: --pairs auto
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.head }}
+          fetch-depth: 0
+
+      # The godot-ci image ships without Python (run_sim_diff.sh needs
+      # python3) and rsync (its snapshot of the tree).
+      - name: Install python3, rsync
+        run: apt-get update -qq && apt-get install -y -qq python3 rsync > /dev/null
+
+      - name: Trust the workspace
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # Same first-import noise as the Unit Tests job (tests.yml).
+      - name: Import project
+        run: godot --headless --path . --import || true
+
+      - name: Sim diff (KAIJU + HARD)
+        id: sim
+        shell: bash
+        run: |
+          set +e
+          base='${{ needs.plan.outputs.base }}'
+          # shellcheck disable=SC2086
+          ./tests/sim/run_sim_diff.sh godot "$base" "$GAMES" --tier full ${{ matrix.args }} --no-cache > sim-report.txt 2>&1
+          code=$?
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Sim ${{ matrix.leg }}: exit $code"
+            echo "base \`$base\` -> head \`${{ needs.plan.outputs.head }}\`, $GAMES games"
+            echo '```'
+            tail -c 60000 sim-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          tail -3 sim-report.txt
+          case "$code" in
+            0|3) ;;                                  # identical / log-only
+            2) [ '${{ matrix.leg }}' = changed ] && exit 1 ;;  # UNEXERCISED
+            *) exit 1 ;;                             # 1 differs, 4 bad args, other: crash
+          esac
+          exit 0
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-report-${{ matrix.leg }}
+          path: sim-report.txt
+          if-no-files-found: ignore
+
+  # Moves the base for tomorrow, only when every leg was green (or nothing
+  # ran: the first run, or a still-unmoved main).
+  advance:
+    name: Move sim-nightly
+    needs: [plan, sweep]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.run != 'no' && (needs.plan.outputs.run == 'bootstrap' || needs.sweep.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.head }}
+
+      - name: Tag the tested commit
+        run: |
+          git tag -f sim-nightly '${{ needs.plan.outputs.head }}'
+          git push --force origin refs/tags/sim-nightly
