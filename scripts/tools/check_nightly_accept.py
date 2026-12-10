@@ -30,7 +30,7 @@ FAILS = []
 # Run 48459417962: an accept dispatch that failed in plan; sweep and move skipped.
 REAL_FAILED_ACCEPT = (
     {"id": 48459417962, "path": WORKFLOW, "name": "Nightly Sim", "status": "completed",
-     "conclusion": "failure", "head_sha": "32f9dd5bb4e31bb5aaf465805c2c307b875c9858"},
+     "head_branch": "ticket/147-nightly-accept", "conclusion": "failure", "head_sha": "32f9dd5bb4e31bb5aaf465805c2c307b875c9858"},
     {"total_count": 3, "jobs": [
         {"name": "Plan (base ref)", "status": "completed", "conclusion": "failure"},
         {"name": "Sweep (${{ matrix.leg }})", "status": "completed", "conclusion": "skipped"},
@@ -39,7 +39,7 @@ REAL_FAILED_ACCEPT = (
 # Run 48445588058: the green bootstrap that recorded the tag.
 REAL_GREEN_BOOTSTRAP = (
     {"id": 48445588058, "path": WORKFLOW, "name": "Nightly Sim", "status": "completed",
-     "conclusion": "success", "head_sha": "9fd99d8806b021cabfba27fae1898f8101f8ced1"},
+     "head_branch": "main", "conclusion": "success", "head_sha": "9fd99d8806b021cabfba27fae1898f8101f8ced1"},
     {"total_count": 3, "jobs": [
         {"name": "Plan (base ref)", "status": "completed", "conclusion": "success"},
         {"name": "Move sim-nightly", "status": "completed", "conclusion": "success"},
@@ -50,17 +50,37 @@ RUN_ID = 7  # the synthetic red run's id
 LEGS = ["control", "ebp05", "awakening", "coverage_followup", "changed"]
 
 
-def red_run(head, leg_conclusions=None, **over):
-    """A red sweep run's (run, jobs) JSON: every leg ran, `changed` failed."""
+# A leg job's conclusion -> its sim step's, as GitHub reports them: a job
+# that timed out or was cancelled mid-sim leaves that step cancelled.
+SIM_STEP_FOR = {"success": "success", "failure": "failure", "timed_out": "cancelled",
+                "cancelled": "cancelled", "skipped": None}
+
+
+def leg_job(leg, conclusion, sim_step="default"):
+    """A Sweep job's JSON. sim_step: the sim step's conclusion (None = no such
+    step listed); "default" derives it from the job's (SIM_STEP_FOR)."""
+    if sim_step == "default":
+        sim_step = SIM_STEP_FOR[conclusion]
+    steps = [{"name": "Install python3, rsync", "conclusion": "success"}]
+    if sim_step is not None:
+        steps.append({"name": "Sim diff (KAIJU + HARD)", "conclusion": sim_step})
+    return {"name": "Sweep (%s)" % leg, "status": "completed", "conclusion": conclusion,
+            "steps": steps if conclusion != "skipped" else []}
+
+
+def red_run(head, leg_conclusions=None, sim_steps=None, **over):
+    """A red sweep run's (run, jobs) JSON on main: every leg ran its sim,
+    `changed` failed. sim_steps: leg -> its sim step's conclusion (None = the
+    job failed before that step)."""
     concl = {leg: "success" for leg in LEGS}
     concl["changed"] = "failure"
     concl.update(leg_conclusions or {})
     run = {"id": RUN_ID, "path": WORKFLOW, "name": "Nightly Sim", "status": "completed",
-           "conclusion": "failure", "head_sha": head}
+           "head_branch": "main", "conclusion": "failure", "head_sha": head}
     run.update(over)
+    sim_steps = sim_steps or {}
     jobs = [{"name": "Plan (base ref)", "status": "completed", "conclusion": "success"}]
-    jobs += [{"name": "Sweep (%s)" % leg, "status": "completed", "conclusion": c}
-             for leg, c in concl.items()]
+    jobs += [leg_job(leg, c, sim_steps.get(leg, "default")) for leg, c in concl.items()]
     jobs.append({"name": "Move sim-nightly", "status": "completed", "conclusion": "skipped"})
     return run, {"total_count": len(jobs), "jobs": jobs}
 
@@ -75,6 +95,9 @@ def make_repo(root):
     git(root, "init", "-q")
     git(root, "config", "user.email", "t@example.invalid")
     git(root, "config", "user.name", "t")
+    # Not the developer's global signing or hooks: they'd fail or prompt here.
+    git(root, "config", "commit.gpgsign", "false")
+    git(root, "config", "core.hooksPath", os.devnull)
     shas = []
     for i in range(1, 5):
         git(root, "commit", "-q", "--allow-empty", "-m", "c%d" % i)
@@ -88,7 +111,8 @@ def gate(root, tested_run, pair, main, tag):
         json.dump(run, f)
     with open(os.path.join(root, "jobs.json"), "w") as f:
         json.dump(jobs, f)
-    return subprocess.run([sys.executable, GATE, str(tested_run), "run.json", "jobs.json", main, tag],
+    return subprocess.run([sys.executable, GATE, str(tested_run), "run.json", "jobs.json", main, tag,
+                           "main"],
                           cwd=root, capture_output=True, text=True)
 
 
@@ -116,8 +140,22 @@ def main():
         expect("red run at c3", gate(root, RUN_ID, red_run(c3), head, tag), True, c3)
         expect("red run at main", gate(root, RUN_ID, red_run(c4), head, tag), True, c4)
         expect("red run, no tag yet", gate(root, RUN_ID, red_run(c3), head, ""), True, c3)
-        expect("timed-out leg is still swept",
-               gate(root, RUN_ID, red_run(c3, {"control": "timed_out"}), head, tag), True, c3)
+        expect("timed-out leg (the sim stopped partway)",
+               gate(root, RUN_ID, red_run(c3, {"control": "timed_out"}), head, tag), False,
+               "Sweep (control) timed_out")
+        expect("leg failed before its sim (e.g. apt-get)",
+               gate(root, RUN_ID, red_run(c3, sim_steps={"ebp05": None}), head, tag), False,
+               "Sweep (ebp05) never finished its sim")
+        expect("leg failed, its sim step cancelled",
+               gate(root, RUN_ID, red_run(c3, sim_steps={"changed": "cancelled"}), head, tag),
+               False, "Sweep (changed) never finished its sim")
+        expect("every leg failed before its sim",
+               gate(root, RUN_ID, red_run(c3, {leg: "failure" for leg in LEGS},
+                                          {leg: None for leg in LEGS}), head, tag),
+               False, "never finished its sim")
+        expect("run on another branch",
+               gate(root, RUN_ID, red_run(c3, head_branch="ticket/x"), head, tag), False,
+               "ran on ticket/x, not main")
         expect("cancelled leg", gate(root, RUN_ID, red_run(c3, {"ebp05": "cancelled"}), head, tag),
                False, "Sweep (ebp05) cancelled")
         expect("skipped leg", gate(root, RUN_ID, red_run(c3, {"awakening": "skipped"}), head, tag),

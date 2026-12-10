@@ -26,9 +26,11 @@ name: Nightly Sim
 # it: commits after it were never compared
 # (hunterdurbin/godzilla-sim-issue-tracker#149). The plan job reads the run
 # from the API and .github/scripts/nightly_accept_check.py refuses it unless
-# it is a completed, failed run of this workflow whose every sweep leg ran
-# (none cancelled or skipped), with its head on the default branch and
-# strictly past the current sim-nightly (or no tag yet). A refusal fails the
+# it is a completed, failed run of this workflow on the default branch whose
+# every sweep leg ran its sim step to the end (a leg that failed before it,
+# or was cancelled, skipped or timed out, compared none or part of the
+# range), with its head on the default branch and strictly past the current
+# sim-nightly (or no tag yet). A refusal fails the
 # run and leaves the tag; else the advance job moves the tag and writes
 # old -> new in the job summary.
 #
@@ -109,7 +111,8 @@ jobs:
             gh api "$api" > "$RUNNER_TEMP/run.json" || fail "no such run in $GITHUB_REPOSITORY"
             gh api "$api/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json" || fail "cannot list its jobs"
             sha="$(python3 .github/scripts/nightly_accept_check.py "$TESTED_RUN" \
-              "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/jobs.json" "$main" "$tag" 2> "$RUNNER_TEMP/why")" \
+              "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/jobs.json" "$main" "$tag" "${DEFAULT_REF#refs/heads/}" \
+              2> "$RUNNER_TEMP/why")" \
               || fail "$(tr -d '\n' < "$RUNNER_TEMP/why" | tr -c '0-9a-zA-Z ()._:/,=-' '?')"
             echo "Accepting run $TESTED_RUN's head $sha: sim-nightly ${tag:-(no tag)} -> $sha, nothing runs."
             run=accept base="$sha" head="$sha"
@@ -180,6 +183,8 @@ jobs:
       - name: Import project
         run: godot --headless --path . --import || true
 
+      # tested_run checks this step by name (.github/scripts/nightly_accept_check.py
+      # SIM_STEP): rename both together.
       - name: Sim diff (KAIJU + HARD)
         id: sim
         shell: bash

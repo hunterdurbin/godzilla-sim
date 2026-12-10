@@ -398,10 +398,13 @@ again on an engine change).
   nothing: it moves the tag to the head the red run swept, never past it, so
   commits that landed since are compared the next night
   (hunterdurbin/godzilla-sim-issue-tracker#149). It refuses (fails, tag left)
-  unless the run is a completed, failed Nightly Sim run whose every sweep leg
-  ran (a cancelled or skipped leg compared only part of the range; failed
-  and timed-out legs are fine, the trace explains them), with its head on
-  `main` and strictly past the current `sim-nightly` (or no tag yet). The
+  unless the run is a completed, failed Nightly Sim run on `main` whose
+  every sweep leg ran its sim step to the end (a leg that failed before it,
+  at checkout or apt-get say, or was cancelled, skipped or timed out,
+  compared none or part of the range; a sim that ran and went red is fine,
+  the trace explains it), with its head on `main` and strictly past the
+  current `sim-nightly` (or no tag yet). A night whose legs never finished
+  their sims can't be accepted: re-run it instead. The
   checks live in `.github/scripts/nightly_accept_check.py`. Then it moves the
   tag and writes `old -> new` in its summary. The games per pair are not
   checked: accepting a sweep dispatched with fewer than 20 games accepts a
