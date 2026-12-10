@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What a sim diff should run for the change at hand (run_sim_diff.sh
-`--tier auto` / `--pairs auto`; tests/sim/README.md § Auto tier and pairs).
+`--tier auto` / `--pairs auto`; tests/sim/README.md § Smoke tier, auto tier and pairs).
 
   tier   `--tier auto` is always smoke (HARD v HARD, 5 games, the changed
          cards' pairs plus control.txt); the reason also says when the change

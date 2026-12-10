@@ -60,6 +60,10 @@ jobs:
             echo "No sim-nightly tag yet: the first run records $head and runs nothing."
             echo "run=bootstrap" >> "$GITHUB_OUTPUT"
             echo "base=$head" >> "$GITHUB_OUTPUT"
+          elif ! git merge-base --is-ancestor "$base" "$head"; then
+            echo "sim-nightly ($base) is not an ancestor of $head (force-push?): re-recording it, nothing runs."
+            echo "run=bootstrap" >> "$GITHUB_OUTPUT"
+            echo "base=$head" >> "$GITHUB_OUTPUT"
           elif [ "$base" = "$head" ]; then
             echo "main is still at the last green nightly ($head): nothing to compare."
             echo "run=no" >> "$GITHUB_OUTPUT"

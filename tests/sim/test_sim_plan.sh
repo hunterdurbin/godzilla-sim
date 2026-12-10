@@ -1,6 +1,6 @@
 #!/bin/bash
 # Self-test of run_sim_diff.sh's --tier smoke|auto / --pairs auto and
-# sim_plan.py, which picks them from the diff (tests/sim/README.md § Auto tier and pairs):
+# sim_plan.py, which picks them from the diff (tests/sim/README.md § Smoke tier, auto tier and pairs):
 # the planner's rules directly on edited scratch worktrees of HEAD, then a few
 # runs of run_sim_diff.sh against the fake Godot (tests/sim/fake_godot.sh).
 # Takes about a minute (each run_sim_diff.sh call polls its sims every 5 s).
@@ -56,11 +56,11 @@ tier_is() {
 }
 
 reset
-tier_is "no change" fast
+planner_reach_is "no change" fast
 [ -z "$(plan pairs)" ] || fail "no change: pairs not empty: $(plan pairs)"
 
 printf '\nconst _T := 0\n' >> "$WT/$CARD"
-tier_is "card-only diff" fast
+planner_reach_is "card-only diff" fast
 plan pairs | grep -q "^pair	@tests/sim/decks/.*|@tests/sim/decks/esd0[12]_starter.deck	plays ESD01-002$" \
 	|| fail "card-only: no pair for ESD01-002: $(plan pairs)"
 [ "$(plan pairs | grep -c '^pair')" -eq 1 ] || fail "card-only: want exactly the card's pair: $(plan pairs)"
@@ -72,27 +72,27 @@ printf '%s\n' "$S" | grep -q "plays ESD01-002$" || fail "card-only smoke: no car
 reset
 
 printf '\nfunc bot_hint(_o) -> bool:\n\treturn true\n' >> "$WT/$CARD"
-tier_is "card script gaining a bot_ hook" full
+planner_reach_is "card script gaining a bot_ hook" full
 reset
 printf '\nfunc get_bot_tags() -> Array[String]:\n\treturn []\n' >> "$WT/$CARD"
-tier_is "card script gaining a get_bot_ hook" full
+planner_reach_is "card script gaining a get_bot_ hook" full
 reset
 for f in scripts/bot/bot_combo.gd scripts/effects/effect_queries.gd scripts/core/rules_engine.gd; do
 	printf '\n# t\n' >> "$WT/$f"
-	tier_is "$f" full
+	planner_reach_is "$f" full
 	reset
 done
 mkdir -p "$WT/scripts/bot/kaiju" && printf 'extends RefCounted\n' > "$WT/scripts/bot/kaiju/new_file.gd"
-tier_is "untracked file under scripts/bot/kaiju/" full
+planner_reach_is "untracked file under scripts/bot/kaiju/" full
 reset
 printf '\n# t\n' >> "$WT/scripts/effects/trigger_map.gd"
-tier_is "generated trigger_map.gd alone" fast
+planner_reach_is "generated trigger_map.gd alone" fast
 [ -z "$(plan pairs)" ] || fail "trigger_map.gd alone: pairs not empty"
 reset
 
 # A shared engine file: control plus every set, no card pair.
 printf '\n# t\n' >> "$WT/scripts/core/game_state.gd"
-tier_is "scripts/core/game_state.gd" fast
+planner_reach_is "scripts/core/game_state.gd" fast
 P="$(plan pairs)"
 for f in control ebp05 awakening coverage_followup; do
 	first="$(sed -n 's/#.*//; s/[[:space:]]*$//; /|/{p;q;}' "$WT/tests/sim/pairs/$f.txt")"

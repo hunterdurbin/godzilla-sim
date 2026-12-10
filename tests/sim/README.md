@@ -193,7 +193,8 @@ smoke, and the broad KAIJU + HARD sweep runs nightly on `main`
 - `--tier fast` = `--bots HARD` and `--tier full` = `--bots KAIJU,HARD`, for
   explicit use (50 games by default; they do not imply `--pairs auto`). An
   explicit `--bots` wins over `--tier` (the report says so); `--tier` replaces
-  positional p1/p2.
+  positional p1/p2. With `--bots` given, `--tier smoke|auto` is ignored: 50
+  games and no smoke pairs unless `--pairs auto` is passed.
 - `--pairs auto` (with fast / full / no tier) adds pairs on top of any
   explicit `--pair` / `--pairs-file` (those run first; a repeated pair runs
   once). From the changed files:
@@ -387,7 +388,9 @@ again on an engine change).
 
 When a ticket's sim diff counts as done: the default run is `--tier auto`
 (= smoke, § Smoke tier), plus any explicit pair the change needs (an
-engine-only change wants decks that exercise it, § Decks). Done means: a
+engine-only change wants decks that exercise it, § Decks: smoke runs
+control only, so add a `--pair` / `--pairs-file` when control does not fire
+the rule). Done means: a
 STATUS 0, 2 (with the card's unit-test-only reason), or 3 as below, or a
 traced STATUS 1; 0 SCRIPT ERRORs; and every changed card exercised (or a
 unit-test-only reason, per `CODING_STANDARDS.md` § Evidence). The broad
