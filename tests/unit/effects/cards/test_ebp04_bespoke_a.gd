@@ -685,6 +685,41 @@ func test_ebp04_013_silent_below_5_monsters_in_discard() -> void:
 	assert_int(state.players[0].main_deck.size()).is_equal(1)
 
 
+func test_ebp04_013_destroys_only_battle_cards_in_matching_zones() -> void:
+	# "<Destroy> all battle cards in your opponent's zones with numbers matching
+	# the ranks of the revealed cards." A lone strategy card on top of a zone
+	# is an illegal card (11.4.1), not a battle card — Q163: "Cards stacked
+	# underneath are not considered to be in the zone." Rule actions discard it
+	# before any ability resolves, so on_enter is called directly to reach it.
+	var monster := Real.instance("EBP04-013")
+	var lone_strategy := Cards.strategy(2, "OPP-Z2-STR")
+	var victim := Cards.battle(3, 3000, "OPP-Z5")
+	var state := States.make_state({
+		"p0": {
+			"current_monster": monster,
+			"main_deck": [Cards.battle(2, 2000, "TOP-R2"), Cards.battle(5, 2000, "TOP-R5"),
+				Cards.battle(2, 2000, "TOP-R2B")],
+		},
+		"p1": {"zone_cards": {1: lone_strategy, 4: victim}, "monster_zone": 8},
+	})
+	for i in range(5):
+		state.players[0].discard_pile.append(Cards.monster(1, 5000, [], "DM%d" % i))
+	var s := _session(state)
+	var handler: EffectHandler = s["effect_handler"]
+
+	await States.as_card_code_of(handler, 0, func() -> void:
+		@warning_ignore("redundant_await")
+		await handler.get_effect(monster).on_enter(EffectContext.create(state, 0, monster, handler)),
+		monster)
+
+	var p1 := state.players[1]
+	# Revealed ranks {2, 5}: zone 5's battle card is destroyed; zone 2's
+	# strategy card is no battle card and stays.
+	assert_bool(p1.discard_pile.has(victim)).is_true()
+	assert_bool(p1.discard_pile.has(lone_strategy)).is_false()
+	assert_str(str(p1.get_zone_top_card(1).get("id"))).is_equal("OPP-Z2-STR")
+
+
 # --- EBP04-014: hand battle discarded + opp rage 0 → destroy rank<=4;
 # --- opp counter start Awk6 → discard battle for counter prevention <=30k ---
 
