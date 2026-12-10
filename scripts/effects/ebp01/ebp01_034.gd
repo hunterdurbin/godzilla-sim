@@ -7,7 +7,7 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q189 "Q: Is this effect mandatory? A: Yes." — the discard pick offers no skip.
 ## Interactions: None
 ## Implementation notes: None
 
@@ -31,7 +31,8 @@ func on_enter(ctx: EffectContext) -> void:
 			if card.get("rank", 0) > 4:
 				return false
 			return card.has("evolution_rank"),
-		tr("STR_EFF_EBP01_034_PROMPT")
+		tr("STR_EFF_EBP01_034_PROMPT"),
+		false  # Q189: mandatory
 	)
 	if selected.is_empty():
 		return

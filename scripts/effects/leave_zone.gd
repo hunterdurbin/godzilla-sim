@@ -55,9 +55,11 @@ func leave(player_id: int, zone_idx: int, destination: Destination) -> Dictionar
 		if not discarded.is_empty():
 			# The cards under it go to the discard pile (5.12.1.1; tokens are
 			# banished): named, from a public area. The top card's line is
-			# its caller's.
-			h.log_message.emit(GameLog.effect_discarded_cards(check_timing.active_player_id,
-					check_timing.active_card.get("id", ""), player_id, discarded, false))
+			# its caller's. The line names the effect controller and its card
+			# (the card code moving it, docs/adr/0008), like the destroy line
+			# (hunterdurbin/godzilla-sim-issue-tracker#141).
+			h.log_message.emit(GameLog.effect_discarded_cards(check_timing.effect_controller_id,
+					str(check_timing.effect_controller_card.get("id", "")), player_id, discarded, false))
 	dispatcher.trigger_leave_play(player_id, top_card, zone_idx)
 	return top_card
 
