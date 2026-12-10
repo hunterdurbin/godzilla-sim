@@ -202,23 +202,25 @@ func get_half_reducible_rage(player_id: int, reducer_id: int) -> int:
 
 
 func is_discard_return_prevented(player_id: int) -> bool:
-	## Whether the resolving ability (check_timing.active_card, controlled by
-	## active_player_id) may not return this player's discard pile to their
-	## deck: any of their active cards' `prevents_discard_return` (EBP05-020).
-	## No resolving ability (a rule) is never prevented.
+	## Whether this player's discard pile may not be returned to their deck
+	## by the card code running now (CheckTiming.effect_controller_card,
+	## controlled by effect_controller_id; docs/adr/0008): any of their
+	## active cards' `prevents_discard_return` says so (EBP05-020). A return
+	## with no card code running (a rule) is always allowed
+	## (hunterdurbin/godzilla-sim-issue-tracker#141).
 	return not discard_return_preventer(player_id).is_empty()
 
 
 func discard_return_preventer(player_id: int) -> Dictionary:
 	## The active card of this player that keeps their discard pile from the
-	## resolving ability (see is_discard_return_prevented), or {}.
-	var source: Dictionary = check_timing.active_card
+	## effect controller's card (see is_discard_return_prevented), or {}.
+	var source: Dictionary = check_timing.effect_controller_card
 	if source.is_empty():
 		return {}
 	for card in _active_cards(player_id):
 		var effect := get_effect(card)
 		if effect and effect.prevents_discard_return(
-				_build_context(player_id, card), source, check_timing.active_player_id):
+				_build_context(player_id, card), source, check_timing.effect_controller_id):
 			return card
 	return {}
 
