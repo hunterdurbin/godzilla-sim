@@ -11,7 +11,7 @@ a second source the template and the bot never see, and a direct read of the
 flag skips the shared query.
 
 Flags, in the per-card scripts (scripts/effects/<set>/*.gd):
-- a top-level `func is_base_strategy(` override not in ALLOWED;
+- a `func is_base_strategy(` override not in ALLOWED (an inner class's too);
 - an `"is_base"` / `'is_base'` string (a `.get("is_base", …)` or
   `["is_base"]` read or write) or an `.is_base` member access other than
   `CardUtils.is_base`.
@@ -26,9 +26,9 @@ import sys
 
 from gd_ratchet import card_scripts, read_lines
 
-OVERRIDE_RE = re.compile(r"^func\s+is_base_strategy\s*\(")
+OVERRIDE_RE = re.compile(r"^\s*func\s+is_base_strategy\s*\(")
 FLAG_STRING_RE = re.compile(r"""["']is_base["']""")
-MEMBER_RE = re.compile(r"(?<![\w])(\w+)\s*\.\s*is_base\b(?!_)")
+MEMBER_RE = re.compile(r"(?<!\bCardUtils)\s*\.\s*is_base\b(?!_)")
 
 # <card script>: <why its <Base> depends on a condition>. Empty: every <Base>
 # card is unconditional (EBP03-070/075/076/080, EBP04-076/082/086).
@@ -42,9 +42,8 @@ def violations(path, lines, allowed=None):
             yield "%s:%d  overrides is_base_strategy  %s" % (path, i, line.strip())
         if FLAG_STRING_RE.search(line):
             yield "%s:%d  reads the is_base flag directly  %s" % (path, i, line.strip())
-        for m in MEMBER_RE.finditer(line):
-            if m.group(1) != "CardUtils":
-                yield "%s:%d  reads .is_base directly  %s" % (path, i, line.strip())
+        if MEMBER_RE.search(line):
+            yield "%s:%d  reads .is_base directly  %s" % (path, i, line.strip())
 
 
 def stale(paths_with_override, allowed=None):
@@ -61,6 +60,9 @@ def self_test():
         "\treturn CardUtils.is_strategy(c) and c.get('is_base', false)": True,
         "\tcard[\"is_base\"] = true": True,
         "\tif card.is_base:": True,
+        "\tif ctx.owner.get_zone_top_card(i).is_base:": True,
+        "\tif zones[0] . is_base:": True,
+        "class Inner:\n\textends CardEffect\n\tfunc is_base_strategy(_c: Dictionary) -> bool:\n\t\treturn true": True,
         "\tif not ctx.owner.has_strategy_in_play_matching(CardUtils.is_base):": False,
         "\treturn CardUtils.is_strategy(c) and CardUtils.is_base(c)": False,
         "\tvar b := handler.queries.is_base_strategy(card)": False,
