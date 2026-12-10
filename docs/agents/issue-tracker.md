@@ -44,10 +44,12 @@ code repo, a bare `#7` means code-repo PR #7, so write
    in `scripts/tools/`. When game, engine, bot or card code changed, run the
    sim diff after the design questions are settled and the review fixes are
    in, not before the review: a run started earlier is wasted whenever the
-   review changes code. Iterate on the unit tests and `--tier fast` until
-   then; the one full run is `--tier auto --pairs auto`, in the background
-   (`tests/sim/README.md` § Auto tier and pairs). Its verdict is read per
-   § Acceptance there.
+   review changes code. Iterate on the unit tests until then; the one sim
+   per ticket is the smoke, `--tier auto` (HARD, 5 games, the changed cards'
+   pairs plus control), in the background (`tests/sim/README.md` § Smoke tier,
+   auto tier and pairs). Its verdict is read per § Acceptance there. The broad
+   KAIJU + HARD sweep is not a per-ticket step: the nightly job runs it on
+   `main` (`tests/sim/README.md` § Nightly sweep).
 4. **Stop on a `DESIGN QUESTION`.** When the ticket leaves a decision that is
    the user's (a rules interpretation, a behaviour change with trade-offs,
    scope), stop and report `DESIGN QUESTION:` with the options and your

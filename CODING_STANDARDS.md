@@ -45,8 +45,10 @@ a check in `scripts/tools/` instead (see its README) and does not belong here.
 
 ## Evidence
 
-- **Sim evidence covers the changed cards.** For card-script changes, the
-  `run_sim_diff.sh` output shows each changed card resolving or its
+- **Sim evidence covers the changed cards.** The per-ticket sim is the smoke
+  run (`--tier auto`); the broad KAIJU + HARD sweep is the nightly job
+  (`tests/sim/README.md` § Nightly sweep), not a ticket's burden. For
+  card-script changes, the `run_sim_diff.sh` output shows each changed card resolving or its
   passive applying on the head side, or the PR says why it can't (no deck
   plays it and a unit test covers it). For an engine rule change, the PR cites
   the `EVENTS:` count (`ability:<card>` or a rule event) that shows the

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Self-test of run_sim_diff.sh's --tier auto / --pairs auto and sim_plan.py,
-# which picks them from the diff (tests/sim/README.md § Auto tier and pairs):
+# Self-test of run_sim_diff.sh's --tier smoke|auto / --pairs auto and
+# sim_plan.py, which picks them from the diff (tests/sim/README.md § Auto tier and pairs):
 # the planner's rules directly on edited scratch worktrees of HEAD, then a few
 # runs of run_sim_diff.sh against the fake Godot (tests/sim/fake_godot.sh).
 # Takes about a minute (each run_sim_diff.sh call polls its sims every 5 s).
@@ -38,16 +38,21 @@ git -C "$WT" add -A > /dev/null 2>&1
 git -C "$WT" -c user.email=t@t -c user.name=t commit -q -m tooling > /dev/null 2>&1
 BASE="$(git -C "$WT" rev-parse HEAD)"
 reset() { git -C "$WT" reset -q --hard "$BASE" && git -C "$WT" clean -qfd; }
-plan() { python3 "$WT/tests/sim/sim_plan.py" "$1" --repo "$WT" --base "$BASE"; }
+plan() { python3 "$WT/tests/sim/sim_plan.py" "$@" --repo "$WT" --base "$BASE"; }
 
 CARD=scripts/effects/esd01/esd01_002.gd      # ESD01-002, played by esd01_starter.deck
 NODECK=scripts/effects/ebp01/ebp01_004.gd    # EBP01-004, in no committed deck
 
-# <label> <want tier>
+# <label> <want KAIJU reach: full|fast>. `--tier auto` is always smoke; the
+# reason names the planner when the diff reaches it.
 tier_is() {
-	local got
-	got="$(plan tier | cut -f2)"
-	[ "$got" = "$2" ] || fail "$1: tier $got, want $2"
+	local line
+	line="$(plan tier)"
+	[ "$(printf '%s' "$line" | cut -f2)" = smoke ] || fail "$1: tier not smoke: $line"
+	case "$2" in
+		full) printf '%s' "$line" | grep -q "the KAIJU planner reads" || fail "$1: no planner note: $line" ;;
+		*) printf '%s' "$line" | grep -q "the KAIJU planner reads" && fail "$1: unexpected planner note: $line" ;;
+	esac
 }
 
 reset
@@ -59,6 +64,11 @@ tier_is "card-only diff" fast
 plan pairs | grep -q "^pair	@tests/sim/decks/.*|@tests/sim/decks/esd0[12]_starter.deck	plays ESD01-002$" \
 	|| fail "card-only: no pair for ESD01-002: $(plan pairs)"
 [ "$(plan pairs | grep -c '^pair')" -eq 1 ] || fail "card-only: want exactly the card's pair: $(plan pairs)"
+# Smoke: the card's pair plus control.txt, nothing else.
+S="$(plan pairs --smoke)"
+[ "$(printf '%s\n' "$S" | grep -c '^pair')" -eq 3 ] || fail "card-only smoke: want card pair + 2 control pairs: $S"
+printf '%s\n' "$S" | grep -q "plays ESD01-002$" || fail "card-only smoke: no card pair: $S"
+[ "$(printf '%s\n' "$S" | grep -c 'control.txt$')" -eq 2 ] || fail "card-only smoke: control pairs missing: $S"
 reset
 
 printf '\nfunc bot_hint(_o) -> bool:\n\treturn true\n' >> "$WT/$CARD"
@@ -93,6 +103,16 @@ printf '\n# t\n' >> "$WT/scripts/effects/effect_handler.gd"
 plan pairs | grep -q "	control.txt$" || fail "scripts/effects/ engine file: control not selected"
 reset
 
+# Smoke on an engine change: control only, never the sets (the nightly sweep runs them).
+printf '\n# t\n' >> "$WT/scripts/core/game_state.gd"
+P="$(plan pairs --smoke)"
+printf '%s\n' "$P" | grep -q "	control.txt$" || fail "smoke engine: control not selected"
+printf '%s\n' "$P" | grep -q "ebp05.txt" && fail "smoke engine: coverage sets selected"
+printf '%s\n' "$P" | grep -q "^note	shared engine / bot change" || fail "smoke engine: no note: $P"
+reset
+# Smoke with no change still runs control.
+[ "$(plan pairs --smoke | grep -c '^pair')" -eq 2 ] || fail "smoke, no change: want the 2 control pairs"
+
 # A bot change: control only.
 printf '\n# t\n' >> "$WT/scripts/bot/bot_combo.gd"
 P="$(plan pairs)"
@@ -120,15 +140,30 @@ run() {
 has() { grep -q -- "$2" "$OUT" || fail "$1: no line matching '$2'"$'\n'"$(cat "$OUT")"; }
 lacks() { grep -q -- "$2" "$OUT" && fail "$1: unexpected line matching '$2'"$'\n'"$(cat "$OUT")"; }
 
-# A card-only diff: tier fast (HARD only), the card's pair, and the card
-# (unplayed by the fake) reported UNEXERCISED -> 2.
+# A card-only diff: --tier auto = smoke (HARD only, 5 games), the card's pair
+# plus control, and the card (unplayed by the fake) UNEXERCISED -> 2. The games
+# slot is left to the tier (run() passes 3 games, so call the script directly).
 printf '\nconst _T := 0\n' >> "$WT/$CARD"
-run auto_card 2 --tier auto --pairs auto --no-cache
-has auto_card '^Tier: auto -> fast'
+smoke_run() {
+	local label="$1" want="$2" code
+	shift 2
+	OUT="$T/$label.out"
+	"$WT/tests/sim/run_sim_diff.sh" "$FAKE_GODOT" "$BASE" "$@" > "$OUT" 2>&1
+	code=$?
+	WORKS+=("$(sed -n 's|^Logs: \(.*\)/<P1>-<P2>/.*|\1|p' "$OUT")")
+	[ "$code" -eq "$want" ] || fail "$label: exit $code, want $want"$'\n'"$(cat "$OUT")"
+}
+smoke_run auto_card 2 --tier auto --no-cache
+has auto_card '^Tier: auto -> smoke (5 games HARD v HARD;'
 has auto_card '^Pairs: + @tests/sim/decks/.*(plays ESD01-002)'
+has auto_card '^Pairs: + .*(control.txt)'
+has auto_card 'Sim diff: .* | 5 games, seed'
+[ "$(grep -c 'Sim diff:' "$OUT")" -eq 3 ] || fail "auto_card: want 3 pairs (card + 2 control)"$'\n'"$(cat "$OUT")"
 lacks auto_card '^=== '
-lacks auto_card '^=== KAIJU'
 has auto_card '^UNEXERCISED on this tree: ESD01-002'
+# An explicit games count wins over the smoke default.
+smoke_run smoke_games 2 7 --tier smoke --no-cache
+has smoke_games 'Sim diff: .* | 7 games, seed'
 # An explicit pair stays, ahead of the auto ones.
 run auto_explicit 2 --tier auto --pairs auto --no-cache --pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/king_ghidorah.deck"
 [ "$(grep -n 'Sim diff' "$OUT" | head -1 | grep -c 'king_ghidorah')" -eq 1 ] || fail "auto_explicit: explicit pair not first"$'\n'"$(cat "$OUT")"
@@ -147,13 +182,23 @@ has auto_uncovered '^Pairs: UNCOVERED: no deck plays EBP01-004'
 has auto_uncovered '^Pairs: auto added none'
 reset
 
-# A bot change: tier full (both matchups) and the control pairs.
+# A bot change: auto stays smoke (HARD only) and says the planner is reached;
+# the control pairs run.
 printf '\n# t\n' >> "$WT/scripts/bot/bot_combo.gd"
-run auto_bot 0 --tier auto --pairs auto --no-cache
-has auto_bot '^Tier: auto -> full (the planner reads scripts/bot/bot_combo.gd)'
-has auto_bot '^=== KAIJU v KAIJU ==='
-has auto_bot '^=== HARD v HARD ==='
+smoke_run auto_bot 0 --tier auto --no-cache
+has auto_bot '^Tier: auto -> smoke (5 games HARD v HARD;.*the KAIJU planner reads scripts/bot/bot_combo.gd'
+lacks auto_bot '^=== '
 has auto_bot '^Pairs: + .*(control.txt)'
+reset
+
+# An engine change in smoke: control only, none of the pairs/*.txt sets.
+printf '\n# t\n' >> "$WT/scripts/core/game_state.gd"
+smoke_run auto_engine 0 --tier auto --no-cache
+has auto_engine '^Tier: auto -> smoke (5 games HARD v HARD;'
+has auto_engine '^Pairs: + .*(control.txt)'
+lacks auto_engine 'ebp05.txt'
+has auto_engine '^Pairs: shared engine / bot change'
+[ "$(grep -c 'Sim diff:' "$OUT")" -eq 2 ] || fail "auto_engine: want only the 2 control pairs"$'\n'"$(cat "$OUT")"
 reset
 
 # --tier full / fast name themselves; no flags, no new lines.

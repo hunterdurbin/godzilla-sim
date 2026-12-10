@@ -36,3 +36,4 @@ func _search_for_burst_godzilla(ctx: EffectContext) -> void:
 	if not selected.is_empty():
 		ctx.effect_handler.reveal([selected])
 		ctx.effect_handler.add_card_to_hand(player.player_id, selected)
+

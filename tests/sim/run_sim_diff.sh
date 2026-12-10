@@ -3,7 +3,7 @@
 #
 # Usage: ./tests/sim/run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed]
 #                                    [--pair "deckA|deckB"]... [--pairs-file <file>]...
-#                                    [--bots "P1[:P2],..."] [--tier fast|full|auto]
+#                                    [--bots "P1[:P2],..."] [--tier smoke|fast|full|auto]
 #                                    [--pairs auto] [--jobs N] [--no-cache]
 #   defaults: main 50 HARD HARD @tests/sim/decks/esd01_starter.deck
 #             @tests/sim/decks/esd02_starter.deck 424242 (committed copies of
@@ -22,11 +22,13 @@
 #   @tests/sim/decks/cov_*.deck; relative paths resolve against this repo).
 #   --pair (repeatable, anywhere in the args) runs several deck pairs against
 #   ONE imported base worktree; when given, deck1/deck2 are ignored.
-#   --tier fast|full|auto picks the bots when --bots is not given (it wins
-#   over p1/p2): fast = HARD, full = KAIJU,HARD; auto = full only when the
-#   diff reaches the KAIJU planner (scripts/bot/, effect_queries.gd,
-#   rules_engine.gd, a card script's bot_* lines), else fast. The report
-#   opens with a "Tier:" line naming the choice and why (sim_plan.py).
+#   --tier smoke|fast|full|auto picks the bots when --bots is not given (it
+#   wins over p1/p2): smoke = HARD, 5 games unless [games] is given, and the
+#   pairs of --pairs auto limited to the changed cards' pairs plus
+#   control.txt (it implies --pairs auto); fast = HARD; full = KAIJU,HARD;
+#   auto = smoke (the report says when the change reaches the KAIJU planner,
+#   which the nightly sweep covers). The report opens with a "Tier:" line
+#   naming the choice and why (sim_plan.py).
 #   --pairs auto adds the pairs the diff needs: per changed card script the
 #   deck that plays it (committed decks first) against a starter, control.txt
 #   and every pairs/*.txt set for a shared engine change (scripts/core/,
@@ -143,7 +145,7 @@ main() {
 			--bots=*) BOTS_ARG="${1#--bots=}"; shift ;;
 			--jobs) JOBS_ARG="${2:?--jobs needs a number}"; shift 2 ;;
 			--jobs=*) JOBS_ARG="${1#--jobs=}"; shift ;;
-			--tier) TIER_ARG="${2:?--tier needs fast, full or auto}"; shift 2 ;;
+			--tier) TIER_ARG="${2:?--tier needs smoke, fast, full or auto}"; shift 2 ;;
 			--tier=*) TIER_ARG="${1#--tier=}"; shift ;;
 			--pairs) PAIRS_ARG="${2:?--pairs needs auto}"; shift 2 ;;
 			--pairs=*) PAIRS_ARG="${1#--pairs=}"; shift ;;
@@ -155,7 +157,7 @@ main() {
 
 	GODOT="${1:?usage: run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed] [--pair \"A|B\"]...}"
 	BASE_REF="${2:-main}"
-	GAMES="${3:-50}"
+	GAMES="${3:-}"
 	P1="${4:-HARD}"
 	P2="${5:-HARD}"
 	DECK1="${6:-@tests/sim/decks/esd01_starter.deck}"
@@ -181,20 +183,28 @@ main() {
 		exit 4
 	}
 	[ "${#POS[@]}" -le 8 ] || bad_args "too many positional args (${#POS[@]}): quote deck names; a pair is --pair \"A|B\""
+	# Games: 5 for the smoke tier (and auto, which is smoke), else 50.
+	if [ -z "$GAMES" ]; then
+		case "$TIER_ARG" in
+			smoke|auto) if [ -z "$BOTS_ARG" ]; then GAMES=5; else GAMES=50; fi ;;
+			*) GAMES=50 ;;
+		esac
+	fi
 	[[ "$GAMES" =~ ^[0-9]+$ ]] || bad_args "games must be an integer, got '$GAMES'"
 	[[ "$SEED" =~ ^-?[0-9]+$ ]] || bad_args "seed must be an integer, got '$SEED'"
 	PAIRS_AUTO=0
 	case "$TIER_ARG" in
-		""|fast|full|auto) ;;
-		*) bad_args "--tier must be fast, full or auto, got '$TIER_ARG'" ;;
+		""|smoke|fast|full|auto) ;;
+		*) bad_args "--tier must be smoke, fast, full or auto, got '$TIER_ARG'" ;;
 	esac
 	case "$PAIRS_ARG" in
 		"") ;;
 		auto) PAIRS_AUTO=1 ;;
 		*) bad_args "--pairs must be auto (named sets: --pairs-file), got '$PAIRS_ARG'" ;;
 	esac
-	# An explicit --bots wins over --tier; auto starts as fast and is settled
-	# once the diff is known (below).
+	# An explicit --bots wins over --tier. smoke (and auto, which is smoke)
+	# plans its own pairs: the changed cards' plus control.txt.
+	PAIRS_SMOKE=0
 	TIER_NOTE=""
 	if [ -n "$TIER_ARG" ] && [ -n "$BOTS_ARG" ]; then
 		TIER_NOTE="Tier: --bots $BOTS_ARG given; --tier $TIER_ARG ignored"
@@ -204,6 +214,7 @@ main() {
 			full) BOTS_ARG="KAIJU,HARD" ;;
 			*) BOTS_ARG="HARD" ;;
 		esac
+		case "$TIER_ARG" in smoke|auto) PAIRS_SMOKE=1; PAIRS_AUTO=1 ;; esac
 	fi
 	# Bot matchups as "P1:P2"; --bots replaces the positional p1/p2.
 	BOTS=()
@@ -317,19 +328,18 @@ main() {
 	if [ "$TIER_ARG" = "auto" ]; then
 		plan="$(python3 "$PLAN_PY" tier --repo "$HEAD_WT" --base "$BASE_SHA")" || fail_run "sim_plan.py tier failed"
 		tier="$(printf '%s' "$plan" | cut -f2)"
-		echo "Tier: auto -> $tier ($(printf '%s' "$plan" | cut -f3))"
-		if [ "$tier" = "full" ]; then
-			BOTS=("KAIJU:KAIJU" "HARD:HARD")
-		fi
-		P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
-		[ -n "$JOBS_ARG" ] || default_jobs
+		echo "Tier: auto -> $tier ($GAMES games HARD v HARD; $(printf '%s' "$plan" | cut -f3))"
+	elif [ "$TIER_ARG" = "smoke" ]; then
+		echo "Tier: smoke (HARD v HARD, $GAMES games; the changed cards' pairs plus control.txt)"
 	elif [ -n "$TIER_ARG" ]; then
 		echo "Tier: $TIER_ARG (--tier $TIER_ARG: bots ${BOTS_ARG//,/ + })"
 	elif [ -n "$TIER_NOTE" ]; then
 		echo "$TIER_NOTE"
 	fi
 	if [ "$PAIRS_AUTO" -eq 1 ]; then
-		plan="$(python3 "$PLAN_PY" pairs --repo "$HEAD_WT" --base "$BASE_SHA")" || fail_run "sim_plan.py pairs failed"
+		smoke_flag=()
+		[ "$PAIRS_SMOKE" -eq 1 ] && smoke_flag=(--smoke)
+		plan="$(python3 "$PLAN_PY" pairs --repo "$HEAD_WT" --base "$BASE_SHA" "${smoke_flag[@]+"${smoke_flag[@]}"}")" || fail_run "sim_plan.py pairs failed"
 		auto_n=0
 		while IFS=$'\t' read -r kind a b; do
 			case "$kind" in

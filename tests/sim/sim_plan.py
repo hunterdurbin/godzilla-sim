@@ -2,15 +2,19 @@
 """What a sim diff should run for the change at hand (run_sim_diff.sh
 `--tier auto` / `--pairs auto`; tests/sim/README.md § Auto tier and pairs).
 
-  tier   fast (HARD v HARD) or full (KAIJU v KAIJU + HARD v HARD): full only
-         when the change can move the KAIJU planner (FULL_RULES below).
-  pairs  the deck pairs the change needs, from the files it touches.
+  tier   `--tier auto` is always smoke (HARD v HARD, 5 games, the changed
+         cards' pairs plus control.txt); the reason also says when the change
+         reaches the KAIJU planner (FULL_FILES / FULL_DIRS below), which only
+         the nightly sweep (or an explicit `--tier full`) then covers.
+  pairs  the deck pairs the change needs, from the files it touches. With
+         --smoke (tier smoke): the changed cards' pairs plus control.txt,
+         never the shared-engine sets (the nightly sweep runs those).
 
 Both read the change as run_sim_diff.sh does: head worktree vs base commit
 (tracked changes plus untracked files). Output is tab-separated lines for the
 shell to print and read:
 
-  tier\t<fast|full>\t<reason>
+  tier\tsmoke\t<reason>
   pair\t<deckA|deckB>\t<why>
   note\t<text>          printed before the run (an uncovered card, ...)
 
@@ -94,8 +98,9 @@ def plan_tier(repo, base):
             reasons.append(f + " (bot_* hint)")
     if reasons:
         shown = ", ".join(reasons[:4]) + (" +%d more" % (len(reasons) - 4) if len(reasons) > 4 else "")
-        return "full", "the planner reads %s" % shown
-    return "fast", "no change reaches the KAIJU planner (%d changed file%s)" % (len(files), "" if len(files) == 1 else "s")
+        return "smoke", ("%d changed file%s; the KAIJU planner reads %s: smoke runs HARD only, the nightly "
+                         "sweep covers KAIJU (or run --tier full)" % (len(files), "" if len(files) == 1 else "s", shown))
+    return "smoke", "%d changed file%s; no change reaches the KAIJU planner" % (len(files), "" if len(files) == 1 else "s")
 
 
 def deck_counts(path):
@@ -130,7 +135,7 @@ def read_pairs_file(repo, rel):
     return out
 
 
-def plan_pairs(repo, base):
+def plan_pairs(repo, base, smoke=False):
     files, _ = changed_files(repo, base)
     cards = [f for f in files if is_card_script(f)]
     engine = [f for f in files if is_engine(f)]
@@ -164,7 +169,14 @@ def plan_pairs(repo, base):
                                 "(tests/sim/README.md § Decks) before relying on this run: it will end STATUS 2"
                         % " ".join(sorted(set(uncovered)))))
 
-    if engine:
+    if smoke:
+        for pair in read_pairs_file(repo, CONTROL):
+            out.append(("pair", pair, "control.txt"))
+        if engine or bot:
+            what = ", ".join((engine + bot)[:3]) + (" +%d more" % (len(engine + bot) - 3) if len(engine + bot) > 3 else "")
+            out.append(("note", "shared engine / bot change (%s): smoke runs control only; the nightly sweep "
+                                "runs every pairs/*.txt set (or add --pairs-file)" % what))
+    elif engine:
         sets = sorted(glob.glob(os.path.join(repo, "tests/sim/pairs/*.txt")))
         rels = [CONTROL] + [os.path.relpath(s, repo) for s in sets if os.path.relpath(s, repo) != CONTROL]
         for rel in rels:
@@ -184,12 +196,13 @@ def main(argv):
     p.add_argument("cmd", choices=("tier", "pairs"))
     p.add_argument("--repo", required=True)
     p.add_argument("--base", required=True)
+    p.add_argument("--smoke", action="store_true", help="pairs: changed cards plus control only")
     args = p.parse_args(argv)
     if args.cmd == "tier":
         tier, why = plan_tier(args.repo, args.base)
         print("tier\t%s\t%s" % (tier, why))
         return 0
-    for kind, *rest in plan_pairs(args.repo, args.base):
+    for kind, *rest in plan_pairs(args.repo, args.base, args.smoke):
         print("\t".join([kind] + rest))
     return 0
 
