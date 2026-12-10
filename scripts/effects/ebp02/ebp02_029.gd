@@ -13,7 +13,10 @@ extends CardEffect
 ##   it moves between zones and loses it when it leaves them (10.8.2). The
 ##   ability triggers whatever is in the column (no condition in its text),
 ##   and is not gated at collection (an earlier ability of the same batch
-##   may fill the column). Counter views project the doubling until the
+##   may fill the column). Only a column zone whose top card is a battle
+##   card is doubled: a lone strategy or monster card on top is no battle
+##   card (Q163 "Cards stacked underneath are not considered to be in the
+##   zone."). Counter views project the doubling until the
 ##   counter phase begins; while the turn player's own counter-phase-start
 ##   abilities resolve first (10.4.3), it is neither projected nor applied.
 ## Rules: 5.19.1 "double" = increase by the counter power at the point in
@@ -63,8 +66,4 @@ func get_opponent_doubled_zones(ctx: EffectContext) -> Array[int]:
 	var monster_zone_idx: int = ctx.owner.monster_zone - 1
 	if monster_zone_idx < 0:
 		return []
-	var doubled: Array[int] = []
-	for zi in get_opponent_column_zones(monster_zone_idx):
-		if not ctx.opponent.get_zone_top_card(zi).is_empty():
-			doubled.append(zi)
-	return doubled
+	return get_opponent_column_zones_with_cards(ctx.opponent, monster_zone_idx)
