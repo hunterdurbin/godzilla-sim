@@ -21,4 +21,4 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effec
 
 func on_enter(ctx: EffectContext) -> void:
 	if ctx.opponent.rage >= 5:
-		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 3, ctx.owner.player_id)
+		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 3)

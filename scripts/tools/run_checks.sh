@@ -60,7 +60,6 @@ CHECKS=(
 	'^(scripts|scenes)/.*\.gd$|check_clear_zone_owner.py'
 	'^(scripts|scenes)/.*\.gd$|check_rage_writers.py'
 	'^(scripts|scenes)/.*\.gd$|check_hand_discard_owner.py'
-	'^scripts/effects/.*\.gd$|check_card_rage_reducer.py'
 	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|check_card_then_rule.py'
 	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|check_card_condition_keyword_gate.py'
 	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|^translations/cards\.csv$|check_card_mandatory_prompts.py'

@@ -32,4 +32,4 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 	# had a battle card on top, for the crush to <Destroy> (11.3.3). Captured
 	# at collection time since the crush resolves before deferred abilities.
 	if ctx.metadata.get("zone_had_battle_card", false):
-		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 2, ctx.owner.player_id)
+		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 2)

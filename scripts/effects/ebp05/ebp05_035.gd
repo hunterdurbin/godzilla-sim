@@ -60,7 +60,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		return
 	if ctx.effect_handler.send_cards_under_top_to_discard(ctx.owner, zone_idx).is_empty():
 		return
-	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 3, ctx.owner.player_id)
+	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 3)
 
 
 static func _is_freezing_maser(card: Dictionary) -> bool:

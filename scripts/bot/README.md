@@ -37,14 +37,15 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
 `get_bot_destroy_max_rank`, … `bot_can_fulfill_on_enter`, `_on_when_invading`
 and `_on_phase_start` also take the bot's EffectHandler (optional, last), so a
 hint can ask the query its effect asks (EBP05-062 Gravity Beam:
-`get_reducible_rage`, the Rage floor and reduction prevention); the scorer's
+`get_half_reducible_rage_by_opponent`, the Rage floor and reduction
+prevention, judged as the opponent's effect since no card code runs yet); the scorer's
 list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice directly:
 
 - `bot_prefers_invasion_cost(owner, opponent, cost_card, effect_handler)` on the invading
   monster — the cost that makes its own effect fire (EBP05-015 / -017 / -019
   want a 《MINUS ZERO》 card, `CardUtils.is_minus_zero_cost`). The hint asks the
   queries the effect asks (EBP05-015 the field rank, -017
-  `EffectQueries.get_reducible_rage`), so hint and effect cannot drift. `BotInvasion.invasion_cost_preference`;
+  `EffectQueries.get_reducible_rage_by_opponent`), so hint and effect cannot drift. `BotInvasion.invasion_cost_preference`;
   HARD prefers it within the icon count it would pick anyway, KAIJU adds it as an extra INVADE
   candidate so the search weighs the effect against the cheapest cost.
 - `bot_can_fulfill_on_when_invading(owner, opponent, effect_handler)` / `bot_wants_invasion(owner, opponent)`

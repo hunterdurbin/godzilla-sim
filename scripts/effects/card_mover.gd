@@ -93,9 +93,15 @@ func _log_effect_discard(player_id: int, cards: Array[Dictionary], from_hand: bo
 			str(controller_card.get("id", "")), player_id, cards, from_hand))
 
 
-func _active_source_id() -> String:
-	## Card id of the effect currently resolving, "" outside an effect.
-	return check_timing.active_card.get("id", "") if not check_timing.active_card.is_empty() else ""
+func _controller_source_id() -> String:
+	## The card a line names as its effect's source: the effect controller's
+	## (CheckTiming.effect_controller_card, the card code doing it;
+	## docs/adr/0008), like the destroy and discard lines — an opponent's hook
+	## outside run_effect is named too, and nested card code names its own
+	## card, not the resolving ability's
+	## (hunterdurbin/godzilla-sim-issue-tracker#144). "" with no card code
+	## running.
+	return str(check_timing.effect_controller_card.get("id", ""))
 
 
 func reveal(cards: Array[Dictionary]) -> void:
@@ -330,7 +336,7 @@ func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 			hidden.append(card)
 		else:
 			named.append(card)
-	h.log_message.emit(GameLog.effect_shuffled_cards_into_deck(player_id, _active_source_id(), named, hidden))
+	h.log_message.emit(GameLog.effect_shuffled_cards_into_deck(player_id, _controller_source_id(), named, hidden))
 
 
 func _shuffle_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
@@ -349,7 +355,7 @@ func shuffle_hand_into_deck(player_id: int) -> int:
 	## the number of cards returned.
 	var cards := game_state.players[player_id].take_hand()
 	_shuffle_into_deck(player_id, cards)
-	h.log_message.emit(GameLog.effect_shuffled_hand_into_deck(player_id, _active_source_id(), cards.size()))
+	h.log_message.emit(GameLog.effect_shuffled_hand_into_deck(player_id, _controller_source_id(), cards.size()))
 	return cards.size()
 
 
@@ -581,7 +587,7 @@ static func discarded_of(stack: Array) -> Array[Dictionary]:
 func discard_cards(player_id: int, cards: Array[Dictionary]) -> void:
 	## Append a batch of cards (already out of wherever they were, e.g. a deck
 	## reveal) to the player's discard pile and log them as one line
-	## attributed to the active effect and its controller
+	## attributed to the effect controller and its card
 	## (hunterdurbin/godzilla-sim-issue-tracker#9); outside an effect nothing
 	## is logged. No-op when empty. Cards leaving
 	## the hand go through discard_from_hand instead; for tokens or mixed
@@ -866,7 +872,7 @@ func move_zone_card_to_deck_bottom(player: PlayerState, card_data: Dictionary) -
 			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DECK_BOTTOM)
 			# The cards under it were logged first: name the zone it left
 			# (LogPlaces).
-			h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player.player_id, _active_source_id(),
+			h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player.player_id, _controller_source_id(),
 					card_id, false, LogPlace.location(player.player_id, LogPlace.AREA_ZONE, i)))
 			return
 
@@ -1104,7 +1110,7 @@ func place_cards_under_monster(player_id: int, cards: Array[Dictionary]) -> void
 	## played on top keeps them. Going under a card is no Leave (GLOSSARY):
 	## fires no trigger, submits nothing to standby, never prompts. Emits
 	## h.log_message once (GameLog.effect_placed_under_monster, attributed
-	## to the resolving ability). No-op when empty.
+	## to the effect controller's card). No-op when empty.
 	if cards.is_empty():
 		return
 	var player := game_state.players[player_id]
@@ -1112,7 +1118,7 @@ func place_cards_under_monster(player_id: int, cards: Array[Dictionary]) -> void
 		if not player.remove_from_discard(card):
 			player.remove_from_monster_deck(card)
 	player.add_cards_under_monster(cards)
-	h.log_message.emit(GameLog.effect_placed_under_monster(player_id, _active_source_id(), cards))
+	h.log_message.emit(GameLog.effect_placed_under_monster(player_id, _controller_source_id(), cards))
 
 
 
@@ -1191,14 +1197,14 @@ func place_battle_cards_under_strategy(player_id: int, zone_indices: Array[int],
 	## `strategy_card` (LeaveZone.place_under_strategy) — neither a Move nor
 	## a Leave, so it fires nothing; tokens go too. Never prompts. Emits
 	## h.log_message once (GameLog.effect_placed_under_strategy, attributed to
-	## the resolving ability). Returns the number of stacks placed.
+	## the effect controller's card). Returns the number of stacks placed.
 	var placed: Array[Dictionary] = []
 	for zone_idx in zone_indices:
 		var stack: Array = leave_zone.place_under_strategy(player_id, zone_idx, strategy_card)
 		if not stack.is_empty():
 			placed.append(stack[0])
 	if not placed.is_empty():
-		h.log_message.emit(GameLog.effect_placed_under_strategy(player_id, _active_source_id(),
+		h.log_message.emit(GameLog.effect_placed_under_strategy(player_id, _controller_source_id(),
 				str(strategy_card.get("id", "")), placed))
 	return placed.size()
 
@@ -1264,11 +1270,11 @@ func return_discard_to_hand(player_id: int, card: Dictionary) -> void:
 	## Move a card from a player's discard pile to their hand and fire
 	## on_card_returned_from_discard triggers. Safe to call when the card has already
 	## been popped from discard (e.g. by search_discard) — the erase becomes a no-op.
-	## Logs the return attributed to whichever effect is currently active.
+	## Logs the return attributed to the effect controller's card.
 	var player := game_state.players[player_id]
 	player.remove_from_discard(card)
 	player.add_to_hand(card)
-	var source_id: String = _active_source_id()
+	var source_id: String = _controller_source_id()
 	h.log_message.emit(GameLog.effect_returned_card_to_hand(player_id, source_id, card.get("id", "")))
 	dispatcher.trigger_card_returned_from_discard(player_id, card)
 
@@ -1276,15 +1282,15 @@ func return_discard_to_hand(player_id: int, card: Dictionary) -> void:
 
 
 func add_card_to_hand(player_id: int, card: Dictionary) -> void:
-	## Add a card to a player's hand and log it, attributed to whichever effect is
-	## currently active. The card must already be removed from wherever it came from
+	## Add a card to a player's hand and log it, attributed to the effect controller's
+	## card. The card must already be removed from wherever it came from
 	## (deck top reveal, search result, etc.). Use this instead of a raw hand.append
 	## so the add is visible in the game log. For returns from the discard pile use
 	## return_discard_to_hand instead — it also fires on_card_returned_from_discard.
 	## A card from a hidden area (a deck search) that the effect did not
 	## reveal is only counted in the log (_consume_hidden).
 	game_state.players[player_id].add_to_hand(card)
-	var source_id: String = _active_source_id()
+	var source_id: String = _controller_source_id()
 	h.log_message.emit(GameLog.effect_added_card_to_hand(player_id, source_id, card.get("id", ""),
 			_consume_hidden(card)))
 
@@ -1305,7 +1311,7 @@ func add_cards_to_hand(player_id: int, cards: Array[Dictionary]) -> void:
 			hidden.append(card)
 		else:
 			named.append(card)
-	var source_id: String = _active_source_id()
+	var source_id: String = _controller_source_id()
 	h.log_message.emit(GameLog.effect_added_cards_to_hand(player_id, source_id, named, hidden))
 
 
@@ -1313,7 +1319,7 @@ func add_cards_to_hand(player_id: int, cards: Array[Dictionary]) -> void:
 
 func put_card_on_top_of_deck(player_id: int, card: Dictionary) -> void:
 	## Place a card on top of (the front of) a player's main deck and log it,
-	## attributed to whichever effect is currently active. Safe to call when the
+	## attributed to the effect controller's card. Safe to call when the
 	## card has already been popped from discard (e.g. by search_discard) — the
 	## erase becomes a no-op. Use this instead of a raw main_deck.push_front
 	## so the placement is visible in the game log.
@@ -1323,7 +1329,7 @@ func put_card_on_top_of_deck(player_id: int, card: Dictionary) -> void:
 	if player.remove_from_discard(card):
 		_from_public_area([card])
 	player.put_on_deck_top(card)
-	var source_id: String = _active_source_id()
+	var source_id: String = _controller_source_id()
 	h.log_message.emit(GameLog.effect_put_card_on_top_of_deck(player_id, source_id, card.get("id", ""),
 			_consume_hidden(card)))
 
@@ -1333,12 +1339,12 @@ func put_card_on_top_of_deck(player_id: int, card: Dictionary) -> void:
 func put_card_on_bottom_of_deck(player_id: int, card: Dictionary) -> void:
 	## Place a card (already removed from wherever it was, e.g. via
 	## take_hand_card) on the bottom of (the back of) a player's main deck and
-	## log it, attributed to the active effect. The line names the card when
+	## log it, attributed to the effect controller's card. The line names the card when
 	## it comes from a public area (search_discard) or was revealed ("reveal
 	## … and place it on the bottom of your deck", ESD04-001: reveal first);
 	## from the hand unrevealed it only counts it (_consume_hidden).
 	game_state.players[player_id].put_on_deck_bottom(card)
-	var source_id: String = _active_source_id()
+	var source_id: String = _controller_source_id()
 	h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player_id, source_id, card.get("id", ""),
 			_consume_hidden(card)))
 
@@ -1352,7 +1358,7 @@ func shuffle_discard_into_deck(player_id: int) -> int:
 	## and emits the same discard_reshuffled signal as an empty-deck draw, which
 	## writes the single (clickable) log entry (watch_players). Returns cards moved.
 	## Use this instead of a raw main_deck.append_array + discard_pile.clear.
-	## When the resolving ability may not return this discard pile
+	## When the effect controller may not return this discard pile
 	## (EffectQueries.is_discard_return_prevented, EBP05-020) only the deck
 	## is shuffled ("then shuffle" still happens) and 0 is returned; the
 	## preventing card is noted and logged (CheckTiming.note_passive_stopped discard_return_block).

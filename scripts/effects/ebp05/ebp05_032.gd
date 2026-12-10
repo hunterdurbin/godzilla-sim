@@ -24,7 +24,7 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect
 func on_enter(ctx: EffectContext) -> void:
 	if not ctx.owner.has_battle_card_matching(_is_offspring):
 		return
-	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
+	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)
 
 
 static func _is_offspring(card: Dictionary) -> bool:

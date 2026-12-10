@@ -146,7 +146,7 @@ func test_ebp05_013_rage_decrease_does_not_mill() -> void:
 	state.players[0].rage = 2
 	var handler := _handler(state)
 
-	handler.reduce_rage(0, 1, 1)
+	handler.reduce_rage(0, 1)
 	await handler.check_timing.resolve()
 
 	assert_array(state.players[0].discard_pile).is_empty()

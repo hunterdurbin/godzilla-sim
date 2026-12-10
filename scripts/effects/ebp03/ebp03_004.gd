@@ -21,12 +21,10 @@ func can_replace_invasion_cost(_ctx: EffectContext) -> bool:
 	return true
 
 
-func prevents_rage_reduction(ctx: EffectContext, reducer_id: int) -> bool:
-	# <Opponent's Turn> <Awakening4>: Rage cannot be reduced by opponent's effects
-	if ctx.is_own_turn():
-		return false # Only active on opponent's turn
-	if not ctx.is_awakening(4):
-		return false # Awakening4 not active
-	# Only the opponent's effects (hunterdurbin/godzilla-sim-issue-tracker#35 row 20): its owner's own effects, and
-	# reductions with no effect behind them, still reduce.
-	return reducer_id >= 0 and reducer_id != ctx.owner.player_id
+# <Opponent's Turn>, and only the opponent's effects
+# (hunterdurbin/godzilla-sim-issue-tracker#35 row 20): its owner's own
+# effects, and a rule (the start-phase reset), still reduce. Who reduces is
+# the effect controller (docs/adr/0008).
+const PREVENTS_RAGE_REDUCTION_ABILITIES := [{"own_turn": false, "caused_by_opponent": true}]
+func prevents_rage_reduction(ctx: EffectContext) -> bool:
+	return ctx.is_awakening(4)

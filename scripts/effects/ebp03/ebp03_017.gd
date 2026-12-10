@@ -36,7 +36,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 const ON_HAND_CARD_DISCARDED_ABILITIES := [{"card_type": "battle"}]
 func on_hand_card_discarded(ctx: EffectContext, _discarded_card: Dictionary) -> void:
 	if ctx.opponent_has_rage():
-		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
+		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)
 	else:
 		ctx.effect_handler.gain_rage(ctx.owner.player_id, 1, ctx.card_data.get("id", ""))
 

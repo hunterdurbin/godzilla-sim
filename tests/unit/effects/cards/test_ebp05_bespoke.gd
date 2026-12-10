@@ -109,7 +109,7 @@ func test_ebp05_021_rage_decrease_does_not_trigger() -> void:
 	var input := ScriptedPlayerInput.new()
 	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
 
-	handler.rage_mover.decrease(0, 1, 1)
+	handler.rage_mover.decrease(0, 1)
 	await handler.check_timing.resolve()
 
 	assert_int(input.count_calls("search_cards")).is_equal(0)

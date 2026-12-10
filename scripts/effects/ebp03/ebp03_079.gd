@@ -21,4 +21,4 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effec
 
 func on_enter(ctx: EffectContext) -> void:
 	# Rule 5.19.3 set to 0: a decrease by the difference (floors apply).
-	ctx.effect_handler.set_rage_to_zero(ctx.opponent.player_id, ctx.owner.player_id)
+	ctx.effect_handler.set_rage_to_zero(ctx.opponent.player_id)

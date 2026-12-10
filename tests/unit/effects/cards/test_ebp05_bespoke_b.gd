@@ -498,10 +498,10 @@ func test_ebp05_005_opponent_turn_dominate_keeps_rage_at_3() -> void:
 	var source := Cards.battle(1, 1000, "REDUCER")
 
 	await _as_effect_of(handler, 1, source,
-			func() -> void: handler.reduce_rage(0, 4, 1))
+			func() -> void: handler.reduce_rage(0, 4))
 	assert_int(state.players[0].rage).is_equal(3)
 	await _as_effect_of(handler, 1, source,
-			func() -> void: handler.reduce_rage(0, 1, 1))
+			func() -> void: handler.reduce_rage(0, 1))
 	assert_int(state.players[0].rage).is_equal(3)
 
 
@@ -510,13 +510,13 @@ func test_ebp05_005_rage_floor_off_without_dominate_or_on_own_turn() -> void:
 		"p0": {"current_monster": Real.instance("EBP05-005"), "monster_zone": 3, "rage": 5},
 		"p1": {"monster_zone": 4}})
 	var handler := _handler(state)
-	handler.reduce_rage(0, 4, 1)
+	handler.reduce_rage(0, 4)
 	assert_int(state.players[0].rage).is_equal(1)
 
 	state.players[0].set_rage(5)
 	state.players[0].monster_zone = 5
 	state.current_player_id = 0
-	handler.reduce_rage(0, 4, 0)
+	handler.reduce_rage(0, 4)
 	assert_int(state.players[0].rage).is_equal(1)
 
 

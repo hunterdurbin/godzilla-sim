@@ -177,7 +177,7 @@ func test_every_supported_key_of_every_method_passes_and_fails() -> void:
 	assert_int(tried).is_greater(60)
 
 
-func test_the_table_names_the_seven_query_virtuals() -> void:
+func test_the_table_names_the_eight_query_virtuals() -> void:
 	var queries: Array[String] = []
 	for method: String in TriggerEvent.SUPPORTED_KEYS:
 		if TriggerEvent.is_query(method):
@@ -185,7 +185,7 @@ func test_the_table_names_the_seven_query_virtuals() -> void:
 	queries.sort()
 	assert_array(queries).is_equal(["can_be_destroyed", "can_monster_advance", "can_monster_invade",
 		"get_strategy_hand_rank_modifier", "on_would_be_destroyed",
-		"prevents_opponent_monster_move", "protects_card_from_destruction"])
+		"prevents_opponent_monster_move", "prevents_rage_reduction", "protects_card_from_destruction"])
 	for method: String in queries:
 		for key: String in ["dominate", "awakening", "once_per_turn"]:
 			assert_bool(TriggerEvent.supported_keys(method).has(key)) \

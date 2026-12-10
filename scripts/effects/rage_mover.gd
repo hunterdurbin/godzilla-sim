@@ -12,15 +12,17 @@ extends EffectModule
 ##     the Rage abilities in standby — one entry per point for "increase"
 ##     watchers (Q381, TriggerDispatcher.trigger_rage_changed).
 ##   * `decrease` — an effect reducing Rage. It asks the prevention effects
-##     with the controller of the reducing effect (row 20: EBP03-004 stops
-##     only the opponent's effects) and stops at the Rage floor (EBP05-005), writes the log line, leaves one RAGE marker per point for
-##     claiming abilities (EBP04-089) and puts the Rage abilities in standby.
+##     with the effect controller (CheckTiming.effect_controller_id,
+##     docs/adr/0008; row 20: EBP03-004 stops only the opponent's effects)
+##     and stops at the Rage floor (EBP05-005), writes the log line, leaves
+##     one RAGE marker per point for claiming abilities (EBP04-089) and puts
+##     the Rage abilities in standby.
 ##   * `reduce_by_half` / `set_to_zero` — rule 5.19.2 / 5.19.3 for Rage
 ##     (ValueChange): a decrease by an amount fixed from the Rage at first
 ##     application, through `decrease` (floor = 5.19.2.1, prevention).
-##   * `reset` — the start phase (7.2.4): a 5.19.3 set to 0 (`set_to_zero`)
-##     unless an on_rage_reset effect intercepts it (EBP04-010); a decrease,
-##     so floors and prevention apply.
+##   * `reset` — the start phase (7.2.4): a 5.19.3 set to 0 by a rule (no
+##     effect controller) unless an on_rage_reset effect intercepts it
+##     (EBP04-010); a decrease, so floors and prevention apply.
 ## The abilities enter standby; they resolve at the next check timing.
 
 ## What caused an increase; picks the log line (the Gain Rage action has its
@@ -56,72 +58,60 @@ func increase(player_id: int, amount: int, cause: Cause, source_card_id: String 
 	return amount
 
 
-func decrease(player_id: int, amount: int, reducer_id: int) -> int:
-	## Reduce the player's Rage by up to `amount`. Returns the amount reduced
-	## (0 when prevented — the preventing card noted and logged,
-	## CheckTiming.note_passive_stopped rage_reduction_block, EBP03-004 — or
-	## already 0). `reducer_id` is the controller of the
-	## reducing effect, -1 for none (a rule). It is named by the caller, never
-	## taken from the resolving ability: a passive or engine path runs outside
-	## CheckTiming.run_effect, and a nested one would lend the innermost
-	## ability's player (hunterdurbin/godzilla-sim-issue-tracker#48).
-	## Prevention effects see it (EBP03-004 stops only the opponent's,
+func decrease(player_id: int, amount: int) -> int:
+	## An effect reduces the player's Rage by up to `amount`. Returns the
+	## amount reduced (0 when prevented — the preventing card noted and
+	## logged, CheckTiming.note_passive_stopped rage_reduction_block,
+	## EBP03-004 — or already 0). The reducing effect is the effect
+	## controller's (CheckTiming.effect_controller_id, the card code running
+	## now; docs/adr/0008), never the resolving ability's player: an
+	## opponent's hook the engine runs outside run_effect still counts as the
+	## opponent (hunterdurbin/godzilla-sim-issue-tracker#144). Prevention
+	## effects judge it (EBP03-004 stops only the opponent's,
 	## hunterdurbin/godzilla-sim-issue-tracker#35 row 20). It never goes
 	## below the Rage floor ("cannot be reduced below N", EBP05-005,
-	## EffectQueries.get_rage_floor_source); when the floor holds Rage up, its card
-	## is noted and logged (CheckTiming.note_passive_stopped rage_floor).
-	## Leaves one RAGE marker per point and submits the Rage abilities.
-	var player := game_state.players[player_id]
-	if not player.has_rage() or amount <= 0:
-		return 0
-	var preventer := queries.rage_reduction_preventer(player_id, reducer_id)
-	if not preventer.is_empty():
-		check_timing.note_passive_stopped(player_id, preventer, GameEvents.PASSIVE_RAGE_REDUCTION_BLOCK)
-		return 0
-	# The cap is the bot hints' too (EBP05-017): one rule for both.
-	var actual: int = mini(amount, queries.get_reducible_rage(player_id, reducer_id))
-	if actual < mini(amount, player.rage):
-		check_timing.note_passive_stopped(player_id,
-				queries.get_rage_floor_source(player_id)["card"], GameEvents.PASSIVE_RAGE_FLOOR)
-	if actual <= 0:
-		return 0
-	_lower(player_id, player.rage - actual)
-	return actual
+	## EffectQueries.get_rage_floor_source); when the floor holds Rage up,
+	## its card is noted and logged (CheckTiming.note_passive_stopped
+	## rage_floor). Leaves one RAGE marker per point and submits the Rage
+	## abilities.
+	return _decrease(player_id, amount, check_timing.effect_controller_id)
 
 
-func reduce_by_half(player_id: int, reducer_id: int) -> int:
-	## Rule 5.19.2 "reduce by half" for Rage: decrease the player's Rage by
-	## half of its value at this point in time — the point the effect is first
-	## applied — fractions rounded down (ValueChange.half_decrease: 8 → 4,
-	## 3 → 2; EBP05-062 Gravity Beam). The decrease goes through `decrease`,
-	## so 5.19.2.1 holds ("If, for any reason, this value can only be
-	## decreased down to a certain value, the value is decreased until it
-	## reaches that value": the Rage floor, EBP05-005) and reduction
-	## prevention (EBP03-004) judges `reducer_id` as for any decrease.
-	## Never prompts; markers, triggers and the rage_floor note as `decrease`.
-	## Returns the amount reduced.
+func reduce_by_half(player_id: int) -> int:
+	## Rule 5.19.2 "reduce by half" for Rage, by an effect: decrease the
+	## player's Rage by half of its value at this point in time — the point
+	## the effect is first applied — fractions rounded down
+	## (ValueChange.half_decrease: 8 → 4, 3 → 2; EBP05-062 Gravity Beam).
+	## The decrease goes through `decrease`, so 5.19.2.1 holds ("If, for any
+	## reason, this value can only be decreased down to a certain value, the
+	## value is decreased until it reaches that value": the Rage floor,
+	## EBP05-005) and reduction prevention (EBP03-004) judges the effect
+	## controller as for any decrease. Never prompts; markers, triggers and
+	## the rage_floor note as `decrease`. Returns the amount reduced.
 	var at_first_application: int = game_state.players[player_id].rage
-	return decrease(player_id, ValueChange.half_decrease(at_first_application), reducer_id)
+	return decrease(player_id, ValueChange.half_decrease(at_first_application))
 
 
-func set_to_zero(player_id: int, reducer_id: int) -> int:
-	## Rule 5.19.3 "set to 0" for Rage: change the player's Rage by the
-	## difference that makes its value at this point in time 0
+func set_to_zero(player_id: int) -> int:
+	## Rule 5.19.3 "set to 0" for Rage, by an effect: change the player's
+	## Rage by the difference that makes its value at this point in time 0
 	## (ValueChange.set_to_zero_change) — a decrease, through `decrease`, so
 	## the Rage floor stops it (EBP05-005) and reduction prevention
-	## (EBP03-004) judges `reducer_id` (-1 = a rule, as the 7.2.4 reset).
-	## Never prompts; markers, triggers and the rage_floor note as `decrease`.
-	## Returns the amount reduced.
+	## (EBP03-004) judges the effect controller. Never prompts; markers,
+	## triggers and the rage_floor note as `decrease`. Returns the amount
+	## reduced.
 	var at_first_application: int = game_state.players[player_id].rage
-	return decrease(player_id, -ValueChange.set_to_zero_change(at_first_application), reducer_id)
+	return decrease(player_id, -ValueChange.set_to_zero_change(at_first_application))
 
 
 func reset(player_id: int) -> void:
 	## Start phase Rage reset, rule 7.2.4: "The rage of the turn player's
-	## invading monster is set to 0." — a rule 5.19.3 "set to 0"
-	## (`set_to_zero`, reducer -1: a rule, no effect), so it is a decrease by
-	## the difference: a Rage floor stops it and reduction prevention judges
-	## it like any decrease (hunterdurbin/godzilla-sim-issue-tracker#74).
+	## invading monster is set to 0." — a rule 5.19.3 "set to 0": a decrease
+	## by the difference, so a Rage floor stops it and reduction prevention
+	## judges it like any decrease (hunterdurbin/godzilla-sim-issue-tracker#74).
+	## A rule names no controller (-1), whatever card code is open around it,
+	## as Crush and Overload (docs/adr/0008): EBP03-004's "your opponent's
+	## effects" never matches it.
 	## An on_rage_reset effect may set it to another value instead (EBP04-010
 	## keeps 2; its choice may prompt, so await this). The kept value is a
 	## drop, never an increase — Q508: "No, it does not increase. For
@@ -129,12 +119,29 @@ func reset(player_id: int) -> void:
 	## the same decrease by the difference, to that value.
 	## A drop leaves markers and triggers like any decrease.
 	var kept: int = await dispatcher.apply_rage_reset(player_id)
-	if kept == 0:
-		set_to_zero(player_id, -1)
-		return
 	var at_first_application: int = game_state.players[player_id].rage
 	if kept < at_first_application:
-		decrease(player_id, at_first_application - kept, -1)
+		_decrease(player_id, at_first_application - kept, -1)
+
+
+func _decrease(player_id: int, amount: int, controller_id: int) -> int:
+	## `decrease` by an effect controlled by `controller_id` (-1 = a rule).
+	var player := game_state.players[player_id]
+	if not player.has_rage() or amount <= 0:
+		return 0
+	var preventer := queries.rage_reduction_preventer_for(player_id, controller_id)
+	if not preventer.is_empty():
+		check_timing.note_passive_stopped(player_id, preventer, GameEvents.PASSIVE_RAGE_REDUCTION_BLOCK)
+		return 0
+	# The cap is the bot hints' too (EBP05-017): one rule for both.
+	var actual: int = mini(amount, queries.reducible_rage_for(player_id, controller_id))
+	if actual < mini(amount, player.rage):
+		check_timing.note_passive_stopped(player_id,
+				queries.get_rage_floor_source(player_id)["card"], GameEvents.PASSIVE_RAGE_FLOOR)
+	if actual <= 0:
+		return 0
+	_lower(player_id, player.rage - actual)
+	return actual
 
 
 func _lower(player_id: int, new_rage: int) -> void:

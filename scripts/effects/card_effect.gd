@@ -74,11 +74,13 @@ extends RefCounted
 ##   "caused_by_opponent": bool — on_discard_from_hand, on_hand_card_discarded
 ##                (EBP05-059), on_destroy (EBP05-034 "when this card is
 ##                <Destroy> by your opponent's effect"), can_be_destroyed,
-##                protects_card_from_destruction, on_would_be_destroyed and
-##                prevents_opponent_monster_move: which player's active effect
-##                caused the action. true = the opponent's effect (e.g.
+##                protects_card_from_destruction, on_would_be_destroyed,
+##                prevents_opponent_monster_move and prevents_rage_reduction:
+##                which player's active effect caused the action (the effect
+##                controller, docs/adr/0008). true = the opponent's effect (e.g.
 ##                EBP04-046 Rodan, EBP04-076 Godzilla's Dormancy, EBP01-075
-##                Godzilla KOTM, EBP04-048 Little Godzilla); false = the
+##                Godzilla KOTM, EBP04-048 Little Godzilla, EBP03-004
+##                Godzilla(2001)); false = the
 ##                master's own. Rules-based actions (Crush, Overload, no active
 ##                effect) match neither value.
 ##   "target_is_owner": bool — get_strategy_hand_rank_modifier; whose hand
@@ -283,9 +285,12 @@ func can_be_destroyed(_ctx: EffectContext) -> bool:
 	return true
 
 
-func prevents_rage_reduction(_ctx: EffectContext, _reducer_id: int) -> bool:
+func prevents_rage_reduction(_ctx: EffectContext) -> bool:
 	## Return true if this card prevents the owner's Rage from being reduced.
-	## `_reducer_id` is the controller of the reducing effect (-1 = no effect).
+	## Who reduces it is the effect controller (docs/adr/0008): declare
+	## "caused_by_opponent" for "by your opponent's effects" (EBP03-004); a
+	## rule (the 7.2.4 reset) matches neither value.
+	## Declarable keys: own_turn, caused_by_opponent.
 	return false
 
 
@@ -954,19 +959,22 @@ func is_in_opponent_monster_column(ctx: EffectContext) -> bool:
 
 # --- Bot hint utilities ---
 
-static func opponent_rage_reducible_now(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler) -> bool:
+static func opponent_rage_reducible_now(_owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler) -> bool:
 	## For a bot_can_fulfill_* hint whose effect reduces the opponent's Rage
 	## and resolves on this turn: the reduction would lower it now — neither
 	## prevented (EBP03-004) nor held at a Rage floor (EBP05-005; 5.19.2.1:
 	## 'If, for any reason, this value can only be decreased down to a
 	## certain value, the value is decreased until it reaches that value.')
-	## — EffectHandler.get_reducible_rage, the cap RageMover applies. Both
+	## — EffectHandler.get_reducible_rage_by_opponent, the cap RageMover
+	## applies. Both
 	## are <Opponent's Turn> abilities: a hint for an effect that may resolve
 	## on the other turn should not ask (EBP03-060). Without a handler, the
 	## printed Rage.
 	if effect_handler == null:
 		return opponent.has_rage()
-	return effect_handler.get_reducible_rage(opponent.player_id, owner.player_id) > 0
+	## The reduction is the owner's effect: EffectHandler plans it as the
+	## opponent's (get_reducible_rage_by_opponent), no card code running yet.
+	return effect_handler.get_reducible_rage_by_opponent(opponent.player_id) > 0
 
 
 # --- Monster stack utilities ---

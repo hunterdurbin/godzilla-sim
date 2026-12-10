@@ -188,7 +188,7 @@ func _sweep_card(id: String) -> void:
 ## (EffectQueries / destruction protection), for both players.
 func _query_sweep(handler: EffectHandler, state: GameState, card: Dictionary) -> void:
 	for pid in range(2):
-		handler.queries.is_rage_reduction_prevented(pid, 1 - pid)
+		handler.queries.rage_reduction_preventer_for(pid, 1 - pid)
 		handler.queries.can_monster_be_played_from_hand(pid, card)
 		handler.queries.get_counter_power_modifier(pid)
 		handler.queries.get_monster_cp_modifier(pid)
@@ -252,13 +252,15 @@ func _dispatch_sweep(handler: EffectHandler, state: GameState, card: Dictionary,
 		await handler.check_timing.resolve()
 
 	if "on_rage_changed" in methods or "on_opponent_rage_changed" in methods or "on_rage_reset" in methods:
+		# Each reduction is the opponent's effect (the effect controller,
+		# docs/adr/0008), so prevention (EBP03-004) is reached too.
 		handler.gain_rage(0, 1)
 		await handler.check_timing.resolve()
-		handler.reduce_rage(0, 1, 1)
+		await States.as_card_code_of(handler, 1, func() -> void: handler.reduce_rage(0, 1))
 		await handler.check_timing.resolve()
 		handler.gain_rage(1, 1)
 		await handler.check_timing.resolve()
-		handler.reduce_rage(1, 1, 0)
+		await States.as_card_code_of(handler, 0, func() -> void: handler.reduce_rage(1, 1))
 		await handler.check_timing.resolve()
 
 	if "on_phase_start" in methods or "on_phase_end" in methods:

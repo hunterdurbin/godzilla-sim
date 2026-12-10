@@ -20,25 +20,25 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_when_invading(owner: PlayerState, opponent: PlayerState, effect_handler = null) -> bool:
-	return _reduces_rage(owner, opponent, effect_handler) and owner.hand.any(CardUtils.is_minus_zero_cost)
+	return _reduces_rage(opponent, effect_handler) and owner.hand.any(CardUtils.is_minus_zero_cost)
 
 
-func bot_prefers_invasion_cost(owner: PlayerState, opponent: PlayerState, cost_card: Dictionary, effect_handler = null) -> bool:
-	return CardUtils.is_minus_zero_cost(cost_card) and _reduces_rage(owner, opponent, effect_handler)
+func bot_prefers_invasion_cost(_owner: PlayerState, opponent: PlayerState, cost_card: Dictionary, effect_handler = null) -> bool:
+	return CardUtils.is_minus_zero_cost(cost_card) and _reduces_rage(opponent, effect_handler)
 
 
 func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
 	if not CardUtils.has_trait(ctx.owner.last_invasion_card, CardEnums.CardTrait.MINUS_ZERO):
 		return
-	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
+	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)
 
 
-func _reduces_rage(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler) -> bool:
+func _reduces_rage(opponent: PlayerState, effect_handler: EffectHandler) -> bool:
 	## The reduction would lower the opponent's Rage now: not prevented, and
-	## above its floor (EffectHandler.get_reducible_rage, what
+	## above its floor (EffectHandler.get_reducible_rage_by_opponent, what
 	## RageMover.decrease applies). Read before the invasion moves our
 	## monster, so a floor that depends on the zones (EBP05-005's
 	## <Dominate>) is read on the current ones.
 	if effect_handler == null:
 		return opponent.has_rage()
-	return effect_handler.get_reducible_rage(opponent.player_id, owner.player_id) > 0
+	return effect_handler.get_reducible_rage_by_opponent(opponent.player_id) > 0

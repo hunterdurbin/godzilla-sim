@@ -211,7 +211,8 @@ func test_ebp03_003_silent_below_awakening8() -> void:
 # --- EBP03-004: Godzilla(2001) R4 — rage-reduction immunity + invasion mill replacement ---
 
 
-func test_ebp03_004_stops_only_the_opponents_reductions(reducer_id: int, expected_rage: int,
+
+func test_ebp03_004_stops_only_the_opponents_reductions(controller_id: int, expected_rage: int,
 		test_parameters := [
 			[1, 2],  # opponent's effect: prevented
 			[0, 1],  # its controller's own effect: reduces (hunterdurbin/godzilla-sim-issue-tracker#35 row 20)
@@ -225,19 +226,33 @@ func test_ebp03_004_stops_only_the_opponents_reductions(reducer_id: int, expecte
 	})
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
+	var reduced: Array[int] = []
 
-	# Outside run_effect (a passive or engine path): no ability is resolving.
-	var reduced: int = handler.reduce_rage(0, 1, reducer_id)
+	# Outside run_effect (a hook an engine site runs): no ability is resolving.
+	await States.as_card_code_of(handler, controller_id, func() -> void:
+		reduced.append(handler.reduce_rage(0, 1)))
 
 	assert_int(state.players[0].rage) \
-		.override_failure_message("reducer_id=%d" % reducer_id).is_equal(expected_rage)
-	assert_int(reduced).is_equal(2 - expected_rage)
+		.override_failure_message("controller_id=%d" % controller_id).is_equal(expected_rage)
+	assert_array(reduced).contains_exactly([2 - expected_rage])
+
+
+func test_ebp03_004_lets_a_rule_reduce() -> void:
+	# No card code running (a rule): not "your opponent's effects".
+	var card := Real.instance("EBP03-004")
+	var state := States.make_state({
+		"current_player_id": 1,
+		"p0": {"current_monster": card, "monster_zone": 4, "rage": 2},
+	})
+	var handler: EffectHandler = _session(state)["effect_handler"]
+
+	assert_int(handler.reduce_rage(0, 1)).is_equal(1)
 
 
 func test_ebp03_004_stops_an_opponent_card_script_outside_run_effect() -> void:
-	# A card script names its controller as the reducer, so the prevention
-	# holds with no ability resolving (#48). EBP01-024 Minilla: "<Enter>
-	# Reduce your opponent's <Rage> by 1."
+	# The card script's hook runs as its controller's card code, so the
+	# prevention holds with no ability resolving (#48, #144). EBP01-024
+	# Minilla: "<Enter> Reduce your opponent's <Rage> by 1."
 	var card := Real.instance("EBP03-004")
 	var minilla := Real.instance("EBP01-024", 1)
 	var state := States.make_state({
@@ -247,12 +262,13 @@ func test_ebp03_004_stops_an_opponent_card_script_outside_run_effect() -> void:
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
 
-	handler.get_effect(minilla).on_enter(EffectContext.create(state, 1, minilla, handler))
+	await States.as_card_code_of(handler, 1, func() -> void:
+		handler.get_effect(minilla).on_enter(EffectContext.create(state, 1, minilla, handler)))
 
 	assert_int(state.players[0].rage).is_equal(2)
 
 
-func test_ebp03_004_judges_the_named_reducer_not_the_resolving_ability(reducer_id: int, expected_rage: int,
+func test_ebp03_004_judges_the_controller_not_the_resolving_ability(controller_id: int, expected_rage: int,
 		test_parameters := [
 			[1, 2],  # opponent's effect, while p0's ability resolves: prevented
 			[0, 1],  # own effect, while p1's ability resolves: reduces
@@ -266,14 +282,16 @@ func test_ebp03_004_judges_the_named_reducer_not_the_resolving_ability(reducer_i
 	})
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
-	var resolving_id: int = 1 - reducer_id
+	var resolving_id: int = 1 - controller_id
 	var reduced: Array[int] = []
 
 	await handler.check_timing.run_effect(resolving_id, {"id": "FX-%d" % resolving_id, "name": "Resolving Ability"},
-			func() -> void: reduced.append(handler.reduce_rage(0, 1, reducer_id)))
+			func() -> void:
+				await States.as_card_code_of(handler, controller_id, func() -> void:
+					reduced.append(handler.reduce_rage(0, 1))))
 
 	assert_int(state.players[0].rage) \
-		.override_failure_message("reducer_id=%d" % reducer_id).is_equal(expected_rage)
+		.override_failure_message("controller_id=%d" % controller_id).is_equal(expected_rage)
 	assert_array(reduced).contains_exactly([2 - expected_rage])
 
 
@@ -283,9 +301,11 @@ func test_ebp03_004_rage_reduction_allowed_on_own_turn_or_below_awakening4() -> 
 	var state := States.make_state({"p0": {"current_monster": card, "monster_zone": 4, "rage": 2}})
 	var s := _session(state)
 	var handler: EffectHandler = s["effect_handler"]
-	assert_bool(handler.queries.is_rage_reduction_prevented(0, 1)).is_false()
-	var reduced: int = handler.reduce_rage(0, 1, 1)
-	assert_int(reduced).is_equal(1)
+	var reduced: Array[int] = []
+	await States.as_card_code_of(handler, 1, func() -> void:
+		assert_bool(handler.queries.rage_reduction_preventer_for(0, 1).is_empty()).is_true()
+		reduced.append(handler.reduce_rage(0, 1)))
+	assert_array(reduced).contains_exactly([1])
 	assert_int(state.players[0].rage).is_equal(1)
 
 	# Opponent's turn but below Awakening4: not protected.
@@ -296,7 +316,7 @@ func test_ebp03_004_rage_reduction_allowed_on_own_turn_or_below_awakening4() -> 
 	})
 	var s2 := _session(state2)
 	var handler2: EffectHandler = s2["effect_handler"]
-	assert_bool(handler2.queries.is_rage_reduction_prevented(0, 1)).is_false()
+	assert_int(handler2.get_reducible_rage_by_opponent(0)).is_equal(2)
 
 
 func test_ebp03_004_can_replace_invasion_cost() -> void:

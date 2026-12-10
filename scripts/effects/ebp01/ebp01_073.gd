@@ -50,4 +50,4 @@ func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zo
 	ctx.effect_handler.place_card_under_zone(ctx.owner, selected, zone_idx)
 
 	# Rule 5.19.3 set to 0: a decrease by the difference (floors apply).
-	ctx.effect_handler.set_rage_to_zero(ctx.opponent.player_id, ctx.owner.player_id)
+	ctx.effect_handler.set_rage_to_zero(ctx.opponent.player_id)
