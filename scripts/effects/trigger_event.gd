@@ -116,6 +116,8 @@ const SUPPORTED_KEYS := {
 	"can_monster_advance": {"kind": Kind.QUERY, "keys": {"own_turn": "turn_player_id"}},
 	"prevents_opponent_monster_move": {"kind": Kind.QUERY,
 		"keys": {"own_turn": "turn_player_id", "caused_by_opponent": "cause_player_id"}},
+	"prevents_rage_reduction": {"kind": Kind.QUERY,
+		"keys": {"own_turn": "turn_player_id", "caused_by_opponent": "cause_player_id"}},
 }
 
 ## The filtered CardEffect method this event is about.

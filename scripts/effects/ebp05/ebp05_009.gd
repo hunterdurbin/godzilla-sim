@@ -35,4 +35,4 @@ func get_counter_power_modifier(ctx: EffectContext) -> int:
 func on_enter(ctx: EffectContext) -> void:
 	if ctx.owner.monster_zone > 5:
 		return
-	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
+	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)

@@ -27,7 +27,7 @@ func on_enter(ctx: EffectContext) -> void:
 		true)
 
 	if not selected.is_empty():
-		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 2, ctx.owner.player_id)
+		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 2)
 
 
 const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.END, "own_turn": true}]

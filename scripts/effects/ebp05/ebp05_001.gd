@@ -65,7 +65,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 		tr("STR_EFF_EBP05_001_CONFIRM"))
 	if choice != 0:
 		return
-	if ctx.effect_handler.reduce_rage(ctx.owner.player_id, 1, ctx.owner.player_id) < 1:
+	if ctx.effect_handler.reduce_rage(ctx.owner.player_id, 1) < 1:
 		return
 	if ctx.opponent.monster_zone < 8:
 		ctx.effect_handler.advance_monster_to_zone(ctx.opponent.player_id, ctx.opponent.monster_zone + 1)

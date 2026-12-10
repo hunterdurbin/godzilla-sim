@@ -164,39 +164,38 @@ func _unhighlight_active_effect() -> void:
 
 
 
-func reduce_rage(player_id: int, amount: int, reducer_id: int) -> int:
-	## Reduce a player's Rage by up to `amount`. `reducer_id` is the controller
-	## of the reducing effect (a card script passes `ctx.owner.player_id`;
-	## -1 = a rule, no effect) — prevention effects such as EBP03-004 judge it.
-	## Returns the amount reduced. RageMover.decrease.
-	return rage_mover.decrease(player_id, amount, reducer_id)
+func reduce_rage(player_id: int, amount: int) -> int:
+	## Reduce a player's Rage by up to `amount`. The reducing effect is the
+	## effect controller's (the card code running now, docs/adr/0008) —
+	## prevention effects such as EBP03-004 judge it. Returns the amount
+	## reduced. RageMover.decrease.
+	return rage_mover.decrease(player_id, amount)
 
 
 
-func set_rage_to_zero(player_id: int, reducer_id: int) -> int:
+func set_rage_to_zero(player_id: int) -> int:
 	## "Set <player>'s <Rage> to 0" — rule 5.19.3: 'To "set" the value of a
 	## piece of information "to 0" means to "increase or decrease the value of
 	## that information by the difference required for the value of that
 	## information at the point in time this effect was first applied to
 	## become 0".' A decrease by the Rage at this point, so a Rage floor
-	## (EBP05-005) stops it and prevention (EBP03-004) judges `reducer_id`
-	## (a card script passes `ctx.owner.player_id`). Never prompts. Returns
-	## the amount reduced. RageMover.set_to_zero.
-	return rage_mover.set_to_zero(player_id, reducer_id)
+	## (EBP05-005) stops it and prevention (EBP03-004) judges the effect
+	## controller. Never prompts. Returns the amount reduced.
+	## RageMover.set_to_zero.
+	return rage_mover.set_to_zero(player_id)
 
 
 
-func reduce_rage_by_half(player_id: int, reducer_id: int) -> int:
+func reduce_rage_by_half(player_id: int) -> int:
 	## "Halve <player>'s <Rage>, rounding up" — rule 5.19.2: 'To "reduce" the
 	## value of a piece of information "by half" means to "decrease the value
 	## of that information by half of the value of that information at the
 	## point in time this effect was first applied". Any fractions are rounded
 	## down.' (8 → 4, 3 → 2: the Rage left is rounded up.) Per 5.19.2.1 a
 	## Rage floor (EBP05-005) stops the decrease there, and prevention
-	## (EBP03-004) judges `reducer_id` (a card script passes
-	## `ctx.owner.player_id`). Never prompts. Returns the amount reduced.
-	## RageMover.reduce_by_half.
-	return rage_mover.reduce_by_half(player_id, reducer_id)
+	## (EBP03-004) judges the effect controller. Never prompts. Returns the
+	## amount reduced. RageMover.reduce_by_half.
+	return rage_mover.reduce_by_half(player_id)
 
 
 
@@ -719,17 +718,19 @@ func get_effective_field_rank(card_data: Dictionary, owner_player_id: int) -> in
 	return queries.get_effective_field_rank(card_data, owner_player_id)
 
 
-func get_reducible_rage(player_id: int, reducer_id: int) -> int:
-	## How much Rage an effect of `reducer_id` could take from the player now
-	## (EffectQueries.get_reducible_rage: prevention, Rage floor).
-	return queries.get_reducible_rage(player_id, reducer_id)
-
-
-func get_half_reducible_rage(player_id: int, reducer_id: int) -> int:
-	## How much Rage reduce_rage_by_half by `reducer_id` would take from the
-	## player now (EffectQueries.get_half_reducible_rage: half rounded down,
+func get_reducible_rage_by_opponent(player_id: int) -> int:
+	## Bot planning: how much Rage an effect of the player's opponent could
+	## take from them now (EffectQueries.get_reducible_rage_by_opponent:
 	## prevention, Rage floor).
-	return queries.get_half_reducible_rage(player_id, reducer_id)
+	return queries.get_reducible_rage_by_opponent(player_id)
+
+
+func get_half_reducible_rage_by_opponent(player_id: int) -> int:
+	## Bot planning: how much Rage reduce_rage_by_half by an effect of the
+	## player's opponent would take from them now
+	## (EffectQueries.get_half_reducible_rage_by_opponent: half rounded down,
+	## prevention, Rage floor).
+	return queries.get_half_reducible_rage_by_opponent(player_id)
 
 
 func are_opponent_strategy_plays_blocked(player_id: int) -> bool:

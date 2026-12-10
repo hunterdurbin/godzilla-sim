@@ -25,7 +25,7 @@ class RageGuard:
 	func get_rage_floor(_ctx: EffectContext) -> int:
 		return floor_value
 
-	func prevents_rage_reduction(_ctx: EffectContext, _reducer_id: int) -> bool:
+	func prevents_rage_reduction(_ctx: EffectContext) -> bool:
 		return prevent
 
 
@@ -50,7 +50,7 @@ func test_5_19_2_reduce_by_half_decreases_by_half_rounded_down() -> void:
 	for case: Array in [[8, 4], [3, 2], [1, 1], [0, 0]]:
 		var state := States.make_state({"p0": {"rage": case[0]}})
 		var handler: EffectHandler = _session(state)["effect_handler"]
-		handler.rage_mover.reduce_by_half(0, 1)
+		handler.rage_mover.reduce_by_half(0)
 		assert_int(state.players[0].rage) \
 			.override_failure_message("5.19.2: %d Rage halved" % case[0]) \
 			.is_equal(case[1])
@@ -63,7 +63,7 @@ func test_5_19_2_1_reduce_by_half_stops_at_the_rage_floor() -> void:
 	var state := _guarded_state(8)
 	var s := _session(state)
 	_guard(s, state.players[0].current_monster).floor_value = 6
-	var reduced: int = (s["effect_handler"] as EffectHandler).rage_mover.reduce_by_half(0, 1)
+	var reduced: int = (s["effect_handler"] as EffectHandler).rage_mover.reduce_by_half(0)
 	assert_int(state.players[0].rage).is_equal(6)
 	assert_int(reduced).is_equal(2)
 
@@ -72,7 +72,7 @@ func test_5_19_2_reduce_by_half_respects_reduction_prevention() -> void:
 	var state := _guarded_state(8)
 	var s := _session(state)
 	_guard(s, state.players[0].current_monster).prevent = true
-	(s["effect_handler"] as EffectHandler).rage_mover.reduce_by_half(0, 1)
+	(s["effect_handler"] as EffectHandler).rage_mover.reduce_by_half(0)
 	assert_int(state.players[0].rage).is_equal(8)
 
 
@@ -89,7 +89,7 @@ func test_5_19_2_value_change_arithmetic() -> void:
 
 func test_5_19_3_set_to_zero_decreases_by_the_difference() -> void:
 	var state := States.make_state({"p0": {"rage": 5}})
-	var reduced: int = (_session(state)["effect_handler"] as EffectHandler).rage_mover.set_to_zero(0, 1)
+	var reduced: int = (_session(state)["effect_handler"] as EffectHandler).rage_mover.set_to_zero(0)
 	assert_int(state.players[0].rage).is_equal(0)
 	assert_int(reduced).is_equal(5)
 	assert_int(ValueChange.set_to_zero_change(5)).is_equal(-5)
@@ -99,7 +99,7 @@ func test_5_19_3_set_to_zero_is_a_decrease_so_the_rage_floor_stops_it() -> void:
 	var state := _guarded_state(5)
 	var s := _session(state)
 	_guard(s, state.players[0].current_monster).floor_value = 3
-	(s["effect_handler"] as EffectHandler).rage_mover.set_to_zero(0, 1)
+	(s["effect_handler"] as EffectHandler).rage_mover.set_to_zero(0)
 	assert_int(state.players[0].rage).is_equal(3)
 
 

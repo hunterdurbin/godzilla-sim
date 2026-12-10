@@ -986,8 +986,9 @@ class EffectMoveLock:
 class EffectRageGuard:
 	extends CardEffect
 
-	func prevents_rage_reduction(ctx: EffectContext, reducer_id: int) -> bool:
-		return reducer_id >= 0 and reducer_id != ctx.owner.player_id
+	const PREVENTS_RAGE_REDUCTION_ABILITIES := [{"caused_by_opponent": true}]
+	func prevents_rage_reduction(_ctx: EffectContext) -> bool:
+		return true
 
 
 ## "<Enter> Move your opponent's monster to zone 5."
@@ -1003,7 +1004,7 @@ class EffectRageReducer:
 	extends CardEffect
 
 	func on_enter(ctx: EffectContext) -> void:
-		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
+		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)
 
 
 const PATH_NO_ADVANCE := "test://log_scope_no_advance"
@@ -1260,7 +1261,7 @@ func test_asking_the_block_queries_logs_nothing() -> void:
 	assert_bool(q.is_own_invasion_blocked(0)).is_true()
 	assert_bool(q.is_invasion_blocked(1)).is_true()
 	assert_bool(q.is_opponent_monster_move_blocked(0)).is_true()
-	assert_bool(q.is_rage_reduction_prevented(0, 1)).is_true()
-	assert_int(q.get_reducible_rage(0, 1)).is_equal(0)
+	assert_bool(q.rage_reduction_preventer_for(0, 1).is_empty()).is_false()
+	assert_int(q.get_reducible_rage_by_opponent(0)).is_equal(0)
 	assert_bool(tm.rules_engine.get_valid_actions(state).has(CardEnums.ActionType.INVADE)).is_false()
 	assert_array(m["tokens"]).is_empty()

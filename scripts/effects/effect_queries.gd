@@ -127,28 +127,25 @@ func get_burst_rank(card: Dictionary) -> int:
 	return effect.get_burst_rank() if effect else -1
 
 
-func is_rage_reduction_prevented(player_id: int, reducer_id: int) -> bool:
-	## Check if any active effect prevents reducing this player's Rage.
-	## `reducer_id` is the controller of the reducing effect (-1 = no effect,
-	## a rules cause); prevention effects compare it to their owner.
-	return not rage_reduction_preventer(player_id, reducer_id).is_empty()
-
-
-func rage_reduction_preventer(player_id: int, reducer_id: int) -> Dictionary:
-	## The card of this player that prevents the reduction (see
-	## is_rage_reduction_prevented): their monster, then the top battle
-	## cards, then the strategy cards — or {}. RageMover.decrease logs it.
+func rage_reduction_preventer_for(player_id: int, controller_id: int) -> Dictionary:
+	## The card of this player that prevents an effect controlled by
+	## `controller_id` (-1 = a rule) from reducing their Rage: their monster,
+	## then the top battle cards, then the strategy cards — or {}. Its
+	## "caused_by_opponent" key judges the controller (EBP03-004).
+	## RageMover reads it with the effect controller (docs/adr/0008), a bot
+	## hint with the opponent it plans for (get_reducible_rage_by_opponent).
 	var player := game_state.players[player_id]
 	var candidates: Array[Dictionary] = [player.current_monster]
 	for i in range(8):
 		candidates.append(player.get_zone_top_card(i))
 	for sz_card: Dictionary in player.strategy_zones:
 		candidates.append(sz_card)
+	var event := _view_event("prevents_rage_reduction").for_master(player_id).caused_by(controller_id)
 	for card in candidates:
-		if card.is_empty():
+		if card.is_empty() or not gate.applies(card, event):
 			continue
 		var effect := get_effect(card)
-		if effect and effect.prevents_rage_reduction(_build_context(player_id, card), reducer_id):
+		if effect and effect.prevents_rage_reduction(_build_context(player_id, card)):
 			return card
 	return {}
 
@@ -178,25 +175,34 @@ func get_rage_floor_source(player_id: int) -> Dictionary:
 	return {"floor": floor_value, "card": source}
 
 
-func get_reducible_rage(player_id: int, reducer_id: int) -> int:
-	## How much of this player's Rage an effect controlled by `reducer_id`
-	## could take away now: 0 when prevented (is_rage_reduction_prevented),
-	## else the Rage above the floor (get_rage_floor) — the cap
-	## RageMover.decrease applies.
-	if is_rage_reduction_prevented(player_id, reducer_id):
-		return 0
-	return maxi(0, game_state.players[player_id].rage - get_rage_floor(player_id))
+func get_reducible_rage_by_opponent(player_id: int) -> int:
+	## Bot planning (a bot_can_fulfill_* hint, before any card code runs):
+	## how much of this player's Rage an effect of their opponent could take
+	## away now (reducible_rage_for) — what "reduce your opponent's Rage"
+	## would do.
+	return reducible_rage_for(player_id, 1 - player_id)
 
 
-func get_half_reducible_rage(player_id: int, reducer_id: int) -> int:
-	## How much Rage "reduce by half" by an effect controlled by `reducer_id`
-	## would take from this player now (RageMover.reduce_by_half): half of
-	## it, rounded down (5.19.2, ValueChange.half_decrease), stopped at the
-	## floor or by prevention (5.19.2.1, get_reducible_rage).
+func get_half_reducible_rage_by_opponent(player_id: int) -> int:
+	## Bot planning, as get_reducible_rage_by_opponent: how much "reduce by
+	## half" by an effect of this player's opponent would take now
+	## (RageMover.reduce_by_half): half of it, rounded down (5.19.2,
+	## ValueChange.half_decrease), stopped at the floor or by prevention
+	## (5.19.2.1, reducible_rage_for).
 	var half := ValueChange.half_decrease(game_state.players[player_id].rage)
 	if half <= 0:
 		return 0
-	return mini(half, get_reducible_rage(player_id, reducer_id))
+	return mini(half, get_reducible_rage_by_opponent(player_id))
+
+
+func reducible_rage_for(player_id: int, controller_id: int) -> int:
+	## How much of this player's Rage an effect controlled by `controller_id`
+	## (-1 = a rule) could take away now: 0 when prevented
+	## (rage_reduction_preventer_for), else the Rage above the floor
+	## (get_rage_floor) — the cap RageMover applies.
+	if not rage_reduction_preventer_for(player_id, controller_id).is_empty():
+		return 0
+	return maxi(0, game_state.players[player_id].rage - get_rage_floor(player_id))
 
 
 

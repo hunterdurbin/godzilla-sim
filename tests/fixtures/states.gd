@@ -121,3 +121,13 @@ static func _apply_player_opts(player: PlayerState, opts: Dictionary) -> void:
 	var strategies: Array = opts.get("strategy_zones", [])
 	for i in range(strategies.size()):
 		player.strategy_zones[i] = strategies[i]
+
+
+## Run `body` as card code of `pid`'s outside run_effect — what an engine
+## site does around a hook it calls itself (CheckTiming.open_controller;
+## docs/adr/0008): a destroy, discard, move or Rage reduction in it is
+## `pid`'s effect. `card` defaults to a placeholder {"id": "FX-<pid>"}.
+static func as_card_code_of(handler: EffectHandler, pid: int, body: Callable, card: Dictionary = {}) -> void:
+	var saved := handler.check_timing.open_controller(pid, card if not card.is_empty() else {"id": "FX-%d" % pid})
+	await body.call()
+	handler.check_timing.close_controller(saved)

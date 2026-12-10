@@ -45,7 +45,7 @@ func on_enter(ctx: EffectContext) -> void:
 		return
 	var blue: int = ctx.owner.count_battle_cards_matching(_is_blue)
 	if blue > 0:
-		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, blue, ctx.owner.player_id)
+		ctx.effect_handler.reduce_rage(ctx.opponent.player_id, blue)
 
 
 static func _is_blue(card: Dictionary) -> bool:

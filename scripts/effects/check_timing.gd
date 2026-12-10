@@ -60,8 +60,10 @@ var _active_card: Dictionary = {}
 ## The effect controller scope (hunterdurbin/godzilla-sim-issue-tracker#49):
 ## the player whose card's code is running now, and that card (-1 / {} =
 ## none: a rule, or no card code). Who caused a destroy, a discard from the
-## hand or a monster move is read here — the "caused_by_opponent" gates, the
-## destroy and discard log lines and EBP05-020's discard-return gate judge it
+## hand, a monster move or a Rage reduction is read here — the
+## "caused_by_opponent" gates (EBP03-004's Rage prevention included,
+## hunterdurbin/godzilla-sim-issue-tracker#144), the effect log lines and
+## EBP05-020's discard-return gate judge it
 ## (hunterdurbin/godzilla-sim-issue-tracker#141). Every engine site that runs
 ## card code opens it: run_effect (an ability resolving, so a standby entry
 ## resolves under its own controller) and each hook the engine calls outside it (an
@@ -69,8 +71,9 @@ var _active_card: Dictionary = {}
 ## strategy-discard intercept, a destroy replacement; enforced by
 ## scripts/tools/check_effect_controller_scope.py; docs/adr/0008). Unlike active_player_id
 ## it is the innermost card code, not the innermost ability resolution. Rule
-## operations (Crush, Overload, the Gain Rage / invasion cost discard) are
-## never an effect's, whatever scope is open: they name no controller.
+## operations (Crush, Overload, the Gain Rage / invasion cost discard, the
+## start-phase Rage reset) are never an effect's, whatever scope is open:
+## they name no controller.
 var effect_controller_id: int:
 	get: return _controller_id
 var effect_controller_card: Dictionary:

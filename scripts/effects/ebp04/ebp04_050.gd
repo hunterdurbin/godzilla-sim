@@ -54,4 +54,4 @@ func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zo
 				tr("STR_EFF_EBP04_050_HAND_RAGE"),
 				true)
 			if not selected.is_empty():
-				ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1, ctx.owner.player_id)
+				ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)

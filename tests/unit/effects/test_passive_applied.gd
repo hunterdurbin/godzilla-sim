@@ -258,9 +258,9 @@ func test_rage_floor_is_noted_only_when_it_stops_the_reduction() -> void:
 	var handler: EffectHandler = session["effect_handler"]
 	var seen := _watch(session["events"])
 
-	handler.reduce_rage(0, 1, 1)  # 5 -> 4: the floor changes nothing
+	handler.reduce_rage(0, 1)  # 5 -> 4: the floor changes nothing
 	assert_array(seen).is_empty()
-	handler.reduce_rage(0, 4, 1)  # 4 -> 3, not 0
+	handler.reduce_rage(0, 4)  # 4 -> 3, not 0
 	assert_int(state.players[0].rage).is_equal(3)
 	assert_array(seen).contains_exactly(["p0 EBP05-005 rage_floor"])
 
@@ -434,8 +434,11 @@ func test_a_rage_reduction_prevention_notes_the_preventing_card() -> void:
 	var handler: EffectHandler = session["effect_handler"]
 	var seen := _watch(session["events"])
 
-	assert_int(handler.reduce_rage(0, 1, 1)).is_equal(0)
-	assert_int(handler.reduce_rage(0, 1, 0)).is_equal(1)
+	# The reducing effect is the effect controller's (docs/adr/0008).
+	for case: Array in [[1, 0], [0, 1]]:
+		var saved := handler.check_timing.open_controller(case[0], {"id": "FX-%d" % case[0]})
+		assert_int(handler.reduce_rage(0, 1)).is_equal(case[1])
+		handler.check_timing.close_controller(saved)
 	assert_array(seen).contains_exactly(["p0 EBP03-004 rage_reduction_block"])
 
 

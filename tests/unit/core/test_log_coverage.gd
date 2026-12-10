@@ -175,7 +175,7 @@ func test_a_crush_between_steps_splits_the_move_in_log_order() -> void:
 func test_a_rage_decrease_is_logged_reset_included() -> void:
 	var state := States.make_state({"p0": {"rage": 5}})
 	var handler: EffectHandler = _session(state)["effect_handler"]
-	handler.rage_mover.decrease(0, 2, 1)
+	handler.rage_mover.decrease(0, 2)
 	await handler.rage_mover.reset(0)
 	assert_array(_of("rage_reduced")).contains_exactly([GameLog.rage_reduced(0, 2, 3), GameLog.rage_reduced(0, 3, 0)])
 
