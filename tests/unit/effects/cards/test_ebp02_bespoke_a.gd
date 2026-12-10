@@ -251,6 +251,46 @@ func test_ebp02_010_silent_when_no_other_battle_cards() -> void:
 	assert_int(input.count_calls("select_zone")).is_equal(0)
 
 
+func test_ebp02_010_move_is_mandatory_and_offers_no_skip() -> void:
+	# Q333: "Q: Is this effect mandatory? A: Yes." — neither the card prompt
+	# nor the destination prompt can be declined.
+	var card := Real.instance("EBP02-010")
+	var other := Cards.battle(3, 3000, "OTHER")
+	var state := States.make_state({"p0": {"zone_cards": {2: card, 4: other}}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [4, 6]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	var calls := input.calls_of("select_zone")
+	assert_int(calls.size()).is_equal(2)
+	for c in calls:
+		assert_bool(c.get("allow_skip", true)).is_false()
+	assert_str(str(state.players[0].get_zone_top_card(6).get("id"))).is_equal("OTHER")
+
+
+func test_ebp02_010_no_unoccupied_zone_does_nothing() -> void:
+	# Q257: "Q: What happens if there are no empty zones or no other battle
+	# cards? A: Nothing happens." — no prompt, nothing moves.
+	var card := Real.instance("EBP02-010")
+	var zones := {2: card}
+	for i in [1, 3, 4, 5, 6, 7]:
+		zones[i] = Cards.battle(2, 2000, "FULL-%d" % i)
+	var state := States.make_state({"p0": {"zone_cards": zones}})
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_str(str(state.players[0].get_zone_top_card(4).get("id"))).is_equal("FULL-4")
+
+
 # --- EBP02-012: zone-8 strategy-discard interceptor; Awakening4 main start forced counter ---
 
 
@@ -428,6 +468,49 @@ func test_ebp02_019_no_move_pool_and_no_advance_without_invasion() -> void:
 
 	assert_int(state.players[0].monster_zone).is_equal(3)
 	assert_int(input.count_calls("select_zone")).is_equal(0)
+
+
+func test_ebp02_019_move_is_mandatory_and_offers_no_skip() -> void:
+	# "Move 1 battle card" has no optional wording (JA 「移動させる」, no
+	# てよい): neither prompt can be declined.
+	var card := Real.instance("EBP02-019")
+	var battle := Cards.battle(2, 2000, "B")
+	var state := States.make_state({"p0": {"zone_cards": {1: battle}, "monster_zone": 3}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [1, 5]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	var calls := input.calls_of("select_zone")
+	assert_int(calls.size()).is_equal(2)
+	for c in calls:
+		assert_bool(c.get("allow_skip", true)).is_false()
+	assert_str(str(state.players[0].get_zone_top_card(5).get("id"))).is_equal("B")
+
+
+func test_ebp02_019_no_unoccupied_zone_moves_nothing_but_still_advances() -> void:
+	# No unoccupied zone: the move does nothing (no prompt); the advance
+	# clause still resolves.
+	var zones := {}
+	for i in [0, 1, 3, 4, 5, 6, 7]:
+		zones[i] = Cards.battle(2, 2000, "FULL-%d" % i)
+	var card := Real.instance("EBP02-019")
+	var state := States.make_state({"p0": {
+		"zone_cards": zones, "monster_zone": 3, "has_invaded_this_turn": true,
+	}})
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_str(str(state.players[0].get_zone_top_card(1).get("id"))).is_equal("FULL-1")
+	assert_int(state.players[0].monster_zone).is_equal(4)
 
 
 # --- EBP02-020: 5+ strategies in discard → train bomber tokens in each empty zone ---

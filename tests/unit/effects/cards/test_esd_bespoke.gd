@@ -280,6 +280,64 @@ func test_esd02_003_plays_two_evolution_cards_from_discard_adjacent_to_monster()
 	assert_bool(2 in input.calls[3]["valid"]).is_false()
 
 
+func test_esd02_003_play_is_mandatory_and_offers_no_skip() -> void:
+	# Q189: "Q: Is this effect mandatory? A: Yes." — each discard pick is
+	# mandatory while an Evolution card is there.
+	var monster := Real.instance("ESD02-003")
+	var evo_a := Real.instance("ESD02-007")
+	var evo_b := Real.instance("ESD02-008")
+	var state := States.make_state({"p0": {"current_monster": monster, "monster_zone": 4}})
+	state.players[0].discard_pile.append_array([evo_a, evo_b])
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+
+	s["effect_handler"].dispatcher.trigger_enter(0, monster)
+	await s["effect_handler"].check_timing.resolve()
+
+	var searches := input.calls_of("search_cards")
+	assert_int(searches.size()).is_equal(2)
+	for c in searches:
+		assert_bool(c.get("allow_skip", true)).is_false()
+	assert_int(state.players[0].discard_pile.size()).is_equal(0)
+
+
+func test_esd02_003_one_adjacent_zone_plays_one_and_keeps_the_rest() -> void:
+	# Q197: with one valid target, "Play that card in any adjacent zone."
+	# With only one adjacent play zone the second card has nowhere to go, so
+	# it stays in the discard pile (no second pick).
+	var monster := Real.instance("ESD02-003")
+	var evo_a := Real.instance("ESD02-007")
+	var evo_b := Real.instance("ESD02-008")
+	var state := States.make_state({"p0": {"current_monster": monster, "monster_zone": 1}})
+	var p0 := state.players[0]
+	p0.discard_pile.append_array([evo_a, evo_b])
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"search_cards": [{"id": evo_a.get("id")}]}
+	var s := States.make_session(state, input)
+
+	s["effect_handler"].dispatcher.trigger_enter(0, monster)
+	await s["effect_handler"].check_timing.resolve()
+
+	assert_str(str(p0.get_zone_top_card(1).get("id"))).is_equal(str(evo_a.get("id")))
+	assert_int(input.count_calls("search_cards")).is_equal(1)
+	assert_array(p0.discard_pile.map(func(c: Dictionary) -> String: return str(c.get("id")))) \
+		.contains_exactly([str(evo_b.get("id"))])
+
+
+func test_esd02_003_no_evolution_card_does_nothing() -> void:
+	var monster := Real.instance("ESD02-003")
+	var state := States.make_state({"p0": {"current_monster": monster, "monster_zone": 4}})
+	state.players[0].discard_pile.append(Cards.battle(5, 4000, "NO-EVO"))
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+
+	s["effect_handler"].dispatcher.trigger_enter(0, monster)
+	await s["effect_handler"].check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_int(state.players[0].discard_pile.size()).is_equal(1)
+
+
 # --- ESD02-004: invading, discard battle from hand → destroy all opp <= rank ---
 
 

@@ -598,6 +598,50 @@ func test_ebp02_057_enter_silent_when_column_is_empty() -> void:
 	assert_int(input.count_calls("select_zone")).is_equal(0)
 
 
+func test_ebp02_057_enter_move_is_mandatory_and_offers_no_skip() -> void:
+	# Q333: "Q: Is this effect mandatory? A: Yes."
+	var card := Real.instance("EBP02-057")
+	var state := States.make_state({
+		"p0": {"current_monster": card, "monster_zone": 4},
+		"p1": {"zone_cards": {1: Cards.battle(3, 3000, "OPP")}},
+	})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [1, 3]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	var calls := input.calls_of("select_zone")
+	assert_int(calls.size()).is_equal(2)
+	for c in calls:
+		assert_bool(c.get("allow_skip", true)).is_false()
+	assert_str(str(state.players[1].get_zone_top_card(3).get("id"))).is_equal("OPP")
+
+
+func test_ebp02_057_enter_no_unoccupied_zone_does_nothing() -> void:
+	# Q333 makes the move mandatory; with no unoccupied opponent zone there is
+	# no legal move, so nothing happens and no prompt is shown.
+	var card := Real.instance("EBP02-057")
+	var zones := {}
+	for i in range(1, 8):
+		zones[i] = Cards.battle(3, 3000, "OPP-%d" % i)
+	var state := States.make_state({
+		"p0": {"current_monster": card, "monster_zone": 4},
+		"p1": {"zone_cards": zones},
+	})
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_str(str(state.players[1].get_zone_top_card(1).get("id"))).is_equal("OPP-1")
+
+
 func test_ebp02_057_rage_increase_plays_two_crystals() -> void:
 	var card := Real.instance("EBP02-057")
 	var state := States.make_state({"p0": {"current_monster": card, "monster_zone": 1}})

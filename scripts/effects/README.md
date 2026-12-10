@@ -117,6 +117,20 @@ ends it. A card script keeps no state of its own — one effect instance
 serves every copy for both players
 (`scripts/tools/check_card_lasting_state.py`: no script-level `var`, no
 card-dict turn stamp; its `ALLOWED` names the exceptions).
+**An effect is mandatory unless its text says otherwise** (Q333 "Q: Is this
+effect mandatory? A: Yes."). A prompt offers a skip (`allow_skip`, `up_to`,
+a `min_count` of 0) only when the card says "may" / "up to" (JA てよい /
+N枚まで) or pays a "by doing X" cost (Q165: "For effects that say "by doing
+X, do Y," you may choose not to do X."); otherwise it passes
+`allow_skip = false` while a legal choice exists, and asks nothing (nothing
+happens) when none does. Mind the primitives whose `allow_skip` defaults to
+`true` (`search_discard`, `choose_discard_card`, `select_from_cards`).
+`search_deck` may always fail to find (5.8.1.2; Q462 "Q: If a valid card
+exists in the deck when searching, can you choose not to find it? A: Yes,
+you may.").
+`scripts/tools/check_card_mandatory_prompts.py` flags a skip on a card
+without optional wording (hunterdurbin/godzilla-sim-issue-tracker#140).
+
 Primitives by card-text intent, one row each: [PRIMITIVES.md](PRIMITIVES.md).
 Find the row before writing a card script; add one with a new primitive.
 

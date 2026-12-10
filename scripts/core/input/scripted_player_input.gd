@@ -28,7 +28,7 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 
 
 func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> Dictionary:
-	calls.append({"kind": "search_cards", "player_id": player_id, "matching": matching.duplicate(), "prompt": prompt})
+	calls.append({"kind": "search_cards", "player_id": player_id, "matching": matching.duplicate(), "prompt": prompt, "allow_skip": allow_skip})
 	var queued: Variant = _next("search_cards")
 	return queued if queued != null else super(player_id, matching, all_cards, prompt, allow_skip)
 
@@ -56,7 +56,7 @@ func choose_hand_discards(player_id: int, count: int, hand_size: int) -> Array[i
 
 
 func select_hand_card(player_id: int, valid_indices: Array[int], prompt: String, allow_skip: bool) -> int:
-	calls.append({"kind": "select_hand_card", "player_id": player_id, "valid": valid_indices.duplicate(), "prompt": prompt})
+	calls.append({"kind": "select_hand_card", "player_id": player_id, "valid": valid_indices.duplicate(), "prompt": prompt, "allow_skip": allow_skip})
 	var queued: Variant = _next("select_hand_card")
 	return int(queued) if queued != null else super(player_id, valid_indices, prompt, allow_skip)
 

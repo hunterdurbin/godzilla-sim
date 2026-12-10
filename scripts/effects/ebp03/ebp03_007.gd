@@ -7,7 +7,7 @@ extends CardEffect
 # Tested: Yes
 # Known issues: None
 # Edge cases: None
-# Rules: None
+# Rules: "Add 1 red or blue battle card among them" (JA 「手札に加え」) has no optional wording — the pick offers no skip.
 # Interactions: None
 # Implementation notes: None
 
@@ -35,7 +35,7 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 
 	var chosen: Dictionary = await ctx.effect_handler.select_from_cards(
 		ctx.owner.player_id, valid, revealed,
-		tr("STR_EFF_EBP03_007_SELECT"))
+		tr("STR_EFF_EBP03_007_SELECT"), false)
 
 	# Add chosen to hand, discard rest
 	var rest: Array[Dictionary] = []

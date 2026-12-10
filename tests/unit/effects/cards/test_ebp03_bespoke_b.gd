@@ -1606,6 +1606,56 @@ func test_ebp03_075_silent_on_opponent_turn() -> void:
 	assert_int(input.count_calls("select_zone")).is_equal(0)
 
 
+func test_ebp03_075_evolve_target_is_mandatory_but_deck_search_may_fail_to_find() -> void:
+	# "evolve 1 of your ... battle cards" has no optional wording (JA
+	# 「１枚進化させる」): the target prompt offers no skip. The deck search
+	# inside the evolution may still come up empty — Q462: "If a valid card
+	# exists in the deck when searching, can you choose not to find it? A:
+	# Yes, you may."
+	var card := Real.instance("EBP03-075")
+	var larva := Real.instance("EBP03-044")
+	var imago := Real.instance("EBP03-045")
+	var state := States.make_state({"p0": {
+		"strategy_zones": [card],
+		"zone_cards": {2: larva},
+		"main_deck": [imago],
+	}})
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [2], "search_cards": [{}]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.COUNTER)
+	await handler.check_timing.resolve()
+
+	var zone_calls := input.calls_of("select_zone")
+	assert_int(zone_calls.size()).is_equal(1)
+	assert_bool(zone_calls[0].get("allow_skip", true)).is_false()
+	var search_calls := input.calls_of("search_cards")
+	assert_int(search_calls.size()).is_equal(1)
+	assert_bool(search_calls[0].get("allow_skip", false)).is_true()
+	assert_str(str(state.players[0].get_zone_top_card(2).get("id"))).is_equal(str(larva.get("id")))
+
+
+func test_ebp03_075_no_evolution_card_does_nothing() -> void:
+	var card := Real.instance("EBP03-075")
+	var state := States.make_state({"p0": {
+		"strategy_zones": [card],
+		"zone_cards": {2: Cards.battle(3, 3000, "NO-EVO")},
+	}})
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.COUNTER)
+	await handler.check_timing.resolve()
+
+	assert_int(input.count_calls("select_zone")).is_equal(0)
+	assert_str(str(state.players[0].get_zone_top_card(2).get("id"))).is_equal("NO-EVO")
+
+
 # --- EBP03-077: Rebirth of Mothra 3 — return a monster from discard (rank ≤2, or any w/ 5 under) ---
 
 
@@ -1667,6 +1717,26 @@ func test_ebp03_077_silent_without_monsters_in_discard() -> void:
 
 	assert_int(input.count_calls("search_cards")).is_equal(0)
 	assert_int(state.players[0].hand.size()).is_equal(0)
+
+
+func test_ebp03_077_return_is_mandatory_and_offers_no_skip() -> void:
+	# "Return 1 ... monster card from your discard pile to your hand" (JA
+	# 「手札に戻す」) has no optional wording: the discard search cannot be
+	# declined while a matching card is there.
+	var card := Real.instance("EBP03-077")
+	var state := States.make_state({})
+	state.players[0].discard_pile.append(Cards.monster(2, 9000, [], "M2"))
+	var input := ScriptedPlayerInput.new()
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	var calls := input.calls_of("search_cards")
+	assert_int(calls.size()).is_equal(1)
+	assert_bool(calls[0].get("allow_skip", true)).is_false()
+	assert_str(str(state.players[0].hand[0].get("id"))).is_equal("M2")
 
 
 # --- EBP03-078: Megalon and Gigan — destroy 1 leftmost + 1 rightmost of 3+ opp battle cards ---

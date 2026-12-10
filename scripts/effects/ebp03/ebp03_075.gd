@@ -8,7 +8,10 @@ extends CardEffect
 # Tested: Yes
 # Known issues: None
 # Edge cases: None
-# Rules: None
+# Rules: "evolve 1 of your ... battle cards" (JA 「１枚進化させる」) has no optional
+#   wording, so the target prompt offers no skip; the deck search inside the
+#   evolution may still find nothing — Q462 "Q: If a valid card exists in the deck
+#   when searching, can you choose not to find it? A: Yes, you may."
 # Interactions: None
 # Implementation notes: None
 
@@ -37,7 +40,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 
 	var chosen := await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, valid_zones,
-		tr("STR_EFF_EBP03_075_PROMPT"), true)
+		tr("STR_EFF_EBP03_075_PROMPT"))
 	if chosen < 0:
 		return
 
