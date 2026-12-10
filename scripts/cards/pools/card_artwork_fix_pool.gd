@@ -82,6 +82,17 @@ const ENTRIES := {
 		"card_ids": ["ESD03-006", "ESD03-007", "ESD04-001", "ESD04-004", "ESD05-003"],
 		"locales": ["en"],
 	},
+	"v0.1.12-unstable.17_esd03_05_art_refresh": {
+		"description": "ESD03 / ESD04 / ESD05 artwork republished",
+		"card_ids": [
+			"ESD03-001", "ESD03-002", "ESD03-003", "ESD03-004", "ESD03-005",
+			"ESD03-006", "ESD03-007", "ESD03-008",
+			"ESD04-001", "ESD04-002", "ESD04-003", "ESD04-004", "ESD04-005",
+			"ESD04-006",
+			"ESD05-001", "ESD05-002", "ESD05-003", "ESD05-004", "ESD05-005",
+		],
+		"locales": ["en"],
+	},
 }
 
 
