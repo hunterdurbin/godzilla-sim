@@ -33,7 +33,8 @@ tests/
 ├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd
 ├── harness/             # multiplayer integration harness — see harness/README.md
 ├── sim/                 # bot self-play simulation — see sim/README.md
-└── ui/                  # ChoicePanelGeometryTest.tscn + script
+└── ui/                  # headful/headless board scenes: ChoicePanelGeometryTest, the pad-nav
+                         # tests, BoardTargetsTest (every lesson spotlight name resolves)
 ```
 
 ## Fixture policy
