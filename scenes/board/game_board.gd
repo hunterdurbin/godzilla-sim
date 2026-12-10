@@ -5,6 +5,17 @@ extends Control
 ## In multiplayer, the host runs TurnManager and broadcasts state to the client.
 ## The client receives state via RPC and sends actions back to the host.
 
+## LESSON mode: the player pressed Exit lesson (the Main Menu button, the
+## end-game menu button or the leave dialog). The lesson runner wires it; the
+## board itself does not leave (hunterdurbin/godzilla-sim-issue-tracker#186).
+@warning_ignore("unused_signal") # emitted by SystemMenuController
+signal lesson_exit_requested
+## LESSON mode: the player pressed Restart: back to the preset board and
+## step 1 (hunterdurbin/godzilla-sim-issue-tracker#152 row 19). The lesson
+## runner wires it.
+@warning_ignore("unused_signal") # emitted by SystemMenuController
+signal lesson_restart_requested
+
 ## Forwarding property into GameSession (session owns it; only exists on
 ## host/solo). Kept under the old name during extraction so existing code
 ## keeps working — reads/writes go through _session.
@@ -25,6 +36,13 @@ var bot_player: BotPlayer:
 	get: return _session.bot_player
 	set(v): _session.bot_player = v
 var is_bot_game: bool = false
+## A tutorial lesson (NetworkManager.Mode.LESSON): the human at seat 0, seat 1
+## scripted — no bot, its hand face down, its prompts never shown.
+var is_lesson_game: bool = false
+## Both seats are played at this screen (plain SOLO): the log names both and
+## the shared pad follows the active seat.
+var is_hotseat_game: bool:
+	get: return not (is_multiplayer_game or is_bot_game or is_lesson_game)
 var _bot_seed_was_explicit: bool = false
 var _bot_cards_visible: bool = false
 var _bot_visibility_button: Button
@@ -139,6 +157,10 @@ var _log_tokens: Array:
 @onready var btn_sound_toggle: Button = $SoundToggleButton
 @onready var btn_music_toggle: Button = $MusicToggleButton
 @onready var btn_export_log: Button = $ExportLogButton
+## LESSON mode only (null otherwise): built by SystemMenuController in
+## Concede's place.
+var btn_restart_lesson: Button:
+	get: return _sys_menu.restart_lesson_button
 
 # Hand references
 @onready var player1_hand: Node2D = $Player1Hand
@@ -390,11 +412,12 @@ func _ready() -> void:
 
 	is_multiplayer_game = NetworkManager.is_multiplayer()
 	is_bot_game = NetworkManager.mode == NetworkManager.Mode.SOLO_BOT
+	is_lesson_game = NetworkManager.mode == NetworkManager.Mode.LESSON
 	_is_lobby_bot = NetworkManager.is_lobby_bot_game()
 	local_player_id = NetworkManager.get_local_player_id() if is_multiplayer_game else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
-	log_view.viewer_seat = local_player_id if (is_multiplayer_game or is_bot_game) else GameLog.NO_VIEWER
+	log_view.viewer_seat = GameLog.NO_VIEWER if is_hotseat_game else local_player_id
 	log_view.string_resolver = _resolve_translated_text
 
 	# Wire hand CardManagers to PlayerBoards
@@ -478,8 +501,9 @@ func _ready() -> void:
 		turn_manager.action_handler.effect_handler.effect_card_highlighted.connect(_on_effect_card_highlighted)
 		turn_manager.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
 
-		# Set up replay recorder
-		_setup_replay_recorder()
+		# Set up replay recorder (a lesson records none: hunterdurbin/godzilla-sim-issue-tracker#152 row 14)
+		if not is_lesson_game:
+			_setup_replay_recorder()
 
 		# Set up bot player for Solo v Bot mode
 		if is_bot_game:
@@ -561,8 +585,10 @@ func _ready() -> void:
 	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
 		_setup_pending_indicator()
 
-	# Save game button (solo/bot only)
-	if not is_multiplayer_game:
+	# Save game button (solo/bot only); a lesson swaps the system menu instead
+	if is_lesson_game:
+		_sys_menu.setup_lesson_menu()
+	elif not is_multiplayer_game:
 		_setup_save_button()
 
 	_setup_rematch_deck_select()
@@ -601,9 +627,11 @@ func _ready() -> void:
 
 	# Leave game confirmation dialog
 	_leave_dialog = ConfirmationDialog.new()
-	_leave_dialog.title = tr("STR_GB_LEAVE_TITLE")
-	_leave_dialog.dialog_text = tr("STR_GB_LEAVE_PROMPT")
-	_leave_dialog.ok_button_text = tr("STR_GB_LEAVE_OK")
+	_leave_dialog.title = tr("STR_GB_EXIT_LESSON") if is_lesson_game else tr("STR_GB_LEAVE_TITLE")
+	# A lesson left partway starts again at step 1
+	# (hunterdurbin/godzilla-sim-issue-tracker#152 row 23).
+	_leave_dialog.dialog_text = tr("STR_GB_LEAVE_LESSON_PROMPT") if is_lesson_game else tr("STR_GB_LEAVE_PROMPT")
+	_leave_dialog.ok_button_text = tr("STR_GB_EXIT_LESSON") if is_lesson_game else tr("STR_GB_LEAVE_OK")
 	_leave_dialog.cancel_button_text = tr("STR_COMMON_CANCEL")
 	_leave_dialog.confirmed.connect(_on_main_menu_pressed)
 	add_child(_leave_dialog)
@@ -908,7 +936,7 @@ func _on_awaiting_action(valid_actions: Array) -> void:
 	_action_pending = false
 	_sync_boards()
 
-	if is_bot_game and _get_current_pid() == bot_player.bot_player_id:
+	if _session.is_automated_seat(_get_current_pid()):
 		_disable_all_buttons()
 		return
 
@@ -944,7 +972,7 @@ func _on_game_ended(winner_id: int, reason_key: String) -> void:
 
 func _on_confirmation_requested(prompt: String, setting: String) -> void:
 	var current_pid: int = turn_manager.game_state.current_player_id
-	if is_bot_game and current_pid == bot_player.bot_player_id:
+	if _session.is_automated_seat(current_pid):
 		return
 	if is_multiplayer_game and current_pid != local_player_id:
 		_flush_broadcast()
@@ -1128,6 +1156,10 @@ func _on_concede_pressed() -> void:
 
 func _on_main_menu_pressed() -> void:
 	_sys_menu._on_main_menu_pressed()
+
+
+func _on_restart_lesson_pressed() -> void:
+	_sys_menu._on_restart_lesson_pressed()
 
 
 func _on_rematch_pressed() -> void:

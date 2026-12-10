@@ -35,7 +35,3 @@ func is_host() -> bool:
 
 func is_multiplayer() -> bool:
 	return true if _room_mode else NetworkManager.is_multiplayer()
-
-
-func is_bot_game() -> bool:
-	return false if _room_mode else NetworkManager.mode == NetworkManager.Mode.SOLO_BOT

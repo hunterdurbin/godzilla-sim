@@ -372,6 +372,8 @@ STR_GB_SKIP,Skip,スキップ
 STR_GB_REPORT_BUG,Report Bug,バグ報告
 STR_GB_CONCEDE,Concede,降参
 STR_GB_MAIN_MENU,Main Menu,メインメニュー
+STR_GB_EXIT_LESSON,Exit Lesson,レッスン終了
+STR_GB_RESTART_LESSON,Restart,やり直す
 STR_GB_CLAIM_WIN,Claim Win,勝利を宣言
 STR_GB_RETURN_TO_MENU,Return to Menu,メニューに戻る
 STR_GB_GAME_LOG,"Game Log:
@@ -1149,6 +1151,7 @@ STR_GB_MONSTER_DECK_TITLE_FMT,Monster Deck (%d),怪獣デッキ (%d)
 STR_GB_LEAVE_TITLE,Leave Game,ゲームを退出
 STR_GB_LEAVE_PROMPT,Leave the current game?,現在のゲームを退出しますか?
 STR_GB_LEAVE_OK,Leave,退出
+STR_GB_LEAVE_LESSON_PROMPT,Exit the lesson? You will start it again from step 1.,レッスンを終了しますか?次回はステップ1から始まります。
 STR_GB_REPORT_BUG,Report Bug,バグ報告
 STR_GB_CONCEDE,Concede,降参
 STR_GB_MAIN_MENU,Main Menu,メインメニュー

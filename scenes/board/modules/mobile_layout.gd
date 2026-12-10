@@ -543,6 +543,8 @@ func _apply_mobile_utility_buttons() -> void:
 	btn_sound_toggle.visible = false
 	btn_music_toggle.visible = false
 	btn_export_log.visible = false
+	if _board.btn_restart_lesson:
+		_board.btn_restart_lesson.visible = false
 
 	# Create a styled menu button in the top-right corner
 	_mobile_menu_btn = Button.new()
@@ -599,7 +601,11 @@ func _apply_mobile_utility_buttons() -> void:
 	_mobile_menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mobile_menu_panel)
 
-	for item in [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_CONCEDE"), _on_concede_pressed], [tr("STR_GB_MAIN_MENU"), _on_main_menu_pressed], [tr("STR_GB_EXPORT_LOG"), _on_export_log_pressed]]:
+	var menu_items: Array = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_CONCEDE"), _on_concede_pressed], [tr("STR_GB_MAIN_MENU"), _on_main_menu_pressed], [tr("STR_GB_EXPORT_LOG"), _on_export_log_pressed]]
+	if _board.is_lesson_game:
+		# Lesson menu (SystemMenuController.setup_lesson_menu): no Concede or Export Log.
+		menu_items = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_RESTART_LESSON"), _board._on_restart_lesson_pressed], [tr("STR_GB_EXIT_LESSON"), _on_main_menu_pressed]]
+	for item in menu_items:
 		var btn := Button.new()
 		btn.text = item[0]
 		btn.custom_minimum_size.y = btn_h

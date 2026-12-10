@@ -277,6 +277,12 @@ func _update_hand_visibility(_active_player_id: int) -> void:
 			_board.player1_board.set_hand_face_down(false)
 		if _board.player2_board:
 			_board.player2_board.set_hand_face_down(not _board._bot_cards_visible)
+	elif _board.is_lesson_game:
+		# Lesson: the scripted seat's hand is face down, the human's face up
+		if _board.player1_board:
+			_board.player1_board.set_hand_face_down(_board._session.is_automated_seat(0))
+		if _board.player2_board:
+			_board.player2_board.set_hand_face_down(_board._session.is_automated_seat(1))
 	else:
 		# Solo: both hands always face-up
 		if _board.player1_board:

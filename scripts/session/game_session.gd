@@ -125,6 +125,18 @@ func mark_client_started() -> void:
 	session_started.emit()
 
 
+## True for a seat no one at this screen plays: the bot's, or a lesson's
+## scripted seat (SessionConfig.scripted_seats). Its prompts never open on
+## the board; whatever drives the seat answers them. Host/solo side: false
+## on a client peer and on the dedicated server.
+func is_automated_seat(player_id: int) -> bool:
+	if bot_player != null and player_id == bot_player.bot_player_id:
+		return true
+	if turn_manager == null or turn_manager.session_config == null:
+		return false
+	return player_id in turn_manager.session_config.scripted_seats
+
+
 ## True once the host session has been built and the game is running.
 func is_running() -> bool:
 	return turn_manager != null

@@ -1407,7 +1407,7 @@ func _hand_index() -> int:
 
 
 func _my_pid() -> int:
-	if _board.is_multiplayer_game or _board.is_bot_game:
+	if not _board.is_hotseat_game:
 		return _board.local_player_id
 	return _board._get_current_pid() # hotseat: the shared pad follows the active seat
 
