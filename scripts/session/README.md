@@ -12,6 +12,8 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt) |
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, written by the host's board, read back from the broadcast on clients |
+| `match_commands.gd` | `MatchCommands` — the send port for game actions and engine-choice answers (see § The send port) |
+| `local_match_commands.gd` / `remote_match_commands.gd` | Its adapters: host / solo (TurnManager, PlayerInput) and client (RPCs to the host) |
 | `effect_ui_router.gd` | Routes effect-driven UI requests (choices, zone targets, highlights) between engine PlayerInput signals and board UI / RPCs |
 | `board_module.gd` | `BoardModule` base — helpers for board submodules to find the session/board via the named "GameBoard" subtree |
 | `seat_container.gd` | Seat/player-slot mapping helper for board layouts |
@@ -68,9 +70,30 @@ by `reset_match_facts()`; the sub-phase comes from
 `game_state.current_sub_phase`. The one board field the session layer still
 reads is `_board.local_player_id` (MultiplayerSync, EffectUIRouter).
 
-Sends are not behind a port yet: modules call `_sync._rpc_X.rpc(...)`
-directly. Multiplayer battle_zones are per-card (`compute_playable_data()`
-sends a Dictionary card-id → zones, not a flat array).
+Multiplayer battle_zones are per-card (`compute_playable_data()` sends a
+Dictionary card-id → zones, not a flat array).
+
+## The send port (`MatchCommands`)
+
+Every game action (GLOSSARY) and engine-choice answer the board side sends
+goes through `GameSession.commands: MatchCommands` (ADR 0009,
+hunterdurbin/godzilla-sim-issue-tracker#177): `submit_action(action,
+params)`, `resolve_confirmation()`, `resolve_first_player(seat)` and one
+`resolve_<kind>` per PlayerInput prompt. Callers (GameBoard,
+SelectionController, FirstPlayerUI, EffectUIRouter) keep their UI
+bookkeeping (`_action_pending`, button disabling, "is this prompt mine")
+and never ask who runs the engine.
+
+| Adapter | Installed | Sends to |
+|---|---|---|
+| `LocalMatchCommands` | GameSession's default; GameBoard re-installs it on a host / solo board with its FirstPlayerUI as the first-player sink | `session.turn_manager.submit_action`, `session.player_input.resolve_*` (read per call; an answer with no live PlayerInput is dropped) |
+| `RemoteMatchCommands` | GameBoard `_ready` on a client | `MultiplayerSync.send_to_host(_rpc_X, args)`: `_rpc_submit_action` / `_rpc_<kind>_resolved`, wire format as the host decodes it (a dismissed reveal sends nothing) |
+
+`scripts/tools/check_board_intents.py` fails on an engine or RPC send
+outside the adapters (and MultiplayerSync's host-side decode). Other sends
+(prompts and lifecycle — chat, concede, rematch, resync) still call
+`_sync._rpc_X.rpc(...)` directly. Adapters are unit-tested in
+`tests/unit/session/test_match_commands.gd`.
 
 ## Conventions
 

@@ -11,8 +11,9 @@ extends Node
 ##      keys that have a registered handler, so prompts that still have
 ##      legacy handlers on game_board.gd are untouched during extraction.
 ##   3. For local-player prompts the handler is called with the request args
-##      plus a resolve callback as the LAST arg. The resolve callback handles
-##      the host-vs-client RPC routing internally.
+##      plus a resolve callback as the LAST arg. The resolve callback sends
+##      the answer through the session's MatchCommands port (engine on the
+##      host / solo, RPC on a client).
 ##   4. Bot prompts are skipped (the bot answers via its own listeners);
 ##      remote-player prompts are RPC'd to the right peer via MultiplayerSync.
 ##
@@ -321,7 +322,7 @@ func _on_choice_requested(player_id: int, options: Array, prompt: String) -> voi
 func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -> void:
 	if _is_bot_target(player_id):
 		# Bot handles via its own listener; auto-resolve so the engine continues.
-		session.player_input.resolve_cards_revealed()
+		session.commands.resolve_cards_revealed()
 		return
 	if local_player_id < 0:
 		# Dedicated server: a reveal is public, so push a display-only copy to
@@ -333,7 +334,7 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 		for peer_id in net.peer_player_map:
 			multiplayer_sync._rpc_ability_banner.rpc_id(peer_id, summary.get("card_id", ""), summary.get("label", ""))
 			multiplayer_sync._rpc_cards_revealed_shown.rpc_id(peer_id, ids_json, title)
-		session.player_input.resolve_cards_revealed.call_deferred()
+		session.commands.resolve_cards_revealed.call_deferred()
 		return
 	# A reveal is public: show it on the local board (blocking — dismissing
 	# resolves the engine) and push a display-only copy to each remote player so
@@ -502,69 +503,45 @@ func show_strategy_target(target_player_id: int, valid_indices: Array, prompt: S
 	_show("strategy_target", [target_player_id, typed, _translate(prompt), resolve_strategy_target])
 
 
-# --- Resolve callbacks: one place for the host-vs-client RPC dance ---
+# --- Resolve callbacks: answers leave through the session's MatchCommands
+# port (ADR 0009), which knows whether this peer runs the engine ---
 
 func resolve_deck_search(selected: Dictionary) -> void:
 	_hide_banner()
-	if is_multiplayer and not net.is_host():
-		var json := JSON.stringify(selected)
-		RpcLogger.log_send("deck_search_resolved", json.length())
-		multiplayer_sync._rpc_deck_search_resolved.rpc_id(net.host_peer_id, json)
-	elif session.player_input:
-		session.player_input.resolve_deck_search(selected)
+	session.commands.resolve_deck_search(selected)
 
 
 func resolve_deck_arrange(keep: Array, discard: Array) -> void:
 	_hide_banner()
-	if is_multiplayer and not net.is_host():
-		var keep_json := JSON.stringify(keep)
-		var discard_json := JSON.stringify(discard)
-		RpcLogger.log_send("deck_arrange_resolved", keep_json.length() + discard_json.length())
-		multiplayer_sync._rpc_deck_arrange_resolved.rpc_id(net.host_peer_id, keep_json, discard_json)
-	elif session.player_input:
-		var keep_typed: Array[Dictionary] = []
-		for c in keep:
-			keep_typed.append(c)
-		var discard_typed: Array[Dictionary] = []
-		for c in discard:
-			discard_typed.append(c)
-		session.player_input.resolve_deck_arrange(keep_typed, discard_typed)
+	var keep_typed: Array[Dictionary] = []
+	for c in keep:
+		keep_typed.append(c)
+	var discard_typed: Array[Dictionary] = []
+	for c in discard:
+		discard_typed.append(c)
+	session.commands.resolve_deck_arrange(keep_typed, discard_typed)
 
 
 func resolve_card_select(selected: Array) -> void:
 	_hide_banner()
-	if is_multiplayer and not net.is_host():
-		var json := JSON.stringify(StateCodec.cards_to_ids(selected))
-		RpcLogger.log_send("card_select_resolved", json.length())
-		multiplayer_sync._rpc_card_select_resolved.rpc_id(net.host_peer_id, json)
-	elif session.player_input:
-		var typed: Array[Dictionary] = []
-		for c in selected:
-			typed.append(c)
-		session.player_input.resolve_card_select(typed)
+	var typed: Array[Dictionary] = []
+	for c in selected:
+		typed.append(c)
+	session.commands.resolve_card_select(typed)
 
 
 func resolve_choice(index: int) -> void:
-	if is_multiplayer and not net.is_host():
-		RpcLogger.log_send("choice_resolved", 4)
-		multiplayer_sync._rpc_choice_resolved.rpc_id(net.host_peer_id, index)
-	elif session.player_input:
-		session.player_input.resolve_choice(index)
+	session.commands.resolve_choice(index)
 
 
 func resolve_cards_revealed() -> void:
 	_hide_banner()
-	if session.effect_handler:
-		session.player_input.resolve_cards_revealed()
+	session.commands.resolve_cards_revealed()
 
 
 func resolve_monster_rankup(index: int) -> void:
 	_hide_banner()
-	if is_multiplayer and not net.is_host():
-		RpcLogger.log_send("monster_rankup_resolved", 4)
-		multiplayer_sync._rpc_monster_rankup_resolved.rpc_id(net.host_peer_id, index)
-	elif session.player_input:
-		session.player_input.resolve_monster_rankup(index)
+	session.commands.resolve_monster_rankup(index)
 
 
 func resolve_hand_discard(player_id: int, indices) -> void:
@@ -572,28 +549,15 @@ func resolve_hand_discard(player_id: int, indices) -> void:
 	var typed: Array[int] = []
 	for v in indices:
 		typed.append(int(v))
-	if is_multiplayer and not net.is_host():
-		var indices_json := JSON.stringify(typed)
-		RpcLogger.log_send("hand_discard_resolved", indices_json.length())
-		multiplayer_sync._rpc_hand_discard_resolved.rpc_id(net.host_peer_id, indices_json)
-	elif session.player_input:
-		session.player_input.resolve_hand_discard(player_id, typed)
+	session.commands.resolve_hand_discard(player_id, typed)
 
 
 func resolve_hand_card_selection(hand_index: int) -> void:
-	if is_multiplayer and not net.is_host():
-		RpcLogger.log_send("hand_card_selection_resolved", 4)
-		multiplayer_sync._rpc_hand_card_selection_resolved.rpc_id(net.host_peer_id, hand_index)
-	elif session.player_input:
-		session.player_input.resolve_hand_card_selection(hand_index)
+	session.commands.resolve_hand_card_selection(hand_index)
 
 
 func resolve_zone_target(zone_index: int) -> void:
-	if is_multiplayer and not net.is_host():
-		RpcLogger.log_send("zone_target_resolved", 4)
-		multiplayer_sync._rpc_zone_target_resolved.rpc_id(net.host_peer_id, zone_index)
-	elif session.player_input:
-		session.player_input.resolve_zone_target(zone_index)
+	session.commands.resolve_zone_target(zone_index)
 
 
 func resolve_zones_target(zone_indices) -> void:
@@ -601,17 +565,8 @@ func resolve_zones_target(zone_indices) -> void:
 	var typed: Array[int] = []
 	for v in zone_indices:
 		typed.append(int(v))
-	if is_multiplayer and not net.is_host():
-		var zones_json := JSON.stringify(typed)
-		RpcLogger.log_send("zones_target_resolved", zones_json.length())
-		multiplayer_sync._rpc_zones_target_resolved.rpc_id(net.host_peer_id, zones_json)
-	elif session.player_input:
-		session.player_input.resolve_zones_target(typed)
+	session.commands.resolve_zones_target(typed)
 
 
 func resolve_strategy_target(strategy_index: int) -> void:
-	if is_multiplayer and not net.is_host():
-		RpcLogger.log_send("strategy_target_resolved", 4)
-		multiplayer_sync._rpc_strategy_target_resolved.rpc_id(net.host_peer_id, strategy_index)
-	elif session.player_input:
-		session.player_input.resolve_strategy_target(strategy_index)
+	session.commands.resolve_strategy_target(strategy_index)
