@@ -390,6 +390,12 @@ func _ready() -> void:
 	is_bot_game = NetworkManager.mode == NetworkManager.Mode.SOLO_BOT
 	_is_lobby_bot = NetworkManager.is_lobby_bot_game()
 	local_player_id = NetworkManager.get_local_player_id() if is_multiplayer_game else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
+	# Game actions and engine-choice answers leave through one port (ADR 0009):
+	# a client sends them to the host, a host / solo board to its own engine.
+	if is_multiplayer_game and not NetworkManager.is_host():
+		_session.commands = RemoteMatchCommands.new(_sync)
+	else:
+		_session.commands = LocalMatchCommands.new(_session, func(chosen_id: int) -> void: _first_player.result = chosen_id)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
 	log_view.viewer_seat = local_player_id if (is_multiplayer_game or is_bot_game) else GameLog.NO_VIEWER
@@ -850,7 +856,7 @@ func _get_opponent_player() -> PlayerState:
 	return _get_player_state(1 - _get_current_pid())
 
 
-# --- Action submission (routes to TurnManager or RPC) ---
+# --- Action submission (sent through the session's MatchCommands port) ---
 
 func _submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> void:
 	_action_pending = true
@@ -860,12 +866,7 @@ func _submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> vo
 	# host's _rpc_receive_action_context handles this, but solo never gets that
 	# RPC so a clicked-then-played card kept its yellow HighlightOverlay forever.
 	_clear_card_highlight()
-	if not is_multiplayer_game or NetworkManager.is_host():
-		turn_manager.submit_action(action, params)
-	else:
-		var params_json := JSON.stringify(params) if not params.is_empty() else ""
-		RpcLogger.log_send("submit_action", 4 + params_json.length())
-		_sync._rpc_submit_action.rpc_id(NetworkManager.host_peer_id, int(action), params_json)
+	_session.commands.submit_action(action, params)
 
 
 ## Tracker shim — display logic lives on TurnTrackerModule (sync and a few
@@ -954,7 +955,7 @@ func _on_confirmation_requested(prompt: String, setting: String) -> void:
 		return
 	# Local player: check their per-player settings
 	if _player_settings[current_pid].get(setting, false):
-		_session.player_input.resolve_confirmation()
+		_session.commands.resolve_confirmation()
 		return
 	_show_confirmation(prompt)
 
@@ -969,11 +970,7 @@ func _show_confirmation(prompt: String) -> void:
 	_awaiting_confirmation = false
 	btn_confirm.disabled = true
 	btn_confirm.add_theme_font_size_override("font_size", 18)
-	if turn_manager:
-		_session.player_input.resolve_confirmation()
-	elif is_multiplayer_game:
-		RpcLogger.log_send("confirmation_resolved", 0)
-		_sync._rpc_confirmation_resolved.rpc_id(NetworkManager.host_peer_id)
+	_session.commands.resolve_confirmation()
 
 
 func _on_state_changed() -> void:
@@ -2077,8 +2074,7 @@ func _show_remote_hand_card_selection(valid_indices: Array[int], prompt: String,
 ## Draw / next-turn step: answered at once when the player auto-skips it.
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
 	if _player_settings[local_player_id].get(setting, false):
-		RpcLogger.log_send("confirmation_resolved", 0)
-		_sync._rpc_confirmation_resolved.rpc_id(NetworkManager.host_peer_id)
+		_session.commands.resolve_confirmation()
 		return
 	_show_confirmation(prompt)
 

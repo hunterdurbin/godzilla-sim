@@ -1217,13 +1217,7 @@ func _confirm_hand_discard() -> void:
 
 	if is_multiplayer_game and _discard_player_id != local_player_id:
 		return
-	if is_multiplayer_game and not NetworkManager.is_host():
-		# Client sends choice to host
-		var indices_json := JSON.stringify(hand_indices)
-		RpcLogger.log_send("hand_discard_resolved", indices_json.length())
-		_sync._rpc_hand_discard_resolved.rpc_id(NetworkManager.host_peer_id, indices_json)
-	else:
-		_session.player_input.resolve_hand_discard(_discard_player_id, hand_indices)
+	_session.commands.resolve_hand_discard(_discard_player_id, hand_indices)
 
 
 func _force_cleanup_discard_selection() -> void:
@@ -1315,11 +1309,7 @@ func _on_hand_card_clicked(card: Control, _index: int) -> void:
 
 	if is_multiplayer_game and _hand_card_player_id != local_player_id:
 		return
-	if is_multiplayer_game and not NetworkManager.is_host():
-		RpcLogger.log_send("hand_card_selection_resolved", 4)
-		_sync._rpc_hand_card_selection_resolved.rpc_id(NetworkManager.host_peer_id, hand_index)
-	else:
-		_session.player_input.resolve_hand_card_selection(hand_index)
+	_session.commands.resolve_hand_card_selection(hand_index)
 
 
 func _skip_hand_card_selection() -> void:
@@ -1328,11 +1318,7 @@ func _skip_hand_card_selection() -> void:
 
 	if is_multiplayer_game and _hand_card_player_id != local_player_id:
 		return
-	if is_multiplayer_game and not NetworkManager.is_host():
-		RpcLogger.log_send("hand_card_selection_resolved", 4)
-		_sync._rpc_hand_card_selection_resolved.rpc_id(NetworkManager.host_peer_id, -1)
-	else:
-		_session.player_input.resolve_hand_card_selection(-1)
+	_session.commands.resolve_hand_card_selection(-1)
 
 
 func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
@@ -1430,11 +1416,7 @@ func _finish_zone_target(zone_idx: int) -> void:
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
 
-	if is_multiplayer_game and not NetworkManager.is_host():
-		RpcLogger.log_send("zone_target_resolved", 4)
-		_sync._rpc_zone_target_resolved.rpc_id(NetworkManager.host_peer_id, zone_idx)
-	else:
-		_session.player_input.resolve_zone_target(zone_idx)
+	_session.commands.resolve_zone_target(zone_idx)
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:
@@ -1568,12 +1550,7 @@ func _finish_zones_target() -> void:
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
 
-	if is_multiplayer_game and not NetworkManager.is_host():
-		var zones_json := JSON.stringify(selected)
-		RpcLogger.log_send("zones_target_resolved", 4 + zones_json.length())
-		_sync._rpc_zones_target_resolved.rpc_id(NetworkManager.host_peer_id, zones_json)
-	else:
-		_session.player_input.resolve_zones_target(selected)
+	_session.commands.resolve_zones_target(selected)
 
 
 ## Small previews above the helper text: the resolving effect's source card
@@ -1876,11 +1853,7 @@ func _finish_strategy_target(strategy_idx: int) -> void:
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
 
-	if is_multiplayer_game and not NetworkManager.is_host():
-		RpcLogger.log_send("strategy_target_resolved", 4)
-		_sync._rpc_strategy_target_resolved.rpc_id(NetworkManager.host_peer_id, strategy_idx)
-	else:
-		_session.player_input.resolve_strategy_target(strategy_idx)
+	_session.commands.resolve_strategy_target(strategy_idx)
 
 
 func _on_choice_requested(player_id: int, options: Array[String], prompt: String) -> void:
@@ -2168,12 +2141,7 @@ func _on_choice_button_pressed(index: int) -> void:
 	if not _choice_selecting:
 		return
 	_cleanup_choice_selection()
-
-	if is_multiplayer_game and not NetworkManager.is_host():
-		RpcLogger.log_send("choice_resolved", 4)
-		_sync._rpc_choice_resolved.rpc_id(NetworkManager.host_peer_id, index)
-	else:
-		_session.player_input.resolve_choice(index)
+	_session.commands.resolve_choice(index)
 
 
 func _cleanup_choice_selection() -> void:

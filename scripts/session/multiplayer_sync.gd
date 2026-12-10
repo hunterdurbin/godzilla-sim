@@ -8,14 +8,14 @@ extends Node
 ##
 ## Owns outright: state broadcast (debounced, versioned, delta+gzip encoded
 ## via StateCodec), client-side receive/apply, resync + pending-interaction
-## replay, action submission, and the host-side *_resolved bodies (thin
-## parse -> player_input.resolve_* calls), and the host's log / sound
-## broadcast buffers. Every other RPC is gated by direction, decoded here and
-## handed to a port with typed arguments: what a client receives (prompts,
-## effect highlights and stack, action context, applied state, log, chat,
-## first-player choice, rematch, game end) to ClientBoard; what the host
-## receives (with the sender's seat) to HostBoard
-## (hunterdurbin/godzilla-sim-issue-tracker#44). The only board field read
+## replay, action submission (sent by RemoteMatchCommands via send_to_host),
+## the host-side *_resolved bodies (thin parse -> player_input.resolve_*
+## calls), and the host's log / sound broadcast buffers. Every other RPC is
+## gated by direction, decoded here and handed to a port with typed
+## arguments: what a client receives (prompts, effect highlights and stack,
+## action context, applied state, log, chat, first-player choice, rematch,
+## game end) to ClientBoard; what the host receives (with the sender's seat)
+## to HostBoard (hunterdurbin/godzilla-sim-issue-tracker#44). The only board field read
 ## here is `_board.local_player_id`.
 
 const RESYNC_COOLDOWN_MS: int = 2000
@@ -427,6 +427,14 @@ func _request_resync_throttled() -> void:
 	_last_resync_request_ms = now
 	RpcLogger.log_send("request_resync", 0)
 	_rpc_request_resync.rpc_id(net.host_peer_id)
+
+
+## Client -> host: send one of this node's RPCs (`rpc_method`, e.g.
+## `_rpc_choice_resolved`) to the host with `args`, exactly as
+## `rpc_method.rpc_id(host, ...)` would. RemoteMatchCommands' only way out;
+## overridable so unit tests record the wire instead of sending it.
+func send_to_host(rpc_method: Callable, args: Array = []) -> void:
+	callv(&"rpc_id", [net.host_peer_id, rpc_method.get_method()] + args)
 
 
 ## The RPC's sending peer (overridable: unit tests have no SceneMultiplayer).

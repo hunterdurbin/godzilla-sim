@@ -130,11 +130,8 @@ func _on_chosen(go_first: bool) -> void:
 
 	var chosen_id: int = chooser_id if go_first else (1 - chooser_id)
 
-	if _board.is_multiplayer_game and not NetworkManager.is_host():
-		RpcLogger.log_send("first_player_choice_resolved", 4)
-		_board._sync._rpc_first_player_choice_resolved.rpc_id(NetworkManager.host_peer_id, chosen_id)
-	else:
-		result = chosen_id
+	# Local: the board's sink sets `result`; client: sent to the host.
+	_board._session.commands.resolve_first_player(chosen_id)
 
 
 # --- RPC bodies (MultiplayerSync gates the direction; the board's ClientBoard /
