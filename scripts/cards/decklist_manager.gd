@@ -715,7 +715,10 @@ func _build_monster_deck(entries: Array) -> Array[Dictionary]:
 	return deck
 
 
-func _create_default_decklist() -> void:
+## Seed table for the ready-made starter decks: deck name -> decklist text.
+## Reprints inside each list are the printing whose card text matches the
+## official starter list (art differs per printing; see tests/unit/test_starter_decks.gd).
+static func default_decklist_texts() -> Dictionary:
 	var godzilla_minus_one := LINE_DELIMITER_MONSTER_DECK + """
 1 ESD01-001
 1 ESD01-002
@@ -761,10 +764,90 @@ func _create_default_decklist() -> void:
 4 ESD02-014
 4 ESD02-015"""
 
-	var defaults := {
+	var godzilla_2026 := LINE_DELIMITER_MONSTER_DECK + """
+1 ESD03-001
+1 ESD03-002
+1 ESD03-003
+1 ESD03-004
+
+""" + LINE_DELIMITER_MAIN_DECK + """
+4 EBP01-002
+3 ESD01-005
+3 ESD03-002
+3 EBP01-003
+3 EBP01-009
+3 ESD03-003
+3 ESD03-004
+3 ESD03-005
+4 ESD03-006
+2 EBP01-075
+4 ESD01-012
+3 ESD03-007
+4 ESD01-016
+2 EBP01-029
+3 EBP01-030
+3 ESD03-008"""
+
+	var destoroyah := LINE_DELIMITER_MONSTER_DECK + """
+1 ESD04-001
+1 ESD04-002
+1 ESD04-003
+1 ESD04-004
+
+""" + LINE_DELIMITER_MAIN_DECK + """
+3 ESD04-002
+3 ESD04-003
+2 ESD04-004
+4 EBP02-030
+4 EBP01-049
+4 EBP01-054
+2 EBP01-059
+2 EBP01-060
+4 EBP02-033
+4 EBP02-034
+4 EBP02-037
+2 ESD04-005
+4 EBP01-062
+1 EBP01-077
+3 EBP01-064
+2 EBP01-065
+2 ESD04-006"""
+
+	var king_ghidorah_1991 := LINE_DELIMITER_MONSTER_DECK + """
+1 EBP02-047
+1 EBP02-048
+1 ESD05-001
+1 ESD05-002
+
+""" + LINE_DELIMITER_MAIN_DECK + """
+3 EBP02-047
+4 EBP02-045
+3 EBP02-048
+4 EBP02-046
+4 EBP02-049
+3 ESD05-001
+2 ESD05-002
+4 EBP02-058
+4 ESD05-003
+2 EBP02-065
+3 EBP02-066
+2 EBP02-068
+4 ESD05-004
+2 EPR-014
+3 EBP02-071
+3 ESD05-005"""
+
+	return {
 		"Starter Deck - Godzilla Minus One": godzilla_minus_one,
 		"Starter Deck - Heisei Series Godzilla": heisei_godzilla,
+		"Starter Deck - Godzilla (2026)": godzilla_2026,
+		"Starter Deck - Destoroyah": destoroyah,
+		"Starter Deck - King Ghidorah (1991)": king_ghidorah_1991,
 	}
+
+
+func _create_default_decklist() -> void:
+	var defaults := default_decklist_texts()
 	for deck_name: String in defaults:
 		var path: String = DECKLIST_DIR + sanitize_filename(deck_name) + DECK_EXTENSION
 		var file := FileAccess.open(path, FileAccess.WRITE)
