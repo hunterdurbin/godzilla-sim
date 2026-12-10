@@ -8,7 +8,9 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: A card that "cannot be <Destroy>" in the zone the monster retreats
-##   into survives the <Destroy>, then the retreat crushes it (Q227).
+##   into survives the <Destroy>, then the retreat crushes it. Q227 "Q: If your
+##   monster moves due to an opponent’s effect or counter into a zone with a card
+##   that “cannot be destroyed,” is it destroyed? A: Yes, they will be destroyed."
 ## Rules: Written order (hunterdurbin/godzilla-sim-issue-tracker#151): the
 ##   <Destroy> resolves first, then the retreat; the text gives no choice of
 ##   order (JA: 「<破壊>し、…後退させる」). Retreat fires at most once even if

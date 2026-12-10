@@ -9,7 +9,7 @@ const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
 
-## "Cannot be <Destroy>": stops effect destroys, not Crush (Q227).
+## "Cannot be <Destroy>": stops effect destroys, not Crush.
 const INDESTRUCTIBLE := "res://tests/fixtures/effects/indestructible_effect.gd"
 
 
@@ -1477,7 +1477,8 @@ func test_ebp03_073_destroys_matching_zones_and_retreats_opponent_monster() -> v
 	assert_str(str(p0.main_deck[0].get("id"))).is_equal("BELOW")
 	assert_bool(p1.zone_has_cards(1)).is_false()   # zone 2 matched revealed rank 2
 	assert_str(str(p1.get_zone_top_card(6).get("id"))).is_equal("OPP-Z7")
-	# Monster in zone 5 (revealed twice): retreats once, to zone 4 (Q493).
+	# Monster in zone 5 (revealed twice): retreats once, to zone 4. Q493 "A: No.
+	# It retreats at most 1 zone."
 	assert_int(p1.monster_zone).is_equal(4)
 
 
@@ -1518,9 +1519,10 @@ func test_ebp03_073_destroys_before_retreating_in_written_order() -> void:
 
 
 func test_ebp03_073_protected_card_survives_destroy_then_is_crushed_by_retreat() -> void:
-	# Q227: a monster moved by an opponent's effect into a zone with a card that
-	# "cannot be destroyed" destroys it. The <Destroy> skips the protected card;
-	# the retreat that follows crushes it.
+	# Q227 "Q: If your monster moves due to an opponent’s effect or counter into
+	# a zone with a card that “cannot be destroyed,” is it destroyed? A: Yes, they
+	# will be destroyed." The <Destroy> skips the protected card; the retreat
+	# that follows crushes it.
 	var safe := Cards.battle(3, 3000, "SAFE")
 	safe["effect_script"] = INDESTRUCTIBLE
 	var r := await _ebp03_073_retreat_into_matched_zone(safe)

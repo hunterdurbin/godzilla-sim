@@ -8,11 +8,18 @@ extends CardEffect
 # Tested: Yes
 # Known issues: None
 # Edge cases: A card that "cannot be <Destroy>" in the zone the monster retreats
-#   into survives the <Destroy>, then the retreat crushes it (Q227).
+#   into survives the <Destroy>, then the retreat crushes it. Q227 "Q: If your
+#   monster moves due to an opponent’s effect or counter into a zone with a card
+#   that “cannot be destroyed,” is it destroyed? A: Yes, they will be destroyed."
 # Rules: Written order (hunterdurbin/godzilla-sim-issue-tracker#151): the
 #   <Destroy> resolves first, then the retreat; the text gives no choice of
-#   order (JA: 「<破壊>し、…後退させる」). Q492: the destroys are simultaneous.
-#   Q493: the monster retreats at most 1 zone.
+#   order (JA: 「<破壊>し、…後退させる」).
+#   Q492 "Q: When destroying battle cards with this effect, are they destroyed
+#   one at a time in sequence? A: No, they are destroyed simultaneously."
+#   Q493 "Q: When making monster cards retreat with this effect, do they retreat
+#   one at a time in sequence? A: No. It retreats at most 1 zone. For example,
+#   even if Rank 5, 4, and 3 are revealed while the monster is in Zone 5, it
+#   retreats only once."
 # Interactions: None
 # Implementation notes: None
 
