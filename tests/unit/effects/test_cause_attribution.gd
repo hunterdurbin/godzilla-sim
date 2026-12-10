@@ -36,8 +36,9 @@ func _handler(state: GameState, input: ScriptedPlayerInput = null) -> EffectHand
 
 ## Run `body` as card code of `pid`'s outside run_effect — what an engine
 ## site does around a hook it calls itself (CheckTiming.open_controller).
-func _as_card_code_of(handler: EffectHandler, pid: int, body: Callable) -> void:
-	var saved := handler.check_timing.open_controller(pid, {"id": "FX-%d" % pid})
+## `card` defaults to a placeholder {"id": "FX-<pid>"}.
+func _as_card_code_of(handler: EffectHandler, pid: int, body: Callable, card: Dictionary = {}) -> void:
+	var saved := handler.check_timing.open_controller(pid, card if not card.is_empty() else {"id": "FX-%d" % pid})
 	await body.call()
 	handler.check_timing.close_controller(saved)
 
@@ -277,6 +278,133 @@ func test_the_gain_rage_discard_during_the_opponents_ability_is_a_rule_for_ebp04
 
 	assert_int(input.count_calls("select_zone")).is_equal(0)
 	assert_bool(state.players[0].zone_has_cards(4)).is_false()
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#141: the discard-from-hand line
+## names the effect controller and its card, like the destroy line.
+func test_an_opponents_discard_outside_run_effect_logs_its_line() -> void:
+	var state := States.make_state({"p0": {"hand": [Cards.battle(1, 1000, "GONE")]}})
+	var handler := _handler(state)
+	var tokens: Array[Dictionary] = []
+	handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
+
+	await _as_card_code_of(handler, 1, func() -> void:
+		await handler.discard_hand_to(0, 0))
+
+	var lines := _tokens_of(tokens, "effect_discarded_cards")
+	assert_int(lines.size()).is_equal(1)
+	if lines.size() != 1:
+		return
+	assert_int(int(lines[0]["source_player_id"])).is_equal(1)
+	assert_str(str(lines[0]["source_id"])).is_equal("FX-1")
+	assert_int(int(lines[0]["player_id"])).is_equal(0)
+	assert_array(lines[0]["card_ids"]).contains_exactly(["GONE"])
+	assert_bool(bool(lines[0]["from_hand"])).is_true()
+
+
+func test_the_discard_line_names_the_controller_not_the_resolving_ability() -> void:
+	# p1's ability resolves, but the discard is p0's card code.
+	var state := States.make_state({"p1": {"hand": [Cards.battle(1, 1000, "GONE")]}})
+	var handler := _handler(state)
+	var tokens: Array[Dictionary] = []
+	handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
+
+	await handler.check_timing.run_effect(1, {"id": "P1-FX"}, func() -> void:
+		await _as_card_code_of(handler, 0, func() -> void:
+			await handler.discard_hand_to(1, 0)))
+
+	var lines := _tokens_of(tokens, "effect_discarded_cards")
+	assert_int(lines.size()).is_equal(1)
+	if lines.size() != 1:
+		return
+	assert_int(int(lines[0]["source_player_id"])).is_equal(0)
+	assert_str(str(lines[0]["source_id"])).is_equal("FX-0")
+
+
+# --- Leave: the cards under a leaving card ---
+
+
+func test_the_cards_under_a_leaving_card_are_logged_with_the_controller_outside_run_effect() -> void:
+	var state := States.make_state({"p0": {"zone_cards": {2: Cards.battle(1, 1000, "UNDER")}}})
+	state.players[0].push_zone_card(2, Cards.battle(2, 2000, "TOP"))
+	var handler := _handler(state)
+	var tokens: Array[Dictionary] = []
+	handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
+
+	await _as_card_code_of(handler, 1, func() -> void:
+		handler.move_zone_card_to_deck_bottom(state.players[0], state.players[0].get_zone_top_card(2)))
+
+	var lines := _tokens_of(tokens, "effect_discarded_cards")
+	assert_int(lines.size()).is_equal(1)
+	if lines.size() != 1:
+		return
+	assert_int(int(lines[0]["source_player_id"])).is_equal(1)
+	assert_str(str(lines[0]["source_id"])).is_equal("FX-1")
+	assert_int(int(lines[0]["player_id"])).is_equal(0)
+	assert_array(lines[0]["card_ids"]).contains_exactly(["UNDER"])
+	assert_bool(bool(lines[0]["from_hand"])).is_false()
+
+
+func test_a_replaced_crush_names_the_replacing_card_not_the_opponents_ability() -> void:
+	# EBP05-030 Godzilla(2023): "When this card would be <Destroy>, place it on
+	# the bottom of your deck instead." A crush is a rule (no controller), so
+	# the cards under it go to the discard pile by the replacement effect: the
+	# line names p0's EBP05-030, not p1's resolving ability.
+	var card := Real.instance("EBP05-030")
+	var state := States.make_state({"allow_illegal": true,
+			"p0": {"monster_zone": 3, "zone_cards": {2: Cards.battle(2, 2000, "UNDER")}}})
+	state.players[0].push_zone_card(2, card)
+	var handler := _handler(state)
+	var tokens: Array[Dictionary] = []
+	handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
+
+	await handler.check_timing.run_effect(1, {"id": "OPP-FX"}, func() -> void:
+		handler.check_timing.crush_now(0))
+
+	var lines := _tokens_of(tokens, "effect_discarded_cards")
+	assert_int(lines.size()).is_equal(1)
+	if lines.size() != 1:
+		return
+	assert_int(int(lines[0]["source_player_id"])).is_equal(0)
+	assert_str(str(lines[0]["source_id"])).is_equal(str(card.get("id")))
+	assert_array(lines[0]["card_ids"]).contains_exactly(["UNDER"])
+
+
+# --- Discard pile return (EBP05-020) ---
+
+
+## EBP05-020 King Ghidorah(1965) as p0's monster: "Your discard pile cannot
+## be returned to your deck by your opponent's battle card effects."
+func _ghidorah_state() -> GameState:
+	var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-020")}})
+	state.players[0].discard_pile.append(Cards.battle(1, 1000, "D1"))
+	return state
+
+
+func test_an_opponents_discard_return_outside_run_effect_is_stopped_by_ebp05_020() -> void:
+	var state := _ghidorah_state()
+	var handler := _handler(state)
+
+	await _as_card_code_of(handler, 1, func() -> void:
+		handler.shuffle_discard_into_deck(0), Cards.battle(1, 1000, "OPP-BATTLE"))
+
+	assert_int(state.players[0].discard_pile.size()).is_equal(1)
+
+
+func test_a_discard_return_by_nested_card_code_is_judged_by_its_controller(controller_id: int, stopped: bool,
+		test_parameters := [
+			[1, true],   # p1's battle card code inside p0's resolving ability
+			[0, false],  # p0's own battle card code inside p1's resolving ability
+		]) -> void:
+	var state := _ghidorah_state()
+	var handler := _handler(state)
+
+	await handler.check_timing.run_effect(1 - controller_id, Cards.battle(1, 1000, "RESOLVING"), func() -> void:
+		await _as_card_code_of(handler, controller_id, func() -> void:
+			handler.shuffle_discard_into_deck(0), Cards.battle(1, 1000, "BATTLE-%d" % controller_id)))
+
+	assert_int(state.players[0].discard_pile.size()).override_failure_message(
+			"controller=%d" % controller_id).is_equal(1 if stopped else 0)
 
 
 # --- Monster move ---

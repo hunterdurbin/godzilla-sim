@@ -60,8 +60,10 @@ tests/
   engine-path call outside it, call the hook directly:
   `handler.get_effect(card).on_enter(EffectContext.create(state, pid, card, handler))`
   (e.g. `test_ebp03_004_stops_an_opponent_card_script_outside_run_effect`).
-  Who caused a destroy, a discard from the hand or a monster move is the
-  effect controller scope's: a direct hook call opens none (a rule). To
+  Who caused a destroy, a discard from the hand, a monster move or a
+  discard-pile return (EBP05-020) is the effect controller scope's, and the
+  destroy / discard log lines name it: a direct hook call opens none (a
+  rule). To
   test card code an engine site runs outside `run_effect`, open it around
   the call: `check_timing.open_controller(pid, card)` /
   `close_controller(saved)` (`unit/effects/test_cause_attribution.gd`).

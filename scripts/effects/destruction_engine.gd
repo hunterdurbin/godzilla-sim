@@ -134,7 +134,13 @@ func _replace_destroy(target: PlayerState, zone_idx: int, top_card: Dictionary, 
 	h.log_message.emit(GameLog.would_be_destroyed(top_card.get("id", ""), target.player_id, zone_idx,
 			_WOULD_BE_BY[cause]))
 	var scope_eid := h.log_scope.push_last_entry()
+	# The move is the replacement effect's, whatever caused the destroy (a
+	# Crush or Overload names no controller): the line for the cards under it
+	# names the replacing card and its owner, not the card code open around
+	# the destroy (docs/adr/0008; hunterdurbin/godzilla-sim-issue-tracker#141).
+	var saved := check_timing.open_controller(target.player_id, top_card)
 	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM)
+	check_timing.close_controller(saved)
 	h.log_message.emit(GameLog.destroy_replacement(top_card.get("id", ""), top_card.get("id", ""),
 			target.player_id, zone_idx))
 	h.log_scope.pop(scope_eid)

@@ -79,13 +79,18 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 
 
 func _log_effect_discard(player_id: int, cards: Array[Dictionary], from_hand: bool) -> void:
-	## One discard line attributed to the resolving effect and its controller.
-	## Outside an effect there is no source to name, so nothing is logged
-	## (nor with no card: a batch of banished tokens).
-	if check_timing.active_card.is_empty() or cards.is_empty():
+	## One discard line naming the effect controller and its card (the card
+	## code doing it, CheckTiming.effect_controller_id; docs/adr/0008), like
+	## the destroy line: an opponent's hook outside run_effect is named too
+	## (hunterdurbin/godzilla-sim-issue-tracker#141). With no card code
+	## running there is no source to name, so nothing is logged (nor with no
+	## card: a batch of banished tokens). The cards are public now (the
+	## discard pile), so the line leaks nothing.
+	var controller_card: Dictionary = check_timing.effect_controller_card
+	if controller_card.is_empty() or cards.is_empty():
 		return
-	h.log_message.emit(GameLog.effect_discarded_cards(check_timing.active_player_id,
-			_active_source_id(), player_id, cards, from_hand))
+	h.log_message.emit(GameLog.effect_discarded_cards(check_timing.effect_controller_id,
+			str(controller_card.get("id", "")), player_id, cards, from_hand))
 
 
 func _active_source_id() -> String:

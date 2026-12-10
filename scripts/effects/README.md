@@ -205,9 +205,11 @@ running), which every other engine site that runs card code outside it opens
 too (`open_controller` / `close_controller`: an on_destroy resolved on the
 spot, a play cost, a Rage-reset replacement, a strategy-discard intercept, a
 destroy replacement; `scripts/tools/check_effect_controller_scope.py`). Who
-caused a destroy, a discard from the hand or a monster move is read there,
-never from `active_player_id` — that is -1 outside `run_effect` and the
-innermost ability resolution's player when nested
+caused a destroy, a discard from the hand or a monster move is read there
+(and the destroy / discard log lines and EBP05-020's discard-return gate name
+it, hunterdurbin/godzilla-sim-issue-tracker#141), never from
+`active_player_id` — that is -1 outside `run_effect` and the innermost
+ability resolution's player when nested
 (hunterdurbin/godzilla-sim-issue-tracker#49). A rule operation (Crush,
 Overload, the Gain Rage / invasion cost discard) names no controller.
 (Rage reduction names its reducer explicitly instead, `reducer_id`,
