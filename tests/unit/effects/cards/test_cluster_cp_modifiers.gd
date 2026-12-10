@@ -690,6 +690,30 @@ func test_opp_column_cp_doubled_ebp02_029() -> void:
 		.is_equal(4000)
 
 
+func test_opp_column_doubling_names_only_battle_card_zones_ebp02_029() -> void:
+	# "double the counter power of all of your opponent's battle cards in the
+	# same column". A lone strategy card on top of a column zone is an illegal
+	# card (11.4.1), not a battle card — Q163: "Cards stacked underneath are
+	# not considered to be in the zone." Rule actions discard it before any
+	# ability resolves, so the hook EffectQueries and on_phase_start read is
+	# asked directly. P1's monster at zone 1 (idx 0) → P0 zones 5, 6 (Q305).
+	var biollante := Real.instance("EBP02-029")
+	var state := States.make_state({
+		"p0": {"monster_zone": 2, "zone_cards": {
+			4: Cards.battle(2, 5000, "COL"),
+			5: Cards.strategy(2, "COL-STR"),
+		}},
+		"p1": {"current_monster": biollante, "monster_zone": 1},
+	})
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	var handler := _wire(state)
+
+	var doubled: Array[int] = handler.get_effect(biollante).get_opponent_doubled_zones(
+			EffectContext.create(state, 1, biollante, handler))
+
+	assert_array(doubled).contains_exactly([4])
+
+
 func test_opp_column_cp_not_doubled_on_owner_turn_ebp02_029() -> void:
 	# <Opponent's Turn>: on the card owner's own turn the ability does not trigger.
 	var state := States.make_state({

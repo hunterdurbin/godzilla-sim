@@ -11,6 +11,9 @@ extends CardEffect
 ##   into survives the <Destroy>, then the retreat crushes it. Q227 "Q: If your
 ##   monster moves due to an opponent’s effect or counter into a zone with a card
 ##   that “cannot be destroyed,” is it destroyed? A: Yes, they will be destroyed."
+##   Only a matching zone whose top card is a battle card is destroyed: a lone
+##   strategy or monster card on top is no battle card (Q163 "Cards stacked
+##   underneath are not considered to be in the zone.").
 ## Rules: Written order (hunterdurbin/godzilla-sim-issue-tracker#151): the
 ##   <Destroy> resolves first, then the retreat; the text gives no choice of
 ##   order (JA: 「<破壊>し、…後退させる」). Retreat fires at most once even if
@@ -56,7 +59,7 @@ func on_enter(ctx: EffectContext) -> void:
 		var zone_idx: int = rank - 1
 		if zone_idx < 0 or zone_idx > 7:
 			continue
-		if not ctx.opponent.get_zone_top_card(zone_idx).is_empty():
+		if ctx.opponent.zone_has_battle_card(zone_idx):
 			destroy_zones.append(zone_idx)
 
 	var can_retreat: bool = (
