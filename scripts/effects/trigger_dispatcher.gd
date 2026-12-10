@@ -106,9 +106,11 @@ func trigger_when_invading(player_id: int, from_zone: int, to_zone: int) -> Arra
 	## The invading monster's <When invading> ability (12.3) enters standby —
 	## one step of an advance from an invasion (MonsterMover.advance).
 	## Returns the entries' contexts: the step's crush runs after this report
-	## (Crush is an interrupt, ADR 0005), and MonsterMover stamps its outcome
-	## on them (crush_destroyed_battle_card) before they resolve — the advance
-	## comes first, Q137: "Q: Which resolves first: the 【When Invading】
+	## (Crush is an interrupt, ADR 0005), and MonsterMover.advance — the only
+	## caller in play — stamps its outcome on them (crush_destroyed_battle_card)
+	## before they resolve. Called on its own (a test), the key is absent:
+	## read it with .get(…, false), "nothing crushed". The ability resolves
+	## after the advance, Q137: "Q: Which resolves first: the 【When Invading】
 	## effect, or the monster card’s advancement from invading? A: Monster
 	## card effects that activate as a result of advancing will activate
 	## first."

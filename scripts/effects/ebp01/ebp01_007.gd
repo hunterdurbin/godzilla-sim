@@ -7,11 +7,12 @@ extends CardEffect
 ## <Rage> by 2.
 ##
 ## Tested: Yes
-## Known issues: None
+## Known issues: unconfirmed against a ruling — a 2-step invasion with 1 crush
+##   (in either zone) reduces Rage by 2 (each step's <When invading> reads its
+##   own step's crush); whether that is intended is unchecked.
 ## Edge cases: 
 ##   1step, 1 crush => reduce rage x2 (works)
-##   2step, 1 crush (first zone) => reduce rage x2? TODO: double check if this is intended
-##   2step, 1 crush (second zone) => reduce rage x2? TODO: double check if this is intended
+##   2step, 1 crush (first or second zone) => reduce rage x2 (see Known issues)
 ##   2step, 2 crush => reduce rage x4 (ability triggers twice) (works)
 ## Rules: None
 ## Interactions: None

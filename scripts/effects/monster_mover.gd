@@ -74,7 +74,9 @@ func _advance_steps(player_id: int, steps: int, from_invasion: bool) -> bool:
 			var last_zone: int = player.monster_zone
 			player.set_monster_zone(9)  # Past zone 8
 			_emit_advanced(player_id, last_zone, player.monster_zone)
-			dispatcher.trigger_when_invading(player_id, last_zone, player.monster_zone)
+			# Past zone 8 there is no zone and no crush: nothing <Destroy>ed.
+			for ctx: EffectContext in dispatcher.trigger_when_invading(player_id, last_zone, player.monster_zone):
+				ctx.metadata["crush_destroyed_battle_card"] = false
 			return true
 		var old_zone: int = player.monster_zone
 		player.set_monster_zone(old_zone + 1)
