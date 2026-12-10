@@ -17,10 +17,6 @@ func get_bot_tags() -> Array[String]:
 	return ["plays_from_discard"]
 
 
-func is_base_strategy() -> bool:
-	return true
-
-
 const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var green_count: int = 0

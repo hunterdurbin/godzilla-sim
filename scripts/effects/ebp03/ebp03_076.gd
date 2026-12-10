@@ -21,10 +21,6 @@ func get_bot_preferred_zones() -> Array[int]:
 	return [0, 4, 7]
 
 
-func is_base_strategy() -> bool:
-	return true
-
-
 func get_threat_level_modifier(ctx: EffectContext) -> int:
 	if ctx.is_own_turn():
 		return 0 # Opponent's turn only

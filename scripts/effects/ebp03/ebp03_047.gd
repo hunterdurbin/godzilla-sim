@@ -19,13 +19,9 @@ func get_bot_tags() -> Array[String]:
 
 const ON_PHASE_START_ABILITIES := [{"phase": CardEnums.GamePhase.COUNTER, "own_turn": true}]
 func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
+	if not is_in_opponent_monster_column(ctx):
+		return
 	var zone_idx := find_zone_of_card(ctx)
-	if zone_idx < 0:
-		return
-
-	var opp_monster_idx: int = ctx.opponent.monster_zone - 1
-	if opp_monster_idx not in get_opponent_column_zones(zone_idx):
-		return
 
 	var selected := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id,

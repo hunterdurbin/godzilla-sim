@@ -1183,9 +1183,11 @@ func get_opponent_field_rank_modifier(player_id: int) -> int:
 func is_base_strategy(card_data: Dictionary) -> bool:
 	## Check if a strategy card has the <Base> keyword (12.9).
 	## Base strategies are exempt from the Start Phase discard rule (7.2.3).
+	## CardEffect.is_base_strategy reads the template's `is_base` flag; a card
+	## with no effect (none, or lost abilities) has no <Base>.
 	var effect := get_effect(card_data)
 	if effect:
-		return effect.is_base_strategy()
+		return effect.is_base_strategy(card_data)
 	return false
 
 

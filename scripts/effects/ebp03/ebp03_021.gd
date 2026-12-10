@@ -15,16 +15,14 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	for card in owner.discard_pile:
-		if CardUtils.is_strategy(card) and card.get("is_base", false):
-			return true
-	return false
+	return owner.discard_pile.any(
+			func(c: Dictionary) -> bool: return CardUtils.is_strategy(c) and CardUtils.is_base(c))
 
 
 func on_enter(ctx: EffectContext) -> void:
 	var selected := await ctx.effect_handler.search_discard(
 		ctx.owner.player_id,
-		func(card): return CardUtils.is_strategy(card) and card.get("is_base", false),
+		func(c: Dictionary) -> bool: return CardUtils.is_strategy(c) and CardUtils.is_base(c),
 		tr("STR_EFF_EBP03_021_PROMPT"),
 		false  # mandatory: no optional wording
 	)

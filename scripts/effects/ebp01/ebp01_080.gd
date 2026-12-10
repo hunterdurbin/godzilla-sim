@@ -36,7 +36,3 @@ func protects_card_from_destruction(ctx: EffectContext, card_data: Dictionary, z
 	if ctx.field_rank(card_data, ctx.owner.player_id) > 5:
 		return false
 	return true
-
-
-func is_base_strategy() -> bool:
-	return false

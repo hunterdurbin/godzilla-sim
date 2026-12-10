@@ -46,12 +46,7 @@ func get_bot_advance_reliability(owner: PlayerState, _opponent: PlayerState) -> 
 
 
 func on_enter(ctx: EffectContext) -> void:
-	var zone_idx := find_zone_of_card(ctx)
-	if zone_idx < 0:
-		return
-
-	var opp_monster_idx: int = ctx.opponent.monster_zone - 1
-	if opp_monster_idx not in get_opponent_column_zones(zone_idx):
+	if not is_in_opponent_monster_column(ctx):
 		return
 
 	if ctx.owner.monster_zone >= 6:

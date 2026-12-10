@@ -23,12 +23,7 @@ func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect
 
 
 func on_enter(ctx: EffectContext) -> void:
-	var zone_idx := find_zone_of_card(ctx)
-	if zone_idx < 0:
-		return
-
-	var opp_columns := get_opponent_column_zones(zone_idx)
-	if (ctx.opponent.monster_zone - 1) not in opp_columns:
+	if not is_in_opponent_monster_column(ctx):
 		return
 
 	if ctx.owner.get_battle_card_zone_indices().size() < 2:

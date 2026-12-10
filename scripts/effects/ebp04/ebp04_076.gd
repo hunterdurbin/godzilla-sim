@@ -17,10 +17,6 @@ func get_bot_tags() -> Array[String]:
 	return ["protects_cards"]
 
 
-func is_base_strategy() -> bool:
-	return true
-
-
 const PREVENTS_OPPONENT_MONSTER_MOVE_ABILITIES := [{"caused_by_opponent": true}]
 func prevents_opponent_monster_move(_ctx: EffectContext) -> bool:
 	return true

@@ -20,7 +20,6 @@ func get_bot_tags() -> Array[String]:
 
 
 func get_counter_power_modifier(ctx: EffectContext) -> int:
-	for sz_card in ctx.owner.strategy_zones:
-		if not sz_card.is_empty() and sz_card.get("rank", 99) == 1:
-			return 3000
+	if ctx.owner.has_strategy_in_play_matching(CardUtils.rank_is.bind(1)):
+		return 3000
 	return 0
