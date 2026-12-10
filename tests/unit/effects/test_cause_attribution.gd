@@ -635,3 +635,17 @@ func test_the_hand_and_deck_top_lines_name_the_controller() -> void:
 		for line in _tokens_of(tokens, type):
 			ids.append(str(line["source_id"]))
 		assert_array(ids).override_failure_message(type).contains_exactly(["FX-1", "FX-0"])
+
+
+func test_the_effect_play_line_names_the_controller() -> void:
+	# Outside run_effect (an opponent's hook) and nested card code under
+	# another player's ability: the line names the card code doing the play
+	# (hunterdurbin/godzilla-sim-issue-tracker#146).
+	var state := States.make_state({})
+	var handler := _handler(state)
+	var ids := await _source_ids_of(handler, "effect_played_card", func() -> void:
+		state.players[0].zones[2].clear()
+		var card := Cards.battle(1, 1000, "PLAYED")
+		state.players[0].hand.append(card)
+		handler.play_battle_card_from_hand(0, card, 2))
+	assert_array(ids).contains_exactly(["FX-1", "FX-0"])

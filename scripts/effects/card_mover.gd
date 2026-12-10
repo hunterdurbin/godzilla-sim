@@ -93,17 +93,6 @@ func _log_effect_discard(player_id: int, cards: Array[Dictionary], from_hand: bo
 			str(controller_card.get("id", "")), player_id, cards, from_hand))
 
 
-func _controller_source_id() -> String:
-	## The card a line names as its effect's source: the effect controller's
-	## (CheckTiming.effect_controller_card, the card code doing it;
-	## docs/adr/0008), like the destroy and discard lines — an opponent's hook
-	## outside run_effect is named too, and nested card code names its own
-	## card, not the resolving ability's
-	## (hunterdurbin/godzilla-sim-issue-tracker#144). "" with no card code
-	## running.
-	return str(check_timing.effect_controller_card.get("id", ""))
-
-
 func reveal(cards: Array[Dictionary]) -> void:
 	## "Reveal it / them" (5.10.1): `cards` are public for the rest of the
 	## effect, so the line that moves them on names them (CauseScope
@@ -136,7 +125,7 @@ func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	## (reshuffling the discard pile into an empty deck), logs the draw and
 	## emits GameEvents.cards_drawn, then the opponent's draw watchers enter
 	## standby (TriggerDispatcher.trigger_cards_drawn, naming
-	## check_timing.active_card as the drawing effect's card). During the end
+	## the effect controller's card as the drawing effect's card). During the end
 	## phase an EBP04-030 draw block stops it (Q518: the block covers the
 	## end-phase draw "also", so effect draws first; logged like the rule
 	## draw). Never prompts. Returns the drawn cards (fewer than `count` when
@@ -150,7 +139,7 @@ func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	if not drawn.is_empty():
 		h.log_message.emit(GameLog.cards_drawn(player_id, drawn.size()))
 		events.cards_drawn.emit(player_id, drawn.size())
-		dispatcher.trigger_cards_drawn(player_id, drawn.size(), check_timing.active_card)
+		dispatcher.trigger_cards_drawn(player_id, drawn.size(), check_timing.effect_controller_card)
 	return drawn
 
 
