@@ -129,6 +129,8 @@ var _client_gradients_applied: bool:
 @onready var _zoom_ctl: CardZoomController = $CardZoomController
 @onready var _lobby_bot: LobbyBotController = $LobbyBotController
 @onready var _nav: GamepadBoardNav = $GamepadBoardNav
+## Spotlight / controller-nav name table (public: the lesson runner reads it).
+@onready var board_targets: BoardTargets = $BoardTargets
 @onready var board_editor_overlay: BoardEditorOverlayUI = $BoardEditorOverlay
 
 # UI references

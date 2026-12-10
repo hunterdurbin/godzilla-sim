@@ -67,6 +67,13 @@ numbers.
 - `A + B` lights two elements at once; `A → B` moves the light from A to B
   as the step's event happens (see the consolidated questions below).
 
+These names resolve through `BoardTargets` (`scenes/board/modules/board_targets.gd`,
+the table shared with controller navigation; also `A…B` for a numbered run such
+as `P1.Zone1…P1.Zone8`; `A → B` is the runner's sequencing, so each side
+resolves on its own). `P1`/`P2` name the seat (player id 0/1), drawn at the
+bottom when it is the local seat. `tests/ui/BoardTargetsTest.tscn` resolves every
+name here and in the step lines on desktop, mobile and with P2 local.
+
 **Dialog position:** top, centre or bottom, chosen so it never covers the
 spotlight (hunterdurbin/godzilla-sim-issue-tracker#152 row 11): top when the light is on your board, hand or action
 panel; bottom when it is on the opponent's board.

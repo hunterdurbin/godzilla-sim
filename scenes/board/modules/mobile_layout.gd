@@ -1675,7 +1675,7 @@ func fab_container() -> Control:
 	return _fab_container
 
 
-# Runtime-built chrome buttons, resolved by GamepadBoardNav._ui_button for
+# Runtime-built chrome buttons, resolved by BoardTargets.ui_button for
 # the sys_* nav ids (mobile layout only).
 func menu_button() -> Button:
 	return _mobile_menu_btn
