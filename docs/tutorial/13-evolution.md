@@ -50,7 +50,9 @@ Turn **7** · turn player **P1** · phase **MAIN**, sub-phase 0 (Resolve Effects
    enlarged · callouts: *counter power* (1000), *【Evolution 5】《Mothra》* · top
    "Mothra(larva) has **【Evolution 5】《Mothra》**. At the beginning of your
    main phase you may search your deck for a 《Mothra》 battle card of rank 5
-   or lower and stack it on top." (12.6.1, 12.6.2; Q176, Q185)
+   or lower and stack it on top. **Any** 《Mothra》 battle card of rank 5 or
+   lower works: a lower rank, or even the same card." (12.6.1, 12.6.2; Q121,
+   Q176, Q177, Q185, Q198)
 2. **action** · `P1.Zone1` (the Evolution prompt) · top
    "Say **yes** to evolve, and choose Mothra(imago)(1992)."
    - Allowed action: accept the 【Evolution】 prompt for ESD02-007.
@@ -79,6 +81,7 @@ None.
   at the beginning of your main phase, may search, reveal, play by stacking,
   shuffle.
 - Q54: "Q: Does the Counter Power of battle cards in a stack (due to abilities such as "Evolution") add up? A: No, they do not. Only the top-most card is present in the zone, so only that card's abilities and Threat Level is considered."
+- Q121: "Q: With Evolution, am I able to evolve into a lower ranked card or the same card? A: Yes, you may. For example, with Evolution 4, you may choose a rank 3 or lower card or the same card as long as the Trait conditions are met."
 - Q176: "Q: What is the 【Evolution】 icon? A: This icon indicates that the card has the 【Evolution】 ability. 【Evolution】 allows the card to become a stronger battle card over time. For example, with 【Evolution 5 (Mothra)】, at the start of your Main Phase, if this card is in a zone, you may play a Rank 5 or lower “Mothra” battle card from your deck on top of it."
 - Q177: "Q: With Evolution, can you choose to evolve into a lower-ranked card or the same card? A: Yes, you may. For example, with 【Evolution 4】, you may play a Rank 3 or lower card. If trait conditions are met, you may also play a card with the same name."
 - Q180: "Q: Can you choose not to evolve at the start of the Main Phase? A: Yes, you may."

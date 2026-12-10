@@ -185,10 +185,12 @@ them in review. Each was also raised under its lesson's Open questions.
    (`PlayerState.shuffle_deck` uses the global RNG) or add a lesson
    no-shuffle mode.
 5. **Strategy zone is auto-picked** (no prompt), unlike 10.5.2.1.3.
+   Settled 2026-12-10: the player will choose the strategy zone (its own
+   ticket, outside the tutorial).
 6. **Strategy3** is rendered but hidden; it must stay hidden in lessons.
 7. **One monster play per turn** is enforced by the engine
-   (`has_played_monster_this_turn`); the rules state it only for Burst
-   (Q240). No lesson depends on it; lesson text must not claim it.
+   (`has_played_monster_this_turn`), and it is a rule: the English 8.5 omits
+   it, but rules-ja.txt 8.5.2: 「この行動は各ターン中に 1 回のみ実行できます。」 ("This action can be performed only once per turn"; the English 8.5 omits it). Settled 2026-12-10: Lesson 07 teaches it.
 8. **Game over inside a lesson** (08, 09): `EndGamePanel` must give way to the
    lesson-complete screen.
 9. **Live numbers.** `CPDisplay` and `RageDisplay` must update right after an

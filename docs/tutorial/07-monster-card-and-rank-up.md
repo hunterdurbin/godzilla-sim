@@ -68,7 +68,8 @@ Turn **15** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
    20000. Playing a monster also gives **+1 rage**: 25000." (10.5.2.3.1,
    8.5.1.1, 3.4.5; Q56, Q87)
 6. **action** · `ActionPanel/Row2/EndMain` · top
-   "Press **End Main**."
+   "You can play only **one monster card per turn**, so you're done: press
+   **End Main**." (8.5.2 in the Japanese rules; Q240)
    - Allowed action: `PASS`.
 7. **explain** · `P1.Zone7` · top · *waits for:* your end-phase advance
    "Your monster advances to zone 7." (7.5.2)
@@ -125,12 +126,10 @@ Turn 16 (P2):
    still countered, to show rank-up from their own side. Alternative: end at
    step 5 (the monster play) and leave rank-up to Lesson 05 (opponent's side)
    and Lesson 08. Maintainer's call (course content).
-2. **Once-per-turn monster play.** The engine allows one monster play per turn
-   (`has_played_monster_this_turn`, `RulesEngine.get_playable_monsters`).
-   Rule 8.5 has no such limit; only Q240 rules it for Burst ("After playing a
-   monster via 【Burst】, can you play another monster during the Main Phase?
-   A: No, you may not."). This lesson plays one monster, so it is unaffected,
-   but the text must not claim a limit the rules don't state.
+2. ~~**Once-per-turn monster play.**~~ Settled 2026-12-10: the limit is a
+   rule, and this lesson teaches it (step 6). The English 8.5 omits it; the
+   Japanese original has it, rules-ja.txt 8.5.2: 「この行動は各ターン中に 1 回のみ実行できます。」 ("This action can be performed only once per turn"; the English 8.5 omits it). The engine enforces it
+   (`has_played_monster_this_turn`).
 3. **Rage after rank-up.** Does the rank IV monster keep the 1 rage? Rule 3.4.1
    gives rage to the invading monster (the stack); the text avoids the claim.
 4. **Player prompt on the opponent's turn.** Step 10's rank-up choice is the
