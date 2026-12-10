@@ -64,7 +64,8 @@ Turn **5** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
    "Its 【Enter】 also happens: your opponent discards down to 4 cards. They
    choose which." (12.2.2, 5.7.2; Q106, Q164)
 6. **explain** · `ActionPanel/Row2/PlayMonster` · top
-   "That's your one monster play this turn." (Q240)
+   "That's your one monster play this turn." (8.5.2 in the Japanese rules;
+   Q240)
 7. **action** · `ActionPanel/Row2/EndMain` · top
    "Press **End Main**."
    - Allowed action: `PASS`.
