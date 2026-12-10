@@ -244,3 +244,7 @@ _Avoid_: Page, slide, prompt (taken by engine choices)
 **Game action**:
 Something the player does that the engine resolves: playing a card, gaining rage, invading, ending the main phase, or answering an engine choice (a target, a zone, a pick). Pressing a button or picking a hand card on the way to one is not a game action; looking at cards, piles or the log never is.
 _Avoid_: Move, command, intent
+
+**Scripted seat**:
+The opponent's seat in a lesson: played by the lesson script, not a bot or a person. Its hand is face down and its engine choices are answered by the script, never shown to the player. With the bot's seat it is an automated seat.
+_Avoid_: AI seat, dummy player

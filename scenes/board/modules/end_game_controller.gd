@@ -35,6 +35,11 @@ func _rematch_possible(reason_key: String) -> bool:
 ## Rematch-button + deck-select state shared by the host and client
 ## game-ended paths.
 func _show_rematch_controls(reason_key: String) -> void:
+	if _board.is_lesson_game:
+		# A lesson has no rematch: Restart replays it (hunterdurbin/godzilla-sim-issue-tracker#152 row 19).
+		_board.btn_rematch.visible = false
+		rematch_deck_select.visible = false
+		return
 	if _rematch_possible(reason_key):
 		_board.btn_rematch.visible = true
 		_board.btn_rematch.disabled = false

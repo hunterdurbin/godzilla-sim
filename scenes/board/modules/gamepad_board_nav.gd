@@ -999,6 +999,7 @@ func _ui_button(id: String) -> Control:
 		"ap_fab_main": return _mobile().fab_main_button() if _board._is_mobile_layout else null
 		"sys_bug_report": return _board.btn_bug_report
 		"sys_concede": return _board.btn_concede
+		"sys_restart": return _board.btn_restart_lesson
 		"sys_main_menu": return _board.btn_main_menu
 		"sys_sound": return _board.btn_sound_toggle
 		"sys_music": return _board.btn_music_toggle
@@ -1477,7 +1478,7 @@ func _hand_index() -> int:
 
 
 func _my_pid() -> int:
-	if _board.is_multiplayer_game or _board.is_bot_game:
+	if not _board.is_hotseat_game:
 		return _board.local_player_id
 	return _board._get_current_pid() # hotseat: the shared pad follows the active seat
 

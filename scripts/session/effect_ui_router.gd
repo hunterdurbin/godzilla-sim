@@ -13,7 +13,9 @@ extends Node
 ##   3. For local-player prompts the handler is called with the request args
 ##      plus a resolve callback as the LAST arg. The resolve callback handles
 ##      the host-vs-client RPC routing internally.
-##   4. Bot prompts are skipped (the bot answers via its own listeners);
+##   4. Automated-seat prompts are skipped (GameSession.is_automated_seat:
+##      the bot answers via its own listeners, a lesson's scripted seat via
+##      the lesson script);
 ##      remote-player prompts are RPC'd to the right peer via MultiplayerSync.
 ##
 ## Handler signatures (resolve callback always last):
@@ -92,7 +94,6 @@ var match_stacked_view: bool = true
 
 var local_player_id: int = 0
 var is_multiplayer: bool = false
-var is_bot_game: bool = false
 
 ## Dedicated server: connect every prompt signal even without registered
 ## handlers (there is no local UI — every prompt routes to a remote peer).
@@ -128,7 +129,6 @@ func register_handler(key: String, handler: Callable) -> void:
 func _bind() -> void:
 	local_player_id = _board.local_player_id
 	is_multiplayer = net.is_multiplayer()
-	is_bot_game = net.is_bot_game()
 	if not session.is_running():
 		return # Client peer: prompts arrive via MultiplayerSync RPCs
 
@@ -192,13 +192,9 @@ func _on_effect_stack_changed(stack: Array) -> void:
 
 # --- Routing helpers ---
 
-func _bot_player_id() -> int:
+func _is_automated_seat(player_id: int) -> bool:
 	# Read live — the bot is constructed after session_started fires.
-	return session.bot_player.bot_player_id if session.bot_player else -1
-
-
-func _is_bot_target(player_id: int) -> bool:
-	return is_bot_game and player_id == _bot_player_id()
+	return session.is_automated_seat(player_id)
 
 
 func _send_to_remote(player_id: int, method: String, args: Array, dispatcher: Callable) -> void:
@@ -262,7 +258,7 @@ func _translate(raw: String) -> String:
 # --- Per-prompt dispatchers (host side) ---
 
 func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, allow_skip: bool = true) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		var matching_json := JSON.stringify(StateCodec.cards_to_ids(matching))
@@ -275,7 +271,7 @@ func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array
 
 
 func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		var cards_json := JSON.stringify(StateCodec.cards_to_ids(cards))
@@ -287,7 +283,7 @@ func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) ->
 
 
 func _on_card_select_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, min_count: int, max_count: int) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		var matching_json := JSON.stringify(StateCodec.cards_to_ids(matching))
@@ -300,7 +296,7 @@ func _on_card_select_requested(player_id: int, matching: Array, all_cards: Array
 
 
 func _on_choice_requested(player_id: int, options: Array, prompt: String) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		var options_json := JSON.stringify(options)
@@ -319,8 +315,9 @@ func _on_choice_requested(player_id: int, options: Array, prompt: String) -> voi
 
 
 func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -> void:
-	if _is_bot_target(player_id):
-		# Bot handles via its own listener; auto-resolve so the engine continues.
+	if _is_automated_seat(player_id):
+		# Nobody here views it (the bot has its own listener); auto-resolve so
+		# the engine continues.
 		session.player_input.resolve_cards_revealed()
 		return
 	if local_player_id < 0:
@@ -349,7 +346,7 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 
 
 func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices: Array, prompt: String) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		var monsters_json := JSON.stringify(StateCodec.cards_to_ids(monsters))
@@ -362,7 +359,7 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices
 
 
 func _on_hand_discard_requested(player_id: int, count: int) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		_send_to_remote(player_id, "hand_discard", [count], func(peer):
@@ -373,7 +370,7 @@ func _on_hand_discard_requested(player_id: int, count: int) -> void:
 
 
 func _on_hand_card_selection_requested(player_id: int, valid_indices: Array, prompt: String, allow_skip: bool) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		var indices_json := JSON.stringify(valid_indices)
@@ -385,7 +382,7 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array, pro
 
 
 func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array, prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		var zones_json := JSON.stringify(valid_zones)
@@ -397,7 +394,7 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		var zones_json := JSON.stringify(valid_zones)
@@ -410,7 +407,7 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 
 
 func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_indices: Array, prompt: String) -> void:
-	if _is_bot_target(player_id):
+	if _is_automated_seat(player_id):
 		return
 	if is_multiplayer and player_id != local_player_id:
 		var indices_json := JSON.stringify(valid_indices)
