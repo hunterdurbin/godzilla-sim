@@ -398,7 +398,11 @@ again on an engine change).
   current `sim-nightly` (or that no tag exists), else fails and leaves the
   tag (the tag's own commit fails too: nothing to accept), and then moves
   the tag and writes `old -> new` in its summary. The next night compares
-  from there.
+  from there. Check that the accept run ran: it shares the `nightly-sim`
+  concurrency group, and GitHub keeps one pending run per group, so a run
+  queued behind a live sweep is cancelled by the next one queued (the
+  06:17 schedule included). A cancelled accept moved nothing; dispatch it
+  again.
 - **Time:** about 7 s per KAIJU game x 20 games per pair, base and head in
   parallel, so ~3 minutes per pair; 4-5 min for `control`, ~75 min for a
   `changed` leg that runs every set. Each leg may run 180 min (a job may run 6 h).

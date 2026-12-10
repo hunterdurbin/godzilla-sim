@@ -79,10 +79,16 @@ jobs:
           git fetch --force --tags origin
           tag="$(git rev-parse --verify --quiet 'refs/tags/sim-nightly^{commit}' || true)"
           if [ -n "$ACCEPT" ]; then
-            fail() { echo "::error::accept=$ACCEPT: $*; sim-nightly is left at ${tag:-(no tag)}"; exit 1; }
+            # Echo the input only sanitized: raw, a newline or "::" in it
+            # would be read as a workflow command.
+            shown="$(printf '%s' "$ACCEPT" | tr -c '0-9a-zA-Z' '?')"
+            fail() { echo "::error::accept=$shown: $*; sim-nightly is left at ${tag:-(no tag)}"; exit 1; }
             case "$ACCEPT" in *[!0-9a-fA-F]*) fail "not a commit sha" ;; esac
             [ "${#ACCEPT}" -ge 7 ] || fail "too short for a commit sha (7+ hex digits)"
-            sha="$(git rev-parse --verify --quiet "$ACCEPT^{commit}")" || fail "no such commit (or an ambiguous short sha)"
+            sha="$(git rev-parse --verify --quiet "$ACCEPT^{commit}" 2>/dev/null)" || fail "no such commit (or an ambiguous short sha)"
+            # rev-parse prefers a ref of the same name (a hex-named tag or
+            # branch) over the short sha: the commit must start with the input.
+            case "$sha" in "$(printf '%s' "$ACCEPT" | tr 'A-F' 'a-f')"*) ;; *) fail "names a ref, not a commit sha (resolves to $sha)" ;; esac
             git merge-base --is-ancestor "$sha" "$main" || fail "$sha is not on the default branch (head $main)"
             if [ -n "$tag" ]; then
               [ "$sha" != "$tag" ] || fail "sim-nightly is already at $sha"
