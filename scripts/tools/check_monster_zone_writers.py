@@ -33,6 +33,7 @@ ALLOWED = {
     "scenes/board/modules/first_player_ui.gd": "preview state, not the match",
     "scripts/tools/board_editor.gd": "F4 board editor dev tool",
     "scenes/board/overlays/board_editor_overlay.gd": "F4 board editor UI (BoardEditor.set_monster_zone)",
+    "scenes/tutorial_prototype/lesson_prototype.gd": "PROTOTYPE #156 (throwaway branch): stages a lesson preset via BoardEditor like the F4 overlay",
 }
 WRITE_RE = re.compile(r"\.monster_zone\s*[-+*/]?=(?!=)|\.\s*set_monster_zone\s*\(")
 
