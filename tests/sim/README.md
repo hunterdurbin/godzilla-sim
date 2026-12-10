@@ -367,7 +367,7 @@ to be meaningful (see `docs/restructure/conventions.md` → RNG rule). The
 ## Nightly sweep
 
 `.github/workflows/nightly-sim.yml` (daily 06:17 UTC, or `workflow_dispatch`
-with a `games` input; the `accept` input is below) runs
+with a `games` input; the `tested_run` input is below) runs
 `run_sim_diff.sh godot <base> 20 --tier full`, KAIJU v KAIJU and HARD v HARD,
 in the `barichello/godot-ci:4.6` image (python3 and rsync installed in the
 job). One matrix leg per `pairs/*.txt` file, plus a
@@ -376,7 +376,8 @@ again on an engine change).
 
 - **Base ref:** the tag `sim-nightly`, the commit the last fully green nightly
   tested. The `advance` job force-moves it to the tested commit only when every
-  leg ended STATUS 0 or 3, or to an accepted sha (trace → accept below). No
+  leg ended STATUS 0 or 3, or to an accepted red run's head (trace → accept
+  below). No
   tag: the first run records one and runs nothing. Main unmoved since the
   tag: nothing runs. A red night leaves the tag, so the
   next night re-covers the same range.
@@ -391,14 +392,22 @@ again on an engine change).
   bot heuristic) stays red until the tag moves past it, hiding any later
   regression. Trace each red leg per § Acceptance: every split explained by
   an intended change. A regression found while tracing gets a ticket and is
-  **not** accepted. Once every leg is traced, dispatch with `accept` = the
-  head sha that red run tested (its summary's `base ... -> head <sha>`
-  line): `gh workflow run nightly-sim.yml -f accept=<sha>`. That run sweeps
-  nothing: it checks that the sha is on main and strictly descends from the
-  current `sim-nightly` (or that no tag exists), else fails and leaves the
-  tag (the tag's own commit fails too: nothing to accept), and then moves
-  the tag and writes `old -> new` in its summary. The next night compares
-  from there. Check that the accept run ran: it shares the `nightly-sim`
+  **not** accepted. Once every leg is traced, dispatch with `tested_run` =
+  that red run's id (the number in its URL):
+  `gh workflow run nightly-sim.yml -f tested_run=<run id>`. That run sweeps
+  nothing: it moves the tag to the head the red run swept, never past it, so
+  commits that landed since are compared the next night
+  (hunterdurbin/godzilla-sim-issue-tracker#149). It refuses (fails, tag left)
+  unless the run is a completed, failed Nightly Sim run whose every sweep leg
+  ran (a cancelled or skipped leg compared only part of the range; failed
+  and timed-out legs are fine, the trace explains them), with its head on
+  `main` and strictly past the current `sim-nightly` (or no tag yet). The
+  checks live in `.github/scripts/nightly_accept_check.py`. Then it moves the
+  tag and writes `old -> new` in its summary. The games per pair are not
+  checked: accepting a sweep dispatched with fewer than 20 games accepts a
+  weaker comparison, which is your call. The workflow runs only on the
+  default branch: a dispatch with `--ref <other branch>` fails in its plan
+  job. Check that the accept run ran: it shares the `nightly-sim`
   concurrency group, and GitHub keeps one pending run per group, so a run
   queued behind a live sweep is cancelled by the next one queued (the
   06:17 schedule included). A cancelled accept moved nothing; dispatch it

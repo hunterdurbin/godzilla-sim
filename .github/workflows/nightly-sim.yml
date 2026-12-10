@@ -6,8 +6,8 @@ name: Nightly Sim
 # HARD v HARD, seed-matched against the commit the last green nightly ran on.
 #
 # Base ref: the tag `sim-nightly`, moved to the tested commit when every leg
-# ends STATUS 0 or 3, or to an accepted commit (below); nothing else moves
-# it. No tag yet = first run:
+# ends STATUS 0 or 3, or to an accepted run's head (below); nothing else
+# moves it. No tag yet = first run:
 # the tag is recorded at today's commit and nothing runs. A red night leaves
 # the tag, so the next night re-covers the same range plus the new commits.
 #
@@ -19,15 +19,23 @@ name: Nightly Sim
 #
 # Accepting a traced red night: an intended behaviour change keeps every
 # night red until the tag moves past it. Once each red leg is traced
-# (tests/sim/README.md § Nightly sweep), dispatch with the input `accept` =
-# the head sha that red run tested:
-#   gh workflow run nightly-sim.yml -f accept=<sha>
-# Nothing is swept. The plan job checks that the sha is a commit on the
-# default branch (an ancestor of, or equal to, its head) that strictly
-# descends from the current sim-nightly (or that no tag exists; the tag's
-# own commit is refused as a no-op), else it
-# fails and leaves the tag; the advance job moves the tag and writes
+# (tests/sim/README.md § Nightly sweep), dispatch with the input
+# `tested_run` = that red run's id (the number in its URL):
+#   gh workflow run nightly-sim.yml -f tested_run=<run id>
+# Nothing is swept. The tag moves to the head that run swept, never past
+# it: commits after it were never compared
+# (hunterdurbin/godzilla-sim-issue-tracker#149). The plan job reads the run
+# from the API and .github/scripts/nightly_accept_check.py refuses it unless
+# it is a completed, failed run of this workflow whose every sweep leg ran
+# (none cancelled or skipped), with its head on the default branch and
+# strictly past the current sim-nightly (or no tag yet). A refusal fails the
+# run and leaves the tag; else the advance job moves the tag and writes
 # old -> new in the job summary.
+#
+# A run's head_sha is the head it swept because plan checks out github.sha.
+# So the workflow runs only on the default branch: a dispatch with --ref
+# <other branch> fails in plan (it would sweep, and on green tag, a commit
+# that is not on main).
 
 on:
   schedule:
@@ -37,8 +45,8 @@ on:
       games:
         description: Games per pair (the nightly default is 20)
         default: "20"
-      accept:
-        description: Accept a traced red night - move sim-nightly to this main commit (sha) and sweep nothing
+      tested_run:
+        description: Accept a traced red night - the red run's id; moves sim-nightly to the head it swept and sweeps nothing
         default: ""
 
 concurrency:
@@ -56,45 +64,54 @@ jobs:
     name: Plan (base ref)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # tested_run: read the red run and its jobs
     outputs:
       run: ${{ steps.base.outputs.run }}
       base: ${{ steps.base.outputs.base }}
       head: ${{ steps.base.outputs.head }}
       tag: ${{ steps.base.outputs.tag }}
     steps:
+      # The triggering commit, not a fresh fetch of the default branch: the
+      # run's API head_sha must be the head it sweeps (tested_run relies on
+      # it), so main moving between trigger and job start must not matter.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       # run = yes (sweep base..head), no (nothing new), bootstrap (record the
-      # tag at head, sweep nothing) or accept (move the tag to the input sha,
-      # sweep nothing). tag = sim-nightly before this run ('' = none).
+      # tag at head, sweep nothing) or accept (move the tag to the tested
+      # run's head, sweep nothing). tag = sim-nightly before this run ('' = none).
       - name: Resolve base (tag sim-nightly) and head
         id: base
         env:
-          ACCEPT: ${{ github.event.inputs.accept }}
+          TESTED_RUN: ${{ github.event.inputs.tested_run }}
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # A schedule always runs on the default branch; a dispatch may not.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != "$DEFAULT_REF" ]; then
+            echo "::error::dispatched on $GITHUB_REF: Nightly Sim runs only on $DEFAULT_REF; sim-nightly is left as it was"
+            exit 1
+          fi
           main="$(git rev-parse HEAD)"
           git fetch --force --tags origin
           tag="$(git rev-parse --verify --quiet 'refs/tags/sim-nightly^{commit}' || true)"
-          if [ -n "$ACCEPT" ]; then
+          if [ -n "$TESTED_RUN" ]; then
             # Echo the input only sanitized: raw, a newline or "::" in it
             # would be read as a workflow command.
-            shown="$(printf '%s' "$ACCEPT" | tr -c '0-9a-zA-Z' '?')"
-            fail() { echo "::error::accept=$shown: $*; sim-nightly is left at ${tag:-(no tag)}"; exit 1; }
-            case "$ACCEPT" in *[!0-9a-fA-F]*) fail "not a commit sha" ;; esac
-            [ "${#ACCEPT}" -ge 7 ] || fail "too short for a commit sha (7+ hex digits)"
-            sha="$(git rev-parse --verify --quiet "$ACCEPT^{commit}" 2>/dev/null)" || fail "no such commit (or an ambiguous short sha)"
-            # rev-parse prefers a ref of the same name (a hex-named tag or
-            # branch) over the short sha: the commit must start with the input.
-            case "$sha" in "$(printf '%s' "$ACCEPT" | tr 'A-F' 'a-f')"*) ;; *) fail "names a ref, not a commit sha (resolves to $sha)" ;; esac
-            git merge-base --is-ancestor "$sha" "$main" || fail "$sha is not on the default branch (head $main)"
-            if [ -n "$tag" ]; then
-              [ "$sha" != "$tag" ] || fail "sim-nightly is already at $sha"
-              git merge-base --is-ancestor "$tag" "$sha" || fail "$sha does not descend from sim-nightly ($tag)"
-            fi
-            echo "Accepting $sha: sim-nightly ${tag:-(no tag)} -> $sha, nothing runs."
+            shown="$(printf '%s' "$TESTED_RUN" | tr -c '0-9a-zA-Z' '?')"
+            fail() { echo "::error::tested_run=$shown: $*; sim-nightly is left at ${tag:-(no tag)}"; exit 1; }
+            case "$TESTED_RUN" in *[!0-9]*) fail "not a run id (digits only)" ;; esac
+            api="repos/$GITHUB_REPOSITORY/actions/runs/$TESTED_RUN"
+            gh api "$api" > "$RUNNER_TEMP/run.json" || fail "no such run in $GITHUB_REPOSITORY"
+            gh api "$api/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json" || fail "cannot list its jobs"
+            sha="$(python3 .github/scripts/nightly_accept_check.py "$TESTED_RUN" \
+              "$RUNNER_TEMP/run.json" "$RUNNER_TEMP/jobs.json" "$main" "$tag" 2> "$RUNNER_TEMP/why")" \
+              || fail "$(tr -d '\n' < "$RUNNER_TEMP/why" | tr -c '0-9a-zA-Z ()._:/,=-' '?')"
+            echo "Accepting run $TESTED_RUN's head $sha: sim-nightly ${tag:-(no tag)} -> $sha, nothing runs."
             run=accept base="$sha" head="$sha"
           elif [ -z "$tag" ]; then
             echo "No sim-nightly tag yet: the first run records $main and runs nothing."
@@ -215,6 +232,7 @@ jobs:
       - name: Tag the tested (or accepted) commit
         env:
           RUN: ${{ needs.plan.outputs.run }}
+          TESTED_RUN: ${{ github.event.inputs.tested_run }}
           OLD: ${{ needs.plan.outputs.tag }}
           NEW: ${{ needs.plan.outputs.head }}
         run: |
@@ -223,4 +241,5 @@ jobs:
           {
             echo "### sim-nightly moved ($RUN)"
             echo "\`${OLD:-(no tag)}\` -> \`$NEW\`"
+            if [ "$RUN" = accept ]; then echo "the head red run $TESTED_RUN swept"; fi
           } >> "$GITHUB_STEP_SUMMARY"

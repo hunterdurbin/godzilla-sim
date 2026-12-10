@@ -80,6 +80,7 @@ CHECKS=(
 	'^tests/sim/run_sim_diff\.sh$|check_shell_main_wrapper.py'
 	'^scripts/tools/merge_ticket\.sh$|^tests/import\.sh$|check_merge_ticket.py'
 	'^scripts/tools/run_checks\.sh$|check_run_checks.py'
+	'^\.github/(scripts/nightly_accept_check\.py|workflows/nightly-sim\.yml)$|check_nightly_accept.py'
 	'^tests/sim/(decklists|base_cache|card_coverage)\.py$|^tests/sim/(decks_with_cards|run_sim_diff)\.sh$|^tests/sim/(decks/.*\.deck|pairs/.*\.txt)$|^scripts/cards/decklist_manager\.gd$|check_sim_decklists.py'
 )
 
