@@ -74,7 +74,9 @@ Turn **5** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
    monster is back on top. Its Enter does not happen again." (12.5.2,
    12.5.3; Q107, Q144)
 9. **explain** · spotlight none · centre
-   "Burst: a strong monster for one turn. Lesson complete."
+   "Burst: a strong monster for one turn. What stays is its 【Enter】 effect
+   and the +1 rage, which belongs to your invading monster, not to the Burst
+   card. Lesson complete." (3.4.1, 12.5.2)
 
 ## Scripted opponent moves
 
@@ -96,12 +98,12 @@ During your turn 5 (P2's choice for the 【Enter】):
 
 ## Open questions
 
-1. **Why Burst, in one sentence?** The Burst card is gone before the
-   opponent's counter phase, so its threat level never defends. What it
-   leaves behind is the Enter effect and the +1 rage. Should the text say so?
-   Whether the rage stays after the Burst card leaves is not stated by the
-   rules (3.4.1 puts rage on the invading monster); the text avoids it.
-   Maintainer's call after checking the engine.
+1. ~~**Why Burst, in one sentence?**~~ Decided 2026-12-10: yes, step 9
+   says so. The rage stays: rage belongs to the invading monster (3.4.1) and
+   12.5.2 sends only "this card from the invading monster" to the discard
+   pile; the engine's end-phase Burst discard
+   (`scripts/core/actions/phase_actions.gd` `execute_end_phase_burst_discard`)
+   leaves rage untouched.
 2. **Burst vs normal play prompt.** At rank I, ESD01-005 can only be played
    through Burst; confirm the engine asks nothing.
 3. **Opponent's discard is a prompt on the player's turn** (hunterdurbin/godzilla-sim-issue-tracker#152 row 26 only covers
