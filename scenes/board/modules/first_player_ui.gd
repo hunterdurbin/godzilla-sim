@@ -131,7 +131,7 @@ func _on_chosen(go_first: bool) -> void:
 	var chosen_id: int = chooser_id if go_first else (1 - chooser_id)
 
 	# Local: the board's sink sets `result`; client: sent to the host.
-	_board._session.commands.resolve_first_player(chosen_id)
+	_board._input_router.submit(BoardIntent.choose_first_player(chooser_id, chosen_id, &"first_player_button"))
 
 
 # --- RPC bodies (MultiplayerSync gates the direction; the board's ClientBoard /

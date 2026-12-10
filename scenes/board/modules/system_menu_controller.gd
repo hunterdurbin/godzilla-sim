@@ -148,7 +148,7 @@ func _on_export_log_pressed() -> void:
 
 
 func _on_concede_pressed() -> void:
-	_board._end_game.on_concede_pressed()
+	_board._input_router.submit(BoardIntent.concede(_board.local_player_id, &"concede_button"))
 
 
 func _on_main_menu_pressed() -> void:

@@ -14,6 +14,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, written by the host's board, read back from the broadcast on clients |
 | `match_commands.gd` | `MatchCommands` — the send port for game actions and engine-choice answers (see § The send port) |
 | `local_match_commands.gd` / `remote_match_commands.gd` | Its adapters: host / solo (TurnManager, PlayerInput) and client (RPCs to the host) |
+| `board_intent.gd` / `intent_policy.gd` | `BoardIntent` — what the player asked the board for, by seat / card instance id / zone (staging, commit and read-only kinds) — and `IntentPolicy`, which BoardInputRouter asks before running one (default allows all); see § The send port |
 | `effect_ui_router.gd` | Routes effect-driven UI requests (choices, zone targets, highlights) between engine PlayerInput signals and board UI / RPCs |
 | `board_module.gd` | `BoardModule` base — helpers for board submodules to find the session/board via the named "GameBoard" subtree |
 | `seat_container.gd` | Seat/player-slot mapping helper for board layouts |
@@ -89,8 +90,19 @@ and never ask who runs the engine.
 | `LocalMatchCommands` | GameSession's default; GameBoard re-installs it on a host / solo board with its FirstPlayerUI as the first-player sink | `session.turn_manager.submit_action`, `session.player_input.resolve_*` (read per call; an answer with no live PlayerInput is dropped) |
 | `RemoteMatchCommands` | GameBoard `_ready` on a client | `MultiplayerSync.send_to_host(_rpc_X, args)`: `_rpc_submit_action` / `_rpc_<kind>_resolved`, wire format as the host decodes it (a dismissed reveal sends nothing) |
 
+On the board, nothing calls the port but `BoardInputRouter`
+(`scenes/board/modules/board_input_router.gd`, ADR 0009,
+hunterdurbin/godzilla-sim-issue-tracker#178): input handlers build a
+`BoardIntent` (`PLAY`, `END_MAIN`, `ANSWER` with the `resolve_<kind>` name
+as `prompt`, `CONFIRM_STEP`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
+`submit` it; the router's executor resolves hand indices from the card ids,
+runs the board's `_before_action_sent` bookkeeping for a game action and
+calls the port. EffectUIRouter's gallery-overlay answers still call the port
+directly (moved in R7).
+
 `scripts/tools/check_board_intents.py` fails on an engine or RPC send
-outside the adapters (and MultiplayerSync's host-side decode). Other sends
+outside the adapters (and MultiplayerSync's host-side decode), and on a
+port call in `scenes/` outside BoardInputRouter. Other sends
 (prompts and lifecycle — chat, concede, rematch, resync) still call
 `_sync._rpc_X.rpc(...)` directly. Adapters are unit-tested in
 `tests/unit/session/test_match_commands.gd`.

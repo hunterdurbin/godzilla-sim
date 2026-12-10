@@ -301,8 +301,14 @@ var _fab_action_btns: Array[Button]:
 func _board_zone_slot_clicked_cb() -> Callable:
 	return Callable(_board, "_on_zone_slot_clicked")
 
-func _submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> void:
-	_board._submit_action(action, params)
+## Every game action and board-prompt answer goes through the board's
+## BoardInputRouter (ADR 0009).
+func _submit_intent(intent: BoardIntent) -> void:
+	_board._input_router.submit(intent)
+
+
+func _play(action: CardEnums.ActionType, card_id: String, zone: int, source: StringName) -> void:
+	_submit_intent(BoardIntent.play(_get_current_pid(), action, card_id, zone, source))
 
 func _get_current_pid() -> int:
 	return _board._get_current_pid()
@@ -433,7 +439,7 @@ func _on_end_main_pressed() -> void:
 		return
 	_clear_card_highlight()
 	_cancel_selection()
-	_submit_action(CardEnums.ActionType.PASS)
+	_submit_intent(BoardIntent.end_main(_get_current_pid(), &"end_main_button"))
 
 
 func _on_confirm_pressed() -> void:
@@ -443,7 +449,7 @@ func _on_confirm_pressed() -> void:
 		_confirming_pass = false
 		_clear_card_highlight()
 		_cancel_selection()
-		_submit_action(CardEnums.ActionType.PASS)
+		_submit_intent(BoardIntent.end_main(_get_current_pid(), &"confirm_button"))
 		return
 	if _hand_card_selecting and _hand_card_allow_skip:
 		_skip_hand_card_selection()
@@ -465,14 +471,12 @@ func _on_confirm_pressed() -> void:
 func play_selected_card_to_zone(zone_index: int) -> bool:
 	if not waiting_for_zone_select or zone_index not in _zone_select_valid:
 		return false
-	var hand_idx := _find_hand_index_by_id(selected_card_id)
+	var card_id := selected_card_id
+	var hand_idx := _find_hand_index_by_id(card_id)
 	_cancel_selection()
 	if hand_idx < 0:
 		return false
-	_submit_action(CardEnums.ActionType.PLAY_BATTLE, {
-		"hand_index": hand_idx,
-		"zone_index": zone_index,
-	})
+	_play(CardEnums.ActionType.PLAY_BATTLE, card_id, zone_index, &"pad")
 	return true
 
 
@@ -589,25 +593,29 @@ func _on_hand_card_selected(card: Control, _visual_index: int) -> void:
 		CardEnums.ActionType.PLAY_BATTLE:
 			_enter_zone_selection()
 		CardEnums.ActionType.PLAY_STRATEGY:
-			var idx := _find_hand_index_by_id(selected_card_id)
+			var card_id := selected_card_id
+			var idx := _find_hand_index_by_id(card_id)
 			_cancel_selection()
 			if idx >= 0:
-				_submit_action(CardEnums.ActionType.PLAY_STRATEGY, {"hand_index": idx})
+				_play(CardEnums.ActionType.PLAY_STRATEGY, card_id, -1, &"hand_card")
 		CardEnums.ActionType.GAIN_RAGE:
-			var idx := _find_hand_index_by_id(selected_card_id)
+			var card_id := selected_card_id
+			var idx := _find_hand_index_by_id(card_id)
 			_cancel_selection()
 			if idx >= 0:
-				_submit_action(CardEnums.ActionType.GAIN_RAGE, {"hand_index": idx})
+				_play(CardEnums.ActionType.GAIN_RAGE, card_id, -1, &"hand_card")
 		CardEnums.ActionType.PLAY_MONSTER:
-			var idx := _find_hand_index_by_id(selected_card_id)
+			var card_id := selected_card_id
+			var idx := _find_hand_index_by_id(card_id)
 			_cancel_selection()
 			if idx >= 0:
-				_submit_action(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": idx})
+				_play(CardEnums.ActionType.PLAY_MONSTER, card_id, -1, &"hand_card")
 		CardEnums.ActionType.INVADE:
-			var idx := _find_hand_index_by_id(selected_card_id)
+			var card_id := selected_card_id
+			var idx := _find_hand_index_by_id(card_id)
 			_cancel_selection()
 			if idx >= 0:
-				_submit_action(CardEnums.ActionType.INVADE, {"hand_index": idx})
+				_play(CardEnums.ActionType.INVADE, card_id, -1, &"hand_card")
 
 
 func _enter_zone_selection() -> void:
@@ -1028,7 +1036,7 @@ func _on_hand_drag_ended(card: Control) -> void:
 					_drag_can_invade = false
 					_restore_expanded_hand()
 					_restore_expanded_opponent_hand()
-					_submit_action(CardEnums.ActionType.GAIN_RAGE, {"hand_index": hand_idx})
+					_play(CardEnums.ActionType.GAIN_RAGE, card_id, -1, &"drag")
 					return
 
 		# Check discard zone drop (cards with invasion_icon discarded for invasion)
@@ -1045,7 +1053,7 @@ func _on_hand_drag_ended(card: Control) -> void:
 					_drag_can_invade = false
 					_restore_expanded_hand()
 					_restore_expanded_opponent_hand()
-					_submit_action(CardEnums.ActionType.INVADE, {"hand_index": hand_idx})
+					_play(CardEnums.ActionType.INVADE, card_id, -1, &"drag")
 					return
 
 		# Strategy cards target strategy slots (auto-placed, no zone_index needed)
@@ -1062,7 +1070,7 @@ func _on_hand_drag_ended(card: Control) -> void:
 							_drag_valid_zones = []
 							_restore_expanded_hand()
 							_restore_expanded_opponent_hand()
-							_submit_action(CardEnums.ActionType.PLAY_STRATEGY, {"hand_index": hand_idx})
+							_play(CardEnums.ActionType.PLAY_STRATEGY, card_id, -1, &"drag")
 							return
 		else:
 			for i in _drag_valid_zones:
@@ -1080,10 +1088,8 @@ func _on_hand_drag_ended(card: Control) -> void:
 						_drag_valid_zones = []
 						_restore_expanded_hand()
 						_restore_expanded_opponent_hand()
-						var params := {"hand_index": hand_idx}
-						if _drag_action != CardEnums.ActionType.PLAY_MONSTER:
-							params["zone_index"] = i
-						_submit_action(_drag_action, params)
+						var zone := -1 if _drag_action == CardEnums.ActionType.PLAY_MONSTER else i
+						_play(_drag_action, card_id, zone, &"drag")
 						return
 
 	_drag_card = null
@@ -1187,16 +1193,11 @@ func _on_discard_card_selected(card: Control, _index: int) -> void:
 func _confirm_hand_discard() -> void:
 	var hand_mgr: CardManager = player1_hand if _discard_player_id == 0 else player2_hand
 
-	# Build hand indices from selected cards
-	var hand_indices: Array[int] = []
-	var player := _get_player_state(_discard_player_id)
+	# The selected cards by id; the router resolves their hand indices.
+	var card_ids: Array[String] = []
 	for card in _discard_selected_cards:
 		if "card_data" in card:
-			var card_id: String = card.card_data.get("id", "")
-			for i in range(player.hand.size()):
-				if player.hand[i].get("id", "") == card_id and i not in hand_indices:
-					hand_indices.append(i)
-					break
+			card_ids.append(card.card_data.get("id", ""))
 
 	# Reset visual state
 	for card in _discard_selected_cards:
@@ -1217,7 +1218,9 @@ func _confirm_hand_discard() -> void:
 
 	if is_multiplayer_game and _discard_player_id != local_player_id:
 		return
-	_session.commands.resolve_hand_discard(_discard_player_id, hand_indices)
+	var intent := BoardIntent.answer(_discard_player_id, &"hand_discard", &"confirm_button")
+	intent.value = card_ids
+	_submit_intent(intent)
 
 
 func _force_cleanup_discard_selection() -> void:
@@ -1296,20 +1299,16 @@ func _on_hand_card_clicked(card: Control, _index: int) -> void:
 
 	# Single-select: find the hand index and resolve immediately
 	var hand_mgr: CardManager = player1_hand if _hand_card_player_id == 0 else player2_hand
-	var player := _get_player_state(_hand_card_player_id)
-	var hand_index: int = -1
-	if "card_data" in card:
-		var card_id: String = card.card_data.get("id", "")
-		for i in range(player.hand.size()):
-			if player.hand[i].get("id", "") == card_id:
-				hand_index = i
-				break
+	# Named by id; the router resolves the hand index (-1 when not found).
+	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 
 	_cleanup_hand_card_selection(hand_mgr)
 
 	if is_multiplayer_game and _hand_card_player_id != local_player_id:
 		return
-	_session.commands.resolve_hand_card_selection(hand_index)
+	var intent := BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"hand_card")
+	intent.card_id = card_id
+	_submit_intent(intent)
 
 
 func _skip_hand_card_selection() -> void:
@@ -1318,7 +1317,7 @@ func _skip_hand_card_selection() -> void:
 
 	if is_multiplayer_game and _hand_card_player_id != local_player_id:
 		return
-	_session.commands.resolve_hand_card_selection(-1)
+	_submit_intent(BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"skip"))
 
 
 func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
@@ -1399,6 +1398,8 @@ func _skip_zone_target() -> void:
 
 
 func _finish_zone_target(zone_idx: int) -> void:
+	var seat := _zone_target_player_id
+	var board_pid := _zone_target_board_pid
 	# Clean up UI
 	var board: Control = player1_board if _zone_target_board_pid == 0 else player2_board
 	board.clear_highlights()
@@ -1416,7 +1417,10 @@ func _finish_zone_target(zone_idx: int) -> void:
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
 
-	_session.commands.resolve_zone_target(zone_idx)
+	var intent := BoardIntent.answer(seat, &"zone_target", &"zone_slot" if zone_idx >= 0 else &"skip")
+	intent.zone = zone_idx
+	intent.board_pid = board_pid
+	_submit_intent(intent)
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:
@@ -1527,6 +1531,8 @@ func _update_zones_target_confirm() -> void:
 
 
 func _finish_zones_target() -> void:
+	var seat := _zones_target_player_id
+	var board_pid := _zones_target_board_pid
 	var selected := _zones_target_selected.duplicate()
 	# Clean up UI
 	var board: Control = player1_board if _zones_target_board_pid == 0 else player2_board
@@ -1550,7 +1556,10 @@ func _finish_zones_target() -> void:
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
 
-	_session.commands.resolve_zones_target(selected)
+	var intent := BoardIntent.answer(seat, &"zones_target", &"confirm_button")
+	intent.board_pid = board_pid
+	intent.value = selected
+	_submit_intent(intent)
 
 
 ## Small previews above the helper text: the resolving effect's source card
@@ -1837,6 +1846,8 @@ func _on_strategy_target_slot_clicked(_zone_num: int, _pid: int, strategy_idx: i
 
 
 func _finish_strategy_target(strategy_idx: int) -> void:
+	var seat := _strategy_target_player_id
+	var board_pid := _strategy_target_board_pid
 	# Clean up UI
 	var board: Control = player1_board if _strategy_target_board_pid == 0 else player2_board
 	for i in range(board.strategy_slots.size()):
@@ -1853,7 +1864,10 @@ func _finish_strategy_target(strategy_idx: int) -> void:
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
 
-	_session.commands.resolve_strategy_target(strategy_idx)
+	var intent := BoardIntent.answer(seat, &"strategy_target", &"strategy_slot")
+	intent.board_pid = board_pid
+	intent.strategy_idx = strategy_idx
+	_submit_intent(intent)
 
 
 func _on_choice_requested(player_id: int, options: Array[String], prompt: String) -> void:
@@ -2140,8 +2154,11 @@ func _on_choice_option_unhovered(index: int) -> void:
 func _on_choice_button_pressed(index: int) -> void:
 	if not _choice_selecting:
 		return
+	var seat := _choice_player_id
 	_cleanup_choice_selection()
-	_session.commands.resolve_choice(index)
+	var intent := BoardIntent.answer(seat, &"choice", &"choice_button")
+	intent.value = index
+	_submit_intent(intent)
 
 
 func _cleanup_choice_selection() -> void:

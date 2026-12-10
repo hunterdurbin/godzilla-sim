@@ -1,0 +1,111 @@
+class_name BoardIntent
+extends RefCounted
+
+## What the player asked the board for, in game terms (ADR 0009,
+## hunterdurbin/godzilla-sim-issue-tracker#178): "place card X in zone N",
+## "end the main phase", "answer the zone choice with 2". Named by seat, card
+## instance id and zone — never by screen position or device — so mouse,
+## touch, drag, controller and the mobile menu produce the same intent.
+## BoardInputRouter is the only place that runs one; an IntentPolicy may
+## refuse it first.
+##
+## Fields a kind does not use keep their unset value (-1, "", &"", null).
+
+enum Kind {
+	# Staging: a step on the way to a game action (SelectionController's
+	# state machine). Routed from R3 on.
+	BEGIN_ACTION, ## press an action button (`action`)
+	PICK_HAND_CARD, ## pick a hand card for the pending action or prompt (`card_id`)
+	PICK_ZONE, ## pick a zone (`board_pid`, `zone`)
+	PICK_STRATEGY, ## pick a strategy slot (`board_pid`, `strategy_idx`)
+	TOGGLE_PICK, ## toggle one pick of a multi-pick prompt
+	CANCEL, ## back out of the staged action
+	BEGIN_END_MAIN, ## End Main pressed with the pass confirmation on
+	# Commit: a game action (GLOSSARY) or engine-choice answer; the router
+	# hands it to its executor, which sends it through MatchCommands.
+	PLAY, ## take `action` with `card_id` (into `zone` for a battle card)
+	END_MAIN, ## pass the main phase
+	ANSWER, ## answer the engine choice `prompt` (`value` / `card_id` / `zone` / `strategy_idx`)
+	CONFIRM_STEP, ## acknowledge a draw / next-turn step
+	CHOOSE_FIRST_PLAYER, ## the coin-flip winner's choice: `value` = seat going first
+	CONCEDE, ## give up the match
+	# Read-only: looking (zoom, viewers, the log, hand sort). Never refused.
+	INSPECT,
+	CHROME,
+}
+
+var kind: Kind
+## The seat taking the intent.
+var seat: int = -1
+## CardEnums.ActionType of a PLAY / BEGIN_ACTION, else -1.
+var action: int = -1
+## Card instance id (`EBP04-067_0_3`). Hand indices are resolved from it at
+## commit time, so an intent stays valid while the hand fan is re-sorted.
+var card_id: String = ""
+var zone: int = -1
+## Seat whose board `zone` / `strategy_idx` is on.
+var board_pid: int = -1
+var strategy_idx: int = -1
+## ANSWER: the engine choice answered — the MatchCommands `resolve_<prompt>`
+## kind (`&"zone_target"`, `&"choice"`, ...).
+var prompt: StringName = &""
+## ANSWER / CHOOSE_FIRST_PLAYER payload (a choice index, zone indices, card
+## ids, a seat).
+var value: Variant = null
+## Diagnostic only — which widget produced it (`&"hand_card"`, `&"pad"`,
+## `&"zone_slot"`, ...). Policies never branch on it.
+var source: StringName = &""
+
+
+func _init(intent_kind: Kind = Kind.INSPECT, intent_seat: int = -1, intent_source: StringName = &"") -> void:
+	kind = intent_kind
+	seat = intent_seat
+	source = intent_source
+
+
+## Game actions and engine-choice answers: the kinds the router executes.
+func is_commit() -> bool:
+	return kind >= Kind.PLAY and kind <= Kind.CONCEDE
+
+
+func is_read_only() -> bool:
+	return kind == Kind.INSPECT or kind == Kind.CHROME
+
+
+static func play(play_seat: int, play_action: CardEnums.ActionType, play_card_id: String,
+		play_zone: int, play_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.PLAY, play_seat, play_source)
+	intent.action = play_action
+	intent.card_id = play_card_id
+	intent.zone = play_zone
+	return intent
+
+
+static func end_main(end_seat: int, end_source: StringName) -> BoardIntent:
+	return BoardIntent.new(Kind.END_MAIN, end_seat, end_source)
+
+
+## An engine-choice answer; set the payload field the prompt uses on the result.
+static func answer(answer_seat: int, answer_prompt: StringName, answer_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.ANSWER, answer_seat, answer_source)
+	intent.prompt = answer_prompt
+	return intent
+
+
+static func confirm_step(confirm_seat: int, confirm_source: StringName) -> BoardIntent:
+	return BoardIntent.new(Kind.CONFIRM_STEP, confirm_seat, confirm_source)
+
+
+static func choose_first_player(chooser: int, first_seat: int, choose_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.CHOOSE_FIRST_PLAYER, chooser, choose_source)
+	intent.value = first_seat
+	return intent
+
+
+static func concede(loser: int, concede_source: StringName) -> BoardIntent:
+	return BoardIntent.new(Kind.CONCEDE, loser, concede_source)
+
+
+func _to_string() -> String:
+	return "BoardIntent(%s seat=%d action=%d card=%s zone=%d board=%d strategy=%d prompt=%s value=%s source=%s)" % [
+		Kind.keys()[kind], seat, action, card_id, zone, board_pid, strategy_idx, prompt, value, source]
