@@ -940,7 +940,7 @@ func _resolve(id: String) -> Dictionary:
 
 
 func _targets() -> BoardTargets:
-	return _board.get_node("BoardTargets") as BoardTargets
+	return _board.board_targets
 
 
 func _resolve_control(id: String) -> Control:

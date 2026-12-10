@@ -1,8 +1,8 @@
 extends Node
 
 ## BoardTargets regression test (hunterdurbin/godzilla-sim-issue-tracker#185).
-## Boots a solo GameBoard three times — desktop with P1 local, desktop with
-## P2 local, mobile with P1 local — and checks that every spotlight name
+## Boots a solo GameBoard four times — desktop and mobile, each with P1 and
+## with P2 local — and checks that every spotlight name
 ## the lesson conventions use (docs/tutorial/README.md § Conventions, plus
 ## every name a lesson step header spotlights) resolves to a drawn, on-screen
 ## rect, that `P1.*` / `P2.*` follow the seat (player id) whichever side it

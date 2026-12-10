@@ -69,7 +69,8 @@ numbers.
 
 These names resolve through `BoardTargets` (`scenes/board/modules/board_targets.gd`,
 the table shared with controller navigation; also `A…B` for a numbered run such
-as `P1.Zone1…P1.Zone8`). `P1`/`P2` name the seat (player id 0/1), drawn at the
+as `P1.Zone1…P1.Zone8`; `A → B` is the runner's sequencing, so each side
+resolves on its own). `P1`/`P2` name the seat (player id 0/1), drawn at the
 bottom when it is the local seat. `tests/ui/BoardTargetsTest.tscn` resolves every
 name here and in the step lines on desktop, mobile and with P2 local.
 

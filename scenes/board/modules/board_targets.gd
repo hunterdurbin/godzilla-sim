@@ -63,7 +63,7 @@ var _board: Node
 var _tracker: Control = null
 
 
-func _enter_tree() -> void:
+func _ready() -> void:
 	_board = get_parent()
 
 
@@ -158,8 +158,7 @@ func board_for_side(side: String) -> Control:
 
 
 func side_for_pid(pid: int) -> String:
-	var seat_board: Control = _board.player1_board if pid == 0 else _board.player2_board
-	return "bot" if seat_board == board_for_side("bot") else "top"
+	return "bot" if _seat_board(pid) == board_for_side("bot") else "top"
 
 
 # --- Lesson spotlight names --------------------------------------------------
@@ -319,5 +318,9 @@ func _tracker_node() -> Control:
 	return _tracker
 
 
-func _mobile() -> Node:
-	return _board.get_node_or_null("MobileLayout")
+func _seat_board(pid: int) -> Control:
+	return _board.player1_board if pid == 0 else _board.player2_board
+
+
+func _mobile() -> MobileLayout:
+	return _board._mobile
