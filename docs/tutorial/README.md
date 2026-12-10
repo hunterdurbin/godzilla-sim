@@ -134,37 +134,34 @@ board is this document's job. Build order matters:
 - Hand size at the turn player's main phase is 5 plus the opponent's rank
   (7.5.4, 7.2.2); the opponent holds at least 5 (refilled at their end phase).
 
-## Maintainer decisions needed
+## Maintainer decisions (settled 2026-12-10)
 
-Course-content trade-offs found while drafting. Each is also under its
-lesson's Open questions.
+Course-content trade-offs found while drafting, as the maintainer settled
+them in review. Each was also raised under its lesson's Open questions.
 
-1. **Course length.** 16 lessons: 2 tour, 7 core, 7 keyword. When Invading
-   (Lesson 16) is added beyond hunterdurbin/godzilla-sim-issue-tracker#152 row 8's list because ESD01 and ESD02 both
-   lean on it. Keep, drop or move it earlier?
-2. **Your deck in core lessons.** ESD02 for you, ESD01 for the opponent
-   (reasons above). The alternative (ESD01 for you) makes battle cards rarer
-   below rank 4 and rank-ups of an ESD02 opponent trigger 【Enter】 effects on
-   your board.
-3. **Tour lessons end on Next** (01, 02): there is no game action. Or add one
-   UI action step (e.g. "open your monster deck").
-4. **Lesson 07 counters you on purpose** to show your own rank-up and the
-   empty monster deck. Alternative: end it after the monster play.
-5. **Lessons 05 and 08 overlap** (both counter). Keep both (basic, then
-   bonuses + rage + the counter win) or merge.
-6. **Lessons 11 and 15** use the same "invade, then counter" shape to
-   contrast Awakening and Dominate. Keep both or merge.
-7. **Lesson 14 crushes your own Dorat** to show Revenge. Alternative: the
-   opponent destroys it on their turn.
-8. **Lesson 09 narrates retreat** without an action: no starter card retreats
-   a monster by effect.
-9. **Lesson 12: why Burst?** The Burst card leaves before the opponent's
-   counter phase; say what it is good for (its 【Enter】 and the rage), or
-   not.
-10. **"End Turn" vs "End Main".** hunterdurbin/godzilla-sim-issue-tracker#152 row 21 says End Turn; the board button is
-    End Main and the rest of the turn runs by itself. Align the wording.
-11. **ESD04 as opponent in Lessons 11 and 15**, because its rank-up has no
-    【Enter】 to disturb your board. Keep, or stay with ESD01/ESD02 only?
+1. **Course length:** 16 lessons. When Invading (Lesson 16) stays, as an
+   optional keyword lesson after Dominate (beyond
+   hunterdurbin/godzilla-sim-issue-tracker#152 row 8's list, because ESD01
+   and ESD02 both lean on it).
+2. **Your deck in core lessons:** ESD02 for you, ESD01 for the opponent.
+3. **Tour lessons (01, 02) end on Next**, with no action step.
+4. **Lesson 07 counters you on purpose**, to show your own rank-up and the
+   empty monster deck. It is the only lesson that teaches rank-up.
+5. **Lessons 05 and 08 both stay**: basic counter, then bonuses, rage and
+   the counter win.
+6. **Lessons 11 and 15 both stay**: the shared "invade, then counter" shape
+   contrasts Awakening with Dominate.
+7. **Lesson 14 crushes your own Dorat** to show Revenge, so no extra
+   opponent move is scripted.
+8. **Lesson 09 narrates retreat** without an action step: no starter card
+   retreats a monster by effect.
+9. **Lesson 12 says what Burst is for:** its 【Enter】 and the +1 rage, which
+   stays after the Burst card leaves (3.4.1, 12.5.2; checked in the engine).
+10. **End Main, not End Turn.** The board button is End Main and the rest of
+    the turn runs by itself; hunterdurbin/godzilla-sim-issue-tracker#152
+    row 21 is amended to match.
+11. **ESD04 stays the opponent in Lessons 11 and 15**, because its rank-ups
+    have no 【Enter】 to disturb your board.
 
 ## Engine and board limits found (input for hunterdurbin/godzilla-sim-issue-tracker#157)
 
