@@ -10,6 +10,7 @@ another deck, or none, and judges coverage or caches a base run on the wrong
 contents. These cases pin the mapping against the GDScript source, the
 lookup order, and each caller's use of it.
 """
+import glob
 import hashlib
 import os
 import re
@@ -49,16 +50,23 @@ def write(path, text):
 
 
 def committed_specs():
-    """run_sim_diff.sh's default deck specs and every deck of
-    tests/sim/pairs/control.txt (the runner's export defaults:
-    test_sim_runner_decks.gd)."""
+    """run_sim_diff.sh's default deck specs and every deck of every
+    tests/sim/pairs/*.txt set (the runner's export defaults:
+    test_sim_runner_decks.gd). The nightly sweep runs each set on a CI
+    runner with no user decklists
+    (hunterdurbin/godzilla-sim-issue-tracker#105)."""
     sh = open(os.path.join(REPO, "tests/sim/run_sim_diff.sh"), encoding="utf-8").read()
     specs = re.findall(r'DECK[12]="\$\{[67]:-([^}]*)\}"', sh)
     check("run_sim_diff.sh default deck specs found", len(specs), 2)
-    for line in open(os.path.join(REPO, "tests/sim/pairs/control.txt"), encoding="utf-8"):
-        line = line.strip()
-        if line and not line.startswith("#"):
-            specs += line.split("|")
+    pairs_files = sorted(glob.glob(os.path.join(REPO, "tests/sim/pairs/*.txt")))
+    check("tests/sim/pairs/*.txt found", bool(pairs_files), True)
+    for path in pairs_files:
+        # Parsed as sim_plan.read_pairs_file parses a pairs file: a `#`
+        # starts a comment, whole-line or trailing.
+        for line in open(path, encoding="utf-8"):
+            line = line.split("#", 1)[0].strip()
+            if line:
+                specs += line.split("|")
     return specs
 
 
@@ -186,8 +194,8 @@ def main():
         check("list: $SIM_DECKLIST_DIR-only deck as @path", listed[os.path.join(sim, "OnlySim.deck")],
               "@" + os.path.join(sim, "OnlySim.deck"))
 
-        # run_sim_diff.sh's default decks and the control
-        # pairs name committed files: they resolve with no user decklists at
+        # run_sim_diff.sh's default decks and every pairs set's
+        # decks name committed files: they resolve with no user decklists at
         # all, as on a fresh machine
         # (hunterdurbin/godzilla-sim-issue-tracker#102).
         empty = os.path.join(t, "empty")

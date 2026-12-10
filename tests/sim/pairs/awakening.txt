@@ -3,8 +3,8 @@
 # EBP01-043 (rank 4, fires on your successful counter): cov_godzilla_2000
 # ranks up early with EBP03-074 and counters ESD01 at rank 4
 # (hunterdurbin/godzilla-sim-issue-tracker#96).
-03 - Blue Mech|Shin (02)
-@tests/sim/decks/cov_kamacuras.deck|115
+@tests/sim/decks/blue_mech_03.deck|@tests/sim/decks/shin_02.deck
+@tests/sim/decks/cov_kamacuras.deck|@tests/sim/decks/baragon_115.deck
 @tests/sim/decks/cov_godzilla_2001.deck|@tests/sim/decks/esd02_starter.deck
-@tests/sim/decks/cov_godzilla_counter.deck|Kaizer of War
+@tests/sim/decks/cov_godzilla_counter.deck|@tests/sim/decks/kaizer_of_war.deck
 @tests/sim/decks/cov_godzilla_2000.deck|@tests/sim/decks/esd01_starter.deck

@@ -35,7 +35,7 @@ RANKED=$(
 		for f in "$REPO"/tests/sim/decks/*.deck; do
 			[ -e "$f" ] && printf '@%s\t%s\n' "${f#"$REPO"/}" "$f"
 		done
-		# A user decklist with a committed copy (the default starters) is
+		# A user decklist with a committed copy (tests/sim/README.md § Decks) is
 		# listed once, under the committed spec.
 		[ -n "$DECKLISTS" ] && printf '%s\n' "$DECKLISTS" | while IFS=$'\t' read -r name f; do
 			for c in "$REPO"/tests/sim/decks/*.deck; do
