@@ -367,16 +367,18 @@ to be meaningful (see `docs/restructure/conventions.md` → RNG rule). The
 ## Nightly sweep
 
 `.github/workflows/nightly-sim.yml` (daily 06:17 UTC, or `workflow_dispatch`
-with a `games` input) runs `run_sim_diff.sh godot <base> 20 --tier full`, KAIJU
-v KAIJU and HARD v HARD, in the `barichello/godot-ci:4.6` image (python3 and
-rsync installed in the job). One matrix leg per `pairs/*.txt` file, plus a
+with a `games` input; the `accept` input is below) runs
+`run_sim_diff.sh godot <base> 20 --tier full`, KAIJU v KAIJU and HARD v HARD,
+in the `barichello/godot-ci:4.6` image (python3 and rsync installed in the
+job). One matrix leg per `pairs/*.txt` file, plus a
 `changed` leg (`--pairs auto`: the cards changed since the base, and every set
 again on an engine change).
 
 - **Base ref:** the tag `sim-nightly`, the commit the last fully green nightly
   tested. The `advance` job force-moves it to the tested commit only when every
-  leg ended STATUS 0 or 3. No tag: the first run records one and runs nothing.
-  Main unmoved since the tag: nothing runs. A red night leaves the tag, so the
+  leg ended STATUS 0 or 3, or to an accepted sha (trace → accept below). No
+  tag: the first run records one and runs nothing. Main unmoved since the
+  tag: nothing runs. A red night leaves the tag, so the
   next night re-covers the same range.
 - **Red = STATUS 1 or 4 (or a crash) in any leg, or STATUS 2 in the `changed`
   leg** (in a set leg a changed card is UNEXERCISED simply because that set's
@@ -384,8 +386,23 @@ again on an engine change).
   its report as artifact `sim-report-<leg>` and prints it in the job summary.
   Nothing opens a tracker issue: that needs a token for
   `hunterdurbin/godzilla-sim-issue-tracker`, which `GITHUB_TOKEN` is not and no
-  PAT is configured. Triage a red run by hand per § Acceptance (trace the
-  splits, then file a ticket).
+  PAT is configured. Triage a red run by hand, then accept it (next item).
+- **Trace → accept:** a red night from an intended change (a rules fix, a
+  bot heuristic) stays red until the tag moves past it, hiding any later
+  regression. Trace each red leg per § Acceptance: every split explained by
+  an intended change. A regression found while tracing gets a ticket and is
+  **not** accepted. Once every leg is traced, dispatch with `accept` = the
+  head sha that red run tested (its summary's `base ... -> head <sha>`
+  line): `gh workflow run nightly-sim.yml -f accept=<sha>`. That run sweeps
+  nothing: it checks that the sha is on main and strictly descends from the
+  current `sim-nightly` (or that no tag exists), else fails and leaves the
+  tag (the tag's own commit fails too: nothing to accept), and then moves
+  the tag and writes `old -> new` in its summary. The next night compares
+  from there. Check that the accept run ran: it shares the `nightly-sim`
+  concurrency group, and GitHub keeps one pending run per group, so a run
+  queued behind a live sweep is cancelled by the next one queued (the
+  06:17 schedule included). A cancelled accept moved nothing; dispatch it
+  again.
 - **Time:** about 7 s per KAIJU game x 20 games per pair, base and head in
   parallel, so ~3 minutes per pair; 4-5 min for `control`, ~75 min for a
   `changed` leg that runs every set. Each leg may run 180 min (a job may run 6 h).
