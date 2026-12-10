@@ -248,3 +248,7 @@ _Avoid_: Move, command, intent
 **Scripted seat**:
 The opponent's seat in a lesson: played by the lesson script, not a bot or a person. Its hand is face down and its engine choices are answered by the script, never shown to the player. With the bot's seat it is an automated seat.
 _Avoid_: AI seat, dummy player
+
+**Engine moment**:
+A named point in the turn where a lesson can hold the engine until it releases it: the start-phase draw, strategy discard and rage reset, the counter check, the end-phase advance, game over, and the scripted seat's next main-phase game action. A step that waits on one narrates what happens there.
+_Avoid_: Pause, breakpoint, checkpoint, phase step (a lesson step is an instruction)

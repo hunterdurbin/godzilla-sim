@@ -220,11 +220,20 @@ func start_host_session(card_data_node: Node, local_player_id: int, loaded_save:
 		# doesn't leak when we drop the reference below.
 		turn_manager.teardown()
 	turn_manager = TurnManager.new()
+	var lesson_input: LessonPlayerInput = null
+	if cfg.is_lesson:
+		# The lesson answers its scripted seat and paces the engine
+		# (hunterdurbin/godzilla-sim-issue-tracker#187); its runner scripts
+		# the seat and starts a ScriptedSeatDriver.
+		lesson_input = LessonPlayerInput.new()
+		turn_manager.player_input = lesson_input
 	if loaded_save.is_empty():
 		turn_manager.setup(card_data_node, cfg)
 	else:
 		turn_manager.setup_from_save(loaded_save)
 		turn_manager.session_config = cfg
+	if lesson_input != null:
+		lesson_input.bind_match(turn_manager)
 
 	if local_player_id >= 0 and not cfg.local_player_name.is_empty():
 		turn_manager.game_state.player_names[local_player_id] = cfg.local_player_name
