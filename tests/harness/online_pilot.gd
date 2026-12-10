@@ -169,8 +169,11 @@ func _on_seated(_room: String, pid: int) -> void:
 
 
 ## Random decklist that passes GameModeValidator for the current mode,
-## excluding `exclude`. Starter-deck fallback keeps the smoke running even if
-## every user deck is off-format.
+## excluding `exclude`; "" when none passes. A fresh machine has the
+## decklists DecklistManager seeds, which this loop validates like any other
+## (hunterdurbin/godzilla-sim-issue-tracker#105): no fallback, since any
+## deck it could name has just failed validation and the server would
+## reject it.
 func _pick_valid_deck(exclude: String) -> String:
 	var valid: Array[String] = []
 	for deck_name in DecklistManager.get_all_decklists():
@@ -184,9 +187,6 @@ func _pick_valid_deck(exclude: String) -> String:
 		if errors.is_empty():
 			valid.append(deck_name)
 	if valid.is_empty():
-		for fallback in ["ESD01 Starter", "ESD02 Starter"]:
-			if fallback != exclude and DecklistManager.get_all_decklists().has(fallback):
-				return fallback
 		return ""
 	return valid[rng.randi() % valid.size()]
 

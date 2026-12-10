@@ -252,15 +252,21 @@ cards they run, and ends with `NOT IN ANY DECK: …` for cards nothing plays.
 For those, add a coverage deck to `tests/sim/decks/` (`cov_*.deck`, a
 `#` header saying which cards it covers and what the opponent must do) —
 never a throwaway in the user's decklists dir.
-The default decks and every `control.txt` deck are committed too, so a sim
-on a machine with no decklists runs them: `esd01_starter.deck`,
+The default decks and every deck of every `pairs/*.txt` set are committed
+too, so a sim on a machine with no decklists (the nightly sweep's CI
+runner) runs them; `scripts/tools/check_sim_decklists.py` fails on a pairs
+file that names a user decklist. `esd01_starter.deck`,
 `esd02_starter.deck` and `king_ghidorah.deck` are byte-for-byte copies of
 the "ESD01 Starter", "ESD02 Starter" and "King Ghidorah" decklists the
 control results were recorded with (not the game's own "Starter Deck - …"
 decklists, which `DecklistManager` seeds with other counts), and play the
 same games under either spec (hunterdurbin/godzilla-sim-issue-tracker#102).
+Likewise `awakening.txt`'s `blue_mech_03.deck`, `shin_02.deck`,
+`baragon_115.deck` and `kaizer_of_war.deck` are byte-for-byte copies of the
+"03 - Blue Mech", "Shin (02)", "115" and "Kaizer of War" decklists
+(hunterdurbin/godzilla-sim-issue-tracker#105).
 Keep them byte-identical to those decklists, illegal sizes included (42 and
-46 main-deck cards): editing one changes every control baseline.
+46 main-deck cards): editing one changes every baseline that uses it.
 `decks_with_cards.sh` lists a user decklist with a committed copy once,
 under the committed spec.
 EBP05 cards: the `cov_ebp05_*.deck` decks hold all 66 revealed ones
