@@ -1067,6 +1067,6 @@ static func get_opponent_column_zones_with_cards(opponent: PlayerState, zone_idx
 	## (get_opponent_column_zones, 4.4.5.4) that hold a battle card.
 	var out: Array[int] = []
 	for zi in get_opponent_column_zones(zone_idx):
-		if opponent.zone_has_cards(zi):
+		if opponent.zone_has_battle_card(zi):
 			out.append(zi)
 	return out

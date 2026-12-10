@@ -28,7 +28,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	for opp_zi in get_opponent_column_zones(owner.monster_zone - 1):
-		if opponent.zone_has_cards(opp_zi):
+		if opponent.zone_has_battle_card(opp_zi):
 			return true
 	return false
 

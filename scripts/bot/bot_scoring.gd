@@ -99,7 +99,7 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 				# A battle or strategy card's column is where a battle card is
 				# placed; every opponent zone faces one of ours (4.4.5.4).
 				for z in range(8):
-					if opponent.zone_has_cards(z):
+					if opponent.zone_has_battle_card(z):
 						opp_card_count += 1
 			if opp_card_count > 0:
 				score += _bot.config.column_dependent_battle_base + opp_card_count * _bot.config.column_dependent_battle_per_card
@@ -120,7 +120,7 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 	var opp_deck_size: int = opponent.main_deck.size()
 	var opp_zone_count: int = 0
 	for z in range(8):
-		if opponent.zone_has_cards(z):
+		if opponent.zone_has_battle_card(z):
 			opp_zone_count += 1
 	# Count opponent battle cards in zones this card can actually target
 	var effective_target_count: int = opp_zone_count
@@ -429,7 +429,7 @@ func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 		if "destroy" in opt and not is_self_destroy:
 			var opp_zone_count: int = 0
 			for z in range(8):
-				if opponent.zone_has_cards(z):
+				if opponent.zone_has_battle_card(z):
 					opp_zone_count += 1
 			score += 20 + opp_zone_count * 3
 

@@ -21,7 +21,7 @@ func get_field_cp_modifiers(ctx: EffectContext) -> Dictionary:
 	var mods: Dictionary = {}
 
 	for adj_zi in adjacent:
-		if ctx.owner.zone_has_cards(adj_zi):
+		if ctx.owner.zone_has_battle_card(adj_zi):
 			mods[adj_zi] = 1000
 
 	return mods

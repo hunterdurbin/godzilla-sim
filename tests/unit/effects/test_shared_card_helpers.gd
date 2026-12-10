@@ -218,3 +218,20 @@ func test_lowest_field_rank_applies_field_rank_modifiers() -> void:
 	assert_int(handler.get_lowest_field_rank(1)).is_equal(1)
 	shifter.delta = -5
 	assert_int(handler.get_lowest_field_rank(1)).is_equal(0)
+
+
+# --- CardEffect.get_opponent_column_zones_with_cards ---
+
+
+func test_opponent_column_zones_with_cards_counts_zones_topped_by_a_battle_card() -> void:
+	# Own zone 3 faces opponent zones 3 and 8 (4.4.5.4). Only the top card is
+	# in the zone — Q163: "Cards stacked underneath are not considered to be
+	# in the zone." Zone 3: a battle card on a strategy card (counted); zone
+	# 8: a lone strategy card, no battle card (an illegal card, 11.4.1).
+	var state := States.make_state({
+		"p1": {"zone_cards": {2: Cards.strategy(1, "UNDER"), 7: Cards.strategy(1, "LONE")}},
+	})
+	var opponent := state.players[1]
+	opponent.push_zone_card(2, Cards.battle(3, 5000, "TOP"))
+
+	assert_array(CardEffect.get_opponent_column_zones_with_cards(opponent, 2)).contains_exactly([2])

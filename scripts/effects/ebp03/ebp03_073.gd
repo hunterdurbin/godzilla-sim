@@ -33,7 +33,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var zones_to_destroy: Array[int] = []
 	for rank in matching_ranks:
 		var zone_idx: int = rank - 1
-		if ctx.opponent.zone_has_cards(zone_idx):
+		if ctx.opponent.zone_has_battle_card(zone_idx):
 			zones_to_destroy.append(zone_idx)
 
 	var can_retreat: bool = (

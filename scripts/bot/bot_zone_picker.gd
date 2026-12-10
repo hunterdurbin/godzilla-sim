@@ -88,7 +88,7 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 	# Zone 8 needs its proactive blocker (opponent at zone 5+): that rule
 	# beats the zone hints below.
 	var z8_blocker_needed: bool = _bot.config.use_zone_priority_table and opponent.monster_zone >= 5 \
-			and 7 in valid_zones and not player.zone_has_cards(7)
+			and 7 in valid_zones and not player.zone_has_battle_card(7)
 
 	# An own in-play card that destroys on a battle-card play (CardEffect.
 	# get_bot_battle_play_destroys, EBP02-073 Bloody Chainsaw: the opponent's
@@ -155,7 +155,7 @@ func _pick_battle_zone(valid_zones: Array[int], player: PlayerState, opponent: P
 			for z in valid_zones:
 				var adj_count: int = 0
 				for adj_z in CardEffect.get_adjacent_zones(z):
-					if player.zone_has_cards(adj_z):
+					if player.zone_has_battle_card(adj_z):
 						adj_count += 1
 				if adj_count < best_adj_count:
 					best_adj_count = adj_count
@@ -465,7 +465,7 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 				return z
 
 	# Priority 1: zone 8 if it's blocking invasion and bot is in z6+
-	if mz >= 6 and 7 in valid_zones and opponent.zone_has_cards(7):
+	if mz >= 6 and 7 in valid_zones and opponent.zone_has_battle_card(7):
 		return 7
 
 	# Priority 2: destroy the zone with highest total CP (card + adjacent cards)

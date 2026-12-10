@@ -28,7 +28,7 @@ func on_enter(ctx: EffectContext) -> void:
 
 	var zones_to_destroy: Array[int] = []
 	for zi in adjacent:
-		if ctx.opponent.zone_has_cards(zi):
+		if ctx.opponent.zone_has_battle_card(zi):
 			zones_to_destroy.append(zi)
 
 	if not zones_to_destroy.is_empty():

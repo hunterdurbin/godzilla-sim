@@ -25,7 +25,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
 	for zi in _rodan_zones(owner):
 		for opp_zi in get_opponent_column_zones(zi):
-			if opponent.zone_has_cards(opp_zi):
+			if opponent.zone_has_battle_card(opp_zi):
 				return true
 	return false
 
@@ -39,7 +39,7 @@ func get_bot_zone_target(owner: PlayerState, opponent: PlayerState, _card: Dicti
 	for zi in valid_zones:
 		var count: int = 0
 		for opp_zi in get_opponent_column_zones(zi):
-			if opponent.zone_has_cards(opp_zi):
+			if opponent.zone_has_battle_card(opp_zi):
 				count += 1
 		if count > best_count:
 			best = zi

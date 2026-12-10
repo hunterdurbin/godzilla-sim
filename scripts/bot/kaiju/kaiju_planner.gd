@@ -469,7 +469,7 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 			var dump_zone: int = -1
 			var dump_zone_cp: int = 0
 			for z in re.get_valid_zones_for_card(dump_card, player, opponent):
-				if not player.zone_has_cards(z):
+				if not player.zone_has_cards(z):  # any card: playing onto it cycles it out
 					continue
 				if rollout.tm.effect_handler.queries.should_stack_on_play(pid, dump_card, z):
 					continue # stacking keeps the old card — not a cycle
