@@ -204,18 +204,19 @@ func trigger_discard_from_hand(player_id: int, card_data: Dictionary) -> void:
 	## ability: it enters standby (10.6.2) and resolves at the next check
 	## timing. Test seam for one card's hook: the engine discards through
 	## CardMover.discard_from_hand, which submits every watcher in one batch.
-	var entries := _collect_discard_from_hand_entries(player_id, card_data)
+	var entries := _collect_discard_from_hand_entries(player_id, card_data, check_timing.effect_controller_id)
 	check_timing.submit(entries)
 
 
 
 
-func _collect_discard_from_hand_entries(player_id: int, card_data: Dictionary) -> Array:
+func _collect_discard_from_hand_entries(player_id: int, card_data: Dictionary, cause_player_id: int) -> Array:
 	## The discard may happen on either player's turn, so "caused_by_opponent"
-	## names who caused it (EBP04-046 Rodan): the active effect's controller;
-	## a rule discard (no active effect) matches neither value.
+	## names who caused it (EBP04-046 Rodan): the discarding effect's
+	## controller, `cause_player_id`; a player's own action (-1) matches
+	## neither value.
 	var entries: Array = []
-	var ev := _live_event("on_discard_from_hand").for_master(player_id).caused_by(check_timing.active_player_id)
+	var ev := _live_event("on_discard_from_hand").for_master(player_id).caused_by(cause_player_id)
 	for found_match in gate.matches(card_data, ev):
 		var effect := get_effect(card_data)
 		entries.append(_entry(player_id, card_data, found_match, effect.on_discard_from_hand.bind(found_match.ctx)))
@@ -224,7 +225,8 @@ func _collect_discard_from_hand_entries(player_id: int, card_data: Dictionary) -
 
 
 
-func trigger_hand_cards_discarded_batch(player_id: int, cards: Array, cause: CardMover.DiscardCause) -> void:
+func trigger_hand_cards_discarded_batch(player_id: int, cards: Array, cause: CardMover.DiscardCause,
+		cause_player_id: int) -> void:
 	## Standby-resolve on_discard_from_hand and on_hand_card_discarded for a
 	## set of cards discarded simultaneously, per rule 10.4.3. Bundling all
 	## entries into one batch lets the player choose resolution order when
@@ -237,8 +239,8 @@ func trigger_hand_cards_discarded_batch(player_id: int, cards: Array, cause: Car
 	for card in cards:
 		if cause == CardMover.DiscardCause.INVASION_COST:
 			entries.append_array(_collect_discarded_for_invasion_entries(player_id, card))
-		entries.append_array(_collect_discard_from_hand_entries(player_id, card))
-		entries.append_array(_collect_hand_card_discarded_entries(player_id, card))
+		entries.append_array(_collect_discard_from_hand_entries(player_id, card, cause_player_id))
+		entries.append_array(_collect_hand_card_discarded_entries(player_id, card, cause_player_id))
 	check_timing.submit(entries)
 
 
@@ -288,7 +290,9 @@ func apply_rage_reset(player_id: int) -> int:
 				CheckTiming.CAUSE_OPEN, -1, entry.keywords)
 		check_timing.note_effect_resolving(player_id, entry.card)
 		check_timing.note_ability_activated(player_id, entry.once_per_turn_key)
+		var saved := check_timing.open_controller(player_id, entry.card)
 		var result: int = await entry.effect.on_rage_reset(entry.ctx)
+		check_timing.close_controller(saved)
 		# A replacement that kept nothing and logged nothing did not apply
 		# (its condition failed, EBP04-010): no ability resolution entry.
 		check_timing.close_ability_entry(eid, result == 0)
@@ -515,17 +519,17 @@ func trigger_hand_card_discarded(player_id: int, card_data: Dictionary) -> void:
 	## Collects all applicable effects and submits them to standby (they
 	## resolve at the next check timing). Test seam for the watchers: the
 	## engine discards through CardMover.discard_from_hand.
-	check_timing.submit(_collect_hand_card_discarded_entries(player_id, card_data))
+	check_timing.submit(_collect_hand_card_discarded_entries(player_id, card_data, check_timing.effect_controller_id))
 
 
 
 
-func _collect_hand_card_discarded_entries(player_id: int, card_data: Dictionary) -> Array:
+func _collect_hand_card_discarded_entries(player_id: int, card_data: Dictionary, cause_player_id: int) -> Array:
 	## The player's monster, zone tops and strategies watching the discard:
-	## "card_type" is the discarded card's, "caused_by_opponent" whose active
-	## effect discarded it.
+	## "card_type" is the discarded card's, "caused_by_opponent" whose effect
+	## discarded it (`cause_player_id`, -1 for none).
 	var ev := _live_event("on_hand_card_discarded").for_master(player_id).about(card_data) \
-			.caused_by(check_timing.active_player_id)
+			.caused_by(cause_player_id)
 	return _collect(ev, _active_cards(player_id), [card_data])
 
 

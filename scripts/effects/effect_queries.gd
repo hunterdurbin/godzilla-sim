@@ -226,11 +226,12 @@ func discard_return_preventer(player_id: int) -> Dictionary:
 
 
 func is_opponent_advance_blocked(target_player_id: int) -> bool:
-	## Whether the resolving ability may not advance this player's monster:
-	## it is the opponent's (check_timing.active_player_id) and the invading
-	## monster's `can_be_advanced_by_opponent` is false (EBP05-012).
-	var active_id: int = check_timing.active_player_id
-	if active_id < 0 or active_id == target_player_id:
+	## Whether the effect moving it may not advance this player's monster:
+	## it is the opponent's (CheckTiming.effect_controller_id; none, -1, never
+	## is) and the invading monster's `can_be_advanced_by_opponent` is false
+	## (EBP05-012).
+	var controller_id: int = check_timing.effect_controller_id
+	if controller_id < 0 or controller_id == target_player_id:
 		return false
 	var monster: Dictionary = game_state.players[target_player_id].current_monster
 	var effect := get_effect(monster)
@@ -1424,8 +1425,10 @@ func opponent_monster_move_blocker(target_player_id: int) -> Dictionary:
 	## The target player's strategy card that keeps their monster from being
 	## moved now (see is_opponent_monster_move_blocked; EBP04-076), or {}.
 	var player := game_state.players[target_player_id]
+	# The effect moving it is the effect controller's
+	# (hunterdurbin/godzilla-sim-issue-tracker#49).
 	var event := _view_event("prevents_opponent_monster_move").for_master(target_player_id) \
-			.caused_by(check_timing.active_player_id)
+			.caused_by(check_timing.effect_controller_id)
 	for sz_card in player.strategy_zones:
 		if not gate.applies(sz_card, event):
 			continue

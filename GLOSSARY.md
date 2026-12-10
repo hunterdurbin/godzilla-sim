@@ -66,6 +66,14 @@ has not resolved yet. It still resolves even if its card has since changed
 areas (10.6.7).
 _Avoid_: Pending trigger, deferred effect, queue
 
+**Effect controller**:
+The player whose card's code is running now, with that card: the player an
+ability's effect, a replacement effect or a hook the engine runs belongs to.
+"By your opponent's effect" (a <Destroy>, a discard from the hand, a monster
+move) asks whether the effect controller is the opponent; a rule action has
+none (docs/adr/0008).
+_Avoid_: Active player, resolving player (that is the innermost ability resolution, not the code doing it), cause (a log entry's)
+
 **Check timing**:
 The point after the current effect finishes when rule actions resolve first,
 then abilities in standby resolve one at a time: the turn player picks one of
