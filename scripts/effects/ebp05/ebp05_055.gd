@@ -44,6 +44,6 @@ func on_enter(ctx: EffectContext) -> void:
 static func _targets(owner: PlayerState, opponent: PlayerState) -> Array[int]:
 	var out: Array[int] = []
 	for zi in range(mini(owner.monster_zone, 8)):
-		if opponent.zone_has_cards(zi):
+		if opponent.zone_has_battle_card(zi):
 			out.append(zi)
 	return out

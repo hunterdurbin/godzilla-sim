@@ -29,8 +29,9 @@ func get_threat_level_modifier(ctx: EffectContext) -> int:
 	# Zones 1, 5, 8 = indices 0, 4, 7
 	var check_zones: Array[int] = [0, 4, 7]
 	for zi in check_zones:
-		# Check for battle card in zone
-		if ctx.owner.zone_has_cards(zi):
+		# Check for battle card in zone: its top card — Q163: "Cards stacked
+		# underneath are not considered to be in the zone."
+		if ctx.owner.zone_has_battle_card(zi):
 			bonus += 5000
 		# Check if own monster is in this zone
 		if ctx.owner.monster_zone == zi + 1:

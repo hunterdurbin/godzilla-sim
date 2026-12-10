@@ -102,30 +102,25 @@ func _collect_enter_entries(player_id: int, card_data: Dictionary, from_effect: 
 
 
 
-func trigger_when_invading(player_id: int, from_zone: int, to_zone: int) -> void:
+func trigger_when_invading(player_id: int, from_zone: int, to_zone: int) -> Array[EffectContext]:
 	## The invading monster's <When invading> ability (12.3) enters standby —
 	## one step of an advance from an invasion (MonsterMover.advance).
-	check_timing.submit(_collect_when_invading_entries(player_id, from_zone, to_zone))
-
-
-
-
-func _collect_when_invading_entries(player_id: int, from_zone: int, to_zone: int) -> Array:
-	## The <When invading> entry; zone_had_battle_card captures the zone
-	## before Crush.
+	## Returns the entries' contexts: the step's crush runs after this report
+	## (Crush is an interrupt, ADR 0005), and MonsterMover stamps its outcome
+	## on them (crush_destroyed_battle_card) before they resolve — the advance
+	## comes first, Q137: "Q: Which resolves first: the 【When Invading】
+	## effect, or the monster card’s advancement from invading? A: Monster
+	## card effects that activate as a result of advancing will activate
+	## first."
 	var entries: Array = []
-	var player := game_state.players[player_id]
-	var monster := player.current_monster
-	var zone_idx := to_zone - 1
+	var contexts: Array[EffectContext] = []
+	var monster := game_state.players[player_id].current_monster
 	for found_match in gate.matches(monster, _live_event("on_when_invading").for_master(player_id)):
-		# Capture the zone before the crush resolves: whether the monster
-		# entered a zone whose top card is a battle card, the one card the
-		# crush destroys (11.3.3; Q163). EBP01-007 reads it.
-		if zone_idx >= 0 and zone_idx < 8:
-			found_match.ctx.metadata["zone_had_battle_card"] = player.zone_has_battle_card(zone_idx)
+		contexts.append(found_match.ctx)
 		entries.append(_entry(player_id, monster, found_match,
 				get_effect(monster).on_when_invading.bind(found_match.ctx, from_zone, to_zone)))
-	return entries
+	check_timing.submit(entries)
+	return contexts
 
 
 

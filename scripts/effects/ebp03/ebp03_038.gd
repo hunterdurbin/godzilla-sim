@@ -27,7 +27,7 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var adjacent := get_adjacent_zones(zone_idx)
 	var zones_to_destroy: Array[int] = []
 	for adj_zi in adjacent:
-		if ctx.owner.zone_has_cards(adj_zi):
+		if ctx.owner.zone_has_battle_card(adj_zi):
 			zones_to_destroy.append(adj_zi)
 
 	if not zones_to_destroy.is_empty():

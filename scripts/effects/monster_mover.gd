@@ -50,7 +50,9 @@ func advance(player_id: int, steps: int, from_invasion: bool) -> bool:
 	## Advance up to `steps` zones, one at a time. Per step: emit the events,
 	## submit <When invading> (only `from_invasion`) and the "monster
 	## advances" abilities to standby, then run Crush (its abilities enter
-	## standby too). A non-invasion advance stops at zone 8. An invasion
+	## standby too), and stamp the step's <When invading> contexts with
+	## `crush_destroyed_battle_card` (that crush <Destroy>ed the invader's own
+	## battle card). A non-invasion advance stops at zone 8. An invasion
 	## at zone 8 moves past it when the opponent's zone 8 holds no battle
 	## card — victory through invasion (5.13.1.1.2), returned as true — and
 	## otherwise stops.
@@ -77,10 +79,25 @@ func _advance_steps(player_id: int, steps: int, from_invasion: bool) -> bool:
 		var old_zone: int = player.monster_zone
 		player.set_monster_zone(old_zone + 1)
 		_emit_advanced(player_id, old_zone, player.monster_zone)
+		var invading: Array[EffectContext] = []
 		if from_invasion:
-			dispatcher.trigger_when_invading(player_id, old_zone, player.monster_zone)
+			invading = dispatcher.trigger_when_invading(player_id, old_zone, player.monster_zone)
 		dispatcher.trigger_monster_advance(player_id, old_zone, player.monster_zone)
-		check_timing.crush_now()
+		var crushed := check_timing.crush_now()
+		# "When this card <Destroy> your battle cards" (EBP01-007): this
+		# step's crush destroyed the invader's own battle card — not when a
+		# replacement saved it (10.2.1.3). Protection does not stop it, Q227:
+		# "Q: If your monster moves due to an opponent’s effect or counter
+		# into a zone with a card that “cannot be destroyed,” is it
+		# destroyed? A: Yes, they will be destroyed." The advance, crush
+		# included, comes before <When invading> resolves; Q137: "Q: Which
+		# resolves first: the 【When Invading】 effect, or the monster card’s
+		# advancement from invading? A: Monster card effects that activate
+		# as a result of advancing will activate first."
+		var outcome: DestructionEngine.Outcome = crushed.get(player_id)
+		var destroyed := outcome != null and not outcome.replaced
+		for ctx: EffectContext in invading:
+			ctx.metadata["crush_destroyed_battle_card"] = destroyed
 	return false
 
 

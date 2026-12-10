@@ -290,7 +290,7 @@ func destroy_chosen_zone(player_id: int, target: PlayerState, valid_zones: Array
 	## Returns the destroyed card data, or empty dict if nothing was destroyed.
 	var destroyable: Array[int] = []
 	for zi in valid_zones:
-		if zi < 0 or zi >= 8 or not target.zone_has_cards(zi):
+		if zi < 0 or zi >= 8 or not target.zone_has_battle_card(zi):
 			continue
 		var top_card := target.get_zone_top_card(zi)
 		if _can_destroy_card(target, top_card, check_timing.effect_controller_id):

@@ -300,37 +300,50 @@ func test_esd02_005_when_invading_reduces_opponent_rage() -> void:
 	assert_int(state.players[1].rage).is_equal(1)
 
 
-# --- EBP01-007: <When Invading> — reduce opp rage 2 when the invaded zone had
-#     an own battle card (crush). Uses the deferred collect path because the
-#     zone_had_battle_card metadata is captured at collection time. ---
+# --- EBP01-007: <When Invading> — reduce opp rage 2 when this invasion step's
+#     crush <Destroy>ed your battle card (the engine's crush outcome, not a
+#     look at the zone). Driven through a real invasion step (into zone 8)
+#     so the crush runs between the entry's collection and its resolution
+#     (Q137: "A: Monster card effects that activate as a result of advancing
+#     will activate first."). ---
 # (when_invading trigger, not a rage trigger — reclassify.)
 
-func test_ebp01_007_when_invading_reduces_rage_when_invaded_zone_had_battle_card(zone_card: String, expected_opp_rage: int,
+func test_ebp01_007_reduces_rage_only_when_its_crush_destroyed_a_battle_card(zone_card: String, expected_opp_rage: int,
 		test_parameters := [
 			["battle", 1],
 			["none", 3],
 			# Only a battle card is crushed (11.3.3): a lone strategy card on
 			# top is an illegal card (11.4.1), discarded, not <Destroy>ed.
 			["strategy", 3],
+			# EBP03-041's replacement (10.2.1.3) sends it to the deck bottom
+			# instead: crushed but not <Destroy>ed.
+			["EBP03-041", 3],
+			# Q227: "If your monster moves due to an opponent’s effect or
+			# counter into a zone with a card that “cannot be destroyed,” is
+			# it destroyed? A: Yes, they will be destroyed."
+			# EBP05-040's <Awakening 8> protection is active in zone 8.
+			["EBP05-040", 1],
 		]) -> void:
-	var p0_opts := {"monster_zone": 3}
+	# The monster steps from zone 7 into zone 8 (index 7).
+	var p0_opts := {"monster_zone": 7}
 	if zone_card == "battle":
-		p0_opts["zone_cards"] = {2: Cards.battle(2, 3000, "OWN-CRUSHED")}
+		p0_opts["zone_cards"] = {7: Cards.battle(2, 3000, "OWN-CRUSHED")}
 	elif zone_card == "strategy":
-		p0_opts["zone_cards"] = {2: Cards.strategy(1, "OWN-STRATEGY")}
-	# Mid-invasion state: the monster just entered zone 3; the crush is still
-	# pending (<When invading> sees zone_had_battle_card).
+		p0_opts["zone_cards"] = {7: Cards.strategy(1, "OWN-STRATEGY")}
+	elif zone_card != "none":
+		p0_opts["zone_cards"] = {7: Real.instance(zone_card)}
 	var s := _setup("EBP01-007", {"p0": p0_opts, "p1": {"rage": 3}, "allow_illegal": true})
 	var state: GameState = s["state"]
 	var handler: EffectHandler = s["effect_handler"]
 
-	handler.dispatcher.trigger_when_invading(0, 2, 3)
-	assert_bool(handler.check_timing.has_pending()).is_true()
+	handler.monster_mover.advance(0, 1, true)
 	await handler.check_timing.resolve()
 
 	assert_int(state.players[1].rage) \
 		.override_failure_message("EBP01-007: zone_card=%s" % zone_card) \
 		.is_equal(expected_opp_rage)
+	if zone_card == "EBP03-041":
+		assert_str(CardUtils.base_id(state.players[0].main_deck.back())).is_equal("EBP03-041")
 
 
 # --- EBP02-T01: <Enter> — reduce opponent's rage by 1 ---

@@ -26,7 +26,7 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 func on_enter(ctx: EffectContext) -> void:
 	var valid_zones: Array[int] = []
 	for i in range(5):
-		if ctx.opponent.zone_has_cards(i):
+		if ctx.opponent.zone_has_battle_card(i):
 			valid_zones.append(i)
 	if valid_zones.is_empty():
 		return

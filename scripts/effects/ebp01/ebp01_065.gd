@@ -18,7 +18,7 @@ func get_bot_tags() -> Array[String]:
 func on_enter(ctx: EffectContext) -> void:
 	var zones_to_destroy: Array[int] = []
 	for i in range(5): # zones 1-5 = indices 0-4
-		if ctx.opponent.zone_has_cards(i):
+		if ctx.opponent.zone_has_battle_card(i):
 			zones_to_destroy.append(i)
 
 	if not zones_to_destroy.is_empty():

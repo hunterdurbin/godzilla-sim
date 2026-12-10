@@ -323,7 +323,7 @@ func perform_rule_actions() -> void:
 	while changed:
 		changed = false
 		# Interrupt rule actions first (11.1.2.1): crush rule (11.3)
-		if _crush_both():
+		if not _crush_both().is_empty():
 			changed = true
 		# Non-interrupt rule actions
 		for pid in range(2):
@@ -331,7 +331,7 @@ func perform_rule_actions() -> void:
 				changed = true
 
 
-func crush_now(player_id: int = -1) -> void:
+func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome]:
 	## Perform the crush rule (11.3, an interrupt rule action, 11.1.2.1) now:
 	## destroy the battle card sharing a zone with the monster, for one
 	## player, or for both with the turn player first (11.1.2.1.1) when
@@ -351,8 +351,8 @@ func crush_now(player_id: int = -1) -> void:
 	## the same zone as any invading monster." The hook runs after the
 	## operation's report, not inside the PlayerState mutator, because the
 	## move's own abilities trigger on the move itself: the "monster
-	## advances" abilities of a card about to be crushed, and <When
-	## invading>'s zone_had_battle_card, must see the zone before the crush.
+	## advances" abilities of a card about to be crushed see the zone before
+	## the crush.
 	## scripts/tools/check_zone_write_crush.py holds every engine zone write
 	## to this hook. State restores (GameSerializer, StateCodec), hypothetical
 	## states (MaxCounterState, bot planning) and the F4 board editor write
@@ -361,25 +361,36 @@ func crush_now(player_id: int = -1) -> void:
 	##
 	## The crushed cards' leave-play, crush and <Revenge> abilities
 	## enter standby and wait for the next check timing.
+	## Returns each crushed player's destroy outcome, by player id — a
+	## player missing had nothing crushed; `replaced` marks a card a
+	## replacement effect saved (left the zone, not <Destroy>ed, 10.2.1.3).
+	## MonsterMover reads it for <When invading>'s crush_destroyed_battle_card.
 	## Emits battle_card_crushed (GameEvents).
 	if player_id < 0:
-		_crush_both()
-	else:
-		_check_crush_for_player(player_id)
+		return _crush_both()
+	var crushed: Dictionary[int, DestructionEngine.Outcome] = {}
+	var outcome := _check_crush_for_player(player_id)
+	if outcome:
+		crushed[player_id] = outcome
+	return crushed
 
 
-func _crush_both() -> bool:
+func _crush_both() -> Dictionary[int, DestructionEngine.Outcome]:
 	## Crush for the turn player, then the non-turn player (11.1.2.1.1).
-	## Returns true if a card left the field.
-	var crushed_turn := _check_crush_for_player(game_state.current_player_id)
-	var crushed_other := _check_crush_for_player(1 - game_state.current_player_id)
-	return crushed_turn or crushed_other
+	## Returns each crushed player's destroy outcome (empty: no card left
+	## the field).
+	var crushed: Dictionary[int, DestructionEngine.Outcome] = {}
+	for pid: int in [game_state.current_player_id, 1 - game_state.current_player_id]:
+		var outcome := _check_crush_for_player(pid)
+		if outcome:
+			crushed[pid] = outcome
+	return crushed
 
 
-func _check_crush_for_player(player_id: int) -> bool:
+func _check_crush_for_player(player_id: int) -> DestructionEngine.Outcome:
 	## Crush this player's battle card sharing a zone with their monster: the
-	## zone's top card, when it is a battle card (11.3.3). Returns true if a
-	## card left the field.
+	## zone's top card, when it is a battle card (11.3.3). Returns the
+	## destroy's outcome, or null when nothing was crushed.
 	var player := game_state.players[player_id]
 
 	# Monsters and battle cards occupy the SAME player's zones.
@@ -394,14 +405,13 @@ func _check_crush_for_player(player_id: int) -> bool:
 	# stack under it.
 	var monster_zone_idx: int = player.monster_zone - 1  # 0-indexed
 	if monster_zone_idx < 0 or monster_zone_idx >= 8:
-		return false
+		return null
 	if not player.zone_has_battle_card(monster_zone_idx):
-		return false
+		return null
 	# Crush is <Destroy> (11.3.3): the destroy module applies replacements
 	# and submits the abilities it triggers (leave-play, on_destroy, crush,
 	# <Revenge>, destroyed watchers).
-	destruction.destroy(player, monster_zone_idx, DestructionEngine.Cause.CRUSH)
-	return true
+	return destruction.destroy(player, monster_zone_idx, DestructionEngine.Cause.CRUSH)
 
 
 func _resolve_illegal_cards(player: PlayerState) -> bool:
