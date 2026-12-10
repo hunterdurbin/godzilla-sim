@@ -45,7 +45,7 @@ NODECK=scripts/effects/ebp01/ebp01_004.gd    # EBP01-004, in no committed deck
 
 # <label> <want KAIJU reach: full|fast>. `--tier auto` is always smoke; the
 # reason names the planner when the diff reaches it.
-tier_is() {
+planner_reach_is() {
 	local line
 	line="$(plan tier)"
 	[ "$(printf '%s' "$line" | cut -f2)" = smoke ] || fail "$1: tier not smoke: $line"
