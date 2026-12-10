@@ -41,10 +41,13 @@ code repo, a bare `#7` means code-repo PR #7, so write
 3. **Implement and review.** After implementing, run
    `mattpocock-skills:code-review` (standards + spec, against the ticket).
    Judgement rules live in `CODING_STANDARDS.md`; mechanical ones are checks
-   in `scripts/tools/`. When game, engine, bot or card code changed, start
-   the sim diff in the background before the review and review while it
-   runs (`tests/sim/README.md` § Overlap the sim with the code review); its
-   verdict is read per § Acceptance there.
+   in `scripts/tools/`. When game, engine, bot or card code changed, run the
+   sim diff after the design questions are settled and the review fixes are
+   in, not before the review: a run started earlier is wasted whenever the
+   review changes code. Iterate on the unit tests and `--tier fast` until
+   then; the one full run is `--tier auto --pairs auto`, in the background
+   (`tests/sim/README.md` § Auto tier and pairs). Its verdict is read per
+   § Acceptance there.
 4. **Stop on a `DESIGN QUESTION`.** When the ticket leaves a decision that is
    the user's (a rules interpretation, a behaviour change with trade-offs,
    scope), stop and report `DESIGN QUESTION:` with the options and your

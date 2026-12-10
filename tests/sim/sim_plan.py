@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""What a sim diff should run for the change at hand (run_sim_diff.sh
+`--tier auto` / `--pairs auto`; tests/sim/README.md § Auto tier and pairs).
+
+  tier   fast (HARD v HARD) or full (KAIJU v KAIJU + HARD v HARD): full only
+         when the change can move the KAIJU planner (FULL_RULES below).
+  pairs  the deck pairs the change needs, from the files it touches.
+
+Both read the change as run_sim_diff.sh does: head worktree vs base commit
+(tracked changes plus untracked files). Output is tab-separated lines for the
+shell to print and read:
+
+  tier\t<fast|full>\t<reason>
+  pair\t<deckA|deckB>\t<why>
+  note\t<text>          printed before the run (an uncovered card, ...)
+
+Usage: sim_plan.py tier  --repo <head worktree> --base <sha>
+       sim_plan.py pairs --repo <head worktree> --base <sha>
+"""
+import argparse
+import glob
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import card_coverage  # noqa: E402
+import decklists  # noqa: E402
+
+# A per-set card script: the glob card_coverage's changed-card list uses.
+CARD_SCRIPT = re.compile(r"^scripts/effects/[^/]+/[^/]+\.gd$")
+# Files the KAIJU planner reads that no other rule catches (the planner and
+# its helpers live under scripts/bot/). The planner scores boards through the
+# queries and the rules engine, so a change there can move a KAIJU plan the
+# HARD bot never makes.
+FULL_FILES = ("scripts/effects/effect_queries.gd", "scripts/core/rules_engine.gd")
+FULL_DIRS = ("scripts/bot/",)
+# Generated, so every new card or CardEffect virtual changes it: not a
+# shared-engine change by itself.
+GENERATED = ("scripts/effects/trigger_map.gd",)
+BOT_HINT = re.compile(r"bot_")  # bot_*, get_bot_*, _bot_*
+CONTROL = "tests/sim/pairs/control.txt"
+DECK_LINE = re.compile(r"^\s*(\d+)\s+(\S+)")
+COMMITTED_DIR = "tests/sim/decks"
+OPPONENT = "@tests/sim/decks/esd02_starter.deck"
+OPPONENT_ALT = "@tests/sim/decks/esd01_starter.deck"
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=False).stdout
+
+
+def changed_files(repo, base):
+    """Paths differing from base in the head tree (deleted ones left out),
+    and the set of them that are untracked."""
+    tracked = git(repo, "diff", "--name-only", "--diff-filter=d", base).split("\n")
+    untracked = git(repo, "ls-files", "--others", "--exclude-standard").split("\n")
+    files = sorted({f for f in tracked + untracked if f})
+    return files, {f for f in untracked if f}
+
+
+def is_card_script(path):
+    return bool(CARD_SCRIPT.match(path))
+
+
+def is_engine(path):
+    """A shared engine file: scripts/core/ or scripts/effects/ outside the
+    per-set card folders (generated files left out)."""
+    if path in GENERATED or not path.endswith(".gd"):
+        return False
+    return path.startswith("scripts/core/") or (path.startswith("scripts/effects/") and not is_card_script(path))
+
+
+def touches_bot_hint(repo, base, path, untracked):
+    """Does the change to a card script add or remove a `bot_*` line? Those
+    hooks are the planner's card hints (a KAIJU-only reader)."""
+    if path in untracked:
+        text = open(os.path.join(repo, path), encoding="utf-8", errors="replace").read()
+        return bool(BOT_HINT.search(text))
+    for line in git(repo, "diff", "-U0", base, "--", path).split("\n"):
+        if line[:1] in "+-" and line[:3] not in ("+++", "---") and BOT_HINT.search(line):
+            return True
+    return False
+
+
+def plan_tier(repo, base):
+    files, untracked = changed_files(repo, base)
+    reasons = []
+    for f in files:
+        if f.startswith(FULL_DIRS) or f in FULL_FILES:
+            reasons.append(f)
+        elif is_card_script(f) and touches_bot_hint(repo, base, f, untracked):
+            reasons.append(f + " (bot_* hint)")
+    if reasons:
+        shown = ", ".join(reasons[:4]) + (" +%d more" % (len(reasons) - 4) if len(reasons) > 4 else "")
+        return "full", "the planner reads %s" % shown
+    return "fast", "no change reaches the KAIJU planner (%d changed file%s)" % (len(files), "" if len(files) == 1 else "s")
+
+
+def deck_counts(path):
+    counts = {}
+    for line in open(path, encoding="utf-8", errors="replace"):
+        m = DECK_LINE.match(line)
+        if m:
+            counts[m.group(2)] = counts.get(m.group(2), 0) + int(m.group(1))
+    return counts
+
+
+def candidate_decks(repo):
+    """[(spec, committed, counts)]: the committed decks first (they run on
+    any machine), then the user's decklists that have no committed copy."""
+    decks, seen = [], []
+    for f in sorted(glob.glob(os.path.join(repo, COMMITTED_DIR, "*.deck"))):
+        decks.append(("@%s/%s" % (COMMITTED_DIR, os.path.basename(f)), True, deck_counts(f)))
+        seen.append(open(f, "rb").read())
+    for spec, path in decklists.list_decks():
+        if open(path, "rb").read() in seen:
+            continue
+        decks.append((spec, False, deck_counts(path)))
+    return decks
+
+
+def read_pairs_file(repo, rel):
+    out = []
+    for line in open(os.path.join(repo, rel), encoding="utf-8"):
+        line = line.split("#", 1)[0].strip()
+        if line:
+            out.append(line)
+    return out
+
+
+def plan_pairs(repo, base):
+    files, _ = changed_files(repo, base)
+    cards = [f for f in files if is_card_script(f)]
+    engine = [f for f in files if is_engine(f)]
+    bot = [f for f in files if f.startswith(FULL_DIRS)]
+    out = []
+
+    if cards:
+        ids_for = card_coverage.card_ids_by_script(repo)
+        decks = candidate_decks(repo)
+        chosen = []  # [(spec, counts)]
+        uncovered = []
+        for path in cards:
+            ids = ids_for.get(path, [])
+            if not ids:
+                out.append(("note", "%s names no card in scripts/cards/sets/ (no deck can play it)" % path))
+                continue
+            for cid in ids:
+                if any(counts.get(cid) for _, counts in chosen):
+                    continue
+                best = [d for d in decks if d[2].get(cid)]
+                if not best:
+                    uncovered.append(cid)
+                    continue
+                # Committed decks first, then the most copies, then the name.
+                spec, _, counts = sorted(best, key=lambda d: (not d[1], -d[2][cid], d[0]))[0]
+                chosen.append((spec, counts))
+                opp = OPPONENT_ALT if spec == OPPONENT else OPPONENT
+                out.append(("pair", "%s|%s" % (spec, opp), "plays %s" % cid))
+        if uncovered:
+            out.append(("note", "UNCOVERED: no deck plays %s; add a tests/sim/decks/cov_*.deck "
+                                "(tests/sim/README.md § Decks) before relying on this run: it will end STATUS 2"
+                        % " ".join(sorted(set(uncovered)))))
+
+    if engine:
+        sets = sorted(glob.glob(os.path.join(repo, "tests/sim/pairs/*.txt")))
+        rels = [CONTROL] + [os.path.relpath(s, repo) for s in sets if os.path.relpath(s, repo) != CONTROL]
+        for rel in rels:
+            for pair in read_pairs_file(repo, rel):
+                out.append(("pair", pair, os.path.basename(rel)))
+        out.append(("note", "shared engine change (%s): control plus every pairs/*.txt set" % ", ".join(engine[:3])
+                    + (" +%d more" % (len(engine) - 3) if len(engine) > 3 else "")))
+    elif bot:
+        for pair in read_pairs_file(repo, CONTROL):
+            out.append(("pair", pair, "control.txt"))
+        out.append(("note", "bot change: control pairs"))
+    return out
+
+
+def main(argv):
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("cmd", choices=("tier", "pairs"))
+    p.add_argument("--repo", required=True)
+    p.add_argument("--base", required=True)
+    args = p.parse_args(argv)
+    if args.cmd == "tier":
+        tier, why = plan_tier(args.repo, args.base)
+        print("tier\t%s\t%s" % (tier, why))
+        return 0
+    for kind, *rest in plan_pairs(args.repo, args.base):
+        print("\t".join([kind] + rest))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

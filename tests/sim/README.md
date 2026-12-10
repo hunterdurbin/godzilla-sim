@@ -30,7 +30,7 @@ byte-identical across runs — so any diff is a real behavior change.
 ./tests/sim/run_sim_diff.sh <godot> [base_ref=main] [games=50] [p1=HARD] [p2=HARD] \
     [deck1=@tests/sim/decks/esd01_starter.deck] [deck2=@tests/sim/decks/esd02_starter.deck] [seed=424242] \
     [--pair "deckA|deckB"]... [--pairs-file <file>]... [--bots "P1[:P2],..."] \
-    [--jobs N] [--no-cache]
+    [--tier fast|full|auto] [--pairs auto] [--jobs N] [--no-cache]
 ```
 
 Progress: each run writes `.godot/sim_progress/<pid>` (removed on exit);
@@ -89,8 +89,8 @@ KAIJU run to have the check mean anything), and every moved count a
 moved still gives 1 (a base whose `[SimEffects]` / `[SimPassives]` reads
 `unavailable` compares none of those per-card counts, for 0 and 3 alike); 4 = bad arguments (nothing ran).
 `tests/sim/test_sim_verdicts.sh` checks each verdict against a fake Godot
-(`fake_godot.sh`, shared with `test_base_cache.sh`); run both after
-changing the diff tooling.
+(`fake_godot.sh`, shared with `test_base_cache.sh` and `test_sim_plan.sh`);
+run all three after changing the diff tooling.
 Head runs from a snapshot taken at start (HEAD + tracked changes via
 `git stash create`, which leaves the stash stack alone, + untracked
 non-ignored files), and so does every helper the diff runs or sources
@@ -171,11 +171,52 @@ machine.
   (`tests/sim/test_base_cache.sh` checks this against a fake Godot).
 - `--no-cache` replays every base game and neither reads nor writes it.
 
-**Overlap the sim with the code review.** A ticket's sim diff runs in the
-background (`run_in_background`) while the code review runs, not after it:
-start the diff once the implementation is committed, review meanwhile, and
-read `STATUS` when it reports. A rerun after review fixes then replays only
-the head (the base is cached).
+**Auto tier and pairs (`--tier`, `--pairs auto`).** A KAIJU game takes about
+7 s and a HARD game under 1 s, so KAIJU is ~90% of a sim's time, and agents
+guessed pair files by hand. Two flags let the diff choose
+(`sim_plan.py`, from the snapshot's change against the base):
+
+- `--tier fast` = `--bots HARD`; `--tier full` = `--bots KAIJU,HARD`;
+  `--tier auto` = `full` only when the diff reaches the KAIJU planner, else
+  `fast`. The report opens with `Tier: auto -> <tier> (<why>)`. An explicit
+  `--bots` wins (the report says so); `--tier` replaces positional p1/p2.
+  Rules changes show under HARD too, so `fast` is a real check, not a skip.
+  `auto` picks `full` when any changed file is:
+  - under `scripts/bot/` (the planner is `scripts/bot/kaiju/`);
+  - `scripts/effects/effect_queries.gd` or `scripts/core/rules_engine.gd`
+    (the queries and rules the planner scores boards with);
+  - a per-card script (`scripts/effects/<set>/*.gd`) with an added or removed
+    `bot_*` line (a planner hint; `get_bot_*` too), or a new one with any.
+  Nothing else counts: a card-only, UI, docs or other `scripts/core/` change
+  is `fast`. Change the list in `sim_plan.py` (`FULL_DIRS`, `FULL_FILES`,
+  `touches_bot_hint`).
+- `--pairs auto` adds pairs on top of any explicit `--pair` / `--pairs-file`
+  (those run first; a repeated pair runs once). From the changed files:
+  - each changed card script (`scripts/effects/<set>/*.gd`): its card ids
+    (`card_coverage.py`) and one deck that plays them, against a starter
+    (`esd02_starter`, or `esd01_starter` when the deck is esd02's). The deck
+    is the committed one (`tests/sim/decks/`) with the most copies, else a
+    user decklist; a card an already chosen deck plays adds no pair;
+  - a shared engine file (`scripts/core/**`, `scripts/effects/*.gd` outside
+    the set dirs; `trigger_map.gd` is generated and does not count): every
+    pair of `pairs/control.txt` and then of every other `pairs/*.txt`;
+  - a `scripts/bot/` change: the `control.txt` pairs;
+  - a change that touches none of these leaves the default pair.
+  Each pair prints as `Pairs: + <deckA|deckB> (<why>)`. A changed card no
+  deck plays prints `Pairs: UNCOVERED: no deck plays <ids>; add a
+  tests/sim/decks/cov_*.deck` **before anything runs**: add the coverage deck
+  and rerun, instead of reading `STATUS: 2` at the end. The run still goes on.
+
+`./tests/sim/test_sim_plan.sh` checks both against edited scratch worktrees
+and the fake Godot.
+
+**Run the sim once, late.** Iterate on the unit tests and `--tier fast`
+(`--tier auto --pairs auto` costs the same). Run the ticket's sim once the
+design questions are settled and the code-review fixes are in, in the
+background (`run_in_background`): a run started before the review is wasted
+whenever the review changes code. Tier `full` runs once, after the review
+fixes, never while iterating. A rerun after a late fix replays only the
+head (the base is cached).
 
 **Decks.** A deck is a decklist name (the user's decklists dir) or
 `@<path>` to a `.deck` file — relative paths resolve against this repo, so
@@ -312,7 +353,9 @@ to be meaningful (see `docs/restructure/conventions.md` → RNG rule). The
 
 ## Acceptance
 
-When a ticket's sim diff counts as done:
+When a ticket's sim diff counts as done: the default run is
+`--tier auto --pairs auto` (§ Auto tier and pairs), plus any explicit pair
+the change needs (an engine-only change wants decks that exercise it, § Decks).
 
 - **No behaviour change intended** (a refactor, tooling): `STATUS: 0`.
 - **Intended behaviour change**: `STATUS: 1` is done when the ticket report

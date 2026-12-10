@@ -3,7 +3,8 @@
 #
 # Usage: ./tests/sim/run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed]
 #                                    [--pair "deckA|deckB"]... [--pairs-file <file>]...
-#                                    [--bots "P1[:P2],..."] [--jobs N] [--no-cache]
+#                                    [--bots "P1[:P2],..."] [--tier fast|full|auto]
+#                                    [--pairs auto] [--jobs N] [--no-cache]
 #   defaults: main 50 HARD HARD @tests/sim/decks/esd01_starter.deck
 #             @tests/sim/decks/esd02_starter.deck 424242 (committed copies of
 #             the "ESD01 Starter" / "ESD02 Starter" decklists; tests/sim/README.md)
@@ -21,6 +22,17 @@
 #   @tests/sim/decks/cov_*.deck; relative paths resolve against this repo).
 #   --pair (repeatable, anywhere in the args) runs several deck pairs against
 #   ONE imported base worktree; when given, deck1/deck2 are ignored.
+#   --tier fast|full|auto picks the bots when --bots is not given (it wins
+#   over p1/p2): fast = HARD, full = KAIJU,HARD; auto = full only when the
+#   diff reaches the KAIJU planner (scripts/bot/, effect_queries.gd,
+#   rules_engine.gd, a card script's bot_* lines), else fast. The report
+#   opens with a "Tier:" line naming the choice and why (sim_plan.py).
+#   --pairs auto adds the pairs the diff needs: per changed card script the
+#   deck that plays it (committed decks first) against a starter, control.txt
+#   and every pairs/*.txt set for a shared engine change (scripts/core/,
+#   scripts/effects/ outside the set dirs), control.txt for a bot change;
+#   cards no deck plays are listed up front ("Pairs:" lines). Explicit
+#   --pair / --pairs-file still run, ahead of the auto ones.
 #   --jobs N (env SIM_JOBS) runs up to N pairs at once within each matchup
 #   (default: cores / (2 * matchups), at least 1; --jobs 1 runs pairs one
 #   after another). Reports, STATUS and exit code do not depend on it; the
@@ -117,6 +129,8 @@ main() {
 	PAIRS=()
 	PAIR_FILES=()
 	BOTS_ARG=""
+	TIER_ARG=""
+	PAIRS_ARG=""
 	NO_CACHE=0
 	JOBS_ARG="${SIM_JOBS:-}"
 	while [ "$#" -gt 0 ]; do
@@ -129,6 +143,10 @@ main() {
 			--bots=*) BOTS_ARG="${1#--bots=}"; shift ;;
 			--jobs) JOBS_ARG="${2:?--jobs needs a number}"; shift 2 ;;
 			--jobs=*) JOBS_ARG="${1#--jobs=}"; shift ;;
+			--tier) TIER_ARG="${2:?--tier needs fast, full or auto}"; shift 2 ;;
+			--tier=*) TIER_ARG="${1#--tier=}"; shift ;;
+			--pairs) PAIRS_ARG="${2:?--pairs needs auto}"; shift 2 ;;
+			--pairs=*) PAIRS_ARG="${1#--pairs=}"; shift ;;
 			--no-cache) NO_CACHE=1; shift ;;
 			*) POS+=("$1"); shift ;;
 		esac
@@ -165,6 +183,28 @@ main() {
 	[ "${#POS[@]}" -le 8 ] || bad_args "too many positional args (${#POS[@]}): quote deck names; a pair is --pair \"A|B\""
 	[[ "$GAMES" =~ ^[0-9]+$ ]] || bad_args "games must be an integer, got '$GAMES'"
 	[[ "$SEED" =~ ^-?[0-9]+$ ]] || bad_args "seed must be an integer, got '$SEED'"
+	PAIRS_AUTO=0
+	case "$TIER_ARG" in
+		""|fast|full|auto) ;;
+		*) bad_args "--tier must be fast, full or auto, got '$TIER_ARG'" ;;
+	esac
+	case "$PAIRS_ARG" in
+		"") ;;
+		auto) PAIRS_AUTO=1 ;;
+		*) bad_args "--pairs must be auto (named sets: --pairs-file), got '$PAIRS_ARG'" ;;
+	esac
+	# An explicit --bots wins over --tier; auto starts as fast and is settled
+	# once the diff is known (below).
+	TIER_NOTE=""
+	if [ -n "$TIER_ARG" ] && [ -n "$BOTS_ARG" ]; then
+		TIER_NOTE="Tier: --bots $BOTS_ARG given; --tier $TIER_ARG ignored"
+		TIER_ARG=""
+	elif [ -n "$TIER_ARG" ]; then
+		case "$TIER_ARG" in
+			full) BOTS_ARG="KAIJU,HARD" ;;
+			*) BOTS_ARG="HARD" ;;
+		esac
+	fi
 	# Bot matchups as "P1:P2"; --bots replaces the positional p1/p2.
 	BOTS=()
 	if [ -n "$BOTS_ARG" ]; then
@@ -184,10 +224,14 @@ main() {
 	# Pair runs at once per matchup. Default: the cores divided by the Godot
 	# processes one pair run holds (base + head), over the matchups running
 	# side by side, so a run does not oversubscribe the machine.
-	if [ -z "$JOBS_ARG" ]; then
-		CORES="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
-		JOBS=$((CORES / (2 * ${#BOTS[@]})))
+	default_jobs() {
+		local cores
+		cores="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+		JOBS=$((cores / (2 * ${#BOTS[@]})))
 		[ "$JOBS" -ge 1 ] || JOBS=1
+	}
+	if [ -z "$JOBS_ARG" ]; then
+		default_jobs
 	else
 		[[ "$JOBS_ARG" =~ ^[1-9][0-9]*$ ]] || bad_args "--jobs (SIM_JOBS) must be a positive integer, got '$JOBS_ARG'"
 		JOBS="$JOBS_ARG"
@@ -212,7 +256,6 @@ main() {
 	for pair in "${PAIRS[@]+"${PAIRS[@]}"}"; do
 		[[ "$pair" == *"|"* ]] || bad_args "--pair needs \"deckA|deckB\", got '$pair'"
 	done
-	[ "${#PAIRS[@]}" -gt 0 ] || PAIRS=("$DECK1|$DECK2")
 
 	# Physical path (no symlinks, no `//`): logs carry it, and the base cache
 	# masks it by its exact spelling.
@@ -267,6 +310,42 @@ main() {
 	# different commit than the base games ran on.
 	BASE_SHA="$(git -C "$REPO" rev-parse --verify --quiet "$BASE_REF^{commit}")" \
 		|| fail_run "no commit for base_ref $BASE_REF"
+
+	# --tier auto / --pairs auto: read what the diff touches (sim_plan.py, from
+	# the snapshot). Output: "Tier:" / "Pairs:" lines at the head of the report.
+	PLAN_PY="$HEAD_WT/tests/sim/sim_plan.py"
+	if [ "$TIER_ARG" = "auto" ]; then
+		plan="$(python3 "$PLAN_PY" tier --repo "$HEAD_WT" --base "$BASE_SHA")" || fail_run "sim_plan.py tier failed"
+		tier="$(printf '%s' "$plan" | cut -f2)"
+		echo "Tier: auto -> $tier ($(printf '%s' "$plan" | cut -f3))"
+		if [ "$tier" = "full" ]; then
+			BOTS=("KAIJU:KAIJU" "HARD:HARD")
+		fi
+		P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
+		[ -n "$JOBS_ARG" ] || default_jobs
+	elif [ -n "$TIER_ARG" ]; then
+		echo "Tier: $TIER_ARG (--tier $TIER_ARG: bots ${BOTS_ARG//,/ + })"
+	elif [ -n "$TIER_NOTE" ]; then
+		echo "$TIER_NOTE"
+	fi
+	if [ "$PAIRS_AUTO" -eq 1 ]; then
+		plan="$(python3 "$PLAN_PY" pairs --repo "$HEAD_WT" --base "$BASE_SHA")" || fail_run "sim_plan.py pairs failed"
+		auto_n=0
+		while IFS=$'\t' read -r kind a b; do
+			case "$kind" in
+				pair)
+					dup=0
+					for existing in "${PAIRS[@]+"${PAIRS[@]}"}"; do [ "$existing" = "$a" ] && dup=1; done
+					[ "$dup" -eq 1 ] && continue
+					PAIRS+=("$a")
+					auto_n=$((auto_n + 1))
+					echo "Pairs: + $a ($b)" ;;
+				note) echo "Pairs: $a" ;;
+			esac
+		done <<< "$plan"
+		[ "$auto_n" -gt 0 ] || echo "Pairs: auto added none (no card script or engine file changed)"
+	fi
+	[ "${#PAIRS[@]}" -gt 0 ] || PAIRS=("$DECK1|$DECK2")
 
 	# @relative -> @/abs/path in the snapshot, so the base worktree (which may
 	# not have the deck file) reads the same deck.
