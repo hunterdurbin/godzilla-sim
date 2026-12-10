@@ -111,14 +111,22 @@ board is this document's job. Build order matters:
    destination.
 3. Build the monster stacks and monster decks, then zones, strategy zones,
    hands and discard piles; then reorder each deck to the listed order.
-4. Place strategy cards while the game's turn number is still *before* the
-   lesson's turn (the editor stamps `strategy_zone_turn_placed` with the
-   current turn; 7.2.3 discards only cards placed before the current turn).
+4. Before placing a strategy card, set **Strategy placed turn** to the turn
+   the lesson says it was played: the editor stamps
+   `strategy_zone_turn_placed` with it (**Now** = the game's current turn;
+   7.2.3 discards only cards placed before the current turn).
 5. Set rage last (`Rage` spinner) and leave both turn flags false.
-6. **Turn…** sets turn, turn player and phase and reloads; it always sets
-   sub-phase 0 (`BoardEditor.patch_snapshot`). Every preset here is built for
-   sub-phase 0.
-7. Save the snapshot (`GameSerializer`); it ships with the lesson (hunterdurbin/godzilla-sim-issue-tracker#152 row 24).
+6. **Save lesson…** with the lesson's turn, turn player, phase, sub-phase
+   and first player, and its `game_seed` (default 1). The snapshot's mode
+   is `lesson`: P2 is the scripted seat, no bot. It lands in
+   `user://saves/<version>/recent/` and ships with the lesson
+   (hunterdurbin/godzilla-sim-issue-tracker#152 row 24). **Turn…** takes
+   the same fields but reloads the match instead, for trying the board out.
+
+Lesson 05's board, built this way through the editor's dialogs:
+`.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`, saved as
+`tests/fixtures/boards/lesson_05_battle_card.json`. Controls and build
+order in full: `scenes/board/overlays/README.md` § Board editor.
 
 ### Legality checks applied to every board
 
@@ -205,10 +213,13 @@ them in review. Each was also raised under its lesson's Open questions.
    battle card would help (08).
 10. **Callout anchors** on enlarged cards (rank, threat level, counter power,
     trait, invasion icon, text) need positions on the card art (02).
-11. **F4 editor:** no first-player control (snapshots inherit the match's),
-    Turn… always sets sub-phase 0, strategy placement stamps the current
-    turn, and the snapshot's `mode` is SOLO/SOLO_BOT; the lesson runner must
-    keep the bot off (hunterdurbin/godzilla-sim-issue-tracker#152 row 4).
+11. **F4 editor:** had no first-player control (snapshots inherited the
+    match's), Turn… always set sub-phase 0, strategy placement stamped the
+    current turn, and the snapshot's `mode` was SOLO/SOLO_BOT; the lesson
+    runner must keep the bot off (hunterdurbin/godzilla-sim-issue-tracker#152 row 4).
+    Settled by hunterdurbin/godzilla-sim-issue-tracker#188: first player,
+    sub-phase and strategy turn controls, and Save lesson… (mode `lesson`,
+    fixed `game_seed`).
 12. **ESD03–05 lists** (11, 14, 15) come from the decklists seeded by
     hunterdurbin/godzilla-sim-issue-tracker#154 on `feat/tutorial`; the
     lessons need that branch's ready-made decks (hunterdurbin/godzilla-sim-issue-tracker#152 row 16) to load.

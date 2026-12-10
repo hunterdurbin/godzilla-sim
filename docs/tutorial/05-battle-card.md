@@ -18,10 +18,13 @@ their rank II monster becomes their invading monster.
 
 ## Preset board
 
+Saved snapshot: `tests/fixtures/boards/lesson_05_battle_card.json` (F4 Save
+lesson…; rebuilt by `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`).
+
 Your fourth turn. The opponent invaded 2 zones once and now stands in zone 6.
 You played a Super-X earlier.
 
-Turn **7** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dialog always sets sub-phase 0, which runs the beginning-of-main check timing, 7.3.1; no beginning-of-main ability is on this board) · first player P1 · flags: has_invaded_this_turn = false, has_played_monster_this_turn = false (both players)
+Turn **7** · turn player **P1** · phase **MAIN**, sub-phase 0 (sub-phase 0 runs the beginning-of-main check timing, 7.3.1; no beginning-of-main ability is on this board) · first player P1 · flags: has_invaded_this_turn = false, has_played_monster_this_turn = false (both players)
 
 **P1 (you, bottom board `Player1Board`)** (ESD02)
 
