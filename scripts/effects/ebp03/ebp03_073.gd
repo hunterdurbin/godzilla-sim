@@ -7,8 +7,19 @@ extends CardEffect
 #
 # Tested: Yes
 # Known issues: None
-# Edge cases: None
-# Rules: None
+# Edge cases: A card that "cannot be <Destroy>" in the zone the monster retreats
+#   into survives the <Destroy>, then the retreat crushes it. Q227 "Q: If your
+#   monster moves due to an opponent’s effect or counter into a zone with a card
+#   that “cannot be destroyed,” is it destroyed? A: Yes, they will be destroyed."
+# Rules: Written order (hunterdurbin/godzilla-sim-issue-tracker#151): the
+#   <Destroy> resolves first, then the retreat; the text gives no choice of
+#   order (JA: 「<破壊>し、…後退させる」).
+#   Q492 "Q: When destroying battle cards with this effect, are they destroyed
+#   one at a time in sequence? A: No, they are destroyed simultaneously."
+#   Q493 "Q: When making monster cards retreat with this effect, do they retreat
+#   one at a time in sequence? A: No. It retreats at most 1 zone. For example,
+#   even if Rank 5, 4, and 3 are revealed while the monster is in Zone 5, it
+#   retreats only once."
 # Interactions: None
 # Implementation notes: None
 
@@ -40,29 +51,8 @@ func on_enter(ctx: EffectContext) -> void:
 		ctx.opponent.monster_zone in matching_ranks and ctx.opponent.monster_zone > 1
 	)
 
-	# Apply destroy + retreat in player-chosen order. When both apply, prompt
-	# for the order; if only one applies, run it directly.
-	var destroy_first: bool = true
-	if not zones_to_destroy.is_empty() and can_retreat:
-		var zone_list: String = ", ".join(zones_to_destroy.map(func(z): return str(z + 1)))
-		var chosen: int = await ctx.effect_handler.select_choice(
-			ctx.owner.player_id,
-			[
-				tr("STR_EFF_DESTROY_THEN_RETREAT_FMT") % zone_list,
-				tr("STR_EFF_RETREAT_THEN_DESTROY_FMT") % zone_list,
-			],
-			tr("STR_EFF_CHOOSE_ORDER"))
-		destroy_first = chosen != 1
-
-	if destroy_first:
-		if not zones_to_destroy.is_empty():
-			await ctx.effect_handler.destroy_zones(ctx.opponent, zones_to_destroy)
-		if can_retreat and ctx.opponent.monster_zone > 1:
-			ctx.effect_handler.retreat_monster_to_zone(
-				ctx.opponent.player_id, ctx.opponent.monster_zone - 1)
-	else:
-		if can_retreat and ctx.opponent.monster_zone > 1:
-			ctx.effect_handler.retreat_monster_to_zone(
-				ctx.opponent.player_id, ctx.opponent.monster_zone - 1)
-		if not zones_to_destroy.is_empty():
-			await ctx.effect_handler.destroy_zones(ctx.opponent, zones_to_destroy)
+	if not zones_to_destroy.is_empty():
+		await ctx.effect_handler.destroy_zones(ctx.opponent, zones_to_destroy)
+	if can_retreat and ctx.opponent.monster_zone > 1:
+		ctx.effect_handler.retreat_monster_to_zone(
+			ctx.opponent.player_id, ctx.opponent.monster_zone - 1)
