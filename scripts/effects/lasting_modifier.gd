@@ -54,7 +54,7 @@ func apply(player_id: int, target: Dictionary, stat: Stat, amount: int, duration
 	## Apply `stat` `amount` to `target`, one of `player_id`'s cards, for
 	## `duration`. COUNTER_POWER needs a battle card on top of a zone,
 	## COUNTER_PREVENTION the invading monster card. The source is the
-	## ability resolving now (CheckTiming.active_card), else the target.
+	## card code running now (the effect controller's card, docs/adr/0008), else the target.
 	## Logs one line; never prompts, fires nothing. Returns false (nothing
 	## applied, nothing logged) for a target not where the stat needs it or
 	## an amount of 0.
@@ -75,8 +75,9 @@ func apply(player_id: int, target: Dictionary, stat: Stat, amount: int, duration
 				in_play = player.current_monster
 	if in_play.is_empty():
 		return false
-	var source := check_timing.active_card if not check_timing.active_card.is_empty() else target
-	var source_owner: int = check_timing.active_player_id if not check_timing.active_card.is_empty() else player_id
+	var controlled := not check_timing.effect_controller_card.is_empty()
+	var source := check_timing.effect_controller_card if controlled else target
+	var source_owner: int = check_timing.effect_controller_id if controlled else player_id
 	var entries: Array = in_play.get(KEY, []).filter(_is_this_turn)
 	entries.append({
 		"stat": stat,

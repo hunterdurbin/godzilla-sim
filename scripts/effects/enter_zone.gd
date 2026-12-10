@@ -395,9 +395,7 @@ func _log_entry(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 			h.log_message.emit(GameLog.played_battle(player_id, card.get("id", ""), zone_idx,
 					_enter_triggers(player_id, card, false)))
 	elif source != Source.EVOLUTION:
-		var active := check_timing.active_card
-		var source_id: String = active.get("id", "") if not active.is_empty() else ""
-		h.log_message.emit(GameLog.effect_played_card(player_id, source_id, card.get("id", ""), zone_idx))
+		h.log_message.emit(GameLog.effect_played_card(player_id, _controller_source_id(), card.get("id", ""), zone_idx))
 
 
 func _overload_logging_play_first(player: PlayerState, card: Dictionary, zone_idx: int, source: Source,

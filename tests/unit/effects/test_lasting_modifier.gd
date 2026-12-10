@@ -123,6 +123,21 @@ func test_a_counter_power_modifier_adds_to_the_card_and_names_its_source() -> vo
 		assert_str(str(entries[0]["source"])).is_equal("BUFF")
 
 
+func test_the_source_is_the_effect_controller_card_not_the_resolving_ability() -> void:
+	# p1's ability resolves, but the buff is p0's card code
+	# (hunterdurbin/godzilla-sim-issue-tracker#146).
+	var state := _buffer_state()
+	var handler := _handler(state)
+	var buffer: Dictionary = state.players[0].get_zone_top_card(2)
+	await handler.check_timing.run_effect(1, {"id": "P1-FX"}, func() -> void:
+		await States.as_card_code_of(handler, 0, func() -> void:
+			handler.lasting_modifier.apply(0, buffer, CP, 2000, END_OF_TURN)))
+	var entries: Array = handler.queries.get_zone_cp_breakdown(0)[2]
+	assert_int(entries.size()).is_equal(1)
+	if entries.size() == 1:
+		assert_str(str(entries[0]["source"])).is_equal("FX-0")
+
+
 func test_counter_prevention_stops_a_counter_at_or_below_the_threshold() -> void:
 	var monster := Cards.monster(2, 5000, [CardEnums.CardTrait.GODZILLA], "MON")
 	var state := States.make_state({"p0": {"current_monster": monster}})

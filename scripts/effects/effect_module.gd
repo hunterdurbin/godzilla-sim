@@ -149,3 +149,14 @@ func _unhighlight_active_effect() -> void:
 
 func _get_card_location_label(player_id: int, card_data: Dictionary) -> String:
 	return CheckTiming.card_location_label(game_state, player_id, card_data)
+
+
+func _controller_source_id() -> String:
+	## The card a line names as its effect's source: the effect controller's
+	## (CheckTiming.effect_controller_card, the card code doing it;
+	## docs/adr/0008), like the destroy and discard lines — an opponent's hook
+	## outside run_effect is named too, and nested card code names its own
+	## card, not the resolving ability's
+	## (hunterdurbin/godzilla-sim-issue-tracker#144). "" with no card code
+	## running.
+	return str(check_timing.effect_controller_card.get("id", ""))
