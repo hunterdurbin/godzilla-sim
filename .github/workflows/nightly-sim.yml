@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
+        include: # one leg per tests/sim/pairs/*.txt: a new pairs file needs a leg here
           - leg: control
             args: --pairs-file tests/sim/pairs/control.txt
           - leg: ebp05
