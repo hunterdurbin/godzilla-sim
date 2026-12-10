@@ -224,12 +224,15 @@ caused a destroy, a discard from the hand, a monster move or a Rage
 reduction is read there (and the destroy / discard log lines and EBP05-020's
 discard-return gate name it, hunterdurbin/godzilla-sim-issue-tracker#141; so
 do the deck, shuffle, hand and placed-under lines,
-hunterdurbin/godzilla-sim-issue-tracker#144), never from
+hunterdurbin/godzilla-sim-issue-tracker#144; so do the effect-play line, the
+lasting-modifier source and the on_opponent_draw source card,
+hunterdurbin/godzilla-sim-issue-tracker#146), never from
 `active_player_id` — that is -1 outside `run_effect` and the innermost
 ability resolution's player when nested
 (hunterdurbin/godzilla-sim-issue-tracker#49). A rule operation (Crush,
 Overload, the Gain Rage / invasion cost discard, the start-phase Rage reset)
-names no controller. **Operations report; the dispatcher submits.** An
+names no controller. `active_card` / `active_player_id` stay only for "which ability is
+resolving" (the prompt highlight and summary, the bot's own-prompt card). **Operations report; the dispatcher submits.** An
 operation (destroy, enter, move, invade, discard) calls
 `dispatcher.trigger_X(...)` for what happened; the dispatcher finds the
 watching abilities and submits them (`check_timing.submit(entries)`,
