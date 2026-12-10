@@ -899,27 +899,18 @@ func _on_prompt_previews_changed() -> void:
 
 # --- Element resolution ---
 
-## The physically-bottom playmat is `bot_*`; seat-independent so a future
-## board swap keeps the map truthful.
 func _board_for_side(side: String) -> Control:
-	var p1: Control = _board.player1_board
-	var p2: Control = _board.player2_board
-	if p1 == null or p2 == null:
-		return p1 if side == "bot" else p2
-	var p1_bottom: bool = p1.get_global_rect().position.y >= p2.get_global_rect().position.y
-	if side == "bot":
-		return p1 if p1_bottom else p2
-	return p2 if p1_bottom else p1
+	return _targets().board_for_side(side)
 
 
 func _side_for_pid(pid: int) -> String:
-	var board := _player_board(pid)
-	return "bot" if board == _board_for_side("bot") else "top"
+	return _targets().side_for_pid(pid)
 
 
-## id -> {kind, control, idx, pid}; {} for unknown ids. Playmat ids resolve
-## through the seat boards; UI ids through the board's button refs and the
-## module-owned dynamic lists (hand cards, tracker labels, choice buttons).
+## id -> {kind, control, idx, pid}; {} for unknown ids. The module-owned
+## dynamic lists (hand cards, tracker labels, choice buttons, stack rows,
+## hints) resolve here; the playmat, button and log ids through the board's
+## one name table (BoardTargets).
 func _resolve(id: String) -> Dictionary:
 	if id.begins_with("opp_hand_"):
 		var opp_card := _opp_hand_card(_id_index(id))
@@ -945,72 +936,11 @@ func _resolve(id: String) -> Dictionary:
 		var i := _id_index(id)
 		var card: Control = selection.prompt_preview_control(i) if selection else null
 		return {"kind": "hint", "control": card, "idx": i, "pid": -1} if card else {}
-	if id == "log_panel":
-		var panel: Control = _board.get_node_or_null("LogPanel")
-		return {"kind": "log", "control": panel, "idx": 0, "pid": -1} if panel else {}
-	if id.begins_with("ap_") or id.begins_with("sys_"):
-		var btn := _ui_button(id)
-		return {"kind": "button", "control": btn, "idx": 0, "pid": -1} if btn else {}
-	var sep := id.find("_")
-	if sep <= 0:
-		return {}
-	var side := id.substr(0, sep)
-	var rest := id.substr(sep + 1)
-	var board := _board_for_side(side)
-	if board == null:
-		return {}
-	var pid: int = board.player_id
-	if rest.begins_with("z"):
-		var idx := rest.substr(1).to_int() - 1
-		if idx < 0 or idx >= board.zone_slots.size():
-			return {}
-		return {"kind": "zone", "control": board.zone_slots[idx], "idx": idx, "pid": pid}
-	if rest.begins_with("strategy_"):
-		var idx := rest.substr(9).to_int()
-		if idx < 0 or idx >= board.strategy_slots.size():
-			return {}
-		return {"kind": "strategy", "control": board.strategy_slots[idx], "idx": idx, "pid": pid}
-	match rest:
-		"rage":
-			return {"kind": "rage", "control": board.rage_display, "idx": 0, "pid": pid}
-		"deck":
-			return {"kind": "deck", "control": board.deck_display(), "idx": 0, "pid": pid}
-		"monster_deck":
-			return {"kind": "monster_deck", "control": board.monster_info_display, "idx": 0, "pid": pid}
-		"discard":
-			return {"kind": "discard", "control": board.discard_display, "idx": 0, "pid": pid}
-	return {}
+	return _targets().resolve_id(id)
 
 
-func _ui_button(id: String) -> Control:
-	match id:
-		"ap_cancel": return _board.btn_cancel
-		"ap_confirm": return _board.btn_confirm
-		"ap_play_battle": return _board.btn_play_battle
-		"ap_play_strategy": return _board.btn_play_strategy
-		"ap_gain_rage": return _board.btn_gain_rage
-		"ap_play_monster": return _board.btn_play_monster
-		"ap_invade": return _board.btn_invade
-		"ap_end_main": return _board.btn_end_main
-		"ap_hand_toggle": return _board.hand_toggle_button
-		"ap_sort_hand": return _board.sort_hand_button
-		"ap_opp_hand_toggle": return _board.opponent_hand_toggle_button
-		"ap_opp_sort_hand": return _board.opponent_sort_hand_button
-		"ap_fab_main": return _mobile().fab_main_button() if _board._is_mobile_layout else null
-		"sys_bug_report": return _board.btn_bug_report
-		"sys_concede": return _board.btn_concede
-		"sys_main_menu": return _board.btn_main_menu
-		"sys_sound": return _board.btn_sound_toggle
-		"sys_music": return _board.btn_music_toggle
-		"sys_export_log": return _board.btn_export_log
-		"sys_save": return _board._sys_menu._save_game_button
-		# Runtime-built mobile chrome (MobileLayout owns the buttons).
-		"sys_menu": return _mobile().menu_button() if _board._is_mobile_layout else null
-		"sys_cp": return _mobile().cp_toggle_button() if _board._is_mobile_layout else null
-		"sys_log": return _mobile().log_toggle_button() if _board._is_mobile_layout else null
-		"sys_turns": return _mobile().tracker_toggle_button() if _board._is_mobile_layout else null
-		"sys_view": return _mobile().view_toggle_button() if _board._is_mobile_layout else null
-	return null
+func _targets() -> BoardTargets:
+	return _board.get_node("BoardTargets") as BoardTargets
 
 
 func _resolve_control(id: String) -> Control:
@@ -1522,10 +1452,6 @@ func _opp_hand_card(index: int) -> Control:
 	if hand == null or index < 0 or index >= hand.managed_cards.size():
 		return null
 	return hand.managed_cards[index]
-
-
-func _player_board(pid: int) -> Control:
-	return _board.player1_board if pid == 0 else _board.player2_board
 
 
 func _mobile() -> Node:

@@ -42,6 +42,7 @@
 [ext_resource type="Script" uid="uid://cj13yxiiuclr8" path="res://scenes/board/modules/system_menu_controller.gd" id="m_systemmenucontroller"]
 [ext_resource type="PackedScene" path="res://scenes/board/hud/GameLogView.tscn" id="glv_scene"]
 [ext_resource type="Script" path="res://scenes/board/modules/log_outline.gd" id="m_logoutline"]
+[ext_resource type="Script" path="res://scenes/board/modules/board_targets.gd" id="m_boardtargets"]
 [ext_resource type="PackedScene" path="res://scenes/board/hud/LogOutlineOverlay.tscn" id="loo_scene"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_prompt"]
@@ -105,6 +106,9 @@ script = ExtResource("24_es")
 
 [node name="SystemMenuController" type="Node" parent="." unique_id=1379880290]
 script = ExtResource("m_systemmenucontroller")
+
+[node name="BoardTargets" type="Node" parent="." unique_id=1185185185]
+script = ExtResource("m_boardtargets")
 
 [node name="GamepadBoardNav" type="Node" parent="." unique_id=421617144]
 script = ExtResource("m_gamepadboardnav")
