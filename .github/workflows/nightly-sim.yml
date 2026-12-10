@@ -6,7 +6,8 @@ name: Nightly Sim
 # HARD v HARD, seed-matched against the commit the last green nightly ran on.
 #
 # Base ref: the tag `sim-nightly`, moved to the tested commit when every leg
-# ends STATUS 0 or 3 (and nothing else touches it). No tag yet = first run:
+# ends STATUS 0 or 3, or to an accepted commit (below); nothing else moves
+# it. No tag yet = first run:
 # the tag is recorded at today's commit and nothing runs. A red night leaves
 # the tag, so the next night re-covers the same range plus the new commits.
 #
@@ -15,6 +16,18 @@ name: Nightly Sim
 # Opening an issue in hunterdurbin/godzilla-sim-issue-tracker would need a
 # token for that repo: GITHUB_TOKEN is scoped to this one, and no PAT is
 # configured. So the failed run is the signal; triage the report by hand.
+#
+# Accepting a traced red night: an intended behaviour change keeps every
+# night red until the tag moves past it. Once each red leg is traced
+# (tests/sim/README.md § Nightly sweep), dispatch with the input `accept` =
+# the head sha that red run tested:
+#   gh workflow run nightly-sim.yml -f accept=<sha>
+# Nothing is swept. The plan job checks that the sha is a commit on the
+# default branch (an ancestor of, or equal to, its head) that strictly
+# descends from the current sim-nightly (or that no tag exists; the tag's
+# own commit is refused as a no-op), else it
+# fails and leaves the tag; the advance job moves the tag and writes
+# old -> new in the job summary.
 
 on:
   schedule:
@@ -24,6 +37,9 @@ on:
       games:
         description: Games per pair (the nightly default is 20)
         default: "20"
+      accept:
+        description: Accept a traced red night - move sim-nightly to this main commit (sha) and sweep nothing
+        default: ""
 
 concurrency:
   group: nightly-sim
@@ -44,35 +60,55 @@ jobs:
       run: ${{ steps.base.outputs.run }}
       base: ${{ steps.base.outputs.base }}
       head: ${{ steps.base.outputs.head }}
+      tag: ${{ steps.base.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
 
+      # run = yes (sweep base..head), no (nothing new), bootstrap (record the
+      # tag at head, sweep nothing) or accept (move the tag to the input sha,
+      # sweep nothing). tag = sim-nightly before this run ('' = none).
       - name: Resolve base (tag sim-nightly) and head
         id: base
+        env:
+          ACCEPT: ${{ github.event.inputs.accept }}
         run: |
-          head="$(git rev-parse HEAD)"
-          echo "head=$head" >> "$GITHUB_OUTPUT"
+          main="$(git rev-parse HEAD)"
           git fetch --force --tags origin
-          if ! base="$(git rev-parse --verify --quiet 'refs/tags/sim-nightly^{commit}')"; then
-            echo "No sim-nightly tag yet: the first run records $head and runs nothing."
-            echo "run=bootstrap" >> "$GITHUB_OUTPUT"
-            echo "base=$head" >> "$GITHUB_OUTPUT"
-          elif ! git merge-base --is-ancestor "$base" "$head"; then
-            echo "sim-nightly ($base) is not an ancestor of $head (force-push?): re-recording it, nothing runs."
-            echo "run=bootstrap" >> "$GITHUB_OUTPUT"
-            echo "base=$head" >> "$GITHUB_OUTPUT"
-          elif [ "$base" = "$head" ]; then
-            echo "main is still at the last green nightly ($head): nothing to compare."
-            echo "run=no" >> "$GITHUB_OUTPUT"
-            echo "base=$base" >> "$GITHUB_OUTPUT"
+          tag="$(git rev-parse --verify --quiet 'refs/tags/sim-nightly^{commit}' || true)"
+          if [ -n "$ACCEPT" ]; then
+            fail() { echo "::error::accept=$ACCEPT: $*; sim-nightly is left at ${tag:-(no tag)}"; exit 1; }
+            case "$ACCEPT" in *[!0-9a-fA-F]*) fail "not a commit sha" ;; esac
+            [ "${#ACCEPT}" -ge 7 ] || fail "too short for a commit sha (7+ hex digits)"
+            sha="$(git rev-parse --verify --quiet "$ACCEPT^{commit}")" || fail "no such commit (or an ambiguous short sha)"
+            git merge-base --is-ancestor "$sha" "$main" || fail "$sha is not on the default branch (head $main)"
+            if [ -n "$tag" ]; then
+              [ "$sha" != "$tag" ] || fail "sim-nightly is already at $sha"
+              git merge-base --is-ancestor "$tag" "$sha" || fail "$sha does not descend from sim-nightly ($tag)"
+            fi
+            echo "Accepting $sha: sim-nightly ${tag:-(no tag)} -> $sha, nothing runs."
+            run=accept base="$sha" head="$sha"
+          elif [ -z "$tag" ]; then
+            echo "No sim-nightly tag yet: the first run records $main and runs nothing."
+            run=bootstrap base="$main" head="$main"
+          elif ! git merge-base --is-ancestor "$tag" "$main"; then
+            echo "sim-nightly ($tag) is not an ancestor of $main (force-push?): re-recording it, nothing runs."
+            run=bootstrap base="$main" head="$main"
+          elif [ "$tag" = "$main" ]; then
+            echo "main is still at the last green nightly ($main): nothing to compare."
+            run=no base="$tag" head="$main"
           else
-            echo "Comparing $base (sim-nightly) -> $head"
-            echo "run=yes" >> "$GITHUB_OUTPUT"
-            echo "base=$base" >> "$GITHUB_OUTPUT"
+            echo "Comparing $tag (sim-nightly) -> $main"
+            run=yes base="$tag" head="$main"
           fi
+          {
+            echo "run=$run"
+            echo "base=$base"
+            echo "head=$head"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
 
   sweep:
     name: Sweep (${{ matrix.leg }})
@@ -154,12 +190,13 @@ jobs:
           path: sim-report.txt
           if-no-files-found: ignore
 
-  # Moves the base for tomorrow, only when every leg was green (or nothing
-  # ran: the first run, or a still-unmoved main).
+  # Moves the base for tomorrow, only when every leg was green, or nothing
+  # was swept on purpose: the first run (bootstrap) or an accepted red night
+  # (accept). The one step that moves the tag.
   advance:
     name: Move sim-nightly
     needs: [plan, sweep]
-    if: always() && needs.plan.result == 'success' && needs.plan.outputs.run != 'no' && (needs.plan.outputs.run == 'bootstrap' || needs.sweep.result == 'success')
+    if: always() && needs.plan.result == 'success' && (needs.plan.outputs.run == 'bootstrap' || needs.plan.outputs.run == 'accept' || (needs.plan.outputs.run == 'yes' && needs.sweep.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -169,7 +206,15 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.head }}
 
-      - name: Tag the tested commit
+      - name: Tag the tested (or accepted) commit
+        env:
+          RUN: ${{ needs.plan.outputs.run }}
+          OLD: ${{ needs.plan.outputs.tag }}
+          NEW: ${{ needs.plan.outputs.head }}
         run: |
-          git tag -f sim-nightly '${{ needs.plan.outputs.head }}'
+          git tag -f sim-nightly "$NEW"
           git push --force origin refs/tags/sim-nightly
+          {
+            echo "### sim-nightly moved ($RUN)"
+            echo "\`${OLD:-(no tag)}\` -> \`$NEW\`"
+          } >> "$GITHUB_STEP_SUMMARY"
