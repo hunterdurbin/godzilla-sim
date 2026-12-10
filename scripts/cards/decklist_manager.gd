@@ -9,10 +9,6 @@ extends Node
 
 const DECKLIST_DIR := "user://decklists/"
 const DECK_EXTENSION := ".deck"
-## The decklists _ready seeds into an empty decklists dir (a fresh machine).
-const STARTER_GODZILLA_MINUS_ONE := "Starter Deck - Godzilla Minus One"
-const STARTER_HEISEI_GODZILLA := "Starter Deck - Heisei Series Godzilla"
-const DEFAULT_DECKLIST_NAMES: Array[String] = [STARTER_GODZILLA_MINUS_ONE, STARTER_HEISEI_GODZILLA]
 
 ## Per-player deck selections. Index 0 = player 0, index 1 = player 1.
 ## Each entry is either null or {"deck_name": String, "monster_deck": Array, "main_entries": Array}
@@ -766,8 +762,8 @@ func _create_default_decklist() -> void:
 4 ESD02-015"""
 
 	var defaults := {
-		STARTER_GODZILLA_MINUS_ONE: godzilla_minus_one,
-		STARTER_HEISEI_GODZILLA: heisei_godzilla,
+		"Starter Deck - Godzilla Minus One": godzilla_minus_one,
+		"Starter Deck - Heisei Series Godzilla": heisei_godzilla,
 	}
 	for deck_name: String in defaults:
 		var path: String = DECKLIST_DIR + sanitize_filename(deck_name) + DECK_EXTENSION
