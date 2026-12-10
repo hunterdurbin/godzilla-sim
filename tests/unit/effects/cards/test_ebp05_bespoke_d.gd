@@ -437,6 +437,33 @@ func test_ebp05_046_opponent_battle_card_draw_gains_rage_per_card() -> void:
 	assert_int(state.players[0].rage).is_equal(2)
 
 
+func test_ebp05_046_judges_the_controller_card_not_the_resolving_ability() -> void:
+	# p1's strategy ability resolves, but the draw is p1's battle card code
+	# nested in it: the source_card_type gate judges the battle card
+	# (hunterdurbin/godzilla-sim-issue-tracker#146).
+	var state := States.make_state({"p0": {"zone_cards": {7: Real.instance("EBP05-046")}},
+		"p1": {"main_deck": _deck(4)}})
+	var handler := _handler(state)
+
+	await _as_effect_of(handler, 1, Cards.strategy(1, "OPP-STR"), func() -> void:
+		await States.as_card_code_of(handler, 1, func() -> void: handler.draw_cards(1, 1),
+				Cards.battle(1, 1000, "OPP-DRAWER")))
+
+	assert_int(state.players[0].rage).is_equal(1)
+
+
+func test_ebp05_046_judges_an_opponents_hook_outside_run_effect() -> void:
+	var state := States.make_state({"p0": {"zone_cards": {7: Real.instance("EBP05-046")}},
+		"p1": {"main_deck": _deck(4)}})
+	var handler := _handler(state)
+
+	await States.as_card_code_of(handler, 1, func() -> void: handler.draw_cards(1, 1),
+			Cards.battle(1, 1000, "OPP-DRAWER"))
+	await handler.check_timing.resolve()
+
+	assert_int(state.players[0].rage).is_equal(1)
+
+
 func test_ebp05_046_strategy_card_draw_does_not_trigger() -> void:
 	var state := States.make_state({"p0": {"zone_cards": {7: Real.instance("EBP05-046")}},
 		"p1": {"main_deck": _deck(4)}})
