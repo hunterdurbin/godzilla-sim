@@ -36,6 +36,7 @@ tests/
 ├── sim/                 # bot self-play simulation — see sim/README.md
 └── ui/                  # headful/headless board scenes: ChoicePanelGeometryTest, the pad-nav
                          # tests, BoardTargetsTest (every lesson spotlight name resolves)
+                         # LessonHoldTeardownTest (lesson torn down mid-hold: --verbose leak check)
 ```
 
 ## Fixture policy

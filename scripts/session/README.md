@@ -67,7 +67,10 @@ screen plays: the bot's (SOLO_BOT) or a lesson's **scripted seat**
 never open that seat's prompts (its reveals auto-acknowledge), and the
 board disables the action panel and skips confirmations on its turn —
 whatever drives the seat (BotPlayer, the lesson runner's PlayerInput)
-answers. A LESSON board also hides the scripted seat's hand and hidden log
+answers. For a LESSON config `start_host_session` installs a
+`LessonPlayerInput` (`scripts/tutorial/README.md`): it answers the scripted
+seat from the lesson script and never asks for phase-step confirmations.
+A LESSON board also hides the scripted seat's hand and hidden log
 cards, records no replay and swaps the system menu
 (`SystemMenuController.setup_lesson_menu`: Restart and Exit lesson emit
 `GameBoard.lesson_restart_requested` / `lesson_exit_requested`)
