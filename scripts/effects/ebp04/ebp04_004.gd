@@ -15,7 +15,6 @@ func get_bot_tags() -> Array[String]:
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if not ctx.owner.has_strategy_in_play_matching(
-			func(c: Dictionary) -> bool: return c.get("rank", 99) == 1):
+	if not ctx.owner.has_strategy_in_play_matching(CardUtils.rank_is.bind(1)):
 		return
 	ctx.effect_handler.gain_rage(ctx.owner.player_id, 2, ctx.card_data.get("id", ""))

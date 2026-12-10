@@ -24,14 +24,6 @@ func get_engagement_restriction(ctx: EffectContext) -> int:
 	# Opponent's turn only
 	if ctx.is_own_turn():
 		return -1
-	if _rank1_strategy_discard_count(ctx) < 3:
+	if CardUtils.count(ctx.owner.discard_pile, CardUtils.is_strategy_of_rank.bind(1)) < 3:
 		return -1
 	return 5
-
-
-func _rank1_strategy_discard_count(ctx: EffectContext) -> int:
-	var count: int = 0
-	for card in ctx.owner.discard_pile:
-		if CardUtils.is_strategy(card) and card.get("rank", 99) == 1:
-			count += 1
-	return count

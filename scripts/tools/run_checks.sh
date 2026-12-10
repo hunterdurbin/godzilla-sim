@@ -64,6 +64,7 @@ CHECKS=(
 	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|check_card_condition_keyword_gate.py'
 	'^scripts/(effects/.*|cards/sets/card_set_.*)\.gd$|^translations/cards\.csv$|check_card_mandatory_prompts.py'
 	'^scripts/effects/.*\.gd$|check_card_turn_phase_reads.py'
+	'^scripts/effects/.*\.gd$|check_card_base_source.py'
 	'^scripts/effects/trigger_(gate|event|filters)\.gd$|check_trigger_gate_reads.py'
 	'^scripts/.*\.gd$|check_ability_declarations.py'
 	'^scripts/(core|effects)/.*\.gd$|check_docstring_signals.py'

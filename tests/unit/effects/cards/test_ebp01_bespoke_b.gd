@@ -995,5 +995,5 @@ func test_ebp01_080_protects_rank_5_cards_in_zones_1_5_from_opponent_effects() -
 		await handler.destroy_zones(state.players[0], [2]))
 	assert_bool(state.players[0].zone_has_cards(2)).is_false()
 
-	# Not a <Base> strategy (explicit override).
+	# Not a <Base> strategy (template has no is_base flag).
 	assert_bool(handler.queries.is_base_strategy(strat)).is_false()

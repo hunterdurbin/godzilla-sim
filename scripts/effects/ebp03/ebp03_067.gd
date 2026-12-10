@@ -54,14 +54,8 @@ func on_discard_from_hand(ctx: EffectContext) -> void:
 
 func get_variable_counter_power(ctx: EffectContext) -> int:
 	# CP = 3000 * number of different colors among OTHER battle cards in zones
-	var colors: Array[int] = []
-	var my_zone: int = find_zone_of_card(ctx)
-	for i in range(8):
-		if i == my_zone:
-			continue
-		var zone_card := ctx.owner.get_zone_top_card(i)
-		if not zone_card.is_empty() and CardUtils.is_battle(zone_card):
-			for c: int in zone_card.get("colors", []):
-				if c not in colors:
-					colors.append(c)
-	return 3000 * colors.size()
+	# (zone cards carry per-copy instance ids, so the id excludes only this one).
+	var own_id: String = ctx.card_data.get("id", "")
+	var others := ctx.owner.get_battle_cards_matching(
+			func(c: Dictionary) -> bool: return c.get("id", "") != own_id)
+	return 3000 * CardUtils.count_distinct_colors(others)

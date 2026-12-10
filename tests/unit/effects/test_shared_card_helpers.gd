@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const RealCards := preload("res://tests/fixtures/real_cards.gd")
 
 
 ## A monster that changes the opponent's battle cards' field rank by `delta`.
@@ -39,6 +40,59 @@ func test_is_base_reads_the_template_flag() -> void:
 	flag_off["is_base"] = false
 	assert_bool(CardUtils.is_base(flag_off)).is_false()
 	assert_bool(CardUtils.is_base({})).is_false()
+
+
+# --- CardEffect.is_base_strategy: one source of truth for <Base> ---
+
+
+func test_base_strategy_default_reads_the_template_flag() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#103: the CardEffect default is
+	# the card's `is_base` flag, so a script needs no override.
+	var effect := CardEffect.new()
+	assert_bool(effect.is_base_strategy(_base())).is_true()
+	assert_bool(effect.is_base_strategy(Cards.strategy(2))).is_false()
+
+
+func test_every_strategy_card_reports_base_from_its_template_flag() -> void:
+	# The engine query (7.2.3 / 12.9.2) agrees with the template flag the card
+	# scripts and the bot read, for every real strategy card.
+	var handler: EffectHandler = States.make_session(States.make_state({}))["effect_handler"]
+	var bases: Array[String] = []
+	for id in RealCards.ids_with_effects():
+		var card := RealCards.instance(id)
+		if not CardUtils.is_strategy(card):
+			continue
+		var flagged: bool = card.get("is_base", false)
+		assert_bool(handler.queries.is_base_strategy(card)) \
+			.override_failure_message("%s: is_base_strategy != template is_base (%s)" % [id, flagged]) \
+			.is_equal(flagged)
+		if flagged:
+			bases.append(id)
+	assert_array(bases).contains_exactly_in_any_order(["EBP03-070", "EBP03-075",
+		"EBP03-076", "EBP03-080", "EBP04-076", "EBP04-082", "EBP04-086"])
+
+
+# --- CardUtils.rank_is (printed rank) ---
+
+
+func test_rank_is_matches_the_printed_rank_only() -> void:
+	assert_bool(CardUtils.rank_is(Cards.strategy(1), 1)).is_true()
+	assert_bool(CardUtils.rank_is(Cards.strategy(2), 1)).is_false()
+	assert_bool(CardUtils.rank_is(Cards.battle(1, 5000), 1)).is_true()
+	assert_bool(CardUtils.rank_is({}, 1)).is_false()
+	var player := PlayerState.new(0)
+	player.strategy_zones[0] = Cards.strategy(3, "PLAIN")
+	assert_bool(player.has_strategy_in_play_matching(CardUtils.rank_is.bind(1))).is_false()
+	player.strategy_zones[1] = Cards.strategy(1, "R1")
+	assert_bool(player.has_strategy_in_play_matching(CardUtils.rank_is.bind(1))).is_true()
+
+
+func test_is_strategy_of_rank_needs_both_type_and_rank() -> void:
+	assert_bool(CardUtils.is_strategy_of_rank(Cards.strategy(1), 1)).is_true()
+	assert_bool(CardUtils.is_strategy_of_rank(Cards.strategy(2), 1)).is_false()
+	assert_bool(CardUtils.is_strategy_of_rank(Cards.battle(1, 5000), 1)).is_false()
+	var pile := [Cards.strategy(1, "A"), Cards.battle(1, 5000), Cards.strategy(1, "B"), Cards.strategy(3, "C")]
+	assert_int(CardUtils.count(pile, CardUtils.is_strategy_of_rank.bind(1))).is_equal(2)
 
 
 # --- CardUtils.is_minus_zero ---

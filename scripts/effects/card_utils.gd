@@ -85,6 +85,18 @@ static func rank_at_most(card: Dictionary, rank: int) -> bool:
 	return card.get("rank", 0) <= rank
 
 
+static func rank_is(card: Dictionary, rank: int) -> bool:
+	## "rank N" (printed rank). Bind it for a strategy-zone scan:
+	## PlayerState.has_strategy_in_play_matching(CardUtils.rank_is.bind(1)).
+	return card.get("rank", -1) == rank
+
+
+static func is_strategy_of_rank(card: Dictionary, rank: int) -> bool:
+	## "rank N strategy card" (printed rank). Bind it for a pile count:
+	## CardUtils.count(pile, CardUtils.is_strategy_of_rank.bind(1)).
+	return is_strategy(card) and rank_is(card, rank)
+
+
 # --- Aggregations over card arrays ---
 
 static func count(cards: Array, filter: Callable) -> int:

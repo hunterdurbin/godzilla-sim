@@ -18,11 +18,7 @@ func get_bot_tags() -> Array[String]:
 
 
 func get_counter_power_modifier(ctx: EffectContext) -> int:
-	var zone_idx := find_zone_of_card(ctx)
-	if zone_idx < 0:
-		return 0
-	var opp_columns := get_opponent_column_zones(zone_idx)
-	if (ctx.opponent.monster_zone - 1) in opp_columns:
+	if is_in_opponent_monster_column(ctx):
 		return 5000
 	return 0
 

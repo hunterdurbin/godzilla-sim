@@ -304,7 +304,7 @@ func play_strategy(player_id: int, card: Dictionary, source: Source, by_effect: 
 	player.place_strategy(idx, card, game_state.turn_number)
 	if events != null:
 		events.strategy_card_played.emit(player_id, card, idx)
-	h.log_message.emit(GameLog.played_strategy(player_id, card.get("id", ""), card.get("is_base", false),
+	h.log_message.emit(GameLog.played_strategy(player_id, card.get("id", ""), CardUtils.is_base(card),
 			by_effect))
 	dispatcher.trigger_enter(player_id, card, by_effect)
 	return idx

@@ -33,7 +33,7 @@ func on_enter(ctx: EffectContext) -> void:
 	var found := await ctx.effect_handler.search_deck(
 		ctx.owner.player_id,
 		func(card: Dictionary) -> bool:
-			return CardUtils.is_strategy(card) and card.get("rank", 99) == 1,
+			return CardUtils.is_strategy_of_rank(card, 1),
 		tr("STR_EFF_EBP04_005_SEARCH"))
 
 	if found.is_empty():
@@ -46,11 +46,7 @@ func on_enter(ctx: EffectContext) -> void:
 
 const ON_OPPONENT_ZONE_CARD_DESTROYED_ABILITIES := [{"column": "monster"}]
 func on_opponent_zone_card_destroyed(ctx: EffectContext, destroyed_card: Dictionary, _zone_idx: int) -> void:
-	var rank1_strategies_in_discard: int = 0
-	for card in ctx.owner.discard_pile:
-		if CardUtils.is_strategy(card) and card.get("rank", 0) == 1:
-			rank1_strategies_in_discard += 1
-	if rank1_strategies_in_discard < 3:
+	if CardUtils.count(ctx.owner.discard_pile, CardUtils.is_strategy_of_rank.bind(1)) < 3:
 		return
 	var destroyed_rank: int = ctx.field_rank(destroyed_card, ctx.opponent.player_id)
 	var targets: Array[int] = ctx.effect_handler.get_zones_in_rank_range(

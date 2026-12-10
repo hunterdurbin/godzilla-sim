@@ -18,14 +18,7 @@ func get_bot_tags() -> Array[String]:
 
 
 func on_enter(ctx: EffectContext) -> void:
-	var my_zone: int = find_zone_of_card(ctx)
-	if my_zone < 0:
-		return
-
-	# Check if same column as opponent's monster
-	var opp_monster_zone_idx: int = ctx.opponent.monster_zone - 1
-	var my_column_zones: Array[int] = get_opponent_column_zones(my_zone)
-	if opp_monster_zone_idx not in my_column_zones:
+	if not is_in_opponent_monster_column(ctx):
 		return
 
 	# Check own rage >= 2

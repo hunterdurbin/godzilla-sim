@@ -917,11 +917,16 @@ func get_burst_rank() -> int:
 	return -1
 
 
-func is_base_strategy() -> bool:
-	## Return true if this is a <Base> strategy card (12.9).
-	## Base strategies are exempt from the Start Phase discard rule (7.2.3),
-	## and are destroyed when any monster invades into zones 6-8 (12.9.2).
-	return false
+func is_base_strategy(card_data: Dictionary) -> bool:
+	## Whether this strategy card has <Base> (12.9): exempt from the Start
+	## Phase discard rule (7.2.3), destroyed when any monster invades into
+	## zones 6-8 (12.9.2). The one source of truth is the card template's
+	## `is_base` flag (CardUtils.is_base), which card scripts and the bot read
+	## too — so scripts do not override this
+	## (hunterdurbin/godzilla-sim-issue-tracker#103). An override is only for
+	## a <Base> that depends on a condition, and must be allow-listed in
+	## scripts/tools/check_card_base_source.py with its reason.
+	return CardUtils.is_base(card_data)
 
 
 func prevents_self_start_phase_discard(_ctx: EffectContext) -> bool:

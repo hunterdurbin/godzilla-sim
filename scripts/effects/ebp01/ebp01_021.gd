@@ -18,12 +18,7 @@ func get_bot_tags() -> Array[String]:
 
 
 func on_enter(ctx: EffectContext) -> void:
-	var zone_idx := find_zone_of_card(ctx)
-	if zone_idx < 0:
-		return
-
-	var opp_columns := get_opponent_column_zones(zone_idx)
-	if (ctx.opponent.monster_zone - 1) not in opp_columns:
+	if not is_in_opponent_monster_column(ctx):
 		return
 
 	await ctx.effect_handler.arrange_deck_top(
