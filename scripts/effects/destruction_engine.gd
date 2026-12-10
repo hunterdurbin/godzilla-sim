@@ -5,6 +5,15 @@ extends EffectModule
 ## protection/replacement checks (can_be_destroyed,
 ## protects_card_from_destruction, on_would_be_destroyed), the effect-driven
 ## zone and strategy destruction flows, and the destroy logging.
+##
+## Who destroys: an EFFECT destroy is the effect controller's
+## (CheckTiming.effect_controller_id, the card code running now); Crush and
+## Overload are rules (-1) whatever scope is open. The "caused_by_opponent"
+## gates (protection, replacement, on_destroy) and the destroy log line judge
+## that cause — never the player whose ability happens to be resolving
+## (CheckTiming.active_player_id): a hook the engine runs outside
+## CheckTiming.run_effect has none, and a nested one would lend the innermost
+## ability's player (hunterdurbin/godzilla-sim-issue-tracker#49).
 
 
 ## Why a battle card is being destroyed. The cause is destroy()'s only
@@ -62,14 +71,15 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	var top_card := target.get_zone_top_card(zone_idx)
 	if top_card.is_empty():
 		return out
-	if cause == Cause.EFFECT and not _can_destroy_card(target, top_card):
+	var cause_player_id := _cause_player(cause)
+	if cause == Cause.EFFECT and not _can_destroy_card(target, top_card, cause_player_id):
 		return out
 	out.card = top_card
 	# The card leaves the zone either way (LeaveZone submits its leave-play,
 	# an area-changing trigger whatever the cause, replaced or not, 10.6.4):
 	# to the deck bottom when a replacement effect applies (hunterdurbin/godzilla-sim-issue-tracker#35 row 13), to
 	# the discard pile otherwise.
-	out.replaced = _applies_destroy_replacement(target, top_card)
+	out.replaced = _applies_destroy_replacement(target, top_card, cause_player_id)
 	if out.replaced:
 		check_timing.note_passive_applied(target.player_id, top_card, GameEvents.PASSIVE_DESTROY_REPLACEMENT)
 		_replace_destroy(target, zone_idx, top_card, cause)
@@ -85,7 +95,7 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	# Crush and Overload have their own lines (above); the Play action's
 	# entry, announced first, holds an Overload's (CauseScope.announce_action).
 	if not out.replaced and cause == Cause.EFFECT:
-		_log_destroy(target.player_id, zone_idx, top_card)
+		_log_destroy(target.player_id, zone_idx, top_card, cause_player_id)
 	if cause == Cause.EFFECT:
 		h.card_destroyed.emit(target.player_id, zone_idx)
 	if out.replaced:
@@ -130,16 +140,22 @@ func _replace_destroy(target: PlayerState, zone_idx: int, top_card: Dictionary, 
 	h.log_scope.pop(scope_eid)
 
 
-func _applies_destroy_replacement(target: PlayerState, top_card: Dictionary) -> bool:
+func _applies_destroy_replacement(target: PlayerState, top_card: Dictionary, cause_player_id: int) -> bool:
 	## Run the top card's <Destroy> replacement effect (on_would_be_destroyed,
 	## 10.2.1.3). Returns true when it replaced the destruction: the caller
 	## then sends the card to the deck bottom instead (LeaveZone). The hook
 	## may change the zone itself first (e.g. return the cards under it to
 	## the hand); it never moves the top card.
-	if not gate.applies(top_card, _destroy_event("on_would_be_destroyed", target.player_id)):
+	if not gate.applies(top_card, _destroy_event("on_would_be_destroyed", target.player_id, cause_player_id)):
 		return false
 	var effect := get_effect(top_card)
-	return effect != null and effect.on_would_be_destroyed(_build_context(target.player_id, top_card))
+	if effect == null:
+		return false
+	# Card code: the replacing card's own scope (it may move cards itself).
+	var saved := check_timing.open_controller(target.player_id, top_card)
+	var replaced := effect.on_would_be_destroyed(_build_context(target.player_id, top_card))
+	check_timing.close_controller(saved)
+	return replaced
 
 
 
@@ -154,7 +170,7 @@ func destroy_zone_target(player_id: int, target: PlayerState, filter: Callable, 
 		var zone_card := target.get_zone_top_card(i)
 		if not zone_card.is_empty() and filter.call(zone_card):
 			# Check destroy prevention
-			if not _can_destroy_card(target, zone_card):
+			if not _can_destroy_card(target, zone_card, check_timing.effect_controller_id):
 				continue
 			valid_zones.append(i)
 
@@ -180,7 +196,7 @@ func destroy_zone_targets(player_id: int, target: PlayerState, filter: Callable,
 	for i in range(8):
 		var zone_card := target.get_zone_top_card(i)
 		if not zone_card.is_empty() and filter.call(zone_card):
-			if not _can_destroy_card(target, zone_card):
+			if not _can_destroy_card(target, zone_card, check_timing.effect_controller_id):
 				continue
 			valid_zones.append(i)
 
@@ -237,7 +253,7 @@ func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budge
 		var rank: int = queries.get_effective_field_rank(zone_card, target.player_id)
 		if rank > budget:
 			continue
-		if not _can_destroy_card(target, zone_card):
+		if not _can_destroy_card(target, zone_card, check_timing.effect_controller_id):
 			continue
 		eligible.append(i)
 		weights[i] = rank
@@ -271,7 +287,7 @@ func destroy_chosen_zone(player_id: int, target: PlayerState, valid_zones: Array
 		if zi < 0 or zi >= 8 or not target.zone_has_cards(zi):
 			continue
 		var top_card := target.get_zone_top_card(zi)
-		if _can_destroy_card(target, top_card):
+		if _can_destroy_card(target, top_card, check_timing.effect_controller_id):
 			destroyable.append(zi)
 
 	if destroyable.is_empty():
@@ -374,48 +390,59 @@ func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones:
 
 
 func can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
-	## Whether no destroy protection stops an effect destroying this card now
-	## (see _destruction_protector). A pure query: nothing is noted.
-	return _destruction_protector(target, card_data).is_empty()
+	## Whether no destroy protection stops the effect controller's effect
+	## (CheckTiming.effect_controller_id) destroying this card now (see
+	## _destruction_protector). A pure query: nothing is noted.
+	return _destruction_protector(target, card_data, check_timing.effect_controller_id).is_empty()
 
 
 
 
-func _destroy_event(method_name: String, master_id: int) -> TriggerEvent:
+func _cause_player(cause: Cause) -> int:
+	## Who destroys: the effect controller for EFFECT; -1 for a rule — Crush
+	## (11.3.3) and Overload (11.5.1) are rule actions, even inside an
+	## effect's scope. Q471 (EBP03-052): "Q: If this card is destroyed when
+	## your monster is countered or moved by an opponent’s effect, does its
+	## “destroyed by an effect” ability trigger? A: No, it does not."
+	return check_timing.effect_controller_id if cause == Cause.EFFECT else -1
+
+
+func _destroy_event(method_name: String, master_id: int, cause_player_id: int) -> TriggerEvent:
 	## The live event of a destroy protection / replacement query for a card
-	## of `master_id`'s: the effect destroying it is the one resolving now
-	## (-1 for a rule: Crush and Overload match no "caused_by_opponent").
-	return _live_event(method_name).for_master(master_id).caused_by(check_timing.active_player_id)
+	## of `master_id`'s, destroyed by `cause_player_id`'s effect (-1 for a
+	## rule: Crush and Overload match no "caused_by_opponent").
+	return _live_event(method_name).for_master(master_id).caused_by(cause_player_id)
 
 
 
 
-func _can_destroy_card(target: PlayerState, card_data: Dictionary) -> bool:
+func _can_destroy_card(target: PlayerState, card_data: Dictionary, cause_player_id: int) -> bool:
 	## Whether an effect destroying this card now — the destroy itself or a
 	## destroy prompt about to offer it — may destroy it. A protecting card
 	## is noted and logged (CheckTiming.note_passive_stopped destroy_protection):
 	## a protected card left out of a destroy prompt counts, as the effect
 	## could not choose it.
-	var protector := _destruction_protector(target, card_data)
+	var protector := _destruction_protector(target, card_data, cause_player_id)
 	if protector.is_empty():
 		return true
 	check_timing.note_passive_stopped(target.player_id, protector, GameEvents.PASSIVE_DESTROY_PROTECTION)
 	return false
 
 
-func _destruction_protector(target: PlayerState, card_data: Dictionary) -> Dictionary:
-	## The card whose effect keeps an effect from destroying this card now,
+func _destruction_protector(target: PlayerState, card_data: Dictionary, cause_player_id: int) -> Dictionary:
+	## The card whose effect keeps `cause_player_id`'s effect from destroying
+	## this card now,
 	## or {}: the card's own can_be_destroyed, else any of the owner's active
 	## cards (monster, battle zones, strategy zones) whose
 	## `protects_card_from_destruction` returns true.
 	## `card_data` may be a battle card (zone_idx 0-7) or a strategy card
 	## (zone_idx -1 since strategies don't sit in numbered zones).
 	var effect := get_effect(card_data)
-	if effect and gate.applies(card_data, _destroy_event("can_be_destroyed", target.player_id)):
+	if effect and gate.applies(card_data, _destroy_event("can_be_destroyed", target.player_id, cause_player_id)):
 		var ctx := _build_context(target.player_id, card_data)
 		# The destroying card, for protection worded by source type
 		# ("by your opponent's monster card effects", EBP05-040).
-		ctx.metadata["destroy_source_card"] = check_timing.active_card
+		ctx.metadata["destroy_source_card"] = check_timing.effect_controller_card if cause_player_id >= 0 else {}
 		if not effect.can_be_destroyed(ctx):
 			return card_data
 
@@ -426,7 +453,7 @@ func _destruction_protector(target: PlayerState, card_data: Dictionary) -> Dicti
 			zone_idx = i
 			break
 
-	var protects := _destroy_event("protects_card_from_destruction", target.player_id)
+	var protects := _destroy_event("protects_card_from_destruction", target.player_id, cause_player_id)
 	if gate.applies(target.current_monster, protects):
 		var m_effect := get_effect(target.current_monster)
 		if m_effect and m_effect.protects_card_from_destruction(
@@ -459,17 +486,21 @@ func _destroy_by_effect(target: PlayerState, zone_idx: int) -> Outcome:
 	if outcome.card.is_empty() or outcome.replaced:
 		return outcome
 	# "When this card is <Destroy> by your opponent's effect" (EBP05-034):
-	# the destroying ability is the one resolving now.
-	var found := gate.matches(outcome.card, _destroy_event("on_destroy", target.player_id))
+	# judged by the destroying effect's controller.
+	var found := gate.matches(outcome.card,
+			_destroy_event("on_destroy", target.player_id, check_timing.effect_controller_id))
 	var d_effect := get_effect(outcome.card)
 	for found_match: TriggerMatch in found:
 		# Resolved on the spot: logged inside the ability destroying it.
 		var eid := check_timing.open_ability_entry(target.player_id, outcome.card, "on_destroy",
 				CheckTiming.CAUSE_OPEN, -1, found_match.keywords)
+		# Its own code runs under its controller, not the destroying effect's.
+		var saved := check_timing.open_controller(target.player_id, outcome.card)
 		check_timing.note_effect_resolving(target.player_id, outcome.card)
 		check_timing.note_ability_activated(target.player_id, found_match.once_per_turn_key)
 		@warning_ignore("redundant_await")
 		await d_effect.on_destroy(found_match.ctx, zone_idx)
+		check_timing.close_controller(saved)
 		check_timing.close_ability_entry(eid)
 	return outcome
 
@@ -485,12 +516,15 @@ func _destroy_one_by_effect(target: PlayerState, zone_idx: int) -> Dictionary:
 
 
 
-func _log_destroy(target_player_id: int, zone_idx: int, destroyed_card: Dictionary) -> void:
-	if not check_timing.active_card.is_empty():
-		h.log_message.emit(GameLog.effect_destroyed_card(
-			check_timing.active_player_id, check_timing.active_card.get("id", ""),
-			target_player_id, zone_idx, destroyed_card.get("id", "")
-		))
+func _log_destroy(target_player_id: int, zone_idx: int, destroyed_card: Dictionary, cause_player_id: int) -> void:
+	## The effect destroy line names the destroying effect's controller and
+	## card (the effect controller scope); no controller, no line.
+	if cause_player_id < 0:
+		return
+	h.log_message.emit(GameLog.effect_destroyed_card(
+		cause_player_id, check_timing.effect_controller_card.get("id", ""),
+		target_player_id, zone_idx, destroyed_card.get("id", "")
+	))
 
 
 
@@ -537,7 +571,7 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 	var card: Dictionary = player.strategy_zones[zone_index]
 	if card.is_empty():
 		return {}
-	if not bypass_protection and not _can_destroy_card(player, card):
+	if not bypass_protection and not _can_destroy_card(player, card, check_timing.effect_controller_id):
 		return {}
 	# Also drops any cards stacked under this strategy (e.g. EBP04-089's RAGE
 	# markers): they never enter the discard pile; the only other under-stack
@@ -553,9 +587,11 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 		var interceptor_card: Dictionary = player.get_zone_top_card(intercept_zone)
 		var effect := get_effect(interceptor_card)
 		if effect:
+			var saved := check_timing.open_controller(player_id, interceptor_card)
 			@warning_ignore("redundant_await")
 			intercepted = await effect.should_intercept_strategy_discard(
 				_build_context(player_id, interceptor_card), card)
+			check_timing.close_controller(saved)
 
 	if intercepted:
 		player.add_card_under_zone(intercept_zone, card)

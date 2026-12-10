@@ -70,7 +70,12 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 		_log_effect_discard(player_id, discarded, true)
 	if events:
 		events.cards_discarded_from_hand.emit(player_id, discarded)
-	dispatcher.trigger_hand_cards_discarded_batch(player_id, discarded, cause)
+	# Who discards (the "caused_by_opponent" watchers, EBP04-046): an effect's
+	# controller (CheckTiming.effect_controller_id); Gain Rage and the
+	# invasion cost are a player's own action, no effect's (-1)
+	# (hunterdurbin/godzilla-sim-issue-tracker#49).
+	var cause_player_id: int = check_timing.effect_controller_id if cause == DiscardCause.EFFECT else -1
+	dispatcher.trigger_hand_cards_discarded_batch(player_id, discarded, cause, cause_player_id)
 
 
 func _log_effect_discard(player_id: int, cards: Array[Dictionary], from_hand: bool) -> void:
@@ -872,8 +877,11 @@ func apply_play_cost(player_id: int, card_data: Dictionary, zone_index: int) -> 
 		return true
 	var ctx := _build_context(player_id, card_data)
 	check_timing.note_effect_resolving(player_id, card_data)
+	var saved := check_timing.open_controller(player_id, card_data)
 	@warning_ignore("redundant_await")
-	return await effect.apply_play_cost(ctx, zone_index)
+	var proceed: bool = await effect.apply_play_cost(ctx, zone_index)
+	check_timing.close_controller(saved)
+	return proceed
 
 
 

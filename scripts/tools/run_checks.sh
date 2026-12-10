@@ -50,6 +50,7 @@ CHECKS=(
 	'^scripts/effects/.*\.gd$|card_duplicate_helpers_allowlist\.txt$|check_card_duplicate_helpers.py'
 	'^scripts/(core|effects)/.*\.gd$|engine_player_state_writes_allowlist\.txt$|check_card_mutations.py'
 	'^scripts/effects/[^/]+\.gd$|check_effect_resolution_notes.py'
+	'^scripts/(effects/[^/]+|core/.*)\.gd$|check_effect_controller_scope.py'
 	'^scripts/effects/.*\.gd$|check_card_unawaited_coroutines.py'
 	'\.gd$|check_typed_array_dynamic_calls.py'
 	'\.gd$|check_player_input_contract.py'

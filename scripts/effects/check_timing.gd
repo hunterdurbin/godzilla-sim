@@ -56,6 +56,27 @@ var active_card: Dictionary:
 
 var _active_player_id: int = -1
 var _active_card: Dictionary = {}
+
+## The effect controller scope (hunterdurbin/godzilla-sim-issue-tracker#49):
+## the player whose card's code is running now, and that card (-1 / {} =
+## none: a rule, or no card code). Who caused a destroy, a discard from the
+## hand or a monster move is read here — the "caused_by_opponent" gates and
+## the destroy log line judge it. Every engine site that runs card code
+## opens it: run_effect (an ability resolving, so a standby entry resolves
+## under its own controller) and each hook the engine calls outside it (an
+## on_destroy resolved on the spot, a play cost, a Rage-reset replacement, a
+## strategy-discard intercept, a destroy replacement; enforced by
+## scripts/tools/check_effect_controller_scope.py; docs/adr/0008). Unlike active_player_id
+## it is the innermost card code, not the innermost ability resolution. Rule
+## operations (Crush, Overload, the Gain Rage / invasion cost discard) are
+## never an effect's, whatever scope is open: they name no controller.
+var effect_controller_id: int:
+	get: return _controller_id
+var effect_controller_card: Dictionary:
+	get: return _controller_card
+
+var _controller_id: int = -1
+var _controller_card: Dictionary = {}
 ## True while a standby pass is running.
 var _in_resolution: bool = false
 ## Abilities submitted while a pass or an ability was running (10.4.3).
@@ -203,7 +224,9 @@ func _run_ability(player_id: int, card: Dictionary, callback: Callable, method: 
 	_active_card = card
 	var eid := open_ability_entry(player_id, card, method, cause, from, keywords)
 	note_effect_resolving(player_id, card)
+	var saved_controller := open_controller(player_id, card)
 	await callback.call()
+	close_controller(saved_controller)
 	close_ability_entry(eid)
 	_last_resolution_eid = eid
 	if saved_card.is_empty():
@@ -211,6 +234,22 @@ func _run_ability(player_id: int, card: Dictionary, callback: Callable, method: 
 	else:
 		_active_player_id = saved_player_id
 		_active_card = saved_card
+
+
+func open_controller(player_id: int, card: Dictionary) -> Dictionary:
+	## `player_id`'s `card` starts running card code: open the effect
+	## controller scope on it (effect_controller_id). Returns the scope it
+	## replaces, for close_controller once the code returns — scopes nest.
+	var saved := {"player_id": _controller_id, "card": _controller_card}
+	_controller_id = player_id
+	_controller_card = card
+	return saved
+
+
+func close_controller(saved: Dictionary) -> void:
+	## The card code open_controller scoped returned: reopen `saved`.
+	_controller_id = saved["player_id"]
+	_controller_card = saved["card"]
 
 
 func open_ability_entry(player_id: int, card: Dictionary, method: String, cause: int = CAUSE_OPEN,
