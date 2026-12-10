@@ -774,3 +774,130 @@ func test_patch_snapshot_overrides_flow_fields_only() -> void:
 	assert_str(str(patched.get("mode", ""))).is_equal("solo")
 	# Jumping phase without an explicit sub-phase restarts the phase cleanly.
 	assert_int(patched.get("current_sub_phase", -1)).is_equal(0)
+
+
+func test_patch_snapshot_sets_first_player_and_explicit_sub_phase() -> void:
+	var data := {"current_phase": 0, "current_sub_phase": 0, "first_player_id": 0}
+	var patched: Dictionary = BoardEditor.patch_snapshot(data,
+		{"current_phase": 1, "current_sub_phase": 1, "first_player_id": 1})
+	assert_int(patched.get("current_phase", -1)).is_equal(1)
+	assert_int(patched.get("current_sub_phase", -1)).is_equal(1)
+	assert_int(patched.get("first_player_id", -1)).is_equal(1)
+
+
+func test_max_sub_phase_per_phase() -> void:
+	# TurnManager's sub-phases: START 0-3 (effects, draw, discard strategies,
+	# reset rage), MAIN 0-1 (effects, actions), COUNTER 0-1 (effects, check),
+	# END 0-2 (effects, advance, refill).
+	assert_int(BoardEditor.max_sub_phase(CardEnums.GamePhase.START)).is_equal(3)
+	assert_int(BoardEditor.max_sub_phase(CardEnums.GamePhase.MAIN)).is_equal(1)
+	assert_int(BoardEditor.max_sub_phase(CardEnums.GamePhase.COUNTER)).is_equal(1)
+	assert_int(BoardEditor.max_sub_phase(CardEnums.GamePhase.END)).is_equal(2)
+
+
+# --- Strategy turn stamp ---
+
+func test_set_strategy_takes_the_chosen_turn_stamp() -> void:
+	var ctx := _make({"turn_number": 7})
+	var ed: BoardEditor = ctx["ed"]
+	var state: GameState = ctx["state"]
+	ed.strategy_turn = 4
+	ed.set_strategy(0, 0, Cards.strategy(1, "STRAT-A"))
+	assert_int(state.players[0].strategy_zone_turn_placed[0]).is_equal(4)
+	# A strategy-zone destination through the mover takes it too.
+	ed.add_to_hand(1, Cards.strategy(1, "STRAT-B"))
+	ed.move_card({"pid": 1, "container": "hand", "index": 0},
+			{"pid": 1, "container": "strategy", "slot": 1})
+	assert_int(state.players[1].strategy_zone_turn_placed[1]).is_equal(4)
+
+
+func test_set_strategy_without_a_chosen_stamp_uses_the_current_turn() -> void:
+	var ctx := _make({"turn_number": 7})
+	var ed: BoardEditor = ctx["ed"]
+	var state: GameState = ctx["state"]
+	ed.strategy_turn = BoardEditor.CURRENT_TURN
+	ed.set_strategy(0, 0, Cards.strategy(1, "STRAT-A"))
+	assert_int(state.players[0].strategy_zone_turn_placed[0]).is_equal(7)
+
+
+# --- Lesson snapshot ---
+
+func test_lesson_snapshot_round_trips_mode_first_player_sub_phase_and_seed() -> void:
+	var ctx := _make({"turn_number": 7, "current_phase": CardEnums.GamePhase.MAIN})
+	var state: GameState = ctx["state"]
+	var data: Dictionary = GameSerializer.serialize_game_state(
+		state, 0, "solo_bot", "HARD", _no_deck_names(), 987654)
+	data = BoardEditor.patch_snapshot(data, {"first_player_id": 1, "current_sub_phase": 1})
+	var lesson: Dictionary = BoardEditor.lesson_snapshot(data, 42)
+
+	# Through the file format: JSON on disk, read back by GameSerializer.
+	var path := "user://test_tmp/lesson_snapshot_round_trip.json"
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(lesson, "\t"))
+	file.close()
+	var loaded: Dictionary = GameSerializer.load_save_file(path)
+	DirAccess.remove_absolute(path)
+
+	assert_str(str(loaded.get("mode", ""))).is_equal("lesson")
+	assert_str(str(loaded.get("bot_difficulty", "?"))).is_equal("")
+	assert_int(int(loaded.get("first_player_id", -1))).is_equal(1)
+	assert_int(int(loaded.get("game_seed", -1))).is_equal(42)
+	assert_bool(bool(loaded.get("editor_snapshot", false))).is_true()
+
+	var tm2 := TurnManager.new()
+	tm2.player_input = ScriptedPlayerInput.new()
+	tm2.setup_from_save(loaded)
+	assert_int(tm2.game_state.turn_number).is_equal(7)
+	assert_int(int(tm2.game_state.current_phase)).is_equal(CardEnums.GamePhase.MAIN)
+	assert_int(tm2.game_state.current_sub_phase).is_equal(1)
+	tm2.teardown()
+
+
+func test_lesson_snapshot_mode_names_the_lesson_match_mode() -> void:
+	var lesson: Dictionary = BoardEditor.lesson_snapshot({"mode": "solo"}, 5)
+	assert_str(str(lesson.get("mode", ""))).is_equal(GameSerializer.MODE_LESSON)
+	assert_int(int(lesson.get("game_seed", -1))).is_equal(5)
+	# The scripted seat is the one the LESSON mode does not give the human.
+	assert_int(NetworkManager.LESSON_HUMAN_SEAT).is_equal(0)
+
+
+func test_lesson_snapshot_refuses_a_seed_that_would_not_seed_the_rng() -> void:
+	# GameBoard seeds the RNG only from a positive game_seed.
+	var lesson: Dictionary = BoardEditor.lesson_snapshot({"mode": "solo"}, 0)
+	assert_int(int(lesson.get("game_seed", -1))).is_equal(BoardEditor.DEFAULT_LESSON_SEED)
+
+
+## The Lesson 05 preset board saved by the editor's Save lesson
+## (.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd) loads as the
+## script docs/tutorial/05-battle-card.md lists it.
+func test_lesson_05_snapshot_fixture_loads_as_scripted() -> void:
+	var data: Dictionary = GameSerializer.load_save_file(
+			"res://tests/fixtures/boards/lesson_05_battle_card.json")
+	assert_str(str(data.get("mode", ""))).is_equal(GameSerializer.MODE_LESSON)
+	assert_int(int(data.get("first_player_id", -1))).is_equal(0)
+	assert_int(int(data.get("game_seed", -1))).is_equal(1)
+	var tm2 := TurnManager.new()
+	tm2.player_input = ScriptedPlayerInput.new()
+	tm2.setup_from_save(data)
+	var gs: GameState = tm2.game_state
+	assert_int(gs.turn_number).is_equal(7)
+	assert_int(gs.current_player_id).is_equal(0)
+	assert_int(int(gs.current_phase)).is_equal(CardEnums.GamePhase.MAIN)
+	assert_int(gs.current_sub_phase).is_equal(0)
+	var you: PlayerState = gs.players[0]
+	var opp: PlayerState = gs.players[1]
+	assert_str(CardUtils.base_id(you.current_monster)).is_equal("ESD02-001")
+	assert_int(you.monster_zone).is_equal(4)
+	assert_str(_base_at(you.zones[0], 0)).is_equal("ESD02-009")
+	assert_int(you.hand.size()).is_equal(6)
+	assert_int(you.main_deck.size()).is_equal(42)
+	assert_str(_base_at(you.main_deck, 0)).is_equal("ESD01-016")
+	assert_str(_base_at(you.discard_pile, 0)).is_equal("ESD02-006")
+	assert_str(CardUtils.base_id(opp.current_monster)).is_equal("ESD01-001")
+	assert_int(opp.monster_zone).is_equal(6)
+	assert_int(opp.hand.size()).is_equal(5)
+	assert_int(opp.main_deck.size()).is_equal(44)
+	assert_int(opp.monster_deck.size()).is_equal(3)
+	assert_int(you.rage + opp.rage).is_equal(0)
+	tm2.teardown()

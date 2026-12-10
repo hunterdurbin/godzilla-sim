@@ -1373,6 +1373,7 @@ func _launch_load_game(path: String) -> void:
 	var mode: String = data.get("mode", "solo")
 	match mode:
 		"solo": NetworkManager.mode = NetworkManager.Mode.SOLO
+		GameSerializer.MODE_LESSON: NetworkManager.mode = NetworkManager.Mode.LESSON
 		"solo_bot":
 			NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
 			var diff_str: String = data.get("bot_difficulty", "NORMAL")

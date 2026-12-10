@@ -203,6 +203,11 @@ static func deserialize_to_player_state(data: Dictionary) -> PlayerState:
 const SAVE_DIR := "user://saves/"
 const MAX_RECENT_SAVES := 50
 
+## Snapshot `mode` of a lesson's preset board (NetworkManager.Mode.LESSON:
+## the human at NetworkManager.LESSON_HUMAN_SEAT, the other seat scripted).
+## Written by the F4 board editor's Save lesson (BoardEditor.lesson_snapshot).
+const MODE_LESSON := "lesson"
+
 ## Static var for passing loaded save data to GameBoard.
 static var pending_load: Dictionary = {}
 

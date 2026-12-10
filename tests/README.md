@@ -30,7 +30,8 @@ It kills the headless run once gdUnit reports, so it never wedges.
 tests/
 ├── run_unit_tests.sh    # headless gdUnit4 runner (also used by CI)
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
-├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd
+├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd,
+│                        # boards/ (saved snapshots, e.g. a lesson's preset board)
 ├── harness/             # multiplayer integration harness — see harness/README.md
 ├── sim/                 # bot self-play simulation — see sim/README.md
 └── ui/                  # headful/headless board scenes: ChoicePanelGeometryTest, the pad-nav
@@ -50,6 +51,10 @@ tests/
   real rollouts whose effect scripts key off real card data, so they use
   `CardData.get_card_by_id(id).duplicate(true)` (or `Real.instance(id)`),
   duplicated before any mutation.
+- `fixtures/boards/` holds GameSerializer snapshots saved by the F4
+  editor, each with the scenario that rebuilds it named in its test
+  (`lesson_05_battle_card.json`: Lesson 05's preset board,
+  `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`).
 - `fixtures/states.gd` `States.make_state` puts both monsters in zone 1
   unless `"monster_zone"` says otherwise, so zone index 0 is the monster's
   zone: plays there are refused (5.11.1.1) and battle cards there get

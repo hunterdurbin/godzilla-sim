@@ -63,7 +63,7 @@ Runtime debug tooling (shipped in debug builds, inert elsewhere):
 
 | File | Role |
 |---|---|
-| `board_editor.gd` | `BoardEditor` — free-form match-state mutation engine behind the F4 board editor overlay (`scenes/board/overlays/board_editor_overlay.gd`). No rules validation by design; keeps structural invariants (unique `_ed_` instance ids, CardEffect registration for fielded cards, PlayerState signal emission per touched container). Unit suite: `tests/unit/test_board_editor.gd` |
+| `board_editor.gd` | `BoardEditor` — free-form match-state mutation engine behind the F4 board editor overlay (`scenes/board/overlays/board_editor_overlay.gd`). No rules validation by design; keeps structural invariants (unique `_ed_` instance ids, CardEffect registration for fielded cards, PlayerState signal emission per touched container). Also the snapshot helpers behind Turn… and Save lesson… (`patch_snapshot`, `lesson_snapshot`) and the strategy turn stamp. Controls and build order: `scenes/board/overlays/README.md` § Board editor. Unit suite: `tests/unit/test_board_editor.gd` |
 
 Related codegen (lives with its target, not here):
 `scripts/effects/generate_trigger_map.sh` — regenerates trigger_map.gd;
