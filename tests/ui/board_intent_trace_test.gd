@@ -99,6 +99,19 @@ func _tap(action: StringName) -> void:
 	await _tick(1)
 
 
+func _press_joy(button: JoyButton) -> void:
+	var down := InputEventJoypadButton.new()
+	down.button_index = button
+	down.pressed = true
+	Input.parse_input_event(down)
+	await _tick(2)
+	var up := InputEventJoypadButton.new()
+	up.button_index = button
+	up.pressed = false
+	Input.parse_input_event(up)
+	await _tick(1)
+
+
 func _fail(msg: String) -> void:
 	push_error("BOARD_INTENT_TRACE_FAIL: " + msg)
 	print("BOARD_INTENT_TRACE_FAIL: " + msg)
@@ -210,6 +223,22 @@ func _ready() -> void:
 	if _sel.waiting_for_card_select or _board.btn_play_battle.disabled:
 		_fail("Cancel did not back out of the card selection")
 		return
+
+	# --- The other action buttons: each makes its BEGIN_ACTION (the handler
+	# then gates on what is playable); an opened selection is cancelled ---
+	var other_buttons := {
+		"PLAY_STRATEGY": _board.btn_play_strategy,
+		"PLAY_MONSTER": _board.btn_play_monster,
+		"INVADE": _board.btn_invade,
+	}
+	for action_name: String in other_buttons:
+		(other_buttons[action_name] as Button).pressed.emit()
+		await _tick(2)
+		golden.append("BEGIN_ACTION seat=0 action=%s source=action_button" % action_name)
+		if _sel.waiting_for_card_select:
+			_board.btn_cancel.pressed.emit()
+			await _tick(2)
+			golden.append("CANCEL seat=0 source=cancel_button")
 
 	# --- Pad path: A on the battle card in the hand, A on a valid zone ---
 	var battle_id: String = await _stage("ESD01-008")
@@ -412,10 +441,11 @@ func _ready() -> void:
 	if not _sel._confirming_pass:
 		_fail("End Main did not ask for the pass confirmation")
 		return
-	await _tap(&"ui_cancel")
+	# B on the pad is the same ladder as Esc.
+	await _press_joy(JOY_BUTTON_B)
 	golden.append("CANCEL seat=0 source=cancel_key")
 	if _sel._confirming_pass:
-		_fail("Esc did not back out of the pass confirmation")
+		_fail("B did not back out of the pass confirmation")
 		return
 	_nav._enter_element("ap_end_main")
 	await _tick(1)

@@ -39,8 +39,8 @@ func _ready() -> void:
 
 
 ## Connect the board widgets that make intents. Called from the board's
-## _ready, where SelectionController wired them before (same connection
-## order relative to the mobile FAB's collapse-on-press).
+## _ready right after SelectionController.setup, before the mobile layout
+## connects the FAB's collapse-on-press (which must run after the press).
 func setup() -> void:
 	_sel = _board._selection
 	_board.btn_play_battle.pressed.connect(_on_action_pressed.bind(CardEnums.ActionType.PLAY_BATTLE))
@@ -131,7 +131,7 @@ func _on_confirm_pressed() -> void:
 	if _board._awaiting_confirmation:
 		submit(BoardIntent.confirm_step(_board._confirmation_seat, &"confirm_button"))
 		return
-	_sel._on_confirm_pressed()
+	_sel.confirm_staged()
 
 
 ## A hand card clicked (or picked by the pad) in a hand in selection mode.
@@ -156,25 +156,11 @@ func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
 		submit(intent)
 
 
-## The board rungs of the Esc/B ladder, after the overlays and the mobile FAB
-## (GameBoard._input). Returns true when a rung took the key: a mandatory
-## prompt refuses it, an optional one is skipped, a staged action or the pass
-## confirmation is cancelled.
+## Esc / B after the overlays and the mobile FAB (GameBoard._input): the
+## board rungs, which SelectionController's state decides
+## (`SelectionController.cancel_key`). True when a rung took the key.
 func cancel_key() -> bool:
-	if _sel._choice_selecting:
-		return true # Mandatory — must pick an option
-	if _sel._hand_card_selecting and _sel._hand_card_allow_skip:
-		_sel._skip_hand_card_selection()
-		return true
-	if _sel._zone_target_selecting and _sel._zone_target_allow_skip:
-		_sel._skip_zone_target()
-		return true
-	if _sel._zones_target_selecting:
-		return true # Mandatory — up-to prompts decline via Confirm, not ESC
-	if _sel.waiting_for_card_select or _sel.waiting_for_zone_select or _sel._confirming_pass:
-		submit(BoardIntent.cancel(_board._get_current_pid(), &"cancel_key"))
-		return true
-	return false
+	return _sel.cancel_key()
 
 
 ## The engine-choice answers: the board prompts (SelectionController) and

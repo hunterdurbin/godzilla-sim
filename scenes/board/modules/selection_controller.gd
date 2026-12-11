@@ -291,7 +291,6 @@ var _sync: MultiplayerSync:
 	get: return _board._sync
 var _awaiting_confirmation: bool:
 	get: return _board._awaiting_confirmation
-	set(v): _board._awaiting_confirmation = v
 var _fab_container: Control:
 	get: return _board._fab_container
 var _fab_action_btns: Array[Button]:
@@ -441,11 +440,9 @@ func clear_for_end_main() -> void:
 	_cancel_selection()
 
 
-## Confirm outside a step confirmation (BoardInputRouter answers that one):
-## commits what the open step staged — the pass, a skip, the picks.
-func _on_confirm_pressed() -> void:
-	if _awaiting_confirmation:
-		return
+## Confirm outside a step confirmation (BoardInputRouter answers that one
+## itself): commits what the open step staged — the pass, a skip, the picks.
+func confirm_staged() -> void:
 	if _confirming_pass:
 		_submit_intent(BoardIntent.end_main(_get_current_pid(), &"confirm_button"))
 		return
@@ -573,7 +570,7 @@ func hand_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
 	if waiting_for_card_select and hand == _card_pick_hand:
 		return BoardIntent.pick_hand_card(_get_current_pid(), card_id, pending_action, &"", &"hand_card")
 	if _discard_selecting and hand == _discard_hand:
-		return BoardIntent.toggle_pick(_discard_player_id, &"hand_discard", card_id, -1, -1, &"hand_card")
+		return BoardIntent.toggle_hand_pick(_discard_player_id, &"hand_discard", card_id, &"hand_card")
 	if _hand_card_selecting and hand == _hand_pick_hand:
 		return BoardIntent.pick_hand_card(_hand_card_player_id, card_id, -1,
 				&"hand_card_selection", &"hand_card")
@@ -588,7 +585,7 @@ func zone_pick_intent(board_pid: int, zone: int) -> BoardIntent:
 		return BoardIntent.pick_zone(_zone_target_player_id, board_pid, zone, &"zone_target", &"zone_slot")
 	if _zones_target_selecting and board_pid == _zones_target_board_pid \
 			and zone in _zones_target_valid_zones:
-		return BoardIntent.toggle_pick(_zones_target_player_id, &"zones_target", "", board_pid, zone,
+		return BoardIntent.toggle_zone_pick(_zones_target_player_id, &"zones_target", board_pid, zone,
 				&"zone_slot")
 	return null
 
@@ -612,6 +609,27 @@ func _hand_card_control(seat: int, card_id: String) -> Control:
 		if "card_data" in card and card.card_data.get("id", "") == card_id:
 			return card
 	return null
+
+
+## The board rungs of the Esc/B ladder (BoardInputRouter.cancel_key).
+## Returns true when a rung took the key: a mandatory prompt refuses it, an
+## optional one is skipped (its ANSWER), a staged action or the pass
+## confirmation is cancelled (CANCEL).
+func cancel_key() -> bool:
+	if _choice_selecting:
+		return true # Mandatory — must pick an option
+	if _hand_card_selecting and _hand_card_allow_skip:
+		_skip_hand_card_selection()
+		return true
+	if _zone_target_selecting and _zone_target_allow_skip:
+		_skip_zone_target()
+		return true
+	if _zones_target_selecting:
+		return true # Mandatory — up-to prompts decline via Confirm, not ESC
+	if waiting_for_card_select or waiting_for_zone_select or _confirming_pass:
+		_submit_intent(BoardIntent.cancel(_get_current_pid(), &"cancel_key"))
+		return true
+	return false
 
 
 func _on_cancel_pressed() -> void:

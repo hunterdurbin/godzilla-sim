@@ -84,7 +84,8 @@ static func begin_action(begin_seat: int, begin_action_type: CardEnums.ActionTyp
 
 
 ## Staging: a hand card picked for the pending action (`pick_prompt` = &"")
-## or for an engine prompt.
+## or for an engine prompt. `pick_action` is the pending CardEnums.ActionType,
+## -1 for a prompt pick (hence int).
 static func pick_hand_card(pick_seat: int, pick_card_id: String, pick_action: int,
 		pick_prompt: StringName, pick_source: StringName) -> BoardIntent:
 	var intent := BoardIntent.new(Kind.PICK_HAND_CARD, pick_seat, pick_source)
@@ -114,22 +115,31 @@ static func pick_strategy(pick_seat: int, pick_board: int, pick_idx: int,
 	return intent
 
 
-## Staging: one pick of a multi-pick prompt toggled — a hand card
-## (`toggle_card_id`) or a zone (`toggle_board`, `toggle_zone`).
-static func toggle_pick(toggle_seat: int, toggle_prompt: StringName, toggle_card_id: String,
-		toggle_board: int, toggle_zone: int, toggle_source: StringName) -> BoardIntent:
+## Staging: one hand card of a multi-pick hand prompt toggled.
+static func toggle_hand_pick(toggle_seat: int, toggle_prompt: StringName, toggle_card_id: String,
+		toggle_source: StringName) -> BoardIntent:
 	var intent := BoardIntent.new(Kind.TOGGLE_PICK, toggle_seat, toggle_source)
 	intent.prompt = toggle_prompt
 	intent.card_id = toggle_card_id
+	return intent
+
+
+## Staging: one zone of a multi-zone prompt toggled.
+static func toggle_zone_pick(toggle_seat: int, toggle_prompt: StringName, toggle_board: int,
+		toggle_zone: int, toggle_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.TOGGLE_PICK, toggle_seat, toggle_source)
+	intent.prompt = toggle_prompt
 	intent.board_pid = toggle_board
 	intent.zone = toggle_zone
 	return intent
 
 
+## Staging: back out of the staged action or the pass confirmation.
 static func cancel(cancel_seat: int, cancel_source: StringName) -> BoardIntent:
 	return BoardIntent.new(Kind.CANCEL, cancel_seat, cancel_source)
 
 
+## Staging: End Main pressed with the pass confirmation on.
 static func begin_end_main(begin_seat: int, begin_source: StringName) -> BoardIntent:
 	return BoardIntent.new(Kind.BEGIN_END_MAIN, begin_seat, begin_source)
 
