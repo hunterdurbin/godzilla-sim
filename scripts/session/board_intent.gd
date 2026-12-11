@@ -190,6 +190,16 @@ static func concede(loser: int, concede_source: StringName) -> BoardIntent:
 	return BoardIntent.new(Kind.CONCEDE, loser, concede_source)
 
 
+## Whether `other` asks for the same thing: every field equal but the
+## source (diagnostic only). BoardInputRouter's pad-A twin guard compares
+## commits with it — a new field belongs here too.
+func same_request(other: BoardIntent) -> bool:
+	return other != null and kind == other.kind and seat == other.seat and action == other.action \
+			and card_id == other.card_id and zone == other.zone and board_pid == other.board_pid \
+			and strategy_idx == other.strategy_idx and prompt == other.prompt \
+			and var_to_str(value) == var_to_str(other.value)
+
+
 func _to_string() -> String:
 	return "BoardIntent(%s seat=%d action=%d card=%s zone=%d board=%d strategy=%d prompt=%s value=%s source=%s)" % [
 		Kind.keys()[kind], seat, action, card_id, zone, board_pid, strategy_idx, prompt, value, source]

@@ -4,7 +4,7 @@ extends GdUnitTestSuite
 ## presses it. Only the pass-confirmation jail ("confirm" mode) parks the
 ## cursor ON the button, where A (pad_confirm) activates it; every other
 ## prompt consumes A for selection, so the working path is pad_end_main via
-## press_primary_button(). _emit_ctx is the single choke point that flips
+## GamepadBoardNav._press_primary. _emit_ctx is the single choke point that flips
 ## the glyph's action per mode.
 
 

@@ -22,6 +22,14 @@ extends Node
 ## only means something while a prompt is open (a click with no open step,
 ## an invalid zone) makes no intent.
 ##
+## Controller (hunterdurbin/godzilla-sim-issue-tracker#182): GamepadBoardNav
+## names the element under its cursor and calls the entry points below
+## (`press_button`, `pick_hand_card`, `play_hand_card`, the slot clicks), so
+## the pad makes the intents the pointer makes there and fakes no press.
+## Pad A arrives twice — `pad_confirm` plus GamepadInput's mirrored
+## `ui_accept` — so a commit identical to one already submitted this frame
+## is dropped before the policy sees it (`_is_twin`).
+##
 ## Board-only module: the harness stub and HeadlessBoard never load it.
 
 ## A commit intent passed the policy and is about to run. Emitted before the
@@ -34,6 +42,12 @@ var policy: IntentPolicy = IntentPolicy.new()
 
 var _board: Node
 var _sel: SelectionController
+## Router-owned button -> the handler its `pressed` runs; `press_button`
+## runs the same handler for the pad.
+var _button_handlers: Dictionary = {}
+## The last commit submitted and its process frame: the pad-A twin guard.
+var _last_commit: BoardIntent = null
+var _last_commit_frame: int = -1
 
 
 func _ready() -> void:
@@ -45,14 +59,18 @@ func _ready() -> void:
 ## connects the FAB's collapse-on-press (which must run after the press).
 func setup() -> void:
 	_sel = _board._selection
-	_board.btn_play_battle.pressed.connect(_on_action_pressed.bind(CardEnums.ActionType.PLAY_BATTLE))
-	_board.btn_play_strategy.pressed.connect(_on_action_pressed.bind(CardEnums.ActionType.PLAY_STRATEGY))
-	_board.btn_gain_rage.pressed.connect(_on_action_pressed.bind(CardEnums.ActionType.GAIN_RAGE))
-	_board.btn_play_monster.pressed.connect(_on_action_pressed.bind(CardEnums.ActionType.PLAY_MONSTER))
-	_board.btn_invade.pressed.connect(_on_action_pressed.bind(CardEnums.ActionType.INVADE))
-	_board.btn_end_main.pressed.connect(_on_end_main_pressed)
-	_board.btn_cancel.pressed.connect(_on_cancel_pressed)
-	_board.btn_confirm.pressed.connect(_on_confirm_pressed)
+	_button_handlers = {
+		_board.btn_play_battle: _on_action_pressed.bind(CardEnums.ActionType.PLAY_BATTLE),
+		_board.btn_play_strategy: _on_action_pressed.bind(CardEnums.ActionType.PLAY_STRATEGY),
+		_board.btn_gain_rage: _on_action_pressed.bind(CardEnums.ActionType.GAIN_RAGE),
+		_board.btn_play_monster: _on_action_pressed.bind(CardEnums.ActionType.PLAY_MONSTER),
+		_board.btn_invade: _on_action_pressed.bind(CardEnums.ActionType.INVADE),
+		_board.btn_end_main: _on_end_main_pressed,
+		_board.btn_cancel: _on_cancel_pressed,
+		_board.btn_confirm: _on_confirm_pressed,
+	}
+	for btn: BaseButton in _button_handlers:
+		btn.pressed.connect(_button_handlers[btn])
 	_board.player1_hand.card_selected.connect(_on_hand_card_selected.bind(_board.player1_hand))
 	_board.player2_hand.card_selected.connect(_on_hand_card_selected.bind(_board.player2_hand))
 
@@ -60,6 +78,8 @@ func setup() -> void:
 ## Run `intent` unless the policy refuses it. Returns false when refused, or
 ## when a PLAY's card is no longer in the hand (nothing is sent).
 func submit(intent: BoardIntent) -> bool:
+	if _is_twin(intent):
+		return false
 	if not policy.allows(intent):
 		return false
 	if intent.is_read_only():
@@ -78,6 +98,22 @@ func submit(intent: BoardIntent) -> bool:
 	intent_committed.emit(intent)
 	_execute(intent, hand_index)
 	return true
+
+
+## True for the pad-A twin: a commit identical but for its source to the
+## last one submitted, in the same process frame. One gesture commits once;
+## a real second commit always differs (the first changed the state it
+## names). Auto-skipped step confirmations are the engine's, not a press:
+## two can legitimately land in one frame.
+func _is_twin(intent: BoardIntent) -> bool:
+	if not intent.is_commit() or intent.source == &"auto_skip":
+		return false
+	var frame := int(Engine.get_process_frames())
+	if frame == _last_commit_frame and intent.same_request(_last_commit):
+		return true
+	_last_commit = intent
+	_last_commit_frame = frame
+	return false
 
 
 func _execute(intent: BoardIntent, hand_index: int) -> void:
@@ -176,6 +212,54 @@ func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
 	var intent := _sel.strategy_pick_intent(board_pid, strategy_idx)
 	if intent:
 		submit(intent)
+
+
+# --- Controller entry points (GamepadBoardNav) ---
+
+## A (or the End Main / Confirm button binding) on a button element. A
+## router-owned button runs the handler its `pressed` runs, and a choice
+## button answers its option — the intents a click makes. Any other button
+## is chrome (hand sort and toggles, trays, menus, sound, the FAB toggle):
+## no game action, so it is pressed the way the pointer presses it — the one
+## press the pad still synthesizes, and only here. A mobile FAB action
+## button also collapses the FAB, as its click does (MobileLayout wires that
+## to the button's own `pressed`, which a handler call skips).
+func press_button(btn: BaseButton) -> void:
+	var handler: Callable = _button_handlers.get(btn, Callable())
+	if handler.is_valid():
+		handler.call()
+		if _board._is_mobile_layout and btn in _board._fab_action_btns:
+			_board._collapse_fab_instant()
+	elif not _sel.press_choice_button(btn):
+		btn.pressed.emit()
+
+
+## A on a hand card while its hand is in selection mode: the pick a click on
+## that card makes (CardManager's selectable gate, then its intent).
+func pick_hand_card(hand: CardManager, card: Control) -> void:
+	var index := hand.managed_cards.find(card)
+	if hand.can_select_at(index):
+		_on_hand_card_selected(card, index, hand)
+
+
+## A / LT / RT on a hand card in free browse: play it as `action` — the
+## action's BEGIN_ACTION (source `pad`: no button was pressed), then the
+## card's pick, the intents of pressing the button and clicking the card.
+## False when nothing was picked: a step is already open, the action is not
+## available (its handler's gates), or `card` is not selectable for it (the
+## opened selection is backed out with a CANCEL).
+func play_hand_card(hand: CardManager, card: Control, action: CardEnums.ActionType) -> bool:
+	if _sel.has_staged_step():
+		return false
+	var seat: int = _board._get_current_pid()
+	submit(BoardIntent.begin_action(seat, action, &"pad"))
+	if not _sel.waiting_for_card_select:
+		return false
+	if hand.managed_cards.find(card) < 0 or not ("is_selectable" in card and card.is_selectable):
+		submit(BoardIntent.cancel(seat, &"pad"))
+		return false
+	pick_hand_card(hand, card)
+	return true
 
 
 ## Esc / B after the overlays and the mobile FAB (GameBoard._input): the
