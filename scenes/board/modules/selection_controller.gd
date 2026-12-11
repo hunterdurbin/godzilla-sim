@@ -568,10 +568,10 @@ func stage(intent: BoardIntent) -> void:
 			var card := _hand_card_control(intent.seat, intent.card_id)
 			if card == null:
 				return
-			if intent.prompt == &"hand_card_selection":
+			if intent.is_drag_pickup():
+				_begin_drag(card)
+			elif intent.prompt == &"hand_card_selection":
 				_on_hand_card_clicked(card, -1)
-			elif intent.action < 0:
-				_begin_drag(card) # a drag pickup: no pending action, no prompt
 			else:
 				_on_hand_card_selected(card, -1)
 		BoardIntent.Kind.TOGGLE_PICK:
@@ -1207,11 +1207,13 @@ func drop_dragged_card(card: Control, drop_position: Vector2) -> void:
 	var board := _get_active_player_board()
 	if board:
 		board.clear_highlights()
-	var target: Dictionary = {}
+	var intent: BoardIntent = null
 	if board and _drag_card == card:
-		target = _drop_target(board, card, drop_position)
-	var into_zone: bool = target.get("into_zone", false)
-	if not target.is_empty():
+		intent = _drop_intent(board, card, drop_position)
+	# A battle or monster card dropped on a zone stays there while it plays.
+	var into_zone: bool = intent != null and (intent.zone >= 0
+			or intent.action == CardEnums.ActionType.PLAY_MONSTER)
+	if intent:
 		board.hand_manager.drop_handled = true
 		if into_zone:
 			card.is_locked_in_zone = true
@@ -1221,48 +1223,41 @@ func drop_dragged_card(card: Control, drop_position: Vector2) -> void:
 	_drag_can_invade = false
 	_restore_expanded_hand()
 	_restore_expanded_opponent_hand()
-	if target.is_empty():
+	if intent == null:
 		return
-	var card_id: String = card.card_data["id"]
-	var intent: BoardIntent
-	if target.has("strategy_idx"):
-		intent = BoardIntent.play_strategy(_get_current_pid(), card_id, target["strategy_idx"], &"drag")
-	else:
-		intent = BoardIntent.play(_get_current_pid(), target["action"], card_id, target["zone"], &"drag")
 	if not _submit_intent(intent):
 		# Refused: the hand fan takes the card back.
 		board.hand_manager.drop_handled = false
 		card.is_locked_in_zone = false
 
 
-## What dropping `card` at `drop_position` plays: {action, zone, into_zone,
-## and strategy_idx for a strategy card} for the first target the drag lit
-## that contains the point, in the order rage display, discard display, free
-## visible strategy slot / zone; {} for none.
-func _drop_target(board: Control, card: Control, drop_position: Vector2) -> Dictionary:
+## The PLAY dropping `card` at `drop_position` makes: the first target the
+## drag lit that contains the point, in the order rage display, discard
+## display, free visible strategy slot / zone; null for none.
+func _drop_intent(board: Control, card: Control, drop_position: Vector2) -> BoardIntent:
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 	if _find_hand_index_by_id(card_id) < 0:
-		return {}
+		return null
+	var seat := _get_current_pid()
 	if _drag_can_rage and board.rage_display \
 			and Rect2(board.rage_display.global_position, board.rage_display.size).has_point(drop_position):
-		return {"action": CardEnums.ActionType.GAIN_RAGE, "zone": -1, "into_zone": false}
+		return BoardIntent.play(seat, CardEnums.ActionType.GAIN_RAGE, card_id, -1, &"drag")
 	if _drag_can_invade and board.discard_display \
 			and Rect2(board.discard_display.global_position, board.discard_display.size).has_point(drop_position):
-		return {"action": CardEnums.ActionType.INVADE, "zone": -1, "into_zone": false}
+		return BoardIntent.play(seat, CardEnums.ActionType.INVADE, card_id, -1, &"drag")
 	# Strategy cards go into the free strategy slot they are dropped on
 	# (10.5.2.1.3).
 	if _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
 		var strategy_idx := _free_strategy_slot_at(board, drop_position)
 		if strategy_idx < 0:
-			return {}
-		return {"action": CardEnums.ActionType.PLAY_STRATEGY, "zone": -1, "strategy_idx": strategy_idx,
-				"into_zone": false}
+			return null
+		return BoardIntent.play_strategy(seat, card_id, strategy_idx, &"drag")
 	for i in _drag_valid_zones:
 		var slot: Slot = board.zone_slots[i]
 		if Rect2(slot.global_position, slot.size).has_point(drop_position):
 			var zone := -1 if _drag_action == CardEnums.ActionType.PLAY_MONSTER else i
-			return {"action": _drag_action, "zone": zone, "into_zone": true}
-	return {}
+			return BoardIntent.play(seat, _drag_action, card_id, zone, &"drag")
+	return null
 
 
 func _set_card_highlight(card: Control) -> void:

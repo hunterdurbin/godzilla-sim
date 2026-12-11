@@ -295,7 +295,7 @@ func _on_touch_motion() -> void:
 func _apply_drag_motion() -> void:
 	if is_snap_previewing:
 		return
-	var new_position = pointer_position - drag_offset
+	var new_position: Vector2 = pointer_position - drag_offset
 	var viewport_size = get_viewport_rect().size
 	var card_size = size * scale
 

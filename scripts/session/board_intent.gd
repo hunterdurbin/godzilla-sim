@@ -71,6 +71,12 @@ func is_commit() -> bool:
 	return kind >= Kind.PLAY and kind <= Kind.CONCEDE
 
 
+## A PICK_HAND_CARD with no pending action and no prompt: a hand card
+## picked up to drag (its drop on a target is the PLAY).
+func is_drag_pickup() -> bool:
+	return kind == Kind.PICK_HAND_CARD and action < 0 and prompt == &""
+
+
 func is_read_only() -> bool:
 	return kind == Kind.INSPECT or kind == Kind.CHROME
 
