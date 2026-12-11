@@ -117,6 +117,21 @@ its header) and passes it to `answer_sink`, which GameBoard sets to
 reveal nobody dismisses: the bot's seat, the dedicated server, and a board
 with no reveal overlay registered.
 
+**The policy seam** (hunterdurbin/godzilla-sim-issue-tracker#184,
+hunterdurbin/godzilla-sim-issue-tracker#152 rows 5, 21):
+`GameBoard.input_router.policy` is the `IntentPolicy` asked about every intent but a read-only one (looking is never refused); a lesson
+installs a subclass. A refused intent emits `input_router.intent_refused`
+and runs nothing — the prompt, gallery overlay (its resolve callback closes
+it only once accepted) or placement step stays open. The board narrows what
+it offers by probing the same policy (`input_router.allows`, intents with
+source `BoardIntent.PROBE` that name only what the gesture has chosen so
+far, e.g. a `BEGIN_ACTION` with no card, a `PICK_HAND_CARD` with no zone);
+`GameBoard.refresh_actions()` re-derives the offers after the policy's
+answers change (installing a policy calls it). A policy answers a probe as
+it would the gesture: map each kind onto the step's game action — staging
+kinds to the action they lead to with the unchosen fields omitted, `PLAY` /
+`END_MAIN` / `ANSWER` to the action or answer itself.
+
 `scripts/tools/check_board_intents.py` fails on an engine or RPC send
 outside the adapters (and MultiplayerSync's host-side decode), and on a
 port call in `scenes/` outside BoardInputRouter (or in EffectUIRouter, but

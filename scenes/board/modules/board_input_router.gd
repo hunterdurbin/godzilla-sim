@@ -31,6 +31,14 @@ extends Node
 ## `ui_accept` — so a commit identical to one already submitted this frame
 ## is dropped before the policy sees it (`_is_twin`).
 ##
+## Policy seam (hunterdurbin/godzilla-sim-issue-tracker#184;
+## hunterdurbin/godzilla-sim-issue-tracker#152 rows 5, 21): GameBoard
+## exposes this module as `input_router`. A lesson sets `policy`, listens
+## to `intent_refused`, and calls `GameBoard.refresh_actions()` when its
+## answers change; the board narrows its offers with `allows`. A handler
+## that ends a step before its commit passes that cleanup as `submit`'s
+## `before_run`, so a refusal leaves the step open.
+##
 ## Board-only module: the harness stub and HeadlessBoard never load it.
 
 ## A commit intent passed the policy and is about to run. Emitted before the
@@ -38,8 +46,20 @@ extends Node
 ## step) is announced in causal order.
 signal intent_committed(intent: BoardIntent)
 
-## Asked before every intent. Default: allow everything.
-var policy: IntentPolicy = IntentPolicy.new()
+## A player gesture's intent the policy refused
+## (hunterdurbin/godzilla-sim-issue-tracker#152 row 21): nothing ran — the
+## prompt, overlay or placement step it came from stays open. A lesson
+## pulses its step dialog on it. Never emitted for a probe (`allows`).
+signal intent_refused(intent: BoardIntent)
+
+## Asked before every intent but a read-only one, and by the board's offer
+## narrowing (`allows`). Default: allow everything; null restores that.
+## Installing one re-derives what the board offers (`GameBoard.refresh_actions`).
+var policy: IntentPolicy = IntentPolicy.new():
+	set(value):
+		policy = value if value != null else IntentPolicy.new()
+		if _board != null and _board.has_method("refresh_actions"):
+			_board.refresh_actions()
 
 var _board: Node
 var _sel: SelectionController
@@ -49,6 +69,10 @@ var _button_handlers: Dictionary = {}
 ## The last commit submitted and its process frame: the pad-A twin guard.
 var _last_commit: BoardIntent = null
 var _last_commit_frame: int = -1
+## The last refusal signalled and its process frame: one gesture (the pad's
+## doubled A included) signals once.
+var _last_refused: BoardIntent = null
+var _last_refused_frame: int = -1
 
 
 func _ready() -> void:
@@ -79,13 +103,31 @@ func setup() -> void:
 		hand.hand_card_drag_ended.connect(_on_hand_drag_ended)
 
 
-## Run `intent` unless the policy refuses it. Returns false when refused, or
-## when a PLAY's card is no longer in the hand (nothing is sent).
-func submit(intent: BoardIntent) -> bool:
+## Whether the policy would let `probe` through — read-only intents always.
+## Runs and signals nothing: the board narrows what it offers with it
+## (button enables, selectable hand cards, zone and strategy highlights).
+## A probe names only what the gesture has chosen so far (a BEGIN_ACTION has
+## no card, a PICK_HAND_CARD no zone) and carries source `BoardIntent.PROBE`.
+func allows(probe: BoardIntent) -> bool:
+	return probe.is_read_only() or policy.allows(probe)
+
+
+## Run `intent` unless the policy refuses it. `before_run`, when given, is
+## the caller's step cleanup (close the prompt, end the placement step, hide
+## the overlay): it runs only once the policy accepted, right before the
+## intent — a refused intent leaves the step open. Returns false when
+## refused (`intent_refused`), or when a PLAY's card is no longer in the hand
+## (nothing is sent).
+func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 	if _is_twin(intent):
 		return false
-	if not policy.allows(intent):
+	if not allows(intent):
+		_refuse(intent)
 		return false
+	# The step closes here, before a PLAY's hand-index check below: callers
+	# check the card is still in the hand before submitting.
+	if before_run.is_valid():
+		before_run.call()
 	if intent.is_read_only():
 		return true
 	if not intent.is_commit():
@@ -118,6 +160,17 @@ func _is_twin(intent: BoardIntent) -> bool:
 	_last_commit = intent
 	_last_commit_frame = frame
 	return false
+
+
+## Signal `intent_refused`, unless the same request was refused this frame
+## (the pad-A twin of a staging intent, which `_is_twin` does not drop).
+func _refuse(intent: BoardIntent) -> void:
+	var frame := int(Engine.get_process_frames())
+	if frame == _last_refused_frame and intent.same_request(_last_refused):
+		return
+	_last_refused = intent
+	_last_refused_frame = frame
+	intent_refused.emit(intent)
 
 
 func _execute(intent: BoardIntent, hand_index: int) -> void:
@@ -210,8 +263,10 @@ func zone_slot_clicked(board_pid: int, zone: int) -> void:
 
 ## A pointer press seen by GameBoard._input, ahead of GUI picking. While a
 ## battle card waits for its zone, a left press inside a valid zone slot of
-## the active board places it there (the step ends even when the card has
-## left the hand). Hit-tests the event's own position, so a synthetic click
+## the active board places it there (`SelectionController.place_selected_card`:
+## a refused PLAY keeps the step open; the step ends when the card has left
+## the hand). Unlit valid zones are hit-tested too, so a press on one is a
+## refused, signalled PLAY. Hit-tests the event's own position, so a synthetic click
 ## places a card. True when the press was taken.
 func pointer_pressed(event: InputEvent) -> bool:
 	var press := event as InputEventMouseButton
@@ -220,9 +275,7 @@ func pointer_pressed(event: InputEvent) -> bool:
 	var zone := _sel.placement_zone_at(press.global_position)
 	if zone < 0:
 		return false
-	var intent := _sel.end_placement(zone, &"zone_click")
-	if intent:
-		submit(intent)
+	_sel.place_selected_card(zone, &"zone_click")
 	return true
 
 
@@ -264,13 +317,21 @@ func pick_hand_card(hand: CardManager, card: Control) -> void:
 ## A / LT / RT on a hand card in free browse: play it as `action` — the
 ## action's BEGIN_ACTION (source `pad`: no button was pressed), then the
 ## card's pick, the intents of pressing the button and clicking the card.
-## False when nothing was picked: a step is already open, the action is not
-## available (its handler's gates), or `card` is not selectable for it (the
-## opened selection is backed out with a CANCEL).
+## False when nothing was picked: a step is already open, the policy
+## refuses the card's pick for `action` (refused before the button's step
+## opens, so no CANCEL is needed), the action is not available (its
+## handler's gates), or `card` is not selectable for it (the opened
+## selection is backed out with a CANCEL).
 func play_hand_card(hand: CardManager, card: Control, action: CardEnums.ActionType) -> bool:
 	if _sel.has_staged_step():
 		return false
 	var seat: int = _board._get_current_pid()
+	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+	var pick := BoardIntent.pick_hand_card(seat, card_id, action, &"", BoardIntent.PROBE)
+	if not allows(pick):
+		pick.source = &"pad"
+		_refuse(pick)
+		return false
 	submit(BoardIntent.begin_action(seat, action, &"pad"))
 	if not _sel.waiting_for_card_select:
 		return false

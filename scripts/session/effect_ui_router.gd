@@ -17,7 +17,12 @@ extends Node
 ##      MatchCommands `resolve_<kind>` name, `value` = the payload) and hands
 ##      it to `answer_sink` — the board's BoardInputRouter, which asks its
 ##      IntentPolicy and sends it through MatchCommands (ADR 0009,
-##      hunterdurbin/godzilla-sim-issue-tracker#183).
+##      hunterdurbin/godzilla-sim-issue-tracker#183). The overlay passes,
+##      after its answer, a `close` Callable that hides it: the router runs it
+##      (and hides the ability banner) only once the policy accepts the
+##      answer, so a refused answer leaves the overlay and banner up
+##      (hunterdurbin/godzilla-sim-issue-tracker#184).
+##      The callback returns whether the answer was accepted.
 ##   4. Bot prompts are skipped (the bot answers via its own listeners);
 ##      remote-player prompts are RPC'd to the right peer via MultiplayerSync.
 ##
@@ -27,21 +32,22 @@ extends Node
 ## server (`bind_all_prompts`), which has no UI and forwards every prompt to
 ## the seat's peer (§ Board-prompt forwarders).
 ##
-## Handler signatures (resolve callback always last) and ANSWER values:
+## Handler signatures (resolve callback always last) and ANSWER values; every
+## resolve_cb also takes the overlay's `close: Callable` last and returns bool:
 ##   "deck_search":    (matching, all_cards, prompt, allow_skip, resolve_cb)
-##                      resolve_cb takes Dictionary (selected card, {} = skip)
+##                      resolve_cb takes (Dictionary selected card ({} = skip), close)
 ##                      value: that Dictionary
 ##   "deck_arrange":   (cards, prompt, resolve_cb)
-##                      resolve_cb takes (Array keep, Array discard)
+##                      resolve_cb takes (Array keep, Array discard, close)
 ##                      value: {"keep": Array[Dictionary], "discard": Array[Dictionary]}
 ##   "card_select":    (matching, all_cards, prompt, min, max, resolve_cb)
-##                      resolve_cb takes Array (selected cards, [] = skip)
+##                      resolve_cb takes (Array selected cards ([] = skip), close)
 ##                      value: Array[Dictionary]
 ##   "cards_revealed": (cards, title, resolve_cb)
-##                      resolve_cb takes nothing — call on dismiss
+##                      resolve_cb takes (close) — call on dismiss
 ##                      value: null
 ##   "monster_rankup": (monsters, valid_indices, prompt, resolve_cb)
-##                      resolve_cb takes int (chosen index)
+##                      resolve_cb takes (int chosen index, close)
 ##                      value: that int
 
 const _GALLERY_KEYS := ["deck_search", "deck_arrange", "card_select", "cards_revealed", "monster_rankup"]
@@ -93,7 +99,8 @@ var ability_banner_hide: Callable = Callable()
 var _remote_banner: Dictionary = {}
 
 ## Where a gallery answer goes: the scene installs its BoardInputRouter's
-## `submit`. Signature: (intent: BoardIntent) -> void
+## `submit`. Signature: (intent: BoardIntent, before_run: Callable) -> bool —
+## `before_run` (the overlay's close) runs only when the intent is accepted.
 var answer_sink: Callable = Callable()
 
 ## In-game "stacked" gallery preference, shared by all card-grid overlays
@@ -465,33 +472,39 @@ func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String) 
 # BoardIntent for the board's BoardInputRouter (ADR 0009), which asks its
 # IntentPolicy and sends it through the session's MatchCommands port ---
 
-func _answer(prompt: StringName, value: Variant = null) -> void:
-	_hide_banner()
+## True when the answer was accepted; `close` (the overlay's) and the banner
+## hide run only then.
+func _answer(prompt: StringName, value: Variant, close: Callable) -> bool:
 	var intent := BoardIntent.answer(local_player_id, prompt, _ANSWER_SOURCES[prompt])
 	intent.value = value
-	if answer_sink.is_valid():
-		answer_sink.call(intent)
-	else:
+	var close_prompt := func() -> void:
+		_hide_banner()
+		if close.is_valid():
+			close.call()
+	if not answer_sink.is_valid():
 		push_error("[EffectUIRouter] no answer_sink for %s" % intent)
+		close_prompt.call()
+		return false
+	return answer_sink.call(intent, close_prompt)
 
 
-func _answer_deck_search(selected: Dictionary) -> void:
-	_answer(&"deck_search", selected)
+func _answer_deck_search(selected: Dictionary, close: Callable) -> bool:
+	return _answer(&"deck_search", selected, close)
 
 
-func _answer_deck_arrange(keep: Array, discard: Array) -> void:
-	_answer(&"deck_arrange", {"keep": keep, "discard": discard})
+func _answer_deck_arrange(keep: Array, discard: Array, close: Callable) -> bool:
+	return _answer(&"deck_arrange", {"keep": keep, "discard": discard}, close)
 
 
-func _answer_card_select(selected: Array) -> void:
-	_answer(&"card_select", selected)
+func _answer_card_select(selected: Array, close: Callable) -> bool:
+	return _answer(&"card_select", selected, close)
 
 
 ## On a client the reveal is display-only (the host already resolved it):
 ## the ANSWER still runs, and RemoteMatchCommands sends nothing for it.
-func _answer_cards_revealed() -> void:
-	_answer(&"cards_revealed")
+func _answer_cards_revealed(close: Callable) -> bool:
+	return _answer(&"cards_revealed", null, close)
 
 
-func _answer_monster_rankup(index: int) -> void:
-	_answer(&"monster_rankup", index)
+func _answer_monster_rankup(index: int, close: Callable) -> bool:
+	return _answer(&"monster_rankup", index, close)

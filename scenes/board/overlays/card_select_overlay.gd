@@ -26,6 +26,10 @@ var _matching_ids: Dictionary = {} # card id -> true
 var _selected: Array[Dictionary] = []
 var _min_count: int = 0
 var _max_count: int = 0
+## The resolve callback (EffectUIRouter) takes the answer plus how to close
+## this overlay, and closes it only once the board's IntentPolicy accepts the
+## answer — a refused answer leaves the overlay open
+## (hunterdurbin/godzilla-sim-issue-tracker#184).
 var _resolve_cb: Callable = Callable()
 
 
@@ -269,21 +273,24 @@ func get_minimize_info() -> Dictionary:
 
 
 func _on_skip() -> void:
-	var cb := _resolve_cb
-	_hide()
-	if cb.is_valid():
-		cb.call([])
+	_answer([])
 
 
 func _on_confirm() -> void:
 	var sel_count := _selected.size()
 	if sel_count < _min_count or sel_count > _max_count:
 		return
-	var selected := _selected.duplicate()
+	_answer(_selected.duplicate())
+
+
+## `selected` ([] = skip) to the resolve callback, which hides the overlay
+## once the answer is accepted.
+func _answer(selected: Array) -> void:
 	var cb := _resolve_cb
-	_hide()
 	if cb.is_valid():
-		cb.call(selected)
+		cb.call(selected, _hide)
+	else:
+		_hide()
 
 
 func _hide() -> void:

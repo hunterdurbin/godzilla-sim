@@ -28,12 +28,15 @@ extends Node
 
 ## Records every intent the router asks about, and allows it — except a
 ## kind set in `refuse_kind` (a refusal case), which it records and refuses.
+## Offer probes (source BoardIntent.PROBE, hunterdurbin/godzilla-sim-issue-tracker#184) are answered, not recorded:
+## the golden is the input's intents.
 class RecordingPolicy extends IntentPolicy:
 	var trace: Array[String] = []
 	var refuse_kind: int = -1
 
 	func allows(intent: BoardIntent) -> bool:
-		trace.append(RecordingPolicy.line(intent))
+		if intent.source != BoardIntent.PROBE:
+			trace.append(RecordingPolicy.line(intent))
 		return intent.kind != refuse_kind
 
 	## One golden line: the kind, then only the fields the intent sets.
@@ -534,7 +537,7 @@ func _hand_logical(card_id: String) -> int:
 ## on a hand card in free browse) begins its action with source=pad.
 ## Returns false after reporting a failure.
 func _trace_pad(golden: Array[String]) -> bool:
-	var router: BoardInputRouter = _board._input_router
+	var router: BoardInputRouter = _board.input_router
 	var top: String = _nav._side_for_pid(1)
 
 	# --- LT on a hovered monster card: Gain Rage with it ---

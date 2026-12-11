@@ -111,7 +111,12 @@ func _ready() -> void:
 	# grid -> View Board -> Close; A on Close resolves the effect ---------------
 	var reveal: Node = board.zone_stack_view_overlay
 	var reveal_done: Array = [false]
-	var reveal_cb := func() -> void: reveal_done[0] = true
+	# Resolve callbacks take the overlay's close and accept (EffectUIRouter
+	# header, hunterdurbin/godzilla-sim-issue-tracker#184).
+	var reveal_cb := func(close: Callable) -> bool:
+		reveal_done[0] = true
+		close.call()
+		return true
 	reveal.show_revealed([dicts[0], dicts[1]], "test reveal", reveal_cb)
 	await _tick(2)
 	assert(GamepadHelper.is_top_context(reveal), "revealed viewer did not take the focus context")
@@ -132,7 +137,10 @@ func _ready() -> void:
 	# View Board minimize + B restore round-trip --------------------------------
 	var search: Node = board.deck_search_overlay
 	var search_result: Array = [null]
-	var search_cb := func(picked: Dictionary) -> void: search_result[0] = picked
+	var search_cb := func(picked: Dictionary, close: Callable) -> bool:
+		search_result[0] = picked
+		close.call()
+		return true
 	search.show_prompt([dicts[0], dicts[1]], dicts, "test search", true, search_cb)
 	await _tick(2)
 	assert(GamepadHelper.is_top_context(search), "deck search did not take the focus context")
@@ -194,7 +202,10 @@ func _ready() -> void:
 	# Confirm resolves ----------------------------------------------------------
 	var select: Node = board.card_pool_select_overlay
 	var select_result: Array = [null]
-	var select_cb := func(picked: Array) -> void: select_result[0] = picked
+	var select_cb := func(picked: Array, close: Callable) -> bool:
+		select_result[0] = picked
+		close.call()
+		return true
 	select.show_prompt([dicts[0], dicts[1]], dicts, "test select", 1, 2, select_cb)
 	await _tick(2)
 	assert(_is_grid_card(_focus_owner(board)), "card select first pool card not focused")
@@ -247,7 +258,10 @@ func _ready() -> void:
 	# Source order [T, other, T, T] — the T copies are non-contiguous.
 	var stack_pool: Array = [dicts[0], other, dup1, dup2]
 	var stack_result: Array = [null]
-	var stack_cb := func(picked: Array) -> void: stack_result[0] = picked
+	var stack_cb := func(picked: Array, close: Callable) -> bool:
+		stack_result[0] = picked
+		close.call()
+		return true
 	if select._router: # stacked view defaults on without a router
 		select._router.match_stacked_view = true
 	select.show_prompt(stack_pool, stack_pool, "test stack", 1, 3, stack_cb)
@@ -279,9 +293,11 @@ func _ready() -> void:
 	# --- Deck arrange: A toggles piles, RB/LB reorder Keep, Confirm resolves ---
 	var arrange: Node = board.deck_arrange_overlay
 	var arrange_result: Array = [null, null]
-	var arrange_cb := func(keep: Array, discard: Array) -> void:
+	var arrange_cb := func(keep: Array, discard: Array, close: Callable) -> bool:
 		arrange_result[0] = keep
 		arrange_result[1] = discard
+		close.call()
+		return true
 	arrange.show_prompt([dicts[0], dicts[1], dicts[2]], "test arrange", arrange_cb)
 	await _tick(2)
 	assert(_is_grid_card(_focus_owner(board)), "deck arrange first Keep card not focused")

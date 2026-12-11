@@ -676,7 +676,12 @@ func _hand_valid_indices() -> Array[int]:
 	if hand == null:
 		return out
 	if hand.selection_mode and not hand.selectable_indices.is_empty():
-		return hand.selectable_indices.duplicate()
+		# A pick the IntentPolicy narrowed to nothing selects index -1
+		# (SelectionController._enter_hand_selection): no card.
+		for i: int in hand.selectable_indices:
+			if i >= 0 and i < hand.managed_cards.size():
+				out.append(i)
+		return out
 	for i in range(hand.managed_cards.size()):
 		out.append(i)
 	return out
@@ -1554,7 +1559,7 @@ func _tracker_labels() -> Array[Label]:
 
 
 func _router() -> BoardInputRouter:
-	return _board._input_router
+	return _board.input_router
 
 
 func _selection_ctrl() -> SelectionController:

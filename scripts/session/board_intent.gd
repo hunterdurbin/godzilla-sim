@@ -11,6 +11,12 @@ extends RefCounted
 ##
 ## Fields a kind does not use keep their unset value (-1, "", &"", null).
 
+## `source` of an offer probe: an intent the board only asks the policy
+## about (`BoardInputRouter.allows`) to decide what to light or enable, never
+## submits (hunterdurbin/godzilla-sim-issue-tracker#184). Like every source it
+## is diagnostic: a policy answers a probe as it would the gesture.
+const PROBE := &"probe"
+
 enum Kind {
 	# Staging: a step on the way to a game action or answer; the router hands
 	# it to SelectionController's state machine (`stage`), which commits.
