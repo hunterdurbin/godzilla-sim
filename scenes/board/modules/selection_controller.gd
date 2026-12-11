@@ -147,10 +147,10 @@ func _connect_nav() -> void:
 		nav.nav_state_changed.connect(_refresh_choice_select_hint)
 
 
-## Resolve widget refs and wire the hand drag signals. Called from the
-## board's _ready; the action buttons, Confirm, Cancel and the hands'
-## card_selected are BoardInputRouter's (ADR 0009) — they reach this state
-## machine as intents (`stage`).
+## Resolve widget refs. Called from the board's _ready; the action buttons,
+## Confirm, Cancel and the hands' card_selected and drag signals are
+## BoardInputRouter's (ADR 0009) — they reach this state machine as intents
+## (`stage`, `drop_dragged_card`).
 func setup() -> void:
 	action_panel = _board.action_panel
 	action_prompt_panel = _board.action_prompt_panel
@@ -168,11 +168,6 @@ func setup() -> void:
 	player2_board = _board.player2_board
 	player1_hand = _board.player1_hand
 	player2_hand = _board.player2_hand
-
-	player1_hand.hand_card_drag_started.connect(_on_hand_drag_started)
-	player1_hand.hand_card_drag_ended.connect(_on_hand_drag_ended)
-	player2_hand.hand_card_drag_started.connect(_on_hand_drag_started)
-	player2_hand.hand_card_drag_ended.connect(_on_hand_drag_ended)
 
 
 func _bind_session() -> void:
@@ -302,8 +297,9 @@ func _board_zone_slot_clicked_cb() -> Callable:
 
 ## Every game action and board-prompt answer goes through the board's
 ## BoardInputRouter (ADR 0009).
-func _submit_intent(intent: BoardIntent) -> void:
-	_board._input_router.submit(intent)
+## False when the router refused it.
+func _submit_intent(intent: BoardIntent) -> bool:
+	return _board._input_router.submit(intent)
 
 
 func _play(action: CardEnums.ActionType, card_id: String, zone: int, source: StringName) -> void:
@@ -546,6 +542,8 @@ func stage(intent: BoardIntent) -> void:
 				return
 			if intent.prompt == &"hand_card_selection":
 				_on_hand_card_clicked(card, -1)
+			elif intent.action < 0:
+				_begin_drag(card) # a drag pickup: no pending action, no prompt
 			else:
 				_on_hand_card_selected(card, -1)
 		BoardIntent.Kind.TOGGLE_PICK:
@@ -782,7 +780,7 @@ func _update_snap_preview() -> void:
 	if not board:
 		return
 
-	var mouse_pos: Vector2 = _board.get_global_mouse_position()
+	var mouse_pos: Vector2 = _drag_card.pointer_position
 	var hovered_slot = null # Slot or Control
 
 	# Check zone slots
@@ -995,26 +993,31 @@ func _hint_playable_lists() -> Dictionary:
 	}
 
 
-func _on_hand_drag_started(card: Control) -> void:
+## The staging intent a drag pickup of `card` from `hand` makes (a
+## PICK_HAND_CARD with no action and no prompt, source `drag`), or null when
+## the board offers no drag play now — the card then only reorders the fan.
+func drag_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
 	if _action_pending:
-		return
+		return null
 	if waiting_for_card_select or waiting_for_zone_select:
-		return
+		return null
 	if not NetworkManager.is_local_player_turn(_get_current_pid()):
-		return
-
+		return null
 	var card_data: Dictionary = card.card_data if "card_data" in card else {}
 	if card_data.is_empty():
-		return
+		return null
+	var board := _get_active_player_board()
+	if not board or board.hand_manager != hand:
+		return null
+	return BoardIntent.pick_hand_card(_get_current_pid(), card_data.get("id", ""), -1, &"", &"drag")
 
+
+## A drag pickup the router let through: find where the card may be dropped
+## (zones, strategy slots, the rage and discard displays) and light them.
+func _begin_drag(card: Control) -> void:
+	var card_data: Dictionary = card.card_data
 	var player := _get_current_player()
 	var board := _get_active_player_board()
-	if not board:
-		return
-
-	if board.hand_manager != card.get_parent():
-		return
-
 	var card_type = card_data.get("card_type", -1)
 	_drag_card = card
 	_drag_valid_zones = []
@@ -1109,102 +1112,62 @@ func _on_hand_drag_started(card: Control) -> void:
 		_temporarily_collapse_hand()
 
 
-func _on_hand_drag_ended(card: Control) -> void:
+## The drag of `card` ended at `drop_position` (BoardInputRouter): a drop
+## on a target it lit plays the card there (a PLAY through the router);
+## anywhere else the hand fan takes it back (a reorder).
+func drop_dragged_card(card: Control, drop_position: Vector2) -> void:
 	_end_snap_preview()
-
 	var board := _get_active_player_board()
-
 	if board:
 		board.clear_highlights()
-
-	var has_drag_target := not _drag_valid_zones.is_empty() or _drag_action == CardEnums.ActionType.PLAY_STRATEGY or _drag_can_rage or _drag_can_invade
-	if _drag_card != card or not has_drag_target:
-		_drag_card = null
-		_drag_valid_zones = []
-		_drag_can_rage = false
-		_drag_can_invade = false
-		_restore_expanded_hand()
-		_restore_expanded_opponent_hand()
-		return
-
-	var mouse_pos: Vector2 = _board.get_global_mouse_position()
-	if board:
-		# Check rage zone drop (monster cards discarded for rage)
-		if _drag_can_rage and board.rage_display:
-			var rage_rect := Rect2(board.rage_display.global_position, board.rage_display.size)
-			if rage_rect.has_point(mouse_pos):
-				var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-				var hand_idx := _find_hand_index_by_id(card_id)
-				if hand_idx >= 0:
-					board.hand_manager.drop_handled = true
-					_drag_card = null
-					_drag_valid_zones = []
-					_drag_can_rage = false
-					_drag_can_invade = false
-					_restore_expanded_hand()
-					_restore_expanded_opponent_hand()
-					_play(CardEnums.ActionType.GAIN_RAGE, card_id, -1, &"drag")
-					return
-
-		# Check discard zone drop (cards with invasion_icon discarded for invasion)
-		if _drag_can_invade and board.discard_display:
-			var discard_rect := Rect2(board.discard_display.global_position, board.discard_display.size)
-			if discard_rect.has_point(mouse_pos):
-				var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-				var hand_idx := _find_hand_index_by_id(card_id)
-				if hand_idx >= 0:
-					board.hand_manager.drop_handled = true
-					_drag_card = null
-					_drag_valid_zones = []
-					_drag_can_rage = false
-					_drag_can_invade = false
-					_restore_expanded_hand()
-					_restore_expanded_opponent_hand()
-					_play(CardEnums.ActionType.INVADE, card_id, -1, &"drag")
-					return
-
-		# Strategy cards target strategy slots (auto-placed, no zone_index needed)
-		if _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
-			for slot in board.strategy_slots:
-				if slot and not slot.has_card():
-					var rect := Rect2(slot.global_position, slot.size)
-					if rect.has_point(mouse_pos):
-						var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-						var hand_idx := _find_hand_index_by_id(card_id)
-						if hand_idx >= 0:
-							board.hand_manager.drop_handled = true
-							_drag_card = null
-							_drag_valid_zones = []
-							_restore_expanded_hand()
-							_restore_expanded_opponent_hand()
-							_play(CardEnums.ActionType.PLAY_STRATEGY, card_id, -1, &"drag")
-							return
-		else:
-			for i in _drag_valid_zones:
-				var slot: Slot = board.zone_slots[i]
-				var rect := Rect2(slot.global_position, slot.size)
-				var is_valid_target: bool = false
-				is_valid_target = rect.has_point(mouse_pos)
-				if is_valid_target:
-					var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-					var hand_idx := _find_hand_index_by_id(card_id)
-					if hand_idx >= 0:
-						board.hand_manager.drop_handled = true
-						card.is_locked_in_zone = true
-						_drag_card = null
-						_drag_valid_zones = []
-						_restore_expanded_hand()
-						_restore_expanded_opponent_hand()
-						var zone := -1 if _drag_action == CardEnums.ActionType.PLAY_MONSTER else i
-						_play(_drag_action, card_id, zone, &"drag")
-						return
-
+	var target: Dictionary = {}
+	if board and _drag_card == card:
+		target = _drop_target(board, card, drop_position)
+	var into_zone: bool = target.get("into_zone", false)
+	if not target.is_empty():
+		board.hand_manager.drop_handled = true
+		if into_zone:
+			card.is_locked_in_zone = true
 	_drag_card = null
 	_drag_valid_zones = []
 	_drag_can_rage = false
 	_drag_can_invade = false
 	_restore_expanded_hand()
 	_restore_expanded_opponent_hand()
+	if target.is_empty():
+		return
+	if not _submit_intent(BoardIntent.play(_get_current_pid(), target["action"], card.card_data["id"],
+			target["zone"], &"drag")):
+		# Refused: the hand fan takes the card back.
+		board.hand_manager.drop_handled = false
+		card.is_locked_in_zone = false
+
+
+## What dropping `card` at `drop_position` plays: {action, zone, into_zone}
+## for the first target the drag lit that contains the point, in the order
+## rage display, discard display, strategy slot / zone; {} for none.
+func _drop_target(board: Control, card: Control, drop_position: Vector2) -> Dictionary:
+	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+	if _find_hand_index_by_id(card_id) < 0:
+		return {}
+	if _drag_can_rage and board.rage_display \
+			and Rect2(board.rage_display.global_position, board.rage_display.size).has_point(drop_position):
+		return {"action": CardEnums.ActionType.GAIN_RAGE, "zone": -1, "into_zone": false}
+	if _drag_can_invade and board.discard_display \
+			and Rect2(board.discard_display.global_position, board.discard_display.size).has_point(drop_position):
+		return {"action": CardEnums.ActionType.INVADE, "zone": -1, "into_zone": false}
+	# Strategy cards target strategy slots (auto-placed, no zone_index needed)
+	if _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
+		for slot: Slot in board.strategy_slots:
+			if slot and not slot.has_card() and Rect2(slot.global_position, slot.size).has_point(drop_position):
+				return {"action": CardEnums.ActionType.PLAY_STRATEGY, "zone": -1, "into_zone": false}
+		return {}
+	for i in _drag_valid_zones:
+		var slot: Slot = board.zone_slots[i]
+		if Rect2(slot.global_position, slot.size).has_point(drop_position):
+			var zone := -1 if _drag_action == CardEnums.ActionType.PLAY_MONSTER else i
+			return {"action": _drag_action, "zone": zone, "into_zone": true}
+	return {}
 
 
 func _set_card_highlight(card: Control) -> void:

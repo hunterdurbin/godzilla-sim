@@ -16,9 +16,9 @@ exception, not the rule.
 | Dir | Contents | README |
 |---|---|---|
 | `board/` | The in-game board: GameBoard + PlayerBoard, `hud/`, `overlays/`, `modules/` | [board/README.md](board/README.md) |
-| `cards/` | `Card.tscn` (`set_card_data_dict(dict)`) + `CardManager.tscn` (selection mode, drag source) | — |
+| `cards/` | `Card.tscn` (`set_card_data_dict(dict)`) + `CardManager.tscn` (selection mode, drag source — the drop's point is the release event's, `Card.pointer_position`) | — |
 | `deck/` | `Deck.tscn` deck widget | — |
-| `slots/` | `Slot.tscn` (zone_number / slot_type / player_id) + drag-drop handler | — |
+| `slots/` | `Slot.tscn` (zone_number / slot_type / player_id) | — |
 | `menus/` | App screens: **LoadingScreen (main scene)** → MainMenu, Options, Extras | [menus/README.md](menus/README.md) |
 | `lobby/` | Multiplayer entry: LanLobby, OnlinePlay, OnlineLobby, PublicLobby | [lobby/README.md](lobby/README.md) |
 | `deck_builder/` | DeckBuilder, DeckSelect + list/row/folder/bot-pool widgets | [deck_builder/README.md](deck_builder/README.md) |

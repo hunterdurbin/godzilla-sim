@@ -9,7 +9,9 @@ signal card_removed(card: Control)
 signal cards_reordered()
 signal card_selected(card: Control, index: int)
 signal hand_card_drag_started(card: Control)
-signal hand_card_drag_ended(card: Control)
+## The drag of `card` ended at `drop_position` (the release event's point,
+## Card.pointer_position). A listener that takes the drop sets drop_handled.
+signal hand_card_drag_ended(card: Control, drop_position: Vector2)
 signal hand_card_right_clicked(card: Control)
 
 # Enums
@@ -452,6 +454,19 @@ func _on_card_drag_started(card: Control) -> void:
 		hand_card_drag_started.emit(card)
 
 
+## Stop `card`'s drag without a drop and send it back to its place in the
+## fan (BoardInputRouter: the policy refused the pickup). No reorder, no
+## hand_card_drag_ended.
+func cancel_drag(card: Control) -> void:
+	if card != dragged_card:
+		return
+	card.cancel_drag()
+	_drag_preview_index = -1
+	dragged_card = null
+	dragged_card_original_index = -1
+	arrange_cards(true)
+
+
 func _on_card_drag_ended(card: Control) -> void:
 	if card not in managed_cards:
 		return
@@ -460,7 +475,7 @@ func _on_card_drag_ended(card: Control) -> void:
 
 	# Let external listeners handle the drop first (e.g. dropping on a zone)
 	drop_handled = false
-	hand_card_drag_ended.emit(card)
+	hand_card_drag_ended.emit(card, card.pointer_position)
 	if drop_handled:
 		# External handler accepted the drop and is mid-action. Remember the
 		# card so restore_drop_handled_card_position() can put it back if the

@@ -13,9 +13,10 @@ extends Node
 ##
 ## Staging (hunterdurbin/godzilla-sim-issue-tracker#179): the router connects
 ## once (`setup`) to the action buttons, End Main, Cancel, Confirm and both
-## hands' `card_selected`; GameBoard hands it prompt slot clicks (after the
-## F4 editor's `intercept_board_click`) and the board rungs of the Esc/B
-## ladder. Each becomes a staging intent that SelectionController's state
+## hands' `card_selected` and drag signals (#181: a pickup is a
+## PICK_HAND_CARD, a drop on a target its PLAY); GameBoard hands it prompt
+## slot clicks (after the F4 editor's `intercept_board_click`) and the board
+## rungs of the Esc/B ladder. Each becomes a staging intent that SelectionController's state
 ## machine runs (`SelectionController.stage`), or a commit. A press that
 ## only means something while a prompt is open (a click with no open step,
 ## an invalid zone) makes no intent.
@@ -53,6 +54,9 @@ func setup() -> void:
 	_board.btn_confirm.pressed.connect(_on_confirm_pressed)
 	_board.player1_hand.card_selected.connect(_on_hand_card_selected.bind(_board.player1_hand))
 	_board.player2_hand.card_selected.connect(_on_hand_card_selected.bind(_board.player2_hand))
+	for hand: CardManager in [_board.player1_hand, _board.player2_hand]:
+		hand.hand_card_drag_started.connect(_on_hand_drag_started.bind(hand))
+		hand.hand_card_drag_ended.connect(_on_hand_drag_ended)
 
 
 ## Run `intent` unless the policy refuses it. Returns false when refused, or
@@ -139,6 +143,21 @@ func _on_hand_card_selected(card: Control, _visual_index: int, hand: CardManager
 	var intent := _sel.hand_pick_intent(hand, card)
 	if intent:
 		submit(intent)
+
+
+## A hand card picked up by a drag (mouse or touch): a PICK_HAND_CARD
+## (source `drag`) when the board offers drag plays now. A refused pickup
+## cancels the drag — the card goes back to the fan.
+func _on_hand_drag_started(card: Control, hand: CardManager) -> void:
+	var intent := _sel.drag_pick_intent(hand, card)
+	if intent and not submit(intent):
+		hand.cancel_drag(card)
+
+
+## A dragged hand card released at `drop_position` (the release event's
+## point, never the OS cursor): a drop on a lit target submits its PLAY.
+func _on_hand_drag_ended(card: Control, drop_position: Vector2) -> void:
+	_sel.drop_dragged_card(card, drop_position)
 
 
 ## A zone slot click (`zone` 0-based) on `board_pid`'s board while a step is

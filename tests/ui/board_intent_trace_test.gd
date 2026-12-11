@@ -13,20 +13,24 @@ extends Node
 ##
 ## Card ids are written as base ids (instance ids are minted per run).
 ## The gallery overlays (deck search, card select, deck arrange, rank-up,
-## reveal) answer through the router too (#183). Later router tickets
-## (R4..R8) extend the golden with the pointer placement, drag and pad paths.
+## reveal) answer through the router too (#183), and hand-card drags made of
+## real mouse events (#181): the pickup, a refused pickup, and drops on a
+## zone, the monster's zone, the rage and discard displays and a strategy
+## slot. Later router tickets extend the golden with their paths.
 ##
 ## Run:
 ##   godot --headless --quit-after 3000 res://tests/ui/BoardIntentTraceTest.tscn
 ## Done = BOARD_INTENT_TRACE_PASS (exit 0).
 
-## Records every intent the router asks about, and allows it.
+## Records every intent the router asks about, and allows it — except a
+## kind set in `refuse_kind` (a refusal case), which it records and refuses.
 class RecordingPolicy extends IntentPolicy:
 	var trace: Array[String] = []
+	var refuse_kind: int = -1
 
 	func allows(intent: BoardIntent) -> bool:
 		trace.append(RecordingPolicy.line(intent))
-		return true
+		return intent.kind != refuse_kind
 
 	## One golden line: the kind, then only the fields the intent sets.
 	static func line(intent: BoardIntent) -> String:
@@ -267,6 +271,9 @@ func _ready() -> void:
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=pad" % zone)
 	if not await _until_awaiting_action():
 		_fail("battle play did not return to an action")
+		return
+
+	if not await _trace_drags(golden):
 		return
 
 	# --- Slot path: an engine zone-target prompt answered by a slot click ---
@@ -597,6 +604,158 @@ func _trace_overlays(golden: Array[String]) -> bool:
 		_fail("closing the reveal did not release the engine")
 		return false
 	return true
+
+
+## Hand-card drags with real mouse events (hunterdurbin/godzilla-sim-issue-tracker#181):
+## the pickup is a PICK_HAND_CARD (source=drag), the drop on a target the
+## PLAY it means — a refused pickup cancels the drag. Returns false after
+## reporting a failure.
+func _trace_drags(golden: Array[String]) -> bool:
+	var own_board: Control = _board.player1_board
+	var me: PlayerState = _tm.game_state.players[0]
+
+	# --- A refused pickup: the card stays in the fan, its drop plays nothing ---
+	var battle_id: String = await _stage("ESD01-008")
+	_policy.refuse_kind = BoardIntent.Kind.PICK_HAND_CARD
+	var from: Vector2 = await _drag_press(battle_id)
+	_policy.refuse_kind = -1
+	golden.append("PICK_HAND_CARD seat=0 card=ESD01-008 source=drag")
+	var refused_card: Control = _hand_card(battle_id)
+	if refused_card == null or refused_card.is_dragging or _board.player1_hand.dragged_card != null:
+		_fail("a refused drag pickup left the card dragging")
+		return false
+	var any_zone: Slot = own_board.zone_slots[0]
+	await _drag_drop(from, any_zone)
+	if _hand_logical(battle_id) < 0:
+		_fail("the drop of a refused drag played the card")
+		return false
+
+	# --- Battle card onto a zone ---
+	from = await _drag_press(battle_id)
+	golden.append("PICK_HAND_CARD seat=0 card=ESD01-008 source=drag")
+	if _sel._drag_card == null or _sel._drag_valid_zones.is_empty():
+		_fail("dragging the battle card found no zone to drop on")
+		return false
+	var zone: int = _sel._drag_valid_zones[_sel._drag_valid_zones.size() - 1]
+	await _drag_drop(from, own_board.zone_slots[zone])
+	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=drag" % zone)
+	if not await _until_awaiting_action() or _hand_logical(battle_id) >= 0:
+		_fail("the battle card dropped on zone %d was not played" % (zone + 1))
+		return false
+
+	# --- Monster card onto the monster's zone (a same-rank copy) ---
+	_ed.set_current_monster(0, _ed.mint_card("ESD01-001"), "discard")
+	var monster_id: String = await _stage("ESD01-001")
+	from = await _drag_press(monster_id)
+	golden.append("PICK_HAND_CARD seat=0 card=ESD01-001 source=drag")
+	if _sel._drag_action != CardEnums.ActionType.PLAY_MONSTER:
+		_fail("dragging the monster card offered no monster play")
+		return false
+	await _drag_drop(from, own_board.zone_slots[me.monster_zone - 1])
+	golden.append("PLAY seat=0 action=PLAY_MONSTER card=ESD01-001 source=drag")
+	if not await _until_awaiting_action() or _hand_logical(monster_id) >= 0:
+		_fail("the monster card dropped on its zone was not played")
+		return false
+
+	# --- Monster card onto the rage display ---
+	var rage_id: String = await _stage("ESD01-004")
+	from = await _drag_press(rage_id)
+	golden.append("PICK_HAND_CARD seat=0 card=ESD01-004 source=drag")
+	await _drag_drop(from, own_board.rage_display)
+	golden.append("PLAY seat=0 action=GAIN_RAGE card=ESD01-004 source=drag")
+	if not await _until_awaiting_action() or _hand_logical(rage_id) >= 0:
+		_fail("the monster card dropped on the rage display was not discarded for rage")
+		return false
+
+	# --- Strategy card onto an empty strategy slot ---
+	var strategy_id: String = await _stage("EBP01-061")
+	from = await _drag_press(strategy_id)
+	golden.append("PICK_HAND_CARD seat=0 card=EBP01-061 source=drag")
+	var empty_slot: Slot = null
+	for slot: Slot in own_board.strategy_slots:
+		if slot and not slot.has_card():
+			empty_slot = slot
+			break
+	if empty_slot == null:
+		_fail("no empty strategy slot to drop on")
+		return false
+	await _drag_drop(from, empty_slot)
+	golden.append("PLAY seat=0 action=PLAY_STRATEGY card=EBP01-061 source=drag")
+	if not await _until_awaiting_action() or _hand_logical(strategy_id) >= 0:
+		_fail("the strategy card dropped on a strategy slot was not played")
+		return false
+
+	# --- A card with an invasion icon onto the discard display ---
+	var invade_id: String = await _stage("ESD01-008")
+	from = await _drag_press(invade_id)
+	golden.append("PICK_HAND_CARD seat=0 card=ESD01-008 source=drag")
+	await _drag_drop(from, own_board.discard_display)
+	golden.append("PLAY seat=0 action=INVADE card=ESD01-008 source=drag")
+	if not await _until_awaiting_action() or _hand_logical(invade_id) >= 0:
+		_fail("the card dropped on the discard display did not pay for an invasion")
+		return false
+	return true
+
+
+## The Card control showing `card_id` in player 0's hand fan, null if absent.
+func _hand_card(card_id: String) -> Control:
+	var visual := _hand_visual(card_id)
+	return _board.player1_hand.managed_cards[visual] if visual >= 0 else null
+
+
+## A canvas point in the window coordinates Input.parse_input_event takes.
+func _screen(canvas_pos: Vector2) -> Vector2:
+	return get_viewport().get_screen_transform() * canvas_pos
+
+
+func _mouse_move(from: Vector2, to: Vector2, held: bool) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = _screen(to)
+	ev.global_position = ev.position
+	ev.relative = _screen(to) - _screen(from)
+	ev.velocity = ev.relative * 60.0
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+	Input.parse_input_event(ev)
+	await _tick(1)
+
+
+func _mouse_button(at: Vector2, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	ev.position = _screen(at)
+	ev.global_position = ev.position
+	Input.parse_input_event(ev)
+	await _tick(2)
+
+
+## Point at the hand card `card_id` and press the left button on it (on the
+## card's left edge, which the next card in the fan does not cover).
+## Returns the pressed point.
+func _drag_press(card_id: String) -> Vector2:
+	var card: Control = _hand_card(card_id)
+	if card == null:
+		return Vector2.ZERO
+	var at: Vector2 = card.get_global_transform() * Vector2(card.size.x * 0.12, card.size.y * 0.3)
+	await _mouse_move(at - Vector2(8.0, 0.0), at, false)
+	at = card.get_global_transform() * Vector2(card.size.x * 0.12, card.size.y * 0.3)
+	await _mouse_button(at, true)
+	return at
+
+
+## Move the held pointer from `from` to the centre of `target` in steps,
+## then release it there.
+func _drag_drop(from: Vector2, target: Control) -> void:
+	var to: Vector2 = target.get_global_rect().get_center()
+	var last := from
+	for step in range(1, 7):
+		var at: Vector2 = from.lerp(to, step / 6.0)
+		await _mouse_move(last, at, true)
+		last = at
+	await _tick(2)
+	await _mouse_button(to, false)
+	await _tick(2)
 
 
 ## The overlay card widget showing `card_id`, searched depth-first.

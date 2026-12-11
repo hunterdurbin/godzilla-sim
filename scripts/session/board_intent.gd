@@ -15,7 +15,7 @@ enum Kind {
 	# Staging: a step on the way to a game action or answer; the router hands
 	# it to SelectionController's state machine (`stage`), which commits.
 	BEGIN_ACTION, ## press an action button (`action`)
-	PICK_HAND_CARD, ## pick a hand card (`card_id`) for the pending `action`, or for the hand-card `prompt`
+	PICK_HAND_CARD, ## pick a hand card (`card_id`) for the pending `action`, or for the hand-card `prompt`; with neither, pick it up to drag (the drop is the PLAY)
 	PICK_ZONE, ## pick a zone (`board_pid`, `zone`) for the zone-target `prompt`
 	PICK_STRATEGY, ## pick a strategy slot (`board_pid`, `strategy_idx`) for the strategy-target `prompt`
 	TOGGLE_PICK, ## toggle one pick of the multi-pick `prompt`: a hand card (`card_id`) or a zone (`board_pid`, `zone`)
@@ -85,7 +85,7 @@ static func begin_action(begin_seat: int, begin_action_type: CardEnums.ActionTyp
 
 ## Staging: a hand card picked for the pending action (`pick_prompt` = &"")
 ## or for an engine prompt. `pick_action` is the pending CardEnums.ActionType,
-## -1 for a prompt pick (hence int).
+## -1 for a prompt pick (hence int). A drag pickup has neither (-1, &"").
 static func pick_hand_card(pick_seat: int, pick_card_id: String, pick_action: int,
 		pick_prompt: StringName, pick_source: StringName) -> BoardIntent:
 	var intent := BoardIntent.new(Kind.PICK_HAND_CARD, pick_seat, pick_source)
