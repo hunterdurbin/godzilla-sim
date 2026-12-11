@@ -120,9 +120,22 @@ Related pieces elsewhere:
   (nearest-card-by-X fan entry). @tool-safe and pure — unit tests and the
   editor overlay feed it fake rects.
 - `scenes/board/modules/gamepad_board_nav.gd` — board cursor driven by the
-  graph; consumes `pad_nav_*`/`pad_confirm` and synthesizes the pointer
-  path's signals (`CardManager.select_card_at`, `Slot.simulate_click`,
-  `Button.pressed`). **THE FOCUS INVARIANT**: while the board is the top
+  graph; consumes `pad_nav_*`/`pad_confirm`/`pad_end_main`/LT/RT and names
+  the element under the cursor to `BoardInputRouter` (ADR 0009,
+  hunterdurbin/godzilla-sim-issue-tracker#182), which makes the intent a
+  click there makes: `press_button` (a router-owned button runs its own
+  handler, a choice button answers; chrome — hand sort/toggles, trays,
+  menus — is the one press still synthesized, inside the router),
+  `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked`, and
+  `play_hand_card` for the hovered play (A / LT / RT on a hand card in free
+  browse: `BEGIN_ACTION` with `source=pad`, then the card's pick; a card the
+  action cannot take backs out with a `CANCEL`). The nav fakes no pointer
+  press — `pressed.emit()`, `simulate_click()` or `select_card_at()` in it
+  fails `scripts/tools/check_board_intents.py`. Pad A arrives twice
+  (`pad_confirm` + the mirrored `ui_accept`): the router drops a commit
+  identical to one already submitted that frame. Free-browse A on a slot,
+  the discard or the monster deck still calls the board's click handler
+  (it opens a viewer — looking, no intent). **THE FOCUS INVARIANT**: while the board is the top
   focus context, no control holds real focus (its provider answers null) —
   mirrored `ui_*` events therefore can't double-drive anything; real focus
   exists only inside registered modals and the chat LineEdit while typing.
@@ -137,8 +150,8 @@ Related pieces elsewhere:
   targeting (`card_to_zone`/`zone_target`/`zones_target`/`strategy_target`)
   leave the WHOLE board walkable — the player can inspect any state
   mid-decision; the prompt's element set only picks the landing element and
-  gates confirm (A off the valid set is a no-op — slot clicks self-gate on
-  selection mode, and `card_to_zone` additionally checks the cursor is on
+  gates confirm (A off the valid set is a no-op — the router makes no pick
+  for a slot the prompt does not take, and `card_to_zone` additionally checks the cursor is on
   the target board so an opponent zone at the same index can't misplay).
   The cursor can also rest on the prompt's own `hint_<i>` preview cards
   (effect source / card being placed): landing mirrors the card to the big
@@ -162,7 +175,7 @@ Related pieces elsewhere:
   cards, choice/confirm onto the `choice_<i>` / Confirm button nodes (the
   choice jail also spans the `stack_<i>` rows).
   **Finalizing multi-selects**: X (`pad_end_main` →
-  `SelectionController.press_primary_button()`) presses Confirm/Skip from
+  `GamepadBoardNav._press_primary()`) presses Confirm/Skip from
   anywhere (`zones_target`, hand multi-discard, skip-able prompts) — no
   need to walk to the button, though during free-roam prompts the cursor
   can also reach Confirm and press it with A. The Confirm button's
