@@ -14,11 +14,13 @@ extends Node
 ##
 ## Card ids are written as base ids (instance ids are minted per run).
 ## The gallery overlays (deck search, card select, deck arrange, rank-up,
-## reveal) answer through the router too (#183), as do a synthetic click
-## that places a battle card (#180) and hand-card drags made of
+## reveal) answer through the router too (#183), and so does the controller
+## cursor (#182): A on hand cards, buttons, slots and choices, LT / RT, the
+## End Main / Confirm binding, and the pad-A twin dropped. The pointer's
+## battle-card placement is a synthetic click (#180). Hand-card drags are
 ## real mouse events (#181): the pickup, a refused pickup, and drops on a
 ## zone, the monster's zone, the rage and discard displays and a strategy
-## slot. Later router tickets extend the golden with their paths.
+## slot. Later router tickets (R8) extend the golden with their paths.
 ##
 ## Run:
 ##   godot --headless --quit-after 3000 res://tests/ui/BoardIntentTraceTest.tscn
@@ -269,8 +271,9 @@ func _ready() -> void:
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
-	# The pad's action-button half is a direct call until R6; the hand pick
-	# already goes through CardManager.card_selected.
+	# A in free browse plays the card by its type: the action begins with
+	# no button pressed (source=pad), then the card's pick.
+	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=pad")
 	golden.append("PICK_HAND_CARD seat=0 action=PLAY_BATTLE card=ESD01-008 source=hand_card")
 	if not _sel.waiting_for_zone_select or _sel._zone_select_valid.is_empty():
 		_fail("A on the battle card did not open zone selection")
@@ -282,6 +285,9 @@ func _ready() -> void:
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=pad" % zone)
 	if not await _until_awaiting_action():
 		_fail("battle play did not return to an action")
+		return
+
+	if not await _trace_pad(golden):
 		return
 
 	# --- Pointer path (#180): a synthetic left click on a valid zone places
@@ -496,7 +502,8 @@ func _ready() -> void:
 	if not _sel._confirming_pass:
 		_fail("pad A on End Main did not ask for the pass confirmation")
 		return
-	_board.btn_confirm.pressed.emit()
+	# The End Main / Confirm binding presses Confirm while it shows.
+	await _tap(&"pad_end_main")
 	golden.append("END_MAIN seat=0 source=confirm_button")
 
 	# The golden ends at END_MAIN: what the passed turn asks next (step
@@ -520,6 +527,185 @@ func _hand_logical(card_id: String) -> int:
 		if hand[i].get("id", "") == card_id:
 			return i
 	return -1
+
+
+## The controller paths (#182): the cursor names its element and the router
+## makes the intent a click there makes; only the hovered play (A / LT / RT
+## on a hand card in free browse) begins its action with source=pad.
+## Returns false after reporting a failure.
+func _trace_pad(golden: Array[String]) -> bool:
+	var router: BoardInputRouter = _board._input_router
+	var top: String = _nav._side_for_pid(1)
+
+	# --- LT on a hovered monster card: Gain Rage with it ---
+	var rage_id: String = await _stage("ESD01-004")
+	_nav._enter_element("hand_%d" % _hand_visual(rage_id))
+	await _tick(1)
+	await _tap(&"pad_play_card_rage")
+	golden.append("BEGIN_ACTION seat=0 action=GAIN_RAGE source=pad")
+	golden.append("PICK_HAND_CARD seat=0 action=GAIN_RAGE card=ESD01-004 source=hand_card")
+	golden.append("PLAY seat=0 action=GAIN_RAGE card=ESD01-004 source=hand_card")
+	if not await _until_awaiting_action():
+		_fail("LT gain rage did not return to an action")
+		return false
+
+	# --- LT on a battle card: Gain Rage opens (a monster card is in the
+	# hand) but the hovered card is not selectable for it, so it backs out ---
+	await _stage("ESD01-004")
+	var unrage_id: String = await _stage("ESD01-008")
+	_nav._enter_element("hand_%d" % _hand_visual(unrage_id))
+	await _tick(1)
+	await _tap(&"pad_play_card_rage")
+	golden.append("BEGIN_ACTION seat=0 action=GAIN_RAGE source=pad")
+	golden.append("CANCEL seat=0 source=pad")
+	if _sel.waiting_for_card_select or _board.btn_gain_rage.disabled:
+		_fail("LT on an unselectable card did not back out of the card selection")
+		return false
+
+	# --- RT on a hovered card while invading is used up: the action begins
+	# and its handler opens nothing (no pick, no CANCEL) ---
+	var p0: PlayerState = _tm.game_state.players[0]
+	var invaded_before := p0.has_invaded_this_turn
+	p0.has_invaded_this_turn = true
+	await _tap(&"pad_play_card_invasion")
+	p0.has_invaded_this_turn = invaded_before
+	golden.append("BEGIN_ACTION seat=0 action=INVADE source=pad")
+	if _sel.waiting_for_card_select:
+		_fail("RT with invading used up opened a card selection")
+		return false
+
+	# --- A on an action button, then A on Cancel ---
+	_nav._enter_element("ap_play_battle")
+	await _tick(1)
+	await _tap(&"pad_confirm")
+	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=action_button")
+	if not _sel.waiting_for_card_select:
+		_fail("pad A on Play Battle did not open card selection")
+		return false
+	_nav._enter_element("ap_cancel")
+	await _tick(1)
+	await _tap(&"pad_confirm")
+	golden.append("CANCEL seat=0 source=cancel_button")
+	if _sel.waiting_for_card_select:
+		_fail("pad A on Cancel did not back out of the card selection")
+		return false
+
+	# --- Zone-target prompt: A on a zone it does not take, then on one ---
+	var valid_zones: Array[int] = [0, 2]
+	var zone_answer: Array[int] = [-2]
+	var zone_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		zone_answer[0] = await _tm.player_input.select_zone(0, 1, valid_zones, "trace: pad zone", false)
+	zone_ask.call()
+	await _tick(3)
+	_nav._enter_element("%s_z2" % top)
+	await _tick(1)
+	await _tap(&"pad_confirm")
+	_nav._enter_element("%s_z3" % top)
+	await _tick(1)
+	await _tap(&"pad_confirm")
+	golden.append("PICK_ZONE seat=0 zone=2 board=1 prompt=zone_target source=zone_slot")
+	golden.append("ANSWER seat=0 zone=2 board=1 prompt=zone_target source=zone_slot")
+	if zone_answer[0] != 2:
+		_fail("pad zone prompt answered %d, expected 2" % zone_answer[0])
+		return false
+
+	# --- Multi-zone prompt: two A toggles, then the End Main / Confirm
+	# binding presses Confirm ---
+	var zones_valid: Array[int] = [0, 2, 3]
+	var zones_answer: Array = [null]
+	var zones_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		zones_answer[0] = await _tm.player_input.select_zones(0, 1, zones_valid, 2, false, "trace: pad zones")
+	zones_ask.call()
+	await _tick(3)
+	for zone_num: int in [1, 4]:
+		_nav._enter_element("%s_z%d" % [top, zone_num])
+		await _tick(1)
+		await _tap(&"pad_confirm")
+	golden.append("TOGGLE_PICK seat=0 zone=0 board=1 prompt=zones_target source=zone_slot")
+	golden.append("TOGGLE_PICK seat=0 zone=3 board=1 prompt=zones_target source=zone_slot")
+	await _tap(&"pad_end_main")
+	golden.append("ANSWER seat=0 board=1 prompt=zones_target value=[0,3] source=confirm_button")
+	if str(zones_answer[0]) != str([0, 3]):
+		_fail("pad zones prompt answered %s, expected [0, 3]" % str(zones_answer[0]))
+		return false
+
+	# --- Strategy-target prompt: A on the slot ---
+	var strat_valid: Array[int] = [1]
+	var strat_answer: Array[int] = [-2]
+	var strat_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		strat_answer[0] = await _tm.player_input.select_strategy(0, 1, strat_valid, "trace: pad strategy")
+	strat_ask.call()
+	await _tick(3)
+	_nav._enter_element("%s_strategy_1" % top)
+	await _tick(1)
+	await _tap(&"pad_confirm")
+	golden.append("PICK_STRATEGY seat=0 board=1 strategy=1 prompt=strategy_target source=strategy_slot")
+	golden.append("ANSWER seat=0 board=1 strategy=1 prompt=strategy_target source=strategy_slot")
+	if strat_answer[0] != 1:
+		_fail("pad strategy prompt answered %d, expected 1" % strat_answer[0])
+		return false
+
+	# --- Choice panel: A on the second option ---
+	var options: Array[String] = ["first", "second"]
+	var choice_answer: Array[int] = [-2]
+	var choice_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		choice_answer[0] = await _tm.player_input.choose_option(0, options, "trace: pad choose")
+	choice_ask.call()
+	await _tick(3)
+	_nav._enter_element("choice_1")
+	await _tick(1)
+	await _tap(&"pad_confirm")
+	golden.append("ANSWER seat=0 prompt=choice value=1 source=choice_button")
+	if choice_answer[0] != 1:
+		_fail("pad choice answered %d, expected 1" % choice_answer[0])
+		return false
+
+	# --- The pad-A twin: A's mirrored ui_accept commits the same answer in
+	# the same frame; the router drops it before the policy ---
+	var twin_answer: Array[int] = [-2]
+	var twin_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		twin_answer[0] = await _tm.player_input.choose_option(0, options, "trace: pad twin")
+	twin_ask.call()
+	await _tick(3)
+	_nav._enter_element("choice_0")
+	await _tick(1)
+	var twin := BoardIntent.answer(0, &"choice", &"ui_accept")
+	twin.value = 0
+	_nav._confirm()
+	var twin_ran := router.submit(twin)
+	golden.append("ANSWER seat=0 prompt=choice value=0 source=choice_button")
+	await _tick(2)
+	if twin_ran or twin_answer[0] != 0:
+		_fail("the pad-A twin was not dropped (ran=%s, answer=%d)" % [twin_ran, twin_answer[0]])
+		return false
+
+	# --- Hand-card prompt: A on the card ---
+	var pick_id: String = await _stage("ESD01-009")
+	var pick_index: int = _hand_logical(pick_id)
+	var pick_valid: Array[int] = [pick_index]
+	var pick_answer: Array[int] = [-2]
+	var pick_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		pick_answer[0] = await _tm.player_input.select_hand_card(0, pick_valid, "trace: pad pick", false)
+	pick_ask.call()
+	await _tick(3)
+	_nav._enter_element("hand_%d" % _hand_visual(pick_id))
+	await _tick(1)
+	await _tap(&"pad_confirm")
+	golden.append("PICK_HAND_CARD seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")
+	golden.append("ANSWER seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")
+	if pick_answer[0] != pick_index:
+		_fail("pad hand-card prompt answered %d, expected %d" % [pick_answer[0], pick_index])
+		return false
+	if not await _until_awaiting_action():
+		_fail("pad prompts did not return to an action")
+		return false
+	return true
 
 
 ## The gallery overlays: each engine prompt opens its overlay, a real widget

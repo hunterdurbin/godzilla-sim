@@ -196,7 +196,7 @@ func _emit_ctx(mode: String, valid: Array[int] = [], board_pid: int = -1, hand_p
 	# Confirm's glyph must advertise the pad button that actually presses it:
 	# only the pass-confirmation jail parks the cursor ON the button (A works
 	# there); every other prompt consumes A for selection, so the working
-	# path is pad_end_main via press_primary_button().
+	# path is pad_end_main (GamepadBoardNav._press_primary).
 	if confirm_glyph:
 		confirm_glyph.action = &"pad_confirm" if mode == "confirm" else &"pad_end_main"
 	selection_context_changed.emit({
@@ -499,47 +499,20 @@ func end_placement(zone: int, source: StringName) -> BoardIntent:
 			card_id, zone, source)
 
 
-## Direct play for controller hand-hover: runs the exact flow of pressing
-## the matching action button and then clicking the card, so every gating
-## rule (turn, multiplayer, playable lists) is reused. Returns false — with
-## the action panel restored — when the card isn't playable for `action`.
-func play_card_from_hand(card: Control, action: CardEnums.ActionType) -> bool:
-	if waiting_for_card_select or waiting_for_zone_select or _confirming_pass:
+## Whether a step of the action flow is open (a card or zone pick, the
+## pass confirmation): the controller's hovered play starts none then.
+func has_staged_step() -> bool:
+	return waiting_for_card_select or waiting_for_zone_select or _confirming_pass
+
+
+## A press of the open choice's button `btn` (the controller's A): the
+## answer its click makes. False when `btn` is no choice button.
+func press_choice_button(btn: BaseButton) -> bool:
+	var index := _choice_buttons.find(btn)
+	if index < 0:
 		return false
-	match action:
-		CardEnums.ActionType.PLAY_BATTLE:
-			_on_play_battle_pressed()
-		CardEnums.ActionType.PLAY_STRATEGY:
-			_on_play_strategy_pressed()
-		CardEnums.ActionType.GAIN_RAGE:
-			_on_gain_rage_pressed()
-		CardEnums.ActionType.PLAY_MONSTER:
-			_on_play_monster_pressed()
-		CardEnums.ActionType.INVADE:
-			_on_invade_pressed()
-		_:
-			return false
-	if not waiting_for_card_select:
-		return false # Gated out (not your turn / nothing playable)
-	var board := _get_active_player_board()
-	if board == null or board.hand_manager == null:
-		return false
-	var hand_mgr: CardManager = board.hand_manager
-	var idx := hand_mgr.managed_cards.find(card)
-	if idx < 0 or not ("is_selectable" in card and card.is_selectable):
-		_on_cancel_pressed()
-		return false
-	hand_mgr.select_card_at(idx)
+	_on_choice_button_pressed(index)
 	return true
-
-
-## The single button pad_end_main maps to: Confirm while a prompt shows one,
-## otherwise End Main.
-func press_primary_button() -> void:
-	if btn_confirm.visible and not btn_confirm.disabled:
-		btn_confirm.pressed.emit()
-	elif btn_end_main.visible and not btn_end_main.disabled:
-		btn_end_main.pressed.emit()
 
 
 # --- Staging intents (BoardInputRouter, ADR 0009) ---

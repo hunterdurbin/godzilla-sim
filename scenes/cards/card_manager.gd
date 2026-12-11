@@ -616,14 +616,21 @@ func _resync_selectable_indices() -> void:
 	selectable_indices = fresh
 
 
-## Programmatic selection (controller navigation): emits card_selected
-## exactly like a click on a selectable card, honoring selection mode and
-## the valid-indices filter.
+## Programmatic selection (the online pilot): emits card_selected exactly
+## like a click on a selectable card, honoring selection mode and the
+## valid-indices filter.
 func select_card_at(index: int) -> void:
+	if can_select_at(index):
+		card_selected.emit(managed_cards[index], index)
+
+
+## Whether the card at `index` takes a pick now: the hand is in selection
+## mode and the index is in range and in the valid-indices filter (empty =
+## any card). The controller's hand pick (BoardInputRouter.pick_hand_card)
+## gates on it.
+func can_select_at(index: int) -> bool:
 	if not selection_mode:
-		return
+		return false
 	if index < 0 or index >= managed_cards.size():
-		return
-	if not selectable_indices.is_empty() and index not in selectable_indices:
-		return
-	card_selected.emit(managed_cards[index], index)
+		return false
+	return selectable_indices.is_empty() or index in selectable_indices

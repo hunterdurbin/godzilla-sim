@@ -281,7 +281,9 @@ func _ready() -> void:
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(2)
+	# A in free browse begins the action with no button pressed (#182).
 	if not _expect_trace(mark, [
+		"BEGIN_ACTION seat=0 action=PLAY_STRATEGY source=pad",
 		"PICK_HAND_CARD seat=0 action=PLAY_STRATEGY card=%s source=hand_card" % STRATEGY_ID,
 		"PICK_STRATEGY seat=0 board=0 strategy=1 prompt=play_strategy source=strategy_slot",
 		"PLAY seat=0 action=PLAY_STRATEGY card=%s strategy=1 source=strategy_slot" % STRATEGY_ID,
