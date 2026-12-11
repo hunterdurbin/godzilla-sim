@@ -131,6 +131,8 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 	if is_game_over or flow_state != FlowState.AWAITING_ACTION:
 		return
 	flow_state = FlowState.PROCESSING_ACTION
+	var player_id := game_state.current_player_id
+	var card := _action_card(player_id, action, params)
 
 	if action == CardEnums.ActionType.PASS:
 		# The pass is an action (cause scope): the main phase's end abilities
@@ -142,6 +144,8 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 		effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
 		effect_handler.log_scope.end_action()
 		phase_ended.emit(CardEnums.GamePhase.MAIN)
+		if events:
+			events.action_resolved.emit(player_id, action, card, params)
 		# Stay out of AWAITING_ACTION through the automated phases
 		# (COUNTER → END → START) so submit_action calls are dropped until
 		# the next MAIN phase is ready for input.
@@ -151,6 +155,9 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 		return
 
 	var winner := await execute_action(action, params)
+	if events:
+		# Before the game end below; teardown (events null) reports nothing.
+		events.action_resolved.emit(player_id, action, card, params)
 	if is_game_over:
 		return
 	if winner >= 0:
@@ -159,6 +166,16 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 
 	# Loop back for more actions
 	_prompt_player_actions()
+
+
+## The hand card a main-phase action uses (params "hand_index"), as a copy
+## taken before the action moves it; {} for PASS or no such card.
+func _action_card(player_id: int, action: CardEnums.ActionType, params: Dictionary) -> Dictionary:
+	if action == CardEnums.ActionType.PASS:
+		return {}
+	var hand: Array[Dictionary] = game_state.players[player_id].hand
+	var at := int(params.get("hand_index", -1))
+	return hand[at].duplicate() if at >= 0 and at < hand.size() else {}
 
 
 func execute_action(action: CardEnums.ActionType, params: Dictionary) -> int:

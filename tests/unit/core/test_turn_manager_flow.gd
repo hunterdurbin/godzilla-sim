@@ -216,3 +216,21 @@ func test_end_phase_end_ability_resolves_before_the_turn_ends() -> void:
 	assert_array(effect.resolved_in).is_equal([[1, 0]])
 	assert_bool(tm.effect_handler.check_timing.has_pending()).is_false()
 	assert_int(state.current_player_id).is_equal(1)
+
+
+func test_a_submitted_action_reports_action_resolved_with_its_hand_card() -> void:
+	var state := _flow_state()
+	var tm := States.make_turn_manager(state, ScriptedPlayerInput.new())
+	tm.start_game(0)
+	var resolved: Array = []
+	tm.events.action_resolved.connect(func(pid: int, action: int, card: Dictionary, params: Dictionary) -> void:
+		resolved.append([pid, action, CardUtils.base_id(card), params.get("zone_index", -1)]))
+	var hand_card: String = CardUtils.base_id(state.players[0].hand[0])
+
+	await tm.submit_action(CardEnums.ActionType.PLAY_BATTLE, {"hand_index": 0, "zone_index": 2})
+	await tm.submit_action(CardEnums.ActionType.PASS)
+
+	assert_array(resolved).is_equal([
+		[0, CardEnums.ActionType.PLAY_BATTLE, hand_card, 2],
+		[0, CardEnums.ActionType.PASS, "", -1],
+	])

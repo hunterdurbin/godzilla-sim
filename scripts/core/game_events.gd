@@ -48,6 +48,16 @@ const STOP_KINDS: Array[String] = [
 # Bus signals: emitted by the logic layer via `events.<signal>.emit(...)`,
 # never from this class — silence the per-class unused_signal analysis.
 @warning_ignore_start("unused_signal")
+## A main-phase action submitted through TurnManager.submit_action has
+## resolved: the action and its check timing ran (10.4.4.1), or, for PASS,
+## the main phase ended (its end abilities resolve at the counter phase's
+## opening check timing). Emitted before the win check's game end, so an
+## invasion that wins the game is reported too. `card` is the hand card the
+## action used, as it was when submitted ({} for PASS); `action` a
+## CardEnums.ActionType. Not emitted by KAIJU rollouts (execute_action).
+## Consumers: the lesson step engine (scripts/tutorial/), which passes an
+## action step when its game action resolves.
+signal action_resolved(player_id: int, action: int, card: Dictionary, params: Dictionary)
 signal battle_card_played(player_id: int, card: Dictionary, zone_index: int)
 signal strategy_card_played(player_id: int, card: Dictionary, strategy_index: int)
 ## Every monster move (MonsterMover), not only advances: retreats and

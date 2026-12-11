@@ -1,0 +1,64 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_05_battle_card.json",
+	"script": [
+		{"action": "PLAY_MONSTER", "card": "ESD01-005"},
+		{"action": "PLAY_STRATEGY", "card": "ESD01-013"},
+		{"action": "GAIN_RAGE", "card": "ESD01-006"},
+		{"choice": "select_zone", "value": 1},
+		{"action": "PASS"}
+	],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_FIXTURE_STEP_01",
+			"spotlight": ["P2.Zone6"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_FIXTURE_STEP_02",
+			"card": {"card": "ESD02-009", "at": "Player1Hand", "callouts": ["rank", "counter_power"]},
+			"dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_FIXTURE_STEP_03",
+			"spotlight": ["ActionPanel/Row1/PlayBattle"], "dialog": "top",
+			"action": {"action": "PLAY_BATTLE", "card": "ESD02-009", "params": {"zone_index": 1}}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_FIXTURE_STEP_04",
+			"spotlight": ["P1.CPDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_FIXTURE_STEP_05",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_FIXTURE_STEP_06",
+			"spotlight": ["P1.CPDisplay", "P2.RageDisplay"], "dialog": "centre",
+			"wait": {"moment": "counter_check", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_FIXTURE_STEP_07",
+			"spotlight": ["P2.DeckInfo"], "dialog": "bottom",
+			"wait": {"moment": "start_draw", "seat": "P2"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_FIXTURE_STEP_08",
+			"spotlight": ["Player2Hand"], "spotlight_after": ["P2.Zone5"], "dialog": "bottom",
+			"wait": {"scripted_action": 1}
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_FIXTURE_STEP_09",
+			"spotlight": ["Player1Hand"], "dialog": "top",
+			"action": {"choice": "choose_hand_discards", "cards": ["ESD01-016"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_FIXTURE_STEP_10",
+			"spotlight": ["P1.Zone2"], "spotlight_after": ["P1.DiscardInfo"], "dialog": "top",
+			"wait": {"scripted_action": 4}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_FIXTURE_STEP_11", "dialog": "centre"
+		}
+	]
+}

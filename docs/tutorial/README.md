@@ -87,6 +87,11 @@ every prompt the action opens (hunterdurbin/godzilla-sim-issue-tracker#152 row 2
 from the lesson's "Scripted opponent moves" list, or an engine event (a
 counter check, an end-phase advance, game over).
 
+**Lesson files.** A script becomes a JSON lesson file read by the step
+engine (hunterdurbin/godzilla-sim-issue-tracker#158): format, waits and the
+"wait on the following step to narrate a moment before it happens" rule in
+`scripts/tutorial/README.md` § Lesson file.
+
 **Text.** Each sentence that states a rule ends with its citation: rule
 numbers from `comprehensive_rules/rules.txt` (v1.3) and Q&A numbers from
 `comprehensive_rules/qa.txt`; every Q&A cited is quoted verbatim under the

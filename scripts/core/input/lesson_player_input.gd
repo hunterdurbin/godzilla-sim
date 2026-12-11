@@ -36,7 +36,8 @@ extends SignalPlayerInput
 ## scripted seat for SCRIPTED_ACTION, the winner for GAME_OVER. One engine
 ## flow means at most one moment is held at a time.
 ##
-## Human-seat prompts emit as in SignalPlayerInput (the board shows them).
+## Human-seat prompts emit as in SignalPlayerInput (the board shows them);
+## each answer is reported by `choice_answered`.
 ## Call `bind_match(tm)` once the match is built (MatchFactory.setup /
 ## setup_from_save). `teardown()` drops every hold: a held engine resumes
 ## into the torn-down match and stops on its is_game_over guards, so no
@@ -76,6 +77,16 @@ signal moment_reached(moment: StringName, seat: int, held: bool)
 signal scripted_action_taken(seat: int, index: int, entry: Dictionary)
 ## The script no longer matches the game (see the class doc).
 signal script_diverged(seat: int, reason: String)
+## A seat that is not scripted (the human's) answered an engine choice:
+## `entry` is the answer the engine receives, in the script-entry shape of
+## the class doc (`{"choice": "<method>", "value" | "card" | "cards" |
+## "keep"/"discard" | "skip": ...}`, cards by base id), emitted as the
+## answer is returned. The lesson step engine passes an action step whose
+## game action is this answer (hunterdurbin/godzilla-sim-issue-tracker#158).
+signal choice_answered(seat: int, entry: Dictionary)
+## A seat that is not scripted is asked engine choice `kind` (a PlayerInput
+## method name), as the prompt opens: the engine waits on the player.
+signal choice_opened(seat: int, kind: String)
 signal _released()
 
 ## Seats played by their script (SessionConfig.scripted_seats at bind_match).
@@ -221,7 +232,10 @@ func teardown() -> void:
 
 func choose_option(player_id: int, options: Array[String], prompt: String) -> int:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, options, prompt)
+		_report_opened(player_id, "choose_option")
+		var option: int = await super(player_id, options, prompt)
+		_report_answer(player_id, {"choice": "choose_option", "value": option})
+		return option
 	var entry: Dictionary = _scripted_answer(player_id, "choose_option", options.size())
 	var picked := _int_answer(entry.get("value"))
 	if picked >= 0 and picked < options.size():
@@ -232,7 +246,11 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 
 func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> Dictionary:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, matching, all_cards, prompt, allow_skip)
+		_report_opened(player_id, "search_cards")
+		var found: Dictionary = await super(player_id, matching, all_cards, prompt, allow_skip)
+		_report_answer(player_id, {"choice": "search_cards", "skip": true} if found.is_empty()
+				else {"choice": "search_cards", "card": CardUtils.base_id(found)})
+		return found
 	var entry: Dictionary = _scripted_answer(player_id, "search_cards", matching.size() + int(allow_skip))
 	if entry.has("card"):
 		var found := _cards_by_id(matching, [entry["card"]])
@@ -246,7 +264,10 @@ func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[
 
 func select_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> Array[Dictionary]:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, matching, all_cards, prompt, min_count, max_count)
+		_report_opened(player_id, "select_cards")
+		var selected: Array[Dictionary] = await super(player_id, matching, all_cards, prompt, min_count, max_count)
+		_report_answer(player_id, {"choice": "select_cards", "cards": _base_ids(selected)})
+		return selected
 	var entry: Dictionary = _scripted_answer(player_id, "select_cards", matching.size() if matching.size() > min_count else 1)
 	var ids: Variant = entry.get("cards")
 	if ids is Array:
@@ -259,7 +280,10 @@ func select_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[
 
 func choose_hand_discards(player_id: int, count: int, hand_size: int) -> Array[int]:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, count, hand_size)
+		_report_opened(player_id, "choose_hand_discards")
+		var discards: Array[int] = await super(player_id, count, hand_size)
+		_report_answer(player_id, {"choice": "choose_hand_discards", "cards": _hand_base_ids(player_id, discards)})
+		return discards
 	var entry: Dictionary = _scripted_answer(player_id, "choose_hand_discards", hand_size if hand_size > count else 1)
 	var ids: Variant = entry.get("cards")
 	if ids is Array:
@@ -272,7 +296,12 @@ func choose_hand_discards(player_id: int, count: int, hand_size: int) -> Array[i
 
 func select_hand_card(player_id: int, valid_indices: Array[int], prompt: String, allow_skip: bool) -> int:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, valid_indices, prompt, allow_skip)
+		_report_opened(player_id, "select_hand_card")
+		var picked: int = await super(player_id, valid_indices, prompt, allow_skip)
+		var ids := _hand_base_ids(player_id, [picked] as Array[int])
+		_report_answer(player_id, {"choice": "select_hand_card", "skip": true} if ids.is_empty()
+				else {"choice": "select_hand_card", "card": ids[0]})
+		return picked
 	var entry: Dictionary = _scripted_answer(player_id, "select_hand_card", valid_indices.size() + int(allow_skip))
 	if entry.has("card"):
 		var picked := hand_indices_by_id(player_id, [entry["card"]], valid_indices)
@@ -286,7 +315,10 @@ func select_hand_card(player_id: int, valid_indices: Array[int], prompt: String,
 
 func select_zone(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, max_rank: int = -1) -> int:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
+		_report_opened(player_id, "select_zone")
+		var zone: int = await super(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
+		_report_answer(player_id, {"choice": "select_zone", "value": zone})
+		return zone
 	var entry: Dictionary = _scripted_answer(player_id, "select_zone", valid_zones.size() + int(allow_skip))
 	var picked := _int_answer(entry.get("value"))
 	if picked in valid_zones or (picked == -1 and allow_skip):
@@ -297,7 +329,10 @@ func select_zone(player_id: int, target_player_id: int, valid_zones: Array[int],
 
 func select_zones(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> Array[int]:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, target_player_id, valid_zones, count, up_to, prompt, constraints)
+		_report_opened(player_id, "select_zones")
+		var zones: Array[int] = await super(player_id, target_player_id, valid_zones, count, up_to, prompt, constraints)
+		_report_answer(player_id, {"choice": "select_zones", "value": zones.duplicate()})
+		return zones
 	var entry: Dictionary = _scripted_answer(player_id, "select_zones", valid_zones.size() if up_to or valid_zones.size() > count else 1)
 	var raw: Variant = entry.get("value")
 	if raw is Array:
@@ -315,7 +350,10 @@ func select_zones(player_id: int, target_player_id: int, valid_zones: Array[int]
 
 func select_strategy(player_id: int, target_player_id: int, valid_indices: Array[int], prompt: String) -> int:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, target_player_id, valid_indices, prompt)
+		_report_opened(player_id, "select_strategy")
+		var slot: int = await super(player_id, target_player_id, valid_indices, prompt)
+		_report_answer(player_id, {"choice": "select_strategy", "value": slot})
+		return slot
 	var entry: Dictionary = _scripted_answer(player_id, "select_strategy", valid_indices.size())
 	var picked := _int_answer(entry.get("value"))
 	if picked in valid_indices:
@@ -326,7 +364,11 @@ func select_strategy(player_id: int, target_player_id: int, valid_indices: Array
 
 func arrange_deck(player_id: int, cards: Array[Dictionary], prompt: String) -> Dictionary:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, cards, prompt)
+		_report_opened(player_id, "arrange_deck")
+		var arranged: Dictionary = await super(player_id, cards, prompt)
+		_report_answer(player_id, {"choice": "arrange_deck",
+				"keep": _base_ids(arranged.get("keep", [])), "discard": _base_ids(arranged.get("discard", []))})
+		return arranged
 	var entry: Dictionary = _scripted_answer(player_id, "arrange_deck", cards.size())
 	var keep_ids: Variant = entry.get("keep")
 	var discard_ids: Variant = entry.get("discard", [])
@@ -349,7 +391,11 @@ func acknowledge_reveal(player_id: int, cards: Array[Dictionary], title: String)
 
 func choose_rankup(player_id: int, monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> int:
 	if not is_scripted_seat(player_id):
-		return await super(player_id, monsters, valid_indices, prompt)
+		_report_opened(player_id, "choose_rankup")
+		var rank_up: int = await super(player_id, monsters, valid_indices, prompt)
+		_report_answer(player_id, {"choice": "choose_rankup", "card": CardUtils.base_id(monsters[rank_up])}
+				if rank_up >= 0 and rank_up < monsters.size() else {"choice": "choose_rankup", "skip": true})
+		return rank_up
 	var entry: Dictionary = _scripted_answer(player_id, "choose_rankup", valid_indices.size())
 	if entry.has("card"):
 		var found := _indices_by_id(monsters, [entry["card"]], valid_indices)
@@ -398,6 +444,35 @@ func _scripted_answer(seat: int, kind: String, answers: int) -> Dictionary:
 		diverge(seat, "engine asked %s, script entry %d answers %s" % [kind, script_cursor(seat), next["choice"]])
 		return {}
 	return take_script_entry(seat)
+
+
+func _report_opened(seat: int, kind: String) -> void:
+	if not _torn_down:
+		choice_opened.emit(seat, kind)
+
+
+func _report_answer(seat: int, entry: Dictionary) -> void:
+	if not _torn_down:
+		choice_answered.emit(seat, entry)
+
+
+func _base_ids(cards: Array) -> Array[String]:
+	var out: Array[String] = []
+	for card: Variant in cards:
+		if card is Dictionary:
+			out.append(CardUtils.base_id(card))
+	return out
+
+
+func _hand_base_ids(seat: int, indices: Array[int]) -> Array[String]:
+	var out: Array[String] = []
+	if game_state == null:
+		return out
+	var hand: Array[Dictionary] = game_state.players[seat].hand
+	for i in indices:
+		if i >= 0 and i < hand.size():
+			out.append(CardUtils.base_id(hand[i]))
+	return out
 
 
 func _diverge_on_bad_answer(seat: int, entry: Dictionary, kind: String) -> void:
