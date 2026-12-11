@@ -26,7 +26,11 @@ On the board (scenes/) the port is reached only from BoardInputRouter's
 executor (hunterdurbin/godzilla-sim-issue-tracker#178): input handlers submit
 a BoardIntent, so the router's IntentPolicy sees every game action. Flags
 `<x>commands.submit_action` / `<x>commands.resolve_*` in scenes/ outside
-scenes/board/modules/board_input_router.gd.
+scenes/board/modules/board_input_router.gd. EffectUIRouter's gallery-overlay
+answers go the same way (hunterdurbin/godzilla-sim-issue-tracker#183): in
+scripts/session/effect_ui_router.gd the only port call left is
+`resolve_cards_revealed`, the auto-dismiss of a reveal nobody dismisses (the
+bot's seat, the dedicated server, a board with no reveal overlay).
 
 Usage: python3 scripts/tools/check_board_intents.py
 """
@@ -49,6 +53,10 @@ RESOLVE_RE = re.compile(r"\bplayer_input\s*\.\s*resolve_\w+")
 RPC_RE = re.compile(r"\b(_rpc_submit_action|_rpc_\w+_resolved|send_to_host)\b")
 ROUTER = "scenes/board/modules/board_input_router.gd"
 PORT_CALL_RE = re.compile(r"\bcommands\s*\.\s*(submit_action|resolve_\w+)\b")
+EFFECT_UI_ROUTER = "scripts/session/effect_ui_router.gd"
+# Not a player answer: the reveal auto-dismiss (bot seat, dedicated server,
+# no reveal overlay registered).
+ER_EXEMPT_RE = re.compile(r"\bcommands\s*\.\s*resolve_cards_revealed\b")
 
 
 def gd_files():
@@ -70,11 +78,12 @@ def violations(path, lines):
 
 
 def router_bypasses(path, lines):
-    """Board sends that skip BoardInputRouter (scenes/ only)."""
-    if not path.startswith("scenes/") or path == ROUTER:
+    """Board sends that skip BoardInputRouter (scenes/ and EffectUIRouter)."""
+    is_er = path == EFFECT_UI_ROUTER
+    if not (path.startswith("scenes/") or is_er) or path == ROUTER:
         return
     for i, line in enumerate(lines, 1):
-        if PORT_CALL_RE.search(line):
+        if PORT_CALL_RE.search(line) and not (is_er and ER_EXEMPT_RE.search(line)):
             yield "%s:%d  %s" % (path, i, line.strip())
 
 
@@ -111,7 +120,10 @@ def self_test():
         (sel, "\t_board._input_router.submit(intent)"): False,
         (ROUTER, "\t\t\tcommands.resolve_choice(int(intent.value))"): False,
         (ROUTER, "\t\t\t_board._session.commands.submit_action(intent.action, params)"): False,
-        ("scripts/session/effect_ui_router.gd", "\tsession.commands.resolve_choice(index)"): False,
+        ("scripts/session/effect_ui_router.gd", "\tsession.commands.resolve_deck_search(selected)"): True,
+        ("scripts/session/effect_ui_router.gd", "\tsession.commands.resolve_cards_revealed.call_deferred()"): False,
+        ("scripts/session/effect_ui_router.gd", "\t\tanswer_sink.call(intent)"): False,
+        ("scripts/session/game_session.gd", "\tcommands.resolve_choice(index)"): False,
     }
     bad += [src for (path, src), expect in bypass_cases.items()
             if bool(list(router_bypasses(path, [src]))) != expect]
