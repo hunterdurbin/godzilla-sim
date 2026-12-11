@@ -18,7 +18,8 @@ extends Node
 ##   await v.act(action, params)   submit a CardEnums.ActionType through
 ##            tm.submit_action once the engine awaits an action, close the
 ##            overlays it opens, and wait for the next AWAITING_ACTION.
-##            Params: PLAY_BATTLE {hand_index, zone_index}; PLAY_STRATEGY /
+##            Params: PLAY_BATTLE {hand_index, zone_index}; PLAY_STRATEGY
+##            {hand_index[, strategy_index]} (omitted = first empty zone);
 ##            GAIN_RAGE / PLAY_MONSTER / INVADE {hand_index}
 ##            (scripts/core/action_handler.gd execute()).
 ##   await v.check_sync(pid, label) -> bool   rendered hand / zones vs

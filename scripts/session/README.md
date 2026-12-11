@@ -99,7 +99,10 @@ as `prompt`, `CONFIRM_STEP`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
 runs the board's `_before_action_sent` bookkeeping for a game action and
 calls the port. The steps toward one — an action button (`BEGIN_ACTION`),
 a hand pick (`PICK_HAND_CARD`), a prompt's zone / strategy pick
-(`PICK_ZONE`, `PICK_STRATEGY`), a multi-pick toggle (`TOGGLE_PICK`),
+(`PICK_ZONE`, `PICK_STRATEGY`; also the strategy zone a strategy card is
+played into, sent as the action's `strategy_index` and validated by the host,
+rule 10.5.2.1.3, hunterdurbin/godzilla-sim-issue-tracker#189), a multi-pick
+toggle (`TOGGLE_PICK`),
 `CANCEL`, `BEGIN_END_MAIN` — are staging intents through the same policy,
 run by SelectionController's state machine
 (hunterdurbin/godzilla-sim-issue-tracker#179).

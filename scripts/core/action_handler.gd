@@ -49,7 +49,7 @@ func execute(action: CardEnums.ActionType, params: Dictionary, state: GameState)
 		CardEnums.ActionType.PLAY_BATTLE:
 			await plays.play_battle_card(params["hand_index"], params["zone_index"], state)
 		CardEnums.ActionType.PLAY_STRATEGY:
-			plays.play_strategy_card(params["hand_index"], state)
+			plays.play_strategy_card(params["hand_index"], state, int(params.get("strategy_index", -1)))
 		CardEnums.ActionType.GAIN_RAGE:
 			plays.gain_rage(params["hand_index"], state)
 		CardEnums.ActionType.PLAY_MONSTER:

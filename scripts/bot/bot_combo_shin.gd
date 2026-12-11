@@ -399,7 +399,7 @@ func _try_play_card(hand_idx: int, player: PlayerState, opponent: PlayerState,
 			return []
 		if hand_idx not in rules_eng.get_playable_strategy_cards(player):
 			return []
-		return [CardEnums.ActionType.PLAY_STRATEGY, {"hand_index": hand_idx}]
+		return [CardEnums.ActionType.PLAY_STRATEGY, BotPlayer.strategy_play_params(player, hand_idx)]
 
 	elif card_type == CardEnums.CardType.BATTLE:
 		if CardEnums.ActionType.PLAY_BATTLE not in valid_actions:

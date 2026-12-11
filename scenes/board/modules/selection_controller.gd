@@ -44,6 +44,10 @@ var selected_card_id: String = ""
 var _selected_card_data: Dictionary = {} # Card data dict for the selected card
 var _confirming_pass: bool = false
 var _zone_select_valid: Array[int] = []
+## The strategy slot step of a strategy play (rule 10.5.2.1.3): the free
+## strategy zones offered, while waiting_for_zone_select with pending_action
+## PLAY_STRATEGY. Empty otherwise.
+var _strategy_slot_valid: Array[int] = []
 var _snap_preview_slot = null # Slot or Control currently being snap-previewed
 var _highlighted_card: Control = null # Card with selection highlight border
 # The hand each hand-pick step takes picks from (null = none open). The
@@ -244,6 +248,7 @@ func reset_for_rematch() -> void:
 	selected_card_id = ""
 	_selected_card_data = {}
 	_zone_select_valid.clear()
+	_strategy_slot_valid.clear()
 	_drag_card = null
 	_drag_valid_zones.clear()
 	_drag_action = CardEnums.ActionType.PASS
@@ -558,7 +563,10 @@ func stage(intent: BoardIntent) -> void:
 		BoardIntent.Kind.PICK_ZONE:
 			_on_zone_target_slot_clicked(intent.zone + 1, intent.board_pid)
 		BoardIntent.Kind.PICK_STRATEGY:
-			_on_strategy_target_slot_clicked(0, intent.board_pid, intent.strategy_idx)
+			if intent.prompt == &"play_strategy":
+				_play_strategy_in_slot(intent.strategy_idx)
+			else:
+				_on_strategy_target_slot_clicked(0, intent.board_pid, intent.strategy_idx)
 
 
 ## The staging intent a pick of `card` in `hand` makes, or null when no open
@@ -593,6 +601,10 @@ func zone_pick_intent(board_pid: int, zone: int) -> BoardIntent:
 ## The staging intent a click on strategy slot `strategy_idx` of
 ## `board_pid`'s board makes: a valid slot of the open prompt, else null.
 func strategy_pick_intent(board_pid: int, strategy_idx: int) -> BoardIntent:
+	if waiting_for_zone_select and pending_action == CardEnums.ActionType.PLAY_STRATEGY \
+			and board_pid == _get_current_pid() and strategy_idx in _strategy_slot_valid:
+		return BoardIntent.pick_strategy(_get_current_pid(), board_pid, strategy_idx,
+				&"play_strategy", &"strategy_slot")
 	if _strategy_target_selecting and board_pid == _strategy_target_board_pid \
 			and strategy_idx in _strategy_target_valid_indices:
 		return BoardIntent.pick_strategy(_strategy_target_player_id, board_pid, strategy_idx,
@@ -701,11 +713,13 @@ func _on_hand_card_selected(card: Control, _visual_index: int) -> void:
 		CardEnums.ActionType.PLAY_BATTLE:
 			_enter_zone_selection()
 		CardEnums.ActionType.PLAY_STRATEGY:
-			var card_id := selected_card_id
-			var idx := _find_hand_index_by_id(card_id)
-			_cancel_selection()
-			if idx >= 0:
-				_play(CardEnums.ActionType.PLAY_STRATEGY, card_id, -1, &"hand_card")
+			# 10.5.2.1.3: the player indicates the strategy zone; with one
+			# free zone there is nothing to choose.
+			var free := _get_current_player().get_empty_strategy_zone_indices()
+			if free.size() > 1:
+				_enter_strategy_slot_selection(free)
+			else:
+				_play_selected_strategy(free[0] if not free.is_empty() else -1, &"hand_card")
 		CardEnums.ActionType.GAIN_RAGE:
 			var card_id := selected_card_id
 			var idx := _find_hand_index_by_id(card_id)
@@ -771,6 +785,47 @@ func _enter_zone_selection() -> void:
 	_emit_ctx("card_to_zone", valid_zones, active_pid)
 
 
+## The strategy slot step of a strategy play: the free strategy slots of
+## the player's own board are the pick targets (BoardInputRouter hands their
+## clicks to strategy_pick_intent; the pad sees a "strategy_target" step).
+func _enter_strategy_slot_selection(free: Array[int]) -> void:
+	waiting_for_card_select = false
+	waiting_for_zone_select = true
+	_strategy_slot_valid = free
+	card_select_prompt.text = tr("STR_GB_SELECT_STRATEGY_ZONE")
+	var active_pid := _get_current_pid()
+	if not is_multiplayer_game and active_pid != local_player_id:
+		_temporarily_collapse_opponent_hand()
+	else:
+		_temporarily_collapse_hand()
+	var board := _get_active_player_board()
+	if board:
+		board.hand_manager.exit_selection_mode()
+		for i in free:
+			var slot: Slot = board.strategy_slots[i]
+			slot.set_highlighted(true)
+			slot.in_selection_mode = true
+	_emit_ctx("strategy_target", free, active_pid)
+
+
+## Runs the PICK_STRATEGY of the strategy slot step: plays the selected card
+## into slot `strategy_idx`.
+func _play_strategy_in_slot(strategy_idx: int) -> void:
+	if not waiting_for_zone_select or strategy_idx not in _strategy_slot_valid:
+		return
+	_play_selected_strategy(strategy_idx, &"strategy_slot")
+
+
+## Ends the action flow and plays the selected strategy card into strategy
+## zone `strategy_idx`.
+func _play_selected_strategy(strategy_idx: int, source: StringName) -> void:
+	var card_id := selected_card_id
+	var idx := _find_hand_index_by_id(card_id)
+	_cancel_selection()
+	if idx >= 0:
+		_submit_intent(BoardIntent.play_strategy(_get_current_pid(), card_id, strategy_idx, source))
+
+
 func _on_zone_hover_clicked(_zone_index: int) -> void:
 	if not waiting_for_zone_select:
 		return
@@ -796,10 +851,9 @@ func _update_snap_preview() -> void:
 
 	# Check strategy slots
 	if not hovered_slot and _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
-		for slot in board.strategy_slots:
-			if slot and not slot.has_card() and Rect2(slot.global_position, slot.size).has_point(mouse_pos):
-				hovered_slot = slot
-				break
+		var strategy_idx := _free_strategy_slot_at(board, mouse_pos)
+		if strategy_idx >= 0:
+			hovered_slot = board.strategy_slots[strategy_idx]
 
 	# Check rage zone
 	if not hovered_slot and _drag_can_rage and board.rage_display:
@@ -819,6 +873,16 @@ func _update_snap_preview() -> void:
 
 	if hovered_slot:
 		_start_snap_preview(hovered_slot)
+
+
+## The empty strategy zone whose (shown) slot on `board` is under `pos`,
+## else -1: where a dragged strategy card would go.
+func _free_strategy_slot_at(board: Control, pos: Vector2) -> int:
+	for strategy_idx in _get_current_player().get_empty_strategy_zone_indices():
+		var slot: Slot = board.strategy_slots[strategy_idx]
+		if slot and slot.visible and Rect2(slot.global_position, slot.size).has_point(pos):
+			return strategy_idx
+	return -1
 
 
 func _start_snap_preview(target) -> void:
@@ -861,6 +925,7 @@ func _cancel_selection() -> void:
 	selected_card_id = ""
 	_selected_card_data = {}
 	_zone_select_valid = []
+	_strategy_slot_valid = []
 	action_prompt_panel.visible = false
 	btn_confirm.disabled = true
 	btn_cancel.disabled = true
@@ -873,6 +938,9 @@ func _cancel_selection() -> void:
 			board.hand_manager.exit_selection_mode()
 		if board:
 			board.clear_highlights()
+			for slot in board.strategy_slots:
+				if slot:
+					slot.in_selection_mode = false
 			for slot in board.zone_slots:
 				slot.in_selection_mode = false
 				if slot.card_placed.is_connected(_board_zone_slot_clicked_cb()):
@@ -1163,22 +1231,22 @@ func _on_hand_drag_ended(card: Control) -> void:
 					_play(CardEnums.ActionType.INVADE, card_id, -1, &"drag")
 					return
 
-		# Strategy cards target strategy slots (auto-placed, no zone_index needed)
+		# Strategy cards go into the free strategy slot they are dropped on
+		# (10.5.2.1.3).
 		if _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
-			for slot in board.strategy_slots:
-				if slot and not slot.has_card():
-					var rect := Rect2(slot.global_position, slot.size)
-					if rect.has_point(mouse_pos):
-						var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-						var hand_idx := _find_hand_index_by_id(card_id)
-						if hand_idx >= 0:
-							board.hand_manager.drop_handled = true
-							_drag_card = null
-							_drag_valid_zones = []
-							_restore_expanded_hand()
-							_restore_expanded_opponent_hand()
-							_play(CardEnums.ActionType.PLAY_STRATEGY, card_id, -1, &"drag")
-							return
+			var strategy_idx := _free_strategy_slot_at(board, mouse_pos)
+			if strategy_idx >= 0:
+				var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+				var hand_idx := _find_hand_index_by_id(card_id)
+				if hand_idx >= 0:
+					board.hand_manager.drop_handled = true
+					_drag_card = null
+					_drag_valid_zones = []
+					_restore_expanded_hand()
+					_restore_expanded_opponent_hand()
+					_submit_intent(BoardIntent.play_strategy(_get_current_pid(), card_id,
+							strategy_idx, &"drag"))
+					return
 		else:
 			for i in _drag_valid_zones:
 				var slot: Slot = board.zone_slots[i]
