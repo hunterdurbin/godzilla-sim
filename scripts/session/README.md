@@ -97,12 +97,19 @@ hunterdurbin/godzilla-sim-issue-tracker#178): input handlers build a
 as `prompt`, `CONFIRM_STEP`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
 `submit` it; the router's executor resolves hand indices from the card ids,
 runs the board's `_before_action_sent` bookkeeping for a game action and
-calls the port. EffectUIRouter's gallery-overlay answers still call the port
-directly (moved in R7).
+calls the port. The gallery overlays (deck search, card select, deck
+arrange, rank-up, reveal) answer the same way
+(hunterdurbin/godzilla-sim-issue-tracker#183): EffectUIRouter hands each
+overlay a resolve callback that builds the `ANSWER` intent (value shapes in
+its header) and passes it to `answer_sink`, which GameBoard sets to
+`BoardInputRouter.submit`. EffectUIRouter calls the port itself only for a
+reveal nobody dismisses: the bot's seat, the dedicated server, and a board
+with no reveal overlay registered.
 
 `scripts/tools/check_board_intents.py` fails on an engine or RPC send
 outside the adapters (and MultiplayerSync's host-side decode), and on a
-port call in `scenes/` outside BoardInputRouter. Other sends
+port call in `scenes/` outside BoardInputRouter (or in EffectUIRouter, but
+for that reveal auto-dismiss). Other sends
 (prompts and lifecycle — chat, concede, rematch, resync) still call
 `_sync._rpc_X.rpc(...)` directly. Adapters are unit-tested in
 `tests/unit/session/test_match_commands.gd`.

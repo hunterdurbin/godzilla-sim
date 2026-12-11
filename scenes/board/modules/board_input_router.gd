@@ -74,10 +74,21 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 			_board._end_game.on_concede_pressed()
 
 
-## The board-prompt answers (the gallery overlays still answer through
-## EffectUIRouter until R7).
+## The engine-choice answers: the board prompts (SelectionController) and
+## the gallery overlays (EffectUIRouter builds their intents; value shapes in
+## its header).
 func _answer(intent: BoardIntent, commands: MatchCommands) -> void:
 	match intent.prompt:
+		&"deck_search":
+			commands.resolve_deck_search(intent.value)
+		&"card_select":
+			commands.resolve_card_select(_cards(intent.value))
+		&"deck_arrange":
+			commands.resolve_deck_arrange(_cards(intent.value["keep"]), _cards(intent.value["discard"]))
+		&"monster_rankup":
+			commands.resolve_monster_rankup(int(intent.value))
+		&"cards_revealed":
+			commands.resolve_cards_revealed()
 		&"choice":
 			commands.resolve_choice(int(intent.value))
 		&"zone_target":
@@ -106,6 +117,13 @@ func _hand_index(seat: int, card_id: String) -> int:
 		if hand[i].get("id", "") == card_id:
 			return i
 	return -1
+
+
+## A card list as the port's typed Array[Dictionary].
+func _cards(cards: Array) -> Array[Dictionary]:
+	var typed: Array[Dictionary] = []
+	typed.assign(cards)
+	return typed
 
 
 ## Each id's hand index, in order; an id matches one hand card at most.

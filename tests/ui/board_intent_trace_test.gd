@@ -9,8 +9,9 @@ extends Node
 ## bypasses the router leaves a hole in the trace.
 ##
 ## Card ids are written as base ids (instance ids are minted per run).
-## Later router tickets (R3..R8) extend the golden with staging intents and
-## the pad/drag/overlay paths.
+## The gallery overlays (deck search, card select, deck arrange, rank-up,
+## reveal) answer through the router too (#183). Later router tickets
+## (R3..R8) extend the golden with staging intents and the pad/drag paths.
 ##
 ## Run:
 ##   godot --headless --quit-after 3000 res://tests/ui/BoardIntentTraceTest.tscn
@@ -45,12 +46,26 @@ class RecordingPolicy extends IntentPolicy:
 		return " ".join(parts)
 
 
+	## Card ids and card dictionaries print as base ids; a payload
+	## dictionary prints its keys sorted.
 	static func _value_str(value: Variant) -> String:
 		if value is Array:
 			var out: Array[String] = []
-			for v in value:
-				out.append(CardUtils.base_id({"id": v}) if v is String else str(v))
+			for v: Variant in value:
+				out.append(_value_str(v))
 			return "[%s]" % ",".join(out)
+		if value is String:
+			return CardUtils.base_id({"id": value})
+		if value is Dictionary:
+			var dict: Dictionary = value
+			if dict.has("id"):
+				return CardUtils.base_id(dict)
+			var keys: Array = dict.keys()
+			keys.sort()
+			var out: Array[String] = []
+			for key: Variant in keys:
+				out.append("%s:%s" % [key, _value_str(dict[key])])
+			return "{%s}" % ",".join(out)
 		return str(value)
 
 
@@ -246,6 +261,9 @@ func _ready() -> void:
 		_fail("hand-card prompt answered %d, expected %d" % [pick_answer[0], pick_index])
 		return
 
+	if not await _trace_overlays(golden):
+		return
+
 	# --- Step confirmation (the Confirm button) ---
 	var confirmed: Array[bool] = [false]
 	var confirm_ask := func() -> void:
@@ -293,3 +311,134 @@ func _hand_logical(card_id: String) -> int:
 		if hand[i].get("id", "") == card_id:
 			return i
 	return -1
+
+
+## The gallery overlays: each engine prompt opens its overlay, a real widget
+## signal answers it, and the answer must arrive as one ANSWER intent and
+## reach the engine. Returns false after reporting a failure.
+func _trace_overlays(golden: Array[String]) -> bool:
+	var a: Dictionary = _ed.mint_card("ESD01-004")
+	var b: Dictionary = _ed.mint_card("ESD01-008")
+	var c: Dictionary = _ed.mint_card("ESD01-009")
+	var pool: Array[Dictionary] = [a, b, c]
+
+	# --- Deck search: click a matching card ---
+	var matching: Array[Dictionary] = [a, b]
+	var search_answer: Array = [null]
+	var search_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		search_answer[0] = await _tm.player_input.search_cards(0, matching, pool, "trace: search", true)
+	search_ask.call()
+	await _tick(3)
+	if not _board.deck_search_overlay.visible:
+		_fail("deck search overlay not shown")
+		return false
+	var b_card: Control = _find_card(_board.deck_search_overlay, b["id"])
+	if b_card == null:
+		_fail("deck search overlay has no card %s" % b["id"])
+		return false
+	b_card.card_clicked.emit(b_card)
+	await _tick(2)
+	golden.append("ANSWER seat=0 prompt=deck_search value=ESD01-008 source=deck_search_overlay")
+	if search_answer[0] == null or search_answer[0].get("id", "") != b["id"]:
+		_fail("deck search answered %s, expected %s" % [search_answer[0], b["id"]])
+		return false
+
+	# --- Card select: pick one pool card, then Confirm ---
+	var select_answer: Array = [null]
+	var select_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		select_answer[0] = await _tm.player_input.select_cards(0, pool, pool, "trace: select", 1, 2)
+	select_ask.call()
+	await _tick(3)
+	var select_overlay: Control = _board.card_pool_select_overlay
+	if not select_overlay.visible:
+		_fail("card select overlay not shown")
+		return false
+	var c_card: Control = _find_card(select_overlay._pool_grid, c["id"])
+	if c_card == null:
+		_fail("card select pool has no card %s" % c["id"])
+		return false
+	c_card.card_clicked.emit(c_card)
+	await _tick(2)
+	select_overlay._confirm.pressed.emit()
+	await _tick(2)
+	golden.append("ANSWER seat=0 prompt=card_select value=[ESD01-009] source=card_select_overlay")
+	if select_answer[0] == null or select_answer[0].size() != 1 or select_answer[0][0].get("id", "") != c["id"]:
+		_fail("card select answered %s, expected [%s]" % [select_answer[0], c["id"]])
+		return false
+
+	# --- Deck arrange: Confirm keeps the cards in order ---
+	var arrange_cards: Array[Dictionary] = [a, b]
+	var arrange_answer: Array = [null]
+	var arrange_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		arrange_answer[0] = await _tm.player_input.arrange_deck(0, arrange_cards, "trace: arrange")
+	arrange_ask.call()
+	await _tick(3)
+	if not _board.deck_arrange_overlay.visible:
+		_fail("deck arrange overlay not shown")
+		return false
+	_board.deck_arrange_confirm.pressed.emit()
+	await _tick(2)
+	golden.append("ANSWER seat=0 prompt=deck_arrange value={discard:[],keep:[ESD01-004,ESD01-008]} source=deck_arrange_overlay")
+	if arrange_answer[0] == null or arrange_answer[0].get("keep", []).size() != 2:
+		_fail("deck arrange answered %s, expected keep=2" % [arrange_answer[0]])
+		return false
+
+	# --- Monster rank-up: click the one valid monster ---
+	var monsters: Array[Dictionary] = [a, b]
+	var rank_valid: Array[int] = [1]
+	var rank_answer: Array[int] = [-2]
+	var rank_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		rank_answer[0] = await _tm.player_input.choose_rankup(0, monsters, rank_valid, "trace: rank up")
+	rank_ask.call()
+	await _tick(3)
+	var rank_overlay: Control = _board.monster_deck_view_overlay
+	if not rank_overlay.rankup_selecting:
+		_fail("rank-up overlay not shown")
+		return false
+	var rank_card: Control = _find_card(rank_overlay, b["id"])
+	if rank_card == null:
+		_fail("rank-up overlay has no card %s" % b["id"])
+		return false
+	rank_card.card_clicked.emit(rank_card)
+	await _tick(2)
+	golden.append("ANSWER seat=0 prompt=monster_rankup value=1 source=rankup_overlay")
+	if rank_answer[0] != 1:
+		_fail("rank-up answered %d, expected 1" % rank_answer[0])
+		return false
+
+	# --- Reveal: Close dismisses it and releases the engine ---
+	var revealed: Array[Dictionary] = [c]
+	var reveal_done: Array[bool] = [false]
+	var reveal_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		await _tm.player_input.acknowledge_reveal(0, revealed, "trace: reveal")
+		reveal_done[0] = true
+	reveal_ask.call()
+	await _tick(3)
+	var reveal_overlay: Control = _board.zone_stack_view_overlay
+	if not reveal_overlay.visible:
+		_fail("reveal overlay not shown")
+		return false
+	reveal_overlay._close.pressed.emit()
+	await _tick(2)
+	golden.append("ANSWER seat=0 prompt=cards_revealed source=reveal_overlay")
+	if not reveal_done[0]:
+		_fail("closing the reveal did not release the engine")
+		return false
+	return true
+
+
+## The overlay card widget showing `card_id`, searched depth-first.
+func _find_card(root: Node, card_id: String) -> Control:
+	for child in root.get_children():
+		if child is Control and child.has_signal("card_clicked") and "card_data" in child \
+				and child.card_data.get("id", "") == card_id:
+			return child
+		var found: Control = _find_card(child, card_id)
+		if found != null:
+			return found
+	return null

@@ -4,8 +4,8 @@ extends ColorRect
 ## Deck-search prompt overlay: pick one matching card from a card grid
 ## (optionally skippable), with show-all and stacked gallery toggles and a
 ## "view board" stash. Registered with EffectUIRouter as the "deck_search"
-## handler; the resolve callback passed to show_prompt() handles the
-## host-vs-client routing.
+## handler; the resolve callback passed to show_prompt() turns the pick into
+## an ANSWER intent for BoardInputRouter.
 
 const CARD_SCENE: PackedScene = preload("res://scenes/cards/Card.tscn")
 
