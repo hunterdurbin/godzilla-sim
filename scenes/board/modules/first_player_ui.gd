@@ -126,12 +126,12 @@ func _cleanup_ui() -> void:
 func _on_chosen(go_first: bool) -> void:
 	if not choosing:
 		return
-	_cleanup_ui()
-
 	var chosen_id: int = chooser_id if go_first else (1 - chooser_id)
 
-	# Local: the board's sink sets `result`; client: sent to the host.
-	_board._input_router.submit(BoardIntent.choose_first_player(chooser_id, chosen_id, &"first_player_button"))
+	# Local: the board's sink sets `result`; client: sent to the host. The
+	# buttons go once the policy accepts the choice (refused, they stay).
+	_board.input_router.submit(BoardIntent.choose_first_player(chooser_id, chosen_id, &"first_player_button"),
+			_cleanup_ui)
 
 
 # --- RPC bodies (MultiplayerSync gates the direction; the board's ClientBoard /

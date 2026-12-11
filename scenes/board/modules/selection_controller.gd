@@ -48,6 +48,13 @@ var _zone_select_valid: Array[int] = []
 ## strategy zones offered, while waiting_for_zone_select with pending_action
 ## PLAY_STRATEGY. Empty otherwise.
 var _strategy_slot_valid: Array[int] = []
+## The hand indices the open card pick of the action flow takes by the
+## rules (before offer narrowing): `_apply_card_select_offer` re-narrows them.
+var _card_select_valid: Array[int] = []
+## Whether the action buttons show the last `_update_action_buttons` set (no
+## step or prompt has locked them since): `refresh_offers` re-applies it.
+var _buttons_offered: bool = false
+var _rules_valid_actions: Array = []
 var _snap_preview_slot = null # Slot or Control currently being snap-previewed
 var _highlighted_card: Control = null # Card with selection highlight border
 # The hand each hand-pick step takes picks from (null = none open). The
@@ -62,6 +69,13 @@ var _drag_valid_zones: Array[int] = []
 var _drag_action: CardEnums.ActionType = CardEnums.ActionType.PASS
 var _drag_can_rage: bool = false
 var _drag_can_invade: bool = false
+# What the drag offers (lit, snap-previewed): the targets above whose PLAY
+# the router's policy allows. A drop hit-tests the rules targets, so a drop
+# on an unlit one is a refused (signalled) PLAY.
+var _drag_offered_zones: Array[int] = []
+var _drag_offered_strategy: Array[int] = []
+var _drag_offers_rage: bool = false
+var _drag_offers_invade: bool = false
 
 # Hand discard selection state
 var _discard_selecting: bool = false
@@ -73,6 +87,7 @@ var _discard_selected_cards: Array[Control] = []
 var _hand_card_selecting: bool = false
 var _hand_card_player_id: int = -1
 var _hand_card_allow_skip: bool = false
+var _hand_card_valid: Array[int] = [] # Visual indices the rules allow
 
 # Zone target selection state (for effects that let the player pick a zone)
 var _zone_target_selecting: bool = false
@@ -215,6 +230,7 @@ func reset_for_rematch() -> void:
 	_hand_card_selecting = false
 	_hand_card_player_id = -1
 	_hand_card_allow_skip = false
+	_hand_card_valid.clear()
 	_zone_target_selecting = false
 	_zone_target_player_id = -1
 	_zone_target_board_pid = -1
@@ -249,6 +265,10 @@ func reset_for_rematch() -> void:
 	_drag_action = CardEnums.ActionType.PASS
 	_drag_can_rage = false
 	_drag_can_invade = false
+	_clear_drag_policy_allows()
+	_card_select_valid.clear()
+	_buttons_offered = false
+	_rules_valid_actions = []
 	pending_action = CardEnums.ActionType.PASS
 	_card_pick_hand = null
 	_discard_hand = null
@@ -298,14 +318,43 @@ var _fab_action_btns: Array[Button]:
 
 # --- Board bridge: helpers still owned by the board ---
 ## Every game action and board-prompt answer goes through the board's
-## BoardInputRouter (ADR 0009).
+## BoardInputRouter (ADR 0009). `close_step` is the step cleanup the intent
+## ends (BoardInputRouter.submit's `before_run`): it runs only when the
+## policy accepts, so a refused intent leaves the prompt or step open.
 ## False when the router refused it.
-func _submit_intent(intent: BoardIntent) -> bool:
-	return _board._input_router.submit(intent)
+func _submit_intent(intent: BoardIntent, close_step: Callable = Callable()) -> bool:
+	return _board.input_router.submit(intent, close_step)
 
 
-func _play(action: CardEnums.ActionType, card_id: String, zone: int, source: StringName) -> void:
-	_submit_intent(BoardIntent.play(_get_current_pid(), action, card_id, zone, source))
+## Offer narrowing (hunterdurbin/godzilla-sim-issue-tracker#184): whether
+## the router's policy lets `probe` (source BoardIntent.PROBE) through.
+func _policy_allows(probe: BoardIntent) -> bool:
+	return _board.input_router.allows(probe)
+
+
+## The END_MAIN or BEGIN_END_MAIN End Main makes for the current seat.
+func _end_main_probe() -> BoardIntent:
+	var seat := _get_current_pid()
+	if _board._player_settings[seat].get("confirm_main_phase_pass", false):
+		return BoardIntent.begin_end_main(seat, BoardIntent.PROBE)
+	return BoardIntent.end_main(seat, BoardIntent.PROBE)
+
+
+## An ANSWER probe for `prompt` by `seat`.
+func _answer_probe(seat: int, prompt: StringName) -> BoardIntent:
+	return BoardIntent.answer(seat, prompt, BoardIntent.PROBE)
+
+
+## `hand.enter_selection_mode` with the `offered` subset of the rules'
+## `valid` visual indices selectable. The manager reads an empty list as
+## "every card", so a pick the policy narrowed to nothing passes an index no
+## card has.
+func _enter_hand_selection(hand: CardManager, valid: Array[int], offered: Array[int]) -> void:
+	if offered.is_empty() and not valid.is_empty():
+		var none: Array[int] = [-1]
+		hand.enter_selection_mode(none)
+	else:
+		hand.enter_selection_mode(offered)
 
 func _get_current_pid() -> int:
 	return _board._get_current_pid()
@@ -461,13 +510,11 @@ func confirm_staged() -> void:
 
 ## Controller path for the card→zone placement step: the same placement
 ## as the router's pointer hit-test (`BoardInputRouter.pointer_pressed`).
+## False when `zone_index` is no valid zone of an open step.
 func play_selected_card_to_zone(zone_index: int) -> bool:
 	if not waiting_for_zone_select or zone_index not in _zone_select_valid:
 		return false
-	var intent := end_placement(zone_index, &"pad")
-	if intent == null:
-		return false
-	_submit_intent(intent)
+	place_selected_card(zone_index, &"pad")
 	return true
 
 
@@ -487,16 +534,17 @@ func placement_zone_at(at: Vector2) -> int:
 	return -1
 
 
-## Ends the placement step on `zone` and returns the PLAY it makes, or null
-## when the staged card has left the hand (the step still ends).
-func end_placement(zone: int, source: StringName) -> BoardIntent:
+## Places the staged battle card in `zone`: submits its PLAY, which ends
+## the placement step once the policy accepts it — refused, the step stays
+## open (hunterdurbin/godzilla-sim-issue-tracker#184). A card that has left
+## the hand just ends the step.
+func place_selected_card(zone: int, source: StringName) -> void:
 	var card_id := selected_card_id
-	var hand_idx := _find_hand_index_by_id(card_id)
-	_cancel_selection()
-	if hand_idx < 0:
-		return null
-	return BoardIntent.play(_get_current_pid(), CardEnums.ActionType.PLAY_BATTLE,
-			card_id, zone, source)
+	if _find_hand_index_by_id(card_id) < 0:
+		_cancel_selection()
+		return
+	_submit_intent(BoardIntent.play(_get_current_pid(), CardEnums.ActionType.PLAY_BATTLE,
+			card_id, zone, source), _cancel_selection)
 
 
 ## Whether a step of the action flow is open (a card or zone pick, the
@@ -513,6 +561,39 @@ func press_choice_button(btn: BaseButton) -> bool:
 		return false
 	_on_choice_button_pressed(index)
 	return true
+
+
+## Re-derive what the board offers from the router's policy
+## (GameBoard.refresh_actions, hunterdurbin/godzilla-sim-issue-tracker#184):
+## the action buttons, the open action-flow step (card pick, zone or
+## strategy slot, pass confirmation) and the open engine prompt. The rules
+## sets are kept; only the narrowing is re-applied.
+func refresh_offers() -> void:
+	if btn_play_battle == null:
+		return # Before setup
+	if _confirming_pass:
+		_apply_pass_offer()
+	elif waiting_for_card_select:
+		_apply_card_select_offer()
+	elif waiting_for_zone_select:
+		if pending_action == CardEnums.ActionType.PLAY_STRATEGY:
+			_apply_strategy_slot_offer()
+		else:
+			_apply_zone_offer()
+	elif _buttons_offered:
+		_apply_button_policy_allows()
+	if _discard_selecting:
+		_apply_discard_offer()
+	if _hand_card_selecting:
+		_apply_hand_card_offer()
+	if _zone_target_selecting:
+		_apply_zone_target_offer()
+	if _zones_target_selecting:
+		_apply_zones_target_offer()
+	if _strategy_target_selecting:
+		_apply_strategy_target_offer()
+	if _choice_selecting:
+		_apply_choice_offer()
 
 
 # --- Staging intents (BoardInputRouter, ADR 0009) ---
@@ -658,10 +739,17 @@ func _enter_pass_confirmation() -> void:
 	action_prompt_panel.visible = true
 	card_select_prompt.text = tr("STR_GB_END_MAIN_QUESTION")
 	btn_confirm.text = tr("STR_GB_CONFIRM")
-	btn_confirm.disabled = false
 	btn_cancel.text = tr("STR_GB_CANCEL")
-	btn_cancel.disabled = false
+	_apply_pass_offer()
 	_emit_ctx("confirm")
+
+
+## The pass confirmation's Confirm (the pass) and Cancel, as the policy
+## allows them.
+func _apply_pass_offer() -> void:
+	var seat := _get_current_pid()
+	btn_confirm.disabled = not _policy_allows(BoardIntent.end_main(seat, BoardIntent.PROBE))
+	btn_cancel.disabled = not _policy_allows(BoardIntent.cancel(seat, BoardIntent.PROBE))
 
 
 func _cancel_pass_confirmation() -> void:
@@ -678,18 +766,48 @@ func _cancel_pass_confirmation() -> void:
 
 func _enter_card_selection(prompt_text: String, valid_indices: Array[int]) -> void:
 	waiting_for_card_select = true
+	_card_select_valid = valid_indices
 	card_select_prompt.text = _resolve_translated_text(prompt_text)
 	action_prompt_panel.visible = true
 	_disable_all_buttons()
 	btn_cancel.text = tr("STR_GB_CANCEL")
-	btn_cancel.disabled = false
+	_apply_card_select_offer()
 
+
+## The card pick of the action flow: the rules' playable cards the policy
+## lets the player pick for `pending_action` (and, for an action the pick
+## commits at once, play), and Cancel.
+func _apply_card_select_offer() -> void:
+	var seat := _get_current_pid()
+	btn_cancel.disabled = not _policy_allows(BoardIntent.cancel(seat, BoardIntent.PROBE))
 	var board := _get_active_player_board()
 	if board and board.hand_manager:
-		var visual_indices := _hand_indices_to_visual(valid_indices, board)
-		board.hand_manager.enter_selection_mode(visual_indices)
+		var visual_indices := _hand_indices_to_visual(_card_select_valid, board)
+		var offered: Array[int] = []
+		var cards: Array[Control] = board.hand_manager.get_cards()
+		for visual: int in visual_indices:
+			if _offers_card_pick(str(cards[visual].card_data.get("id", ""))):
+				offered.append(visual)
+		_enter_hand_selection(board.hand_manager, visual_indices, offered)
 		_card_pick_hand = board.hand_manager
-		_emit_ctx("hand_select", visual_indices, -1, _get_current_pid())
+		_emit_ctx("hand_select", offered, -1, seat)
+
+
+## Whether picking `card_id` for `pending_action` gets through: its
+## PICK_HAND_CARD and, when the pick commits at once, the PLAY it makes.
+func _offers_card_pick(card_id: String) -> bool:
+	var seat := _get_current_pid()
+	if not _policy_allows(BoardIntent.pick_hand_card(seat, card_id, pending_action, &"", BoardIntent.PROBE)):
+		return false
+	match pending_action:
+		CardEnums.ActionType.GAIN_RAGE, CardEnums.ActionType.PLAY_MONSTER, CardEnums.ActionType.INVADE:
+			return _policy_allows(BoardIntent.play(seat, pending_action, card_id, -1, BoardIntent.PROBE))
+		CardEnums.ActionType.PLAY_STRATEGY:
+			# One free strategy zone: the pick plays the card there.
+			var free := _get_current_player().get_empty_strategy_zone_indices()
+			if free.size() == 1:
+				return _policy_allows(BoardIntent.play_strategy(seat, card_id, free[0], BoardIntent.PROBE))
+	return true
 
 
 func _on_hand_card_selected(card: Control, _visual_index: int) -> void:
@@ -714,24 +832,14 @@ func _on_hand_card_selected(card: Control, _visual_index: int) -> void:
 				_enter_strategy_slot_selection(free)
 			else:
 				_play_selected_strategy(free[0] if not free.is_empty() else -1, &"hand_card")
-		CardEnums.ActionType.GAIN_RAGE:
+		CardEnums.ActionType.GAIN_RAGE, CardEnums.ActionType.PLAY_MONSTER, CardEnums.ActionType.INVADE:
 			var card_id := selected_card_id
-			var idx := _find_hand_index_by_id(card_id)
-			_cancel_selection()
-			if idx >= 0:
-				_play(CardEnums.ActionType.GAIN_RAGE, card_id, -1, &"hand_card")
-		CardEnums.ActionType.PLAY_MONSTER:
-			var card_id := selected_card_id
-			var idx := _find_hand_index_by_id(card_id)
-			_cancel_selection()
-			if idx >= 0:
-				_play(CardEnums.ActionType.PLAY_MONSTER, card_id, -1, &"hand_card")
-		CardEnums.ActionType.INVADE:
-			var card_id := selected_card_id
-			var idx := _find_hand_index_by_id(card_id)
-			_cancel_selection()
-			if idx >= 0:
-				_play(CardEnums.ActionType.INVADE, card_id, -1, &"hand_card")
+			if _find_hand_index_by_id(card_id) < 0:
+				_cancel_selection()
+				return
+			var intent := BoardIntent.play(_get_current_pid(), pending_action, card_id, -1, &"hand_card")
+			if not _submit_intent(intent, _cancel_selection):
+				_unpick_card()
 
 
 func _enter_zone_selection() -> void:
@@ -766,15 +874,31 @@ func _enter_zone_selection() -> void:
 	var board := _get_active_player_board()
 	if board:
 		board.hand_manager.exit_selection_mode()
-		board.highlight_valid_zones(valid_zones)
+	_apply_zone_offer()
+
+
+## The zone step of a battle-card play: lights the valid zones the policy
+## lets the card be played into. A click on another valid zone still makes
+## its PLAY (`placement_zone_at` hit-tests every valid zone), which the
+## policy refuses.
+func _apply_zone_offer() -> void:
+	var seat := _get_current_pid()
+	btn_cancel.disabled = not _policy_allows(BoardIntent.cancel(seat, BoardIntent.PROBE))
+	var offered: Array[int] = []
+	for zone: int in _zone_select_valid:
+		if _policy_allows(BoardIntent.play(seat, CardEnums.ActionType.PLAY_BATTLE, selected_card_id, zone, BoardIntent.PROBE)):
+			offered.append(zone)
+	var board := _get_active_player_board()
+	if board:
+		board.highlight_valid_zones(offered)
 		for i in range(board.zone_slots.size()):
 			var slot: Slot = board.zone_slots[i]
-			if i in valid_zones:
-				slot.in_selection_mode = true
+			slot.in_selection_mode = i in offered
+			if i in offered:
 				slot.accept_cards = true
 				if not slot.hover_started.is_connected(_on_zone_hover_clicked):
 					slot.hover_started.connect(_on_zone_hover_clicked.bind(i))
-	_emit_ctx("card_to_zone", valid_zones, active_pid)
+	_emit_ctx("card_to_zone", offered, seat)
 
 
 ## The strategy slot step of a strategy play: the free strategy slots of
@@ -793,11 +917,27 @@ func _enter_strategy_slot_selection(free: Array[int]) -> void:
 	var board := _get_active_player_board()
 	if board:
 		board.hand_manager.exit_selection_mode()
-		for i in free:
+	_apply_strategy_slot_offer()
+
+
+## The strategy slot step: lights the free strategy zones the policy lets
+## the card be played into (its PICK_STRATEGY and its PLAY).
+func _apply_strategy_slot_offer() -> void:
+	var seat := _get_current_pid()
+	btn_cancel.disabled = not _policy_allows(BoardIntent.cancel(seat, BoardIntent.PROBE))
+	var offered: Array[int] = []
+	for idx: int in _strategy_slot_valid:
+		if _policy_allows(BoardIntent.pick_strategy(seat, seat, idx, &"play_strategy", BoardIntent.PROBE)) \
+				and _policy_allows(BoardIntent.play_strategy(seat, selected_card_id, idx, BoardIntent.PROBE)):
+			offered.append(idx)
+	var board := _get_active_player_board()
+	if board:
+		for i in range(board.strategy_slots.size()):
 			var slot: Slot = board.strategy_slots[i]
-			slot.set_highlighted(true)
-			slot.in_selection_mode = true
-	_emit_ctx("strategy_target", free, active_pid)
+			if slot:
+				slot.set_highlighted(i in offered)
+				slot.in_selection_mode = i in offered
+	_emit_ctx("strategy_target", offered, seat)
 
 
 ## Runs the PICK_STRATEGY of the strategy slot step: plays the selected card
@@ -810,12 +950,23 @@ func _play_strategy_in_slot(strategy_idx: int) -> void:
 
 ## Ends the action flow and plays the selected strategy card into strategy
 ## zone `strategy_idx`.
+## Refused, the step it came from stays open: the strategy slot step, or
+## the card pick (one free zone), which drops the pick.
 func _play_selected_strategy(strategy_idx: int, source: StringName) -> void:
 	var card_id := selected_card_id
-	var idx := _find_hand_index_by_id(card_id)
-	_cancel_selection()
-	if idx >= 0:
-		_submit_intent(BoardIntent.play_strategy(_get_current_pid(), card_id, strategy_idx, source))
+	if _find_hand_index_by_id(card_id) < 0:
+		_cancel_selection()
+		return
+	var intent := BoardIntent.play_strategy(_get_current_pid(), card_id, strategy_idx, source)
+	if not _submit_intent(intent, _cancel_selection) and waiting_for_card_select:
+		_unpick_card()
+
+
+## A refused play from the card pick: the pick stays open, nothing picked.
+func _unpick_card() -> void:
+	selected_card_id = ""
+	_selected_card_data = {}
+	_clear_card_highlight()
 
 
 func _on_zone_hover_clicked(_zone_index: int) -> void:
@@ -832,8 +983,8 @@ func _update_snap_preview() -> void:
 	var mouse_pos: Vector2 = _drag_card.pointer_position
 	var hovered_slot = null # Slot or Control
 
-	# Check zone slots
-	for i in _drag_valid_zones:
+	# Check zone slots (only the offered targets snap)
+	for i in _drag_offered_zones:
 		if i < 0 or i >= board.zone_slots.size():
 			continue
 		var slot: Slot = board.zone_slots[i]
@@ -844,16 +995,16 @@ func _update_snap_preview() -> void:
 	# Check strategy slots
 	if not hovered_slot and _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
 		var strategy_idx := _free_strategy_slot_at(board, mouse_pos)
-		if strategy_idx >= 0:
+		if strategy_idx in _drag_offered_strategy:
 			hovered_slot = board.strategy_slots[strategy_idx]
 
 	# Check rage zone
-	if not hovered_slot and _drag_can_rage and board.rage_display:
+	if not hovered_slot and _drag_offers_rage and board.rage_display:
 		if Rect2(board.rage_display.global_position, board.rage_display.size).has_point(mouse_pos):
 			hovered_slot = board.rage_display
 
 	# Check discard zone
-	if not hovered_slot and _drag_can_invade and board.discard_display:
+	if not hovered_slot and _drag_offers_invade and board.discard_display:
 		if Rect2(board.discard_display.global_position, board.discard_display.size).has_point(mouse_pos):
 			hovered_slot = board.discard_display
 
@@ -941,17 +1092,33 @@ func _cancel_selection() -> void:
 
 func _update_action_buttons(valid_actions: Array) -> void:
 	_confirming_pass = false
+	_buttons_offered = true
+	_rules_valid_actions = valid_actions.duplicate()
 	btn_invade.text = tr("STR_GB_INVADE")
-	btn_play_battle.disabled = CardEnums.ActionType.PLAY_BATTLE not in valid_actions
-	btn_play_strategy.disabled = CardEnums.ActionType.PLAY_STRATEGY not in valid_actions
-	btn_gain_rage.disabled = CardEnums.ActionType.GAIN_RAGE not in valid_actions
-	btn_play_monster.disabled = CardEnums.ActionType.PLAY_MONSTER not in valid_actions
-	btn_invade.disabled = CardEnums.ActionType.INVADE not in valid_actions
-	btn_end_main.disabled = false
 	btn_end_main.visible = true
 	btn_confirm.disabled = true
 	btn_cancel.disabled = true
 	action_prompt_panel.visible = false
+	_apply_button_policy_allows()
+
+
+## The action buttons the rules' valid actions enable, narrowed to those
+## whose press the policy allows (End Main: the END_MAIN or BEGIN_END_MAIN
+## it makes). Re-applied by `refresh_offers`.
+func _apply_button_policy_allows() -> void:
+	var seat := _get_current_pid()
+	var buttons := {
+		CardEnums.ActionType.PLAY_BATTLE: btn_play_battle,
+		CardEnums.ActionType.PLAY_STRATEGY: btn_play_strategy,
+		CardEnums.ActionType.GAIN_RAGE: btn_gain_rage,
+		CardEnums.ActionType.PLAY_MONSTER: btn_play_monster,
+		CardEnums.ActionType.INVADE: btn_invade,
+	}
+	for action: CardEnums.ActionType in buttons:
+		var btn: Button = buttons[action]
+		btn.disabled = action not in _rules_valid_actions \
+				or not _policy_allows(BoardIntent.begin_action(seat, action, BoardIntent.PROBE))
+	btn_end_main.disabled = not _policy_allows(_end_main_probe())
 	# Redraw FAB icons to reflect enabled/disabled state
 	if _fab_container:
 		for btn: Button in _fab_action_btns:
@@ -960,6 +1127,7 @@ func _update_action_buttons(valid_actions: Array) -> void:
 
 
 func _disable_all_buttons() -> void:
+	_buttons_offered = false
 	btn_play_battle.disabled = true
 	btn_play_strategy.disabled = true
 	btn_gain_rage.disabled = true
@@ -1018,8 +1186,9 @@ func hand_card_hint_actions(card: Control) -> Array[int]:
 	if not NetworkManager.is_local_player_turn(_get_current_pid()):
 		return []
 	var card_data: Dictionary = card.card_data
-	var logical := _find_hand_index_by_id(str(card_data.get("id", "")))
-	return HandHintBar.compute_hint_actions(
+	var card_id := str(card_data.get("id", ""))
+	var logical := _find_hand_index_by_id(card_id)
+	var actions := HandHintBar.compute_hint_actions(
 		int(card_data.get("card_type", -1)), logical, _hint_playable_lists(), {
 			CardEnums.ActionType.PLAY_BATTLE: not btn_play_battle.disabled,
 			CardEnums.ActionType.PLAY_STRATEGY: not btn_play_strategy.disabled,
@@ -1027,6 +1196,13 @@ func hand_card_hint_actions(card: Control) -> Array[int]:
 			CardEnums.ActionType.GAIN_RAGE: not btn_gain_rage.disabled,
 			CardEnums.ActionType.INVADE: not btn_invade.disabled,
 		})
+	# Offer narrowing: only the plays the policy lets this card be picked for.
+	var seat := _get_current_pid()
+	var offered: Array[int] = []
+	for action: int in actions:
+		if _policy_allows(BoardIntent.pick_hand_card(seat, card_id, action, &"", BoardIntent.PROBE)):
+			offered.append(action)
+	return offered
 
 
 ## The five playable-index lists (logical hand indices) — rules engine on
@@ -1156,13 +1332,14 @@ func _begin_drag(card: Control) -> void:
 			if hand_idx in invade_cards:
 				_drag_can_invade = true
 
-	if not _drag_valid_zones.is_empty():
-		board.highlight_valid_zones(_drag_valid_zones)
-	if _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
-		board.highlight_strategy_zones()
-	if _drag_can_rage:
+	_offer_drag_targets(board, str(card_data.get("id", "")))
+	if not _drag_offered_zones.is_empty():
+		board.highlight_valid_zones(_drag_offered_zones)
+	for strategy_idx: int in _drag_offered_strategy:
+		board.strategy_slots[strategy_idx].set_highlighted(true)
+	if _drag_offers_rage:
 		board.highlight_rage_zone(true)
-	if _drag_can_invade:
+	if _drag_offers_invade:
 		board.highlight_discard_zone(true)
 
 	var active_pid := _get_current_pid()
@@ -1172,9 +1349,39 @@ func _begin_drag(card: Control) -> void:
 		_temporarily_collapse_hand()
 
 
+## The drop targets of the drag of `card_id` the policy lets it be played
+## on: its PLAY there is allowed.
+func _offer_drag_targets(board: Control, card_id: String) -> void:
+	_clear_drag_policy_allows()
+	var seat := _get_current_pid()
+	for zone: int in _drag_valid_zones:
+		var play_zone := -1 if _drag_action == CardEnums.ActionType.PLAY_MONSTER else zone
+		if _policy_allows(BoardIntent.play(seat, _drag_action, card_id, play_zone, BoardIntent.PROBE)):
+			_drag_offered_zones.append(zone)
+	if _drag_action == CardEnums.ActionType.PLAY_STRATEGY:
+		# The slots PlayerBoard.highlight_strategy_zones lights: empty ones.
+		for strategy_idx: int in range(board.strategy_slots.size()):
+			var slot: Slot = board.strategy_slots[strategy_idx]
+			if slot and not slot.has_card() \
+					and _policy_allows(BoardIntent.play_strategy(seat, card_id, strategy_idx, BoardIntent.PROBE)):
+				_drag_offered_strategy.append(strategy_idx)
+	_drag_offers_rage = _drag_can_rage and _policy_allows(
+			BoardIntent.play(seat, CardEnums.ActionType.GAIN_RAGE, card_id, -1, BoardIntent.PROBE))
+	_drag_offers_invade = _drag_can_invade and _policy_allows(
+			BoardIntent.play(seat, CardEnums.ActionType.INVADE, card_id, -1, BoardIntent.PROBE))
+
+
+func _clear_drag_policy_allows() -> void:
+	_drag_offered_zones = []
+	_drag_offered_strategy = []
+	_drag_offers_rage = false
+	_drag_offers_invade = false
+
+
 ## The drag of `card` ended at `drop_position` (BoardInputRouter): a drop
-## on a target it lit plays the card there (a PLAY through the router);
-## anywhere else the hand fan takes it back (a reorder).
+## on a target the drag may play it on by the rules submits that PLAY
+## through the router; anywhere else, or when the policy refuses the PLAY
+## (an unlit target), the hand fan takes it back (a reorder).
 func drop_dragged_card(card: Control, drop_position: Vector2) -> void:
 	_end_snap_preview()
 	var board := _get_active_player_board()
@@ -1194,6 +1401,7 @@ func drop_dragged_card(card: Control, drop_position: Vector2) -> void:
 	_drag_valid_zones = []
 	_drag_can_rage = false
 	_drag_can_invade = false
+	_clear_drag_policy_allows()
 	_restore_expanded_hand()
 	_restore_expanded_opponent_hand()
 	if intent == null:
@@ -1204,9 +1412,10 @@ func drop_dragged_card(card: Control, drop_position: Vector2) -> void:
 		card.is_locked_in_zone = false
 
 
-## The PLAY dropping `card` at `drop_position` makes: the first target the
-## drag lit that contains the point, in the order rage display, discard
-## display, free visible strategy slot / zone; null for none.
+## The PLAY dropping `card` at `drop_position` makes: the first rules target
+## of the drag (lit or not — the policy judges the PLAY) that contains the
+## point, in the order rage display, discard display, free visible strategy
+## slot / zone; null for none.
 func _drop_intent(board: Control, card: Control, drop_position: Vector2) -> BoardIntent:
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 	if _find_hand_index_by_id(card_id) < 0:
@@ -1282,20 +1491,52 @@ func _show_hand_discard_selection(player_id: int, discard_count: int, source_id:
 	var board: Control = player1_board if player_id == 0 else player2_board
 	board.set_hand_face_down(false)
 
-	var hand_mgr: CardManager = player1_hand if player_id == 0 else player2_hand
-	# Make all cards selectable
-	var all_indices: Array[int] = []
-	for i in range(hand_mgr.managed_cards.size()):
-		all_indices.append(i)
-	hand_mgr.enter_selection_mode(all_indices)
-	_discard_hand = hand_mgr
+	_discard_hand = player1_hand if player_id == 0 else player2_hand
 
 	_disable_all_buttons()
 	card_select_prompt.text = tr("STR_GB_SELECT_DISCARD_FMT").replace("{N}", str(discard_count))
 	action_prompt_panel.visible = true
 	_show_prompt_previews(source_id, "")
 	btn_confirm.disabled = true
-	_emit_ctx("hand_discard", all_indices, -1, player_id)
+	_apply_discard_offer()
+
+
+## The hand discard prompt: every hand card whose pick the policy allows is
+## selectable; Confirm once the count is picked and the answer allowed.
+func _apply_discard_offer() -> void:
+	var all_indices: Array[int] = []
+	var offered: Array[int] = []
+	for i in range(_discard_hand.managed_cards.size()):
+		all_indices.append(i)
+		var card: Control = _discard_hand.managed_cards[i]
+		var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+		if card in _discard_selected_cards or _policy_allows(BoardIntent.toggle_hand_pick(
+				_discard_player_id, &"hand_discard", card_id, BoardIntent.PROBE)):
+			offered.append(i)
+	_enter_hand_selection(_discard_hand, all_indices, offered)
+	if not _discard_selected_cards.is_empty():
+		_update_discard_confirm()
+	_emit_ctx("hand_discard", offered, -1, _discard_player_id)
+
+
+## Confirm of the hand discard prompt: enabled once the count is picked and
+## the policy allows that answer (re-checked on every pick; the prompt opens
+## with it disabled).
+func _update_discard_confirm() -> void:
+	if _discard_selected_cards.size() < _discard_count:
+		btn_confirm.disabled = true
+		return
+	var probe := _answer_probe(_discard_player_id, &"hand_discard")
+	probe.value = _discard_selected_ids()
+	btn_confirm.disabled = not _policy_allows(probe)
+
+
+func _discard_selected_ids() -> Array[String]:
+	var card_ids: Array[String] = []
+	for card in _discard_selected_cards:
+		if "card_data" in card:
+			card_ids.append(card.card_data.get("id", ""))
+	return card_ids
 
 
 func _on_discard_card_selected(card: Control, _index: int) -> void:
@@ -1315,22 +1556,26 @@ func _on_discard_card_selected(card: Control, _index: int) -> void:
 	var remaining: int = _discard_count - _discard_selected_cards.size()
 	if remaining > 0:
 		card_select_prompt.text = tr("STR_GB_SELECT_MORE_DISCARD_FMT").replace("{N}", str(remaining))
-		btn_confirm.disabled = true
 	else:
 		card_select_prompt.text = tr("STR_GB_PRESS_CONFIRM_DISCARD")
 		btn_confirm.text = tr("STR_GB_CONFIRM")
-		btn_confirm.disabled = false
+	_update_discard_confirm()
 
 
 func _confirm_hand_discard() -> void:
-	var hand_mgr: CardManager = player1_hand if _discard_player_id == 0 else player2_hand
-
 	# The selected cards by id; the router resolves their hand indices.
-	var card_ids: Array[String] = []
-	for card in _discard_selected_cards:
-		if "card_data" in card:
-			card_ids.append(card.card_data.get("id", ""))
+	var card_ids := _discard_selected_ids()
+	if is_multiplayer_game and _discard_player_id != local_player_id:
+		_close_hand_discard()
+		return
+	var intent := BoardIntent.answer(_discard_player_id, &"hand_discard", &"confirm_button")
+	intent.value = card_ids
+	_submit_intent(intent, _close_hand_discard)
 
+
+## Ends the hand discard prompt (its answer was accepted).
+func _close_hand_discard() -> void:
+	var hand_mgr: CardManager = player1_hand if _discard_player_id == 0 else player2_hand
 	# Reset visual state
 	for card in _discard_selected_cards:
 		card.modulate = Color.WHITE
@@ -1346,12 +1591,6 @@ func _confirm_hand_discard() -> void:
 
 	# Restore hand visibility
 	_update_hand_visibility(_get_current_pid())
-
-	if is_multiplayer_game and _discard_player_id != local_player_id:
-		return
-	var intent := BoardIntent.answer(_discard_player_id, &"hand_discard", &"confirm_button")
-	intent.value = card_ids
-	_submit_intent(intent)
 
 
 func _force_cleanup_discard_selection() -> void:
@@ -1403,11 +1642,8 @@ func _show_hand_card_selection(player_id: int, valid_indices: Array[int], prompt
 	board.set_hand_face_down(false)
 
 	# Translate player.hand indices to visual managed_cards indices
-	var visual_indices := _hand_indices_to_visual(valid_indices, board, player_id)
-
-	var hand_mgr: CardManager = player1_hand if player_id == 0 else player2_hand
-	hand_mgr.enter_selection_mode(visual_indices)
-	_hand_pick_hand = hand_mgr
+	_hand_card_valid = _hand_indices_to_visual(valid_indices, board, player_id)
+	_hand_pick_hand = player1_hand if player_id == 0 else player2_hand
 
 	_disable_all_buttons()
 	card_select_prompt.text = _resolve_translated_text(prompt)
@@ -1416,10 +1652,28 @@ func _show_hand_card_selection(player_id: int, valid_indices: Array[int], prompt
 
 	if allow_skip:
 		btn_confirm.text = tr("STR_GB_SKIP")
-		btn_confirm.disabled = false
-	else:
-		btn_confirm.disabled = true
-	_emit_ctx("hand_select", visual_indices, -1, player_id)
+	_apply_hand_card_offer()
+
+
+## The hand card selection prompt: the valid cards whose pick (and the
+## answer it makes) the policy allows, and Skip when allowed.
+func _apply_hand_card_offer() -> void:
+	var seat := _hand_card_player_id
+	var offered: Array[int] = []
+	for visual: int in _hand_card_valid:
+		if visual >= _hand_pick_hand.managed_cards.size():
+			continue
+		var card: Control = _hand_pick_hand.managed_cards[visual]
+		var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+		var answer := _answer_probe(seat, &"hand_card_selection")
+		answer.card_id = card_id
+		if _policy_allows(BoardIntent.pick_hand_card(seat, card_id, -1, &"hand_card_selection", BoardIntent.PROBE)) \
+				and _policy_allows(answer):
+			offered.append(visual)
+	_enter_hand_selection(_hand_pick_hand, _hand_card_valid, offered)
+	btn_confirm.disabled = not (_hand_card_allow_skip
+			and _policy_allows(_answer_probe(seat, &"hand_card_selection")))
+	_emit_ctx("hand_select", offered, -1, seat)
 
 
 func _on_hand_card_clicked(card: Control, _index: int) -> void:
@@ -1431,22 +1685,21 @@ func _on_hand_card_clicked(card: Control, _index: int) -> void:
 	# Named by id; the router resolves the hand index (-1 when not found).
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 
-	_cleanup_hand_card_selection(hand_mgr)
-
 	if is_multiplayer_game and _hand_card_player_id != local_player_id:
+		_cleanup_hand_card_selection(hand_mgr)
 		return
 	var intent := BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"hand_card")
 	intent.card_id = card_id
-	_submit_intent(intent)
+	_submit_intent(intent, _cleanup_hand_card_selection.bind(hand_mgr))
 
 
 func _skip_hand_card_selection() -> void:
 	var hand_mgr: CardManager = player1_hand if _hand_card_player_id == 0 else player2_hand
-	_cleanup_hand_card_selection(hand_mgr)
-
 	if is_multiplayer_game and _hand_card_player_id != local_player_id:
+		_cleanup_hand_card_selection(hand_mgr)
 		return
-	_submit_intent(BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"skip"))
+	_submit_intent(BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"skip"),
+			_cleanup_hand_card_selection.bind(hand_mgr))
 
 
 func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
@@ -1496,18 +1749,33 @@ func _show_zone_target_selection(player_id: int, target_player_id: int, valid_zo
 
 	if allow_skip:
 		btn_confirm.text = tr("STR_GB_SKIP")
-		btn_confirm.disabled = false
-	else:
-		btn_confirm.disabled = true
+	_apply_zone_target_offer()
 
+
+## The zone target prompt: lights the valid zones whose pick (and answer)
+## the policy allows, and Skip when allowed.
+func _apply_zone_target_offer() -> void:
+	var seat := _zone_target_player_id
+	var board_pid := _zone_target_board_pid
+	var offered: Array[int] = []
+	for zone: int in _zone_target_valid_zones:
+		var answer := _answer_probe(seat, &"zone_target")
+		answer.zone = zone
+		answer.board_pid = board_pid
+		if _policy_allows(BoardIntent.pick_zone(seat, board_pid, zone, &"zone_target", BoardIntent.PROBE)) \
+				and _policy_allows(answer):
+			offered.append(zone)
+	var skip := _answer_probe(seat, &"zone_target")
+	skip.board_pid = board_pid
+	btn_confirm.disabled = not (_zone_target_allow_skip and _policy_allows(skip))
 	# Highlight valid zones on the target player's board
-	var board: Control = player1_board if target_player_id == 0 else player2_board
-	board.highlight_valid_zones(valid_zones)
+	var board: Control = player1_board if board_pid == 0 else player2_board
+	board.highlight_valid_zones(offered)
 	for i in range(board.zone_slots.size()):
 		var slot: Slot = board.zone_slots[i]
-		if slot and i in valid_zones:
-			slot.in_selection_mode = true
-	_emit_ctx("zone_target", valid_zones, target_player_id)
+		if slot:
+			slot.in_selection_mode = i in offered
+	_emit_ctx("zone_target", offered, board_pid)
 
 
 func _on_zone_target_slot_clicked(zone_num: int, _pid: int) -> void:
@@ -1523,9 +1791,17 @@ func _skip_zone_target() -> void:
 	_finish_zone_target(-1)
 
 
+## Answers the zone target prompt with `zone_idx` (-1 = skip); the prompt
+## closes once the policy accepts the answer.
 func _finish_zone_target(zone_idx: int) -> void:
-	var seat := _zone_target_player_id
-	var board_pid := _zone_target_board_pid
+	var intent := BoardIntent.answer(_zone_target_player_id, &"zone_target",
+			&"zone_slot" if zone_idx >= 0 else &"skip")
+	intent.zone = zone_idx
+	intent.board_pid = _zone_target_board_pid
+	_submit_intent(intent, _close_zone_target)
+
+
+func _close_zone_target() -> void:
 	# Clean up UI
 	var board: Control = player1_board if _zone_target_board_pid == 0 else player2_board
 	board.clear_highlights()
@@ -1540,11 +1816,6 @@ func _finish_zone_target(zone_idx: int) -> void:
 	btn_confirm.disabled = true
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
-
-	var intent := BoardIntent.answer(seat, &"zone_target", &"zone_slot" if zone_idx >= 0 else &"skip")
-	intent.zone = zone_idx
-	intent.board_pid = board_pid
-	_submit_intent(intent)
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:
@@ -1579,17 +1850,32 @@ func _show_zones_target_selection(player_id: int, target_player_id: int, valid_z
 	action_prompt_panel.visible = true
 
 	_show_prompt_previews(source_id, "")
+	_apply_zones_target_offer()
 
+
+## The multi-zone prompt: lights the valid zones whose toggle the policy
+## allows; Confirm also asks the policy about the answer.
+func _apply_zones_target_offer() -> void:
+	var offered := _zones_target_offered()
 	# Highlight valid zones on the target player's board
-	var board: Control = player1_board if target_player_id == 0 else player2_board
-	board.highlight_valid_zones(valid_zones)
+	var board: Control = player1_board if _zones_target_board_pid == 0 else player2_board
+	board.highlight_valid_zones(offered)
 	for i in range(board.zone_slots.size()):
 		var slot: Slot = board.zone_slots[i]
-		if slot and i in valid_zones:
-			slot.in_selection_mode = true
+		if slot:
+			slot.in_selection_mode = i in offered
 	_refresh_zones_target_highlights()
 	_update_zones_target_confirm()
-	_emit_ctx("zones_target", valid_zones, target_player_id)
+	_emit_ctx("zones_target", offered, _zones_target_board_pid)
+
+
+func _zones_target_offered() -> Array[int]:
+	var offered: Array[int] = []
+	for zone: int in _zones_target_valid_zones:
+		if _policy_allows(BoardIntent.toggle_zone_pick(_zones_target_player_id, &"zones_target",
+				_zones_target_board_pid, zone, BoardIntent.PROBE)):
+			offered.append(zone)
+	return offered
 
 
 func _on_zones_target_slot_clicked(zone_num: int, _pid: int) -> void:
@@ -1629,7 +1915,7 @@ func _refresh_zones_target_highlights() -> void:
 	var board: Control = player1_board if _zones_target_board_pid == 0 else player2_board
 	var pickable: Array[int] = []
 	if _zones_target_selected.size() < _zones_target_count:
-		for z in _zones_target_valid_zones:
+		for z in _zones_target_offered():
 			if z not in _zones_target_selected \
 					and ZoneSelectConstraints.can_add(_zones_target_constraints, _zones_target_selected, z):
 				pickable.append(z)
@@ -1648,14 +1934,23 @@ func _update_zones_target_confirm() -> void:
 			.replace("{MAX}", str(_zones_target_count))
 	card_select_prompt.text = _zones_target_prompt + "\n" + status
 	btn_confirm.text = tr("STR_GB_CONFIRM")
-	btn_confirm.disabled = not _zones_target_up_to \
-		and _zones_target_selected.size() != _zones_target_count
+	var answer := _answer_probe(_zones_target_player_id, &"zones_target")
+	answer.board_pid = _zones_target_board_pid
+	answer.value = _zones_target_selected.duplicate()
+	btn_confirm.disabled = (not _zones_target_up_to
+			and _zones_target_selected.size() != _zones_target_count) or not _policy_allows(answer)
 
 
+## Answers the multi-zone prompt with the picks; the prompt closes once the
+## policy accepts the answer.
 func _finish_zones_target() -> void:
-	var seat := _zones_target_player_id
-	var board_pid := _zones_target_board_pid
-	var selected := _zones_target_selected.duplicate()
+	var intent := BoardIntent.answer(_zones_target_player_id, &"zones_target", &"confirm_button")
+	intent.board_pid = _zones_target_board_pid
+	intent.value = _zones_target_selected.duplicate()
+	_submit_intent(intent, _close_zones_target)
+
+
+func _close_zones_target() -> void:
 	# Clean up UI
 	var board: Control = player1_board if _zones_target_board_pid == 0 else player2_board
 	board.clear_highlights()
@@ -1675,11 +1970,6 @@ func _finish_zones_target() -> void:
 	btn_confirm.disabled = true
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
-
-	var intent := BoardIntent.answer(seat, &"zones_target", &"confirm_button")
-	intent.board_pid = board_pid
-	intent.value = selected
-	_submit_intent(intent)
 
 
 ## Small previews above the helper text: the resolving effect's source card
@@ -1944,15 +2234,30 @@ func _show_strategy_target_selection(player_id: int, target_player_id: int, vali
 	card_select_prompt.text = _resolve_translated_text(prompt)
 	action_prompt_panel.visible = true
 	_show_prompt_previews(source_id, "")
+	_apply_strategy_target_offer()
 
+
+## The strategy target prompt: lights the valid slots whose pick (and
+## answer) the policy allows.
+func _apply_strategy_target_offer() -> void:
+	var seat := _strategy_target_player_id
+	var board_pid := _strategy_target_board_pid
+	var offered: Array[int] = []
+	for idx: int in _strategy_target_valid_indices:
+		var answer := _answer_probe(seat, &"strategy_target")
+		answer.board_pid = board_pid
+		answer.strategy_idx = idx
+		if _policy_allows(BoardIntent.pick_strategy(seat, board_pid, idx, &"strategy_target", BoardIntent.PROBE)) \
+				and _policy_allows(answer):
+			offered.append(idx)
 	# Highlight valid strategy slots on the target player's board
-	var board: Control = player1_board if target_player_id == 0 else player2_board
+	var board: Control = player1_board if board_pid == 0 else player2_board
 	for i in range(board.strategy_slots.size()):
 		var slot: Slot = board.strategy_slots[i]
-		if slot and i in valid_indices:
-			slot.set_highlighted(true)
-			slot.in_selection_mode = true
-	_emit_ctx("strategy_target", valid_indices, target_player_id)
+		if slot:
+			slot.set_highlighted(i in offered)
+			slot.in_selection_mode = i in offered
+	_emit_ctx("strategy_target", offered, board_pid)
 
 
 func _on_strategy_target_slot_clicked(_zone_num: int, _pid: int, strategy_idx: int) -> void:
@@ -1963,9 +2268,16 @@ func _on_strategy_target_slot_clicked(_zone_num: int, _pid: int, strategy_idx: i
 	_finish_strategy_target(strategy_idx)
 
 
+## Answers the strategy target prompt; the prompt closes once the policy
+## accepts the answer.
 func _finish_strategy_target(strategy_idx: int) -> void:
-	var seat := _strategy_target_player_id
-	var board_pid := _strategy_target_board_pid
+	var intent := BoardIntent.answer(_strategy_target_player_id, &"strategy_target", &"strategy_slot")
+	intent.board_pid = _strategy_target_board_pid
+	intent.strategy_idx = strategy_idx
+	_submit_intent(intent, _close_strategy_target)
+
+
+func _close_strategy_target() -> void:
 	# Clean up UI
 	var board: Control = player1_board if _strategy_target_board_pid == 0 else player2_board
 	for i in range(board.strategy_slots.size()):
@@ -1979,11 +2291,6 @@ func _finish_strategy_target(strategy_idx: int) -> void:
 	btn_confirm.disabled = true
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
-
-	var intent := BoardIntent.answer(seat, &"strategy_target", &"strategy_slot")
-	intent.board_pid = board_pid
-	intent.strategy_idx = strategy_idx
-	_submit_intent(intent)
 
 
 func _on_choice_requested(player_id: int, options: Array[String], prompt: String) -> void:
@@ -2143,6 +2450,7 @@ func _show_choice_selection(player_id: int, options: Array[String], prompt: Stri
 		btn.pressed.connect(_on_choice_button_pressed.bind(i))
 		_choice_container.add_child(btn)
 		_choice_buttons.append(btn)
+	_apply_choice_offer()
 
 	# Controller: the ctx change jails the virtual cursor onto the option
 	# column (choice_0..n) — the buttons never take real focus. The nav's
@@ -2267,14 +2575,21 @@ func _on_choice_option_unhovered(index: int) -> void:
 		_board.set_card_attention(ref, false)
 
 
+## The choice panel: the options whose answer the policy refuses are
+## disabled.
+func _apply_choice_offer() -> void:
+	for i in range(_choice_buttons.size()):
+		var probe := _answer_probe(_choice_player_id, &"choice")
+		probe.value = i
+		_choice_buttons[i].disabled = not _policy_allows(probe)
+
+
 func _on_choice_button_pressed(index: int) -> void:
 	if not _choice_selecting:
 		return
-	var seat := _choice_player_id
-	_cleanup_choice_selection()
-	var intent := BoardIntent.answer(seat, &"choice", &"choice_button")
+	var intent := BoardIntent.answer(_choice_player_id, &"choice", &"choice_button")
 	intent.value = index
-	_submit_intent(intent)
+	_submit_intent(intent, _cleanup_choice_selection)
 
 
 func _cleanup_choice_selection() -> void:

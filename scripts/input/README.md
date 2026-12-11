@@ -129,7 +129,9 @@ Related pieces elsewhere:
   `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked`, and
   `play_hand_card` for the hovered play (A / LT / RT on a hand card in free
   browse: `BEGIN_ACTION` with `source=pad`, then the card's pick; a card the
-  action cannot take backs out with a `CANCEL`). The nav fakes no pointer
+  action cannot take backs out with a `CANCEL`; a pick the IntentPolicy
+  refuses is refused before the action begins,
+  hunterdurbin/godzilla-sim-issue-tracker#184). The nav fakes no pointer
   press — `pressed.emit()`, `simulate_click()` or `select_card_at()` in it
   fails `scripts/tools/check_board_intents.py`. Free-browse A on a slot,
   the discard or the monster deck still calls the board's click handler

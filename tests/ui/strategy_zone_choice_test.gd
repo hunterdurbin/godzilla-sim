@@ -22,6 +22,8 @@ class RecordingPolicy extends IntentPolicy:
 	var trace: Array[String] = []
 
 	func allows(intent: BoardIntent) -> bool:
+		if intent.source == BoardIntent.PROBE:
+			return true # An offer probe (hunterdurbin/godzilla-sim-issue-tracker#184), not input
 		var parts: Array[String] = [BoardIntent.Kind.keys()[intent.kind], "seat=%d" % intent.seat]
 		if intent.action >= 0:
 			parts.append("action=%s" % CardEnums.ActionType.keys()[intent.action])

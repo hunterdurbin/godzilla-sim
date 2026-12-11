@@ -22,6 +22,10 @@ var _hints: OverlayHintRow
 var _matching: Array = []
 var _all: Array = []
 var _matching_ids: Dictionary = {} # card id -> true, for highlighting
+## The resolve callback (EffectUIRouter) takes the answer plus how to close
+## this overlay, and closes it only once the board's IntentPolicy accepts the
+## answer — a refused answer leaves the overlay open
+## (hunterdurbin/godzilla-sim-issue-tracker#184).
 var _resolve_cb: Callable = Callable()
 
 
@@ -160,18 +164,21 @@ func _on_card_zoom(card: Control) -> void:
 
 
 func _on_card_clicked(card: Control) -> void:
-	var selected: Dictionary = card.card_data if "card_data" in card else {}
-	var cb := _resolve_cb
-	_hide()
-	if cb.is_valid():
-		cb.call(selected)
+	_answer(card.card_data if "card_data" in card else {})
 
 
 func _on_skip() -> void:
+	_answer({})
+
+
+## `selected` ({} = skip) to the resolve callback, which hides the overlay
+## once the answer is accepted.
+func _answer(selected: Dictionary) -> void:
 	var cb := _resolve_cb
-	_hide()
 	if cb.is_valid():
-		cb.call({})
+		cb.call(selected, _hide)
+	else:
+		_hide()
 
 
 func _hide() -> void:
