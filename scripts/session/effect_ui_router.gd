@@ -1,51 +1,59 @@
 class_name EffectUIRouter
 extends Node
 
-## Owns the dispatch of effect-driven prompts (deck search, card select, etc.)
-## from EffectHandler/ActionHandler signals to whatever UI the scene registers.
+## Owns the dispatch of the gallery prompts (deck search, card select, deck
+## arrange, rank-up, reveal) from SignalPlayerInput to whatever overlay the
+## scene registers.
 ##
 ## Workflow:
-##   1. The scene registers a handler per prompt key BEFORE the session
+##   1. The scene registers a handler per gallery key BEFORE the session
 ##      starts: effect_router.register_handler("deck_search", overlay.show_prompt)
-##   2. The router self-binds on GameSession.session_started — but only for
-##      keys that have a registered handler, so prompts that still have
-##      legacy handlers on game_board.gd are untouched during extraction.
+##      and installs `answer_sink`.
+##   2. The router self-binds on GameSession.session_started, for the keys
+##      that have a registered handler.
 ##   3. For local-player prompts the handler is called with the request args
-##      plus a resolve callback as the LAST arg. The resolve callback sends
-##      the answer through the session's MatchCommands port (engine on the
-##      host / solo, RPC on a client).
+##      plus a resolve callback as the LAST arg. The resolve callback turns the
+##      overlay's answer into an ANSWER BoardIntent (`prompt` = the key's
+##      MatchCommands `resolve_<kind>` name, `value` = the payload) and hands
+##      it to `answer_sink` — the board's BoardInputRouter, which asks its
+##      IntentPolicy and sends it through MatchCommands (ADR 0009,
+##      hunterdurbin/godzilla-sim-issue-tracker#183).
 ##   4. Bot prompts are skipped (the bot answers via its own listeners);
 ##      remote-player prompts are RPC'd to the right peer via MultiplayerSync.
 ##
-## Handler signatures (resolve callback always last):
-##   "deck_search":      (matching, all_cards, prompt, allow_skip, resolve_cb)
-##                        resolve_cb takes Dictionary (selected card, {} = skip)
-##   "deck_arrange":     (cards, prompt, resolve_cb)
-##                        resolve_cb takes (Array keep, Array discard)
-##   "card_select":      (matching, all_cards, prompt, min, max, resolve_cb)
-##                        resolve_cb takes Array (selected cards, [] = skip)
-##   "choice":           (options, prompt, resolve_cb)
-##                        resolve_cb takes int (chosen index)
-##   "cards_revealed":   (cards, title, resolve_cb)
-##                        resolve_cb takes nothing — call on dismiss
-##   "monster_rankup":   (monsters, valid_indices, prompt, resolve_cb)
-##                        resolve_cb takes int (chosen index)
-##   "hand_discard":     (player_id, count, resolve_cb)
-##                        resolve_cb takes (player_id, Array[int] indices)
-##   "hand_card_select": (player_id, valid_indices, prompt, allow_skip, resolve_cb)
-##                        resolve_cb takes int (hand index, -1 = skip)
-##   "zone_target":      (target_player_id, valid_zones, prompt, allow_skip, resolve_cb)
-##                        resolve_cb takes int (zone index, -1 = skip)
-##   "zones_target":     (target_player_id, valid_zones, count, up_to, prompt, constraints, resolve_cb)
-##                        resolve_cb takes Array[int] (selected zones, [] = decline in up-to mode)
-##   "strategy_target":  (target_player_id, valid_indices, prompt, resolve_cb)
-##                        resolve_cb takes int (strategy index)
+## The board prompts (choice, hand discard, hand card, zone(s), strategy) are
+## SelectionController's on a GameBoard: it binds them itself and answers
+## through BoardInputRouter. The router binds them only on the dedicated
+## server (`bind_all_prompts`), which has no UI and forwards every prompt to
+## the seat's peer (§ Board-prompt forwarders).
+##
+## Handler signatures (resolve callback always last) and ANSWER values:
+##   "deck_search":    (matching, all_cards, prompt, allow_skip, resolve_cb)
+##                      resolve_cb takes Dictionary (selected card, {} = skip)
+##                      value: that Dictionary
+##   "deck_arrange":   (cards, prompt, resolve_cb)
+##                      resolve_cb takes (Array keep, Array discard)
+##                      value: {"keep": Array[Dictionary], "discard": Array[Dictionary]}
+##   "card_select":    (matching, all_cards, prompt, min, max, resolve_cb)
+##                      resolve_cb takes Array (selected cards, [] = skip)
+##                      value: Array[Dictionary]
+##   "cards_revealed": (cards, title, resolve_cb)
+##                      resolve_cb takes nothing — call on dismiss
+##                      value: null
+##   "monster_rankup": (monsters, valid_indices, prompt, resolve_cb)
+##                      resolve_cb takes int (chosen index)
+##                      value: that int
 
-const _OVERLAY_KEYS := [
-	"deck_search", "deck_arrange", "card_select", "choice", "cards_revealed",
-	"monster_rankup", "hand_discard", "hand_card_select", "zone_target",
-	"zones_target", "strategy_target",
-]
+const _GALLERY_KEYS := ["deck_search", "deck_arrange", "card_select", "cards_revealed", "monster_rankup"]
+
+## BoardIntent.source of each gallery answer (diagnostic only).
+const _ANSWER_SOURCES := {
+	&"deck_search": &"deck_search_overlay",
+	&"deck_arrange": &"deck_arrange_overlay",
+	&"card_select": &"card_select_overlay",
+	&"cards_revealed": &"reveal_overlay",
+	&"monster_rankup": &"rankup_overlay",
+}
 
 var session: GameSession
 var multiplayer_sync: MultiplayerSync
@@ -84,8 +92,9 @@ var ability_banner_hide: Callable = Callable()
 ## via RPC (client peers have no effect handler to ask).
 var _remote_banner: Dictionary = {}
 
-## Prompt keys that show a gallery modal and get the ability banner.
-const _BANNER_KEYS := ["deck_search", "deck_arrange", "card_select", "cards_revealed", "monster_rankup"]
+## Where a gallery answer goes: the scene installs its BoardInputRouter's
+## `submit`. Signature: (intent: BoardIntent) -> void
+var answer_sink: Callable = Callable()
 
 ## In-game "stacked" gallery preference, shared by all card-grid overlays
 ## (initialized from GameSettings by the scene, remembered for the match).
@@ -117,15 +126,15 @@ func _ready() -> void:
 ## Register a Callable that knows how to display a given prompt locally.
 ## Must be called before the session starts (or before the next rematch).
 func register_handler(key: String, handler: Callable) -> void:
-	if not _OVERLAY_KEYS.has(key):
+	if not _GALLERY_KEYS.has(key):
 		push_warning("[EffectUIRouter] Unknown handler key: %s" % key)
 	_handlers[key] = handler
 
 
-## Connect request signals for every registered key. Idempotent; runs on
-## session_started (initial start and every rematch). Keys without a
-## registered handler stay unconnected so legacy game_board handlers keep
-## receiving them during the incremental extraction.
+## Connect request signals for every registered key (every key on the
+## dedicated server). Idempotent; runs on session_started (initial start and
+## every rematch). A key without a registered handler stays unconnected:
+## on a GameBoard, SelectionController binds the board prompts itself.
 func _bind() -> void:
 	local_player_id = _board.local_player_id
 	is_multiplayer = net.is_multiplayer()
@@ -209,7 +218,7 @@ func _send_to_remote(player_id: int, method: String, args: Array, dispatcher: Ca
 		if net.peer_player_map[peer_id] == player_id:
 			if on_pre_remote_dispatch.is_valid():
 				on_pre_remote_dispatch.call()
-			if method in _BANNER_KEYS:
+			if method in _GALLERY_KEYS:
 				var summary := _active_summary()
 				multiplayer_sync._rpc_ability_banner.rpc_id(peer_id, summary.get("card_id", ""), summary.get("label", ""))
 			dispatcher.call(peer_id)
@@ -226,7 +235,7 @@ func _active_summary() -> Dictionary:
 ## so the client's gallery modal comes back with its "which ability" header.
 ## No-op for prompt methods that don't carry the banner.
 func resend_banner(method: String, peer_id: int) -> void:
-	if method not in _BANNER_KEYS:
+	if method not in _GALLERY_KEYS:
 		return
 	var summary := _active_summary()
 	multiplayer_sync._rpc_ability_banner.rpc_id(peer_id, summary.get("card_id", ""), summary.get("label", ""))
@@ -300,25 +309,6 @@ func _on_card_select_requested(player_id: int, matching: Array, all_cards: Array
 	show_card_select(matching, all_cards, prompt, min_count, max_count)
 
 
-func _on_choice_requested(player_id: int, options: Array, prompt: String) -> void:
-	if _is_bot_target(player_id):
-		return
-	if is_multiplayer and player_id != local_player_id:
-		var options_json := JSON.stringify(options)
-		var card_ids: Array[String] = []
-		var source_refs: Array = []
-		if session.effect_handler:
-			card_ids = session.effect_handler.choice_card_ids
-			source_refs = session.effect_handler.choice_source_refs
-		var card_ids_json := JSON.stringify(card_ids)
-		var source_refs_json := JSON.stringify(source_refs)
-		_send_to_remote(player_id, "choice", [options_json, prompt, card_ids_json, source_refs_json], func(peer):
-			RpcLogger.log_send("choice_requested", options_json.length() + prompt.length())
-			multiplayer_sync._rpc_choice_requested.rpc_id(peer, options_json, prompt, card_ids_json, source_refs_json))
-		return
-	show_choice(options, prompt)
-
-
 func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -> void:
 	if _is_bot_target(player_id):
 		# Bot handles via its own listener; auto-resolve so the engine continues.
@@ -362,64 +352,69 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices
 	show_monster_rankup(monsters, valid_indices, prompt)
 
 
+# --- Board-prompt forwarders (dedicated server only) ---
+# A GameBoard's SelectionController binds and serves these prompts; the
+# headless server has no UI, so it forwards each one to the seat's peer.
+
+func _on_choice_requested(player_id: int, options: Array, prompt: String) -> void:
+	if _is_bot_target(player_id):
+		return
+	var options_json := JSON.stringify(options)
+	var card_ids: Array[String] = []
+	var source_refs: Array = []
+	if session.effect_handler:
+		card_ids = session.effect_handler.choice_card_ids
+		source_refs = session.effect_handler.choice_source_refs
+	var card_ids_json := JSON.stringify(card_ids)
+	var source_refs_json := JSON.stringify(source_refs)
+	_send_to_remote(player_id, "choice", [options_json, prompt, card_ids_json, source_refs_json], func(peer):
+		RpcLogger.log_send("choice_requested", options_json.length() + prompt.length())
+		multiplayer_sync._rpc_choice_requested.rpc_id(peer, options_json, prompt, card_ids_json, source_refs_json))
+
+
 func _on_hand_discard_requested(player_id: int, count: int) -> void:
 	if _is_bot_target(player_id):
 		return
-	if is_multiplayer and player_id != local_player_id:
-		_send_to_remote(player_id, "hand_discard", [count], func(peer):
-			RpcLogger.log_send("hand_discard_requested", 4)
-			multiplayer_sync._rpc_hand_discard_requested.rpc_id(peer, count))
-		return
-	show_hand_discard(player_id, count)
+	_send_to_remote(player_id, "hand_discard", [count], func(peer):
+		RpcLogger.log_send("hand_discard_requested", 4)
+		multiplayer_sync._rpc_hand_discard_requested.rpc_id(peer, count))
 
 
 func _on_hand_card_selection_requested(player_id: int, valid_indices: Array, prompt: String, allow_skip: bool) -> void:
 	if _is_bot_target(player_id):
 		return
-	if is_multiplayer and player_id != local_player_id:
-		var indices_json := JSON.stringify(valid_indices)
-		_send_to_remote(player_id, "hand_card_selection", [indices_json, prompt, allow_skip], func(peer):
-			RpcLogger.log_send("hand_card_selection_requested", indices_json.length() + prompt.length() + 1)
-			multiplayer_sync._rpc_hand_card_selection_requested.rpc_id(peer, indices_json, prompt, allow_skip))
-		return
-	show_hand_card_selection(player_id, valid_indices, prompt, allow_skip)
+	var indices_json := JSON.stringify(valid_indices)
+	_send_to_remote(player_id, "hand_card_selection", [indices_json, prompt, allow_skip], func(peer):
+		RpcLogger.log_send("hand_card_selection_requested", indices_json.length() + prompt.length() + 1)
+		multiplayer_sync._rpc_hand_card_selection_requested.rpc_id(peer, indices_json, prompt, allow_skip))
 
 
 func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array, prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
 	if _is_bot_target(player_id):
 		return
-	if is_multiplayer and player_id != local_player_id:
-		var zones_json := JSON.stringify(valid_zones)
-		_send_to_remote(player_id, "zone_target", [target_player_id, zones_json, prompt, allow_skip], func(peer):
-			RpcLogger.log_send("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
-			multiplayer_sync._rpc_zone_target_requested.rpc_id(peer, target_player_id, zones_json, prompt, allow_skip))
-		return
-	show_zone_target(target_player_id, valid_zones, prompt, allow_skip)
+	var zones_json := JSON.stringify(valid_zones)
+	_send_to_remote(player_id, "zone_target", [target_player_id, zones_json, prompt, allow_skip], func(peer):
+		RpcLogger.log_send("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
+		multiplayer_sync._rpc_zone_target_requested.rpc_id(peer, target_player_id, zones_json, prompt, allow_skip))
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:
 	if _is_bot_target(player_id):
 		return
-	if is_multiplayer and player_id != local_player_id:
-		var zones_json := JSON.stringify(valid_zones)
-		var constraints_json := ZoneSelectConstraints.to_json(constraints)
-		_send_to_remote(player_id, "zones_target", [target_player_id, zones_json, count, up_to, prompt, "", constraints_json], func(peer):
-			RpcLogger.log_send("zones_target_requested", 4 + zones_json.length() + prompt.length() + constraints_json.length() + 2)
-			multiplayer_sync._rpc_zones_target_requested.rpc_id(peer, target_player_id, zones_json, count, up_to, prompt, "", constraints_json))
-		return
-	show_zones_target(target_player_id, valid_zones, count, up_to, prompt, constraints)
+	var zones_json := JSON.stringify(valid_zones)
+	var constraints_json := ZoneSelectConstraints.to_json(constraints)
+	_send_to_remote(player_id, "zones_target", [target_player_id, zones_json, count, up_to, prompt, "", constraints_json], func(peer):
+		RpcLogger.log_send("zones_target_requested", 4 + zones_json.length() + prompt.length() + constraints_json.length() + 2)
+		multiplayer_sync._rpc_zones_target_requested.rpc_id(peer, target_player_id, zones_json, count, up_to, prompt, "", constraints_json))
 
 
 func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_indices: Array, prompt: String) -> void:
 	if _is_bot_target(player_id):
 		return
-	if is_multiplayer and player_id != local_player_id:
-		var indices_json := JSON.stringify(valid_indices)
-		_send_to_remote(player_id, "strategy_target", [target_player_id, indices_json, prompt], func(peer):
-			RpcLogger.log_send("strategy_target_requested", 4 + indices_json.length() + prompt.length())
-			multiplayer_sync._rpc_strategy_target_requested.rpc_id(peer, target_player_id, indices_json, prompt))
-		return
-	show_strategy_target(target_player_id, valid_indices, prompt)
+	var indices_json := JSON.stringify(valid_indices)
+	_send_to_remote(player_id, "strategy_target", [target_player_id, indices_json, prompt], func(peer):
+		RpcLogger.log_send("strategy_target_requested", 4 + indices_json.length() + prompt.length())
+		multiplayer_sync._rpc_strategy_target_requested.rpc_id(peer, target_player_id, indices_json, prompt))
 
 
 # --- Local-display entry points (also called by the client RPC path) ---
@@ -434,33 +429,28 @@ func _show(key: String, args: Array) -> void:
 
 func show_deck_search(matching: Array, all_cards: Array, prompt: String, allow_skip: bool) -> void:
 	_show_banner()
-	_show("deck_search", [matching, all_cards, _translate(prompt), allow_skip, resolve_deck_search])
+	_show("deck_search", [matching, all_cards, _translate(prompt), allow_skip, _answer_deck_search])
 
 
 func show_deck_arrange(cards: Array, prompt: String) -> void:
 	_show_banner()
-	_show("deck_arrange", [cards, _translate(prompt), resolve_deck_arrange])
+	_show("deck_arrange", [cards, _translate(prompt), _answer_deck_arrange])
 
 
 func show_card_select(matching: Array, all_cards: Array, prompt: String, min_count: int, max_count: int) -> void:
 	_show_banner()
-	_show("card_select", [matching, all_cards, _translate(prompt), min_count, max_count, resolve_card_select])
-
-
-func show_choice(options: Array, prompt: String) -> void:
-	var translated: Array[String] = []
-	for opt in options:
-		translated.append(_translate(str(opt)))
-	_show("choice", [translated, _translate(prompt), resolve_choice])
+	_show("card_select", [matching, all_cards, _translate(prompt), min_count, max_count, _answer_card_select])
 
 
 func show_cards_revealed(cards: Array, title: String) -> void:
 	var handler: Callable = _handlers.get("cards_revealed", Callable())
 	if handler.is_valid():
 		_show_banner()
-		handler.call(cards, _translate(title), resolve_cards_revealed)
+		handler.call(cards, _translate(title), _answer_cards_revealed)
 	else:
-		resolve_cards_revealed() # Don't stall the engine
+		# No overlay: don't stall the engine.
+		_hide_banner()
+		session.commands.resolve_cards_revealed()
 
 
 func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String) -> void:
@@ -468,105 +458,40 @@ func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String) 
 	var typed: Array[int] = []
 	for v in valid_indices:
 		typed.append(int(v))
-	_show("monster_rankup", [monsters, typed, _translate(prompt), resolve_monster_rankup])
+	_show("monster_rankup", [monsters, typed, _translate(prompt), _answer_monster_rankup])
 
 
-func show_hand_discard(player_id: int, count: int) -> void:
-	_show("hand_discard", [player_id, count, resolve_hand_discard])
+# --- Gallery answers: the overlay's resolve callback becomes an ANSWER
+# BoardIntent for the board's BoardInputRouter (ADR 0009), which asks its
+# IntentPolicy and sends it through the session's MatchCommands port ---
 
-
-func show_hand_card_selection(player_id: int, valid_indices: Array, prompt: String, allow_skip: bool) -> void:
-	var typed: Array[int] = []
-	for v in valid_indices:
-		typed.append(int(v))
-	_show("hand_card_select", [player_id, typed, _translate(prompt), allow_skip, resolve_hand_card_selection])
-
-
-func show_zone_target(target_player_id: int, valid_zones: Array, prompt: String, allow_skip: bool) -> void:
-	var typed: Array[int] = []
-	for v in valid_zones:
-		typed.append(int(v))
-	_show("zone_target", [target_player_id, typed, _translate(prompt), allow_skip, resolve_zone_target])
-
-
-func show_zones_target(target_player_id: int, valid_zones: Array, count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:
-	var typed: Array[int] = []
-	for v in valid_zones:
-		typed.append(int(v))
-	_show("zones_target", [target_player_id, typed, count, up_to, _translate(prompt), constraints, resolve_zones_target])
-
-
-func show_strategy_target(target_player_id: int, valid_indices: Array, prompt: String) -> void:
-	var typed: Array[int] = []
-	for v in valid_indices:
-		typed.append(int(v))
-	_show("strategy_target", [target_player_id, typed, _translate(prompt), resolve_strategy_target])
-
-
-# --- Resolve callbacks: answers leave through the session's MatchCommands
-# port (ADR 0009), which knows whether this peer runs the engine ---
-
-func resolve_deck_search(selected: Dictionary) -> void:
+func _answer(prompt: StringName, value: Variant = null) -> void:
 	_hide_banner()
-	session.commands.resolve_deck_search(selected)
+	var intent := BoardIntent.answer(local_player_id, prompt, _ANSWER_SOURCES[prompt])
+	intent.value = value
+	if answer_sink.is_valid():
+		answer_sink.call(intent)
+	else:
+		push_error("[EffectUIRouter] no answer_sink for %s" % intent)
 
 
-func resolve_deck_arrange(keep: Array, discard: Array) -> void:
-	_hide_banner()
-	var keep_typed: Array[Dictionary] = []
-	for c in keep:
-		keep_typed.append(c)
-	var discard_typed: Array[Dictionary] = []
-	for c in discard:
-		discard_typed.append(c)
-	session.commands.resolve_deck_arrange(keep_typed, discard_typed)
+func _answer_deck_search(selected: Dictionary) -> void:
+	_answer(&"deck_search", selected)
 
 
-func resolve_card_select(selected: Array) -> void:
-	_hide_banner()
-	var typed: Array[Dictionary] = []
-	for c in selected:
-		typed.append(c)
-	session.commands.resolve_card_select(typed)
+func _answer_deck_arrange(keep: Array, discard: Array) -> void:
+	_answer(&"deck_arrange", {"keep": keep, "discard": discard})
 
 
-func resolve_choice(index: int) -> void:
-	session.commands.resolve_choice(index)
+func _answer_card_select(selected: Array) -> void:
+	_answer(&"card_select", selected)
 
 
-func resolve_cards_revealed() -> void:
-	_hide_banner()
-	session.commands.resolve_cards_revealed()
+## On a client the reveal is display-only (the host already resolved it):
+## the ANSWER still runs, and RemoteMatchCommands sends nothing for it.
+func _answer_cards_revealed() -> void:
+	_answer(&"cards_revealed")
 
 
-func resolve_monster_rankup(index: int) -> void:
-	_hide_banner()
-	session.commands.resolve_monster_rankup(index)
-
-
-func resolve_hand_discard(player_id: int, indices) -> void:
-	# `indices` may arrive as Array or typed Array[int] — coerce.
-	var typed: Array[int] = []
-	for v in indices:
-		typed.append(int(v))
-	session.commands.resolve_hand_discard(player_id, typed)
-
-
-func resolve_hand_card_selection(hand_index: int) -> void:
-	session.commands.resolve_hand_card_selection(hand_index)
-
-
-func resolve_zone_target(zone_index: int) -> void:
-	session.commands.resolve_zone_target(zone_index)
-
-
-func resolve_zones_target(zone_indices) -> void:
-	# `zone_indices` may arrive as Array or typed Array[int] — coerce.
-	var typed: Array[int] = []
-	for v in zone_indices:
-		typed.append(int(v))
-	session.commands.resolve_zones_target(typed)
-
-
-func resolve_strategy_target(strategy_index: int) -> void:
-	session.commands.resolve_strategy_target(strategy_index)
+func _answer_monster_rankup(index: int) -> void:
+	_answer(&"monster_rankup", index)

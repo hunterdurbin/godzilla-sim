@@ -22,6 +22,11 @@ Conventions:
 
 - Overlays are full-rect: bake `anchors_preset=15` + grow flags into the
   .tscn (not `_ready`).
+- Gallery prompts (deck search, card select, deck arrange, rank-up, reveal)
+  are shown by EffectUIRouter; the overlay hands its pick to the resolve
+  callback it was given, which becomes an `ANSWER` BoardIntent through
+  BoardInputRouter (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#183).
+  Overlays never call MatchCommands or the engine themselves.
 - Effect flows AWAIT overlay close — a visible enabled "Close" button blocks
   phase advance until pressed (relevant to headless drivers/tests).
 - Mini card previews inside overlays must be Container-wrapped or Card.tscn

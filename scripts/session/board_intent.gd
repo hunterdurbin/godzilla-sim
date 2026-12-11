@@ -51,7 +51,9 @@ var strategy_idx: int = -1
 ## TOGGLE_PICK) names the prompt it picks for the same way.
 var prompt: StringName = &""
 ## ANSWER / CHOOSE_FIRST_PLAYER payload (a choice index, zone indices, card
-## ids, a seat).
+## ids, a seat). Gallery-overlay answers carry the card dictionaries the
+## engine offered (shapes: EffectUIRouter's header), since only the prompt
+## holds the pool their ids would resolve against.
 var value: Variant = null
 ## Diagnostic only — which widget produced it (`&"hand_card"`, `&"pad"`,
 ## `&"zone_slot"`, ...). Policies never branch on it.
