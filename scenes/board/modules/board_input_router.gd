@@ -45,9 +45,8 @@ var _sel: SelectionController
 ## Router-owned button -> the handler its `pressed` runs; `press_button`
 ## runs the same handler for the pad.
 var _button_handlers: Dictionary = {}
-## The last commit submitted (`_commit_key`) and its process frame: the
-## pad-A twin guard.
-var _last_commit_key: String = ""
+## The last commit submitted and its process frame: the pad-A twin guard.
+var _last_commit: BoardIntent = null
 var _last_commit_frame: int = -1
 
 
@@ -109,19 +108,12 @@ func submit(intent: BoardIntent) -> bool:
 func _is_twin(intent: BoardIntent) -> bool:
 	if not intent.is_commit() or intent.source == &"auto_skip":
 		return false
-	var key := _commit_key(intent)
 	var frame := int(Engine.get_process_frames())
-	if frame == _last_commit_frame and key == _last_commit_key:
+	if frame == _last_commit_frame and intent.same_request(_last_commit):
 		return true
-	_last_commit_key = key
+	_last_commit = intent
 	_last_commit_frame = frame
 	return false
-
-
-## Every field but the source (diagnostic only).
-func _commit_key(intent: BoardIntent) -> String:
-	return "%d|%d|%d|%s|%d|%d|%d|%s|%s" % [intent.kind, intent.seat, intent.action, intent.card_id,
-			intent.zone, intent.board_pid, intent.strategy_idx, intent.prompt, var_to_str(intent.value)]
 
 
 func _execute(intent: BoardIntent, hand_index: int) -> void:
@@ -227,11 +219,15 @@ func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
 ## button answers its option — the intents a click makes. Any other button
 ## is chrome (hand sort and toggles, trays, menus, sound, the FAB toggle):
 ## no game action, so it is pressed the way the pointer presses it — the one
-## press the pad still synthesizes, and only here.
+## press the pad still synthesizes, and only here. A mobile FAB action
+## button also collapses the FAB, as its click does (MobileLayout wires that
+## to the button's own `pressed`, which a handler call skips).
 func press_button(btn: BaseButton) -> void:
 	var handler: Callable = _button_handlers.get(btn, Callable())
 	if handler.is_valid():
 		handler.call()
+		if _board._is_mobile_layout and btn in _board._fab_action_btns:
+			_board._collapse_fab_instant()
 	elif not _sel.press_choice_button(btn):
 		btn.pressed.emit()
 

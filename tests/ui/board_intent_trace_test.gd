@@ -562,6 +562,18 @@ func _trace_pad(golden: Array[String]) -> bool:
 		_fail("LT on an unselectable card did not back out of the card selection")
 		return false
 
+	# --- RT on a hovered card while invading is used up: the action begins
+	# and its handler opens nothing (no pick, no CANCEL) ---
+	var p0: PlayerState = _tm.game_state.players[0]
+	var invaded_before := p0.has_invaded_this_turn
+	p0.has_invaded_this_turn = true
+	await _tap(&"pad_play_card_invasion")
+	p0.has_invaded_this_turn = invaded_before
+	golden.append("BEGIN_ACTION seat=0 action=INVADE source=pad")
+	if _sel.waiting_for_card_select:
+		_fail("RT with invading used up opened a card selection")
+		return false
+
 	# --- A on an action button, then A on Cancel ---
 	_nav._enter_element("ap_play_battle")
 	await _tick(1)

@@ -131,13 +131,15 @@ Related pieces elsewhere:
   browse: `BEGIN_ACTION` with `source=pad`, then the card's pick; a card the
   action cannot take backs out with a `CANCEL`). The nav fakes no pointer
   press — `pressed.emit()`, `simulate_click()` or `select_card_at()` in it
-  fails `scripts/tools/check_board_intents.py`. Pad A arrives twice
-  (`pad_confirm` + the mirrored `ui_accept`): the router drops a commit
-  identical to one already submitted that frame. Free-browse A on a slot,
+  fails `scripts/tools/check_board_intents.py`. Free-browse A on a slot,
   the discard or the monster deck still calls the board's click handler
-  (it opens a viewer — looking, no intent). **THE FOCUS INVARIANT**: while the board is the top
-  focus context, no control holds real focus (its provider answers null) —
-  mirrored `ui_*` events therefore can't double-drive anything; real focus
+  (it opens a viewer — looking, no intent). **THE FOCUS INVARIANT**: while
+  the board is the top focus context, no control holds real focus (its
+  provider answers null) — mirrored `ui_*` events therefore can't
+  double-drive anything. Pad A still arrives twice (`pad_confirm` + the
+  mirrored `ui_accept`), so should focus ever leak onto a board button the
+  router's twin guard backs the invariant up: a commit identical to one
+  already submitted that frame is dropped before the policy sees it. Real focus
   exists only inside registered modals and the chat LineEdit while typing.
   Device takeover enforces it symmetrically (GamepadHelper): flipping to
   pointer releases focus, and flipping back to gamepad releases whatever a

@@ -1145,15 +1145,11 @@ func _confirm() -> void:
 			pass # rage/deck: nothing to activate (matches the mouse)
 
 
-## Press a button element: the router makes the intent its click makes
+## Press a button element: the router does what its click does
 ## (BoardInputRouter.press_button) — never grab_focus (THE FOCUS INVARIANT).
-## A mobile FAB action button also collapses the FAB, as its click does
-## (MobileLayout wires that to the button's own `pressed`).
 func _activate_button(btn: BaseButton) -> void:
 	if btn and btn.is_visible_in_tree() and not btn.disabled:
 		_router().press_button(btn)
-		if _board._is_mobile_layout and btn in _board._fab_action_btns:
-			_board._collapse_fab_instant()
 
 
 ## pad_end_main: Confirm while a prompt shows it, otherwise End Main.
