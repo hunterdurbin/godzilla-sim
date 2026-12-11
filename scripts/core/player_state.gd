@@ -616,6 +616,16 @@ func has_empty_strategy_zone() -> bool:
 	return false
 
 
+func get_empty_strategy_zone_indices() -> Array[int]:
+	## The empty strategy zones: where a strategy card played by the Activate
+	## action may go (rule 10.5.2.1.3).
+	var empty: Array[int] = []
+	for i in range(strategy_zones.size()):
+		if strategy_zones[i].is_empty():
+			empty.append(i)
+	return empty
+
+
 func get_first_empty_strategy_zone_index() -> int:
 	for i in range(strategy_zones.size()):
 		if strategy_zones[i].is_empty():

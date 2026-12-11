@@ -56,6 +56,21 @@ func test_play_strategy_validates_index() -> void:
 	assert_bool(rules.validate_action(state, CardEnums.ActionType.PLAY_STRATEGY, {"hand_index": 1})).is_false()
 
 
+func test_play_strategy_accepts_a_free_strategy_zone_only() -> void:
+	# 10.5.2.1.3: the player indicates a strategy zone; the host refuses one
+	# that is taken or does not exist (hunterdurbin/godzilla-sim-issue-tracker#189).
+	var state := States.make_state({"p0": {"hand": [Cards.strategy(1)],
+			"strategy_zones": [Cards.strategy(1, "HELD")]}})
+	rules = States.make_rules(state)
+	var play := CardEnums.ActionType.PLAY_STRATEGY
+	assert_bool(rules.validate_action(state, play, {"hand_index": 0, "strategy_index": 1})).is_true()
+	assert_bool(rules.validate_action(state, play, {"hand_index": 0, "strategy_index": 0})).is_false()
+	assert_bool(rules.validate_action(state, play, {"hand_index": 0, "strategy_index": 2})).is_false()
+	assert_bool(rules.validate_action(state, play, {"hand_index": 0, "strategy_index": -1})).is_false()
+	# No index: the engine takes the first empty zone.
+	assert_bool(rules.validate_action(state, play, {"hand_index": 0})).is_true()
+
+
 func test_gain_rage_validates_monster_index() -> void:
 	var state := States.make_state({"p0": {"hand": [Cards.battle(1), Cards.monster()]}})
 	rules = States.make_rules(state)
