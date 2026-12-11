@@ -3,9 +3,10 @@ extends Node
 ## Board intent-trace golden (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#178,
 ## #179). Boots a real solo GameBoard, installs a recording IntentPolicy on
 ## its BoardInputRouter and drives real input paths — the action buttons,
-## hand-card picks, Cancel / Esc, the controller cursor, zone / strategy slot
-## clicks on prompts, the multi-pick prompts and their Confirm, the choice
-## panel, the step confirmation, the pass confirmation, the F4 editor's click
+## hand-card picks, Cancel / Esc, the controller cursor, a synthetic mouse
+## click placing a battle card (#180), zone / strategy slot clicks on
+## prompts, the multi-pick prompts and their Confirm, the choice panel, the
+## step confirmation, the pass confirmation, the F4 editor's click
 ## intercept — then compares the recorded BoardIntents (staging and commit)
 ## with a golden trace. Every game action the board takes, and every staging
 ## step toward one, must show up here: a path that bypasses the router
@@ -14,7 +15,7 @@ extends Node
 ## Card ids are written as base ids (instance ids are minted per run).
 ## The gallery overlays (deck search, card select, deck arrange, rank-up,
 ## reveal) answer through the router too (#183). Later router tickets
-## (R4..R8) extend the golden with the pointer placement, drag and pad paths.
+## (R5..R8) extend the golden with the drag and pad paths.
 ##
 ## Run:
 ##   godot --headless --quit-after 3000 res://tests/ui/BoardIntentTraceTest.tscn
@@ -110,6 +111,22 @@ func _press_joy(button: JoyButton) -> void:
 	up.pressed = false
 	Input.parse_input_event(up)
 	await _tick(1)
+
+
+## A left click (press + release) at board position `at`, through the
+## viewport's input pipeline like a real mouse; the OS cursor never moves.
+## Parsed events are in window pixels, so `at` goes through the root's
+## final (stretch) transform first.
+func _click(at: Vector2) -> void:
+	var window_at: Vector2 = get_viewport().get_final_transform() * at
+	for pressed: bool in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = window_at
+		ev.global_position = window_at
+		Input.parse_input_event(ev)
+		await _tick(2)
 
 
 func _fail(msg: String) -> void:
@@ -267,6 +284,30 @@ func _ready() -> void:
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=pad" % zone)
 	if not await _until_awaiting_action():
 		_fail("battle play did not return to an action")
+		return
+
+	# --- Pointer path (#180): a synthetic left click on a valid zone places
+	# the battle card; the router hit-tests the event's own position ---
+	var click_id: String = await _stage("ESD01-008")
+	_board.btn_play_battle.pressed.emit()
+	await _tick(2)
+	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=action_button")
+	_board.player1_hand.card_selected.emit(
+		_board.player1_hand.managed_cards[_hand_visual(click_id)], _hand_visual(click_id))
+	await _tick(2)
+	golden.append("PICK_HAND_CARD seat=0 action=PLAY_BATTLE card=ESD01-008 source=hand_card")
+	if not _sel.waiting_for_zone_select or _sel._zone_select_valid.is_empty():
+		_fail("picking the battle card did not open zone selection")
+		return
+	var click_zone: int = _sel._zone_select_valid[-1]
+	var click_slot: Slot = _board.player1_board.zone_slots[click_zone]
+	await _click(click_slot.global_position + click_slot.size / 2.0)
+	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=zone_click" % click_zone)
+	if _sel.waiting_for_zone_select:
+		_fail("a click on a valid zone did not place the battle card")
+		return
+	if not await _until_awaiting_action():
+		_fail("clicked battle play did not return to an action")
 		return
 
 	# --- Slot path: an engine zone-target prompt answered by a slot click ---
