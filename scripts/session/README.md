@@ -97,7 +97,13 @@ hunterdurbin/godzilla-sim-issue-tracker#178): input handlers build a
 as `prompt`, `CONFIRM_STEP`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
 `submit` it; the router's executor resolves hand indices from the card ids,
 runs the board's `_before_action_sent` bookkeeping for a game action and
-calls the port. The gallery overlays (deck search, card select, deck
+calls the port. The steps toward one — an action button (`BEGIN_ACTION`),
+a hand pick (`PICK_HAND_CARD`), a prompt's zone / strategy pick
+(`PICK_ZONE`, `PICK_STRATEGY`), a multi-pick toggle (`TOGGLE_PICK`),
+`CANCEL`, `BEGIN_END_MAIN` — are staging intents through the same policy,
+run by SelectionController's state machine
+(hunterdurbin/godzilla-sim-issue-tracker#179).
+The gallery overlays (deck search, card select, deck
 arrange, rank-up, reveal) answer the same way
 (hunterdurbin/godzilla-sim-issue-tracker#183): EffectUIRouter hands each
 overlay a resolve callback that builds the `ANSWER` intent (value shapes in
