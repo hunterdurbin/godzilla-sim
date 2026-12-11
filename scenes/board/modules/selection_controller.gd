@@ -297,9 +297,6 @@ var _fab_action_btns: Array[Button]:
 	get: return _board._fab_action_btns
 
 # --- Board bridge: helpers still owned by the board ---
-func _board_zone_slot_clicked_cb() -> Callable:
-	return Callable(_board, "_on_zone_slot_clicked")
-
 ## Every game action and board-prompt answer goes through the board's
 ## BoardInputRouter (ADR 0009).
 func _submit_intent(intent: BoardIntent) -> void:
@@ -461,18 +458,44 @@ func confirm_staged() -> void:
 		return
 
 
-## Controller path for the card→zone placement step: mirrors the mouse
-## hit-test branch in game_board._input (same submit, same cleanup).
+## Controller path for the card→zone placement step: the same placement
+## as the router's pointer hit-test (`BoardInputRouter.pointer_pressed`).
 func play_selected_card_to_zone(zone_index: int) -> bool:
 	if not waiting_for_zone_select or zone_index not in _zone_select_valid:
 		return false
+	var intent := end_placement(zone_index, &"pad")
+	if intent == null:
+		return false
+	_submit_intent(intent)
+	return true
+
+
+## The valid zone (0-based) of the open card→zone placement step whose slot
+## on the active board contains board position `at`; -1 when none does or
+## no battle card waits for its zone.
+func placement_zone_at(at: Vector2) -> int:
+	if not waiting_for_zone_select:
+		return -1
+	var board := _get_active_player_board()
+	if board == null:
+		return -1
+	for zone: int in _zone_select_valid:
+		var slot: Slot = board.zone_slots[zone]
+		if Rect2(slot.global_position, slot.size).has_point(at):
+			return zone
+	return -1
+
+
+## Ends the placement step on `zone` and returns the PLAY it makes, or null
+## when the staged card has left the hand (the step still ends).
+func end_placement(zone: int, source: StringName) -> BoardIntent:
 	var card_id := selected_card_id
 	var hand_idx := _find_hand_index_by_id(card_id)
 	_cancel_selection()
 	if hand_idx < 0:
-		return false
-	_play(CardEnums.ActionType.PLAY_BATTLE, card_id, zone_index, &"pad")
-	return true
+		return null
+	return BoardIntent.play(_get_current_pid(), CardEnums.ActionType.PLAY_BATTLE,
+			card_id, zone, source)
 
 
 ## Direct play for controller hand-hover: runs the exact flow of pressing
@@ -764,8 +787,6 @@ func _enter_zone_selection() -> void:
 			if i in valid_zones:
 				slot.in_selection_mode = true
 				slot.accept_cards = true
-				if not slot.card_placed.is_connected(_board_zone_slot_clicked_cb()):
-					slot.card_placed.connect(_board_zone_slot_clicked_cb().bind(i))
 				if not slot.hover_started.is_connected(_on_zone_hover_clicked):
 					slot.hover_started.connect(_on_zone_hover_clicked.bind(i))
 	_emit_ctx("card_to_zone", valid_zones, active_pid)
@@ -875,8 +896,6 @@ func _cancel_selection() -> void:
 			board.clear_highlights()
 			for slot in board.zone_slots:
 				slot.in_selection_mode = false
-				if slot.card_placed.is_connected(_board_zone_slot_clicked_cb()):
-					slot.card_placed.disconnect(_board_zone_slot_clicked_cb())
 				if slot.hover_started.is_connected(_on_zone_hover_clicked):
 					slot.hover_started.disconnect(_on_zone_hover_clicked)
 
