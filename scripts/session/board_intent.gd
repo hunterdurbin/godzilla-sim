@@ -12,14 +12,14 @@ extends RefCounted
 ## Fields a kind does not use keep their unset value (-1, "", &"", null).
 
 enum Kind {
-	# Staging: a step on the way to a game action (SelectionController's
-	# state machine). Routed from R3 on.
+	# Staging: a step on the way to a game action or answer; the router hands
+	# it to SelectionController's state machine (`stage`), which commits.
 	BEGIN_ACTION, ## press an action button (`action`)
-	PICK_HAND_CARD, ## pick a hand card for the pending action or prompt (`card_id`)
-	PICK_ZONE, ## pick a zone (`board_pid`, `zone`)
-	PICK_STRATEGY, ## pick a strategy slot (`board_pid`, `strategy_idx`)
-	TOGGLE_PICK, ## toggle one pick of a multi-pick prompt
-	CANCEL, ## back out of the staged action
+	PICK_HAND_CARD, ## pick a hand card (`card_id`) for the pending `action`, or for the hand-card `prompt`
+	PICK_ZONE, ## pick a zone (`board_pid`, `zone`) for the zone-target `prompt`
+	PICK_STRATEGY, ## pick a strategy slot (`board_pid`, `strategy_idx`) for the strategy-target `prompt`
+	TOGGLE_PICK, ## toggle one pick of the multi-pick `prompt`: a hand card (`card_id`) or a zone (`board_pid`, `zone`)
+	CANCEL, ## back out of the staged action or the pass confirmation
 	BEGIN_END_MAIN, ## End Main pressed with the pass confirmation on
 	# Commit: a game action (GLOSSARY) or engine-choice answer; the router
 	# hands it to its executor, which sends it through MatchCommands.
@@ -47,7 +47,8 @@ var zone: int = -1
 var board_pid: int = -1
 var strategy_idx: int = -1
 ## ANSWER: the engine choice answered — the MatchCommands `resolve_<prompt>`
-## kind (`&"zone_target"`, `&"choice"`, ...).
+## kind (`&"zone_target"`, `&"choice"`, ...). A prompt pick (PICK_* /
+## TOGGLE_PICK) names the prompt it picks for the same way.
 var prompt: StringName = &""
 ## ANSWER / CHOOSE_FIRST_PLAYER payload (a choice index, zone indices, card
 ## ids, a seat).
@@ -70,6 +71,65 @@ func is_commit() -> bool:
 
 func is_read_only() -> bool:
 	return kind == Kind.INSPECT or kind == Kind.CHROME
+
+
+## Staging: an action button pressed (Play Battle, Gain Rage, ...).
+static func begin_action(begin_seat: int, begin_action_type: CardEnums.ActionType,
+		begin_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.BEGIN_ACTION, begin_seat, begin_source)
+	intent.action = begin_action_type
+	return intent
+
+
+## Staging: a hand card picked for the pending action (`pick_prompt` = &"")
+## or for an engine prompt.
+static func pick_hand_card(pick_seat: int, pick_card_id: String, pick_action: int,
+		pick_prompt: StringName, pick_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.PICK_HAND_CARD, pick_seat, pick_source)
+	intent.card_id = pick_card_id
+	intent.action = pick_action
+	intent.prompt = pick_prompt
+	return intent
+
+
+## Staging: a zone picked for a single-zone prompt.
+static func pick_zone(pick_seat: int, pick_board: int, pick_zone_idx: int,
+		pick_prompt: StringName, pick_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.PICK_ZONE, pick_seat, pick_source)
+	intent.board_pid = pick_board
+	intent.zone = pick_zone_idx
+	intent.prompt = pick_prompt
+	return intent
+
+
+## Staging: a strategy slot picked for the strategy-target prompt.
+static func pick_strategy(pick_seat: int, pick_board: int, pick_idx: int,
+		pick_prompt: StringName, pick_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.PICK_STRATEGY, pick_seat, pick_source)
+	intent.board_pid = pick_board
+	intent.strategy_idx = pick_idx
+	intent.prompt = pick_prompt
+	return intent
+
+
+## Staging: one pick of a multi-pick prompt toggled — a hand card
+## (`toggle_card_id`) or a zone (`toggle_board`, `toggle_zone`).
+static func toggle_pick(toggle_seat: int, toggle_prompt: StringName, toggle_card_id: String,
+		toggle_board: int, toggle_zone: int, toggle_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.TOGGLE_PICK, toggle_seat, toggle_source)
+	intent.prompt = toggle_prompt
+	intent.card_id = toggle_card_id
+	intent.board_pid = toggle_board
+	intent.zone = toggle_zone
+	return intent
+
+
+static func cancel(cancel_seat: int, cancel_source: StringName) -> BoardIntent:
+	return BoardIntent.new(Kind.CANCEL, cancel_seat, cancel_source)
+
+
+static func begin_end_main(begin_seat: int, begin_source: StringName) -> BoardIntent:
+	return BoardIntent.new(Kind.BEGIN_END_MAIN, begin_seat, begin_source)
 
 
 static func play(play_seat: int, play_action: CardEnums.ActionType, play_card_id: String,

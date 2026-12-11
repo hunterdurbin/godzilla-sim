@@ -1,16 +1,19 @@
 extends Node
 
-## Board intent-trace golden (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#178).
-## Boots a real solo GameBoard, installs a recording IntentPolicy on its
-## BoardInputRouter and drives real input paths — action button + hand card,
-## the controller cursor, zone-slot clicks, the choice panel, the step
-## confirmation — then compares the recorded BoardIntents with a golden
-## trace. Every game action the board takes must show up here: a send that
-## bypasses the router leaves a hole in the trace.
+## Board intent-trace golden (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#178,
+## #179). Boots a real solo GameBoard, installs a recording IntentPolicy on
+## its BoardInputRouter and drives real input paths — the action buttons,
+## hand-card picks, Cancel / Esc, the controller cursor, zone / strategy slot
+## clicks on prompts, the multi-pick prompts and their Confirm, the choice
+## panel, the step confirmation, the pass confirmation, the F4 editor's click
+## intercept — then compares the recorded BoardIntents (staging and commit)
+## with a golden trace. Every game action the board takes, and every staging
+## step toward one, must show up here: a path that bypasses the router
+## leaves a hole in the trace.
 ##
 ## Card ids are written as base ids (instance ids are minted per run).
-## Later router tickets (R3..R8) extend the golden with staging intents and
-## the pad/drag/overlay paths.
+## Later router tickets (R4..R8) extend the golden with the pointer
+## placement, drag, pad and overlay paths.
 ##
 ## Run:
 ##   godot --headless --quit-after 3000 res://tests/ui/BoardIntentTraceTest.tscn
@@ -158,14 +161,39 @@ func _ready() -> void:
 	var monster_id: String = await _stage("ESD01-004")
 	_board.btn_gain_rage.pressed.emit()
 	await _tick(2)
+	golden.append("BEGIN_ACTION seat=0 action=GAIN_RAGE source=action_button")
 	if not _sel.waiting_for_card_select:
 		_fail("Gain Rage did not open card selection")
 		return
 	_board.player1_hand.card_selected.emit(
 		_board.player1_hand.managed_cards[_hand_visual(monster_id)], _hand_visual(monster_id))
+	golden.append("PICK_HAND_CARD seat=0 action=GAIN_RAGE card=ESD01-004 source=hand_card")
 	golden.append("PLAY seat=0 action=GAIN_RAGE card=ESD01-004 source=hand_card")
 	if not await _until_awaiting_action():
 		_fail("gain rage did not return to an action")
+		return
+
+	# --- Cancel: Play Battle backed out by the Esc key, then by the button ---
+	await _stage("ESD01-008")
+	_board.btn_play_battle.pressed.emit()
+	await _tick(2)
+	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=action_button")
+	if not _sel.waiting_for_card_select:
+		_fail("Play Battle did not open card selection")
+		return
+	await _tap(&"ui_cancel")
+	golden.append("CANCEL seat=0 source=cancel_key")
+	if _sel.waiting_for_card_select or _board.btn_play_battle.disabled:
+		_fail("Esc did not back out of the card selection")
+		return
+	_board.btn_play_battle.pressed.emit()
+	await _tick(2)
+	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=action_button")
+	_board.btn_cancel.pressed.emit()
+	await _tick(2)
+	golden.append("CANCEL seat=0 source=cancel_button")
+	if _sel.waiting_for_card_select or _board.btn_play_battle.disabled:
+		_fail("Cancel did not back out of the card selection")
 		return
 
 	# --- Pad path: A on the battle card in the hand, A on a valid zone ---
@@ -182,6 +210,9 @@ func _ready() -> void:
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
+	# The pad's action-button half is a direct call until R6; the hand pick
+	# already goes through CardManager.card_selected.
+	golden.append("PICK_HAND_CARD seat=0 action=PLAY_BATTLE card=ESD01-008 source=hand_card")
 	if not _sel.waiting_for_zone_select or _sel._zone_select_valid.is_empty():
 		_fail("A on the battle card did not open zone selection")
 		return
@@ -203,11 +234,78 @@ func _ready() -> void:
 	zone_ask.call()
 	await _tick(3)
 	var opp_board: Control = _board.player2_board
+	var own_board: Control = _board.player1_board
+	# Not the prompt's board, then not a valid zone: no intent.
+	(own_board.zone_slots[2] as Slot).slot_clicked.emit(3, 0)
+	(opp_board.zone_slots[1] as Slot).slot_clicked.emit(2, 1)
+	await _tick(2)
+	# The F4 editor's click intercept runs ahead of the router: a stack-pick
+	# click opens its inspector and answers nothing.
+	var editor: Control = _board.board_editor_overlay
+	editor.toggle()
+	editor._pick_stack = true
 	(opp_board.zone_slots[2] as Slot).slot_clicked.emit(3, 1)
 	await _tick(2)
+	editor.toggle()
+	await _tick(2)
+	if zone_answer[0] != -2 or not _sel._zone_target_selecting:
+		_fail("a click the F4 editor consumed answered the zone prompt")
+		return
+	(opp_board.zone_slots[2] as Slot).slot_clicked.emit(3, 1)
+	await _tick(2)
+	golden.append("PICK_ZONE seat=0 zone=2 board=1 prompt=zone_target source=zone_slot")
 	golden.append("ANSWER seat=0 zone=2 board=1 prompt=zone_target source=zone_slot")
 	if zone_answer[0] != 2:
 		_fail("zone prompt answered %d, expected 2" % zone_answer[0])
+		return
+
+	# --- An optional zone prompt skipped with Esc ---
+	var skip_answer: Array[int] = [-2]
+	var skip_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		skip_answer[0] = await _tm.player_input.select_zone(0, 1, valid_zones, "trace: skip", true)
+	skip_ask.call()
+	await _tick(3)
+	await _tap(&"ui_cancel")
+	golden.append("ANSWER seat=0 board=1 prompt=zone_target source=skip")
+	if skip_answer[0] != -1:
+		_fail("skipped zone prompt answered %d, expected -1" % skip_answer[0])
+		return
+
+	# --- Multi-zone prompt: two toggles, then Confirm ---
+	var zones_valid: Array[int] = [0, 2, 3]
+	var zones_answer: Array = [null]
+	var zones_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		zones_answer[0] = await _tm.player_input.select_zones(0, 1, zones_valid, 2, false, "trace: zones")
+	zones_ask.call()
+	await _tick(3)
+	(opp_board.zone_slots[0] as Slot).slot_clicked.emit(1, 1)
+	(opp_board.zone_slots[3] as Slot).slot_clicked.emit(4, 1)
+	await _tick(2)
+	golden.append("TOGGLE_PICK seat=0 zone=0 board=1 prompt=zones_target source=zone_slot")
+	golden.append("TOGGLE_PICK seat=0 zone=3 board=1 prompt=zones_target source=zone_slot")
+	_board.btn_confirm.pressed.emit()
+	await _tick(2)
+	golden.append("ANSWER seat=0 board=1 prompt=zones_target value=[0,3] source=confirm_button")
+	if str(zones_answer[0]) != str([0, 3]):
+		_fail("zones prompt answered %s, expected [0, 3]" % str(zones_answer[0]))
+		return
+
+	# --- Strategy-target prompt: a strategy slot click ---
+	var strat_valid: Array[int] = [1]
+	var strat_answer: Array[int] = [-2]
+	var strat_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		strat_answer[0] = await _tm.player_input.select_strategy(0, 1, strat_valid, "trace: strategy")
+	strat_ask.call()
+	await _tick(3)
+	(opp_board.strategy_slots[1] as Slot).slot_clicked.emit(0, 1)
+	await _tick(2)
+	golden.append("PICK_STRATEGY seat=0 board=1 strategy=1 prompt=strategy_target source=strategy_slot")
+	golden.append("ANSWER seat=0 board=1 strategy=1 prompt=strategy_target source=strategy_slot")
+	if strat_answer[0] != 1:
+		_fail("strategy prompt answered %d, expected 1" % strat_answer[0])
 		return
 
 	# --- Choice panel button ---
@@ -241,9 +339,30 @@ func _ready() -> void:
 	_board.player1_hand.card_selected.emit(
 		_board.player1_hand.managed_cards[_hand_visual(pick_id)], _hand_visual(pick_id))
 	await _tick(2)
+	golden.append("PICK_HAND_CARD seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")
 	golden.append("ANSWER seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")
 	if pick_answer[0] != pick_index:
 		_fail("hand-card prompt answered %d, expected %d" % [pick_answer[0], pick_index])
+		return
+
+	# --- Hand discard: toggle a card, then Confirm ---
+	var discard_id: String = await _stage("ESD01-009")
+	var discard_index: int = _hand_logical(discard_id)
+	var discard_answer: Array = [null]
+	var discard_ask := func() -> void:
+		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
+		discard_answer[0] = await _tm.player_input.choose_hand_discards(0, 1, _tm.game_state.players[0].hand.size())
+	discard_ask.call()
+	await _tick(3)
+	_board.player1_hand.card_selected.emit(
+		_board.player1_hand.managed_cards[_hand_visual(discard_id)], _hand_visual(discard_id))
+	await _tick(1)
+	golden.append("TOGGLE_PICK seat=0 card=ESD01-009 prompt=hand_discard source=hand_card")
+	_board.btn_confirm.pressed.emit()
+	await _tick(2)
+	golden.append("ANSWER seat=0 prompt=hand_discard value=[ESD01-009] source=confirm_button")
+	if str(discard_answer[0]) != str([discard_index]):
+		_fail("discard answered %s, expected [%d]" % [str(discard_answer[0]), discard_index])
 		return
 
 	# --- Step confirmation (the Confirm button) ---
@@ -264,13 +383,31 @@ func _ready() -> void:
 		_fail("step confirmation not answered")
 		return
 
-	# --- End Main by pad: A on the End Main button ---
+	# --- Pass confirmation: End Main, Esc backs out; pad A on End Main,
+	# then Confirm passes ---
 	_sel._update_action_buttons(_tm.rules_engine.get_valid_actions(_tm.game_state))
+	_board._player_settings[0]["confirm_main_phase_pass"] = true
 	await _tick(2)
+	_board.btn_end_main.pressed.emit()
+	await _tick(2)
+	golden.append("BEGIN_END_MAIN seat=0 source=end_main_button")
+	if not _sel._confirming_pass:
+		_fail("End Main did not ask for the pass confirmation")
+		return
+	await _tap(&"ui_cancel")
+	golden.append("CANCEL seat=0 source=cancel_key")
+	if _sel._confirming_pass:
+		_fail("Esc did not back out of the pass confirmation")
+		return
 	_nav._enter_element("ap_end_main")
 	await _tick(1)
 	await _tap(&"pad_confirm")
-	golden.append("END_MAIN seat=0 source=end_main_button")
+	golden.append("BEGIN_END_MAIN seat=0 source=end_main_button")
+	if not _sel._confirming_pass:
+		_fail("pad A on End Main did not ask for the pass confirmation")
+		return
+	_board.btn_confirm.pressed.emit()
+	golden.append("END_MAIN seat=0 source=confirm_button")
 
 	# The golden ends at END_MAIN: what the passed turn asks next (step
 	# confirmations, auto-skipped per the player's settings) is not pinned.

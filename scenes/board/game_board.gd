@@ -241,22 +241,19 @@ var _selected_card_data: Dictionary:
 	get: return _selection._selected_card_data
 	set(v): _selection._selected_card_data = v
 var _awaiting_confirmation: bool = false
+## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STEP).
+var _confirmation_seat: int = -1
 var _discard_selecting: bool:
 	get: return _selection._discard_selecting
 var _discard_player_id: int:
 	get: return _selection._discard_player_id
-var _hand_card_selecting: bool:
-	get: return _selection._hand_card_selecting
-var _hand_card_allow_skip: bool:
-	get: return _selection._hand_card_allow_skip
 var _zone_target_selecting: bool:
 	get: return _selection._zone_target_selecting
-var _zone_target_allow_skip: bool:
-	get: return _selection._zone_target_allow_skip
 var _zones_target_selecting: bool:
 	get: return _selection._zones_target_selecting
 var _strategy_target_selecting: bool:
 	get: return _selection._strategy_target_selecting
+@warning_ignore("unused_private_class_variable") # read by BoardEditorOverlay
 var _choice_selecting: bool:
 	get: return _selection._choice_selecting
 var _zone_select_valid: Array[int]:
@@ -269,9 +266,6 @@ var _drag_card: Control:
 @warning_ignore("unused_private_class_variable")
 var _drag_valid_zones: Array[int]:
 	get: return _selection._drag_valid_zones
-var _confirming_pass: bool:
-	get: return _selection._confirming_pass
-	set(v): _selection._confirming_pass = v
 var _leave_dialog: ConfirmationDialog = null
 
 
@@ -513,6 +507,7 @@ func _ready() -> void:
 
 	# Connect buttons
 	_selection.setup()
+	_input_router.setup()
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
 	btn_concede.pressed.connect(_on_concede_pressed)
 	btn_main_menu.pressed.connect(_on_main_menu_pressed)
@@ -962,18 +957,28 @@ func _on_confirmation_requested(prompt: String, setting: String) -> void:
 	_show_confirmation(prompt, current_pid)
 
 
-## Draw / next-turn step for `seat` (the local player answering it).
+## Draw / next-turn step for `seat` (the local player answering it). Confirm
+## answers it through BoardInputRouter (CONFIRM_STEP), whose executor calls
+## _close_step_confirmation — no coroutine waits on the button, so a rematch
+## or teardown mid-step leaves nothing behind.
 func _show_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
+	_confirmation_seat = seat
 	_disable_all_buttons()
 	btn_confirm.text = _resolve_translated_text(prompt)
 	_fit_button_text(btn_confirm)
 	btn_confirm.disabled = false
-	await btn_confirm.pressed
+
+
+## Take down the shown step confirmation (no-op when none is shown, e.g. an
+## auto-skipped step).
+func _close_step_confirmation() -> void:
+	if not _awaiting_confirmation:
+		return
 	_awaiting_confirmation = false
+	_confirmation_seat = -1
 	btn_confirm.disabled = true
 	btn_confirm.add_theme_font_size_override("font_size", 18)
-	_input_router.submit(BoardIntent.confirm_step(seat, &"confirm_button"))
 
 
 func _on_state_changed() -> void:
@@ -1165,6 +1170,7 @@ func _execute_rematch() -> void:
 	# 4. Reset game_board state variables
 	_action_pending = false
 	_awaiting_confirmation = false
+	_confirmation_seat = -1
 	_selection.reset_for_rematch()
 	_first_player.choosing = false
 	_first_player.chooser_id = -1
@@ -1367,23 +1373,8 @@ func _input(event: InputEvent) -> void:
 			_restore_minimized_overlay()
 		elif _is_mobile_layout and _mobile.fab_expanded():
 			_collapse_fab_instant()
-		elif _choice_selecting:
-			pass # Mandatory — must pick an option
-		elif _hand_card_selecting and _hand_card_allow_skip:
-			_skip_hand_card_selection()
-		elif _zone_target_selecting and _zone_target_allow_skip:
-			_skip_zone_target()
-		elif _zones_target_selecting:
-			pass # Mandatory — up-to prompts decline via Confirm, not ESC
-		elif waiting_for_card_select or waiting_for_zone_select:
-			_clear_card_highlight()
-			_cancel_selection()
-			if turn_manager:
-				_update_action_buttons(turn_manager.rules_engine.get_valid_actions(turn_manager.game_state))
-			else:
-				_update_action_buttons(_client_playable.get("valid_actions", []))
-		elif _confirming_pass:
-			_cancel_pass_confirmation()
+		elif _input_router.cancel_key():
+			pass # Board rungs: prompt skip / refusal, cancel the staged action
 		elif not GamepadHelper.is_using_gamepad():
 			# Controller has no path to the leave dialog (it can't be pad-navigated);
 			# pad users leave via the on-screen Main Menu button instead.
@@ -1473,18 +1464,6 @@ func _clear_card_highlight() -> void:
 
 func _force_cleanup_discard_selection() -> void:
 	_selection._force_cleanup_discard_selection()
-
-
-func _skip_hand_card_selection() -> void:
-	_selection._skip_hand_card_selection()
-
-
-func _skip_zone_target() -> void:
-	_selection._skip_zone_target()
-
-
-func _cancel_pass_confirmation() -> void:
-	_selection._cancel_pass_confirmation()
 
 
 func _cleanup_choice_selection() -> void:
@@ -1759,6 +1738,7 @@ func _on_zone_slot_clicked(zone_num: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("zone", pid, zone_num - 1):
 		return
 	if waiting_for_card_select or waiting_for_zone_select or _zone_target_selecting or _zones_target_selecting:
+		_input_router.zone_slot_clicked(pid, zone_num - 1)
 		return
 	var player := _get_player_state(pid)
 	var zone_idx: int = zone_num - 1
@@ -1815,6 +1795,7 @@ func _on_strategy_slot_clicked(strategy_idx: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("strategy", pid, strategy_idx):
 		return
 	if waiting_for_card_select or waiting_for_zone_select or _zone_target_selecting or _zones_target_selecting or _strategy_target_selecting:
+		_input_router.strategy_slot_clicked(pid, strategy_idx)
 		return
 	var player := _get_player_state(pid)
 	if strategy_idx < 0 or strategy_idx >= player.strategy_zones.size():

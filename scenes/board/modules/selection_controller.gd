@@ -46,6 +46,11 @@ var _confirming_pass: bool = false
 var _zone_select_valid: Array[int] = []
 var _snap_preview_slot = null # Slot or Control currently being snap-previewed
 var _highlighted_card: Control = null # Card with selection highlight border
+# The hand each hand-pick step takes picks from (null = none open). The
+# router hears every hand's card_selected once and asks hand_pick_intent.
+var _card_pick_hand: CardManager = null # Action flow (button -> card)
+var _discard_hand: CardManager = null # Hand discard prompt
+var _hand_pick_hand: CardManager = null # Hand-card selection prompt
 
 # Drag-to-zone state
 var _drag_card: Control = null
@@ -142,8 +147,10 @@ func _connect_nav() -> void:
 		nav.nav_state_changed.connect(_refresh_choice_select_hint)
 
 
-## Resolve widget refs and wire the action buttons + hand drag signals.
-## Called from the board's _ready.
+## Resolve widget refs and wire the hand drag signals. Called from the
+## board's _ready; the action buttons, Confirm, Cancel and the hands'
+## card_selected are BoardInputRouter's (ADR 0009) — they reach this state
+## machine as intents (`stage`).
 func setup() -> void:
 	action_panel = _board.action_panel
 	action_prompt_panel = _board.action_prompt_panel
@@ -162,14 +169,6 @@ func setup() -> void:
 	player1_hand = _board.player1_hand
 	player2_hand = _board.player2_hand
 
-	btn_play_battle.pressed.connect(_on_play_battle_pressed)
-	btn_play_strategy.pressed.connect(_on_play_strategy_pressed)
-	btn_gain_rage.pressed.connect(_on_gain_rage_pressed)
-	btn_play_monster.pressed.connect(_on_play_monster_pressed)
-	btn_invade.pressed.connect(_on_invade_pressed)
-	btn_end_main.pressed.connect(_on_end_main_pressed)
-	btn_cancel.pressed.connect(_on_cancel_pressed)
-	btn_confirm.pressed.connect(_on_confirm_pressed)
 	player1_hand.hand_card_drag_started.connect(_on_hand_drag_started)
 	player1_hand.hand_card_drag_ended.connect(_on_hand_drag_ended)
 	player2_hand.hand_card_drag_started.connect(_on_hand_drag_started)
@@ -251,6 +250,9 @@ func reset_for_rematch() -> void:
 	_drag_can_rage = false
 	_drag_can_invade = false
 	pending_action = CardEnums.ActionType.PASS
+	_card_pick_hand = null
+	_discard_hand = null
+	_hand_pick_hand = null
 
 
 ## Per-frame drag snap preview (called from the board's _process so the
@@ -290,8 +292,6 @@ var _sync: MultiplayerSync:
 var _awaiting_confirmation: bool:
 	get: return _board._awaiting_confirmation
 	set(v): _board._awaiting_confirmation = v
-var _player_settings: Array[Dictionary]:
-	get: return _board._player_settings
 var _fab_container: Control:
 	get: return _board._fab_container
 var _fab_action_btns: Array[Button]:
@@ -433,22 +433,20 @@ func _on_invade_pressed() -> void:
 	_enter_card_selection(tr("STR_GB_SELECT_INVASION_CARD"), playable)
 
 
-func _on_end_main_pressed() -> void:
-	if _player_settings[_get_current_pid()].get("confirm_main_phase_pass", false):
-		_enter_pass_confirmation()
-		return
+## BoardInputRouter's END_MAIN executor, before the pass is sent (End Main
+## with the pass confirmation off, or Confirm on it): drop whatever is staged.
+func clear_for_end_main() -> void:
+	_confirming_pass = false
 	_clear_card_highlight()
 	_cancel_selection()
-	_submit_intent(BoardIntent.end_main(_get_current_pid(), &"end_main_button"))
 
 
+## Confirm outside a step confirmation (BoardInputRouter answers that one):
+## commits what the open step staged — the pass, a skip, the picks.
 func _on_confirm_pressed() -> void:
 	if _awaiting_confirmation:
 		return
 	if _confirming_pass:
-		_confirming_pass = false
-		_clear_card_highlight()
-		_cancel_selection()
 		_submit_intent(BoardIntent.end_main(_get_current_pid(), &"confirm_button"))
 		return
 	if _hand_card_selecting and _hand_card_allow_skip:
@@ -523,6 +521,99 @@ func press_primary_button() -> void:
 		btn_end_main.pressed.emit()
 
 
+# --- Staging intents (BoardInputRouter, ADR 0009) ---
+
+## Run a staging intent the router let through: the handler the widget
+## signal used to reach directly, body unchanged.
+func stage(intent: BoardIntent) -> void:
+	match intent.kind:
+		BoardIntent.Kind.BEGIN_ACTION:
+			match intent.action:
+				CardEnums.ActionType.PLAY_BATTLE:
+					_on_play_battle_pressed()
+				CardEnums.ActionType.PLAY_STRATEGY:
+					_on_play_strategy_pressed()
+				CardEnums.ActionType.GAIN_RAGE:
+					_on_gain_rage_pressed()
+				CardEnums.ActionType.PLAY_MONSTER:
+					_on_play_monster_pressed()
+				CardEnums.ActionType.INVADE:
+					_on_invade_pressed()
+		BoardIntent.Kind.BEGIN_END_MAIN:
+			_enter_pass_confirmation()
+		BoardIntent.Kind.CANCEL:
+			_on_cancel_pressed()
+		BoardIntent.Kind.PICK_HAND_CARD:
+			var card := _hand_card_control(intent.seat, intent.card_id)
+			if card == null:
+				return
+			if intent.prompt == &"hand_card_selection":
+				_on_hand_card_clicked(card, -1)
+			else:
+				_on_hand_card_selected(card, -1)
+		BoardIntent.Kind.TOGGLE_PICK:
+			if intent.prompt == &"hand_discard":
+				var card := _hand_card_control(intent.seat, intent.card_id)
+				if card:
+					_on_discard_card_selected(card, -1)
+			elif intent.prompt == &"zones_target":
+				_on_zones_target_slot_clicked(intent.zone + 1, intent.board_pid)
+		BoardIntent.Kind.PICK_ZONE:
+			_on_zone_target_slot_clicked(intent.zone + 1, intent.board_pid)
+		BoardIntent.Kind.PICK_STRATEGY:
+			_on_strategy_target_slot_clicked(0, intent.board_pid, intent.strategy_idx)
+
+
+## The staging intent a pick of `card` in `hand` makes, or null when no open
+## step takes picks from that hand. The steps never overlap: the action flow
+## is cancelled before any game action, and the hand prompts are the
+## engine's, one at a time.
+func hand_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
+	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+	if waiting_for_card_select and hand == _card_pick_hand:
+		return BoardIntent.pick_hand_card(_get_current_pid(), card_id, pending_action, &"", &"hand_card")
+	if _discard_selecting and hand == _discard_hand:
+		return BoardIntent.toggle_pick(_discard_player_id, &"hand_discard", card_id, -1, -1, &"hand_card")
+	if _hand_card_selecting and hand == _hand_pick_hand:
+		return BoardIntent.pick_hand_card(_hand_card_player_id, card_id, -1,
+				&"hand_card_selection", &"hand_card")
+	return null
+
+
+## The staging intent a click on zone `zone` (0-based) of `board_pid`'s
+## board makes: a valid zone of the open zone / multi-zone prompt, else null.
+func zone_pick_intent(board_pid: int, zone: int) -> BoardIntent:
+	if _zone_target_selecting and board_pid == _zone_target_board_pid \
+			and zone in _zone_target_valid_zones:
+		return BoardIntent.pick_zone(_zone_target_player_id, board_pid, zone, &"zone_target", &"zone_slot")
+	if _zones_target_selecting and board_pid == _zones_target_board_pid \
+			and zone in _zones_target_valid_zones:
+		return BoardIntent.toggle_pick(_zones_target_player_id, &"zones_target", "", board_pid, zone,
+				&"zone_slot")
+	return null
+
+
+## The staging intent a click on strategy slot `strategy_idx` of
+## `board_pid`'s board makes: a valid slot of the open prompt, else null.
+func strategy_pick_intent(board_pid: int, strategy_idx: int) -> BoardIntent:
+	if _strategy_target_selecting and board_pid == _strategy_target_board_pid \
+			and strategy_idx in _strategy_target_valid_indices:
+		return BoardIntent.pick_strategy(_strategy_target_player_id, board_pid, strategy_idx,
+				&"strategy_target", &"strategy_slot")
+	return null
+
+
+## The Card control for `card_id` in `seat`'s hand fan, null if absent.
+func _hand_card_control(seat: int, card_id: String) -> Control:
+	if card_id.is_empty():
+		return null
+	var hand_mgr: CardManager = player1_hand if seat == 0 else player2_hand
+	for card: Control in hand_mgr.managed_cards:
+		if "card_data" in card and card.card_data.get("id", "") == card_id:
+			return card
+	return null
+
+
 func _on_cancel_pressed() -> void:
 	if _confirming_pass:
 		_cancel_pass_confirmation()
@@ -573,8 +664,7 @@ func _enter_card_selection(prompt_text: String, valid_indices: Array[int]) -> vo
 	if board and board.hand_manager:
 		var visual_indices := _hand_indices_to_visual(valid_indices, board)
 		board.hand_manager.enter_selection_mode(visual_indices)
-		if not board.hand_manager.card_selected.is_connected(_on_hand_card_selected):
-			board.hand_manager.card_selected.connect(_on_hand_card_selected)
+		_card_pick_hand = board.hand_manager
 		_emit_ctx("hand_select", visual_indices, -1, _get_current_pid())
 
 
@@ -759,11 +849,10 @@ func _cancel_selection() -> void:
 	_restore_expanded_hand()
 	_restore_expanded_opponent_hand()
 
+	_card_pick_hand = null
 	for board in [player1_board, player2_board]:
 		if board and board.hand_manager:
 			board.hand_manager.exit_selection_mode()
-			if board.hand_manager.card_selected.is_connected(_on_hand_card_selected):
-				board.hand_manager.card_selected.disconnect(_on_hand_card_selected)
 		if board:
 			board.clear_highlights()
 			for slot in board.zone_slots:
@@ -1155,8 +1244,7 @@ func _show_hand_discard_selection(player_id: int, discard_count: int, source_id:
 	for i in range(hand_mgr.managed_cards.size()):
 		all_indices.append(i)
 	hand_mgr.enter_selection_mode(all_indices)
-	if not hand_mgr.card_selected.is_connected(_on_discard_card_selected):
-		hand_mgr.card_selected.connect(_on_discard_card_selected)
+	_discard_hand = hand_mgr
 
 	_disable_all_buttons()
 	card_select_prompt.text = tr("STR_GB_SELECT_DISCARD_FMT").replace("{N}", str(discard_count))
@@ -1206,8 +1294,7 @@ func _confirm_hand_discard() -> void:
 	_discard_selecting = false
 
 	hand_mgr.exit_selection_mode()
-	if hand_mgr.card_selected.is_connected(_on_discard_card_selected):
-		hand_mgr.card_selected.disconnect(_on_discard_card_selected)
+	_discard_hand = null
 	action_prompt_panel.visible = false
 	btn_confirm.disabled = true
 	_cleanup_prompt_previews()
@@ -1233,10 +1320,9 @@ func _force_cleanup_discard_selection() -> void:
 	_discard_player_id = -1
 	_discard_count = 0
 
+	_discard_hand = null
 	for hand_mgr in [player1_hand, player2_hand]:
 		hand_mgr.exit_selection_mode()
-		if hand_mgr.card_selected.is_connected(_on_discard_card_selected):
-			hand_mgr.card_selected.disconnect(_on_discard_card_selected)
 
 	action_prompt_panel.visible = false
 	btn_confirm.disabled = true
@@ -1277,8 +1363,7 @@ func _show_hand_card_selection(player_id: int, valid_indices: Array[int], prompt
 
 	var hand_mgr: CardManager = player1_hand if player_id == 0 else player2_hand
 	hand_mgr.enter_selection_mode(visual_indices)
-	if not hand_mgr.card_selected.is_connected(_on_hand_card_clicked):
-		hand_mgr.card_selected.connect(_on_hand_card_clicked)
+	_hand_pick_hand = hand_mgr
 
 	_disable_all_buttons()
 	card_select_prompt.text = _resolve_translated_text(prompt)
@@ -1324,8 +1409,7 @@ func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
 	_hand_card_selecting = false
 	_emit_ctx("none")
 	hand_mgr.exit_selection_mode()
-	if hand_mgr.card_selected.is_connected(_on_hand_card_clicked):
-		hand_mgr.card_selected.disconnect(_on_hand_card_clicked)
+	_hand_pick_hand = null
 	action_prompt_panel.visible = false
 	btn_confirm.text = tr("STR_GB_CONFIRM")
 	btn_confirm.disabled = true
@@ -1379,8 +1463,6 @@ func _show_zone_target_selection(player_id: int, target_player_id: int, valid_zo
 		var slot: Slot = board.zone_slots[i]
 		if slot and i in valid_zones:
 			slot.in_selection_mode = true
-			if not slot.slot_clicked.is_connected(_on_zone_target_slot_clicked):
-				slot.slot_clicked.connect(_on_zone_target_slot_clicked)
 	_emit_ctx("zone_target", valid_zones, target_player_id)
 
 
@@ -1407,8 +1489,6 @@ func _finish_zone_target(zone_idx: int) -> void:
 		var slot: Slot = board.zone_slots[i]
 		if slot:
 			slot.in_selection_mode = false
-			if slot.slot_clicked.is_connected(_on_zone_target_slot_clicked):
-				slot.slot_clicked.disconnect(_on_zone_target_slot_clicked)
 
 	_zone_target_selecting = false
 	_zone_target_allow_skip = false
@@ -1463,8 +1543,6 @@ func _show_zones_target_selection(player_id: int, target_player_id: int, valid_z
 		var slot: Slot = board.zone_slots[i]
 		if slot and i in valid_zones:
 			slot.in_selection_mode = true
-			if not slot.slot_clicked.is_connected(_on_zones_target_slot_clicked):
-				slot.slot_clicked.connect(_on_zones_target_slot_clicked)
 	_refresh_zones_target_highlights()
 	_update_zones_target_confirm()
 	_emit_ctx("zones_target", valid_zones, target_player_id)
@@ -1541,8 +1619,6 @@ func _finish_zones_target() -> void:
 		var slot: Slot = board.zone_slots[i]
 		if slot:
 			slot.in_selection_mode = false
-			if slot.slot_clicked.is_connected(_on_zones_target_slot_clicked):
-				slot.slot_clicked.disconnect(_on_zones_target_slot_clicked)
 
 	_zones_target_selecting = false
 	_zones_target_valid_zones = []
@@ -1832,8 +1908,6 @@ func _show_strategy_target_selection(player_id: int, target_player_id: int, vali
 		if slot and i in valid_indices:
 			slot.set_highlighted(true)
 			slot.in_selection_mode = true
-			if not slot.slot_clicked.is_connected(_on_strategy_target_slot_clicked):
-				slot.slot_clicked.connect(_on_strategy_target_slot_clicked.bind(i))
 	_emit_ctx("strategy_target", valid_indices, target_player_id)
 
 
@@ -1855,8 +1929,6 @@ func _finish_strategy_target(strategy_idx: int) -> void:
 		if slot:
 			slot.set_highlighted(false)
 			slot.in_selection_mode = false
-			if slot.slot_clicked.is_connected(_on_strategy_target_slot_clicked):
-				slot.slot_clicked.disconnect(_on_strategy_target_slot_clicked)
 
 	_strategy_target_selecting = false
 	action_prompt_panel.visible = false
