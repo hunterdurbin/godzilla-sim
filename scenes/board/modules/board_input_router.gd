@@ -15,9 +15,11 @@ extends Node
 ## once (`setup`) to the action buttons, End Main, Cancel, Confirm and both
 ## hands' `card_selected` and drag signals (#181: a pickup is a
 ## PICK_HAND_CARD, a drop on a target its PLAY); GameBoard hands it prompt
-## slot clicks (after the F4 editor's `intercept_board_click`) and the board
-## rungs of the Esc/B ladder. Each becomes a staging intent that SelectionController's state
-## machine runs (`SelectionController.stage`), or a commit. A press that
+## slot clicks (after the F4 editor's `intercept_board_click`), the board
+## rungs of the Esc/B ladder and, from `_input` ahead of GUI picking, the
+## pointer press that places a battle card (`pointer_pressed`, #180). Each
+## becomes a staging intent that SelectionController's state machine runs
+## (`SelectionController.stage`), or a commit. A press that
 ## only means something while a prompt is open (a click with no open step,
 ## an invalid zone) makes no intent.
 ##
@@ -166,6 +168,24 @@ func zone_slot_clicked(board_pid: int, zone: int) -> void:
 	var intent := _sel.zone_pick_intent(board_pid, zone)
 	if intent:
 		submit(intent)
+
+
+## A pointer press seen by GameBoard._input, ahead of GUI picking. While a
+## battle card waits for its zone, a left press inside a valid zone slot of
+## the active board places it there (the step ends even when the card has
+## left the hand). Hit-tests the event's own position, so a synthetic click
+## places a card. True when the press was taken.
+func pointer_pressed(event: InputEvent) -> bool:
+	var press := event as InputEventMouseButton
+	if press == null or press.button_index != MOUSE_BUTTON_LEFT or not press.pressed:
+		return false
+	var zone := _sel.placement_zone_at(press.global_position)
+	if zone < 0:
+		return false
+	var intent := _sel.end_placement(zone, &"zone_click")
+	if intent:
+		submit(intent)
+	return true
 
 
 ## A strategy slot click on `board_pid`'s board while a step is open.

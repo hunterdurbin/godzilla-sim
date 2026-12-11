@@ -233,9 +233,6 @@ var waiting_for_card_select: bool:
 var waiting_for_zone_select: bool:
 	get: return _selection.waiting_for_zone_select
 	set(v): _selection.waiting_for_zone_select = v
-var selected_card_id: String:
-	get: return _selection.selected_card_id
-	set(v): _selection.selected_card_id = v
 @warning_ignore("unused_private_class_variable") # read via _board._x by modules
 var _selected_card_data: Dictionary:
 	get: return _selection._selected_card_data
@@ -256,9 +253,6 @@ var _strategy_target_selecting: bool:
 @warning_ignore("unused_private_class_variable") # read by BoardEditorOverlay
 var _choice_selecting: bool:
 	get: return _selection._choice_selecting
-var _zone_select_valid: Array[int]:
-	get: return _selection._zone_select_valid
-	set(v): _selection._zone_select_valid = v
 var _leave_dialog: ConfirmationDialog = null
 
 
@@ -1381,27 +1375,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if not waiting_for_zone_select:
-		return
-
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		var board := _get_active_player_board()
-		if not board:
-			return
-
-		var mouse_pos := get_global_mouse_position()
-		for i in _zone_select_valid:
-			var slot: Slot = board.zone_slots[i]
-			var rect := Rect2(slot.global_position, slot.size)
-			if rect.has_point(mouse_pos):
-				var card_id: String = selected_card_id
-				var hand_idx: int = _find_hand_index_by_id(card_id)
-				_cancel_selection()
-				get_viewport().set_input_as_handled()
-				if hand_idx >= 0:
-					_input_router.submit(BoardIntent.play(_get_current_pid(),
-							CardEnums.ActionType.PLAY_BATTLE, card_id, i, &"zone_click"))
-				return
+	# Battle-card placement: hit-tested before GUI picking (a card on the
+	# slot would otherwise take the click).
+	if _input_router.pointer_pressed(event):
+		get_viewport().set_input_as_handled()
 
 
 # --- Mobile shims: logic lives on MobileLayout ---
@@ -1446,10 +1423,6 @@ func _disable_all_buttons() -> void:
 
 func _get_active_player_board() -> Control:
 	return _selection._get_active_player_board()
-
-
-func _find_hand_index_by_id(card_id: String) -> int:
-	return _selection._find_hand_index_by_id(card_id)
 
 
 func _clear_card_highlight() -> void:
