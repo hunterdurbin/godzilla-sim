@@ -583,6 +583,8 @@ func _rpc_submit_action(action_type: int, params_json: String) -> void:
 			params["hand_index"] = int(params["hand_index"])
 		if params.has("zone_index"):
 			params["zone_index"] = int(params["zone_index"])
+		if params.has("strategy_index"):
+			params["strategy_index"] = int(params["strategy_index"])
 
 	if not _session.turn_manager.rules_engine.validate_action(_session.turn_manager.game_state, action, params):
 		# Invalid for the current state — ignore; the action context stays

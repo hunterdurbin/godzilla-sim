@@ -17,13 +17,13 @@ enum Kind {
 	BEGIN_ACTION, ## press an action button (`action`)
 	PICK_HAND_CARD, ## pick a hand card (`card_id`) for the pending `action`, or for the hand-card `prompt`
 	PICK_ZONE, ## pick a zone (`board_pid`, `zone`) for the zone-target `prompt`
-	PICK_STRATEGY, ## pick a strategy slot (`board_pid`, `strategy_idx`) for the strategy-target `prompt`
+	PICK_STRATEGY, ## pick a strategy slot (`board_pid`, `strategy_idx`) for the strategy-target `prompt`, or (`&"play_strategy"`) for the strategy card being played
 	TOGGLE_PICK, ## toggle one pick of the multi-pick `prompt`: a hand card (`card_id`) or a zone (`board_pid`, `zone`)
 	CANCEL, ## back out of the staged action or the pass confirmation
 	BEGIN_END_MAIN, ## End Main pressed with the pass confirmation on
 	# Commit: a game action (GLOSSARY) or engine-choice answer; the router
 	# hands it to its executor, which sends it through MatchCommands.
-	PLAY, ## take `action` with `card_id` (into `zone` for a battle card)
+	PLAY, ## take `action` with `card_id` (into `zone` for a battle card, strategy zone `strategy_idx` for a strategy card)
 	END_MAIN, ## pass the main phase
 	ANSWER, ## answer the engine choice `prompt` (`value` / `card_id` / `zone` / `strategy_idx`)
 	CONFIRM_STEP, ## acknowledge a draw / next-turn step
@@ -150,6 +150,18 @@ static func play(play_seat: int, play_action: CardEnums.ActionType, play_card_id
 	intent.action = play_action
 	intent.card_id = play_card_id
 	intent.zone = play_zone
+	return intent
+
+
+## Commit: play strategy card `play_card_id` into the seat's strategy zone
+## `play_strategy_idx` — the zone the player indicated (rule 10.5.2.1.3,
+## hunterdurbin/godzilla-sim-issue-tracker#189).
+static func play_strategy(play_seat: int, play_card_id: String, play_strategy_idx: int,
+		play_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.PLAY, play_seat, play_source)
+	intent.action = CardEnums.ActionType.PLAY_STRATEGY
+	intent.card_id = play_card_id
+	intent.strategy_idx = play_strategy_idx
 	return intent
 
 

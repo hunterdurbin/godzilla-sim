@@ -125,6 +125,8 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 			var params := {"hand_index": hand_index}
 			if intent.zone >= 0:
 				params["zone_index"] = intent.zone
+			if intent.strategy_idx >= 0:
+				params["strategy_index"] = intent.strategy_idx
 			_board._before_action_sent()
 			_board._session.commands.submit_action(intent.action, params)
 		BoardIntent.Kind.END_MAIN:
