@@ -706,16 +706,13 @@ func _trace_drags(golden: Array[String]) -> bool:
 	var strategy_id: String = await _stage("EBP01-061")
 	from = await _drag_press(strategy_id)
 	golden.append("PICK_HAND_CARD seat=0 card=EBP01-061 source=drag")
-	var empty_slot: Slot = null
-	for slot: Slot in own_board.strategy_slots:
-		if slot and not slot.has_card():
-			empty_slot = slot
-			break
-	if empty_slot == null:
-		_fail("no empty strategy slot to drop on")
+	var free: Array = me.get_empty_strategy_zone_indices()
+	if free.is_empty():
+		_fail("no empty strategy zone to drop on")
 		return false
-	await _drag_drop(from, empty_slot)
-	golden.append("PLAY seat=0 action=PLAY_STRATEGY card=EBP01-061 source=drag")
+	var strategy_idx: int = free[free.size() - 1]
+	await _drag_drop(from, own_board.strategy_slots[strategy_idx])
+	golden.append("PLAY seat=0 action=PLAY_STRATEGY card=EBP01-061 strategy=%d source=drag" % strategy_idx)
 	if not await _until_awaiting_action() or _hand_logical(strategy_id) >= 0:
 		_fail("the strategy card dropped on a strategy slot was not played")
 		return false

@@ -9,7 +9,7 @@ binary (e.g. `/Users/hunterdurbin/Downloads/Godot.app/Contents/MacOS/Godot`).
 | **Harness** (integration) | `harness/` | Dedicated server + 2 headless clients stay in sync (no DESYNC / SCRIPT ERROR) | `./tests/harness/run_harness.sh 3 <godot>` |
 | **Sim** (behavioral) | `sim/` | Bot-vs-bot self-play; seed-matched `[SimResult]` diffs detect behavior drift between branches | `./tests/sim/run_sim_diff.sh <godot> [base_ref] …` |
 
-Plus `ui/` — board/UI scenes run directly with `godot --headless --quit-after N res://tests/ui/<Name>.tscn` (each prints `<NAME>_PASS`): the controller-nav tests, `ChoicePanelGeometryTest`, and `BoardIntentTraceTest` (golden of the BoardIntents real input produces, ADR 0009). The board-input refactor tickets run them as their standard check; CI does not.
+Plus `ui/` — board/UI scenes run directly with `godot --headless --quit-after N res://tests/ui/<Name>.tscn` (each prints `<NAME>_PASS`): the controller-nav tests, `ChoicePanelGeometryTest`, `BoardIntentTraceTest` (golden of the BoardIntents real input produces, ADR 0009), and `StrategyZoneChoiceTest` (the strategy-zone pick of a strategy play by mouse and pad, and no pick with one free zone; hunterdurbin/godzilla-sim-issue-tracker#189). The board-input refactor tickets run them as their standard check; CI does not.
 
 Run the harness after touching the session/server/board RPC surface. Unit
 and harness never run the real GameBoard `_ready`: verify board UI headfully
