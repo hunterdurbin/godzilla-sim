@@ -253,13 +253,6 @@ var _strategy_target_selecting: bool:
 @warning_ignore("unused_private_class_variable") # read by BoardEditorOverlay
 var _choice_selecting: bool:
 	get: return _selection._choice_selecting
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _drag_card: Control:
-	get: return _selection._drag_card
-	set(v): _selection._drag_card = v
-@warning_ignore("unused_private_class_variable")
-var _drag_valid_zones: Array[int]:
-	get: return _selection._drag_valid_zones
 var _leave_dialog: ConfirmationDialog = null
 
 
@@ -1442,14 +1435,6 @@ func _force_cleanup_discard_selection() -> void:
 
 func _cleanup_choice_selection() -> void:
 	_selection._cleanup_choice_selection()
-
-
-func _on_hand_drag_started(card: Control) -> void:
-	_selection._on_hand_drag_started(card)
-
-
-func _on_hand_drag_ended(card: Control) -> void:
-	_selection._on_hand_drag_ended(card)
 
 
 # --- UI helpers ---

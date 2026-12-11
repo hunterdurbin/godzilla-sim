@@ -98,7 +98,9 @@ as `prompt`, `CONFIRM_STEP`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
 `submit` it; the router's executor resolves hand indices from the card ids,
 runs the board's `_before_action_sent` bookkeeping for a game action and
 calls the port. The steps toward one — an action button (`BEGIN_ACTION`),
-a hand pick (`PICK_HAND_CARD`), a prompt's zone / strategy pick
+a hand pick or a drag pickup (`PICK_HAND_CARD`; the drag's drop on a target
+is its `PLAY`, hunterdurbin/godzilla-sim-issue-tracker#181), a prompt's zone /
+strategy pick
 (`PICK_ZONE`, `PICK_STRATEGY`; also the strategy zone a strategy card is
 played into, sent as the action's `strategy_index` and validated by the host,
 rule 10.5.2.1.3, hunterdurbin/godzilla-sim-issue-tracker#189), a multi-pick

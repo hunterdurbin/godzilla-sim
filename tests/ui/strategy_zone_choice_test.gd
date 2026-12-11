@@ -6,11 +6,10 @@ extends Node
 ## plays a strategy card by each input path:
 ##   - mouse: Play Strategy, the hand card, then a click on strategy slot 2;
 ##   - one free slot: the card goes there without a slot step;
+##   - drag: real mouse events drop the card on strategy slot 2 (the drop
+##     reads the release event's point, hunterdurbin/godzilla-sim-issue-tracker#181);
 ##   - controller: A on the hand card, A on the cursor's strategy slot.
 ## Each path must put the card in the slot picked and show its intents.
-## The drag drop hit-tests the OS cursor, which a headless run cannot move:
-## it is checked headfully (`verify`) until the drag path reads the event
-## position (hunterdurbin/godzilla-sim-issue-tracker#181).
 ##
 ## Run:
 ##   godot --headless --quit-after 3000 res://tests/ui/StrategyZoneChoiceTest.tscn
@@ -106,6 +105,39 @@ func _stage() -> Control:
 		if c.card_data.get("id", "") == card["id"]:
 			return c
 	return null
+
+
+func _mouse_event(ev: InputEventMouse, at: Vector2, held: bool) -> void:
+	ev.position = get_viewport().get_final_transform() * at
+	ev.global_position = ev.position
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+	Input.parse_input_event(ev)
+	await _tick(2)
+
+
+## Point at `card`'s left edge (the next fan card does not cover it) and
+## press the left button there. Returns the pressed point.
+func _drag_press(card: Control) -> Vector2:
+	var at: Vector2 = card.get_global_transform() * Vector2(card.size.x * 0.12, card.size.y * 0.3)
+	await _mouse_event(InputEventMouseMotion.new(), at, false)
+	at = card.get_global_transform() * Vector2(card.size.x * 0.12, card.size.y * 0.3)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	await _mouse_event(press, at, true)
+	return at
+
+
+## Move the held pointer from `from` to `target`'s centre, then release.
+func _drag_drop(from: Vector2, target: Control) -> void:
+	var to: Vector2 = target.get_global_rect().get_center()
+	for step in range(1, 7):
+		await _mouse_event(InputEventMouseMotion.new(), from.lerp(to, step / 6.0), true)
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	await _mouse_event(release, to, false)
+	await _tick(2)
 
 
 func _zone_holds(slot: int, card_id: String) -> bool:
@@ -206,6 +238,24 @@ func _ready() -> void:
 		return
 	if not _zone_holds(0, second["id"]):
 		_fail("the only free strategy slot does not hold the card")
+		return
+
+	# --- Drag: the card dropped on strategy slot 2 goes there ---
+	card = await _stage()
+	card_id = card.card_data["id"]
+	mark = _policy.trace.size()
+	var from: Vector2 = await _drag_press(card)
+	await _drag_drop(from, own_board.strategy_slots[1])
+	if not _expect_trace(mark, [
+		"PICK_HAND_CARD seat=0 card=%s source=drag" % STRATEGY_ID,
+		"PLAY seat=0 action=PLAY_STRATEGY card=%s strategy=1 source=drag" % STRATEGY_ID,
+	], "drag"):
+		return
+	if not await _until_awaiting_action():
+		_fail("the dragged strategy play did not return to an action")
+		return
+	if not _zone_holds(1, card_id):
+		_fail("the strategy slot 2 the card was dropped on does not hold it")
 		return
 
 	# --- Controller: A on the hand card, A on the cursor's strategy slot ---
