@@ -148,6 +148,7 @@ func test_the_preset_board_is_the_scripts() -> void:
 	assert_bool(_you().strategy_zones[0].is_empty()).is_true()
 	assert_bool(_you().strategy_zones[1].is_empty()).is_true()
 	assert_int(_you().hand.size()).is_equal(6)
+	assert_array(_opponent().discard_pile).is_empty()
 
 
 func test_the_lesson_plays_to_its_goal() -> void:

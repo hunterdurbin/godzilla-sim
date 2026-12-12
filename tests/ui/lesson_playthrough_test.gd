@@ -30,6 +30,9 @@ const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
 ## The course length shown as "Lesson N of 16" (docs/tutorial/README.md
 ## § Lesson order); the lesson menu's registry owns it in the game.
 const LESSON_COUNT := 16
+## Strategy1 and Strategy2: Strategy3 stays hidden in lessons
+## (docs/tutorial/README.md § Engine and board limits, 6).
+const SHOWN_STRATEGY_ZONES := 2
 var _lesson_path: String = OS.get_environment("LESSON_PATH")
 ## LESSON_TEST_INPUT=drag: card plays are dragged, not clicked.
 var _drag: bool = OS.get_environment("LESSON_TEST_INPUT") == "drag"
@@ -192,13 +195,7 @@ func _play_action(n: int, step: LessonStep) -> void:
 				await _shot("%02d_action_zone_offer" % n)
 				# A zone the step does not name is refused while staging.
 				var wrong := _empty_zone_outside_dialog(LessonTargets.step_targets(step, step.spotlight))
-				if not wrong.is_empty():
-					var pulses := _scene.layer.pulse_count
-					await _click(board.board_targets.rect_of(wrong).get_center())
-					_check(_scene.layer.pulse_count == pulses + 1, "step %d: %s did not pulse" % [n, wrong])
-					_check(_step() == n, "step %d: %s passed the step" % [n, wrong])
-					_provoked_pulses += 1
-					await _settle_pulse()
+				await _provoke_refusal(n, wrong)
 				await _click(board.board_targets.rect_of(zone_name).get_center())
 		CardEnums.ActionType.PLAY_STRATEGY:
 			await _play_strategy(n, step)
@@ -237,22 +234,30 @@ func _play_strategy(n: int, step: LessonStep) -> void:
 	await _shot("%02d_action_slot_offer" % n)
 	# A free strategy zone the step does not name is refused while staging.
 	var wrong := _free_strategy_slot_outside_dialog(slot_name)
-	if not wrong.is_empty():
-		var pulses := _scene.layer.pulse_count
-		await _click(board.board_targets.rect_of(wrong).get_center())
-		_check(_scene.layer.pulse_count == pulses + 1, "step %d: %s did not pulse" % [n, wrong])
-		_check(_step() == n, "step %d: %s passed the step" % [n, wrong])
-		_provoked_pulses += 1
-		await _settle_pulse()
+	await _provoke_refusal(n, wrong)
 	await _click(board.board_targets.rect_of(slot_name).get_center())
 
 
-## One of your free strategy zones (Strategy1, Strategy2; Strategy3 stays
-## hidden) other than `excluded` that the dialog does not cover; "" if none.
+## Click `target_name` (a zone the step does not name) while the action is
+## staged: it must be refused (one pulse) and leave the step. "" does
+## nothing.
+func _provoke_refusal(n: int, target_name: String) -> void:
+	if target_name.is_empty():
+		return
+	var pulses := _scene.layer.pulse_count
+	await _click(_scene.board.board_targets.rect_of(target_name).get_center())
+	_check(_scene.layer.pulse_count == pulses + 1, "step %d: %s did not pulse" % [n, target_name])
+	_check(_step() == n, "step %d: %s passed the step" % [n, target_name])
+	_provoked_pulses += 1
+	await _settle_pulse()
+
+
+## One of your free strategy zones other than `excluded` that the dialog
+## does not cover; "" if none.
 func _free_strategy_slot_outside_dialog(excluded: String) -> String:
 	var you: PlayerState = _scene.runner.turn_manager.game_state.players[Lesson.HUMAN_SEAT]
 	var dialog_rect := _scene.layer.dialog.get_global_rect()
-	for slot in range(2):
+	for slot in range(SHOWN_STRATEGY_ZONES):
 		var slot_name := "P1.Strategy%d" % (slot + 1)
 		if slot_name == excluded or not you.strategy_zones[slot].is_empty():
 			continue
