@@ -11,7 +11,6 @@ extends GdUnitTestSuite
 
 const LESSON := "res://assets/tutorial/lessons/02_card_types.json"
 const HUMAN := Lesson.HUMAN_SEAT
-const SCRIPTED := Lesson.SCRIPTED_SEAT
 const SUPER_X := "ESD02-009"
 const STRINGS_EN := "res://translations/strings.en.translation"
 
