@@ -1,0 +1,54 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_03_turn_flow.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_01",
+			"spotlight": ["TurnTracker"], "dialog": "centre"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_02",
+			"spotlight": ["TurnTracker/P1StartDraw", "P1.DeckInfo"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_03",
+			"spotlight": ["P1.Strategy1"], "dialog": "top",
+			"wait": {"moment": "start_draw", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_04",
+			"spotlight": ["P1.RageDisplay"], "dialog": "top",
+			"wait": {"moment": "start_discard", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_05",
+			"spotlight": ["TurnTracker/P1Main", "ActionPanel"], "dialog": "top",
+			"wait": {"moment": "start_reset_rage", "seat": "P1"}
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L03_STEP_06",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_07",
+			"spotlight": ["TurnTracker/P1CounterCheck", "P1.CPDisplay"], "dialog": "top",
+			"wait": {"moment": "counter_check", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_08",
+			"spotlight": ["TurnTracker/P1EndAdvance", "P1.Zone3"], "dialog": "top",
+			"wait": {"moment": "end_phase_advance", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_09",
+			"spotlight": ["TurnTracker/P1EndRefill", "Player1Hand"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_10",
+			"spotlight": ["TurnTracker"], "dialog": "centre",
+			"wait": {"moment": "start_draw", "seat": "P2"}
+		}
+	]
+}
