@@ -1,8 +1,9 @@
 extends GdUnitTestSuite
 
 ## An automated seat (the bot, or a lesson's scripted seat) never sees a
-## prompt on the local board: EffectUIRouter skips its prompts and
-## auto-acknowledges its reveals, so whatever drives that seat answers
+## prompt on the local board: EffectUIRouter skips its gallery prompts and
+## auto-acknowledges its reveals (the board prompts are SelectionController's,
+## which runs the same check), so whatever drives that seat answers
 ## (hunterdurbin/godzilla-sim-issue-tracker#186;
 ## hunterdurbin/godzilla-sim-issue-tracker#152 rows 4, 14; ADR 0009).
 
@@ -14,6 +15,7 @@ class StubBoard extends Node:
 
 const HUMAN := 0
 const SCRIPTED := 1
+const _CARDS: Array[Dictionary] = [{"id": "A"}, {"id": "B"}]
 
 var _board: StubBoard
 var _session: GameSession
@@ -35,8 +37,8 @@ func before_test() -> void:
 	_session.add_child(_router)
 	_board.add_child(_session)
 	add_child(_board)
-	_router.register_handler("choice", func(options: Array, _prompt: String, _resolve: Callable) -> void:
-		_shown.append(["choice", options]))
+	_router.register_handler("card_select", func(matching: Array, _all: Array, _prompt: String, _min: int, _max: int, _resolve: Callable) -> void:
+		_shown.append(["card_select", matching]))
 	_router.register_handler("cards_revealed", func(cards: Array, _title: String, _resolve: Callable) -> void:
 		_shown.append(["cards_revealed", cards]))
 
@@ -68,21 +70,22 @@ func test_a_solo_hotseat_has_no_automated_seat() -> void:
 	assert_bool(_session.is_automated_seat(1)).is_false()
 
 
-func test_the_scripted_seat_choice_never_reaches_the_board() -> void:
+func test_the_scripted_seat_card_select_never_reaches_the_board() -> void:
 	_start_lesson()
 
-	_session.player_input.choice_requested.emit(SCRIPTED, ["A", "B"] as Array[String], "pick")
+	_session.player_input.card_select_requested.emit(SCRIPTED, _CARDS, _CARDS, "pick", 1, 1)
 
 	assert_array(_shown).is_empty()
 
 
-func test_the_human_choice_still_reaches_the_board() -> void:
+func test_the_human_card_select_still_reaches_the_board() -> void:
 	_start_lesson()
 
-	_session.player_input.choice_requested.emit(HUMAN, ["A", "B"] as Array[String], "pick")
+	_session.player_input.card_select_requested.emit(HUMAN, _CARDS, _CARDS, "pick", 1, 1)
 
 	assert_int(_shown.size()).is_equal(1)
-	assert_array(_shown[0][1]).contains_exactly(["A", "B"])
+	if _shown.size() == 1:
+		assert_array(_shown[0][1]).contains_exactly(_CARDS)
 
 
 func test_the_scripted_seat_reveal_is_acknowledged_without_the_board() -> void:
