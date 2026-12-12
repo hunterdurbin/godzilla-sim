@@ -366,7 +366,7 @@ func upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
 				}
 
 	# Finalize the active player's think time (a client's clock holds the
-	# host's broadcast numbers).
+	# host's broadcast numbers, moved onto this process's tick base).
 	var clock: MatchClock = _session.match_clock
 	var now := Time.get_ticks_msec()
 	clock.close_turn(gs.current_player_id, now)

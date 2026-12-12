@@ -60,6 +60,19 @@ func test_think_time_comes_from_the_session_clock() -> void:
 	assert_int(data["stats_turn_start_ms"]).is_equal(4000)
 
 
+
+## An unchanged state serializes to an empty delta, so the broadcast skips
+## the peer: nothing per-send (like the stats clock's sender time, which rides
+## on the envelope, #50) may live in the state.
+func test_unchanged_state_gives_an_empty_delta() -> void:
+	_session.match_clock.turn_started(0, 1000)
+
+	var first := _sync._serialize_game_state(0)
+	var second := _sync._serialize_game_state(0)
+
+	assert_dict(StateCodec.compute_delta(first, second)).is_empty()
+
+
 func test_rematch_reset_clears_the_match_facts() -> void:
 	_session.first_player_id = 1
 	_session.match_clock.turn_started(0, 1000)
