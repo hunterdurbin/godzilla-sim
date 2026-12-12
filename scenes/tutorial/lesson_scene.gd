@@ -42,6 +42,7 @@ const RETURN_SCENE := "res://scenes/menus/MainMenu.tscn"
 static var pending_lesson_path: String = ""
 static var pending_lesson_number: int = 0
 static var pending_lesson_count: int = 0
+static var pending_has_next: bool = true
 
 var lesson: Lesson
 var runner: LessonRunner
@@ -52,11 +53,13 @@ var _mode_before: int = -1
 
 
 ## Switch to a LessonScene playing `lesson_path`; `number` of `count` is
-## the course position shown as "Lesson N of M" (0 hides it).
-static func open(lesson_path: String, number: int = 0, count: int = 0) -> void:
+## the course position shown as "Lesson N of M" (0 hides it); `has_next`
+## false hides Lesson complete's Continue (the last lesson, row 12).
+static func open(lesson_path: String, number: int = 0, count: int = 0, has_next: bool = true) -> void:
 	pending_lesson_path = lesson_path
 	pending_lesson_number = number
 	pending_lesson_count = count
+	pending_has_next = has_next
 	NetworkManager.change_scene(SCENE_PATH)
 
 
@@ -65,12 +68,13 @@ func _ready() -> void:
 	pending_lesson_path = ""
 	if path.is_empty():
 		return # instantiated by a test: it calls start() itself
-	start(path, pending_lesson_number, pending_lesson_count)
+	start(path, pending_lesson_number, pending_lesson_count, pending_has_next)
 
 
-## Load and play `lesson_path`. False (and an error) when the lesson file
-## is broken or its match cannot be built.
-func start(lesson_path: String, number: int = 0, count: int = 0) -> bool:
+## Load and play `lesson_path` (`number`, `count`, `has_next` as `open`).
+## False (and an error) when the lesson file is broken or its match cannot
+## be built.
+func start(lesson_path: String, number: int = 0, count: int = 0, has_next: bool = true) -> bool:
 	lesson = Lesson.load_file(lesson_path)
 	if not lesson.is_valid():
 		push_error("[LessonScene] %s: %s" % [lesson_path, "; ".join(lesson.errors)])
@@ -81,6 +85,7 @@ func start(lesson_path: String, number: int = 0, count: int = 0) -> bool:
 	layer = LAYER_SCENE.instantiate()
 	layer.lesson_number = number
 	layer.lesson_count = count
+	layer.has_next = has_next
 	add_child(layer)
 	layer.exit_requested.connect(_on_exit_pressed)
 	layer.lessons_requested.connect(_finish.bind(lessons_requested))

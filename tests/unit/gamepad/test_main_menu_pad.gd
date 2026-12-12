@@ -2,7 +2,8 @@ extends GdUnitTestSuite
 
 ## Main-menu pad mesh: the whole screen is deliberately wired into an
 ## explicit focus graph (not just default spatial nav) — deck pickers, the
-## Options/Sound/Music rail, the center stack, and the corner buttons — and
+## Options/Sound/Music rail, the center stack (Tutorial at its foot), and
+## the corner buttons — and
 ## pressing Patreon/Discord prompts a leave-the-game confirmation instead of
 ## opening the browser directly.
 
@@ -40,10 +41,10 @@ func test_social_buttons_are_meshed() -> void:
 	assert_object(_neighbor(_menu.patreon_button, _menu.patreon_button.focus_neighbor_top)) \
 		.is_same(_menu.discord_button)
 	assert_object(_neighbor(_menu.patreon_button, _menu.patreon_button.focus_neighbor_right)) \
-		.is_same(_menu.deck_builder_button)
+		.is_same(_menu.tutorial_button)
 	assert_object(_neighbor(_menu.extras_button, _menu.extras_button.focus_neighbor_left)) \
-		.is_same(_menu.deck_builder_button)
-	assert_object(_neighbor(_menu.deck_builder_button, _menu.deck_builder_button.focus_neighbor_bottom)) \
+		.is_same(_menu.tutorial_button)
+	assert_object(_neighbor(_menu.tutorial_button, _menu.tutorial_button.focus_neighbor_bottom)) \
 		.is_same(_menu.discord_button)
 
 
@@ -56,6 +57,7 @@ func test_full_menu_mesh() -> void:
 	var lan: Control = _menu.lan_button
 	var online: Control = _menu.online_button
 	var builder: Control = _menu.deck_builder_button
+	var tutorial: Control = _menu.tutorial_button
 	var options: Control = _menu.options_button
 	var sound: Control = _menu.sound_button
 	var music: Control = _menu.music_button
@@ -75,10 +77,11 @@ func test_full_menu_mesh() -> void:
 		gear: [bot, gear, start, lan],
 		lan: [discord, extras, bot, online],
 		online: [discord, extras, lan, builder],
-		builder: [discord, extras, online, discord],
-		discord: [discord, builder, builder, patreon],
-		patreon: [patreon, builder, discord, patreon],
-		extras: [builder, extras, music, extras],
+		builder: [discord, extras, online, tutorial],
+		tutorial: [discord, extras, builder, discord],
+		discord: [discord, tutorial, tutorial, patreon],
+		patreon: [patreon, tutorial, discord, patreon],
+		extras: [tutorial, extras, music, extras],
 	}
 	for from: Control in mesh:
 		var expected: Array = mesh[from]

@@ -12,6 +12,8 @@ one **scripted seat** (`SessionConfig.scripted_seats`).
 | `lesson_step.gd` | `LessonStep` — one step's data, plus the matching rules for its game action and fixed answers |
 | `lesson_wait.gd` | `LessonWait` — what an explain step waits for and how it holds the engine: the one place the wait mechanism lives |
 | `lesson_runner.gd` | `LessonRunner` — the step engine: plays a `Lesson` on a LESSON match, Next / Back / Restart / Exit, completion |
+| `lesson_course.gd` | `LessonCourse` — **the lesson registry**: the course in recommended order (below) |
+| `lesson_progress.gd` | `LessonProgress` — the saved completion checkmarks, `user://tutorial_progress.cfg` (hunterdurbin/godzilla-sim-issue-tracker#152 rows 9, 23) |
 | `lesson_policy.gd` | `LessonPolicy` — the board's IntentPolicy during a lesson: a BoardIntent translated into `allows_main_action` / `allows_answer` (hunterdurbin/godzilla-sim-issue-tracker#190; the board half is `scenes/tutorial/`) |
 
 The scripted seat's script, its answers to engine choices and the engine
@@ -78,6 +80,30 @@ suspended (a suspended one leaks a `GDScriptFunctionState` at exit). Leak
 check: `godot --headless --verbose --path . res://tests/ui/LessonHoldTeardownTest.tscn`
 (no "Leaked instance" line). Unit tests:
 `tests/unit/tutorial/test_lesson_player_input.gd`.
+
+## The course (lesson registry)
+
+`LessonCourse.LESSONS` (`lesson_course.gd`) lists the 16 lessons of
+docs/tutorial/README.md in order, one row each; the row's position is
+"Lesson N of M":
+
+```gdscript
+{"id": "05_battle_card", "title": "STR_TUTORIAL_L05_TITLE", "path": "res://assets/tutorial/lessons/05_battle_card.json"},
+```
+
+- `id`: the saved checkmark's key (`LessonProgress`). Never rename a
+  shipped one.
+- `title`: the translation key shown on lesson select; all 16 are in
+  `translations/strings.csv` (en + ja).
+- `path`: the lesson file. Every row is there already: **a lesson ticket
+  adds its file at that path** (`res://assets/tutorial/lessons/NN_<slug>.json`), or edits
+  the path in its own row. Until the file exists the row shows "Coming soon" (disabled)
+  and Continue skips it. Lesson files and their snapshots must not live
+  under `tests/`: the export excludes it.
+
+`LessonProgress` keeps one flag per completed id in its own ConfigFile
+(`[completed]`, not `settings.cfg`), saved the moment the runner completes;
+Exit and Restart never complete, so nothing else is ever written.
 
 ## Lesson file
 

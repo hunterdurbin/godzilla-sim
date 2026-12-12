@@ -103,6 +103,13 @@ size_flags_horizontal = 4
 text = "STR_MENU_DECK_BUILDER"
 theme_override_font_sizes/font_size = 22
 
+[node name="TutorialButton" type="Button" parent="CenterContainer/VBoxContainer"]
+custom_minimum_size = Vector2(200, 50)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "STR_MENU_TUTORIAL"
+theme_override_font_sizes/font_size = 22
+
 [node name="ExtrasButton" type="Button" parent="."]
 layout_mode = 1
 anchors_preset = 3

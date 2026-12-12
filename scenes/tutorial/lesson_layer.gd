@@ -63,6 +63,9 @@ var board: GameBoard
 ## Course position for the counter ("Lesson N of M"); 0 hides it.
 var lesson_number: int = 0
 var lesson_count: int = 0
+## Lesson complete shows Continue (to the next lesson); false on the last
+## lesson (hunterdurbin/godzilla-sim-issue-tracker#152 row 12).
+var has_next: bool = true
 var minimized: bool = false
 var pulse_count: int = 0
 
@@ -160,6 +163,9 @@ func _on_completed() -> void:
 	_recap.text = tr(step.text) if step != null else ""
 	dialog.visible = false
 	_callouts.clear()
+	continue_button.visible = has_next
+	var right := continue_button if has_next else lessons_button
+	lessons_button.focus_neighbor_right = lessons_button.get_path_to(right)
 	complete_panel.visible = true
 	_set_context(true)
 	_refresh_board()
@@ -213,7 +219,9 @@ func _set_context(own: bool) -> void:
 
 
 func _focus_target() -> Control:
-	return continue_button if _complete else null
+	if not _complete:
+		return null
+	return continue_button if has_next else lessons_button
 
 
 # --- Commands ---

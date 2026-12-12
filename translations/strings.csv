@@ -393,6 +393,26 @@ STR_LESSON_CALLOUT_THREAT_LEVEL,Threat level,脅威度
 STR_LESSON_CALLOUT_COUNTER_POWER,Counter power,カウンターパワー
 STR_LESSON_CALLOUT_INVASION_ICON,Invasion icon,侵攻アイコン
 STR_LESSON_CALLOUT_COLOUR,Colour,色
+STR_MENU_TUTORIAL,Tutorial,チュートリアル
+STR_TUTORIAL_SELECT_SUBTITLE,"Lessons in the recommended order. Every lesson is open.",おすすめの順に並んでいます。どのレッスンからでも始められます。
+STR_TUTORIAL_LESSON_NUMBER_FMT,Lesson {N},レッスン {N}
+STR_TUTORIAL_COMING_SOON,Coming soon,近日公開
+STR_TUTORIAL_L01_TITLE,Board tour,盤面の見方
+STR_TUTORIAL_L02_TITLE,Card types,カードの種類
+STR_TUTORIAL_L03_TITLE,Turn flow,ターンの流れ
+STR_TUTORIAL_L04_TITLE,Gain rage,怒り獲得
+STR_TUTORIAL_L05_TITLE,Battle card,交戦カード
+STR_TUTORIAL_L06_TITLE,Strategy card,戦略カード
+STR_TUTORIAL_L07_TITLE,Monster card and rank-up,怪獣カードと等級アップ
+STR_TUTORIAL_L08_TITLE,Counter phase,撃退フェイズ
+STR_TUTORIAL_L09_TITLE,"Advance, retreat and the invasion win",前進・後退と進攻勝利
+STR_TUTORIAL_L10_TITLE,Enter,【出現時】
+STR_TUTORIAL_L11_TITLE,Awakening,【覚醒】
+STR_TUTORIAL_L12_TITLE,Burst,【強襲】
+STR_TUTORIAL_L13_TITLE,Evolution,【進化】
+STR_TUTORIAL_L14_TITLE,Revenge,【逆襲】
+STR_TUTORIAL_L15_TITLE,Dominate,【圧倒】
+STR_TUTORIAL_L16_TITLE,When Invading,【進攻時】
 STR_GB_CLAIM_WIN,Claim Win,勝利を宣言
 STR_GB_RETURN_TO_MENU,Return to Menu,メニューに戻る
 STR_GB_GAME_LOG,"Game Log:
