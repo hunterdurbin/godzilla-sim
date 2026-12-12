@@ -1,0 +1,68 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_07_monster_card_and_rank_up.json",
+	"script": [
+		{"action": "PLAY_BATTLE", "card": "ESD01-012", "params": {"zone_index": 7}},
+		{"action": "PASS"}
+	],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_01",
+			"spotlight": ["P1.Zone6"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_02", "dialog": "top",
+			"card": {"card": "ESD02-005", "at": "Player1Hand", "callouts": ["rank", "trait", "threat_level"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_03", "dialog": "top",
+			"card": {"card": "ESD02-006", "at": "Player1Hand", "callouts": ["rank"]}
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L07_STEP_04",
+			"spotlight": ["ActionPanel/Row2/PlayMonster"], "dialog": "top",
+			"action": {"action": "PLAY_MONSTER", "card": "ESD02-005"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_05",
+			"spotlight": ["P1.Zone6", "P1.RageDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L07_STEP_06",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_07",
+			"spotlight": ["P1.Zone7"], "dialog": "top",
+			"wait": {"moment": "end_phase_advance", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_08",
+			"spotlight": ["P2.Zone8"], "dialog": "bottom",
+			"wait": {"scripted_action": 1}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_09",
+			"spotlight": ["P1.RageDisplay", "P2.CPDisplay"], "dialog": "centre",
+			"wait": {"moment": "counter_check", "seat": "P2"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_10",
+			"spotlight": ["P1.MonsterInfo", "P1.Zone4"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L07_STEP_11",
+			"spotlight": ["P1.MonsterInfo"], "dialog": "top",
+			"action": {"choice": "choose_rankup", "card": "ESD02-004"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_12",
+			"spotlight": ["P1.MonsterInfo", "P1.RageDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L07_STEP_13", "dialog": "centre",
+			"wait": {"moment": "end_phase_advance", "seat": "P2"}
+		}
+	]
+}

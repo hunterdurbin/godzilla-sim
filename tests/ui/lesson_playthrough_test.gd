@@ -20,9 +20,10 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## "LESSON PLAYTHROUGH TEST: PASS". Headless with --verbose it is also a
 ## leak check (no "Leaked instance" line).
 ##
-## Supported game actions: PLAY_BATTLE and PASS (End Main). A lesson that
-## needs another (a strategy play, Gain Rage, Invade, a monster play, an
-## answer to an engine choice) adds it to `_play_action`.
+## Supported game actions: PLAY_BATTLE, PLAY_MONSTER, PASS (End Main) and
+## answering an engine choice put to the player (`_answer_choice`: the
+## rank-up pick). A lesson that needs another (a strategy play, Gain Rage,
+## Invade, another choice) adds it to `_play_action` / `_answer_choice`.
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
@@ -101,8 +102,10 @@ func _action_step(n: int, step: LessonStep) -> void:
 		_check(_step() == n, "step %d: %s passed the step" % [n, _button_of(action_type)])
 		await _settle_pulse()
 	# A click off the step's targets pulses too.
+	# (Not while a board overlay is open: the step's prompt covers the
+	# board and has the press, so there is no off-target point.)
 	var off_target := _off_target_point(step)
-	if off_target != Vector2.INF and not _pad:
+	if off_target != Vector2.INF and not _pad and not board.any_overlay_open():
 		var pulses := layer.pulse_count
 		await _click(off_target)
 		_check(layer.pulse_count == pulses + 1, "step %d: a click off the targets did not pulse" % n)
@@ -155,7 +158,7 @@ func _check_shown(n: int, step: LessonStep, names: Array[String]) -> void:
 func _play_action(n: int, step: LessonStep) -> void:
 	var board := _scene.board
 	if not step.names_main_action():
-		_check(false, "step %d: answers are not driven yet (add them to _play_action)" % n)
+		await _answer_choice(n, step)
 		return
 	match step.main_action_type():
 		CardEnums.ActionType.PASS:
@@ -195,9 +198,56 @@ func _play_action(n: int, step: LessonStep) -> void:
 					_provoked_pulses += 1
 					await _settle_pulse()
 				await _click(board.board_targets.rect_of(zone_name).get_center())
+		CardEnums.ActionType.PLAY_MONSTER:
+			var card := board.board_targets.control_of("card %s @ Player1Hand" % step.action["card"])
+			if _pad:
+				# A on a hand monster card plays it as the monster.
+				await _pad_to(card)
+				await _press_physical(JOY_BUTTON_A)
+			else:
+				await _press_named(_button_of(CardEnums.ActionType.PLAY_MONSTER))
+				await _tick(5)
+				await _shot("%02d_action_card_offer" % n)
+				await _click(_card_grip_point(card))
 		_:
 			_check(false, "step %d: %s is not driven yet (add it to _play_action)" % [
 				n, CardEnums.ActionType.keys()[step.main_action_type()]])
+
+
+## Answer the engine choice the step names (`step.action`, a
+## `{"choice": ...}` entry), on the prompt the board shows for it.
+func _answer_choice(n: int, step: LessonStep) -> void:
+	var choice := str(step.action.get("choice", ""))
+	match choice:
+		"choose_rankup":
+			# The monster deck viewer in its mandatory pick mode.
+			var viewer: CardGridViewerUI = _scene.board.monster_deck_view_overlay
+			await _until(func() -> bool: return viewer.visible and viewer.rankup_selecting,
+					"step %d: the rank-up pick to show" % n)
+			await _tick(5)
+			await _shot("%02d_action_rankup_offer" % n)
+			var pick := _grid_card(viewer, str(step.action["card"]))
+			_check(pick != null, "step %d: %s is not offered" % [n, step.action["card"]])
+			if pick == null:
+				return
+			if _pad:
+				# The viewer's pad focus starts on the first selectable card.
+				_check(get_viewport().gui_get_focus_owner() == pick,
+						"step %d: pad focus is on %s, not the pick" % [n, get_viewport().gui_get_focus_owner()])
+				await _press_physical(JOY_BUTTON_A)
+			else:
+				await _click(pick.get_global_rect().get_center())
+		_:
+			_check(false, "step %d: the %s answer is not driven yet (add it to _answer_choice)" % [n, choice])
+
+
+## The selectable card `card_id` (base id) in a card-grid viewer, or null.
+func _grid_card(viewer: CardGridViewerUI, card_id: String) -> Control:
+	for card in viewer.find_children("*", "", true, false):
+		if "card_data" in card and "is_selectable" in card and card.is_selectable \
+				and CardUtils.base_id(card.card_data) == card_id:
+			return card
+	return null
 
 
 ## A point on an empty zone outside the dialog and the step's targets, or

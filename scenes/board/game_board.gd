@@ -1628,6 +1628,30 @@ func _on_overlay_view_board(overlay: Control) -> void:
 		overlay.visibility_changed.connect(_on_minimized_overlay_visibility_changed)
 
 
+## Minimize the open answer prompt — a gallery the engine waits on for a
+## game-action answer (rank-up pick, deck search, deck arrange, card
+## select; a reveal is looking, not one) — to the minimize chip, as its View
+## Board does. A lesson parks a prompt that opens on an explain step until
+## the action step that answers it (LessonLayer). True when one was parked.
+func park_answer_prompt() -> bool:
+	var prompt: Control = null
+	if monster_deck_view_overlay.visible and monster_deck_view_overlay.rankup_selecting:
+		prompt = monster_deck_view_overlay
+	for overlay: Control in [deck_search_overlay, deck_arrange_overlay, card_pool_select_overlay]:
+		if prompt == null and overlay.visible:
+			prompt = overlay
+	if prompt == null:
+		return false
+	prompt.visible = false
+	_on_overlay_view_board(prompt)
+	return true
+
+
+## Show the prompt the minimize chip holds again (a parked or minimized one).
+func unpark_answer_prompt() -> void:
+	_restore_minimized_overlay()
+
+
 func _on_minimize_chip_pressed() -> void:
 	_restore_minimized_overlay()
 

@@ -56,6 +56,20 @@ layer own the controller.
    `LessonRunner.exit()` and frees the board. Every TurnManager is torn down
    (CLAUDE.md).
 
+## Prompts that open on an explain step
+
+An engine choice put to the player can open while an explain step is shown
+(Lesson 07: step 9 lets the opponent's counter run, and the counter opens
+your rank-up pick). An answer prompt — a gallery the engine waits on for a
+game-action answer: the rank-up pick, deck search, deck arrange, card
+select — is then **parked** on the board's minimize chip
+(`GameBoard.park_answer_prompt`), so the step's text and the board it
+narrates stay readable, and comes back when the action step that answers
+it is reached (`LessonLayer._park_prompt`). A reveal is looking, not an
+answer: it is never parked. While a gallery prompt is open on its action
+step, the dialog collapses to its header (the prompt's own title says what
+to pick), so a lesson explains the choice on an explain step before it.
+
 ## The pulse rule
 
 The dialog pulses on (1) `BoardInputRouter.intent_refused` and (2) during
@@ -99,6 +113,7 @@ twin would press them again).
   (`LESSON_PATH`, default Lesson 05) played step by step on the board:
   every spotlight resolves, every other action button and an off-target
   click pulse on each action step, the step's game action played by mouse
-  or pad passes it, then Lesson complete. Same env and leak check as
+  or pad passes it (`_play_action`: PLAY_BATTLE, PLAY_MONSTER, PASS;
+  `_answer_choice`: the rank-up pick), then Lesson complete. Same env and leak check as
   above; one screenshot per step. Both share the input driver
   `tests/ui/lesson_ui_driver.gd`.
