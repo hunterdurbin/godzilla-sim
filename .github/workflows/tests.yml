@@ -75,4 +75,14 @@ jobs:
         run: godot --headless --path . --import || true
 
       - name: Play every shipped lesson (mouse)
+        env:
+          LESSON_LOG_DIR: lesson-logs
         run: ./tests/ui/run_lesson_playthroughs.sh godot --mode mouse
+
+      - name: Upload lesson logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lesson-playthrough-logs
+          path: lesson-logs
+          if-no-files-found: ignore
