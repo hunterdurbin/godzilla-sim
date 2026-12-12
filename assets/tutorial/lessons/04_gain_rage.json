@@ -1,0 +1,53 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_04_gain_rage.json",
+	"script": [
+		{"action": "PASS"}
+	],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L04_STEP_01",
+			"spotlight": ["P2.CPDisplay"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L04_STEP_02",
+			"spotlight": ["P1.RageDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L04_STEP_03", "dialog": "top",
+			"card": {"card": "ESD02-006", "at": "Player1Hand", "callouts": ["type"]}
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L04_STEP_04",
+			"spotlight": ["ActionPanel/Row1/GainRage"], "dialog": "top",
+			"action": {"action": "GAIN_RAGE", "card": "ESD02-006"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L04_STEP_05",
+			"spotlight": ["P1.RageDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L04_STEP_06",
+			"spotlight": ["P1.RageDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L04_STEP_07",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L04_STEP_08",
+			"spotlight": ["P1.Zone7"], "dialog": "top",
+			"wait": {"moment": "end_phase_advance", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L04_STEP_09",
+			"spotlight": ["P2.CPDisplay", "P1.RageDisplay"], "dialog": "centre",
+			"wait": {"moment": "counter_check", "seat": "P2"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L04_STEP_10", "dialog": "centre",
+			"wait": {"moment": "end_phase_advance", "seat": "P2"}
+		}
+	]
+}

@@ -165,6 +165,17 @@ func _press_physical(button_index: JoyButton) -> void:
 	await _tick(3)
 
 
+## Pull and release an analog trigger (`JOY_AXIS_TRIGGER_LEFT` / `_RIGHT`):
+## GamepadInput turns the deadzone crossings into its logical action.
+func _press_trigger(axis: JoyAxis) -> void:
+	for value: float in [1.0, 0.0]:
+		var motion := InputEventJoypadMotion.new()
+		motion.axis = axis
+		motion.axis_value = value
+		Input.parse_input_event(motion)
+		await _tick(3)
+
+
 func _shot(shot_name: String) -> void:
 	var dir := OS.get_environment("VERIFY_SHOT_DIR")
 	if dir.is_empty() or DisplayServer.get_name() == "headless":
