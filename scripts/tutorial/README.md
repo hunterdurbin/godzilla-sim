@@ -88,7 +88,7 @@ docs/tutorial/README.md in order, one row each; the row's position is
 "Lesson N of M":
 
 ```gdscript
-{"id": "05_battle_card", "title": "STR_TUTORIAL_L05_TITLE", "path": "res://lessons/05_battle_card.json"},
+{"id": "05_battle_card", "title": "STR_TUTORIAL_L05_TITLE", "path": "res://assets/tutorial/lessons/05_battle_card.json"},
 ```
 
 - `id`: the saved checkmark's key (`LessonProgress`). Never rename a
@@ -96,7 +96,7 @@ docs/tutorial/README.md in order, one row each; the row's position is
 - `title`: the translation key shown on lesson select; all 16 are in
   `translations/strings.csv` (en + ja).
 - `path`: the lesson file. Every row is there already: **a lesson ticket
-  adds its file at that path** (`res://lessons/NN_<slug>.json`), or edits
+  adds its file at that path** (`res://assets/tutorial/lessons/NN_<slug>.json`), or edits
   the path in its own row. Until the file exists the row shows "Coming soon" (disabled)
   and Continue skips it. Lesson files and their snapshots must not live
   under `tests/`: the export excludes it.
@@ -108,7 +108,9 @@ Exit and Restart never complete, so nothing else is ever written.
 ## Lesson file
 
 A lesson is a hand-editable JSON file
-(hunterdurbin/godzilla-sim-issue-tracker#152 row 25), not GDScript. Its
+(hunterdurbin/godzilla-sim-issue-tracker#152 row 25), not GDScript; the
+shipped ones are `assets/tutorial/lessons/NN_<name>.json` (boards in
+`assets/tutorial/boards/`). Its
 preset board is **referenced, not embedded**: `snapshot` is the path of the
 F4 editor's **Save lesson…** file (a GameSerializer snapshot, mode
 `lesson`, fixed `game_seed`; row 24), relative to the lesson file or a full
@@ -201,7 +203,7 @@ discard, before the advance) waits on the next moment after it
 ## Step engine (API for the board half, hunterdurbin/godzilla-sim-issue-tracker#190)
 
 ```gdscript
-var lesson := Lesson.load_file("res://…/lesson_05.json")   # lesson.errors
+var lesson := Lesson.load_file("res://assets/tutorial/lessons/05_battle_card.json")   # lesson.errors
 var runner := LessonRunner.new(lesson)
 runner.match_builder = func(l: Lesson) -> TurnManager: …  # optional; default
 	# LessonRunner.build_local_match (seeds the RNG with l.game_seed,

@@ -22,22 +22,22 @@ extends RefCounted
 ## `tests/`): keep them, and their snapshots, out of `tests/`.
 
 const LESSONS: Array[Dictionary] = [
-	{"id": "01_board_tour", "title": "STR_TUTORIAL_L01_TITLE", "path": "res://lessons/01_board_tour.json"},
-	{"id": "02_card_types", "title": "STR_TUTORIAL_L02_TITLE", "path": "res://lessons/02_card_types.json"},
-	{"id": "03_turn_flow", "title": "STR_TUTORIAL_L03_TITLE", "path": "res://lessons/03_turn_flow.json"},
-	{"id": "04_gain_rage", "title": "STR_TUTORIAL_L04_TITLE", "path": "res://lessons/04_gain_rage.json"},
-	{"id": "05_battle_card", "title": "STR_TUTORIAL_L05_TITLE", "path": "res://lessons/05_battle_card.json"},
-	{"id": "06_strategy_card", "title": "STR_TUTORIAL_L06_TITLE", "path": "res://lessons/06_strategy_card.json"},
-	{"id": "07_monster_card_and_rank_up", "title": "STR_TUTORIAL_L07_TITLE", "path": "res://lessons/07_monster_card_and_rank_up.json"},
-	{"id": "08_counter_phase", "title": "STR_TUTORIAL_L08_TITLE", "path": "res://lessons/08_counter_phase.json"},
-	{"id": "09_advance_and_invasion_win", "title": "STR_TUTORIAL_L09_TITLE", "path": "res://lessons/09_advance_and_invasion_win.json"},
-	{"id": "10_enter", "title": "STR_TUTORIAL_L10_TITLE", "path": "res://lessons/10_enter.json"},
-	{"id": "11_awakening", "title": "STR_TUTORIAL_L11_TITLE", "path": "res://lessons/11_awakening.json"},
-	{"id": "12_burst", "title": "STR_TUTORIAL_L12_TITLE", "path": "res://lessons/12_burst.json"},
-	{"id": "13_evolution", "title": "STR_TUTORIAL_L13_TITLE", "path": "res://lessons/13_evolution.json"},
-	{"id": "14_revenge", "title": "STR_TUTORIAL_L14_TITLE", "path": "res://lessons/14_revenge.json"},
-	{"id": "15_dominate", "title": "STR_TUTORIAL_L15_TITLE", "path": "res://lessons/15_dominate.json"},
-	{"id": "16_when_invading", "title": "STR_TUTORIAL_L16_TITLE", "path": "res://lessons/16_when_invading.json"},
+	{"id": "01_board_tour", "title": "STR_TUTORIAL_L01_TITLE", "path": "res://assets/tutorial/lessons/01_board_tour.json"},
+	{"id": "02_card_types", "title": "STR_TUTORIAL_L02_TITLE", "path": "res://assets/tutorial/lessons/02_card_types.json"},
+	{"id": "03_turn_flow", "title": "STR_TUTORIAL_L03_TITLE", "path": "res://assets/tutorial/lessons/03_turn_flow.json"},
+	{"id": "04_gain_rage", "title": "STR_TUTORIAL_L04_TITLE", "path": "res://assets/tutorial/lessons/04_gain_rage.json"},
+	{"id": "05_battle_card", "title": "STR_TUTORIAL_L05_TITLE", "path": "res://assets/tutorial/lessons/05_battle_card.json"},
+	{"id": "06_strategy_card", "title": "STR_TUTORIAL_L06_TITLE", "path": "res://assets/tutorial/lessons/06_strategy_card.json"},
+	{"id": "07_monster_card_and_rank_up", "title": "STR_TUTORIAL_L07_TITLE", "path": "res://assets/tutorial/lessons/07_monster_card_and_rank_up.json"},
+	{"id": "08_counter_phase", "title": "STR_TUTORIAL_L08_TITLE", "path": "res://assets/tutorial/lessons/08_counter_phase.json"},
+	{"id": "09_advance_and_invasion_win", "title": "STR_TUTORIAL_L09_TITLE", "path": "res://assets/tutorial/lessons/09_advance_and_invasion_win.json"},
+	{"id": "10_enter", "title": "STR_TUTORIAL_L10_TITLE", "path": "res://assets/tutorial/lessons/10_enter.json"},
+	{"id": "11_awakening", "title": "STR_TUTORIAL_L11_TITLE", "path": "res://assets/tutorial/lessons/11_awakening.json"},
+	{"id": "12_burst", "title": "STR_TUTORIAL_L12_TITLE", "path": "res://assets/tutorial/lessons/12_burst.json"},
+	{"id": "13_evolution", "title": "STR_TUTORIAL_L13_TITLE", "path": "res://assets/tutorial/lessons/13_evolution.json"},
+	{"id": "14_revenge", "title": "STR_TUTORIAL_L14_TITLE", "path": "res://assets/tutorial/lessons/14_revenge.json"},
+	{"id": "15_dominate", "title": "STR_TUTORIAL_L15_TITLE", "path": "res://assets/tutorial/lessons/15_dominate.json"},
+	{"id": "16_when_invading", "title": "STR_TUTORIAL_L16_TITLE", "path": "res://assets/tutorial/lessons/16_when_invading.json"},
 ]
 
 

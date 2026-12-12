@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 ## error line per hand-editing mistake.
 
 const FIXTURE := "res://tests/fixtures/lessons/every_step_kind.json"
-const BOARDS := "res://tests/fixtures/boards"
+const BOARDS := "res://assets/tutorial/boards"
 
 
 func _minimal(steps: Array, script: Array = []) -> Dictionary:

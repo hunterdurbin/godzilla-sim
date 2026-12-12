@@ -8,13 +8,14 @@ extends RefCounted
 ##      would restart this driver)
 ##   3. Save lesson… (sub-phase 0, seed 1) through the dialog's confirm
 ##   4. load the saved snapshot in LESSON mode on a fresh GameBoard
-## Writes the saved snapshot to the fixture
-## tests/fixtures/boards/lesson_05_battle_card.json, with neutral player and
+## Writes the saved snapshot to the shipped preset board
+## assets/tutorial/boards/lesson_05_battle_card.json (lesson file:
+## assets/tutorial/lessons/05_battle_card.json), with neutral player and
 ## starter-deck names (the match's come from the local settings and decks),
 ## and deletes it from user://saves.
 ## Run: .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/build_lesson_05_snapshot.gd
 
-const FIXTURE_PATH := "res://tests/fixtures/boards/lesson_05_battle_card.json"
+const BOARD_PATH := "res://assets/tutorial/boards/lesson_05_battle_card.json"
 const P1_HAND: Array[String] = ["ESD02-009", "ESD02-012", "ESD02-013", "ESD02-005", "ESD02-014", "ESD01-016"]
 const P2_HAND: Array[String] = ["ESD01-005", "ESD01-013", "ESD01-015", "ESD01-010", "ESD01-006"]
 ## Deck top → bottom: [id, copies] in card-id order.
@@ -74,14 +75,14 @@ func run(v: Node) -> void:
 	v.note("saved lesson snapshot: %s" % ProjectSettings.globalize_path(path))
 	var data := GameSerializer.load_save_file(path)
 	DirAccess.remove_absolute(path)
-	var fixture: Dictionary = _ints(data)
-	fixture["player_names"] = ["Player 1", "Player 2"]
-	fixture["deck_names"] = ["Starter Deck - Heisei Series Godzilla", "Starter Deck - Godzilla Minus One"]
-	fixture["label"] = "Lesson 05 - Battle card"
-	var out := FileAccess.open(FIXTURE_PATH, FileAccess.WRITE)
-	out.store_string(JSON.stringify(fixture, "\t") + "\n")
+	var board_data: Dictionary = _ints(data)
+	board_data["player_names"] = ["Player 1", "Player 2"]
+	board_data["deck_names"] = ["Starter Deck - Heisei Series Godzilla", "Starter Deck - Godzilla Minus One"]
+	board_data["label"] = "Lesson 05 - Battle card"
+	var out := FileAccess.open(BOARD_PATH, FileAccess.WRITE)
+	out.store_string(JSON.stringify(board_data, "\t") + "\n")
 	out.close()
-	v.note("fixture written: %s" % FIXTURE_PATH)
+	v.note("preset board written: %s" % BOARD_PATH)
 	v.note("snapshot mode=%s first=%s turn=%s phase=%s sub=%s seed=%s" % [data.get("mode"),
 		data.get("first_player_id"), data.get("turn_number"), data.get("current_phase"),
 		data.get("current_sub_phase"), data.get("game_seed")])

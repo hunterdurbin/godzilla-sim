@@ -18,8 +18,10 @@ their rank II monster becomes their invading monster.
 
 ## Preset board
 
-Saved snapshot: `tests/fixtures/boards/lesson_05_battle_card.json` (F4 Save
-lesson…; rebuilt by `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`).
+Lesson file: `assets/tutorial/lessons/05_battle_card.json`
+(hunterdurbin/godzilla-sim-issue-tracker#165). Saved snapshot:
+`assets/tutorial/boards/lesson_05_battle_card.json` (F4 Save lesson…;
+rebuilt by `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`).
 
 Your fourth turn. The opponent invaded 2 zones once and now stands in zone 6.
 You played a Super-X earlier.
@@ -76,17 +78,20 @@ Turn **7** · turn player **P1** · phase **MAIN**, sub-phase 0 (sub-phase 0 run
 7. **action** · `ActionPanel/Row2/EndMain` · top
    "Press **End Main**. The counter phase comes next."
    - Allowed action: `PASS`.
-8. **explain** · `P1.CPDisplay` + `P2.RageDisplay` · centre · *waits for:*
-   your counter check
+8. **explain** · `P1.CPDisplay` + `P2.RageDisplay` · centre · *narrates:*
+   your counter check (the lesson file holds the engine there through this
+   step: the wait sits on step 9, Open question 3)
    "**Counter!** 6000 counter power against 6000 threat. A counter is not
    optional: whenever you have enough, it happens." (7.4.3; Q88, Q92)
-9. **explain** · `P2.Zone5` · bottom
+9. **explain** · `P2.Zone5` · bottom · *waits for:* your counter check
+   (reaching it lets the counter run)
    "A monster countered in zone 6, 7 or 8 is pushed back to the zone behind.
    Zone 6 → zone 5." (5.15.1.1, 4.4.5.1; Q89)
 10. **explain** · `P2.Zone5` (now Godzilla(2023) rank II) + `P2.MonsterInfo` · bottom
     "Then their next rank comes out of their monster deck and goes on top.
     Rank II, threat 8000. They have two ranks left." (5.15.1.2, 4.7.2; Q55, Q90)
-11. **explain** · spotlight none · centre
+11. **explain** · spotlight none · centre · *waits for:* your end-phase
+    advance (holds the board still through steps 9–10)
     "Battle cards win the counter phase. Lesson complete."
 
 ## Scripted opponent moves
@@ -112,13 +117,30 @@ ESD01-002.)
 
 ## Open questions
 
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#165); the maintainer may still
+override them.
+
 1. **Super-X's Enter.** Super-X has 【Awakening 4】【Enter】 "If this card is
    in zone 8, reduce your opponent's rage by 1". Played into zone 2 it does
    nothing, but the engine may still log the trigger. Acceptable noise, or
    pick a vanilla card? (ESD02 has no vanilla rank ≤6 battle card; ESD01's
    Shinseimaru is vanilla but the player deck would change.)
+   **Kept Super-X.** The engine opens no prompt; the log shows one line,
+   "Super-X · Enter · Awakening 4 (no effect)", under the play.
 2. **Fixed zone vs teaching choice.** hunterdurbin/godzilla-sim-issue-tracker#152 row 27 fixes the zone (zone 2). Zone 3
    would also be safe this turn (behind the monster's zone 4); only zones 5–8
    would be crushed later. Fine to fix zone 2?
+   **Fixed to zone 2** (row 27): the action step allows Super-X into zone 2
+   only; zone 3 is refused like any other zone.
 3. **Rank-up narration timing.** Steps 9–10 narrate engine results inside
    your counter phase (Lesson 03, Open question 1).
+   **Settled with two waits** (the runner shows a waiting step after its
+   event and lets the engine go when the step is reached;
+   `scripts/tutorial/README.md` § Waits). Step 8 narrates the counter
+   before it happens, so its counter-check wait moved to step 9: the engine
+   is held at the counter check while step 8 is read (threat still 6000)
+   and the counter runs as step 9 shows. The goal waits for your end-phase
+   advance, so the board stays as the counter left it (rank II in zone 5,
+   your monster still in zone 4) through steps 9–10; the advance runs
+   behind the Lesson complete screen, up to the opponent's main phase.

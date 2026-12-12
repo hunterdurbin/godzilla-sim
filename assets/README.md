@@ -1,4 +1,4 @@
-# assets/ — art, audio, fonts
+# assets/ — art, audio, fonts, lesson data
 
 Buckets are **snake_case** and follow the same domain vocabulary as
 `scripts/` and `scenes/`.
@@ -15,11 +15,16 @@ Buckets are **snake_case** and follow the same domain vocabulary as
 | `patreon/`, `rage/` | Misc UI art |
 | `ui/buttons/` | Button textures |
 | `ui/fonts/` | Fonts + `default_theme.tres` (project.godot `gui/theme/custom`) |
+| `tutorial/lessons/` | Lesson files (`NN_<name>.json`, JSON format in `scripts/tutorial/README.md` § Lesson file; opened by `LessonScene.open`) |
+| `tutorial/boards/` | Their preset boards: F4 **Save lesson…** snapshots (`lesson_NN_<name>.json`), each rebuilt by a `.claude/skills/verify/scenarios/build_lesson_NN_snapshot.gd` scenario — never hand-edited |
 
 Rules:
 
 - Every asset carries a `.import` sidecar — move it with the asset and run
-  `<godot> --headless --path . --import` after out-of-editor moves.
+  `<godot> --headless --path . --import` after out-of-editor moves. Lesson
+  JSON has none: it is read as text, and exports ship it through the
+  presets' `*.json` include filter (`tests/*` is excluded, so shipped
+  lesson data never lives under `tests/`).
 - **Dynamic path builders exist** (SfxManager, MusicManager, GameLog) —
   renaming a bucket requires grepping for the prefix, not just full paths.
 - Card artwork is NOT here — it downloads at runtime to

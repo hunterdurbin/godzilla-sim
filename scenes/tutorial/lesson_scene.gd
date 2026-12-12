@@ -6,7 +6,7 @@ extends Node
 ## entry point the lesson menu (hunterdurbin/godzilla-sim-issue-tracker#159)
 ## calls:
 ##
-##     LessonScene.open("res://…/lesson_05.json", 5, 16)
+##     LessonScene.open("res://assets/tutorial/lessons/05_battle_card.json", 5, 16)
 ##
 ## It loads the lesson (`Lesson.load_file`), and its LessonRunner builds
 ## every match through `match_builder` = `_mount_board`: a fresh GameBoard

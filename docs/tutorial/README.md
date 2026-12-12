@@ -90,7 +90,49 @@ counter check, an end-phase advance, game over).
 **Lesson files.** A script becomes a JSON lesson file read by the step
 engine (hunterdurbin/godzilla-sim-issue-tracker#158): format, waits and the
 "wait on the following step to narrate a moment before it happens" rule in
-`scripts/tutorial/README.md` § Lesson file.
+`scripts/tutorial/README.md` § Lesson file. Shipped lessons live in
+`assets/tutorial/lessons/NN_<name>.json`, their preset boards in
+`assets/tutorial/boards/lesson_NN_<name>.json` (`assets/README.md`).
+
+### Building a lesson file (one "Lesson: <name>" ticket)
+
+Lesson 05 (hunterdurbin/godzilla-sim-issue-tracker#165) was the first; its
+files are the worked example.
+
+1. **Board.** Write `.claude/skills/verify/scenarios/build_lesson_NN_snapshot.gd`
+   (copy Lesson 05's: it drives the F4 editor and writes
+   `assets/tutorial/boards/lesson_NN_<name>.json`), run it with
+   `.claude/skills/verify/scenario.sh`, and look at its shots. Never
+   hand-edit the snapshot; a rerun differs only in its `timestamp`.
+2. **Lesson file.** One step per script step, in order: `spotlight` names
+   as the script writes them (`A + B` → both in the list), `card` for an
+   enlarged card, `dialog`, `action` (+ `answers`) on action steps, and the
+   opponent's moves in `script`. Text keys are
+   `STR_TUTORIAL_LNN_STEP_MM`.
+3. **Waits.** A waiting step is shown after its event and lets the engine
+   go when reached. A step that narrates an engine moment *as it is about
+   to happen* (Lesson 05 step 8, "Counter!") takes no wait; the next step
+   waits on that moment, which holds the board still while it is read.
+   Narrating the results of a moment over several steps: put the wait for
+   the next moment on the step after them (Lesson 05's goal waits on the
+   end-phase advance so steps 9–10 read a still board). Record each such
+   move in the script's Open questions.
+4. **Strings.** Add the English rows to `translations/strings.csv` (`ja`
+   left empty: it falls back to English); `[b]…[/b]` for the script's
+   bold. Run `tests/import.sh` so the `.translation` files are rebuilt.
+5. **Headless test.** `tests/unit/tutorial/test_lesson_NN_<name>.gd`
+   (copy `test_lesson_05_battle_card.gd`): the file reads clean, every
+   action step allows exactly its game action (the exhaustive
+   `_allowed_main_actions` probe), each waiting step shows the board its
+   text describes, and the goal completes.
+6. **Board run.** `tests/ui/LessonPlaythroughTest.tscn` with
+   `LESSON_PATH` / `LESSON_NUMBER`, headful with `VERIFY_SHOT_DIR`, once
+   with the mouse and once with `LESSON_TEST_INPUT=pad` (and
+   `LESSON_TEST_MOBILE=1`); `--headless --verbose` is the leak check. It
+   drives PLAY_BATTLE and PASS; add the lesson's other game actions to its
+   `_play_action`.
+7. **Register** the lesson with the lesson menu
+   (hunterdurbin/godzilla-sim-issue-tracker#159).
 
 **Text.** Each sentence that states a rule ends with its citation: rule
 numbers from `comprehensive_rules/rules.txt` (v1.3) and Q&A numbers from
@@ -130,7 +172,7 @@ board is this document's job. Build order matters:
 
 Lesson 05's board, built this way through the editor's dialogs:
 `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`, saved as
-`tests/fixtures/boards/lesson_05_battle_card.json`. Controls and build
+`assets/tutorial/boards/lesson_05_battle_card.json`. Controls and build
 order in full: `scenes/board/overlays/README.md` § Board editor.
 
 ### Legality checks applied to every board

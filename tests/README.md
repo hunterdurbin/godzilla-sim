@@ -9,7 +9,7 @@ binary (e.g. `/Users/hunterdurbin/Downloads/Godot.app/Contents/MacOS/Godot`).
 | **Harness** (integration) | `harness/` | Dedicated server + 2 headless clients stay in sync (no DESYNC / SCRIPT ERROR) | `./tests/harness/run_harness.sh 3 <godot>` |
 | **Sim** (behavioral) | `sim/` | Bot-vs-bot self-play; seed-matched `[SimResult]` diffs detect behavior drift between branches | `./tests/sim/run_sim_diff.sh <godot> [base_ref] …` |
 
-Plus `ui/` — board/UI scenes run directly with `godot --headless --quit-after N res://tests/ui/<Name>.tscn` (each prints `<NAME>_PASS`): the controller-nav tests, `ChoicePanelGeometryTest`, `BoardIntentTraceTest` (golden of the BoardIntents real input produces, ADR 0009; offer probes are not recorded), `IntentPolicyBoardTest` (a fixture IntentPolicy allowing one battle card's play into Zone 2: the offers narrow to it, every other drag, click and pad press is refused and signalled, a refused answer keeps its prompt open, looking still works; hunterdurbin/godzilla-sim-issue-tracker#184), and `StrategyZoneChoiceTest` (the strategy-zone pick of a strategy play by mouse and pad, and no pick with one free zone; hunterdurbin/godzilla-sim-issue-tracker#189), plus the tutorial's `BoardTargetsTest`, `LessonModeBootTest`, `LessonHoldTeardownTest`, `LessonRunnerTeardownTest` and `LessonSelectPadNavTest` (lesson select with the controller: course, checkmarks, Continue, Exit). The board-input refactor tickets run them as their standard check; CI does not.
+Plus `ui/` — board/UI scenes run directly with `godot --headless --quit-after N res://tests/ui/<Name>.tscn` (each prints `<NAME>_PASS`): the controller-nav tests, `ChoicePanelGeometryTest`, `BoardIntentTraceTest` (golden of the BoardIntents real input produces, ADR 0009; offer probes are not recorded), `IntentPolicyBoardTest` (a fixture IntentPolicy allowing one battle card's play into Zone 2: the offers narrow to it, every other drag, click and pad press is refused and signalled, a refused answer keeps its prompt open, looking still works; hunterdurbin/godzilla-sim-issue-tracker#184), and `StrategyZoneChoiceTest` (the strategy-zone pick of a strategy play by mouse and pad, and no pick with one free zone; hunterdurbin/godzilla-sim-issue-tracker#189), plus the tutorial's `BoardTargetsTest`, `LessonModeBootTest`, `LessonHoldTeardownTest`, `LessonRunnerTeardownTest`, `LessonLayerTest`, `LessonSelectPadNavTest` (lesson select with the controller: course, checkmarks, Continue, Exit) and `LessonPlaythroughTest` (a shipped lesson, `LESSON_PATH`, played step by step by mouse or pad; `scenes/tutorial/README.md` § Tests). The board-input refactor tickets run them as their standard check; CI does not.
 
 Run the harness after touching the session/server/board RPC surface. Unit
 and harness never run the real GameBoard `_ready`: verify board UI headfully
@@ -31,7 +31,6 @@ tests/
 ├── run_unit_tests.sh    # headless gdUnit4 runner (also used by CI)
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
 ├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd,
-│                        # boards/ (saved snapshots, e.g. a lesson's preset board),
 │                        # lessons/ (lesson files, e.g. every_step_kind.json)
 ├── harness/             # multiplayer integration harness — see harness/README.md
 ├── sim/                 # bot self-play simulation — see sim/README.md
@@ -40,6 +39,7 @@ tests/
                          # BoardTargetsTest (every lesson spotlight name resolves)
                          # LessonHoldTeardownTest (lesson torn down mid-hold: --verbose leak check)
                          # LessonRunnerTeardownTest (step engine Exit/Restart/completion leak check)
+                         # LessonPlaythroughTest (a shipped lesson step by step, mouse or pad)
 ```
 
 ## Fixture policy
@@ -55,10 +55,13 @@ tests/
   real rollouts whose effect scripts key off real card data, so they use
   `CardData.get_card_by_id(id).duplicate(true)` (or `Real.instance(id)`),
   duplicated before any mutation.
-- `fixtures/boards/` holds GameSerializer snapshots saved by the F4
-  editor, each with the scenario that rebuilds it named in its test
-  (`lesson_05_battle_card.json`: Lesson 05's preset board,
-  `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`).
+- Lesson tests play on the **shipped** preset boards
+  (`assets/tutorial/boards/`, GameSerializer snapshots saved by the F4
+  editor), never a copy: `lesson_05_battle_card.json` is Lesson 05's,
+  rebuilt by `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`.
+  `fixtures/lessons/every_step_kind.json` is a fixture lesson on it; each
+  shipped lesson (`assets/tutorial/lessons/`) has its own suite in
+  `unit/tutorial/` that plays it to completion.
 - `fixtures/states.gd` `States.make_state` puts both monsters in zone 1
   unless `"monster_zone"` says otherwise, so zone index 0 is the monster's
   zone: plays there are refused (5.11.1.1) and battle cards there get

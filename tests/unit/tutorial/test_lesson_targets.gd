@@ -10,7 +10,7 @@ extends GdUnitTestSuite
 func _step(data: Dictionary) -> LessonStep:
 	var lesson := Lesson.from_data({
 		"format": 1,
-		"snapshot": "res://tests/fixtures/boards/lesson_05_battle_card.json",
+		"snapshot": "res://assets/tutorial/boards/lesson_05_battle_card.json",
 		"script": [],
 		"steps": [data, {"kind": "explain", "text": "STR_X"}],
 	}, "res://")

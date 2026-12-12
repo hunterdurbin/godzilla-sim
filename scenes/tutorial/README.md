@@ -20,7 +20,7 @@ the board's policy seam is `scenes/board/modules/board_input_router.gd`.
 ## Starting a lesson (for the menu, hunterdurbin/godzilla-sim-issue-tracker#159)
 
 ```gdscript
-LessonScene.open("res://lessons/05_battle_card.json", 5, 16)  # "Lesson 5 of 16"
+LessonScene.open("res://assets/tutorial/lessons/05_battle_card.json", 5, 16)  # "Lesson 5 of 16"
 ```
 
 A fourth argument `has_next = false` hides Lesson complete's Continue (the
@@ -95,3 +95,10 @@ twin would press them again).
   `godot --headless --verbose --path . res://tests/ui/LessonLayerTest.tscn`
   (no "Leaked instance" line). Headful: `VERIFY_SHOT_DIR=<dir>`,
   `LESSON_TEST_MOBILE=1`, `LESSON_TEST_INPUT=pad`.
+- `tests/ui/LessonPlaythroughTest.tscn`: a shipped lesson
+  (`LESSON_PATH`, default Lesson 05) played step by step on the board:
+  every spotlight resolves, every other action button and an off-target
+  click pulse on each action step, the step's game action played by mouse
+  or pad passes it, then Lesson complete. Same env and leak check as
+  above; one screenshot per step. Both share the input driver
+  `tests/ui/lesson_ui_driver.gd`.

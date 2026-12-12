@@ -244,6 +244,11 @@ func toggle_minimize() -> void:
 	dialog.reset_size()
 
 
+## The current step's card is shown enlarged with its callouts.
+func shows_enlarged_card() -> bool:
+	return _callouts.has_card()
+
+
 ## Pulse the step dialog (a refused or off-target attempt). A second
 ## request within PULSE_DEDUPE_MSEC is the same gesture and is dropped. A
 ## minimized dialog opens again: the player needs the instructions.
@@ -547,6 +552,12 @@ func _build_dialog() -> void:
 	_body.add_theme_font_size_override("normal_font_size", 18)
 	_body.add_theme_font_size_override("bold_font_size", 18)
 	_body_box.add_child(_body)
+	# The theme ships one regular face: the step texts' [b] emphasis needs an
+	# emboldened variation of it, or it renders as plain text.
+	var bold := FontVariation.new()
+	bold.base_font = _body.get_theme_font("normal_font")
+	bold.variation_embolden = 0.9
+	_body.add_theme_font_override("bold_font", bold)
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.add_theme_color_override("font_color", Color(0.55, 0.9, 1.0))

@@ -871,9 +871,9 @@ func test_lesson_snapshot_refuses_a_seed_that_would_not_seed_the_rng() -> void:
 ## The Lesson 05 preset board saved by the editor's Save lesson
 ## (.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd) loads as the
 ## script docs/tutorial/05-battle-card.md lists it.
-func test_lesson_05_snapshot_fixture_loads_as_scripted() -> void:
+func test_lesson_05_preset_board_loads_as_scripted() -> void:
 	var data: Dictionary = GameSerializer.load_save_file(
-			"res://tests/fixtures/boards/lesson_05_battle_card.json")
+			"res://assets/tutorial/boards/lesson_05_battle_card.json")
 	assert_str(str(data.get("mode", ""))).is_equal(GameSerializer.MODE_LESSON)
 	assert_int(int(data.get("first_player_id", -1))).is_equal(0)
 	assert_int(int(data.get("game_seed", -1))).is_equal(1)
