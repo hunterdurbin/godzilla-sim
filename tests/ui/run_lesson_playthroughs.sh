@@ -14,11 +14,14 @@
 # can wedge at exit, so the log is polled and our own PID killed (never
 # pkill: other Godots may run). A run with no verdict in $LESSON_TIMEOUT
 # seconds (default 240) fails. Logs: $LESSON_LOG_DIR (default a temp dir).
+# A Godot that exits by itself after PASS must exit 0 (a crash fails); one still
+# running after a 2 s grace is the known wedge and stays a PASS.
 # Exit 0 = every run passed, 1 = a failure, 2 = usage.
 set -u
 cd "$(dirname "$0")/../.."
 
 GODOT="${GODOT:-}"
+GODOT_FROM_ARG=0
 modes=()
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -30,8 +33,10 @@ while [ $# -gt 0 ]; do
 				all) modes+=(mouse pad mobile) ;;
 				*) echo "unknown mode: $1" >&2; exit 2 ;;
 			esac ;;
-		-h|--help) sed -n '2,17p' "$0"; exit 0 ;;
-		*) GODOT="$1" ;;
+		-h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+		-*) echo "unknown option: $1" >&2; exit 2 ;;
+		*) [ -z "$GODOT" ] || [ "$GODOT_FROM_ARG" = 0 ] || { echo "more than one <godot>: $GODOT, $1" >&2; exit 2; }
+		   GODOT="$1"; GODOT_FROM_ARG=1 ;;
 	esac
 	shift
 done
@@ -42,9 +47,16 @@ LOG_DIR="${LESSON_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/lesson_playthroughs.XXXX
 mkdir -p "$LOG_DIR"
 
 lessons=()
+paths="$(grep -o 'res://[^"]*\.json' scripts/tutorial/lesson_course.gd)"
+rows="$(grep -c '"id":' scripts/tutorial/lesson_course.gd)"
+n_paths="$(printf '%s\n' "$paths" | grep -c .)"
+if [ "$rows" != "$n_paths" ]; then
+	echo "lesson_course.gd has $rows rows but $n_paths lesson paths parsed: update the parsing in $0" >&2
+	exit 2
+fi
 while IFS= read -r p; do
 	[ -f "${p#res://}" ] && lessons+=("$p")
-done < <(sed -n 's/.*"path": "\(res:\/\/[^"]*\)".*/\1/p' scripts/tutorial/lesson_course.gd)
+done <<< "$paths"
 [ ${#lessons[@]} -gt 0 ] || { echo "no shipped lessons found in scripts/tutorial/lesson_course.gd" >&2; exit 1; }
 
 failed=0
@@ -58,6 +70,7 @@ run_one() { # <mode> <lesson res path>
 	start=$(date +%s)
 	env "${envs[@]}" "$GODOT" --headless --path . res://tests/ui/LessonPlaythroughTest.tscn > "$log" 2>&1 &
 	pid=$!
+	local status=""
 	while kill -0 "$pid" 2>/dev/null; do
 		if grep -q "LESSON PLAYTHROUGH TEST: PASS\|LESSON PLAYTHROUGH TEST FAIL" "$log"; then
 			sleep 2 # let a clean exit land, then stop a wedged one
@@ -66,13 +79,18 @@ run_one() { # <mode> <lesson res path>
 		if [ $(( $(date +%s) - start )) -ge "$TIMEOUT" ]; then verdict="no verdict in ${TIMEOUT}s"; break; fi
 		sleep 0.5
 	done
-	kill "$pid" 2>/dev/null; sleep 0.2; kill -9 "$pid" 2>/dev/null
-	wait "$pid" 2>/dev/null
+	if kill -0 "$pid" 2>/dev/null; then # still running: wedged or timed out, ours to stop
+		kill "$pid" 2>/dev/null; sleep 0.2; kill -9 "$pid" 2>/dev/null
+		wait "$pid" 2>/dev/null
+	else
+		wait "$pid"; status=$? # it exited by itself: its own status
+	fi
 	secs=$(( $(date +%s) - start ))
 	if [ -z "$verdict" ]; then
 		if grep -q "SCRIPT ERROR" "$log"; then verdict="SCRIPT ERROR"
 		elif ! grep -q "LESSON PLAYTHROUGH TEST: PASS" "$log"; then
 			verdict="$(grep -m1 "LESSON PLAYTHROUGH TEST FAIL" "$log" || echo "no PASS line")"
+		elif [ -n "$status" ] && [ "$status" -ne 0 ]; then verdict="exit status $status after PASS"
 		fi
 	fi
 	if [ -z "$verdict" ]; then

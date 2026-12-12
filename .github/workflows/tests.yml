@@ -64,6 +64,7 @@ jobs:
   lesson-playthroughs:
     name: Lesson Playthroughs
     runs-on: ubuntu-latest
+    # 16 lessons x LESSON_TIMEOUT 60 s = 16 min worst case < 20.
     timeout-minutes: 20
     container:
       image: barichello/godot-ci:4.6
@@ -77,10 +78,11 @@ jobs:
       - name: Play every shipped lesson (mouse)
         env:
           LESSON_LOG_DIR: lesson-logs
+          LESSON_TIMEOUT: "60"
         run: ./tests/ui/run_lesson_playthroughs.sh godot --mode mouse
 
       - name: Upload lesson logs
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: lesson-playthrough-logs
