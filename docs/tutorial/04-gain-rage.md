@@ -102,11 +102,30 @@ Turn 8 (P2):
 
 ## Open questions
 
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#164); the maintainer may still
+override them.
+
 1. **Threat display.** Step 5 relies on `RageDisplay/ThreatRow` showing the
    rage-included threat (11000) and `RageThreatLabel` the +5000. Confirm the
    board shows the total, not just the printed 6000.
+   **It shows the total.** `ThreatLabel` reads `PlayerState.get_threat_level()`
+   (printed threat + 5000 per rage) and `RageThreatLabel` "(+5,000)"; after
+   the Gain Rage step the board reads "Threat: 11,000" and "1 (+5,000)".
 2. **Waiting on engine events.** Step 8 waits for your own end-phase advance
    and step 9 for P2's counter check: engine events, not opponent moves
    (hunterdurbin/godzilla-sim-issue-tracker#152 row 26). See Lesson 03, Open question 1.
+   **Settled with three moment waits** (`scripts/tutorial/README.md`
+   § Waits). Step 8 waits on your `end_phase_advance`: the engine is held
+   there until step 8 shows, and the advance (zone 6 → 7) runs as it does.
+   Step 9 waits on P2's `counter_check` only: that moment comes after
+   opponent move 1 (P2's PASS), so the scripted move needs no wait of its
+   own; the check (8000 against 11000, no counter) runs as step 9 shows.
+   The goal (step 10) waits on P2's `end_phase_advance`, so the board stays
+   as the counter check left it through step 9 (P2's monster still in
+   zone 4, your rage still 1); the rest of turn 8 runs behind the Lesson
+   complete screen.
 3. **One monster card in hand.** The hand holds only one monster card so the
    choice is natural; hunterdurbin/godzilla-sim-issue-tracker#152 row 27 fixes it anyway. Keep?
+   **Kept.** The action step allows Gain Rage with ESD02-006 only; the board
+   offers no other card (it is the hand's only monster card).

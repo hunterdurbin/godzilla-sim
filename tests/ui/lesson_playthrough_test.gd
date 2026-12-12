@@ -21,9 +21,11 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## "LESSON PLAYTHROUGH TEST: PASS". Headless with --verbose it is also a
 ## leak check (no "Leaked instance" line).
 ##
-## Supported game actions: PLAY_BATTLE, PLAY_STRATEGY and PASS (End Main).
-## A lesson that needs another (Gain Rage, Invade, a monster play, an answer
-## to an engine choice) adds it to `_play_action`.
+## Supported game actions: PLAY_BATTLE, PLAY_STRATEGY, GAIN_RAGE and PASS
+## (End Main). A lesson that needs another (Invade, a monster play, an
+## answer to an engine choice) adds it to `_play_action` (Invade, picked
+## from the hand with its own pad trigger like Gain Rage, reuses
+## `_play_hand_pick`).
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
@@ -79,6 +81,9 @@ func _explain_step(n: int, step: LessonStep) -> void:
 	if _scene.runner.can_back():
 		await _back()
 		_check(_step() == n - 1, "Back on step %d -> %d" % [n, _step()])
+		# The dialog re-lays out for the other step's text (its buttons
+		# move): click Next where it is drawn now.
+		await _tick(3)
 		await _next()
 		_check(_step() == n, "Next after Back -> step %d: %d" % [n, _step()])
 	await _next()
@@ -149,7 +154,8 @@ func _leave() -> void:
 func _check_shown(n: int, step: LessonStep, names: Array[String]) -> void:
 	_check(tr(step.text) != step.text, "step %d: %s has no string" % [n, step.text])
 	for target_name in names:
-		# controls_of: a name may be a group (`P1.Zone1…P1.Zone8`).
+		# controls_of: a name may be a group (`P1.Zone1…P1.Zone8`) or a hand
+		# (all its cards).
 		_check(not _scene.board.board_targets.controls_of(target_name).is_empty(),
 				"step %d: spotlight %s resolves to nothing" % [n, target_name])
 	if not step.card.is_empty():
@@ -199,6 +205,9 @@ func _play_action(n: int, step: LessonStep) -> void:
 				await _click(board.board_targets.rect_of(zone_name).get_center())
 		CardEnums.ActionType.PLAY_STRATEGY:
 			await _play_strategy(n, step)
+		CardEnums.ActionType.GAIN_RAGE:
+			# The pad plays the hovered card with LT (pad_play_card_rage).
+			await _play_hand_pick(n, step, CardEnums.ActionType.GAIN_RAGE, JOY_AXIS_TRIGGER_LEFT)
 		_:
 			_check(false, "step %d: %s is not driven yet (add it to _play_action)" % [
 				n, CardEnums.ActionType.keys()[step.main_action_type()]])
@@ -264,6 +273,29 @@ func _free_strategy_slot_outside_dialog(excluded: String) -> String:
 		if not dialog_rect.has_point(_scene.board.board_targets.rect_of(slot_name).get_center()):
 			return slot_name
 	return ""
+
+
+## An action that only picks a hand card (Gain Rage): the action button,
+## then the card; with the pad, the cursor on the card and `pad_trigger`;
+## dragged, the card dropped on the action's drop target
+## (LessonTargets.DROP_TARGETS, e.g. P1.RageDisplay).
+func _play_hand_pick(n: int, step: LessonStep, action_type: int, pad_trigger: JoyAxis) -> void:
+	var card_name := "card %s @ Player1Hand" % step.action["card"]
+	var action_name: String = CardEnums.ActionType.keys()[action_type]
+	if _drag and LessonTargets.DROP_TARGETS.has(action_name):
+		var card := _scene.board.board_targets.control_of(card_name)
+		await _drag_drop(await _drag_press(card),
+				_scene.board.board_targets.control_of(LessonTargets.DROP_TARGETS[action_name]))
+	elif _pad:
+		await _pad_to(_scene.board.board_targets.control_of(card_name))
+		await _shot("%02d_action_card_hovered" % n)
+		await _press_trigger(pad_trigger)
+	else:
+		await _press_named(_button_of(action_type))
+		await _tick(5)
+		await _shot("%02d_action_card_offer" % n)
+		# The hand lays itself out again for the pick: find the card after.
+		await _click(_card_grip_point(_scene.board.board_targets.control_of(card_name)))
 
 
 ## A point on an empty zone outside the dialog and the step's targets, or
