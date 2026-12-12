@@ -454,19 +454,6 @@ func _on_card_drag_started(card: Control) -> void:
 		hand_card_drag_started.emit(card)
 
 
-## Stop `card`'s drag without a drop and send it back to its place in the
-## fan (BoardInputRouter: the policy refused the pickup). No reorder, no
-## hand_card_drag_ended.
-func cancel_drag(card: Control) -> void:
-	if card != dragged_card:
-		return
-	card.cancel_drag()
-	_drag_preview_index = -1
-	dragged_card = null
-	dragged_card_original_index = -1
-	arrange_cards(true)
-
-
 func _on_card_drag_ended(card: Control) -> void:
 	if card not in managed_cards:
 		return
