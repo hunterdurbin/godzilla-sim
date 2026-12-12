@@ -138,7 +138,7 @@ def self_test():
         (board, "\t_session.commands.submit_action(action, params)"): True,
         (sel, "\t_session.commands.resolve_choice(index)"): True,
         ("scenes/board/modules/first_player_ui.gd", "\t_board._session.commands.resolve_first_player(c)"): True,
-        (sel, "\t_board._input_router.submit(intent)"): False,
+        (sel, "\t_board.input_router.submit(intent)"): False,
         (ROUTER, "\t\t\tcommands.resolve_choice(int(intent.value))"): False,
         (ROUTER, "\t\t\t_board._session.commands.submit_action(intent.action, params)"): False,
         ("scripts/session/effect_ui_router.gd", "\tsession.commands.resolve_deck_search(selected)"): True,
@@ -194,7 +194,7 @@ def main():
               " `.resolve_<kind>(...)`; ADR 0009, scripts/session/README.md).")
     if bypass:
         print("\nOn the board, submit a BoardIntent instead"
-              " (`_board._input_router.submit(BoardIntent.play(...))`; ADR 0009,"
+              " (`_board.input_router.submit(BoardIntent.play(...))`; ADR 0009,"
               " scenes/board/modules/board_input_router.gd).")
     if fakes:
         print("\nName the element to the router instead (`_router().press_button(btn)`,"

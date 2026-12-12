@@ -34,7 +34,7 @@ enum Kind {
 	ANSWER, ## answer the engine choice `prompt` (`value` / `card_id` / `zone` / `strategy_idx`)
 	CONFIRM_STEP, ## acknowledge a draw / next-turn step
 	CHOOSE_FIRST_PLAYER, ## the coin-flip winner's choice: `value` = seat going first
-	CONCEDE, ## give up the match
+	CONCEDE, ## give up the match: `seat` concedes. Never refused — a player can always leave (a lesson hides the button instead)
 	# Read-only: looking (zoom, viewers, the log, hand sort). Never refused.
 	INSPECT,
 	CHROME,
@@ -85,6 +85,12 @@ func is_drag_pickup() -> bool:
 
 func is_read_only() -> bool:
 	return kind == Kind.INSPECT or kind == Kind.CHROME
+
+
+## The kinds no policy may refuse, so the router never asks about them:
+## looking (read-only) and conceding.
+func is_never_refused() -> bool:
+	return is_read_only() or kind == Kind.CONCEDE
 
 
 ## Staging: an action button pressed (Play Battle, Gain Rage, ...).

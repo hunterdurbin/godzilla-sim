@@ -52,7 +52,8 @@ signal intent_committed(intent: BoardIntent)
 ## pulses its step dialog on it. Never emitted for a probe (`allows`).
 signal intent_refused(intent: BoardIntent)
 
-## Asked before every intent but a read-only one, and by the board's offer
+## Asked before every intent but those never refused (read-only ones and
+## CONCEDE: `BoardIntent.is_never_refused`), and by the board's offer
 ## narrowing (`allows`). Default: allow everything; null restores that.
 ## Installing one re-derives what the board offers (`GameBoard.refresh_actions`).
 var policy: IntentPolicy = IntentPolicy.new():
@@ -103,13 +104,14 @@ func setup() -> void:
 		hand.hand_card_drag_ended.connect(_on_hand_drag_ended)
 
 
-## Whether the policy would let `probe` through — read-only intents always.
+## Whether the policy would let `probe` through — read-only intents and
+## CONCEDE always (`BoardIntent.is_never_refused`).
 ## Runs and signals nothing: the board narrows what it offers with it
 ## (button enables, selectable hand cards, zone and strategy highlights).
 ## A probe names only what the gesture has chosen so far (a BEGIN_ACTION has
 ## no card, a PICK_HAND_CARD no zone) and carries source `BoardIntent.PROBE`.
 func allows(probe: BoardIntent) -> bool:
-	return probe.is_read_only() or policy.allows(probe)
+	return probe.is_never_refused() or policy.allows(probe)
 
 
 ## Run `intent` unless the policy refuses it. `before_run`, when given, is
@@ -198,7 +200,7 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 		BoardIntent.Kind.CHOOSE_FIRST_PLAYER:
 			commands.resolve_first_player(int(intent.value))
 		BoardIntent.Kind.CONCEDE:
-			_board._end_game.on_concede_pressed()
+			_board._end_game.concede(intent.seat)
 
 
 # --- Widget signals -> intents ---
@@ -240,11 +242,12 @@ func _on_hand_card_selected(card: Control, _visual_index: int, hand: CardManager
 
 ## A hand card picked up by a drag (mouse or touch): a PICK_HAND_CARD
 ## (source `drag`) when the board offers drag plays now. A refused pickup
-## cancels the drag — the card goes back to the fan.
+## (signalled) lights no drop target and plays nothing; the drag goes on as
+## a reorder of the hand fan, which is never refused.
 func _on_hand_drag_started(card: Control, hand: CardManager) -> void:
 	var intent := _sel.drag_pick_intent(hand, card)
-	if intent and not submit(intent):
-		hand.cancel_drag(card)
+	if intent:
+		submit(intent)
 
 
 ## A dragged hand card released at `drop_position` (the release event's
@@ -318,10 +321,13 @@ func pick_hand_card(hand: CardManager, card: Control) -> void:
 ## action's BEGIN_ACTION (source `pad`: no button was pressed), then the
 ## card's pick, the intents of pressing the button and clicking the card.
 ## False when nothing was picked: a step is already open, the policy
-## refuses the card's pick for `action` (refused before the button's step
-## opens, so no CANCEL is needed), the action is not available (its
-## handler's gates), or `card` is not selectable for it (the opened
-## selection is backed out with a CANCEL).
+## refuses the card's pick for `action` (signalled), the card pick would
+## not offer `card` (`SelectionController.offers_hand_play`: the rules, or
+## the policy's PLAY for a pick that commits), or the policy refuses the
+## BEGIN_ACTION — all decided before any step opens. Should the opened pick
+## still not offer `card`, the pad backs out of the step it opened itself:
+## staged directly, not asked of the policy, so a policy refusing CANCEL
+## cannot leave it open.
 func play_hand_card(hand: CardManager, card: Control, action: CardEnums.ActionType) -> bool:
 	if _sel.has_staged_step():
 		return false
@@ -332,11 +338,13 @@ func play_hand_card(hand: CardManager, card: Control, action: CardEnums.ActionTy
 		pick.source = &"pad"
 		_refuse(pick)
 		return false
+	if not _sel.offers_hand_play(card, action):
+		return false
 	submit(BoardIntent.begin_action(seat, action, &"pad"))
 	if not _sel.waiting_for_card_select:
 		return false
 	if hand.managed_cards.find(card) < 0 or not ("is_selectable" in card and card.is_selectable):
-		submit(BoardIntent.cancel(seat, &"pad"))
+		_sel.stage(BoardIntent.cancel(seat, &"pad"))
 		return false
 	pick_hand_card(hand, card)
 	return true

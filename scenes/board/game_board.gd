@@ -858,6 +858,15 @@ func _apply_desktop_hand_button_stacks() -> void:
 	_layout._apply_desktop_hand_button_stacks()
 
 
+## The seat whose player sits at this board: its own seat, or in a hotseat
+## game (both seats at this screen) the turn player. The controller cursor
+## and Concede act for it.
+func acting_seat() -> int:
+	if not is_hotseat_game:
+		return local_player_id # online, bot and lesson: always the human's seat
+	return _get_current_pid() # hotseat: the shared pad follows the active seat
+
+
 func _get_current_pid() -> int:
 	if turn_manager:
 		return turn_manager.game_state.current_player_id
