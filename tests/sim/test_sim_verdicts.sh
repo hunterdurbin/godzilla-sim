@@ -116,6 +116,16 @@ if git -C "$REPO" worktree add --detach "$T/repo" HEAD > /dev/null 2>&1; then
 	# ... while one it reached is not, and the log-only verdict stands.
 	expect exercised_log_only 3 "$WT" FAKE_GODOT_HEAD_EVENTS="log:card_played=7 passive_kind:cannot_move=0" \
 		FAKE_GODOT_EFFECTS="ESD01-002=2" -- --pair "$PAIR" --no-cache
+	# An intent-to-add entry cannot be snapshotted: the run stops before any
+	# game and names it instead of diffing HEAD vs HEAD.
+	printf 'x\n' > "$WT/ita_verdict_test.txt"
+	git -C "$WT" add -N ita_verdict_test.txt
+	expect intent_to_add 1 "$WT" -- --pair "$PAIR"
+	git -C "$WT" reset -q ita_verdict_test.txt
+	rm -f "$WT/ita_verdict_test.txt"
+	grep -q '^FAIL: intent-to-add entries cannot be snapshotted: ita_verdict_test.txt' "$OUT" \
+		|| fail "intent_to_add: cause not named"$'\n'"$(cat "$OUT")"
+	grep -q 'failed before any game' "$OUT" || fail "intent_to_add: ran games"$'\n'"$(cat "$OUT")"
 else
 	fail "could not make a scratch worktree; unexercised cases skipped"
 fi

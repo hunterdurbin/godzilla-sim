@@ -306,9 +306,23 @@ main() {
 	trap cleanup EXIT
 
 	# Snapshot the working tree: a commit object of HEAD + tracked changes
-	# (`git stash create` does not touch the stash stack; empty = no changes),
-	# then the untracked, non-ignored files copied on top.
-	SNAP="$(git -C "$REPO" stash create 2>/dev/null)"
+	# (`git stash create` does not touch the stash stack; empty output with
+	# exit 0 = no changes), then the untracked, non-ignored files copied on top.
+	# An intent-to-add (`git add -N`) entry cannot be snapshotted: `stash
+	# create` fails on it (or, on a git that tolerates it, leaves its content
+	# out, and the untracked copy below skips it as indexed), so refuse it
+	# up front. A failed `stash create` must stop the run too: falling back to
+	# HEAD would drop every tracked change and diff the base against itself.
+	local intent_to_add snap_err snap_failure
+	intent_to_add="$(git -C "$REPO" diff --name-only --diff-filter=A | tr '\n' ' ')"
+	[ -z "$intent_to_add" ] || fail_run "intent-to-add entries cannot be snapshotted: ${intent_to_add}- \`git reset <file>\` them or \`git add\` them fully"
+	snap_err="$(mktemp "${TMPDIR:-/tmp}/simsnap.XXXXXX")" || fail_run "cannot create a temp file for the snapshot"
+	if ! SNAP="$(git -C "$REPO" stash create 2>"$snap_err")"; then
+		snap_failure="$(tr '\n' ' ' < "$snap_err")"
+		rm -f "$snap_err"
+		fail_run "git stash create failed, cannot snapshot the working tree: $snap_failure"
+	fi
+	rm -f "$snap_err"
 	[ -n "$SNAP" ] || SNAP="$(git -C "$REPO" rev-parse HEAD)"
 	git -C "$REPO" worktree add --detach "$HEAD_WT" "$SNAP" >/dev/null 2>&1 \
 		|| fail_run "cannot create the working-tree snapshot"
