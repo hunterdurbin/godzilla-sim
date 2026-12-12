@@ -85,9 +85,17 @@ def red_run(head, leg_conclusions=None, sim_steps=None, **over):
     return run, {"total_count": len(jobs), "jobs": jobs}
 
 
+# A pre-commit hook's GIT_DIR / GIT_INDEX_FILE would point every git call at the
+# real repo (init, config and the c1..c4 commits would land there): no GIT_*
+# at all, and no global or system config.
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+ENV["GIT_CONFIG_GLOBAL"] = os.devnull
+ENV["GIT_CONFIG_NOSYSTEM"] = "1"
+
+
 def git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
-                          text=True).stdout.strip()
+                          text=True, env=ENV).stdout.strip()
 
 
 def make_repo(root):
@@ -113,7 +121,7 @@ def gate(root, tested_run, pair, main, tag):
         json.dump(jobs, f)
     return subprocess.run([sys.executable, GATE, str(tested_run), "run.json", "jobs.json", main, tag,
                            "main"],
-                          cwd=root, capture_output=True, text=True)
+                          cwd=root, capture_output=True, text=True, env=ENV)
 
 
 def expect(name, res, ok, needle):

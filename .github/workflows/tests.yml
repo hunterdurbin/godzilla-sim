@@ -56,3 +56,35 @@ jobs:
 
       - name: Ability declarations validate (headless part)
         run: python3 scripts/tools/check_ability_declarations.py godot
+
+  # Every shipped lesson played on the real board, headless, with the mouse
+  # (tests/ui/run_lesson_playthroughs.sh; pad + mobile run nightly in
+  # nightly-sim.yml). Its own job: runs beside Unit Tests, not after it.
+  # hunterdurbin/godzilla-sim-issue-tracker#199
+  lesson-playthroughs:
+    name: Lesson Playthroughs
+    runs-on: ubuntu-latest
+    # 16 lessons x LESSON_TIMEOUT 60 s = 16 min worst case < 20.
+    timeout-minutes: 20
+    container:
+      image: barichello/godot-ci:4.6
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same first-import noise as Unit Tests.
+      - name: Import project
+        run: godot --headless --path . --import || true
+
+      - name: Play every shipped lesson (mouse)
+        env:
+          LESSON_LOG_DIR: lesson-logs
+          LESSON_TIMEOUT: "60"
+        run: ./tests/ui/run_lesson_playthroughs.sh godot --mode mouse
+
+      - name: Upload lesson logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lesson-playthrough-logs
+          path: lesson-logs
+          if-no-files-found: ignore
