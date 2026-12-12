@@ -356,7 +356,8 @@ entry too, or its card reads 0.
 **KAIJU replay parity**: run with a KAIJU side and compare `kaiju_diverged`
 — the planner's cached plan stopped matching the live game (the runner's
 `[SimKaiju] diverged=<n>` line, counted without `KAIJU_DEBUG`). It must not
-rise above the base.
+rise above the base. A base older than the count shows `?`: rerun with
+`KAIJU_DEBUG=1` and the report counts its `plan DIVERGED` lines instead.
 
 Ad hoc runs take the same args after `--` (they override the scene exports):
 `<godot> --headless --path . res://tests/sim/BotSimulationRunner.tscn -- --games=20 --seed=7 --p2=KAIJU --deck2=@tests/sim/decks/king_ghidorah.deck`

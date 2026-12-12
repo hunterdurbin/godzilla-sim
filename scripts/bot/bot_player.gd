@@ -257,7 +257,8 @@ func is_bot_turn() -> bool:
 
 ## KAIJU plan divergences this bot's planner has counted (0 without one).
 func kaiju_diverged_count() -> int:
-	return (_planner as KaijuPlanner).diverged_count if _planner != null else 0
+	var planner := _planner as KaijuPlanner
+	return planner.diverged_count if planner != null else 0
 
 
 # --- Main action decision ---
