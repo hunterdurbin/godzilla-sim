@@ -54,9 +54,10 @@ legality is the author's job. Controls beyond placing cards:
 4. **Save lesson…** with the preset's turn, phase, sub-phase and first
    player.
 
-Lesson 05's board built this way, end to end through the dialogs:
-`.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`; it writes
-the shipped preset board `assets/tutorial/boards/lesson_05_battle_card.json` (with neutral
+Every lesson board is built this way, end to end through the dialogs, by
+`.claude/skills/verify/lesson_board_builder.gd` from a board spec (e.g.
+`.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`, which writes
+the shipped preset board `assets/tutorial/boards/lesson_05_battle_card.json`, with neutral
 player and deck names). A loaded `lesson` snapshot (editor Load, Extras →
 Load Game) plays as a normal SOLO board (`GameSerializer.load_mode`): only
 LessonScene runs a LESSON match (its LessonRunner resumes and scripts it),

@@ -25,7 +25,9 @@ board, write a scenario (next section).
 a real solo game and calls the scenario's `run(v)`. A scenario is a
 `extends RefCounted` script compiled at runtime, so a throwaway in the
 scratchpad works; copy `scenarios/effect_strategy_and_reveal.gd` to start,
-and commit one under `scenarios/` when it is worth re-running.
+and commit one under `scenarios/` when it is worth re-running. The
+`scenarios/build_lesson_NN_snapshot.gd` ones are tutorial board specs for
+`lesson_board_builder.gd` (docs/tutorial/README.md § Building a lesson file).
 Done = `SCENARIO PASS`; read the `[Scenario]` lines and look at the shots.
 `SCENARIO_MOBILE=1` runs it on the mobile layout (set in memory only).
 `scenario.sh` and `smoke.sh` kill Godot themselves on DONE or timeout: run
