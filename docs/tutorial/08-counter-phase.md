@@ -46,50 +46,39 @@ Turn **21** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
 ## Steps
 
 1. **explain** · `P2.Zone7` + `P2.MonsterInfo` · bottom
-   "Your opponent's monster is rank IV and their monster deck is empty. If
-   you counter it now, they have no next rank, and **you win**."
+   STR_TUTORIAL_L08_STEP_01
    (5.15.1.2.1, 5.15.1.2.2, 1.2.1.2; Q288)
 2. **explain** · `P2.RageDisplay` · bottom
-   "Their threat level: 38000, plus 1 rage = 5000 more. **43000**."
+   STR_TUTORIAL_L08_STEP_02
    (3.4.5; Q79)
 3. **explain** · `P1.CPDisplay` · top
-   "Your counter power is the total of **all your battle cards**: 13000 +
-   5000 + 3000 + 10000 = **31000**. Your monster's own threat level doesn't
-   count." (7.4.2, 7.4.2.1; Q93)
+   STR_TUTORIAL_L08_STEP_03 (7.4.2, 7.4.2.1; Q93)
 4. **explain** · card **ESD02-012 Mechagodzilla(1993)** @ `P1.Zone8`,
    enlarged · callouts: *counter power* (5000), *text* (both bonuses) · top
-   "Why is your zone 8 Mechagodzilla worth 10000? Its text: +5000 while the
-   opponent's monster is rank IV or higher, and +3000 more when it is in the
-   same column as their monster." (2.9.1, 10.8.1.5)
+   STR_TUTORIAL_L08_STEP_04 (2.9.1, 10.8.1.5)
 5. **explain** · `P1.Zone2` + `P2.Zone7` · centre
-   "Your zone 2 is in the same column as their zones 4 and 7. Their monster
-   is in zone 7. A Mechagodzilla in your zone 2 gets both bonuses:
-   **13000**." (4.4.5.4; Q153)
+   STR_TUTORIAL_L08_STEP_05 (4.4.5.4; Q153)
 6. **action** · `ActionPanel/Row1/PlayBattle` · top
-   "Play your second Mechagodzilla into **zone 2**. (Rank 7: their monster is
-   in zone 7, so it's allowed.)"
+   STR_TUTORIAL_L08_STEP_06
    - Allowed action: `PLAY_BATTLE` **ESD02-012** from hand → **P1 Zone 2**.
    - Fixed prompt answers: zone = Zone 2.
    (8.2.1; Q70)
 7. **explain** · `P1.CPDisplay` · top
-   "31000 + 13000 = **44000**, against 43000. In any other zone it would add
-   only 10000: 41000, not enough." (7.4.2, 7.4.3)
+   STR_TUTORIAL_L08_STEP_07 (7.4.2, 7.4.3)
 8. **action** · `ActionPanel/Row2/EndMain` · top
-   "Press **End Main**."
+   STR_TUTORIAL_L08_STEP_08
    - Allowed action: `PASS`.
 9. **explain** · `P2.Zone4` · bottom · *narrates:* your counter check (the
    lesson file holds the engine there through this step: the wait sits on
    step 10, Open question 4)
-   "Counter! First their monster is pushed back from zone 7 to zone 4…"
+   STR_TUTORIAL_L08_STEP_09
    (7.4.3, 5.15.1.1, 4.4.5.1; Q88, Q89)
 10. **explain** · `P2.MonsterInfo` · bottom · *waits for:* your counter
     check (reaching it lets the counter run, and the game ends)
-    "…then they must take a rank V monster from their monster deck. There is
-    none. **Victory through countering!**" (5.15.1.2, 5.15.1.2.1,
+    STR_TUTORIAL_L08_STEP_10 (5.15.1.2, 5.15.1.2.1,
     5.15.1.2.2; Q288)
 11. **explain** · spotlight none · centre · *waits for:* game over
-    "Count every bonus, count their rage, and the counter phase wins games.
-    Lesson complete."
+    STR_TUTORIAL_L08_STEP_11
 
 ## Scripted opponent moves
 

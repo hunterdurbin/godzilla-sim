@@ -48,40 +48,29 @@ Turn **5** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
 ## Steps
 
 1. **explain** · `P1.Zone3` (your monster) · top
-   "Strategy cards use **your own** monster's zone as the limit. Your monster
-   is in zone 3: you may activate strategy cards of **rank 3 or lower**."
+   STR_TUTORIAL_L06_STEP_01
    (8.3.1; Q76)
 2. **explain** · card **ESD02-015 Burning Godzilla's Rampage** @
    `Player1Hand`, enlarged · callouts: *rank* (7) · top
-   "Burning Godzilla's Rampage is rank 7 and The Legend of Infant Island is
-   rank 5: not yet." (8.3.1)
+   STR_TUTORIAL_L06_STEP_02 (8.3.1)
 3. **explain** · card **ESD01-016 Heat Ray** @ `Player1Hand`, enlarged ·
    callouts: *rank* (1), *text* · top
-   "Heat Ray is rank 1. Its text: destroy all of your opponent's battle cards
-   in the same column as your monster card." (2.9.1)
+   STR_TUTORIAL_L06_STEP_03 (2.9.1)
 4. **explain** · `P1.Zone3` + `P2.Zone8` · top (see Open question 2)
-   "*Same column* means the zones lined up across the board. Your zone 3
-   faces their zones 3 and 8. Their Shinseimaru in zone 8 is in your column;
-   the one in zone 4 is not." (4.4.5.4; Q153)
+   STR_TUTORIAL_L06_STEP_04 (4.4.5.4; Q153)
 5. **action** · `ActionPanel/Row1/PlayStrategy` + `P1.Strategy1` · top
-   "Press **Strategy** and choose Heat Ray. Both strategy zones are free, so
-   you pick one: put it in your **first strategy zone**." (10.5.2.1.3)
+   STR_TUTORIAL_L06_STEP_05 (10.5.2.1.3)
    - Allowed action: `PLAY_STRATEGY` **ESD01-016** from hand into
      **Strategy1** (`strategy_index` 0). With both strategy zones free the
      board asks "Select a STRATEGY ZONE…" (hunterdurbin/godzilla-sim-issue-tracker#189);
      Strategy2 is refused. Dragging the card onto Strategy1 is the same
      action.
 6. **explain** · `P2.Zone8` → `P2.DiscardInfo` · bottom
-   "Heat Ray's text happened as soon as it was placed: the zone 8 Shinseimaru
-   is **destroyed**, sent to the discard pile. Zone 8 guards against
-   invasion, so this matters later." (10.1.1.1.2, 5.12.1; Q61, Q111)
+   STR_TUTORIAL_L06_STEP_06 (10.1.1.1.2, 5.12.1; Q61, Q111)
 7. **explain** · `P1.Strategy1` · top
-   "Heat Ray stays in your strategy zone until the start of your next turn,
-   then goes to the discard pile. You have only two strategy zones: with both
-   full you can't activate another." (7.2.3, 4.5.2, 8.3.2; Q103)
+   STR_TUTORIAL_L06_STEP_07 (7.2.3, 4.5.2, 8.3.2; Q103)
 8. **explain** · spotlight none · centre
-    "Strategy cards: check your own zone, then let the text work. Lesson
-    complete."
+    STR_TUTORIAL_L06_STEP_08
 
 ## Scripted opponent moves
 

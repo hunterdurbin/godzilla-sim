@@ -70,6 +70,7 @@ CHECKS=(
 	'^scripts/.*\.gd$|check_ability_declarations.py'
 	'^scripts/(core|effects)/.*\.gd$|check_docstring_signals.py'
 	'^(scripts|scenes|tests|githooks)/|check_tracker_refs.py'
+	'^(docs/tutorial/.*\.md|assets/tutorial/lessons/.*\.json|translations/strings\.csv)$|check_tutorial_step_keys.py'
 	'^(scripts|scenes)/.*\.gd$|rank_up_rule_allowlist\.txt$|check_rank_up_rule_owner.py'
 	'^(scripts|scenes)/.*\.gd$|check_log_message_tokens.py'
 	'^scripts/replay/game_log\.gd$|check_log_kinds.py'

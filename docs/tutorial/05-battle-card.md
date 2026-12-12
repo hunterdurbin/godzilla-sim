@@ -51,48 +51,40 @@ Turn **7** · turn player **P1** · phase **MAIN**, sub-phase 0 (sub-phase 0 run
 ## Steps
 
 1. **explain** · `P2.Zone6` (their Godzilla(2023)) · bottom
-   "Your opponent's monster is in **zone 6**. That number is your limit: you
-   may play battle cards of **rank 6 or lower**." (8.2.1; Q70)
+   STR_TUTORIAL_L05_STEP_01 (8.2.1; Q70)
 2. **explain** · card **ESD02-012 Mechagodzilla(1993)** @ `Player1Hand`,
    enlarged · callouts: *rank* (7) · top
-   "Mechagodzilla is rank 7 and Destoroyah Perfect Form is rank 8: too high
-   for now. They become playable when the opponent comes closer." (8.2.1)
+   STR_TUTORIAL_L05_STEP_02 (8.2.1)
 3. **explain** · card **ESD02-009 Super-X** @ `Player1Hand`, enlarged ·
    callouts: *rank* (4), *counter power* (3000) · top
-   "Super-X is rank 4, so you can play it. It adds 3000 counter power."
+   STR_TUTORIAL_L05_STEP_03
    (8.2.1, 2.7.1)
 4. **explain** · `P1.Zone1` + `P1.CPDisplay` · top
-   "You already have a Super-X in zone 1: 3000. The opponent's threat level
-   is 6000. A second Super-X makes **6000**, and equal is enough to counter."
+   STR_TUTORIAL_L05_STEP_04
    (7.4.2, 7.4.3; Q88)
 5. **action** · `ActionPanel/Row1/PlayBattle` · top
-   "Play Super-X into **zone 2**, behind your monster. (Your monster destroys
-   your own battle cards in the zones it moves into, so zones behind it are
-   safe.)"
+   STR_TUTORIAL_L05_STEP_05
    - Allowed action: `PLAY_BATTLE` **ESD02-009** from hand → **P1 Zone 2**
      (Play Battle → card → zone, or drag the card onto `P1.Zone2`).
    - Fixed prompt answers: zone = Zone 2.
    (10.5.2.1.2, 11.3.3; Q42, Q75)
 6. **explain** · `P1.CPDisplay` · top
-   "Your counter power is now 6000." (7.4.2)
+   STR_TUTORIAL_L05_STEP_06 (7.4.2)
 7. **action** · `ActionPanel/Row2/EndMain` · top
-   "Press **End Main**. The counter phase comes next."
+   STR_TUTORIAL_L05_STEP_07
    - Allowed action: `PASS`.
 8. **explain** · `P1.CPDisplay` + `P2.RageDisplay` · centre · *narrates:*
    your counter check (the lesson file holds the engine there through this
    step: the wait sits on step 9, Open question 3)
-   "**Counter!** 6000 counter power against 6000 threat. A counter is not
-   optional: whenever you have enough, it happens." (7.4.3; Q88, Q92)
+   STR_TUTORIAL_L05_STEP_08 (7.4.3; Q88, Q92)
 9. **explain** · `P2.Zone5` · bottom · *waits for:* your counter check
    (reaching it lets the counter run)
-   "A monster countered in zone 6, 7 or 8 is pushed back to the zone behind.
-   Zone 6 → zone 5." (5.15.1.1, 4.4.5.1; Q89)
+   STR_TUTORIAL_L05_STEP_09 (5.15.1.1, 4.4.5.1; Q89)
 10. **explain** · `P2.Zone5` (now Godzilla(2023) rank II) + `P2.MonsterInfo` · bottom
-    "Then their next rank comes out of their monster deck and goes on top.
-    Rank II, threat 8000. They have two ranks left." (5.15.1.2, 4.7.2; Q55, Q90)
+    STR_TUTORIAL_L05_STEP_10 (5.15.1.2, 4.7.2; Q55, Q90)
 11. **explain** · spotlight none · centre · *waits for:* your end-phase
     advance (holds the board still through steps 9–10)
-    "Battle cards win the counter phase. Lesson complete."
+    STR_TUTORIAL_L05_STEP_11
 
 ## Scripted opponent moves
 

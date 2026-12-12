@@ -47,57 +47,39 @@ Turn **1** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
 ## Steps
 
 1. **explain** · spotlight none · centre
-   "Welcome! This is a game between two monsters. Each of you has a monster
-   that marches across a row of zones toward the other side. This tour shows
-   you the board." (1.1.1)
+   STR_TUTORIAL_L01_STEP_01 (1.1.1)
 2. **explain** · `P1.Zone1` (your Godzilla(1984)) · top
-   "This is your monster card, the *invading monster*. It is always in one of
-   your zones; the game starts with your rank I monster in zone 1."
+   STR_TUTORIAL_L01_STEP_02
    (3.3.1, 3.3.3, 6.3.1.6, 6.3.1.6.1)
 3. **explain** · `P1.Zone1`…`P1.Zone8` (whole zone row) · top
-   "You have 8 zones, numbered 1 to 8. Your monster moves forward through
-   them, from zone 1 toward zone 8. Your *battle cards* are also placed in
-   these zones." (4.4.1–4.4.3, 5.13.1)
+   STR_TUTORIAL_L01_STEP_03 (4.4.1–4.4.3, 5.13.1)
 4. **explain** · `P1.Zone8` · top
-   "Zone 8 touches your opponent's zone 8. From your zone 8 your monster can
-   invade straight into your opponent's side." (4.4.5.2; Q128)
+   STR_TUTORIAL_L01_STEP_04 (4.4.5.2; Q128)
 5. **explain** · `P2.Zone1`…`P2.Zone8` · bottom
-   "Your opponent has the same 8 zones, mirrored. Their monster marches toward
-   you the same way." (4.1.1, 4.4.2)
+   STR_TUTORIAL_L01_STEP_05 (4.1.1, 4.4.2)
 6. **explain** · `P1.MonsterInfo` · top
-   "This is your *monster deck*: the rank II, III and IV versions of your
-   monster, kept face down. When your monster is *countered*, the next rank
-   comes from here." (4.6.1, 4.6.2, 6.1.1.1, 5.15.1.2)
+   STR_TUTORIAL_L01_STEP_06 (4.6.1, 4.6.2, 6.1.1.1, 5.15.1.2)
 7. **explain** · `P1.Strategy1` + `P1.Strategy2` · top
-   "These are your two strategy zones. A strategy card you activate goes here
-   and does its effect." (4.5.1, 4.5.2, 10.1.1.1.2)
+   STR_TUTORIAL_L01_STEP_07 (4.5.1, 4.5.2, 10.1.1.1.2)
 8. **explain** · `P1.RageDisplay` · top
-   "This is your monster's *rage*. Each point of rage gives your monster +5000
-   threat level, which makes it harder to counter. Rage goes back to 0 at the
-   start of each of your turns." (3.4.1, 3.4.5, 7.2.4)
+   STR_TUTORIAL_L01_STEP_08 (3.4.1, 3.4.5, 7.2.4)
 9. **explain** · `P1.DeckInfo` · top
-   "Your deck: 50 cards, face down, in a fixed order. You draw from the top."
+   STR_TUTORIAL_L01_STEP_09
    (4.8.1, 4.8.2, 5.4.1, 6.1.1.2)
 10. **explain** · `P1.DiscardInfo` · top
-    "Your discard pile. Used and destroyed cards go here, face up; anyone may
-    look at it." (4.10.1, 4.10.2)
+    STR_TUTORIAL_L01_STEP_10 (4.10.1, 4.10.2)
 11. **explain** · `Player1Hand` · top
-    "Your hand. Only you can see it. There is no hand size limit." (4.9.1,
+    STR_TUTORIAL_L01_STEP_11 (4.9.1,
     4.9.2; Q30)
 12. **explain** · `TurnTracker` · centre
-    "Each turn has four phases: start, main, counter and end. The next lesson
-    walks through them." (7.1.2)
+    STR_TUTORIAL_L01_STEP_12 (7.1.2)
 13. **explain** · `P2.Zone8` · bottom
-    "**How you win (1):** invade past your zone 8 into your opponent's side
-    while their zone 8 has no battle card. That is *victory through
-    invasion*." (1.2.1.1, 5.13.1.1.2, 5.13.1.1.2.1; Q61)
+    STR_TUTORIAL_L01_STEP_13 (1.2.1.1, 5.13.1.1.2, 5.13.1.1.2.1; Q61)
 14. **explain** · `P2.MonsterInfo` · bottom
-    "**How you win (2):** counter your opponent's monster when their monster
-    deck has no next rank to play. That is *victory through countering*. The
-    same is true for you: protect your monster deck." (1.2.1.2, 5.15.1.2.1,
+    STR_TUTORIAL_L01_STEP_14 (1.2.1.2, 5.15.1.2.1,
     5.15.1.2.2; Q288)
 15. **explain** · spotlight none · centre
-    "That's the board. Next: the three kinds of cards." (Recap; lesson
+    STR_TUTORIAL_L01_STEP_15 (Recap; lesson
     complete.)
 
 ## Scripted opponent moves
