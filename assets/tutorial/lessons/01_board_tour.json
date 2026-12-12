@@ -1,0 +1,22 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_01_board_tour.json",
+	"script": [],
+	"steps": [
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_01", "dialog": "centre"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_02", "spotlight": ["P1.Zone1"], "dialog": "top"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_03", "spotlight": ["P1.Zone1…P1.Zone8"], "dialog": "top"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_04", "spotlight": ["P1.Zone8"], "dialog": "top"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_05", "spotlight": ["P2.Zone1…P2.Zone8"], "dialog": "bottom"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_06", "spotlight": ["P1.MonsterInfo"], "dialog": "top"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_07", "spotlight": ["P1.Strategy1", "P1.Strategy2"], "dialog": "top"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_08", "spotlight": ["P1.RageDisplay"], "dialog": "top"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_09", "spotlight": ["P1.DeckInfo"], "dialog": "top"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_10", "spotlight": ["P1.DiscardInfo"], "dialog": "top"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_11", "spotlight": ["Player1Hand"], "dialog": "top"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_12", "spotlight": ["TurnTracker"], "dialog": "centre"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_13", "spotlight": ["P2.Zone8"], "dialog": "bottom"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_14", "spotlight": ["P2.MonsterInfo"], "dialog": "bottom"},
+		{"kind": "explain", "text": "STR_TUTORIAL_L01_STEP_15", "dialog": "centre"}
+	]
+}

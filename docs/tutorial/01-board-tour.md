@@ -143,3 +143,24 @@ None.
 5. **Where rage is shown.** Rage and threat share `RageDisplay` (`RageRow` and
    `ThreatRow`); there are no physical rage cards (3.4.2). Fine to spotlight
    `RageDisplay` as a whole?
+
+## Built as (hunterdurbin/godzilla-sim-issue-tracker#161)
+
+Lesson file `assets/tutorial/lessons/01_board_tour.json`, board
+`assets/tutorial/boards/lesson_01_board_tour.json` (built by
+`.claude/skills/verify/scenarios/build_lesson_01_snapshot.gd`; Lesson 02
+reuses it), test `tests/unit/tutorial/test_lesson_01_board_tour.gd`.
+Resolutions of the questions above:
+
+1. **No action step:** settled (README decision 3); the lesson ends on
+   Next at step 15, which is the goal. No runner change was needed.
+2. **4.4.5.2 vs Q128:** step 4 keeps avoiding "adjacent", as drafted.
+3. **Group spotlights:** the runner takes them: `P1.Zone1…P1.Zone8` (the
+   numbered run) and `P1.Strategy1` + `P1.Strategy2` (two names) in
+   `spotlight`. `LessonPlaythroughTest` resolves names with `controls_of`
+   so a group counts as shown.
+4. **Strategy3:** not named in any step; it stays hidden on this board.
+5. **Rage:** `P1.RageDisplay` as a whole is spotlit (step 8).
+
+Step text carries no rule citations, as in Lesson 05; the citations stay in
+this script.
