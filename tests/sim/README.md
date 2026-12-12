@@ -93,7 +93,10 @@ moved still gives 1 (a base whose `[SimEffects]` / `[SimPassives]` reads
 run all three after changing the diff tooling.
 Head runs from a snapshot taken at start (HEAD + tracked changes via
 `git stash create`, which leaves the stash stack alone, + untracked
-non-ignored files), and so does every helper the diff runs or sources
+non-ignored files; an intent-to-add `git add -N` entry, which it cannot
+snapshot, or a failed `stash create` ends the run before any game with
+`STATUS: 1` — `git reset` such a file or `git add` it fully), and so does
+every helper the diff runs or sources
 (`base_cache.py`, `first_divergence.py`, `decklists.py`, …), so editing
 the tree during a run does not affect it. That includes `run_sim_diff.sh`
 itself: bash reads a script lazily, so its body is one `main` function
