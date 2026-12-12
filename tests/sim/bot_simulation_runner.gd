@@ -46,6 +46,11 @@ var _recorder: ReplayRecorder = null
 ## summed over every game. Printed as the [SimEffects] line.
 var _effect_counts: Dictionary[String, int] = {}
 var _effect_counts_available: bool = false
+## KAIJU plan divergences summed over every game, from each bot's
+## kaiju_diverged_count(). Printed as the [SimKaiju] line ("unavailable" on a
+## base tree older than that method; run_sim_diff shows it as "?").
+var _kaiju_diverged: int = 0
+var _kaiju_counts_available: bool = false
 ## base card id -> number of times one of its passive effects was applied
 ## and changed an outcome (GameEvents.passive_applied), summed over every
 ## game. Printed as the [SimPassives] line ("unavailable" on a tree older
@@ -356,6 +361,9 @@ func _record_result(winner_id: int, reason: String) -> void:
 	for i in range(2):
 		_current_bots[i].combo_stats["final_rank"] = gs.players[i].current_monster.get("rank", 0)
 		_current_bots[i].combo_stats["final_zone"] = gs.players[i].monster_zone
+		if _current_bots[i].has_method("kaiju_diverged_count"):
+			_kaiju_counts_available = true
+			_kaiju_diverged += _current_bots[i].call("kaiju_diverged_count")
 	if _recorder:
 		var replay := _recorder.finish(winner_id, reason, _games_completed % 2)
 		DirAccess.make_dir_recursive_absolute(replay_dir)
@@ -507,7 +515,7 @@ func _take_card_census() -> Dictionary[String, int]:
 
 
 func _print_summary() -> void:
-	# [SimEvents], [SimPassives], then [SimEffects]: run_sim_diff.sh waits for
+	# [SimEvents], [SimPassives], [SimKaiju], then [SimEffects]: run_sim_diff.sh waits for
 	# [SimEffects], so all are printed by then. It reads the event counts per
 	# side and the ability + passive counts for the cards the diff touches.
 	var event_parts: PackedStringArray = []
@@ -527,6 +535,7 @@ func _print_summary() -> void:
 	ids.sort()
 	for id in ids:
 		parts.append("%s=%d" % [id, _effect_counts[id]])
+	print("[SimKaiju] %s" % ("diverged=%d" % _kaiju_diverged if _kaiju_counts_available else "unavailable"))
 	print("[SimEffects] %s" % (" ".join(parts) if _effect_counts_available else "unavailable"))
 	var p1_wins: int = 0
 	var p2_wins: int = 0

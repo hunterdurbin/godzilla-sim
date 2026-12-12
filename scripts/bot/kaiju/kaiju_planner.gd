@@ -28,6 +28,12 @@ var _plan_turn: int = -1
 # game-phase latch (invasion_zones_crossed is per-turn, not usable here).
 var _max_zone_seen: int = 1
 
+## Times the cached plan stopped matching the live game (hash or card
+## mismatch on the plan's turn) and was replanned: the replay-parity metric
+## the sim runner prints as [SimKaiju]. Counted in every game; per-turn lines
+## only under KAIJU_DEBUG. Counting draws from no RNG.
+var diverged_count: int = 0
+
 ## Temporary diagnostics (set KAIJU_DEBUG=1 in the environment).
 var _debug: bool = OS.get_environment("KAIJU_DEBUG") == "1"
 
@@ -52,8 +58,10 @@ func decide_action(_valid_actions: Array) -> Array:
 		if _debug:
 			print("[Kaiju] t%d CACHED -> %s %s" % [gs.turn_number, CardEnums.ActionType.keys()[step["action"]], step["params"]])
 		return [step["action"], step["params"]]
-	if _debug and _plan_turn == gs.turn_number and not _plan.is_empty():
-		print("[Kaiju] t%d plan DIVERGED (hash/card mismatch), replanning" % gs.turn_number)
+	if _plan_turn == gs.turn_number and not _plan.is_empty():
+		diverged_count += 1
+		if _debug:
+			print("[Kaiju] t%d plan DIVERGED (hash/card mismatch), replanning" % gs.turn_number)
 	_plan.clear()
 
 	# Root-state counter ceiling for this deliberation. Computed BEFORE the

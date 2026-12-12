@@ -153,7 +153,9 @@ score alone never picks it, unless the line already won.
 
 Set `KAIJU_DEBUG=1` in the environment to print each deliberation: the root
 candidate list with opponent-CP/threat numbers, per-candidate depth-1 scores,
-the chosen plan, and cache hits/divergences.
+the chosen plan, and cache hits/divergences. Divergences are counted
+without it too (`KaijuPlanner.diverged_count`, printed by the sim runner as
+`[SimKaiju] diverged=<n>`).
 
 ## Known v1 limitations
 
