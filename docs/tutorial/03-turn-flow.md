@@ -82,7 +82,7 @@ solo match runs the start phase this lesson narrates). Built by
    (7.5.4; Q99)
    *(Lesson file: read with the engine held before the refill, in your end
    phase; Open question 1.)*
-10. **explain** · `TurnTracker` · centre · *waits for:* turn 4 start phase begins
+10. **explain** · `TurnTracker` · centre · *waits for:* your end-phase refill (`end_refill`)
     STR_TUTORIAL_L03_STEP_10
     *(Lesson file: waits on your `end_refill`, so step 9 reads your end
     phase; reaching the goal lets turn 4 begin; Open questions 1–2.)*
