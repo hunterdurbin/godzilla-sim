@@ -128,8 +128,9 @@ files are the worked example.
 6. **Board run.** `tests/ui/LessonPlaythroughTest.tscn` with
    `LESSON_PATH` / `LESSON_NUMBER`, headful with `VERIFY_SHOT_DIR`, once
    with the mouse and once with `LESSON_TEST_INPUT=pad` (and
-   `LESSON_TEST_MOBILE=1`); `--headless --verbose` is the leak check. It
-   drives PLAY_BATTLE and PASS; add the lesson's other game actions to its
+   `LESSON_TEST_MOBILE=1`; `LESSON_TEST_INPUT=drag` drags card plays);
+   `--headless --verbose` is the leak check. It drives PLAY_BATTLE,
+   PLAY_STRATEGY and PASS; add the lesson's other game actions to its
    `_play_action`.
 7. **Register** the lesson with the lesson menu
    (hunterdurbin/godzilla-sim-issue-tracker#159).

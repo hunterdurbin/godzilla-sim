@@ -15,14 +15,15 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##
 ##   godot --path . res://tests/ui/LessonPlaythroughTest.tscn
 ## Env: LESSON_PATH (default Lesson 05), LESSON_NUMBER (default 5),
-## LESSON_TEST_INPUT=pad (controller), LESSON_TEST_MOBILE=1 (mobile layout),
+## LESSON_TEST_INPUT=pad (controller) or =drag (the mouse, a card play
+## dragged from the hand onto its zone), LESSON_TEST_MOBILE=1 (mobile layout),
 ## VERIFY_SHOT_DIR=<dir> (headful screenshots, one per step). Prints
 ## "LESSON PLAYTHROUGH TEST: PASS". Headless with --verbose it is also a
 ## leak check (no "Leaked instance" line).
 ##
-## Supported game actions: PLAY_BATTLE and PASS (End Main). A lesson that
-## needs another (a strategy play, Gain Rage, Invade, a monster play, an
-## answer to an engine choice) adds it to `_play_action`.
+## Supported game actions: PLAY_BATTLE, PLAY_STRATEGY and PASS (End Main).
+## A lesson that needs another (Gain Rage, Invade, a monster play, an answer
+## to an engine choice) adds it to `_play_action`.
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
@@ -30,6 +31,8 @@ const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
 ## § Lesson order); the lesson menu's registry owns it in the game.
 const LESSON_COUNT := 16
 var _lesson_path: String = OS.get_environment("LESSON_PATH")
+## LESSON_TEST_INPUT=drag: card plays are dragged, not clicked.
+var _drag: bool = OS.get_environment("LESSON_TEST_INPUT") == "drag"
 ## Refusals `_play_action` provokes on purpose (they pulse) before the
 ## allowed gesture.
 var _provoked_pulses: int = 0
@@ -172,7 +175,9 @@ func _play_action(n: int, step: LessonStep) -> void:
 		CardEnums.ActionType.PLAY_BATTLE:
 			var card := board.board_targets.control_of("card %s @ Player1Hand" % step.action["card"])
 			var zone_name := "P1.Zone%d" % (int(step.action["params"]["zone_index"]) + 1)
-			if _pad:
+			if _drag:
+				await _drag_drop(await _drag_press(card), board.board_targets.control_of(zone_name))
+			elif _pad:
 				# A on the hand card begins its play; the zone prompt follows.
 				await _pad_to(card)
 				await _press_physical(JOY_BUTTON_A)
@@ -195,9 +200,65 @@ func _play_action(n: int, step: LessonStep) -> void:
 					_provoked_pulses += 1
 					await _settle_pulse()
 				await _click(board.board_targets.rect_of(zone_name).get_center())
+		CardEnums.ActionType.PLAY_STRATEGY:
+			await _play_strategy(n, step)
 		_:
 			_check(false, "step %d: %s is not driven yet (add it to _play_action)" % [
 				n, CardEnums.ActionType.keys()[step.main_action_type()]])
+
+
+## The step's strategy card into its strategy zone (rule 10.5.2.1.3: with
+## two free the player picks one, hunterdurbin/godzilla-sim-issue-tracker#189;
+## with one free the card goes there with no slot step).
+func _play_strategy(n: int, step: LessonStep) -> void:
+	var board := _scene.board
+	var card := board.board_targets.control_of("card %s @ Player1Hand" % step.action["card"])
+	var params: Dictionary = step.action.get("params", {})
+	var slot_name := "P1.Strategy%d" % (int(params.get("strategy_index", 0)) + 1)
+	if _drag:
+		await _drag_drop(await _drag_press(card), board.board_targets.control_of(slot_name))
+		return
+	if _pad:
+		# A on the hand card begins its play; the slot pick follows.
+		await _pad_to(card)
+		await _press_physical(JOY_BUTTON_A)
+		await _tick(5)
+		if _step() > n:
+			return # one free strategy zone: no slot step
+		await _shot("%02d_action_slot_offer" % n)
+		await _pad_to(board.board_targets.control_of(slot_name))
+		await _press_physical(JOY_BUTTON_A)
+		return
+	await _press_named(_button_of(CardEnums.ActionType.PLAY_STRATEGY))
+	await _click(_card_grip_point(card))
+	await _tick(5)
+	if _step() > n:
+		return
+	await _shot("%02d_action_slot_offer" % n)
+	# A free strategy zone the step does not name is refused while staging.
+	var wrong := _free_strategy_slot_outside_dialog(slot_name)
+	if not wrong.is_empty():
+		var pulses := _scene.layer.pulse_count
+		await _click(board.board_targets.rect_of(wrong).get_center())
+		_check(_scene.layer.pulse_count == pulses + 1, "step %d: %s did not pulse" % [n, wrong])
+		_check(_step() == n, "step %d: %s passed the step" % [n, wrong])
+		_provoked_pulses += 1
+		await _settle_pulse()
+	await _click(board.board_targets.rect_of(slot_name).get_center())
+
+
+## One of your free strategy zones (Strategy1, Strategy2; Strategy3 stays
+## hidden) other than `excluded` that the dialog does not cover; "" if none.
+func _free_strategy_slot_outside_dialog(excluded: String) -> String:
+	var you: PlayerState = _scene.runner.turn_manager.game_state.players[Lesson.HUMAN_SEAT]
+	var dialog_rect := _scene.layer.dialog.get_global_rect()
+	for slot in range(2):
+		var slot_name := "P1.Strategy%d" % (slot + 1)
+		if slot_name == excluded or not you.strategy_zones[slot].is_empty():
+			continue
+		if not dialog_rect.has_point(_scene.board.board_targets.rect_of(slot_name).get_center()):
+			return slot_name
+	return ""
 
 
 ## A point on an empty zone outside the dialog and the step's targets, or
