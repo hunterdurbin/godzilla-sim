@@ -98,7 +98,10 @@ twin would press them again).
 - `tests/ui/LessonPlaythroughTest.tscn`: a shipped lesson
   (`LESSON_PATH`, default Lesson 05) played step by step on the board:
   every spotlight resolves, every other action button and an off-target
-  click pulse on each action step, the step's game action played by mouse
-  or pad passes it, then Lesson complete. Same env and leak check as
-  above; one screenshot per step. Both share the input driver
+  click pulse on each action step, the step's game action played by mouse,
+  drag or pad passes it (PLAY_BATTLE, PLAY_STRATEGY with its strategy-zone
+  pick, GAIN_RAGE, PASS; a wrong zone or strategy zone is refused on the
+  mouse path), then Lesson complete. Same env and leak check as above, plus
+  `LESSON_TEST_INPUT=drag` (card plays dragged onto their zone, Gain Rage
+  onto the rage display); one screenshot per step. Both share the input driver
   `tests/ui/lesson_ui_driver.gd`.
