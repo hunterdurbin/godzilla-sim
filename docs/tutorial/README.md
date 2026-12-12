@@ -102,14 +102,23 @@ engine (hunterdurbin/godzilla-sim-issue-tracker#158): format, waits and the
 
 ### Building a lesson file (one "Lesson: <name>" ticket)
 
-Lesson 05 (hunterdurbin/godzilla-sim-issue-tracker#165) was the first; its
-files are the worked example.
+Use the two shared helpers; a lesson's own files state only what is
+specific to it. Lesson 05 (hunterdurbin/godzilla-sim-issue-tracker#165) is
+the shortest worked example of both.
 
 1. **Board.** Write `.claude/skills/verify/scenarios/build_lesson_NN_snapshot.gd`
-   (copy Lesson 05's: it drives the F4 editor and writes
-   `assets/tutorial/boards/lesson_NN_<name>.json`), run it with
-   `.claude/skills/verify/scenario.sh`, and look at its shots. Never
-   hand-edit the snapshot; a rerun differs only in its `timestamp`.
+   as a board spec (`const SPEC`: path, label, turn, turn player, phase,
+   sub-phase, first player, seed, and per player the stack bottom → top,
+   zone, monster deck, hand, discard pile, deck top → bottom, zones,
+   strategy zones, rage) and one call,
+   `await load("res://.claude/skills/verify/lesson_board_builder.gd").build(v, SPEC)`.
+   The builder (`.claude/skills/verify/lesson_board_builder.gd`, its header
+   documents the spec) drives the F4 editor in the build order below,
+   saves the lesson and writes `assets/tutorial/boards/lesson_NN_<name>.json`.
+   Run the scenario with `.claude/skills/verify/scenario.sh` and look at its
+   shots. Never hand-edit the snapshot; a rerun differs only in its
+   `timestamp` (card instance ids follow the builder's fixed mint order, so
+   keep the spec's lists in the order the board was first built).
 2. **Lesson file.** One step per script step, in order: `spotlight` names
    as the script writes them (`A + B` → both in the list), `card` for an
    enlarged card, `dialog`, `action` (+ `answers`) on action steps, and the
@@ -133,11 +142,15 @@ files are the worked example.
    from then on the CSV is the only copy of the wording, and
    `check_tutorial_step_keys.py` fails if the script quotes text again or a
    key is missing.
-5. **Headless test.** `tests/unit/tutorial/test_lesson_NN_<name>.gd`
-   (copy `test_lesson_05_battle_card.gd`): the file reads clean, every
-   action step allows exactly its game action (the exhaustive
-   `_allowed_main_actions` probe), each waiting step shows the board its
-   text describes, and the goal completes.
+5. **Headless test.** `tests/unit/tutorial/test_lesson_NN_<name>.gd` on
+   the shared lesson-test helper `tests/fixtures/lesson_play.gd`
+   (`LessonPlay`): `check_file` (the file reads clean), `explain_through` /
+   `expect_explain` and `expect_action_step` (every step allows exactly its
+   game action and answers: the exhaustive main-action and answer probes),
+   `expect_goal` (the goal completes, no divergence) and
+   `check_back_stops_at` (the Back rules). The test adds only the lesson's
+   own checks: the preset board, and the board each waiting step's text
+   describes.
 6. **Board run.** `tests/ui/LessonPlaythroughTest.tscn` with
    `LESSON_PATH` / `LESSON_NUMBER`, headful with `VERIFY_SHOT_DIR`, once
    with the mouse and once with `LESSON_TEST_INPUT=pad` (and
@@ -189,9 +202,12 @@ board is this document's job. Build order matters:
    (hunterdurbin/godzilla-sim-issue-tracker#152 row 24). **Turn…** takes
    the same fields but reloads the match instead, for trying the board out.
 
-Lesson 05's board, built this way through the editor's dialogs:
+Every lesson board is built this way through the editor's dialogs by
+`.claude/skills/verify/lesson_board_builder.gd` (e.g.
 `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`, saved as
-`assets/tutorial/boards/lesson_05_battle_card.json`. Controls and build
+`assets/tutorial/boards/lesson_05_battle_card.json`). A START preset is
+saved straight from the built board, every field set in **Save lesson…**:
+the **Turn…** reload would run the start phase first. Controls and build
 order in full: `scenes/board/overlays/README.md` § Board editor.
 
 ### Legality checks applied to every board

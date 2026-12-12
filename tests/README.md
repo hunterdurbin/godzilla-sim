@@ -31,6 +31,7 @@ tests/
 ├── run_unit_tests.sh    # headless gdUnit4 runner (also used by CI)
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
 ├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd,
+│                        # lesson_play.gd (a shipped lesson played headless),
 │                        # lessons/ (lesson files, e.g. every_step_kind.json)
 ├── harness/             # multiplayer integration harness — see harness/README.md
 ├── sim/                 # bot self-play simulation — see sim/README.md
@@ -58,10 +59,14 @@ tests/
 - Lesson tests play on the **shipped** preset boards
   (`assets/tutorial/boards/`, GameSerializer snapshots saved by the F4
   editor), never a copy: `lesson_05_battle_card.json` is Lesson 05's,
-  rebuilt by `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`.
+  rebuilt by `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`
+  (a board spec for `.claude/skills/verify/lesson_board_builder.gd`).
   `fixtures/lessons/every_step_kind.json` is a fixture lesson on it; each
   shipped lesson (`assets/tutorial/lessons/`) has its own suite in
-  `unit/tutorial/` that plays it to completion.
+  `unit/tutorial/` that plays it to completion on `fixtures/lesson_play.gd`
+  (`LessonPlay`: the file check, the exhaustive per-step action and answer
+  probes, the goal and the Back rules; the suite adds the lesson's own
+  board checks).
 - `fixtures/states.gd` `States.make_state` puts both monsters in zone 1
   unless `"monster_zone"` says otherwise, so zone index 0 is the monster's
   zone: plays there are refused (5.11.1.1) and battle cards there get
