@@ -24,46 +24,32 @@ Same snapshot as [Lesson 01](01-board-tour.md#preset-board) (turn 1, your main p
 ## Steps
 
 1. **explain** · spotlight none · centre
-   "Every card is one of three types: **monster**, **battle** or
-   **strategy**. The type is printed on the card." (2.2.1–2.2.4; Q19)
+   STR_TUTORIAL_L02_STEP_01 (2.2.1–2.2.4; Q19)
 2. **explain** · card **ESD02-001 Godzilla(1984)** @ `P1.Zone1`, enlarged ·
    callouts: *type* (Monster), *rank* (I, Roman numeral), *trait*
    (《Godzilla》), *threat level* (6000), *invasion icon* (1), *colour*
    (blue) · top
-   "A **monster card**. Its rank is written in Roman numerals, I to IV. Its
-   **threat level** is how hard it is to counter. Its **trait** decides which
-   monsters can follow it." (2.2.2, 2.3.2.1, 2.4.1–2.4.2, 2.5.1, 2.6.1; Q129)
+   STR_TUTORIAL_L02_STEP_02 (2.2.2, 2.3.2.1, 2.4.1–2.4.2, 2.5.1, 2.6.1; Q129)
 3. **explain** · card **ESD02-005 Godzilla(1993)** @ `Player1Hand`, enlarged ·
    callouts: *rank* (III), *threat level* (20000), *text* (【When Invading】) · top
-   "Monster cards can also be in your deck. From your hand you can play one
-   on top of your monster, or discard one to gain rage. You'll try both
-   later." (6.1.1.2.1, 8.4.1, 8.5.1, 2.9.1)
+   STR_TUTORIAL_L02_STEP_03 (6.1.1.2.1, 8.4.1, 8.5.1, 2.9.1)
 4. **explain** · card **ESD02-009 Super-X** @ `Player1Hand`, enlarged ·
    callouts: *type* (Battle), *rank* (4, Arabic numeral), *counter power*
    (3000), *traits* (《Super-X》《Weapon》), *text* (【Awakening 4】【Enter】),
    *invasion icon* (1) · top
-   "A **battle card**. You place it in one of your zones. Its **counter
-   power** adds up with your other battle cards to counter the enemy monster.
-   Its rank limits when you may play it: no higher than the zone number of
-   your opponent's monster." (2.2.3, 2.3.2.2, 2.7.1, 7.4.2, 8.2.1; Q70)
+   STR_TUTORIAL_L02_STEP_04 (2.2.3, 2.3.2.2, 2.7.1, 7.4.2, 8.2.1; Q70)
 5. **explain** · card **ESD01-016 Heat Ray** @ `Player1Hand`, enlarged ·
    callouts: *type* (Strategy), *rank* (1), *colour* (white), *text* · top
-   "A **strategy card**. You activate it into a strategy zone and its text
-   happens at once. Its rank must be no higher than the zone number of *your
-   own* monster. White cards fit in any deck." (2.2.4, 2.3.2.3, 8.3.1,
+   STR_TUTORIAL_L02_STEP_05 (2.2.4, 2.3.2.3, 8.3.1,
    10.1.1.1.2, 6.1.1.3; Q28, Q76)
 6. **explain** · card **ESD02-013 Destoroyah Perfect Form** @ `Player1Hand`,
    enlarged · callouts: *invasion icon* (2), *counter power* (13000), *rank* (8) · top
-   "Every card has an **invasion icon** in the corner (footprint). Discard any
-   card to invade, and your monster advances that many zones. A deck may hold
-   at most 10 cards with a 2." (2.8.1–2.8.2, 8.6.1, 6.1.1.2.2; Q11, Q35)
+   STR_TUTORIAL_L02_STEP_06 (2.8.1–2.8.2, 8.6.1, 6.1.1.2.2; Q11, Q35)
 7. **explain** · card **ESD02-009 Super-X** @ `Player1Hand`, enlarged ·
    callouts: *reminder text* (the part in brackets) · top
-   "Words in brackets are reminder text. They explain a keyword but change
-   nothing." (2.9.2; Q132)
+   STR_TUTORIAL_L02_STEP_07 (2.9.2; Q132)
 8. **explain** · spotlight none · centre
-   "Monster cards march and threaten, battle cards counter, strategy cards
-   change the game. Next: what happens in a turn." (Recap; lesson complete.)
+   STR_TUTORIAL_L02_STEP_08 (Recap; lesson complete.)
 
 ## Scripted opponent moves
 

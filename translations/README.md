@@ -26,7 +26,10 @@ strings.csv  (hand-edited)
 - **Adding a UI/log string:** add the `STR_*` row to `strings.csv` (en + ja;
   lesson step text, `STR_TUTORIAL_*`, may leave `ja` empty while its English
   is a draft the maintainer rewrites (hunterdurbin/godzilla-sim-issue-tracker#152
-  row 28): an empty cell falls back to English, as the `STR_TRAIT_*` rows do),
+  row 28): an empty cell falls back to English, as the `STR_TRAIT_*` rows do;
+  these rows are the **only** copy of a shipped lesson's step text, the
+  `docs/tutorial/NN-*.md` script names the key and
+  `scripts/tools/check_tutorial_step_keys.py` enforces it),
   reference it via `tr()` / `Loc.t()`. Game-log events also need a token
   constructor in `scripts/replay/game_log.gd`.
 - **Adding/changing card text:** edit the card in its set file under

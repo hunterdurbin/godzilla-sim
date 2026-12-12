@@ -46,41 +46,34 @@ Turn **7** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
 ## Steps
 
 1. **explain** · `P2.CPDisplay` · bottom
-   "Your opponent has three battle cards: 3000 + 3000 + 2000 = **8000**
-   counter power." (7.4.2)
+   STR_TUTORIAL_L04_STEP_01 (7.4.2)
 2. **explain** · `P1.RageDisplay` (threat row) · top
-   "Your monster's threat level is **6000**. At the end of this turn it
-   advances to zone 7. In your opponent's counter phase, 8000 is at least
-   6000, so they would counter it: it would be pushed back to zone 4 and
-   replaced by the next rank from your monster deck."
+   STR_TUTORIAL_L04_STEP_02
    (7.5.2, 7.4.3, 5.15.1.1, 4.4.5.1, 5.15.1.2; Q88)
 3. **explain** · card **ESD02-006 Godzilla(1995)** @ `Player1Hand`, enlarged ·
    callouts: *type* (Monster) · top
-   "**Gain rage:** discard a monster card from your hand. Its rank doesn't
-   matter. Each rage gives your monster +5000 threat level."
+   STR_TUTORIAL_L04_STEP_03
    (8.4.1, 3.4.5; Q49, Q50)
 4. **action** · `ActionPanel/Row1/GainRage` · top
-   "Press **Gain Rage** and discard Godzilla(1995)."
+   STR_TUTORIAL_L04_STEP_04
    - Allowed action: `GAIN_RAGE` discarding **ESD02-006** from hand.
    - Fixed prompt answers: hand card = ESD02-006.
 5. **explain** · `P1.RageDisplay` · top
-   "Rage 1: threat level 6000 + 5000 = **11000**. That beats their 8000."
+   STR_TUTORIAL_L04_STEP_05
    (3.4.5; Q79)
 6. **explain** · `P1.RageDisplay` · top
-   "Your rage stays through your opponent's whole turn. It only goes back to
-   0 at the start of *your* next turn. Gain it when you need protection."
+   STR_TUTORIAL_L04_STEP_06
    (7.2.4)
 7. **action** · `ActionPanel/Row2/EndMain` · top
-   "Press **End Main**."
+   STR_TUTORIAL_L04_STEP_07
    - Allowed action: `PASS`.
 8. **explain** · `P1.Zone7` · top · *waits for:* your end-phase advance
-   "Your monster advances to zone 7, closer to the opponent." (7.5.2)
+   STR_TUTORIAL_L04_STEP_08 (7.5.2)
 9. **explain** · `P2.CPDisplay` + `P1.RageDisplay` · centre · *waits for:*
    opponent move 1, then P2's counter check
-   "Your opponent's counter phase: 8000 counter power against your 11000.
-   Not enough. Your monster holds zone 7." (7.4.3)
+   STR_TUTORIAL_L04_STEP_09 (7.4.3)
 10. **explain** · spotlight none · centre
-    "Rage is your shield on your opponent's turn. Lesson complete."
+    STR_TUTORIAL_L04_STEP_10
 
 ## Scripted opponent moves
 

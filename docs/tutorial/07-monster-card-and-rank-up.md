@@ -55,51 +55,42 @@ Turn **15** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
 ## Steps
 
 1. **explain** · `P1.Zone6` (your monster stack) · top
-   "Your monster is rank III, Godzilla(1992). The rank I and II cards are
-   underneath: only the top card counts." (3.2.3, 3.2.3.1; Q53)
+   STR_TUTORIAL_L07_STEP_01 (3.2.3, 3.2.3.1; Q53)
 2. **explain** · card **ESD02-005 Godzilla(1993)** @ `Player1Hand`, enlarged ·
    callouts: *rank* (III), *trait* (《Godzilla》), *threat level* (20000) · top
-   "**Play a monster card:** it must be the **same rank** as your monster and
-   share a **trait**. Godzilla(1993) is rank III with 《Godzilla》: it fits."
+   STR_TUTORIAL_L07_STEP_02
    (8.5.1; Q60)
 3. **explain** · card **ESD02-006 Godzilla(1995)** @ `Player1Hand`, enlarged ·
    callouts: *rank* (IV) · top
-   "Your rank IV cards don't fit: wrong rank. A higher rank never comes from
-   your hand." (8.5.1; Q55)
+   STR_TUTORIAL_L07_STEP_03 (8.5.1; Q55)
 4. **action** · `ActionPanel/Row2/PlayMonster` · top
-   "Press **Play Monster** and play Godzilla(1993)."
+   STR_TUTORIAL_L07_STEP_04
    - Allowed action: `PLAY_MONSTER` **ESD02-005** from hand.
    - Fixed prompt answers: hand card = ESD02-005.
 5. **explain** · `P1.Zone6` + `P1.RageDisplay` · top
-   "It goes **on top** of your stack and becomes your monster: threat level
-   20000. Playing a monster also gives **+1 rage**: 25000." (10.5.2.3.1,
+   STR_TUTORIAL_L07_STEP_05 (10.5.2.3.1,
    8.5.1.1, 3.4.5; Q56, Q87)
 6. **action** · `ActionPanel/Row2/EndMain` · top
-   "You can play only **one monster card per turn**, so you're done: press
-   **End Main**." (8.5.2 in the Japanese rules; Q240)
+   STR_TUTORIAL_L07_STEP_06 (8.5.2 in the Japanese rules; Q240)
    - Allowed action: `PASS`.
 7. **explain** · `P1.Zone7` · top · *waits for:* your end-phase advance
-   "Your monster advances to zone 7." (7.5.2)
+   STR_TUTORIAL_L07_STEP_07 (7.5.2)
 8. **explain** · `P2.Zone8` · bottom · *waits for:* opponent move 1
-   "Your opponent plays a rank 7 Godzilla(2023) battle card into their
-   zone 8. It gets +3000 there: 10000. Their counter power is now
-   **25000**." (8.2.1, 7.4.2)
+   STR_TUTORIAL_L07_STEP_08 (8.2.1, 7.4.2)
 9. **explain** · `P1.RageDisplay` + `P2.CPDisplay` · centre · *waits for:*
    P2's counter check
-   "25000 against your 25000: **countered**. Your monster is pushed back
-   from zone 7 to zone 4." (7.4.3, 5.15.1.1, 4.4.5.1; Q88, Q89)
+   STR_TUTORIAL_L07_STEP_09 (7.4.3, 5.15.1.1, 4.4.5.1; Q88, Q89)
 10. **explain** · `P1.MonsterInfo` → `P1.Zone4` · top
-    "This is **ranking up**: the next rank, IV, comes out of your monster
-    deck and goes on top. It's the only way to reach a higher rank."
+    STR_TUTORIAL_L07_STEP_10
     (5.15.1.2, 4.7.2; Q55)
     - Fixed prompt answers (if the engine asks you to choose):
-      **ESD02-004** Godzilla(1994), the only candidate.
+      **ESD02-004** Godzilla(1994), the only candidate. The lesson file asks
+      for it in an extra action step, `STR_TUTORIAL_L07_STEP_11` (Open
+      question 4); script steps 11 and 12 are its steps 12 and 13.
 11. **explain** · `P1.MonsterInfo` · top
-    "Your monster deck is now **empty**. If you are countered again, you
-    can't rank up, and you lose." (1.2.1.2, 5.15.1.2.1; Q288)
+    STR_TUTORIAL_L07_STEP_12 (1.2.1.2, 5.15.1.2.1; Q288)
 12. **explain** · spotlight none · centre
-    "Play monsters from your hand for threat and rage; rank up only when
-    countered. Lesson complete."
+    STR_TUTORIAL_L07_STEP_13
 
 ## Scripted opponent moves
 

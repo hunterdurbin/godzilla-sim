@@ -9,6 +9,12 @@ or action).
 
 Status: **draft for maintainer review.** The wording is a placeholder; the
 maintainer rewrites it (hunterdurbin/godzilla-sim-issue-tracker#152 row 28).
+**Step text lives only in `translations/strings.csv`** (hunterdurbin/godzilla-sim-issue-tracker#197):
+in the scripts of shipped lessons (01–09) each step names its key
+(`STR_TUTORIAL_LNN_STEP_MM`) instead of quoting the text, so the wording pass
+edits one file. The scripts of lessons not shipped yet (10–16) keep their
+draft text until their lesson ticket adds the CSV rows and swaps it for keys.
+`scripts/tools/check_tutorial_step_keys.py` enforces this.
 After review, one "Lesson: <name>" child ticket per file is filed under the
 parent (hunterdurbin/godzilla-sim-issue-tracker#152 row 30, item G). These files are
 the input for the UI prototype (hunterdurbin/godzilla-sim-issue-tracker#156)
@@ -108,7 +114,9 @@ files are the worked example.
    as the script writes them (`A + B` → both in the list), `card` for an
    enlarged card, `dialog`, `action` (+ `answers`) on action steps, and the
    opponent's moves in `script`. Text keys are
-   `STR_TUTORIAL_LNN_STEP_MM`.
+   `STR_TUTORIAL_LNN_STEP_MM`; a step the lesson file adds beyond the script
+   (Lesson 07's rank-up answer) takes the next number, and the script maps
+   its own steps to the keys.
 3. **Waits.** A waiting step is shown after its event and lets the engine
    go when reached. A step that narrates an engine moment *as it is about
    to happen* (Lesson 05 step 8, "Counter!") takes no wait; the next step
@@ -120,6 +128,11 @@ files are the worked example.
 4. **Strings.** Add the English rows to `translations/strings.csv` (`ja`
    left empty: it falls back to English); `[b]…[/b]` for the script's
    bold. Run `tests/import.sh` so the `.translation` files are rebuilt.
+   **Then replace the script's quoted draft text with the keys** (one per
+   step, keeping the step's structure, rules citations and open questions):
+   from then on the CSV is the only copy of the wording, and
+   `check_tutorial_step_keys.py` fails if the script quotes text again or a
+   key is missing.
 5. **Headless test.** `tests/unit/tutorial/test_lesson_NN_<name>.gd`
    (copy `test_lesson_05_battle_card.gd`): the file reads clean, every
    action step allows exactly its game action (the exhaustive
@@ -139,7 +152,8 @@ files are the worked example.
 7. **Register** the lesson with the lesson menu
    (hunterdurbin/godzilla-sim-issue-tracker#159).
 
-**Text.** Each sentence that states a rule ends with its citation: rule
+**Text.** The wording is in `translations/strings.csv`; the script of a
+shipped lesson cites each step's rules after its key. Each sentence that states a rule ends with its citation: rule
 numbers from `comprehensive_rules/rules.txt` (v1.3) and Q&A numbers from
 `comprehensive_rules/qa.txt`; every Q&A cited is quoted verbatim under the
 lesson's "Rules cited". Japanese rulings (`qa-ja.txt`) are quoted where the

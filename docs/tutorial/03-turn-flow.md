@@ -54,44 +54,36 @@ solo match runs the start phase this lesson narrates). Built by
 ## Steps
 
 1. **explain** · `TurnTracker` · centre
-   "Every turn runs four phases in order: **start**, **main**, **counter**,
-   **end**. Watch your turn go by." (7.1.2)
+   STR_TUTORIAL_L03_STEP_01 (7.1.2)
 2. **explain** · `TurnTracker/P1StartDraw` + `P1.DeckInfo` · top
-   "**Start phase.** First you draw cards equal to the rank of your
-   *opponent's* monster. It is rank I, so you draw 1." (7.2.2; Q83)
+   STR_TUTORIAL_L03_STEP_02 (7.2.2; Q83)
    Runner: after Next, let the start-phase draw resolve (draws ESD02-008
    Battra(larva)).
 3. **explain** · `P1.Strategy1` · top
-   "Strategy cards you placed on an earlier turn now go to the discard pile.
-   Your Heat Ray from turn 1 leaves, freeing the zone." (7.2.3)
+   STR_TUTORIAL_L03_STEP_03 (7.2.3)
    Runner: after Next, let the strategy discard resolve.
 4. **explain** · `P1.RageDisplay` · top
-   "Your rage goes back to 0. Rage only protects you until your next turn."
+   STR_TUTORIAL_L03_STEP_04
    (7.2.4, 3.4.5; Q51)
    Runner: after Next, let the rage reset resolve and the main phase begin.
 5. **explain** · `TurnTracker/P1Main` + `ActionPanel` · top
-   "**Main phase.** Now you act: play battle cards, activate strategy cards,
-   gain rage, play a monster card, invade. Any order, as many as the rules
-   allow. The next lessons teach each one." (7.3.2, 8.1.1; Q84, Q85)
+   STR_TUTORIAL_L03_STEP_05 (7.3.2, 8.1.1; Q84, Q85)
 6. **action** · `ActionPanel/Row2/EndMain` · top
-   "This turn, just end your main phase: press **End Main**."
+   STR_TUTORIAL_L03_STEP_06
    - Allowed action: `PASS` (End Main).
    - Fixed prompt answers: if the "confirm main-phase pass" setting asks,
      **Confirm**.
 7. **explain** · `TurnTracker/P1CounterCheck` + `P1.CPDisplay` · top
-   "**Counter phase.** The game adds up the counter power of your battle
-   cards and compares it with your opponent's threat level. You have none:
-   0 against 6000, so nothing happens." (7.4.2, 7.4.3)
+   STR_TUTORIAL_L03_STEP_07 (7.4.2, 7.4.3)
 8. **explain** · `TurnTracker/P1EndAdvance` + `P1.Zone3` · top
-   "**End phase.** Your monster advances one zone, from 2 to 3. It does this
-   every turn while it is in zone 7 or lower. You can't skip it." (7.5.2; Q97)
+   STR_TUTORIAL_L03_STEP_08 (7.5.2; Q97)
 9. **explain** · `TurnTracker/P1EndRefill` + `Player1Hand` · top
-   "Then you draw up to 5 cards. You already have 6, so you draw none."
+   STR_TUTORIAL_L03_STEP_09
    (7.5.4; Q99)
    *(Lesson file: read with the engine already held at turn 4's start-phase
    draw; Open question 1.)*
 10. **explain** · `TurnTracker` · centre · *waits for:* turn 4 start phase begins
-    "Your opponent's turn now runs the same four phases. Lesson complete."
+    STR_TUTORIAL_L03_STEP_10
 
 ## Scripted opponent moves
 

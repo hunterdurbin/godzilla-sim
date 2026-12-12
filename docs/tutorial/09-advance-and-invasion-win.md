@@ -45,54 +45,40 @@ Turn **13** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
 ## Steps
 
 1. **explain** · `P1.Zone7` · top
-   "Your monster moves forward in two ways. Every end phase it **advances**
-   one zone, but never past zone 8. And once per turn you may **invade**."
+   STR_TUTORIAL_L09_STEP_01
    (7.5.2, 8.6.2; Q97, Q98)
 2. **explain** · `P2.Zone4` (their monster) · bottom
-   "It moves back only when something makes it **retreat**, most often a
-   counter: a monster countered in zone 6, 7 or 8 goes back to zone 5, 4 or 3.
-   Theirs was countered in zone 7 and now stands in zone 4." (5.13.2,
+   STR_TUTORIAL_L09_STEP_02 (5.13.2,
    5.15.1.1, 4.4.5.1; Q91)
 3. **explain** · `P2.Zone8` · bottom
-   "To win, invade from your zone 8 into their side **while their zone 8 has
-   no battle card**. Their Reinforcements is guarding it." (1.2.1.1,
+   STR_TUTORIAL_L09_STEP_03 (1.2.1.1,
    5.13.1.1.1, 5.13.1.1.2; Q61, Q62)
 4. **explain** · card **ESD02-015 Burning Godzilla's Rampage** @
    `Player1Hand`, enlarged · callouts: *rank* (7), *text* · top
-   "Burning Godzilla's Rampage: choose one of their zones and destroy all of
-   their battle cards in it and in the zones next to it. Rank 7: your
-   monster is in zone 7, so you may activate it." (8.3.1, 4.4.5.2; Q154)
+   STR_TUTORIAL_L09_STEP_04 (8.3.1, 4.4.5.2; Q154)
 5. **action** · `ActionPanel/Row1/PlayStrategy` + `P1.Strategy1` + `P2.Zone8` · top
-   "Press **Strategy** and choose Burning Godzilla's Rampage. Put it in
-   your **first strategy zone**, then choose their **zone 8**." (10.5.2.1.3)
+   STR_TUTORIAL_L09_STEP_05 (10.5.2.1.3)
    - Allowed action: `PLAY_STRATEGY` **ESD02-015** from hand into strategy
      zone 1 (`strategy_index` 0).
    - Fixed prompt answers: opponent zone = **P2 Zone 8**.
 6. **explain** · `P2.Zone8` + `P2.Zone7` · bottom
-   "Their zone 8 and the zones next to it are cleared: Shinseimaru in zone 7
-   is destroyed too (zone 3, also next to it, was empty). Their zone 8 is
-   open." (5.12.1, 4.4.5.2; Q154)
+   STR_TUTORIAL_L09_STEP_06 (5.12.1, 4.4.5.2; Q154)
 7. **explain** · card **ESD02-013 Destoroyah Perfect Form** @ `Player1Hand`,
    enlarged · callouts: *invasion icon* (2) · top
-   "**Invade:** discard any card from your hand, and your monster advances as
-   many zones as its invasion icon, one zone at a time." (8.6.1, 8.6.1.1,
+   STR_TUTORIAL_L09_STEP_07 (8.6.1, 8.6.1.1,
    8.6.1.2; Q35, Q41)
 8. **explain** · `P1.Zone8` · top
-   "From zone 7, a 2 takes you into zone 8 and then past it: a win. A card
-   with a 1 would stop you in zone 8, and the end-phase advance never takes
-   you past zone 8." (5.13.1.1.2; Q36, Q98)
+   STR_TUTORIAL_L09_STEP_08 (5.13.1.1.2; Q36, Q98)
 9. **explain** · `P1.Zone8` (your Super-X) · top
-   "One cost: your monster **destroys your own battle cards** in each zone it
-   moves into. Your Super-X in zone 8 will be destroyed on the way."
+   STR_TUTORIAL_L09_STEP_09
    (11.3.2, 11.3.3; Q40, Q42)
 10. **action** · `ActionPanel/Row2/Invade` · top
-    "Press **Invade** and discard Destoroyah Perfect Form."
+    STR_TUTORIAL_L09_STEP_10
     - Allowed action: `INVADE` discarding **ESD02-013** from hand.
     - Fixed prompt answers: none; the discarded card is the action's own
       card (as for Gain Rage), not a separate prompt.
 11. **explain** · spotlight none · centre · *waits for:* game over
-    "Zone 8, then over the line: **victory through invasion!** Lesson
-    complete." (1.2.1.1, 5.13.1.1.2.1)
+    STR_TUTORIAL_L09_STEP_11 (1.2.1.1, 5.13.1.1.2.1)
 
 ## Scripted opponent moves
 
