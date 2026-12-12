@@ -8,9 +8,10 @@ extends Node
 ## "Effect source" row) are all nodes of the BoardNavGraph adjacency map
 ## (CursorMap resolves it, tie-breaking multi-target directions by the
 ## last-10-visited history). Cards, slots AND buttons keep their pointer
-## picking and never receive Godot focus — on pad_confirm this module
-## synthesizes the exact signals the pointer path emits (select_card_at,
-## Slot.simulate_click, Button.pressed).
+## picking and never receive Godot focus — on pad_confirm this module names
+## the element under the cursor to BoardInputRouter, which makes the intent
+## a click there makes (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#182);
+## it fakes no pointer press (check_board_intents.py).
 ##
 ## THE FOCUS INVARIANT: while the board is the top focus context, NO control
 ## holds real focus (the context provider always answers null) — otherwise
@@ -185,7 +186,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_bumper("tracker")
 	elif event.is_action_pressed("pad_end_main"):
 		if not _choice_roaming: # Roaming is inspect-only
-			_board._selection.press_primary_button()
+			_press_primary()
 	elif event.is_action_pressed("pad_play_card_invasion"):
 		_try_play_hovered(CardEnums.ActionType.INVADE)
 	elif event.is_action_pressed("pad_play_card_rage"):
@@ -675,7 +676,12 @@ func _hand_valid_indices() -> Array[int]:
 	if hand == null:
 		return out
 	if hand.selection_mode and not hand.selectable_indices.is_empty():
-		return hand.selectable_indices.duplicate()
+		# A pick the IntentPolicy narrowed to nothing selects index -1
+		# (SelectionController._enter_hand_selection): no card.
+		for i: int in hand.selectable_indices:
+			if i >= 0 and i < hand.managed_cards.size():
+				out.append(i)
+		return out
 	for i in range(hand.managed_cards.size()):
 		out.append(i)
 	return out
@@ -1019,9 +1025,9 @@ func _resolve_control(id: String) -> Control:
 
 # --- Activation ---
 
-## Play the hovered hand card via the given action — same flow as pressing
-## the action button and clicking the card (SelectionController does all
-## gating). No-op outside free hand browsing.
+## Play the hovered hand card via the given action — the intents of
+## pressing the action button and clicking the card (the router and the
+## action's handler do all gating). No-op outside free hand browsing.
 func _try_play_hovered(action: CardEnums.ActionType) -> void:
 	if not _element.begins_with("hand_") or _mode != "none":
 		return
@@ -1031,7 +1037,7 @@ func _try_play_hovered(action: CardEnums.ActionType) -> void:
 		return
 	# Unhover before any reparent the play may trigger (hover tween gotcha).
 	_set_hovered_card(null)
-	if _board._selection.play_card_from_hand(card, action):
+	if _router().play_hand_card(_hand_mgr(), card, action):
 		_pending_hand_return = true
 		_play_origin_index = index
 		_play_origin_card = card
@@ -1070,7 +1076,9 @@ func _confirm() -> void:
 	if _element.begins_with("hand_"):
 		var hand := _hand_mgr()
 		if hand and hand.selection_mode:
-			hand.select_card_at(_hand_index())
+			var picked := _hand_card(_hand_index())
+			if picked:
+				_router().pick_hand_card(hand, picked)
 		elif _mode == "none":
 			# Browse: A plays the hovered card according to its type.
 			var card := _hand_card(_hand_index())
@@ -1111,7 +1119,8 @@ func _confirm() -> void:
 			# select (hints are also never in _ctx_elements).
 			_zoom_hint(int(entry["idx"]))
 			return
-	# Prompt modes: synthesize the pointer selection path.
+	# Prompt modes: the pick a click on the slot makes (the router ignores a
+	# slot the prompt does not take).
 	if entry["kind"] == "zone":
 		if _mode == "card_to_zone":
 			# Free roam: only the target board's zones act — an off-board
@@ -1121,11 +1130,11 @@ func _confirm() -> void:
 				_board._selection.play_selected_card_to_zone(int(entry["idx"]))
 			return
 		if _mode == "zone_target" or _mode == "zones_target":
-			(entry["control"] as Slot).simulate_click()
+			_router().zone_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 			_update_cursor() # zones_target keeps selecting after a toggle
 			return
 	if entry["kind"] == "strategy" and _mode == "strategy_target":
-		(entry["control"] as Slot).simulate_click()
+		_router().strategy_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 		return
 	# Free browse = the pointer left-click path per element.
 	match entry["kind"]:
@@ -1141,11 +1150,21 @@ func _confirm() -> void:
 			pass # rage/deck: nothing to activate (matches the mouse)
 
 
-## Press a button the way the pointer does — pressed.emit(), never
-## grab_focus (THE FOCUS INVARIANT).
+## Press a button element: the router does what its click does
+## (BoardInputRouter.press_button) — never grab_focus (THE FOCUS INVARIANT).
 func _activate_button(btn: BaseButton) -> void:
 	if btn and btn.is_visible_in_tree() and not btn.disabled:
-		btn.pressed.emit()
+		_router().press_button(btn)
+
+
+## pad_end_main: Confirm while a prompt shows it, otherwise End Main.
+func _press_primary() -> void:
+	var confirm: BaseButton = _board.btn_confirm
+	var end_main: BaseButton = _board.btn_end_main
+	if confirm.visible and not confirm.disabled:
+		_router().press_button(confirm)
+	elif end_main.visible and not end_main.disabled:
+		_router().press_button(end_main)
 
 
 func _inspect() -> void:
@@ -1476,16 +1495,10 @@ func _hand_index() -> int:
 	return _id_index(_element) if _element.begins_with("hand_") else 0
 
 
-func _my_pid() -> int:
-	if _board.is_multiplayer_game or _board.is_bot_game:
-		return _board.local_player_id
-	return _board._get_current_pid() # hotseat: the shared pad follows the active seat
-
-
 func _hand_pid() -> int:
 	if _mode != "none" and _ctx_hand_pid >= 0:
 		return _ctx_hand_pid
-	return _my_pid()
+	return _board.acting_seat() # hotseat: the shared pad follows the active seat
 
 
 func _hand_mgr() -> CardManager:
@@ -1537,6 +1550,10 @@ func _tracker_labels() -> Array[Label]:
 	if tracker == null:
 		return [] as Array[Label]
 	return tracker.interactive_labels()
+
+
+func _router() -> BoardInputRouter:
+	return _board.input_router
 
 
 func _selection_ctrl() -> SelectionController:

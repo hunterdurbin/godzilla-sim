@@ -24,6 +24,10 @@ signal session_started
 signal client_state_applied
 
 var turn_manager: TurnManager # Only exists on host/solo
+## The board's send port for game actions and engine-choice answers
+## (ADR 0009). Local (this session's engine) by default; a client board
+## installs a RemoteMatchCommands, and the board a first-player sink.
+var commands: MatchCommands = LocalMatchCommands.new(self)
 var bot_player: BotPlayer
 var replay_recorder: ReplayRecorder
 

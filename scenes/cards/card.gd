@@ -83,6 +83,12 @@ var is_dragging: bool = false
 var is_snap_previewing: bool = false
 var is_locked_in_zone: bool = false
 var drag_offset: Vector2 = Vector2.ZERO
+## Where the last pointer event this card received was, in its canvas's
+## coordinates (event.global_position). Press, drag and drop read it, never
+## the OS cursor, so a drag is wholly the events that make it — a synthetic
+## one included (hunterdurbin/godzilla-sim-issue-tracker#181). Read it in
+## drag_ended for the drop point.
+var pointer_position: Vector2 = Vector2.ZERO
 var original_position: Vector2 = Vector2.ZERO
 var original_scale: Vector2 = Vector2.ONE
 var drag_enabled: bool = true
@@ -135,6 +141,8 @@ func _ready() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		pointer_position = (event as InputEventMouse).global_position
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 			if not is_face_down:
@@ -185,14 +193,14 @@ func _gui_input(event: InputEvent) -> void:
 func _on_mouse_press() -> void:
 	if is_selectable:
 		if click_on_release:
-			_mouse_press_start_pos = get_global_mouse_position()
+			_mouse_press_start_pos = pointer_position
 			return
 		card_clicked.emit(self )
 		return
 	if not drag_enabled or is_face_down:
 		return
 	is_dragging = true
-	drag_offset = get_global_mouse_position() - global_position
+	drag_offset = pointer_position - global_position
 	z_index = 100
 	drag_started.emit()
 
@@ -200,7 +208,7 @@ func _on_mouse_press() -> void:
 ## Desktop: left-click release — end drag
 func _on_mouse_release() -> void:
 	if click_on_release and is_selectable:
-		var dist := get_global_mouse_position().distance_to(_mouse_press_start_pos)
+		var dist := pointer_position.distance_to(_mouse_press_start_pos)
 		if dist < TOUCH_DRAG_THRESHOLD:
 			card_clicked.emit(self )
 		return
@@ -217,8 +225,8 @@ func _on_mouse_release() -> void:
 func _on_touch_press() -> void:
 	_touch_press_pending = true
 	_long_press_triggered = false
-	_touch_press_start_pos = get_global_mouse_position()
-	drag_offset = get_global_mouse_position() - global_position
+	_touch_press_start_pos = pointer_position
+	drag_offset = pointer_position - global_position
 	# Start long-press timer for card preview (skip for draggable cards like hand cards)
 	if not is_face_down and not drag_enabled:
 		_long_press_timer = get_tree().create_timer(LONG_PRESS_DURATION)
@@ -244,7 +252,7 @@ func _on_touch_release() -> void:
 	if _touch_press_pending:
 		_touch_press_pending = false
 		# Only treat as tap if finger didn't drift (e.g. parent ScrollContainer scrolled)
-		var dist := get_global_mouse_position().distance_to(_touch_press_start_pos)
+		var dist := pointer_position.distance_to(_touch_press_start_pos)
 		if dist < TOUCH_DRAG_THRESHOLD and is_selectable:
 			card_clicked.emit(self )
 		return
@@ -268,7 +276,7 @@ func _cancel_long_press() -> void:
 ## Touch: motion — check dead zone, then start drag or update drag position
 func _on_touch_motion() -> void:
 	if _touch_press_pending:
-		var dist := get_global_mouse_position().distance_to(_touch_press_start_pos)
+		var dist := pointer_position.distance_to(_touch_press_start_pos)
 		if dist > TOUCH_DRAG_THRESHOLD:
 			_cancel_long_press()
 			if drag_enabled and not is_face_down:
@@ -287,7 +295,7 @@ func _on_touch_motion() -> void:
 func _apply_drag_motion() -> void:
 	if is_snap_previewing:
 		return
-	var new_position = get_global_mouse_position() - drag_offset
+	var new_position: Vector2 = pointer_position - drag_offset
 	var viewport_size = get_viewport_rect().size
 	var card_size = size * scale
 

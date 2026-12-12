@@ -641,6 +641,15 @@ func _pick_action_card() -> void:
 
 
 func _finish_zone_placement() -> void:
+	# A strategy play's slot step (10.5.2.1.3): click a free strategy slot.
+	var free_slots: Array = sel._strategy_slot_valid
+	if not free_slots.is_empty():
+		var seat: int = board._get_current_pid()
+		var own_board: Control = board.player1_board if seat == 0 else board.player2_board
+		var idx: int = free_slots[rng.randi() % free_slots.size()]
+		_log("strategy play: slot %d" % idx)
+		own_board.strategy_slots[idx].slot_clicked.emit(0, seat)
+		return
 	var zones: Array = sel._zone_select_valid
 	if zones.is_empty():
 		sel._on_cancel_pressed()

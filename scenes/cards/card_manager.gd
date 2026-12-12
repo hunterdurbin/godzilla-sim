@@ -9,7 +9,9 @@ signal card_removed(card: Control)
 signal cards_reordered()
 signal card_selected(card: Control, index: int)
 signal hand_card_drag_started(card: Control)
-signal hand_card_drag_ended(card: Control)
+## The drag of `card` ended at `drop_position` (the release event's point,
+## Card.pointer_position). A listener that takes the drop sets drop_handled.
+signal hand_card_drag_ended(card: Control, drop_position: Vector2)
 signal hand_card_right_clicked(card: Control)
 
 # Enums
@@ -460,7 +462,7 @@ func _on_card_drag_ended(card: Control) -> void:
 
 	# Let external listeners handle the drop first (e.g. dropping on a zone)
 	drop_handled = false
-	hand_card_drag_ended.emit(card)
+	hand_card_drag_ended.emit(card, card.pointer_position)
 	if drop_handled:
 		# External handler accepted the drop and is mid-action. Remember the
 		# card so restore_drop_handled_card_position() can put it back if the
@@ -601,14 +603,21 @@ func _resync_selectable_indices() -> void:
 	selectable_indices = fresh
 
 
-## Programmatic selection (controller navigation): emits card_selected
-## exactly like a click on a selectable card, honoring selection mode and
-## the valid-indices filter.
+## Programmatic selection (the online pilot): emits card_selected exactly
+## like a click on a selectable card, honoring selection mode and the
+## valid-indices filter.
 func select_card_at(index: int) -> void:
+	if can_select_at(index):
+		card_selected.emit(managed_cards[index], index)
+
+
+## Whether the card at `index` takes a pick now: the hand is in selection
+## mode and the index is in range and in the valid-indices filter (empty =
+## any card). The controller's hand pick (BoardInputRouter.pick_hand_card)
+## gates on it.
+func can_select_at(index: int) -> bool:
 	if not selection_mode:
-		return
+		return false
 	if index < 0 or index >= managed_cards.size():
-		return
-	if not selectable_indices.is_empty() and index not in selectable_indices:
-		return
-	card_selected.emit(managed_cards[index], index)
+		return false
+	return selectable_indices.is_empty() or index in selectable_indices

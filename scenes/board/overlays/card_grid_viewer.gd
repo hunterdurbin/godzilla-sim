@@ -29,6 +29,9 @@ var _hints: OverlayHintRow
 
 var cards: Array[Dictionary] = []
 
+# Rank-up and cards-revealed resolve callbacks take the answer plus how to
+# close the viewer, and close it only once the board's IntentPolicy accepts
+# the answer (hunterdurbin/godzilla-sim-issue-tracker#184).
 # Rank-up selection mode (monster deck viewer)
 var rankup_selecting: bool = false
 var _rankup_resolve: Callable = Callable()
@@ -168,17 +171,21 @@ func _set_close_hints() -> void:
 func try_close() -> void:
 	if rankup_selecting:
 		return
+	if _revealed_active and _revealed_resolve.is_valid():
+		_revealed_resolve.call(_close_view)
+		return
+	_close_view()
+
+
+## Hide and empty the viewer, ending the cards-revealed mode.
+func _close_view() -> void:
 	visible = false
 	_view_board.visible = false
 	for child in _grid.get_children():
 		child.queue_free()
 	cards.clear()
-	if _revealed_active:
-		_revealed_active = false
-		var cb := _revealed_resolve
-		_revealed_resolve = Callable()
-		if cb.is_valid():
-			cb.call()
+	_revealed_active = false
+	_revealed_resolve = Callable()
 
 
 func _on_view_board() -> void:
@@ -270,9 +277,10 @@ func _on_rankup_card_clicked(_card: Control, index: int) -> void:
 	if not rankup_selecting:
 		return
 	var cb := _rankup_resolve
-	cleanup_rankup()
 	if cb.is_valid():
-		cb.call(index)
+		cb.call(index, cleanup_rankup)
+	else:
+		cleanup_rankup()
 
 
 ## Tear down rank-up mode (also called by the board's rematch reset).

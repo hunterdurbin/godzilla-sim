@@ -497,6 +497,18 @@ func _try_gain_rage(player: PlayerState) -> Array:
 	return [CardEnums.ActionType.GAIN_RAGE, {"hand_index": worst_idx}]
 
 
+## The params of the bot's Activate action for hand card `hand_idx`: it
+## indicates the first free strategy zone (rule 10.5.2.1.3,
+## hunterdurbin/godzilla-sim-issue-tracker#189). Which zone holds a strategy
+## card changes nothing in play, so the bot does not weigh it.
+static func strategy_play_params(player: PlayerState, hand_idx: int) -> Dictionary:
+	var params := {"hand_index": hand_idx}
+	var zone := player.get_first_empty_strategy_zone_index()
+	if zone >= 0:
+		params["strategy_index"] = zone
+	return params
+
+
 func _decide_best_card_play(valid_actions: Array, player: PlayerState, opponent: PlayerState, near_winning: bool, z8_blocked: bool, cp_gap: int = 0) -> Array:
 	## Score all playable strategies and battle cards, pick the highest-value one.
 	## When cp_gap > 0 (behind on CP), battle cards get a large bonus proportional to their CP.
@@ -512,7 +524,7 @@ func _decide_best_card_play(valid_actions: Array, player: PlayerState, opponent:
 			score = _get_combo_adjusted_score(hand_idx, score)
 			if score > best_score:
 				best_score = score
-				best_result = [CardEnums.ActionType.PLAY_STRATEGY, {"hand_index": hand_idx}]
+				best_result = [CardEnums.ActionType.PLAY_STRATEGY, strategy_play_params(player, hand_idx)]
 
 	# Score playable battle cards — plan zone assignments for all cards at once.
 	# Zone-preferring cards reserve their zones first, then generic cards pick from the rest.
