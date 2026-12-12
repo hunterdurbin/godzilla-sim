@@ -55,11 +55,12 @@ tm.teardown()                           # also releases every hold
 
 | Moment | Seat | Detected at |
 |---|---|---|
-| `start_draw` | turn player | `confirm_step` "auto_draw" while the phase is START (the end-phase refill also uses "auto_draw" and is not a moment) |
+| `start_draw` | turn player | `confirm_step` "auto_draw" while the phase is START (the end-phase refill's "auto_draw" is not: it is `end_refill`) |
 | `start_discard` | turn player | `confirm_step` "auto_discard_strategies" |
 | `start_reset_rage` | turn player | `confirm_step` "auto_reset_rage" |
 | `counter_check` | turn player | `confirm_step` "auto_counter_check" |
 | `end_phase_advance` | turn player | `confirm_step` "auto_advance" |
+| `end_refill` | turn player | `step_reached` `PlayerInput.STEP_END_REFILL`: after the end-phase advance, before the hand refill (7.5.4); reached every end phase, even when a full hand draws nothing (so not the refill's "auto_draw" confirmation, which only a drawing refill asks) |
 | `scripted_action` | scripted seat | ScriptedSeatDriver, before each main-phase action it submits (a hold there keeps the engine right after the previous scripted game action) |
 | `game_over` | winner | `TurnManager.game_ended` (nothing runs after it; a hold only keeps it pending) |
 

@@ -105,18 +105,81 @@ func test_phase_steps_never_ask_the_player_whatever_the_settings() -> void:
 
 	assert_array(asked).is_empty()
 	# Each named moment is reported, unheld, in game order: the human's
-	# turn 1, then the scripted seat's start phase (the human's end-phase
-	# refill draw is not a moment).
+	# turn 1, then the scripted seat's start phase (the end-phase refill is
+	# END_REFILL once, never START_DRAW).
 	assert_array(reached).is_equal([
 		[LessonPlayerInput.START_DRAW, HUMAN, false],
 		[LessonPlayerInput.START_DISCARD, HUMAN, false],
 		[LessonPlayerInput.START_RESET_RAGE, HUMAN, false],
 		[LessonPlayerInput.COUNTER_CHECK, HUMAN, false],
 		[LessonPlayerInput.END_PHASE_ADVANCE, HUMAN, false],
+		[LessonPlayerInput.END_REFILL, HUMAN, false],
 		[LessonPlayerInput.START_DRAW, SCRIPTED, false],
 		[LessonPlayerInput.START_DISCARD, SCRIPTED, false],
 		[LessonPlayerInput.START_RESET_RAGE, SCRIPTED, false],
 	])
+
+
+func test_a_held_end_refill_stops_after_the_advance_and_before_the_refill() -> void:
+	_lesson_match()
+	_input.hold(LessonPlayerInput.END_REFILL, HUMAN)
+	_tm.start_game(HUMAN)
+	var player := _tm.game_state.players[HUMAN]
+	var zone_before := player.monster_zone
+	player.hand.clear() # the refill has 5 cards to draw
+
+	await _tm.submit_action(CardEnums.ActionType.PASS)
+
+	assert_dict(_input.held_moment()).is_equal({"moment": LessonPlayerInput.END_REFILL, "seat": HUMAN})
+	assert_int(_tm.game_state.current_player_id).is_equal(HUMAN)
+	assert_int(_tm.game_state.current_phase).is_equal(CardEnums.GamePhase.END)
+	assert_int(_tm.game_state.current_sub_phase).is_equal(2) # Refill Hand
+	assert_int(player.monster_zone).is_equal(zone_before + 1) # advanced
+	assert_int(player.hand.size()).is_equal(0) # not refilled yet
+
+	assert_bool(_input.release(LessonPlayerInput.END_REFILL, HUMAN)).is_true()
+
+	assert_dict(_input.held_moment()).is_empty()
+	assert_int(player.hand.size()).is_equal(5)
+	assert_int(_tm.game_state.current_player_id).is_equal(SCRIPTED)
+	assert_int(_tm.flow_state).is_equal(TurnManager.FlowState.AWAITING_ACTION)
+
+
+## Lesson 03's case: a full hand draws nothing, and the refill is still a moment.
+func test_end_refill_is_a_moment_even_when_the_hand_is_full() -> void:
+	_lesson_match()
+	_input.hold(LessonPlayerInput.END_REFILL, HUMAN)
+	_tm.start_game(HUMAN)
+	var player := _tm.game_state.players[HUMAN]
+	while player.hand.size() < 6:
+		player.hand.append(Cards.battle(1, 1000, "EXTRA-%d" % player.hand.size()))
+
+	await _tm.submit_action(CardEnums.ActionType.PASS)
+
+	assert_dict(_input.held_moment()).is_equal({"moment": LessonPlayerInput.END_REFILL, "seat": HUMAN})
+	assert_int(_tm.game_state.current_phase).is_equal(CardEnums.GamePhase.END)
+
+	assert_bool(_input.release(LessonPlayerInput.END_REFILL, HUMAN)).is_true()
+
+	assert_int(player.hand.size()).is_equal(6)
+	assert_int(_tm.game_state.current_player_id).is_equal(SCRIPTED)
+
+
+func test_teardown_mid_end_refill_hold_stops_before_the_refill() -> void:
+	_lesson_match()
+	_input.hold(LessonPlayerInput.END_REFILL, HUMAN)
+	_tm.start_game(HUMAN)
+	_tm.game_state.players[HUMAN].hand.clear()
+	await _tm.submit_action(CardEnums.ActionType.PASS)
+	var state := _tm.game_state
+
+	_tm.teardown()
+
+	assert_dict(_input.held_moment()).is_empty()
+	assert_bool(_input.release(LessonPlayerInput.END_REFILL)).is_false()
+	assert_int(state.players[HUMAN].hand.size()).is_equal(0) # the refill never ran
+	assert_int(state.current_phase).is_equal(CardEnums.GamePhase.END)
+	assert_int(state.current_player_id).is_equal(HUMAN)
 
 
 func test_a_hold_released_before_the_engine_arrives_lets_the_moment_pass() -> void:
