@@ -59,15 +59,18 @@ Turn **5** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
    callouts: *rank* (1), *text* · top
    "Heat Ray is rank 1. Its text: destroy all of your opponent's battle cards
    in the same column as your monster card." (2.9.1)
-4. **explain** · `P1.Zone3` + `P2.Zone3` + `P2.Zone8` · centre
+4. **explain** · `P1.Zone3` + `P2.Zone8` · top (see Open question 2)
    "*Same column* means the zones lined up across the board. Your zone 3
    faces their zones 3 and 8. Their Shinseimaru in zone 8 is in your column;
    the one in zone 4 is not." (4.4.5.4; Q153)
-5. **action** · `ActionPanel/Row1/PlayStrategy` · top
-   "Press **Strategy** and choose Heat Ray."
-   - Allowed action: `PLAY_STRATEGY` **ESD01-016** from hand.
-   - Fixed prompt answers: strategy zone = **Strategy1** (the engine places
-     it in the first empty zone; no prompt today).
+5. **action** · `ActionPanel/Row1/PlayStrategy` + `P1.Strategy1` · top
+   "Press **Strategy** and choose Heat Ray. Both strategy zones are free, so
+   you pick one: put it in your **first strategy zone**." (10.5.2.1.3)
+   - Allowed action: `PLAY_STRATEGY` **ESD01-016** from hand into
+     **Strategy1** (`strategy_index` 0). With both strategy zones free the
+     board asks "Select a STRATEGY ZONE…" (hunterdurbin/godzilla-sim-issue-tracker#189);
+     Strategy2 is refused. Dragging the card onto Strategy1 is the same
+     action.
 6. **explain** · `P2.Zone8` → `P2.DiscardInfo` · bottom
    "Heat Ray's text happened as soon as it was placed: the zone 8 Shinseimaru
    is **destroyed**, sent to the discard pile. Zone 8 guards against
@@ -91,7 +94,8 @@ None.
   7.2.3 strategy cards placed before this turn are discarded at the start
   phase. 8.3.1 strategy rank ≤ your monster's zone; 8.3.2 not with both
   strategy zones full. 10.1.1.1.2 a strategy card's text resolves when it is
-  placed.
+  placed. 10.5.2.1.3 the player indicates the strategy zone the card is
+  placed in.
 - Q61: "Q: If I have a battle card in zone 8, can my opponent achieve a Victory through Invasion? A: No, they may not, zone 8 is the final line of defense against your opponent's monster card. If a battle card is present in your zone 8, your opponent will not achieve a Victory through Invasion."
 - Q76: "Q: What are the conditions for using a strategy card in my hand? A: You may use a strategy card if the rank of the battle card, indicated in the upper-left corner, is equal to or lower than the number of the zone in which your monster card is in. strategy cards can be played into empty strategy zones. For example, if your monster card is in zone 4, you may use rank 1 to 4 strategy cards."
 - Q103: "Q: Can I use another strategy card if there are already 2 strategy cards in the strategy zones? A: No, you may not."
@@ -100,13 +104,20 @@ None.
 
 ## Open questions
 
-1. **Strategy zone choice.** Rule 10.5.2.1.3 has the player indicate a
-   strategy zone; the engine picks the first empty one without a prompt
-   (`selection_controller.gd` submits `PLAY_STRATEGY` straight from the hand
-   pick). Harmless here; noted for the board rework.
-2. **Column highlight.** Step 4 needs three zones lit at once across both
-   boards (see Lesson 01, Open question 3). A column overlay may teach this
-   better than a spotlight.
+1. **Strategy zone choice.** Resolved
+   (hunterdurbin/godzilla-sim-issue-tracker#189): the player now picks the
+   strategy zone when two are free (10.5.2.1.3). Both stay free on this
+   board, so step 5 names the zone (Strategy1, spotlit with the Strategy
+   button) instead of emptying only one: the choice is part of activating a
+   strategy card, and one free zone would skip the "Select a STRATEGY
+   ZONE…" step every later strategy play shows.
+2. **Column highlight.** Step 4 lit three zones across both boards; on the
+   desktop layout they span the board's full height, so every dialog
+   position covered one of them (centre hid their zone 8). The lesson file
+   lights `P1.Zone3` + `P2.Zone8` (the pair Heat Ray acts on) with the
+   dialog on top; their zone 3 (their monster) is named in the text but not
+   lit. A column overlay (see Lesson 01, Open question 3) would show all
+   three.
 3. **Q153 wording.** Q153 says "your Zones 3 and 8 correspond to your
    opponent's Zones 8 and 3", while 4.4.5.4 puts zones 3 and 8 together on
    both sides. Same meaning; the text follows the rule.
