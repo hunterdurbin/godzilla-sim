@@ -142,6 +142,10 @@ _Avoid_: Summon, deploy, enter (for the act itself)
 A card in a zone going to an area that is not a zone: the discard pile, hand, deck, or out of the game. Being destroyed is one way to leave; going to the bottom of the deck instead of being destroyed is another. Abilities that watch a card leaving its zone are area-changing triggers (10.6.4).
 _Avoid_: Exit, remove (for the act itself)
 
+**Adjacent**:
+Two zones are adjacent when they are one player's zones whose numbers differ by 1, one player's zones in front of and behind each other (8 and 3, 7 and 4, 6 and 5; 4.4.5.1), or a player's zone 8 and the opponent's zone 8 (4.4.5.2; this rule beats the older ruling Q128, ADR 0010). Adjacency only says which zones are meant. The card text decides whose battle cards in them are affected: "your opponent's battle cards" never reaches your own zone 8.
+_Avoid_: Neighbouring, next to, nearby
+
 **Move**:
 A card in a zone going to another zone, including being put under the card in another zone. It does not leave. "If this card leaves its zone or moves" names both.
 _Avoid_: Shift, relocate

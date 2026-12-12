@@ -452,13 +452,18 @@ func _pick_zone_choice(options: Array[String], opponent: PlayerState) -> int:
 # --- Hand discard ---
 
 
-func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, opponent: PlayerState, max_rank: int = -1) -> int:
+func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, opponent: PlayerState, max_rank: int = -1, whose: CardEnums.Whose = CardEnums.Whose.OPPONENTS) -> int:
 	## Pick the best opponent zone to destroy/target. `max_rank` (> 0): the
 	## prompt's rank cap — only cards at or below it count toward a zone's CP.
+	## `whose`: the battle cards a destroy around the zone reaches
+	## (DestructionEngine.zone_and_adjacent_refs). The bot's own cards it
+	## reaches (its zone 8, from the opponent's zone 8: 4.4.5.2; EBP01-064)
+	## are lost: their CP comes off the zone's score.
 	var mz := player.monster_zone
 	var can_win := mz == 8 or (mz == 7 and _bot.find_invade_card_with_steps(player, 2) >= 0)
 
-	# Near win: clear the invasion path first (z8, then z7)
+	# Near win: clear the invasion path first (z8, then z7). An own zone-8
+	# card a destroy also reaches is crushed by the coming advance anyway.
 	if can_win:
 		for z in _bot.config.destroy_zone_priority_near_win:
 			if z in valid_zones:
@@ -468,16 +473,22 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 	if mz >= 6 and 7 in valid_zones and opponent.zone_has_battle_card(7):
 		return 7
 
-	# Priority 2: destroy the zone with highest total CP (card + adjacent cards)
-	# Adjacent CP acts as tiebreaker — maximizes value for effects that also hit neighbors
-	# The opponent's counted zone CP as of their coming counter
+	# Priority 2: destroy the zone with highest CP, less the CP of the bot's
+	# own cards the destroy also reaches. Adjacent opponent CP acts as
+	# tiebreaker — maximizes value for effects that also hit neighbors.
+	# The counted zone CP as of each player's coming counter
 	# (counter_numbers' view; a card that cannot engage adds 0).
 	var q: EffectQueries = _bot.effect_handler.queries
 	var counted: Array[int] = q.in_counter_view(opponent.player_id,
 			func() -> Array[int]: return q.get_counted_zone_cps(opponent.player_id))
+	var own_counted: Array[int] = []
+	if whose != CardEnums.Whose.OPPONENTS:
+		own_counted = q.in_counter_view(player.player_id,
+				func() -> Array[int]: return q.get_counted_zone_cps(player.player_id))
+	var found := false
 	var best_zone: int = valid_zones[0]
-	var best_cp: int = -1
-	var best_adj_cp: int = -1
+	var best_cp: int = 0
+	var best_adj_cp: int = 0
 	for z in valid_zones:
 		var zone_card := opponent.get_zone_top_card(z)
 		if zone_card.is_empty():
@@ -485,21 +496,26 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 		if max_rank > 0 and zone_card.get("rank", 0) > max_rank:
 			continue
 		var cp: int = counted[z]
-		# Sum adjacent zones' CP as tiebreaker
 		var adj_cp: int = 0
-		for adj_z in CardEffect.get_adjacent_zones(z):
-			var adj_card := opponent.get_zone_top_card(adj_z)
-			if not adj_card.is_empty():
-				if max_rank > 0 and adj_card.get("rank", 0) > max_rank:
-					continue
-				adj_cp += counted[adj_z]
-		if cp > best_cp or (cp == best_cp and adj_cp > best_adj_cp):
+		for ref in DestructionEngine.zone_and_adjacent_refs(player.player_id, opponent.player_id, z, whose):
+			if ref == Vector2i(opponent.player_id, z):
+				continue
+			var own := ref.x == player.player_id
+			var adj_card := (player if own else opponent).get_zone_top_card(ref.y)
+			if adj_card.is_empty() or (max_rank > 0 and adj_card.get("rank", 0) > max_rank):
+				continue
+			if own:
+				cp -= own_counted[ref.y]
+			else:
+				adj_cp += counted[ref.y]
+		if not found or cp > best_cp or (cp == best_cp and adj_cp > best_adj_cp):
+			found = true
 			best_cp = cp
 			best_adj_cp = adj_cp
 			best_zone = z
 
 	# If all valid zones are empty, pick one in the bot's invasion path
-	if best_cp < 0:
+	if not found:
 		for z_num in range(mz + 1, 9):
 			if (z_num - 1) in valid_zones:
 				return z_num - 1

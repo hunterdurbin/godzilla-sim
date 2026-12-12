@@ -114,14 +114,16 @@ Resolved while building the lesson file
 (hunterdurbin/godzilla-sim-issue-tracker#169,
 `assets/tutorial/lessons/09_advance_and_invasion_win.json`):
 
-1. **Zone 8 adjacency in step 6.** Resolved in the text. The engine
-   (`CardEffect.get_adjacent_zones`) treats their zone 8 as adjacent to
-   their 7 and their 3; the card destroys only the opponent's battle cards,
-   so your Super-X (in your zone 8, adjacent by 4.4.5.2) survives the
-   strategy and dies to the crush instead. Step 6 now says "the zones next
-   to it" and names zone 3 as empty, instead of "the zone next to it, zone
-   7", which the card's own reminder text (zone 7 → 4, 6 and 8) would
-   contradict. Your zone 8 is not mentioned: the card cannot touch it.
+1. **Zone 8 adjacency in step 6.** Closed
+   (hunterdurbin/godzilla-sim-issue-tracker#193). By 4.4.5.2 their zone 8
+   is adjacent to their 7, their 3 and your zone 8, and the engine follows
+   it (`CardEffect.get_adjacent_zone_refs`; ADR 0010 over Q128). But
+   Burning Godzilla's Rampage destroys only "your opponent's battle cards"
+   (`CardEnums.Whose.OPPONENTS`), so your Super-X in your zone 8 survives
+   the strategy and dies to the crush instead. The lesson gains no step.
+   Step 6 now says "the zones next to it" and names zone 3 as empty,
+   instead of "the zone next to it, zone 7", which the card's own reminder
+   text (zone 7 → 4, 6 and 8) would contradict. Your zone 8 is not mentioned: the card cannot touch it.
 2. **Q36 vs crush order.** Checked in the engine
    (`MonsterMover._advance_steps`) and on this board (the headless test and
    the board run's log): the first step moves into your zone 8 and crushes

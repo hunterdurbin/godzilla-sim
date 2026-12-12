@@ -8,14 +8,28 @@ extends CardEffect
 ##
 ## Tested: Yes
 ## Known issues: None
-## Edge cases: None
-## Rules: None
+## Edge cases: Choosing your opponent's zone 8 also destroys the battle card
+##   in YOUR zone 8 (4.4.5.2: the two zone 8s are adjacent).
+## Rules: 4.4.5.2, which beats the older ruling Q128 (ADR 0010): "Q: Are the opponent's zones considered as adjacent zones? A: No, they
+##   are not. However, zone 8 is adjacent to the opponent's side, so a
+##   Monster Card in zone 8 can reach the opponent's zones by advancing."
 ## Interactions: None
-## Implementation notes: None
+## Implementation notes: Follows the ENGLISH text, an exception to the
+##   Japanese-wins default (maintainer, hunterdurbin/godzilla-sim-issue-tracker#193).
+##   English: "choose 1 of your opponent’s zones and <Destroy> all battle
+##   cards in that zone and zones adjacent to it" (no "opponent's", so
+##   CardEnums.Whose.ANY). Japanese: 「相手のエリア１つを指定し、そのエリアおよび
+##   隣接エリアにいる相手の交戦カードをすべて<破壊>する。」 (the opponent's battle
+##   cards only). A "Rumble East"-specific rule is to follow:
+##   hunterdurbin/godzilla-sim-issue-tracker#201.
 
 
 func get_bot_tags() -> Array[String]:
 	return ["destroys_zone"]
+
+
+func get_bot_destroy_whose(prompt: String) -> CardEnums.Whose:
+	return CardEnums.Whose.ANY if prompt == tr("STR_EFF_EBP01_064_PROMPT") else CardEnums.Whose.OPPONENTS
 
 
 func on_enter(ctx: EffectContext) -> void:
@@ -60,4 +74,4 @@ func on_enter(ctx: EffectContext) -> void:
 			var all_zones: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7]
 			await ctx.effect_handler.destroy_zone_and_adjacent(
 				ctx.owner.player_id, ctx.opponent, all_zones,
-				tr("STR_EFF_EBP01_064_PROMPT"))
+				tr("STR_EFF_EBP01_064_PROMPT"), CardEnums.Whose.ANY)

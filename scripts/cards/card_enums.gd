@@ -13,6 +13,11 @@ enum ActionType {PLAY_BATTLE, PLAY_STRATEGY, GAIN_RAGE, PLAY_MONSTER, INVADE, PA
 
 enum EffectCategory {ONE_SHOT, CONTINUOUS, REPLACEMENT, ACTIVATED}
 
+## Whose battle cards an effect reaches, relative to its controller: "your
+## opponent's battle cards", "your battle cards", or "all battle cards"
+## (EffectHandler.destroy_zone_and_adjacent).
+enum Whose {OPPONENTS, YOURS, ANY}
+
 
 static func rank_to_roman(rank: int) -> String:
 	match rank:

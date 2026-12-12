@@ -414,6 +414,25 @@ func test_ebp05_041_awakening_4_boosts_adjacent_green_battle_cards() -> void:
 	assert_array(handler.queries.get_zone_cp_modifiers(0)).is_equal([0, 3000, 0, 0, 0, 0, 0, 0])
 
 
+func test_ebp05_041_in_zone_8_boosts_green_battle_card_in_opponents_zone_8() -> void:
+	# 4.4.5.2: your zone 8 and your opponent's zone 8 are adjacent. MOTHER
+	# reads "All green battle cards", so the opponent's count too.
+	var own_green := _colored(Cards.battle(2, 2000, "OWN-GREEN"), CardEnums.CardColor.GREEN)
+	var opp_green := _colored(Cards.battle(2, 2000, "OPP-GREEN"), CardEnums.CardColor.GREEN)
+	var opp_red := _colored(Cards.battle(2, 2000, "OPP-RED"), CardEnums.CardColor.RED)
+	var state := States.make_state({
+		"p0": {"monster_zone": 4, "zone_cards": {7: Real.instance("EBP05-041"), 6: own_green}},
+		"p1": {"zone_cards": {7: opp_green, 6: _colored(Cards.battle(2, 2000, "OPP-7"), CardEnums.CardColor.GREEN)}},
+	})
+	var handler := _handler(state)
+	assert_array(handler.queries.get_zone_cp_modifiers(0)).is_equal([0, 0, 0, 0, 0, 0, 3000, 0])
+	assert_array(handler.queries.get_zone_cp_modifiers(1)).is_equal([0, 0, 0, 0, 0, 0, 0, 3000])
+	# Not green: no boost.
+	state.players[1].clear_zone(7)
+	state.players[1].push_zone_card(7, opp_red)
+	assert_array(handler.queries.get_zone_cp_modifiers(1)).is_equal([0, 0, 0, 0, 0, 0, 0, 0])
+
+
 # --- EBP05-042: KIDS — <Revenge> return another 23rd century battle card;
 # --- <Dominate> +3000 CP ---
 
