@@ -70,10 +70,10 @@ const DEFAULT_DECK_NAMES: Array[String] = ["Starter Deck - Heisei Series Godzill
 ## Build `spec` on the driver's board (`v`: scenario_driver.gd), save it as
 ## a lesson and write it to spec.path. See the header for the spec.
 static func build(v: Node, spec: Dictionary) -> void:
-	var bad_keys := _unknown_keys(spec)
-	if not bad_keys.is_empty():
+	var spec_errors := _spec_errors(spec)
+	if not spec_errors.is_empty():
 		# A misspelt key would otherwise be ignored silently.
-		v.note("FAIL board spec: unknown keys %s" % [bad_keys])
+		v.note("FAIL board spec: %s" % ", ".join(spec_errors))
 		return
 	var ed: BoardEditor = v.ed
 	_place_cards(ed, v.gs, spec)
@@ -85,14 +85,13 @@ static func build(v: Node, spec: Dictionary) -> void:
 
 	var starts_at_start := int(spec["phase"]) == CardEnums.GamePhase.START
 	var save_dialog: AcceptDialog
+	var missing_rows: Array[String] = []
 	if starts_at_start:
 		save_dialog = await _open_save_dialog(v, ov)
-		_select_row(save_dialog, "Phase", int(spec["phase"]))
-		_set_row(save_dialog, "Sub-phase", int(spec.get("sub_phase", 0)))
-		_select_row(save_dialog, "Current player", int(spec["turn_player"]))
-		_set_row(save_dialog, "Turn", int(spec["turn"]))
-		_select_row(save_dialog, "First player", int(spec.get("first_player", 0)))
-		_set_row(save_dialog, "Game seed", int(spec.get("seed", 1)))
+		missing_rows = _fill_rows(save_dialog, [["Phase", int(spec["phase"])],
+			["Sub-phase", int(spec.get("sub_phase", 0))], ["Current player", int(spec["turn_player"])],
+			["Turn", int(spec["turn"])], ["First player", int(spec.get("first_player", 0))],
+			["Game seed", int(spec.get("seed", 1))]])
 		v.note("save dialog set: phase %d, sub-phase %d, P%d, turn %d, first P%d, seed %d" % [
 			int(spec["phase"]), int(spec.get("sub_phase", 0)), int(spec["turn_player"]) + 1,
 			int(spec["turn"]), int(spec.get("first_player", 0)) + 1, int(spec.get("seed", 1))])
@@ -119,15 +118,21 @@ static func build(v: Node, spec: Dictionary) -> void:
 		v.shot("03_save_lesson_dialog")
 		# The reload ran MAIN's effect timing (now sub-phase 1); the preset
 		# starts at the spec's sub-phase, so set it in the dialog.
-		_set_row(save_dialog, "Sub-phase", int(spec.get("sub_phase", 0)))
-		_set_row(save_dialog, "Game seed", int(spec.get("seed", 1)))
+		missing_rows = _fill_rows(save_dialog, [["Sub-phase", int(spec.get("sub_phase", 0))],
+			["Game seed", int(spec.get("seed", 1))]])
 		v.note("save dialog sub-phase row set to %d" % int(spec.get("sub_phase", 0)))
 		await v.wait(0.3)
 		v.shot("03b_save_lesson_dialog_sub0")
+	if not missing_rows.is_empty():
+		v.note("FAIL save dialog: no row labelled %s" % ", ".join(missing_rows))
+		return
+	var saves_before := _save_paths()
 	save_dialog.confirmed.emit()
 	save_dialog.hide()
 
-	var data := _take_newest_save(v)
+	var data := _take_new_save(v, saves_before)
+	if data.is_empty():
+		return
 	_write_board(v, spec, data)
 	await _load_as_lesson(v, data, "03_loaded_lesson_snapshot" if starts_at_start
 			else "04_loaded_lesson_snapshot")
@@ -135,16 +140,21 @@ static func build(v: Node, spec: Dictionary) -> void:
 
 # --- Building ---
 
-## The spec's keys (top level and per player) that the header does not list.
-static func _unknown_keys(spec: Dictionary) -> Array[String]:
+## What is wrong with the spec's shape: keys (top level and per player) the
+## header does not list, and zones / strategy keys that are not int numbers.
+static func _spec_errors(spec: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	for key: Variant in spec:
 		if str(key) not in SPEC_KEYS:
-			out.append(str(key))
+			out.append("unknown key %s" % key)
 	for player: Dictionary in spec.get("players", []):
 		for key: Variant in player:
 			if str(key) not in PLAYER_KEYS:
-				out.append("players[].%s" % key)
+				out.append("unknown key players[].%s" % key)
+		for area: String in ["zones", "strategy"]:
+			for key: Variant in player.get(area, {}):
+				if typeof(key) != TYPE_INT:
+					out.append("players[].%s key %s is not an int" % [area, var_to_str(key)])
 	return out
 
 
@@ -235,10 +245,25 @@ static func _open_save_dialog(v: Node, ov: BoardEditorOverlayUI) -> AcceptDialog
 	return _last_dialog(ov)
 
 
-## The snapshot Save lesson… just wrote, removed from user://saves.
-static func _take_newest_save(v: Node) -> Dictionary:
-	var newest: Dictionary = GameSerializer.list_saves()[0]
-	var path: String = str(newest["path"])
+static func _save_paths() -> Array[String]:
+	var out: Array[String] = []
+	for entry in GameSerializer.list_saves():
+		out.append(str(entry["path"]))
+	return out
+
+
+## The snapshot Save lesson… just wrote (the one save not in `before`),
+## removed from user://saves; {} (and a FAIL note) when there is not exactly
+## one new save, so no other save is ever shipped or deleted.
+static func _take_new_save(v: Node, before: Array[String]) -> Dictionary:
+	var added: Array[String] = []
+	for path in _save_paths():
+		if path not in before:
+			added.append(path)
+	if added.size() != 1:
+		v.note("FAIL Save lesson… wrote %d new saves (expected 1): %s" % [added.size(), added])
+		return {}
+	var path := added[0]
 	v.note("saved lesson snapshot: %s" % ProjectSettings.globalize_path(path))
 	var data := GameSerializer.load_save_file(path)
 	DirAccess.remove_absolute(path)
@@ -309,23 +334,31 @@ static func _last_dialog(ov: Node) -> AcceptDialog:
 	return null
 
 
-## Set the SpinBox in the dialog row labelled `label` (_labeled rows).
-static func _set_row(dialog: Node, label: String, value: float) -> void:
+## Fill the dialog rows (_labeled rows), in order: each [label, value] sets
+## the row's SpinBox to value, or picks item value of its OptionButton as a
+## click would (item_selected fires). Returns the labels no row matched.
+static func _fill_rows(dialog: Node, rows: Array) -> Array[String]:
+	var missing: Array[String] = []
+	for entry: Array in rows:
+		if not _fill_row(dialog, str(entry[0]), int(entry[1])):
+			missing.append(str(entry[0]))
+	return missing
+
+
+static func _fill_row(dialog: Node, label: String, value: int) -> bool:
 	for row in dialog.find_children("*", "HBoxContainer", true, false):
 		var lbl := row.get_child(0) as Label
-		if lbl and lbl.text == label and row.get_child(1) is SpinBox:
+		if lbl == null or lbl.text != label:
+			continue
+		if row.get_child(1) is SpinBox:
 			(row.get_child(1) as SpinBox).value = value
-
-
-## Pick item `index` of the OptionButton in the dialog row labelled
-## `label`, as a click would (item_selected fires).
-static func _select_row(dialog: Node, label: String, index: int) -> void:
-	for row in dialog.find_children("*", "HBoxContainer", true, false):
-		var lbl := row.get_child(0) as Label
-		if lbl and lbl.text == label and row.get_child(1) is OptionButton:
+			return true
+		if row.get_child(1) is OptionButton:
 			var opt := row.get_child(1) as OptionButton
-			opt.select(index)
-			opt.item_selected.emit(index)
+			opt.select(value)
+			opt.item_selected.emit(value)
+			return true
+	return false
 
 
 ## JSON parsing reads every number as a float; write them back as the save

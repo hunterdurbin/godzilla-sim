@@ -12,6 +12,11 @@ extends RefCounted
 ##   - Back returns through explain steps, never past the action step just
 ##     passed (row 19; check_back_stops_at)
 ##
+## Always exit() it (after_test below): it ends the runner and tears down
+## its match. Its signal handlers are bound methods, not lambdas capturing
+## it, so a LessonPlay dropped without exit() is not kept alive by its
+## runner, but the runner's match would still not be torn down.
+##
 ##   const LessonPlay := preload("res://tests/fixtures/lesson_play.gd")
 ##   var _play: LessonPlay
 ##   func after_test() -> void:
@@ -71,15 +76,27 @@ func _init(path: String) -> void:
 	var lesson := Lesson.load_file(path)
 	_Arr.new(lesson.errors).is_empty()
 	runner = LessonRunner.new(lesson)
+	# Before start(): a one-step lesson completes inside it.
+	runner.completed.connect(_on_completed)
+	runner.script_diverged.connect(_on_script_diverged)
 	_Bool.new(runner.start()).is_true()
-	runner.completed.connect(func() -> void: completions.append(step()))
-	runner.script_diverged.connect(func(reason: String) -> void: diverged.append(reason))
 
 
+## End the lesson and tear its match down (call it in after_test).
 func exit() -> void:
 	if runner:
+		runner.completed.disconnect(_on_completed)
+		runner.script_diverged.disconnect(_on_script_diverged)
 		runner.exit()
 	runner = null
+
+
+func _on_completed() -> void:
+	completions.append(step())
+
+
+func _on_script_diverged(reason: String) -> void:
+	diverged.append(reason)
 
 
 # --- The board ---
@@ -123,11 +140,18 @@ func next_to(n: int) -> void:
 
 
 ## Submit the human's main-phase game action as the board does: `card_id`
-## (a base id) names the hand card, its hand_index added to `params`.
+## (a base id) names the hand card, its hand_index added to `params`. A
+## card not in the hand fails the test and submits nothing (indexing an
+## empty lookup would abort the whole gdUnit run).
 func act(action_type: int, card_id: String = "", params: Dictionary = {}) -> void:
 	var full := params.duplicate()
 	if not card_id.is_empty():
-		full["hand_index"] = runner.input.hand_indices_by_id(HUMAN, [card_id])[0]
+		var indices := runner.input.hand_indices_by_id(HUMAN, [card_id])
+		_Arr.new(indices).override_failure_message("%s is not in the human's hand" % card_id) \
+				.is_not_empty()
+		if indices.is_empty():
+			return
+		full["hand_index"] = indices[0]
 	await runner.turn_manager.submit_action(action_type, full)
 
 
