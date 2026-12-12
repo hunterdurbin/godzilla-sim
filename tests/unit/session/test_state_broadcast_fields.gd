@@ -58,6 +58,8 @@ func test_think_time_comes_from_the_session_clock() -> void:
 	assert_array(data["stats_elapsed_ms"]).contains_exactly([3000, 0])
 	assert_int(data["stats_game_start_ms"]).is_equal(1000)
 	assert_int(data["stats_turn_start_ms"]).is_equal(4000)
+	# The sender's tick time, so a client can move them onto its clock (#50).
+	assert_bool(data.has("stats_now_ms")).is_true()
 
 
 func test_rematch_reset_clears_the_match_facts() -> void:

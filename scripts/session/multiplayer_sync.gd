@@ -229,7 +229,7 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 			pd.erase("monster_deck")
 		data["players"].append(pd)
 	# Stats data for client disconnect reporting
-	_session.match_clock.write_wire(data)
+	_session.match_clock.write_wire(data, Time.get_ticks_msec())
 	var cfg: SessionConfig = tm.session_config
 	if cfg:
 		for i in range(2):
@@ -724,8 +724,8 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 		if pd.has("stats_decklist"):
 			_session.client_stats_decklists[i] = pd["stats_decklist"]
 
-	# Stats timing from host
-	_session.match_clock.read_wire(data)
+	# Stats timing from host, moved onto this client's clock
+	_session.match_clock.read_wire(data, Time.get_ticks_msec())
 
 	# Apply monster color gradient and send player name on first state receive
 	if not _session.client_gradients_applied:
