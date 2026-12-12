@@ -361,6 +361,28 @@ func test_destroys_chosen_zone_and_adjacent(card_id: String, max_rank: int,
 	assert_int(input.count_calls("select_zone")).is_equal(1)
 
 
+func test_opponent_only_zone_and_adjacent_at_their_zone_8_spares_your_zone_8(card_id: String,
+		test_parameters := [
+			["EBP01-029"],
+			["ESD02-015"],
+		]) -> void:
+	# 4.4.5.2 makes your zone 8 adjacent to theirs, but these destroy only
+	# "your opponent's battle cards".
+	var s := _setup(card_id, {"opp_zone_cards": {
+		7: Cards.battle(2, 3000, "OPP-8"), 6: Cards.battle(2, 3000, "OPP-7")}})
+	var state: GameState = s["state"]
+	var own := Cards.battle(2, 3000, "OWN-8")
+	state.players[0].push_zone_card(7, own)
+	var input: ScriptedPlayerInput = s["input"]
+	input.answers = {"select_zone": [7]}
+
+	await _fire(s, "enter")
+
+	assert_array(state.players[1].get_battle_card_zone_indices()).is_empty()
+	assert_str(state.players[0].get_zone_top_card(7).get("id", "")) \
+		.override_failure_message("%s: your zone 8 must survive" % card_id).is_equal(own["id"])
+
+
 # --- Lowest zones, one per discard color (EBP04-035) ---
 
 

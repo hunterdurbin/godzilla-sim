@@ -29,7 +29,10 @@ Start → Main → Counter → End. Threat = base + rage × 5000. Deck rules liv
 
 The game is Japanese, so the English rules and rulings are translations.
 When the English wording seems to split one act in two, or contradicts a
-ruling, check the Japanese. Japanese card ids drop the `E` (`BP02-055` is
+ruling, check the Japanese. Where the English and Japanese card texts
+disagree, the Japanese wins by default. A card that follows the English
+instead says so in its effect script and quotes both texts (EBP01-064).
+Japanese card ids drop the `E` (`BP02-055` is
 EBP02-055); the rule numbers are the same.
 
 - `GodzillaTCG_cr_<ver>_<yymmdd>-ja.pdf` is the official Japanese
@@ -56,7 +59,10 @@ play from the deck (Q176, Q270).
 ## Official Q&A — `qa.txt`
 
 `qa.txt` holds every official English Q&A ruling, one block per ruling.
-Rulings override the rules text where they disagree. Look one up by number
+Rulings override the rules text they were written against. A newer rules
+version beats an older ruling it contradicts, e.g. 4.4.5.2 (the two zone 8s
+are adjacent) over Q128 and Q565:
+`docs/adr/0010-newer-rules-text-beats-older-rulings.md`. Look one up by number
 or card id:
 
 ```

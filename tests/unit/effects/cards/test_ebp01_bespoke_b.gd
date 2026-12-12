@@ -543,6 +543,37 @@ func test_ebp01_064_choice_b_destroys_chosen_zone_and_adjacents() -> void:
 	assert_int(input.calls[0]["options"].size()).is_equal(2)
 
 
+func test_ebp01_064_choice_b_at_opponent_zone_8_also_destroys_your_zone_8() -> void:
+	# English text: "<Destroy> all battle cards in that zone and zones
+	# adjacent to it" — and 4.4.5.2 makes your zone 8 adjacent to theirs.
+	var card := Real.instance("EBP01-064")
+	var state := States.make_state({
+		"p0": {"zone_cards": {
+			1: Cards.battle(1, 2000, "M1"), 2: Cards.battle(1, 2000, "M2"),
+			4: Cards.battle(1, 2000, "M3"), 7: Cards.battle(1, 2000, "OWN-8"),
+		}},
+		"p1": {"zone_cards": {
+			1: Cards.battle(2, 2000, "SAFE"),
+			2: Cards.battle(4, 3000, "OPP-3"),
+			6: Cards.battle(5, 4000, "OPP-7"),
+			7: Cards.battle(6, 5000, "OPP-8"),
+		}},
+	})
+	state.players[0].strategy_zones[0] = card
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [1], "select_zone": [7]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_enter(0, card)
+	await handler.check_timing.resolve()
+
+	assert_array(state.players[1].get_battle_card_zone_indices()).contains_exactly([1])
+	assert_array(state.players[0].get_battle_card_zone_indices()).contains_exactly_in_any_order([1, 2, 4])
+	assert_bool(state.players[0].discard_pile.any(
+		func(c: Dictionary) -> bool: return c.get("id", "") == "OWN-8")).is_true()
+
+
 func test_ebp01_064_no_valid_targets_means_no_prompts() -> void:
 	var card := Real.instance("EBP01-064")
 	var state := States.make_state({})

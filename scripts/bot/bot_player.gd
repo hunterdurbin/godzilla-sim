@@ -1305,8 +1305,17 @@ func pick_zone_target(target_player_id: int, valid_zones: Array[int], prompt: St
 	if declared >= 0:
 		return declared
 	if target_player_id != bot_player_id:
-		return _pick_opponent_zone_target(valid_zones, player, opponent, max_rank)
+		return _pick_opponent_zone_target(valid_zones, player, opponent, max_rank, _resolving_destroy_whose(prompt))
 	return _pick_own_zone_target(valid_zones, player)
+
+
+func _resolving_destroy_whose(prompt: String) -> CardEnums.Whose:
+	## Whose battle cards the bot's resolving ability destroys around the
+	## zone it asks for (CardEffect.get_bot_destroy_whose); OPPONENTS when
+	## no ability of the bot's is resolving.
+	var card: Dictionary = _own_resolving_card()
+	var effect := effect_handler.get_effect(card) if not card.is_empty() else null
+	return effect.get_bot_destroy_whose(prompt) if effect else CardEnums.Whose.OPPONENTS
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, _prompt: String, constraints: Dictionary = {}) -> void:
@@ -1358,8 +1367,8 @@ func _valid_scripted_zones(values: Array, valid_zones: Array[int], count: int, u
 	return true
 
 
-func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, opponent: PlayerState, max_rank: int = -1) -> int:
-	return _zones._pick_opponent_zone_target(valid_zones, player, opponent, max_rank)
+func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, opponent: PlayerState, max_rank: int = -1, whose: CardEnums.Whose = CardEnums.Whose.OPPONENTS) -> int:
+	return _zones._pick_opponent_zone_target(valid_zones, player, opponent, max_rank, whose)
 
 
 func _pick_own_zone_target(valid_zones: Array[int], player: PlayerState) -> int:

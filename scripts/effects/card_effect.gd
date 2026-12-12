@@ -402,7 +402,11 @@ func get_total_cp_modifier(_ctx: EffectContext) -> int:
 
 func get_field_cp_modifiers(_ctx: EffectContext) -> Dictionary:
 	## Return {zone_index: cp_bonus} for bonuses this card grants to OTHER zones.
-	## Called on all active battle cards during counter power calculation.
+	## Called on both players' zone tops, monsters and strategy cards during
+	## counter power calculation (EffectQueries.get_zone_cp_breakdown). An
+	## int key is one of this card's owner's zones; a Vector2i(player_id,
+	## zone_idx) key names any player's zone — the opponent's zone 8 that
+	## get_adjacent_zone_refs reaches (4.4.5.2, EBP05-041).
 	return {}
 
 
@@ -747,6 +751,15 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 	return -1
 
 
+func get_bot_destroy_whose(_prompt: String) -> CardEnums.Whose:
+	## Whose battle cards this card's destroy-zone-and-adjacent prompt
+	## `_prompt` reaches (the `whose` it passes to
+	## EffectHandler.destroy_zone_and_adjacent). The bot's zone pick counts
+	## its own cards there as lost (EBP01-064: ANY reaches the bot's own
+	## zone 8 from the opponent's, 4.4.5.2).
+	return CardEnums.Whose.OPPONENTS
+
+
 func get_bot_max_advance_zone(_owner: PlayerState, _opponent: PlayerState) -> int:
 	## Return the maximum zone this effect would advance a monster to.
 	## -1 means no cap (advances relative to current position).
@@ -1014,8 +1027,30 @@ static func count_monster_stack_matching(player: PlayerState, filter: Callable) 
 
 # --- Column utilities ---
 
+static func get_adjacent_zone_refs(player_id: int, zone_idx: int) -> Array[Vector2i]:
+	## Every zone adjacent to `player_id`'s zone `zone_idx` (0-indexed), as
+	## (player, zone) pairs: Vector2i(player_id, zone_idx). Rule 4.4.5.2:
+	## "Zones that are "adjacent" means that they are either a player's pair
+	## of zones that have zone numbers that differ by 1, a player's pair of
+	## zones that are in front of or behind each other (4.4.5.1), or a
+	## player's zone 8 and their opponent's zone 8." So zone 8 also reaches
+	## the opponent's zone 8. The newer rule text beats the older rulings
+	## Q128 and Q565 (docs/adr/0010-newer-rules-text-beats-older-rulings.md).
+	## For "adjacent to this card/that zone" with no "your"/"opponent's"
+	## restriction; get_adjacent_zones is the same player's zones only.
+	var refs: Array[Vector2i] = []
+	for z in get_adjacent_zones(zone_idx):
+		refs.append(Vector2i(player_id, z))
+	if zone_idx == 7:
+		refs.append(Vector2i(1 - player_id, 7))
+	return refs
+
+
 static func get_adjacent_zones(zone_idx: int) -> Array[int]:
-	## Get zones adjacent to the given zone index (0-indexed).
+	## The SAME player's zones adjacent to zone_idx (0-indexed) — rule
+	## 4.4.5.2 without its cross-board pair (zone 8 and the opponent's zone
+	## 8). For texts that only reach "your" zones (or only the opponent's);
+	## get_adjacent_zone_refs is the whole rule.
 	## Back row: [1][2][3][4][5], Front row: [6][7][8]
 	## Columns: 3+8, 4+7, 5+6
 	match zone_idx:
