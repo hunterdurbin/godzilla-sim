@@ -102,3 +102,14 @@ None.
    fields where the callouts expect (and in English)?
 3. **Opponent's hand.** P2's hand is face down here; it is in the snapshot
    only so the board is complete.
+4. **Built as the lesson file (hunterdurbin/godzilla-sim-issue-tracker#162).**
+   All eight steps are explain steps with no waits; the board is Lesson 01's
+   (`assets/tutorial/boards/lesson_01_board_tour.json`). Step 2's *colour*
+   points at the blue name bar (the monster frame had no colour anchor; added
+   to `CardAnatomy`, with the same `STR_LESSON_CALLOUT_COLOUR` label). The
+   art shows every field where the callouts expect, in English (checked in the
+   playthrough screenshots; open question 2). A callout stack that ran off the
+   bottom of the screen (traits, invasion icon, counter power sit at the
+   card's foot) now slides up as a whole (`CardCalloutView.layout`).
+   Step 4's *traits* callout points at the one line under the name, covering
+   both 《Super-X》 and 《Weapon》.

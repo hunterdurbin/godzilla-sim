@@ -22,6 +22,7 @@ const FRAMES := {
 		"trait": [Vector2(0.5, 0.935), "left"],
 		"threat_level": [Vector2(0.87, 0.955), "right"],
 		"invasion_icon": [Vector2(0.06, 0.93), "left"],
+		"colour": [Vector2(0.7, 0.065), "right"],
 	},
 	CardEnums.CardType.BATTLE: {
 		"rank": [Vector2(0.09, 0.065), "left"],
