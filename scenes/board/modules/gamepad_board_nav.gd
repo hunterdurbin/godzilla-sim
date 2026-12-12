@@ -1523,6 +1523,16 @@ func browse_hovered_hand_card() -> Control:
 	return _hand_card(_hand_index())
 
 
+## The control under the cursor while the module is in control, else null
+## (pointer mode, another focus context on top, an overlay open). The lesson
+## layer compares it with the step's targets on pad A
+## (hunterdurbin/godzilla-sim-issue-tracker#190).
+func cursor_control() -> Control:
+	if _element.is_empty() or not _is_active():
+		return null
+	return _resolve_control(_element)
+
+
 # --- Debug accessors (read-only; consumed by NavDebugOverlay) ---
 
 func debug_state() -> Dictionary:

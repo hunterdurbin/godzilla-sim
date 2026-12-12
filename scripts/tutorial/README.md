@@ -12,6 +12,7 @@ one **scripted seat** (`SessionConfig.scripted_seats`).
 | `lesson_step.gd` | `LessonStep` — one step's data, plus the matching rules for its game action and fixed answers |
 | `lesson_wait.gd` | `LessonWait` — what an explain step waits for and how it holds the engine: the one place the wait mechanism lives |
 | `lesson_runner.gd` | `LessonRunner` — the step engine: plays a `Lesson` on a LESSON match, Next / Back / Restart / Exit, completion |
+| `lesson_policy.gd` | `LessonPolicy` — the board's IntentPolicy during a lesson: a BoardIntent translated into `allows_main_action` / `allows_answer` (hunterdurbin/godzilla-sim-issue-tracker#190; the board half is `scenes/tutorial/`) |
 
 The scripted seat's script, its answers to engine choices and the engine
 holds live on `LessonPlayerInput` (`scripts/core/input/lesson_player_input.gd`),

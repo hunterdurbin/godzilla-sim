@@ -543,6 +543,11 @@ func place_selected_card(zone: int, source: StringName) -> void:
 			card_id, zone, source), _cancel_selection)
 
 
+## The open choice prompt's panel, or null (BoardTargets `ChoicePanel`).
+func choice_panel() -> Control:
+	return _choice_panel if is_instance_valid(_choice_panel) else null
+
+
 ## Whether a step of the action flow is open (a card or zone pick, the
 ## pass confirmation): the controller's hovered play starts none then.
 func has_staged_step() -> bool:

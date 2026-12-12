@@ -136,6 +136,10 @@ var _client_gradients_applied: bool:
 @onready var _nav: GamepadBoardNav = $GamepadBoardNav
 ## Spotlight / controller-nav name table (public: the lesson runner reads it).
 @onready var board_targets: BoardTargets = $BoardTargets
+## The board element under the controller cursor, or null while the pad is
+## not driving the board (the lesson layer's pad-A pulse check).
+var pad_cursor_control: Control:
+	get: return _nav.cursor_control() if _nav else null
 @onready var board_editor_overlay: BoardEditorOverlayUI = $BoardEditorOverlay
 
 # UI references
@@ -700,7 +704,11 @@ func _start_game() -> void:
 		_tracker.suppress_first_toast = true
 		_apply_gradients_and_sync()
 		SfxManager.play("game_setup")
-		turn_manager.resume_game()
+		# A lesson's runner resumes the match once it has scripted the
+		# seat and armed its first wait (LessonRunner.start;
+		# hunterdurbin/godzilla-sim-issue-tracker#190).
+		if not is_lesson_game:
+			turn_manager.resume_game()
 		return
 
 	if is_bot_game:
