@@ -211,8 +211,9 @@ func _on_effect_stack_changed(stack: Array) -> void:
 # --- Routing helpers ---
 
 func _is_automated_seat(player_id: int) -> bool:
-	# Read live — the bot is constructed after session_started fires.
-	return session.is_automated_seat(player_id)
+	# Read live — the bot is constructed after session_started fires. No
+	# session (a router built bare, as unit tests do) automates no seat.
+	return session != null and session.is_automated_seat(player_id)
 
 
 func _send_to_remote(player_id: int, method: String, args: Array, dispatcher: Callable) -> void:
