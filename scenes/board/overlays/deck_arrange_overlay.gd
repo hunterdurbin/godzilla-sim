@@ -27,6 +27,10 @@ var _dragging_card: Control = null
 var _drag_source: String = "" # "keep" or "discard"
 var _drag_index: int = -1
 var _drop_indicator: ColorRect = null
+## The resolve callback (EffectUIRouter) takes the answer plus how to close
+## this overlay, and closes it only once the board's IntentPolicy accepts the
+## answer — a refused answer leaves the overlay open
+## (hunterdurbin/godzilla-sim-issue-tracker#184).
 var _resolve_cb: Callable = Callable()
 
 
@@ -369,16 +373,22 @@ func get_minimize_info() -> Dictionary:
 
 
 func _on_confirm() -> void:
-	visible = false
 	var keep := _keep.duplicate()
 	var discard := _discard.duplicate()
+	var cb := _resolve_cb
+	if cb.is_valid():
+		cb.call(keep, discard, _close)
+	else:
+		_close()
+
+
+## Hide and empty the overlay (its answer was accepted).
+func _close() -> void:
+	visible = false
 	_keep.clear()
 	_discard.clear()
 	for child in _keep_cards.get_children():
 		child.queue_free()
 	for child in _discard_cards.get_children():
 		child.queue_free()
-	var cb := _resolve_cb
 	_resolve_cb = Callable()
-	if cb.is_valid():
-		cb.call(keep, discard)

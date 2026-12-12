@@ -62,7 +62,12 @@ func validate_action(state: GameState, action: CardEnums.ActionType, params: Dic
 			var card: Dictionary = player.hand[hand_index]
 			return get_valid_zones_for_card(card, player, opponent).has(int(params.get("zone_index", -1)))
 		CardEnums.ActionType.PLAY_STRATEGY:
-			return get_playable_strategy_cards(player).has(hand_index)
+			if not get_playable_strategy_cards(player).has(hand_index):
+				return false
+			# 10.5.2.1.3: the strategy zone the player indicated must be free.
+			# Omitted, the engine takes the first empty one.
+			return not params.has("strategy_index") \
+					or player.get_empty_strategy_zone_indices().has(int(params["strategy_index"]))
 		CardEnums.ActionType.GAIN_RAGE:
 			return get_monster_cards_for_rage(player).has(hand_index)
 		CardEnums.ActionType.PLAY_MONSTER:

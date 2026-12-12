@@ -43,13 +43,20 @@ func _cancel(player_id: int) -> void:
 	events.play_cancelled.emit(player_id)
 
 
-func play_strategy_card(hand_index: int, state: GameState) -> void:
+func play_strategy_card(hand_index: int, state: GameState, strategy_index: int = -1) -> void:
 	## The Activate action; legality was decided when RulesEngine offered it.
+	## `strategy_index` is the strategy zone the player indicated (10.5.2.1.3,
+	## hunterdurbin/godzilla-sim-issue-tracker#189); -1 = the first empty one.
 	## Signals: GameEvents.passive_applied per rank modifier the play used.
 	var player := state.get_current_player()
+	if strategy_index >= 0 and strategy_index not in player.get_empty_strategy_zone_indices():
+		# The host refuses this in validate_action; a local submit is not
+		# validated, so keep the card out of limbo.
+		push_warning("[PlayActions] strategy zone %d is not free; using the first empty one" % strategy_index)
+		strategy_index = -1
 	check_timing.note_passive_terms(_play_passive_terms(player.player_id, player.hand[hand_index], -1))
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
-	enter_zone.play_strategy(player.player_id, card, EnterZone.Source.HAND, false)
+	enter_zone.play_strategy(player.player_id, card, EnterZone.Source.HAND, false, strategy_index)
 
 
 func _play_passive_terms(player_id: int, card: Dictionary, zone_index: int) -> Array:

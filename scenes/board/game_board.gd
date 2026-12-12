@@ -121,6 +121,11 @@ var _client_gradients_applied: bool:
 @onready var _ability_banner: ActiveAbilityBanner = $ActiveAbilityBanner
 @onready var _hand: HandController = $HandController
 @onready var _selection: SelectionController = $SelectionController
+## Public (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#184): the one
+## place board input becomes a game action. A lesson installs its
+## IntentPolicy here (`input_router.policy`) and listens to
+## `input_router.intent_refused`.
+@onready var input_router: BoardInputRouter = $BoardInputRouter
 @onready var _mobile: MobileLayout = $MobileLayout
 @onready var _effect_stack: EffectStackPanel = $EffectStackPanel
 @onready var _sys_menu: SystemMenuController = $SystemMenuController
@@ -256,45 +261,26 @@ var waiting_for_card_select: bool:
 var waiting_for_zone_select: bool:
 	get: return _selection.waiting_for_zone_select
 	set(v): _selection.waiting_for_zone_select = v
-var selected_card_id: String:
-	get: return _selection.selected_card_id
-	set(v): _selection.selected_card_id = v
 @warning_ignore("unused_private_class_variable") # read via _board._x by modules
 var _selected_card_data: Dictionary:
 	get: return _selection._selected_card_data
 	set(v): _selection._selected_card_data = v
 var _awaiting_confirmation: bool = false
+## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STEP).
+var _confirmation_seat: int = -1
 var _discard_selecting: bool:
 	get: return _selection._discard_selecting
 var _discard_player_id: int:
 	get: return _selection._discard_player_id
-var _hand_card_selecting: bool:
-	get: return _selection._hand_card_selecting
-var _hand_card_allow_skip: bool:
-	get: return _selection._hand_card_allow_skip
 var _zone_target_selecting: bool:
 	get: return _selection._zone_target_selecting
-var _zone_target_allow_skip: bool:
-	get: return _selection._zone_target_allow_skip
 var _zones_target_selecting: bool:
 	get: return _selection._zones_target_selecting
 var _strategy_target_selecting: bool:
 	get: return _selection._strategy_target_selecting
+@warning_ignore("unused_private_class_variable") # read by BoardEditorOverlay
 var _choice_selecting: bool:
 	get: return _selection._choice_selecting
-var _zone_select_valid: Array[int]:
-	get: return _selection._zone_select_valid
-	set(v): _selection._zone_select_valid = v
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _drag_card: Control:
-	get: return _selection._drag_card
-	set(v): _selection._drag_card = v
-@warning_ignore("unused_private_class_variable")
-var _drag_valid_zones: Array[int]:
-	get: return _selection._drag_valid_zones
-var _confirming_pass: bool:
-	get: return _selection._confirming_pass
-	set(v): _selection._confirming_pass = v
 var _leave_dialog: ConfirmationDialog = null
 
 
@@ -415,6 +401,12 @@ func _ready() -> void:
 	is_lesson_game = NetworkManager.mode == NetworkManager.Mode.LESSON
 	_is_lobby_bot = NetworkManager.is_lobby_bot_game()
 	local_player_id = NetworkManager.get_local_player_id() if is_multiplayer_game else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
+	# Game actions and engine-choice answers leave through one port (ADR 0009):
+	# a client sends them to the host, a host / solo board to its own engine.
+	if is_multiplayer_game and not NetworkManager.is_host():
+		_session.commands = RemoteMatchCommands.new(_sync)
+	else:
+		_session.commands = LocalMatchCommands.new(_session, func(chosen_id: int) -> void: _first_player.result = chosen_id)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
 	log_view.viewer_seat = GameLog.NO_VIEWER if is_hotseat_game else local_player_id
@@ -446,6 +438,7 @@ func _ready() -> void:
 	_router.card_zoom_request = _show_card_zoom
 	_router.ability_banner_show = _ability_banner.show_ability
 	_router.ability_banner_hide = _ability_banner.hide_banner
+	_router.answer_sink = input_router.submit
 	_ability_banner.zoom_requested = _show_card_zoom
 	card_zoom_overlay.on_hidden = _on_card_zoom_hidden
 	card_zoom_overlay.on_source_clicked = _zoom_to_source
@@ -532,6 +525,7 @@ func _ready() -> void:
 
 	# Connect buttons
 	_selection.setup()
+	input_router.setup()
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
 	btn_concede.pressed.connect(_on_concede_pressed)
 	btn_main_menu.pressed.connect(_on_main_menu_pressed)
@@ -880,9 +874,11 @@ func _get_opponent_player() -> PlayerState:
 	return _get_player_state(1 - _get_current_pid())
 
 
-# --- Action submission (routes to TurnManager or RPC) ---
+# --- Action submission (BoardInputRouter sends it through MatchCommands) ---
 
-func _submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> void:
+## UI bookkeeping BoardInputRouter runs right before it sends a PLAY /
+## END_MAIN game action: mark it pending and lock the action buttons.
+func _before_action_sent() -> void:
 	_action_pending = true
 	_action_submitted_ms = Time.get_ticks_msec()
 	_disable_all_buttons()
@@ -890,12 +886,6 @@ func _submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> vo
 	# host's _rpc_receive_action_context handles this, but solo never gets that
 	# RPC so a clicked-then-played card kept its yellow HighlightOverlay forever.
 	_clear_card_highlight()
-	if not is_multiplayer_game or NetworkManager.is_host():
-		turn_manager.submit_action(action, params)
-	else:
-		var params_json := JSON.stringify(params) if not params.is_empty() else ""
-		RpcLogger.log_send("submit_action", 4 + params_json.length())
-		_sync._rpc_submit_action.rpc_id(NetworkManager.host_peer_id, int(action), params_json)
 
 
 ## Tracker shim — display logic lives on TurnTrackerModule (sync and a few
@@ -982,28 +972,43 @@ func _on_confirmation_requested(prompt: String, setting: String) -> void:
 				RpcLogger.log_send("confirmation_requested", prompt.length() + setting.length())
 				_sync._rpc_confirmation_requested.rpc_id(peer_id, prompt, setting)
 		return
-	# Local player: check their per-player settings
-	if _player_settings[current_pid].get(setting, false):
-		_session.player_input.resolve_confirmation()
+	# Local player: check their per-player settings. An auto-skip the policy
+	# refuses shows the step instead (it is the setting's, not a gesture).
+	if _player_settings[current_pid].get(setting, false) \
+			and input_router.allows(BoardIntent.confirm_step(current_pid, BoardIntent.PROBE)):
+		input_router.submit(BoardIntent.confirm_step(current_pid, &"auto_skip"))
 		return
-	_show_confirmation(prompt)
+	_show_confirmation(prompt, current_pid)
 
 
-func _show_confirmation(prompt: String) -> void:
+## Draw / next-turn step for `seat` (the local player answering it). Confirm
+## answers it through BoardInputRouter (CONFIRM_STEP), whose executor calls
+## _close_step_confirmation — no coroutine waits on the button, so a rematch
+## or teardown mid-step leaves nothing behind.
+func _show_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
+	_confirmation_seat = seat
 	_disable_all_buttons()
 	btn_confirm.text = _resolve_translated_text(prompt)
 	_fit_button_text(btn_confirm)
-	btn_confirm.disabled = false
-	await btn_confirm.pressed
+	_apply_confirmation_offer()
+
+
+## The step confirmation's Confirm, enabled when the policy allows it.
+func _apply_confirmation_offer() -> void:
+	btn_confirm.disabled = not input_router.allows(
+			BoardIntent.confirm_step(_confirmation_seat, BoardIntent.PROBE))
+
+
+## Take down the shown step confirmation (no-op when none is shown, e.g. an
+## auto-skipped step).
+func _close_step_confirmation() -> void:
+	if not _awaiting_confirmation:
+		return
 	_awaiting_confirmation = false
+	_confirmation_seat = -1
 	btn_confirm.disabled = true
 	btn_confirm.add_theme_font_size_override("font_size", 18)
-	if turn_manager:
-		_session.player_input.resolve_confirmation()
-	elif is_multiplayer_game:
-		RpcLogger.log_send("confirmation_resolved", 0)
-		_sync._rpc_confirmation_resolved.rpc_id(NetworkManager.host_peer_id)
 
 
 func _on_state_changed() -> void:
@@ -1199,6 +1204,7 @@ func _execute_rematch() -> void:
 	# 4. Reset game_board state variables
 	_action_pending = false
 	_awaiting_confirmation = false
+	_confirmation_seat = -1
 	_selection.reset_for_rematch()
 	_first_player.choosing = false
 	_first_player.chooser_id = -1
@@ -1401,23 +1407,8 @@ func _input(event: InputEvent) -> void:
 			_restore_minimized_overlay()
 		elif _is_mobile_layout and _mobile.fab_expanded():
 			_collapse_fab_instant()
-		elif _choice_selecting:
-			pass # Mandatory — must pick an option
-		elif _hand_card_selecting and _hand_card_allow_skip:
-			_skip_hand_card_selection()
-		elif _zone_target_selecting and _zone_target_allow_skip:
-			_skip_zone_target()
-		elif _zones_target_selecting:
-			pass # Mandatory — up-to prompts decline via Confirm, not ESC
-		elif waiting_for_card_select or waiting_for_zone_select:
-			_clear_card_highlight()
-			_cancel_selection()
-			if turn_manager:
-				_update_action_buttons(turn_manager.rules_engine.get_valid_actions(turn_manager.game_state))
-			else:
-				_update_action_buttons(_client_playable.get("valid_actions", []))
-		elif _confirming_pass:
-			_cancel_pass_confirmation()
+		elif input_router.cancel_key():
+			pass # Board rungs: prompt skip / refusal, cancel the staged action
 		elif not GamepadHelper.is_using_gamepad():
 			# Controller has no path to the leave dialog (it can't be pad-navigated);
 			# pad users leave via the on-screen Main Menu button instead.
@@ -1430,28 +1421,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if not waiting_for_zone_select:
-		return
-
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		var board := _get_active_player_board()
-		if not board:
-			return
-
-		var mouse_pos := get_global_mouse_position()
-		for i in _zone_select_valid:
-			var slot: Slot = board.zone_slots[i]
-			var rect := Rect2(slot.global_position, slot.size)
-			if rect.has_point(mouse_pos):
-				var hand_idx: int = _find_hand_index_by_id(selected_card_id)
-				_cancel_selection()
-				get_viewport().set_input_as_handled()
-				if hand_idx >= 0:
-					_submit_action(CardEnums.ActionType.PLAY_BATTLE, {
-						"hand_index": hand_idx,
-						"zone_index": i
-					})
-				return
+	# Battle-card placement: hit-tested before GUI picking (a card on the
+	# slot would otherwise take the click).
+	if input_router.pointer_pressed(event):
+		get_viewport().set_input_as_handled()
 
 
 # --- Mobile shims: logic lives on MobileLayout ---
@@ -1480,6 +1453,19 @@ func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
 	_mobile._sync_mobile_cp_tray(labels)
 
 
+## Re-derive what the board offers — action-button enables, the selectable
+## hand cards, zone and strategy highlights, the open prompt's picks, the
+## step confirmation — from the current state and `input_router.policy`
+## (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#184). Installing a
+## policy calls it; a lesson calls it when its step changes. Nothing runs.
+func refresh_actions() -> void:
+	if _selection == null:
+		return # Before _ready
+	_selection.refresh_offers()
+	if _awaiting_confirmation:
+		_apply_confirmation_offer()
+
+
 # --- Selection shims: logic lives on SelectionController ---
 
 func _cancel_selection() -> void:
@@ -1498,10 +1484,6 @@ func _get_active_player_board() -> Control:
 	return _selection._get_active_player_board()
 
 
-func _find_hand_index_by_id(card_id: String) -> int:
-	return _selection._find_hand_index_by_id(card_id)
-
-
 func _clear_card_highlight() -> void:
 	_selection._clear_card_highlight()
 
@@ -1510,28 +1492,8 @@ func _force_cleanup_discard_selection() -> void:
 	_selection._force_cleanup_discard_selection()
 
 
-func _skip_hand_card_selection() -> void:
-	_selection._skip_hand_card_selection()
-
-
-func _skip_zone_target() -> void:
-	_selection._skip_zone_target()
-
-
-func _cancel_pass_confirmation() -> void:
-	_selection._cancel_pass_confirmation()
-
-
 func _cleanup_choice_selection() -> void:
 	_selection._cleanup_choice_selection()
-
-
-func _on_hand_drag_started(card: Control) -> void:
-	_selection._on_hand_drag_started(card)
-
-
-func _on_hand_drag_ended(card: Control) -> void:
-	_selection._on_hand_drag_ended(card)
 
 
 # --- UI helpers ---
@@ -1772,9 +1734,11 @@ func hide_ability_banner() -> void:
 func _show_monster_rankup(monsters: Array, valid_indices: Array[int], prompt: String, resolve_cb: Callable) -> void:
 	_play_action_required_if_not_turn_player(local_player_id)
 	_disable_all_buttons()
-	monster_deck_view_overlay.show_rankup(monsters, valid_indices, prompt, func(index: int) -> void:
-		btn_confirm.disabled = true
-		resolve_cb.call(index))
+	monster_deck_view_overlay.show_rankup(monsters, valid_indices, prompt,
+		func(index: int, close: Callable) -> bool:
+			return resolve_cb.call(index, func() -> void:
+				btn_confirm.disabled = true
+				close.call()))
 
 
 # --- Zone stack view UI ---
@@ -1794,6 +1758,7 @@ func _on_zone_slot_clicked(zone_num: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("zone", pid, zone_num - 1):
 		return
 	if waiting_for_card_select or waiting_for_zone_select or _zone_target_selecting or _zones_target_selecting:
+		input_router.zone_slot_clicked(pid, zone_num - 1)
 		return
 	var player := _get_player_state(pid)
 	var zone_idx: int = zone_num - 1
@@ -1850,6 +1815,7 @@ func _on_strategy_slot_clicked(strategy_idx: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("strategy", pid, strategy_idx):
 		return
 	if waiting_for_card_select or waiting_for_zone_select or _zone_target_selecting or _zones_target_selecting or _strategy_target_selecting:
+		input_router.strategy_slot_clicked(pid, strategy_idx)
 		return
 	var player := _get_player_state(pid)
 	if strategy_idx < 0 or strategy_idx >= player.strategy_zones.size():
@@ -2110,11 +2076,11 @@ func _show_remote_hand_card_selection(valid_indices: Array[int], prompt: String,
 
 ## Draw / next-turn step: answered at once when the player auto-skips it.
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
-	if _player_settings[local_player_id].get(setting, false):
-		RpcLogger.log_send("confirmation_resolved", 0)
-		_sync._rpc_confirmation_resolved.rpc_id(NetworkManager.host_peer_id)
+	if _player_settings[local_player_id].get(setting, false) \
+			and input_router.allows(BoardIntent.confirm_step(local_player_id, BoardIntent.PROBE)):
+		input_router.submit(BoardIntent.confirm_step(local_player_id, &"auto_skip"))
 		return
-	_show_confirmation(prompt)
+	_show_confirmation(prompt, local_player_id)
 
 
 func _show_remote_hand_discard(count: int, source_id: String) -> void:
