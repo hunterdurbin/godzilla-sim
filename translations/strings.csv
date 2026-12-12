@@ -1270,6 +1270,16 @@ STR_EXT_OPEN_FOLDER_TITLE,Open Folder,フォルダを開く
 STR_EXT_OPEN_URL_PROMPT_FMT,Leave the game and open %s in your browser?,ゲームを離れてブラウザで %s を開きますか？
 STR_EXT_OPEN_FOLDER_PROMPT_FMT,Leave the game and open %s in your file manager?,ゲームを離れてファイルマネージャーで %s を開きますか？
 STR_EXT_OPEN_OK,Open,開く
+STR_TUTORIAL_L04_STEP_01,Your opponent has three battle cards: 3000 + 3000 + 2000 = [b]8000[/b] counter power.,
+STR_TUTORIAL_L04_STEP_02,"Your monster's threat level is [b]6000[/b]. At the end of this turn it advances to zone 7. In your opponent's counter phase, 8000 is at least 6000, so they would counter it: it would be pushed back to zone 4 and replaced by the next rank from your monster deck.",
+STR_TUTORIAL_L04_STEP_03,[b]Gain rage:[/b] discard a monster card from your hand. Its rank doesn't matter. Each rage gives your monster +5000 threat level.,
+STR_TUTORIAL_L04_STEP_04,Press [b]Gain Rage[/b] and discard Godzilla(1995).,
+STR_TUTORIAL_L04_STEP_05,Rage 1: threat level 6000 + 5000 = [b]11000[/b]. That beats their 8000.,
+STR_TUTORIAL_L04_STEP_06,Your rage stays through your opponent's whole turn. It only goes back to 0 at the start of [i]your[/i] next turn. Gain it when you need protection.,
+STR_TUTORIAL_L04_STEP_07,Press [b]End Main[/b].,
+STR_TUTORIAL_L04_STEP_08,"Your monster advances to zone 7, closer to the opponent.",
+STR_TUTORIAL_L04_STEP_09,Your opponent's counter phase: 8000 counter power against your 11000. Not enough. Your monster holds zone 7.,
+STR_TUTORIAL_L04_STEP_10,Rage is your shield on your opponent's turn. Lesson complete.,
 STR_TUTORIAL_L05_STEP_01,Your opponent's monster is in [b]zone 6[/b]. That number is your limit: you may play battle cards of [b]rank 6 or lower[/b].,
 STR_TUTORIAL_L05_STEP_02,Mechagodzilla is rank 7 and Destoroyah Perfect Form is rank 8: too high for now. They become playable when the opponent comes closer.,
 STR_TUTORIAL_L05_STEP_03,"Super-X is rank 4, so you can play it. It adds 3000 counter power.",

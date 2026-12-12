@@ -20,15 +20,23 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## "LESSON PLAYTHROUGH TEST: PASS". Headless with --verbose it is also a
 ## leak check (no "Leaked instance" line).
 ##
-## Supported game actions: PLAY_BATTLE and PASS (End Main). A lesson that
-## needs another (a strategy play, Gain Rage, Invade, a monster play, an
-## answer to an engine choice) adds it to `_play_action`.
+## Supported game actions: PLAY_BATTLE, GAIN_RAGE and PASS (End Main). A
+## lesson that needs another (a strategy play, Invade, a monster play, an
+## answer to an engine choice) adds it to `_play_action` (Invade and a
+## monster play, picked from the hand like Gain Rage, add a row to
+## HAND_PICK_PAD_TRIGGERS where the pad has one).
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
 ## The course length shown as "Lesson N of 16" (docs/tutorial/README.md
 ## § Lesson order); the lesson menu's registry owns it in the game.
 const LESSON_COUNT := 16
+## Actions begun from the action button then a hand card (the pick plays
+## it): the trigger that plays the hovered hand card with the pad
+## (pad_play_card_rage = LT, GlyphDB.default_map).
+const HAND_PICK_PAD_TRIGGERS := {
+	CardEnums.ActionType.GAIN_RAGE: JOY_AXIS_TRIGGER_LEFT,
+}
 var _lesson_path: String = OS.get_environment("LESSON_PATH")
 ## Refusals `_play_action` provokes on purpose (they pulse) before the
 ## allowed gesture.
@@ -194,9 +202,27 @@ func _play_action(n: int, step: LessonStep) -> void:
 					_provoked_pulses += 1
 					await _settle_pulse()
 				await _click(board.board_targets.rect_of(zone_name).get_center())
+		var action_type when action_type in HAND_PICK_PAD_TRIGGERS:
+			await _play_hand_pick(n, step, action_type)
 		_:
 			_check(false, "step %d: %s is not driven yet (add it to _play_action)" % [
 				n, CardEnums.ActionType.keys()[step.main_action_type()]])
+
+
+## An action that only picks a hand card (Gain Rage): the action button,
+## then the card; with the pad, the cursor on the card and its trigger.
+func _play_hand_pick(n: int, step: LessonStep, action_type: int) -> void:
+	var card_name := "card %s @ Player1Hand" % step.action["card"]
+	if _pad:
+		await _pad_to(_scene.board.board_targets.control_of(card_name))
+		await _shot("%02d_action_card_hovered" % n)
+		await _press_trigger(HAND_PICK_PAD_TRIGGERS[action_type])
+	else:
+		await _press_named(_button_of(action_type))
+		await _tick(5)
+		await _shot("%02d_action_card_offer" % n)
+		# The hand lays itself out again for the pick: find the card after.
+		await _click(_card_grip_point(_scene.board.board_targets.control_of(card_name)))
 
 
 ## A point on an empty zone outside the dialog and the step's targets, or
