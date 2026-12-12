@@ -398,6 +398,21 @@ STR_TUTORIAL_SELECT_SUBTITLE,"Lessons in the recommended order. Every lesson is 
 STR_TUTORIAL_LESSON_NUMBER_FMT,Lesson {N},レッスン {N}
 STR_TUTORIAL_COMING_SOON,Coming soon,近日公開
 STR_TUTORIAL_L01_TITLE,Board tour,盤面の見方
+STR_TUTORIAL_L01_STEP_01,Welcome! This is a game between two monsters. Each of you has a monster that marches across a row of zones toward the other side. This tour shows you the board.,
+STR_TUTORIAL_L01_STEP_02,"This is your monster card, the [b]invading monster[/b]. It is always in one of your zones; the game starts with your rank I monster in zone 1.",
+STR_TUTORIAL_L01_STEP_03,"You have [b]8 zones[/b], numbered 1 to 8. Your monster moves forward through them, from zone 1 toward zone 8. Your [b]battle cards[/b] are also placed in these zones.",
+STR_TUTORIAL_L01_STEP_04,Zone 8 touches your opponent's zone 8. From your zone 8 your monster can invade straight into your opponent's side.,
+STR_TUTORIAL_L01_STEP_05,"Your opponent has the same 8 zones, mirrored. Their monster marches toward you the same way.",
+STR_TUTORIAL_L01_STEP_06,"This is your [b]monster deck[/b]: the rank II, III and IV versions of your monster, kept face down. When your monster is [b]countered[/b], the next rank comes from here.",
+STR_TUTORIAL_L01_STEP_07,These are your two [b]strategy zones[/b]. A strategy card you activate goes here and does its effect.,
+STR_TUTORIAL_L01_STEP_08,"This is your monster's [b]rage[/b]. Each point of rage gives your monster +5000 threat level, which makes it harder to counter. Rage goes back to 0 at the start of each of your turns.",
+STR_TUTORIAL_L01_STEP_09,"Your [b]deck[/b]: 50 cards, face down, in a fixed order. You draw from the top.",
+STR_TUTORIAL_L01_STEP_10,"Your [b]discard pile[/b]. Used and destroyed cards go here, face up; anyone may look at it.",
+STR_TUTORIAL_L01_STEP_11,Your [b]hand[/b]. Only you can see it. There is no hand size limit.,
+STR_TUTORIAL_L01_STEP_12,"Each turn has four phases: start, main, counter and end. The next lesson walks through them.",
+STR_TUTORIAL_L01_STEP_13,[b]How you win (1):[/b] invade past your zone 8 into your opponent's side while their zone 8 has no battle card. That is [b]victory through invasion[/b].,
+STR_TUTORIAL_L01_STEP_14,[b]How you win (2):[/b] counter your opponent's monster when their monster deck has no next rank to play. That is [b]victory through countering[/b]. The same is true for you: protect your monster deck.,
+STR_TUTORIAL_L01_STEP_15,That's the board. Next: the three kinds of cards.,
 STR_TUTORIAL_L02_TITLE,Card types,カードの種類
 STR_TUTORIAL_L03_TITLE,Turn flow,ターンの流れ
 STR_TUTORIAL_L04_TITLE,Gain rage,怒り獲得
