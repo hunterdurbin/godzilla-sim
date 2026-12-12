@@ -298,6 +298,11 @@ var _rematch_wants: Array[bool] = [false, false]
 
 
 func _rematch_with_deck(pid: int, payload: Dictionary) -> void:
+	# Mid-match a deck change would stick for the next rematch even if the
+	# player never asked for one at game end: ignore it, as _mark_rematch_want does.
+	if not _rematch_open(pid):
+		push_warning("[HeadlessBoard] Ignored rematch deck from player %d: the match is not over" % pid)
+		return
 	var monster_entries: Array = payload.get("monster", [])
 	var main_entries: Array = payload.get("main", [])
 	var errors := GameModeValidator.validate(room.game_mode, monster_entries, main_entries)
@@ -313,8 +318,14 @@ func _reset_rematch_wants() -> void:
 	_rematch_wants = [false, false]
 
 
+## A seated player may ask for a rematch (and change deck for it) only once
+## the match is over.
+func _rematch_open(pid: int) -> bool:
+	return pid >= 0 and pid <= 1 and _session.turn_manager != null and _session.turn_manager.is_game_over
+
+
 func _mark_rematch_want(pid: int) -> void:
-	if pid < 0 or _session.turn_manager == null or not _session.turn_manager.is_game_over:
+	if not _rematch_open(pid):
 		return
 	_rematch_wants[pid] = true
 	if _rematch_wants[0] and _rematch_wants[1]:
