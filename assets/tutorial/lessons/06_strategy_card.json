@@ -1,0 +1,39 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_06_strategy_card.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L06_STEP_01",
+			"spotlight": ["P1.Zone3"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L06_STEP_02", "dialog": "top",
+			"card": {"card": "ESD02-015", "at": "Player1Hand", "callouts": ["rank"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L06_STEP_03", "dialog": "top",
+			"card": {"card": "ESD01-016", "at": "Player1Hand", "callouts": ["rank", "text"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L06_STEP_04",
+			"spotlight": ["P1.Zone3", "P2.Zone8"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L06_STEP_05",
+			"spotlight": ["ActionPanel/Row1/PlayStrategy", "P1.Strategy1"], "dialog": "top",
+			"action": {"action": "PLAY_STRATEGY", "card": "ESD01-016", "params": {"strategy_index": 0}}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L06_STEP_06",
+			"spotlight": ["P2.Zone8", "P2.DiscardInfo"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L06_STEP_07",
+			"spotlight": ["P1.Strategy1"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L06_STEP_08", "dialog": "centre"
+		}
+	]
+}

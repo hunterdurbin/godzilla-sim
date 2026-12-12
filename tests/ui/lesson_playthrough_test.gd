@@ -15,23 +15,29 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##
 ##   godot --path . res://tests/ui/LessonPlaythroughTest.tscn
 ## Env: LESSON_PATH (default Lesson 05), LESSON_NUMBER (default 5),
-## LESSON_TEST_INPUT=pad (controller), LESSON_TEST_MOBILE=1 (mobile layout),
+## LESSON_TEST_INPUT=pad (controller) or =drag (the mouse, a card play
+## dragged from the hand onto its zone), LESSON_TEST_MOBILE=1 (mobile layout),
 ## VERIFY_SHOT_DIR=<dir> (headful screenshots, one per step). Prints
 ## "LESSON PLAYTHROUGH TEST: PASS". Headless with --verbose it is also a
 ## leak check (no "Leaked instance" line).
 ##
-## Supported game actions: PLAY_BATTLE, GAIN_RAGE, PLAY_MONSTER, PASS (End
-## Main) and answering an engine choice put to the player (`_answer_choice`:
-## the rank-up pick). A lesson that needs another (a strategy play, Invade,
-## another choice) adds it to `_play_action` / `_answer_choice` (Invade,
-## picked from the hand like Gain Rage, reuses `_play_hand_pick`).
+## Supported game actions: PLAY_BATTLE, PLAY_STRATEGY, GAIN_RAGE,
+## PLAY_MONSTER, PASS (End Main) and answering an engine choice put to the
+## player (`_answer_choice`: the rank-up pick). A lesson that needs another
+## (Invade, another choice) adds it to `_play_action` / `_answer_choice`
+## (Invade, picked from the hand like Gain Rage, reuses `_play_hand_pick`).
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
 ## The course length shown as "Lesson N of 16" (docs/tutorial/README.md
 ## § Lesson order); the lesson menu's registry owns it in the game.
 const LESSON_COUNT := 16
+## Strategy1 and Strategy2: Strategy3 stays hidden in lessons
+## (docs/tutorial/README.md § Engine and board limits, 6).
+const SHOWN_STRATEGY_ZONES := 2
 var _lesson_path: String = OS.get_environment("LESSON_PATH")
+## LESSON_TEST_INPUT=drag: card plays are dragged, not clicked.
+var _drag: bool = OS.get_environment("LESSON_TEST_INPUT") == "drag"
 ## Refusals `_play_action` provokes on purpose (they pulse) before the
 ## allowed gesture.
 var _provoked_pulses: int = 0
@@ -180,7 +186,9 @@ func _play_action(n: int, step: LessonStep) -> void:
 		CardEnums.ActionType.PLAY_BATTLE:
 			var card := board.board_targets.control_of("card %s @ Player1Hand" % step.action["card"])
 			var zone_name := "P1.Zone%d" % (int(step.action["params"]["zone_index"]) + 1)
-			if _pad:
+			if _drag:
+				await _drag_drop(await _drag_press(card), board.board_targets.control_of(zone_name))
+			elif _pad:
 				# A on the hand card begins its play; the zone prompt follows.
 				await _pad_to(card)
 				await _press_physical(JOY_BUTTON_A)
@@ -195,38 +203,102 @@ func _play_action(n: int, step: LessonStep) -> void:
 				await _shot("%02d_action_zone_offer" % n)
 				# A zone the step does not name is refused while staging.
 				var wrong := _empty_zone_outside_dialog(LessonTargets.step_targets(step, step.spotlight))
-				if not wrong.is_empty():
-					var pulses := _scene.layer.pulse_count
-					await _click(board.board_targets.rect_of(wrong).get_center())
-					_check(_scene.layer.pulse_count == pulses + 1, "step %d: %s did not pulse" % [n, wrong])
-					_check(_step() == n, "step %d: %s passed the step" % [n, wrong])
-					_provoked_pulses += 1
-					await _settle_pulse()
+				await _provoke_refusal(n, wrong)
 				await _click(board.board_targets.rect_of(zone_name).get_center())
+		CardEnums.ActionType.PLAY_STRATEGY:
+			await _play_strategy(n, step)
 		CardEnums.ActionType.GAIN_RAGE:
 			# The pad plays the hovered card with LT (pad_play_card_rage).
-			await _play_hand_pick(n, step, CardEnums.ActionType.GAIN_RAGE, JOY_AXIS_TRIGGER_LEFT)
+			await _play_hand_pick(n, step, CardEnums.ActionType.GAIN_RAGE,
+					_press_trigger.bind(JOY_AXIS_TRIGGER_LEFT))
 		CardEnums.ActionType.PLAY_MONSTER:
 			# The pad plays a hovered monster card as the monster with A.
-			await _play_hand_pick(n, step, CardEnums.ActionType.PLAY_MONSTER, JOY_AXIS_INVALID, JOY_BUTTON_A)
+			await _play_hand_pick(n, step, CardEnums.ActionType.PLAY_MONSTER,
+					_press_physical.bind(JOY_BUTTON_A))
 		_:
 			_check(false, "step %d: %s is not driven yet (add it to _play_action)" % [
 				n, CardEnums.ActionType.keys()[step.main_action_type()]])
 
 
+## The step's strategy card into its strategy zone (rule 10.5.2.1.3: with
+## two free the player picks one, hunterdurbin/godzilla-sim-issue-tracker#189;
+## with one free the card goes there with no slot step).
+func _play_strategy(n: int, step: LessonStep) -> void:
+	var board := _scene.board
+	var card := board.board_targets.control_of("card %s @ Player1Hand" % step.action["card"])
+	var params: Dictionary = step.action.get("params", {})
+	var slot_name := "P1.Strategy%d" % (int(params.get("strategy_index", 0)) + 1)
+	if _drag:
+		await _drag_drop(await _drag_press(card), board.board_targets.control_of(slot_name))
+		return
+	if _pad:
+		# A on the hand card begins its play; the slot pick follows.
+		await _pad_to(card)
+		await _press_physical(JOY_BUTTON_A)
+		await _tick(5)
+		if _step() > n:
+			return # one free strategy zone: no slot step
+		await _shot("%02d_action_slot_offer" % n)
+		await _pad_to(board.board_targets.control_of(slot_name))
+		await _press_physical(JOY_BUTTON_A)
+		return
+	await _press_named(_button_of(CardEnums.ActionType.PLAY_STRATEGY))
+	await _click(_card_grip_point(card))
+	await _tick(5)
+	if _step() > n:
+		return
+	await _shot("%02d_action_slot_offer" % n)
+	# A free strategy zone the step does not name is refused while staging.
+	var wrong := _free_strategy_slot_outside_dialog(slot_name)
+	await _provoke_refusal(n, wrong)
+	await _click(board.board_targets.rect_of(slot_name).get_center())
+
+
+## Click `target_name` (a zone the step does not name) while the action is
+## staged: it must be refused (one pulse) and leave the step. "" does
+## nothing.
+func _provoke_refusal(n: int, target_name: String) -> void:
+	if target_name.is_empty():
+		return
+	var pulses := _scene.layer.pulse_count
+	await _click(_scene.board.board_targets.rect_of(target_name).get_center())
+	_check(_scene.layer.pulse_count == pulses + 1, "step %d: %s did not pulse" % [n, target_name])
+	_check(_step() == n, "step %d: %s passed the step" % [n, target_name])
+	_provoked_pulses += 1
+	await _settle_pulse()
+
+
+## One of your free strategy zones other than `excluded` that the dialog
+## does not cover; "" if none.
+func _free_strategy_slot_outside_dialog(excluded: String) -> String:
+	var you: PlayerState = _scene.runner.turn_manager.game_state.players[Lesson.HUMAN_SEAT]
+	var dialog_rect := _scene.layer.dialog.get_global_rect()
+	for slot in range(SHOWN_STRATEGY_ZONES):
+		var slot_name := "P1.Strategy%d" % (slot + 1)
+		if slot_name == excluded or not you.strategy_zones[slot].is_empty():
+			continue
+		if not dialog_rect.has_point(_scene.board.board_targets.rect_of(slot_name).get_center()):
+			return slot_name
+	return ""
+
+
 ## An action that only picks a hand card (Gain Rage, a monster play): the
 ## action button, then the card; with the pad, the cursor on the card and
-## `pad_trigger` (or `pad_button`, when one is given).
-func _play_hand_pick(n: int, step: LessonStep, action_type: int, pad_trigger: JoyAxis,
-		pad_button: JoyButton = JOY_BUTTON_INVALID) -> void:
+## `pad_press` (the action's pad input, e.g. `_press_trigger.bind(LT)`);
+## dragged, the card dropped on the action's drop target
+## (LessonTargets.DROP_TARGETS, e.g. P1.RageDisplay; an action with none is
+## clicked).
+func _play_hand_pick(n: int, step: LessonStep, action_type: int, pad_press: Callable) -> void:
 	var card_name := "card %s @ Player1Hand" % step.action["card"]
-	if _pad:
+	var action_name: String = CardEnums.ActionType.keys()[action_type]
+	if _drag and LessonTargets.DROP_TARGETS.has(action_name):
+		var card := _scene.board.board_targets.control_of(card_name)
+		await _drag_drop(await _drag_press(card),
+				_scene.board.board_targets.control_of(LessonTargets.DROP_TARGETS[action_name]))
+	elif _pad:
 		await _pad_to(_scene.board.board_targets.control_of(card_name))
 		await _shot("%02d_action_card_hovered" % n)
-		if pad_button != JOY_BUTTON_INVALID:
-			await _press_physical(pad_button)
-		else:
-			await _press_trigger(pad_trigger)
+		await pad_press.call()
 	else:
 		await _press_named(_button_of(action_type))
 		await _tick(5)
