@@ -29,4 +29,4 @@ func on_enter(ctx: EffectContext) -> void:
 
 	await ctx.effect_handler.destroy_zone_and_adjacent(
 		ctx.owner.player_id, ctx.opponent, opp_column_zones,
-		tr("STR_EFF_EBP03_009_PROMPT"), 6)
+		tr("STR_EFF_EBP03_009_PROMPT"), CardEnums.Whose.OPPONENTS, 6)

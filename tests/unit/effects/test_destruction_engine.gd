@@ -385,7 +385,7 @@ func test_destroy_zone_and_adjacent_puts_rank_cap_on_the_zone_prompt() -> void:
 	var input := ScriptedPlayerInput.new()
 	var handler := _handler(state, input)
 
-	await handler.destroy_zone_and_adjacent(0, state.players[1], [ZONE] as Array[int], "pick", 2)
+	await handler.destroy_zone_and_adjacent(0, state.players[1], [ZONE] as Array[int], "pick", CardEnums.Whose.OPPONENTS, 2)
 
 	var calls := input.calls_of("select_zone")
 	assert_int(calls.size()).is_equal(1)

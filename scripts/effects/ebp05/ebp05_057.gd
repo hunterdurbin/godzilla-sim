@@ -93,4 +93,5 @@ func on_enter(ctx: EffectContext) -> void:
 		return
 	var all_zones: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7]
 	await handler.destroy_zone_and_adjacent(
-		ctx.owner.player_id, ctx.opponent, all_zones, tr("STR_EFF_EBP05_057_ZONE_PROMPT"), MAX_RANK)
+		ctx.owner.player_id, ctx.opponent, all_zones, tr("STR_EFF_EBP05_057_ZONE_PROMPT"),
+		CardEnums.Whose.OPPONENTS, MAX_RANK)

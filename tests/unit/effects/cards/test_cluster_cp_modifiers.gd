@@ -506,6 +506,26 @@ func test_monster_cp_fest_adjacent_efc01_001() -> void:
 	assert_int(handler.queries.get_monster_cp_modifier(0)).is_equal(0)
 
 
+func test_monster_cp_fest_adjacent_efc01_001_in_zone_8_ignores_opponents_zone_8() -> void:
+	# Japanese text 「これに隣接するあなたのエリアすべて」: your zones only, so
+	# the opponent's zone 8 (adjacent by 4.4.5.2) is not asked. Q356: "if
+	# this card is in Zone 8, it refers to Zones 3 and 7."
+	var state := States.make_state({
+		"p0": {
+			"current_monster": Real.instance("EFC01-001"),
+			"monster_zone": 8,
+			"zone_cards": {
+				2: Cards.battle(2, 3000, "FEST-3", [CardEnums.CardTrait.FEST]),
+				6: Cards.battle(2, 3000, "FEST-7", [CardEnums.CardTrait.FEST]),
+			},
+		},
+		"p1": {"zone_cards": {7: Cards.battle(2, 3000, "OPP-PLAIN-8")}},
+	})
+	var handler := _wire(state)
+
+	assert_int(handler.queries.get_monster_cp_modifier(0)).is_equal(10000)
+
+
 # --- Field CP modifiers (+X to OTHER zones, via get_effective_zone_cp) ---
 
 

@@ -338,21 +338,31 @@ func _destroy_zones_batch(target: PlayerState, zone_indices: Array[int]) -> Dict
 	## Returns {"results": every destroyed-or-replaced top card,
 	##          "destroyed": truly destroyed only}.
 	## Zones whose card can't be destroyed are skipped (and not reported).
-	## The targets are the top cards when the destroy starts: a card that
-	## lands in a later zone meanwhile (an on_destroy playing a copy,
+	var refs: Array[Vector2i] = []
+	for zi in zone_indices:
+		refs.append(Vector2i(target.player_id, zi))
+	return await _destroy_zone_refs_batch(refs)
+
+
+func _destroy_zone_refs_batch(refs: Array[Vector2i]) -> Dictionary:
+	## _destroy_zones_batch over (player, zone) pairs — Vector2i(player_id,
+	## zone_idx) — so one destroy can span both boards (4.4.5.2's zone 8
+	## pair). The targets are the top cards when the destroy starts: a card
+	## that lands in a later zone meanwhile (an on_destroy playing a copy,
 	## EBP05-034, resolves at once) is not one of them.
 	var results: Array[Dictionary] = []
 	var destroyed: Array[Dictionary] = []
 	var targets: Dictionary = {}
-	for zi in zone_indices:
-		if zi >= 0 and zi < 8:
-			targets[zi] = target.get_zone_top_card(zi).get("id", "")
-	for zi in zone_indices:
-		if zi < 0 or zi >= 8:
+	for ref in refs:
+		if ref.y >= 0 and ref.y < 8:
+			targets[ref] = game_state.players[ref.x].get_zone_top_card(ref.y).get("id", "")
+	for ref in refs:
+		if not targets.has(ref):
 			continue
-		if target.get_zone_top_card(zi).get("id", "") != targets[zi]:
+		var target: PlayerState = game_state.players[ref.x]
+		if target.get_zone_top_card(ref.y).get("id", "") != targets[ref]:
 			continue
-		var outcome: Outcome = await _destroy_by_effect(target, zi)
+		var outcome: Outcome = await _destroy_by_effect(target, ref.y)
 		if outcome.card.is_empty():
 			continue
 		results.append(outcome.card)
@@ -363,10 +373,18 @@ func _destroy_zones_batch(target: PlayerState, zone_indices: Array[int]) -> Dict
 
 
 
-func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones: Array[int], prompt: String, max_rank: int = -1) -> Array[Dictionary]:
-	## Let a player choose a zone, then destroy all battle cards in that zone and adjacent zones.
-	## If max_rank > 0, only cards with rank <= max_rank are destroyed.
+func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones: Array[int], prompt: String, whose: CardEnums.Whose, max_rank: int = -1) -> Array[Dictionary]:
+	## Let a player choose one of `target`'s zones, then destroy the battle
+	## cards in that zone and every zone adjacent to it (4.4.5.2, both
+	## boards: the opponent's zone 8 is adjacent to yours) that belong to
+	## `whose` — relative to `player_id`, the effect's controller. "All of
+	## your opponent's battle cards in that zone and zones adjacent to it" is
+	## OPPONENTS; ANY reaches your own zone 8 when their zone 8 is chosen.
+	## If max_rank > 0, only cards of field rank <= max_rank are destroyed.
 	## valid_zones controls which zones can be chosen (e.g. all 8, or column-restricted).
+	## The targets are fixed before any is destroyed (Q523); each destroy is
+	## destroy_zones' (protection, replacement, the "when destroyed"
+	## abilities entering standby), on whichever board the card is.
 	## Returns the array of destroyed card data.
 	if valid_zones.is_empty():
 		return []
@@ -377,20 +395,32 @@ func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones:
 	if chosen < 0:
 		return []
 
-	var affected: Array[int] = [chosen]
-	for adj in CardEffect.get_adjacent_zones(chosen):
-		if adj not in affected:
-			affected.append(adj)
+	var affected: Array[Vector2i] = []
+	for ref in zone_and_adjacent_refs(player_id, target.player_id, chosen, whose):
+		var card := game_state.players[ref.x].get_zone_top_card(ref.y)
+		if max_rank > 0 and (card.is_empty() or queries.get_effective_field_rank(card, ref.x) > max_rank):
+			continue
+		affected.append(ref)
+	var batch := await _destroy_zone_refs_batch(affected)
+	return batch["results"]
 
-	if max_rank > 0:
-		var filtered: Array[int] = []
-		for zi in affected:
-			var card := target.get_zone_top_card(zi)
-			if not card.is_empty() and queries.get_effective_field_rank(card, target.player_id) <= max_rank:
-				filtered.append(zi)
-		return await destroy_zones(target, filtered)
-	else:
-		return await destroy_zones(target, affected)
+
+static func zone_and_adjacent_refs(player_id: int, target_player_id: int, zone_idx: int, whose: CardEnums.Whose) -> Array[Vector2i]:
+	## The zones a destroy_zone_and_adjacent centred on `target_player_id`'s
+	## `zone_idx` reaches for `player_id`'s effect: the zone, then its
+	## adjacent zones (CardEffect.get_adjacent_zone_refs), kept to `whose`
+	## boards. Shared with the bot, which scores a pick by them.
+	var refs: Array[Vector2i] = []
+	for ref: Vector2i in [Vector2i(target_player_id, zone_idx)] + CardEffect.get_adjacent_zone_refs(target_player_id, zone_idx):
+		match whose:
+			CardEnums.Whose.OPPONENTS:
+				if ref.x == player_id:
+					continue
+			CardEnums.Whose.YOURS:
+				if ref.x != player_id:
+					continue
+		refs.append(ref)
+	return refs
 
 
 

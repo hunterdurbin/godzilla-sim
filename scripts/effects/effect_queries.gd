@@ -430,33 +430,14 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 					ModifierBreakdown.append_base(breakdown[i], "cp_var_base",
 						effect.get_variable_counter_power(ctx), zone_card, i, player_id, "z%d" % i)
 				ModifierBreakdown.append(breakdown[i], "cp", effect.get_counter_power_modifier(ctx), zone_card, i, player_id, "z%d" % i)
-				# Collect field modifiers (bonuses this card grants to other zones)
-				var field_mods: Dictionary = effect.get_field_cp_modifiers(ctx)
-				for zone_idx in field_mods:
-					if zone_idx >= 0 and zone_idx < 8:
-						ModifierBreakdown.append(breakdown[zone_idx], "cp", field_mods[zone_idx], zone_card, zone_idx, player_id, "z%d" % i)
 
-	# Monster card field CP modifiers (e.g. EBP02-021, 041, 043)
-	var monster_effect := get_effect(player.current_monster)
-	if monster_effect:
-		var monster_ctx := _build_context(player_id, player.current_monster)
-		var monster_field_mods: Dictionary = monster_effect.get_field_cp_modifiers(monster_ctx)
-		for zone_idx in monster_field_mods:
-			if zone_idx >= 0 and zone_idx < 8:
-				ModifierBreakdown.append(breakdown[zone_idx], "cp", monster_field_mods[zone_idx], player.current_monster, zone_idx, player_id, "monster")
-
-	# Strategy card field CP modifiers (e.g. EBP04-082 Xilien Mothership)
-	for sz_card in player.strategy_zones:
-		if sz_card.is_empty():
-			continue
-		var sz_effect := get_effect(sz_card)
-		if sz_effect == null:
-			continue
-		var sz_ctx := _build_context(player_id, sz_card)
-		var sz_field_mods: Dictionary = sz_effect.get_field_cp_modifiers(sz_ctx)
-		for zone_idx in sz_field_mods:
-			if zone_idx >= 0 and zone_idx < 8:
-				ModifierBreakdown.append(breakdown[zone_idx], "cp", sz_field_mods[zone_idx], sz_card, zone_idx, player_id, "strategy")
+	# Field CP modifiers (bonuses a card grants to other zones): this
+	# player's battle cards, monster (e.g. EBP02-021, 041, 043) and
+	# strategies (e.g. EBP04-082 Xilien Mothership), then the opponent's —
+	# whose reach this player's zones only across 4.4.5.2's zone 8 pair
+	# (EBP05-041 MOTHER).
+	_append_field_cp_mods(breakdown, player_id, player_id)
+	_append_field_cp_mods(breakdown, player_id, opponent_id)
 
 	# Opponent's monster CP modifiers that affect this player's zones.
 	var opp_monster: Dictionary = game_state.players[opponent_id].current_monster
@@ -510,6 +491,37 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 					opp_monster, zone_idx, opponent_id, "monster")
 
 	return breakdown
+
+
+
+
+func _append_field_cp_mods(breakdown: Array, player_id: int, source_owner_id: int) -> void:
+	## Add to `player_id`'s per-zone breakdown the get_field_cp_modifiers of
+	## `source_owner_id`'s in-play cards (zone tops, monster, strategies).
+	## A modifier key is an int (a zone of the source owner's) or a
+	## Vector2i(player_id, zone_idx) (any player's zone, e.g. the
+	## opponent's zone 8 adjacent to yours, CardEffect.get_adjacent_zone_refs).
+	var source_owner := game_state.players[source_owner_id]
+	var sources: Array = []  # [card, src_loc]
+	for i in range(8):
+		var zone_card := source_owner.get_zone_top_card(i)
+		if not zone_card.is_empty():
+			sources.append([zone_card, "z%d" % i])
+	sources.append([source_owner.current_monster, "monster"])
+	for sz_card in source_owner.strategy_zones:
+		if not sz_card.is_empty():
+			sources.append([sz_card, "strategy"])
+	for source: Array in sources:
+		var card: Dictionary = source[0]
+		var effect := get_effect(card)
+		if effect == null:
+			continue
+		var mods: Dictionary = effect.get_field_cp_modifiers(_build_context(source_owner_id, card))
+		for key: Variant in mods:
+			var target: Vector2i = key if key is Vector2i else Vector2i(source_owner_id, int(key))
+			if target.x != player_id or target.y < 0 or target.y >= 8:
+				continue
+			ModifierBreakdown.append(breakdown[target.y], "cp", mods[key], card, target.y, source_owner_id, source[1])
 
 
 

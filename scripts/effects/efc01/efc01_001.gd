@@ -6,8 +6,16 @@ extends CardEffect
 ##
 ## Tested: Yes
 ## Known issues: None
-## Edge cases: None
-## Rules: None
+## Edge cases: In zone 8 the adjacent zones are your 3 and 7 only, not your
+##   opponent's zone 8.
+## Rules: 4.4.5.2 makes your zone 8 adjacent to your opponent's zone 8, but
+##   the Japanese text reads your zones only: 「これに隣接するあなたのエリアすべてに
+##   <《フェス・ゴジラ》>を持つ交戦カードがいるなら」 (English: "If every area
+##   adjacent to this has a Battle Card with <Fest>"). The Japanese settles
+##   the wording (maintainer, hunterdurbin/godzilla-sim-issue-tracker#193),
+##   and Q356 agrees: "Q: What exactly are “all adjacent zones”? A: For
+##   example, if this card is in Zone 8, it refers to Zones 3 and 7. If it
+##   is in Zone 1, it refers only to Zone 2."
 ## Interactions: None
 ## Implementation notes: None
 

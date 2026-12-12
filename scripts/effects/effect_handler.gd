@@ -395,8 +395,8 @@ func destroy_zones_reporting_destroyed(target: PlayerState, zone_indices: Array[
 	return await destruction.destroy_zones_reporting_destroyed(target, zone_indices)
 
 
-func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones: Array[int], prompt: String, max_rank: int = -1) -> Array[Dictionary]:
-	return await destruction.destroy_zone_and_adjacent(player_id, target, valid_zones, prompt, max_rank)
+func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones: Array[int], prompt: String, whose: CardEnums.Whose, max_rank: int = -1) -> Array[Dictionary]:
+	return await destruction.destroy_zone_and_adjacent(player_id, target, valid_zones, prompt, whose, max_rank)
 
 
 func destroy_strategy_zone(player: PlayerState, zone_index: int) -> Dictionary:

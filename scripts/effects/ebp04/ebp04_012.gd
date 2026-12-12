@@ -10,7 +10,13 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: The tokens go to this card's owner's zones adjacent to its monster
+##   zone only: 4.4.5.2 also makes your zone 8 adjacent to your opponent's
+##   zone 8 (ADR 0010, over Q565), but you play cards only into your own
+##   zones, so that zone is never a choice. Q565 (2026/07/04): "Q: What
+##   exactly are “all adjacent zones”? A: For example, if this card is in
+##   Zone 8, it refers to both Zones 3 and 7. If it is in Zone 1, it refers
+##   only to Zone 2." — the same result here.
 ## Interactions: None
 ## Implementation notes: None
 
