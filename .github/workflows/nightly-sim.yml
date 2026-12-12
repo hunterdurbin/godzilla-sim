@@ -10,6 +10,8 @@ name: Nightly Sim
 # moves it. No tag yet = first run:
 # the tag is recorded at today's commit and nothing runs. A red night leaves
 # the tag, so the next night re-covers the same range plus the new commits.
+# (The lesson playthrough job at the end is separate: its failure does not
+# hold the tag.)
 #
 # A red leg (STATUS 1 / 2 / 4, or a crash) fails the run and uploads its
 # report as the artifact `sim-report-<leg>` (also in the job summary).
@@ -248,3 +250,38 @@ jobs:
             echo "\`${OLD:-(no tag)}\` -> \`$NEW\`"
             if [ "$RUN" = accept ]; then echo "the head red run $TESTED_RUN swept"; fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Every shipped lesson on the real board with the controller and the mobile
+  # layout (the mouse run is a PR check, tests.yml). Only on a real sweep
+  # night (plan's run = yes), not on a bootstrap or a tested_run accept. Not
+  # a dependency of advance: a lesson failure does not hold the tag, the red
+  # run is the signal.
+  # hunterdurbin/godzilla-sim-issue-tracker#199
+  lesson-playthroughs:
+    name: Lesson Playthroughs (pad + mobile)
+    runs-on: ubuntu-latest
+    needs: plan
+    if: needs.plan.outputs.run == 'yes'
+    # 16 lessons x 2 modes x LESSON_TIMEOUT 45 s = 24 min worst case < 30.
+    timeout-minutes: 30
+    container:
+      image: barichello/godot-ci:4.6
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import project
+        run: godot --headless --path . --import || true
+
+      - name: Play every shipped lesson (pad, mobile)
+        env:
+          LESSON_LOG_DIR: lesson-logs
+          LESSON_TIMEOUT: "45"
+        run: ./tests/ui/run_lesson_playthroughs.sh godot --mode pad --mode mobile
+
+      - name: Upload lesson logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lesson-playthrough-logs
+          path: lesson-logs
+          if-no-files-found: ignore
