@@ -248,3 +248,22 @@ jobs:
             echo "\`${OLD:-(no tag)}\` -> \`$NEW\`"
             if [ "$RUN" = accept ]; then echo "the head red run $TESTED_RUN swept"; fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Every shipped lesson on the real board with the controller and the mobile
+  # layout (the mouse run is a PR check, tests.yml). Independent of the sim
+  # sweep and of sim-nightly: a red run here is the signal.
+  # hunterdurbin/godzilla-sim-issue-tracker#199
+  lesson-playthroughs:
+    name: Lesson Playthroughs (pad + mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: barichello/godot-ci:4.6
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import project
+        run: godot --headless --path . --import || true
+
+      - name: Play every shipped lesson (pad, mobile)
+        run: ./tests/ui/run_lesson_playthroughs.sh godot --mode pad --mode mobile
