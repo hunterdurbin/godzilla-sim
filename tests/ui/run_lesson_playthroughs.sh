@@ -81,7 +81,7 @@ run_one() { # <mode> <lesson res path>
 	done
 	if kill -0 "$pid" 2>/dev/null; then # still running: wedged or timed out, ours to stop
 		kill "$pid" 2>/dev/null; sleep 0.2; kill -9 "$pid" 2>/dev/null
-		wait "$pid" 2>/dev/null
+		{ wait "$pid"; } 2>/dev/null # the braces also hush the shell's "Terminated"
 	else
 		wait "$pid"; status=$? # it exited by itself: its own status
 	fi
