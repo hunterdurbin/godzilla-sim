@@ -422,6 +422,7 @@ STR_GB_SELECT_ZONE,Select a ZONE to place the battle card:,交戦カードを置
 STR_GB_SELECT_BATTLE_TO_PLAY,Select a BATTLE card to play:,出現させる交戦カードを選択:
 STR_GB_SELECT_MONSTER_TO_PLAY,Select a MONSTER card to play:,出現させる怪獣カードを選択:
 STR_GB_SELECT_STRATEGY_TO_ACTIVATE,Select a STRATEGY card to activate:,発動する戦略カードを選択:
+STR_GB_SELECT_STRATEGY_ZONE,Select a STRATEGY ZONE to place the strategy card:,戦略カードを置く戦略カード置き場を選択:
 STR_GB_SELECT_RAGE_CARD,Select a MONSTER card to discard for Rage:,<怒り>のため捨てる怪獣カードを選択:
 STR_GB_SELECT_INVASION_CARD,Select a card to discard for Invasion:,進攻のため捨てるカードを選択:
 STR_GB_NO_DISCARD,No cards in discard pile.,捨て札にカードがありません。

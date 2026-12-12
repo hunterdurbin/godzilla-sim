@@ -44,6 +44,7 @@
 [ext_resource type="Script" path="res://scenes/board/modules/log_outline.gd" id="m_logoutline"]
 [ext_resource type="Script" path="res://scenes/board/modules/board_targets.gd" id="m_boardtargets"]
 [ext_resource type="PackedScene" path="res://scenes/board/hud/LogOutlineOverlay.tscn" id="loo_scene"]
+[ext_resource type="Script" path="res://scenes/board/modules/board_input_router.gd" id="m_boardinputrouter"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_prompt"]
 content_margin_left = 12.0
@@ -94,6 +95,9 @@ script = ExtResource("11_rc")
 
 [node name="HandController" type="Node" parent="." unique_id=863254466]
 script = ExtResource("20_hc")
+
+[node name="BoardInputRouter" type="Node" parent="." unique_id=1782204417]
+script = ExtResource("m_boardinputrouter")
 
 [node name="SelectionController" type="Node" parent="." unique_id=1459441535]
 script = ExtResource("21_sc")

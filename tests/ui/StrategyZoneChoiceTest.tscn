@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/ui/strategy_zone_choice_test.gd" id="1"]
+
+[node name="StrategyZoneChoiceTest" type="Node"]
+script = ExtResource("1")

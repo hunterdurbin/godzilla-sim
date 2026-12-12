@@ -428,7 +428,8 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 		var strategy_order := _score_hand_indices(strategy_pool, policy, player, opponent, near_winning, z8_blocked)
 		for i in range(mini(config.kaiju_strategy_candidates, strategy_order.size())):
 			var idx: int = strategy_order[i]
-			out.append(_candidate(CardEnums.ActionType.PLAY_STRATEGY, {"hand_index": idx}, player.hand[idx]))
+			out.append(_candidate(CardEnums.ActionType.PLAY_STRATEGY,
+					BotPlayer.strategy_play_params(player, idx), player.hand[idx]))
 
 	if CardEnums.ActionType.PLAY_BATTLE in valid:
 		var battle_pool := re.get_playable_battle_cards(player, opponent).filter(

@@ -335,7 +335,12 @@ func _params_for(action: int, playable: Dictionary) -> Dictionary:
 				return {}
 			return {"hand_index": hand_index, "zone_index": int(zones[rng.randi() % zones.size()])}
 		CardEnums.ActionType.PLAY_STRATEGY:
-			return _hand_index_params(playable, "strategy_cards")
+			# A random free strategy zone (10.5.2.1.3): the host validates it.
+			var params := _hand_index_params(playable, "strategy_cards")
+			var free := (session_node.client_players[my_pid] as PlayerState).get_empty_strategy_zone_indices()
+			if not params.is_empty() and not free.is_empty():
+				params["strategy_index"] = free[rng.randi() % free.size()]
+			return params
 		CardEnums.ActionType.GAIN_RAGE:
 			return _hand_index_params(playable, "rage_cards")
 		CardEnums.ActionType.PLAY_MONSTER:
@@ -390,6 +395,7 @@ func _send_garbage() -> void:
 	_garbage_volleys += 1
 	print("[TestClient %s] garbage volley #%d" % [_tag(), _garbage_volleys])
 	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PLAY_BATTLE, JSON.stringify({"hand_index": 99, "zone_index": 42}))
+	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.PLAY_STRATEGY, JSON.stringify({"hand_index": 0, "strategy_index": 7}))
 	sync_node._rpc_submit_action.rpc_id(1, CardEnums.ActionType.INVADE, "not json at all")
 	sync_node._rpc_choice_resolved.rpc_id(1, 7)
 	sync_node._rpc_monster_rankup_resolved.rpc_id(1, 3)
