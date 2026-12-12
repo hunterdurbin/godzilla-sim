@@ -78,13 +78,20 @@ expect log_only 3 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=7 log:burst_pl
 	-- --pair "$PAIR"
 grep -q '^    log:card_played 5 -> 7 (+2)$' "$OUT" || fail "log_only: moved type and delta not listed"$'\n'"$(cat "$OUT")"
 grep -q 'STATUS: 3 (log-only' "$OUT" || fail "log_only: verdict not named log-only"
+grep -q '^  head  .* kaiju_diverged=0' "$OUT" || fail "log_only: head kaiju_diverged not 0"$'\n'"$(cat "$OUT")"
+# ... and a base older than the [SimKaiju] count shows "?" for it, without
+#     changing the verdict.
+expect log_only_base_no_kaiju 3 "$REPO" FAKE_GODOT_BASE_NO_KAIJU=1 \
+	FAKE_GODOT_HEAD_EVENTS="log:card_played=7 passive_kind:cannot_move=0" -- --pair "$PAIR" --no-cache
+grep -q '^  base  .* kaiju_diverged=?' "$OUT" || fail "log_only_base_no_kaiju: base not ?"$'\n'"$(cat "$OUT")"
 # ... over several pairs and --bots matchups too.
 expect log_only_multi 3 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=4 passive_kind:cannot_move=0" \
 	-- --bots HARD,KAIJU --pair "$PAIR" --pair "@$T/deckB.deck|@$T/deckA.deck"
 
 # 3. Anything but a log:* count moving still differs: a card's ability count,
 #    a passive kind, a GameEvents signal (beside a log:* move), and a log-only
-#    move on a run with a KAIJU plan divergence.
+#    move on a run with a KAIJU plan divergence (counted by [SimKaiju] alone,
+#    no KAIJU_DEBUG line).
 expect ability_moved 1 "$REPO" FAKE_GODOT_HEAD_EFFECTS="ESD01-002=1" -- --pair "$PAIR"
 expect passive_kind_moved 1 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=5 passive_kind:cannot_move=2" \
 	-- --pair "$PAIR"
@@ -92,6 +99,12 @@ expect signal_and_log_moved 1 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=6 
 	-- --pair "$PAIR"
 expect log_only_kaiju 1 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=6 passive_kind:cannot_move=0" \
 	FAKE_GODOT_HEAD_KAIJU=1 -- --pair "$PAIR"
+grep -q '^NOT LOG-ONLY: KAIJU plan DIVERGED' "$OUT" || fail "log_only_kaiju: divergence not named"
+grep -q '^  head  .* kaiju_diverged=1' "$OUT" || fail "log_only_kaiju: head count not 1"$'\n'"$(cat "$OUT")"
+# ... and so does one only a KAIJU_DEBUG line shows (a log without [SimKaiju]).
+expect log_only_kaiju_debug 1 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=6 passive_kind:cannot_move=0" \
+	FAKE_GODOT_HEAD_KAIJU_DEBUG=1 -- --pair "$PAIR" --no-cache
+grep -q '^NOT LOG-ONLY: KAIJU plan DIVERGED' "$OUT" || fail "log_only_kaiju_debug: divergence not named"
 # ... the divergence in another matchup, whose counts are identical, too.
 expect log_only_kaiju_elsewhere 1 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=6 passive_kind:cannot_move=0" \
 	FAKE_GODOT_HEAD_P1=HARD FAKE_GODOT_HEAD_KAIJU=KAIJU -- --bots HARD,KAIJU --pair "$PAIR"

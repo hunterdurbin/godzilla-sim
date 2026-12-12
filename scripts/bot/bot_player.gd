@@ -255,6 +255,12 @@ func is_bot_turn() -> bool:
 	return game_state.current_player_id == bot_player_id
 
 
+## KAIJU plan divergences this bot's planner has counted (0 without one).
+func kaiju_diverged_count() -> int:
+	var planner := _planner as KaijuPlanner
+	return planner.diverged_count if planner != null else 0
+
+
 # --- Main action decision ---
 
 func _on_awaiting_action(valid_actions: Array) -> void:

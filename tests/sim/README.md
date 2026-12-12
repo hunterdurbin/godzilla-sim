@@ -42,7 +42,8 @@ the Claude Code status line in `.claude/settings.local.json`:
 It runs a snapshot of the working tree and a detached worktree of
 `base_ref` in parallel, each imported headless once (the base gets the
 snapshot's `bot_simulation_runner.gd`, so both run the same harness) and reports differing `[SimResult]` lines, P1 wins,
-SCRIPT ERROR counts and `[Kaiju] … plan DIVERGED` counts. Under `SPLIT:` it
+SCRIPT ERROR counts and KAIJU plan-divergence counts (`kaiju_diverged`,
+from the runner's `[SimKaiju]` line; `?` for a base older than it). Under `SPLIT:` it
 prints, per game whose turn trace differs, the last `[SimTurn]` line base
 and head share (`from`: the last turn start where the games still look the
 same; the split happened during that turn, or earlier in state the line
@@ -81,9 +82,8 @@ verdict, and the last line, `STATUS: <n> (…)`, repeats it so it survives a
 than `log:*`, script errors, invariant breaks, missing games, a FATAL deck
 or a failed import); 2 = unexercised (§ Coverage; otherwise clean or
 log-only); 3 = log-only: every `[SimResult]` identical, no `SPLIT:`, 0
-script errors, 0 invariant breaks and 0 KAIJU `plan DIVERGED` on this tree
-(the planner prints that line only under `KAIJU_DEBUG=1`: set it on a
-KAIJU run to have the check mean anything), and every moved count a
+script errors, 0 invariant breaks and 0 KAIJU plan divergences
+(`[SimKaiju]`, counted in every run) on this tree, and every moved count a
 `log:*` token type (the `EVENTS:` lines list each with its delta) — an
 `ability:`, `passive:`, `passive_kind:` or GameEvents signal count that
 moved still gives 1 (a base whose `[SimEffects]` / `[SimPassives]` reads
@@ -357,8 +357,10 @@ sums, not from them: a new CP / threat source there needs its breakdown
 entry too, or its card reads 0.
 
 **KAIJU replay parity**: run with a KAIJU side and compare `kaiju_diverged`
-— the planner's cached plan stopped matching the live game. It must not rise
-above the base.
+— the planner's cached plan stopped matching the live game (the runner's
+`[SimKaiju] diverged=<n>` line, counted without `KAIJU_DEBUG`). It must not
+rise above the base. A base older than the count shows `?`: rerun with
+`KAIJU_DEBUG=1` and the report counts its `plan DIVERGED` lines instead.
 
 Ad hoc runs take the same args after `--` (they override the scene exports):
 `<godot> --headless --path . res://tests/sim/BotSimulationRunner.tscn -- --games=20 --seed=7 --p2=KAIJU --deck2=@tests/sim/decks/king_ghidorah.deck`
@@ -438,7 +440,7 @@ safety net is the nightly sweep, not the ticket.
 - **Intended behaviour change**: `STATUS: 1` is done when the ticket report
   traces each changed pair to the fixed code path (from its `TRACE`,
   `SPLIT:` and `EVENTS:` lines), the run shows 0 SCRIPT ERRORs, 0 invariant
-  breaks and 0 KAIJU `plan DIVERGED`, and every control pair
+  breaks and 0 KAIJU plan divergences (`kaiju_diverged`), and every control pair
   (`pairs/control.txt`) is identical.
 - **`STATUS: 3` (log-only)**: done for a ticket whose stated change is
   logging (log tokens, log text, game-log entries); cite the listed `log:*`

@@ -81,8 +81,9 @@
 #   - per side: games completed, P1 wins, SCRIPT ERROR count, [SimInvariant]
 #     count (card conservation breaks; the runner is copied into base, so a
 #     break already on base_ref shows on both sides), and
-#     `[Kaiju] … plan DIVERGED` count (the KAIJU replay-parity metric:
-#     the planner's cached plan stopped matching the live game)
+#     KAIJU plan-divergence count (the [SimKaiju] line, the KAIJU
+#     replay-parity metric: the planner's cached plan stopped matching the
+#     live game; "?" for a base tree older than the count)
 # and finally, per changed card script (scripts/effects/<set>/*.gd in the
 # snapshot differing from base_ref, incl. untracked): how many times its abilities started
 # resolving plus how many times its passive effects were applied and changed
@@ -100,7 +101,7 @@
 #       invariant breaks / missing games (any pair);
 #   2 = otherwise clean (or log-only), but some changed card was UNEXERCISED;
 #   3 = log-only: every [SimResult] identical, no split, no script error,
-#       invariant break or KAIJU `plan DIVERGED` (KAIJU_DEBUG=1 prints it)
+#       invariant break or KAIJU plan divergence ([SimKaiju])
 #       on this tree, and the only
 #       counts that moved are log:* token types (listed with their deltas
 #       under EVENTS:); an ability:, passive:, passive_kind: or GameEvents
@@ -539,13 +540,28 @@ main() {
 		return 0
 	}
 
+	# KAIJU plan divergences in a runner log: its [SimKaiju] count. A log
+	# without one (a base tree older than the count, or a cached log from
+	# before it) falls back to the KAIJU_DEBUG `plan DIVERGED` lines when it
+	# has per-turn debug output at all (`[Kaiju] t<n> …`; the deck-profile
+	# `[Kaiju]` lines print without debug), else "?" (unknown, like a count a
+	# base predates).
+	kaiju_diverged() { # <log>
+		local n
+		n="$(sed -n 's/^\[SimKaiju\] diverged=\([0-9][0-9]*\)$/\1/p' "$1" | head -1)"
+		if [ -z "$n" ]; then
+			if grep -q '^\[Kaiju\] t[0-9]' "$1"; then n="$(grep -c 'plan DIVERGED' "$1")"; else n="?"; fi
+		fi
+		printf '%s' "$n"
+	}
+
 	summary() { # <label> <log>
 		local res wins
 		res=$(grep -c '\[SimResult\]' "$2")
 		wins=$(grep '\[SimResult\]' "$2" | grep -c 'winner=0')
 		printf '  %-5s games=%s/%s p1_wins=%s script_errors=%s invariants=%s kaiju_diverged=%s%s%s\n' "$1" \
 			"$res" "$GAMES" "$wins" "$(grep -c 'SCRIPT ERROR' "$2")" "$(grep -c '\[SimInvariant\]' "$2")" \
-			"$(grep -c 'plan DIVERGED' "$2")" "$(grep -q '^TIMEOUT' "$2" && echo ' TIMEOUT')" \
+			"$(kaiju_diverged "$2")" "$(grep -q '^TIMEOUT' "$2" && echo ' TIMEOUT')" \
 			"$([ -f "$2.cached" ] && echo ' (cached)')"
 	}
 
@@ -731,10 +747,15 @@ main() {
 		gi=$((gi + 1))
 	done
 	# A KAIJU plan divergence anywhere on this tree (any matchup, any pair;
-	# printed only under KAIJU_DEBUG=1) is behaviour to trace, not logging.
-	if [ "$STATUS" -eq 3 ] && cat "$WORK"/*/head[0-9]*.log 2>/dev/null | grep -q 'plan DIVERGED'; then
-		echo "NOT LOG-ONLY: KAIJU plan DIVERGED on this tree"
-		STATUS=1
+	# the [SimKaiju] count) is behaviour to trace, not logging.
+	if [ "$STATUS" -eq 3 ]; then
+		for hl in "$WORK"/*/head[0-9]*.log; do
+			[ -f "$hl" ] || continue
+			case "$(kaiju_diverged "$hl")" in
+				0|"?") ;;
+				*) echo "NOT LOG-ONLY: KAIJU plan DIVERGED on this tree"; STATUS=1; break ;;
+			esac
+		done
 	fi
 
 	# Changed card scripts -> coverage over every matchup and pair at once

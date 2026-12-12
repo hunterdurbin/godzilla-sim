@@ -23,8 +23,12 @@
 # "log:card_played=5 passive_kind:cannot_move=0" tail of [SimEvents];
 # FAKE_GODOT_HEAD_EFFECTS replaces [SimEffects]; FAKE_GODOT_HEAD_P1=<bot>
 # limits those two to head runs whose P1 is that bot (one --bots matchup);
-# FAKE_GODOT_HEAD_KAIJU=1 adds a `[Kaiju] … plan DIVERGED` line (=<bot>:
-# only to head runs whose P1 is that bot).
+# Every run closes with `[SimKaiju] diverged=0`; FAKE_GODOT_HEAD_KAIJU=1
+# makes it diverged=1 on head runs (=<bot>: only head runs whose P1 is that
+# bot), with no KAIJU_DEBUG line. FAKE_GODOT_BASE_NO_KAIJU=1 drops the base
+# runs' [SimKaiju] line (a base older than the count; pass --no-cache);
+# FAKE_GODOT_HEAD_KAIJU_DEBUG=1 drops the head runs' [SimKaiju] line and
+# prints a KAIJU_DEBUG `[Kaiju] … plan DIVERGED` line instead.
 dir=""; prev=""; games=0; seed=0; p1=""; p2=""; d1=""; d2=""; only=""
 for a in "$@"; do
 	[ "$prev" = "--path" ] && dir="$a"
@@ -76,6 +80,7 @@ for g in $(seq "$first" "$games"); do
 done
 events="log:card_played=5 passive_kind:cannot_move=0"
 effects="${FAKE_GODOT_EFFECTS:-}"
+kaiju="[SimKaiju] diverged=0"
 case "$dir" in
 	*/head)
 		if [ -z "${FAKE_GODOT_HEAD_P1:-}" ] || [ "$FAKE_GODOT_HEAD_P1" = "$p1" ]; then
@@ -83,9 +88,19 @@ case "$dir" in
 			effects="${FAKE_GODOT_HEAD_EFFECTS:-$effects}"
 		fi
 		case "${FAKE_GODOT_HEAD_KAIJU:-0}" in
-			1|"$p1") echo "[Kaiju] t3 plan DIVERGED (hash/card mismatch), replanning" ;;
-		esac ;;
+			1|"$p1") kaiju="[SimKaiju] diverged=1" ;;
+		esac
+		if [ "${FAKE_GODOT_HEAD_KAIJU_DEBUG:-0}" = 1 ]; then
+			echo "[Kaiju] t3 plan DIVERGED (hash/card mismatch), replanning"
+			kaiju=""
+		fi ;;
+	*) # An older base: no count, only KAIJU's always-on deck-profile line.
+		if [ "${FAKE_GODOT_BASE_NO_KAIJU:-0}" = 1 ]; then
+			echo "[Kaiju] Deck profile — viability 0.77"
+			kaiju=""
+		fi ;;
 esac
 echo "[SimEvents] monster_countered=$h $events"
 echo "[SimPassives] "
+[ -n "$kaiju" ] && echo "$kaiju"
 echo "[SimEffects] $effects"

@@ -91,6 +91,7 @@ func test_plan_cache_hit_returns_cached_step_verbatim() -> void:
 	assert_int(result[0]).is_equal(CardEnums.ActionType.GAIN_RAGE)
 	assert_that(result[1]).is_equal({"hand_index": 3})
 	assert_bool(planner._plan.is_empty()).is_true()
+	assert_int(planner.diverged_count).is_equal(0)
 
 
 func test_plan_cache_replans_on_hash_mismatch() -> void:
@@ -107,6 +108,15 @@ func test_plan_cache_replans_on_hash_mismatch() -> void:
 	# The bogus cached step must not survive: index 99 is not even a hand slot.
 	var params: Dictionary = result[1]
 	assert_bool(params.get("hand_index", -1) == 99).is_false()
+	# Counted without KAIJU_DEBUG: the sim runner's [SimKaiju] line reads it.
+	assert_int(planner.diverged_count).is_equal(1)
+
+
+func test_bot_without_planner_reports_zero_divergences() -> void:
+	# A bot that never deliberated (HARD, or KAIJU before its first turn)
+	# has no planner; the sim runner still reads it.
+	var bot := _make_bot(_build_state())
+	assert_int(bot.kaiju_diverged_count()).is_equal(0)
 
 
 func test_cycle_dump_candidate_when_not_countering() -> void:
