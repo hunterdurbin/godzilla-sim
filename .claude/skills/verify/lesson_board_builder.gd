@@ -59,6 +59,10 @@ extends RefCounted
 ## upper stack ranks (with stack_tops_after_piles); then every zone card (P1's
 ## zones in zone order, then P2's); then every strategy card likewise.
 
+const SPEC_KEYS: Array[String] = ["path", "label", "turn", "turn_player", "phase", "sub_phase",
+	"first_player", "seed", "deck_names", "players", "stack_tops_after_piles"]
+const PLAYER_KEYS: Array[String] = ["stack", "zone", "monster_deck", "hand", "discard", "deck",
+	"zones", "strategy", "rage"]
 const DEFAULT_DECK_NAMES: Array[String] = ["Starter Deck - Heisei Series Godzilla",
 	"Starter Deck - Godzilla Minus One"]
 
@@ -66,6 +70,11 @@ const DEFAULT_DECK_NAMES: Array[String] = ["Starter Deck - Heisei Series Godzill
 ## Build `spec` on the driver's board (`v`: scenario_driver.gd), save it as
 ## a lesson and write it to spec.path. See the header for the spec.
 static func build(v: Node, spec: Dictionary) -> void:
+	var bad_keys := _unknown_keys(spec)
+	if not bad_keys.is_empty():
+		# A misspelt key would otherwise be ignored silently.
+		v.note("FAIL board spec: unknown keys %s" % [bad_keys])
+		return
 	var ed: BoardEditor = v.ed
 	_place_cards(ed, v.gs, spec)
 	await v.wait(1.0)
@@ -125,6 +134,19 @@ static func build(v: Node, spec: Dictionary) -> void:
 
 
 # --- Building ---
+
+## The spec's keys (top level and per player) that the header does not list.
+static func _unknown_keys(spec: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for key: Variant in spec:
+		if str(key) not in SPEC_KEYS:
+			out.append(str(key))
+	for player: Dictionary in spec.get("players", []):
+		for key: Variant in player:
+			if str(key) not in PLAYER_KEYS:
+				out.append("players[].%s" % key)
+	return out
+
 
 static func _place_cards(ed: BoardEditor, gs: GameState, spec: Dictionary) -> void:
 	var players: Array = spec["players"]
