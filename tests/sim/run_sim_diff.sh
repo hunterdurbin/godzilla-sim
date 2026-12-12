@@ -306,9 +306,23 @@ main() {
 	trap cleanup EXIT
 
 	# Snapshot the working tree: a commit object of HEAD + tracked changes
-	# (`git stash create` does not touch the stash stack; empty = no changes),
-	# then the untracked, non-ignored files copied on top.
-	SNAP="$(git -C "$REPO" stash create 2>/dev/null)"
+	# (`git stash create` does not touch the stash stack; empty output with
+	# exit 0 = no changes), then the untracked, non-ignored files copied on top.
+	# A failed `stash create` must stop the run: falling back to HEAD would
+	# drop every tracked change and diff the base against itself. It fails on
+	# an intent-to-add (`git add -N`) index entry.
+	local snap_err
+	snap_err="$(mktemp "${TMPDIR:-/tmp}/simsnap.XXXXXX")"
+	if ! SNAP="$(git -C "$REPO" stash create 2>"$snap_err")"; then
+		local snap_failure intent_to_add
+		snap_failure="$(tr '\n' ' ' < "$snap_err")"
+		rm -f "$snap_err"
+		intent_to_add="$(git -C "$REPO" diff --name-only --diff-filter=A 2>/dev/null | tr '\n' ' ')"
+		[ -n "$intent_to_add" ] \
+			&& snap_failure="$snap_failure(intent-to-add entries: ${intent_to_add}- \`git reset <file>\` them or commit)"
+		fail_run "git stash create failed, cannot snapshot the working tree: $snap_failure"
+	fi
+	rm -f "$snap_err"
 	[ -n "$SNAP" ] || SNAP="$(git -C "$REPO" rev-parse HEAD)"
 	git -C "$REPO" worktree add --detach "$HEAD_WT" "$SNAP" >/dev/null 2>&1 \
 		|| fail_run "cannot create the working-tree snapshot"
