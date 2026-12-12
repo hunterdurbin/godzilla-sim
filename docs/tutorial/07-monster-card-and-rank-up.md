@@ -172,4 +172,4 @@ override them.
    7), step 8 on the opponent's move 1, step 9 on P2's counter check (the
    counter runs as it shows). The goal waits on P2's end-phase advance, so
    the board stays as the rank-up left it (rank IV in zone 4, rage 1)
-   through steps 11-13; the advance runs behind the Lesson complete screen.
+   through steps 12-13; the advance runs behind the Lesson complete screen.

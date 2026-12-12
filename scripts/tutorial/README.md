@@ -192,10 +192,12 @@ next main-phase action (it has nothing left to play), and after the goal
 the engine stops at its next moment.
 
 How the draft scripts' notes map: an `A → B` spotlight on a step with no
-wait (Lesson 07 step 10, whose rank-up has already happened when it shows)
-lists both names in `spotlight`; "fixed prompt answers" on an explain step
-become an action step of that answer (hunterdurbin/godzilla-sim-issue-tracker#152 row 18 amendment; Lesson 07's
-rank-up pick); "Confirm" on a phase confirmation needs nothing (a lesson
+wait (Lesson 07's rank-up step, file step 10, read before the pick it
+narrates) lists both names in `spotlight`; "fixed prompt answers" on an
+explain step become an action step of that answer, after it
+(hunterdurbin/godzilla-sim-issue-tracker#152 row 18 amendment; Lesson 07's
+rank-up pick, file step 11; the board parks the prompt until then,
+`scenes/tutorial/README.md`); "Confirm" on a phase confirmation needs nothing (a lesson
 never asks one); an event that is not a moment (Lesson 12's end-phase Burst
 discard, before the advance) waits on the next moment after it
 (`end_phase_advance`).
