@@ -1,6 +1,6 @@
 {
 	"format": 1,
-	"snapshot": "../boards/lesson_05_battle_card.json",
+	"snapshot": "res://assets/tutorial/boards/lesson_05_battle_card.json",
 	"script": [
 		{"action": "PLAY_MONSTER", "card": "ESD01-005"},
 		{"action": "PLAY_STRATEGY", "card": "ESD01-013"},

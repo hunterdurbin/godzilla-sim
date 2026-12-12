@@ -3,7 +3,7 @@ extends GdUnitTestSuite
 ## The lesson step engine on the fixture lesson
 ## (hunterdurbin/godzilla-sim-issue-tracker#158; hunterdurbin/godzilla-sim-issue-tracker#152 rows 18, 19, 23, 26,
 ## 27 as amended): tests/fixtures/lessons/every_step_kind.json, on Lesson
-## 05's preset board (tests/fixtures/boards/lesson_05_battle_card.json,
+## 05's preset board (assets/tutorial/boards/lesson_05_battle_card.json,
 ## rebuilt by .claude/skills/verify/scenarios/build_lesson_05_snapshot.gd).
 ## Its steps, 1-based as in the file:
 ##   1-2 explain (a card spotlight on 2), 3 action PLAY_BATTLE Super-X →

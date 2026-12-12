@@ -82,7 +82,9 @@ check: `godot --headless --verbose --path . res://tests/ui/LessonHoldTeardownTes
 ## Lesson file
 
 A lesson is a hand-editable JSON file
-(hunterdurbin/godzilla-sim-issue-tracker#152 row 25), not GDScript. Its
+(hunterdurbin/godzilla-sim-issue-tracker#152 row 25), not GDScript; the
+shipped ones are `assets/tutorial/lessons/NN_<name>.json` (boards in
+`assets/tutorial/boards/`). Its
 preset board is **referenced, not embedded**: `snapshot` is the path of the
 F4 editor's **Save lesson…** file (a GameSerializer snapshot, mode
 `lesson`, fixed `game_seed`; row 24), relative to the lesson file or a full
@@ -175,7 +177,7 @@ discard, before the advance) waits on the next moment after it
 ## Step engine (API for the board half, hunterdurbin/godzilla-sim-issue-tracker#190)
 
 ```gdscript
-var lesson := Lesson.load_file("res://…/lesson_05.json")   # lesson.errors
+var lesson := Lesson.load_file("res://assets/tutorial/lessons/05_battle_card.json")   # lesson.errors
 var runner := LessonRunner.new(lesson)
 runner.match_builder = func(l: Lesson) -> TurnManager: …  # optional; default
 	# LessonRunner.build_local_match (seeds the RNG with l.game_seed,

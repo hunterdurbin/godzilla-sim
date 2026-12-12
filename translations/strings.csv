@@ -1250,3 +1250,14 @@ STR_EXT_OPEN_FOLDER_TITLE,Open Folder,フォルダを開く
 STR_EXT_OPEN_URL_PROMPT_FMT,Leave the game and open %s in your browser?,ゲームを離れてブラウザで %s を開きますか？
 STR_EXT_OPEN_FOLDER_PROMPT_FMT,Leave the game and open %s in your file manager?,ゲームを離れてファイルマネージャーで %s を開きますか？
 STR_EXT_OPEN_OK,Open,開く
+STR_TUTORIAL_L05_STEP_01,Your opponent's monster is in [b]zone 6[/b]. That number is your limit: you may play battle cards of [b]rank 6 or lower[/b].,
+STR_TUTORIAL_L05_STEP_02,Mechagodzilla is rank 7 and Destoroyah Perfect Form is rank 8: too high for now. They become playable when the opponent comes closer.,
+STR_TUTORIAL_L05_STEP_03,"Super-X is rank 4, so you can play it. It adds 3000 counter power.",
+STR_TUTORIAL_L05_STEP_04,"You already have a Super-X in zone 1: 3000. The opponent's threat level is 6000. A second Super-X makes [b]6000[/b], and equal is enough to counter.",
+STR_TUTORIAL_L05_STEP_05,"Play Super-X into [b]zone 2[/b], behind your monster. (Your monster destroys your own battle cards in the zones it moves into, so zones behind it are safe.)",
+STR_TUTORIAL_L05_STEP_06,Your counter power is now 6000.,
+STR_TUTORIAL_L05_STEP_07,Press [b]End Main[/b]. The counter phase comes next.,
+STR_TUTORIAL_L05_STEP_08,"[b]Counter![/b] 6000 counter power against 6000 threat. A counter is not optional: whenever you have enough, it happens.",
+STR_TUTORIAL_L05_STEP_09,"A monster countered in zone 6, 7 or 8 is pushed back to the zone behind. Zone 6 → zone 5.",
+STR_TUTORIAL_L05_STEP_10,"Then their next rank comes out of their monster deck and goes on top. Rank II, threat 8000. They have two ranks left.",
+STR_TUTORIAL_L05_STEP_11,Battle cards win the counter phase. Lesson complete.,

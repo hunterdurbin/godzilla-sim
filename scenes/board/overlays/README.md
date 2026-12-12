@@ -56,7 +56,7 @@ legality is the author's job. Controls beyond placing cards:
 
 Lesson 05's board built this way, end to end through the dialogs:
 `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`; it writes
-the fixture `tests/fixtures/boards/lesson_05_battle_card.json` (with neutral
+the shipped preset board `assets/tutorial/boards/lesson_05_battle_card.json` (with neutral
 player and deck names). A loaded `lesson` snapshot (editor Load, Extras →
 Load Game) runs as a LESSON match.
 
