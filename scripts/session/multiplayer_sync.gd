@@ -134,6 +134,11 @@ func _do_broadcast() -> void:
 		_last_sent_versions[peer_id] = _state_version
 		sent_any = true
 
+		# The host's tick time, so the client can move the stats clock onto
+		# its own (MatchClock.read_wire). On the envelope, not the state: a
+		# per-send value would make every delta non-empty.
+		envelope["t"] = Time.get_ticks_msec()
+
 		var raw_bytes := var_to_bytes(envelope)
 		if raw_bytes.size() > 32768:
 			# Telemetry, not a fault — keep out of the warning channel.
@@ -229,7 +234,7 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 			pd.erase("monster_deck")
 		data["players"].append(pd)
 	# Stats data for client disconnect reporting
-	_session.match_clock.write_wire(data, Time.get_ticks_msec())
+	_session.match_clock.write_wire(data)
 	var cfg: SessionConfig = tm.session_config
 	if cfg:
 		for i in range(2):
@@ -725,7 +730,7 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 			_session.client_stats_decklists[i] = pd["stats_decklist"]
 
 	# Stats timing from host, moved onto this client's clock
-	_session.match_clock.read_wire(data, Time.get_ticks_msec())
+	_session.match_clock.read_wire(data, Time.get_ticks_msec(), int(envelope.get("t", MatchClock.NO_SENDER_TIME)))
 
 	# Apply monster color gradient and send player name on first state receive
 	if not _session.client_gradients_applied:
