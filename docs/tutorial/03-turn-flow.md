@@ -144,7 +144,8 @@ override them.
    start-phase draw (the goal's wait): the refill has run (still 6 cards,
    none drawn) and the turn tracker shows Player 2's start phase. A refill
    moment would need a new `LessonPlayerInput` moment (a runner change, not
-   this ticket's).
+   this ticket's): **carried to a follow-up** (an `end_refill` moment, so
+   step 9 can read P1's end phase before turn 4 begins).
 2. **Turn-4 wait.** Step 10 waits for an engine event (turn start), not an
    opponent move. Same mechanism as question 1?
    **Yes:** the goal waits on `start_draw` for P2, the first moment of

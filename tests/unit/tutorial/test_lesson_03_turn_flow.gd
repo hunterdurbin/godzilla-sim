@@ -21,6 +21,8 @@ const HUMAN := Lesson.HUMAN_SEAT
 const SCRIPTED := Lesson.SCRIPTED_SEAT
 const HEAT_RAY := "ESD01-016"
 const BATTRA_LARVA := "ESD02-008"
+const SUPER_X := "ESD02-009"
+const BURNING_RAMPAGE := "ESD02-015"
 const STRINGS_EN := "res://translations/strings.en.translation"
 
 var _runner: LessonRunner
@@ -61,7 +63,7 @@ func _opponent() -> PlayerState:
 	return _state().players[SCRIPTED]
 
 
-func _held(moment: StringName, seat: int) -> void:
+func _assert_held(moment: StringName, seat: int) -> void:
 	assert_dict(_runner.input.held_moment()).is_equal({"moment": moment, "seat": seat})
 
 
@@ -111,8 +113,8 @@ func _allowed_main_actions() -> Array[Array]:
 func _assert_no_answer_allowed() -> void:
 	for entry: Dictionary in [
 		{"choice": "select_zone", "value": 1},
-		{"choice": "select_hand_card", "card": "ESD02-009"},
-		{"choice": "choose_hand_discards", "cards": ["ESD02-015"]},
+		{"choice": "select_hand_card", "card": SUPER_X},
+		{"choice": "choose_hand_discards", "cards": [BURNING_RAMPAGE]},
 	]:
 		assert_bool(_runner.allows_answer(entry)).is_false()
 
@@ -157,7 +159,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	for n in [1, 2]:
 		assert_int(_step()).is_equal(n)
 		_assert_explain()
-		_held(LessonPlayerInput.START_DRAW, HUMAN)
+		_assert_held(LessonPlayerInput.START_DRAW, HUMAN)
 		assert_int(_state().turn_number).is_equal(3)
 		assert_int(_state().current_phase).is_equal(CardEnums.GamePhase.START)
 		assert_int(_you().hand.size()).is_equal(5)
@@ -171,7 +173,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_int(_opponent().get_monster_rank()).is_equal(1)
 	assert_int(_you().hand.size()).is_equal(6)
 	assert_str(CardUtils.base_id(_you().hand[-1])).is_equal(BATTRA_LARVA)
-	_held(LessonPlayerInput.START_DISCARD, HUMAN)
+	_assert_held(LessonPlayerInput.START_DISCARD, HUMAN)
 	assert_str(CardUtils.base_id(_you().strategy_zones[0])).is_equal(HEAT_RAY)
 
 	# Step 4: Heat Ray (placed turn 1) discarded; held before the rage reset.
@@ -180,7 +182,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	_assert_explain()
 	assert_bool(_you().strategy_zones[0].is_empty()).is_true()
 	assert_str(CardUtils.base_id(_you().discard_pile[-1])).is_equal(HEAT_RAY)
-	_held(LessonPlayerInput.START_RESET_RAGE, HUMAN)
+	_assert_held(LessonPlayerInput.START_RESET_RAGE, HUMAN)
 	assert_int(_you().rage).is_equal(1)
 
 	# Step 5: rage 0, the main phase begins; nothing is held until the
@@ -209,7 +211,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_int(_you().get_total_counter_power()).is_equal(0)
 	assert_int(_opponent().get_threat_level()).is_equal(6000)
 	assert_array(countered).is_empty()
-	_held(LessonPlayerInput.END_PHASE_ADVANCE, HUMAN)
+	_assert_held(LessonPlayerInput.END_PHASE_ADVANCE, HUMAN)
 	assert_int(_you().monster_zone).is_equal(2)
 
 	# Step 8: the advance ran, zone 2 -> 3. With no wait left before the
@@ -220,7 +222,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_int(_step()).is_equal(8)
 	_assert_explain()
 	assert_int(_you().monster_zone).is_equal(3)
-	_held(LessonPlayerInput.START_DRAW, SCRIPTED)
+	_assert_held(LessonPlayerInput.START_DRAW, SCRIPTED)
 
 	# Step 9: the refill drew nothing.
 	assert_bool(_runner.next()).is_true()
