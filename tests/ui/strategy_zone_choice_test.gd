@@ -263,11 +263,18 @@ func _ready() -> void:
 	# --- Controller: A on the hand card, A on the cursor's strategy slot ---
 	card = await _stage()
 	card_id = card.card_data["id"]
+	# Release matters: GamepadInput edge-filters rebindable actions (#224), so an
+	# unreleased A would swallow every later A.
 	var joy := InputEventJoypadButton.new()
 	joy.button_index = JOY_BUTTON_A
 	joy.pressed = true
 	Input.parse_input_event(joy)
 	await _tick(2)
+	var joy_up := InputEventJoypadButton.new()
+	joy_up.button_index = JOY_BUTTON_A
+	joy_up.pressed = false
+	Input.parse_input_event(joy_up)
+	await _tick(1)
 	if not GamepadHelper.is_using_gamepad():
 		_fail("joypad press did not enter gamepad mode")
 		return
