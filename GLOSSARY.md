@@ -256,3 +256,16 @@ _Avoid_: AI seat, dummy player
 **Engine moment**:
 A named point in the turn where a lesson can hold the engine until it releases it: the start-phase draw, strategy discard and rage reset, the counter check, the end-phase advance and hand refill, game over, and the scripted seat's next main-phase game action. A step that waits on one narrates what happens there.
 _Avoid_: Pause, breakpoint, checkpoint, phase step (a lesson step is an instruction)
+
+## Online play
+
+**Rematch**:
+A new match between the same two seated players in the same room, started once
+both have asked for one after the match is over. A player may change deck for
+it when asking.
+_Avoid_: Replay (a recorded match), restart
+
+**Declining a rematch**:
+Leaving the room once the match is over. There is no other way to refuse: a
+player who declines does not return to that room, so no rematch follows.
+_Avoid_: Rejecting, cancelling a rematch request
