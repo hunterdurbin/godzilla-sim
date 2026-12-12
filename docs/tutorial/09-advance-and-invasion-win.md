@@ -62,12 +62,15 @@ Turn **13** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
    "Burning Godzilla's Rampage: choose one of their zones and destroy all of
    their battle cards in it and in the zones next to it. Rank 7: your
    monster is in zone 7, so you may activate it." (8.3.1, 4.4.5.2; Q154)
-5. **action** · `ActionPanel/Row1/PlayStrategy` · top
-   "Activate Burning Godzilla's Rampage and choose their **zone 8**."
-   - Allowed action: `PLAY_STRATEGY` **ESD02-015** from hand.
+5. **action** · `ActionPanel/Row1/PlayStrategy` + `P1.Strategy1` + `P2.Zone8` · top
+   "Press **Strategy** and choose Burning Godzilla's Rampage. Put it in
+   your **first strategy zone**, then choose their **zone 8**." (10.5.2.1.3)
+   - Allowed action: `PLAY_STRATEGY` **ESD02-015** from hand into strategy
+     zone 1 (`strategy_index` 0).
    - Fixed prompt answers: opponent zone = **P2 Zone 8**.
 6. **explain** · `P2.Zone8` + `P2.Zone7` · bottom
-   "Zone 8 and the zone next to it, zone 7, are cleared. Their zone 8 is
+   "Their zone 8 and the zones next to it are cleared: Shinseimaru in zone 7
+   is destroyed too (zone 3, also next to it, was empty). Their zone 8 is
    open." (5.12.1, 4.4.5.2; Q154)
 7. **explain** · card **ESD02-013 Destoroyah Perfect Form** @ `Player1Hand`,
    enlarged · callouts: *invasion icon* (2) · top
@@ -119,15 +122,37 @@ None.
 
 ## Open questions
 
-1. **Zone 8 adjacency in step 6.** By 4.4.5.2 their zone 8 is adjacent to
-   their 7, their 3 and *your* zone 8; the card only destroys the opponent's
-   battle cards, so your Super-X survives the strategy and dies to the crush
-   instead. The text says "the zone next to it, zone 7" and skips zone 3
-   (empty). Worth teaching the full adjacency here, or leave it?
-2. **Q36 vs crush order.** The win needs the advance into zone 8 (crushing
-   your Super-X) and the second advance; MonsterMover crushes per step. The
-   engine should be checked once with this exact board (the `verify` skill).
-3. **Retreat has no action.** "Retreat" is only narrated (step 2); no starter
-   card retreats a monster by effect. OK for hunterdurbin/godzilla-sim-issue-tracker#152 row 8's "advance/retreat"?
-4. **Prompt target on the opponent's board.** Step 5's fixed answer is a zone
-   on `Player2Board`; the runner's click filter must allow exactly that zone.
+Resolved while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#169,
+`assets/tutorial/lessons/09_advance_and_invasion_win.json`):
+
+1. **Zone 8 adjacency in step 6.** Resolved in the text. The engine
+   (`CardEffect.get_adjacent_zones`) treats their zone 8 as adjacent to
+   their 7 and their 3; the card destroys only the opponent's battle cards,
+   so your Super-X (in your zone 8, adjacent by 4.4.5.2) survives the
+   strategy and dies to the crush instead. Step 6 now says "the zones next
+   to it" and names zone 3 as empty, instead of "the zone next to it, zone
+   7", which the card's own reminder text (zone 7 → 4, 6 and 8) would
+   contradict. Your zone 8 is not mentioned: the card cannot touch it.
+2. **Q36 vs crush order.** Checked in the engine
+   (`MonsterMover._advance_steps`) and on this board (the headless test and
+   the board run's log): the first step moves into your zone 8 and crushes
+   your Super-X there at once (`CheckTiming.crush_now`; Q41, Q42); the
+   second step finds their zone 8 without a battle card (5.13.1.1.1) and
+   moves past it: victory through invasion (Q36). Log order: "moved from
+   Zone 7 to Zone 8", "Super-X in your Zone 8 was crushed", "moved past
+   Zone 8", game over. Steps 8, 9 and 11 already say this; no text change.
+   Discarding a 1 instead (the test's wrong-action probe) stops in zone 8.
+3. **Retreat has no action.** Settled 2026-12-10 (README § Maintainer
+   decisions, 8): narrated only (step 2).
+4. **Prompt target on the opponent's board.** Works as written: a
+   `select_zone` answer lights the zone on both boards
+   (`LessonTargets`), and the zone prompt itself is only on their board.
+   Step 5 also lights `P2.Zone8`, so the pick is shown before it opens.
+5. **Strategy zone choice** (hunterdurbin/godzilla-sim-issue-tracker#189,
+   after this script was drafted). Both strategy zones are free, so the
+   player picks one: step 5 names strategy zone 1 (spotlit, as in Lesson 06)
+   and its text says so.
+6. **Game over inside a lesson.** The goal waits on `game_over` (seat P1)
+   and shows Lesson complete instead of the end-game panel (checked by
+   `tests/ui/LessonPlaythroughTest.tscn` with mouse, pad and mobile).
