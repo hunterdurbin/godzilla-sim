@@ -111,12 +111,10 @@ func _ready() -> void:
 	get_tree().root.add_child(board)
 	await _tick(30) # solo game boot + layout settle
 
-	# Flip to gamepad mode with a synthetic physical press (A button).
-	var joy := InputEventJoypadButton.new()
-	joy.button_index = JOY_BUTTON_A
-	joy.pressed = true
-	Input.parse_input_event(joy)
-	await _tick(2)
+	# Flip to gamepad mode with a synthetic physical A tap.
+	# Release matters: GamepadInput edge-filters rebindable actions (#224), so an
+	# unreleased A would swallow every later A.
+	await _press_physical(JOY_BUTTON_A)
 	assert(GamepadHelper.is_using_gamepad(), "joypad press did not enter gamepad mode")
 
 	var sel: Node = board.get_node("SelectionController")

@@ -262,11 +262,9 @@ func _ready() -> void:
 
 	# --- Pad path: A on the battle card in the hand, A on a valid zone ---
 	var battle_id: String = await _stage("ESD01-008")
-	var joy := InputEventJoypadButton.new()
-	joy.button_index = JOY_BUTTON_A
-	joy.pressed = true
-	Input.parse_input_event(joy)
-	await _tick(2)
+	# Release matters: GamepadInput edge-filters rebindable actions (#224), so an
+	# unreleased A would swallow every later A.
+	await _press_joy(JOY_BUTTON_A)
 	if not GamepadHelper.is_using_gamepad():
 		_fail("joypad press did not enter gamepad mode")
 		return
