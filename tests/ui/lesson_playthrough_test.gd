@@ -73,6 +73,9 @@ func _explain_step(n: int, step: LessonStep) -> void:
 	if _scene.runner.can_back():
 		await _back()
 		_check(_step() == n - 1, "Back on step %d -> %d" % [n, _step()])
+		# The dialog re-lays out for the other step's text (its buttons
+		# move): click Next where it is drawn now.
+		await _tick(3)
 		await _next()
 		_check(_step() == n, "Next after Back -> step %d: %d" % [n, _step()])
 	await _next()
@@ -143,7 +146,8 @@ func _leave() -> void:
 func _check_shown(n: int, step: LessonStep, names: Array[String]) -> void:
 	_check(tr(step.text) != step.text, "step %d: %s has no string" % [n, step.text])
 	for target_name in names:
-		_check(_scene.board.board_targets.control_of(target_name) != null,
+		# controls_of: a hand names all its cards.
+		_check(not _scene.board.board_targets.controls_of(target_name).is_empty(),
 				"step %d: spotlight %s resolves to nothing" % [n, target_name])
 	if not step.card.is_empty():
 		_check(_scene.layer.shows_enlarged_card(), "step %d shows no enlarged card" % n)

@@ -43,9 +43,13 @@ Turn **3** · turn player **P1** · phase **START**, sub-phase 0 (Resolve Effect
 - Discard pile (0): empty
 - Deck (44, top → bottom): positions 1–44: the rest of the list in card-id order — ESD01-002 ×2, ESD01-003 ×2, ESD01-004 ×2, ESD01-005 ×3, ESD01-006 ×4, ESD01-007 ×4, ESD01-008 ×3, ESD01-009 ×3, ESD01-010 ×4, ESD01-011 ×3, ESD01-012 ×3, ESD01-013 ×3, ESD01-014 ×2, ESD01-015 ×4, ESD01-016 ×2
 
-Build note: place Heat Ray in `Strategy1` while the editor's game is still on
-turn 1 (the editor stamps the placing turn), then use **Turn…** to jump to
-turn 3, P1, START.
+Build note: set **Strategy placed turn** to 1 before placing Heat Ray in
+`Strategy1`, then **Save lesson…** with turn 3, P1, START, sub-phase 0,
+first player P1 (no **Turn…** reload first: reloading a START board in a
+solo match runs the start phase this lesson narrates). Built by
+`.claude/skills/verify/scenarios/build_lesson_03_snapshot.gd`, saved as
+`assets/tutorial/boards/lesson_03_turn_flow.json`; lesson file
+`assets/tutorial/lessons/03_turn_flow.json`.
 
 ## Steps
 
@@ -84,6 +88,8 @@ turn 3, P1, START.
 9. **explain** · `TurnTracker/P1EndRefill` + `Player1Hand` · top
    "Then you draw up to 5 cards. You already have 6, so you draw none."
    (7.5.4; Q99)
+   *(Lesson file: read with the engine already held at turn 4's start-phase
+   draw; Open question 1.)*
 10. **explain** · `TurnTracker` · centre · *waits for:* turn 4 start phase begins
     "Your opponent's turn now runs the same four phases. Lesson complete."
 
@@ -107,6 +113,10 @@ None (the lesson ends as turn 4 begins).
 
 ## Open questions
 
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#163); the maintainer may still
+override them.
+
 1. **Pausing inside your own phases.** Steps 2–4 and 7–9 narrate engine steps
    that run without any player action. hunterdurbin/godzilla-sim-issue-tracker#152 row 26 only lets an explain step wait
    for an *opponent* move. The runner needs a way to hold the engine at a
@@ -115,11 +125,38 @@ None (the lesson ends as turn 4 begins).
    refill when the matching auto-settings are off (`auto_draw`,
    `auto_discard_strategies`, `auto_reset_rage`, `auto_counter_check`,
    `auto_advance`): could the runner drive those hooks?
+   **Settled with the runner's moment waits** (`scripts/tutorial/README.md`
+   § Waits: a waiting step is shown after its event and lets the engine go
+   when reached). Steps 2–4 each narrate the *next* start-phase step before
+   it runs, so each one's moment is waited on by the step after it: step 3
+   waits on `start_draw` (the engine is held before the draw through steps
+   1–2; reaching step 3 draws Battra(larva)), step 4 on `start_discard`
+   (Heat Ray still in Strategy1 while step 3 is read), step 5 on
+   `start_reset_rage` (rage still 1 while step 4 is read; reaching step 5
+   resets it and the main phase begins). Step 7 waits on your
+   `counter_check` (it shows once End Main reaches it; nothing to counter)
+   and step 8 on your `end_phase_advance` (the engine is held before the
+   advance while step 7 is read; reaching step 8 moves your monster 2 → 3).
+   **Deviation, step 9:** the end-phase refill is not a moment (it shares
+   the `auto_draw` setting with the start draw, and only the start-phase one
+   is detected), so nothing can hold the engine between the advance and
+   turn 4. Step 9 is read with the engine already held at turn 4's
+   start-phase draw (the goal's wait): the refill has run (still 6 cards,
+   none drawn) and the turn tracker shows Player 2's start phase. A refill
+   moment would need a new `LessonPlayerInput` moment (a runner change, not
+   this ticket's).
 2. **Turn-4 wait.** Step 10 waits for an engine event (turn start), not an
    opponent move. Same mechanism as question 1?
+   **Yes:** the goal waits on `start_draw` for P2, the first moment of
+   turn 4. After the goal the engine runs on behind the Lesson complete
+   screen to P2's main phase, where the scripted seat (no script) is held.
 3. **No End Turn button.** hunterdurbin/godzilla-sim-issue-tracker#152 row 21 speaks of "End Turn"; the board's button is
    **End Main** (`ActionPanel/Row2/EndMain`), and the counter and end phases
    then run by themselves. Wording in the text and in hunterdurbin/godzilla-sim-issue-tracker#152 row 21 should match the
    real button.
+   **Settled** (maintainer decision 10): End Main. The "confirm main-phase
+   pass" answer needs nothing: a lesson never asks a phase confirmation.
 4. **Draw order.** The start-phase draw reveals only to P1. Is the drawn card
    worth naming in the text (Battra(larva)), or left unmentioned?
+   **Left unmentioned** in the text; the deck order still fixes it
+   (Battra(larva) on top) so the board is the same on every run.
