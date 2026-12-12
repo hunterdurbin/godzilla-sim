@@ -82,7 +82,8 @@ func main_action_type() -> int:
 ## `params` (TurnManager.submit_action params; "hand_index" ignored) is the
 ## step's main-phase game action. A param the step fixes but `params` leaves
 ## out is not yet chosen and does not refuse (a board probing a staging
-## gesture); a commit always carries every param.
+## gesture); a commit always carries every param, so a card play's step
+## always fixes its zone (Lesson rejects one that does not).
 func matches_main_action(action_type: int, card_id: String, params: Dictionary) -> bool:
 	if not is_action() or not names_main_action() or action_type != main_action_type():
 		return false

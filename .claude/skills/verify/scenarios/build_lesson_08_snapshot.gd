@@ -4,7 +4,7 @@ extends RefCounted
 ##   1. build the board (BoardEditor, the overlay's mutation engine), in the
 ##      build order the editor README gives (monster zone first)
 ##   2. Turn… : turn 21, P1, MAIN, sub-phase 0, first player P1 — the reload
-##      the dialog does is replayed on a fresh GameBoard (reload_current_scene
+##      the dialog does is replayed on a fresh GameBoard (a scene change
 ##      would restart this driver)
 ##   3. Save lesson… (sub-phase 0, seed 1) through the dialog's confirm
 ##   4. load the saved snapshot in LESSON mode on a fresh GameBoard
@@ -169,7 +169,7 @@ func _last_dialog(ov: Node) -> AcceptDialog:
 
 
 ## Replace the running GameBoard with one loaded from `data` (what
-## GameSerializer.pending_load + reload_current_scene do in the game).
+## GameSerializer.pending_load + a change to GameBoard.tscn do in the game).
 func _fresh_board(v: Node, data: Dictionary) -> Node:
 	var old: Node = v.board
 	old.queue_free()

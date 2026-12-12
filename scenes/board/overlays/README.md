@@ -58,7 +58,11 @@ Lesson 05's board built this way, end to end through the dialogs:
 `.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`; it writes
 the shipped preset board `assets/tutorial/boards/lesson_05_battle_card.json` (with neutral
 player and deck names). A loaded `lesson` snapshot (editor Load, Extras →
-Load Game) runs as a LESSON match.
+Load Game) plays as a normal SOLO board (`GameSerializer.load_mode`): only
+LessonScene runs a LESSON match (its LessonRunner resumes and scripts it),
+so a lesson board opened anywhere else would never start. To play a lesson,
+open it from the Tutorial. Editor Load and Turn… always open a fresh
+GameBoard (also from a lesson's board, which they leave).
 
 Conventions:
 

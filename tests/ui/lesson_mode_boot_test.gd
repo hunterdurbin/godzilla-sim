@@ -12,10 +12,15 @@ extends Node
 ##   - Exit lesson and Restart only emit the board's lesson signals (the
 ##     lesson runner wires them) — the board stays put.
 ##
+##   - a lesson snapshot loaded outside LessonScene (Extras -> Load Game, F4
+##     Load: GameSerializer.load_mode) boots a running SOLO board.
+##
 ## Set VERIFY_SHOT_DIR to capture a screenshot (headful runs only).
 ##
 ## Run:
 ##   godot --headless --quit-after 3000 res://tests/ui/LessonModeBootTest.tscn
+
+const LESSON_SNAPSHOT := "res://assets/tutorial/boards/lesson_05_battle_card.json"
 
 
 func _tick(frames: int) -> void:
@@ -83,10 +88,27 @@ func _ready() -> void:
 	await _tick(2)
 	assert(fired == (["restart", "exit"] as Array[String]), "lesson signals: %s" % str(fired))
 	assert(is_instance_valid(board) and board.is_inside_tree(), "Exit lesson left the board")
+	board.queue_free()
+	await _tick(2)
+
+	# --- A lesson snapshot loaded outside LessonScene (Extras -> Load Game,
+	# F4 Load) plays as a running SOLO board, not a frozen lesson ---
+	var snap := GameSerializer.load_save_file(LESSON_SNAPSHOT)
+	assert(str(snap.get("mode", "")) == GameSerializer.MODE_LESSON, "not a lesson snapshot")
+	NetworkManager.mode = GameSerializer.load_mode(str(snap.get("mode", "")), NetworkManager.Mode.LESSON)
+	GameSerializer.pending_load = snap
+	var loaded: GameBoard = load("res://scenes/board/GameBoard.tscn").instantiate()
+	get_tree().root.add_child(loaded)
+	await _tick(30)
+	assert(not loaded.is_lesson_game, "a loaded lesson snapshot booted as a lesson")
+	assert(loaded.btn_restart_lesson == null or not loaded.btn_restart_lesson.visible,
+		"a loaded lesson snapshot shows the lesson's Restart")
+	assert(loaded.turn_manager.flow_state == TurnManager.FlowState.AWAITING_ACTION,
+		"a loaded lesson snapshot never resumed: flow %d" % loaded.turn_manager.flow_state)
 
 	print("LESSON_MODE_BOOT_TEST_PASS")
 	NetworkManager.mode = NetworkManager.Mode.SOLO
-	board.queue_free()
+	loaded.queue_free()
 	# Let the click / draw SFX finish so their playbacks don't count as leaks.
 	await get_tree().create_timer(1.0).timeout
 	get_tree().quit(0)

@@ -154,7 +154,7 @@ and leaves the steps alone, and two lessons can share a board.
 | `steps[].spotlight_after` | explain steps that wait: names lit instead once the wait is met (the scripts' `A → B`) |
 | `steps[].card` | the one card shown enlarged: `{"card", "at", "callouts"}` |
 | `steps[].dialog` | `top`, `centre` (default) or `bottom`: a preference (hunterdurbin/godzilla-sim-issue-tracker#190 moves it off a spotlight) |
-| `steps[].action` | action steps: the one game action, same shape as a script entry (the player's), e.g. `{"action": "PASS"}` or `{"choice": "choose_hand_discards", "cards": ["ESD01-016"]}` |
+| `steps[].action` | action steps: the one game action, same shape as a script entry (the player's), e.g. `{"action": "PASS"}` or `{"choice": "choose_hand_discards", "cards": ["ESD01-016"]}`. A `PLAY_BATTLE` must fix `params.zone_index` and a `PLAY_STRATEGY` `params.strategy_index` (a board commit always carries it, so a step without it could never pass: a load error) |
 | `steps[].answers` | action steps: fixed answers to the engine choices the action opens (row 27), `{"choice": ...}` entries |
 | `steps[].wait` | explain steps: `{"moment": "<LessonPlayerInput moment>", "seat": "P1" \| "P2"}` (seat optional: either) or `{"scripted_action": N}` (N counts `script` entries **from 1**, as the lesson scripts number opponent moves) |
 

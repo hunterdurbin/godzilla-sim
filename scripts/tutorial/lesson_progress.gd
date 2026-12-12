@@ -48,6 +48,10 @@ func mark_completed(lesson_id: String) -> void:
 
 
 ## Record `lesson_id` when `runner` reaches its goal (`LessonRunner.completed`).
-## Exit and Restart never complete, so they record nothing (row 23).
+## Exit and Restart never complete, so they record nothing (row 23). A
+## runner that already completed (inside `start()`, before the caller could
+## track it) is recorded now.
 func track(runner: LessonRunner, lesson_id: String) -> void:
 	runner.completed.connect(mark_completed.bind(lesson_id))
+	if runner.is_complete():
+		mark_completed(lesson_id)

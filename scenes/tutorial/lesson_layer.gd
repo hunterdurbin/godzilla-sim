@@ -137,6 +137,11 @@ func bind_board(the_board: GameBoard) -> void:
 	board = the_board
 	board.input_router.intent_refused.connect(_on_intent_refused)
 	_prompt_parked = false
+	# The new board's pad navigation pushed its focus context as it mounted,
+	# above ours: drop ours so the next step's `_set_context` pushes it back
+	# on top (an explain step would otherwise leave the board's cursor live).
+	GamepadHelper.pop_focus_context(self)
+	_context = false
 
 
 # --- Steps ---

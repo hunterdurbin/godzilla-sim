@@ -14,6 +14,7 @@ extends Control
 
 const CARD_SCENE: PackedScene = preload("res://scenes/cards/Card.tscn")
 const CARD_SIZE := Vector2(120, 168)
+const GAME_BOARD_SCENE := "res://scenes/board/GameBoard.tscn"
 const POOL_RESULT_CAP := 60
 const POOL_COLUMNS := 3
 const SCROLLBAR_RESERVE := 14.0
@@ -57,20 +58,6 @@ var _signals_hooked: bool = false
 static func strategy_turn_after(stamp: int, delta: int, current_turn: int) -> int:
 	var from: int = current_turn if stamp == BoardEditor.CURRENT_TURN else stamp
 	return maxi(0, from + delta)
-
-
-## The match mode a snapshot loads in: a lesson snapshot as a LESSON match
-## (P2 scripted), solo and solo-bot saves as theirs; anything else keeps
-## `current`.
-static func mode_for_snapshot(mode_str: String, current: NetworkManager.Mode) -> NetworkManager.Mode:
-	match mode_str:
-		GameSerializer.MODE_LESSON:
-			return NetworkManager.Mode.LESSON
-		"solo":
-			return NetworkManager.Mode.SOLO
-		"solo_bot":
-			return NetworkManager.Mode.SOLO_BOT
-	return current
 
 
 static func can_edit(is_debug: bool, is_multiplayer: bool, has_turn_manager: bool) -> bool:
@@ -1016,9 +1003,17 @@ func _load_snapshot(path: String) -> void:
 	if data.is_empty():
 		_set_status("Failed to load %s" % path.get_file())
 		return
-	NetworkManager.mode = mode_for_snapshot(str(data.get("mode", "")), NetworkManager.mode)
+	_play_snapshot(data)
+
+
+## Play `data` on a fresh GameBoard (Load, Turn…). A lesson's board plays as
+## SOLO (GameSerializer.load_mode): only LessonScene runs a LESSON match. A
+## fresh GameBoard, not a reload of the current scene: in a lesson the
+## current scene is LessonSelect / LessonScene, not the board.
+func _play_snapshot(data: Dictionary) -> void:
+	NetworkManager.mode = GameSerializer.load_mode(str(data.get("mode", "")), NetworkManager.mode)
 	GameSerializer.pending_load = data
-	get_tree().reload_current_scene()
+	NetworkManager.change_scene(GAME_BOARD_SCENE)
 
 
 func _on_turn_pressed() -> void:
@@ -1030,8 +1025,7 @@ func _on_turn_pressed() -> void:
 	dialog.add_child(vbox)
 	var flow_patch: Callable = _add_flow_controls(vbox)
 	dialog.confirmed.connect(func() -> void:
-		GameSerializer.pending_load = BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call())
-		get_tree().reload_current_scene())
+		_play_snapshot(BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call())))
 	_free_when_hidden(dialog)
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(340, 260))

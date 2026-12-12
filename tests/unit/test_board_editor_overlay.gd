@@ -220,14 +220,3 @@ func test_strategy_turn_spinner_starts_from_the_current_turn() -> void:
 
 func test_strategy_turn_spinner_stops_at_zero() -> void:
 	assert_int(BoardEditorOverlayUI.strategy_turn_after(0, -1, 7)).is_equal(0)
-
-
-# --- Snapshot load mode ---
-
-func test_lesson_snapshot_loads_as_a_lesson_match() -> void:
-	assert_int(BoardEditorOverlayUI.mode_for_snapshot(GameSerializer.MODE_LESSON,
-			NetworkManager.Mode.SOLO)).is_equal(NetworkManager.Mode.LESSON)
-	assert_int(BoardEditorOverlayUI.mode_for_snapshot("solo",
-			NetworkManager.Mode.LESSON)).is_equal(NetworkManager.Mode.SOLO)
-	assert_int(BoardEditorOverlayUI.mode_for_snapshot("",
-			NetworkManager.Mode.SOLO_BOT)).is_equal(NetworkManager.Mode.SOLO_BOT)

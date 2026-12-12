@@ -212,6 +212,23 @@ const MODE_LESSON := "lesson"
 static var pending_load: Dictionary = {}
 
 
+## The match mode a snapshot whose `mode` is `mode_str` plays in when loaded
+## from a save list (Extras → Load Game, the F4 board editor's Load); an
+## unknown mode plays in `fallback`. Never LESSON: only LessonScene runs a
+## LESSON match (its LessonRunner resumes and scripts it), so a LESSON board
+## opened anywhere else would never start: a lesson's preset board (or a
+## LESSON fallback, F4 Load on a lesson's board) plays as SOLO.
+static func load_mode(mode_str: String, fallback: NetworkManager.Mode) -> NetworkManager.Mode:
+	match mode_str:
+		"solo", MODE_LESSON:
+			return NetworkManager.Mode.SOLO
+		"solo_bot":
+			return NetworkManager.Mode.SOLO_BOT
+	if fallback == NetworkManager.Mode.LESSON:
+		return NetworkManager.Mode.SOLO
+	return fallback
+
+
 static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0) -> Dictionary:
 	return {
 		"version": 1,
