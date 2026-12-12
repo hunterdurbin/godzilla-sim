@@ -48,7 +48,7 @@
 		{
 			"kind": "explain", "text": "STR_TUTORIAL_L03_STEP_10",
 			"spotlight": ["TurnTracker"], "dialog": "centre",
-			"wait": {"moment": "start_draw", "seat": "P2"}
+			"wait": {"moment": "end_refill", "seat": "P1"}
 		}
 	]
 }

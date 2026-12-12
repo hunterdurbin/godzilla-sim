@@ -39,7 +39,12 @@ per-copy instance ids like `EBP04-067_0_3` — compare with
   `scripts/session/effect_ui_router.gd`).
   `scripts/tools/check_player_input_contract.py` fails on any one missed.
 - Engine code awaits `input.*` — base PlayerInput methods are sync,
-  SignalPlayerInput overrides are coroutines, so `await input.*` sites carry
-  `@warning_ignore("redundant_await")`.
+  SignalPlayerInput / LessonPlayerInput overrides are coroutines, so
+  `await input.*` sites carry `@warning_ignore("redundant_await")`. Besides
+  the decisions, the port has two pacing hooks that ask nothing of a live
+  player: `confirm_step` (a phase confirmation) and `step_reached` (a phase
+  step reached, e.g. the end-phase refill; only LessonPlayerInput waits
+  there, to hold a lesson's engine). TurnManager re-checks `is_game_over`
+  after each, since teardown can resume them.
 - Rule references in comments (e.g. "rule 10.4.3" for standby resolution)
   point into `comprehensive_rules/`.

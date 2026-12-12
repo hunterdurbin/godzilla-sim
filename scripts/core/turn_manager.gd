@@ -214,6 +214,16 @@ func _await_confirmation(prompt: String, setting: String) -> bool:
 	return not is_game_over
 
 
+func _await_step(step: StringName) -> bool:
+	## A phase step that asks nothing (PlayerInput.step_reached): a lesson
+	## may hold the engine here. False when the match is over once it
+	## returns, as _await_confirmation.
+	# Not redundant: LessonPlayerInput's step_reached override is a coroutine.
+	@warning_ignore("redundant_await")
+	await player_input.step_reached(game_state.current_player_id, step)
+	return not is_game_over
+
+
 func _begin_turn(player_id: int) -> void:
 	if is_game_over:
 		return
@@ -457,6 +467,8 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 		# Draw up to 5 cards (7.5.4)
 		game_state.current_sub_phase = 2
 		sub_phase_changed.emit(2) # Refill Hand
+		if not await _await_step(PlayerInput.STEP_END_REFILL):
+			return
 		var draw_count := 5 - player.hand.size()
 		if draw_count > 0:
 			if not await _await_confirmation("Draw %d card(s)" % draw_count, "auto_draw"):

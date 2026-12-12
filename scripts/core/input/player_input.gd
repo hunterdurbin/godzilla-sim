@@ -15,6 +15,9 @@ extends RefCounted
 ## (discarding the chosen cards, moving the monster, ...) stays with the
 ## caller.
 
+## The end phase's hand refill (7.5.4), as `step_reached`'s `step`.
+const STEP_END_REFILL := &"end_refill"
+
 
 ## Drop any pending decision state at match teardown. Base is stateless.
 func teardown() -> void:
@@ -109,4 +112,14 @@ func choose_rankup(_player_id: int, _monsters: Array[Dictionary], valid_indices:
 ## Pause at a phase step until the player confirms. `setting` is the
 ## presentation-layer auto-skip settings key (the engine never interprets it).
 func confirm_step(_player_id: int, _prompt: String, _setting: String) -> void:
+	pass
+
+
+## The engine reached phase step `step` (a STEP_* name) of the turn player
+## `player_id`, which asks the player nothing: reached every time, even
+## when the step then does nothing (a full hand refills no card). Unlike
+## `confirm_step`, it never prompts. Base returns at once; an input that
+## paces the match (LessonPlayerInput) may wait here; teardown can resume
+## it, so the engine re-checks `is_game_over` after it returns.
+func step_reached(_player_id: int, _step: StringName) -> void:
 	pass

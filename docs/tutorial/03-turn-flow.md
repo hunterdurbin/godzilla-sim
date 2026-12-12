@@ -80,10 +80,12 @@ solo match runs the start phase this lesson narrates). Built by
 9. **explain** · `TurnTracker/P1EndRefill` + `Player1Hand` · top
    STR_TUTORIAL_L03_STEP_09
    (7.5.4; Q99)
-   *(Lesson file: read with the engine already held at turn 4's start-phase
-   draw; Open question 1.)*
-10. **explain** · `TurnTracker` · centre · *waits for:* turn 4 start phase begins
+   *(Lesson file: read with the engine held before the refill, in your end
+   phase; Open question 1.)*
+10. **explain** · `TurnTracker` · centre · *waits for:* your end-phase refill (`end_refill`)
     STR_TUTORIAL_L03_STEP_10
+    *(Lesson file: waits on your `end_refill`, so step 9 reads your end
+    phase; reaching the goal lets turn 4 begin; Open questions 1–2.)*
 
 ## Scripted opponent moves
 
@@ -129,19 +131,16 @@ override them.
    `counter_check` (it shows once End Main reaches it; nothing to counter)
    and step 8 on your `end_phase_advance` (the engine is held before the
    advance while step 7 is read; reaching step 8 moves your monster 2 → 3).
-   **Deviation, step 9:** the end-phase refill is not a moment (it shares
-   the `auto_draw` setting with the start draw, and only the start-phase one
-   is detected), so nothing can hold the engine between the advance and
-   turn 4. Step 9 is read with the engine already held at turn 4's
-   start-phase draw (the goal's wait): the refill has run (still 6 cards,
-   none drawn) and the turn tracker shows Player 2's start phase. A refill
-   moment would need a new `LessonPlayerInput` moment (a runner change, not
-   this ticket's): **carried to a follow-up** (an `end_refill` moment, so
-   step 9 can read P1's end phase before turn 4 begins).
+   Step 9 narrates the refill before it runs, so the goal waits on your
+   `end_refill` (hunterdurbin/godzilla-sim-issue-tracker#194; reached even
+   though 6 cards draw none): from step 8 through step 9 the engine is held
+   after the advance and before the refill, and the turn tracker shows your
+   end phase.
 2. **Turn-4 wait.** Step 10 waits for an engine event (turn start), not an
    opponent move. Same mechanism as question 1?
-   **Yes:** the goal waits on `start_draw` for P2, the first moment of
-   turn 4. After the goal the engine runs on behind the Lesson complete
+   **Yes, one moment earlier:** the goal waits on your `end_refill` (question
+   1), the last moment before turn 4; reaching it lets the refill run and
+   turn 4 begin. After the goal the engine runs on behind the Lesson complete
    screen to P2's main phase, where the scripted seat (no script) is held.
 3. **No End Turn button.** hunterdurbin/godzilla-sim-issue-tracker#152 row 21 speaks of "End Turn"; the board's button is
    **End Main** (`ActionPanel/Row2/EndMain`), and the counter and end phases

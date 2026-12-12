@@ -14,8 +14,8 @@ extends GdUnitTestSuite
 ##   and narrates the main phase; 6 action: PASS (End Main); 7 waits for
 ##   P1's counter check (nothing to counter), the engine then held before the
 ##   end-phase advance; 8 lets the advance run (zone 2 -> 3); 9 the refill,
-##   read with the engine held at turn 4's start-phase draw; 10 the goal,
-##   waiting for that draw. No scripted opponent moves.
+##   read with the engine held before it in P1's end phase; 10 the goal,
+##   waiting for that refill (end_refill). No scripted opponent moves.
 
 const LessonPlay := preload("res://tests/fixtures/lesson_play.gd")
 const LESSON := "res://assets/tutorial/lessons/03_turn_flow.json"
@@ -103,27 +103,35 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	_assert_held(LessonPlayerInput.END_PHASE_ADVANCE, HUMAN)
 	assert_int(you.monster_zone).is_equal(2)
 
-	# Step 8: the advance ran, zone 2 -> 3. With no wait left before the
-	# goal's, the engine runs on through the refill (6 cards: none drawn)
-	# into turn 4, held at P2's start-phase draw.
+	# Step 8: the advance ran, zone 2 -> 3. Held before the refill (the
+	# goal's wait), still your end phase.
 	assert_bool(_play.runner.next()).is_true()
 	await _play.frames()
 	_play.expect_explain(8)
 	assert_int(you.monster_zone).is_equal(3)
-	_assert_held(LessonPlayerInput.START_DRAW, SCRIPTED)
+	_assert_held(LessonPlayerInput.END_REFILL, HUMAN)
 
-	# Step 9: the refill drew nothing.
+	# Step 9: still held at your end phase's refill (6 cards: it will draw
+	# none), so the turn tracker shows your end phase.
 	assert_bool(_play.runner.next()).is_true()
 	_play.expect_explain(9)
+	_assert_held(LessonPlayerInput.END_REFILL, HUMAN)
 	assert_int(you.hand.size()).is_equal(6)
-	assert_int(gs.turn_number).is_equal(4)
-	assert_int(gs.current_player_id).is_equal(SCRIPTED)
+	assert_int(gs.turn_number).is_equal(3)
+	assert_int(gs.current_player_id).is_equal(HUMAN)
+	assert_int(gs.current_phase).is_equal(CardEnums.GamePhase.END)
+	assert_int(gs.current_sub_phase).is_equal(2) # Refill Hand
 	assert_array(_play.completions).is_empty()
 
-	# Step 10: the goal, turn 4 begun.
+	# Step 10: the goal; the refill drew nothing and turn 4 runs on to P2's
+	# main phase, where the scripted seat (no script) is held.
 	assert_bool(_play.runner.next()).is_true()
 	await _play.frames()
 	_play.expect_goal(10)
+	assert_int(you.hand.size()).is_equal(6)
+	assert_int(gs.turn_number).is_equal(4)
+	assert_int(gs.current_player_id).is_equal(SCRIPTED)
+	_assert_held(LessonPlayerInput.SCRIPTED_ACTION, SCRIPTED)
 
 
 func test_back_returns_through_the_explain_steps_only() -> void:

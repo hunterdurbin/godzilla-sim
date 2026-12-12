@@ -47,6 +47,10 @@ extends SignalPlayerInput
 const COUNTER_CHECK := &"counter_check"
 ## Before the turn player's end-phase advance (7.5.2; "auto_advance").
 const END_PHASE_ADVANCE := &"end_phase_advance"
+## After the end-phase advance, before the hand refill (7.5.4; TurnManager's
+## `step_reached` STEP_END_REFILL): reached even when the hand is full and
+## nothing is drawn.
+const END_REFILL := &"end_refill"
 ## Before the start-phase draw (7.2.2; "auto_draw" in the start phase).
 const START_DRAW := &"start_draw"
 ## Before the start-phase strategy discard (7.2.3; "auto_discard_strategies").
@@ -61,7 +65,7 @@ const GAME_OVER := &"game_over"
 ## game action.
 const SCRIPTED_ACTION := &"scripted_action"
 const MOMENTS: Array[StringName] = [
-	COUNTER_CHECK, END_PHASE_ADVANCE, START_DRAW, START_DISCARD,
+	COUNTER_CHECK, END_PHASE_ADVANCE, END_REFILL, START_DRAW, START_DISCARD,
 	START_RESET_RAGE, GAME_OVER, SCRIPTED_ACTION,
 ]
 ## A hold or release for a moment of either seat.
@@ -192,8 +196,8 @@ func held_moment() -> Dictionary:
 
 
 ## Report `moment` of `seat` (moment_reached) and wait while a hold catches
-## it. Engine side: confirm_step, ScriptedSeatDriver before each main-phase
-## action, and the game's end call it.
+## it. Engine side: confirm_step, step_reached, ScriptedSeatDriver before
+## each main-phase action, and the game's end call it.
 func pass_moment(moment: StringName, seat: int) -> void:
 	if _torn_down:
 		return
@@ -413,6 +417,13 @@ func confirm_step(player_id: int, _prompt: String, setting: String) -> void:
 		await pass_moment(moment, player_id)
 
 
+## A phase step that asks nothing: END_REFILL waits here while a hold
+## catches it.
+func step_reached(player_id: int, step: StringName) -> void:
+	if step == PlayerInput.STEP_END_REFILL:
+		await pass_moment(END_REFILL, player_id)
+
+
 ## One hand index of `seat` per id (by base id, each index once; only
 ## `allowed` indices when given). Ids not in the hand are left out.
 func hand_indices_by_id(seat: int, ids: Array, allowed: Array[int] = []) -> Array[int]:
@@ -519,8 +530,9 @@ func _moment_for_confirmation(setting: String) -> StringName:
 		"auto_reset_rage":
 			return START_RESET_RAGE
 		"auto_draw":
-			# The end phase's refill draws too (7.5.4); only the start-phase
-			# draw is a moment.
+			# The end phase's refill draws too (7.5.4): its moment is
+			# END_REFILL (step_reached, reached even when nothing is drawn),
+			# so only the start-phase draw is one here.
 			if game_state != null and game_state.current_phase == CardEnums.GamePhase.START:
 				return START_DRAW
 	return &""
