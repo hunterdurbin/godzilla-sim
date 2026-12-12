@@ -76,6 +76,14 @@ Related pieces elsewhere:
   B-close — with real teardown where Cancel has one (hosting lobby
   disconnects, log list frees). Regression test:
   `tests/ui/ExtrasPadNavTest.tscn`.
+- `scenes/tutorial/lesson_select.gd` — lesson select: a screen focus
+  context landing on the lesson last played (else the first available one
+  not completed); an explicit mesh, rows column-major in two columns (↑/↓
+  in a column, Back below it; ←/→ to the same line, clamped), outer edges
+  self-loop; "Coming soon" rows take focus but are disabled. A starts the
+  lesson, B (leading `pad_cancel`, twins swallowed) → main menu; while a
+  lesson is hosted the board and the lesson layer own the pad. Regression
+  test: `tests/ui/LessonSelectPadNavTest.tscn`.
 - `scenes/replay/replay_viewer.gd` — screen focus context landing on
   Play/Pause; one `wire_band_stack` mesh over Exit / both hand rows /
   transport buttons / the two sliders (sliders sit in their OWN bands —
