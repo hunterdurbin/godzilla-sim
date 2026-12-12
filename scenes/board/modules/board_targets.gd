@@ -23,6 +23,8 @@ extends Node
 ##   `ActionPanel`, `ActionPanel/Row<r>/<Button>`  the action buttons
 ##   `TurnTracker`, `TurnTracker/<Label>` or bare `<Label>` (`P1Main`, ...)
 ##   `LogPanel`
+##   `ActionPrompt`, `ChoicePanel`  the open prompt's label panel and the
+##                              choice prompt's option panel (null while closed)
 ##   `card <id> @ <where>`      the card with base id <id> shown at <where>
 ##                              (a hand, or a zone/strategy slot's top card)
 ##   `A + B`                    a group: both elements
@@ -233,6 +235,10 @@ func _element(target_name: String) -> Control:
 		return resolve_id("%s_%s" % [side_for_pid(pid), suffix]).get("control") as Control
 	if BOARD_ALIASES.has(target_name):
 		return resolve_id(BOARD_ALIASES[target_name]).get("control") as Control
+	if target_name == "ActionPrompt":
+		return _board.action_prompt_panel
+	if target_name == "ChoicePanel":
+		return _board._selection.choice_panel()
 	if target_name == "ActionPanel":
 		return _mobile().fab_container() if _board._is_mobile_layout else _board.action_panel
 	var tracker := _tracker_node()

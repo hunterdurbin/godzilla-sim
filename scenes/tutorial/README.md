@@ -1,0 +1,75 @@
+# scenes/tutorial/ — a lesson on the real board
+
+The board half of the tutorial runner
+(hunterdurbin/godzilla-sim-issue-tracker#190; GLOSSARY § Learning;
+hunterdurbin/godzilla-sim-issue-tracker#152 rows 11, 18, 19, 21, 22, 23, 27
+as amended; ADR 0009). The step engine is `scripts/tutorial/` (LessonRunner);
+the board's policy seam is `scenes/board/modules/board_input_router.gd`.
+
+| File | Role |
+|---|---|
+| `LessonScene.tscn` / `lesson_scene.gd` | **Entry point.** `LessonScene.open(lesson_path, number, count)` switches to it; it loads the lesson, builds every match through the runner's `match_builder` (a fresh LESSON GameBoard on the lesson's snapshot, its `input_router.policy` a LessonPolicy) and wires Restart / Exit. Signals `exit_requested`, `lessons_requested`, `continue_requested` (unconnected: back to the main menu) |
+| `LessonLayer.tscn` / `lesson_layer.gd` | The CanvasLayer over the board: step dialog, dim + spotlight, card callouts, refusal pulse, Lesson complete, controller A / B / Y |
+| `lesson_targets.gd` | `LessonTargets`: the BoardTargets names a step lets the player press (spotlight + the action's button, card, zone, the prompt's controls), and the looking / chrome names that never pulse |
+| `lesson_dialog_placement.gd` | `LessonDialogPlacement`: the dialog's rect, the step's preference moved off the spotlights |
+| `card_callout_view.gd` | `CardCalloutView`: one card enlarged with labelled callouts |
+| `card_anatomy.gd` | `CardAnatomy`: callout anchors per card frame (monster, battle, strategy) and their label keys |
+| `spotlight_dim.gdshader` | The dim with up to 16 feathered holes |
+
+## Starting a lesson (for the menu, hunterdurbin/godzilla-sim-issue-tracker#159)
+
+```gdscript
+LessonScene.open("res://lessons/05_battle_card.json", 5, 16)  # "Lesson 5 of 16"
+```
+
+`open` stores the path and changes scene. A test or a host scene can
+instead instantiate `LessonScene.tscn` (with no pending path it waits) and
+call `start(path, number, count)`; `restart()` and `exit_lesson()` are
+public. Connect `continue_requested` / `lessons_requested` / `exit_requested`
+to route them; each is emitted after the lesson is torn down.
+
+## How a lesson mounts
+
+1. `NetworkManager.mode = LESSON`; `GameSerializer.pending_load` = the
+   lesson's snapshot; GameBoard boots it through `start_host_session`
+   (LessonPlayerInput, the snapshot's `game_seed`). In a lesson,
+   `GameBoard._start_game` does not resume a loaded match: the runner does,
+   once it has scripted the seat and armed the first wait.
+2. The board is moved before the layer, so the layer's `_input` sees a
+   press first (it only observes: it never consumes a board press).
+3. Restart frees the board and mounts a fresh one (`LessonRunner.restart`
+   → `match_builder`); the layer re-binds to it. Exit calls
+   `LessonRunner.exit()` and frees the board. Every TurnManager is torn down
+   (CLAUDE.md).
+
+## The pulse rule
+
+The dialog pulses on (1) `BoardInputRouter.intent_refused` and (2) during
+an action step, a pointer press or pad A outside `LessonTargets.step_targets`
+(narrowed controls make no intent). Never on the dialog itself, while a
+board overlay or modal has the input, or on looking: the log, the tracker,
+the piles, a zone or strategy slot holding cards (its stack viewer), the
+chrome buttons, a right-click. A press on one of the player's hand cards
+(and a refused drag pickup, which still drags to reorder) is decided at the
+release: a click or a drop outside the hand pulses; a drag that ends in the
+hand reorders it (hand sort: looking) and does not. One pulse per gesture
+(`LessonLayer.PULSE_DEDUPE_MSEC`).
+
+## Controller
+
+Explain steps and the Lesson complete screen push a focus context (the
+board's cursor sleeps): A = Next, B = Back, Y = minimize (Enter / Esc on
+the keyboard). Action steps pop it: the normal board navigation plays the
+step. The dialog's buttons never take focus (A's mirrored `ui_accept`
+twin would press them again).
+
+## Tests
+
+- `tests/unit/tutorial/test_lesson_policy.gd`, `test_lesson_targets.gd`,
+  `test_lesson_dialog_placement.gd`.
+- `tests/ui/LessonLayerTest.tscn`: the fixture lesson end to end through
+  LessonScene with real pointer and joypad events (pulses, Back / Next,
+  completion, Restart, Exit). Leak check:
+  `godot --headless --verbose --path . res://tests/ui/LessonLayerTest.tscn`
+  (no "Leaked instance" line). Headful: `VERIFY_SHOT_DIR=<dir>`,
+  `LESSON_TEST_MOBILE=1`, `LESSON_TEST_INPUT=pad`.

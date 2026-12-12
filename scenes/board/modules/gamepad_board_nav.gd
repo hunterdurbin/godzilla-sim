@@ -217,12 +217,14 @@ func _is_active() -> bool:
 		return false
 	if not GamepadHelper.is_top_context(_board):
 		return false
-	return not _any_overlay_open()
+	return not any_overlay_open()
 
 
 ## Same overlay set (and priority meaning) as the ui_cancel ladder in
 ## game_board._input — any of these open means the board is not in control.
-func _any_overlay_open() -> bool:
+## Public: the lesson layer lifts its dim and pulses nothing while one is
+## open (hunterdurbin/godzilla-sim-issue-tracker#190).
+func any_overlay_open() -> bool:
 	for prop in OVERLAY_PROPS:
 		var overlay: CanvasItem = _board.get(prop)
 		if overlay and overlay.visible:
@@ -315,7 +317,7 @@ func _on_context_stack_changed() -> void:
 
 
 func _modal_blocked() -> bool:
-	return not GamepadHelper.is_top_context(_board) or _any_overlay_open()
+	return not GamepadHelper.is_top_context(_board) or any_overlay_open()
 
 
 ## Park like _on_pointer_detected, but keep the roam/bumper/select state —
@@ -1515,6 +1517,16 @@ func browse_hovered_hand_card() -> Control:
 	if _mode != "none" or not _element.begins_with("hand_") or not _is_active():
 		return null
 	return _hand_card(_hand_index())
+
+
+## The control under the cursor while the module is in control, else null
+## (pointer mode, another focus context on top, an overlay open). The lesson
+## layer compares it with the step's targets on pad A
+## (hunterdurbin/godzilla-sim-issue-tracker#190).
+func cursor_control() -> Control:
+	if _element.is_empty() or not _is_active():
+		return null
+	return _resolve_control(_element)
 
 
 # --- Debug accessors (read-only; consumed by NavDebugOverlay) ---

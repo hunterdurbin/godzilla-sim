@@ -700,7 +700,11 @@ func _start_game() -> void:
 		_tracker.suppress_first_toast = true
 		_apply_gradients_and_sync()
 		SfxManager.play("game_setup")
-		turn_manager.resume_game()
+		# A lesson's runner resumes the match once it has scripted the
+		# seat and armed its first wait (LessonRunner.start;
+		# hunterdurbin/godzilla-sim-issue-tracker#190).
+		if not is_lesson_game:
+			turn_manager.resume_game()
 		return
 
 	if is_bot_game:
@@ -1460,6 +1464,19 @@ func _collapse_fab_instant() -> void:
 
 func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
 	_mobile._sync_mobile_cp_tray(labels)
+
+
+## The board element under the controller cursor, or null while the pad is
+## not driving the board (the lesson layer's pad-A pulse check,
+## hunterdurbin/godzilla-sim-issue-tracker#190).
+func pad_cursor_control() -> Control:
+	return _nav.cursor_control() if _nav else null
+
+
+## True while a board overlay (zoom, a viewer, a gallery prompt) has the
+## input (GamepadBoardNav.OVERLAY_PROPS).
+func any_overlay_open() -> bool:
+	return _nav != null and _nav.any_overlay_open()
 
 
 ## Re-derive what the board offers — action-button enables, the selectable

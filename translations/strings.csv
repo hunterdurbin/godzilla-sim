@@ -374,6 +374,25 @@ STR_GB_CONCEDE,Concede,降参
 STR_GB_MAIN_MENU,Main Menu,メインメニュー
 STR_GB_EXIT_LESSON,Exit Lesson,レッスン終了
 STR_GB_RESTART_LESSON,Restart,やり直す
+STR_LESSON_COUNTER_FMT,Lesson {N} of {M},レッスン {N}/{M}
+STR_LESSON_STEP_FMT,Step {N}/{M},ステップ {N}/{M}
+STR_LESSON_NEXT,Next,次へ
+STR_LESSON_BACK,Back,戻る
+STR_LESSON_EXIT,Exit,終了
+STR_LESSON_HINT_ACTION,Now you try: take the highlighted action.,やってみよう：ハイライトされた操作を行ってください。
+STR_LESSON_HINT_WAITING,Watch the board…,盤面を見てください…
+STR_LESSON_COMPLETE,Lesson complete,レッスン完了
+STR_LESSON_CONTINUE,Continue,次へ進む
+STR_LESSON_LESSONS,Lessons,レッスン一覧
+STR_LESSON_CALLOUT_RANK,Rank,ランク
+STR_LESSON_CALLOUT_TYPE,Card type,カードの種類
+STR_LESSON_CALLOUT_NAME,Name,カード名
+STR_LESSON_CALLOUT_TEXT,Text,テキスト
+STR_LESSON_CALLOUT_TRAIT,Traits,特徴
+STR_LESSON_CALLOUT_THREAT_LEVEL,Threat level,脅威度
+STR_LESSON_CALLOUT_COUNTER_POWER,Counter power,カウンターパワー
+STR_LESSON_CALLOUT_INVASION_ICON,Invasion icon,侵攻アイコン
+STR_LESSON_CALLOUT_COLOUR,Colour,色
 STR_GB_CLAIM_WIN,Claim Win,勝利を宣言
 STR_GB_RETURN_TO_MENU,Return to Menu,メニューに戻る
 STR_GB_GAME_LOG,"Game Log:
