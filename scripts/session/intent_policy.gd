@@ -3,10 +3,11 @@ extends RefCounted
 
 ## Decides whether the board runs a BoardIntent (ADR 0009). BoardInputRouter
 ## asks it before every intent but a read-only one (INSPECT, CHROME: looking
-## is never refused); this base is the default AllowAll. A tutorial lesson
-## installs a subclass naming the one game action its step teaches
-## (`GameBoard.input_router.policy`), so the blocking decision stays outside
-## GameBoard. A refused intent runs nothing and is signalled
+## is never refused) and CONCEDE (a player can always leave; a lesson that
+## must not offer it hides the button); this base is the default AllowAll.
+## A tutorial lesson installs a subclass naming the one game action its step
+## teaches (`GameBoard.input_router.policy`), so the blocking decision stays
+## outside GameBoard. A refused intent runs nothing and is signalled
 ## (`BoardInputRouter.intent_refused`).
 ##
 ## The board also asks it, through `BoardInputRouter.allows`, what to offer

@@ -786,28 +786,42 @@ func _apply_card_select_offer() -> void:
 		var offered: Array[int] = []
 		var cards: Array[Control] = board.hand_manager.get_cards()
 		for visual: int in visual_indices:
-			if _offers_card_pick(str(cards[visual].card_data.get("id", ""))):
+			if _offers_card_pick(str(cards[visual].card_data.get("id", "")), pending_action):
 				offered.append(visual)
 		_enter_hand_selection(board.hand_manager, visual_indices, offered)
 		_card_pick_hand = board.hand_manager
 		_emit_ctx("hand_select", offered, -1, seat)
 
 
-## Whether picking `card_id` for `pending_action` gets through: its
-## PICK_HAND_CARD and, when the pick commits at once, the PLAY it makes.
-func _offers_card_pick(card_id: String) -> bool:
+## Whether picking `card_id` for `action` gets through: its PICK_HAND_CARD
+## and, when the pick commits at once, the PLAY it makes.
+func _offers_card_pick(card_id: String, action: CardEnums.ActionType) -> bool:
 	var seat := _get_current_pid()
-	if not _policy_allows(BoardIntent.pick_hand_card(seat, card_id, pending_action, &"", BoardIntent.PROBE)):
+	if not _policy_allows(BoardIntent.pick_hand_card(seat, card_id, action, &"", BoardIntent.PROBE)):
 		return false
-	match pending_action:
+	match action:
 		CardEnums.ActionType.GAIN_RAGE, CardEnums.ActionType.PLAY_MONSTER, CardEnums.ActionType.INVADE:
-			return _policy_allows(BoardIntent.play(seat, pending_action, card_id, -1, BoardIntent.PROBE))
+			return _policy_allows(BoardIntent.play(seat, action, card_id, -1, BoardIntent.PROBE))
 		CardEnums.ActionType.PLAY_STRATEGY:
 			# One free strategy zone: the pick plays the card there.
 			var free := _get_current_player().get_empty_strategy_zone_indices()
 			if free.size() == 1:
 				return _policy_allows(BoardIntent.play_strategy(seat, card_id, free[0], BoardIntent.PROBE))
 	return true
+
+
+## Whether the card pick `action` opens (its button's handler) would offer
+## `card`: the rules list that handler reads has it, and the policy lets it
+## be picked for `action` (`_offers_card_pick`). BoardInputRouter's pad play
+## asks before it opens the step, so a card the pick would not offer opens
+## none.
+func offers_hand_play(card: Control, action: CardEnums.ActionType) -> bool:
+	if not "card_data" in card:
+		return false
+	var card_id := str(card.card_data.get("id", ""))
+	var by_rules := HandHintBar.compute_hint_actions(int(card.card_data.get("card_type", -1)),
+			_find_hand_index_by_id(card_id), _hint_playable_lists(), {action: true})
+	return action in by_rules and _offers_card_pick(card_id, action)
 
 
 func _on_hand_card_selected(card: Control, _visual_index: int) -> void:
@@ -1196,11 +1210,11 @@ func hand_card_hint_actions(card: Control) -> Array[int]:
 			CardEnums.ActionType.GAIN_RAGE: not btn_gain_rage.disabled,
 			CardEnums.ActionType.INVADE: not btn_invade.disabled,
 		})
-	# Offer narrowing: only the plays the policy lets this card be picked for.
-	var seat := _get_current_pid()
+	# Offer narrowing: only the plays the policy lets this card be picked
+	# (and, where the pick commits, played) for — what the card pick offers.
 	var offered: Array[int] = []
 	for action: int in actions:
-		if _policy_allows(BoardIntent.pick_hand_card(seat, card_id, action, &"", BoardIntent.PROBE)):
+		if _offers_card_pick(card_id, action):
 			offered.append(action)
 	return offered
 

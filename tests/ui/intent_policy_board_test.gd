@@ -10,7 +10,8 @@ extends Node
 ##   button, only the card is selectable, only Zone 2 lights (zone step and
 ##   drag), and the controller's hand hints name only its play;
 ## - every other drag, click and pad press is refused and signalled
-##   (`intent_refused`) and nothing runs: a drag of another card, a drop,
+##   (`intent_refused`) and nothing runs: a drag of another card (which
+##   still reorders the fan: hand sort is never refused), a drop,
 ##   pad A or click on another valid zone (the placement step stays open),
 ##   the pad's A on another card, Esc in the zone step;
 ## - a refused answer keeps its prompt open: a deck search overlay and the
@@ -141,12 +142,34 @@ func _check_offers(card_id: String, other_id: String) -> bool:
 func _check_drags(card_id: String, other_id: String) -> bool:
 	var from: Vector2 = await _drag_press(other_id)
 	_expected.append("PICK_HAND_CARD card=%s source=drag" % other_id)
-	if _sel._drag_card != null or _board.player1_hand.dragged_card != null:
-		_fail("a refused drag pickup left the card dragging")
+	if _sel._drag_card != null:
+		_fail("a refused drag pickup started a play drag")
+		return false
+	if _board.player1_hand.dragged_card != _hand_card(other_id):
+		_fail("a refused drag pickup stopped the drag (the fan reorder needs it)")
+		return false
+	if not _only_zone_lit("a refused drag", -1):
 		return false
 	await _drag_drop(from, _board.player1_board.zone_slots[ZONE_2])
 	if _hand_visual(other_id) < 0:
 		_fail("the drop of a refused drag played the card")
+		return false
+
+	# Hand sort is never refused: the refused card still reorders the fan.
+	if _hand_visual(other_id) == 0:
+		_fail("fixture: the reordered card is already first in the fan")
+		return false
+	# Let the fan's re-arrange tween settle: a running one drags the card home.
+	if not await _until_settled(_hand_card(other_id)):
+		_fail("the hand fan never settled after the drop")
+		return false
+	from = await _drag_press(other_id)
+	_expected.append("PICK_HAND_CARD card=%s source=drag" % other_id)
+	var first: Control = _board.player1_hand.managed_cards[0]
+	var left_of_fan: Vector2 = first.get_global_rect().get_center() - Vector2(first.size.x * 1.5, 0.0)
+	await _drag_to(from, left_of_fan)
+	if _hand_visual(other_id) != 0:
+		_fail("a refused drag pickup could not reorder the fan (card at %d)" % _hand_visual(other_id))
 		return false
 
 	from = await _drag_press(card_id)
@@ -156,7 +179,7 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 	if _sel._drag_valid_zones.size() < 2 or ZONE_2 not in _sel._drag_valid_zones:
 		_fail("fixture: the card needs Zone 2 and another valid zone, has %s" % [_sel._drag_valid_zones])
 		return false
-	if not _only_zone_2_lit("the drag"):
+	if not _only_zone_lit("the drag"):
 		return false
 	var other_zone := _other_valid_zone(_sel._drag_valid_zones)
 	await _drag_drop(from, _board.player1_board.zone_slots[other_zone])
@@ -188,7 +211,7 @@ func _check_zone_step(card_id: String, other_id: String) -> bool:
 	if not _sel.waiting_for_zone_select:
 		_fail("pad A on the allowed card did not open the zone step")
 		return false
-	if not _only_zone_2_lit("the zone step"):
+	if not _only_zone_lit("the zone step"):
 		return false
 	if not _board.btn_cancel.disabled:
 		_fail("Cancel is offered though the policy refuses it")
@@ -319,11 +342,12 @@ func _check_prompts() -> bool:
 
 # --- Helpers ---
 
-func _only_zone_2_lit(where: String) -> bool:
+## Only zone `lit` (default Zone 2; -1 = none) is highlighted.
+func _only_zone_lit(where: String, lit: int = ZONE_2) -> bool:
 	var slots: Array = _board.player1_board.zone_slots
 	for i in range(slots.size()):
 		var slot: Slot = slots[i]
-		if slot and slot.is_highlighted != (i == ZONE_2):
+		if slot and slot.is_highlighted != (i == lit):
 			_fail("in %s, zone %d is %s" % [where, i + 1, "lit" if slot.is_highlighted else "unlit"])
 			return false
 	return true
@@ -383,6 +407,15 @@ func _press_joy(button: JoyButton) -> void:
 	up.pressed = false
 	Input.parse_input_event(up)
 	await _tick(1)
+
+
+## True once `card`'s position tween (the fan's re-arrange) has finished.
+func _until_settled(card: Control) -> bool:
+	for _i in range(120):
+		if card.tween == null or not card.tween.is_running():
+			return true
+		await _tick(1)
+	return false
 
 
 func _until_awaiting_action() -> bool:
@@ -461,7 +494,11 @@ func _drag_press(card_id: String) -> Vector2:
 ## Move the held pointer from `from` to the centre of `target` in steps,
 ## then release it there.
 func _drag_drop(from: Vector2, target: Control) -> void:
-	var to: Vector2 = target.get_global_rect().get_center()
+	await _drag_to(from, target.get_global_rect().get_center())
+
+
+## Move the held pointer from `from` to `to` in steps, then release it there.
+func _drag_to(from: Vector2, to: Vector2) -> void:
 	var last := from
 	for step in range(1, 7):
 		var at: Vector2 = from.lerp(to, step / 6.0)
