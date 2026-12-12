@@ -19,9 +19,15 @@ const SCRIPTED := Lesson.SCRIPTED_SEAT
 const RAMPAGE := "ESD02-015"
 const DESTOROYAH := "ESD02-013"
 const SUPER_X := "ESD02-009"
+const BATTRA := "ESD02-011"
+## Their battle cards: Godzilla(2023) in zone 1, Shinseimaru in 7,
+## Reinforcements in 8.
+const GODZILLA_2023 := "ESD01-011"
+const SHINSEIMARU := "ESD01-008"
+const REINFORCEMENTS := "ESD01-009"
 const STRINGS_EN := "res://translations/strings.en.translation"
 ## Zone indices (0 = zone 1).
-const THEIR_ZONE_1 := 0
+const ZONE_1 := 0
 const ZONE_7 := 6
 const ZONE_8 := 7
 
@@ -186,9 +192,9 @@ func test_the_preset_board_is_the_scripts() -> void:
 	# Them: countered once (rank II) and back in zone 4; zone 8 guarded.
 	assert_int(_opponent().monster_zone).is_equal(4)
 	assert_int(_opponent().get_monster_rank()).is_equal(2)
-	assert_str(CardUtils.base_id(_opponent().get_zone_top_card(THEIR_ZONE_1))).is_equal("ESD01-011")
-	assert_str(CardUtils.base_id(_opponent().get_zone_top_card(ZONE_7))).is_equal("ESD01-008")
-	assert_str(CardUtils.base_id(_opponent().get_zone_top_card(ZONE_8))).is_equal("ESD01-009")
+	assert_str(CardUtils.base_id(_opponent().get_zone_top_card(ZONE_1))).is_equal(GODZILLA_2023)
+	assert_str(CardUtils.base_id(_opponent().get_zone_top_card(ZONE_7))).is_equal(SHINSEIMARU)
+	assert_str(CardUtils.base_id(_opponent().get_zone_top_card(ZONE_8))).is_equal(REINFORCEMENTS)
 
 
 func test_the_lesson_plays_to_its_goal() -> void:
@@ -227,8 +233,8 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_str(CardUtils.base_id(_you().strategy_zones[0])).is_equal(RAMPAGE)
 	assert_bool(_opponent().zone_has_battle_card(ZONE_8)).is_false()
 	assert_bool(_opponent().zone_has_battle_card(ZONE_7)).is_false()
-	assert_bool(_opponent().zone_has_battle_card(THEIR_ZONE_1)).is_true()
-	assert_array(_ids(_opponent().discard_pile)).contains(["ESD01-008", "ESD01-009"])
+	assert_bool(_opponent().zone_has_battle_card(ZONE_1)).is_true()
+	assert_array(_ids(_opponent().discard_pile)).contains([SHINSEIMARU, REINFORCEMENTS])
 	assert_str(CardUtils.base_id(_you().get_zone_top_card(ZONE_8))).is_equal(SUPER_X)
 	assert_array(_allowed_main_actions()).is_empty()
 	_assert_no_answer_allowed()
@@ -237,6 +243,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	for n in range(6, 10):
 		assert_int(_step()).is_equal(n)
 		assert_array(_allowed_main_actions()).is_empty()
+		_assert_no_answer_allowed()
 		assert_bool(_runner.next()).is_true()
 
 	# Step 10: Invade discarding Destoroyah Perfect Form only (no zone).
@@ -249,8 +256,13 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_array(endings).is_empty()
 	await _invade(DESTOROYAH)
 
-	# Step 11, the goal: into zone 8 (crushing your Super-X there, Q42),
-	# then past their empty zone 8: victory through invasion (Q36).
+	# Step 11, the goal: into zone 8, crushing your Super-X there (Q42: "Q:
+	# When a monster card advances through multiple zones, are the battle
+	# cards in those zones all destroyed? A: Yes, they will be destroyed."),
+	# then past their empty zone 8 (Q36: "Q: When a monster card is in zone
+	# 7 and I discard a card with 2 in its Invade Icon, do I achieve a
+	# Victory through Invasion? A: Yes, you will achieve a Victory through
+	# Invasion.").
 	assert_int(_step()).is_equal(11)
 	assert_array(endings).is_equal([[HUMAN, "STR_LOG_REASON_INVASION_VICTORY"]])
 	assert_bool(_runner.turn_manager.is_game_over).is_true()
@@ -269,7 +281,7 @@ func test_another_game_action_does_not_pass_the_strategy_step() -> void:
 	_next_to(5)
 	# Were the board to let it through, an invasion discarding Battra(imago)
 	# resolves but is not the step's game action.
-	await _invade("ESD02-011")
+	await _invade(BATTRA)
 	assert_int(_step()).is_equal(5)
 
 
@@ -281,9 +293,9 @@ func test_another_game_action_does_not_pass_the_invade_step() -> void:
 	_next_to(10)
 	assert_int(_step()).is_equal(10)
 	# Were the board to let it through, an invasion discarding Battra(imago)
-	# (icon 1) resolves, stops in zone 8 (Q36: only a 2 goes past) and is not
-	# the step's game action.
-	await _invade("ESD02-011")
+	# (icon 1) resolves, stops in zone 8 (one zone from zone 7, 8.6.1) and
+	# is not the step's game action.
+	await _invade(BATTRA)
 	assert_int(_step()).is_equal(10)
 	assert_int(_you().monster_zone).is_equal(8)
 	assert_bool(_runner.turn_manager.is_game_over).is_false()

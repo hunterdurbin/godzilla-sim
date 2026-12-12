@@ -311,6 +311,9 @@ func _answer_fixed(n: int, step: LessonStep) -> void:
 				var seat: int = _zone_pick_seats.pop_front()
 				var zone_name := "P%d.Zone%d" % [seat + 1, int(answer["value"]) + 1]
 				if _pad:
+					# The cursor walks straight to the zone: a refused pick
+					# is the mouse run's check (a pad A on another zone is
+					# the same refused intent).
 					await _pad_to(board.board_targets.control_of(zone_name))
 					await _press_physical(JOY_BUTTON_A)
 					continue

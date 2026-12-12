@@ -88,7 +88,8 @@ Turn **13** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
 10. **action** · `ActionPanel/Row2/Invade` · top
     "Press **Invade** and discard Destoroyah Perfect Form."
     - Allowed action: `INVADE` discarding **ESD02-013** from hand.
-    - Fixed prompt answers: hand card = ESD02-013.
+    - Fixed prompt answers: none; the discarded card is the action's own
+      card (as for Gain Rage), not a separate prompt.
 11. **explain** · spotlight none · centre · *waits for:* game over
     "Zone 8, then over the line: **victory through invasion!** Lesson
     complete." (1.2.1.1, 5.13.1.1.2.1)
@@ -106,7 +107,8 @@ None.
   through invasion. 5.13.2 retreat. 5.15.1.1 counter moves 6/7/8 back.
   7.5.2 end-phase advance only from zone 7 or lower. 8.3.1 strategy rank vs
   your zone. 8.6.1–8.6.1.2 invasion advances by the discarded card's icon;
-  8.6.2 once per turn. 11.3.2–11.3.3 crush your battle card where your
+  8.6.2 once per turn. 10.5.2.1.3 the player chooses the strategy zone
+  the card is placed in. 11.3.2–11.3.3 crush your battle card where your
   monster is.
 - Q35: "Q: Can any card be discarded from the hand to advance? A: Yes, any card may be discarded."
 - Q36: "Q: When a monster card is in zone 7 and I discard a card with 2 in its Invade Icon, do I achieve a Victory through Invasion? A: Yes, you will achieve a Victory through Invasion."

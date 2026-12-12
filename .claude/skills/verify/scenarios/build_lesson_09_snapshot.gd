@@ -1,7 +1,6 @@
 extends RefCounted
 ## Builds Lesson 09's preset board (docs/tutorial/09-advance-and-invasion-win.md)
-## with the
-## F4 board editor, then follows the editor's flow end to end:
+## with the F4 board editor, then follows the editor's flow end to end:
 ##   1. build the board (BoardEditor, the overlay's mutation engine), in the
 ##      build order the editor README gives (monster zone first)
 ##   2. Turn… : turn 13, P1, MAIN, sub-phase 0, first player P1 — the reload
