@@ -20,6 +20,13 @@ ESD02-004 Godzilla(1994) (rank IV) in zone 4.
 
 ## Preset board
 
+Lesson file: `assets/tutorial/lessons/07_monster_card_and_rank_up.json`
+(hunterdurbin/godzilla-sim-issue-tracker#167; 13 steps, see Open question
+4). Saved snapshot:
+`assets/tutorial/boards/lesson_07_monster_card_and_rank_up.json` (F4 Save
+lesson…; rebuilt by
+`.claude/skills/verify/scenarios/build_lesson_07_snapshot.gd`).
+
 Late game, turn 15. You have been countered twice (rank I → II → III); the
 opponent once.
 
@@ -122,17 +129,47 @@ Turn 16 (P2):
 
 ## Open questions
 
-1. **A lesson the player "loses".** The player does everything right and is
-   still countered, to show rank-up from their own side. Alternative: end at
-   step 5 (the monster play) and leave rank-up to Lesson 05 (opponent's side)
-   and Lesson 08. Maintainer's call (course content).
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#167); the maintainer may still
+override them.
+
+1. **A lesson the player "loses".** Settled 2026-12-10 (maintainer decision
+   4): Lesson 07 counters you on purpose, to show your own rank-up and the
+   empty monster deck.
 2. ~~**Once-per-turn monster play.**~~ Settled 2026-12-10: the limit is a
    rule, and this lesson teaches it (step 6). The English 8.5 omits it; the
    Japanese original has it, rules-ja.txt 8.5.2: 「この行動は各ターン中に 1 回のみ実行できます。」 ("This action can be performed only once per turn"; the English 8.5 omits it). The engine enforces it
    (`has_played_monster_this_turn`).
-3. **Rage after rank-up.** Does the rank IV monster keep the 1 rage? Rule 3.4.1
-   gives rage to the invading monster (the stack); the text avoids the claim.
-4. **Player prompt on the opponent's turn.** Step 10's rank-up choice is the
-   player's prompt during P2's turn, inside a waiting explain step. hunterdurbin/godzilla-sim-issue-tracker#152 row 27
-   only fixes prompt answers on action steps. Auto-answer when there is one
-   candidate?
+3. **Rage after rank-up.** **It stays**, and the lesson now says so (file
+   step 12): rage belongs to the invading monster (3.4.1), the whole stack,
+   not its top card, and the engine keeps it through a counter rank-up
+   (`CounterResolver._rank_up_monster`; the rage reset is the countered
+   player's next start phase, 7.2.4). Rank IV with 1 rage: 35000 + 5000 =
+   40000, checked by the headless test.
+4. **Player prompt on the opponent's turn.** **An action step of its own**
+   (hunterdurbin/godzilla-sim-issue-tracker#152 row 18 amendment; maintainer decision: an action step "answer the
+   rank-up choice" with a fixed answer, on the opponent's turn). The engine
+   always asks, even with one candidate (`LessonPlayerInput.choose_rankup`;
+   only a scripted seat's one-answer choice needs no entry), so no
+   auto-answer. The lesson file therefore has **13 steps**, one more than
+   the script:
+   - steps 1-9 are the script's 1-9;
+   - step 10 (explain) is the script's step 10 text, read while the prompt
+     waits;
+   - step 11 (action) is the pick: `{"choice": "choose_rankup", "card":
+     "ESD02-004"}`, "Rank up: pick Godzilla(1994) from your monster deck.";
+   - steps 12-13 are the script's 11-12.
+   The prompt opens as step 9's wait lets P2's counter check run, while step
+   9 (an explain step) is shown. The board would draw the rank-up viewer
+   over it and collapse the step dialog (no Next), so the lesson layer now
+   **parks an answer prompt that opens on an explain step** on the board's
+   minimize chip and brings it back on the action step that answers it
+   (`LessonLayer._park_prompt`, `GameBoard.park_answer_prompt`): steps 9-10
+   read the board the counter left. The viewer's own title says what to
+   pick; the step 11 dialog collapses to its header while it is open, as on
+   every gallery prompt, which is why the explanation is step 10's.
+5. **Waits.** Step 7 waits on your end-phase advance (shown after it: zone
+   7), step 8 on the opponent's move 1, step 9 on P2's counter check (the
+   counter runs as it shows). The goal waits on P2's end-phase advance, so
+   the board stays as the rank-up left it (rank IV in zone 4, rage 1)
+   through steps 12-13; the advance runs behind the Lesson complete screen.

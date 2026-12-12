@@ -102,6 +102,9 @@ var _hand_rect := Rect2()
 var _drag_refused: bool = false
 ## The dialog collapsed itself while a board overlay is open.
 var _overlay_collapsed: bool = false
+## An answer prompt that opened on an explain step waits on the board's
+## minimize chip (`_park_prompt`).
+var _prompt_parked: bool = false
 
 @onready var _dim: ColorRect = $Dim
 @onready var _glow: Control = $Glow
@@ -133,6 +136,7 @@ func bind_runner(the_runner: LessonRunner) -> void:
 func bind_board(the_board: GameBoard) -> void:
 	board = the_board
 	board.input_router.intent_refused.connect(_on_intent_refused)
+	_prompt_parked = false
 
 
 # --- Steps ---
@@ -400,6 +404,20 @@ func _press_pulses(point: Vector2) -> bool:
 	return true
 
 
+## An answer prompt (a rank-up pick, a deck search, …) that opens on an
+## explain step waits on the board's minimize chip, so the step's text and
+## the board it narrates stay readable, and comes back when the action step
+## that answers it is reached (Lesson 07: the counter is narrated, then the
+## rank-up is picked). A chip opened on an explain step is parked again.
+func _park_prompt(step: LessonStep) -> void:
+	if step.is_explain():
+		if not _complete and board.park_answer_prompt():
+			_prompt_parked = true
+	elif _prompt_parked:
+		_prompt_parked = false
+		board.unpark_answer_prompt()
+
+
 # --- Drawing (every frame: hand fans, hover tweens and reflows move targets) ---
 
 func _process(delta: float) -> void:
@@ -408,6 +426,7 @@ func _process(delta: float) -> void:
 		return
 	var view := get_viewport().get_visible_rect()
 	var step := runner.current_step()
+	_park_prompt(step)
 	_spot_rects.clear()
 	if not _complete:
 		for target_name in _spot_names():

@@ -21,11 +21,12 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## "LESSON PLAYTHROUGH TEST: PASS". Headless with --verbose it is also a
 ## leak check (no "Leaked instance" line).
 ##
-## Supported game actions: PLAY_BATTLE, PLAY_STRATEGY, GAIN_RAGE, INVADE
-## and PASS (End Main), and an action step's fixed zone-pick answers
-## (`select_zone`, on the board the engine asks about; `_answer_fixed`). A
-## lesson that needs another (a monster play, another answer) adds it to
-## `_play_action` / `_answer_fixed`.
+## Supported game actions: PLAY_BATTLE, PLAY_STRATEGY, GAIN_RAGE,
+## PLAY_MONSTER, INVADE and PASS (End Main), an action step's fixed
+## zone-pick answers (`select_zone`, on the board the engine asks about;
+## `_answer_fixed`) and an answer step's engine choice (`_answer_choice`:
+## the rank-up pick). A lesson that needs another adds it to
+## `_play_action` / `_answer_fixed` / `_answer_choice`.
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
@@ -114,8 +115,10 @@ func _action_step(n: int, step: LessonStep) -> void:
 		_check(_step() == n, "step %d: %s passed the step" % [n, _button_of(action_type)])
 		await _settle_pulse()
 	# A click off the step's targets pulses too.
+	# (Not while a board overlay is open: the step's prompt covers the
+	# board and has the press, so there is no off-target point.)
 	var off_target := _off_target_point(step)
-	if off_target != Vector2.INF and not _pad:
+	if off_target != Vector2.INF and not _pad and not board.any_overlay_open():
 		var pulses := layer.pulse_count
 		await _click(off_target)
 		_check(layer.pulse_count == pulses + 1, "step %d: a click off the targets did not pulse" % n)
@@ -178,7 +181,7 @@ func _check_shown(n: int, step: LessonStep, names: Array[String]) -> void:
 func _play_action(n: int, step: LessonStep) -> void:
 	var board := _scene.board
 	if not step.names_main_action():
-		_check(false, "step %d: answers are not driven yet (add them to _play_action)" % n)
+		await _answer_choice(n, step)
 		return
 	match step.main_action_type():
 		CardEnums.ActionType.PASS:
@@ -218,10 +221,16 @@ func _play_action(n: int, step: LessonStep) -> void:
 			await _play_strategy(n, step)
 		CardEnums.ActionType.GAIN_RAGE:
 			# The pad plays the hovered card with LT (pad_play_card_rage).
-			await _play_hand_pick(n, step, CardEnums.ActionType.GAIN_RAGE, JOY_AXIS_TRIGGER_LEFT)
+			await _play_hand_pick(n, step, CardEnums.ActionType.GAIN_RAGE,
+					_press_trigger.bind(JOY_AXIS_TRIGGER_LEFT))
+		CardEnums.ActionType.PLAY_MONSTER:
+			# The pad plays a hovered monster card as the monster with A.
+			await _play_hand_pick(n, step, CardEnums.ActionType.PLAY_MONSTER,
+					_press_physical.bind(JOY_BUTTON_A))
 		CardEnums.ActionType.INVADE:
 			# The pad plays the hovered card with RT (pad_play_card_invasion).
-			await _play_hand_pick(n, step, CardEnums.ActionType.INVADE, JOY_AXIS_TRIGGER_RIGHT)
+			await _play_hand_pick(n, step, CardEnums.ActionType.INVADE,
+					_press_trigger.bind(JOY_AXIS_TRIGGER_RIGHT))
 		_:
 			_check(false, "step %d: %s is not driven yet (add it to _play_action)" % [
 				n, CardEnums.ActionType.keys()[step.main_action_type()]])
@@ -339,11 +348,13 @@ func _other_zone_of(seat: int, excluded: String) -> String:
 	return ""
 
 
-## An action that only picks a hand card (Gain Rage, Invade): the action
-## button, then the card; with the pad, the cursor on the card and
-## `pad_trigger`; dragged, the card dropped on the action's drop target
-## (LessonTargets.DROP_TARGETS, e.g. P1.RageDisplay).
-func _play_hand_pick(n: int, step: LessonStep, action_type: int, pad_trigger: JoyAxis) -> void:
+## An action that only picks a hand card (Gain Rage, a monster play,
+## Invade): the action button, then the card; with the pad, the cursor on
+## the card and `pad_press` (the action's pad input, e.g.
+## `_press_trigger.bind(LT)`); dragged, the card dropped on the action's
+## drop target (LessonTargets.DROP_TARGETS, e.g. P1.RageDisplay; an action
+## with none is clicked).
+func _play_hand_pick(n: int, step: LessonStep, action_type: int, pad_press: Callable) -> void:
 	var card_name := "card %s @ Player1Hand" % step.action["card"]
 	var action_name: String = CardEnums.ActionType.keys()[action_type]
 	if _drag and LessonTargets.DROP_TARGETS.has(action_name):
@@ -353,13 +364,49 @@ func _play_hand_pick(n: int, step: LessonStep, action_type: int, pad_trigger: Jo
 	elif _pad:
 		await _pad_to(_scene.board.board_targets.control_of(card_name))
 		await _shot("%02d_action_card_hovered" % n)
-		await _press_trigger(pad_trigger)
+		await pad_press.call()
 	else:
 		await _press_named(_button_of(action_type))
 		await _tick(5)
 		await _shot("%02d_action_card_offer" % n)
 		# The hand lays itself out again for the pick: find the card after.
 		await _click(_card_grip_point(_scene.board.board_targets.control_of(card_name)))
+
+
+## Answer the engine choice the step names (`step.action`, a
+## `{"choice": ...}` entry), on the prompt the board shows for it.
+func _answer_choice(n: int, step: LessonStep) -> void:
+	var choice := str(step.action.get("choice", ""))
+	match choice:
+		"choose_rankup":
+			# The monster deck viewer in its mandatory pick mode.
+			var viewer: CardGridViewerUI = _scene.board.monster_deck_view_overlay
+			await _until(func() -> bool: return viewer.visible and viewer.rankup_selecting,
+					"step %d: the rank-up pick to show" % n)
+			await _tick(5)
+			await _shot("%02d_action_rankup_offer" % n)
+			var pick := _grid_card(viewer, str(step.action["card"]))
+			_check(pick != null, "step %d: %s is not offered" % [n, step.action["card"]])
+			if pick == null:
+				return
+			if _pad:
+				# The viewer's pad focus starts on the first selectable card.
+				_check(get_viewport().gui_get_focus_owner() == pick,
+						"step %d: pad focus is on %s, not the pick" % [n, get_viewport().gui_get_focus_owner()])
+				await _press_physical(JOY_BUTTON_A)
+			else:
+				await _click(pick.get_global_rect().get_center())
+		_:
+			_check(false, "step %d: the %s answer is not driven yet (add it to _answer_choice)" % [n, choice])
+
+
+## The selectable card `card_id` (base id) in a card-grid viewer, or null.
+func _grid_card(viewer: CardGridViewerUI, card_id: String) -> Control:
+	for card in viewer.find_children("*", "", true, false):
+		if "card_data" in card and "is_selectable" in card and card.is_selectable \
+				and CardUtils.base_id(card.card_data) == card_id:
+			return card
+	return null
 
 
 ## A point on an empty zone outside the dialog and the step's targets, or
