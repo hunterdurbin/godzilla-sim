@@ -21,6 +21,10 @@ const _STEP_KEYS: Array[String] = [
 	"kind", "text", "spotlight", "spotlight_after", "card", "dialog", "action", "answers", "wait",
 ]
 const _CARD_KEYS: Array[String] = ["card", "at", "callouts"]
+## The param a board commit of each card play always carries
+## (BoardInputRouter): an action step of that play must fix it, or no
+## commit could match the step (row 18: one game action, its zone included).
+const _STEP_ACTION_PARAMS: Dictionary[String, String] = {"PLAY_BATTLE": "zone_index", "PLAY_STRATEGY": "strategy_index"}
 
 ## The file the lesson was read from.
 var path: String = ""
@@ -130,7 +134,8 @@ func _parse_step(raw: Variant, where: String) -> LessonStep:
 		step.card = _parse_card(data["card"], "%s: card" % where)
 	if step.is_action():
 		var act: Variant = data.get("action")
-		if act is Dictionary and _check_entry(act, "%s: action" % where):
+		if act is Dictionary and _check_entry(act, "%s: action" % where) \
+				and _fixes_its_zone(act, "%s: action" % where):
 			step.action = act
 		elif not act is Dictionary:
 			errors.append("%s: an action step names its game action in \"action\"" % where)
@@ -211,6 +216,18 @@ func _check_entry(entry: Dictionary, where: String) -> bool:
 		errors.append("%s: params is not an object" % where)
 		return false
 	return true
+
+
+## A step's card play names the zone it goes to (`_STEP_ACTION_PARAMS`).
+func _fixes_its_zone(entry: Dictionary, where: String) -> bool:
+	var needed: String = _STEP_ACTION_PARAMS.get(str(entry.get("action", "")), "")
+	if needed.is_empty():
+		return true
+	var value: Variant = entry.get("params", {}).get(needed)
+	if value is int or value is float:
+		return true
+	errors.append("%s: %s needs \"params\": {\"%s\": N} (the zone the player plays to)" % [where, entry["action"], needed])
+	return false
 
 
 func _names(raw: Variant, where: String) -> Array[String]:

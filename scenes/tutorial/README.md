@@ -35,7 +35,8 @@ to route them; each is emitted after the lesson is torn down.
 **LessonSelect does the latter.** It instantiates LessonScene under itself
 (the list hidden), `start(path, n, LessonCourse size, has_next)`, and
 `LessonProgress.track(runner, id)` saves the checkmark on
-`LessonRunner.completed`. Continue → the next *available* lesson (a missing
+`LessonRunner.completed` (or at once, for a lesson that completed inside
+`start`). Continue → the next *available* lesson (a missing
 one is skipped; none → no Continue); Lessons and Exit → back to the list,
 focus on that lesson. Exit records nothing (row 23). The old LessonScene is
 removed before the next starts (its `_exit_tree` restores the network mode).
@@ -88,7 +89,9 @@ hand reorders it (hand sort: looking) and does not. One pulse per gesture
 Explain steps and the Lesson complete screen push a focus context (the
 board's cursor sleeps): A = Next, B = Back, Y = minimize (Enter / Esc on
 the keyboard). Action steps pop it: the normal board navigation plays the
-step. The dialog's buttons never take focus (A's mirrored `ui_accept`
+step. A Restart's fresh board pushes its own context as it mounts, so
+`LessonLayer.bind_board` drops the layer's and the restarted step pushes it
+back on top. The dialog's buttons never take focus (A's mirrored `ui_accept`
 twin would press them again).
 
 ## Tests

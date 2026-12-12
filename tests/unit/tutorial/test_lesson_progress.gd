@@ -113,3 +113,20 @@ func test_a_completed_lesson_stays_completed_after_a_partway_replay() -> void:
 	progress.track(_runner, LESSON_ID)
 	_runner.exit()
 	assert_bool(LessonProgress.new(_path).is_completed(LESSON_ID)).is_true()
+
+
+## A lesson can complete inside `LessonRunner.start()` (its goal reached at
+## once, e.g. a one-step lesson): tracking it afterwards, as lesson select
+## does, still saves the checkmark.
+func test_a_runner_that_completed_while_starting_is_saved() -> void:
+	var lesson := Lesson.from_data({"format": 1, "snapshot": "lesson_05_battle_card.json",
+			"script": [], "steps": [{"kind": "explain", "text": "STR_X"}]}, "res://assets/tutorial/boards")
+	assert_array(lesson.errors).is_empty()
+	_runner = LessonRunner.new(lesson)
+	assert_bool(_runner.start()).is_true()
+	assert_bool(_runner.is_complete()).override_failure_message("the one-step lesson did not complete at start").is_true()
+	var progress := LessonProgress.new(_path)
+
+	progress.track(_runner, LESSON_ID)
+
+	assert_bool(LessonProgress.new(_path).is_completed(LESSON_ID)).is_true()

@@ -77,6 +77,21 @@ func test_hand_editing_mistakes_are_each_reported() -> void:
 		assert_array(_errors_of(cases[mistake])).override_failure_message("%s: no error" % mistake).is_not_empty()
 
 
+## A board commit always carries the play's zone (battle) or strategy zone
+## (strategy), so an action step that leaves it out could never pass: the
+## step names exactly one game action (row 18), its zone included.
+func test_a_card_play_step_must_fix_its_zone() -> void:
+	var battle := {"action": "PLAY_BATTLE", "card": "ESD02-009"}
+	var strategy := {"action": "PLAY_STRATEGY", "card": "ESD01-016", "params": {}}
+	for act: Dictionary in [battle, strategy]:
+		var errors := _errors_of(_minimal([{"kind": "action", "text": "STR_X", "action": act}, _explain()]))
+		assert_array(errors).override_failure_message("%s without its zone: no error" % act["action"]).is_not_empty()
+	var fixed_battle := {"action": "PLAY_BATTLE", "card": "ESD02-009", "params": {"zone_index": 1}}
+	var fixed_strategy := {"action": "PLAY_STRATEGY", "card": "ESD01-016", "params": {"strategy_index": 0}}
+	for act: Dictionary in [fixed_battle, fixed_strategy]:
+		assert_array(_errors_of(_minimal([{"kind": "action", "text": "STR_X", "action": act}, _explain()]))).is_empty()
+
+
 func test_the_snapshot_path_is_relative_to_the_lesson_file_or_absolute() -> void:
 	var relative := Lesson.from_data(_minimal([_explain()]), BOARDS)
 	var data := _minimal([_explain()])

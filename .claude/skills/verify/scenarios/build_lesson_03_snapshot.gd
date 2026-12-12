@@ -145,7 +145,7 @@ func _last_dialog(ov: Node) -> AcceptDialog:
 
 
 ## Replace the running GameBoard with one loaded from `data` (what
-## GameSerializer.pending_load + reload_current_scene do in the game).
+## GameSerializer.pending_load + a change to GameBoard.tscn do in the game).
 func _fresh_board(v: Node, data: Dictionary) -> Node:
 	var old: Node = v.board
 	old.queue_free()

@@ -213,6 +213,17 @@ func _restart_and_exit() -> void:
 	_check(not is_instance_valid(old_board) or not old_board.is_inside_tree(), "the old board stayed")
 	_check(_step() == 1 and _scene.layer.dialog.visible and not _scene.layer.complete_panel.visible,
 			"Restart -> step 1")
+	# The fresh board's pad navigation pushes its focus context while it
+	# mounts: the explain step must still own the pad above it.
+	_check(GamepadHelper.is_top_context(_scene.layer), "after Restart the board kept the pad on an explain step")
+	await _press_physical(JOY_BUTTON_A)
+	_check(_step() == 2, "after Restart pad A -> step 2: %d" % _step())
+	# Restart from an explain step (not the complete screen) too.
+	_scene.board.lesson_restart_requested.emit()
+	await _tick(10)
+	_check(_step() == 1, "second Restart -> step 1: %d" % _step())
+	await _press_physical(JOY_BUTTON_A)
+	_check(_step() == 2, "Restart from an explain step, then pad A -> step 2: %d" % _step())
 	# Exit on the dialog: the scene tears the lesson down and says so (with
 	# nothing connected it would return to the main menu).
 	var exited: Array[bool] = []
