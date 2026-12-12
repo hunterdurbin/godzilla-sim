@@ -97,7 +97,7 @@ func _action_step_pulses() -> void:
 	# zone 2, the step's zone) onto P1's empty zone 3.
 	var pulses := layer.pulse_count
 	await _press_physical(JOY_BUTTON_DPAD_RIGHT)
-	var cursor: Control = board.pad_cursor_control
+	var cursor: Control = board.pad_cursor_control()
 	_check(cursor == board.board_targets.control_of("P1.Zone3"), "pad cursor on P1 zone 3: %s" % cursor)
 	await _press_physical(JOY_BUTTON_A)
 	_check(layer.pulse_count == pulses + 1, "pad A on a narrowed control did not pulse")
@@ -232,7 +232,7 @@ func _next() -> void:
 ## Walk the pad cursor onto `target` with the dpad, toward its centre.
 func _pad_to(target: Control) -> void:
 	for i in range(30):
-		var cursor: Control = _scene.board.pad_cursor_control
+		var cursor: Control = _scene.board.pad_cursor_control()
 		if cursor == target:
 			return
 		var to := PlayerBoardScript.drawn_rect(target).abs().get_center()
@@ -244,7 +244,7 @@ func _pad_to(target: Control) -> void:
 		else:
 			button = JOY_BUTTON_DPAD_RIGHT if d.x > 0 else JOY_BUTTON_DPAD_LEFT
 		await _press_physical(button)
-	_check(false, "the pad cursor never reached %s (on %s)" % [target, _scene.board.pad_cursor_control])
+	_check(false, "the pad cursor never reached %s (on %s)" % [target, _scene.board.pad_cursor_control()])
 
 
 ## Press the board element `target_name` the way a player reaches it (on

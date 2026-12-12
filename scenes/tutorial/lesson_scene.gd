@@ -47,6 +47,8 @@ var lesson: Lesson
 var runner: LessonRunner
 var board: GameBoard
 var layer: LessonLayer
+## NetworkManager.mode before the lesson set LESSON; restored on exit.
+var _mode_before: int = -1
 
 
 ## Switch to a LessonScene playing `lesson_path`; `number` of `count` is
@@ -73,6 +75,7 @@ func start(lesson_path: String, number: int = 0, count: int = 0) -> bool:
 	if not lesson.is_valid():
 		push_error("[LessonScene] %s: %s" % [lesson_path, "; ".join(lesson.errors)])
 		return false
+	_mode_before = NetworkManager.mode
 	NetworkManager.mode = NetworkManager.Mode.LESSON
 	NetworkManager.local_player_id = NetworkManager.LESSON_HUMAN_SEAT
 	layer = LAYER_SCENE.instantiate()
@@ -104,8 +107,8 @@ func exit_lesson() -> void:
 
 func _exit_tree() -> void:
 	exit_lesson()
-	if NetworkManager.mode == NetworkManager.Mode.LESSON:
-		NetworkManager.mode = NetworkManager.Mode.SOLO
+	if _mode_before >= 0 and NetworkManager.mode == NetworkManager.Mode.LESSON:
+		NetworkManager.mode = _mode_before as NetworkManager.Mode
 
 
 ## LessonRunner.match_builder: a fresh lesson board on the lesson's

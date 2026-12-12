@@ -40,15 +40,12 @@ func allows(intent: BoardIntent) -> bool:
 			return _main(intent.action, _step_card(), {})
 		BoardIntent.Kind.PICK_HAND_CARD:
 			return _pick_hand_card(intent)
-		BoardIntent.Kind.PICK_ZONE:
-			return intent.prompt == &"zone_target" \
-					and _runner.allows_answer({"choice": "select_zone", "value": intent.zone})
-		BoardIntent.Kind.PICK_STRATEGY:
-			if intent.prompt == &"play_strategy":
-				return _main(CardEnums.ActionType.PLAY_STRATEGY, _step_card(),
-						{"strategy_index": intent.strategy_idx})
-			return intent.prompt == &"strategy_target" \
-					and _runner.allows_answer({"choice": "select_strategy", "value": intent.strategy_idx})
+		BoardIntent.Kind.PICK_STRATEGY when intent.prompt == &"play_strategy":
+			return _main(CardEnums.ActionType.PLAY_STRATEGY, _step_card(),
+					{"strategy_index": intent.strategy_idx})
+		BoardIntent.Kind.PICK_ZONE, BoardIntent.Kind.PICK_STRATEGY:
+			# A single pick is the answer it makes (zone_target, strategy_target).
+			return _allows_answer(intent)
 		BoardIntent.Kind.TOGGLE_PICK:
 			return _toggle_pick(intent)
 		BoardIntent.Kind.BEGIN_END_MAIN, BoardIntent.Kind.END_MAIN:
@@ -61,11 +58,13 @@ func allows(intent: BoardIntent) -> bool:
 				params["strategy_index"] = intent.strategy_idx
 			return _main(intent.action, _base(intent.card_id), params)
 		BoardIntent.Kind.ANSWER:
-			if intent.prompt == &"cards_revealed":
-				return true
-			var entry := _answer_entry(intent)
-			return not entry.is_empty() and _runner.allows_answer(entry)
+			return intent.prompt == &"cards_revealed" or _allows_answer(intent)
 	return false
+
+
+func _allows_answer(intent: BoardIntent) -> bool:
+	var entry := _answer_entry(intent)
+	return not entry.is_empty() and _runner.allows_answer(entry)
 
 
 # --- Staging ---
@@ -97,11 +96,9 @@ func _toggle_pick(intent: BoardIntent) -> bool:
 
 func _some_allowed_answer_has(choice: String, key: String, pick: Variant) -> bool:
 	var step := _runner.current_step()
-	if step == null or not step.is_action():
+	if step == null:
 		return false
-	var entries: Array[Dictionary] = [step.action]
-	entries.append_array(step.answers)
-	for entry in entries:
+	for entry in step.allowed_entries():
 		if str(entry.get("choice", "")) != choice or not _runner.allows_answer(entry):
 			continue
 		for value: Variant in entry.get(key, []):

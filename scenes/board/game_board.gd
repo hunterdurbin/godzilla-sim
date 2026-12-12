@@ -136,10 +136,6 @@ var _client_gradients_applied: bool:
 @onready var _nav: GamepadBoardNav = $GamepadBoardNav
 ## Spotlight / controller-nav name table (public: the lesson runner reads it).
 @onready var board_targets: BoardTargets = $BoardTargets
-## The board element under the controller cursor, or null while the pad is
-## not driving the board (the lesson layer's pad-A pulse check).
-var pad_cursor_control: Control:
-	get: return _nav.cursor_control() if _nav else null
 @onready var board_editor_overlay: BoardEditorOverlayUI = $BoardEditorOverlay
 
 # UI references
@@ -1459,6 +1455,19 @@ func _collapse_fab_instant() -> void:
 
 func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
 	_mobile._sync_mobile_cp_tray(labels)
+
+
+## The board element under the controller cursor, or null while the pad is
+## not driving the board (the lesson layer's pad-A pulse check,
+## hunterdurbin/godzilla-sim-issue-tracker#190).
+func pad_cursor_control() -> Control:
+	return _nav.cursor_control() if _nav else null
+
+
+## True while a board overlay (zoom, a viewer, a gallery prompt) has the
+## input (GamepadBoardNav.OVERLAY_PROPS).
+func any_overlay_open() -> bool:
+	return _nav != null and _nav.any_overlay_open()
 
 
 ## Re-derive what the board offers — action-button enables, the selectable

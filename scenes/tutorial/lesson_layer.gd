@@ -63,10 +63,6 @@ var lesson_count: int = 0
 var minimized: bool = false
 var pulse_count: int = 0
 
-@onready var _dim: ColorRect = $Dim
-@onready var _glow: Control = $Glow
-@onready var _callouts: CardCalloutView = $Callouts
-
 var dialog: PanelContainer
 var next_button: Button
 var back_button: Button
@@ -92,6 +88,12 @@ var _complete: bool = false
 ## Whether this layer holds a focus context (explain steps, the complete
 ## screen).
 var _context: bool = false
+## The dialog collapsed itself while a board overlay is open.
+var _overlay_collapsed: bool = false
+
+@onready var _dim: ColorRect = $Dim
+@onready var _glow: Control = $Glow
+@onready var _callouts: CardCalloutView = $Callouts
 
 
 func _ready() -> void:
@@ -274,7 +276,7 @@ func _input(event: InputEvent) -> void:
 	if step.is_explain():
 		_explain_key(event)
 	elif event.is_action_pressed("pad_confirm"):
-		var cursor: Control = board.pad_cursor_control
+		var cursor: Control = board.pad_cursor_control()
 		if cursor != null and cursor.is_visible_in_tree() \
 				and _press_pulses(PlayerBoardScript.drawn_rect(cursor).abs().get_center()):
 			pulse()
@@ -315,7 +317,7 @@ static func _pointer_press(event: InputEvent) -> Vector2:
 ## True when a press at `point` during the action step is off its targets
 ## and is not looking: the dialog pulses (the hunterdurbin/godzilla-sim-issue-tracker#190 decision).
 func _press_pulses(point: Vector2) -> bool:
-	if not GamepadHelper.is_top_context(board) or _overlay_open():
+	if not GamepadHelper.is_top_context(board) or board.any_overlay_open():
 		return false # a modal or viewer has the press
 	var targets := board.board_targets
 	var names := LessonTargets.step_targets(runner.current_step(), _spot_names())
@@ -337,14 +339,6 @@ func _press_pulses(point: Vector2) -> bool:
 						and PlayerBoardScript.drawn_rect(slot).abs().has_point(point):
 					return false
 	return true
-
-
-func _overlay_open() -> bool:
-	for prop in GamepadBoardNav.OVERLAY_PROPS:
-		var overlay: CanvasItem = board.get(prop)
-		if overlay and overlay.visible:
-			return true
-	return false
 
 
 # --- Drawing (every frame: hand fans, hover tweens and reflows move targets) ---
@@ -372,7 +366,17 @@ func _process(delta: float) -> void:
 	if card_step:
 		holes.clear()
 		_spot_rects.clear()
-	_dim.visible = not _overlay_open()
+	var overlay_open := board.any_overlay_open()
+	_dim.visible = not overlay_open
+	# A board overlay (a viewer, the zoom, a gallery prompt) is drawn below
+	# this layer: the dialog shrinks to its header so it covers little of it.
+	if overlay_open and not minimized and not _complete:
+		toggle_minimize()
+		_overlay_collapsed = true
+	elif not overlay_open and _overlay_collapsed:
+		_overlay_collapsed = false
+		if minimized:
+			toggle_minimize()
 	_glow.visible = _dim.visible
 	var mat := _dim.material as ShaderMaterial
 	var packed: Array[Vector4] = []
@@ -388,15 +392,16 @@ func _process(delta: float) -> void:
 	if _complete:
 		_layout_complete(view)
 		return
-	_layout_dialog(view, step, card_step)
+	# The dialog stays off the lit elements and the open prompt alike.
+	_layout_dialog(view, step, card_step, holes)
 
 
-func _layout_dialog(view: Rect2, step: LessonStep, card_step: bool) -> void:
+func _layout_dialog(view: Rect2, step: LessonStep, card_step: bool, avoid: Array[Rect2]) -> void:
 	var width := minf(DIALOG_WIDTH, view.size.x - 2.0 * MARGIN)
 	dialog.custom_minimum_size = Vector2(width, 0)
 	_body.custom_minimum_size = Vector2(width - 32.0, 0)
 	dialog.reset_size()
-	var placed := LessonDialogPlacement.place(step.dialog, dialog.size, view, _spot_rects, MARGIN)
+	var placed := LessonDialogPlacement.place(step.dialog, dialog.size, view, avoid, MARGIN)
 	dialog.position = placed.position
 	if not card_step:
 		return
@@ -475,7 +480,7 @@ func _build_dialog() -> void:
 	minimize_button = _button("–", toggle_minimize)
 	minimize_button.name = "Minimize"
 	head.add_child(minimize_button)
-	exit_button = _button(tr("STR_LESSON_EXIT"), func() -> void: exit_requested.emit())
+	exit_button = _button("STR_LESSON_EXIT", func() -> void: exit_requested.emit())
 	exit_button.name = "Exit"
 	head.add_child(exit_button)
 	_body_box = VBoxContainer.new()
@@ -497,13 +502,13 @@ func _build_dialog() -> void:
 	v.add_child(_footer)
 	_back_glyph = _glyph(&"pad_cancel")
 	_footer.add_child(_back_glyph)
-	back_button = _button(tr("STR_LESSON_BACK"), back)
+	back_button = _button("STR_LESSON_BACK", back)
 	back_button.name = "Back"
 	_footer.add_child(back_button)
 	_footer.add_child(_spacer())
 	_next_glyph = _glyph(&"pad_confirm")
 	_footer.add_child(_next_glyph)
-	next_button = _button(tr("STR_LESSON_NEXT"), next)
+	next_button = _button("STR_LESSON_NEXT", next)
 	next_button.name = "Next"
 	_footer.add_child(next_button)
 	add_child(dialog)
@@ -515,7 +520,7 @@ func _build_complete_panel() -> void:
 	v.add_theme_constant_override("separation", 12)
 	complete_panel.add_child(v)
 	var title := Label.new()
-	title.text = tr("STR_LESSON_COMPLETE")
+	title.text = "STR_LESSON_COMPLETE" # auto-translated: follows a locale change
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", GOLD)
@@ -531,9 +536,9 @@ func _build_complete_panel() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)
 	v.add_child(row)
-	lessons_button = _button(tr("STR_LESSON_LESSONS"), func() -> void: lessons_requested.emit())
+	lessons_button = _button("STR_LESSON_LESSONS", func() -> void: lessons_requested.emit())
 	lessons_button.name = "Lessons"
-	continue_button = _button(tr("STR_LESSON_CONTINUE"), func() -> void: continue_requested.emit())
+	continue_button = _button("STR_LESSON_CONTINUE", func() -> void: continue_requested.emit())
 	continue_button.name = "Continue"
 	for b: Button in [lessons_button, continue_button]:
 		# The complete screen is a focus context: the pad walks its buttons.

@@ -58,6 +58,16 @@ func is_action() -> bool:
 	return kind == ACTION
 
 
+## ACTION: the step's game action and its fixed answers, script-entry
+## shaped; [] for an explain step.
+func allowed_entries() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	if is_action():
+		entries.append(action)
+		entries.append_array(answers)
+	return entries
+
+
 ## True when the step's game action is a main-phase action (not an answer).
 func names_main_action() -> bool:
 	return action.has("action")

@@ -54,9 +54,7 @@ static func step_targets(step: LessonStep, spotlight: Array[String]) -> Array[St
 	var out: Array[String] = spotlight.duplicate()
 	if step == null or not step.is_action():
 		return out
-	var entries: Array[Dictionary] = [step.action]
-	entries.append_array(step.answers)
-	for entry in entries:
+	for entry in step.allowed_entries():
 		for target_name in _entry_targets(entry):
 			_add(out, target_name)
 	for target_name in PROMPT_CONTROLS:
