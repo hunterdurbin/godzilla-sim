@@ -130,8 +130,8 @@ files are the worked example.
    with the mouse and once with `LESSON_TEST_INPUT=pad` (and
    `LESSON_TEST_MOBILE=1`); `--headless --verbose` is the leak check. It
    drives PLAY_BATTLE, GAIN_RAGE and PASS; add the lesson's other game
-   actions to its `_play_action` (an action that only picks a hand card,
-   like Invade or a monster play, is a `HAND_PICK_PAD_TRIGGERS` row).
+   actions to its `_play_action` (Invade, which like Gain Rage only picks
+   a hand card and has a pad trigger, reuses its `_play_hand_pick`).
 7. **Register** the lesson with the lesson menu
    (hunterdurbin/godzilla-sim-issue-tracker#159).
 
