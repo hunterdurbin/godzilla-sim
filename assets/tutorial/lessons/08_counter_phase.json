@@ -1,0 +1,54 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_08_counter_phase.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L08_STEP_01",
+			"spotlight": ["P2.Zone7", "P2.MonsterInfo"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L08_STEP_02",
+			"spotlight": ["P2.RageDisplay"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L08_STEP_03",
+			"spotlight": ["P1.CPDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L08_STEP_04", "dialog": "top",
+			"card": {"card": "ESD02-012", "at": "P1.Zone8", "callouts": ["counter_power", "text"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L08_STEP_05",
+			"spotlight": ["P1.Zone2", "P2.Zone7"], "dialog": "centre"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L08_STEP_06",
+			"spotlight": ["ActionPanel/Row1/PlayBattle"], "dialog": "top",
+			"action": {"action": "PLAY_BATTLE", "card": "ESD02-012", "params": {"zone_index": 1}}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L08_STEP_07",
+			"spotlight": ["P1.CPDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L08_STEP_08",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L08_STEP_09",
+			"spotlight": ["P2.Zone4"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L08_STEP_10",
+			"spotlight": ["P2.MonsterInfo"], "dialog": "bottom",
+			"wait": {"moment": "counter_check", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L08_STEP_11", "dialog": "centre",
+			"wait": {"moment": "game_over", "seat": "P1"}
+		}
+	]
+}
