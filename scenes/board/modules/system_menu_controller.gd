@@ -1,6 +1,7 @@
 class_name SystemMenuController
 extends Node
-## System-menu buttons: sound/music toggles, bug report, log export, save game, concede, return to main menu.
+## System-menu buttons: sound/music toggles, bug report, log export, save game, concede, return to main menu;
+## in a lesson, Restart and Exit lesson instead.
 ## Method bodies moved verbatim from game_board.gd (Phase 8 split);
 ## remaining board state/methods are reached via `_board`. The board
 ## keeps one-line delegates, so call sites, signal connections, and the
@@ -9,6 +10,8 @@ extends Node
 var _board: GameBoard
 
 var _save_game_button: Button
+## LESSON mode only: emits GameBoard.lesson_restart_requested.
+var restart_lesson_button: Button
 
 
 func _ready() -> void:
@@ -24,6 +27,39 @@ func _setup_save_button() -> void:
 	_board.add_child(_save_game_button)
 	# Top-left corner, above the log panel (mapped as sys_save in BoardNavGraph).
 	_save_game_button.position = Vector2(10, 90)
+
+
+## LESSON mode (hunterdurbin/godzilla-sim-issue-tracker#152 rows 4, 14 and
+## its LESSON-mode amendment; ADR 0009):
+## Save Game (never built), Concede, Export Log and rematch are hidden, Main
+## Menu (and the end-game menu button) read Exit lesson, and a Restart
+## button takes Concede's place. Exit and Restart only emit the board's
+## lesson signals: the lesson runner decides where they lead.
+func setup_lesson_menu() -> void:
+	_board.btn_concede.visible = false
+	_board.btn_export_log.visible = false
+	_board.btn_rematch.visible = false
+	_board.btn_main_menu.text = tr("STR_GB_EXIT_LESSON")
+	_board.btn_end_menu.text = tr("STR_GB_EXIT_LESSON")
+	var concede: Button = _board.btn_concede
+	restart_lesson_button = Button.new()
+	restart_lesson_button.name = "RestartLessonButton"
+	restart_lesson_button.text = tr("STR_GB_RESTART_LESSON")
+	restart_lesson_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	restart_lesson_button.offset_left = concede.offset_left
+	restart_lesson_button.offset_top = concede.offset_top
+	restart_lesson_button.offset_right = concede.offset_right
+	restart_lesson_button.offset_bottom = concede.offset_bottom
+	restart_lesson_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	restart_lesson_button.add_theme_font_size_override("font_size", 11)
+	restart_lesson_button.pressed.connect(_on_restart_lesson_pressed)
+	_board.add_child(restart_lesson_button)
+	_board.move_child(restart_lesson_button, concede.get_index())
+
+
+func _on_restart_lesson_pressed() -> void:
+	SfxManager.play("ui_click")
+	_board.lesson_restart_requested.emit()
 
 
 func _on_save_game_pressed() -> void:
@@ -152,6 +188,9 @@ func _on_concede_pressed() -> void:
 
 
 func _on_main_menu_pressed() -> void:
+	if _board.is_lesson_game:
+		_board.lesson_exit_requested.emit()
+		return
 	_board._reconnect.hide_overlay()
 	# Lobby-bot mode: keep the relay alive and return to PublicLobby instead of MainMenu.
 	if _board._is_lobby_bot:

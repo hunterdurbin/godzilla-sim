@@ -1370,18 +1370,15 @@ func _launch_load_game(path: String) -> void:
 		NetworkManager.bot_seed = saved_seed
 		print("[Load] Restored NetworkManager.bot_seed=%d" % saved_seed)
 	# Set network mode based on saved game mode
-	var mode: String = data.get("mode", "solo")
-	match mode:
-		"solo": NetworkManager.mode = NetworkManager.Mode.SOLO
-		"solo_bot":
-			NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
-			var diff_str: String = data.get("bot_difficulty", "NORMAL")
-			var diff := BotConfig.Difficulty.NORMAL
-			match diff_str:
-				"EASY": diff = BotConfig.Difficulty.EASY
-				"HARD": diff = BotConfig.Difficulty.HARD
-			NetworkManager.set_bot_difficulty(diff)
-		_: NetworkManager.mode = NetworkManager.Mode.SOLO
+	# (a lesson's preset board plays as SOLO: GameSerializer.load_mode)
+	NetworkManager.mode = GameSerializer.load_mode(str(data.get("mode", "solo")), NetworkManager.Mode.SOLO)
+	if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
+		var diff_str: String = data.get("bot_difficulty", "NORMAL")
+		var diff := BotConfig.Difficulty.NORMAL
+		match diff_str:
+			"EASY": diff = BotConfig.Difficulty.EASY
+			"HARD": diff = BotConfig.Difficulty.HARD
+		NetworkManager.set_bot_difficulty(diff)
 	NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
 
 

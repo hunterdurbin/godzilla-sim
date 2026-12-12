@@ -1,0 +1,37 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_01_board_tour.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L02_STEP_01", "dialog": "centre"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L02_STEP_02", "dialog": "top",
+			"card": {"card": "ESD02-001", "at": "P1.Zone1", "callouts": ["type", "rank", "trait", "threat_level", "invasion_icon", "colour"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L02_STEP_03", "dialog": "top",
+			"card": {"card": "ESD02-005", "at": "Player1Hand", "callouts": ["rank", "threat_level", "text"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L02_STEP_04", "dialog": "top",
+			"card": {"card": "ESD02-009", "at": "Player1Hand", "callouts": ["type", "rank", "counter_power", "traits", "text", "invasion_icon"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L02_STEP_05", "dialog": "top",
+			"card": {"card": "ESD01-016", "at": "Player1Hand", "callouts": ["type", "rank", "colour", "text"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L02_STEP_06", "dialog": "top",
+			"card": {"card": "ESD02-013", "at": "Player1Hand", "callouts": ["invasion_icon", "counter_power", "rank"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L02_STEP_07", "dialog": "top",
+			"card": {"card": "ESD02-009", "at": "Player1Hand", "callouts": ["text"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L02_STEP_08", "dialog": "centre"
+		}
+	]
+}

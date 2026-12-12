@@ -12,7 +12,35 @@ extends RefCounted
 ##
 ## Every public method ends by emitting the PlayerState signals for the
 ## containers it touched — GameBoard listens to those for a full resync.
-## Local (SOLO / SOLO_BOT) games only; the overlay enforces the gate.
+## Local (SOLO / SOLO_BOT / LESSON) games only; the overlay enforces the gate.
+
+## The snapshot fields patch_snapshot may override (the Turn… and Save
+## lesson… dialogs' controls).
+const FLOW_KEYS: Array[String] = ["current_phase", "current_sub_phase", "current_player_id",
+		"turn_number", "first_player_id"]
+
+## `strategy_turn` value meaning "stamp the game's current turn".
+const CURRENT_TURN := -1
+
+## game_seed a lesson snapshot gets when none (or a non-positive one) is
+## chosen: GameBoard seeds the RNG only from a positive game_seed.
+const DEFAULT_LESSON_SEED := 1
+
+## Highest sub-phase index of each CardEnums.GamePhase, as TurnManager runs
+## them: START effects, draw, discard strategies, reset rage; MAIN effects,
+## actions; COUNTER effects, counter check; END effects, advance, refill.
+const _MAX_SUB_PHASE: Dictionary = {
+	CardEnums.GamePhase.START: 3,
+	CardEnums.GamePhase.MAIN: 1,
+	CardEnums.GamePhase.COUNTER: 1,
+	CardEnums.GamePhase.END: 2,
+}
+
+## Turn stamped into strategy_zone_turn_placed for every strategy card the
+## editor puts in a strategy zone (7.2.3 discards, at the start of its
+## owner's turn, only cards placed before the current turn).
+## CURRENT_TURN = the game's turn number at placement.
+var strategy_turn: int = CURRENT_TURN
 
 var _tm: TurnManager
 
@@ -103,7 +131,7 @@ func _strategy_slot_ok(player: PlayerState, slot: int) -> bool:
 	return slot >= 0 and slot < player.strategy_zones.size()
 
 
-## Set the slot's strategy card. Returns the evicted old card + its
+## Set the slot's strategy card, stamped with `strategy_turn`. Returns the evicted old card + its
 ## under-stack + the stacks held under it (caller decides where they go).
 func set_strategy(pid: int, slot: int, card: Dictionary) -> Array:
 	var player := _player(pid)
@@ -111,7 +139,8 @@ func set_strategy(pid: int, slot: int, card: Dictionary) -> Array:
 		return []
 	var evicted: Array = _take_strategy(player, slot)
 	player.strategy_zones[slot] = card
-	player.strategy_zone_turn_placed[slot] = _tm.game_state.turn_number
+	player.strategy_zone_turn_placed[slot] = _tm.game_state.turn_number \
+			if strategy_turn == CURRENT_TURN else strategy_turn
 	_register(card)
 	player.strategy_zones_changed.emit()
 	return evicted
@@ -519,15 +548,36 @@ func _add_desc(dst: Dictionary, card: Dictionary) -> void:
 			add_to_monster_deck(pid, card)
 
 
-# --- Snapshot patch (Turn... dialog) ---
+# --- Snapshot patch (Turn... dialog) and lesson snapshots ---
 
-## Override only the flow fields of a serialized game-state dict. Jumping
-## phase without an explicit sub-phase restarts the phase from sub-phase 0.
+## Override only the flow fields of a serialized game-state dict (turn,
+## turn player, phase, sub-phase, first player). Jumping phase without an
+## explicit sub-phase restarts the phase from sub-phase 0.
 static func patch_snapshot(data: Dictionary, patch: Dictionary) -> Dictionary:
 	var out: Dictionary = data.duplicate(true)
-	for key in ["current_phase", "current_player_id", "turn_number", "current_sub_phase"]:
+	for key in FLOW_KEYS:
 		if patch.has(key):
 			out[key] = patch[key]
 	if patch.has("current_phase") and not patch.has("current_sub_phase"):
 		out["current_sub_phase"] = 0
+	return out
+
+
+## Highest sub-phase index `phase` has (the Turn... dialog's sub-phase range).
+static func max_sub_phase(phase: int) -> int:
+	return _MAX_SUB_PHASE.get(phase, 0)
+
+
+## A serialized game-state dict as a lesson's preset board
+## (hunterdurbin/godzilla-sim-issue-tracker#152 row 24): LESSON mode, so
+## P2 is the scripted seat and no bot plays (SessionConfig.scripted_seats),
+## and a fixed `game_seed`, so every shuffle after the load repeats on
+## Restart. A non-positive seed would leave the RNG unseeded on load and is
+## replaced with DEFAULT_LESSON_SEED.
+static func lesson_snapshot(data: Dictionary, game_seed: int) -> Dictionary:
+	var out: Dictionary = data.duplicate(true)
+	out["mode"] = GameSerializer.MODE_LESSON
+	out["bot_difficulty"] = ""
+	out["game_seed"] = game_seed if game_seed > 0 else DEFAULT_LESSON_SEED
+	out["editor_snapshot"] = true
 	return out

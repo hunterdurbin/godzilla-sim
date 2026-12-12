@@ -372,6 +372,62 @@ STR_GB_SKIP,Skip,スキップ
 STR_GB_REPORT_BUG,Report Bug,バグ報告
 STR_GB_CONCEDE,Concede,降参
 STR_GB_MAIN_MENU,Main Menu,メインメニュー
+STR_GB_EXIT_LESSON,Exit Lesson,レッスン終了
+STR_GB_RESTART_LESSON,Restart,やり直す
+STR_LESSON_COUNTER_FMT,Lesson {N} of {M},レッスン {N}/{M}
+STR_LESSON_STEP_FMT,Step {N}/{M},ステップ {N}/{M}
+STR_LESSON_NEXT,Next,次へ
+STR_LESSON_BACK,Back,戻る
+STR_LESSON_EXIT,Exit,終了
+STR_LESSON_HINT_ACTION,Now you try: take the highlighted action.,やってみよう：ハイライトされた操作を行ってください。
+STR_LESSON_HINT_WAITING,Watch the board…,盤面を見てください…
+STR_LESSON_COMPLETE,Lesson complete,レッスン完了
+STR_LESSON_CONTINUE,Continue,次へ進む
+STR_LESSON_LESSONS,Lessons,レッスン一覧
+STR_LESSON_CALLOUT_RANK,Rank,ランク
+STR_LESSON_CALLOUT_TYPE,Card type,カードの種類
+STR_LESSON_CALLOUT_NAME,Name,カード名
+STR_LESSON_CALLOUT_TEXT,Text,テキスト
+STR_LESSON_CALLOUT_TRAIT,Traits,特徴
+STR_LESSON_CALLOUT_THREAT_LEVEL,Threat level,脅威度
+STR_LESSON_CALLOUT_COUNTER_POWER,Counter power,カウンターパワー
+STR_LESSON_CALLOUT_INVASION_ICON,Invasion icon,侵攻アイコン
+STR_LESSON_CALLOUT_COLOUR,Colour,色
+STR_MENU_TUTORIAL,Tutorial,チュートリアル
+STR_TUTORIAL_SELECT_SUBTITLE,"Lessons in the recommended order. Every lesson is open.",おすすめの順に並んでいます。どのレッスンからでも始められます。
+STR_TUTORIAL_LESSON_NUMBER_FMT,Lesson {N},レッスン {N}
+STR_TUTORIAL_COMING_SOON,Coming soon,近日公開
+STR_TUTORIAL_L01_TITLE,Board tour,盤面の見方
+STR_TUTORIAL_L01_STEP_01,Welcome! This is a game between two monsters. Each of you has a monster that marches across a row of zones toward the other side. This tour shows you the board.,
+STR_TUTORIAL_L01_STEP_02,"This is your monster card, the [b]invading monster[/b]. It is always in one of your zones; the game starts with your rank I monster in zone 1.",
+STR_TUTORIAL_L01_STEP_03,"You have [b]8 zones[/b], numbered 1 to 8. Your monster moves forward through them, from zone 1 toward zone 8. Your [b]battle cards[/b] are also placed in these zones.",
+STR_TUTORIAL_L01_STEP_04,Zone 8 touches your opponent's zone 8. From your zone 8 your monster can invade straight into your opponent's side.,
+STR_TUTORIAL_L01_STEP_05,"Your opponent has the same 8 zones, mirrored. Their monster marches toward you the same way.",
+STR_TUTORIAL_L01_STEP_06,"This is your [b]monster deck[/b]: the rank II, III and IV versions of your monster, kept face down. When your monster is [b]countered[/b], the next rank comes from here.",
+STR_TUTORIAL_L01_STEP_07,These are your two [b]strategy zones[/b]. A strategy card you activate goes here and does its effect.,
+STR_TUTORIAL_L01_STEP_08,"This is your monster's [b]rage[/b]. Each point of rage gives your monster +5000 threat level, which makes it harder to counter. Rage goes back to 0 at the start of each of your turns.",
+STR_TUTORIAL_L01_STEP_09,"Your [b]deck[/b]: 50 cards, face down, in a fixed order. You draw from the top.",
+STR_TUTORIAL_L01_STEP_10,"Your [b]discard pile[/b]. Used and destroyed cards go here, face up; anyone may look at it.",
+STR_TUTORIAL_L01_STEP_11,Your [b]hand[/b]. Only you can see it. There is no hand size limit.,
+STR_TUTORIAL_L01_STEP_12,"Each turn has four phases: start, main, counter and end. The next lesson walks through them.",
+STR_TUTORIAL_L01_STEP_13,[b]How you win (1):[/b] invade past your zone 8 into your opponent's side while their zone 8 has no battle card. That is [b]victory through invasion[/b].,
+STR_TUTORIAL_L01_STEP_14,[b]How you win (2):[/b] counter your opponent's monster when their monster deck has no next rank to play. That is [b]victory through countering[/b]. The same is true for you: protect your monster deck.,
+STR_TUTORIAL_L01_STEP_15,That's the board. Next: the three kinds of cards.,
+STR_TUTORIAL_L02_TITLE,Card types,カードの種類
+STR_TUTORIAL_L03_TITLE,Turn flow,ターンの流れ
+STR_TUTORIAL_L04_TITLE,Gain rage,怒り獲得
+STR_TUTORIAL_L05_TITLE,Battle card,交戦カード
+STR_TUTORIAL_L06_TITLE,Strategy card,戦略カード
+STR_TUTORIAL_L07_TITLE,Monster card and rank-up,怪獣カードと等級アップ
+STR_TUTORIAL_L08_TITLE,Counter phase,撃退フェイズ
+STR_TUTORIAL_L09_TITLE,"Advance, retreat and the invasion win",前進・後退と進攻勝利
+STR_TUTORIAL_L10_TITLE,Enter,【出現時】
+STR_TUTORIAL_L11_TITLE,Awakening,【覚醒】
+STR_TUTORIAL_L12_TITLE,Burst,【強襲】
+STR_TUTORIAL_L13_TITLE,Evolution,【進化】
+STR_TUTORIAL_L14_TITLE,Revenge,【逆襲】
+STR_TUTORIAL_L15_TITLE,Dominate,【圧倒】
+STR_TUTORIAL_L16_TITLE,When Invading,【進攻時】
 STR_GB_CLAIM_WIN,Claim Win,勝利を宣言
 STR_GB_RETURN_TO_MENU,Return to Menu,メニューに戻る
 STR_GB_GAME_LOG,"Game Log:
@@ -1150,6 +1206,7 @@ STR_GB_MONSTER_DECK_TITLE_FMT,Monster Deck (%d),怪獣デッキ (%d)
 STR_GB_LEAVE_TITLE,Leave Game,ゲームを退出
 STR_GB_LEAVE_PROMPT,Leave the current game?,現在のゲームを退出しますか?
 STR_GB_LEAVE_OK,Leave,退出
+STR_GB_LEAVE_LESSON_PROMPT,Exit the lesson? You will start it again from step 1.,レッスンを終了しますか?次回はステップ1から始まります。
 STR_GB_REPORT_BUG,Report Bug,バグ報告
 STR_GB_CONCEDE,Concede,降参
 STR_GB_MAIN_MENU,Main Menu,メインメニュー
@@ -1228,3 +1285,85 @@ STR_EXT_OPEN_FOLDER_TITLE,Open Folder,フォルダを開く
 STR_EXT_OPEN_URL_PROMPT_FMT,Leave the game and open %s in your browser?,ゲームを離れてブラウザで %s を開きますか？
 STR_EXT_OPEN_FOLDER_PROMPT_FMT,Leave the game and open %s in your file manager?,ゲームを離れてファイルマネージャーで %s を開きますか？
 STR_EXT_OPEN_OK,Open,開く
+STR_TUTORIAL_L04_STEP_01,Your opponent has three battle cards: 3000 + 3000 + 2000 = [b]8000[/b] counter power.,
+STR_TUTORIAL_L04_STEP_02,"Your monster's threat level is [b]6000[/b]. At the end of this turn it advances to zone 7. In your opponent's counter phase, 8000 is at least 6000, so they would counter it: it would be pushed back to zone 4 and replaced by the next rank from your monster deck.",
+STR_TUTORIAL_L04_STEP_03,[b]Gain rage:[/b] discard a monster card from your hand. Its rank doesn't matter. Each rage gives your monster +5000 threat level.,
+STR_TUTORIAL_L04_STEP_04,Press [b]Gain Rage[/b] and discard Godzilla(1995).,
+STR_TUTORIAL_L04_STEP_05,Rage 1: threat level 6000 + 5000 = [b]11000[/b]. That beats their 8000.,
+STR_TUTORIAL_L04_STEP_06,Your rage stays through your opponent's whole turn. It only goes back to 0 at the start of [i]your[/i] next turn. Gain it when you need protection.,
+STR_TUTORIAL_L04_STEP_07,Press [b]End Main[/b].,
+STR_TUTORIAL_L04_STEP_08,"Your monster advances to zone 7, closer to the opponent.",
+STR_TUTORIAL_L04_STEP_09,Your opponent's counter phase: 8000 counter power against your 11000. Not enough. Your monster holds zone 7.,
+STR_TUTORIAL_L04_STEP_10,Rage is your shield on your opponent's turn. Lesson complete.,
+STR_TUTORIAL_L05_STEP_01,Your opponent's monster is in [b]zone 6[/b]. That number is your limit: you may play battle cards of [b]rank 6 or lower[/b].,
+STR_TUTORIAL_L05_STEP_02,Mechagodzilla is rank 7 and Destoroyah Perfect Form is rank 8: too high for now. They become playable when the opponent comes closer.,
+STR_TUTORIAL_L05_STEP_03,"Super-X is rank 4, so you can play it. It adds 3000 counter power.",
+STR_TUTORIAL_L05_STEP_04,"You already have a Super-X in zone 1: 3000. The opponent's threat level is 6000. A second Super-X makes [b]6000[/b], and equal is enough to counter.",
+STR_TUTORIAL_L05_STEP_05,"Play Super-X into [b]zone 2[/b], behind your monster. (Your monster destroys your own battle cards in the zones it moves into, so zones behind it are safe.)",
+STR_TUTORIAL_L05_STEP_06,Your counter power is now 6000.,
+STR_TUTORIAL_L05_STEP_07,Press [b]End Main[/b]. The counter phase comes next.,
+STR_TUTORIAL_L05_STEP_08,"[b]Counter![/b] 6000 counter power against 6000 threat. A counter is not optional: whenever you have enough, it happens.",
+STR_TUTORIAL_L05_STEP_09,"A monster countered in zone 6, 7 or 8 is pushed back to the zone behind. Zone 6 → zone 5.",
+STR_TUTORIAL_L05_STEP_10,"Then their next rank comes out of their monster deck and goes on top. Rank II, threat 8000. They have two ranks left.",
+STR_TUTORIAL_L05_STEP_11,Battle cards win the counter phase. Lesson complete.,
+STR_TUTORIAL_L06_STEP_01,"Strategy cards use [b]your own[/b] monster's zone as the limit. Your monster is in zone 3: you may activate strategy cards of [b]rank 3 or lower[/b].",
+STR_TUTORIAL_L06_STEP_02,Burning Godzilla's Rampage is rank 7 and The Legend of Infant Island is rank 5: not yet.,
+STR_TUTORIAL_L06_STEP_03,"Heat Ray is rank 1. Its text: destroy all of your opponent's battle cards in the same column as your monster card.",
+STR_TUTORIAL_L06_STEP_04,"[b]Same column[/b] means the zones lined up across the board. Your zone 3 faces their zones 3 and 8. Their Shinseimaru in zone 8 is in your column; the one in zone 4 is not.",
+STR_TUTORIAL_L06_STEP_05,"Press [b]Strategy[/b] and choose Heat Ray. Both strategy zones are free, so you pick one: put it in your [b]first strategy zone[/b].",
+STR_TUTORIAL_L06_STEP_06,"Heat Ray's text happened as soon as it was placed: the zone 8 Shinseimaru is [b]destroyed[/b], sent to the discard pile. Zone 8 guards against invasion, so this matters later.",
+STR_TUTORIAL_L06_STEP_07,"Heat Ray stays in your strategy zone until the start of your next turn, then goes to the discard pile. You have only two strategy zones: with both full you can't activate another.",
+STR_TUTORIAL_L06_STEP_08,"Strategy cards: check your own zone, then let the text work. Lesson complete.",
+STR_TUTORIAL_L02_STEP_01,"Every card is one of three types: [b]monster[/b], [b]battle[/b] or [b]strategy[/b]. The type is printed on the card.",
+STR_TUTORIAL_L02_STEP_02,"A [b]monster card[/b]. Its rank is written in Roman numerals, I to IV. Its [b]threat level[/b] is how hard it is to counter. Its [b]trait[/b] decides which monsters can follow it.",
+STR_TUTORIAL_L02_STEP_03,"Monster cards can also be in your deck. From your hand you can play one on top of your monster, or discard one to gain rage. You'll try both later.",
+STR_TUTORIAL_L02_STEP_04,A [b]battle card[/b]. You place it in one of your zones. Its [b]counter power[/b] adds up with your other battle cards to counter the enemy monster. Its rank limits when you may play it: no higher than the zone number of your opponent's monster.,
+STR_TUTORIAL_L02_STEP_05,A [b]strategy card[/b]. You activate it into a strategy zone and its text happens at once. Its rank must be no higher than the zone number of [i]your own[/i] monster. White cards fit in any deck.,
+STR_TUTORIAL_L02_STEP_06,"Every card has an [b]invasion icon[/b] in the corner (a footprint). Discard any card to invade, and your monster advances that many zones. A deck may hold at most 10 cards with a 2.",
+STR_TUTORIAL_L02_STEP_07,Words in brackets are [b]reminder text[/b]. They explain a keyword but change nothing.,
+STR_TUTORIAL_L02_STEP_08,"Monster cards march and threaten, battle cards counter, strategy cards change the game. Next: what happens in a turn.",
+STR_TUTORIAL_L03_STEP_01,"Every turn runs four phases in order: [b]start[/b], [b]main[/b], [b]counter[/b], [b]end[/b]. Watch your turn go by.",
+STR_TUTORIAL_L03_STEP_02,"[b]Start phase.[/b] First you draw cards equal to the rank of your [b]opponent's[/b] monster. It is rank I, so you draw 1.",
+STR_TUTORIAL_L03_STEP_03,"Strategy cards you placed on an earlier turn now go to the discard pile. Your Heat Ray from turn 1 leaves, freeing the zone.",
+STR_TUTORIAL_L03_STEP_04,Your rage goes back to 0. Rage only protects you until your next turn.,
+STR_TUTORIAL_L03_STEP_05,"[b]Main phase.[/b] Now you act: play battle cards, activate strategy cards, gain rage, play a monster card, invade. Any order, as many as the rules allow. The next lessons teach each one.",
+STR_TUTORIAL_L03_STEP_06,"This turn, just end your main phase: press [b]End Main[/b].",
+STR_TUTORIAL_L03_STEP_07,"[b]Counter phase.[/b] The game adds up the counter power of your battle cards and compares it with your opponent's threat level. You have none: 0 against 6000, so nothing happens.",
+STR_TUTORIAL_L03_STEP_08,"[b]End phase.[/b] Your monster advances one zone, from 2 to 3. It does this every turn while it is in zone 7 or lower. You can't skip it.",
+STR_TUTORIAL_L03_STEP_09,"Then you draw up to 5 cards. You already have 6, so you draw none.",
+STR_TUTORIAL_L03_STEP_10,Your opponent's turn now runs the same four phases. Lesson complete.,
+STR_TUTORIAL_L07_STEP_01,"Your monster is rank III, Godzilla(1992). The rank I and II cards are underneath: only the top card counts.",
+STR_TUTORIAL_L07_STEP_02,"[b]Play a monster card:[/b] it must be the [b]same rank[/b] as your monster and share a [b]trait[/b]. Godzilla(1993) is rank III with 《Godzilla》: it fits.",
+STR_TUTORIAL_L07_STEP_03,"Your rank IV cards don't fit: wrong rank. A higher rank never comes from your hand.",
+STR_TUTORIAL_L07_STEP_04,Press [b]Play Monster[/b] and play Godzilla(1993).,
+STR_TUTORIAL_L07_STEP_05,"It goes [b]on top[/b] of your stack and becomes your monster: threat level 20000. Playing a monster also gives [b]+1 rage[/b]: 25000.",
+STR_TUTORIAL_L07_STEP_06,"You can play only [b]one monster card per turn[/b], so you're done: press [b]End Main[/b].",
+STR_TUTORIAL_L07_STEP_07,Your monster advances to zone 7.,
+STR_TUTORIAL_L07_STEP_08,"Your opponent plays a rank 7 Godzilla(2023) battle card into their zone 8. It gets +3000 there: 10000. Their counter power is now [b]25000[/b].",
+STR_TUTORIAL_L07_STEP_09,"25000 against your 25000: [b]countered[/b]. Your monster is pushed back from zone 7 to zone 4.",
+STR_TUTORIAL_L07_STEP_10,"This is [b]ranking up[/b]: the next rank, IV, comes out of your monster deck and goes on top. It's the only way to reach a higher rank.",
+STR_TUTORIAL_L07_STEP_11,Rank up: pick [b]Godzilla(1994)[/b] from your monster deck.,
+STR_TUTORIAL_L07_STEP_12,"Your monster keeps its 1 rage: rage belongs to the monster, not to a card, so its threat level is now 40000. Your monster deck is now [b]empty[/b]. If you are countered again, you can't rank up, and you lose.",
+STR_TUTORIAL_L07_STEP_13,Play monsters from your hand for threat and rage; rank up only when countered. Lesson complete.,
+STR_TUTORIAL_L08_STEP_01,"Your opponent's monster is rank IV and their monster deck is empty. If you counter it now, they have no next rank, and [b]you win[/b].",
+STR_TUTORIAL_L08_STEP_02,"Their threat level: 38000, plus 1 rage = 5000 more. [b]43000[/b].",
+STR_TUTORIAL_L08_STEP_03,"Your counter power is the total of [b]all your battle cards[/b]: 13000 + 5000 + 3000 + 10000 = [b]31000[/b]. Your monster's own threat level doesn't count.",
+STR_TUTORIAL_L08_STEP_04,"Why is your zone 8 Mechagodzilla worth 10000? Its text: +5000 while the opponent's monster is rank IV or higher, and +3000 more when it is in the same column as their monster.",
+STR_TUTORIAL_L08_STEP_05,"Your zone 2 is in the same column as their zones 4 and 7. Their monster is in zone 7. A Mechagodzilla in your zone 2 gets both bonuses: [b]13000[/b].",
+STR_TUTORIAL_L08_STEP_06,"Play your second Mechagodzilla into [b]zone 2[/b]. (Rank 7: their monster is in zone 7, so it's allowed.)",
+STR_TUTORIAL_L08_STEP_07,"31000 + 13000 = [b]44000[/b], against 43000. In any other zone it would add only 10000: 41000, not enough.",
+STR_TUTORIAL_L08_STEP_08,Press [b]End Main[/b].,
+STR_TUTORIAL_L08_STEP_09,Counter! First their monster is pushed back from zone 7 to zone 4…,
+STR_TUTORIAL_L08_STEP_10,"…then they must take a rank V monster from their monster deck. There is none. [b]Victory through countering![/b]",
+STR_TUTORIAL_L08_STEP_11,"Count every bonus, count their rage, and the counter phase wins games. Lesson complete.",
+STR_TUTORIAL_L09_STEP_01,"Your monster moves forward in two ways. Every end phase it [b]advances[/b] one zone, but never past zone 8. And once per turn you may [b]invade[/b].",
+STR_TUTORIAL_L09_STEP_02,"It moves back only when something makes it [b]retreat[/b], most often a counter: a monster countered in zone 6, 7 or 8 goes back to zone 5, 4 or 3. Theirs was countered in zone 7 and now stands in zone 4.",
+STR_TUTORIAL_L09_STEP_03,"To win, invade from your zone 8 into their side [b]while their zone 8 has no battle card[/b]. Their Reinforcements is guarding it.",
+STR_TUTORIAL_L09_STEP_04,"Burning Godzilla's Rampage: choose one of their zones and destroy all of their battle cards in it and in the zones next to it. Rank 7: your monster is in zone 7, so you may activate it.",
+STR_TUTORIAL_L09_STEP_05,"Press [b]Strategy[/b] and choose Burning Godzilla's Rampage. Put it in your [b]first strategy zone[/b], then choose their [b]zone 8[/b].",
+STR_TUTORIAL_L09_STEP_06,"Their zone 8 and the zones next to it are cleared: Shinseimaru in zone 7 is destroyed too (zone 3, also next to it, was empty). Their zone 8 is open.",
+STR_TUTORIAL_L09_STEP_07,"[b]Invade:[/b] discard any card from your hand, and your monster advances as many zones as its invasion icon, one zone at a time.",
+STR_TUTORIAL_L09_STEP_08,"From zone 7, a 2 takes you into zone 8 and then past it: a win. A card with a 1 would stop you in zone 8, and the end-phase advance never takes you past zone 8.",
+STR_TUTORIAL_L09_STEP_09,One cost: your monster [b]destroys your own battle cards[/b] in each zone it moves into. Your Super-X in zone 8 will be destroyed on the way.,
+STR_TUTORIAL_L09_STEP_10,Press [b]Invade[/b] and discard Destoroyah Perfect Form.,
+STR_TUTORIAL_L09_STEP_11,"Zone 8, then over the line: [b]victory through invasion![/b] Lesson complete.",

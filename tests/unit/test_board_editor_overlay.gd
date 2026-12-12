@@ -208,3 +208,15 @@ func test_apply_placement_deck_bottom_and_hand() -> void:
 	assert_str(_id_at(state.players[0].main_deck, 0)).is_equal("D1")
 	assert_str(_id_at(state.players[0].main_deck, 1)).is_equal("D2")
 	assert_str(_id_at(state.players[0].hand, 0)).is_equal("H")
+
+
+# --- Strategy turn stamp spinner ---
+
+func test_strategy_turn_spinner_starts_from_the_current_turn() -> void:
+	assert_int(BoardEditorOverlayUI.strategy_turn_after(BoardEditor.CURRENT_TURN, -1, 7)).is_equal(6)
+	assert_int(BoardEditorOverlayUI.strategy_turn_after(BoardEditor.CURRENT_TURN, 1, 7)).is_equal(8)
+	assert_int(BoardEditorOverlayUI.strategy_turn_after(4, -1, 7)).is_equal(3)
+
+
+func test_strategy_turn_spinner_stops_at_zero() -> void:
+	assert_int(BoardEditorOverlayUI.strategy_turn_after(0, -1, 7)).is_equal(0)

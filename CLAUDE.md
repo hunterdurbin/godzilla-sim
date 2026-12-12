@@ -27,7 +27,7 @@ scenes/                  # PRESENTATION LAYER (see scenes/README.md)
 ├── board/               #   GameBoard + PlayerBoard + hud/ + overlays/ + modules/
 ├── cards/ deck/ slots/  #   Card.tscn, CardManager, Deck, Slot
 ├── menus/               #   LoadingScreen (main scene), MainMenu, Options, Extras
-├── lobby/ deck_builder/ replay/ server/
+├── lobby/ deck_builder/ replay/ server/ tutorial/
 tests/                   # unit/ (gdUnit4) + harness/ (multiplayer) + sim/ (bot self-play)
 assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
 ```

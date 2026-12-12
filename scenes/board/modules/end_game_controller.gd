@@ -35,6 +35,11 @@ func _rematch_possible(reason_key: String) -> bool:
 ## Rematch-button + deck-select state shared by the host and client
 ## game-ended paths.
 func _show_rematch_controls(reason_key: String) -> void:
+	if _board.is_lesson_game:
+		# A lesson has no rematch: Restart replays it (hunterdurbin/godzilla-sim-issue-tracker#152 row 19).
+		_board.btn_rematch.visible = false
+		rematch_deck_select.visible = false
+		return
 	if _rematch_possible(reason_key):
 		_board.btn_rematch.visible = true
 		_board.btn_rematch.disabled = false
@@ -76,6 +81,13 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 			_board._reconnect_overlay.visible = false
 	rematch_requested = false
 	opponent_rematch_requested = false
+	if _board.is_lesson_game:
+		# "Lesson complete" replaces the end-game panel: the lesson layer
+		# shows it when the runner completes (hunterdurbin/godzilla-sim-issue-tracker#152,
+		# hunterdurbin/godzilla-sim-issue-tracker#157 amendment;
+		# hunterdurbin/godzilla-sim-issue-tracker#190). A lesson keeps no replay or stats (row 14).
+		_board._disable_all_buttons()
+		return
 	_board.end_game_panel.visible = true
 	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
 	if win_label:

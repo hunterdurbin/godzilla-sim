@@ -60,6 +60,27 @@ unit-tested in `tests/unit/session/test_client_board_port.gd` and
 (`tests/harness/run_harness.sh`) covers the stub and HeadlessBoard
 end-to-end — run it after touching either port.
 
+## Automated seats and LESSON mode
+
+`GameSession.is_automated_seat(pid)` is true for a seat nobody at this
+screen plays: the bot's (SOLO_BOT) or a lesson's **scripted seat**
+(`NetworkManager.Mode.LESSON`, `SessionConfig.is_lesson` /
+`scripted_seats`, built by `from_singletons`; the human sits at
+`NetworkManager.LESSON_HUMAN_SEAT`). EffectUIRouter and SelectionController
+never open that seat's prompts (its reveals auto-acknowledge), and the
+board disables the action panel and skips confirmations on its turn —
+whatever drives the seat (BotPlayer, the lesson runner's PlayerInput)
+answers. For a LESSON config `start_host_session` installs a
+`LessonPlayerInput` (`scripts/tutorial/README.md`): it answers the scripted
+seat from the lesson script and never asks for phase-step confirmations.
+A LESSON board also hides the scripted seat's hand and hidden log
+cards, records no replay and swaps the system menu
+(`SystemMenuController.setup_lesson_menu`: Restart and Exit lesson emit
+`GameBoard.lesson_restart_requested` / `lesson_exit_requested`)
+(hunterdurbin/godzilla-sim-issue-tracker#186, ADR 0009). Tests:
+`tests/unit/session/test_automated_seat.gd`,
+`tests/ui/LessonModeBootTest.tscn`.
+
 Whether the match is a multiplayer one at all is recorded once, when
 MultiplayerSync is ready (`is_multiplayer_match`, also read by `BoardSfx`):
 NetworkManager's mode can change under a live lobby-bot board, which must

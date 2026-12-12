@@ -226,3 +226,29 @@ _Avoid_: Origin card, effect card
 **Ability resolution entry**:
 The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").
 _Avoid_: Trigger line, effect header
+
+## Learning
+
+**Tutorial**:
+The guided course that teaches a new player the game: an ordered set of lessons.
+_Avoid_: Guide, walkthrough, onboarding
+
+**Lesson**:
+One guided exercise in the tutorial: an ordered list of steps played on a preset board against a scripted opponent, teaching one idea. The player can take only the game actions its steps ask for.
+_Avoid_: Chapter, scenario (taken by board-editor states and test setups), level, puzzle
+
+**Step**:
+One instruction in a lesson. An explain step is read and passed with Next or Back; an action step passes only when the player takes the one game action it names. Either can spotlight one or more named board elements, or one card.
+_Avoid_: Page, slide, prompt (taken by engine choices)
+
+**Game action**:
+Something the player does that the engine resolves: playing a card, gaining rage, invading, ending the main phase, or answering an engine choice (a target, a zone, a pick). Pressing a button or picking a hand card on the way to one is not a game action; looking at cards, piles or the log never is.
+_Avoid_: Move, command, intent
+
+**Scripted seat**:
+The opponent's seat in a lesson: played by the lesson script, not a bot or a person. Its hand is face down and its engine choices are answered by the script, never shown to the player. With the bot's seat it is an automated seat.
+_Avoid_: AI seat, dummy player
+
+**Engine moment**:
+A named point in the turn where a lesson can hold the engine until it releases it: the start-phase draw, strategy discard and rage reset, the counter check, the end-phase advance, game over, and the scripted seat's next main-phase game action. A step that waits on one narrates what happens there.
+_Avoid_: Pause, breakpoint, checkpoint, phase step (a lesson step is an instruction)

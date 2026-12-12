@@ -174,8 +174,11 @@ const DESKTOP_UI := {
 
 	# Corner utility column (top-right edge, top to bottom).
 	"sys_bug_report": {"up": [], "right": [], "down": ["sys_concede"], "left": ["ap_opp_sort_hand", "top_monster_deck"]},
-	"sys_concede": {"up": ["sys_bug_report"], "right": [], "down": ["sys_main_menu"], "left": ["top_monster_deck"]},
-	"sys_main_menu": {"up": ["sys_concede"], "right": [], "down": ["sys_sound"], "left": ["top_monster_deck"]},
+	"sys_concede": {"up": ["sys_bug_report"], "right": [], "down": ["sys_restart"], "left": ["top_monster_deck"]},
+	# Lesson Restart: built in Concede's slot only in a lesson, where Concede
+	# is hidden — chained after it so each mode traverses the absent one.
+	"sys_restart": {"up": ["sys_concede"], "right": [], "down": ["sys_main_menu"], "left": ["top_monster_deck"]},
+	"sys_main_menu": {"up": ["sys_restart"], "right": [], "down": ["sys_sound"], "left": ["top_monster_deck"]},
 	"sys_sound": {"up": ["sys_main_menu"], "right": [], "down": ["sys_music"], "left": ["top_strategy_1"]},
 	"sys_music": {"up": ["sys_sound"], "right": [], "down": ["sys_export_log"], "left": ["top_strategy_1"]},
 	"sys_export_log": {"up": ["sys_music"], "right": [], "down": ["tracker"], "left": ["top_strategy_1"]},

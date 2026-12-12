@@ -15,8 +15,54 @@ the board underneath; shows a B glyph in gamepad mode — B restores).
 | `DeckSearchOverlay` | Search-your-deck effects |
 | `DeckArrangeOverlay` | Reorder-top-of-deck effects |
 | `DiscardViewOverlay` / `MonsterDeckViewOverlay` / `ZoneStackViewOverlay` | Read-only pile viewers — all three attach the shared `card_grid_viewer.gd` |
-| `BoardEditorOverlay` | F4 debug board editor (debug builds, SOLO/SOLO_BOT only) — left side panel, NOT full-rect: searchable card pool with click-to-place (GameBoard click handlers call `intercept_board_click` first), stack inspector, rage/zone/flag widgets, snapshot save/load via GameSerializer. Mutations go through `scripts/tools/board_editor.gd` |
+| `BoardEditorOverlay` | F4 debug board editor (debug builds, local games: SOLO, SOLO_BOT, LESSON) — left side panel, NOT full-rect: searchable card pool with click-to-place (GameBoard click handlers call `intercept_board_click` first), stack inspector, rage/zone/flag/strategy-turn widgets, snapshot save/load, Turn… and Save lesson… via GameSerializer. Mutations go through `scripts/tools/board_editor.gd`; building a board: § Board editor below |
 | `active_ability_banner.gd` / `turn_toast.gd` | Transient banners |
+
+## Board editor (F4)
+
+The editor applies no rules (`scripts/tools/board_editor.gd`); the board's
+legality is the author's job. Controls beyond placing cards:
+
+- **Zone** −/+ moves the panel player's monster the way the engine does.
+- **Strategy placed turn** −/+ / **Now**: the turn stamped into
+  `strategy_zone_turn_placed` for every strategy card placed from then on
+  (7.2.3 discards, at the start of its owner's turn, only cards placed
+  before the current turn). **Now** stamps the game's current turn.
+- **Turn…** sets phase, sub-phase (0 = the phase's effect timing; MAIN 1 =
+  actions), turn player, turn and first player, then reloads the match from
+  the patched snapshot (`BoardEditor.patch_snapshot`). The reload runs the
+  engine: a MAIN sub-phase 0 board resolves its beginning-of-main timing
+  and waits in sub-phase 1.
+- **Save** writes a snapshot in the match's mode. **Save lesson…** writes a
+  lesson's preset board (`BoardEditor.lesson_snapshot`): mode `lesson`
+  (`GameSerializer.MODE_LESSON`; the LESSON match mode makes P2 the
+  scripted seat), the dialog's flow fields (the same as Turn…, so a preset
+  can start at sub-phase 0 although the running match has moved past it)
+  and a fixed `game_seed` (default 1; GameBoard seeds the RNG only from a
+  positive seed, so Restart repeats every shuffle). Both land in
+  `user://saves/<version>/recent/`.
+
+**Build order** (placing a monster moves it, and a move crushes):
+
+1. Set each monster's zone **first**. Setting the zone, or placing a
+   monster with **Set current**, moves the monster to that zone and crushes
+   the battle cards at the destination (11.3), so battle cards placed
+   before the move in its path are destroyed.
+2. Then the monster stacks and monster decks, zones, strategy zones (set
+   the strategy turn first), hands and discard piles; then reorder decks.
+3. Rage and turn flags last.
+4. **Save lesson…** with the preset's turn, phase, sub-phase and first
+   player.
+
+Lesson 05's board built this way, end to end through the dialogs:
+`.claude/skills/verify/scenarios/build_lesson_05_snapshot.gd`; it writes
+the shipped preset board `assets/tutorial/boards/lesson_05_battle_card.json` (with neutral
+player and deck names). A loaded `lesson` snapshot (editor Load, Extras →
+Load Game) plays as a normal SOLO board (`GameSerializer.load_mode`): only
+LessonScene runs a LESSON match (its LessonRunner resumes and scripts it),
+so a lesson board opened anywhere else would never start. To play a lesson,
+open it from the Tutorial. Editor Load and Turn… always open a fresh
+GameBoard (also from a lesson's board, which they leave).
 
 Conventions:
 

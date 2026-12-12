@@ -1,0 +1,54 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_05_battle_card.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L05_STEP_01",
+			"spotlight": ["P2.Zone6"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L05_STEP_02", "dialog": "top",
+			"card": {"card": "ESD02-012", "at": "Player1Hand", "callouts": ["rank"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L05_STEP_03", "dialog": "top",
+			"card": {"card": "ESD02-009", "at": "Player1Hand", "callouts": ["rank", "counter_power"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L05_STEP_04",
+			"spotlight": ["P1.Zone1", "P1.CPDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L05_STEP_05",
+			"spotlight": ["ActionPanel/Row1/PlayBattle"], "dialog": "top",
+			"action": {"action": "PLAY_BATTLE", "card": "ESD02-009", "params": {"zone_index": 1}}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L05_STEP_06",
+			"spotlight": ["P1.CPDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L05_STEP_07",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L05_STEP_08",
+			"spotlight": ["P1.CPDisplay", "P2.RageDisplay"], "dialog": "centre"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L05_STEP_09",
+			"spotlight": ["P2.Zone5"], "dialog": "bottom",
+			"wait": {"moment": "counter_check", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L05_STEP_10",
+			"spotlight": ["P2.Zone5", "P2.MonsterInfo"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L05_STEP_11", "dialog": "centre",
+			"wait": {"moment": "end_phase_advance", "seat": "P1"}
+		}
+	]
+}

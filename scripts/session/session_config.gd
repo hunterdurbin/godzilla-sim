@@ -26,6 +26,16 @@ var local_player_name: String = ""
 var deck_names: Array = ["", ""]
 var decklists: Array = [null, null]
 
+## A tutorial lesson (NetworkManager.Mode.LESSON): offline, one human seat
+## and one scripted seat (hunterdurbin/godzilla-sim-issue-tracker#152 rows 4,
+## 14; ADR 0009).
+var is_lesson: bool = false
+
+## Seats the lesson script plays: no bot, hand face down, prompts never shown
+## on the board (an automated seat, GameSession.is_automated_seat). Empty
+## outside a lesson.
+var scripted_seats: Array[int] = []
+
 
 ## Capture the current singleton state (deck selection, mode, names) into a
 ## config. Behavior-identical to what TurnManager.setup() used to read.
@@ -38,6 +48,9 @@ static func from_singletons() -> SessionConfig:
 	else:
 		cfg.game_mode = NetworkManager.game_mode
 	cfg.local_player_name = GameSettings.player_name
+	if NetworkManager.mode == NetworkManager.Mode.LESSON:
+		cfg.is_lesson = true
+		cfg.scripted_seats = [1 - NetworkManager.LESSON_HUMAN_SEAT] as Array[int]
 	for i in range(2):
 		if DecklistManager.has_player_deck(i):
 			cfg.decks[i] = {

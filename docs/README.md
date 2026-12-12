@@ -12,6 +12,7 @@ Subsystem docs live INSIDE their directories (`scripts/*/README.md`,
 | `bot-decisioning-paths/` | Bot decision-path diagram (+ `.dot`) |
 | `combos/` | Shin combo path analysis (+ `.dot`) |
 | `ios-sideloading.md` | iOS sideloading guide (AltStore/SideStore) |
+| `tutorial/` | Tutorial lesson scripts (draft): lesson order, preset boards, steps, scripted opponent moves; index in `tutorial/README.md` |
 
 Rendered `.png`s are committed so the docs read without Graphviz installed —
 update both files when a diagram changes.

@@ -129,6 +129,18 @@ func mark_client_started() -> void:
 	session_started.emit()
 
 
+## True for a seat no one at this screen plays: the bot's, or a lesson's
+## scripted seat (SessionConfig.scripted_seats). Its prompts never open on
+## the board; whatever drives the seat answers them. Host/solo side: false
+## on a client peer and on the dedicated server.
+func is_automated_seat(player_id: int) -> bool:
+	if bot_player != null and player_id == bot_player.bot_player_id:
+		return true
+	if turn_manager == null or turn_manager.session_config == null:
+		return false
+	return player_id in turn_manager.session_config.scripted_seats
+
+
 ## True once the host session has been built and the game is running.
 func is_running() -> bool:
 	return turn_manager != null
@@ -212,11 +224,20 @@ func start_host_session(card_data_node: Node, local_player_id: int, loaded_save:
 		# doesn't leak when we drop the reference below.
 		turn_manager.teardown()
 	turn_manager = TurnManager.new()
+	var lesson_input: LessonPlayerInput = null
+	if cfg.is_lesson:
+		# The lesson answers its scripted seat and paces the engine
+		# (hunterdurbin/godzilla-sim-issue-tracker#187); its runner scripts
+		# the seat and starts a ScriptedSeatDriver.
+		lesson_input = LessonPlayerInput.new()
+		turn_manager.player_input = lesson_input
 	if loaded_save.is_empty():
 		turn_manager.setup(card_data_node, cfg)
 	else:
 		turn_manager.setup_from_save(loaded_save)
 		turn_manager.session_config = cfg
+	if lesson_input != null:
+		lesson_input.bind_match(turn_manager)
 
 	if local_player_id >= 0 and not cfg.local_player_name.is_empty():
 		turn_manager.game_state.player_names[local_player_id] = cfg.local_player_name

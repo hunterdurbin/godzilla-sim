@@ -23,6 +23,7 @@ exception, not the rule.
 | `lobby/` | Multiplayer entry: LanLobby, OnlinePlay, OnlineLobby, PublicLobby | [lobby/README.md](lobby/README.md) |
 | `deck_builder/` | DeckBuilder, DeckSelect + list/row/folder/bot-pool widgets | [deck_builder/README.md](deck_builder/README.md) |
 | `replay/` | ReplayViewer | — |
+| `tutorial/` | LessonSelect (the tutorial screen from the main menu: course, checkmarks; hosts each lesson) + LessonScene (a lesson on the real board: `LessonScene.open(path, n, m[, has_next])`) + LessonLayer (dialog, spotlight, callouts) | [tutorial/README.md](tutorial/README.md) |
 | `server/` | ServerMain.tscn (dedicated server entry; logic in `scripts/server/`) | — |
 
 Navigation between screens goes through `NetworkManager.change_scene(path)` —

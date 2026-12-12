@@ -290,12 +290,8 @@ var turn_manager: TurnManager:
 	get: return _board.turn_manager
 var is_multiplayer_game: bool:
 	get: return _board.is_multiplayer_game
-var is_bot_game: bool:
-	get: return _board.is_bot_game
 var local_player_id: int:
 	get: return _board.local_player_id
-var bot_player: BotPlayer:
-	get: return _board.bot_player
 var _client_playable: Dictionary:
 	get: return _board._client_playable
 	set(v): _board._client_playable = v
@@ -545,6 +541,11 @@ func place_selected_card(zone: int, source: StringName) -> void:
 		return
 	_submit_intent(BoardIntent.play(_get_current_pid(), CardEnums.ActionType.PLAY_BATTLE,
 			card_id, zone, source), _cancel_selection)
+
+
+## The open choice prompt's panel, or null (BoardTargets `ChoicePanel`).
+func choice_panel() -> Control:
+	return _choice_panel if is_instance_valid(_choice_panel) else null
 
 
 ## Whether a step of the action flow is open (a card or zone pick, the
@@ -1480,7 +1481,7 @@ func _get_effect_source_id() -> String:
 
 
 func _on_hand_discard_requested(player_id: int, discard_count: int) -> void:
-	if is_bot_game and player_id == bot_player.bot_player_id:
+	if _session.is_automated_seat(player_id):
 		return
 	var source_id := _get_effect_source_id()
 	if is_multiplayer_game and player_id != local_player_id:
@@ -1630,7 +1631,7 @@ func _force_cleanup_discard_selection() -> void:
 
 
 func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int], prompt: String, allow_skip: bool) -> void:
-	if is_bot_game and player_id == bot_player.bot_player_id:
+	if _session.is_automated_seat(player_id):
 		return
 	var source_id := _get_effect_source_id()
 	if is_multiplayer_game and player_id != local_player_id:
@@ -1729,7 +1730,7 @@ func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
 
 
 func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
-	if is_bot_game and player_id == bot_player.bot_player_id:
+	if _session.is_automated_seat(player_id):
 		return
 	# Base id of the card being placed ("" for zone-only prompts like destroy).
 	var card_id := ""
@@ -1833,7 +1834,7 @@ func _close_zone_target() -> void:
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:
-	if is_bot_game and player_id == bot_player.bot_player_id:
+	if _session.is_automated_seat(player_id):
 		return
 	var source_id := _get_effect_source_id()
 	if is_multiplayer_game and player_id != local_player_id:
@@ -2223,7 +2224,7 @@ func clear_stack_hover_preview() -> void:
 
 
 func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_indices: Array[int], prompt: String) -> void:
-	if is_bot_game and player_id == bot_player.bot_player_id:
+	if _session.is_automated_seat(player_id):
 		return
 	var source_id := _get_effect_source_id()
 	if is_multiplayer_game and player_id != local_player_id:
@@ -2308,7 +2309,7 @@ func _close_strategy_target() -> void:
 
 
 func _on_choice_requested(player_id: int, options: Array[String], prompt: String) -> void:
-	if is_bot_game and player_id == bot_player.bot_player_id:
+	if _session.is_automated_seat(player_id):
 		return
 	# Card art + source location behind each option (parallel to options;
 	# ""/{} = text-only option with no board card to point at).

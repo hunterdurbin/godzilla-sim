@@ -1,18 +1,20 @@
 class_name BoardEditorOverlayUI
 extends Control
 
-## F4 debug board editor (debug builds, local SOLO / SOLO_BOT games only).
+## F4 debug board editor (debug builds, local SOLO / SOLO_BOT / LESSON games only).
 ## Left side panel: searchable pool of every card template with click-to-place
 ## onto zones / strategy slots / hands / decks / discards / monster stacks of
 ## either player, an inspector for per-card stack surgery (reorder / remove /
-## reroute, incl. deck reorder), rage / monster-zone / turn-flag widgets, and
-## snapshot save / load / flow-patch via GameSerializer.
+## reroute, incl. deck reorder), rage / monster-zone / turn-flag / strategy
+## turn-stamp widgets, and snapshot save / load / flow-patch (turn, phase,
+## sub-phase, first player) / Save lesson via GameSerializer.
 ##
 ## Free-form by design — no rules validation (see scripts/tools/board_editor.gd).
 ## Debug-grade UI: mouse-first, untranslated strings, imperative layout.
 
 const CARD_SCENE: PackedScene = preload("res://scenes/cards/Card.tscn")
 const CARD_SIZE := Vector2(120, 168)
+const GAME_BOARD_SCENE := "res://scenes/board/GameBoard.tscn"
 const POOL_RESULT_CAP := 60
 const POOL_COLUMNS := 3
 const SCROLLBAR_RESERVE := 14.0
@@ -29,6 +31,7 @@ var _pool_grid: GridContainer
 var _pool_count: Label
 var _rage_value: Label
 var _zone_value: Label
+var _strategy_turn_value: Label
 var _flag_invaded: CheckBox
 var _flag_played: CheckBox
 var _hand_strip: HBoxContainer
@@ -48,6 +51,13 @@ var _placed_count: int = 0
 var _pick_stack: bool = false  # inspect-next-board-click mode
 var _inspecting: Dictionary = {}  # container descriptor while inspector shown
 var _signals_hooked: bool = false
+
+
+## The strategy turn stamp after one −/+ press: leaving CURRENT_TURN starts
+## from the game's turn; never below 0 (before turn 1).
+static func strategy_turn_after(stamp: int, delta: int, current_turn: int) -> int:
+	var from: int = current_turn if stamp == BoardEditor.CURRENT_TURN else stamp
+	return maxi(0, from + delta)
 
 
 static func can_edit(is_debug: bool, is_multiplayer: bool, has_turn_manager: bool) -> bool:
@@ -300,6 +310,23 @@ func _build_ui() -> void:
 			_editor.set_monster_zone(_panel_pid, _panel_player().monster_zone + delta)
 			_after_edit("monster zone %+d" % delta))
 
+	# Turn stamp for strategy cards placed from here on (7.2.3).
+	var stamp_row := HBoxContainer.new()
+	vbox.add_child(stamp_row)
+	_strategy_turn_value = _spinner_row(stamp_row, "Strategy placed turn", func(delta: int) -> void:
+		if _editor != null:
+			_editor.strategy_turn = strategy_turn_after(
+					_editor.strategy_turn, delta, _board.turn_manager.game_state.turn_number)
+			_refresh_values())
+	var now_btn := Button.new()
+	now_btn.text = "Now"
+	now_btn.tooltip_text = "Stamp strategy cards with the game's current turn"
+	now_btn.pressed.connect(func() -> void:
+		if _editor != null:
+			_editor.strategy_turn = BoardEditor.CURRENT_TURN
+			_refresh_values())
+	stamp_row.add_child(now_btn)
+
 	var flag_row := HBoxContainer.new()
 	vbox.add_child(flag_row)
 	_flag_invaded = CheckBox.new()
@@ -339,7 +366,8 @@ func _build_ui() -> void:
 	# Snapshots
 	var snap_row := HBoxContainer.new()
 	vbox.add_child(snap_row)
-	for entry in [["Save", _on_save_pressed], ["Load", _on_load_pressed], ["Turn…", _on_turn_pressed]]:
+	for entry in [["Save", _on_save_pressed], ["Save lesson…", _on_save_lesson_pressed],
+			["Load", _on_load_pressed], ["Turn…", _on_turn_pressed]]:
 		var sbtn := Button.new()
 		sbtn.text = entry[0]
 		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -831,6 +859,9 @@ func _refresh_values() -> void:
 	var player := _panel_player()
 	_rage_value.text = str(player.rage)
 	_zone_value.text = str(player.monster_zone)
+	_strategy_turn_value.text = "now (%d)" % _board.turn_manager.game_state.turn_number \
+			if _editor == null or _editor.strategy_turn == BoardEditor.CURRENT_TURN \
+			else str(_editor.strategy_turn)
 	_flag_invaded.set_pressed_no_signal(player.has_invaded_this_turn)
 	_flag_played.set_pressed_no_signal(player.has_played_monster_this_turn)
 
@@ -896,7 +927,10 @@ func _do_bot_refresh() -> void:
 # ------------------------------------------------------------------
 
 func _serialize_current() -> Dictionary:
-	var mode_str: String = "solo_bot" if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT else "solo"
+	var mode_str: String = "solo"
+	match NetworkManager.mode:
+		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
+		NetworkManager.Mode.LESSON: mode_str = GameSerializer.MODE_LESSON
 	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _board.is_bot_game else ""
 	var d_names: Array[String] = [
 		DecklistManager.get_player_deck_name(0),
@@ -914,6 +948,36 @@ func _on_save_pressed() -> void:
 		return
 	var path := GameSerializer.save_game_to_file(_serialize_current())
 	_set_status("Saved snapshot: %s" % path.get_file() if not path.is_empty() else "Save failed.")
+
+
+## LESSON-mode snapshot of the current board (BoardEditor.lesson_snapshot)
+## with a fixed game_seed, saved with the other snapshots. Its flow fields
+## come from the dialog, not the running match: once Turn… reloads, the
+## engine has already left sub-phase 0 (MAIN runs its effect timing and
+## waits in actions), so a preset that starts at sub-phase 0 is set here.
+func _on_save_lesson_pressed() -> void:
+	if _board == null or _board.turn_manager == null:
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Save as lesson snapshot (P2 scripted)"
+	var vbox := VBoxContainer.new()
+	dialog.add_child(vbox)
+	var flow_patch: Callable = _add_flow_controls(vbox)
+	var seed_spin := SpinBox.new()
+	seed_spin.min_value = 1
+	seed_spin.max_value = 2147483647
+	seed_spin.value = BoardEditor.DEFAULT_LESSON_SEED
+	seed_spin.tooltip_text = "Seeds every shuffle after the load; Restart repeats them"
+	vbox.add_child(_labeled("Game seed", seed_spin))
+	dialog.confirmed.connect(func() -> void:
+		var data := BoardEditor.lesson_snapshot(
+				BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call()),
+				int(seed_spin.value))
+		var path := GameSerializer.save_game_to_file(data)
+		_set_status("Saved lesson snapshot: %s" % path.get_file() if not path.is_empty() else "Save failed."))
+	_free_when_hidden(dialog)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(340, 300))
 
 
 func _on_load_pressed() -> void:
@@ -939,17 +1003,38 @@ func _load_snapshot(path: String) -> void:
 	if data.is_empty():
 		_set_status("Failed to load %s" % path.get_file())
 		return
+	_play_snapshot(data)
+
+
+## Play `data` on a fresh GameBoard (Load, Turn…). A lesson's board plays as
+## SOLO (GameSerializer.load_mode): only LessonScene runs a LESSON match. A
+## fresh GameBoard, not a reload of the current scene: in a lesson the
+## current scene is LessonSelect / LessonScene, not the board.
+func _play_snapshot(data: Dictionary) -> void:
+	NetworkManager.mode = GameSerializer.load_mode(str(data.get("mode", "")), NetworkManager.mode)
 	GameSerializer.pending_load = data
-	get_tree().reload_current_scene()
+	NetworkManager.change_scene(GAME_BOARD_SCENE)
 
 
 func _on_turn_pressed() -> void:
 	if _board == null or _board.turn_manager == null:
 		return
 	var dialog := AcceptDialog.new()
-	dialog.title = "Set turn / phase (reloads match)"
+	dialog.title = "Set turn / phase / first player (reloads match)"
 	var vbox := VBoxContainer.new()
 	dialog.add_child(vbox)
+	var flow_patch: Callable = _add_flow_controls(vbox)
+	dialog.confirmed.connect(func() -> void:
+		_play_snapshot(BoardEditor.patch_snapshot(_serialize_current(), flow_patch.call())))
+	_free_when_hidden(dialog)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(340, 260))
+
+
+## Phase, sub-phase, turn player, turn and first player controls, prefilled
+## from the match. Returns a Callable giving their BoardEditor.patch_snapshot
+## patch. Choosing a phase resets the sub-phase to 0 within that phase's range.
+func _add_flow_controls(vbox: VBoxContainer) -> Callable:
 	var gs: GameState = _board.turn_manager.game_state
 
 	var phase_opt := OptionButton.new()
@@ -957,6 +1042,16 @@ func _on_turn_pressed() -> void:
 		phase_opt.add_item(key)
 	phase_opt.select(int(gs.current_phase))
 	vbox.add_child(_labeled("Phase", phase_opt))
+
+	var sub_spin := SpinBox.new()
+	sub_spin.min_value = 0
+	sub_spin.max_value = BoardEditor.max_sub_phase(phase_opt.selected)
+	sub_spin.value = gs.current_sub_phase
+	sub_spin.tooltip_text = "0 = the phase's effect timing; MAIN 1 = actions"
+	vbox.add_child(_labeled("Sub-phase", sub_spin))
+	phase_opt.item_selected.connect(func(phase: int) -> void:
+		sub_spin.max_value = BoardEditor.max_sub_phase(phase)
+		sub_spin.value = 0)
 
 	var player_opt := OptionButton.new()
 	player_opt.add_item("P1")
@@ -970,17 +1065,30 @@ func _on_turn_pressed() -> void:
 	turn_spin.value = gs.turn_number
 	vbox.add_child(_labeled("Turn", turn_spin))
 
-	dialog.confirmed.connect(func() -> void:
-		var data := BoardEditor.patch_snapshot(_serialize_current(), {
+	var first_opt := OptionButton.new()
+	first_opt.add_item("P1")
+	first_opt.add_item("P2")
+	first_opt.select(clampi(_board._first_player_id, 0, 1))
+	vbox.add_child(_labeled("First player", first_opt))
+
+	return func() -> Dictionary:
+		return {
 			"current_phase": phase_opt.selected,
+			"current_sub_phase": int(sub_spin.value),
 			"current_player_id": player_opt.selected,
 			"turn_number": int(turn_spin.value),
-		})
-		GameSerializer.pending_load = data
-		get_tree().reload_current_scene())
-	dialog.popup_hide.connect(dialog.queue_free)
-	add_child(dialog)
-	dialog.popup_centered(Vector2i(320, 200))
+			"first_player_id": first_opt.selected,
+		}
+
+
+## AcceptDialog is a Window, not a Popup: it has no popup_hide signal (the
+## connect fails at runtime and the dialog never opens). Hidden on OK,
+## Cancel or close, it frees itself; queue_free waits for the frame's end, so
+## a confirmed handler still reads its controls.
+func _free_when_hidden(dialog: AcceptDialog) -> void:
+	dialog.visibility_changed.connect(func() -> void:
+		if not dialog.visible:
+			dialog.queue_free())
 
 
 func _labeled(text: String, control: Control) -> Control:

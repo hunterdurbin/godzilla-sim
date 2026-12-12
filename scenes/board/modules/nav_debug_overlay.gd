@@ -200,6 +200,7 @@ func _editor_node(id: String) -> Control:
 		"ap_opp_sort_hand": "OpponentHandButtonStack/OpponentSortHandButton",
 		"sys_bug_report": "BugReportButton",
 		"sys_concede": "ConcedeButton",
+		"sys_restart": "RestartLessonButton",
 		"sys_main_menu": "MainMenuButton",
 		"sys_sound": "SoundToggleButton",
 		"sys_music": "MusicToggleButton",

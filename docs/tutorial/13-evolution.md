@@ -1,0 +1,108 @@
+# Lesson 13 — Keyword: Evolution
+
+Draft script (hunterdurbin/godzilla-sim-issue-tracker#155). Optional keyword
+lesson. Conventions: [README](README.md#conventions).
+
+## Goal
+
+【Evolution N】【trait】: at the beginning of your main phase, a battle card
+may fetch a battle card with that trait and rank N or lower from your deck and
+stack it on top of itself.
+
+**End condition:** Mothra(imago)(1992) sits on top of Mothra(larva)(1992) in
+your zone 1.
+
+## Starter decks
+
+- You (P1): **ESD02** Heisei Series Godzilla (Mothra(larva) → Mothra(imago)).
+- Opponent (P2): **ESD01** Godzilla Minus One.
+
+## Preset board
+
+Your fourth turn, at the **beginning of the main phase** (MAIN, sub-phase 0)
+so the Evolution trigger fires when the lesson starts.
+
+Turn **7** · turn player **P1** · phase **MAIN**, sub-phase 0 (Resolve Effects — the beginning of the main phase, 7.3.1) · first player P1 · flags: has_invaded_this_turn = false, has_played_monster_this_turn = false (both players)
+
+**P1 (you, bottom board `Player1Board`)** (ESD02)
+
+- Invading monster (bottom → top): ESD02-001 Godzilla(1984); position **Zone 4**; rage **0**
+- Monster deck: ESD02-002 Godzilla(1989), ESD02-003 Godzilla(1992), ESD02-004 Godzilla(1994)
+- Zones: Zone 1: ESD02-007 Mothra(larva)(1992) (battle 2, CP 1,000, inv 1); every other zone empty
+- Strategy zones: both empty
+- Hand (6): ESD02-009 Super-X (battle 4, CP 3,000, inv 1); ESD02-005 Godzilla(1993) (monster III, threat 20,000, inv 1); ESD02-014 The Legend of Infant Island (strategy 5, inv 2); ESD02-012 Mechagodzilla(1993) (battle 7, CP 5,000, inv 1); ESD01-016 Heat Ray (strategy 1, inv 1); ESD02-013 Destoroyah Perfect Form (battle 8, CP 13,000, inv 2)
+- Discard pile (0): empty
+- Deck (43, top → bottom): positions 1–43: the rest of the list in card-id order — ESD01-016 ×1, ESD02-003 ×3, ESD02-004 ×3, ESD02-005 ×3, ESD02-006 ×4, ESD02-007 ×3, ESD02-008 ×4, ESD02-009 ×3, ESD02-010 ×4, ESD02-011 ×4, ESD02-012 ×3, ESD02-013 ×1, ESD02-014 ×3, ESD02-015 ×4
+
+**P2 (opponent, top board `Player2Board`)** (ESD01)
+
+- Invading monster (bottom → top): ESD01-001 Godzilla(2023); position **Zone 6**; rage **0**
+- Monster deck: ESD01-002 Godzilla(2023), ESD01-003 Godzilla(2023), ESD01-004 Godzilla(2023)
+- Zones: all empty
+- Strategy zones: both empty
+- Hand (5): ESD01-005 Godzilla(2023) (monster II, threat 12,000, inv 1); ESD01-013 Ginza Annihilated (strategy 4, inv 1); ESD01-015 Operation Wadatsumi (strategy 7, inv 1); ESD01-010 City of Tokyo (battle 6, CP 0, inv 1); ESD01-006 Godzilla(2023) (monster III, threat 23,000, inv 1)
+- Discard pile (1): ESD01-007 Godzilla(2023)
+- Deck (44, top → bottom): positions 1–44: the rest of the list in card-id order — ESD01-002 ×2, ESD01-003 ×2, ESD01-004 ×2, ESD01-005 ×3, ESD01-006 ×3, ESD01-007 ×3, ESD01-008 ×4, ESD01-009 ×4, ESD01-010 ×3, ESD01-011 ×4, ESD01-012 ×4, ESD01-013 ×3, ESD01-014 ×2, ESD01-015 ×3, ESD01-016 ×2
+
+## Steps
+
+1. **explain** · card **ESD02-007 Mothra(larva)(1992)** @ `P1.Zone1`,
+   enlarged · callouts: *counter power* (1000), *【Evolution 5】《Mothra》* · top
+   "Mothra(larva) has **【Evolution 5】《Mothra》**. At the beginning of your
+   main phase you may search your deck for a 《Mothra》 battle card of rank 5
+   or lower and stack it on top. **Any** 《Mothra》 battle card of rank 5 or
+   lower works: a lower rank, or even the same card." (12.6.1, 12.6.2; Q121,
+   Q176, Q177, Q185, Q198)
+2. **action** · `P1.Zone1` (the Evolution prompt) · top
+   "Say **yes** to evolve, and choose Mothra(imago)(1992)."
+   - Allowed action: accept the 【Evolution】 prompt for ESD02-007.
+   - Fixed prompt answers: evolve = **yes**; deck search pick =
+     **ESD02-010** Mothra(imago)(1992).
+   (12.6.2; Q180)
+3. **explain** · `P1.Zone1` · top
+   "Mothra(imago) is now on top. Only the top card counts: 5000 counter
+   power, not 6000." (5.17.1, 3.2.3.1; Q54)
+4. **explain** · `Player1Hand` · top
+   "Mothra(imago)'s 【Enter】: played through Evolution, you draw 1 card."
+   (12.2.2; Q239)
+5. **explain** · spotlight none · centre
+   "Evolution works every main phase while the card is in a zone, it's
+   optional, and only from the deck, never from your hand. Lesson complete."
+   (Q180, Q182)
+
+## Scripted opponent moves
+
+None.
+
+## Rules cited
+
+- 3.2.3.1 only the top card of a stack counts. 5.17.1 evolve = play the new
+  card on top. 12.2.2 【Enter】. 12.6.1–12.6.2 【Evolution (rank)】【(trait)】:
+  at the beginning of your main phase, may search, reveal, play by stacking,
+  shuffle.
+- Q54: "Q: Does the Counter Power of battle cards in a stack (due to abilities such as "Evolution") add up? A: No, they do not. Only the top-most card is present in the zone, so only that card's abilities and Threat Level is considered."
+- Q121: "Q: With Evolution, am I able to evolve into a lower ranked card or the same card? A: Yes, you may. For example, with Evolution 4, you may choose a rank 3 or lower card or the same card as long as the Trait conditions are met."
+- Q176: "Q: What is the 【Evolution】 icon? A: This icon indicates that the card has the 【Evolution】 ability. 【Evolution】 allows the card to become a stronger battle card over time. For example, with 【Evolution 5 (Mothra)】, at the start of your Main Phase, if this card is in a zone, you may play a Rank 5 or lower “Mothra” battle card from your deck on top of it."
+- Q177: "Q: With Evolution, can you choose to evolve into a lower-ranked card or the same card? A: Yes, you may. For example, with 【Evolution 4】, you may play a Rank 3 or lower card. If trait conditions are met, you may also play a card with the same name."
+- Q180: "Q: Can you choose not to evolve at the start of the Main Phase? A: Yes, you may."
+- Q182: "Q: Can you place an Evolution target from your hand onto an existing base card in a zone as an Evolution? A: No, you may not."
+- Q185: "Q: When is “at the start of the Main Phase”? A: This timing is after the Start Phase ends and before taking actions in the Main Phase."
+- Q198: "Q: Can you only evolve into the cards specified in parentheses in the text? A: No. That explanation is intended to simplify starter deck play. As long as the conditions are met, you may evolve into other valid cards."
+- Q239: "Q: At the start of the Main Phase, if multiple battle cards with 【Evolution】 are resolved and one evolves into a card with an 【Enter】 ability, in what order are that 【Enter】 effect and the other Evolution (B) resolved? A: You may resolve them in any order you choose. For example, if the evolved card has an “draw 1 card” 【Enter】 ability, you may resolve that first, or resolve Evolution B first."
+
+## Open questions
+
+1. **Shuffle breaks the fixed deck order.** 12.6.2 shuffles the deck after
+   the search, and Mothra(imago)'s Enter then draws 1: a random card. hunterdurbin/godzilla-sim-issue-tracker#152 row 24
+   says lessons never shuffle or draw at random. Options: seed the global RNG
+   from the snapshot's `game_seed` when a lesson loads
+   (`PlayerState.shuffle_deck` uses the global RNG), or a lesson-only
+   no-shuffle mode. Runner/engine decision.
+2. **Spotlight for an engine prompt.** Step 2's "action" is answering a
+   prompt that the engine opens by itself (no button press). Does hunterdurbin/godzilla-sim-issue-tracker#152 row 18's
+   action step cover "answer this prompt", or is it an explain step with
+   fixed answers?
+3. **Larva also a valid pick.** Q177 allows evolving into the same card
+   (another ESD02-007 is rank 2 《Mothra》); the fixed answer blocks it.
+4. **Q198 note.** The card's bracket text names Mothra(imago) only; Q198
+   says other valid cards are allowed. Not needed in the text.
