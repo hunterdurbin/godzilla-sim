@@ -93,8 +93,13 @@ func _screen(canvas_pos: Vector2) -> Vector2:
 	return get_viewport().get_final_transform() * canvas_pos
 
 
+## A click as a pointer makes it: arrive, rest a moment, press. A press
+## sent on the frame the pointer jumps from far away was sometimes lost
+## (a tooltip or hover from the old spot still standing).
 func _click(at: Vector2) -> void:
+	await _mouse_move(at - Vector2(4, 0), at - Vector2(2, 0), false)
 	await _mouse_move(at - Vector2(2, 0), at, false)
+	await _tick(2)
 	await _mouse_button(at, true)
 	await _mouse_button(at, false)
 
