@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Plays every shipped lesson on the real board, headless, through
+# tests/ui/LessonPlaythroughTest.tscn (hunterdurbin/godzilla-sim-issue-tracker#199).
+#
+#   tests/ui/run_lesson_playthroughs.sh <godot> [--mode mouse|pad|mobile|all]...
+#
+# <godot> may also come from $GODOT. Default mode: mouse (what PR CI runs).
+# pad = LESSON_TEST_INPUT=pad, mobile = LESSON_TEST_MOBILE=1 (the nightly runs
+# both; `all` = mouse + pad + mobile).
+#
+# "Shipped" = a row of scripts/tutorial/lesson_course.gd whose file exists.
+# One lesson per Godot process (LESSON_PATH); a run passes only when its log
+# has "LESSON PLAYTHROUGH TEST: PASS" and no "SCRIPT ERROR". Headless Godot
+# can wedge at exit, so the log is polled and our own PID killed (never
+# pkill: other Godots may run). A run with no verdict in $LESSON_TIMEOUT
+# seconds (default 240) fails. Logs: $LESSON_LOG_DIR (default a temp dir).
+# Exit 0 = every run passed, 1 = a failure, 2 = usage.
+set -u
+cd "$(dirname "$0")/../.."
+
+GODOT="${GODOT:-}"
+modes=()
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--mode)
+			shift
+			[ $# -gt 0 ] || { echo "--mode needs a value" >&2; exit 2; }
+			case "$1" in
+				mouse|pad|mobile) modes+=("$1") ;;
+				all) modes+=(mouse pad mobile) ;;
+				*) echo "unknown mode: $1" >&2; exit 2 ;;
+			esac ;;
+		-h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+		*) GODOT="$1" ;;
+	esac
+	shift
+done
+[ -n "$GODOT" ] || { echo "usage: $0 <godot> [--mode mouse|pad|mobile|all]..." >&2; exit 2; }
+[ ${#modes[@]} -gt 0 ] || modes=(mouse)
+TIMEOUT="${LESSON_TIMEOUT:-240}"
+LOG_DIR="${LESSON_LOG_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/lesson_playthroughs.XXXXXX")}"
+mkdir -p "$LOG_DIR"
+
+lessons=()
+while IFS= read -r p; do
+	[ -f "${p#res://}" ] && lessons+=("$p")
+done < <(sed -n 's/.*"path": "\(res:\/\/[^"]*\)".*/\1/p' scripts/tutorial/lesson_course.gd)
+[ ${#lessons[@]} -gt 0 ] || { echo "no shipped lessons found in scripts/tutorial/lesson_course.gd" >&2; exit 1; }
+
+failed=0
+run_one() { # <mode> <lesson res path>
+	local mode="$1" lesson="$2" name log pid start verdict="" secs
+	name="$(basename "$lesson" .json)"
+	log="$LOG_DIR/${name}_${mode}.log"
+	local -a envs=("LESSON_PATH=$lesson")
+	[ "$mode" = pad ] && envs+=("LESSON_TEST_INPUT=pad")
+	[ "$mode" = mobile ] && envs+=("LESSON_TEST_MOBILE=1")
+	start=$(date +%s)
+	env "${envs[@]}" "$GODOT" --headless --path . res://tests/ui/LessonPlaythroughTest.tscn > "$log" 2>&1 &
+	pid=$!
+	while kill -0 "$pid" 2>/dev/null; do
+		if grep -q "LESSON PLAYTHROUGH TEST: PASS\|LESSON PLAYTHROUGH TEST FAIL" "$log"; then
+			sleep 2 # let a clean exit land, then stop a wedged one
+			break
+		fi
+		if [ $(( $(date +%s) - start )) -ge "$TIMEOUT" ]; then verdict="no verdict in ${TIMEOUT}s"; break; fi
+		sleep 0.5
+	done
+	kill "$pid" 2>/dev/null; sleep 0.2; kill -9 "$pid" 2>/dev/null
+	wait "$pid" 2>/dev/null
+	secs=$(( $(date +%s) - start ))
+	if [ -z "$verdict" ]; then
+		if grep -q "SCRIPT ERROR" "$log"; then verdict="SCRIPT ERROR"
+		elif ! grep -q "LESSON PLAYTHROUGH TEST: PASS" "$log"; then
+			verdict="$(grep -m1 "LESSON PLAYTHROUGH TEST FAIL" "$log" || echo "no PASS line")"
+		fi
+	fi
+	if [ -z "$verdict" ]; then
+		printf 'PASS  %-6s %-40s %3ss\n' "$mode" "$name" "$secs"
+	else
+		printf 'FAIL  %-6s %-40s %3ss  %s (log: %s)\n' "$mode" "$name" "$secs" "$verdict" "$log"
+		[ -n "${GITHUB_ACTIONS:-}" ] && echo "::error::lesson playthrough $name ($mode): $verdict"
+		failed=$((failed + 1))
+	fi
+}
+
+total_start=$(date +%s)
+for mode in "${modes[@]}"; do
+	for lesson in "${lessons[@]}"; do
+		run_one "$mode" "$lesson"
+	done
+done
+echo "Lesson playthroughs: ${#lessons[@]} lessons x ${#modes[@]} modes, $failed failed, $(( $(date +%s) - total_start ))s (logs: $LOG_DIR)"
+[ "$failed" -eq 0 ]
