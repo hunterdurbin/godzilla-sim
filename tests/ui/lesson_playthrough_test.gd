@@ -22,10 +22,11 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## leak check (no "Leaked instance" line).
 ##
 ## Supported game actions: PLAY_BATTLE, PLAY_STRATEGY, GAIN_RAGE,
-## PLAY_MONSTER, PASS (End Main) and answering an engine choice put to the
-## player (`_answer_choice`: the rank-up pick). A lesson that needs another
-## (Invade, another choice) adds it to `_play_action` / `_answer_choice`
-## (Invade, picked from the hand like Gain Rage, reuses `_play_hand_pick`).
+## PLAY_MONSTER, INVADE and PASS (End Main), an action step's fixed
+## zone-pick answers (`select_zone`, on the board the engine asks about;
+## `_answer_fixed`) and an answer step's engine choice (`_answer_choice`:
+## the rank-up pick). A lesson that needs another adds it to
+## `_play_action` / `_answer_fixed` / `_answer_choice`.
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
@@ -41,6 +42,8 @@ var _drag: bool = OS.get_environment("LESSON_TEST_INPUT") == "drag"
 ## Refusals `_play_action` provokes on purpose (they pulse) before the
 ## allowed gesture.
 var _provoked_pulses: int = 0
+## The target seat of each zone pick the current action step opened.
+var _zone_pick_seats: Array[int] = []
 
 
 func _ready() -> void:
@@ -122,7 +125,16 @@ func _action_step(n: int, step: LessonStep) -> void:
 		await _settle_pulse()
 	var pulses_before := layer.pulse_count
 	_provoked_pulses = 0
+	# The board a zone pick the action opens is asked about (the answer's
+	# value names a zone, not a board).
+	_zone_pick_seats.clear()
+	var on_zone_pick := func(_pid: int, target: int, _zones: Array[int], _prompt: String,
+			_skip: bool, _max_rank: int) -> void: _zone_pick_seats.append(target)
+	_scene.runner.input.zone_target_requested.connect(on_zone_pick)
 	await _play_action(n, step)
+	await _answer_fixed(n, step)
+	if _scene.runner.input.zone_target_requested.is_connected(on_zone_pick):
+		_scene.runner.input.zone_target_requested.disconnect(on_zone_pick)
 	await _until(func() -> bool: return _step() > n, "step %d to pass on its game action" % n)
 	_check(layer.pulse_count == pulses_before + _provoked_pulses, "step %d: the allowed gesture pulsed" % n)
 
@@ -215,6 +227,10 @@ func _play_action(n: int, step: LessonStep) -> void:
 			# The pad plays a hovered monster card as the monster with A.
 			await _play_hand_pick(n, step, CardEnums.ActionType.PLAY_MONSTER,
 					_press_physical.bind(JOY_BUTTON_A))
+		CardEnums.ActionType.INVADE:
+			# The pad plays the hovered card with RT (pad_play_card_invasion).
+			await _play_hand_pick(n, step, CardEnums.ActionType.INVADE,
+					_press_trigger.bind(JOY_AXIS_TRIGGER_RIGHT))
 		_:
 			_check(false, "step %d: %s is not driven yet (add it to _play_action)" % [
 				n, CardEnums.ActionType.keys()[step.main_action_type()]])
@@ -228,6 +244,10 @@ func _play_strategy(n: int, step: LessonStep) -> void:
 	var card := board.board_targets.control_of("card %s @ Player1Hand" % step.action["card"])
 	var params: Dictionary = step.action.get("params", {})
 	var slot_name := "P1.Strategy%d" % (int(params.get("strategy_index", 0)) + 1)
+	# With one free strategy zone the card goes there: no slot step (the
+	# step may still wait on a fixed answer, so its index says nothing).
+	var you: PlayerState = _scene.runner.turn_manager.game_state.players[Lesson.HUMAN_SEAT]
+	var picks_slot := you.get_empty_strategy_zone_indices().size() >= 2
 	if _drag:
 		await _drag_drop(await _drag_press(card), board.board_targets.control_of(slot_name))
 		return
@@ -236,8 +256,8 @@ func _play_strategy(n: int, step: LessonStep) -> void:
 		await _pad_to(card)
 		await _press_physical(JOY_BUTTON_A)
 		await _tick(5)
-		if _step() > n:
-			return # one free strategy zone: no slot step
+		if not picks_slot:
+			return
 		await _shot("%02d_action_slot_offer" % n)
 		await _pad_to(board.board_targets.control_of(slot_name))
 		await _press_physical(JOY_BUTTON_A)
@@ -245,7 +265,7 @@ func _play_strategy(n: int, step: LessonStep) -> void:
 	await _press_named(_button_of(CardEnums.ActionType.PLAY_STRATEGY))
 	await _click(_card_grip_point(card))
 	await _tick(5)
-	if _step() > n:
+	if not picks_slot:
 		return
 	await _shot("%02d_action_slot_offer" % n)
 	# A free strategy zone the step does not name is refused while staging.
@@ -282,12 +302,58 @@ func _free_strategy_slot_outside_dialog(excluded: String) -> String:
 	return ""
 
 
-## An action that only picks a hand card (Gain Rage, a monster play): the
-## action button, then the card; with the pad, the cursor on the card and
-## `pad_press` (the action's pad input, e.g. `_press_trigger.bind(LT)`);
-## dragged, the card dropped on the action's drop target
-## (LessonTargets.DROP_TARGETS, e.g. P1.RageDisplay; an action with none is
-## clicked).
+## The step's fixed answers, given the way a player would once the engine
+## asks: a zone pick is a click (or the pad cursor and A) on that zone of
+## the board it asks about. Before it, another zone is refused.
+func _answer_fixed(n: int, step: LessonStep) -> void:
+	var board := _scene.board
+	for answer: Dictionary in step.answers:
+		match str(answer.get("choice", "")):
+			"select_zone":
+				await _until(func() -> bool: return not _zone_pick_seats.is_empty() or _step() > n,
+						"step %d: the zone pick to open" % n)
+				if _step() > n:
+					_check(false, "step %d passed before its zone pick" % n)
+					return
+				await _tick(5)
+				await _shot("%02d_action_zone_pick" % n)
+				var seat: int = _zone_pick_seats.pop_front()
+				var zone_name := "P%d.Zone%d" % [seat + 1, int(answer["value"]) + 1]
+				if _pad:
+					# The cursor walks straight to the zone: a refused pick
+					# is the mouse run's check (a pad A on another zone is
+					# the same refused intent).
+					await _pad_to(board.board_targets.control_of(zone_name))
+					await _press_physical(JOY_BUTTON_A)
+					continue
+				await _provoke_refusal(n, _other_zone_of(seat, zone_name))
+				await _click(board.board_targets.rect_of(zone_name).get_center())
+			_:
+				_check(false, "step %d: %s answers are not driven yet (add them to _answer_fixed)" % [
+					n, answer.get("choice", "")])
+
+
+## A zone of `seat` other than `excluded` and its monster's that the
+## dialog does not cover (another pick the zone prompt may offer); "" if
+## none.
+func _other_zone_of(seat: int, excluded: String) -> String:
+	var p: PlayerState = _scene.runner.turn_manager.game_state.players[seat]
+	var dialog_rect := _scene.layer.dialog.get_global_rect()
+	for z in range(8):
+		var zone_name := "P%d.Zone%d" % [seat + 1, z + 1]
+		if zone_name == excluded or z + 1 == p.monster_zone:
+			continue
+		if not dialog_rect.has_point(_scene.board.board_targets.rect_of(zone_name).get_center()):
+			return zone_name
+	return ""
+
+
+## An action that only picks a hand card (Gain Rage, a monster play,
+## Invade): the action button, then the card; with the pad, the cursor on
+## the card and `pad_press` (the action's pad input, e.g.
+## `_press_trigger.bind(LT)`); dragged, the card dropped on the action's
+## drop target (LessonTargets.DROP_TARGETS, e.g. P1.RageDisplay; an action
+## with none is clicked).
 func _play_hand_pick(n: int, step: LessonStep, action_type: int, pad_press: Callable) -> void:
 	var card_name := "card %s @ Player1Hand" % step.action["card"]
 	var action_name: String = CardEnums.ActionType.keys()[action_type]
