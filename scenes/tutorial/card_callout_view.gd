@@ -119,7 +119,15 @@ func layout(rect: Rect2) -> Array[Rect2]:
 			label.position = Vector2(x, y)
 			next_free = y + label.size.y + LABEL_SPACING
 			_anchors[label] = anchor
-			covered.append(Rect2(label.position, label.size))
+		# A stack that runs off the bottom of the screen (the corner fields
+		# sit at the card's foot) slides up as a whole, keeping its spacing.
+		if not list.is_empty():
+			var overflow := list[-1].position.y + list[-1].size.y - (size.y - LABEL_SPACING)
+			if overflow > 0.0:
+				for label in list:
+					label.position.y -= overflow
+	for label in _labels:
+		covered.append(Rect2(label.position, label.size))
 	queue_redraw()
 	return covered
 
