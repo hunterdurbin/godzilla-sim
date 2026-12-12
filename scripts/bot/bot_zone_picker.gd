@@ -495,17 +495,25 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 			continue
 		if max_rank > 0 and zone_card.get("rank", 0) > max_rank:
 			continue
-		var cp: int = counted[z]
+		# Score only the zones the destroy reaches (the chosen zone is not
+		# one of them for YOURS): the chosen zone's opponent CP, less every
+		# own card lost; the other opponent zones' CP is the tiebreaker.
+		var cp: int = 0
 		var adj_cp: int = 0
 		for ref in DestructionEngine.zone_and_adjacent_refs(player.player_id, opponent.player_id, z, whose):
-			if ref == Vector2i(opponent.player_id, z):
-				continue
 			var own := ref.x == player.player_id
-			var adj_card := (player if own else opponent).get_zone_top_card(ref.y)
-			if adj_card.is_empty() or (max_rank > 0 and adj_card.get("rank", 0) > max_rank):
+			var card := (player if own else opponent).get_zone_top_card(ref.y)
+			if card.is_empty():
 				continue
 			if own:
+				# The engine's cap reads field rank (destroy_zone_and_adjacent).
+				if max_rank > 0 and q.get_effective_field_rank(card, ref.x) > max_rank:
+					continue
 				cp -= own_counted[ref.y]
+			elif max_rank > 0 and card.get("rank", 0) > max_rank:
+				continue
+			elif ref.y == z:
+				cp += counted[z]
 			else:
 				adj_cp += counted[ref.y]
 		if not found or cp > best_cp or (cp == best_cp and adj_cp > best_adj_cp):
