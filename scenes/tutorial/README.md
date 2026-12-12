@@ -8,7 +8,8 @@ the board's policy seam is `scenes/board/modules/board_input_router.gd`.
 
 | File | Role |
 |---|---|
-| `LessonScene.tscn` / `lesson_scene.gd` | **Entry point.** `LessonScene.open(lesson_path, number, count)` switches to it; it loads the lesson, builds every match through the runner's `match_builder` (a fresh LESSON GameBoard on the lesson's snapshot, its `input_router.policy` a LessonPolicy) and wires Restart / Exit. Signals `exit_requested`, `lessons_requested`, `continue_requested` (unconnected: back to the main menu) |
+| `LessonSelect.tscn` / `lesson_select.gd` | **The tutorial's screen** (hunterdurbin/godzilla-sim-issue-tracker#159), from the main menu's Tutorial button: every `LessonCourse` lesson in order, all open, each with its saved checkmark (`LessonProgress`); a lesson whose file has not landed shows "Coming soon", disabled. It hosts the lesson it starts as a LessonScene child (below) |
+| `LessonScene.tscn` / `lesson_scene.gd` | **One lesson's entry point** (LessonSelect hosts it; anything else may `open` it). `LessonScene.open(lesson_path, number, count)` switches to it; it loads the lesson, builds every match through the runner's `match_builder` (a fresh LESSON GameBoard on the lesson's snapshot, its `input_router.policy` a LessonPolicy) and wires Restart / Exit. Signals `exit_requested`, `lessons_requested`, `continue_requested` (unconnected: back to the main menu) |
 | `LessonLayer.tscn` / `lesson_layer.gd` | The CanvasLayer over the board: step dialog, dim + spotlight, card callouts, refusal pulse, Lesson complete, controller A / B / Y |
 | `lesson_targets.gd` | `LessonTargets`: the BoardTargets names a step lets the player press (spotlight + the action's button, card, zone, the prompt's controls), and the looking / chrome names that never pulse |
 | `lesson_dialog_placement.gd` | `LessonDialogPlacement`: the dialog's rect, the step's preference moved off the spotlights |
@@ -22,11 +23,24 @@ the board's policy seam is `scenes/board/modules/board_input_router.gd`.
 LessonScene.open("res://lessons/05_battle_card.json", 5, 16)  # "Lesson 5 of 16"
 ```
 
+A fourth argument `has_next = false` hides Lesson complete's Continue (the
+last lesson, hunterdurbin/godzilla-sim-issue-tracker#152 row 12).
+
 `open` stores the path and changes scene. A test or a host scene can
 instead instantiate `LessonScene.tscn` (with no pending path it waits) and
 call `start(path, number, count)`; `restart()` and `exit_lesson()` are
 public. Connect `continue_requested` / `lessons_requested` / `exit_requested`
 to route them; each is emitted after the lesson is torn down.
+
+**LessonSelect does the latter.** It instantiates LessonScene under itself
+(the list hidden), `start(path, n, LessonCourse size, has_next)`, and
+`LessonProgress.track(runner, id)` saves the checkmark on
+`LessonRunner.completed`. Continue → the next *available* lesson (a missing
+one is skipped; none → no Continue); Lessons and Exit → back to the list,
+focus on that lesson. Exit records nothing (row 23). The old LessonScene is
+removed before the next starts (its `_exit_tree` restores the network mode).
+Lesson select's B / Esc → main menu; while a lesson is hosted, the board and
+layer own the controller.
 
 ## How a lesson mounts
 
@@ -67,6 +81,14 @@ twin would press them again).
 
 - `tests/unit/tutorial/test_lesson_policy.gd`, `test_lesson_targets.gd`,
   `test_lesson_dialog_placement.gd`.
+- `tests/unit/tutorial/test_lesson_progress.gd` (completion saved and
+  reloaded, an exit partway saves nothing), `test_lesson_course.gd`.
+- `tests/ui/LessonSelectPadNavTest.tscn`: lesson select with the controller
+  only on a test registry (the fixture lesson twice around a missing one):
+  the mesh, Coming soon, play to completion → checkmark saved, Continue
+  skipping the missing lesson, the last lesson with no Continue, Exit
+  partway saving nothing. `godot --headless --path . res://tests/ui/LessonSelectPadNavTest.tscn`
+  (prints `LESSON_SELECT_PAD_NAV_TEST_PASS`; `--verbose` for the leak check).
 - `tests/ui/LessonLayerTest.tscn`: the fixture lesson end to end through
   LessonScene with real pointer and joypad events (pulses, Back / Next,
   completion, Restart, Exit). Leak check:

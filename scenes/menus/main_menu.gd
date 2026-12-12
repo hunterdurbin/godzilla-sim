@@ -13,6 +13,7 @@ const DISCORD_URL := "https://discord.gg/fwCaYzWbPw"
 @onready var lan_button: Button = $CenterContainer/VBoxContainer/LanButton
 @onready var online_button: Button = $CenterContainer/VBoxContainer/OnlineButton
 @onready var deck_builder_button: Button = $CenterContainer/VBoxContainer/DeckBuilderButton
+@onready var tutorial_button: Button = $CenterContainer/VBoxContainer/TutorialButton
 @onready var extras_button: Button = $ExtrasButton
 @onready var options_button: Button = $OptionsButton
 @onready var sound_button: Button = $SoundButton
@@ -38,6 +39,7 @@ func _ready() -> void:
 	lan_button.pressed.connect(_on_lan_pressed)
 	online_button.pressed.connect(_on_online_pressed)
 	deck_builder_button.pressed.connect(_on_deck_builder_pressed)
+	tutorial_button.pressed.connect(_on_tutorial_pressed)
 	extras_button.pressed.connect(_on_extras_pressed)
 	options_button.pressed.connect(_on_options_pressed)
 	sound_button.gui_input.connect(_on_sound_gui_input)
@@ -84,7 +86,7 @@ func _ready() -> void:
 ## left to P2), the center stack runs top-to-bottom, its left edge lands on
 ## Discord and its right edge on Extras (except Solo v Bot, whose right is the
 ## gear), and all three corner buttons (Discord, Patreon, Extras) route back
-## into Deck Builder. Outer edges self-loop so the dpad can't fall off the
+## into Tutorial, the stack's foot. Outer edges self-loop so the dpad can't fall off the
 ## mesh. update_button stays unwired: it is hidden by default and a neighbor
 ## pointing at a hidden control dead-ends navigation.
 func _wire_pad_mesh() -> void:
@@ -103,11 +105,12 @@ func _wire_pad_mesh() -> void:
 	_wire_neighbors(bot_config_button, solo_bot_button, bot_config_button, start_button, lan_button)
 	_wire_neighbors(lan_button, discord_button, extras_button, solo_bot_button, online_button)
 	_wire_neighbors(online_button, discord_button, extras_button, lan_button, deck_builder_button)
-	_wire_neighbors(deck_builder_button, discord_button, extras_button, online_button, discord_button)
+	_wire_neighbors(deck_builder_button, discord_button, extras_button, online_button, tutorial_button)
+	_wire_neighbors(tutorial_button, discord_button, extras_button, deck_builder_button, discord_button)
 
-	_wire_neighbors(discord_button, discord_button, deck_builder_button, deck_builder_button, patreon_button)
-	_wire_neighbors(patreon_button, patreon_button, deck_builder_button, discord_button, patreon_button)
-	_wire_neighbors(extras_button, deck_builder_button, extras_button, music_button, extras_button)
+	_wire_neighbors(discord_button, discord_button, tutorial_button, tutorial_button, patreon_button)
+	_wire_neighbors(patreon_button, patreon_button, tutorial_button, discord_button, patreon_button)
+	_wire_neighbors(extras_button, tutorial_button, extras_button, music_button, extras_button)
 
 
 func _wire_neighbors(from: Control, left: Control, right: Control, top: Control, bottom: Control) -> void:
@@ -650,6 +653,11 @@ func _on_online_pressed() -> void:
 func _on_deck_builder_pressed() -> void:
 	SfxManager.play("ui_click")
 	NetworkManager.change_scene("res://scenes/deck_builder/DeckBuilder.tscn")
+
+
+func _on_tutorial_pressed() -> void:
+	SfxManager.play("ui_click")
+	NetworkManager.change_scene(LessonSelect.SCENE_PATH)
 
 
 func _on_extras_pressed() -> void:
