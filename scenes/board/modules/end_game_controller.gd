@@ -106,8 +106,9 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 
 # --- Concede ---
 
-func on_concede_pressed() -> void:
-	var loser_id: int = _board.local_player_id
+## BoardInputRouter's CONCEDE executor: seat `loser_id` gives up. A client
+## sends the concession; the host applies it to the seat it came from.
+func concede(loser_id: int) -> void:
 	var winner_id := 1 - loser_id
 	if _board.is_multiplayer_game and not NetworkManager.is_host():
 		RpcLogger.log_send("concede", 0)

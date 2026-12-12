@@ -13,10 +13,11 @@ extends Node
 ##      that have a registered handler.
 ##   3. For local-player prompts the handler is called with the request args
 ##      plus a resolve callback as the LAST arg. The resolve callback turns the
-##      overlay's answer into an ANSWER BoardIntent (`prompt` = the key's
-##      MatchCommands `resolve_<kind>` name, `value` = the payload) and hands
-##      it to `answer_sink` — the board's BoardInputRouter, which asks its
-##      IntentPolicy and sends it through MatchCommands (ADR 0009,
+##      overlay's answer into an ANSWER BoardIntent (`seat` = the prompted
+##      seat, `prompt` = the key's MatchCommands `resolve_<kind>` name,
+##      `value` = the payload) and hands it to `answer_sink` — the board's
+##      BoardInputRouter, which asks its IntentPolicy and sends it through
+##      MatchCommands (ADR 0009,
 ##      hunterdurbin/godzilla-sim-issue-tracker#183). The overlay passes,
 ##      after its answer, a `close` Callable that hides it: the router runs it
 ##      (and hides the ability banner) only once the policy accepts the
@@ -288,7 +289,7 @@ func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array
 			RpcLogger.log_send("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
 			multiplayer_sync._rpc_deck_search_requested.rpc_id(peer, matching_json, all_json, prompt, allow_skip))
 		return
-	show_deck_search(matching, all_cards, prompt, allow_skip)
+	show_deck_search(matching, all_cards, prompt, allow_skip, player_id)
 
 
 func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) -> void:
@@ -300,7 +301,7 @@ func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) ->
 			RpcLogger.log_send("deck_arrange_requested", cards_json.length() + prompt.length())
 			multiplayer_sync._rpc_deck_arrange_requested.rpc_id(peer, cards_json, prompt))
 		return
-	show_deck_arrange(cards, prompt)
+	show_deck_arrange(cards, prompt, player_id)
 
 
 func _on_card_select_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, min_count: int, max_count: int) -> void:
@@ -313,7 +314,7 @@ func _on_card_select_requested(player_id: int, matching: Array, all_cards: Array
 			RpcLogger.log_send("card_select_requested", matching_json.length() + all_json.length() + prompt.length())
 			multiplayer_sync._rpc_card_select_requested.rpc_id(peer, matching_json, all_json, prompt, min_count, max_count))
 		return
-	show_card_select(matching, all_cards, prompt, min_count, max_count)
+	show_card_select(matching, all_cards, prompt, min_count, max_count, player_id)
 
 
 func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -> void:
@@ -335,8 +336,9 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 		return
 	# A reveal is public: show it on the local board (blocking — dismissing
 	# resolves the engine) and push a display-only copy to each remote player so
-	# both sides see the revealed cards.
-	show_cards_revealed(cards, title)
+	# both sides see the revealed cards. Networked, whoever was asked, the
+	# local board's dismissal is its own seat's; hotseat, the asked seat's.
+	show_cards_revealed(cards, title, -1 if is_multiplayer else player_id)
 	if is_multiplayer:
 		var revealed_json := JSON.stringify(StateCodec.cards_to_ids(cards))
 		var summary := _active_summary()
@@ -356,7 +358,7 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices
 			RpcLogger.log_send("monster_rankup_requested", monsters_json.length() + indices_json.length() + prompt.length())
 			multiplayer_sync._rpc_monster_rankup_requested.rpc_id(peer, monsters_json, indices_json, prompt))
 		return
-	show_monster_rankup(monsters, valid_indices, prompt)
+	show_monster_rankup(monsters, valid_indices, prompt, player_id)
 
 
 # --- Board-prompt forwarders (dedicated server only) ---
@@ -425,6 +427,9 @@ func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_
 
 
 # --- Local-display entry points (also called by the client RPC path) ---
+# `seat` is the seat the engine prompted — its answer's BoardIntent seat, so
+# in a local two-player game seat 1 answers as seat 1. The client RPC path
+# passes none: a prompt RPC'd to this peer is its local seat's (-1).
 
 func _show(key: String, args: Array) -> void:
 	var handler: Callable = _handlers.get(key, Callable())
@@ -434,38 +439,47 @@ func _show(key: String, args: Array) -> void:
 		push_warning("[EffectUIRouter] No handler registered for '%s'" % key)
 
 
-func show_deck_search(matching: Array, all_cards: Array, prompt: String, allow_skip: bool) -> void:
+func show_deck_search(matching: Array, all_cards: Array, prompt: String, allow_skip: bool, seat: int = -1) -> void:
 	_show_banner()
-	_show("deck_search", [matching, all_cards, _translate(prompt), allow_skip, _answer_deck_search])
+	_show("deck_search", [matching, all_cards, _translate(prompt), allow_skip,
+			_answer_deck_search.bind(_answer_seat(seat))])
 
 
-func show_deck_arrange(cards: Array, prompt: String) -> void:
+func show_deck_arrange(cards: Array, prompt: String, seat: int = -1) -> void:
 	_show_banner()
-	_show("deck_arrange", [cards, _translate(prompt), _answer_deck_arrange])
+	_show("deck_arrange", [cards, _translate(prompt), _answer_deck_arrange.bind(_answer_seat(seat))])
 
 
-func show_card_select(matching: Array, all_cards: Array, prompt: String, min_count: int, max_count: int) -> void:
+func show_card_select(matching: Array, all_cards: Array, prompt: String, min_count: int, max_count: int,
+		seat: int = -1) -> void:
 	_show_banner()
-	_show("card_select", [matching, all_cards, _translate(prompt), min_count, max_count, _answer_card_select])
+	_show("card_select", [matching, all_cards, _translate(prompt), min_count, max_count,
+			_answer_card_select.bind(_answer_seat(seat))])
 
 
-func show_cards_revealed(cards: Array, title: String) -> void:
+func show_cards_revealed(cards: Array, title: String, seat: int = -1) -> void:
 	var handler: Callable = _handlers.get("cards_revealed", Callable())
 	if handler.is_valid():
 		_show_banner()
-		handler.call(cards, _translate(title), _answer_cards_revealed)
+		handler.call(cards, _translate(title), _answer_cards_revealed.bind(_answer_seat(seat)))
 	else:
 		# No overlay: don't stall the engine.
 		_hide_banner()
 		session.commands.resolve_cards_revealed()
 
 
-func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String) -> void:
+func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String, seat: int = -1) -> void:
 	_show_banner()
 	var typed: Array[int] = []
 	for v in valid_indices:
 		typed.append(int(v))
-	_show("monster_rankup", [monsters, typed, _translate(prompt), _answer_monster_rankup])
+	_show("monster_rankup", [monsters, typed, _translate(prompt), _answer_monster_rankup.bind(_answer_seat(seat))])
+
+
+## The seat a shown prompt's answer is tagged with: `seat`, or the local
+## seat when none was given (the client RPC path).
+func _answer_seat(seat: int) -> int:
+	return seat if seat >= 0 else local_player_id
 
 
 # --- Gallery answers: the overlay's resolve callback becomes an ANSWER
@@ -473,9 +487,9 @@ func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String) 
 # IntentPolicy and sends it through the session's MatchCommands port ---
 
 ## True when the answer was accepted; `close` (the overlay's) and the banner
-## hide run only then.
-func _answer(prompt: StringName, value: Variant, close: Callable) -> bool:
-	var intent := BoardIntent.answer(local_player_id, prompt, _ANSWER_SOURCES[prompt])
+## hide run only then. `seat`: the prompted seat (bound when shown).
+func _answer(seat: int, prompt: StringName, value: Variant, close: Callable) -> bool:
+	var intent := BoardIntent.answer(seat, prompt, _ANSWER_SOURCES[prompt])
 	intent.value = value
 	var close_prompt := func() -> void:
 		_hide_banner()
@@ -488,23 +502,23 @@ func _answer(prompt: StringName, value: Variant, close: Callable) -> bool:
 	return answer_sink.call(intent, close_prompt)
 
 
-func _answer_deck_search(selected: Dictionary, close: Callable) -> bool:
-	return _answer(&"deck_search", selected, close)
+func _answer_deck_search(selected: Dictionary, close: Callable, seat: int) -> bool:
+	return _answer(seat, &"deck_search", selected, close)
 
 
-func _answer_deck_arrange(keep: Array, discard: Array, close: Callable) -> bool:
-	return _answer(&"deck_arrange", {"keep": keep, "discard": discard}, close)
+func _answer_deck_arrange(keep: Array, discard: Array, close: Callable, seat: int) -> bool:
+	return _answer(seat, &"deck_arrange", {"keep": keep, "discard": discard}, close)
 
 
-func _answer_card_select(selected: Array, close: Callable) -> bool:
-	return _answer(&"card_select", selected, close)
+func _answer_card_select(selected: Array, close: Callable, seat: int) -> bool:
+	return _answer(seat, &"card_select", selected, close)
 
 
 ## On a client the reveal is display-only (the host already resolved it):
 ## the ANSWER still runs, and RemoteMatchCommands sends nothing for it.
-func _answer_cards_revealed(close: Callable) -> bool:
-	return _answer(&"cards_revealed", null, close)
+func _answer_cards_revealed(close: Callable, seat: int) -> bool:
+	return _answer(seat, &"cards_revealed", null, close)
 
 
-func _answer_monster_rankup(index: int, close: Callable) -> bool:
-	return _answer(&"monster_rankup", index, close)
+func _answer_monster_rankup(index: int, close: Callable, seat: int) -> bool:
+	return _answer(seat, &"monster_rankup", index, close)

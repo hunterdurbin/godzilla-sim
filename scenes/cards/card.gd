@@ -305,18 +305,6 @@ func _apply_drag_motion() -> void:
 	global_position = new_position
 
 
-## End the drag without a drop: drag_ended is not emitted and the release
-## that follows does nothing. The owner moves the card home
-## (CardManager.cancel_drag).
-func cancel_drag() -> void:
-	if not is_dragging:
-		return
-	is_dragging = false
-	is_snap_previewing = false
-	_hover_active = false
-	z_index = 0
-
-
 func _on_mouse_entered() -> void:
 	if not is_dragging and not is_snap_previewing and not is_locked_in_zone:
 		if not _hover_active:

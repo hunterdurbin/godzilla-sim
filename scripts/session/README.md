@@ -119,7 +119,7 @@ with no reveal overlay registered.
 
 **The policy seam** (hunterdurbin/godzilla-sim-issue-tracker#184,
 hunterdurbin/godzilla-sim-issue-tracker#152 rows 5, 21):
-`GameBoard.input_router.policy` is the `IntentPolicy` asked about every intent but a read-only one (looking is never refused); a lesson
+`GameBoard.input_router.policy` is the `IntentPolicy` asked about every intent but a read-only one (looking is never refused) and `CONCEDE` (a player can always leave); a lesson
 installs a subclass. A refused intent emits `input_router.intent_refused`
 and runs nothing — the prompt, gallery overlay (its resolve callback closes
 it only once accepted) or placement step stays open. The board narrows what
