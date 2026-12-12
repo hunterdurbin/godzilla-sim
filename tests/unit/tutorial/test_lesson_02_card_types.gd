@@ -13,7 +13,6 @@ extends GdUnitTestSuite
 const LessonPlay := preload("res://tests/fixtures/lesson_play.gd")
 const LESSON := "res://assets/tutorial/lessons/02_card_types.json"
 const HUMAN := Lesson.HUMAN_SEAT
-const STRINGS_EN := "res://translations/strings.en.translation"
 
 var _play: LessonPlay
 
@@ -30,7 +29,7 @@ func test_the_lesson_file_reads_as_the_script() -> void:
 	kinds.fill("explain")
 	var lesson := LessonPlay.check_file(LESSON, kinds)
 	assert_int(lesson.steps.size()).is_equal(8)
-	var english: Translation = load(STRINGS_EN)
+	var english: Translation = load(LessonPlay.STRINGS_EN)
 	var shown: Array[String] = []
 	for step in lesson.steps:
 		assert_object(step.wait).is_null()

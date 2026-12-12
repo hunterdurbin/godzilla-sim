@@ -5,9 +5,9 @@ extends RefCounted
 ## § Building a lesson file). The suite states what is specific to its
 ## lesson; this module owns what every lesson test checks the same way:
 ##   - the file reads clean (check_file)
-##   - every step allows exactly its game action and answers, probed
-##     exhaustively (allowed_main_actions, allowed_answers, explain_through,
-##     expect_action_step)
+##   - a step allows exactly its game action and answers, probed
+##     exhaustively (allowed_main_actions, allowed_answers; checked whole by
+##     explain_through / expect_explain and expect_action_step)
 ##   - the goal completes, with no divergence from the script (expect_goal)
 ##   - Back returns through explain steps, never past the action step just
 ##     passed (row 19; check_back_stops_at)
