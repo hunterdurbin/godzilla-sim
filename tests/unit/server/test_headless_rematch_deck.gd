@@ -40,12 +40,23 @@ func test_mid_match_request_changes_nothing() -> void:
 
 
 func test_request_after_game_over_stores_deck_and_marks_want() -> void:
+	var payload := _legal_deck_payload()
+	# The fixture must stay a legal deck, or this test fails for the wrong reason.
+	assert_array(GameModeValidator.validate(_room.game_mode, payload["monster"], payload["main"])).is_empty()
 	_tm.is_game_over = true
 
-	_board._rematch_with_deck(1, _legal_deck_payload())
+	_board._rematch_with_deck(1, payload)
 
 	assert_array(_room.seat_deck_updates).is_equal([1])
 	assert_array(_board._rematch_wants).is_equal([false, true])
+
+
+func test_request_from_a_seatless_id_changes_nothing() -> void:
+	_tm.is_game_over = true
+
+	_board._rematch_with_deck(2, _legal_deck_payload())
+
+	assert_array(_room.seat_deck_updates).is_empty()
 
 
 func test_request_without_a_turn_manager_changes_nothing() -> void:

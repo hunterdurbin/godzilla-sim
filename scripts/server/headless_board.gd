@@ -321,7 +321,7 @@ func _reset_rematch_wants() -> void:
 ## A seated player may ask for a rematch (and change deck for it) only once
 ## the match is over.
 func _rematch_open(pid: int) -> bool:
-	return pid >= 0 and _session.turn_manager != null and _session.turn_manager.is_game_over
+	return pid >= 0 and pid <= 1 and _session.turn_manager != null and _session.turn_manager.is_game_over
 
 
 func _mark_rematch_want(pid: int) -> void:
