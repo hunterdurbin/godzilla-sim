@@ -128,9 +128,10 @@ Related pieces elsewhere:
   menus — is the one press still synthesized, inside the router),
   `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked`, and
   `play_hand_card` for the hovered play (A / LT / RT on a hand card in free
-  browse: `BEGIN_ACTION` with `source=pad`, then the card's pick; a card the
-  action cannot take backs out with a `CANCEL`; a pick the IntentPolicy
-  refuses is refused before the action begins,
+  browse: `BEGIN_ACTION` with `source=pad`, then the card's pick; a pick the
+  IntentPolicy refuses is refused, and a card the action's card pick would
+  not offer (`SelectionController.offers_hand_play`: rules + policy) opens
+  nothing, both before the action begins,
   hunterdurbin/godzilla-sim-issue-tracker#184). The nav fakes no pointer
   press — `pressed.emit()`, `simulate_click()` or `select_card_at()` in it
   fails `scripts/tools/check_board_intents.py`. Free-browse A on a slot,

@@ -552,27 +552,25 @@ func _trace_pad(golden: Array[String]) -> bool:
 		_fail("LT gain rage did not return to an action")
 		return false
 
-	# --- LT on a battle card: Gain Rage opens (a monster card is in the
-	# hand) but the hovered card is not selectable for it, so it backs out ---
+	# --- LT on a battle card: Gain Rage is valid (a monster card is in the
+	# hand) but its card pick would not offer the hovered card, so no step
+	# opens (no BEGIN_ACTION, no CANCEL) ---
 	await _stage("ESD01-004")
 	var unrage_id: String = await _stage("ESD01-008")
 	_nav._enter_element("hand_%d" % _hand_visual(unrage_id))
 	await _tick(1)
 	await _tap(&"pad_play_card_rage")
-	golden.append("BEGIN_ACTION seat=0 action=GAIN_RAGE source=pad")
-	golden.append("CANCEL seat=0 source=pad")
-	if _sel.waiting_for_card_select or _board.btn_gain_rage.disabled:
-		_fail("LT on an unselectable card did not back out of the card selection")
+	if _sel.has_staged_step() or _board.btn_gain_rage.disabled:
+		_fail("LT on a card Gain Rage would not offer opened its card selection")
 		return false
 
-	# --- RT on a hovered card while invading is used up: the action begins
-	# and its handler opens nothing (no pick, no CANCEL) ---
+	# --- RT on a hovered card while invading is used up: nothing to pick,
+	# so the action does not begin ---
 	var p0: PlayerState = _tm.game_state.players[0]
 	var invaded_before := p0.has_invaded_this_turn
 	p0.has_invaded_this_turn = true
 	await _tap(&"pad_play_card_invasion")
 	p0.has_invaded_this_turn = invaded_before
-	golden.append("BEGIN_ACTION seat=0 action=INVADE source=pad")
 	if _sel.waiting_for_card_select:
 		_fail("RT with invading used up opened a card selection")
 		return false
@@ -832,21 +830,22 @@ func _trace_overlays(golden: Array[String]) -> bool:
 
 ## Hand-card drags with real mouse events (hunterdurbin/godzilla-sim-issue-tracker#181):
 ## the pickup is a PICK_HAND_CARD (source=drag), the drop on a target the
-## PLAY it means — a refused pickup cancels the drag. Returns false after
-## reporting a failure.
+## PLAY it means — a refused pickup plays nothing, its drag only reorders
+## the fan. Returns false after reporting a failure.
 func _trace_drags(golden: Array[String]) -> bool:
 	var own_board: Control = _board.player1_board
 	var me: PlayerState = _tm.game_state.players[0]
 
-	# --- A refused pickup: the card stays in the fan, its drop plays nothing ---
+	# --- A refused pickup: no play drag (the fan reorder goes on), its drop
+	# plays nothing ---
 	var battle_id: String = await _stage("ESD01-008")
 	_policy.refuse_kind = BoardIntent.Kind.PICK_HAND_CARD
 	var from: Vector2 = await _drag_press(battle_id)
 	_policy.refuse_kind = -1
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-008 source=drag")
 	var refused_card: Control = _hand_card(battle_id)
-	if refused_card == null or refused_card.is_dragging or _board.player1_hand.dragged_card != null:
-		_fail("a refused drag pickup left the card dragging")
+	if refused_card == null or _sel._drag_card != null:
+		_fail("a refused drag pickup started a play drag")
 		return false
 	var any_zone: Slot = own_board.zone_slots[0]
 	await _drag_drop(from, any_zone)

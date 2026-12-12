@@ -1425,16 +1425,10 @@ func _hand_index() -> int:
 	return _id_index(_element) if _element.begins_with("hand_") else 0
 
 
-func _my_pid() -> int:
-	if not _board.is_hotseat_game:
-		return _board.local_player_id
-	return _board._get_current_pid() # hotseat: the shared pad follows the active seat
-
-
 func _hand_pid() -> int:
 	if _mode != "none" and _ctx_hand_pid >= 0:
 		return _ctx_hand_pid
-	return _my_pid()
+	return _board.acting_seat() # hotseat: the shared pad follows the active seat
 
 
 func _hand_mgr() -> CardManager:
