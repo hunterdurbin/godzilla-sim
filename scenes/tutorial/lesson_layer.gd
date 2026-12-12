@@ -24,7 +24,8 @@ extends CanvasLayer
 ##   step on a pointer press or pad A outside the step's targets
 ##   (LessonTargets; narrowed controls make no intent). One pulse per
 ##   gesture (PULSE_DEDUPE_MSEC); looking (zoom, viewers, log, tracker,
-##   hand sort, chrome) never pulses.
+##   hand sort, chrome) never pulses: a press on a hand card waits for its
+##   release, since a drag that ends in the hand only reorders it.
 ## - **Lesson complete** (the goal reached): replaces the dialog and the
 ##   end-game panel (EndGameController skips it in a lesson) with the goal
 ##   step's recap, Continue and Lessons.
@@ -52,6 +53,8 @@ const MARGIN := 10.0
 ## Grown around a lit rect, for the hole, the glow and the press test.
 const HOLE_GROW := 6.0
 const MAX_HOLES := 16
+## A release this close to its press on a hand card is a click.
+const CLICK_SLOP := 12.0
 const GOLD := Color(0.95, 0.75, 0.25)
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
@@ -88,6 +91,12 @@ var _complete: bool = false
 ## Whether this layer holds a focus context (explain steps, the complete
 ## screen).
 var _context: bool = false
+## Where an off-target press on a hand card began (-INF: none).
+var _hand_press_at := Vector2(-INF, -INF)
+## The player's hand as it was drawn at the last press.
+var _hand_rect := Rect2()
+## The router refused a drag pickup since the last press.
+var _drag_refused: bool = false
 ## The dialog collapsed itself while a board overlay is open.
 var _overlay_collapsed: bool = false
 
@@ -252,7 +261,12 @@ func pulse() -> void:
 	pulsed.emit()
 
 
-func _on_intent_refused(_intent: BoardIntent) -> void:
+func _on_intent_refused(intent: BoardIntent) -> void:
+	if intent.is_drag_pickup():
+		# A refused pickup still drags to reorder the hand (hand sort is
+		# looking): the release decides (`_on_pointer_release`).
+		_drag_refused = true
+		return
 	pulse()
 
 
@@ -264,12 +278,24 @@ func _input(event: InputEvent) -> void:
 	var step := runner.current_step()
 	if step == null:
 		return
-	var press := _pointer_press(event)
+	var press := _pointer_point(event, true)
 	if press.x > -INF:
+		_hand_press_at = Vector2(-INF, -INF)
+		_drag_refused = false
+		# Taken at the press: a dragged card follows the pointer, so the
+		# hand's rect at the release would contain the drop.
+		_hand_rect = _own_hand_rect()
 		if dialog.visible and dialog.get_global_rect().has_point(press):
 			return # the dialog's own buttons
 		if step.is_action() and _press_pulses(press):
-			pulse()
+			if _hand_rect.has_point(press):
+				_hand_press_at = press # a click or a reorder drag: the release decides
+			else:
+				pulse()
+		return
+	var release := _pointer_point(event, false)
+	if release.x > -INF:
+		_on_pointer_release(release)
 		return
 	if event.is_echo() or not event.is_pressed():
 		return
@@ -304,12 +330,32 @@ func _explain_key(event: InputEvent) -> void:
 
 
 ## The point of a left press or a touch, else Vector2(-INF, -INF).
-static func _pointer_press(event: InputEvent) -> Vector2:
+## A press off the step's targets on one of the player's hand cards (or a
+## refused drag pickup) pulses only once released: a click, or a drop
+## outside the hand. A drag that ends in the hand reorders it (hand sort is
+## looking, never a pulse).
+func _on_pointer_release(at: Vector2) -> void:
+	var pending := _hand_press_at.x > -INF or _drag_refused
+	var clicked := _hand_press_at.x > -INF and at.distance_to(_hand_press_at) <= CLICK_SLOP
+	_hand_press_at = Vector2(-INF, -INF)
+	_drag_refused = false
+	if pending and (clicked or not _hand_rect.has_point(at)):
+		pulse()
+
+
+func _own_hand_rect() -> Rect2:
+	var hand := board.board_targets.rect_of("Player%dHand" % (Lesson.HUMAN_SEAT + 1))
+	return hand.grow(HOLE_GROW) if hand.has_area() else Rect2()
+
+
+## The point of a left press (`pressed`) or release, or a touch's, else
+## Vector2(-INF, -INF).
+static func _pointer_point(event: InputEvent, pressed: bool) -> Vector2:
 	var mouse := event as InputEventMouseButton
-	if mouse != null and mouse.pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
+	if mouse != null and mouse.pressed == pressed and mouse.button_index == MOUSE_BUTTON_LEFT:
 		return mouse.position
 	var touch := event as InputEventScreenTouch
-	if touch != null and touch.pressed:
+	if touch != null and touch.pressed == pressed:
 		return touch.position
 	return Vector2(-INF, -INF)
 

@@ -130,6 +130,22 @@ func _action_step_pulses() -> void:
 	_check(layer.pulse_count == pulses + 1, "a refused drag pulsed %d times" % (layer.pulse_count - pulses))
 	_check(_step() == 3, "the refused drag played a card")
 	await _settle_pulse()
+	# A drag that ends in the hand reorders it (hand sort is looking): no pulse.
+	pulses = layer.pulse_count
+	other = _other_hand_card("ESD02-009")
+	from = await _drag_press(other)
+	var last := _scene.board.player1_hand.managed_cards[-1] as Control
+	await _drag_drop(from, last)
+	_check(layer.pulse_count == pulses, "a reorder drag pulsed")
+	await _settle_pulse()
+	# A click on a hand card the step does not name pulses (on release).
+	# The fan's last card is drawn on top: its right part is its own.
+	var cards: Array = _scene.board.player1_hand.managed_cards
+	other = cards[-1] if CardUtils.base_id(cards[-1].card_data) != "ESD02-009" else cards[-2]
+	var click_at: Vector2 = other.get_global_transform() * Vector2(other.size.x * (0.8 if other == cards[-1] else 0.12), other.size.y * 0.3)
+	await _click(click_at)
+	_check(layer.pulse_count == pulses + 1, "a click on another hand card did not pulse")
+	await _settle_pulse()
 
 	# The allowed gesture pulses nothing: Play Battle, Super-X, zone 2.
 	pulses = layer.pulse_count

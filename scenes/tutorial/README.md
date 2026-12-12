@@ -49,7 +49,10 @@ an action step, a pointer press or pad A outside `LessonTargets.step_targets`
 (narrowed controls make no intent). Never on the dialog itself, while a
 board overlay or modal has the input, or on looking: the log, the tracker,
 the piles, a zone or strategy slot holding cards (its stack viewer), the
-chrome buttons, a right-click. One pulse per gesture
+chrome buttons, a right-click. A press on one of the player's hand cards
+(and a refused drag pickup, which still drags to reorder) is decided at the
+release: a click or a drop outside the hand pulses; a drag that ends in the
+hand reorders it (hand sort: looking) and does not. One pulse per gesture
 (`LessonLayer.PULSE_DEDUPE_MSEC`).
 
 ## Controller
