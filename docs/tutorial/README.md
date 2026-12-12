@@ -129,9 +129,11 @@ files are the worked example.
    `LESSON_PATH` / `LESSON_NUMBER`, headful with `VERIFY_SHOT_DIR`, once
    with the mouse and once with `LESSON_TEST_INPUT=pad` (and
    `LESSON_TEST_MOBILE=1`); `--headless --verbose` is the leak check. It
-   drives PLAY_BATTLE, PLAY_MONSTER, PASS and the rank-up pick; add the
-   lesson's other game actions to its `_play_action` (an answer to an
-   engine choice to its `_answer_choice`).
+   drives PLAY_BATTLE, GAIN_RAGE, PLAY_MONSTER, PASS and the rank-up pick;
+   add the lesson's other game actions to its `_play_action` (Invade, which
+   like Gain Rage only picks a hand card and has a pad trigger, reuses its
+   `_play_hand_pick`) and other engine-choice answers to its
+   `_answer_choice`.
 7. **Register** the lesson with the lesson menu
    (hunterdurbin/godzilla-sim-issue-tracker#159).
 

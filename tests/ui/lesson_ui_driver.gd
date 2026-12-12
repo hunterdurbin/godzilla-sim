@@ -93,8 +93,13 @@ func _screen(canvas_pos: Vector2) -> Vector2:
 	return get_viewport().get_final_transform() * canvas_pos
 
 
+## A click as a pointer makes it: arrive, rest a moment, press. A press
+## sent on the frame the pointer jumps from far away was sometimes lost
+## (a tooltip or hover from the old spot still standing).
 func _click(at: Vector2) -> void:
+	await _mouse_move(at - Vector2(4, 0), at - Vector2(2, 0), false)
 	await _mouse_move(at - Vector2(2, 0), at, false)
+	await _tick(2)
 	await _mouse_button(at, true)
 	await _mouse_button(at, false)
 
@@ -158,6 +163,17 @@ func _press_physical(button_index: JoyButton) -> void:
 	release.pressed = false
 	Input.parse_input_event(release)
 	await _tick(3)
+
+
+## Pull and release an analog trigger (`JOY_AXIS_TRIGGER_LEFT` / `_RIGHT`):
+## GamepadInput turns the deadzone crossings into its logical action.
+func _press_trigger(axis: JoyAxis) -> void:
+	for value: float in [1.0, 0.0]:
+		var motion := InputEventJoypadMotion.new()
+		motion.axis = axis
+		motion.axis_value = value
+		Input.parse_input_event(motion)
+		await _tick(3)
 
 
 func _shot(shot_name: String) -> void:

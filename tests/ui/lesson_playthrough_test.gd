@@ -20,10 +20,11 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## "LESSON PLAYTHROUGH TEST: PASS". Headless with --verbose it is also a
 ## leak check (no "Leaked instance" line).
 ##
-## Supported game actions: PLAY_BATTLE, PLAY_MONSTER, PASS (End Main) and
-## answering an engine choice put to the player (`_answer_choice`: the
-## rank-up pick). A lesson that needs another (a strategy play, Gain Rage,
-## Invade, another choice) adds it to `_play_action` / `_answer_choice`.
+## Supported game actions: PLAY_BATTLE, GAIN_RAGE, PLAY_MONSTER, PASS (End
+## Main) and answering an engine choice put to the player (`_answer_choice`:
+## the rank-up pick). A lesson that needs another (a strategy play, Invade,
+## another choice) adds it to `_play_action` / `_answer_choice` (Invade,
+## picked from the hand like Gain Rage, reuses `_play_hand_pick`).
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
@@ -74,6 +75,9 @@ func _explain_step(n: int, step: LessonStep) -> void:
 	if _scene.runner.can_back():
 		await _back()
 		_check(_step() == n - 1, "Back on step %d -> %d" % [n, _step()])
+		# The dialog re-lays out for the other step's text (its buttons
+		# move): click Next where it is drawn now.
+		await _tick(3)
 		await _next()
 		_check(_step() == n, "Next after Back -> step %d: %d" % [n, _step()])
 	await _next()
@@ -146,7 +150,8 @@ func _leave() -> void:
 func _check_shown(n: int, step: LessonStep, names: Array[String]) -> void:
 	_check(tr(step.text) != step.text, "step %d: %s has no string" % [n, step.text])
 	for target_name in names:
-		# controls_of: a name may be a group (`P1.Zone1…P1.Zone8`).
+		# controls_of: a name may be a group (`P1.Zone1…P1.Zone8`) or a hand
+		# (all its cards).
 		_check(not _scene.board.board_targets.controls_of(target_name).is_empty(),
 				"step %d: spotlight %s resolves to nothing" % [n, target_name])
 	if not step.card.is_empty():
@@ -198,20 +203,36 @@ func _play_action(n: int, step: LessonStep) -> void:
 					_provoked_pulses += 1
 					await _settle_pulse()
 				await _click(board.board_targets.rect_of(zone_name).get_center())
+		CardEnums.ActionType.GAIN_RAGE:
+			# The pad plays the hovered card with LT (pad_play_card_rage).
+			await _play_hand_pick(n, step, CardEnums.ActionType.GAIN_RAGE, JOY_AXIS_TRIGGER_LEFT)
 		CardEnums.ActionType.PLAY_MONSTER:
-			var card := board.board_targets.control_of("card %s @ Player1Hand" % step.action["card"])
-			if _pad:
-				# A on a hand monster card plays it as the monster.
-				await _pad_to(card)
-				await _press_physical(JOY_BUTTON_A)
-			else:
-				await _press_named(_button_of(CardEnums.ActionType.PLAY_MONSTER))
-				await _tick(5)
-				await _shot("%02d_action_card_offer" % n)
-				await _click(_card_grip_point(card))
+			# The pad plays a hovered monster card as the monster with A.
+			await _play_hand_pick(n, step, CardEnums.ActionType.PLAY_MONSTER, JOY_AXIS_INVALID, JOY_BUTTON_A)
 		_:
 			_check(false, "step %d: %s is not driven yet (add it to _play_action)" % [
 				n, CardEnums.ActionType.keys()[step.main_action_type()]])
+
+
+## An action that only picks a hand card (Gain Rage, a monster play): the
+## action button, then the card; with the pad, the cursor on the card and
+## `pad_trigger` (or `pad_button`, when one is given).
+func _play_hand_pick(n: int, step: LessonStep, action_type: int, pad_trigger: JoyAxis,
+		pad_button: JoyButton = JOY_BUTTON_INVALID) -> void:
+	var card_name := "card %s @ Player1Hand" % step.action["card"]
+	if _pad:
+		await _pad_to(_scene.board.board_targets.control_of(card_name))
+		await _shot("%02d_action_card_hovered" % n)
+		if pad_button != JOY_BUTTON_INVALID:
+			await _press_physical(pad_button)
+		else:
+			await _press_trigger(pad_trigger)
+	else:
+		await _press_named(_button_of(action_type))
+		await _tick(5)
+		await _shot("%02d_action_card_offer" % n)
+		# The hand lays itself out again for the pick: find the card after.
+		await _click(_card_grip_point(_scene.board.board_targets.control_of(card_name)))
 
 
 ## Answer the engine choice the step names (`step.action`, a
