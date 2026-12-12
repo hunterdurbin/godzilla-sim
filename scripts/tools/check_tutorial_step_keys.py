@@ -13,7 +13,7 @@ Fails when:
   1. a lesson file under assets/tutorial/lessons/ or a shipped script uses a
      STR_TUTORIAL_* key that has no row in strings.csv;
   2. a shipped script's `## Steps` section quotes step text (a line that
-     starts with a double quote);
+     starts with a double quote, behind any list marker);
   3. a step of a shipped script names no STR_TUTORIAL_* key.
 
 Usage: python3 scripts/tools/check_tutorial_step_keys.py
@@ -29,6 +29,7 @@ from gd_ratchet import ROOT
 KEY_RE = re.compile(r"STR_TUTORIAL_[A-Z0-9_]+")
 STEP_RE = re.compile(r"^\s*\d+\. \*\*")
 QUOTE_STARTS = ('"', "“")
+LIST_MARK_RE = re.compile(r"^(?:[-*>]\s+)+")
 LESSONS = "assets/tutorial/lessons"
 SCRIPTS = "docs/tutorial"
 STRINGS = "translations/strings.csv"
@@ -58,7 +59,7 @@ def script_problems(path, lines, keys):
             steps.append(step)
         if step and KEY_RE.search(line):
             step[1] = True
-        if line.strip().startswith(QUOTE_STARTS):
+        if LIST_MARK_RE.sub("", line.strip()).startswith(QUOTE_STARTS):
             out.append("%s:%d  quotes step text; name its STR_TUTORIAL_* key "
                        "instead (the text lives in %s)" % (path, i, STRINGS))
     for line_no, has_key in steps:
@@ -76,6 +77,8 @@ def self_test():
         (ok + ['   "Welcome!"'], 1),
         (ok[:3] + ["   STR_TUTORIAL_L01_STEP_99"], 1),
         (ok[:3], 1),
+        (ok + ['   - "Welcome!"'], 1),  # quote behind a list marker
+        (ok + ["   > “Welcome!”"], 1),
         (["## Other", '"quoted outside Steps"'], 0),
     ]
     bad = [str(c) for c, n in cases if len(script_problems("x.md", c, keys)) != n]
