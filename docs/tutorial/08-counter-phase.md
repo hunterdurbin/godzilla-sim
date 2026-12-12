@@ -77,14 +77,17 @@ Turn **21** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
 8. **action** · `ActionPanel/Row2/EndMain` · top
    "Press **End Main**."
    - Allowed action: `PASS`.
-9. **explain** · `P2.Zone4` · bottom · *waits for:* your counter check
+9. **explain** · `P2.Zone4` · bottom · *narrates:* your counter check (the
+   lesson file holds the engine there through this step: the wait sits on
+   step 10, Open question 4)
    "Counter! First their monster is pushed back from zone 7 to zone 4…"
    (7.4.3, 5.15.1.1, 4.4.5.1; Q88, Q89)
-10. **explain** · `P2.MonsterInfo` · bottom · *waits for:* game over
+10. **explain** · `P2.MonsterInfo` · bottom · *waits for:* your counter
+    check (reaching it lets the counter run, and the game ends)
     "…then they must take a rank V monster from their monster deck. There is
     none. **Victory through countering!**" (5.15.1.2, 5.15.1.2.1,
     5.15.1.2.2; Q288)
-11. **explain** · spotlight none · centre
+11. **explain** · spotlight none · centre · *waits for:* game over
     "Count every bonus, count their rage, and the counter phase wins games.
     Lesson complete."
 
@@ -112,13 +115,40 @@ None.
 
 ## Open questions
 
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#168); the maintainer may still
+override them.
+
 1. **CP preview per zone.** Step 7's "in any other zone only 10000" would be
    far clearer if the board previewed the counter power a card would add in
    each candidate zone while choosing (the snap preview exists; does it show
    CP?). Input for the board-rework scope.
+   **Carried to a follow-up** (board rework,
+   hunterdurbin/godzilla-sim-issue-tracker#157). The zone offer lights the
+   legal zones only; `CPDisplay` shows the new total (44,000) once the card
+   is in zone 2, which is what step 7 reads.
 2. **Overlap with Lesson 05.** Lesson 05 already teaches a basic counter.
    This lesson adds bonuses, rage and the counter win. Keep both, or fold
    Lesson 05 into this one? Maintainer's call.
+   **Both stay** (maintainer decision 5, [README](README.md#maintainer-decisions-settled-2026-12-10)).
 3. **End screen vs lesson complete.** The game ends inside the lesson; the
    normal `EndGamePanel` (Rematch / Menu) must yield to the lesson-complete
    screen (hunterdurbin/godzilla-sim-issue-tracker#152 row 11). Same in Lesson 09.
+   **Done by hunterdurbin/godzilla-sim-issue-tracker#190.** In a lesson
+   `EndGameController.on_game_ended` disables the board's buttons and never
+   shows `EndGamePanel`; Lesson complete shows when the goal is reached.
+   `tests/ui/LessonPlaythroughTest` checks both on this lesson (mouse,
+   controller, mobile).
+4. **Counter and game over in one go (steps 9–11).** Step 9 narrates the
+   counter *before* it happens, so its counter-check wait moved to step 10
+   (docs/tutorial/README.md § Building a lesson file, step 3; as Lesson 05
+   step 8): the engine is held at your counter check while step 9 is read
+   (their monster still in zone 7, 44000 against 43000). Reaching step 10
+   lets the counter run: the retreat to zone 4 and the failed rank-up
+   (5.15.1.2.1) are one engine step, so step 10 shows on the ended game
+   (rank IV in zone 4, monster deck empty; the log reads "GAME OVER! …
+   Victory through countering"). The goal waits on `game_over` (seat P1,
+   the winner), which is met by then. The board cannot hold between the
+   retreat and the game over (no engine moment there), so step 9's "First…
+   pushed back" is read before the retreat, with zone 4 lit as its
+   destination.
