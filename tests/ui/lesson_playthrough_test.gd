@@ -151,7 +151,8 @@ func _leave() -> void:
 func _check_shown(n: int, step: LessonStep, names: Array[String]) -> void:
 	_check(tr(step.text) != step.text, "step %d: %s has no string" % [n, step.text])
 	for target_name in names:
-		_check(_scene.board.board_targets.control_of(target_name) != null,
+		# controls_of: a name may be a group (`P1.Zone1…P1.Zone8`).
+		_check(not _scene.board.board_targets.controls_of(target_name).is_empty(),
 				"step %d: spotlight %s resolves to nothing" % [n, target_name])
 	if not step.card.is_empty():
 		_check(_scene.layer.shows_enlarged_card(), "step %d shows no enlarged card" % n)
