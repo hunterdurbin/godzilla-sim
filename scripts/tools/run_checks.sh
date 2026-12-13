@@ -81,7 +81,7 @@ CHECKS=(
 	'\.gd$|\.gd\.uid$|check_gd_uid_pairs.py'
 	'\.gd$|gdscript_warnings_allowlist\.txt$|check_gdscript_warnings.py'
 	'^tests/sim/card_coverage\.py$|check_sim_card_coverage.py'
-	'^(tests/sim/(run_sim_diff|test_base_cache|test_sim_verdicts|test_sim_plan)|tests/harness/run_harness|tests/run_unit_tests|scripts/tools/merge_ticket)\.sh$|check_shell_main_wrapper.py'
+	'\.sh$|check_shell_main_wrapper.py'
 	'^scripts/tools/merge_ticket\.sh$|^tests/import\.sh$|check_merge_ticket.py'
 	'^scripts/tools/run_checks\.sh$|check_run_checks.py'
 	'^\.github/(scripts/nightly_accept_check\.py|workflows/nightly-sim\.yml)$|check_nightly_accept.py'

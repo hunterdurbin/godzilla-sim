@@ -44,7 +44,7 @@ main() {
 	TARGET="${POSITIONAL[1]:-tests/unit}"
 	TIMEOUT="${GDUNIT_TIMEOUT:-900}"
 	JOBS="${GDUNIT_JOBS:-1}"
-	cd "$(dirname "$0")/.."
+	cd "$(dirname "$0")/.." || exit 1
 
 	# A script added, moved or renamed outside the editor leaves the class-name
 	# cache stale, and every suite touching that class fails to parse
