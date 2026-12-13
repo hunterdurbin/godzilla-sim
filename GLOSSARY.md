@@ -257,6 +257,14 @@ _Avoid_: AI seat, dummy player
 A named point in the turn where a lesson can hold the engine until it releases it: the start-phase draw, strategy discard and rage reset, the counter check, the end-phase advance and hand refill, game over, and the scripted seat's next main-phase game action. A step that waits on one narrates what happens there.
 _Avoid_: Pause, breakpoint, checkpoint, phase step (a lesson step is an instruction)
 
+## Leaving a match
+
+**Abandoned match**:
+A match its players leave before it has ended: by leaving to the menu,
+closing the game or disconnecting for good. Nothing that happens in it
+afterwards counts or is shown.
+_Avoid_: Torn-down match, quit mid-turn, dead match
+
 ## Online play
 
 **Rematch**:

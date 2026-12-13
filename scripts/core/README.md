@@ -31,6 +31,16 @@ per-copy instance ids like `EBP04-067_0_3` — compare with
   `set_monster_zone` is MonsterMover's alone (`check_monster_zone_writers.py`).
 - **Teardown**: every TurnManager owner MUST call `teardown()` when done or
   the cyclic engine graph leaks (verify with headless `--verbose` leak check).
+  An abandoned match (GLOSSARY.md) may be torn down with a decision open
+  (#192): teardown first disconnects every listener on the match's signals
+  (TurnManager, GameEvents, EffectHandler, GameState / PlayerState, the
+  PlayerInput's public signals), then the input resumes each open decision
+  with its PlayerInput default — a suspended await chain holds itself and
+  the engine, so it must finish to be freed. The effect it returns into runs
+  to its end on that match's state, heard by no one; any decision asked
+  after teardown answers at once with its default. Engine code awaits only
+  `input.*`: a timer or frame await would resume after the modules are
+  unwired.
 - **Prompt signatures**: changing a prompt's parameters touches every implementation:
   `player_input.gd`, `scripted_player_input.gd`, `signal_player_input.gd`
   (signal + emit), `scripts/bot/kaiju/kaiju_rollout_input.gd`, test doubles

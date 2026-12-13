@@ -175,3 +175,89 @@ func test_signal_input_arrange_round_trip() -> void:
 	var result: Dictionary = await input.arrange_deck(0, cards, "p")
 	assert_str(str(result["keep"][0].get("id"))).is_equal("B")
 	assert_str(str(result["discard"][0].get("id"))).is_equal("A")
+
+
+# --- Teardown releases suspended decisions (hunterdurbin/godzilla-sim-issue-tracker#192) ---
+
+## An engine object awaiting a decision, as the match's effect coroutines do.
+class WaitingEngine extends RefCounted:
+	var input: SignalPlayerInput
+	var finished: bool = false
+
+	func _init(p_input: SignalPlayerInput) -> void:
+		input = p_input
+
+	func run() -> void:
+		# Engine coroutines keep their handler / context in locals; a
+		# suspended frame holds its locals strongly.
+		var handler: WaitingEngine = self
+		await input.acknowledge_reveal(0, [], "Revealed")
+		handler.finished = true
+
+
+func _leave_reveal_open(_pid: int, _cards: Array[Dictionary], _title: String) -> void:
+	pass # the board was freed before anyone answered
+
+
+func test_teardown_frees_a_decision_left_unanswered() -> void:
+	# A match left while a decision is open (e.g. a reveal shown during the
+	# bot's turn): the coroutine awaiting it holds the engine, and the input's
+	# signal holds the coroutine. Teardown must break that cycle.
+	var input := SignalPlayerInput.new()
+	input.cards_revealed_requested.connect(_leave_reveal_open)
+	var engine := WaitingEngine.new(input)
+	@warning_ignore("redundant_await", "return_value_discarded")
+	engine.run() # suspends on the open reveal
+	var engine_ref: WeakRef = weakref(engine)
+	var input_ref: WeakRef = weakref(input)
+	assert_array(input.pending_kinds()).contains_exactly(["cards_revealed"])
+
+	input.teardown()
+	engine = null
+	input = null
+
+	assert_object(engine_ref.get_ref()).is_null()
+	assert_object(input_ref.get_ref()).is_null()
+
+
+func _leave_choice_open(_pid: int, _options: Array[String], _prompt: String) -> void:
+	pass
+
+
+func _leave_card_select_open(_pid: int, _matching: Array[Dictionary], _all: Array[Dictionary], _prompt: String, _min: int, _max: int) -> void:
+	pass
+
+
+## Asks two decisions and records the answers once they come back.
+class AnswerRecorder extends RefCounted:
+	var choice: int = -2
+	var picked: Array[Dictionary] = []
+	var picked_answered: bool = false
+
+	func ask_choice(input: SignalPlayerInput) -> void:
+		choice = await input.choose_option(0, ["a", "b"], "p")
+
+	func ask_cards(input: SignalPlayerInput, matching: Array[Dictionary]) -> void:
+		picked = await input.select_cards(0, matching, matching, "p", 1, 1)
+		picked_answered = true
+
+
+func test_teardown_answers_open_decisions_with_the_defaults() -> void:
+	# The resumed engine gets the answer an unconnected input gives, typed as
+	# the decision returns it.
+	var input := SignalPlayerInput.new()
+	input.choice_requested.connect(_leave_choice_open)
+	input.card_select_requested.connect(_leave_card_select_open)
+	var matching: Array[Dictionary] = [Cards.battle(1, 5000, "A"), Cards.battle(1, 5000, "B")]
+	var recorder := AnswerRecorder.new()
+	@warning_ignore("redundant_await", "return_value_discarded")
+	recorder.ask_choice(input)
+	@warning_ignore("redundant_await", "return_value_discarded")
+	recorder.ask_cards(input, matching)
+	assert_int(recorder.choice).is_equal(-2) # still open
+
+	input.teardown()
+
+	assert_int(recorder.choice).is_equal(0)
+	assert_bool(recorder.picked_answered).is_true()
+	assert_array(recorder.picked).has_size(1)
