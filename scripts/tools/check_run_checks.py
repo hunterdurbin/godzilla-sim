@@ -30,7 +30,8 @@ FAILS = []
 
 STUB = '''import os, sys
 name = os.path.basename(__file__)
-print("%s ran %s" % (name, " ".join(sys.argv[1:])))
+print("%s ran %s%s" % (name, " ".join(sys.argv[1:]),
+                       " env=" + os.environ["GODOT_BIN"] if os.environ.get("GODOT_BIN") else ""))
 sys.exit(1 if os.environ.get("STUB_FAIL") == name else 0)
 '''
 
@@ -40,7 +41,7 @@ def check_names(script_text):
     body = re.search(r"^CHECKS=\(\n(.*?)^\)", script_text, re.M | re.S)
     if not body:
         return []
-    return [line.strip().strip("'").rsplit("|", 1)[1]
+    return [line.strip().strip("'").rsplit("|", 1)[-1]
             for line in body.group(1).splitlines() if line.strip().startswith("'")]
 
 
@@ -52,8 +53,11 @@ def expect(label, ok, out):
 
 
 class Fixture:
+    ROOT = ""
+
     def __init__(self, root):
         self.root = root
+        Fixture.ROOT = root
         tools = os.path.join(root, "scripts", "tools")
         os.makedirs(tools)
         text = open(RUN_CHECKS, encoding="utf-8").read()
@@ -70,13 +74,38 @@ class Fixture:
         bindir = os.path.join(root, "bin")
         os.makedirs(bindir)
         os.symlink(sys.executable, os.path.join(bindir, "python3"))
-        for tool in ("dirname", "sed"):
+        for tool in ("dirname", "sed", "git", "grep"):
             os.symlink(shutil.which(tool), os.path.join(bindir, tool))
         self.path = bindir
         self.bash = shutil.which("bash")
 
-    def run(self, *args, gha=False, fail=None):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+    @staticmethod
+    def clean_env():
+        """This environment minus GIT_* (a pre-commit hook sets GIT_DIR /
+        GIT_INDEX_FILE for the real repo; the fixture is its own repo)."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        # Never find an enclosing repo above the scratch tree.
+        env["GIT_CEILING_DIRECTORIES"] = os.path.dirname(Fixture.ROOT)
+        return env
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.root, *args], check=True, env=self.clean_env(),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def stage(self, *paths):
+        """A fresh index holding exactly <paths> (a git repo on first use)."""
+        if not os.path.isdir(os.path.join(self.root, ".git")):
+            self.git("init", "-q")
+        self.git("rm", "-r", "-q", "--cached", "--ignore-unmatch", ".")
+        for rel in paths:
+            full = os.path.join(self.root, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "a", encoding="utf-8") as f:
+                f.write("x\n")
+            self.git("add", "-f", rel)
+
+    def run(self, *args, gha=False, fail=None, godot_env=None):
+        env = {k: v for k, v in self.clean_env().items() if not k.startswith("GITHUB_")}
         env.pop("GODOT_BIN", None)
         env.pop("STUB_FAIL", None)
         env["PATH"] = self.path
@@ -84,6 +113,8 @@ class Fixture:
             env["GITHUB_ACTIONS"] = "true"
         if fail:
             env["STUB_FAIL"] = fail
+        if godot_env:
+            env["GODOT_BIN"] = godot_env
         p = subprocess.run([self.bash, self.script, *args], env=env, cwd=self.root,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         return p.returncode, p.stdout
@@ -183,6 +214,48 @@ def main():
         expect("unknown skip: exit 2", rc == 2 and "check_nope.py" in out, out)
         rc, out = fx.run("--skip")
         expect("bare skip: exit 2", rc == 2, out)
+
+        # --staged (pre-commit, hunterdurbin/godzilla-sim-issue-tracker#47):
+        # every check runs; only the Godot-backed parts wait for a staged
+        # file their gate matches.
+        ability = "check_ability_declarations.py"
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged outside a repo: git fails, exit 2, nothing ran",
+               rc == 2 and " ran" not in out, out)
+        fx.stage()
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged nothing: exit 0, nothing ran", rc == 0 and " ran" not in out, out)
+        fx.stage("docs/README.md")
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged README: exit 0", rc == 0, out)
+        expect("staged README: every other check ran",
+               all("%s ran" % c in out for c in others), out)
+        expect("staged README: no Godot part",
+               "%s ran" % GD_WARN not in out and "%s ran /fake/godot" % ability not in out
+               and SKIP_MSG not in out, out)
+        # GODOT_BIN in the environment (what the hook advises) must not
+        # reopen a closed gate: the check falls back to it.
+        rc, out = fx.run("--staged", godot_env="/env/godot")
+        expect("staged README, GODOT_BIN set: no Godot part",
+               rc == 0 and "%s ran" % GD_WARN not in out
+               and "%s ran \n" % ability in out + "\n", out)
+        fx.stage("scripts/core/x.gd")
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged .gd: Godot parts get the binary",
+               rc == 0 and "%s ran /fake/godot" % GD_WARN in out
+               and "%s ran /fake/godot" % ability in out, out)
+        expect("staged .gd: every other check ran too",
+               all("%s ran" % c in out for c in others), out)
+        fx.stage("scripts/tools/gdscript_warnings_allowlist.txt")
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged warnings allowlist: warnings check runs, ability validation doesn't",
+               rc == 0 and "%s ran /fake/godot" % GD_WARN in out
+               and "%s ran /fake/godot" % ability not in out
+               and all("%s ran" % c in out for c in others), out)
+        fx.stage("project.godot")
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged project.godot: warnings check runs",
+               rc == 0 and "%s ran /fake/godot" % GD_WARN in out, out)
 
         # --help prints the header comment, through the exit-status line.
         rc, out = fx.run("--help")

@@ -9,9 +9,11 @@ if git diff --cached --name-only | grep -qE '^scripts/effects/'; then
 	git add "$TRIGGER_MAP"
 fi
 
-# Every mechanical check whose files are staged (the list lives in
-# run_checks.sh). check_gdscript_warnings.py needs a Godot binary: set
-# GODOT_BIN, or have `godot` on PATH; skipped otherwise — CI still runs it.
+# Every mechanical check (the list lives in run_checks.sh); its Godot-backed
+# parts only when a staged file can change their verdict. The checks read the
+# working tree, so an unstaged edit that breaks one blocks this commit too.
+# check_gdscript_warnings.py needs a Godot binary: set GODOT_BIN, or have
+# `godot` on PATH; skipped otherwise — CI still runs it.
 bash scripts/tools/run_checks.sh --staged || exit 1
 
 # Sync version from project.godot into export_presets.cfg
