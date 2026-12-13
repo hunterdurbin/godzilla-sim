@@ -204,8 +204,8 @@ def played_ids(decks):
 
 def uncovered_scripts(repo):
     """[(script, [card ids])] for each card script none of whose cards any
-    candidate deck plays (plan_pairs names each such id UNCOVERED), sorted by
-    script path."""
+    candidate deck plays, sorted by script path. Shares plan_pairs' deck scan
+    (played_ids): a changed script listed here gets its UNCOVERED note."""
     played = played_ids(candidate_decks(repo))
     out = []
     for path, ids in sorted(card_coverage.card_ids_by_script(repo).items()):
@@ -218,7 +218,7 @@ def main(argv):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("cmd", choices=("tier", "pairs", "uncovered"))
     p.add_argument("--repo", required=True)
-    p.add_argument("--base")
+    p.add_argument("--base", help="base commit sha (required for tier and pairs)")
     p.add_argument("--smoke", action="store_true", help="pairs: changed cards plus control only")
     args = p.parse_args(argv)
     if args.cmd == "uncovered":
