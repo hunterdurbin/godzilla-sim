@@ -45,7 +45,8 @@ sub-issues are the queue, worked in sub-issue order. All open tracks:
 - **Order** lives in the parent's sub-issue order: drag to reorder on GitHub,
   or `gh api --method PATCH repos/$ISSUES/issues/<parent>/sub_issues/priority
   -F sub_issue_id=<db-id> -F before_id=<db-id>`. A hard "must wait" between
-  tickets is a native blocking edge (**Blocking** below), not just order.
+  tickets is a native blocking edge (**Blocking** below), not just order;
+  the script reads only native edges, never a `Blocked by:` body line.
 - **New ticket**: add it as a sub-issue of its track (see **Make an issue a
   sub-issue of a parent**). New track: an issue titled `Track: <area>`,
   labelled `track`.

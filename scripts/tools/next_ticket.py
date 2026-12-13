@@ -5,7 +5,8 @@ A track is a parent issue labelled `track` in
 hunterdurbin/godzilla-sim-issue-tracker; its sub-issues are the queue, worked
 in sub-issue order (drag them on the parent to reorder). The next ticket is
 the first open sub-issue that is labelled `ready-for-agent`, has no open
-blocker (native issue dependencies) and no assignee.
+blocker (native issue dependencies only: a `Blocked by:` body line is not
+read) and no assignee.
 See docs/agents/issue-tracker.md § Tracks.
 
 Usage:
@@ -19,6 +20,8 @@ Exit status: 0 = a ticket (or the track list) printed; 1 = the track has no
 ticket ready for an agent (each open ticket is printed with why it waits);
 2 = usage error or unknown track. Needs `gh` signed in.
 """
+from __future__ import annotations
+
 import json
 import subprocess
 import sys
@@ -40,7 +43,7 @@ def gh_json(args: list[str]) -> list | dict:
 def open_tracks() -> list[dict]:
     """Open issues labelled `track`, oldest first."""
     tracks = gh_json(["issue", "list", "--repo", REPO, "--label", "track",
-                      "--state", "open", "--json", "number,title"])
+                      "--state", "open", "--limit", "1000", "--json", "number,title"])
     return sorted(tracks, key=lambda t: t["number"])
 
 
@@ -92,7 +95,7 @@ def list_tracks(tracks: list[dict]) -> None:
 def main() -> int:
     args = [a for a in sys.argv[1:] if a != "--claim"]
     claim = "--claim" in sys.argv[1:]
-    if len(args) > 1 or any(a.startswith("-") for a in args):
+    if len(args) > 1 or any(a.startswith("-") for a in args) or (claim and not args):
         sys.stderr.write(__doc__)
         return 2
     tracks = open_tracks()
@@ -106,8 +109,11 @@ def main() -> int:
             print(f"#{child['number']} {child['title']}")
             print(f"  {child['html_url']}")
             if claim:
-                subprocess.run(["gh", "issue", "edit", str(child["number"]), "--repo", REPO,
-                                "--add-assignee", "@me"], check=True, capture_output=True)
+                proc = subprocess.run(["gh", "issue", "edit", str(child["number"]), "--repo", REPO,
+                                       "--add-assignee", "@me"], capture_output=True, text=True)
+                if proc.returncode != 0:
+                    sys.stderr.write("claim failed: " + proc.stderr)
+                    return 2
                 print("  claimed (assigned to you)")
             return 0
     print(f"Track #{track['number']} {track['title']}: no ticket ready for an agent.")
