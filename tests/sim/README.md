@@ -217,9 +217,12 @@ smoke, and the broad KAIJU + HARD sweep runs nightly on `main`
   deck plays prints `Pairs: UNCOVERED: no deck plays <ids>; add a
   tests/sim/decks/cov_*.deck` **before anything runs**: add the coverage deck
   and rerun, instead of reading `STATUS: 2` at the end. The run still goes on.
+  `python3 tests/sim/sim_plan.py uncovered --repo .` lists every card script
+  no deck plays (`<script>\t<ids>`), from the same deck scan.
 
 `./tests/sim/test_sim_plan.sh` checks both against edited scratch worktrees
-and the fake Godot.
+and the fake Godot; its UNCOVERED cases take the first card `uncovered`
+lists, so adding a deck never breaks them.
 
 **Run the sim once, late.** Iterate on the unit tests. Run the ticket's smoke
 (`--tier auto`) once the
