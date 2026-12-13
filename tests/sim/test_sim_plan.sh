@@ -138,6 +138,27 @@ main() {
 	plan pairs | grep -q "^note	UNCOVERED: no deck plays $NODECK_ID;" || fail "uncovered card not named: $(plan pairs)"
 	reset
 
+	# --cover: a named, unchanged card gets a pair like a changed one.
+	P="$(plan pairs --cover ESD01-002)"
+	printf '%s\n' "$P" | grep -q "^pair	@tests/sim/decks/.*|@tests/sim/decks/esd0[12]_starter.deck	covers ESD01-002$" \
+		|| fail "cover: no pair for ESD01-002: $P"
+	[ "$(printf '%s\n' "$P" | grep -c '^pair')" -eq 1 ] || fail "cover: want exactly the covered card's pair: $P"
+	# ... none when a deck already chosen for a changed card plays it.
+	printf '\nconst _T := 0\n' >> "$WT/$CARD"
+	P="$(plan pairs --cover ESD01-002)"
+	[ "$(printf '%s\n' "$P" | grep -c '^pair')" -eq 1 ] || fail "cover + changed: want one pair: $P"
+	printf '%s\n' "$P" | grep -q "covers ESD01-002" && fail "cover + changed: chosen deck's id added a pair: $P"
+	reset
+	# ... and an id no deck plays goes into the UNCOVERED note.
+	P="$(plan pairs --cover "$NODECK_ID")"
+	printf '%s\n' "$P" | grep -q "^note	UNCOVERED: no deck plays $NODECK_ID;" || fail "cover: uncovered id not named: $P"
+	[ "$(printf '%s\n' "$P" | grep -c '^pair')" -eq 0 ] || fail "cover: uncovered id added a pair: $P"
+	# sim_plan.py cover: unknown ids for the shell to refuse, UNCOVERED notes.
+	C="$(python3 "$WT/tests/sim/sim_plan.py" cover --repo "$WT" --cover ESD01-002 BOGUS-999 "$NODECK_ID")"
+	[ "$(printf '%s\n' "$C" | grep -c '^unknown')" -eq 1 ] && printf '%s\n' "$C" | grep -q "^unknown	BOGUS-999$" \
+		|| fail "cover: unknown id not reported alone: $C"
+	printf '%s\n' "$C" | grep -q "^note	UNCOVERED: no deck plays $NODECK_ID;" || fail "cover: no UNCOVERED note: $C"
+
 	# --- run_sim_diff.sh with the fake Godot ---------------------------------
 	# <label> <want status> [run_sim_diff args]: against base HEAD of the scratch tree.
 	run() {
@@ -225,9 +246,37 @@ main() {
 	lacks plain '^Tier:'
 	lacks plain '^Pairs:'
 
+	# --cover with no change: an id a deck plays adds its pair, which shows a
+	# head game count > 0 and keeps the normal status ...
+	smoke_run cover_played 0 --tier smoke --cover ESD01-002 --no-cache
+	has cover_played '^Pairs: + @tests/sim/decks/.*(covers ESD01-002)'
+	[ "$(grep -c 'Sim diff:' "$OUT")" -eq 3 ] || fail "cover_played: want 3 pairs (covered + 2 control)"$'\n'"$(cat "$OUT")"
+	has cover_played '^  ESD01-002 .*  [1-9][0-9]*$'
+	lacks cover_played '^UNEXERCISED'
+	# ... and one no deck plays is named before the first game, then ends 2.
+	smoke_run cover_uncovered 2 --tier smoke --cover "ESD01-002,$NODECK_ID" --no-cache
+	has cover_uncovered "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
+	[ "$(grep -n 'UNCOVERED: no deck' "$OUT" | head -1 | cut -d: -f1)" -lt "$(grep -n 'Sim diff' "$OUT" | head -1 | cut -d: -f1)" ] \
+		|| fail "cover_uncovered: not reported before the run"
+	has cover_uncovered "^UNEXERCISED on this tree: $NODECK_ID "
+	# Without --pairs auto the note still comes first (the explicit pairs run).
+	run cover_explicit 2 --cover "$NODECK_ID" --no-cache
+	has cover_explicit "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
+	lacks cover_explicit '^Pairs: +'
+	# An uncovered id and no change: "auto added none" names --cover.
+	run cover_auto_none 2 --pairs auto --cover "$NODECK_ID" --no-cache
+	has cover_auto_none '^Pairs: auto added none (.*--cover'
+
 	# Bad values are bad arguments.
 	run tier_bad 4 --tier bogus
 	run pairs_bad 4 --pairs everything
+	run cover_empty 4 --cover ""
+	has cover_empty '--cover needs'
+	run cover_trailing_comma 4 --cover "ESD01-002,"
+	has cover_trailing_comma '--cover needs'
+	run cover_double_comma 4 --cover "ESD01-002,,ESD01-003"
+	run cover_unknown 4 --cover "ESD01-002,BOGUS-999"
+	has cover_unknown 'unknown card id.*BOGUS-999'
 
 	if [ "$FAILS" -gt 0 ]; then
 		echo "test_sim_plan: $FAILS failure(s)"

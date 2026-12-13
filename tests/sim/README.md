@@ -80,14 +80,15 @@ which plays the opponent's turn, counter phase included, against the bot:
 verdict, and the last line, `STATUS: <n> (…)`, repeats it so it survives a
 `| grep`: 0 = identical; 1 = differs (results, splits, a moved count other
 than `log:*`, script errors, invariant breaks, missing games, a FATAL deck
-or a failed import); 2 = unexercised (§ Coverage; otherwise clean or
-log-only); 3 = log-only: every `[SimResult]` identical, no `SPLIT:`, 0
+or a failed import); 2 = unexercised (§ Coverage: a changed card or a
+`--cover` id; otherwise clean or log-only); 3 = log-only: every `[SimResult]` identical, no `SPLIT:`, 0
 script errors, 0 invariant breaks and 0 KAIJU plan divergences
 (`[SimKaiju]`, counted in every run) on this tree, and every moved count a
 `log:*` token type (the `EVENTS:` lines list each with its delta) — an
 `ability:`, `passive:`, `passive_kind:` or GameEvents signal count that
 moved still gives 1 (a base whose `[SimEffects]` / `[SimPassives]` reads
-`unavailable` compares none of those per-card counts, for 0 and 3 alike); 4 = bad arguments (nothing ran).
+`unavailable` compares none of those per-card counts, for 0 and 3 alike); 4 = bad arguments (nothing ran; an empty `--cover` value or an id no
+`scripts/cards/sets/` file declares is one).
 `tests/sim/test_sim_verdicts.sh` checks each verdict against a fake Godot
 (`fake_godot.sh`, shared with `test_base_cache.sh` and `test_sim_plan.sh`);
 run all three after changing the diff tooling. CI runs them (and
@@ -213,6 +214,8 @@ smoke, and the broad KAIJU + HARD sweep runs nightly on `main`
     the set dirs; `trigger_map.gd` is generated and does not count): every
     pair of `pairs/control.txt` and then of every other `pairs/*.txt`;
   - a `scripts/bot/` change: the `control.txt` pairs;
+  - each `--cover <id,...>` id (§ Coverage, Covered cards): a deck by the same rule as a changed
+    card's, after theirs (`covers <id>`).
   - a change that touches none of these leaves the default pair.
   Smoke uses the same card rule but always adds `control.txt` and never the
   engine sets.
@@ -220,6 +223,8 @@ smoke, and the broad KAIJU + HARD sweep runs nightly on `main`
   deck plays prints `Pairs: UNCOVERED: no deck plays <ids>; add a
   tests/sim/decks/cov_*.deck` **before anything runs**: add the coverage deck
   and rerun, instead of reading `STATUS: 2` at the end. The run still goes on.
+  A `--cover` id no deck plays is in the same note (printed without
+  `--pairs auto` too).
   `python3 tests/sim/sim_plan.py uncovered --repo .` lists every card script
   none of whose cards a deck plays (`<script>\t<ids>`), from the same deck
   scan (so your own decklists count too: the list differs per machine).
@@ -364,6 +369,23 @@ STATUS 1 by design: cite the added kind as the cause. The counter terms are
 read from source-tagged breakdowns beside `RulesEngine.counter_numbers`'
 sums, not from them: a new CP / threat source there needs its breakdown
 entry too, or its card reads 0.
+
+**Covered cards (`--cover <id,...>`).** The UNEXERCISED guard above sees
+only changed card scripts. An engine or bot change that depends on specific *unchanged*
+cards names them: `--cover EBP04-012,EBP04-033` (repeatable; ids
+accumulate). With `--pairs auto` (and `--tier smoke` / `auto`) each id gets
+a deck like a changed card's (`Pairs: + … (covers <id>)`), and an id no deck
+plays is named `UNCOVERED` before the run, with or without `--pairs auto`.
+Coverage is **presence**, not resolution count: a passive such as
+`can_play_as_monster` resolves nothing, so `[SimEffects]` reads 0 however
+often it applies. The report prints, per matchup and pair, how many head
+games had the id in either deck (main or monster; the files of the head
+runs' `[SimDeck]` lines) and a total; a total of 0 makes the id UNEXERCISED
+(`STATUS: 2`, when otherwise clean or log-only). Name `--cover` in a ticket
+instead of a `decks_with_cards.sh` step. Presence is a precondition, not
+evidence that the rule fired: an engine rule change still cites the
+`EVENTS:` count that moved (`CODING_STANDARDS.md` § Evidence). An empty value or an id no set
+file declares (or an empty field: `"A,"`, `",A"`, `"A,,B"`) is `STATUS: 4`.
 
 **KAIJU replay parity**: run with a KAIJU side and compare `kaiju_diverged`
 — the planner's cached plan stopped matching the live game (the runner's

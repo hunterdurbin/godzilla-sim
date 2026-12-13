@@ -4,7 +4,7 @@
 # Usage: ./tests/sim/run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed]
 #                                    [--pair "deckA|deckB"]... [--pairs-file <file>]...
 #                                    [--bots "P1[:P2],..."] [--tier smoke|fast|full|auto]
-#                                    [--pairs auto] [--jobs N] [--no-cache]
+#                                    [--pairs auto] [--cover <id,...>]... [--jobs N] [--no-cache]
 #   defaults: main 50 HARD HARD @tests/sim/decks/esd01_starter.deck
 #             @tests/sim/decks/esd02_starter.deck 424242 (committed copies of
 #             the "ESD01 Starter" / "ESD02 Starter" decklists; tests/sim/README.md)
@@ -35,6 +35,14 @@
 #   scripts/effects/ outside the set dirs), control.txt for a bot change;
 #   cards no deck plays are listed up front ("Pairs:" lines). Explicit
 #   --pair / --pairs-file still run, ahead of the auto ones.
+#   --cover <id,...> (repeatable; ids accumulate) names unchanged cards the
+#   change depends on: --pairs auto (and smoke / auto) picks a deck for each
+#   like a changed card's ("Pairs: + <pair> (covers <id>)"), an id no deck
+#   plays is named UNCOVERED before the run (with or without --pairs auto),
+#   and the run is UNEXERCISED (2) when an id is in neither deck of any head
+#   game (presence, from the [SimDeck] lines the head runs print: a passive
+#   card resolves nothing). An empty value or a card id no
+#   scripts/cards/sets/ file declares is a bad argument (4).
 #   --jobs N (env SIM_JOBS) runs up to N pairs at once within each matchup
 #   (default: cores / (2 * matchups), at least 1; --jobs 1 runs pairs one
 #   after another). Reports, STATUS and exit code do not depend on it; the
@@ -84,6 +92,8 @@
 #     KAIJU plan-divergence count (the [SimKaiju] line, the KAIJU
 #     replay-parity metric: the planner's cached plan stopped matching the
 #     live game; "?" for a base tree older than the count)
+# and, per --cover id, the head games that had it in either deck, per
+# matchup and pair and in total (card_coverage.py --cover);
 # and finally, per changed card script (scripts/effects/<set>/*.gd in the
 # snapshot differing from base_ref, incl. untracked): how many times its abilities started
 # resolving plus how many times its passive effects were applied and changed
@@ -99,7 +109,8 @@
 #   0 = identical results and no script errors or invariant breaks on this tree;
 #   1 = results differ / splits / event counts differ / script errors /
 #       invariant breaks / missing games (any pair);
-#   2 = otherwise clean (or log-only), but some changed card was UNEXERCISED;
+#   2 = otherwise clean (or log-only), but some changed card was UNEXERCISED
+#       or some --cover id was in no head game's deck;
 #   3 = log-only: every [SimResult] identical, no split, no script error,
 #       invariant break or KAIJU plan divergence ([SimKaiju])
 #       on this tree, and the only
@@ -107,7 +118,7 @@
 #       under EVENTS:); an ability:, passive:, passive_kind: or GameEvents
 #       signal count that moved still gives 1;
 #   4 = bad arguments (games / seed not integers, p1/p2 not a difficulty,
-#       a --pair without "|"): nothing ran. A deck name passed as a
+#       a --pair without "|", an empty or unknown --cover id): nothing ran. A deck name passed as a
 #       positional arg (e.g. `--pair "A" "B"`) lands here instead of
 #       running unmatched seeds.
 #   A deck that names no .deck file (an unknown decklist name, a missing
@@ -134,6 +145,7 @@ main() {
 	BOTS_ARG=""
 	TIER_ARG=""
 	PAIRS_ARG=""
+	COVER_ARGS=()
 	NO_CACHE=0
 	JOBS_ARG="${SIM_JOBS:-}"
 	while [ "$#" -gt 0 ]; do
@@ -150,13 +162,16 @@ main() {
 			--tier=*) TIER_ARG="${1#--tier=}"; shift ;;
 			--pairs) PAIRS_ARG="${2:?--pairs needs auto}"; shift 2 ;;
 			--pairs=*) PAIRS_ARG="${1#--pairs=}"; shift ;;
+			# Checked below (bad_args): an empty value is STATUS 4, not ${2:?}'s 1.
+			--cover) COVER_ARGS+=("${2-}"); if [ "$#" -ge 2 ]; then shift 2; else shift; fi ;;
+			--cover=*) COVER_ARGS+=("${1#--cover=}"); shift ;;
 			--no-cache) NO_CACHE=1; shift ;;
 			*) POS+=("$1"); shift ;;
 		esac
 	done
 	set -- "${POS[@]+"${POS[@]}"}"
 
-	GODOT="${1:?usage: run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed] [--pair \"A|B\"]...}"
+	GODOT="${1:?usage: run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed] [--pair \"A|B\"]... [--cover ID,...]...}"
 	BASE_REF="${2:-main}"
 	GAMES="${3:-}"
 	P1="${4:-HARD}"
@@ -179,7 +194,7 @@ main() {
 	# and report a bogus behaviour diff.
 	bad_args() {
 		echo "run_sim_diff.sh: $1" >&2
-		echo "usage: run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed] [--pair \"A|B\"]..." >&2
+		echo "usage: run_sim_diff.sh <godot> [base_ref] [games] [p1] [p2] [deck1] [deck2] [seed] [--pair \"A|B\"]... [--cover ID,...]..." >&2
 		echo "STATUS: 4 (bad arguments)"
 		exit 4
 	}
@@ -268,6 +283,22 @@ main() {
 	for pair in "${PAIRS[@]+"${PAIRS[@]}"}"; do
 		[[ "$pair" == *"|"* ]] || bad_args "--pair needs \"deckA|deckB\", got '$pair'"
 	done
+	# --cover ids, comma-separated, repeats accumulating; a repeated id once.
+	# Unknown ids are refused once the snapshot exists (sim_plan.py cover).
+	COVER=()
+	for c in "${COVER_ARGS[@]+"${COVER_ARGS[@]}"}"; do
+		# Any empty field (an empty value, a leading or trailing comma, ",,")
+		# is refused; `read -a` would silently drop a trailing one.
+		case ",${c// /}," in
+			*,,*) bad_args "--cover needs card ids (\"ID,ID,...\"), got '$c'" ;;
+		esac
+		IFS=',' read -r -a _ids <<< "$c"
+		for id in "${_ids[@]}"; do
+			id="${id// /}"
+			case " ${COVER[*]+"${COVER[*]}"} " in *" $id "*) continue ;; esac
+			COVER+=("$id")
+		done
+	done
 
 	# Physical path (no symlinks, no `//`): logs carry it, and the base cache
 	# masks it by its exact spelling.
@@ -352,6 +383,15 @@ main() {
 	# --tier auto / --pairs auto: read what the diff touches (sim_plan.py, from
 	# the snapshot). Output: "Tier:" / "Pairs:" lines at the head of the report.
 	PLAN_PY="$HEAD_WT/tests/sim/sim_plan.py"
+	# --cover: refuse ids no set file declares; keep the UNCOVERED note for
+	# ids no deck plays (--pairs auto prints its own).
+	COVER_NOTES=""
+	if [ "${#COVER[@]}" -gt 0 ]; then
+		cover_plan="$(python3 "$PLAN_PY" cover --repo "$HEAD_WT" --cover "${COVER[@]}")" || fail_run "sim_plan.py cover failed"
+		unknown="$(printf '%s\n' "$cover_plan" | sed -n 's/^unknown	//p' | tr '\n' ' ')"
+		[ -z "$unknown" ] || bad_args "--cover: unknown card id(s) ${unknown% } (no scripts/cards/sets/ file declares them)"
+		COVER_NOTES="$(printf '%s\n' "$cover_plan" | sed -n 's/^note	//p')"
+	fi
 	if [ "$TIER_ARG" = "auto" ]; then
 		plan="$(python3 "$PLAN_PY" tier --repo "$HEAD_WT" --base "$BASE_SHA")" || fail_run "sim_plan.py tier failed"
 		tier="$(printf '%s' "$plan" | cut -f2)"
@@ -366,7 +406,10 @@ main() {
 	if [ "$PAIRS_AUTO" -eq 1 ]; then
 		smoke_flag=()
 		[ "$PAIRS_SMOKE" -eq 1 ] && smoke_flag=(--smoke)
-		plan="$(python3 "$PLAN_PY" pairs --repo "$HEAD_WT" --base "$BASE_SHA" "${smoke_flag[@]+"${smoke_flag[@]}"}")" || fail_run "sim_plan.py pairs failed"
+		cover_flag=()
+		[ "${#COVER[@]}" -gt 0 ] && cover_flag=(--cover "${COVER[@]}")
+		plan="$(python3 "$PLAN_PY" pairs --repo "$HEAD_WT" --base "$BASE_SHA" "${smoke_flag[@]+"${smoke_flag[@]}"}" \
+			"${cover_flag[@]+"${cover_flag[@]}"}")" || fail_run "sim_plan.py pairs failed"
 		auto_n=0
 		while IFS=$'\t' read -r kind a b; do
 			case "$kind" in
@@ -380,7 +423,15 @@ main() {
 				note) echo "Pairs: $a" ;;
 			esac
 		done <<< "$plan"
-		[ "$auto_n" -gt 0 ] || echo "Pairs: auto added none (no card script or engine file changed)"
+		if [ "$auto_n" -eq 0 ]; then
+			if [ "${#COVER[@]}" -gt 0 ]; then
+				echo "Pairs: auto added none (no card script or engine file changed; no --cover id a deck plays needed a new pair)"
+			else
+				echo "Pairs: auto added none (no card script or engine file changed)"
+			fi
+		fi
+	elif [ -n "$COVER_NOTES" ]; then
+		printf 'Pairs: %s\n' "$COVER_NOTES"
 	fi
 	[ "${#PAIRS[@]}" -gt 0 ] || PAIRS=("$DECK1|$DECK2")
 
@@ -778,13 +829,14 @@ main() {
 		done
 	fi
 
-	# Changed card scripts -> coverage over every matchup and pair at once
-	# (card_coverage.py: an effect change needs a head count > 0; a bot-hint or
-	# added-parameter change needs a pair's deck that runs the card; an inert
-	# bot_* defaulted-param change needs nothing).
+	# Changed card scripts and --cover ids -> coverage over every matchup and
+	# pair at once (card_coverage.py: an effect change needs a head count > 0;
+	# a bot-hint or added-parameter change needs a pair's deck that runs the
+	# card; an inert bot_* defaulted-param change needs nothing; a --cover id
+	# needs a head game with it in a deck).
 	CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_SHA" -- 'scripts/effects/*/*.gd';
 		git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
-	if [ -n "$CHANGED" ]; then
+	if [ -n "$CHANGED" ] || [ "${#COVER[@]}" -gt 0 ]; then
 		DECKS=()
 		for pair in "${PAIRS[@]}"; do
 			DECKS+=("$(resolve_deck "${pair%%|*}")" "$(resolve_deck "${pair#*|}")")
@@ -796,7 +848,8 @@ main() {
 			gi=$((gi + 1))
 		done
 		UNEXERCISED=$(python3 "$HEAD_WT/tests/sim/card_coverage.py" --repo "$HEAD_WT" --base-ref "$BASE_SHA" \
-			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECKS[@]}" --changed $CHANGED)
+			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECKS[@]}" --changed $CHANGED \
+			--cover ${COVER[@]+"${COVER[@]}"})
 		if [ -n "$UNEXERCISED" ]; then
 			echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
 			{ [ "$STATUS" -eq 0 ] || [ "$STATUS" -eq 3 ]; } && STATUS=2
