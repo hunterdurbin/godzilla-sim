@@ -295,9 +295,14 @@ main() {
 		# Matchup subshells and the up-front base job first, so none starts
 		# another Godot or `git worktree add` after the pkill below; then Godot;
 		# then the worktrees.
+		# Stopped before its children die: a running job would see its git or
+		# import fail and still write base.failed.
 		if [ -n "$BASE_JOB" ]; then
+			kill -STOP "$BASE_JOB" 2>/dev/null
 			pkill -9 -P "$BASE_JOB" 2>/dev/null # its git / import
 			kill -9 "$BASE_JOB" 2>/dev/null
+			# Reaped here: bash would print "Killed: 9" after the STATUS line.
+			wait "$BASE_JOB" 2>/dev/null
 		fi
 		for gp in "${GROUP_PIDS[@]+"${GROUP_PIDS[@]}"}"; do
 			pkill -9 -P "$gp" 2>/dev/null # its pair subshells
@@ -306,8 +311,9 @@ main() {
 		done
 		pkill -9 -f "$BASE_WT" 2>/dev/null
 		pkill -9 -f "$HEAD_WT" 2>/dev/null
-		git -C "$REPO" worktree remove --force "$BASE_WT" 2>/dev/null
-		git -C "$REPO" worktree remove --force "$HEAD_WT" 2>/dev/null
+		# -f -f: a `worktree add` killed midway leaves its entry locked.
+		git -C "$REPO" worktree remove -f -f "$BASE_WT" 2>/dev/null
+		git -C "$REPO" worktree remove -f -f "$HEAD_WT" 2>/dev/null
 		rm -f "$PROG" "$PROG".tmp*
 	}
 	trap cleanup EXIT

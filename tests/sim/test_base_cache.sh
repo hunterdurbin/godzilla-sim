@@ -161,9 +161,13 @@ main() {
 	# (hunterdurbin/godzilla-sim-issue-tracker#205).
 	FAKE_GODOT_IMPORT_FAIL=head FAKE_GODOT_IMPORT_SLOW=base run import_head_slow_base 3 HARD HARD --pair "$PAIR" --no-cache
 	grep -q '^FAIL: .*import.*head\|^FAIL: .*working tree' "$OUT" || fail "head import failed, base slow: no FAIL line"$'\n'"$(cat "$OUT")"
+	[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "head import failed, base slow: last line '$(tail -1 "$OUT")', want STATUS: 1"
+	[ "$(wc -l < "$CALLS" | tr -d ' ')" -eq 0 ] || fail "head import failed, base slow: games ran"
+	pgrep -f "$WORK/base" > /dev/null && fail "head import failed, base slow: a base import outlived the run"
 	sleep 6
-	[ -e "$WORK/base.failed" ] || [ -e "$WORK/base.ready" ] \
+	ls "$WORK"/base.failed* "$WORK"/base.ready > /dev/null 2>&1 \
 		&& fail "head import failed, base slow: the base job outlived the run ($(ls "$WORK" | tr '\n' ' '))"
+	git -C "$REPO" worktree list | grep -q "$WORK/" && fail "head import failed, base slow: a worktree of the run is still registered"
 
 	# 10. A base imported late (every main base run cached, a trace replay
 	#     misses) whose import fails: both parallel matchups report the FAIL —
