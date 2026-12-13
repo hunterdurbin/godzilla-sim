@@ -39,11 +39,10 @@
 # $MERGE_TICKET_KEEP=1 keeps the temporary worktree for inspection.
 set -u
 
-# Trap signals first. bash runs a trap only after the running child returns,
-# and a child that then exits 0 would let the script carry on to the
-# fast-forward: remember the signal and refuse before touching the branch.
-
 main() {
+	# Trap signals first. bash runs a trap only after the running child returns,
+	# and a child that then exits 0 would let the script carry on to the
+	# fast-forward: remember the signal and refuse before touching the branch.
 	INTERRUPTED=""
 	trap 'INTERRUPTED=1' INT TERM HUP
 
