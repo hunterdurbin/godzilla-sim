@@ -44,7 +44,8 @@ CARD=scripts/effects/esd01/esd01_002.gd      # ESD01-002, played by esd01_starte
 # A card script no committed deck plays, picked at run time from the same
 # deck scan as the UNCOVERED note (a hard-coded one goes stale when a deck
 # starts playing it, hunterdurbin/godzilla-sim-issue-tracker#203).
-NODECK_LINE="$(python3 "$WT/tests/sim/sim_plan.py" uncovered --repo "$WT" | head -1)"
+# One card id, so the UNCOVERED note names exactly it.
+NODECK_LINE="$(python3 "$WT/tests/sim/sim_plan.py" uncovered --repo "$WT" | awk -F'\t' 'NF == 2' | head -1)"
 NODECK="$(printf '%s' "$NODECK_LINE" | cut -f1)"
 NODECK_ID="$(printf '%s' "$NODECK_LINE" | cut -f2)"
 if [ -z "$NODECK" ] || [ -z "$NODECK_ID" ]; then

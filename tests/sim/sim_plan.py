@@ -18,7 +18,7 @@ shell to print and read:
   pair\t<deckA|deckB>\t<why>
   note\t<text>          printed before the run (an uncovered card, ...)
 
-  uncovered  every card script no candidate deck plays any card of
+  uncovered  every card script none of whose cards any candidate deck plays
          (`<script>\t<card id>...`), from the same deck scan as the
          UNCOVERED note; the self-test picks its uncovered card here.
 
@@ -150,6 +150,7 @@ def plan_pairs(repo, base, smoke=False):
     if cards:
         ids_for = card_coverage.card_ids_by_script(repo)
         decks = candidate_decks(repo)
+        played = played_ids(decks)
         chosen = []  # [(spec, counts)]
         uncovered = []
         for path in cards:
@@ -160,10 +161,10 @@ def plan_pairs(repo, base, smoke=False):
             for cid in ids:
                 if any(counts.get(cid) for _, counts in chosen):
                     continue
-                best = [d for d in decks if d[2].get(cid)]
-                if not best:
+                if cid not in played:
                     uncovered.append(cid)
                     continue
+                best = [d for d in decks if d[2].get(cid)]
                 # Committed decks first, then the most copies, then the name.
                 spec, _, counts = sorted(best, key=lambda d: (not d[1], -d[2][cid], d[0]))[0]
                 chosen.append((spec, counts))
@@ -196,13 +197,16 @@ def plan_pairs(repo, base, smoke=False):
     return out
 
 
+def played_ids(decks):
+    """Card ids at least one of `decks` (candidate_decks) plays."""
+    return {cid for _spec, _committed, counts in decks for cid, n in counts.items() if n}
+
+
 def uncovered_scripts(repo):
-    """[(script, [card ids])] for each card script whose cards no candidate
-    deck plays, sorted by script path."""
-    decks = candidate_decks(repo)
-    played = set()
-    for _spec, _committed, counts in decks:
-        played.update(cid for cid, n in counts.items() if n)
+    """[(script, [card ids])] for each card script none of whose cards any
+    candidate deck plays (plan_pairs names each such id UNCOVERED), sorted by
+    script path."""
+    played = played_ids(candidate_decks(repo))
     out = []
     for path, ids in sorted(card_coverage.card_ids_by_script(repo).items()):
         if ids and not any(cid in played for cid in ids):
