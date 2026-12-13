@@ -18,12 +18,18 @@ shell to print and read:
   pair\t<deckA|deckB>\t<why>
   note\t<text>          printed before the run (an uncovered card, ...)
 
+  cover  run_sim_diff.sh --cover's up-front check of its card ids:
+         `unknown\t<id>` per id no set file declares (a bad argument), then
+         the UNCOVERED note for ids no candidate deck plays. `pairs --cover
+         <id>...` plans those ids like a changed script's (`covers <id>`).
+
   uncovered  every card script none of whose cards any candidate deck plays
          (`<script>\t<card id>...`), from the same deck scan as the
          UNCOVERED note; the self-test picks its uncovered card here.
 
 Usage: sim_plan.py tier  --repo <head worktree> --base <sha>
-       sim_plan.py pairs --repo <head worktree> --base <sha>
+       sim_plan.py pairs --repo <head worktree> --base <sha> [--smoke] [--cover <id>...]
+       sim_plan.py cover --repo <head worktree> --cover <id>...
        sim_plan.py uncovered --repo <worktree>
 """
 import argparse
@@ -140,40 +146,26 @@ def read_pairs_file(repo, rel):
     return out
 
 
-def plan_pairs(repo, base, smoke=False):
+def plan_pairs(repo, base, smoke=False, cover=()):
+    """Pairs and notes for the change; `cover` ids (run_sim_diff.sh --cover)
+    join the changed scripts' card ids and get a deck by the same rule."""
     files, _ = changed_files(repo, base)
     cards = [f for f in files if is_card_script(f)]
     engine = [f for f in files if is_engine(f)]
     bot = [f for f in files if f.startswith(FULL_DIRS)]
     out = []
 
-    if cards:
+    if cards or cover:
         ids_for = card_coverage.card_ids_by_script(repo)
-        decks = candidate_decks(repo)
-        played = played_ids(decks)
-        chosen = []  # [(spec, counts)]
-        uncovered = []
+        wanted = []  # [(card id, why)]: changed scripts' ids first, then --cover
         for path in cards:
             ids = ids_for.get(path, [])
             if not ids:
                 out.append(("note", "%s names no card in scripts/cards/sets/ (no deck can play it)" % path))
-                continue
-            for cid in ids:
-                if any(counts.get(cid) for _, counts in chosen):
-                    continue
-                if cid not in played:
-                    uncovered.append(cid)
-                    continue
-                best = [d for d in decks if d[2].get(cid)]
-                # Committed decks first, then the most copies, then the name.
-                spec, _, counts = sorted(best, key=lambda d: (not d[1], -d[2][cid], d[0]))[0]
-                chosen.append((spec, counts))
-                opp = OPPONENT_ALT if spec == OPPONENT else OPPONENT
-                out.append(("pair", "%s|%s" % (spec, opp), "plays %s" % cid))
-        if uncovered:
-            out.append(("note", "UNCOVERED: no deck plays %s; add a tests/sim/decks/cov_*.deck "
-                                "(tests/sim/README.md § Decks) before relying on this run: it will end STATUS 2"
-                        % " ".join(sorted(set(uncovered)))))
+            wanted += [(cid, "plays %s" % cid) for cid in ids]
+        wanted += [(cid, "covers %s" % cid) for cid in cover]
+        decks = candidate_decks(repo)
+        out += deck_pairs(decks, wanted)
 
     if smoke:
         for pair in read_pairs_file(repo, CONTROL):
@@ -197,6 +189,46 @@ def plan_pairs(repo, base, smoke=False):
     return out
 
 
+def deck_pairs(decks, wanted):
+    """One pair per (card id, why) in `wanted` that no deck chosen so far
+    plays: the committed deck first, then the most copies, then the name,
+    against a starter. Ids no deck plays end in one UNCOVERED note."""
+    played = played_ids(decks)
+    chosen = []  # [counts]
+    uncovered = []
+    out = []
+    for cid, why in wanted:
+        if any(counts.get(cid) for counts in chosen):
+            continue
+        if cid not in played:
+            uncovered.append(cid)
+            continue
+        best = [d for d in decks if d[2].get(cid)]
+        spec, _, counts = sorted(best, key=lambda d: (not d[1], -d[2][cid], d[0]))[0]
+        chosen.append(counts)
+        opp = OPPONENT_ALT if spec == OPPONENT else OPPONENT
+        out.append(("pair", "%s|%s" % (spec, opp), why))
+    return out + uncovered_note(uncovered)
+
+
+def uncovered_note(ids):
+    """The UNCOVERED note for card ids no candidate deck plays (none for none)."""
+    if not ids:
+        return []
+    return [("note", "UNCOVERED: no deck plays %s; add a tests/sim/decks/cov_*.deck "
+                     "(tests/sim/README.md § Decks) before relying on this run: it will end STATUS 2"
+             % " ".join(sorted(set(ids))))]
+
+
+def plan_cover(repo, cover):
+    """run_sim_diff.sh --cover's up-front check: an `unknown` line per id no
+    set file declares, then the UNCOVERED note for ids no deck plays."""
+    known = card_coverage.all_card_ids(repo)
+    played = played_ids(candidate_decks(repo))
+    return ([("unknown", cid) for cid in cover if cid not in known]
+            + uncovered_note([cid for cid in cover if cid in known and cid not in played]))
+
+
 def played_ids(decks):
     """Card ids at least one of `decks` (candidate_decks) plays."""
     return {cid for _spec, _committed, counts in decks for cid, n in counts.items() if n}
@@ -216,11 +248,17 @@ def uncovered_scripts(repo):
 
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("cmd", choices=("tier", "pairs", "uncovered"))
+    p.add_argument("cmd", choices=("tier", "pairs", "uncovered", "cover"))
     p.add_argument("--repo", required=True)
     p.add_argument("--base", help="base commit sha (required for tier and pairs)")
     p.add_argument("--smoke", action="store_true", help="pairs: changed cards plus control only")
+    p.add_argument("--cover", nargs="*", default=[],
+                   help="pairs: card ids to cover like changed ones; cover: the ids to check")
     args = p.parse_args(argv)
+    if args.cmd == "cover":
+        for kind, *rest in plan_cover(args.repo, args.cover):
+            print("\t".join([kind] + rest))
+        return 0
     if args.cmd == "uncovered":
         for path, ids in uncovered_scripts(args.repo):
             print("\t".join([path] + ids))
@@ -231,7 +269,7 @@ def main(argv):
         tier, why = plan_tier(args.repo, args.base)
         print("tier\t%s\t%s" % (tier, why))
         return 0
-    for kind, *rest in plan_pairs(args.repo, args.base, args.smoke):
+    for kind, *rest in plan_pairs(args.repo, args.base, args.smoke, args.cover):
         print("\t".join([kind] + rest))
     return 0
 

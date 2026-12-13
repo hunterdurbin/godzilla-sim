@@ -22,6 +22,7 @@ main() {
 	mkdir -p "$HOME" "$SIM_DECKLIST_DIR"
 	printf '1 ESD01-002\n' > "$T/deckA.deck"
 	printf '1 ESD02-002\n' > "$T/deckB.deck"
+	printf '[monster deck]\n1 ESD01-003\n' > "$T/deckC.deck"
 	PAIR="@$T/deckA.deck|@$T/deckB.deck"
 
 	WT=""
@@ -113,6 +114,21 @@ main() {
 	# ... and so do differing games whose only moved count is a log:* type.
 	expect split_and_log 1 "$REPO" FAKE_GODOT_SPLIT=1 \
 		FAKE_GODOT_HEAD_EVENTS="log:card_played=6 passive_kind:cannot_move=0" -- --pair "$PAIR"
+
+	# 3b. --cover judges presence in the decks the head runs loaded, not
+	#     resolutions: an id in either deck keeps the verdict (0 resolutions
+	#     here), one in neither deck ends 2, a log-only run too, while a
+	#     STATUS 1 cause still wins.
+	expect cover_present 0 "$REPO" -- --pair "$PAIR" --cover ESD01-002 --cover ESD02-002
+	grep -q '^  ESD02-002 .*  3$' "$OUT" || fail "cover_present: ESD02-002 count not 3"$'\n'"$(cat "$OUT")"
+	grep -q '^UNEXERCISED' "$OUT" && fail "cover_present: flagged"$'\n'"$(cat "$OUT")"
+	expect cover_absent 2 "$REPO" -- --pair "$PAIR" --cover ESD01-002,ESD01-003
+	grep -q '^UNEXERCISED on this tree: ESD01-003 ' "$OUT" || fail "cover_absent: ESD01-003 not named"$'\n'"$(cat "$OUT")"
+	expect cover_absent_log_only 2 "$REPO" FAKE_GODOT_HEAD_EVENTS="log:card_played=7 passive_kind:cannot_move=0" \
+		-- --pair "$PAIR" --cover ESD01-003
+	expect cover_absent_split 1 "$REPO" FAKE_GODOT_SPLIT=1 -- --pair "$PAIR" --cover ESD01-003
+	# ... summed over pairs: absent from one pair, present in another.
+	expect cover_other_pair 0 "$REPO" -- --pair "$PAIR" --pair "@$T/deckC.deck|@$T/deckB.deck" --cover ESD01-003
 
 	# 4. A changed card script no ability or passive of the head reached:
 	#    unexercised, and it outranks log-only. Runs from a scratch worktree of

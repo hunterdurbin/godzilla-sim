@@ -30,12 +30,18 @@ script carries decides what "exercised" means:
            exercised, deck or not (test_effect_smoke still loads every
            script, so a signature GDScript rejects fails the unit suite).
 
-Prints the UNEXERCISED card ids (space-separated) on stdout; the table on
+A --cover id (run_sim_diff.sh --cover: an unchanged card the change
+depends on) is exercised by presence, not resolution count (a passive such
+as can_play_as_monster resolves nothing): per matchup and pair, the head
+games ([SimResult] lines) whose run loaded a deck holding it (its [SimDeck]
+files, main or monster deck), exercised when that total is > 0.
+
+Prints the UNEXERCISED card ids (space-separated) on stdout; the tables on
 stderr.
 
 Usage: card_coverage.py --repo <head worktree> --base-ref <ref>
          --group <label> <log dir> [--group ...] --pairs <n>
-         --decks <deck> ... (2 per pair) --changed <path> ...
+         --decks <deck> ... (2 per pair) --changed <path> ... [--cover <id> ...]
        A deck is a run_sim_diff.sh deck spec (a decklist name, @<path>,
        @res://<path>; decklists.py resolves it as the game does).
 """
@@ -62,18 +68,34 @@ LITERAL_DEFAULT = re.compile(
     r"(?:null|true|false|-?\d[\w.]*|\"[^\"]*\"|'[^']*'|\[\]|\{\})$")
 
 
+CARD_ID = re.compile(r'"id":\s*"([^"]+)"')
+EFFECT_SCRIPT = re.compile(r'"effect_script":\s*"res://([^"]+)"')
+
+
+def set_file_lines(repo):
+    """Per scripts/cards/sets/card_set_*.gd file, its lines (sorted by path)."""
+    for set_file in sorted(glob.glob(os.path.join(repo, "scripts/cards/sets/card_set_*.gd"))):
+        with open(set_file, encoding="utf-8") as f:
+            yield f.readlines()
+
+
 def card_ids_by_script(repo):
     ids_for = {}
-    for set_file in sorted(glob.glob(os.path.join(repo, "scripts/cards/sets/card_set_*.gd"))):
+    for lines in set_file_lines(repo):
         last_id = None
-        for line in open(set_file, encoding="utf-8"):
-            m = re.search(r'"id":\s*"([^"]+)"', line)
+        for line in lines:
+            m = CARD_ID.search(line)
             if m:
                 last_id = m.group(1)
-            m = re.search(r'"effect_script":\s*"res://([^"]+)"', line)
+            m = EFFECT_SCRIPT.search(line)
             if m and last_id:
                 ids_for.setdefault(m.group(1), []).append(last_id)
     return ids_for
+
+
+def all_card_ids(repo):
+    """Every card id the set files declare, scripted or not."""
+    return {m.group(1) for lines in set_file_lines(repo) for line in lines for m in [CARD_ID.search(line)] if m}
 
 
 def counts(log):
@@ -198,6 +220,29 @@ def pair_deck_ids(groups, pairs, decks, repo, dirs=None):
     return ids
 
 
+def head_games_with(groups, pairs, cid):
+    """[(label, [games per pair])]: the head games of each matchup and pair
+    whose run loaded a deck holding `cid` (its [SimDeck] files)."""
+    out = []
+    for label, gdir in groups:
+        row = []
+        for i in range(1, pairs + 1):
+            log = os.path.join(gdir, "head%d.log" % i)
+            has = any(cid in deck_file_ids(path) for path in logged_deck_files(log))
+            row.append(result_count(log) if has else 0)
+        out.append((label, row))
+    return out
+
+
+def result_count(log):
+    """The games a runner log finished: its [SimResult] lines."""
+    try:
+        with open(log, encoding="utf-8", errors="replace") as f:
+            return sum(1 for line in f if line.startswith("[SimResult]"))
+    except OSError:
+        return 0
+
+
 def deck_file_ids(path):
     """Card ids of a .deck file, or none."""
     ids = set()
@@ -221,6 +266,7 @@ def main(argv):
     ap.add_argument("--pairs", type=int, required=True)
     ap.add_argument("--decks", nargs="*", default=[])
     ap.add_argument("--changed", nargs="*", default=[])
+    ap.add_argument("--cover", nargs="*", default=[])
     args = ap.parse_args(argv)
 
     ids_for = card_ids_by_script(args.repo)
@@ -235,9 +281,20 @@ def main(argv):
         return "?" if c is None else str(c.get(cid, 0))
 
     head = "  ".join("%s[%d]" % (label, i + 1) for label, ps in cols for i in range(len(ps)))
-    print("Changed card scripts (abilities resolved + passive effects applied, base->head): %s  total"
-          % head, file=sys.stderr)
     unexercised = []
+    if args.cover:
+        print("Covered cards (--cover; head games with the card in either deck): %s  total" % head,
+              file=sys.stderr)
+        for cid in args.cover:
+            cells = [n for _label, row in head_games_with(args.group, args.pairs, cid) for n in row]
+            total = sum(cells)
+            print("  %-12s %s  %d%s" % (cid, "  ".join(str(n) for n in cells), total,
+                                        "" if total else "  UNEXERCISED: in no head game's deck"), file=sys.stderr)
+            if not total:
+                unexercised.append(cid)
+    if args.changed:
+        print("Changed card scripts (abilities resolved + passive effects applied, base->head): %s  total"
+              % head, file=sys.stderr)
     for path in args.changed:
         try:
             base_text = subprocess.run(["git", "-C", args.repo, "show", "%s:%s" % (args.base_ref, path)],
