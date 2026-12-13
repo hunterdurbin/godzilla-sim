@@ -107,7 +107,8 @@ contains() {
 # own data file) cannot drift from their scope.
 godot_gate() {
 	case "$1" in
-		check_gdscript_warnings.py) echo '\.gd$|^scripts/tools/gdscript_warnings_allowlist\.txt$' ;;
+		# project.godot holds the warning settings and the autoloads.
+		check_gdscript_warnings.py) echo '\.gd$|^project\.godot$|^scripts/tools/gdscript_warnings_allowlist\.txt$' ;;
 		check_ability_declarations.py) echo '\.gd$' ;;
 	esac
 }
@@ -122,7 +123,10 @@ done
 
 FILES=""
 if [ "$STAGED" -eq 1 ]; then
-	FILES="$(git diff --cached --name-only)"
+	if ! FILES="$(git diff --cached --name-only)"; then
+		echo "run_checks: --staged: git diff --cached failed" >&2
+		exit 2
+	fi
 	# Nothing to commit, nothing to check.
 	[ -n "$FILES" ] || exit 0
 fi
@@ -165,7 +169,12 @@ for check in "${CHECKS[@]}"; do
 		args=("$GD_BIN")
 	fi
 	[ "$GHA" -eq 1 ] && echo "::group::$check"
-	python3 "scripts/tools/$check" "${args[@]+"${args[@]}"}"
+	if [ "$godot_part" -eq 1 ]; then
+		python3 "scripts/tools/$check" "${args[@]+"${args[@]}"}"
+	else
+		# Gated off: the check must not find Godot through $GODOT_BIN either.
+		GODOT_BIN="" python3 "scripts/tools/$check" "${args[@]+"${args[@]}"}"
+	fi
 	rc=$?
 	[ "$GHA" -eq 1 ] && echo "::endgroup::"
 	[ "$rc" -eq 0 ] || fail "$check" "$check failed"
