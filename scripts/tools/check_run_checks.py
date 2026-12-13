@@ -40,7 +40,7 @@ def check_names(script_text):
     body = re.search(r"^CHECKS=\(\n(.*?)^\)", script_text, re.M | re.S)
     if not body:
         return []
-    return [line.strip().strip("'").rsplit("|", 1)[1]
+    return [line.strip().strip("'").rsplit("|", 1)[-1]
             for line in body.group(1).splitlines() if line.strip().startswith("'")]
 
 
@@ -70,10 +70,26 @@ class Fixture:
         bindir = os.path.join(root, "bin")
         os.makedirs(bindir)
         os.symlink(sys.executable, os.path.join(bindir, "python3"))
-        for tool in ("dirname", "sed"):
+        for tool in ("dirname", "sed", "git", "grep"):
             os.symlink(shutil.which(tool), os.path.join(bindir, tool))
         self.path = bindir
         self.bash = shutil.which("bash")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.root, *args], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def stage(self, *paths):
+        """A fresh index holding exactly <paths> (a git repo on first use)."""
+        if not os.path.isdir(os.path.join(self.root, ".git")):
+            self.git("init", "-q")
+        self.git("rm", "-r", "-q", "--cached", "--ignore-unmatch", ".")
+        for rel in paths:
+            full = os.path.join(self.root, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, "a", encoding="utf-8") as f:
+                f.write("x\n")
+            self.git("add", "-f", rel)
 
     def run(self, *args, gha=False, fail=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
@@ -183,6 +199,33 @@ def main():
         expect("unknown skip: exit 2", rc == 2 and "check_nope.py" in out, out)
         rc, out = fx.run("--skip")
         expect("bare skip: exit 2", rc == 2, out)
+
+        # --staged (pre-commit, hunterdurbin/godzilla-sim-issue-tracker#47):
+        # every check runs; only the Godot-backed parts wait for a staged
+        # file their gate matches.
+        ability = "check_ability_declarations.py"
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged none (not a repo yet): exit 0", rc == 0 and " ran" not in out, out)
+        fx.stage()
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged nothing: exit 0, nothing ran", rc == 0 and " ran" not in out, out)
+        fx.stage("docs/README.md")
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged README: exit 0", rc == 0, out)
+        expect("staged README: every other check ran",
+               all("%s ran" % c in out for c in others), out)
+        expect("staged README: no Godot part",
+               "%s ran" % GD_WARN not in out and "%s ran /fake/godot" % ability not in out
+               and SKIP_MSG not in out, out)
+        fx.stage("scripts/core/x.gd")
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged .gd: Godot parts get the binary",
+               rc == 0 and "%s ran /fake/godot" % GD_WARN in out
+               and "%s ran /fake/godot" % ability in out, out)
+        fx.stage("scripts/tools/gdscript_warnings_allowlist.txt")
+        rc, out = fx.run("--staged", "/fake/godot")
+        expect("staged warnings allowlist: warnings check runs, ability validation doesn't",
+               "%s ran /fake/godot" % GD_WARN in out and "%s ran /fake/godot" % ability not in out, out)
 
         # --help prints the header comment, through the exit-status line.
         rc, out = fx.run("--help")
