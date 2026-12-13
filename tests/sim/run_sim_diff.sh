@@ -394,9 +394,13 @@ main() {
 	# once, by whichever caller gets here first (a matchup subshell may need it
 	# only for a trace replay the cache misses). Returns 1 when it failed, after
 	# printing the FAIL line, which base.failed carries to every caller waiting.
+	# The lock is an exclusive create (noclobber: O_EXCL), not `mkdir`: Ubuntu
+	# 26.04's mkdir (uutils) can report success on a directory a racing caller
+	# just made, and two `git worktree add`s then wreck each other
+	# (hunterdurbin/godzilla-sim-issue-tracker#205).
 	ensure_base_wt() {
 		[ -f "$WORK/base.ready" ] && return 0
-		if mkdir "$WORK/base.lock" 2>/dev/null; then
+		if (set -o noclobber; : > "$WORK/base.lock") 2>/dev/null; then
 			if ! git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" > "$WORK/base_wt.err" 2>&1 \
 				|| ! cp "$HEAD_WT/tests/sim/bot_simulation_runner.gd" "$BASE_WT/tests/sim/bot_simulation_runner.gd" 2>> "$WORK/base_wt.err"; then
 				echo "FAIL: cannot create the base worktree for $BASE_REF: $(tr '\n' ' ' < "$WORK/base_wt.err")" > "$WORK/base.failed.tmp"

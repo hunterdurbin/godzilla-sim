@@ -169,6 +169,17 @@ main() {
 		grep -q 'TRACE game=' "$WORK/$m.out" && fail "lazy base import failed: $m compared a trace against the failed base"
 	done
 	[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "lazy base import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
+	# ... with a `mkdir` that succeeds on an existing directory (Ubuntu
+	# 26.04's uutils mkdir, racing: hunterdurbin/godzilla-sim-issue-tracker#205),
+	# so it cannot be the lock: the base worktree is still made once.
+	mkdir -p "$T/lax_bin"
+	printf '#!/bin/bash\n/bin/mkdir "$@" 2>/dev/null && exit 0\nfor a in "$@"; do case "$a" in -*) ;; *) [ -d "$a" ] || exit 1 ;; esac; done\nexit 0\n' > "$T/lax_bin/mkdir"
+	chmod +x "$T/lax_bin/mkdir"
+	PATH="$T/lax_bin:$PATH" FAKE_GODOT_IMPORT_FAIL=base FAKE_GODOT_SPLIT=1 SIM_TRACE_MAX=1 run lazy_lax 3 HARD HARD "x" "y" 77 --bots HARD,KAIJU --pair "$PAIR"
+	for m in HARD-HARD KAIJU-KAIJU; do
+		grep -q 'FAIL: .*import.*base' "$WORK/$m.out" || fail "lax mkdir: $m report has no base import FAIL line"$'\n'"$(cat "$WORK/$m.out")"
+		grep -q 'cannot create the base worktree' "$WORK/$m.out" && fail "lax mkdir: $m made the base worktree twice"
+	done
 
 	# 11. A deck that names no file: the runner prints [SimFatal] before any
 	#     game. The pair fails loudly (FATAL line, STATUS 1) without waiting out
