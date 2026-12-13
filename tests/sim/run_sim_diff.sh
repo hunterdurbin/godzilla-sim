@@ -289,10 +289,21 @@ main() {
 	P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
 	progress 0 import
 	GROUP_PIDS=()
+	BASE_JOB="" # the up-front ensure_base_wt, until waited for
 
 	cleanup() {
-		# Matchup subshells first, so none starts another pair's Godot after the
-		# pkill below; then Godot; then the worktrees.
+		# Matchup subshells and the up-front base job first, so none starts
+		# another Godot or `git worktree add` after the pkill below; then Godot;
+		# then the worktrees.
+		# Stopped before its children die: a running job would see its git or
+		# import fail and still write base.failed.
+		if [ -n "$BASE_JOB" ]; then
+			kill -STOP "$BASE_JOB" 2>/dev/null
+			pkill -9 -P "$BASE_JOB" 2>/dev/null # its git / import
+			kill -9 "$BASE_JOB" 2>/dev/null
+			# Reaped here: bash would print "Killed: 9" after the STATUS line.
+			wait "$BASE_JOB" 2>/dev/null
+		fi
 		for gp in "${GROUP_PIDS[@]+"${GROUP_PIDS[@]}"}"; do
 			pkill -9 -P "$gp" 2>/dev/null # its pair subshells
 			kill -9 "$gp" 2>/dev/null
@@ -300,8 +311,9 @@ main() {
 		done
 		pkill -9 -f "$BASE_WT" 2>/dev/null
 		pkill -9 -f "$HEAD_WT" 2>/dev/null
-		git -C "$REPO" worktree remove --force "$BASE_WT" 2>/dev/null
-		git -C "$REPO" worktree remove --force "$HEAD_WT" 2>/dev/null
+		# -f -f: a `worktree add` killed midway leaves its entry locked.
+		git -C "$REPO" worktree remove -f -f "$BASE_WT" 2>/dev/null
+		git -C "$REPO" worktree remove -f -f "$HEAD_WT" 2>/dev/null
 		rm -f "$PROG" "$PROG".tmp*
 	}
 	trap cleanup EXIT
@@ -394,9 +406,13 @@ main() {
 	# once, by whichever caller gets here first (a matchup subshell may need it
 	# only for a trace replay the cache misses). Returns 1 when it failed, after
 	# printing the FAIL line, which base.failed carries to every caller waiting.
+	# The lock is an exclusive create (noclobber: O_EXCL), not `mkdir`: on the
+	# Ubuntu 26.04 CI runner, `mkdir` reported success to two callers racing
+	# for the same directory, and their two `git worktree add`s wrecked each
+	# other (hunterdurbin/godzilla-sim-issue-tracker#205).
 	ensure_base_wt() {
 		[ -f "$WORK/base.ready" ] && return 0
-		if mkdir "$WORK/base.lock" 2>/dev/null; then
+		if (set -o noclobber; : > "$WORK/base.lock") 2>/dev/null; then
 			if ! git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" > "$WORK/base_wt.err" 2>&1 \
 				|| ! cp "$HEAD_WT/tests/sim/bot_simulation_runner.gd" "$BASE_WT/tests/sim/bot_simulation_runner.gd" 2>> "$WORK/base_wt.err"; then
 				echo "FAIL: cannot create the base worktree for $BASE_REF: $(tr '\n' ' ' < "$WORK/base_wt.err")" > "$WORK/base.failed.tmp"
@@ -485,7 +501,10 @@ main() {
 		P1="${BOTS[0]%%:*}"; P2="${BOTS[0]#*:}"
 	fi
 	# base.failed carries ensure_base_wt's FAIL line.
-	[ "$NEED_BASE" -eq 1 ] && { ensure_base_wt > /dev/null 2>&1 & }
+	if [ "$NEED_BASE" -eq 1 ]; then
+		ensure_base_wt > /dev/null 2>&1 &
+		BASE_JOB=$!
+	fi
 	# The head first: its failure need not wait out the base import (cleanup
 	# kills that).
 	if ! wait "$HEAD_IMPORT"; then
@@ -493,6 +512,7 @@ main() {
 		fail_run "import of the working-tree snapshot (head) failed; Import log: $WORK/import_head.log"
 	fi
 	wait
+	BASE_JOB=""
 	if [ -f "$WORK/base.failed" ]; then
 		[ -f "$WORK/import_base.log" ] && sed 's/^/  /' "$WORK/import_base.log"
 		fail_run "$(sed 's/^FAIL: //' "$WORK/base.failed")"

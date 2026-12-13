@@ -13,6 +13,7 @@
 # FAKE_GODOT_SCRIPT_ERROR=1 adds a SCRIPT ERROR line.
 # FAKE_GODOT_IMPORT_FAIL=base|head fails that worktree's --import (a SCRIPT
 # ERROR line, exit 1; tests/import.sh runs it from inside the tree);
+# FAKE_GODOT_IMPORT_SLOW=base|head makes that worktree's --import take 4 s;
 # FAKE_GODOT_SPLIT=1 shifts the head's games, so every game splits.
 # Like the runner, it prints a [SimDeck] line per deck, or a [SimFatal] line
 # and exit 1 for a named deck it cannot find (no game);
@@ -37,6 +38,9 @@ for a in "$@"; do
 		--import)
 			case "$(pwd -P)" in
 				*/"${FAKE_GODOT_IMPORT_FAIL:-none}") echo "SCRIPT ERROR: fake import failure"; exit 1 ;;
+			esac
+			case "$(pwd -P)" in
+				*/"${FAKE_GODOT_IMPORT_SLOW:-none}") sleep 4 ;;
 			esac
 			exit 0 ;;
 		--games=*) games="${a#*=}" ;;
