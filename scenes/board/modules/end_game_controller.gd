@@ -235,8 +235,22 @@ func on_rematch_pressed() -> void:
 		_board._sync._rpc_execute_rematch.rpc()
 
 
+## Rematch negotiation only happens once the match has ended — the one check
+## every rematch RPC handler here passes, whichever adapter (host or client)
+## forwarded it (hunterdurbin/godzilla-sim-issue-tracker#202). The end-game
+## panel is the right signal: it is where a player presses Rematch, and a
+## disconnect win shows it without setting turn_manager.is_game_over.
+func _rematch_open() -> bool:
+	if _board.end_game_panel.visible:
+		return true
+	push_warning("[Rematch] Ignored a rematch RPC: the match has not ended")
+	return false
+
+
 ## Peer -> Peer: signal that this player wants a rematch
 func rpc_rematch_requested() -> void:
+	if not _rematch_open():
+		return
 	opponent_rematch_requested = true
 	_board._on_log_message(GameLog.opponent_wants_rematch(false))
 
@@ -249,6 +263,8 @@ func rpc_rematch_requested() -> void:
 ## Peer -> Peer: the player in seat `sender_pid` asks for a rematch with a
 ## changed deck ({deck_name, monster, main}).
 func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
+	if not _rematch_open():
+		return
 	var deck_name: String = payload.get("deck_name", "")
 	var monster_entries: Array = payload.get("monster", [])
 	var main_entries: Array = payload.get("main", [])
@@ -276,6 +292,8 @@ func rpc_execute_rematch() -> void:
 
 ## Peer -> Peer: opponent declined rematch (chose Main Menu)
 func rpc_rematch_declined() -> void:
+	if not _rematch_open():
+		return
 	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
 	if win_label:
 		win_label.text = win_label.text + "\nOpponent returned to menu."

@@ -21,19 +21,18 @@ func concede(sender_player_id: int) -> void:
 	_board._end_game.rpc_concede(sender_player_id)
 
 
+## The rematch handlers take a request only once the match has ended
+## (EndGameController._rematch_open, shared with the client adapter).
 func rematch_requested(_sender_player_id: int) -> void:
-	if _match_ended():
-		_board._end_game.rpc_rematch_requested()
+	_board._end_game.rpc_rematch_requested()
 
 
 func rematch_with_deck(sender_player_id: int, payload: Dictionary) -> void:
-	if _match_ended():
-		_board._end_game.rpc_rematch_with_deck(sender_player_id, payload)
+	_board._end_game.rpc_rematch_with_deck(sender_player_id, payload)
 
 
 func rematch_declined(_sender_player_id: int) -> void:
-	if _match_ended():
-		_board._end_game.rpc_rematch_declined()
+	_board._end_game.rpc_rematch_declined()
 
 
 func receive_chat(sender_player_id: int, text: String) -> void:
@@ -46,13 +45,3 @@ func player_names_changed() -> void:
 
 func resume_action_prompt(valid_actions: Array) -> void:
 	_board._on_awaiting_action(valid_actions)
-
-
-## Rematch negotiation only happens once the match has ended. The end-game
-## panel is the right signal: it is where the host itself presses Rematch,
-## and a disconnect win shows it without setting turn_manager.is_game_over.
-func _match_ended() -> bool:
-	if _board.end_game_panel.visible:
-		return true
-	push_warning("[Rematch] Ignored a rematch RPC: the match has not ended")
-	return false

@@ -124,6 +124,8 @@ func first_player_cleanup() -> void:
 
 
 # --- Rematch and game end ---
+# The rematch handlers take a request only once the match has ended
+# (EndGameController._rematch_open, shared with the host adapter).
 
 func rematch_requested() -> void:
 	_board._end_game.rpc_rematch_requested()
