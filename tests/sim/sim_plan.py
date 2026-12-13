@@ -18,8 +18,13 @@ shell to print and read:
   pair\t<deckA|deckB>\t<why>
   note\t<text>          printed before the run (an uncovered card, ...)
 
+  uncovered  every card script none of whose cards any candidate deck plays
+         (`<script>\t<card id>...`), from the same deck scan as the
+         UNCOVERED note; the self-test picks its uncovered card here.
+
 Usage: sim_plan.py tier  --repo <head worktree> --base <sha>
        sim_plan.py pairs --repo <head worktree> --base <sha>
+       sim_plan.py uncovered --repo <worktree>
 """
 import argparse
 import glob
@@ -145,6 +150,7 @@ def plan_pairs(repo, base, smoke=False):
     if cards:
         ids_for = card_coverage.card_ids_by_script(repo)
         decks = candidate_decks(repo)
+        played = played_ids(decks)
         chosen = []  # [(spec, counts)]
         uncovered = []
         for path in cards:
@@ -155,10 +161,10 @@ def plan_pairs(repo, base, smoke=False):
             for cid in ids:
                 if any(counts.get(cid) for _, counts in chosen):
                     continue
-                best = [d for d in decks if d[2].get(cid)]
-                if not best:
+                if cid not in played:
                     uncovered.append(cid)
                     continue
+                best = [d for d in decks if d[2].get(cid)]
                 # Committed decks first, then the most copies, then the name.
                 spec, _, counts = sorted(best, key=lambda d: (not d[1], -d[2][cid], d[0]))[0]
                 chosen.append((spec, counts))
@@ -191,13 +197,36 @@ def plan_pairs(repo, base, smoke=False):
     return out
 
 
+def played_ids(decks):
+    """Card ids at least one of `decks` (candidate_decks) plays."""
+    return {cid for _spec, _committed, counts in decks for cid, n in counts.items() if n}
+
+
+def uncovered_scripts(repo):
+    """[(script, [card ids])] for each card script none of whose cards any
+    candidate deck plays, sorted by script path. Shares plan_pairs' deck scan
+    (played_ids): a changed script listed here gets its UNCOVERED note."""
+    played = played_ids(candidate_decks(repo))
+    out = []
+    for path, ids in sorted(card_coverage.card_ids_by_script(repo).items()):
+        if ids and not any(cid in played for cid in ids):
+            out.append((path, ids))
+    return out
+
+
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("cmd", choices=("tier", "pairs"))
+    p.add_argument("cmd", choices=("tier", "pairs", "uncovered"))
     p.add_argument("--repo", required=True)
-    p.add_argument("--base", required=True)
+    p.add_argument("--base", help="base commit sha (required for tier and pairs)")
     p.add_argument("--smoke", action="store_true", help="pairs: changed cards plus control only")
     args = p.parse_args(argv)
+    if args.cmd == "uncovered":
+        for path, ids in uncovered_scripts(args.repo):
+            print("\t".join([path] + ids))
+        return 0
+    if not args.base:
+        p.error("%s needs --base" % args.cmd)
     if args.cmd == "tier":
         tier, why = plan_tier(args.repo, args.base)
         print("tier\t%s\t%s" % (tier, why))

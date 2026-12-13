@@ -41,7 +41,19 @@ reset() { git -C "$WT" reset -q --hard "$BASE" && git -C "$WT" clean -qfd; }
 plan() { python3 "$WT/tests/sim/sim_plan.py" "$@" --repo "$WT" --base "$BASE"; }
 
 CARD=scripts/effects/esd01/esd01_002.gd      # ESD01-002, played by esd01_starter.deck
-NODECK=scripts/effects/ebp01/ebp01_004.gd    # EBP01-004, in no committed deck
+# A card script no committed deck plays, picked at run time from the same
+# deck scan as the UNCOVERED note (a hard-coded one goes stale when a deck
+# starts playing it, hunterdurbin/godzilla-sim-issue-tracker#203).
+UNCOVERED_ALL="$(python3 "$WT/tests/sim/sim_plan.py" uncovered --repo "$WT")" \
+	|| { echo "FAIL: sim_plan.py uncovered failed (see the error above)"; exit 1; }
+# One card id, so the UNCOVERED note names exactly it.
+NODECK_LINE="$(printf '%s\n' "$UNCOVERED_ALL" | awk -F'\t' 'NF == 2' | head -1)"
+NODECK="$(printf '%s' "$NODECK_LINE" | cut -f1)"
+NODECK_ID="$(printf '%s' "$NODECK_LINE" | cut -f2)"
+if [ -z "$NODECK" ] || [ -z "$NODECK_ID" ]; then
+	echo "FAIL: every card script is played by a committed deck; the UNCOVERED cases need one that is not"
+	exit 1
+fi
 
 # <label> <want KAIJU reach: full|fast>. `--tier auto` is always smoke; the
 # reason names the planner when the diff reaches it.
@@ -122,7 +134,7 @@ reset
 
 # A changed card no deck plays is named before anything runs.
 printf '\nconst _T := 0\n' >> "$WT/$NODECK"
-plan pairs | grep -q "^note	UNCOVERED: no deck plays EBP01-004;" || fail "uncovered card not named: $(plan pairs)"
+plan pairs | grep -q "^note	UNCOVERED: no deck plays $NODECK_ID;" || fail "uncovered card not named: $(plan pairs)"
 reset
 
 # --- run_sim_diff.sh with the fake Godot ---------------------------------
@@ -176,7 +188,7 @@ reset
 # A card no deck plays is named before the first pair runs.
 printf '\nconst _T := 0\n' >> "$WT/$NODECK"
 run auto_uncovered 2 --pairs auto --no-cache
-has auto_uncovered '^Pairs: UNCOVERED: no deck plays EBP01-004'
+has auto_uncovered "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
 [ "$(grep -n 'UNCOVERED: no deck' "$OUT" | head -1 | cut -d: -f1)" -lt "$(grep -n 'Sim diff' "$OUT" | head -1 | cut -d: -f1)" ] \
 	|| fail "auto_uncovered: not reported before the run"
 has auto_uncovered '^Pairs: auto added none'
