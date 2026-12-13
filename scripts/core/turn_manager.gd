@@ -81,7 +81,11 @@ func teardown() -> void:
 	## stops on is_game_over, and late resolve_*() calls become no-ops.
 	is_game_over = true
 	flow_state = FlowState.GAME_OVER
-	_silence_listeners()
+	# Only a SignalPlayerInput (live play, lessons) suspends coroutines that
+	# teardown then resumes; KAIJU rollouts and tests skip the walk (~0.2 ms,
+	# once per released rollout).
+	if player_input is SignalPlayerInput:
+		_silence_listeners()
 	if player_input:
 		player_input.teardown()
 	if effect_handler:
@@ -103,7 +107,10 @@ func teardown() -> void:
 ## sound, replay, lesson runner or peer. Disconnecting (rather than guarding
 ## each emit) covers every emit site at once, card scripts included. Private
 ## `_`-prefixed signals stay: the input's open decisions are parked on them
-## and must still be resumed.
+## and must still be resumed. The engine's own handlers on these signals go
+## too (game-over and hand-limit rechecks, log stamping, the reshuffle log):
+## they only log or react to a game the abandoned match no longer plays, and
+## is_game_over is already set.
 func _silence_listeners() -> void:
 	var emitters: Array[Object] = [self]
 	if events:

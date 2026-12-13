@@ -435,6 +435,8 @@ func hand_indices_by_id(seat: int, ids: Array, allowed: Array[int] = []) -> Arra
 
 ## Report that `seat`'s script no longer matches the game (script_diverged).
 func diverge(seat: int, reason: String) -> void:
+	if _torn_down:
+		return # an abandoned lesson: nothing it still asks counts
 	push_warning("[LessonPlayerInput] Seat %d: %s" % [seat, reason])
 	script_diverged.emit(seat, reason)
 
@@ -447,6 +449,8 @@ func diverge(seat: int, reason: String) -> void:
 ## answer is given inside another action's resolution, which teardown could
 ## not resume safely.
 func _scripted_answer(seat: int, kind: String, answers: int) -> Dictionary:
+	if _torn_down:
+		return {} # torn down: the default applies, no entry is used up
 	var next := peek_script_entry(seat)
 	if not next.has("choice"):
 		if answers > 1:

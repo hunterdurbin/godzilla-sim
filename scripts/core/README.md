@@ -39,8 +39,8 @@ per-copy instance ids like `EBP04-067_0_3` — compare with
   the engine, so it must finish to be freed. The effect it returns into runs
   to its end on that match's state, heard by no one; any decision asked
   after teardown answers at once with its default. Engine code awaits only
-  `input.*`: a timer or frame await would resume after the modules are
-  unwired.
+  `input.*` and engine coroutines: a timer or frame await would resume after
+  the modules are unwired (`scripts/tools/check_engine_awaits.py`).
 - **Prompt signatures**: changing a prompt's parameters touches every implementation:
   `player_input.gd`, `scripted_player_input.gd`, `signal_player_input.gd`
   (signal + emit), `scripts/bot/kaiju/kaiju_rollout_input.gd`, test doubles

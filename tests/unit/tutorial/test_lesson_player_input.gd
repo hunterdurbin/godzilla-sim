@@ -364,3 +364,17 @@ func test_a_scripted_deck_arrangement_names_kept_and_discarded_cards() -> void:
 
 	assert_array(arranged["keep"]).is_equal([cards[2], cards[0]])
 	assert_array(arranged["discard"]).is_equal([cards[1]])
+
+
+## An abandoned lesson (GLOSSARY.md, #192): a decision its resumed effect
+## still asks of the scripted seat takes the default, quietly.
+func test_a_scripted_choice_after_teardown_takes_the_default_without_diverging() -> void:
+	_lesson_match()
+	var diverged: Array[int] = []
+	_input.script_diverged.connect(func(seat: int, _r: String) -> void: diverged.append(seat))
+	_input.teardown()
+
+	var picked: int = await _input.choose_option(SCRIPTED, ["a", "b"] as Array[String], "two answers")
+
+	assert_int(picked).is_equal(0)
+	assert_array(diverged).is_empty()

@@ -58,6 +58,7 @@ CHECKS=(
 	'^(scripts|scenes)/.*\.gd$|check_monster_zone_writers.py'
 	'^scripts/(core|effects)/.*\.gd$|check_zone_write_crush.py'
 	'^(scripts|scenes)/.*\.gd$|check_clear_zone_owner.py'
+	'^scripts/(core|effects)/.*\.gd$|check_engine_awaits.py'
 	'^(scripts|scenes)/.*\.gd$|check_rage_writers.py'
 	'^(scripts|scenes)/.*\.gd$|check_hand_discard_owner.py'
 	'^(scenes|scripts/session|scripts/server)/.*\.gd$|check_board_intents.py'
