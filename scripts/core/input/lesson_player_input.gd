@@ -40,8 +40,9 @@ extends SignalPlayerInput
 ## each answer is reported by `choice_answered`.
 ## Call `bind_match(tm)` once the match is built (MatchFactory.setup /
 ## setup_from_save). `teardown()` drops every hold: a held engine resumes
-## into the torn-down match and stops on its is_game_over guards, so no
-## coroutine is left suspended (a suspended one leaks at exit).
+## into the torn-down match, where the turn flow stops on is_game_over, so no
+## coroutine is left suspended (a suspended one leaks at exit; open decisions
+## are resumed by SignalPlayerInput.teardown, #192).
 
 ## Before the turn player's counter check (7.4.2; TurnManager "auto_counter_check").
 const COUNTER_CHECK := &"counter_check"
@@ -220,8 +221,8 @@ func pass_moment(moment: StringName, seat: int) -> void:
 
 
 ## Drop every hold, armed or holding, and the scripts. A held engine
-## resumes and stops on its is_game_over guards (TurnManager.teardown sets
-## them first): a coroutine left suspended on `_released` would leak at exit.
+## resumes and the turn flow stops on is_game_over (TurnManager.teardown sets
+## it first): a coroutine left suspended on `_released` would leak at exit.
 func teardown() -> void:
 	super()
 	_holds.clear()
@@ -434,6 +435,8 @@ func hand_indices_by_id(seat: int, ids: Array, allowed: Array[int] = []) -> Arra
 
 ## Report that `seat`'s script no longer matches the game (script_diverged).
 func diverge(seat: int, reason: String) -> void:
+	if _torn_down:
+		return # an abandoned lesson: nothing it still asks counts
 	push_warning("[LessonPlayerInput] Seat %d: %s" % [seat, reason])
 	script_diverged.emit(seat, reason)
 
@@ -446,6 +449,8 @@ func diverge(seat: int, reason: String) -> void:
 ## answer is given inside another action's resolution, which teardown could
 ## not resume safely.
 func _scripted_answer(seat: int, kind: String, answers: int) -> Dictionary:
+	if _torn_down:
+		return {} # torn down: the default applies, no entry is used up
 	var next := peek_script_entry(seat)
 	if not next.has("choice"):
 		if answers > 1:

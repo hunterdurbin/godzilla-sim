@@ -73,12 +73,19 @@ func teardown() -> void:
 	## component graph can be freed once the owner drops its reference —
 	## without this, EffectHandler <-> modules / ActionHandler <-> resolvers
 	## keep every match object alive forever ("ObjectDB instances leaked at
-	## exit"). Idempotent; safe with suspended effect coroutines (flags are
-	## set first so anything that still resumes bails on the existing
-	## is_game_over guards, and the PlayerInput drops pending decisions so
-	## late resolve_*() calls become no-ops).
+	## exit"). Idempotent. An abandoned match (GLOSSARY.md) may be left with a
+	## decision open: its listeners are cut first, then the PlayerInput
+	## resumes every open decision with its default answer, so no coroutine
+	## stays suspended holding the match (#192). The effect it returns into
+	## runs to its end on this match's state, heard by no one; the turn flow
+	## stops on is_game_over, and late resolve_*() calls become no-ops.
 	is_game_over = true
 	flow_state = FlowState.GAME_OVER
+	# Only a SignalPlayerInput (live play, lessons) suspends coroutines that
+	# teardown then resumes; KAIJU rollouts and tests skip the walk (~0.2 ms,
+	# once per released rollout).
+	if player_input is SignalPlayerInput:
+		_silence_listeners()
 	if player_input:
 		player_input.teardown()
 	if effect_handler:
@@ -92,6 +99,36 @@ func teardown() -> void:
 	player_input = null
 	# game_state intentionally kept: session forwarders may still read it
 	# during the frame the owning scene exits.
+
+
+## Disconnect everything listening to this match — the GameEvents bus, this
+## turn manager's, the EffectHandler's, the game state's and the PlayerInput's
+## signals — so what an abandoned match still does reaches no board, log,
+## sound, replay, lesson runner or peer. Disconnecting (rather than guarding
+## each emit) covers every emit site at once, card scripts included. Private
+## `_`-prefixed signals stay: the input's open decisions are parked on them
+## and must still be resumed. The engine's own handlers on these signals go
+## too (game-over and hand-limit rechecks, log stamping, the reshuffle log):
+## they only log or react to a game the abandoned match no longer plays, and
+## is_game_over is already set.
+func _silence_listeners() -> void:
+	var emitters: Array[Object] = [self]
+	if events:
+		emitters.append(events)
+	if effect_handler:
+		emitters.append(effect_handler)
+	if player_input:
+		emitters.append(player_input)
+	if game_state:
+		emitters.append(game_state)
+		emitters.append_array(game_state.players)
+	for emitter in emitters:
+		for sig: Dictionary in emitter.get_signal_list():
+			var sig_name: String = sig["name"]
+			if sig_name.begins_with("_"):
+				continue
+			for connection: Dictionary in emitter.get_signal_connection_list(sig_name):
+				emitter.disconnect(sig_name, connection["callable"])
 
 
 # --- Game flow ---
