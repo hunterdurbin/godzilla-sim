@@ -30,6 +30,28 @@ The same holds in the other direction: in a PR body or commit message in the
 code repo, a bare `#7` means code-repo PR #7, so write
 `hunterdurbin/godzilla-sim-issue-tracker#7`.
 
+## Tracks: which ticket next
+
+Open work is grouped into **tracks**: a parent issue labelled `track`, whose
+sub-issues are the queue, worked in sub-issue order. All open tracks:
+<https://github.com/hunterdurbin/godzilla-sim-issue-tracker/issues?q=is%3Aissue+is%3Aopen+label%3Atrack>.
+
+- **Next ticket**: `python3 scripts/tools/next_ticket.py <track>` (track =
+  parent number or a piece of its title, e.g. `bot`); with no argument it lists
+  the tracks and each one's next ticket. The next ticket is the first open
+  sub-issue labelled `ready-for-agent` with no open blocker and no assignee;
+  when there is none it prints why each one waits and exits 1. `--claim`
+  assigns it to you (the claim, as in **Wayfinding operations**).
+- **Order** lives in the parent's sub-issue order: drag to reorder on GitHub,
+  or `gh api --method PATCH repos/$ISSUES/issues/<parent>/sub_issues/priority
+  -F sub_issue_id=<db-id> -F before_id=<db-id>`. A hard "must wait" between
+  tickets is a native blocking edge (**Blocking** below), not just order.
+- **New ticket**: add it as a sub-issue of its track (see **Make an issue a
+  sub-issue of a parent**). New track: an issue titled `Track: <area>`,
+  labelled `track`.
+- Untriaged tickets sit in a track but are skipped until `/triage` makes them
+  `ready-for-agent`; `ready-for-human` ones are skipped for agents.
+
 ## Working a ticket
 
 1. **Check blockers.** A ticket with an open blocker waits:
