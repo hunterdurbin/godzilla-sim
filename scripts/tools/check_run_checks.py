@@ -75,8 +75,14 @@ class Fixture:
         self.path = bindir
         self.bash = shutil.which("bash")
 
+    @staticmethod
+    def clean_env():
+        """This environment minus GIT_* (a pre-commit hook sets GIT_DIR /
+        GIT_INDEX_FILE for the real repo; the fixture is its own repo)."""
+        return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
     def git(self, *args):
-        subprocess.run(["git", "-C", self.root, *args], check=True,
+        subprocess.run(["git", "-C", self.root, *args], check=True, env=self.clean_env(),
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def stage(self, *paths):
@@ -92,7 +98,7 @@ class Fixture:
             self.git("add", "-f", rel)
 
     def run(self, *args, gha=False, fail=None):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+        env = {k: v for k, v in self.clean_env().items() if not k.startswith("GITHUB_")}
         env.pop("GODOT_BIN", None)
         env.pop("STUB_FAIL", None)
         env["PATH"] = self.path
