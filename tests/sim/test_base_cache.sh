@@ -156,6 +156,14 @@ main() {
 	[ "$(wc -l < "$CALLS" | tr -d ' ')" -eq 0 ] || fail "head import failed: $(wc -l < "$CALLS" | tr -d ' ') games ran, want 0"
 	grep -q '^FAIL: .*import.*head\|^FAIL: .*working tree' "$OUT" || fail "head import failed: no FAIL line"$'\n'"$(cat "$OUT")"
 	[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "head import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
+	# ... while the base still imports (up front: --no-cache): the run stops
+	# its base job too, which would otherwise finish into $WORK after the exit
+	# (hunterdurbin/godzilla-sim-issue-tracker#205).
+	FAKE_GODOT_IMPORT_FAIL=head FAKE_GODOT_IMPORT_SLOW=base run import_head_slow_base 3 HARD HARD --pair "$PAIR" --no-cache
+	grep -q '^FAIL: .*import.*head\|^FAIL: .*working tree' "$OUT" || fail "head import failed, base slow: no FAIL line"$'\n'"$(cat "$OUT")"
+	sleep 6
+	[ -e "$WORK/base.failed" ] || [ -e "$WORK/base.ready" ] \
+		&& fail "head import failed, base slow: the base job outlived the run ($(ls "$WORK" | tr '\n' ' '))"
 
 	# 10. A base imported late (every main base run cached, a trace replay
 	#     misses) whose import fails: both parallel matchups report the FAIL —
@@ -169,17 +177,29 @@ main() {
 		grep -q 'TRACE game=' "$WORK/$m.out" && fail "lazy base import failed: $m compared a trace against the failed base"
 	done
 	[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "lazy base import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
-	# ... with a `mkdir` that succeeds on an existing directory (Ubuntu
-	# 26.04's uutils mkdir, racing: hunterdurbin/godzilla-sim-issue-tracker#205),
-	# so it cannot be the lock: the base worktree is still made once.
+	# ... with a `mkdir` that succeeds on an existing directory, as the Ubuntu
+	# 26.04 CI runner's did for two racing callers
+	# (hunterdurbin/godzilla-sim-issue-tracker#205): the lock must not rest on
+	# it. A second `git worktree add` onto the base fails "cannot create the
+	# base worktree", so that line in a report means it was made twice.
 	mkdir -p "$T/lax_bin"
-	printf '#!/bin/bash\n/bin/mkdir "$@" 2>/dev/null && exit 0\nfor a in "$@"; do case "$a" in -*) ;; *) [ -d "$a" ] || exit 1 ;; esac; done\nexit 0\n' > "$T/lax_bin/mkdir"
+	cat > "$T/lax_bin/mkdir" <<'LAX'
+#!/bin/bash
+# mkdir, but an operand that already is a directory counts as made.
+/bin/mkdir "$@" 2>/dev/null && exit 0
+for a in "$@"; do
+	case "$a" in -*) ;; *) [ -d "$a" ] || exit 1 ;; esac
+done
+exit 0
+LAX
 	chmod +x "$T/lax_bin/mkdir"
 	PATH="$T/lax_bin:$PATH" FAKE_GODOT_IMPORT_FAIL=base FAKE_GODOT_SPLIT=1 SIM_TRACE_MAX=1 run lazy_lax 3 HARD HARD "x" "y" 77 --bots HARD,KAIJU --pair "$PAIR"
+	[ "$(base_calls)" -eq 0 ] || fail "lax mkdir: base games ran $(base_calls) times, want 0"
 	for m in HARD-HARD KAIJU-KAIJU; do
 		grep -q 'FAIL: .*import.*base' "$WORK/$m.out" || fail "lax mkdir: $m report has no base import FAIL line"$'\n'"$(cat "$WORK/$m.out")"
 		grep -q 'cannot create the base worktree' "$WORK/$m.out" && fail "lax mkdir: $m made the base worktree twice"
 	done
+	[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "lax mkdir: last line '$(tail -1 "$OUT")', want STATUS: 1"
 
 	# 11. A deck that names no file: the runner prints [SimFatal] before any
 	#     game. The pair fails loudly (FATAL line, STATUS 1) without waiting out
