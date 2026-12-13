@@ -42,156 +42,160 @@ set -u
 # Trap signals first. bash runs a trap only after the running child returns,
 # and a child that then exits 0 would let the script carry on to the
 # fast-forward: remember the signal and refuse before touching the branch.
-INTERRUPTED=""
-trap 'INTERRUPTED=1' INT TERM HUP
 
-TICKET="${1:-}"
-GODOT="${2:-${GODOT_BIN:-godot}}"
+main() {
+	INTERRUPTED=""
+	trap 'INTERRUPTED=1' INT TERM HUP
 
-refuse() { echo "merge_ticket.sh: REFUSED: $*" >&2; exit 1; }
+	TICKET="${1:-}"
+	GODOT="${2:-${GODOT_BIN:-godot}}"
 
-[ -n "$TICKET" ] || refuse "usage: scripts/tools/merge_ticket.sh <ticket-branch> [godot_binary]"
-if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
-	refuse "Godot binary not found: $GODOT (pass it as \$2 or set GODOT_BIN)"
-fi
-# A relative path would resolve against the test worktree once the child
-# scripts cd there.
-case "$GODOT" in
-	/*) ;;
-	*/*) GODOT="$(cd "$(dirname "$GODOT")" && pwd)/$(basename "$GODOT")" ;;
-esac
+	refuse() { echo "merge_ticket.sh: REFUSED: $*" >&2; exit 1; }
 
-REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || refuse "not inside a git work tree"
-cd "$REPO" || exit 1
-
-TARGET="$(git symbolic-ref --quiet --short HEAD)" || refuse "HEAD is detached; check out a feat/* branch"
-case "$TARGET" in
-	feat/*) ;;
-	*) refuse "current branch is '$TARGET'; merge_ticket.sh merges only into a feat/* branch" ;;
-esac
-[ "$TICKET" != "$TARGET" ] || refuse "cannot merge '$TARGET' into itself"
-TICKET_SHA="$(git rev-parse --verify --quiet "$TICKET^{commit}")" || refuse "no such branch or commit: $TICKET"
-[ -z "$(git status --porcelain --untracked-files=no)" ] \
-	|| refuse "'$TARGET' has modified or staged files; commit or discard them first"
-
-START_SHA="$(git rev-parse HEAD)"
-if git merge-base --is-ancestor "$TICKET_SHA" "$START_SHA"; then
-	echo "merge_ticket.sh: '$TICKET' is already merged into '$TARGET'; nothing to do"
-	exit 0
-fi
-
-WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/merge_ticket.XXXXXX")" && pwd -P)"
-WT="$WORK/tree"
-# The child scripts start Godot with `--path .` from inside $WT, so its
-# command line never names $WT, and an interrupted run orphans it (a
-# background job ignores SIGINT): find our Godot by its working directory.
-kill_tree_godot() {
-	local pid cwd
-	for pid in $(pgrep -f -- '--headless --path \.' 2>/dev/null); do
-		cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
-		case "$cwd" in "$WT"|"$WT"/*) kill -9 "$pid" 2>/dev/null ;; esac
-	done
-}
-cleanup() {
-	kill_tree_godot
-	if [ "${MERGE_TICKET_KEEP:-0}" = 1 ]; then
-		echo "merge_ticket.sh: kept the test worktree at $WT (git worktree remove --force $WT)"
-	else
-		git -C "$REPO" worktree remove --force "$WT" 2>/dev/null
-		rm -rf "$WORK"
-		git -C "$REPO" worktree prune 2>/dev/null
+	[ -n "$TICKET" ] || refuse "usage: scripts/tools/merge_ticket.sh <ticket-branch> [godot_binary]"
+	if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
+		refuse "Godot binary not found: $GODOT (pass it as \$2 or set GODOT_BIN)"
 	fi
-}
-trap cleanup EXIT
+	# A relative path would resolve against the test worktree once the child
+	# scripts cd there.
+	case "$GODOT" in
+		/*) ;;
+		*/*) GODOT="$(cd "$(dirname "$GODOT")" && pwd)/$(basename "$GODOT")" ;;
+	esac
 
-git worktree add --detach "$WT" "$START_SHA" > /dev/null 2>&1 \
-	|| refuse "cannot create a test worktree at $WT"
-if git show-ref --verify --quiet "refs/heads/$TICKET"; then
-	MSG="Merge branch '$TICKET' into $TARGET"
-else
-	MSG="Merge commit '$TICKET' into $TARGET"
-fi
-# translations/*.translation are binary files Godot's CSV importer generates
-# from the translations/*.csv beside them, so two branches that both edit a
-# CSV conflict on them even when the CSV merges cleanly. When those are the
-# ONLY conflicts (so no CSV conflicted), regenerate them from the merged CSV
-# with the merged tree's own import and conclude the merge. Returns 1 when
-# the conflicts don't qualify, 2 when the regeneration fails.
-regenerate_translations() {
-	local path
-	[ -n "$CONFLICTS" ] || return 1
-	while IFS= read -r path; do
-		case "$path" in
-			translations/*/*) return 1 ;;
-			translations/*.translation) ;;
-			*) return 1 ;;
-		esac
-	done <<< "$CONFLICTS"
-	echo "merge_ticket.sh: only generated translations conflict; regenerating them from the merged CSV:"
-	printf '%s\n' "$CONFLICTS" | sed 's/^/  /'
-	# A conflicted binary file holds our side: delete it, so the import must
-	# write it (and one it does not write fails below).
-	while IFS= read -r path; do rm -f "$WT/$path"; done <<< "$CONFLICTS"
-	"$WT/tests/import.sh" "$GODOT" > "$WORK/regen.log" 2>&1 || {
-		cat "$WORK/regen.log" >&2
-		echo "merge_ticket.sh: the import that regenerates the translations failed" >&2
-		return 2
+	REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || refuse "not inside a git work tree"
+	cd "$REPO" || exit 1
+
+	TARGET="$(git symbolic-ref --quiet --short HEAD)" || refuse "HEAD is detached; check out a feat/* branch"
+	case "$TARGET" in
+		feat/*) ;;
+		*) refuse "current branch is '$TARGET'; merge_ticket.sh merges only into a feat/* branch" ;;
+	esac
+	[ "$TICKET" != "$TARGET" ] || refuse "cannot merge '$TARGET' into itself"
+	TICKET_SHA="$(git rev-parse --verify --quiet "$TICKET^{commit}")" || refuse "no such branch or commit: $TICKET"
+	[ -z "$(git status --porcelain --untracked-files=no)" ] \
+		|| refuse "'$TARGET' has modified or staged files; commit or discard them first"
+
+	START_SHA="$(git rev-parse HEAD)"
+	if git merge-base --is-ancestor "$TICKET_SHA" "$START_SHA"; then
+		echo "merge_ticket.sh: '$TICKET' is already merged into '$TARGET'; nothing to do"
+		exit 0
+	fi
+
+	WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/merge_ticket.XXXXXX")" && pwd -P)"
+	WT="$WORK/tree"
+	# The child scripts start Godot with `--path .` from inside $WT, so its
+	# command line never names $WT, and an interrupted run orphans it (a
+	# background job ignores SIGINT): find our Godot by its working directory.
+	kill_tree_godot() {
+		local pid cwd
+		for pid in $(pgrep -f -- '--headless --path \.' 2>/dev/null); do
+			cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
+			case "$cwd" in "$WT"|"$WT"/*) kill -9 "$pid" 2>/dev/null ;; esac
+		done
 	}
-	while IFS= read -r path; do
-		if [ ! -f "$WT/$path" ]; then
-			echo "merge_ticket.sh: the import did not regenerate $path" >&2
-			return 2
+	cleanup() {
+		kill_tree_godot
+		if [ "${MERGE_TICKET_KEEP:-0}" = 1 ]; then
+			echo "merge_ticket.sh: kept the test worktree at $WT (git worktree remove --force $WT)"
+		else
+			git -C "$REPO" worktree remove --force "$WT" 2>/dev/null
+			rm -rf "$WORK"
+			git -C "$REPO" worktree prune 2>/dev/null
 		fi
-		git -C "$WT" add -- "$path" || return 2
-	done <<< "$CONFLICTS"
-	[ -z "$(git -C "$WT" diff --name-only --diff-filter=U)" ] || return 2
-	# --no-verify: the hooks are the target repo's pre-commit (run_checks.sh
-	# runs on this tree below anyway), and a clean `git merge` runs none.
-	git -C "$WT" commit --no-verify -q -m "$MSG" > "$WORK/commit.log" 2>&1 || {
-		cat "$WORK/commit.log" >&2
-		return 2
 	}
-}
+	trap cleanup EXIT
 
-if ! git -C "$WT" merge --no-ff --no-edit -m "$MSG" "$TICKET_SHA" > "$WORK/merge.log" 2>&1; then
-	CONFLICTS="$(git -C "$WT" diff --name-only --diff-filter=U)"
-	regenerate_translations
-	REGEN=$?
-	if [ "$REGEN" != 0 ]; then
-		cat "$WORK/merge.log" >&2
-		git -C "$WT" merge --abort 2>/dev/null
-		[ -n "$CONFLICTS" ] || refuse "git merge failed in the test worktree (see above)"
-		[ "$REGEN" = 1 ] || refuse "regenerating the conflicted translations failed (see above); '$TARGET' is untouched"
-		refuse "'$TICKET' does not merge cleanly into '$TARGET'; resolve on the ticket branch and rerun"
+	git worktree add --detach "$WT" "$START_SHA" > /dev/null 2>&1 \
+		|| refuse "cannot create a test worktree at $WT"
+	if git show-ref --verify --quiet "refs/heads/$TICKET"; then
+		MSG="Merge branch '$TICKET' into $TARGET"
+	else
+		MSG="Merge commit '$TICKET' into $TARGET"
 	fi
-fi
-MERGE_SHA="$(git -C "$WT" rev-parse HEAD)"
-echo "merge_ticket.sh: testing $MSG (${MERGE_SHA:0:10}) in $WT"
+	# translations/*.translation are binary files Godot's CSV importer generates
+	# from the translations/*.csv beside them, so two branches that both edit a
+	# CSV conflict on them even when the CSV merges cleanly. When those are the
+	# ONLY conflicts (so no CSV conflicted), regenerate them from the merged CSV
+	# with the merged tree's own import and conclude the merge. Returns 1 when
+	# the conflicts don't qualify, 2 when the regeneration fails.
+	regenerate_translations() {
+		local path
+		[ -n "$CONFLICTS" ] || return 1
+		while IFS= read -r path; do
+			case "$path" in
+				translations/*/*) return 1 ;;
+				translations/*.translation) ;;
+				*) return 1 ;;
+			esac
+		done <<< "$CONFLICTS"
+		echo "merge_ticket.sh: only generated translations conflict; regenerating them from the merged CSV:"
+		printf '%s\n' "$CONFLICTS" | sed 's/^/  /'
+		# A conflicted binary file holds our side: delete it, so the import must
+		# write it (and one it does not write fails below).
+		while IFS= read -r path; do rm -f "$WT/$path"; done <<< "$CONFLICTS"
+		"$WT/tests/import.sh" "$GODOT" > "$WORK/regen.log" 2>&1 || {
+			cat "$WORK/regen.log" >&2
+			echo "merge_ticket.sh: the import that regenerates the translations failed" >&2
+			return 2
+		}
+		while IFS= read -r path; do
+			if [ ! -f "$WT/$path" ]; then
+				echo "merge_ticket.sh: the import did not regenerate $path" >&2
+				return 2
+			fi
+			git -C "$WT" add -- "$path" || return 2
+		done <<< "$CONFLICTS"
+		[ -z "$(git -C "$WT" diff --name-only --diff-filter=U)" ] || return 2
+		# --no-verify: the hooks are the target repo's pre-commit (run_checks.sh
+		# runs on this tree below anyway), and a clean `git merge` runs none.
+		git -C "$WT" commit --no-verify -q -m "$MSG" > "$WORK/commit.log" 2>&1 || {
+			cat "$WORK/commit.log" >&2
+			return 2
+		}
+	}
 
-"$WT/tests/import.sh" "$GODOT" > "$WORK/import.log" 2>&1 || {
-	cat "$WORK/import.log" >&2
-	refuse "headless import of the merged tree failed"
+	if ! git -C "$WT" merge --no-ff --no-edit -m "$MSG" "$TICKET_SHA" > "$WORK/merge.log" 2>&1; then
+		CONFLICTS="$(git -C "$WT" diff --name-only --diff-filter=U)"
+		regenerate_translations
+		REGEN=$?
+		if [ "$REGEN" != 0 ]; then
+			cat "$WORK/merge.log" >&2
+			git -C "$WT" merge --abort 2>/dev/null
+			[ -n "$CONFLICTS" ] || refuse "git merge failed in the test worktree (see above)"
+			[ "$REGEN" = 1 ] || refuse "regenerating the conflicted translations failed (see above); '$TARGET' is untouched"
+			refuse "'$TICKET' does not merge cleanly into '$TARGET'; resolve on the ticket branch and rerun"
+		fi
+	fi
+	MERGE_SHA="$(git -C "$WT" rev-parse HEAD)"
+	echo "merge_ticket.sh: testing $MSG (${MERGE_SHA:0:10}) in $WT"
+
+	"$WT/tests/import.sh" "$GODOT" > "$WORK/import.log" 2>&1 || {
+		cat "$WORK/import.log" >&2
+		refuse "headless import of the merged tree failed"
+	}
+
+	# The runner prints its digest and the full log path; keep it on screen.
+	if ! "$WT/tests/run_unit_tests.sh" "$GODOT"; then
+		refuse "the unit suite fails on '$TICKET' merged into '$TARGET'; '$TARGET' is untouched"
+	fi
+	if ! "$WT/scripts/tools/run_checks.sh" "$GODOT"; then
+		refuse "scripts/tools/run_checks.sh fails on '$TICKET' merged into '$TARGET'; '$TARGET' is untouched"
+	fi
+
+	[ -z "$INTERRUPTED" ] || refuse "interrupted; '$TARGET' is untouched"
+	# The suite took minutes: make sure nobody moved the branch or dirtied the
+	# tree meanwhile, or the fast-forward would land something untested.
+	[ "$(git symbolic-ref --quiet --short HEAD)" = "$TARGET" ] \
+		&& [ "$(git rev-parse HEAD)" = "$START_SHA" ] \
+		|| refuse "'$TARGET' moved while the suite ran; rerun to test the new tip"
+	[ -z "$(git status --porcelain --untracked-files=no)" ] \
+		|| refuse "'$TARGET' gained modified files while the suite ran; commit or discard them and rerun"
+
+	git merge --ff-only "$MERGE_SHA" || refuse "fast-forward of '$TARGET' to the tested merge failed"
+	echo "merge_ticket.sh: MERGED '$TICKET' (${TICKET_SHA:0:10}) into '$TARGET' ($(git rev-parse --short HEAD)) — unit suite and checks passed"
+	if [ "$(git rev-parse --verify --quiet "$TICKET^{commit}")" != "$TICKET_SHA" ]; then
+		echo "merge_ticket.sh: WARNING: '$TICKET' moved while the suite ran; its newer commits are NOT merged — rerun" >&2
+	fi
 }
-
-# The runner prints its digest and the full log path; keep it on screen.
-if ! "$WT/tests/run_unit_tests.sh" "$GODOT"; then
-	refuse "the unit suite fails on '$TICKET' merged into '$TARGET'; '$TARGET' is untouched"
-fi
-if ! "$WT/scripts/tools/run_checks.sh" "$GODOT"; then
-	refuse "scripts/tools/run_checks.sh fails on '$TICKET' merged into '$TARGET'; '$TARGET' is untouched"
-fi
-
-[ -z "$INTERRUPTED" ] || refuse "interrupted; '$TARGET' is untouched"
-# The suite took minutes: make sure nobody moved the branch or dirtied the
-# tree meanwhile, or the fast-forward would land something untested.
-[ "$(git symbolic-ref --quiet --short HEAD)" = "$TARGET" ] \
-	&& [ "$(git rev-parse HEAD)" = "$START_SHA" ] \
-	|| refuse "'$TARGET' moved while the suite ran; rerun to test the new tip"
-[ -z "$(git status --porcelain --untracked-files=no)" ] \
-	|| refuse "'$TARGET' gained modified files while the suite ran; commit or discard them and rerun"
-
-git merge --ff-only "$MERGE_SHA" || refuse "fast-forward of '$TARGET' to the tested merge failed"
-echo "merge_ticket.sh: MERGED '$TICKET' (${TICKET_SHA:0:10}) into '$TARGET' ($(git rev-parse --short HEAD)) — unit suite and checks passed"
-if [ "$(git rev-parse --verify --quiet "$TICKET^{commit}")" != "$TICKET_SHA" ]; then
-	echo "merge_ticket.sh: WARNING: '$TICKET' moved while the suite ran; its newer commits are NOT merged — rerun" >&2
-fi
+main "$@"; exit $?

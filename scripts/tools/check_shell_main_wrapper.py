@@ -16,6 +16,12 @@ REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 # Scripts that run long enough to be edited mid-run.
 SCRIPTS = [
     "tests/sim/run_sim_diff.sh",
+    "tests/sim/test_base_cache.sh",
+    "tests/sim/test_sim_verdicts.sh",
+    "tests/sim/test_sim_plan.sh",
+    "tests/harness/run_harness.sh",
+    "tests/run_unit_tests.sh",
+    "scripts/tools/merge_ticket.sh",
 ]
 
 LAST_LINE = 'main "$@"; exit $?'
