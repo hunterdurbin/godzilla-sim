@@ -168,6 +168,7 @@ main() {
 		# ... in place of the trace comparison, not above a bogus one.
 		grep -q 'TRACE game=' "$WORK/$m.out" && fail "lazy base import failed: $m compared a trace against the failed base"
 	done
+	if grep -q 'cannot create the base worktree' "$WORK"/*.out; then echo "=== DEBUG base_trace"; cat "$WORK/base_trace.log"; for f in "$WORK"/git_trace.*; do echo "=== $f"; cat "$f"; done; echo "=== ps"; ps -ef | grep -v grep | grep -i 'simdiff\|worktree' ; fi
 	[ "$(tail -1 "$OUT" | cut -c1-9)" = "STATUS: 1" ] || fail "lazy base import failed: last line '$(tail -1 "$OUT")', want STATUS: 1"
 
 	# 11. A deck that names no file: the runner prints [SimFatal] before any

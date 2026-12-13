@@ -41,17 +41,15 @@ concurrency:
 
 jobs:
   self-test:
-    name: ${{ matrix.test }}
+    name: ${{ matrix.test }} ${{ matrix.rep }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         test:
-          - tests/test_import_noise.sh
           - tests/sim/test_base_cache.sh
-          - tests/sim/test_sim_plan.sh
-          - tests/sim/test_sim_verdicts.sh
+        rep: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
 

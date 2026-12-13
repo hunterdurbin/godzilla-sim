@@ -394,10 +394,13 @@ main() {
 	# once, by whichever caller gets here first (a matchup subshell may need it
 	# only for a trace replay the cache misses). Returns 1 when it failed, after
 	# printing the FAIL line, which base.failed carries to every caller waiting.
+	dbg() { echo "$(date +%s.%N) pid=${BASHPID:-?} ppid=$PPID $*" >> "$WORK/base_trace.log"; }
 	ensure_base_wt() {
+		dbg "enter ready=$([ -f "$WORK/base.ready" ] && echo y) lock=$([ -d "$WORK/base.lock" ] && echo y) wts=$(ls "$(git -C "$REPO" rev-parse --git-common-dir)/worktrees" 2>/dev/null | tr '\n' ,)"
 		[ -f "$WORK/base.ready" ] && return 0
 		if mkdir "$WORK/base.lock" 2>/dev/null; then
-			if ! git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" > "$WORK/base_wt.err" 2>&1 \
+			dbg "LOCK ACQUIRED"
+			if ! GIT_TRACE="$WORK/git_trace.${BASHPID:-x}" git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" > "$WORK/base_wt.err" 2>&1 \
 				|| ! cp "$HEAD_WT/tests/sim/bot_simulation_runner.gd" "$BASE_WT/tests/sim/bot_simulation_runner.gd" 2>> "$WORK/base_wt.err"; then
 				echo "FAIL: cannot create the base worktree for $BASE_REF: $(tr '\n' ' ' < "$WORK/base_wt.err")" > "$WORK/base.failed.tmp"
 			elif ! import_tree "$BASE_WT" "$WORK/import_base.log"; then
@@ -411,6 +414,7 @@ main() {
 			cat "$WORK/base.failed"
 			return 1
 		fi
+		dbg "lock busy, waiting"
 		while [ ! -f "$WORK/base.ready" ] && [ ! -f "$WORK/base.failed" ]; do sleep 1; done
 		[ -f "$WORK/base.ready" ] && return 0
 		cat "$WORK/base.failed"
