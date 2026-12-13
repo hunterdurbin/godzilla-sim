@@ -397,9 +397,9 @@ main() {
 	ensure_base_wt() {
 		[ -f "$WORK/base.ready" ] && return 0
 		if mkdir "$WORK/base.lock" 2>/dev/null; then
-			if ! git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" >/dev/null 2>&1 \
-				|| ! cp "$HEAD_WT/tests/sim/bot_simulation_runner.gd" "$BASE_WT/tests/sim/bot_simulation_runner.gd"; then
-				echo "FAIL: cannot create the base worktree for $BASE_REF" > "$WORK/base.failed.tmp"
+			if ! git -C "$REPO" worktree add --detach "$BASE_WT" "$BASE_SHA" > "$WORK/base_wt.err" 2>&1 \
+				|| ! cp "$HEAD_WT/tests/sim/bot_simulation_runner.gd" "$BASE_WT/tests/sim/bot_simulation_runner.gd" 2>> "$WORK/base_wt.err"; then
+				echo "FAIL: cannot create the base worktree for $BASE_REF: $(tr '\n' ' ' < "$WORK/base_wt.err")" > "$WORK/base.failed.tmp"
 			elif ! import_tree "$BASE_WT" "$WORK/import_base.log"; then
 				echo "FAIL: import of the base worktree ($BASE_REF) failed; Import log: $WORK/import_base.log" > "$WORK/base.failed.tmp"
 			else
