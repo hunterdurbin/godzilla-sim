@@ -90,7 +90,10 @@ moved still gives 1 (a base whose `[SimEffects]` / `[SimPassives]` reads
 `unavailable` compares none of those per-card counts, for 0 and 3 alike); 4 = bad arguments (nothing ran).
 `tests/sim/test_sim_verdicts.sh` checks each verdict against a fake Godot
 (`fake_godot.sh`, shared with `test_base_cache.sh` and `test_sim_plan.sh`);
-run all three after changing the diff tooling.
+run all three after changing the diff tooling. CI runs them (and
+`tests/test_import_noise.sh`) on every PR that touches `tests/sim/`,
+`tests/import.sh`, `scripts/tools/` or the card sets: the `Tooling
+Self-Tests` workflow, one job per test, not a required check.
 Head runs from a snapshot taken at start (HEAD + tracked changes via
 `git stash create`, which leaves the stash stack alone, + untracked
 non-ignored files; an intent-to-add `git add -N` entry, which it cannot
@@ -250,7 +253,9 @@ and resolves a pair's names itself only when its runs printed none. For rules-en
 that exercise them, and cite the `ability:` or event count that proves the
 rule fired (an engine-only change has no UNEXERCISED guard; e.g. a Rage
 trigger change must move the watchers' `ability:` counts). Examples:
-`king_ghidorah.deck` carries 3 <Revenge> cards; for
+`king_ghidorah.deck` carries 3 <Revenge> cards and runs Bloody Chainsaw
+(EBP02-073), so its control pair moves on any Chainsaw change (the card
+script or the bot's Chainsaw heuristics); for
 counter or rank-up rules add `--pair "@tests/sim/decks/cov_counter_rules.deck|@tests/sim/decks/king_ghidorah.deck"`,
 whose header says what it covers). For
 card-script changes, `./tests/sim/decks_with_cards.sh <card_id>...` ranks
@@ -445,7 +450,9 @@ safety net is the nightly sweep, not the ticket.
   traces each changed pair to the fixed code path (from its `TRACE`,
   `SPLIT:` and `EVENTS:` lines), the run shows 0 SCRIPT ERRORs, 0 invariant
   breaks and 0 KAIJU plan divergences (`kaiju_diverged`), and every control pair
-  (`pairs/control.txt`) is identical.
+  (`pairs/control.txt`) is identical — except a pair the change is expected
+  to move, traced like any other: `cov_counter_rules|king_ghidorah` moves on
+  a Bloody Chainsaw (EBP02-073) change, since `king_ghidorah.deck` runs it.
 - **`STATUS: 3` (log-only)**: done for a ticket whose stated change is
   logging (log tokens, log text, game-log entries); cite the listed `log:*`
   deltas. Any other ticket treats it like `STATUS: 1`: trace it. A logging
