@@ -1,0 +1,67 @@
+name: Tooling Self-Tests
+
+# The shell self-tests of the sim / import tooling, run against their fake
+# Godot (no real Godot, no real games): one leg per test, in parallel, on
+# PRs that touch what they cover. hunterdurbin/godzilla-sim-issue-tracker#107.
+#
+# NOT a required status check, and must not become one: the paths filter
+# skips this workflow on unrelated PRs, and a required check that never
+# reports blocks them from merging.
+
+on:
+  pull_request:
+    paths:
+      # The tooling under test, its helpers and its fixtures (decks, pairs).
+      - "tests/sim/**"
+      - "tests/import.sh"
+      - "tests/test_import_noise.sh"
+      # Card ids per script, read through card_coverage.py.
+      - "scripts/cards/sets/**"
+      # Copied into the self-tests' scratch worktrees.
+      - "scripts/tools/**"
+      # Files test_sim_plan.sh edits by name: a rename or move breaks it.
+      # (scripts/tools/check_self_test_paths.py keeps this list in step.)
+      - "scripts/bot/bot_combo.gd"
+      - "scripts/bot/kaiju/**"
+      - "scripts/core/game_state.gd"
+      - "scripts/core/rules_engine.gd"
+      - "scripts/effects/effect_handler.gd"
+      - "scripts/effects/effect_queries.gd"
+      - "scripts/effects/esd01/esd01_002.gd"
+      - "scripts/effects/trigger_map.gd"
+      - ".github/workflows/self-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  self-test:
+    name: ${{ matrix.test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - tests/test_import_noise.sh
+          - tests/sim/test_base_cache.sh
+          - tests/sim/test_sim_plan.sh
+          - tests/sim/test_sim_verdicts.sh
+    steps:
+      - uses: actions/checkout@v4
+
+      # The tests snapshot the tree with `git stash create` and commit in
+      # scratch worktrees: both need an identity. (git, python3 and rsync
+      # ship with the runner image.)
+      - name: Git identity
+        run: |
+          git config --global user.name "self-tests"
+          git config --global user.email "self-tests@localhost"
+
+      - name: Run ${{ matrix.test }}
+        run: bash ${{ matrix.test }}
