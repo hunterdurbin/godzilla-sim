@@ -18,8 +18,13 @@ shell to print and read:
   pair\t<deckA|deckB>\t<why>
   note\t<text>          printed before the run (an uncovered card, ...)
 
+  uncovered  every card script no candidate deck plays any card of
+         (`<script>\t<card id>...`), from the same deck scan as the
+         UNCOVERED note; the self-test picks its uncovered card here.
+
 Usage: sim_plan.py tier  --repo <head worktree> --base <sha>
        sim_plan.py pairs --repo <head worktree> --base <sha>
+       sim_plan.py uncovered --repo <worktree>
 """
 import argparse
 import glob
@@ -191,13 +196,33 @@ def plan_pairs(repo, base, smoke=False):
     return out
 
 
+def uncovered_scripts(repo):
+    """[(script, [card ids])] for each card script whose cards no candidate
+    deck plays, sorted by script path."""
+    decks = candidate_decks(repo)
+    played = set()
+    for _spec, _committed, counts in decks:
+        played.update(cid for cid, n in counts.items() if n)
+    out = []
+    for path, ids in sorted(card_coverage.card_ids_by_script(repo).items()):
+        if ids and not any(cid in played for cid in ids):
+            out.append((path, ids))
+    return out
+
+
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("cmd", choices=("tier", "pairs"))
+    p.add_argument("cmd", choices=("tier", "pairs", "uncovered"))
     p.add_argument("--repo", required=True)
-    p.add_argument("--base", required=True)
+    p.add_argument("--base")
     p.add_argument("--smoke", action="store_true", help="pairs: changed cards plus control only")
     args = p.parse_args(argv)
+    if args.cmd == "uncovered":
+        for path, ids in uncovered_scripts(args.repo):
+            print("\t".join([path] + ids))
+        return 0
+    if not args.base:
+        p.error("%s needs --base" % args.cmd)
     if args.cmd == "tier":
         tier, why = plan_tier(args.repo, args.base)
         print("tier\t%s\t%s" % (tier, why))
