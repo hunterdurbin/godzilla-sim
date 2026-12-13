@@ -741,7 +741,7 @@ main() {
 		cat "$WORK/${m%%:*}-${m#*:}.out"
 		case "${GROUP_STATUS[$gi]}" in
 			0) ;;
-			3) [ "$STATUS" -eq 0 ] && STATUS=3 ;;
+			3) STATUS=1 ;; # DELIBERATE BREAK (#107 demo, reverted next commit)
 			*) STATUS=1 ;;
 		esac
 		gi=$((gi + 1))
