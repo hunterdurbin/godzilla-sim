@@ -121,7 +121,7 @@ resuming any unfinished phase.
 GitHub Issues in the separate repo `hunterdurbin/godzilla-sim-issue-tracker`
 (always pass `--repo`). Blockers, branch per ticket, review, the
 `DESIGN QUESTION` stop, merging into `feat/*` (`merge_ticket.sh`) and PRs to
-main: `docs/agents/issue-tracker.md` § Working a ticket.
+main: `docs/agents/issue-tracker.md` § Tracks (next ticket) and § Working a ticket.
 
 ### Triage labels
 
