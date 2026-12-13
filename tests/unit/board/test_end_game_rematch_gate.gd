@@ -1,7 +1,8 @@
 extends GdUnitTestSuite
 
-## A rematch request from the opponent — with or without a deck change — is
-## taken only once the match has ended, on the host and on the client alike:
+## A rematch request from the opponent — with or without a deck change —, a
+## decline and the host's execute are taken only once the match has ended, on
+## the host and on the client alike:
 ## one check in EndGameController, which both board adapters forward to
 ## (hunterdurbin/godzilla-sim-issue-tracker#202, after #51 for the server).
 
@@ -9,10 +10,15 @@ extends GdUnitTestSuite
 ## The board fields the rematch handlers read.
 class StubBoard extends Node:
 	var end_game_panel: Control
+	var btn_rematch: Button
 	var logged: Array[Dictionary] = []
+	var rematch_resets: int = 0
 
 	func _on_log_message(token: Dictionary) -> void:
 		logged.append(token)
+
+	func _execute_rematch() -> void:
+		rematch_resets += 1
 
 
 const SEAT := 1
@@ -27,6 +33,8 @@ func before_test() -> void:
 	_board = auto_free(StubBoard.new())
 	_board.end_game_panel = auto_free(Control.new())
 	_board.end_game_panel.visible = false # mid-match
+	_board.btn_rematch = auto_free(Button.new())
+	_board.btn_rematch.visible = true
 	_end_game = auto_free(EndGameController.new())
 	_end_game._board = _board
 	_saved_mode = NetworkManager.game_mode
@@ -52,6 +60,26 @@ func test_mid_match_plain_request_changes_nothing() -> void:
 
 	assert_bool(_end_game.opponent_rematch_requested).is_false()
 	assert_array(_board.logged).is_empty()
+
+
+func test_mid_match_decline_changes_nothing() -> void:
+	_end_game.rpc_rematch_declined()
+
+	assert_bool(_board.btn_rematch.visible).is_true()
+
+
+func test_mid_match_execute_rematch_does_not_reset_the_board() -> void:
+	_end_game.rpc_execute_rematch()
+
+	assert_int(_board.rematch_resets).is_equal(0)
+
+
+func test_execute_rematch_after_the_match_ends_resets_the_board() -> void:
+	_board.end_game_panel.visible = true
+
+	_end_game.rpc_execute_rematch()
+
+	assert_int(_board.rematch_resets).is_equal(1)
 
 
 func test_request_with_deck_after_the_match_ends_is_taken() -> void:

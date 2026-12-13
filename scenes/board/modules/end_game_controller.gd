@@ -243,7 +243,7 @@ func on_rematch_pressed() -> void:
 func _rematch_open() -> bool:
 	if _board.end_game_panel.visible:
 		return true
-	push_warning("[Rematch] Ignored a rematch RPC: the match has not ended")
+	push_warning("[Rematch] Ignored a rematch RPC: no match end is showing")
 	return false
 
 
@@ -287,6 +287,8 @@ func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
 
 ## Host -> Client: instruct client to execute the rematch reset
 func rpc_execute_rematch() -> void:
+	if not _rematch_open():
+		return
 	_board._execute_rematch()
 
 
