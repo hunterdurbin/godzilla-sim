@@ -15,12 +15,25 @@ on:
       - "tests/sim/**"
       - "tests/import.sh"
       - "tests/test_import_noise.sh"
-      # Read by the sim tooling: card ids per script (card_coverage.py), and
-      # copied into the self-tests' scratch worktrees.
+      # Card ids per script, read through card_coverage.py.
       - "scripts/cards/sets/**"
+      # Copied into the self-tests' scratch worktrees.
       - "scripts/tools/**"
+      # Files test_sim_plan.sh edits by name: a rename or move breaks it.
+      # (scripts/tools/check_self_test_paths.py keeps this list in step.)
+      - "scripts/bot/bot_combo.gd"
+      - "scripts/bot/kaiju/**"
+      - "scripts/core/game_state.gd"
+      - "scripts/core/rules_engine.gd"
+      - "scripts/effects/effect_handler.gd"
+      - "scripts/effects/effect_queries.gd"
+      - "scripts/effects/esd01/esd01_002.gd"
+      - "scripts/effects/trigger_map.gd"
       - ".github/workflows/self-tests.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: self-tests-${{ github.ref }}
