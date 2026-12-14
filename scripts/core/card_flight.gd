@@ -25,13 +25,15 @@ const KEY_GROUP := "group"
 
 ## What moved the cards. The board maps each cause to an animation kind; a
 ## unit check (tests/unit/board/test_flight_coverage.gd) fails on a cause
-## with none (row 7). Only DRAW is emitted so far: the names after it are
-## provisional, and the track's later tickets that emit them own their final
-## names (row 16).
+## with none (row 7). DRAW and the three hand discards are emitted so far:
+## the names after them are provisional, and the track's later tickets that
+## emit them own their final names (row 16).
 const CAUSE_DRAW := "draw"  # deck → hand: start-phase draw, effect draws, end-phase refill
-const CAUSE_RAGE_DISCARD := "rage_discard"
-const CAUSE_INVADE_DISCARD := "invade_discard"
-const CAUSE_EFFECT_DISCARD := "effect_discard"
+# hand → discard pile, all from CardMover.discard_from_hand
+# (hunterdurbin/godzilla-sim-issue-tracker#243):
+const CAUSE_RAGE_DISCARD := "rage_discard"  # the Gain Rage action's card (5.12)
+const CAUSE_INVADE_DISCARD := "invade_discard"  # the invasion cost (5.14)
+const CAUSE_EFFECT_DISCARD := "effect_discard"  # an effect's discard, either seat's effect
 const CAUSE_PLAY_BATTLE := "play_battle"
 const CAUSE_PLAY_STRATEGY := "play_strategy"
 const CAUSE_PLAY_MONSTER := "play_monster"
