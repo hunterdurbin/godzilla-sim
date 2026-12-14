@@ -207,6 +207,22 @@ func _on_zone_pick(pid: int, target: int, zones: Array[int], _prompt: String, _s
 	runner.input.resolve_zone_target.call_deferred(zone_index)
 
 
+## Answer each card search the engine puts to the human with the offered
+## card `card_id` (a base id; the board's click on it in the deck search
+## gallery), appending the offered base ids to `searches` for each. A
+## bound method, like answer_zone_pick_with.
+func answer_search_with(card_id: String, searches: Array[Array] = []) -> void:
+	runner.input.deck_search_requested.connect(_on_search.bind(card_id, searches))
+
+
+func _on_search(_pid: int, matching: Array[Dictionary], _all: Array[Dictionary], _prompt: String,
+		_skip: bool, card_id: String, searches: Array[Array]) -> void:
+	searches.append(base_ids(matching))
+	for card in matching:
+		if CardUtils.base_id(card) == card_id:
+			runner.input.resolve_deck_search.call_deferred(card)
+			return
+
 # --- Probes: what the current step allows ---
 
 ## Every main-phase game action the board could ask for that the current
