@@ -149,7 +149,10 @@ the shortest worked example of both.
    `expect_explain` and `expect_action_step` (every step allows exactly its
    game action and answers: the exhaustive main-action and answer probes),
    `expect_goal` (the goal completes, no divergence) and
-   `check_back_stops_at` (the Back rules). The test adds only the lesson's
+   `check_back_stops_at` (the Back rules), plus the shared moves and reads
+   `play_monster`, `invade`, `answer_zone_pick_with` (each zone pick the
+   engine opens, optionally recorded), `base_ids` (of a pile) and
+   `counter_numbers`. The test adds only the lesson's
    own checks: the preset board, and the board each waiting step's text
    describes. A preset board that opens a prompt as it loads (Lesson 13's
    Evolution search) passes `LessonPlay.new(path, on_built)` to connect

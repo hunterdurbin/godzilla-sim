@@ -33,17 +33,6 @@ func after_test() -> void:
 	_play = null
 
 
-func _play_monster(card_id: String) -> void:
-	await _play.act(CardEnums.ActionType.PLAY_MONSTER, card_id)
-
-
-func _ids(cards: Array) -> Array[String]:
-	var out: Array[String] = []
-	for card: Dictionary in cards:
-		out.append(CardUtils.base_id(card))
-	return out
-
-
 func test_the_lesson_file_reads_as_the_script() -> void:
 	var lesson := LessonPlay.check_file(LESSON, ["explain", "explain", "action", "explain", "explain",
 		"explain", "action", "explain", "explain"], 1)
@@ -64,8 +53,8 @@ func test_the_preset_board_is_the_scripts() -> void:
 	assert_int(you.monster_zone).is_equal(3)
 	assert_int(you.rage).is_equal(0)
 	assert_int(you.monster_deck.size()).is_equal(3)
-	assert_array(_ids(you.hand)).is_equal([BURST_1, BURST_2, "ESD01-008", "ESD01-013", "ESD01-015",
-		"ESD01-009"])
+	assert_array(LessonPlay.base_ids(you.hand)).is_equal([BURST_1, BURST_2, "ESD01-008", "ESD01-013",
+		"ESD01-015", "ESD01-009"])
 	assert_int(you.main_deck.size()).is_equal(44)
 	assert_array(you.discard_pile).is_empty()
 	assert_bool(you.has_played_monster_this_turn).is_false()
@@ -73,8 +62,8 @@ func test_the_preset_board_is_the_scripts() -> void:
 	assert_str(CardUtils.base_id(opponent.current_monster)).is_equal("ESD02-001")
 	assert_int(opponent.monster_zone).is_equal(3)
 	assert_int(opponent.rage).is_equal(0)
-	assert_array(_ids(opponent.hand)).is_equal(["ESD02-005", "ESD02-009", "ESD02-014", DISCARDED,
-		"ESD02-006"])
+	assert_array(LessonPlay.base_ids(opponent.hand)).is_equal(["ESD02-005", "ESD02-009", "ESD02-014",
+		DISCARDED, "ESD02-006"])
 	assert_int(opponent.main_deck.size()).is_equal(45)
 
 
@@ -98,15 +87,14 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_int(playable.size()).is_equal(1)
 	assert_str(CardUtils.base_id(you.hand[playable[0]])).is_equal(BURST_1)
 	_play.expect_action_step(3, [[CardEnums.ActionType.PLAY_MONSTER, BURST_1, {}]])
-	await _play_monster(BURST_1)
-	await _play.frames()
+	await _play.play_monster(BURST_1)
 
 	# Step 4: rank II on top of rank I, +1 rage (8.5.1.1; Q105). The play
 	# asked the player nothing (script Open question 2).
 	assert_int(_play.step()).is_equal(4)
 	assert_array(human_prompts).is_empty()
 	assert_str(CardUtils.base_id(you.current_monster)).is_equal(BURST_1)
-	assert_array(_ids(you.monster_stack)).is_equal([RANK_I])
+	assert_array(LessonPlay.base_ids(you.monster_stack)).is_equal([RANK_I])
 	assert_int(you.rage).is_equal(1)
 	assert_str(CardUtils.base_id(you.burst_monster)).is_equal(BURST_1)
 	assert_array(_play.allowed_main_actions()).is_empty()
@@ -116,8 +104,8 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_bool(_play.runner.next()).is_true()
 	_play.expect_explain(5)
 	assert_int(opponent.hand.size()).is_equal(4)
-	assert_array(_ids(opponent.discard_pile)).is_equal([DISCARDED])
-	assert_array(_ids(opponent.hand)).not_contains([DISCARDED])
+	assert_array(LessonPlay.base_ids(opponent.discard_pile)).is_equal([DISCARDED])
+	assert_array(LessonPlay.base_ids(opponent.hand)).not_contains([DISCARDED])
 
 	# Step 6: one monster play per turn (8.5.2 in rules-ja; Q240).
 	assert_bool(_play.runner.next()).is_true()
@@ -137,7 +125,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	# before the end-phase refill, so steps 8-9 read that board.
 	assert_int(_play.step()).is_equal(8)
 	assert_bool(_play.runner.can_next()).is_true()
-	assert_array(_ids(you.discard_pile)).is_equal([BURST_1])
+	assert_array(LessonPlay.base_ids(you.discard_pile)).is_equal([BURST_1])
 	assert_str(CardUtils.base_id(you.current_monster)).is_equal(RANK_I)
 	assert_array(you.monster_stack).is_empty()
 	assert_dict(you.burst_monster).is_empty()
@@ -167,4 +155,4 @@ func test_another_game_action_does_not_pass_the_play_step() -> void:
 
 func test_back_returns_through_the_explain_steps_only() -> void:
 	_play = LessonPlay.new(LESSON)
-	await _play.check_back_stops_at(3, func() -> void: await _play_monster(BURST_1))
+	await _play.check_back_stops_at(3, func() -> void: await _play.play_monster(BURST_1))

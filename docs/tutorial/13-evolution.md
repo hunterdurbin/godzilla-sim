@@ -121,3 +121,16 @@ override them.
    phase's player actions; steps 3-5 read the board they leave, and the
    engine then waits on your first main-phase action behind the Lesson
    complete screen.
+6. **Wording changed from the draft** (for the maintainer's pass): step 1
+   says "stack it on top of this card" for "stack it on top", "Any such
+   card works" for "Any 《Mothra》 battle card of rank 5 or lower works",
+   and adds "This time, pick Mothra(imago)(1992)." (item 2: the step
+   dialog collapses while the search is open); step 2 is rewritten to
+   "Evolve: pick Mothra(imago)(1992) from your deck." (item 2: there is no
+   yes/no, the pick is the yes); step 4 says "it was played through
+   Evolution, so you draw 1 card" for "played through Evolution, you draw 1
+   card"; step 5 is rewritten to "【Evolution】 works at the beginning of
+   each of your main phases while the card is in a zone. It's optional, and
+   the new card always comes from your deck, never from your hand." (the
+   draft's "every main phase" read as both players' main phases; 12.6.2
+   says "your main phase").
