@@ -2002,6 +2002,7 @@ func _populate_format_info(mode_id: String) -> void:
 
 	if not mode.has("card_pool"):
 		_add_info_paragraph(tr("STR_DB_FORMAT_INFO_ALL_ALLOWED"))
+		_add_errata_info()
 		var spoiled := GameModeValidator.get_spoiled_sets(CardData.CARD_TEMPLATES.keys())
 		_add_info_heading(tr("STR_DB_FORMAT_INFO_SPOILED_SETS"))
 		_add_info_paragraph(tr("STR_DB_FORMAT_INFO_SPOILED_SETS_RULE"))
@@ -2028,6 +2029,7 @@ func _populate_format_info(mode_id: String) -> void:
 	if not excludes.is_empty():
 		_add_info_heading(tr("STR_DB_FORMAT_INFO_EXCLUDED_CARDS"))
 		_add_info_paragraph(_format_card_list(excludes))
+	_add_errata_info()
 
 	var restricted_0: Array = pool.get("restricted_0", [])
 	if not restricted_0.is_empty():
@@ -2069,6 +2071,20 @@ func _add_info_paragraph(text: String) -> void:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.text = text
 	format_info_body.add_child(label)
+
+
+func _add_errata_info() -> void:
+	## GameModeValidator.ERRATA_REPLACED_BY bans hold in every format, so
+	## each format's info lists them with the number to play instead.
+	var replaced: Dictionary = GameModeValidator.ERRATA_REPLACED_BY
+	if replaced.is_empty():
+		return
+	_add_info_heading(tr("STR_DB_FORMAT_INFO_ERRATA_BANNED"))
+	_add_info_paragraph(tr("STR_DB_FORMAT_INFO_ERRATA_BANNED_RULE"))
+	var lines := PackedStringArray()
+	for banned: String in replaced:
+		lines.append("%s  →  %s" % [_format_card_line(banned), _format_card_line(replaced[banned])])
+	_add_info_paragraph("\n".join(lines))
 
 
 func _format_card_list(card_ids: Array) -> String:
