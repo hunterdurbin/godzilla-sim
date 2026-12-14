@@ -1003,11 +1003,19 @@ func claim_hand_arrivals(card_ids: Array) -> Array[Control]:
 				break
 		if found:
 			_fresh_hand_cards.erase(found)
-			found.set_meta(_META_IN_FLIGHT, found.mouse_filter)
-			found.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			found.modulate.a = 0.0
+			hide_for_flight(found)
 		out.append(found)
 	return out
+
+
+## Hide `card` until its flight lands (`land_hand_card`): the board's hand
+## cards, and the replay viewer's hand-panel cards (no hand_manager there).
+static func hide_for_flight(card: Control) -> void:
+	if card.has_meta(_META_IN_FLIGHT):
+		return
+	card.set_meta(_META_IN_FLIGHT, card.mouse_filter)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.modulate.a = 0.0
 
 
 ## Whether `card` is a hand card still in flight (hidden until it lands):
