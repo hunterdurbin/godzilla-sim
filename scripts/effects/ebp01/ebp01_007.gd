@@ -29,7 +29,7 @@ func get_burst_rank() -> int:
 
 func when_invading_copy_variant(ctx: EffectContext, _from_zone: int, _to_zone: int) -> String:
 	# Only a step whose crush destroyed your battle card does anything.
-	return "crushed" if ctx.metadata.get("crush_destroyed_battle_card", false) else ""
+	return tr("STR_EFF_EBP01_007_COPY_VARIANT") if ctx.metadata.get("crush_destroyed_battle_card", false) else ""
 
 
 func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:

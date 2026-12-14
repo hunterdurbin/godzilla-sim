@@ -131,7 +131,8 @@ func when_invading_copy_variant(_ctx: EffectContext, _from_zone: int, _to_zone: 
 	## TriggerDispatcher.trigger_when_invading); a card whose
 	## on_when_invading reads its zones or ctx.metadata (the step's crush)
 	## returns what it reads. Read at the order prompt, after the step's
-	## crush outcome is stamped.
+	## crush outcome is stamped. The prompt shows it next to the copy, so
+	## return a short translated phrase (tr) naming that step.
 	return ""
 
 
