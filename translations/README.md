@@ -24,9 +24,10 @@ strings.csv  (hand-edited)
 ```
 
 - **Adding a UI/log string:** add the `STR_*` row to `strings.csv` (en + ja;
-  lesson step text, `STR_TUTORIAL_*`, may leave `ja` empty while its English
-  is a draft the maintainer rewrites (hunterdurbin/godzilla-sim-issue-tracker#152
-  row 28): an empty cell falls back to English, as the `STR_TRAIT_*` rows do;
+  an empty `ja` cell falls back to English, as the `STR_TRAIT_*` rows do, but
+  a shipped lesson's step rows, `STR_TUTORIAL_LNN_STEP_MM`, need their `ja`
+  (`tests/unit/tutorial/test_lesson_course.gd`; terms in
+  `docs/tutorial/ja-glossary.md`);
   these rows are the **only** copy of a shipped lesson's step text, the
   `docs/tutorial/NN-*.md` script names the key and
   `scripts/tools/check_tutorial_step_keys.py` enforces it),

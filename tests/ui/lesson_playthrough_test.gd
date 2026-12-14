@@ -20,6 +20,7 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## Env: LESSON_PATH (default Lesson 05), LESSON_NUMBER (default 5),
 ## LESSON_TEST_INPUT=pad (controller) or =drag (the mouse, a card play
 ## dragged from the hand onto its zone), LESSON_TEST_MOBILE=1 (mobile layout),
+## LESSON_TEST_LOCALE=ja (the step text in that locale, in memory only),
 ## VERIFY_SHOT_DIR=<dir> (headful screenshots, one per step). Prints
 ## "LESSON PLAYTHROUGH TEST: PASS". Headless with --verbose it is also a
 ## leak check (no "Leaked instance" line).

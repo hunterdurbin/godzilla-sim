@@ -384,35 +384,35 @@ STR_LESSON_HINT_WAITING,Watch the board…,盤面を見てください…
 STR_LESSON_COMPLETE,Lesson complete,レッスン完了
 STR_LESSON_CONTINUE,Continue,次へ進む
 STR_LESSON_LESSONS,Lessons,レッスン一覧
-STR_LESSON_CALLOUT_RANK,Rank,ランク
+STR_LESSON_CALLOUT_RANK,Rank,等級
 STR_LESSON_CALLOUT_TYPE,Card type,カードの種類
 STR_LESSON_CALLOUT_NAME,Name,カード名
 STR_LESSON_CALLOUT_TEXT,Text,テキスト
 STR_LESSON_CALLOUT_TRAIT,Traits,特徴
 STR_LESSON_CALLOUT_THREAT_LEVEL,Threat level,脅威度
-STR_LESSON_CALLOUT_COUNTER_POWER,Counter power,カウンターパワー
-STR_LESSON_CALLOUT_INVASION_ICON,Invasion icon,侵攻アイコン
+STR_LESSON_CALLOUT_COUNTER_POWER,Counter power,撃退力
+STR_LESSON_CALLOUT_INVASION_ICON,Invasion icon,進攻アイコン
 STR_LESSON_CALLOUT_COLOUR,Colour,色
 STR_MENU_TUTORIAL,Tutorial,チュートリアル
 STR_TUTORIAL_SELECT_SUBTITLE,"Lessons in the recommended order. Every lesson is open.",おすすめの順に並んでいます。どのレッスンからでも始められます。
 STR_TUTORIAL_LESSON_NUMBER_FMT,Lesson {N},レッスン {N}
 STR_TUTORIAL_COMING_SOON,Coming soon,近日公開
 STR_TUTORIAL_L01_TITLE,Board tour,盤面の見方
-STR_TUTORIAL_L01_STEP_01,Welcome! This is a game between two monsters. Each of you has a monster that marches across a row of zones toward the other side. This tour shows you the board.,
-STR_TUTORIAL_L01_STEP_02,"This is your monster card, the [b]invading monster[/b]. It is always in one of your zones; the game starts with your rank I monster in zone 1.",
-STR_TUTORIAL_L01_STEP_03,"You have [b]8 zones[/b], numbered 1 to 8. Your monster moves forward through them, from zone 1 toward zone 8. Your [b]battle cards[/b] are also placed in these zones.",
-STR_TUTORIAL_L01_STEP_04,Zone 8 touches your opponent's zone 8. From your zone 8 your monster can invade straight into your opponent's side.,
-STR_TUTORIAL_L01_STEP_05,"Your opponent has the same 8 zones, mirrored. Their monster marches toward you the same way.",
-STR_TUTORIAL_L01_STEP_06,"This is your [b]monster deck[/b]: the rank II, III and IV versions of your monster, kept face down. When your monster is [b]countered[/b], the next rank comes from here.",
-STR_TUTORIAL_L01_STEP_07,These are your two [b]strategy zones[/b]. A strategy card you activate goes here and does its effect.,
-STR_TUTORIAL_L01_STEP_08,"This is your monster's [b]rage[/b]. Each point of rage gives your monster +5000 threat level, which makes it harder to counter. Rage goes back to 0 at the start of each of your turns.",
-STR_TUTORIAL_L01_STEP_09,"Your [b]deck[/b]: 50 cards, face down, in a fixed order. You draw from the top.",
-STR_TUTORIAL_L01_STEP_10,"Your [b]discard pile[/b]. Used and destroyed cards go here, face up; anyone may look at it.",
-STR_TUTORIAL_L01_STEP_11,Your [b]hand[/b]. Only you can see it. There is no hand size limit.,
-STR_TUTORIAL_L01_STEP_12,"Each turn has four phases: start, main, counter and end. The next lesson walks through them.",
-STR_TUTORIAL_L01_STEP_13,[b]How you win (1):[/b] invade past your zone 8 into your opponent's side while their zone 8 has no battle card. That is [b]victory through invasion[/b].,
-STR_TUTORIAL_L01_STEP_14,[b]How you win (2):[/b] counter your opponent's monster when their monster deck has no next rank to play. That is [b]victory through countering[/b]. The same is true for you: protect your monster deck.,
-STR_TUTORIAL_L01_STEP_15,That's the board. Next: the three kinds of cards.,
+STR_TUTORIAL_L01_STEP_01,Welcome! This is a game between two monsters. Each of you has a monster that marches across a row of zones toward the other side. This tour shows you the board.,ようこそ！これは2体の怪獣が戦うゲームです。お互いの怪獣が、並んだエリアを進んで相手側を目指します。このツアーでは盤面を紹介します。
+STR_TUTORIAL_L01_STEP_02,"This is your monster card, the [b]invading monster[/b]. It is always in one of your zones; the game starts with your rank I monster in zone 1.",これがあなたの怪獣カード、[b]進攻怪獣[/b]です。いつもあなたのエリアのどれかにいます。ゲーム開始時は、等級Ⅰの怪獣がエリア1にいます。
+STR_TUTORIAL_L01_STEP_03,"You have [b]8 zones[/b], numbered 1 to 8. Your monster moves forward through them, from zone 1 toward zone 8. Your [b]battle cards[/b] are also placed in these zones.",あなたには[b]8つのエリア[/b]があり、1から8の番号がついています。怪獣はエリア1からエリア8へ向かって前進します。あなたの[b]交戦カード[/b]もこれらのエリアに置きます。
+STR_TUTORIAL_L01_STEP_04,Zone 8 touches your opponent's zone 8. From your zone 8 your monster can invade straight into your opponent's side.,エリア8は相手のエリア8と隣接しています。あなたのエリア8から、怪獣はそのまま相手側へ進攻できます。
+STR_TUTORIAL_L01_STEP_05,"Your opponent has the same 8 zones, mirrored. Their monster marches toward you the same way.",相手にも同じ8つのエリアが、向かい合わせに並んでいます。相手の怪獣も同じようにあなたに向かって進みます。
+STR_TUTORIAL_L01_STEP_06,"This is your [b]monster deck[/b]: the rank II, III and IV versions of your monster, kept face down. When your monster is [b]countered[/b], the next rank comes from here.",これはあなたの[b]怪獣デッキ[/b]です。等級Ⅱ・Ⅲ・Ⅳの怪獣が裏向きで置かれています。怪獣が[b]撃退される[/b]と、ここから次の等級の怪獣が出てきます。
+STR_TUTORIAL_L01_STEP_07,These are your two [b]strategy zones[/b]. A strategy card you activate goes here and does its effect.,これはあなたの2つの[b]戦略カード置き場[/b]です。発動した戦略カードはここに置かれ、効果を発揮します。
+STR_TUTORIAL_L01_STEP_08,"This is your monster's [b]rage[/b]. Each point of rage gives your monster +5000 threat level, which makes it harder to counter. Rage goes back to 0 at the start of each of your turns.",これはあなたの怪獣の[b]怒り[/b]です。怒り1につき脅威度が+5000され、撃退されにくくなります。怒りはあなたのターンが始まるたびに0に戻ります。
+STR_TUTORIAL_L01_STEP_09,"Your [b]deck[/b]: 50 cards, face down, in a fixed order. You draw from the top.",あなたの[b]山札[/b]（デッキ）です。裏向きの50枚で、順番は変わりません。カードは上から引きます。
+STR_TUTORIAL_L01_STEP_10,"Your [b]discard pile[/b]. Used and destroyed cards go here, face up; anyone may look at it.",あなたの[b]捨て札[/b]です。使ったカードや破壊されたカードが表向きで置かれ、誰でも見ることができます。
+STR_TUTORIAL_L01_STEP_11,Your [b]hand[/b]. Only you can see it. There is no hand size limit.,あなたの[b]手札[/b]です。見られるのはあなただけです。手札の枚数に上限はありません。
+STR_TUTORIAL_L01_STEP_12,"Each turn has four phases: start, main, counter and end. The next lesson walks through them.",各ターンはスタート、メイン、撃退、エンドの4つのフェイズでできています。次のレッスンで順に見ていきます。
+STR_TUTORIAL_L01_STEP_13,[b]How you win (1):[/b] invade past your zone 8 into your opponent's side while their zone 8 has no battle card. That is [b]victory through invasion[/b].,[b]勝ち方（1）：[/b]相手のエリア8に交戦カードがないときに、あなたのエリア8を越えて相手側へ進攻します。これが[b]進攻勝利[/b]です。
+STR_TUTORIAL_L01_STEP_14,[b]How you win (2):[/b] counter your opponent's monster when their monster deck has no next rank to play. That is [b]victory through countering[/b]. The same is true for you: protect your monster deck.,[b]勝ち方（2）：[/b]相手の怪獣デッキに次の等級の怪獣がないときに、相手の怪獣を撃退します。これが[b]撃退勝利[/b]です。あなたも同じなので、怪獣デッキを守りましょう。
+STR_TUTORIAL_L01_STEP_15,That's the board. Next: the three kinds of cards.,盤面の紹介は以上です。次は3種類のカードです。
 STR_TUTORIAL_L02_TITLE,Card types,カードの種類
 STR_TUTORIAL_L03_TITLE,Turn flow,ターンの流れ
 STR_TUTORIAL_L04_TITLE,Gain rage,怒り獲得
@@ -1140,7 +1140,7 @@ STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponen
 STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《MINUS ZERO》を持つカード1枚を手札に加える:
 STR_EFF_EBP05_002_COPY_VARIANT,step into zone 6,エリア6への進攻
 STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるゾーンの数と同じ枚数、山札の上からカードを公開しますか？
-STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<侵攻2>を持つカード1枚を手札に加える:
+STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<足2>を持つカード1枚を手札に加える:
 STR_EFF_EBP05_008_PROMPT,Play 1 Evolution battle card with Baby Godzilla or Little Godzilla from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_011_PROMPT,Choose up to 1 'Godzilla vs. Destoroyah' strategy card from your discard pile to play:,捨て札から「ゴジラVSデストロイア」の戦略カードを最大1枚選んで出現させる:
 STR_EFF_EBP05_014_PROMPT,Send 1 card with King Ghidorah from your deck to your discard pile:,山札から《キングギドラ》を持つカード1枚を捨て札に置く:
@@ -1289,134 +1289,134 @@ STR_EXT_OPEN_FOLDER_TITLE,Open Folder,フォルダを開く
 STR_EXT_OPEN_URL_PROMPT_FMT,Leave the game and open %s in your browser?,ゲームを離れてブラウザで %s を開きますか？
 STR_EXT_OPEN_FOLDER_PROMPT_FMT,Leave the game and open %s in your file manager?,ゲームを離れてファイルマネージャーで %s を開きますか？
 STR_EXT_OPEN_OK,Open,開く
-STR_TUTORIAL_L04_STEP_01,Your opponent has three battle cards: 3000 + 3000 + 2000 = [b]8000[/b] counter power.,
-STR_TUTORIAL_L04_STEP_02,"Your monster's threat level is [b]6000[/b]. At the end of this turn it advances to zone 7. In your opponent's counter phase, 8000 is at least 6000, so they would counter it: it would be pushed back to zone 4 and replaced by the next rank from your monster deck.",
-STR_TUTORIAL_L04_STEP_03,[b]Gain rage:[/b] discard a monster card from your hand. Its rank doesn't matter. Each rage gives your monster +5000 threat level.,
-STR_TUTORIAL_L04_STEP_04,Press [b]Gain Rage[/b] and discard Godzilla(1995).,
-STR_TUTORIAL_L04_STEP_05,Rage 1: threat level 6000 + 5000 = [b]11000[/b]. That beats their 8000.,
-STR_TUTORIAL_L04_STEP_06,Your rage stays through your opponent's whole turn. It only goes back to 0 at the start of [i]your[/i] next turn. Gain it when you need protection.,
-STR_TUTORIAL_L04_STEP_07,Press [b]End Main[/b].,
-STR_TUTORIAL_L04_STEP_08,"Your monster advances to zone 7, closer to the opponent.",
-STR_TUTORIAL_L04_STEP_09,Your opponent's counter phase: 8000 counter power against your 11000. Not enough. Your monster holds zone 7.,
-STR_TUTORIAL_L04_STEP_10,Rage is your shield on your opponent's turn. Lesson complete.,
-STR_TUTORIAL_L05_STEP_01,Your opponent's monster is in [b]zone 6[/b]. That number is your limit: you may play battle cards of [b]rank 6 or lower[/b].,
-STR_TUTORIAL_L05_STEP_02,Mechagodzilla is rank 7 and Destoroyah Perfect Form is rank 8: too high for now. They become playable when the opponent comes closer.,
-STR_TUTORIAL_L05_STEP_03,"Super-X is rank 4, so you can play it. It adds 3000 counter power.",
-STR_TUTORIAL_L05_STEP_04,"You already have a Super-X in zone 1: 3000. The opponent's threat level is 6000. A second Super-X makes [b]6000[/b], and equal is enough to counter.",
-STR_TUTORIAL_L05_STEP_05,"Play Super-X into [b]zone 2[/b], behind your monster. (Your monster destroys your own battle cards in the zones it moves into, so zones behind it are safe.)",
-STR_TUTORIAL_L05_STEP_06,Your counter power is now 6000.,
-STR_TUTORIAL_L05_STEP_07,Press [b]End Main[/b]. The counter phase comes next.,
-STR_TUTORIAL_L05_STEP_08,"[b]Counter![/b] 6000 counter power against 6000 threat. A counter is not optional: whenever you have enough, it happens.",
-STR_TUTORIAL_L05_STEP_09,"A monster countered in zone 6, 7 or 8 is pushed back to the zone behind. Zone 6 → zone 5.",
-STR_TUTORIAL_L05_STEP_10,"Then their next rank comes out of their monster deck and goes on top. Rank II, threat 8000. They have two ranks left.",
-STR_TUTORIAL_L05_STEP_11,Battle cards win the counter phase. Lesson complete.,
-STR_TUTORIAL_L06_STEP_01,"Strategy cards use [b]your own[/b] monster's zone as the limit. Your monster is in zone 3: you may activate strategy cards of [b]rank 3 or lower[/b].",
-STR_TUTORIAL_L06_STEP_02,Burning Godzilla's Rampage is rank 7 and The Legend of Infant Island is rank 5: not yet.,
-STR_TUTORIAL_L06_STEP_03,"Heat Ray is rank 1. Its text: destroy all of your opponent's battle cards in the same column as your monster card.",
-STR_TUTORIAL_L06_STEP_04,"[b]Same column[/b] means the zones lined up across the board. Your zone 3 faces their zones 3 and 8. Their Shinseimaru in zone 8 is in your column; the one in zone 4 is not.",
-STR_TUTORIAL_L06_STEP_05,"Press [b]Strategy[/b] and choose Heat Ray. Both strategy zones are free, so you pick one: put it in your [b]first strategy zone[/b].",
-STR_TUTORIAL_L06_STEP_06,"Heat Ray's text happened as soon as it was placed: the zone 8 Shinseimaru is [b]destroyed[/b], sent to the discard pile. Zone 8 guards against invasion, so this matters later.",
-STR_TUTORIAL_L06_STEP_07,"Heat Ray stays in your strategy zone until the start of your next turn, then goes to the discard pile. You have only two strategy zones: with both full you can't activate another.",
-STR_TUTORIAL_L06_STEP_08,"Strategy cards: check your own zone, then let the text work. Lesson complete.",
-STR_TUTORIAL_L02_STEP_01,"Every card is one of three types: [b]monster[/b], [b]battle[/b] or [b]strategy[/b]. The type is printed on the card.",
-STR_TUTORIAL_L02_STEP_02,"A [b]monster card[/b]. Its rank is written in Roman numerals, I to IV. Its [b]threat level[/b] is how hard it is to counter. Its [b]trait[/b] decides which monsters can follow it.",
-STR_TUTORIAL_L02_STEP_03,"Monster cards can also be in your deck. From your hand you can play one on top of your monster, or discard one to gain rage. You'll try both later.",
-STR_TUTORIAL_L02_STEP_04,A [b]battle card[/b]. You place it in one of your zones. Its [b]counter power[/b] adds up with your other battle cards to counter the enemy monster. Its rank limits when you may play it: no higher than the zone number of your opponent's monster.,
-STR_TUTORIAL_L02_STEP_05,A [b]strategy card[/b]. You activate it into a strategy zone and its text happens at once. Its rank must be no higher than the zone number of [i]your own[/i] monster. White cards fit in any deck.,
-STR_TUTORIAL_L02_STEP_06,"Every card has an [b]invasion icon[/b] in the corner (a footprint). Discard any card to invade, and your monster advances that many zones. A deck may hold at most 10 cards with a 2.",
-STR_TUTORIAL_L02_STEP_07,Words in brackets are [b]reminder text[/b]. They explain a keyword but change nothing.,
-STR_TUTORIAL_L02_STEP_08,"Monster cards march and threaten, battle cards counter, strategy cards change the game. Next: what happens in a turn.",
-STR_TUTORIAL_L03_STEP_01,"Every turn runs four phases in order: [b]start[/b], [b]main[/b], [b]counter[/b], [b]end[/b]. Watch your turn go by.",
-STR_TUTORIAL_L03_STEP_02,"[b]Start phase.[/b] First you draw cards equal to the rank of your [b]opponent's[/b] monster. It is rank I, so you draw 1.",
-STR_TUTORIAL_L03_STEP_03,"Strategy cards you placed on an earlier turn now go to the discard pile. Your Heat Ray from turn 1 leaves, freeing the zone.",
-STR_TUTORIAL_L03_STEP_04,Your rage goes back to 0. Rage only protects you until your next turn.,
-STR_TUTORIAL_L03_STEP_05,"[b]Main phase.[/b] Now you act: play battle cards, activate strategy cards, gain rage, play a monster card, invade. Any order, as many as the rules allow. The next lessons teach each one.",
-STR_TUTORIAL_L03_STEP_06,"This turn, just end your main phase: press [b]End Main[/b].",
-STR_TUTORIAL_L03_STEP_07,"[b]Counter phase.[/b] The game adds up the counter power of your battle cards and compares it with your opponent's threat level. You have none: 0 against 6000, so nothing happens.",
-STR_TUTORIAL_L03_STEP_08,"[b]End phase.[/b] Your monster advances one zone, from 2 to 3. It does this every turn while it is in zone 7 or lower. You can't skip it.",
-STR_TUTORIAL_L03_STEP_09,"Then you draw up to 5 cards. You already have 6, so you draw none.",
-STR_TUTORIAL_L03_STEP_10,Your opponent's turn now runs the same four phases. Lesson complete.,
-STR_TUTORIAL_L07_STEP_01,"Your monster is rank III, Godzilla(1992). The rank I and II cards are underneath: only the top card counts.",
-STR_TUTORIAL_L07_STEP_02,"[b]Play a monster card:[/b] it must be the [b]same rank[/b] as your monster and share a [b]trait[/b]. Godzilla(1993) is rank III with 《Godzilla》: it fits.",
-STR_TUTORIAL_L07_STEP_03,"Your rank IV cards don't fit: wrong rank. A higher rank never comes from your hand.",
-STR_TUTORIAL_L07_STEP_04,Press [b]Play Monster[/b] and play Godzilla(1993).,
-STR_TUTORIAL_L07_STEP_05,"It goes [b]on top[/b] of your stack and becomes your monster: threat level 20000. Playing a monster also gives [b]+1 rage[/b]: 25000.",
-STR_TUTORIAL_L07_STEP_06,"You can play only [b]one monster card per turn[/b], so you're done: press [b]End Main[/b].",
-STR_TUTORIAL_L07_STEP_07,Your monster advances to zone 7.,
-STR_TUTORIAL_L07_STEP_08,"Your opponent plays a rank 7 Godzilla(2023) battle card into their zone 8. It gets +3000 there: 10000. Their counter power is now [b]25000[/b].",
-STR_TUTORIAL_L07_STEP_09,"25000 against your 25000: [b]countered[/b]. Your monster is pushed back from zone 7 to zone 4.",
-STR_TUTORIAL_L07_STEP_10,"This is [b]ranking up[/b]: the next rank, IV, comes out of your monster deck and goes on top. It's the only way to reach a higher rank.",
-STR_TUTORIAL_L07_STEP_11,Rank up: pick [b]Godzilla(1994)[/b] from your monster deck.,
-STR_TUTORIAL_L07_STEP_12,"Your monster keeps its 1 rage: rage belongs to the monster, not to a card, so its threat level is now 40000. Your monster deck is now [b]empty[/b]. If you are countered again, you can't rank up, and you lose.",
-STR_TUTORIAL_L07_STEP_13,Play monsters from your hand for threat and rage; rank up only when countered. Lesson complete.,
-STR_TUTORIAL_L08_STEP_01,"Your opponent's monster is rank IV and their monster deck is empty. If you counter it now, they have no next rank, and [b]you win[/b].",
-STR_TUTORIAL_L08_STEP_02,"Their threat level: 38000, plus 1 rage = 5000 more. [b]43000[/b].",
-STR_TUTORIAL_L08_STEP_03,"Your counter power is the total of [b]all your battle cards[/b]: 13000 + 5000 + 3000 + 10000 = [b]31000[/b]. Your monster's own threat level doesn't count.",
-STR_TUTORIAL_L08_STEP_04,"Why is your zone 8 Mechagodzilla worth 10000? Its text: +5000 while the opponent's monster is rank IV or higher, and +3000 more when it is in the same column as their monster.",
-STR_TUTORIAL_L08_STEP_05,"Your zone 2 is in the same column as their zones 4 and 7. Their monster is in zone 7. A Mechagodzilla in your zone 2 gets both bonuses: [b]13000[/b].",
-STR_TUTORIAL_L08_STEP_06,"Play your second Mechagodzilla into [b]zone 2[/b]. (Rank 7: their monster is in zone 7, so it's allowed.)",
-STR_TUTORIAL_L08_STEP_07,"31000 + 13000 = [b]44000[/b], against 43000. In any other zone it would add only 10000: 41000, not enough.",
-STR_TUTORIAL_L08_STEP_08,Press [b]End Main[/b].,
-STR_TUTORIAL_L08_STEP_09,Counter! First their monster is pushed back from zone 7 to zone 4…,
-STR_TUTORIAL_L08_STEP_10,"…then they must take a rank V monster from their monster deck. There is none. [b]Victory through countering![/b]",
-STR_TUTORIAL_L08_STEP_11,"Count every bonus, count their rage, and the counter phase wins games. Lesson complete.",
-STR_TUTORIAL_L09_STEP_01,"Your monster moves forward in two ways. Every end phase it [b]advances[/b] one zone, but never past zone 8. And once per turn you may [b]invade[/b].",
-STR_TUTORIAL_L09_STEP_02,"It moves back only when something makes it [b]retreat[/b], most often a counter: a monster countered in zone 6, 7 or 8 goes back to zone 5, 4 or 3. Theirs was countered in zone 7 and now stands in zone 4.",
-STR_TUTORIAL_L09_STEP_03,"To win, invade from your zone 8 into their side [b]while their zone 8 has no battle card[/b]. Their Reinforcements is guarding it.",
-STR_TUTORIAL_L09_STEP_04,"Burning Godzilla's Rampage: choose one of their zones and destroy all of their battle cards in it and in the zones next to it. Rank 7: your monster is in zone 7, so you may activate it.",
-STR_TUTORIAL_L09_STEP_05,"Press [b]Strategy[/b] and choose Burning Godzilla's Rampage. Put it in your [b]first strategy zone[/b], then choose their [b]zone 8[/b].",
-STR_TUTORIAL_L09_STEP_06,"Their zone 8 and the zones next to it are cleared: Shinseimaru in zone 7 is destroyed too (zone 3, also next to it, was empty). Their zone 8 is open.",
-STR_TUTORIAL_L09_STEP_07,"[b]Invade:[/b] discard any card from your hand, and your monster advances as many zones as its invasion icon, one zone at a time.",
-STR_TUTORIAL_L09_STEP_08,"From zone 7, a 2 takes you into zone 8 and then past it: a win. A card with a 1 would stop you in zone 8, and the end-phase advance never takes you past zone 8.",
-STR_TUTORIAL_L09_STEP_09,One cost: your monster [b]destroys your own battle cards[/b] in each zone it moves into. Your Super-X in zone 8 will be destroyed on the way.,
-STR_TUTORIAL_L09_STEP_10,Press [b]Invade[/b] and discard Destoroyah Perfect Form.,
-STR_TUTORIAL_L09_STEP_11,"Zone 8, then over the line: [b]victory through invasion![/b] Lesson complete.",
-STR_TUTORIAL_L10_STEP_01,"Some cards say [b]【Enter】[/b]. That ability happens when the card is [b]played[/b]. This Godzilla(2023)'s Enter: destroy 1 of your opponent's battle cards of [b]rank 4 or lower[/b]. (Its 【Burst 2】 has a lesson of its own.)",
-STR_TUTORIAL_L10_STEP_02,"Their Super-X in zone 8 is rank 4: a valid target. Their Mechagodzilla(1993) in zone 7 is rank 7: too high.",
-STR_TUTORIAL_L10_STEP_03,"Your monster is rank III and this card is rank III with 《Godzilla》, so you can play it normally.",
-STR_TUTORIAL_L10_STEP_04,"Press [b]Play Monster[/b] and play Godzilla(2023). For its Enter, choose their [b]zone 8[/b].",
-STR_TUTORIAL_L10_STEP_05,"[b]Enter![/b] The Super-X is destroyed and goes to their discard pile. Their zone 8 is unguarded.",
-STR_TUTORIAL_L10_STEP_06,"Playing the monster also gave you [b]+1 rage[/b], as always.",
-STR_TUTORIAL_L10_STEP_07,"Enter also works when a monster arrives from your monster deck after a counter, or is played by another card. Lesson complete.",
-STR_TUTORIAL_L11_STEP_01,"Reinforcements has [b]【Awakening 4】[/b]: +3000 counter power, but only while [b]your[/b] monster is in zone 4 or beyond.",
-STR_TUTORIAL_L11_STEP_02,"Your monster is in zone 3, so Reinforcements is asleep: [b]2000[/b] counter power. Their monster's threat level is 5000.",
-STR_TUTORIAL_L11_STEP_03,"[b]Invade[/b] one zone: discard a card with a 1 in its invasion icon, like Operation Wadatsumi.",
-STR_TUTORIAL_L11_STEP_04,Press [b]Invade[/b] and discard Operation Wadatsumi.,
-STR_TUTORIAL_L11_STEP_05,"Zone 4: Reinforcements [b]awakens[/b]. 2000 + 3000 = [b]5000[/b] counter power.",
-STR_TUTORIAL_L11_STEP_06,Press [b]End Main[/b]. The counter phase comes next.,
-STR_TUTORIAL_L11_STEP_07,"5000 against 5000: [b]countered[/b]. Their monster is in zone 5, so it doesn't move back, but it ranks up.",
-STR_TUTORIAL_L11_STEP_08,【Awakening】 rewards moving forward. Lesson complete.,
-STR_TUTORIAL_L12_STEP_01,"This rank II monster has [b]【Burst 1】[/b]: while your monster is rank I, you may play it anyway. At the beginning of your end phase it goes to your discard pile.",
-STR_TUTORIAL_L12_STEP_02,"This one has 【Burst 2】: it needs a rank II monster. Not today.",
-STR_TUTORIAL_L12_STEP_03,Press [b]Play Monster[/b] and play the 【Burst 1】 Godzilla(2023).,
-STR_TUTORIAL_L12_STEP_04,"It goes [b]on top[/b] of your stack and gives [b]+1 rage[/b], like any monster you play.",
-STR_TUTORIAL_L12_STEP_05,"Its [b]【Enter】[/b] also happens: your opponent discards down to 4 cards. They choose which.",
-STR_TUTORIAL_L12_STEP_06,That's your [b]one monster play[/b] this turn.,
-STR_TUTORIAL_L12_STEP_07,Press [b]End Main[/b].,
-STR_TUTORIAL_L12_STEP_08,"[b]End phase:[/b] the Burst card goes to your discard pile and your rank I monster is back on top. Its 【Enter】 does not happen again.",
-STR_TUTORIAL_L12_STEP_09,"Burst: a strong monster for one turn. What stays is its 【Enter】 effect and the +1 rage, which belongs to your invading monster, not to the Burst card. Lesson complete.",
-STR_TUTORIAL_L13_STEP_01,"Mothra(larva) has [b]【Evolution 5】[/b] 《Mothra》. At the beginning of your main phase, you may search your deck for a 《Mothra》 battle card of [b]rank 5 or lower[/b] and stack it on top of this card. [b]Any[/b] such card works: a lower rank, or even the same card. This time, pick [b]Mothra(imago)(1992)[/b].",
-STR_TUTORIAL_L13_STEP_02,Evolve: pick [b]Mothra(imago)(1992)[/b] from your deck.,
-STR_TUTORIAL_L13_STEP_03,"Mothra(imago) is now on top. Only the [b]top card[/b] counts: 5000 counter power, not 6000.",
-STR_TUTORIAL_L13_STEP_04,"Mothra(imago)'s [b]【Enter】[/b]: it was played through Evolution, so you draw 1 card.",
-STR_TUTORIAL_L13_STEP_05,"【Evolution】 works at the beginning of each of your main phases while the card is in a zone. It's optional, and the new card always comes from your deck, never from your hand. Lesson complete.",
-STR_TUTORIAL_L14_STEP_01,"Dorat has [b]【Revenge】[/b]: when it goes from the field to your discard pile, you may return 1 《King Ghidorah》 monster card from your discard pile to your hand.",
-STR_TUTORIAL_L14_STEP_02,Your monster destroys your own battle cards in the zones it moves into. That counts for 【Revenge】.,
-STR_TUTORIAL_L14_STEP_03,"Press [b]Invade[/b] and discard a Godzillasaurus (invasion icon 1). For Dorat's 【Revenge】, take back [b]King Ghidorah(1991)[/b].",
-STR_TUTORIAL_L14_STEP_04,Your monster moves into zone 4 and Dorat is destroyed. [b]【Revenge】![/b] King Ghidorah(1991) comes back from your discard pile to your hand.,
-STR_TUTORIAL_L14_STEP_05,"It's rank III like your monster: you could play it, or discard it for rage.",
-STR_TUTORIAL_L14_STEP_06,"【Revenge】 works on either player's turn. It does not happen when you replace a battle card by playing another on top, or when the card is under another card. Lesson complete.",
-STR_TUTORIAL_L15_STEP_01,"This Godzilla(2023) has [b]【Dominate】[/b]: +3000 counter power, but only while your monster's zone number is [b]the same as or higher than[/b] your opponent's monster's.",
-STR_TUTORIAL_L15_STEP_02,"You are in zone 4 and they are in zone 5: you are [b]behind[/b], so 【Dominate】 is off. [b]2000[/b] counter power against their threat level of 5000.",
-STR_TUTORIAL_L15_STEP_03,"Invade one zone: press [b]Invade[/b] and discard Humanity's Crime and Punishment, which has a 1 in its invasion icon.",
-STR_TUTORIAL_L15_STEP_04,"Zone 5 against zone 5: [b]level[/b]. 【Dominate】 is on: 2000 + 3000 = [b]5000[/b] counter power.",
-STR_TUTORIAL_L15_STEP_05,Press [b]End Main[/b]. The counter phase comes next.,
-STR_TUTORIAL_L15_STEP_06,"5000 against 5000: [b]countered[/b]. Their monster is in zone 5, so it doesn't move back, but it ranks up.",
-STR_TUTORIAL_L15_STEP_07,"【Awakening】 checks your own zone; 【Dominate】 compares yours with your opponent's. Lesson complete.",
-STR_TUTORIAL_L16_STEP_01,"Their monster's threat level is 8000, plus 2 rage (10000): [b]18000[/b]. Your counter power: 5000 + 3000 = [b]8000[/b]. Not close.",
-STR_TUTORIAL_L16_STEP_02,"Your monster has [b]【When Invading】[/b]: reduce your opponent's rage by 1, twice if you invaded 2 zones. It happens after your monster has finished advancing.",
-STR_TUTORIAL_L16_STEP_03,Invade with a 2: press [b]Invade[/b] and discard Destoroyah Perfect Form.,
-STR_TUTORIAL_L16_STEP_04,"Zone 3 → zone 5, then 【When Invading】 twice: their rage 2 → 0. Their threat level is back to [b]8000[/b].",
-STR_TUTORIAL_L16_STEP_05,Press [b]End Main[/b]. The counter phase comes next.,
-STR_TUTORIAL_L16_STEP_06,"8000 against 8000: [b]countered[/b]. Their monster goes back from zone 6 to zone 5, and it ranks up.",
-STR_TUTORIAL_L16_STEP_07,"【When Invading】 only happens when your monster really advances by invading: not on the end-phase advance, and not if it can't move. Lesson complete.",
+STR_TUTORIAL_L04_STEP_01,Your opponent has three battle cards: 3000 + 3000 + 2000 = [b]8000[/b] counter power.,相手には交戦カードが3枚あります：3000 + 3000 + 2000 = 撃退力[b]8000[/b]。
+STR_TUTORIAL_L04_STEP_02,"Your monster's threat level is [b]6000[/b]. At the end of this turn it advances to zone 7. In your opponent's counter phase, 8000 is at least 6000, so they would counter it: it would be pushed back to zone 4 and replaced by the next rank from your monster deck.",あなたの怪獣の脅威度は[b]6000[/b]です。このターンの終わりにエリア7へ前進します。相手の撃退フェイズでは8000が6000以上なので撃退され、エリア4へ戻されて、怪獣デッキから次の等級の怪獣が上に重なります。
+STR_TUTORIAL_L04_STEP_03,[b]Gain rage:[/b] discard a monster card from your hand. Its rank doesn't matter. Each rage gives your monster +5000 threat level.,[b]怒りの獲得：[/b]手札の怪獣カードを1枚捨てます。等級は関係ありません。怒り1につき、あなたの怪獣の脅威度が+5000されます。
+STR_TUTORIAL_L04_STEP_04,Press [b]Gain Rage[/b] and discard Godzilla(1995).,[b]怒り獲得[/b]を押して、ゴジラ(1995)を捨ててください。
+STR_TUTORIAL_L04_STEP_05,Rage 1: threat level 6000 + 5000 = [b]11000[/b]. That beats their 8000.,怒り1：脅威度は6000 + 5000 = [b]11000[/b]。相手の8000を上回ります。
+STR_TUTORIAL_L04_STEP_06,Your rage stays through your opponent's whole turn. It only goes back to 0 at the start of [i]your[/i] next turn. Gain it when you need protection.,怒りは相手のターンの間ずっと残ります。0に戻るのは[i]あなたの[/i]次のターンの開始時です。守りが必要なときに獲得しましょう。
+STR_TUTORIAL_L04_STEP_07,Press [b]End Main[/b].,[b]メイン終了[/b]を押してください。
+STR_TUTORIAL_L04_STEP_08,"Your monster advances to zone 7, closer to the opponent.",あなたの怪獣がエリア7へ前進し、相手に近づきます。
+STR_TUTORIAL_L04_STEP_09,Your opponent's counter phase: 8000 counter power against your 11000. Not enough. Your monster holds zone 7.,相手の撃退フェイズ：撃退力8000に対して、あなたは11000。足りません。あなたの怪獣はエリア7に留まります。
+STR_TUTORIAL_L04_STEP_10,Rage is your shield on your opponent's turn. Lesson complete.,怒りは相手のターンの盾になります。レッスン完了です。
+STR_TUTORIAL_L05_STEP_01,Your opponent's monster is in [b]zone 6[/b]. That number is your limit: you may play battle cards of [b]rank 6 or lower[/b].,相手の怪獣は[b]エリア6[/b]にいます。この番号が上限で、[b]等級6以下[/b]の交戦カードを出現させられます。
+STR_TUTORIAL_L05_STEP_02,Mechagodzilla is rank 7 and Destoroyah Perfect Form is rank 8: too high for now. They become playable when the opponent comes closer.,メカゴジラは等級7、デストロイア完全体は等級8なので、今は高すぎます。相手が近づけば出現させられるようになります。
+STR_TUTORIAL_L05_STEP_03,"Super-X is rank 4, so you can play it. It adds 3000 counter power.",スーパーXは等級4なので出現させられます。撃退力を3000加えます。
+STR_TUTORIAL_L05_STEP_04,"You already have a Super-X in zone 1: 3000. The opponent's threat level is 6000. A second Super-X makes [b]6000[/b], and equal is enough to counter.",エリア1にはすでにスーパーXがいます：3000。相手の脅威度は6000です。スーパーXがもう1枚あれば[b]6000[/b]。同じ値なら撃退できます。
+STR_TUTORIAL_L05_STEP_05,"Play Super-X into [b]zone 2[/b], behind your monster. (Your monster destroys your own battle cards in the zones it moves into, so zones behind it are safe.)",スーパーXを[b]エリア2[/b]、あなたの怪獣の後ろに出現させてください。（怪獣は移動先のエリアにいる自分の交戦カードを破壊するので、後ろのエリアなら安全です。）
+STR_TUTORIAL_L05_STEP_06,Your counter power is now 6000.,あなたの撃退力は6000になりました。
+STR_TUTORIAL_L05_STEP_07,Press [b]End Main[/b]. The counter phase comes next.,[b]メイン終了[/b]を押してください。次は撃退フェイズです。
+STR_TUTORIAL_L05_STEP_08,"[b]Counter![/b] 6000 counter power against 6000 threat. A counter is not optional: whenever you have enough, it happens.",[b]撃退！[/b]撃退力6000対脅威度6000。撃退は任意ではありません。撃退力が足りていれば必ず起こります。
+STR_TUTORIAL_L05_STEP_09,"A monster countered in zone 6, 7 or 8 is pushed back to the zone behind. Zone 6 → zone 5.",エリア6・7・8で撃退された怪獣は、後ろのエリアへ戻されます。エリア6→エリア5。
+STR_TUTORIAL_L05_STEP_10,"Then their next rank comes out of their monster deck and goes on top. Rank II, threat 8000. They have two ranks left.",次に、相手の怪獣デッキから次の等級の怪獣が出てきて、上に重なります。等級Ⅱ、脅威度8000。相手の残りの等級はあと2つです。
+STR_TUTORIAL_L05_STEP_11,Battle cards win the counter phase. Lesson complete.,撃退フェイズを制するのは交戦カードです。レッスン完了です。
+STR_TUTORIAL_L06_STEP_01,"Strategy cards use [b]your own[/b] monster's zone as the limit. Your monster is in zone 3: you may activate strategy cards of [b]rank 3 or lower[/b].",戦略カードは[b]あなた自身の[/b]怪獣のエリアが上限です。あなたの怪獣はエリア3にいるので、[b]等級3以下[/b]の戦略カードを発動できます。
+STR_TUTORIAL_L06_STEP_02,Burning Godzilla's Rampage is rank 7 and The Legend of Infant Island is rank 5: not yet.,バーニングゴジラ暴走は等級7、インファント島の伝説は等級5なので、まだ発動できません。
+STR_TUTORIAL_L06_STEP_03,"Heat Ray is rank 1. Its text: destroy all of your opponent's battle cards in the same column as your monster card.",放射熱線は等級1です。テキスト：あなたの怪獣カードと同じ縦列にいる相手の交戦カードをすべて破壊する。
+STR_TUTORIAL_L06_STEP_04,"[b]Same column[/b] means the zones lined up across the board. Your zone 3 faces their zones 3 and 8. Their Shinseimaru in zone 8 is in your column; the one in zone 4 is not.",[b]同じ縦列[/b]とは、盤面をはさんで一列に並んだエリアのことです。あなたのエリア3は、相手のエリア3と8に向かい合っています。相手のエリア8の新生丸はあなたの縦列にいますが、エリア4の新生丸はいません。
+STR_TUTORIAL_L06_STEP_05,"Press [b]Strategy[/b] and choose Heat Ray. Both strategy zones are free, so you pick one: put it in your [b]first strategy zone[/b].",[b]戦略[/b]を押して放射熱線を選んでください。戦略カード置き場は両方空いているので、置き場を選べます：[b]1つ目の戦略カード置き場[/b]に置いてください。
+STR_TUTORIAL_L06_STEP_06,"Heat Ray's text happened as soon as it was placed: the zone 8 Shinseimaru is [b]destroyed[/b], sent to the discard pile. Zone 8 guards against invasion, so this matters later.",放射熱線のテキストは、置かれてすぐに実行されました：エリア8の新生丸は[b]破壊[/b]され、捨て札に置かれます。エリア8は進攻を防ぐので、これは後で重要になります。
+STR_TUTORIAL_L06_STEP_07,"Heat Ray stays in your strategy zone until the start of your next turn, then goes to the discard pile. You have only two strategy zones: with both full you can't activate another.",放射熱線は次のあなたのターンの開始時まで戦略カード置き場に残り、その後捨て札に置かれます。戦略カード置き場は2つだけなので、両方埋まっていると次の戦略カードは発動できません。
+STR_TUTORIAL_L06_STEP_08,"Strategy cards: check your own zone, then let the text work. Lesson complete.",戦略カード：自分のエリアを確認して、あとはテキストに任せましょう。レッスン完了です。
+STR_TUTORIAL_L02_STEP_01,"Every card is one of three types: [b]monster[/b], [b]battle[/b] or [b]strategy[/b]. The type is printed on the card.",カードは[b]怪獣[/b]・[b]交戦[/b]・[b]戦略[/b]の3種類のどれかです。種類はカードに書かれています。
+STR_TUTORIAL_L02_STEP_02,"A [b]monster card[/b]. Its rank is written in Roman numerals, I to IV. Its [b]threat level[/b] is how hard it is to counter. Its [b]trait[/b] decides which monsters can follow it.",これは[b]怪獣カード[/b]です。等級はローマ数字（Ⅰ～Ⅳ）で書かれています。[b]脅威度[/b]は撃退されにくさです。[b]特徴[/b]によって、どの怪獣を上に重ねられるかが決まります。
+STR_TUTORIAL_L02_STEP_03,"Monster cards can also be in your deck. From your hand you can play one on top of your monster, or discard one to gain rage. You'll try both later.",怪獣カードは山札にも入っています。手札から怪獣の上に重ねて出現させたり、捨てて怒りを獲得したりできます。どちらも後で試します。
+STR_TUTORIAL_L02_STEP_04,A [b]battle card[/b]. You place it in one of your zones. Its [b]counter power[/b] adds up with your other battle cards to counter the enemy monster. Its rank limits when you may play it: no higher than the zone number of your opponent's monster.,これは[b]交戦カード[/b]です。あなたのエリアのどれかに置きます。[b]撃退力[/b]は他の交戦カードと合計され、相手の怪獣を撃退します。等級は、相手の怪獣がいるエリアの番号以下でなければ出現させられません。
+STR_TUTORIAL_L02_STEP_05,A [b]strategy card[/b]. You activate it into a strategy zone and its text happens at once. Its rank must be no higher than the zone number of [i]your own[/i] monster. White cards fit in any deck.,これは[b]戦略カード[/b]です。戦略カード置き場に置いて発動し、テキストがすぐに実行されます。等級は[i]あなた自身の[/i]怪獣がいるエリアの番号以下でなければなりません。白のカードはどのデッキにも入れられます。
+STR_TUTORIAL_L02_STEP_06,"Every card has an [b]invasion icon[/b] in the corner (a footprint). Discard any card to invade, and your monster advances that many zones. A deck may hold at most 10 cards with a 2.",どのカードにも、隅に[b]進攻アイコン[/b]（足跡型のアイコン）があります。どのカードでも捨てて進攻でき、怪獣はその数だけエリアを前進します。進攻アイコンが2のカードは、デッキに10枚までです。
+STR_TUTORIAL_L02_STEP_07,Words in brackets are [b]reminder text[/b]. They explain a keyword but change nothing.,丸括弧の中の文は[b]注釈文[/b]です。キーワードを説明するだけで、ゲームには影響しません。
+STR_TUTORIAL_L02_STEP_08,"Monster cards march and threaten, battle cards counter, strategy cards change the game. Next: what happens in a turn.",怪獣カードは進んで脅かし、交戦カードは撃退し、戦略カードは状況を変えます。次はターンの流れです。
+STR_TUTORIAL_L03_STEP_01,"Every turn runs four phases in order: [b]start[/b], [b]main[/b], [b]counter[/b], [b]end[/b]. Watch your turn go by.",各ターンは[b]スタート[/b]・[b]メイン[/b]・[b]撃退[/b]・[b]エンド[/b]の4つのフェイズを順に進みます。あなたのターンの流れを見てみましょう。
+STR_TUTORIAL_L03_STEP_02,"[b]Start phase.[/b] First you draw cards equal to the rank of your [b]opponent's[/b] monster. It is rank I, so you draw 1.",[b]スタートフェイズ。[/b]まず、[b]相手の[/b]怪獣の等級と同じ枚数のカードを引きます。相手は等級Ⅰなので、1枚引きます。
+STR_TUTORIAL_L03_STEP_03,"Strategy cards you placed on an earlier turn now go to the discard pile. Your Heat Ray from turn 1 leaves, freeing the zone.",前のターンに置いた戦略カードは、ここで捨て札に置かれます。ターン1の放射熱線がなくなり、置き場が空きます。
+STR_TUTORIAL_L03_STEP_04,Your rage goes back to 0. Rage only protects you until your next turn.,あなたの怒りが0に戻ります。怒りが守ってくれるのは、次の自分のターンまでです。
+STR_TUTORIAL_L03_STEP_05,"[b]Main phase.[/b] Now you act: play battle cards, activate strategy cards, gain rage, play a monster card, invade. Any order, as many as the rules allow. The next lessons teach each one.",[b]メインフェイズ。[/b]ここであなたが行動します：交戦カードの出現、戦略カードの発動、怒りの獲得、怪獣カードの出現、進攻。順番は自由で、ルールの範囲で何度でも行えます。それぞれ次のレッスンから学びます。
+STR_TUTORIAL_L03_STEP_06,"This turn, just end your main phase: press [b]End Main[/b].",このターンはメインフェイズを終えるだけです。[b]メイン終了[/b]を押してください。
+STR_TUTORIAL_L03_STEP_07,"[b]Counter phase.[/b] The game adds up the counter power of your battle cards and compares it with your opponent's threat level. You have none: 0 against 6000, so nothing happens.",[b]撃退フェイズ。[/b]あなたの交戦カードの撃退力を合計し、相手の脅威度と比べます。交戦カードがないので0対6000、何も起きません。
+STR_TUTORIAL_L03_STEP_08,"[b]End phase.[/b] Your monster advances one zone, from 2 to 3. It does this every turn while it is in zone 7 or lower. You can't skip it.",[b]エンドフェイズ。[/b]あなたの怪獣が1エリア前進し、エリア2から3へ進みます。エリア7以下にいる間は毎ターン必ず前進し、止めることはできません。
+STR_TUTORIAL_L03_STEP_09,"Then you draw up to 5 cards. You already have 6, so you draw none.",次に、手札が5枚になるまで引きます。すでに6枚あるので、引きません。
+STR_TUTORIAL_L03_STEP_10,Your opponent's turn now runs the same four phases. Lesson complete.,次は相手のターンが、同じ4つのフェイズで進みます。レッスン完了です。
+STR_TUTORIAL_L07_STEP_01,"Your monster is rank III, Godzilla(1992). The rank I and II cards are underneath: only the top card counts.",あなたの怪獣は等級Ⅲのゴジラ(1992)です。等級ⅠとⅡのカードはその下にあり、意味を持つのは一番上のカードだけです。
+STR_TUTORIAL_L07_STEP_02,"[b]Play a monster card:[/b] it must be the [b]same rank[/b] as your monster and share a [b]trait[/b]. Godzilla(1993) is rank III with 《Godzilla》: it fits.",[b]怪獣カードの出現：[/b]あなたの怪獣と[b]同じ等級[/b]で、[b]特徴[/b]が共通していなければなりません。ゴジラ(1993)は《ゴジラ》を持つ等級Ⅲなので、出現させられます。
+STR_TUTORIAL_L07_STEP_03,"Your rank IV cards don't fit: wrong rank. A higher rank never comes from your hand.",等級Ⅳのカードは等級が違うので出現させられません。より高い等級が手札から出ることはありません。
+STR_TUTORIAL_L07_STEP_04,Press [b]Play Monster[/b] and play Godzilla(1993).,[b]怪獣出現[/b]を押して、ゴジラ(1993)を出現させてください。
+STR_TUTORIAL_L07_STEP_05,"It goes [b]on top[/b] of your stack and becomes your monster: threat level 20000. Playing a monster also gives [b]+1 rage[/b]: 25000.",これはあなたの怪獣の[b]一番上[/b]に重なり、新しい怪獣になります：脅威度20000。怪獣カードを出現させると[b]怒り+1[/b]も得られます：25000。
+STR_TUTORIAL_L07_STEP_06,"You can play only [b]one monster card per turn[/b], so you're done: press [b]End Main[/b].",怪獣カードの出現は[b]1ターンに1回[/b]だけなので、これで終わりです。[b]メイン終了[/b]を押してください。
+STR_TUTORIAL_L07_STEP_07,Your monster advances to zone 7.,あなたの怪獣がエリア7へ前進します。
+STR_TUTORIAL_L07_STEP_08,"Your opponent plays a rank 7 Godzilla(2023) battle card into their zone 8. It gets +3000 there: 10000. Their counter power is now [b]25000[/b].",相手が等級7の交戦カード、ゴジラ(2023)をエリア8に出現させます。そこでは+3000されて10000。相手の撃退力は[b]25000[/b]になりました。
+STR_TUTORIAL_L07_STEP_09,"25000 against your 25000: [b]countered[/b]. Your monster is pushed back from zone 7 to zone 4.",25000対あなたの25000：[b]撃退[/b]されます。あなたの怪獣はエリア7からエリア4へ戻されます。
+STR_TUTORIAL_L07_STEP_10,"This is [b]ranking up[/b]: the next rank, IV, comes out of your monster deck and goes on top. It's the only way to reach a higher rank.",これが[b]等級アップ[/b]です。次の等級Ⅳが怪獣デッキから出てきて、上に重なります。より高い等級になる方法はこれだけです。
+STR_TUTORIAL_L07_STEP_11,Rank up: pick [b]Godzilla(1994)[/b] from your monster deck.,等級アップ：怪獣デッキから[b]ゴジラ(1994)[/b]を選んでください。
+STR_TUTORIAL_L07_STEP_12,"Your monster keeps its 1 rage: rage belongs to the monster, not to a card, so its threat level is now 40000. Your monster deck is now [b]empty[/b]. If you are countered again, you can't rank up, and you lose.",怒り1はそのまま残ります。怒りはカードではなく怪獣のものなので、脅威度は40000になりました。怪獣デッキは[b]空[/b]です。もう一度撃退されると等級アップできず、負けになります。
+STR_TUTORIAL_L07_STEP_13,Play monsters from your hand for threat and rage; rank up only when countered. Lesson complete.,手札から怪獣を出して脅威度と怒りを上げ、等級アップは撃退されたときだけ。レッスン完了です。
+STR_TUTORIAL_L08_STEP_01,"Your opponent's monster is rank IV and their monster deck is empty. If you counter it now, they have no next rank, and [b]you win[/b].",相手の怪獣は等級Ⅳで、怪獣デッキは空です。今撃退すれば相手に次の等級はなく、[b]あなたの勝ち[/b]です。
+STR_TUTORIAL_L08_STEP_02,"Their threat level: 38000, plus 1 rage = 5000 more. [b]43000[/b].",相手の脅威度：38000、さらに怒り1で+5000。[b]43000[/b]です。
+STR_TUTORIAL_L08_STEP_03,"Your counter power is the total of [b]all your battle cards[/b]: 13000 + 5000 + 3000 + 10000 = [b]31000[/b]. Your monster's own threat level doesn't count.",あなたの撃退力は[b]すべての交戦カード[/b]の合計です：13000 + 5000 + 3000 + 10000 = [b]31000[/b]。あなたの怪獣自身の脅威度は数えません。
+STR_TUTORIAL_L08_STEP_04,"Why is your zone 8 Mechagodzilla worth 10000? Its text: +5000 while the opponent's monster is rank IV or higher, and +3000 more when it is in the same column as their monster.",エリア8のメカゴジラはなぜ10000なのでしょう？テキスト：相手の怪獣カードが等級Ⅳ以上なら+5000、さらに相手の怪獣カードと同じ縦列にいるなら+3000。
+STR_TUTORIAL_L08_STEP_05,"Your zone 2 is in the same column as their zones 4 and 7. Their monster is in zone 7. A Mechagodzilla in your zone 2 gets both bonuses: [b]13000[/b].",あなたのエリア2は、相手のエリア4と7と同じ縦列です。相手の怪獣はエリア7にいます。エリア2のメカゴジラは両方のボーナスを得て[b]13000[/b]になります。
+STR_TUTORIAL_L08_STEP_06,"Play your second Mechagodzilla into [b]zone 2[/b]. (Rank 7: their monster is in zone 7, so it's allowed.)",2枚目のメカゴジラを[b]エリア2[/b]に出現させてください。（等級7：相手の怪獣はエリア7にいるので出現できます。）
+STR_TUTORIAL_L08_STEP_07,"31000 + 13000 = [b]44000[/b], against 43000. In any other zone it would add only 10000: 41000, not enough.",31000 + 13000 = [b]44000[/b]、対して43000。他のエリアなら10000しか加わらず41000で、足りません。
+STR_TUTORIAL_L08_STEP_08,Press [b]End Main[/b].,[b]メイン終了[/b]を押してください。
+STR_TUTORIAL_L08_STEP_09,Counter! First their monster is pushed back from zone 7 to zone 4…,撃退！まず相手の怪獣がエリア7からエリア4へ戻され…
+STR_TUTORIAL_L08_STEP_10,"…then they must take a rank V monster from their monster deck. There is none. [b]Victory through countering![/b]",…次に、相手は怪獣デッキから等級Ⅴの怪獣を出さなければなりません。それはありません。[b]撃退勝利！[/b]
+STR_TUTORIAL_L08_STEP_11,"Count every bonus, count their rage, and the counter phase wins games. Lesson complete.",すべてのボーナスと相手の怒りを数えれば、撃退フェイズでゲームに勝てます。レッスン完了です。
+STR_TUTORIAL_L09_STEP_01,"Your monster moves forward in two ways. Every end phase it [b]advances[/b] one zone, but never past zone 8. And once per turn you may [b]invade[/b].",怪獣が前に進む方法は2つあります。毎ターンのエンドフェイズに1エリア[b]前進[/b]しますが、エリア8を越えることはありません。そして1ターンに1回、[b]進攻[/b]できます。
+STR_TUTORIAL_L09_STEP_02,"It moves back only when something makes it [b]retreat[/b], most often a counter: a monster countered in zone 6, 7 or 8 goes back to zone 5, 4 or 3. Theirs was countered in zone 7 and now stands in zone 4.",後ろに下がるのは、何かによって[b]後退[/b]するときだけで、多くは撃退です：エリア6・7・8で撃退された怪獣はエリア5・4・3へ戻ります。相手の怪獣はエリア7で撃退され、今はエリア4にいます。
+STR_TUTORIAL_L09_STEP_03,"To win, invade from your zone 8 into their side [b]while their zone 8 has no battle card[/b]. Their Reinforcements is guarding it.",勝つには、[b]相手のエリア8に交戦カードがないとき[/b]に、あなたのエリア8から相手側へ進攻します。今は相手の援軍が守っています。
+STR_TUTORIAL_L09_STEP_04,"Burning Godzilla's Rampage: choose one of their zones and destroy all of their battle cards in it and in the zones next to it. Rank 7: your monster is in zone 7, so you may activate it.",バーニングゴジラ暴走：相手のエリア1つを指定し、そのエリアと隣接エリアにいる相手の交戦カードをすべて破壊する。等級7：あなたの怪獣はエリア7にいるので発動できます。
+STR_TUTORIAL_L09_STEP_05,"Press [b]Strategy[/b] and choose Burning Godzilla's Rampage. Put it in your [b]first strategy zone[/b], then choose their [b]zone 8[/b].",[b]戦略[/b]を押してバーニングゴジラ暴走を選んでください。[b]1つ目の戦略カード置き場[/b]に置き、相手の[b]エリア8[/b]を指定してください。
+STR_TUTORIAL_L09_STEP_06,"Their zone 8 and the zones next to it are cleared: Shinseimaru in zone 7 is destroyed too (zone 3, also next to it, was empty). Their zone 8 is open.",相手のエリア8と隣接エリアが一掃されました：エリア7の新生丸も破壊されました（同じく隣接するエリア3は空でした）。相手のエリア8はがら空きです。
+STR_TUTORIAL_L09_STEP_07,"[b]Invade:[/b] discard any card from your hand, and your monster advances as many zones as its invasion icon, one zone at a time.",[b]進攻：[/b]手札を1枚捨てると、あなたの怪獣はその進攻アイコンの数だけ、1エリアずつ前進します。
+STR_TUTORIAL_L09_STEP_08,"From zone 7, a 2 takes you into zone 8 and then past it: a win. A card with a 1 would stop you in zone 8, and the end-phase advance never takes you past zone 8.",エリア7から2で進攻すれば、エリア8に入り、さらにその先へ：勝利です。1のカードではエリア8で止まり、エンドフェイズの前進ではエリア8を越えられません。
+STR_TUTORIAL_L09_STEP_09,One cost: your monster [b]destroys your own battle cards[/b] in each zone it moves into. Your Super-X in zone 8 will be destroyed on the way.,代償が1つ：あなたの怪獣は、移動先の各エリアにいる[b]自分の交戦カードを破壊[/b]します。エリア8のスーパーXは途中で破壊されます。
+STR_TUTORIAL_L09_STEP_10,Press [b]Invade[/b] and discard Destoroyah Perfect Form.,[b]進攻[/b]を押して、デストロイア完全体を捨ててください。
+STR_TUTORIAL_L09_STEP_11,"Zone 8, then over the line: [b]victory through invasion![/b] Lesson complete.",エリア8、そして境界の向こうへ：[b]進攻勝利！[/b]レッスン完了です。
+STR_TUTORIAL_L10_STEP_01,"Some cards say [b]【Enter】[/b]. That ability happens when the card is [b]played[/b]. This Godzilla(2023)'s Enter: destroy 1 of your opponent's battle cards of [b]rank 4 or lower[/b]. (Its 【Burst 2】 has a lesson of its own.)",[b]【出現時】[/b]と書かれたカードがあります。その能力はカードが[b]出現した[/b]時に発動します。このゴジラ(2023)の【出現時】：相手の[b]等級4以下[/b]の交戦カードを1枚破壊する。（【強襲Ⅱ】は別のレッスンで学びます。）
+STR_TUTORIAL_L10_STEP_02,"Their Super-X in zone 8 is rank 4: a valid target. Their Mechagodzilla(1993) in zone 7 is rank 7: too high.",相手のエリア8のスーパーXは等級4なので、対象にできます。エリア7のメカゴジラ(1993)は等級7で、高すぎます。
+STR_TUTORIAL_L10_STEP_03,"Your monster is rank III and this card is rank III with 《Godzilla》, so you can play it normally.",あなたの怪獣は等級Ⅲで、このカードも《ゴジラ》を持つ等級Ⅲなので、普通に出現させられます。
+STR_TUTORIAL_L10_STEP_04,"Press [b]Play Monster[/b] and play Godzilla(2023). For its Enter, choose their [b]zone 8[/b].",[b]怪獣出現[/b]を押して、ゴジラ(2023)を出現させてください。【出現時】では相手の[b]エリア8[/b]を選んでください。
+STR_TUTORIAL_L10_STEP_05,"[b]Enter![/b] The Super-X is destroyed and goes to their discard pile. Their zone 8 is unguarded.",[b]【出現時】！[/b]スーパーXは破壊され、相手の捨て札に置かれます。相手のエリア8は無防備になりました。
+STR_TUTORIAL_L10_STEP_06,"Playing the monster also gave you [b]+1 rage[/b], as always.",怪獣カードを出現させたので、いつもどおり[b]怒り+1[/b]も得ました。
+STR_TUTORIAL_L10_STEP_07,"Enter also works when a monster arrives from your monster deck after a counter, or is played by another card. Lesson complete.",【出現時】は、撃退の後に怪獣デッキから怪獣が出てきたときや、他のカードの効果で出現したときにも発動します。レッスン完了です。
+STR_TUTORIAL_L11_STEP_01,"Reinforcements has [b]【Awakening 4】[/b]: +3000 counter power, but only while [b]your[/b] monster is in zone 4 or beyond.",援軍は[b]【覚醒４】[/b]を持っています：撃退力+3000。ただし、[b]あなたの[/b]怪獣がエリア4以降にいる間だけです。
+STR_TUTORIAL_L11_STEP_02,"Your monster is in zone 3, so Reinforcements is asleep: [b]2000[/b] counter power. Their monster's threat level is 5000.",あなたの怪獣はエリア3にいるので、援軍はまだ眠っています：撃退力[b]2000[/b]。相手の怪獣の脅威度は5000です。
+STR_TUTORIAL_L11_STEP_03,"[b]Invade[/b] one zone: discard a card with a 1 in its invasion icon, like Operation Wadatsumi.",1エリア[b]進攻[/b]しましょう。海神作戦のような、進攻アイコンが1のカードを捨てます。
+STR_TUTORIAL_L11_STEP_04,Press [b]Invade[/b] and discard Operation Wadatsumi.,[b]進攻[/b]を押して、海神作戦を捨ててください。
+STR_TUTORIAL_L11_STEP_05,"Zone 4: Reinforcements [b]awakens[/b]. 2000 + 3000 = [b]5000[/b] counter power.",エリア4：援軍が[b]覚醒[/b]します。2000 + 3000 = 撃退力[b]5000[/b]。
+STR_TUTORIAL_L11_STEP_06,Press [b]End Main[/b]. The counter phase comes next.,[b]メイン終了[/b]を押してください。次は撃退フェイズです。
+STR_TUTORIAL_L11_STEP_07,"5000 against 5000: [b]countered[/b]. Their monster is in zone 5, so it doesn't move back, but it ranks up.",5000対5000：[b]撃退[/b]です。相手の怪獣はエリア5にいるので後ろへは戻りませんが、等級アップします。
+STR_TUTORIAL_L11_STEP_08,【Awakening】 rewards moving forward. Lesson complete.,【覚醒】は前進するほど力を発揮します。レッスン完了です。
+STR_TUTORIAL_L12_STEP_01,"This rank II monster has [b]【Burst 1】[/b]: while your monster is rank I, you may play it anyway. At the beginning of your end phase it goes to your discard pile.",この等級Ⅱの怪獣は[b]【強襲Ⅰ】[/b]を持っています：あなたの怪獣が等級Ⅰでも出現させられます。あなたのエンドフェイズ開始時に、これは捨て札に置かれます。
+STR_TUTORIAL_L12_STEP_02,"This one has 【Burst 2】: it needs a rank II monster. Not today.",こちらは【強襲Ⅱ】なので、等級Ⅱの怪獣が必要です。今回は使えません。
+STR_TUTORIAL_L12_STEP_03,Press [b]Play Monster[/b] and play the 【Burst 1】 Godzilla(2023).,[b]怪獣出現[/b]を押して、【強襲Ⅰ】のゴジラ(2023)を出現させてください。
+STR_TUTORIAL_L12_STEP_04,"It goes [b]on top[/b] of your stack and gives [b]+1 rage[/b], like any monster you play.",これはあなたの怪獣の[b]一番上[/b]に重なり、出現させた他の怪獣と同じく[b]怒り+1[/b]を得ます。
+STR_TUTORIAL_L12_STEP_05,"Its [b]【Enter】[/b] also happens: your opponent discards down to 4 cards. They choose which.",[b]【出現時】[/b]も発動します：相手は手札を4枚になるよう捨てます。どれを捨てるかは相手が選びます。
+STR_TUTORIAL_L12_STEP_06,That's your [b]one monster play[/b] this turn.,このターンの[b]怪獣カードの出現（1回）[/b]は、これで使いました。
+STR_TUTORIAL_L12_STEP_07,Press [b]End Main[/b].,[b]メイン終了[/b]を押してください。
+STR_TUTORIAL_L12_STEP_08,"[b]End phase:[/b] the Burst card goes to your discard pile and your rank I monster is back on top. Its 【Enter】 does not happen again.",[b]エンドフェイズ：[/b]強襲で出現したカードは捨て札に置かれ、等級Ⅰの怪獣が再び一番上になります。【出現時】がもう一度発動することはありません。
+STR_TUTORIAL_L12_STEP_09,"Burst: a strong monster for one turn. What stays is its 【Enter】 effect and the +1 rage, which belongs to your invading monster, not to the Burst card. Lesson complete.",強襲：1ターンだけの強い怪獣です。残るのは【出現時】の効果と怒り+1で、怒りは強襲のカードではなく進攻怪獣のものです。レッスン完了です。
+STR_TUTORIAL_L13_STEP_01,"Mothra(larva) has [b]【Evolution 5】[/b] 《Mothra》. At the beginning of your main phase, you may search your deck for a 《Mothra》 battle card of [b]rank 5 or lower[/b] and stack it on top of this card. [b]Any[/b] such card works: a lower rank, or even the same card. This time, pick [b]Mothra(imago)(1992)[/b].",モスラ幼虫は[b]【進化５】[/b]《モスラ》を持っています。あなたのメインフェイズ開始時、山札から《モスラ》を持つ[b]等級5以下[/b]の交戦カードを探し、このカードの上に重ねて出現させられます。条件を満たせば[b]どのカードでも[/b]かまいません：等級の低いカードや、同じカードでも。今回は[b]モスラ成虫(1992)[/b]を選びます。
+STR_TUTORIAL_L13_STEP_02,Evolve: pick [b]Mothra(imago)(1992)[/b] from your deck.,進化：山札から[b]モスラ成虫(1992)[/b]を選んでください。
+STR_TUTORIAL_L13_STEP_03,"Mothra(imago) is now on top. Only the [b]top card[/b] counts: 5000 counter power, not 6000.",モスラ成虫が一番上になりました。意味を持つのは[b]一番上のカード[/b]だけです：撃退力は6000ではなく5000です。
+STR_TUTORIAL_L13_STEP_04,"Mothra(imago)'s [b]【Enter】[/b]: it was played through Evolution, so you draw 1 card.",モスラ成虫の[b]【出現時】[/b]：進化で出現したので、あなたは1枚引きます。
+STR_TUTORIAL_L13_STEP_05,"【Evolution】 works at the beginning of each of your main phases while the card is in a zone. It's optional, and the new card always comes from your deck, never from your hand. Lesson complete.",【進化】は、カードがエリアにある間、あなたのメインフェイズ開始時に毎回発動します。使うかどうかは自由で、新しいカードは必ず山札から出て、手札からは出ません。レッスン完了です。
+STR_TUTORIAL_L14_STEP_01,"Dorat has [b]【Revenge】[/b]: when it goes from the field to your discard pile, you may return 1 《King Ghidorah》 monster card from your discard pile to your hand.",ドラットは[b]【逆襲】[/b]を持っています：フィールドからあなたの捨て札に置かれた時、あなたの捨て札の《キングギドラ》を持つ怪獣カードを1枚まで手札に戻せます。
+STR_TUTORIAL_L14_STEP_02,Your monster destroys your own battle cards in the zones it moves into. That counts for 【Revenge】.,あなたの怪獣は、移動先のエリアにいる自分の交戦カードを破壊します。これでも【逆襲】は発動します。
+STR_TUTORIAL_L14_STEP_03,"Press [b]Invade[/b] and discard a Godzillasaurus (invasion icon 1). For Dorat's 【Revenge】, take back [b]King Ghidorah(1991)[/b].",[b]進攻[/b]を押して、ゴジラザウルス（進攻アイコン1）を捨ててください。ドラットの【逆襲】では[b]キングギドラ(1991)[/b]を手札に戻してください。
+STR_TUTORIAL_L14_STEP_04,Your monster moves into zone 4 and Dorat is destroyed. [b]【Revenge】![/b] King Ghidorah(1991) comes back from your discard pile to your hand.,あなたの怪獣がエリア4に入り、ドラットが破壊されます。[b]【逆襲】！[/b]キングギドラ(1991)が捨て札から手札に戻ります。
+STR_TUTORIAL_L14_STEP_05,"It's rank III like your monster: you could play it, or discard it for rage.",これはあなたの怪獣と同じ等級Ⅲなので、出現させることも、捨てて怒りを獲得することもできます。
+STR_TUTORIAL_L14_STEP_06,"【Revenge】 works on either player's turn. It does not happen when you replace a battle card by playing another on top, or when the card is under another card. Lesson complete.",【逆襲】はどちらのプレイヤーのターンでも発動します。交戦カードの上に別の交戦カードを出現させて置き換えたときや、カードが他のカードの下にあるときは発動しません。レッスン完了です。
+STR_TUTORIAL_L15_STEP_01,"This Godzilla(2023) has [b]【Dominate】[/b]: +3000 counter power, but only while your monster's zone number is [b]the same as or higher than[/b] your opponent's monster's.",このゴジラ(2023)は[b]【圧倒】[/b]を持っています：撃退力+3000。ただし、あなたの怪獣のエリア番号が、相手の怪獣のエリア番号[b]以上[/b]の間だけです。
+STR_TUTORIAL_L15_STEP_02,"You are in zone 4 and they are in zone 5: you are [b]behind[/b], so 【Dominate】 is off. [b]2000[/b] counter power against their threat level of 5000.",あなたはエリア4、相手はエリア5にいます：あなたが[b]遅れている[/b]ので、【圧倒】は無効です。撃退力[b]2000[/b]対、相手の脅威度5000。
+STR_TUTORIAL_L15_STEP_03,"Invade one zone: press [b]Invade[/b] and discard Humanity's Crime and Punishment, which has a 1 in its invasion icon.",1エリア進攻しましょう：[b]進攻[/b]を押して、進攻アイコンが1の「人類の罪と罰。」を捨ててください。
+STR_TUTORIAL_L15_STEP_04,"Zone 5 against zone 5: [b]level[/b]. 【Dominate】 is on: 2000 + 3000 = [b]5000[/b] counter power.",エリア5対エリア5：[b]並び[/b]ました。【圧倒】が有効になり、2000 + 3000 = 撃退力[b]5000[/b]。
+STR_TUTORIAL_L15_STEP_05,Press [b]End Main[/b]. The counter phase comes next.,[b]メイン終了[/b]を押してください。次は撃退フェイズです。
+STR_TUTORIAL_L15_STEP_06,"5000 against 5000: [b]countered[/b]. Their monster is in zone 5, so it doesn't move back, but it ranks up.",5000対5000：[b]撃退[/b]です。相手の怪獣はエリア5にいるので後ろへは戻りませんが、等級アップします。
+STR_TUTORIAL_L15_STEP_07,"【Awakening】 checks your own zone; 【Dominate】 compares yours with your opponent's. Lesson complete.",【覚醒】は自分のエリアを見て、【圧倒】は自分と相手のエリアを比べます。レッスン完了です。
+STR_TUTORIAL_L16_STEP_01,"Their monster's threat level is 8000, plus 2 rage (10000): [b]18000[/b]. Your counter power: 5000 + 3000 = [b]8000[/b]. Not close.",相手の怪獣の脅威度は8000、さらに怒り2（10000）で[b]18000[/b]。あなたの撃退力は5000 + 3000 = [b]8000[/b]。とても届きません。
+STR_TUTORIAL_L16_STEP_02,"Your monster has [b]【When Invading】[/b]: reduce your opponent's rage by 1, twice if you invaded 2 zones. It happens after your monster has finished advancing.",あなたの怪獣は[b]【進攻時】[/b]を持っています：相手の怒りを1減らす。2エリア進攻したら2回発動します。怪獣が前進し終わった後に発動します。
+STR_TUTORIAL_L16_STEP_03,Invade with a 2: press [b]Invade[/b] and discard Destoroyah Perfect Form.,2で進攻しましょう：[b]進攻[/b]を押して、デストロイア完全体を捨ててください。
+STR_TUTORIAL_L16_STEP_04,"Zone 3 → zone 5, then 【When Invading】 twice: their rage 2 → 0. Their threat level is back to [b]8000[/b].",エリア3→エリア5、そして【進攻時】が2回：相手の怒りは2→0。相手の脅威度は[b]8000[/b]に戻りました。
+STR_TUTORIAL_L16_STEP_05,Press [b]End Main[/b]. The counter phase comes next.,[b]メイン終了[/b]を押してください。次は撃退フェイズです。
+STR_TUTORIAL_L16_STEP_06,"8000 against 8000: [b]countered[/b]. Their monster goes back from zone 6 to zone 5, and it ranks up.",8000対8000：[b]撃退[/b]です。相手の怪獣はエリア6からエリア5へ戻され、等級アップします。
+STR_TUTORIAL_L16_STEP_07,"【When Invading】 only happens when your monster really advances by invading: not on the end-phase advance, and not if it can't move. Lesson complete.",【進攻時】は、怪獣が進攻によって実際に前進したときだけ発動します。エンドフェイズの前進では発動せず、前進できなかったときも発動しません。レッスン完了です。
