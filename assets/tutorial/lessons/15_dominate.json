@@ -1,0 +1,38 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_15_dominate.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L15_STEP_01", "dialog": "top",
+			"card": {"card": "ESD03-006", "at": "P1.Zone1", "callouts": ["counter_power", "text"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L15_STEP_02",
+			"spotlight": ["P1.Zone4", "P2.Zone5"], "dialog": "centre"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L15_STEP_03",
+			"spotlight": ["ActionPanel/Row2/Invade"], "dialog": "top",
+			"action": {"action": "INVADE", "card": "ESD03-008"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L15_STEP_04",
+			"spotlight": ["P1.Zone5", "P1.CPDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L15_STEP_05",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L15_STEP_06",
+			"spotlight": ["P2.Zone5"], "dialog": "bottom",
+			"wait": {"moment": "counter_check", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L15_STEP_07", "dialog": "centre",
+			"wait": {"moment": "end_phase_advance", "seat": "P1"}
+		}
+	]
+}

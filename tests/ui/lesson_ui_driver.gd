@@ -40,21 +40,24 @@ func _next() -> void:
 
 
 ## Walk the pad cursor onto `target` with the dpad, toward its centre.
-func _pad_to(target: Control) -> void:
+## `cursor` returns the control the pad is on: the board's pad cursor by
+## default; a gallery passes the GUI focus owner.
+func _pad_to(target: Control, cursor: Callable = Callable()) -> void:
+	var on := cursor if cursor.is_valid() else _scene.board.pad_cursor_control
 	for i in range(30):
-		var cursor: Control = _scene.board.pad_cursor_control()
-		if cursor == target:
+		var current: Control = on.call()
+		if current == target:
 			return
 		var to := PlayerBoardScript.drawn_rect(target).abs().get_center()
-		var from := PlayerBoardScript.drawn_rect(cursor).abs().get_center() if cursor else to + Vector2(0, -1)
+		var from := PlayerBoardScript.drawn_rect(current).abs().get_center() if current else to + Vector2(0, -1)
 		var d := to - from
-		var button := JOY_BUTTON_DPAD_DOWN
+		var button: JoyButton
 		if absf(d.y) > 30.0:
 			button = JOY_BUTTON_DPAD_DOWN if d.y > 0 else JOY_BUTTON_DPAD_UP
 		else:
 			button = JOY_BUTTON_DPAD_RIGHT if d.x > 0 else JOY_BUTTON_DPAD_LEFT
 		await _press_physical(button)
-	_check(false, "the pad cursor never reached %s (on %s)" % [target, _scene.board.pad_cursor_control()])
+	_check(false, "the pad cursor never reached %s (on %s)" % [target, on.call()])
 
 
 ## Press the board element `target_name` the way a player reaches it (on

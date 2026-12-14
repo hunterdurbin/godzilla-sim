@@ -680,11 +680,17 @@ func _ready() -> void:
 	else:
 		_apply_desktop_hand_button_stacks()
 
+	# Action buttons stay disabled until the engine first awaits an action
+	# (_on_awaiting_action enables the valid ones), so nothing looks
+	# pressable before then. The scene's buttons start enabled, and a board
+	# loaded at the beginning of the main phase resolves its start-of-main
+	# abilities first (e.g. Lesson 13's Evolution search). The mobile FAB
+	# (deferred _apply_mobile_layout) reparents these same buttons, so it
+	# keeps their disabled state.
+	_disable_all_buttons()
 	# Initial board sync and start (host/solo only)
 	if turn_manager:
 		call_deferred("_start_game")
-	else:
-		_disable_all_buttons()
 
 
 # Per-player auto settings — owned by TurnTrackerModule (forwarding property
