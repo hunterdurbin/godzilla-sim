@@ -23,9 +23,10 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##
 ## Supported game actions: PLAY_BATTLE, PLAY_STRATEGY, GAIN_RAGE,
 ## PLAY_MONSTER, INVADE and PASS (End Main), an action step's fixed
-## zone-pick answers (`select_zone`, on the board the engine asks about;
-## `_answer_fixed`) and an answer step's engine choice (`_answer_choice`:
-## the rank-up pick). A lesson that needs another adds it to
+## zone-pick answers (`select_zone`, on the board the engine asks about)
+## and card-search answers (`search_cards`, in the deck search overlay;
+## both `_answer_fixed`) and an answer step's engine choice
+## (`_answer_choice`: the rank-up pick). A lesson that needs another adds it to
 ## `_play_action` / `_answer_fixed` / `_answer_choice`.
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
@@ -328,9 +329,45 @@ func _answer_fixed(n: int, step: LessonStep) -> void:
 					continue
 				await _provoke_refusal(n, _other_zone_of(seat, zone_name))
 				await _click(board.board_targets.rect_of(zone_name).get_center())
+			"search_cards":
+				await _answer_search(n, answer)
 			_:
 				_check(false, "step %d: %s answers are not driven yet (add them to _answer_fixed)" % [
 					n, answer.get("choice", "")])
+
+
+## A card search the action opens (Lesson 14's 【Revenge】 pick from the
+## discard pile): the deck search overlay, the answer's card clicked (or
+## the pad's A on it). Before it, another offered card is refused.
+func _answer_search(n: int, answer: Dictionary) -> void:
+	var overlay: DeckSearchOverlayUI = _scene.board.deck_search_overlay
+	await _until(func() -> bool: return overlay.visible or _step() > n,
+			"step %d: the card search to open" % n)
+	if _step() > n:
+		_check(false, "step %d passed before its card search" % n)
+		return
+	await _tick(5)
+	await _shot("%02d_action_search_offer" % n)
+	var pick := _grid_card(overlay, str(answer["card"]))
+	_check(pick != null, "step %d: %s is not offered" % [n, answer["card"]])
+	if pick == null:
+		return
+	if _pad:
+		# The overlay's pad focus starts on the first selectable card.
+		_check(get_viewport().gui_get_focus_owner() == pick,
+				"step %d: pad focus is on %s, not the pick" % [n, get_viewport().gui_get_focus_owner()])
+		await _press_physical(JOY_BUTTON_A)
+		return
+	# Another offered card is refused: it pulses and the search stays open.
+	var other := _other_grid_card(overlay, str(answer["card"]))
+	if other != null:
+		var pulses := _scene.layer.pulse_count
+		await _click(other.get_global_rect().get_center())
+		_check(_scene.layer.pulse_count == pulses + 1, "step %d: another search pick did not pulse" % n)
+		_check(overlay.visible and _step() == n, "step %d: another search pick was taken" % n)
+		_provoked_pulses += 1
+		await _settle_pulse()
+	await _click(pick.get_global_rect().get_center())
 
 
 ## A zone of `seat` other than `excluded` and its monster's that the
@@ -400,11 +437,22 @@ func _answer_choice(n: int, step: LessonStep) -> void:
 			_check(false, "step %d: the %s answer is not driven yet (add it to _answer_choice)" % [n, choice])
 
 
-## The selectable card `card_id` (base id) in a card-grid viewer, or null.
-func _grid_card(viewer: CardGridViewerUI, card_id: String) -> Control:
+## The selectable card `card_id` (base id) in a card-grid viewer or
+## overlay, or null.
+func _grid_card(viewer: Control, card_id: String) -> Control:
 	for card in viewer.find_children("*", "", true, false):
 		if "card_data" in card and "is_selectable" in card and card.is_selectable \
 				and CardUtils.base_id(card.card_data) == card_id:
+			return card
+	return null
+
+
+## A selectable card other than `card_id` (base id) in a card-grid viewer
+## or overlay, or null.
+func _other_grid_card(viewer: Control, card_id: String) -> Control:
+	for card in viewer.find_children("*", "", true, false):
+		if "card_data" in card and "is_selectable" in card and card.is_selectable \
+				and CardUtils.base_id(card.card_data) != card_id:
 			return card
 	return null
 

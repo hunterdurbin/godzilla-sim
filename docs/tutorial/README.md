@@ -158,8 +158,9 @@ the shortest worked example of both.
    `LESSON_TEST_MOBILE=1`; `LESSON_TEST_INPUT=drag` drags card plays);
    `--headless --verbose` is the leak check. It drives PLAY_BATTLE,
    PLAY_STRATEGY, GAIN_RAGE, PLAY_MONSTER, INVADE and PASS, an action
-   step's `select_zone` answers (`_answer_fixed`, on the board the engine
-   asks about) and an answer step's engine choice (`_answer_choice`: the
+   step's `select_zone` answers (on the board the engine asks about) and
+   `search_cards` answers (in the deck search overlay; both
+   `_answer_fixed`) and an answer step's engine choice (`_answer_choice`: the
    rank-up pick); add the lesson's other game actions to its
    `_play_action`, other fixed answers to `_answer_fixed` and other answer
    steps to `_answer_choice`.

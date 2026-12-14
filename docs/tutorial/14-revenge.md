@@ -48,28 +48,22 @@ Turn **17** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
 ## Steps
 
 1. **explain** · card **EBP02-058 Dorat** @ `P1.Zone4`, enlarged · callouts:
-   *【Revenge】 text* · top
-   "Dorat has **【Revenge】**: when it leaves the field for the discard pile,
-   return up to 1 《King Ghidorah》 monster card from your discard pile to your
-   hand." (12.7.1, 12.7.2; Q272)
-2. **explain** · `P1.Zone3` → `P1.Zone4` · top
-   "Your monster destroys your own battle cards in the zones it moves into.
-   That counts for Revenge." (11.3.3; Q40, Q272)
+   *text* (【Revenge】) · top
+   STR_TUTORIAL_L14_STEP_01 (12.7.1, 12.7.2; Q272)
+2. **explain** · `P1.Zone3` + `P1.Zone4` · top
+   STR_TUTORIAL_L14_STEP_02 (11.3.3; Q40, Q272)
 3. **action** · `ActionPanel/Row2/Invade` · top
-   "Press **Invade** and discard a Godzillasaurus (invasion icon 1)."
+   STR_TUTORIAL_L14_STEP_03
    - Allowed action: `INVADE` discarding **ESD05-004** from hand.
-   - Fixed prompt answers: hand card = ESD05-004; Revenge pick from discard
-     = **ESD05-001** King Ghidorah(1991).
-4. **explain** · `P1.Zone4` → `P1.DiscardInfo` · top
-   "Your monster moves into zone 4 and Dorat is destroyed. Revenge! You take
-   King Ghidorah(1991) back from your discard pile." (12.7.2, 5.12.1.1; Q247)
+   - Fixed prompt answers: hand card = ESD05-004 (the action's own card);
+     Revenge pick from discard = **ESD05-001** King Ghidorah(1991)
+     (`search_cards`).
+4. **explain** · `P1.Zone4` + `P1.DiscardInfo` · top
+   STR_TUTORIAL_L14_STEP_04 (12.7.2, 5.12.1.1; Q247)
 5. **explain** · `Player1Hand` · top
-   "It's rank III like your monster: you could play it, or discard it for
-   rage." (8.5.1, 8.4.1)
+   STR_TUTORIAL_L14_STEP_05 (8.5.1, 8.4.1)
 6. **explain** · spotlight none · centre
-   "Revenge works on either player's turn. It does not work when you replace
-   a battle card by playing another on top, or when the card is under
-   another card. Lesson complete." (12.7.2, 12.7.3; Q245, Q246, Q273)
+   STR_TUTORIAL_L14_STEP_06 (12.7.2, 12.7.3; Q245, Q246, Q273)
 
 ## Scripted opponent moves
 
@@ -90,10 +84,32 @@ None.
 
 ## Open questions
 
-1. **Self-crush as the lesson's trick.** Crushing your own card on purpose is
-   a real ESD05 play but an odd first look at Revenge. Alternative: the
-   opponent destroys Dorat on their turn (needs an ESD01 destroy effect and a
-   waiting explain step). Maintainer's call.
-2. **Two prompts in one action.** Step 3 fixes the invasion discard and the
-   Revenge pick (a "may", "up to 1"). hunterdurbin/godzilla-sim-issue-tracker#152 row 27 allows fixed answers for prompts
-   the action opens; the Revenge prompt opens after the action completes.
+Resolved while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#174,
+`assets/tutorial/lessons/14_revenge.json`):
+
+1. **Self-crush as the lesson's trick.** Settled by the maintainer
+   (`README.md` § Maintainer decisions, 7): Lesson 14 crushes your own
+   Dorat, so no opponent move is scripted.
+2. **Two prompts in one action.** Works as written, with no engine change:
+   the invasion's crush puts Dorat's 【Revenge】 into the same check timing
+   the invasion resolves in (after the whole advance, Q247), so its
+   `search_cards` prompt opens before `GameEvents.action_resolved` and the
+   step's fixed answer applies to it (#152 row 18 amendment: the Revenge
+   pick is a fixed answer of the action step). The search offers both
+   《King Ghidorah》 monster cards in the discard pile; the step allows only
+   King Ghidorah(1991) (King Ghidorah(1965) and Skip are refused, and pulse
+   the dialog on the board). Step 3's text names the pick, as Lesson 10
+   step 4 names its Enter target.
+3. **`A → B` spotlights in steps 2 and 4.** Step 2 has no event and step 4's
+   (the crush and the Revenge) happens inside the action step, before it
+   shows, so each lights both elements at once (as Lesson 10 step 5).
+4. **Callouts.** The battle frame has one *text* anchor (`CardAnatomy`),
+   so the script's *【Revenge】 text* callout is *text*.
+5. **Wording changed from the draft** (for the maintainer's pass): step 1
+   says "goes from the field to your discard pile, you may return 1" (the
+   goal's wording; the draft's "up to 1" read oddly with a single pick);
+   step 3 adds "For Dorat's 【Revenge】, take back King Ghidorah(1991)"
+   (item 2); step 4 is told in the present tense as it shows after the
+   pick ("King Ghidorah(1991) comes back from your discard pile to your
+   hand"); step 6 brackets 【Revenge】.
