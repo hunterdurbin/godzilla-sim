@@ -81,6 +81,7 @@ CHECKS=(
 	'check_log_kinds.py'
 	'check_card_log_emits.py'
 	'check_card_lasting_state.py'
+	'check_when_invading_copy_variant.py'
 	'check_gd_uid_pairs.py'
 	'check_gdscript_warnings.py'
 	'check_sim_card_coverage.py'

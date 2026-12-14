@@ -10,8 +10,11 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##   - action steps: every other action button is refused and pulses the
 ##     dialog, as does a click off the step's targets; then the step's one
 ##     game action, played the way a player would, passes it;
-##   - the goal: Lesson complete (never the end-game panel), then leaving
-##     it (Lessons by click, Continue by pad A) tears the match down.
+##   - the goal: Lesson complete (never the end-game panel), with Continue
+##     only when the course has a later available lesson, as lesson select
+##     starts it (the last lesson has none, row 12); then leaving it (Lessons
+##     by click, pad A on the focused button: Continue, or Lessons on the
+##     last lesson) tears the match down.
 ##
 ##   godot --path . res://tests/ui/LessonPlaythroughTest.tscn
 ## Env: LESSON_PATH (default Lesson 05), LESSON_NUMBER (default 5),
@@ -45,6 +48,8 @@ var _drag: bool = OS.get_environment("LESSON_TEST_INPUT") == "drag"
 var _provoked_pulses: int = 0
 ## The target seat of each zone pick the current action step opened.
 var _zone_pick_seats: Array[int] = []
+## Lesson complete offers Continue (a later lesson is available).
+var _has_next: bool = true
 
 
 func _ready() -> void:
@@ -58,7 +63,10 @@ func _ready() -> void:
 	await _tick(2)
 	_scene = SCENE.instantiate()
 	get_tree().root.add_child(_scene)
-	_check(_scene.start(_lesson_path, number, LESSON_COUNT), "the lesson did not start: %s" % _lesson_path)
+	# As lesson select starts it: Continue only when a later lesson is available.
+	_has_next = LessonCourse.next_available(LessonCourse.LESSONS, number - 1) >= 0
+	_check(_scene.start(_lesson_path, number, LESSON_COUNT, _has_next),
+			"the lesson did not start: %s" % _lesson_path)
 	await _tick(30)
 	var count := _scene.runner.step_count()
 	for n in range(1, count + 1):
@@ -147,11 +155,13 @@ func _goal_step(n: int, step: LessonStep) -> void:
 	var layer := _scene.layer
 	_check(layer.complete_panel.visible and not layer.dialog.visible, "Lesson complete shown")
 	_check(not _scene.board.end_game_panel.visible, "the end-game panel showed in a lesson")
+	_check(layer.continue_button.visible == _has_next,
+			"Continue %s on Lesson complete" % ("missing" if _has_next else "shown with no next lesson"))
 	await _shot("%02d_goal_complete" % n)
 
 
 ## Leave from the Lesson complete screen: Lessons by click, or pad A on
-## the screen's focused button (Continue).
+## the screen's focused button (Continue; Lessons on the last lesson).
 func _leave() -> void:
 	var left: Array[String] = []
 	_scene.lessons_requested.connect(func() -> void: left.append("lessons"))
@@ -161,7 +171,8 @@ func _leave() -> void:
 	else:
 		await _click(_scene.layer.lessons_button.get_global_rect().get_center())
 	await _tick(3)
-	_check(left == (["continue"] if _pad else ["lessons"]), "the complete screen did not lead on: %s" % [left])
+	var expected := "continue" if _pad and _has_next else "lessons"
+	_check(left == [expected], "the complete screen did not lead on: %s" % [left])
 	_check(_scene.board == null and _scene.runner.turn_manager == null, "leaving freed no match")
 
 

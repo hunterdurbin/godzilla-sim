@@ -48,29 +48,24 @@ Turn **17** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
 ## Steps
 
 1. **explain** · `P2.RageDisplay` + `P1.CPDisplay` · centre
-   "Their monster: threat 8000 + 2 rage (10000) = **18000**. Your counter
-   power: 5000 + 3000 = **8000**. Not close." (3.4.5, 7.4.2; Q79)
+   STR_TUTORIAL_L16_STEP_01 (3.4.5, 7.4.2; Q79)
 2. **explain** · card **ESD02-005 Godzilla(1993)** @ `P1.Zone3`, enlarged ·
    callouts: *【When Invading】 text* · top
-   "Your monster has **【When Invading】**: reduce your opponent's rage by 1,
-   twice if you invaded 2 zones. It happens after your monster has finished
-   advancing." (12.3.1, 12.3.2; Q136, Q137)
+   STR_TUTORIAL_L16_STEP_02 (12.3.1, 12.3.2; Q136, Q137)
 3. **action** · `ActionPanel/Row2/Invade` · top
-   "Invade with a 2: press **Invade** and discard Destoroyah Perfect Form."
+   STR_TUTORIAL_L16_STEP_03
    - Allowed action: `INVADE` discarding **ESD02-013** from hand.
 4. **explain** · `P1.Zone5` + `P2.RageDisplay` · top
-   "Zone 3 → zone 5, then When Invading twice: their rage 2 → 0. Their threat
-   is back to **8000**." (12.3.2, 3.4.4; Q45, Q382)
+   STR_TUTORIAL_L16_STEP_04 (12.3.2, 3.4.4; Q45, Q382)
 5. **action** · `ActionPanel/Row2/EndMain` · top
-   "Press **End Main**."
+   STR_TUTORIAL_L16_STEP_05
    - Allowed action: `PASS`.
 6. **explain** · `P2.Zone5` · bottom · *waits for:* your counter check
-   "8000 against 8000: **countered**. Zone 6 → zone 5, and they rank up."
-   (7.4.3, 5.15.1.1, 5.15.1.2; Q88, Q89)
-7. **explain** · spotlight none · centre
-   "When Invading only fires when your monster really advances by invading:
-   not on the end-phase advance, and not if it can't move. Lesson complete."
-   (12.3.1, 12.3.2.1; Q32, JA Q140)
+   (reaching it lets the counter run)
+   STR_TUTORIAL_L16_STEP_06 (7.4.3, 5.15.1.1, 5.15.1.2; Q88, Q89)
+7. **explain** · spotlight none · centre · *waits for:* your end-phase
+   advance (holds the board still through step 6, Open question 4)
+   STR_TUTORIAL_L16_STEP_07 (12.3.1, 12.3.2.1; Q32, JA Q140)
 
 ## Scripted opponent moves
 
@@ -90,9 +85,14 @@ None. (Their rank-up has one candidate, ESD01-003, which has no 【Enter】.)
 - Q136: "Q: What is the 【When Invading】 icon? A: This icon indicates an ability that triggers after this monster card advances as a result of invading."
 - Q137: "Q: Which resolves first: the 【When Invading】 effect, or the monster card’s advancement from invading? A: Monster card effects that activate as a result of advancing will activate first."
 - Q140 (Japanese original, `qa-ja.txt`; the English answer does not answer the question): 「Q: エンドフェイズの前進やカードの効果による前進でも【進攻時】は発動しますか？ A: いいえ、発動しません。 あくまでも進攻によって前進する必要があります。」
+- Q381: "Q: For an ability that triggers “each time 【Rage】 increases,” if Rage increases by 3 at once, can you resolve the effect three times together? A: No, you may not. In general, effects are resolved one at a time. If the effect can be shortcut, it may be, but if each resolution changes the outcome (such as discarding cards from the top of the deck), you must resolve them one at a time."
 - Q382: "Q: For abilities like 【When Invading】 or “When this advances,” if a monster advances multiple zones at once, can you resolve the multiple triggered effects together? A: No, you may not. In general, effects are resolved one at a time. If the effect can be shortcut, it may be, but if each resolution changes the outcome, you must resolve them individually."
 
 ## Open questions
+
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#176); the maintainer may still
+override them.
 
 1. **Q140: English answer is mistranslated.** EN Q140: "Q: Does 【When
    Invading】 also trigger from advancement during the End Phase or from card
@@ -100,6 +100,31 @@ None. (Their rank-up has one candidate, ESD01-003, which has no 【Enter】.)
    Invading】 ability." The Japanese original says no (quoted under Rules
    cited), matching 12.3.1. Step 7 cites the Japanese ruling; flag if the
    maintainer prefers rule numbers only.
+   **Kept as written:** step 7 cites JA Q140 next to 12.3.1 and 12.3.2.1
+   (CLAUDE.md § Game rules: the Japanese original settles the wording).
 2. **Extra lesson or not.** When Invading is not in hunterdurbin/godzilla-sim-issue-tracker#152 row 8's list; it is added
    because ESD01 and ESD02 both lean on it. Keep, drop, or move earlier
    (it's the most common keyword in ESD01/ESD02)? Maintainer's call.
+   **Kept as the optional last lesson** (README § Maintainer decisions 1).
+   As the last lesson, its Lesson complete screen has no Continue, only
+   Lessons.
+3. **RageDisplay live update.** Step 4 needs `P2.RageDisplay` to show
+   rage 0 and threat 8,000 right after the invasion resolves, not only in
+   the counter phase. **Already the case:** the rage display is re-read on
+   every board sync after the 【When Invading】 reductions; no engine change.
+4. **Counter narration timing.** Step 6 narrates the counter's results
+   inside your counter phase (as Lesson 11, Open question 3). **Settled with
+   two waits:** step 6 waits for your counter check, and reaching it lets
+   the counter run, so the step shows the countered board (rank III in zone
+   5); the goal waits for your end-phase advance, so the board stays as the
+   counter left it while step 6 is read.
+5. **Order prompt between the two copies.** Step 3's invade 2 puts two
+   copies of Godzilla(1993)'s 【When Invading】 in standby, and the engine
+   asked the player which to resolve first: two identical options, which
+   the action step refused. **Engine fix (maintainer decision):** copies of
+   one 【When Invading】 ability that play alike share a copy key and
+   resolve in step order with no prompt (Q381's copy policy; Q382 "If the
+   effect can be shortcut, it may be"); copies that play differently
+   (`CardEffect.when_invading_copy_variant`: EBP05-002's step into zone 6,
+   EBP01-007's crush) still prompt. Guarded by
+   `scripts/tools/check_when_invading_copy_variant.py`.

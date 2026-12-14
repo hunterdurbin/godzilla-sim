@@ -600,7 +600,9 @@ func _choose_entry(player_id: int, pool: Array) -> StandbyEntry:
 	## one ability (shared copy_key, Q381) are listed once; picking it
 	## resolves its earliest copy, and the pool is offered again after, so
 	## another ability can still go between copies. Only copies of one
-	## ability pending → no prompt.
+	## ability pending → no prompt. Copies whose copy_variant differs (a
+	## <When Invading> copy that plays differently on its step) are listed
+	## apart.
 	var indices: Array[int] = []
 	var listed_keys: Dictionary = {}
 	var by_seq: Array[int] = []
@@ -610,6 +612,8 @@ func _choose_entry(player_id: int, pool: Array) -> StandbyEntry:
 	by_seq.sort_custom(func(a: int, b: int) -> bool: return pool[a].seq < pool[b].seq)
 	for i in by_seq:
 		var key: String = pool[i].copy_key
+		if not key.is_empty() and pool[i].copy_variant.is_valid():
+			key += "|" + str(pool[i].copy_variant.call())
 		if not key.is_empty():
 			if listed_keys.has(key):
 				continue

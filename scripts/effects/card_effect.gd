@@ -124,6 +124,17 @@ func on_when_invading(_ctx: EffectContext, _from_zone: int, _to_zone: int) -> vo
 	pass
 
 
+func when_invading_copy_variant(_ctx: EffectContext, _from_zone: int, _to_zone: int) -> String:
+	## What makes this step's on_when_invading copy play differently from
+	## the invasion's other steps' copies; "" when it plays alike. Copies
+	## that agree resolve in step order with no order prompt (Q382, see
+	## TriggerDispatcher.trigger_when_invading); a card whose
+	## on_when_invading reads its zones or ctx.metadata (the step's crush)
+	## returns what it reads. Read at the order prompt, after the step's
+	## crush outcome is stamped.
+	return ""
+
+
 func on_revenge(_ctx: EffectContext) -> void:
 	## Called when this card is destroyed by an effect (<Revenge> / <Destroy>).
 	pass
