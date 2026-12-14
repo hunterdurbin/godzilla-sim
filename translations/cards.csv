@@ -1297,7 +1297,7 @@ CARD_ESD03-008_NAME,Humanity's Crime and Punishment,
 CARD_ESD03-008_DESC,"If your monster card is rank III or higher, each player chooses 1 battle card in their zones, and <Destroy> all other battle cards. (First, you declare the battle card you will keep in your zones.)
 If your monster card has 3 or more <Rage>, your opponent discards cards until they have 2 cards remaining in their hand.",
 CARD_ESD04-001_NAME,Destoroyah Larva Form,
-CARD_ESD04-001_DESC,"<Dominate> At the beginning of your end phase, you may reveal 1 battle card from your hand and place it on the bottom of your deck. If you do, draw 1 card. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+CARD_ESD04-001_DESC,"<Dominate> At the beginning of your end phase, you may reveal 1 battle card from your hand and place it on the bottom of your deck. If you do, draw 1 card. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
 CARD_ESD04-002_NAME,Destoroyah Aggregate Form,
 CARD_ESD04-002_DESC,"<When Invading> Evolve 1 of your rank 6 or lower battle cards with <Evolution>. (If you invaded 2 zones, activate this effect 2 times.)",
 CARD_ESD04-003_NAME,Destoroyah Flying Form,

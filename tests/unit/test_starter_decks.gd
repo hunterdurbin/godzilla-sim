@@ -37,3 +37,16 @@ func test_starter_decks_pass_validation_with_expected_totals() -> void:
 		assert_int(_total(deck["main"])).override_failure_message("%s main deck size" % deck_name).is_equal(50)
 		var errors := DeckValidator.validate(deck["monster"], deck["main"])
 		assert_array(errors).override_failure_message("%s: %s" % [deck_name, errors]).is_empty()
+
+
+func test_esd01_esd02_starter_decks_are_legal_in_rumble_and_bulkzilla() -> void:
+	# They play Heat Ray as EPR-004 (official errata 2026.11.20,
+	# https://en.godzilla-cardgame.com/errata/982/), so every format that holds
+	# the ESD01/ESD02 sets must accept it (hunterdurbin/godzilla-sim-issue-tracker#195).
+	var seeds: Dictionary = DecklistManagerScript.default_decklist_texts()
+	for deck_name: String in ["Starter Deck - Godzilla Minus One", "Starter Deck - Heisei Series Godzilla"]:
+		var deck: Dictionary = DecklistManagerScript.parse_decklist_text(seeds.get(deck_name, ""))
+		for mode: String in ["rumble_west", "rumble_east", "bulkzilla"]:
+			var errors := GameModeValidator._validate_pool_restrictions(
+					GameModeValidator.get_mode(mode), deck["monster"], deck["main"])
+			assert_array(errors).override_failure_message("%s in %s: %s" % [deck_name, mode, errors]).is_empty()

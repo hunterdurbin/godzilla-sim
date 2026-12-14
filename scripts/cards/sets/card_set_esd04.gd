@@ -11,7 +11,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"threat_level": 5000,
 		"invasion_icon": 1,
-		"description": "<Dominate> At the beginning of your end phase, you may reveal 1 battle card from your hand and place it on the bottom of your deck. If you do, draw 1 card. (Active if your monster card is in the same zone as or ahead of your opponent's monster card.)",
+		"description": "<Dominate> At the beginning of your end phase, you may reveal 1 battle card from your hand and place it on the bottom of your deck. If you do, draw 1 card. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
 		"effect_script": "res://scripts/effects/esd04/esd04_001.gd"
 	},
 	{
