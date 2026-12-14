@@ -106,10 +106,30 @@ signal card_flight(flight: Dictionary)
 ## engine operation share a group (CardFlight). Not game state — only an
 ## ordering label for presentation.
 var _flight_group: int = 0
+## How many `open_flight_group` calls are still open: while any is, every
+## flight joins the group the outermost one opened.
+var _open_groups: int = 0
 
 
 ## A new flight group for one engine operation (CardFlight.emit takes one
-## per call).
+## per call), or the open one (`open_flight_group`).
 func next_flight_group() -> int:
+	if _open_groups > 0:
+		return _flight_group
 	_flight_group += 1
 	return _flight_group
+
+
+## Start one engine operation whose flights fly together — a destroyed
+## card and the cards under it, the start-phase strategy clear
+## (hunterdurbin/godzilla-sim-issue-tracker#239 row 10). Nests: the
+## outermost call's group holds until every call is closed
+## (`close_flight_group`).
+func open_flight_group() -> void:
+	if _open_groups == 0:
+		_flight_group += 1
+	_open_groups += 1
+
+
+func close_flight_group() -> void:
+	_open_groups = maxi(0, _open_groups - 1)
