@@ -74,6 +74,22 @@ func from_dict(data: Dictionary) -> void:
 		snapshots.append(s)
 
 
+## The card flights `snapshot` recorded (CardFlight dicts, full ids), decoded
+## off the JSON (ints restored; anything malformed dropped). [] for a
+## snapshot of a replay recorded before flights existed: those play with none
+## and are never back-filled (hunterdurbin/godzilla-sim-issue-tracker#239 row 14).
+static func flights_of(snapshot: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var raw: Variant = snapshot.get("flights", [])
+	if not raw is Array:
+		return out
+	for item: Variant in raw:
+		var flight := CardFlight.from_wire(item)
+		if not flight.is_empty():
+			out.append(flight)
+	return out
+
+
 static func local_datetime_string_from_unix(unix: float) -> String:
 	## Converts a UTC unix timestamp to a "YYYY-MM-DD HH:MM:SS" string in the
 	## local timezone (matching the format used by ReplayRecorder).
