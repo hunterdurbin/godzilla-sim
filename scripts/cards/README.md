@@ -47,7 +47,9 @@ picks etc.) — re-map to the canonical dict by id, don't trust field types.
    every card); add its prefix to a Rumble format's `include_sets` (and
    BULKZILLA's, for starter decks) only once it's released for that region. A card missing from one region's pool goes
    in that format's `exclude_cards` (e.g. East-only promos are excluded in
-   `rumble_west`).
+   `rumble_west`). An errata that makes one number stand in for another
+   (ESD01-016 -> EPR-004) also adds `replaced_by: {banned: replacement}` to
+   the pool, so the validator's error says which number to use instead.
 6. Regenerate trigger_map (pre-commit hook does it; never while a headless
    run is live).
 7. Cover it in `tests/unit/effects/cards/` (smoke picks it up automatically;

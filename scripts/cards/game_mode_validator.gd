@@ -6,6 +6,8 @@ class_name GameModeValidator
 ##   include_sets       : Array[String] — whole sets added to the pool
 ##   include_cards      : Array[String] — specific card IDs added beyond `include_sets`
 ##   exclude_cards      : Array[String] — ban list; wins over every include above
+##   replaced_by        : Dictionary — banned card number -> the number to play
+##                        instead; only worded into the "not allowed" error
 ##   restricted_0       : Array[String] — 0 copies allowed across monster + main
 ##   restricted_1       : Array[String] — max 1 copy across monster + main
 ##   choice_restricted  : Array[Array[String]] — pair lists; only one per pair allowed
@@ -24,7 +26,11 @@ const MODES: Array[Dictionary] = [
 		"card_pool": {
 			"include_sets": ["EBP01", "EBP02", "EBP03", "EBP04", "EFC01", "ESD01", "ESD02", "EPR", "ESC01"],
 			"include_cards": [],
-			"exclude_cards": ["EPR-004", "EPR-014"],
+			# Official errata 2026.11.20 (https://en.godzilla-cardgame.com/errata/982/):
+			# ESD01-016/ESD01-016+ are recognized as EPR-004/EPR-004+ for deck
+			# construction, so the ESD01 printing is banned and EPR-004 is legal.
+			"exclude_cards": ["ESD01-016", "EPR-014"],
+			"replaced_by": {"ESD01-016": "EPR-004"},
 			"restricted_0": ["EBP01-079", "EBP03-016"],
 			"restricted_1": ["EBP01-077"],
 			"choice_restricted": [["EBP02-003", "EBP03-035"]],
@@ -39,7 +45,11 @@ const MODES: Array[Dictionary] = [
 		"card_pool": {
 			"include_sets": ["EBP01", "EBP02", "EBP03", "EBP04", "EFC01", "ESD01", "ESD02", "EPR", "ESC01"],
 			"include_cards": [],
+			# Official errata 2026.11.20 (https://en.godzilla-cardgame.com/errata/982/):
+			# ESD01-016/ESD01-016+ are recognized as EPR-004/EPR-004+ for deck
+			# construction, so the ESD01 printing is banned and EPR-004 is legal.
 			"exclude_cards": ["ESD01-016"],
+			"replaced_by": {"ESD01-016": "EPR-004"},
 			"restricted_0": ["EBP01-079", "EBP03-016"],
 			"restricted_1": ["EBP01-077"],
 			"choice_restricted": [["EBP02-003", "EBP03-035"]],
@@ -78,6 +88,7 @@ const ERR_RESTRICTED := "STR_VALIDATE_RESTRICTED_FMT"
 const RESTRICTED_LIMITS: Dictionary = {"restricted_0": 0, "restricted_1": 1}
 const ERR_CHOICE_RESTRICTED := "STR_VALIDATE_CHOICE_RESTRICTED_FMT"
 const ERR_NOT_IN_FORMAT := "STR_VALIDATE_NOT_IN_FORMAT_FMT"
+const ERR_BANNED_USE_INSTEAD := "STR_VALIDATE_BANNED_USE_INSTEAD_FMT"
 
 
 static func normalize_mode_id(game_mode: String) -> String:
@@ -235,7 +246,11 @@ static func _validate_pool_restrictions(mode: Dictionary, monster_entries: Array
 			seen_out_of_format[base] = true
 			var tmpl: Dictionary = CardData.CARD_TEMPLATES.get(cn, {})
 			var card_name: String = tmpl.get("name", base)
-			errors.append(Loc.t(ERR_NOT_IN_FORMAT) % [card_name, base, format_label])
+			var replacement: String = pool.get("replaced_by", {}).get(base, "")
+			if replacement.is_empty():
+				errors.append(Loc.t(ERR_NOT_IN_FORMAT) % [card_name, base, format_label])
+			else:
+				errors.append(Loc.t(ERR_BANNED_USE_INSTEAD) % [card_name, base, format_label, replacement])
 
 	# Restricted lists: max N copies across monster + main decks.
 	for key in RESTRICTED_LIMITS:

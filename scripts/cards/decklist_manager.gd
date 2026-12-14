@@ -737,7 +737,7 @@ static func default_decklist_texts() -> Dictionary:
 4 ESD01-011
 4 ESD01-010
 4 ESD01-012
-2 ESD01-016
+2 EPR-004
 4 ESD01-013
 2 ESD01-014
 4 ESD01-015"""
@@ -760,7 +760,7 @@ static func default_decklist_texts() -> Dictionary:
 4 ESD02-011
 4 ESD02-012
 2 ESD02-013
-2 ESD01-016
+2 EPR-004
 4 ESD02-014
 4 ESD02-015"""
 
@@ -783,7 +783,7 @@ static func default_decklist_texts() -> Dictionary:
 2 EBP01-075
 4 ESD01-012
 3 ESD03-007
-4 ESD01-016
+4 EPR-004
 2 EBP01-029
 3 EBP01-030
 3 ESD03-008"""
