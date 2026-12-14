@@ -209,7 +209,9 @@ smoke, and the broad KAIJU + HARD sweep runs nightly on `main`
     that plays them, against a starter (`esd02_starter`, or `esd01_starter`
     when the deck is esd02's). The deck is the committed one
     (`tests/sim/decks/`) with the most copies, else a user decklist; a card an
-    already chosen deck plays adds no pair;
+    already chosen deck plays adds no pair, nor does one a deck of an
+    explicit `--pair` / `--pairs-file` pair or of a planned control / set
+    pair plays (smoke's `control.txt` esd01_starter covers ESD01-002);
   - a shared engine file (`scripts/core/**`, `scripts/effects/*.gd` outside
     the set dirs; `trigger_map.gd` is generated and does not count): every
     pair of `pairs/control.txt` and then of every other `pairs/*.txt`;
@@ -219,19 +221,27 @@ smoke, and the broad KAIJU + HARD sweep runs nightly on `main`
   - a change that touches none of these leaves the default pair.
   Smoke uses the same card rule but always adds `control.txt` and never the
   engine sets.
+  When auto adds no pair, `Pairs: auto added none (<why>)` says why: its
+  planned pairs were all given already by `--pair` / `--pairs-file`, a deck
+  already in the run plays the ids, or no card script or engine file changed.
   Each pair prints as `Pairs: + <deckA|deckB> (<why>)`. A changed card no
   deck plays prints `Pairs: UNCOVERED: no deck plays <ids>; add a
   tests/sim/decks/cov_*.deck` **before anything runs**: add the coverage deck
   and rerun, instead of reading `STATUS: 2` at the end. The run still goes on.
   A `--cover` id no deck plays is in the same note (printed without
-  `--pairs auto` too).
+  `--pairs auto` too). Without `--pairs auto` the ids are also checked
+  against the decks of the pairs that will run (explicit or default; each
+  deck spec resolved as the game does): an id another deck plays but
+  none of theirs prints `Pairs: UNCOVERED: no deck of this run's pairs plays
+  <ids>; add a --pair …` before the first game.
   `python3 tests/sim/sim_plan.py uncovered --repo .` lists every card script
   none of whose cards a deck plays (`<script>\t<ids>`), from the same deck
   scan (so your own decklists count too: the list differs per machine).
 
 `./tests/sim/test_sim_plan.sh` checks both against edited scratch worktrees
 and the fake Godot; its UNCOVERED cases take the first single-card script
-`uncovered` lists, so adding a deck never breaks them.
+`uncovered` lists, and its smoke cases a card a committed deck but no
+`control.txt` deck plays, so adding a deck never breaks them.
 
 **Run the sim once, late.** Iterate on the unit tests. Run the ticket's smoke
 (`--tier auto`) once the
@@ -375,13 +385,18 @@ only changed card scripts. An engine or bot change that depends on specific *unc
 cards names them: `--cover EBP04-012,EBP04-033` (repeatable; ids
 accumulate). With `--pairs auto` (and `--tier smoke` / `auto`) each id gets
 a deck like a changed card's (`Pairs: + … (covers <id>)`), and an id no deck
-plays is named `UNCOVERED` before the run, with or without `--pairs auto`.
+plays is named `UNCOVERED` before the run, with or without `--pairs auto`
+(without it, also an id no deck of the explicit / default pairs plays;
+§ Smoke tier, auto tier and pairs). An id a deck already in the
+run plays (an explicit pair's, a control pair's) adds no pair.
 Coverage is **presence**, not resolution count: a passive such as
 `can_play_as_monster` resolves nothing, so `[SimEffects]` reads 0 however
 often it applies. The report prints, per matchup and pair, how many head
 games had the id in either deck (main or monster; the files of the head
-runs' `[SimDeck]` lines) and a total; a total of 0 makes the id UNEXERCISED
-(`STATUS: 2`, when otherwise clean or log-only). Name `--cover` in a ticket
+runs' `[SimDeck]` lines; a run that printed none falls back to its pair's
+deck specs, as the hint-only check does) and a total; a total of 0 makes the
+id UNEXERCISED (`STATUS: 2`, when otherwise clean or log-only; an id both
+changed and covered is listed once). Name `--cover` in a ticket
 instead of a `decks_with_cards.sh` step. Presence is a precondition, not
 evidence that the rule fired: an engine rule change still cites the
 `EVENTS:` count that moved (`CODING_STANDARDS.md` § Evidence). An empty value or an id no set

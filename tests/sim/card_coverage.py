@@ -34,10 +34,12 @@ A --cover id (run_sim_diff.sh --cover: an unchanged card the change
 depends on) is exercised by presence, not resolution count (a passive such
 as can_play_as_monster resolves nothing): per matchup and pair, the head
 games ([SimResult] lines) whose run loaded a deck holding it (its [SimDeck]
-files, main or monster deck), exercised when that total is > 0.
+files, main or monster deck; a run that printed none falls back to its
+pair's --decks specs, as the hint check does), exercised when that total
+is > 0.
 
-Prints the UNEXERCISED card ids (space-separated) on stdout; the tables on
-stderr.
+Prints the UNEXERCISED card ids (space-separated, each once) on stdout; the
+tables on stderr.
 
 Usage: card_coverage.py --repo <head worktree> --base-ref <ref>
          --group <label> <log dir> [--group ...] --pairs <n>
@@ -203,32 +205,39 @@ def logged_deck_files(log):
     return files
 
 
-def pair_deck_ids(groups, pairs, decks, repo, dirs=None):
-    """Card ids of every deck some pair ran: the files its head logs (one per
-    matchup dir in groups) name in [SimDeck] lines, else its two --decks specs
-    resolved as the game would."""
+def run_deck_ids(log, specs, repo, dirs=None):
+    """Card ids of the decks a head run loaded: the files its log names in
+    [SimDeck] lines, else (a run that printed none) its pair's two --decks
+    specs resolved as the game would."""
+    files = logged_deck_files(log)
     ids = set()
-    for i in range(1, pairs + 1):
-        files = {path for _label, gdir in groups
-                 for path in logged_deck_files(os.path.join(gdir, "head%d.log" % i))}
-        if files:
-            for path in files:
-                ids |= deck_file_ids(path)
-        else:
-            for spec in decks[2 * (i - 1):2 * i]:
-                ids |= deck_ids(spec, repo, dirs)
+    for path in files:
+        ids |= deck_file_ids(path)
+    if not files:
+        for spec in specs:
+            ids |= deck_ids(spec, repo, dirs)
     return ids
 
 
-def head_games_with(groups, pairs, cid):
+def pair_deck_ids(groups, pairs, decks, repo, dirs=None):
+    """Card ids of every deck some pair ran (run_deck_ids over each matchup's
+    head log)."""
+    ids = set()
+    for i in range(1, pairs + 1):
+        for _label, gdir in groups:
+            ids |= run_deck_ids(os.path.join(gdir, "head%d.log" % i), decks[2 * (i - 1):2 * i], repo, dirs)
+    return ids
+
+
+def head_games_with(groups, pairs, decks, repo, cid, dirs=None):
     """[(label, [games per pair])]: the head games of each matchup and pair
-    whose run loaded a deck holding `cid` (its [SimDeck] files)."""
+    whose run loaded a deck holding `cid` (run_deck_ids)."""
     out = []
     for label, gdir in groups:
         row = []
         for i in range(1, pairs + 1):
             log = os.path.join(gdir, "head%d.log" % i)
-            has = any(cid in deck_file_ids(path) for path in logged_deck_files(log))
+            has = cid in run_deck_ids(log, decks[2 * (i - 1):2 * i], repo, dirs)
             row.append(result_count(log) if has else 0)
         out.append((label, row))
     return out
@@ -286,7 +295,8 @@ def main(argv):
         print("Covered cards (--cover; head games with the card in either deck): %s  total" % head,
               file=sys.stderr)
         for cid in args.cover:
-            cells = [n for _label, row in head_games_with(args.group, args.pairs, cid) for n in row]
+            cells = [n for _label, row in head_games_with(args.group, args.pairs, args.decks, args.repo, cid)
+                     for n in row]
             total = sum(cells)
             print("  %-12s %s  %d%s" % (cid, "  ".join(str(n) for n in cells), total,
                                         "" if total else "  UNEXERCISED: in no head game's deck"), file=sys.stderr)
@@ -327,7 +337,7 @@ def main(argv):
                   file=sys.stderr)
             if not ok:
                 unexercised.append(cid)
-    print(" ".join(unexercised))
+    print(" ".join(dict.fromkeys(unexercised)))  # once each, in order
     return 0
 
 

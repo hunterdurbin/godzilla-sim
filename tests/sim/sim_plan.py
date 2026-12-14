@@ -16,12 +16,17 @@ shell to print and read:
 
   tier\tsmoke\t<reason>
   pair\t<deckA|deckB>\t<why>
+  played\t<id>\t<deck>  a card id that got no pair because a deck of a pair
+                        already in the run plays it (--given or control.txt)
   note\t<text>          printed before the run (an uncovered card, ...)
 
   cover  run_sim_diff.sh --cover's up-front check of its card ids:
          `unknown\t<id>` per id no set file declares (a bad argument), then
-         the UNCOVERED note for ids no candidate deck plays. `pairs --cover
-         <id>...` plans those ids like a changed script's (`covers <id>`).
+         the UNCOVERED note for ids no candidate deck plays. With --decks
+         (explicit or default pairs: their deck specs), ids none of those
+         decks plays but another deck does get a second UNCOVERED note (add
+         a --pair). `pairs --cover <id>...` plans those ids like a changed
+         script's (`covers <id>`).
 
   uncovered  every card script none of whose cards any candidate deck plays
          (`<script>\t<card id>...`), from the same deck scan as the
@@ -29,7 +34,8 @@ shell to print and read:
 
 Usage: sim_plan.py tier  --repo <head worktree> --base <sha>
        sim_plan.py pairs --repo <head worktree> --base <sha> [--smoke] [--cover <id>...]
-       sim_plan.py cover --repo <head worktree> --cover <id>...
+                         [--given <deckA|deckB>...]
+       sim_plan.py cover --repo <head worktree> --cover <id>... [--decks <deck>...]
        sim_plan.py uncovered --repo <worktree>
 """
 import argparse
@@ -146,14 +152,17 @@ def read_pairs_file(repo, rel):
     return out
 
 
-def plan_pairs(repo, base, smoke=False, cover=()):
+def plan_pairs(repo, base, smoke=False, cover=(), given=()):
     """Pairs and notes for the change; `cover` ids (run_sim_diff.sh --cover)
-    join the changed scripts' card ids and get a deck by the same rule."""
+    join the changed scripts' card ids and get a deck by the same rule. An id
+    a deck of a `given` pair (run_sim_diff.sh's explicit --pair /
+    --pairs-file) or of a planned control / set pair plays gets none."""
     files, _ = changed_files(repo, base)
     cards = [f for f in files if is_card_script(f)]
     engine = [f for f in files if is_engine(f)]
     bot = [f for f in files if f.startswith(FULL_DIRS)]
     out = []
+    sets = set_pairs(repo, smoke, engine, bot)
 
     if cards or cover:
         ids_for = card_coverage.card_ids_by_script(repo)
@@ -165,8 +174,18 @@ def plan_pairs(repo, base, smoke=False, cover=()):
             wanted += [(cid, "plays %s" % cid) for cid in ids]
         wanted += [(cid, "covers %s" % cid) for cid in cover]
         decks = candidate_decks(repo)
-        out += deck_pairs(decks, wanted)
+        running = [(spec, card_coverage.deck_ids(spec, repo))
+                   for pair in list(given) + [p[1] for p in sets if p[0] == "pair"]
+                   for spec in pair.split("|", 1)]
+        out += deck_pairs(decks, wanted, running)
+    return out + sets
 
+
+def set_pairs(repo, smoke, engine, bot):
+    """The pairs/*.txt pairs (and their note) a change runs: control.txt in
+    smoke or for a bot change; control plus every set for an engine change
+    outside smoke."""
+    out = []
     if smoke:
         for pair in read_pairs_file(repo, CONTROL):
             out.append(("pair", pair, "control.txt"))
@@ -189,15 +208,25 @@ def plan_pairs(repo, base, smoke=False, cover=()):
     return out
 
 
-def deck_pairs(decks, wanted):
+def deck_pairs(decks, wanted, running=()):
     """One pair per (card id, why) in `wanted` that no deck chosen so far
     plays: the committed deck first, then the most copies, then the name,
-    against a starter. Ids no deck plays end in one UNCOVERED note."""
+    against a starter. An id a `running` deck ([(spec, card ids)]: a pair
+    already in the run) plays gets a `played` line instead. Ids no deck
+    plays end in one UNCOVERED note."""
     played = played_ids(decks)
     chosen = []  # [counts]
     uncovered = []
     out = []
+    seen = set()
     for cid, why in wanted:
+        if cid in seen:
+            continue
+        seen.add(cid)
+        runs = [spec for spec, ids in running if cid in ids]
+        if runs:
+            out.append(("played", cid, runs[0]))
+            continue
         if any(counts.get(cid) for counts in chosen):
             continue
         if cid not in played:
@@ -220,13 +249,26 @@ def uncovered_note(ids):
              % " ".join(sorted(set(ids))))]
 
 
-def plan_cover(repo, cover):
+def plan_cover(repo, cover, decks=None):
     """run_sim_diff.sh --cover's up-front check: an `unknown` line per id no
-    set file declares, then the UNCOVERED note for ids no deck plays."""
+    set file declares, then the UNCOVERED note for ids no deck plays. With
+    `decks` (the deck specs of the pairs that will run, read as
+    card_coverage.pair_deck_ids reads them), a second note for ids none of
+    those decks plays though some candidate deck does."""
     known = card_coverage.all_card_ids(repo)
     played = played_ids(candidate_decks(repo))
-    return ([("unknown", cid) for cid in cover if cid not in known]
-            + uncovered_note([cid for cid in cover if cid in known and cid not in played]))
+    out = [("unknown", cid) for cid in cover if cid not in known]
+    out += uncovered_note([cid for cid in cover if cid in known and cid not in played])
+    if decks is not None:
+        in_run = set()
+        for spec in decks:
+            in_run |= card_coverage.deck_ids(spec, repo)
+        missed = sorted({cid for cid in cover if cid in played and cid not in in_run})
+        if missed:
+            out.append(("note", "UNCOVERED: no deck of this run's pairs plays %s; add a --pair whose deck "
+                                "does (or use --pairs auto) before relying on this run: it will end STATUS 2"
+                        % " ".join(missed)))
+    return out
 
 
 def played_ids(decks):
@@ -254,9 +296,13 @@ def main(argv):
     p.add_argument("--smoke", action="store_true", help="pairs: changed cards plus control only")
     p.add_argument("--cover", nargs="*", default=[],
                    help="pairs: card ids to cover like changed ones; cover: the ids to check")
+    p.add_argument("--given", nargs="*", default=[],
+                   help="pairs: the deckA|deckB pairs already in the run (explicit --pair / --pairs-file)")
+    p.add_argument("--decks", nargs="*", default=None,
+                   help="cover: the deck specs of the pairs that will run (explicit or default pairs)")
     args = p.parse_args(argv)
     if args.cmd == "cover":
-        for kind, *rest in plan_cover(args.repo, args.cover):
+        for kind, *rest in plan_cover(args.repo, args.cover, args.decks):
             print("\t".join([kind] + rest))
         return 0
     if args.cmd == "uncovered":
@@ -269,7 +315,7 @@ def main(argv):
         tier, why = plan_tier(args.repo, args.base)
         print("tier\t%s\t%s" % (tier, why))
         return 0
-    for kind, *rest in plan_pairs(args.repo, args.base, args.smoke, args.cover):
+    for kind, *rest in plan_pairs(args.repo, args.base, args.smoke, args.cover, args.given):
         print("\t".join([kind] + rest))
     return 0
 

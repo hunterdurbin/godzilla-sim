@@ -34,14 +34,16 @@
 #   and every pairs/*.txt set for a shared engine change (scripts/core/,
 #   scripts/effects/ outside the set dirs), control.txt for a bot change;
 #   cards no deck plays are listed up front ("Pairs:" lines). Explicit
-#   --pair / --pairs-file still run, ahead of the auto ones.
+#   --pair / --pairs-file still run, ahead of the auto ones; a card a deck of
+#   theirs (or of a control / set pair) plays gets no pair of its own.
 #   --cover <id,...> (repeatable; ids accumulate) names unchanged cards the
 #   change depends on: --pairs auto (and smoke / auto) picks a deck for each
 #   like a changed card's ("Pairs: + <pair> (covers <id>)"), an id no deck
-#   plays is named UNCOVERED before the run (with or without --pairs auto),
-#   and the run is UNEXERCISED (2) when an id is in neither deck of any head
-#   game (presence, from the [SimDeck] lines the head runs print: a passive
-#   card resolves nothing). An empty value or a card id no
+#   plays is named UNCOVERED before the run, and so is (without --pairs
+#   auto) an id no deck of the explicit / default pairs plays; the run is
+#   UNEXERCISED (2) when an id is in neither deck of any head
+#   game (presence, from the [SimDeck] lines the head runs print, else the
+#   pair's deck specs: a passive card resolves nothing). An empty value or a card id no
 #   scripts/cards/sets/ file declares is a bad argument (4).
 #   --jobs N (env SIM_JOBS) runs up to N pairs at once within each matchup
 #   (default: cores / (2 * matchups), at least 1; --jobs 1 runs pairs one
@@ -383,11 +385,18 @@ main() {
 	# --tier auto / --pairs auto: read what the diff touches (sim_plan.py, from
 	# the snapshot). Output: "Tier:" / "Pairs:" lines at the head of the report.
 	PLAN_PY="$HEAD_WT/tests/sim/sim_plan.py"
-	# --cover: refuse ids no set file declares; keep the UNCOVERED note for
-	# ids no deck plays (--pairs auto prints its own).
+	# --cover: refuse ids no set file declares; keep the UNCOVERED notes for
+	# ids no deck plays and, without --pairs auto (which prints its own), for
+	# ids no deck of the explicit / default pairs plays.
 	COVER_NOTES=""
 	if [ "${#COVER[@]}" -gt 0 ]; then
-		cover_plan="$(python3 "$PLAN_PY" cover --repo "$HEAD_WT" --cover "${COVER[@]}")" || fail_run "sim_plan.py cover failed"
+		decks_flag=()
+		if [ "$PAIRS_AUTO" -eq 0 ]; then
+			decks_flag=(--decks)
+			for pair in "${PAIRS[@]-"$DECK1|$DECK2"}"; do decks_flag+=("${pair%%|*}" "${pair#*|}"); done
+		fi
+		cover_plan="$(python3 "$PLAN_PY" cover --repo "$HEAD_WT" --cover "${COVER[@]}" \
+			"${decks_flag[@]+"${decks_flag[@]}"}")" || fail_run "sim_plan.py cover failed"
 		unknown="$(printf '%s\n' "$cover_plan" | sed -n 's/^unknown	//p' | tr '\n' ' ')"
 		[ -z "$unknown" ] || bad_args "--cover: unknown card id(s) ${unknown% } (no scripts/cards/sets/ file declares them)"
 		COVER_NOTES="$(printf '%s\n' "$cover_plan" | sed -n 's/^note	//p')"
@@ -408,30 +417,46 @@ main() {
 		[ "$PAIRS_SMOKE" -eq 1 ] && smoke_flag=(--smoke)
 		cover_flag=()
 		[ "${#COVER[@]}" -gt 0 ] && cover_flag=(--cover "${COVER[@]}")
+		# The explicit pairs: an id one of their decks plays needs no pair.
+		given_flag=()
+		[ "${#PAIRS[@]}" -gt 0 ] && given_flag=(--given "${PAIRS[@]}")
 		plan="$(python3 "$PLAN_PY" pairs --repo "$HEAD_WT" --base "$BASE_SHA" "${smoke_flag[@]+"${smoke_flag[@]}"}" \
-			"${cover_flag[@]+"${cover_flag[@]}"}")" || fail_run "sim_plan.py pairs failed"
+			"${cover_flag[@]+"${cover_flag[@]}"}" "${given_flag[@]+"${given_flag[@]}"}")" \
+			|| fail_run "sim_plan.py pairs failed"
 		auto_n=0
+		given_n=0    # planned pairs an explicit --pair / --pairs-file already runs
+		played=""    # ids a deck already in the run plays (no pair planned)
 		while IFS=$'\t' read -r kind a b; do
 			case "$kind" in
 				pair)
 					dup=0
 					for existing in "${PAIRS[@]+"${PAIRS[@]}"}"; do [ "$existing" = "$a" ] && dup=1; done
-					[ "$dup" -eq 1 ] && continue
+					if [ "$dup" -eq 1 ]; then given_n=$((given_n + 1)); continue; fi
 					PAIRS+=("$a")
 					auto_n=$((auto_n + 1))
 					echo "Pairs: + $a ($b)" ;;
+				played) played="${played:+$played }$a" ;;
 				note) echo "Pairs: $a" ;;
 			esac
 		done <<< "$plan"
 		if [ "$auto_n" -eq 0 ]; then
-			if [ "${#COVER[@]}" -gt 0 ]; then
+			why=""
+			if [ "$given_n" -eq 1 ]; then
+				why="its 1 planned pair was already given by --pair / --pairs-file"
+			elif [ "$given_n" -gt 1 ]; then
+				why="its $given_n planned pairs were already given by --pair / --pairs-file"
+			fi
+			[ -n "$played" ] && why="${why:+$why; }a deck already in the run plays $played"
+			if [ -n "$why" ]; then
+				echo "Pairs: auto added none ($why)"
+			elif [ "${#COVER[@]}" -gt 0 ]; then
 				echo "Pairs: auto added none (no card script or engine file changed; no --cover id a deck plays needed a new pair)"
 			else
 				echo "Pairs: auto added none (no card script or engine file changed)"
 			fi
 		fi
 	elif [ -n "$COVER_NOTES" ]; then
-		printf 'Pairs: %s\n' "$COVER_NOTES"
+		printf '%s\n' "$COVER_NOTES" | sed 's/^/Pairs: /'
 	fi
 	[ "${#PAIRS[@]}" -gt 0 ] || PAIRS=("$DECK1|$DECK2")
 
@@ -834,9 +859,13 @@ main() {
 	# a bot-hint or added-parameter change needs a pair's deck that runs the
 	# card; an inert bot_* defaulted-param change needs nothing; a --cover id
 	# needs a head game with it in a deck).
-	CHANGED=$( { git -C "$HEAD_WT" diff --name-only "$BASE_SHA" -- 'scripts/effects/*/*.gd';
-		git -C "$HEAD_WT" ls-files --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u)
-	if [ -n "$CHANGED" ] || [ "${#COVER[@]}" -gt 0 ]; then
+	# NUL-separated into an array: a path with a space or glob character stays
+	# one argument.
+	CHANGED=()
+	while IFS= read -r -d '' f; do CHANGED+=("$f"); done < <(
+		{ git -C "$HEAD_WT" diff --name-only -z "$BASE_SHA" -- 'scripts/effects/*/*.gd';
+			git -C "$HEAD_WT" ls-files -z --others --exclude-standard -- 'scripts/effects/*/*.gd'; } | sort -u -z)
+	if [ "${#CHANGED[@]}" -gt 0 ] || [ "${#COVER[@]}" -gt 0 ]; then
 		DECKS=()
 		for pair in "${PAIRS[@]}"; do
 			DECKS+=("$(resolve_deck "${pair%%|*}")" "$(resolve_deck "${pair#*|}")")
@@ -848,7 +877,7 @@ main() {
 			gi=$((gi + 1))
 		done
 		UNEXERCISED=$(python3 "$HEAD_WT/tests/sim/card_coverage.py" --repo "$HEAD_WT" --base-ref "$BASE_SHA" \
-			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECKS[@]}" --changed $CHANGED \
+			"${GROUP_ARGS[@]}" --pairs "${#PAIRS[@]}" --decks "${DECKS[@]}" --changed ${CHANGED[@]+"${CHANGED[@]}"} \
 			--cover ${COVER[@]+"${COVER[@]}"})
 		if [ -n "$UNEXERCISED" ]; then
 			echo "UNEXERCISED on this tree: $UNEXERCISED (identical results are no evidence for these)"
