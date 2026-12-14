@@ -195,6 +195,11 @@ func _on_turn_alert_selected(index: int) -> void:
 	GameSettings.save()
 
 
+func _on_animation_speed_selected(index: int) -> void:
+	GameSettings.animation_speed = index
+	GameSettings.save()
+
+
 func _on_turn_indicator_color_changed(color: Color) -> void:
 	GameSettings.turn_indicator_color = color
 	GameSettings.save()
@@ -387,6 +392,14 @@ func _on_automation_pressed() -> void:
 	color_row.add_child(color_label)
 	color_row.add_child(color_btn)
 	vbox.add_child(color_row)
+
+	vbox.add_child(HSeparator.new())
+
+	# Card-flight animation speed (item index == GameSettings.AnimationSpeed)
+	_add_option_row(vbox, tr("STR_OPTIONS_ANIMATION_SPEED"),
+		["STR_OPTIONS_ANIMATION_OFF", "STR_OPTIONS_ANIMATION_FAST",
+		"STR_OPTIONS_ANIMATION_NORMAL"],
+		GameSettings.animation_speed, _on_animation_speed_selected)
 
 	_add_close_button(outer, popup)
 	_show_modal(popup)

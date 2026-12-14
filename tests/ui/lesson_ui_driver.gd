@@ -22,7 +22,7 @@ var _failed: bool = false
 func _setup_input() -> void:
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#239 row 6):
 	# the driver acts as soon as the board offers, not after the queue.
-	FlightQueue.default_speed = 0.0
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map()
 	_mobile_before = GameSettings.use_mobile_layout
 	GameSettings.use_mobile_layout = OS.get_environment("LESSON_TEST_MOBILE") == "1"

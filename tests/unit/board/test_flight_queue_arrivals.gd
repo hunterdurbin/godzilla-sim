@@ -52,7 +52,7 @@ func before_test() -> void:
 	_queue.name = "FlightQueue"
 	_root.add_child(_queue)
 	add_child(_root)
-	_queue.speed = 4.0
+	_queue.speed_override = 4.0
 
 
 func after_test() -> void:
@@ -124,6 +124,32 @@ func test_a_missing_first_card_does_not_strand_a_later_one() -> void:
 
 	await _drained()
 	assert_float(_shown("HERE")).is_equal(1.0)
+
+
+func test_switching_to_off_lands_what_is_queued_at_once() -> void:
+	_seat0.sync_to_state(_state([], 10))
+	await get_tree().process_frame
+	_queue.enqueue_all([_draw(["N1"])] as Array[Dictionary])
+	_seat0.sync_to_state(_state(["N1"], 9))
+	_queue.speed_override = 0.0 # the Animation speed option set to Off mid-match
+	await _drained()
+	assert_float(_shown("N1")).is_equal(1.0)
+	assert_int(_queue._flying.size()).is_equal(0)
+	assert_str(_seat0._deck_count_badge.text).is_equal("9")
+
+
+func test_a_group_keeps_its_speed_when_the_setting_changes() -> void:
+	_seat0.sync_to_state(_state([], 10))
+	await get_tree().process_frame
+	_queue.enqueue_all([_draw(["N1"])] as Array[Dictionary])
+	_seat0.sync_to_state(_state(["N1"], 9))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var started := _queue._group_speed
+	_queue.speed_override = 0.5 # changed while the group plays
+	assert_float(_queue._group_speed).is_equal(started)
+	assert_float(_queue.speed).is_equal(0.5)
+	await _drained()
 
 
 func _card(id: String) -> Control:
