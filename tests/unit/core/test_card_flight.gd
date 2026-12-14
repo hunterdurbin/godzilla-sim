@@ -160,6 +160,114 @@ func test_a_discard_is_public_to_every_viewer() -> void:
 		assert_array(_ids(CardFlight.for_viewer(_discard_flights(flights)[0], viewer))).contains_exactly(["R"])
 
 
+# --- Rage cards (hunterdurbin/godzilla-sim-issue-tracker#247) ---
+
+func _rage_flights(flights: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for f in flights:
+		if [LogPlace.AREA_RAGE, LogPlace.AREA_RAGE_SUPPLY].has(LogPlace.area_of(f[CardFlight.KEY_TO])):
+			out.append(f)
+	return out
+
+
+func _rage_cards(n: int) -> Array:
+	var ids: Array = []
+	for i in range(n):
+		ids.append(CardFlight.RAGE_CARD_ID)
+	return ids
+
+
+func test_gain_rage_flies_the_discard_then_one_rage_card_onto_the_stack() -> void:
+	var state := States.make_state({"p0": {"hand": [Cards.battle(1, 1000, "R")], "rage": 2}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	await session["action_handler"].execute(CardEnums.ActionType.GAIN_RAGE, {"hand_index": 0}, state)
+
+	assert_int(flights.size()).is_equal(2)
+	if flights.size() != 2:
+		return
+	assert_str(flights[0][CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_RAGE_DISCARD)
+	var f := flights[1]
+	assert_str(f[CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_RAGE_INCREASE)
+	assert_dict(f[CardFlight.KEY_FROM]).is_equal(LogPlace.location(0, LogPlace.AREA_RAGE_SUPPLY))
+	assert_dict(f[CardFlight.KEY_TO]).is_equal(LogPlace.location(0, LogPlace.AREA_RAGE))
+	assert_array(_ids(f)).is_equal(_rage_cards(1))
+
+
+func test_an_effect_increase_of_n_is_n_rage_cards_in_one_group() -> void:
+	var state := States.make_state({"p1": {"rage": 1}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	(session["effect_handler"] as EffectHandler).gain_rage(1, 3, "SRC")
+
+	var rage := _rage_flights(flights)
+	assert_int(rage.size()).is_equal(1)
+	if rage.size() != 1:
+		return
+	assert_str(rage[0][CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_RAGE_INCREASE)
+	assert_dict(rage[0][CardFlight.KEY_TO]).is_equal(LogPlace.location(1, LogPlace.AREA_RAGE))
+	assert_array(_ids(rage[0])).is_equal(_rage_cards(3))
+
+
+func test_a_decrease_flies_the_cards_it_takes_off_the_stack() -> void:
+	var state := States.make_state({"p0": {"rage": 4}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	(session["effect_handler"] as EffectHandler).reduce_rage(0, 3)
+
+	var rage := _rage_flights(flights)
+	assert_int(rage.size()).is_equal(1)
+	if rage.size() != 1:
+		return
+	assert_str(rage[0][CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_RAGE_DECREASE)
+	assert_dict(rage[0][CardFlight.KEY_FROM]).is_equal(LogPlace.location(0, LogPlace.AREA_RAGE))
+	assert_dict(rage[0][CardFlight.KEY_TO]).is_equal(LogPlace.location(0, LogPlace.AREA_RAGE_SUPPLY))
+	assert_array(_ids(rage[0])).is_equal(_rage_cards(3))
+
+
+func test_a_decrease_that_changes_nothing_flies_nothing() -> void:
+	var state := States.make_state({"p0": {"rage": 0}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	(session["effect_handler"] as EffectHandler).reduce_rage(0, 2)
+	(session["effect_handler"] as EffectHandler).gain_rage(0, 0)
+
+	assert_int(flights.size()).is_equal(0)
+
+
+func test_the_start_phase_reset_clears_the_stack_in_one_group() -> void:
+	var state := States.make_state({"p0": {"rage": 5}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	await session["action_handler"].execute_start_phase_reset(state)
+
+	var rage := _rage_flights(flights)
+	assert_int(rage.size()).is_equal(1)
+	if rage.size() != 1:
+		return
+	assert_str(rage[0][CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_RAGE_RESET)
+	assert_dict(rage[0][CardFlight.KEY_FROM]).is_equal(LogPlace.location(0, LogPlace.AREA_RAGE))
+	assert_array(_ids(rage[0])).is_equal(_rage_cards(5))
+
+
+func test_rage_cards_are_public_to_every_viewer() -> void:
+	var state := States.make_state({"p0": {"rage": 0}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+	(session["effect_handler"] as EffectHandler).gain_rage(0, 2)
+
+	assert_int(flights.size()).is_equal(1)
+	if flights.size() != 1:
+		return
+	for viewer: int in [0, 1, -1]:
+		assert_array(_ids(CardFlight.for_viewer(flights[0], viewer))).is_equal(_rage_cards(2))
+
+
 # --- Viewer blanking ---
 
 func _draw_flight(seat: int) -> Dictionary:
