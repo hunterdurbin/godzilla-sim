@@ -48,7 +48,7 @@ main() {
 	UNCOVERED_ALL="$(python3 "$WT/tests/sim/sim_plan.py" uncovered --repo "$WT")" \
 		|| { echo "FAIL: sim_plan.py uncovered failed (see the error above)"; exit 1; }
 	# One card id, so the UNCOVERED note names exactly it.
-	NODECK_LINE="$(printf '%s\n' "$UNCOVERED_ALL" | awk -F'\t' 'NF == 2' | head -1)"
+	NODECK_LINE="$(printf '%s\n' "$UNCOVERED_ALL" | awk -F'\t' 'NF == 2 {print; exit}')"
 	NODECK="$(printf '%s' "$NODECK_LINE" | cut -f1)"
 	NODECK_ID="$(printf '%s' "$NODECK_LINE" | cut -f2)"
 	if [ -z "$NODECK" ] || [ -z "$NODECK_ID" ]; then
@@ -200,7 +200,7 @@ main() {
 	has smoke_games 'Sim diff: .* | 7 games, seed'
 	# An explicit pair stays, ahead of the auto ones.
 	run auto_explicit 2 --tier auto --pairs auto --no-cache --pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/king_ghidorah.deck"
-	[ "$(grep -n 'Sim diff' "$OUT" | head -1 | grep -c 'king_ghidorah')" -eq 1 ] || fail "auto_explicit: explicit pair not first"$'\n'"$(cat "$OUT")"
+	[ "$(grep -n -m 1 'Sim diff' "$OUT" | grep -c 'king_ghidorah')" -eq 1 ] || fail "auto_explicit: explicit pair not first"$'\n'"$(cat "$OUT")"
 	# --bots wins over --tier.
 	run auto_bots 2 --tier auto --pairs auto --no-cache --bots KAIJU
 	has auto_bots '^Tier: --bots KAIJU given; --tier auto ignored'
@@ -211,7 +211,7 @@ main() {
 	printf '\nconst _T := 0\n' >> "$WT/$NODECK"
 	run auto_uncovered 2 --pairs auto --no-cache
 	has auto_uncovered "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
-	[ "$(grep -n 'UNCOVERED: no deck' "$OUT" | head -1 | cut -d: -f1)" -lt "$(grep -n 'Sim diff' "$OUT" | head -1 | cut -d: -f1)" ] \
+	[ "$(grep -n -m 1 'UNCOVERED: no deck' "$OUT" | cut -d: -f1)" -lt "$(grep -n -m 1 'Sim diff' "$OUT" | cut -d: -f1)" ] \
 		|| fail "auto_uncovered: not reported before the run"
 	has auto_uncovered '^Pairs: auto added none'
 	reset
@@ -256,7 +256,7 @@ main() {
 	# ... and one no deck plays is named before the first game, then ends 2.
 	smoke_run cover_uncovered 2 --tier smoke --cover "ESD01-002,$NODECK_ID" --no-cache
 	has cover_uncovered "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
-	[ "$(grep -n 'UNCOVERED: no deck' "$OUT" | head -1 | cut -d: -f1)" -lt "$(grep -n 'Sim diff' "$OUT" | head -1 | cut -d: -f1)" ] \
+	[ "$(grep -n -m 1 'UNCOVERED: no deck' "$OUT" | cut -d: -f1)" -lt "$(grep -n -m 1 'Sim diff' "$OUT" | cut -d: -f1)" ] \
 		|| fail "cover_uncovered: not reported before the run"
 	has cover_uncovered "^UNEXERCISED on this tree: $NODECK_ID "
 	# Without --pairs auto the note still comes first (the explicit pairs run).
