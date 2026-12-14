@@ -35,7 +35,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.DESTOROYAH],
 		"threat_level": 21000,
 		"invasion_icon": 1,
-		"description": "<Enter> Return up to 1 card named 「Godzilla vs. Destoroyah」 from your discard pile to your hand.\n<When Invading> Place 1 《Destoroyah》 battle card from your discard pile on the bottom of your deck. (If you invaded 2 zones, activate this effect 2 times.)",
+		"description": "<Enter> Return 1 card named 「Godzilla vs. Destoroyah」 from your discard pile to your hand.\n<When Invading> Place 1 《Destoroyah》 battle card from your discard pile on the bottom of your deck. (If you invaded 2 zones, activate this effect 2 times.)",
 		"effect_script": "res://scripts/effects/esd04/esd04_003.gd"
 	},
 	{

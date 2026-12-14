@@ -1,7 +1,7 @@
 extends CardEffect
 
 ## ESD04-003: Destoroyah Flying Form - Monster Rank 3 (Blue)
-## <Enter> Return up to 1 card named 「Godzilla vs. Destoroyah」 from your
+## <Enter> Return 1 card named 「Godzilla vs. Destoroyah」 from your
 ## discard pile to your hand.
 ## <When Invading> Place 1 battle card with <《Destoroyah》> from your discard
 ## pile on the bottom of your deck. (If this card invades 2 zones, this
@@ -9,8 +9,10 @@ extends CardEffect
 ##
 ## Tested: Yes
 ## Known issues: None
-## Edge cases: Enter is optional ("up to"); When Invading is mandatory — no
-##   skip when a valid card exists, silent when none.
+## Edge cases: Enter and When Invading are both mandatory — no skip when a
+##   valid card exists, silent when none. The Japanese card text has no 「まで」
+##   on the Enter (「…を１枚手札に戻す」), so it is not "up to" (the English API
+##   text agrees: "Return 1 card").
 ## Rules: None
 ## Interactions: EBP01-062 / EBP01-065 / EBP04-083 / ESD04-006 (Godzilla vs.
 ##   Destoroyah)
@@ -34,7 +36,7 @@ func on_enter(ctx: EffectContext) -> void:
 	if not ctx.owner.discard_pile.any(_is_gvd):
 		return
 	var selected := await ctx.effect_handler.search_discard(
-		ctx.owner.player_id, _is_gvd, tr("STR_EFF_ESD04_003_ENTER_PROMPT"))
+		ctx.owner.player_id, _is_gvd, tr("STR_EFF_ESD04_003_ENTER_PROMPT"), false)
 	if not selected.is_empty():
 		ctx.effect_handler.return_discard_to_hand(ctx.owner.player_id, selected)
 
