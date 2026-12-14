@@ -4,6 +4,8 @@ extends Control
 ## Snapshots are captured per-interaction (every board state change), so
 ## stepping forward/back shows each card play, draw, etc.
 
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+
 var _replay: ReplayData
 var _snapshot_index: int = 0
 ## Snapshots whose log lines the log view already shows (0.._log_snapshot_end-1).
@@ -16,6 +18,10 @@ var log_outline_scene: PackedScene = preload("res://scenes/board/hud/LogOutlineO
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 var player1_board: Control
 var player2_board: Control
+## Plays the snapshot's recorded card flights when a step shows it (ADR 0012,
+## hunterdurbin/godzilla-sim-issue-tracker#239 rows 6, 14); a seek cancels
+## whatever is flying and lands on the end state.
+var _flights: FlightQueue
 
 # Deserialized player states for current snapshot (used by overlays)
 var _player_states: Array = []  # Array of PlayerState
@@ -110,6 +116,11 @@ func _ready() -> void:
 	player1_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_column.add_child(player1_board)
 
+	_flights = FlightQueue.new()
+	_flights.name = "FlightQueue"
+	_flights.claim_hand = _claim_hand_cards
+	add_child(_flights)
+
 	# Set up turn slider
 	turn_slider.max_value = _replay.snapshots.size() - 1
 	turn_slider.value = 0
@@ -190,20 +201,28 @@ func _connect_board_signals(board: Control) -> void:
 func _process(delta: float) -> void:
 	if not _auto_playing:
 		return
+	if _flights.is_busy():
+		return # let the step's cards land before the next one
 	_auto_timer += delta
 	# Slider left=slow, right=fast; invert to get interval
 	var interval: float = speed_slider.max_value - speed_slider.value + speed_slider.min_value
 	if _auto_timer >= interval:
 		_auto_timer = 0.0
 		if _snapshot_index < _replay.snapshots.size() - 1:
-			_render_snapshot(_snapshot_index + 1)
+			_render_snapshot(_snapshot_index + 1, true)
 			turn_slider.set_value_no_signal(float(_snapshot_index))
 		else:
 			_auto_playing = false
 			play_pause_button.text = tr("STR_RV_PLAY")
 
 
-func _render_snapshot(index: int) -> void:
+## Show snapshot `index`. `with_flights`: a one-step play (Next, auto-play)
+## flies the cards the snapshot's flights moved; every other call is a seek
+## and shows the end state with nothing flying.
+func _render_snapshot(index: int, with_flights: bool = false) -> void:
+	# A seek (or the next step) lands anything still flying before the state
+	# applies: no half-flown card, no held pile count.
+	_flights.clear()
 	_snapshot_index = index
 	var snap: Dictionary = _replay.snapshots[index]
 	var total_steps: int = _replay.snapshots.size()
@@ -270,8 +289,35 @@ func _render_snapshot(index: int) -> void:
 	_wire_pad_mesh()
 	_restore_hand_focus(pad_focus)
 
+	# Queued after the boards and hands show this snapshot: a flight hides its
+	# landing cards and holds its piles' counts. A replay recorded before
+	# flights existed has none.
+	if with_flights:
+		for flight in ReplayData.flights_of(snap):
+			_flights.enqueue(flight)
+
 
 # --- Hand display ---
+
+## The hand-panel cards of seat `seat` a flight of `card_ids` lands as, hidden
+## until it lands (FlightQueue.claim_hand); null for a card not in the hand
+## shown.
+func _claim_hand_cards(seat: int, card_ids: Array) -> Array[Control]:
+	var grid := p1_hand_grid if seat == 0 else p2_hand_grid
+	var out: Array[Control] = []
+	for raw_id: Variant in card_ids:
+		var found: Control = null
+		for child in grid.get_children():
+			var card := child as Control
+			if card and not card.is_queued_for_deletion() and "card_data" in card \
+					and str(card.card_data.get("id", "")) == str(raw_id):
+				found = card
+				break
+		if found:
+			PlayerBoardScript.hide_for_flight(found)
+		out.append(found)
+	return out
+
 
 func _sync_hand_display(grid: HBoxContainer, title: Label, hand_cards: Array, player_name: String) -> void:
 	# Clear existing cards
@@ -1037,7 +1083,7 @@ func _on_prev_pressed() -> void:
 func _on_next_pressed() -> void:
 	SfxManager.play("ui_click")
 	if _snapshot_index < _replay.snapshots.size() - 1:
-		_render_snapshot(_snapshot_index + 1)
+		_render_snapshot(_snapshot_index + 1, true)
 		turn_slider.set_value_no_signal(float(_snapshot_index))
 
 
