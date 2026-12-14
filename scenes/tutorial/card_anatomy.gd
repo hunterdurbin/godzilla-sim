@@ -39,6 +39,7 @@ const FRAMES := {
 		"colour": [Vector2(0.985, 0.45), "right"],
 		"text": [Vector2(0.5, 0.78), "left"],
 		"name": [Vector2(0.5, 0.91), "right"],
+		"invasion_icon": [Vector2(0.94, 0.91), "right"],
 	},
 }
 ## Lesson-script aliases for the same field.
