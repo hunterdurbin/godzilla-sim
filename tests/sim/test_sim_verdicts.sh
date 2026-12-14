@@ -188,6 +188,11 @@ main() {
 		expect space_in_path 2 "$WT" -- --pair "$PAIR"
 		grep -q '^UNEXERCISED on this tree: ESD01-002 (identical' "$OUT" \
 			|| fail "space_in_path: ESD01-002 not flagged"$'\n'"$(cat "$OUT")"
+		# Restore the set file and drop the copy, so no case added below runs on them.
+		git -C "$WT" checkout -q -- scripts/cards/sets/card_set_esd01.gd
+		rm -f "$WT/scripts/effects/esd01/esd01_002 copy.gd"
+		[ -z "$(git -C "$WT" status --porcelain -- scripts/cards scripts/effects)" ] \
+			|| fail "space_in_path: scratch set file / script copy left behind"
 	fi
 	# A bad --jobs is a bad argument.
 	expect jobs_bad 4 "$REPO" -- --jobs 0 --pair "$PAIR"

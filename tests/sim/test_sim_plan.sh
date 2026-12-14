@@ -56,7 +56,7 @@ main() {
 		exit 1
 	fi
 	# A single-card script a committed deck plays but no control.txt deck does
-	# (control's decks already cover theirs, so smoke adds no pair for those),
+	# (control's decks already cover theirs, so a --cover id adds no pair),
 	# and a card king_ghidorah.deck plays but neither starter does (the default
 	# pair leaves it out). Picked at run time like NODECK.
 	OFFCTRL_LINE="$(python3 - "$WT" <<-'EOF'
@@ -107,14 +107,17 @@ main() {
 	plan pairs | grep -q "^pair	@tests/sim/decks/.*|@tests/sim/decks/esd0[12]_starter.deck	plays ESD01-002$" \
 		|| fail "card-only: no pair for ESD01-002: $(plan pairs)"
 	[ "$(plan pairs | grep -c '^pair')" -eq 1 ] || fail "card-only: want exactly the card's pair: $(plan pairs)"
-	# Smoke: control.txt's esd01_starter already plays ESD01-002, so no pair
-	# of its own (hunterdurbin/godzilla-sim-issue-tracker#212 item 2) ...
+	# Smoke: a changed card keeps its own most-copies pair though control.txt's
+	# esd01_starter plays ESD01-002 (a 1-copy control deck may never play it;
+	# only --cover ids skip, hunterdurbin/godzilla-sim-issue-tracker#212) ...
 	S="$(plan pairs --smoke)"
-	[ "$(printf '%s\n' "$S" | grep -c '^pair')" -eq 2 ] || fail "card-only smoke, card in control: want the 2 control pairs: $S"
-	printf '%s\n' "$S" | grep -q "^played	ESD01-002	" || fail "card-only smoke: control deck playing it not named: $S"
-	# ... and so does an explicit pair's deck, outside smoke too.
+	[ "$(printf '%s\n' "$S" | grep -c '^pair')" -eq 3 ] || fail "card-only smoke, card in control: want card pair + 2 control pairs: $S"
+	printf '%s\n' "$S" | grep -q "plays ESD01-002$" || fail "card-only smoke, card in control: no card pair: $S"
+	printf '%s\n' "$S" | grep -q "^played" && fail "card-only smoke, card in control: changed card skipped: $S"
+	# ... and so it does when an explicit pair's deck plays it.
 	P="$(plan pairs --given "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/king_ghidorah.deck")"
-	[ "$(printf '%s\n' "$P" | grep -c '^pair')" -eq 0 ] || fail "card-only, card in a given pair: want no pair: $P"
+	[ "$(printf '%s\n' "$P" | grep -c '^pair')" -eq 1 ] || fail "card-only, card in a given pair: want the card's pair: $P"
+	printf '%s\n' "$P" | grep -q "plays ESD01-002$" || fail "card-only, card in a given pair: no card pair: $P"
 	reset
 	# A card outside the control decks: its pair plus control.txt, nothing else.
 	printf '\nconst _T := 0\n' >> "$WT/$OFFCTRL"
@@ -273,7 +276,9 @@ main() {
 	has auto_uncovered "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
 	[ "$(grep -n -m 1 'UNCOVERED: no deck' "$OUT" | cut -d: -f1)" -lt "$(grep -n -m 1 'Sim diff' "$OUT" | cut -d: -f1)" ] \
 		|| fail "auto_uncovered: not reported before the run"
-	has auto_uncovered '^Pairs: auto added none'
+	# ... and "auto added none" does not claim no card script changed.
+	has auto_uncovered '^Pairs: auto added none (no deck plays the changed cards)$'
+	lacks auto_uncovered 'no card script or engine file changed'
 	reset
 
 	# A bot change: auto stays smoke (HARD only) and says the planner is reached;
@@ -319,11 +324,14 @@ main() {
 	lacks cover_in_control '(covers ESD01-002)'
 	[ "$(grep -c 'Sim diff:' "$OUT")" -eq 2 ] || fail "cover_in_control: want the 2 control pairs"$'\n'"$(cat "$OUT")"
 	has cover_in_control '^  ESD01-002 .*  [1-9][0-9]*$'
+	# ... and the skip is named even though auto added the control pairs.
+	has cover_in_control '^Pairs: ESD01-002 played by @tests/sim/decks/esd01_starter.deck$'
 	# ... nor when an explicit pair's deck plays it; "auto added none" says so.
 	run cover_in_given 0 --pairs auto --cover ESD01-002 --no-cache \
 		--pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/esd02_starter.deck"
 	lacks cover_in_given '^Pairs: +'
 	has cover_in_given '^Pairs: auto added none (a deck already in the run plays ESD01-002)$'
+	has cover_in_given '^Pairs: ESD01-002 played by @tests/sim/decks/esd01_starter.deck$'
 	# "auto added none" when every pair it planned was given already (hunterdurbin/godzilla-sim-issue-tracker#212 item 4).
 	run auto_all_given 0 --tier smoke --no-cache \
 		--pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/esd02_starter.deck" \

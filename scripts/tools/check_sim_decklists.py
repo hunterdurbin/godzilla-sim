@@ -156,6 +156,20 @@ def main():
               card_coverage.pair_deck_ids(groups, 2, ["Nope", "Nope", "Rush: X", "@" + os.path.join(sim, "OnlySim.deck")],
                                            repo, dirs),
               {"EBP04-001", "TST90-004", "EBP01-001", "TST90-002", "EBP05-001"})
+        # ... per pair, not per run: a pair one matchup's head log names decks
+        # for takes those only, though another matchup's printed none.
+        write(os.path.join(g1, "head3.log"), "[SimDeck] p1 %s\n" % os.path.join(user, "Root.deck"))
+        write(os.path.join(g2, "head3.log"), "[SimFatal] import failed\n")
+        specs3 = ["Nope", "Nope", "Nope", "Nope", "Rush: X", "Rush: X"]
+        check("coverage: a pair some matchup logged decks for -> no spec fallback",
+              card_coverage.pair_deck_ids(groups, 3, specs3, repo, dirs) - card_coverage.pair_deck_ids(
+                  groups, 2, specs3[:4], repo, dirs), set())
+        # ... while a --cover id's head games fall back per run (hunterdurbin/godzilla-sim-issue-tracker#212).
+        write(os.path.join(g1, "head3.log"), "[SimDeck] p1 %s\n[SimResult] game=1\n" % os.path.join(user, "Root.deck"))
+        write(os.path.join(g2, "head3.log"), "[SimResult] game=1\n[SimResult] game=2\n")
+        runs = card_coverage.head_deck_ids(groups, 3, specs3, repo, dirs)
+        check("coverage: head games per run, spec fallback per run",
+              [row[2] for _label, row in card_coverage.head_games_with(groups, 3, "TST90-002", runs)], [0, 2])
 
         # base_cache: every <sanitized>.deck in a dir, walk order, relpath=sha256.
         def digest(path):

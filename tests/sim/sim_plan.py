@@ -16,8 +16,11 @@ shell to print and read:
 
   tier\tsmoke\t<reason>
   pair\t<deckA|deckB>\t<why>
-  played\t<id>\t<deck>  a card id that got no pair because a deck of a pair
-                        already in the run plays it (--given or control.txt)
+  played\t<id>\t<deck>  a --cover id that got no pair because a deck of a
+                        pair already in the run plays it (--given, control.txt
+                        or a set pair; a changed script's ids always get one)
+  cards\t<n>            the number of changed card scripts (when any): the
+                        shell's "auto added none" reason
   note\t<text>          printed before the run (an uncovered card, ...)
 
   cover  run_sim_diff.sh --cover's up-front check of its card ids:
@@ -154,14 +157,17 @@ def read_pairs_file(repo, rel):
 
 def plan_pairs(repo, base, smoke=False, cover=(), given=()):
     """Pairs and notes for the change; `cover` ids (run_sim_diff.sh --cover)
-    join the changed scripts' card ids and get a deck by the same rule. An id
-    a deck of a `given` pair (run_sim_diff.sh's explicit --pair /
-    --pairs-file) or of a planned control / set pair plays gets none."""
+    join the changed scripts' card ids and get a deck by the same rule. A
+    `cover` id a deck of a `given` pair (run_sim_diff.sh's explicit --pair /
+    --pairs-file) or of a planned control / set pair plays gets none; a
+    changed script's ids always get their own pair (maintainer decision,
+    hunterdurbin/godzilla-sim-issue-tracker#212: a 1-copy control deck may
+    never play the card in a smoke run)."""
     files, _ = changed_files(repo, base)
     cards = [f for f in files if is_card_script(f)]
     engine = [f for f in files if is_engine(f)]
     bot = [f for f in files if f.startswith(FULL_DIRS)]
-    out = []
+    out = [("cards", str(len(cards)))] if cards else []
     sets = set_pairs(repo, smoke, engine, bot)
 
     if cards or cover:
@@ -211,8 +217,9 @@ def set_pairs(repo, smoke, engine, bot):
 def deck_pairs(decks, wanted, running=()):
     """One pair per (card id, why) in `wanted` that no deck chosen so far
     plays: the committed deck first, then the most copies, then the name,
-    against a starter. An id a `running` deck ([(spec, card ids)]: a pair
-    already in the run) plays gets a `played` line instead. Ids no deck
+    against a starter. A `covers` id a `running` deck ([(spec, card ids)]: a
+    pair already in the run) plays gets a `played` line instead; a changed
+    script's (`plays`) id is never skipped for a running deck. Ids no deck
     plays end in one UNCOVERED note."""
     played = played_ids(decks)
     chosen = []  # [counts]
@@ -223,7 +230,7 @@ def deck_pairs(decks, wanted, running=()):
         if cid in seen:
             continue
         seen.add(cid)
-        runs = [spec for spec, ids in running if cid in ids]
+        runs = [spec for spec, ids in running if cid in ids] if why.startswith("covers ") else []
         if runs:
             out.append(("played", cid, runs[0]))
             continue
