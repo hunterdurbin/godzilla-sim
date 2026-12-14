@@ -29,6 +29,12 @@ var seq: int = -1
 ## increase triggered it. The order prompt lists a key once and resolves one
 ## copy per pick. Empty = this entry is its own ability.
 var copy_key: String = ""
+## Optional, with copy_key: returns what tells this copy's play apart from
+## its other pending copies ("" = plays like them). Read at the order prompt,
+## after the trigger's outcome is stamped (an invasion step's crush): copies
+## of one key are listed once only while this agrees (a <When Invading> copy
+## per zone, hunterdurbin/godzilla-sim-issue-tracker#176).
+var copy_variant: Callable
 ## Non-empty on an ability that "can only activate once per turn"
 ## ("once_per_turn", EBP05-013): names the (card, ability).
 ## CheckTiming records it on the master's PlayerState when it plays the entry

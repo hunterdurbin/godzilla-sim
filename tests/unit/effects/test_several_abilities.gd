@@ -232,3 +232,69 @@ func test_ebp02_035_entries_keep_the_ability_marker() -> void:
 	# The two labels differ: the marker carries a different N per ability.
 	if labels.size() == 2:
 		assert_str(labels[0]).is_not_equal(labels[1])
+
+
+# --- #176: copies of one <When Invading> ability from one invasion ---
+# An invade 2 triggers the ability once per zone (12.3.2), each copy
+# resolved on its own, Q382: "Q: For abilities like 【When Invading】 or “When
+# this advances,” if a monster advances multiple zones at once, can you
+# resolve the multiple triggered effects together? A: No, you may not. In
+# general, effects are resolved one at a time. If the effect can be
+# shortcut, it may be, but if each resolution changes the outcome, you must
+# resolve them individually." Copies that would play the same are listed
+# once (as Q381's Rage copies), so no order prompt; copies that differ
+# still prompt.
+
+
+## Advance P0's `monster_id` from `from_zone` by `steps` zones through an
+## invasion and resolve; returns the order prompts put to P0.
+func _invade_steps(monster_id: String, from_zone: int, steps: int, p0: Dictionary = {},
+		p1: Dictionary = {}) -> Dictionary:
+	var p0_opts := p0.duplicate()
+	p0_opts["current_monster"] = Real.instance(monster_id)
+	p0_opts["monster_zone"] = from_zone
+	var state := States.make_state({"p0": p0_opts, "p1": p1, "allow_illegal": true})
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+	handler.monster_mover.advance(0, steps, true)
+	await handler.check_timing.resolve()
+	var prompts: Array = input.calls.filter(func(c: Dictionary) -> bool:
+		return c["kind"] == "choose_option" and c["prompt"] == tr("STR_EFF_CHOOSE_ABILITY"))
+	return {"state": state, "prompts": prompts}
+
+
+func test_identical_when_invading_copies_resolve_with_no_order_prompt() -> void:
+	# ESD02-005: opponent's Rage -1 per zone invaded; both copies play alike.
+	var out: Dictionary = await _invade_steps("ESD02-005", 3, 2, {}, {"rage": 2})
+	assert_array(out["prompts"]).is_empty()
+	assert_int(out["state"].players[1].rage).is_equal(0)
+
+
+func test_when_invading_copies_differing_by_zone_still_prompt() -> void:
+	# EBP05-002 does something only on its step into zone 6: 5 → 7 differs.
+	var deck: Array = []
+	for i in range(5):
+		deck.append(Cards.battle(1, 1000, "DECK-%d" % i))
+	var out: Dictionary = await _invade_steps("EBP05-002", 5, 2, {"main_deck": deck})
+	assert_int(out["prompts"].size()).is_equal(1)
+
+
+func test_when_invading_copies_alike_on_their_zones_do_not_prompt() -> void:
+	# EBP05-002 from zone 2 to 4: neither step is into zone 6.
+	var out: Dictionary = await _invade_steps("EBP05-002", 2, 2)
+	assert_array(out["prompts"]).is_empty()
+
+
+func test_when_invading_copies_differing_by_crush_still_prompt() -> void:
+	# EBP01-007 reduces Rage 2 only on a step whose crush destroyed your
+	# battle card: the step into zone 6 crushes one, the step into 7 not.
+	var out: Dictionary = await _invade_steps("EBP01-007", 5, 2,
+			{"zone_cards": {5: Cards.battle(2, 3000, "OWN-CRUSHED")}}, {"rage": 3})
+	assert_int(out["prompts"].size()).is_equal(1)
+	assert_int(out["state"].players[1].rage).is_equal(1)
+
+
+func test_when_invading_copies_alike_on_their_crush_do_not_prompt() -> void:
+	var out: Dictionary = await _invade_steps("EBP01-007", 5, 2, {}, {"rage": 3})
+	assert_array(out["prompts"]).is_empty()
+	assert_int(out["state"].players[1].rage).is_equal(3)
