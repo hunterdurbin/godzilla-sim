@@ -258,6 +258,20 @@ func _invade_steps(monster_id: String, from_zone: int, steps: int, p0: Dictionar
 	return {"state": state, "prompts": prompts}
 
 
+## The order prompt lists the two copies with labels that tell them apart:
+## one names its variant, the other is marked as the other step.
+func _assert_variant_labels(options: Array, variant: String) -> void:
+	assert_int(options.size()).is_equal(2)
+	if options.size() != 2:
+		return
+	assert_str(options[0]).is_not_equal(options[1])
+	var marked: Array = options.filter(func(o: String) -> bool: return o.contains(variant))
+	assert_int(marked.size()).is_equal(1)
+	var other: Array = options.filter(func(o: String) -> bool:
+		return o.contains(tr("STR_EFF_COPY_VARIANT_OTHER")))
+	assert_int(other.size()).is_equal(1)
+
+
 func test_identical_when_invading_copies_resolve_with_no_order_prompt() -> void:
 	# ESD02-005: opponent's Rage -1 per zone invaded; both copies play alike.
 	var out: Dictionary = await _invade_steps("ESD02-005", 3, 2, {}, {"rage": 2})
@@ -272,6 +286,7 @@ func test_when_invading_copies_differing_by_zone_still_prompt() -> void:
 		deck.append(Cards.battle(1, 1000, "DECK-%d" % i))
 	var out: Dictionary = await _invade_steps("EBP05-002", 5, 2, {"main_deck": deck})
 	assert_int(out["prompts"].size()).is_equal(1)
+	_assert_variant_labels(out["prompts"][0]["options"], tr("STR_EFF_EBP05_002_COPY_VARIANT"))
 
 
 func test_when_invading_copies_alike_on_their_zones_do_not_prompt() -> void:
@@ -286,6 +301,7 @@ func test_when_invading_copies_differing_by_crush_still_prompt() -> void:
 	var out: Dictionary = await _invade_steps("EBP01-007", 5, 2,
 			{"zone_cards": {5: Cards.battle(2, 3000, "OWN-CRUSHED")}}, {"rage": 3})
 	assert_int(out["prompts"].size()).is_equal(1)
+	_assert_variant_labels(out["prompts"][0]["options"], tr("STR_EFF_EBP01_007_COPY_VARIANT"))
 	assert_int(out["state"].players[1].rage).is_equal(1)
 
 

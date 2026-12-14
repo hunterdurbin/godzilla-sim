@@ -446,6 +446,7 @@ func _pick_search_card(n: int, wanted: String) -> void:
 		await _settle_pulse()
 	await _click(pick.get_global_rect().get_center())
 
+
 ## The first selectable card in a gallery (a card-grid viewer, the deck
 ## search) whose base id passes `wanted(base_id: String) -> bool`, or null.
 func _grid_card(viewer: Control, wanted: Callable) -> Control:
@@ -454,7 +455,6 @@ func _grid_card(viewer: Control, wanted: Callable) -> Control:
 				and wanted.call(CardUtils.base_id(card.card_data)):
 			return card
 	return null
-
 
 
 ## A point on an empty zone outside the dialog and the step's targets, or

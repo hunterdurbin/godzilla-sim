@@ -21,24 +21,43 @@ PARAM_RE = re.compile(r"^\s*(\w+)")
 METADATA_RE = re.compile(r"\bmetadata\b")
 
 
-def reads_step(text):
-    """True when the source's on_when_invading reads its zone params or
-    ctx.metadata."""
-    chunk = gd_ratchet.func_chunks(text).get("on_when_invading")
+class UnparsedHeader(Exception):
+    """An on_when_invading header that does not parse, even joined with the
+    lines it wraps onto: the guard cannot tell what it reads."""
+
+
+def signature_and_body(chunk):
+    """(signature, body lines) of a func chunk; a header whose parameters
+    wrap onto several lines takes body lines until it parses."""
+    header = gd_ratchet.strip_comment(chunk.header)
+    rest = chunk.body.split("\n")
+    sig = gd_ratchet.func_signature(header)
+    while sig is None and rest:
+        header += " " + gd_ratchet.strip_comment(rest.pop(0)).strip()
+        sig = gd_ratchet.func_signature(header)
+    if sig is None:
+        raise UnparsedHeader(chunk.header.strip())
+    return sig, rest
+
+
+def reads_step(chunks):
+    """True when the func chunks' on_when_invading reads its zone params or
+    ctx.metadata. Raises UnparsedHeader for a header that does not parse."""
+    chunk = chunks.get("on_when_invading")
     if chunk is None:
         return False
-    sig = gd_ratchet.func_signature(chunk.header)
-    if sig is None:
-        return False
+    sig, rest = signature_and_body(chunk)
     names = [PARAM_RE.match(p).group(1) for p in sig[1][1:] if PARAM_RE.match(p)]
     if any(not n.startswith("_") for n in names):
         return True
-    body = "\n".join(gd_ratchet.strip_comment(l) for l in chunk.body.split("\n"))
+    # sig[2] holds a one-liner's inline body after the `:`.
+    body = "\n".join([gd_ratchet.strip_comment(sig[2])] + [gd_ratchet.strip_comment(l) for l in rest])
     return bool(METADATA_RE.search(body))
 
 
 def flagged(text):
-    return reads_step(text) and "func when_invading_copy_variant(" not in text
+    chunks = gd_ratchet.func_chunks(text)
+    return reads_step(chunks) and "when_invading_copy_variant" not in chunks
 
 
 def self_test():
@@ -51,9 +70,25 @@ def self_test():
                    "\tif ctx.metadata.get(\"crush_destroyed_battle_card\", false):\n\t\tpass\n")
     declared = zone + ("\n\nfunc when_invading_copy_variant(_ctx: EffectContext, _from_zone: int,"
                        " to_zone: int) -> String:\n\treturn str(to_zone)\n")
+    wrapped_zone = head + ("func on_when_invading(ctx: EffectContext, _from_zone: int,\n"
+                           "\t\tto_zone: int) -> void:\n\tif to_zone != 6:\n\t\treturn\n")
+    wrapped_meta = head + ("func on_when_invading(ctx: EffectContext,\n\t\t_from_zone: int,"
+                           " _to_zone: int) -> void:\n"
+                           "\tif ctx.metadata.get(\"crush_destroyed_battle_card\", false):\n\t\tpass\n")
+    commented = zone + ("\n\n# func when_invading_copy_variant(_ctx: EffectContext, _from_zone: int,"
+                        " to_zone: int) -> String:\n#\treturn str(to_zone)\n")
     cases = {"alike": (alike, False), "zone": (zone, True), "metadata": (meta, True),
-             "declared": (declared, False), "none": (head + "func on_enter(_ctx) -> void:\n\tpass\n", False)}
+             "declared": (declared, False), "none": (head + "func on_enter(_ctx) -> void:\n\tpass\n", False),
+             "wrapped header, to_zone": (wrapped_zone, True),
+             "wrapped header, metadata": (wrapped_meta, True),
+             "commented-out override": (commented, True)}
     bad = ["%s -> %s" % (name, not want) for name, (src, want) in cases.items() if flagged(src) != want]
+    unparsed = head + "func on_when_invading(ctx: EffectContext, _from_zone: int,\n"
+    try:
+        flagged(unparsed)
+        bad.append("unparseable header -> no error")
+    except UnparsedHeader:
+        pass
     for b in bad:
         print("SELF-TEST mismatch: " + b)
     return not bad
@@ -62,15 +97,21 @@ def self_test():
 def main():
     if not self_test():
         return 1
-    found = []
+    found, unparsed = [], []
     for path in gd_ratchet.card_scripts():
         with open(os.path.join(gd_ratchet.ROOT, path), encoding="utf-8") as fh:
-            if flagged(fh.read()):
-                found.append(path)
+            try:
+                if flagged(fh.read()):
+                    found.append(path)
+            except UnparsedHeader as err:
+                unparsed.append((path, str(err)))
     for path in found:
         print("WHEN INVADING READS ITS STEP  %s  (override when_invading_copy_variant:"
               " what makes this copy play differently)" % path)
-    if found:
+    for path, header in unparsed:
+        print("UNPARSED on_when_invading HEADER  %s  %s  (the guard cannot tell what it reads)"
+              % (path, header))
+    if found or unparsed:
         return 1
     print("when invading copy variants: OK")
     return 0

@@ -213,18 +213,23 @@ func _on_zone_pick(pid: int, target: int, zones: Array[int], _prompt: String, _s
 ## Answer each card search the engine puts to the human with the offered
 ## card `card_id` (a base id; the board's click on it in the deck search
 ## gallery), appending the offered base ids to `searches` for each. A
-## bound method, like answer_zone_pick_with.
+## bound method, like answer_zone_pick_with. A search that does not offer
+## `card_id` is an error, answered with no card so the engine moves on.
 func answer_search_with(card_id: String, searches: Array[Array] = []) -> void:
 	runner.input.deck_search_requested.connect(_on_search.bind(card_id, searches))
 
 
-func _on_search(_pid: int, matching: Array[Dictionary], _all: Array[Dictionary], _prompt: String,
+func _on_search(pid: int, matching: Array[Dictionary], _all: Array[Dictionary], _prompt: String,
 		_skip: bool, card_id: String, searches: Array[Array]) -> void:
+	if pid != HUMAN:
+		return # the scripted seat answers from its own script
 	searches.append(base_ids(matching))
 	for card in matching:
 		if CardUtils.base_id(card) == card_id:
 			runner.input.resolve_deck_search.call_deferred(card)
 			return
+	push_error("answer_search_with: %s not offered (offered %s)" % [card_id, base_ids(matching)])
+	runner.input.resolve_deck_search.call_deferred({})
 
 
 ## Append the countering seat to `countered` each time a counter succeeds
