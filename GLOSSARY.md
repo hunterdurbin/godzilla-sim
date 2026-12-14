@@ -265,6 +265,40 @@ closing the game or disconnecting for good. Nothing that happens in it
 afterwards counts or is shown.
 _Avoid_: Torn-down match, quit mid-turn, dead match
 
+## Tables and formats
+
+**Format**:
+Which cards and decks are legal in a match: the card pool, restricted limits and ban list (Rumble West, Unrestricted, …). A format never changes how the game is played.
+_Avoid_: Game mode (for a format), ruleset
+
+**Table**:
+How many players a match seats and which rules the engine plays by: Head-to-head or All Together. Any format can be played at either table.
+_Avoid_: Mode, game mode, format (for a table)
+
+**Head-to-head**:
+The table of the comprehensive rules: two players, each the other's only opponent.
+_Avoid_: 1v1, duel, standard mode
+
+**All Together**:
+The table for three or more players, seated in a circle and taking turns clockwise, played by Bushiroad's ver. β multiplayer rules (みんなで！ゴジカ). Its own ban list sits on top of the match's format.
+_Avoid_: Multiplayer mode, free-for-all, FFA
+
+**Previous player**:
+At an All Together table, the player to your right, whose turn comes just before yours. Your monster invades into their zone 8, and a battle card there stops a victory through invasion.
+_Avoid_: Right opponent, upstream player
+
+**Counter opponent**:
+At an All Together table, the one opponent the turn player chooses at the start of their counter phase, from the most advanced opponents. For that counter phase the other opponents' cards lose their abilities and those opponents are treated as not there.
+_Avoid_: Counter target (for the player), defender
+
+**Counter point**:
+At an All Together table, what a player scores by countering an invading monster: points equal to that monster's rank.
+_Avoid_: Kill point, score
+
+**Counter-point victory**:
+Winning an All Together match by reaching 10 counter points (撃退勝利). It is not a victory through countering: at an All Together table a monster that cannot rank up only retreats, and nobody loses for it.
+_Avoid_: Counter victory, victory through countering (for this)
+
 ## Online play
 
 **Rematch**:
