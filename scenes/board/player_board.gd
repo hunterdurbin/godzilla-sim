@@ -75,6 +75,15 @@ var _monster_deck_count_badge: Label = null
 # still holds on it (flights that have not left yet).
 var _deck_size: int = 0
 var _held_counts: Dictionary[String, int] = {}
+## The discard pile in the last synced state, and the cards still flying to
+## a pile (`hold_arrivals`): it shows neither until they land.
+var _discard_pile: Array[Dictionary] = []
+var _incoming_ids: Dictionary[String, Array] = {}
+## Hand cards removed this frame (`_departed_frame`), as `claim_hand_departure`
+## returns them: where a flight leaving the hand takes off on a board whose
+## state applied before the flight arrived (a host or solo board).
+var _departed_hand_cards: Array[Dictionary] = []
+var _departed_frame: int = -1
 ## Hand cards created this frame (`_fresh_frame`) that no flight has claimed
 ## yet: the cards a flight arriving in this frame lands as.
 var _fresh_hand_cards: Array[Control] = []
@@ -822,6 +831,7 @@ func _sync_hand(state: PlayerState) -> void:
 	hand_manager.auto_arrange = false
 
 	for card in cards_to_remove:
+		_note_departed_hand_card(card)
 		hand_manager.remove_card(card, false)
 		card.queue_free()
 
@@ -906,26 +916,8 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 	_deck_size = state.main_deck.size()
 	_render_deck()
 
-	# Discard: show top card face-up, update count badge
-	var discard_size: int = state.discard_pile.size()
-	if _discard_count_badge:
-		_discard_count_badge.text = "%d" % discard_size
-	if discard_size > 0:
-		var top_card: Dictionary = state.discard_pile.back()
-		var top_id: String = top_card.get("id", "")
-		if _discard_card:
-			if top_id != _discard_last_id:
-				_discard_card.set_card_data_dict(top_card)
-				_discard_last_id = top_id
-			_discard_card.visible = true
-		if _discard_empty_label:
-			_discard_empty_label.visible = false
-	else:
-		if _discard_card:
-			_discard_card.visible = false
-			_discard_last_id = ""
-		if _discard_empty_label:
-			_discard_empty_label.visible = true
+	_discard_pile = state.discard_pile.duplicate()
+	_render_discard()
 
 	# Monster deck: show/hide card backs proportional to remaining cards
 	var monster_deck_size: int = state.monster_deck.size()
@@ -944,6 +936,36 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 	if threat_label:
 		var total_threat: int = state.get_threat_level() + threat_modifier
 		_set_label_autofit(threat_label, _format_number(total_threat))
+
+
+## Discard: the top card face up and the count badge, leaving out the cards
+## still flying to it (`hold_arrivals`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func _render_discard() -> void:
+	var shown := _discard_pile.duplicate()
+	for id: String in _incoming_ids.get(LogPlace.AREA_DISCARD, []):
+		var i := _last_index_of(shown, id)
+		if i >= 0:
+			shown.remove_at(i)
+	var discard_size: int = shown.size()
+	if _discard_count_badge:
+		_discard_count_badge.text = "%d" % discard_size
+	if discard_size > 0:
+		var top_card: Dictionary = shown.back()
+		var top_id: String = top_card.get("id", "")
+		if _discard_card:
+			if top_id != _discard_last_id:
+				_discard_card.set_card_data_dict(top_card)
+				_discard_last_id = top_id
+			_discard_card.visible = true
+		if _discard_empty_label:
+			_discard_empty_label.visible = false
+	else:
+		if _discard_card:
+			_discard_card.visible = false
+			_discard_last_id = ""
+		if _discard_empty_label:
+			_discard_empty_label.visible = true
 
 
 ## Deck: show/hide card backs proportional to the cards in it, counting the
@@ -969,11 +991,46 @@ func hold_count(area: String, delta: int) -> void:
 		_render_deck()
 
 
+## `card_ids` are flying to `area`: the pile leaves those cards out of its
+## count and top card until each lands (`land_arrival`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11), so a card that
+## reaches it unanimated meanwhile still shows on top. Only the discard pile
+## (LogPlace.AREA_DISCARD) shows it so far.
+func hold_arrivals(area: String, card_ids: Array) -> void:
+	var held: Array = _incoming_ids.get(area, [])
+	for id: Variant in card_ids:
+		held.append(str(id))
+	_incoming_ids[area] = held
+	if area == LogPlace.AREA_DISCARD:
+		_render_discard()
+
+
+## The card `card_id` flying to `area` landed: the pile shows it again.
+func land_arrival(area: String, card_id: String) -> void:
+	var held: Array = _incoming_ids.get(area, [])
+	held.erase(card_id)
+	if area == LogPlace.AREA_DISCARD:
+		_render_discard()
+
+
+## The index of the last card of `cards` with instance id `id`; for a blank
+## id ("", a card this viewer may not see), the last card. -1 for none.
+static func _last_index_of(cards: Array, id: String) -> int:
+	if id.is_empty():
+		return cards.size() - 1
+	for i in range(cards.size() - 1, -1, -1):
+		if str(cards[i].get("id", "")) == id:
+			return i
+	return -1
+
+
 ## Drop every hold and show every hand card still in flight (a rematch, a
 ## queue cleared mid-flight).
 func release_flight_holds() -> void:
 	_held_counts.clear()
+	_incoming_ids.clear()
 	_render_deck()
+	_render_discard()
 	if hand_manager:
 		for card: Control in hand_manager.get_cards():
 			land_hand_card(card)
@@ -1047,15 +1104,71 @@ func flight_target(area: String, index: int = -1) -> Control:
 	return slot.get_card()
 
 
-## The drawn rect of hand card `card_id` (a card leaving the hand starts
-## its flight there), or an empty rect when it is not in the hand.
-func hand_card_rect(card_id: String) -> Rect2:
-	if hand_manager == null or card_id.is_empty():
-		return Rect2()
-	for card: Control in hand_manager.get_cards():
-		if "card_data" in card and str(card.card_data.get("id", "")) == card_id and card.is_visible_in_tree():
-			return drawn_rect(card)
-	return Rect2()
+func _note_departed_hand_card(card: Control) -> void:
+	var frame := int(Engine.get_process_frames())
+	if frame != _departed_frame:
+		_departed_hand_cards.clear()
+		_departed_frame = frame
+	_departed_hand_cards.append(_hand_departure(card))
+
+
+static func _hand_departure(card: Control) -> Dictionary:
+	return {
+		"id": str(card.card_data.get("id", "")) if "card_data" in card else "",
+		"card_data": card.card_data if "card_data" in card else {},
+		"xf": card.get_global_transform(),
+		"size": card.size,
+		"face_down": "is_face_down" in card and card.is_face_down,
+	}
+
+
+## Where each of `card_ids` leaves this board's hand from, in the same order:
+## {"xf": global Transform2D, "size", "card_data" (when the id matched),
+## "face_down"}, or {} for one not found. Looks at the hand cards still
+## shown (a client: its flights arrive before their state) and those removed
+## this frame (a host: the engine syncs the board before it emits), by id;
+## an id the board does not show (an opponent's face-down hand on a client
+## holds placeholders) takes a removed card, else the last face-down one —
+## the card the state's shrinking hand will drop.
+func claim_hand_departures(card_ids: Array) -> Array[Dictionary]:
+	if int(Engine.get_process_frames()) != _departed_frame:
+		_departed_hand_cards.clear()
+	var live: Array[Control] = []
+	if hand_manager:
+		for card: Control in hand_manager.get_cards():
+			if is_instance_valid(card) and not is_in_flight(card):
+				live.append(card)
+	var out: Array[Dictionary] = []
+	var unmatched: Array[int] = []
+	for raw_id: Variant in card_ids:
+		var id := str(raw_id)
+		var found: Dictionary = {}
+		for card in live:
+			if not id.is_empty() and "card_data" in card and str(card.card_data.get("id", "")) == id:
+				live.erase(card)
+				found = _hand_departure(card)
+				break
+		if found.is_empty():
+			for gone: Dictionary in _departed_hand_cards:
+				if not id.is_empty() and gone["id"] == id:
+					_departed_hand_cards.erase(gone)
+					found = gone
+					break
+		if found.is_empty():
+			unmatched.append(out.size())
+		out.append(found)
+	for i in unmatched:
+		if not _departed_hand_cards.is_empty():
+			out[i] = _departed_hand_cards.pop_front()
+		else:
+			for k in range(live.size() - 1, -1, -1):
+				if "is_face_down" in live[k] and live[k].is_face_down:
+					out[i] = _hand_departure(live[k])
+					live.remove_at(k)
+					break
+		if not out[i].is_empty():
+			out[i]["card_data"] = {}
+	return out
 
 
 func _note_fresh_hand_card(card: Control) -> void:
@@ -1291,6 +1404,7 @@ func reset_visuals() -> void:
 		overlay.color = Color(0, 0, 0, 0)
 
 	# Reset discard card display
+	_discard_pile.clear()
 	if _discard_card:
 		_discard_card.visible = false
 		_discard_last_id = ""

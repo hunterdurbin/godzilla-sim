@@ -17,20 +17,25 @@ extends Node
 ## together, each card `STAGGER` after the one before; groups play one
 ## after another. A card in flight is hidden at its destination, and the
 ## pile it leaves keeps counting it until it takes off
-## (`PlayerBoard.hold_count` / `claim_hand_arrivals`). Cards fly face down
-## unless they leave a public area; a card this viewer may see flips face up
-## as it lands in a face-up hand (row 9). Start and end points come from
-## each seat's PlayerBoard geometry (row 18).
+## (`PlayerBoard.hold_count` / `claim_hand_arrivals`); the pile it lands on
+## leaves it out of its count and top card until it lands
+## (`PlayerBoard.hold_arrivals`, the discard pile). A card leaving a hand is
+## stood in for at once where the hand card was (`claim_hand_departures`),
+## and flies from there. Cards fly face down unless they leave a public
+## area; a card this viewer may see flips face up as it lands in a face-up
+## hand, or as it leaves for a public pile (a discard) (row 9). Start and
+## end points come from each seat's PlayerBoard geometry (row 18).
 ##
 ## Showcase (row 4): a play (battle card, Evolve, token, strategy card,
 ## monster card) flies to the middle of the board, large enough to read,
 ## holds there `showcase_hold_for` the mode (row 12: the same for every
 ## seat, bot and replay), then lands in its field place, hidden there until
-## it lands (`PlayerBoard.expect_field_arrival`). A token appears mid-board (it
-## comes from nowhere). A resolving ability's card (`CAUSE_ACTIVATE`, from =
-## to) leaves its place for the middle and comes back, hidden at its place
-## while away. A strategy card is shown turned, as in its slot. The cards of
-## one showcase group play one after another, never on top of each other.
+## it lands (`PlayerBoard.expect_field_arrival`). A play from a hand leaves
+## from its stand-in. A token appears mid-board (it comes from nowhere). A
+## resolving ability's card (`CAUSE_ACTIVATE`, from = to) leaves its place
+## for the middle and comes back, hidden at its place while away. A
+## strategy card is shown turned, as in its slot. The cards of one showcase
+## group play one after another, never on top of each other.
 ##
 ## Input (row 13): while the queue is busy BoardInputRouter holds the
 ## game-action intents (`holds`), and `busy_changed` re-derives the board's
@@ -51,6 +56,9 @@ const KIND_DIRECT := "direct"
 const KIND_SHOWCASE := "showcase"
 const KIND_BY_CAUSE: Dictionary[String, String] = {
 	CardFlight.CAUSE_DRAW: KIND_DIRECT,
+	CardFlight.CAUSE_RAGE_DISCARD: KIND_DIRECT,
+	CardFlight.CAUSE_INVADE_DISCARD: KIND_DIRECT,
+	CardFlight.CAUSE_EFFECT_DISCARD: KIND_DIRECT,
 	CardFlight.CAUSE_PLAY_BATTLE: KIND_SHOWCASE,
 	CardFlight.CAUSE_PLAY_STRATEGY: KIND_SHOWCASE,
 	CardFlight.CAUSE_PLAY_MONSTER: KIND_SHOWCASE,
@@ -62,6 +70,8 @@ const FLIGHT_TIME := 0.35
 const STAGGER := 0.08
 const FLIP_TIME := 0.08
 const FLY_Z := 200
+## A card's width over its height (Card.tscn).
+const CARD_ASPECT := 150.0 / 210.0
 ## A showcased card's height, as a fraction of the board's (a strategy
 ## card's drawn width, turned). The card zoom is the reference look.
 const SHOWCASE_HEIGHT := 0.5
@@ -139,21 +149,21 @@ static func showcase_hold_for(animation_mode: int) -> float:
 	return SHOWCASE_HOLD_BY_MODE.get(animation_mode, 0.7)
 
 
-## One queued flight and the hand cards it lands as.
+## One queued flight and the hand cards it leaves or lands as.
 class Entry:
 	var flight: Dictionary
 	## One per card id: the destination hand card, null until claimed (or
 	## for a destination that is not a hand).
 	var cards: Array[Control] = []
-	## One per card id: where a showcased card leaving the hand was drawn
-	## when it was queued (the hand re-fans before it takes off); empty
-	## otherwise.
-	var starts: Array[Rect2] = []
+	## One per card id, for a flight leaving a hand: the card already
+	## standing where the hand card was (`_stand_in`), waiting to take off;
+	## null when none was found (it leaves from the hand's middle).
+	var stand_ins: Array[Control] = []
 
 	func _init(queued: Dictionary) -> void:
 		flight = queued
 		cards.resize(ids().size())
-		starts.resize(ids().size())
+		stand_ins.resize(ids().size())
 
 	func ids() -> Array:
 		return flight[CardFlight.KEY_CARD_IDS]
@@ -240,8 +250,15 @@ func enqueue(flight: Dictionary) -> void:
 	var src := _player_board(LogPlace.side_of(entry.from()))
 	if src:
 		src.hold_count(LogPlace.area_of(entry.from()), entry.ids().size())
-	if entry.is_showcase():
-		_expect_showcase(entry, src)
+		if LogPlace.area_of(entry.from()) == LogPlace.AREA_HAND:
+			_stand_in(entry, src)
+	var dest := _player_board(LogPlace.side_of(entry.to()))
+	if dest and entry.is_showcase():
+		if not entry.returns():
+			for id: Variant in entry.ids():
+				dest.expect_field_arrival(LogPlace.area_of(entry.to()), LogPlace.index_of(entry.to()), str(id))
+	elif dest:
+		dest.hold_arrivals(LogPlace.area_of(entry.to()), entry.ids())
 	_claim(entry)
 	if _claims_hand(entry) and entry.unclaimed() > 0 and not claim_hand.is_valid():
 		# A client's destination cards appear when the broadcast's state
@@ -257,19 +274,40 @@ func enqueue(flight: Dictionary) -> void:
 		_play_next.call_deferred(_epoch)
 
 
-## A queued showcase: note where each card leaving the hand is drawn now,
-## and hide each played card at its destination until it lands (an
-## activation's card hides only once it takes off).
-func _expect_showcase(entry: Entry, src: PlayerBoardScript) -> void:
-	var ids := entry.ids()
-	if src and LogPlace.area_of(entry.from()) == LogPlace.AREA_HAND:
-		for i in range(ids.size()):
-			entry.starts[i] = src.hand_card_rect(str(ids[i]))
-	var dest := _player_board(LogPlace.side_of(entry.to()))
-	if dest == null or entry.returns():
-		return
-	for id: Variant in ids:
-		dest.expect_field_arrival(LogPlace.area_of(entry.to()), LogPlace.index_of(entry.to()), str(id))
+## A flight leaving a hand: put a card where each hand card stood, as it
+## looked there, so the hand card does not vanish before its flight takes
+## off (it may wait behind earlier groups). It flies from there.
+func _stand_in(entry: Entry, src: PlayerBoardScript) -> void:
+	var departures := src.claim_hand_departures(entry.ids())
+	for k in range(departures.size()):
+		var departure := departures[k]
+		if departure.is_empty():
+			continue
+		var fly := _spawn(str(entry.ids()[k]), departure["card_data"], departure["face_down"])
+		var size: Vector2 = departure["size"]
+		var xf: Transform2D = departure["xf"]
+		var at := xf * Transform2D(0.0, size / fly.size, 0.0, Vector2.ZERO)
+		_place(0.0, fly, at, at, fly.size)
+		entry.stand_ins[k] = fly
+
+
+## A flying card on top of the board, showing `id` (`card_data` when the
+## board had it, else looked up), face down when `face_down`.
+func _spawn(id: String, card_data: Dictionary, face_down: bool) -> Control:
+	var fly: Control = CARD_SCENE.instantiate()
+	fly.top_level = true
+	fly.z_index = FLY_Z
+	# Placed by whole transforms (`_place`): Card.tscn's centre pivot would
+	# shift a scaled card off its rect.
+	fly.pivot_offset = Vector2.ZERO
+	_ignore_mouse(fly)
+	_board.add_child(fly)
+	var data := card_data if not card_data.is_empty() else StateCodec.id_to_card(id)
+	if not data.is_empty():
+		fly.set_card_data_dict(data)
+	fly.set_face_down(face_down or id.is_empty())
+	_flying.append(fly)
+	return fly
 
 
 func _claims_hand(entry: Entry) -> bool:
@@ -376,56 +414,59 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	var src := _player_board(LogPlace.side_of(from))
 	if src:
 		src.hold_count(LogPlace.area_of(from), -1)
-	var target: Control = entry.cards[k]
-	var start := src.flight_rect(LogPlace.area_of(from), LogPlace.index_of(from)) if src else Rect2()
-	# Off (also switched on mid-queue): everything still queued lands at once.
-	if _group_speed <= 0.0 or target == null or not is_instance_valid(target) \
-			or not target.is_visible_in_tree() or not start.has_area():
-		_land(entry, target, null, epoch)
-		return
 	var id := str(entry.ids()[k])
-	var fly: Control = CARD_SCENE.instantiate()
-	fly.top_level = true
-	fly.z_index = FLY_Z
-	# Placed by whole transforms (`_place`, `_set_xf`): Card.tscn's centre
-	# pivot would shift a scaled card off its rect.
-	fly.pivot_offset = Vector2.ZERO
-	_ignore_mouse(fly)
-	_board.add_child(fly)
-	if "card_data" in target:
-		fly.set_card_data_dict(target.card_data)
-	fly.set_face_down(id.is_empty() or LogPlace.is_hidden_area(from))
-	_flying.append(fly)
-	var natural: Vector2 = fly.size
-	var from_xf := Transform2D(0.0, start.size / natural, 0.0, start.position)
-	_place(0.0, fly, from_xf, target, natural)
-	var tween := fly.create_tween()
-	tween.tween_method(_place.bind(fly, from_xf, target, natural), 0.0, 1.0, FLIGHT_TIME / _group_speed) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	var flips: bool = fly.is_face_down and not id.is_empty() and "is_face_down" in target \
-			and not target.is_face_down
-	if flips:
-		tween.tween_method(_flip.bind(fly, from_xf, target, natural), 1.0, 0.0, FLIP_TIME / _group_speed)
-		tween.tween_callback(fly.set_face_down.bind(false))
-		tween.tween_method(_flip.bind(fly, from_xf, target, natural), 0.0, 1.0, FLIP_TIME / _group_speed)
-	tween.tween_callback(_land.bind(entry, target, fly, epoch))
-
-
-## Put `fly` at `t` of the way from `from_xf` to where `target` is drawn now
-## (the hand fan may still be settling), squeezed to `flip` of its width
-## about its middle (a flip turning it over).
-func _place(t: float, fly: Control, from_xf: Transform2D, target: Control, natural: Vector2,
-		flip: float = 1.0) -> void:
-	if not is_instance_valid(target):
+	var target: Control = entry.cards[k]
+	var fly: Control = entry.stand_ins[k]
+	var to: Variant = _landing(entry, target)
+	var start := Rect2()
+	if fly == null:
+		start = src.flight_rect(LogPlace.area_of(from), LogPlace.index_of(from)) if src else Rect2()
+		if LogPlace.area_of(from) == LogPlace.AREA_HAND:
+			start = _one_card_of(start)
+	# Off (also switched on mid-queue): everything still queued lands at once.
+	if _group_speed <= 0.0 or to == null or (fly == null and not start.has_area()):
+		_land(entry, k, target, fly, epoch)
 		return
-	var to_xf := target.get_global_transform() * Transform2D(0.0, target.size / natural, 0.0, Vector2.ZERO)
-	var xf := from_xf.interpolate_with(to_xf, t)
-	if flip < 1.0:
-		xf = xf * Transform2D(0.0, Vector2(maxf(flip, 0.001), 1.0), 0.0,
-				Vector2(natural.x * (1.0 - flip) / 2.0, 0.0))
-	fly.position = xf.origin
-	fly.rotation = xf.get_rotation()
-	fly.scale = xf.get_scale()
+	var from_xf: Transform2D
+	if fly == null:
+		var data: Dictionary = target.card_data if is_instance_valid(target) and "card_data" in target else {}
+		fly = _spawn(id, data, LogPlace.is_hidden_area(from))
+		from_xf = Transform2D(0.0, start.size / fly.size, 0.0, start.position)
+	else:
+		from_xf = Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
+	var natural: Vector2 = fly.size
+	if to is Rect2:
+		var rect: Rect2 = to
+		to = Transform2D(0.0, rect.size / natural, 0.0, rect.position)
+	_place(0.0, fly, from_xf, to, natural)
+	var tween := fly.create_tween()
+	# A card that lands face up in a public area (a discard) turns over as
+	# it leaves (discards are public:
+	# hunterdurbin/godzilla-sim-issue-tracker#239 row 9).
+	if fly.is_face_down and not id.is_empty() and not LogPlace.is_hidden_area(entry.to()):
+		_tween_flip(tween, fly, 0.0, from_xf, to, natural)
+	tween.tween_method(_place.bind(fly, from_xf, to, natural), 0.0, 1.0, FLIGHT_TIME / _group_speed) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if fly.is_face_down and not id.is_empty() and is_instance_valid(target) and "is_face_down" in target \
+			and not target.is_face_down:
+		_tween_flip(tween, fly, 1.0, from_xf, to, natural)
+	tween.tween_callback(_land.bind(entry, k, target, fly, epoch))
+
+
+## Where a card of `entry` lands: its hand card (`target`, followed as the
+## fan settles), or the destination pile's global rect; null when it is not
+## shown (the card lands unanimated).
+func _landing(entry: Entry, target: Control) -> Variant:
+	if _claims_hand(entry):
+		if is_instance_valid(target) and target.is_visible_in_tree():
+			return target
+		return null
+	var to := entry.to()
+	var dest := _player_board(LogPlace.side_of(to))
+	var rect := dest.flight_rect(LogPlace.area_of(to), LogPlace.index_of(to)) if dest else Rect2()
+	if rect.has_area():
+		return rect
+	return null
 
 
 func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
@@ -438,47 +479,48 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 		src.hold_count(LogPlace.area_of(from), -1)
 	if dest and entry.returns():
 		dest.expect_field_arrival(LogPlace.area_of(to), LogPlace.index_of(to), id)
+	var fly: Control = entry.stand_ins[k]
 	if _group_speed <= 0.0:
-		_land_showcase(entry, id, null, epoch)
+		_land_showcase(entry, id, fly, epoch)
 		return
 	var target: Control = dest.flight_target(LogPlace.area_of(to), LogPlace.index_of(to)) if dest else null
 	if target and not ("card_data" in target and str(target.card_data.get("id", "")) == id):
 		target = null # the place shows another card by now (e.g. overloaded later)
-	var fly: Control = CARD_SCENE.instantiate()
-	fly.top_level = true
-	fly.z_index = FLY_Z
-	# Placed by whole transforms (`_place`, `_set_xf`): Card.tscn's centre
-	# pivot would shift a scaled card off its rect.
-	fly.pivot_offset = Vector2.ZERO
-	_ignore_mouse(fly)
-	_board.add_child(fly)
-	var data := _showcase_data(id, target)
-	if not data.is_empty():
-		fly.set_card_data_dict(data)
-	fly.set_face_down(id.is_empty())
-	_flying.append(fly)
-	var natural: Vector2 = fly.size
-	var turned := int(data.get("card_type", -1)) == CardEnums.CardType.STRATEGY
-	var mid_xf := _showcase_xf(natural, turned)
-	var land_xf := _rect_xf(_card_rect_in(dest.flight_rect(LogPlace.area_of(to), LogPlace.index_of(to))), natural) \
-			if dest else mid_xf
 	var from_xf: Transform2D
-	if entry.returns() and target:
-		from_xf = _target_xf(target, natural)
+	var appears := false
+	if fly:
+		from_xf = Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
+		if not id.is_empty():
+			# The card is revealed as it leaves the hand.
+			fly.set_card_data_dict(_showcase_data(id, target))
+			fly.set_face_down(false)
 	else:
-		var start: Rect2 = entry.starts[k]
-		if not start.has_area() and src:
-			start = _card_rect_in(src.flight_rect(LogPlace.area_of(from), LogPlace.index_of(from)))
-		# A token comes from nowhere: it grows into view mid-board.
-		from_xf = _rect_xf(start, natural) if start.has_area() \
-				else mid_xf * Transform2D(0.0, Vector2.ONE * TOKEN_APPEAR_SCALE, 0.0,
-						natural * (1.0 - TOKEN_APPEAR_SCALE) / 2.0)
-		if not start.has_area():
-			fly.modulate.a = 0.0
-	_set_xf(fly, from_xf)
+		fly = _spawn(id, _showcase_data(id, target), false)
+	var natural: Vector2 = fly.size
+	var turned := int(fly.card_data.get("card_type", -1)) == CardEnums.CardType.STRATEGY \
+			if "card_data" in fly else false
+	var mid_xf := _showcase_xf(natural, turned)
+	var land_rect := _card_rect_in(dest.flight_rect(LogPlace.area_of(to), LogPlace.index_of(to))) \
+			if dest else Rect2()
+	var land_xf := _rect_xf(land_rect, natural) if land_rect.has_area() else mid_xf
+	if entry.stand_ins[k] == null:
+		var start := Rect2()
+		if entry.returns() and target:
+			from_xf = _target_xf(target, natural)
+		else:
+			if src:
+				start = _card_rect_in(src.flight_rect(LogPlace.area_of(from), LogPlace.index_of(from)))
+			appears = not start.has_area()
+			# A token comes from nowhere: it grows into view mid-board.
+			from_xf = _rect_xf(start, natural) if not appears \
+					else mid_xf * Transform2D(0.0, Vector2.ONE * TOKEN_APPEAR_SCALE, 0.0,
+							natural * (1.0 - TOKEN_APPEAR_SCALE) / 2.0)
+	if appears:
+		fly.modulate.a = 0.0
+	_place(0.0, fly, from_xf, from_xf, natural)
 	var travel := FLIGHT_TIME / _group_speed
 	var tween := fly.create_tween()
-	tween.tween_method(_showcase_in.bind(fly, from_xf, mid_xf), 0.0, 1.0, travel) \
+	tween.tween_method(_showcase_in.bind(fly, from_xf, mid_xf, natural), 0.0, 1.0, travel) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _group_hold > 0.0:
 		tween.tween_interval(_group_hold)
@@ -490,16 +532,9 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 ## The card a showcase shows: its destination card's data when that is the
 ## card, else the card database's (a card no place shows any more).
 func _showcase_data(id: String, target: Control) -> Dictionary:
-	if id.is_empty():
-		return {}
 	if target and "card_data" in target:
 		return target.card_data
-	var template: Dictionary = CardData.get_card_by_id(CardUtils.base_id({"id": id}))
-	if template.is_empty():
-		return {}
-	var data := template.duplicate()
-	data["id"] = id
-	return data
+	return StateCodec.id_to_card(id)
 
 
 ## Where a showcased card holds: the middle of the board, SHOWCASE_HEIGHT of
@@ -513,13 +548,13 @@ func _showcase_xf(natural: Vector2, turned: bool) -> Transform2D:
 	return xf
 
 
-## The portrait card rect (5:7) centred in `rect`, as tall as fits: where a
-## flight leaves a pile or an area that is not card-shaped.
+## The portrait card rect centred in `rect`, as tall as fits: where a
+## flight leaves or lands on a pile or an area that is not card-shaped.
 static func _card_rect_in(rect: Rect2) -> Rect2:
 	if not rect.has_area():
 		return rect
-	var h := minf(rect.size.y, rect.size.x * 7.0 / 5.0)
-	var size := Vector2(h * 5.0 / 7.0, h)
+	var h := minf(rect.size.y, rect.size.x / CARD_ASPECT)
+	var size := Vector2(h * CARD_ASPECT, h)
 	return Rect2(rect.get_center() - size / 2.0, size)
 
 
@@ -531,14 +566,8 @@ static func _target_xf(target: Control, natural: Vector2) -> Transform2D:
 	return target.get_global_transform() * Transform2D(0.0, target.size / natural, 0.0, Vector2.ZERO)
 
 
-static func _set_xf(fly: Control, xf: Transform2D) -> void:
-	fly.position = xf.origin
-	fly.rotation = xf.get_rotation()
-	fly.scale = xf.get_scale()
-
-
-func _showcase_in(t: float, fly: Control, from_xf: Transform2D, mid_xf: Transform2D) -> void:
-	_set_xf(fly, from_xf.interpolate_with(mid_xf, t))
+func _showcase_in(t: float, fly: Control, from_xf: Transform2D, mid_xf: Transform2D, natural: Vector2) -> void:
+	_place(t, fly, from_xf, mid_xf, natural)
 	if fly.modulate.a < 1.0:
 		fly.modulate.a = t
 
@@ -547,8 +576,10 @@ func _showcase_in(t: float, fly: Control, from_xf: Transform2D, mid_xf: Transfor
 ## no card shows there.
 func _showcase_out(t: float, fly: Control, mid_xf: Transform2D, target: Control, land_xf: Transform2D,
 		natural: Vector2) -> void:
-	var to_xf := _target_xf(target, natural) if is_instance_valid(target) else land_xf
-	_set_xf(fly, mid_xf.interpolate_with(to_xf, t))
+	if is_instance_valid(target):
+		_place(t, fly, mid_xf, target, natural)
+	else:
+		_place(t, fly, mid_xf, land_xf, natural)
 
 
 func _land_showcase(entry: Entry, id: String, fly: Control, epoch: int) -> void:
@@ -565,17 +596,60 @@ func _land_showcase(entry: Entry, id: String, fly: Control, epoch: int) -> void:
 		_play_next(epoch)
 
 
-func _flip(flip: float, fly: Control, from_xf: Transform2D, target: Control, natural: Vector2) -> void:
-	_place(1.0, fly, from_xf, target, natural, flip)
+## A card-sized rect in the middle of a hand's bounds: where a hand card the
+## board could not find leaves from.
+static func _one_card_of(hand: Rect2) -> Rect2:
+	if not hand.has_area():
+		return hand
+	var size := Vector2(hand.size.y * CARD_ASPECT, hand.size.y)
+	return Rect2(hand.get_center() - size / 2.0, size)
 
 
-func _land(entry: Entry, target: Control, fly: Control, epoch: int) -> void:
+## Turn `fly` over at `t` of its way: squeeze it shut, show its other side,
+## open it again.
+func _tween_flip(tween: Tween, fly: Control, t: float, from_xf: Transform2D, to: Variant,
+		natural: Vector2) -> void:
+	tween.tween_method(_flip.bind(fly, t, from_xf, to, natural), 1.0, 0.0, FLIP_TIME / _group_speed)
+	tween.tween_callback(fly.set_face_down.bind(not fly.is_face_down))
+	tween.tween_method(_flip.bind(fly, t, from_xf, to, natural), 0.0, 1.0, FLIP_TIME / _group_speed)
+
+
+## Put `fly` at `t` of the way from `from_xf` to `to`: a Transform2D, or a
+## Control drawn where it is now (the hand fan may still be settling) —
+## squeezed to `flip` of its width about its middle (a flip turning it
+## over).
+func _place(t: float, fly: Control, from_xf: Transform2D, to: Variant, natural: Vector2,
+		flip: float = 1.0) -> void:
+	var to_xf: Transform2D
+	if to is Transform2D:
+		to_xf = to
+	elif is_instance_valid(to) and to is Control:
+		var target: Control = to
+		to_xf = target.get_global_transform() * Transform2D(0.0, target.size / natural, 0.0, Vector2.ZERO)
+	else:
+		return
+	var xf := from_xf.interpolate_with(to_xf, t)
+	if flip < 1.0:
+		xf = xf * Transform2D(0.0, Vector2(maxf(flip, 0.001), 1.0), 0.0,
+				Vector2(natural.x * (1.0 - flip) / 2.0, 0.0))
+	fly.position = xf.origin
+	fly.rotation = xf.get_rotation()
+	fly.scale = xf.get_scale()
+
+
+func _flip(flip: float, fly: Control, t: float, from_xf: Transform2D, to: Variant, natural: Vector2) -> void:
+	_place(t, fly, from_xf, to, natural, flip)
+
+
+func _land(entry: Entry, k: int, target: Control, fly: Control, epoch: int) -> void:
 	if epoch != _epoch:
 		return
 	if fly:
 		_flying.erase(fly)
 		fly.queue_free()
 	var dest := _player_board(LogPlace.side_of(entry.to()))
+	if dest:
+		dest.land_arrival(LogPlace.area_of(entry.to()), str(entry.ids()[k]))
 	if dest and is_instance_valid(target):
 		dest.land_hand_card(target)
 	_landings_left -= 1

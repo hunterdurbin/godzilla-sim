@@ -28,14 +28,17 @@ const KEY_GROUP := "group"
 ## with none (row 7). The names not emitted yet are provisional, and the
 ## track's later tickets that emit them own their final names (row 16).
 const CAUSE_DRAW := "draw"  # deck → hand: start-phase draw, effect draws, end-phase refill
-const CAUSE_RAGE_DISCARD := "rage_discard"
-const CAUSE_INVADE_DISCARD := "invade_discard"
-const CAUSE_EFFECT_DISCARD := "effect_discard"
-## Plays (EnterZone; hunterdurbin/godzilla-sim-issue-tracker#244): a battle card or token into a zone (from the
-## hand, deck, discard pile or under a strategy card; Evolve from the deck;
-## a token from nowhere, `from` = {}), a strategy card into a strategy zone,
-## a monster card onto the invading monster (from the hand, or the monster
-## deck: an effect play or the counter rank-up).
+# hand → discard pile, all from CardMover.discard_from_hand
+# (hunterdurbin/godzilla-sim-issue-tracker#243):
+const CAUSE_RAGE_DISCARD := "rage_discard"  # the Gain Rage action's card (8.4.1)
+const CAUSE_INVADE_DISCARD := "invade_discard"  # the invasion cost (8.6.1)
+const CAUSE_EFFECT_DISCARD := "effect_discard"  # an effect's discard, either seat's effect
+## Plays (EnterZone; hunterdurbin/godzilla-sim-issue-tracker#244): a battle
+## card or token into a zone (from the hand, deck, discard pile or under a
+## strategy card; Evolve from the deck; a token from nowhere, `from` = {}),
+## a strategy card into a strategy zone, a monster card onto the invading
+## monster (from the hand, or the monster deck: an effect play or the
+## counter rank-up).
 const CAUSE_PLAY_BATTLE := "play_battle"
 const CAUSE_PLAY_STRATEGY := "play_strategy"
 const CAUSE_PLAY_MONSTER := "play_monster"
