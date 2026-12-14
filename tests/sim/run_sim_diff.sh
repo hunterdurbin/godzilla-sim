@@ -619,7 +619,7 @@ main() {
 	# base predates).
 	kaiju_diverged() { # <log>
 		local n
-		n="$(sed -n 's/^\[SimKaiju\] diverged=\([0-9][0-9]*\)$/\1/p' "$1" | head -1)"
+		n="$(sed -n '/^\[SimKaiju\] diverged=[0-9][0-9]*$/{s/.*=//p;q;}' "$1")"
 		if [ -z "$n" ]; then
 			if grep -q '^\[Kaiju\] t[0-9]' "$1"; then n="$(grep -c 'plan DIVERGED' "$1")"; else n="?"; fi
 		fi
@@ -699,7 +699,7 @@ main() {
 				# first differing [SimTrace] line (log token, ability, pile
 				# snapshot) is the cause, not just the turn it surfaced in.
 				progress "$i" trace
-				for g in $(sed -n 's/^game=//p' "$GW/split$i.txt" | head -n "$TRACE_MAX"); do
+				for g in $(awk -v max="$TRACE_MAX" '/^game=/{if (c >= max) exit; sub(/^game=/, ""); print; c++}' "$GW/split$i.txt"); do
 					run_base "$GW/trace${i}_g${g}_base.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 					run_sim "$HEAD_WT" "$GW/trace${i}_g${g}_head.log" "$(resolve_deck "$d1")" "$(resolve_deck "$d2")" --only-game="$g" --trace &
 					wait
@@ -733,7 +733,7 @@ main() {
 		[ "$(grep -c 'SCRIPT ERROR' "$GW/head$i.log")" -eq 0 ] || STATUS=1
 		if grep -q '\[SimInvariant\]' "$GW/head$i.log"; then
 			echo "  INVARIANT: card conservation broke on this tree (first 5):"
-			grep '\[SimInvariant\]' "$GW/head$i.log" | head -5 | sed 's/^/    /'
+			grep -m 5 '\[SimInvariant\]' "$GW/head$i.log" | sed 's/^/    /'
 			STATUS=1
 		fi
 		[ "$(grep -c '\[SimResult\]' "$GW/head$i.log")" -ge "$GAMES" ] || STATUS=1

@@ -56,7 +56,7 @@ echo "$dir" >> "$FAKE_GODOT_CALLS"
 deck_path() {
 	case "$1" in
 		@/*) [ -f "${1#@}" ] && printf '%s' "${1#@}" ;;
-		*) find "$SIM_DECKLIST_DIR" -name "$(printf '%s' "$1" | sed 's/:/-/g').deck" | head -1 ;;
+		*) find "$SIM_DECKLIST_DIR" -name "$(printf '%s' "$1" | sed 's/:/-/g').deck" -print -quit ;;
 	esac
 }
 echo "=== Bot Simulation Starting ($games games, seed=$seed) ==="
