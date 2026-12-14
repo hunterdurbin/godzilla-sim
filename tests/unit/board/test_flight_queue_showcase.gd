@@ -9,6 +9,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const PlayerBoardScriptRef := preload("res://scenes/board/player_board.gd")
 
 const BOARD_SOURCE := """extends Control
 var player1_board: Control
@@ -144,6 +145,23 @@ func test_clearing_the_queue_shows_every_held_card() -> void:
 	_queue.clear()
 	assert_bool(_zone_card(6).visible).is_true()
 	assert_bool(_queue.is_busy()).is_false()
+
+
+func test_a_showcased_card_holds_in_the_middle_of_the_board_half_its_height() -> void:
+	var card := Cards.battle(1, 3000, "MID")
+	_queue.enqueue(_flight("MID", LogPlace.location(0, LogPlace.AREA_DECK),
+			LogPlace.location(0, LogPlace.AREA_ZONE, 2), CardFlight.CAUSE_PLAY_BATTLE, 1))
+	_seat0.sync_to_state(States.make_state({"p0": {"zone_cards": {2: card}}}).players[0])
+	# Mid-hold: past the travel in (FLIGHT_TIME / 8), before the hold ends.
+	await get_tree().create_timer(FlightQueue.FLIGHT_TIME / 8.0 + 0.05).timeout
+
+	assert_int(_queue._flying.size()).is_equal(1)
+	if _queue._flying.size() == 1:
+		var drawn: Rect2 = PlayerBoardScriptRef.drawn_rect(_queue._flying[0])
+		var board: Rect2 = _root.get_global_rect()
+		assert_vector(drawn.get_center()).is_equal_approx(board.get_center(), Vector2(1, 1))
+		assert_float(drawn.size.y).is_equal_approx(board.size.y * FlightQueue.SHOWCASE_HEIGHT, 1.0)
+	await _drained()
 
 
 func _until(cond: Callable) -> void:

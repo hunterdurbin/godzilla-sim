@@ -26,7 +26,7 @@ extends Node
 ## monster card) flies to the middle of the board, large enough to read,
 ## holds there `showcase_hold_for` the mode (row 12: the same for every
 ## seat, bot and replay), then lands in its field place, hidden there until
-## it lands (`PlayerBoard.expect_arrival`). A token appears mid-board (it
+## it lands (`PlayerBoard.expect_field_arrival`). A token appears mid-board (it
 ## comes from nowhere). A resolving ability's card (`CAUSE_ACTIVATE`, from =
 ## to) leaves its place for the middle and comes back, hidden at its place
 ## while away. A strategy card is shown turned, as in its slot. The cards of
@@ -269,7 +269,7 @@ func _expect_showcase(entry: Entry, src: PlayerBoardScript) -> void:
 	if dest == null or entry.returns():
 		return
 	for id: Variant in ids:
-		dest.expect_arrival(LogPlace.area_of(entry.to()), LogPlace.index_of(entry.to()), str(id))
+		dest.expect_field_arrival(LogPlace.area_of(entry.to()), LogPlace.index_of(entry.to()), str(id))
 
 
 func _claims_hand(entry: Entry) -> bool:
@@ -387,6 +387,9 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	var fly: Control = CARD_SCENE.instantiate()
 	fly.top_level = true
 	fly.z_index = FLY_Z
+	# Placed by whole transforms (`_place`, `_set_xf`): Card.tscn's centre
+	# pivot would shift a scaled card off its rect.
+	fly.pivot_offset = Vector2.ZERO
 	_ignore_mouse(fly)
 	_board.add_child(fly)
 	if "card_data" in target:
@@ -434,7 +437,7 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	if src:
 		src.hold_count(LogPlace.area_of(from), -1)
 	if dest and entry.returns():
-		dest.expect_arrival(LogPlace.area_of(to), LogPlace.index_of(to), id)
+		dest.expect_field_arrival(LogPlace.area_of(to), LogPlace.index_of(to), id)
 	if _group_speed <= 0.0:
 		_land_showcase(entry, id, null, epoch)
 		return
@@ -444,6 +447,9 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	var fly: Control = CARD_SCENE.instantiate()
 	fly.top_level = true
 	fly.z_index = FLY_Z
+	# Placed by whole transforms (`_place`, `_set_xf`): Card.tscn's centre
+	# pivot would shift a scaled card off its rect.
+	fly.pivot_offset = Vector2.ZERO
 	_ignore_mouse(fly)
 	_board.add_child(fly)
 	var data := _showcase_data(id, target)
@@ -553,7 +559,7 @@ func _land_showcase(entry: Entry, id: String, fly: Control, epoch: int) -> void:
 		fly.queue_free()
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	if dest:
-		dest.land_arrival(LogPlace.area_of(entry.to()), LogPlace.index_of(entry.to()), id)
+		dest.land_field_arrival(LogPlace.area_of(entry.to()), LogPlace.index_of(entry.to()), id)
 	_landings_left -= 1
 	if _landings_left <= 0:
 		_play_next(epoch)

@@ -79,7 +79,7 @@ var _held_counts: Dictionary[String, int] = {}
 ## yet: the cards a flight arriving in this frame lands as.
 var _fresh_hand_cards: Array[Control] = []
 var _fresh_frame: int = -1
-## Field cards a Showcase still holds hidden (`expect_arrival`):
+## Field cards a Showcase still holds hidden (`expect_field_arrival`):
 ## "area|index|id" → how many holds.
 var _arrivals: Dictionary[String, int] = {}
 
@@ -982,11 +982,11 @@ func release_flight_holds() -> void:
 
 
 ## Hide card `card_id` at field place `area` / `index` (a zone, a strategy
-## zone, the invading monster zone) until `land_arrival`: a Showcase still
+## zone, the invading monster zone) until `land_field_arrival`: a Showcase still
 ## bringing it there, or a resolving ability's card away mid-board
 ## (hunterdurbin/godzilla-sim-issue-tracker#239 rows 4, 11). Holds stack:
 ## each needs its own landing. A blank id ("") hides nothing.
-func expect_arrival(area: String, index: int, card_id: String) -> void:
+func expect_field_arrival(area: String, index: int, card_id: String) -> void:
 	if card_id.is_empty():
 		return
 	var key := _arrival_key(area, index, card_id)
@@ -994,8 +994,8 @@ func expect_arrival(area: String, index: int, card_id: String) -> void:
 	_apply_arrival_hides()
 
 
-## One `expect_arrival` hold of the card landed.
-func land_arrival(area: String, index: int, card_id: String) -> void:
+## One `expect_field_arrival` hold of the card landed.
+func land_field_arrival(area: String, index: int, card_id: String) -> void:
 	var key := _arrival_key(area, index, card_id)
 	if not _arrivals.has(key):
 		return
