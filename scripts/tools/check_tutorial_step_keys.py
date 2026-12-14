@@ -6,7 +6,7 @@ A lesson step's English text is the `STR_TUTORIAL_LNN_STEP_MM` row of
 translations/strings.csv; the docs/tutorial/NN-*.md script of a SHIPPED lesson
 (one with assets/tutorial/lessons/NN_*.json) names that key instead of quoting
 the text, so a wording pass edits one file. Scripts of lessons not shipped yet
-(10-16 at the time of writing) keep their draft text until the lesson ticket
+keep their draft text until the lesson ticket
 adds its rows and swaps the text for keys (docs/tutorial/README.md).
 
 Fails when:

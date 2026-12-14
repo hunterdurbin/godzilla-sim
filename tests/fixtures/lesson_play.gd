@@ -203,6 +203,8 @@ func answer_zone_pick_with(zone_index: int, picks: Array[Array] = []) -> void:
 
 func _on_zone_pick(pid: int, target: int, zones: Array[int], _prompt: String, _skip: bool,
 		_max_rank: int, zone_index: int, picks: Array[Array]) -> void:
+	if pid != HUMAN:
+		return # the scripted seat answers from its own script
 	picks.append([pid, target, zones.duplicate()])
 	runner.input.resolve_zone_target.call_deferred(zone_index)
 
