@@ -29,7 +29,8 @@ and commit one under `scenarios/` when it is worth re-running. The
 `scenarios/build_lesson_NN_snapshot.gd` ones are tutorial board specs for
 `lesson_board_builder.gd` (docs/tutorial/README.md § Building a lesson file).
 Done = `SCENARIO PASS`; read the `[Scenario]` lines and look at the shots.
-`SCENARIO_MOBILE=1` runs it on the mobile layout (set in memory only).
+`SCENARIO_MOBILE=1` runs it on the mobile layout (set in memory only);
+`SCENARIO_BOT=1` makes seat 1 the bot (a Solo v Bot game, in memory).
 `scenario.sh` and `smoke.sh` kill Godot themselves on DONE or timeout: run
 them bare (macOS has no `timeout`) and redirect to a log before grepping.
 

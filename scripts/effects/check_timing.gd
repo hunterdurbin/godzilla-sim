@@ -266,6 +266,8 @@ func open_ability_entry(player_id: int, card: Dictionary, method: String, cause:
 	## the spot — and `from` the entry that triggered it; `keywords` the
 	## condition keywords that gated it (TriggerMatch.keywords). Returns the
 	## entry's eid for close_ability_entry (-1 without a handler).
+	## Signals: GameEvents.card_flight (CardFlight.CAUSE_ACTIVATE, from = to =
+	## where `card` sits; `_emit_activation`).
 	if h == null:
 		return -1
 	_emit_activation(player_id, card)
@@ -280,7 +282,7 @@ func _emit_activation(player_id: int, card: Dictionary) -> void:
 	## hunterdurbin/godzilla-sim-issue-tracker#239 row 4). Its master's side
 	## is looked at first: monster cards carry no per-copy id, so both seats
 	## may hold the same one. A card on no board place (in the resolution
-	## area) flies nothing.
+	## area) or in a hidden area (a hand, a deck) flies nothing.
 	if h.events == null or game_state == null:
 		return
 	var id := str(card.get("id", ""))
@@ -289,6 +291,8 @@ func _emit_activation(player_id: int, card: Dictionary) -> void:
 		at = LogPlace.index_all([game_state.players[player_id]]).get(id, {})
 	if at.is_empty():
 		at = LogPlace.index_all(game_state.players).get(id, {})
+	if LogPlace.is_hidden_area(at):
+		return # a card in a hand or deck shows nothing on the board
 	if not at.is_empty():
 		CardFlight.emit(h.events, [card], at, at, CardFlight.CAUSE_ACTIVATE)
 

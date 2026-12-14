@@ -140,6 +140,17 @@ func test_an_ability_flies_from_its_masters_side_when_both_seats_share_the_id() 
 		_assert_flight(acts[0], ["T-MON"], at, at)
 
 
+func test_an_ability_of_a_card_in_a_hand_flies_nothing() -> void:
+	var card := Cards.battle(1, 1000, "IN_HAND")
+	var state := States.make_state({"p0": {"hand": [card]}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	await session["effect_handler"].check_timing.run_effect(0, card, func() -> void: pass, "on_discard")
+
+	assert_int(_of(flights, CardFlight.CAUSE_ACTIVATE).size()).is_equal(0)
+
+
 func test_an_ability_of_a_card_on_no_board_place_flies_nothing() -> void:
 	var state := States.make_state({})
 	var session := States.make_session(state)

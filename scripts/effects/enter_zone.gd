@@ -141,6 +141,8 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	## effects (on_would_be_destroyed) apply at once; everything else it
 	## triggers only enters standby (CheckTiming.submit).
 	## Signals: the destroy module's own on Overload; card_evolved (Evolve);
+	## GameEvents.card_flight (CardFlight.CAUSE_PLAY_BATTLE, from `source`'s
+	## area — a token from nowhere — to the zone);
 	## GameEvents.battle_card_played (the Play action); GameEvents.passive_applied
 	## (hosts_play_on_top) when the zone's card hosts it on top; one
 	## log_message (the Play action's line, an effect play's from any area,
@@ -194,7 +196,8 @@ func enter_stack(player_id: int, stack: Array, zone_idx: int) -> bool:
 	## the whole stack goes on top of it; the top card's <Enter> and the
 	## "when played" watchers enter standby. The caller has taken the stack out of
 	## PlayerState.stacks_under_strategy. Never prompts.
-	## Signals: the destroy module's own on Overload; one log_message.
+	## Signals: the destroy module's own on Overload; GameEvents.card_flight
+	## (CAUSE_PLAY_BATTLE, the top card, strategy area → zone); one log_message.
 	## Returns false (nothing enters) for a rule-illegal zone or an empty stack.
 	if stack.is_empty() or not can_enter(player_id, stack[0], zone_idx):
 		return false
@@ -224,7 +227,9 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 	## fires the card's <Enter> and the "when your monster card is played"
 	## watchers (hunterdurbin/godzilla-sim-issue-tracker#35 rows 14, 16).
 	## Owns taking the card out of its area, pushing the old monster under
-	## it, setting the current monster, GameEvents.monster_played, the log
+	## it, setting the current monster, GameEvents.card_flight
+	## (CAUSE_PLAY_MONSTER, hand or monster deck → the invading monster),
+	## GameEvents.monster_played, the log
 	## line (the Play action's, or monster_deck_played) and the standby entries. The caller owns the rest
 	## of the Play action — the once-per-turn flag, the +1 Rage (raised
 	## after this call through RageMover, 8.5.1.1, so this log line shows
@@ -300,7 +305,9 @@ func play_strategy(player_id: int, card: Dictionary, source: Source, by_effect: 
 	## Owns taking the card out of the hand / discard pile if it is still
 	## there (deck cards: the caller), placing it with this turn's stamp (so
 	## the 7.2.3 start-phase discard treats it as placed this turn),
-	## GameEvents.strategy_card_played, the log line and its <Enter> entry.
+	## GameEvents.card_flight (CAUSE_PLAY_STRATEGY, `source`'s area → the
+	## strategy zone), GameEvents.strategy_card_played, the log line and its
+	## <Enter> entry.
 	## Never prompts. Returns the strategy zone index, or -1 (nothing moves)
 	## when that zone is taken or there is no empty one.
 	var player := game_state.players[player_id]

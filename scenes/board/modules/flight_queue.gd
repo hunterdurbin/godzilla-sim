@@ -181,7 +181,7 @@ class Entry:
 		return KIND_BY_CAUSE.get(str(flight.get(CardFlight.KEY_CAUSE, ""))) == KIND_SHOWCASE
 
 	## A resolving ability's card: it leaves its place and comes back.
-	func returns() -> bool:
+	func comes_back() -> bool:
 		return LogPlace.same(from(), to())
 
 
@@ -248,15 +248,16 @@ func enqueue(flight: Dictionary) -> void:
 		return
 	var entry := Entry.new(flight)
 	var src := _player_board(LogPlace.side_of(entry.from()))
-	if src:
+	# A card that comes back never leaves its pile or hand.
+	if src and not entry.comes_back():
 		src.hold_count(LogPlace.area_of(entry.from()), entry.ids().size())
 		if LogPlace.area_of(entry.from()) == LogPlace.AREA_HAND:
 			_stand_in(entry, src)
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	if dest and entry.is_showcase():
-		if not entry.returns():
+		if not entry.comes_back():
 			for id: Variant in entry.ids():
-				dest.expect_field_arrival(LogPlace.area_of(entry.to()), LogPlace.index_of(entry.to()), str(id))
+				dest.expect_field_arrival(entry.to(), str(id))
 	elif dest:
 		dest.hold_arrivals(LogPlace.area_of(entry.to()), entry.ids())
 	_claim(entry)
@@ -373,9 +374,11 @@ func _play_next(epoch: int) -> void:
 		var ids := entry.ids()
 		_landings_left += ids.size()
 		# Showcased cards take turns mid-board.
-		var step := _showcase_time() if entry.is_showcase() else STAGGER / _group_speed if _group_speed > 0.0 else 0.0
+		var step := 0.0
+		if _group_speed > 0.0:
+			step = _showcase_time() if entry.is_showcase() else STAGGER / _group_speed
 		for k in range(ids.size()):
-			var delay := order * step if _group_speed > 0.0 else 0.0
+			var delay := order * step
 			_launch.call_deferred(entry, k, delay, epoch)
 			order += 1
 	if _landings_left == 0:
@@ -475,37 +478,38 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	var id := str(entry.ids()[k])
 	var src := _player_board(LogPlace.side_of(from))
 	var dest := _player_board(LogPlace.side_of(to))
-	if src:
+	if src and not entry.comes_back():
 		src.hold_count(LogPlace.area_of(from), -1)
-	if dest and entry.returns():
-		dest.expect_field_arrival(LogPlace.area_of(to), LogPlace.index_of(to), id)
+	if dest and entry.comes_back():
+		dest.expect_field_arrival(to, id)
 	var fly: Control = entry.stand_ins[k]
 	if _group_speed <= 0.0:
 		_land_showcase(entry, id, fly, epoch)
 		return
 	var target: Control = dest.flight_target(LogPlace.area_of(to), LogPlace.index_of(to)) if dest else null
-	if target and not ("card_data" in target and str(target.card_data.get("id", "")) == id):
-		target = null # the place shows another card by now (e.g. overloaded later)
+	var data: Dictionary = dest.field_card(LogPlace.area_of(to), LogPlace.index_of(to)) if dest else {}
+	if str(data.get("id", "")) != id:
+		target = null # the place holds another card by now (e.g. overloaded later)
+		data = StateCodec.id_to_card(id)
 	var from_xf: Transform2D
 	var appears := false
 	if fly:
 		from_xf = Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
 		if not id.is_empty():
 			# The card is revealed as it leaves the hand.
-			fly.set_card_data_dict(_showcase_data(id, target))
+			fly.set_card_data_dict(data)
 			fly.set_face_down(false)
 	else:
-		fly = _spawn(id, _showcase_data(id, target), false)
+		fly = _spawn(id, data, false)
 	var natural: Vector2 = fly.size
 	var turned := int(fly.card_data.get("card_type", -1)) == CardEnums.CardType.STRATEGY \
 			if "card_data" in fly else false
 	var mid_xf := _showcase_xf(natural, turned)
-	var land_rect := _card_rect_in(dest.flight_rect(LogPlace.area_of(to), LogPlace.index_of(to))) \
-			if dest else Rect2()
-	var land_xf := _rect_xf(land_rect, natural) if land_rect.has_area() else mid_xf
+	var land_rect := dest.flight_rect(LogPlace.area_of(to), LogPlace.index_of(to)) if dest else Rect2()
+	var land_xf := _fit_xf(land_rect, natural, turned) if land_rect.has_area() else mid_xf
 	if entry.stand_ins[k] == null:
 		var start := Rect2()
-		if entry.returns() and target:
+		if entry.comes_back() and target:
 			from_xf = _target_xf(target, natural)
 		else:
 			if src:
@@ -529,22 +533,25 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	tween.tween_callback(_land_showcase.bind(entry, id, fly, epoch))
 
 
-## The card a showcase shows: its destination card's data when that is the
-## card, else the card database's (a card no place shows any more).
-func _showcase_data(id: String, target: Control) -> Dictionary:
-	if target and "card_data" in target:
-		return target.card_data
-	return StateCodec.id_to_card(id)
-
-
 ## Where a showcased card holds: the middle of the board, SHOWCASE_HEIGHT of
 ## its height tall; `turned` (a strategy card) a quarter turn left, as its
 ## slot draws it.
 func _showcase_xf(natural: Vector2, turned: bool) -> Transform2D:
 	var board_rect: Rect2 = (_board as Control).get_global_rect()
-	var k := board_rect.size.y * SHOWCASE_HEIGHT / natural.y
-	var xf := Transform2D(-PI / 2.0 if turned else 0.0, Vector2(k, k), 0.0, Vector2.ZERO)
-	xf.origin = board_rect.get_center() - xf.basis_xform(natural / 2.0)
+	return _centred_xf(board_rect.get_center(), board_rect.size.y * SHOWCASE_HEIGHT / natural.y,
+			natural, turned)
+
+
+## The card drawn as large as fits in `rect`, centred; `turned` a quarter
+## turn left (a strategy card landing in a slot that shows no card).
+static func _fit_xf(rect: Rect2, natural: Vector2, turned: bool) -> Transform2D:
+	var drawn := Vector2(natural.y, natural.x) if turned else natural
+	return _centred_xf(rect.get_center(), minf(rect.size.x / drawn.x, rect.size.y / drawn.y), natural, turned)
+
+
+static func _centred_xf(centre: Vector2, grow: float, natural: Vector2, turned: bool) -> Transform2D:
+	var xf := Transform2D(-PI / 2.0 if turned else 0.0, Vector2(grow, grow), 0.0, Vector2.ZERO)
+	xf.origin = centre - xf.basis_xform(natural / 2.0)
 	return xf
 
 
@@ -590,7 +597,7 @@ func _land_showcase(entry: Entry, id: String, fly: Control, epoch: int) -> void:
 		fly.queue_free()
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	if dest:
-		dest.land_field_arrival(LogPlace.area_of(entry.to()), LogPlace.index_of(entry.to()), id)
+		dest.land_field_arrival(entry.to(), id)
 	_landings_left -= 1
 	if _landings_left <= 0:
 		_play_next(epoch)

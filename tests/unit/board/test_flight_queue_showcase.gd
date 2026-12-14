@@ -164,6 +164,36 @@ func test_a_showcased_card_holds_in_the_middle_of_the_board_half_its_height() ->
 	await _drained()
 
 
+func test_an_evolve_shows_the_base_card_until_the_evolved_card_lands() -> void:
+	var base := Cards.battle(1, 1000, "BASE")
+	var evo := Cards.battle(3, 5000, "EVO")
+	_seat0.sync_to_state(States.make_state({"p0": {"zone_cards": {3: base}}}).players[0])
+	await get_tree().process_frame
+	_queue.enqueue(_flight("EVO", LogPlace.location(0, LogPlace.AREA_DECK),
+			LogPlace.location(0, LogPlace.AREA_ZONE, 3), CardFlight.CAUSE_PLAY_BATTLE, 1))
+	var evolved := States.make_state({"p0": {"zone_cards": {3: base}}}).players[0]
+	evolved.push_zone_card(3, evo)
+	_seat0.sync_to_state(evolved)
+
+	assert_bool(_zone_card(3).visible).is_true()
+	assert_str(_zone_card(3).card_data.get("id", "")).is_equal("BASE")
+	await _drained()
+	assert_str(_zone_card(3).card_data.get("id", "")).is_equal("EVO")
+
+
+func test_the_opponents_play_lands_on_their_board() -> void:
+	var seat1: Control = _root.player2_board
+	var card := Cards.strategy(1, "OPP_S")
+	_queue.enqueue(_flight("OPP_S", LogPlace.location(1, LogPlace.AREA_HAND),
+			LogPlace.location(1, LogPlace.AREA_STRATEGY, 1), CardFlight.CAUSE_PLAY_STRATEGY, 1))
+	seat1.sync_to_state(States.make_state({"p1": {"strategy_zones": [{}, card]}}).players[1])
+	var shown: Control = seat1.strategy_slots[1].get_card()
+
+	assert_bool(shown.visible).is_false()
+	await _drained()
+	assert_bool(shown.visible).is_true()
+
+
 func _until(cond: Callable) -> void:
 	for _i in range(600):
 		if cond.call():
