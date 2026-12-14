@@ -72,10 +72,19 @@ static func check_file(path: String, kinds: Array[String], script_moves: int = 0
 
 
 ## Load the lesson at `path` and start it on its preset board (step 1).
-func _init(path: String) -> void:
+## `on_built(input: LessonPlayerInput)`, when given, runs on the built match
+## before the game resumes: a lesson whose preset board opens a prompt at
+## once (Lesson 13's Evolution search) connects the board's listener there
+## (with none, SignalPlayerInput answers the prompt itself, its default).
+func _init(path: String, on_built: Callable = Callable()) -> void:
 	var lesson := Lesson.load_file(path)
 	_Arr.new(lesson.errors).is_empty()
 	runner = LessonRunner.new(lesson)
+	if on_built.is_valid():
+		runner.match_builder = func(l: Lesson) -> TurnManager:
+			var tm := LessonRunner.build_local_match(l)
+			on_built.call(tm.player_input)
+			return tm
 	# Before start(): a one-step lesson completes inside it.
 	runner.completed.connect(_on_completed)
 	runner.script_diverged.connect(_on_script_diverged)
@@ -171,8 +180,9 @@ func allowed_main_actions() -> Array[Array]:
 
 ## Every engine-choice answer the board could send that the current step
 ## allows, in script-entry shape: a zone pick (select_zone 0-8), a strategy
-## zone pick (select_strategy 0-2), and a hand card pick, hand discard and
-## rank-up pick (each with skip) naming any of the human's cards.
+## zone pick (select_strategy 0-2), and a hand card pick, hand discard,
+## rank-up pick and deck search pick (each with skip) naming any of the
+## human's cards.
 func allowed_answers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for entry in _every_answer():
@@ -212,10 +222,12 @@ func _every_answer() -> Array[Dictionary]:
 		out.append({"choice": "select_strategy", "value": s})
 	out.append({"choice": "select_hand_card", "skip": true})
 	out.append({"choice": "choose_rankup", "skip": true})
+	out.append({"choice": "search_cards", "skip": true})
 	for id in _human_card_ids():
 		out.append({"choice": "select_hand_card", "card": id})
 		out.append({"choice": "choose_hand_discards", "cards": [id]})
 		out.append({"choice": "choose_rankup", "card": id})
+		out.append({"choice": "search_cards", "card": id})
 	return out
 
 

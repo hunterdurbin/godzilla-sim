@@ -680,11 +680,14 @@ func _ready() -> void:
 	else:
 		_apply_desktop_hand_button_stacks()
 
+	# No action is offered until the engine first awaits one
+	# (_on_awaiting_action): a match loaded at the beginning of the main
+	# phase resolves its start-of-main abilities first (Lesson 13's
+	# Evolution search), and the scene's buttons start enabled.
+	_disable_all_buttons()
 	# Initial board sync and start (host/solo only)
 	if turn_manager:
 		call_deferred("_start_game")
-	else:
-		_disable_all_buttons()
 
 
 # Per-player auto settings — owned by TurnTrackerModule (forwarding property
