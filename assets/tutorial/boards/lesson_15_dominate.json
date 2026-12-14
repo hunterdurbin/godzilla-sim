@@ -1,0 +1,237 @@
+{
+	"bot_difficulty": "",
+	"current_phase": 1,
+	"current_player_id": 0,
+	"current_sub_phase": 0,
+	"deck_names": [
+		"Starter Deck - Godzilla (2026)",
+		"Starter Deck - Destoroyah"
+	],
+	"editor_snapshot": true,
+	"first_player_id": 0,
+	"game_seed": 1,
+	"game_version": "0.1.12-unstable.16",
+	"label": "Lesson 15 - Dominate",
+	"mode": "lesson",
+	"player_names": [
+		"Player 1",
+		"Player 2"
+	],
+	"players": [
+		{
+			"abilities_activated": {
+
+			},
+			"burst_monster": "",
+			"cards_destroyed_this_turn": [],
+			"current_monster": "ESD03-002_ed_1",
+			"discard_pile": [],
+			"discard_pile_count": 0,
+			"hand": [
+				"ESD03-008_ed_4",
+				"ESD03-007_ed_5",
+				"ESD03-006_ed_6",
+				"ESD03-006_ed_7",
+				"ESD03-008_ed_8",
+				"ESD03-007_ed_9"
+			],
+			"hand_count": 6,
+			"has_invaded_this_turn": false,
+			"has_played_monster_this_turn": false,
+			"invasion_zones_crossed": 0,
+			"last_invasion_card": "",
+			"main_deck": [
+				"EBP01-002_ed_10",
+				"EBP01-002_ed_11",
+				"EBP01-002_ed_12",
+				"EBP01-002_ed_13",
+				"EBP01-003_ed_14",
+				"EBP01-003_ed_15",
+				"EBP01-003_ed_16",
+				"EBP01-009_ed_17",
+				"EBP01-009_ed_18",
+				"EBP01-009_ed_19",
+				"EBP01-029_ed_20",
+				"EBP01-029_ed_21",
+				"EBP01-030_ed_22",
+				"EBP01-030_ed_23",
+				"EBP01-030_ed_24",
+				"EBP01-075_ed_25",
+				"EBP01-075_ed_26",
+				"ESD01-005_ed_27",
+				"ESD01-005_ed_28",
+				"ESD01-005_ed_29",
+				"ESD01-012_ed_30",
+				"ESD01-012_ed_31",
+				"ESD01-012_ed_32",
+				"ESD01-012_ed_33",
+				"ESD01-016_ed_34",
+				"ESD01-016_ed_35",
+				"ESD01-016_ed_36",
+				"ESD01-016_ed_37",
+				"ESD03-002_ed_38",
+				"ESD03-002_ed_39",
+				"ESD03-002_ed_40",
+				"ESD03-003_ed_41",
+				"ESD03-003_ed_42",
+				"ESD03-003_ed_43",
+				"ESD03-004_ed_44",
+				"ESD03-004_ed_45",
+				"ESD03-004_ed_46",
+				"ESD03-005_ed_47",
+				"ESD03-005_ed_48",
+				"ESD03-005_ed_49",
+				"ESD03-006_ed_50",
+				"ESD03-007_ed_51",
+				"ESD03-008_ed_52"
+			],
+			"main_deck_count": 43,
+			"monster_deck": [
+				"ESD03-003_ed_2",
+				"ESD03-004_ed_3"
+			],
+			"monster_stack": [
+				"ESD03-001_ed_0"
+			],
+			"monster_zone": 4,
+			"player_id": 0,
+			"pre_burst_monster": "",
+			"rage": 0,
+			"stacks_under_strategy": {
+
+			},
+			"strategy_zone_stacks": [
+				[],
+				[]
+			],
+			"strategy_zone_turn_placed": [
+				0,
+				0
+			],
+			"strategy_zones": [
+				"",
+				""
+			],
+			"zones": [
+				[
+					"ESD03-006_ed_107"
+				],
+				[],
+				[],
+				[],
+				[],
+				[],
+				[],
+				[]
+			]
+		},
+		{
+			"abilities_activated": {
+
+			},
+			"burst_monster": "",
+			"cards_destroyed_this_turn": [],
+			"current_monster": "ESD04-001_ed_53",
+			"discard_pile": [],
+			"discard_pile_count": 0,
+			"hand": [
+				"ESD04-002_ed_57",
+				"ESD04-003_ed_58",
+				"ESD04-004_ed_59",
+				"ESD04-005_ed_60",
+				"ESD04-002_ed_61"
+			],
+			"hand_count": 5,
+			"has_invaded_this_turn": false,
+			"has_played_monster_this_turn": false,
+			"invasion_zones_crossed": 0,
+			"last_invasion_card": "",
+			"main_deck": [
+				"EBP01-049_ed_62",
+				"EBP01-049_ed_63",
+				"EBP01-049_ed_64",
+				"EBP01-049_ed_65",
+				"EBP01-054_ed_66",
+				"EBP01-054_ed_67",
+				"EBP01-054_ed_68",
+				"EBP01-054_ed_69",
+				"EBP01-059_ed_70",
+				"EBP01-059_ed_71",
+				"EBP01-060_ed_72",
+				"EBP01-060_ed_73",
+				"EBP01-062_ed_74",
+				"EBP01-062_ed_75",
+				"EBP01-062_ed_76",
+				"EBP01-062_ed_77",
+				"EBP01-064_ed_78",
+				"EBP01-064_ed_79",
+				"EBP01-064_ed_80",
+				"EBP01-065_ed_81",
+				"EBP01-065_ed_82",
+				"EBP01-077_ed_83",
+				"EBP02-030_ed_84",
+				"EBP02-030_ed_85",
+				"EBP02-030_ed_86",
+				"EBP02-030_ed_87",
+				"EBP02-033_ed_88",
+				"EBP02-033_ed_89",
+				"EBP02-033_ed_90",
+				"EBP02-033_ed_91",
+				"EBP02-034_ed_92",
+				"EBP02-034_ed_93",
+				"EBP02-034_ed_94",
+				"EBP02-034_ed_95",
+				"EBP02-037_ed_96",
+				"EBP02-037_ed_97",
+				"EBP02-037_ed_98",
+				"EBP02-037_ed_99",
+				"ESD04-002_ed_100",
+				"ESD04-003_ed_101",
+				"ESD04-003_ed_102",
+				"ESD04-004_ed_103",
+				"ESD04-005_ed_104",
+				"ESD04-006_ed_105",
+				"ESD04-006_ed_106"
+			],
+			"main_deck_count": 45,
+			"monster_deck": [
+				"ESD04-002_ed_54",
+				"ESD04-003_ed_55",
+				"ESD04-004_ed_56"
+			],
+			"monster_stack": [],
+			"monster_zone": 5,
+			"player_id": 1,
+			"pre_burst_monster": "",
+			"rage": 0,
+			"stacks_under_strategy": {
+
+			},
+			"strategy_zone_stacks": [
+				[],
+				[]
+			],
+			"strategy_zone_turn_placed": [
+				0,
+				0
+			],
+			"strategy_zones": [
+				"",
+				""
+			],
+			"zones": [
+				[],
+				[],
+				[],
+				[],
+				[],
+				[],
+				[],
+				[]
+			]
+		}
+	],
+	"timestamp": "2026-12-14 11:52:40",
+	"turn_number": 9,
+	"version": 1
+}
