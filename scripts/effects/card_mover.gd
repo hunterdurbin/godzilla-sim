@@ -122,8 +122,8 @@ func _consume_hidden(card: Dictionary) -> bool:
 
 func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	## "Draw N cards" by the effect now resolving: PlayerState.draw_cards
-	## (reshuffling the discard pile into an empty deck), logs the draw and
-	## emits GameEvents.cards_drawn, then the opponent's draw watchers enter
+	## (reshuffling the discard pile into an empty deck), logs the draw, flies
+	## it (CardFlight, deck → hand) and emits GameEvents.cards_drawn, then the opponent's draw watchers enter
 	## standby (TriggerDispatcher.trigger_cards_drawn, naming
 	## the effect controller's card as the drawing effect's card). During the end
 	## phase an EBP04-030 draw block stops it (Q518: the block covers the
@@ -138,6 +138,7 @@ func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	var drawn := game_state.players[player_id].draw_cards(count)
 	if not drawn.is_empty():
 		h.log_message.emit(GameLog.cards_drawn(player_id, drawn.size()))
+		CardFlight.emit_draw(events, player_id, drawn)
 		events.cards_drawn.emit(player_id, drawn.size())
 		dispatcher.trigger_cards_drawn(player_id, drawn.size(), check_timing.effect_controller_card)
 	return drawn

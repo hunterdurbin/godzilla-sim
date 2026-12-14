@@ -93,6 +93,8 @@ func start_match(config: SessionConfig) -> void:
 	# and the engine's (plays, effects, rule actions, counters).
 	tm.log_message.connect(_on_log_message)
 	tm.effect_handler.log_message.connect(_on_log_message)
+	# Card flights ride the broadcast, blanked per seat (ADR 0012).
+	tm.events.card_flight.connect(_sync.queue_flight)
 
 	for player in tm.game_state.players:
 		player.hand_changed.connect(_on_state_changed)

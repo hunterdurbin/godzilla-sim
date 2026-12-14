@@ -13,6 +13,7 @@ extends RefCounted
 var _replay: ReplayData
 var _game_state: GameState
 var _pending_logs: Array = []
+var _pending_flights: Array = []
 var _snapshot_pending: bool = false  # Debounce flag — at most one snapshot per frame
 var _scene_tree: SceneTree  # Needed for deferred frame callback
 
@@ -45,6 +46,13 @@ func on_log_message(token: Dictionary) -> void:
 	_pending_logs.append(token)
 
 
+## A card flight (GameEvents.card_flight, full ids: the replay keeps every
+## card, like its log). Stored on the snapshot that shows where it landed,
+## under "flights" (hunterdurbin/godzilla-sim-issue-tracker#239 row 14).
+func on_card_flight(flight: Dictionary) -> void:
+	_pending_flights.append(flight)
+
+
 func on_phase_boundary(_sub_index: int) -> void:
 	## Capture an immediate boundary snapshot when a sub-phase starts,
 	## before any effects run. These are the only snapshots that allow
@@ -69,8 +77,10 @@ func _do_capture(is_boundary: bool) -> void:
 			GameSerializer.serialize_player_state(_game_state.players[1]),
 		],
 		"log_lines": Array(_pending_logs),
+		"flights": Array(_pending_flights),
 	}
 	_pending_logs = [] as Array
+	_pending_flights = [] as Array
 	_replay.snapshots.append(snap)
 
 

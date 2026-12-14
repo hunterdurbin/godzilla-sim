@@ -70,7 +70,19 @@ var _discard_count_badge: Label = null
 var _monster_deck_card_backs: Array[Control] = []
 var _monster_deck_count_badge: Label = null
 
+# Card flights (FlightQueue; hunterdurbin/godzilla-sim-issue-tracker#239 row 11):
+# the main deck's size in the last synced state, plus the cards the queue
+# still holds on it (flights that have not left yet).
+var _deck_size: int = 0
+var _held_counts: Dictionary[String, int] = {}
+## Hand cards created this frame (`_fresh_frame`) that no flight has claimed
+## yet: the cards a flight arriving in this frame lands as.
+var _fresh_hand_cards: Array[Control] = []
+var _fresh_frame: int = -1
+
 # Active-turn glow (pulsing border around the playmat, color from settings)
+## Meta on a hand card in flight: the mouse filter it had before it hid.
+const _META_IN_FLIGHT := &"in_flight_mouse_filter"
 ## Badge colour of a card that does not engage (its CP is not in the total).
 const NO_ENGAGE_COLOR := Color(0.6, 0.6, 0.62, 1)
 ## Badge colour of a battle card's "add … to your total" (the monster CP blue).
@@ -816,6 +828,7 @@ func _sync_hand(state: PlayerState) -> void:
 		if is_mirrored:
 			card.invert_hover = true
 		hand_manager.add_card(card, false)
+		_note_fresh_hand_card(card)
 
 	# Pre-position new cards at their target slots so they appear at the end
 	# instead of flying in from (0,0)
@@ -886,13 +899,8 @@ func _hand_set_matches(visual_cards: Array[Control], state_hand: Array) -> bool:
 
 
 func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int = 0) -> void:
-	# Deck: show/hide card backs proportional to remaining cards
-	var deck_size: int = state.main_deck.size()
-	if _deck_count_badge:
-		_deck_count_badge.text = "%d" % deck_size
-	var visible_count: int = mini(deck_size, _deck_card_backs.size())
-	for i in range(_deck_card_backs.size()):
-		_deck_card_backs[i].visible = i < visible_count
+	_deck_size = state.main_deck.size()
+	_render_deck()
 
 	# Discard: show top card face-up, update count badge
 	var discard_size: int = state.discard_pile.size()
@@ -932,6 +940,102 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 	if threat_label:
 		var total_threat: int = state.get_threat_level() + threat_modifier
 		_set_label_autofit(threat_label, _format_number(total_threat))
+
+
+## Deck: show/hide card backs proportional to the cards in it, counting the
+## ones a flight has not taken off yet (`hold_count`).
+func _render_deck() -> void:
+	var deck_size: int = _deck_size + _held_counts.get(LogPlace.AREA_DECK, 0)
+	if _deck_count_badge:
+		_deck_count_badge.text = "%d" % deck_size
+	var visible_count: int = mini(deck_size, _deck_card_backs.size())
+	for i in range(_deck_card_backs.size()):
+		_deck_card_backs[i].visible = i < visible_count
+
+
+# --- Card flights (FlightQueue) ---
+
+## Hold `delta` more (or, negative, fewer) cards on `area`'s count while
+## flights play: the pile keeps showing them until they leave or land
+## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11). Only the main deck
+## (LogPlace.AREA_DECK) has a held count so far.
+func hold_count(area: String, delta: int) -> void:
+	_held_counts[area] = maxi(0, _held_counts.get(area, 0) + delta)
+	if area == LogPlace.AREA_DECK:
+		_render_deck()
+
+
+## Drop every hold and show every hand card still in flight (a rematch, a
+## queue cleared mid-flight).
+func release_flight_holds() -> void:
+	_held_counts.clear()
+	_render_deck()
+	if hand_manager:
+		for card: Control in hand_manager.get_cards():
+			land_hand_card(card)
+
+
+func _note_fresh_hand_card(card: Control) -> void:
+	var frame := int(Engine.get_process_frames())
+	if frame != _fresh_frame:
+		_fresh_hand_cards.clear()
+		_fresh_frame = frame
+	_fresh_hand_cards.append(card)
+
+
+## The hand cards a flight of `card_ids` lands as, hidden until it lands
+## (`land_hand_card`), in the same order; null for one not in the hand yet.
+## Only cards created this frame are claimed: by id, a blank id ("", a card
+## this viewer may not see) by the oldest unclaimed one.
+func claim_hand_arrivals(card_ids: Array) -> Array[Control]:
+	var out: Array[Control] = []
+	if int(Engine.get_process_frames()) != _fresh_frame:
+		_fresh_hand_cards.clear()
+	for raw_id: Variant in card_ids:
+		var id := str(raw_id)
+		var found: Control = null
+		for card: Control in _fresh_hand_cards:
+			if not is_instance_valid(card):
+				continue
+			var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+			if id.is_empty() or card_id == id:
+				found = card
+				break
+		if found:
+			_fresh_hand_cards.erase(found)
+			found.set_meta(_META_IN_FLIGHT, found.mouse_filter)
+			found.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			found.modulate.a = 0.0
+		out.append(found)
+	return out
+
+
+## Whether `card` is a hand card still in flight (hidden until it lands):
+## the controller cursor skips it, so it is never zoomed before it arrives.
+static func is_in_flight(card: Control) -> bool:
+	return is_instance_valid(card) and card.has_meta(_META_IN_FLIGHT)
+
+
+## A hand card's flight landed: show it again.
+func land_hand_card(card: Control) -> void:
+	if not is_instance_valid(card) or not card.has_meta(_META_IN_FLIGHT):
+		return
+	card.mouse_filter = card.get_meta(_META_IN_FLIGHT)
+	card.remove_meta(_META_IN_FLIGHT)
+	card.modulate.a = 1.0
+
+
+## Global rect a flight leaves from or lands on for `area` (LogPlace) on
+## this board: the pile, or the hand's cards' bounds. Empty when it is not
+## shown.
+func flight_rect(area: String, index: int = -1) -> Rect2:
+	var rects := log_location_rects(area, index, false)
+	if rects.is_empty():
+		return Rect2()
+	var out := rects[0]
+	for r: Rect2 in rects:
+		out = out.merge(r)
+	return out
 
 
 func set_hand_face_down(face_down: bool) -> void:

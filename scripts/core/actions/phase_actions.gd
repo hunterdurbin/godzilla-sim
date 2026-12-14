@@ -6,12 +6,16 @@ extends ActionResolver
 
 
 func execute_start_phase_draw(state: GameState) -> void:
+	## Draw as many cards as the opponent's monster rank (7.2.2): logged
+	## (GameLog.cards_drawn), flown (CardFlight.emit_draw) and announced
+	## (GameEvents.cards_drawn).
 	var player := state.get_current_player()
 	var opponent := state.get_opponent_of_current()
 	var draw_count: int = opponent.get_monster_rank()
 	var drawn := player.draw_cards(draw_count)
 	if not drawn.is_empty():
 		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
+		CardFlight.emit_draw(events, player.player_id, drawn)
 	events.cards_drawn.emit(player.player_id, draw_count)
 
 
@@ -113,7 +117,8 @@ func execute_end_phase_advance(state: GameState) -> void:
 
 
 func execute_end_phase_draw(state: GameState) -> void:
-	## Draw up to 5 cards (7.5.4), logged (GameLog.cards_drawn).
+	## Draw up to 5 cards (7.5.4): logged (GameLog.cards_drawn), flown
+	## (CardFlight.emit_draw) and announced (GameEvents.cards_drawn).
 	var player := state.get_current_player()
 	# Skip silently if hand is already at the cap — no draw would happen anyway,
 	# so the "draw blocked" log line would just be noise.
@@ -126,4 +131,5 @@ func execute_end_phase_draw(state: GameState) -> void:
 	var drawn := player.draw_up_to(5)
 	if drawn.size() > 0:
 		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
+		CardFlight.emit_draw(events, player.player_id, drawn)
 		events.cards_drawn.emit(player.player_id, drawn.size())

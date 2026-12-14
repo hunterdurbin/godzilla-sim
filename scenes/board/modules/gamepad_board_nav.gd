@@ -47,6 +47,7 @@ extends Node
 ## consumed by NavDebugOverlay and the UI tests.
 signal nav_state_changed
 
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 const CURSOR_COLOR := Color(0.35, 1.0, 0.55, 0.95)
 const CURSOR_PAD := 4.0
 const DEFAULT_ELEMENT := "bot_z2"
@@ -637,9 +638,12 @@ func _element_usable(id: String) -> bool:
 		# No selection-mode gating — a hand in selection mode is by
 		# construction the hand_<i> row.
 		var opp := _opp_hand_mgr()
-		return opp != null and _id_index(id) < opp.managed_cards.size()
+		return opp != null and _id_index(id) < opp.managed_cards.size() \
+				and not PlayerBoardScript.is_in_flight(_opp_hand_card(_id_index(id)))
 	if id.begins_with("hand_"):
-		return _id_index(id) in _hand_valid_indices()
+		# A card still flying in (FlightQueue) is not there yet: never zoomed early.
+		return _id_index(id) in _hand_valid_indices() \
+				and not PlayerBoardScript.is_in_flight(_hand_card(_id_index(id)))
 	if id.begins_with("trk_"):
 		var labels := _tracker_labels()
 		var i := _id_index(id)

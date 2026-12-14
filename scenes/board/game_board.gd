@@ -126,6 +126,9 @@ var _client_gradients_applied: bool:
 ## IntentPolicy here (`input_router.policy`) and listens to
 ## `input_router.intent_refused`.
 @onready var input_router: BoardInputRouter = $BoardInputRouter
+## The card-flight queue (ADR 0012): BoardInputRouter holds game-action
+## input while it plays.
+@onready var flight_queue: FlightQueue = $FlightQueue
 @onready var _mobile: MobileLayout = $MobileLayout
 @onready var _effect_stack: EffectStackPanel = $EffectStackPanel
 @onready var _sys_menu: SystemMenuController = $SystemMenuController
@@ -526,6 +529,7 @@ func _ready() -> void:
 	# Connect buttons
 	_selection.setup()
 	input_router.setup()
+	flight_queue.busy_changed.connect(refresh_actions.unbind(1))
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
 	btn_concede.pressed.connect(_on_concede_pressed)
 	btn_main_menu.pressed.connect(_on_main_menu_pressed)
