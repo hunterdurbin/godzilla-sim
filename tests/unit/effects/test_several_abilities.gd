@@ -236,14 +236,9 @@ func test_ebp02_035_entries_keep_the_ability_marker() -> void:
 
 # --- #176: copies of one <When Invading> ability from one invasion ---
 # An invade 2 triggers the ability once per zone (12.3.2), each copy
-# resolved on its own, Q382: "Q: For abilities like 【When Invading】 or “When
-# this advances,” if a monster advances multiple zones at once, can you
-# resolve the multiple triggered effects together? A: No, you may not. In
-# general, effects are resolved one at a time. If the effect can be
-# shortcut, it may be, but if each resolution changes the outcome, you must
-# resolve them individually." Copies that would play the same are listed
-# once (as Q381's Rage copies), so no order prompt; copies that differ
-# still prompt.
+# resolved on its own (Q382, quoted at TriggerDispatcher.trigger_when_invading).
+# Copies that would play the same share a copy_key, so no order prompt;
+# copies that differ (when_invading_copy_variant) still prompt.
 
 
 ## Advance P0's `monster_id` from `from_zone` by `steps` zones through an

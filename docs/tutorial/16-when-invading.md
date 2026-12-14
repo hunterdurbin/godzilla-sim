@@ -128,3 +128,12 @@ override them.
    (`CardEffect.when_invading_copy_variant`: EBP05-002's step into zone 6,
    EBP01-007's crush) still prompt. Guarded by
    `scripts/tools/check_when_invading_copy_variant.py`.
+6. **Wording changed from the draft** (for the maintainer's pass; the text
+   is `translations/strings.csv`): step 1 says "Their monster's threat
+   level is 8000, plus 2 rage (10000): 18000" instead of "Their monster:
+   threat 8000 + 2 rage (10000) = 18000"; step 4 says "Their threat level is
+   back to 8000" instead of "Their threat is back"; step 5 adds "The counter
+   phase comes next."; step 6 says "Their monster goes back from zone 6 to
+   zone 5, and it ranks up." instead of "Zone 6 → zone 5, and they rank
+   up."; step 7 says "happens" instead of "fires". Steps 4 and 7 bracket
+   【When Invading】.
