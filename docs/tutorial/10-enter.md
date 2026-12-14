@@ -46,29 +46,23 @@ Turn **15** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
 ## Steps
 
 1. **explain** · card **ESD01-006 Godzilla(2023)** @ `Player1Hand`, enlarged ·
-   callouts: *rank* (III), *【Enter】 text*, *【Burst 2】 text* · top
-   "Some cards say **【Enter】**. That ability happens when the card is
-   played. This Godzilla(2023)'s Enter: destroy 1 of your opponent's battle
-   cards of rank 4 or lower." (12.2.1, 12.2.2; Q150)
+   callouts: *rank* (III), *text* (【Burst 2】 and 【Enter】) · top
+   STR_TUTORIAL_L10_STEP_01 (12.2.1, 12.2.2; Q150)
 2. **explain** · `P2.Zone8` + `P2.Zone7` · bottom
-   "Their Super-X in zone 8 is rank 4: a valid target. Their
-   Mechagodzilla(1993) in zone 7 is rank 7: too high." (2.3.2.2)
+   STR_TUTORIAL_L10_STEP_02 (2.3.2.2)
 3. **explain** · `P1.Zone4` · top
-   "Your monster is rank III and this card is rank III with 《Godzilla》, so
-   you can play it normally." (8.5.1; Q145)
-4. **action** · `ActionPanel/Row2/PlayMonster` · top
-   "Press **Play Monster** and play Godzilla(2023)."
+   STR_TUTORIAL_L10_STEP_03 (8.5.1; Q145)
+4. **action** · `ActionPanel/Row2/PlayMonster` + `P2.Zone8` · top
+   STR_TUTORIAL_L10_STEP_04
    - Allowed action: `PLAY_MONSTER` **ESD01-006** from hand.
-   - Fixed prompt answers: hand card = ESD01-006; Enter target = **P2 Zone 8**
-     (ESD02-009 Super-X).
-5. **explain** · `P2.Zone8` → `P2.DiscardInfo` · bottom
-   "Enter! The Super-X is destroyed. Their zone 8 is unguarded." (5.12.1;
-   Q61)
+   - Fixed prompt answers: hand card = ESD01-006 (the action's own card);
+     Enter target = **P2 Zone 8** (ESD02-009 Super-X; `select_zone` 7).
+5. **explain** · `P2.Zone8` + `P2.DiscardInfo` · bottom
+   STR_TUTORIAL_L10_STEP_05 (5.12.1; Q61)
 6. **explain** · `P1.RageDisplay` · top
-   "Playing the monster also gave you +1 rage, as always." (8.5.1.1; Q87)
+   STR_TUTORIAL_L10_STEP_06 (8.5.1.1; Q87)
 7. **explain** · spotlight none · centre
-   "Enter also works when a monster arrives from your monster deck after a
-   counter, or is played by another card. Lesson complete." (Q94, Q117)
+   STR_TUTORIAL_L10_STEP_07 (Q94, Q117)
 
 ## Scripted opponent moves
 
@@ -83,16 +77,41 @@ None.
 - Q94: "Q: Does a monster card's "Enter" ability trigger when it ranks up after being countered? A: Yes, they do."
 - Q117: "Q: Do "Enter" abilities trigger when a card appears due to another card's ability, or from the monster deck? A: Yes, they do."
 - Q145: "Q: Can a card with 【Burst】 be played normally instead of using Burst? A: Yes. If you do, it is not returned during the End Phase."
+- Q146: "Q: During the Main Phase, can you play a 【Burst】 monster with the same rank as your current monster using Burst instead of playing it normally? A: No, you may not."
 - Q150: "Q: What is the 【Enter】 icon? A: This icon indicates an ability that triggers when this card is placed in a zone."
 
 ## Open questions
 
-1. **Burst on the same card.** ESD01-006 also has 【Burst 2】. At rank III
-   it can only be played normally (Q146: "During the Main Phase, can you play
-   a 【Burst】 monster with the same rank as your current monster using Burst
-   instead of playing it normally? A: No, you may not."), so the engine
-   should not ask. The callout mentions Burst only so it isn't a mystery;
-   Lesson 12 teaches it. Alternative card with Enter and no Burst: ESD02-002
-   (only reachable by rank-up) or ESD03-003 (Enter + Dominate).
-2. **Target prompt during an action step.** The Enter target is a prompt the
-   action opens (hunterdurbin/godzilla-sim-issue-tracker#152 row 27); fixed to P2 Zone 8.
+Resolved while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#170,
+`assets/tutorial/lessons/10_enter.json`):
+
+1. **Burst on the same card.** Checked in the engine: a Burst play is only
+   detected by a rank mismatch (`RulesEngine.get_playable_monsters`,
+   `PlayActions`), so at rank III ESD01-006 is played normally with no
+   prompt (Q146: "During the Main Phase, can you play a 【Burst】 monster
+   with the same rank as your current monster using Burst instead of
+   playing it normally? A: No, you may not."); the headless test checks no
+   Burst card is recorded. ESD01-006 stays. The board does offer ESD01-007
+   (【Burst 3】, playable by Burst from rank III) under Play Monster; the
+   step refuses it like any other game action (the test's wrong-action
+   probe). Step 1's text names 【Burst 2】 in one aside, so the callout's
+   second keyword isn't a mystery; Lesson 12 teaches it.
+2. **Target prompt during an action step.** Works as written: the Enter's
+   `select_zone` prompt opens on their board with zone 8 as its only valid
+   zone (Mechagodzilla(1993) is rank 7), and the step's fixed answer
+   allows only that zone (row 27). Step 4 also lights `P2.Zone8` and its
+   text names the pick, as Lesson 09 step 5 does, so the target is shown
+   before the prompt opens.
+3. **Callouts.** The monster frame has one *text* anchor
+   (`CardAnatomy`, callouts are per frame), so the script's separate
+   *【Enter】 text* and *【Burst 2】 text* callouts are one *text* callout.
+4. **`P2.Zone8 → P2.DiscardInfo` in step 5.** The destruction happens
+   inside the action step, before step 5 shows, so there is no moment to
+   move the light on: step 5 lights both at once.
+5. **No waits.** The whole lesson is P1's main phase: no engine moment
+   or scripted move to wait on, and nothing runs after the action.
+6. **Wording changed from the draft** (for the maintainer's pass): step 1
+   adds the 【Burst 2】 aside (item 1), step 4 adds "For its Enter, choose
+   their zone 8" (item 2), and step 5 adds "and goes to their discard
+   pile" (the spotlight's second element, item 4).

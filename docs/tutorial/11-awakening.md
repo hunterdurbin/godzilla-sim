@@ -46,27 +46,26 @@ Turn **5** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
 
 1. **explain** · card **ESD01-009 Reinforcements** @ `P1.Zone1`, enlarged ·
    callouts: *counter power* (2000), *【Awakening 4】 text* · top
-   "Reinforcements has **【Awakening 4】**: +3000 counter power, but only
-   while your monster is in zone 4 or beyond." (12.4.1, 12.4.2; Q152)
+   STR_TUTORIAL_L11_STEP_01 (12.4.1, 12.4.2; Q152)
 2. **explain** · `P1.Zone3` + `P1.CPDisplay` · top
-   "Your monster is in zone 3, so it's asleep: 2000 counter power. Their
-   monster's threat level is 5000." (7.4.2)
+   STR_TUTORIAL_L11_STEP_02 (7.4.2)
 3. **explain** · card **ESD01-015 Operation Wadatsumi** @ `Player1Hand`,
    enlarged · callouts: *invasion icon* (1) · top
-   "Invade one zone: discard a card with a 1." (8.6.1)
+   STR_TUTORIAL_L11_STEP_03 (8.6.1)
 4. **action** · `ActionPanel/Row2/Invade` · top
-   "Press **Invade** and discard Operation Wadatsumi."
+   STR_TUTORIAL_L11_STEP_04
    - Allowed action: `INVADE` discarding **ESD01-015** from hand.
 5. **explain** · `P1.Zone4` + `P1.CPDisplay` · top
-   "Zone 4: Reinforcements awakens. 2000 + 3000 = **5000**." (12.4.2, 10.3.3)
+   STR_TUTORIAL_L11_STEP_05 (12.4.2, 10.3.3)
 6. **action** · `ActionPanel/Row2/EndMain` · top
-   "Press **End Main**."
+   STR_TUTORIAL_L11_STEP_06
    - Allowed action: `PASS`.
 7. **explain** · `P2.Zone5` · bottom · *waits for:* your counter check
-   "5000 against 5000: **countered**. Their monster is in zone 5, so it
-   doesn't move back, but it ranks up." (7.4.3, 5.15.1.1, 5.15.1.2; Q88, Q91)
-8. **explain** · spotlight none · centre
-   "Awakening rewards moving forward. Lesson complete."
+   (reaching it lets the counter run)
+   STR_TUTORIAL_L11_STEP_07 (7.4.3, 5.15.1.1, 5.15.1.2; Q88, Q91)
+8. **explain** · spotlight none · centre · *waits for:* your end-phase
+   advance (holds the board still through step 7, Open question 3)
+   STR_TUTORIAL_L11_STEP_08
 
 ## Scripted opponent moves
 
@@ -84,9 +83,26 @@ None. (The opponent's rank-up has one candidate, ESD04-002.)
 
 ## Open questions
 
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#171); the maintainer may still
+override them.
+
 1. **ESD04 as a second opponent deck.** ESD04 is used because its rank II
    (ESD04-002) has no 【Enter】, so the opponent's rank-up doesn't hit your
    board. Keep, or use ESD02 (whose rank II 【Enter】 would destroy
    Reinforcements)? Maintainer's call.
+   **Kept ESD04** (README § Maintainer decisions 11).
 2. **CPDisplay live update.** Step 5 needs `P1.CPDisplay` to refresh right
    after the invasion (continuous effect), not only in the counter phase.
+   **Already the case:** the board's CP number is RulesEngine's counter
+   sum, re-read on every board sync, so it shows 5,000 (and Reinforcements
+   its +3000 badge) as soon as the invasion resolves; no engine change.
+3. **Rank-up narration timing.** Step 7 narrates the counter's results
+   inside your counter phase (Lesson 05, Open question 3). **Settled with
+   two waits:** step 7 waits for your counter check, and reaching it lets
+   the counter run, so the step shows the countered board (rank II in zone
+   5); the goal waits for your end-phase advance, so the board stays as the
+   counter left it while step 7 is read.
+4. **Invasion icon callout on a strategy card.** Step 3's callout needed an
+   anchor on the strategy frame (`scenes/tutorial/card_anatomy.gd`): the
+   icon is printed bottom right on the landscape card.
