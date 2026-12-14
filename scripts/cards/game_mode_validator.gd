@@ -6,13 +6,12 @@ class_name GameModeValidator
 ##   include_sets       : Array[String] — whole sets added to the pool
 ##   include_cards      : Array[String] — specific card IDs added beyond `include_sets`
 ##   exclude_cards      : Array[String] — ban list; wins over every include above
-##   replaced_by        : Dictionary — banned card number -> the number to play
-##                        instead; only worded into the "not allowed" error
 ##   restricted_0       : Array[String] — 0 copies allowed across monster + main
 ##   restricted_1       : Array[String] — max 1 copy across monster + main
 ##   choice_restricted  : Array[Array[String]] — pair lists; only one per pair allowed
-## Modes without a `card_pool` (e.g. unrestricted) accept every card and run
-## no per-pool checks — standard deck-building rules (DeckValidator) still apply.
+## Modes without a `card_pool` (e.g. unrestricted) accept every card except
+## the ERRATA_REPLACED_BY ones and run no other per-pool checks — standard
+## deck-building rules (DeckValidator) still apply.
 
 const _BULKZILLA_POOL = preload("res://scripts/cards/pools/bulkzilla_card_pool.gd")
 
@@ -26,11 +25,7 @@ const MODES: Array[Dictionary] = [
 		"card_pool": {
 			"include_sets": ["EBP01", "EBP02", "EBP03", "EBP04", "EFC01", "ESD01", "ESD02", "EPR", "ESC01"],
 			"include_cards": [],
-			# Official errata 2026.11.20 (https://en.godzilla-cardgame.com/errata/982/):
-			# ESD01-016/ESD01-016+ are recognized as EPR-004/EPR-004+ for deck
-			# construction, so the ESD01 printing is banned and EPR-004 is legal.
-			"exclude_cards": ["ESD01-016", "EPR-014"],
-			"replaced_by": {"ESD01-016": "EPR-004"},
+			"exclude_cards": ["EPR-014"],
 			"restricted_0": ["EBP01-079", "EBP03-016"],
 			"restricted_1": ["EBP01-077"],
 			"choice_restricted": [["EBP02-003", "EBP03-035"]],
@@ -45,11 +40,7 @@ const MODES: Array[Dictionary] = [
 		"card_pool": {
 			"include_sets": ["EBP01", "EBP02", "EBP03", "EBP04", "EFC01", "ESD01", "ESD02", "EPR", "ESC01"],
 			"include_cards": [],
-			# Official errata 2026.11.20 (https://en.godzilla-cardgame.com/errata/982/):
-			# ESD01-016/ESD01-016+ are recognized as EPR-004/EPR-004+ for deck
-			# construction, so the ESD01 printing is banned and EPR-004 is legal.
-			"exclude_cards": ["ESD01-016"],
-			"replaced_by": {"ESD01-016": "EPR-004"},
+			"exclude_cards": [],
 			"restricted_0": ["EBP01-079", "EBP03-016"],
 			"restricted_1": ["EBP01-077"],
 			"choice_restricted": [["EBP02-003", "EBP03-035"]],
@@ -60,8 +51,8 @@ const MODES: Array[Dictionary] = [
 		"label": "STR_MODE_UNRESTRICTED",
 		"desc": "STR_MODE_UNRESTRICTED_DESC",
 		# No `card_pool` → every implemented card is legal (newly spoiled sets
-		# land here first, before joining a Rumble pool) and no ban/restricted
-		# lists apply. Standard deck-building rules (copy limits, deck size,
+		# land here first, before joining a Rumble pool) except the
+		# ERRATA_REPLACED_BY ones, and no other ban/restricted lists apply. Standard deck-building rules (copy limits, deck size,
 		# monster lineup, invade-2 cap) are still enforced.
 	},
 	{
@@ -82,6 +73,13 @@ const MODES: Array[Dictionary] = [
 		},
 	},
 ]
+
+## Card numbers an official errata replaced with another number: banned in
+## EVERY mode, Unrestricted included, ahead of any card pool; the "not
+## allowed" error names the number to play instead. Official errata 2026.11.20
+## (https://en.godzilla-cardgame.com/errata/982/): ESD01-016/ESD01-016+ are
+## recognized as EPR-004/EPR-004+ for deck construction.
+const ERRATA_REPLACED_BY: Dictionary = {"ESD01-016": "EPR-004"}
 
 const ERR_RESTRICTED := "STR_VALIDATE_RESTRICTED_FMT"
 ## Restricted-list pool keys → max copies allowed across monster + main.
@@ -154,6 +152,7 @@ static func get_mode_label(mode_id: String) -> String:
 
 static func is_card_valid_for_mode(card_number: String, game_mode: String) -> bool:
 	## Valid-card engine. Priority order (first match wins):
+	##   0. ERRATA_REPLACED_BY — banned in every mode, even without a pool.
 	##   1. `exclude_cards` ban list — wins over everything; lets you drop a
 	##      single card without removing the whole set.
 	##   2. `include_cards` allow list — adds specific cards even when their
@@ -161,11 +160,13 @@ static func is_card_valid_for_mode(card_number: String, game_mode: String) -> bo
 	##   3. `include_sets` allow list — the card's set prefix must appear.
 	## Modes without a `card_pool` entry (e.g. unrestricted) accept every card.
 	## `card_number` may include a "+" reprint suffix; we match on the base.
+	var base: String = card_number.trim_suffix("+")
+	if ERRATA_REPLACED_BY.has(base):
+		return false
 	var m := get_mode(game_mode)
 	if m.is_empty() or not m.has("card_pool"):
 		return true
 	var pool: Dictionary = m["card_pool"]
-	var base: String = card_number.trim_suffix("+")
 	if base in pool.get("exclude_cards", []):
 		return false
 	if base in pool.get("include_cards", []):
@@ -178,7 +179,7 @@ static func validate(game_mode: String, monster_entries: Array, main_entries: Ar
 	## Returns an array of error strings for the given mode. Empty = valid.
 	var errors := DeckValidator.validate(monster_entries, main_entries, CardData.printing_for_mode(game_mode))
 	var m := get_mode(game_mode)
-	if not m.is_empty() and m.has("card_pool"):
+	if not m.is_empty():
 		errors.append_array(_validate_pool_restrictions(m, monster_entries, main_entries))
 	return errors
 
@@ -230,7 +231,9 @@ static func _flag_pool_invalid(pool: Dictionary, game_mode: String, monster_entr
 
 static func _validate_pool_restrictions(mode: Dictionary, monster_entries: Array, main_entries: Array) -> Array[String]:
 	var errors: Array[String] = []
-	var pool: Dictionary = mode["card_pool"]
+	## The out-of-format check (incl. ERRATA_REPLACED_BY) runs for every mode;
+	## a mode without a `card_pool` has no restricted lists to check.
+	var pool: Dictionary = mode.get("card_pool", {})
 	var mode_id: String = mode.get("id", "")
 	var format_label: String = Loc.t(mode.get("label", ""))
 	var card_counts: Dictionary = _count_by_base(monster_entries + main_entries)
@@ -246,7 +249,7 @@ static func _validate_pool_restrictions(mode: Dictionary, monster_entries: Array
 			seen_out_of_format[base] = true
 			var tmpl: Dictionary = CardData.CARD_TEMPLATES.get(cn, {})
 			var card_name: String = tmpl.get("name", base)
-			var replacement: String = pool.get("replaced_by", {}).get(base, "")
+			var replacement: String = ERRATA_REPLACED_BY.get(base, "")
 			if replacement.is_empty():
 				errors.append(Loc.t(ERR_NOT_IN_FORMAT) % [card_name, base, format_label])
 			else:
