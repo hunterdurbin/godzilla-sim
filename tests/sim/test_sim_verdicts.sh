@@ -130,7 +130,7 @@ main() {
 	# ... summed over pairs: absent from one pair, present in another.
 	expect cover_other_pair 0 "$REPO" -- --pair "$PAIR" --pair "@$T/deckC.deck|@$T/deckB.deck" --cover ESD01-003
 	# ... and head logs without [SimDeck] lines fall back to the pair's --decks
-	#     specs, as the hint-only check does (#212 item 5).
+	#     specs, as the hint-only check does (hunterdurbin/godzilla-sim-issue-tracker#212 item 5).
 	expect cover_no_simdeck 0 "$REPO" FAKE_GODOT_NO_SIMDECK=1 -- --pair "$PAIR" --cover ESD02-002 --no-cache
 	grep -q '^  ESD02-002 .*  3$' "$OUT" || fail "cover_no_simdeck: ESD02-002 count not 3"$'\n'"$(cat "$OUT")"
 	expect cover_no_simdeck_absent 2 "$REPO" FAKE_GODOT_NO_SIMDECK=1 -- --pair "$PAIR" --cover ESD01-003 --no-cache
@@ -146,7 +146,7 @@ main() {
 		printf '\nconst _VERDICT_TEST := 0\n' >> "$WT/scripts/effects/esd01/esd01_002.gd"
 		expect unexercised 2 "$WT" -- --pair "$PAIR"
 		grep -q '^UNEXERCISED on this tree: ESD01-002' "$OUT" || fail "unexercised: ESD01-002 not flagged"$'\n'"$(cat "$OUT")"
-		# A card both changed and --cover'ed is listed once (#212 item 3).
+		# A card both changed and --cover'ed is listed once (hunterdurbin/godzilla-sim-issue-tracker#212 item 3).
 		expect unexercised_and_covered 2 "$WT" -- --pair "@$T/deckB.deck|@$T/deckB.deck" --cover ESD01-002
 		grep -q '^UNEXERCISED on this tree: ESD01-002 (identical' "$OUT" \
 			|| fail "unexercised_and_covered: not listed exactly once"$'\n'"$(cat "$OUT")"
@@ -178,7 +178,7 @@ main() {
 	[ -n "$WT" ] && expect_jobs jobs_unexercised 2 "$WT" -- "${PAIRS3[@]}"
 
 	# 6. A changed card script whose path has a space is judged whole, not
-	#    split into words (#212 item 6): an untracked copy of ESD01-002's
+	#    split into words (hunterdurbin/godzilla-sim-issue-tracker#212 item 6): an untracked copy of ESD01-002's
 	#    script that the set file now names, which no ability reached.
 	if [ -n "$WT" ]; then
 		git -C "$WT" checkout -q -- scripts/effects/esd01/esd01_002.gd
