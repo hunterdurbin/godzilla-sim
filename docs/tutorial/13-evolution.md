@@ -96,9 +96,11 @@ override them.
    (hunterdurbin/godzilla-sim-issue-tracker#152 amendments): shuffles in a
    lesson come from the snapshot's `game_seed` (1); Restart reloads it. No
    no-shuffle mode. The search shuffles the deck (12.6.2) and Mothra(imago)'s
-   【Enter】 then draws **ESD02-014 The Legend of Infant Island**, on every
-   run, headless and on the board (the headless test pins it and checks a
-   Restart draws it again). Step 4 does not name the card.
+   【Enter】 then draws **ESD02-014 The Legend of Infant Island**: the headless test
+   pins it and checks a Restart draws it again; the board runs drew it too,
+   but nothing asserts that there (the shuffle uses the global RNG, so any
+   new RNG use before the pick could change it). Step 4 does not name the
+   card, so the lesson does not depend on which card is drawn.
 2. **Spotlight for an engine prompt.** Settled 2026-12-10
    (hunterdurbin/godzilla-sim-issue-tracker#152 row 18 amendment): the
    Evolution prompt is an action step with a fixed answer. The engine has no
