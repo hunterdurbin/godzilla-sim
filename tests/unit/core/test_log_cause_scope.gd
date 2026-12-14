@@ -1204,6 +1204,76 @@ func test_a_strategy_lock_with_no_empty_strategy_zone_is_not_logged() -> void:
 	assert_array(_stops(full)).is_empty()
 
 
+## Gigan(1972)'s per-card lock line: EBP05-045 in player 1's zone 3 locks
+## player 0's rank-3 strategy plays (hunterdurbin/godzilla-sim-issue-tracker#134).
+func _gigan_stop(tokens: Array[Dictionary]) -> Dictionary:
+	return _stop(tokens, "EBP05-045_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
+			"❰%s❱ stopped rank-3 strategy plays" % GameLog.card_label("EBP05-045"))
+
+
+func test_a_rank_strategy_lock_is_logged_inside_the_pass() -> void:
+	var m: Dictionary = await _pass_main_phase({"monster_zone": 5, "hand": [Cards.strategy(3, "R3")]},
+			{"zone_cards": {2: Real.instance("EBP05-045")}})
+	var tokens: Array[Dictionary] = m["tokens"]
+	assert_int(_cause(_gigan_stop(tokens))).is_equal(_eid(_one(tokens, "player_pass", "")))
+
+
+func test_a_rank_strategy_lock_is_logged_whatever_the_hand_holds() -> void:
+	# An empty hand, or a rank-3 strategy the monster zone does not reach
+	# yet: a line only for a playable rank-3 card would reveal the hidden
+	# hand (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	for p0: Dictionary in [{"hand": []}, {"monster_zone": 1, "hand": [Cards.strategy(3, "R3")]}]:
+		var m: Dictionary = await _pass_main_phase(p0, {"zone_cards": {2: Real.instance("EBP05-045")}})
+		var tokens: Array[Dictionary] = m["tokens"]
+		assert_int(_cause(_gigan_stop(tokens))).is_equal(_eid(_one(tokens, "player_pass", "")))
+
+
+func test_a_rank_strategy_lock_is_not_logged_while_the_player_has_a_strategy_in_play() -> void:
+	# Gigan's own condition: "If your opponent has no strategy cards in play".
+	var m: Dictionary = await _pass_main_phase({"hand": [Cards.strategy(3, "R3")],
+		"strategy_zones": [Cards.strategy(1, "S1")]}, {"zone_cards": {2: Real.instance("EBP05-045")}})
+	assert_array(_stops(m)).is_empty()
+
+
+func test_a_rank_strategy_lock_is_not_logged_on_its_owners_turn() -> void:
+	# <Opponent's Turn>: Gigan in the passing player's own zone 3 locks nothing.
+	var m: Dictionary = await _pass_main_phase({"zone_cards": {2: Real.instance("EBP05-045")}},
+			{"hand": [Cards.strategy(3, "R3")]})
+	assert_array(_stops(m)).is_empty()
+
+
+func test_a_rank_strategy_lock_reads_the_same_for_both_players() -> void:
+	# A public line: no hidden-card marks, and each seat renders the same text.
+	var m: Dictionary = await _pass_main_phase({"hand": [Cards.strategy(3, "R3")]},
+			{"zone_cards": {2: Real.instance("EBP05-045")}})
+	var stop := _gigan_stop(m["tokens"])
+	assert_bool(stop.has(GameLog.KEY_HIDDEN) or stop.has(GameLog.KEY_HIDDEN_IDS)).is_false()
+	assert_str(GameLog.render_plain(stop, 0)).is_equal(GameLog.render_plain(stop, 1))
+
+
+func test_each_rank_strategy_lock_gets_its_own_line() -> void:
+	var m: Dictionary = await _pass_main_phase({},
+			{"zone_cards": {1: Real.instance("EBP05-045", 1), 2: Real.instance("EBP05-045")}})
+	var tokens: Array[Dictionary] = m["tokens"]
+	_gigan_stop(tokens)
+	_stop(tokens, "EBP05-045_T_1", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
+			"❰%s❱ stopped rank-2 strategy plays" % GameLog.card_label("EBP05-045"))
+	assert_array(_stops(m)).has_size(2)
+
+
+func test_both_strategy_locks_are_logged_inside_the_pass() -> void:
+	# EBP02-070 locks every strategy play, Gigan(1972) rank 3: a line each.
+	var m: Dictionary = await _pass_main_phase({"hand": [Cards.strategy(3, "R3")]},
+			{"strategy_zones": [Real.instance("EBP02-070")], "zone_cards": {2: Real.instance("EBP05-045")}})
+	var tokens: Array[Dictionary] = m["tokens"]
+	var pass_eid := _eid(_one(tokens, "player_pass", ""))
+	assert_int(_cause(_gigan_stop(tokens))).is_equal(pass_eid)
+	var lock := _stop(tokens, "EBP02-070_T_0", GameEvents.PASSIVE_STRATEGY_LOCK, 1,
+			"❰%s❱ prevented playing a strategy card" % GameLog.card_label("EBP02-070"))
+	assert_int(_cause(lock)).is_equal(pass_eid)
+	assert_array(_stops(m)).has_size(2)
+
+
 func test_a_strategy_lock_on_an_effect_play_is_logged_inside_the_stopped_resolution() -> void:
 	# Q354: Destoroyah Perfect Form's <Enter> cannot play the chosen
 	# "Godzilla vs. Destoroyah" while EBP02-070 locks player 0's strategy plays

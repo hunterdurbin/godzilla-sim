@@ -278,9 +278,9 @@ func is_play_on_top_hosted(player_id: int, card: Dictionary, zone_idx: int) -> b
 
 func is_opponent_strategy_card_blocked(player_id: int, card: Dictionary) -> bool:
 	## Whether this player cannot play the strategy card `card` from their
-	## hand: any of the opponent's active cards' `blocks_opponent_strategy_card`
-	## (EBP05-045). The card-specific sibling of
-	## are_opponent_strategy_plays_blocked.
+	## hand: its original rank is the one an opponent's active card locks
+	## (`locked_opponent_strategy_rank`, EBP05-045). The card-specific
+	## sibling of are_opponent_strategy_plays_blocked.
 	return not opponent_strategy_card_blocker(player_id, card).is_empty()
 
 
@@ -288,12 +288,29 @@ func opponent_strategy_card_blocker(player_id: int, card: Dictionary) -> Diction
 	## The opponent's active card that keeps this player from playing the
 	## strategy card `card` from their hand (see
 	## is_opponent_strategy_card_blocked), or {}.
+	var rank := int(card.get("rank", 0))
+	for lock: Dictionary in opponent_strategy_rank_locks(player_id):
+		if int(lock["rank"]) == rank:
+			return lock["card"]
+	return {}
+
+
+func opponent_strategy_rank_locks(player_id: int) -> Array[Dictionary]:
+	## Each of the opponent's active cards whose per-card strategy lock
+	## applies to this player now, as {card, rank}: the original rank it
+	## locks (CardEffect.locked_opponent_strategy_rank, EBP05-045). Public
+	## state only — no hand card is asked about: TurnManager logs these at
+	## the main-phase pass (hunterdurbin/godzilla-sim-issue-tracker#134).
+	var locks: Array[Dictionary] = []
 	var opponent_id: int = 1 - player_id
 	for source in _active_cards(opponent_id):
 		var effect := get_effect(source)
-		if effect and effect.blocks_opponent_strategy_card(_build_context(opponent_id, source), card):
-			return source
-	return {}
+		if effect == null:
+			continue
+		var rank := effect.locked_opponent_strategy_rank(_build_context(opponent_id, source))
+		if rank > 0:
+			locks.append({"card": source, "rank": rank})
+	return locks
 
 
 

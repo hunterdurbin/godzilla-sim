@@ -158,8 +158,9 @@ func note_passive_applied(player_id: int, card_data: Dictionary, kind: String) -
 ## card and kind within one cause: a prompt that leaves out three protected
 ## cards names their protector once. (A stop before a player action's own
 ## line, during its cost, sits at the level it is emitted at, like the cost
-## lines: CauseScope.)
-func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String) -> void:
+## lines: CauseScope.) `rank` > 0 names the original rank a per-card
+## strategy lock stopped (EBP05-045; GameLog.continuous_stop).
+func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String, rank: int = 0) -> void:
 	if card_data.is_empty():
 		return
 	if h != null:
@@ -171,7 +172,7 @@ func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String) -
 		if cause < 0 or not _stops_logged.has(key):
 			if cause >= 0:
 				_stops_logged[key] = true
-			h.log_message.emit(GameLog.continuous_stop(player_id, str(card_data.get("id", "")), kind))
+			h.log_message.emit(GameLog.continuous_stop(player_id, str(card_data.get("id", "")), kind, rank))
 	note_passive_applied(player_id, card_data, kind)
 
 

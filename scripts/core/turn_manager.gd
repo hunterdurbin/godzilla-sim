@@ -178,6 +178,7 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 		log_message.emit(GameLog.player_pass(game_state.current_player_id))
 		_note_invasion_block()
 		_note_strategy_lock_block()
+		_note_strategy_rank_locks()
 		effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
 		effect_handler.log_scope.end_action()
 		phase_ended.emit(CardEnums.GamePhase.MAIN)
@@ -385,6 +386,22 @@ func _note_strategy_lock_block() -> void:
 	if not blocker.is_empty():
 		effect_handler.check_timing.note_passive_stopped(1 - player.player_id, blocker,
 				GameEvents.PASSIVE_STRATEGY_LOCK)
+
+
+func _note_strategy_rank_locks() -> void:
+	## The main phase passes: each opponent's card whose per-card strategy
+	## lock (EBP05-045) applies to the acting player stopped their strategy
+	## plays of its rank — noted and logged inside the pass like
+	## _note_strategy_lock_block, one line per locking card
+	## (RulesEngine.strategy_rank_locks, CheckTiming.note_passive_stopped
+	## strategy_lock with the rank; hunterdurbin/godzilla-sim-issue-tracker#134).
+	## Whatever the hand holds and whatever rank the monster zone allows: a
+	## line that depended on the hand would reveal it
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	var player := game_state.get_current_player()
+	for lock: Dictionary in rules_engine.strategy_rank_locks(player):
+		effect_handler.check_timing.note_passive_stopped(1 - player.player_id, lock["card"],
+				GameEvents.PASSIVE_STRATEGY_LOCK, int(lock["rank"]))
 
 
 func _note_strategy_locks() -> void:
