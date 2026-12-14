@@ -73,3 +73,12 @@ func test_replacements_are_themselves_legal() -> void:
 		assert_bool(GameModeValidator.ERRATA_REPLACED_BY.has(repl)).is_false()
 		for mode in ALL_MODES:
 			assert_bool(GameModeValidator.is_card_valid_for_mode(repl, mode)).is_true()
+
+
+func test_deck_builder_flags_esd01_016_in_every_mode() -> void:
+	# The deck builder marks per-card errors from get_invalid_cards; a mode
+	# without a card pool (Unrestricted) must flag the errata ban too.
+	for mode in ALL_MODES:
+		var invalid := GameModeValidator.get_invalid_cards(mode, [],
+			[{"card_number": "ESD01-016", "quantity": 2}])
+		assert_bool(invalid.has("ESD01-016")).override_failure_message(mode).is_true()

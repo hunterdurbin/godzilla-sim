@@ -1,8 +1,9 @@
 extends GdUnitTestSuite
 
 ## GameModeValidator "unrestricted" (formerly "no_rules"): every implemented
-## card is legal (spoiled sets land here before any Rumble pool) and no
-## ban/restricted lists apply, but standard deck-building rules still do.
+## card is legal (spoiled sets land here before any Rumble pool) except the
+## GameModeValidator.ERRATA_REPLACED_BY ones, no other ban/restricted lists
+## apply, and standard deck-building rules still do.
 
 
 func test_legacy_no_rules_id_maps_to_unrestricted() -> void:

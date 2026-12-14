@@ -52,8 +52,9 @@ const MODES: Array[Dictionary] = [
 		"desc": "STR_MODE_UNRESTRICTED_DESC",
 		# No `card_pool` → every implemented card is legal (newly spoiled sets
 		# land here first, before joining a Rumble pool) except the
-		# ERRATA_REPLACED_BY ones, and no other ban/restricted lists apply. Standard deck-building rules (copy limits, deck size,
-		# monster lineup, invade-2 cap) are still enforced.
+		# ERRATA_REPLACED_BY ones, and no other ban/restricted lists apply.
+		# Standard deck-building rules (copy limits, deck size, monster
+		# lineup, invade-2 cap) are still enforced.
 	},
 	{
 		"id": "bulkzilla",
@@ -158,7 +159,8 @@ static func is_card_valid_for_mode(card_number: String, game_mode: String) -> bo
 	##   2. `include_cards` allow list — adds specific cards even when their
 	##      set isn't in `include_sets`.
 	##   3. `include_sets` allow list — the card's set prefix must appear.
-	## Modes without a `card_pool` entry (e.g. unrestricted) accept every card.
+	## Modes without a `card_pool` entry (e.g. unrestricted) accept every card
+	## except the ERRATA_REPLACED_BY ones.
 	## `card_number` may include a "+" reprint suffix; we match on the base.
 	var base: String = card_number.trim_suffix("+")
 	if ERRATA_REPLACED_BY.has(base):
@@ -188,8 +190,8 @@ static func get_invalid_cards(game_mode: String, monster_entries: Array, main_en
 	## Returns card_number -> true for cards with per-card errors in the given mode.
 	var invalid := DeckValidator.get_invalid_cards(monster_entries, main_entries, CardData.printing_for_mode(game_mode))
 	var m := get_mode(game_mode)
-	if not m.is_empty() and m.has("card_pool"):
-		_flag_pool_invalid(m.card_pool, game_mode, monster_entries, main_entries, invalid)
+	if not m.is_empty():
+		_flag_pool_invalid(m.get("card_pool", {}), game_mode, monster_entries, main_entries, invalid)
 	return invalid
 
 
