@@ -132,6 +132,48 @@ func test_a_multi_card_discard_counts_up_as_each_card_lands() -> void:
 	assert_array(seen).contains_exactly(["0", "1", "2", "3"])
 
 
+func test_a_card_landing_unanimated_on_top_shows_while_the_flight_plays() -> void:
+	# An invade discard, then its crush lands on top with no flight (crush
+	# flights are a later ticket): the pile shows the crushed card, not the
+	# cost card still in the air.
+	_seats[0].sync_to_state(_state(0, ["COST"], ["OLD"]))
+	await get_tree().process_frame
+	_seats[0].sync_to_state(_state(0, [], ["OLD", "COST", "VICTIM"]))
+	_queue.enqueue(_discard(0, ["COST"], CardFlight.CAUSE_INVADE_DISCARD))
+
+	assert_str(_count(0)).is_equal("2")
+	assert_str(_top(0)).is_equal("VICTIM")
+	await _drained()
+	assert_str(_count(0)).is_equal("3")
+	assert_str(_top(0)).is_equal("VICTIM")
+
+
+func test_a_client_starts_an_opponents_discard_from_its_face_down_hand() -> void:
+	# A client holds placeholders for the opponent's hand, so the flight's
+	# real id matches none: it takes off from the hand all the same (the
+	# last face-down card, the one the shrinking hand drops), face down,
+	# and turns face up on the way.
+	var hidden: Array = []
+	for i in range(3):
+		hidden.append({"face_down": true, "id": "opponent_%d" % i})
+	var opp: PlayerState = States.make_state({"p1": {"hand": hidden}}).players[1]
+	_seats[1].sync_to_state(opp)
+	_seats[1].set_hand_face_down(true)
+	await get_tree().process_frame
+	var last: Control = _seats[1].hand_manager.get_cards().back()
+
+	_queue.enqueue_all([_discard(1, ["REAL"])] as Array[Dictionary])
+
+	var stand_in: Control = _queue._flying.back() if not _queue._flying.is_empty() else null
+	assert_object(stand_in).is_not_null()
+	if stand_in == null:
+		return
+	assert_bool(stand_in.is_face_down).is_true()
+	assert_vector(stand_in.global_position).is_equal_approx(last.global_position, Vector2(1, 1))
+	await _drained()
+	assert_str(_count(1)).is_equal("0") # the state never applied in this test
+
+
 func test_flights_off_shows_the_discard_at_once() -> void:
 	_queue.speed_override = 0.0
 	_seats[0].sync_to_state(_state(0, ["R"], []))

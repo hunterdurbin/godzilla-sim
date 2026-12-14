@@ -53,9 +53,9 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 	## write the effect log line (EFFECT only — the action lines already name
 	## the card) and submit every watcher in one standby batch (10.4.3):
 	## on_discarded_for_invasion (INVASION_COST only), the card's own
-	## on_discard_from_hand and the on_hand_card_discarded watchers. Flies the
-	## cards hand → discard pile as one group (CardFlight: rage / invade /
-	## effect discard, by `cause`). Emits
+	## on_discard_from_hand and the on_hand_card_discarded watchers. Emits
+	## GameEvents.card_flight once (hand → discard pile, one group;
+	## CardFlight cause rage / invade / effect discard, by `cause`),
 	## GameEvents.cards_discarded_from_hand once and EffectHandler.log_message
 	## (EFFECT only). Never prompts. Engine-internal: card scripts discard
 	## through select_hand_card / discard_hand_to. Cards not in the hand are

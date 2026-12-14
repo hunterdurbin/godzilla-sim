@@ -31,8 +31,8 @@ const KEY_GROUP := "group"
 const CAUSE_DRAW := "draw"  # deck → hand: start-phase draw, effect draws, end-phase refill
 # hand → discard pile, all from CardMover.discard_from_hand
 # (hunterdurbin/godzilla-sim-issue-tracker#243):
-const CAUSE_RAGE_DISCARD := "rage_discard"  # the Gain Rage action's card (5.12)
-const CAUSE_INVADE_DISCARD := "invade_discard"  # the invasion cost (5.14)
+const CAUSE_RAGE_DISCARD := "rage_discard"  # the Gain Rage action's card (8.4.1)
+const CAUSE_INVADE_DISCARD := "invade_discard"  # the invasion cost (8.6.1)
 const CAUSE_EFFECT_DISCARD := "effect_discard"  # an effect's discard, either seat's effect
 const CAUSE_PLAY_BATTLE := "play_battle"
 const CAUSE_PLAY_STRATEGY := "play_strategy"

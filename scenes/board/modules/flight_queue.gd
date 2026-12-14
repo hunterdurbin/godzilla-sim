@@ -128,12 +128,12 @@ class Entry:
 	## One per card id, for a flight leaving a hand: the card already
 	## standing where the hand card was (`_stand_in`), waiting to take off;
 	## null when none was found (it leaves from the hand's middle).
-	var flies: Array[Control] = []
+	var stand_ins: Array[Control] = []
 
 	func _init(queued: Dictionary) -> void:
 		flight = queued
 		cards.resize(ids().size())
-		flies.resize(ids().size())
+		stand_ins.resize(ids().size())
 
 	func ids() -> Array:
 		return flight[CardFlight.KEY_CARD_IDS]
@@ -215,7 +215,7 @@ func enqueue(flight: Dictionary) -> void:
 			_stand_in(entry, src)
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	if dest:
-		dest.hold_arrivals(LogPlace.area_of(entry.to()), entry.ids().size())
+		dest.hold_arrivals(LogPlace.area_of(entry.to()), entry.ids())
 	_claim(entry)
 	if _claims_hand(entry) and entry.unclaimed() > 0:
 		# A client's destination cards appear when the broadcast's state
@@ -237,15 +237,15 @@ func enqueue(flight: Dictionary) -> void:
 func _stand_in(entry: Entry, src: PlayerBoardScript) -> void:
 	var departures := src.claim_hand_departures(entry.ids())
 	for k in range(departures.size()):
-		var gone := departures[k]
-		if gone.is_empty():
+		var departure := departures[k]
+		if departure.is_empty():
 			continue
-		var fly := _spawn(str(entry.ids()[k]), gone["card_data"], gone["face_down"])
-		var size: Vector2 = gone["size"]
-		var xf: Transform2D = gone["xf"]
+		var fly := _spawn(str(entry.ids()[k]), departure["card_data"], departure["face_down"])
+		var size: Vector2 = departure["size"]
+		var xf: Transform2D = departure["xf"]
 		var at := xf * Transform2D(0.0, size / fly.size, 0.0, Vector2.ZERO)
 		_place(0.0, fly, at, at, fly.size)
-		entry.flies[k] = fly
+		entry.stand_ins[k] = fly
 
 
 ## A flying card on top of the board, showing `id` (`card_data` when the
@@ -347,7 +347,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 		src.hold_count(LogPlace.area_of(from), -1)
 	var id := str(entry.ids()[k])
 	var target: Control = entry.cards[k]
-	var fly: Control = entry.flies[k]
+	var fly: Control = entry.stand_ins[k]
 	var to: Variant = _landing(entry, target)
 	var start := Rect2()
 	if fly == null:
@@ -356,7 +356,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 			start = _one_card_of(start)
 	# Off (also switched on mid-queue): everything still queued lands at once.
 	if _group_speed <= 0.0 or to == null or (fly == null and not start.has_area()):
-		_land(entry, target, fly, epoch)
+		_land(entry, k, target, fly, epoch)
 		return
 	var from_xf: Transform2D
 	if fly == null:
@@ -381,7 +381,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	if fly.is_face_down and not id.is_empty() and is_instance_valid(target) and "is_face_down" in target \
 			and not target.is_face_down:
 		_tween_flip(tween, fly, 1.0, from_xf, to, natural)
-	tween.tween_callback(_land.bind(entry, target, fly, epoch))
+	tween.tween_callback(_land.bind(entry, k, target, fly, epoch))
 
 
 ## Where a card of `entry` lands: its hand card (`target`, followed as the
@@ -445,7 +445,7 @@ func _flip(flip: float, fly: Control, t: float, from_xf: Transform2D, to: Varian
 	_place(t, fly, from_xf, to, natural, flip)
 
 
-func _land(entry: Entry, target: Control, fly: Control, epoch: int) -> void:
+func _land(entry: Entry, k: int, target: Control, fly: Control, epoch: int) -> void:
 	if epoch != _epoch:
 		return
 	if fly:
@@ -453,7 +453,7 @@ func _land(entry: Entry, target: Control, fly: Control, epoch: int) -> void:
 		fly.queue_free()
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	if dest:
-		dest.hold_arrivals(LogPlace.area_of(entry.to()), -1)
+		dest.land_arrival(LogPlace.area_of(entry.to()), str(entry.ids()[k]))
 	if dest and is_instance_valid(target):
 		dest.land_hand_card(target)
 	_landings_left -= 1

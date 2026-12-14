@@ -78,7 +78,7 @@ var _held_counts: Dictionary[String, int] = {}
 ## The discard pile in the last synced state, and the cards still flying to
 ## a pile (`hold_arrivals`): it shows neither until they land.
 var _discard_pile: Array[Dictionary] = []
-var _incoming_counts: Dictionary[String, int] = {}
+var _incoming_ids: Dictionary[String, Array] = {}
 ## Hand cards removed this frame (`_departed_frame`), as `claim_hand_departure`
 ## returns them: where a flight leaving the hand takes off on a board whose
 ## state applied before the flight arrived (a host or solo board).
@@ -938,12 +938,16 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 ## still flying to it (`hold_arrivals`;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
 func _render_discard() -> void:
-	var discard_size: int = clampi(_discard_pile.size() - _incoming_counts.get(LogPlace.AREA_DISCARD, 0),
-			0, _discard_pile.size())
+	var shown := _discard_pile.duplicate()
+	for id: String in _incoming_ids.get(LogPlace.AREA_DISCARD, []):
+		var i := _last_index_of(shown, id)
+		if i >= 0:
+			shown.remove_at(i)
+	var discard_size: int = shown.size()
 	if _discard_count_badge:
 		_discard_count_badge.text = "%d" % discard_size
 	if discard_size > 0:
-		var top_card: Dictionary = _discard_pile[discard_size - 1]
+		var top_card: Dictionary = shown.back()
 		var top_id: String = top_card.get("id", "")
 		if _discard_card:
 			if top_id != _discard_last_id:
@@ -983,21 +987,44 @@ func hold_count(area: String, delta: int) -> void:
 		_render_deck()
 
 
-## Hold `delta` more (or, negative, fewer) cards flying to `area`: the pile
-## leaves them out of its count and top card until they land
-## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
-## Only the discard pile (LogPlace.AREA_DISCARD) shows it so far.
-func hold_arrivals(area: String, delta: int) -> void:
-	_incoming_counts[area] = maxi(0, _incoming_counts.get(area, 0) + delta)
+## `card_ids` are flying to `area`: the pile leaves those cards out of its
+## count and top card until each lands (`land_arrival`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11), so a card that
+## reaches it unanimated meanwhile still shows on top. Only the discard pile
+## (LogPlace.AREA_DISCARD) shows it so far.
+func hold_arrivals(area: String, card_ids: Array) -> void:
+	var held: Array = _incoming_ids.get(area, [])
+	for id: Variant in card_ids:
+		held.append(str(id))
+	_incoming_ids[area] = held
 	if area == LogPlace.AREA_DISCARD:
 		_render_discard()
+
+
+## The card `card_id` flying to `area` landed: the pile shows it again.
+func land_arrival(area: String, card_id: String) -> void:
+	var held: Array = _incoming_ids.get(area, [])
+	held.erase(card_id)
+	if area == LogPlace.AREA_DISCARD:
+		_render_discard()
+
+
+## The index of the last card of `cards` with instance id `id`; for a blank
+## id ("", a card this viewer may not see), the last card. -1 for none.
+static func _last_index_of(cards: Array, id: String) -> int:
+	if id.is_empty():
+		return cards.size() - 1
+	for i in range(cards.size() - 1, -1, -1):
+		if str(cards[i].get("id", "")) == id:
+			return i
+	return -1
 
 
 ## Drop every hold and show every hand card still in flight (a rematch, a
 ## queue cleared mid-flight).
 func release_flight_holds() -> void:
 	_held_counts.clear()
-	_incoming_counts.clear()
+	_incoming_ids.clear()
 	_render_deck()
 	_render_discard()
 	if hand_manager:
