@@ -272,7 +272,8 @@ func _play_next(epoch: int) -> void:
 		var ids := entry.ids()
 		_landings_left += ids.size()
 		for k in range(ids.size()):
-			_launch.call_deferred(entry, k, order * STAGGER / _group_speed if _group_speed > 0.0 else 0.0, epoch)
+			var delay := order * STAGGER / _group_speed if _group_speed > 0.0 else 0.0
+			_launch.call_deferred(entry, k, delay, epoch)
 			order += 1
 	if _landings_left == 0:
 		_play_next.call_deferred(epoch)

@@ -138,6 +138,20 @@ func test_switching_to_off_lands_what_is_queued_at_once() -> void:
 	assert_str(_seat0._deck_count_badge.text).is_equal("9")
 
 
+func test_a_group_keeps_its_speed_when_the_setting_changes() -> void:
+	_seat0.sync_to_state(_state([], 10))
+	await get_tree().process_frame
+	_queue.enqueue_all([_draw(["N1"])] as Array[Dictionary])
+	_seat0.sync_to_state(_state(["N1"], 9))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var started := _queue._group_speed
+	_queue.speed_override = 0.5 # changed while the group plays
+	assert_float(_queue._group_speed).is_equal(started)
+	assert_float(_queue.speed).is_equal(0.5)
+	await _drained()
+
+
 func _card(id: String) -> Control:
 	for card: Control in _seat0.hand_manager.get_cards():
 		if card.card_data.get("id", "") == id:

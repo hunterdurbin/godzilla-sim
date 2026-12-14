@@ -3,7 +3,7 @@
 One file: `game_settings.gd` — **autoload `GameSettings`**. Persists all user
 preferences via ConfigFile at `user://settings.cfg`: player name, locale
 (applies `TranslationServer.set_locale()` on boot), card-art locale,
-auto-play toggles, visual/turn-indicator options, sound/music volume, bot
+auto-play toggles, visual/turn-indicator options, card-flight `animation_speed` (Off/Fast/Normal), sound/music volume, bot
 difficulty/deck weights, applied artwork fixes, and the online reconnect
 session (`save_reconnect_session()` / `has_valid_reconnect_session()`,
 90-minute window).
