@@ -112,4 +112,5 @@ Resolved while building the lesson file
    step 3 adds "For Dorat's 【Revenge】, take back King Ghidorah(1991)"
    (item 2); step 4 is told in the present tense as it shows after the
    pick ("King Ghidorah(1991) comes back from your discard pile to your
-   hand"); step 6 brackets 【Revenge】.
+   hand") and brackets its "【Revenge】!"; steps 2 and 6 bracket 【Revenge】,
+   and step 6 says "does not happen" instead of "does not work".

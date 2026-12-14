@@ -117,24 +117,29 @@ func trigger_when_invading(player_id: int, from_zone: int, to_zone: int) -> Arra
 	var entries: Array = []
 	var contexts: Array[EffectContext] = []
 	var monster := game_state.players[player_id].current_monster
-	## One step of an invade 2 triggers it again (12.3.2), and each copy
-	## resolves on its own, Q382: "Q: For abilities like 【When Invading】 or
-	## “When this advances,” if a monster advances multiple zones at once, can
-	## you resolve the multiple triggered effects together? A: No, you may
-	## not. In general, effects are resolved one at a time. If the effect can
-	## be shortcut, it may be, but if each resolution changes the outcome, you
-	## must resolve them individually." Copies that play alike share a
-	## copy_key, as Q381's Rage copies do (Q381: "Q: For an ability that
-	## triggers “each time 【Rage】 increases,” if Rage increases by 3 at once,
-	## can you resolve the effect three times together? A: No, you may not.
-	## In general, effects are resolved one at a time. If the effect can be
-	## shortcut, it may be, but if each resolution changes the outcome (such
-	## as discarding cards from the top of the deck), you must resolve them
-	## one at a time."), so they
-	## resolve in step order with no order prompt; a copy the card says plays
-	## differently (CardEffect.when_invading_copy_variant: its zone, its
-	## step's crush) is listed apart and still prompts
-	## (hunterdurbin/godzilla-sim-issue-tracker#176).
+	## Each step of an invade 2 triggers 【When Invading】 again (12.3.2), and
+	## each copy resolves on its own:
+	##
+	##   Q382: "Q: For abilities like 【When Invading】 or “When this advances,”
+	##   if a monster advances multiple zones at once, can you resolve the
+	##   multiple triggered effects together? A: No, you may not. In general,
+	##   effects are resolved one at a time. If the effect can be shortcut, it
+	##   may be, but if each resolution changes the outcome, you must resolve
+	##   them individually."
+	##
+	## The copies share a copy_key, as Rage copies do:
+	##
+	##   Q381: "Q: For an ability that triggers “each time 【Rage】 increases,”
+	##   if Rage increases by 3 at once, can you resolve the effect three times
+	##   together? A: No, you may not. In general, effects are resolved one at
+	##   a time. If the effect can be shortcut, it may be, but if each
+	##   resolution changes the outcome (such as discarding cards from the top
+	##   of the deck), you must resolve them one at a time."
+	##
+	## so copies that play alike resolve in step order with no order prompt.
+	## A copy the card says plays differently (its override of
+	## CardEffect.when_invading_copy_variant: its zone, its step's crush) is
+	## listed apart and still prompts (hunterdurbin/godzilla-sim-issue-tracker#176).
 	var effect := get_effect(monster)
 	for found_match in gate.matches(monster, _live_event("on_when_invading").for_master(player_id)):
 		contexts.append(found_match.ctx)

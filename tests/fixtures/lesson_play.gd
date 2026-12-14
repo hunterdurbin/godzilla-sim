@@ -12,7 +12,8 @@ extends RefCounted
 ##   - Back returns through explain steps, never past the action step just
 ##     passed (row 19; check_back_stops_at)
 ## and the moves and reads several lessons share: play_monster, invade,
-## answer_zone_pick_with, base_ids, counter_numbers.
+## answer_zone_pick_with, answer_search_with, record_counters, base_ids,
+## counter_numbers.
 ##
 ## Always exit() it (after_test below): it ends the runner and tears down
 ## its match. Its signal handlers are bound methods, not lambdas capturing
@@ -222,6 +223,19 @@ func _on_search(_pid: int, matching: Array[Dictionary], _all: Array[Dictionary],
 		if CardUtils.base_id(card) == card_id:
 			runner.input.resolve_deck_search.call_deferred(card)
 			return
+
+
+## Append the countering seat to `countered` each time a counter succeeds
+## (GameEvents.counter_succeeded). A bound method, like
+## answer_zone_pick_with.
+func record_counters(countered: Array[int]) -> void:
+	runner.turn_manager.events.counter_succeeded.connect(_on_counter_succeeded.bind(countered))
+
+
+func _on_counter_succeeded(pid: int, _cp: int, _threat: int, _rage_threat: int, _effect_threat: int,
+		countered: Array[int]) -> void:
+	countered.append(pid)
+
 
 # --- Probes: what the current step allows ---
 

@@ -71,8 +71,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	var you := _play.you()
 	var opponent := _play.opponent()
 	var countered: Array[int] = []
-	_play.runner.turn_manager.events.counter_succeeded.connect(
-		func(pid: int, _cp: int, _t: int, _rt: int, _et: int) -> void: countered.append(pid))
+	_play.record_counters(countered)
 
 	_play.explain_through(1, 2)
 

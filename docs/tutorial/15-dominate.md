@@ -5,8 +5,9 @@ lesson. Conventions: [README](README.md#conventions).
 
 ## Goal
 
-【Dominate】 abilities work only while your monster is in the same zone
-number as the opponent's monster, or further. Catch up and switch one on.
+【Dominate】 abilities work only while your monster's zone number is the same
+as or higher than the opponent's monster's (12.10.2). Catch up and switch one
+on.
 
 **End condition:** your counter phase counters the opponent's monster.
 
@@ -113,3 +114,18 @@ override them.
    The lesson does not mention it, and step 5 refuses the play. A possible
    follow-up for the wording pass: name it in step 4 as a second Dominate
    ability that just switched on.
+7. **Wording changed from the draft** (for the maintainer's pass; the text
+   is `translations/strings.csv`): step 1 names Godzilla(2023) instead of
+   "this battle card" and says "but only while your monster's zone number
+   is the same as or higher than your opponent's monster's" instead of
+   "while … is equal to or higher than … zone number" (an interim "in the
+   same zone as your opponent's monster, or further" was dropped: each
+   player has their own zones, and 12.10.2 compares zone numbers); step 2 says "You are in zone 4 and they are in zone 5" and
+   "2000 counter power against their threat level of 5000"; step 3 says
+   "which has a 1 in its invasion icon" instead of "(invasion icon 1)";
+   step 4 says "level" instead of "equal counts" and "5000 counter power";
+   step 5 adds "The counter phase comes next."; step 6 says "Their monster
+   is in zone 5, so it doesn't move back, but it ranks up." instead of
+   "Zone 5 doesn't move back; they rank up."; step 7 says "compares yours
+   with your opponent's" instead of "compares you with your opponent".
+   Steps 2, 4 and 7 bracket 【Dominate】 and 【Awakening】.
