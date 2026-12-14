@@ -47,37 +47,31 @@ Turn **5** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
 
 1. **explain** · card **ESD01-005 Godzilla(2023)** @ `Player1Hand`, enlarged ·
    callouts: *rank* (II), *【Burst 1】*, *【Enter】 text*, *threat level* (12000) · top
-   "This rank II monster has **【Burst 1】**: while your monster is rank I you
-   may play it anyway. At the beginning of your end phase it goes to the
-   discard pile." (12.5.1, 12.5.2; Q142)
+   STR_TUTORIAL_L12_STEP_01 (12.5.1, 12.5.2; Q142)
+   - The lesson file names the two keyword callouts as one *text* callout
+     (Open question 4).
 2. **explain** · card **ESD01-006 Godzilla(2023)** @ `Player1Hand`, enlarged ·
-   callouts: *【Burst 2】* · top
-   "This one has 【Burst 2】: it needs a rank II monster. Not today." (12.5.2)
+   callouts: *【Burst 2】* (the *text* callout) · top
+   STR_TUTORIAL_L12_STEP_02 (12.5.2)
 3. **action** · `ActionPanel/Row2/PlayMonster` · top
-   "Press **Play Monster** and play the 【Burst 1】 Godzilla(2023)."
+   STR_TUTORIAL_L12_STEP_03
    - Allowed action: `PLAY_MONSTER` **ESD01-005** from hand (Burst play).
    - Fixed prompt answers: hand card = ESD01-005.
 4. **explain** · `P1.Zone3` + `P1.RageDisplay` · top
-   "It goes on top and gives +1 rage, like any monster you play." (12.5.2,
-   8.5.1.1; Q105)
+   STR_TUTORIAL_L12_STEP_04 (12.5.2, 8.5.1.1; Q105)
 5. **explain** · `P2.Zone3` · bottom · *waits for:* opponent move 1
-   "Its 【Enter】 also happens: your opponent discards down to 4 cards. They
-   choose which." (12.2.2, 5.7.2; Q106, Q164)
+   STR_TUTORIAL_L12_STEP_05 (12.2.2, 5.7.2; Q106, Q164)
 6. **explain** · `ActionPanel/Row2/PlayMonster` · top
-   "That's your one monster play this turn." (8.5.2 in the Japanese rules;
-   Q240)
+   STR_TUTORIAL_L12_STEP_06 (8.5.2 in the Japanese rules; Q240)
 7. **action** · `ActionPanel/Row2/EndMain` · top
-   "Press **End Main**."
+   STR_TUTORIAL_L12_STEP_07
    - Allowed action: `PASS`.
 8. **explain** · `P1.Zone3` → `P1.DiscardInfo` · top · *waits for:* the
-   end-phase Burst discard
-   "End phase: the Burst card goes to your discard pile and your rank I
-   monster is back on top. Its Enter does not happen again." (12.5.2,
-   12.5.3; Q107, Q144)
+   end-phase Burst discard (in the lesson file: your end-phase advance,
+   Open question 5)
+   STR_TUTORIAL_L12_STEP_08 (12.5.2, 12.5.3; Q107, Q144)
 9. **explain** · spotlight none · centre
-   "Burst: a strong monster for one turn. What stays is its 【Enter】 effect
-   and the +1 rage, which belongs to your invading monster, not to the Burst
-   card. Lesson complete." (3.4.1, 12.5.2)
+   STR_TUTORIAL_L12_STEP_09 (3.4.1, 12.5.2)
 
 ## Scripted opponent moves
 
@@ -99,6 +93,10 @@ During your turn 5 (P2's choice for the 【Enter】):
 
 ## Open questions
 
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#172); the maintainer may still
+override them.
+
 1. ~~**Why Burst, in one sentence?**~~ Decided 2026-12-10: yes, step 9
    says so. The rage stays: rage belongs to the invading monster (3.4.1) and
    12.5.2 sends only "this card from the invading monster" to the discard
@@ -107,5 +105,26 @@ During your turn 5 (P2's choice for the 【Enter】):
    leaves rage untouched.
 2. **Burst vs normal play prompt.** At rank I, ESD01-005 can only be played
    through Burst; confirm the engine asks nothing.
+   **Confirmed:** the engine opens no prompt for the player on the play (or
+   anywhere in the lesson); `PLAY_MONSTER` ESD01-005 is a Burst play by
+   itself (`scripts/core/actions/play_actions.gd`), and ESD01-005 is the only
+   playable monster (ESD01-006 needs rank II).
 3. **Opponent's discard is a prompt on the player's turn** (hunterdurbin/godzilla-sim-issue-tracker#152 row 26 only covers
    opponent moves on the opponent's turn). Scripted move 1 answers it.
+   **Settled** by the row 26 amendment (2026-12-10): the scripted seat's
+   answer (`choose_hand_discards` ESD02-015) is given inside the play's
+   resolution and is not held; step 5 waits on it having been given
+   (`scripted_action_taken`), so it is ready as soon as step 4's Next
+   reaches it.
+4. **Keyword callouts.** Card callouts are anchored per card frame
+   (hunterdurbin/godzilla-sim-issue-tracker#157 amendment), and a keyword's
+   line in the text box moves from card to card, so 【Burst 1】 and the
+   【Enter】 text share the frame's *text* callout (steps 1 and 2). Per-keyword
+   callouts would need anchors per card, not per frame.
+5. **End-phase narration timing.** The Burst discard is not an engine
+   moment; it runs at the beginning of the end phase, just before the
+   advance (`scripts/tutorial/README.md` § Waits). Step 8 waits on your
+   end-phase advance: it shows once the Burst card is in the discard pile
+   and rank I is on top, and lets the advance run (your monster moves to
+   zone 4). The goal waits on your end-phase refill, so steps 8–9 read that
+   board in your end phase, before the hand refill and the opponent's turn.

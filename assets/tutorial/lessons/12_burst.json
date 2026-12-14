@@ -1,0 +1,49 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_12_burst.json",
+	"script": [
+		{"choice": "choose_hand_discards", "cards": ["ESD02-015"]}
+	],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L12_STEP_01", "dialog": "top",
+			"card": {"card": "ESD01-005", "at": "Player1Hand", "callouts": ["rank", "text", "threat_level"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L12_STEP_02", "dialog": "top",
+			"card": {"card": "ESD01-006", "at": "Player1Hand", "callouts": ["text"]}
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L12_STEP_03",
+			"spotlight": ["ActionPanel/Row2/PlayMonster"], "dialog": "top",
+			"action": {"action": "PLAY_MONSTER", "card": "ESD01-005"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L12_STEP_04",
+			"spotlight": ["P1.Zone3", "P1.RageDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L12_STEP_05",
+			"spotlight": ["P2.Zone3"], "dialog": "bottom",
+			"wait": {"scripted_action": 1}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L12_STEP_06",
+			"spotlight": ["ActionPanel/Row2/PlayMonster"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L12_STEP_07",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L12_STEP_08",
+			"spotlight": ["P1.Zone3"], "spotlight_after": ["P1.DiscardInfo"], "dialog": "top",
+			"wait": {"moment": "end_phase_advance", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L12_STEP_09", "dialog": "centre",
+			"wait": {"moment": "end_refill", "seat": "P1"}
+		}
+	]
+}
