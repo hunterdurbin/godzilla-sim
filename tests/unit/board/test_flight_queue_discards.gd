@@ -53,7 +53,7 @@ func before_test() -> void:
 	_queue.name = "FlightQueue"
 	_root.add_child(_queue)
 	add_child(_root)
-	_queue.speed = 4.0
+	_queue.speed_override = 4.0
 
 
 func after_test() -> void:
@@ -116,7 +116,7 @@ func test_a_client_holds_the_discard_whose_state_applies_after_the_flight() -> v
 
 
 func test_a_multi_card_discard_counts_up_as_each_card_lands() -> void:
-	_queue.speed = 0.5 # a stagger many frames long, so each landing is seen
+	_queue.speed_override = 0.5 # a stagger many frames long, so each landing is seen
 	_seats[0].sync_to_state(_state(0, ["A", "B", "C"], []))
 	await get_tree().process_frame
 	_seats[0].sync_to_state(_state(0, [], ["A", "B", "C"]))
@@ -133,7 +133,7 @@ func test_a_multi_card_discard_counts_up_as_each_card_lands() -> void:
 
 
 func test_flights_off_shows_the_discard_at_once() -> void:
-	_queue.speed = 0.0
+	_queue.speed_override = 0.0
 	_seats[0].sync_to_state(_state(0, ["R"], []))
 	await get_tree().process_frame
 	_seats[0].sync_to_state(_state(0, [], ["R"]))

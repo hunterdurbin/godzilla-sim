@@ -27,6 +27,8 @@ func _state(v: Node, label: String) -> void:
 
 
 func run(v: Node) -> void:
+	# The scenario shows flights whatever the user's Animation speed is.
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.NORMAL
 	await v.wait(1.0)
 	_state(v, "A before")
 	v.h.draw_cards(0, 5)

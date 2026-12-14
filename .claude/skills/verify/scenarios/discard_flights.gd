@@ -32,6 +32,8 @@ func _invader(v: Node) -> int:
 
 
 func run(v: Node) -> void:
+	# The scenario shows flights whatever the user's Animation speed is.
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.NORMAL
 	await v.wait(1.0)
 	_state(v, "A before")
 	await _submit(v, CardEnums.ActionType.GAIN_RAGE, 0)

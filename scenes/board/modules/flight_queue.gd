@@ -61,13 +61,36 @@ const CARD_ASPECT := 150.0 / 210.0
 const CARD_SCENE := preload("res://scenes/cards/Card.tscn")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
-## Animation speed multiplier; 0 plays nothing (every flight lands at once).
-## The Animation speed option (row 6) sets it.
-var speed: float = default_speed
+## Multiplier on every duration and stagger at each mode (row 6); 0 = Off.
+const SPEED_BY_MODE: Dictionary[int, float] = {
+	GameSettings.AnimationSpeed.OFF: 0.0,
+	GameSettings.AnimationSpeed.FAST: 2.0,
+	GameSettings.AnimationSpeed.NORMAL: 1.0,
+}
+## Seconds a Showcase holds the card mid-board at each mode (row 12).
+const SHOWCASE_HOLD_BY_MODE: Dictionary[int, float] = {
+	GameSettings.AnimationSpeed.OFF: 0.0,
+	GameSettings.AnimationSpeed.FAST: 0.3,
+	GameSettings.AnimationSpeed.NORMAL: 0.7,
+}
 
-## The speed a new board's queue starts at. The board UI tests set 0 (row 6:
-## tests run with animations Off) before they build a board.
-static var default_speed: float = 1.0
+## A GameSettings.AnimationSpeed that wins over the user's setting, or -1 to
+## follow it. Unit tests, the board UI tests and the multiplayer pilot set
+## Off (row 6), so no run depends on the user's settings.cfg.
+static var forced_mode: int = -1
+
+## Per-instance speed that wins over the mode, or -1 (tests).
+var speed_override: float = -1.0
+
+## The speed flights play at right now: the forced mode, else the user's
+## setting, read live. 0 = Off: nothing flies and the queue drains at once.
+var speed: float:
+	get:
+		return speed_override if speed_override >= 0.0 else speed_for(mode())
+
+## The speed the group now playing runs at, fixed when it starts so a change
+## in Options applies from the next group.
+var _group_speed: float = 1.0
 
 var _board: Node
 var _session: GameSession
@@ -79,6 +102,21 @@ var _flying: Array[Control] = []
 var _landings_left: int = 0
 ## Bumped by `clear`, so callbacks of a cleared flight do nothing.
 var _epoch: int = 0
+
+
+## The animation mode in force: the forced one, else the user's setting.
+static func mode() -> int:
+	return forced_mode if forced_mode >= 0 else GameSettings.animation_speed
+
+
+## The duration multiplier of `animation_mode` (an unknown mode is Normal).
+static func speed_for(animation_mode: int) -> float:
+	return SPEED_BY_MODE.get(animation_mode, 1.0)
+
+
+## The Showcase hold of `animation_mode`, in seconds (an unknown mode is Normal).
+static func showcase_hold_for(animation_mode: int) -> float:
+	return SHOWCASE_HOLD_BY_MODE.get(animation_mode, 0.7)
 
 
 ## One queued flight and the hand cards it leaves or lands as.
@@ -279,13 +317,15 @@ func _play_next(epoch: int) -> void:
 		busy_changed.emit(false)
 		return
 	var group: Group = _groups.pop_front()
+	_group_speed = speed
 	var order := 0
 	_landings_left = 0
 	for entry in group.entries:
 		var ids := entry.ids()
 		_landings_left += ids.size()
 		for k in range(ids.size()):
-			_launch.call_deferred(entry, k, order * STAGGER / speed, epoch)
+			var delay := order * STAGGER / _group_speed if _group_speed > 0.0 else 0.0
+			_launch.call_deferred(entry, k, delay, epoch)
 			order += 1
 	if _landings_left == 0:
 		_play_next.call_deferred(epoch)
@@ -314,7 +354,8 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 		start = src.flight_rect(LogPlace.area_of(from), LogPlace.index_of(from)) if src else Rect2()
 		if LogPlace.area_of(from) == LogPlace.AREA_HAND:
 			start = _one_card_of(start)
-	if to == null or (fly == null and not start.has_area()):
+	# Off (also switched on mid-queue): everything still queued lands at once.
+	if _group_speed <= 0.0 or to == null or (fly == null and not start.has_area()):
 		_land(entry, target, fly, epoch)
 		return
 	var from_xf: Transform2D
@@ -335,7 +376,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	# hunterdurbin/godzilla-sim-issue-tracker#239 row 9).
 	if fly.is_face_down and not id.is_empty() and not LogPlace.is_hidden_area(entry.to()):
 		_tween_flip(tween, fly, 0.0, from_xf, to, natural)
-	tween.tween_method(_place.bind(fly, from_xf, to, natural), 0.0, 1.0, FLIGHT_TIME / speed) \
+	tween.tween_method(_place.bind(fly, from_xf, to, natural), 0.0, 1.0, FLIGHT_TIME / _group_speed) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	if fly.is_face_down and not id.is_empty() and is_instance_valid(target) and "is_face_down" in target \
 			and not target.is_face_down:
@@ -372,9 +413,9 @@ static func _one_card_of(hand: Rect2) -> Rect2:
 ## open it again.
 func _tween_flip(tween: Tween, fly: Control, t: float, from_xf: Transform2D, to: Variant,
 		natural: Vector2) -> void:
-	tween.tween_method(_flip.bind(fly, t, from_xf, to, natural), 1.0, 0.0, FLIP_TIME / speed)
+	tween.tween_method(_flip.bind(fly, t, from_xf, to, natural), 1.0, 0.0, FLIP_TIME / _group_speed)
 	tween.tween_callback(fly.set_face_down.bind(not fly.is_face_down))
-	tween.tween_method(_flip.bind(fly, t, from_xf, to, natural), 0.0, 1.0, FLIP_TIME / speed)
+	tween.tween_method(_flip.bind(fly, t, from_xf, to, natural), 0.0, 1.0, FLIP_TIME / _group_speed)
 
 
 ## Put `fly` at `t` of the way from `from_xf` to `to`: a Transform2D, or a
