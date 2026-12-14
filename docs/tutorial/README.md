@@ -10,9 +10,10 @@ or action).
 Status: **draft for maintainer review.** The wording is a placeholder; the
 maintainer rewrites it (hunterdurbin/godzilla-sim-issue-tracker#152 row 28).
 **Step text lives only in `translations/strings.csv`** (hunterdurbin/godzilla-sim-issue-tracker#197):
-in the scripts of shipped lessons (01–09) each step names its key
+in the scripts of shipped lessons (those with a file in
+`assets/tutorial/lessons/`) each step names its key
 (`STR_TUTORIAL_LNN_STEP_MM`) instead of quoting the text, so the wording pass
-edits one file. The scripts of lessons not shipped yet (10–16) keep their
+edits one file. The scripts of lessons not shipped yet keep their
 draft text until their lesson ticket adds the CSV rows and swaps it for keys.
 `scripts/tools/check_tutorial_step_keys.py` enforces this.
 After review, one "Lesson: <name>" child ticket per file is filed under the
