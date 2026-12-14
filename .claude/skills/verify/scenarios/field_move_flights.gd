@@ -4,7 +4,10 @@ extends RefCounted
 ##      zone-5 card hidden until it lands;
 ##   B: seat 1 (the mirrored side) Moves a card zone 2 → zone 4;
 ##   C: seat 0's monster advances zone 2 → 6: one step per zone;
-##   D: seat 0 places two stacks under a strategy card (one group);
+##   D: seat 0 places two stacks under a strategy card (one group), its
+##      stack badge counting up as they land;
+##   D2: the mirrored seat 1 advances zone 1 → 4 and places a card under
+##      its strategy card;
 ##   E: the boards and the engine agree once the queue is empty;
 ##   F: seat 1's monster advances from an invasion out of zone 8 into seat
 ##      0's empty zone 8 (victory through invasion, a cross-board flight).
@@ -72,6 +75,20 @@ func run(v: Node) -> void:
 	v.shot("d_under_strategy_mid")
 	await _drain(v, "D drained")
 	v.shot("d_under_strategy_landed")
+
+	v.h.advance_monster_to_zone(1, 4)
+	await v.wait(0.5)
+	v.shot("d2_mirrored_advance_step2_mid")
+	await _drain(v, "D2 advance drained")
+	var bars: Dictionary = v.ed.mint_card("EBP05-058")
+	v.ed.set_strategy(1, 0, bars)
+	v.ed.add_to_zone(1, 5, v.ed.mint_card("EBP01-016"), true)
+	await v.wait(0.5)
+	v.h.place_battle_cards_under_strategy(1, [5] as Array[int], p1.strategy_zones[0])
+	await v.wait(0.2)
+	v.shot("d2_mirrored_under_strategy_mid")
+	await _drain(v, "D2 drained")
+	v.shot("d2_mirrored_landed")
 
 	await v.check_sync(0, "E seat0_sync")
 	await v.check_sync(1, "E seat1_sync")

@@ -1213,7 +1213,7 @@ func place_battle_cards_under_strategy(player_id: int, zone_indices: Array[int],
 	var placed: Array[Dictionary] = []
 	var group := CardFlight.new_group(events)
 	var to := LogPlace.location(player_id, LogPlace.AREA_STRATEGY,
-			_strategy_zone_of(game_state.players[player_id], str(strategy_card.get("id", ""))))
+			game_state.players[player_id].get_strategy_zone_index_of(str(strategy_card.get("id", ""))))
 	for zone_idx in zone_indices:
 		var stack: Array = leave_zone.place_under_strategy(player_id, zone_idx, strategy_card)
 		if not stack.is_empty():
@@ -1224,14 +1224,6 @@ func place_battle_cards_under_strategy(player_id: int, zone_indices: Array[int],
 		h.log_message.emit(GameLog.effect_placed_under_strategy(player_id, _controller_source_id(),
 				str(strategy_card.get("id", "")), placed))
 	return placed.size()
-
-
-static func _strategy_zone_of(player: PlayerState, strategy_id: String) -> int:
-	## The strategy zone holding the card `strategy_id`, or -1.
-	for i in range(player.strategy_zones.size()):
-		if str(player.strategy_zones[i].get("id", "")) == strategy_id:
-			return i
-	return -1
 
 
 func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> int:

@@ -152,6 +152,11 @@ func test_stacks_placed_under_a_strategy_card_fly_one_card_per_stack() -> void:
 	var crystal := Cards.strategy(5, "CRYSTAL")
 	_seats[0].sync_to_state(_player(0, {"monster_zone": 8, "strategy_zones": [crystal]}))
 	await get_tree().process_frame
+	# Host order: the stacks are under it in the state before they fly.
+	var placed := _player(0, {"monster_zone": 8, "strategy_zones": [crystal]})
+	placed.place_stack_under_strategy("CRYSTAL", [Cards.battle(1, 1000, "X"), Cards.battle(1, 1000, "X-UNDER")])
+	placed.place_stack_under_strategy("CRYSTAL", [Cards.battle(1, 1000, "Y")])
+	_seats[0].sync_to_state(placed)
 	_queue.enqueue(_flight(["X", "X-UNDER"], _zone(0, 2),
 			LogPlace.location(0, LogPlace.AREA_STRATEGY, 0), CardFlight.CAUSE_PLACE_UNDER_STRATEGY, 1))
 	_queue.enqueue(_flight(["Y"], _zone(0, 5),
@@ -159,8 +164,10 @@ func test_stacks_placed_under_a_strategy_card_fly_one_card_per_stack() -> void:
 
 	assert_int(_queue._flying.size()).is_equal(2)
 	assert_bool(_shown(_seats[0].strategy_slots[0].get_card())).is_true()
+	assert_str(_stack_badge(_seats[0].strategy_slots[0].get_card())).is_equal("")
 	await _drained()
 	assert_int(_queue._flying.size()).is_equal(0)
+	assert_str(_stack_badge(_seats[0].strategy_slots[0].get_card())).is_equal("x4")
 
 
 func test_a_victory_step_lands_on_the_mirrored_opponents_zone_8() -> void:
@@ -190,6 +197,12 @@ func test_flights_off_shows_the_moved_card_at_once() -> void:
 
 	assert_bool(_queue.is_busy()).is_false()
 	assert_bool(_shown(_zone_card(0, 4))).is_true()
+
+
+## The stack badge a card shows ("" when hidden).
+func _stack_badge(card: Control) -> String:
+	var badge := card.get_node_or_null("StackBadge") as Label if card else null
+	return badge.text if badge and badge.visible else ""
 
 
 ## The one flying card's global position (INF when none flies).

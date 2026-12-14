@@ -79,6 +79,10 @@ var _held_counts: Dictionary[String, int] = {}
 ## a pile (`hold_arrivals`): it shows neither until they land.
 var _discard_pile: Array[Dictionary] = []
 var _incoming_ids: Dictionary[String, Array] = {}
+## Per strategy slot, the ids of the battle cards placed under its card in
+## the last synced state (EBP05-058): its stack badge leaves out the ones
+## still flying there (`hold_arrivals`, LogPlace.AREA_STRATEGY).
+var _strategy_under_ids: Array[Array] = [[], [], []]
 ## Hand cards removed this frame (`_departed_frame`), as `claim_hand_departure`
 ## returns them: where a flight leaving the hand takes off on a board whose
 ## state applied before the flight arrived (a host or solo board).
@@ -94,6 +98,8 @@ var _fresh_frame: int = -1
 const _META_IN_FLIGHT := &"in_flight_mouse_filter"
 ## Areas whose arriving cards hide on the field (`_render_field_holds`).
 const FIELD_FLIGHT_AREAS: Array[String] = [LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER]
+## Meta on a field card `_render_field_holds` hid (so it only shows its own).
+const _META_FIELD_HOLD := &"field_flight_hold"
 ## Badge colour of a card that does not engage (its CP is not in the total).
 const NO_ENGAGE_COLOR := Color(0.6, 0.6, 0.62, 1)
 ## Badge colour of a battle card's "add … to your total" (the monster CP blue).
@@ -700,8 +706,14 @@ func _sync_strategy_zones(state: PlayerState, strategy_cp_mods: Array = []) -> v
 		var cp_mod: int = strategy_cp_mods[i] if i < strategy_cp_mods.size() else 0
 		# Battle cards placed under it (EBP05-058): public to both players,
 		# shown as the stack size; clicking the slot lists them.
-		var held: int = 0 if sz_data.is_empty() \
-				else state.count_cards_under_strategy(str(sz_data.get("id", "")))
+		var under: Array[String] = []
+		if not sz_data.is_empty():
+			for stack: Array in state.get_stacks_under_strategy(str(sz_data.get("id", ""))):
+				for card: Dictionary in stack:
+					under.append(str(card.get("id", "")))
+		if i < _strategy_under_ids.size():
+			_strategy_under_ids[i] = under
+		var held: int = _shown_under_count(under)
 
 		if sz_data.is_empty() and slot.has_card():
 			slot.remove_card(true)
@@ -1015,8 +1027,33 @@ func land_arrival(area: String, card_id: String) -> void:
 func _render_arrivals(area: String) -> void:
 	if area == LogPlace.AREA_DISCARD:
 		_render_discard()
+	elif area == LogPlace.AREA_STRATEGY:
+		_render_strategy_badges()
 	elif FIELD_FLIGHT_AREAS.has(area):
 		_render_field_holds()
+
+
+## How many of `under` (ids under a strategy card) are shown: not still
+## flying there.
+func _shown_under_count(under: Array[String]) -> int:
+	var flying: Array = _incoming_ids.get(LogPlace.AREA_STRATEGY, []).duplicate()
+	var n := 0
+	for id in under:
+		var k := flying.find(id)
+		if k >= 0:
+			flying.remove_at(k)
+		else:
+			n += 1
+	return n
+
+
+func _render_strategy_badges() -> void:
+	for i in range(mini(strategy_slots.size(), _strategy_under_ids.size())):
+		var slot := strategy_slots[i]
+		if slot and slot.has_card():
+			var under: Array[String] = []
+			under.assign(_strategy_under_ids[i])
+			_update_stack_badge(slot.get_card(), 1 + _shown_under_count(under))
 
 
 ## Hide each card on top of a zone (the monster included) whose id a flight
@@ -1032,7 +1069,9 @@ func _render_field_holds() -> void:
 			continue
 		if held.has(str(card.card_data.get("id", ""))):
 			hide_for_flight(card)
-		else:
+			card.set_meta(_META_FIELD_HOLD, true)
+		elif card.has_meta(_META_FIELD_HOLD):
+			card.remove_meta(_META_FIELD_HOLD)
 			show_after_flight(card)
 
 
@@ -1055,6 +1094,7 @@ func release_flight_holds() -> void:
 	_render_deck()
 	_render_discard()
 	_render_field_holds()
+	_render_strategy_badges()
 	if hand_manager:
 		for card: Control in hand_manager.get_cards():
 			land_hand_card(card)
@@ -1369,6 +1409,7 @@ func reset_visuals() -> void:
 
 	# Reset discard card display
 	_discard_pile.clear()
+	_strategy_under_ids = [[], [], []]
 	if _discard_card:
 		_discard_card.visible = false
 		_discard_last_id = ""

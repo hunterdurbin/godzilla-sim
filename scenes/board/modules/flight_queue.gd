@@ -563,11 +563,11 @@ func _land(entry: Entry, k: int, target: Control, fly: Control, epoch: int) -> v
 		_flying.erase(fly)
 		fly.queue_free()
 	var dest := _player_board(LogPlace.side_of(entry.to()))
+	var src := _player_board(LogPlace.side_of(entry.from())) if entry.holds_source else null
 	var landing: Array = entry.ids() if entry.is_stack() else [entry.ids()[k]]
 	for id: Variant in landing:
 		if dest:
 			dest.land_arrival(LogPlace.area_of(entry.to()), str(id))
-		var src := _player_board(LogPlace.side_of(entry.from())) if entry.holds_source else null
 		if src:
 			src.land_arrival(LogPlace.AREA_MONSTER, str(id))
 	if dest and is_instance_valid(target):
