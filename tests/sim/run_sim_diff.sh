@@ -34,8 +34,9 @@
 #   and every pairs/*.txt set for a shared engine change (scripts/core/,
 #   scripts/effects/ outside the set dirs), control.txt for a bot change;
 #   cards no deck plays are listed up front ("Pairs:" lines). Explicit
-#   --pair / --pairs-file still run, ahead of the auto ones; a card a deck of
-#   theirs (or of a control / set pair) plays gets no pair of its own.
+#   --pair / --pairs-file still run, ahead of the auto ones. A changed
+#   card always gets its own pair; a --cover id a deck of theirs (or of a
+#   control / set pair) plays gets none ("Pairs: <id> played by <deck>").
 #   --cover <id,...> (repeatable; ids accumulate) names unchanged cards the
 #   change depends on: --pairs auto (and smoke / auto) picks a deck for each
 #   like a changed card's ("Pairs: + <pair> (covers <id>)"), an id no deck
@@ -425,7 +426,8 @@ main() {
 			|| fail_run "sim_plan.py pairs failed"
 		auto_n=0
 		given_n=0    # planned pairs an explicit --pair / --pairs-file already runs
-		played=""    # ids a deck already in the run plays (no pair planned)
+		played=""    # --cover ids a deck already in the run plays (no pair planned)
+		cards_n=0    # changed card scripts (sim_plan.py's `cards` line)
 		while IFS=$'\t' read -r kind a b; do
 			case "$kind" in
 				pair)
@@ -435,7 +437,10 @@ main() {
 					PAIRS+=("$a")
 					auto_n=$((auto_n + 1))
 					echo "Pairs: + $a ($b)" ;;
-				played) played="${played:+$played }$a" ;;
+				played)
+					played="${played:+$played }$a"
+					echo "Pairs: $a played by $b" ;;
+				cards) cards_n="$a" ;;
 				note) echo "Pairs: $a" ;;
 			esac
 		done <<< "$plan"
@@ -447,12 +452,16 @@ main() {
 				why="its $given_n planned pairs were already given by --pair / --pairs-file"
 			fi
 			[ -n "$played" ] && why="${why:+$why; }a deck already in the run plays $played"
+			# Card scripts changed yet none got a pair: every one is
+			# UNCOVERED or names no card (the notes above say which).
+			changed="no card script or engine file changed"
+			[ "$cards_n" -gt 0 ] && changed="no deck plays the changed cards"
 			if [ -n "$why" ]; then
 				echo "Pairs: auto added none ($why)"
 			elif [ "${#COVER[@]}" -gt 0 ]; then
-				echo "Pairs: auto added none (no card script or engine file changed; no --cover id a deck plays needed a new pair)"
+				echo "Pairs: auto added none ($changed; no --cover id a deck plays needed a new pair)"
 			else
-				echo "Pairs: auto added none (no card script or engine file changed)"
+				echo "Pairs: auto added none ($changed)"
 			fi
 		fi
 	elif [ -n "$COVER_NOTES" ]; then

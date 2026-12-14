@@ -22,7 +22,8 @@ PlayerState local that way.
 
 Also flags an engine function that reports to TriggerDispatcher
 (`dispatcher.trigger_*(`) AFTER it crushes -- a `crush_now(` call or a call to
-a function of the same file that calls it -- the reverse of ADR 0005's order
+a function of the same file that calls it (an inner-class method called as
+`<Class>.<method>(`) -- the reverse of ADR 0005's order
 (write, report, crush; hunterdurbin/godzilla-sim-issue-tracker#88).
 
 A zone write inside an inner class's method (a column-0 `class Name:` block)
@@ -65,23 +66,65 @@ def engine_files():
         yield os.path.relpath(path, ROOT)
 
 
-def _crushing_call_re(chunks):
-    """A call to this file's functions that call crush_now (bare or `self.`),
-    or None when none does."""
-    names = [n for n, chunk in chunks.items() if n and any(
+def _crushing_call_re(text):
+    """A call to this file's functions that call crush_now, or None when none
+    does: a top-level func bare or as `self.<name>(` (func_chunks of the full
+    text), an inner-class method as `<Class>.<name>(` (the innermost class
+    owning it; func_chunks lumps inner classes into the module-level chunk, so
+    _inner_class_crushers reads those)."""
+    names = [re.escape(n) for n, chunk in func_chunks(text).items() if n and any(
         HOOK_RE.search(strip_comment(l)) for l in chunk.body.split("\n"))]
-    if not names:
+    alts = [r"(?<![\w.])(?:self\s*\.\s*)?(?:%s)" % "|".join(names)] if names else []
+    alts += [r"\b%s\s*\.\s*%s" % (re.escape(c), re.escape(m)) for c, m in _inner_class_crushers(text)]
+    if not alts:
         return None
-    return re.compile(r"(?<![\w.])(?:self\s*\.\s*)?(?:%s)\s*\(" % "|".join(map(re.escape, names)))
+    return re.compile(r"(?:%s)\s*\(" % "|".join(alts))
+
+
+INNER_FUNC_RE = re.compile(r"^([ \t]+)(?:static\s+)?func\s+(\w+)")
+NESTED_CLASS_RE = re.compile(r"^([ \t]*)class\s+(\w+)")
+
+
+def _inner_class_crushers(text):
+    """{(class, method)} for each inner-class method whose body calls
+    crush_now; class is the innermost class owning the method. A method runs
+    to the next non-blank, non-comment line indented no deeper than its
+    header."""
+    inner = _inner_class_lines(text)
+    out = set()
+    classes = []  # [(indent, name)]: the classes open at this line
+    method = None  # (indent, class, name)
+    for i, line in enumerate(text.split("\n")):
+        if i not in inner:
+            classes, method = [], None
+            continue
+        code = strip_comment(line)
+        if not code.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" \t"))
+        if method and indent <= method[0]:
+            method = None
+        m = NESTED_CLASS_RE.match(line)
+        if m:
+            classes = [c for c in classes if c[0] < indent] + [(indent, m.group(2))]
+            continue
+        m = INNER_FUNC_RE.match(line)
+        if m:
+            owners = [c for c in classes if c[0] < indent]
+            method = (indent, owners[-1][1], m.group(2)) if owners else None
+            continue
+        if method and HOOK_RE.search(code):
+            out.add(method[1:])
+    return out
 
 
 def report_after_crush(path, text):
     """`<file>::<func>  <report line>` per report made after the function has
     crushed (ADR 0005: write, report, crush). Inner classes are left out, as
-    in violations: their writes are refused outright (inner_class_writes)."""
-    chunks = func_chunks(_without_inner_classes(text))
-    helper_re = _crushing_call_re(chunks)
-    for name, chunk in chunks.items():
+    in violations: their writes are refused outright (inner_class_writes);
+    but a call to an inner-class method that crushes counts as a crush."""
+    helper_re = _crushing_call_re(text)
+    for name, chunk in func_chunks(_without_inner_classes(text)).items():
         lines = [strip_comment(l) for l in chunk.body.split("\n")]
         crushed = False
         for l in lines:
@@ -210,6 +253,21 @@ def self_test():
         # does not order another class's report.
         "class A:\n\tfunc a() -> void:\n\t\tcheck_timing.crush_now(0)\n\nclass B:\n"
         "\tfunc b() -> void:\n\t\tdispatcher.trigger_x(0, c)\n": False,
+        # an inner-class helper that crushes, called as `Class.method(` by a
+        # top-level func before its report, is a crush.
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n\n"
+        "func f() -> void:\n\tOp.run(p)\n\tdispatcher.trigger_x(0, c)\n": True,
+        # ... reported before the helper runs: ADR 0005's order.
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n\n"
+        "func f() -> void:\n\tdispatcher.trigger_x(0, c)\n\tOp.run(p)\n": False,
+        # ... and a sibling method that does not crush is no crush.
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n"
+        "\tstatic func peek(p) -> void:\n\t\tpass\n\n\n"
+        "func f() -> void:\n\tOp.peek(p)\n\tdispatcher.trigger_x(0, c)\n": False,
+        # ... nor is another class's same-named method.
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n"
+        "class Other:\n\tstatic func run(p) -> void:\n\t\tpass\n\n\n"
+        "func f() -> void:\n\tOther.run(p)\n\tdispatcher.trigger_x(0, c)\n": False,
     }
     bad.extend(src for src, expect in order_cases.items()
                if bool(list(report_after_crush(p, src))) != expect)

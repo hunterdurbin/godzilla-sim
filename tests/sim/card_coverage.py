@@ -17,9 +17,9 @@ script carries decides what "exercised" means:
            body, same tail, no inline body): its counts cannot move, so it
            is exercised when a deck of some pair runs the card (a bot only
            consults a hint for a card it holds). A pair's decks are the
-           files its head runs loaded (their [SimDeck] lines); a pair whose
-           head logs have none (a run that failed before any game) falls
-           back to resolving its --decks specs (decklists.py).
+           files its head runs loaded (their [SimDeck] lines); a pair none
+           of whose head logs has one (every run failed before any game)
+           falls back to resolving its --decks specs (decklists.py).
   inert    every changed func is a public `bot_*` hook whose body and
            lead (annotations, comments above it) are unchanged and whose
            header only appended parameters that all have
@@ -35,7 +35,8 @@ depends on) is exercised by presence, not resolution count (a passive such
 as can_play_as_monster resolves nothing): per matchup and pair, the head
 games ([SimResult] lines) whose run loaded a deck holding it (its [SimDeck]
 files, main or monster deck; a run that printed none falls back to its
-pair's --decks specs, as the hint check does), exercised when that total
+pair's --decks specs, per run where the hint check falls back per pair),
+exercised when that total
 is > 0.
 
 Prints the UNEXERCISED card ids (space-separated, each once) on stdout; the
@@ -205,11 +206,11 @@ def logged_deck_files(log):
     return files
 
 
-def run_deck_ids(log, specs, repo, dirs=None):
-    """Card ids of the decks a head run loaded: the files its log names in
-    [SimDeck] lines, else (a run that printed none) its pair's two --decks
-    specs resolved as the game would."""
-    files = logged_deck_files(log)
+def loaded_deck_ids(files, specs, repo, dirs=None):
+    """Card ids of the deck files head runs loaded ([SimDeck] lines), else
+    (none printed) of the pair's two --decks specs resolved as the game
+    would. pair_deck_ids passes a pair's files over every matchup,
+    head_deck_ids one run's."""
     ids = set()
     for path in files:
         ids |= deck_file_ids(path)
@@ -219,26 +220,40 @@ def run_deck_ids(log, specs, repo, dirs=None):
     return ids
 
 
+def _pair_specs(decks, i):
+    return decks[2 * (i - 1):2 * i]
+
+
 def pair_deck_ids(groups, pairs, decks, repo, dirs=None):
-    """Card ids of every deck some pair ran (run_deck_ids over each matchup's
-    head log)."""
+    """Card ids of every deck some pair ran: per pair, the files its head logs
+    (one per matchup) name, falling back to its specs only when none of them
+    names any (loaded_deck_ids)."""
     ids = set()
     for i in range(1, pairs + 1):
-        for _label, gdir in groups:
-            ids |= run_deck_ids(os.path.join(gdir, "head%d.log" % i), decks[2 * (i - 1):2 * i], repo, dirs)
+        files = {path for _label, gdir in groups
+                 for path in logged_deck_files(os.path.join(gdir, "head%d.log" % i))}
+        ids |= loaded_deck_ids(files, _pair_specs(decks, i), repo, dirs)
     return ids
 
 
-def head_games_with(groups, pairs, decks, repo, cid, dirs=None):
+def head_deck_ids(groups, pairs, decks, repo, dirs=None):
+    """{(label, pair number): card ids} of the decks each head run loaded:
+    its own [SimDeck] files, else its pair's specs (loaded_deck_ids). Read
+    once, then shared by every --cover id (head_games_with)."""
+    return {(label, i): loaded_deck_ids(logged_deck_files(os.path.join(gdir, "head%d.log" % i)),
+                                         _pair_specs(decks, i), repo, dirs)
+            for label, gdir in groups for i in range(1, pairs + 1)}
+
+
+def head_games_with(groups, pairs, cid, run_ids):
     """[(label, [games per pair])]: the head games of each matchup and pair
-    whose run loaded a deck holding `cid` (run_deck_ids)."""
+    whose run loaded a deck holding `cid` (run_ids: head_deck_ids)."""
     out = []
     for label, gdir in groups:
         row = []
         for i in range(1, pairs + 1):
-            log = os.path.join(gdir, "head%d.log" % i)
-            has = cid in run_deck_ids(log, decks[2 * (i - 1):2 * i], repo, dirs)
-            row.append(result_count(log) if has else 0)
+            has = cid in run_ids[(label, i)]
+            row.append(result_count(os.path.join(gdir, "head%d.log" % i)) if has else 0)
         out.append((label, row))
     return out
 
@@ -294,9 +309,9 @@ def main(argv):
     if args.cover:
         print("Covered cards (--cover; head games with the card in either deck): %s  total" % head,
               file=sys.stderr)
+        run_ids = head_deck_ids(args.group, args.pairs, args.decks, args.repo)
         for cid in args.cover:
-            cells = [n for _label, row in head_games_with(args.group, args.pairs, args.decks, args.repo, cid)
-                     for n in row]
+            cells = [n for _label, row in head_games_with(args.group, args.pairs, cid, run_ids) for n in row]
             total = sum(cells)
             print("  %-12s %s  %d%s" % (cid, "  ".join(str(n) for n in cells), total,
                                         "" if total else "  UNEXERCISED: in no head game's deck"), file=sys.stderr)

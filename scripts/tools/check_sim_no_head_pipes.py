@@ -4,7 +4,9 @@
 `head` exits after N lines and closes the pipe; a filter still writing to it
 (`sed`, `grep`, `find`, `awk`, ...) can report "Broken pipe" on stderr (seen on
 the Ubuntu CI runners), which lands in the sim report and flakes
-`test_sim_verdicts.sh`. Use a filter that stops on its own instead. One plain
+`test_sim_verdicts.sh`. `|& head` too. Stop the filter that reads the file
+itself instead: one that stops early downstream of another pipe (`a | grep -m 1
+x`) breaks a's pipe just the same. One plain
 rule, no exceptions, test-only files included
 (hunterdurbin/godzilla-sim-issue-tracker#206).
 """
@@ -15,16 +17,18 @@ import sys
 
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 
-# `| head` as a command (also `$(… | head)`); not `a || head`, and not a word
-# glued to both sides of the bar: that is a `case` pattern (`base|head)`) or
-# prose, so `f|head` goes unseen too (write pipes with spaces).
-HEAD_PIPE = re.compile(r"(?<!\|)(?:(?<!\w)\|\s*|\|\s+)head\b")
-# A pipe ending the line (`… |` or `… | \`) continues on the next one.
-PIPE_AT_EOL = re.compile(r"(?<!\|)\|\s*\\?\s*$")
+# `| head` or `|& head` as a command (also `$(… | head)`); not `a || head`,
+# and not a word glued to both sides of the bar: that is a `case` pattern
+# (`base|head)`) or prose, so `f|head` goes unseen too (write pipes with spaces).
+HEAD_PIPE = re.compile(r"(?<!\|)(?:(?<!\w)\|&?\s*|\|&?\s+)head\b")
+# A pipe ending the line (`… |`, `… |&` or `… | \`) continues on the next one.
+PIPE_AT_EOL = re.compile(r"(?<!\|)\|&?\s*\\?\s*$")
 HEAD_FIRST = re.compile(r"^\s*head\b")
 
-ADVICE = ("stop the filter itself: `grep -m N`, `sed -n '/re/{p;q;}'`,"
-          " `awk '...{print; if (++c >= n) exit}'` or `find ... -print -quit`")
+ADVICE = ("stop the filter that reads the file itself, not downstream of a pipe"
+          " (`a | grep -m 1 x` still breaks a's pipe): `grep -m N x f`,"
+          " `sed -n '/re/{p;q;}' f`, `awk '...{print; if (++c >= n) exit}' f`"
+          " or `find ... -print -quit`")
 
 
 def problems(text):
@@ -52,6 +56,9 @@ CASES = [
     ("continued pipe, backslash", "grep a f | \\\n\thead -1\n", 1),
     ("or", "a || head\n", 0),
     ("continued or", "a ||\n\thead\n", 0),
+    ("stderr pipe", "grep x f |& head -1\n", 1),
+    ("stderr pipe, tight", "grep x f |&head\n", 1),
+    ("continued stderr pipe", "grep a f |&\n\thead -1\n", 1),
 ]
 
 
@@ -61,6 +68,12 @@ def main():
         got = len(problems(text))
         if got != want:
             print("sim no head pipes: self-test %s -> %d, want %d" % (label, got, want))
+            failed += 1
+    # `grep x f | grep -m 1 y` still breaks grep x's pipe: the advice must say
+    # the stopping filter reads the file itself.
+    for phrase in ("reads the file itself", "not downstream of a pipe"):
+        if phrase not in ADVICE:
+            print("sim no head pipes: self-test advice: ADVICE lacks %r" % phrase)
             failed += 1
     files = sorted(glob.glob(os.path.join(REPO, "tests", "sim", "*.sh")))
     for path in files:
