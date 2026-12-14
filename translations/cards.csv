@@ -1282,11 +1282,11 @@ CARD_ESD03-003_NAME,Godzilla(2026),
 CARD_ESD03-003_DESC,"<Enter> Reveal the top card of your deck. If it is a monster card, add it to your hand. Otherwise, send it to your discard pile.
 <Opponent’s Turn> <Dominate> At the beginning of the counter phase, <Destroy> all of your opponent’s rank 6 or lower battle cards in the same column as this card. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",
 CARD_ESD03-004_NAME,Godzilla(2026),
-CARD_ESD03-004_DESC,"<Enter> Reveal cards from the top of your deck equal to the number of the zone this card is in. Add 1 red monster card with <《Godzilla》> from among them to your hand, then return the rest to your deck and shuffle it.",
+CARD_ESD03-004_DESC,"<Enter> Reveal from the top of your deck a number of cards equal to the number of the zone this card occupies. Add 1 red 《Godzilla》 monster card from among them to your hand, then return the rest to your deck and shuffle.",
 CARD_ESD03-005_NAME,Godzilla(2026),
 CARD_ESD03-005_DESC,"If there is a rank IV monster card under this card, this card gains +15,000 threat level.
 At the beginning of your end phase, if this card has 3 or more <Rage>, you may advance this card by 1 zone.
-<Awakening 8> This card gains +15,000 threat level.",
+<Awakening 8> This card gains +15,000 threat level. (Active if this card is in zone 8.)",
 CARD_ESD03-006_NAME,Godzilla(2023),
 CARD_ESD03-006_DESC,"<Enter> Reduce your opponent's rank I monster card's <Rage> by 1.
 <Dominate> This card gains +3000 counter power. (Active if your monster card is in the same zone as or a zone ahead of your opponent's monster card.)",

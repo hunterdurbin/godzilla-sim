@@ -1,8 +1,9 @@
 extends CardEffect
 
 ## ESD05-005: Engineered Future - Strategy Rank 6 (White)
-## In order from lowest rank, <Destroy> 3 battle cards in your zones. If you
-## <Destroy> 3, play 1 of the highest rank battle cards from your discard pile.
+## <Destroy> 3 of your battle cards in your zones, starting with the lowest
+## rank. If you <Destroy> 3 cards this way, play 1 battle card with the highest
+## rank from your discard pile.
 ##
 ## Tested: Yes
 ## Known issues: None

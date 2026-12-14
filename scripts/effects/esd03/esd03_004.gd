@@ -1,9 +1,9 @@
 extends CardEffect
 
 ## ESD03-004: Godzilla(2026) - Monster Rank 4 (Red)
-## <Enter> Reveal cards from the top of your deck equal to the number of the
-## zone this card is in. Add 1 red monster card with <《Godzilla》> from among
-## them to your hand, then return the rest to your deck and shuffle it.
+## <Enter> Reveal from the top of your deck a number of cards equal to the
+## number of the zone this card occupies. Add 1 red 《Godzilla》 monster card
+## from among them to your hand, then return the rest to your deck and shuffle.
 ##
 ## Tested: Yes
 ## Known issues: None

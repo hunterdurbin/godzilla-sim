@@ -47,7 +47,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 35000,
 		"invasion_icon": 1,
-		"description": "<Enter> Reveal cards from the top of your deck equal to the number of the zone this card is in. Add 1 red monster card with <《Godzilla》> from among them to your hand, then return the rest to your deck and shuffle it.",
+		"description": "<Enter> Reveal from the top of your deck a number of cards equal to the number of the zone this card occupies. Add 1 red 《Godzilla》 monster card from among them to your hand, then return the rest to your deck and shuffle.",
 		"effect_script": "res://scripts/effects/esd03/esd03_004.gd"
 	},
 	{
@@ -59,7 +59,7 @@ var CARDS: Array[Dictionary] = [
 		"traits": [CardEnums.CardTrait.GODZILLA, CardEnums.CardTrait.MINUS_ZERO],
 		"threat_level": 30000,
 		"invasion_icon": 1,
-		"description": "If there is a rank IV monster card under this card, this card gains +15,000 threat level.\nAt the beginning of your end phase, if this card has 3 or more <Rage>, you may advance this card by 1 zone.\n<Awakening 8> This card gains +15,000 threat level.",
+		"description": "If there is a rank IV monster card under this card, this card gains +15,000 threat level.\nAt the beginning of your end phase, if this card has 3 or more <Rage>, you may advance this card by 1 zone.\n<Awakening 8> This card gains +15,000 threat level. (Active if this card is in zone 8.)",
 		"effect_script": "res://scripts/effects/esd03/esd03_005.gd"
 	},
 	{
