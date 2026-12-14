@@ -5,7 +5,7 @@ structured log both features share.
 
 | File | Role |
 |---|---|
-| `replay_data.gd` | `ReplayData` — replay model + disk manager: per-turn full-state snapshots + log tokens under `user://replays/<version>/recent|favorites/` (max 50 recent, favorites exempt); `save_to_file`/`load_from_file`/`list_replays`/`toggle_favorite`; static `pending_replay` hands off to the viewer (`scenes/replay/ReplayViewer.tscn`) |
+| `replay_data.gd` | `ReplayData` — replay model + disk manager: per-turn full-state snapshots + log tokens under `user://replays/<version>/recent|favorites/` (max 50 recent, favorites exempt); `save_to_file`/`load_from_file`/`list_replays`/`toggle_favorite`; static `pending_replay` hands off to the viewer (`scenes/replay/ReplayViewer.tscn`); `flights_of(snapshot)` decodes a snapshot's recorded card flights (`[]` for a replay recorded before flights existed) |
 | `replay_recorder.gd` | `ReplayRecorder` — host-side capture: debounced per-frame snapshots + synchronous phase-boundary snapshots; `start()` → `finish(winner…)` → `save()` |
 | `game_serializer.gd` | `GameSerializer` — (de)serializes PlayerState/GameState to card-ID dicts, shared by replays AND the save/load feature (`user://saves/<version>/…`, same recent/favorites scheme); `card_to_id`/`id_to_card` via `CardData.get_card_by_id()`; static `pending_load` handoff |
 | `game_log.gd` | `GameLog` — structured log tokens (static constructors like `played_battle`, `invaded`, `counter_succeeded`) + locale-aware BBCode `render()` so each client renders the shared log in its own language; also chat BBCode. Loads effect icons from `res://assets/effects/icons/<en\|ja>/…`. Engine tokens carry the optional cause-scope fields `eid` / `cause` / `from` (and `result` on `ability_resolved`), stamped by `CauseScope` (ADR 0007); a token without `cause` sits at depth 0. `render(token, viewer_seat)` reads "You" for the viewer's seat (`NO_VIEWER` in replays); `KIND_BY_TYPE` / `kind_of` give each entry its kind (icon + accent in the view; `scripts/tools/check_log_kinds.py` fails on a constructor type missing from it); `render_plain_lines(entries, viewer_seat)` is the shared plain-text path (export, bug report): 2 spaces per depth, banners, `⤷ from` captions. Hidden information (hunterdurbin/godzilla-sim-issue-tracker#123 rows 16–18): a card that moved hidden → hidden unrevealed carries `hidden: true` (`hidden_ids` on a multi-card token) and renders as a count ("1 card") on both seats; `render(…, names_hidden = true)` (the replay viewer's GameLogView) names it as a dimmed `hidden:` chip; `for_broadcast` is the copy the host sends, its hidden ids blanked |
@@ -13,6 +13,18 @@ structured log both features share.
 | `log_locator.gd` | `LogLocator` — pure: a log row's or chip's outline targets (`row_targets` / `chip_targets`; an ability resolution entry → its Source card) and `resolve(target, players)` against the PlayerStates shown → card (still the visible card there) or area (buried there — no badge, hunterdurbin/godzilla-sim-issue-tracker#123 row 29 — gone, a hidden area, or missing from a replay snapshot) — hunterdurbin/godzilla-sim-issue-tracker#131 rows H1, H2, H4, H5, H8. Chip metas carry the card's instance id (`card_link`), so a chip knows its copy |
 | `game_log_layout.gd` | `GameLogLayout` — pure layout of an append-only log: depth by following `cause` (indent capped at 4, deeper rows badge), `⤷ from` entry, phase dividers held back until their phase has an entry. Shared by `GameLogView` (`scenes/board/hud/`) and `render_plain_lines` |
 | `game_log_export.gd` | `GameLogExport.export_log()` — dumps the log as plain text (`GameLog.render_plain_lines`) to `user://game_logs/game_log_<timestamp>.txt` |
+
+## Card flights in replays
+
+`ReplayRecorder.on_card_flight` stores each flight (full ids) on the snapshot
+that shows where it landed (`flights`). The viewer owns a `FlightQueue`
+(`claim_hand` points it at the hand panels): a one-step play (Next,
+auto-play) queues `ReplayData.flights_of(snapshot)` after the snapshot
+renders, at the Animation speed setting; every other render (Prev, turn
+jumps, the slider, Play From Here) first `clear()`s the queue and shows the
+end state with nothing flying. Auto-play waits for the queue before the next
+step. Old replays have no `flights` key and play as before, never back-filled
+(hunterdurbin/godzilla-sim-issue-tracker#239 row 14).
 
 ## Pipeline
 

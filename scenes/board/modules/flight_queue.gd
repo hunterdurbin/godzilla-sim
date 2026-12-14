@@ -73,6 +73,13 @@ static var forced_mode: int = -1
 ## Per-instance speed that wins over the mode, or -1 (tests).
 var speed_override: float = -1.0
 
+## Replay viewer (#249): the queue has no GameSession and its hand is the
+## viewer's hand panels, so it finds the cards a flight lands as through
+## this, `(seat: int, card_ids: Array) -> Array[Control]` (null for a card
+## not shown), each hidden with `PlayerBoard.hide_for_flight`. Unset on a
+## game board (PlayerBoard.claim_hand_arrivals).
+var claim_hand: Callable
+
 ## The speed flights play at right now: the forced mode, else the user's
 ## setting, read live. 0 = Off: nothing flies and the queue drains at once.
 var speed: float:
@@ -148,6 +155,8 @@ func _ready() -> void:
 	_board = get_parent()
 	_session = _board.get_node_or_null("GameSession") as GameSession
 	if _session == null:
+		if claim_hand.is_valid():
+			return # the replay viewer feeds `enqueue` itself
 		push_error("[FlightQueue] No GameSession sibling — flights will not play.")
 		return
 	_sync = _session.get_node_or_null("MultiplayerSync") as MultiplayerSync
@@ -198,7 +207,7 @@ func enqueue(flight: Dictionary) -> void:
 	if src:
 		src.hold_count(LogPlace.area_of(entry.from()), entry.ids().size())
 	_claim(entry)
-	if _claims_hand(entry) and entry.unclaimed() > 0:
+	if _claims_hand(entry) and entry.unclaimed() > 0 and not claim_hand.is_valid():
 		# A client's destination cards appear when the broadcast's state
 		# applies, later this frame.
 		_claim_late.call_deferred(entry)
@@ -226,7 +235,9 @@ func _claim(entry: Entry) -> void:
 	var ids := entry.ids()
 	for i in range(ids.size()):
 		if entry.cards[i] == null:
-			entry.cards[i] = dest.claim_hand_arrivals([ids[i]])[0]
+			var claimed: Array = claim_hand.call(dest.player_id, [ids[i]]) if claim_hand.is_valid() \
+					else dest.claim_hand_arrivals([ids[i]])
+			entry.cards[i] = claimed[0]
 
 
 ## The retry once this frame's state has applied. A card still missing
