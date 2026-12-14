@@ -10,8 +10,11 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##   - action steps: every other action button is refused and pulses the
 ##     dialog, as does a click off the step's targets; then the step's one
 ##     game action, played the way a player would, passes it;
-##   - the goal: Lesson complete (never the end-game panel), then leaving
-##     it (Lessons by click, Continue by pad A) tears the match down.
+##   - the goal: Lesson complete (never the end-game panel), with Continue
+##     only when the course has a later available lesson, as lesson select
+##     starts it (the last lesson has none, row 12); then leaving it (Lessons
+##     by click, pad A on the focused button: Continue, or Lessons on the
+##     last lesson) tears the match down.
 ##
 ##   godot --path . res://tests/ui/LessonPlaythroughTest.tscn
 ## Env: LESSON_PATH (default Lesson 05), LESSON_NUMBER (default 5),
@@ -23,7 +26,8 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##
 ## Supported game actions: PLAY_BATTLE, PLAY_STRATEGY, GAIN_RAGE,
 ## PLAY_MONSTER, INVADE and PASS (End Main), an action step's fixed
-## zone-pick answers (`select_zone`, on the board the engine asks about;
+## zone-pick answers (`select_zone`, on the board the engine asks about)
+## and card-search answers (`search_cards`, Lesson 14's Revenge pick; both
 ## `_answer_fixed`) and an answer step's engine choice (`_answer_choice`:
 ## the rank-up pick, the deck search pick). A lesson that needs another
 ## adds it to `_play_action` / `_answer_fixed` / `_answer_choice`.
@@ -44,6 +48,8 @@ var _drag: bool = OS.get_environment("LESSON_TEST_INPUT") == "drag"
 var _provoked_pulses: int = 0
 ## The target seat of each zone pick the current action step opened.
 var _zone_pick_seats: Array[int] = []
+## Lesson complete offers Continue (a later lesson is available).
+var _has_next: bool = true
 
 
 func _ready() -> void:
@@ -57,7 +63,10 @@ func _ready() -> void:
 	await _tick(2)
 	_scene = SCENE.instantiate()
 	get_tree().root.add_child(_scene)
-	_check(_scene.start(_lesson_path, number, LESSON_COUNT), "the lesson did not start: %s" % _lesson_path)
+	# As lesson select starts it: Continue only when a later lesson is available.
+	_has_next = LessonCourse.next_available(LessonCourse.LESSONS, number - 1) >= 0
+	_check(_scene.start(_lesson_path, number, LESSON_COUNT, _has_next),
+			"the lesson did not start: %s" % _lesson_path)
 	await _tick(30)
 	var count := _scene.runner.step_count()
 	for n in range(1, count + 1):
@@ -146,11 +155,13 @@ func _goal_step(n: int, step: LessonStep) -> void:
 	var layer := _scene.layer
 	_check(layer.complete_panel.visible and not layer.dialog.visible, "Lesson complete shown")
 	_check(not _scene.board.end_game_panel.visible, "the end-game panel showed in a lesson")
+	_check(layer.continue_button.visible == _has_next,
+			"Continue %s on Lesson complete" % ("missing" if _has_next else "shown with no next lesson"))
 	await _shot("%02d_goal_complete" % n)
 
 
 ## Leave from the Lesson complete screen: Lessons by click, or pad A on
-## the screen's focused button (Continue).
+## the screen's focused button (Continue; Lessons on the last lesson).
 func _leave() -> void:
 	var left: Array[String] = []
 	_scene.lessons_requested.connect(func() -> void: left.append("lessons"))
@@ -160,7 +171,8 @@ func _leave() -> void:
 	else:
 		await _click(_scene.layer.lessons_button.get_global_rect().get_center())
 	await _tick(3)
-	_check(left == (["continue"] if _pad else ["lessons"]), "the complete screen did not lead on: %s" % [left])
+	var expected := "continue" if _pad and _has_next else "lessons"
+	_check(left == [expected], "the complete screen did not lead on: %s" % [left])
 	_check(_scene.board == null and _scene.runner.turn_manager == null, "leaving freed no match")
 
 
@@ -328,6 +340,8 @@ func _answer_fixed(n: int, step: LessonStep) -> void:
 					continue
 				await _provoke_refusal(n, _other_zone_of(seat, zone_name))
 				await _click(board.board_targets.rect_of(zone_name).get_center())
+			"search_cards":
+				await _pick_search_card(n, str(answer["card"]))
 			_:
 				_check(false, "step %d: %s answers are not driven yet (add them to _answer_fixed)" % [
 					n, answer.get("choice", "")])
@@ -400,32 +414,37 @@ func _answer_choice(n: int, step: LessonStep) -> void:
 		"search_cards":
 			# The deck search gallery (Lesson 13's Evolution), parked until
 			# this step and brought back by it.
-			var overlay: DeckSearchOverlayUI = _scene.board.deck_search_overlay
-			await _until(func() -> bool: return overlay.visible, "step %d: the deck search to show" % n)
-			await _tick(5)
-			await _shot("%02d_action_search_offer" % n)
-			var wanted := str(step.action["card"])
-			var pick := _grid_card(overlay, func(id: String) -> bool: return id == wanted)
-			_check(pick != null, "step %d: %s is not offered" % [n, step.action["card"]])
-			if pick == null:
-				return
-			if _pad:
-				await _pad_to(pick, get_viewport().gui_get_focus_owner)
-				await _press_physical(JOY_BUTTON_A)
-				return
-			# Another offered card is refused (one pulse) and leaves the
-			# prompt open.
-			var wrong := _grid_card(overlay, func(id: String) -> bool: return id != wanted)
-			if wrong != null:
-				var pulses := _scene.layer.pulse_count
-				await _click(wrong.get_global_rect().get_center())
-				_check(_scene.layer.pulse_count == pulses + 1, "step %d: another search pick did not pulse" % n)
-				_check(_step() == n and overlay.visible, "step %d: another search pick was taken" % n)
-				_provoked_pulses += 1
-				await _settle_pulse()
-			await _click(pick.get_global_rect().get_center())
+			await _pick_search_card(n, str(step.action["card"]))
 		_:
 			_check(false, "step %d: the %s answer is not driven yet (add it to _answer_choice)" % [n, choice])
+
+
+## Pick `wanted` (a base id) in the deck search gallery once it shows: an
+## answer step's search (Lesson 13's Evolution) or an action step's fixed
+## answer (Lesson 14's Revenge pick from the discard pile).
+func _pick_search_card(n: int, wanted: String) -> void:
+	var overlay: DeckSearchOverlayUI = _scene.board.deck_search_overlay
+	await _until(func() -> bool: return overlay.visible, "step %d: the deck search to show" % n)
+	await _tick(5)
+	await _shot("%02d_action_search_offer" % n)
+	var pick := _grid_card(overlay, func(id: String) -> bool: return id == wanted)
+	_check(pick != null, "step %d: %s is not offered" % [n, wanted])
+	if pick == null:
+		return
+	if _pad:
+		await _pad_to(pick, get_viewport().gui_get_focus_owner)
+		await _press_physical(JOY_BUTTON_A)
+		return
+	# Another offered card is refused (one pulse) and leaves the prompt open.
+	var wrong := _grid_card(overlay, func(id: String) -> bool: return id != wanted)
+	if wrong != null:
+		var pulses := _scene.layer.pulse_count
+		await _click(wrong.get_global_rect().get_center())
+		_check(_scene.layer.pulse_count == pulses + 1, "step %d: another search pick did not pulse" % n)
+		_check(_step() == n and overlay.visible, "step %d: another search pick was taken" % n)
+		_provoked_pulses += 1
+		await _settle_pulse()
+	await _click(pick.get_global_rect().get_center())
 
 
 ## The first selectable card in a gallery (a card-grid viewer, the deck

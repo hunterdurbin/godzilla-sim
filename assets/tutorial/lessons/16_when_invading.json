@@ -1,0 +1,38 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_16_when_invading.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L16_STEP_01",
+			"spotlight": ["P2.RageDisplay", "P1.CPDisplay"], "dialog": "centre"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L16_STEP_02", "dialog": "top",
+			"card": {"card": "ESD02-005", "at": "P1.Zone3", "callouts": ["text"]}
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L16_STEP_03",
+			"spotlight": ["ActionPanel/Row2/Invade"], "dialog": "top",
+			"action": {"action": "INVADE", "card": "ESD02-013"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L16_STEP_04",
+			"spotlight": ["P1.Zone5", "P2.RageDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L16_STEP_05",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L16_STEP_06",
+			"spotlight": ["P2.Zone5"], "dialog": "bottom",
+			"wait": {"moment": "counter_check", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L16_STEP_07", "dialog": "centre",
+			"wait": {"moment": "end_phase_advance", "seat": "P1"}
+		}
+	]
+}

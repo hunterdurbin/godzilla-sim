@@ -38,7 +38,7 @@ names no EffectHandler member (untyped receivers fail only at runtime).
 | `trigger_match.gd` | `TriggerMatch`: one matched ability — `ability` (index), `ctx` (`ctx.ability` set), `once_per_turn_key`, `per_step` (Q381 per-point Rage split) |
 | `trigger_filters.gd` | Pure static clauses of the filter keys (cause, direction, card type, monster column, <Dominate>) for TriggerGate |
 | `check_timing.gd` | `CheckTiming`: single owner of check timing (10.4.3) — rule actions (crush, illegal cards), the standby pool, the active ability (`get_active_effect_summary`), `run_effect`, `note_effect_resolving`, `note_passive_applied` / `note_passive_stopped` / `note_passive_terms` |
-| `standby_entry.gd` | `StandbyEntry`: one ability in standby (player, card, callback, `still_applies`; `method`, and the game log `cause` / `from` CheckTiming.submit captures) |
+| `standby_entry.gd` | `StandbyEntry`: one ability in standby (player, card, callback, `still_applies`; `method`, and the game log `cause` / `from` CheckTiming.submit captures). `copy_key` lists pending copies of one ability once in the order prompt, so they resolve in order with no prompt (Q381 Rage copies; Q382 【When Invading】 copies). Every per-zone copy of one 【When Invading】 ability from one invasion shares a `copy_key`; copies count as different (and prompt for order) only when the card overrides `CardEffect.when_invading_copy_variant()`, whose result becomes the entry's `copy_variant` (EBP05-002: its step into zone 6; EBP01-007: its step's crush). The variant is a short translated phrase (`tr`): the order prompt appends it to that copy's label, and `STR_EFF_COPY_VARIANT_OTHER` ("other step") to a copy with none, so the listed copies read apart. `check_when_invading_copy_variant.py` flags a card whose `on_when_invading` reads its zone params or `ctx.metadata` without declaring a variant, but it cannot see reads done through helper functions or board state: a card author doing that must declare a variant (maintainer decision, hunterdurbin/godzilla-sim-issue-tracker#176) |
 | `cause_scope.gd` | `CauseScope` (`EffectHandler.log_scope`, ADR 0007): the game log's cause scope. First listener of both `log_message` signals; stamps every token in place with `eid`, `cause` and (ability resolution entries) `from`. TurnManager opens a player action's scope (`begin_action` / `end_action`, opened by the action's own line); CheckTiming opens each ability resolution (`open_ability_entry` / `close_ability_entry`, also called by the on-the-spot on_destroy / rage-reset resolutions) and reopens the last one's scope for the rule actions after it. An entry whose operation logs lines under it opens their scope on itself (`push_last_entry` / `pop`): a replaced destroy's "would be …" entry, and an effect play onto a stack, logged before its Overload (`pop_to_entry`, hunterdurbin/godzilla-sim-issue-tracker#136). The `ability_resolved` entry is emitted just before its first child, or at the end marked `declined` (the prompt primitives call `note_declined`) / `no_effect`; it carries the condition keywords that gated the ability (`TriggerMatch.keywords` → "· Awakening 6", "· Dominate"). MonsterMover hands each step to `hold_move`, which folds the consecutive steps of one move into one `monster_moved` entry (`steps` keeps them; `end_move` or the next entry emits it). Every log line is the engine's own (crush, counter and reshuffle included), so no listener builds or stamps a copy. Also tracks the cards in the public state while an effect goes on (`note_public` / `is_public` / `forget_public`, 5.10.1): CardMover counts, rather than names, a card moving hidden → hidden that no effect revealed (`GameLog.KEY_HIDDEN`, hunterdurbin/godzilla-sim-issue-tracker#123 row 16) |
 | `log_places.gd` | `LogPlaces` (`EffectHandler.log_places`, hunterdurbin/godzilla-sim-issue-tracker#131): stamps the `places` of every card a log token names (`LogPlace`, `scripts/replay/`) — its origin (where the card was when the previous token was stamped) and destination (where it is now), or `at` for a card that did not move (an ability resolution entry's Source card when it starts resolving). Implicit like the cause scope: `CauseScope` calls it on each new token and resolution entry; token types whose `zone_index` names the zone left override the index (a line logged before its move or after another line of the same operation), and an emit site may name an origin itself (`GameLog.effect_put_card_on_bottom_of_deck`'s `origin`) |
 | `trigger_dispatcher.gd` | `trigger_*`: operations report what happened; each finds the watching abilities (private `_collect_*`, the only `StandbyEntry` builders) and submits them to `check_timing`. Also `apply_rage_reset` |
@@ -372,9 +372,7 @@ exactly TWO narrow classes, and the default is to NOT use it:
 - When you do gate: read PUBLIC state only (the pending list is visible to
   both players — hand/deck contents would leak), and keep the body
   re-check (except for a trigger-moment condition above).
-- The virtual is direct-called (like `area_change_still_applies`): do NOT add it to
-  `generate_trigger_map.sh` METHODS — it is exempted in
-  `test_effect_smoke.gd` `METHODS_EXEMPT_NAMES`.
+- The virtual is direct-called, so it is not in METHODS (§ Codegen).
 
 ## Codegen — trigger_map.gd
 
@@ -384,7 +382,14 @@ hook in `githooks/` regenerates it when this dir changes). Rules:
 - **NEVER run the script while a headless game/harness is running** — it
   rewrites trigger_map.gd mid-load.
 - Adding a new CardEffect virtual? Add it to `METHODS` in
-  `generate_trigger_map.sh` too.
+  `generate_trigger_map.sh` too — unless it is **direct-called**: bound and
+  called by the engine, never gated by `has_trigger()`. A direct-called
+  virtual is NOT added to METHODS; it is exempted in
+  `tests/unit/effects/cards/test_effect_smoke.gd` `METHODS_EXEMPT_NAMES`
+  instead. Today: `ability_applies` (TriggerGate's trigger-time gate),
+  `area_change_still_applies` (10.6.3 resolution-time gate) and
+  `when_invading_copy_variant` (order-prompt key of a 【When Invading】
+  copy, see the `standby_entry.gd` row above).
 - The unit-test smoke suite (`tests/unit/effects/cards/`) FAILS if
   trigger_map.gd is stale — that's the currency gate.
 

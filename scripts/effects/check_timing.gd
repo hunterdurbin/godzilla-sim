@@ -600,7 +600,9 @@ func _choose_entry(player_id: int, pool: Array) -> StandbyEntry:
 	## one ability (shared copy_key, Q381) are listed once; picking it
 	## resolves its earliest copy, and the pool is offered again after, so
 	## another ability can still go between copies. Only copies of one
-	## ability pending → no prompt.
+	## ability pending → no prompt. Copies whose copy_variant differs (a
+	## <When Invading> copy that plays differently on its step) are listed
+	## apart.
 	var indices: Array[int] = []
 	var listed_keys: Dictionary = {}
 	var by_seq: Array[int] = []
@@ -610,6 +612,8 @@ func _choose_entry(player_id: int, pool: Array) -> StandbyEntry:
 	by_seq.sort_custom(func(a: int, b: int) -> bool: return pool[a].seq < pool[b].seq)
 	for i in by_seq:
 		var key: String = pool[i].copy_key
+		if not key.is_empty():
+			key += "|" + _variant_of(pool[i])
 		if not key.is_empty():
 			if listed_keys.has(key):
 				continue
@@ -643,11 +647,29 @@ func _entry_label(entry: StandbyEntry, label: String, pool: Array) -> String:
 	## card instance for a DIFFERENT printed ability (a card with several
 	## abilities triggering at once), so the player can tell them apart.
 	## Copies of one ability (Q381) get none: the marker would not help.
+	## Copies of one ability listed apart because they play differently
+	## (another entry shares the copy_key with a different copy_variant)
+	## get their variant appended ("other step" for the one with none).
 	for other: StandbyEntry in pool:
 		if other.ability != entry.ability and other.card.get("id", "") == entry.card.get("id", "") \
 				and other.player_id == entry.player_id:
-			return tr("STR_EFF_ABILITY_LABEL_FMT") % [label, entry.ability + 1]
+			label = tr("STR_EFF_ABILITY_LABEL_FMT") % [label, entry.ability + 1]
+			break
+	if entry.copy_key.is_empty():
+		return label
+	var variant := _variant_of(entry)
+	for other: StandbyEntry in pool:
+		if other != entry and other.player_id == entry.player_id \
+				and other.copy_key == entry.copy_key and _variant_of(other) != variant:
+			var shown: String = variant if not variant.is_empty() else tr("STR_EFF_COPY_VARIANT_OTHER")
+			return tr("STR_EFF_COPY_VARIANT_FMT") % [label, shown]
 	return label
+
+
+static func _variant_of(entry: StandbyEntry) -> String:
+	## What sets this copy's play apart from its ability's other copies
+	## (CardEffect.when_invading_copy_variant): "" when it plays alike.
+	return str(entry.copy_variant.call()) if entry.copy_variant.is_valid() else ""
 
 
 func _merge_pending(pool: Array) -> void:

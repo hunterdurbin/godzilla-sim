@@ -31,6 +31,11 @@ func bot_can_fulfill_on_when_invading(owner: PlayerState, _opponent: PlayerState
 			and owner.hand.any(func(card: Dictionary) -> bool: return int(card.get("invasion_icon", 0)) >= 2)
 
 
+func when_invading_copy_variant(_ctx: EffectContext, _from_zone: int, to_zone: int) -> String:
+	# Only the step into zone 6 does anything.
+	return tr("STR_EFF_EBP05_002_COPY_VARIANT") if to_zone == 6 else ""
+
+
 func on_when_invading(ctx: EffectContext, _from_zone: int, to_zone: int) -> void:
 	if to_zone != 6:
 		return

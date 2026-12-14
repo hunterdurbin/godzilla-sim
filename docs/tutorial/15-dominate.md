@@ -5,8 +5,9 @@ lesson. Conventions: [README](README.md#conventions).
 
 ## Goal
 
-【Dominate】 abilities work only while your monster is in the same zone
-number as the opponent's monster, or further. Catch up and switch one on.
+【Dominate】 abilities work only while your monster's zone number is the same
+as or higher than the opponent's monster's (12.10.2). Catch up and switch one
+on.
 
 **End condition:** your counter phase counters the opponent's monster.
 
@@ -47,28 +48,23 @@ Turn **9** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
 
 1. **explain** · card **ESD03-006 Godzilla(2023)** @ `P1.Zone1`, enlarged ·
    callouts: *counter power* (2000), *【Dominate】 text* · top
-   "This battle card has **【Dominate】**: +3000 counter power while your
-   monster's zone number is equal to or higher than your opponent's monster's
-   zone number." (12.10.1, 12.10.2; JA Q647)
+   STR_TUTORIAL_L15_STEP_01 (12.10.1, 12.10.2; JA Q647)
 2. **explain** · `P1.Zone4` + `P2.Zone5` · centre
-   "You are in zone 4, they are in zone 5: you are behind, so Dominate is
-   off. Counter power 2000 against their 5000." (12.10.2, 10.3.3, 7.4.2)
+   STR_TUTORIAL_L15_STEP_02 (12.10.2, 10.3.3, 7.4.2)
 3. **action** · `ActionPanel/Row2/Invade` · top
-   "Invade one zone: press **Invade** and discard Humanity's Crime and
-   Punishment (invasion icon 1)."
+   STR_TUTORIAL_L15_STEP_03 (8.6.1)
    - Allowed action: `INVADE` discarding **ESD03-008** from hand.
 4. **explain** · `P1.Zone5` + `P1.CPDisplay` · top
-   "Zone 5 against zone 5: equal counts. Dominate is on: 2000 + 3000 =
-   **5000**." (12.10.2)
+   STR_TUTORIAL_L15_STEP_04 (12.10.2)
 5. **action** · `ActionPanel/Row2/EndMain` · top
-   "Press **End Main**."
+   STR_TUTORIAL_L15_STEP_05
    - Allowed action: `PASS`.
 6. **explain** · `P2.Zone5` · bottom · *waits for:* your counter check
-   "5000 against 5000: **countered**. Zone 5 doesn't move back; they rank
-   up." (7.4.3, 5.15.1.1, 5.15.1.2; Q88, Q91)
-7. **explain** · spotlight none · centre
-   "Awakening checks your own zone; Dominate compares you with your
-   opponent. Lesson complete."
+   (reaching it lets the counter run)
+   STR_TUTORIAL_L15_STEP_06 (7.4.3, 5.15.1.1, 5.15.1.2; Q88, Q91)
+7. **explain** · spotlight none · centre · *waits for:* your end-phase
+   advance (holds the board still through step 6, Open question 4)
+   STR_TUTORIAL_L15_STEP_07
 
 ## Scripted opponent moves
 
@@ -78,7 +74,7 @@ None. (The opponent's rank-up has one candidate, ESD04-002, which has no
 ## Rules cited
 
 - 5.15.1.1 only zones 6–8 move back; 5.15.1.2 rank-up. 7.4.2–7.4.3 counter
-  phase. 10.3.3 a conditional ability is inactive while its condition is not
+  phase. 8.6.1 invasion. 10.3.3 a conditional ability is inactive while its condition is not
   met. 12.10.1–12.10.2 【Dominate】: active if your monster's zone number is
   equal to or greater than the opponent monster's.
 - Q88: "Q: Is the counter successful if the total Counter Power is the same as the opponent's Threat Level? A: Yes, as long as the value is equal or greater, it will be successful."
@@ -87,11 +83,49 @@ None. (The opponent's rank-up has one candidate, ESD04-002, which has no
 
 ## Open questions
 
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#175); the maintainer may still
+override them.
+
 1. **Same shape as Lesson 11.** Awakening and Dominate use the same
    "invade, then counter" exercise, on purpose, to contrast them. Merge into
    one lesson, or keep two? Maintainer's call.
+   **Kept both** (README § Maintainer decisions 6).
 2. **ESD03 reachability.** Rank II at turn 9 means the opponent countered you
-   once early; plausible but not shown.
+   once early; plausible but not shown. **Left as is:** the lesson does not
+   narrate how the board came about.
 3. **ESD03-001 under the stack.** Its 【When Invading】 is on the rank I card
    under the stack and does not apply (3.2.3.1). Fine, but the stack inspector
-   will show it.
+   will show it. **Left as is:** the invasion discards a strategy card, so
+   even ESD03-001's own condition (a monster card discarded) would not be
+   met; the headless test checks your rage stays 0.
+4. **Rank-up narration timing** (as Lesson 11, Open question 3). **Settled
+   with two waits:** step 6 waits for your counter check, and reaching it
+   lets the counter run, so the step shows the countered board (rank II in
+   zone 5); the goal waits for your end-phase advance, so the board stays as
+   the counter left it while step 6 is read.
+5. **CPDisplay live update.** Step 4 needs `P1.CPDisplay` to show 5,000 right
+   after the invasion. **Already the case** (Lesson 11, Open question 2): the
+   board's CP number is RulesEngine's counter sum, re-read on every board
+   sync; no engine change.
+6. **ESD03-007's 【Dominate】 in hand.** After the invasion your two
+   Godzilla(2026) battle cards in hand show a −1 rank badge: their own
+   【Dominate】 (you invaded this turn) lets them be played one rank lower.
+   The lesson does not mention it, and step 5 refuses the play. A possible
+   follow-up for the wording pass: name it in step 4 as a second Dominate
+   ability that just switched on.
+7. **Wording changed from the draft** (for the maintainer's pass; the text
+   is `translations/strings.csv`): step 1 names Godzilla(2023) instead of
+   "this battle card" and says "but only while your monster's zone number
+   is the same as or higher than your opponent's monster's" instead of
+   "while … is equal to or higher than … zone number" (an interim "in the
+   same zone as your opponent's monster, or further" was dropped: each
+   player has their own zones, and 12.10.2 compares zone numbers); step 2 says "You are in zone 4 and they are in zone 5" and
+   "2000 counter power against their threat level of 5000"; step 3 says
+   "which has a 1 in its invasion icon" instead of "(invasion icon 1)";
+   step 4 says "level" instead of "equal counts" and "5000 counter power";
+   step 5 adds "The counter phase comes next."; step 6 says "Their monster
+   is in zone 5, so it doesn't move back, but it ranks up." instead of
+   "Zone 5 doesn't move back; they rank up."; step 7 says "compares yours
+   with your opponent's" instead of "compares you with your opponent".
+   Steps 2, 4 and 7 bracket 【Dominate】 and 【Awakening】.

@@ -33,6 +33,9 @@ const METHODS_EXEMPT_NAMES := [
 	# Trigger-time gate — direct-called by TriggerGate on every ability it
 	# matches, never has_trigger()-gated.
 	"ability_applies",
+	# Order-prompt key of an on_when_invading standby entry — bound by the
+	# dispatcher only on a matched ability (hunterdurbin/godzilla-sim-issue-tracker#176).
+	"when_invading_copy_variant",
 ]
 
 

@@ -12,7 +12,8 @@ extends RefCounted
 ##   - Back returns through explain steps, never past the action step just
 ##     passed (row 19; check_back_stops_at)
 ## and the moves and reads several lessons share: play_monster, invade,
-## answer_zone_pick_with, base_ids, counter_numbers.
+## answer_zone_pick_with, answer_search_with, record_counters, base_ids,
+## counter_numbers.
 ##
 ## Always exit() it (after_test below): it ends the runner and tears down
 ## its match. Its signal handlers are bound methods, not lambdas capturing
@@ -207,6 +208,40 @@ func _on_zone_pick(pid: int, target: int, zones: Array[int], _prompt: String, _s
 		return # the scripted seat answers from its own script
 	picks.append([pid, target, zones.duplicate()])
 	runner.input.resolve_zone_target.call_deferred(zone_index)
+
+
+## Answer each card search the engine puts to the human with the offered
+## card `card_id` (a base id; the board's click on it in the deck search
+## gallery), appending the offered base ids to `searches` for each. A
+## bound method, like answer_zone_pick_with. A search that does not offer
+## `card_id` is an error, answered with no card so the engine moves on.
+func answer_search_with(card_id: String, searches: Array[Array] = []) -> void:
+	runner.input.deck_search_requested.connect(_on_search.bind(card_id, searches))
+
+
+func _on_search(pid: int, matching: Array[Dictionary], _all: Array[Dictionary], _prompt: String,
+		_skip: bool, card_id: String, searches: Array[Array]) -> void:
+	if pid != HUMAN:
+		return # the scripted seat answers from its own script
+	searches.append(base_ids(matching))
+	for card in matching:
+		if CardUtils.base_id(card) == card_id:
+			runner.input.resolve_deck_search.call_deferred(card)
+			return
+	push_error("answer_search_with: %s not offered (offered %s)" % [card_id, base_ids(matching)])
+	runner.input.resolve_deck_search.call_deferred({})
+
+
+## Append the countering seat to `countered` each time a counter succeeds
+## (GameEvents.counter_succeeded). A bound method, like
+## answer_zone_pick_with.
+func record_counters(countered: Array[int]) -> void:
+	runner.turn_manager.events.counter_succeeded.connect(_on_counter_succeeded.bind(countered))
+
+
+func _on_counter_succeeded(pid: int, _cp: int, _threat: int, _rage_threat: int, _effect_threat: int,
+		countered: Array[int]) -> void:
+	countered.append(pid)
 
 
 # --- Probes: what the current step allows ---

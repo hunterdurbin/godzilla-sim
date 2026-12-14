@@ -932,6 +932,8 @@ STR_EFF_CHOOSE_ONE,Choose one:,ひとつ選ぶ:
 STR_EFF_CHOOSE_EFFECT,Choose an effect:,効果を選ぶ:
 STR_EFF_CHOOSE_ABILITY,Choose which ability to resolve:,発動する能力を選ぶ:
 STR_EFF_ABILITY_LABEL_FMT,%s (ability %d),%s (能力%d)
+STR_EFF_COPY_VARIANT_FMT,%s (%s),%s (%s)
+STR_EFF_COPY_VARIANT_OTHER,other step,他の進攻
 STR_EFF_EBP02_012_PROMPT_FMT,Place %s under %s instead of sending it to discard?,%sを捨て札に送らず%sの下に置く?
 STR_EFF_REVEALED_CARDS,Revealed cards:,公開されたカード:
 STR_EFF_REVEALED_FROM_DECK_TOP,Revealed from deck top:,山札の上から公開:
@@ -990,6 +992,7 @@ STR_EFF_EVOLVE_BATTLE,Choose a battle card with Evolution to evolve:,<進化>を
 STR_EFF_DECK_ARRANGE_TOP,"Put cards on top of deck in order, or send to discard:",順序を決めて山札の上に置くか、捨て札へ:
 STR_EFF_DECK_LOOK_TOP,Look at the top card — keep on top or send to discard:,山札の上を見る — 上に戻すか捨て札へ:
 STR_EFF_DECK_TOP_OR_SKIP,"Top card of deck (select to send to discard, or skip to keep on top):",山札の上 (選択で捨て札へ、スキップで上に残す):
+STR_EFF_EBP01_007_COPY_VARIANT,crushed your battle card,自分の交戦カードを破壊した
 STR_EFF_EBP01_020_PROMPT,Reduce Rage by 1 to search deck for a monster with Burst?,<怒り>を1減らして<強襲>を持つ怪獣を山札から探す?
 STR_EFF_EBP01_020_SEARCH,Search for a monster card with Burst to add to your hand:,<強襲>を持つ怪獣カードを手札に加える:
 STR_EFF_EBP01_019_SEARCH,Search for a Kamacuras battle card to play:,<カマキラス>の交戦カードを探して出す:
@@ -1135,6 +1138,7 @@ STR_EFF_EBP04_087_PROMPT,Choose a battle card to destroy (one per remaining colo
 STR_EFF_EBP04_088_PROMPT,Return up to 2 non-green battle cards from your discard pile to your hand:,捨て札から緑以外の交戦カードを最大2枚手札に戻す:
 STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1ゾーン前進させますか？
 STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《MINUS ZERO》を持つカード1枚を手札に加える:
+STR_EFF_EBP05_002_COPY_VARIANT,step into zone 6,エリア6への進攻
 STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるゾーンの数と同じ枚数、山札の上からカードを公開しますか？
 STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<侵攻2>を持つカード1枚を手札に加える:
 STR_EFF_EBP05_008_PROMPT,Play 1 Evolution battle card with Baby Godzilla or Little Godzilla from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
@@ -1396,3 +1400,23 @@ STR_TUTORIAL_L13_STEP_02,Evolve: pick [b]Mothra(imago)(1992)[/b] from your deck.
 STR_TUTORIAL_L13_STEP_03,"Mothra(imago) is now on top. Only the [b]top card[/b] counts: 5000 counter power, not 6000.",
 STR_TUTORIAL_L13_STEP_04,"Mothra(imago)'s [b]【Enter】[/b]: it was played through Evolution, so you draw 1 card.",
 STR_TUTORIAL_L13_STEP_05,"【Evolution】 works at the beginning of each of your main phases while the card is in a zone. It's optional, and the new card always comes from your deck, never from your hand. Lesson complete.",
+STR_TUTORIAL_L14_STEP_01,"Dorat has [b]【Revenge】[/b]: when it goes from the field to your discard pile, you may return 1 《King Ghidorah》 monster card from your discard pile to your hand.",
+STR_TUTORIAL_L14_STEP_02,Your monster destroys your own battle cards in the zones it moves into. That counts for 【Revenge】.,
+STR_TUTORIAL_L14_STEP_03,"Press [b]Invade[/b] and discard a Godzillasaurus (invasion icon 1). For Dorat's 【Revenge】, take back [b]King Ghidorah(1991)[/b].",
+STR_TUTORIAL_L14_STEP_04,Your monster moves into zone 4 and Dorat is destroyed. [b]【Revenge】![/b] King Ghidorah(1991) comes back from your discard pile to your hand.,
+STR_TUTORIAL_L14_STEP_05,"It's rank III like your monster: you could play it, or discard it for rage.",
+STR_TUTORIAL_L14_STEP_06,"【Revenge】 works on either player's turn. It does not happen when you replace a battle card by playing another on top, or when the card is under another card. Lesson complete.",
+STR_TUTORIAL_L15_STEP_01,"This Godzilla(2023) has [b]【Dominate】[/b]: +3000 counter power, but only while your monster's zone number is [b]the same as or higher than[/b] your opponent's monster's.",
+STR_TUTORIAL_L15_STEP_02,"You are in zone 4 and they are in zone 5: you are [b]behind[/b], so 【Dominate】 is off. [b]2000[/b] counter power against their threat level of 5000.",
+STR_TUTORIAL_L15_STEP_03,"Invade one zone: press [b]Invade[/b] and discard Humanity's Crime and Punishment, which has a 1 in its invasion icon.",
+STR_TUTORIAL_L15_STEP_04,"Zone 5 against zone 5: [b]level[/b]. 【Dominate】 is on: 2000 + 3000 = [b]5000[/b] counter power.",
+STR_TUTORIAL_L15_STEP_05,Press [b]End Main[/b]. The counter phase comes next.,
+STR_TUTORIAL_L15_STEP_06,"5000 against 5000: [b]countered[/b]. Their monster is in zone 5, so it doesn't move back, but it ranks up.",
+STR_TUTORIAL_L15_STEP_07,"【Awakening】 checks your own zone; 【Dominate】 compares yours with your opponent's. Lesson complete.",
+STR_TUTORIAL_L16_STEP_01,"Their monster's threat level is 8000, plus 2 rage (10000): [b]18000[/b]. Your counter power: 5000 + 3000 = [b]8000[/b]. Not close.",
+STR_TUTORIAL_L16_STEP_02,"Your monster has [b]【When Invading】[/b]: reduce your opponent's rage by 1, twice if you invaded 2 zones. It happens after your monster has finished advancing.",
+STR_TUTORIAL_L16_STEP_03,Invade with a 2: press [b]Invade[/b] and discard Destoroyah Perfect Form.,
+STR_TUTORIAL_L16_STEP_04,"Zone 3 → zone 5, then 【When Invading】 twice: their rage 2 → 0. Their threat level is back to [b]8000[/b].",
+STR_TUTORIAL_L16_STEP_05,Press [b]End Main[/b]. The counter phase comes next.,
+STR_TUTORIAL_L16_STEP_06,"8000 against 8000: [b]countered[/b]. Their monster goes back from zone 6 to zone 5, and it ranks up.",
+STR_TUTORIAL_L16_STEP_07,"【When Invading】 only happens when your monster really advances by invading: not on the end-phase advance, and not if it can't move. Lesson complete.",
