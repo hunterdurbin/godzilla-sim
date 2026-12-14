@@ -3,8 +3,8 @@ extends GdUnitTestSuite
 ## Official errata 2026.11.20 (https://en.godzilla-cardgame.com/errata/982/):
 ## ESD01-016 / ESD01-016+ are recognized as EPR-004 / EPR-004+ for deck
 ## construction. Both Rumble formats ban ESD01-016 and a deck containing it is
-## told to use EPR-004 instead (`card_pool.replaced_by`); Unrestricted and
-## BULKZILLA are untouched.
+## told to use EPR-004 instead (`card_pool.replaced_by`); Unrestricted still
+## allows ESD01-016, and BULKZILLA adds EPR-004 to its pool beside it.
 
 const RUMBLE := ["rumble_west", "rumble_east"]
 

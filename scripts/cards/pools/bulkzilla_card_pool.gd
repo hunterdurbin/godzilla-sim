@@ -221,5 +221,6 @@ const CARDS: Array[String] = [
 	"EBP04-087", # C
 	"EBP04-088", # C
 	# EPR
+	"EPR-004", # Recognized as ESD01-016 (errata 2026.11.20: https://en.godzilla-cardgame.com/errata/982/)
 	"EPR-005", # Reprinted as common in EBP04
 ]

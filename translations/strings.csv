@@ -863,7 +863,7 @@ STR_LOG_STOP_RAGE_FLOOR_FMT,{CARD} kept Rage from going lower,{CARD}が<怒り>�
 STR_LOG_STOP_ADVANCE_FMT,{CARD} prevented the advance,{CARD}が前進を防いだ
 STR_LOG_STOP_MOVE_FMT,{CARD} could not be moved,{CARD}は移動できない
 STR_LOG_STOP_STRATEGY_FMT,{CARD} prevented playing a strategy card,{CARD}が戦略カードの出現を防いだ
-STR_LOG_STOP_STRATEGY_RANK_FMT,{CARD} stopped rank-{RANK} strategy plays,{CARD}が元々のランク{RANK}の戦略カードの出現を防いだ
+STR_LOG_STOP_STRATEGY_RANK_FMT,{CARD} stopped rank-{RANK} strategy plays,{CARD}が元々の等級{RANK}の戦略カードの出現を防いだ
 STR_LOG_STOP_DISCARD_RETURN_FMT,{CARD} kept the discard pile out of the deck,{CARD}が捨て札を山札に戻させなかった
 STR_LOG_STOP_MONSTER_MOVE_FMT,{CARD} prevented moving the monster,{CARD}が怪獣の移動を防いだ
 STR_LOG_STOP_INVASION_FMT,{CARD} prevented the invasion,{CARD}が進攻を防いだ
