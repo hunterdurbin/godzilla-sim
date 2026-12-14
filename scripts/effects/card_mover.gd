@@ -54,6 +54,8 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 	## the card) and submit every watcher in one standby batch (10.4.3):
 	## on_discarded_for_invasion (INVASION_COST only), the card's own
 	## on_discard_from_hand and the on_hand_card_discarded watchers. Emits
+	## GameEvents.card_flight once (hand → discard pile, one group;
+	## CardFlight cause rage / invade / effect discard, by `cause`),
 	## GameEvents.cards_discarded_from_hand once and EffectHandler.log_message
 	## (EFFECT only). Never prompts. Engine-internal: card scripts discard
 	## through select_hand_card / discard_hand_to. Cards not in the hand are
@@ -66,6 +68,8 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 	if discarded.is_empty():
 		return
 	player.add_cards_to_discard(discarded)
+	CardFlight.emit(events, discarded, LogPlace.location(player_id, LogPlace.AREA_HAND),
+			LogPlace.location(player_id, LogPlace.AREA_DISCARD), _discard_flight_cause(cause))
 	if cause == DiscardCause.EFFECT:
 		_log_effect_discard(player_id, discarded, true)
 	if events:
@@ -76,6 +80,16 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 	# (hunterdurbin/godzilla-sim-issue-tracker#49).
 	var cause_player_id: int = check_timing.effect_controller_id if cause == DiscardCause.EFFECT else -1
 	dispatcher.trigger_hand_cards_discarded_batch(player_id, discarded, cause, cause_player_id)
+
+
+static func _discard_flight_cause(cause: DiscardCause) -> String:
+	## The card-flight cause a hand discard flies as (CardFlight; ADR 0012).
+	match cause:
+		DiscardCause.GAIN_RAGE:
+			return CardFlight.CAUSE_RAGE_DISCARD
+		DiscardCause.INVASION_COST:
+			return CardFlight.CAUSE_INVADE_DISCARD
+	return CardFlight.CAUSE_EFFECT_DISCARD
 
 
 func _log_effect_discard(player_id: int, cards: Array[Dictionary], from_hand: bool) -> void:

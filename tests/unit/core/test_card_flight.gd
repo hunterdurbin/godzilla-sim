@@ -91,6 +91,75 @@ func test_each_operation_gets_its_own_group() -> void:
 	assert_int(int(flights[0][CardFlight.KEY_GROUP])).is_not_equal(int(flights[1][CardFlight.KEY_GROUP]))
 
 
+# --- Discards (hunterdurbin/godzilla-sim-issue-tracker#243) ---
+
+func _discard_flights(flights: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for f in flights:
+		if LogPlace.area_of(f[CardFlight.KEY_TO]) == LogPlace.AREA_DISCARD:
+			out.append(f)
+	return out
+
+
+func test_gain_rage_flies_the_card_hand_to_discard() -> void:
+	var state := States.make_state({"p0": {"hand": [Cards.battle(1, 1000, "R")]}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	await session["action_handler"].execute(CardEnums.ActionType.GAIN_RAGE, {"hand_index": 0}, state)
+
+	var discards := _discard_flights(flights)
+	assert_int(discards.size()).is_equal(1)
+	var f := discards[0]
+	assert_str(f[CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_RAGE_DISCARD)
+	assert_dict(f[CardFlight.KEY_FROM]).is_equal(LogPlace.location(0, LogPlace.AREA_HAND))
+	assert_dict(f[CardFlight.KEY_TO]).is_equal(LogPlace.location(0, LogPlace.AREA_DISCARD))
+	assert_array(_ids(f)).contains_exactly(["R"])
+
+
+func test_the_invasion_cost_flies_hand_to_discard() -> void:
+	var state := States.make_state({"p0": {
+		"hand": [Cards.battle(1, 5000, "COST", [], 1)], "monster_zone": 1}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	await session["action_handler"].execute(CardEnums.ActionType.INVADE, {"hand_index": 0}, state)
+
+	var discards := _discard_flights(flights)
+	assert_int(discards.size()).is_equal(1)
+	assert_str(discards[0][CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_INVADE_DISCARD)
+	assert_array(_ids(discards[0])).contains_exactly(["COST"])
+
+
+func test_an_effect_discard_of_several_cards_is_one_flight_from_the_discarders_seat() -> void:
+	# Seat 1 discards its whole hand (an opponent's effect may make it):
+	# every card it loses flies in one group, seat 1's hand → seat 1's pile.
+	var state := States.make_state({"p1": {"hand": [
+		Cards.battle(1, 1000, "H0"), Cards.battle(1, 1000, "H1"), Cards.battle(1, 1000, "H2")]}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	var discarded: Array[Dictionary] = await session["effect_handler"].discard_hand_to(1, 0)
+
+	assert_int(discarded.size()).is_equal(3)
+	assert_int(flights.size()).is_equal(1)
+	var f := flights[0]
+	assert_str(f[CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_EFFECT_DISCARD)
+	assert_dict(f[CardFlight.KEY_FROM]).is_equal(LogPlace.location(1, LogPlace.AREA_HAND))
+	assert_dict(f[CardFlight.KEY_TO]).is_equal(LogPlace.location(1, LogPlace.AREA_DISCARD))
+	assert_array(_ids(f)).contains_exactly_in_any_order(["H0", "H1", "H2"])
+
+
+func test_a_discard_is_public_to_every_viewer() -> void:
+	var state := States.make_state({"p0": {"hand": [Cards.battle(1, 1000, "R")]}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+	await session["action_handler"].execute(CardEnums.ActionType.GAIN_RAGE, {"hand_index": 0}, state)
+
+	for viewer: int in [0, 1, -1]:
+		assert_array(_ids(CardFlight.for_viewer(_discard_flights(flights)[0], viewer))).contains_exactly(["R"])
+
+
 # --- Viewer blanking ---
 
 func _draw_flight(seat: int) -> Dictionary:
