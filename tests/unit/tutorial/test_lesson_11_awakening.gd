@@ -30,19 +30,6 @@ func after_test() -> void:
 	_play = null
 
 
-## P1's counter numbers against P2's monster, as P1's counter phase sums
-## them (RulesEngine, which CPDisplay and RageDisplay read too): total_cp
-## with card bonuses such as Awakening (7.4.2, 12.4.2), threat with rage.
-func _counter_numbers() -> Dictionary:
-	return _play.runner.turn_manager.rules_engine.compute_counter_numbers(_play.state())
-
-
-## Invade, discarding the hand card `card_id`.
-func _invade(card_id: String) -> void:
-	await _play.act(CardEnums.ActionType.INVADE, card_id)
-	await _play.frames()
-
-
 func test_the_lesson_file_reads_as_the_script() -> void:
 	var lesson := LessonPlay.check_file(LESSON, ["explain", "explain", "explain", "action",
 		"explain", "action", "explain", "explain"])
@@ -61,8 +48,8 @@ func test_the_preset_board_is_the_scripts() -> void:
 	assert_int(you.monster_zone).is_equal(3)
 	assert_bool(you.is_awakening(4)).is_false()
 	assert_str(CardUtils.base_id(you.get_zone_top_card(ZONE_1))).is_equal(REINFORCEMENTS)
-	assert_int(_counter_numbers()["total_cp"]).is_equal(2000)
-	assert_int(_counter_numbers()["threat"]).is_equal(5000)
+	assert_int(_play.counter_numbers()["total_cp"]).is_equal(2000)
+	assert_int(_play.counter_numbers()["threat"]).is_equal(5000)
 	assert_int(you.hand.size()).is_equal(6)
 	assert_int(you.rage).is_equal(0)
 	# Them: Destoroyah Juvenile Form in zone 5, threat 5000, no rage.
@@ -86,15 +73,15 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	# Step 4: Invade discarding Operation Wadatsumi only (Shinseimaru also
 	# has a 1, and is refused).
 	_play.expect_action_step(4, [[CardEnums.ActionType.INVADE, WADATSUMI, {}]])
-	await _invade(WADATSUMI)
+	await _play.invade(WADATSUMI)
 
 	# Step 5: zone 4, Reinforcements awake: 2000 + 3000 (12.4.2).
 	_play.expect_explain(5)
 	assert_int(you.monster_zone).is_equal(4)
 	assert_bool(you.is_awakening(4)).is_true()
 	assert_str(CardUtils.base_id(you.get_zone_top_card(ZONE_1))).is_equal(REINFORCEMENTS)
-	assert_int(_counter_numbers()["total_cp"]).is_equal(5000)
-	assert_int(_counter_numbers()["threat"]).is_equal(5000)
+	assert_int(_play.counter_numbers()["total_cp"]).is_equal(5000)
+	assert_int(_play.counter_numbers()["threat"]).is_equal(5000)
 	assert_str(CardUtils.base_id(you.discard_pile.back())).is_equal(WADATSUMI)
 
 	# Step 6: End Main only.
@@ -128,10 +115,10 @@ func test_another_game_action_does_not_pass_the_invade_step() -> void:
 	_play.next_to(4)
 	# Were the board to let it through, invading by discarding Shinseimaru
 	# resolves but is not the step's game action.
-	await _invade(SHINSEIMARU)
+	await _play.invade(SHINSEIMARU)
 	assert_int(_play.step()).is_equal(4)
 
 
 func test_back_returns_through_the_explain_steps_only() -> void:
 	_play = LessonPlay.new(LESSON)
-	await _play.check_back_stops_at(4, func() -> void: await _invade(WADATSUMI))
+	await _play.check_back_stops_at(4, func() -> void: await _play.invade(WADATSUMI))

@@ -106,3 +106,11 @@ override them.
 4. **Invasion icon callout on a strategy card.** Step 3's callout needed an
    anchor on the strategy frame (`scenes/tutorial/card_anatomy.gd`): the
    icon is printed bottom right on the landscape card.
+5. **Wording changed from the draft** (for the maintainer's pass): step 1
+   bolds "your"; step 2 says "Reinforcements is asleep" for "it's asleep"
+   (the spotlight is on the zone, so "it" read as the monster); step 3 is
+   rewritten to "Invade one zone: discard a card with a 1 in its invasion
+   icon, like Operation Wadatsumi" (item 4's callout, and names the card
+   step 4 discards); step 5 adds "counter power" after 5000; step 6 adds
+   "The counter phase comes next." (item 3: step 7 shows the counter's
+   result); step 8 writes the keyword as 【Awakening】.

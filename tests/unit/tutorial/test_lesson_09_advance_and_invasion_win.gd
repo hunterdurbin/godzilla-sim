@@ -39,30 +39,9 @@ func after_test() -> void:
 	_play = null
 
 
-func _ids(cards: Array) -> Array[String]:
-	var out: Array[String] = []
-	for card: Dictionary in cards:
-		out.append(CardUtils.base_id(card))
-	return out
-
-
-## Answer the human's zone pick with `zone_index` when the engine asks (the
-## board's click on that zone).
-func _answer_zone_pick_with(zone_index: int) -> void:
-	_play.runner.input.zone_target_requested.connect(
-		func(_pid: int, _target: int, _zones: Array[int], _prompt: String, _skip: bool, _max_rank: int) -> void:
-			_play.runner.input.resolve_zone_target.call_deferred(zone_index))
-
-
 ## Burning Godzilla's Rampage from the hand into strategy zone `slot`.
 func _play_rampage(slot: int) -> void:
 	await _play.act(CardEnums.ActionType.PLAY_STRATEGY, RAMPAGE, {"strategy_index": slot})
-	await _play.frames()
-
-
-## Invade, discarding the hand card `card_id`.
-func _invade(card_id: String) -> void:
-	await _play.act(CardEnums.ActionType.INVADE, card_id)
 	await _play.frames()
 
 
@@ -95,7 +74,7 @@ func test_the_preset_board_is_the_scripts() -> void:
 
 func test_the_lesson_plays_to_its_goal() -> void:
 	_play = LessonPlay.new(LESSON)
-	_answer_zone_pick_with(ZONE_8)
+	_play.answer_zone_pick_with(ZONE_8)
 	var you := _play.you()
 	var opponent := _play.opponent()
 	var endings: Array[Array] = []
@@ -120,7 +99,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_bool(opponent.zone_has_battle_card(ZONE_8)).is_false()
 	assert_bool(opponent.zone_has_battle_card(ZONE_7)).is_false()
 	assert_bool(opponent.zone_has_battle_card(ZONE_1)).is_true()
-	assert_array(_ids(opponent.discard_pile)).contains([SHINSEIMARU, REINFORCEMENTS])
+	assert_array(LessonPlay.base_ids(opponent.discard_pile)).contains([SHINSEIMARU, REINFORCEMENTS])
 	assert_str(CardUtils.base_id(you.get_zone_top_card(ZONE_8))).is_equal(SUPER_X)
 
 	# Steps 6-9: explain.
@@ -129,7 +108,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	# Step 10: Invade discarding Destoroyah Perfect Form only (no zone).
 	_play.expect_action_step(10, [[CardEnums.ActionType.INVADE, DESTOROYAH, {}]])
 	assert_array(endings).is_empty()
-	await _invade(DESTOROYAH)
+	await _play.invade(DESTOROYAH)
 
 	# Step 11, the goal: into zone 8, crushing your Super-X there (Q42: "Q:
 	# When a monster card advances through multiple zones, are the battle
@@ -142,7 +121,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_bool(_play.runner.turn_manager.is_game_over).is_true()
 	assert_int(you.monster_zone).is_equal(9)
 	assert_bool(you.zone_has_battle_card(ZONE_8)).is_false()
-	assert_array(_ids(you.discard_pile)).contains([SUPER_X, DESTOROYAH])
+	assert_array(LessonPlay.base_ids(you.discard_pile)).contains([SUPER_X, DESTOROYAH])
 	_play.expect_goal(11)
 
 
@@ -151,13 +130,13 @@ func test_another_game_action_does_not_pass_the_strategy_step() -> void:
 	_play.next_to(5)
 	# Were the board to let it through, an invasion discarding Battra(imago)
 	# resolves but is not the step's game action.
-	await _invade(BATTRA)
+	await _play.invade(BATTRA)
 	assert_int(_play.step()).is_equal(5)
 
 
 func test_another_game_action_does_not_pass_the_invade_step() -> void:
 	_play = LessonPlay.new(LESSON)
-	_answer_zone_pick_with(ZONE_8)
+	_play.answer_zone_pick_with(ZONE_8)
 	_play.next_to(5)
 	await _play_rampage(0)
 	_play.next_to(10)
@@ -165,7 +144,7 @@ func test_another_game_action_does_not_pass_the_invade_step() -> void:
 	# Were the board to let it through, an invasion discarding Battra(imago)
 	# (icon 1) resolves, stops in zone 8 (one zone from zone 7, 8.6.1) and
 	# is not the step's game action.
-	await _invade(BATTRA)
+	await _play.invade(BATTRA)
 	assert_int(_play.step()).is_equal(10)
 	assert_int(_play.you().monster_zone).is_equal(8)
 	assert_bool(_play.runner.turn_manager.is_game_over).is_false()
@@ -173,5 +152,5 @@ func test_another_game_action_does_not_pass_the_invade_step() -> void:
 
 func test_back_returns_through_the_explain_steps_only() -> void:
 	_play = LessonPlay.new(LESSON)
-	_answer_zone_pick_with(ZONE_8)
+	_play.answer_zone_pick_with(ZONE_8)
 	await _play.check_back_stops_at(5, func() -> void: await _play_rampage(0))

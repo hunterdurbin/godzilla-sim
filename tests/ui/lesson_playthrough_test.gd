@@ -385,7 +385,8 @@ func _answer_choice(n: int, step: LessonStep) -> void:
 					"step %d: the rank-up pick to show" % n)
 			await _tick(5)
 			await _shot("%02d_action_rankup_offer" % n)
-			var pick := _grid_card(viewer, str(step.action["card"]))
+			var wanted := str(step.action["card"])
+			var pick := _grid_card(viewer, func(id: String) -> bool: return id == wanted)
 			_check(pick != null, "step %d: %s is not offered" % [n, step.action["card"]])
 			if pick == null:
 				return
@@ -403,17 +404,18 @@ func _answer_choice(n: int, step: LessonStep) -> void:
 			await _until(func() -> bool: return overlay.visible, "step %d: the deck search to show" % n)
 			await _tick(5)
 			await _shot("%02d_action_search_offer" % n)
-			var pick := _grid_card(overlay, str(step.action["card"]))
+			var wanted := str(step.action["card"])
+			var pick := _grid_card(overlay, func(id: String) -> bool: return id == wanted)
 			_check(pick != null, "step %d: %s is not offered" % [n, step.action["card"]])
 			if pick == null:
 				return
 			if _pad:
-				await _pad_focus_to(pick)
+				await _pad_to(pick, get_viewport().gui_get_focus_owner)
 				await _press_physical(JOY_BUTTON_A)
 				return
 			# Another offered card is refused (one pulse) and leaves the
 			# prompt open.
-			var wrong := _other_grid_card(overlay, str(step.action["card"]))
+			var wrong := _grid_card(overlay, func(id: String) -> bool: return id != wanted)
 			if wrong != null:
 				var pulses := _scene.layer.pulse_count
 				await _click(wrong.get_global_rect().get_center())
@@ -426,39 +428,12 @@ func _answer_choice(n: int, step: LessonStep) -> void:
 			_check(false, "step %d: the %s answer is not driven yet (add it to _answer_choice)" % [n, choice])
 
 
-## Walk the pad focus over a gallery's cards to `target` with the D-pad.
-func _pad_focus_to(target: Control) -> void:
-	for i in range(30):
-		var focused := get_viewport().gui_get_focus_owner()
-		if focused == target:
-			return
-		var to := target.get_global_rect().get_center()
-		var from := focused.get_global_rect().get_center() if focused else to + Vector2(0, -1)
-		var d := to - from
-		var button := JOY_BUTTON_DPAD_DOWN
-		if absf(d.y) > 30.0:
-			button = JOY_BUTTON_DPAD_DOWN if d.y > 0 else JOY_BUTTON_DPAD_UP
-		else:
-			button = JOY_BUTTON_DPAD_RIGHT if d.x > 0 else JOY_BUTTON_DPAD_LEFT
-		await _press_physical(button)
-	_check(false, "the pad focus never reached %s (on %s)" % [target, get_viewport().gui_get_focus_owner()])
-
-
-## The selectable card `card_id` (base id) in a gallery (a card-grid
-## viewer, the deck search), or null.
-func _grid_card(viewer: Control, card_id: String) -> Control:
+## The first selectable card in a gallery (a card-grid viewer, the deck
+## search) whose base id passes `wanted(base_id: String) -> bool`, or null.
+func _grid_card(viewer: Control, wanted: Callable) -> Control:
 	for card in viewer.find_children("*", "", true, false):
 		if "card_data" in card and "is_selectable" in card and card.is_selectable \
-				and CardUtils.base_id(card.card_data) == card_id:
-			return card
-	return null
-
-
-## A selectable card in a gallery that is not `card_id` (base id), or null.
-func _other_grid_card(viewer: Control, card_id: String) -> Control:
-	for card in viewer.find_children("*", "", true, false):
-		if "card_data" in card and "is_selectable" in card and card.is_selectable \
-				and CardUtils.base_id(card.card_data) != card_id:
+				and wanted.call(CardUtils.base_id(card.card_data)):
 			return card
 	return null
 

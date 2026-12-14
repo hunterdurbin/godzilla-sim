@@ -32,13 +32,6 @@ func _play_mechagodzilla(zone_index: int) -> void:
 	await _play.act(CardEnums.ActionType.PLAY_BATTLE, MECHAGODZILLA, {"zone_index": zone_index})
 
 
-## P1's counter numbers against P2's monster, as P1's counter phase sums
-## them (RulesEngine, which CPDisplay and RageDisplay read too): total_cp
-## with card bonuses (7.4.2, 10.8.1.5), threat with rage (3.4.5).
-func _counter_numbers() -> Dictionary:
-	return _play.runner.turn_manager.rules_engine.compute_counter_numbers(_play.state())
-
-
 func test_the_lesson_file_reads_as_the_script() -> void:
 	var lesson := LessonPlay.check_file(LESSON, ["explain", "explain", "explain", "explain", "explain",
 		"action", "explain", "action", "explain", "explain", "explain"])
@@ -63,7 +56,7 @@ func test_the_preset_board_matches_the_script() -> void:
 	assert_int(_play.opponent().rage).is_equal(1)
 	# Steps 2-3: 38000 + 5000 rage = 43000 threat; 13000 + 5000 + 3000 +
 	# 10000 (the zone 8 Mechagodzilla's +5000, step 4) = 31000 counter power.
-	var numbers := _counter_numbers()
+	var numbers := _play.counter_numbers()
 	assert_int(numbers["threat"]).is_equal(43000)
 	assert_int(numbers["total_cp"]).is_equal(31000)
 
@@ -91,7 +84,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	# Step 7: both bonuses in zone 2, 31000 + 13000 = 44000 against 43000.
 	assert_int(_play.step()).is_equal(7)
 	assert_str(CardUtils.base_id(_play.you().get_zone_top_card(1))).is_equal(MECHAGODZILLA)
-	var numbers := _counter_numbers()
+	var numbers := _play.counter_numbers()
 	assert_int(numbers["total_cp"]).is_equal(44000)
 	assert_int(numbers["threat"]).is_equal(43000)
 	assert_array(_play.allowed_main_actions()).is_empty()
