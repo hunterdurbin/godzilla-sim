@@ -268,9 +268,22 @@ func open_ability_entry(player_id: int, card: Dictionary, method: String, cause:
 	## entry's eid for close_ability_entry (-1 without a handler).
 	if h == null:
 		return -1
+	_emit_activation(card)
 	var scope := h.log_scope
 	return scope.open_resolution(GameLog.ability_resolved(player_id, str(card.get("id", "")), method, keywords),
 			scope.current_cause() if cause == CAUSE_OPEN else cause, from)
+
+
+func _emit_activation(card: Dictionary) -> void:
+	## The resolving ability's card is showcased where it sits and returns
+	## there (CardFlight.CAUSE_ACTIVATE, from = to;
+	## hunterdurbin/godzilla-sim-issue-tracker#239 row 4). A card on no board
+	## place (in the resolution area) flies nothing.
+	if h.events == null or game_state == null:
+		return
+	var at: Dictionary = LogPlace.index_all(game_state.players).get(str(card.get("id", "")), {})
+	if not at.is_empty():
+		CardFlight.emit(h.events, [card], at, at, CardFlight.CAUSE_ACTIVATE)
 
 
 func close_ability_entry(eid: int, drop_if_empty: bool = false) -> void:

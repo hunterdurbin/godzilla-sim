@@ -25,16 +25,23 @@ const KEY_GROUP := "group"
 
 ## What moved the cards. The board maps each cause to an animation kind; a
 ## unit check (tests/unit/board/test_flight_coverage.gd) fails on a cause
-## with none (row 7). Only DRAW is emitted so far: the names after it are
-## provisional, and the track's later tickets that emit them own their final
-## names (row 16).
+## with none (row 7). The names not emitted yet are provisional, and the
+## track's later tickets that emit them own their final names (row 16).
 const CAUSE_DRAW := "draw"  # deck → hand: start-phase draw, effect draws, end-phase refill
 const CAUSE_RAGE_DISCARD := "rage_discard"
 const CAUSE_INVADE_DISCARD := "invade_discard"
 const CAUSE_EFFECT_DISCARD := "effect_discard"
+## Plays (EnterZone; hunterdurbin/godzilla-sim-issue-tracker#244): a battle card or token into a zone (from the
+## hand, deck, discard pile or under a strategy card; Evolve from the deck;
+## a token from nowhere, `from` = {}), a strategy card into a strategy zone,
+## a monster card onto the invading monster (from the hand, or the monster
+## deck: an effect play or the counter rank-up).
 const CAUSE_PLAY_BATTLE := "play_battle"
 const CAUSE_PLAY_STRATEGY := "play_strategy"
 const CAUSE_PLAY_MONSTER := "play_monster"
+## A resolving ability's card, from = to = where it sits
+## (CheckTiming.open_ability_entry;
+## hunterdurbin/godzilla-sim-issue-tracker#244).
 const CAUSE_ACTIVATE := "activate"
 const CAUSE_OVERLOAD := "overload"
 const CAUSE_CRUSH := "crush"

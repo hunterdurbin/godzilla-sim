@@ -79,6 +79,9 @@ var _held_counts: Dictionary[String, int] = {}
 ## yet: the cards a flight arriving in this frame lands as.
 var _fresh_hand_cards: Array[Control] = []
 var _fresh_frame: int = -1
+## Field cards a Showcase still holds hidden (`expect_arrival`):
+## "area|index|id" → how many holds.
+var _arrivals: Dictionary[String, int] = {}
 
 # Active-turn glow (pulsing border around the playmat, color from settings)
 ## Meta on a hand card in flight: the mouse filter it had before it hid.
@@ -600,6 +603,7 @@ func sync_to_state(player_state: PlayerState, cp_modifier: int = 0, threat_modif
 	_sync_hand(player_state)
 	_sync_hand_badges(player_state, hand_rank_mods, hand_power_mods)
 	_sync_info(player_state, cp_modifier, threat_modifier)
+	_apply_arrival_hides()
 
 
 func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: Array = [], zone_var_bases: Array = [], zone_no_engage: Array = [], zone_total_bonuses: Array = []) -> void:
@@ -973,6 +977,85 @@ func release_flight_holds() -> void:
 	if hand_manager:
 		for card: Control in hand_manager.get_cards():
 			land_hand_card(card)
+	_arrivals.clear()
+	_apply_arrival_hides()
+
+
+## Hide card `card_id` at field place `area` / `index` (a zone, a strategy
+## zone, the invading monster zone) until `land_arrival`: a Showcase still
+## bringing it there, or a resolving ability's card away mid-board
+## (hunterdurbin/godzilla-sim-issue-tracker#239 rows 4, 11). Holds stack:
+## each needs its own landing. A blank id ("") hides nothing.
+func expect_arrival(area: String, index: int, card_id: String) -> void:
+	if card_id.is_empty():
+		return
+	var key := _arrival_key(area, index, card_id)
+	_arrivals[key] = _arrivals.get(key, 0) + 1
+	_apply_arrival_hides()
+
+
+## One `expect_arrival` hold of the card landed.
+func land_arrival(area: String, index: int, card_id: String) -> void:
+	var key := _arrival_key(area, index, card_id)
+	if not _arrivals.has(key):
+		return
+	_arrivals[key] -= 1
+	if _arrivals[key] <= 0:
+		_arrivals.erase(key)
+	_apply_arrival_hides()
+
+
+static func _arrival_key(area: String, index: int, card_id: String) -> String:
+	return "%s|%d|%s" % [area, index, card_id]
+
+
+## Show or hide the field cards by the arrival holds, after every sync (a
+## slot's card control is reused when its card changes, e.g. an Overload).
+func _apply_arrival_hides() -> void:
+	for i in range(zone_slots.size()):
+		var card := flight_target(LogPlace.AREA_ZONE, i)
+		if card:
+			card.visible = not _arriving(LogPlace.AREA_ZONE, i, card)
+	for i in range(strategy_slots.size()):
+		var card := flight_target(LogPlace.AREA_STRATEGY, i)
+		if card:
+			card.visible = not _arriving(LogPlace.AREA_STRATEGY, i, card)
+	if is_instance_valid(monster_card):
+		monster_card.visible = not _arriving(LogPlace.AREA_MONSTER, -1, monster_card)
+
+
+func _arriving(area: String, index: int, card: Control) -> bool:
+	if _arrivals.is_empty() or not "card_data" in card:
+		return false
+	return _arrivals.has(_arrival_key(area, index, str(card.card_data.get("id", ""))))
+
+
+## The card control shown at field place `area` / `index` (a zone's top
+## battle card, a strategy card, the invading monster), or null: where a
+## Showcase lands, read live as it lands.
+func flight_target(area: String, index: int = -1) -> Control:
+	var slot: Slot = null
+	match area:
+		LogPlace.AREA_MONSTER:
+			return monster_card if is_instance_valid(monster_card) else null
+		LogPlace.AREA_ZONE:
+			slot = zone_slots[index] if index >= 0 and index < zone_slots.size() else null
+		LogPlace.AREA_STRATEGY:
+			slot = strategy_slots[index] if index >= 0 and index < strategy_slots.size() else null
+	if slot == null or not slot.has_card() or slot.get_card() == monster_card:
+		return null
+	return slot.get_card()
+
+
+## The drawn rect of hand card `card_id` (a card leaving the hand starts
+## its flight there), or an empty rect when it is not in the hand.
+func hand_card_rect(card_id: String) -> Rect2:
+	if hand_manager == null or card_id.is_empty():
+		return Rect2()
+	for card: Control in hand_manager.get_cards():
+		if "card_data" in card and str(card.card_data.get("id", "")) == card_id and card.is_visible_in_tree():
+			return drawn_rect(card)
+	return Rect2()
 
 
 func _note_fresh_hand_card(card: Control) -> void:
