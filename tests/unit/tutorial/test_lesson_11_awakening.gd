@@ -52,7 +52,7 @@ func test_the_preset_board_is_the_scripts() -> void:
 	assert_int(_play.counter_numbers()["threat"]).is_equal(5000)
 	assert_int(you.hand.size()).is_equal(6)
 	assert_int(you.rage).is_equal(0)
-	# Them: Destoroyah Juvenile Form in zone 5, threat 5000, no rage.
+	# Them: Destoroyah Larva Form in zone 5, threat 5000, no rage.
 	assert_int(opponent.monster_zone).is_equal(5)
 	assert_int(opponent.get_monster_rank()).is_equal(1)
 	assert_int(opponent.get_threat_level()).is_equal(5000)

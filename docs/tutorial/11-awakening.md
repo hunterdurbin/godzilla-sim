@@ -34,7 +34,7 @@ Turn **5** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn dia
 
 **P2 (opponent, top board `Player2Board`)** (ESD04)
 
-- Invading monster (bottom → top): ESD04-001 Destoroyah Juvenile Form; position **Zone 5**; rage **0**
+- Invading monster (bottom → top): ESD04-001 Destoroyah Larva Form; position **Zone 5**; rage **0**
 - Monster deck: ESD04-002 Destoroyah Aggregate Form, ESD04-003 Destoroyah Flying Form, ESD04-004 Destoroyah Perfect Form
 - Zones: all empty
 - Strategy zones: both empty

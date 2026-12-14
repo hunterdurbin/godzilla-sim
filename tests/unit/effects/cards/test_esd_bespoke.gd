@@ -1467,7 +1467,7 @@ func test_esd05_002_empty_deck_destroys_nothing() -> void:
 	assert_bool(state.players[1].zone_has_cards(0)).is_true()
 
 
-# --- ESD04-001: Destoroyah Juvenile Form — Dominate, end start: battle card
+# --- ESD04-001: Destoroyah Larva Form — Dominate, end start: battle card
 # --- from hand → deck bottom, draw 1 ---
 
 
@@ -1880,7 +1880,7 @@ func test_esd03_003_does_not_fire_on_own_counter_phase() -> void:
 	assert_bool(state.players[1].zone_has_cards(2)).is_true()
 
 
-# --- ESD05-005: Constructed Future — owner marks own battle cards lowest rank
+# --- ESD05-005: Engineered Future — owner marks own battle cards lowest rank
 # --- first (multi-zone prompt); if 3 are truly destroyed, play a highest-rank
 # --- battle card from discard; "when destroyed" triggers resolve last ---
 

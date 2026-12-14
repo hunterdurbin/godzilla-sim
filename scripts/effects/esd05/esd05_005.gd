@@ -1,6 +1,6 @@
 extends CardEffect
 
-## ESD05-005: Constructed Future - Strategy Rank 6 (Green)
+## ESD05-005: Engineered Future - Strategy Rank 6 (White)
 ## In order from lowest rank, <Destroy> 3 battle cards in your zones. If you
 ## <Destroy> 3, play 1 of the highest rank battle cards from your discard pile.
 ##
