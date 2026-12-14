@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All Together board layouts</title>
+<meta name="claude:search" content="A throwaway layout prototype for a three- or four-player card game board where every player's playmat is on screen. Flip between four layouts (Arena, Table ring, Spotlight, and a mix where the turn player's board grows in a row of opponents) and three game moments: picking targets across opponents, choosing an opponent, and a counter phase that greys out the other opponents. Dark tabletop look with coloured seats, switchable between 4 and 3 players and two screen sizes.">
+<!-- PROTOTYPE: throwaway. hunterdurbin/godzilla-sim-issue-tracker#230. Four layouts (Arena, Table ring, Spotlight, Mix) x three states for the All Together board, switched by the bottom bar or #<layout>-<state>-<n>p-<res>. Mock data only. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#101214;--felt:#1a1d21;--cell:#23272d;--line:#353a42;--ink:#eceef1;--dim:#9aa1ab;--hit:#c6f432}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,sans-serif;overflow:hidden}
+h1,h2,.mon b,.bar b{font-family:Oswald,Impact,sans-serif;font-weight:600;letter-spacing:.01em}
+#view{position:absolute;inset:0 0 60px 0;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;transform-origin:center;background:radial-gradient(ellipse at 50% 55%,#22262c,#121417 70%);border:1px solid #2a2e34;border-radius:10px;overflow:hidden}
+.note{position:absolute;left:12px;top:8px;font-size:13px;color:var(--dim);z-index:5}
+.note b{color:var(--ink)}
+/* player block */
+.pl{position:absolute;display:flex;flex-direction:column;gap:6px;transition:opacity .2s,filter .2s}
+.pl.v .mat{flex:1}.pl.v .hd{white-space:normal;flex-wrap:wrap;row-gap:2px}
+.hd{display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:8px;background:#1c1f24;border:1px solid var(--line);font-size:13px;white-space:nowrap;overflow:hidden}
+.hd .sw{width:10px;height:10px;border-radius:50%;flex:none}
+.hd .nm{font-weight:700;font-size:14px}
+.hd .tag{font-size:12px;padding:1px 7px;border-radius:99px;background:#2b3038;color:var(--dim)}
+.hd .tag.on{background:var(--hit);color:#111}
+.pts{display:flex;gap:2px}.pts i{width:7px;height:7px;border-radius:2px;background:#3a4048}.pts i.f{background:currentColor}
+.mat{flex:1;display:grid;gap:4px;padding:6px;border-radius:10px;background:var(--felt);border:2px solid var(--seat);container-type:size}
+.c{position:relative;border-radius:6px;background:var(--cell);border:1px solid var(--line);display:grid;place-items:center;font-size:clamp(9px,7cqmin,15px);color:var(--dim);overflow:hidden}
+.c .zn{position:absolute;left:4px;top:2px;font-size:11px;opacity:.7}
+.c.lab{font-size:11px;text-align:center;padding:2px;line-height:1.2}
+.card{position:absolute;inset:3px;border-radius:5px;background:linear-gradient(#3a3f47,#2a2e35);border:1px solid #4a515b;display:flex;flex-direction:column;justify-content:center;align-items:center;color:var(--ink);text-align:center;padding:2px;line-height:1.15;cursor:default}
+.card small{color:var(--dim);font-size:.8em}
+.mon{position:absolute;inset:2px;border-radius:6px;background:var(--seat);color:#111;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;line-height:1.1;box-shadow:0 0 0 2px #0008 inset}
+.mon b{font-size:1.25em}
+.elig{outline:2px dashed var(--hit);outline-offset:-2px;cursor:pointer}
+.elig:hover{background:#3d4a24}
+.picked{background:var(--hit);color:#111;border-color:var(--hit)}
+.picked small{color:#222}
+.prev-ring{box-shadow:0 0 0 3px var(--hit),0 0 24px #c6f43255}
+.gone{opacity:.28;filter:grayscale(1)}
+.gone .hd .tag.lost{display:inline-block}
+.tag.lost{display:none;background:#5a2323!important;color:#ffb4b4!important}
+.choose{cursor:pointer}.choose:hover .mat{box-shadow:0 0 0 3px var(--hit)}
+.chosen .mat{box-shadow:0 0 0 4px var(--hit)}
+/* centre panel */
+.panel{position:absolute;z-index:4;background:#0d0f12ee;border:1px solid var(--line);border-radius:10px;padding:12px 16px;max-width:420px;font-size:14px}
+.panel h2{margin:0 0 4px;font-size:20px}
+.panel p{margin:4px 0;color:var(--dim)}
+.panel .big{font:600 22px Oswald,sans-serif;color:var(--ink)}
+.panel ul{margin:6px 0 0;padding-left:18px}
+.arrow{position:absolute;z-index:3;font-size:12px;color:var(--hit);pointer-events:none;white-space:nowrap}
+/* spotlight rail */
+.rail{position:absolute;display:flex;flex-direction:column;gap:10px}
+.tile{flex:none;border-radius:10px;background:#1c1f24;border:2px solid var(--seat);padding:10px;display:flex;flex-direction:column;gap:8px;cursor:pointer;overflow:hidden}
+.tile:hover{background:#242830}
+.tile .hd{border:0;background:none;padding:0}
+.track{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+.track span{height:26px;border-radius:4px;background:var(--cell);border:1px solid var(--line);font-size:11px;display:grid;place-items:center;color:var(--dim)}
+.track span.m{background:var(--seat);color:#111;font-weight:700}
+.track span.b{border-color:#8a93a0;color:var(--ink)}
+.track span.e{outline:2px dashed var(--hit);outline-offset:-2px}
+.tile .mini{font-size:12px;color:var(--dim)}
+.slot{position:absolute;display:grid;place-items:center;border:2px dashed var(--seat);border-radius:10px;color:var(--dim);font-size:15px}
+.pl[data-focus]{cursor:pointer}.pl[data-focus]:hover .mat{box-shadow:0 0 0 3px var(--seat)}
+.tile .go{font-size:12px;color:var(--hit)}
+/* bottom bar */
+.bar{position:fixed;left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:4px;align-items:center;background:#f4f4f0;color:#111;border-radius:99px;padding:4px 6px;box-shadow:0 6px 24px #000a;z-index:10;white-space:nowrap;max-width:calc(100vw - 16px);overflow-x:auto}
+.bar button{font:600 13px Inter,sans-serif;min-height:40px;min-width:40px;padding:0 10px;border-radius:99px;border:0;background:#e2e2dc;color:#111;cursor:pointer}
+.bar button[aria-pressed=true]{background:#111;color:#f4f4f0}
+.bar button:focus-visible{outline:3px solid #3b82f6;outline-offset:1px}
+.bar b{font-size:16px;min-width:110px;text-align:center}
+.bar [hidden]{display:none}.bar span.tsel:not(.sep){font-size:13px;padding:0 4px}
+.bar .sep{width:1px;height:24px;background:#bbb}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="view"><div id="stage"></div></div>
+<nav class="bar" aria-label="Prototype switcher">
+  <button id="prev" aria-label="Previous layout">←</button><b id="vlabel">Arena</b><button id="next" aria-label="Next layout">→</button>
+  <span class="sep"></span>
+  <button data-k="state" data-v="pick">Target pick</button><button data-k="state" data-v="prompt">Choose opponent</button><button data-k="state" data-v="counter">Counter phase</button>
+  <span class="sep"></span>
+  <button data-k="n" data-v="4">4P</button><button data-k="n" data-v="3">3P</button>
+  <span class="sep"></span>
+  <button data-k="res" data-v="1080">1920×1080</button><button data-k="res" data-v="800">1280×800</button>
+  <span class="sep tsel"></span><span class="tsel">Turn</span><button class="tsel" data-k="turn" data-v="0">You</button><button class="tsel" data-k="turn" data-v="1">Ash</button><button class="tsel" data-k="turn" data-v="2" id="t2">Bea</button><button class="tsel" data-k="turn" data-v="3">Cy</button>
+</nav>
+<script>
+{
+const LAYOUTS = [['arena', 'Arena'], ['ring', 'Table ring'], ['spot', 'Spotlight'], ['mix', 'Mix: turn player grows']];
+const RES = {1080: [1920, 1080], 800: [1280, 800]};
+const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+// Mock match. Seats clockwise: You -> next (left) -> opposite -> previous (right) -> You.
+const ALL = [
+	{id: 0, name: 'You', col: '#e5484d', mon: ['Godzilla (1989)', 2, 13000], zone: 4, rage: 2, hand: 5, deck: 37, disc: 6, pts: 3, strat: ['Oxygen Destroyer'],
+		cards: [[1, 'Maser Cannon', 2, 4000], [3, 'Super X', 4, 7000], [6, 'Type-74 Tank', 1, 3000], [7, 'Kiryu', 5, 7000]]},
+	{id: 1, name: 'Ash', col: '#2bb3a3', mon: ['Mothra', 1, 9000], zone: 3, rage: 0, hand: 6, deck: 40, disc: 2, pts: 1, strat: [],
+		cards: [[1, 'Shobijin', 1, 2000], [5, 'Kamacuras', 3, 5000], [8, 'Battra Larva', 6, 8000]]},
+	{id: 2, name: 'Bea', col: '#9b8cff', mon: ['King Ghidorah', 2, 14000], zone: 5, rage: 1, hand: 4, deck: 35, disc: 9, pts: 4, strat: ['Gravity Beam'],
+		cards: [[2, 'Dorat', 2, 3000], [4, 'Mecha-Ghidorah', 7, 10000], [7, 'Hyperspace Tank', 4, 6000], [8, 'Xilien Saucer', 3, 4000]]},
+	{id: 3, name: 'Cy', col: '#4aa3ff', mon: ['Rodan', 3, 13000], zone: 7, rage: 1, hand: 7, deck: 33, disc: 8, pts: 2, strat: [],
+		cards: [[1, 'Pteranodon', 1, 2000], [2, 'Radioactive Egg', 4, 5000], [3, 'Fire Rodan', 6, 9000], [5, 'Gorosaurus', 3, 5000]]},
+];
+const S = {lay: 'arena', state: 'pick', n: 4, res: 1080, turn: 0, picks: [], chosen: null, focus: null};
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const players = () => S.n === 4 ? ALL : ALL.filter(p => p.id !== 2);
+const opps = () => players().filter(p => p.id !== 0);
+const prevP = () => ALL[3];
+const nextP = () => ALL[1];
+const counterOpp = () => opps().reduce((a, b) => b.zone > a.zone ? b : a);
+const threat = p => p.mon[2] + p.rage * 5000;
+const myCp = () => ALL[0].cards.reduce((s, c) => s + c[3], 0);
+const eligible = (p, c) => S.state === 'pick' && p.id !== 0 && c[2] <= 4 && (S.turn === 0 || p.id === S.turn);
+const isGone = p => S.state === 'counter' && S.turn === 0 && p.id !== 0 && p.id !== counterOpp().id;
+const k = (p, c) => p.id + ':' + c[0];
+
+// cell layout of one playmat: [row (0 front, 1 back), col 0..6]
+const CELLS = [];
+CELLS.push({r: 0, c: 0, span: 2, kind: 'strat'}, {r: 0, c: 2, kind: 'rage'});
+[8, 7, 6].forEach((z, i) => CELLS.push({r: 0, c: 3 + i, kind: 'zone', z}));
+CELLS.push({r: 0, c: 6, kind: 'deck'}, {r: 1, c: 0, kind: 'info'});
+[1, 2, 3, 4, 5].forEach((z, i) => CELLS.push({r: 1, c: 1 + i, kind: 'zone', z}));
+CELLS.push({r: 1, c: 6, kind: 'disc'});
+
+// orient: up (front row toward the top), down (180), left / right (front toward the centre)
+function place(cell, o) {
+	const {r, c} = cell, sp = cell.span || 1;
+	if (o === 'up') return `grid-row:${r + 1};grid-column:${c + 1}/span ${sp}`;
+	if (o === 'down') return `grid-row:${2 - r};grid-column:${8 - c - sp}/span ${sp}`;
+	if (o === 'right') return `grid-column:${r + 1};grid-row:${8 - c - sp}/span ${sp}`;
+	return `grid-column:${2 - r};grid-row:${c + 1}/span ${sp}`;
+}
+
+function cellHtml(p, cell) {
+	if (cell.kind === 'strat') return p.strat.length ? `<div class="card"><small>Strategy</small>${esc(p.strat[0])}</div>` : '<span class="lab">Strategy ×3</span>';
+	if (cell.kind === 'rage') return `<span class="lab">Rage<br><b style="color:var(--ink);font-size:1.4em">${p.rage}</b></span>`;
+	if (cell.kind === 'deck') return `<span class="lab">Deck<br>${p.deck}</span>`;
+	if (cell.kind === 'disc') return `<span class="lab">Discard<br>${p.disc}</span>`;
+	if (cell.kind === 'info') return `<span class="lab">Monster deck<br>${ROMAN[p.mon[1]]}→${ROMAN[Math.min(4, p.mon[1] + 1)]}</span>`;
+	let h = `<span class="zn">${cell.z}</span>`;
+	if (p.zone === cell.z) return h + `<div class="mon"><b>${ROMAN[p.mon[1]]}</b>${esc(p.mon[0])}<small>${threat(p).toLocaleString()}</small></div>`;
+	const card = p.cards.find(c => c[0] === cell.z);
+	if (card) {
+		const el = eligible(p, card), pk = S.picks.includes(k(p, card));
+		h += `<div class="card ${el ? 'elig' : ''} ${pk ? 'picked' : ''}" ${el ? `data-pick="${k(p, card)}" role="button" tabindex="0"` : ''}><small>R${card[2]}</small>${esc(card[1])}<small>${card[3].toLocaleString()} CP</small></div>`;
+	}
+	return h;
+}
+
+function header(p) {
+	const pts = Array.from({length: 10}, (_, i) => `<i class="${i < p.pts ? 'f' : ''}"></i>`).join('');
+	const tags = [];
+	if (p.id === S.turn) tags.push(`<span class="tag on">${p.id === 0 ? 'Your turn' : 'Their turn'}</span>`);
+	if (p.id === prevP().id) tags.push('<span class="tag">Previous · you invade here</span>');
+	if (p.id === nextP().id) tags.push('<span class="tag">Next</span>');
+	if (S.state === 'counter' && p.id === counterOpp().id) tags.push('<span class="tag on">Counter opponent</span>');
+	tags.push('<span class="tag lost">Not there · abilities lost</span>');
+	return `<div class="hd"><span class="sw" style="background:${p.col}"></span><span class="nm">${esc(p.name)}</span>
+		<span>${ROMAN[p.mon[1]]} · zone ${p.zone}</span><span>✋${p.hand}</span><span class="pts" style="color:${p.col}" title="Counter points ${p.pts}/10">${pts}</span><span>${p.pts}/10</span>${tags.join('')}</div>`;
+}
+
+function playmat(p, o, box, extra = '') {
+	const v = o === 'left' || o === 'right';
+	const grid = v ? 'grid-template-columns:1fr 1fr;grid-template-rows:repeat(7,1fr)' : 'grid-template-columns:repeat(7,1fr);grid-template-rows:1fr 1fr';
+	const cls = ['pl', v ? 'v' : '', isGone(p) ? 'gone' : '', S.state === 'prompt' && S.turn === 0 && p.id !== 0 ? 'choose' : '', S.chosen === p.id ? 'chosen' : ''].join(' ');
+	const cells = CELLS.map(c => `<div class="c ${c.kind === 'zone' ? '' : 'lab'}" style="${place(c, o)}">${cellHtml(p, c)}</div>`).join('');
+	const hd = header(p);
+	const mat = `<div class="mat" style="--seat:${p.col};${grid}">${cells}</div>`;
+	return `<div class="${cls}" style="--seat:${p.col};left:${box[0]}px;top:${box[1]}px;width:${box[2]}px;height:${box[3]}px" data-seat="${p.id}" ${extra}>${o === 'down' ? mat + hd : hd + mat}</div>`;
+}
+
+function panel(W, H, x, y) {
+	let h = '';
+	const t = ALL[S.turn];
+	if (S.turn !== 0) {
+		h = `<h2>${esc(t.name)}'s turn</h2><p>On an opponent's turn your opponent pool is just ${esc(t.name)}: your effects can only reach them.</p>`;
+		if (S.state === 'pick') h += `<div class="big">${S.picks.length} / 3 picked</div><p>Godzilla vs. King Ghidorah (if you could play it now) could pick only ${esc(t.name)}'s cards.</p>`;
+		if (S.state === 'prompt') h += `<div class="big">${esc(t.name)} discards 2</div><p>Chosen automatically: no prompt.</p>`;
+		if (S.state === 'counter') h += `<p>It is ${esc(t.name)}'s counter phase; they choose their counter opponent.</p>`;
+	} else if (S.state === 'pick') {
+		const list = S.picks.map(s => { const [pid, z] = s.split(':'); const p = ALL[pid]; return `<li>${esc(p.name)} · zone ${z} · ${esc(p.cards.find(c => c[0] == z)[1])}</li>`; }).join('');
+		h = `<h2>Godzilla vs. King Ghidorah</h2><p>&lt;Destroy&gt; 3 of your opponent's rank 4 or lower battle cards. Pick from any opponent.</p>
+			<div class="big">${S.picks.length} / 3 picked</div><ul>${list}</ul>`;
+	} else if (S.state === 'prompt') {
+		h = `<h2>Choose an opponent</h2><p>Example player-directed effect: your opponent discards 2 cards. Click an opponent's board${S.lay === 'spot' ? ' or tile' : ''}.</p>
+			<div class="big">${S.chosen === null ? 'Waiting…' : esc(ALL[S.chosen].name) + ' discards 2'}</div>`;
+	} else {
+		const o = counterOpp(), ok = myCp() >= threat(o);
+		h = `<h2>Counter phase vs ${esc(o.name)}</h2><p>${esc(o.name)} is the most advanced (zone ${o.zone}). Other opponents are not there and their cards have no abilities.</p>
+			<div class="big">${myCp().toLocaleString()} vs ${threat(o).toLocaleString()}</div><p>${ok ? `Counter! ${esc(o.mon[0])} retreats · +${o.mon[1]} counter points` : 'No counter'}</p>`;
+	}
+	return `<div class="panel" style="left:${x}px;top:${y}px">${h}</div>`;
+}
+
+function railTile(p) {
+	const track = Array.from({length: 8}, (_, i) => {
+		const z = i + 1, card = p.cards.find(c => c[0] === z);
+		const cl = p.zone === z ? 'm' : card ? 'b' + (eligible(p, card) ? ' e' : '') : '';
+		return `<span class="${cl}">${p.zone === z ? ROMAN[p.mon[1]] : z}</span>`;
+	}).join('');
+	const n = p.cards.filter(c => eligible(p, c)).length;
+	const extra = S.state === 'pick' ? `<span class="go">${n} targets · click to bring forward</span>` : S.state === 'prompt' ? '<span class="go">Click to choose</span>' : '';
+	return `<div class="tile ${isGone(p) ? 'gone' : ''}" style="--seat:${p.col}" data-focus="${p.id}" role="button" tabindex="0">${header(p)}<div class="track">${track}</div>
+		<div class="mini">Strategy: ${p.strat.length ? esc(p.strat.join(', ')) : 'none'} · deck ${p.deck} · discard ${p.disc}</div>${extra}</div>`;
+}
+
+function render() {
+	const [W, H] = RES[S.res], g = 16;
+	const st = document.getElementById('stage');
+	st.style.width = W + 'px'; st.style.height = H + 'px';
+	const me = ALL[0];
+	let html = `<div class="note"><b>Prototype</b> · ${LAYOUTS.find(l => l[0] === S.lay)[1]} · mock data · #230</div>`;
+	if (S.lay === 'arena') {
+		const top = 34, oh = H * 0.36, os = opps(), ow = (W - g * (os.length + 1)) / os.length;
+		// opponents across the top, ordered right-to-left by seat so the previous player sits on your right
+		const order = S.n === 4 ? [ALL[1], ALL[2], ALL[3]] : [ALL[1], ALL[3]];
+		order.forEach((p, i) => { html += playmat(p, 'down', [g + i * (ow + g), top, ow, oh]); });
+		const myH = H * 0.42, myW = Math.min(W - 2 * g, myH * 3.1);
+		html += playmat(me, 'up', [(W - myW) / 2, H - myH - g, myW, myH]);
+		html += panel(W, H, g, top + oh + 12);
+	} else if (S.lay === 'ring') {
+		const sideW = W * 0.2, top = 34, botH = H * 0.36;
+		const midW = W - 2 * sideW - 4 * g;
+		html += playmat(me, 'up', [sideW + 2 * g, H - botH - g, midW, botH]);
+		const sideH = S.n === 4 ? H - top - g * 2 : H - top - botH * 0.25 - g * 2;
+		html += playmat(nextP(), 'left', [g, top, sideW, sideH]);
+		html += playmat(prevP(), 'right', [W - sideW - g, top, sideW, sideH]);
+		if (S.n === 4) html += playmat(ALL[2], 'down', [sideW + 2 * g, top, midW, H * 0.3]);
+		const py = S.n === 4 ? top + H * 0.3 + 12 : top + 30;
+		html += panel(W, H, sideW + 2 * g + 20, py);
+		html += `<div class="arrow" style="right:${sideW + 2 * g + 4}px;top:${H * 0.5}px">your invasion → ${esc(prevP().name)}'s zone 8 →</div>`;
+	} else if (S.lay === 'mix') {
+		// Every opponent side by side in seat order; the turn player's board grows in place
+		const top = 34, order = S.n === 4 ? [ALL[1], ALL[2], ALL[3]] : [ALL[1], ALL[3]];
+		const opTurn = S.turn !== 0, bigH = H * 0.42, myH = H - top - bigH - 16 - g;
+		// your board is one fixed size; on your turn the opponents share the row at full height
+		const smallH = opTurn ? H * 0.24 : bigH;
+		const bigW = opTurn ? W * (S.n === 4 ? 0.5 : 0.6) : 0;
+		const sw = opTurn ? (W - bigW - g * (order.length + 1)) / (order.length - 1) : (W - g * (order.length + 1)) / order.length;
+		let x = g;
+		order.forEach(p => {
+			const big = p.id === S.turn, w = big ? bigW : sw;
+			html += playmat(p, 'down', [x, top, w, big ? bigH : smallH]);
+			x += w + g;
+		});
+		const my = H - myH - g, myW = W * 0.7;
+		html += playmat(me, 'up', [g, my, myW, myH]);
+		html += panel(W, H, myW + 2 * g, my + 30);
+	} else {
+		const os = opps();
+		if (S.focus === null || !os.some(p => p.id === S.focus)) S.focus = S.state === 'counter' ? counterOpp().id : prevP().id;
+		const railW = W * 0.24, mainW = W - railW - 3 * g, top = 34;
+		const fh = H * 0.38, myH = H * 0.4;
+		html += playmat(ALL[S.focus], 'down', [g, top, mainW, fh]);
+		html += playmat(me, 'up', [g, H - myH - g, mainW, myH]);
+		html += `<div class="rail" style="left:${W - railW - g}px;top:${top}px;width:${railW}px;height:${H - top - g}px">${os.filter(p => p.id !== S.focus).map(railTile).join('')}${panel(0, 0, 0, 0).replace('position:absolute', '').replace('style="left:0px;top:0px"', 'style="position:static"')}</div>`;
+	}
+	st.innerHTML = html;
+	fit();
+	for (const e of document.querySelectorAll('.tsel')) e.hidden = S.lay !== 'mix';
+	document.getElementById('t2').hidden = S.lay !== 'mix' || S.n === 3;
+	document.getElementById('vlabel').textContent = LAYOUTS.find(l => l[0] === S.lay)[1];
+	for (const b of document.querySelectorAll('.bar [data-k]')) b.setAttribute('aria-pressed', String(S[b.dataset.k] == b.dataset.v));
+	const h = `#${S.lay}-${S.state}-${S.n}p-${S.res}` + (S.turn ? `-t${S.turn}` : '');
+	if (location.hash !== h) history.replaceState(null, '', h);
+}
+
+function fit() {
+	const [W, H] = RES[S.res], v = document.getElementById('view');
+	const s = Math.min(v.clientWidth / W, v.clientHeight / H, 1) * 0.98;
+	document.getElementById('stage').style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+
+function readHash() {
+	const m = location.hash.match(/^#(arena|ring|spot|mix)-(pick|prompt|counter)-([34])p-(1080|800)(?:-t([123]))?$/);
+	if (m) Object.assign(S, {lay: m[1], state: m[2], n: +m[3], res: +m[4], turn: m[1] === 'mix' ? +(m[5] || 0) : 0});
+}
+
+function cycle(d) {
+	const i = LAYOUTS.findIndex(l => l[0] === S.lay);
+	S.lay = LAYOUTS[(i + d + LAYOUTS.length) % LAYOUTS.length][0];
+	if (S.lay !== 'mix') S.turn = 0;
+	render();
+}
+
+document.getElementById('prev').addEventListener('click', () => cycle(-1));
+document.getElementById('next').addEventListener('click', () => cycle(1));
+for (const b of document.querySelectorAll('.bar [data-k]')) b.addEventListener('click', () => {
+	S[b.dataset.k] = b.dataset.k === 'state' ? b.dataset.v : +b.dataset.v;
+	if (S.n === 3 && S.turn === 2) S.turn = 0;
+	S.picks = []; S.chosen = null; S.focus = null;
+	render();
+});
+document.getElementById('stage').addEventListener('click', e => {
+	const pick = e.target.closest('[data-pick]');
+	if (pick) {
+		const id = pick.dataset.pick, i = S.picks.indexOf(id);
+		if (i >= 0) S.picks.splice(i, 1); else if (S.picks.length < 3) S.picks.push(id);
+		return render();
+	}
+	const tile = e.target.closest('[data-focus]');
+	if (tile) {
+		S.focus = +tile.dataset.focus;
+		if (S.state === 'prompt') S.chosen = S.focus;
+		return render();
+	}
+	const seat = e.target.closest('.choose');
+	if (seat) { S.chosen = +seat.dataset.seat; render(); }
+});
+document.getElementById('stage').addEventListener('keydown', e => {
+	if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); }
+});
+addEventListener('keydown', e => {
+	if (e.target.matches('input,textarea,[contenteditable]')) return;
+	if (e.key === 'ArrowLeft') cycle(-1);
+	if (e.key === 'ArrowRight') cycle(1);
+});
+addEventListener('resize', fit);
+addEventListener('hashchange', () => { readHash(); render(); });
+readHash();
+render();
+}
+</script>
+</body>
+</html>
