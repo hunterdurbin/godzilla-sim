@@ -200,6 +200,18 @@ func strategy_lock_blocker(player: PlayerState) -> Dictionary:
 	return queries.opponent_strategy_plays_blocker(player.player_id)
 
 
+func strategy_rank_locks(player: PlayerState) -> Array[Dictionary]:
+	## The opponent's per-card strategy locks (EBP05-045) that apply to
+	## `player` now, as {card, rank}: the original rank each keeps from the
+	## Activate action. TurnManager logs them when the main phase passes,
+	## like strategy_lock_blocker, and from public state only: neither the
+	## hand nor whether that rank fits the monster zone counts. (No empty
+	## strategy zone check: a lock that applies needs no strategy in play.)
+	## (hunterdurbin/godzilla-sim-issue-tracker#134,
+	## hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	return queries.opponent_strategy_rank_locks(player.player_id)
+
+
 func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool) -> Array[int]:
 	var indices: Array[int] = []
 	if not player.has_empty_strategy_zone():

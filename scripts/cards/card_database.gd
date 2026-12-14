@@ -171,10 +171,10 @@ func get_esd01_main_deck(deck_id: int) -> Array[Dictionary]:
 		card["id"] = "ESD01-015_%d_%d" % [deck_id, i]
 		deck.append(card)
 
-	# 3x ESD01-016: Heat Ray (R1, inv 1)
+	# 3x EPR-004: Heat Ray (R1, inv 1); errata 2026.11.20 recognizes ESD01-016 as EPR-004
 	for i in range(3):
-		var card = CARD_TEMPLATES["ESD01-016"].duplicate()
-		card["id"] = "ESD01-016_%d_%d" % [deck_id, i]
+		var card = CARD_TEMPLATES["EPR-004"].duplicate()
+		card["id"] = "EPR-004_%d_%d" % [deck_id, i]
 		deck.append(card)
 
 	# Total: 10 + 27 + 13 = 50 cards

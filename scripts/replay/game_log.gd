@@ -88,6 +88,13 @@ const STOP_KEYS: Dictionary[String, String] = {
 	GameEvents.PASSIVE_INVASION_BLOCK: "STR_LOG_STOP_INVASION_FMT",
 	GameEvents.PASSIVE_RAGE_REDUCTION_BLOCK: "STR_LOG_STOP_RAGE_REDUCTION_FMT",
 }
+## continuous_stop lines that carry KEY_RANK (a per-card lock on one
+## original rank), by stop kind; {RANK} is the rank.
+const STOP_RANK_KEYS: Dictionary[String, String] = {
+	GameEvents.PASSIVE_STRATEGY_LOCK: "STR_LOG_STOP_STRATEGY_RANK_FMT",
+}
+## A continuous_stop's locked original rank (continuous_stop).
+const KEY_RANK := "rank"
 
 ## Entry kinds (hunterdurbin/godzilla-sim-issue-tracker#123 row 12): each has an
 ## icon and accent colour in the game log view.
@@ -495,13 +502,18 @@ static func monster_moved(player_id: int, from_zone: int, to_zone: int, steps: A
 	return token
 
 
-static func continuous_stop(player_id: int, card_id: String, kind: String) -> Dictionary:
+static func continuous_stop(player_id: int, card_id: String, kind: String, rank: int = 0) -> Dictionary:
 	## A continuous effect stopped something: `card_id`'s (master
 	## `player_id`) protection, prevention or block, `kind` one of
 	## GameEvents.STOP_KINDS (hunterdurbin/godzilla-sim-issue-tracker#123
 	## row 22). Logged where the engine applies the stop
 	## (CheckTiming.note_passive_stopped), inside the cause it stopped.
-	return {"type": "continuous_stop", "player_id": player_id, "card_id": card_id, "kind": kind}
+	## `rank` > 0: the original rank a per-card lock stopped (EBP05-045's
+	## strategy lock; STOP_RANK_KEYS; hunterdurbin/godzilla-sim-issue-tracker#134).
+	var token := {"type": "continuous_stop", "player_id": player_id, "card_id": card_id, "kind": kind}
+	if rank > 0:
+		token[KEY_RANK] = rank
+	return token
 
 
 static func monster_deck_played(player_id: int, card_id: String) -> Dictionary:
@@ -871,9 +883,14 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{ABILITY}", _ability_label(token)) \
 				.replace("{RESULT}", String(TranslationServer.translate(result_key)) if not result_key.is_empty() else "")
 		"continuous_stop":
-			return String(TranslationServer.translate(
-					STOP_KEYS.get(str(token.get("kind", "")), "STR_LOG_STOP_GENERIC_FMT"))) \
-				.replace("{CARD}", card_link(token.get("card_id", "")))
+			var stop_kind := str(token.get("kind", ""))
+			var rank := int(token.get(KEY_RANK, 0))
+			var stop_key: String = STOP_RANK_KEYS.get(stop_kind, "") if rank > 0 else ""
+			if stop_key.is_empty():
+				stop_key = STOP_KEYS.get(stop_kind, "STR_LOG_STOP_GENERIC_FMT")
+			return String(TranslationServer.translate(stop_key)) \
+				.replace("{CARD}", card_link(token.get("card_id", ""))) \
+				.replace("{RANK}", str(rank))
 		"start_phase_draw":
 			# No longer written (draws log cards_drawn); kept so older replays
 			# still render.

@@ -798,6 +798,7 @@ STR_VALIDATE_OR_SEPARATOR," or ",または
 STR_VALIDATE_RESTRICTED_FMT,"%s is restricted (max %d copies, has %d)","%s は制限カードです (最大%d枚、現在 %d 枚)"
 STR_VALIDATE_CHOICE_RESTRICTED_FMT,%s and %s are choice restricted (only one allowed),%s と %s は選択制限カードです (どちらか1枚のみ)
 STR_VALIDATE_NOT_IN_FORMAT_FMT,"%s [%s] is not allowed in %s","%s [%s] は %s では使用できません"
+STR_VALIDATE_BANNED_USE_INSTEAD_FMT,"%s [%s] is not allowed in %s: use %s instead","%s [%s] は %s では使用できません：代わりに %s を使用してください"
 STR_LOG_TURN_START_FMT,--- Turn {N}: {PLAYER} ---,--- ターン {N}: {PLAYER} ---
 STR_LOG_TURN_BANNER_FMT,Turn {N} · {PLAYER},ターン {N} · {PLAYER}
 STR_LOG_YOU,You,あなた
@@ -862,6 +863,7 @@ STR_LOG_STOP_RAGE_FLOOR_FMT,{CARD} kept Rage from going lower,{CARD}が<怒り>�
 STR_LOG_STOP_ADVANCE_FMT,{CARD} prevented the advance,{CARD}が前進を防いだ
 STR_LOG_STOP_MOVE_FMT,{CARD} could not be moved,{CARD}は移動できない
 STR_LOG_STOP_STRATEGY_FMT,{CARD} prevented playing a strategy card,{CARD}が戦略カードの出現を防いだ
+STR_LOG_STOP_STRATEGY_RANK_FMT,{CARD} stopped rank-{RANK} strategy plays,{CARD}が元々の等級{RANK}の戦略カードの出現を防いだ
 STR_LOG_STOP_DISCARD_RETURN_FMT,{CARD} kept the discard pile out of the deck,{CARD}が捨て札を山札に戻させなかった
 STR_LOG_STOP_MONSTER_MOVE_FMT,{CARD} prevented moving the monster,{CARD}が怪獣の移動を防いだ
 STR_LOG_STOP_INVASION_FMT,{CARD} prevented the invasion,{CARD}が進攻を防いだ
@@ -1188,7 +1190,7 @@ STR_EFF_ESD03_004_SELECT,Add 1 red monster card with Godzilla to your hand:,<ゴ
 STR_EFF_ESD03_008_KEEP_PROMPT,Choose 1 of your battle cards to keep (all others are destroyed):,残す自分の交戦カードを1枚選ぶ (それ以外はすべて<破壊>):
 STR_EFF_ESD04_001_PROMPT,Reveal a battle card and put it on the bottom of your deck to draw 1 (or skip):,交戦カードを1枚公開してデッキの下に置き、1枚引く (またはスキップ):
 STR_EFF_ESD04_002_PROMPT,Choose a rank 6 or lower battle card with Evolution to evolve:,<進化>を持つ等級6以下の交戦カードを進化させる:
-STR_EFF_ESD04_003_ENTER_PROMPT,Return a Godzilla vs. Destoroyah card to your hand (or skip):,「ゴジラvsデストロイア」を1枚手札に戻す (またはスキップ):
+STR_EFF_ESD04_003_ENTER_PROMPT,Return a Godzilla vs. Destoroyah card to your hand:,「ゴジラvsデストロイア」を1枚手札に戻す:
 STR_EFF_ESD04_003_INVADE_PROMPT,Place a Destoroyah battle card from your discard pile on the bottom of your deck:,<デストロイア>を持つ交戦カードを1枚捨て札からデッキの下に置く:
 STR_EFF_ESD04_004_PROMPT,Discard a strategy card to reduce opponent's rage by 1 (or skip):,作戦カードを捨てて相手の<怒り>を1減らす (またはスキップ):
 STR_EFF_ESD05_005_DESTROY_PROMPT,Choose your battle cards to destroy (lowest rank first):,<破壊>する自分の交戦カードを選ぶ (等級の低い順):
