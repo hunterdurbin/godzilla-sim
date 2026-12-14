@@ -933,7 +933,7 @@ STR_EFF_CHOOSE_EFFECT,Choose an effect:,効果を選ぶ:
 STR_EFF_CHOOSE_ABILITY,Choose which ability to resolve:,発動する能力を選ぶ:
 STR_EFF_ABILITY_LABEL_FMT,%s (ability %d),%s (能力%d)
 STR_EFF_COPY_VARIANT_FMT,%s (%s),%s (%s)
-STR_EFF_COPY_VARIANT_OTHER,other step,他の侵攻
+STR_EFF_COPY_VARIANT_OTHER,other step,他の進攻
 STR_EFF_EBP02_012_PROMPT_FMT,Place %s under %s instead of sending it to discard?,%sを捨て札に送らず%sの下に置く?
 STR_EFF_REVEALED_CARDS,Revealed cards:,公開されたカード:
 STR_EFF_REVEALED_FROM_DECK_TOP,Revealed from deck top:,山札の上から公開:
@@ -1138,7 +1138,7 @@ STR_EFF_EBP04_087_PROMPT,Choose a battle card to destroy (one per remaining colo
 STR_EFF_EBP04_088_PROMPT,Return up to 2 non-green battle cards from your discard pile to your hand:,捨て札から緑以外の交戦カードを最大2枚手札に戻す:
 STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1ゾーン前進させますか？
 STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《MINUS ZERO》を持つカード1枚を手札に加える:
-STR_EFF_EBP05_002_COPY_VARIANT,step into zone 6,エリア6への侵攻
+STR_EFF_EBP05_002_COPY_VARIANT,step into zone 6,エリア6への進攻
 STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるゾーンの数と同じ枚数、山札の上からカードを公開しますか？
 STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<侵攻2>を持つカード1枚を手札に加える:
 STR_EFF_EBP05_008_PROMPT,Play 1 Evolution battle card with Baby Godzilla or Little Godzilla from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
