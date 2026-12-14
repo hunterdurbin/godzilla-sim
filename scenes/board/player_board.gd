@@ -92,6 +92,8 @@ var _fresh_frame: int = -1
 # Active-turn glow (pulsing border around the playmat, color from settings)
 ## Meta on a hand card in flight: the mouse filter it had before it hid.
 const _META_IN_FLIGHT := &"in_flight_mouse_filter"
+## Areas whose arriving cards hide on the field (`_render_field_holds`).
+const FIELD_FLIGHT_AREAS: Array[String] = [LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER]
 ## Badge colour of a card that does not engage (its CP is not in the total).
 const NO_ENGAGE_COLOR := Color(0.6, 0.6, 0.62, 1)
 ## Badge colour of a battle card's "add … to your total" (the monster CP blue).
@@ -609,6 +611,7 @@ func sync_to_state(player_state: PlayerState, cp_modifier: int = 0, threat_modif
 	_sync_hand(player_state)
 	_sync_hand_badges(player_state, hand_rank_mods, hand_power_mods)
 	_sync_info(player_state, cp_modifier, threat_modifier)
+	_render_field_holds()
 
 
 func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: Array = [], zone_var_bases: Array = [], zone_no_engage: Array = [], zone_total_bonuses: Array = []) -> void:
@@ -990,23 +993,47 @@ func hold_count(area: String, delta: int) -> void:
 ## `card_ids` are flying to `area`: the pile leaves those cards out of its
 ## count and top card until each lands (`land_arrival`;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11), so a card that
-## reaches it unanimated meanwhile still shows on top. Only the discard pile
-## (LogPlace.AREA_DISCARD) shows it so far.
+## reaches it unanimated meanwhile still shows on top. The discard pile
+## (LogPlace.AREA_DISCARD) shows it, and on the field (a zone, the monster)
+## the card on top of a zone hides while its id is held
+## (hunterdurbin/godzilla-sim-issue-tracker#246).
 func hold_arrivals(area: String, card_ids: Array) -> void:
 	var held: Array = _incoming_ids.get(area, [])
 	for id: Variant in card_ids:
 		held.append(str(id))
 	_incoming_ids[area] = held
-	if area == LogPlace.AREA_DISCARD:
-		_render_discard()
+	_render_arrivals(area)
 
 
 ## The card `card_id` flying to `area` landed: the pile shows it again.
 func land_arrival(area: String, card_id: String) -> void:
 	var held: Array = _incoming_ids.get(area, [])
 	held.erase(card_id)
+	_render_arrivals(area)
+
+
+func _render_arrivals(area: String) -> void:
 	if area == LogPlace.AREA_DISCARD:
 		_render_discard()
+	elif FIELD_FLIGHT_AREAS.has(area):
+		_render_field_holds()
+
+
+## Hide each card on top of a zone (the monster included) whose id a flight
+## to the field still holds (`hold_arrivals`), and show the others again:
+## run after every sync, since a sync may make the card anew.
+func _render_field_holds() -> void:
+	var held: Array = []
+	for area: String in FIELD_FLIGHT_AREAS:
+		held.append_array(_incoming_ids.get(area, []))
+	for slot: Slot in zone_slots:
+		var card: Control = slot.get_card() if slot else null
+		if not is_instance_valid(card) or not "card_data" in card:
+			continue
+		if held.has(str(card.card_data.get("id", ""))):
+			hide_for_flight(card)
+		else:
+			show_after_flight(card)
 
 
 ## The index of the last card of `cards` with instance id `id`; for a blank
@@ -1027,6 +1054,7 @@ func release_flight_holds() -> void:
 	_incoming_ids.clear()
 	_render_deck()
 	_render_discard()
+	_render_field_holds()
 	if hand_manager:
 		for card: Control in hand_manager.get_cards():
 			land_hand_card(card)
@@ -1150,6 +1178,11 @@ static func is_in_flight(card: Control) -> bool:
 
 ## A hand card's flight landed: show it again.
 func land_hand_card(card: Control) -> void:
+	show_after_flight(card)
+
+
+## Show `card` hidden by `hide_for_flight` again (no-op for any other card).
+static func show_after_flight(card: Control) -> void:
 	if not is_instance_valid(card) or not card.has_meta(_META_IN_FLIGHT):
 		return
 	card.mouse_filter = card.get_meta(_META_IN_FLIGHT)
@@ -1158,9 +1191,12 @@ func land_hand_card(card: Control) -> void:
 
 
 ## Global rect a flight leaves from or lands on for `area` (LogPlace) on
-## this board: the pile, or the hand's cards' bounds. Empty when it is not
-## shown.
+## this board: the pile, the hand's cards' bounds, a zone or strategy slot.
+## A monster flight names the zone it left or reached (CardFlight; index
+## 0-7), not where the monster stands now. Empty when it is not shown.
 func flight_rect(area: String, index: int = -1) -> Rect2:
+	if area == LogPlace.AREA_MONSTER and index >= 0:
+		area = LogPlace.AREA_ZONE
 	var rects := log_location_rects(area, index, false)
 	if rects.is_empty():
 		return Rect2()

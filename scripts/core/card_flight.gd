@@ -12,7 +12,9 @@ extends RefCounted
 ## as-is:
 ##   card_ids: Array[String] — instance ids, in the order they fly; "" is a
 ##             card this viewer may not see (`for_viewer`)
-##   from, to: LogPlace locations ({"side", "area", "index"})
+##   from, to: LogPlace locations ({"side", "area", "index"}); an
+##             AREA_MONSTER index is the zone (0-7) the monster left or
+##             reached, since a monster flight is one step of a move
 ##   cause:    one of CAUSES — what the board animates it as
 ##   group:    the engine operation that sent it; flights sharing a group fly
 ##             together (row 10)
@@ -25,15 +27,22 @@ const KEY_GROUP := "group"
 
 ## What moved the cards. The board maps each cause to an animation kind; a
 ## unit check (tests/unit/board/test_flight_coverage.gd) fails on a cause
-## with none (row 7). DRAW and the three hand discards are emitted so far:
-## the names after them are provisional, and the track's later tickets that
-## emit them own their final names (row 16).
+## with none (row 7). DRAW, the three hand discards and the field moves are
+## emitted so far: the names after them are provisional, and the track's
+## later tickets that emit them own their final names (row 16).
 const CAUSE_DRAW := "draw"  # deck → hand: start-phase draw, effect draws, end-phase refill
 # hand → discard pile, all from CardMover.discard_from_hand
 # (hunterdurbin/godzilla-sim-issue-tracker#243):
 const CAUSE_RAGE_DISCARD := "rage_discard"  # the Gain Rage action's card (8.4.1)
 const CAUSE_INVADE_DISCARD := "invade_discard"  # the invasion cost (8.6.1)
 const CAUSE_EFFECT_DISCARD := "effect_discard"  # an effect's discard, either seat's effect
+# Field moves: the cards stay on the field, and a stack flies together
+# (hunterdurbin/godzilla-sim-issue-tracker#246):
+const CAUSE_MOVE := "move"  # a Move (GLOSSARY): zone → zone, under a zone card, a swap; a strategy card put under a zone card
+const CAUSE_ADVANCE := "advance"  # one zone of an invading monster's advance (5.13.1); past zone 8, into the opponent's zone 8
+const CAUSE_RETREAT := "retreat"  # one zone of a retreat (5.13.2), or a counter retreat's jump (5.15.1.1)
+const CAUSE_MONSTER_MOVE := "monster_move"  # a monster moved straight to a zone ("move vertically")
+const CAUSE_PLACE_UNDER_STRATEGY := "place_under_strategy"  # a zone's stack placed under a strategy card (EBP05-058)
 const CAUSE_PLAY_BATTLE := "play_battle"
 const CAUSE_PLAY_STRATEGY := "play_strategy"
 const CAUSE_PLAY_MONSTER := "play_monster"
@@ -42,15 +51,15 @@ const CAUSE_OVERLOAD := "overload"
 const CAUSE_CRUSH := "crush"
 const CAUSE_DESTROY := "destroy"
 const CAUSE_STRATEGY_CLEAR := "strategy_clear"
-const CAUSE_FIELD_MOVE := "field_move"
 const CAUSE_RAGE_GAIN := "rage_gain"
 const CAUSE_RAGE_RESET := "rage_reset"
 const CAUSE_DECK_REFILL := "deck_refill"
 const CAUSE_DECK_MOVE := "deck_move"
 const CAUSES: Array[String] = [
 	CAUSE_DRAW, CAUSE_RAGE_DISCARD, CAUSE_INVADE_DISCARD, CAUSE_EFFECT_DISCARD,
+	CAUSE_MOVE, CAUSE_ADVANCE, CAUSE_RETREAT, CAUSE_MONSTER_MOVE, CAUSE_PLACE_UNDER_STRATEGY,
 	CAUSE_PLAY_BATTLE, CAUSE_PLAY_STRATEGY, CAUSE_PLAY_MONSTER, CAUSE_ACTIVATE,
-	CAUSE_OVERLOAD, CAUSE_CRUSH, CAUSE_DESTROY, CAUSE_STRATEGY_CLEAR, CAUSE_FIELD_MOVE,
+	CAUSE_OVERLOAD, CAUSE_CRUSH, CAUSE_DESTROY, CAUSE_STRATEGY_CLEAR,
 	CAUSE_RAGE_GAIN, CAUSE_RAGE_RESET, CAUSE_DECK_REFILL, CAUSE_DECK_MOVE,
 ]
 
@@ -66,15 +75,23 @@ static func make(card_ids: Array, from: Dictionary, to: Dictionary, cause: Strin
 
 
 ## Emit one flight of `cards` (Dictionaries or ids) on `events`, as its own
-## group. Nothing flies for an empty `cards` or a null bus (a bare test
-## session).
-static func emit(events: GameEvents, cards: Array, from: Dictionary, to: Dictionary, cause: String) -> void:
+## group, or as part of `group` (from `new_group`: one engine operation
+## sending cards from or to several places, a swap). Nothing flies for an
+## empty `cards` or a null bus (a bare test session).
+static func emit(events: GameEvents, cards: Array, from: Dictionary, to: Dictionary, cause: String,
+		group: int = -1) -> void:
 	if events == null or cards.is_empty():
 		return
 	var ids: Array = []
 	for card: Variant in cards:
 		ids.append(str((card as Dictionary).get("id", "")) if card is Dictionary else str(card))
-	events.card_flight.emit(make(ids, from, to, cause, events.next_flight_group()))
+	events.card_flight.emit(make(ids, from, to, cause, group if group >= 0 else events.next_flight_group()))
+
+
+## A group for the flights of one engine operation that `emit` sends one by
+## one; -1 for a null bus (nothing flies then).
+static func new_group(events: GameEvents) -> int:
+	return events.next_flight_group() if events else -1
 
 
 ## Emit the draw of `cards` by seat `player_id`: deck → hand, one group.

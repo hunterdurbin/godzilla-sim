@@ -914,8 +914,8 @@ func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:
 
 
 func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
-	## Swap two zone stacks, log each top card that moved and fire its
-	## on_zone_changed.
+	## Swap two zone stacks, fly them (two CardFlight.CAUSE_MOVE flights of
+	## one group), log each top card that moved and fire its on_zone_changed.
 	## A stack swapped into its monster's zone (the other zone empty) is
 	## crushed right away (11.3, an interrupt rule action, 11.1.2.1; emits
 	## GameEvents.battle_card_crushed).
@@ -929,6 +929,10 @@ func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	var top_a: Dictionary = player.get_zone_top_card(zone_a)
 	var top_b: Dictionary = player.get_zone_top_card(zone_b)
 	player.swap_zone_stacks(zone_a, zone_b)
+	var group := CardFlight.new_group(events)
+	for pair: Array[int] in [[zone_a, zone_b], [zone_b, zone_a]] as Array[Array]:
+		CardFlight.emit(events, player.get_zone_stack(pair[1]), LogPlace.location(player.player_id, LogPlace.AREA_ZONE, pair[0]),
+				LogPlace.location(player.player_id, LogPlace.AREA_ZONE, pair[1]), CardFlight.CAUSE_MOVE, group)
 	if not top_a.is_empty():
 		h.log_message.emit(GameLog.zone_card_moved(player.player_id, top_a.get("id", ""), zone_a, zone_b))
 	if not top_b.is_empty():
@@ -1082,8 +1086,9 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 	## "Place a card from your strategy zone under <battle card>": move the
 	## strategy card to the bottom of zone_idx's stack. This is a move, not a
 	## discard, so strategy-discarded triggers and the discard interceptor do
-	## not apply; the card's own on_strategy_area_left enters standby. Logged
-	## (GameLog.strategy_left, under the zone). Cards
+	## not apply; the card's own on_strategy_area_left enters standby. Flown
+	## (CardFlight.CAUSE_MOVE) and logged (GameLog.strategy_left, under the
+	## zone). Cards
 	## that were stacked under the strategy (RAGE markers) are dropped, as
 	## discard_strategy_from_zone does. Returns false (nothing
 	## moves) when the strategy zone or the target zone is empty.
@@ -1094,6 +1099,8 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 		return false
 	player.clear_strategy_zone(strat_idx)
 	player.add_card_under_zone(zone_idx, card)
+	CardFlight.emit(events, [card], LogPlace.location(player.player_id, LogPlace.AREA_STRATEGY, strat_idx),
+			LogPlace.location(player.player_id, LogPlace.AREA_ZONE, zone_idx), CardFlight.CAUSE_MOVE)
 	h.log_message.emit(GameLog.strategy_left(player.player_id, card.get("id", ""), zone_idx))
 	dispatcher.trigger_strategy_area_left(player.player_id, card)
 	# ADR 0005: write, report, then crush (11.1.2.1).
@@ -1199,18 +1206,32 @@ func place_battle_cards_under_strategy(player_id: int, zone_indices: Array[int],
 	## "Place <battle cards in your zones> underneath this card, keeping them
 	## stacked" (EBP05-058): each listed zone's whole stack goes under
 	## `strategy_card` (LeaveZone.place_under_strategy) — neither a Move nor
-	## a Leave, so it fires nothing; tokens go too. Never prompts. Emits
+	## a Leave, so it fires nothing; tokens go too. Never prompts. Flies each
+	## stack (CardFlight.CAUSE_PLACE_UNDER_STRATEGY, one group). Emits
 	## h.log_message once (GameLog.effect_placed_under_strategy, attributed to
 	## the effect controller's card). Returns the number of stacks placed.
 	var placed: Array[Dictionary] = []
+	var group := CardFlight.new_group(events)
+	var to := LogPlace.location(player_id, LogPlace.AREA_STRATEGY,
+			_strategy_zone_of(game_state.players[player_id], str(strategy_card.get("id", ""))))
 	for zone_idx in zone_indices:
 		var stack: Array = leave_zone.place_under_strategy(player_id, zone_idx, strategy_card)
 		if not stack.is_empty():
 			placed.append(stack[0])
+			CardFlight.emit(events, stack, LogPlace.location(player_id, LogPlace.AREA_ZONE, zone_idx), to,
+					CardFlight.CAUSE_PLACE_UNDER_STRATEGY, group)
 	if not placed.is_empty():
 		h.log_message.emit(GameLog.effect_placed_under_strategy(player_id, _controller_source_id(),
 				str(strategy_card.get("id", "")), placed))
 	return placed.size()
+
+
+static func _strategy_zone_of(player: PlayerState, strategy_id: String) -> int:
+	## The strategy zone holding the card `strategy_id`, or -1.
+	for i in range(player.strategy_zones.size()):
+		if str(player.strategy_zones[i].get("id", "")) == strategy_id:
+			return i
+	return -1
 
 
 func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> int:
