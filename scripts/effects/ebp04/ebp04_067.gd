@@ -11,7 +11,7 @@ extends CardEffect
 ##   each link trigger finds nothing left and ceases to exist (10.6.3).
 ## Rules: The link is an area-changing trigger (10.6.4): it enters standby
 ##   (10.6.2) and resolves at the check timing AFTER the effect that moved or
-##   removed the card (10.4.3) — e.g. Constructed Future finishes its
+##   removed the card (10.4.3) — e.g. Engineered Future finishes its
 ##   play-back first. It still resolves although the triggering card left
 ##   (10.6.7).
 ## Interactions: Shares the link logic with EBP04-T01 via the static helpers

@@ -1,6 +1,6 @@
 extends CardEffect
 
-## ESD04-001: Destoroyah Juvenile Form - Monster Rank 1 (Blue)
+## ESD04-001: Destoroyah Larva Form - Monster Rank 1 (Blue)
 ## <Dominate> At the beginning of your end phase, you may reveal 1 battle card
 ## from your hand and place it on the bottom of your deck. If you do, draw 1
 ## card.
