@@ -128,3 +128,8 @@ override them.
    and rank I is on top, and lets the advance run (your monster moves to
    zone 4). The goal waits on your end-phase refill, so steps 8–9 read that
    board in your end phase, before the hand refill and the opponent's turn.
+6. **Wording changed from the draft** (for the maintainer's pass): step 1
+   adds a comma after "rank I" and says "your discard pile" for "the
+   discard pile"; step 4 says "on top of your stack" for "on top"; step 8
+   writes the keyword as 【Enter】 for "Enter". Steps 4–6 and 8 also bold
+   their key words ("+1 rage", 【Enter】, "one monster play", "End phase:").

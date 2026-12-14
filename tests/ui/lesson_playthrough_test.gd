@@ -25,8 +25,8 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## PLAY_MONSTER, INVADE and PASS (End Main), an action step's fixed
 ## zone-pick answers (`select_zone`, on the board the engine asks about;
 ## `_answer_fixed`) and an answer step's engine choice (`_answer_choice`:
-## the rank-up pick). A lesson that needs another adds it to
-## `_play_action` / `_answer_fixed` / `_answer_choice`.
+## the rank-up pick, the deck search pick). A lesson that needs another
+## adds it to `_play_action` / `_answer_fixed` / `_answer_choice`.
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
@@ -385,7 +385,8 @@ func _answer_choice(n: int, step: LessonStep) -> void:
 					"step %d: the rank-up pick to show" % n)
 			await _tick(5)
 			await _shot("%02d_action_rankup_offer" % n)
-			var pick := _grid_card(viewer, str(step.action["card"]))
+			var wanted := str(step.action["card"])
+			var pick := _grid_card(viewer, func(id: String) -> bool: return id == wanted)
 			_check(pick != null, "step %d: %s is not offered" % [n, step.action["card"]])
 			if pick == null:
 				return
@@ -396,15 +397,43 @@ func _answer_choice(n: int, step: LessonStep) -> void:
 				await _press_physical(JOY_BUTTON_A)
 			else:
 				await _click(pick.get_global_rect().get_center())
+		"search_cards":
+			# The deck search gallery (Lesson 13's Evolution), parked until
+			# this step and brought back by it.
+			var overlay: DeckSearchOverlayUI = _scene.board.deck_search_overlay
+			await _until(func() -> bool: return overlay.visible, "step %d: the deck search to show" % n)
+			await _tick(5)
+			await _shot("%02d_action_search_offer" % n)
+			var wanted := str(step.action["card"])
+			var pick := _grid_card(overlay, func(id: String) -> bool: return id == wanted)
+			_check(pick != null, "step %d: %s is not offered" % [n, step.action["card"]])
+			if pick == null:
+				return
+			if _pad:
+				await _pad_to(pick, get_viewport().gui_get_focus_owner)
+				await _press_physical(JOY_BUTTON_A)
+				return
+			# Another offered card is refused (one pulse) and leaves the
+			# prompt open.
+			var wrong := _grid_card(overlay, func(id: String) -> bool: return id != wanted)
+			if wrong != null:
+				var pulses := _scene.layer.pulse_count
+				await _click(wrong.get_global_rect().get_center())
+				_check(_scene.layer.pulse_count == pulses + 1, "step %d: another search pick did not pulse" % n)
+				_check(_step() == n and overlay.visible, "step %d: another search pick was taken" % n)
+				_provoked_pulses += 1
+				await _settle_pulse()
+			await _click(pick.get_global_rect().get_center())
 		_:
 			_check(false, "step %d: the %s answer is not driven yet (add it to _answer_choice)" % [n, choice])
 
 
-## The selectable card `card_id` (base id) in a card-grid viewer, or null.
-func _grid_card(viewer: CardGridViewerUI, card_id: String) -> Control:
+## The first selectable card in a gallery (a card-grid viewer, the deck
+## search) whose base id passes `wanted(base_id: String) -> bool`, or null.
+func _grid_card(viewer: Control, wanted: Callable) -> Control:
 	for card in viewer.find_children("*", "", true, false):
 		if "card_data" in card and "is_selectable" in card and card.is_selectable \
-				and CardUtils.base_id(card.card_data) == card_id:
+				and wanted.call(CardUtils.base_id(card.card_data)):
 			return card
 	return null
 

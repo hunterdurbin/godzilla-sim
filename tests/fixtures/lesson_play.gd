@@ -11,6 +11,8 @@ extends RefCounted
 ##   - the goal completes, with no divergence from the script (expect_goal)
 ##   - Back returns through explain steps, never past the action step just
 ##     passed (row 19; check_back_stops_at)
+## and the moves and reads several lessons share: play_monster, invade,
+## answer_zone_pick_with, base_ids, counter_numbers.
 ##
 ## Always exit() it (after_test below): it ends the runner and tears down
 ## its match. Its signal handlers are bound methods, not lambdas capturing
@@ -72,10 +74,19 @@ static func check_file(path: String, kinds: Array[String], script_moves: int = 0
 
 
 ## Load the lesson at `path` and start it on its preset board (step 1).
-func _init(path: String) -> void:
+## `on_built(input: LessonPlayerInput)`, when given, runs on the built match
+## before the game resumes: a lesson whose preset board opens a prompt at
+## once (Lesson 13's Evolution search) connects the board's listener there
+## (with none, SignalPlayerInput answers the prompt itself, its default).
+func _init(path: String, on_built: Callable = Callable()) -> void:
 	var lesson := Lesson.load_file(path)
 	_Arr.new(lesson.errors).is_empty()
 	runner = LessonRunner.new(lesson)
+	if on_built.is_valid():
+		runner.match_builder = func(lesson_to_build: Lesson) -> TurnManager:
+			var tm := LessonRunner.build_local_match(lesson_to_build)
+			on_built.call(tm.player_input)
+			return tm
 	# Before start(): a one-step lesson completes inside it.
 	runner.completed.connect(_on_completed)
 	runner.script_diverged.connect(_on_script_diverged)
@@ -130,6 +141,20 @@ func frames(count: int = 3) -> void:
 		await tree.process_frame
 
 
+## The base ids of `cards`, in order.
+static func base_ids(cards: Array) -> Array[String]:
+	var out: Array[String] = []
+	for card: Dictionary in cards:
+		out.append(CardUtils.base_id(card))
+	return out
+
+
+## The counter phase's numbers for the board as it stands
+## (RulesEngine.compute_counter_numbers: total_cp, threat, ...).
+func counter_numbers() -> Dictionary:
+	return runner.turn_manager.rules_engine.compute_counter_numbers(state())
+
+
 # --- Driving ---
 
 ## Next until step `n` is current (or Next is refused).
@@ -155,6 +180,33 @@ func act(action_type: int, card_id: String = "", params: Dictionary = {}) -> voi
 	await runner.turn_manager.submit_action(action_type, full)
 
 
+## Play the hand monster `card_id` on top of the invading monster (a
+## monster play names no zone) and let its effects resolve.
+func play_monster(card_id: String) -> void:
+	await act(CardEnums.ActionType.PLAY_MONSTER, card_id)
+	await frames()
+
+
+## Invade one zone, discarding the hand card `card_id`, and let it resolve.
+func invade(card_id: String) -> void:
+	await act(CardEnums.ActionType.INVADE, card_id)
+	await frames()
+
+
+## Answer each zone pick the engine opens with `zone_index` (the board's
+## click on that zone), appending [asking seat, target seat, valid zones]
+## to `picks` for each. A bound method, not a lambda capturing this
+## LessonPlay (see the header).
+func answer_zone_pick_with(zone_index: int, picks: Array[Array] = []) -> void:
+	runner.input.zone_target_requested.connect(_on_zone_pick.bind(zone_index, picks))
+
+
+func _on_zone_pick(pid: int, target: int, zones: Array[int], _prompt: String, _skip: bool,
+		_max_rank: int, zone_index: int, picks: Array[Array]) -> void:
+	picks.append([pid, target, zones.duplicate()])
+	runner.input.resolve_zone_target.call_deferred(zone_index)
+
+
 # --- Probes: what the current step allows ---
 
 ## Every main-phase game action the board could ask for that the current
@@ -171,8 +223,9 @@ func allowed_main_actions() -> Array[Array]:
 
 ## Every engine-choice answer the board could send that the current step
 ## allows, in script-entry shape: a zone pick (select_zone 0-8), a strategy
-## zone pick (select_strategy 0-2), and a hand card pick, hand discard and
-## rank-up pick (each with skip) naming any of the human's cards.
+## zone pick (select_strategy 0-2), and a hand card pick, hand discard,
+## rank-up pick and deck search pick (each with skip) naming any of the
+## human's cards.
 func allowed_answers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for entry in _every_answer():
@@ -212,10 +265,12 @@ func _every_answer() -> Array[Dictionary]:
 		out.append({"choice": "select_strategy", "value": s})
 	out.append({"choice": "select_hand_card", "skip": true})
 	out.append({"choice": "choose_rankup", "skip": true})
+	out.append({"choice": "search_cards", "skip": true})
 	for id in _human_card_ids():
 		out.append({"choice": "select_hand_card", "card": id})
 		out.append({"choice": "choose_hand_discards", "cards": [id]})
 		out.append({"choice": "choose_rankup", "card": id})
+		out.append({"choice": "search_cards", "card": id})
 	return out
 
 
