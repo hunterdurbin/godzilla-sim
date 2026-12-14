@@ -12,8 +12,9 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Original rank = the printed rank, before any modifier. Effect
 ##   plays from the hand are blocked too; plays from elsewhere are not.
-## Rules: Engine-enforced through blocks_opponent_strategy_card (RulesEngine
-##   and CardMover.play_strategy_from_effect).
+## Rules: Engine-enforced through locked_opponent_strategy_rank (RulesEngine
+##   and CardMover.play_strategy_from_effect), which the main-phase pass
+##   also logs.
 ## Interactions: EBP05-044 Godzilla Tower.
 ## Implementation notes: No official EBP05 rulings yet.
 
@@ -49,11 +50,11 @@ func get_counter_power_modifier(ctx: EffectContext) -> int:
 	return 3000 if ctx.owner.has_battle_card_matching(_is_tower) else 0
 
 
-func blocks_opponent_strategy_card(ctx: EffectContext, card: Dictionary) -> bool:
+func locked_opponent_strategy_rank(ctx: EffectContext) -> int:
 	if not ctx.is_opponent_turn() or ctx.opponent.has_any_strategy_in_play():
-		return false
+		return 0
 	var zone_idx := find_zone_of_card(ctx)
-	return zone_idx >= 0 and int(card.get("rank", 0)) == zone_idx + 1
+	return zone_idx + 1 if zone_idx >= 0 else 0
 
 
 static func _is_tower(card: Dictionary) -> bool:

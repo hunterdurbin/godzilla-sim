@@ -156,7 +156,8 @@ query virtuals the engine asks, never checks in the acting card:
 `can_be_moved` (the Moves), `hosts_play_on_top` ("play X from your hand on
 top of this card, ignoring rank": RulesEngine + EnterZone),
 `prevents_discard_return` (shuffle_discard_into_deck),
-`blocks_opponent_strategy_card` (a per-card strategy lock), and the
+`locked_opponent_strategy_rank` (a per-card strategy lock on one original
+rank; the main-phase pass logs it), and the
 declaration keys (`TriggerEvent.SUPPORTED_KEYS` lists which
 methods take which: e.g. `subject_trait` on on_battle_card_played /
 on_hand_card_discarded, `caused_by_opponent` on on_destroy,

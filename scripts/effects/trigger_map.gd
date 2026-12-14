@@ -373,7 +373,7 @@ const TRIGGERS: Dictionary = {
 	"res://scripts/effects/ebp05/ebp05_042.gd": ["on_revenge","get_counter_power_modifier"],
 	"res://scripts/effects/ebp05/ebp05_043.gd": ["on_revenge"],
 	"res://scripts/effects/ebp05/ebp05_044.gd": ["get_counter_power_modifier","can_be_moved"],
-	"res://scripts/effects/ebp05/ebp05_045.gd": ["get_counter_power_modifier","blocks_opponent_strategy_card"],
+	"res://scripts/effects/ebp05/ebp05_045.gd": ["get_counter_power_modifier","locked_opponent_strategy_rank"],
 	"res://scripts/effects/ebp05/ebp05_046.gd": ["on_opponent_draw"],
 	"res://scripts/effects/ebp05/ebp05_047.gd": ["get_counter_power_modifier"],
 	"res://scripts/effects/ebp05/ebp05_048.gd": ["get_counter_power_modifier","stacks_on_play","get_zone_play_rank_modifier"],

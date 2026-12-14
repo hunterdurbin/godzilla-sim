@@ -654,12 +654,17 @@ func hosts_play_on_top(_ctx: EffectContext, _card: Dictionary) -> bool:
 	return false
 
 
-func blocks_opponent_strategy_card(_ctx: EffectContext, _card: Dictionary) -> bool:
-	## Return true if the opponent cannot play the strategy card `_card` from
-	## their hand (EBP05-045: one original rank). Card-specific sibling of
-	## blocks_opponent_strategy_plays; asked by
-	## EffectQueries.is_opponent_strategy_card_blocked.
-	return false
+func locked_opponent_strategy_rank(_ctx: EffectContext) -> int:
+	## The original rank of the strategy cards the opponent cannot play from
+	## their hand right now because of this card, or 0 when it locks none
+	## (EBP05-045: its zone number on the opponent's turn while they have no
+	## strategy in play). Card-specific sibling of
+	## blocks_opponent_strategy_plays. The engine enforces it
+	## (EffectQueries.is_opponent_strategy_card_blocked) and logs it at the
+	## main-phase pass (EffectQueries.opponent_strategy_rank_locks;
+	## hunterdurbin/godzilla-sim-issue-tracker#134), so it reads public state
+	## only, without a hand card.
+	return 0
 
 
 func makes_lose_abilities(_ctx: EffectContext, _card: Dictionary) -> bool:
