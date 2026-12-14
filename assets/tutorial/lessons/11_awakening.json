@@ -1,0 +1,42 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_11_awakening.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L11_STEP_01", "dialog": "top",
+			"card": {"card": "ESD01-009", "at": "P1.Zone1", "callouts": ["counter_power", "text"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L11_STEP_02",
+			"spotlight": ["P1.Zone3", "P1.CPDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L11_STEP_03", "dialog": "top",
+			"card": {"card": "ESD01-015", "at": "Player1Hand", "callouts": ["invasion_icon"]}
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L11_STEP_04",
+			"spotlight": ["ActionPanel/Row2/Invade"], "dialog": "top",
+			"action": {"action": "INVADE", "card": "ESD01-015"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L11_STEP_05",
+			"spotlight": ["P1.Zone4", "P1.CPDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L11_STEP_06",
+			"spotlight": ["ActionPanel/Row2/EndMain"], "dialog": "top",
+			"action": {"action": "PASS"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L11_STEP_07",
+			"spotlight": ["P2.Zone5"], "dialog": "bottom",
+			"wait": {"moment": "counter_check", "seat": "P1"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L11_STEP_08", "dialog": "centre",
+			"wait": {"moment": "end_phase_advance", "seat": "P1"}
+		}
+	]
+}
