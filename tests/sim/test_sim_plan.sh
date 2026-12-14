@@ -48,11 +48,41 @@ main() {
 	UNCOVERED_ALL="$(python3 "$WT/tests/sim/sim_plan.py" uncovered --repo "$WT")" \
 		|| { echo "FAIL: sim_plan.py uncovered failed (see the error above)"; exit 1; }
 	# One card id, so the UNCOVERED note names exactly it.
-	NODECK_LINE="$(printf '%s\n' "$UNCOVERED_ALL" | awk -F'\t' 'NF == 2' | head -1)"
+	NODECK_LINE="$(printf '%s\n' "$UNCOVERED_ALL" | awk -F'\t' 'NF == 2 {print; exit}')"
 	NODECK="$(printf '%s' "$NODECK_LINE" | cut -f1)"
 	NODECK_ID="$(printf '%s' "$NODECK_LINE" | cut -f2)"
 	if [ -z "$NODECK" ] || [ -z "$NODECK_ID" ]; then
 		echo "FAIL: every card script is played by a committed deck; the UNCOVERED cases need one that is not"
+		exit 1
+	fi
+	# A single-card script a committed deck plays but no control.txt deck does
+	# (control's decks already cover theirs, so a --cover id adds no pair),
+	# and a card king_ghidorah.deck plays but neither starter does (the default
+	# pair leaves it out). Picked at run time like NODECK.
+	OFFCTRL_LINE="$(python3 - "$WT" <<-'EOF'
+		import os, sys
+		repo = sys.argv[1]
+		sys.path.insert(0, os.path.join(repo, "tests/sim"))
+		import card_coverage, sim_plan
+		ctrl = set()
+		for pair in sim_plan.read_pairs_file(repo, sim_plan.CONTROL):
+		    for spec in pair.split("|"):
+		        ctrl |= card_coverage.deck_ids(spec, repo)
+		committed = sim_plan.played_ids([d for d in sim_plan.candidate_decks(repo) if d[1]])
+		for path, ids in sorted(card_coverage.card_ids_by_script(repo).items()):
+		    if len(ids) == 1 and ids[0] in committed and ids[0] not in ctrl:
+		        print("%s\t%s" % (path, ids[0]))
+		        break
+		EOF
+	)"
+	OFFCTRL="$(printf '%s' "$OFFCTRL_LINE" | cut -f1)"
+	OFFCTRL_ID="$(printf '%s' "$OFFCTRL_LINE" | cut -f2)"
+	STARTERS=(@tests/sim/decks/esd01_starter.deck @tests/sim/decks/esd02_starter.deck)
+	KG_ID="$(cd "$WT/tests/sim/decks" && awk '$1 ~ /^[0-9]+$/ && $1 > 0 {
+		if (FILENAME == "king_ghidorah.deck") { if (!($2 in s)) { print $2; exit } } else s[$2] = 1
+	}' esd01_starter.deck esd02_starter.deck king_ghidorah.deck)"
+	if [ -z "$OFFCTRL_ID" ] || [ -z "$KG_ID" ]; then
+		echo "FAIL: no card outside the control decks (got '$OFFCTRL_ID') or only in king_ghidorah (got '$KG_ID')"
 		exit 1
 	fi
 
@@ -77,10 +107,23 @@ main() {
 	plan pairs | grep -q "^pair	@tests/sim/decks/.*|@tests/sim/decks/esd0[12]_starter.deck	plays ESD01-002$" \
 		|| fail "card-only: no pair for ESD01-002: $(plan pairs)"
 	[ "$(plan pairs | grep -c '^pair')" -eq 1 ] || fail "card-only: want exactly the card's pair: $(plan pairs)"
-	# Smoke: the card's pair plus control.txt, nothing else.
+	# Smoke: a changed card keeps its own most-copies pair though control.txt's
+	# esd01_starter plays ESD01-002 (a 1-copy control deck may never play it;
+	# only --cover ids skip, hunterdurbin/godzilla-sim-issue-tracker#212) ...
+	S="$(plan pairs --smoke)"
+	[ "$(printf '%s\n' "$S" | grep -c '^pair')" -eq 3 ] || fail "card-only smoke, card in control: want card pair + 2 control pairs: $S"
+	printf '%s\n' "$S" | grep -q "plays ESD01-002$" || fail "card-only smoke, card in control: no card pair: $S"
+	printf '%s\n' "$S" | grep -q "^played" && fail "card-only smoke, card in control: changed card skipped: $S"
+	# ... and so it does when an explicit pair's deck plays it.
+	P="$(plan pairs --given "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/king_ghidorah.deck")"
+	[ "$(printf '%s\n' "$P" | grep -c '^pair')" -eq 1 ] || fail "card-only, card in a given pair: want the card's pair: $P"
+	printf '%s\n' "$P" | grep -q "plays ESD01-002$" || fail "card-only, card in a given pair: no card pair: $P"
+	reset
+	# A card outside the control decks: its pair plus control.txt, nothing else.
+	printf '\nconst _T := 0\n' >> "$WT/$OFFCTRL"
 	S="$(plan pairs --smoke)"
 	[ "$(printf '%s\n' "$S" | grep -c '^pair')" -eq 3 ] || fail "card-only smoke: want card pair + 2 control pairs: $S"
-	printf '%s\n' "$S" | grep -q "plays ESD01-002$" || fail "card-only smoke: no card pair: $S"
+	printf '%s\n' "$S" | grep -q "plays $OFFCTRL_ID$" || fail "card-only smoke: no card pair: $S"
 	[ "$(printf '%s\n' "$S" | grep -c 'control.txt$')" -eq 2 ] || fail "card-only smoke: control pairs missing: $S"
 	reset
 
@@ -149,6 +192,14 @@ main() {
 	[ "$(printf '%s\n' "$P" | grep -c '^pair')" -eq 1 ] || fail "cover + changed: want one pair: $P"
 	printf '%s\n' "$P" | grep -q "covers ESD01-002" && fail "cover + changed: chosen deck's id added a pair: $P"
 	reset
+	# ... nor when a control.txt deck (smoke) or a given pair's deck plays it.
+	P="$(plan pairs --smoke --cover ESD01-002)"
+	printf '%s\n' "$P" | grep -q "covers ESD01-002" && fail "cover in control: added a pair: $P"
+	[ "$(printf '%s\n' "$P" | grep -c '^pair')" -eq 2 ] || fail "cover in control: want the 2 control pairs: $P"
+	P="$(plan pairs --cover ESD01-002 --given "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/king_ghidorah.deck")"
+	[ "$(printf '%s\n' "$P" | grep -c '^pair')" -eq 0 ] || fail "cover in a given pair: want no pair: $P"
+	printf '%s\n' "$P" | grep -q "^played	ESD01-002	@tests/sim/decks/esd01_starter.deck$" \
+		|| fail "cover in a given pair: no played line: $P"
 	# ... and an id no deck plays goes into the UNCOVERED note.
 	P="$(plan pairs --cover "$NODECK_ID")"
 	printf '%s\n' "$P" | grep -q "^note	UNCOVERED: no deck plays $NODECK_ID;" || fail "cover: uncovered id not named: $P"
@@ -158,6 +209,18 @@ main() {
 	[ "$(printf '%s\n' "$C" | grep -c '^unknown')" -eq 1 ] && printf '%s\n' "$C" | grep -q "^unknown	BOGUS-999$" \
 		|| fail "cover: unknown id not reported alone: $C"
 	printf '%s\n' "$C" | grep -q "^note	UNCOVERED: no deck plays $NODECK_ID;" || fail "cover: no UNCOVERED note: $C"
+	# cover --decks (explicit / default pairs): checked against those decks; an
+	# id another deck plays gets its own note (add a --pair), one none plays the
+	# cov_*.deck one.
+	C="$(python3 "$WT/tests/sim/sim_plan.py" cover --repo "$WT" --cover ESD01-002 "$KG_ID" "$NODECK_ID" \
+		--decks "${STARTERS[@]}")"
+	printf '%s\n' "$C" | grep -q "^note	UNCOVERED: no deck of this run's pairs plays $KG_ID;" \
+		|| fail "cover --decks: id outside the pairs' decks not named: $C"
+	printf '%s\n' "$C" | grep -q "^note	UNCOVERED: no deck plays $NODECK_ID;" || fail "cover --decks: no-deck id not named: $C"
+	printf '%s\n' "$C" | grep -q "ESD01-002" && fail "cover --decks: an id the pairs play named: $C"
+	C="$(python3 "$WT/tests/sim/sim_plan.py" cover --repo "$WT" --cover "$KG_ID" \
+		--decks @tests/sim/decks/esd01_starter.deck @tests/sim/decks/king_ghidorah.deck)"
+	[ -z "$C" ] || fail "cover --decks: id a pair's deck plays named: $C"
 
 	# --- run_sim_diff.sh with the fake Godot ---------------------------------
 	# <label> <want status> [run_sim_diff args]: against base HEAD of the scratch tree.
@@ -177,7 +240,7 @@ main() {
 	# A card-only diff: --tier auto = smoke (HARD only, 5 games), the card's pair
 	# plus control, and the card (unplayed by the fake) UNEXERCISED -> 2. The games
 	# slot is left to the tier (run() passes 3 games, so call the script directly).
-	printf '\nconst _T := 0\n' >> "$WT/$CARD"
+	printf '\nconst _T := 0\n' >> "$WT/$OFFCTRL"
 	smoke_run() {
 		local label="$1" want="$2" code
 		shift 2
@@ -189,18 +252,18 @@ main() {
 	}
 	smoke_run auto_card 2 --tier auto --no-cache
 	has auto_card '^Tier: auto -> smoke (5 games HARD v HARD;'
-	has auto_card '^Pairs: + @tests/sim/decks/.*(plays ESD01-002)'
+	has auto_card "^Pairs: + @tests/sim/decks/.*(plays $OFFCTRL_ID)"
 	has auto_card '^Pairs: + .*(control.txt)'
 	has auto_card 'Sim diff: .* | 5 games, seed'
 	[ "$(grep -c 'Sim diff:' "$OUT")" -eq 3 ] || fail "auto_card: want 3 pairs (card + 2 control)"$'\n'"$(cat "$OUT")"
 	lacks auto_card '^=== '
-	has auto_card '^UNEXERCISED on this tree: ESD01-002'
+	has auto_card "^UNEXERCISED on this tree: $OFFCTRL_ID"
 	# An explicit games count wins over the smoke default.
 	smoke_run smoke_games 2 7 --tier smoke --no-cache
 	has smoke_games 'Sim diff: .* | 7 games, seed'
 	# An explicit pair stays, ahead of the auto ones.
 	run auto_explicit 2 --tier auto --pairs auto --no-cache --pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/king_ghidorah.deck"
-	[ "$(grep -n 'Sim diff' "$OUT" | head -1 | grep -c 'king_ghidorah')" -eq 1 ] || fail "auto_explicit: explicit pair not first"$'\n'"$(cat "$OUT")"
+	[ "$(grep -n -m 1 'Sim diff' "$OUT" | grep -c 'king_ghidorah')" -eq 1 ] || fail "auto_explicit: explicit pair not first"$'\n'"$(cat "$OUT")"
 	# --bots wins over --tier.
 	run auto_bots 2 --tier auto --pairs auto --no-cache --bots KAIJU
 	has auto_bots '^Tier: --bots KAIJU given; --tier auto ignored'
@@ -211,9 +274,11 @@ main() {
 	printf '\nconst _T := 0\n' >> "$WT/$NODECK"
 	run auto_uncovered 2 --pairs auto --no-cache
 	has auto_uncovered "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
-	[ "$(grep -n 'UNCOVERED: no deck' "$OUT" | head -1 | cut -d: -f1)" -lt "$(grep -n 'Sim diff' "$OUT" | head -1 | cut -d: -f1)" ] \
+	[ "$(grep -n -m 1 'UNCOVERED: no deck' "$OUT" | cut -d: -f1)" -lt "$(grep -n -m 1 'Sim diff' "$OUT" | cut -d: -f1)" ] \
 		|| fail "auto_uncovered: not reported before the run"
-	has auto_uncovered '^Pairs: auto added none'
+	# ... and "auto added none" does not claim no card script changed.
+	has auto_uncovered '^Pairs: auto added none (no deck plays the changed cards)$'
+	lacks auto_uncovered 'no card script or engine file changed'
 	reset
 
 	# A bot change: auto stays smoke (HARD only) and says the planner is reached;
@@ -248,21 +313,51 @@ main() {
 
 	# --cover with no change: an id a deck plays adds its pair, which shows a
 	# head game count > 0 and keeps the normal status ...
-	smoke_run cover_played 0 --tier smoke --cover ESD01-002 --no-cache
-	has cover_played '^Pairs: + @tests/sim/decks/.*(covers ESD01-002)'
+	smoke_run cover_played 0 --tier smoke --cover "$OFFCTRL_ID" --no-cache
+	has cover_played "^Pairs: + @tests/sim/decks/.*(covers $OFFCTRL_ID)"
 	[ "$(grep -c 'Sim diff:' "$OUT")" -eq 3 ] || fail "cover_played: want 3 pairs (covered + 2 control)"$'\n'"$(cat "$OUT")"
-	has cover_played '^  ESD01-002 .*  [1-9][0-9]*$'
+	has cover_played "^  $OFFCTRL_ID .*  [1-9][0-9]*$"
 	lacks cover_played '^UNEXERCISED'
+	# ... none when a control.txt deck already plays it: the control pair's
+	# head games count (hunterdurbin/godzilla-sim-issue-tracker#212 item 2).
+	smoke_run cover_in_control 0 --tier smoke --cover ESD01-002 --no-cache
+	lacks cover_in_control '(covers ESD01-002)'
+	[ "$(grep -c 'Sim diff:' "$OUT")" -eq 2 ] || fail "cover_in_control: want the 2 control pairs"$'\n'"$(cat "$OUT")"
+	has cover_in_control '^  ESD01-002 .*  [1-9][0-9]*$'
+	# ... and the skip is named even though auto added the control pairs.
+	has cover_in_control '^Pairs: ESD01-002 played by @tests/sim/decks/esd01_starter.deck$'
+	# ... nor when an explicit pair's deck plays it; "auto added none" says so.
+	run cover_in_given 0 --pairs auto --cover ESD01-002 --no-cache \
+		--pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/esd02_starter.deck"
+	lacks cover_in_given '^Pairs: +'
+	has cover_in_given '^Pairs: auto added none (a deck already in the run plays ESD01-002)$'
+	has cover_in_given '^Pairs: ESD01-002 played by @tests/sim/decks/esd01_starter.deck$'
+	# "auto added none" when every pair it planned was given already (hunterdurbin/godzilla-sim-issue-tracker#212 item 4).
+	run auto_all_given 0 --tier smoke --no-cache \
+		--pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/esd02_starter.deck" \
+		--pair "@tests/sim/decks/cov_counter_rules.deck|@tests/sim/decks/king_ghidorah.deck"
+	has auto_all_given '^Pairs: auto added none (its 2 planned pairs were already given by --pair / --pairs-file)$'
+	lacks auto_all_given 'no card script or engine file changed'
 	# ... and one no deck plays is named before the first game, then ends 2.
 	smoke_run cover_uncovered 2 --tier smoke --cover "ESD01-002,$NODECK_ID" --no-cache
 	has cover_uncovered "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
-	[ "$(grep -n 'UNCOVERED: no deck' "$OUT" | head -1 | cut -d: -f1)" -lt "$(grep -n 'Sim diff' "$OUT" | head -1 | cut -d: -f1)" ] \
+	[ "$(grep -n -m 1 'UNCOVERED: no deck' "$OUT" | cut -d: -f1)" -lt "$(grep -n -m 1 'Sim diff' "$OUT" | cut -d: -f1)" ] \
 		|| fail "cover_uncovered: not reported before the run"
 	has cover_uncovered "^UNEXERCISED on this tree: $NODECK_ID "
 	# Without --pairs auto the note still comes first (the explicit pairs run).
 	run cover_explicit 2 --cover "$NODECK_ID" --no-cache
 	has cover_explicit "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
 	lacks cover_explicit '^Pairs: +'
+	# ... checked against the pairs that run (hunterdurbin/godzilla-sim-issue-tracker#212 item 1): an id only
+	# king_ghidorah.deck plays is named before the default starters' games.
+	run cover_default_pair 2 --cover "$KG_ID" --no-cache
+	has cover_default_pair "^Pairs: UNCOVERED: no deck of this run's pairs plays $KG_ID;"
+	[ "$(grep -n -m1 'UNCOVERED: no deck' "$OUT" | cut -d: -f1)" -lt "$(grep -n -m1 'Sim diff' "$OUT" | cut -d: -f1)" ] \
+		|| fail "cover_default_pair: not reported before the run"
+	has cover_default_pair "^UNEXERCISED on this tree: $KG_ID "
+	run cover_given_pair 0 --cover "$KG_ID" --no-cache \
+		--pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/king_ghidorah.deck"
+	lacks cover_given_pair 'UNCOVERED'
 	# An uncovered id and no change: "auto added none" names --cover.
 	run cover_auto_none 2 --pairs auto --cover "$NODECK_ID" --no-cache
 	has cover_auto_none '^Pairs: auto added none (.*--cover'

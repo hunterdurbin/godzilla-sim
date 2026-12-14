@@ -128,7 +128,7 @@ main() {
 	# 7. A store prunes entries unused for 30 days and temp files a killed
 	#    store left behind a day ago; a replay keeps an entry fresh.
 	for f in "$CACHE"/.tmp.*; do [ -e "$f" ] && fail "leftover temp file $f"; done
-	key_log="$(find "$CACHE" -name '*.log' | head -1)"
+	key_log="$(find "$CACHE" -name '*.log' -print -quit)"
 	old_log="$CACHE/$(printf '0%.0s' $(seq 64)).log"
 	printf 'stale' > "$old_log"
 	printf 'half' > "$CACHE/.tmp.killed"

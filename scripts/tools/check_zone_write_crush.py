@@ -22,8 +22,15 @@ PlayerState local that way.
 
 Also flags an engine function that reports to TriggerDispatcher
 (`dispatcher.trigger_*(`) AFTER it crushes -- a `crush_now(` call or a call to
-a function of the same file that calls it -- the reverse of ADR 0005's order
+a function of the same file that calls it (an inner-class method called as
+`<Class>.<method>(`) -- the reverse of ADR 0005's order
 (write, report, crush; hunterdurbin/godzilla-sim-issue-tracker#88).
+
+A zone write inside an inner class's method (a column-0 `class Name:` block)
+is flagged outright: func_chunks lumps every inner class into the module-level
+chunk, so the per-function crush pairing cannot see inside it. Move the write
+into a top-level engine function (hunterdurbin/godzilla-sim-issue-tracker#106);
+"<file>::<Class>" in ALLOWED exempts one with a reason.
 
 Usage: python3 scripts/tools/check_zone_write_crush.py
 """
@@ -59,22 +66,65 @@ def engine_files():
         yield os.path.relpath(path, ROOT)
 
 
-def _crushing_call_re(chunks):
-    """A call to this file's functions that call crush_now (bare or `self.`),
-    or None when none does."""
-    names = [n for n, chunk in chunks.items() if n and any(
+def _crushing_call_re(text):
+    """A call to this file's functions that call crush_now, or None when none
+    does: a top-level func bare or as `self.<name>(` (func_chunks of the full
+    text), an inner-class method as `<Class>.<name>(` (the innermost class
+    owning it; func_chunks lumps inner classes into the module-level chunk, so
+    _inner_class_crushers reads those)."""
+    names = [re.escape(n) for n, chunk in func_chunks(text).items() if n and any(
         HOOK_RE.search(strip_comment(l)) for l in chunk.body.split("\n"))]
-    if not names:
+    alts = [r"(?<![\w.])(?:self\s*\.\s*)?(?:%s)" % "|".join(names)] if names else []
+    alts += [r"\b%s\s*\.\s*%s" % (re.escape(c), re.escape(m)) for c, m in _inner_class_crushers(text)]
+    if not alts:
         return None
-    return re.compile(r"(?<![\w.])(?:self\s*\.\s*)?(?:%s)\s*\(" % "|".join(map(re.escape, names)))
+    return re.compile(r"(?:%s)\s*\(" % "|".join(alts))
+
+
+INNER_FUNC_RE = re.compile(r"^([ \t]+)(?:static\s+)?func\s+(\w+)")
+NESTED_CLASS_RE = re.compile(r"^([ \t]*)class\s+(\w+)")
+
+
+def _inner_class_crushers(text):
+    """{(class, method)} for each inner-class method whose body calls
+    crush_now; class is the innermost class owning the method. A method runs
+    to the next non-blank, non-comment line indented no deeper than its
+    header."""
+    inner = _inner_class_lines(text)
+    out = set()
+    classes = []  # [(indent, name)]: the classes open at this line
+    method = None  # (indent, class, name)
+    for i, line in enumerate(text.split("\n")):
+        if i not in inner:
+            classes, method = [], None
+            continue
+        code = strip_comment(line)
+        if not code.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" \t"))
+        if method and indent <= method[0]:
+            method = None
+        m = NESTED_CLASS_RE.match(line)
+        if m:
+            classes = [c for c in classes if c[0] < indent] + [(indent, m.group(2))]
+            continue
+        m = INNER_FUNC_RE.match(line)
+        if m:
+            owners = [c for c in classes if c[0] < indent]
+            method = (indent, owners[-1][1], m.group(2)) if owners else None
+            continue
+        if method and HOOK_RE.search(code):
+            out.add(method[1:])
+    return out
 
 
 def report_after_crush(path, text):
     """`<file>::<func>  <report line>` per report made after the function has
-    crushed (ADR 0005: write, report, crush)."""
-    chunks = func_chunks(text)
-    helper_re = _crushing_call_re(chunks)
-    for name, chunk in chunks.items():
+    crushed (ADR 0005: write, report, crush). Inner classes are left out, as
+    in violations: their writes are refused outright (inner_class_writes);
+    but a call to an inner-class method that crushes counts as a crush."""
+    helper_re = _crushing_call_re(text)
+    for name, chunk in func_chunks(_without_inner_classes(text)).items():
         lines = [strip_comment(l) for l in chunk.body.split("\n")]
         crushed = False
         for l in lines:
@@ -84,10 +134,51 @@ def report_after_crush(path, text):
                 crushed = True
 
 
+INNER_CLASS_RE = re.compile(r"class\s+(\w+)")
+
+
+def _inner_class_lines(text):
+    """{line index: top-level inner class name} for the lines of every
+    column-0 `class Name:` block (nested classes are indented inside it). A
+    block runs to the next column-0 line that is not blank, a comment or a
+    wrapped call's closing bracket."""
+    owner = {}
+    current = None
+    for i, line in enumerate(text.split("\n")):
+        if line.strip() and line[0] not in " \t#)]}":
+            m = INNER_CLASS_RE.match(line)
+            current = m.group(1) if m else None
+        if current:
+            owner[i] = current
+    return owner
+
+
+def _without_inner_classes(text):
+    """<text> with every inner-class line blanked, so func_chunks' module-level
+    chunk holds no class's methods (line numbers unchanged)."""
+    inner = _inner_class_lines(text)
+    return "\n".join("" if i in inner else line for i, line in enumerate(text.split("\n")))
+
+
+def inner_class_writes(path, text):
+    """`<file>::<Class>  <line>` per zone write inside an inner class."""
+    if path == PLAYER_STATE:
+        return
+    owner = _inner_class_lines(text)
+    for i, line in enumerate(text.split("\n")):
+        if i not in owner or "%s::%s" % (path, owner[i]) in ALLOWED:
+            continue
+        code = strip_comment(line)
+        for m in WRITE_RE.finditer(code):
+            if m.group(1) not in MODULE_RECEIVERS:
+                yield "%s::%s  %s" % (path, owner[i], code.strip())
+
+
 def violations(path, text):
     if path == PLAYER_STATE:
         return
-    for name, chunk in func_chunks(text).items():
+    # Inner-class lines are inner_class_writes' business, not the module chunk's.
+    for name, chunk in func_chunks(_without_inner_classes(text)).items():
         lines = [strip_comment(l) for l in chunk.body.split("\n")]
         writes = [(m.group(1), l.strip()) for l in lines for m in WRITE_RE.finditer(l)
                   if m.group(1) not in MODULE_RECEIVERS]
@@ -111,16 +202,39 @@ def self_test():
         "func f() -> void:\n\tplayer.get_zone_stack(1)\n": False,
         "func f() -> void:\n\tgame_state.players[pid].push_zone_card(1, c)\n": True,
         "func f() -> void:\n\tget_player(0).set_monster_zone(3)\n": True,
-        # #101: an inner class after a crushing func is not part of it.
+        # hunterdurbin/godzilla-sim-issue-tracker#101: an inner class after a crushing func is not part of it.
         "func f() -> void:\n\tcheck_timing.crush_now(0)\n\nclass Op:\n\tfunc w(p) -> void:\n"
         "\t\tp.push_zone_card(1, c)\n": True,
+        # hunterdurbin/godzilla-sim-issue-tracker#106: a crush in one inner class does not cover another's write.
+        "class A:\n\tfunc a(p) -> void:\n\t\tcheck_timing.crush_now(0)\n\nclass B:\n"
+        "\tfunc b(p) -> void:\n\t\tp.set_monster_zone(1)\n": True,
+        # hunterdurbin/godzilla-sim-issue-tracker#106: nested class, extends header.
+        "class A extends RefCounted:\n\tclass B:\n\t\tfunc b(p) -> void:\n"
+        "\t\t\tp.swap_zone_stacks(1, 2)\n": True,
+        # hunterdurbin/godzilla-sim-issue-tracker#106: comments and module receivers in an inner class are no write.
+        "class A:\n\tfunc a(p) -> void:\n\t\t# p.push_zone_card(1, c)\n"
+        "\t\tmover.push_zone_card(p, 1, c)\n": False,
+        # hunterdurbin/godzilla-sim-issue-tracker#106: the top-level func after an inner class is still checked.
+        "class A:\n\tvar x := 1\n\nfunc f(p) -> void:\n\tp.push_zone_card(1, c)\n": True,
+        "class A:\n\tvar x := 1\n\nfunc f(p) -> void:\n\tp.push_zone_card(1, c)\n"
+        "\tcheck_timing.crush_now(0)\n": False,
         # a wrapped call's column-0 `)` does not end the func.
         "func f() -> void:\n\tplayer.move_zone_stack(\n\t\t1, 2,\n)\n\tcheck_timing.crush_now(0)\n": False,
     }
-    bad = [src for src, expect in cases.items() if bool(list(violations(p, src))) != expect]
+    bad = [src for src, expect in cases.items()
+           if bool(list(violations(p, src)) + list(inner_class_writes(p, src))) != expect]
+    inner_src = "class A:\n\tfunc a(p) -> void:\n\t\tp.push_zone_card(1, c)\n"
+    if list(violations(p, inner_src)):
+        bad.append("inner-class write reported as a top-level one")
+    if not list(inner_class_writes(p, inner_src)):
+        bad.append("inner-class write not reported")
     allowed = "func place_at_start(z: int) -> void:\n\tgame_state.players[0].set_monster_zone(z)\n"
     if list(violations("scripts/effects/monster_mover.gd", allowed)):
         bad.append("ALLOWED place_at_start flagged")
+    ALLOWED["x.gd::A"] = "self-test"
+    if list(inner_class_writes("x.gd", inner_src)):
+        bad.append("ALLOWED inner class flagged")
+    del ALLOWED["x.gd::A"]
     order_cases = {
         # report, then crush: ADR 0005's order.
         "func f() -> void:\n\tp.push_zone_card(1, c)\n\tdispatcher.trigger_x(0, c)\n"
@@ -135,6 +249,25 @@ def self_test():
         "func f() -> void:\n\tdispatcher.trigger_x(0, c)\n\tg()\n": False,
         # a commented-out crush is no crush.
         "func f() -> void:\n\t# crush_now(0)\n\tdispatcher.trigger_x(0, c)\n": False,
+        # hunterdurbin/godzilla-sim-issue-tracker#106: one inner class's crush
+        # does not order another class's report.
+        "class A:\n\tfunc a() -> void:\n\t\tcheck_timing.crush_now(0)\n\nclass B:\n"
+        "\tfunc b() -> void:\n\t\tdispatcher.trigger_x(0, c)\n": False,
+        # an inner-class helper that crushes, called as `Class.method(` by a
+        # top-level func before its report, is a crush.
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n\n"
+        "func f() -> void:\n\tOp.run(p)\n\tdispatcher.trigger_x(0, c)\n": True,
+        # ... reported before the helper runs: ADR 0005's order.
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n\n"
+        "func f() -> void:\n\tdispatcher.trigger_x(0, c)\n\tOp.run(p)\n": False,
+        # ... and a sibling method that does not crush is no crush.
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n"
+        "\tstatic func peek(p) -> void:\n\t\tpass\n\n\n"
+        "func f() -> void:\n\tOp.peek(p)\n\tdispatcher.trigger_x(0, c)\n": False,
+        # ... nor is another class's same-named method.
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n"
+        "class Other:\n\tstatic func run(p) -> void:\n\t\tpass\n\n\n"
+        "func f() -> void:\n\tOther.run(p)\n\tdispatcher.trigger_x(0, c)\n": False,
     }
     bad.extend(src for src, expect in order_cases.items()
                if bool(list(report_after_crush(p, src))) != expect)
@@ -148,25 +281,34 @@ def main():
         return 1
     found = []
     late = []
+    inner = []
     seen = set()
     for path in engine_files():
         with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
             text = fh.read()
         found.extend(violations(path, text))
         late.extend(report_after_crush(path, text))
+        inner.extend(inner_class_writes(path, text))
         seen.update("%s::%s" % (path, n) for n in func_chunks(text))
+        seen.update("%s::%s" % (path, n) for n in set(_inner_class_lines(text).values()))
     stale = [k for k in ALLOWED if k not in seen]
     for v in found:
         print("ZONE WRITE without the Crush hook  " + v)
     for v in late:
         print("REPORT after the Crush hook  " + v)
+    for v in inner:
+        print("ZONE WRITE in an inner class  " + v)
     for k in stale:
         print("ALLOWED entry no longer exists: " + k)
+    if inner:
+        print("\nMove the zone write out of the inner class into a top-level engine function"
+              " (the check covers those: write, report, crush_now), or add \"<file>::<Class>\""
+              " to ALLOWED in scripts/tools/check_zone_write_crush.py with the reason.")
     if found or late:
         print("\nEnd the operation with check_timing.crush_now(<player>) after reporting its"
               " event (ADR 0005; CheckTiming.crush_now: Crush is an interrupt, 11.1.2.1, 11.3),"
               " or add it to ALLOWED in scripts/tools/check_zone_write_crush.py with the reason.")
-    if found or late or stale:
+    if found or late or inner or stale:
         return 1
     print("zone write crush hook: OK (%d allowed)" % len(ALLOWED))
     return 0

@@ -18,6 +18,8 @@
 # Like the runner, it prints a [SimDeck] line per deck, or a [SimFatal] line
 # and exit 1 for a named deck it cannot find (no game);
 # FAKE_GODOT_WEDGE=1 then hangs instead of exiting (Godot can wedge at exit).
+# FAKE_GODOT_NO_SIMDECK=1 leaves the [SimDeck] lines out (a runner older
+# than them; pass --no-cache).
 # FAKE_GODOT_EFFECTS fills both sides' [SimEffects] (default empty: no
 # ability resolved; the base cache key does not see it: pass --no-cache).
 # Head-only counts: FAKE_GODOT_HEAD_EVENTS replaces the default
@@ -56,7 +58,7 @@ echo "$dir" >> "$FAKE_GODOT_CALLS"
 deck_path() {
 	case "$1" in
 		@/*) [ -f "${1#@}" ] && printf '%s' "${1#@}" ;;
-		*) find "$SIM_DECKLIST_DIR" -name "$(printf '%s' "$1" | sed 's/:/-/g').deck" | head -1 ;;
+		*) find "$SIM_DECKLIST_DIR" -name "$(printf '%s' "$1" | sed 's/:/-/g').deck" -print -quit ;;
 	esac
 }
 echo "=== Bot Simulation Starting ($games games, seed=$seed) ==="
@@ -69,7 +71,7 @@ for d in "$d1" "$d2"; do
 		[ "${FAKE_GODOT_WEDGE:-0}" = 1 ] && exec sleep 60
 		exit 1
 	fi
-	echo "[SimDeck] p$n $(deck_path "$d")"
+	[ "${FAKE_GODOT_NO_SIMDECK:-0}" = 1 ] || echo "[SimDeck] p$n $(deck_path "$d")"
 done
 deck_sum() { cksum < "$(deck_path "$1")" | cut -d' ' -f1; }
 h=$(( ($(deck_sum "$d1") + $(deck_sum "$d2") + ${#p1} * 7 + ${#p2}) % 97 ))

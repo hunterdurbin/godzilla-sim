@@ -85,6 +85,7 @@ CHECKS=(
 	'check_gdscript_warnings.py'
 	'check_sim_card_coverage.py'
 	'check_shell_main_wrapper.py'
+	'check_sim_no_head_pipes.py'
 	'check_merge_ticket.py'
 	'check_run_checks.py'
 	'check_nightly_accept.py'
