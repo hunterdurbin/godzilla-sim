@@ -268,20 +268,27 @@ func open_ability_entry(player_id: int, card: Dictionary, method: String, cause:
 	## entry's eid for close_ability_entry (-1 without a handler).
 	if h == null:
 		return -1
-	_emit_activation(card)
+	_emit_activation(player_id, card)
 	var scope := h.log_scope
 	return scope.open_resolution(GameLog.ability_resolved(player_id, str(card.get("id", "")), method, keywords),
 			scope.current_cause() if cause == CAUSE_OPEN else cause, from)
 
 
-func _emit_activation(card: Dictionary) -> void:
+func _emit_activation(player_id: int, card: Dictionary) -> void:
 	## The resolving ability's card is showcased where it sits and returns
 	## there (CardFlight.CAUSE_ACTIVATE, from = to;
-	## hunterdurbin/godzilla-sim-issue-tracker#239 row 4). A card on no board
-	## place (in the resolution area) flies nothing.
+	## hunterdurbin/godzilla-sim-issue-tracker#239 row 4). Its master's side
+	## is looked at first: monster cards carry no per-copy id, so both seats
+	## may hold the same one. A card on no board place (in the resolution
+	## area) flies nothing.
 	if h.events == null or game_state == null:
 		return
-	var at: Dictionary = LogPlace.index_all(game_state.players).get(str(card.get("id", "")), {})
+	var id := str(card.get("id", ""))
+	var at: Dictionary = {}
+	if player_id >= 0 and player_id < game_state.players.size():
+		at = LogPlace.index_all([game_state.players[player_id]]).get(id, {})
+	if at.is_empty():
+		at = LogPlace.index_all(game_state.players).get(id, {})
 	if not at.is_empty():
 		CardFlight.emit(h.events, [card], at, at, CardFlight.CAUSE_ACTIVATE)
 

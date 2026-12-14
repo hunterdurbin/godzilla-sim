@@ -124,6 +124,22 @@ func test_a_resolving_ability_flies_its_card_out_of_its_place_and_back() -> void
 		_assert_flight(acts[0], ["SRC"], at, at)
 
 
+func test_an_ability_flies_from_its_masters_side_when_both_seats_share_the_id() -> void:
+	# Monster cards carry no per-copy suffix: both seats may hold "T-MON".
+	var state := States.make_state({})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	await session["effect_handler"].check_timing.run_effect(0, state.players[0].current_monster,
+			func() -> void: pass, "on_phase_start")
+
+	var acts := _of(flights, CardFlight.CAUSE_ACTIVATE)
+	assert_int(acts.size()).is_equal(1)
+	if acts.size() == 1:
+		var at := LogPlace.location(0, LogPlace.AREA_MONSTER)
+		_assert_flight(acts[0], ["T-MON"], at, at)
+
+
 func test_an_ability_of_a_card_on_no_board_place_flies_nothing() -> void:
 	var state := States.make_state({})
 	var session := States.make_session(state)
