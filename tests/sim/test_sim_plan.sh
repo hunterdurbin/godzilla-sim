@@ -314,7 +314,7 @@ main() {
 	has cover_played "^  $OFFCTRL_ID .*  [1-9][0-9]*$"
 	lacks cover_played '^UNEXERCISED'
 	# ... none when a control.txt deck already plays it: the control pair's
-	# head games count (#212 item 2).
+	# head games count (hunterdurbin/godzilla-sim-issue-tracker#212 item 2).
 	smoke_run cover_in_control 0 --tier smoke --cover ESD01-002 --no-cache
 	lacks cover_in_control '(covers ESD01-002)'
 	[ "$(grep -c 'Sim diff:' "$OUT")" -eq 2 ] || fail "cover_in_control: want the 2 control pairs"$'\n'"$(cat "$OUT")"
@@ -324,7 +324,7 @@ main() {
 		--pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/esd02_starter.deck"
 	lacks cover_in_given '^Pairs: +'
 	has cover_in_given '^Pairs: auto added none (a deck already in the run plays ESD01-002)$'
-	# "auto added none" when every pair it planned was given already (#212 item 4).
+	# "auto added none" when every pair it planned was given already (hunterdurbin/godzilla-sim-issue-tracker#212 item 4).
 	run auto_all_given 0 --tier smoke --no-cache \
 		--pair "@tests/sim/decks/esd01_starter.deck|@tests/sim/decks/esd02_starter.deck" \
 		--pair "@tests/sim/decks/cov_counter_rules.deck|@tests/sim/decks/king_ghidorah.deck"
@@ -340,7 +340,7 @@ main() {
 	run cover_explicit 2 --cover "$NODECK_ID" --no-cache
 	has cover_explicit "^Pairs: UNCOVERED: no deck plays $NODECK_ID;"
 	lacks cover_explicit '^Pairs: +'
-	# ... checked against the pairs that run (#212 item 1): an id only
+	# ... checked against the pairs that run (hunterdurbin/godzilla-sim-issue-tracker#212 item 1): an id only
 	# king_ghidorah.deck plays is named before the default starters' games.
 	run cover_default_pair 2 --cover "$KG_ID" --no-cache
 	has cover_default_pair "^Pairs: UNCOVERED: no deck of this run's pairs plays $KG_ID;"

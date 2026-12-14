@@ -77,8 +77,9 @@ def _crushing_call_re(chunks):
 
 def report_after_crush(path, text):
     """`<file>::<func>  <report line>` per report made after the function has
-    crushed (ADR 0005: write, report, crush)."""
-    chunks = func_chunks(text)
+    crushed (ADR 0005: write, report, crush). Inner classes are left out, as
+    in violations: their writes are refused outright (inner_class_writes)."""
+    chunks = func_chunks(_without_inner_classes(text))
     helper_re = _crushing_call_re(chunks)
     for name, chunk in chunks.items():
         lines = [strip_comment(l) for l in chunk.body.split("\n")]
@@ -109,6 +110,13 @@ def _inner_class_lines(text):
     return owner
 
 
+def _without_inner_classes(text):
+    """<text> with every inner-class line blanked, so func_chunks' module-level
+    chunk holds no class's methods (line numbers unchanged)."""
+    inner = _inner_class_lines(text)
+    return "\n".join("" if i in inner else line for i, line in enumerate(text.split("\n")))
+
+
 def inner_class_writes(path, text):
     """`<file>::<Class>  <line>` per zone write inside an inner class."""
     if path == PLAYER_STATE:
@@ -117,19 +125,17 @@ def inner_class_writes(path, text):
     for i, line in enumerate(text.split("\n")):
         if i not in owner or "%s::%s" % (path, owner[i]) in ALLOWED:
             continue
-        l = strip_comment(line)
-        for m in WRITE_RE.finditer(l):
+        code = strip_comment(line)
+        for m in WRITE_RE.finditer(code):
             if m.group(1) not in MODULE_RECEIVERS:
-                yield "%s::%s  %s" % (path, owner[i], l.strip())
+                yield "%s::%s  %s" % (path, owner[i], code.strip())
 
 
 def violations(path, text):
     if path == PLAYER_STATE:
         return
-    inner = _inner_class_lines(text)
     # Inner-class lines are inner_class_writes' business, not the module chunk's.
-    kept = "\n".join("" if i in inner else l for i, l in enumerate(text.split("\n")))
-    for name, chunk in func_chunks(kept).items():
+    for name, chunk in func_chunks(_without_inner_classes(text)).items():
         lines = [strip_comment(l) for l in chunk.body.split("\n")]
         writes = [(m.group(1), l.strip()) for l in lines for m in WRITE_RE.finditer(l)
                   if m.group(1) not in MODULE_RECEIVERS]
@@ -153,19 +159,19 @@ def self_test():
         "func f() -> void:\n\tplayer.get_zone_stack(1)\n": False,
         "func f() -> void:\n\tgame_state.players[pid].push_zone_card(1, c)\n": True,
         "func f() -> void:\n\tget_player(0).set_monster_zone(3)\n": True,
-        # #101: an inner class after a crushing func is not part of it.
+        # hunterdurbin/godzilla-sim-issue-tracker#101: an inner class after a crushing func is not part of it.
         "func f() -> void:\n\tcheck_timing.crush_now(0)\n\nclass Op:\n\tfunc w(p) -> void:\n"
         "\t\tp.push_zone_card(1, c)\n": True,
-        # #106: a crush in one inner class does not cover another's write.
+        # hunterdurbin/godzilla-sim-issue-tracker#106: a crush in one inner class does not cover another's write.
         "class A:\n\tfunc a(p) -> void:\n\t\tcheck_timing.crush_now(0)\n\nclass B:\n"
         "\tfunc b(p) -> void:\n\t\tp.set_monster_zone(1)\n": True,
-        # #106: nested class, extends header.
+        # hunterdurbin/godzilla-sim-issue-tracker#106: nested class, extends header.
         "class A extends RefCounted:\n\tclass B:\n\t\tfunc b(p) -> void:\n"
         "\t\t\tp.swap_zone_stacks(1, 2)\n": True,
-        # #106: comments and module receivers in an inner class are no write.
+        # hunterdurbin/godzilla-sim-issue-tracker#106: comments and module receivers in an inner class are no write.
         "class A:\n\tfunc a(p) -> void:\n\t\t# p.push_zone_card(1, c)\n"
         "\t\tmover.push_zone_card(p, 1, c)\n": False,
-        # #106: the top-level func after an inner class is still checked.
+        # hunterdurbin/godzilla-sim-issue-tracker#106: the top-level func after an inner class is still checked.
         "class A:\n\tvar x := 1\n\nfunc f(p) -> void:\n\tp.push_zone_card(1, c)\n": True,
         "class A:\n\tvar x := 1\n\nfunc f(p) -> void:\n\tp.push_zone_card(1, c)\n"
         "\tcheck_timing.crush_now(0)\n": False,
@@ -200,6 +206,10 @@ def self_test():
         "func f() -> void:\n\tdispatcher.trigger_x(0, c)\n\tg()\n": False,
         # a commented-out crush is no crush.
         "func f() -> void:\n\t# crush_now(0)\n\tdispatcher.trigger_x(0, c)\n": False,
+        # hunterdurbin/godzilla-sim-issue-tracker#106: one inner class's crush
+        # does not order another class's report.
+        "class A:\n\tfunc a() -> void:\n\t\tcheck_timing.crush_now(0)\n\nclass B:\n"
+        "\tfunc b() -> void:\n\t\tdispatcher.trigger_x(0, c)\n": False,
     }
     bad.extend(src for src, expect in order_cases.items()
                if bool(list(report_after_crush(p, src))) != expect)
