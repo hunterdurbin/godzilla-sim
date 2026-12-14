@@ -48,6 +48,11 @@ var turn_outline_effect: int = 0  # 0-2=breath slow/med/fast, 3-5=radial slow/me
 var turn_alert_mode: int = 0  # same values as turn_outline_mode
 var turn_indicator_color: Color = Color(1.0, 0.9, 0.3)
 
+## Card-flight animation speed (hunterdurbin/godzilla-sim-issue-tracker#239
+## row 6). The value is the Options dropdown index; FlightQueue reads it.
+enum AnimationSpeed { OFF, FAST, NORMAL }
+var animation_speed: int = AnimationSpeed.NORMAL
+
 # Audio settings
 var sound_volume: int = 1  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
 var music_volume: int = 0  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
@@ -223,6 +228,7 @@ func _save() -> void:
 	config.set_value("visual", "turn_outline_effect", turn_outline_effect)
 	config.set_value("visual", "turn_alert_mode", turn_alert_mode)
 	config.set_value("visual", "turn_indicator_color", turn_indicator_color)
+	config.set_value("visual", "animation_speed", animation_speed)
 	config.set_value("audio", "sound_volume", sound_volume)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("bot", "difficulty", bot_difficulty)
@@ -286,6 +292,8 @@ func _load() -> void:
 	turn_outline_effect = config.get_value("visual", "turn_outline_effect", 0)
 	turn_alert_mode = config.get_value("visual", "turn_alert_mode", 0)
 	turn_indicator_color = config.get_value("visual", "turn_indicator_color", Color(1.0, 0.9, 0.3))
+	animation_speed = clampi(int(config.get_value("visual", "animation_speed", AnimationSpeed.NORMAL)),
+			AnimationSpeed.OFF, AnimationSpeed.NORMAL)
 	# Migrate old bool sound_enabled to new int sound_volume
 	var _old_sound: Variant = config.get_value("audio", "sound_enabled", "") if config.has_section_key("audio", "sound_enabled") else ""
 	if _old_sound is bool:
