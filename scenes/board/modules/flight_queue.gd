@@ -25,6 +25,12 @@ extends Node
 ## Input (row 13): while the queue is busy BoardInputRouter holds the
 ## game-action intents (`holds`), and `busy_changed` re-derives the board's
 ## offers (`GameBoard.refresh_actions`). Looking stays live.
+##
+## Known limits: the boards are found as `player1_board` / `player2_board`
+## (3–4 seat tables: hunterdurbin/godzilla-sim-issue-tracker#211). A local
+## flight is blanked for the acting seat when the engine emits it, so in
+## hotseat a draw emitted just before the turn passes may flip (or not) for
+## the previous player.
 
 ## The queue started or stopped playing.
 signal busy_changed(busy: bool)
@@ -57,15 +63,47 @@ static var default_speed: float = 1.0
 var _board: Node
 var _session: GameSession
 var _sync: MultiplayerSync
-## Queued groups, oldest first: each {"group": int, "entries": Array} where
-## an entry is {"flight": Dictionary, "cards": Array[Control]} (the
-## destination hand cards, null for one not claimed).
-var _groups: Array[Dictionary] = []
+## Queued groups, oldest first.
+var _groups: Array[Group] = []
 var _playing: bool = false
 var _flying: Array[Control] = []
 var _landings_left: int = 0
 ## Bumped by `clear`, so callbacks of a cleared flight do nothing.
 var _epoch: int = 0
+
+
+## One queued flight and the hand cards it lands as.
+class Entry:
+	var flight: Dictionary
+	## One per card id: the destination hand card, null until claimed (or
+	## for a destination that is not a hand).
+	var cards: Array[Control] = []
+
+	func _init(queued: Dictionary) -> void:
+		flight = queued
+		cards.resize(ids().size())
+
+	func ids() -> Array:
+		return flight[CardFlight.KEY_CARD_IDS]
+
+	func from() -> Dictionary:
+		return flight[CardFlight.KEY_FROM]
+
+	func to() -> Dictionary:
+		return flight[CardFlight.KEY_TO]
+
+	func unclaimed() -> int:
+		return cards.count(null)
+
+
+## The flights of one engine operation (CardFlight.KEY_GROUP): they fly
+## together.
+class Group:
+	var id: int
+	var entries: Array[Entry] = []
+
+	func _init(group_id: int) -> void:
+		id = group_id
 
 
 func _ready() -> void:
@@ -117,45 +155,51 @@ func enqueue_all(flights: Array[Dictionary]) -> void:
 func enqueue(flight: Dictionary) -> void:
 	if speed <= 0.0 or not KIND_BY_CAUSE.has(str(flight.get(CardFlight.KEY_CAUSE, ""))):
 		return
-	var from: Dictionary = flight[CardFlight.KEY_FROM]
-	var ids: Array = flight[CardFlight.KEY_CARD_IDS]
-	var src := _player_board(LogPlace.side_of(from))
+	var entry := Entry.new(flight)
+	var src := _player_board(LogPlace.side_of(entry.from()))
 	if src:
-		src.hold_count(LogPlace.area_of(from), ids.size())
-	var entry := {"flight": flight, "cards": [] as Array[Control]}
+		src.hold_count(LogPlace.area_of(entry.from()), entry.ids().size())
 	_claim(entry)
-	if (entry["cards"] as Array).size() < ids.size():
+	if _claims_hand(entry) and entry.unclaimed() > 0:
 		# A client's destination cards appear when the broadcast's state
 		# applies, later this frame.
-		_claim.call_deferred(entry)
-	var group := int(flight.get(CardFlight.KEY_GROUP, -1))
-	if not _groups.is_empty() and int(_groups.back()["group"]) == group and group >= 0:
-		(_groups.back()["entries"] as Array).append(entry)
-	else:
-		_groups.append({"group": group, "entries": [entry]})
+		_claim_late.call_deferred(entry)
+	var group_id := int(flight.get(CardFlight.KEY_GROUP, -1))
+	if _groups.is_empty() or _groups.back().id != group_id or group_id < 0:
+		_groups.append(Group.new(group_id))
+	_groups.back().entries.append(entry)
 	if not _playing:
 		_playing = true
 		busy_changed.emit(true)
 		_play_next.call_deferred(_epoch)
 
 
-## Claim the destination hand cards not claimed yet.
-func _claim(entry: Dictionary) -> void:
-	var flight: Dictionary = entry["flight"]
-	var to: Dictionary = flight[CardFlight.KEY_TO]
-	var ids: Array = flight[CardFlight.KEY_CARD_IDS]
-	var cards: Array[Control] = entry["cards"]
-	if cards.size() >= ids.size() or LogPlace.area_of(to) != LogPlace.AREA_HAND:
+func _claims_hand(entry: Entry) -> bool:
+	return LogPlace.area_of(entry.to()) == LogPlace.AREA_HAND \
+			and _player_board(LogPlace.side_of(entry.to())) != null
+
+
+## Claim the destination hand cards not claimed yet (PlayerBoard
+## .claim_hand_arrivals hides each one it finds).
+func _claim(entry: Entry) -> void:
+	if not _claims_hand(entry):
 		return
-	var dest := _player_board(LogPlace.side_of(to))
-	if dest == null:
-		return
-	var claimed := dest.claim_hand_arrivals(ids.slice(cards.size()))
-	# Keep the claimed prefix only: a card not in the hand yet is retried.
-	for card in claimed:
-		if card == null:
-			break
-		cards.append(card)
+	var dest := _player_board(LogPlace.side_of(entry.to()))
+	var ids := entry.ids()
+	for i in range(ids.size()):
+		if entry.cards[i] == null:
+			entry.cards[i] = dest.claim_hand_arrivals([ids[i]])[0]
+
+
+## The retry once this frame's state has applied. A card still missing
+## lands with no flight: say so, since the board then never hid it
+## (PlayerBoard.claim_hand_arrivals only finds cards made this frame).
+func _claim_late(entry: Entry) -> void:
+	_claim(entry)
+	var missing := entry.unclaimed()
+	if missing > 0:
+		push_warning("[FlightQueue] %d %s card(s) flying to seat %d's hand found no new hand card; they land unanimated." % [
+				missing, entry.flight.get(CardFlight.KEY_CAUSE, ""), LogPlace.side_of(entry.to())])
 
 
 ## Drop everything queued or flying, show every held card and count
@@ -182,11 +226,11 @@ func _play_next(epoch: int) -> void:
 		_playing = false
 		busy_changed.emit(false)
 		return
-	var group: Dictionary = _groups.pop_front()
+	var group: Group = _groups.pop_front()
 	var order := 0
 	_landings_left = 0
-	for entry: Dictionary in group["entries"]:
-		var ids: Array = entry["flight"][CardFlight.KEY_CARD_IDS]
+	for entry in group.entries:
+		var ids := entry.ids()
 		_landings_left += ids.size()
 		for k in range(ids.size()):
 			_launch.call_deferred(entry, k, order * STAGGER / speed, epoch)
@@ -195,29 +239,27 @@ func _play_next(epoch: int) -> void:
 		_play_next.call_deferred(epoch)
 
 
-func _launch(entry: Dictionary, k: int, delay: float, epoch: int) -> void:
+func _launch(entry: Entry, k: int, delay: float, epoch: int) -> void:
 	if delay > 0.0:
 		get_tree().create_timer(delay).timeout.connect(_take_off.bind(entry, k, epoch))
 	else:
 		_take_off(entry, k, epoch)
 
 
-func _take_off(entry: Dictionary, k: int, epoch: int) -> void:
+func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	if epoch != _epoch:
 		return
-	var flight: Dictionary = entry["flight"]
-	var from: Dictionary = flight[CardFlight.KEY_FROM]
+	var from := entry.from()
 	var src := _player_board(LogPlace.side_of(from))
 	if src:
 		src.hold_count(LogPlace.area_of(from), -1)
-	var cards: Array[Control] = entry["cards"]
-	var target: Control = cards[k] if k < cards.size() else null
+	var target: Control = entry.cards[k]
 	var start := src.flight_rect(LogPlace.area_of(from), LogPlace.index_of(from)) if src else Rect2()
 	if target == null or not is_instance_valid(target) or not target.is_visible_in_tree() \
 			or not start.has_area():
 		_land(entry, target, null, epoch)
 		return
-	var id := str((flight[CardFlight.KEY_CARD_IDS] as Array)[k])
+	var id := str(entry.ids()[k])
 	var fly: Control = CARD_SCENE.instantiate()
 	fly.top_level = true
 	fly.z_index = FLY_Z
@@ -263,15 +305,14 @@ func _flip(flip: float, fly: Control, from_xf: Transform2D, target: Control, nat
 	_place(1.0, fly, from_xf, target, natural, flip)
 
 
-func _land(entry: Dictionary, target: Control, fly: Control, epoch: int) -> void:
+func _land(entry: Entry, target: Control, fly: Control, epoch: int) -> void:
 	if epoch != _epoch:
 		return
 	if fly:
 		_flying.erase(fly)
 		fly.queue_free()
-	var to: Dictionary = entry["flight"][CardFlight.KEY_TO]
-	var dest := _player_board(LogPlace.side_of(to))
-	if dest and target:
+	var dest := _player_board(LogPlace.side_of(entry.to()))
+	if dest and is_instance_valid(target):
 		dest.land_hand_card(target)
 	_landings_left -= 1
 	if _landings_left <= 0:

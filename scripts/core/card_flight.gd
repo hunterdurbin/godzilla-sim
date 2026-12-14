@@ -25,8 +25,9 @@ const KEY_GROUP := "group"
 
 ## What moved the cards. The board maps each cause to an animation kind; a
 ## unit check (tests/unit/board/test_flight_coverage.gd) fails on a cause
-## with none (row 7). The track's later tickets start emitting the causes
-## after DRAW, and may refine them (row 16).
+## with none (row 7). Only DRAW is emitted so far: the names after it are
+## provisional, and the track's later tickets that emit them own their final
+## names (row 16).
 const CAUSE_DRAW := "draw"  # deck → hand: start-phase draw, effect draws, end-phase refill
 const CAUSE_RAGE_DISCARD := "rage_discard"
 const CAUSE_INVADE_DISCARD := "invade_discard"

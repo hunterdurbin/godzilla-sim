@@ -1010,6 +1010,12 @@ func claim_hand_arrivals(card_ids: Array) -> Array[Control]:
 	return out
 
 
+## Whether `card` is a hand card still in flight (hidden until it lands):
+## the controller cursor skips it, so it is never zoomed before it arrives.
+static func is_in_flight(card: Control) -> bool:
+	return is_instance_valid(card) and card.has_meta(_META_IN_FLIGHT)
+
+
 ## A hand card's flight landed: show it again.
 func land_hand_card(card: Control) -> void:
 	if not is_instance_valid(card) or not card.has_meta(_META_IN_FLIGHT):

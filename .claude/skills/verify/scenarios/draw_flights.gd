@@ -4,7 +4,8 @@ extends RefCounted
 ##      face down until they land, the deck count held, End Main held while
 ##      the queue plays and offered again once it drains;
 ##   B: the opponent (seat 1) draws 2: face down all the way;
-##   C: the board and the engine agree once the queue is empty.
+##   C: the board and the engine agree once the queue is empty;
+##   D: the controller cursor never stops on a card still in flight.
 ## Run: .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/draw_flights.gd
 
 
@@ -15,9 +16,14 @@ func _state(v: Node, label: String) -> void:
 	for card: Control in pb.hand_manager.get_cards():
 		if card.modulate.a < 0.5:
 			hidden += 1
-	v.note("%s busy=%s end_main_disabled=%s deck_badge=%s deck_state=%d hidden_hand=%d flying=%d" % [
+	var nav: Node = v.board.get_node("GamepadBoardNav")
+	var pad_stops := 0
+	for i in range(pb.hand_manager.get_cards().size()):
+		if nav._element_usable("hand_%d" % i):
+			pad_stops += 1
+	v.note("%s busy=%s end_main_disabled=%s deck_badge=%s deck_state=%d hidden_hand=%d flying=%d pad_stops=%d" % [
 			label, q.is_busy(), v.board.btn_end_main.disabled, pb._deck_count_badge.text,
-			v.gs.players[0].main_deck.size(), hidden, q._flying.size()])
+			v.gs.players[0].main_deck.size(), hidden, q._flying.size(), pad_stops])
 
 
 func run(v: Node) -> void:
