@@ -111,7 +111,16 @@ func setup() -> void:
 ## A probe names only what the gesture has chosen so far (a BEGIN_ACTION has
 ## no card, a PICK_HAND_CARD no zone) and carries source `BoardIntent.PROBE`.
 func allows(probe: BoardIntent) -> bool:
-	return probe.is_never_refused() or policy.allows(probe)
+	return probe.is_never_refused() or (not _held_by_flights(probe) and policy.allows(probe))
+
+
+## Card flights are playing and `intent` is game-action input, which waits
+## for the queue to empty (FlightQueue.holds;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 13). Not a refusal: the
+## offers re-derive when the queue drains (FlightQueue.busy_changed).
+func _held_by_flights(intent: BoardIntent) -> bool:
+	var queue: FlightQueue = _board.get("flight_queue") if _board else null
+	return queue != null and queue.holds(intent)
 
 
 ## Run `intent` unless the policy refuses it. `before_run`, when given, is
@@ -122,6 +131,8 @@ func allows(probe: BoardIntent) -> bool:
 ## (nothing is sent).
 func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 	if _is_twin(intent):
+		return false
+	if _held_by_flights(intent):
 		return false
 	if not allows(intent):
 		_refuse(intent)

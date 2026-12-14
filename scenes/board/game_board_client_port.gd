@@ -94,6 +94,12 @@ func set_player_names(names: Array[String]) -> void:
 	_board._apply_remote_player_names(names)
 
 
+# --- Card flights ---
+
+func play_flights(flights: Array[Dictionary]) -> void:
+	_board.flight_queue.enqueue_all(flights)
+
+
 # --- Log and chat ---
 
 func append_log_entry(entry: Variant) -> void:

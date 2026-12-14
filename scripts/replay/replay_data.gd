@@ -23,7 +23,9 @@ var first_player_id: int = 0
 var total_turns: int = 0
 var label: String = ""
 var snapshots: Array[Dictionary] = []
-# Each snapshot: { turn_number, current_player_id, phase, players: [serialized x2], log_lines: [] }
+# Each snapshot: { turn_number, current_player_id, phase, players: [serialized x2], log_lines: [],
+#   flights: [] (CardFlight dicts, full ids; missing in replays recorded before
+#   hunterdurbin/godzilla-sim-issue-tracker#241) }
 
 ## Static var for passing replay data to the viewer scene.
 static var pending_replay: ReplayData = null

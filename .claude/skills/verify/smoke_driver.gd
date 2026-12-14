@@ -25,6 +25,11 @@ func _run() -> void:
 	_shot("start")
 	for i in range(turns):
 		var pid: int = board._get_current_pid()
+		# End Main is held while card flights play (FlightQueue): wait for it.
+		for _w in range(25):
+			if board.btn_end_main.is_visible_in_tree() and not board.btn_end_main.disabled:
+				break
+			await get_tree().create_timer(0.2).timeout
 		if board.btn_end_main.is_visible_in_tree() and not board.btn_end_main.disabled:
 			board.btn_end_main.pressed.emit()
 		var flipped := false

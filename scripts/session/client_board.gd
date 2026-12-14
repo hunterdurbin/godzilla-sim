@@ -114,6 +114,15 @@ func set_player_names(_names: Array[String]) -> void:
 	pass
 
 
+# --- Card flights ---
+
+## Card flights (CardFlight, decoded and blanked for this seat by the host)
+## piggybacked on a state broadcast, in order. They arrive before that
+## broadcast's state is applied.
+func play_flights(_flights: Array[Dictionary]) -> void:
+	pass
+
+
 # --- Log and chat ---
 
 ## A broadcast GameLog token (Dictionary) or legacy raw String.

@@ -94,3 +94,22 @@ signal passive_applied(player_id: int, card_id: String, kind: String)
 ## Rows: { player_id, base_id, label, status: "resolving"|"pending", location }.
 ## Emitted with [] when the stack drains.
 signal effect_stack_changed(stack: Array)
+## A zone-mutation primitive moved cards (a CardFlight Dictionary, emitted
+## through `CardFlight.emit`; ADR 0012). Emitted after the move, with full
+## ids: a consumer that shows or sends it applies `CardFlight.for_viewer`.
+## Consumers: the board's FlightQueue, MultiplayerSync (host), the replay
+## recorder.
+signal card_flight(flight: Dictionary)
+@warning_ignore_restore("unused_signal")
+
+## The last flight group handed out (`next_flight_group`): flights of one
+## engine operation share a group (CardFlight). Not game state — only an
+## ordering label for presentation.
+var _flight_group: int = 0
+
+
+## A new flight group for one engine operation (CardFlight.emit takes one
+## per call).
+func next_flight_group() -> int:
+	_flight_group += 1
+	return _flight_group
