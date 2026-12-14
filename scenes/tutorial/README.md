@@ -119,7 +119,8 @@ twin would press them again).
   drag or pad passes it (`_play_action`: PLAY_BATTLE, PLAY_STRATEGY with its
   strategy-zone pick, GAIN_RAGE, PLAY_MONSTER, PASS; a wrong zone or
   strategy zone is refused on the mouse path; `_answer_choice`: the rank-up
-  pick), then Lesson complete. Same env and leak check as above, plus
+  pick and the deck search pick, another search card refused on the mouse
+  path), then Lesson complete. Same env and leak check as above, plus
   `LESSON_TEST_INPUT=drag` (card plays dragged onto their zone, Gain Rage
   onto the rage display); one screenshot per step. Both share the input driver
   `tests/ui/lesson_ui_driver.gd`.

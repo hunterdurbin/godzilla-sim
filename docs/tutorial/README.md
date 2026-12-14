@@ -10,9 +10,10 @@ or action).
 Status: **draft for maintainer review.** The wording is a placeholder; the
 maintainer rewrites it (hunterdurbin/godzilla-sim-issue-tracker#152 row 28).
 **Step text lives only in `translations/strings.csv`** (hunterdurbin/godzilla-sim-issue-tracker#197):
-in the scripts of shipped lessons (01–09) each step names its key
+in the scripts of shipped lessons (those with a file in
+`assets/tutorial/lessons/`) each step names its key
 (`STR_TUTORIAL_LNN_STEP_MM`) instead of quoting the text, so the wording pass
-edits one file. The scripts of lessons not shipped yet (10–16) keep their
+edits one file. The scripts of lessons not shipped yet keep their
 draft text until their lesson ticket adds the CSV rows and swaps it for keys.
 `scripts/tools/check_tutorial_step_keys.py` enforces this.
 After review, one "Lesson: <name>" child ticket per file is filed under the
@@ -148,9 +149,14 @@ the shortest worked example of both.
    `expect_explain` and `expect_action_step` (every step allows exactly its
    game action and answers: the exhaustive main-action and answer probes),
    `expect_goal` (the goal completes, no divergence) and
-   `check_back_stops_at` (the Back rules). The test adds only the lesson's
+   `check_back_stops_at` (the Back rules), plus the shared moves and reads
+   `play_monster`, `invade`, `answer_zone_pick_with` (each zone pick the
+   engine opens, optionally recorded), `base_ids` (of a pile) and
+   `counter_numbers`. The test adds only the lesson's
    own checks: the preset board, and the board each waiting step's text
-   describes.
+   describes. A preset board that opens a prompt as it loads (Lesson 13's
+   Evolution search) passes `LessonPlay.new(path, on_built)` to connect
+   the board's listener before the game resumes.
 6. **Board run.** `tests/ui/LessonPlaythroughTest.tscn` with
    `LESSON_PATH` / `LESSON_NUMBER`, headful with `VERIFY_SHOT_DIR`, once
    with the mouse and once with `LESSON_TEST_INPUT=pad` (and
@@ -159,7 +165,7 @@ the shortest worked example of both.
    PLAY_STRATEGY, GAIN_RAGE, PLAY_MONSTER, INVADE and PASS, an action
    step's `select_zone` answers (`_answer_fixed`, on the board the engine
    asks about) and an answer step's engine choice (`_answer_choice`: the
-   rank-up pick); add the lesson's other game actions to its
+   rank-up pick, the deck search pick); add the lesson's other game actions to its
    `_play_action`, other fixed answers to `_answer_fixed` and other answer
    steps to `_answer_choice`.
 7. **Register** the lesson with the lesson menu

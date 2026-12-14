@@ -33,11 +33,6 @@ func after_test() -> void:
 	_play = null
 
 
-## Play the hand monster `card_id` on top of the invading monster.
-func _play_monster(card_id: String) -> void:
-	await _play.act(CardEnums.ActionType.PLAY_MONSTER, card_id)
-
-
 ## Answer the open rank-up prompt with the monster-deck card `card_id`, as
 ## the board does (SignalPlayerInput.resolve_monster_rankup).
 func _pick_rank_up(card_id: String) -> void:
@@ -112,7 +107,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	assert_int(playable.size()).is_equal(1)
 	assert_str(CardUtils.base_id(you.hand[playable[0]])).is_equal(GODZILLA_1993)
 	_play.expect_action_step(4, [[CardEnums.ActionType.PLAY_MONSTER, GODZILLA_1993, {}]])
-	await _play_monster(GODZILLA_1993)
+	await _play.play_monster(GODZILLA_1993)
 
 	# Step 5: on top of the stack, +1 rage: 20000 + 5000.
 	assert_int(_play.step()).is_equal(5)
@@ -204,4 +199,4 @@ func test_another_monster_does_not_pass_the_play_step() -> void:
 
 func test_back_returns_through_the_explain_steps_only() -> void:
 	_play = LessonPlay.new(LESSON)
-	await _play.check_back_stops_at(4, func() -> void: await _play_monster(GODZILLA_1993))
+	await _play.check_back_stops_at(4, func() -> void: await _play.play_monster(GODZILLA_1993))

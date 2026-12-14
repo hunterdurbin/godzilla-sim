@@ -1,0 +1,36 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_10_enter.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L10_STEP_01", "dialog": "top",
+			"card": {"card": "ESD01-006", "at": "Player1Hand", "callouts": ["rank", "text"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L10_STEP_02",
+			"spotlight": ["P2.Zone8", "P2.Zone7"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L10_STEP_03",
+			"spotlight": ["P1.Zone4"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L10_STEP_04",
+			"spotlight": ["ActionPanel/Row2/PlayMonster", "P2.Zone8"], "dialog": "top",
+			"action": {"action": "PLAY_MONSTER", "card": "ESD01-006"},
+			"answers": [{"choice": "select_zone", "value": 7}]
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L10_STEP_05",
+			"spotlight": ["P2.Zone8", "P2.DiscardInfo"], "dialog": "bottom"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L10_STEP_06",
+			"spotlight": ["P1.RageDisplay"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L10_STEP_07", "dialog": "centre"
+		}
+	]
+}
