@@ -4,6 +4,8 @@ extends Control
 ## Snapshots are captured per-interaction (every board state change), so
 ## stepping forward/back shows each card play, draw, etc.
 
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+
 var _replay: ReplayData
 var _snapshot_index: int = 0
 ## Snapshots whose log lines the log view already shows (0.._log_snapshot_end-1).
@@ -14,7 +16,6 @@ var _auto_timer: float = 0.0
 var player_board_scene: PackedScene = preload("res://scenes/board/PlayerBoard.tscn")
 var log_outline_scene: PackedScene = preload("res://scenes/board/hud/LogOutlineOverlay.tscn")
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
-const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 var player1_board: Control
 var player2_board: Control
 ## Plays the snapshot's recorded card flights when a step shows it (ADR 0012,
