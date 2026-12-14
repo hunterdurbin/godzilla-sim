@@ -47,28 +47,24 @@ Turn **7** · turn player **P1** · phase **MAIN**, sub-phase 0 (Resolve Effects
 ## Steps
 
 1. **explain** · card **ESD02-007 Mothra(larva)(1992)** @ `P1.Zone1`,
-   enlarged · callouts: *counter power* (1000), *【Evolution 5】《Mothra》* · top
-   "Mothra(larva) has **【Evolution 5】《Mothra》**. At the beginning of your
-   main phase you may search your deck for a 《Mothra》 battle card of rank 5
-   or lower and stack it on top. **Any** 《Mothra》 battle card of rank 5 or
-   lower works: a lower rank, or even the same card." (12.6.1, 12.6.2; Q121,
-   Q176, Q177, Q185, Q198)
-2. **action** · `P1.Zone1` (the Evolution prompt) · top
-   "Say **yes** to evolve, and choose Mothra(imago)(1992)."
-   - Allowed action: accept the 【Evolution】 prompt for ESD02-007.
-   - Fixed prompt answers: evolve = **yes**; deck search pick =
-     **ESD02-010** Mothra(imago)(1992).
-   (12.6.2; Q180)
+   enlarged · callouts: *counter power* (1000), *text* (【Evolution 5】
+   《Mothra》) · top
+   STR_TUTORIAL_L13_STEP_01
+   (12.6.1, 12.6.2; Q121, Q176, Q177, Q185, Q198)
+   - The Evolution search is already open (the board starts at the
+     beginning of the main phase); it is parked while this step is read
+     (Open question 2).
+2. **action** · `P1.Zone1` (the Evolution search) · top
+   STR_TUTORIAL_L13_STEP_02 (12.6.2; Q180)
+   - Allowed action: the deck search pick
+     `{"choice": "search_cards", "card": "ESD02-010"}`, Mothra(imago)(1992).
+     Evolving is that pick; declining is the search's Skip (Open question 2).
 3. **explain** · `P1.Zone1` · top
-   "Mothra(imago) is now on top. Only the top card counts: 5000 counter
-   power, not 6000." (5.17.1, 3.2.3.1; Q54)
+   STR_TUTORIAL_L13_STEP_03 (5.17.1, 3.2.3.1; Q54)
 4. **explain** · `Player1Hand` · top
-   "Mothra(imago)'s 【Enter】: played through Evolution, you draw 1 card."
-   (12.2.2; Q239)
+   STR_TUTORIAL_L13_STEP_04 (12.2.2; Q239)
 5. **explain** · spotlight none · centre
-   "Evolution works every main phase while the card is in a zone, it's
-   optional, and only from the deck, never from your hand. Lesson complete."
-   (Q180, Q182)
+   STR_TUTORIAL_L13_STEP_05 (Q180, Q182)
 
 ## Scripted opponent moves
 
@@ -92,17 +88,36 @@ None.
 
 ## Open questions
 
-1. **Shuffle breaks the fixed deck order.** 12.6.2 shuffles the deck after
-   the search, and Mothra(imago)'s Enter then draws 1: a random card. hunterdurbin/godzilla-sim-issue-tracker#152 row 24
-   says lessons never shuffle or draw at random. Options: seed the global RNG
-   from the snapshot's `game_seed` when a lesson loads
-   (`PlayerState.shuffle_deck` uses the global RNG), or a lesson-only
-   no-shuffle mode. Runner/engine decision.
-2. **Spotlight for an engine prompt.** Step 2's "action" is answering a
-   prompt that the engine opens by itself (no button press). Does hunterdurbin/godzilla-sim-issue-tracker#152 row 18's
-   action step cover "answer this prompt", or is it an explain step with
-   fixed answers?
-3. **Larva also a valid pick.** Q177 allows evolving into the same card
-   (another ESD02-007 is rank 2 《Mothra》); the fixed answer blocks it.
-4. **Q198 note.** The card's bracket text names Mothra(imago) only; Q198
-   says other valid cards are allowed. Not needed in the text.
+Settled while building the lesson file
+(hunterdurbin/godzilla-sim-issue-tracker#173); the maintainer may still
+override them.
+
+1. **Shuffle breaks the fixed deck order.** Settled 2026-12-10
+   (hunterdurbin/godzilla-sim-issue-tracker#152 amendments): shuffles in a
+   lesson come from the snapshot's `game_seed` (1); Restart reloads it. No
+   no-shuffle mode. The search shuffles the deck (12.6.2) and Mothra(imago)'s
+   【Enter】 then draws **ESD02-014 The Legend of Infant Island**, on every
+   run, headless and on the board (the headless test pins it and checks a
+   Restart draws it again). Step 4 does not name the card.
+2. **Spotlight for an engine prompt.** Settled 2026-12-10
+   (hunterdurbin/godzilla-sim-issue-tracker#152 row 18 amendment): the
+   Evolution prompt is an action step with a fixed answer. The engine has no
+   separate "evolve?" yes/no: 【Evolution】 opens the deck search at once
+   (`CardMover.perform_evolution` → `search_deck`, skippable), so "yes" *is*
+   picking a card and "no" is Skip. The step's one game action is therefore
+   the pick, `{"choice": "search_cards", "card": "ESD02-010"}`; Skip and
+   every other card are refused. The search opens as the lesson loads, while
+   step 1 is shown: the lesson layer parks it and brings it back on step 2,
+   where the step dialog collapses to its header (every gallery prompt does),
+   so step 1's text also names the card to pick. The board's action buttons
+   now start disabled until the engine first awaits an action
+   (`GameBoard._ready`): they used to show enabled while a match loaded at
+   the beginning of the main phase resolved its start-of-main abilities.
+3. **Larva also a valid pick.** The search offers it (Q177: the same card
+   is allowed), and step 1 says so; the fixed answer refuses it, as an
+   action step refuses every other game action.
+4. **Q198 note.** Not in the text, as drafted.
+5. **No waits.** The search and its 【Enter】 resolve before the main
+   phase's player actions; steps 3-5 read the board they leave, and the
+   engine then waits on your first main-phase action behind the Lesson
+   complete screen.

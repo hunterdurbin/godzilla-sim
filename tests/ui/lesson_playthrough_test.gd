@@ -25,8 +25,8 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ## PLAY_MONSTER, INVADE and PASS (End Main), an action step's fixed
 ## zone-pick answers (`select_zone`, on the board the engine asks about;
 ## `_answer_fixed`) and an answer step's engine choice (`_answer_choice`:
-## the rank-up pick). A lesson that needs another adds it to
-## `_play_action` / `_answer_fixed` / `_answer_choice`.
+## the rank-up pick, the deck search pick). A lesson that needs another
+## adds it to `_play_action` / `_answer_fixed` / `_answer_choice`.
 
 const SCENE := preload("res://scenes/tutorial/LessonScene.tscn")
 const DEFAULT_LESSON := "res://assets/tutorial/lessons/05_battle_card.json"
@@ -396,15 +396,69 @@ func _answer_choice(n: int, step: LessonStep) -> void:
 				await _press_physical(JOY_BUTTON_A)
 			else:
 				await _click(pick.get_global_rect().get_center())
+		"search_cards":
+			# The deck search gallery (Lesson 13's Evolution), parked until
+			# this step and brought back by it.
+			var overlay: DeckSearchOverlayUI = _scene.board.deck_search_overlay
+			await _until(func() -> bool: return overlay.visible, "step %d: the deck search to show" % n)
+			await _tick(5)
+			await _shot("%02d_action_search_offer" % n)
+			var pick := _grid_card(overlay, str(step.action["card"]))
+			_check(pick != null, "step %d: %s is not offered" % [n, step.action["card"]])
+			if pick == null:
+				return
+			if _pad:
+				await _pad_focus_to(pick)
+				await _press_physical(JOY_BUTTON_A)
+				return
+			# Another offered card is refused (one pulse) and leaves the
+			# prompt open.
+			var wrong := _other_grid_card(overlay, str(step.action["card"]))
+			if wrong != null:
+				var pulses := _scene.layer.pulse_count
+				await _click(wrong.get_global_rect().get_center())
+				_check(_scene.layer.pulse_count == pulses + 1, "step %d: another search pick did not pulse" % n)
+				_check(_step() == n and overlay.visible, "step %d: another search pick was taken" % n)
+				_provoked_pulses += 1
+				await _settle_pulse()
+			await _click(pick.get_global_rect().get_center())
 		_:
 			_check(false, "step %d: the %s answer is not driven yet (add it to _answer_choice)" % [n, choice])
 
 
-## The selectable card `card_id` (base id) in a card-grid viewer, or null.
-func _grid_card(viewer: CardGridViewerUI, card_id: String) -> Control:
+## Walk the pad focus over a gallery's cards to `target` with the D-pad.
+func _pad_focus_to(target: Control) -> void:
+	for i in range(30):
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused == target:
+			return
+		var to := target.get_global_rect().get_center()
+		var from := focused.get_global_rect().get_center() if focused else to + Vector2(0, -1)
+		var d := to - from
+		var button := JOY_BUTTON_DPAD_DOWN
+		if absf(d.y) > 30.0:
+			button = JOY_BUTTON_DPAD_DOWN if d.y > 0 else JOY_BUTTON_DPAD_UP
+		else:
+			button = JOY_BUTTON_DPAD_RIGHT if d.x > 0 else JOY_BUTTON_DPAD_LEFT
+		await _press_physical(button)
+	_check(false, "the pad focus never reached %s (on %s)" % [target, get_viewport().gui_get_focus_owner()])
+
+
+## The selectable card `card_id` (base id) in a gallery (a card-grid
+## viewer, the deck search), or null.
+func _grid_card(viewer: Control, card_id: String) -> Control:
 	for card in viewer.find_children("*", "", true, false):
 		if "card_data" in card and "is_selectable" in card and card.is_selectable \
 				and CardUtils.base_id(card.card_data) == card_id:
+			return card
+	return null
+
+
+## A selectable card in a gallery that is not `card_id` (base id), or null.
+func _other_grid_card(viewer: Control, card_id: String) -> Control:
+	for card in viewer.find_children("*", "", true, false):
+		if "card_data" in card and "is_selectable" in card and card.is_selectable \
+				and CardUtils.base_id(card.card_data) != card_id:
 			return card
 	return null
 
