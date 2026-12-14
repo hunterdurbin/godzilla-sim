@@ -231,6 +231,20 @@ _Avoid_: Origin card, effect card
 The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").
 _Avoid_: Trigger line, effect header
 
+## Board presentation
+
+**Card flight**:
+A card travelling, as the players see it, from one place on the board to another: a play, a draw, a Move, a Leave, a discard or a rage gain. A card a viewer may not see flies face down; cards one operation sends together fly as one group.
+_Avoid_: Card move, transfer, animation
+
+**Showcase**:
+A card flight that stops in the middle of the board before it lands, so both players can follow a card being played.
+_Avoid_: Spotlight, preview
+
+**Rage card**:
+The game aid that shows an invading monster's rage as a stack of cards in its player's rage area, one card per point of rage (3.4.2, 6.2).
+_Avoid_: Rage counter, rage token
+
 ## Learning
 
 **Tutorial**:
