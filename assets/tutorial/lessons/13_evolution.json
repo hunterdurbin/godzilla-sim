@@ -1,0 +1,27 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_13_evolution.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L13_STEP_01", "dialog": "top",
+			"card": {"card": "ESD02-007", "at": "P1.Zone1", "callouts": ["counter_power", "text"]}
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L13_STEP_02",
+			"spotlight": ["P1.Zone1"], "dialog": "top",
+			"action": {"choice": "search_cards", "card": "ESD02-010"}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L13_STEP_03",
+			"spotlight": ["P1.Zone1"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L13_STEP_04",
+			"spotlight": ["Player1Hand"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L13_STEP_05", "dialog": "centre"
+		}
+	]
+}

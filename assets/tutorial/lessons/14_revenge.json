@@ -1,0 +1,32 @@
+{
+	"format": 1,
+	"snapshot": "../boards/lesson_14_revenge.json",
+	"script": [],
+	"steps": [
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L14_STEP_01", "dialog": "top",
+			"card": {"card": "EBP02-058", "at": "P1.Zone4", "callouts": ["text"]}
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L14_STEP_02",
+			"spotlight": ["P1.Zone3", "P1.Zone4"], "dialog": "top"
+		},
+		{
+			"kind": "action", "text": "STR_TUTORIAL_L14_STEP_03",
+			"spotlight": ["ActionPanel/Row2/Invade"], "dialog": "top",
+			"action": {"action": "INVADE", "card": "ESD05-004"},
+			"answers": [{"choice": "search_cards", "card": "ESD05-001"}]
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L14_STEP_04",
+			"spotlight": ["P1.Zone4", "P1.DiscardInfo"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L14_STEP_05",
+			"spotlight": ["Player1Hand"], "dialog": "top"
+		},
+		{
+			"kind": "explain", "text": "STR_TUTORIAL_L14_STEP_06", "dialog": "centre"
+		}
+	]
+}

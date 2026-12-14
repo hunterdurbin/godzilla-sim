@@ -34,19 +34,6 @@ func after_test() -> void:
 	_play = null
 
 
-## P1's counter numbers against P2's monster, as P1's counter phase sums
-## them (RulesEngine, which CPDisplay and RageDisplay read too): total_cp,
-## and threat with rage (3.4.5, 7.4.2; Q79).
-func _counter_numbers() -> Dictionary:
-	return _play.runner.turn_manager.rules_engine.compute_counter_numbers(_play.state())
-
-
-## Invade, discarding the hand card `card_id`.
-func _invade(card_id: String) -> void:
-	await _play.act(CardEnums.ActionType.INVADE, card_id)
-	await _play.frames()
-
-
 func test_the_lesson_file_reads_as_the_script() -> void:
 	var lesson := LessonPlay.check_file(LESSON, ["explain", "explain", "action", "explain",
 		"action", "explain", "explain"])
@@ -75,8 +62,8 @@ func test_the_preset_board_is_the_scripts() -> void:
 	assert_int(opponent.rage).is_equal(2)
 	assert_int(opponent.hand.size()).is_equal(5)
 	assert_int(opponent.monster_deck.size()).is_equal(2)
-	assert_int(_counter_numbers()["total_cp"]).is_equal(8000)
-	assert_int(_counter_numbers()["threat"]).is_equal(18000)
+	assert_int(_play.counter_numbers()["total_cp"]).is_equal(8000)
+	assert_int(_play.counter_numbers()["threat"]).is_equal(18000)
 
 
 func test_the_lesson_plays_to_its_goal() -> void:
@@ -97,7 +84,7 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	var opened: Array[String] = []
 	var on_opened := func(_seat: int, kind: String) -> void: opened.append(kind)
 	_play.runner.input.choice_opened.connect(on_opened)
-	await _invade(DESTOROYAH)
+	await _play.invade(DESTOROYAH)
 	_play.runner.input.choice_opened.disconnect(on_opened)
 	assert_array(opened).is_empty()
 
@@ -106,8 +93,8 @@ func test_the_lesson_plays_to_its_goal() -> void:
 	_play.expect_explain(4)
 	assert_int(you.monster_zone).is_equal(5)
 	assert_int(opponent.rage).is_equal(0)
-	assert_int(_counter_numbers()["threat"]).is_equal(8000)
-	assert_int(_counter_numbers()["total_cp"]).is_equal(8000)
+	assert_int(_play.counter_numbers()["threat"]).is_equal(8000)
+	assert_int(_play.counter_numbers()["total_cp"]).is_equal(8000)
 	assert_str(CardUtils.base_id(you.discard_pile.back())).is_equal(DESTOROYAH)
 
 	# Step 5: End Main only.
@@ -142,7 +129,7 @@ func test_invading_one_zone_reduces_their_rage_once_and_does_not_pass_the_step()
 	# Were the board to let it through, invading by discarding Heat Ray (a
 	# 1) resolves but is not the step's game action; its one zone fires
 	# When Invading once.
-	await _invade(HEAT_RAY)
+	await _play.invade(HEAT_RAY)
 	assert_int(_play.step()).is_equal(3)
 	assert_int(_play.you().monster_zone).is_equal(4)
 	assert_int(_play.opponent().rage).is_equal(1)
@@ -150,4 +137,4 @@ func test_invading_one_zone_reduces_their_rage_once_and_does_not_pass_the_step()
 
 func test_back_returns_through_the_explain_steps_only() -> void:
 	_play = LessonPlay.new(LESSON)
-	await _play.check_back_stops_at(3, func() -> void: await _invade(DESTOROYAH))
+	await _play.check_back_stops_at(3, func() -> void: await _play.invade(DESTOROYAH))
