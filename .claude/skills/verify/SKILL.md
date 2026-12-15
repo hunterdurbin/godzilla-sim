@@ -51,6 +51,26 @@ them bare (macOS has no `timeout`) and redirect to a log before grepping.
   uses both: run it after any change to PlayerState signal emission or
   board sync timing.
 
+## Animation smoke: every card-flight kind
+
+`.claude/skills/verify/animation_smoke.sh <godot> [out_dir]` runs the
+per-ticket flight scenarios (`animation_smoke_plan.json` lists them; draws,
+discards, Showcase plays, field flights, field moves, rage cards, deck
+flights, plus `scenarios/animation_smoke_extras.gd` for retreat, monster
+move and shuffle-in) at Normal speed, each on a fresh board, and writes one
+mid-flight screenshot per animation kind (every `CardFlight.CAUSES` entry)
+as `<out_dir>/<cause>.png`; each scenario's own shots stay in
+`<out_dir>/<scenario>/`. Done = `ANIMATION SMOKE PASS`: every scenario passed
+and every cause was emitted at least once (`causes.txt`, which
+`scenario_driver.gd` writes for any scenario) and has its capture. It takes a
+few minutes; run it bare and redirect to a log. Look at the captures: the
+check proves they exist, not that they look right.
+
+Adding a flight cause: add a row to `shots` in the plan (and a scenario
+step if none drives it). `tests/unit/board/test_animation_smoke_plan.gd`
+fails until every `CardFlight.CAUSES` entry has one, so no headful run is
+needed to catch a forgotten step.
+
 ## Recipe: temporary driver scene (other scenes)
 
 For scenes other than a running board (menus, deck builder) write a driver.
