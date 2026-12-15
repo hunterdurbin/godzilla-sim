@@ -38,9 +38,13 @@ func execute_start_phase_discard(state: GameState) -> void:
 
 	if not indices_to_discard.is_empty():
 		var cleared: Array = []
+		# The cleared cards fly together, one group (CardFlight
+		# CAUSE_STRATEGY_CLEAR; hunterdurbin/godzilla-sim-issue-tracker#239 row 10).
+		var group := CardFlight.new_group(events)
 		for i in indices_to_discard:
 			# Start phase discard (7.2.3) is a rule action, not <Destroy> — bypass protection.
-			var card := await destruction.discard_strategy_from_zone(player.player_id, i, true)
+			var card := await destruction.discard_strategy_from_zone(player.player_id, i, true,
+					CardFlight.CAUSE_STRATEGY_CLEAR, group)
 			if not card.is_empty():
 				cleared.append(card)
 		if not cleared.is_empty():
@@ -73,7 +77,8 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 	## monster again; neither case is a play, so nothing enters (12.5.3,
 	## Q107: "No, it does not.")
 	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15). Logged
-	## (GameLog.burst_discarded).
+	## (GameLog.burst_discarded) and flown from the monster to the discard
+	## pile (CardFlight CAUSE_BURST_DISCARD).
 	var player := state.get_current_player()
 	if player.burst_monster.is_empty():
 		return
@@ -88,6 +93,8 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 		return  # an effect already moved it out of the invading monster
 	player.add_to_discard(burst_card)
 	effect_handler.log_message.emit(GameLog.burst_discarded(player.player_id, burst_card.get("id", "")))
+	CardFlight.emit(events, [burst_card], LogPlace.location(player.player_id, LogPlace.AREA_MONSTER),
+			LogPlace.location(player.player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_BURST_DISCARD)
 	await dispatcher.trigger_burst_discard(player.player_id, burst_card)
 
 

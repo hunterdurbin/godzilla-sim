@@ -29,8 +29,10 @@ extends EffectModule
 ## …) are such callers: they apply the blocking checks, then use the
 ## operations above.
 ##
-## Every move emits GameEvents.monster_advanced(player, from, to) per step
-## for advance and retreat, once for a teleport; `to < from` is a move back.
+## Every move emits GameEvents.monster_advanced(player, from, to) and a card
+## flight (CardFlight: advance, retreat, monster_move) per step for advance
+## and retreat, once for a teleport; `to < from` is a move back. A flight's
+## AREA_MONSTER index is the zone (0-7) the monster left or reached.
 ## Its log entry (GameLog.monster_moved) is one per move: the cause scope
 ## folds the steps (CauseScope.hold_move, hunterdurbin/godzilla-sim-issue-tracker#123
 ## row 24) and each operation ends the fold when it returns. `monster_changed` follows each step, except during an
@@ -73,14 +75,14 @@ func _advance_steps(player_id: int, steps: int, from_invasion: bool) -> bool:
 				return false
 			var last_zone: int = player.monster_zone
 			player.set_monster_zone(9)  # Past zone 8
-			_emit_advanced(player_id, last_zone, player.monster_zone)
+			_emit_advanced(player_id, last_zone, player.monster_zone, CardFlight.CAUSE_ADVANCE)
 			# Past zone 8 there is no zone and no crush: nothing <Destroy>ed.
 			for ctx: EffectContext in dispatcher.trigger_when_invading(player_id, last_zone, player.monster_zone):
 				ctx.metadata["crush_destroyed_battle_card"] = false
 			return true
 		var old_zone: int = player.monster_zone
 		player.set_monster_zone(old_zone + 1)
-		_emit_advanced(player_id, old_zone, player.monster_zone)
+		_emit_advanced(player_id, old_zone, player.monster_zone, CardFlight.CAUSE_ADVANCE)
 		var invading: Array[EffectContext] = []
 		if from_invasion:
 			invading = dispatcher.trigger_when_invading(player_id, old_zone, player.monster_zone)
@@ -120,22 +122,22 @@ func retreat_to_zone(player_id: int, target_zone: int) -> void:
 	while player.monster_zone > target_zone:
 		var old_zone: int = player.monster_zone
 		player.set_monster_zone(old_zone - 1)
-		_emit_advanced(player_id, old_zone, player.monster_zone)
+		_emit_advanced(player_id, old_zone, player.monster_zone, CardFlight.CAUSE_RETREAT)
 		check_timing.crush_now()
 	h.log_scope.end_move()
 
 
-func teleport(player_id: int, target_zone: int) -> void:
+func teleport(player_id: int, target_zone: int, cause: String = CardFlight.CAUSE_MONSTER_MOVE) -> void:
 	## Move straight to `target_zone` without crossing the zones between.
 	## Only the destination is crushed, right away — Crush is an interrupt
 	## rule action (11.1.2.1) — and the abilities it triggers enter standby
 	## (10.6.2). Crush checks the moved player only: no other monster moved,
 	## and no entry can put a card in a monster's zone. Emits
-	## GameEvents.monster_advanced.
+	## GameEvents.monster_advanced and one card flight of `cause`.
 	var player := game_state.players[player_id]
 	var old_zone: int = player.monster_zone
 	player.set_monster_zone(target_zone)
-	_emit_advanced(player_id, old_zone, player.monster_zone)
+	_emit_advanced(player_id, old_zone, player.monster_zone, cause)
 	h.log_scope.end_move()
 	check_timing.crush_now(player_id)
 
@@ -148,13 +150,22 @@ func counter_retreat(player_id: int) -> bool:
 	var retreat_zone: int = ActionHandler.get_counter_retreat_zone(player.monster_zone)
 	if retreat_zone == player.monster_zone:
 		return false
-	teleport(player_id, retreat_zone)
+	teleport(player_id, retreat_zone, CardFlight.CAUSE_RETREAT)
 	return true
 
 
-func _emit_advanced(player_id: int, from_zone: int, to_zone: int) -> void:
-	## Every step's notification and log step (folded per move).
+func _emit_advanced(player_id: int, from_zone: int, to_zone: int, cause: String) -> void:
+	## Every step's notification, log step (folded per move) and card flight:
+	## the monster's whole stack (3.3.2), one flight and group per step so a
+	## multi-zone move plays zone by zone
+	## (hunterdurbin/godzilla-sim-issue-tracker#246). Past zone 8 it flies
+	## into the opponent's zone 8 (5.13.1.1.2).
 	h.log_scope.hold_move(GameLog.monster_moved(player_id, from_zone, to_zone))
+	var to := LogPlace.location(player_id, LogPlace.AREA_MONSTER, to_zone - 1)
+	if to_zone > 8:
+		to = LogPlace.location(game_state.get_opponent(player_id).player_id, LogPlace.AREA_ZONE, 7)
+	CardFlight.emit(events, LogPlace.monster_stack(game_state.players[player_id]),
+			LogPlace.location(player_id, LogPlace.AREA_MONSTER, from_zone - 1), to, cause)
 	if events:
 		events.monster_advanced.emit(player_id, from_zone, to_zone)
 
