@@ -28,10 +28,11 @@ const KEY_GROUP := "group"
 ## What moved the cards. The board maps each cause to an animation kind; a
 ## unit check (tests/unit/board/test_flight_coverage.gd) fails on a cause
 ## with none (row 7). DRAW, the three hand discards, the field → discard
-## causes (OVERLOAD, CRUSH, DESTROY, STRATEGY_CLEAR, BURST_DISCARD) and the
-## field moves (MOVE … PLACE_UNDER_STRATEGY) and the plays and activations are emitted so far: the other
-## names are provisional, and the track's later tickets that emit them own
-## their final names (row 16).
+## causes (OVERLOAD, CRUSH, DESTROY, STRATEGY_CLEAR, BURST_DISCARD), the
+## field moves (MOVE … PLACE_UNDER_STRATEGY), the plays and activations and
+## the three rage causes are emitted so far: the other names are
+## provisional, and the track's later tickets that emit them own their final
+## names (row 16).
 const CAUSE_DRAW := "draw"  # deck → hand: start-phase draw, effect draws, end-phase refill
 # hand → discard pile, all from CardMover.discard_from_hand
 # (hunterdurbin/godzilla-sim-issue-tracker#243):
@@ -74,16 +75,27 @@ const CAUSE_CRUSH := "crush"  # 11.3, any phase
 const CAUSE_DESTROY := "destroy"
 const CAUSE_STRATEGY_CLEAR := "strategy_clear"  # the 7.2.3 start-phase discard, one group
 const CAUSE_BURST_DISCARD := "burst_discard"  # 12.5.2.1: the Burst card, from the monster stack
-const CAUSE_RAGE_GAIN := "rage_gain"
-const CAUSE_RAGE_RESET := "rage_reset"
+# Rage cards (GLOSSARY), all from RageMover
+# (hunterdurbin/godzilla-sim-issue-tracker#247; `fly_rage_cards`):
+const CAUSE_RAGE_INCREASE := "rage_increase"  # supply → rage stack: a Rage increase (Gain Rage, a monster play, an effect)
+const CAUSE_RAGE_DECREASE := "rage_decrease"  # rage stack → supply: an effect's decrease
+const CAUSE_RAGE_RESET := "rage_reset"  # rage stack → supply: the start-phase reset (7.2.4)
 const CAUSE_DECK_REFILL := "deck_refill"
 const CAUSE_DECK_MOVE := "deck_move"
+## The id each rage card of a flight flies as: rage cards are a game aid
+## with no instance (3.4.2.1), all alike, and public.
+const RAGE_CARD_ID := "rage"
+## The rage causes, and whether each puts cards onto the stack (else it
+## takes them off).
+const RAGE_ONTO_STACK: Dictionary[String, bool] = {
+	CAUSE_RAGE_INCREASE: true, CAUSE_RAGE_DECREASE: false, CAUSE_RAGE_RESET: false,
+}
 const CAUSES: Array[String] = [
 	CAUSE_DRAW, CAUSE_RAGE_DISCARD, CAUSE_INVADE_DISCARD, CAUSE_EFFECT_DISCARD,
 	CAUSE_MOVE, CAUSE_ADVANCE, CAUSE_RETREAT, CAUSE_MONSTER_MOVE, CAUSE_PLACE_UNDER_STRATEGY,
 	CAUSE_PLAY_BATTLE, CAUSE_PLAY_STRATEGY, CAUSE_PLAY_MONSTER, CAUSE_ACTIVATE,
 	CAUSE_OVERLOAD, CAUSE_CRUSH, CAUSE_DESTROY, CAUSE_STRATEGY_CLEAR, CAUSE_BURST_DISCARD,
-	CAUSE_RAGE_GAIN, CAUSE_RAGE_RESET, CAUSE_DECK_REFILL, CAUSE_DECK_MOVE,
+	CAUSE_RAGE_INCREASE, CAUSE_RAGE_DECREASE, CAUSE_RAGE_RESET, CAUSE_DECK_REFILL, CAUSE_DECK_MOVE,
 ]
 
 
@@ -124,6 +136,25 @@ static func new_group(events: GameEvents) -> int:
 static func emit_draw(events: GameEvents, player_id: int, cards: Array) -> void:
 	emit(events, cards, LogPlace.location(player_id, LogPlace.AREA_DECK),
 			LogPlace.location(player_id, LogPlace.AREA_HAND), CAUSE_DRAW)
+
+
+## Emit `amount` rage cards of seat `player_id` as one group: onto its
+## rage stack from its supply for CAUSE_RAGE_INCREASE, off the stack back
+## to the supply for a decrease or the reset. RageMover (the one Rage
+## writer) calls it for every change; nothing flies for `amount` <= 0.
+static func fly_rage_cards(events: GameEvents, player_id: int, amount: int, cause: String) -> void:
+	if not RAGE_ONTO_STACK.has(cause):
+		push_error("[CardFlight] '%s' is not a rage cause" % cause)
+		return
+	var cards: Array = []
+	for i in range(amount):
+		cards.append(RAGE_CARD_ID)
+	var stack := LogPlace.location(player_id, LogPlace.AREA_RAGE)
+	var supply := LogPlace.location(player_id, LogPlace.AREA_RAGE_SUPPLY)
+	if RAGE_ONTO_STACK[cause]:
+		emit(events, cards, supply, stack, cause)
+	else:
+		emit(events, cards, stack, supply, cause)
 
 
 ## The flight as `viewer` (a seat; -1 for none) receives it: a card that

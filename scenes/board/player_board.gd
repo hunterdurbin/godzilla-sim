@@ -92,6 +92,12 @@ var _departed_frame: int = -1
 ## yet: the cards a flight arriving in this frame lands as.
 var _fresh_hand_cards: Array[Control] = []
 var _fresh_frame: int = -1
+## Rage cards (GLOSSARY; hunterdurbin/godzilla-sim-issue-tracker#247): the
+## rage in the last synced state, and the stack of rage-card faces showing
+## it in the Rage slot (`_render_rage`).
+var _synced_rage: int = 0
+var _rage_stack: Control = null
+var _rage_cards: Array[TextureRect] = []
 ## Ids held on the field (`hold_arrivals`) whose place shows the card under
 ## them meanwhile, not nothing: a Showcase's play (`show_under`).
 var _show_under_ids: Dictionary[String, bool] = {}
@@ -106,6 +112,15 @@ const _META_SHOWING_UNDER := &"showing_under"
 # Active-turn glow (pulsing border around the playmat, color from settings)
 ## Meta on a hand card in flight: the mouse filter it had before it hid.
 const _META_IN_FLIGHT := &"in_flight_mouse_filter"
+## A rage card's face (3.4.2) and its width over its height.
+const RAGE_CARD_TEXTURE := preload("res://assets/rage/default.png")
+const RAGE_CARD_ASPECT := 460.0 / 642.0
+## Rage cards drawn on the stack at most; the badge still counts every one.
+const RAGE_STACK_LAYERS := 10
+## A stack card's height over the Rage slot's, and each card's shift from
+## the one under it (up and right, over the card's width).
+const RAGE_CARD_HEIGHT := 0.62
+const RAGE_CARD_STEP := 0.07
 ## Areas whose arriving cards hide on the field (`_render_field_holds`).
 const FIELD_FLIGHT_AREAS: Array[String] = [LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER, LogPlace.AREA_STRATEGY]
 ## Meta on a field card `_render_field_holds` hid (so it only shows its own).
@@ -462,6 +477,7 @@ func _setup_references() -> void:
 	rage_threat_label = find_child("RageThreatLabel", true, false) as Label
 	rage_display = find_child("RageDisplay", true, false) as Control
 	_style_rage_bg()
+	_create_rage_stack()
 	_deck_display = find_child("DeckInfo", true, false) as Control
 	discard_display = find_child("DiscardInfo", true, false) as Control
 	monster_info_display = find_child("MonsterInfo", true, false) as Control
@@ -818,11 +834,8 @@ func _sync_monster(state: PlayerState, threat_mod: int = 0, cp_mod: int = 0, thr
 		_update_threat_modifier_badge(monster_card, threat_mod, threat_var_base)
 		_update_monster_cp_badge(monster_card, cp_mod)
 
-	if rage_label:
-		rage_label.text = "%d" % state.rage
-	if rage_threat_label:
-		var threat_bonus: int = state.rage * 5000
-		rage_threat_label.text = "(+%s)" % _format_number(threat_bonus)
+	_synced_rage = state.rage
+	_render_rage()
 
 
 func _sync_hand(state: PlayerState) -> void:
@@ -1011,20 +1024,19 @@ func _render_deck() -> void:
 
 ## Hold `delta` more (or, negative, fewer) cards on `area`'s count while
 ## flights play: the pile keeps showing them until they leave or land
-## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11). Only the main deck
-## (LogPlace.AREA_DECK) has a held count so far.
+## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11). The main deck
+## (LogPlace.AREA_DECK) and the rage stack (AREA_RAGE) show one.
 func hold_count(area: String, delta: int) -> void:
 	_held_counts[area] = maxi(0, _held_counts.get(area, 0) + delta)
-	if area == LogPlace.AREA_DECK:
-		_render_deck()
+	_render_arrivals(area)
 
 
 ## `card_ids` are flying to `area`: the pile leaves those cards out of its
 ## count and top card until each lands (`land_arrival`;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11), so a card that
 ## reaches it unanimated meanwhile still shows on top. The discard pile
-## (LogPlace.AREA_DISCARD) and the deck's count (LogPlace.AREA_DECK) show
-## it, and on the field (a zone, the monster) the card on top of a zone
+## (LogPlace.AREA_DISCARD), the deck's count (LogPlace.AREA_DECK) and the
+## rage stack (LogPlace.AREA_RAGE) show it, and on the field (a zone, the monster) the card on top of a zone
 ## hides while its id is held; under a strategy card, its stack badge
 ## (hunterdurbin/godzilla-sim-issue-tracker#246).
 ##
@@ -1050,11 +1062,14 @@ func land_arrival(area: String, card_id: String) -> void:
 	_render_arrivals(area)
 
 
+## Redraw `area` after its held count or arrivals changed.
 func _render_arrivals(area: String) -> void:
 	if area == LogPlace.AREA_DISCARD:
 		_render_discard()
 	elif area == LogPlace.AREA_DECK:
 		_render_deck()
+	elif area == LogPlace.AREA_RAGE:
+		_render_rage()
 	elif FIELD_FLIGHT_AREAS.has(area):
 		if area == LogPlace.AREA_STRATEGY:
 			_render_strategy_badges()
@@ -1137,6 +1152,7 @@ func release_flight_holds() -> void:
 	_incoming_ids.clear()
 	_render_deck()
 	_render_discard()
+	_render_rage()
 	_render_field_holds()
 	_render_strategy_badges()
 	if hand_manager:
@@ -1421,6 +1437,105 @@ func _style_rage_bg() -> void:
 		rage_bg.add_theme_stylebox_override("panel", style)
 
 
+# --- Rage cards (hunterdurbin/godzilla-sim-issue-tracker#247) ---
+
+## The stack of rage-card faces (GLOSSARY Rage card;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 5), drawn under the Rage
+## slot's labels so the number reads as a badge on it.
+func _create_rage_stack() -> void:
+	var rage_bg := find_child("RageBg", true, false) as Control
+	if rage_bg == null:
+		return
+	_rage_stack = Control.new()
+	_rage_stack.name = "RageStack"
+	_rage_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rage_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rage_bg.add_child(_rage_stack)
+	for i in range(RAGE_STACK_LAYERS):
+		var face := make_rage_face()
+		face.visible = false
+		_rage_stack.add_child(face)
+		_rage_cards.append(face)
+	_rage_stack.resized.connect(_layout_rage_stack)
+	_layout_rage_stack()
+
+
+## A rage card's face, scaled to whatever size it is given, ignoring the
+## mouse: a stack card, or one in flight (FlightQueue).
+static func make_rage_face() -> TextureRect:
+	var face := TextureRect.new()
+	face.texture = RAGE_CARD_TEXTURE
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_SCALE
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return face
+
+
+func _layout_rage_stack() -> void:
+	for i in range(_rage_cards.size()):
+		var r := _rage_card_local_rect(i)
+		_rage_cards[i].position = r.position
+		_rage_cards[i].size = r.size
+
+
+## Stack card `i` (0 = the bottom one) in the stack's own coordinates: the
+## bottom card a little below and left of the slot's middle, each card above
+## it shifted up and right, cards past the drawn layers on the top one.
+func _rage_card_local_rect(i: int) -> Rect2:
+	var area := _rage_stack.size if _rage_stack else Vector2.ZERO
+	var card_h := area.y * RAGE_CARD_HEIGHT
+	var card := Vector2(card_h * RAGE_CARD_ASPECT, card_h)
+	var room := maxf(0.0, area.y - card_h) / float(RAGE_STACK_LAYERS + 1)
+	var step := minf(card.x * RAGE_CARD_STEP, room)
+	var shift := Vector2(step, -step)
+	var base := (area - card) / 2.0 - shift * (RAGE_STACK_LAYERS - 1) / 2.0
+	return Rect2(base + shift * mini(i, RAGE_STACK_LAYERS - 1), card)
+
+
+## Global rect of stack card `i` (0 = the bottom one): where a rage card
+## lands or leaves from (FlightQueue). Empty when the stack is not shown.
+func rage_card_rect(i: int) -> Rect2:
+	if _rage_stack == null or not _rage_stack.is_visible_in_tree():
+		return Rect2()
+	var r := _rage_card_local_rect(i)
+	var xf := _rage_stack.get_global_transform()
+	return Rect2(xf * r.position, xf.basis_xform(r.size))
+
+
+## Where the next rage card flies, as [stack place, supply place] (global
+## rects; empty when the stack is not shown): `onto` the stack, the place
+## above the cards on it and the `airborne` ones already flying there; off
+## it, the place just above what it still shows (the leaving card's count
+## is released as it takes off). The supply (off the field, 6.2) is a short
+## way toward this seat's side of the table: down the screen for the near
+## board, up it for the mirrored one.
+func rage_flight_places(onto: bool, airborne: int) -> Array[Rect2]:
+	var stack := rage_card_rect(rage_stack_count() + (airborne if onto else 0))
+	var toward_seat := Vector2(0.0, stack.size.y * (-0.8 if is_mirrored else 0.8))
+	return [stack, Rect2(stack.position + toward_seat, stack.size)]
+
+
+## Rage cards on the stack now: the synced rage, plus the cards still to
+## fly off (`hold_count`), less those still flying on (`hold_arrivals`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func rage_stack_count() -> int:
+	var incoming: Array = _incoming_ids.get(LogPlace.AREA_RAGE, [])
+	return maxi(0, _synced_rage + _held_counts.get(LogPlace.AREA_RAGE, 0) - incoming.size())
+
+
+## One face per rage card on the stack, and the badge counting them. The
+## threat bonus beside it follows the synced rage at once, like every
+## threat number (hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func _render_rage() -> void:
+	var shown := rage_stack_count()
+	for i in range(_rage_cards.size()):
+		_rage_cards[i].visible = i < shown
+	if rage_label:
+		rage_label.text = "%d" % shown
+	if rage_threat_label:
+		rage_threat_label.text = "(+%s)" % _format_number(_synced_rage * 5000)
+
+
 func highlight_rage_zone(highlight: bool) -> void:
 	if rage_display:
 		if highlight:
@@ -1491,6 +1606,9 @@ func reset_visuals() -> void:
 		for child in overlay.get_children():
 			child.queue_free()
 		overlay.color = Color(0, 0, 0, 0)
+
+	_synced_rage = 0
+	_render_rage()
 
 	# Reset discard card display
 	_discard_pile.clear()
