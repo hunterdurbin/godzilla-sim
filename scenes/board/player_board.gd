@@ -105,8 +105,14 @@ var _fresh_frame: int = -1
 var _synced_rage: int = 0
 var _rage_stack: Control = null
 var _rage_cards: Array[TextureRect] = []
-## Ids held on the field (`hold_arrivals`) whose place shows the card under
-## them meanwhile, not nothing: a Showcase's play (`show_under`).
+## The ids still flying to each field place (`hold_arrivals`), by place
+## (`_field_key`): a place hides only the cards flying to it, never a card
+## of the same id elsewhere (a mirror match's monster cards share one id;
+## hunterdurbin/godzilla-sim#373 review). A zone or strategy flight with no
+## index holds its area's every place ("area|-1").
+var _field_incoming: Dictionary[String, Array] = {}
+## Held field arrivals (`"<place key>|<id>"`) whose place shows the card
+## under them meanwhile, not nothing: a Showcase's play (`show_under`).
 var _show_under_ids: Dictionary[String, bool] = {}
 ## Each field place's top card and the card right under it in the last
 ## synced state ("area|index" → [top, under]; {} for none): a place whose
@@ -1055,14 +1061,29 @@ func hold_count(area: String, delta: int) -> void:
 ## `show_under` (a Showcase's play onto a field place): the place shows the
 ## card under the arriving one meanwhile (an Evolve's base card, the
 ## monster a new one goes on), if any, instead of nothing.
-func hold_arrivals(area: String, card_ids: Array, show_under: bool = false) -> void:
+##
+## `index`: the field place (zone 0-7, strategy zone 0-2; the monster has
+## one place): only that place hides the card (`_field_incoming`).
+func hold_arrivals(area: String, card_ids: Array, show_under: bool = false, index: int = -1) -> void:
 	var held: Array = _incoming_ids.get(area, [])
+	var key := _field_key(area, index)
+	var at_place: Array = _field_incoming.get(key, [])
 	for id: Variant in card_ids:
 		held.append(str(id))
-		if show_under:
-			_show_under_ids[str(id)] = true
+		if FIELD_FLIGHT_AREAS.has(area):
+			at_place.append(str(id))
+			if show_under:
+				_show_under_ids["%s|%s" % [key, str(id)]] = true
 	_incoming_ids[area] = held
+	if FIELD_FLIGHT_AREAS.has(area):
+		_field_incoming[key] = at_place
 	_render_arrivals(area)
+
+
+## A field place's key in `_field_incoming` and `_field_cards`: the monster
+## is one place, whatever zone it stands in.
+static func _field_key(area: String, index: int) -> String:
+	return "%s|%d" % [area, -1 if area == LogPlace.AREA_MONSTER else index]
 
 
 ## `card_ids` will fly off the discard pile (LogPlace.AREA_DISCARD, a
@@ -1138,12 +1159,17 @@ func _settle_deck() -> void:
 		_shift_back(0.0, back)
 
 
-## The card `card_id` flying to `area` landed: the pile shows it again.
-func land_arrival(area: String, card_id: String) -> void:
+## The card `card_id` flying to `area` (field place `index`, as held)
+## landed: the pile or place shows it again.
+func land_arrival(area: String, card_id: String, index: int = -1) -> void:
 	var held: Array = _incoming_ids.get(area, [])
 	held.erase(card_id)
-	if not held.has(card_id):
-		_show_under_ids.erase(card_id)
+	if FIELD_FLIGHT_AREAS.has(area):
+		var key := _field_key(area, index)
+		var at_place: Array = _field_incoming.get(key, [])
+		at_place.erase(card_id)
+		if not at_place.has(card_id):
+			_show_under_ids.erase("%s|%s" % [key, card_id])
 	_render_arrivals(area)
 
 
@@ -1185,14 +1211,11 @@ func _render_strategy_badges() -> void:
 
 
 ## Hide each card on top of a field place (a zone, the monster, a strategy
-## zone) whose id a flight to the field still holds (`hold_arrivals`), or
+## zone) whose id a flight to that place still holds (`hold_arrivals`), or
 ## show the card under it for a Showcase's play (`show_under`), and show
 ## the others again: run after every sync, since a sync may make the card
 ## anew or reuse its control for another card.
 func _render_field_holds() -> void:
-	var held: Array = []
-	for area: String in FIELD_FLIGHT_AREAS:
-		held.append_array(_incoming_ids.get(area, []))
 	for place: Array in _field_places():
 		var card := flight_target(place[0], place[1])
 		if card == null:
@@ -1202,8 +1225,17 @@ func _render_field_holds() -> void:
 		var under: Dictionary = cards[1]
 		var id := str(top.get("id", "")) if not top.is_empty() \
 				else str(card.card_data.get("id", "")) if "card_data" in card else ""
-		var is_held := not id.is_empty() and held.has(id)
-		var shows_under := is_held and _show_under_ids.has(id) and not under.is_empty()
+		# The flights to this place, and those to its area at no index.
+		var keys: Array[String] = [_field_key(place[0], place[1])]
+		if keys[0] != _field_key(place[0], -1):
+			keys.append(_field_key(place[0], -1))
+		var is_held := false
+		var flagged := false
+		for key in keys:
+			if not id.is_empty() and (_field_incoming.get(key, []) as Array).has(id):
+				is_held = true
+				flagged = flagged or _show_under_ids.has("%s|%s" % [key, id])
+		var shows_under := is_held and flagged and not under.is_empty()
 		if shows_under and not card.has_meta(_META_SHOWING_UNDER):
 			card.set_card_data_dict(under)
 			card.set_meta(_META_SHOWING_UNDER, true)
@@ -1235,6 +1267,7 @@ static func _last_index_of(cards: Array, id: String) -> int:
 func release_flight_holds() -> void:
 	_held_counts.clear()
 	_incoming_ids.clear()
+	_field_incoming.clear()
 	_leaving_cards.clear()
 	_settle_deck()
 	_render_deck()
@@ -1664,6 +1697,7 @@ func clear_highlights() -> void:
 ## Clear all visual state for a fresh game (called during rematch).
 func reset_visuals() -> void:
 	_field_cards.clear()
+	_field_incoming.clear()
 	_show_under_ids.clear()
 	# Remove all cards from zone slots
 	for slot in zone_slots:

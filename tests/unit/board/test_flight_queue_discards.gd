@@ -148,6 +148,29 @@ func test_a_card_landing_unanimated_on_top_shows_while_the_flight_plays() -> voi
 	assert_str(_top(0)).is_equal("VICTIM")
 
 
+func test_a_card_played_from_the_discard_pile_leaves_it_as_it_takes_off() -> void:
+	# A play from the discard pile (EnterZone.Source.DISCARD) is a Showcase:
+	# the pile keeps the card until it takes off, then no longer shows it
+	# (hunterdurbin/godzilla-sim#373 review).
+	_seats[0].sync_to_state(_state(0, [], ["OLD", "PLAYED"]))
+	await get_tree().process_frame
+	var played: PlayerState = _state(0, [], ["OLD"])
+	played.push_zone_card(2, Cards.battle(1, 1000, "PLAYED"))
+	_seats[0].sync_to_state(played)
+	_queue.enqueue(CardFlight.make(["PLAYED"], LogPlace.location(0, LogPlace.AREA_DISCARD),
+			LogPlace.location(0, LogPlace.AREA_ZONE, 2), CardFlight.CAUSE_PLAY_BATTLE, 1))
+
+	assert_str(_count(0)).is_equal("2")
+	assert_str(_top(0)).is_equal("PLAYED")
+	for _i in range(600):
+		if not _queue.is_busy():
+			break
+		await get_tree().process_frame
+	assert_bool(_queue.is_busy()).is_false()
+	assert_str(_count(0)).is_equal("1")
+	assert_str(_top(0)).is_equal("OLD")
+
+
 func test_a_client_starts_an_opponents_discard_from_its_face_down_hand() -> void:
 	# A client holds placeholders for the opponent's hand, so the flight's
 	# real id matches none: it takes off from the hand all the same (the

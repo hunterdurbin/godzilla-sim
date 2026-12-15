@@ -5,6 +5,22 @@ extends GdUnitTestSuite
 ## and Showcase hold, is read live (a change applies to the next flight
 ## group), and a forced mode (tests, harness) wins over the user's setting.
 
+const BOARD_SOURCE := """extends Control
+var player1_board: Control
+var player2_board: Control
+func acting_seat() -> int:
+	return 0
+"""
+
+
+## Records each card's launch delay instead of launching it.
+class DelayRecordingQueue extends FlightQueue:
+	var delays: Array[float] = []
+
+	func _launch(_entry: FlightQueue.Entry, _k: int, delay: float, _at_epoch: int) -> void:
+		delays.append(delay)
+
+
 var _saved_mode: int
 var _saved_forced: int
 
@@ -80,3 +96,37 @@ func test_off_queues_nothing_and_never_holds_input() -> void:
 	var q := _queue()
 	q.enqueue(_draw())
 	assert_bool(q.is_busy()).is_false()
+
+
+func test_each_card_waits_for_the_cards_before_it_by_their_own_step() -> void:
+	# Three direct cards stagger, then a Showcase in the same group waits
+	# only for them, not three Showcases' time (hunterdurbin/godzilla-sim#373
+	# review); a card after a Showcase waits for that Showcase.
+	var script := GDScript.new()
+	script.source_code = BOARD_SOURCE
+	script.reload()
+	var board: Control = auto_free(Control.new())
+	board.set_script(script)
+	var q := DelayRecordingQueue.new()
+	q.claim_hand = func(_seat: int, _ids: Array) -> Array: return [] # no GameSession needed
+	board.add_child(q)
+	add_child(board)
+	q.speed_override = 2.0
+	var zone := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
+	var discard := LogPlace.location(0, LogPlace.AREA_DISCARD)
+	q.enqueue(CardFlight.make(["A", "B", "C"], zone, discard, CardFlight.CAUSE_DESTROY, 1))
+	q.enqueue(CardFlight.make(["S"], LogPlace.location(0, LogPlace.AREA_HAND), zone,
+			CardFlight.CAUSE_PLAY_BATTLE, 1))
+	q.enqueue(CardFlight.make(["E"], LogPlace.location(0, LogPlace.AREA_HAND), discard,
+			CardFlight.CAUSE_EFFECT_DISCARD, 1))
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var stagger := FlightQueue.STAGGER / 2.0
+	var showcase := 2.0 * FlightQueue.FLIGHT_TIME / 2.0 + FlightQueue.showcase_hold_for(GameSettings.AnimationSpeed.NORMAL) / 2.0
+	assert_int(q.delays.size()).is_equal(5)
+	if q.delays.size() == 5:
+		var expected: Array[float] = [0.0, stagger, 2.0 * stagger, 3.0 * stagger, 3.0 * stagger + showcase]
+		for i in range(5):
+			assert_float(q.delays[i]).is_equal_approx(expected[i], 0.0001)
+	q.clear()

@@ -151,6 +151,28 @@ func test_an_ability_of_a_card_in_a_hand_flies_nothing() -> void:
 	assert_int(_of(flights, CardFlight.CAUSE_ACTIVATE).size()).is_equal(0)
 
 
+func test_a_stack_played_from_under_a_strategy_card_flies_from_its_strategy_zone() -> void:
+	# EBP05-058: the stack leaves the strategy zone its strategy card stands
+	# in, not the whole strategy area (hunterdurbin/godzilla-sim#373 review).
+	var prison := Cards.strategy(5, "PRISON")
+	var state := States.make_state({"p0": {"monster_zone": 1, "strategy_zones": [{}, prison],
+		"zone_cards": {3: Cards.battle(1, 1000, "HELD")}}})
+	var input := ScriptedPlayerInput.new()
+	var session := States.make_session(state, input)
+	var handler: EffectHandler = session["effect_handler"]
+	handler.place_battle_cards_under_strategy(0, [3] as Array[int], state.players[0].strategy_zones[1])
+	var flights := _record(session["events"])
+	input.answers = {"select_zone": [5]}
+
+	await handler.play_stacks_under_strategy(0, state.players[0].strategy_zones[1])
+
+	var plays := _of(flights, CardFlight.CAUSE_PLAY_BATTLE)
+	assert_int(plays.size()).is_equal(1)
+	if plays.size() == 1:
+		_assert_flight(plays[0], ["HELD"], LogPlace.location(0, LogPlace.AREA_STRATEGY, 1),
+				LogPlace.location(0, LogPlace.AREA_ZONE, 5))
+
+
 func test_an_ability_of_a_card_on_no_board_place_flies_nothing() -> void:
 	var state := States.make_state({})
 	var session := States.make_session(state)
