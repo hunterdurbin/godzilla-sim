@@ -44,7 +44,9 @@ const CAUSE_PLAY_STRATEGY := "play_strategy"
 const CAUSE_PLAY_MONSTER := "play_monster"
 ## A resolving ability's card, from = to = where it sits
 ## (CheckTiming.open_ability_entry;
-## hunterdurbin/godzilla-sim-issue-tracker#244).
+## hunterdurbin/godzilla-sim-issue-tracker#244). The engine emits every one;
+## the board skips one that follows its card's own play showcase
+## (FlightQueue).
 const CAUSE_ACTIVATE := "activate"
 const CAUSE_OVERLOAD := "overload"
 const CAUSE_CRUSH := "crush"

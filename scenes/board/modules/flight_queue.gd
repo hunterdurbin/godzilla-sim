@@ -33,9 +33,12 @@ extends Node
 ## it lands (`PlayerBoard.expect_field_arrival`). A play from a hand leaves
 ## from its stand-in. A token appears mid-board (it comes from nowhere). A
 ## resolving ability's card (`CAUSE_ACTIVATE`, from = to) leaves its place
-## for the middle and comes back, hidden at its place while away. A
-## strategy card is shown turned, as in its slot. The cards of one showcase
-## group play one after another, never on top of each other.
+## for the middle and comes back, hidden at its place while away — unless
+## the flight just before it is that card's own play showcase, still queued
+## or playing (its <Enter>, a strategy's text): the play's showcase stands
+## for both (hunterdurbin/godzilla-sim-issue-tracker#244, design decision
+## B). A strategy card is shown turned, as in its slot. The cards of one
+## showcase group play one after another, never on top of each other.
 ##
 ## Input (row 13): while the queue is busy BoardInputRouter holds the
 ## game-action intents (`holds`), and `busy_changed` re-derives the board's
@@ -130,6 +133,9 @@ var _groups: Array[Group] = []
 var _playing: bool = false
 var _flying: Array[Control] = []
 var _landings_left: int = 0
+## The flight queued last, for an activation that follows its card's own
+## play (`_shown_by_play`); null once the queue is cleared.
+var _last_entry: Entry = null
 ## Bumped by `clear`, so callbacks of a cleared flight do nothing.
 var _epoch: int = 0
 
@@ -179,6 +185,9 @@ class Entry:
 
 	func is_showcase() -> bool:
 		return KIND_BY_CAUSE.get(str(flight.get(CardFlight.KEY_CAUSE, ""))) == KIND_SHOWCASE
+
+	## Cards of this flight that have landed.
+	var landed: int = 0
 
 	## A resolving ability's card: it leaves its place and comes back.
 	func comes_back() -> bool:
@@ -247,6 +256,9 @@ func enqueue(flight: Dictionary) -> void:
 	if speed <= 0.0 or not KIND_BY_CAUSE.has(str(flight.get(CardFlight.KEY_CAUSE, ""))):
 		return
 	var entry := Entry.new(flight)
+	if _shown_by_play(entry):
+		return
+	_last_entry = entry
 	var src := _player_board(LogPlace.side_of(entry.from()))
 	# A card that comes back never leaves its pile or hand.
 	if src and not entry.comes_back():
@@ -273,6 +285,16 @@ func enqueue(flight: Dictionary) -> void:
 		_playing = true
 		busy_changed.emit(true)
 		_play_next.call_deferred(_epoch)
+
+
+## Whether `entry` is an activation whose card's own play showcase is the
+## flight just before it, not landed yet: that showcase already shows it
+## (hunterdurbin/godzilla-sim-issue-tracker#244, design decision B).
+func _shown_by_play(entry: Entry) -> bool:
+	var last := _last_entry
+	return entry.is_showcase() and entry.comes_back() and last != null and last.is_showcase() \
+			and not last.comes_back() and last.landed < last.ids().size() \
+			and LogPlace.same(last.to(), entry.to()) and last.ids() == entry.ids()
 
 
 ## A flight leaving a hand: put a card where each hand card stood, as it
@@ -346,6 +368,7 @@ func _claim_late(entry: Entry) -> void:
 func clear() -> void:
 	_epoch += 1
 	_groups.clear()
+	_last_entry = null
 	for fly in _flying:
 		if is_instance_valid(fly):
 			fly.queue_free()
@@ -592,6 +615,7 @@ func _showcase_out(t: float, fly: Control, mid_xf: Transform2D, target: Control,
 func _land_showcase(entry: Entry, id: String, fly: Control, epoch: int) -> void:
 	if epoch != _epoch:
 		return
+	entry.landed += 1
 	if fly:
 		_flying.erase(fly)
 		fly.queue_free()

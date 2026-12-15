@@ -194,6 +194,35 @@ func test_the_opponents_play_lands_on_their_board() -> void:
 	assert_bool(shown.visible).is_true()
 
 
+func test_an_activation_right_after_its_cards_own_play_is_not_showcased_again() -> void:
+	var at := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
+	_queue.enqueue(_flight("ENTER", LogPlace.location(0, LogPlace.AREA_HAND), at,
+			CardFlight.CAUSE_PLAY_BATTLE, 1))
+	_queue.enqueue(_flight("ENTER", at, at, CardFlight.CAUSE_ACTIVATE, 2))
+
+	assert_int(_queue._groups.size()).is_equal(1)
+	await _drained()
+
+
+func test_an_activation_after_another_flight_or_a_landed_play_is_showcased() -> void:
+	var at := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
+	_seat0.sync_to_state(States.make_state({"p0": {"zone_cards": {2: Cards.battle(1, 1000, "LANDED")}}}).players[0])
+	_queue.enqueue(_flight("LANDED", LogPlace.location(0, LogPlace.AREA_HAND), at,
+			CardFlight.CAUSE_PLAY_BATTLE, 1))
+	await _drained()
+	_queue.enqueue(_flight("LANDED", at, at, CardFlight.CAUSE_ACTIVATE, 2))
+	assert_bool(_queue.is_busy()).is_true()
+	await _drained()
+
+	_queue.enqueue(_flight("A", LogPlace.location(0, LogPlace.AREA_HAND), at,
+			CardFlight.CAUSE_PLAY_BATTLE, 3))
+	_queue.enqueue(_flight("B", LogPlace.location(0, LogPlace.AREA_HAND),
+			LogPlace.location(0, LogPlace.AREA_ZONE, 4), CardFlight.CAUSE_PLAY_BATTLE, 4))
+	_queue.enqueue(_flight("A", at, at, CardFlight.CAUSE_ACTIVATE, 5))
+	assert_int(_queue._groups.size()).is_equal(3)
+	await _drained()
+
+
 func _until(cond: Callable) -> void:
 	for _i in range(600):
 		if cond.call():
