@@ -7,9 +7,13 @@ extends GdUnitTestSuite
 
 var _viewer: Control
 var _battle_id: String
+## The viewer sets the global GameLog.player_names from the replay; restore
+## it so later log suites see their own names.
+var _saved_names: Array[String] = []
 
 
 func before_test() -> void:
+	_saved_names = GameLog.player_names.duplicate()
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.NORMAL
 	for id: String in CardData.CARD_TEMPLATES.keys():
 		if CardData.CARD_TEMPLATES[id].get("card_type", -1) == CardEnums.CardType.BATTLE:
@@ -20,6 +24,7 @@ func before_test() -> void:
 func after_test() -> void:
 	FlightQueue.forced_mode = -1
 	ReplayData.pending_replay = null
+	GameLog.player_names = _saved_names
 
 
 func _player(pid: int, hand: int, deck: int) -> Dictionary:
