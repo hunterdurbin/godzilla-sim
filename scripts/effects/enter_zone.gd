@@ -512,7 +512,7 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	var group := CardFlight.new_group(events)
 	CardFlight.emit(events, [stack[0]], from, LogPlace.location(player_id, LogPlace.AREA_ZONE, to_zone),
 			CardFlight.CAUSE_MOVE, group)
-	CardFlight.emit(events, CardMover.discarded_of(stack.slice(1)), from,
+	CardFlight.fly_leaving(events, stack.slice(1), from,
 			LogPlace.location(player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD, group)
 	h.log_message.emit(GameLog.zone_card_moved(player_id, stack[0].get("id", ""), from_zone, to_zone, true))
 	dispatcher.trigger_zone_changed(player_id, stack[0], from_zone, to_zone)

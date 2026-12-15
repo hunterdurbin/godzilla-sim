@@ -183,3 +183,33 @@ func test_flights_survive_a_save_and_load() -> void:
 	var loaded := ReplayData.load_from_file(path)
 	DirAccess.remove_absolute(path)
 	assert_int(ReplayData.flights_of(loaded.snapshots[1]).size()).is_equal(1)
+
+
+func test_a_card_leaving_a_hand_takes_off_from_its_hand_panel_card() -> void:
+	# Snapshot 1 discards the first hand card (#248, the #249 carry-over:
+	# the viewer has no board hand, so the step before's hand panel is where
+	# it leaves from).
+	var replay := _replay(false)
+	var gone := "%s_0_0" % _battle_id
+	var snap: Dictionary = replay.snapshots[1]
+	var ps := GameSerializer.deserialize_to_player_state(replay.snapshots[0]["players"][0])
+	ps.hand.remove_at(0)
+	ps.discard_pile.append(GameSerializer.id_to_card(gone))
+	snap["players"][0] = GameSerializer.serialize_player_state(ps)
+	snap["flights"] = [CardFlight.make([gone], LogPlace.location(0, LogPlace.AREA_HAND),
+			LogPlace.location(0, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD, 1)]
+	await _open(replay)
+	_viewer._flights.speed_override = 0.25
+	var card: Control = _viewer.p1_hand_grid.get_child(0)
+	var at: Vector2 = card.global_position
+
+	_viewer._on_next_pressed()
+
+	assert_int(_viewer._flights._flying.size()).override_failure_message("nothing stands in for the hand card") \
+			.is_equal(1)
+	if _viewer._flights._flying.is_empty():
+		return
+	var fly: Control = _viewer._flights._flying[0]
+	assert_vector(fly.global_position).is_equal_approx(at, Vector2(1, 1))
+	assert_bool(fly.is_face_down).is_false()
+	await _drained()

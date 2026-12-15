@@ -18,21 +18,22 @@ extends RefCounted
 ##   cause:    one of CAUSES — what the board animates it as
 ##   group:    the engine operation that sent it; flights sharing a group fly
 ##             together (row 10)
+##   revealed: present (true) only for cards both players may see wherever
+##             they go: a reveal (5.10.1) and the moves of a revealed card
+##             (`for_viewer` keeps their ids; the board flies them face up)
 
 const KEY_CARD_IDS := "card_ids"
 const KEY_FROM := "from"
 const KEY_TO := "to"
 const KEY_CAUSE := "cause"
 const KEY_GROUP := "group"
+const KEY_REVEALED := "revealed"
 
 ## What moved the cards. The board maps each cause to an animation kind; a
 ## unit check (tests/unit/board/test_flight_coverage.gd) fails on a cause
-## with none (row 7). DRAW, the three hand discards, the field → discard
-## causes (OVERLOAD, CRUSH, DESTROY, STRATEGY_CLEAR, BURST_DISCARD), the
-## field moves (MOVE … PLACE_UNDER_STRATEGY), the plays and activations and
-## the three rage causes are emitted so far: the other names are
-## provisional, and the track's later tickets that emit them own their final
-## names (row 16).
+## with none (row 7). The engine emits every one; the Animations track's
+## tickets each named theirs (row 16; the deck and remaining causes:
+## hunterdurbin/godzilla-sim-issue-tracker#248).
 const CAUSE_DRAW := "draw"  # deck → hand: start-phase draw, effect draws, end-phase refill
 # hand → discard pile, all from CardMover.discard_from_hand
 # (hunterdurbin/godzilla-sim-issue-tracker#243):
@@ -80,8 +81,25 @@ const CAUSE_BURST_DISCARD := "burst_discard"  # 12.5.2.1: the Burst card, from t
 const CAUSE_RAGE_INCREASE := "rage_increase"  # supply → rage stack: a Rage increase (Gain Rage, a monster play, an effect)
 const CAUSE_RAGE_DECREASE := "rage_decrease"  # rage stack → supply: an effect's decrease
 const CAUSE_RAGE_RESET := "rage_reset"  # rage stack → supply: the start-phase reset (7.2.4)
-const CAUSE_DECK_REFILL := "deck_refill"
-const CAUSE_DECK_MOVE := "deck_move"
+# Deck and remaining flights (hunterdurbin/godzilla-sim-issue-tracker#248).
+# A card a primitive took out of an area for a later one to put somewhere
+# (a deck search, the top of the deck, a hand card taken) flies from the
+# area it was taken from (CardMover.take_origin):
+const CAUSE_ADD_TO_HAND := "add_to_hand"  # an effect adds it to a hand, not a draw: a deck search, the discard pile, a revealed card
+const CAUSE_DECK_MOVE := "deck_move"  # put on the top or bottom of a deck: from a hand, the discard pile, a zone (a Leave)
+const CAUSE_SHUFFLE_IN := "shuffle_in"  # shuffled into a deck (a hand, revealed cards); a CAUSE_DECK_SHUFFLE follows
+const CAUSE_DECK_REFILL := "deck_refill"  # the whole discard pile into the deck: an empty deck's draw, or an effect's
+## The deck is shuffled: no card travels (`card_ids` empty, from = to = the
+## deck); the board jostles the deck (`emit_deck_shuffle`).
+const CAUSE_DECK_SHUFFLE := "deck_shuffle"
+const CAUSE_PLACE_UNDER := "place_under"  # put under a zone card or the monster from off the field (the discard pile, a hand, a deck, the monster deck)
+## A token leaving the zones is removed from the game (9.1.4.2): `to` = {},
+## the board fades it out where it was (`fly_leaving`).
+const CAUSE_REMOVE_FROM_GAME := "remove_from_game"
+## "Reveal" (5.10.1): from = to = where the card is (or the area it was
+## taken from), always `revealed`; the board flips it in place.
+const CAUSE_REVEAL := "reveal"
+const CAUSE_ILLEGAL_CARD := "illegal_card"  # 11.4: an illegal card to the discard pile, from a zone or a strategy zone
 ## The id each rage card of a flight flies as: rage cards are a game aid
 ## with no instance (3.4.2.1), all alike, and public.
 const RAGE_CARD_ID := "rage"
@@ -95,33 +113,68 @@ const CAUSES: Array[String] = [
 	CAUSE_MOVE, CAUSE_ADVANCE, CAUSE_RETREAT, CAUSE_MONSTER_MOVE, CAUSE_PLACE_UNDER_STRATEGY,
 	CAUSE_PLAY_BATTLE, CAUSE_PLAY_STRATEGY, CAUSE_PLAY_MONSTER, CAUSE_ACTIVATE,
 	CAUSE_OVERLOAD, CAUSE_CRUSH, CAUSE_DESTROY, CAUSE_STRATEGY_CLEAR, CAUSE_BURST_DISCARD,
-	CAUSE_RAGE_INCREASE, CAUSE_RAGE_DECREASE, CAUSE_RAGE_RESET, CAUSE_DECK_REFILL, CAUSE_DECK_MOVE,
+	CAUSE_RAGE_INCREASE, CAUSE_RAGE_DECREASE, CAUSE_RAGE_RESET,
+	CAUSE_ADD_TO_HAND, CAUSE_DECK_MOVE, CAUSE_SHUFFLE_IN, CAUSE_DECK_REFILL, CAUSE_DECK_SHUFFLE,
+	CAUSE_PLACE_UNDER, CAUSE_REMOVE_FROM_GAME, CAUSE_REVEAL, CAUSE_ILLEGAL_CARD,
 ]
 
 
-static func make(card_ids: Array, from: Dictionary, to: Dictionary, cause: String, group: int) -> Dictionary:
+static func make(card_ids: Array, from: Dictionary, to: Dictionary, cause: String, group: int,
+		revealed: bool = false) -> Dictionary:
 	if not CAUSES.has(cause):
 		push_error("[CardFlight] Unknown cause '%s'" % cause)
 	var ids: Array[String] = []
 	for id: Variant in card_ids:
 		ids.append(str(id))
-	return {KEY_CARD_IDS: ids, KEY_FROM: from.duplicate(), KEY_TO: to.duplicate(),
+	var flight := {KEY_CARD_IDS: ids, KEY_FROM: from.duplicate(), KEY_TO: to.duplicate(),
 			KEY_CAUSE: cause, KEY_GROUP: group}
+	if revealed or cause == CAUSE_REVEAL:
+		flight[KEY_REVEALED] = true
+	return flight
 
 
 ## Emit one flight of `cards` (Dictionaries or ids) on `events`, as its own
 ## group, or as part of `group` (`new_group`) when one operation sends
 ## several flights that fly together (row 10: a destroyed card and the cards
-## under it, the start-phase strategy clear, a swap). Nothing flies for an
-## empty `cards` or a null bus (a bare test session).
+## under it, the start-phase strategy clear, a swap). `revealed`: both
+## players may see the cards (KEY_REVEALED). Nothing flies for an empty
+## `cards` or a null bus (a bare test session).
 static func emit(events: GameEvents, cards: Array, from: Dictionary, to: Dictionary, cause: String,
-		group: int = -1) -> void:
+		group: int = -1, revealed: bool = false) -> void:
 	if events == null or cards.is_empty():
 		return
 	var ids: Array = []
 	for card: Variant in cards:
 		ids.append(str((card as Dictionary).get("id", "")) if card is Dictionary else str(card))
-	events.card_flight.emit(make(ids, from, to, cause, group if group >= 0 else events.next_flight_group()))
+	events.card_flight.emit(make(ids, from, to, cause, group if group >= 0 else events.next_flight_group(),
+			revealed))
+
+
+## Emit the cards of a stack leaving `from` for `to` (`cause`), as part of
+## `group`: a token goes nowhere instead — it is removed from the game
+## (9.1.4.2, CAUSE_REMOVE_FROM_GAME, `to` = {}) — in the same group.
+static func fly_leaving(events: GameEvents, stack: Array, from: Dictionary, to: Dictionary, cause: String,
+		group: int = -1) -> void:
+	if events == null:
+		return
+	var kept: Array = []
+	var tokens: Array = []
+	for card: Dictionary in stack:
+		(tokens if PlayerState.is_token(card) else kept).append(card)
+	if group < 0 and not kept.is_empty() and not tokens.is_empty():
+		group = events.next_flight_group()
+	emit(events, kept, from, to, cause, group)
+	emit(events, tokens, from, {}, CAUSE_REMOVE_FROM_GAME, group)
+
+
+## Emit the shuffle of seat `player_id`'s deck (CAUSE_DECK_SHUFFLE): no card
+## travels, the board jostles the deck. Its own group, after whatever flew
+## into the deck before it.
+static func emit_deck_shuffle(events: GameEvents, player_id: int) -> void:
+	if events == null:
+		return
+	var deck := LogPlace.location(player_id, LogPlace.AREA_DECK)
+	events.card_flight.emit(make([], deck, deck, CAUSE_DECK_SHUFFLE, events.next_flight_group()))
 
 
 ## A group for the flights of one engine operation (`emit`'s `group`); -1
@@ -158,8 +211,8 @@ static func fly_rage_cards(events: GameEvents, player_id: int, amount: int, caus
 
 
 ## The flight as `viewer` (a seat; -1 for none) receives it: a card that
-## leaves and enters hidden areas keeps its id only for the viewer whose
-## hand it leaves or enters — the drawer sees its own draw, the opponent a
+## leaves and enters hidden areas, unrevealed, keeps its id only for the
+## viewer whose hand it leaves or enters — the drawer sees its own draw, the opponent a
 ## blank (hunterdurbin/godzilla-sim-issue-tracker#239 row 9; the log's rule,
 ## GameLog.for_broadcast). Returns a copy.
 static func for_viewer(flight: Dictionary, viewer: int) -> Dictionary:
@@ -174,6 +227,8 @@ static func for_viewer(flight: Dictionary, viewer: int) -> Dictionary:
 
 
 static func _visible_to(flight: Dictionary, viewer: int) -> bool:
+	if flight.get(KEY_REVEALED, false):
+		return true
 	var from: Dictionary = flight.get(KEY_FROM, {})
 	var to: Dictionary = flight.get(KEY_TO, {})
 	if not LogPlace.is_hidden_area(from) or not LogPlace.is_hidden_area(to):
@@ -198,4 +253,4 @@ static func from_wire(raw: Variant) -> Dictionary:
 	return make(d[KEY_CARD_IDS],
 			LogPlace.location(LogPlace.side_of(from), LogPlace.area_of(from), LogPlace.index_of(from)),
 			LogPlace.location(LogPlace.side_of(to), LogPlace.area_of(to), LogPlace.index_of(to)),
-			str(d.get(KEY_CAUSE, "")), int(d.get(KEY_GROUP, -1)))
+			str(d.get(KEY_CAUSE, "")), int(d.get(KEY_GROUP, -1)), bool(d.get(KEY_REVEALED, false)))

@@ -443,6 +443,7 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 	## Rule 11.4 - Illegal Cards (non-interrupt rule action).
 	## A strategy or monster card on top of a zone's stack → discard, with
 	## the stack under it. Non-strategy cards in strategy zones → discard.
+	## Each flies there (CardFlight.CAUSE_ILLEGAL_CARD).
 	var changed := false
 
 	# 11.4.1: "If any zone has strategy cards that are not stacked under
@@ -456,7 +457,7 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 		var top_card := player.get_zone_top_card(i)
 		if CardUtils.is_strategy(top_card) or CardUtils.is_monster(top_card):
 			h.log_message.emit(GameLog.illegal_card_discarded(player.player_id, top_card.get("id", ""), i))
-			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DISCARD)
+			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DISCARD, CardFlight.CAUSE_ILLEGAL_CARD)
 			changed = true
 
 	# Check strategy zones: non-strategy cards are illegal
@@ -468,6 +469,8 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 			if not PlayerState.is_token(illegal): # a token is banished (9.1.4.2)
 				h.log_message.emit(GameLog.strategy_left(player.player_id, illegal.get("id", "")))
 			CardMover.banish_or_discard(player, [illegal])
+			CardFlight.fly_leaving(h.events, [illegal], LogPlace.location(player.player_id, LogPlace.AREA_STRATEGY, i),
+					LogPlace.location(player.player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_ILLEGAL_CARD)
 			changed = true
 
 	return changed
