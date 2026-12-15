@@ -61,7 +61,9 @@ const KIND_BY_CAUSE: Dictionary[String, String] = {
 ## Areas on the field: a card leaving one is stood in for at once
 ## (`_stand_in_field`), and leaves or lands as a card fitted to its slot
 ## (`_card_xf`).
-const FIELD_AREAS: Array[String] = [LogPlace.AREA_ZONE, LogPlace.AREA_STRATEGY, LogPlace.AREA_MONSTER]
+const FIELD_AREAS: Array[String] = [
+	LogPlace.AREA_ZONE, LogPlace.AREA_STRATEGY, LogPlace.AREA_MONSTER,
+]
 
 ## Seconds, at speed 1.0.
 const FLIGHT_TIME := 0.35
@@ -232,10 +234,11 @@ func enqueue(flight: Dictionary) -> void:
 	var entry := Entry.new(flight)
 	var src := _player_board(LogPlace.side_of(entry.from()))
 	if src:
-		src.hold_count(LogPlace.area_of(entry.from()), entry.ids().size())
-		if LogPlace.area_of(entry.from()) == LogPlace.AREA_HAND:
+		var from_area := LogPlace.area_of(entry.from())
+		src.hold_count(from_area, entry.ids().size())
+		if from_area == LogPlace.AREA_HAND:
 			_stand_in(entry, src)
-		elif FIELD_AREAS.has(LogPlace.area_of(entry.from())):
+		elif FIELD_AREAS.has(from_area):
 			_stand_in_field(entry, src)
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	if dest:

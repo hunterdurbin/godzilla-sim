@@ -600,7 +600,7 @@ func destroy_strategy_zone(player: PlayerState, zone_index: int) -> Dictionary:
 
 
 func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protection: bool = false,
-		flight_cause: String = CardFlight.CAUSE_DESTROY) -> Dictionary:
+		flight_cause: String = CardFlight.CAUSE_DESTROY, flight_group: int = -1) -> Dictionary:
 	## Remove a strategy card from a strategy zone, applying replacement effects (10.2.1.3).
 	## If an interceptor is active, stacks the card under it instead of discarding.
 	## Logs where it went (GameLog.strategy_left).
@@ -610,9 +610,9 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 	## set this for rule-driven moves (start phase discard, invasion-base destruction)
 	## that aren't <Destroy> by an effect. Effect-driven destroys leave it false so
 	## protectors like EBP04-048 (Little Godzilla) take effect.
-	## Flies the card (CardFlight `flight_cause`; the start-phase clear passes
-	## CAUSE_STRATEGY_CLEAR) to where it went: the discard pile, or under the
-	## intercepting zone card.
+	## Flies the card (CardFlight `flight_cause`, in `flight_group` when the
+	## caller's operation sends several: the start-phase clear) to where it
+	## went: the discard pile, or under the intercepting zone card.
 	## Returns the removed card (empty dict if zone was already empty or protected).
 	var player := game_state.players[player_id]
 	var card: Dictionary = player.strategy_zones[zone_index]
@@ -647,7 +647,7 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 	CardFlight.emit(events, CardMover.discarded_of([card]),
 			LogPlace.location(player_id, LogPlace.AREA_STRATEGY, zone_index),
 			LogPlace.location(player_id, LogPlace.AREA_ZONE, intercept_zone) if intercepted
-					else LogPlace.location(player_id, LogPlace.AREA_DISCARD), flight_cause)
+					else LogPlace.location(player_id, LogPlace.AREA_DISCARD), flight_cause, flight_group)
 	h.log_message.emit(GameLog.strategy_left(player_id, card.get("id", ""),
 			intercept_zone if intercepted else -1))
 

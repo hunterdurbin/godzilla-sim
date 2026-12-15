@@ -40,14 +40,13 @@ func execute_start_phase_discard(state: GameState) -> void:
 		var cleared: Array = []
 		# The cleared cards fly together, one group (CardFlight
 		# CAUSE_STRATEGY_CLEAR; hunterdurbin/godzilla-sim-issue-tracker#239 row 10).
-		events.open_flight_group()
+		var group := CardFlight.new_group(events)
 		for i in indices_to_discard:
 			# Start phase discard (7.2.3) is a rule action, not <Destroy> — bypass protection.
 			var card := await destruction.discard_strategy_from_zone(player.player_id, i, true,
-					CardFlight.CAUSE_STRATEGY_CLEAR)
+					CardFlight.CAUSE_STRATEGY_CLEAR, group)
 			if not card.is_empty():
 				cleared.append(card)
-		events.close_flight_group()
 		if not cleared.is_empty():
 			events.strategy_cleared.emit(player.player_id, cleared)
 

@@ -12,6 +12,7 @@ const States := preload("res://tests/fixtures/states.gd")
 
 const PATH_REPLACE := "test://field_flights_replace"
 const PATH_INTERCEPT := "test://field_flights_intercept"
+const PATH_UNDER_TO_HAND := "test://field_flights_under_to_hand"
 
 
 ## "<Destroy> replacement: to the deck bottom instead."
@@ -29,6 +30,16 @@ class InterceptStrategy:
 
 	func can_intercept_strategy_discard(_ctx: EffectContext) -> bool:
 		return true
+
+
+## "When this card would be <Destroy>, add all cards under this card to your
+## hand" (EBP03-052's shape): the destroy goes on.
+class UnderToHand:
+	extends CardEffect
+
+	func on_would_be_destroyed(ctx: EffectContext) -> bool:
+		ctx.effect_handler.return_cards_under_top_to_hand(ctx.owner, 2)
+		return false
 
 
 func _record(events: GameEvents) -> Array[Dictionary]:
@@ -115,6 +126,45 @@ func test_a_destroyed_token_flies_nowhere() -> void:
 	assert_int(flights.size()).is_equal(0)
 
 
+func test_cards_a_replacement_sends_to_the_hand_fly_there_and_the_destroyed_card_to_the_discard() -> void:
+	var card := Cards.battle(1, 5000, "M")
+	card["effect_script"] = PATH_UNDER_TO_HAND
+	var state := States.make_state({"p1": {"zone_cards": {2: Cards.battle(1, 5000, "UNDER")}}})
+	state.players[1].push_zone_card(2, card)
+	var session := States.make_session(state)
+	var handler: EffectHandler = session["effect_handler"]
+	handler.registry.register_for_test(PATH_UNDER_TO_HAND, UnderToHand.new(), ["on_would_be_destroyed"])
+	var flights := _record(session["events"])
+
+	await handler.check_timing.run_effect(0, {"id": "SRC"}, func() -> void:
+		await handler.destroy_zones(state.players[1], [2] as Array[int]))
+
+	assert_int(flights.size()).is_equal(2)
+	if flights.size() != 2:
+		return
+	assert_dict(flights[0][CardFlight.KEY_TO]).is_equal(LogPlace.location(1, LogPlace.AREA_HAND))
+	assert_array(_ids(flights[0])).contains_exactly(["UNDER"])
+	assert_dict(flights[1][CardFlight.KEY_TO]).is_equal(_discard(1))
+	assert_array(_ids(flights[1])).contains_exactly(["M"])
+	for f in flights:
+		assert_dict(f[CardFlight.KEY_FROM]).is_equal(_zone(1, 2))
+		assert_str(f[CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_DESTROY)
+
+
+func test_an_effect_sending_the_cards_under_a_zone_card_away_flies_them_to_the_discard_pile() -> void:
+	var state := States.make_state({"p0": {"zone_cards": {1: Cards.battle(1, 5000, "UNDER")}}})
+	state.players[0].push_zone_card(1, Cards.battle(1, 5000, "TOP"))
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	(session["effect_handler"] as EffectHandler).mover.send_cards_under_top_to_discard(state.players[0], 1)
+
+	assert_int(flights.size()).is_equal(1)
+	assert_str(flights[0][CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_EFFECT_DISCARD)
+	assert_dict(flights[0][CardFlight.KEY_FROM]).is_equal(_zone(0, 1))
+	assert_array(_ids(flights[0])).contains_exactly(["UNDER"])
+
+
 # --- Crush and Overload ---
 
 func test_a_crush_flies_the_battle_card_from_the_monsters_zone() -> void:
@@ -131,6 +181,22 @@ func test_a_crush_flies_the_battle_card_from_the_monsters_zone() -> void:
 	assert_dict(flights[0][CardFlight.KEY_FROM]).is_equal(_zone(0, 2))
 	assert_dict(flights[0][CardFlight.KEY_TO]).is_equal(_discard(0))
 	assert_array(_ids(flights[0])).contains_exactly(["CRUSHED"])
+
+
+func test_a_counter_retreat_crushes_and_flies_the_card_in_the_retreat_zone() -> void:
+	# The counter phase's crush (5.15.1.1, 11.3): zone 8 retreats to zone 3.
+	var state := States.make_state({"p1": {"monster_zone": 8,
+			"zone_cards": {2: Cards.battle(1, 5000, "BLOCKER")}}})
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	(session["effect_handler"] as EffectHandler).monster_mover.counter_retreat(1)
+
+	var crushes := flights.filter(func(f: Dictionary) -> bool:
+		return f[CardFlight.KEY_CAUSE] == CardFlight.CAUSE_CRUSH)
+	assert_int(crushes.size()).is_equal(1)
+	assert_dict(crushes[0][CardFlight.KEY_FROM]).is_equal(_zone(1, 2))
+	assert_array(_ids(crushes[0])).contains_exactly(["BLOCKER"])
 
 
 func test_an_overload_flies_the_old_stack_to_the_discard_pile() -> void:

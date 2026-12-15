@@ -31,8 +31,15 @@ extends EffectModule
 ## Where the leaving card goes.
 enum Destination { DISCARD, HAND, DECK_TOP, DECK_BOTTOM }
 
+## The LogPlace area each destination is (the card flight's `to`).
+const _AREA_BY_DESTINATION: Dictionary[Destination, String] = {
+	Destination.DISCARD: LogPlace.AREA_DISCARD, Destination.HAND: LogPlace.AREA_HAND,
+	Destination.DECK_TOP: LogPlace.AREA_DECK, Destination.DECK_BOTTOM: LogPlace.AREA_DECK,
+}
 
-func leave(player_id: int, zone_idx: int, destination: Destination, flight_cause: String = "") -> Dictionary:
+
+func leave(player_id: int, zone_idx: int, destination: Destination,
+		flight_cause: String = "") -> Dictionary:
 	## The top card of `player_id`'s zone `zone_idx` leaves it for
 	## `destination`, taking the cards under it out too (to the discard pile).
 	## Logs the cards under it when the top card does not go to the discard
@@ -71,13 +78,8 @@ func leave(player_id: int, zone_idx: int, destination: Destination, flight_cause
 	return top_card
 
 
-const _AREA_BY_DESTINATION: Dictionary[Destination, String] = {
-	Destination.DISCARD: LogPlace.AREA_DISCARD, Destination.HAND: LogPlace.AREA_HAND,
-	Destination.DECK_TOP: LogPlace.AREA_DECK, Destination.DECK_BOTTOM: LogPlace.AREA_DECK,
-}
-
-
-func _fly(player_id: int, zone_idx: int, stack: Array, destination: Destination, cause: String) -> void:
+func _fly(player_id: int, zone_idx: int, stack: Array, destination: Destination,
+		cause: String) -> void:
 	## The flights of a leaving stack (top card first), one group
 	## (hunterdurbin/godzilla-sim-issue-tracker#239 row 10): the top card to
 	## `destination` — where it really goes, a replacement's redirect
@@ -85,16 +87,13 @@ func _fly(player_id: int, zone_idx: int, stack: Array, destination: Destination,
 	## nowhere (9.1.4.2, 5.12.1.1).
 	var from := LogPlace.location(player_id, LogPlace.AREA_ZONE, zone_idx)
 	var discard := LogPlace.location(player_id, LogPlace.AREA_DISCARD)
-	if events:
-		events.open_flight_group()
+	var group := CardFlight.new_group(events)
 	if destination == Destination.DISCARD:
-		CardFlight.emit(events, CardMover.discarded_of(stack), from, discard, cause)
+		CardFlight.emit(events, CardMover.discarded_of(stack), from, discard, cause, group)
 	else:
 		CardFlight.emit(events, CardMover.discarded_of(stack.slice(0, 1)), from,
-				LogPlace.location(player_id, _AREA_BY_DESTINATION[destination]), cause)
-		CardFlight.emit(events, CardMover.discarded_of(stack.slice(1)), from, discard, cause)
-	if events:
-		events.close_flight_group()
+				LogPlace.location(player_id, _AREA_BY_DESTINATION[destination]), cause, group)
+		CardFlight.emit(events, CardMover.discarded_of(stack.slice(1)), from, discard, cause, group)
 
 
 func _send_top_card(player: PlayerState, card: Dictionary, destination: Destination) -> void:
