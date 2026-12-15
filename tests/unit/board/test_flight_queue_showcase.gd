@@ -78,9 +78,9 @@ func test_a_played_battle_card_is_hidden_in_its_zone_until_it_lands() -> void:
 	await get_tree().process_frame
 
 	assert_bool(_queue.is_busy()).is_true()
-	assert_bool(_zone_card(2).visible).is_false()
+	assert_bool(_shown(_zone_card(2))).is_false()
 	await _drained()
-	assert_bool(_zone_card(2).visible).is_true()
+	assert_bool(_shown(_zone_card(2))).is_true()
 
 
 func test_plays_queued_together_showcase_one_after_another() -> void:
@@ -94,15 +94,15 @@ func test_plays_queued_together_showcase_one_after_another() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	assert_bool(_zone_card(1).visible).is_false()
+	assert_bool(_shown(_zone_card(1))).is_false()
 	var strategy: Control = _seat0.strategy_slots[0].get_card()
-	assert_bool(strategy.visible).is_false()
+	assert_bool(_shown(strategy)).is_false()
 	assert_int(_queue._flying.size()).is_equal(1)
 
-	await _until(func() -> bool: return _zone_card(1).visible)
-	assert_bool(strategy.visible).is_false()
+	await _until(func() -> bool: return _shown(_zone_card(1)))
+	assert_bool(_shown(strategy)).is_false()
 	await _drained()
-	assert_bool(strategy.visible).is_true()
+	assert_bool(_shown(strategy)).is_true()
 
 
 func test_a_resolving_ability_card_hides_only_while_it_is_away() -> void:
@@ -112,12 +112,12 @@ func test_a_resolving_ability_card_hides_only_while_it_is_away() -> void:
 	var at := LogPlace.location(0, LogPlace.AREA_ZONE, 4)
 	_queue.enqueue(_flight("SRC", at, at, CardFlight.CAUSE_ACTIVATE, 1))
 
-	assert_bool(_zone_card(4).visible).is_true() # queued, not away yet
+	assert_bool(_shown(_zone_card(4))).is_true() # queued, not away yet
 	await get_tree().process_frame
 	await get_tree().process_frame
-	assert_bool(_zone_card(4).visible).is_false()
+	assert_bool(_shown(_zone_card(4))).is_false()
 	await _drained()
-	assert_bool(_zone_card(4).visible).is_true()
+	assert_bool(_shown(_zone_card(4))).is_true()
 
 
 func test_a_monster_play_lands_on_the_invading_monster() -> void:
@@ -128,9 +128,9 @@ func test_a_monster_play_lands_on_the_invading_monster() -> void:
 			LogPlace.location(0, LogPlace.AREA_MONSTER), CardFlight.CAUSE_PLAY_MONSTER, 1))
 	_seat0.sync_to_state(States.make_state({"p0": {"current_monster": line[1], "monster_zone": 2}}).players[0])
 
-	assert_bool(_seat0.monster_card.visible).is_false()
+	assert_bool(_shown(_seat0.monster_card)).is_false()
 	await _drained()
-	assert_bool(_seat0.monster_card.visible).is_true()
+	assert_bool(_shown(_seat0.monster_card)).is_true()
 
 
 func test_clearing_the_queue_shows_every_held_card() -> void:
@@ -140,10 +140,10 @@ func test_clearing_the_queue_shows_every_held_card() -> void:
 	_seat0.sync_to_state(States.make_state({"p0": {"zone_cards": {6: card}}}).players[0])
 	await get_tree().process_frame
 	await get_tree().process_frame
-	assert_bool(_zone_card(6).visible).is_false()
+	assert_bool(_shown(_zone_card(6))).is_false()
 
 	_queue.clear()
-	assert_bool(_zone_card(6).visible).is_true()
+	assert_bool(_shown(_zone_card(6))).is_true()
 	assert_bool(_queue.is_busy()).is_false()
 
 
@@ -175,7 +175,7 @@ func test_an_evolve_shows_the_base_card_until_the_evolved_card_lands() -> void:
 	evolved.push_zone_card(3, evo)
 	_seat0.sync_to_state(evolved)
 
-	assert_bool(_zone_card(3).visible).is_true()
+	assert_bool(_shown(_zone_card(3))).is_true()
 	assert_str(_zone_card(3).card_data.get("id", "")).is_equal("BASE")
 	await _drained()
 	assert_str(_zone_card(3).card_data.get("id", "")).is_equal("EVO")
@@ -189,9 +189,9 @@ func test_the_opponents_play_lands_on_their_board() -> void:
 	seat1.sync_to_state(States.make_state({"p1": {"strategy_zones": [{}, card]}}).players[1])
 	var shown: Control = seat1.strategy_slots[1].get_card()
 
-	assert_bool(shown.visible).is_false()
+	assert_bool(_shown(shown)).is_false()
 	await _drained()
-	assert_bool(shown.visible).is_true()
+	assert_bool(_shown(shown)).is_true()
 
 
 func test_an_activation_right_after_its_cards_own_play_is_not_showcased_again() -> void:
@@ -221,6 +221,11 @@ func test_an_activation_after_another_flight_or_a_landed_play_is_showcased() -> 
 	_queue.enqueue(_flight("A", at, at, CardFlight.CAUSE_ACTIVATE, 5))
 	assert_int(_queue._groups.size()).is_equal(3)
 	await _drained()
+
+
+## Whether a field card shows: not hidden for a flight (PlayerBoard.hide_for_flight).
+func _shown(card: Control) -> bool:
+	return is_instance_valid(card) and not PlayerBoardScriptRef.is_in_flight(card)
 
 
 func _until(cond: Callable) -> void:
