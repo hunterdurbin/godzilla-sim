@@ -96,7 +96,7 @@ func test_a_host_move_hides_the_moved_card_until_it_lands() -> void:
 
 	assert_bool(_shown(_zone_card(0, 4))).is_false()
 	assert_int(_queue._flying.size()).is_equal(1)
-	assert_vector(_fly_position()).is_equal_approx(from_rect.position, Vector2(2, 2))
+	assert_vector(_fly_position()).is_equal_approx(_fitted(from_rect), Vector2(2, 2))
 	await _drained()
 	assert_bool(_shown(_zone_card(0, 4))).is_true()
 	assert_int(_queue._flying.size()).is_equal(0)
@@ -140,7 +140,7 @@ func test_a_multi_zone_advance_plays_one_step_per_zone() -> void:
 		assert_int(_queue._flying.size()).is_less_equal(1)
 		if _queue._flying.size() == 1:
 			for z in range(2, 6):
-				var at: Vector2 = _seats[0].zone_slots[z].get_global_rect().position
+				var at := _fitted(_seats[0].zone_slots[z].get_global_rect())
 				if _fly_position().distance_to(at) < 2.0 and not stops.has(z):
 					stops.append(z)
 		await get_tree().process_frame
@@ -180,13 +180,15 @@ func test_a_victory_step_lands_on_the_mirrored_opponents_zone_8() -> void:
 
 	assert_bool(_shown(monster)).is_false()
 	var landed_at := Vector2.INF
+	var target_at := Vector2.ZERO
 	for _i in range(240):
 		if not _queue.is_busy():
 			break
 		if _queue._flying.size() == 1:
 			landed_at = _fly_position()
+			target_at = _fitted(target)
 		await get_tree().process_frame
-	assert_vector(landed_at).is_equal_approx(target.position, Vector2(2, 2))
+	assert_vector(landed_at).is_equal_approx(target_at, Vector2(2, 2))
 	assert_bool(_shown(monster)).is_true()
 
 
@@ -203,6 +205,14 @@ func test_flights_off_shows_the_moved_card_at_once() -> void:
 func _stack_badge(card: Control) -> String:
 	var badge := card.get_node_or_null("StackBadge") as Label if card else null
 	return badge.text if badge and badge.visible else ""
+
+
+## Where the flying card's corner sits in a field slot's `rect`, as the
+## queue fits a card there (FlightQueue._card_xf).
+func _fitted(rect: Rect2) -> Vector2:
+	if _queue._flying.size() != 1:
+		return Vector2.INF
+	return FlightQueue._card_xf(rect, _queue._flying.front().size).origin
 
 
 ## The one flying card's global position (INF when none flies).

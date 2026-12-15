@@ -84,7 +84,7 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 		check_timing.note_passive_applied(target.player_id, top_card, GameEvents.PASSIVE_DESTROY_REPLACEMENT)
 		_replace_destroy(target, zone_idx, top_card, cause)
 	else:
-		leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DISCARD)
+		leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DISCARD, _FLIGHT_BY[cause])
 		target.cards_destroyed_this_turn.append(top_card)
 		if cause == Cause.CRUSH:
 			h.log_message.emit(GameLog.battle_card_crushed(top_card.get("id", ""), target.player_id, zone_idx))
@@ -116,6 +116,13 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 
 
 
+## The card flight each cause flies as (CardFlight; ADR 0012), to the
+## card's real destination (LeaveZone): a replaced destroy flies to the deck.
+const _FLIGHT_BY: Dictionary[Cause, String] = {
+	Cause.EFFECT: CardFlight.CAUSE_DESTROY, Cause.CRUSH: CardFlight.CAUSE_CRUSH,
+	Cause.OVERLOAD: CardFlight.CAUSE_OVERLOAD,
+}
+
 const _WOULD_BE_BY: Dictionary[Cause, String] = {
 	Cause.EFFECT: GameLog.WOULD_BE_DESTROYED, Cause.CRUSH: GameLog.WOULD_BE_CRUSHED,
 	Cause.OVERLOAD: GameLog.WOULD_BE_OVERLOADED,
@@ -139,7 +146,7 @@ func _replace_destroy(target: PlayerState, zone_idx: int, top_card: Dictionary, 
 	# names the replacing card and its owner, not the card code open around
 	# the destroy (docs/adr/0008; hunterdurbin/godzilla-sim-issue-tracker#141).
 	var saved := check_timing.open_controller(target.player_id, top_card)
-	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM)
+	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM, _FLIGHT_BY[cause])
 	check_timing.close_controller(saved)
 	h.log_message.emit(GameLog.destroy_replacement(top_card.get("id", ""), top_card.get("id", ""),
 			target.player_id, zone_idx))
@@ -592,7 +599,8 @@ func destroy_strategy_zone(player: PlayerState, zone_index: int) -> Dictionary:
 
 
 
-func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protection: bool = false) -> Dictionary:
+func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protection: bool = false,
+		flight_cause: String = CardFlight.CAUSE_DESTROY, flight_group: int = -1) -> Dictionary:
 	## Remove a strategy card from a strategy zone, applying replacement effects (10.2.1.3).
 	## If an interceptor is active, stacks the card under it instead of discarding.
 	## Logs where it went (GameLog.strategy_left).
@@ -602,6 +610,9 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 	## set this for rule-driven moves (start phase discard, invasion-base destruction)
 	## that aren't <Destroy> by an effect. Effect-driven destroys leave it false so
 	## protectors like EBP04-048 (Little Godzilla) take effect.
+	## Flies the card (CardFlight `flight_cause`, in `flight_group` when the
+	## caller's operation sends several: the start-phase clear) to where it
+	## went: the discard pile, or under the intercepting zone card.
 	## Returns the removed card (empty dict if zone was already empty or protected).
 	var player := game_state.players[player_id]
 	var card: Dictionary = player.strategy_zones[zone_index]
@@ -633,6 +644,10 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 		player.add_card_under_zone(intercept_zone, card)
 	else:
 		CardMover.banish_or_discard(player, [card])
+	CardFlight.emit(events, CardMover.discarded_of([card]),
+			LogPlace.location(player_id, LogPlace.AREA_STRATEGY, zone_index),
+			LogPlace.location(player_id, LogPlace.AREA_ZONE, intercept_zone) if intercepted
+					else LogPlace.location(player_id, LogPlace.AREA_DISCARD), flight_cause, flight_group)
 	h.log_message.emit(GameLog.strategy_left(player_id, card.get("id", ""),
 			intercept_zone if intercepted else -1))
 

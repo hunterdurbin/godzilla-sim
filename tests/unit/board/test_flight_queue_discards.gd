@@ -133,8 +133,8 @@ func test_a_multi_card_discard_counts_up_as_each_card_lands() -> void:
 
 
 func test_a_card_landing_unanimated_on_top_shows_while_the_flight_plays() -> void:
-	# An invade discard, then its crush lands on top with no flight (crush
-	# flights are a later ticket): the pile shows the crushed card, not the
+	# An invade discard, then a card lands on top with no flight (e.g. the
+	# 11.4 cleanup, not animated yet): the pile shows that card, not the
 	# cost card still in the air.
 	_seats[0].sync_to_state(_state(0, ["COST"], ["OLD"]))
 	await get_tree().process_frame

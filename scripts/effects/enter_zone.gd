@@ -458,8 +458,9 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## on_zone_changed, not on_leave_play. The cards that were under it go to
 	## the discard pile (tokens banished) — not destroyed (5.12.1.1). Never
 	## prompts.
-	## Signals: one card_flight (the moved card, CardFlight.CAUSE_MOVE); one
-	## log_message (zone_card_moved, `under`).
+	## Signals: card_flight, one group: the moved card (CardFlight.CAUSE_MOVE)
+	## and the cards that were under it (zone → discard pile,
+	## CAUSE_EFFECT_DISCARD); one log_message (zone_card_moved, `under`).
 	## Returns false (nothing moves) for the same zone, a zone outside 0-7,
 	## when either zone is empty, or for a card that cannot be moved
 	## (EffectQueries.can_zone_card_move, EBP05-044; GameEvents.passive_applied
@@ -474,8 +475,12 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	var stack: Array = player.clear_zone(from_zone)
 	CardMover.banish_or_discard(player, stack.slice(1))
 	player.add_card_under_zone(to_zone, stack[0])
-	CardFlight.emit(events, [stack[0]], LogPlace.location(player_id, LogPlace.AREA_ZONE, from_zone),
-			LogPlace.location(player_id, LogPlace.AREA_ZONE, to_zone), CardFlight.CAUSE_MOVE)
+	var from := LogPlace.location(player_id, LogPlace.AREA_ZONE, from_zone)
+	var group := CardFlight.new_group(events)
+	CardFlight.emit(events, [stack[0]], from, LogPlace.location(player_id, LogPlace.AREA_ZONE, to_zone),
+			CardFlight.CAUSE_MOVE, group)
+	CardFlight.emit(events, CardMover.discarded_of(stack.slice(1)), from,
+			LogPlace.location(player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD, group)
 	h.log_message.emit(GameLog.zone_card_moved(player_id, stack[0].get("id", ""), from_zone, to_zone, true))
 	dispatcher.trigger_zone_changed(player_id, stack[0], from_zone, to_zone)
 	# The zone-write hook. The card goes to the bottom of to_zone's stack,

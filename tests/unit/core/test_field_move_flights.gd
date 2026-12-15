@@ -66,6 +66,25 @@ func test_a_card_moved_under_another_flies_alone() -> void:
 	assert_array(_ids(moves[0])).contains_exactly(["TOP"])
 
 
+func test_the_cards_under_a_card_moved_under_another_fly_to_the_discard_pile_with_it() -> void:
+	var state := _stacked_state()
+	state.players[0].push_zone_card(5, Cards.battle(1, 1000, "HOST"))
+	var session := States.make_session(state)
+	var flights := _record(session["events"])
+
+	session["effect_handler"].move_zone_card_under_zone(state.players[0], 1, 5)
+
+	assert_int(flights.size()).is_equal(2)
+	if flights.size() != 2:
+		return
+	var discard := flights[0] if flights[0][CardFlight.KEY_CAUSE] == CardFlight.CAUSE_EFFECT_DISCARD else flights[1]
+	assert_str(discard[CardFlight.KEY_CAUSE]).is_equal(CardFlight.CAUSE_EFFECT_DISCARD)
+	assert_dict(discard[CardFlight.KEY_FROM]).is_equal(_zone(0, 1))
+	assert_dict(discard[CardFlight.KEY_TO]).is_equal(LogPlace.location(0, LogPlace.AREA_DISCARD))
+	assert_array(_ids(discard)).contains_exactly(["UNDER"])
+	assert_int(flights[0][CardFlight.KEY_GROUP]).is_equal(flights[1][CardFlight.KEY_GROUP])
+
+
 func test_a_swap_is_two_flights_of_one_group() -> void:
 	var state := States.make_state({"p0": {"zone_cards": {
 			2: Cards.battle(1, 1000, "A"), 3: Cards.battle(1, 1000, "B")}}})
