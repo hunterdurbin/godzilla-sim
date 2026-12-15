@@ -111,21 +111,6 @@ func test_a_replaced_destroy_flies_the_card_to_the_deck_and_the_cards_under_it_t
 	assert_int(_group(flights[0])).is_equal(_group(flights[1]))
 
 
-func test_a_destroyed_token_flies_nowhere() -> void:
-	var token := Cards.battle(1, 5000, "TOK")
-	token["traits"] = [CardEnums.CardTrait.TOKEN]
-	var state := States.make_state({"p1": {"zone_cards": {4: token}}})
-	var session := States.make_session(state)
-	var handler: EffectHandler = session["effect_handler"]
-	assert_bool(PlayerState.is_token(token)).is_true()
-	var flights := _record(session["events"])
-
-	await handler.check_timing.run_effect(0, {"id": "SRC"}, func() -> void:
-		await handler.destroy_zones(state.players[1], [4] as Array[int]))
-
-	assert_int(flights.size()).is_equal(0)
-
-
 func test_cards_a_replacement_sends_to_the_hand_fly_there_and_the_destroyed_card_to_the_discard() -> void:
 	var card := Cards.battle(1, 5000, "M")
 	card["effect_script"] = PATH_UNDER_TO_HAND

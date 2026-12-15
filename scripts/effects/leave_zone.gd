@@ -20,7 +20,8 @@ extends EffectModule
 ##      area-changing trigger, whatever the destination (10.6.4);
 ##   5. the card flights (CardFlight, ADR 0012) when the caller names a
 ##      cause: the top card to where it really went, the cards under it to
-##      the discard pile, one group (a token flies nowhere).
+##      the discard pile, one group (a token is removed from the game,
+##      CardFlight.CAUSE_REMOVE_FROM_GAME).
 ## Destroy-specific parts (replacement effects, on_destroy, <Revenge>, the
 ## destroyed watchers) stay in DestructionEngine. Strategy-zone exits are not
 ## battle-zone leaves and stay where they are.
@@ -45,8 +46,7 @@ func leave(player_id: int, zone_idx: int, destination: Destination,
 	## Logs the cards under it when the top card does not go to the discard
 	## pile with them. Never prompts; fires on_leave_play, which only enters standby
 	## (CheckTiming.submit). `flight_cause` (a CardFlight cause) flies the
-	## stack (`_fly`); "" flies nothing — the deck-bottom return and the 11.4
-	## cleanup have no animation yet (hunterdurbin/godzilla-sim-issue-tracker#248).
+	## stack (`_fly`); "" flies nothing.
 	## Returns the card that left, or {} (nothing happens) for an empty zone.
 	var player := game_state.players[player_id]
 	var top_card := player.get_zone_top_card(zone_idx)
@@ -83,17 +83,17 @@ func _fly(player_id: int, zone_idx: int, stack: Array, destination: Destination,
 	## The flights of a leaving stack (top card first), one group
 	## (hunterdurbin/godzilla-sim-issue-tracker#239 row 10): the top card to
 	## `destination` — where it really goes, a replacement's redirect
-	## included — and the cards under it to the discard pile. Tokens fly
-	## nowhere (9.1.4.2, 5.12.1.1).
+	## included — and the cards under it to the discard pile. Tokens are
+	## removed from the game (9.1.4.2, 5.12.1.1; CardFlight.fly_leaving).
 	var from := LogPlace.location(player_id, LogPlace.AREA_ZONE, zone_idx)
 	var discard := LogPlace.location(player_id, LogPlace.AREA_DISCARD)
 	var group := CardFlight.new_group(events)
 	if destination == Destination.DISCARD:
-		CardFlight.emit(events, CardMover.discarded_of(stack), from, discard, cause, group)
+		CardFlight.fly_leaving(events, stack, from, discard, cause, group)
 	else:
-		CardFlight.emit(events, CardMover.discarded_of(stack.slice(0, 1)), from,
+		CardFlight.fly_leaving(events, stack.slice(0, 1), from,
 				LogPlace.location(player_id, _AREA_BY_DESTINATION[destination]), cause, group)
-		CardFlight.emit(events, CardMover.discarded_of(stack.slice(1)), from, discard, cause, group)
+		CardFlight.fly_leaving(events, stack.slice(1), from, discard, cause, group)
 
 
 func _send_top_card(player: PlayerState, card: Dictionary, destination: Destination) -> void:

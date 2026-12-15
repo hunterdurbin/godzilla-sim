@@ -61,6 +61,17 @@ extends Node
 ## on its own place up the stack; off it fading out. The stack's badge
 ## counts them as they land or leave, like a pile.
 ##
+## Deck and remaining flights (hunterdurbin/godzilla-sim-issue-tracker#248):
+## a card added to a hand, put on or shuffled into a deck, refilling the deck
+## from the discard pile or put under a card flies direct. A revealed card
+## (CardFlight.KEY_REVEALED) flies face up for every seat; any card turns
+## face down as it lands where it is not shown (a deck, a face-down hand).
+## A reveal flips the card in place (KIND_FLIP: face down, turned up, held,
+## gone; cards revealed together side by side). A shuffle jostles the deck
+## (KIND_JOSTLE). A token removed from the game fades out where it stood
+## (KIND_VANISH). The discard pile keeps the cards leaving it until each
+## takes off (`PlayerBoard.hold_departures`).
+##
 ## Input (row 13): while the queue is busy BoardInputRouter holds the
 ## game-action intents (`holds`), and `busy_changed` re-derives the board's
 ## offers (`GameBoard.refresh_actions`). Looking stays live.
@@ -81,6 +92,12 @@ signal rage_card_launched(to: Rect2)
 ## (tests/unit/board/test_flight_coverage.gd, row 7).
 const KIND_DIRECT := "direct"
 const KIND_SHOWCASE := "showcase"
+## The card turns face up where it is, and nothing travels (a reveal).
+const KIND_FLIP := "flip"
+## The deck jostles; no card travels (a shuffle).
+const KIND_JOSTLE := "jostle"
+## The card fades out where it stood (removed from the game).
+const KIND_VANISH := "vanish"
 const KIND_BY_CAUSE: Dictionary[String, String] = {
 	CardFlight.CAUSE_DRAW: KIND_DIRECT,
 	CardFlight.CAUSE_RAGE_DISCARD: KIND_DIRECT,
@@ -103,6 +120,15 @@ const KIND_BY_CAUSE: Dictionary[String, String] = {
 	CardFlight.CAUSE_RAGE_INCREASE: KIND_DIRECT,
 	CardFlight.CAUSE_RAGE_DECREASE: KIND_DIRECT,
 	CardFlight.CAUSE_RAGE_RESET: KIND_DIRECT,
+	CardFlight.CAUSE_ADD_TO_HAND: KIND_DIRECT,
+	CardFlight.CAUSE_DECK_MOVE: KIND_DIRECT,
+	CardFlight.CAUSE_SHUFFLE_IN: KIND_DIRECT,
+	CardFlight.CAUSE_DECK_REFILL: KIND_DIRECT,
+	CardFlight.CAUSE_PLACE_UNDER: KIND_DIRECT,
+	CardFlight.CAUSE_ILLEGAL_CARD: KIND_DIRECT,
+	CardFlight.CAUSE_DECK_SHUFFLE: KIND_JOSTLE,
+	CardFlight.CAUSE_REVEAL: KIND_FLIP,
+	CardFlight.CAUSE_REMOVE_FROM_GAME: KIND_VANISH,
 }
 
 ## Areas on the field: a card leaving one is stood in for at once
@@ -127,6 +153,14 @@ const CARD_ASPECT := 150.0 / 210.0
 const SHOWCASE_HEIGHT := 0.5
 ## How far a token grows into view mid-board, from this fraction of its size.
 const TOKEN_APPEAR_SCALE := 0.6
+## A shuffle's jostle, and a vanishing card's fade, in seconds at speed 1.0.
+const JOSTLE_TIME := 0.4
+const VANISH_TIME := 0.35
+## How far a vanishing card shrinks as it fades.
+const VANISH_SCALE := 0.7
+## Cards one reveal flips at one place sit side by side, each this fraction
+## of a card's width from the one before, toward the middle of the board.
+const FLIP_SPREAD := 1.05
 
 const CARD_SCENE := preload("res://scenes/cards/Card.tscn")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
@@ -158,6 +192,11 @@ var speed_override: float = -1.0
 ## not shown), each hidden with `PlayerBoard.hide_for_flight`. Unset on a
 ## game board (PlayerBoard.claim_hand_arrivals).
 var claim_hand: Callable
+## Replay viewer: where the cards a flight takes out of a hand leave from,
+## `(seat: int, card_ids: Array) -> Array[Dictionary]` in the form of
+## `PlayerBoard.claim_hand_departures` (the hand panel as the step before
+## showed it). Unset on a game board.
+var claim_hand_departures: Callable
 
 ## The speed flights play at right now: the forced mode, else the user's
 ## setting, read live. 0 = Off: nothing flies and the queue drains at once.
@@ -240,8 +279,11 @@ class Entry:
 		return not is_showcase() and FIELD_AREAS.has(LogPlace.area_of(from())) \
 				and FIELD_AREAS.has(LogPlace.area_of(to()))
 
-	## The cards drawn in flight: the top card of a stack, else every card.
+	## The cards drawn in flight: the top card of a stack, else every card;
+	## a jostle plays once (the deck, no card).
 	func flown() -> int:
+		if kind() == KIND_JOSTLE:
+			return 1
 		return mini(1, ids().size()) if is_stack() else ids().size()
 
 	func ids() -> Array:
@@ -257,7 +299,15 @@ class Entry:
 		return cards.count(null)
 
 	func is_showcase() -> bool:
-		return KIND_BY_CAUSE.get(str(flight.get(CardFlight.KEY_CAUSE, ""))) == KIND_SHOWCASE
+		return kind() == KIND_SHOWCASE
+
+	func kind() -> String:
+		return KIND_BY_CAUSE.get(str(flight.get(CardFlight.KEY_CAUSE, "")), "")
+
+	## Both players may see the cards: they fly face up (a reveal, a
+	## revealed card's move).
+	func is_revealed() -> bool:
+		return bool(flight.get(CardFlight.KEY_REVEALED, false))
 
 	## Cards of this flight that have landed.
 	var landed: int = 0
@@ -340,6 +390,7 @@ func enqueue(flight: Dictionary) -> void:
 			_stand_in_stack(entry, src)
 		else:
 			src.hold_count(from_area, entry.ids().size())
+			src.hold_departures(from_area, entry.ids())
 		if from_area == LogPlace.AREA_HAND:
 			_stand_in(entry, src)
 		elif FIELD_AREAS.has(from_area) and not entry.is_stack():
@@ -380,9 +431,10 @@ func _shown_by_play(entry: Entry) -> bool:
 ## looked there, so the hand card does not vanish before its flight takes
 ## off (it may wait behind earlier groups). It flies from there.
 func _stand_in(entry: Entry, src: PlayerBoardScript) -> void:
-	var departures := src.claim_hand_departures(entry.ids())
+	var departures: Array = claim_hand_departures.call(src.player_id, entry.ids()) \
+			if claim_hand_departures.is_valid() else src.claim_hand_departures(entry.ids())
 	for k in range(departures.size()):
-		var departure := departures[k]
+		var departure: Dictionary = departures[k]
 		if departure.is_empty():
 			continue
 		var fly := _spawn(str(entry.ids()[k]), departure["card_data"], departure["face_down"])
@@ -599,13 +651,24 @@ func _launch(entry: Entry, k: int, delay: float, epoch: int) -> void:
 func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	if epoch != _epoch:
 		return
-	if entry.is_showcase():
-		_take_off_showcase(entry, k, epoch)
-		return
+	match entry.kind():
+		KIND_SHOWCASE:
+			_take_off_showcase(entry, k, epoch)
+			return
+		KIND_FLIP:
+			_take_off_flip(entry, k, epoch)
+			return
+		KIND_JOSTLE:
+			_take_off_jostle(entry, epoch)
+			return
 	var from := entry.from()
 	var src := _player_board(LogPlace.side_of(from))
 	if src and not entry.is_stack():
 		src.hold_count(LogPlace.area_of(from), -1)
+		src.release_departure(LogPlace.area_of(from), str(entry.ids()[k]))
+	if entry.kind() == KIND_VANISH:
+		_take_off_vanish(entry, k, epoch)
+		return
 	if _is_rage(entry):
 		_take_off_rage(entry, k, epoch)
 		return
@@ -625,7 +688,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	var from_xf: Transform2D
 	if fly == null:
 		var data: Dictionary = target.card_data if is_instance_valid(target) and "card_data" in target else {}
-		fly = _spawn(id, data, LogPlace.is_hidden_area(from))
+		fly = _spawn(id, data, LogPlace.is_hidden_area(from) and not entry.is_revealed())
 		from_xf = Transform2D(0.0, start.size / fly.size, 0.0, start.position)
 	else:
 		from_xf = Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
@@ -636,17 +699,82 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 				else Transform2D(0.0, rect.size / natural, 0.0, rect.position)
 	_place(0.0, fly, from_xf, to, natural)
 	var tween := fly.create_tween()
+	var face_down: bool = fly.is_face_down
 	# A card that lands face up in a public area (a discard) turns over as
 	# it leaves (discards are public:
 	# hunterdurbin/godzilla-sim-issue-tracker#239 row 9).
-	if fly.is_face_down and not id.is_empty() and not LogPlace.is_hidden_area(entry.to()):
+	if face_down and not id.is_empty() and not LogPlace.is_hidden_area(entry.to()):
 		_tween_flip(tween, fly, 0.0, from_xf, to, natural)
+		face_down = false
 	tween.tween_method(_place.bind(fly, from_xf, to, natural), 0.0, 1.0, FLIGHT_TIME / _group_speed) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	if fly.is_face_down and not id.is_empty() and is_instance_valid(target) and "is_face_down" in target \
-			and not target.is_face_down:
+	# It turns to how it shows where it lands: face up in a face-up hand
+	# (your draw), face down in a face-down hand or a deck.
+	var lands_face_down := _lands_face_down(entry, target)
+	if face_down != lands_face_down and (lands_face_down or not id.is_empty()):
 		_tween_flip(tween, fly, 1.0, from_xf, to, natural)
 	tween.tween_callback(_land.bind(entry, k, target, fly, epoch))
+
+
+## Whether a card of `entry` shows face down where it lands: as its hand
+## card `target` shows, else face down in a hidden pile (a deck), face up
+## elsewhere.
+static func _lands_face_down(entry: Entry, target: Control) -> bool:
+	if is_instance_valid(target) and "is_face_down" in target:
+		return target.is_face_down
+	return LogPlace.is_hidden_area(entry.to())
+
+
+## A reveal (KIND_FLIP): the card turns face up where it is (a hand, a
+## deck), held there as long as a Showcase holds, then goes; the cards of
+## one place sit side by side toward the board's middle. Nothing travels,
+## no count changes.
+func _take_off_flip(entry: Entry, k: int, epoch: int) -> void:
+	var at := entry.from()
+	var pb := _player_board(LogPlace.side_of(at))
+	var rect := pb.flight_rect(LogPlace.area_of(at), LogPlace.index_of(at)) if pb else Rect2()
+	rect = _one_card_of(rect) if LogPlace.area_of(at) == LogPlace.AREA_HAND else _card_rect_in(rect)
+	if _group_speed <= 0.0 or not rect.has_area():
+		_land(entry, k, null, null, epoch)
+		return
+	var toward := signf((_board as Control).get_global_rect().get_center().x - rect.get_center().x)
+	rect.position.x += toward * k * rect.size.x * FLIP_SPREAD
+	var fly := _spawn(str(entry.ids()[k]), {}, true)
+	var natural: Vector2 = fly.size
+	var xf := _rect_xf(rect, natural)
+	_place(0.0, fly, xf, xf, natural)
+	var tween := fly.create_tween()
+	_tween_flip(tween, fly, 0.0, xf, xf, natural)
+	tween.tween_interval(maxf(_group_hold, FLIGHT_TIME / _group_speed))
+	tween.tween_property(fly, "modulate:a", 0.0, FLIP_TIME / _group_speed)
+	tween.tween_callback(_land.bind(entry, k, null, fly, epoch))
+
+
+## A shuffle (KIND_JOSTLE): the deck jostles, then the group goes on.
+func _take_off_jostle(entry: Entry, epoch: int) -> void:
+	var pb := _player_board(LogPlace.side_of(entry.from()))
+	var tween: Tween = pb.jostle_deck(JOSTLE_TIME / _group_speed) if pb and _group_speed > 0.0 else null
+	if tween == null:
+		_land(entry, 0, null, null, epoch)
+		return
+	tween.finished.connect(_land.bind(entry, 0, null, null, epoch))
+
+
+## A card removed from the game (KIND_VANISH): it fades out and shrinks
+## where it stood (its stand-in), going nowhere.
+func _take_off_vanish(entry: Entry, k: int, epoch: int) -> void:
+	var fly: Control = entry.stand_ins[k]
+	if fly == null or _group_speed <= 0.0:
+		_land(entry, k, null, fly, epoch)
+		return
+	var natural: Vector2 = fly.size
+	var from_xf := Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
+	var to_xf := from_xf * Transform2D(0.0, Vector2.ONE * VANISH_SCALE, 0.0, natural * (1.0 - VANISH_SCALE) / 2.0)
+	var duration := VANISH_TIME / _group_speed
+	var tween := fly.create_tween().set_parallel()
+	tween.tween_method(_place.bind(fly, from_xf, to_xf, natural), 0.0, 1.0, duration)
+	tween.tween_property(fly, "modulate:a", 0.0, duration)
+	tween.chain().tween_callback(_land.bind(entry, k, null, fly, epoch))
 
 
 static func _is_rage(entry: Entry) -> bool:
@@ -905,7 +1033,7 @@ func _land(entry: Entry, k: int, target: Control, fly: Control, epoch: int) -> v
 		fly.queue_free()
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	var src := _player_board(LogPlace.side_of(entry.from())) if entry.holds_source else null
-	var landing: Array = entry.ids() if entry.is_stack() else [entry.ids()[k]]
+	var landing: Array = entry.ids() if entry.is_stack() else entry.ids().slice(k, k + 1)
 	for id: Variant in landing:
 		if dest:
 			dest.land_arrival(LogPlace.area_of(entry.to()), str(id))

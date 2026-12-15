@@ -644,7 +644,7 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 		player.add_card_under_zone(intercept_zone, card)
 	else:
 		CardMover.banish_or_discard(player, [card])
-	CardFlight.emit(events, CardMover.discarded_of([card]),
+	CardFlight.fly_leaving(events, [card],
 			LogPlace.location(player_id, LogPlace.AREA_STRATEGY, zone_index),
 			LogPlace.location(player_id, LogPlace.AREA_ZONE, intercept_zone) if intercepted
 					else LogPlace.location(player_id, LogPlace.AREA_DISCARD), flight_cause, flight_group)

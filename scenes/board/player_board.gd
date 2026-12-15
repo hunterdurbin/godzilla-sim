@@ -79,6 +79,13 @@ var _held_counts: Dictionary[String, int] = {}
 ## a pile (`hold_arrivals`): it shows neither until they land.
 var _discard_pile: Array[Dictionary] = []
 var _incoming_ids: Dictionary[String, Array] = {}
+## The cards flights will take off the discard pile, not left yet
+## (`hold_departures`): it keeps showing them until each takes off
+## (hunterdurbin/godzilla-sim-issue-tracker#248).
+var _leaving_cards: Array[Dictionary] = []
+## Card backs of the deck moved by a shuffle's jostle (`jostle_deck`), and
+## the jostle playing.
+var _jostle: Tween = null
 ## Per strategy slot, the ids of the battle cards placed under its card in
 ## the last synced state (EBP05-058): its stack badge leaves out the ones
 ## still flying there (`hold_arrivals`, LogPlace.AREA_STRATEGY).
@@ -981,6 +988,11 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
 func _render_discard() -> void:
 	var shown := _discard_pile.duplicate()
+	# Cards still to take off the pile show on it until they do (a host or
+	# solo board took them off already; a client's state keeps them anyway).
+	for card in _leaving_cards:
+		if _last_index_of(shown, str(card.get("id", ""))) < 0 or str(card.get("id", "")).is_empty():
+			shown.append(card)
 	for id: String in _incoming_ids.get(LogPlace.AREA_DISCARD, []):
 		var i := _last_index_of(shown, id)
 		if i >= 0:
@@ -1051,6 +1063,79 @@ func hold_arrivals(area: String, card_ids: Array, show_under: bool = false) -> v
 			_show_under_ids[str(id)] = true
 	_incoming_ids[area] = held
 	_render_arrivals(area)
+
+
+## `card_ids` will fly off the discard pile (LogPlace.AREA_DISCARD, a
+## public pile: every id is known): it keeps showing them on top, counted,
+## until each takes off (`release_departure`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func hold_departures(area: String, card_ids: Array) -> void:
+	if area != LogPlace.AREA_DISCARD:
+		return
+	for id: Variant in card_ids:
+		var card := StateCodec.id_to_card(str(id))
+		card["id"] = str(id)
+		_leaving_cards.append(card)
+	_render_discard()
+
+
+## The card `card_id` took off `area` (`hold_departures`).
+func release_departure(area: String, card_id: String) -> void:
+	if area != LogPlace.AREA_DISCARD:
+		return
+	for i in range(_leaving_cards.size()):
+		if str(_leaving_cards[i].get("id", "")) == card_id:
+			_leaving_cards.remove_at(i)
+			break
+	_render_discard()
+
+
+## A shuffle's jostle: how far each card back slides (over the deck's
+## width), and how many of the top ones slide.
+const JOSTLE_SHIFT := 0.12
+const JOSTLE_LAYERS := 8
+
+
+## Jostle the deck for `duration` seconds: its shown card backs slide apart,
+## every other one the other way, twice, and settle back (a shuffle,
+## CardFlight.CAUSE_DECK_SHUFFLE; hunterdurbin/godzilla-sim-issue-tracker#248).
+## Returns the tween, or null when the deck is not shown.
+func jostle_deck(duration: float) -> Tween:
+	if _deck_display == null or not _deck_display.is_visible_in_tree() or duration <= 0.0:
+		return null
+	_settle_deck()
+	var shown: Array[Control] = []
+	for back in _deck_card_backs:
+		if back.visible:
+			shown.append(back)
+	shown = shown.slice(maxi(0, shown.size() - JOSTLE_LAYERS))
+	var amp := _deck_display.size.x * JOSTLE_SHIFT
+	_jostle = create_tween()
+	var step := duration / 5.0
+	for swing: float in [1.0, -1.0, 0.6, -0.6, 0.0]:
+		for j in range(shown.size()):
+			var shift := amp * swing * (1.0 if j % 2 == 0 else -1.0)
+			var back := shown[j]
+			if j == 0:
+				_jostle.tween_method(_shift_back.bind(back), back.offset_left, shift, step)
+			else:
+				_jostle.parallel().tween_method(_shift_back.bind(back), back.offset_left, shift, step)
+	_jostle.tween_callback(_settle_deck)
+	return _jostle
+
+
+static func _shift_back(x: float, back: Control) -> void:
+	back.offset_left = x
+	back.offset_right = x
+
+
+## Put every card back of the deck back in place (a jostle ended or cut).
+func _settle_deck() -> void:
+	if _jostle and _jostle.is_valid():
+		_jostle.kill()
+	_jostle = null
+	for back in _deck_card_backs:
+		_shift_back(0.0, back)
 
 
 ## The card `card_id` flying to `area` landed: the pile shows it again.
@@ -1150,6 +1235,8 @@ static func _last_index_of(cards: Array, id: String) -> int:
 func release_flight_holds() -> void:
 	_held_counts.clear()
 	_incoming_ids.clear()
+	_leaving_cards.clear()
+	_settle_deck()
 	_render_deck()
 	_render_discard()
 	_render_rage()
@@ -1204,10 +1291,12 @@ func _note_departed_hand_card(card: Control) -> void:
 	if frame != _departed_frame:
 		_departed_hand_cards.clear()
 		_departed_frame = frame
-	_departed_hand_cards.append(_hand_departure(card))
+	_departed_hand_cards.append(hand_departure(card))
 
 
-static func _hand_departure(card: Control) -> Dictionary:
+## Where `card`, a hand card, stands: what a flight leaving the hand takes
+## off from (`claim_hand_departures`; the replay viewer's hand panels too).
+static func hand_departure(card: Control) -> Dictionary:
 	return {
 		"id": str(card.card_data.get("id", "")) if "card_data" in card else "",
 		"card_data": card.card_data if "card_data" in card else {},
@@ -1241,7 +1330,7 @@ func claim_hand_departures(card_ids: Array) -> Array[Dictionary]:
 		for card in live:
 			if not id.is_empty() and "card_data" in card and str(card.card_data.get("id", "")) == id:
 				live.erase(card)
-				found = _hand_departure(card)
+				found = hand_departure(card)
 				break
 		if found.is_empty():
 			for gone: Dictionary in _departed_hand_cards:
@@ -1258,7 +1347,7 @@ func claim_hand_departures(card_ids: Array) -> Array[Dictionary]:
 		else:
 			for k in range(live.size() - 1, -1, -1):
 				if "is_face_down" in live[k] and live[k].is_face_down:
-					out[i] = _hand_departure(live[k])
+					out[i] = hand_departure(live[k])
 					live.remove_at(k)
 					break
 		if not out[i].is_empty():
@@ -1277,7 +1366,8 @@ func _note_fresh_hand_card(card: Control) -> void:
 ## The hand cards a flight of `card_ids` lands as, hidden until it lands
 ## (`land_hand_card`), in the same order; null for one not in the hand yet.
 ## Only cards created this frame are claimed: by id, a blank id ("", a card
-## this viewer may not see) by the oldest unclaimed one.
+## this viewer may not see) by the oldest unclaimed one, and a revealed id
+## the hand shows face down (a placeholder) by the oldest face-down one.
 func claim_hand_arrivals(card_ids: Array) -> Array[Control]:
 	var out: Array[Control] = []
 	if int(Engine.get_process_frames()) != _fresh_frame:
@@ -1292,6 +1382,13 @@ func claim_hand_arrivals(card_ids: Array) -> Array[Control]:
 			if id.is_empty() or card_id == id:
 				found = card
 				break
+		if found == null:
+			# A revealed card into a face-down hand (a client's placeholders
+			# for the opponent's hand): the oldest face-down one.
+			for card: Control in _fresh_hand_cards:
+				if is_instance_valid(card) and "is_face_down" in card and card.is_face_down:
+					found = card
+					break
 		if found:
 			_fresh_hand_cards.erase(found)
 			hide_for_flight(found)
@@ -1612,6 +1709,7 @@ func reset_visuals() -> void:
 
 	# Reset discard card display
 	_discard_pile.clear()
+	_leaving_cards.clear()
 	_strategy_under_ids = [[], [], []]
 	if _discard_card:
 		_discard_card.visible = false

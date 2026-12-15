@@ -5,13 +5,13 @@ extends GdUnitTestSuite
 ## in CAUSES fails here) has an animation kind on the
 ## board (FlightQueue.KIND_BY_CAUSE), or is on NOT_ANIMATED_YET
 ## (hunterdurbin/godzilla-sim-issue-tracker#239 row 7). The Animations
-## track's tickets shrink the list; #248 empties it.
+## track's tickets shrank the list; #248 emptied it, and a new cause must
+## come with its animation kind (keep the list empty).
 
-const NOT_ANIMATED_YET: Array[String] = [
-	CardFlight.CAUSE_DECK_REFILL, CardFlight.CAUSE_DECK_MOVE,
-]
+const NOT_ANIMATED_YET: Array[String] = []
 
-const KINDS: Array[String] = [FlightQueue.KIND_DIRECT, FlightQueue.KIND_SHOWCASE]
+const KINDS: Array[String] = [FlightQueue.KIND_DIRECT, FlightQueue.KIND_SHOWCASE, FlightQueue.KIND_FLIP,
+		FlightQueue.KIND_JOSTLE, FlightQueue.KIND_VANISH]
 
 
 func test_every_cause_has_an_animation_kind_or_is_allowlisted() -> void:
@@ -21,6 +21,10 @@ func test_every_cause_has_an_animation_kind_or_is_allowlisted() -> void:
 			missing.append(cause)
 	assert_array(missing).override_failure_message(
 			"Flight causes with no animation kind: %s" % str(missing)).is_empty()
+
+
+func test_the_allowlist_is_empty() -> void:
+	assert_array(NOT_ANIMATED_YET).is_empty()
 
 
 func test_the_allowlist_only_names_unanimated_causes() -> void:
