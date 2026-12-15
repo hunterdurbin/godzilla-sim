@@ -1086,6 +1086,8 @@ func _on_play_cancelled(player_id: int) -> void:
 func _restore_cancelled_play(player_id: int) -> void:
 	# Reset the dragged card's scale/state and tween it back to its slot.
 	_clear_card_highlight()
+	# A dropped card that went back is showcased when played later.
+	flight_queue.forget_drop()
 	var board: Control = player1_board if player_id == 0 else player2_board
 	if board and board.hand_manager:
 		for card in board.hand_manager.get_cards():

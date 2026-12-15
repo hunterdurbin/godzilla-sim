@@ -21,6 +21,11 @@ extends RefCounted
 ##   revealed: present (true) only for cards both players may see wherever
 ##             they go: a reveal (5.10.1) and the moves of a revealed card
 ##             (`for_viewer` keeps their ids; the board flies them face up)
+##   by_play:  present (true) only on a CAUSE_ACTIVATE whose ability its own
+##             card's play set off (an <Enter>, a strategy card's placement
+##             text): that play's Showcase already showed the card, so the
+##             board shows the activation no Showcase of its own
+##             (hunterdurbin/godzilla-sim-issue-tracker#239 row 24)
 
 const KEY_CARD_IDS := "card_ids"
 const KEY_FROM := "from"
@@ -28,6 +33,7 @@ const KEY_TO := "to"
 const KEY_CAUSE := "cause"
 const KEY_GROUP := "group"
 const KEY_REVEALED := "revealed"
+const KEY_BY_PLAY := "by_play"
 
 ## What moved the cards. The board maps each cause to an animation kind; a
 ## unit check (tests/unit/board/test_flight_coverage.gd) fails on a cause
@@ -61,8 +67,9 @@ const CAUSE_PLAY_MONSTER := "play_monster"
 ## A resolving ability's card, from = to = where it sits
 ## (CheckTiming.open_ability_entry;
 ## hunterdurbin/godzilla-sim-issue-tracker#244). The engine emits every one;
-## the board skips one that follows its card's own play showcase
-## (FlightQueue).
+## one its card's own play set off is marked KEY_BY_PLAY, and the board
+## plays that one as no flight (FlightQueue;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 24).
 const CAUSE_ACTIVATE := "activate"
 # Field → wherever the card really goes, the cards under it with it
 # (hunterdurbin/godzilla-sim-issue-tracker#245). The three destroys fly from
@@ -120,7 +127,7 @@ const CAUSES: Array[String] = [
 
 
 static func make(card_ids: Array, from: Dictionary, to: Dictionary, cause: String, group: int,
-		revealed: bool = false) -> Dictionary:
+		revealed: bool = false, by_play: bool = false) -> Dictionary:
 	if not CAUSES.has(cause):
 		push_error("[CardFlight] Unknown cause '%s'" % cause)
 	var ids: Array[String] = []
@@ -130,6 +137,8 @@ static func make(card_ids: Array, from: Dictionary, to: Dictionary, cause: Strin
 			KEY_CAUSE: cause, KEY_GROUP: group}
 	if revealed or cause == CAUSE_REVEAL:
 		flight[KEY_REVEALED] = true
+	if by_play:
+		flight[KEY_BY_PLAY] = true
 	return flight
 
 
@@ -137,17 +146,18 @@ static func make(card_ids: Array, from: Dictionary, to: Dictionary, cause: Strin
 ## group, or as part of `group` (`new_group`) when one operation sends
 ## several flights that fly together (row 10: a destroyed card and the cards
 ## under it, the start-phase strategy clear, a swap). `revealed`: both
-## players may see the cards (KEY_REVEALED). Nothing flies for an empty
+## players may see the cards (KEY_REVEALED); `by_play`: an activation its
+## card's own play set off (KEY_BY_PLAY). Nothing flies for an empty
 ## `cards` or a null bus (a bare test session).
 static func emit(events: GameEvents, cards: Array, from: Dictionary, to: Dictionary, cause: String,
-		group: int = -1, revealed: bool = false) -> void:
+		group: int = -1, revealed: bool = false, by_play: bool = false) -> void:
 	if events == null or cards.is_empty():
 		return
 	var ids: Array = []
 	for card: Variant in cards:
 		ids.append(str((card as Dictionary).get("id", "")) if card is Dictionary else str(card))
 	events.card_flight.emit(make(ids, from, to, cause, group if group >= 0 else events.next_flight_group(),
-			revealed))
+			revealed, by_play))
 
 
 ## Emit the cards of a stack leaving `from` for `to` (`cause`), as part of
@@ -253,4 +263,5 @@ static func from_wire(raw: Variant) -> Dictionary:
 	return make(d[KEY_CARD_IDS],
 			LogPlace.location(LogPlace.side_of(from), LogPlace.area_of(from), LogPlace.index_of(from)),
 			LogPlace.location(LogPlace.side_of(to), LogPlace.area_of(to), LogPlace.index_of(to)),
-			str(d.get(KEY_CAUSE, "")), int(d.get(KEY_GROUP, -1)), bool(d.get(KEY_REVEALED, false)))
+			str(d.get(KEY_CAUSE, "")), int(d.get(KEY_GROUP, -1)), bool(d.get(KEY_REVEALED, false)),
+			bool(d.get(KEY_BY_PLAY, false)))

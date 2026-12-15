@@ -38,11 +38,14 @@ extends Node
 ## from its stand-in. A token appears mid-board (it comes from nowhere). A
 ## resolving ability's card (`CAUSE_ACTIVATE`, from = to) leaves its place
 ## for the middle and comes back, hidden at its place while away — unless
-## the flight just before it is that card's own play showcase, still queued
-## or playing (its <Enter>, a strategy's text): the play's showcase stands
-## for both (hunterdurbin/godzilla-sim-issue-tracker#244, design decision
-## B). A strategy card is shown turned, as in its slot. The cards of one
-## showcase group play one after another, never on top of each other.
+## its card's own play set the ability off (its <Enter>, a strategy's
+## placement text; `CardFlight.KEY_BY_PLAY`): a card's play is showcased
+## once, whatever flies in between or however long a prompt takes, so that
+## activation plays as no flight (hunterdurbin/godzilla-sim-issue-tracker#239
+## row 24, replacing row 20). A strategy card is shown turned, as in its
+## slot. The cards of one showcase group play one after another, never on
+## top of each other. A card this board's player dropped on its place plays
+## its play as no flight here (`play_as_dropped`, row 23).
 ##
 ## Field moves (a Move, a monster step, a stack placed under a strategy card;
 ## hunterdurbin/godzilla-sim-issue-tracker#246): a flight leaving the field
@@ -131,6 +134,11 @@ const KIND_BY_CAUSE: Dictionary[String, String] = {
 	CardFlight.CAUSE_REVEAL: KIND_FLIP,
 	CardFlight.CAUSE_REMOVE_FROM_GAME: KIND_VANISH,
 }
+
+## The plays a drag may make (`play_as_dropped`).
+const PLAY_CAUSES: Array[String] = [
+	CardFlight.CAUSE_PLAY_BATTLE, CardFlight.CAUSE_PLAY_STRATEGY, CardFlight.CAUSE_PLAY_MONSTER,
+]
 
 ## Areas on the field: a card leaving one is stood in for at once
 ## (`_stand_in_field`, or `_stand_in_stack` for a field move), and leaves or
@@ -224,14 +232,14 @@ var _landed: Dictionary[Entry, bool] = {}
 var _playing: bool = false
 var _flying: Array[Control] = []
 var _landings_left: int = 0
-## The flight queued last, for an activation that follows its card's own
-## play (`_shown_by_play`); null once the queue is cleared.
-var _last_entry: Entry = null
 ## Bumped by `clear`, so callbacks of a cleared flight do nothing.
 var _epoch: int = 0
 ## Per seat, the rage cards flying onto its stack now: the next one lands
 ## above them (`_take_off_rage`).
 var _rage_airborne: Dictionary[int, int] = {}
+## The card this board's player just dropped on its place (`play_as_dropped`),
+## "" for none.
+var _dropped_id: String = ""
 
 
 ## The animation mode in force: the forced one, else the user's setting.
@@ -374,15 +382,33 @@ func enqueue_all(flights: Array[Dictionary]) -> void:
 		enqueue(flight)
 
 
+## This board's player dropped `card_id` on its place (a zone, a strategy
+## slot, the monster; BoardInputRouter): the play flight that follows plays
+## as no flight, so the card stays where it was dropped
+## (hunterdurbin/godzilla-sim-issue-tracker#239 row 23). Only this board
+## knows: the other seat and replays still showcase the play. The next play
+## from a hand uses the drop up, whichever card it plays (one never sent,
+## refused or cancelled is forgotten).
+func play_as_dropped(card_id: String) -> void:
+	_dropped_id = card_id
+
+
+## Forget the drop `play_as_dropped` noted: the dropped card went back to
+## the hand (a cancelled play), so its later play is showcased.
+func forget_drop() -> void:
+	_dropped_id = ""
+
+
 ## Queue one flight (already blanked for this board's seat). A cause with no
 ## animation kind yet, or speed 0, plays nothing.
 func enqueue(flight: Dictionary) -> void:
+	if _take_dropped_play(flight):
+		return
 	if speed <= 0.0 or not KIND_BY_CAUSE.has(str(flight.get(CardFlight.KEY_CAUSE, ""))):
 		return
+	if flight.get(CardFlight.KEY_BY_PLAY, false):
+		return # its card's play was showcased already (row 24)
 	var entry := Entry.new(flight)
-	if _shown_by_play(entry):
-		return
-	_last_entry = entry
 	var src := _player_board(LogPlace.side_of(entry.from()))
 	# A card that comes back (an activation) never leaves its place.
 	if src and not entry.comes_back():
@@ -419,14 +445,15 @@ func enqueue(flight: Dictionary) -> void:
 		_play_next.call_deferred(_epoch)
 
 
-## Whether `entry` is an activation whose card's own play showcase is the
-## flight just before it, not landed yet: that showcase already shows it
-## (hunterdurbin/godzilla-sim-issue-tracker#244, design decision B).
-func _shown_by_play(entry: Entry) -> bool:
-	var last := _last_entry
-	return entry.is_showcase() and entry.comes_back() and last != null and last.is_showcase() \
-			and not last.comes_back() and last.landed < last.ids().size() \
-			and LogPlace.same(last.to(), entry.to()) and last.ids() == entry.ids()
+## Use up the drop `play_as_dropped` noted on the first play from a hand
+## (`flight`, or a later one); true when that play is the dropped card's.
+func _take_dropped_play(flight: Dictionary) -> bool:
+	if _dropped_id.is_empty() or not PLAY_CAUSES.has(str(flight.get(CardFlight.KEY_CAUSE, ""))) \
+			or LogPlace.area_of(flight.get(CardFlight.KEY_FROM, {})) != LogPlace.AREA_HAND:
+		return false
+	var dropped := _dropped_id
+	_dropped_id = ""
+	return (flight.get(CardFlight.KEY_CARD_IDS, []) as Array).has(dropped)
 
 
 ## A flight leaving a hand: put a card where each hand card stood, as it
@@ -589,7 +616,7 @@ func _claim_late(entry: Entry) -> void:
 func clear() -> void:
 	_epoch += 1
 	_groups.clear()
-	_last_entry = null
+	forget_drop()
 	_current = null
 	_landed.clear()
 	for fly in _flying:

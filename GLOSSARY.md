@@ -238,7 +238,7 @@ A card travelling, as the players see it, from one place on the board to another
 _Avoid_: Card move, transfer, animation
 
 **Showcase**:
-A card flight that stops in the middle of the board before it lands, so both players can follow a card being played.
+A card flight that stops in the middle of the board before it lands, so the players can follow a card being played; a card shows once per play.
 _Avoid_: Spotlight, preview
 
 **Rage card**:

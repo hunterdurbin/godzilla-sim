@@ -218,16 +218,17 @@ func run_effect(player_id: int, card: Dictionary, callback: Callable, method: St
 
 
 func _run_ability(player_id: int, card: Dictionary, callback: Callable, method: String,
-		cause: int, from: int, keywords: Dictionary = {}) -> void:
+		cause: int, from: int, keywords: Dictionary = {}, by_play: bool = false) -> void:
 	## Resolve one ability: mark it active, open its ability resolution entry
-	## (in `cause`, open_ability_entry), announce it, await it, then restore
+	## (in `cause`, open_ability_entry; `by_play`: StandbyEntry.by_play),
+	## announce it, await it, then restore
 	## the ability that was active before (or clear). Abilities submitted
 	## meanwhile queue for the next check timing.
 	var saved_player_id: int = _active_player_id
 	var saved_card: Dictionary = _active_card
 	_active_player_id = player_id
 	_active_card = card
-	var eid := open_ability_entry(player_id, card, method, cause, from, keywords)
+	var eid := open_ability_entry(player_id, card, method, cause, from, keywords, by_play)
 	note_effect_resolving(player_id, card)
 	var saved_controller := open_controller(player_id, card)
 	await callback.call()
@@ -258,7 +259,7 @@ func close_controller(saved: Dictionary) -> void:
 
 
 func open_ability_entry(player_id: int, card: Dictionary, method: String, cause: int = CAUSE_OPEN,
-		from: int = -1, keywords: Dictionary = {}) -> int:
+		from: int = -1, keywords: Dictionary = {}, by_play: bool = false) -> int:
 	## An ability of `card` starts resolving: open its ability resolution
 	## entry (GameLog.ability_resolved, GLOSSARY) and its cause scope
 	## (ADR 0007). `cause` is the scope it belongs in — a standby entry's
@@ -267,16 +268,17 @@ func open_ability_entry(player_id: int, card: Dictionary, method: String, cause:
 	## condition keywords that gated it (TriggerMatch.keywords). Returns the
 	## entry's eid for close_ability_entry (-1 without a handler).
 	## Signals: GameEvents.card_flight (CardFlight.CAUSE_ACTIVATE, from = to =
-	## where `card` sits; `_emit_activation`).
+	## where `card` sits, marked KEY_BY_PLAY when `by_play`: its card's own
+	## play set the ability off; `_emit_activation`).
 	if h == null:
 		return -1
-	_emit_activation(player_id, card)
+	_emit_activation(player_id, card, by_play)
 	var scope := h.log_scope
 	return scope.open_resolution(GameLog.ability_resolved(player_id, str(card.get("id", "")), method, keywords),
 			scope.current_cause() if cause == CAUSE_OPEN else cause, from)
 
 
-func _emit_activation(player_id: int, card: Dictionary) -> void:
+func _emit_activation(player_id: int, card: Dictionary, by_play: bool) -> void:
 	## The resolving ability's card is showcased where it sits and returns
 	## there (CardFlight.CAUSE_ACTIVATE, from = to;
 	## hunterdurbin/godzilla-sim-issue-tracker#239 row 4). Its master's side
@@ -294,7 +296,7 @@ func _emit_activation(player_id: int, card: Dictionary) -> void:
 	if LogPlace.is_hidden_area(at):
 		return # a card in a hand or deck shows nothing on the board
 	if not at.is_empty():
-		CardFlight.emit(h.events, [card], at, at, CardFlight.CAUSE_ACTIVATE)
+		CardFlight.emit(h.events, [card], at, at, CardFlight.CAUSE_ACTIVATE, -1, false, by_play)
 
 
 func close_ability_entry(eid: int, drop_if_empty: bool = false) -> void:
@@ -546,7 +548,7 @@ func _run_pass() -> void:
 		# "Can only activate once per turn": playing it is the activation.
 		note_ability_activated(entry.player_id, entry.once_per_turn_key)
 		await _run_ability(entry.player_id, entry.card, entry.callback, entry.method,
-				entry.cause, entry.from, entry.keywords)
+				entry.cause, entry.from, entry.keywords, entry.by_play)
 
 		_stack_active = null
 		_publish_stack()

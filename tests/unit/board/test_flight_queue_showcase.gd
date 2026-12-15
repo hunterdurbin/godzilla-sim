@@ -194,32 +194,93 @@ func test_the_opponents_play_lands_on_their_board() -> void:
 	assert_bool(_shown(shown)).is_true()
 
 
-func test_an_activation_right_after_its_cards_own_play_is_not_showcased_again() -> void:
+func test_an_activation_its_cards_own_play_set_off_is_never_showcased() -> void:
+	# A monster play with <Enter>: the play, its rage increase, then the
+	# <Enter> (hunterdurbin/godzilla-sim-issue-tracker#239 row 24) — the play's Showcase
+	# stands for both.
+	var line := Cards.monster_line()
+	var at := LogPlace.location(0, LogPlace.AREA_MONSTER)
+	_queue.enqueue(_flight(line[1]["id"], LogPlace.location(0, LogPlace.AREA_HAND), at,
+			CardFlight.CAUSE_PLAY_MONSTER, 1))
+	_queue.enqueue(CardFlight.make([CardFlight.RAGE_CARD_ID], LogPlace.location(0, LogPlace.AREA_RAGE_SUPPLY),
+			LogPlace.location(0, LogPlace.AREA_RAGE), CardFlight.CAUSE_RAGE_INCREASE, 2))
+	_queue.enqueue(CardFlight.make([line[1]["id"]], at, at, CardFlight.CAUSE_ACTIVATE, 3, false, true))
+
+	assert_int(_queue._groups.size()).is_equal(2)
+	await _drained()
+	# Long after the play landed (a prompt delayed it), still none.
+	_queue.enqueue(CardFlight.make([line[1]["id"]], at, at, CardFlight.CAUSE_ACTIVATE, 4, false, true))
+	assert_bool(_queue.is_busy()).is_false()
+
+
+func test_an_activation_used_later_is_showcased_even_right_after_its_play() -> void:
 	var at := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
-	_queue.enqueue(_flight("ENTER", LogPlace.location(0, LogPlace.AREA_HAND), at,
-			CardFlight.CAUSE_PLAY_BATTLE, 1))
-	_queue.enqueue(_flight("ENTER", at, at, CardFlight.CAUSE_ACTIVATE, 2))
-
-	assert_int(_queue._groups.size()).is_equal(1)
-	await _drained()
-
-
-func test_an_activation_after_another_flight_or_a_landed_play_is_showcased() -> void:
-	var at := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
-	_seat0.sync_to_state(States.make_state({"p0": {"zone_cards": {2: Cards.battle(1, 1000, "LANDED")}}}).players[0])
-	_queue.enqueue(_flight("LANDED", LogPlace.location(0, LogPlace.AREA_HAND), at,
-			CardFlight.CAUSE_PLAY_BATTLE, 1))
-	await _drained()
-	_queue.enqueue(_flight("LANDED", at, at, CardFlight.CAUSE_ACTIVATE, 2))
-	assert_bool(_queue.is_busy()).is_true()
-	await _drained()
-
 	_queue.enqueue(_flight("A", LogPlace.location(0, LogPlace.AREA_HAND), at,
-			CardFlight.CAUSE_PLAY_BATTLE, 3))
-	_queue.enqueue(_flight("B", LogPlace.location(0, LogPlace.AREA_HAND),
-			LogPlace.location(0, LogPlace.AREA_ZONE, 4), CardFlight.CAUSE_PLAY_BATTLE, 4))
-	_queue.enqueue(_flight("A", at, at, CardFlight.CAUSE_ACTIVATE, 5))
-	assert_int(_queue._groups.size()).is_equal(3)
+			CardFlight.CAUSE_PLAY_BATTLE, 1))
+	_queue.enqueue(_flight("A", at, at, CardFlight.CAUSE_ACTIVATE, 2))
+
+	assert_int(_queue._groups.size()).is_equal(2)
+	await _drained()
+
+
+func test_a_card_the_player_dropped_on_its_place_plays_no_flight() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#239 row 23: the dropped card stays
+	# where it was dropped.
+	var card := Cards.battle(1, 3000, "DROP")
+	_seat0.sync_to_state(States.make_state({"p0": {"hand": [card]}}).players[0])
+	await get_tree().process_frame
+
+	_queue.play_as_dropped("DROP")
+	_queue.enqueue(_flight("DROP", LogPlace.location(0, LogPlace.AREA_HAND),
+			LogPlace.location(0, LogPlace.AREA_ZONE, 2), CardFlight.CAUSE_PLAY_BATTLE, 1))
+	_seat0.sync_to_state(States.make_state({"p0": {"zone_cards": {2: card}}}).players[0])
+	await get_tree().process_frame
+
+	assert_bool(_queue.is_busy()).is_false()
+	assert_bool(_shown(_zone_card(2))).is_true()
+
+
+func test_a_drop_skips_only_its_own_play_and_only_once() -> void:
+	var at := LogPlace.location(0, LogPlace.AREA_STRATEGY, 0)
+	_queue.play_as_dropped("S_DROP")
+	# A rage flight first takes nothing from the drop.
+	_queue.enqueue(CardFlight.make([CardFlight.RAGE_CARD_ID], LogPlace.location(0, LogPlace.AREA_RAGE_SUPPLY),
+			LogPlace.location(0, LogPlace.AREA_RAGE), CardFlight.CAUSE_RAGE_INCREASE, 1))
+	_queue.enqueue(_flight("S_DROP", LogPlace.location(0, LogPlace.AREA_HAND), at,
+			CardFlight.CAUSE_PLAY_STRATEGY, 2))
+	assert_int(_queue._groups.size()).is_equal(1)
+
+	# The same card played again later (a button play) showcases.
+	_queue.enqueue(_flight("S_DROP", LogPlace.location(0, LogPlace.AREA_HAND), at,
+			CardFlight.CAUSE_PLAY_STRATEGY, 3))
+	assert_int(_queue._groups.size()).is_equal(2)
+	await _drained()
+
+
+func test_a_drop_that_never_played_is_forgotten_by_the_next_play() -> void:
+	# The drop was refused or cancelled: another card's play showcases and
+	# the dropped card's own later play does too.
+	_queue.play_as_dropped("GONE_BACK")
+	_queue.enqueue(_flight("OTHER", LogPlace.location(0, LogPlace.AREA_HAND),
+			LogPlace.location(0, LogPlace.AREA_ZONE, 1), CardFlight.CAUSE_PLAY_BATTLE, 1))
+	_queue.enqueue(_flight("GONE_BACK", LogPlace.location(0, LogPlace.AREA_HAND),
+			LogPlace.location(0, LogPlace.AREA_ZONE, 3), CardFlight.CAUSE_PLAY_BATTLE, 2))
+
+	assert_int(_queue._groups.size()).is_equal(2)
+	await _drained()
+
+
+func test_a_drop_with_animations_off_is_still_used_up() -> void:
+	var at := LogPlace.location(0, LogPlace.AREA_MONSTER)
+	_queue.speed_override = 0.0
+	_queue.play_as_dropped("M_DROP")
+	_queue.enqueue(_flight("M_DROP", LogPlace.location(0, LogPlace.AREA_HAND), at,
+			CardFlight.CAUSE_PLAY_MONSTER, 1))
+	_queue.speed_override = 8.0
+	_queue.enqueue(_flight("M_DROP", LogPlace.location(0, LogPlace.AREA_HAND), at,
+			CardFlight.CAUSE_PLAY_MONSTER, 2))
+
+	assert_bool(_queue.is_busy()).is_true()
 	await _drained()
 
 

@@ -182,3 +182,96 @@ func test_an_ability_of_a_card_on_no_board_place_flies_nothing() -> void:
 			func() -> void: pass, "on_enter")
 
 	assert_int(_of(flights, CardFlight.CAUSE_ACTIVATE).size()).is_equal(0)
+
+
+# --- An ability set off by its own card's play
+# (hunterdurbin/godzilla-sim-issue-tracker#239 row 24) ---
+
+const ENTERS := "test://play_flights_enters"
+
+
+## An <Enter> (on_enter) that does nothing.
+class Enters:
+	extends CardEffect
+
+	func on_enter(_ctx: EffectContext) -> void:
+		pass
+
+
+func _entering(card: Dictionary) -> Dictionary:
+	card["effect_script"] = ENTERS
+	return card
+
+
+func _enters_session(state: GameState) -> Dictionary:
+	var session := States.make_session(state)
+	(session["effect_handler"] as EffectHandler).registry.register_for_test(ENTERS, Enters.new(),
+			["on_enter"])
+	return session
+
+
+## The activation flights of `flights`, as [id, by_play] pairs.
+func _activations(flights: Array[Dictionary]) -> Array:
+	return _of(flights, CardFlight.CAUSE_ACTIVATE).map(func(f: Dictionary) -> Array:
+		return [str(f[CardFlight.KEY_CARD_IDS][0]), bool(f.get(CardFlight.KEY_BY_PLAY, false))])
+
+
+func test_a_battle_cards_enter_set_off_by_its_play_flies_marked_by_play() -> void:
+	var state := States.make_state({"p0": {"hand": [_entering(Cards.battle(1, 3000, "ENTER"))]},
+			"p1": {"monster_zone": 5}})
+	var session := _enters_session(state)
+	var flights := _record(session["events"])
+
+	await session["action_handler"].execute(CardEnums.ActionType.PLAY_BATTLE,
+			{"hand_index": 0, "zone_index": 2}, state)
+	await session["effect_handler"].check_timing.resolve()
+
+	assert_array(_activations(flights)).contains_exactly([["ENTER", true]])
+
+
+func test_a_tokens_strategys_and_monsters_enter_fly_marked_by_play() -> void:
+	var line := Cards.monster_line()
+	var state := States.make_state({"p0": {"current_monster": line[0],
+			"hand": [_entering(Cards.strategy(1, "S_ENTER")), _entering(line[1])], "monster_zone": 3}})
+	var session := _enters_session(state)
+	var flights := _record(session["events"])
+	var ct: CheckTiming = session["effect_handler"].check_timing
+
+	session["effect_handler"].enter_zone.enter(0, _entering(Cards.battle(1, 1000, "TOK_tok_1")), 5,
+			EnterZone.Source.TOKEN)
+	await ct.resolve()
+	await session["action_handler"].execute(CardEnums.ActionType.PLAY_STRATEGY,
+			{"hand_index": 0, "strategy_index": 1}, state)
+	await ct.resolve()
+	await session["action_handler"].execute(CardEnums.ActionType.PLAY_MONSTER, {"hand_index": 0}, state)
+	await ct.resolve()
+
+	assert_array(_activations(flights)).contains_exactly([
+		["TOK_tok_1", true], ["S_ENTER", true], [str(line[1]["id"]), true]])
+
+
+func test_an_ability_used_later_or_an_enter_set_off_again_is_not_marked_by_play() -> void:
+	var state := States.make_state({"p0": {"current_monster": _entering(Cards.monster(1, 5000,
+			[CardEnums.CardTrait.GODZILLA], "MON_ENTER"))}})
+	var session := _enters_session(state)
+	var flights := _record(session["events"])
+	var handler: EffectHandler = session["effect_handler"]
+
+	await handler.check_timing.run_effect(0, state.players[0].current_monster, func() -> void: pass,
+			"on_phase_start")
+	# EBP04-041 (The New Gotengo) sets the monster's <Enter> off again.
+	handler.dispatcher.trigger_all_monster_enter_abilities(0)
+	await handler.check_timing.resolve()
+
+	assert_array(_activations(flights)).contains_exactly([["MON_ENTER", false], ["MON_ENTER", false]])
+
+
+func test_the_by_play_mark_survives_the_wire_and_every_viewer() -> void:
+	var at := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
+	var flight := CardFlight.make(["X"], at, at, CardFlight.CAUSE_ACTIVATE, 4, false, true)
+
+	assert_bool(CardFlight.from_wire(JSON.parse_string(JSON.stringify(flight))).get(
+			CardFlight.KEY_BY_PLAY, false)).is_true()
+	assert_bool(CardFlight.for_viewer(flight, 1).get(CardFlight.KEY_BY_PLAY, false)).is_true()
+	assert_bool(CardFlight.make(["X"], at, at, CardFlight.CAUSE_ACTIVATE, 4).has(CardFlight.KEY_BY_PLAY)) \
+			.is_false()
