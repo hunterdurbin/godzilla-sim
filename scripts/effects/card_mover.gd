@@ -1140,6 +1140,10 @@ func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array
 	## zone's top card into the owner's hand (logged as one add). The top card
 	## stays. Synchronous, so replacement hooks (on_would_be_destroyed) can call
 	## it. Returns the cards added, top-of-stack first ([] when none).
+	## Flies them zone → hand as CardFlight CAUSE_DESTROY: its one caller is
+	## a <Destroy> replacement (EBP03-052: the cards under it go to the hand
+	## instead; hunterdurbin/godzilla-sim-issue-tracker#245). A caller that
+	## is no destroy needs a cause of its own.
 	var under: Array[Dictionary] = []
 	if zone_idx < 0 or zone_idx >= 8:
 		return under
@@ -1148,6 +1152,8 @@ func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array
 		return under
 	_from_public_area(under)
 	add_cards_to_hand(player.player_id, under)
+	CardFlight.emit(events, under, LogPlace.location(player.player_id, LogPlace.AREA_ZONE, zone_idx),
+			LogPlace.location(player.player_id, LogPlace.AREA_HAND), CardFlight.CAUSE_DESTROY)
 	return under
 
 
@@ -1158,7 +1164,8 @@ func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Arra
 	## (EBP05-035): strip the cards under a zone's top card to the owner's
 	## discard pile (a token is removed from the game instead, 9.1.4.2),
 	## logged as one discard line attributed to the effect now resolving. The
-	## top card stays; no Leave, fires nothing, never prompts. Returns the
+	## top card stays; no Leave, fires nothing, never prompts. Flies them
+	## zone → discard pile (CardFlight CAUSE_EFFECT_DISCARD). Returns the
 	## cards stripped, top-of-stack first ([] when none).
 	var under: Array[Dictionary] = []
 	if zone_idx < 0 or zone_idx >= 8:
@@ -1168,6 +1175,9 @@ func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Arra
 		return under
 	banish_or_discard(player, under)
 	_log_effect_discard(player.player_id, discarded_of(under), false)
+	CardFlight.emit(events, discarded_of(under),
+			LogPlace.location(player.player_id, LogPlace.AREA_ZONE, zone_idx),
+			LogPlace.location(player.player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD)
 	return under
 
 

@@ -965,9 +965,12 @@ func _render_discard() -> void:
 
 
 ## Deck: show/hide card backs proportional to the cards in it, counting the
-## ones a flight has not taken off yet (`hold_count`).
+## ones a flight has not taken off yet (`hold_count`) and leaving out the
+## ones still flying to it (`hold_arrivals`: a destroy's redirect to the
+## deck bottom).
 func _render_deck() -> void:
-	var deck_size: int = _deck_size + _held_counts.get(LogPlace.AREA_DECK, 0)
+	var deck_size: int = maxi(0, _deck_size + _held_counts.get(LogPlace.AREA_DECK, 0)
+			- (_incoming_ids.get(LogPlace.AREA_DECK, []) as Array).size())
 	if _deck_count_badge:
 		_deck_count_badge.text = "%d" % deck_size
 	var visible_count: int = mini(deck_size, _deck_card_backs.size())
@@ -990,23 +993,28 @@ func hold_count(area: String, delta: int) -> void:
 ## `card_ids` are flying to `area`: the pile leaves those cards out of its
 ## count and top card until each lands (`land_arrival`;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11), so a card that
-## reaches it unanimated meanwhile still shows on top. Only the discard pile
-## (LogPlace.AREA_DISCARD) shows it so far.
+## reaches it unanimated meanwhile still shows on top. The discard pile
+## (LogPlace.AREA_DISCARD) and the deck's count (LogPlace.AREA_DECK) show it.
 func hold_arrivals(area: String, card_ids: Array) -> void:
 	var held: Array = _incoming_ids.get(area, [])
 	for id: Variant in card_ids:
 		held.append(str(id))
 	_incoming_ids[area] = held
-	if area == LogPlace.AREA_DISCARD:
-		_render_discard()
+	_render_arrivals(area)
 
 
 ## The card `card_id` flying to `area` landed: the pile shows it again.
 func land_arrival(area: String, card_id: String) -> void:
 	var held: Array = _incoming_ids.get(area, [])
 	held.erase(card_id)
+	_render_arrivals(area)
+
+
+func _render_arrivals(area: String) -> void:
 	if area == LogPlace.AREA_DISCARD:
 		_render_discard()
+	elif area == LogPlace.AREA_DECK:
+		_render_deck()
 
 
 ## The index of the last card of `cards` with instance id `id`; for a blank
