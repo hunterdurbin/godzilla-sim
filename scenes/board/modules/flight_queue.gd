@@ -45,7 +45,8 @@ extends Node
 
 ## The queue started or stopped playing.
 signal busy_changed(busy: bool)
-## A rage card took off for the stack place `to` (a global rect).
+## A rage card took off for the stack place `to` (a global rect): where
+## each card of a group lands, for the unit tests and verify scenarios.
 signal rage_card_launched(to: Rect2)
 
 ## Animation kinds. Every cause the engine emits needs one
@@ -428,27 +429,26 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 	var onto := LogPlace.area_of(entry.to()) == LogPlace.AREA_RAGE
 	var seat := LogPlace.side_of(entry.to() if onto else entry.from())
 	var pb := _player_board(seat)
-	var stack_place := Rect2()
+	var places: Array[Rect2] = [Rect2(), Rect2()]
 	if pb:
-		stack_place = pb.rage_card_rect(pb.rage_stack_count() + (_rage_airborne.get(seat, 0) if onto else 0))
-	if _group_speed <= 0.0 or not stack_place.has_area():
+		places = pb.rage_flight_places(onto, _rage_airborne.get(seat, 0))
+	if _group_speed <= 0.0 or not places[0].has_area():
 		_land(entry, k, null, null, epoch)
 		return
-	var supply_place := Rect2(stack_place.position + pb.rage_supply_offset(), stack_place.size)
-	var start := supply_place if onto else stack_place
-	var end := stack_place if onto else supply_place
+	# Onto the stack: supply → stack, fading in; off it: the reverse.
+	var start := places[1] if onto else places[0]
+	var end := places[0] if onto else places[1]
+	var alpha_from := 0.0 if onto else 1.0
+	var airborne_seat := -1
 	if onto:
+		airborne_seat = seat
 		_rage_airborne[seat] = _rage_airborne.get(seat, 0) + 1
-		rage_card_launched.emit(stack_place)
-	var fly := TextureRect.new()
-	fly.texture = PlayerBoardScript.RAGE_CARD_TEXTURE
-	fly.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fly.stretch_mode = TextureRect.STRETCH_SCALE
+		rage_card_launched.emit(places[0])
+	var fly := PlayerBoardScript.make_rage_face()
 	fly.top_level = true
 	fly.z_index = FLY_Z
-	fly.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fly.size = start.size
-	fly.modulate.a = 0.0 if onto else 1.0
+	fly.modulate.a = alpha_from
 	_board.add_child(fly)
 	_flying.append(fly)
 	var natural := start.size
@@ -459,17 +459,18 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 	var tween := fly.create_tween().set_parallel()
 	tween.tween_method(_place.bind(fly, from_xf, to_xf, natural), 0.0, 1.0, duration) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(fly, "modulate:a", 1.0 if onto else 0.0, duration)
-	tween.chain().tween_callback(_land_rage.bind(entry, k, fly, epoch, seat if onto else -1))
+	tween.tween_property(fly, "modulate:a", 1.0 - alpha_from, duration)
+	tween.chain().tween_callback(_land_rage.bind(entry, k, fly, epoch, airborne_seat))
 
 
-## A rage card landed (or faded out): one fewer flying onto `onto_seat`'s
-## stack (-1: it left a stack), then it lands like any card.
-func _land_rage(entry: Entry, k: int, fly: Control, epoch: int, onto_seat: int) -> void:
+## A rage card landed (or faded out). `airborne_seat` is the seat whose
+## stack it flew onto, one fewer flying there now; -1 for a card that left
+## a stack. Then it lands like any card.
+func _land_rage(entry: Entry, k: int, fly: Control, epoch: int, airborne_seat: int) -> void:
 	if epoch != _epoch:
 		return
-	if onto_seat >= 0:
-		_rage_airborne[onto_seat] = maxi(0, _rage_airborne.get(onto_seat, 0) - 1)
+	if airborne_seat >= 0:
+		_rage_airborne[airborne_seat] = maxi(0, _rage_airborne.get(airborne_seat, 0) - 1)
 	_land(entry, k, null, fly, epoch)
 
 

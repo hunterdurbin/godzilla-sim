@@ -50,6 +50,14 @@ const CAUSE_RAGE_DECREASE := "rage_decrease"  # rage stack → supply: an effect
 const CAUSE_RAGE_RESET := "rage_reset"  # rage stack → supply: the start-phase reset (7.2.4)
 const CAUSE_DECK_REFILL := "deck_refill"
 const CAUSE_DECK_MOVE := "deck_move"
+## The id each rage card of a flight flies as: rage cards are a game aid
+## with no instance (3.4.2.1), all alike, and public.
+const RAGE_CARD_ID := "rage"
+## The rage causes, and whether each puts cards onto the stack (else it
+## takes them off).
+const RAGE_ONTO_STACK: Dictionary[String, bool] = {
+	CAUSE_RAGE_INCREASE: true, CAUSE_RAGE_DECREASE: false, CAUSE_RAGE_RESET: false,
+}
 const CAUSES: Array[String] = [
 	CAUSE_DRAW, CAUSE_RAGE_DISCARD, CAUSE_INVADE_DISCARD, CAUSE_EFFECT_DISCARD,
 	CAUSE_PLAY_BATTLE, CAUSE_PLAY_STRATEGY, CAUSE_PLAY_MONSTER, CAUSE_ACTIVATE,
@@ -88,22 +96,20 @@ static func emit_draw(events: GameEvents, player_id: int, cards: Array) -> void:
 			LogPlace.location(player_id, LogPlace.AREA_HAND), CAUSE_DRAW)
 
 
-## The id each rage card of a flight flies as: rage cards are a game aid
-## with no instance (3.4.2.1), all alike, and public.
-const RAGE_CARD_ID := "rage"
-
-
 ## Emit `amount` rage cards of seat `player_id` as one group: onto its
 ## rage stack from its supply for CAUSE_RAGE_INCREASE, off the stack back
 ## to the supply for a decrease or the reset. RageMover (the one Rage
 ## writer) calls it for every change; nothing flies for `amount` <= 0.
 static func fly_rage_cards(events: GameEvents, player_id: int, amount: int, cause: String) -> void:
+	if not RAGE_ONTO_STACK.has(cause):
+		push_error("[CardFlight] '%s' is not a rage cause" % cause)
+		return
 	var cards: Array = []
 	for i in range(amount):
 		cards.append(RAGE_CARD_ID)
 	var stack := LogPlace.location(player_id, LogPlace.AREA_RAGE)
 	var supply := LogPlace.location(player_id, LogPlace.AREA_RAGE_SUPPLY)
-	if cause == CAUSE_RAGE_INCREASE:
+	if RAGE_ONTO_STACK[cause]:
 		emit(events, cards, supply, stack, cause)
 	else:
 		emit(events, cards, stack, supply, cause)

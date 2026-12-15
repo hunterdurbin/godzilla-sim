@@ -44,7 +44,9 @@ enum Cause {
 
 func increase(player_id: int, amount: int, cause: Cause, source_card_id: String = "") -> int:
 	## Raise the player's Rage by `amount` (a Rage increase of `amount`,
-	## GLOSSARY). Emits GameEvents.rage_gained and the log line, then submits
+	## GLOSSARY). Flies its rage cards onto the stack (GameEvents.card_flight,
+	## CardFlight.fly_rage_cards, cause CAUSE_RAGE_INCREASE: one group), emits
+	## GameEvents.rage_gained and the log line, then submits
 	## the Rage abilities to standby (TriggerDispatcher.trigger_rage_changed:
 	## one entry per point for increase watchers, Q381). Returns the amount
 	## gained.
@@ -78,9 +80,11 @@ func decrease(player_id: int, amount: int) -> int:
 	## below the Rage floor ("cannot be reduced below N", EBP05-005,
 	## EffectQueries.get_rage_floor_source); when the floor holds Rage up,
 	## its card is noted and logged (CheckTiming.note_passive_stopped
-	## rage_floor). Leaves one RAGE marker per point and submits the Rage
-	## abilities.
-	return _decrease(player_id, amount, check_timing.effect_controller_id, CardFlight.CAUSE_RAGE_DECREASE)
+	## rage_floor). Flies the rage cards it takes off (GameEvents.card_flight,
+	## CAUSE_RAGE_DECREASE: one group), leaves one RAGE marker per point and
+	## submits the Rage abilities.
+	return _decrease(player_id, amount, check_timing.effect_controller_id,
+			CardFlight.CAUSE_RAGE_DECREASE)
 
 
 func reduce_by_half(player_id: int) -> int:
@@ -152,8 +156,9 @@ func _decrease(player_id: int, amount: int, controller_id: int, flight_cause: St
 
 
 func _lower(player_id: int, new_rage: int, flight_cause: String) -> void:
-	## Set the lower Rage, fly the rage cards it takes off (CardFlight), log it (GameLog.rage_reduced: every decrease,
-	## the start phase reset included), leave one RAGE marker per point for claiming
+	## Set the lower Rage, fly the rage cards it takes off (CardFlight, as
+	## `flight_cause`), log it (GameLog.rage_reduced: every decrease, the
+	## start phase reset included), leave one RAGE marker per point for claiming
 	## abilities (EBP04-089; CheckTiming.resolve drops the unclaimed ones) and
 	## put the Rage abilities in standby.
 	var player := game_state.players[player_id]

@@ -91,7 +91,7 @@ var _fresh_frame: int = -1
 ## Rage cards (GLOSSARY; hunterdurbin/godzilla-sim-issue-tracker#247): the
 ## rage in the last synced state, and the stack of rage-card faces showing
 ## it in the Rage slot (`_render_rage`).
-var _rage: int = 0
+var _synced_rage: int = 0
 var _rage_stack: Control = null
 var _rage_cards: Array[TextureRect] = []
 
@@ -805,7 +805,7 @@ func _sync_monster(state: PlayerState, threat_mod: int = 0, cp_mod: int = 0, thr
 		_update_threat_modifier_badge(monster_card, threat_mod, threat_var_base)
 		_update_monster_cp_badge(monster_card, cp_mod)
 
-	_rage = state.rage
+	_synced_rage = state.rage
 	_render_rage()
 
 
@@ -1286,8 +1286,9 @@ func _style_rage_bg() -> void:
 
 # --- Rage cards (hunterdurbin/godzilla-sim-issue-tracker#247) ---
 
-## The stack of rage-card faces (GLOSSARY Rage card; hunterdurbin/godzilla-sim-issue-tracker#239 row 5), drawn
-## under the Rage slot's labels so the number reads as a badge on it.
+## The stack of rage-card faces (GLOSSARY Rage card;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 5), drawn under the Rage
+## slot's labels so the number reads as a badge on it.
 func _create_rage_stack() -> void:
 	var rage_bg := find_child("RageBg", true, false) as Control
 	if rage_bg == null:
@@ -1298,16 +1299,23 @@ func _create_rage_stack() -> void:
 	_rage_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	rage_bg.add_child(_rage_stack)
 	for i in range(RAGE_STACK_LAYERS):
-		var face := TextureRect.new()
-		face.texture = RAGE_CARD_TEXTURE
-		face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		face.stretch_mode = TextureRect.STRETCH_SCALE
-		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var face := make_rage_face()
 		face.visible = false
 		_rage_stack.add_child(face)
 		_rage_cards.append(face)
 	_rage_stack.resized.connect(_layout_rage_stack)
 	_layout_rage_stack()
+
+
+## A rage card's face, scaled to whatever size it is given, ignoring the
+## mouse: a stack card, or one in flight (FlightQueue).
+static func make_rage_face() -> TextureRect:
+	var face := TextureRect.new()
+	face.texture = RAGE_CARD_TEXTURE
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_SCALE
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return face
 
 
 func _layout_rage_stack() -> void:
@@ -1341,12 +1349,17 @@ func rage_card_rect(i: int) -> Rect2:
 	return Rect2(xf * r.position, xf.basis_xform(r.size))
 
 
-## How far a rage card travels between the stack and this seat's supply
-## (off the field, 6.2): a short way toward this seat's side of the table,
-## down the screen for the near board, up it for the mirrored one.
-func rage_supply_offset() -> Vector2:
-	var card := rage_card_rect(0).size
-	return Vector2(0.0, card.y * (-0.8 if is_mirrored else 0.8))
+## Where the next rage card flies, as [stack place, supply place] (global
+## rects; empty when the stack is not shown): `onto` the stack, the place
+## above the cards on it and the `airborne` ones already flying there; off
+## it, the place just above what it still shows (the leaving card's count
+## is released as it takes off). The supply (off the field, 6.2) is a short
+## way toward this seat's side of the table: down the screen for the near
+## board, up it for the mirrored one.
+func rage_flight_places(onto: bool, airborne: int) -> Array[Rect2]:
+	var stack := rage_card_rect(rage_stack_count() + (airborne if onto else 0))
+	var toward_seat := Vector2(0.0, stack.size.y * (-0.8 if is_mirrored else 0.8))
+	return [stack, Rect2(stack.position + toward_seat, stack.size)]
 
 
 ## Rage cards on the stack now: the synced rage, plus the cards still to
@@ -1354,11 +1367,12 @@ func rage_supply_offset() -> Vector2:
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
 func rage_stack_count() -> int:
 	var incoming: Array = _incoming_ids.get(LogPlace.AREA_RAGE, [])
-	return maxi(0, _rage + _held_counts.get(LogPlace.AREA_RAGE, 0) - incoming.size())
+	return maxi(0, _synced_rage + _held_counts.get(LogPlace.AREA_RAGE, 0) - incoming.size())
 
 
-## One face per rage card on the stack, and the badge and threat bonus
-## beside it counting them.
+## One face per rage card on the stack, and the badge counting them. The
+## threat bonus beside it follows the synced rage at once, like every
+## threat number (hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
 func _render_rage() -> void:
 	var shown := rage_stack_count()
 	for i in range(_rage_cards.size()):
@@ -1366,7 +1380,7 @@ func _render_rage() -> void:
 	if rage_label:
 		rage_label.text = "%d" % shown
 	if rage_threat_label:
-		rage_threat_label.text = "(+%s)" % _format_number(shown * 5000)
+		rage_threat_label.text = "(+%s)" % _format_number(_synced_rage * 5000)
 
 
 func highlight_rage_zone(highlight: bool) -> void:
@@ -1438,7 +1452,7 @@ func reset_visuals() -> void:
 			child.queue_free()
 		overlay.color = Color(0, 0, 0, 0)
 
-	_rage = 0
+	_synced_rage = 0
 	_render_rage()
 
 	# Reset discard card display

@@ -131,6 +131,8 @@ func test_a_host_increase_holds_the_badge_until_the_card_lands() -> void:
 	assert_bool(_queue.is_busy()).is_true()
 	assert_str(_badge(0)).is_equal("2")
 	assert_int(_shown(0)).is_equal(2)
+	# Every other number, the threat bonus included, is not held (row 11).
+	assert_str(_seats[0].rage_threat_label.text).is_equal("(+15,000)")
 	await _drained()
 	assert_str(_badge(0)).is_equal("3")
 	assert_int(_shown(0)).is_equal(3)
@@ -189,6 +191,63 @@ func test_the_reset_clears_the_stack_for_a_client_too() -> void:
 	await _drained()
 	assert_str(_badge(1)).is_equal("0")
 	assert_int(_shown(1)).is_equal(0)
+
+
+func test_a_client_decrease_whose_state_applies_after_the_flight() -> void:
+	_seats[1].sync_to_state(_state(1, 4))
+	_queue.enqueue_all([_rage(1, 1, CardFlight.CAUSE_RAGE_DECREASE)] as Array[Dictionary])
+	_seats[1].sync_to_state(_state(1, 3))
+
+	assert_str(_badge(1)).is_equal("4")
+	await _drained()
+	assert_str(_badge(1)).is_equal("3")
+
+
+func test_an_increase_then_a_reset_queued_together_play_in_order() -> void:
+	_queue.speed_override = 0.5 # a stagger many frames long, so each step is seen
+	_seats[0].sync_to_state(_state(0, 1))
+	_seats[0].sync_to_state(_state(0, 0))
+	var increase := _rage(0, 2, CardFlight.CAUSE_RAGE_INCREASE)
+	var clearing := _rage(0, 3, CardFlight.CAUSE_RAGE_RESET)
+	clearing[CardFlight.KEY_GROUP] = 2
+	_queue.enqueue_all([increase, clearing] as Array[Dictionary])
+
+	assert_str(_badge(0)).is_equal("1")
+	# The increase counts up, then the reset down: its first card takes off
+	# in the frame the increase's last one lands, so "3" may never draw.
+	var seen := await _badges_until_drained(0)
+	assert_array(seen.slice(0, 2)).contains_exactly(["1", "2"])
+	assert_array(seen.slice(-2)).contains_exactly(["1", "0"])
+
+
+func test_a_stack_taller_than_its_drawn_layers_keeps_counting() -> void:
+	var tall: int = _seats[0].RAGE_STACK_LAYERS + 3
+	_seats[0].sync_to_state(_state(0, tall))
+	await get_tree().process_frame
+
+	assert_str(_badge(0)).is_equal(str(tall))
+	assert_int(_seats[0]._rage_cards.filter(func(c: Control) -> bool: return c.visible).size()) \
+			.is_equal(_seats[0].RAGE_STACK_LAYERS)
+	assert_bool(_seats[0].rage_card_rect(tall).has_area()).is_true()
+
+
+func test_clearing_mid_flight_lets_the_next_increase_land_on_the_stack_top() -> void:
+	_seats[0].sync_to_state(_state(0, 0))
+	await get_tree().process_frame
+	_seats[0].sync_to_state(_state(0, 3))
+	_queue.speed_override = 0.5
+	_queue.enqueue(_rage(0, 3, CardFlight.CAUSE_RAGE_INCREASE))
+	for _i in range(10):
+		await get_tree().process_frame
+	_queue.clear() # a seek or rematch while cards are in the air
+	assert_str(_badge(0)).is_equal("3")
+
+	_seats[0].sync_to_state(_state(0, 4))
+	var landings: Array[Rect2] = []
+	_queue.rage_card_launched.connect(func(to: Rect2) -> void: landings.append(to))
+	_queue.enqueue(_rage(0, 1, CardFlight.CAUSE_RAGE_INCREASE))
+	await _drained()
+	assert_array(landings).contains_exactly([_seats[0].rage_card_rect(3)])
 
 
 func test_flights_off_shows_the_new_rage_at_once() -> void:
