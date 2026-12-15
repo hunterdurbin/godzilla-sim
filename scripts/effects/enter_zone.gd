@@ -429,8 +429,9 @@ func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## its monster's zone is crushed right away (11.3) — Crush is an
 	## interrupt rule action (11.1.2.1) — and the abilities that triggers
 	## enter standby. Never prompts.
-	## Signals: the destroy module's on Overload; one log_message
-	## (zone_card_moved); battle_card_crushed (GameEvents) on Crush.
+	## Signals: the destroy module's on Overload; one card_flight (the whole
+	## stack, CardFlight.CAUSE_MOVE); one log_message (zone_card_moved);
+	## battle_card_crushed (GameEvents) on Crush.
 	## Returns false (nothing moves) for an empty source, to_zone == from_zone
 	## or a card that cannot be moved (EffectQueries.can_zone_card_move,
 	## EBP05-044; noted and logged, CheckTiming.note_passive_stopped cannot_move).
@@ -442,6 +443,8 @@ func move_stack(player_id: int, from_zone: int, to_zone: int) -> bool:
 	destruction.destroy(player, to_zone, DestructionEngine.Cause.OVERLOAD)
 	var moved_top: Dictionary = player.get_zone_top_card(from_zone)
 	player.move_zone_stack(from_zone, to_zone)
+	CardFlight.emit(events, player.get_zone_stack(to_zone), LogPlace.location(player_id, LogPlace.AREA_ZONE, from_zone),
+			LogPlace.location(player_id, LogPlace.AREA_ZONE, to_zone), CardFlight.CAUSE_MOVE)
 	h.log_message.emit(GameLog.zone_card_moved(player_id, moved_top.get("id", ""), from_zone, to_zone))
 	dispatcher.trigger_zone_changed(player.player_id, moved_top, from_zone, to_zone)
 	check_timing.crush_now(player_id)
@@ -455,7 +458,9 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	## on_zone_changed, not on_leave_play. The cards that were under it go to
 	## the discard pile (tokens banished) — not destroyed (5.12.1.1). Never
 	## prompts.
-	## Signals: one log_message (zone_card_moved, `under`).
+	## Signals: card_flight, one group: the moved card (CardFlight.CAUSE_MOVE)
+	## and the cards that were under it (zone → discard pile,
+	## CAUSE_EFFECT_DISCARD); one log_message (zone_card_moved, `under`).
 	## Returns false (nothing moves) for the same zone, a zone outside 0-7,
 	## when either zone is empty, or for a card that cannot be moved
 	## (EffectQueries.can_zone_card_move, EBP05-044; GameEvents.passive_applied
@@ -470,6 +475,12 @@ func move_under(player_id: int, from_zone: int, to_zone: int) -> bool:
 	var stack: Array = player.clear_zone(from_zone)
 	CardMover.banish_or_discard(player, stack.slice(1))
 	player.add_card_under_zone(to_zone, stack[0])
+	var from := LogPlace.location(player_id, LogPlace.AREA_ZONE, from_zone)
+	var group := CardFlight.new_group(events)
+	CardFlight.emit(events, [stack[0]], from, LogPlace.location(player_id, LogPlace.AREA_ZONE, to_zone),
+			CardFlight.CAUSE_MOVE, group)
+	CardFlight.emit(events, CardMover.discarded_of(stack.slice(1)), from,
+			LogPlace.location(player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD, group)
 	h.log_message.emit(GameLog.zone_card_moved(player_id, stack[0].get("id", ""), from_zone, to_zone, true))
 	dispatcher.trigger_zone_changed(player_id, stack[0], from_zone, to_zone)
 	# The zone-write hook. The card goes to the bottom of to_zone's stack,

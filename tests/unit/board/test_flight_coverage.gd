@@ -9,7 +9,7 @@ extends GdUnitTestSuite
 
 const NOT_ANIMATED_YET: Array[String] = [
 	CardFlight.CAUSE_PLAY_BATTLE, CardFlight.CAUSE_PLAY_STRATEGY, CardFlight.CAUSE_PLAY_MONSTER,
-	CardFlight.CAUSE_ACTIVATE, CardFlight.CAUSE_FIELD_MOVE,
+	CardFlight.CAUSE_ACTIVATE,
 	CardFlight.CAUSE_RAGE_GAIN, CardFlight.CAUSE_RAGE_RESET, CardFlight.CAUSE_DECK_REFILL,
 	CardFlight.CAUSE_DECK_MOVE,
 ]

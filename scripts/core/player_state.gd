@@ -626,6 +626,14 @@ func get_empty_strategy_zone_indices() -> Array[int]:
 	return empty
 
 
+func get_strategy_zone_index_of(strategy_id: String) -> int:
+	## The strategy zone holding the strategy card `strategy_id`, or -1.
+	for i in range(strategy_zones.size()):
+		if str(strategy_zones[i].get("id", "")) == strategy_id:
+			return i
+	return -1
+
+
 func get_first_empty_strategy_zone_index() -> int:
 	for i in range(strategy_zones.size()):
 		if strategy_zones[i].is_empty():
