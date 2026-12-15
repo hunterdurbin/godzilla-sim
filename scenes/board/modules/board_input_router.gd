@@ -52,6 +52,11 @@ signal intent_committed(intent: BoardIntent)
 ## pulses its step dialog on it. Never emitted for a probe (`allows`).
 signal intent_refused(intent: BoardIntent)
 
+## The PLAYs a drop puts on the card's place (`_note_drop`).
+const DROP_PLAYS: Array[CardEnums.ActionType] = [
+	CardEnums.ActionType.PLAY_BATTLE, CardEnums.ActionType.PLAY_STRATEGY, CardEnums.ActionType.PLAY_MONSTER,
+]
+
 ## Asked before every intent but those never refused (read-only ones and
 ## CONCEDE: `BoardIntent.is_never_refused`), and by the board's offer
 ## narrowing (`allows`). Default: allow everything; null restores that.
@@ -155,8 +160,22 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 			push_warning("[BoardInputRouter] %s: card not in hand" % intent)
 			return false
 	intent_committed.emit(intent)
+	_note_drop(intent)
 	_execute(intent, hand_index)
 	return true
+
+
+## A PLAY dropped on its place (a zone, a strategy slot, the monster) plays
+## as no flight on this board: the card stays where it was dropped
+## (FlightQueue.play_as_dropped; hunterdurbin/godzilla-sim-issue-tracker#239
+## row 23). A drop on the rage area or discard pile is a discard, and flies.
+## Told before the PLAY runs: a host's engine emits its flight at once.
+func _note_drop(intent: BoardIntent) -> void:
+	if intent.kind != BoardIntent.Kind.PLAY or intent.source != &"drag" or not intent.action in DROP_PLAYS:
+		return
+	var queue: FlightQueue = _board.get("flight_queue") if _board else null
+	if queue != null:
+		queue.play_as_dropped(intent.card_id)
 
 
 ## True for the pad-A twin: a commit identical but for its source to the

@@ -73,7 +73,8 @@ func _strategies(player: PlayerState, skip_id: String = "") -> Array[Dictionary]
 
 # --- Trigger dispatchers ---
 
-func trigger_enter(player_id: int, card_data: Dictionary, from_effect: bool = false, through_evolution: bool = false) -> void:
+func trigger_enter(player_id: int, card_data: Dictionary, from_effect: bool = false, through_evolution: bool = false,
+		by_play: bool = true) -> void:
 	## Trigger <Enter> effect on the card that just entered play.
 	## If from_effect is true, marks the card so enter effects know it wasn't played from hand.
 	## If through_evolution is true, marks the card for through-evolution enter effects
@@ -83,7 +84,12 @@ func trigger_enter(player_id: int, card_data: Dictionary, from_effect: bool = fa
 	## be cleared or a later normal replay would re-fire the gated effect.
 	## The <Enter> ability enters standby and resolves at the next check
 	## timing (10.6.2, 10.4.3), alongside whatever else the play triggered.
-	check_timing.submit(_collect_enter_entries(player_id, card_data, from_effect, through_evolution))
+	## `by_play`: the card's own play set it off (StandbyEntry.by_play); false
+	## for an <Enter> set off again later (EBP04-041).
+	var entries := _collect_enter_entries(player_id, card_data, from_effect, through_evolution)
+	for entry: StandbyEntry in entries:
+		entry.by_play = by_play
+	check_timing.submit(entries)
 
 
 func _collect_enter_entries(player_id: int, card_data: Dictionary, from_effect: bool = false, through_evolution: bool = false) -> Array:
@@ -681,7 +687,7 @@ func trigger_all_monster_enter_abilities(player_id: int) -> void:
 	# entry's play mode instead of stamping a fresh "played from hand" entry.
 	trigger_enter(player_id, player.current_monster,
 		player.current_monster.get("played_from_effect", false),
-		player.current_monster.get("played_through_evolution", false))
+		player.current_monster.get("played_through_evolution", false), false)
 
 
 

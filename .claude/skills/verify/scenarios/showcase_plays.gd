@@ -6,7 +6,8 @@ extends RefCounted
 ##   battle   the Play action, seat 0, hand → Zone 3
 ##   evolve   Evolve onto Zone 4's Baby Godzilla, deck → zone
 ##   token    a token (EBP02-T01) appears mid-board → Zone 5; its <Enter>
-##            resolves right after, so no second showcase (decision B:
+##            resolves right after, and a card's play shows once
+##            (hunterdurbin/godzilla-sim-issue-tracker#239 row 24:
 ##            `activate_hold` shows the board settled)
 ##   strategy the Activate action, hand → strategy zone (drawn turned)
 ##   monster  the Play Monster action, hand → invading monster
