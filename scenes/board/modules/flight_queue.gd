@@ -19,10 +19,13 @@ extends Node
 ## pile it leaves keeps counting it until it takes off
 ## (`PlayerBoard.hold_count` / `claim_hand_arrivals`); the pile it lands on
 ## leaves it out of its count and top card until it lands
-## (`PlayerBoard.hold_arrivals`, the discard pile). A card leaving a hand is
-## stood in for at once where the hand card was (`claim_hand_departures`),
-## and flies from there. Cards fly face down unless they leave a public
-## area; a card this viewer may see flips face up as it lands in a face-up
+## (`PlayerBoard.hold_arrivals`, the discard pile and the deck). A card
+## leaving a hand is stood in for at once where the hand card was
+## (`claim_hand_departures`), and flies from there; so is a card leaving
+## the field — a zone, a strategy zone, the monster — at its slot
+## (`_stand_in_field`; hunterdurbin/godzilla-sim-issue-tracker#245): the
+## board's state may already have taken it away. Cards fly face down unless
+## they leave a public area; a card this viewer may see flips face up as it lands in a face-up
 ## hand, or as it leaves for a public pile (a discard) (row 9). Start and
 ## end points come from each seat's PlayerBoard geometry (row 18).
 ##
@@ -66,7 +69,19 @@ const KIND_BY_CAUSE: Dictionary[String, String] = {
 	CardFlight.CAUSE_PLAY_STRATEGY: KIND_SHOWCASE,
 	CardFlight.CAUSE_PLAY_MONSTER: KIND_SHOWCASE,
 	CardFlight.CAUSE_ACTIVATE: KIND_SHOWCASE,
+	CardFlight.CAUSE_OVERLOAD: KIND_DIRECT,
+	CardFlight.CAUSE_CRUSH: KIND_DIRECT,
+	CardFlight.CAUSE_DESTROY: KIND_DIRECT,
+	CardFlight.CAUSE_STRATEGY_CLEAR: KIND_DIRECT,
+	CardFlight.CAUSE_BURST_DISCARD: KIND_DIRECT,
 }
+
+## Areas on the field: a card leaving one is stood in for at once
+## (`_stand_in_field`), and leaves or lands as a card fitted to its slot
+## (`_card_xf`).
+const FIELD_AREAS: Array[String] = [
+	LogPlace.AREA_ZONE, LogPlace.AREA_STRATEGY, LogPlace.AREA_MONSTER,
+]
 
 ## Seconds, at speed 1.0.
 const FLIGHT_TIME := 0.35
@@ -260,11 +275,14 @@ func enqueue(flight: Dictionary) -> void:
 		return
 	_last_entry = entry
 	var src := _player_board(LogPlace.side_of(entry.from()))
-	# A card that comes back never leaves its pile or hand.
+	# A card that comes back (an activation) never leaves its place.
 	if src and not entry.comes_back():
-		src.hold_count(LogPlace.area_of(entry.from()), entry.ids().size())
-		if LogPlace.area_of(entry.from()) == LogPlace.AREA_HAND:
+		var from_area := LogPlace.area_of(entry.from())
+		src.hold_count(from_area, entry.ids().size())
+		if from_area == LogPlace.AREA_HAND:
 			_stand_in(entry, src)
+		elif FIELD_AREAS.has(from_area):
+			_stand_in_field(entry, src)
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	if dest and entry.is_showcase():
 		if not entry.comes_back():
@@ -314,15 +332,62 @@ func _stand_in(entry: Entry, src: PlayerBoardScript) -> void:
 		entry.stand_ins[k] = fly
 
 
+## A flight leaving the field: put a card at its slot for each card, face
+## up (the field is public), so the slot still shows it until its flight
+## takes off — the state that took it away may apply first, and earlier
+## groups may still be playing. The top card (the first id) is drawn on
+## top, and a stack whose cards fly as several flights (a redirect: the top
+## card to the deck, the rest to the discard pile) keeps its order: a later
+## flight's cards are drawn under the ones already standing there. By
+## z_index: a top_level card's draw order does not follow move_child.
+func _stand_in_field(entry: Entry, src: PlayerBoardScript) -> void:
+	var rect := src.flight_rect(LogPlace.area_of(entry.from()), LogPlace.index_of(entry.from()))
+	if not rect.has_area():
+		return
+	var depth := _stand_ins_at(entry.from())
+	for k in range(entry.ids().size()):
+		var fly := _spawn(str(entry.ids()[k]), {}, false)
+		fly.z_index = FLY_Z - depth - k
+		var at := _card_xf(rect, fly.size)
+		_place(0.0, fly, at, at, fly.size)
+		entry.stand_ins[k] = fly
+
+
+## How many queued cards stand at `from` already.
+func _stand_ins_at(from: Dictionary) -> int:
+	var count := 0
+	for group in _groups:
+		for queued in group.entries:
+			if LogPlace.same(queued.from(), from):
+				for fly in queued.stand_ins:
+					if is_instance_valid(fly):
+						count += 1
+	return count
+
+
+## Where a card of `natural` size sits in a field slot's global `rect`:
+## centred, as big as fits, turned -90° in a landscape slot as a strategy
+## card is (Slot._fit_card_in_slot).
+static func _card_xf(rect: Rect2, natural: Vector2) -> Transform2D:
+	if rect.size.x > rect.size.y:
+		var s := minf(rect.size.x / natural.y, rect.size.y / natural.x)
+		var drawn := Vector2(natural.y, natural.x) * s
+		var corner := rect.position + (rect.size - drawn) / 2.0
+		return Transform2D(-PI / 2.0, Vector2(s, s), 0.0, corner + Vector2(0.0, drawn.y))
+	var scale := minf(rect.size.x / natural.x, rect.size.y / natural.y)
+	var size := natural * scale
+	return Transform2D(0.0, Vector2(scale, scale), 0.0, rect.position + (rect.size - size) / 2.0)
+
+
 ## A flying card on top of the board, showing `id` (`card_data` when the
 ## board had it, else looked up), face down when `face_down`.
 func _spawn(id: String, card_data: Dictionary, face_down: bool) -> Control:
 	var fly: Control = CARD_SCENE.instantiate()
 	fly.top_level = true
-	fly.z_index = FLY_Z
-	# Placed by whole transforms (`_place`): Card.tscn's centre pivot would
-	# shift a scaled card off its rect.
+	# Card.tscn turns about its middle (hover); a flight's transforms place
+	# its top-left corner.
 	fly.pivot_offset = Vector2.ZERO
+	fly.z_index = FLY_Z
 	_ignore_mouse(fly)
 	_board.add_child(fly)
 	var data := card_data if not card_data.is_empty() else StateCodec.id_to_card(id)
@@ -463,7 +528,8 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	var natural: Vector2 = fly.size
 	if to is Rect2:
 		var rect: Rect2 = to
-		to = Transform2D(0.0, rect.size / natural, 0.0, rect.position)
+		to = _card_xf(rect, natural) if FIELD_AREAS.has(LogPlace.area_of(entry.to())) \
+				else Transform2D(0.0, rect.size / natural, 0.0, rect.position)
 	_place(0.0, fly, from_xf, to, natural)
 	var tween := fly.create_tween()
 	# A card that lands face up in a public area (a discard) turns over as
@@ -529,7 +595,7 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 			if "card_data" in fly else false
 	var mid_xf := _showcase_xf(natural, turned)
 	var land_rect := dest.flight_rect(LogPlace.area_of(to), LogPlace.index_of(to)) if dest else Rect2()
-	var land_xf := _fit_xf(land_rect, natural, turned) if land_rect.has_area() else mid_xf
+	var land_xf := _card_xf(land_rect, natural) if land_rect.has_area() else mid_xf
 	if entry.stand_ins[k] == null:
 		var start := Rect2()
 		if entry.comes_back() and target:
@@ -563,13 +629,6 @@ func _showcase_xf(natural: Vector2, turned: bool) -> Transform2D:
 	var board_rect: Rect2 = (_board as Control).get_global_rect()
 	return _centred_xf(board_rect.get_center(), board_rect.size.y * SHOWCASE_HEIGHT / natural.y,
 			natural, turned)
-
-
-## The card drawn as large as fits in `rect`, centred; `turned` a quarter
-## turn left (a strategy card landing in a slot that shows no card).
-static func _fit_xf(rect: Rect2, natural: Vector2, turned: bool) -> Transform2D:
-	var drawn := Vector2(natural.y, natural.x) if turned else natural
-	return _centred_xf(rect.get_center(), minf(rect.size.x / drawn.x, rect.size.y / drawn.y), natural, turned)
 
 
 static func _centred_xf(centre: Vector2, grow: float, natural: Vector2, turned: bool) -> Transform2D:

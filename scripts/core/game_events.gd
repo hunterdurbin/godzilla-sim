@@ -109,7 +109,7 @@ var _flight_group: int = 0
 
 
 ## A new flight group for one engine operation (CardFlight.emit takes one
-## per call).
+## per call unless its caller passes one: an operation of several flights).
 func next_flight_group() -> int:
 	_flight_group += 1
 	return _flight_group

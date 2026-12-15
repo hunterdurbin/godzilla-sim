@@ -8,8 +8,7 @@ extends GdUnitTestSuite
 ## track's tickets shrink the list; #248 empties it.
 
 const NOT_ANIMATED_YET: Array[String] = [
-	CardFlight.CAUSE_OVERLOAD, CardFlight.CAUSE_CRUSH,
-	CardFlight.CAUSE_DESTROY, CardFlight.CAUSE_STRATEGY_CLEAR, CardFlight.CAUSE_FIELD_MOVE,
+	CardFlight.CAUSE_FIELD_MOVE,
 	CardFlight.CAUSE_RAGE_GAIN, CardFlight.CAUSE_RAGE_RESET, CardFlight.CAUSE_DECK_REFILL,
 	CardFlight.CAUSE_DECK_MOVE,
 ]
