@@ -413,3 +413,18 @@ func test_a_revealed_flight_survives_the_wire() -> void:
 			CardFlight.CAUSE_ADD_TO_HAND, 3, true)
 	var decoded := CardFlight.from_wire(JSON.parse_string(JSON.stringify(flight)))
 	assert_array(_ids(CardFlight.for_viewer(decoded, 1))).contains_exactly(["X"])
+
+
+func test_a_taken_card_that_is_played_keeps_no_origin_for_a_later_move() -> void:
+	# A card a discard search took, then played into a zone: a later move of
+	# it must not fly from the discard pile (that would also show its id to
+	# the opponent on a hidden move).
+	var state := States.make_state()
+	state.players[0].discard_pile.append(Cards.battle(1, 1000, "R"))
+	var session := _session(state)
+	var handler: EffectHandler = session["effect_handler"]
+
+	await _as_effect(handler, func() -> void:
+		var card: Dictionary = await handler.search_discard(0, func(_c: Dictionary) -> bool: return true, "")
+		handler.mover.play_from_discard(0, card, 3)
+		assert_dict(handler.mover.take_origin(card)).is_empty())

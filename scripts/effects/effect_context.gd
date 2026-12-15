@@ -124,14 +124,12 @@ func announce_zone_choice(player: PlayerState, zone_idx: int) -> void:
 func mill(count: int = 1, show_reveal: bool = true) -> Array[Dictionary]:
 	## Send the top `count` cards from owner's deck to the discard pile.
 	## Returns the milled cards (empty if the deck was empty). Flies them
-	## (CardFlight.CAUSE_EFFECT_DISCARD, deck → discard pile). Logs an
+	## (CardMover.mill: deck → discard pile). Logs an
 	## effect_milled_cards entry attributed to ctx.card_data. When `show_reveal`
 	## is true (default) the milled cards are shown to the player via
 	## reveal_cards; pass false when the caller has already presented the
 	## cards (e.g. EBP03-031 prompts before milling).
-	var milled := owner.mill_cards(count)
-	CardFlight.emit(effect_handler.events, milled, LogPlace.location(owner.player_id, LogPlace.AREA_DECK),
-			LogPlace.location(owner.player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD)
+	var milled := effect_handler.mover.mill(owner.player_id, count)
 	if not milled.is_empty():
 		effect_handler.log_message.emit(
 			GameLog.effect_milled_cards(owner.player_id, card_data.get("id", ""), milled))

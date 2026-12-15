@@ -152,6 +152,7 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	## on the deck bottom).
 	var player := game_state.players[player_id]
 	if by_effect and not can_enter(player_id, card, zone_idx):
+		h.mover.take_origin(card)  # back where it was taken from: no flight
 		if (source == Source.DECK or source == Source.EVOLUTION) and not player.main_deck.has(card):
 			player.put_on_deck_bottom(card)
 		return false
@@ -165,6 +166,7 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	if source == Source.EVOLUTION:
 		_announce_evolution(player, card, zone_idx, by_effect)
 	player.push_zone_card(zone_idx, card)
+	h.mover.take_origin(card)  # it flies from `source`, never from a noted take
 	CardFlight.emit(events, [card], _origin(player_id, source),
 			LogPlace.location(player_id, LogPlace.AREA_ZONE, zone_idx), CardFlight.CAUSE_PLAY_BATTLE)
 	if not by_effect and events != null:
@@ -263,6 +265,7 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 	if not old_monster.is_empty():
 		player.push_under_monster(old_monster)
 	player.set_current_monster(card)
+	h.mover.take_origin(card)
 	CardFlight.emit(events, [card], LogPlace.location(player_id, LogPlace.AREA_MONSTER_DECK
 			if source == MonsterSource.MONSTER_DECK else LogPlace.AREA_HAND),
 			LogPlace.location(player_id, LogPlace.AREA_MONSTER), CardFlight.CAUSE_PLAY_MONSTER)
@@ -316,6 +319,7 @@ func play_strategy(player_id: int, card: Dictionary, source: Source, by_effect: 
 		return -1
 	_take_from_area(player, card, source)
 	player.place_strategy(idx, card, game_state.turn_number)
+	h.mover.take_origin(card)
 	CardFlight.emit(events, [card], _origin(player_id, source),
 			LogPlace.location(player_id, LogPlace.AREA_STRATEGY, idx), CardFlight.CAUSE_PLAY_STRATEGY)
 	if events != null:
