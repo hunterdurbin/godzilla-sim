@@ -393,10 +393,16 @@ func play_as_dropped(card_id: String) -> void:
 	_dropped_id = card_id
 
 
+## Forget the drop `play_as_dropped` noted: the dropped card went back to
+## the hand (a cancelled play), so its later play is showcased.
+func forget_drop() -> void:
+	_dropped_id = ""
+
+
 ## Queue one flight (already blanked for this board's seat). A cause with no
 ## animation kind yet, or speed 0, plays nothing.
 func enqueue(flight: Dictionary) -> void:
-	if _is_dropped_play(flight):
+	if _take_dropped_play(flight):
 		return
 	if speed <= 0.0 or not KIND_BY_CAUSE.has(str(flight.get(CardFlight.KEY_CAUSE, ""))):
 		return
@@ -439,9 +445,9 @@ func enqueue(flight: Dictionary) -> void:
 		_play_next.call_deferred(_epoch)
 
 
-## Whether `flight` is the play of the card this board's player dropped
-## (`play_as_dropped`). Every play from a hand uses the drop up.
-func _is_dropped_play(flight: Dictionary) -> bool:
+## Use up the drop `play_as_dropped` noted on the first play from a hand
+## (`flight`, or a later one); true when that play is the dropped card's.
+func _take_dropped_play(flight: Dictionary) -> bool:
 	if _dropped_id.is_empty() or not PLAY_CAUSES.has(str(flight.get(CardFlight.KEY_CAUSE, ""))) \
 			or LogPlace.area_of(flight.get(CardFlight.KEY_FROM, {})) != LogPlace.AREA_HAND:
 		return false
@@ -610,7 +616,7 @@ func _claim_late(entry: Entry) -> void:
 func clear() -> void:
 	_epoch += 1
 	_groups.clear()
-	_dropped_id = ""
+	forget_drop()
 	_current = null
 	_landed.clear()
 	for fly in _flying:

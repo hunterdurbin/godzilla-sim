@@ -124,8 +124,13 @@ func allows(probe: BoardIntent) -> bool:
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 13). Not a refusal: the
 ## offers re-derive when the queue drains (FlightQueue.busy_changed).
 func _held_by_flights(intent: BoardIntent) -> bool:
-	var queue: FlightQueue = _board.get("flight_queue") if _board else null
+	var queue := _flight_queue()
 	return queue != null and queue.holds(intent)
+
+
+## The board's FlightQueue; null on a board without one (tests).
+func _flight_queue() -> FlightQueue:
+	return _board.get("flight_queue") if _board else null
 
 
 ## Run `intent` unless the policy refuses it. `before_run`, when given, is
@@ -173,7 +178,7 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 func _note_drop(intent: BoardIntent) -> void:
 	if intent.kind != BoardIntent.Kind.PLAY or intent.source != &"drag" or not intent.action in DROP_PLAYS:
 		return
-	var queue: FlightQueue = _board.get("flight_queue") if _board else null
+	var queue := _flight_queue()
 	if queue != null:
 		queue.play_as_dropped(intent.card_id)
 

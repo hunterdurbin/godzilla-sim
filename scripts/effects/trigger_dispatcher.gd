@@ -685,6 +685,7 @@ func trigger_all_monster_enter_abilities(player_id: int) -> void:
 		return
 	# Pass the card's own marks back so the re-trigger keeps the original
 	# entry's play mode instead of stamping a fresh "played from hand" entry.
+	# Its own play does not set it off (by_play = false): it is showcased.
 	trigger_enter(player_id, player.current_monster,
 		player.current_monster.get("played_from_effect", false),
 		player.current_monster.get("played_through_evolution", false), false)
