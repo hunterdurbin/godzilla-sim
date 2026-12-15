@@ -8,7 +8,9 @@ extends RefCounted
 ##   token    a token (EBP02-T01) appears mid-board → Zone 5; its <Enter>
 ##            resolves right after, and a card's play shows once
 ##            (hunterdurbin/godzilla-sim-issue-tracker#239 row 24:
-##            `activate_hold` shows the board settled)
+##            `token_enter_settled` shows the board settled)
+##   activate an ability used later (the Zone 3 card's, resolved on the
+##            spot) leaves its place for the middle and comes back
 ##   strategy the Activate action, hand → strategy zone (drawn turned)
 ##   monster  the Play Monster action, hand → invading monster
 ##   rankup   a monster card from the monster deck (the counter rank-up's
@@ -64,16 +66,19 @@ func run(v: Node) -> void:
 	v.h.enter_zone.enter(0, v.ed.mint_card("EBP02-033"), 3, EnterZone.Source.EVOLUTION)
 	await _capture(v, "evolve")
 
-	# token, then its <Enter> resolving (an activation)
+	# token, then its <Enter> resolving (by its play: no showcase)
 	v.ed.set_rage(1, 2)
 	v.h.create_token_in_zone(p0, "EBP02-T01", 4)
 	v.h.check_timing.resolve()
 	await v.wait(HOLD_AT)
 	v.shot("token_hold")
-	await v.wait(2.1 - HOLD_AT) # the play's showcase (~1.4 s), then the <Enter>'s
-	v.shot("activate_hold")
+	await v.wait(2.1 - HOLD_AT) # past the play's showcase (~1.4 s); its <Enter> shows none
+	v.shot("token_enter_settled")
 	await _drained(v)
-	v.shot("activate_landed")
+
+	# activate: an ability used later still showcases (row 24)
+	v.h.check_timing.run_effect(0, p0.get_zone_top_card(2), func() -> void: pass, "on_phase_start")
+	await _capture(v, "activate")
 
 	# strategy: the Activate action (its text resolves after: an activation)
 	v.ed.add_to_hand(0, v.ed.mint_card("EBP04-089"))
