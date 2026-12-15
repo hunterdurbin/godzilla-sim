@@ -185,7 +185,7 @@ func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,
 	return true
 
 
-func enter_stack(player_id: int, stack: Array, zone_idx: int) -> bool:
+func enter_stack(player_id: int, stack: Array, zone_idx: int, strategy_idx: int = -1) -> bool:
 	## A battle-card stack placed under a strategy card (top first) is played
 	## into `zone_idx`, keeping it stacked ("play each battle card underneath
 	## it, keeping them stacked", EBP05-058;
@@ -199,7 +199,10 @@ func enter_stack(player_id: int, stack: Array, zone_idx: int) -> bool:
 	## "when played" watchers enter standby. The caller has taken the stack out of
 	## PlayerState.stacks_under_strategy. Never prompts.
 	## Signals: the destroy module's own on Overload; GameEvents.card_flight
-	## (CAUSE_PLAY_BATTLE, the top card, strategy area → zone); one log_message.
+	## (CAUSE_PLAY_BATTLE, the top card, strategy zone `strategy_idx` → zone:
+	## the zone of the strategy card it was under, -1 for the whole strategy
+	## area when that card has left it; hunterdurbin/godzilla-sim#373
+	## review); one log_message.
 	## Returns false (nothing enters) for a rule-illegal zone or an empty stack.
 	if stack.is_empty() or not can_enter(player_id, stack[0], zone_idx):
 		return false
@@ -210,7 +213,7 @@ func enter_stack(player_id: int, stack: Array, zone_idx: int) -> bool:
 		play_logged = _overload_logging_play_first(player, top, zone_idx, Source.UNDER_STRATEGY, true)
 	for i in range(stack.size() - 1, -1, -1):
 		player.push_zone_card(zone_idx, stack[i])
-	CardFlight.emit(events, [top], _origin(player_id, Source.UNDER_STRATEGY),
+	CardFlight.emit(events, [top], LogPlace.location(player_id, LogPlace.AREA_STRATEGY, strategy_idx),
 			LogPlace.location(player_id, LogPlace.AREA_ZONE, zone_idx), CardFlight.CAUSE_PLAY_BATTLE)
 	if not play_logged:
 		_log_entry(player_id, top, zone_idx, Source.UNDER_STRATEGY, true)
@@ -333,8 +336,8 @@ func play_strategy(player_id: int, card: Dictionary, source: Source, by_effect: 
 static func _origin(player_id: int, source: Source) -> Dictionary:
 	## Where a play's flight leaves from (CardFlight): the area `source`
 	## names. A token comes from nowhere ({}: it appears mid-board), and a
-	## stack under a strategy card from the strategy area (its zone is gone
-	## by then: -1).
+	## stack under a strategy card from the strategy area (`enter_stack`
+	## names its zone).
 	match source:
 		Source.HAND:
 			return LogPlace.location(player_id, LogPlace.AREA_HAND)

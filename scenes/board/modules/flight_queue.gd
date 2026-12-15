@@ -49,7 +49,8 @@ extends Node
 ## flies its stack as one card, the top one (`Entry.is_stack`). It stands
 ## where the stack stood until it takes off (`_stand_in_stack`), and the
 ## card on top of the destination zone hides until it lands
-## (`PlayerBoard.hold_arrivals`). The steps of a multi-zone advance are one
+## (`PlayerBoard.hold_arrivals`, per place: a card of the same id elsewhere,
+## a mirror match's other monster, stays shown). The steps of a multi-zone advance are one
 ## group each: the next step takes the landed card on (`Entry.next`), so the
 ## monster is drawn once, zone by zone. A flight may land on the other
 ## seat's board (the victory step into the opponent's zone 8).
@@ -397,11 +398,12 @@ func enqueue(flight: Dictionary) -> void:
 			_stand_in_field(entry, src)
 		if from_area == LogPlace.AREA_MONSTER and LogPlace.side_of(entry.from()) != LogPlace.side_of(entry.to()):
 			entry.holds_source = true
-			src.hold_arrivals(LogPlace.AREA_MONSTER, entry.ids())
+			src.hold_arrivals(LogPlace.AREA_MONSTER, entry.ids(), false, LogPlace.index_of(entry.from()))
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	# An activation's card hides at its place only once it takes off.
 	if dest and not entry.comes_back():
-		dest.hold_arrivals(LogPlace.area_of(entry.to()), entry.ids(), entry.is_showcase())
+		dest.hold_arrivals(LogPlace.area_of(entry.to()), entry.ids(), entry.is_showcase(),
+				LogPlace.index_of(entry.to()))
 	_claim(entry)
 	if _claims_hand(entry) and entry.unclaimed() > 0 and not claim_hand.is_valid():
 		# A client's destination cards appear when the broadcast's state
@@ -502,10 +504,15 @@ func _stand_in_field(entry: Entry, src: PlayerBoardScript) -> void:
 		entry.stand_ins[k] = fly
 
 
-## How many queued cards stand at `from` already.
+## How many cards of the group playing and the queued ones stand at `from`
+## already.
 func _stand_ins_at(from: Dictionary) -> int:
+	var groups: Array[Group] = []
+	if _current:
+		groups.append(_current)
+	groups.append_array(_groups)
 	var count := 0
-	for group in _groups:
+	for group in groups:
 		for queued in group.entries:
 			if LogPlace.same(queued.from(), from):
 				for fly in queued.stand_ins:
@@ -610,18 +617,19 @@ func _play_next(epoch: int) -> void:
 	_landed.clear()
 	_group_speed = speed
 	_group_hold = _hold_now()
-	var order := 0
+	# Each card waits for the ones before it, each by its own step: a
+	# stagger after a direct card, the whole showcase after a showcased one
+	# (showcased cards take turns mid-board).
+	var delay := 0.0
 	_landings_left = 0
 	for entry in group.entries:
 		_landings_left += entry.flown()
-		# Showcased cards take turns mid-board.
 		var step := 0.0
 		if _group_speed > 0.0:
 			step = _showcase_time() if entry.is_showcase() else STAGGER / _group_speed
 		for k in range(entry.flown()):
-			var delay := order * step
 			_launch.call_deferred(entry, k, delay, epoch)
-			order += 1
+			delay += step
 	if _landings_left == 0:
 		_play_next.call_deferred(epoch)
 
@@ -860,8 +868,10 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	var dest := _player_board(LogPlace.side_of(to))
 	if src and not entry.comes_back():
 		src.hold_count(LogPlace.area_of(from), -1)
+		# A play from the discard pile: the pile stops showing it now.
+		src.release_departure(LogPlace.area_of(from), id)
 	if dest and entry.comes_back():
-		dest.hold_arrivals(LogPlace.area_of(to), [id])
+		dest.hold_arrivals(LogPlace.area_of(to), [id], false, LogPlace.index_of(to))
 	var fly: Control = entry.stand_ins[k]
 	if _group_speed <= 0.0:
 		_land_showcase(entry, id, fly, epoch)
@@ -971,7 +981,7 @@ func _land_showcase(entry: Entry, id: String, fly: Control, epoch: int) -> void:
 		fly.queue_free()
 	var dest := _player_board(LogPlace.side_of(entry.to()))
 	if dest:
-		dest.land_arrival(LogPlace.area_of(entry.to()), id)
+		dest.land_arrival(LogPlace.area_of(entry.to()), id, LogPlace.index_of(entry.to()))
 	_landings_left -= 1
 	if _landings_left <= 0:
 		_play_next(epoch)
@@ -1036,9 +1046,9 @@ func _land(entry: Entry, k: int, target: Control, fly: Control, epoch: int) -> v
 	var landing: Array = entry.ids() if entry.is_stack() else entry.ids().slice(k, k + 1)
 	for id: Variant in landing:
 		if dest:
-			dest.land_arrival(LogPlace.area_of(entry.to()), str(id))
+			dest.land_arrival(LogPlace.area_of(entry.to()), str(id), LogPlace.index_of(entry.to()))
 		if src:
-			src.land_arrival(LogPlace.AREA_MONSTER, str(id))
+			src.land_arrival(LogPlace.AREA_MONSTER, str(id), LogPlace.index_of(entry.from()))
 	if dest and is_instance_valid(target):
 		dest.land_hand_card(target)
 	_landings_left -= 1

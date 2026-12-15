@@ -192,6 +192,44 @@ func test_a_victory_step_lands_on_the_mirrored_opponents_zone_8() -> void:
 	assert_bool(_shown(monster)).is_true()
 
 
+func test_a_mirror_victory_step_leaves_the_opponents_own_monster_shown() -> void:
+	# Both seats invade with "T-MON" (monster cards carry no per-copy id):
+	# the step into seat 0's zone 8 holds that place only, not seat 0's own
+	# monster (hunterdurbin/godzilla-sim#373 review).
+	_seats[0].sync_to_state(_player(0, {"monster_zone": 2}))
+	_seats[1].sync_to_state(_player(1, {"monster_zone": 8}))
+	await get_tree().process_frame
+	var own: Control = _seats[0].monster_card
+	var mover: Control = _seats[1].monster_card
+	_seats[1].sync_to_state(_player(1, {"monster_zone": 9}))
+	_queue.enqueue(_flight(["T-MON"], _monster(1, 7), _zone(0, 7), CardFlight.CAUSE_ADVANCE, 1))
+
+	assert_bool(_shown(mover)).is_false()
+	assert_bool(_shown(own)).is_true()
+	await _drained()
+	assert_bool(_shown(own)).is_true()
+	assert_bool(_shown(mover)).is_true()
+
+
+func test_a_later_flight_from_a_slot_stands_under_the_playing_groups_stand_ins() -> void:
+	# The group playing now still has cards standing at zone 3 (staggered
+	# take-offs): a flight queued from there after it starts is drawn under
+	# them (hunterdurbin/godzilla-sim#373 review).
+	_queue.speed_override = 0.25
+	var discard := LogPlace.location(0, LogPlace.AREA_DISCARD)
+	_queue.enqueue(_flight(["A", "B", "C"], _zone(0, 2), discard, CardFlight.CAUSE_DESTROY, 1))
+	await get_tree().process_frame
+	assert_object(_queue._current).is_not_null()
+	var standing: Array[Control] = _queue._current.entries[0].stand_ins.duplicate()
+
+	_queue.enqueue(_flight(["D"], _zone(0, 2), discard, CardFlight.CAUSE_EFFECT_DISCARD, 2))
+
+	var later: Control = _queue._groups.back().entries[0].stand_ins[0]
+	assert_object(later).is_not_null()
+	for fly in standing:
+		assert_int(later.z_index).is_less(fly.z_index)
+
+
 func test_flights_off_shows_the_moved_card_at_once() -> void:
 	_queue.speed_override = 0.0
 	_seats[0].sync_to_state(_player(0, {"monster_zone": 8, "zone_cards": {4: Cards.battle(1, 1000, "A")}}))
