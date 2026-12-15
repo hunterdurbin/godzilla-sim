@@ -1431,16 +1431,18 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 					stack = s
 					break
 		remaining.erase(stack)
+		# Where the stack flies from: the strategy card's zone (-1 once it has
+		# left the area).
+		var strat_idx := player.get_strategy_zone_index_of(str(strategy_card.get("id", "")))
 		var top: Dictionary = stack[0]
 		var candidates: Array[int] = []
 		if _open_zones(pid, top, [], used_zones).is_empty():
 			used_zones.clear()  # "if possible" (5.11.1.3): every zone is taken
-		var enter_at := func(z: int) -> bool: return enter_zone.enter_stack(pid, stack, z)
+		var enter_at := func(z: int) -> bool: return enter_zone.enter_stack(pid, stack, z, strat_idx)
 		var zone_idx: int = await _prompt_zone_and_enter(pid, top, candidates, used_zones,
 				tr("STR_EFF_PLAY_ZONES_FMT") % top.get("name", "card"), false, enter_at)
 		if zone_idx < 0:
 			banish_or_discard(player, stack)
-			var strat_idx := player.get_strategy_zone_index_of(str(strategy_card.get("id", "")))
 			if strat_idx >= 0:
 				CardFlight.fly_leaving(events, stack, LogPlace.location(pid, LogPlace.AREA_STRATEGY, strat_idx),
 						LogPlace.location(pid, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD)

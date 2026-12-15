@@ -659,17 +659,6 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 		for sfx_name in envelope["sfx"]:
 			SfxManager.play(str(sfx_name))
 
-	# Queue piggybacked card flights before the state applies, so the board
-	# holds their landing places when it renders the new state.
-	if envelope.get("fl") is Array:
-		var flights: Array[Dictionary] = []
-		for raw: Variant in envelope["fl"]:
-			var flight := CardFlight.from_wire(raw)
-			if not flight.is_empty():
-				flights.append(flight)
-		if not flights.is_empty():
-			client_board.play_flights(flights)
-
 	var version: int = int(envelope.get("v", 0))
 	var base_version: int = int(envelope.get("bv", -1))
 	var payload: Dictionary = envelope.get("d", {})
@@ -805,6 +794,13 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 				push_warning("[DELTA] Hash mismatch after delta apply — requesting resync")
 				_request_resync_throttled()
 
+	# Queue piggybacked card flights just before the state applies, so the
+	# board holds their landing places when it renders the new state. Only
+	# here: an envelope refused above (a stale delta base, a resync) never
+	# applies, so its flights must not play (hunterdurbin/godzilla-sim#373
+	# review).
+	_play_envelope_flights(envelope)
+
 	# Update UI
 	var client_phase := int(data["current_phase"]) as CardEnums.GamePhase
 	var client_sub_phase: int = int(data.get("current_sub_phase", 0))
@@ -813,6 +809,21 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	# First successful apply: session is ready for client-side module binding
 	_session.mark_client_started()
 	_session.client_state_applied.emit()
+
+
+## Client: hand a state envelope's card flights (`fl`, CardFlight wire form,
+## already blanked for this seat) to the ClientBoard port, decoded; a
+## malformed one is dropped.
+func _play_envelope_flights(envelope: Dictionary) -> void:
+	if not envelope.get("fl") is Array:
+		return
+	var flights: Array[Dictionary] = []
+	for raw: Variant in envelope["fl"]:
+		var flight := CardFlight.from_wire(raw)
+		if not flight.is_empty():
+			flights.append(flight)
+	if not flights.is_empty():
+		client_board.play_flights(flights)
 
 
 ## Client -> Host: request full state resend (delta base version mismatch or
