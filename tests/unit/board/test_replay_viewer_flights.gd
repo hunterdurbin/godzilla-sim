@@ -86,7 +86,9 @@ func _deck_text() -> String:
 
 func test_a_step_flies_the_drawn_cards_into_the_hand_panel() -> void:
 	await _open(_replay(true))
-	_viewer._flights.speed_override = 4.0
+	# Slow enough that two frames never see every card take off, even under
+	# the full suite's load (it flaked at 4.0).
+	_viewer._flights.speed_override = 0.5
 	_viewer._on_next_pressed()
 	await get_tree().process_frame
 	await get_tree().process_frame
