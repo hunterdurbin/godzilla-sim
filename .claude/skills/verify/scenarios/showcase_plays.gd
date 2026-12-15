@@ -5,8 +5,9 @@ extends RefCounted
 ## (mid-showcase) and `<kind>_landed` for:
 ##   battle   the Play action, seat 0, hand → Zone 3
 ##   evolve   Evolve onto Zone 4's Baby Godzilla, deck → zone
-##   token    a token (EBP02-T01) appears mid-board → Zone 5, then its
-##            <Enter> resolves (activate: the token leaves and comes back)
+##   token    a token (EBP02-T01) appears mid-board → Zone 5; its <Enter>
+##            resolves right after, so no second showcase (decision B:
+##            `activate_hold` shows the board settled)
 ##   strategy the Activate action, hand → strategy zone (drawn turned)
 ##   monster  the Play Monster action, hand → invading monster
 ##   rankup   a monster card from the monster deck (the counter rank-up's
