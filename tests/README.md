@@ -13,12 +13,9 @@ binary (e.g. `/Users/hunterdurbin/Downloads/Godot.app/Contents/MacOS/Godot`).
 Plus `ui/` — board/UI scenes run directly with `godot --headless --quit-after N res://tests/ui/<Name>.tscn` (each prints `<NAME>_PASS`): the controller-nav tests, `ChoicePanelGeometryTest`, `BoardIntentTraceTest` (golden of the BoardIntents real input produces, ADR 0009; offer probes are not recorded), `IntentPolicyBoardTest` (a fixture IntentPolicy allowing one battle card's play into Zone 2: the offers narrow to it, every other drag, click and pad press is refused and signalled, a refused answer keeps its prompt open, looking still works; hunterdurbin/godzilla-sim-issue-tracker#184), and `StrategyZoneChoiceTest` (the strategy-zone pick of a strategy play by mouse and pad, and no pick with one free zone; hunterdurbin/godzilla-sim-issue-tracker#189), plus the tutorial's `BoardTargetsTest`, `LessonModeBootTest`, `LessonHoldTeardownTest`, `LessonRunnerTeardownTest`, `LessonLayerTest`, `LessonSelectPadNavTest` (lesson select with the controller: course, checkmarks, Continue, Exit) and `LessonPlaythroughTest` (a shipped lesson, `LESSON_PATH`, played step by step by mouse, drag or pad; `scenes/tutorial/README.md` § Tests). The board-input refactor tickets run them as their standard check; CI runs only the lesson playthroughs: `tests/ui/run_lesson_playthroughs.sh <godot> [--mode mouse|pad|mobile|all]...` plays every shipped lesson (a `lesson_course.gd` row whose file exists), one headless Godot each, polling the log for the PASS line and killing its own PID (headless Godot can wedge at exit); a non-PASS, a `SCRIPT ERROR` or no verdict in `$LESSON_TIMEOUT` (240 s) fails. The `Lesson Playthroughs` job of `tests.yml` runs the mouse mode on every PR (~1.5 min locally, +~1.5-2.5 min of CI in its own job beside Unit Tests); `nightly-sim.yml` runs pad + mobile nightly. A lesson ticket adds nothing: its file appearing in the course is enough. On a flake fix the driver's timing, don't retry. A synthetic physical joypad press in these tests needs its release event: GamepadInput injects a rebindable action once per press and drops repeats until the release (#224), so an unreleased A swallows every later A.
 
 **Animation smoke** (headful, not CI): `.claude/skills/verify/animation_smoke.sh <godot> [out_dir]`
-drives the real board through every card-flight kind at Normal speed and
-writes one screenshot per `CardFlight.CAUSES` entry to `<out_dir>/<cause>.png`
-(`verify` skill § Animation smoke). Its plan, `animation_smoke_plan.json`, is
-checked against `CardFlight.CAUSES` by `unit/board/test_animation_smoke_plan.gd`,
-so a new flight cause without a smoke step fails the unit suite. Run it after
-changing flight animation code.
+writes one screenshot per card-flight kind (`verify` skill § Animation smoke).
+`unit/board/test_animation_smoke_plan.gd` fails a `CardFlight.CAUSES` entry
+with no smoke step.
 
 Run the harness after touching the session/server/board RPC surface. Unit
 and harness never run the real GameBoard `_ready`: verify board UI headfully
