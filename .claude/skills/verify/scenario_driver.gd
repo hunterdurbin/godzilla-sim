@@ -5,7 +5,8 @@ extends Node
 ## or a throwaway in the scratchpad).
 ##
 ## User args: --scenario=<path to .gd> --shots=<dir> [--mobile] (the mobile
-## layout, set in memory only: settings.cfg is never saved). Prints "[Scenario] ..."
+## layout, set in memory only: settings.cfg is never saved) [--bot] (seat 1
+## is the bot: a Solo v Bot game). Prints "[Scenario] ..."
 ## lines; "[Scenario] DONE" is the completion marker.
 ##
 ## What a scenario gets (`v` = this node):
@@ -46,6 +47,8 @@ func _ready() -> void:
 			shots_dir = arg.get_slice("=", 1)
 		elif arg == "--mobile":
 			GameSettings.use_mobile_layout = true
+		elif arg == "--bot":
+			NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
 	board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	add_child(board)
 	_run()

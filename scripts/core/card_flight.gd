@@ -29,7 +29,7 @@ const KEY_GROUP := "group"
 ## unit check (tests/unit/board/test_flight_coverage.gd) fails on a cause
 ## with none (row 7). DRAW, the three hand discards, the field → discard
 ## causes (OVERLOAD, CRUSH, DESTROY, STRATEGY_CLEAR, BURST_DISCARD) and the
-## field moves (MOVE … PLACE_UNDER_STRATEGY) are emitted so far: the other
+## field moves (MOVE … PLACE_UNDER_STRATEGY) and the plays and activations are emitted so far: the other
 ## names are provisional, and the track's later tickets that emit them own
 ## their final names (row 16).
 const CAUSE_DRAW := "draw"  # deck → hand: start-phase draw, effect draws, end-phase refill
@@ -47,9 +47,20 @@ const CAUSE_ADVANCE := "advance"  # one zone of an invading monster's advance (5
 const CAUSE_RETREAT := "retreat"  # one zone of a retreat (5.13.2), or a counter retreat's jump (5.15.1.1)
 const CAUSE_MONSTER_MOVE := "monster_move"  # a monster moved straight to a zone ("move vertically")
 const CAUSE_PLACE_UNDER_STRATEGY := "place_under_strategy"  # a zone's stack placed under a strategy card (EBP05-058)
+## Plays (EnterZone; hunterdurbin/godzilla-sim-issue-tracker#244): a battle
+## card or token into a zone (from the hand, deck, discard pile or under a
+## strategy card; Evolve from the deck; a token from nowhere, `from` = {}),
+## a strategy card into a strategy zone, a monster card onto the invading
+## monster (from the hand, or the monster deck: an effect play or the
+## counter rank-up).
 const CAUSE_PLAY_BATTLE := "play_battle"
 const CAUSE_PLAY_STRATEGY := "play_strategy"
 const CAUSE_PLAY_MONSTER := "play_monster"
+## A resolving ability's card, from = to = where it sits
+## (CheckTiming.open_ability_entry;
+## hunterdurbin/godzilla-sim-issue-tracker#244). The engine emits every one;
+## the board skips one that follows its card's own play showcase
+## (FlightQueue).
 const CAUSE_ACTIVATE := "activate"
 # Field → wherever the card really goes, the cards under it with it
 # (hunterdurbin/godzilla-sim-issue-tracker#245). The three destroys fly from
