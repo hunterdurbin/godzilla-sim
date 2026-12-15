@@ -56,6 +56,11 @@ var keywords: Dictionary = {}
 ## `cause`, so the ability is logged inside it.
 var cause: int = -1
 var from: int = -1
+## Whether its own card's play set the ability off (an <Enter>, a strategy
+## card's placement text; TriggerDispatcher.trigger_enter): its activation
+## flight is marked CardFlight.KEY_BY_PLAY, as that play's Showcase already
+## showed the card (hunterdurbin/godzilla-sim-issue-tracker#239 row 24).
+var by_play: bool = false
 
 
 func _init(p_player_id: int, p_card: Dictionary, p_callback: Callable,

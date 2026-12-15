@@ -29,7 +29,8 @@ and commit one under `scenarios/` when it is worth re-running. The
 `scenarios/build_lesson_NN_snapshot.gd` ones are tutorial board specs for
 `lesson_board_builder.gd` (docs/tutorial/README.md § Building a lesson file).
 Done = `SCENARIO PASS`; read the `[Scenario]` lines and look at the shots.
-`SCENARIO_MOBILE=1` runs it on the mobile layout (set in memory only).
+`SCENARIO_MOBILE=1` runs it on the mobile layout (set in memory only);
+`SCENARIO_BOT=1` makes seat 1 the bot (a Solo v Bot game, in memory).
 `scenario.sh` and `smoke.sh` kill Godot themselves on DONE or timeout: run
 them bare (macOS has no `timeout`) and redirect to a log before grepping.
 
@@ -49,6 +50,26 @@ them bare (macOS has no `timeout`) and redirect to a log before grepping.
   rendered hand and zones with PlayerState. `scenarios/board_state_sync.gd`
   uses both: run it after any change to PlayerState signal emission or
   board sync timing.
+
+## Animation smoke: every card-flight kind
+
+`.claude/skills/verify/animation_smoke.sh <godot> [out_dir]` runs the
+per-ticket flight scenarios (`animation_smoke_plan.json` lists them; draws,
+discards, Showcase plays, field flights, field moves, rage cards, deck
+flights, plus `scenarios/animation_smoke_extras.gd` for retreat, monster
+move and shuffle-in) at Normal speed, each on a fresh board, and writes one
+mid-flight screenshot per animation kind (every `CardFlight.CAUSES` entry)
+as `<out_dir>/<cause>.png`; each scenario's own shots stay in
+`<out_dir>/<scenario>/`. Done = `ANIMATION SMOKE PASS`: every scenario passed
+and every cause was emitted at least once (`causes.txt`, which
+`scenario_driver.gd` writes for any scenario) and has its capture. It takes a
+few minutes; run it bare and redirect to a log. Look at the captures: the
+check proves they exist, not that they look right.
+
+Adding a flight cause: add a row to `shots` in the plan (and a scenario
+step if none drives it). `tests/unit/board/test_animation_smoke_plan.gd`
+fails until every `CardFlight.CAUSES` entry has one, so no headful run is
+needed to catch a forgotten step.
 
 ## Recipe: temporary driver scene (other scenes)
 

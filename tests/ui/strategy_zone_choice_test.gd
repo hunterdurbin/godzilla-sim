@@ -161,6 +161,9 @@ func _ready() -> void:
 	GamepadInput._map = GlyphDB.default_map()
 	_mobile_before = GameSettings.use_mobile_layout
 	GameSettings.use_mobile_layout = false
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#239 row 6):
+	# the driver acts as soon as the board offers, not after the queue.
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	await get_tree().process_frame
 	_board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(_board)

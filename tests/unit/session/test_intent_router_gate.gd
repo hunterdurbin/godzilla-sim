@@ -49,6 +49,14 @@ class FakeBoard extends Node:
 	var _session := FakeSession.new()
 	var _end_game := FakeEndGame.new()
 	var trail: Array[String] = []
+	## The board's FlightQueue (BoardInputRouter tells it of a drop); null
+	## unless a test sets one.
+	var flight_queue: FlightQueue = null
+	## Every seat's hand, for a PLAY's hand index.
+	var hand_state := PlayerState.new(0)
+
+	func _get_player_state(_seat: int) -> PlayerState:
+		return hand_state
 
 	func _before_action_sent() -> void:
 		trail.append("before_action_sent")
@@ -84,6 +92,14 @@ class RecordingSelection extends SelectionController:
 
 	func clear_for_end_main() -> void:
 		pass
+
+
+## Records the drops the router reports (`play_as_dropped`).
+class DropQueue extends FlightQueue:
+	var dropped: Array[String] = []
+
+	func play_as_dropped(card_id: String) -> void:
+		dropped.append(card_id)
 
 
 ## A hand card the pad hovers: `is_selectable` is what the opened card
@@ -299,3 +315,36 @@ func test_a_pad_play_backs_out_of_its_step_even_when_the_policy_refuses_cancel()
 			"the policy's refused CANCEL left the pad's card pick open").is_false()
 	assert_array(_refused).override_failure_message(
 			"the pad's own back-out was signalled as a refusal").is_empty()
+
+
+# --- A drag-and-drop play (hunterdurbin/godzilla-sim-issue-tracker#239 row 23) ---
+
+func _drop_queue() -> DropQueue:
+	var queue: DropQueue = auto_free(DropQueue.new())
+	_board.flight_queue = queue
+	for id: String in ["B", "S", "M", "R", "I"]:
+		_board.hand_state.hand.append({"id": id})
+	return queue
+
+
+func test_a_card_dropped_on_its_place_plays_as_dropped_for_this_board() -> void:
+	var queue := _drop_queue()
+
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_BATTLE, "B", 2, &"drag"))
+	_router.submit(BoardIntent.play_strategy(0, "S", 1, &"drag"))
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_MONSTER, "M", -1, &"drag"))
+
+	assert_array(queue.dropped).contains_exactly(["B", "S", "M"])
+	assert_int(_board._session.commands.calls.size()).is_equal(3)
+
+
+func test_a_discard_drop_a_button_play_or_a_refused_drop_is_no_drop() -> void:
+	var queue := _drop_queue()
+
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.GAIN_RAGE, "R", -1, &"drag"))
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.INVADE, "I", -1, &"drag"))
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_BATTLE, "B", 2, &"action_button"))
+	_refuse([BoardIntent.Kind.PLAY])
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_MONSTER, "M", -1, &"drag"))
+
+	assert_array(queue.dropped).is_empty()

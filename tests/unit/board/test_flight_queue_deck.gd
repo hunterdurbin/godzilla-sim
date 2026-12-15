@@ -1,0 +1,258 @@
+extends GdUnitTestSuite
+
+## FlightQueue on real PlayerBoards: the deck and remaining flights
+## (hunterdurbin/godzilla-sim-issue-tracker#248). A revealed card flies face
+## up for both seats; a reveal flips the card in place; a shuffle jostles the
+## deck; a token removed from the game fades out where it stood; a card put
+## into a hidden pile turns face down as it lands; the discard pile keeps
+## showing the cards leaving it until each takes off
+## (hunterdurbin/godzilla-sim-issue-tracker#239 rows 4, 9, 11).
+
+const Cards := preload("res://tests/fixtures/cards.gd")
+const States := preload("res://tests/fixtures/states.gd")
+
+const BOARD_SOURCE := """extends Control
+var player1_board: Control
+var player2_board: Control
+func acting_seat() -> int:
+	return 0
+"""
+
+var _root: Control
+var _queue: FlightQueue
+var _seats: Array[Control] = []
+
+
+func before_test() -> void:
+	var script := GDScript.new()
+	script.source_code = BOARD_SOURCE
+	script.reload()
+	_root = auto_free(Control.new())
+	_root.set_script(script)
+	_root.name = "GameBoard"
+	_root.size = Vector2(1600, 1200)
+	var session := GameSession.new()
+	session.name = "GameSession"
+	var sync := MultiplayerSync.new()
+	sync.name = "MultiplayerSync"
+	session.add_child(sync)
+	_root.add_child(session)
+	_seats.clear()
+	for pid in range(2):
+		var pb: Control = load("res://scenes/board/PlayerBoard.tscn").instantiate()
+		pb.player_id = pid
+		pb.size = Vector2(1200, 400)
+		pb.position = Vector2(0, 420 * pid)
+		var hand: CardManager = load("res://scenes/cards/CardManager.tscn").instantiate()
+		_root.add_child(hand)
+		pb.hand_manager = hand
+		_root.add_child(pb)
+		_root.set("player%d_board" % (pid + 1), pb)
+		_seats.append(pb)
+	_queue = FlightQueue.new()
+	_queue.name = "FlightQueue"
+	_root.add_child(_queue)
+	add_child(_root)
+	_queue.speed_override = 1.0
+
+
+func after_test() -> void:
+	_queue.clear()
+
+
+func _player(seat: int, opts: Dictionary, discard_ids: Array = []) -> PlayerState:
+	var player: PlayerState = States.make_state({"p%d" % seat: opts}).players[seat]
+	for id: String in discard_ids:
+		player.discard_pile.append(Cards.battle(1, 1000, id))
+	return player
+
+
+func _deck(n: int) -> Array:
+	var out: Array = []
+	for i in range(n):
+		out.append(Cards.battle(1, 1000, "D%d" % i))
+	return out
+
+
+func _loc(seat: int, area: String, index: int = -1) -> Dictionary:
+	return LogPlace.location(seat, area, index)
+
+
+## Each frame until the queue drains, `probe` is called with the cards in
+## flight; returns once it is idle.
+func _watch(probe: Callable) -> void:
+	for _i in range(600):
+		probe.call(_queue._flying.filter(func(c: Control) -> bool: return is_instance_valid(c)))
+		if not _queue.is_busy():
+			return
+		await get_tree().process_frame
+	fail("the flight queue never drained")
+
+
+func test_a_revealed_card_flies_face_up_into_the_opponents_face_down_hand() -> void:
+	_seats[1].sync_to_state(_player(1, {"main_deck": _deck(3)}))
+	_seats[1].set_hand_face_down(true)
+	await get_tree().process_frame
+
+	# A client: the flight first, then the state with the card in the hand.
+	var flight := CardFlight.make(["X"], _loc(1, LogPlace.AREA_DECK), _loc(1, LogPlace.AREA_HAND),
+			CardFlight.CAUSE_ADD_TO_HAND, 1, true)
+	_queue.enqueue_all([CardFlight.for_viewer(flight, 0)] as Array[Dictionary])
+	# The client holds a placeholder for the opponent's new hand card, face
+	# down as the client port turns it after each state.
+	_seats[1].sync_to_state(_player(1, {"main_deck": _deck(2), "hand": [{"face_down": true, "id": "opponent_0"}]}))
+	_seats[1].set_hand_face_down(true)
+
+	var faces: Array[bool] = []
+	await _watch(func(flying: Array) -> void:
+		for c: Control in flying:
+			faces.append(c.is_face_down))
+	assert_bool(faces.is_empty()).override_failure_message("nothing flew").is_false()
+	assert_bool(faces.front()).override_failure_message("it leaves the deck face up").is_false()
+	assert_bool(faces.back()).override_failure_message("it lands face down, as the hand shows it").is_true()
+
+
+func test_an_unrevealed_search_flies_face_down_for_the_opponent() -> void:
+	_seats[1].sync_to_state(_player(1, {"main_deck": _deck(3)}))
+	_seats[1].set_hand_face_down(true)
+	await get_tree().process_frame
+
+	var flight := CardFlight.make(["X"], _loc(1, LogPlace.AREA_DECK), _loc(1, LogPlace.AREA_HAND),
+			CardFlight.CAUSE_ADD_TO_HAND, 1)
+	_queue.enqueue_all([CardFlight.for_viewer(flight, 0)] as Array[Dictionary])
+	# The client holds a placeholder for the opponent's new hand card.
+	_seats[1].sync_to_state(_player(1, {"main_deck": _deck(2), "hand": [{"face_down": true, "id": "opponent_0"}]}))
+	_seats[1].set_hand_face_down(true)
+
+	var faces: Array[bool] = []
+	await _watch(func(flying: Array) -> void:
+		for c: Control in flying:
+			faces.append(c.is_face_down))
+	assert_bool(faces.is_empty()).is_false()
+	assert_bool(faces.has(false)).override_failure_message("it never shows its face").is_false()
+
+
+func test_a_reveal_flips_the_card_in_place_on_the_deck() -> void:
+	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(3)}))
+	await get_tree().process_frame
+	var deck: Rect2 = _seats[0].flight_rect(LogPlace.AREA_DECK)
+
+	_queue.enqueue(CardFlight.make(["D0"], _loc(0, LogPlace.AREA_DECK), _loc(0, LogPlace.AREA_DECK),
+			CardFlight.CAUSE_REVEAL, 1))
+
+	var seen_up := {"v": false}
+	var far := {"v": false}
+	await _watch(func(flying: Array) -> void:
+		for c: Control in flying:
+			if not c.is_face_down:
+				seen_up["v"] = true
+			var centre: Vector2 = c.get_global_transform() * (c.size / 2.0)
+			if centre.distance_to(deck.get_center()) > deck.size.length():
+				far["v"] = true)
+	assert_bool(seen_up["v"]).override_failure_message("the card turns face up").is_true()
+	assert_bool(far["v"]).override_failure_message("a reveal does not travel").is_false()
+	assert_str(_seats[0]._deck_count_badge.text).is_equal("3")
+
+
+func test_a_shuffle_jostles_the_deck_and_puts_it_back() -> void:
+	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(6)}))
+	await get_tree().process_frame
+
+	_queue.enqueue(CardFlight.make([], _loc(0, LogPlace.AREA_DECK), _loc(0, LogPlace.AREA_DECK),
+			CardFlight.CAUSE_DECK_SHUFFLE, 1))
+
+	assert_bool(_queue.is_busy()).is_true()
+	var moved := {"v": false}
+	await _watch(func(_flying: Array) -> void:
+		for back: Control in _seats[0]._deck_card_backs:
+			if not is_zero_approx(back.offset_left):
+				moved["v"] = true)
+	assert_bool(moved["v"]).override_failure_message("the deck never jostled").is_true()
+	for back: Control in _seats[0]._deck_card_backs:
+		assert_float(back.offset_left).is_equal(0.0)
+		assert_float(back.offset_right).is_equal(0.0)
+
+
+func test_a_token_removed_from_the_game_fades_out_where_it_stood() -> void:
+	var token := Cards.battle(1, 1000, "TOK")
+	token["traits"] = [CardEnums.CardTrait.TOKEN]
+	_seats[0].sync_to_state(_player(0, {"zone_cards": {3: token}}))
+	await get_tree().process_frame
+	var zone: Rect2 = _seats[0].flight_rect(LogPlace.AREA_ZONE, 3)
+	# Host order: the token is gone from the state before the flight.
+	_seats[0].sync_to_state(_player(0, {}))
+
+	_queue.enqueue(CardFlight.make(["TOK"], _loc(0, LogPlace.AREA_ZONE, 3), {},
+			CardFlight.CAUSE_REMOVE_FROM_GAME, 1))
+
+	var alphas: Array[float] = []
+	var away := {"v": false}
+	await _watch(func(flying: Array) -> void:
+		for c: Control in flying:
+			alphas.append(c.modulate.a)
+			if not zone.grow(4.0).has_point(c.get_global_transform() * (c.size / 2.0)):
+				away["v"] = true)
+	assert_bool(alphas.is_empty()).override_failure_message("nothing stood in for the token").is_false()
+	assert_float(alphas.front()).is_equal(1.0)
+	assert_float(alphas.min()).is_less(0.5)
+	assert_bool(away["v"]).override_failure_message("it fades where it stood").is_false()
+
+
+func test_a_hand_card_put_into_the_deck_turns_face_down_as_it_lands() -> void:
+	_seats[0].sync_to_state(_player(0, {"hand": [Cards.battle(1, 1000, "H")], "main_deck": _deck(2)}))
+	await get_tree().process_frame
+	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(3)}))
+
+	_queue.enqueue(CardFlight.make(["H"], _loc(0, LogPlace.AREA_HAND), _loc(0, LogPlace.AREA_DECK),
+			CardFlight.CAUSE_DECK_MOVE, 1))
+
+	var faces: Array[bool] = []
+	await _watch(func(flying: Array) -> void:
+		for c: Control in flying:
+			faces.append(c.is_face_down))
+	assert_bool(faces.is_empty()).is_false()
+	assert_bool(faces.front()).override_failure_message("it leaves the hand as the hand showed it").is_false()
+	assert_bool(faces.back()).override_failure_message("it lands face down").is_true()
+	assert_str(_seats[0]._deck_count_badge.text).is_equal("3")
+
+
+func test_the_discard_pile_keeps_the_cards_leaving_it_until_each_takes_off() -> void:
+	_queue.speed_override = 0.5
+	_seats[0].sync_to_state(_player(0, {}, ["A", "B", "C"]))
+	await get_tree().process_frame
+	# Host order: the refill already emptied the pile.
+	_seats[0].sync_to_state(_player(0, {"main_deck": [Cards.battle(1, 1000, "A"), Cards.battle(1, 1000, "B"),
+			Cards.battle(1, 1000, "C")]}))
+	_queue.enqueue(CardFlight.make(["A", "B", "C"], _loc(0, LogPlace.AREA_DISCARD), _loc(0, LogPlace.AREA_DECK),
+			CardFlight.CAUSE_DECK_REFILL, 1))
+
+	var discard: Array[String] = [_seats[0]._discard_count_badge.text]
+	var deck: Array[String] = [_seats[0]._deck_count_badge.text]
+	await _watch(func(_flying: Array) -> void:
+		if discard.back() != _seats[0]._discard_count_badge.text:
+			discard.append(_seats[0]._discard_count_badge.text)
+		if deck.back() != _seats[0]._deck_count_badge.text:
+			deck.append(_seats[0]._deck_count_badge.text))
+	assert_array(discard).contains_exactly(["3", "2", "1", "0"])
+	assert_array(deck).contains_exactly(["0", "1", "2", "3"])
+
+
+func test_a_card_placed_under_a_zone_card_lands_on_the_zone_without_hiding_its_top_card() -> void:
+	_seats[0].sync_to_state(_player(0, {"zone_cards": {2: Cards.battle(1, 1000, "TOP")}}, ["R"]))
+	await get_tree().process_frame
+	var state := _player(0, {"zone_cards": {2: Cards.battle(1, 1000, "TOP")}})
+	state.add_card_under_zone(2, Cards.battle(1, 1000, "R"))
+	_seats[0].sync_to_state(state)
+
+	_queue.enqueue(CardFlight.make(["R"], _loc(0, LogPlace.AREA_DISCARD), _loc(0, LogPlace.AREA_ZONE, 2),
+			CardFlight.CAUSE_PLACE_UNDER, 1, true))
+
+	var top: Control = _seats[0].flight_target(LogPlace.AREA_ZONE, 2)
+	assert_object(top).is_not_null()
+	if top:
+		assert_float(top.modulate.a).is_equal(1.0)
+	var flew := {"v": false}
+	await _watch(func(flying: Array) -> void:
+		if not flying.is_empty():
+			flew["v"] = true)
+	assert_bool(flew["v"]).is_true()

@@ -42,6 +42,7 @@
 [ext_resource type="Script" uid="uid://cj13yxiiuclr8" path="res://scenes/board/modules/system_menu_controller.gd" id="m_systemmenucontroller"]
 [ext_resource type="PackedScene" path="res://scenes/board/hud/GameLogView.tscn" id="glv_scene"]
 [ext_resource type="Script" path="res://scenes/board/modules/log_outline.gd" id="m_logoutline"]
+[ext_resource type="Script" path="res://scenes/board/modules/flight_queue.gd" id="m_flightqueue"]
 [ext_resource type="Script" path="res://scenes/board/modules/board_targets.gd" id="m_boardtargets"]
 [ext_resource type="PackedScene" path="res://scenes/board/hud/LogOutlineOverlay.tscn" id="loo_scene"]
 [ext_resource type="Script" path="res://scenes/board/modules/board_input_router.gd" id="m_boardinputrouter"]
@@ -134,6 +135,9 @@ script = ExtResource("m_lobbybotcontroller")
 
 [node name="LogOutline" type="Node" parent="." unique_id=1311310131]
 script = ExtResource("m_logoutline")
+
+[node name="FlightQueue" type="Node" parent="." unique_id=1311310133]
+script = ExtResource("m_flightqueue")
 
 [node name="ActiveAbilityBanner" type="Control" parent="." unique_id=1714801074]
 anchors_preset = 0

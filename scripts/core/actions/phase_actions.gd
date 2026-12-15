@@ -6,12 +6,16 @@ extends ActionResolver
 
 
 func execute_start_phase_draw(state: GameState) -> void:
+	## Draw as many cards as the opponent's monster rank (7.2.2): logged
+	## (GameLog.cards_drawn), flown (CardFlight.emit_draw) and announced
+	## (GameEvents.cards_drawn).
 	var player := state.get_current_player()
 	var opponent := state.get_opponent_of_current()
 	var draw_count: int = opponent.get_monster_rank()
 	var drawn := player.draw_cards(draw_count)
 	if not drawn.is_empty():
 		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
+		CardFlight.emit_draw(events, player.player_id, drawn)
 	events.cards_drawn.emit(player.player_id, draw_count)
 
 
@@ -34,9 +38,13 @@ func execute_start_phase_discard(state: GameState) -> void:
 
 	if not indices_to_discard.is_empty():
 		var cleared: Array = []
+		# The cleared cards fly together, one group (CardFlight
+		# CAUSE_STRATEGY_CLEAR; hunterdurbin/godzilla-sim-issue-tracker#239 row 10).
+		var group := CardFlight.new_group(events)
 		for i in indices_to_discard:
 			# Start phase discard (7.2.3) is a rule action, not <Destroy> — bypass protection.
-			var card := await destruction.discard_strategy_from_zone(player.player_id, i, true)
+			var card := await destruction.discard_strategy_from_zone(player.player_id, i, true,
+					CardFlight.CAUSE_STRATEGY_CLEAR, group)
 			if not card.is_empty():
 				cleared.append(card)
 		if not cleared.is_empty():
@@ -69,7 +77,8 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 	## monster again; neither case is a play, so nothing enters (12.5.3,
 	## Q107: "No, it does not.")
 	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15). Logged
-	## (GameLog.burst_discarded).
+	## (GameLog.burst_discarded) and flown from the monster to the discard
+	## pile (CardFlight CAUSE_BURST_DISCARD).
 	var player := state.get_current_player()
 	if player.burst_monster.is_empty():
 		return
@@ -84,6 +93,8 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 		return  # an effect already moved it out of the invading monster
 	player.add_to_discard(burst_card)
 	effect_handler.log_message.emit(GameLog.burst_discarded(player.player_id, burst_card.get("id", "")))
+	CardFlight.emit(events, [burst_card], LogPlace.location(player.player_id, LogPlace.AREA_MONSTER),
+			LogPlace.location(player.player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_BURST_DISCARD)
 	await dispatcher.trigger_burst_discard(player.player_id, burst_card)
 
 
@@ -113,7 +124,8 @@ func execute_end_phase_advance(state: GameState) -> void:
 
 
 func execute_end_phase_draw(state: GameState) -> void:
-	## Draw up to 5 cards (7.5.4), logged (GameLog.cards_drawn).
+	## Draw up to 5 cards (7.5.4): logged (GameLog.cards_drawn), flown
+	## (CardFlight.emit_draw) and announced (GameEvents.cards_drawn).
 	var player := state.get_current_player()
 	# Skip silently if hand is already at the cap — no draw would happen anyway,
 	# so the "draw blocked" log line would just be noise.
@@ -126,4 +138,5 @@ func execute_end_phase_draw(state: GameState) -> void:
 	var drawn := player.draw_up_to(5)
 	if drawn.size() > 0:
 		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
+		CardFlight.emit_draw(events, player.player_id, drawn)
 		events.cards_drawn.emit(player.player_id, drawn.size())

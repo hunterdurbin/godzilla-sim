@@ -339,4 +339,5 @@ func setup_replay_recorder(is_bot_game: bool) -> ReplayRecorder:
 	# replay carries only turn boundaries and replay-stats metrics read zero.
 	turn_manager.effect_handler.log_message.connect(replay_recorder.on_log_message)
 	turn_manager.sub_phase_changed.connect(replay_recorder.on_phase_boundary)
+	turn_manager.events.card_flight.connect(replay_recorder.on_card_flight)
 	return replay_recorder

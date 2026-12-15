@@ -5,7 +5,8 @@ extends Node
 ## or a throwaway in the scratchpad).
 ##
 ## User args: --scenario=<path to .gd> --shots=<dir> [--mobile] (the mobile
-## layout, set in memory only: settings.cfg is never saved). Prints "[Scenario] ..."
+## layout, set in memory only: settings.cfg is never saved) [--bot] (seat 1
+## is the bot: a Solo v Bot game). Prints "[Scenario] ..."
 ## lines; "[Scenario] DONE" is the completion marker.
 ##
 ## What a scenario gets (`v` = this node):
@@ -25,6 +26,9 @@ extends Node
 ##   await v.check_sync(pid, label) -> bool   rendered hand / zones vs
 ##            PlayerState; prints "[Scenario] <label> ... ok|MISMATCH" and
 ##            takes shot <label>.
+## Every run also writes `causes.txt` into the shots dir: the card-flight
+## causes (CardFlight.CAUSES) the engine emitted during the scenario, one per
+## line (animation_smoke.sh checks them against the full list).
 ## Answering a prompt through tm.player_input.resolve_* resolves the engine
 ## but leaves its UI overlay open (close_overlays() only presses "close"
 ## buttons).
@@ -36,6 +40,7 @@ var h: EffectHandler
 var ed: BoardEditor
 var shots_dir: String = ""
 var _scenario_path: String = ""
+var _causes: Dictionary[String, bool] = {}
 
 
 func _ready() -> void:
@@ -46,6 +51,8 @@ func _ready() -> void:
 			shots_dir = arg.get_slice("=", 1)
 		elif arg == "--mobile":
 			GameSettings.use_mobile_layout = true
+		elif arg == "--bot":
+			NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
 	board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	add_child(board)
 	_run()
@@ -57,6 +64,8 @@ func _run() -> void:
 	gs = tm.game_state
 	h = tm.effect_handler
 	ed = BoardEditor.new(tm)
+	tm.events.card_flight.connect(func(flight: Dictionary) -> void:
+		_causes[str(flight.get(CardFlight.KEY_CAUSE, ""))] = true)
 	var script := GDScript.new()
 	script.source_code = FileAccess.get_file_as_string(_scenario_path)
 	if script.source_code.is_empty() or script.reload() != OK:
@@ -70,8 +79,19 @@ func _run() -> void:
 		return
 	note("turn=%d current=%d phase=%s" % [gs.turn_number, gs.current_player_id, gs.current_phase])
 	await scenario.call("run", self)
+	_write_causes()
 	note("DONE")
 	get_tree().quit()
+
+
+func _write_causes() -> void:
+	if shots_dir.is_empty():
+		return
+	var file := FileAccess.open(shots_dir.path_join("causes.txt"), FileAccess.WRITE)
+	if file == null:
+		return
+	for cause in _causes:
+		file.store_line(cause)
 
 
 func wait(sec: float) -> void:

@@ -45,6 +45,10 @@ var is_multiplayer_match: bool = false
 ## queue_sound.
 var pending_log_tokens: Array = []
 var pending_sound_events: PackedStringArray = []
+## Host: card flights (CardFlight, full ids) buffered for the next state
+## broadcast; each peer's envelope carries them as that seat may see them
+## (`CardFlight.for_viewer`). Appended via queue_flight.
+var pending_flights: Array[Dictionary] = []
 
 var _board: Node
 var _session: GameSession
@@ -117,7 +121,8 @@ func _do_broadcast() -> void:
 			envelope = {"v": _state_version, "bv": - 1, "d": state_dict}
 		else:
 			var delta := StateCodec.compute_delta(last_state, state_dict)
-			if delta.is_empty() and pending_log_tokens.is_empty() and pending_sound_events.is_empty():
+			if delta.is_empty() and pending_log_tokens.is_empty() and pending_sound_events.is_empty() \
+					and pending_flights.is_empty():
 				# Nothing changed for this peer, no logs, no sounds — skip
 				continue
 			envelope = {"v": _state_version, "bv": _last_sent_versions.get(peer_id, 0), "d": delta}
@@ -129,6 +134,12 @@ func _do_broadcast() -> void:
 		# Piggyback buffered sound events on the envelope
 		if not pending_sound_events.is_empty():
 			envelope["sfx"] = Array(pending_sound_events)
+
+		# Piggyback buffered card flights, blanked for this peer's seat: a
+		# card id the viewer may not see never leaves the host
+		# (hunterdurbin/godzilla-sim-issue-tracker#239 row 9).
+		if not pending_flights.is_empty():
+			envelope["fl"] = flights_for(viewer_id)
 
 		_last_sent_states[peer_id] = state_dict.duplicate(true)
 		_last_sent_versions[peer_id] = _state_version
@@ -148,12 +159,13 @@ func _do_broadcast() -> void:
 		RpcLogger.log_send("receive_state", wire_bytes.size())
 		_rpc_receive_state.rpc_id(peer_id, wire_bytes)
 	if not sent_any:
-		# Nothing went out to anyone (skips only happen with empty log/sfx
-		# buffers) — reclaim the version so idle frames don't churn it.
+		# Nothing went out to anyone (skips only happen with empty log/sfx/
+		# flight buffers) — reclaim the version so idle frames don't churn it.
 		_state_version -= 1
 		return
 	pending_log_tokens.clear()
 	pending_sound_events.clear()
+	pending_flights.clear()
 
 
 ## Host: buffer a log token for the next broadcast and request one, so a
@@ -174,6 +186,21 @@ func queue_sound(sound_name: String) -> void:
 	pending_sound_events.append(sound_name)
 
 
+## Host: buffer a card flight (GameEvents.card_flight, full ids) for the
+## next broadcast and request one. Each peer gets it blanked for its seat.
+func queue_flight(flight: Dictionary) -> void:
+	pending_flights.append(flight)
+	broadcast_state()
+
+
+## Host: the buffered flights as seat `viewer_id` receives them.
+func flights_for(viewer_id: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for flight in pending_flights:
+		out.append(CardFlight.for_viewer(flight, viewer_id))
+	return out
+
+
 func has_pending_logs() -> bool:
 	return not pending_log_tokens.is_empty()
 
@@ -183,6 +210,7 @@ func has_pending_logs() -> bool:
 func clear_broadcast_buffers() -> void:
 	pending_log_tokens.clear()
 	pending_sound_events.clear()
+	pending_flights.clear()
 
 
 ## The viewer-independent parts of the state message — the board's counter
@@ -766,6 +794,13 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 				push_warning("[DELTA] Hash mismatch after delta apply — requesting resync")
 				_request_resync_throttled()
 
+	# Queue piggybacked card flights just before the state applies, so the
+	# board holds their landing places when it renders the new state. Only
+	# here: an envelope refused above (a stale delta base, a resync) never
+	# applies, so its flights must not play (hunterdurbin/godzilla-sim#373
+	# review).
+	_play_envelope_flights(envelope)
+
 	# Update UI
 	var client_phase := int(data["current_phase"]) as CardEnums.GamePhase
 	var client_sub_phase: int = int(data.get("current_sub_phase", 0))
@@ -774,6 +809,21 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	# First successful apply: session is ready for client-side module binding
 	_session.mark_client_started()
 	_session.client_state_applied.emit()
+
+
+## Client: hand a state envelope's card flights (`fl`, CardFlight wire form,
+## already blanked for this seat) to the ClientBoard port, decoded; a
+## malformed one is dropped.
+func _play_envelope_flights(envelope: Dictionary) -> void:
+	if not envelope.get("fl") is Array:
+		return
+	var flights: Array[Dictionary] = []
+	for raw: Variant in envelope["fl"]:
+		var flight := CardFlight.from_wire(raw)
+		if not flight.is_empty():
+			flights.append(flight)
+	if not flights.is_empty():
+		client_board.play_flights(flights)
 
 
 ## Client -> Host: request full state resend (delta base version mismatch or

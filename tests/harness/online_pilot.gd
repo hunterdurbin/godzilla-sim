@@ -65,6 +65,9 @@ var _final_wait_ticks := 0
 
 func _ready() -> void:
 	_start_ms = Time.get_ticks_msec()
+	# Card flights Off whatever the user's settings.cfg says
+	# (hunterdurbin/godzilla-sim-issue-tracker#239 row 6).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	var args := OS.get_cmdline_user_args()
 	is_creator = "--create" in args
 	var seed_val := 42

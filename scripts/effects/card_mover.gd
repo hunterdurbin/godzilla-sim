@@ -11,6 +11,16 @@ extends EffectModule
 # engine, in resolution order.
 var _token_serial: int = 0
 
+## Where each card a primitive took out of an area, for a later primitive to
+## put somewhere, came from: instance id → LogPlace location (`_note_taken`,
+## read and forgotten by `take_origin`: every primitive that puts the card
+## somewhere, EnterZone's plays included, so no entry outlives its card's
+## time out of the areas). A deck search, the top of a deck, a hand card
+## taken, a discard search: the card flight that puts it somewhere flies
+## from there (CardFlight; hunterdurbin/godzilla-sim-issue-tracker#248).
+## Not game state: only where a flight leaves from.
+var _taken_from: Dictionary[String, Dictionary] = {}
+
 ## Why cards leave the hand for the discard pile (discard_from_hand).
 enum DiscardCause {
 	## The Gain Rage action (5.12); the action's log line names the card.
@@ -38,11 +48,88 @@ func watch_players() -> void:
 
 func _log_reshuffle(moved_cards: Array, player_id: int) -> void:
 	## Discard pile (public) → deck: named for both players, as a clickable
-	## snapshot of what was shuffled in.
+	## snapshot of what was shuffled in. Flies the pile into the deck
+	## (CardFlight.CAUSE_DECK_REFILL, one group), then the deck's shuffle.
 	var ids: Array = []
 	for card: Dictionary in moved_cards:
 		ids.append(CardUtils.base_id(card))
 	h.log_message.emit(GameLog.effect_shuffled_discard_into_deck(player_id, ids))
+	CardFlight.emit(events, moved_cards, LogPlace.location(player_id, LogPlace.AREA_DISCARD),
+			LogPlace.location(player_id, LogPlace.AREA_DECK), CardFlight.CAUSE_DECK_REFILL)
+	CardFlight.emit_deck_shuffle(events, player_id)
+
+
+# --- Mill ---
+
+func mill(player_id: int, count: int, flight_cause: String = CardFlight.CAUSE_EFFECT_DISCARD) -> Array[Dictionary]:
+	## Send the top `count` cards of a player's deck to the discard pile
+	## (PlayerState.mill_cards, no reshuffle) and fly them deck → discard pile
+	## (`flight_cause`: an effect's mill, or the invasion cost's
+	## CAUSE_INVADE_DISCARD). Logs nothing: the caller's line names them.
+	## Returns the milled cards, top first.
+	var milled := game_state.players[player_id].mill_cards(count)
+	CardFlight.emit(events, milled, LogPlace.location(player_id, LogPlace.AREA_DECK),
+			LogPlace.location(player_id, LogPlace.AREA_DISCARD), flight_cause)
+	return milled
+
+
+# --- Card flights of cards taken out and put elsewhere ---
+
+func _note_taken(cards: Array, from: Dictionary) -> void:
+	## `cards` just left `from` for no area yet (a primitive took them out):
+	## the primitive that puts them somewhere flies them from there.
+	for card: Dictionary in cards:
+		_taken_from[str(card.get("id", ""))] = from
+
+
+func take_origin(card: Dictionary) -> Dictionary:
+	## Where `card`, taken out of an area by a primitive, came from (and
+	## forget it), or {} when no primitive noted it.
+	var id := str(card.get("id", ""))
+	var from: Dictionary = _taken_from.get(id, {})
+	_taken_from.erase(id)
+	return from
+
+
+func _fly_put(cards: Array, to: Dictionary, cause: String, revealed: Array[bool],
+		known_from: Array[Dictionary] = []) -> void:
+	## Fly `cards`, just put at `to`, as one group (row 10): each from
+	## `known_from[i]` when given and set (the primitive took it out of its
+	## area itself), else from where a primitive took it (`take_origin`).
+	## Cards from one place, revealed alike, fly as one flight. A card with
+	## no known origin, or one put back where it came from (cards a reveal
+	## took off the deck, shuffled back in), does not fly.
+	var buckets: Array[Array] = []  # [from, revealed, cards]
+	for i in range(cards.size()):
+		var card: Dictionary = cards[i]
+		var from: Dictionary = known_from[i] if i < known_from.size() and not known_from[i].is_empty() \
+				else take_origin(card)
+		if from.is_empty() or LogPlace.same(from, to):
+			continue
+		var shown: bool = revealed[i] if i < revealed.size() else false
+		var bucket: Array = []
+		for b: Array in buckets:
+			if LogPlace.same(b[0], from) and b[1] == shown:
+				bucket = b
+				break
+		if bucket.is_empty():
+			bucket = [from, shown, []]
+			buckets.append(bucket)
+		(bucket[2] as Array).append(card)
+	if buckets.is_empty():
+		return
+	var group := CardFlight.new_group(events)
+	for b: Array in buckets:
+		CardFlight.emit(events, b[2], b[0], to, cause, group, b[1])
+
+
+func _revealed_now(cards: Array) -> Array[bool]:
+	## Per card, whether the effect revealed it (or took it out of a public
+	## area): both players see its flight. Read before _consume_hidden.
+	var out: Array[bool] = []
+	for card: Dictionary in cards:
+		out.append(h.log_scope.is_public(card))
+	return out
 
 
 # --- Discard from hand ---
@@ -54,6 +141,8 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 	## the card) and submit every watcher in one standby batch (10.4.3):
 	## on_discarded_for_invasion (INVASION_COST only), the card's own
 	## on_discard_from_hand and the on_hand_card_discarded watchers. Emits
+	## GameEvents.card_flight once (hand → discard pile, one group;
+	## CardFlight cause rage / invade / effect discard, by `cause`),
 	## GameEvents.cards_discarded_from_hand once and EffectHandler.log_message
 	## (EFFECT only). Never prompts. Engine-internal: card scripts discard
 	## through select_hand_card / discard_hand_to. Cards not in the hand are
@@ -66,6 +155,8 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 	if discarded.is_empty():
 		return
 	player.add_cards_to_discard(discarded)
+	CardFlight.emit(events, discarded, LogPlace.location(player_id, LogPlace.AREA_HAND),
+			LogPlace.location(player_id, LogPlace.AREA_DISCARD), _discard_flight_cause(cause))
 	if cause == DiscardCause.EFFECT:
 		_log_effect_discard(player_id, discarded, true)
 	if events:
@@ -76,6 +167,16 @@ func discard_from_hand(player_id: int, cards: Array[Dictionary], cause: DiscardC
 	# (hunterdurbin/godzilla-sim-issue-tracker#49).
 	var cause_player_id: int = check_timing.effect_controller_id if cause == DiscardCause.EFFECT else -1
 	dispatcher.trigger_hand_cards_discarded_batch(player_id, discarded, cause, cause_player_id)
+
+
+static func _discard_flight_cause(cause: DiscardCause) -> String:
+	## The card-flight cause a hand discard flies as (CardFlight; ADR 0012).
+	match cause:
+		DiscardCause.GAIN_RAGE:
+			return CardFlight.CAUSE_RAGE_DISCARD
+		DiscardCause.INVASION_COST:
+			return CardFlight.CAUSE_INVADE_DISCARD
+	return CardFlight.CAUSE_EFFECT_DISCARD
 
 
 func _log_effect_discard(player_id: int, cards: Array[Dictionary], from_hand: bool) -> void:
@@ -96,7 +197,34 @@ func _log_effect_discard(player_id: int, cards: Array[Dictionary], from_hand: bo
 func reveal(cards: Array[Dictionary]) -> void:
 	## "Reveal it / them" (5.10.1): `cards` are public for the rest of the
 	## effect, so the line that moves them on names them (CauseScope
-	## note_public). Shows nothing: a reveal overlay is reveal_cards.
+	## note_public). Shows no overlay (that is reveal_cards). Each card not
+	## revealed yet that sits in a hidden area (a hand, a deck), or was taken
+	## out of one, flips in place there (CardFlight.CAUSE_REVEAL; one group,
+	## a flight per place).
+	var places: Dictionary[String, Dictionary] = {}
+	var at_place: Array[Array] = []  # [place, cards]
+	for card in cards:
+		if h.log_scope.is_public(card):
+			continue
+		var id := str(card.get("id", ""))
+		if places.is_empty():
+			places = LogPlace.index_all(game_state.players)
+		var at: Dictionary = places.get(id, _taken_from.get(id, {}))
+		if not LogPlace.is_hidden_area(at):
+			continue
+		var bucket: Array = []
+		for b: Array in at_place:
+			if LogPlace.same(b[0], at):
+				bucket = b
+				break
+		if bucket.is_empty():
+			bucket = [at, []]
+			at_place.append(bucket)
+		(bucket[1] as Array).append(card)
+	if not at_place.is_empty():
+		var group := CardFlight.new_group(events)
+		for b: Array in at_place:
+			CardFlight.emit(events, b[1], b[0], b[0], CardFlight.CAUSE_REVEAL, group)
 	h.log_scope.note_public(cards)
 
 
@@ -122,8 +250,8 @@ func _consume_hidden(card: Dictionary) -> bool:
 
 func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	## "Draw N cards" by the effect now resolving: PlayerState.draw_cards
-	## (reshuffling the discard pile into an empty deck), logs the draw and
-	## emits GameEvents.cards_drawn, then the opponent's draw watchers enter
+	## (reshuffling the discard pile into an empty deck), logs the draw, flies
+	## it (CardFlight, deck → hand) and emits GameEvents.cards_drawn, then the opponent's draw watchers enter
 	## standby (TriggerDispatcher.trigger_cards_drawn, naming
 	## the effect controller's card as the drawing effect's card). During the end
 	## phase an EBP04-030 draw block stops it (Q518: the block covers the
@@ -138,6 +266,7 @@ func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 	var drawn := game_state.players[player_id].draw_cards(count)
 	if not drawn.is_empty():
 		h.log_message.emit(GameLog.cards_drawn(player_id, drawn.size()))
+		CardFlight.emit_draw(events, player_id, drawn)
 		events.cards_drawn.emit(player_id, drawn.size())
 		dispatcher.trigger_cards_drawn(player_id, drawn.size(), check_timing.effect_controller_card)
 	return drawn
@@ -190,6 +319,8 @@ func discard_hand_to(player_id: int, target_count: int) -> Array[Dictionary]:
 func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
 	## Search a player's deck for cards matching filter. Shows UI for player choice.
 	## Returns the selected card (already removed from deck, deck shuffled).
+	## Emits GameEvents.card_flight for the shuffle (CAUSE_DECK_SHUFFLE); the
+	## card flies from the deck when a primitive puts it somewhere (take_origin).
 	## Returns empty dict if no matches found or (when allow_skip) player skips.
 	var player := game_state.players[player_id]
 	var matching: Array[Dictionary] = []
@@ -212,8 +343,10 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 		for i in range(player.main_deck.size()):
 			if player.main_deck[i].get("id") == card_id:
 				selected = player.remove_deck_card_at(i)
+				_note_taken([selected], LogPlace.location(player_id, LogPlace.AREA_DECK))
 				break
 	player.shuffle_deck()
+	CardFlight.emit_deck_shuffle(events, player_id)
 	return selected
 
 
@@ -242,15 +375,19 @@ func arrange_deck_top(player_id: int, count: int, prompt: String) -> Dictionary:
 	## Takes up to `count` cards off the top (fewer if the deck is short; no
 	## prompt when it is empty), lets the player order / discard them via
 	## arrange_deck_cards, puts the kept cards back on top (keep[0] ends up on
-	## top) and discards the rest through discard_cards. The look is private:
-	## kept cards are not logged. Returns {"keep": [...], "discard": [...]}.
+	## top) and discards the rest through discard_cards (their card flight:
+	## deck → discard pile). The look is private: kept cards are not logged,
+	## and do not fly. Returns {"keep": [...], "discard": [...]}.
 	var cards := game_state.players[player_id].take_deck_top_cards(count)
 	if cards.is_empty():
 		return {"keep": [], "discard": []}
+	_note_taken(cards, LogPlace.location(player_id, LogPlace.AREA_DECK))
 	var result: Dictionary = await arrange_deck_cards(player_id, cards, prompt)
 	var player := game_state.players[player_id]
 	var keep: Array = result.get("keep", [])
 	player.put_cards_on_deck_top(keep)
+	for card: Dictionary in keep:
+		take_origin(card)  # back where it came from: no flight
 	var discard: Array[Dictionary] = []
 	discard.assign(result.get("discard", []))
 	discard_cards(player_id, discard)
@@ -268,8 +405,11 @@ func take_deck_top(player_id: int, count: int) -> Array[Dictionary]:
 	## shuffle_cards_into_deck).
 	## For a reveal overlay use reveal_deck_top instead. "Reveal the top N"
 	## (PRIMITIVES.md): the cards are public for the rest of the effect
-	## (reveal), so the line that moves each on names it.
+	## (reveal), so the line that moves each on names it. Emits
+	## GameEvents.card_flight: they flip on the deck (reveal, CAUSE_REVEAL),
+	## and fly from it when a primitive puts them somewhere (take_origin).
 	var cards := game_state.players[player_id].take_deck_top_cards(count)
+	_note_taken(cards, LogPlace.location(player_id, LogPlace.AREA_DECK))
 	reveal(cards)
 	return cards
 
@@ -315,7 +455,13 @@ func shuffle_cards_into_deck(player_id: int, cards: Array[Dictionary]) -> void:
 	## replays stay deterministic). With no cards it still shuffles: "then
 	## shuffle your deck" happens either way. One log line for the cards
 	## (none without): revealed ones named, the others counted (_consume_hidden).
+	## Flies the cards in from where they were taken
+	## (CardFlight.CAUSE_SHUFFLE_IN; cards taken off this deck stay put),
+	## then the deck's shuffle.
+	var revealed := _revealed_now(cards)
 	_shuffle_into_deck(player_id, cards)
+	_fly_put(cards, LogPlace.location(player_id, LogPlace.AREA_DECK), CardFlight.CAUSE_SHUFFLE_IN, revealed)
+	CardFlight.emit_deck_shuffle(events, player_id)
 	if cards.is_empty():
 		return
 	var named: Array[Dictionary] = []
@@ -340,10 +486,14 @@ func shuffle_hand_into_deck(player_id: int) -> int:
 	## "Returns all cards in their hand to their deck and shuffles it"
 	## (EBP05-054): the whole hand to the main deck, then shuffle with the
 	## global RNG (as shuffle_cards_into_deck). Not a discard, so no discard
-	## watchers. One log line with the count: the hand is private. Returns
-	## the number of cards returned.
+	## watchers. One log line with the count: the hand is private. Flies the
+	## hand into the deck (CardFlight.CAUSE_SHUFFLE_IN), then the shuffle.
+	## Returns the number of cards returned.
 	var cards := game_state.players[player_id].take_hand()
 	_shuffle_into_deck(player_id, cards)
+	CardFlight.emit(events, cards, LogPlace.location(player_id, LogPlace.AREA_HAND),
+			LogPlace.location(player_id, LogPlace.AREA_DECK), CardFlight.CAUSE_SHUFFLE_IN)
+	CardFlight.emit_deck_shuffle(events, player_id)
 	h.log_message.emit(GameLog.effect_shuffled_hand_into_deck(player_id, _controller_source_id(), cards.size()))
 	return cards.size()
 
@@ -392,11 +542,13 @@ func select_cards_from_pool(player_id: int, matching: Array[Dictionary], all_car
 
 func search_discard(player_id: int, filter: Callable, prompt: String, allow_skip: bool = true) -> Dictionary:
 	## Search a player's discard pile for cards matching filter. Shows UI for player choice.
-	## Returns the selected card (already removed from discard pile).
+	## Returns the selected card (already removed from discard pile); it flies
+	## from the discard pile when a primitive puts it somewhere (take_origin).
 	## Returns empty dict if no matches found or (when allow_skip) player skips.
 	var selected: Dictionary = await choose_discard_card(player_id, filter, prompt, allow_skip)
 	if not selected.is_empty():
 		if game_state.players[player_id].remove_from_discard(selected):
+			_note_taken([selected], LogPlace.location(player_id, LogPlace.AREA_DISCARD))
 			_from_public_area([selected])
 	return selected
 
@@ -459,14 +611,17 @@ func take_hand_card(player_id: int, filter: Callable, prompt: String, allow_skip
 	## Ask a player to choose a card from their hand matching filter.
 	## Unlike select_hand_card, the card is only removed from hand — it does NOT
 	## go to the discard pile and no discard triggers fire; the caller decides
-	## where it ends up (e.g. EPR-016 places it under itself).
+	## where it ends up (e.g. EPR-016 places it under itself); it flies from
+	## the hand when a primitive puts it somewhere (take_origin).
 	## Returns the selected card, or empty dict if no valid cards or player skips.
 	var player := game_state.players[player_id]
 	var chosen_index: int = await _pick_hand_index(player_id, filter, prompt, allow_skip)
 	if chosen_index < 0:
 		return {}
 
-	return player.remove_hand_card_at(chosen_index)
+	var card := player.remove_hand_card_at(chosen_index)
+	_note_taken([card], LogPlace.location(player_id, LogPlace.AREA_HAND))
+	return card
 
 
 
@@ -580,10 +735,13 @@ func discard_cards(player_id: int, cards: Array[Dictionary]) -> void:
 	## (hunterdurbin/godzilla-sim-issue-tracker#9); outside an effect nothing
 	## is logged. No-op when empty. Cards leaving
 	## the hand go through discard_from_hand instead; for tokens or mixed
-	## batches, use banish_or_discard.
+	## batches, use banish_or_discard. Flies them from where a primitive
+	## took them (CardFlight.CAUSE_EFFECT_DISCARD, one group).
 	if cards.is_empty():
 		return
 	game_state.players[player_id].add_cards_to_discard(cards)
+	_fly_put(cards, LogPlace.location(player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD,
+			_revealed_now(cards))
 	_log_effect_discard(player_id, cards, false)
 
 
@@ -854,11 +1012,13 @@ func move_zone_card_to_deck_bottom(player: PlayerState, card_data: Dictionary) -
 	## Return a battle card on top of one of the player's zones to the bottom
 	## of their deck — a Leave (LeaveZone): the cards under it go to the
 	## discard pile and its on_leave_play enters standby. Logged, named (it
-	## left a public area). No-op when the card is not on top of a zone.
+	## left a public area); flies (CardFlight.CAUSE_DECK_MOVE, the cards under
+	## it to the discard pile, one group). No-op when the card is not on top
+	## of a zone.
 	var card_id: String = card_data.get("id", "")
 	for i in range(8):
 		if player.get_zone_top_card(i).get("id", "") == card_id:
-			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DECK_BOTTOM)
+			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DECK_BOTTOM, CardFlight.CAUSE_DECK_MOVE)
 			# The cards under it were logged first: name the zone it left
 			# (LogPlaces).
 			h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player.player_id, _controller_source_id(),
@@ -899,8 +1059,8 @@ func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:
 
 
 func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
-	## Swap two zone stacks, log each top card that moved and fire its
-	## on_zone_changed.
+	## Swap two zone stacks, fly them (two CardFlight.CAUSE_MOVE flights of
+	## one group), log each top card that moved and fire its on_zone_changed.
 	## A stack swapped into its monster's zone (the other zone empty) is
 	## crushed right away (11.3, an interrupt rule action, 11.1.2.1; emits
 	## GameEvents.battle_card_crushed).
@@ -914,6 +1074,10 @@ func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	var top_a: Dictionary = player.get_zone_top_card(zone_a)
 	var top_b: Dictionary = player.get_zone_top_card(zone_b)
 	player.swap_zone_stacks(zone_a, zone_b)
+	var group := CardFlight.new_group(events)
+	for pair: Array[int] in [[zone_a, zone_b], [zone_b, zone_a]] as Array[Array]:
+		CardFlight.emit(events, player.get_zone_stack(pair[1]), LogPlace.location(player.player_id, LogPlace.AREA_ZONE, pair[0]),
+				LogPlace.location(player.player_id, LogPlace.AREA_ZONE, pair[1]), CardFlight.CAUSE_MOVE, group)
 	if not top_a.is_empty():
 		h.log_message.emit(GameLog.zone_card_moved(player.player_id, top_a.get("id", ""), zone_a, zone_b))
 	if not top_b.is_empty():
@@ -1004,11 +1168,18 @@ func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int)
 	## no trigger, never prompts. A battle card placed into
 	## its monster's empty zone is crushed at once (11.3, 11.1.2.1; emits
 	## GameEvents.battle_card_crushed); a strategy card left alone there is an
-	## illegal card for the next rule actions (11.4.1).
+	## illegal card for the next rule actions (11.4.1). Emits
+	## GameEvents.card_flight (CAUSE_PLACE_UNDER, from the discard pile or
+	## where a primitive took it; named, like its log line).
 	if zone_idx < 0 or zone_idx >= 8:
 		return
-	player.remove_from_discard(card)
+	var known: Array[Dictionary] = [{}]
+	if player.remove_from_discard(card):
+		known[0] = LogPlace.location(player.player_id, LogPlace.AREA_DISCARD)
 	player.add_card_under_zone(zone_idx, card)
+	# Under a zone card is public: the log names it, so does its flight.
+	_fly_put([card], LogPlace.location(player.player_id, LogPlace.AREA_ZONE, zone_idx),
+			CardFlight.CAUSE_PLACE_UNDER, [true] as Array[bool], known)
 	h.log_message.emit(GameLog.placed_under_zone(player.player_id, card.get("id", ""), zone_idx))
 	check_timing.crush_now(player.player_id)
 
@@ -1067,8 +1238,9 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 	## "Place a card from your strategy zone under <battle card>": move the
 	## strategy card to the bottom of zone_idx's stack. This is a move, not a
 	## discard, so strategy-discarded triggers and the discard interceptor do
-	## not apply; the card's own on_strategy_area_left enters standby. Logged
-	## (GameLog.strategy_left, under the zone). Cards
+	## not apply; the card's own on_strategy_area_left enters standby. Flown
+	## (CardFlight.CAUSE_MOVE) and logged (GameLog.strategy_left, under the
+	## zone). Cards
 	## that were stacked under the strategy (RAGE markers) are dropped, as
 	## discard_strategy_from_zone does. Returns false (nothing
 	## moves) when the strategy zone or the target zone is empty.
@@ -1079,6 +1251,8 @@ func move_strategy_card_under_zone(player: PlayerState, strat_idx: int, zone_idx
 		return false
 	player.clear_strategy_zone(strat_idx)
 	player.add_card_under_zone(zone_idx, card)
+	CardFlight.emit(events, [card], LogPlace.location(player.player_id, LogPlace.AREA_STRATEGY, strat_idx),
+			LogPlace.location(player.player_id, LogPlace.AREA_ZONE, zone_idx), CardFlight.CAUSE_MOVE)
 	h.log_message.emit(GameLog.strategy_left(player.player_id, card.get("id", ""), zone_idx))
 	dispatcher.trigger_strategy_area_left(player.player_id, card)
 	# ADR 0005: write, report, then crush (11.1.2.1).
@@ -1099,14 +1273,25 @@ func place_cards_under_monster(player_id: int, cards: Array[Dictionary]) -> void
 	## played on top keeps them. Going under a card is no Leave (GLOSSARY):
 	## fires no trigger, submits nothing to standby, never prompts. Emits
 	## h.log_message once (GameLog.effect_placed_under_monster, attributed
-	## to the effect controller's card). No-op when empty.
+	## to the effect controller's card) and GameEvents.card_flight
+	## (CAUSE_PLACE_UNDER, one group: from the discard pile, the monster deck
+	## or where a primitive took each). No-op when empty.
 	if cards.is_empty():
 		return
 	var player := game_state.players[player_id]
+	var known: Array[Dictionary] = []
+	var revealed: Array[bool] = []
 	for card in cards:
-		if not player.remove_from_discard(card):
-			player.remove_from_monster_deck(card)
+		if player.remove_from_discard(card):
+			known.append(LogPlace.location(player_id, LogPlace.AREA_DISCARD))
+		elif player.remove_from_monster_deck(card):
+			known.append(LogPlace.location(player_id, LogPlace.AREA_MONSTER_DECK))
+		else:
+			known.append({})
+		revealed.append(true)  # under the monster is public: the log names them
 	player.add_cards_under_monster(cards)
+	_fly_put(cards, LogPlace.location(player_id, LogPlace.AREA_MONSTER), CardFlight.CAUSE_PLACE_UNDER,
+			revealed, known)
 	h.log_message.emit(GameLog.effect_placed_under_monster(player_id, _controller_source_id(), cards))
 
 
@@ -1125,6 +1310,10 @@ func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array
 	## zone's top card into the owner's hand (logged as one add). The top card
 	## stays. Synchronous, so replacement hooks (on_would_be_destroyed) can call
 	## it. Returns the cards added, top-of-stack first ([] when none).
+	## Flies them zone → hand as CardFlight CAUSE_DESTROY: its one caller is
+	## a <Destroy> replacement (EBP03-052: the cards under it go to the hand
+	## instead; hunterdurbin/godzilla-sim-issue-tracker#245). A caller that
+	## is no destroy needs a cause of its own.
 	var under: Array[Dictionary] = []
 	if zone_idx < 0 or zone_idx >= 8:
 		return under
@@ -1133,6 +1322,8 @@ func return_cards_under_top_to_hand(player: PlayerState, zone_idx: int) -> Array
 		return under
 	_from_public_area(under)
 	add_cards_to_hand(player.player_id, under)
+	CardFlight.emit(events, under, LogPlace.location(player.player_id, LogPlace.AREA_ZONE, zone_idx),
+			LogPlace.location(player.player_id, LogPlace.AREA_HAND), CardFlight.CAUSE_DESTROY)
 	return under
 
 
@@ -1143,7 +1334,8 @@ func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Arra
 	## (EBP05-035): strip the cards under a zone's top card to the owner's
 	## discard pile (a token is removed from the game instead, 9.1.4.2),
 	## logged as one discard line attributed to the effect now resolving. The
-	## top card stays; no Leave, fires nothing, never prompts. Returns the
+	## top card stays; no Leave, fires nothing, never prompts. Flies them
+	## zone → discard pile (CardFlight CAUSE_EFFECT_DISCARD). Returns the
 	## cards stripped, top-of-stack first ([] when none).
 	var under: Array[Dictionary] = []
 	if zone_idx < 0 or zone_idx >= 8:
@@ -1153,6 +1345,9 @@ func send_cards_under_top_to_discard(player: PlayerState, zone_idx: int) -> Arra
 		return under
 	banish_or_discard(player, under)
 	_log_effect_discard(player.player_id, discarded_of(under), false)
+	CardFlight.fly_leaving(events, under,
+			LogPlace.location(player.player_id, LogPlace.AREA_ZONE, zone_idx),
+			LogPlace.location(player.player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD)
 	return under
 
 
@@ -1184,14 +1379,20 @@ func place_battle_cards_under_strategy(player_id: int, zone_indices: Array[int],
 	## "Place <battle cards in your zones> underneath this card, keeping them
 	## stacked" (EBP05-058): each listed zone's whole stack goes under
 	## `strategy_card` (LeaveZone.place_under_strategy) — neither a Move nor
-	## a Leave, so it fires nothing; tokens go too. Never prompts. Emits
+	## a Leave, so it fires nothing; tokens go too. Never prompts. Flies each
+	## stack (CardFlight.CAUSE_PLACE_UNDER_STRATEGY, one group). Emits
 	## h.log_message once (GameLog.effect_placed_under_strategy, attributed to
 	## the effect controller's card). Returns the number of stacks placed.
 	var placed: Array[Dictionary] = []
+	var group := CardFlight.new_group(events)
+	var to := LogPlace.location(player_id, LogPlace.AREA_STRATEGY,
+			game_state.players[player_id].get_strategy_zone_index_of(str(strategy_card.get("id", ""))))
 	for zone_idx in zone_indices:
 		var stack: Array = leave_zone.place_under_strategy(player_id, zone_idx, strategy_card)
 		if not stack.is_empty():
 			placed.append(stack[0])
+			CardFlight.emit(events, stack, LogPlace.location(player_id, LogPlace.AREA_ZONE, zone_idx), to,
+					CardFlight.CAUSE_PLACE_UNDER_STRATEGY, group)
 	if not placed.is_empty():
 		h.log_message.emit(GameLog.effect_placed_under_strategy(player_id, _controller_source_id(),
 				str(strategy_card.get("id", "")), placed))
@@ -1230,15 +1431,21 @@ func play_stacks_under_strategy(player_id: int, strategy_card: Dictionary) -> in
 					stack = s
 					break
 		remaining.erase(stack)
+		# Where the stack flies from: the strategy card's zone (-1 once it has
+		# left the area).
+		var strat_idx := player.get_strategy_zone_index_of(str(strategy_card.get("id", "")))
 		var top: Dictionary = stack[0]
 		var candidates: Array[int] = []
 		if _open_zones(pid, top, [], used_zones).is_empty():
 			used_zones.clear()  # "if possible" (5.11.1.3): every zone is taken
-		var enter_at := func(z: int) -> bool: return enter_zone.enter_stack(pid, stack, z)
+		var enter_at := func(z: int) -> bool: return enter_zone.enter_stack(pid, stack, z, strat_idx)
 		var zone_idx: int = await _prompt_zone_and_enter(pid, top, candidates, used_zones,
 				tr("STR_EFF_PLAY_ZONES_FMT") % top.get("name", "card"), false, enter_at)
 		if zone_idx < 0:
 			banish_or_discard(player, stack)
+			if strat_idx >= 0:
+				CardFlight.fly_leaving(events, stack, LogPlace.location(pid, LogPlace.AREA_STRATEGY, strat_idx),
+						LogPlace.location(pid, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD)
 			_log_effect_discard(pid, discarded_of(stack), false)
 			continue
 		used_zones.append(zone_idx)
@@ -1261,8 +1468,13 @@ func return_discard_to_hand(player_id: int, card: Dictionary) -> void:
 	## been popped from discard (e.g. by search_discard) — the erase becomes a no-op.
 	## Logs the return attributed to the effect controller's card.
 	var player := game_state.players[player_id]
-	player.remove_from_discard(card)
+	var known: Array[Dictionary] = [{}]
+	if player.remove_from_discard(card):
+		known[0] = LogPlace.location(player_id, LogPlace.AREA_DISCARD)
 	player.add_to_hand(card)
+	# From the discard pile (public): both players see it.
+	_fly_put([card], LogPlace.location(player_id, LogPlace.AREA_HAND), CardFlight.CAUSE_ADD_TO_HAND,
+			[true] as Array[bool], known)
 	var source_id: String = _controller_source_id()
 	h.log_message.emit(GameLog.effect_returned_card_to_hand(player_id, source_id, card.get("id", "")))
 	dispatcher.trigger_card_returned_from_discard(player_id, card)
@@ -1279,6 +1491,8 @@ func add_card_to_hand(player_id: int, card: Dictionary) -> void:
 	## A card from a hidden area (a deck search) that the effect did not
 	## reveal is only counted in the log (_consume_hidden).
 	game_state.players[player_id].add_to_hand(card)
+	_fly_put([card], LogPlace.location(player_id, LogPlace.AREA_HAND), CardFlight.CAUSE_ADD_TO_HAND,
+			_revealed_now([card]))
 	var source_id: String = _controller_source_id()
 	h.log_message.emit(GameLog.effect_added_card_to_hand(player_id, source_id, card.get("id", ""),
 			_consume_hidden(card)))
@@ -1293,6 +1507,8 @@ func add_cards_to_hand(player_id: int, cards: Array[Dictionary]) -> void:
 		return
 	## Cards that come from a hidden area unrevealed are only counted.
 	game_state.players[player_id].add_cards_to_hand(cards)
+	_fly_put(cards, LogPlace.location(player_id, LogPlace.AREA_HAND), CardFlight.CAUSE_ADD_TO_HAND,
+			_revealed_now(cards))
 	var named: Array[Dictionary] = []
 	var hidden: Array[Dictionary] = []
 	for card in cards:
@@ -1315,9 +1531,13 @@ func put_card_on_top_of_deck(player_id: int, card: Dictionary) -> void:
 	## From the discard pile (or revealed) the line names the card; from the
 	## hand unrevealed it only counts it (_consume_hidden).
 	var player := game_state.players[player_id]
+	var known: Array[Dictionary] = [{}]
 	if player.remove_from_discard(card):
+		known[0] = LogPlace.location(player_id, LogPlace.AREA_DISCARD)
 		_from_public_area([card])
 	player.put_on_deck_top(card)
+	_fly_put([card], LogPlace.location(player_id, LogPlace.AREA_DECK), CardFlight.CAUSE_DECK_MOVE,
+			_revealed_now([card]), known)
 	var source_id: String = _controller_source_id()
 	h.log_message.emit(GameLog.effect_put_card_on_top_of_deck(player_id, source_id, card.get("id", ""),
 			_consume_hidden(card)))
@@ -1333,6 +1553,8 @@ func put_card_on_bottom_of_deck(player_id: int, card: Dictionary) -> void:
 	## … and place it on the bottom of your deck", ESD04-001: reveal first);
 	## from the hand unrevealed it only counts it (_consume_hidden).
 	game_state.players[player_id].put_on_deck_bottom(card)
+	_fly_put([card], LogPlace.location(player_id, LogPlace.AREA_DECK), CardFlight.CAUSE_DECK_MOVE,
+			_revealed_now([card]))
 	var source_id: String = _controller_source_id()
 	h.log_message.emit(GameLog.effect_put_card_on_bottom_of_deck(player_id, source_id, card.get("id", ""),
 			_consume_hidden(card)))
@@ -1355,5 +1577,6 @@ func shuffle_discard_into_deck(player_id: int) -> int:
 	if not preventer.is_empty():
 		check_timing.note_passive_stopped(player_id, preventer, GameEvents.PASSIVE_DISCARD_RETURN_BLOCK)
 		game_state.players[player_id].shuffle_deck()
+		CardFlight.emit_deck_shuffle(events, player_id)
 		return 0
 	return game_state.players[player_id]._reshuffle_discard().size()

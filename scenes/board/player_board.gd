@@ -70,7 +70,74 @@ var _discard_count_badge: Label = null
 var _monster_deck_card_backs: Array[Control] = []
 var _monster_deck_count_badge: Label = null
 
+# Card flights (FlightQueue; hunterdurbin/godzilla-sim-issue-tracker#239 row 11):
+# the main deck's size in the last synced state, plus the cards the queue
+# still holds on it (flights that have not left yet).
+var _deck_size: int = 0
+var _held_counts: Dictionary[String, int] = {}
+## The discard pile in the last synced state, and the cards still flying to
+## a pile (`hold_arrivals`): it shows neither until they land.
+var _discard_pile: Array[Dictionary] = []
+var _incoming_ids: Dictionary[String, Array] = {}
+## The cards flights will take off the discard pile, not left yet
+## (`hold_departures`): it keeps showing them until each takes off
+## (hunterdurbin/godzilla-sim-issue-tracker#248).
+var _leaving_cards: Array[Dictionary] = []
+## Card backs of the deck moved by a shuffle's jostle (`jostle_deck`), and
+## the jostle playing.
+var _jostle: Tween = null
+## Per strategy slot, the ids of the battle cards placed under its card in
+## the last synced state (EBP05-058): its stack badge leaves out the ones
+## still flying there (`hold_arrivals`, LogPlace.AREA_STRATEGY).
+var _strategy_under_ids: Array[Array] = [[], [], []]
+## Hand cards removed this frame (`_departed_frame`), as `claim_hand_departure`
+## returns them: where a flight leaving the hand takes off on a board whose
+## state applied before the flight arrived (a host or solo board).
+var _departed_hand_cards: Array[Dictionary] = []
+var _departed_frame: int = -1
+## Hand cards created this frame (`_fresh_frame`) that no flight has claimed
+## yet: the cards a flight arriving in this frame lands as.
+var _fresh_hand_cards: Array[Control] = []
+var _fresh_frame: int = -1
+## Rage cards (GLOSSARY; hunterdurbin/godzilla-sim-issue-tracker#247): the
+## rage in the last synced state, and the stack of rage-card faces showing
+## it in the Rage slot (`_render_rage`).
+var _synced_rage: int = 0
+var _rage_stack: Control = null
+var _rage_cards: Array[TextureRect] = []
+## The ids still flying to each field place (`hold_arrivals`), by place
+## (`_field_key`): a place hides only the cards flying to it, never a card
+## of the same id elsewhere (a mirror match's monster cards share one id;
+## hunterdurbin/godzilla-sim#373 review). A zone or strategy flight with no
+## index holds its area's every place ("area|-1").
+var _field_incoming: Dictionary[String, Array] = {}
+## Held field arrivals (`"<place key>|<id>"`) whose place shows the card
+## under them meanwhile, not nothing: a Showcase's play (`show_under`).
+var _show_under_ids: Dictionary[String, bool] = {}
+## Each field place's top card and the card right under it in the last
+## synced state ("area|index" → [top, under]; {} for none): a place whose
+## top card is still arriving shows the card under it meanwhile (an Evolve's
+## base card, the monster a new one goes on).
+var _field_cards: Dictionary[String, Array] = {}
+## Meta on a field card control showing the card under its top card.
+const _META_SHOWING_UNDER := &"showing_under"
+
 # Active-turn glow (pulsing border around the playmat, color from settings)
+## Meta on a hand card in flight: the mouse filter it had before it hid.
+const _META_IN_FLIGHT := &"in_flight_mouse_filter"
+## A rage card's face (3.4.2) and its width over its height.
+const RAGE_CARD_TEXTURE := preload("res://assets/rage/default.png")
+const RAGE_CARD_ASPECT := 460.0 / 642.0
+## Rage cards drawn on the stack at most; the badge still counts every one.
+const RAGE_STACK_LAYERS := 10
+## A stack card's height over the Rage slot's, and each card's shift from
+## the one under it (up and right, over the card's width).
+const RAGE_CARD_HEIGHT := 0.62
+const RAGE_CARD_STEP := 0.07
+## Areas whose arriving cards hide on the field (`_render_field_holds`).
+const FIELD_FLIGHT_AREAS: Array[String] = [LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER, LogPlace.AREA_STRATEGY]
+## Meta on a field card `_render_field_holds` hid (so it only shows its own).
+const _META_FIELD_HOLD := &"field_flight_hold"
 ## Badge colour of a card that does not engage (its CP is not in the total).
 const NO_ENGAGE_COLOR := Color(0.6, 0.6, 0.62, 1)
 ## Badge colour of a battle card's "add … to your total" (the monster CP blue).
@@ -423,6 +490,7 @@ func _setup_references() -> void:
 	rage_threat_label = find_child("RageThreatLabel", true, false) as Label
 	rage_display = find_child("RageDisplay", true, false) as Control
 	_style_rage_bg()
+	_create_rage_stack()
 	_deck_display = find_child("DeckInfo", true, false) as Control
 	discard_display = find_child("DiscardInfo", true, false) as Control
 	monster_info_display = find_child("MonsterInfo", true, false) as Control
@@ -588,6 +656,7 @@ func sync_to_state(player_state: PlayerState, cp_modifier: int = 0, threat_modif
 	_sync_hand(player_state)
 	_sync_hand_badges(player_state, hand_rank_mods, hand_power_mods)
 	_sync_info(player_state, cp_modifier, threat_modifier)
+	_render_field_holds()
 
 
 func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: Array = [], zone_var_bases: Array = [], zone_no_engage: Array = [], zone_total_bonuses: Array = []) -> void:
@@ -611,6 +680,8 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 		slot.set_monster_marker(false)
 		var zone_data: Dictionary = state.get_zone_top_card(i)
 		var stack_size: int = state.get_zone_stack(i).size()
+		_note_field_card(LogPlace.AREA_ZONE, i, zone_data,
+				state.get_zone_stack(i)[1] if stack_size > 1 else {})
 		var cp_mod: int = zone_cp_mods[i] if i < zone_cp_mods.size() else 0
 		var rank_mod: int = zone_rank_mods[i] if i < zone_rank_mods.size() else 0
 		var var_base: int = int(zone_var_bases[i]) if i < zone_var_bases.size() else -1
@@ -673,11 +744,18 @@ func _sync_strategy_zones(state: PlayerState, strategy_cp_mods: Array = []) -> v
 		if not slot:
 			continue
 		var sz_data: Dictionary = state.strategy_zones[i]
+		_note_field_card(LogPlace.AREA_STRATEGY, i, sz_data, {})
 		var cp_mod: int = strategy_cp_mods[i] if i < strategy_cp_mods.size() else 0
 		# Battle cards placed under it (EBP05-058): public to both players,
 		# shown as the stack size; clicking the slot lists them.
-		var held: int = 0 if sz_data.is_empty() \
-				else state.count_cards_under_strategy(str(sz_data.get("id", "")))
+		var under: Array[String] = []
+		if not sz_data.is_empty():
+			for stack: Array in state.get_stacks_under_strategy(str(sz_data.get("id", ""))):
+				for card: Dictionary in stack:
+					under.append(str(card.get("id", "")))
+		if i < _strategy_under_ids.size():
+			_strategy_under_ids[i] = under
+		var held: int = _shown_under_count(under)
 
 		if sz_data.is_empty() and slot.has_card():
 			slot.remove_card(true)
@@ -742,6 +820,7 @@ func _restore_strategy_slot_anchors() -> void:
 func _sync_monster(state: PlayerState, threat_mod: int = 0, cp_mod: int = 0, threat_var_base: int = -1) -> void:
 	var m: Dictionary = state.current_monster
 	var target_zone: int = mini(state.monster_zone - 1, zone_slots.size() - 1) # 0-indexed, clamped to zone 8
+	_note_field_card(LogPlace.AREA_MONSTER, -1, m, state.monster_stack[0] if not state.monster_stack.is_empty() else {})
 
 	if not m.is_empty():
 		# Create card if it doesn't exist yet
@@ -768,11 +847,8 @@ func _sync_monster(state: PlayerState, threat_mod: int = 0, cp_mod: int = 0, thr
 		_update_threat_modifier_badge(monster_card, threat_mod, threat_var_base)
 		_update_monster_cp_badge(monster_card, cp_mod)
 
-	if rage_label:
-		rage_label.text = "%d" % state.rage
-	if rage_threat_label:
-		var threat_bonus: int = state.rage * 5000
-		rage_threat_label.text = "(+%s)" % _format_number(threat_bonus)
+	_synced_rage = state.rage
+	_render_rage()
 
 
 func _sync_hand(state: PlayerState) -> void:
@@ -806,6 +882,7 @@ func _sync_hand(state: PlayerState) -> void:
 	hand_manager.auto_arrange = false
 
 	for card in cards_to_remove:
+		_note_departed_hand_card(card)
 		hand_manager.remove_card(card, false)
 		card.queue_free()
 
@@ -816,6 +893,7 @@ func _sync_hand(state: PlayerState) -> void:
 		if is_mirrored:
 			card.invert_hover = true
 		hand_manager.add_card(card, false)
+		_note_fresh_hand_card(card)
 
 	# Pre-position new cards at their target slots so they appear at the end
 	# instead of flying in from (0,0)
@@ -886,34 +964,11 @@ func _hand_set_matches(visual_cards: Array[Control], state_hand: Array) -> bool:
 
 
 func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int = 0) -> void:
-	# Deck: show/hide card backs proportional to remaining cards
-	var deck_size: int = state.main_deck.size()
-	if _deck_count_badge:
-		_deck_count_badge.text = "%d" % deck_size
-	var visible_count: int = mini(deck_size, _deck_card_backs.size())
-	for i in range(_deck_card_backs.size()):
-		_deck_card_backs[i].visible = i < visible_count
+	_deck_size = state.main_deck.size()
+	_render_deck()
 
-	# Discard: show top card face-up, update count badge
-	var discard_size: int = state.discard_pile.size()
-	if _discard_count_badge:
-		_discard_count_badge.text = "%d" % discard_size
-	if discard_size > 0:
-		var top_card: Dictionary = state.discard_pile.back()
-		var top_id: String = top_card.get("id", "")
-		if _discard_card:
-			if top_id != _discard_last_id:
-				_discard_card.set_card_data_dict(top_card)
-				_discard_last_id = top_id
-			_discard_card.visible = true
-		if _discard_empty_label:
-			_discard_empty_label.visible = false
-	else:
-		if _discard_card:
-			_discard_card.visible = false
-			_discard_last_id = ""
-		if _discard_empty_label:
-			_discard_empty_label.visible = true
+	_discard_pile = state.discard_pile.duplicate()
+	_render_discard()
 
 	# Monster deck: show/hide card backs proportional to remaining cards
 	var monster_deck_size: int = state.monster_deck.size()
@@ -932,6 +987,492 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 	if threat_label:
 		var total_threat: int = state.get_threat_level() + threat_modifier
 		_set_label_autofit(threat_label, _format_number(total_threat))
+
+
+## Discard: the top card face up and the count badge, leaving out the cards
+## still flying to it (`hold_arrivals`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func _render_discard() -> void:
+	var shown := _discard_pile.duplicate()
+	# Cards still to take off the pile show on it until they do (a host or
+	# solo board took them off already; a client's state keeps them anyway).
+	for card in _leaving_cards:
+		if _last_index_of(shown, str(card.get("id", ""))) < 0 or str(card.get("id", "")).is_empty():
+			shown.append(card)
+	for id: String in _incoming_ids.get(LogPlace.AREA_DISCARD, []):
+		var i := _last_index_of(shown, id)
+		if i >= 0:
+			shown.remove_at(i)
+	var discard_size: int = shown.size()
+	if _discard_count_badge:
+		_discard_count_badge.text = "%d" % discard_size
+	if discard_size > 0:
+		var top_card: Dictionary = shown.back()
+		var top_id: String = top_card.get("id", "")
+		if _discard_card:
+			if top_id != _discard_last_id:
+				_discard_card.set_card_data_dict(top_card)
+				_discard_last_id = top_id
+			_discard_card.visible = true
+		if _discard_empty_label:
+			_discard_empty_label.visible = false
+	else:
+		if _discard_card:
+			_discard_card.visible = false
+			_discard_last_id = ""
+		if _discard_empty_label:
+			_discard_empty_label.visible = true
+
+
+## Deck: show/hide card backs proportional to the cards in it, counting the
+## ones a flight has not taken off yet (`hold_count`) and leaving out the
+## ones still flying to it (`hold_arrivals`: a destroy's redirect to the
+## deck bottom).
+func _render_deck() -> void:
+	var deck_size: int = maxi(0, _deck_size + _held_counts.get(LogPlace.AREA_DECK, 0)
+			- (_incoming_ids.get(LogPlace.AREA_DECK, []) as Array).size())
+	if _deck_count_badge:
+		_deck_count_badge.text = "%d" % deck_size
+	var visible_count: int = mini(deck_size, _deck_card_backs.size())
+	for i in range(_deck_card_backs.size()):
+		_deck_card_backs[i].visible = i < visible_count
+
+
+# --- Card flights (FlightQueue) ---
+
+## Hold `delta` more (or, negative, fewer) cards on `area`'s count while
+## flights play: the pile keeps showing them until they leave or land
+## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11). The main deck
+## (LogPlace.AREA_DECK) and the rage stack (AREA_RAGE) show one.
+func hold_count(area: String, delta: int) -> void:
+	_held_counts[area] = maxi(0, _held_counts.get(area, 0) + delta)
+	_render_arrivals(area)
+
+
+## `card_ids` are flying to `area`: the pile leaves those cards out of its
+## count and top card until each lands (`land_arrival`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11), so a card that
+## reaches it unanimated meanwhile still shows on top. The discard pile
+## (LogPlace.AREA_DISCARD), the deck's count (LogPlace.AREA_DECK) and the
+## rage stack (LogPlace.AREA_RAGE) show it, and on the field (a zone, the monster) the card on top of a zone
+## hides while its id is held; under a strategy card, its stack badge
+## (hunterdurbin/godzilla-sim-issue-tracker#246).
+##
+## `show_under` (a Showcase's play onto a field place): the place shows the
+## card under the arriving one meanwhile (an Evolve's base card, the
+## monster a new one goes on), if any, instead of nothing.
+##
+## `index`: the field place (zone 0-7, strategy zone 0-2; the monster has
+## one place): only that place hides the card (`_field_incoming`).
+func hold_arrivals(area: String, card_ids: Array, show_under: bool = false, index: int = -1) -> void:
+	var held: Array = _incoming_ids.get(area, [])
+	var key := _field_key(area, index)
+	var at_place: Array = _field_incoming.get(key, [])
+	for id: Variant in card_ids:
+		held.append(str(id))
+		if FIELD_FLIGHT_AREAS.has(area):
+			at_place.append(str(id))
+			if show_under:
+				_show_under_ids["%s|%s" % [key, str(id)]] = true
+	_incoming_ids[area] = held
+	if FIELD_FLIGHT_AREAS.has(area):
+		_field_incoming[key] = at_place
+	_render_arrivals(area)
+
+
+## A field place's key in `_field_incoming` and `_field_cards`: the monster
+## is one place, whatever zone it stands in.
+static func _field_key(area: String, index: int) -> String:
+	return "%s|%d" % [area, -1 if area == LogPlace.AREA_MONSTER else index]
+
+
+## `card_ids` will fly off the discard pile (LogPlace.AREA_DISCARD, a
+## public pile: every id is known): it keeps showing them on top, counted,
+## until each takes off (`release_departure`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func hold_departures(area: String, card_ids: Array) -> void:
+	if area != LogPlace.AREA_DISCARD:
+		return
+	for id: Variant in card_ids:
+		var card := StateCodec.id_to_card(str(id))
+		card["id"] = str(id)
+		_leaving_cards.append(card)
+	_render_discard()
+
+
+## The card `card_id` took off `area` (`hold_departures`).
+func release_departure(area: String, card_id: String) -> void:
+	if area != LogPlace.AREA_DISCARD:
+		return
+	for i in range(_leaving_cards.size()):
+		if str(_leaving_cards[i].get("id", "")) == card_id:
+			_leaving_cards.remove_at(i)
+			break
+	_render_discard()
+
+
+## A shuffle's jostle: how far each card back slides (over the deck's
+## width), and how many of the top ones slide.
+const JOSTLE_SHIFT := 0.12
+const JOSTLE_LAYERS := 8
+
+
+## Jostle the deck for `duration` seconds: its shown card backs slide apart,
+## every other one the other way, twice, and settle back (a shuffle,
+## CardFlight.CAUSE_DECK_SHUFFLE; hunterdurbin/godzilla-sim-issue-tracker#248).
+## Returns the tween, or null when the deck is not shown.
+func jostle_deck(duration: float) -> Tween:
+	if _deck_display == null or not _deck_display.is_visible_in_tree() or duration <= 0.0:
+		return null
+	_settle_deck()
+	var shown: Array[Control] = []
+	for back in _deck_card_backs:
+		if back.visible:
+			shown.append(back)
+	shown = shown.slice(maxi(0, shown.size() - JOSTLE_LAYERS))
+	var amp := _deck_display.size.x * JOSTLE_SHIFT
+	_jostle = create_tween()
+	var step := duration / 5.0
+	for swing: float in [1.0, -1.0, 0.6, -0.6, 0.0]:
+		for j in range(shown.size()):
+			var shift := amp * swing * (1.0 if j % 2 == 0 else -1.0)
+			var back := shown[j]
+			if j == 0:
+				_jostle.tween_method(_shift_back.bind(back), back.offset_left, shift, step)
+			else:
+				_jostle.parallel().tween_method(_shift_back.bind(back), back.offset_left, shift, step)
+	_jostle.tween_callback(_settle_deck)
+	return _jostle
+
+
+static func _shift_back(x: float, back: Control) -> void:
+	back.offset_left = x
+	back.offset_right = x
+
+
+## Put every card back of the deck back in place (a jostle ended or cut).
+func _settle_deck() -> void:
+	if _jostle and _jostle.is_valid():
+		_jostle.kill()
+	_jostle = null
+	for back in _deck_card_backs:
+		_shift_back(0.0, back)
+
+
+## The card `card_id` flying to `area` (field place `index`, as held)
+## landed: the pile or place shows it again.
+func land_arrival(area: String, card_id: String, index: int = -1) -> void:
+	var held: Array = _incoming_ids.get(area, [])
+	held.erase(card_id)
+	if FIELD_FLIGHT_AREAS.has(area):
+		var key := _field_key(area, index)
+		var at_place: Array = _field_incoming.get(key, [])
+		at_place.erase(card_id)
+		if not at_place.has(card_id):
+			_show_under_ids.erase("%s|%s" % [key, card_id])
+	_render_arrivals(area)
+
+
+## Redraw `area` after its held count or arrivals changed.
+func _render_arrivals(area: String) -> void:
+	if area == LogPlace.AREA_DISCARD:
+		_render_discard()
+	elif area == LogPlace.AREA_DECK:
+		_render_deck()
+	elif area == LogPlace.AREA_RAGE:
+		_render_rage()
+	elif FIELD_FLIGHT_AREAS.has(area):
+		if area == LogPlace.AREA_STRATEGY:
+			_render_strategy_badges()
+		_render_field_holds()
+
+
+## How many of `under` (ids under a strategy card) are shown: not still
+## flying there.
+func _shown_under_count(under: Array[String]) -> int:
+	var flying: Array = _incoming_ids.get(LogPlace.AREA_STRATEGY, []).duplicate()
+	var n := 0
+	for id in under:
+		var k := flying.find(id)
+		if k >= 0:
+			flying.remove_at(k)
+		else:
+			n += 1
+	return n
+
+
+func _render_strategy_badges() -> void:
+	for i in range(mini(strategy_slots.size(), _strategy_under_ids.size())):
+		var slot := strategy_slots[i]
+		if slot and slot.has_card():
+			var under: Array[String] = []
+			under.assign(_strategy_under_ids[i])
+			_update_stack_badge(slot.get_card(), 1 + _shown_under_count(under))
+
+
+## Hide each card on top of a field place (a zone, the monster, a strategy
+## zone) whose id a flight to that place still holds (`hold_arrivals`), or
+## show the card under it for a Showcase's play (`show_under`), and show
+## the others again: run after every sync, since a sync may make the card
+## anew or reuse its control for another card.
+func _render_field_holds() -> void:
+	for place: Array in _field_places():
+		var card := flight_target(place[0], place[1])
+		if card == null:
+			continue
+		var cards: Array = _field_cards.get("%s|%d" % place, [{}, {}])
+		var top: Dictionary = cards[0]
+		var under: Dictionary = cards[1]
+		var id := str(top.get("id", "")) if not top.is_empty() \
+				else str(card.card_data.get("id", "")) if "card_data" in card else ""
+		# The flights to this place, and those to its area at no index.
+		var keys: Array[String] = [_field_key(place[0], place[1])]
+		if keys[0] != _field_key(place[0], -1):
+			keys.append(_field_key(place[0], -1))
+		var is_held := false
+		var flagged := false
+		for key in keys:
+			if not id.is_empty() and (_field_incoming.get(key, []) as Array).has(id):
+				is_held = true
+				flagged = flagged or _show_under_ids.has("%s|%s" % [key, id])
+		var shows_under := is_held and flagged and not under.is_empty()
+		if shows_under and not card.has_meta(_META_SHOWING_UNDER):
+			card.set_card_data_dict(under)
+			card.set_meta(_META_SHOWING_UNDER, true)
+		elif not shows_under and card.has_meta(_META_SHOWING_UNDER):
+			card.remove_meta(_META_SHOWING_UNDER)
+			if not top.is_empty():
+				card.set_card_data_dict(top)
+		if is_held and not shows_under:
+			hide_for_flight(card)
+			card.set_meta(_META_FIELD_HOLD, true)
+		elif card.has_meta(_META_FIELD_HOLD):
+			card.remove_meta(_META_FIELD_HOLD)
+			show_after_flight(card)
+
+
+## The index of the last card of `cards` with instance id `id`; for a blank
+## id ("", a card this viewer may not see), the last card. -1 for none.
+static func _last_index_of(cards: Array, id: String) -> int:
+	if id.is_empty():
+		return cards.size() - 1
+	for i in range(cards.size() - 1, -1, -1):
+		if str(cards[i].get("id", "")) == id:
+			return i
+	return -1
+
+
+## Drop every hold and show every hand card still in flight (a rematch, a
+## queue cleared mid-flight).
+func release_flight_holds() -> void:
+	_held_counts.clear()
+	_incoming_ids.clear()
+	_field_incoming.clear()
+	_leaving_cards.clear()
+	_settle_deck()
+	_render_deck()
+	_render_discard()
+	_render_rage()
+	_render_field_holds()
+	_render_strategy_badges()
+	if hand_manager:
+		for card: Control in hand_manager.get_cards():
+			land_hand_card(card)
+	_show_under_ids.clear()
+
+
+## Every field place a flight lands on: [area, index].
+func _field_places() -> Array[Array]:
+	var out: Array[Array] = [[LogPlace.AREA_MONSTER, -1]]
+	for i in range(zone_slots.size()):
+		out.append([LogPlace.AREA_ZONE, i])
+	for i in range(strategy_slots.size()):
+		out.append([LogPlace.AREA_STRATEGY, i])
+	return out
+
+
+func _note_field_card(area: String, index: int, top: Dictionary, under: Dictionary) -> void:
+	_field_cards["%s|%d" % [area, index]] = [top, under]
+
+
+## The top card at field place `area` / `index` in the last synced state
+## ({} for none): what `flight_target` stands for, even while it shows the
+## card under it.
+func field_card(area: String, index: int = -1) -> Dictionary:
+	return _field_cards.get("%s|%d" % [area, index], [{}, {}])[0]
+
+
+## The card control shown at field place `area` / `index` (a zone's top
+## battle card, a strategy card, the invading monster), or null: where a
+## Showcase lands, read live as it lands.
+func flight_target(area: String, index: int = -1) -> Control:
+	var slot: Slot = null
+	match area:
+		LogPlace.AREA_MONSTER:
+			return monster_card if is_instance_valid(monster_card) else null
+		LogPlace.AREA_ZONE:
+			slot = zone_slots[index] if index >= 0 and index < zone_slots.size() else null
+		LogPlace.AREA_STRATEGY:
+			slot = strategy_slots[index] if index >= 0 and index < strategy_slots.size() else null
+	if slot == null or not slot.has_card() or slot.get_card() == monster_card:
+		return null
+	return slot.get_card()
+
+
+func _note_departed_hand_card(card: Control) -> void:
+	var frame := int(Engine.get_process_frames())
+	if frame != _departed_frame:
+		_departed_hand_cards.clear()
+		_departed_frame = frame
+	_departed_hand_cards.append(hand_departure(card))
+
+
+## Where `card`, a hand card, stands: what a flight leaving the hand takes
+## off from (`claim_hand_departures`; the replay viewer's hand panels too).
+static func hand_departure(card: Control) -> Dictionary:
+	return {
+		"id": str(card.card_data.get("id", "")) if "card_data" in card else "",
+		"card_data": card.card_data if "card_data" in card else {},
+		"xf": card.get_global_transform(),
+		"size": card.size,
+		"face_down": "is_face_down" in card and card.is_face_down,
+	}
+
+
+## Where each of `card_ids` leaves this board's hand from, in the same order:
+## {"xf": global Transform2D, "size", "card_data" (when the id matched),
+## "face_down"}, or {} for one not found. Looks at the hand cards still
+## shown (a client: its flights arrive before their state) and those removed
+## this frame (a host: the engine syncs the board before it emits), by id;
+## an id the board does not show (an opponent's face-down hand on a client
+## holds placeholders) takes a removed card, else the last face-down one —
+## the card the state's shrinking hand will drop.
+func claim_hand_departures(card_ids: Array) -> Array[Dictionary]:
+	if int(Engine.get_process_frames()) != _departed_frame:
+		_departed_hand_cards.clear()
+	var live: Array[Control] = []
+	if hand_manager:
+		for card: Control in hand_manager.get_cards():
+			if is_instance_valid(card) and not is_in_flight(card):
+				live.append(card)
+	var out: Array[Dictionary] = []
+	var unmatched: Array[int] = []
+	for raw_id: Variant in card_ids:
+		var id := str(raw_id)
+		var found: Dictionary = {}
+		for card in live:
+			if not id.is_empty() and "card_data" in card and str(card.card_data.get("id", "")) == id:
+				live.erase(card)
+				found = hand_departure(card)
+				break
+		if found.is_empty():
+			for gone: Dictionary in _departed_hand_cards:
+				if not id.is_empty() and gone["id"] == id:
+					_departed_hand_cards.erase(gone)
+					found = gone
+					break
+		if found.is_empty():
+			unmatched.append(out.size())
+		out.append(found)
+	for i in unmatched:
+		if not _departed_hand_cards.is_empty():
+			out[i] = _departed_hand_cards.pop_front()
+		else:
+			for k in range(live.size() - 1, -1, -1):
+				if "is_face_down" in live[k] and live[k].is_face_down:
+					out[i] = hand_departure(live[k])
+					live.remove_at(k)
+					break
+		if not out[i].is_empty():
+			out[i]["card_data"] = {}
+	return out
+
+
+func _note_fresh_hand_card(card: Control) -> void:
+	var frame := int(Engine.get_process_frames())
+	if frame != _fresh_frame:
+		_fresh_hand_cards.clear()
+		_fresh_frame = frame
+	_fresh_hand_cards.append(card)
+
+
+## The hand cards a flight of `card_ids` lands as, hidden until it lands
+## (`land_hand_card`), in the same order; null for one not in the hand yet.
+## Only cards created this frame are claimed: by id, a blank id ("", a card
+## this viewer may not see) by the oldest unclaimed one, and a revealed id
+## the hand shows face down (a placeholder) by the oldest face-down one.
+func claim_hand_arrivals(card_ids: Array) -> Array[Control]:
+	var out: Array[Control] = []
+	if int(Engine.get_process_frames()) != _fresh_frame:
+		_fresh_hand_cards.clear()
+	for raw_id: Variant in card_ids:
+		var id := str(raw_id)
+		var found: Control = null
+		for card: Control in _fresh_hand_cards:
+			if not is_instance_valid(card):
+				continue
+			var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+			if id.is_empty() or card_id == id:
+				found = card
+				break
+		if found == null:
+			# A revealed card into a face-down hand (a client's placeholders
+			# for the opponent's hand): the oldest face-down one.
+			for card: Control in _fresh_hand_cards:
+				if is_instance_valid(card) and "is_face_down" in card and card.is_face_down:
+					found = card
+					break
+		if found:
+			_fresh_hand_cards.erase(found)
+			hide_for_flight(found)
+		out.append(found)
+	return out
+
+
+## Hide `card` until its flight lands (`land_hand_card`): the board's hand
+## cards, and the replay viewer's hand-panel cards (no hand_manager there).
+static func hide_for_flight(card: Control) -> void:
+	if card.has_meta(_META_IN_FLIGHT):
+		return
+	card.set_meta(_META_IN_FLIGHT, card.mouse_filter)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.modulate.a = 0.0
+
+
+## Whether `card` is a hand card still in flight (hidden until it lands):
+## the controller cursor skips it, so it is never zoomed before it arrives.
+static func is_in_flight(card: Control) -> bool:
+	return is_instance_valid(card) and card.has_meta(_META_IN_FLIGHT)
+
+
+## A hand card's flight landed: show it again.
+func land_hand_card(card: Control) -> void:
+	show_after_flight(card)
+
+
+## Show `card` hidden by `hide_for_flight` again (no-op for any other card).
+static func show_after_flight(card: Control) -> void:
+	if not is_instance_valid(card) or not card.has_meta(_META_IN_FLIGHT):
+		return
+	card.mouse_filter = card.get_meta(_META_IN_FLIGHT)
+	card.remove_meta(_META_IN_FLIGHT)
+	card.modulate.a = 1.0
+
+
+## Global rect a flight leaves from or lands on for `area` (LogPlace) on
+## this board: the pile, the hand's cards' bounds, a zone or strategy slot.
+## A monster flight names the zone it left or reached (CardFlight; index
+## 0-7), not where the monster stands now. Empty when it is not shown.
+func flight_rect(area: String, index: int = -1) -> Rect2:
+	if area == LogPlace.AREA_MONSTER and index >= 0:
+		area = LogPlace.AREA_ZONE
+	var rects := log_location_rects(area, index, false)
+	if rects.is_empty():
+		return Rect2()
+	var out := rects[0]
+	for r: Rect2 in rects:
+		out = out.merge(r)
+	return out
 
 
 func set_hand_face_down(face_down: bool) -> void:
@@ -1026,6 +1567,105 @@ func _style_rage_bg() -> void:
 		rage_bg.add_theme_stylebox_override("panel", style)
 
 
+# --- Rage cards (hunterdurbin/godzilla-sim-issue-tracker#247) ---
+
+## The stack of rage-card faces (GLOSSARY Rage card;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 5), drawn under the Rage
+## slot's labels so the number reads as a badge on it.
+func _create_rage_stack() -> void:
+	var rage_bg := find_child("RageBg", true, false) as Control
+	if rage_bg == null:
+		return
+	_rage_stack = Control.new()
+	_rage_stack.name = "RageStack"
+	_rage_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rage_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rage_bg.add_child(_rage_stack)
+	for i in range(RAGE_STACK_LAYERS):
+		var face := make_rage_face()
+		face.visible = false
+		_rage_stack.add_child(face)
+		_rage_cards.append(face)
+	_rage_stack.resized.connect(_layout_rage_stack)
+	_layout_rage_stack()
+
+
+## A rage card's face, scaled to whatever size it is given, ignoring the
+## mouse: a stack card, or one in flight (FlightQueue).
+static func make_rage_face() -> TextureRect:
+	var face := TextureRect.new()
+	face.texture = RAGE_CARD_TEXTURE
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_SCALE
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return face
+
+
+func _layout_rage_stack() -> void:
+	for i in range(_rage_cards.size()):
+		var r := _rage_card_local_rect(i)
+		_rage_cards[i].position = r.position
+		_rage_cards[i].size = r.size
+
+
+## Stack card `i` (0 = the bottom one) in the stack's own coordinates: the
+## bottom card a little below and left of the slot's middle, each card above
+## it shifted up and right, cards past the drawn layers on the top one.
+func _rage_card_local_rect(i: int) -> Rect2:
+	var area := _rage_stack.size if _rage_stack else Vector2.ZERO
+	var card_h := area.y * RAGE_CARD_HEIGHT
+	var card := Vector2(card_h * RAGE_CARD_ASPECT, card_h)
+	var room := maxf(0.0, area.y - card_h) / float(RAGE_STACK_LAYERS + 1)
+	var step := minf(card.x * RAGE_CARD_STEP, room)
+	var shift := Vector2(step, -step)
+	var base := (area - card) / 2.0 - shift * (RAGE_STACK_LAYERS - 1) / 2.0
+	return Rect2(base + shift * mini(i, RAGE_STACK_LAYERS - 1), card)
+
+
+## Global rect of stack card `i` (0 = the bottom one): where a rage card
+## lands or leaves from (FlightQueue). Empty when the stack is not shown.
+func rage_card_rect(i: int) -> Rect2:
+	if _rage_stack == null or not _rage_stack.is_visible_in_tree():
+		return Rect2()
+	var r := _rage_card_local_rect(i)
+	var xf := _rage_stack.get_global_transform()
+	return Rect2(xf * r.position, xf.basis_xform(r.size))
+
+
+## Where the next rage card flies, as [stack place, supply place] (global
+## rects; empty when the stack is not shown): `onto` the stack, the place
+## above the cards on it and the `airborne` ones already flying there; off
+## it, the place just above what it still shows (the leaving card's count
+## is released as it takes off). The supply (off the field, 6.2) is a short
+## way toward this seat's side of the table: down the screen for the near
+## board, up it for the mirrored one.
+func rage_flight_places(onto: bool, airborne: int) -> Array[Rect2]:
+	var stack := rage_card_rect(rage_stack_count() + (airborne if onto else 0))
+	var toward_seat := Vector2(0.0, stack.size.y * (-0.8 if is_mirrored else 0.8))
+	return [stack, Rect2(stack.position + toward_seat, stack.size)]
+
+
+## Rage cards on the stack now: the synced rage, plus the cards still to
+## fly off (`hold_count`), less those still flying on (`hold_arrivals`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func rage_stack_count() -> int:
+	var incoming: Array = _incoming_ids.get(LogPlace.AREA_RAGE, [])
+	return maxi(0, _synced_rage + _held_counts.get(LogPlace.AREA_RAGE, 0) - incoming.size())
+
+
+## One face per rage card on the stack, and the badge counting them. The
+## threat bonus beside it follows the synced rage at once, like every
+## threat number (hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func _render_rage() -> void:
+	var shown := rage_stack_count()
+	for i in range(_rage_cards.size()):
+		_rage_cards[i].visible = i < shown
+	if rage_label:
+		rage_label.text = "%d" % shown
+	if rage_threat_label:
+		rage_threat_label.text = "(+%s)" % _format_number(_synced_rage * 5000)
+
+
 func highlight_rage_zone(highlight: bool) -> void:
 	if rage_display:
 		if highlight:
@@ -1056,6 +1696,9 @@ func clear_highlights() -> void:
 
 ## Clear all visual state for a fresh game (called during rematch).
 func reset_visuals() -> void:
+	_field_cards.clear()
+	_field_incoming.clear()
+	_show_under_ids.clear()
 	# Remove all cards from zone slots
 	for slot in zone_slots:
 		if slot:
@@ -1095,7 +1738,13 @@ func reset_visuals() -> void:
 			child.queue_free()
 		overlay.color = Color(0, 0, 0, 0)
 
+	_synced_rage = 0
+	_render_rage()
+
 	# Reset discard card display
+	_discard_pile.clear()
+	_leaving_cards.clear()
+	_strategy_under_ids = [[], [], []]
 	if _discard_card:
 		_discard_card.visible = false
 		_discard_last_id = ""

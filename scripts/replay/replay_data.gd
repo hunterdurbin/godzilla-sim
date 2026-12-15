@@ -23,7 +23,9 @@ var first_player_id: int = 0
 var total_turns: int = 0
 var label: String = ""
 var snapshots: Array[Dictionary] = []
-# Each snapshot: { turn_number, current_player_id, phase, players: [serialized x2], log_lines: [] }
+# Each snapshot: { turn_number, current_player_id, phase, players: [serialized x2], log_lines: [],
+#   flights: [] (CardFlight dicts, full ids; missing in replays recorded before
+#   hunterdurbin/godzilla-sim-issue-tracker#241) }
 
 ## Static var for passing replay data to the viewer scene.
 static var pending_replay: ReplayData = null
@@ -70,6 +72,22 @@ func from_dict(data: Dictionary) -> void:
 	snapshots = []
 	for s in raw_snaps:
 		snapshots.append(s)
+
+
+## The card flights `snapshot` recorded (CardFlight dicts, full ids), decoded
+## off the JSON (ints restored; anything malformed dropped). [] for a
+## snapshot of a replay recorded before flights existed: those play with none
+## and are never back-filled (hunterdurbin/godzilla-sim-issue-tracker#239 row 14).
+static func flights_of(snapshot: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var raw: Variant = snapshot.get("flights", [])
+	if not raw is Array:
+		return out
+	for item: Variant in raw:
+		var flight := CardFlight.from_wire(item)
+		if not flight.is_empty():
+			out.append(flight)
+	return out
 
 
 static func local_datetime_string_from_unix(unix: float) -> String:
