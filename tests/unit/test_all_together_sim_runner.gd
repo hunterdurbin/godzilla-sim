@@ -86,4 +86,9 @@ func test_win_types_follow_the_engine_reason() -> void:
 	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
 	assert_str(RunnerScript.win_type_for(1, "STR_LOG_REASON_COUNTER_VICTORY")).is_equal("unknown")
 	assert_str(RunnerScript.win_type_for(1, "STR_LOG_REASON_CONCEDED_FMT|player=0")).is_equal("unknown")
-	assert_str(RunnerScript.win_type_for(-1, "STR_LOG_REASON_INVASION_VICTORY")).is_equal("unknown")
+	# A card that makes a player win or lose (EBP03-013, EBP04-089).
+	assert_str(RunnerScript.win_type_for(2, "STR_LOG_REASON_NO_STRATEGIES")).is_equal("card")
+	assert_str(RunnerScript.win_type_for(3, "STR_LOG_REASON_INHERITED_LIFE")).is_equal("card")
+	# No winner: an All Together concession abandons the match
+	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
+	assert_str(RunnerScript.win_type_for(TurnManager.NO_WINNER, "STR_LOG_REASON_CONCEDED_FMT|player=0")).is_equal("abandoned")

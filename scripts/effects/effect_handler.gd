@@ -359,6 +359,24 @@ func force_counter(target_player_id: int, counterer_id: int = -1) -> void:
 		await action_handler.force_counter(game_state, target_player_id, counterer_id)
 
 
+func win_game(player_id: int, reason_key: String) -> void:
+	## "you win the game" (1.2.4): `player_id` wins while the effect
+	## resolves, with no check timing, and the game ends (GameState.game_over;
+	## `reason_key` is the end screen's and log's reason). The first win
+	## ends the match: nothing after it counts
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
+	game_state.game_over.emit(player_id, reason_key)
+
+
+func lose_game(player_id: int, reason_key: String) -> void:
+	## "you lose the game" (1.2.4): the game ends while the effect resolves,
+	## won by the player RulesEngine.winner_when_player_loses names — the
+	## opponent at Head-to-head, the turn player at an All Together table,
+	## where nobody is eliminated (hunterdurbin/godzilla-sim-issue-tracker#211
+	## row 18).
+	win_game(RulesEngine.winner_when_player_loses(game_state, player_id), reason_key)
+
+
 func reach_then() -> void:
 	## Card text "Then," (5.20.1.1): the effect has reached "Then,", so the
 	## rule actions are performed once, here, before the rest of the effect —

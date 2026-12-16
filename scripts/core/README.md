@@ -66,6 +66,20 @@ names one for callers that hold the state)
 checks only the previous player's zone 8 (`MonsterMover`,
 `check_win_condition`; AT-3.1.2).
 
+End of the game at an All Together table
+(hunterdurbin/godzilla-sim-issue-tracker#227;
+hunterdurbin/godzilla-sim-issue-tracker#211 row 18, AT-3.3): one winner,
+nobody eliminated, and the first win ends the match (`_on_game_over` ignores
+any later one). `check_win_condition` checks the seats clockwise from the turn
+player, so simultaneous wins go to the first of them. `TurnManager.concede(pid)`
+is the one concession entry point (board, server): the opponent wins at
+Head-to-head; at All Together the match is abandoned (GLOSSARY) and
+`game_ended` carries `TurnManager.NO_WINNER` (-1) with the concede reason.
+An effect that makes a player win or lose calls `EffectHandler.win_game` /
+`lose_game`; `RulesEngine.winner_when_player_loses` names the winner of a
+loss (the turn player at All Together). Online disconnects stay
+Head-to-head-only until phase 3.
+
 Counter phase at an All Together table
 (hunterdurbin/godzilla-sim-issue-tracker#221;
 hunterdurbin/godzilla-sim-issue-tracker#211 rows 10, 11, 16, 17): before the 7.4.1 check timing TurnManager sets

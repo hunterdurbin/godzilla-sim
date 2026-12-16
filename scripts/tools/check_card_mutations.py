@@ -13,6 +13,9 @@ allowlist -- the tree is clean; add the missing primitive instead:
   zone / monster position:
       clear_zone( / push_zone_card( / banish_or_discard( calls,
       `monster_zone` assignment, `zones[...]` writes
+  game end:
+      `game_over.emit(` -- win_game / lose_game decide who wins
+      (hunterdurbin/godzilla-sim-issue-tracker#211 row 18)
   player collections:
       writes to hand / discard_pile / main_deck / monster_deck /
       strategy_zones (reassignment, index assignment, mutating Array
@@ -69,6 +72,8 @@ ZONE_RULES = {
     "banish_or_discard(": re.compile(r"\bbanish_or_discard\s*\("),
     "monster_zone assignment": re.compile(r"\bmonster_zone\s*" + ASSIGN),
     "zones[...] write": re.compile(r"\bzones\s*\[[^\]]*\]\s*(?:%s|%s)" % (ASSIGN, MUTATOR_CALL)),
+    # Not a zone, but the same hand-applied rule: who wins (win_game / lose_game).
+    "game_over emit": re.compile(r"\bgame_over\s*\.\s*emit\s*\("),
 }
 
 # --- player collections ---
@@ -192,6 +197,7 @@ def self_test():
         "ctx.owner.monster_zone += 1",
         "ctx.owner.zones[dest] = stack",
         "ctx.owner.zones[i].append(card)",
+        "ctx.game_state.game_over.emit(ctx.turn_player_id, \"STR_X\")",
     ]
     zone_ok = [
         "var idx: int = ctx.owner.monster_zone - 1",

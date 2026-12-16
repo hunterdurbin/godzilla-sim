@@ -27,6 +27,11 @@ signal log_message(token: Dictionary)
 ##  GAME_OVER         — terminal
 enum FlowState { IDLE, AWAITING_ACTION, PROCESSING_ACTION, ADVANCING_PHASES, GAME_OVER }
 
+## game_ended's winner_id for a match that ended with no winner: an All
+## Together concession abandons it (concede;
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
+const NO_WINNER := -1
+
 var game_state: GameState
 var rules_engine: RulesEngine
 var action_handler: ActionHandler
@@ -587,6 +592,17 @@ func _on_hand_changed() -> void:
 	# (e.g. an effect added cards mid-main-phase).
 	if flow_state == FlowState.AWAITING_ACTION:
 		_prompt_player_actions()
+
+
+## Seat `loser_id` concedes (1.2.3): the game ends at once, with no check
+## timing. At Head-to-head the opponent wins. At an All Together table the
+## concession abandons the match (GLOSSARY: Abandoned match): it ends with no
+## winner, game_ended(NO_WINNER, …), and nothing after it counts
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 18). Does nothing once
+## the game is over.
+func concede(loser_id: int) -> void:
+	var winner_id := NO_WINNER if game_state.is_all_together() else game_state.next_player(loser_id)
+	_on_game_over(winner_id, GameLog.concede_reason_key(loser_id))
 
 
 func _on_game_over(winner_id: int, reason_key: String) -> void:

@@ -27,7 +27,12 @@ const WIN_INVASION := "invasion"
 const WIN_COUNTER_POINT := "counter-point"
 const WIN_TURN_LIMIT := "turn-limit"
 const WIN_HANG := "hang"
+const WIN_CARD := "card"
+const WIN_ABANDONED := "abandoned"
 const WIN_UNKNOWN := "unknown"
+## Game-over reasons of the cards that make a player win or lose the game
+## (EffectHandler.win_game / lose_game; EBP03-013, EBP04-089).
+const CARD_WIN_REASONS: Array[String] = ["STR_LOG_REASON_NO_STRATEGIES", "STR_LOG_REASON_INHERITED_LIFE"]
 
 var num_games: int = 5
 var seat_count: int = 4
@@ -174,14 +179,20 @@ func _fatal(reason: String) -> void:
 ## The win type the engine's game-over reason key stands for. Victory
 ## through countering (STR_LOG_REASON_COUNTER_VICTORY) never happens at an
 ## All Together table (hunterdurbin/godzilla-sim-issue-tracker#211 row 10),
-## so it maps to no win type there.
+## so it maps to no win type there. A game that ended with no winner
+## (TurnManager.NO_WINNER) was abandoned: an All Together concession
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
 static func win_type_for(winner_id: int, reason: String) -> String:
+	if winner_id == TurnManager.NO_WINNER:
+		return WIN_ABANDONED
 	if winner_id < 0:
 		return WIN_UNKNOWN
 	if reason == "STR_LOG_REASON_INVASION_VICTORY":
 		return WIN_INVASION
 	if reason == CounterResolver.REASON_COUNTER_POINT_VICTORY:
 		return WIN_COUNTER_POINT
+	if reason in CARD_WIN_REASONS:
+		return WIN_CARD
 	return WIN_UNKNOWN
 
 

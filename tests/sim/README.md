@@ -60,7 +60,11 @@ each end; `[SimATSummary]`; `[SimATDone]`. `win_type` is `invasion` or
 at 10 counter points; the Head-to-head counter victory never happens at this
 table, so it maps to `unknown`), `turn-limit` (more than `--max-turns` turns),
 `hang` (a game over `--game-timeout` s of wall clock: ended and reported,
-the run goes on) or `unknown` (any other reason).
+the run goes on), `card` (a card made a player win or lose the game:
+EBP03-013, EBP04-089), `abandoned` (the game ended with no winner,
+`winner=none`: an All Together concession, `TurnManager.concede`;
+hunterdurbin/godzilla-sim-issue-tracker#211 row 18 — the bots never concede)
+or `unknown` (any other reason).
 
 `run_all_together_sim.sh` runs it, stops it on `[SimATDone]` / `[SimFatal]`
 or after `SIM_AT_TIMEOUT` s (default 120 per game + 60; a wedged Godot is

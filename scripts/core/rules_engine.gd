@@ -370,8 +370,14 @@ func get_playable_monsters(player: PlayerState) -> Array[int]:
 
 
 func check_win_condition(state: GameState) -> int:
-	## Returns winner player_id, or -1 if no winner yet
-	for i in range(state.players.size()):
+	## Returns winner player_id, or -1 if no winner yet. At an All Together
+	## table one player wins: when several meet a win condition at once, the
+	## first in clockwise order from the turn player (AT-3.3; changes 1.2.1;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 18). Head-to-head
+	## keeps its seat order.
+	var order: Array[int] = state.seat_order_from(state.current_player_id) \
+			if state.is_all_together() else state.seat_order_from(0)
+	for i in order:
 		if state.players[i].monster_zone > 8:
 			# Invasion victory unless a battle card holds the zone 8 of the
 			# player invaded into: the opponent, at All Together the previous
@@ -380,6 +386,19 @@ func check_win_condition(state: GameState) -> int:
 			var invaded := state.players[state.previous_player(i)]
 			if not invaded.zone_has_battle_card(7):  # Zone 8 = index 7
 				return i
+	return -1
+
+
+static func winner_when_player_loses(state: GameState, loser_id: int) -> int:
+	## Who wins when an effect makes `loser_id` lose the game (1.2.4): at
+	## Head-to-head the opponent (1.2.1). An All Together match has one
+	## winner and nobody is eliminated: the turn player wins instead
+	## (EBP03-013's ruling, scripts/cards/all_together/ledger.md), or, when
+	## the loser is the turn player, the first player clockwise from them
+	## (AT-3.3; hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
+	for pid in state.seat_order_from(state.current_player_id):
+		if pid != loser_id:
+			return pid
 	return -1
 
 
