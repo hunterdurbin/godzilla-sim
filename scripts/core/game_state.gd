@@ -97,6 +97,40 @@ func opponent_pool(player_id: int, turn_player_id: int, phase: CardEnums.GamePha
 	return get_opponents(player_id)
 
 
+## The opponents `player_id` may choose as its counter opponent: the most
+## advanced ones by monster zone number, clockwise from its left (AT-5.4.1;
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). At Head-to-head, the
+## opponent.
+func counter_opponent_candidates(player_id: int) -> Array[int]:
+	var most_advanced: int = 0
+	for opponent in get_opponents(player_id):
+		most_advanced = maxi(most_advanced, opponent.monster_zone)
+	var candidates: Array[int] = []
+	for opponent in get_opponents(player_id):
+		if opponent.monster_zone == most_advanced:
+			candidates.append(opponent.player_id)
+	return candidates
+
+
+## The player the turn player counters (5.15): the counter opponent once the
+## counter phase chose it (AT-5.4.1), else the Head-to-head opponent
+## (get_opponent_of_current, loud at an All Together table).
+func get_counter_opponent() -> PlayerState:
+	if counter_opponent_id >= 0:
+		return players[counter_opponent_id]
+	return get_opponent_of_current()
+
+
+## Whether `player_id` is isolated: in the turn player's counter phase at an
+## All Together table, an opponent other than the counter opponent. Its cards
+## lose their abilities and it is treated as not there until the counter
+## phase ends (AT-5.4.2; hunterdurbin/godzilla-sim-issue-tracker#211 row 16).
+## Never at Head-to-head.
+func is_isolated(player_id: int) -> bool:
+	return counter_opponent_id >= 0 and table == Table.ALL_TOGETHER \
+			and player_id != current_player_id and player_id != counter_opponent_id
+
+
 func get_current_player() -> PlayerState:
 	return players[current_player_id]
 

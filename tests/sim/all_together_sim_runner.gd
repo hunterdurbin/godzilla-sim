@@ -171,15 +171,16 @@ func _fatal(reason: String) -> void:
 	get_tree().quit(1)
 
 
-## The win type the engine's game-over reason key stands for. Counter-point
-## victory at an All Together table is a later ticket (hunterdurbin/godzilla-sim-issue-tracker#211 row 5): until
-## then the engine's head-to-head counter-victory key is what maps to it.
+## The win type the engine's game-over reason key stands for. Victory
+## through countering (STR_LOG_REASON_COUNTER_VICTORY) never happens at an
+## All Together table (hunterdurbin/godzilla-sim-issue-tracker#211 row 10),
+## so it maps to no win type there.
 static func win_type_for(winner_id: int, reason: String) -> String:
 	if winner_id < 0:
 		return WIN_UNKNOWN
 	if reason == "STR_LOG_REASON_INVASION_VICTORY":
 		return WIN_INVASION
-	if reason == "STR_LOG_REASON_COUNTER_VICTORY":
+	if reason == CounterResolver.REASON_COUNTER_POINT_VICTORY:
 		return WIN_COUNTER_POINT
 	return WIN_UNKNOWN
 

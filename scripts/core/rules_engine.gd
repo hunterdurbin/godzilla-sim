@@ -418,10 +418,11 @@ func check_win_condition(state: GameState) -> int:
 
 # --- Counter rules (5.15) ---
 
-## The current player's counter numbers against the opponent's monster
-## (see counter_numbers). CounterResolver decides the outcome branch from these.
+## The current player's counter numbers against the counter opponent's
+## monster (see counter_numbers; GameState.get_counter_opponent, AT-5.4.1).
+## CounterResolver decides the outcome branch from these.
 func compute_counter_numbers(state: GameState) -> Dictionary:
-	return counter_numbers(queries, state.get_current_player(), state.get_opponent_of_current())
+	return counter_numbers(queries, state.get_current_player(), state.get_counter_opponent())
 
 
 ## `counterer`'s counter numbers against `defender`'s monster:

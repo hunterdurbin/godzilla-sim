@@ -63,6 +63,26 @@ invasion locks there, whichever `opponent` a caller passes
 checks only the previous player's zone 8 (`MonsterMover`,
 `check_win_condition`; AT-3.1.2).
 
+Counter phase at an All Together table
+(hunterdurbin/godzilla-sim-issue-tracker#221;
+hunterdurbin/godzilla-sim-issue-tracker#211 rows 10, 11, 16, 17): before the 7.4.1 check timing TurnManager sets
+`GameState.counter_opponent_id` to the most advanced opponent
+(`counter_opponent_candidates(pid)`; the turn player picks among a tie
+through `PlayerInput.choose_opponent`; `GameEvents.counter_opponent_chosen`)
+and clears it when the counter phase ends or the game does (AT-5.4.1). While
+it is set, `GameState.is_isolated(pid)` marks the other opponents: their
+cards lose their abilities through the Lose-abilities gate
+(`EffectQueries.is_isolated_card`, read by `has_abilities` and
+`TriggerGate`; ADR 0002) and the opponent pool leaves them out (AT-5.4.2).
+The counter hits `GameState.get_counter_opponent()`. CounterResolver
+credits counter points (`PlayerState.counter_points`, the countered
+monster's printed rank; `GameEvents.counter_points_scored`) to the turn
+player, or to a `force_counter`'s `counterer_id`, and ends the game at 10
+with `CounterResolver.REASON_COUNTER_POINT_VICTORY` (AT-5.4.3, AT-5.4.4). A
+monster that cannot rank up only retreats and nobody loses (AT-5.4.5). At
+Head-to-head the counter opponent is the opponent, nobody is isolated or
+scores, and an impossible rank-up still wins (5.15.1.2.1).
+
 First player: at Head-to-head the session's first-player flow decides and
 passes it to `start_game` (MatchFactory draws nothing, so seeded games keep
 their RNG order). At All Together MatchFactory draws it from the match's

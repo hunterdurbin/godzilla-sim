@@ -6,15 +6,28 @@ extends ActionResolver
 ## rank-up flow (including loss when no rank-up exists).
 ## The rules themselves (counter numbers, rank-up eligibility) are
 ## RulesEngine's; this resolver applies their outcome.
+## At an All Together table a counter also scores counter points (AT-5.4.3)
+## and a monster that cannot rank up only retreats (AT-5.4.5;
+## hunterdurbin/godzilla-sim-issue-tracker#211 rows 11, 17).
+
+## The game-over reason of a counter-point victory (AT-5.4.4; GLOSSARY:
+## Counter-point victory). Victory through countering
+## (STR_LOG_REASON_COUNTER_VICTORY, 5.15.1.2.2) never happens at that table
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
+const REASON_COUNTER_POINT_VICTORY := "STR_LOG_REASON_COUNTER_POINT_VICTORY"
+## Counter points that win (AT-3.2.1, AT-5.4.4).
+const COUNTER_POINTS_TO_WIN := 10
 
 
 func resolve_counter(state: GameState) -> void:
-	## The current player's counter (5.15). Signals: GameEvents
+	## The current player's counter (5.15) against the counter opponent
+	## (GameState.get_counter_opponent). Signals: GameEvents
 	## counter_prevented / counter_immunity_triggered / counter_succeeded /
 	## counter_failed, each after its log line (the counter action's opener,
-	## ADR 0007), and passive_applied per passive term of its numbers.
+	## ADR 0007), counter_points_scored on a success at an All Together
+	## table, and passive_applied per passive term of its numbers.
 	var player := state.get_current_player()
-	var opponent := state.get_opponent_of_current()
+	var opponent := state.get_counter_opponent()
 	var numbers := rules_engine.compute_counter_numbers(state)
 	var total_cp: int = numbers["total_cp"]
 	var threat: int = numbers["threat"]
@@ -45,7 +58,10 @@ func resolve_counter(state: GameState) -> void:
 			effect_handler.log_message.emit(GameLog.counter_succeeded(player.player_id, total_cp, threat,
 					numbers["rage_threat"], numbers["effect_threat"]))
 		events.counter_succeeded.emit(player.player_id, total_cp, threat, numbers["rage_threat"], numbers["effect_threat"])
+		var points: int = opponent.get_monster_rank()
 		_apply_counter_retreat(opponent)
+		if _score_counter_points(state, player.player_id, points):
+			return
 
 		# Counter success abilities enter standby after the retreat: counterer
 		# (player, current player) on_counter_success, countered monster
@@ -73,16 +89,46 @@ func _note_counter_passives(counterer_id: int, defender_id: int) -> void:
 		check_timing.note_passive_terms(queries.get_counter_passive_terms(counterer_id, defender_id))
 
 
-func force_counter(state: GameState, target_player_id: int) -> void:
-	## Force a successful counter against target_player_id's monster.
-	## The target's monster retreats and ranks up (or target loses if can't rank up).
-	## The non-target player is recorded as the counter winner.
-	## Used by EBP02-012 (counter opponent's monster) and EBP04-027 (counter Gigan itself).
-	var winner_id: int = state.get_opponent(target_player_id).player_id
+func force_counter(state: GameState, target_player_id: int, counterer_id: int = -1) -> void:
+	## Force a successful counter against target_player_id's monster
+	## (EBP02-012, EBP04-027). The target's monster retreats and ranks up;
+	## when it cannot, at Head-to-head its opponent wins through countering
+	## (5.15.1.2.1), at an All Together table it only retreats (AT-5.4.5).
+	## At an All Together table `counterer_id`, the player the card says
+	## counters (the effect controller, or who paid its cost), scores the
+	## counter points (hunterdurbin/godzilla-sim-issue-tracker#211 row 17);
+	## nobody scores for -1 or a self-counter (EBP04-027 on its own turn,
+	## scripts/cards/all_together/ledger.md). Signals: GameEvents
+	## counter_points_scored when someone scores.
 	var target := state.players[target_player_id]
+	var winner_id: int = counterer_id
+	if not state.is_all_together():
+		winner_id = state.get_opponent(target_player_id).player_id
+	var points: int = target.get_monster_rank()
 	_apply_counter_retreat(target)
+	if counterer_id != target_player_id and _score_counter_points(state, counterer_id, points):
+		return
 	# Target must rank up their monster
 	await _rank_up_monster(state, target, winner_id)
+
+
+func _score_counter_points(state: GameState, counterer_id: int, points: int) -> bool:
+	## At an All Together table, credit `counterer_id` with `points` counter
+	## points — the rank of the topmost monster card countered, a Burst-played
+	## card at its printed rank (AT-5.4.3;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 17) — and end the game
+	## on a counter-point victory at 10 (AT-5.4.4) through game_over. Returns
+	## whether the game ended. Does nothing at Head-to-head or for -1.
+	if not state.is_all_together() or counterer_id < 0:
+		return false
+	var counterer := state.players[counterer_id]
+	counterer.counter_points += points
+	if events:
+		events.counter_points_scored.emit(counterer_id, points, counterer.counter_points)
+	if counterer.counter_points < COUNTER_POINTS_TO_WIN:
+		return false
+	state.game_over.emit(counterer_id, REASON_COUNTER_POINT_VICTORY)
+	return true
 
 
 func _apply_counter_retreat(target: PlayerState) -> void:
@@ -95,10 +141,13 @@ func _apply_counter_retreat(target: PlayerState) -> void:
 
 
 func _rank_up_monster(state: GameState, opponent: PlayerState, winner_player_id: int) -> void:
-	## Prompt the opponent to choose a rank-up monster from their monster deck.
-	## If the monster deck is empty or has no valid targets, opponent loses immediately.
+	## Prompt the opponent to choose a rank-up monster from their monster
+	## deck: any candidate of the next rank (AT-4.1.1.1, a 7-card monster
+	## deck may hold two). If none can be played, the opponent loses
+	## immediately (5.15.1.2.1) — at an All Together table it only retreats,
+	## already done, and nobody loses (_cannot_rank_up).
 	if opponent.monster_deck.is_empty():
-		state.game_over.emit(winner_player_id, "STR_LOG_REASON_COUNTER_VICTORY")
+		_cannot_rank_up(state, winner_player_id)
 		return
 
 	var next_rank: int = opponent.current_monster.get("rank", 1) + 1
@@ -106,7 +155,7 @@ func _rank_up_monster(state: GameState, opponent: PlayerState, winner_player_id:
 
 	if valid_indices.is_empty():
 		# No valid rank-up targets — opponent loses
-		state.game_over.emit(winner_player_id, "STR_LOG_REASON_COUNTER_VICTORY")
+		_cannot_rank_up(state, winner_player_id)
 		return
 
 	# Request player selection via the input layer (UI/RPC/bot or test script)
@@ -128,9 +177,21 @@ func _rank_up_monster(state: GameState, opponent: PlayerState, winner_player_id:
 		# like EBP04-089, which gate to "<Your Turn>", claim the markers).
 		if not enter_zone.play_monster(opponent.player_id, m, EnterZone.MonsterSource.MONSTER_DECK):
 			# No monster card can be played on top (<Overlord>): 5.15.1.2.1.
-			state.game_over.emit(winner_player_id, "STR_LOG_REASON_COUNTER_VICTORY")
+			_cannot_rank_up(state, winner_player_id)
 			return
 		events.monster_countered.emit(opponent.player_id, old_monster, m)
 	else:
 		# Opponent loses - can't find valid rank-up monster
-		state.game_over.emit(winner_player_id, "STR_LOG_REASON_COUNTER_VICTORY")
+		_cannot_rank_up(state, winner_player_id)
+
+
+func _cannot_rank_up(state: GameState, winner_player_id: int) -> void:
+	## The countered monster cannot rank up (rank IV, an <Overlord> with its
+	## abilities, no next-rank card, a trait mismatch). At Head-to-head its
+	## opponent wins through countering (5.15.1.2.1). At an All Together table
+	## it only retreats (5.15.1.1, done before the rank-up) and the game goes
+	## on (AT-5.4.5, AT-5.4.5.1; hunterdurbin/godzilla-sim-issue-tracker#211
+	## rows 10, 11).
+	if state.is_all_together():
+		return
+	state.game_over.emit(winner_player_id, "STR_LOG_REASON_COUNTER_VICTORY")

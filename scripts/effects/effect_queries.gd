@@ -83,8 +83,44 @@ func has_abilities(card: Dictionary) -> bool:
 	## it (<Overlord>, <Dominate>, <Revenge>). Its stats, traits and <Step N>
 	## stay. Every module reads effects through it (EffectModule.get_effect /
 	## has_trigger), and the <Overlord> rank-up block asks it
-	## (EnterZone.can_play_monster_on_top).
-	return ability_remover(card).is_empty()
+	## (EnterZone.can_play_monster_on_top). An isolated player's cards have
+	## lost theirs too, whichever card (is_isolated_card).
+	return not is_isolated_card(card) and ability_remover(card).is_empty()
+
+
+func is_isolated_card(card: Dictionary) -> bool:
+	## Whether `card` belongs to an isolated player (GameState.is_isolated):
+	## in the turn player's counter phase at an All Together table, every
+	## card of an opponent other than the counter opponent loses all its
+	## abilities until the counter phase ends (AT-5.4.2;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). The rule removes
+	## them, not a card, so no remover is named and no loss is noted. Looked
+	## up on the field, in the hand and in the discard pile. Never at
+	## Head-to-head.
+	if card.is_empty() or game_state == null or game_state.counter_opponent_id < 0 \
+			or not game_state.is_all_together():
+		return false
+	var card_id: String = card.get("id", "")
+	for player: PlayerState in game_state.players:
+		if game_state.is_isolated(player.player_id) and _holds_card(player, card_id):
+			return true
+	return false
+
+
+static func _holds_card(player: PlayerState, card_id: String) -> bool:
+	for held: Dictionary in player.get_cards_in_play():
+		if held.get("id", "") == card_id:
+			return true
+	for held: Dictionary in player.monster_stack:
+		if held.get("id", "") == card_id:
+			return true
+	for held: Dictionary in player.hand:
+		if held.get("id", "") == card_id:
+			return true
+	for held: Dictionary in player.discard_pile:
+		if held.get("id", "") == card_id:
+			return true
+	return false
 
 
 func ability_remover(card: Dictionary) -> Dictionary:
@@ -93,12 +129,15 @@ func ability_remover(card: Dictionary) -> Dictionary:
 	## each player's active cards are asked (CardEffect.makes_lose_abilities)
 	## through the registry, never through get_effect, so the question never
 	## asks itself; a source asking a query about the monster meanwhile sees
-	## it with its abilities.
+	## it with its abilities. An isolated player's cards ask nothing
+	## (is_isolated_card).
 	if card.is_empty() or _asking_abilities or not _is_topmost_monster(card):
 		return {}
 	_asking_abilities = true
 	var found: Dictionary = {}
-	for pid in range(2):
+	for pid in range(game_state.seat_count()):
+		if game_state.is_isolated(pid):
+			continue
 		for source: Dictionary in _active_cards(pid):
 			if source.get("id", "") == card.get("id", "") \
 					or not registry.has_trigger(source, "makes_lose_abilities"):

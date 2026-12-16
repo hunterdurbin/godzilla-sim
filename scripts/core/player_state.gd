@@ -50,6 +50,10 @@ var abilities_activated: Dictionary = {}
 # (e.g. EBP04-089) can pop them. Populated by the rage-decrease site, drained
 # by listeners; CheckTiming.resolve clears the leftovers once its pass ends.
 var pending_rage_markers: Array = []
+## Counter points scored at an All Together table (GLOSSARY: Counter point;
+## AT-5.4.3): the rank of each monster this player countered. 10 wins
+## (AT-5.4.4). Always 0 at Head-to-head.
+var counter_points: int = 0
 
 
 func _init(id: int = 0) -> void:

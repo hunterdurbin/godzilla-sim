@@ -347,11 +347,16 @@ func unhighlight_zone_card(player_id: int, zone_index: int) -> void:
 
 
 
-func force_counter(target_player_id: int) -> void:
-	## Force a successful counter against target_player_id's monster.
-	## The target's monster retreats and ranks up; the other player is the winner.
+func force_counter(target_player_id: int, counterer_id: int = -1) -> void:
+	## Force a successful counter against target_player_id's monster ("counter
+	## …"). The target's monster retreats and ranks up; at Head-to-head its
+	## opponent wins when it cannot. At an All Together table it only retreats
+	## then, and `counterer_id` — the effect controller, or the player the
+	## card says counters — scores the counter points; -1 or the target
+	## itself scores none (CounterResolver.force_counter;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 rows 11, 17).
 	if action_handler:
-		await action_handler.force_counter(game_state, target_player_id)
+		await action_handler.force_counter(game_state, target_player_id, counterer_id)
 
 
 func reach_then() -> void:

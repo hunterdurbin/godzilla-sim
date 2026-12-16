@@ -75,6 +75,14 @@ signal counter_failed(player_id: int, total_cp: int, threat: int, rage_threat: i
 signal counter_succeeded(player_id: int, total_cp: int, threat: int, rage_threat: int, effect_threat: int)
 signal counter_immunity_triggered(player_id: int, total_cp: int, threshold: int)
 signal counter_prevented(player_id: int)
+## The turn player's counter opponent for this counter phase, chosen before
+## its 7.4.1 check timing (AT-5.4.1; hunterdurbin/godzilla-sim-issue-tracker#211
+## row 16). At Head-to-head, the opponent.
+signal counter_opponent_chosen(turn_player_id: int, opponent_id: int)
+## `player_id` scored `points` counter points (the countered monster's rank)
+## and now holds `total` (AT-5.4.3; hunterdurbin/godzilla-sim-issue-tracker#211
+## row 17). All Together only.
+signal counter_points_scored(player_id: int, points: int, total: int)
 signal play_cancelled(player_id: int)
 ## A card's ability starts resolving (trigger, standby entry, <Revenge>,
 ## <When Invading>, alternate play cost, ...). Restoring an outer effect

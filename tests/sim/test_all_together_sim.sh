@@ -41,7 +41,7 @@ EOF
 [SimATGame] game=1 seed=5 seats=4 first=p3
 [SimATResult] game=1 winner=p2 win_type=invasion turns=20 first=p3 zones=3,8,2,1 reason=STR_LOG_REASON_INVASION_VICTORY
 [SimATGame] game=2 seed=6 seats=4 first=p1
-[SimATResult] game=2 winner=p4 win_type=counter-point turns=31 first=p1 zones=3,8,2,1 reason=STR_LOG_REASON_COUNTER_VICTORY
+[SimATResult] game=2 winner=p4 win_type=counter-point turns=31 first=p1 zones=3,8,2,1 reason=STR_LOG_REASON_COUNTER_POINT_VICTORY
 [SimATSummary] games=2 seats=4 wins: p1=0 p2=1 p3=0 p4=1 | win types: counter-point=1 invasion=1 | avg turns: 25.5
 [SimATDone]
 EOF

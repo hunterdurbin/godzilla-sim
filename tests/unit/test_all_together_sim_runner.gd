@@ -81,6 +81,9 @@ func test_resolve_decks_records_a_file_per_seat() -> void:
 
 func test_win_types_follow_the_engine_reason() -> void:
 	assert_str(RunnerScript.win_type_for(1, "STR_LOG_REASON_INVASION_VICTORY")).is_equal("invasion")
-	assert_str(RunnerScript.win_type_for(1, "STR_LOG_REASON_COUNTER_VICTORY")).is_equal("counter-point")
+	assert_str(RunnerScript.win_type_for(1, "STR_LOG_REASON_COUNTER_POINT_VICTORY")).is_equal("counter-point")
+	# Victory through countering never happens at an All Together table
+	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
+	assert_str(RunnerScript.win_type_for(1, "STR_LOG_REASON_COUNTER_VICTORY")).is_equal("unknown")
 	assert_str(RunnerScript.win_type_for(1, "STR_LOG_REASON_CONCEDED_FMT|player=0")).is_equal("unknown")
 	assert_str(RunnerScript.win_type_for(-1, "STR_LOG_REASON_INVASION_VICTORY")).is_equal("unknown")
