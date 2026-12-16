@@ -37,13 +37,13 @@ func before_test() -> void:
 	_board.btn_rematch.visible = true
 	_end_game = auto_free(EndGameController.new())
 	_end_game._board = _board
-	_saved_mode = NetworkManager.game_mode
-	NetworkManager.game_mode = "unrestricted"
+	_saved_mode = NetworkManager.format
+	NetworkManager.format = "unrestricted"
 	_saved_deck = DecklistManager._player_decks[SEAT]
 
 
 func after_test() -> void:
-	NetworkManager.game_mode = _saved_mode
+	NetworkManager.format = _saved_mode
 	DecklistManager._player_decks[SEAT] = _saved_deck
 
 
@@ -111,5 +111,5 @@ func _legal_deck_payload() -> Dictionary:
 			section = "monster" if line == "[monster deck]" else "main"
 		elif not line.is_empty():
 			payload[section].append({"card_number": line.get_slice(" ", 1), "quantity": int(line.get_slice(" ", 0))})
-	assert_array(GameModeValidator.validate("unrestricted", payload["monster"], payload["main"])).is_empty()
+	assert_array(FormatValidator.validate("unrestricted", payload["monster"], payload["main"])).is_empty()
 	return payload

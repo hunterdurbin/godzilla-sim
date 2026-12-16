@@ -381,15 +381,15 @@ func _show_bot_config_popup() -> void:
 	var format_option := OptionButton.new()
 	format_option.add_theme_font_size_override("font_size", 16)
 	format_option.custom_minimum_size = Vector2(280, 0)
-	# Head row is "Any" (empty mode id, no filtering); rest mirror GameModeValidator.MODES.
+	# Head row is "Any" (empty format id, no filtering); rest mirror FormatValidator.FORMATS.
 	format_option.add_item(tr("STR_MENU_FORMAT_ANY"), 0)
 	format_option.set_item_metadata(0, "")
-	for i in range(GameModeValidator.MODES.size()):
-		var mode: Dictionary = GameModeValidator.MODES[i]
+	for i in range(FormatValidator.FORMATS.size()):
+		var format_def: Dictionary = FormatValidator.FORMATS[i]
 		var idx := format_option.item_count
-		format_option.add_item(tr(mode["label"]), idx)
-		format_option.set_item_metadata(idx, mode["id"])
-		if String(mode["id"]) == GameSettings.bot_random_deck_format:
+		format_option.add_item(tr(format_def["label"]), idx)
+		format_option.set_item_metadata(idx, format_def["id"])
+		if String(format_def["id"]) == GameSettings.bot_random_deck_format:
 			format_option.select(idx)
 	format_row.add_child(format_option)
 
@@ -1029,7 +1029,7 @@ func _show_reconnect_dialog() -> void:
 			var resume_err: Error = await NetworkManager.resume_online_session(
 				saved_code,
 				GameSettings.reconnect_token,
-				GameSettings.reconnect_game_mode,
+				GameSettings.reconnect_format,
 				GameSettings.reconnect_is_public,
 			)
 			if resume_err == OK:
@@ -1042,8 +1042,8 @@ func _show_reconnect_dialog() -> void:
 			return
 
 		print("[Reconnect] Attempting join_online('%s')" % saved_code)
-		# Restore game mode/public state before joining
-		NetworkManager.game_mode = GameSettings.reconnect_game_mode
+		# Restore format/public state before joining
+		NetworkManager.format = GameSettings.reconnect_format
 		NetworkManager.is_public_room = GameSettings.reconnect_is_public
 		var err: Error = await NetworkManager.join_online(saved_code)
 		print("[Reconnect] join_online returned: %d, version_verified=%s" % [err, NetworkManager.version_verified])

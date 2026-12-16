@@ -7,7 +7,7 @@ const ENDPOINT := "/game-results"
 
 ## `overrides` lets the dedicated server supply per-room context instead of
 ## the NetworkManager/DecklistManager singletons (which are per-process):
-## {game_mode, is_public, reporter, deck_names: [..], decklists: [{monster, main}, ..]}
+## {format, is_public, reporter, deck_names: [..], decklists: [{monster, main}, ..]}
 func upload_game_result(
 	game_state: GameState,
 	winner_id: int,
@@ -65,13 +65,16 @@ func _build_payload(
 	is_disconnect: bool,
 	overrides: Dictionary = {},
 ) -> Dictionary:
-	var gm: String = overrides.get("game_mode", NetworkManager.game_mode)
+	var gm: String = overrides.get("format", NetworkManager.format)
 	if gm.is_empty():
 		gm = "rumble_west"
-	gm = GameModeValidator.normalize_mode_id(gm)
+	gm = FormatValidator.normalize_format_id(gm)
 
 	var payload := {
 		"game_version": NetworkManager.GAME_VERSION,
+		# Compatibility shim: the api.godzillatcg.com /game-results schema
+		# (outside this repo) names the format `game_mode`; keep the wire key
+		# (hunterdurbin/godzilla-sim-issue-tracker#214).
 		"game_mode": gm,
 		"is_public": overrides.get("is_public", NetworkManager.is_public_room),
 		"winner": winner_id,

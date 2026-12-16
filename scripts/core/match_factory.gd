@@ -29,7 +29,7 @@ static func setup(tm: TurnManager, card_data_node: Node, config: SessionConfig =
 
 	# Apply per-format card printing (e.g. Rumble East uses the JP traits). Resolved
 	# here, per-match, because the active format isn't known when decks are built.
-	var printing := CardData.printing_for_mode(tm.session_config.game_mode)
+	var printing := CardData.printing_for_format(tm.session_config.format)
 	for player in tm.game_state.players:
 		for c in player.monster_deck:
 			CardData.apply_printing(c, printing)

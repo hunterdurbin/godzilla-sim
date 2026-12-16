@@ -46,7 +46,7 @@ func test_esd01_esd02_starter_decks_are_legal_in_rumble_and_bulkzilla() -> void:
 	var seeds: Dictionary = DecklistManagerScript.default_decklist_texts()
 	for deck_name: String in ["Starter Deck - Godzilla Minus One", "Starter Deck - Heisei Series Godzilla"]:
 		var deck: Dictionary = DecklistManagerScript.parse_decklist_text(seeds.get(deck_name, ""))
-		for mode: String in ["rumble_west", "rumble_east", "bulkzilla"]:
-			var errors := GameModeValidator._validate_pool_restrictions(
-					GameModeValidator.get_mode(mode), deck["monster"], deck["main"])
-			assert_array(errors).override_failure_message("%s in %s: %s" % [deck_name, mode, errors]).is_empty()
+		for format_id: String in ["rumble_west", "rumble_east", "bulkzilla"]:
+			var errors := FormatValidator._validate_pool_restrictions(
+					FormatValidator.get_format(format_id), deck["monster"], deck["main"])
+			assert_array(errors).override_failure_message("%s in %s: %s" % [deck_name, format_id, errors]).is_empty()

@@ -169,8 +169,8 @@ func populate_rematch_deck_select() -> void:
 		var data := DecklistManager.load_decklist(deck_name)
 		if data.is_empty():
 			continue
-		var errors := GameModeValidator.validate(
-			NetworkManager.game_mode,
+		var errors := FormatValidator.validate(
+			NetworkManager.format,
 			data.get("monster", []),
 			data.get("main", []),
 		)
@@ -269,10 +269,10 @@ func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
 	var monster_entries: Array = payload.get("monster", [])
 	var main_entries: Array = payload.get("main", [])
 
-	# Validate the deck for the current game mode
-	var errors := GameModeValidator.validate(NetworkManager.game_mode, monster_entries, main_entries)
+	# Validate the deck for the current format
+	var errors := FormatValidator.validate(NetworkManager.format, monster_entries, main_entries)
 	if not errors.is_empty():
-		push_warning("[Rematch] Opponent's deck is invalid for mode '%s': %s" % [NetworkManager.game_mode, str(errors)])
+		push_warning("[Rematch] Opponent's deck is invalid for format '%s': %s" % [NetworkManager.format, str(errors)])
 		return
 
 	DecklistManager.set_player_deck_from_entries(sender_pid, deck_name, monster_entries, main_entries)

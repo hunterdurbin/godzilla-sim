@@ -554,7 +554,7 @@ func _ready() -> void:
 			GameSettings.save_reconnect_session(
 				NetworkManager.get_game_code(),
 				NetworkManager.is_host(),
-				NetworkManager.game_mode,
+				NetworkManager.format,
 				NetworkManager.is_public_room,
 				NetworkManager.room_token,
 			)
@@ -1213,7 +1213,7 @@ func _execute_rematch() -> void:
 		GameSettings.save_reconnect_session(
 			NetworkManager.get_game_code(),
 			NetworkManager.is_host(),
-			NetworkManager.game_mode,
+			NetworkManager.format,
 			NetworkManager.is_public_room,
 			NetworkManager.room_token,
 		)

@@ -30,7 +30,7 @@ var _folder_order: Array[String] = []
 var _search_text: String = ""
 var _random_enabled: bool = true
 var _setup_called: bool = false
-var _format_id: String = ""               # GameModeValidator mode id; "" = Any
+var _format_id: String = ""               # FormatValidator format id; "" = Any
 var _eligibility: Dictionary = {}         # deck_name → bool (populated when _format_id set)
 
 # UI references
@@ -609,7 +609,7 @@ func _rebuild_eligibility() -> void:
 		return
 	for entry in _entries:
 		var dn: String = entry["name"]
-		_eligibility[dn] = DecklistManager.is_decklist_valid_for_mode(dn, _format_id)
+		_eligibility[dn] = DecklistManager.is_decklist_valid_for_format(dn, _format_id)
 
 
 func _is_deck_eligible(deck_name: String) -> bool:

@@ -10,7 +10,7 @@ var _builder: Control
 func before_test() -> void:
 	_builder = auto_free(load("res://scenes/deck_builder/DeckBuilder.tscn").instantiate())
 	add_child(_builder)
-	_builder._game_mode = "unrestricted"
+	_builder._format = "unrestricted"
 	_builder._monster_entries = [
 		{"card_number": "EBP05-001", "quantity": 1},
 		{"card_number": "EBP05-002", "quantity": 1},
