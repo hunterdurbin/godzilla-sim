@@ -84,7 +84,8 @@ _Avoid_: Active player, resolving player (that is the innermost ability resoluti
 **Check timing**:
 The point after the current effect finishes when rule actions resolve first,
 then abilities in standby resolve one at a time: the turn player picks one of
-theirs while they have any, otherwise the non-turn player picks one of theirs;
+theirs while they have any, otherwise the non-turn player picks one of theirs
+(at All Together, the next seat clockwise that has any);
 rule actions are performed again after each ability (10.4.3).
 _Avoid_: After the effect, resolution window
 

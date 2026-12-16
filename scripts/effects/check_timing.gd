@@ -11,6 +11,9 @@ extends RefCounted
 ## any abilities in standby, picks one of ALL of theirs (10.4.3.2), otherwise
 ## the non-turn player picks one of theirs (10.4.3.3); repeat until none
 ## remain (10.4.3.4). Abilities triggered while one resolves join the pool.
+## At an All Together table "turn player, then non-turn player" — here and
+## for the crush — is clockwise from the turn player (AT-6.3.1,
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 15).
 ##
 ## An effect that reaches "Then," performs the same rule actions once at that
 ## point (5.20.1.1, `perform_rule_actions` via EffectHandler.reach_then);
@@ -350,10 +353,11 @@ func perform_rule_actions() -> void:
 	while changed:
 		changed = false
 		# Interrupt rule actions first (11.1.2.1): crush rule (11.3)
-		if not _crush_both().is_empty():
+		if not _crush_every_player().is_empty():
 			changed = true
-		# Non-interrupt rule actions
-		for pid in range(2):
+		# Non-interrupt rule actions, performed simultaneously (10.4.3.1):
+		# every seat, in seat order.
+		for pid in range(game_state.seat_count()):
 			if _resolve_illegal_cards(game_state.players[pid]):
 				changed = true
 
@@ -361,8 +365,8 @@ func perform_rule_actions() -> void:
 func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome]:
 	## Perform the crush rule (11.3, an interrupt rule action, 11.1.2.1) now:
 	## destroy the battle card sharing a zone with the monster, for one
-	## player, or for both with the turn player first (11.1.2.1.1) when
-	## player_id < 0.
+	## player, or for every player with the turn player first (11.1.2.1.1;
+	## clockwise at All Together, _crush_every_player) when player_id < 0.
 	##
 	## The zone-write hook: every engine operation that writes a player's
 	## zones or monster position (EnterZone, CardMover, MonsterMover,
@@ -394,7 +398,7 @@ func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome
 	## MonsterMover reads it for <When invading>'s crush_destroyed_battle_card.
 	## Emits battle_card_crushed (GameEvents).
 	if player_id < 0:
-		return _crush_both()
+		return _crush_every_player()
 	var crushed: Dictionary[int, DestructionEngine.Outcome] = {}
 	var outcome := _check_crush_for_player(player_id)
 	if outcome:
@@ -402,12 +406,14 @@ func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome
 	return crushed
 
 
-func _crush_both() -> Dictionary[int, DestructionEngine.Outcome]:
-	## Crush for the turn player, then the non-turn player (11.1.2.1.1).
+func _crush_every_player() -> Dictionary[int, DestructionEngine.Outcome]:
+	## Crush for the turn player, then the non-turn player (11.1.2.1.1); at
+	## an All Together table, clockwise from the turn player (AT-6.3.1,
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 15).
 	## Returns each crushed player's destroy outcome (empty: no card left
 	## the field).
 	var crushed: Dictionary[int, DestructionEngine.Outcome] = {}
-	for pid: int in [game_state.current_player_id, 1 - game_state.current_player_id]:
+	for pid in game_state.seat_order_from(game_state.current_player_id):
 		var outcome := _check_crush_for_player(pid)
 		if outcome:
 			crushed[pid] = outcome
@@ -536,9 +542,7 @@ func _run_pass() -> void:
 			break
 
 		# 10.4.3.2 / 10.4.3.3: turn player first, else non-turn player.
-		var turn_pid: int = game_state.current_player_id
-		var chooser: int = turn_pid if _has_entries_for(pool, turn_pid) else 1 - turn_pid
-		var entry: StandbyEntry = await _choose_entry(chooser, pool)
+		var entry: StandbyEntry = await _choose_entry(_next_chooser(pool), pool)
 
 		# Keep the chosen entry visible as "resolving" through any nested
 		# prompts its callback opens.
@@ -708,6 +712,20 @@ func _merge_pending(pool: Array) -> void:
 		return
 	pool.append_array(_pending)
 	_pending = []
+
+
+func _next_chooser(pool: Array) -> int:
+	## The player who plays the next ability of the non-empty `pool`: the
+	## turn player if they have one (10.4.3.2), else the non-turn player
+	## (10.4.3.3); at an All Together table, the first seat with one,
+	## clockwise from the turn player (AT-6.3.1,
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 15). Within that
+	## player's abilities, they choose (_choose_entry).
+	for pid in game_state.seat_order_from(game_state.current_player_id):
+		if _has_entries_for(pool, pid):
+			return pid
+	push_error("CheckTiming: no seat has an ability in the pool")
+	return (pool[0] as StandbyEntry).player_id
 
 
 static func _has_entries_for(pool: Array, player_id: int) -> bool:
