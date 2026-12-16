@@ -24,11 +24,19 @@ const _BoolAssert := preload("res://addons/gdUnit4/src/asserts/GdUnitBoolAssertI
 ##     a zone its player's monster occupies fails the test (the next check
 ##     timing would crush it, 11.3). Set true only to test the crush itself.
 static func make_state(opts: Dictionary = {}) -> GameState:
-	var state := GameState.new()
+	return make_table(2, opts)
+
+
+## Build an n-seat GameState in the MAIN phase, the options of make_state
+## with p0 … p<n-1>. Two seats make a Head-to-head table, three or more an
+## All Together table (GLOSSARY: Table).
+static func make_table(seats: int, opts: Dictionary = {}) -> GameState:
+	var table := GameState.Table.HEAD_TO_HEAD if seats == 2 else GameState.Table.ALL_TOGETHER
+	var state := GameState.new(seats, table)
 	state.current_player_id = opts.get("current_player_id", 0)
 	state.current_phase = CardEnums.GamePhase.MAIN
 	state.turn_number = opts.get("turn_number", 1)
-	for pid in range(2):
+	for pid in range(seats):
 		_apply_player_opts(state.players[pid], opts.get("p%d" % pid, {}))
 	if not opts.get("allow_illegal", false):
 		_assert_legal(state)

@@ -317,11 +317,13 @@ func get_playable_monsters(player: PlayerState) -> Array[int]:
 
 func check_win_condition(state: GameState) -> int:
 	## Returns winner player_id, or -1 if no winner yet
-	for i in range(2):
+	for i in range(state.players.size()):
 		if state.players[i].monster_zone > 8:
-			# Check if opponent's zone 8 is empty (invasion victory)
-			var opponent := state.players[1 - i]
-			if not opponent.zone_has_battle_card(7):  # Zone 8 = index 7
+			# Invasion victory unless a battle card holds the zone 8 of the
+			# player invaded into: the opponent, at All Together the previous
+			# player (hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
+			var invaded := state.players[state.previous_player(i)]
+			if not invaded.zone_has_battle_card(7):  # Zone 8 = index 7
 				return i
 	return -1
 

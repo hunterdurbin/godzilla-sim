@@ -74,6 +74,9 @@ tests/
   (`LessonPlay`: the file check, the exhaustive per-step action and answer
   probes, the goal and the Back rules; the suite adds the lesson's own
   board checks).
+- `fixtures/states.gd` `States.make_table(n, opts)` builds an n-seat state
+  (3+ seats: an All Together table) with options `p0` … `p<n-1>`;
+  `make_state` is its two-seat Head-to-head form.
 - `fixtures/states.gd` `States.make_state` puts both monsters in zone 1
   unless `"monster_zone"` says otherwise, so zone index 0 is the monster's
   zone: plays there are refused (5.11.1.1) and battle cards there get

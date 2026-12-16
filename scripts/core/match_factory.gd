@@ -10,15 +10,18 @@ extends RefCounted
 
 static func setup(tm: TurnManager, card_data_node: Node, config: SessionConfig = null) -> void:
 	tm.session_config = config if config else SessionConfig.from_singletons()
-	_build_components(tm)
+	var cfg := tm.session_config
+	_build_components(tm, cfg.seat_count, cfg.table)
 
-	for i in range(2):
-		tm.game_state.player_names[i] = str(tm.session_config.player_names[i])
+	# Seats in the order added (hunterdurbin/godzilla-sim-issue-tracker#211
+	# row 26); a seat past the config's arrays keeps its defaults.
+	for i in range(mini(cfg.seat_count, cfg.player_names.size())):
+		tm.game_state.player_names[i] = str(cfg.player_names[i])
 
 	# Set up each player's deck (per-player selection or fallback)
-	for i in range(2):
+	for i in range(cfg.seat_count):
 		var player := tm.game_state.players[i]
-		var deck: Dictionary = tm.session_config.decks[i]
+		var deck: Dictionary = cfg.decks[i] if i < cfg.decks.size() else {}
 		if not deck.is_empty():
 			player.set_monster_deck(deck["monster_deck"].duplicate(true))
 			player.set_main_deck(deck["main_deck"].duplicate(true))
@@ -50,30 +53,40 @@ static func setup(tm: TurnManager, card_data_node: Node, config: SessionConfig =
 	for player in tm.game_state.players:
 		player.draw_cards(5)
 
+	# All Together: the first player is random, from the match's seeded RNG
+	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 26). Head-to-head
+	# draws nothing here: the session's first-player flow decides it.
+	if tm.game_state.is_all_together():
+		tm.first_player_id = randi_range(0, cfg.seat_count - 1)
+
 	_connect_turn_manager(tm)
 
 
 static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
-	## Restore a game from a saved state dictionary.
-	_build_components(tm)
+	## Restore a game from a saved state dictionary. Seats one per saved
+	## player (at least two); the table is the saved one (Head-to-head when
+	## the save names none).
+	var players_data: Array = data.get("players", [])
+	var seats := maxi(2, players_data.size())
+	var table := int(data.get("table", GameState.Table.HEAD_TO_HEAD)) as GameState.Table
+	_build_components(tm, seats, table)
 
 	# Restore game-level state
 	tm.game_state.turn_number = data.get("turn_number", 1)
 	tm.game_state.current_player_id = data.get("current_player_id", 0)
 	tm.game_state.current_phase = data.get("current_phase", CardEnums.GamePhase.START) as CardEnums.GamePhase
 	tm.game_state.current_sub_phase = data.get("current_sub_phase", 0)
-	var pn: Array = data.get("player_names", ["Player 1", "Player 2"])
-	tm.game_state.player_names = [str(pn[0]) if pn.size() > 0 else "Player 1", str(pn[1]) if pn.size() > 1 else "Player 2"]
+	var pn: Array = data.get("player_names", [])
+	for i in range(mini(seats, pn.size())):
+		tm.game_state.player_names[i] = str(pn[i])
 
 	# Restore player states
-	var players_data: Array = data.get("players", [])
-	for i in range(2):
-		if i < players_data.size():
-			tm.game_state.players[i] = GameSerializer.deserialize_to_player_state(players_data[i])
+	for i in range(players_data.size()):
+		tm.game_state.players[i] = GameSerializer.deserialize_to_player_state(players_data[i])
 
 	# Register effects for all cards currently on the field.
-	for i in range(2):
-		for card in tm.game_state.players[i].get_cards_in_play():
+	for player in tm.game_state.players:
+		for card in player.get_cards_in_play():
 			tm.effect_handler.get_effect(card)
 	# The restored PlayerStates replaced the ones EffectHandler.setup watched
 	# and indexed (LogPlaces: the first entry after the load keeps its origins).
@@ -83,8 +96,8 @@ static func setup_from_save(tm: TurnManager, data: Dictionary) -> void:
 	_connect_turn_manager(tm)
 
 
-static func _build_components(tm: TurnManager) -> void:
-	tm.game_state = GameState.new()
+static func _build_components(tm: TurnManager, seats: int, table: GameState.Table) -> void:
+	tm.game_state = GameState.new(seats, table)
 	tm.rules_engine = RulesEngine.new()
 	tm.action_handler = ActionHandler.new()
 	tm.effect_handler = EffectHandler.new()

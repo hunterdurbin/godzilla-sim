@@ -11,6 +11,17 @@ extends RefCounted
 ## printing in TurnManager.setup().
 var format: String = ""
 
+## The table the match seats (GLOSSARY: Table), a separate axis from the
+## format (hunterdurbin/godzilla-sim-issue-tracker#211 row 2). Head-to-head
+## seats 2; All Together 3 or more (seat_count).
+var table: GameState.Table = GameState.Table.HEAD_TO_HEAD
+
+## Seats at the table, in the order added
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 26). The per-seat arrays
+## below may be shorter: a missing entry means the default (fallback deck,
+## "Player N").
+var seat_count: int = 2
+
 ## Per-player deck payloads. Entry i is {} to use the card-data fallback
 ## deck, otherwise {"monster_deck": Array, "main_deck": Array}.
 var decks: Array = [{}, {}]
