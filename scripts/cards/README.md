@@ -13,6 +13,7 @@
 | `format_validator.gd` | `FormatValidator` — formats (`FORMATS`: rumble_west, rumble_east, unrestricted, bulkzilla; GLOSSARY.md § Format) and per-format pool/restriction validation |
 | `pools/bulkzilla_card_pool.gd` | `BulkzillaCardPool` — static allow-list spliced into the BULKZILLA format |
 | `pools/card_artwork_fix_pool.gd` | `CardArtworkFixPool` — per-release artwork cache-invalidation entries consumed by `ArtworkDownloader.apply_fix_pool()` |
+| `all_together/ledger.md`, `all_together/opponent_scope.gd` | The All Together opponent-scope ledger (ADR 0011, hunterdurbin/godzilla-sim-issue-tracker#215): one row per scripted card with its scope (`SINGLE` / `PICK_ANY` / `EACH` / `NONE`), status (`works` / `ruled` / `banned`) and proposed ruling. `opponent_scope.gd` (`AllTogetherOpponentScope`) is generated from the ledger by `scripts/tools/check_all_together_ledger.py --write`; not wired into the engine yet |
 
 ## Card Dictionary schema (the important keys)
 
@@ -53,9 +54,12 @@ picks etc.) — re-map to the canonical dict by id, don't trust field types.
    error says which number to use instead.
 6. Regenerate trigger_map (pre-commit hook does it; never while a headless
    run is live).
-7. Cover it in `tests/unit/effects/cards/` (smoke picks it up automatically;
+7. Give it a row in `all_together/ledger.md` (scope, status, deciding
+   text), then run `python3 scripts/tools/check_all_together_ledger.py --write`;
+   `run_checks.sh` fails on a scripted card with no row (ADR 0011).
+8. Cover it in `tests/unit/effects/cards/` (smoke picks it up automatically;
    add cluster/bespoke coverage per `classification.md`).
-8. Regenerate `cards.csv` via `translations/generate_card_csv.py` (pulls
+9. Regenerate `cards.csv` via `translations/generate_card_csv.py` (pulls
    EN name/description from card_data; JP comes from
    `translations/ja_sources/` when a source file exists).
 

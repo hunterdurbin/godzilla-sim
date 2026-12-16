@@ -25,6 +25,12 @@ Start → Main → Counter → End. Threat = base + rage × 5000. Deck rules liv
 `scripts/cards/deck_validator.gd` (50-card main deck, 4 monsters rank 1–4,
 ≤10 invade-2 cards, …).
 
+## All Together — `all_together/`
+
+The rules for 3+ players at an All Together table are a separate β sheet,
+transcribed in English and Japanese with `AT-n` section numbers:
+`all_together/README.md`.
+
 ## Japanese originals — `rules-ja.txt`, `qa-ja.txt`
 
 The game is Japanese, so the English rules and rulings are translations.

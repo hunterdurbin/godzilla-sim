@@ -748,6 +748,9 @@ func _rpc_start_game() -> void:
 	get_tree().change_scene_to_file("res://scenes/board/GameBoard.tscn")
 
 
+# Renamed from _rpc_assign_game_mode with no old-name handler: peers must run
+# the same GAME_VERSION (checked on join, LAN included), so an old peer never
+# talks to this one (hunterdurbin/godzilla-sim-issue-tracker#214).
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_assign_format(p_format: String, p_is_public: bool) -> void:
 	format = p_format

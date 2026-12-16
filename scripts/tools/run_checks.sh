@@ -67,6 +67,7 @@ CHECKS=(
 	'check_hand_discard_owner.py'
 	'check_board_intents.py'
 	'check_card_then_rule.py'
+	'check_all_together_ledger.py'
 	'check_card_condition_keyword_gate.py'
 	'check_card_mandatory_prompts.py'
 	'check_card_turn_phase_reads.py'

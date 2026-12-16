@@ -321,7 +321,8 @@ func check_win_condition(state: GameState) -> int:
 		if state.players[i].monster_zone > 8:
 			# Invasion victory unless a battle card holds the zone 8 of the
 			# player invaded into: the opponent, at All Together the previous
-			# player (hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
+			# player (AT-3.1.2, AT-5.3.2.2; changes 5.13.1.1;
+			# hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
 			var invaded := state.players[state.previous_player(i)]
 			if not invaded.zone_has_battle_card(7):  # Zone 8 = index 7
 				return i

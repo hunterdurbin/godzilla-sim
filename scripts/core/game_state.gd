@@ -19,7 +19,8 @@ const NO_SINGLE_OPPONENT_ERROR := ("GameState.get_opponent: no single opponent a
 
 ## One PlayerState per seat; players[i].player_id == i. Seats sit in a
 ## circle and turns go clockwise 0→1→2→…: next_player is to your left,
-## previous_player to your right (hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
+## previous_player to your right (AT-4.2.2, AT-3.1.2;
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
 var players: Array[PlayerState] = []
 var table: Table = Table.HEAD_TO_HEAD
 var current_player_id: int = 0
