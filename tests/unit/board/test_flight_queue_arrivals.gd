@@ -152,6 +152,52 @@ func test_a_group_keeps_its_speed_when_the_setting_changes() -> void:
 	await _drained()
 
 
+## hunterdurbin/godzilla-sim-issue-tracker#251: a drawn card that leaves the
+## hand (played, discarded) while its draw flight still waits in the queue is
+## freed before it takes off; the queue must still drain.
+func test_a_hand_card_freed_before_its_take_off_does_not_stall_the_queue() -> void:
+	_queue.speed_override = 0.5 # a stagger many frames long
+	_seat0.sync_to_state(_state([], 10))
+	await get_tree().process_frame
+	_queue.enqueue_all([_draw(["N1", "N2"])] as Array[Dictionary])
+	_seat0.sync_to_state(_state(["N1", "N2"], 8))
+	await get_tree().process_frame
+	assert_bool(_queue.is_busy()).is_true()
+
+	_seat0.sync_to_state(_state(["N1"], 8)) # N2 leaves the hand before it flies
+	await get_tree().process_frame
+	await _drained()
+	assert_float(_shown("N1")).is_equal(1.0)
+	assert_int(_queue._flying.size()).is_equal(0)
+
+
+## #251: the same card freed mid-flight: it flies on to where its hand card
+## last stood and lands.
+func test_a_hand_card_freed_mid_flight_does_not_stall_the_queue() -> void:
+	_queue.speed_override = 0.5
+	_seat0.sync_to_state(_state([], 10))
+	await get_tree().process_frame
+	_queue.enqueue_all([_draw(["N1"])] as Array[Dictionary])
+	_seat0.sync_to_state(_state(["N1"], 9))
+	for _i in range(60):
+		if not _queue._flying.is_empty():
+			break
+		await get_tree().process_frame
+	assert_int(_queue._flying.size()).is_equal(1)
+
+	var fly: Control = _queue._flying[0]
+	_seat0.sync_to_state(_state([], 9))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var frozen_at := fly.position
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(fly):
+		assert_vector(fly.position).is_not_equal(frozen_at)
+	await _drained()
+	assert_int(_queue._flying.size()).is_equal(0)
+
+
 func _card(id: String) -> Control:
 	for card: Control in _seat0.hand_manager.get_cards():
 		if card.card_data.get("id", "") == id:

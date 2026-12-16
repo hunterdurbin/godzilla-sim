@@ -153,6 +153,8 @@ const FIELD_AREAS: Array[String] = [
 ## Seconds, at speed 1.0.
 const FLIGHT_TIME := 0.35
 const STAGGER := 0.08
+## On a flying card: where its target hand card last stood (`_place`).
+const META_LAST_TO := &"flight_last_to"
 const FLIP_TIME := 0.08
 const FLY_Z := 200
 ## A card's width over its height (Card.tscn).
@@ -297,6 +299,15 @@ class Entry:
 
 	func ids() -> Array:
 		return flight[CardFlight.KEY_CARD_IDS]
+
+	## The destination hand card of card `k`, or null: none claimed, or the
+	## card has left the hand and been freed since (a draw still queued when
+	## its card is played; hunterdurbin/godzilla-sim-issue-tracker#251).
+	## Read it through here, as late as it is used, never bound into a
+	## tween: a freed card in a Control-typed argument stops the call (and a
+	## stopped `_take_off` or `_land` stalls the queue).
+	func card(k: int) -> Control:
+		return cards[k] if is_instance_valid(cards[k]) else null
 
 	func from() -> Dictionary:
 		return flight[CardFlight.KEY_FROM]
@@ -708,7 +719,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 		_take_off_rage(entry, k, epoch)
 		return
 	var id := str(entry.ids()[k])
-	var target: Control = entry.cards[k]
+	var target := entry.card(k)
 	var fly: Control = entry.stand_ins[k]
 	var to: Variant = _landing(entry, target)
 	var start := Rect2()
@@ -718,11 +729,11 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 			start = _one_card_of(start)
 	# Off (also switched on mid-queue): everything still queued lands at once.
 	if _group_speed <= 0.0 or to == null or (fly == null and not start.has_area()):
-		_land(entry, k, target, fly, epoch)
+		_land(entry, k, fly, epoch, true)
 		return
 	var from_xf: Transform2D
 	if fly == null:
-		var data: Dictionary = target.card_data if is_instance_valid(target) and "card_data" in target else {}
+		var data: Dictionary = target.card_data if target and "card_data" in target else {}
 		fly = _spawn(id, data, LogPlace.is_hidden_area(from) and not entry.is_revealed())
 		from_xf = Transform2D(0.0, start.size / fly.size, 0.0, start.position)
 	else:
@@ -748,14 +759,14 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	var lands_face_down := _lands_face_down(entry, target)
 	if face_down != lands_face_down and (lands_face_down or not id.is_empty()):
 		_tween_flip(tween, fly, 1.0, from_xf, to, natural)
-	tween.tween_callback(_land.bind(entry, k, target, fly, epoch))
+	tween.tween_callback(_land.bind(entry, k, fly, epoch, true))
 
 
 ## Whether a card of `entry` shows face down where it lands: as its hand
 ## card `target` shows, else face down in a hidden pile (a deck), face up
 ## elsewhere.
 static func _lands_face_down(entry: Entry, target: Control) -> bool:
-	if is_instance_valid(target) and "is_face_down" in target:
+	if target and "is_face_down" in target:
 		return target.is_face_down
 	return LogPlace.is_hidden_area(entry.to())
 
@@ -770,7 +781,7 @@ func _take_off_flip(entry: Entry, k: int, epoch: int) -> void:
 	var rect := pb.flight_rect(LogPlace.area_of(at), LogPlace.index_of(at)) if pb else Rect2()
 	rect = _one_card_of(rect) if LogPlace.area_of(at) == LogPlace.AREA_HAND else _card_rect_in(rect)
 	if _group_speed <= 0.0 or not rect.has_area():
-		_land(entry, k, null, null, epoch)
+		_land(entry, k, null, epoch)
 		return
 	var toward := signf((_board as Control).get_global_rect().get_center().x - rect.get_center().x)
 	rect.position.x += toward * k * rect.size.x * FLIP_SPREAD
@@ -782,7 +793,7 @@ func _take_off_flip(entry: Entry, k: int, epoch: int) -> void:
 	_tween_flip(tween, fly, 0.0, xf, xf, natural)
 	tween.tween_interval(maxf(_group_hold, FLIGHT_TIME / _group_speed))
 	tween.tween_property(fly, "modulate:a", 0.0, FLIP_TIME / _group_speed)
-	tween.tween_callback(_land.bind(entry, k, null, fly, epoch))
+	tween.tween_callback(_land.bind(entry, k, fly, epoch))
 
 
 ## A shuffle (KIND_JOSTLE): the deck jostles, then the group goes on.
@@ -790,9 +801,9 @@ func _take_off_jostle(entry: Entry, epoch: int) -> void:
 	var pb := _player_board(LogPlace.side_of(entry.from()))
 	var tween: Tween = pb.jostle_deck(JOSTLE_TIME / _group_speed) if pb and _group_speed > 0.0 else null
 	if tween == null:
-		_land(entry, 0, null, null, epoch)
+		_land(entry, 0, null, epoch)
 		return
-	tween.finished.connect(_land.bind(entry, 0, null, null, epoch))
+	tween.finished.connect(_land.bind(entry, 0, null, epoch))
 
 
 ## A card removed from the game (KIND_VANISH): it fades out and shrinks
@@ -800,7 +811,7 @@ func _take_off_jostle(entry: Entry, epoch: int) -> void:
 func _take_off_vanish(entry: Entry, k: int, epoch: int) -> void:
 	var fly: Control = entry.stand_ins[k]
 	if fly == null or _group_speed <= 0.0:
-		_land(entry, k, null, fly, epoch)
+		_land(entry, k, fly, epoch)
 		return
 	var natural: Vector2 = fly.size
 	var from_xf := Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
@@ -809,7 +820,7 @@ func _take_off_vanish(entry: Entry, k: int, epoch: int) -> void:
 	var tween := fly.create_tween().set_parallel()
 	tween.tween_method(_place.bind(fly, from_xf, to_xf, natural), 0.0, 1.0, duration)
 	tween.tween_property(fly, "modulate:a", 0.0, duration)
-	tween.chain().tween_callback(_land.bind(entry, k, null, fly, epoch))
+	tween.chain().tween_callback(_land.bind(entry, k, fly, epoch))
 
 
 static func _is_rage(entry: Entry) -> bool:
@@ -830,7 +841,7 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 	if pb:
 		places = pb.rage_flight_places(onto, _rage_airborne.get(seat, 0))
 	if _group_speed <= 0.0 or not places[0].has_area():
-		_land(entry, k, null, null, epoch)
+		_land(entry, k, null, epoch)
 		return
 	# Onto the stack: supply → stack, fading in; off it: the reverse.
 	var start := places[1] if onto else places[0]
@@ -868,7 +879,7 @@ func _land_rage(entry: Entry, k: int, fly: Control, epoch: int, airborne_seat: i
 		return
 	if airborne_seat >= 0:
 		_rage_airborne[airborne_seat] = maxi(0, _rage_airborne.get(airborne_seat, 0) - 1)
-	_land(entry, k, null, fly, epoch)
+	_land(entry, k, fly, epoch)
 
 
 ## Where a card of `entry` lands: its hand card (`target`, followed as the
@@ -990,8 +1001,9 @@ func _showcase_in(t: float, fly: Control, from_xf: Transform2D, mid_xf: Transfor
 
 
 ## Fly from the middle to `target` as it is drawn now, or to `land_xf` when
-## no card shows there.
-func _showcase_out(t: float, fly: Control, mid_xf: Transform2D, target: Control, land_xf: Transform2D,
+## no card shows there. `target` is a Variant: the slot card bound at take-off
+## may be freed before the tween ends (as `Entry.card`).
+func _showcase_out(t: float, fly: Control, mid_xf: Transform2D, target: Variant, land_xf: Transform2D,
 		natural: Vector2) -> void:
 	if is_instance_valid(target):
 		_place(t, fly, mid_xf, target, natural)
@@ -1035,7 +1047,9 @@ func _tween_flip(tween: Tween, fly: Control, t: float, from_xf: Transform2D, to:
 ## Put `fly` at `t` of the way from `from_xf` to `to`: a Transform2D, or a
 ## Control drawn where it is now (the hand fan may still be settling) —
 ## squeezed to `flip` of its width about its middle (a flip turning it
-## over).
+## over). A Control freed mid-flight (its card left the hand;
+## hunterdurbin/godzilla-sim-issue-tracker#251) is flown to where it last
+## stood.
 func _place(t: float, fly: Control, from_xf: Transform2D, to: Variant, natural: Vector2,
 		flip: float = 1.0) -> void:
 	var to_xf: Transform2D
@@ -1044,6 +1058,9 @@ func _place(t: float, fly: Control, from_xf: Transform2D, to: Variant, natural: 
 	elif is_instance_valid(to) and to is Control:
 		var target: Control = to
 		to_xf = target.get_global_transform() * Transform2D(0.0, target.size / natural, 0.0, Vector2.ZERO)
+		fly.set_meta(META_LAST_TO, to_xf)
+	elif fly.has_meta(META_LAST_TO):
+		to_xf = fly.get_meta(META_LAST_TO)
 	else:
 		return
 	var xf := from_xf.interpolate_with(to_xf, t)
@@ -1059,9 +1076,13 @@ func _flip(flip: float, fly: Control, t: float, from_xf: Transform2D, to: Varian
 	_place(t, fly, from_xf, to, natural, flip)
 
 
-func _land(entry: Entry, k: int, target: Control, fly: Control, epoch: int) -> void:
+## Card `k` of `entry` lands; `to_hand_card`: it flew to its destination
+## hand card, which shows now if it is still there (read at landing: it may
+## have been freed mid-flight; #251).
+func _land(entry: Entry, k: int, fly: Control, epoch: int, to_hand_card: bool = false) -> void:
 	if epoch != _epoch:
 		return
+	var target := entry.card(k) if to_hand_card else null
 	_landed[entry] = true
 	if fly and entry.next and entry.next.stand_ins[0] == null:
 		entry.next.stand_ins[0] = fly # it takes the stack on from here
@@ -1076,7 +1097,7 @@ func _land(entry: Entry, k: int, target: Control, fly: Control, epoch: int) -> v
 			dest.land_arrival(LogPlace.area_of(entry.to()), str(id), LogPlace.index_of(entry.to()))
 		if src:
 			src.land_arrival(LogPlace.AREA_MONSTER, str(id), LogPlace.index_of(entry.from()))
-	if dest and is_instance_valid(target):
+	if dest and target:
 		dest.land_hand_card(target)
 	_landings_left -= 1
 	if _landings_left <= 0:
