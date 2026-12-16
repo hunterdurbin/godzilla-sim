@@ -1059,7 +1059,9 @@ static func get_adjacent_zone_refs(player_id: int, zone_idx: int) -> Array[Vecto
 	for z in get_adjacent_zones(zone_idx):
 		refs.append(Vector2i(player_id, z))
 	if zone_idx == 7:
-		refs.append(Vector2i(1 - player_id, 7))
+		# Head-to-head only: the zone 8 pair between two All Together players is
+		# pairwise geometry (hunterdurbin/godzilla-sim-issue-tracker#211 row 9).
+		refs.append(Vector2i(1 - player_id, 7))  # Head-to-head only
 	return refs
 
 

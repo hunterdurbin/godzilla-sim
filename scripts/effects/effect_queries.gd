@@ -52,6 +52,32 @@ func _build_context(owner_id: int, card_data: Dictionary) -> EffectContext:
 	return ctx
 
 
+func _build_context_against(owner_id: int, card_data: Dictionary, opponent_id: int) -> EffectContext:
+	## A context for an `*opponent*` hook of `owner_id`'s card asked about
+	## one opponent, `opponent_id`, who is its ctx.opponent: at an All
+	## Together table every opponent is asked in turn
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). -1 (or the owner
+	## itself) keeps the built opponent. At Head-to-head the opponent is the
+	## one built.
+	var ctx := _build_context(owner_id, card_data)
+	if opponent_id >= 0 and opponent_id != owner_id:
+		ctx.opponent = game_state.players[opponent_id]
+	return ctx
+
+
+func active_card_owner(card: Dictionary) -> int:
+	## The seat whose active card (_active_cards) `card` is, or -1: who to
+	## name for a blocker an `*opponent*` query returned.
+	var card_id: String = card.get("id", "")
+	if card_id.is_empty():
+		return -1
+	for player: PlayerState in game_state.players:
+		for active: Dictionary in _active_cards(player.player_id):
+			if active.get("id", "") == card_id:
+				return player.player_id
+	return -1
+
+
 func _view_event(method_name: String) -> TriggerEvent:
 	## A TriggerEvent for `method_name` in the turn and phase queries evaluate
 	## in (the counter view's, else live): the gate reads its "own_turn" there.
@@ -218,8 +244,9 @@ func get_reducible_rage_by_opponent(player_id: int) -> int:
 	## Bot planning (a bot_can_fulfill_* hint, before any card code runs):
 	## how much of this player's Rage an effect of their opponent could take
 	## away now (reducible_rage_for) — what "reduce your opponent's Rage"
-	## would do.
-	return reducible_rage_for(player_id, 1 - player_id)
+	## would do. Any opponent stands for the controller: prevention judges
+	## only whether it is an opponent ("caused_by_opponent").
+	return reducible_rage_for(player_id, game_state.next_player(player_id))
 
 
 func get_half_reducible_rage_by_opponent(player_id: int) -> int:
@@ -282,7 +309,8 @@ func is_opponent_advance_blocked(target_player_id: int) -> bool:
 		return false
 	var monster: Dictionary = game_state.players[target_player_id].current_monster
 	var effect := get_effect(monster)
-	return effect != null and not effect.can_be_advanced_by_opponent(_build_context(target_player_id, monster))
+	return effect != null and not effect.can_be_advanced_by_opponent(
+			_build_context_against(target_player_id, monster, controller_id))
 
 
 
@@ -335,20 +363,23 @@ func opponent_strategy_card_blocker(player_id: int, card: Dictionary) -> Diction
 
 
 func opponent_strategy_rank_locks(player_id: int) -> Array[Dictionary]:
-	## Each of the opponent's active cards whose per-card strategy lock
-	## applies to this player now, as {card, rank}: the original rank it
-	## locks (CardEffect.locked_opponent_strategy_rank, EBP05-045). Public
-	## state only — no hand card is asked about: TurnManager logs these at
-	## the main-phase pass (hunterdurbin/godzilla-sim-issue-tracker#134).
+	## Each of the opponents' active cards whose per-card strategy lock
+	## applies to this player now, as {card, rank, owner}: the original rank
+	## it locks (CardEffect.locked_opponent_strategy_rank, EBP05-045) — every
+	## opponent's, clockwise from the player's left
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). Public state
+	## only — no hand card is asked about: TurnManager logs these at the
+	## main-phase pass (hunterdurbin/godzilla-sim-issue-tracker#134).
 	var locks: Array[Dictionary] = []
-	var opponent_id: int = 1 - player_id
-	for source in _active_cards(opponent_id):
-		var effect := get_effect(source)
-		if effect == null:
-			continue
-		var rank := effect.locked_opponent_strategy_rank(_build_context(opponent_id, source))
-		if rank > 0:
-			locks.append({"card": source, "rank": rank})
+	for opponent in game_state.get_opponents(player_id):
+		var opponent_id: int = opponent.player_id
+		for source in _active_cards(opponent_id):
+			var effect := get_effect(source)
+			if effect == null:
+				continue
+			var rank := effect.locked_opponent_strategy_rank(_build_context_against(opponent_id, source, player_id))
+			if rank > 0:
+				locks.append({"card": source, "rank": rank, "owner": opponent_id})
 	return locks
 
 
@@ -466,11 +497,10 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 	for i in range(8):
 		breakdown[i] = []
 
-	var opponent_id: int = 1 - player_id
 	# A card that cannot engage (5.16.1) keeps its counter power: every entry
 	# stays, and a "cp_no_engage" marker flags the zone for
 	# get_non_engaging_cp, which takes the whole zone out of the total.
-	var max_restricted_rank: int = get_engagement_restriction(opponent_id)
+	var max_restricted_rank: int = _opponents_engagement_restriction(player_id)
 
 	for i in range(8):
 		var zone_card := player.get_zone_top_card(i)
@@ -489,22 +519,27 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 
 	# Field CP modifiers (bonuses a card grants to other zones): this
 	# player's battle cards, monster (e.g. EBP02-021, 041, 043) and
-	# strategies (e.g. EBP04-082 Xilien Mothership), then the opponent's —
-	# whose reach this player's zones only across 4.4.5.2's zone 8 pair
-	# (EBP05-041 MOTHER).
+	# strategies (e.g. EBP04-082 Xilien Mothership), then each opponent's,
+	# clockwise from the player's left (hunterdurbin/godzilla-sim-issue-tracker#211
+	# row 13) — whose reach this player's zones only across 4.4.5.2's zone 8
+	# pair (EBP05-041 MOTHER).
+	var opponents := game_state.get_opponents(player_id)
 	_append_field_cp_mods(breakdown, player_id, player_id)
-	_append_field_cp_mods(breakdown, player_id, opponent_id)
+	for opponent in opponents:
+		_append_field_cp_mods(breakdown, player_id, opponent.player_id)
 
-	# Opponent's monster CP modifiers that affect this player's zones.
-	var opp_monster: Dictionary = game_state.players[opponent_id].current_monster
-	var opp_monster_effect := get_effect(opp_monster)
-	var opp_ctx: EffectContext = null
-	if opp_monster_effect:
-		opp_ctx = _build_context(opponent_id, opp_monster)
+	# Each opponent's monster CP modifiers that affect this player's zones.
+	for opponent in opponents:
+		var opp_monster: Dictionary = opponent.current_monster
+		var opp_monster_effect := get_effect(opp_monster)
+		if opp_monster_effect == null:
+			continue
+		var opp_ctx := _build_context_against(opponent.player_id, opp_monster, player_id)
 		var opp_mods: Dictionary = opp_monster_effect.get_opponent_zone_cp_modifiers(opp_ctx)
 		for zone_idx in opp_mods:
 			if zone_idx >= 0 and zone_idx < 8:
-				ModifierBreakdown.append(breakdown[zone_idx], "cp", opp_mods[zone_idx], opp_monster, zone_idx, opponent_id, "monster")
+				ModifierBreakdown.append(breakdown[zone_idx], "cp", opp_mods[zone_idx], opp_monster, zone_idx,
+						opponent.player_id, "monster")
 
 	# Rule 5.19.1 double, applied: the fixed increase each battle card got
 	# when the doubling effect was first applied (ValueChange.
@@ -537,14 +572,20 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 	# so far (base + every entry before this one), as 5.19.1 fixes it at
 	# first application. Once the counter phase begins, only the applied
 	# increase above counts.
-	if opp_monster_effect and _projects_counter_phase_start():
-		var doubled_zones: Array[int] = opp_monster_effect.get_opponent_doubled_zones(opp_ctx)
-		for zone_idx in doubled_zones:
-			if zone_idx >= 0 and zone_idx < 8:
-				var base_cp: int = player.get_zone_top_card(zone_idx).get("counter_power", 0)
-				ModifierBreakdown.append(breakdown[zone_idx], "cp_double",
-					ValueChange.double_increase(base_cp + ModifierBreakdown.sum(breakdown[zone_idx])),
-					opp_monster, zone_idx, opponent_id, "monster")
+	if _projects_counter_phase_start():
+		for opponent in opponents:
+			var opp_monster: Dictionary = opponent.current_monster
+			var opp_monster_effect := get_effect(opp_monster)
+			if opp_monster_effect == null:
+				continue
+			var doubled_zones: Array[int] = opp_monster_effect.get_opponent_doubled_zones(
+					_build_context_against(opponent.player_id, opp_monster, player_id))
+			for zone_idx in doubled_zones:
+				if zone_idx >= 0 and zone_idx < 8:
+					var base_cp: int = player.get_zone_top_card(zone_idx).get("counter_power", 0)
+					ModifierBreakdown.append(breakdown[zone_idx], "cp_double",
+						ValueChange.double_increase(base_cp + ModifierBreakdown.sum(breakdown[zone_idx])),
+						opp_monster, zone_idx, opponent.player_id, "monster")
 
 	return breakdown
 
@@ -557,6 +598,8 @@ func _append_field_cp_mods(breakdown: Array, player_id: int, source_owner_id: in
 	## A modifier key is an int (a zone of the source owner's) or a
 	## Vector2i(player_id, zone_idx) (any player's zone, e.g. the
 	## opponent's zone 8 adjacent to yours, CardEffect.get_adjacent_zone_refs).
+	## An opponent's card is asked with `player_id` as its ctx.opponent
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
 	var source_owner := game_state.players[source_owner_id]
 	var sources: Array = []  # [card, src_loc]
 	for i in range(8):
@@ -572,7 +615,7 @@ func _append_field_cp_mods(breakdown: Array, player_id: int, source_owner_id: in
 		var effect := get_effect(card)
 		if effect == null:
 			continue
-		var mods: Dictionary = effect.get_field_cp_modifiers(_build_context(source_owner_id, card))
+		var mods: Dictionary = effect.get_field_cp_modifiers(_build_context_against(source_owner_id, card, player_id))
 		for key: Variant in mods:
 			var target: Vector2i = key if key is Vector2i else Vector2i(source_owner_id, int(key))
 			if target.x != player_id or target.y < 0 or target.y >= 8:
@@ -716,17 +759,21 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 
 
 func get_opponent_battle_hand_rank_breakdown(player_id: int, card: Dictionary) -> Array:
-	## The rank modifiers the opponent's active cards give `card`, a battle
+	## The rank modifiers the opponents' active cards give `card`, a battle
 	## card in `player_id`'s hand (CardEffect.get_opponent_battle_hand_rank_modifier,
-	## EBP05-065), with source attribution. Part of get_play_rank_breakdown.
+	## EBP05-065) — every opponent's, clockwise from the player's left
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13) — with source
+	## attribution. Part of get_play_rank_breakdown.
 	var entries: Array = []
-	var opponent_id: int = 1 - player_id
-	for source: Dictionary in _active_cards(opponent_id):
-		if not has_trigger(source, "get_opponent_battle_hand_rank_modifier"):
-			continue
-		ModifierBreakdown.append(entries, "play_rank",
-			get_effect(source).get_opponent_battle_hand_rank_modifier(_build_context(opponent_id, source), card),
-			source, -1, opponent_id, "opponent")
+	for opponent in game_state.get_opponents(player_id):
+		var opponent_id: int = opponent.player_id
+		for source: Dictionary in _active_cards(opponent_id):
+			if not has_trigger(source, "get_opponent_battle_hand_rank_modifier"):
+				continue
+			ModifierBreakdown.append(entries, "play_rank",
+				get_effect(source).get_opponent_battle_hand_rank_modifier(
+						_build_context_against(opponent_id, source, player_id), card),
+				source, -1, opponent_id, "opponent")
 	return entries
 
 
@@ -792,40 +839,58 @@ func get_zone_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 
 
 
-func is_invasion_blocked(defender_player_id: int) -> bool:
+func is_invasion_blocked(defender_player_id: int, invader_id: int = -1) -> bool:
 	## Check if any of the defender's battle cards prevent the opponent from invading.
-	return not invasion_blocker(defender_player_id).is_empty()
+	return not invasion_blocker(defender_player_id, invader_id).is_empty()
 
 
-func invasion_blocker(defender_player_id: int) -> Dictionary:
-	## The defender's top battle card that keeps the opponent from invading
-	## (see is_invasion_blocked; EBP02-068), or {}.
+func invasion_blocker(defender_player_id: int, invader_id: int = -1) -> Dictionary:
+	## The defender's top battle card that keeps the opponent `invader_id`
+	## from invading (see is_invasion_blocked; EBP02-068), or {}. The
+	## invader is the card's ctx.opponent (-1: the context's own; at All
+	## Together RulesEngine asks every opponent of the invader,
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
 	var player := game_state.players[defender_player_id]
 	for i in range(8):
 		var zone_card := player.get_zone_top_card(i)
 		if not zone_card.is_empty():
 			var effect := get_effect(zone_card)
-			if effect and effect.prevents_opponent_invasion(_build_context(defender_player_id, zone_card)):
+			if effect and effect.prevents_opponent_invasion(
+					_build_context_against(defender_player_id, zone_card, invader_id)):
 				return zone_card
 	return {}
 
 
 
 
-func get_engagement_restriction(attacker_player_id: int) -> int:
+func get_engagement_restriction(attacker_player_id: int, against_id: int = -1) -> int:
 	## Get the engagement restriction from the attacker's monster and strategy effects.
 	## Returns the max rank of opponent battle cards that cannot engage (-1 = no restriction).
 	## If multiple sources restrict, the highest restriction wins.
 	## Restriction only applies during the counter phase — the rule text excludes the
 	## restricted cards' CP "during the counter phase" only (5.16.1; see
 	## cannot_engage). Under in_counter_view it is the counter phase.
+	## `against_id`: the restricted player, the cards' ctx.opponent (-1: the
+	## context's own).
 	var max_rank: int = -1
-	for entry: Dictionary in _engagement_restrictions(attacker_player_id):
+	for entry: Dictionary in _engagement_restrictions(attacker_player_id, against_id):
 		max_rank = maxi(max_rank, int(entry["rank"]))
 	return max_rank
 
 
-func _engagement_restrictions(attacker_player_id: int) -> Array[Dictionary]:
+func _opponents_engagement_restriction(player_id: int) -> int:
+	## The highest engagement restriction any opponent of `player_id` puts on
+	## their battle cards (get_engagement_restriction): every opponent's
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). In a counter
+	## phase the counter opponent's alone: the others' cards have lost their
+	## abilities (hunterdurbin/godzilla-sim-issue-tracker#211 row 16).
+	var max_rank: int = -1
+	for opponent in game_state.get_opponents(player_id):
+		max_rank = maxi(max_rank, get_engagement_restriction(opponent.player_id, player_id))
+	return max_rank
+
+
+func _engagement_restrictions(attacker_player_id: int, against_id: int = -1) -> Array[Dictionary]:
 	## Each engagement restriction of the attacker's monster and strategy
 	## cards, {rank, card}, in that order; none outside the counter phase.
 	## get_engagement_restriction takes the highest; non_engagement_source
@@ -842,8 +907,8 @@ func _engagement_restrictions(attacker_player_id: int) -> Array[Dictionary]:
 			continue
 		var effect := get_effect(source)
 		if effect:
-			out.append({"rank": effect.get_engagement_restriction(_build_context(attacker_player_id, source)),
-					"card": source})
+			out.append({"rank": effect.get_engagement_restriction(
+					_build_context_against(attacker_player_id, source, against_id)), "card": source})
 	return out
 
 
@@ -870,7 +935,7 @@ func cannot_engage(player_id: int, zone_idx: int) -> bool:
 	## Whether the top battle card in `player_id`'s zone has the "cannot
 	## engage" status (5.16.1): its counter power is not added to the total
 	## in the counter phase of its master's turn. The one engagement query:
-	## the opponent's rank restriction (get_engagement_restriction) or the
+	## an opponent's rank restriction (get_engagement_restriction) or the
 	## card's own CardEffect.can_engage. A card that cannot engage is still a
 	## battle card in the zone (Q208: "Even if they cannot battle, they are
 	## still considered to be in the zone."). False outside that counter
@@ -878,7 +943,7 @@ func cannot_engage(player_id: int, zone_idx: int) -> bool:
 	var zone_card := game_state.players[player_id].get_zone_top_card(zone_idx)
 	if zone_card.is_empty():
 		return false
-	return _cannot_engage(player_id, zone_card, get_engagement_restriction(1 - player_id))
+	return _cannot_engage(player_id, zone_card, _opponents_engagement_restriction(player_id))
 
 
 func _cannot_engage(player_id: int, zone_card: Dictionary, max_restricted_rank: int) -> bool:
@@ -897,7 +962,7 @@ func _cannot_engage(player_id: int, zone_card: Dictionary, max_restricted_rank: 
 func _non_engaging_zones(player_id: int) -> Array[int]:
 	## Occupied zones whose card cannot engage (one restriction lookup).
 	var player := game_state.players[player_id]
-	var max_restricted_rank: int = get_engagement_restriction(1 - player_id)
+	var max_restricted_rank: int = _opponents_engagement_restriction(player_id)
 	var out: Array[int] = []
 	for i in range(8):
 		var zone_card := player.get_zone_top_card(i)
@@ -915,19 +980,21 @@ func non_engagement_source(player_id: int, zone_idx: int) -> Dictionary:
 	var zone_card := game_state.players[player_id].get_zone_top_card(zone_idx)
 	if zone_card.is_empty() or not cannot_engage(player_id, zone_idx):
 		return {}
-	var restrictor := _engagement_restriction_card(1 - player_id,
-			get_effective_field_rank(zone_card, player_id))
-	if not restrictor.is_empty():
-		return {"owner": 1 - player_id, "card": restrictor}
+	var card_rank := get_effective_field_rank(zone_card, player_id)
+	for opponent in game_state.get_opponents(player_id):
+		var restrictor := _engagement_restriction_card(opponent.player_id, card_rank, player_id)
+		if not restrictor.is_empty():
+			return {"owner": opponent.player_id, "card": restrictor}
 	return {"owner": player_id, "card": zone_card}
 
 
-func _engagement_restriction_card(attacker_player_id: int, card_rank: int) -> Dictionary:
-	## The attacker's first card whose engagement restriction covers a
-	## battle card of `card_rank` (_engagement_restrictions), or {}.
+func _engagement_restriction_card(attacker_player_id: int, card_rank: int, against_id: int) -> Dictionary:
+	## The attacker's first card whose engagement restriction on
+	## `against_id` covers a battle card of `card_rank`
+	## (_engagement_restrictions), or {}.
 	if card_rank <= 0:
 		return {}
-	for entry: Dictionary in _engagement_restrictions(attacker_player_id):
+	for entry: Dictionary in _engagement_restrictions(attacker_player_id, against_id):
 		if int(entry["rank"]) >= card_rank:
 			return entry["card"]
 	return {}
@@ -1025,16 +1092,19 @@ func get_cards_that_can_engage(player_id: int) -> Array[int]:
 
 
 
-func get_opponent_blocked_zones(blocker_player_id: int) -> Array[int]:
+func get_opponent_blocked_zones(blocker_player_id: int, against_id: int = -1) -> Array[int]:
 	## Collect all opponent zone indices that the blocker's cards prevent placement in.
-	## Queries monster card for get_blocked_opponent_zones().
+	## Queries monster card for get_blocked_opponent_zones(). `against_id`:
+	## the opponent playing, the cards' ctx.opponent (-1: the context's own;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
 	var player := game_state.players[blocker_player_id]
 	var blocked: Array[int] = []
 
 	# Monster card
 	var me := get_effect(player.current_monster)
 	if me:
-		var monster_blocked: Array[int] = me.get_blocked_opponent_zones(_build_context(blocker_player_id, player.current_monster))
+		var monster_blocked: Array[int] = me.get_blocked_opponent_zones(
+				_build_context_against(blocker_player_id, player.current_monster, against_id))
 		for z in monster_blocked:
 			if z not in blocked:
 				blocked.append(z)
@@ -1045,7 +1115,8 @@ func get_opponent_blocked_zones(blocker_player_id: int) -> Array[int]:
 		if not zone_card.is_empty():
 			var ze := get_effect(zone_card)
 			if ze:
-				var zone_blocked: Array[int] = ze.get_blocked_opponent_zones(_build_context(blocker_player_id, zone_card))
+				var zone_blocked: Array[int] = ze.get_blocked_opponent_zones(
+						_build_context_against(blocker_player_id, zone_card, against_id))
 				for z in zone_blocked:
 					if z not in blocked:
 						blocked.append(z)
@@ -1217,33 +1288,38 @@ func are_opponent_strategy_plays_blocked(player_id: int) -> bool:
 func opponent_strategy_plays_blocker(player_id: int) -> Dictionary:
 	## The opponent's card that keeps this player from playing any strategy
 	## card (blocks_opponent_strategy_plays, EBP02-070; see
-	## are_opponent_strategy_plays_blocked), or {}. Strategy zones first,
-	## then the zones.
-	var opponent_id: int = 1 - player_id
-	var opponent := game_state.players[opponent_id]
-	for sz_card in opponent.strategy_zones:
-		if not sz_card.is_empty():
-			var effect := get_effect(sz_card)
-			if effect and effect.blocks_opponent_strategy_plays(_build_context(opponent_id, sz_card)):
-				return sz_card
-	for i in range(8):
-		var zone_card := opponent.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			var ze := get_effect(zone_card)
-			if ze and ze.blocks_opponent_strategy_plays(_build_context(opponent_id, zone_card)):
-				return zone_card
+	## are_opponent_strategy_plays_blocked), or {}: every opponent's, clockwise
+	## from the player's left (hunterdurbin/godzilla-sim-issue-tracker#211
+	## row 13), each's strategy zones first, then their zones.
+	for opponent in game_state.get_opponents(player_id):
+		var opponent_id: int = opponent.player_id
+		for sz_card in opponent.strategy_zones:
+			if not sz_card.is_empty():
+				var effect := get_effect(sz_card)
+				if effect and effect.blocks_opponent_strategy_plays(
+						_build_context_against(opponent_id, sz_card, player_id)):
+					return sz_card
+		for i in range(8):
+			var zone_card := opponent.get_zone_top_card(i)
+			if not zone_card.is_empty():
+				var ze := get_effect(zone_card)
+				if ze and ze.blocks_opponent_strategy_plays(_build_context_against(opponent_id, zone_card, player_id)):
+					return zone_card
 	return {}
 
 
 
 
-func get_opponent_field_rank_modifier(player_id: int) -> int:
+func get_opponent_field_rank_modifier(player_id: int, against_id: int = -1) -> int:
 	## Get the field rank reduction applied to opponent's in-play battle cards.
-	## Queries the player's current monster effect.
+	## Queries the player's current monster effect. `against_id`: the
+	## opponent whose cards it changes, its ctx.opponent (-1: the context's
+	## own; hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
 	var player := game_state.players[player_id]
 	var effect := get_effect(player.current_monster)
 	if effect:
-		return effect.get_opponent_field_rank_modifier(_build_context(player_id, player.current_monster))
+		return effect.get_opponent_field_rank_modifier(
+				_build_context_against(player_id, player.current_monster, against_id))
 	return 0
 
 
@@ -1295,11 +1371,19 @@ func get_card_required_play_zones(player_id: int, card_data: Dictionary) -> Arra
 
 
 func get_effective_field_rank(card_data: Dictionary, owner_player_id: int) -> int:
-	## Get the effective rank of an in-play battle card, accounting for opponent field rank modifiers.
+	## Get the effective rank of an in-play battle card, accounting for opponent field rank modifiers
+	## — every opponent's (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
 	var base_rank: int = card_data.get("rank", 0)
-	var opponent_id: int = 1 - owner_player_id
-	var modifier: int = get_opponent_field_rank_modifier(opponent_id)
-	return maxi(0, base_rank + modifier)
+	return maxi(0, base_rank + _opponents_field_rank_modifier(owner_player_id))
+
+
+func _opponents_field_rank_modifier(owner_player_id: int) -> int:
+	## The sum of every opponent's get_opponent_field_rank_modifier on
+	## `owner_player_id`'s battle cards.
+	var modifier: int = 0
+	for opponent in game_state.get_opponents(owner_player_id):
+		modifier += get_opponent_field_rank_modifier(opponent.player_id, owner_player_id)
+	return modifier
 
 
 
@@ -1442,24 +1526,31 @@ func get_zone_rank_modifiers(player_id: int) -> Array:
 
 func get_field_rank_breakdown(player_id: int) -> Array:
 	## Per-zone field rank modifiers with source attribution: Array of 8
-	## Arrays of entries. Sole source is the opponent's current monster;
-	## amounts are the clamped effective-minus-base delta per occupied zone.
+	## Arrays of entries. The sources are the opponents' current monsters
+	## (every opponent's, clockwise from the player's left:
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 13); amounts are the
+	## clamped effective-minus-base delta per occupied zone, each source's
+	## taken after the ones before it.
 	var breakdown: Array = []
 	breakdown.resize(8)
 	for i in range(8):
 		breakdown[i] = []
 	var player := game_state.players[player_id]
-	var opponent_id: int = 1 - player_id
-	var rank_mod: int = get_opponent_field_rank_modifier(opponent_id)
-	if rank_mod == 0:
-		return breakdown
-	var opp_monster: Dictionary = game_state.players[opponent_id].current_monster
-	for i in range(8):
-		var zone_card := player.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			var base_rank: int = zone_card.get("rank", 0)
-			var effective: int = maxi(1, base_rank + rank_mod)
-			ModifierBreakdown.append(breakdown[i], "field_rank", effective - base_rank, opp_monster, i, opponent_id, "monster")
+	var applied: int = 0
+	for opponent in game_state.get_opponents(player_id):
+		var opponent_id: int = opponent.player_id
+		var rank_mod: int = get_opponent_field_rank_modifier(opponent_id, player_id)
+		if rank_mod == 0:
+			continue
+		for i in range(8):
+			var zone_card := player.get_zone_top_card(i)
+			if not zone_card.is_empty():
+				var base_rank: int = zone_card.get("rank", 0)
+				var before: int = base_rank if applied == 0 else maxi(1, base_rank + applied)
+				var effective: int = maxi(1, base_rank + applied + rank_mod)
+				ModifierBreakdown.append(breakdown[i], "field_rank", effective - before,
+						opponent.current_monster, i, opponent_id, "monster")
+		applied += rank_mod
 	return breakdown
 
 
@@ -1482,13 +1573,15 @@ func opponent_end_phase_draw_blocker(drawing_player_id: int) -> Dictionary:
 		var opponent_id: int = opponent.player_id
 		var ctx_card := opponent.current_monster
 		var effect := get_effect(ctx_card)
-		if effect and effect.blocks_opponent_end_phase_draw(_build_context(opponent_id, ctx_card)):
+		if effect and effect.blocks_opponent_end_phase_draw(
+				_build_context_against(opponent_id, ctx_card, drawing_player_id)):
 			return ctx_card
 		for i in range(8):
 			var zone_card := opponent.get_zone_top_card(i)
 			if not zone_card.is_empty():
 				var ze := get_effect(zone_card)
-				if ze and ze.blocks_opponent_end_phase_draw(_build_context(opponent_id, zone_card)):
+				if ze and ze.blocks_opponent_end_phase_draw(
+						_build_context_against(opponent_id, zone_card, drawing_player_id)):
 					return zone_card
 	return {}
 
@@ -1514,7 +1607,8 @@ func opponent_monster_move_blocker(target_player_id: int) -> Dictionary:
 		if not gate.applies(sz_card, event):
 			continue
 		var effect := get_effect(sz_card)
-		if effect and effect.prevents_opponent_monster_move(_build_context(target_player_id, sz_card)):
+		if effect and effect.prevents_opponent_monster_move(
+				_build_context_against(target_player_id, sz_card, check_timing.effect_controller_id)):
 			return sz_card
 	return {}
 
@@ -1529,19 +1623,23 @@ func is_invade1_cost_blocked(invading_player_id: int) -> bool:
 func invade1_cost_blocker(invading_player_id: int) -> Dictionary:
 	## The opponent's card that keeps the invading player from paying the
 	## invasion cost with an Invade-1 card (blocks_invade1_invasion_cost,
-	## EBP04-029; see is_invade1_cost_blocked), or {}: the monster, then
-	## the zones.
-	var opponent_id: int = 1 - invading_player_id
-	var opponent := game_state.players[opponent_id]
-	var effect := get_effect(opponent.current_monster)
-	if effect and effect.blocks_invade1_invasion_cost(_build_context(opponent_id, opponent.current_monster)):
-		return opponent.current_monster
-	for i in range(8):
-		var zone_card := opponent.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			var ze := get_effect(zone_card)
-			if ze and ze.blocks_invade1_invasion_cost(_build_context(opponent_id, zone_card)):
-				return zone_card
+	## EBP04-029; see is_invade1_cost_blocked), or {}: every opponent's,
+	## clockwise from the invader's left
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13), each's monster,
+	## then their zones.
+	for opponent in game_state.get_opponents(invading_player_id):
+		var opponent_id: int = opponent.player_id
+		var effect := get_effect(opponent.current_monster)
+		if effect and effect.blocks_invade1_invasion_cost(
+				_build_context_against(opponent_id, opponent.current_monster, invading_player_id)):
+			return opponent.current_monster
+		for i in range(8):
+			var zone_card := opponent.get_zone_top_card(i)
+			if not zone_card.is_empty():
+				var ze := get_effect(zone_card)
+				if ze and ze.blocks_invade1_invasion_cost(
+						_build_context_against(opponent_id, zone_card, invading_player_id)):
+					return zone_card
 	return {}
 
 
@@ -1558,9 +1656,11 @@ func get_strategy_hand_rank_modifier(player_id: int, card: Dictionary) -> int:
 
 func get_strategy_hand_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 	## Rank modifiers applied to a strategy card while held in player_id's
-	## hand, with source attribution (both players' monster + zone cards).
+	## hand, with source attribution (every player's monster + zone cards, in
+	## seat order; an opponent's asked with player_id as its ctx.opponent:
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
 	var entries: Array = []
-	for source_id in range(2):
+	for source_id in range(game_state.seat_count()):
 		var source := game_state.players[source_id]
 		var event := _view_event("get_strategy_hand_rank_modifier").for_master(source_id).targeting(player_id)
 		if gate.applies(source.current_monster, event):
@@ -1568,7 +1668,7 @@ func get_strategy_hand_rank_breakdown(player_id: int, card: Dictionary) -> Array
 			if effect:
 				ModifierBreakdown.append(entries, "play_rank",
 					effect.get_strategy_hand_rank_modifier(
-						_build_context(source_id, source.current_monster), card, player_id),
+						_build_context_against(source_id, source.current_monster, player_id), card, player_id),
 					source.current_monster, -1, source_id, "monster")
 		for i in range(8):
 			var zone_card := source.get_zone_top_card(i)
@@ -1580,6 +1680,6 @@ func get_strategy_hand_rank_breakdown(player_id: int, card: Dictionary) -> Array
 			if ze:
 				ModifierBreakdown.append(entries, "play_rank",
 					ze.get_strategy_hand_rank_modifier(
-						_build_context(source_id, zone_card), card, player_id),
+						_build_context_against(source_id, zone_card, player_id), card, player_id),
 					zone_card, -1, source_id, "z%d" % i)
 	return entries

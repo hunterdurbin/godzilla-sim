@@ -56,7 +56,8 @@ enum MonsterSource {
 # Every entry, Evolve included, is a play (出現), so every source shares one
 # rule set. A zone (0-7) is rule-legal unless it is:
 #   - the master's monster zone (5.11.1.1);
-#   - a zone the opponent blocks — EBP02-055 "相手は…交戦カードを出現させる
+#   - a zone an opponent blocks (at All Together every opponent's:
+#     hunterdurbin/godzilla-sim-issue-tracker#211 row 13) — EBP02-055 "相手は…交戦カードを出現させる
 #     ことができない"; Q270: "この効果は【進化】などのカードの効果による出現も
 #     「できない」のですか？ A: はい、そうです。";
 #   - for the Play action only (by_effect = false), outside the card's
@@ -66,8 +67,14 @@ enum MonsterSource {
 static func rule_legal_zones(q: EffectQueries, player: PlayerState, opponent: PlayerState,
 		card: Dictionary, by_effect: bool = true) -> Array[int]:
 	## The zones (0-7) `card` may enter by rule. An empty `card` asks for
-	## "any card": the card's required zones are not applied.
-	var blocked: Array[int] = q.get_opponent_blocked_zones(opponent.player_id)
+	## "any card": the card's required zones are not applied. At an All
+	## Together table every opponent's blocks apply, whichever `opponent`
+	## the caller named.
+	var blocked: Array[int] = []
+	for blocker in _blocking_opponents(q, player, opponent):
+		for zone_idx in q.get_opponent_blocked_zones(blocker.player_id, player.player_id):
+			if zone_idx not in blocked:
+				blocked.append(zone_idx)
 	var required: Array[int] = []
 	if not by_effect and not card.is_empty():
 		required = q.get_card_required_play_zones(player.player_id, card)
@@ -81,6 +88,15 @@ static func rule_legal_zones(q: EffectQueries, player: PlayerState, opponent: Pl
 			continue
 		legal.append(zone_idx)
 	return legal
+
+
+static func _blocking_opponents(q: EffectQueries, player: PlayerState, opponent: PlayerState) -> Array[PlayerState]:
+	## The players whose zone blocks rule_legal_zones reads: every opponent of
+	## `player` at an All Together table
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13), else `opponent`.
+	if q != null and q.game_state != null and q.game_state.is_all_together():
+		return q.game_state.get_opponents(player.player_id)
+	return [opponent] as Array[PlayerState]
 
 
 static func is_rule_legal(q: EffectQueries, player: PlayerState, opponent: PlayerState,
@@ -117,14 +133,14 @@ static func can_play_monster_on_top(player: PlayerState, q: EffectQueries = null
 
 func can_enter(player_id: int, card: Dictionary, zone_idx: int, by_effect: bool = true) -> bool:
 	## `is_rule_legal` for `player_id` on the live state.
-	return is_rule_legal(queries, game_state.players[player_id], game_state.players[1 - player_id],
-			card, zone_idx, by_effect)
+	return is_rule_legal(queries, game_state.players[player_id],
+			game_state.players[game_state.previous_player(player_id)], card, zone_idx, by_effect)
 
 
 func legal_zones(player_id: int, card: Dictionary, by_effect: bool = true) -> Array[int]:
 	## `rule_legal_zones` for `player_id` on the live state.
-	return rule_legal_zones(queries, game_state.players[player_id], game_state.players[1 - player_id],
-			card, by_effect)
+	return rule_legal_zones(queries, game_state.players[player_id],
+			game_state.players[game_state.previous_player(player_id)], card, by_effect)
 
 
 func enter(player_id: int, card: Dictionary, zone_idx: int, source: Source,

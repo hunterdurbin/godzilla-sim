@@ -1223,7 +1223,7 @@ func play_strategy_from_effect(player_id: int, card: Dictionary, zone_idx: int =
 	if blocker.is_empty() and source == EnterZone.Source.HAND:
 		blocker = queries.opponent_strategy_card_blocker(player_id, card)
 	if not blocker.is_empty():
-		check_timing.note_passive_stopped(1 - player_id, blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
+		check_timing.note_passive_stopped(queries.active_card_owner(blocker), blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
 		if source == EnterZone.Source.DECK:
 			# Silently: the card goes back to the hidden deck it never left
 			# in the rules' eyes; the stop line explains the missing play.
