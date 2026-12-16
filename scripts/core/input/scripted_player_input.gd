@@ -84,10 +84,10 @@ func select_strategy(player_id: int, target_player_id: int, valid_indices: Array
 	return int(queued) if queued != null else super(player_id, target_player_id, valid_indices, prompt)
 
 
-func choose_opponent(player_id: int, candidates: Array[int], prompt: String) -> int:
-	calls.append({"kind": "choose_opponent", "player_id": player_id, "candidates": candidates.duplicate(), "prompt": prompt})
+func choose_opponent(player_id: int, candidates: Array[int], prompt: String, choice: PlayerInput.OpponentChoice) -> int:
+	calls.append({"kind": "choose_opponent", "player_id": player_id, "candidates": candidates.duplicate(), "prompt": prompt, "choice": choice})
 	var queued: Variant = _next("choose_opponent")
-	return int(queued) if queued != null else super(player_id, candidates, prompt)
+	return int(queued) if queued != null else super(player_id, candidates, prompt, choice)
 
 
 func arrange_deck(player_id: int, cards: Array[Dictionary], prompt: String) -> Dictionary:

@@ -24,7 +24,7 @@ signal hand_card_selection_requested(player_id: int, valid_indices: Array[int], 
 signal zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, max_rank: int)
 signal zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, constraints: Dictionary)
 signal strategy_target_requested(player_id: int, target_player_id: int, valid_indices: Array[int], prompt: String)
-signal opponent_choice_requested(player_id: int, candidates: Array[int], prompt: String)
+signal opponent_choice_requested(player_id: int, candidates: Array[int], prompt: String, kind: PlayerInput.OpponentChoice)
 signal deck_arrange_requested(player_id: int, cards: Array[Dictionary], prompt: String)
 signal cards_revealed_requested(player_id: int, cards: Array[Dictionary], title: String)
 signal monster_rankup_requested(player_id: int, monsters: Array[Dictionary], valid_indices: Array[int], prompt: String)
@@ -136,13 +136,13 @@ func select_strategy(player_id: int, target_player_id: int, valid_indices: Array
 	return super(player_id, target_player_id, valid_indices, prompt) if _torn_down else answer
 
 
-func choose_opponent(player_id: int, candidates: Array[int], prompt: String) -> int:
+func choose_opponent(player_id: int, candidates: Array[int], prompt: String, kind: PlayerInput.OpponentChoice) -> int:
 	if _torn_down or candidates.size() < 2 or opponent_choice_requested.get_connections().is_empty():
-		return super(player_id, candidates, prompt)
+		return super(player_id, candidates, prompt, kind)
 	_open("opponent_choice")
-	opponent_choice_requested.emit(player_id, candidates, prompt)
+	opponent_choice_requested.emit(player_id, candidates, prompt, kind)
 	var answer: Variant = await _take("opponent_choice")
-	return super(player_id, candidates, prompt) if _torn_down else answer
+	return super(player_id, candidates, prompt, kind) if _torn_down else answer
 
 
 func arrange_deck(player_id: int, cards: Array[Dictionary], prompt: String) -> Dictionary:

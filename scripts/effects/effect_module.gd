@@ -106,14 +106,16 @@ func resolve_opponent(ctx: EffectContext) -> void:
 	var candidates: Array[int] = []
 	for player in pool:
 		candidates.append(player.player_id)
-	var chosen := await choose_opponent(ctx.owner.player_id, candidates, tr("STR_EFF_CHOOSE_OPPONENT"))
+	var chosen := await choose_opponent(ctx.owner.player_id, candidates, tr("STR_EFF_CHOOSE_OPPONENT"),
+			PlayerInput.OpponentChoice.PLAYER)
 	if chosen >= 0:
 		ctx.opponent = game_state.players[chosen]
 
 
-func choose_opponent(player_id: int, candidates: Array[int], prompt: String) -> int:
+func choose_opponent(player_id: int, candidates: Array[int], prompt: String, kind: PlayerInput.OpponentChoice) -> int:
 	## `player_id` chooses one of `candidates` (player ids) through
-	## PlayerInput.choose_opponent, with the resolving ability highlighted.
+	## PlayerInput.choose_opponent, with the resolving ability highlighted;
+	## `kind` says whether the answer names a player or a target's board.
 	## An answer outside `candidates` counts as the first; -1 with none.
 	if candidates.is_empty():
 		return -1
@@ -121,7 +123,7 @@ func choose_opponent(player_id: int, candidates: Array[int], prompt: String) -> 
 		return candidates[0]
 	_highlight_active_effect()
 	@warning_ignore("redundant_await")
-	var chosen: int = await input.choose_opponent(player_id, candidates, prompt)
+	var chosen: int = await input.choose_opponent(player_id, candidates, prompt, kind)
 	_unhighlight_active_effect()
 	return chosen if chosen in candidates else candidates[0]
 

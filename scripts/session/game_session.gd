@@ -294,6 +294,7 @@ func setup_bot(local_player_id: int) -> BotPlayer:
 	# Together setup (hunterdurbin/godzilla-sim-issue-tracker#234) connects
 	# BotPlayer._on_opponent_choice_requested, as the AT sim runner does.
 
+	bot_player.adapt_config_to_table()
 	bot_player.analyze_deck()
 
 	turn_manager.game_state.player_names[1] = "Bot"

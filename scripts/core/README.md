@@ -38,7 +38,8 @@ switch is `next_player`). The `GameState` helpers
 | `next_player(pid) -> int` | `(pid+1) % n`, the player to pid's left, whose turn is next | the opponent |
 | `previous_player(pid) -> int` | `(pid-1+n) % n`, the player to pid's right (GLOSSARY: Previous player): pid invades into their zone 8 | the opponent |
 | `get_opponents(pid) -> Array[PlayerState]` | every other player, clockwise from pid's left: `[pid+1, …, pid-1]`, less the isolated players in a counter phase (`is_isolated`, AT-5.4.2: they drop out of every query and target, row 16) | `[opponent]` |
-| `most_advanced_zone(players) -> int`, `most_advanced(players) -> Array[PlayerState]` | the highest monster zone among `players` (0 for none) / the players at it, in the given order — the rank limit, the counter opponent, <Dominate>, the bot's pick | |
+| `most_advanced_zone(players) -> int`, `most_advanced(players) -> Array[PlayerState]` | the highest monster zone among `players` (0 for none) / the players at it, in the given order — the rank limit, the counter opponent, <Dominate>, `closest_to_winning` | |
+| `closest_to_winning(ids) -> int` | of `ids`, the most advanced, then the most counter points, then the first in `ids`' order (-1 for none) — a bot heuristic (row 20: `BotPlayer.primary_opponent` / `pick_opponent`), not a rule: the counter-opponent tie is the turn player's choice | |
 | `seat_order_from(pid) -> Array[int]` | `[pid, pid+1, …]`: "the turn player first, then the non-turn player" orders | `[pid, opponent]` |
 | `opponent_pool(pid, turn_pid, phase) -> Array[PlayerState]` | the opponent pool (row 6, AT-6.1): every opponent on pid's turn, only the turn player on another's, only `counter_opponent_id` (-1 = none chosen; the counter phase sets it) in pid's counter phase. Card scripts read it as `ctx.opponents` (`scripts/effects/README.md`) | `[opponent]` |
 | `seat_count()`, `is_all_together()` | | `2`, `false` |
@@ -85,7 +86,7 @@ Counter phase at an All Together table
 hunterdurbin/godzilla-sim-issue-tracker#211 rows 10, 11, 16, 17): before the 7.4.1 check timing TurnManager sets
 `GameState.counter_opponent_id` to the most advanced opponent
 (`counter_opponent_candidates(pid)`; the turn player picks among a tie
-through `PlayerInput.choose_opponent`; `GameEvents.counter_opponent_chosen`)
+through `PlayerInput.choose_opponent`, kind `OpponentChoice.PLAYER`; `GameEvents.counter_opponent_chosen`)
 and clears it when the counter phase ends or the game does (AT-5.4.1). While
 it is set, `GameState.is_isolated(pid)` marks the other opponents: their
 cards lose their abilities through the Lose-abilities gate

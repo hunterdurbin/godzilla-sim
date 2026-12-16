@@ -97,11 +97,13 @@ func init_combos(quiet: bool = false) -> void:
 					print("[Bot] Shin combo skipped — deck lacks key pieces")
 
 
-func _fall_back_from_planner_at_all_together() -> void:
-	## KAIJU plays Head-to-head only: at an All Together table the bot
-	## swaps in the HARD preset, keeping its action delay and playstyle
-	## override (hunterdurbin/godzilla-sim-issue-tracker#211 row 20). A new
-	## config, not an edit: the KAIJU one may be shared (NetworkManager.bot_config).
+func adapt_config_to_table() -> void:
+	## Setup step, once `game_state` (the table) is wired and before
+	## analyze_deck: KAIJU plays Head-to-head only, so at an All Together
+	## table the bot swaps in the HARD preset, keeping its action delay and
+	## playstyle override (hunterdurbin/godzilla-sim-issue-tracker#211 row 20).
+	## A new config, not an edit: the KAIJU one may be shared
+	## (NetworkManager.bot_config). Head-to-head: no change.
 	if not config.use_planner or not game_state.is_all_together():
 		return
 	var fallback := BotConfig.hard()
@@ -113,8 +115,7 @@ func _fall_back_from_planner_at_all_together() -> void:
 
 func analyze_deck() -> void:
 	## Scan all cards in the bot's deck + hand to determine playstyle.
-	## Call after game setup when deck is populated.
-	_fall_back_from_planner_at_all_together()
+	## Call after game setup when deck is populated (after adapt_config_to_table).
 	init_combos()
 
 	var player := game_state.players[bot_player_id]
@@ -1413,19 +1414,11 @@ func _on_strategy_target_requested(player_id: int, _target_player_id: int, valid
 
 # --- Opponents (All Together) ---
 
-## The choose_opponent prompts that name a player (an effect's SINGLE
-## opponent, EffectModule.resolve_opponent; the counter-opponent tie,
-## TurnManager._choose_counter_opponent). Any other prompt is a PICK_ANY
-## target pick asking for the board of the next card picked
-## (DestructionEngine._pick_zone_refs passes the card's own prompt).
-const _PLAYER_CHOICE_PROMPTS: Array[String] = ["STR_EFF_CHOOSE_OPPONENT", "STR_AH_CHOOSE_COUNTER_OPPONENT"]
-
-
 func primary_opponent(player_id: int = -1) -> PlayerState:
 	## The opponent the bot's plans are made against
 	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 20): at Head-to-head,
 	## the opponent; at an All Together table, the opponent closest to
-	## winning among `player_id`'s opponents (pick_opponent_closest_to_winning)
+	## winning among `player_id`'s opponents (GameState.closest_to_winning)
 	## — the counter opponent the bot's counter phase would pick (AT-5.4.1),
 	## and in it the counter opponent itself (get_opponents leaves the
 	## isolated players out, AT-5.4.2). `player_id` -1: the bot's seat.
@@ -1438,7 +1431,7 @@ func primary_opponent(player_id: int = -1) -> PlayerState:
 		candidates.append(opponent.player_id)
 	if candidates.is_empty():
 		return invasion_defender(player_id)
-	return game_state.players[pick_opponent_closest_to_winning(candidates)]
+	return game_state.players[game_state.closest_to_winning(candidates)]
 
 
 func invasion_defender(player_id: int = -1) -> PlayerState:
@@ -1458,40 +1451,26 @@ func _target_board_owner(target_player_id: int) -> PlayerState:
 	return game_state.players[target_player_id]
 
 
-func _on_opponent_choice_requested(player_id: int, candidates: Array[int], prompt: String) -> void:
+func _on_opponent_choice_requested(player_id: int, candidates: Array[int], _prompt: String,
+		kind: PlayerInput.OpponentChoice) -> void:
 	if player_id != bot_player_id:
 		return
 	await _delay()
 	if candidates.is_empty():
 		return
-	player_input.resolve_opponent_choice(pick_opponent(candidates, prompt))
+	player_input.resolve_opponent_choice(pick_opponent(candidates, kind))
 
 
-func pick_opponent(candidates: Array[int], prompt: String) -> int:
+func pick_opponent(candidates: Array[int], kind: PlayerInput.OpponentChoice) -> int:
 	## The bot's answer to PlayerInput.choose_opponent
 	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 20): for a choice of
-	## player (an effect's SINGLE opponent, the counter-opponent tie) the
-	## candidate closest to winning; for a PICK_ANY target pick the board
-	## whose best target scores highest (pick_target_board).
-	for key in _PLAYER_CHOICE_PROMPTS:
-		if prompt == key or prompt == tr(key):
-			return pick_opponent_closest_to_winning(candidates)
-	return pick_target_board(candidates)
-
-
-func pick_opponent_closest_to_winning(candidates: Array[int]) -> int:
-	## The candidate closest to winning: the most advanced monster (the
-	## nearest to an invasion victory, AT-3.1.2), the most counter points
-	## among a tie (the nearest to a counter-point victory, AT-5.4.4), the
-	## first in `candidates` (clockwise) after that
-	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 20).
-	var best: PlayerState = game_state.players[candidates[0]]
-	for pid in candidates:
-		var player: PlayerState = game_state.players[pid]
-		if player.monster_zone > best.monster_zone or (player.monster_zone == best.monster_zone
-				and player.counter_points > best.counter_points):
-			best = player
-	return best.player_id
+	## player (PLAYER: an effect's SINGLE opponent, the counter-opponent tie)
+	## the candidate closest to winning (GameState.closest_to_winning); for a
+	## PICK_ANY target pick's board (TARGET_BOARD) the board whose best target
+	## scores highest (pick_target_board).
+	if kind == PlayerInput.OpponentChoice.TARGET_BOARD:
+		return pick_target_board(candidates)
+	return game_state.closest_to_winning(candidates)
 
 
 func pick_target_board(candidates: Array[int]) -> int:
@@ -1506,8 +1485,9 @@ func pick_target_board(candidates: Array[int]) -> int:
 	var player := game_state.players[bot_player_id]
 	var q: EffectQueries = effect_handler.queries
 	var ordered: Array[int] = candidates.duplicate()
-	ordered.erase(pick_opponent_closest_to_winning(candidates))
-	ordered.push_front(pick_opponent_closest_to_winning(candidates))
+	var closest := game_state.closest_to_winning(candidates)
+	ordered.erase(closest)
+	ordered.push_front(closest)
 	var best_pid: int = ordered[0]
 	var best_score := Vector2i(-1, -1)
 	for pid in ordered:

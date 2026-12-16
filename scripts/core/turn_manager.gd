@@ -510,7 +510,7 @@ func _choose_counter_opponent() -> void:
 		# Not redundant: SignalPlayerInput's override is a coroutine.
 		@warning_ignore("redundant_await")
 		var answer: int = await player_input.choose_opponent(turn_player_id, candidates,
-				tr("STR_AH_CHOOSE_COUNTER_OPPONENT"))
+				tr("STR_AH_CHOOSE_COUNTER_OPPONENT"), PlayerInput.OpponentChoice.PLAYER)
 		if answer in candidates:
 			chosen = answer
 	game_state.counter_opponent_id = chosen

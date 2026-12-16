@@ -108,6 +108,24 @@ func most_advanced(among: Array[PlayerState]) -> Array[PlayerState]:
 	return tied
 
 
+## The player of `player_ids` closest to winning: the most advanced monster
+## (most_advanced: the nearest to an invasion victory, AT-3.1.2), the most
+## counter points among a tie (the nearest to a counter-point victory,
+## AT-5.4.4), the first in `player_ids`' order (clockwise) after that. -1 for
+## none. A bot's heuristic (hunterdurbin/godzilla-sim-issue-tracker#211 row
+## 20), not a rule: the counter opponent among a tie is the turn player's
+## choice (counter_opponent_candidates, AT-5.4.1).
+func closest_to_winning(player_ids: Array[int]) -> int:
+	var among: Array[PlayerState] = []
+	for pid in player_ids:
+		among.append(players[pid])
+	var best: PlayerState = null
+	for player in most_advanced(among):
+		if best == null or player.counter_points > best.counter_points:
+			best = player
+	return best.player_id if best else -1
+
+
 ## pid's opponent pool in `turn_player_id`'s `phase`, the opponents "your
 ## opponent" can mean (hunterdurbin/godzilla-sim-issue-tracker#211 row 6,
 ## AT-6.1; docs/adr/0011): only
