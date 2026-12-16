@@ -192,8 +192,8 @@ func test_a_hand_card_freed_mid_flight_does_not_stall_the_queue() -> void:
 	var frozen_at := fly.position
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if is_instance_valid(fly):
-		assert_vector(fly.position).is_not_equal(frozen_at)
+	assert_bool(is_instance_valid(fly)).is_true() # still flying: the check below must run
+	assert_vector(fly.position).is_not_equal(frozen_at)
 	await _drained()
 	assert_int(_queue._flying.size()).is_equal(0)
 

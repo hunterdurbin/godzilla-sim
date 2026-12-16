@@ -153,7 +153,8 @@ const FIELD_AREAS: Array[String] = [
 ## Seconds, at speed 1.0.
 const FLIGHT_TIME := 0.35
 const STAGGER := 0.08
-## On a flying card: where its target hand card last stood (`_place`).
+## On a flying card: where the Control it flies to last stood (`_place`),
+## for when that Control is freed mid-flight.
 const META_LAST_TO := &"flight_last_to"
 const FLIP_TIME := 0.08
 const FLY_Z := 200
@@ -307,7 +308,7 @@ class Entry:
 	## tween: a freed card in a Control-typed argument stops the call (and a
 	## stopped `_take_off` or `_land` stalls the queue).
 	func card(k: int) -> Control:
-		return cards[k] if is_instance_valid(cards[k]) else null
+		return cards[k] if is_instance_valid(cards[k]) and not cards[k].is_queued_for_deletion() else null
 
 	func from() -> Dictionary:
 		return flight[CardFlight.KEY_FROM]
@@ -1005,10 +1006,9 @@ func _showcase_in(t: float, fly: Control, from_xf: Transform2D, mid_xf: Transfor
 ## may be freed before the tween ends (as `Entry.card`).
 func _showcase_out(t: float, fly: Control, mid_xf: Transform2D, target: Variant, land_xf: Transform2D,
 		natural: Vector2) -> void:
-	if is_instance_valid(target):
-		_place(t, fly, mid_xf, target, natural)
-	else:
-		_place(t, fly, mid_xf, land_xf, natural)
+	# Freed on the way down: on to where it last stood (`_place`), no jump.
+	var to: Variant = target if is_instance_valid(target) or fly.has_meta(META_LAST_TO) else land_xf
+	_place(t, fly, mid_xf, to, natural)
 
 
 func _land_showcase(entry: Entry, id: String, fly: Control, epoch: int) -> void:
@@ -1086,6 +1086,7 @@ func _land(entry: Entry, k: int, fly: Control, epoch: int, to_hand_card: bool = 
 	_landed[entry] = true
 	if fly and entry.next and entry.next.stand_ins[0] == null:
 		entry.next.stand_ins[0] = fly # it takes the stack on from here
+		fly.remove_meta(META_LAST_TO) # that flight's target is not this one's
 	elif fly:
 		_flying.erase(fly)
 		fly.queue_free()
