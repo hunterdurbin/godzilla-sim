@@ -98,8 +98,7 @@ func _teardown(s: Dictionary) -> void:
 func _legal(s: Dictionary, card: Dictionary, zone: int, by_effect: bool) -> bool:
 	var handler: EffectHandler = s["effect_handler"]
 	var state: GameState = s["state"]
-	return EnterZone.is_rule_legal(handler.queries, state.players[0], state.players[1],
-			card, zone, by_effect)
+	return EnterZone.is_rule_legal(handler.queries, state.players[0], card, zone, by_effect)
 
 
 # --- Rule legality ---

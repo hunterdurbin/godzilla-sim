@@ -74,13 +74,38 @@ func seat_order_from(player_id: int) -> Array[int]:
 	return order
 
 
-## pid's opponents, clockwise from pid's left: [pid+1, pid+2, …, pid-1].
-## At Head-to-head, the one opponent.
+## pid's opponents, clockwise from pid's left: [pid+1, pid+2, …, pid-1],
+## less the isolated players (is_isolated): in a counter phase they drop out
+## of every query and target until it ends (AT-5.4.2;
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). At Head-to-head, the
+## one opponent.
 func get_opponents(player_id: int) -> Array[PlayerState]:
 	var opponents: Array[PlayerState] = []
 	for offset in range(1, players.size()):
-		opponents.append(players[(player_id + offset) % players.size()])
+		var seat := (player_id + offset) % players.size()
+		if not is_isolated(seat):
+			opponents.append(players[seat])
 	return opponents
+
+
+## The highest monster zone number among `among` (0 for none): the most
+## advanced monster's zone (AT-5.3.2.1, AT-5.4.1, <Dominate> 12.10.2).
+func most_advanced_zone(among: Array[PlayerState]) -> int:
+	var zone: int = 0
+	for player in among:
+		zone = maxi(zone, player.monster_zone)
+	return zone
+
+
+## The players of `among` whose monster is the most advanced
+## (most_advanced_zone), in `among`'s order: a tie keeps every one.
+func most_advanced(among: Array[PlayerState]) -> Array[PlayerState]:
+	var zone := most_advanced_zone(among)
+	var tied: Array[PlayerState] = []
+	for player in among:
+		if player.monster_zone == zone:
+			tied.append(player)
+	return tied
 
 
 ## pid's opponent pool in `turn_player_id`'s `phase`, the opponents "your
@@ -102,13 +127,9 @@ func opponent_pool(player_id: int, turn_player_id: int, phase: CardEnums.GamePha
 ## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). At Head-to-head, the
 ## opponent.
 func counter_opponent_candidates(player_id: int) -> Array[int]:
-	var most_advanced: int = 0
-	for opponent in get_opponents(player_id):
-		most_advanced = maxi(most_advanced, opponent.monster_zone)
 	var candidates: Array[int] = []
-	for opponent in get_opponents(player_id):
-		if opponent.monster_zone == most_advanced:
-			candidates.append(opponent.player_id)
+	for opponent in most_advanced(get_opponents(player_id)):
+		candidates.append(opponent.player_id)
 	return candidates
 
 
@@ -128,6 +149,7 @@ func get_counter_opponent() -> PlayerState:
 ## Never at Head-to-head.
 func is_isolated(player_id: int) -> bool:
 	return counter_opponent_id >= 0 and table == Table.ALL_TOGETHER \
+			and current_phase == CardEnums.GamePhase.COUNTER \
 			and player_id != current_player_id and player_id != counter_opponent_id
 
 

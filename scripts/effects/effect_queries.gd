@@ -52,16 +52,17 @@ func _build_context(owner_id: int, card_data: Dictionary) -> EffectContext:
 	return ctx
 
 
-func _build_context_against(owner_id: int, card_data: Dictionary, opponent_id: int) -> EffectContext:
+func _build_context_against(owner_id: int, card_data: Dictionary, against_id: int) -> EffectContext:
 	## A context for an `*opponent*` hook of `owner_id`'s card asked about
-	## one opponent, `opponent_id`, who is its ctx.opponent: at an All
-	## Together table every opponent is asked in turn
+	## one opponent, `against_id`, who is its named ctx.opponent
+	## (EffectContext.name_opponent): at an All Together table every
+	## opponent is asked in turn
 	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). -1 (or the owner
 	## itself) keeps the built opponent. At Head-to-head the opponent is the
 	## one built.
 	var ctx := _build_context(owner_id, card_data)
-	if opponent_id >= 0 and opponent_id != owner_id:
-		ctx.opponent = game_state.players[opponent_id]
+	if against_id >= 0 and against_id != owner_id:
+		ctx.name_opponent(game_state.players[against_id])
 	return ctx
 
 

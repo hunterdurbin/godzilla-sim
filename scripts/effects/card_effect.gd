@@ -1044,7 +1044,7 @@ static func count_monster_stack_matching(player: PlayerState, filter: Callable) 
 
 # --- Column utilities ---
 
-static func get_adjacent_zone_refs(player_id: int, zone_idx: int) -> Array[Vector2i]:
+static func get_adjacent_zone_refs(player_id: int, zone_idx: int, seats: int = 2) -> Array[Vector2i]:
 	## Every zone adjacent to `player_id`'s zone `zone_idx` (0-indexed), as
 	## (player, zone) pairs: Vector2i(player_id, zone_idx). Rule 4.4.5.2:
 	## "Zones that are "adjacent" means that they are either a player's pair
@@ -1055,12 +1055,15 @@ static func get_adjacent_zone_refs(player_id: int, zone_idx: int) -> Array[Vecto
 	## Q128 and Q565 (docs/adr/0010-newer-rules-text-beats-older-rulings.md).
 	## For "adjacent to this card/that zone" with no "your"/"opponent's"
 	## restriction; get_adjacent_zones is the same player's zones only.
+	## `seats`: the table's seat count (GameState.seat_count). At an All
+	## Together table (more than 2) the zone 8 pair is pairwise geometry
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 9), not built yet
+	## (hunterdurbin/godzilla-sim-issue-tracker#224): until then zone 8
+	## reaches no other player's zone.
 	var refs: Array[Vector2i] = []
 	for z in get_adjacent_zones(zone_idx):
 		refs.append(Vector2i(player_id, z))
-	if zone_idx == 7:
-		# Head-to-head only: the zone 8 pair between two All Together players is
-		# pairwise geometry (hunterdurbin/godzilla-sim-issue-tracker#211 row 9).
+	if zone_idx == 7 and seats == 2:
 		refs.append(Vector2i(1 - player_id, 7))  # Head-to-head only
 	return refs
 

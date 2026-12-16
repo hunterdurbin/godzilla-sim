@@ -1410,11 +1410,10 @@ func pick_opponent_closest_to_winning(candidates: Array[int]) -> int:
 	## in `candidates` (clockwise) among a tie
 	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 20). A stub until the
 	## N-aware bot ticket weighs counter points too.
-	var best: int = candidates[0]
+	var players: Array[PlayerState] = []
 	for pid in candidates:
-		if game_state.players[pid].monster_zone > game_state.players[best].monster_zone:
-			best = pid
-	return best
+		players.append(game_state.players[pid])
+	return game_state.most_advanced(players)[0].player_id
 
 
 # --- Cards revealed ---

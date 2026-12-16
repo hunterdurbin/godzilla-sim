@@ -186,3 +186,34 @@ func test_match_factory_leaves_head_to_head_first_player_to_the_session() -> voi
 	assert_int(tm.game_state.players.size()).is_equal(2)
 	assert_int(tm.first_player_id).is_equal(0)
 	tm.teardown()
+
+
+# --- The most advanced player ---
+
+func test_most_advanced_is_the_highest_monster_zone_in_the_given_order() -> void:
+	var state := States.make_table(4, {"p1": {"monster_zone": 5}, "p2": {"monster_zone": 3},
+		"p3": {"monster_zone": 5}})
+	assert_int(state.most_advanced_zone(state.get_opponents(0))).is_equal(5)
+	assert_array(_ids(state.most_advanced(state.get_opponents(0)))).contains_exactly([1, 3])
+	assert_array(_ids(state.most_advanced(state.get_opponents(2)))).contains_exactly([3, 1])
+	assert_int(state.most_advanced_zone([] as Array[PlayerState])).is_equal(0)
+	assert_array(state.most_advanced([] as Array[PlayerState])).is_empty()
+
+
+# --- Adjacent zones across the zone 8 pair (4.4.5.2) ---
+
+func test_zone_8_adjacency_crosses_to_the_opponent_at_head_to_head() -> void:
+	for pid in range(2):
+		assert_array(CardEffect.get_adjacent_zone_refs(pid, 7)).contains(
+				[Vector2i(1 - pid, 7)] as Array[Vector2i])
+
+
+func test_zone_8_adjacency_stays_on_the_own_board_at_all_together() -> void:
+	# Pairwise geometry is hunterdurbin/godzilla-sim-issue-tracker#224: until
+	# then no cross-player ref, never a negative or wrong seat.
+	for seats: int in [3, 4]:
+		for pid in range(seats):
+			for ref in CardEffect.get_adjacent_zone_refs(pid, 7, seats):
+				assert_int(ref.x).is_equal(pid)
+			for ref in DestructionEngine.zone_and_adjacent_refs(0, pid, 7, CardEnums.Whose.ANY, seats):
+				assert_int(ref.x).is_equal(pid)

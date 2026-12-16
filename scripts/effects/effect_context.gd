@@ -9,10 +9,16 @@ var owner: PlayerState
 ## "Your opponent". At Head-to-head the one opponent. At an All Together
 ## table the engine resolves it to one player of the pool before a SINGLE
 ## effect resolves (EffectModule.resolve_opponent; docs/adr/0011,
-## hunterdurbin/godzilla-sim-issue-tracker#211 rows 7, 12); until then, and
-## for every other scope, it is the previous player: a PICK_ANY or EACH
-## script reads `opponents` instead.
+## hunterdurbin/godzilla-sim-issue-tracker#211 rows 7, 12) — unless the
+## event that set the ability off already named it (opponent_named); until
+## then, and for every other scope, it is the previous player: a PICK_ANY or
+## EACH script reads `opponents` instead.
 var opponent: PlayerState
+## Whether `opponent` is the one the triggering event or query named (an
+## opponent watcher's TriggerEvent.against, an `*opponent*` hook asked about
+## one opponent): resolve_opponent keeps it, as no choice is needed
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 7). Set by name_opponent.
+var opponent_named: bool = false
 ## The opponent pool (hunterdurbin/godzilla-sim-issue-tracker#211 row 6,
 ## AT-6.1): every opponent on the owner's own turn, only the turn player on
 ## an opponent's turn, only the counter opponent in the owner's counter
@@ -56,6 +62,13 @@ static func create(
 	ctx.card_data = p_card_data
 	ctx.effect_handler = p_effect_handler
 	return ctx
+
+
+func name_opponent(player: PlayerState) -> void:
+	## Make `player` this context's opponent, named by its event or query
+	## (opponent_named): SINGLE resolution leaves it be.
+	opponent = player
+	opponent_named = true
 
 
 func field_rank(p_card_data: Dictionary, owner_player_id: int) -> int:

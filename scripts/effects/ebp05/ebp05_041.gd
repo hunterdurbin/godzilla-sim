@@ -27,7 +27,7 @@ func get_field_cp_modifiers(ctx: EffectContext) -> Dictionary:
 	var my_zone := find_zone_of_card(ctx)
 	if my_zone < 0 or not ctx.is_awakening(4):
 		return mods
-	for ref in get_adjacent_zone_refs(ctx.owner.player_id, my_zone):
+	for ref in get_adjacent_zone_refs(ctx.owner.player_id, my_zone, ctx.game_state.seat_count()):
 		var top := ctx.game_state.players[ref.x].get_zone_top_card(ref.y)
 		if CardUtils.is_battle(top) and CardUtils.has_color(top, CardEnums.CardColor.GREEN):
 			mods[ref] = 3000

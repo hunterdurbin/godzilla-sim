@@ -148,10 +148,11 @@ var zone_idx: int = -1
 var target_player_id: int = -1
 ## The opponent an opponent watcher's event is about (the player whose Rage
 ## changed, who drew, played or lost a battle card): the match's
-## ctx.opponent (TriggerGate._context). Every opponent's event reaches the
-## watcher (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). Not a key:
-## -1 keeps the context's own opponent.
-var opponent_id: int = -1
+## ctx.opponent, named (EffectContext.name_opponent; TriggerGate._context).
+## Every opponent's event reaches the watcher
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). Not a key: -1
+## keeps the context's own opponent.
+var against_id: int = -1
 
 ## The fields a setter gave a value (has).
 var _given: Dictionary = {}
@@ -235,7 +236,7 @@ func targeting(player_id: int) -> TriggerEvent:
 
 
 func against(player_id: int) -> TriggerEvent:
-	opponent_id = player_id
+	against_id = player_id
 	return self
 
 
