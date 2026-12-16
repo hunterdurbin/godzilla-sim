@@ -550,7 +550,7 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 
 	# Switch turns
 	await _await_confirmation("Next Turn", "auto_phase_advance")
-	# Turns go clockwise (hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
+	# Turns go clockwise (AT-4.2.2, AT-5.2; hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
 	_begin_turn(game_state.next_player(game_state.current_player_id))
 
 
