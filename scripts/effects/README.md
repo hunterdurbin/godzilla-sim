@@ -195,8 +195,13 @@ most advanced opponent, an opponent's turn the turn player, your counter
 phase the counter opponent — provisional (row 14). No `1 - pid` seat
 arithmetic in `scripts/effects/` (`check_effects_seat_arithmetic.py`; mark
 documented Head-to-head-only code `# Head-to-head only`). Zone geometry
-between two players (columns, the zone 8 pair) is row 9's and still reads the
-two-player layout (`tests/unit/effects/test_all_together_opponent_hooks.gd`).
+between players (columns 4.4.5.4, the zone 8 pair 4.4.5.2, left/right
+4.4.5.5) is pairwise (row 9): you and each opponent X use the two-player
+layout, and an effect reads it with the opponent it resolves against —
+`ctx.opponent` once resolved or named (`is_in_opponent_monster_column`,
+`ctx.get_opponent_column_zones_with_cards`), the opponent ids passed to
+`get_adjacent_zone_refs`, the target of `destroy_zone_and_adjacent`
+(`tests/unit/effects/test_all_together_pairwise_geometry.gd`).
 
 **Lose abilities is one gate, not a per-card check** (GLOSSARY; ADR 0002).
 `EffectQueries.has_abilities(card)` / `ability_remover(card)` ask every

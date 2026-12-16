@@ -750,8 +750,8 @@ func _collect_opponent_zone_card_destroyed_entries(destroyed_player_id: int, des
 	## monster and zone tops, clockwise from the destroyed card's owner's
 	## left (hunterdurbin/godzilla-sim-issue-tracker#211 row 13), with that
 	## owner as their ctx.opponent ("column": "monster" — across the board
-	## from their monster's column; the column between two All Together
-	## players is hunterdurbin/godzilla-sim-issue-tracker#211 row 9's).
+	## from their monster's column: the column the watcher shares with that
+	## owner, pairwise by hunterdurbin/godzilla-sim-issue-tracker#211 row 9).
 	var entries: Array = []
 	for watcher in game_state.get_opponents(destroyed_player_id):
 		var watchers: Array[Dictionary] = [watcher.current_monster]

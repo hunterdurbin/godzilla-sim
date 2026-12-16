@@ -194,5 +194,7 @@ func mill_one(show_reveal: bool = true) -> Dictionary:
 # --- Column queries ---
 
 func get_opponent_column_zones_with_cards(zone_idx: int) -> Array[int]:
-	## The opponent's column-zone indices that map to zone_idx and currently hold a battle card.
+	## The opponent's column-zone indices that map to zone_idx and currently hold a battle card:
+	## the column shared with ctx.opponent, the opponent the effect resolves
+	## against (pairwise, hunterdurbin/godzilla-sim-issue-tracker#211 row 9).
 	return CardEffect.get_opponent_column_zones_with_cards(opponent, zone_idx)

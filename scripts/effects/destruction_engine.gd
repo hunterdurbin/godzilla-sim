@@ -490,7 +490,7 @@ func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones:
 		return []
 
 	var affected: Array[Vector2i] = []
-	for ref in zone_and_adjacent_refs(player_id, target.player_id, chosen, whose, game_state.seat_count()):
+	for ref in zone_and_adjacent_refs(player_id, target.player_id, chosen, whose):
 		var card := game_state.players[ref.x].get_zone_top_card(ref.y)
 		if max_rank > 0 and (card.is_empty() or queries.get_effective_field_rank(card, ref.x) > max_rank):
 			continue
@@ -499,16 +499,19 @@ func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones:
 	return batch["results"]
 
 
-static func zone_and_adjacent_refs(player_id: int, target_player_id: int, zone_idx: int, whose: CardEnums.Whose,
-		seats: int = 2) -> Array[Vector2i]:
+static func zone_and_adjacent_refs(player_id: int, target_player_id: int, zone_idx: int,
+		whose: CardEnums.Whose) -> Array[Vector2i]:
 	## The zones a destroy_zone_and_adjacent centred on `target_player_id`'s
 	## `zone_idx` reaches for `player_id`'s effect: the zone, then its
-	## adjacent zones (CardEffect.get_adjacent_zone_refs at a table of
-	## `seats`), kept to `whose` boards. Shared with the bot, which scores a
-	## pick by them.
+	## adjacent zones (CardEffect.get_adjacent_zone_refs), kept to `whose`
+	## boards. The adjacency is the pairwise geometry between `player_id` and
+	## the target, the opponent the effect resolves against
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 9): their zone 8
+	## reaches `player_id`'s zone 8 only, never a third player's. Shared with
+	## the bot, which scores a pick by them.
 	var refs: Array[Vector2i] = []
 	for ref: Vector2i in [Vector2i(target_player_id, zone_idx)] \
-			+ CardEffect.get_adjacent_zone_refs(target_player_id, zone_idx, seats):
+			+ CardEffect.get_adjacent_zone_refs(target_player_id, zone_idx, [player_id] as Array[int]):
 		match whose:
 			CardEnums.Whose.OPPONENTS:
 				if ref.x == player_id:

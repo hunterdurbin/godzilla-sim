@@ -52,7 +52,9 @@ static func card_is_type(card: Dictionary, card_type: String) -> bool:
 
 ## "column": "monster" — zone `zone_idx` is in the column of the master's
 ## monster (zone number `monster_zone`; 0 = no anchor, fails). `cross_board`:
-## the zone is on the opponent's board (on_opponent_zone_card_destroyed).
+## the zone is on the opponent's board (on_opponent_zone_card_destroyed): the
+## column the master shares with that opponent, the one the event names
+## (pairwise, hunterdurbin/godzilla-sim-issue-tracker#211 row 9).
 static func in_monster_column(monster_zone: int, zone_idx: int, cross_board: bool) -> bool:
 	var anchor: int = monster_zone - 1
 	if anchor < 0:
