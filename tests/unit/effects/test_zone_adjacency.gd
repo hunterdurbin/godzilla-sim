@@ -30,24 +30,24 @@ func _ref(player_id: int, zone_number: int) -> Vector2i:
 
 
 func test_zone_8_is_adjacent_to_the_opponents_zone_8() -> void:
-	assert_array(CardEffect.get_adjacent_zone_refs(0, 7)) \
+	assert_array(CardEffect.get_adjacent_zone_refs(0, 7, [1] as Array[int])) \
 		.contains_exactly_in_any_order([_ref(0, 3), _ref(0, 7), _ref(1, 8)])
-	assert_array(CardEffect.get_adjacent_zone_refs(1, 7)) \
+	assert_array(CardEffect.get_adjacent_zone_refs(1, 7, [0] as Array[int])) \
 		.contains_exactly_in_any_order([_ref(1, 3), _ref(1, 7), _ref(0, 8)])
 
 
 func test_other_zones_are_adjacent_only_on_their_own_board() -> void:
 	# Q154's example: zone 7 is adjacent to zones 4, 6 and 8.
-	assert_array(CardEffect.get_adjacent_zone_refs(1, 6)) \
+	assert_array(CardEffect.get_adjacent_zone_refs(1, 6, [0] as Array[int])) \
 		.contains_exactly_in_any_order([_ref(1, 4), _ref(1, 6), _ref(1, 8)])
-	assert_array(CardEffect.get_adjacent_zone_refs(0, 0)).contains_exactly([_ref(0, 2)])
-	assert_array(CardEffect.get_adjacent_zone_refs(0, 2)) \
+	assert_array(CardEffect.get_adjacent_zone_refs(0, 0, [1] as Array[int])).contains_exactly([_ref(0, 2)])
+	assert_array(CardEffect.get_adjacent_zone_refs(0, 2, [1] as Array[int])) \
 		.contains_exactly_in_any_order([_ref(0, 2), _ref(0, 4), _ref(0, 8)])
 
 
 func test_off_board_zone_has_no_adjacent_zones() -> void:
-	assert_array(CardEffect.get_adjacent_zone_refs(0, -1)).is_empty()
-	assert_array(CardEffect.get_adjacent_zone_refs(0, 8)).is_empty()
+	assert_array(CardEffect.get_adjacent_zone_refs(0, -1, [1] as Array[int])).is_empty()
+	assert_array(CardEffect.get_adjacent_zone_refs(0, 8, [1] as Array[int])).is_empty()
 
 
 # --- EffectHandler.destroy_zone_and_adjacent: whose battle cards ---

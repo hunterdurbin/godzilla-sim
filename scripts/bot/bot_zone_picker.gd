@@ -500,8 +500,7 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 		# own card lost; the other opponent zones' CP is the tiebreaker.
 		var cp: int = 0
 		var adj_cp: int = 0
-		for ref in DestructionEngine.zone_and_adjacent_refs(player.player_id, opponent.player_id, z, whose,
-				_bot.game_state.seat_count()):
+		for ref in DestructionEngine.zone_and_adjacent_refs(player.player_id, opponent.player_id, z, whose):
 			var own := ref.x == player.player_id
 			var card := (player if own else opponent).get_zone_top_card(ref.y)
 			if card.is_empty():
