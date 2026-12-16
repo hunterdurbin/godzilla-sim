@@ -353,7 +353,7 @@ func _opponents_invasion_blocker(player: PlayerState, opponent: PlayerState) -> 
 	## invading (EffectQueries.invasion_blocker, EBP02-068), as {card,
 	## owner}, or {}.
 	for other in _rule_opponents(player, opponent):
-		var theirs := queries.invasion_blocker(other.player_id)
+		var theirs := queries.invasion_blocker(other.player_id, player.player_id)
 		if not theirs.is_empty():
 			return {"card": theirs, "owner": other.player_id}
 	return {}

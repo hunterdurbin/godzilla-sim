@@ -164,8 +164,9 @@ static func in_cp_view(q: EffectQueries, pid: int, query: Callable) -> Variant:
 
 
 static func in_threat_view(q: EffectQueries, pid: int, query: Callable) -> Variant:
-	## Run a threat query for `pid` in the board's threat view (the opponent's counter phase).
-	return q.in_counter_view(1 - pid, query)
+	## Run a threat query for `pid` in the board's threat view (an opponent's
+	## counter phase: the next player's, at Head-to-head the opponent's).
+	return q.in_counter_view(q.game_state.next_player(pid), query)
 
 
 static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dictionary:
@@ -179,16 +180,17 @@ static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dic
 	## and a battle card's "add … to your total" (EffectQueries.
 	## get_zone_total_cp_modifiers, EBP05-022), whose badge reads
 	## zone_total_cp instead. Immunity and prevention stay out. Zeros for a
-	## null `q`.
+	## null `q`. Head-to-head only: the All Together board's counter labels
+	## (one per counterer and counter opponent) are the board track's.
 	var out := {"cp": [0, 0], "threat": [0, 0], "zone_cp": [[], []],
 		"strategy_cp": [[], []], "monster_cp": [0, 0]}
 	if not q:
 		return out
 	for pid in 2:
 		var me := players[pid]
-		var our_counter := RulesEngine.counter_numbers(q, me, players[1 - pid])
+		var our_counter := RulesEngine.counter_numbers(q, me, players[1 - pid])  # Head-to-head only
 		out["cp"][pid] = int(our_counter["total_cp"]) - me.get_total_counter_power()
-		out["threat"][1 - pid] = int(our_counter["effect_threat"])
+		out["threat"][1 - pid] = int(our_counter["effect_threat"])  # Head-to-head only
 		var badges: Dictionary = in_cp_view(q, pid, func() -> Dictionary: return {
 			"zone_cp": q.get_zone_cp_modifiers(pid),
 			"strategy_cp": q.get_strategy_cp_modifiers(pid),

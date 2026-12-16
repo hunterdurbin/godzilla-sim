@@ -70,7 +70,10 @@ func is_owner(p_player_id: int) -> bool:
 
 
 func is_opponent(p_player_id: int) -> bool:
-	return p_player_id == opponent.player_id
+	## Whether `p_player_id` is one of the owner's opponents: any other seat
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). At Head-to-head,
+	## the opponent.
+	return p_player_id >= 0 and p_player_id < game_state.seat_count() and p_player_id != owner.player_id
 
 
 func you_and_opponents() -> Array[PlayerState]:
@@ -91,7 +94,9 @@ func is_own_turn() -> bool:
 
 
 func is_opponent_turn() -> bool:
-	return turn_player_id == opponent.player_id
+	## <Opponent's Turn>: any turn that is not the owner's
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
+	return turn_player_id != owner.player_id
 
 
 func is_turn(p_player_id: int) -> bool:
@@ -107,8 +112,11 @@ func is_awakening(threshold: int) -> bool:
 func is_dominate() -> bool:
 	## <Dominate> (early fan translations: "Overwhelm"), 12.10.2: active while
 	## the zone number of owner's invading monster is equal to or greater than
-	## the opponent's.
-	return TriggerFilters.is_dominate(owner.monster_zone, opponent.monster_zone)
+	## the opponent's — at All Together the opponent pool's most advanced, in
+	## the turn and phase this context is evaluated in
+	## (TriggerFilters.dominate_holds; provisional:
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 14).
+	return TriggerFilters.dominate_holds(game_state, owner.player_id, turn_player_id, phase)
 
 
 # --- Monster stack ---

@@ -169,6 +169,31 @@ Rage-reset and destroy replacements, play costs) are not resolved yet: no
 `SINGLE` card reads its opponent there today. Head-to-head never asks
 `choose_opponent` (`tests/unit/effects/test_all_together_opponent_pool.gd`).
 
+**Continuous `*opponent*` hooks, opponent watchers, <Opponent's Turn> and
+<Dominate> are not scoped per card: they apply to every opponent**
+(hunterdurbin/godzilla-sim-issue-tracker#211 rows 13, 14; ADR 0011).
+EffectQueries asks a lock or modifier (`blocks_opponent_strategy_plays`,
+`get_opponent_zone_cp_modifiers`, `get_opponent_field_rank_modifier`,
+`prevents_opponent_invasion`, …) of every opponent of the affected player,
+clockwise from their left, each with the affected player as its
+`ctx.opponent` (`_build_context_against`); several opponents' modifiers add
+up, the first blocker found is the one named (`active_card_owner` gives its
+seat). TriggerDispatcher sends `on_opponent_rage_changed`, `on_opponent_draw`,
+`on_opponent_zone_card_destroyed` and the opponent side of
+`on_battle_card_played` to every opponent's cards, the event naming the
+opponent it is about (`TriggerEvent.against`), who becomes the match's
+`ctx.opponent` (a `SINGLE` card still resolves its opponent from the pool).
+`ctx.is_opponent_turn()` is any turn that is not the owner's;
+`ctx.is_opponent(pid)` any other seat. <Dominate> compares against the
+opponent pool's most advanced monster (`TriggerFilters.dominate_holds`, the
+one definition, read by `ctx.is_dominate()` and TriggerGate): your turn the
+most advanced opponent, an opponent's turn the turn player, your counter
+phase the counter opponent — provisional (row 14). No `1 - pid` seat
+arithmetic in `scripts/effects/` (`check_effects_seat_arithmetic.py`; mark
+documented Head-to-head-only code `# Head-to-head only`). Zone geometry
+between two players (columns, the zone 8 pair) is row 9's and still reads the
+two-player layout (`tests/unit/effects/test_all_together_opponent_hooks.gd`).
+
 **Lose abilities is one gate, not a per-card check** (GLOSSARY; ADR 0002).
 `EffectQueries.has_abilities(card)` / `ability_remover(card)` ask every
 active card's `makes_lose_abilities(ctx, card)` (EBP05-060) whether a

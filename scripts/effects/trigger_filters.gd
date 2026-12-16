@@ -64,6 +64,26 @@ static func in_monster_column(monster_zone: int, zone_idx: int, cross_board: boo
 
 ## <Dominate> (12.10.2), the one definition: the zone number of your invading
 ## monster is equal to or greater than the opponent's. EffectContext.is_dominate
-## (continuous abilities) and TriggerGate (automatic ones) read it.
+## (continuous abilities) and TriggerGate (automatic ones) read it through
+## dominate_holds.
 static func is_dominate(own_zone: int, opponent_zone: int) -> bool:
 	return own_zone >= opponent_zone
+
+
+## Whether <Dominate> holds for `player_id` in `turn_player_id`'s `phase`:
+## is_dominate against the most advanced monster of the opponent pool
+## (GameState.opponent_pool, AT-6.1). PROVISIONAL at an All Together table
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 14): the β rules predate
+## Dominate, so it compares against every opponent the pool holds — on your
+## turn the most advanced opponent, on an opponent's turn the turn player, in
+## your counter phase the counter opponent. A later "you choose a player"
+## ruling changes only this function. At Head-to-head the pool is the one
+## opponent, so it is the 12.10.2 comparison. An unset turn (-1) counts as
+## `player_id`'s own.
+static func dominate_holds(state: GameState, player_id: int, turn_player_id: int,
+		phase: CardEnums.GamePhase) -> bool:
+	var turn: int = turn_player_id if turn_player_id >= 0 else player_id
+	var compared_zone: int = 0
+	for opponent in state.opponent_pool(player_id, turn, phase):
+		compared_zone = maxi(compared_zone, opponent.monster_zone)
+	return is_dominate(state.players[player_id].monster_zone, compared_zone)

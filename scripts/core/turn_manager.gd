@@ -387,7 +387,7 @@ func _note_strategy_lock_block() -> void:
 	var player := game_state.get_current_player()
 	var blocker := rules_engine.strategy_lock_blocker(player)
 	if not blocker.is_empty():
-		effect_handler.check_timing.note_passive_stopped(game_state.get_opponent(player.player_id).player_id, blocker,
+		effect_handler.check_timing.note_passive_stopped(effect_handler.queries.active_card_owner(blocker), blocker,
 				GameEvents.PASSIVE_STRATEGY_LOCK)
 
 
@@ -403,7 +403,7 @@ func _note_strategy_rank_locks() -> void:
 	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
 	var player := game_state.get_current_player()
 	for lock: Dictionary in rules_engine.strategy_rank_locks(player):
-		effect_handler.check_timing.note_passive_stopped(game_state.get_opponent(player.player_id).player_id, lock["card"],
+		effect_handler.check_timing.note_passive_stopped(int(lock["owner"]), lock["card"],
 				GameEvents.PASSIVE_STRATEGY_LOCK, int(lock["rank"]))
 
 
@@ -421,9 +421,9 @@ func _note_strategy_locks() -> void:
 		if _hand_notes_this_phase.has(instance_id):
 			continue
 		_hand_notes_this_phase[instance_id] = true
-		effect_handler.check_timing.note_passive_applied(game_state.get_opponent(player.player_id).player_id,
-				effect_handler.queries.opponent_strategy_card_blocker(player.player_id, player.hand[i]),
-				GameEvents.PASSIVE_STRATEGY_LOCK)
+		var blocker := effect_handler.queries.opponent_strategy_card_blocker(player.player_id, player.hand[i])
+		effect_handler.check_timing.note_passive_applied(effect_handler.queries.active_card_owner(blocker),
+				blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
 
 
 func _note_hand_rank_raises() -> void:
@@ -434,7 +434,9 @@ func _note_hand_rank_raises() -> void:
 	if effect_handler == null or not effect_handler.check_timing.passives_watched():
 		return
 	var player := game_state.get_current_player()
-	var opponent := game_state.get_opponent_of_current()
+	# Any opponent: at All Together the rank limit reads every one
+	# (RulesEngine._rule_opponents).
+	var opponent := game_state.get_opponents(player.player_id)[0]
 	for i in rules_engine.get_battle_cards_raised_out_by_opponent(player, opponent):
 		var key := "raise:" + str(player.hand[i].get("id", ""))
 		if _hand_notes_this_phase.has(key):
