@@ -56,8 +56,9 @@ func advance(player_id: int, steps: int, from_invasion: bool) -> bool:
 	## `crush_destroyed_battle_card` (that crush <Destroy>ed the invader's own
 	## battle card). A non-invasion advance stops at zone 8. An invasion
 	## at zone 8 moves past it when the opponent's zone 8 holds no battle
-	## card — victory through invasion (5.13.1.1.2), returned as true — and
-	## otherwise stops.
+	## card — at All Together the previous player's (AT-3.1.2, AT-5.3.2.2;
+	## changes 5.13.1.1) — victory through invasion (5.13.1.1.2), returned
+	## as true — and otherwise stops.
 	## Every step emits GameEvents.monster_advanced.
 	var victory := _advance_steps(player_id, steps, from_invasion)
 	h.log_scope.end_move()
@@ -70,8 +71,11 @@ func _advance_steps(player_id: int, steps: int, from_invasion: bool) -> bool:
 		if player.monster_zone >= 8:
 			if not from_invasion:
 				return false
-			var opponent := game_state.get_opponent(player_id)
-			if opponent.zone_has_battle_card(7):  # Zone 8 = index 7
+			# Invading into the previous player's zone 8 (AT-3.1.2,
+			# AT-5.3.2.2; hunterdurbin/godzilla-sim-issue-tracker#211 row 10):
+			# at Head-to-head, the opponent's.
+			var invaded := game_state.players[game_state.previous_player(player_id)]
+			if invaded.zone_has_battle_card(7):  # Zone 8 = index 7
 				return false
 			var last_zone: int = player.monster_zone
 			player.set_monster_zone(9)  # Past zone 8

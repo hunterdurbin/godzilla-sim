@@ -48,6 +48,20 @@ call site no ticket has migrated yet is loud in a sim instead of silently
 wrong. New engine code says which player it means with the helpers above;
 never `1 - pid`.
 
+Turn flow at an All Together table
+(hunterdurbin/godzilla-sim-issue-tracker#219): `RulesEngine`'s statics
+`start_phase_draw_count` (highest rank among the opponents' monsters,
+AT-5.3.1 / 7.2.2), `battle_rank_limit` (the most advanced opponent's zone,
+AT-5.3.2.1 / 8.2.1) and `end_phase_hand_size` (5, or the monster's zone in
+zones 6–8, AT-5.3.3 / 7.5.4) reduce to the two-player numbers at
+Head-to-head. The Play / Invade rules (`get_valid_actions`,
+`get_playable_battle_cards`, `get_discardable_cards_for_invade`,
+`invasion_blocker`, …) read every opponent's monster zone, zone locks and
+invasion locks there, whichever `opponent` a caller passes
+(hunterdurbin/godzilla-sim-issue-tracker#211 row 13); an invasion past zone 8
+checks only the previous player's zone 8 (`MonsterMover`,
+`check_win_condition`; AT-3.1.2).
+
 First player: at Head-to-head the session's first-player flow decides and
 passes it to `start_game` (MatchFactory draws nothing, so seeded games keep
 their RNG order). At All Together MatchFactory draws it from the match's

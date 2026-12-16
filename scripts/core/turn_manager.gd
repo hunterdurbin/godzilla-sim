@@ -296,12 +296,11 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 		effect_handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.START)
 		await effect_handler.check_timing.resolve() # 7.2.1
 
-	var opponent := game_state.get_opponent_of_current()
-
 	if from_sub <= 1:
 		game_state.current_sub_phase = 1
 		sub_phase_changed.emit(1) # Draw Cards
-		if not await _await_confirmation("Draw %d card(s)" % opponent.get_monster_rank(), "auto_draw"):
+		var draw_count := RulesEngine.start_phase_draw_count(game_state, game_state.current_player_id)
+		if not await _await_confirmation("Draw %d card(s)" % draw_count, "auto_draw"):
 			return
 		action_handler.execute_start_phase_draw(game_state)
 
@@ -370,8 +369,7 @@ func _note_invasion_block() -> void:
 	## holds: a line that depended on the hand would reveal it
 	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26). Asked once, at
 	## the pass: the action prompts before it only offer what is legal.
-	var blocker := rules_engine.invasion_blocker(game_state.get_current_player(),
-			game_state.get_opponent_of_current())
+	var blocker := rules_engine.invasion_blocker(game_state.get_current_player())
 	if not blocker.is_empty():
 		effect_handler.check_timing.note_passive_stopped(int(blocker["owner"]), blocker["card"],
 				GameEvents.PASSIVE_INVASION_BLOCK)
@@ -523,12 +521,13 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 		await effect_handler.check_timing.resolve() # 7.5.3
 
 	if from_sub <= 2:
-		# Draw up to 5 cards (7.5.4)
+		# Draw up to 5 cards (7.5.4; at All Together up to the monster's
+		# zone in zones 6-8, AT-5.3.3)
 		game_state.current_sub_phase = 2
 		sub_phase_changed.emit(2) # Refill Hand
 		if not await _await_step(PlayerInput.STEP_END_REFILL):
 			return
-		var draw_count := 5 - player.hand.size()
+		var draw_count := RulesEngine.end_phase_hand_size(game_state, player.player_id) - player.hand.size()
 		if draw_count > 0:
 			if not await _await_confirmation("Draw %d card(s)" % draw_count, "auto_draw"):
 				return
