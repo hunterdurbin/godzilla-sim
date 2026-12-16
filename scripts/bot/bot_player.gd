@@ -1394,6 +1394,29 @@ func _on_strategy_target_requested(player_id: int, _target_player_id: int, valid
 	player_input.resolve_strategy_target(valid_indices[0])
 
 
+# --- Opponent choice (All Together) ---
+
+func _on_opponent_choice_requested(player_id: int, candidates: Array[int], _prompt: String) -> void:
+	if player_id != bot_player_id:
+		return
+	await _delay()
+	if candidates.is_empty():
+		return
+	player_input.resolve_opponent_choice(pick_opponent_closest_to_winning(candidates))
+
+
+func pick_opponent_closest_to_winning(candidates: Array[int]) -> int:
+	## The candidate closest to winning: the most advanced monster, the first
+	## in `candidates` (clockwise) among a tie
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 20). A stub until the
+	## N-aware bot ticket weighs counter points too.
+	var best: int = candidates[0]
+	for pid in candidates:
+		if game_state.players[pid].monster_zone > game_state.players[best].monster_zone:
+			best = pid
+	return best
+
+
 # --- Cards revealed ---
 
 func _on_cards_revealed_requested(player_id: int, _cards: Array[Dictionary], _title: String) -> void:

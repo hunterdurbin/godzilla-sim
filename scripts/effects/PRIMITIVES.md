@@ -11,6 +11,8 @@ Primitives for the common intents:
 | Card text | Primitive |
 |---|---|
 | "<Destroy> this card / that card" | `destroy_zones` (+ the `destroy_zone_target(s)` prompt variants) |
+| "<Destroy> N of your opponent's battle cards" on a `PICK_ANY` card (each card picked may belong to any opponent in the pool, AT-6.2.3; README.md § "Your opponent" at an All Together table) | `destroy_zone_target_among` / `destroy_zone_targets_among(pid, ctx.opponents, filter, count, prompt, up_to)`: `filter` takes (card, owner_id); per pick the board (`choose_opponent`, while more than one has a valid card), then the zone. One target (Head-to-head) = `destroy_zone_target(s)` |
+| "both players" / "each player" on an `EACH` card (AT-6.2.1) | `ctx.you_and_opponents()` (the owner and the opponent pool, seat order); "each of your opponents": `ctx.opponents` |
 | "up to X" where the card fixes which ones (e.g. "starting with the lowest-numbered zone") — rule 1.3.6, 0 is legal | `choose_up_to_count` (a `select_choice` of "N" … "0"; the bot scorer reads "destroy N"), then act on that many. Up to X *chosen* targets: the `up_to` of `destroy_zone_targets` |
 | "play ... from your discard pile / hand / deck" (overloads, fires <Enter>) | `play_from_discard`, `play_battle_card_from_hand`, `play_battle_card_from_deck` (`stack_on_top` for "play it on top of") |
 | "choose a card in your hand" (card stays put) / take it / discard it | `choose_hand_card` / `take_hand_card` / `select_hand_card` |

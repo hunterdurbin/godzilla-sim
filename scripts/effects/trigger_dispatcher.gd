@@ -33,8 +33,9 @@ func _entry(player_id: int, card: Dictionary, found: TriggerMatch, callback: Cal
 	## The standby entry of one matched ability. A "once per turn" ability
 	## (TriggerMatch.once_per_turn_key) ceases to exist when another copy
 	## activates first (10.6.3.2); CheckTiming records the activation when it
-	## plays the entry.
-	var entry := StandbyEntry.new(player_id, card, callback, still_applies)
+	## plays the entry. At an All Together table the entry first resolves its
+	## opponent (resolve_opponent: a SINGLE ability's ctx.opponent).
+	var entry := StandbyEntry.new(player_id, card, _resolving_opponent(found.ctx, callback), still_applies)
 	entry.ability = found.ability
 	entry.method = found.method
 	entry.keywords = found.keywords
@@ -48,6 +49,18 @@ func _entry(player_id: int, card: Dictionary, found: TriggerMatch, callback: Cal
 	entry.once_per_turn_key = key
 	entry.copy_key = key
 	return entry
+
+
+func _resolving_opponent(ctx: EffectContext, callback: Callable) -> Callable:
+	## `callback`, preceded at an All Together table by the resolution of
+	## ctx's opponent (resolve_opponent, at the ability's resolution: inside
+	## its resolution entry and controller scope). Head-to-head: `callback`.
+	if not game_state.is_all_together():
+		return callback
+	return func() -> void:
+		await resolve_opponent(ctx)
+		@warning_ignore("redundant_await")
+		await callback.call()
 
 
 func _zone_tops(player: PlayerState, skip_id: String = "") -> Array[Dictionary]:
@@ -190,6 +203,9 @@ func _collect_crush_and_revenge_entries(player_id: int, card_data: Dictionary, c
 		var crush_ctx := crushes[0].ctx
 		var revenge_ctx := revenges[0].ctx
 		var combined_cb := func():
+			# _entry resolves revenge_ctx's opponent; on_crush is its own ability.
+			if game_state.is_all_together():
+				await resolve_opponent(crush_ctx)
 			@warning_ignore("redundant_await")
 			await effect.on_crush(crush_ctx)
 			@warning_ignore("redundant_await")
@@ -301,8 +317,9 @@ func trigger_burst_discard(player_id: int, card_data: Dictionary) -> void:
 	## turn — only a card with that ability resolves (and logs) one.
 	var effect := get_effect(card_data)
 	if effect and has_trigger(card_data, "on_burst_discard"):
+		var ctx := _build_context(player_id, card_data)
 		await check_timing.run_effect(player_id, card_data,
-				effect.on_burst_discard.bind(_build_context(player_id, card_data)), "on_burst_discard")
+				_resolving_opponent(ctx, effect.on_burst_discard.bind(ctx)), "on_burst_discard")
 
 
 

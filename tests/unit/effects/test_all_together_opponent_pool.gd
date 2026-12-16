@@ -1,0 +1,327 @@
+extends GdUnitTestSuite
+
+## The All Together opponent pool and SINGLE resolution (docs/adr/0011;
+## hunterdurbin/godzilla-sim-issue-tracker#222;
+## hunterdurbin/godzilla-sim-issue-tracker#211 rows 6, 7, 12, 20): who
+## ctx.opponents holds on each turn and phase, the effect controller's
+## choose_opponent decision for a SINGLE ability when the pool holds more
+## than one player, the pool-aware destroy picks, and Head-to-head never
+## asking it.
+
+const Cards := preload("res://tests/fixtures/cards.gd")
+const States := preload("res://tests/fixtures/states.gd")
+const Real := preload("res://tests/fixtures/real_cards.gd")
+
+const RECORDER := "test://opponent_pool_recorder"
+## Ledger rows: SINGLE and NONE scopes (AllTogetherOpponentScope).
+const SINGLE_ID := "EBP01-005"
+const NONE_ID := "EBP01-001"
+
+
+## Records the opponent each advance ability resolved against, and the pool.
+class Recorder:
+	extends CardEffect
+	var seen: Array = []
+
+	func on_monster_advance(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
+		var pool: Array[int] = []
+		for player in ctx.opponents:
+			pool.append(player.player_id)
+		seen.append({"opponent": ctx.opponent.player_id, "pool": pool})
+
+
+func _ids(players: Array[PlayerState]) -> Array[int]:
+	var ids: Array[int] = []
+	for player in players:
+		ids.append(player.player_id)
+	return ids
+
+
+func _recorded(id: String) -> Dictionary:
+	var card := Cards.battle(1, 5000, id)
+	card["effect_script"] = RECORDER
+	return card
+
+
+## A session at `state` whose player 0 has a recorded watcher `id` in zone 3,
+## then player 0's monster advances one zone and the check timing resolves.
+func _advance_with_watcher(state: GameState, id: String, input: ScriptedPlayerInput) -> Recorder:
+	state.players[0].push_zone_card(3, _recorded(id))
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	var recorder := Recorder.new()
+	handler.registry.register_for_test(RECORDER, recorder, ["on_monster_advance"])
+	handler.advance_monster_to_zone(0, 2)
+	await handler.check_timing.resolve()
+	return recorder
+
+
+# --- The pool ---
+
+func test_pool_holds_every_opponent_on_your_own_turn() -> void:
+	var state := States.make_table(4)
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.MAIN))).contains_exactly([1, 2, 3])
+	assert_array(_ids(state.opponent_pool(2, 2, CardEnums.GamePhase.MAIN))).contains_exactly([3, 0, 1])
+
+
+func test_pool_holds_only_the_turn_player_on_an_opponents_turn() -> void:
+	var state := States.make_table(4)
+	for phase: CardEnums.GamePhase in [CardEnums.GamePhase.MAIN, CardEnums.GamePhase.COUNTER]:
+		assert_array(_ids(state.opponent_pool(0, 2, phase))).contains_exactly([2])
+		assert_array(_ids(state.opponent_pool(3, 1, phase))).contains_exactly([1])
+
+
+func test_pool_holds_only_the_counter_opponent_in_your_counter_phase() -> void:
+	var state := States.make_table(3)
+	# None chosen yet: every opponent.
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER))).contains_exactly([1, 2])
+	state.counter_opponent_id = 2
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER))).contains_exactly([2])
+	# Outside the counter phase the counter opponent narrows nothing.
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.END))).contains_exactly([1, 2])
+
+
+func test_ctx_opponents_reads_the_pool_of_the_turn_and_phase_it_is_evaluated_in() -> void:
+	var state := States.make_table(3)
+	var ctx := EffectContext.create(state, 0, Cards.battle(1), null)
+	assert_array(_ids(ctx.opponents)).contains_exactly([1, 2])
+	state.current_player_id = 1
+	assert_array(_ids(ctx.opponents)).contains_exactly([1])
+	# A counter view of player 0's counter phase.
+	state.counter_opponent_id = 2
+	ctx.counter_view_pid = 0
+	assert_array(_ids(ctx.opponents)).contains_exactly([2])
+
+
+func test_head_to_head_pool_is_always_the_one_opponent() -> void:
+	var state := States.make_state()
+	state.counter_opponent_id = 1
+	for turn in range(2):
+		for phase: CardEnums.GamePhase in [CardEnums.GamePhase.MAIN, CardEnums.GamePhase.COUNTER]:
+			for pid in range(2):
+				assert_array(_ids(state.opponent_pool(pid, turn, phase))).contains_exactly([1 - pid])
+	var ctx := EffectContext.create(state, 1, Cards.battle(1), null)
+	assert_int(ctx.opponent.player_id).is_equal(0)
+	assert_array(_ids(ctx.opponents)).contains_exactly([0])
+
+
+func test_you_and_opponents_is_the_owner_and_the_pool_in_seat_order() -> void:
+	var state := States.make_table(4, {"current_player_id": 2})
+	var ctx := EffectContext.create(state, 2, Cards.battle(1), null)
+	assert_array(_ids(ctx.you_and_opponents())).contains_exactly([0, 1, 2, 3])
+	state.current_player_id = 3
+	assert_array(_ids(ctx.you_and_opponents())).contains_exactly([2, 3])
+	var h2h := EffectContext.create(States.make_state(), 1, Cards.battle(1), null)
+	assert_array(_ids(h2h.you_and_opponents())).contains_exactly([0, 1])
+
+
+# --- SINGLE resolution ---
+
+func test_single_ability_asks_its_controller_when_the_pool_holds_more_than_one() -> void:
+	var state := States.make_table(4)
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_opponent": [2]}
+	var recorder: Recorder = await _advance_with_watcher(state, SINGLE_ID, input)
+
+	var asks := input.calls_of("choose_opponent")
+	assert_int(asks.size()).is_equal(1)
+	if asks.size() == 1:
+		assert_int(asks[0]["player_id"]).is_equal(0)
+		assert_array(asks[0]["candidates"]).contains_exactly([1, 2, 3])
+	assert_array(recorder.seen).contains_exactly([{"opponent": 2, "pool": [1, 2, 3]}])
+
+
+func test_single_ability_takes_the_turn_player_on_an_opponents_turn_without_asking() -> void:
+	var state := States.make_table(3, {"current_player_id": 1})
+	var input := ScriptedPlayerInput.new()
+	var recorder: Recorder = await _advance_with_watcher(state, SINGLE_ID, input)
+
+	assert_int(input.count_calls("choose_opponent")).is_equal(0)
+	assert_array(recorder.seen).contains_exactly([{"opponent": 1, "pool": [1]}])
+
+
+func test_single_ability_takes_the_counter_opponent_in_your_counter_phase() -> void:
+	var state := States.make_table(4)
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.counter_opponent_id = 3
+	var input := ScriptedPlayerInput.new()
+	var recorder: Recorder = await _advance_with_watcher(state, SINGLE_ID, input)
+
+	assert_int(input.count_calls("choose_opponent")).is_equal(0)
+	assert_array(recorder.seen).contains_exactly([{"opponent": 3, "pool": [3]}])
+
+
+func test_a_card_with_no_ledger_row_resolves_as_single() -> void:
+	var state := States.make_table(3)
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_opponent": [1]}
+	var recorder: Recorder = await _advance_with_watcher(state, "T-UNSCOPED", input)
+
+	assert_int(input.count_calls("choose_opponent")).is_equal(1)
+	assert_array(recorder.seen).contains_exactly([{"opponent": 1, "pool": [1, 2]}])
+
+
+func test_other_scopes_are_not_resolved() -> void:
+	var state := States.make_table(4)
+	var input := ScriptedPlayerInput.new()
+	var recorder: Recorder = await _advance_with_watcher(state, NONE_ID, input)
+
+	assert_int(input.count_calls("choose_opponent")).is_equal(0)
+	# Unresolved: the previous player.
+	assert_array(recorder.seen).contains_exactly([{"opponent": 3, "pool": [1, 2, 3]}])
+
+
+func test_head_to_head_never_asks_choose_opponent() -> void:
+	for id in [SINGLE_ID, NONE_ID, "T-UNSCOPED"]:
+		var state := States.make_state()
+		var input := ScriptedPlayerInput.new()
+		var recorder: Recorder = await _advance_with_watcher(state, id, input)
+		assert_int(input.count_calls("choose_opponent")).is_equal(0)
+		assert_array(recorder.seen).contains_exactly([{"opponent": 1, "pool": [1]}])
+
+
+# --- PlayerInput.choose_opponent ---
+
+func test_input_defaults_answer_the_first_candidate() -> void:
+	assert_int(PlayerInput.new().choose_opponent(0, [2, 3] as Array[int], "")).is_equal(2)
+	assert_int(PlayerInput.new().choose_opponent(0, [] as Array[int], "")).is_equal(-1)
+	var unconnected := SignalPlayerInput.new()
+	@warning_ignore("redundant_await")
+	var answer: int = await unconnected.choose_opponent(0, [3, 1] as Array[int], "")
+	assert_int(answer).is_equal(3)
+
+
+func test_signal_input_emits_the_request_and_takes_the_answer() -> void:
+	var pin := SignalPlayerInput.new()
+	var asked: Array = []
+	pin.opponent_choice_requested.connect(
+		func(pid: int, candidates: Array[int], _prompt: String) -> void:
+			asked.append([pid, candidates])
+			pin.resolve_opponent_choice(candidates[1]))
+	var answer: int = await pin.choose_opponent(0, [1, 2, 3] as Array[int], "pick")
+	assert_int(answer).is_equal(2)
+	assert_array(asked).contains_exactly([[0, [1, 2, 3]]])
+
+
+func test_bot_answers_with_the_opponent_closest_to_winning() -> void:
+	var state := States.make_table(4, {"p1": {"monster_zone": 3}, "p2": {"monster_zone": 5}, "p3": {"monster_zone": 5}})
+	var bot := BotPlayer.new()
+	bot.game_state = state
+	# The most advanced; the first clockwise among a tie.
+	assert_int(bot.pick_opponent_closest_to_winning([1, 2, 3] as Array[int])).is_equal(2)
+	assert_int(bot.pick_opponent_closest_to_winning([3, 1, 2] as Array[int])).is_equal(3)
+	assert_int(bot.pick_opponent_closest_to_winning([1] as Array[int])).is_equal(1)
+
+
+# --- Pool-aware destroy picks (PICK_ANY) ---
+
+func _rank_at_most(max_rank: int) -> Callable:
+	return func(card: Dictionary, _pid: int) -> bool: return int(card.get("rank", 99)) <= max_rank
+
+
+func test_destroy_targets_among_picks_each_card_from_any_opponent() -> void:
+	var state := States.make_table(3, {
+		"p1": {"zone_cards": {2: Cards.battle(2, 1000, "P1-R2"), 4: Cards.battle(6, 1000, "P1-R6")}},
+		"p2": {"zone_cards": {3: Cards.battle(4, 1000, "P2-R4")}},
+	})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_opponent": [2], "select_zone": [3, 2]}
+	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+
+	var destroyed: Array[Dictionary] = await handler.destroy_zone_targets_among(
+			0, state.get_opponents(0), _rank_at_most(4), 3, "destroy")
+
+	assert_array(destroyed.map(func(c: Dictionary) -> String: return c["id"])) \
+			.contains_exactly_in_any_order(["P2-R4", "P1-R2"])
+	assert_bool(state.players[1].zone_has_cards(2)).is_false()
+	assert_bool(state.players[2].zone_has_cards(3)).is_false()
+	assert_bool(state.players[1].zone_has_cards(4)).is_true()
+	# Two valid cards in all: two picks. The board is asked only while both
+	# boards still hold one.
+	assert_array(input.calls_of("choose_opponent").map(func(c: Dictionary) -> Array: return c["candidates"])) \
+			.contains_exactly([[1, 2]])
+	assert_array(input.calls_of("select_zone").map(func(c: Dictionary) -> int: return c["target"])) \
+			.contains_exactly([2, 1])
+
+
+func test_destroy_targets_among_skips_the_board_choice_when_one_board_has_targets() -> void:
+	var state := States.make_table(3, {
+		"p2": {"zone_cards": {3: Cards.battle(4, 1000, "P2-R4")}},
+	})
+	var input := ScriptedPlayerInput.new()
+	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+
+	var destroyed: Dictionary = await handler.destroy_zone_target_among(
+			0, state.get_opponents(0), _rank_at_most(4), "destroy")
+
+	assert_str(str(destroyed.get("id", ""))).is_equal("P2-R4")
+	assert_int(input.count_calls("choose_opponent")).is_equal(0)
+
+
+func test_destroy_targets_among_one_target_is_the_one_board_pick() -> void:
+	var state := States.make_state({"p1": {"zone_cards": {2: Cards.battle(2, 1000, "R2"), 5: Cards.battle(3, 1000, "R3")}}})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zones": [[2, 5]]}
+	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+
+	var destroyed: Array[Dictionary] = await handler.destroy_zone_targets_among(
+			0, state.get_opponents(0), _rank_at_most(4), 3, "destroy")
+
+	assert_int(destroyed.size()).is_equal(2)
+	assert_int(input.count_calls("choose_opponent")).is_equal(0)
+	assert_int(input.count_calls("select_zones")).is_equal(1)
+
+
+# --- The cards that computed their opponent themselves ---
+
+func test_ebp02_071_destroys_three_across_the_opponents() -> void:
+	# AT-6.2.3, JA 「1枚ずつ合計3枚」: three rank 4 or lower in total.
+	var card := Real.instance("EBP02-071")
+	var state := States.make_table(3, {
+		"p1": {"zone_cards": {2: Cards.battle(2, 1000, "P1-A"), 4: Cards.battle(3, 1000, "P1-B")}},
+		"p2": {"zone_cards": {3: Cards.battle(4, 1000, "P2-A"), 5: Cards.battle(5, 1000, "P2-R5")}},
+	})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_opponent": [1, 2, 1], "select_zone": [2, 3, 4]}
+	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+
+	@warning_ignore("redundant_await")
+	await handler.get_effect(card).on_enter(EffectContext.create(state, 0, card, handler))
+
+	assert_int(state.players[1].get_battle_card_zone_indices().size()).is_equal(0)
+	assert_array(state.players[2].get_battle_card_zone_indices()).contains_exactly([5])
+
+
+func test_ebp03_013_the_turn_player_wins_at_an_all_together_table() -> void:
+	var card := Real.instance("EBP03-013")
+	var state := States.make_table(3, {"current_player_id": 2, "p0": {"current_monster": card}})
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	var winners: Array = []
+	state.game_over.connect(func(winner_id: int, _reason: String) -> void: winners.append(winner_id))
+
+	@warning_ignore("redundant_await")
+	await handler.get_effect(card).on_phase_start(
+			EffectContext.create(state, 0, card, handler), CardEnums.GamePhase.COUNTER)
+
+	assert_array(winners).contains_exactly([2])
+
+
+func test_ebp03_029_destroys_every_players_battle_cards() -> void:
+	var card := Real.instance("EBP03-029")
+	var state := States.make_table(3, {
+		"p0": {"current_monster": card, "zone_cards": {4: Cards.battle(1, 1000, "OWN")}},
+		"p1": {"zone_cards": {2: Cards.battle(1, 1000, "P1")}},
+		"p2": {"zone_cards": {3: Cards.battle(1, 1000, "P2")}},
+	})
+	for i in range(7):
+		state.players[0].monster_stack.append(Cards.battle(1, 1000, "UNDER%d" % i))
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [0]}
+	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+
+	@warning_ignore("redundant_await")
+	await handler.get_effect(card).on_when_invading(EffectContext.create(state, 0, card, handler), 1, 2)
+
+	for pid in range(3):
+		assert_array(state.players[pid].get_battle_card_zone_indices()).is_empty()

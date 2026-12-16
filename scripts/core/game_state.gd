@@ -28,6 +28,10 @@ var current_phase: CardEnums.GamePhase = CardEnums.GamePhase.START
 var current_sub_phase: int = 0
 var turn_number: int = 0
 var player_names: Array[String] = []
+## The counter opponent of the counter phase under way (GLOSSARY: Counter
+## opponent; hunterdurbin/godzilla-sim-issue-tracker#211 row 16), -1 while
+## none is chosen. The counter phase sets and clears it; opponent_pool reads it.
+var counter_opponent_id: int = -1
 
 
 func _init(seats: int = 2, seat_table: Table = Table.HEAD_TO_HEAD) -> void:
@@ -77,6 +81,20 @@ func get_opponents(player_id: int) -> Array[PlayerState]:
 	for offset in range(1, players.size()):
 		opponents.append(players[(player_id + offset) % players.size()])
 	return opponents
+
+
+## pid's opponent pool in `turn_player_id`'s `phase`, the opponents "your
+## opponent" can mean (hunterdurbin/godzilla-sim-issue-tracker#211 row 6,
+## AT-6.1; docs/adr/0011): only
+## the turn player on an opponent's turn, only the counter opponent in pid's
+## own counter phase (every opponent while none is chosen), otherwise every
+## opponent, clockwise from pid's left. At Head-to-head, the one opponent.
+func opponent_pool(player_id: int, turn_player_id: int, phase: CardEnums.GamePhase) -> Array[PlayerState]:
+	if turn_player_id != player_id:
+		return [players[turn_player_id]] as Array[PlayerState]
+	if phase == CardEnums.GamePhase.COUNTER and counter_opponent_id >= 0 and counter_opponent_id != player_id:
+		return [players[counter_opponent_id]] as Array[PlayerState]
+	return get_opponents(player_id)
 
 
 func get_current_player() -> PlayerState:

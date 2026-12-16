@@ -134,6 +134,41 @@ without optional wording (hunterdurbin/godzilla-sim-issue-tracker#140).
 Primitives by card-text intent, one row each: [PRIMITIVES.md](PRIMITIVES.md).
 Find the row before writing a card script; add one with a new primitive.
 
+**"Your opponent" at an All Together table: the opponent pool and the
+card's opponent scope** (docs/adr/0011;
+hunterdurbin/godzilla-sim-issue-tracker#211 rows 6, 7, 12). `ctx.opponents`
+is the **opponent pool** (`GameState.opponent_pool`, AT-6.1): every opponent
+on the owner's own turn, only the turn player on an opponent's turn, only
+the counter opponent (`GameState.counter_opponent_id`, set by the counter
+phase) in the owner's counter phase. It is read when asked, in the turn and
+phase the context is evaluated in. At Head-to-head it is always
+`[ctx.opponent]`. Each card's **opponent scope** is a row of the ledger
+(`scripts/cards/all_together/ledger.md` → `AllTogetherOpponentScope`):
+
+- `SINGLE` (player-directed): the script keeps reading `ctx.opponent`. The
+  engine resolves it before the ability resolves
+  (`EffectModule.resolve_opponent`, on every standby entry and the Burst
+  discard: `TriggerDispatcher._resolving_opponent`). A pool of one is that
+  player; a larger pool asks the effect controller
+  `PlayerInput.choose_opponent(pid, candidates, prompt)` (row 7), inside the
+  ability's resolution entry and before any target prompt. A card with no
+  ledger row counts as `SINGLE` and a run prints `[AllTogether] unscoped
+  <id>` once.
+- `PICK_ANY` (target picks): each card picked may belong to any opponent in
+  the pool (AT-6.2.3). The script passes `ctx.opponents` to a pool-aware
+  primitive (`destroy_zone_target(s)_among`).
+- `EACH` (unselective sweeps): every opponent in the pool (AT-6.2.1). The
+  script loops `ctx.opponents`, or `ctx.you_and_opponents()` for "both
+  players" / "each player".
+- `NONE`: the card never names an opponent.
+
+Until it is resolved, and for every scope but `SINGLE`, `ctx.opponent` is
+the previous player, so an unmigrated `PICK_ANY` / `EACH` script still runs.
+Abilities resolved on the spot (an effect destroy's `on_destroy`, the
+Rage-reset and destroy replacements, play costs) are not resolved yet: no
+`SINGLE` card reads its opponent there today. Head-to-head never asks
+`choose_opponent` (`tests/unit/effects/test_all_together_opponent_pool.gd`).
+
 **Lose abilities is one gate, not a per-card check** (GLOSSARY; ADR 0002).
 `EffectQueries.has_abilities(card)` / `ability_remover(card)` ask every
 active card's `makes_lose_abilities(ctx, card)` (EBP05-060) whether a

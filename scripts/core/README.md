@@ -39,6 +39,7 @@ switch is `next_player`). The `GameState` helpers
 | `previous_player(pid) -> int` | `(pid-1+n) % n`, the player to pid's right (GLOSSARY: Previous player): pid invades into their zone 8 | the opponent |
 | `get_opponents(pid) -> Array[PlayerState]` | every other player, clockwise from pid's left: `[pid+1, …, pid-1]` | `[opponent]` |
 | `seat_order_from(pid) -> Array[int]` | `[pid, pid+1, …]`: "the turn player first, then the non-turn player" orders | `[pid, opponent]` |
+| `opponent_pool(pid, turn_pid, phase) -> Array[PlayerState]` | the opponent pool (row 6, AT-6.1): every opponent on pid's turn, only the turn player on another's, only `counter_opponent_id` (-1 = none chosen; the counter phase sets it) in pid's counter phase. Card scripts read it as `ctx.opponents` (`scripts/effects/README.md`) | `[opponent]` |
 | `seat_count()`, `is_all_together()` | | `2`, `false` |
 
 `get_opponent(pid)` / `get_opponent_of_current()` are Head-to-head

@@ -46,6 +46,13 @@ func show_strategy_target(target_player_id: int, valid_indices: Array[int], prom
 	_board._show_remote_strategy_target(target_player_id, valid_indices, prompt, source_id)
 
 
+func show_opponent_choice(_candidates: Array[int], _prompt: String) -> void:
+	# An All Together table is local-only until phase 3 (ClientBoard), so no
+	# client receives this yet; the board prompt is
+	# hunterdurbin/godzilla-sim-issue-tracker#232.
+	pass
+
+
 func show_deck_arrange(cards: Array[Dictionary], prompt: String) -> void:
 	_board._show_remote_deck_arrange(cards, prompt)
 
