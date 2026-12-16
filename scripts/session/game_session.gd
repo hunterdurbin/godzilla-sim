@@ -287,6 +287,12 @@ func setup_bot(local_player_id: int) -> BotPlayer:
 	pin.zones_target_requested.connect(bot_player._on_zones_target_requested)
 	pin.strategy_target_requested.connect(bot_player._on_strategy_target_requested)
 	pin.cards_revealed_requested.connect(bot_player._on_cards_revealed_requested)
+	# opponent_choice_requested (All Together, PlayerInput.choose_opponent) is
+	# deliberately left unconnected: this session seats one bot at a
+	# Head-to-head table, where no opponent choice is ever asked, and with no
+	# listener SignalPlayerInput answers the first candidate. Local All
+	# Together setup (hunterdurbin/godzilla-sim-issue-tracker#234) connects
+	# BotPlayer._on_opponent_choice_requested, as the AT sim runner does.
 
 	bot_player.analyze_deck()
 

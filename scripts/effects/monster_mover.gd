@@ -163,11 +163,13 @@ func _emit_advanced(player_id: int, from_zone: int, to_zone: int, cause: String)
 	## the monster's whole stack (3.3.2), one flight and group per step so a
 	## multi-zone move plays zone by zone
 	## (hunterdurbin/godzilla-sim-issue-tracker#246). Past zone 8 it flies
-	## into the opponent's zone 8 (5.13.1.1.2).
+	## into the opponent's zone 8 (5.13.1.1.2) — at All Together the previous
+	## player's, the zone 8 it invaded into (AT-3.1.2;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
 	h.log_scope.hold_move(GameLog.monster_moved(player_id, from_zone, to_zone))
 	var to := LogPlace.location(player_id, LogPlace.AREA_MONSTER, to_zone - 1)
 	if to_zone > 8:
-		to = LogPlace.location(game_state.get_opponent(player_id).player_id, LogPlace.AREA_ZONE, 7)
+		to = LogPlace.location(game_state.previous_player(player_id), LogPlace.AREA_ZONE, 7)
 	CardFlight.emit(events, LogPlace.monster_stack(game_state.players[player_id]),
 			LogPlace.location(player_id, LogPlace.AREA_MONSTER, from_zone - 1), to, cause)
 	if events:

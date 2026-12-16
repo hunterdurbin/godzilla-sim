@@ -490,7 +490,7 @@ func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones:
 		return []
 
 	var affected: Array[Vector2i] = []
-	for ref in zone_and_adjacent_refs(player_id, target.player_id, chosen, whose):
+	for ref in zone_and_adjacent_refs(player_id, target.player_id, chosen, whose, game_state.seat_count()):
 		var card := game_state.players[ref.x].get_zone_top_card(ref.y)
 		if max_rank > 0 and (card.is_empty() or queries.get_effective_field_rank(card, ref.x) > max_rank):
 			continue
@@ -499,13 +499,16 @@ func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones:
 	return batch["results"]
 
 
-static func zone_and_adjacent_refs(player_id: int, target_player_id: int, zone_idx: int, whose: CardEnums.Whose) -> Array[Vector2i]:
+static func zone_and_adjacent_refs(player_id: int, target_player_id: int, zone_idx: int, whose: CardEnums.Whose,
+		seats: int = 2) -> Array[Vector2i]:
 	## The zones a destroy_zone_and_adjacent centred on `target_player_id`'s
 	## `zone_idx` reaches for `player_id`'s effect: the zone, then its
-	## adjacent zones (CardEffect.get_adjacent_zone_refs), kept to `whose`
-	## boards. Shared with the bot, which scores a pick by them.
+	## adjacent zones (CardEffect.get_adjacent_zone_refs at a table of
+	## `seats`), kept to `whose` boards. Shared with the bot, which scores a
+	## pick by them.
 	var refs: Array[Vector2i] = []
-	for ref: Vector2i in [Vector2i(target_player_id, zone_idx)] + CardEffect.get_adjacent_zone_refs(target_player_id, zone_idx):
+	for ref: Vector2i in [Vector2i(target_player_id, zone_idx)] \
+			+ CardEffect.get_adjacent_zone_refs(target_player_id, zone_idx, seats):
 		match whose:
 			CardEnums.Whose.OPPONENTS:
 				if ref.x == player_id:
@@ -753,10 +756,14 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 
 func destroy_base_strategies_on_invasion(to_zone: int) -> void:
 	## Destroy all <Base> strategy cards when any monster invades into zones 6-8 (12.9.2).
-	## Checks both players' strategy zones. Uses discard_strategy_from_zone for replacement effects.
+	## Checks every player's strategy zones, in seat order: the <Base> text is
+	## "When any monster card invades into zones 6–8, <Destroy> this card", so
+	## at an All Together table every seat's
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
+	## Uses discard_strategy_from_zone for replacement effects.
 	if to_zone < 6:
 		return
-	for pid in range(2):
+	for pid in range(game_state.seat_count()):
 		var player := game_state.players[pid]
 		for i in range(player.strategy_zones.size() - 1, -1, -1):
 			if not player.strategy_zones[i].is_empty() and queries.is_base_strategy(player.strategy_zones[i]):

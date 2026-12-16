@@ -91,9 +91,13 @@ func resolve_opponent(ctx: EffectContext) -> void:
 	## (docs/adr/0011; hunterdurbin/godzilla-sim-issue-tracker#211 rows 6, 7,
 	## 12): to the one player of the opponent pool, or the one the effect
 	## controller chooses (choose_opponent) when the pool holds more — at
-	## resolution, so before any target is chosen. Head-to-head and every
-	## other scope keep ctx.opponent as built.
-	if ctx == null or not game_state.is_all_together() or not _resolves_single(ctx.card_data):
+	## resolution, so before any target is chosen. Head-to-head, every other
+	## scope and an opponent the triggering event already named
+	## (EffectContext.opponent_named: a watcher of that opponent's Rage, draw,
+	## play or destroyed card; row 7 asks the controller only when one
+	## opponent is needed) keep ctx.opponent as built.
+	if ctx == null or ctx.opponent_named or not game_state.is_all_together() \
+			or not _resolves_single(ctx.card_data):
 		return
 	var pool := ctx.opponents
 	if pool.size() == 1:

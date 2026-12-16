@@ -195,6 +195,46 @@ func test_an_isolated_players_hand_and_monster_lose_their_abilities() -> void:
 	assert_bool(queries.has_abilities(state.players[0].current_monster)).is_true()
 
 
+func _ids(players: Array[PlayerState]) -> Array[int]:
+	var ids: Array[int] = []
+	for player in players:
+		ids.append(player.player_id)
+	return ids
+
+
+func test_isolated_opponents_drop_out_of_get_opponents() -> void:
+	# Row 16: isolated opponents "drop out of every query and target until
+	# the counter phase ends". p0's counter phase, counter opponent p2.
+	var state := States.make_table(4)
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.counter_opponent_id = 2
+	assert_array(_ids(state.get_opponents(0))).contains_exactly([2])
+	assert_array(_ids(state.get_opponents(2))).contains_exactly([0])
+	assert_array(_ids(state.get_opponents(1))).contains_exactly([2, 0])
+	state.counter_opponent_id = -1
+	assert_array(_ids(state.get_opponents(0))).contains_exactly([1, 2, 3])
+
+
+func test_the_rank_limit_ignores_an_isolated_opponents_monster() -> void:
+	# The counter opponent p1 playing a battle card by effect in p0's counter
+	# phase: its limit is p0's zone (2), not isolated p2's (6) (AT-5.3.2.1,
+	# AT-5.4.2).
+	var state := States.make_table(3, {"p0": {"monster_zone": 2}, "p1": {"monster_zone": 3},
+		"p2": {"monster_zone": 6}})
+	assert_int(RulesEngine.battle_rank_limit(state, 1)).is_equal(6)
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.counter_opponent_id = 1
+	assert_int(RulesEngine.battle_rank_limit(state, 1)).is_equal(2)
+
+
+func test_head_to_head_get_opponents_ignores_the_counter_opponent() -> void:
+	var state := States.make_state()
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.counter_opponent_id = 1
+	assert_array(_ids(state.get_opponents(0))).contains_exactly([1])
+	assert_array(_ids(state.get_opponents(1))).contains_exactly([0])
+
+
 # --- Counter points (AT-5.4.3; row 17) ---
 
 ## p0's counter phase against counter opponent p2 (monster of `rank` in

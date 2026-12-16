@@ -83,7 +83,5 @@ static func is_dominate(own_zone: int, opponent_zone: int) -> bool:
 static func dominate_holds(state: GameState, player_id: int, turn_player_id: int,
 		phase: CardEnums.GamePhase) -> bool:
 	var turn: int = turn_player_id if turn_player_id >= 0 else player_id
-	var compared_zone: int = 0
-	for opponent in state.opponent_pool(player_id, turn, phase):
-		compared_zone = maxi(compared_zone, opponent.monster_zone)
-	return is_dominate(state.players[player_id].monster_zone, compared_zone)
+	return is_dominate(state.players[player_id].monster_zone,
+			state.most_advanced_zone(state.opponent_pool(player_id, turn, phase)))

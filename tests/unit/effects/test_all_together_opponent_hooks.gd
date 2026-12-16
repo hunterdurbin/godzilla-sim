@@ -23,6 +23,9 @@ const DOMINATE := "test://at_hooks_dominate"
 ## A ledger row with EACH scope (AllTogetherOpponentScope): its abilities
 ## keep the context's opponent (no SINGLE resolution).
 const EACH_ID := "EBP01-071"
+## A ledger row with SINGLE scope: an opponent watcher's event already names
+## its opponent, so it is not resolved again (no prompt, no pool overwrite).
+const SINGLE_ID := "EBP01-005"
 
 
 ## <Your Turn> each battle card in your opponent's zones gets -2000 counter
@@ -247,9 +250,9 @@ func test_invasion_lock_is_asked_with_the_invader_as_its_opponent() -> void:
 # --- Watchers: any opponent's event, with that opponent as ctx.opponent ---
 
 
-func _watcher_session(state: GameState) -> Array:
-	state.players[0].push_zone_card(4, _scripted(Cards.battle(1, 5000, EACH_ID), WATCHER))
-	var handler := _handler(state)
+func _watcher_session(state: GameState, id: String = EACH_ID, input: PlayerInput = null) -> Array:
+	state.players[0].push_zone_card(4, _scripted(Cards.battle(1, 5000, id), WATCHER))
+	var handler := _handler(state, input)
 	var watcher := Watcher.new()
 	handler.registry.register_for_test(WATCHER, watcher,
 			["on_opponent_rage_changed", "on_opponent_draw", "on_opponent_zone_card_destroyed",
@@ -301,6 +304,40 @@ func test_draw_destroy_and_play_watchers_name_the_opponent_of_the_event() -> voi
 	await handler.check_timing.resolve()
 	assert_array(watcher.seen).contains_exactly_in_any_order(
 			[["draw", 3], ["destroyed", 2], ["played", 1]])
+
+
+func test_a_single_watcher_keeps_the_opponent_its_event_names() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#211 row 7: the controller
+	# chooses only when a player-directed effect needs one opponent — an
+	# opponent watcher's event already named it. On its own turn (pool of
+	# three) no prompt; on an opponent's turn (pool: the turn player, seat 1)
+	# the event's opponent is not replaced by the turn player.
+	for turn: int in [0, 1]:
+		var state := States.make_table(4, {"current_player_id": turn})
+		var input := ScriptedPlayerInput.new()
+		var pair := _watcher_session(state, SINGLE_ID, input)
+		var handler: EffectHandler = pair[0]
+		var watcher: Watcher = pair[1]
+		handler.dispatcher.trigger_rage_changed(2, 0, 1)
+		handler.dispatcher.trigger_cards_drawn(3, 1, Cards.battle(1, 1000, "SRC"))
+		await handler.check_timing.resolve()
+		assert_int(input.count_calls("choose_opponent")).is_equal(0)
+		assert_array(watcher.seen).contains_exactly_in_any_order([["rage", 2], ["draw", 3]])
+
+
+func test_epr_020_gains_rage_on_its_own_turn_without_asking_for_an_opponent() -> void:
+	# EPR-020 (SINGLE): <Your Turn> When your opponent's <Rage> becomes 0,
+	# increase this card's <Rage> by 2. Seat 2's Rage drops to 0 on seat 0's
+	# turn: that is the opponent, with no choose_opponent prompt.
+	var state := States.make_table(3, {"p0": {"current_monster": Real.instance("EPR-020")},
+		"p2": {"rage": 1}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _handler(state, input)
+	await handler.check_timing.run_effect(1, Cards.battle(1, 1000, "REDUCER"),
+			func() -> void: handler.reduce_rage(2, 1))
+	await handler.check_timing.resolve()
+	assert_int(input.count_calls("choose_opponent")).is_equal(0)
+	assert_int(state.players[0].rage).is_equal(2)
 
 
 func test_ebp05_046_gains_rage_when_any_opponent_draws() -> void:

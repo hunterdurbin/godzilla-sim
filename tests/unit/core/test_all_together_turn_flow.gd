@@ -17,6 +17,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const RealCards := preload("res://tests/fixtures/real_cards.gd")
 
 const INVASION_LOCK := "test://at_invasion_lock"
 const DRAW_LOCK := "test://at_end_phase_draw_lock"
@@ -245,6 +246,40 @@ func test_invasion_at_three_seats_checks_the_previous_player() -> void:
 	var held := _invader_table(3, 2)
 	assert_array(await _invade(held)).is_empty()
 	assert_int(held.players[0].monster_zone).is_equal(8)
+
+
+func test_invasion_victory_flies_into_the_previous_players_zone_8_without_an_error() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#219: the flight past zone 8
+	# lands in the previous player's zone 8 (p3 at four seats), with no
+	# get_opponent push_error.
+	var state := States.make_table(4, {"p0": {"monster_zone": 8}})
+	var session := States.make_session(state)
+	var flights: Array[Dictionary] = []
+	(session["events"] as GameEvents).card_flight.connect(func(f: Dictionary) -> void: flights.append(f))
+	var mover: MonsterMover = session["effect_handler"].monster_mover
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void: mover.advance(0, 1, true)).is_success()
+	assert_int(state.players[0].monster_zone).is_equal(9)
+	assert_int(flights.size()).is_equal(1)
+	if flights.size() == 1:
+		assert_dict(flights[0][CardFlight.KEY_TO]).is_equal(LogPlace.location(3, LogPlace.AREA_ZONE, 7))
+
+
+func test_an_invasion_into_zones_6_to_8_destroys_every_seats_base_strategies() -> void:
+	# <Base>: "When any monster card invades into zones 6–8, <Destroy> this
+	# card" (12.9.2) — every seat's at an All Together table
+	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
+	# EBP03-070 Mechagodzilla Hangar: a <Base> strategy.
+	var opts := {}
+	for pid in range(4):
+		opts["p%d" % pid] = {"strategy_zones": [RealCards.instance("EBP03-070", pid),
+			Cards.strategy(1, "PLAIN%d" % pid)]}
+	var state := States.make_table(4, opts)
+	var destruction: DestructionEngine = States.make_session(state)["effect_handler"].destruction
+	await destruction.destroy_base_strategies_on_invasion(6)
+	for player in state.players:
+		assert_dict(player.strategy_zones[0]).is_empty()
+		assert_str(str(player.strategy_zones[1].get("id"))).is_equal("PLAIN%d" % player.player_id)
 
 
 func test_check_win_condition_reads_the_previous_player_zone_8() -> void:

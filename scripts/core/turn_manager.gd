@@ -434,9 +434,7 @@ func _note_hand_rank_raises() -> void:
 	if effect_handler == null or not effect_handler.check_timing.passives_watched():
 		return
 	var player := game_state.get_current_player()
-	# Any opponent: at All Together the rank limit reads every one
-	# (RulesEngine._rule_opponents).
-	var opponent := game_state.get_opponents(player.player_id)[0]
+	var opponent := RulesEngine.any_opponent(game_state, player)
 	for i in rules_engine.get_battle_cards_raised_out_by_opponent(player, opponent):
 		var key := "raise:" + str(player.hand[i].get("id", ""))
 		if _hand_notes_this_phase.has(key):

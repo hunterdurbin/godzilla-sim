@@ -30,10 +30,7 @@ static func start_phase_draw_count(state: GameState, player_id: int) -> int:
 ## opponent's (AT-5.3.2.1; changes 8.2.1), at Head-to-head the opponent's
 ## monster zone. Modifiers are the caller's (RulesEngine, EffectQueries).
 static func battle_rank_limit(state: GameState, player_id: int) -> int:
-	var limit: int = 0
-	for opponent in state.get_opponents(player_id):
-		limit = maxi(limit, opponent.monster_zone)
-	return limit
+	return state.most_advanced_zone(state.get_opponents(player_id))
 
 
 ## The hand size the end-phase draw refills to (7.5.4): 5; at All Together,
@@ -48,7 +45,7 @@ static func end_phase_hand_size(state: GameState, player_id: int) -> int:
 func get_valid_actions(state: GameState) -> Array:
 	var actions: Array = [CardEnums.ActionType.PASS]
 	var player := state.get_current_player()
-	var opponent := _any_opponent(state, player)
+	var opponent := any_opponent(state, player)
 
 	# Can play battle card?
 	if not get_playable_battle_cards(player, opponent).is_empty():
@@ -69,7 +66,7 @@ func get_valid_actions(state: GameState) -> Array:
 	# Can invade? (has any card to discard with invasion_icon > 0, hasn't invaded this turn)
 	if _can_invade(player):
 		# Check if opponent's cards block invasion (e.g. EBP02-068 column lock)
-		if _opponents_invasion_blocker(player, opponent).is_empty():
+		if _opponents_invasion_blocker(player).is_empty():
 			actions.append(CardEnums.ActionType.INVADE)
 
 	return actions
@@ -83,7 +80,7 @@ func validate_action(state: GameState, action: CardEnums.ActionType, params: Dic
 	if not get_valid_actions(state).has(action):
 		return false
 	var player := state.get_current_player()
-	var opponent := _any_opponent(state, player)
+	var opponent := any_opponent(state, player)
 	var hand_index: int = int(params.get("hand_index", -1))
 	match action:
 		CardEnums.ActionType.PASS:
@@ -115,7 +112,7 @@ func get_playable_battle_cards(player: PlayerState, opponent: PlayerState) -> Ar
 	var valid_zones := get_valid_zones_for_battle_card(player, opponent)
 	if valid_zones.is_empty():
 		return indices
-	var rank_limit := _battle_rank_limit(player, opponent)
+	var rank_limit := battle_rank_limit(queries.game_state, player.player_id)
 	for i in range(player.hand.size()):
 		var card: Dictionary = player.hand[i]
 		if card.get("card_type") == CardEnums.CardType.BATTLE:
@@ -136,23 +133,21 @@ func get_playable_battle_cards(player: PlayerState, opponent: PlayerState) -> Ar
 						indices.append(i)
 						break
 					if queries.is_play_on_top_hosted(player.player_id, card, zi) \
-							and _is_rule_legal(player, opponent, card, zi):
+							and EnterZone.is_rule_legal(queries, player, card, zi, false):
 						indices.append(i)
 						break
 	return indices
 
 
-func get_valid_zones_for_battle_card(player: PlayerState, opponent: PlayerState) -> Array[int]:
+func get_valid_zones_for_battle_card(player: PlayerState, _opponent: PlayerState) -> Array[int]:
 	## Returns zone indices (0-7) any battle card may be played into by the
 	## Play action, by rule (EnterZone owns rule legality: not the monster's
-	## zone, not a zone the opponent blocks — at All Together any opponent,
+	## zone, not a zone an opponent blocks — at All Together every opponent's,
 	## hunterdurbin/godzilla-sim-issue-tracker#211 row 13). Occupied zones
-	## are legal: the play overloads them (11.5).
-	var legal: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7]
-	for other in _rule_opponents(player, opponent):
-		var theirs := EnterZone.rule_legal_zones(queries, player, other, {}, false)
-		legal.assign(legal.filter(func(zi: int) -> bool: return zi in theirs))
-	return legal
+	## are legal: the play overloads them (11.5). Like every Play / Invade
+	## rule here, it reads the player's opponents (GameState.get_opponents),
+	## whichever `opponent` the caller named.
+	return EnterZone.rule_legal_zones(queries, player, {}, false)
 
 
 func get_valid_zones_for_card(card: Dictionary, player: PlayerState, opponent: PlayerState) -> Array[int]:
@@ -164,7 +159,7 @@ func get_valid_zones_for_card(card: Dictionary, player: PlayerState, opponent: P
 	return valid
 
 
-func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: PlayerState, opponent: PlayerState) -> bool:
+func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: PlayerState, _opponent: PlayerState) -> bool:
 	## Cost legality (rank vs the opponent's monster zone — at All Together
 	## the most advanced opponent's, AT-5.3.2.1 — with modifiers) is
 	## checked here; rule legality is asked of EnterZone. A zone whose battle
@@ -174,13 +169,13 @@ func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: Pla
 		return false
 	if queries.is_play_on_top_hosted(player.player_id, card, zone_index) \
 			or queries.ignores_play_rank(player.player_id, card):
-		return _is_rule_legal(player, opponent, card, zone_index)
+		return EnterZone.is_rule_legal(queries, player, card, zone_index, false)
 	var effective_rank: int = card.get("rank", 99)
 	effective_rank += queries.get_play_rank_modifier(player.player_id, card)
 	effective_rank += queries.get_zone_play_rank_modifier(player.player_id, card, zone_index)
-	if effective_rank > _battle_rank_limit(player, opponent):
+	if effective_rank > battle_rank_limit(queries.game_state, player.player_id):
 		return false
-	return _is_rule_legal(player, opponent, card, zone_index)
+	return EnterZone.is_rule_legal(queries, player, card, zone_index, false)
 
 
 func get_playable_strategy_cards(player: PlayerState) -> Array[int]:
@@ -220,7 +215,7 @@ func get_battle_cards_raised_out_by_opponent(player: PlayerState, opponent: Play
 		if raise == 0:
 			continue
 		var rank: int = int(card.get("rank", 99)) + queries.get_play_rank_modifier(player.player_id, card) - raise
-		if rank <= _battle_rank_limit(player, opponent):
+		if rank <= battle_rank_limit(queries.game_state, player.player_id):
 			kept_out.append(i)
 	return kept_out
 
@@ -272,14 +267,14 @@ func _activatable_strategy_cards(player: PlayerState, honour_card_locks: bool) -
 	return indices
 
 
-func get_discardable_cards_for_invade(player: PlayerState, opponent: PlayerState) -> Array[int]:
+func get_discardable_cards_for_invade(player: PlayerState, _opponent: PlayerState) -> Array[int]:
 	## Returns hand indices of cards that can be discarded for invasion
 	var indices: Array[int] = []
 	if player.has_invaded_this_turn:
 		return indices
 	if queries.is_own_invasion_blocked(player.player_id):
 		return indices
-	if not _opponents_invasion_blocker(player, opponent).is_empty():
+	if not _opponents_invasion_blocker(player).is_empty():
 		return indices
 	# Note: a fully blocked invasion (monster at 8 with opponent zone-8 battle card)
 	# is still permitted as a discard-only invade for hand cycling. _invade skips
@@ -307,52 +302,24 @@ func invasion_blocker(player: PlayerState) -> Dictionary:
 	var own := queries.own_invasion_blocker(player.player_id)
 	if not own.is_empty():
 		return {"card": own, "owner": player.player_id}
-	return _opponents_invasion_blocker(player, _any_opponent(queries.game_state, player))
+	return _opponents_invasion_blocker(player)
 
 
 # --- Who "the opponent" is for the Play and Invade rules ---
 
-func _any_opponent(state: GameState, player: PlayerState) -> PlayerState:
+static func any_opponent(state: GameState, player: PlayerState) -> PlayerState:
 	## The `opponent` argument the Play / Invade rules take, for callers
 	## that hold the state: at Head-to-head the opponent; at All Together
-	## the first opponent clockwise, though every rule that reads it there
-	## reads every opponent (_rule_opponents).
+	## the first opponent clockwise, though every rule reads every opponent
+	## (GameState.get_opponents) whichever one it is named.
 	return state.get_opponents(player.player_id)[0]
 
 
-func _rule_opponents(player: PlayerState, opponent: PlayerState) -> Array[PlayerState]:
-	## The players whose monster zones and locks the Play / Invade rules read
-	## for `player`: at All Together every opponent, whichever `opponent` the
-	## caller named (AT-5.3.2.1; hunterdurbin/godzilla-sim-issue-tracker#211
-	## row 13); at Head-to-head `opponent`.
-	var state := queries.game_state
-	if state != null and state.is_all_together():
-		return state.get_opponents(player.player_id)
-	return [opponent]
-
-
-func _battle_rank_limit(player: PlayerState, opponent: PlayerState) -> int:
-	## The 8.2.1 rank limit for `player` (battle_rank_limit; AT-5.3.2.1).
-	var limit: int = 0
-	for other in _rule_opponents(player, opponent):
-		limit = maxi(limit, other.monster_zone)
-	return limit
-
-
-func _is_rule_legal(player: PlayerState, opponent: PlayerState, card: Dictionary, zone_index: int) -> bool:
-	## EnterZone rule legality of a Play-action entry against every rule
-	## opponent (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
-	for other in _rule_opponents(player, opponent):
-		if not EnterZone.is_rule_legal(queries, player, other, card, zone_index, false):
-			return false
-	return true
-
-
-func _opponents_invasion_blocker(player: PlayerState, opponent: PlayerState) -> Dictionary:
-	## The first rule opponent's card, clockwise, that keeps `player` from
-	## invading (EffectQueries.invasion_blocker, EBP02-068), as {card,
-	## owner}, or {}.
-	for other in _rule_opponents(player, opponent):
+func _opponents_invasion_blocker(player: PlayerState) -> Dictionary:
+	## The first opponent's card, clockwise from `player`'s left, that keeps
+	## `player` from invading (EffectQueries.invasion_blocker, EBP02-068), as
+	## {card, owner}, or {} (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
+	for other in queries.game_state.get_opponents(player.player_id):
 		var theirs := queries.invasion_blocker(other.player_id, player.player_id)
 		if not theirs.is_empty():
 			return {"card": theirs, "owner": other.player_id}

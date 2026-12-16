@@ -37,7 +37,8 @@ switch is `next_player`). The `GameState` helpers
 |---|---|---|
 | `next_player(pid) -> int` | `(pid+1) % n`, the player to pid's left, whose turn is next | the opponent |
 | `previous_player(pid) -> int` | `(pid-1+n) % n`, the player to pid's right (GLOSSARY: Previous player): pid invades into their zone 8 | the opponent |
-| `get_opponents(pid) -> Array[PlayerState]` | every other player, clockwise from pid's left: `[pid+1, …, pid-1]` | `[opponent]` |
+| `get_opponents(pid) -> Array[PlayerState]` | every other player, clockwise from pid's left: `[pid+1, …, pid-1]`, less the isolated players in a counter phase (`is_isolated`, AT-5.4.2: they drop out of every query and target, row 16) | `[opponent]` |
+| `most_advanced_zone(players) -> int`, `most_advanced(players) -> Array[PlayerState]` | the highest monster zone among `players` (0 for none) / the players at it, in the given order — the rank limit, the counter opponent, <Dominate>, the bot's pick | |
 | `seat_order_from(pid) -> Array[int]` | `[pid, pid+1, …]`: "the turn player first, then the non-turn player" orders | `[pid, opponent]` |
 | `opponent_pool(pid, turn_pid, phase) -> Array[PlayerState]` | the opponent pool (row 6, AT-6.1): every opponent on pid's turn, only the turn player on another's, only `counter_opponent_id` (-1 = none chosen; the counter phase sets it) in pid's counter phase. Card scripts read it as `ctx.opponents` (`scripts/effects/README.md`) | `[opponent]` |
 | `seat_count()`, `is_all_together()` | | `2`, `false` |
@@ -57,8 +58,10 @@ AT-5.3.2.1 / 8.2.1) and `end_phase_hand_size` (5, or the monster's zone in
 zones 6–8, AT-5.3.3 / 7.5.4) reduce to the two-player numbers at
 Head-to-head. The Play / Invade rules (`get_valid_actions`,
 `get_playable_battle_cards`, `get_discardable_cards_for_invade`,
-`invasion_blocker`, …) read every opponent's monster zone, zone locks and
-invasion locks there, whichever `opponent` a caller passes
+`invasion_blocker`, …) and `EnterZone`'s rule legality read every
+opponent's (`get_opponents`) monster zone, zone locks and invasion locks
+there, whichever `opponent` a caller passes (`RulesEngine.any_opponent`
+names one for callers that hold the state)
 (hunterdurbin/godzilla-sim-issue-tracker#211 row 13); an invasion past zone 8
 checks only the previous player's zone 8 (`MonsterMover`,
 `check_win_condition`; AT-3.1.2).
@@ -73,7 +76,9 @@ and clears it when the counter phase ends or the game does (AT-5.4.1). While
 it is set, `GameState.is_isolated(pid)` marks the other opponents: their
 cards lose their abilities through the Lose-abilities gate
 (`EffectQueries.is_isolated_card`, read by `has_abilities` and
-`TriggerGate`; ADR 0002) and the opponent pool leaves them out (AT-5.4.2).
+`TriggerGate`; ADR 0002) and `get_opponents` — so the opponent pool, the
+rank limit, the zone blocks and the `*opponent*` hook loops — leaves them
+out (AT-5.4.2).
 The counter hits `GameState.get_counter_opponent()`. CounterResolver
 credits counter points (`PlayerState.counter_points`, the countered
 monster's printed rank; `GameEvents.counter_points_scored`) to the turn

@@ -151,7 +151,11 @@ phase the context is evaluated in. At Head-to-head it is always
   discard: `TriggerDispatcher._resolving_opponent`). A pool of one is that
   player; a larger pool asks the effect controller
   `PlayerInput.choose_opponent(pid, candidates, prompt)` (row 7), inside the
-  ability's resolution entry and before any target prompt. A card with no
+  ability's resolution entry and before any target prompt. An opponent the
+  triggering event already named (an opponent watcher's
+  `TriggerEvent.against`, an `*opponent*` hook asked about one opponent:
+  `EffectContext.name_opponent` / `opponent_named`) is kept — no prompt and
+  no pool overwrite. A card with no
   ledger row counts as `SINGLE` and a run prints `[AllTogether] unscoped
   <id>` once.
 - `PICK_ANY` (target picks): each card picked may belong to any opponent in

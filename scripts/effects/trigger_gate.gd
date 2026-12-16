@@ -270,8 +270,8 @@ func _context(card: Dictionary, event: TriggerEvent, ability: int) -> EffectCont
 	## is about (TriggerEvent.against), who is its ctx.opponent.
 	var ctx: EffectContext = _make_ctx.call(event.master_id, card)
 	ctx.ability = ability
-	if event.opponent_id >= 0:
-		ctx.opponent = _game_state.players[event.opponent_id]
+	if event.against_id >= 0:
+		ctx.name_opponent(_game_state.players[event.against_id])
 	return ctx
 
 
