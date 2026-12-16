@@ -17,7 +17,7 @@ func _init(bot) -> void:
 func _pick_discard_indices(player: PlayerState, count: int) -> Array[int]:
 	## Priority: monster cards first, then non-playable cards, then random.
 	## Shin combo reserved cards are protected — discarded only as a last resort.
-	var opponent := _bot.game_state.players[1 - _bot.bot_player_id]
+	var opponent := _bot.primary_opponent()
 	var combo_reserved := _bot._get_combo_reserved_indices()
 	var monster_indices: Array[int] = []
 	var non_playable_indices: Array[int] = []
@@ -84,7 +84,7 @@ func _pick_evolution_card(candidates: Array[Dictionary]) -> Dictionary:
 		return {}
 
 	var player := _bot.game_state.players[_bot.bot_player_id]
-	var opponent := _bot.game_state.players[1 - _bot.bot_player_id]
+	var opponent := _bot.primary_opponent()
 
 	# Find the zone card being evolved
 	var current_card: Dictionary = {}

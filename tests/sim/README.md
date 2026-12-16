@@ -47,10 +47,10 @@ runner builds a `SessionConfig` (`table = ALL_TOGETHER`, `seat_count`, one deck
 per seat) and one `BotPlayer` per seat; the first player is the engine's seeded
 draw (`TurnManager.first_player_id`).
 
-The bots are **not N-aware yet** (bot ticket): they call `get_opponent()`,
-which `push_error`s at this table, so `ERROR` / `SCRIPT ERROR` lines are
-expected until the engine and bot tickets land. The harness reports them, it
-does not stop on them.
+The bots are N-aware (`scripts/bot/README.md` § All Together table;
+hunterdurbin/godzilla-sim-issue-tracker#228); a KAIJU seat plays as HARD.
+`ERROR` / `SCRIPT ERROR` lines are reported per game, the harness does not
+stop on them.
 
 Runner lines: `[SimATGame] game= seed= seats= first=pN` at each start;
 `[SimATResult] game= winner=pN|none win_type= turns= first= zones= reason=` at
