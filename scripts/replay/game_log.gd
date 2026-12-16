@@ -941,7 +941,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				.replace("{CARD}", card_link(token.get("card_id", "")))
 		"game_over":
 			var reason_key: String = token.get("reason_key", "")
-			if int(token.get("winner_id", 0)) < 0:
+			if int(token.get("winner_id", 0)) == TurnManager.NO_WINNER:
 				# No winner: an All Together concession abandons the match
 				# (TurnManager.concede; hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
 				return TranslationServer.translate("STR_LOG_MATCH_ABANDONED_FMT") \

@@ -200,6 +200,17 @@ func test_most_advanced_is_the_highest_monster_zone_in_the_given_order() -> void
 	assert_array(state.most_advanced([] as Array[PlayerState])).is_empty()
 
 
+func test_closest_to_winning_is_furthest_then_counter_points_then_order() -> void:
+	var state := States.make_table(4, {"p1": {"monster_zone": 5}, "p2": {"monster_zone": 3},
+		"p3": {"monster_zone": 5}})
+	assert_int(state.closest_to_winning([1, 2, 3] as Array[int])).is_equal(1)
+	assert_int(state.closest_to_winning([3, 2, 1] as Array[int])).is_equal(3)
+	state.players[2].counter_points = 9  # counter points only break a zone tie
+	state.players[3].counter_points = 4
+	assert_int(state.closest_to_winning([1, 2, 3] as Array[int])).is_equal(3)
+	assert_int(state.closest_to_winning([] as Array[int])).is_equal(-1)
+
+
 # --- Adjacent zones across the zone 8 pair (4.4.5.2) ---
 
 func test_zone_8_adjacency_crosses_to_the_opponent_at_head_to_head() -> void:

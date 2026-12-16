@@ -105,6 +105,7 @@ func test_the_turn_player_chooses_among_tied_most_advanced_opponents() -> void:
 	var prompt_call: Dictionary = input.calls.filter(func(c: Dictionary) -> bool: return c["kind"] == "choose_opponent")[0]
 	assert_int(int(prompt_call["player_id"])).is_equal(0)
 	assert_array(prompt_call["candidates"]).contains_exactly([1, 3])
+	assert_int(prompt_call["choice"]).is_equal(PlayerInput.OpponentChoice.PLAYER)
 	tm.teardown()
 
 

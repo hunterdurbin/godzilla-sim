@@ -150,7 +150,8 @@ phase the context is evaluated in. At Head-to-head it is always
   (`EffectModule.resolve_opponent`, on every standby entry and the Burst
   discard: `TriggerDispatcher._resolving_opponent`). A pool of one is that
   player; a larger pool asks the effect controller
-  `PlayerInput.choose_opponent(pid, candidates, prompt)` (row 7), inside the
+  `PlayerInput.choose_opponent(pid, candidates, prompt, OpponentChoice.PLAYER)`
+  (row 7; the `*_among` target picks ask with `TARGET_BOARD`), inside the
   ability's resolution entry and before any target prompt. An opponent the
   triggering event already named (an opponent watcher's
   `TriggerEvent.against`, an `*opponent*` hook asked about one opponent:

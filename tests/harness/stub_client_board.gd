@@ -56,8 +56,8 @@ class Port extends ClientBoard:
 	func show_strategy_target(target_player_id: int, valid_indices: Array[int], prompt: String, _source_id: String) -> void:
 		_emit("strategy_target", [target_player_id, valid_indices, prompt])
 
-	func show_opponent_choice(candidates: Array[int], prompt: String) -> void:
-		_emit("opponent_choice", [candidates, prompt])
+	func show_opponent_choice(candidates: Array[int], prompt: String, kind: PlayerInput.OpponentChoice) -> void:
+		_emit("opponent_choice", [candidates, prompt, kind])
 
 	func show_deck_arrange(cards: Array[Dictionary], prompt: String) -> void:
 		_emit("deck_arrange", [cards, prompt])

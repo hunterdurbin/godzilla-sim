@@ -128,6 +128,7 @@ func test_single_ability_asks_its_controller_when_the_pool_holds_more_than_one()
 	if asks.size() == 1:
 		assert_int(asks[0]["player_id"]).is_equal(0)
 		assert_array(asks[0]["candidates"]).contains_exactly([1, 2, 3])
+		assert_int(asks[0]["choice"]).is_equal(PlayerInput.OpponentChoice.PLAYER)
 	assert_array(recorder.seen).contains_exactly([{"opponent": 2, "pool": [1, 2, 3]}])
 
 
@@ -183,11 +184,12 @@ func test_head_to_head_never_asks_choose_opponent() -> void:
 # --- PlayerInput.choose_opponent ---
 
 func test_input_defaults_answer_the_first_candidate() -> void:
-	assert_int(PlayerInput.new().choose_opponent(0, [2, 3] as Array[int], "")).is_equal(2)
-	assert_int(PlayerInput.new().choose_opponent(0, [] as Array[int], "")).is_equal(-1)
+	const PLAYER := PlayerInput.OpponentChoice.PLAYER
+	assert_int(PlayerInput.new().choose_opponent(0, [2, 3] as Array[int], "", PLAYER)).is_equal(2)
+	assert_int(PlayerInput.new().choose_opponent(0, [] as Array[int], "", PLAYER)).is_equal(-1)
 	var unconnected := SignalPlayerInput.new()
 	@warning_ignore("redundant_await")
-	var answer: int = await unconnected.choose_opponent(0, [3, 1] as Array[int], "")
+	var answer: int = await unconnected.choose_opponent(0, [3, 1] as Array[int], "", PLAYER)
 	assert_int(answer).is_equal(3)
 
 
@@ -195,12 +197,13 @@ func test_signal_input_emits_the_request_and_takes_the_answer() -> void:
 	var pin := SignalPlayerInput.new()
 	var asked: Array = []
 	pin.opponent_choice_requested.connect(
-		func(pid: int, candidates: Array[int], _prompt: String) -> void:
-			asked.append([pid, candidates])
+		func(pid: int, candidates: Array[int], _prompt: String, kind: PlayerInput.OpponentChoice) -> void:
+			asked.append([pid, candidates, kind])
 			pin.resolve_opponent_choice(candidates[1]))
-	var answer: int = await pin.choose_opponent(0, [1, 2, 3] as Array[int], "pick")
+	var answer: int = await pin.choose_opponent(0, [1, 2, 3] as Array[int], "pick",
+			PlayerInput.OpponentChoice.TARGET_BOARD)
 	assert_int(answer).is_equal(2)
-	assert_array(asked).contains_exactly([[0, [1, 2, 3]]])
+	assert_array(asked).contains_exactly([[0, [1, 2, 3], PlayerInput.OpponentChoice.TARGET_BOARD]])
 
 
 func test_bot_answers_with_the_opponent_closest_to_winning() -> void:
@@ -208,9 +211,9 @@ func test_bot_answers_with_the_opponent_closest_to_winning() -> void:
 	var bot := BotPlayer.new()
 	bot.game_state = state
 	# The most advanced; the first clockwise among a tie.
-	assert_int(bot.pick_opponent_closest_to_winning([1, 2, 3] as Array[int])).is_equal(2)
-	assert_int(bot.pick_opponent_closest_to_winning([3, 1, 2] as Array[int])).is_equal(3)
-	assert_int(bot.pick_opponent_closest_to_winning([1] as Array[int])).is_equal(1)
+	assert_int(bot.pick_opponent([1, 2, 3] as Array[int], PlayerInput.OpponentChoice.PLAYER)).is_equal(2)
+	assert_int(bot.pick_opponent([3, 1, 2] as Array[int], PlayerInput.OpponentChoice.PLAYER)).is_equal(3)
+	assert_int(bot.pick_opponent([1] as Array[int], PlayerInput.OpponentChoice.PLAYER)).is_equal(1)
 
 
 # --- Pool-aware destroy picks (PICK_ANY) ---
@@ -240,6 +243,8 @@ func test_destroy_targets_among_picks_each_card_from_any_opponent() -> void:
 	# boards still hold one.
 	assert_array(input.calls_of("choose_opponent").map(func(c: Dictionary) -> Array: return c["candidates"])) \
 			.contains_exactly([[1, 2]])
+	assert_array(input.calls_of("choose_opponent").map(func(c: Dictionary) -> int: return c["choice"])) \
+			.contains_exactly([PlayerInput.OpponentChoice.TARGET_BOARD])
 	assert_array(input.calls_of("select_zone").map(func(c: Dictionary) -> int: return c["target"])) \
 			.contains_exactly([2, 1])
 

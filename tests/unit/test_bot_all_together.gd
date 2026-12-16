@@ -118,11 +118,11 @@ func test_zone_target_on_a_non_primary_board_scores_that_board() -> void:
 
 # --- choose_opponent ---
 
-func _answer(bot: BotPlayer, candidates: Array[int], prompt: String) -> int:
+func _answer(bot: BotPlayer, candidates: Array[int], kind: PlayerInput.OpponentChoice) -> int:
 	var pin := SignalPlayerInput.new()
 	bot.player_input = pin
 	pin.opponent_choice_requested.connect(bot._on_opponent_choice_requested)
-	return await pin.choose_opponent(bot.bot_player_id, candidates, prompt)
+	return await pin.choose_opponent(bot.bot_player_id, candidates, "", kind)
 
 
 func test_choose_opponent_names_the_player_closest_to_winning() -> void:
@@ -133,9 +133,9 @@ func test_choose_opponent_names_the_player_closest_to_winning() -> void:
 	})
 	state.players[3].counter_points = 3
 	var bot := _make_bot(state)
-	assert_int(await _answer(bot, [1, 2, 3] as Array[int], tr("STR_EFF_CHOOSE_OPPONENT"))).is_equal(3)
+	assert_int(await _answer(bot, [1, 2, 3] as Array[int], PlayerInput.OpponentChoice.PLAYER)).is_equal(3)
 	# The counter-opponent tie (AT-5.4.1): the tied candidates' counter points decide.
-	assert_int(await _answer(bot, [2, 3] as Array[int], tr("STR_AH_CHOOSE_COUNTER_OPPONENT"))).is_equal(3)
+	assert_int(await _answer(bot, [2, 3] as Array[int], PlayerInput.OpponentChoice.PLAYER)).is_equal(3)
 
 
 func test_choose_opponent_in_a_target_pick_names_the_best_board() -> void:
@@ -144,14 +144,14 @@ func test_choose_opponent_in_a_target_pick_names_the_best_board() -> void:
 		"p2": {"monster_zone": 5, "zone_cards": {2: Cards.battle(1, 1000, "P2-WEAK")}},
 	})
 	var bot := _make_bot(state)
-	assert_int(await _answer(bot, [1, 2] as Array[int], "Destroy a battle card")).is_equal(1)
+	assert_int(await _answer(bot, [1, 2] as Array[int], PlayerInput.OpponentChoice.TARGET_BOARD)).is_equal(1)
 
 
 # --- KAIJU ---
 
 func test_kaiju_plays_as_hard_at_an_all_together_table() -> void:
 	var bot := _make_bot(States.make_table(4), 0, BotConfig.kaiju())
-	bot.analyze_deck()
+	bot.adapt_config_to_table()
 	assert_bool(bot.config.use_planner).is_false()
 	assert_bool(bot.config.kaiju_use_counter_oracle).is_false()
 	assert_float(bot.config.action_delay).is_equal(0.0)
@@ -159,5 +159,5 @@ func test_kaiju_plays_as_hard_at_an_all_together_table() -> void:
 
 func test_kaiju_keeps_the_planner_head_to_head() -> void:
 	var bot := _make_bot(States.make_state({}), 1, BotConfig.kaiju())
-	bot.analyze_deck()
+	bot.adapt_config_to_table()
 	assert_bool(bot.config.use_planner).is_true()

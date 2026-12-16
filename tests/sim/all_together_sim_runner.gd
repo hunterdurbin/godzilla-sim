@@ -263,6 +263,7 @@ func _start_next_game() -> void:
 		pin.opponent_choice_requested.connect(bot._on_opponent_choice_requested)
 		pin.cards_revealed_requested.connect(bot._on_cards_revealed_requested)
 	for bot in _bots:
+		bot.adapt_config_to_table()
 		bot.analyze_deck()
 
 	_tm.game_ended.connect(_on_game_ended)

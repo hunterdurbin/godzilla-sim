@@ -317,7 +317,7 @@ func _pick_zone_refs(player_id: int, valid: Dictionary, count: int, prompt: Stri
 				boards.append(pid)
 		if boards.is_empty():
 			break
-		var board: int = await choose_opponent(player_id, boards, prompt)
+		var board: int = await choose_opponent(player_id, boards, prompt, PlayerInput.OpponentChoice.TARGET_BOARD)
 		var zones: Array[int] = valid[board]
 		var zone: int = await h.select_zone_target(player_id, board, zones, prompt, up_to)
 		if zone not in zones:

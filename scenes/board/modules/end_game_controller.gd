@@ -118,8 +118,10 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 ## The end panel's text: the winner and the reason, or, for a match that
 ## ended with no winner (TurnManager.NO_WINNER: an All Together concession
 ## abandons it; hunterdurbin/godzilla-sim-issue-tracker#211 row 18), that it
-## was abandoned and why. Names come from GameLog's player table, which holds
-## every seat's.
+## was abandoned and why. The winner's name is the engine's seat name
+## (GameState.player_names) where this peer runs the engine, else GameLog's
+## player table (which disambiguates a Head-to-head name clash, so the two
+## differ there).
 func _end_text(winner_id: int, reason_key: String) -> String:
 	var reason_text := GameLog.render_reason(reason_key)
 	if winner_id == TurnManager.NO_WINNER:
