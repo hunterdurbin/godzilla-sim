@@ -87,6 +87,14 @@ func select_zones(_player_id: int, _target_player_id: int, valid_zones: Array[in
 	return result
 
 
+## Choose one opponent (a player id) from `candidates`, the opponent pool of
+## an effect `player_id` controls at an All Together table
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 7). Never asked at
+## Head-to-head. Returns the chosen player id.
+func choose_opponent(_player_id: int, candidates: Array[int], _prompt: String) -> int:
+	return candidates[0] if not candidates.is_empty() else -1
+
+
 ## Choose one of `valid_indices` strategy zones on target_player_id's board.
 func select_strategy(_player_id: int, _target_player_id: int, valid_indices: Array[int], _prompt: String) -> int:
 	return valid_indices[0] if not valid_indices.is_empty() else -1

@@ -6,7 +6,21 @@ extends RefCounted
 
 var game_state: GameState
 var owner: PlayerState
+## "Your opponent". At Head-to-head the one opponent. At an All Together
+## table the engine resolves it to one player of the pool before a SINGLE
+## effect resolves (EffectModule.resolve_opponent; docs/adr/0011,
+## hunterdurbin/godzilla-sim-issue-tracker#211 rows 7, 12); until then, and
+## for every other scope, it is the previous player: a PICK_ANY or EACH
+## script reads `opponents` instead.
 var opponent: PlayerState
+## The opponent pool (hunterdurbin/godzilla-sim-issue-tracker#211 row 6,
+## AT-6.1): every opponent on the owner's own turn, only the turn player on
+## an opponent's turn, only the counter opponent in the owner's counter
+## phase. Read when asked, in the turn and phase this context is evaluated
+## in (see turn_player_id). At Head-to-head, [opponent].
+var opponents: Array[PlayerState]:
+	get:
+		return game_state.opponent_pool(owner.player_id, turn_player_id, phase)
 var card_data: Dictionary
 var effect_handler: EffectHandler
 var metadata: Dictionary = {}  ## Extra data set at collection time for deferred resolution
@@ -38,7 +52,7 @@ static func create(
 	var ctx := EffectContext.new()
 	ctx.game_state = p_game_state
 	ctx.owner = p_game_state.players[owner_id]
-	ctx.opponent = p_game_state.players[1 - owner_id]
+	ctx.opponent = p_game_state.players[p_game_state.previous_player(owner_id)]
 	ctx.card_data = p_card_data
 	ctx.effect_handler = p_effect_handler
 	return ctx
@@ -57,6 +71,17 @@ func is_owner(p_player_id: int) -> bool:
 
 func is_opponent(p_player_id: int) -> bool:
 	return p_player_id == opponent.player_id
+
+
+func you_and_opponents() -> Array[PlayerState]:
+	## "Both players" / "each player": the owner and every opponent in the
+	## pool (EACH, AT-6.2), in seat order. At Head-to-head, both players.
+	var pool := opponents
+	var out: Array[PlayerState] = []
+	for player in game_state.players:
+		if player == owner or player in pool:
+			out.append(player)
+	return out
 
 
 # --- Turn ownership ---

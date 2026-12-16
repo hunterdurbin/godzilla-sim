@@ -13,7 +13,8 @@ extends CardEffect
 ## Edge cases: None
 ## Rules: None
 ## Interactions: None
-## Implementation notes: None
+## Implementation notes: EACH (docs/adr/0011): "both players" / "each
+## player" is you and every opponent in the pool (AT-6.2.1).
 
 
 func get_bot_tags() -> Array[String]:
@@ -51,17 +52,16 @@ func on_when_invading(ctx: EffectContext, _from_zone: int, _to_zone: int) -> voi
 	match chosen:
 		0:
 			# Destroy all battle cards of both players
-			for pid in range(2):
-				var player := ctx.game_state.players[pid]
+			for player in ctx.you_and_opponents():
 				var zones_to_destroy: Array[int] = player.get_battle_card_zone_indices()
 				if not zones_to_destroy.is_empty():
 					await ctx.effect_handler.destroy_zones(player, zones_to_destroy)
 		1:
 			# Each player discards to 2
-			for pid in range(2):
-				if ctx.game_state.players[pid].hand.size() > 2:
-					await ctx.effect_handler.discard_hand_to(pid, 2)
+			for player in ctx.you_and_opponents():
+				if player.hand.size() > 2:
+					await ctx.effect_handler.discard_hand_to(player.player_id, 2)
 		2:
 			# Reduce each player's rage by 2
-			for pid in range(2):
-				ctx.effect_handler.reduce_rage(pid, 2)
+			for player in ctx.you_and_opponents():
+				ctx.effect_handler.reduce_rage(player.player_id, 2)

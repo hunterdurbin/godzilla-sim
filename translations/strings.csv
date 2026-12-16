@@ -937,6 +937,7 @@ STR_LOG_RECONNECTED,Reconnected!,再接続しました!
 STR_LOG_OPPONENT_RECONNECTED,Opponent reconnected!,対戦相手が再接続しました!
 STR_LOG_CLAIMED_WIN_DISCONNECT,Claimed win due to opponent disconnect.,対戦相手の切断により勝利を宣言しました。
 STR_EFF_CHOOSE_ONE,Choose one:,ひとつ選ぶ:
+STR_EFF_CHOOSE_OPPONENT,Choose an opponent,対戦相手を1人選ぶ
 STR_EFF_CHOOSE_EFFECT,Choose an effect:,効果を選ぶ:
 STR_EFF_CHOOSE_ABILITY,Choose which ability to resolve:,発動する能力を選ぶ:
 STR_EFF_ABILITY_LABEL_FMT,%s (ability %d),%s (能力%d)

@@ -248,6 +248,7 @@ func _start_next_game() -> void:
 		pin.hand_card_selection_requested.connect(bot._on_hand_card_selection_requested)
 		pin.zone_target_requested.connect(bot._on_zone_target_requested)
 		pin.strategy_target_requested.connect(bot._on_strategy_target_requested)
+		pin.opponent_choice_requested.connect(bot._on_opponent_choice_requested)
 		pin.cards_revealed_requested.connect(bot._on_cards_revealed_requested)
 	for bot in _bots:
 		bot.analyze_deck()
