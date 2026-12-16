@@ -1,0 +1,51 @@
+extends RefCounted
+## The board's layout on your turn and on the opponents' turns, as stills
+## (hunterdurbin/godzilla-sim-issue-tracker#231): `turn_0` on seat 0's
+## turn, then `turn_<seat>` on each following seat's turn, up to the last
+## seat. Head-to-head before/after comparisons run it with a fixed seed
+## (identical deals) at a fixed size; All Together runs add SCENARIO_SEATS.
+## Flights off and a solid turn outline, so two runs draw the same pixels.
+## Run: SCENARIO_SEED=7 SCENARIO_RES=1920x1080 [SCENARIO_SEATS=4] \
+##   .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/board_layout.gd <shots>
+
+
+func run(v: Node) -> void:
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
+	GameSettings.turn_outline_effect = 6 # solid: no pulse between runs (in memory only)
+	var seats: int = v.gs.seat_count()
+	await _until_turn(v, 0)
+	_refresh_outline(v)
+	await v.wait(1.5)
+	v.note("viewport=%s seats=%d" % [v.get_viewport().get_visible_rect().size, seats])
+	v.shot("turn_0")
+	for seat in range(1, seats):
+		v.board.btn_end_main.pressed.emit()
+		await _until_turn(v, seat)
+		_refresh_outline(v)
+		await v.wait(1.5)
+		v.shot("turn_%d" % seat)
+
+
+## Waits until `seat` awaits its main-phase action, closing overlays and
+## answering any confirmation on the way.
+func _until_turn(v: Node, seat: int) -> void:
+	for _i in range(160):
+		if v.gs.current_player_id == seat and v.tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
+			return
+		v.close_overlays()
+		# Solo v Bot (SCENARIO_BOT=1): seat 0 goes first.
+		var pick: Node = v.board.find_child("FirstPlayerContainer", true, false)
+		if pick and pick.get_child_count() > 0:
+			(pick.get_child(0) as Button).pressed.emit()
+		if v.board.btn_confirm.visible and not v.board.btn_confirm.disabled:
+			v.board.btn_confirm.pressed.emit()
+		await v.wait(0.25)
+	v.note("WARN seat %d never awaited an action (current=%d flow=%d)" % [seat, v.gs.current_player_id, v.tm.flow_state])
+
+
+## Re-applies the turn outline under the solid effect.
+func _refresh_outline(v: Node) -> void:
+	for seat in range(v.gs.seat_count()):
+		var pb: Node = v.board.board_for(seat)
+		if pb != null:
+			pb.set_active_glow(seat == v.gs.current_player_id)

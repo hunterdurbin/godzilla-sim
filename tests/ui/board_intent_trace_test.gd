@@ -308,7 +308,7 @@ func _ready() -> void:
 		_fail("picking the battle card did not open zone selection")
 		return
 	var click_zone: int = _sel._zone_select_valid[-1]
-	var click_slot: Slot = _board.player1_board.zone_slots[click_zone]
+	var click_slot: Slot = _board.board_for(0).zone_slots[click_zone]
 	await _click(click_slot.global_position + click_slot.size / 2.0)
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=zone_click" % click_zone)
 	if _sel.waiting_for_zone_select:
@@ -329,8 +329,8 @@ func _ready() -> void:
 		zone_answer[0] = await _tm.player_input.select_zone(0, 1, valid_zones, "trace: pick", false)
 	zone_ask.call()
 	await _tick(3)
-	var opp_board: Control = _board.player2_board
-	var own_board: Control = _board.player1_board
+	var opp_board: Control = _board.board_for(1)
+	var own_board: Control = _board.board_for(0)
 	# Not the prompt's board, then not a valid zone: no intent.
 	(own_board.zone_slots[2] as Slot).slot_clicked.emit(3, 0)
 	(opp_board.zone_slots[1] as Slot).slot_clicked.emit(2, 1)
@@ -834,7 +834,7 @@ func _trace_overlays(golden: Array[String]) -> bool:
 ## PLAY it means — a refused pickup plays nothing, its drag only reorders
 ## the fan. Returns false after reporting a failure.
 func _trace_drags(golden: Array[String]) -> bool:
-	var own_board: Control = _board.player1_board
+	var own_board: Control = _board.board_for(0)
 	var me: PlayerState = _tm.game_state.players[0]
 
 	# --- A refused pickup: no play drag (the fan reorder goes on), its drop

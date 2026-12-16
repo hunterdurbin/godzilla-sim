@@ -41,6 +41,19 @@ var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 # SVG viewBox dimensions for aspect ratio calculation
 const SVG_W := 1728.0
 const SVG_H := 1008.0
+## The drawn playmat's width over its height: the SVG's aspect over the
+## content band `_update_layout` crops to (0.79 of the SVG's height, mirrored
+## or not). A rect wider than this draws the board centred in it.
+const VISIBLE_ASPECT := SVG_W / SVG_H / 0.79
+
+## Compact density (hunterdurbin/godzilla-sim-issue-tracker#231): the font
+## sizes of a board drawn small (an All Together table's shrunk opponents;
+## AllTogetherLayout.COMPACT_WIDTH), against the scene's. Values autofit
+## down to COMPACT_MIN_FONT; a card's full face shows in the hover preview.
+const COMPACT_FONT := {"title": 9, "value": 10, "rage": 16, "rage_threat": 11, "discard": 7, "zone": 11}
+const NORMAL_FONT := {"title": 12, "value": 14, "rage": 28, "rage_threat": 18, "discard": 9, "zone": -1}
+const COMPACT_MIN_FONT := 6
+var _compact: bool = false
 
 # Node references (set in _ready)
 var zone_slots: Array[Slot] = []
@@ -427,6 +440,43 @@ func apply_mobile_label_scale(label_scale: float) -> void:
 		rage_label.add_theme_font_size_override("font_size", rage_size)
 	if rage_threat_label:
 		rage_threat_label.add_theme_font_size_override("font_size", rage_threat_size)
+
+
+## Compact density on or off (COMPACT_FONT): smaller titles, values, rage
+## and zone labels, Threat shortened. Only AllTogetherLayout sets it; a
+## board never set stays as the scene draws it.
+func set_compact(on: bool) -> void:
+	if on == _compact:
+		return
+	_compact = on
+	var sizes: Dictionary = COMPACT_FONT if on else NORMAL_FONT
+	var lc := $LayoutContainer
+	for title: String in ["CPTitle", "ThreatTitle", "RageTitle"]:
+		var label := lc.find_child(title, true, false) as Label
+		if label:
+			label.add_theme_font_size_override("font_size", sizes["title"])
+	var threat_title := lc.find_child("ThreatTitle", true, false) as Label
+	if threat_title:
+		threat_title.text = tr("STR_PB_THREAT_SHORT") if on else "STR_PB_THREAT"
+	_target_value_font_size = sizes["value"]
+	for label: Label in [cp_label, threat_label]:
+		if label:
+			label.clip_text = on
+			_apply_autofit(label, COMPACT_MIN_FONT if on else 8)
+	if rage_label:
+		rage_label.add_theme_font_size_override("font_size", sizes["rage"])
+	if rage_threat_label:
+		rage_threat_label.add_theme_font_size_override("font_size", sizes["rage_threat"])
+	if _discard_empty_label:
+		_discard_empty_label.add_theme_font_size_override("font_size", sizes["discard"])
+	for slot: Slot in zone_slots:
+		var zone_label := slot.get_node_or_null("Label") as Label
+		if zone_label == null:
+			continue
+		if on:
+			zone_label.add_theme_font_size_override("font_size", sizes["zone"])
+		else:
+			zone_label.remove_theme_font_size_override("font_size")
 
 
 func _setup_references() -> void:

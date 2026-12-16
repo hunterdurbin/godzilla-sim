@@ -6,7 +6,10 @@ extends Node
 ##
 ## User args: --scenario=<path to .gd> --shots=<dir> [--mobile] (the mobile
 ## layout, set in memory only: settings.cfg is never saved) [--bot] (seat 1
-## is the bot: a Solo v Bot game). Prints "[Scenario] ..."
+## is the bot: a Solo v Bot game) [--seed=<n>] (seeds the global RNG before
+## the board starts: the same deals every run) [--seats=<n>] (an All Together
+## table of n seats, all played at this screen; GameBoard.session_config_override).
+## Prints "[Scenario] ..."
 ## lines; "[Scenario] DONE" is the completion marker.
 ##
 ## What a scenario gets (`v` = this node):
@@ -41,6 +44,7 @@ var ed: BoardEditor
 var shots_dir: String = ""
 var _scenario_path: String = ""
 var _causes: Dictionary[String, bool] = {}
+var _seats: int = 2
 
 
 func _ready() -> void:
@@ -53,9 +57,27 @@ func _ready() -> void:
 			GameSettings.use_mobile_layout = true
 		elif arg == "--bot":
 			NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
+		elif arg.begins_with("--seed="):
+			seed(int(arg.get_slice("=", 1)))
+		elif arg.begins_with("--seats="):
+			_seats = int(arg.get_slice("=", 1))
 	board = load("res://scenes/board/GameBoard.tscn").instantiate()
+	if _seats > 2:
+		board.session_config_override = _all_together_config(_seats)
 	add_child(board)
 	_run()
+
+
+## An All Together table of `seats` seats (hunterdurbin/godzilla-sim-issue-tracker#211
+## row 25: no menu offers it yet): the singletons' config with the table set
+## and every seat past the chosen decks on the fallback deck.
+static func _all_together_config(seats: int) -> SessionConfig:
+	var cfg := SessionConfig.from_singletons()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = seats
+	for i in range(cfg.player_names.size(), seats):
+		cfg.player_names.append("Player %d" % (i + 1))
+	return cfg
 
 
 func _run() -> void:
@@ -139,7 +161,7 @@ func act(action: int, params: Dictionary) -> void:
 func check_sync(pid: int, label: String) -> bool:
 	await wait(0.5)
 	var ps: PlayerState = gs.players[pid]
-	var pboard: Node = board.player1_board if pid == 0 else board.player2_board
+	var pboard: Node = board.board_for(pid)
 	var shown_hand: int = pboard.hand_manager.get_card_count()
 	var zone_bad: Array[int] = []
 	for i in range(pboard.zone_slots.size()):

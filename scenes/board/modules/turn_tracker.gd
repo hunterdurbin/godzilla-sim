@@ -223,12 +223,11 @@ func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: i
 		var pname := GameLog.player_name(player_id)
 		_board._mobile_phase_label.text = tr("STR_GB_TURN_HEADER_FMT").replace("{N}", str(turn_num)).replace("{PLAYER}", pname).replace("{PHASE}", phase_name)
 
-	# Active-turn playmat glow. player1_board is always pid 0 regardless of
+	# Active-turn playmat glow. Boards are looked up by seat regardless of
 	# visual position, so glow-by-pid survives the local-player reordering.
-	if _board.player1_board:
-		var glow_on := _indicator_applies(GameSettings.turn_outline_mode, player_id)
-		_board.player1_board.set_active_glow(glow_on and player_id == 0)
-		_board.player2_board.set_active_glow(glow_on and player_id == 1)
+	var glow_on := _indicator_applies(GameSettings.turn_outline_mode, player_id)
+	for seat in range(_board.player_boards.size()):
+		_board.player_boards[seat].set_active_glow(glow_on and player_id == seat)
 
 
 ## Whether a turn indicator configured with `mode` (0=own turn, 1=opponent's
@@ -297,6 +296,17 @@ func setup_settings_toggles() -> void:
 			_wire_setting_label(_phases[pid][i], "auto_phase_advance", pid)
 
 	_update_all_setting_indicators()
+
+
+## Default auto settings for every seat up to `seats` (an All Together table;
+## setup_settings_toggles made the two Head-to-head seats'). Their tracker
+## labels are hunterdurbin/godzilla-sim-issue-tracker#233.
+func ensure_seat_settings(seats: int) -> void:
+	for _seat in range(player_settings.size(), seats):
+		var d := {}
+		for key in SETTING_KEYS:
+			d[key] = GameSettings.get(key)
+		player_settings.append(d)
 
 
 func _wire_setting_label(label: Label, setting: String, pid: int) -> void:

@@ -42,19 +42,22 @@ func setup() -> void:
 
 
 func _local_hand() -> Node2D:
-	return _board.player1_hand if _board.local_player_id == 0 else _board.player2_hand
+	return _board.hand_for(_board.local_player_id)
 
 
 func _local_space() -> Control:
-	return _board.player1_hand_space if _board.local_player_id == 0 else _board.player2_hand_space
+	return _board.hand_space_for(_board.local_player_id)
 
 
+## The other Head-to-head seat's hand (the opponent hand buttons). At an All
+## Together table: seat 1's, the next player's — the buttons' All Together
+## behaviour is hunterdurbin/godzilla-sim-issue-tracker#232.
 func _opponent_hand() -> Node2D:
-	return _board.player1_hand if _board.local_player_id == 1 else _board.player2_hand
+	return _board.hand_for(1 - _board.local_player_id)
 
 
 func _opponent_space() -> Control:
-	return _board.player1_hand_space if _board.local_player_id == 1 else _board.player2_hand_space
+	return _board.hand_space_for(1 - _board.local_player_id)
 
 
 func _on_hand_toggle_pressed() -> void:
@@ -103,7 +106,7 @@ func _on_opponent_sort_hand_pressed() -> void:
 
 
 func sort_player_hand(player_id: int) -> void:
-	var hand_mgr: CardManager = _board.player1_hand if player_id == 0 else _board.player2_hand
+	var hand_mgr: CardManager = _board.hand_for(player_id)
 	if not hand_mgr or hand_mgr.managed_cards.size() <= 1:
 		return
 

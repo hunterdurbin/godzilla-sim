@@ -181,8 +181,8 @@ func _ready() -> void:
 	# Rank 4 strategy: player 0's monster in zone 5.
 	_ed.set_monster_zone(0, 5)
 	(_board.get_node("BoardInputRouter") as BoardInputRouter).policy = _policy
-	var own_board: Control = _board.player1_board
-	var opp_board: Control = _board.player2_board
+	var own_board: Control = _board.board_for(0)
+	var opp_board: Control = _board.board_for(1)
 
 	# --- Mouse: two free slots, so the player clicks one ---
 	var card := await _stage()

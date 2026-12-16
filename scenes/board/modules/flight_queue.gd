@@ -80,8 +80,8 @@ extends Node
 ## game-action intents (`holds`), and `busy_changed` re-derives the board's
 ## offers (`GameBoard.refresh_actions`). Looking stays live.
 ##
-## Known limits: the boards are found as `player1_board` / `player2_board`
-## (3–4 seat tables: hunterdurbin/godzilla-sim-issue-tracker#211). A local
+## Known limits: the boards are found by seat (`GameBoard.player_boards`;
+## hunterdurbin/godzilla-sim-issue-tracker#231). A local
 ## flight is blanked for the acting seat when the engine emits it, so in
 ## hotseat a draw emitted just before the turn passes may flip (or not) for
 ## the previous player.
@@ -1114,7 +1114,10 @@ static func _ignore_mouse(node: Node) -> void:
 
 func _player_boards() -> Array[PlayerBoardScript]:
 	var out: Array[PlayerBoardScript] = []
-	for pb: Variant in [_board.get("player1_board"), _board.get("player2_board")]:
+	var boards: Variant = _board.get("player_boards")
+	if not boards is Array:
+		return out
+	for pb: Variant in boards:
 		if pb is PlayerBoardScript:
 			out.append(pb)
 	return out

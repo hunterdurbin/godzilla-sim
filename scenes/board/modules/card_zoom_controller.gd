@@ -52,7 +52,7 @@ func _show_card_zoom(card_data: Dictionary, play_cost_modifier: int = 0, zoom_ct
 
 
 func _zoom_player_state(pid: int) -> PlayerState:
-	if pid < 0 or pid > 1:
+	if pid < 0 or pid >= _board.player_boards.size():
 		return null
 	if _board.turn_manager and _board.turn_manager.game_state:
 		return _board.turn_manager.game_state.players[pid]
@@ -83,7 +83,7 @@ func _infer_zoom_ctx(card_data: Dictionary) -> Dictionary:
 	var card_id: String = card_data.get("id", "")
 	if card_id.is_empty():
 		return {}
-	for pid in range(2):
+	for pid in range(_board.player_boards.size()):
 		var player := _board._zoom_player_state(pid)
 		if player == null:
 			continue
@@ -95,7 +95,7 @@ func _infer_zoom_ctx(card_data: Dictionary) -> Dictionary:
 		for si in range(player.strategy_zones.size()):
 			if player.strategy_zones[si].get("id", "") == card_id:
 				return {"player_id": pid, "location": "strategy", "index": si}
-	for pid in range(2):
+	for pid in range(_board.player_boards.size()):
 		var player := _board._zoom_player_state(pid)
 		if player == null:
 			continue
@@ -111,7 +111,7 @@ func _infer_zoom_ctx(card_data: Dictionary) -> Dictionary:
 
 
 func _zoom_to_source(template_id: String) -> void:
-	for pid in range(2):
+	for pid in range(_board.player_boards.size()):
 		var player := _board._zoom_player_state(pid)
 		if player == null:
 			continue
@@ -176,7 +176,7 @@ func _front_load_variable_base(out: Array) -> void:
 
 
 func _on_card_zoom_hidden() -> void:
-	for board in [_board.player1_board, _board.player2_board]:
+	for board in _board.player_boards:
 		for slot in board.zone_slots:
 			slot.reset_input_state()
 

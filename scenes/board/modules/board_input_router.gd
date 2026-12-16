@@ -102,9 +102,8 @@ func setup() -> void:
 	}
 	for btn: BaseButton in _button_handlers:
 		btn.pressed.connect(_button_handlers[btn])
-	_board.player1_hand.card_selected.connect(_on_hand_card_selected.bind(_board.player1_hand))
-	_board.player2_hand.card_selected.connect(_on_hand_card_selected.bind(_board.player2_hand))
-	for hand: CardManager in [_board.player1_hand, _board.player2_hand]:
+	for hand: CardManager in _board.player_hands:
+		hand.card_selected.connect(_on_hand_card_selected.bind(hand))
 		hand.hand_card_drag_started.connect(_on_hand_drag_started.bind(hand))
 		hand.hand_card_drag_ended.connect(_on_hand_drag_ended)
 

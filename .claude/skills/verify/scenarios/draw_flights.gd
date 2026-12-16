@@ -11,7 +11,7 @@ extends RefCounted
 
 func _state(v: Node, label: String) -> void:
 	var q: FlightQueue = v.board.flight_queue
-	var pb: Control = v.board.player1_board
+	var pb: Control = v.board.board_for(0)
 	var hidden := 0
 	for card: Control in pb.hand_manager.get_cards():
 		if card.modulate.a < 0.5:

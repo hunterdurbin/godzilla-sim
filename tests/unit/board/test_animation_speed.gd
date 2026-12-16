@@ -6,8 +6,7 @@ extends GdUnitTestSuite
 ## group), and a forced mode (tests, harness) wins over the user's setting.
 
 const BOARD_SOURCE := """extends Control
-var player1_board: Control
-var player2_board: Control
+var player_boards: Array[Control] = []
 func acting_seat() -> int:
 	return 0
 """

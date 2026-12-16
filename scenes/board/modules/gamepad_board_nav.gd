@@ -154,7 +154,7 @@ func _ready() -> void:
 
 
 func _connect_hand_signals() -> void:
-	for hand: CardManager in [_board.player1_hand, _board.player2_hand]:
+	for hand: CardManager in _board.player_hands:
 		if hand:
 			hand.cards_reordered.connect(_on_hand_reordered.bind(hand))
 	# The card zoom never registers a modal (no focus-context push), so watch
@@ -1438,7 +1438,7 @@ func _hand_pid() -> int:
 
 
 func _hand_mgr() -> CardManager:
-	return _board.player1_hand if _hand_pid() == 0 else _board.player2_hand
+	return _board.hand_for(_hand_pid())
 
 
 func _hand_card(index: int) -> Control:
@@ -1463,7 +1463,7 @@ func _hand_at_top() -> bool:
 
 
 func _opp_hand_mgr() -> CardManager:
-	return _board.player1_hand if _opp_hand_pid() == 0 else _board.player2_hand
+	return _board.hand_for(_opp_hand_pid())
 
 
 func _opp_hand_card(index: int) -> Control:
