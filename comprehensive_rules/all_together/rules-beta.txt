@@ -1,0 +1,132 @@
+All together! Godzilla Card Game Rule Book ver. β — English (unofficial translation by Zurgil, Feb. 2026)
+Transcribed verbatim from the rule sheet image (hunterdurbin/godzilla-sim-issue-tracker#211). Section numbers AT-n are ours and match rules-beta-ja.txt.
+[JA: …] notes mark where this translation loses something the Japanese says; the Japanese wins on wording (comprehensive_rules/all_together/README.md).
+
+AT-0 All together! Godzilla Card Game Rule Book ver. β
+Unofficial translation by Zurgil Feb. 2026
+Original written in Japanese by Bushiroad Inc.
+
+AT-1 ■ Introduction
+
+AT-1.1 This is a rule book for a game called「All together! Godzilla Card Game」ver. β where you can battle many people over「Godzilla Card Game」.
+
+AT-1.2 The recommended number of players for this format is 4, but you can play with any number of people above 3.
+[JA: 3人以上 — "3 or more players"; 3 players is allowed.]
+
+AT-1.3 These rules are for casual play, so please have fun with your friends!
+
+AT-1.4 It’s OK to conduct “negotiations” or ask for “consultations” between players.
+[JA: 対戦中のプレイヤー間の「政治的交渉（相談）」 — "political negotiations (consultations)" between players during the match.]
+
+AT-2 ■ Precautions
+
+AT-2.1 You should already know the standard rules for「Godzilla Card Game]」before playing this.
+
+AT-2.2 Play time is expected to be longer than a normal match between 2 players.
+
+AT-2.3 As this game is still under development, rules are subject to change.
+[JA: 変更となる可能性が大いに — the rules are very likely to change.]
+
+AT-2.4 Please share your thoughts and opinions on social media. #GodzillaCardGame #Godzilla
+[JA: the hashtag is #ゴジカ.]
+
+AT-3 ■ Win Conditions
+
+AT-3.1 ☆ Invasion Victory
+
+AT-3.1.1 Invade your Monster Card into the area of the previous player.
+
+AT-3.1.2 → Previous player = If the player to your right has a Battle Card in Area 8, you cannot win by invasion.
+
+AT-3.2 ☆ Counter Victory
+
+AT-3.2.1 Get a total of 10 Counter points.
+
+AT-3.2.2 → If you counter a Rank I Monster Card, you get 1 point. If you counter a Rank IV Monster Card, you get 4 points.
+
+AT-3.3 The game ends when one of the victory conditions above is met. The player who does it the fastest wins!
+
+AT-4 ■ Game Preparations
+
+AT-4.1 ① Deck Construction
+
+AT-4.1.1 Monster Deck: Prepare up to 7 cards in total, with 1 Rank I, and up to 2 cards each from Ranks II to IV.
+
+AT-4.1.1.1 ❖ When countered, you can choose which of the 2 cards to reveal from your Monster Deck.
+[JA: 出現させる — which card of the Monster Deck to play (出現 = play), not "reveal".]
+
+AT-4.1.1.2 ❖ The rule that《Godzilla》can only go on top of《Godzilla》remains in effect.
+[JA: 上にしか出現できない — can only be played on top of.]
+
+AT-4.1.2 Main Deck: Build a 50 card main just like a normal game.
+
+AT-4.1.3 Of course, you can also just use your regular deck!
+
+AT-4.2 ② Deciding seating and order
+
+AT-4.2.1 Decide the seating location of participants and the player who will take the first turn.
+
+AT-4.2.2 Starting with the first player, every player takes their turn in a clockwise direction.
+
+AT-5 ■ Game Rules
+
+AT-5.1 The basic flow is the same as a normal match.
+
+AT-5.2 Each player takes their turn in a clockwise direction.
+
+AT-5.3 ○ Additional Rules
+
+AT-5.3.1 ・Start Phase
+The number of cards you draw is equal to the highest rank of your opponents’ monster cards.
+
+AT-5.3.2 ・Main Phase
+
+AT-5.3.2.1 The rank of the Battle Cards that can be played is determined by the area of the opponent that is the farthest advanced.
+
+AT-5.3.2.2 When aiming for an Invasion Victory, refer to Area 8 of the opponent to your right (previous player).
+
+AT-5.3.3 ・Replenishing cards during the End Phase
+
+AT-5.3.3.1 After your End Phase advancement, if your Monster Card is in Areas 1~5 replenish your hand to 5 cards.
+
+AT-5.3.3.2 However, if your Monster Card is in Areas 6~8, replenish the cards in your hand to match the Area number of your Monster Card.
+
+AT-5.4 ★ Counter Phase
+
+AT-5.4.1 At the beginning of your counter phase, choose one of your opponents that is the most advanced and perform a 1 on 1 Counter Phase with your chosen opponent.
+
+AT-5.4.2 During that Counter Phase, all other non-engaged opponents’ cards lose all abilities, and all other non-engaged opponents are treated as if they are not there.
+
+AT-5.4.3 When you successfully counter your opponent’s Monster Card, you gain Counter points equal to the rank of the card you defeated.
+
+AT-5.4.4 You win by a『Counter Victory』if you gain a total of 10 Counter points.
+
+AT-5.4.5 If a Rank IV is countered, it will simply retreat and the game will continue.
+
+AT-5.4.5.1 ❖ This does not mean the player is eliminated. No new Monster Card will appear, and it will retreat as it is as a Rank IV.
+[JA: 新たな怪獣カードは出現せず — no new Monster Card is played (出現 = play).]
+
+AT-6 ■ Other Special Handling
+
+AT-6.1 ・When Selecting your Opponent
+
+AT-6.1.1 Opponent’s Turn: Automatically choose the player whose turn it is.
+
+AT-6.1.2 Your Counter Phase: Automatically choose an opponent for your Counter Phase.
+
+AT-6.1.3 During your turn other than the Counter Phase: Essentially, all players can choose at their own discretion
+[JA: 基本的に全プレイヤーから任意で選ぶ — you basically choose freely from among all players.]
+
+AT-6.2 ・Cards that affect each player affect everyone, regardless of opponent.
+[JA: 相手を選ばずに、各プレイヤーに効果を及ぼすカード — cards that affect each player without choosing an opponent affect everyone.]
+
+AT-6.2.1 Ex. ①：「Final Showdown」destroys all Battle Cards of every player.
+
+AT-6.2.2 Ex. ②：The ability to have an opponent discard cards「When Invading」means that 2 players will be forced to discard cards when invading 2 areas.
+
+AT-6.2.3 Ex. ③：The Strategy Card「Godzilla vs. King Ghidorah」can destroy 3 Battle Cards of each opponent with a Rank of 4 or lower, one by one.
+[JA: 各対戦相手の等級4以下の交戦カードを、1枚ずつ合計3枚 — one rank-4-or-lower Battle Card from each opponent, 3 in total; not 3 per opponent.]
+
+AT-6.3 ・When multiple card effects are activated at the same time.
+
+AT-6.3.1 Resolve effects clockwise starting with the current player.

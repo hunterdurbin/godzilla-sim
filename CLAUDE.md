@@ -107,6 +107,7 @@ with their Q number, wherever a design or comment depends on one. A newer
 rules version beats an older ruling it contradicts (ADR 0010; cite both).
 Lookup (`rules.txt`, `qa.txt`), the Japanese originals that settle wording,
 and the game basics: `comprehensive_rules/README.md`.
+All Together rules: cite the β sheet as `AT-n` (`comprehensive_rules/all_together/README.md`).
 
 ## History
 
