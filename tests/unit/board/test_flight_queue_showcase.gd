@@ -83,6 +83,33 @@ func test_a_played_battle_card_is_hidden_in_its_zone_until_it_lands() -> void:
 	assert_bool(_shown(_zone_card(2))).is_true()
 
 
+## hunterdurbin/godzilla-sim-issue-tracker#251: the zone card a showcase
+## flies back down to is freed mid-flight (destroyed): the card goes on to
+## where the zone lands it, not frozen mid-board.
+func test_a_showcase_whose_zone_card_is_freed_flies_to_the_zone_rect() -> void:
+	var fly: Control = auto_free(Control.new())
+	var gone := Control.new()
+	gone.free()
+	var land_xf := Transform2D(0.0, Vector2.ONE, 0.0, Vector2(300, 200))
+	_queue._showcase_out(1.0, fly, Transform2D.IDENTITY, gone, land_xf, Vector2(100, 140))
+	assert_vector(fly.position).is_equal(Vector2(300, 200))
+
+
+## #251: freed after the showcase followed it part-way down, the zone card
+## is flown to where it last stood, not swapped for the zone rect (a jump).
+func test_a_showcase_follows_a_freed_zone_card_to_where_it_last_stood() -> void:
+	var fly: Control = auto_free(Control.new())
+	var slot := Control.new()
+	slot.size = Vector2(100, 140)
+	add_child(slot)
+	slot.global_position = Vector2(500, 50)
+	var land_xf := Transform2D(0.0, Vector2.ONE, 0.0, Vector2(300, 200))
+	_queue._showcase_out(0.5, fly, Transform2D.IDENTITY, slot, land_xf, Vector2(100, 140))
+	slot.free()
+	_queue._showcase_out(1.0, fly, Transform2D.IDENTITY, slot, land_xf, Vector2(100, 140))
+	assert_vector(fly.position).is_equal(Vector2(500, 50))
+
+
 func test_plays_queued_together_showcase_one_after_another() -> void:
 	var a := Cards.battle(1, 3000, "A")
 	var b := Cards.strategy(1, "S")
