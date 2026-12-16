@@ -5,25 +5,92 @@ extends RefCounted
 @warning_ignore("unused_signal")
 signal game_over(winner_id: int, reason: String)
 
+## How many players a match seats and which rules the engine plays by
+## (GLOSSARY: Table). A separate axis from the format
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 2): HEAD_TO_HEAD seats
+## exactly two, ALL_TOGETHER three or more (the engine is written for N
+## seats, the product supports 3–4: hunterdurbin/godzilla-sim-issue-tracker#211 row 4).
+enum Table { HEAD_TO_HEAD, ALL_TOGETHER }
+
+## Pushed by get_opponent / get_opponent_of_current at an All Together table,
+## where no player has a single opponent: the call site is unmigrated.
+const NO_SINGLE_OPPONENT_ERROR := ("GameState.get_opponent: no single opponent at an All Together table; "
+		+ "use get_opponents / previous_player (hunterdurbin/godzilla-sim-issue-tracker#217)")
+
+## One PlayerState per seat; players[i].player_id == i. Seats sit in a
+## circle and turns go clockwise 0→1→2→…: next_player is to your left,
+## previous_player to your right (hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
 var players: Array[PlayerState] = []
+var table: Table = Table.HEAD_TO_HEAD
 var current_player_id: int = 0
 var current_phase: CardEnums.GamePhase = CardEnums.GamePhase.START
 var current_sub_phase: int = 0
 var turn_number: int = 0
-var player_names: Array[String] = ["Player 1", "Player 2"]
+var player_names: Array[String] = []
 
 
-func _init() -> void:
-	players = [PlayerState.new(0), PlayerState.new(1)]
+func _init(seats: int = 2, seat_table: Table = Table.HEAD_TO_HEAD) -> void:
+	if (seat_table == Table.HEAD_TO_HEAD) != (seats == 2):
+		push_error("GameState: %d seats do not fit the %s table" % [seats, Table.keys()[seat_table]])
+	table = seat_table
+	for pid in range(seats):
+		players.append(PlayerState.new(pid))
+		player_names.append("Player %d" % (pid + 1))
+
+
+func seat_count() -> int:
+	return players.size()
+
+
+func is_all_together() -> bool:
+	return table == Table.ALL_TOGETHER
+
+
+## The seat whose turn comes after pid's: the player to pid's left.
+func next_player(player_id: int) -> int:
+	return (player_id + 1) % players.size()
+
+
+## The seat whose turn comes just before pid's: the player to pid's right,
+## whose zone 8 pid's monster invades into (GLOSSARY: Previous player;
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 10). At Head-to-head,
+## the opponent.
+func previous_player(player_id: int) -> int:
+	return (player_id - 1 + players.size()) % players.size()
+
+
+## Every seat in turn order starting with pid: [pid, pid+1, …]. The order
+## for "the turn player first, then the non-turn player" rules
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 15).
+func seat_order_from(player_id: int) -> Array[int]:
+	var order: Array[int] = []
+	for offset in range(players.size()):
+		order.append((player_id + offset) % players.size())
+	return order
+
+
+## pid's opponents, clockwise from pid's left: [pid+1, pid+2, …, pid-1].
+## At Head-to-head, the one opponent.
+func get_opponents(player_id: int) -> Array[PlayerState]:
+	var opponents: Array[PlayerState] = []
+	for offset in range(1, players.size()):
+		opponents.append(players[(player_id + offset) % players.size()])
+	return opponents
 
 
 func get_current_player() -> PlayerState:
 	return players[current_player_id]
 
 
+## Head-to-head only (see get_opponent).
 func get_opponent_of_current() -> PlayerState:
-	return players[1 - current_player_id]
+	return get_opponent(current_player_id)
 
 
+## pid's one opponent, at Head-to-head. At an All Together table there is
+## none: pushes NO_SINGLE_OPPONENT_ERROR and returns the previous player, so
+## an unmigrated call site is loud in sims rather than silently wrong.
 func get_opponent(player_id: int) -> PlayerState:
-	return players[1 - player_id]
+	if table != Table.HEAD_TO_HEAD:
+		push_error(NO_SINGLE_OPPONENT_ERROR)
+	return players[previous_player(player_id)]

@@ -38,6 +38,11 @@ var events: GameEvents
 ## SignalPlayerInput for live play.
 var player_input: PlayerInput
 var session_config: SessionConfig
+## The seat MatchFactory drew to go first at an All Together table
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 26); the session passes
+## it to start_game. 0 at Head-to-head, where the session's first-player
+## flow decides instead.
+var first_player_id: int = 0
 var is_game_over: bool = false
 var flow_state: FlowState = FlowState.IDLE
 ## Instance ids of the hand cards whose opponent's lock (_note_strategy_locks)
@@ -133,8 +138,8 @@ func _silence_listeners() -> void:
 
 # --- Game flow ---
 
-func start_game(first_player_id: int = 0) -> void:
-	_begin_turn(first_player_id)
+func start_game(starting_player_id: int = 0) -> void:
+	_begin_turn(starting_player_id)
 
 
 func resume_game() -> void:
@@ -384,7 +389,7 @@ func _note_strategy_lock_block() -> void:
 	var player := game_state.get_current_player()
 	var blocker := rules_engine.strategy_lock_blocker(player)
 	if not blocker.is_empty():
-		effect_handler.check_timing.note_passive_stopped(1 - player.player_id, blocker,
+		effect_handler.check_timing.note_passive_stopped(game_state.get_opponent(player.player_id).player_id, blocker,
 				GameEvents.PASSIVE_STRATEGY_LOCK)
 
 
@@ -400,7 +405,7 @@ func _note_strategy_rank_locks() -> void:
 	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
 	var player := game_state.get_current_player()
 	for lock: Dictionary in rules_engine.strategy_rank_locks(player):
-		effect_handler.check_timing.note_passive_stopped(1 - player.player_id, lock["card"],
+		effect_handler.check_timing.note_passive_stopped(game_state.get_opponent(player.player_id).player_id, lock["card"],
 				GameEvents.PASSIVE_STRATEGY_LOCK, int(lock["rank"]))
 
 
@@ -418,7 +423,7 @@ func _note_strategy_locks() -> void:
 		if _hand_notes_this_phase.has(instance_id):
 			continue
 		_hand_notes_this_phase[instance_id] = true
-		effect_handler.check_timing.note_passive_applied(1 - player.player_id,
+		effect_handler.check_timing.note_passive_applied(game_state.get_opponent(player.player_id).player_id,
 				effect_handler.queries.opponent_strategy_card_blocker(player.player_id, player.hand[i]),
 				GameEvents.PASSIVE_STRATEGY_LOCK)
 
@@ -545,7 +550,8 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 
 	# Switch turns
 	await _await_confirmation("Next Turn", "auto_phase_advance")
-	_begin_turn(1 - game_state.current_player_id)
+	# Turns go clockwise (hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
+	_begin_turn(game_state.next_player(game_state.current_player_id))
 
 
 func _on_hand_changed() -> void:

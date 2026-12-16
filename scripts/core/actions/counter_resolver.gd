@@ -78,7 +78,7 @@ func force_counter(state: GameState, target_player_id: int) -> void:
 	## The target's monster retreats and ranks up (or target loses if can't rank up).
 	## The non-target player is recorded as the counter winner.
 	## Used by EBP02-012 (counter opponent's monster) and EBP04-027 (counter Gigan itself).
-	var winner_id: int = 1 - target_player_id
+	var winner_id: int = state.get_opponent(target_player_id).player_id
 	var target := state.players[target_player_id]
 	_apply_counter_retreat(target)
 	# Target must rank up their monster
