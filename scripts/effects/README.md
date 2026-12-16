@@ -268,7 +268,7 @@ do when it comes up is dropped before the order prompt via
 `area_change_still_applies` (10.6.3).
 
 **Crush has one path** (why it runs after the report, not on the write: [ADR 0005](../../docs/adr/0005-crush-runs-after-the-operation-reports.md)). Outside a check timing, `CheckTiming.crush_now(player_id)`
-(both players, turn player first, when `player_id < 0`) is the only Crush
+(every player, turn player first — clockwise from them at All Together — when `player_id < 0`) is the only Crush
 entry point: it performs the crush (replacement effects apply at that
 moment) and the destroy submits the crushed card's leave-play, crush and
 <Revenge> abilities to standby. It is the **zone-write hook**: every engine
@@ -325,8 +325,10 @@ already used (5.11.1.3), prompt, enter.
 runs the pass). Before every ability: rule actions, then merge everything
 that entered standby meanwhile, then the turn player picks one of ALL their
 entries — or, if they have none, the non-turn player picks one of theirs
-(10.4.3.1–10.4.3.4). A turn-player ability triggered mid-way through the
-non-turn player's abilities therefore resolves next.
+(10.4.3.1–10.4.3.4). At an All Together table the picker is the first seat
+with an entry, clockwise from the turn player (AT-6.3.1,
+hunterdurbin/godzilla-sim-issue-tracker#211 row 15). A turn-player ability
+triggered mid-way through another player's abilities therefore resolves next.
 
 ## Conditional triggers — `ability_applies`
 

@@ -381,6 +381,15 @@ class Recorder:
 	func on_monster_advance(ctx: EffectContext, _from_zone: int, _to_zone: int) -> void:
 		seen.append("advance:%s" % ctx.card_data["id"])
 
+	func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
+		seen.append("phase:%s" % ctx.card_data["id"])
+
+	func on_phase_end(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
+		seen.append("phase-end:%s" % ctx.card_data["id"])
+
+	func on_invasion_observed(ctx: EffectContext, _invading_player_id: int, _from_zone: int, _to_zone: int) -> void:
+		seen.append("invasion:%s" % ctx.card_data["id"])
+
 
 func _recorded(id: String) -> Dictionary:
 	var card := Cards.battle(1, 5000, id)
@@ -449,6 +458,139 @@ func test_crushed_cards_advance_ability_still_resolves() -> void:
 	assert_bool(state.players[0].zone_has_cards(2)).is_false()
 	assert_str(str(state.players[0].discard_pile.back().get("id"))).is_equal("ADV")
 	assert_array(recorder.seen).contains_exactly(["advance:ADV"])
+
+
+# --- All Together: clockwise from the turn player ---
+# hunterdurbin/godzilla-sim-issue-tracker#211 row 15, AT-6.3.1: where the
+# rules say "the turn player, then the non-turn player" (10.4.3.2-10.4.3.3,
+# 11.1.2.1.1), the order is clockwise from the turn player.
+
+func test_standby_resolves_clockwise_from_the_turn_player_at_four_seats() -> void:
+	var state := States.make_table(4, {"current_player_id": 1})
+	var ct := _handler(state).check_timing
+	var order: Array[int] = []
+	ct.submit([
+		_entry(2, Cards.battle(1, 5000, "P2-CARD"), func() -> void: order.append(2)),
+		_entry(0, Cards.battle(1, 5000, "P0-CARD"), func() -> void: order.append(0)),
+		_entry(3, Cards.battle(1, 5000, "P3-CARD"), func() -> void: order.append(3)),
+		_entry(1, Cards.battle(1, 5000, "P1-CARD"), func() -> void: order.append(1)),
+	])
+	await ct.resolve()
+	assert_array(order).contains_exactly([1, 2, 3, 0])
+
+
+func test_standby_skips_seats_without_abilities_at_four_seats() -> void:
+	# Seats 2, 0 and 3 have abilities in standby on seat 1's turn.
+	var state := States.make_table(4, {"current_player_id": 1})
+	var ct := _handler(state).check_timing
+	var order: Array[int] = []
+	ct.submit([
+		_entry(2, Cards.battle(1, 5000, "P2-CARD"), func() -> void: order.append(2)),
+		_entry(0, Cards.battle(1, 5000, "P0-CARD"), func() -> void: order.append(0)),
+		_entry(3, Cards.battle(1, 5000, "P3-CARD"), func() -> void: order.append(3)),
+	])
+	await ct.resolve()
+	assert_array(order).contains_exactly([2, 3, 0])
+
+
+func test_an_ability_triggered_mid_pass_for_an_earlier_seat_goes_next() -> void:
+	# 10.4.3.2 returns to 10.4.3.1 after every ability: the order restarts
+	# from the turn player, so seat 0's new ability (on seat 0's turn) beats
+	# seat 2's waiting one.
+	var state := States.make_table(3, {"current_player_id": 0})
+	var ct := _handler(state).check_timing
+	var order: Array[String] = []
+	var spawn := func() -> void:
+		order.append("p1")
+		ct.submit([_entry(0, Cards.battle(1, 5000, "P0-NEW"), func() -> void: order.append("p0-new"))])
+	ct.submit([
+		_entry(2, Cards.battle(1, 5000, "P2-CARD"), func() -> void: order.append("p2")),
+		_entry(1, Cards.battle(1, 5000, "P1-CARD"), spawn),
+	])
+	await ct.resolve()
+	assert_array(order).contains_exactly(["p1", "p0-new", "p2"])
+
+
+func test_within_one_seat_that_player_chooses_the_order_at_three_seats() -> void:
+	var state := States.make_table(3, {"current_player_id": 2})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [1]} # seat 0 picks its second ability first
+	var ct := _handler(state, input).check_timing
+	var order: Array[String] = []
+	ct.submit([
+		_entry(0, Cards.battle(1, 5000, "A"), func() -> void: order.append("0a")),
+		_entry(0, Cards.battle(1, 5000, "B"), func() -> void: order.append("0b")),
+		_entry(1, Cards.battle(1, 5000, "C"), func() -> void: order.append("1c")),
+	])
+	await ct.resolve()
+	assert_array(order).contains_exactly(["0b", "0a", "1c"])
+	assert_int(input.count_calls("choose_option")).is_equal(1)
+
+
+func test_crush_goes_clockwise_from_the_turn_player_at_four_seats() -> void:
+	var opts := {"allow_illegal": true, "current_player_id": 2}
+	for pid in range(4):
+		opts["p%d" % pid] = {"monster_zone": 2, "zone_cards": {1: Cards.battle(1, 5000, "P%d" % pid)}}
+	var state := States.make_table(4, opts)
+	var handler := _handler(state)
+	handler.events = GameEvents.new()
+	var crush_order: Array[int] = []
+	handler.events.battle_card_crushed.connect(func(pid: int, _z: int, _c: Dictionary) -> void:
+		crush_order.append(pid))
+
+	handler.check_timing.crush_now()
+
+	assert_array(crush_order).contains_exactly([2, 3, 0, 1])
+
+
+func test_rule_actions_reach_every_seat_at_four_seats() -> void:
+	var opts := {"allow_illegal": true, "current_player_id": 0}
+	for pid in range(4):
+		opts["p%d" % pid] = {"monster_zone": 2, "zone_cards": {
+			1: Cards.battle(1, 5000, "CRUSH-%d" % pid), 4: Cards.strategy(1, "ILLEGAL-%d" % pid)}}
+	var state := States.make_table(4, opts)
+
+	await _handler(state).check_timing.resolve()
+
+	for pid in range(4):
+		assert_bool(state.players[pid].zone_has_cards(1)).is_false()
+		assert_bool(state.players[pid].zone_has_cards(4)).is_false()
+		assert_int(state.players[pid].discard_pile.size()).is_equal(2)
+
+
+func _four_seats_with_recorded_watchers(turn_pid: int) -> GameState:
+	var opts := {"current_player_id": turn_pid}
+	for pid in range(4):
+		opts["p%d" % pid] = {"zone_cards": {3: _recorded("W%d" % pid)}}
+	return States.make_table(4, opts)
+
+
+func test_phase_triggers_reach_every_seat_clockwise_at_four_seats() -> void:
+	var state := _four_seats_with_recorded_watchers(3)
+	var s := _recorder_session(state, ScriptedPlayerInput.new(), ["on_phase_start", "on_phase_end"])
+	var recorder: Recorder = s["recorder"]
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.MAIN)
+	await handler.check_timing.resolve()
+	handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
+	await handler.check_timing.resolve()
+
+	assert_array(recorder.seen).contains_exactly([
+		"phase:W3", "phase:W0", "phase:W1", "phase:W2",
+		"phase-end:W3", "phase-end:W0", "phase-end:W1", "phase-end:W2"])
+
+
+func test_invasion_watchers_on_every_seat_see_an_invasion_at_four_seats() -> void:
+	var state := _four_seats_with_recorded_watchers(1)
+	var s := _recorder_session(state, ScriptedPlayerInput.new(), ["on_invasion_observed"])
+	var recorder: Recorder = s["recorder"]
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.dispatcher.trigger_invasion_observed(1, 5, 6)
+	await handler.check_timing.resolve()
+
+	assert_array(recorder.seen).contains_exactly(["invasion:W1", "invasion:W2", "invasion:W3", "invasion:W0"])
 
 
 # --- Running an ability ---

@@ -410,10 +410,11 @@ func _collect_monster_advance_entries(player_id: int, from_zone: int, to_zone: i
 
 
 func trigger_phase_start(phase: CardEnums.GamePhase) -> void:
-	## Trigger phase start on all active cards for both players.
-	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first.
+	## Trigger phase start on all active cards for every player.
+	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first
+	## (clockwise from them at All Together: CheckTiming).
 	var entries: Array = []
-	for player_id in range(2):
+	for player_id in range(game_state.seat_count()):
 		entries.append_array(_collect_phase_entries(player_id, phase, true))
 	check_timing.submit(entries)
 
@@ -421,10 +422,11 @@ func trigger_phase_start(phase: CardEnums.GamePhase) -> void:
 
 
 func trigger_phase_end(phase: CardEnums.GamePhase) -> void:
-	## Trigger phase end on all active cards for both players.
-	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first.
+	## Trigger phase end on all active cards for every player.
+	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first
+	## (clockwise from them at All Together: CheckTiming).
 	var entries: Array = []
-	for player_id in range(2):
+	for player_id in range(game_state.seat_count()):
 		entries.append_array(_collect_phase_entries(player_id, phase, false))
 	check_timing.submit(entries)
 
@@ -618,7 +620,7 @@ func trigger_strategy_discarded(player_id: int, strategy_card: Dictionary) -> vo
 
 
 func trigger_invasion_observed(invading_player_id: int, from_zone: int, to_zone: int) -> void:
-	## Trigger on ALL active cards for BOTH players when a monster invades.
+	## Trigger on ALL active cards for EVERY player when a monster invades.
 	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first.
 	check_timing.submit(_collect_invasion_observed_entries(invading_player_id, from_zone, to_zone))
 
@@ -627,7 +629,7 @@ func trigger_invasion_observed(invading_player_id: int, from_zone: int, to_zone:
 
 func _collect_invasion_observed_entries(invading_player_id: int, from_zone: int, to_zone: int) -> Array:
 	var entries: Array = []
-	for pid in range(2):
+	for pid in range(game_state.seat_count()):
 		entries.append_array(_collect(_live_event("on_invasion_observed").for_master(pid)
 				.by_player(invading_player_id), _active_cards(pid),
 				[invading_player_id, from_zone, to_zone]))
@@ -728,10 +730,10 @@ func _collect_opponent_zone_card_destroyed_entries(destroyed_player_id: int, des
 
 
 func _collect_card_returned_from_discard_entries(returning_player_id: int, card: Dictionary) -> Array:
-	## Standby entries for on_card_returned_from_discard on BOTH players' zone
+	## Standby entries for on_card_returned_from_discard on EVERY player's zone
 	## tops: "returned_by_opponent" names who returned it.
 	var entries: Array = []
-	for pid in range(2):
+	for pid in range(game_state.seat_count()):
 		var ev := _live_event("on_card_returned_from_discard").for_master(pid).by_player(returning_player_id)
 		entries.append_array(_collect(ev, _zone_tops(game_state.players[pid]), [card]))
 	return entries
