@@ -19,6 +19,8 @@ SCRIPTS = [
     "tests/sim/test_base_cache.sh",
     "tests/sim/test_sim_verdicts.sh",
     "tests/sim/test_sim_plan.sh",
+    "tests/sim/test_all_together_sim.sh",
+    "tests/sim/run_all_together_sim.sh",
     "tests/harness/run_harness.sh",
     "tests/run_unit_tests.sh",
     "scripts/tools/merge_ticket.sh",

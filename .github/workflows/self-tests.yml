@@ -51,6 +51,7 @@ jobs:
           - tests/test_import_noise.sh
           - tests/sim/test_base_cache.sh
           - tests/sim/test_sim_plan.sh
+          - tests/sim/test_all_together_sim.sh
           - tests/sim/test_sim_verdicts.sh
     steps:
       - uses: actions/checkout@v4

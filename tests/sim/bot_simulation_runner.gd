@@ -4,6 +4,7 @@ extends Node
 ## Usage: godot --headless --path . tests/sim/BotSimulationRunner.tscn \
 ##          [-- --games=N --seed=S --p1=HARD --p2=KAIJU --deck1="Name" --deck2="Name"]
 ##          [--only-game=N] [--trace]
+##          [--table=all-together --seats=3|4 ...]  (N-seat: all_together_sim_runner.gd)
 ## Command-line args override the exports below (difficulty by enum name).
 ## --only-game=N plays just game N of the run (its seed and starting player),
 ## numbered N. --trace prints [SimTrace] lines: a pile snapshot at each turn
@@ -78,6 +79,8 @@ func _ready() -> void:
 	# Uncap frame rate for maximum simulation speed
 	Engine.max_fps = 0
 	Engine.physics_ticks_per_second = 10000
+	if _hand_off_to_all_together():
+		return
 	_apply_cmdline_overrides()
 	if base_seed == 0:
 		base_seed = randi()
@@ -92,6 +95,24 @@ func _ready() -> void:
 	for i in range(2):
 		print("[SimDeck] p%d %s" % [i + 1, deck_files[i]])
 	_start_next_game()
+
+
+## `--table=all-together` plays an N-seat table: the All Together runner
+## takes over with the same arguments (all_together_sim_runner.gd). Reads
+## the arguments only: a Head-to-head run (no --table, or --table=head-to-head)
+## goes on exactly as before. An unknown table is a [SimFatal].
+func _hand_off_to_all_together() -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--table="):
+			continue
+		var table: String = arg.substr("--table=".length())
+		if table == "all-together":
+			get_tree().change_scene_to_file.call_deferred("res://tests/sim/AllTogetherSimRunner.tscn")
+			return true
+		if table != "head-to-head":
+			_fatal("--table=%s: unknown table (head-to-head or all-together)" % table)
+			return true
+	return false
 
 
 ## The absolute path of the .deck file a deck spec names, or "" when none:
@@ -151,6 +172,7 @@ func _apply_cmdline_overrides() -> void:
 			"--record-replays": record_replays = true
 			"--trace": trace = true
 			"--only-game": only_game = maxi(int(value), 1)
+			"--table": pass # head-to-head: checked by _hand_off_to_all_together
 			_: push_warning("BotSimulationRunner: unknown arg %s" % arg)
 	# After the loop, so it wins over --games in any argument order. Games
 	# run in order from _games_completed: start at N-1 and stop after N.
