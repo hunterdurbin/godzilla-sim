@@ -954,7 +954,8 @@ func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1
 	var is_battle: bool = card.get("card_type") == CardEnums.CardType.BATTLE
 	if is_battle and is_play_on_top_hosted(player_id, card, zone_idx):
 		return []
-	var rank_limit: int = game_state.players[1 - player_id if is_battle else player_id].monster_zone
+	var rank_limit: int = RulesEngine.battle_rank_limit(game_state, player_id) if is_battle \
+			else game_state.players[player_id].monster_zone
 	if int(card.get("rank", 99)) <= rank_limit:
 		return []
 	if ignores_play_rank(player_id, card):
@@ -1435,19 +1436,21 @@ func is_opponent_end_phase_draw_blocked(drawing_player_id: int) -> bool:
 func opponent_end_phase_draw_blocker(drawing_player_id: int) -> Dictionary:
 	## The opponent's card that blocks the drawing player's end-phase draw
 	## (blocks_opponent_end_phase_draw, EBP04-030; see
-	## is_opponent_end_phase_draw_blocked), or {}: the monster, then the zones.
-	var opponent_id: int = 1 - drawing_player_id
-	var opponent := game_state.players[opponent_id]
-	var ctx_card := opponent.current_monster
-	var effect := get_effect(ctx_card)
-	if effect and effect.blocks_opponent_end_phase_draw(_build_context(opponent_id, ctx_card)):
-		return ctx_card
-	for i in range(8):
-		var zone_card := opponent.get_zone_top_card(i)
-		if not zone_card.is_empty():
-			var ze := get_effect(zone_card)
-			if ze and ze.blocks_opponent_end_phase_draw(_build_context(opponent_id, zone_card)):
-				return zone_card
+	## is_opponent_end_phase_draw_blocked), or {}: the monster, then the zones
+	## — at All Together every opponent's, clockwise from the drawing
+	## player's left (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
+	for opponent in game_state.get_opponents(drawing_player_id):
+		var opponent_id: int = opponent.player_id
+		var ctx_card := opponent.current_monster
+		var effect := get_effect(ctx_card)
+		if effect and effect.blocks_opponent_end_phase_draw(_build_context(opponent_id, ctx_card)):
+			return ctx_card
+		for i in range(8):
+			var zone_card := opponent.get_zone_top_card(i)
+			if not zone_card.is_empty():
+				var ze := get_effect(zone_card)
+				if ze and ze.blocks_opponent_end_phase_draw(_build_context(opponent_id, zone_card)):
+					return zone_card
 	return {}
 
 
