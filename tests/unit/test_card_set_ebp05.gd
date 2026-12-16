@@ -74,10 +74,10 @@ func test_little_godzilla_evolves_into_godzilla_jr() -> void:
 
 
 func test_ebp05_is_unrestricted_only() -> void:
-	for mode: String in ["rumble_west", "rumble_east", "bulkzilla"]:
-		assert_bool(GameModeValidator.is_card_valid_for_mode("EBP05-001", mode)) \
-			.override_failure_message("EBP05 legal in %s before release" % mode).is_false()
-	assert_bool(GameModeValidator.is_card_valid_for_mode("EBP05-001", "unrestricted")).is_true()
+	for format_id: String in ["rumble_west", "rumble_east", "bulkzilla"]:
+		assert_bool(FormatValidator.is_card_valid_for_format("EBP05-001", format_id)) \
+			.override_failure_message("EBP05 legal in %s before release" % format_id).is_false()
+	assert_bool(FormatValidator.is_card_valid_for_format("EBP05-001", "unrestricted")).is_true()
 
 
 func test_overlord_cards_carry_the_template_flag() -> void:

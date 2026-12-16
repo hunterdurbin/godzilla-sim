@@ -143,15 +143,15 @@ func validate_decklist(deck_name: String) -> Array[String]:
 	return DeckValidator.validate(data["monster"], data["main"])
 
 
-func is_decklist_valid_for_mode(deck_name: String, mode_id: String) -> bool:
-	## Empty mode_id = "Any" → always true. Otherwise loads the deck and runs
-	## GameModeValidator.validate; missing/unloadable decks count as ineligible.
-	if mode_id.is_empty():
+func is_decklist_valid_for_format(deck_name: String, format_id: String) -> bool:
+	## Empty format_id = "Any" → always true. Otherwise loads the deck and runs
+	## FormatValidator.validate; missing/unloadable decks count as ineligible.
+	if format_id.is_empty():
 		return true
 	var data := load_decklist(deck_name)
 	if data.is_empty():
 		return false
-	return GameModeValidator.validate(mode_id, data["monster"], data["main"]).is_empty()
+	return FormatValidator.validate(format_id, data["monster"], data["main"]).is_empty()
 
 
 func get_decklist_warnings(deck_name: String) -> Array[String]:

@@ -171,7 +171,7 @@ func _on_seated(_room: String, pid: int) -> void:
 	_log("seated as player %d, sent deck '%s'" % [pid, deck])
 
 
-## Random decklist that passes GameModeValidator for the current mode,
+## Random decklist that passes FormatValidator for the current mode,
 ## excluding `exclude`; "" when none passes. A fresh machine has the
 ## decklists DecklistManager seeds, which this loop validates like any other
 ## (hunterdurbin/godzilla-sim-issue-tracker#105): no fallback, since any
@@ -185,8 +185,8 @@ func _pick_valid_deck(exclude: String) -> String:
 		var data := DecklistManager.load_decklist(deck_name)
 		if data.is_empty():
 			continue
-		var errors := GameModeValidator.validate(
-			NetworkManager.game_mode, data.get("monster", []), data.get("main", []))
+		var errors := FormatValidator.validate(
+			NetworkManager.format, data.get("monster", []), data.get("main", []))
 		if errors.is_empty():
 			valid.append(deck_name)
 	if valid.is_empty():

@@ -1,24 +1,24 @@
 extends GdUnitTestSuite
 
-## GameModeValidator restricted lists: `restricted_0` bans a card outright
+## FormatValidator restricted lists: `restricted_0` bans a card outright
 ## (0 copies), `restricted_1` caps it at a single copy across monster + main.
 
 
-func _errors(mode: String, main_entries: Array) -> Array[String]:
-	var m := GameModeValidator.get_mode(mode)
-	return GameModeValidator._validate_pool_restrictions(m, [], main_entries)
+func _errors(format_id: String, main_entries: Array) -> Array[String]:
+	var m := FormatValidator.get_format(format_id)
+	return FormatValidator._validate_pool_restrictions(m, [], main_entries)
 
 
-func _invalid(mode: String, main_entries: Array) -> Dictionary:
-	var m := GameModeValidator.get_mode(mode)
+func _invalid(format_id: String, main_entries: Array) -> Dictionary:
+	var m := FormatValidator.get_format(format_id)
 	var invalid: Dictionary = {}
-	GameModeValidator._flag_pool_invalid(m["card_pool"], mode, [], main_entries, invalid)
+	FormatValidator._flag_pool_invalid(m["card_pool"], format_id, [], main_entries, invalid)
 	return invalid
 
 
 func test_restricted_0_cards_listed_in_all_three_formats() -> void:
-	for mode in ["rumble_west", "rumble_east", "bulkzilla"]:
-		var pool: Dictionary = GameModeValidator.get_mode(mode)["card_pool"]
+	for format_id in ["rumble_west", "rumble_east", "bulkzilla"]:
+		var pool: Dictionary = FormatValidator.get_format(format_id)["card_pool"]
 		assert_array(pool["restricted_0"]).contains(["EBP01-079", "EBP03-016"])
 		assert_array(pool["restricted_1"]).not_contains(["EBP01-079", "EBP03-016"])
 

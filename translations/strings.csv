@@ -587,7 +587,7 @@ STR_PUBLIC_JOIN,Join,参加
 STR_PUBLIC_CREATING,Creating public lobby...,公開ロビーを作成中...
 STR_PUBLIC_CREATE_FAILED_FMT,Failed to create lobby (error %d),ロビーの作成に失敗しました (エラー %d)
 STR_PUBLIC_LOBBY_CREATED,Lobby created! Waiting for opponent...,ロビーを作成しました! 対戦相手を待機中...
-STR_PUBLIC_DECK_INVALID_MODE,Deck is not valid for this game mode.,このゲームモードでは無効なデッキです。
+STR_PUBLIC_DECK_INVALID_FORMAT,Deck is not valid for this format.,このフォーマットでは無効なデッキです。
 STR_PUBLIC_JOINING_FMT,Joining room %s...,ルーム %s に参加中...
 STR_PUBLIC_JOIN_FAILED_FMT,Failed to join room (error %d),ルームへの参加に失敗しました (エラー %d)
 STR_PUBLIC_OPPONENT_CONNECTED_STARTING,Opponent connected! Starting game...,対戦相手が接続しました! ゲームを開始します...
@@ -608,16 +608,16 @@ STR_GB_OPPONENT_FOUND_AUTO_FMT,Auto-start in %ds...,%d 秒後に自動開始...
 STR_GB_ACTION_SENDING,Syncing…,同期中…
 STR_PUBLIC_HOST_DECLINED_MATCH,Host is busy in a bot match. Please join another lobby.,ホストはボット対戦中です。別のロビーに参加してください。
 STR_PUBLIC_LOBBIES,Public Lobbies,公開ロビー
-STR_GAME_MODE,GAME MODE,ゲームモード
+STR_LOBBY_FORMAT,FORMAT,フォーマット
 STR_CREATE_LOBBY,Create Lobby,ロビー作成
-STR_MODE_RUMBLE_WEST,Rumble (West),攻防戦 (西)
-STR_MODE_RUMBLE_EAST,Rumble (East),攻防戦 (東)
-STR_MODE_UNRESTRICTED,Unrestricted,アンリミテッド
-STR_MODE_BULKZILLA,BULKZILLA,BULKZILLA
-STR_MODE_RUMBLE_WEST_DESC,Western tournament format. Uses every Western-released set with a small banlist.,西部トーナメント形式。西部で発売済みの全セットと少数の禁止カードを含みます。
-STR_MODE_RUMBLE_EAST_DESC,Tracks the latest Japanese release. Includes every currently-implemented set with a small banlist.,最新の日本版リリースに準拠。現在実装されている全セットと少数の禁止カードを含みます。
-STR_MODE_UNRESTRICTED_DESC,"Every implemented card is legal except those an errata replaced, with no other banned or restricted cards. Newly spoiled cards are introduced here first, before they join a Rumble format. Standard deck-building rules still apply.",エラッタで置き換えられたカードを除き、実装済みのすべてのカードが使用可能で、ほかに禁止・制限カードはありません。新しく公開されたカードは攻防戦に加わる前に、まずここで使用可能になります。通常のデッキ構築ルールは適用されます。
-STR_MODE_BULKZILLA_DESC,Budget format. Starter decks plus common and uncommon booster cards. The full allow list is shown below.,低予算形式。スターターデッキに加え、コモンとアンコモンのブースターカードが使用可能。許可リストの全体は下に表示されます。
+STR_FORMAT_RUMBLE_WEST,Rumble (West),攻防戦 (西)
+STR_FORMAT_RUMBLE_EAST,Rumble (East),攻防戦 (東)
+STR_FORMAT_UNRESTRICTED,Unrestricted,アンリミテッド
+STR_FORMAT_BULKZILLA,BULKZILLA,BULKZILLA
+STR_FORMAT_RUMBLE_WEST_DESC,Western tournament format. Uses every Western-released set with a small banlist.,西部トーナメント形式。西部で発売済みの全セットと少数の禁止カードを含みます。
+STR_FORMAT_RUMBLE_EAST_DESC,Tracks the latest Japanese release. Includes every currently-implemented set with a small banlist.,最新の日本版リリースに準拠。現在実装されている全セットと少数の禁止カードを含みます。
+STR_FORMAT_UNRESTRICTED_DESC,"Every implemented card is legal except those an errata replaced, with no other banned or restricted cards. Newly spoiled cards are introduced here first, before they join a Rumble format. Standard deck-building rules still apply.",エラッタで置き換えられたカードを除き、実装済みのすべてのカードが使用可能で、ほかに禁止・制限カードはありません。新しく公開されたカードは攻防戦に加わる前に、まずここで使用可能になります。通常のデッキ構築ルールは適用されます。
+STR_FORMAT_BULKZILLA_DESC,Budget format. Starter decks plus common and uncommon booster cards. The full allow list is shown below.,低予算形式。スターターデッキに加え、コモンとアンコモンのブースターカードが使用可能。許可リストの全体は下に表示されます。
 STR_DB_FORMAT_INFO_TOOLTIP,Show format rules,形式のルールを表示
 STR_DB_FORMAT_INFO_TITLE_FMT,Format Info — %s,形式情報 — %s
 STR_DB_FORMAT_INFO_ALL_ALLOWED,"All cards are allowed in this format, except those an errata replaced.",この形式では、エラッタで置き換えられたカードを除き、すべてのカードが使用可能です。

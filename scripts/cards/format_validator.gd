@@ -1,25 +1,25 @@
-class_name GameModeValidator
-## Validates decklists against game mode-specific rules and exposes the
-## per-mode card pool used by the deck builder to show only legal cards.
+class_name FormatValidator
+## Validates decklists against a format's rules (GLOSSARY.md § Format:
+## which cards and decks are legal) and exposes the per-format card pool used by the deck builder to show only legal cards.
 ##
-## Each mode's `card_pool` dict may contain:
+## Each format's `card_pool` dict may contain:
 ##   include_sets       : Array[String] — whole sets added to the pool
 ##   include_cards      : Array[String] — specific card IDs added beyond `include_sets`
 ##   exclude_cards      : Array[String] — ban list; wins over every include above
 ##   restricted_0       : Array[String] — 0 copies allowed across monster + main
 ##   restricted_1       : Array[String] — max 1 copy across monster + main
 ##   choice_restricted  : Array[Array[String]] — pair lists; only one per pair allowed
-## Modes without a `card_pool` (e.g. unrestricted) accept every card except
+## Formats without a `card_pool` (e.g. unrestricted) accept every card except
 ## the ERRATA_REPLACED_BY ones and run no other per-pool checks — standard
 ## deck-building rules (DeckValidator) still apply.
 
 const _BULKZILLA_POOL = preload("res://scripts/cards/pools/bulkzilla_card_pool.gd")
 
-const MODES: Array[Dictionary] = [
+const FORMATS: Array[Dictionary] = [
 	{
 		"id": "rumble_west",
-		"label": "STR_MODE_RUMBLE_WEST",
-		"desc": "STR_MODE_RUMBLE_WEST_DESC",
+		"label": "STR_FORMAT_RUMBLE_WEST",
+		"desc": "STR_FORMAT_RUMBLE_WEST_DESC",
 		# West format tracks the Western release. Update `include_sets`
 		# below as new sets reach the Western release.
 		"card_pool": {
@@ -33,8 +33,8 @@ const MODES: Array[Dictionary] = [
 	},
 	{
 		"id": "rumble_east",
-		"label": "STR_MODE_RUMBLE_EAST",
-		"desc": "STR_MODE_RUMBLE_EAST_DESC",
+		"label": "STR_FORMAT_RUMBLE_EAST",
+		"desc": "STR_FORMAT_RUMBLE_EAST_DESC",
 		# East format tracks the latest Japanese release. Contains every
 		# currently-implemented set.
 		"card_pool": {
@@ -48,8 +48,8 @@ const MODES: Array[Dictionary] = [
 	},
 	{
 		"id": "unrestricted",
-		"label": "STR_MODE_UNRESTRICTED",
-		"desc": "STR_MODE_UNRESTRICTED_DESC",
+		"label": "STR_FORMAT_UNRESTRICTED",
+		"desc": "STR_FORMAT_UNRESTRICTED_DESC",
 		# No `card_pool` → every implemented card is legal (newly spoiled sets
 		# land here first, before joining a Rumble pool) except the
 		# ERRATA_REPLACED_BY ones, and no other ban/restricted lists apply.
@@ -58,12 +58,12 @@ const MODES: Array[Dictionary] = [
 	},
 	{
 		"id": "bulkzilla",
-		"label": "STR_MODE_BULKZILLA",
-		"desc": "STR_MODE_BULKZILLA_DESC",
+		"label": "STR_FORMAT_BULKZILLA",
+		"desc": "STR_FORMAT_BULKZILLA_DESC",
 		# BULKZILLA: starter decks plus any common/uncommon booster cards.
 		# The individual allow list lives in `scripts/cards/pools/bulkzilla_card_pool.gd`
 		# (rarity-annotated for readability) and is spliced in at runtime
-		# via `_get_resolved_modes`. Keep this `include_cards` slot empty.
+		# via `_get_resolved_formats`. Keep this `include_cards` slot empty.
 		"card_pool": {
 			"include_sets": ["ESD01", "ESD02"],
 			"include_cards": [],
@@ -76,7 +76,7 @@ const MODES: Array[Dictionary] = [
 ]
 
 ## Card numbers an official errata replaced with another number: banned in
-## EVERY mode, Unrestricted included, ahead of any card pool; the "not
+## EVERY format, Unrestricted included, ahead of any card pool; the "not
 ## allowed" error names the number to play instead. Official errata 2026.11.20
 ## (https://en.godzilla-cardgame.com/errata/982/): ESD01-016/ESD01-016+ are
 ## recognized as EPR-004/EPR-004+ for deck construction.
@@ -90,36 +90,36 @@ const ERR_NOT_IN_FORMAT := "STR_VALIDATE_NOT_IN_FORMAT_FMT"
 const ERR_BANNED_USE_INSTEAD := "STR_VALIDATE_BANNED_USE_INSTEAD_FMT"
 
 
-static func normalize_mode_id(game_mode: String) -> String:
-	## Legacy ids from saved settings/decks and server rooms:
+static func normalize_format_id(format_id: String) -> String:
+	## Legacy ids from saved settings and server rooms:
 	##   "rumble"   (pre East/West split) -> rumble_west (the new default)
 	##   "no_rules" (renamed, now enforces deck rules) -> unrestricted
-	if game_mode == "rumble":
+	if format_id == "rumble":
 		return "rumble_west"
-	if game_mode == "no_rules":
+	if format_id == "no_rules":
 		return "unrestricted"
-	return game_mode
+	return format_id
 
 
-static var _modes_resolved: Array[Dictionary] = []
+static var _formats_resolved: Array[Dictionary] = []
 
 
-static func _get_resolved_modes() -> Array[Dictionary]:
-	## Returns MODES with any dynamic pool data injected. Currently this
+static func _get_resolved_formats() -> Array[Dictionary]:
+	## Returns FORMATS with any dynamic pool data injected. Currently this
 	## means splicing BulkzillaCardPool.CARDS into the BULKZILLA entry's
 	## `include_cards`. Cached on first access; the data files are loaded
 	## at project start so cache invalidation isn't a concern.
-	if _modes_resolved.is_empty():
-		_modes_resolved = MODES.duplicate(true)
-		for m in _modes_resolved:
+	if _formats_resolved.is_empty():
+		_formats_resolved = FORMATS.duplicate(true)
+		for m in _formats_resolved:
 			if m.get("id") == "bulkzilla":
 				m.card_pool.include_cards = _BULKZILLA_POOL.CARDS.duplicate()
-	return _modes_resolved
+	return _formats_resolved
 
 
-static func get_mode(game_mode: String) -> Dictionary:
-	var lookup := normalize_mode_id(game_mode)
-	for m in _get_resolved_modes():
+static func get_format(format_id: String) -> Dictionary:
+	var lookup := normalize_format_id(format_id)
+	for m in _get_resolved_formats():
 		if m.id == lookup:
 			return m
 	return {}
@@ -130,7 +130,7 @@ static func get_spoiled_sets(card_ids: Array) -> Array[String]:
 	## newly spoiled sets, playable only in `unrestricted` until released.
 	## Non-deck sets (the "RAGE" system cards) are ignored.
 	var released: Dictionary = {}
-	for m in _get_resolved_modes():
+	for m in _get_resolved_formats():
 		if str(m.get("id", "")).begins_with("rumble"):
 			for s in m.card_pool.get("include_sets", []):
 				released[s] = true
@@ -144,28 +144,28 @@ static func get_spoiled_sets(card_ids: Array) -> Array[String]:
 	return spoiled
 
 
-static func get_mode_label(mode_id: String) -> String:
-	var m := get_mode(mode_id)
+static func get_format_label(format_id: String) -> String:
+	var m := get_format(format_id)
 	if m.is_empty():
-		return mode_id
+		return format_id
 	return Loc.t(m.label)
 
 
-static func is_card_valid_for_mode(card_number: String, game_mode: String) -> bool:
+static func is_card_valid_for_format(card_number: String, format_id: String) -> bool:
 	## Valid-card engine. Priority order (first match wins):
-	##   0. ERRATA_REPLACED_BY — banned in every mode, even without a pool.
+	##   0. ERRATA_REPLACED_BY — banned in every format, even without a pool.
 	##   1. `exclude_cards` ban list — wins over everything; lets you drop a
 	##      single card without removing the whole set.
 	##   2. `include_cards` allow list — adds specific cards even when their
 	##      set isn't in `include_sets`.
 	##   3. `include_sets` allow list — the card's set prefix must appear.
-	## Modes without a `card_pool` entry (e.g. unrestricted) accept every card
+	## Formats without a `card_pool` entry (e.g. unrestricted) accept every card
 	## except the ERRATA_REPLACED_BY ones.
 	## `card_number` may include a "+" reprint suffix; we match on the base.
 	var base: String = card_number.trim_suffix("+")
 	if ERRATA_REPLACED_BY.has(base):
 		return false
-	var m := get_mode(game_mode)
+	var m := get_format(format_id)
 	if m.is_empty() or not m.has("card_pool"):
 		return true
 	var pool: Dictionary = m["card_pool"]
@@ -177,21 +177,21 @@ static func is_card_valid_for_mode(card_number: String, game_mode: String) -> bo
 	return set_prefix in pool.get("include_sets", [])
 
 
-static func validate(game_mode: String, monster_entries: Array, main_entries: Array) -> Array[String]:
-	## Returns an array of error strings for the given mode. Empty = valid.
-	var errors := DeckValidator.validate(monster_entries, main_entries, CardData.printing_for_mode(game_mode))
-	var m := get_mode(game_mode)
+static func validate(format_id: String, monster_entries: Array, main_entries: Array) -> Array[String]:
+	## Returns an array of error strings for the given format. Empty = valid.
+	var errors := DeckValidator.validate(monster_entries, main_entries, CardData.printing_for_format(format_id))
+	var m := get_format(format_id)
 	if not m.is_empty():
 		errors.append_array(_validate_pool_restrictions(m, monster_entries, main_entries))
 	return errors
 
 
-static func get_invalid_cards(game_mode: String, monster_entries: Array, main_entries: Array) -> Dictionary:
-	## Returns card_number -> true for cards with per-card errors in the given mode.
-	var invalid := DeckValidator.get_invalid_cards(monster_entries, main_entries, CardData.printing_for_mode(game_mode))
-	var m := get_mode(game_mode)
+static func get_invalid_cards(format_id: String, monster_entries: Array, main_entries: Array) -> Dictionary:
+	## Returns card_number -> true for cards with per-card errors in the given format.
+	var invalid := DeckValidator.get_invalid_cards(monster_entries, main_entries, CardData.printing_for_format(format_id))
+	var m := get_format(format_id)
 	if not m.is_empty():
-		_flag_pool_invalid(m.get("card_pool", {}), game_mode, monster_entries, main_entries, invalid)
+		_flag_pool_invalid(m.get("card_pool", {}), format_id, monster_entries, main_entries, invalid)
 	return invalid
 
 
@@ -203,14 +203,14 @@ static func _count_by_base(entries: Array) -> Dictionary:
 	return counts
 
 
-static func _flag_pool_invalid(pool: Dictionary, game_mode: String, monster_entries: Array, main_entries: Array, invalid: Dictionary) -> void:
+static func _flag_pool_invalid(pool: Dictionary, format_id: String, monster_entries: Array, main_entries: Array, invalid: Dictionary) -> void:
 	var all_entries: Array = monster_entries + main_entries
 	var card_counts: Dictionary = _count_by_base(all_entries)
 
 	# Cards not in the format's allow list (out-of-format / banned).
 	for entry in all_entries:
 		var cn: String = entry["card_number"]
-		if not is_card_valid_for_mode(cn, game_mode):
+		if not is_card_valid_for_format(cn, format_id):
 			invalid[cn] = true
 
 	# Restricted lists: flag every copy if the base id is over its limit.
@@ -231,13 +231,13 @@ static func _flag_pool_invalid(pool: Dictionary, game_mode: String, monster_entr
 					invalid[entry["card_number"]] = true
 
 
-static func _validate_pool_restrictions(mode: Dictionary, monster_entries: Array, main_entries: Array) -> Array[String]:
+static func _validate_pool_restrictions(format_def: Dictionary, monster_entries: Array, main_entries: Array) -> Array[String]:
 	var errors: Array[String] = []
-	## The out-of-format check (incl. ERRATA_REPLACED_BY) runs for every mode;
-	## a mode without a `card_pool` has no restricted lists to check.
-	var pool: Dictionary = mode.get("card_pool", {})
-	var mode_id: String = mode.get("id", "")
-	var format_label: String = Loc.t(mode.get("label", ""))
+	## The out-of-format check (incl. ERRATA_REPLACED_BY) runs for every format;
+	## a format without a `card_pool` has no restricted lists to check.
+	var pool: Dictionary = format_def.get("card_pool", {})
+	var format_id: String = format_def.get("id", "")
+	var format_label: String = Loc.t(format_def.get("label", ""))
 	var card_counts: Dictionary = _count_by_base(monster_entries + main_entries)
 	var seen_out_of_format: Dictionary = {}
 
@@ -247,7 +247,7 @@ static func _validate_pool_restrictions(mode: Dictionary, monster_entries: Array
 		var base: String = cn.trim_suffix("+")
 		if seen_out_of_format.has(base):
 			continue
-		if not is_card_valid_for_mode(cn, mode_id):
+		if not is_card_valid_for_format(cn, format_id):
 			seen_out_of_format[base] = true
 			var tmpl: Dictionary = CardData.CARD_TEMPLATES.get(cn, {})
 			var card_name: String = tmpl.get("name", base)

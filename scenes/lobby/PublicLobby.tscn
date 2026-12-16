@@ -55,7 +55,7 @@ theme_override_constants/separation = 6
 
 [node name="ModeLabel" type="Label" parent="CenterContainer/VBoxContainer/SettingsRow/ModeSelect"]
 layout_mode = 2
-text = "STR_GAME_MODE"
+text = "STR_LOBBY_FORMAT"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(0.9, 0.3, 0.1, 1)
