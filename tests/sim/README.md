@@ -21,6 +21,59 @@ played: a sim never silently plays another deck. `run_sim_diff.sh` stops
 waiting on such a run and reports `FATAL (base|head): <reason>` in place of
 that pair's comparison (STATUS 1).
 
+## All Together table (N seats)
+
+`--table=all-together --seats=3|4` plays an All Together table
+(hunterdurbin/godzilla-sim-issue-tracker#218; hunterdurbin/godzilla-sim-issue-tracker#211 rows 5 and 21) instead of
+Head-to-head. It is a **separate run, not a diff**: it has no baseline yet, and
+`run_sim_diff.sh` stays Head-to-head. Without `--table` (or with
+`--table=head-to-head`) nothing changes: same code path, RNG use and output.
+
+```bash
+tests/sim/run_all_together_sim.sh <godot> [--seats 4] [--games 5] [runner args...]
+# or the runner directly (BotSimulationRunner hands off on --table=all-together):
+<godot> --headless --path . res://tests/sim/BotSimulationRunner.tscn -- \
+    --table=all-together --seats=4 --games=5 --seed=7
+```
+
+Runner args (`all_together_sim_runner.gd`): `--games=` (5), `--seats=` (4),
+`--seed=` (game *i* seeds the RNG with `seed + i`), `--decks=a,b,...` one deck
+spec per seat in seat order, **cycled** when shorter than the table (default:
+the ESD01 and ESD02 starters alternate), `--deck1=`..`--deck4=` pin one seat,
+`--p1=`..`--p4=` bot difficulty per seat (HARD), `--max-turns=` (100) and
+`--game-timeout=` seconds (120). A deck spec is a decklist name or
+`@<path>`, as in Head-to-head; an unresolvable one is a `[SimFatal]`. The
+runner builds a `SessionConfig` (`table = ALL_TOGETHER`, `seat_count`, one deck
+per seat) and one `BotPlayer` per seat; the first player is the engine's seeded
+draw (`TurnManager.first_player_id`).
+
+The bots are **not N-aware yet** (bot ticket): they call `get_opponent()`,
+which `push_error`s at this table, so `ERROR` / `SCRIPT ERROR` lines are
+expected until the engine and bot tickets land. The harness reports them, it
+does not stop on them.
+
+Runner lines: `[SimATGame] game= seed= seats= first=pN` at each start;
+`[SimATResult] game= winner=pN|none win_type= turns= first= zones= reason=` at
+each end; `[SimATSummary]`; `[SimATDone]`. `win_type` is `invasion` or
+`counter-point` (from the engine's game-over reason; counter-point victory at
+N seats is a later ticket, so today that is the Head-to-head counter victory
+the engine still reports), `turn-limit` (more than `--max-turns` turns),
+`hang` (a game over `--game-timeout` s of wall clock: ended and reported,
+the run goes on) or `unknown` (any other reason).
+
+`run_all_together_sim.sh` runs it, stops it on `[SimATDone]` / `[SimFatal]`
+or after `SIM_AT_TIMEOUT` s (default 120 per game + 60; a wedged Godot is
+`kill -9`ed, never waited on), keeps the log at `$SIM_AT_LOG`, and prints
+`all_together_report.py`'s report: one row per game (winner seat, win type,
+turns, first seat, error count, reason), the totals, and the most common
+error sources (the `at:` line, or for a `push_error` its first three GDScript
+frames). A game with `[SimATGame]` but no result is a `hang`. Exit 0 only when
+every game finished with no error line, no hang and no turn-limit.
+
+Self-tests: `tests/sim/test_all_together_sim.sh` (fake Godot, seconds; in
+`self-tests.yml`) and `tests/unit/test_all_together_sim_runner.gd` (flag
+parsing, deck cycling, win types).
+
 ## Seed-matched behavioral diff
 
 Determinism is verified: with a pinned seed, `[SimResult]` lines are
