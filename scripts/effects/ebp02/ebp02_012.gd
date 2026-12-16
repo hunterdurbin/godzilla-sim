@@ -53,5 +53,6 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 	var stack_size: int = ctx.owner.get_zone_stack(zone_idx).size()
 	if stack_size < 3: # 1 (self) + 2 (under)
 		return
-	# Force counter the opponent's monster
-	await ctx.effect_handler.force_counter(ctx.opponent.player_id)
+	# Force counter the opponent's monster; this card's controller counters
+	# (counter points: hunterdurbin/godzilla-sim-issue-tracker#211 row 17).
+	await ctx.effect_handler.force_counter(ctx.opponent.player_id, ctx.owner.player_id)

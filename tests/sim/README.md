@@ -55,9 +55,10 @@ does not stop on them.
 Runner lines: `[SimATGame] game= seed= seats= first=pN` at each start;
 `[SimATResult] game= winner=pN|none win_type= turns= first= zones= reason=` at
 each end; `[SimATSummary]`; `[SimATDone]`. `win_type` is `invasion` or
-`counter-point` (from the engine's game-over reason; counter-point victory at
-N seats is a later ticket, so today that is the Head-to-head counter victory
-the engine still reports), `turn-limit` (more than `--max-turns` turns),
+`counter-point` (from the engine's game-over reason:
+`STR_LOG_REASON_INVASION_VICTORY`, or `CounterResolver.REASON_COUNTER_POINT_VICTORY`
+at 10 counter points; the Head-to-head counter victory never happens at this
+table, so it maps to `unknown`), `turn-limit` (more than `--max-turns` turns),
 `hang` (a game over `--game-timeout` s of wall clock: ended and reported,
 the run goes on) or `unknown` (any other reason).
 

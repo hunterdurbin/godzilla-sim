@@ -255,6 +255,8 @@ func _lost_abilities(card: Dictionary, note: bool) -> bool:
 	## remover is noted (GameEvents.passive_applied lose_abilities).
 	if _queries == null:
 		return false
+	if _queries.is_isolated_card(card):
+		return true  # The counter phase's isolation (AT-5.4.2): a rule, nothing to note.
 	var remover := _queries.ability_remover(card)
 	if remover.is_empty():
 		return false

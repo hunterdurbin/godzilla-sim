@@ -172,8 +172,10 @@ Rage-reset and destroy replacements, play costs) are not resolved yet: no
 **Lose abilities is one gate, not a per-card check** (GLOSSARY; ADR 0002).
 `EffectQueries.has_abilities(card)` / `ability_remover(card)` ask every
 active card's `makes_lose_abilities(ctx, card)` (EBP05-060) whether a
-topmost monster card has lost its abilities; `EffectModule.get_effect` /
-`has_trigger` and `TriggerGate` consult it, so a card that lost them has no
+topmost monster card has lost its abilities; in an All Together counter
+phase every card of an isolated opponent has lost them too
+(`is_isolated_card`, AT-5.4.2: a rule, so no remover and no note);
+`EffectModule.get_effect` / `has_trigger` and `TriggerGate` consult it, so a card that lost them has no
 effect for any module — no trigger is collected, no modifier or restriction
 is read, and <Overlord> stops blocking
 (`EnterZone.can_play_monster_on_top(player, q)`). Template flags other than

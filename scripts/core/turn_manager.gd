@@ -456,6 +456,10 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 	game_state.current_phase = CardEnums.GamePhase.COUNTER
 	phase_started.emit(CardEnums.GamePhase.COUNTER)
 	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.COUNTER))
+	if game_state.counter_opponent_id < 0:
+		await _choose_counter_opponent()
+		if is_game_over:
+			return
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
@@ -479,9 +483,34 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 	await effect_handler.check_timing.resolve() # 7.4.4
 	effect_handler.log_scope.end_action()
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.COUNTER)
+	# The counter phase ends: the isolation with it (AT-5.4.2).
+	game_state.counter_opponent_id = -1
 	phase_ended.emit(CardEnums.GamePhase.COUNTER)
 	await _await_confirmation("End Phase", "auto_phase_advance")
 	_begin_end_phase()
+
+
+func _choose_counter_opponent() -> void:
+	## The turn player's counter opponent, before the 7.4.1 check timing: the
+	## most advanced opponent by monster zone number; the turn player chooses
+	## (PlayerInput.choose_opponent) only among a tie (AT-5.4.1;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). From here until
+	## the counter phase ends the other opponents are isolated
+	## (GameState.is_isolated, AT-5.4.2). At Head-to-head, the opponent, with
+	## no prompt. Signals: GameEvents.counter_opponent_chosen.
+	var turn_player_id := game_state.current_player_id
+	var candidates := game_state.counter_opponent_candidates(turn_player_id)
+	var chosen: int = candidates[0]
+	if candidates.size() > 1:
+		# Not redundant: SignalPlayerInput's override is a coroutine.
+		@warning_ignore("redundant_await")
+		var answer: int = await player_input.choose_opponent(turn_player_id, candidates,
+				tr("STR_AH_CHOOSE_COUNTER_OPPONENT"))
+		if answer in candidates:
+			chosen = answer
+	game_state.counter_opponent_id = chosen
+	if events:
+		events.counter_opponent_chosen.emit(turn_player_id, chosen)
 
 
 func _begin_end_phase(from_sub: int = 0) -> void:
@@ -565,5 +594,6 @@ func _on_game_over(winner_id: int, reason_key: String) -> void:
 		return
 	is_game_over = true
 	flow_state = FlowState.GAME_OVER
+	game_state.counter_opponent_id = -1  # A counter-point victory ends the counter phase too.
 	log_message.emit(GameLog.game_over(winner_id, reason_key))
 	game_ended.emit(winner_id, reason_key)
