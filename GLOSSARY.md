@@ -277,7 +277,8 @@ _Avoid_: Pause, breakpoint, checkpoint, phase step (a lesson step is an instruct
 **Abandoned match**:
 A match its players leave before it has ended: by leaving to the menu,
 closing the game or disconnecting for good. Nothing that happens in it
-afterwards counts or is shown.
+afterwards counts or is shown. At an All Together table, conceding abandons
+the match too: it ends at once with no winner, since nobody is eliminated.
 _Avoid_: Torn-down match, quit mid-turn, dead match
 
 ## Tables and formats

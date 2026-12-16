@@ -288,7 +288,7 @@ func _first_player_chosen(sender_player_id: int, chosen_id: int) -> void:
 func _concede(loser_id: int) -> void:
 	if _session.turn_manager == null or _session.turn_manager.is_game_over:
 		return
-	_session.turn_manager._on_game_over(1 - loser_id, GameLog.concede_reason_key(loser_id))
+	_session.turn_manager.concede(loser_id)
 
 
 # --- Rematch (server-mediated) ---
