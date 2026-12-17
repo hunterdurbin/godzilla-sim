@@ -169,6 +169,19 @@ var _active_glow: Panel = null
 var _glow_style: StyleBoxFlat = null
 var _glow_tween: Tween = null
 
+## The choose-opponent ring (OpponentChoicePrompt;
+## hunterdurbin/godzilla-sim-issue-tracker#232): NONE, a CANDIDATE board the
+## player may pick, or the candidate the pointer or the controller cursor is
+## on (FOCUSED).
+enum ChoiceRing { NONE, CANDIDATE, FOCUSED }
+## The prototype's pick colour (all_together_layout_prototype `--hit`).
+const CHOICE_RING_COLOR := Color(0.776, 0.957, 0.196)
+var _choice_ring: Panel = null
+var _choice_ring_style: StyleBoxFlat = null
+## The playmat's drawn area in this board's own coordinates (the board keeps
+## the playmat's aspect, centred: `_update_layout`).
+var _playmat_rect := Rect2()
+
 # "Radial" outline effect: a bright segment sweeping around the border.
 # StyleBoxFlat can't vary alpha along its length, so a shader fades the drawn
 # border pixels by their perimeter position (arc length, not angle — angle
@@ -292,6 +305,10 @@ func _update_layout() -> void:
 	overlay.offset_left = x_offset
 	overlay.offset_right = x_offset + actual_width
 
+	_playmat_rect = Rect2(x_offset, 0.0, actual_width, size.y)
+	if _choice_ring:
+		_choice_ring.position = _playmat_rect.position
+		_choice_ring.size = _playmat_rect.size
 	if _active_glow:
 		_active_glow.position = Vector2(x_offset + GLOW_INSET, GLOW_INSET)
 		_active_glow.size = Vector2(actual_width - GLOW_INSET * 2.0, size.y - GLOW_INSET * 2.0)
@@ -373,6 +390,40 @@ func set_active_glow(on: bool) -> void:
 				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			_glow_tween.tween_property(_active_glow, "modulate:a", 1.0, half_period) \
 				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## Rings the playmat for the choose-opponent prompt (`ChoiceRing`): a thin
+## ring on a board the player may pick, a bold one on the board under the
+## pointer or the controller cursor. Drawn over the cards; takes no input.
+func set_choice_ring(ring: ChoiceRing) -> void:
+	if ring == ChoiceRing.NONE:
+		if _choice_ring:
+			_choice_ring.visible = false
+		return
+	if _choice_ring == null:
+		_choice_ring = Panel.new()
+		_choice_ring.name = "ChoiceRing"
+		_choice_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_choice_ring_style = StyleBoxFlat.new()
+		_choice_ring_style.draw_center = false
+		_choice_ring_style.set_corner_radius_all(10)
+		_choice_ring_style.anti_aliasing = true
+		_choice_ring.add_theme_stylebox_override("panel", _choice_ring_style)
+		add_child(_choice_ring)
+		_choice_ring.position = _playmat_rect.position
+		_choice_ring.size = _playmat_rect.size
+	var focused := ring == ChoiceRing.FOCUSED
+	_choice_ring_style.set_border_width_all(6 if focused else 3)
+	_choice_ring_style.border_color = Color(CHOICE_RING_COLOR, 1.0 if focused else 0.55)
+	_choice_ring_style.bg_color = Color(CHOICE_RING_COLOR, 0.12)
+	_choice_ring_style.draw_center = focused
+	_choice_ring.visible = true
+
+
+## The playmat's drawn area in canvas coordinates (the board's rect less the
+## side margins its aspect leaves): where a click picks this board.
+func playmat_global_rect() -> Rect2:
+	return get_global_transform() * _playmat_rect
 
 
 func _apply_radial_glow(speed: float) -> void:

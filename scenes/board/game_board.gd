@@ -141,6 +141,9 @@ var _client_gradients_applied: bool:
 @onready var _layout: BoardLayoutController = $BoardLayoutController
 ## The All Together table's opponent row (inactive at Head-to-head).
 @onready var all_together_layout: AllTogetherLayout = $AllTogetherLayout
+## The All Together choose-opponent prompt (closed at Head-to-head, where
+## no opponent choice is asked).
+@onready var opponent_choice: OpponentChoicePrompt = $OpponentChoicePrompt
 @onready var _fx_highlight: EffectHighlightController = $EffectHighlightController
 @onready var _zoom_ctl: CardZoomController = $CardZoomController
 @onready var _lobby_bot: LobbyBotController = $LobbyBotController
@@ -955,7 +958,7 @@ func assign_hand_spaces(spaces: Dictionary[int, Control]) -> void:
 
 ## The other seat at a Head-to-head table (the opponent hand buttons, the
 ## opponent hand fan); -1 at an All Together table, which has no one
-## opponent (its hands: AllTogetherLayout; buttons:
+## opponent (its hands: AllTogetherLayout; the buttons stay hidden there,
 ## hunterdurbin/godzilla-sim-issue-tracker#232).
 func head_to_head_opponent_seat() -> int:
 	return -1 if all_together_layout.active else 1 - local_player_id
@@ -969,6 +972,12 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	player_boards.append(pboard)
 	player_hands.append(hand)
 	pboard.hand_manager = hand
+
+
+## The opponents' row at an All Together table, left to right (the next
+## player … the previous player; AllTogetherLayout); [] at Head-to-head.
+func opponent_row_seats() -> Array[int]:
+	return all_together_layout.row_seats()
 
 
 ## The seat whose turn it is (host or client state).
@@ -1393,6 +1402,7 @@ func _execute_rematch() -> void:
 		_session.start_host_session(CardData, local_player_id, {}, session_config_override)
 		# All Together: no resize left playing, the row laid out afresh.
 		all_together_layout.reset()
+		opponent_choice.close()
 		for i in range(2):
 			if i < _turn_tracker_headers.size():
 				_turn_tracker_headers[i].text = GameLog.player_name(i)

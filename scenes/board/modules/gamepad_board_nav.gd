@@ -257,6 +257,7 @@ func _graph_ctx() -> Dictionary:
 		"hint_count": _hint_count(),
 		"zone_jail_side": _zone_jail_side(),
 		"rect_of": _rect_of,
+		"row_boards": _targets().row_board_count(),
 	}
 
 
@@ -441,6 +442,8 @@ func _apply_context() -> void:
 			var first := _first_ctx_element()
 			if first != "":
 				_enter_element(first)
+		"opponent_choice":
+			_enter_opponent_choice()
 		"choice":
 			if not _choice_buttons().is_empty():
 				_enter_element("choice_0")
@@ -455,6 +458,37 @@ func _apply_context() -> void:
 			else:
 				_update_cursor()
 	nav_state_changed.emit()
+
+
+## The choose-opponent prompt (All Together; OpponentChoicePrompt): the
+## whole board stays walkable, the cursor lands on the first lit card of a
+## target pick or mid-board on the first candidate, and the candidate under
+## it is ringed bold.
+func _enter_opponent_choice() -> void:
+	var prompt := _opponent_choice()
+	var lit: Dictionary = prompt.lit_zones if prompt else {}
+	# Still on a candidate's board (the next card of a pick): stay on that
+	# board, on its first lit card when the cursor is not on one.
+	var here := _resolve(_element) if _element != "" else {}
+	var seats: Array[int] = _ctx_valid.duplicate()
+	var here_pid := int(here.get("pid", -1))
+	if here_pid in seats:
+		var here_lit: Array = lit.get(here_pid, [])
+		if here_lit.is_empty() or (here.get("kind", "") == "zone" and int(here["idx"]) in here_lit):
+			_enter_element(_element)
+			return
+		seats.erase(here_pid)
+		seats.push_front(here_pid)
+	var land := OpponentChoicePrompt.landing(seats, lit)
+	if land.x < 0:
+		return
+	var id := "%s_z%d" % [_side_for_pid(land.x), land.y + 1]
+	if _element_valid(id):
+		_enter_element(id)
+
+
+func _opponent_choice() -> OpponentChoicePrompt:
+	return _board.get("opponent_choice") as OpponentChoicePrompt
 
 
 func _first_ctx_element() -> String:
@@ -568,6 +602,10 @@ func _enter_element(id: String) -> void:
 		else:
 			view.pad_clear()
 	_map.push_visited(id)
+	if _mode == "opponent_choice":
+		var prompt := _opponent_choice()
+		if prompt:
+			prompt.focus_seat(int(_resolve(id).get("pid", -1)))
 	# Landing back on the effects area by any route ends the roam.
 	if _choice_roaming and _in_effects_region(id):
 		_choice_roaming = false
@@ -1055,6 +1093,14 @@ func _confirm() -> void:
 			# select (hints are also never in _ctx_elements).
 			_zoom_hint(int(entry["idx"]))
 			return
+	# Choose-opponent prompt: A anywhere on a candidate's board picks that
+	# player (on a lit card, the card too) — the click there.
+	if _mode == "opponent_choice":
+		var prompt := _opponent_choice()
+		var pid := int(entry.get("pid", -1))
+		if prompt and pid in prompt.offered:
+			prompt.choose(pid, int(entry["idx"]) if entry["kind"] == "zone" else -1, &"pad")
+			return
 	# Prompt modes: the pick a click on the slot makes (the router ignores a
 	# slot the prompt does not take).
 	if entry["kind"] == "zone":
@@ -1450,8 +1496,12 @@ func _hand_card(index: int) -> Control:
 
 ## The opp_hand_<i> row is always the seat-relative complement of hand_<i>
 ## — the two rows can never alias one CardManager, including while a prompt
-## repoints _ctx_hand_pid.
+## repoints _ctx_hand_pid. None (-1) at an All Together table: its
+## opponents' hands fan above their own boards and are no cursor stops
+## (BoardNavGraph row_boards; hunterdurbin/godzilla-sim-issue-tracker#232).
 func _opp_hand_pid() -> int:
+	if _targets().row_board_count() > 0:
+		return -1
 	return 1 - _hand_pid()
 
 

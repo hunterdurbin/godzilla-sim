@@ -518,3 +518,148 @@ func test_set_map_preserves_history() -> void:
 	# "up from the hand returns where you came from" must survive a rebuild.
 	assert_that(map.visited()).is_equal(["bot_z2", "hand_1"] as Array[String])
 	assert_str(map.next("hand_0", "up")).is_equal("bot_z2")
+
+
+# --- All Together: the opponents' row (hunterdurbin/godzilla-sim-issue-tracker#232) ---
+
+## Fake All Together geometry (1920 wide): `rows` opponent boards side by
+## side across the top (board k spans x 10 + k*600 .. +580), your board below
+## at x 480..1440. Each board's elements sit at its own X fractions; the
+## right-side chrome (sys_*, stack, tracker, action panel) near x 1800, the
+## log and save button near x 100.
+func _at_rects(rows: int) -> Callable:
+	# Mirrored opponent board, left to right: discard|z5|z4|z3|z2|z1|monster_deck
+	# over deck|z6|z7|z8|rage|strategy column.
+	var top_x := {
+		"discard": 0.05, "z5": 0.2, "z4": 0.33, "z3": 0.46, "z2": 0.6, "z1": 0.73, "monster_deck": 0.9,
+		"deck": 0.05, "z6": 0.2, "z7": 0.33, "z8": 0.46, "rage": 0.62, "strategy_0": 0.9,
+		"strategy_1": 0.9, "strategy_2": 0.9, "cp": 0.5,
+	}
+	# Your board, left to right: strategy|rage|z8|z7|z6|deck over
+	# monster_deck|z1|z2|z3|z4|z5|discard.
+	var bot_x := {
+		"strategy_0": 0.08, "strategy_1": 0.08, "strategy_2": 0.08, "rage": 0.3, "z8": 0.5, "z7": 0.65,
+		"z6": 0.8, "deck": 0.93, "monster_deck": 0.08, "z1": 0.22, "z2": 0.36, "z3": 0.5,
+		"z4": 0.64, "z5": 0.78, "discard": 0.93, "cp": 0.5,
+	}
+	return func(id: String) -> Rect2:
+		var sep := id.find("_")
+		var side := id.substr(0, sep)
+		var rest := id.substr(sep + 1)
+		if side.begins_with("top") and side.length() > 3:
+			var k := side.substr(3).to_int()
+			if k < rows and top_x.has(rest):
+				return Rect2(Vector2(10.0 + k * 600.0 + top_x[rest] * 580.0, 100.0), Vector2(40.0, 60.0))
+			return Rect2()
+		if side == "bot" and bot_x.has(rest):
+			return Rect2(Vector2(480.0 + bot_x[rest] * 960.0, 700.0), Vector2(60.0, 80.0))
+		if id.begins_with("hand_"):
+			return Rect2(Vector2(600.0 + rest.to_int() * 90.0, 1000.0), Vector2(80.0, 100.0))
+		if id in ["log_panel", "sys_save"]:
+			return Rect2(Vector2(100.0, 600.0), Vector2(300.0, 300.0))
+		return Rect2(Vector2(1800.0, 500.0), Vector2(100.0, 40.0))
+
+
+func _build_at(rows: int, hand_count: int = 3, stack_count: int = 0) -> Dictionary:
+	return BoardNavGraph.build({
+		"hand_count": hand_count, "opp_hand_count": 4, "tracker_count": 2,
+		"stack_count": stack_count, "row_boards": rows, "rect_of": _at_rects(rows),
+	})
+
+
+func test_head_to_head_build_ignores_a_single_row_board() -> void:
+	# row_boards 0 or 1 is Head-to-head's one `top` board: the map is unchanged.
+	var plain := _build(3, false, 2, 0, 0, "", 0, 2)
+	for rows in [0, 1]:
+		var with_key := BoardNavGraph.build({
+			"hand_count": 3, "opp_hand_count": 2, "tracker_count": 2, "row_boards": rows,
+			"rect_of": _rects(3, 2),
+		})
+		assert_dict(with_key).is_equal(plain)
+
+
+func test_all_together_row_names_every_opponent_board() -> void:
+	for rows in [2, 3]:
+		var map := _build_at(rows)
+		for id: String in BoardNavGraph.PLAYMAT:
+			if not id.begins_with("top_"):
+				continue
+			assert_bool(map.has(id)).override_failure_message("stale %s" % id).is_false()
+			for k in range(rows):
+				var copy := "top%d_%s" % [k, id.substr(4)]
+				assert_bool(map.has(copy)).override_failure_message("missing %s" % copy).is_true()
+		assert_bool(map.has("top%d_z1" % rows)).is_false()
+
+
+func test_all_together_build_is_closed_and_has_no_head_to_head_top_ids() -> void:
+	for rows in [2, 3]:
+		var map := _build_at(rows, 3, 2)
+		for id: String in map:
+			for dir: String in DIRS:
+				for target: String in map[id].get(dir, []):
+					assert_bool(map.has(target)) \
+						.override_failure_message("%s.%s -> unmapped '%s'" % [id, dir, target]) \
+						.is_true()
+					assert_bool(target.begins_with("top_")) \
+						.override_failure_message("%s.%s -> two-seat '%s'" % [id, dir, target]) \
+						.is_false()
+
+
+func test_all_together_has_no_opponent_hand_rows() -> void:
+	# The opponents' hands fan above their own boards, face down at a bot
+	# table: not cursor stops (the acting hand is always the bottom fan).
+	var map := _build_at(3)
+	for id: String in map:
+		assert_bool(id.begins_with("opp_hand_")).override_failure_message(id).is_false()
+	assert_bool(map.has("hand_0")).is_true()
+	assert_bool((map["bot_z3"]["down"][0] as String).begins_with("hand_")).is_true()
+
+
+func test_all_together_row_boards_chain_left_to_right() -> void:
+	var map := _build_at(3)
+	for k in range(2):
+		var here := "top%d_" % k
+		var next := "top%d_" % (k + 1)
+		# Right off a board's right column enters the next board's left column…
+		assert_array(map[here + "monster_deck"]["right"]).is_equal([next + "discard"])
+		for strat in ["strategy_0", "strategy_1", "strategy_2"]:
+			assert_array(map[here + strat]["right"]).is_equal([next + "deck"])
+		# …and left off that column comes back.
+		assert_array(map[next + "discard"]["left"]).is_equal([here + "monster_deck"])
+		assert_array(map[next + "deck"]["left"]).is_equal([here + "strategy_0", here + "strategy_1"])
+
+
+func test_all_together_row_ends_keep_the_screen_edge_exits() -> void:
+	var map := _build_at(3)
+	assert_array(map["top0_deck"]["left"]).contains(["log_panel"])
+	assert_array(map["top2_monster_deck"]["right"]).contains(["sys_bug_report"])
+	# The system column leads back into the rightmost board, the log into the leftmost.
+	assert_array(map["sys_concede"]["left"]).is_equal(["top2_monster_deck"])
+	assert_array(map["log_panel"]["right"]).contains(["top0_deck"])
+
+
+func test_all_together_row_boards_are_the_top_of_the_screen() -> void:
+	# Nothing above the row: up from its first line goes nowhere.
+	var map := _build_at(3)
+	for k in range(3):
+		for rest in ["discard", "z5", "z4", "z3", "z2", "z1", "monster_deck"]:
+			assert_array(map["top%d_%s" % [k, rest]]["up"]).is_empty()
+
+
+func test_all_together_your_board_reaches_the_opponent_straight_above() -> void:
+	var map := _build_at(3)
+	# Your board spans x 480..1440: its left end sits under board 0's right
+	# side, its middle under board 1, its right end under board 2's left —
+	# up goes to the nearest (center X) of the row's lower line.
+	assert_array(map["bot_strategy_0"]["up"]).is_equal(["top0_strategy_0"])
+	assert_array(map["bot_z8"]["up"]).is_equal(["top1_rage"])
+	assert_array(map["bot_deck"]["up"]).is_equal(["top2_z7"])
+
+
+func test_all_together_opponent_boards_come_down_onto_your_board() -> void:
+	var map := _build_at(3)
+	# Board 1's line nearer your board drops onto the nearest of your top line.
+	assert_array(map["top1_z8"]["down"]).is_equal(["bot_z8"])
+	assert_array(map["top1_deck"]["down"]).is_equal(["bot_strategy_0"])
+	# Board 0's left end has no board under it: the nearest is your left end.
+	assert_array(map["top0_deck"]["down"]).is_equal(["bot_strategy_0"])

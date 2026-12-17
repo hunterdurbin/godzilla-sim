@@ -8,7 +8,8 @@ extends Node
 ##   - controller-navigation ids (`bot_z2`, `top_rage`, `ap_play_battle`,
 ##     `sys_menu`, `log_panel`): `resolve_id`, used by GamepadBoardNav. A
 ##     playmat id names the VISUAL side (`bot` = the board drawn at the
-##     bottom, the local seat's).
+##     bottom, the local seat's; `top` the other at Head-to-head, `top<k>`
+##     the k-th opponent board of an All Together row, from the left).
 ##   - lesson spotlight names (docs/tutorial/README.md § Conventions):
 ##     `control_of` / `controls_of` / `rect_of` / `press_target`. `P1.*` /
 ##     `P2.*` name the SEAT (P1 = player id 0 = Player1Board), which the seat
@@ -148,11 +149,13 @@ func ui_button(id: String) -> Control:
 
 
 ## The physically-bottom playmat is `bot`; decided by where the boards are
-## drawn, so a future board swap keeps the map truthful.
+## drawn, so a future board swap keeps the map truthful. At an All Together
+## table `bot` is your board and `top<k>` the k-th opponent board of the row,
+## left to right (`side_of_seat`; hunterdurbin/godzilla-sim-issue-tracker#232).
 func board_for_side(side: String) -> Control:
-	# Seats 0 and 1: Head-to-head's two playmats. An All Together table's
-	# other boards are "top" (side_for_pid); its cross-board controller
-	# navigation is hunterdurbin/godzilla-sim-issue-tracker#232.
+	var row: Array[int] = _board.opponent_row_seats()
+	if not row.is_empty():
+		return _board.board_for(seat_of_side(side, row))
 	var p1: Control = _board.board_for(0)
 	var p2: Control = _board.board_for(1)
 	if p1 == null or p2 == null:
@@ -164,7 +167,47 @@ func board_for_side(side: String) -> Control:
 
 
 func side_for_pid(pid: int) -> String:
+	var row: Array[int] = _board.opponent_row_seats()
+	if not row.is_empty():
+		return side_of_seat(pid, row)
 	return "bot" if _seat_board(pid) == board_for_side("bot") else "top"
+
+
+## The All Together row's opponent boards (`top<k>` sides; 0 at Head-to-head,
+## whose one opponent board is `top`).
+func row_board_count() -> int:
+	return (_board.opponent_row_seats() as Array).size()
+
+
+## `seat`'s side at an All Together table whose opponents' row is `row`
+## (seats left to right; AllTogetherLayout.opponent_order): `bot` for your
+## seat (the one not in the row), `top<k>` for the row's k-th; "" for a seat
+## the table does not have.
+static func side_of_seat(seat: int, row: Array[int]) -> String:
+	var k := row.find(seat)
+	if k >= 0:
+		return "top%d" % k
+	return "bot" if seat == bottom_seat_of(row) else ""
+
+
+## The seat drawn on `side` (side_of_seat's inverse); -1 for none.
+static func seat_of_side(side: String, row: Array[int]) -> int:
+	if side == "bot":
+		return bottom_seat_of(row)
+	var digits := side.trim_prefix("top")
+	if digits == side or digits.is_empty() or not digits.is_valid_int():
+		return -1
+	var k := digits.to_int()
+	return row[k] if k >= 0 and k < row.size() else -1
+
+
+## Your seat at an All Together table: the one seat its opponents' `row`
+## leaves out.
+static func bottom_seat_of(row: Array[int]) -> int:
+	for seat in range(row.size() + 1):
+		if seat not in row:
+			return seat
+	return -1
 
 
 # --- Lesson spotlight names --------------------------------------------------
