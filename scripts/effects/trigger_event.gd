@@ -146,6 +146,13 @@ var played_from_deck: bool = false
 var zone_idx: int = -1
 ## The player whose hand holds the modified strategy card.
 var target_player_id: int = -1
+## The opponent an opponent watcher's event is about (the player whose Rage
+## changed, who drew, played or lost a battle card): the match's
+## ctx.opponent, named (EffectContext.name_opponent; TriggerGate._context).
+## Every opponent's event reaches the watcher
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). Not a key: -1
+## keeps the context's own opponent.
+var against_id: int = -1
 
 ## The fields a setter gave a value (has).
 var _given: Dictionary = {}
@@ -225,6 +232,11 @@ func at_zone(p_zone_idx: int) -> TriggerEvent:
 func targeting(player_id: int) -> TriggerEvent:
 	target_player_id = player_id
 	_given["target_player_id"] = true
+	return self
+
+
+func against(player_id: int) -> TriggerEvent:
+	against_id = player_id
 	return self
 
 

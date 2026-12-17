@@ -127,13 +127,13 @@ func _action_step_pulses() -> void:
 	pulses = layer.pulse_count
 	other = _other_hand_card("ESD02-009")
 	from = await _drag_press(other)
-	var last := _scene.board.player1_hand.managed_cards[-1] as Control
+	var last := _scene.board.hand_for(0).managed_cards[-1] as Control
 	await _drag_drop(from, last)
 	_check(layer.pulse_count == pulses, "a reorder drag pulsed")
 	await _settle_pulse()
 	# A click on a hand card the step does not name pulses (on release).
 	# The fan's last card is drawn on top: its right part is its own.
-	var cards: Array = _scene.board.player1_hand.managed_cards
+	var cards: Array = _scene.board.hand_for(0).managed_cards
 	other = cards[-1] if CardUtils.base_id(cards[-1].card_data) != "ESD02-009" else cards[-2]
 	var click_at: Vector2 = other.get_global_transform() * Vector2(other.size.x * (0.8 if other == cards[-1] else 0.12), other.size.y * 0.3)
 	await _click(click_at)
@@ -238,7 +238,7 @@ func _restart_and_exit() -> void:
 # --- Helpers ---
 
 func _other_hand_card(not_id: String) -> Control:
-	for card: Control in _scene.board.player1_hand.managed_cards:
+	for card: Control in _scene.board.hand_for(0).managed_cards:
 		if CardUtils.base_id(card.card_data) != not_id:
 			return card
 	return null

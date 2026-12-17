@@ -41,6 +41,25 @@ var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 # SVG viewBox dimensions for aspect ratio calculation
 const SVG_W := 1728.0
 const SVG_H := 1008.0
+## The drawn playmat's width over its height: the SVG's aspect over the
+## content band `_update_layout` crops to (0.79 of the SVG's height, mirrored
+## or not). A rect wider than this draws the board centred in it.
+const VISIBLE_ASPECT := SVG_W / SVG_H / 0.79
+
+## Compact density (hunterdurbin/godzilla-sim-issue-tracker#231): the font
+## sizes of a board drawn small (an All Together table's shrunk opponents;
+## AllTogetherLayout.COMPACT_WIDTH), by part. Values autofit down to
+## COMPACT_MIN_FONT. The board's cards are card images (their names are in
+## the art, no text to clip); a card's full face shows in the hover preview.
+const COMPACT_FONT := {"title": 9, "value": 10, "rage": 16, "rage_threat": 11, "discard": 7, "zone": 11}
+const COMPACT_MIN_FONT := 6
+## The smallest font a CP / Threat value autofits down to at normal density.
+const AUTOFIT_MIN_FONT := 8
+var _compact: bool = false
+## The scene's font size of each label compact density changes (read once
+## the references are set up), and the value labels' autofit ceiling.
+var _normal_fonts: Dictionary[Label, int] = {}
+var _normal_value_font_size: int = 0
 
 # Node references (set in _ready)
 var zone_slots: Array[Slot] = []
@@ -149,6 +168,19 @@ const GLOW_INSET := 6.0 # keeps the outward shadow inside the clipped rect
 var _active_glow: Panel = null
 var _glow_style: StyleBoxFlat = null
 var _glow_tween: Tween = null
+
+## The choose-opponent ring (OpponentChoicePrompt;
+## hunterdurbin/godzilla-sim-issue-tracker#232): NONE, a CANDIDATE board the
+## player may pick, or the candidate the pointer or the controller cursor is
+## on (FOCUSED).
+enum ChoiceRing { NONE, CANDIDATE, FOCUSED }
+## The prototype's pick colour (all_together_layout_prototype `--hit`).
+const CHOICE_RING_COLOR := Color(0.776, 0.957, 0.196)
+var _choice_ring: Panel = null
+var _choice_ring_style: StyleBoxFlat = null
+## The playmat's drawn area in this board's own coordinates (the board keeps
+## the playmat's aspect, centred: `_update_layout`).
+var _playmat_rect := Rect2()
 
 # "Radial" outline effect: a bright segment sweeping around the border.
 # StyleBoxFlat can't vary alpha along its length, so a shader fades the drawn
@@ -273,6 +305,10 @@ func _update_layout() -> void:
 	overlay.offset_left = x_offset
 	overlay.offset_right = x_offset + actual_width
 
+	_playmat_rect = Rect2(x_offset, 0.0, actual_width, size.y)
+	if _choice_ring:
+		_choice_ring.position = _playmat_rect.position
+		_choice_ring.size = _playmat_rect.size
 	if _active_glow:
 		_active_glow.position = Vector2(x_offset + GLOW_INSET, GLOW_INSET)
 		_active_glow.size = Vector2(actual_width - GLOW_INSET * 2.0, size.y - GLOW_INSET * 2.0)
@@ -356,6 +392,40 @@ func set_active_glow(on: bool) -> void:
 				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
+## Rings the playmat for the choose-opponent prompt (`ChoiceRing`): a thin
+## ring on a board the player may pick, a bold one on the board under the
+## pointer or the controller cursor. Drawn over the cards; takes no input.
+func set_choice_ring(ring: ChoiceRing) -> void:
+	if ring == ChoiceRing.NONE:
+		if _choice_ring:
+			_choice_ring.visible = false
+		return
+	if _choice_ring == null:
+		_choice_ring = Panel.new()
+		_choice_ring.name = "ChoiceRing"
+		_choice_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_choice_ring_style = StyleBoxFlat.new()
+		_choice_ring_style.draw_center = false
+		_choice_ring_style.set_corner_radius_all(10)
+		_choice_ring_style.anti_aliasing = true
+		_choice_ring.add_theme_stylebox_override("panel", _choice_ring_style)
+		add_child(_choice_ring)
+		_choice_ring.position = _playmat_rect.position
+		_choice_ring.size = _playmat_rect.size
+	var focused := ring == ChoiceRing.FOCUSED
+	_choice_ring_style.set_border_width_all(6 if focused else 3)
+	_choice_ring_style.border_color = Color(CHOICE_RING_COLOR, 1.0 if focused else 0.55)
+	_choice_ring_style.bg_color = Color(CHOICE_RING_COLOR, 0.12)
+	_choice_ring_style.draw_center = focused
+	_choice_ring.visible = true
+
+
+## The playmat's drawn area in canvas coordinates (the board's rect less the
+## side margins its aspect leaves): where a click picks this board.
+func playmat_global_rect() -> Rect2:
+	return get_global_transform() * _playmat_rect
+
+
 func _apply_radial_glow(speed: float) -> void:
 	if _radial_shader == null:
 		_radial_shader = Shader.new()
@@ -393,13 +463,13 @@ func _apply_mobile_labels() -> void:
 		cp_label.clip_text = true
 		cp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cp_label.resized.connect(func(): _apply_autofit(cp_label, 8))
+		cp_label.resized.connect(func(): _apply_autofit(cp_label, AUTOFIT_MIN_FONT))
 	if threat_label:
 		threat_label.custom_minimum_size.x = 0.0
 		threat_label.clip_text = true
 		threat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		threat_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		threat_label.resized.connect(func(): _apply_autofit(threat_label, 8))
+		threat_label.resized.connect(func(): _apply_autofit(threat_label, AUTOFIT_MIN_FONT))
 	_rage_title = lc.find_child("RageTitle", true, false) as Label
 	# Apply default (balanced) font sizes
 	apply_mobile_label_scale(1.0)
@@ -427,6 +497,57 @@ func apply_mobile_label_scale(label_scale: float) -> void:
 		rage_label.add_theme_font_size_override("font_size", rage_size)
 	if rage_threat_label:
 		rage_threat_label.add_theme_font_size_override("font_size", rage_threat_size)
+
+
+## Compact density on or off (COMPACT_FONT): smaller titles, values, rage
+## and zone labels, Threat shortened; off restores the scene's sizes
+## (`_normal_fonts`). Only AllTogetherLayout sets it; a board never set
+## stays as the scene draws it.
+func set_compact(on: bool) -> void:
+	if on == _compact:
+		return
+	_compact = on
+	for label: Label in _normal_fonts:
+		var part: String = label.get_meta(&"compact_part")
+		if part == "zone" and not on:
+			label.remove_theme_font_size_override("font_size") # the theme's size
+		else:
+			label.add_theme_font_size_override("font_size", COMPACT_FONT[part] if on else _normal_fonts[label])
+	var threat_title := $LayoutContainer.find_child("ThreatTitle", true, false) as Label
+	if threat_title:
+		threat_title.text = tr("STR_PB_THREAT_SHORT") if on else tr("STR_PB_THREAT")
+	_target_value_font_size = COMPACT_FONT["value"] if on else _normal_value_font_size
+	for label: Label in [cp_label, threat_label]:
+		if label:
+			label.clip_text = on
+			_apply_autofit(label, COMPACT_MIN_FONT if on else AUTOFIT_MIN_FONT)
+
+
+## Whether compact density is on (`set_compact`).
+func is_compact() -> bool:
+	return _compact
+
+
+## Reads the scene's font sizes compact density replaces (`set_compact`).
+func _capture_normal_fonts() -> void:
+	var lc := $LayoutContainer
+	var parts := {"CPTitle": "title", "ThreatTitle": "title", "RageTitle": "title"}
+	for node_name: String in parts:
+		_note_normal_font(lc.find_child(node_name, true, false) as Label, parts[node_name])
+	_note_normal_font(rage_label, "rage")
+	_note_normal_font(rage_threat_label, "rage_threat")
+	_note_normal_font(_discard_empty_label, "discard")
+	for slot: Slot in zone_slots:
+		if slot:
+			_note_normal_font(slot.get_node_or_null("Label") as Label, "zone")
+	_normal_value_font_size = _target_value_font_size
+
+
+func _note_normal_font(label: Label, part: String) -> void:
+	if label == null:
+		return
+	label.set_meta(&"compact_part", part)
+	_normal_fonts[label] = label.get_theme_font_size("font_size")
 
 
 func _setup_references() -> void:
@@ -553,6 +674,8 @@ func _setup_references() -> void:
 	if monster_info_display:
 		monster_info_display.mouse_filter = Control.MOUSE_FILTER_STOP
 		monster_info_display.gui_input.connect(_on_monster_info_gui_input)
+
+	_capture_normal_fonts()
 
 	# Add borders to info areas
 	for area in [_deck_display, discard_display, monster_info_display]:
@@ -1550,6 +1673,25 @@ func highlight_valid_zones(valid_zone_indices: Array[int]) -> void:
 			zone_slots[i].set_highlighted(i in valid_zone_indices)
 
 
+## Marks zone `zone` (0-based) picked — the selected look a multi-pick
+## prompt gives its picks — or not; out-of-range zones are ignored.
+func set_zone_picked(zone: int, on: bool) -> void:
+	var slot := _zone_slot(zone)
+	if slot:
+		slot.set_selected(on)
+
+
+## Zone `zone`'s (0-based) drawn rect in canvas coordinates; Rect2() for a
+## zone the board does not have.
+func zone_drawn_rect(zone: int) -> Rect2:
+	var slot := _zone_slot(zone)
+	return drawn_rect(slot).abs() if slot else Rect2()
+
+
+func _zone_slot(zone: int) -> Slot:
+	return zone_slots[zone] if zone >= 0 and zone < zone_slots.size() else null
+
+
 func highlight_strategy_zones() -> void:
 	for slot in strategy_slots:
 		if slot and not slot.has_card():
@@ -2141,7 +2283,7 @@ func _draw_border(control: Control) -> void:
 
 # --- Formatting helpers ---
 
-func _set_label_autofit(label: Label, text: String, min_size: int = 8) -> void:
+func _set_label_autofit(label: Label, text: String, min_size: int = AUTOFIT_MIN_FONT) -> void:
 	label.text = text
 	_apply_autofit(label, min_size)
 

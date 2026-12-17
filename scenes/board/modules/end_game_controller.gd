@@ -91,8 +91,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 	_board.end_game_panel.visible = true
 	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
 	if win_label:
-		var reason_text := GameLog.render_reason(reason_key)
-		win_label.text = tr("STR_GB_WINS_FMT").replace("{NAME}", _session.turn_manager.game_state.player_names[winner_id]) + "\n" + reason_text
+		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
 	_board._disable_all_buttons()
 	if _board.is_multiplayer_game and NetworkManager.is_host():
@@ -116,24 +115,41 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 	upload_stats(winner_id, reason_key, false)
 
 
+## The end panel's text: the winner and the reason, or, for a match that
+## ended with no winner (TurnManager.NO_WINNER: an All Together concession
+## abandons it; hunterdurbin/godzilla-sim-issue-tracker#211 row 18), that it
+## was abandoned and why. The winner's name is the engine's seat name
+## (GameState.player_names) where this peer runs the engine, else GameLog's
+## player table (which disambiguates a Head-to-head name clash, so the two
+## differ there).
+func _end_text(winner_id: int, reason_key: String) -> String:
+	var reason_text := GameLog.render_reason(reason_key)
+	if winner_id == TurnManager.NO_WINNER:
+		return tr("STR_GB_MATCH_ABANDONED") + "\n" + reason_text
+	var winner_name: String = _session.turn_manager.game_state.player_names[winner_id] \
+			if _session.turn_manager else GameLog.player_name(winner_id)
+	return tr("STR_GB_WINS_FMT").replace("{NAME}", winner_name) + "\n" + reason_text
+
+
 # --- Concede ---
 
 ## BoardInputRouter's CONCEDE executor: seat `loser_id` gives up. A client
 ## sends the concession; the host applies it to the seat it came from.
+## TurnManager.concede decides the outcome (the opponent wins at
+## Head-to-head; no winner at an All Together table).
 func concede(loser_id: int) -> void:
-	var winner_id := 1 - loser_id
 	if _board.is_multiplayer_game and not NetworkManager.is_host():
 		RpcLogger.log_send("concede", 0)
 		_board._sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)
 	elif _session.turn_manager:
-		_session.turn_manager._on_game_over(winner_id, GameLog.concede_reason_key(loser_id))
+		_session.turn_manager.concede(loser_id)
 
 
 ## Host: the client in seat `loser_id` conceded (GameBoardHostPort).
 func rpc_concede(loser_id: int) -> void:
 	if not _session.turn_manager:
 		return
-	_session.turn_manager._on_game_over(1 - loser_id, GameLog.concede_reason_key(loser_id))
+	_session.turn_manager.concede(loser_id)
 
 
 # --- Rematch deck select ---
@@ -169,8 +185,8 @@ func populate_rematch_deck_select() -> void:
 		var data := DecklistManager.load_decklist(deck_name)
 		if data.is_empty():
 			continue
-		var errors := GameModeValidator.validate(
-			NetworkManager.game_mode,
+		var errors := FormatValidator.validate(
+			NetworkManager.format,
 			data.get("monster", []),
 			data.get("main", []),
 		)
@@ -269,10 +285,10 @@ func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
 	var monster_entries: Array = payload.get("monster", [])
 	var main_entries: Array = payload.get("main", [])
 
-	# Validate the deck for the current game mode
-	var errors := GameModeValidator.validate(NetworkManager.game_mode, monster_entries, main_entries)
+	# Validate the deck for the current format
+	var errors := FormatValidator.validate(NetworkManager.format, monster_entries, main_entries)
 	if not errors.is_empty():
-		push_warning("[Rematch] Opponent's deck is invalid for mode '%s': %s" % [NetworkManager.game_mode, str(errors)])
+		push_warning("[Rematch] Opponent's deck is invalid for format '%s': %s" % [NetworkManager.format, str(errors)])
 		return
 
 	DecklistManager.set_player_deck_from_entries(sender_pid, deck_name, monster_entries, main_entries)
@@ -315,8 +331,7 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 	_board.end_game_panel.visible = true
 	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
 	if win_label:
-		var reason_text := GameLog.render_reason(reason_key)
-		win_label.text = tr("STR_GB_WINS_FMT").replace("{NAME}", GameLog.player_name(winner_id)) + "\n" + reason_text
+		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
 	_board._disable_all_buttons()
 	RpcLogger.print_summary()

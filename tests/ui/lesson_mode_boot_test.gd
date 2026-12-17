@@ -54,10 +54,10 @@ func _ready() -> void:
 	# --- Scripted seat: no bot, hand face down; the human's face up ---
 	assert(board.is_lesson_game, "board did not boot as a lesson")
 	assert(board.bot_player == null, "a lesson started a bot")
-	var p2_hand := _hand_face_down(board.player2_hand)
+	var p2_hand := _hand_face_down(board.hand_for(1))
 	assert(not p2_hand.is_empty() and not p2_hand.has(false),
 		"scripted seat's hand is not face down: %s" % str(p2_hand))
-	var p1_hand := _hand_face_down(board.player1_hand)
+	var p1_hand := _hand_face_down(board.hand_for(0))
 	assert(not p1_hand.is_empty() and not p1_hand.has(true),
 		"human's hand is not face up: %s" % str(p1_hand))
 	assert(board._session.is_automated_seat(1), "seat 1 is not automated")

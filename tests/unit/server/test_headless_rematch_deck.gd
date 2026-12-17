@@ -6,7 +6,7 @@ extends GdUnitTestSuite
 
 
 class StubRoom extends Node:
-	var game_mode: String = "unrestricted"
+	var format: String = "unrestricted"
 	var seat_deck_updates: Array[int] = []
 
 	func update_seat_deck(pid: int, _deck_name: String, _monster_entries: Array, _main_entries: Array) -> void:
@@ -42,7 +42,7 @@ func test_mid_match_request_changes_nothing() -> void:
 func test_request_after_game_over_stores_deck_and_marks_want() -> void:
 	var payload := _legal_deck_payload()
 	# The fixture must stay a legal deck, or this test fails for the wrong reason.
-	assert_array(GameModeValidator.validate(_room.game_mode, payload["monster"], payload["main"])).is_empty()
+	assert_array(FormatValidator.validate(_room.format, payload["monster"], payload["main"])).is_empty()
 	_tm.is_game_over = true
 
 	_board._rematch_with_deck(1, payload)

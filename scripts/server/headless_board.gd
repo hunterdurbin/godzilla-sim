@@ -263,7 +263,7 @@ func _upload_stats(winner_id: int, reason_key: String) -> void:
 		clock.total_ms(now),
 		reason_key == "STR_LOG_REASON_OPPONENT_DISCONNECTED",
 		{
-			"game_mode": room.game_mode,
+			"format": room.format,
 			"is_public": room.is_public,
 			"reporter": "server",
 			"deck_names": deck_names,
@@ -288,7 +288,7 @@ func _first_player_chosen(sender_player_id: int, chosen_id: int) -> void:
 func _concede(loser_id: int) -> void:
 	if _session.turn_manager == null or _session.turn_manager.is_game_over:
 		return
-	_session.turn_manager._on_game_over(1 - loser_id, GameLog.concede_reason_key(loser_id))
+	_session.turn_manager.concede(loser_id)
 
 
 # --- Rematch (server-mediated) ---
@@ -307,7 +307,7 @@ func _rematch_with_deck(pid: int, payload: Dictionary) -> void:
 		return
 	var monster_entries: Array = payload.get("monster", [])
 	var main_entries: Array = payload.get("main", [])
-	var errors := GameModeValidator.validate(room.game_mode, monster_entries, main_entries)
+	var errors := FormatValidator.validate(room.format, monster_entries, main_entries)
 	if not errors.is_empty():
 		push_warning("[HeadlessBoard] Rejected rematch deck from player %d: %s" % [pid, str(errors)])
 		return

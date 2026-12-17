@@ -83,3 +83,8 @@ func resolve_zones_target(zone_indices: Array[int]) -> void:
 func resolve_strategy_target(strategy_index: int) -> void:
 	if _session.player_input:
 		_session.player_input.resolve_strategy_target(strategy_index)
+
+
+func resolve_opponent_choice(chosen_player_id: int) -> void:
+	if _session.player_input:
+		_session.player_input.resolve_opponent_choice(chosen_player_id)

@@ -33,8 +33,9 @@ func _entry(player_id: int, card: Dictionary, found: TriggerMatch, callback: Cal
 	## The standby entry of one matched ability. A "once per turn" ability
 	## (TriggerMatch.once_per_turn_key) ceases to exist when another copy
 	## activates first (10.6.3.2); CheckTiming records the activation when it
-	## plays the entry.
-	var entry := StandbyEntry.new(player_id, card, callback, still_applies)
+	## plays the entry. At an All Together table the entry first resolves its
+	## opponent (resolve_opponent: a SINGLE ability's ctx.opponent).
+	var entry := StandbyEntry.new(player_id, card, _resolving_opponent(found.ctx, callback), still_applies)
 	entry.ability = found.ability
 	entry.method = found.method
 	entry.keywords = found.keywords
@@ -48,6 +49,18 @@ func _entry(player_id: int, card: Dictionary, found: TriggerMatch, callback: Cal
 	entry.once_per_turn_key = key
 	entry.copy_key = key
 	return entry
+
+
+func _resolving_opponent(ctx: EffectContext, callback: Callable) -> Callable:
+	## `callback`, preceded at an All Together table by the resolution of
+	## ctx's opponent (resolve_opponent, at the ability's resolution: inside
+	## its resolution entry and controller scope). Head-to-head: `callback`.
+	if not game_state.is_all_together():
+		return callback
+	return func() -> void:
+		await resolve_opponent(ctx)
+		@warning_ignore("redundant_await")
+		await callback.call()
 
 
 func _zone_tops(player: PlayerState, skip_id: String = "") -> Array[Dictionary]:
@@ -190,6 +203,9 @@ func _collect_crush_and_revenge_entries(player_id: int, card_data: Dictionary, c
 		var crush_ctx := crushes[0].ctx
 		var revenge_ctx := revenges[0].ctx
 		var combined_cb := func():
+			# _entry resolves revenge_ctx's opponent; on_crush is its own ability.
+			if game_state.is_all_together():
+				await resolve_opponent(crush_ctx)
 			@warning_ignore("redundant_await")
 			await effect.on_crush(crush_ctx)
 			@warning_ignore("redundant_await")
@@ -301,8 +317,9 @@ func trigger_burst_discard(player_id: int, card_data: Dictionary) -> void:
 	## turn — only a card with that ability resolves (and logs) one.
 	var effect := get_effect(card_data)
 	if effect and has_trigger(card_data, "on_burst_discard"):
+		var ctx := _build_context(player_id, card_data)
 		await check_timing.run_effect(player_id, card_data,
-				effect.on_burst_discard.bind(_build_context(player_id, card_data)), "on_burst_discard")
+				_resolving_opponent(ctx, effect.on_burst_discard.bind(ctx)), "on_burst_discard")
 
 
 
@@ -335,11 +352,13 @@ func apply_rage_reset(player_id: int) -> int:
 
 
 func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
-	## Rage abilities on both players' active cards (monster + zone tops —
+	## Rage abilities on every player's active cards (monster + zone tops —
 	## stacked cards are inactive, 12.7.3 — + strategies) enter standby:
-	## on_rage_changed on this player's, on_opponent_rage_changed on the
-	## other player's. TriggerGate gates each (phase / own_turn / direction
-	## and the rest).
+	## on_rage_changed on this player's, on_opponent_rage_changed on each
+	## opponent's, clockwise from the player's left
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13), with this player
+	## as their ctx.opponent. TriggerGate gates each (phase / own_turn /
+	## direction and the rest).
 	## A Rage increase of N is N increases (Q381: "each time 【Rage】
 	## increases … resolve them one at a time"): an on_rage_changed
 	## "increase" watcher gets one entry per point, each with its own
@@ -355,15 +374,20 @@ func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
 	var entries: Array = []
 	for card in _active_cards(player_id):
 		entries.append_array(_collect_rage_entries(player_id, card, "on_rage_changed", old_rage, new_rage))
-	var opp_id: int = 1 - player_id
-	for card in _active_cards(opp_id):
-		entries.append_array(_collect_rage_entries(opp_id, card, "on_opponent_rage_changed", old_rage, new_rage))
+	for opponent in game_state.get_opponents(player_id):
+		for card in _active_cards(opponent.player_id):
+			entries.append_array(_collect_rage_entries(opponent.player_id, card, "on_opponent_rage_changed",
+					old_rage, new_rage, player_id))
 	check_timing.submit(entries)
 
 
-func _collect_rage_entries(watcher_id: int, card: Dictionary, method: String, old_rage: int, new_rage: int) -> Array:
+func _collect_rage_entries(watcher_id: int, card: Dictionary, method: String, old_rage: int, new_rage: int,
+		changed_id: int = -1) -> Array:
+	## `changed_id`: whose Rage changed, for an opponent watcher (its
+	## ctx.opponent, TriggerEvent.against); -1 for the player's own.
 	var entries: Array = []
-	var found := gate.matches(card, _live_event(method).for_master(watcher_id).rage(old_rage, new_rage))
+	var found := gate.matches(card, _live_event(method).for_master(watcher_id).rage(old_rage, new_rage)
+			.against(changed_id))
 	if found.is_empty():
 		return entries
 	var hook := Callable(get_effect(card), method)
@@ -383,13 +407,18 @@ func _collect_rage_entries(watcher_id: int, card: Dictionary, method: String, ol
 
 func trigger_cards_drawn(player_id: int, count: int, source_card: Dictionary) -> void:
 	## `player_id` drew `count` cards with the effect of `source_card`
-	## (CardMover.draw_cards): the on_opponent_draw abilities on the other
-	## player's active cards (3.2.3.1) enter standby, one entry per draw.
-	## Their "source_card_type" / "zone" keys are the trigger condition,
-	## checked now (TriggerGate), not when the ability resolves.
-	var watcher_id: int = 1 - player_id
-	var ev := _live_event("on_opponent_draw").for_master(watcher_id).about(source_card)
-	check_timing.submit(_collect(ev, _active_cards(watcher_id), [count, source_card]))
+	## (CardMover.draw_cards): the on_opponent_draw abilities on each
+	## opponent's active cards (3.2.3.1), clockwise from the drawer's left
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13), enter standby,
+	## one entry per draw, with the drawer as their ctx.opponent. Their
+	## "source_card_type" / "zone" keys are the trigger condition, checked
+	## now (TriggerGate), not when the ability resolves.
+	var entries: Array = []
+	for watcher in game_state.get_opponents(player_id):
+		var ev := _live_event("on_opponent_draw").for_master(watcher.player_id).about(source_card) \
+				.against(player_id)
+		entries.append_array(_collect(ev, _active_cards(watcher.player_id), [count, source_card]))
+	check_timing.submit(entries)
 
 
 
@@ -410,10 +439,11 @@ func _collect_monster_advance_entries(player_id: int, from_zone: int, to_zone: i
 
 
 func trigger_phase_start(phase: CardEnums.GamePhase) -> void:
-	## Trigger phase start on all active cards for both players.
-	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first.
+	## Trigger phase start on all active cards for every player.
+	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first
+	## (clockwise from them at All Together: CheckTiming).
 	var entries: Array = []
-	for player_id in range(2):
+	for player_id in range(game_state.seat_count()):
 		entries.append_array(_collect_phase_entries(player_id, phase, true))
 	check_timing.submit(entries)
 
@@ -421,10 +451,11 @@ func trigger_phase_start(phase: CardEnums.GamePhase) -> void:
 
 
 func trigger_phase_end(phase: CardEnums.GamePhase) -> void:
-	## Trigger phase end on all active cards for both players.
-	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first.
+	## Trigger phase end on all active cards for every player.
+	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first
+	## (clockwise from them at All Together: CheckTiming).
 	var entries: Array = []
-	for player_id in range(2):
+	for player_id in range(game_state.seat_count()):
 		entries.append_array(_collect_phase_entries(player_id, phase, false))
 	check_timing.submit(entries)
 
@@ -516,24 +547,25 @@ func _collect_battle_card_played_entries(player_id: int, card_data: Dictionary, 
 	## The "when a battle card is played" watchers' entries (see
 	## trigger_battle_card_played), without submitting them: the player's
 	## monster, strategies (e.g. EBP02-073 Bloody Chainsaw — <Your Turn>) and
-	## zone tops but the played card, then the opponent's monster (e.g.
-	## EBP04-028 Gigan — <Opponent's Turn>), strategies and zone tops.
+	## zone tops but the played card, then each opponent's monster (e.g.
+	## EBP04-028 Gigan — <Opponent's Turn>), strategies and zone tops,
+	## clockwise from the player's left, with the player as their
+	## ctx.opponent (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
 	## "played_by_opponent" (who played it) and "played_from_deck" gate them;
 	## use it for "your opponent plays..." wording instead of own_turn, since
 	## opponents can play cards on your turn via effects.
 	var player := game_state.players[player_id]
-	var opponent_id: int = 1 - player_id
-	var opponent := game_state.players[opponent_id]
 	var args: Array = [zone_index, played_from_deck]
 	var own: Array[Dictionary] = [player.current_monster]
 	own.append_array(_strategies(player))
 	own.append_array(_zone_tops(player, card_data.get("id", "")))
-	var theirs: Array[Dictionary] = [opponent.current_monster]
-	theirs.append_array(_strategies(opponent))
-	theirs.append_array(_zone_tops(opponent))
 	var entries := _collect(_battle_card_played_event(player_id, player_id, card_data, played_from_deck), own, args)
-	entries.append_array(_collect(
-			_battle_card_played_event(opponent_id, player_id, card_data, played_from_deck), theirs, args))
+	for opponent in game_state.get_opponents(player_id):
+		var theirs: Array[Dictionary] = [opponent.current_monster]
+		theirs.append_array(_strategies(opponent))
+		theirs.append_array(_zone_tops(opponent))
+		entries.append_array(_collect(_battle_card_played_event(opponent.player_id, player_id, card_data,
+				played_from_deck).against(player_id), theirs, args))
 	return entries
 
 
@@ -618,7 +650,7 @@ func trigger_strategy_discarded(player_id: int, strategy_card: Dictionary) -> vo
 
 
 func trigger_invasion_observed(invading_player_id: int, from_zone: int, to_zone: int) -> void:
-	## Trigger on ALL active cards for BOTH players when a monster invades.
+	## Trigger on ALL active cards for EVERY player when a monster invades.
 	## Per 10.4.3.2-10.4.3.3: turn player's abilities resolve first.
 	check_timing.submit(_collect_invasion_observed_entries(invading_player_id, from_zone, to_zone))
 
@@ -627,7 +659,7 @@ func trigger_invasion_observed(invading_player_id: int, from_zone: int, to_zone:
 
 func _collect_invasion_observed_entries(invading_player_id: int, from_zone: int, to_zone: int) -> Array:
 	var entries: Array = []
-	for pid in range(2):
+	for pid in range(game_state.seat_count()):
 		entries.append_array(_collect(_live_event("on_invasion_observed").for_master(pid)
 				.by_player(invading_player_id), _active_cards(pid),
 				[invading_player_id, from_zone, to_zone]))
@@ -694,8 +726,8 @@ func trigger_all_monster_enter_abilities(player_id: int) -> void:
 
 
 func trigger_zone_card_destroyed(player_id: int, destroyed_card: Dictionary, zone_idx: int) -> void:
-	## "Whenever a battle card is <Destroy>ed" watchers on both sides — the
-	## destroyed card's owner (ally) first, then the opponent — enter standby.
+	## "Whenever a battle card is <Destroy>ed" watchers on every side — the
+	## destroyed card's owner (ally) first, then each opponent — enter standby.
 	check_timing.submit(_collect_ally_zone_card_destroyed_entries(player_id, destroyed_card, zone_idx))
 	check_timing.submit(_collect_opponent_zone_card_destroyed_entries(player_id, destroyed_card, zone_idx))
 
@@ -714,24 +746,29 @@ func _collect_ally_zone_card_destroyed_entries(player_id: int, destroyed_card: D
 
 
 func _collect_opponent_zone_card_destroyed_entries(destroyed_player_id: int, destroyed_card: Dictionary, zone_idx: int) -> Array:
-	## Standby entries for on_opponent_zone_card_destroyed: the other player's
-	## monster and zone tops ("column": "monster" — across the board from
-	## their monster's column).
-	var watcher_id: int = 1 - destroyed_player_id
-	var watcher := game_state.players[watcher_id]
-	var watchers: Array[Dictionary] = [watcher.current_monster]
-	watchers.append_array(_zone_tops(watcher))
-	var ev := _live_event("on_opponent_zone_card_destroyed").for_master(watcher_id).at_zone(zone_idx)
-	return _collect(ev, watchers, [destroyed_card, zone_idx])
+	## Standby entries for on_opponent_zone_card_destroyed: each opponent's
+	## monster and zone tops, clockwise from the destroyed card's owner's
+	## left (hunterdurbin/godzilla-sim-issue-tracker#211 row 13), with that
+	## owner as their ctx.opponent ("column": "monster" — across the board
+	## from their monster's column: the column the watcher shares with that
+	## owner, pairwise by hunterdurbin/godzilla-sim-issue-tracker#211 row 9).
+	var entries: Array = []
+	for watcher in game_state.get_opponents(destroyed_player_id):
+		var watchers: Array[Dictionary] = [watcher.current_monster]
+		watchers.append_array(_zone_tops(watcher))
+		var ev := _live_event("on_opponent_zone_card_destroyed").for_master(watcher.player_id) \
+				.at_zone(zone_idx).against(destroyed_player_id)
+		entries.append_array(_collect(ev, watchers, [destroyed_card, zone_idx]))
+	return entries
 
 
 
 
 func _collect_card_returned_from_discard_entries(returning_player_id: int, card: Dictionary) -> Array:
-	## Standby entries for on_card_returned_from_discard on BOTH players' zone
+	## Standby entries for on_card_returned_from_discard on EVERY player's zone
 	## tops: "returned_by_opponent" names who returned it.
 	var entries: Array = []
-	for pid in range(2):
+	for pid in range(game_state.seat_count()):
 		var ev := _live_event("on_card_returned_from_discard").for_master(pid).by_player(returning_player_id)
 		entries.append_array(_collect(ev, _zone_tops(game_state.players[pid]), [card]))
 	return entries

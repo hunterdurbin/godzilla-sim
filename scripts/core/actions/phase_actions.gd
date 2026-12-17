@@ -6,12 +6,12 @@ extends ActionResolver
 
 
 func execute_start_phase_draw(state: GameState) -> void:
-	## Draw as many cards as the opponent's monster rank (7.2.2): logged
-	## (GameLog.cards_drawn), flown (CardFlight.emit_draw) and announced
-	## (GameEvents.cards_drawn).
+	## Draw as many cards as the opponent's monster rank (7.2.2) — at All
+	## Together the highest among the opponents' (AT-5.3.1;
+	## RulesEngine.start_phase_draw_count): logged (GameLog.cards_drawn),
+	## flown (CardFlight.emit_draw) and announced (GameEvents.cards_drawn).
 	var player := state.get_current_player()
-	var opponent := state.get_opponent_of_current()
-	var draw_count: int = opponent.get_monster_rank()
+	var draw_count: int = RulesEngine.start_phase_draw_count(state, player.player_id)
 	var drawn := player.draw_cards(draw_count)
 	if not drawn.is_empty():
 		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
@@ -124,18 +124,21 @@ func execute_end_phase_advance(state: GameState) -> void:
 
 
 func execute_end_phase_draw(state: GameState) -> void:
-	## Draw up to 5 cards (7.5.4): logged (GameLog.cards_drawn), flown
-	## (CardFlight.emit_draw) and announced (GameEvents.cards_drawn).
+	## Draw up to 5 cards (7.5.4) — at All Together up to the monster's zone
+	## in zones 6–8 (AT-5.3.3; RulesEngine.end_phase_hand_size): logged
+	## (GameLog.cards_drawn), flown (CardFlight.emit_draw) and announced
+	## (GameEvents.cards_drawn).
 	var player := state.get_current_player()
+	var hand_size := RulesEngine.end_phase_hand_size(state, player.player_id)
 	# Skip silently if hand is already at the cap — no draw would happen anyway,
 	# so the "draw blocked" log line would just be noise.
-	if player.hand.size() >= 5:
+	if player.hand.size() >= hand_size:
 		return
 	var blocker := queries.opponent_end_phase_draw_blocker(player.player_id)
 	if not blocker.is_empty():
 		effect_handler.log_message.emit(GameLog.end_phase_draw_blocked(str(blocker.get("id", ""))))
 		return
-	var drawn := player.draw_up_to(5)
+	var drawn := player.draw_up_to(hand_size)
 	if drawn.size() > 0:
 		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
 		CardFlight.emit_draw(events, player.player_id, drawn)

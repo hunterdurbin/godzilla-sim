@@ -24,7 +24,7 @@ const MULTIPLAYER_SYNC := preload("res://scripts/session/multiplayer_sync.gd")
 const EFFECT_UI_ROUTER := preload("res://scripts/session/effect_ui_router.gd")
 
 var code: String = ""
-var game_mode: String = ""
+var format: String = ""
 var is_public: bool = false
 ## Report match results to the stats API (off for test/harness runs).
 var stats_enabled: bool = true
@@ -49,7 +49,7 @@ var seats: Array = [null, null]
 ## needs a valid NodePath) and BEFORE any player is seated.
 func setup(p_code: String, p_mode: String, p_conn_mgr: ServerConnectionManager) -> void:
 	code = p_code
-	game_mode = p_mode
+	format = p_mode
 	conn_mgr = p_conn_mgr
 
 	api = SceneMultiplayer.new()
@@ -196,7 +196,7 @@ func _maybe_announce_start() -> void:
 		conn_mgr.send_control(seats[pid]["conn_id"], {
 			"type": "START",
 			"player_id": pid,
-			"mode": game_mode,
+			"mode": format,
 			"opponent_name": seats[1 - pid]["name"],
 		})
 
@@ -218,7 +218,7 @@ func _maybe_start_match() -> void:
 ## Build a SessionConfig from the current seats (initial start and rematch).
 func build_session_config() -> SessionConfig:
 	var config := SessionConfig.new()
-	config.game_mode = game_mode
+	config.format = format
 	for pid in range(2):
 		config.player_names[pid] = seats[pid]["name"]
 		config.decks[pid] = seats[pid]["deck"]

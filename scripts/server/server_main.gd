@@ -226,12 +226,12 @@ func get_public_rooms(mode_filter: String) -> Array:
 		var room: GameRoom = rooms[code]
 		if not room.is_public or room.match_started or not room.has_space():
 			continue
-		if not mode_filter.is_empty() and room.game_mode != mode_filter:
+		if not mode_filter.is_empty() and room.format != mode_filter:
 			continue
 		var creator = room.seats[0] if room.seats[0] != null else room.seats[1]
 		if creator == null:
 			continue
-		out.append({"code": code, "name": creator["name"], "players": 1, "mode": room.game_mode})
+		out.append({"code": code, "name": creator["name"], "players": 1, "mode": room.format})
 	return out
 
 

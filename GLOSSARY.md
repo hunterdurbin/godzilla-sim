@@ -84,7 +84,8 @@ _Avoid_: Active player, resolving player (that is the innermost ability resoluti
 **Check timing**:
 The point after the current effect finishes when rule actions resolve first,
 then abilities in standby resolve one at a time: the turn player picks one of
-theirs while they have any, otherwise the non-turn player picks one of theirs;
+theirs while they have any, otherwise the non-turn player picks one of theirs
+(at All Together, the next seat clockwise that has any);
 rule actions are performed again after each ability (10.4.3).
 _Avoid_: After the effect, resolution window
 
@@ -276,7 +277,8 @@ _Avoid_: Pause, breakpoint, checkpoint, phase step (a lesson step is an instruct
 **Abandoned match**:
 A match its players leave before it has ended: by leaving to the menu,
 closing the game or disconnecting for good. Nothing that happens in it
-afterwards counts or is shown.
+afterwards counts or is shown. At an All Together table, conceding abandons
+the match too: it ends at once with no winner, since nobody is eliminated.
 _Avoid_: Torn-down match, quit mid-turn, dead match
 
 ## Tables and formats

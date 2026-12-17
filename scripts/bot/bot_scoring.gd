@@ -358,7 +358,7 @@ func _score_rankup_candidates(monsters: Array[Dictionary], valid_indices: Array[
 	## Score each rankup candidate and return the best index.
 	## Scoring layers: base rank, effect tags, combo preferences.
 	var player := _bot.game_state.players[_bot.bot_player_id]
-	var opponent := _bot.game_state.players[1 - _bot.bot_player_id]
+	var opponent := _bot.primary_opponent()
 	var best_idx: int = valid_indices[valid_indices.size() - 1]
 	var best_score: int = -999
 
@@ -402,7 +402,7 @@ func _score_rankup_candidates(monsters: Array[Dictionary], valid_indices: Array[
 func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 	## Score each choice option based on keywords and game state, return best index.
 	var player := _bot.game_state.players[_bot.bot_player_id]
-	var opponent := _bot.game_state.players[1 - _bot.bot_player_id]
+	var opponent := _bot.primary_opponent()
 
 	# The resolving ability's own card answers its prompt when it declares
 	# a preference (CardEffect.get_bot_choice, e.g. EBP05-001's Rage cost).

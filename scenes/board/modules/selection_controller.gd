@@ -145,10 +145,6 @@ var btn_end_main: Button
 var btn_cancel: Button
 var btn_confirm: Button
 var confirm_glyph: ControllerGlyph
-var player1_board: Control
-var player2_board: Control
-var player1_hand: Node2D
-var player2_hand: Node2D
 
 func _ready() -> void:
 	_board = get_parent()
@@ -183,10 +179,6 @@ func setup() -> void:
 	btn_cancel = _board.btn_cancel
 	btn_confirm = _board.btn_confirm
 	confirm_glyph = _board.confirm_glyph
-	player1_board = _board.player1_board
-	player2_board = _board.player2_board
-	player1_hand = _board.player1_hand
-	player2_hand = _board.player2_hand
 
 
 func _bind_session() -> void:
@@ -205,6 +197,13 @@ func _bind_session() -> void:
 func _connect_once(sig: Signal, callback: Callable) -> void:
 	if not sig.is_connected(callback):
 		sig.connect(callback)
+
+
+## A prompt another module owns tells the controller cursor about itself
+## (OpponentChoicePrompt: mode `opponent_choice`, valid = the seats offered;
+## `none` once it closes).
+func announce_prompt(mode: String, valid: Array[int]) -> void:
+	_emit_ctx(mode, valid)
 
 
 func _emit_ctx(mode: String, valid: Array[int] = [], board_pid: int = -1, hand_pid: int = -1) -> void:
@@ -401,7 +400,8 @@ func _on_play_battle_pressed() -> void:
 	var playable: Array[int] = []
 	if turn_manager:
 		var state := turn_manager.game_state
-		playable = turn_manager.rules_engine.get_playable_battle_cards(state.get_current_player(), state.get_opponent_of_current())
+		var player := state.get_current_player()
+		playable = turn_manager.rules_engine.get_playable_battle_cards(player, RulesEngine.any_opponent(state, player))
 	else:
 		playable.assign(_client_playable.get("battle_cards", []))
 	if playable.is_empty():
@@ -465,7 +465,9 @@ func _on_invade_pressed() -> void:
 
 	var playable: Array[int] = []
 	if turn_manager:
-		playable = turn_manager.rules_engine.get_discardable_cards_for_invade(turn_manager.game_state.get_current_player(), turn_manager.game_state.get_opponent_of_current())
+		var state := turn_manager.game_state
+		var player := state.get_current_player()
+		playable = turn_manager.rules_engine.get_discardable_cards_for_invade(player, RulesEngine.any_opponent(state, player))
 	else:
 		playable.assign(_client_playable.get("invade_cards", []))
 	if playable.is_empty():
@@ -595,6 +597,7 @@ func refresh_offers() -> void:
 		_apply_strategy_target_offer()
 	if _choice_selecting:
 		_apply_choice_offer()
+	_board.opponent_choice.apply_offer()
 
 
 # --- Staging intents (BoardInputRouter, ADR 0009) ---
@@ -692,7 +695,7 @@ func strategy_pick_intent(board_pid: int, strategy_idx: int) -> BoardIntent:
 func _hand_card_control(seat: int, card_id: String) -> Control:
 	if card_id.is_empty():
 		return null
-	var hand_mgr: CardManager = player1_hand if seat == 0 else player2_hand
+	var hand_mgr: CardManager = _board.hand_for(seat)
 	for card: Control in hand_mgr.managed_cards:
 		if "card_data" in card and card.card_data.get("id", "") == card_id:
 			return card
@@ -704,8 +707,8 @@ func _hand_card_control(seat: int, card_id: String) -> Control:
 ## optional one is skipped (its ANSWER), a staged action or the pass
 ## confirmation is cancelled (CANCEL).
 func cancel_key() -> bool:
-	if _choice_selecting:
-		return true # Mandatory — must pick an option
+	if _choice_selecting or _board.opponent_choice.is_open:
+		return true # Mandatory — must pick an option / an opponent
 	if _hand_card_selecting and _hand_card_allow_skip:
 		_skip_hand_card_selection()
 		return true
@@ -871,7 +874,7 @@ func _enter_zone_selection() -> void:
 	if turn_manager:
 		var state := turn_manager.game_state
 		var player := state.get_current_player()
-		var opponent := state.get_opponent_of_current()
+		var opponent := RulesEngine.any_opponent(state, player)
 		if not _selected_card_data.is_empty():
 			valid_zones = turn_manager.rules_engine.get_valid_zones_for_card(_selected_card_data, player, opponent)
 		else:
@@ -1091,7 +1094,7 @@ func _cancel_selection() -> void:
 	_restore_expanded_opponent_hand()
 
 	_card_pick_hand = null
-	for board in [player1_board, player2_board]:
+	for board in _board.player_boards:
 		if board and board.hand_manager:
 			board.hand_manager.exit_selection_mode()
 		if board:
@@ -1158,11 +1161,7 @@ func _disable_all_buttons() -> void:
 
 
 func _get_active_player_board() -> Control:
-	var active_id: int = _get_current_pid()
-	if active_id == 0:
-		return player1_board
-	else:
-		return player2_board
+	return _board.board_for(_get_current_pid())
 
 
 func _hand_indices_to_visual(hand_indices: Array[int], board: Control, player_id: int = -1) -> Array[int]:
@@ -1226,7 +1225,7 @@ func _hint_playable_lists() -> Dictionary:
 	if turn_manager:
 		var state := turn_manager.game_state
 		var player := state.get_current_player()
-		var opponent := state.get_opponent_of_current()
+		var opponent := RulesEngine.any_opponent(state, player)
 		var rules := turn_manager.rules_engine
 		return {
 			"battle": rules.get_playable_battle_cards(player, opponent),
@@ -1284,7 +1283,7 @@ func _begin_drag(card: Control) -> void:
 			var playable_battle: Array[int] = []
 			var valid_zones: Array[int] = []
 			if turn_manager:
-				var opponent := turn_manager.game_state.get_opponent_of_current()
+				var opponent := RulesEngine.any_opponent(turn_manager.game_state, player)
 				playable_battle = turn_manager.rules_engine.get_playable_battle_cards(player, opponent)
 				valid_zones = turn_manager.rules_engine.get_valid_zones_for_card(card_data, player, opponent)
 			else:
@@ -1341,7 +1340,8 @@ func _begin_drag(card: Control) -> void:
 		if hand_idx >= 0:
 			var invade_cards: Array[int] = []
 			if turn_manager:
-				invade_cards = turn_manager.rules_engine.get_discardable_cards_for_invade(player, turn_manager.game_state.get_opponent_of_current())
+				invade_cards = turn_manager.rules_engine.get_discardable_cards_for_invade(player,
+						RulesEngine.any_opponent(turn_manager.game_state, player))
 			else:
 				invade_cards.assign(_client_playable.get("invade_cards", []))
 			if hand_idx in invade_cards:
@@ -1503,10 +1503,10 @@ func _show_hand_discard_selection(player_id: int, discard_count: int, source_id:
 	_discard_selected_cards.clear()
 
 	# Flip target player's hand face-up so they can see their cards
-	var board: Control = player1_board if player_id == 0 else player2_board
+	var board: Control = _board.board_for(player_id)
 	board.set_hand_face_down(false)
 
-	_discard_hand = player1_hand if player_id == 0 else player2_hand
+	_discard_hand = _board.hand_for(player_id)
 
 	_disable_all_buttons()
 	card_select_prompt.text = tr("STR_GB_SELECT_DISCARD_FMT").replace("{N}", str(discard_count))
@@ -1590,7 +1590,7 @@ func _confirm_hand_discard() -> void:
 
 ## Ends the hand discard prompt (its answer was accepted).
 func _close_hand_discard() -> void:
-	var hand_mgr: CardManager = player1_hand if _discard_player_id == 0 else player2_hand
+	var hand_mgr: CardManager = _board.hand_for(_discard_player_id)
 	# Reset visual state
 	for card in _discard_selected_cards:
 		card.modulate = Color.WHITE
@@ -1619,7 +1619,7 @@ func _force_cleanup_discard_selection() -> void:
 	_discard_count = 0
 
 	_discard_hand = null
-	for hand_mgr in [player1_hand, player2_hand]:
+	for hand_mgr in _board.player_hands:
 		hand_mgr.exit_selection_mode()
 
 	action_prompt_panel.visible = false
@@ -1653,12 +1653,12 @@ func _show_hand_card_selection(player_id: int, valid_indices: Array[int], prompt
 	_hand_card_allow_skip = allow_skip
 
 	# Flip target player's hand face-up so they can see their cards
-	var board: Control = player1_board if player_id == 0 else player2_board
+	var board: Control = _board.board_for(player_id)
 	board.set_hand_face_down(false)
 
 	# Translate player.hand indices to visual managed_cards indices
 	_hand_card_valid = _hand_indices_to_visual(valid_indices, board, player_id)
-	_hand_pick_hand = player1_hand if player_id == 0 else player2_hand
+	_hand_pick_hand = _board.hand_for(player_id)
 
 	_disable_all_buttons()
 	card_select_prompt.text = _resolve_translated_text(prompt)
@@ -1696,7 +1696,7 @@ func _on_hand_card_clicked(card: Control, _index: int) -> void:
 		return
 
 	# Single-select: find the hand index and resolve immediately
-	var hand_mgr: CardManager = player1_hand if _hand_card_player_id == 0 else player2_hand
+	var hand_mgr: CardManager = _board.hand_for(_hand_card_player_id)
 	# Named by id; the router resolves the hand index (-1 when not found).
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 
@@ -1709,7 +1709,7 @@ func _on_hand_card_clicked(card: Control, _index: int) -> void:
 
 
 func _skip_hand_card_selection() -> void:
-	var hand_mgr: CardManager = player1_hand if _hand_card_player_id == 0 else player2_hand
+	var hand_mgr: CardManager = _board.hand_for(_hand_card_player_id)
 	if is_multiplayer_game and _hand_card_player_id != local_player_id:
 		_cleanup_hand_card_selection(hand_mgr)
 		return
@@ -1730,6 +1730,10 @@ func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
 
 
 func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
+	# A PICK_ANY pick answered on a lit card (OpponentChoicePrompt): that
+	# card answers this zone prompt too, as a click on it would. Taken (and
+	# so forgotten) on every path, used only by the local prompt below.
+	var pre_pick: int = _board.opponent_choice.take_pre_pick(target_player_id, valid_zones)
 	if _session.is_automated_seat(player_id):
 		return
 	# Base id of the card being placed ("" for zone-only prompts like destroy).
@@ -1747,6 +1751,9 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 				_sync._rpc_zone_target_requested.rpc_id(peer_id, target_player_id, zones_json, prompt, allow_skip, card_id, source_id)
 		return
 	_show_zone_target_selection(player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
+	# Deferred: out of the engine's resolve call.
+	if pre_pick >= 0:
+		_board.input_router.zone_slot_clicked.call_deferred(target_player_id, pre_pick)
 
 
 func _show_zone_target_selection(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool = false, card_id: String = "", source_id: String = "") -> void:
@@ -1784,7 +1791,7 @@ func _apply_zone_target_offer() -> void:
 	skip.board_pid = board_pid
 	btn_confirm.disabled = not (_zone_target_allow_skip and _policy_allows(skip))
 	# Highlight valid zones on the target player's board
-	var board: Control = player1_board if board_pid == 0 else player2_board
+	var board: Control = _board.board_for(board_pid)
 	board.highlight_valid_zones(offered)
 	for i in range(board.zone_slots.size()):
 		var slot: Slot = board.zone_slots[i]
@@ -1818,7 +1825,7 @@ func _finish_zone_target(zone_idx: int) -> void:
 
 func _close_zone_target() -> void:
 	# Clean up UI
-	var board: Control = player1_board if _zone_target_board_pid == 0 else player2_board
+	var board: Control = _board.board_for(_zone_target_board_pid)
 	board.clear_highlights()
 	for i in range(board.zone_slots.size()):
 		var slot: Slot = board.zone_slots[i]
@@ -1873,7 +1880,7 @@ func _show_zones_target_selection(player_id: int, target_player_id: int, valid_z
 func _apply_zones_target_offer() -> void:
 	var offered := _zones_target_offered()
 	# Highlight valid zones on the target player's board
-	var board: Control = player1_board if _zones_target_board_pid == 0 else player2_board
+	var board: Control = _board.board_for(_zones_target_board_pid)
 	board.highlight_valid_zones(offered)
 	for i in range(board.zone_slots.size()):
 		var slot: Slot = board.zone_slots[i]
@@ -1899,7 +1906,7 @@ func _on_zones_target_slot_clicked(zone_num: int, _pid: int) -> void:
 	var zone_idx: int = zone_num - 1
 	if zone_idx not in _zones_target_valid_zones:
 		return
-	var board: Control = player1_board if _zones_target_board_pid == 0 else player2_board
+	var board: Control = _board.board_for(_zones_target_board_pid)
 	var slot: Slot = board.zone_slots[zone_idx]
 	if zone_idx in _zones_target_selected:
 		_zones_target_selected.erase(zone_idx)
@@ -1927,7 +1934,7 @@ func _refresh_zones_target_highlights() -> void:
 	## all-valid highlight set when the prompt opened.
 	if not ZoneSelectConstraints.has_lowest_first(_zones_target_constraints):
 		return
-	var board: Control = player1_board if _zones_target_board_pid == 0 else player2_board
+	var board: Control = _board.board_for(_zones_target_board_pid)
 	var pickable: Array[int] = []
 	if _zones_target_selected.size() < _zones_target_count:
 		for z in _zones_target_offered():
@@ -1967,7 +1974,7 @@ func _finish_zones_target() -> void:
 
 func _close_zones_target() -> void:
 	# Clean up UI
-	var board: Control = player1_board if _zones_target_board_pid == 0 else player2_board
+	var board: Control = _board.board_for(_zones_target_board_pid)
 	board.clear_highlights()
 	for i in range(board.zone_slots.size()):
 		var slot: Slot = board.zone_slots[i]
@@ -2266,7 +2273,7 @@ func _apply_strategy_target_offer() -> void:
 				and _policy_allows(answer):
 			offered.append(idx)
 	# Highlight valid strategy slots on the target player's board
-	var board: Control = player1_board if board_pid == 0 else player2_board
+	var board: Control = _board.board_for(board_pid)
 	for i in range(board.strategy_slots.size()):
 		var slot: Slot = board.strategy_slots[i]
 		if slot:
@@ -2294,7 +2301,7 @@ func _finish_strategy_target(strategy_idx: int) -> void:
 
 func _close_strategy_target() -> void:
 	# Clean up UI
-	var board: Control = player1_board if _strategy_target_board_pid == 0 else player2_board
+	var board: Control = _board.board_for(_strategy_target_board_pid)
 	for i in range(board.strategy_slots.size()):
 		var slot: Slot = board.strategy_slots[i]
 		if slot:

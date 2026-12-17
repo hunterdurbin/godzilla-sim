@@ -12,7 +12,7 @@ extends RefCounted
 
 func _state(v: Node, label: String, pid: int = 0) -> void:
 	var q: FlightQueue = v.board.flight_queue
-	var pb: Control = v.board.player1_board if pid == 0 else v.board.player2_board
+	var pb: Control = v.board.board_for(pid)
 	v.note("%s busy=%s discard_badge=%s discard_state=%d top_shown=%s flying=%d hand=%d" % [
 			label, q.is_busy(), pb._discard_count_badge.text, v.gs.players[pid].discard_pile.size(),
 			pb._discard_last_id, q._flying.size(), pb.hand_manager.get_card_count()])

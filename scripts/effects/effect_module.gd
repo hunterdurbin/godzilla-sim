@@ -81,6 +81,66 @@ func unwire() -> void:
 	gate = null
 
 
+## Base card ids already reported as having no opponent-scope row, so a sim
+## logs each once.
+static var _unscoped_reported: Dictionary = {}
+
+
+func resolve_opponent(ctx: EffectContext) -> void:
+	## Resolve `ctx.opponent` before a SINGLE-scope ability resolves
+	## (docs/adr/0011; hunterdurbin/godzilla-sim-issue-tracker#211 rows 6, 7,
+	## 12): to the one player of the opponent pool, or the one the effect
+	## controller chooses (choose_opponent) when the pool holds more — at
+	## resolution, so before any target is chosen. Head-to-head, every other
+	## scope and an opponent the triggering event already named
+	## (EffectContext.opponent_named: a watcher of that opponent's Rage, draw,
+	## play or destroyed card; row 7 asks the controller only when one
+	## opponent is needed) keep ctx.opponent as built.
+	if ctx == null or ctx.opponent_named or not game_state.is_all_together() \
+			or not _resolves_single(ctx.card_data):
+		return
+	var pool := ctx.opponents
+	if pool.size() == 1:
+		ctx.opponent = pool[0]
+		return
+	var candidates: Array[int] = []
+	for player in pool:
+		candidates.append(player.player_id)
+	var chosen := await choose_opponent(ctx.owner.player_id, candidates, tr("STR_EFF_CHOOSE_OPPONENT"),
+			PlayerInput.OpponentChoice.PLAYER)
+	if chosen >= 0:
+		ctx.opponent = game_state.players[chosen]
+
+
+func choose_opponent(player_id: int, candidates: Array[int], prompt: String, kind: PlayerInput.OpponentChoice) -> int:
+	## `player_id` chooses one of `candidates` (player ids) through
+	## PlayerInput.choose_opponent, with the resolving ability highlighted;
+	## `kind` says whether the answer names a player or a target's board.
+	## An answer outside `candidates` counts as the first; -1 with none.
+	if candidates.is_empty():
+		return -1
+	if candidates.size() == 1:
+		return candidates[0]
+	_highlight_active_effect()
+	@warning_ignore("redundant_await")
+	var chosen: int = await input.choose_opponent(player_id, candidates, prompt, kind)
+	_unhighlight_active_effect()
+	return chosen if chosen in candidates else candidates[0]
+
+
+func _resolves_single(card_data: Dictionary) -> bool:
+	## Whether the card's opponent scope is SINGLE
+	## (AllTogetherOpponentScope). A card with no ledger row counts as SINGLE
+	## and is reported once as `[AllTogether] unscoped <id>`.
+	var id := CardUtils.base_id(card_data)
+	if not AllTogetherOpponentScope.CARDS.has(id):
+		if not _unscoped_reported.has(id):
+			_unscoped_reported[id] = true
+			print("[AllTogether] unscoped %s" % id)
+		return true
+	return AllTogetherOpponentScope.scope_of(id) == AllTogetherOpponentScope.Scope.SINGLE
+
+
 func get_effect(card_data: Dictionary) -> CardEffect:
 	## The card's effect, or null when it has none — or has lost its
 	## abilities (GLOSSARY: Lose abilities): its effect text counts as not

@@ -60,7 +60,7 @@ func run(v: Node) -> void:
 		await v.wait(0.5)
 		v.close_overlays()
 	await v.wait(1.0)
-	var pb0: Control = v.board.player1_board
+	var pb0: Control = v.board.board_for(0)
 	for slot in range(3):
 		var held: Dictionary = p0.strategy_zones[slot] if slot < p0.strategy_zones.size() else {}
 		var id: String = str(held.get("id", ""))
@@ -74,7 +74,7 @@ func run(v: Node) -> void:
 		_clear(v)
 
 	# --- B: the opponent's strategy cards (mirrored board) ---
-	var pb1: Control = v.board.player2_board
+	var pb1: Control = v.board.board_for(1)
 	for slot in range(3):
 		var card: Dictionary = v.ed.mint_card("EBP04-089")
 		v.ed.set_strategy(1, slot, card)

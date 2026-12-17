@@ -6,7 +6,27 @@ extends RefCounted
 
 var game_state: GameState
 var owner: PlayerState
+## "Your opponent". At Head-to-head the one opponent. At an All Together
+## table the engine resolves it to one player of the pool before a SINGLE
+## effect resolves (EffectModule.resolve_opponent; docs/adr/0011,
+## hunterdurbin/godzilla-sim-issue-tracker#211 rows 7, 12) — unless the
+## event that set the ability off already named it (opponent_named); until
+## then, and for every other scope, it is the previous player: a PICK_ANY or
+## EACH script reads `opponents` instead.
 var opponent: PlayerState
+## Whether `opponent` is the one the triggering event or query named (an
+## opponent watcher's TriggerEvent.against, an `*opponent*` hook asked about
+## one opponent): resolve_opponent keeps it, as no choice is needed
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 7). Set by name_opponent.
+var opponent_named: bool = false
+## The opponent pool (hunterdurbin/godzilla-sim-issue-tracker#211 row 6,
+## AT-6.1): every opponent on the owner's own turn, only the turn player on
+## an opponent's turn, only the counter opponent in the owner's counter
+## phase. Read when asked, in the turn and phase this context is evaluated
+## in (see turn_player_id). At Head-to-head, [opponent].
+var opponents: Array[PlayerState]:
+	get:
+		return game_state.opponent_pool(owner.player_id, turn_player_id, phase)
 var card_data: Dictionary
 var effect_handler: EffectHandler
 var metadata: Dictionary = {}  ## Extra data set at collection time for deferred resolution
@@ -38,10 +58,17 @@ static func create(
 	var ctx := EffectContext.new()
 	ctx.game_state = p_game_state
 	ctx.owner = p_game_state.players[owner_id]
-	ctx.opponent = p_game_state.players[1 - owner_id]
+	ctx.opponent = p_game_state.players[p_game_state.previous_player(owner_id)]
 	ctx.card_data = p_card_data
 	ctx.effect_handler = p_effect_handler
 	return ctx
+
+
+func name_opponent(player: PlayerState) -> void:
+	## Make `player` this context's opponent, named by its event or query
+	## (opponent_named): SINGLE resolution leaves it be.
+	opponent = player
+	opponent_named = true
 
 
 func field_rank(p_card_data: Dictionary, owner_player_id: int) -> int:
@@ -56,7 +83,21 @@ func is_owner(p_player_id: int) -> bool:
 
 
 func is_opponent(p_player_id: int) -> bool:
-	return p_player_id == opponent.player_id
+	## Whether `p_player_id` is one of the owner's opponents: any other seat
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). At Head-to-head,
+	## the opponent.
+	return p_player_id >= 0 and p_player_id < game_state.seat_count() and p_player_id != owner.player_id
+
+
+func you_and_opponents() -> Array[PlayerState]:
+	## "Both players" / "each player": the owner and every opponent in the
+	## pool (EACH, AT-6.2), in seat order. At Head-to-head, both players.
+	var pool := opponents
+	var out: Array[PlayerState] = []
+	for player in game_state.players:
+		if player == owner or player in pool:
+			out.append(player)
+	return out
 
 
 # --- Turn ownership ---
@@ -66,7 +107,9 @@ func is_own_turn() -> bool:
 
 
 func is_opponent_turn() -> bool:
-	return turn_player_id == opponent.player_id
+	## <Opponent's Turn>: any turn that is not the owner's
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
+	return turn_player_id != owner.player_id
 
 
 func is_turn(p_player_id: int) -> bool:
@@ -82,8 +125,11 @@ func is_awakening(threshold: int) -> bool:
 func is_dominate() -> bool:
 	## <Dominate> (early fan translations: "Overwhelm"), 12.10.2: active while
 	## the zone number of owner's invading monster is equal to or greater than
-	## the opponent's.
-	return TriggerFilters.is_dominate(owner.monster_zone, opponent.monster_zone)
+	## the opponent's — at All Together the opponent pool's most advanced, in
+	## the turn and phase this context is evaluated in
+	## (TriggerFilters.dominate_holds; provisional:
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 14).
+	return TriggerFilters.dominate_holds(game_state, owner.player_id, turn_player_id, phase)
 
 
 # --- Monster stack ---
@@ -148,5 +194,7 @@ func mill_one(show_reveal: bool = true) -> Dictionary:
 # --- Column queries ---
 
 func get_opponent_column_zones_with_cards(zone_idx: int) -> Array[int]:
-	## The opponent's column-zone indices that map to zone_idx and currently hold a battle card.
+	## The opponent's column-zone indices that map to zone_idx and currently hold a battle card:
+	## the column shared with ctx.opponent, the opponent the effect resolves
+	## against (pairwise, hunterdurbin/godzilla-sim-issue-tracker#211 row 9).
 	return CardEffect.get_opponent_column_zones_with_cards(opponent, zone_idx)

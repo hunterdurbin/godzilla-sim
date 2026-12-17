@@ -207,9 +207,7 @@ func _on_main_menu_pressed() -> void:
 		elif connected and _board.turn_manager and not _board.turn_manager.is_game_over:
 			# Mid-game exit counts as concession
 			if NetworkManager.is_host():
-				var loser_id := _board.local_player_id
-				var winner_id := 1 - loser_id
-				_board.turn_manager._on_game_over(winner_id, GameLog.concede_reason_key(loser_id))
+				_board.turn_manager.concede(_board.local_player_id)
 			else:
 				RpcLogger.log_send("concede", 0)
 				_board._sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)

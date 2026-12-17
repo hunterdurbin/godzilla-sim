@@ -102,9 +102,8 @@ func setup() -> void:
 	}
 	for btn: BaseButton in _button_handlers:
 		btn.pressed.connect(_button_handlers[btn])
-	_board.player1_hand.card_selected.connect(_on_hand_card_selected.bind(_board.player1_hand))
-	_board.player2_hand.card_selected.connect(_on_hand_card_selected.bind(_board.player2_hand))
-	for hand: CardManager in [_board.player1_hand, _board.player2_hand]:
+	for hand: CardManager in _board.player_hands:
+		hand.card_selected.connect(_on_hand_card_selected.bind(hand))
 		hand.hand_card_drag_started.connect(_on_hand_drag_started.bind(hand))
 		hand.hand_card_drag_ended.connect(_on_hand_drag_ended)
 
@@ -299,7 +298,9 @@ func zone_slot_clicked(board_pid: int, zone: int) -> void:
 		submit(intent)
 
 
-## A pointer press seen by GameBoard._input, ahead of GUI picking. While a
+## A pointer press seen by GameBoard._input, ahead of GUI picking. While the
+## choose-opponent prompt is open, a left press on a candidate's board
+## answers it (OpponentChoicePrompt.press_at). While a
 ## battle card waits for its zone, a left press inside a valid zone slot of
 ## the active board places it there (`SelectionController.place_selected_card`:
 ## a refused PLAY keeps the step open; the step ends when the card has left
@@ -310,6 +311,10 @@ func pointer_pressed(event: InputEvent) -> bool:
 	var press := event as InputEventMouseButton
 	if press == null or press.button_index != MOUSE_BUTTON_LEFT or not press.pressed:
 		return false
+	# The choose-opponent prompt (All Together): a press on a candidate's
+	# board picks that player (OpponentChoicePrompt.press_at).
+	if _board.opponent_choice.press_at(press.global_position):
+		return true
 	var zone := _sel.placement_zone_at(press.global_position)
 	if zone < 0:
 		return false
@@ -417,6 +422,8 @@ func _answer(intent: BoardIntent, commands: MatchCommands) -> void:
 			commands.resolve_zones_target(zones)
 		&"strategy_target":
 			commands.resolve_strategy_target(intent.strategy_idx)
+		&"opponent_choice":
+			commands.resolve_opponent_choice(int(intent.value))
 		&"hand_card_selection":
 			# "" = skip (-1); an id no longer in the hand also answers -1.
 			commands.resolve_hand_card_selection(_hand_index(intent.seat, intent.card_id))

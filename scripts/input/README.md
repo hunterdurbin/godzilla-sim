@@ -127,6 +127,20 @@ Related pieces elsewhere:
   `"hand"`/`"opp_hand"`/`"tracker"` sentinels expand at build time
   (nearest-card-by-X fan entry). @tool-safe and pure — unit tests and the
   editor overlay feed it fake rects.
+  **All Together** (ctx `row_boards` ≥ 2; hunterdurbin/godzilla-sim-issue-tracker#232,
+  hunterdurbin/godzilla-sim-issue-tracker#211 row 22): the `top_*` table is
+  copied once per opponent board of the row, `top0_*` (the next player, left)
+  … `top<n-1>_*` (the previous player, right), BoardTargets resolving each
+  to its seat. Right off a board's right column (monster deck / strategy
+  column) enters the next board's left column (discard / deck) and left
+  comes back; the row's top line has nothing above it; the row's lower line
+  and your board's upper line meet at the nearest element by center X
+  (`ROW_LOWER_LINE` / `BOT_UPPER_LINE`), and every other edge into the
+  two-seat `top` board (log, system column, stack, tracker) goes to its
+  nearest copy. The opponents' hands are no cursor stops there (face down
+  over their own boards; no `opp_hand_<i>` row) and the acting hand is the
+  bottom fan. Tests: `tests/unit/gamepad/test_board_nav_graph.gd`
+  (`test_all_together_*`).
 - `scenes/board/modules/gamepad_board_nav.gd` — board cursor driven by the
   graph; consumes `pad_nav_*`/`pad_confirm`/`pad_end_main`/LT/RT and names
   the element under the cursor to `BoardInputRouter` (ADR 0009,
@@ -170,6 +184,13 @@ Related pieces elsewhere:
   (effect source / card being placed): landing mirrors the card to the big
   right-side preview, and A and Y both open the read-only zoom — never a
   selection.
+  The All Together **choose-opponent** prompt (`opponent_choice`,
+  OpponentChoicePrompt) free-roams too: the cursor lands on the first lit
+  card of a target pick (else Zone 3 of the first candidate) and stays on
+  the board it is on for the next card of a pick; the candidate whose board
+  the cursor is on is ringed bold, and A anywhere on a candidate's board
+  picks that player (on a lit card, the card too). B does nothing — the
+  choice is mandatory.
   **Opponent hand** (`opp_hand_<i>`): the other seat's fan is a nav row in
   every play mode, and it behaves like the local hand — no auto-expand, the
   hover raise is the indicator (the toggle button expands the fan
@@ -270,7 +291,12 @@ are cursor stops on the board map — confirm on one opens its viewer.
 ## Testing
 
 `tests/unit/gamepad/` (glyph files exist per type, detect_type table, rebind
-swap-on-conflict + persistence); `tests/ui/GamepadBoardNavTest.tscn` boots a
-solo board and drives the cursor with injected actions. Headful glyph
+swap-on-conflict + persistence, the nav graph incl. the All Together row);
+`tests/ui/GamepadBoardNavTest.tscn` boots a solo board and drives the cursor
+with injected actions, ending on a four-seat All Together board (the
+choose-opponent prompt by pad: landing, walking the row, the next pick
+staying on its board, A on an unlit zone and on a lit card). The same runs
+headfully, with screenshots, in the verify scenario
+`.claude/skills/verify/scenarios/at_choose_opponent.gd`. Headful glyph
 placement: the `verify` skill with a synthetic `InputEventJoypadButton` to
 force gamepad mode (`GameSettings.use_mobile_layout = true` for mobile).

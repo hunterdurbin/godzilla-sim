@@ -90,8 +90,8 @@ func resolve_counter(state: GameState) -> void:
 	await counter.resolve_counter(state)
 
 
-func force_counter(state: GameState, target_player_id: int) -> void:
-	await counter.force_counter(state, target_player_id)
+func force_counter(state: GameState, target_player_id: int, counterer_id: int = -1) -> void:
+	await counter.force_counter(state, target_player_id, counterer_id)
 
 
 # --- Effect-driven plays ---

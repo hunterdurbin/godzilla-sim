@@ -242,6 +242,105 @@ func destroy_zone_targets(player_id: int, target: PlayerState, filter: Callable,
 
 
 
+func destroy_zone_target_among(player_id: int, targets: Array[PlayerState], filter: Callable, prompt: String) -> Dictionary:
+	## destroy_zone_target over several players' boards — a PICK_ANY target
+	## pick over the opponent pool (docs/adr/0011;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 6): the card may
+	## belong to any of `targets`. `filter` receives (card_data, owner_id).
+	## Prompts choose_opponent (only while more than one board has a valid
+	## card), then the zone; destroys as destroy_zone_target. Returns the
+	## destroyed card, {} for none. One target (Head-to-head): exactly
+	## destroy_zone_target.
+	if targets.size() == 1:
+		return await destroy_zone_target(player_id, targets[0], _filter_for(filter, targets[0].player_id), prompt)
+	var refs := await _pick_zone_refs(player_id, _destroyable_zones_among(targets, filter), 1, prompt, false)
+	if refs.is_empty():
+		return {}
+	return await _destroy_one_by_effect(game_state.players[refs[0].x], refs[0].y)
+
+
+func destroy_zone_targets_among(player_id: int, targets: Array[PlayerState], filter: Callable, count: int, prompt: String, up_to: bool = false) -> Array[Dictionary]:
+	## destroy_zone_targets over several players' boards — PICK_ANY: each card
+	## picked may belong to any of `targets`, `count` in total (AT-6.2.3, JA
+	## 「1枚ずつ合計3枚」; hunterdurbin/godzilla-sim-issue-tracker#211 row 6).
+	## `filter` receives (card_data, owner_id). One pick at a time: the board
+	## (choose_opponent, while more than one still has a valid card), then the
+	## zone; the picks are destroyed in one batch, as destroy_zones (their
+	## destroy abilities enter standby). Returns the destroyed cards. One
+	## target (Head-to-head): exactly destroy_zone_targets.
+	if targets.size() == 1:
+		return await destroy_zone_targets(player_id, targets[0], _filter_for(filter, targets[0].player_id),
+				count, prompt, up_to)
+	var valid := _destroyable_zones_among(targets, filter)
+	var total: int = 0
+	for pid: int in valid:
+		total += (valid[pid] as Array).size()
+	if total == 0 or count <= 0:
+		return []
+	var refs := await _pick_zone_refs(player_id, valid, count if up_to else mini(count, total), prompt, up_to)
+	if refs.is_empty():
+		return []
+	var batch := await _destroy_zone_refs_batch(refs)
+	return batch["results"]
+
+
+func _filter_for(filter: Callable, owner_id: int) -> Callable:
+	## A (card_data, owner_id) filter as the one-board (card_data) filter of `owner_id`'s board.
+	return func(card: Dictionary) -> bool: return filter.call(card, owner_id)
+
+
+func _destroyable_zones_among(targets: Array[PlayerState], filter: Callable) -> Dictionary:
+	## player id -> the zones of that player's board holding a battle card
+	## `filter` (card_data, owner_id) accepts that the effect controller can
+	## destroy, in `targets` order.
+	var valid: Dictionary = {}
+	for target in targets:
+		var zones: Array[int] = []
+		for i in range(8):
+			var zone_card := target.get_zone_top_card(i)
+			if not zone_card.is_empty() and filter.call(zone_card, target.player_id) \
+					and _can_destroy_card(target, zone_card, check_timing.effect_controller_id):
+				zones.append(i)
+		valid[target.player_id] = zones
+	return valid
+
+
+func _pick_zone_refs(player_id: int, valid: Dictionary, count: int, prompt: String, up_to: bool) -> Array[Vector2i]:
+	## Up to `count` (player, zone) picks from `valid` (player id -> zones),
+	## one at a time: the board first (choose_opponent among the boards with a
+	## zone left), then a zone on it. Up-to mode stops at a declined zone.
+	## While it asks for the board it writes EffectHandler.target_board_pick
+	## (each board's zones, the picks so far, `count`) for the board prompt
+	## to light, and clears it once answered (presentation only).
+	var refs: Array[Vector2i] = []
+	while refs.size() < count:
+		var boards: Array[int] = []
+		for pid: int in valid:
+			if not (valid[pid] as Array).is_empty():
+				boards.append(pid)
+		if boards.is_empty():
+			break
+		var by_board: Dictionary[int, Array] = {}
+		for pid: int in boards:
+			by_board[pid] = (valid[pid] as Array).duplicate()
+		var shown := TargetBoardPick.new()
+		shown.zones = by_board
+		shown.picked = refs.duplicate()
+		shown.count = count
+		h.target_board_pick = shown
+		var board: int = await choose_opponent(player_id, boards, prompt, PlayerInput.OpponentChoice.TARGET_BOARD)
+		h.target_board_pick = null
+		var zones: Array[int] = valid[board]
+		var zone: int = await h.select_zone_target(player_id, board, zones, prompt, up_to)
+		if zone not in zones:
+			break
+		refs.append(Vector2i(board, zone))
+		zones.erase(zone)
+	return refs
+
+
+
+
 func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budget: int, prompt_fmt: String = "", filter: Callable = Callable()) -> Array[Dictionary]:
 	## "<Destroy> any number of battle cards whose total ranks add up to
 	## `budget` or less" (EBP04-024, ESD05-002). One multi-select prompt: the
@@ -412,13 +511,19 @@ func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones:
 	return batch["results"]
 
 
-static func zone_and_adjacent_refs(player_id: int, target_player_id: int, zone_idx: int, whose: CardEnums.Whose) -> Array[Vector2i]:
+static func zone_and_adjacent_refs(player_id: int, target_player_id: int, zone_idx: int,
+		whose: CardEnums.Whose) -> Array[Vector2i]:
 	## The zones a destroy_zone_and_adjacent centred on `target_player_id`'s
 	## `zone_idx` reaches for `player_id`'s effect: the zone, then its
 	## adjacent zones (CardEffect.get_adjacent_zone_refs), kept to `whose`
-	## boards. Shared with the bot, which scores a pick by them.
+	## boards. The adjacency is the pairwise geometry between `player_id` and
+	## the target, the opponent the effect resolves against
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 9): their zone 8
+	## reaches `player_id`'s zone 8 only, never a third player's. Shared with
+	## the bot, which scores a pick by them.
 	var refs: Array[Vector2i] = []
-	for ref: Vector2i in [Vector2i(target_player_id, zone_idx)] + CardEffect.get_adjacent_zone_refs(target_player_id, zone_idx):
+	for ref: Vector2i in [Vector2i(target_player_id, zone_idx)] \
+			+ CardEffect.get_adjacent_zone_refs(target_player_id, zone_idx, [player_id] as Array[int]):
 		match whose:
 			CardEnums.Whose.OPPONENTS:
 				if ref.x == player_id:
@@ -666,10 +771,14 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 
 func destroy_base_strategies_on_invasion(to_zone: int) -> void:
 	## Destroy all <Base> strategy cards when any monster invades into zones 6-8 (12.9.2).
-	## Checks both players' strategy zones. Uses discard_strategy_from_zone for replacement effects.
+	## Checks every player's strategy zones, in seat order: the <Base> text is
+	## "When any monster card invades into zones 6–8, <Destroy> this card", so
+	## at an All Together table every seat's
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
+	## Uses discard_strategy_from_zone for replacement effects.
 	if to_zone < 6:
 		return
-	for pid in range(2):
+	for pid in range(game_state.seat_count()):
 		var player := game_state.players[pid]
 		for i in range(player.strategy_zones.size() - 1, -1, -1):
 			if not player.strategy_zones[i].is_empty() and queries.is_base_strategy(player.strategy_zones[i]):

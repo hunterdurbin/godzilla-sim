@@ -100,7 +100,7 @@ func _show_local_starter_monster() -> void:
 			break
 	if rank1.is_empty():
 		return
-	var local_board: Control = _board.player1_board if _board.local_player_id == 0 else _board.player2_board
+	var local_board: Control = _board.board_for(_board.local_player_id)
 	if not local_board:
 		return
 	if local_board.has_method("apply_monster_gradient"):

@@ -9,15 +9,106 @@ per-copy instance ids like `EBP04-067_0_3` — compare with
 
 | File | Role |
 |---|---|
-| `game_state.gd` | Match-level state container (holds 2 PlayerStates) |
+| `game_state.gd` | Match-level state container: one PlayerState per seat and the table (§ Table and seats) |
 | `player_state.gd` | Per-player state + zone/deck helpers + the mutators (§ Mutators) that are the engine's only way to change a player's areas. Zone-occupancy semantics are split: `is_zone_empty`/`get_empty_zone_indices` for placement (the monster zone is never "empty"); `zone_has_battle_card`/`get_battle_card_zone_indices` for "has a battle card" (the top card is one — Q163, stacked cards are not in the zone); `zone_has_cards` for "not empty" |
 | `rules_engine.gd` | Pure validation (`valid_actions`, `validate_action`); depends only on injected `EffectQueries` (`rules_engine.queries`); gates server-side action validation. Owns COST legality of a battle-card play; asks `EnterZone.is_rule_legal` for RULE legality. Owns the counter rules too: static `counter_numbers(q, counterer, defender, projected_cp)` — the one sum of CP, threat, non-engaging cards (`EffectQueries.cannot_engage`, 5.16.1), immunity and prevention (plus `gap` / `lands`), evaluated as of the counterer's counter phase from any phase or turn, read by CounterResolver (via `compute_counter_numbers`, the current player's), the bots and the board labels/badges (`ModifierBreakdown.counter_labels`, via `GameSession.compute_counter_label_mods`) — and `get_rank_up_candidates` (CounterResolver applies their outcome) |
 | `turn_manager.gd` | Phase state machine; exposes `flow_state` (IDLE / AWAITING_ACTION / PROCESSING_ACTION / ADVANCING_PHASES / GAME_OVER) |
-| `match_factory.gd` | Builds + wires a match (`setup` / `setup_from_save`); TurnManager delegates to it |
+| `match_factory.gd` | Builds + wires a match (`setup` / `setup_from_save`); TurnManager delegates to it. Seats `SessionConfig.seat_count` players at `SessionConfig.table`; at All Together draws the first player (§ Table and seats) |
 | `game_events.gd` | Gameplay notification bus — UI/sync/sfx subscribe |
 | `card_flight.gd` | `CardFlight` — the card-flight event (ADR 0012): cards, from / to (LogPlace locations), cause (`CAUSES`), group. Zone-mutation primitives emit one per operation via `CardFlight.emit` on `GameEvents.card_flight` (so far: draws — the start-phase draw, the end-phase refill, `CardMover.draw_cards` — hand discards — `CardMover.discard_from_hand`: rage, invade and effect discards — and field → discard: Overload, Crush and effect destroys from `LeaveZone.leave` (the stack, top card to its real destination, one group: `CardFlight.new_group`), strategy destroys and the start-phase clear from `DestructionEngine.discard_strategy_from_zone`, the cards under a zone card from `CardMover.send_cards_under_top_to_discard` / `return_cards_under_top_to_hand` (EBP03-052's destroy replacement), the Burst discard from `PhaseActions`, the 11.4 illegal-card cleanup (`CAUSE_ILLEGAL_CARD`), a token leaving the zones removed from the game (`fly_leaving`: `CAUSE_REMOVE_FROM_GAME`, to = {}) — the deck and remaining moves (hunterdurbin/godzilla-sim-issue-tracker#248) from CardMover: a card added to a hand (`add_to_hand`: deck search, revealed deck top, discard return), put on top / bottom of a deck (`deck_move`, also the zone card a Leave returns there), shuffled in (`shuffle_in`), the discard pile refilling the deck (`deck_refill`, on `PlayerState.discard_reshuffled`), each deck shuffle (`emit_deck_shuffle`: no cards, the board jostles the deck), mills and unpicked deck-top cards (`effect_discard`; the invasion-cost mill `invade_discard`), a card put under a zone card or the monster from off the field (`place_under`), a reveal (`reveal`: from = to = its hidden place, a flip); a card a primitive takes out of an area (`search_deck`, `take_deck_top`, `take_hand_card`, `search_discard`) flies from there when a later one puts it somewhere (`CardMover.take_origin`), and `KEY_REVEALED` flights (a reveal, a revealed card's move) keep their ids for every viewer — plays — `EnterZone.enter` / `enter_stack` / `play_strategy` / `play_monster`: battle cards, Evolve, tokens (from `{}`), strategy cards, monster cards incl. the counter rank-up — and every Rage change, as rage cards, `fly_rage_cards` from `RageMover`). One flight is not a zone mutation: `CheckTiming.open_ability_entry` emits `CAUSE_ACTIVATE` (from = to = where the resolving ability's card sits, looked up on its master's side first) so the board showcases the card (hunterdurbin/godzilla-sim-issue-tracker#244), marked `KEY_BY_PLAY` when its card's own play set the ability off (an <Enter>, a strategy's placement text: `StandbyEntry.by_play` from `TriggerDispatcher.trigger_enter`), which the board plays as no flight, as the play's Showcase showed the card (hunterdurbin/godzilla-sim-issue-tracker#239 row 24); `for_viewer` blanks the ids a seat may not see; `from_wire` decodes the envelope / replay form |
 | `actions/` | `ActionHandler` (dispatcher) + resolvers: `play_actions`, `invasion_resolver`, `counter_resolver`, `phase_actions` (check-timing rule actions live in `scripts/effects/check_timing.gd`; every monster move goes through `scripts/effects/monster_mover.gd`) |
 | `input/` | PlayerInput decision port: `player_input.gd` (sync defaults), `signal_player_input.gd` (live UI/RPC/bot — re-exposes `choice_requested`, `zone_target_requested`, … + `resolve_*()` callbacks; resolving during the request emit is safe), `scripted_player_input.gd` (queued answers for tests), `lesson_player_input.gd` (a lesson's: answers the scripted seat from its script, holds named engine moments until released — `scripts/tutorial/README.md`) |
+
+## Table and seats
+
+A match seats N players at a **table** (GLOSSARY: Table), a separate axis
+from the format (hunterdurbin/godzilla-sim-issue-tracker#211 row 2):
+`GameState.Table.HEAD_TO_HEAD` (2 seats, the comprehensive rules) or
+`ALL_TOGETHER` (3+ seats; the engine is written for N, the product supports
+3–4: hunterdurbin/godzilla-sim-issue-tracker#211 row 4). The session sets
+`SessionConfig.table` and `seat_count`; `MatchFactory` builds
+`GameState.new(seats, table)`, where `players[i].player_id == i`.
+
+Seats sit in a circle and turns go clockwise 0→1→2→3→0 (TurnManager's turn
+switch is `next_player`). The `GameState` helpers
+(hunterdurbin/godzilla-sim-issue-tracker#211 rows 10, 15):
+
+| Helper | Returns | Head-to-head |
+|---|---|---|
+| `next_player(pid) -> int` | `(pid+1) % n`, the player to pid's left, whose turn is next | the opponent |
+| `previous_player(pid) -> int` | `(pid-1+n) % n`, the player to pid's right (GLOSSARY: Previous player): pid invades into their zone 8 | the opponent |
+| `get_opponents(pid) -> Array[PlayerState]` | every other player, clockwise from pid's left: `[pid+1, …, pid-1]`, less the isolated players in a counter phase (`is_isolated`, AT-5.4.2: they drop out of every query and target, row 16) | `[opponent]` |
+| `most_advanced_zone(players) -> int`, `most_advanced(players) -> Array[PlayerState]` | the highest monster zone among `players` (0 for none) / the players at it, in the given order — the rank limit, the counter opponent, <Dominate>, `closest_to_winning` | |
+| `closest_to_winning(ids) -> int` | of `ids`, the most advanced, then the most counter points, then the first in `ids`' order (-1 for none) — a bot heuristic (row 20: `BotPlayer.primary_opponent` / `pick_opponent`), not a rule: the counter-opponent tie is the turn player's choice | |
+| `seat_order_from(pid) -> Array[int]` | `[pid, pid+1, …]`: "the turn player first, then the non-turn player" orders | `[pid, opponent]` |
+| `opponent_pool(pid, turn_pid, phase) -> Array[PlayerState]` | the opponent pool (row 6, AT-6.1): every opponent on pid's turn, only the turn player on another's, only `counter_opponent_id` (-1 = none chosen; the counter phase sets it) in pid's counter phase. Card scripts read it as `ctx.opponents` (`scripts/effects/README.md`) | `[opponent]` |
+| `seat_count()`, `is_all_together()` | | `2`, `false` |
+
+`get_opponent(pid)` / `get_opponent_of_current()` are Head-to-head
+helpers: at an All Together table they `push_error`
+(`GameState.NO_SINGLE_OPPONENT_ERROR`) and return the previous player, so a
+call site no ticket has migrated yet is loud in a sim instead of silently
+wrong. New engine code says which player it means with the helpers above;
+never `1 - pid`.
+
+Turn flow at an All Together table
+(hunterdurbin/godzilla-sim-issue-tracker#219): `RulesEngine`'s statics
+`start_phase_draw_count` (highest rank among the opponents' monsters,
+AT-5.3.1 / 7.2.2), `battle_rank_limit` (the most advanced opponent's zone,
+AT-5.3.2.1 / 8.2.1) and `end_phase_hand_size` (5, or the monster's zone in
+zones 6–8, AT-5.3.3 / 7.5.4) reduce to the two-player numbers at
+Head-to-head. The Play / Invade rules (`get_valid_actions`,
+`get_playable_battle_cards`, `get_discardable_cards_for_invade`,
+`invasion_blocker`, …) and `EnterZone`'s rule legality read every
+opponent's (`get_opponents`) monster zone, zone locks and invasion locks
+there, whichever `opponent` a caller passes (`RulesEngine.any_opponent`
+names one for callers that hold the state)
+(hunterdurbin/godzilla-sim-issue-tracker#211 row 13); an invasion past zone 8
+checks only the previous player's zone 8 (`MonsterMover`,
+`check_win_condition`; AT-3.1.2).
+
+End of the game at an All Together table
+(hunterdurbin/godzilla-sim-issue-tracker#227;
+hunterdurbin/godzilla-sim-issue-tracker#211 row 18, AT-3.3): one winner,
+nobody eliminated, and the first win ends the match (`_on_game_over` ignores
+any later one). `check_win_condition` checks the seats clockwise from the turn
+player, so simultaneous wins go to the first of them. `TurnManager.concede(pid)`
+is the one concession entry point (board, server): the opponent wins at
+Head-to-head; at All Together the match is abandoned (GLOSSARY) and
+`game_ended` carries `TurnManager.NO_WINNER` (-1) with the concede reason.
+An effect that makes a player win or lose calls `EffectHandler.win_game` /
+`lose_game`; `RulesEngine.winner_when_player_loses` names the winner of a
+loss (the turn player at All Together). Online disconnects stay
+Head-to-head-only until phase 3.
+
+Counter phase at an All Together table
+(hunterdurbin/godzilla-sim-issue-tracker#221;
+hunterdurbin/godzilla-sim-issue-tracker#211 rows 10, 11, 16, 17): before the 7.4.1 check timing TurnManager sets
+`GameState.counter_opponent_id` to the most advanced opponent
+(`counter_opponent_candidates(pid)`; the turn player picks among a tie
+through `PlayerInput.choose_opponent`, kind `OpponentChoice.PLAYER`; `GameEvents.counter_opponent_chosen`)
+and clears it when the counter phase ends or the game does (AT-5.4.1). While
+it is set, `GameState.is_isolated(pid)` marks the other opponents: their
+cards lose their abilities through the Lose-abilities gate
+(`EffectQueries.is_isolated_card`, read by `has_abilities` and
+`TriggerGate`; ADR 0002) and `get_opponents` — so the opponent pool, the
+rank limit, the zone blocks and the `*opponent*` hook loops — leaves them
+out (AT-5.4.2).
+The counter hits `GameState.get_counter_opponent()`. CounterResolver
+credits counter points (`PlayerState.counter_points`, the countered
+monster's printed rank; `GameEvents.counter_points_scored`) to the turn
+player, or to a `force_counter`'s `counterer_id`, and ends the game at 10
+with `CounterResolver.REASON_COUNTER_POINT_VICTORY` (AT-5.4.3, AT-5.4.4). A
+monster that cannot rank up only retreats and nobody loses (AT-5.4.5). At
+Head-to-head the counter opponent is the opponent, nobody is isolated or
+scores, and an impossible rank-up still wins (5.15.1.2.1).
+
+First player: at Head-to-head the session's first-player flow decides and
+passes it to `start_game` (MatchFactory draws nothing, so seeded games keep
+their RNG order). At All Together MatchFactory draws it from the match's
+seeded RNG into `TurnManager.first_player_id`
+(hunterdurbin/godzilla-sim-issue-tracker#211 row 26). Test fixtures:
+`States.make_table(n, opts)` beside `make_state` (`tests/README.md`).
 
 ## Contracts
 

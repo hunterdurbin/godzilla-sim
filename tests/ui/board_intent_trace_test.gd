@@ -162,7 +162,7 @@ func _until_awaiting_action() -> bool:
 
 ## The staged card's visual index in player 0's hand fan.
 func _hand_visual(card_id: String) -> int:
-	var cards: Array = _board.player1_hand.managed_cards
+	var cards: Array = _board.hand_for(0).managed_cards
 	for i in range(cards.size()):
 		if cards[i].card_data.get("id", "") == card_id:
 			return i
@@ -216,8 +216,8 @@ func _ready() -> void:
 	if not _sel.waiting_for_card_select:
 		_fail("Gain Rage did not open card selection")
 		return
-	_board.player1_hand.card_selected.emit(
-		_board.player1_hand.managed_cards[_hand_visual(monster_id)], _hand_visual(monster_id))
+	_board.hand_for(0).card_selected.emit(
+		_board.hand_for(0).managed_cards[_hand_visual(monster_id)], _hand_visual(monster_id))
 	golden.append("PICK_HAND_CARD seat=0 action=GAIN_RAGE card=ESD01-004 source=hand_card")
 	golden.append("PLAY seat=0 action=GAIN_RAGE card=ESD01-004 source=hand_card")
 	if not await _until_awaiting_action():
@@ -300,15 +300,15 @@ func _ready() -> void:
 	_board.btn_play_battle.pressed.emit()
 	await _tick(2)
 	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=action_button")
-	_board.player1_hand.card_selected.emit(
-		_board.player1_hand.managed_cards[_hand_visual(click_id)], _hand_visual(click_id))
+	_board.hand_for(0).card_selected.emit(
+		_board.hand_for(0).managed_cards[_hand_visual(click_id)], _hand_visual(click_id))
 	await _tick(2)
 	golden.append("PICK_HAND_CARD seat=0 action=PLAY_BATTLE card=ESD01-008 source=hand_card")
 	if not _sel.waiting_for_zone_select or _sel._zone_select_valid.is_empty():
 		_fail("picking the battle card did not open zone selection")
 		return
 	var click_zone: int = _sel._zone_select_valid[-1]
-	var click_slot: Slot = _board.player1_board.zone_slots[click_zone]
+	var click_slot: Slot = _board.board_for(0).zone_slots[click_zone]
 	await _click(click_slot.global_position + click_slot.size / 2.0)
 	golden.append("PLAY seat=0 action=PLAY_BATTLE card=ESD01-008 zone=%d source=zone_click" % click_zone)
 	if _sel.waiting_for_zone_select:
@@ -329,8 +329,8 @@ func _ready() -> void:
 		zone_answer[0] = await _tm.player_input.select_zone(0, 1, valid_zones, "trace: pick", false)
 	zone_ask.call()
 	await _tick(3)
-	var opp_board: Control = _board.player2_board
-	var own_board: Control = _board.player1_board
+	var opp_board: Control = _board.board_for(1)
+	var own_board: Control = _board.board_for(0)
 	# Not the prompt's board, then not a valid zone: no intent.
 	(own_board.zone_slots[2] as Slot).slot_clicked.emit(3, 0)
 	(opp_board.zone_slots[1] as Slot).slot_clicked.emit(2, 1)
@@ -432,8 +432,8 @@ func _ready() -> void:
 		pick_answer[0] = await _tm.player_input.select_hand_card(0, pick_valid, "trace: pick", false)
 	pick_ask.call()
 	await _tick(3)
-	_board.player1_hand.card_selected.emit(
-		_board.player1_hand.managed_cards[_hand_visual(pick_id)], _hand_visual(pick_id))
+	_board.hand_for(0).card_selected.emit(
+		_board.hand_for(0).managed_cards[_hand_visual(pick_id)], _hand_visual(pick_id))
 	await _tick(2)
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")
 	golden.append("ANSWER seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")
@@ -450,8 +450,8 @@ func _ready() -> void:
 		discard_answer[0] = await _tm.player_input.choose_hand_discards(0, 1, _tm.game_state.players[0].hand.size())
 	discard_ask.call()
 	await _tick(3)
-	_board.player1_hand.card_selected.emit(
-		_board.player1_hand.managed_cards[_hand_visual(discard_id)], _hand_visual(discard_id))
+	_board.hand_for(0).card_selected.emit(
+		_board.hand_for(0).managed_cards[_hand_visual(discard_id)], _hand_visual(discard_id))
 	await _tick(1)
 	golden.append("TOGGLE_PICK seat=0 card=ESD01-009 prompt=hand_discard source=hand_card")
 	_board.btn_confirm.pressed.emit()
@@ -834,7 +834,7 @@ func _trace_overlays(golden: Array[String]) -> bool:
 ## PLAY it means — a refused pickup plays nothing, its drag only reorders
 ## the fan. Returns false after reporting a failure.
 func _trace_drags(golden: Array[String]) -> bool:
-	var own_board: Control = _board.player1_board
+	var own_board: Control = _board.board_for(0)
 	var me: PlayerState = _tm.game_state.players[0]
 
 	# --- A refused pickup: no play drag (the fan reorder goes on), its drop
@@ -921,7 +921,7 @@ func _trace_drags(golden: Array[String]) -> bool:
 ## The Card control showing `card_id` in player 0's hand fan, null if absent.
 func _hand_card(card_id: String) -> Control:
 	var visual := _hand_visual(card_id)
-	return _board.player1_hand.managed_cards[visual] if visual >= 0 else null
+	return _board.hand_for(0).managed_cards[visual] if visual >= 0 else null
 
 
 ## A canvas point in the window coordinates Input.parse_input_event takes.

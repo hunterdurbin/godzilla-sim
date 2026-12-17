@@ -18,7 +18,7 @@ const REPLACER := "ESC01-004"
 
 func _state(v: Node, label: String, pid: int) -> void:
 	var q: FlightQueue = v.board.flight_queue
-	var pb: Control = v.board.player1_board if pid == 0 else v.board.player2_board
+	var pb: Control = v.board.board_for(pid)
 	v.note("%s busy=%s discard_badge=%s discard_state=%d deck_badge=%s deck_state=%d flying=%d" % [
 			label, q.is_busy(), pb._discard_count_badge.text, v.gs.players[pid].discard_pile.size(),
 			pb._deck_count_badge.text, v.gs.players[pid].main_deck.size(), q._flying.size()])

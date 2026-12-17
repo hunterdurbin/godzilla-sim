@@ -27,7 +27,7 @@ func _ready() -> void:
 
 func _players() -> Array:
 	var out: Array = []
-	for pid: int in range(2):
+	for pid: int in range(_board.player_boards.size()):
 		var player: PlayerState = _board._get_player_state(pid) if _has_state() else null
 		if player:
 			out.append(player)
@@ -39,11 +39,11 @@ func _has_state() -> bool:
 
 
 func _rects(loc: Dictionary, card: bool) -> Array[Rect2]:
-	var rects := LogOutlineOverlay.board_rects([_board.player1_board, _board.player2_board], loc, card)
+	var rects := LogOutlineOverlay.board_rects(_board.player_boards, loc, card)
 	var side := LogPlace.side_of(loc)
-	if rects.is_empty() and LogPlace.area_of(loc) == LogPlace.AREA_HAND and (side == 0 or side == 1):
+	if rects.is_empty() and LogPlace.area_of(loc) == LogPlace.AREA_HAND:
 		# No hand card shows (a collapsed fan, mobile): the hand's space.
-		var space: Control = _board.player1_hand_space if side == 0 else _board.player2_hand_space
+		var space: Control = _board.hand_space_for(side)
 		if space and space.is_visible_in_tree() and space.get_global_rect().has_area():
 			rects.append(space.get_global_rect())
 	return rects

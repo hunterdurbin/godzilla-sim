@@ -55,6 +55,14 @@ func show_strategy_target(_target_player_id: int, _valid_indices: Array[int], _p
 	pass
 
 
+## Choose one of `candidates` (player ids) as the opponent of an effect
+## (PlayerInput.choose_opponent; `kind` says what the answer names). Asked only at an All Together table, which
+## is local-only until phase 3 (hunterdurbin/godzilla-sim-issue-tracker#211
+## row 5): no RPC delivers it yet.
+func show_opponent_choice(_candidates: Array[int], _prompt: String, _kind: PlayerInput.OpponentChoice) -> void:
+	pass
+
+
 ## Reorder / discard `cards` (first = top of deck).
 func show_deck_arrange(_cards: Array[Dictionary], _prompt: String) -> void:
 	pass

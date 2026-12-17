@@ -24,7 +24,7 @@ const INTERCEPTOR := "EBP02-012"
 
 
 func _pb(v: Node, pid: int) -> Control:
-	return v.board.player1_board if pid == 0 else v.board.player2_board
+	return v.board.board_for(pid)
 
 
 func _state(v: Node, label: String, pid: int) -> void:

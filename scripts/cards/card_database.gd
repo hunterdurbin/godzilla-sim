@@ -45,10 +45,10 @@ func _build_card_templates() -> void:
 # TurnManager.setup() — NOT baked into CARD_TEMPLATES — because the active format can
 # change between games without restarting.
 
-## Maps a game mode id to the card printing it uses. Rumble East uses the Japanese
+## Maps a format id to the card printing it uses. Rumble East uses the Japanese
 ## printing; every other format (and private/LAN "") uses English.
-func printing_for_mode(game_mode: String) -> String:
-	return "ja" if GameModeValidator.normalize_mode_id(game_mode) == "rumble_east" else "en"
+func printing_for_format(format_id: String) -> String:
+	return "ja" if FormatValidator.normalize_format_id(format_id) == "rumble_east" else "en"
 
 
 ## Read-only: returns `card`'s value for `field` under `printing`, falling back to the

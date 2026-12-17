@@ -111,6 +111,12 @@ and never ask who runs the engine.
 | `LocalMatchCommands` | GameSession's default; GameBoard re-installs it on a host / solo board with its FirstPlayerUI as the first-player sink | `session.turn_manager.submit_action`, `session.player_input.resolve_*` (read per call; an answer with no live PlayerInput is dropped) |
 | `RemoteMatchCommands` | GameBoard `_ready` on a client | `MultiplayerSync.send_to_host(_rpc_X, args)`: `_rpc_submit_action` / `_rpc_<kind>_resolved`, wire format as the host decodes it (a dismissed reveal sends nothing) |
 
+`resolve_opponent_choice(seat)` (All Together's `choose_opponent`,
+OpponentChoicePrompt; hunterdurbin/godzilla-sim-issue-tracker#232) has no
+remote adapter yet: the table is host / solo only
+(hunterdurbin/godzilla-sim-issue-tracker#211 row 5), so
+`RemoteMatchCommands` keeps the base no-op and no RPC carries it.
+
 On the board, nothing calls the port but `BoardInputRouter`
 (`scenes/board/modules/board_input_router.gd`, ADR 0009,
 hunterdurbin/godzilla-sim-issue-tracker#178): input handlers build a

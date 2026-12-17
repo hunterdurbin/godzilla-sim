@@ -113,6 +113,35 @@ Three engine hooks are read generically, with no bot hint:
   KAIJU's projection of the opponent's next-turn counter power unlocks that
   many fewer of their hand ranks (`KaijuEvaluator._opp_hand_rank_raise`).
 
+## All Together table
+
+At an All Together table (hunterdurbin/godzilla-sim-issue-tracker#211 row 20)
+the bot plays any seat (`bot_player_id`) and names its opponents through
+`BotPlayer`:
+
+- `primary_opponent()` — the opponent its plans, scoring and counter numbers
+  are made against: the one closest to winning
+  (`GameState.closest_to_winning`: furthest monster zone, then most
+  counter points, then clockwise order). In the bot's counter phase that is
+  the counter opponent (the isolated players leave `get_opponents`). At
+  Head-to-head, the opponent — so Head-to-head play is unchanged.
+- `invasion_defender()` — the previous player, whose zone-8 battle card is
+  the only one that blocks the bot's invasion victory (AT-3.1.2;
+  `z8_blocked`).
+- `pick_opponent(candidates, kind)` answers `PlayerInput.choose_opponent`
+  by its `PlayerInput.OpponentChoice` kind: `PLAYER` (an effect's SINGLE
+  opponent, the counter-opponent tie) gets the candidate closest to winning;
+  `TARGET_BOARD` (a PICK_ANY target pick's board) gets `pick_target_board`
+  (each board's battle cards scored by the opponent-zone pick; the previous
+  player's blocking zone 8 near a win first, then counted CP, then closest
+  to winning).
+- A zone-target prompt scores the prompt's target player's board.
+- KAIJU plays Head-to-head only: `adapt_config_to_table()` — a setup step
+  a bot owner that may seat it at an All Together table calls once the
+  table is wired, before `analyze_deck` (GameSession, the AT sim runner) —
+  swaps in the HARD preset there (one `[Bot]` log line); a no-op
+  Head-to-head.
+
 ## Behavioral invariants
 
 - Bot code consumes the **global RNG** (sim seeds it per game). Refactors

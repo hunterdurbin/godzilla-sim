@@ -9,8 +9,8 @@ extends RefCounted
 ## from TriggerEvent.SUPPORTED_KEYS. Per ability, in this order:
 ##  1. the static keys, against the event;
 ##  2. the condition keywords (<Dominate> 12.10, <Awakening N> 12.4), against
-##     the master's and the opponent's monster zones — at trigger time only
-##     (10.6.7; ADR 0004);
+##     the master's monster zone and, for <Dominate>, the opponent pool's
+##     (TriggerFilters.dominate_holds) — at trigger time only (10.6.7; ADR 0004);
 ##  3. once per turn, against the master's activation record;
 ##  4. lose abilities (ADR 0002): when an ability survived but the card has
 ##     lost its abilities, note it once (automatic methods only) and match
@@ -233,8 +233,8 @@ func _key_passes(key: String, value: Variant, card: Dictionary, event: TriggerEv
 func _keywords_pass(event: TriggerEvent, ability: Dictionary) -> bool:
 	## Step 2: the condition keywords, against the master's board.
 	var own_zone: int = _game_state.players[event.master_id].monster_zone
-	var opponent_zone: int = _game_state.players[1 - event.master_id].monster_zone
-	if bool(ability.get("dominate", false)) and not TriggerFilters.is_dominate(own_zone, opponent_zone):
+	if bool(ability.get("dominate", false)) and not TriggerFilters.dominate_holds(
+			_game_state, event.master_id, event.turn_player_id, event.phase):
 		return false
 	if ability.has("awakening") and not PlayerState.awakening_holds(own_zone, int(ability["awakening"])):
 		return false
@@ -255,6 +255,8 @@ func _lost_abilities(card: Dictionary, note: bool) -> bool:
 	## remover is noted (GameEvents.passive_applied lose_abilities).
 	if _queries == null:
 		return false
+	if _queries.is_isolated_card(card):
+		return true  # The counter phase's isolation (AT-5.4.2): a rule, nothing to note.
 	var remover := _queries.ability_remover(card)
 	if remover.is_empty():
 		return false
@@ -264,8 +266,12 @@ func _lost_abilities(card: Dictionary, note: bool) -> bool:
 
 
 func _context(card: Dictionary, event: TriggerEvent, ability: int) -> EffectContext:
+	## The match's context; an opponent watcher's event names the opponent it
+	## is about (TriggerEvent.against), who is its ctx.opponent.
 	var ctx: EffectContext = _make_ctx.call(event.master_id, card)
 	ctx.ability = ability
+	if event.against_id >= 0:
+		ctx.name_opponent(_game_state.players[event.against_id])
 	return ctx
 
 

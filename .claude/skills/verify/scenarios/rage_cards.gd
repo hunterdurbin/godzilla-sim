@@ -14,8 +14,8 @@ extends RefCounted
 
 func _state(v: Node, label: String) -> void:
 	var q: FlightQueue = v.board.flight_queue
-	var p1: Control = v.board.player1_board
-	var p2: Control = v.board.player2_board
+	var p1: Control = v.board.board_for(0)
+	var p2: Control = v.board.board_for(1)
 	v.note("%s busy=%s flying=%d seat0 rage=%d badge=%s stack=%d | seat1 rage=%d badge=%s stack=%d" % [
 			label, q.is_busy(), q._flying.size(),
 			v.gs.players[0].rage, p1.rage_label.text, p1.rage_stack_count(),
@@ -78,7 +78,7 @@ func run(v: Node) -> void:
 	for _i in range(200):
 		await v.wait(0.05)
 		v.close_overlays()
-		var p2: Control = v.board.player2_board
+		var p2: Control = v.board.board_for(1)
 		if not shot_mid and v.gs.players[1].rage == 0 and v.board.flight_queue.is_busy() \
 				and p2.rage_stack_count() < 4:
 			_state(v, "E reset mid")

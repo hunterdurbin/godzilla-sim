@@ -134,11 +134,91 @@ without optional wording (hunterdurbin/godzilla-sim-issue-tracker#140).
 Primitives by card-text intent, one row each: [PRIMITIVES.md](PRIMITIVES.md).
 Find the row before writing a card script; add one with a new primitive.
 
+**"Your opponent" at an All Together table: the opponent pool and the
+card's opponent scope** (docs/adr/0011;
+hunterdurbin/godzilla-sim-issue-tracker#211 rows 6, 7, 12). `ctx.opponents`
+is the **opponent pool** (`GameState.opponent_pool`, AT-6.1): every opponent
+on the owner's own turn, only the turn player on an opponent's turn, only
+the counter opponent (`GameState.counter_opponent_id`, set by the counter
+phase) in the owner's counter phase. It is read when asked, in the turn and
+phase the context is evaluated in. At Head-to-head it is always
+`[ctx.opponent]`. Each card's **opponent scope** is a row of the ledger
+(`scripts/cards/all_together/ledger.md` → `AllTogetherOpponentScope`):
+
+- `SINGLE` (player-directed): the script keeps reading `ctx.opponent`. The
+  engine resolves it before the ability resolves
+  (`EffectModule.resolve_opponent`, on every standby entry and the Burst
+  discard: `TriggerDispatcher._resolving_opponent`). A pool of one is that
+  player; a larger pool asks the effect controller
+  `PlayerInput.choose_opponent(pid, candidates, prompt, OpponentChoice.PLAYER)`
+  (row 7; the `*_among` target picks ask with `TARGET_BOARD`), inside the
+  ability's resolution entry and before any target prompt. An opponent the
+  triggering event already named (an opponent watcher's
+  `TriggerEvent.against`, an `*opponent*` hook asked about one opponent:
+  `EffectContext.name_opponent` / `opponent_named`) is kept — no prompt and
+  no pool overwrite. A card with no
+  ledger row counts as `SINGLE` and a run prints `[AllTogether] unscoped
+  <id>` once.
+- `PICK_ANY` (target picks): each card picked may belong to any opponent in
+  the pool (AT-6.2.3). The script passes `ctx.opponents` to a pool-aware
+  primitive (`destroy_zone_target(s)_among`). While it asks for the board
+  (`TARGET_BOARD`), `EffectHandler.target_board_pick` (a `TargetBoardPick`:
+  each board's pickable zones, the cards picked so far, the count) lets the
+  board light every candidate's cards at once, so a click on a card answers
+  both the board and the zone (OpponentChoicePrompt;
+  hunterdurbin/godzilla-sim-issue-tracker#232). It is presentation only —
+  the engine never reads it back — and lives beside the port rather than in
+  it because `choose_opponent` names candidates only (bots, scripted input
+  and every PlayerInput would otherwise carry a payload they ignore).
+- `EACH` (unselective sweeps): every opponent in the pool (AT-6.2.1). The
+  script loops `ctx.opponents`, or `ctx.you_and_opponents()` for "both
+  players" / "each player".
+- `NONE`: the card never names an opponent.
+
+Until it is resolved, and for every scope but `SINGLE`, `ctx.opponent` is
+the previous player, so an unmigrated `PICK_ANY` / `EACH` script still runs.
+Abilities resolved on the spot (an effect destroy's `on_destroy`, the
+Rage-reset and destroy replacements, play costs) are not resolved yet: no
+`SINGLE` card reads its opponent there today. Head-to-head never asks
+`choose_opponent` (`tests/unit/effects/test_all_together_opponent_pool.gd`).
+
+**Continuous `*opponent*` hooks, opponent watchers, <Opponent's Turn> and
+<Dominate> are not scoped per card: they apply to every opponent**
+(hunterdurbin/godzilla-sim-issue-tracker#211 rows 13, 14; ADR 0011).
+EffectQueries asks a lock or modifier (`blocks_opponent_strategy_plays`,
+`get_opponent_zone_cp_modifiers`, `get_opponent_field_rank_modifier`,
+`prevents_opponent_invasion`, …) of every opponent of the affected player,
+clockwise from their left, each with the affected player as its
+`ctx.opponent` (`_build_context_against`); several opponents' modifiers add
+up, the first blocker found is the one named (`active_card_owner` gives its
+seat). TriggerDispatcher sends `on_opponent_rage_changed`, `on_opponent_draw`,
+`on_opponent_zone_card_destroyed` and the opponent side of
+`on_battle_card_played` to every opponent's cards, the event naming the
+opponent it is about (`TriggerEvent.against`), who becomes the match's
+`ctx.opponent` (a `SINGLE` card still resolves its opponent from the pool).
+`ctx.is_opponent_turn()` is any turn that is not the owner's;
+`ctx.is_opponent(pid)` any other seat. <Dominate> compares against the
+opponent pool's most advanced monster (`TriggerFilters.dominate_holds`, the
+one definition, read by `ctx.is_dominate()` and TriggerGate): your turn the
+most advanced opponent, an opponent's turn the turn player, your counter
+phase the counter opponent — provisional (row 14). No `1 - pid` seat
+arithmetic in `scripts/effects/` (`check_effects_seat_arithmetic.py`; mark
+documented Head-to-head-only code `# Head-to-head only`). Zone geometry
+between players (columns 4.4.5.4, the zone 8 pair 4.4.5.2, left/right
+4.4.5.5) is pairwise (row 9): you and each opponent X use the two-player
+layout, and an effect reads it with the opponent it resolves against —
+`ctx.opponent` once resolved or named (`is_in_opponent_monster_column`,
+`ctx.get_opponent_column_zones_with_cards`), the opponent ids passed to
+`get_adjacent_zone_refs`, the target of `destroy_zone_and_adjacent`
+(`tests/unit/effects/test_all_together_pairwise_geometry.gd`).
+
 **Lose abilities is one gate, not a per-card check** (GLOSSARY; ADR 0002).
 `EffectQueries.has_abilities(card)` / `ability_remover(card)` ask every
 active card's `makes_lose_abilities(ctx, card)` (EBP05-060) whether a
-topmost monster card has lost its abilities; `EffectModule.get_effect` /
-`has_trigger` and `TriggerGate` consult it, so a card that lost them has no
+topmost monster card has lost its abilities; in an All Together counter
+phase every card of an isolated opponent has lost them too
+(`is_isolated_card`, AT-5.4.2: a rule, so no remover and no note);
+`EffectModule.get_effect` / `has_trigger` and `TriggerGate` consult it, so a card that lost them has no
 effect for any module — no trigger is collected, no modifier or restriction
 is read, and <Overlord> stops blocking
 (`EnterZone.can_play_monster_on_top(player, q)`). Template flags other than
@@ -268,7 +348,7 @@ do when it comes up is dropped before the order prompt via
 `area_change_still_applies` (10.6.3).
 
 **Crush has one path** (why it runs after the report, not on the write: [ADR 0005](../../docs/adr/0005-crush-runs-after-the-operation-reports.md)). Outside a check timing, `CheckTiming.crush_now(player_id)`
-(both players, turn player first, when `player_id < 0`) is the only Crush
+(every player, turn player first — clockwise from them at All Together — when `player_id < 0`) is the only Crush
 entry point: it performs the crush (replacement effects apply at that
 moment) and the destroy submits the crushed card's leave-play, crush and
 <Revenge> abilities to standby. It is the **zone-write hook**: every engine
@@ -325,8 +405,10 @@ already used (5.11.1.3), prompt, enter.
 runs the pass). Before every ability: rule actions, then merge everything
 that entered standby meanwhile, then the turn player picks one of ALL their
 entries — or, if they have none, the non-turn player picks one of theirs
-(10.4.3.1–10.4.3.4). A turn-player ability triggered mid-way through the
-non-turn player's abilities therefore resolves next.
+(10.4.3.1–10.4.3.4). At an All Together table the picker is the first seat
+with an entry, clockwise from the turn player (AT-6.3.1,
+hunterdurbin/godzilla-sim-issue-tracker#211 row 15). A turn-player ability
+triggered mid-way through another player's abilities therefore resolves next.
 
 ## Conditional triggers — `ability_applies`
 

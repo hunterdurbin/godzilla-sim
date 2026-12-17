@@ -70,6 +70,11 @@ var choice_card_ids: Array[String] = []
 ## Empty for generic effect choices; cleared when the choice resolves.
 var choice_source_refs: Array[Dictionary] = []
 
+## The PICK_ANY target pick asking for its board now (TargetBoardPick;
+## DestructionEngine._pick_zone_refs), null otherwise. Presentation only: the
+## board prompt reads it (hunterdurbin/godzilla-sim-issue-tracker#232).
+var target_board_pick: TargetBoardPick = null
+
 ## Base id of the card being placed by the most recent select_zone_target
 ## ("" when the prompt is zone-only, e.g. destroy). The zone-target UI reads
 ## this to show a preview of the card; cleared when the target resolves.
@@ -347,11 +352,34 @@ func unhighlight_zone_card(player_id: int, zone_index: int) -> void:
 
 
 
-func force_counter(target_player_id: int) -> void:
-	## Force a successful counter against target_player_id's monster.
-	## The target's monster retreats and ranks up; the other player is the winner.
+func force_counter(target_player_id: int, counterer_id: int = -1) -> void:
+	## Force a successful counter against target_player_id's monster ("counter
+	## …"). The target's monster retreats and ranks up; at Head-to-head its
+	## opponent wins when it cannot. At an All Together table it only retreats
+	## then, and `counterer_id` — the effect controller, or the player the
+	## card says counters — scores the counter points; -1 or the target
+	## itself scores none (CounterResolver.force_counter;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 rows 11, 17).
 	if action_handler:
-		await action_handler.force_counter(game_state, target_player_id)
+		await action_handler.force_counter(game_state, target_player_id, counterer_id)
+
+
+func win_game(player_id: int, reason_key: String) -> void:
+	## "you win the game" (1.2.4): `player_id` wins while the effect
+	## resolves, with no check timing, and the game ends (GameState.game_over;
+	## `reason_key` is the end screen's and log's reason). The first win
+	## ends the match: nothing after it counts
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
+	game_state.game_over.emit(player_id, reason_key)
+
+
+func lose_game(player_id: int, reason_key: String) -> void:
+	## "you lose the game" (1.2.4): the game ends while the effect resolves,
+	## won by the player RulesEngine.winner_when_player_loses names — the
+	## opponent at Head-to-head, the turn player at an All Together table,
+	## where nobody is eliminated (hunterdurbin/godzilla-sim-issue-tracker#211
+	## row 18).
+	win_game(RulesEngine.winner_when_player_loses(game_state, player_id), reason_key)
 
 
 func reach_then() -> void:
@@ -377,6 +405,14 @@ func destroy_zone_target(player_id: int, target: PlayerState, filter: Callable, 
 
 func destroy_zone_targets(player_id: int, target: PlayerState, filter: Callable, count: int, prompt: String, up_to: bool = false) -> Array[Dictionary]:
 	return await destruction.destroy_zone_targets(player_id, target, filter, count, prompt, up_to)
+
+
+func destroy_zone_target_among(player_id: int, targets: Array[PlayerState], filter: Callable, prompt: String) -> Dictionary:
+	return await destruction.destroy_zone_target_among(player_id, targets, filter, prompt)
+
+
+func destroy_zone_targets_among(player_id: int, targets: Array[PlayerState], filter: Callable, count: int, prompt: String, up_to: bool = false) -> Array[Dictionary]:
+	return await destruction.destroy_zone_targets_among(player_id, targets, filter, count, prompt, up_to)
 
 
 func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budget: int, prompt_fmt: String = "", filter: Callable = Callable()) -> Array[Dictionary]:

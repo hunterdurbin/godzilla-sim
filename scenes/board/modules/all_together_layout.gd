@@ -1,0 +1,340 @@
+class_name AllTogetherLayout
+extends Node
+## The All Together board (hunterdurbin/godzilla-sim-issue-tracker#231;
+## hunterdurbin/godzilla-sim-issue-tracker#211 rows 19, 27, the "Mix" layout picked in
+## hunterdurbin/godzilla-sim-issue-tracker#230): every opponent's
+## PlayerBoard side by side in one row across the top, in seat order (the
+## next player on the left … the previous player on the right), each turned
+## 180° like Player2Board at Head-to-head. On an opponent's turn its board
+## grows in place (`TURN_SHARE` of the row's width, the row's full height)
+## and the others shrink beside it (`SHRUNK_HEIGHT`); on your own turn the
+## opponents share the row equally. A PlayerBoard keeps its playmat's aspect
+## (`PlayerBoard.VISIBLE_ASPECT`), so a board can't be both a share of the
+## row's width and its full height: the row is as tall as the tallest board
+## any turn draws (`needed_row_height`, at most `ROW_SHARE` of the screen),
+## and on your turn at four seats the equal boards stay as tall as their
+## width allows, the rest of the row a gap. Your board keeps the
+## BoardColumn below at one size on every turn; the effect stack panel sits
+## beside it, under the row. A turn change animates the boards to their new
+## places (`RESIZE_SEC` at the Animation speed option; none when it is Off).
+## A board drawn narrower than `COMPACT_WIDTH` turns compact
+## (`PlayerBoard.set_compact`).
+##
+## Inactive at Head-to-head: GameBoard calls `build` only for a table of
+## three or more seats, so the two-seat board is the scene as it is.
+## Desktop only: the mobile layout hides All Together (row 22).
+## Any local seat: your board goes in BoardColumn with the one hand space
+## left, every other seat in the row.
+## Not here: cross-board targeting and controller navigation
+## (BoardTargets' `top<k>` sides from `row_seats`, BoardNavGraph's row,
+## OpponentChoicePrompt; hunterdurbin/godzilla-sim-issue-tracker#232), the turn tracker and
+## counter HUD (hunterdurbin/godzilla-sim-issue-tracker#233; the two-seat
+## tracker is hidden), and choosing the table
+## (hunterdurbin/godzilla-sim-issue-tracker#234).
+##
+## Talks to the board only through its public seat API (`player_boards`,
+## `board_for`, `hand_for`, `hand_space_for`, `hand_space_nodes`,
+## `assign_hand_spaces`, `add_seat`, `current_seat`, `save_game_button`,
+## `set_effect_stack_top`) and named nodes, so a unit test can stand in a
+## fake board (tests/unit/board/test_all_together_layout.gd).
+
+const PlayerBoardScene := preload("res://scenes/board/PlayerBoard.tscn")
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+
+## The row's height at most, over the screen's.
+const ROW_SHARE := 0.42
+## On an opponent's turn, that opponent's share of the row's width, by seat
+## count (hunterdurbin/godzilla-sim-issue-tracker#211 row 27: ≈50% at four
+## seats, 60% at three).
+const TURN_SHARE: Dictionary[int, float] = {3: 0.6, 4: 0.5}
+## A shrunk opponent's height over the row's (prototype: 0.24 / 0.42).
+const SHRUNK_HEIGHT := 0.57
+## Space between two opponent boards, the row's left inset, and the gap
+## under the row.
+const GAP := 8.0
+## The row's right inset: the top-right system button column stays clear.
+const RIGHT_INSET := 110.0
+## A board drawn narrower than this (canvas units: the 1280×720 base the
+## screen stretches from; ×1.5 on a 1920×1080 window) turns compact. At four
+## seats the two shrunk opponents draw ≈282 wide on an opponent's turn and
+## all three ≈382 on yours; at three seats the shrunk one ≈373.
+const COMPACT_WIDTH := 420.0
+## The turn-change resize at Normal animation speed, in seconds.
+const RESIZE_SEC := 0.35
+
+## True once `build` made the table's boards (an All Together table).
+var active: bool = false
+
+## The GameBoard (a Node: a unit test's fake board has the same API).
+var _board: Node
+## The opponents' row (a child of the board's VBoxContainer, above BoardArea).
+var _row: Control = null
+## Opponent seats left to right: next player … previous player.
+var _order: Array[int] = []
+## The seat whose turn the row is laid out for (-1: no one's yet).
+var _turn_seat: int = -1
+## Each opponent board's rect in the row now (seat → Rect2, row-local).
+var _rects: Dictionary[int, Rect2] = {}
+var _tween: Tween = null
+
+
+func _ready() -> void:
+	_board = get_parent()
+
+
+func _exit_tree() -> void:
+	_kill_tween()
+
+
+## Makes a board and a hand for every seat past the scene's two, puts your
+## board (`local_seat`'s) in BoardColumn with one hand space and every other
+## seat in the row, and lays the screen out. GameBoard calls it once the
+## host session has started, before it connects the boards' and hands'
+## signals (they loop `player_boards` / `player_hands`).
+func build(seats: int, local_seat: int) -> void:
+	active = true
+	var vbox := _board.get_node("VBoxContainer") as VBoxContainer
+	var column := _board.get_node("VBoxContainer/BoardArea/BoardColumn") as Control
+	_row = Control.new()
+	_row.name = "OpponentRow"
+	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_row)
+	vbox.move_child(_row, _board.get_node("VBoxContainer/TopSpacer").get_index() + 1)
+	for seat in range(_board.player_boards.size(), seats):
+		var pboard: Control = PlayerBoardScene.instantiate()
+		pboard.name = "Player%dBoard" % (seat + 1)
+		pboard.player_id = seat
+		pboard.is_mirrored = seat != local_seat
+		(column if seat == local_seat else _row).add_child(pboard)
+		# A hand laid out as the scene's (Player1Hand: horizontal, its spacing).
+		var template: CardManager = _board.hand_for(0)
+		var hand := CardManager.new()
+		hand.name = "Player%dHand" % (seat + 1)
+		hand.layout_mode = template.layout_mode
+		hand.card_spacing = template.card_spacing
+		_board.add_seat(pboard, hand)
+	_order = opponent_order(local_seat, seats)
+	for i in range(_order.size()):
+		var pboard: Control = _board.board_for(_order[i])
+		if pboard.get_parent() != _row:
+			pboard.reparent(_row, false)
+		_row.move_child(pboard, i) # tree order = seat order
+		if not pboard.is_mirrored:
+			pboard.toggle_mirrored()
+	# Your board: the bottom of BoardColumn, unmirrored, with one hand space
+	# under it (its Head-to-head one if it had one); the other space and the
+	# divider make way for the row.
+	var own: Control = _board.board_for(local_seat)
+	if own.get_parent() != column:
+		own.reparent(column, false)
+	own.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if own.is_mirrored:
+		own.toggle_mirrored()
+	var spaces: Array[Control] = _board.hand_space_nodes()
+	var own_space: Control = _board.hand_space_for(local_seat)
+	if own_space == null:
+		own_space = spaces[0]
+	for space in spaces:
+		space.visible = space == own_space
+	column.move_child(own, column.get_child_count() - 1)
+	column.move_child(own_space, column.get_child_count() - 1)
+	_board.assign_hand_spaces({local_seat: own_space} as Dictionary[int, Control])
+	var divider := column.get_node_or_null("Divider") as Control
+	if divider:
+		divider.visible = false
+	_turn_seat = _board.current_seat()
+	_update_row_height()
+	_row.resized.connect(_on_row_resized)
+	_board.get_viewport().size_changed.connect(_update_row_height)
+	_arrange_chrome.call_deferred()
+
+
+## Lays the row out for `turn_seat`'s turn (GameBoard's turn_started),
+## animated unless the Animation speed option is Off; the opponents' hands
+## follow their boards.
+func on_turn_changed(turn_seat: int) -> void:
+	if not active:
+		return
+	_turn_seat = turn_seat
+	_relayout(true)
+
+
+## Back to the start of a match (a rematch) or done with the board: no
+## resize playing, no remembered places; the row is laid out again at once
+## for the turn now (`current_seat`).
+func reset() -> void:
+	_kill_tween()
+	_rects.clear()
+	if not active:
+		return
+	_turn_seat = _board.current_seat()
+	_relayout(false)
+
+
+## `local_seat`'s opponents left to right across the row: the next player
+## (to the left) … the previous player (to the right).
+static func opponent_order(local_seat: int, seats: int) -> Array[int]:
+	var order: Array[int] = []
+	for offset in range(1, seats):
+		order.append((local_seat + offset) % seats)
+	return order
+
+
+## The opponents' boards' rects in a row of `row_size` on `turn_seat`'s turn
+## (row-local; seat → Rect2), `order` left to right. On an opponent's turn
+## that opponent takes `TURN_SHARE` of the width at full height and the
+## others share the rest at `SHRUNK_HEIGHT`; on another seat's turn (yours)
+## all share the width. A rect is no taller than its board draws at its
+## width (`PlayerBoard.VISIBLE_ASPECT`), and sits at the top.
+static func row_rects(order: Array[int], turn_seat: int, row_size: Vector2) -> Dictionary[int, Rect2]:
+	var out: Dictionary[int, Rect2] = {}
+	var n := order.size()
+	if n == 0:
+		return out
+	var width := row_size.x - GAP - RIGHT_INSET
+	var gaps := GAP * (n - 1)
+	var grown := turn_seat in order and n > 1
+	if grown and not TURN_SHARE.has(n + 1):
+		push_error("AllTogetherLayout: no turn share for %d seats (TURN_SHARE); the row shares equally" % (n + 1))
+		grown = false
+	var turn_w: float = width * TURN_SHARE[n + 1] if grown else 0.0
+	var other_w: float = (width - turn_w - gaps) / float(n - 1 if grown else n)
+	var x := GAP
+	for seat in order:
+		var is_turn := grown and seat == turn_seat
+		var w: float = turn_w if is_turn else other_w
+		var h: float = row_size.y if is_turn or not grown else row_size.y * SHRUNK_HEIGHT
+		h = minf(h, w / PlayerBoardScript.VISIBLE_ASPECT)
+		out[seat] = Rect2(x, 0.0, w, h)
+		x += w + GAP
+	return out
+
+
+## The row's height for `order` in `width`: the tallest board any turn draws
+## (`row_rects` for each opponent's turn and for yours), at most `max_height`.
+static func needed_row_height(order: Array[int], width: float, max_height: float) -> float:
+	var tallest := 0.0
+	var turns: Array[int] = order.duplicate()
+	turns.append(-1) # your turn: no opponent grows
+	for turn in turns:
+		for rect: Rect2 in row_rects(order, turn, Vector2(width, max_height)).values():
+			tallest = maxf(tallest, rect.size.y)
+	return tallest
+
+
+## The opponents' seats left to right across the row (`opponent_order`);
+## [] until `build` (Head-to-head).
+func row_seats() -> Array[int]:
+	return _order.duplicate()
+
+
+## Each opponent board's rect in the row now (seat → Rect2, row-local).
+func current_rects() -> Dictionary[int, Rect2]:
+	return _rects
+
+
+## Hands of the opponents in the row: each fans out above its board, mostly
+## off the top edge (as the Head-to-head opponent hand), as wide as the
+## board. BoardLayoutController._position_hands calls it.
+func position_opponent_hands() -> void:
+	if not active:
+		return
+	for seat in _order:
+		var hand: CardManager = _board.hand_for(seat)
+		var pboard: Control = _board.board_for(seat)
+		if hand == null or pboard == null:
+			continue
+		var rect := pboard.get_global_rect()
+		hand.global_position = Vector2(rect.position.x + rect.size.x * 0.5,
+				_row.get_global_rect().position.y - GameBoard.OPPONENT_HAND_EXPAND_OFFSET)
+		# max_width spans the cards' positions: leave a card's width so the
+		# last card stays over the board (and off the system buttons).
+		var card_w := 0.0
+		if not hand.managed_cards.is_empty():
+			var card: Control = hand.managed_cards[0]
+			card_w = card.size.x * card.scale.x
+		hand.max_width = maxf(0.0, rect.size.x * 0.95 - card_w)
+		hand.arrange_cards(false)
+
+
+func _kill_tween() -> void:
+	if _tween:
+		_tween.kill()
+		_tween = null
+
+
+## The row's height (plus the GAP under it) for the screen's size now.
+func _update_row_height() -> void:
+	if _row == null:
+		return
+	var screen: Vector2 = _board.get_viewport().get_visible_rect().size
+	_row.custom_minimum_size.y = needed_row_height(_order, screen.x, screen.y * ROW_SHARE) + GAP
+	_relayout(false)
+
+
+func _on_row_resized() -> void:
+	_relayout(false)
+	_arrange_chrome()
+
+
+func _relayout(animate: bool) -> void:
+	if _row == null or _row.size.x <= 0.0:
+		return
+	# The row's bottom GAP keeps the boards off yours.
+	var target := row_rects(_order, _turn_seat, _row.size - Vector2(0.0, GAP))
+	_kill_tween()
+	var speed: float = FlightQueue.speed_for(FlightQueue.mode())
+	if not animate or speed <= 0.0 or _rects.is_empty():
+		_apply(target)
+		return
+	var from := _rects.duplicate()
+	_tween = create_tween()
+	_tween.tween_method(func(t: float) -> void: _apply(_lerp_rects(from, target, t)),
+			0.0, 1.0, RESIZE_SEC / speed).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+static func _lerp_rects(from: Dictionary[int, Rect2], to: Dictionary[int, Rect2], t: float) -> Dictionary[int, Rect2]:
+	var out: Dictionary[int, Rect2] = {}
+	for seat: int in to:
+		var a: Rect2 = from.get(seat, to[seat])
+		var b: Rect2 = to[seat]
+		out[seat] = Rect2(a.position.lerp(b.position, t), a.size.lerp(b.size, t))
+	return out
+
+
+func _apply(rects: Dictionary[int, Rect2]) -> void:
+	_rects = rects
+	for seat: int in rects:
+		var pboard: Control = _board.board_for(seat)
+		var rect: Rect2 = rects[seat]
+		pboard.position = rect.position
+		pboard.size = rect.size
+		pboard.set_compact(minf(rect.size.x, rect.size.y * PlayerBoardScript.VISIBLE_ASPECT) < COMPACT_WIDTH)
+	position_opponent_hands()
+
+
+## The screen's other parts around the row: the log, the Save Game button
+## and the effect stack panel move below it, beside your board; the
+## Head-to-head turn tracker (two seats; the All Together one is
+## hunterdurbin/godzilla-sim-issue-tracker#233) and the opponent-hand
+## buttons hide. The buttons stay hidden: they act on one opponent's hand,
+## and here each opponent's hand fans face down over its own board
+## (hunterdurbin/godzilla-sim-issue-tracker#232).
+func _arrange_chrome() -> void:
+	var below_row := _row.position.y + _row.custom_minimum_size.y
+	var tracker := _board.get_node_or_null("VBoxContainer/BoardArea/RightSpacer/TurnTracker") as Control
+	if tracker:
+		tracker.visible = false
+	for btn: Variant in [_board.get("opponent_hand_toggle_button"), _board.get("opponent_sort_hand_button")]:
+		if btn is Control:
+			(btn as Control).visible = false
+	var log_top := below_row
+	var save: Button = _board.save_game_button()
+	if save:
+		save.position = Vector2(save.position.x, below_row)
+		log_top = below_row + save.size.y + GAP
+	var log_panel := _board.get_node_or_null("LogPanel") as Control
+	if log_panel:
+		log_panel.anchor_top = 0.0
+		log_panel.offset_top = log_top
+	_board.set_effect_stack_top(below_row)

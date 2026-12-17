@@ -133,10 +133,6 @@ var opponent_hand_toggle_button: Button:
 	get: return _board.opponent_hand_toggle_button
 var opponent_sort_hand_button: Button:
 	get: return _board.opponent_sort_hand_button
-var player1_board: Control:
-	get: return _board.player1_board
-var player2_board: Control:
-	get: return _board.player2_board
 var deck_search_skip: Button:
 	get: return _board.deck_search_skip
 var deck_search_show_all: CheckButton:
@@ -235,8 +231,10 @@ func _apply_mobile_layout() -> void:
 	var divider := board_column.get_node("Divider") as ColorRect
 	divider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_update_mobile_divider.call_deferred()
-	player1_board.resized.connect(_update_mobile_divider.call_deferred)
-	player2_board.resized.connect(_update_mobile_divider.call_deferred)
+	# Mobile is Head-to-head only: All Together is hidden there
+	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 22).
+	for pboard in _board.player_boards:
+		pboard.resized.connect(_update_mobile_divider.call_deferred)
 
 	# --- 4. Board view sizing + toggle button ---
 	_apply_mobile_board_view()
@@ -746,16 +744,16 @@ func _close_mobile_menu() -> void:
 func _update_mobile_divider() -> void:
 	var divider := _board.get_node("VBoxContainer/BoardArea/BoardColumn/Divider") as ColorRect
 	# Use the wider of the two boards' LayoutContainer widths
-	var lc1 := player1_board.get_node("LayoutContainer") as Control
-	var lc2 := player2_board.get_node("LayoutContainer") as Control
+	var lc1 := _board.board_for(0).get_node("LayoutContainer") as Control
+	var lc2 := _board.board_for(1).get_node("LayoutContainer") as Control
 	var w := maxf(lc1.size.x, lc2.size.x)
 	if w > 0.0:
 		divider.custom_minimum_size.x = w
 
 
 func _apply_mobile_board_view() -> void:
-	var local_board: Control = player1_board if local_player_id == 0 else player2_board
-	var opponent_board: Control = player2_board if local_player_id == 0 else player1_board
+	var local_board: Control = _board.board_for(local_player_id)
+	var opponent_board: Control = _board.board_for(1 - local_player_id)
 	match _mobile_board_view:
 		MobileBoardView.LOCAL_ENLARGED:
 			local_board.size_flags_stretch_ratio = 0.62

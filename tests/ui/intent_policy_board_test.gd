@@ -145,12 +145,12 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 	if _sel._drag_card != null:
 		_fail("a refused drag pickup started a play drag")
 		return false
-	if _board.player1_hand.dragged_card != _hand_card(other_id):
+	if _board.hand_for(0).dragged_card != _hand_card(other_id):
 		_fail("a refused drag pickup stopped the drag (the fan reorder needs it)")
 		return false
 	if not _only_zone_lit("a refused drag", -1):
 		return false
-	await _drag_drop(from, _board.player1_board.zone_slots[ZONE_2])
+	await _drag_drop(from, _board.board_for(0).zone_slots[ZONE_2])
 	if _hand_visual(other_id) < 0:
 		_fail("the drop of a refused drag played the card")
 		return false
@@ -165,7 +165,7 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 		return false
 	from = await _drag_press(other_id)
 	_expected.append("PICK_HAND_CARD card=%s source=drag" % other_id)
-	var first: Control = _board.player1_hand.managed_cards[0]
+	var first: Control = _board.hand_for(0).managed_cards[0]
 	var left_of_fan: Vector2 = first.get_global_rect().get_center() - Vector2(first.size.x * 1.5, 0.0)
 	await _drag_to(from, left_of_fan)
 	if _hand_visual(other_id) != 0:
@@ -182,7 +182,7 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 	if not _only_zone_lit("the drag"):
 		return false
 	var other_zone := _other_valid_zone(_sel._drag_valid_zones)
-	await _drag_drop(from, _board.player1_board.zone_slots[other_zone])
+	await _drag_drop(from, _board.board_for(0).zone_slots[other_zone])
 	_expected.append("PLAY action=PLAY_BATTLE card=%s zone=%d source=drag" % [card_id, other_zone])
 	if _hand_visual(card_id) < 0 or not await _until_awaiting_action():
 		_fail("a drop on an unlit zone played the card")
@@ -232,7 +232,7 @@ func _check_zone_step(card_id: String, other_id: String) -> bool:
 		_fail("a refused pad A on an unlit zone ended the placement step")
 		return false
 
-	var slot: Slot = _board.player1_board.zone_slots[other_zone]
+	var slot: Slot = _board.board_for(0).zone_slots[other_zone]
 	await _click(slot.global_position + slot.size / 2.0)
 	_expected.append("PLAY action=PLAY_BATTLE card=%s zone=%d source=zone_click" % [card_id, other_zone])
 	if not _sel.waiting_for_zone_select or _sel.selected_card_id != card_id:
@@ -252,7 +252,7 @@ func _check_looking() -> bool:
 	if _refused.size() != _expected.size():
 		_fail("a hand sort press was refused")
 		return false
-	var pile: Control = _board.player1_board.discard_display
+	var pile: Control = _board.board_for(0).discard_display
 	await _click(pile.get_global_rect().get_center())
 	await _tick(2)
 	if not _board.discard_view_overlay.visible:
@@ -265,7 +265,7 @@ func _check_looking() -> bool:
 
 ## The allowed click on Zone 2 plays the card.
 func _check_play(card_id: String) -> bool:
-	var slot: Slot = _board.player1_board.zone_slots[ZONE_2]
+	var slot: Slot = _board.board_for(0).zone_slots[ZONE_2]
 	await _click(slot.global_position + slot.size / 2.0)
 	if _sel.waiting_for_zone_select:
 		_fail("the allowed click on Zone 2 did not place the card")
@@ -344,7 +344,7 @@ func _check_prompts() -> bool:
 
 ## Only zone `lit` (default Zone 2; -1 = none) is highlighted.
 func _only_zone_lit(where: String, lit: int = ZONE_2) -> bool:
-	var slots: Array = _board.player1_board.zone_slots
+	var slots: Array = _board.board_for(0).zone_slots
 	for i in range(slots.size()):
 		var slot: Slot = slots[i]
 		if slot and slot.is_highlighted != (i == lit):
@@ -434,7 +434,7 @@ func _stage(base_id: String) -> String:
 
 
 func _hand_visual(card_id: String) -> int:
-	var cards: Array = _board.player1_hand.managed_cards
+	var cards: Array = _board.hand_for(0).managed_cards
 	for i in range(cards.size()):
 		if cards[i].card_data.get("id", "") == card_id:
 			return i
@@ -443,7 +443,7 @@ func _hand_visual(card_id: String) -> int:
 
 func _hand_card(card_id: String) -> Control:
 	var visual := _hand_visual(card_id)
-	return _board.player1_hand.managed_cards[visual] if visual >= 0 else null
+	return _board.hand_for(0).managed_cards[visual] if visual >= 0 else null
 
 
 ## A canvas point in the window coordinates Input.parse_input_event takes.

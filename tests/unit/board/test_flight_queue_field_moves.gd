@@ -12,8 +12,7 @@ const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 
 const BOARD_SOURCE := """extends Control
-var player1_board: Control
-var player2_board: Control
+var player_boards: Array[Control] = []
 func acting_seat() -> int:
 	return 0
 """
@@ -48,7 +47,7 @@ func before_test() -> void:
 		_root.add_child(hand)
 		pb.hand_manager = hand
 		_root.add_child(pb)
-		_root.set("player%d_board" % (pid + 1), pb)
+		_root.player_boards.append(pb)
 		_seats.append(pb)
 	_queue = FlightQueue.new()
 	_queue.name = "FlightQueue"

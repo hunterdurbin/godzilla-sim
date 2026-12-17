@@ -984,7 +984,9 @@ func is_in_opponent_monster_column(ctx: EffectContext) -> bool:
 	## (4.4.5.4): this card is on top of one of the owner's zones, and the
 	## opponent's monster stands in a zone facing it (get_opponent_column_zones).
 	## False when the card is not in a zone or the opponent has no monster on
-	## the board (monster_zone 0).
+	## the board (monster_zone 0). The column is the pairwise one with
+	## ctx.opponent, the opponent the effect resolves against
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 9).
 	var zone_idx := find_zone_of_card(ctx)
 	if zone_idx < 0:
 		return false
@@ -1044,7 +1046,7 @@ static func count_monster_stack_matching(player: PlayerState, filter: Callable) 
 
 # --- Column utilities ---
 
-static func get_adjacent_zone_refs(player_id: int, zone_idx: int) -> Array[Vector2i]:
+static func get_adjacent_zone_refs(player_id: int, zone_idx: int, opponent_ids: Array[int]) -> Array[Vector2i]:
 	## Every zone adjacent to `player_id`'s zone `zone_idx` (0-indexed), as
 	## (player, zone) pairs: Vector2i(player_id, zone_idx). Rule 4.4.5.2:
 	## "Zones that are "adjacent" means that they are either a player's pair
@@ -1055,11 +1057,20 @@ static func get_adjacent_zone_refs(player_id: int, zone_idx: int) -> Array[Vecto
 	## Q128 and Q565 (docs/adr/0010-newer-rules-text-beats-older-rulings.md).
 	## For "adjacent to this card/that zone" with no "your"/"opponent's"
 	## restriction; get_adjacent_zones is the same player's zones only.
+	## `opponent_ids`: the opponents the effect resolves against. Geometry
+	## between players is pairwise (hunterdurbin/godzilla-sim-issue-tracker#211
+	## row 9): `player_id` and each opponent X use the two-player layout, so
+	## zone 8 reaches the zone 8 of every id listed — the one opponent at
+	## Head-to-head, ctx.opponent for a resolved or named opponent, the
+	## opponent pool's ids for an effect that reaches each opponent.
+	## `player_id` itself in the list adds nothing.
 	var refs: Array[Vector2i] = []
 	for z in get_adjacent_zones(zone_idx):
 		refs.append(Vector2i(player_id, z))
 	if zone_idx == 7:
-		refs.append(Vector2i(1 - player_id, 7))
+		for opponent_id in opponent_ids:
+			if opponent_id >= 0 and opponent_id != player_id:
+				refs.append(Vector2i(opponent_id, 7))
 	return refs
 
 
@@ -1099,7 +1110,12 @@ static func get_column_zones(zone_idx: int) -> Array[int]:
 
 static func get_opponent_column_zones(zone_idx: int) -> Array[int]:
 	## Get the opponent's zone indices in the same column as the given zone.
-	## Accounts for 180° board mirroring between players.
+	## Accounts for 180° board mirroring between players. Columns between
+	## players are pairwise (4.4.5.4; hunterdurbin/godzilla-sim-issue-tracker#211
+	## row 9): every opponent faces you across this same two-player layout, so
+	## the indices hold for any opponent — read them on the board of the
+	## opponent the effect resolves against (ctx.opponent once resolved or
+	## named; get_opponent_column_zones_with_cards takes that board).
 	## Columns: 1=[1], 2=[2], 3=[3,8], 4=[4,7], 5=[5,6]
 	## Cross-board: your column 1 faces opponent's column 5, etc.
 	match zone_idx:

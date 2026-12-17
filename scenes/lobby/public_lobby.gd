@@ -44,12 +44,12 @@ func _ready() -> void:
 	deck_select.deck_selected.connect(_on_deck_selected)
 	GamepadHelper.push_focus_context(self, func() -> Control: return create_button)
 
-	# Populate game mode dropdown from centralized list
-	for gm in GameModeValidator.MODES:
+	# Populate the format dropdown from the centralized list
+	for gm in FormatValidator.FORMATS:
 		mode_dropdown.add_item(tr(gm.label))
 	var default_idx := 0
-	for i in range(GameModeValidator.MODES.size()):
-		if GameModeValidator.MODES[i]["id"] == GameSettings.default_game_mode:
+	for i in range(FormatValidator.FORMATS.size()):
+		if FormatValidator.FORMATS[i]["id"] == GameSettings.default_format:
 			default_idx = i
 			break
 	mode_dropdown.select(default_idx)
@@ -99,8 +99,8 @@ func _ready() -> void:
 	_fetch_rooms()
 
 
-func _get_selected_mode() -> String:
-	return GameModeValidator.MODES[mode_dropdown.selected].id
+func _get_selected_format() -> String:
+	return FormatValidator.FORMATS[mode_dropdown.selected].id
 
 
 func _on_mode_selected(_index: int) -> void:
@@ -123,8 +123,8 @@ func _validate_current_deck() -> void:
 		_validation_errors = [tr("STR_PUBLIC_DECK_LOAD_FAILED")]
 		return
 
-	_validation_errors = GameModeValidator.validate(
-		_get_selected_mode(), data["monster"], data["main"])
+	_validation_errors = FormatValidator.validate(
+		_get_selected_format(), data["monster"], data["main"])
 	_deck_valid = _validation_errors.is_empty()
 
 
@@ -138,7 +138,7 @@ func _update_action_buttons() -> void:
 func _fetch_rooms() -> void:
 	refresh_button.disabled = true
 
-	var rooms: Array = await NetworkManager.fetch_public_rooms(_get_selected_mode())
+	var rooms: Array = await NetworkManager.fetch_public_rooms(_get_selected_format())
 
 	refresh_button.disabled = false
 
@@ -157,18 +157,18 @@ func _fetch_rooms() -> void:
 	for room in rooms:
 		var code: String = room.get("code", "")
 		var host_name: String = room.get("name", code)
-		var room_mode: String = GameModeValidator.normalize_mode_id(room.get("mode", "rumble_west"))
+		var room_format: String = FormatValidator.normalize_format_id(room.get("mode", "rumble_west"))
 		if code.is_empty():
 			continue
 
-		var mode_label: String = GameModeValidator.get_mode_label(room_mode)
+		var format_label: String = FormatValidator.get_format_label(room_format)
 
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 15)
 
 		var label := Label.new()
-		label.text = "%s  [%s]" % [ChatFilter.filter(host_name), mode_label]
+		label.text = "%s  [%s]" % [ChatFilter.filter(host_name), format_label]
 		label.add_theme_font_size_override("font_size", 18)
 		row.add_child(label)
 
@@ -201,10 +201,10 @@ func _on_create_pressed() -> void:
 			_is_hosting = false
 			_lock_lobby_controls(false)
 			return
-		NetworkManager.create_room(true, _get_selected_mode())
+		NetworkManager.create_room(true, _get_selected_format())
 		return
 
-	var err := await NetworkManager.host_public(_get_selected_mode())
+	var err := await NetworkManager.host_public(_get_selected_format())
 	if err != OK:
 		status_label.text = tr("STR_PUBLIC_CREATE_FAILED_FMT") % err
 		_is_hosting = false
@@ -220,7 +220,7 @@ func _on_create_pressed() -> void:
 func _on_join_room(code: String) -> void:
 	SfxManager.play("ui_click")
 	if not _deck_valid:
-		status_label.text = tr("STR_PUBLIC_DECK_INVALID_MODE")
+		status_label.text = tr("STR_PUBLIC_DECK_INVALID_FORMAT")
 		return
 	_lock_lobby_controls(true)
 	_is_joining = true
@@ -261,7 +261,7 @@ func _update_deck_status() -> void:
 		status_label.text = tr("STR_PUBLIC_DECK_OK")
 	else:
 		status_label.text = tr("STR_PUBLIC_DECK_INVALID_FMT") % [
-			GameModeValidator.get_mode_label(_get_selected_mode()),
+			FormatValidator.get_format_label(_get_selected_format()),
 			_validation_errors[0]]
 
 

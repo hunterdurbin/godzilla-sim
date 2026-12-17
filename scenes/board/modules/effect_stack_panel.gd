@@ -23,6 +23,11 @@ signal rows_changed
 const PANEL_WIDTH := 300.0
 const ROW_HEIGHT_EST := 44.0
 
+## The panel's top edge when set (>= 0): an All Together table puts it below
+## the opponents' row, beside your board (AllTogetherLayout). Read when the
+## panel is built.
+var panel_top: float = -1.0
+
 var _board: Node
 var _session: GameSession
 var _rows: Array = []
@@ -174,6 +179,8 @@ func _ensure_panel() -> void:
 	# fully hiding the opponent deck/discard piles; a min-size overflow
 	# expands DOWNWARD from the anchor point, which is what we want here.
 	var top: float = 100.0 if _board._is_mobile_layout else 52.0
+	if panel_top >= 0.0:
+		top = panel_top
 	_panel.anchor_left = 1.0
 	_panel.anchor_right = 1.0
 	_panel.anchor_top = 0.0

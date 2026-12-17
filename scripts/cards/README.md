@@ -4,13 +4,13 @@
 
 | File | Role |
 |---|---|
-| `card_database.gd` | **Autoload `CardData`** — the card template database. Indexes the set files into `CARD_TEMPLATES`; public surface: `get_card_by_id()`, `get_main_deck()`, `get_monster_deck()`, `get_esd01_main_deck()`, printing helpers (`printing_for_mode`, `get_printed_field`, `apply_printing`) |
+| `card_database.gd` | **Autoload `CardData`** — the card template database. Indexes the set files into `CARD_TEMPLATES`; public surface: `get_card_by_id()`, `get_main_deck()`, `get_monster_deck()`, `get_esd01_main_deck()`, printing helpers (`printing_for_format`, `get_printed_field`, `apply_printing`) |
 | `sets/card_set_<set>.gd` | Per-set card data, one file per set (ebp01–05, epr, esd01–05, esc01, efc01, system) — **data only**, each exposing `CARDS: Array[Dictionary]` |
 | `card_enums.gd` | `CardEnums` — all card-related enums (colors, types, traits, …) |
 | `deck_validator.gd` | `DeckValidator` — static deck-legality checks (50-card main, 4-monster rank 1–4, copy limits, ≤10 invade-2 cards, resonance); returns translation-key errors |
 | `decklist_manager.gd` | **Autoload `DecklistManager`** — `.deck` files under `user://decklists/` (subfolders = folders), per-player deck selection, build/preview/validate; all-decks clipboard bundle (`export_all_decks_text` / `plan_import` → `apply_import`, previewed in a confirm dialog: `[deck] <folder>/<name>` blocks in the single-deck format, never overwrites a saved deck: identical = skipped, different = saved as `<name> (imported)`) — how decks move between stable/unstable apps on Android/iOS/Flatpak |
 | `decklog_importer.gd` | `DecklogImporter` — imports decks from Bushiroad Deck Log (EN/JP endpoints); strips `+`/`++` alt-art suffixes, prepends `E` |
-| `game_mode_validator.gd` | `GameModeValidator` — game modes (rumble_west, rumble_east, unrestricted, bulkzilla) and per-mode pool/restriction validation |
+| `format_validator.gd` | `FormatValidator` — formats (`FORMATS`: rumble_west, rumble_east, unrestricted, bulkzilla; GLOSSARY.md § Format) and per-format pool/restriction validation |
 | `pools/bulkzilla_card_pool.gd` | `BulkzillaCardPool` — static allow-list spliced into the BULKZILLA format |
 | `pools/card_artwork_fix_pool.gd` | `CardArtworkFixPool` — per-release artwork cache-invalidation entries consumed by `ArtworkDownloader.apply_fix_pool()` |
 | `all_together/ledger.md`, `all_together/opponent_scope.gd` | The All Together opponent-scope ledger (ADR 0011, hunterdurbin/godzilla-sim-issue-tracker#215): one row per scripted card with its scope (`SINGLE` / `PICK_ANY` / `EACH` / `NONE`), status (`works` / `ruled` / `banned`) and proposed ruling. `opponent_scope.gd` (`AllTogetherOpponentScope`) is generated from the ledger by `scripts/tools/check_all_together_ledger.py --write`; not wired into the engine yet |
@@ -43,14 +43,14 @@ picks etc.) — re-map to the canonical dict by id, don't trust field types.
 4. Write its effect script under `scripts/effects/<set>/` (see
    `scripts/effects/README.md`; the primitive for each card-text intent:
    `scripts/effects/PRIMITIVES.md`) and set `effect_script` in the template.
-5. Check format legality in `game_mode_validator.gd` `MODES` pools. A newly
+5. Check format legality in `format_validator.gd` `FORMATS` pools. A newly
    spoiled set is playable in `unrestricted` automatically (no `card_pool` =
    every card); add its prefix to a Rumble format's `include_sets` (and
    BULKZILLA's, for starter decks) only once it's released for that region. A card missing from one region's pool goes
    in that format's `exclude_cards` (e.g. East-only promos are excluded in
    `rumble_west`). An errata that makes one number stand in for another
-   (ESD01-016 -> EPR-004) goes in `GameModeValidator.ERRATA_REPLACED_BY`
-   instead: banned in every mode, Unrestricted included, and the validator's
+   (ESD01-016 -> EPR-004) goes in `FormatValidator.ERRATA_REPLACED_BY`
+   instead: banned in every format, Unrestricted included, and the validator's
    error says which number to use instead.
 6. Regenerate trigger_map (pre-commit hook does it; never while a headless
    run is live).
