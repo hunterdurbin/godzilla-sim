@@ -13,6 +13,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const FinishSpy := preload("res://tests/fixtures/change_finish_spy.gd")
 
 const Cause := DestructionEngine.Cause
 
@@ -398,54 +399,6 @@ func test_destroy_zone_and_adjacent_puts_rank_cap_on_the_zone_prompt() -> void:
 # --- Every destroy settles (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261) ---
 
 
-## Records each change handed to the change finish ("settle:" … "settled:"
-## around its finish), then finishes it as the real one does: what lies
-## between the two markers is that settle's work.
-class FinishSpy:
-	extends ChangeFinish
-	var trace: Array[String]
-
-	func _init(into: Array[String]) -> void:
-		super()
-		trace = into
-
-	func settle_all(changes: Array[Change]) -> Array[Change]:
-		for change in changes:
-			trace.append("settle:%s" % ChangeFinish.Kind.keys()[change.kind])
-		var out := super(changes)
-		for change in changes:
-			trace.append("settled:%s" % ChangeFinish.Kind.keys()[change.kind])
-		return out
-
-
-## The destroy and strategy reports, in order: set on the FinishSpy only, so
-## a report in the trace came through settle.
-class ReportSpy:
-	extends TriggerDispatcher
-	var trace: Array[String]
-
-	func _init(into: Array[String]) -> void:
-		trace = into
-
-	func trigger_leave_play(player_id: int, leaving_card: Dictionary, zone_index: int) -> void:
-		trace.append("report:leave_play(%d,%s,%d)" % [player_id, leaving_card.get("id"), zone_index])
-
-	func trigger_on_destroy(player_id: int, destroyed_card: Dictionary, zone_idx: int) -> void:
-		trace.append("report:on_destroy(%d,%s,%d)" % [player_id, destroyed_card.get("id"), zone_idx])
-
-	func trigger_crush_and_revenge(player_id: int, card_data: Dictionary, crushed: bool) -> void:
-		trace.append("report:crush_and_revenge(%d,%s,%s)" % [player_id, card_data.get("id"), crushed])
-
-	func trigger_zone_card_destroyed(player_id: int, destroyed_card: Dictionary, zone_idx: int) -> void:
-		trace.append("report:zone_card_destroyed(%d,%s,%d)" % [player_id, destroyed_card.get("id"), zone_idx])
-
-	func trigger_strategy_discarded(player_id: int, strategy_card: Dictionary) -> void:
-		trace.append("report:strategy_discarded(%d,%s)" % [player_id, strategy_card.get("id")])
-
-	func trigger_strategy_area_left(player_id: int, strategy_card: Dictionary) -> void:
-		trace.append("report:strategy_area_left(%d,%s)" % [player_id, strategy_card.get("id")])
-
-
 ## A session over `state` tracing log lines, card flights (with their
 ## group), the destroy signals and the reports, with LeaveZone's and
 ## DestructionEngine's change finish spied on (FinishSpy).
@@ -470,7 +423,7 @@ func _traced(state: GameState) -> Dictionary:
 		trace.append("signal:card_destroyed(%d,%d)" % [pid, z]))
 	var finish_spy := FinishSpy.new(trace)
 	finish_spy.wire(handler)
-	finish_spy.dispatcher = ReportSpy.new(trace)
+	finish_spy.dispatcher = FinishSpy.ReportSpy.new(trace)
 	handler.leave_zone.change_finish = finish_spy
 	handler.destruction.change_finish = finish_spy
 	s["spy"] = finish_spy
@@ -528,6 +481,7 @@ func test_a_replaced_destroy_settles_its_leave_under_its_would_be_line() -> void
 	# "would be destroyed" entry, and under it the leave (the line for the
 	# card under it, the flights, the leave-play report) and the replacement
 	# entry; then the effect destroy's signal. Nothing else is reported.
+	# Every piece settles on its own; the scope is DestructionEngine's.
 	var state := States.make_state({"p0": {"zone_cards": {ZONE: Cards.battle(1, 5000, "UNDER")}}})
 	state.players[0].push_zone_card(ZONE, _card("REPL", REPLACE))
 	var s := _traced(state)
@@ -539,17 +493,37 @@ func test_a_replaced_destroy_settles_its_leave_under_its_would_be_line() -> void
 
 	handler.check_timing.close_controller(saved)
 	var trace: Array[String] = s["trace"]
-	assert_array(trace.slice(trace.find("settle:DESTROY"))).is_equal(["settle:DESTROY",
-			"log:would_be_destroyed", "settle:LEAVE", "log:effect_discarded_cards", "flight:destroy",
-			"flight:destroy", "report:leave_play(0,REPL,4)", "settled:LEAVE", "log:destroy_replacement",
-			"signal:card_destroyed(0,4)", "settled:DESTROY"])
+	assert_array(trace.slice(trace.find("settle:DESTROY"))).is_equal([
+			"settle:DESTROY", "log:would_be_destroyed", "settled:DESTROY",
+			"settle:LEAVE", "log:effect_discarded_cards", "flight:destroy", "flight:destroy",
+			"report:leave_play(0,REPL,4)", "settled:LEAVE",
+			"settle:DESTROY", "log:destroy_replacement", "settled:DESTROY",
+			"settle:DESTROY", "signal:card_destroyed(0,4)", "settled:DESTROY"])
 	var tokens: Array[Dictionary] = s["tokens"]
-	var would: Dictionary = tokens.filter(func(t: Dictionary) -> bool: return t["type"] == "would_be_destroyed")[0]
+	var would := _only_token(tokens, "would_be_destroyed")
 	for type: String in ["effect_discarded_cards", "destroy_replacement"]:
-		var under: Dictionary = tokens.filter(func(t: Dictionary) -> bool: return t["type"] == type)[0]
+		var under := _only_token(tokens, type)
 		assert_int(int(under.get("cause", -1))).override_failure_message("%s under would_be_destroyed" % type) \
 				.is_equal(int(would.get("eid", -100)))
+	# Logged before the leave's write, the "would be" line names the card in
+	# its zone, and the line for the card under it its move to the discard pile.
+	var zone := LogPlace.location(0, LogPlace.AREA_ZONE, ZONE)
+	assert_dict(would.get(LogPlace.KEY_PLACES, {}).get("card_id", {})).is_equal({LogPlace.KEY_AT: zone})
+	var under_places: Array = _only_token(tokens, "effect_discarded_cards").get(LogPlace.KEY_PLACES, {}) \
+			.get("card_ids", [])
+	assert_int(under_places.size()).is_equal(1)
+	if under_places.size() == 1:
+		assert_dict(under_places[0]).is_equal({LogPlace.KEY_ORIGIN: zone,
+				LogPlace.KEY_DEST: LogPlace.location(0, LogPlace.AREA_DISCARD)})
 	_teardown_traced(s)
+
+
+## The one token of `type` in `tokens` (a failed assertion and {} unless
+## there is exactly one: never index past the end, tests/README).
+func _only_token(tokens: Array[Dictionary], type: String) -> Dictionary:
+	var found := tokens.filter(func(t: Dictionary) -> bool: return t.get("type") == type)
+	assert_int(found.size()).override_failure_message("one %s token" % type).is_equal(1)
+	return found[0] if found.size() == 1 else {}
 
 
 func test_the_start_phase_strategy_clear_settles_each_card_in_one_flight_group() -> void:

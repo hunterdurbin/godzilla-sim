@@ -21,7 +21,7 @@ extends RefCounted
 ## - ZONE_ORIGIN_SIDE types say themselves which zone their card left
 ##   (`zone_index`): their line is written before the move
 ##   (illegal_card_discarded) or after other lines of the same operation
-##   (a replaced destroy's replacement line, after its leave's lines),
+##   (a replaced destroy logs the cards under it first, LeaveZone.leave),
 ##   when the index no longer holds the card's zone. DEST_BEFORE_MOVE and
 ##   LANDS_IN_ZONE name where a card logged before its move goes.
 ## - An emit site may put a field's place in itself (a primitive whose
@@ -36,9 +36,8 @@ const STILL_TYPES: Dictionary[String, bool] = {
 	"counter_prevention_granted": true, "effect_chose_zone": true,
 	# Block lines naming their blocking card (hunterdurbin/godzilla-sim-issue-tracker#123 row 22).
 	"counter_prevented": true, "end_phase_draw_blocked": true, "invade1_blocked": true,
-	# A destroy about to be replaced (hunterdurbin/godzilla-sim-issue-tracker#123
-	# row 28): logged after its card moved (its leave settles under it,
-	# ChangeFinish), so DestructionEngine places it in its zone itself.
+	# A destroy about to be replaced: logged before its card moves
+	# (hunterdurbin/godzilla-sim-issue-tracker#123 row 28).
 	"would_be_destroyed": true,
 }
 

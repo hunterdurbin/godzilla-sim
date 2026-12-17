@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 ## destination is not a zone disappears (9.1.4.2).
 
 const States := preload("res://tests/fixtures/states.gd")
+const FinishSpy := preload("res://tests/fixtures/change_finish_spy.gd")
 const Probe := preload("res://tests/fixtures/effects/enter_zone_probe.gd")
 
 const Destination := LeaveZone.Destination
@@ -150,38 +151,6 @@ func test_an_effect_returning_a_card_to_the_deck_bottom_fires_leave_play() -> vo
 # --- Every leave settles (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261) ---
 
 
-## Records each change handed to the change finish ("settle:" … "settled:"
-## around its finish), then finishes it as the real one does.
-class FinishSpy:
-	extends ChangeFinish
-	var trace: Array[String]
-
-	func _init(into: Array[String]) -> void:
-		super()
-		trace = into
-
-	func settle_all(changes: Array[Change]) -> Array[Change]:
-		for change in changes:
-			trace.append("settle:%s" % ChangeFinish.Kind.keys()[change.kind])
-		var out := super(changes)
-		for change in changes:
-			trace.append("settled:%s" % ChangeFinish.Kind.keys()[change.kind])
-		return out
-
-
-## The leave-play report: set on the FinishSpy only, so a report in the
-## trace came through settle.
-class LeaveReportSpy:
-	extends TriggerDispatcher
-	var trace: Array[String]
-
-	func _init(into: Array[String]) -> void:
-		trace = into
-
-	func trigger_leave_play(player_id: int, leaving_card: Dictionary, zone_index: int) -> void:
-		trace.append("report:leave_play(%d,%s,%d)" % [player_id, leaving_card.get("id"), zone_index])
-
-
 func test_a_leave_settles_log_flight_report() -> void:
 	# To the hand: the line for the card under it, then the top card's flight
 	# to the hand and the card under it to the discard pile, then leave-play.
@@ -194,7 +163,7 @@ func test_a_leave_settles_log_flight_report() -> void:
 		trace.append("flight:%s>%s" % [flight[CardFlight.KEY_CAUSE], flight[CardFlight.KEY_TO].get("area")]))
 	var finish_spy := FinishSpy.new(trace)
 	finish_spy.wire(handler)
-	finish_spy.dispatcher = LeaveReportSpy.new(trace)
+	finish_spy.dispatcher = FinishSpy.ReportSpy.new(trace)
 	handler.leave_zone.change_finish = finish_spy
 
 	handler.leave_zone.leave(0, ZONE, Destination.HAND, CardFlight.CAUSE_ADD_TO_HAND)

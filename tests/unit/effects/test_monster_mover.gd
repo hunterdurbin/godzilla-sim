@@ -10,6 +10,7 @@ extends GdUnitTestSuite
 const States := preload("res://tests/fixtures/states.gd")
 const Cards := preload("res://tests/fixtures/cards.gd")
 const Probe := preload("res://tests/fixtures/effects/monster_movement_probe.gd")
+const FinishSpy := preload("res://tests/fixtures/change_finish_spy.gd")
 
 
 ## p0's probe monster in `zone`; opts merge into p0's options.
@@ -270,27 +271,6 @@ func test_a_counter_retreat_leaves_zones_below_6_in_place() -> void:
 # --- Every move settles (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261) ---
 
 
-## Records each change MonsterMover hands the change finish and each fold it
-## closes, then finishes them as the real one does: a "settle:" in the trace
-## came through settle, and what follows it is that settle's work.
-class FinishSpy:
-	extends ChangeFinish
-	var trace: Array[String]
-
-	func _init(into: Array[String]) -> void:
-		super()
-		trace = into
-
-	func settle_all(changes: Array[Change]) -> Array[Change]:
-		for change in changes:
-			trace.append("settle:%s" % ChangeFinish.Kind.keys()[change.kind])
-		return super(changes)
-
-	func close_fold() -> void:
-		trace.append("close_fold")
-		super()
-
-
 ## Trace log entries, card flights and monster_advanced, with MonsterMover's
 ## change finish spied on (FinishSpy). Returns the trace.
 func _traced(s: Dictionary) -> Array[String]:
@@ -329,8 +309,8 @@ func test_an_invasion_settles_each_step_then_closes_the_fold() -> void:
 	assert_bool(victory).is_true()
 	assert_int(_p0(s).monster_zone).is_equal(9)
 	assert_array(trace).is_equal(["settle:ADVANCE_STEP", "flight:advance", "signal:7>8",
-			"flight:crush", "log:monster_moved", "log:battle_card_crushed",
-			"settle:ADVANCE_STEP", "flight:advance", "signal:8>9",
+			"flight:crush", "log:monster_moved", "log:battle_card_crushed", "settled:ADVANCE_STEP",
+			"settle:ADVANCE_STEP", "flight:advance", "signal:8>9", "settled:ADVANCE_STEP",
 			"close_fold", "log:monster_moved"])
 	assert_array(await _resolve(s)).contains_exactly_in_any_order([
 			"invading:MON:7>8", "advance:MON:7>8", "advance:CROSSED:7>8", "leave:CROSSED:7",
@@ -346,8 +326,8 @@ func test_a_retreat_settles_each_step_then_closes_the_fold() -> void:
 	_mover(s).retreat_to_zone(0, 3)
 
 	assert_array(trace).is_equal(["settle:RETREAT_STEP", "flight:retreat", "signal:5>4",
-			"flight:crush", "log:monster_moved", "log:battle_card_crushed",
-			"settle:RETREAT_STEP", "flight:retreat", "signal:4>3",
+			"flight:crush", "log:monster_moved", "log:battle_card_crushed", "settled:RETREAT_STEP",
+			"settle:RETREAT_STEP", "flight:retreat", "signal:4>3", "settled:RETREAT_STEP",
 			"close_fold", "log:monster_moved"])
 	_teardown_traced(s)
 
@@ -377,5 +357,5 @@ func test_a_counter_retreat_settles_one_teleport() -> void:
 	assert_bool(_mover(s).counter_retreat(0)).is_true()
 
 	assert_array(trace).is_equal(["settle:TELEPORT", "flight:retreat", "signal:7>4",
-			"close_fold", "log:monster_moved"])
+			"close_fold", "log:monster_moved", "settled:TELEPORT"])
 	_teardown_traced(s)

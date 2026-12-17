@@ -42,16 +42,14 @@ const _AREA_BY_DESTINATION: Dictionary[Destination, String] = {
 
 
 func leave(player_id: int, zone_idx: int, destination: Destination,
-		flight_cause: String = "", inside: ChangeFinish.Change = null) -> Dictionary:
+		flight_cause: String = "") -> Dictionary:
 	## The top card of `player_id`'s zone `zone_idx` leaves it for
 	## `destination`, taking the cards under it out too (to the discard pile).
 	## Then settles (ChangeFinish): the line for the cards under it when the
 	## top card does not go to the discard pile with them, the flights when
 	## `flight_cause` (a CardFlight cause) names one ("" flies nothing), and
 	## on_leave_play, which only enters standby (CheckTiming.submit). Never
-	## prompts. `inside`: a change whose log holds this leave (a replaced
-	## destroy, Change.replaced_destroy, `nests_log`): it settles in the
-	## leave's place, the leave under its first line.
+	## prompts.
 	## Returns the card that left, or {} (nothing happens) for an empty zone.
 	var player := game_state.players[player_id]
 	var top_card := player.get_zone_top_card(zone_idx)
@@ -76,21 +74,13 @@ func leave(player_id: int, zone_idx: int, destination: Destination,
 			# its caller's. The line names the effect controller and its card
 			# (the card code moving it, docs/adr/0008), like the destroy line
 			# (hunterdurbin/godzilla-sim-issue-tracker#141).
-			# Its places are its own (zone → discard pile): a replaced destroy
-			# logs its "would be …" line first, after this write.
 			line = GameLog.effect_discarded_cards(check_timing.effect_controller_id,
 					str(check_timing.effect_controller_card.get("id", "")), player_id, discarded, false)
-			var moved: Array = []
-			for _card in discarded:
-				moved.append({LogPlace.KEY_ORIGIN: LogPlace.location(player_id, LogPlace.AREA_ZONE, zone_idx),
-						LogPlace.KEY_DEST: LogPlace.location(player_id, LogPlace.AREA_DISCARD)})
-			LogPlace.set_place(line, "card_ids", moved)
 	# The top card flies to where it really goes — a replacement's redirect
 	# included — the cards under it to the discard pile, one group
 	# (hunterdurbin/godzilla-sim-issue-tracker#239 row 10).
-	var left := ChangeFinish.Change.leave(player_id, zone_idx, stack,
-			LogPlace.location(player_id, _AREA_BY_DESTINATION[destination]), flight_cause, line)
-	change_finish.settle(inside.nesting(left) if inside != null else left)
+	change_finish.settle(ChangeFinish.Change.leave(player_id, zone_idx, stack,
+			LogPlace.location(player_id, _AREA_BY_DESTINATION[destination]), flight_cause, line))
 	return top_card
 
 

@@ -461,28 +461,44 @@ func test_a_replaced_destroy_reports_nothing() -> void:
 	_teardown(s)
 
 
-func test_a_replaced_destroy_settles_its_nested_leave_under_its_first_line() -> void:
-	# Two levels (hunterdurbin/godzilla-sim-issue-tracker#123 row 28): the
-	# "would be" entry; under it the leave settles whole (its line, flight,
-	# leave-play report) and the replacement line follows; then the destroy's
-	# own signal. Nothing is reported for the destroy, nothing crushes.
+func test_a_replaced_destroy_line_logs_and_nothing_else() -> void:
+	# One line of a replaced destroy (the "would be …" line, the replacement
+	# line): DestructionEngine settles each on its own around the leave and
+	# the replaced destroy's own change signals afterwards. No flight, no
+	# signal, no report, no crush.
 	var s := _setup()
+
+	_spied(s).settle(ChangeFinish.Change.replaced_destroy_line(0, _card("R"), 4, DestructionEngine.Cause.EFFECT,
+			GameLog.would_be_destroyed("R", 0, 4, GameLog.WOULD_BE_DESTROYED)))
+
+	assert_array(s["trace"]).is_equal(["log:would_be_destroyed"])
+	_teardown(s)
+
+
+func test_settle_opens_no_scope() -> void:
+	# ADR 0013: settle runs inside its operation's cause scope and opens none
+	# — not even for a "would be …" line, whose scope the replaced destroy
+	# opens itself (DestructionEngine). Each line it logs is under the scope
+	# open around it, and the scope is the same after it.
+	var s := _setup()
+	var handler: EffectHandler = s["effect_handler"]
 	var tokens: Array[Dictionary] = []
-	(s["effect_handler"] as EffectHandler).log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
-	var top := _card("R")
-	var left := ChangeFinish.Change.leave(0, 4, [top, _card("UNDER")], _at(0, LogPlace.AREA_DECK),
-			CardFlight.CAUSE_DESTROY, GameLog.effect_discarded_cards(0, "R", 0, [_card("UNDER")], false))
-	var replaced := ChangeFinish.Change.replaced_destroy(0, top, 4, DestructionEngine.Cause.EFFECT,
-			GameLog.would_be_destroyed("R", 0, 4, GameLog.WOULD_BE_DESTROYED), GameLog.destroy_replacement("R", "R", 0, 4))
+	handler.log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
+	handler.log_message.emit(GameLog.would_be_destroyed("OUTER", 0, 3, GameLog.WOULD_BE_DESTROYED))
+	var outer := handler.log_scope.push_last_entry()
+	var cause_before := handler.log_scope.current_cause()
 
-	_spied(s).settle(replaced.nesting(left))
+	_spied(s).settle(ChangeFinish.Change.replaced_destroy_line(0, _card("R"), 4, DestructionEngine.Cause.EFFECT,
+			GameLog.would_be_destroyed("R", 0, 4, GameLog.WOULD_BE_DESTROYED)))
+	_spied(s).settle(ChangeFinish.Change.leave(0, 4, [_card("R"), _card("UNDER")], _at(0, LogPlace.AREA_DECK),
+			CardFlight.CAUSE_DESTROY, GameLog.effect_discarded_cards(0, "R", 0, [_card("UNDER")], false)))
 
-	assert_array(s["trace"]).is_equal(["log:would_be_destroyed", "log:effect_discarded_cards", "flight:destroy",
-			"flight:destroy", "report:leave_play(0,R,4)", "log:destroy_replacement", "signal:card_destroyed(0,4)"])
+	assert_int(handler.log_scope.current_cause()).is_equal(cause_before)
 	assert_int(tokens.size()).is_equal(3)
 	if tokens.size() == 3:
-		assert_int(int(tokens[1].get("cause", -1))).is_equal(int(tokens[0].get("eid", -100)))
-		assert_int(int(tokens[2].get("cause", -1))).is_equal(int(tokens[0].get("eid", -100)))
+		assert_int(int(tokens[1].get("cause", -1))).is_equal(outer)
+		assert_int(int(tokens[2].get("cause", -1))).is_equal(outer)
+	handler.log_scope.pop(outer)
 	_teardown(s)
 
 

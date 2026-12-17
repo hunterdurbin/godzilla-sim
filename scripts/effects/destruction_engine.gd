@@ -63,11 +63,11 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	## Change.destroy; ADR 0013): its line (the crush line, the overload
 	## line, or an EFFECT's destroy line), its signal (GameEvents.battle_card_crushed
 	## for a CRUSH, EffectHandler.card_destroyed for an EFFECT), then the
-	## destroy reports above. A replaced card settles a
-	## Change.replaced_destroy instead, in the leave's place
-	## (_replace_destroy): GameLog.would_be_destroyed with the leave and the
-	## replacement (GameLog.destroy_replacement) under it, any cause; an
-	## EFFECT still signals card_destroyed; nothing is reported.
+	## destroy reports above. A replaced card instead logs
+	## GameLog.would_be_destroyed with the leave and the replacement
+	## (GameLog.destroy_replacement) under it, any cause (_replace_destroy,
+	## which owns that log scope); an EFFECT still signals card_destroyed;
+	## nothing is reported.
 	## GameEvents.passive_applied for the protecting card
 	## (destroy_protection) or the replaced one (destroy_replacement).
 	## A destroy never crushes (the kind table: a crush destroys through it).
@@ -121,8 +121,6 @@ func _destroy_line(target_player_id: int, zone_idx: int, top_card: Dictionary, c
 			target_player_id, zone_idx, card_id)
 
 
-
-
 ## The card flight each cause flies as (CardFlight; ADR 0012), to the
 ## card's real destination (LeaveZone): a replaced destroy flies to the deck.
 const _FLIGHT_BY: Dictionary[Cause, String] = {
@@ -144,24 +142,27 @@ func _replace_destroy(target: PlayerState, zone_idx: int, top_card: Dictionary, 
 	## levels (hunterdurbin/godzilla-sim-issue-tracker#123 row 28): the
 	## "would be …" entry, and under it the lines of the move and the
 	## replacement entry naming the replacing card (here the card itself); abilities the move triggers
-	## (leave-play) are under it too. One change finish: the leave settles
-	## the Change.replaced_destroy in its place, nested under its first line
-	## (`nests_log`, ChangeFinish).
+	## (leave-play) are under it too. The scope is this operation's, not
+	## the change finish's (settle opens none, ADR 0013): each piece settles
+	## on its own — the "would be …" line (before the leave's write, so it
+	## names the card in its zone), then, inside that entry's log scope, the
+	## leave and the replacement line; the replaced destroy itself (an
+	## EFFECT's card_destroyed signal) settles after the scope closes.
 	var card_id: String = top_card.get("id", "")
-	# The "would be …" line names the card where it is now, in its zone: it is
-	# emitted after the leave's write (ChangeFinish), so it says so itself.
-	var would_be := GameLog.would_be_destroyed(card_id, target.player_id, zone_idx, _WOULD_BE_BY[cause])
-	LogPlace.set_place(would_be, "card_id",
-			{LogPlace.KEY_AT: LogPlace.location(target.player_id, LogPlace.AREA_ZONE, zone_idx)})
-	var replaced := ChangeFinish.Change.replaced_destroy(target.player_id, top_card, zone_idx, cause,
-			would_be, GameLog.destroy_replacement(card_id, card_id, target.player_id, zone_idx))
+	change_finish.settle(ChangeFinish.Change.replaced_destroy_line(target.player_id, top_card, zone_idx, cause,
+			GameLog.would_be_destroyed(card_id, target.player_id, zone_idx, _WOULD_BE_BY[cause])))
+	var scope_eid := h.log_scope.push_last_entry()
 	# The move is the replacement effect's, whatever caused the destroy (a
 	# Crush or Overload names no controller): the line for the cards under it
 	# names the replacing card and its owner, not the card code open around
 	# the destroy (docs/adr/0008; hunterdurbin/godzilla-sim-issue-tracker#141).
 	var saved := check_timing.open_controller(target.player_id, top_card)
-	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM, _FLIGHT_BY[cause], replaced)
+	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM, _FLIGHT_BY[cause])
 	check_timing.close_controller(saved)
+	change_finish.settle(ChangeFinish.Change.replaced_destroy_line(target.player_id, top_card, zone_idx, cause,
+			GameLog.destroy_replacement(card_id, card_id, target.player_id, zone_idx)))
+	h.log_scope.pop(scope_eid)
+	change_finish.settle(ChangeFinish.Change.destroy(target.player_id, top_card, zone_idx, cause, true, {}))
 
 
 func _applies_destroy_replacement(target: PlayerState, top_card: Dictionary, cause_player_id: int) -> bool:
