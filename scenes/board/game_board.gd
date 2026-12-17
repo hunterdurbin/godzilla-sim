@@ -476,6 +476,9 @@ func _ready() -> void:
 	_router.register_handler("card_select", card_pool_select_overlay.show_prompt)
 	_router.register_handler("monster_rankup", _show_monster_rankup)
 	_router.register_handler("cards_revealed", zone_stack_view_overlay.show_revealed)
+	# Board prompts served by BoardAsks: the router serves a local seat's
+	# here and RPCs a remote seat's (hunterdurbin/godzilla-sim-issue-tracker#259).
+	_router.register_handler("strategy_target", _open_strategy_target)
 
 	if not is_multiplayer_game or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
@@ -562,7 +565,7 @@ func _ready() -> void:
 	# The controller cursor follows the open ask as it follows
 	# SelectionController's prompts (mode = AskView.kind).
 	asks.view_changed.connect(func(view: AskView) -> void:
-		_selection.announce_prompt(String(view.kind), view.offered))
+		_selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid))
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
 	btn_concede.pressed.connect(_on_concede_pressed)
 	btn_main_menu.pressed.connect(_on_main_menu_pressed)
@@ -2293,7 +2296,14 @@ func _show_remote_zones_target(target_player_id: int, valid_zones: Array[int], c
 
 
 func _show_remote_strategy_target(target_player_id: int, valid_indices: Array[int], prompt: String, source_id: String) -> void:
-	_selection._show_strategy_target_selection(local_player_id, target_player_id, valid_indices, prompt, source_id)
+	_open_strategy_target(local_player_id, target_player_id, valid_indices, prompt, source_id)
+
+
+## Opens the strategy target prompt for `seat` (EffectUIRouter's handler on a
+## host / solo board; the RPC on a client).
+func _open_strategy_target(seat: int, target_player_id: int, valid_indices: Array, prompt: String,
+		source_id: String) -> void:
+	asks.open(StrategyTargetAsk.new(seat, target_player_id, valid_indices, prompt, source_id))
 
 
 func _show_remote_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:

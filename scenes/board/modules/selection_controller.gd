@@ -112,11 +112,11 @@ var _prompt_preview_card: Control = null # The placed-card preview node (choice 
 var _stack_hover_preview: Control = null # Sticky preview for the last hovered effect-stack row (joins the prompt row when one is up, else bottom-left); stays until its row leaves the stack
 var _stack_hover_id: String = "" # Base id shown in _stack_hover_preview
 
-# Strategy target selection state
-var _strategy_target_selecting: bool = false
-var _strategy_target_player_id: int = -1
-var _strategy_target_board_pid: int = -1
-var _strategy_target_valid_indices: Array[int] = []
+# Strategy target: a BoardAsks ask now (StrategyTargetAsk). Read-only shim
+# until its last reader is gone (hunterdurbin/godzilla-sim-issue-tracker#259).
+@warning_ignore("unused_private_class_variable") # read by GameBoard and the online pilot
+var _strategy_target_selecting: bool:
+	get: return _board.asks.is_open(&"strategy_target")
 
 # Choice button selection state
 const CHOICE_CARD_SCENE := preload("res://scenes/cards/Card.tscn")
@@ -190,7 +190,6 @@ func _bind_session() -> void:
 	_connect_once(pin.hand_card_selection_requested, _on_hand_card_selection_requested)
 	_connect_once(pin.zone_target_requested, _on_zone_target_requested)
 	_connect_once(pin.zones_target_requested, _on_zones_target_requested)
-	_connect_once(pin.strategy_target_requested, _on_strategy_target_requested)
 	_connect_once(pin.choice_requested, _on_choice_requested)
 
 
@@ -202,8 +201,8 @@ func _connect_once(sig: Signal, callback: Callable) -> void:
 ## A prompt another module owns tells the controller cursor about itself
 ## (BoardAsks: mode = AskView.kind, valid = AskView.offered; `none` once it
 ## closes).
-func announce_prompt(mode: String, valid: Array[int]) -> void:
-	_emit_ctx(mode, valid)
+func announce_prompt(mode: String, valid: Array[int], board_pid: int = -1, hand_pid: int = -1) -> void:
+	_emit_ctx(mode, valid, board_pid, hand_pid)
 
 
 func _emit_ctx(mode: String, valid: Array[int] = [], board_pid: int = -1, hand_pid: int = -1) -> void:
@@ -244,10 +243,6 @@ func reset_for_rematch() -> void:
 	_zones_target_selected.clear()
 	_zones_target_prompt = ""
 	_zones_target_constraints = {}
-	_strategy_target_selecting = false
-	_strategy_target_player_id = -1
-	_strategy_target_board_pid = -1
-	_strategy_target_valid_indices.clear()
 	_choice_selecting = false
 	_choice_player_id = -1
 	_choice_option_card_ids = []
@@ -593,8 +588,6 @@ func refresh_offers() -> void:
 		_apply_zone_target_offer()
 	if _zones_target_selecting:
 		_apply_zones_target_offer()
-	if _strategy_target_selecting:
-		_apply_strategy_target_offer()
 	if _choice_selecting:
 		_apply_choice_offer()
 	_board.asks.refresh()
@@ -642,10 +635,7 @@ func stage(intent: BoardIntent) -> void:
 		BoardIntent.Kind.PICK_ZONE:
 			_on_zone_target_slot_clicked(intent.zone + 1, intent.board_pid)
 		BoardIntent.Kind.PICK_STRATEGY:
-			if intent.prompt == &"play_strategy":
-				_play_strategy_in_slot(intent.strategy_idx)
-			else:
-				_on_strategy_target_slot_clicked(0, intent.board_pid, intent.strategy_idx)
+			_play_strategy_in_slot(intent.strategy_idx)
 
 
 ## The staging intent a pick of `card` in `hand` makes, or null when no open
@@ -684,10 +674,6 @@ func strategy_pick_intent(board_pid: int, strategy_idx: int) -> BoardIntent:
 			and board_pid == _get_current_pid() and strategy_idx in _strategy_slot_valid:
 		return BoardIntent.pick_strategy(_get_current_pid(), board_pid, strategy_idx,
 				&"play_strategy", &"strategy_slot")
-	if _strategy_target_selecting and board_pid == _strategy_target_board_pid \
-			and strategy_idx in _strategy_target_valid_indices:
-		return BoardIntent.pick_strategy(_strategy_target_player_id, board_pid, strategy_idx,
-				&"strategy_target", &"strategy_slot")
 	return null
 
 
@@ -2061,6 +2047,16 @@ func _position_prompt_previews() -> void:
 	_prompt_preview_root.visible = true
 
 
+## The prompt row's mini previews for a BoardAsks ask (AskContext):
+## `_show_prompt_previews` / `_cleanup_prompt_previews`.
+func show_prompt_previews(source_id: String, placed_id: String) -> void:
+	_show_prompt_previews(source_id, placed_id)
+
+
+func clear_prompt_previews() -> void:
+	_cleanup_prompt_previews()
+
+
 func _cleanup_prompt_previews() -> void:
 	var had_row := _prompt_preview_root != null and is_instance_valid(_prompt_preview_root)
 	if had_row:
@@ -2228,91 +2224,6 @@ func prune_stack_hover_preview(base_ids: Array) -> void:
 func clear_stack_hover_preview() -> void:
 	_free_stack_hover_node()
 	_stack_hover_id = ""
-
-
-func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_indices: Array[int], prompt: String) -> void:
-	if _session.is_automated_seat(player_id):
-		return
-	var source_id := _get_effect_source_id()
-	if is_multiplayer_game and player_id != local_player_id:
-		_flush_broadcast()
-		var indices_json := JSON.stringify(valid_indices)
-		_pending_interaction = {"method": "strategy_target", "args": [target_player_id, indices_json, prompt, source_id], "player": player_id}
-		for peer_id in NetworkManager.peer_player_map:
-			if NetworkManager.peer_player_map[peer_id] == player_id:
-				RpcLogger.log_send("strategy_target_requested", 4 + indices_json.length() + prompt.length())
-				_sync._rpc_strategy_target_requested.rpc_id(peer_id, target_player_id, indices_json, prompt, source_id)
-		return
-	_show_strategy_target_selection(player_id, target_player_id, valid_indices, prompt, source_id)
-
-
-func _show_strategy_target_selection(player_id: int, target_player_id: int, valid_indices: Array[int], prompt: String, source_id: String = "") -> void:
-	_strategy_target_selecting = true
-	_strategy_target_player_id = player_id
-	_strategy_target_board_pid = target_player_id
-	_strategy_target_valid_indices = valid_indices
-
-	_disable_all_buttons()
-	card_select_prompt.text = _resolve_translated_text(prompt)
-	action_prompt_panel.visible = true
-	_show_prompt_previews(source_id, "")
-	_apply_strategy_target_offer()
-
-
-## The strategy target prompt: lights the valid slots whose pick (and
-## answer) the policy allows.
-func _apply_strategy_target_offer() -> void:
-	var seat := _strategy_target_player_id
-	var board_pid := _strategy_target_board_pid
-	var offered: Array[int] = []
-	for idx: int in _strategy_target_valid_indices:
-		var answer := _answer_probe(seat, &"strategy_target")
-		answer.board_pid = board_pid
-		answer.strategy_idx = idx
-		if _policy_allows(BoardIntent.pick_strategy(seat, board_pid, idx, &"strategy_target", BoardIntent.PROBE)) \
-				and _policy_allows(answer):
-			offered.append(idx)
-	# Highlight valid strategy slots on the target player's board
-	var board: Control = _board.board_for(board_pid)
-	for i in range(board.strategy_slots.size()):
-		var slot: Slot = board.strategy_slots[i]
-		if slot:
-			slot.set_highlighted(i in offered)
-			slot.in_selection_mode = i in offered
-	_emit_ctx("strategy_target", offered, board_pid)
-
-
-func _on_strategy_target_slot_clicked(_zone_num: int, _pid: int, strategy_idx: int) -> void:
-	if not _strategy_target_selecting:
-		return
-	if strategy_idx not in _strategy_target_valid_indices:
-		return
-	_finish_strategy_target(strategy_idx)
-
-
-## Answers the strategy target prompt; the prompt closes once the policy
-## accepts the answer.
-func _finish_strategy_target(strategy_idx: int) -> void:
-	var intent := BoardIntent.answer(_strategy_target_player_id, &"strategy_target", &"strategy_slot")
-	intent.board_pid = _strategy_target_board_pid
-	intent.strategy_idx = strategy_idx
-	_submit_intent(intent, _close_strategy_target)
-
-
-func _close_strategy_target() -> void:
-	# Clean up UI
-	var board: Control = _board.board_for(_strategy_target_board_pid)
-	for i in range(board.strategy_slots.size()):
-		var slot: Slot = board.strategy_slots[i]
-		if slot:
-			slot.set_highlighted(false)
-			slot.in_selection_mode = false
-
-	_strategy_target_selecting = false
-	action_prompt_panel.visible = false
-	btn_confirm.disabled = true
-	_cleanup_prompt_previews()
-	_emit_ctx("none")
 
 
 func _on_choice_requested(player_id: int, options: Array[String], prompt: String) -> void:

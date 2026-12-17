@@ -343,6 +343,8 @@ func _asks() -> BoardAsks:
 
 ## A strategy slot click on `board_pid`'s board while a step is open.
 func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
+	if ask_gesture(BoardGesture.strategy(board_pid, strategy_idx, &"strategy_slot")):
+		return
 	var intent := _sel.strategy_pick_intent(board_pid, strategy_idx)
 	if intent:
 		submit(intent)

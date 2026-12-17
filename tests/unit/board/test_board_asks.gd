@@ -28,21 +28,32 @@ class FakeContext:
 	var lit: Dictionary = {} # seat -> zones
 	var picked: Dictionary = {} # seat -> zones shown picked
 	var prompt_text := ""
+	var previews: Array = [] # [source_id, placed_id] while shown
+	var lit_slots: Dictionary = {} # seat -> strategy slots
 	var step_buttons := true
 	var pointer := Vector2(-1, -1)
+	var on_submitted: Callable = Callable() # runs as an intent is executed
 
 	func _init() -> void:
 		super(null)
 
 	func allows(probe: BoardIntent) -> bool:
+		if probe.prompt == &"strategy_target":
+			return probe.strategy_idx not in refused
 		return int(probe.value) not in refused
 
+	## The router's submit: the policy first, then the step cleanup, then a
+	## staging intent is staged in the ask it belongs to (`owns`).
 	func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
-		if refuse_submit or int(intent.value) in refused:
+		if refuse_submit or not allows(intent):
 			return false
 		if before_run.is_valid():
 			before_run.call()
 		submitted.append(intent)
+		if on_submitted.is_valid():
+			on_submitted.call(intent)
+		if not intent.is_commit() and asks.owns(intent):
+			asks.stage(intent)
 		return true
 
 	func seats() -> Array[int]:
@@ -78,6 +89,15 @@ class FakeContext:
 
 	func show_prompt_row(text: String) -> void:
 		prompt_text = text
+
+	func show_previews(source_id: String, placed_id: String) -> void:
+		previews = [source_id, placed_id]
+
+	func clear_previews() -> void:
+		previews = []
+
+	func light_strategy_slots(seat: int, slots: Array[int]) -> void:
+		lit_slots[seat] = slots.duplicate()
 
 	func translate(text: String) -> String:
 		return text
@@ -295,3 +315,83 @@ func test_cursor_lands_mid_board_on_the_first_candidate_without_lit_zones() -> v
 	var none: Dictionary[int, Array] = {}
 	assert_that(OpponentChoiceAsk.landing([2, 3] as Array[int], none)).is_equal(Vector2i(2, 2))
 	assert_that(OpponentChoiceAsk.landing([] as Array[int], none)).is_equal(Vector2i(-1, -1))
+
+
+# --- Strategy target ---------------------------------------------------------
+
+func _open_strategy_target(valid: Array[int]) -> void:
+	_asks.open(StrategyTargetAsk.new(0, 1, valid, "Return a strategy card", "EBP01-001"))
+
+
+func _submitted_lines() -> Array[String]:
+	var lines: Array[String] = []
+	for intent in _ctx.submitted:
+		lines.append("%s board=%d strategy=%d prompt=%s source=%s" % [
+				BoardIntent.Kind.keys()[intent.kind], intent.board_pid, intent.strategy_idx,
+				intent.prompt, intent.source])
+	return lines
+
+
+func test_a_strategy_target_offers_the_valid_slots_on_the_target_board() -> void:
+	_open_strategy_target([0, 2] as Array[int])
+
+	var view := _asks.view
+	assert_str(view.kind).is_equal("strategy_target")
+	assert_int(view.chooser).is_equal(0)
+	assert_int(view.board_pid).is_equal(1)
+	assert_array(view.offered).is_equal([0, 2])
+	assert_bool(view.mandatory).is_false()
+	assert_array(_ctx.lit_slots[1]).is_equal([0, 2])
+	assert_str(_ctx.prompt_text).is_equal("Return a strategy card")
+	assert_array(_ctx.previews).is_equal(["EBP01-001", ""])
+
+
+func test_the_policy_narrows_the_strategy_slots_offered() -> void:
+	_ctx.refused = [2] as Array[int]
+	_open_strategy_target([0, 2] as Array[int])
+	assert_array(_asks.view.offered).is_equal([0])
+	assert_array(_ctx.lit_slots[1]).is_equal([0])
+
+
+func test_a_click_on_a_valid_slot_picks_it_then_answers_and_closes() -> void:
+	_open_strategy_target([0, 2] as Array[int])
+
+	assert_bool(_press(BoardGesture.strategy(1, 2, &"strategy_slot"))).is_true()
+
+	# The golden pair BoardIntentTraceTest pins: the pick, then its answer.
+	assert_array(_submitted_lines()).is_equal([
+		"PICK_STRATEGY board=1 strategy=2 prompt=strategy_target source=strategy_slot",
+		"ANSWER board=1 strategy=2 prompt=strategy_target source=strategy_slot",
+	])
+	assert_bool(_asks.is_open()).is_false()
+	assert_array(_ctx.lit_slots[1]).is_empty()
+	assert_array(_ctx.previews).is_empty()
+	assert_str(_ctx.prompt_text).is_empty()
+
+
+func test_the_ask_has_closed_before_its_answer_runs() -> void:
+	# The engine may ask the next prompt inside the answer: by then the old
+	# ask must be gone, or the next one would open over it.
+	_open_strategy_target([0, 2] as Array[int])
+	var open_when_answered: Array[bool] = []
+	_ctx.on_submitted = func(intent: BoardIntent) -> void:
+		if intent.is_commit():
+			open_when_answered.append(_asks.is_open())
+	_press(BoardGesture.strategy(1, 0, &"strategy_slot"))
+	assert_array(open_when_answered).is_equal([false])
+
+
+func test_slots_the_rules_do_not_offer_and_other_boards_are_not_the_asks() -> void:
+	_open_strategy_target([0, 2] as Array[int])
+	assert_bool(_press(BoardGesture.strategy(1, 1, &"strategy_slot"))).is_false()
+	assert_bool(_press(BoardGesture.strategy(0, 0, &"strategy_slot"))).is_false()
+	assert_bool(_press(BoardGesture.zone(1, 0, &"zone_slot"))).is_false()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_a_refused_strategy_answer_keeps_the_ask_open() -> void:
+	_open_strategy_target([0, 2] as Array[int])
+	_ctx.refused = [2] as Array[int] # after the offer: the pad's A on an unlit slot
+	assert_bool(_press(BoardGesture.strategy(1, 2, &"strategy_slot"))).is_true()
+	assert_bool(_asks.is_open(&"strategy_target")).is_true()
+	assert_array(_ctx.submitted).is_empty()
