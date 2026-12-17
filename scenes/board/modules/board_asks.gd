@@ -51,6 +51,7 @@ var _session: GameSession
 func _ready() -> void:
 	if ctx == null:
 		ctx = AskContext.new(get_parent())
+	ctx.asks = self
 	var session_node := get_parent().get_node_or_null("GameSession")
 	if session_node is GameSession:
 		_session = session_node
@@ -111,7 +112,10 @@ func press(gesture: BoardGesture) -> bool:
 	var intent := intent_for(gesture)
 	if intent == null:
 		return false
-	ctx.submit(intent, stage.bind(intent) if intent.is_commit() else Callable())
+	if intent.is_commit():
+		ctx.answer(intent)
+	else:
+		ctx.submit(intent)
 	return true
 
 
@@ -126,11 +130,14 @@ func owns(intent: BoardIntent) -> bool:
 func stage(intent: BoardIntent) -> void:
 	if _ask == null:
 		return
-	var next := _ask.stage(intent, ctx)
-	if next == _ask:
+	var asked := _ask
+	var next := asked.stage(intent, ctx)
+	if _ask != asked:
+		return # The ask answered itself inside (ctx.answer): already closed.
+	if next == asked:
 		_render()
 		return
-	var handed: Variant = _ask.handoff()
+	var handed: Variant = asked.handoff()
 	_close()
 	_handed = handed
 	_ask = next

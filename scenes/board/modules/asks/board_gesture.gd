@@ -13,12 +13,13 @@ extends RefCounted
 enum Target {
 	BOARD, ## anywhere on `seat`'s playmat
 	ZONE, ## `seat`'s zone `index` (0-based)
+	STRATEGY, ## `seat`'s strategy slot `index`
 }
 
 var target: Target
 ## The seat whose element the gesture is on.
 var seat: int = -1
-## ZONE: the zone (0-based); -1 otherwise.
+## ZONE: the zone (0-based); STRATEGY: the strategy slot; -1 otherwise.
 var index: int = -1
 var source: StringName = &""
 
@@ -36,6 +37,12 @@ static func board(board_seat: int, board_source: StringName) -> BoardGesture:
 static func zone(zone_seat: int, zone_idx: int, zone_source: StringName) -> BoardGesture:
 	var gesture := BoardGesture.new(Target.ZONE, zone_seat, zone_source)
 	gesture.index = zone_idx
+	return gesture
+
+
+static func strategy(strategy_seat: int, slot: int, strategy_source: StringName) -> BoardGesture:
+	var gesture := BoardGesture.new(Target.STRATEGY, strategy_seat, strategy_source)
+	gesture.index = slot
 	return gesture
 
 

@@ -10,6 +10,9 @@ extends RefCounted
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
+## The BoardAsks this context serves (set by BoardAsks): `answer` stages
+## the open ask with it.
+var asks: BoardAsks
 ## The GameBoard (null in a test's fake).
 var _board: Node
 
@@ -28,6 +31,14 @@ func allows(probe: BoardIntent) -> bool:
 ## the policy accepts it.
 func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 	return _board.input_router.submit(intent, before_run)
+
+
+## Submits an ask's answer: the open ask is staged with it (closing it,
+## or opening the ask that follows) once the policy accepts, before the
+## answer runs — the engine may ask the next prompt inside it. False when
+## refused (the ask stays open).
+func answer(intent: BoardIntent) -> bool:
+	return submit(intent, asks.stage.bind(intent))
 
 
 ## Every seat at the table.
@@ -66,6 +77,18 @@ func light_zones(seat: int, zones: Array[int]) -> void:
 		pboard.highlight_valid_zones(zones)
 
 
+## Lights `slots` on `seat`'s board (highlighted and clickable); [] clears.
+func light_strategy_slots(seat: int, slots: Array[int]) -> void:
+	var pboard: Control = _board.board_for(seat)
+	if pboard == null:
+		return
+	for i in range(pboard.strategy_slots.size()):
+		var slot: Slot = pboard.strategy_slots[i]
+		if slot:
+			slot.set_highlighted(i in slots)
+			slot.in_selection_mode = i in slots
+
+
 ## Shows (or clears) a card of `seat`'s board as already picked.
 func show_picked(seat: int, zone: int, on: bool) -> void:
 	var pboard: Control = _board.board_for(seat)
@@ -77,6 +100,16 @@ func show_picked(seat: int, zone: int, on: bool) -> void:
 func show_prompt_row(text: String) -> void:
 	_board.card_select_prompt.text = text
 	_board.action_prompt_panel.visible = not text.is_empty()
+
+
+## The mini previews above the prompt row: the effect's source card and
+## the card being placed ("" for none).
+func show_previews(source_id: String, placed_id: String) -> void:
+	_board._selection.show_prompt_previews(source_id, placed_id)
+
+
+func clear_previews() -> void:
+	_board._selection.clear_prompt_previews()
 
 
 ## An engine prompt's text as shown: a `STR_` key translated, else as is.

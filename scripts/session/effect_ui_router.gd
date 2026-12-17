@@ -29,11 +29,14 @@ extends Node
 ##      the lesson script);
 ##      remote-player prompts are RPC'd to the right peer via MultiplayerSync.
 ##
-## The board prompts (choice, hand discard, hand card, zone(s), strategy) are
-## SelectionController's on a GameBoard: it binds them itself and answers
-## through BoardInputRouter. The router binds them only on the dedicated
-## server (`bind_all_prompts`), which has no UI and forwards every prompt to
-## the seat's peer (§ Board-prompt forwarders).
+## The board prompts (choice, hand discard, hand card, zone(s), strategy)
+## are moving to BoardAsks (hunterdurbin/godzilla-sim-issue-tracker#259).
+## One that has moved (strategy) is bound here on every board: a remote
+## seat's goes to its peer, a local seat's to the handler GameBoard
+## registers, which opens the ask. The others are still SelectionController's
+## on a GameBoard (it binds them itself); the router binds those only on the
+## dedicated server (`bind_all_prompts`), which has no UI and forwards every
+## prompt to the seat's peer (§ Board-prompt forwarders).
 ##
 ## Handler signatures (resolve callback always last) and ANSWER values; every
 ## resolve_cb also takes the overlay's `close: Callable` last and returns bool:
@@ -52,8 +55,14 @@ extends Node
 ##   "monster_rankup": (monsters, valid_indices, prompt, resolve_cb)
 ##                      resolve_cb takes (int chosen index, close)
 ##                      value: that int
+## A board-ask handler (`_BOARD_ASK_KEYS`) takes no resolve callback: the
+## ask it opens answers through BoardInputRouter itself.
+##   "strategy_target": (seat, target_player_id, valid_indices, prompt, source_id)
 
 const _GALLERY_KEYS := ["deck_search", "deck_arrange", "card_select", "cards_revealed", "monster_rankup"]
+## Board prompts served by BoardAsks: bound here on every board, a local
+## seat's handed to its registered handler (no ability banner RPC).
+const _BOARD_ASK_KEYS := ["strategy_target"]
 
 ## BoardIntent.source of each gallery answer (diagnostic only).
 const _ANSWER_SOURCES := {
@@ -135,7 +144,7 @@ func _ready() -> void:
 ## Register a Callable that knows how to display a given prompt locally.
 ## Must be called before the session starts (or before the next rematch).
 func register_handler(key: String, handler: Callable) -> void:
-	if not _GALLERY_KEYS.has(key):
+	if not _GALLERY_KEYS.has(key) and not _BOARD_ASK_KEYS.has(key):
 		push_warning("[EffectUIRouter] Unknown handler key: %s" % key)
 	_handlers[key] = handler
 
@@ -214,6 +223,12 @@ func _is_automated_seat(player_id: int) -> bool:
 	# Read live — the bot is constructed after session_started fires. No
 	# session (a router built bare, as unit tests do) automates no seat.
 	return session != null and session.is_automated_seat(player_id)
+
+
+## A board prompt for `player_id` goes to its peer: always on the dedicated
+## server (no UI), else when another peer holds the seat.
+func _is_remote_seat(player_id: int) -> bool:
+	return bind_all_prompts or (is_multiplayer and player_id != local_player_id)
 
 
 func _send_to_remote(player_id: int, method: String, args: Array, dispatcher: Callable) -> void:
@@ -359,9 +374,10 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices
 	show_monster_rankup(monsters, valid_indices, prompt, player_id)
 
 
-# --- Board-prompt forwarders (dedicated server only) ---
-# A GameBoard's SelectionController binds and serves these prompts; the
-# headless server has no UI, so it forwards each one to the seat's peer.
+# --- Board-prompt forwarders ---
+# The headless server has no UI, so it forwards each one to the seat's peer.
+# On a GameBoard the strategy target is bound here too (a local seat's goes
+# to its registered handler); the others are still SelectionController's.
 
 func _on_choice_requested(player_id: int, options: Array, prompt: String) -> void:
 	if _is_automated_seat(player_id):
@@ -415,13 +431,22 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 		multiplayer_sync._rpc_zones_target_requested.rpc_id(peer, target_player_id, zones_json, count, up_to, prompt, "", constraints_json))
 
 
+## The one engine listener for the strategy target prompt, on every board
+## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
+## its peer (with the effect's source card, for the prompt previews); a
+## local seat's to the registered `strategy_target` handler (GameBoard opens
+## a StrategyTargetAsk) with the seat and the source card.
 func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_indices: Array, prompt: String) -> void:
 	if _is_automated_seat(player_id):
 		return
-	var indices_json := JSON.stringify(valid_indices)
-	_send_to_remote(player_id, "strategy_target", [target_player_id, indices_json, prompt], func(peer):
-		RpcLogger.log_send("strategy_target_requested", 4 + indices_json.length() + prompt.length())
-		multiplayer_sync._rpc_strategy_target_requested.rpc_id(peer, target_player_id, indices_json, prompt))
+	var source_id: String = _active_summary().get("card_id", "")
+	if _is_remote_seat(player_id):
+		var indices_json := JSON.stringify(valid_indices)
+		_send_to_remote(player_id, "strategy_target", [target_player_id, indices_json, prompt, source_id], func(peer):
+			RpcLogger.log_send("strategy_target_requested", 4 + indices_json.length() + prompt.length())
+			multiplayer_sync._rpc_strategy_target_requested.rpc_id(peer, target_player_id, indices_json, prompt, source_id))
+		return
+	_show("strategy_target", [player_id, target_player_id, valid_indices, prompt, source_id])
 
 
 # --- Local-display entry points (also called by the client RPC path) ---

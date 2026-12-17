@@ -575,14 +575,15 @@ func _drive_zones_target() -> void:
 
 
 func _drive_strategy_target() -> void:
-	var indices: Array = sel._strategy_target_valid_indices
+	var view: AskView = board.asks.view
+	var indices: Array = view.offered
 	if indices.is_empty():
 		return
-	var target_board: Control = board.board_for(sel._strategy_target_board_pid)
+	var target_board: Control = board.board_for(view.board_pid)
 	var idx: int = indices[rng.randi() % indices.size()]
 	_log("strategy target: slot %d" % idx)
 	# Handler is bound with the strategy index; the two emitted args are unused.
-	target_board.strategy_slots[idx].slot_clicked.emit(0, sel._strategy_target_board_pid)
+	target_board.strategy_slots[idx].slot_clicked.emit(0, view.board_pid)
 
 
 # --- Main-phase / counter actions -------------------------------------------

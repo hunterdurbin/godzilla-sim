@@ -26,7 +26,10 @@ func intent_for(_gesture: BoardGesture, _ctx: AskContext) -> BoardIntent:
 
 ## Runs an intent of this ask that the policy accepted (for an answer,
 ## right before it is sent). Returns self while the ask stays open, null
-## once it is answered, or the ask that follows.
+## once it is answered, or the ask that follows. A pick that answers at
+## once does so through `ctx.answer`, which stages this ask again with the
+## answer (closing it) before the answer runs; what the outer call returns
+## is then ignored.
 func stage(_intent: BoardIntent, _ctx: AskContext) -> BoardAsk:
 	return null
 
