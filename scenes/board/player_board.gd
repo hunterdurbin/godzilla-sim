@@ -169,7 +169,7 @@ var _active_glow: Panel = null
 var _glow_style: StyleBoxFlat = null
 var _glow_tween: Tween = null
 
-## The choose-opponent ring (OpponentChoicePrompt;
+## The choose-opponent ring (OpponentChoiceAsk;
 ## hunterdurbin/godzilla-sim-issue-tracker#232): NONE, a CANDIDATE board the
 ## player may pick, or the candidate the pointer or the controller cursor is
 ## on (FOCUSED).

@@ -1059,7 +1059,7 @@ func _test_all_together_choose_opponent() -> void:
 	assert(tm.flow_state == TurnManager.FlowState.AWAITING_ACTION, "AT board never awaited an action")
 	if not GamepadHelper.is_using_gamepad():
 		await _press_physical(JOY_BUTTON_A)
-	var prompt: OpponentChoicePrompt = board.opponent_choice
+	var asks: BoardAsks = board.asks
 	var nav: Node = board.get_node("GamepadBoardNav")
 	var pick := TargetBoardPick.new()
 	pick.zones.assign({1: [1], 2: [2, 4], 3: [0]})
@@ -1076,11 +1076,11 @@ func _test_all_together_choose_opponent() -> void:
 	ask.call()
 	# Offers wait for card flights to land (FlightQueue.holds), then re-derive.
 	for _i in range(300):
-		if not prompt.offered.is_empty():
+		if not asks.view.offered.is_empty():
 			break
 		await _tick(1)
 	await _tick(2)
-	assert(prompt.is_open, "the choose-opponent prompt did not open")
+	assert(asks.is_open(&"opponent_choice"), "the choose-opponent prompt did not open")
 	assert(nav._mode == "opponent_choice", "nav missed the prompt: %s" % nav._mode)
 	# Seat 1 is the row's first board (top0); its lit zone is Zone 2.
 	assert(nav._element == "top0_z2", "cursor did not land on the first lit card: %s" % nav._element)
@@ -1095,15 +1095,16 @@ func _test_all_together_choose_opponent() -> void:
 			"seat 2's board is not ringed under the cursor")
 	await _tap(&"pad_confirm")
 	assert(answers == [2], "A on an unlit zone did not answer seat 2: %s" % [answers])
-	assert(not prompt.is_open, "the prompt stayed open after the answer")
-	assert(prompt.take_pre_pick(2, [2, 3, 4] as Array[int]) == -1, "an unlit zone was remembered as the card")
+	assert(not asks.is_open(), "the prompt stayed open after the answer")
+	assert(asks.take_handed() == null, "an unlit zone was handed on as the card")
 	# The next pick: the cursor stays on seat 2's board, on its first lit card.
 	ask.call()
 	await _tick(5)
 	assert(nav._element == "top1_z3", "next pick left seat 2's board: %s" % nav._element)
 	await _tap(&"pad_confirm")
 	assert(answers == [2, 2], "A on a lit card did not answer seat 2: %s" % [answers])
-	assert(prompt.take_pre_pick(2, [2, 4] as Array[int]) == 2, "A on a lit card did not remember it")
+	assert(OpponentChoiceAsk.pre_pick_zone(asks.take_handed(), 2, [2, 4] as Array[int]) == 2,
+			"A on a lit card did not hand it on")
 	tm.effect_handler.target_board_pick = null
 	board.queue_free()
 	await _tick(3)

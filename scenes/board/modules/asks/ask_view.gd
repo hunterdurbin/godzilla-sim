@@ -1,0 +1,35 @@
+class_name AskView
+extends RefCounted
+
+## What the board's open ask offers, as a read-only snapshot
+## (`BoardAsks.view`, `view_changed`): the controller cursor, the hint bar
+## and tests read it instead of a controller's mode flags
+## (hunterdurbin/godzilla-sim-issue-tracker#259). A fresh one is made on
+## every render; never mutate one.
+
+## The ask open: the prompt's answer kind (`&"opponent_choice"`, …, as
+## BoardIntent.prompt names it), `&"none"` when no ask is open.
+var kind: StringName = &"none"
+## The seat answering.
+var chooser: int = -1
+## Whose board the offered zones / slots are on (-1: none, or several:
+## `lit`).
+var board_pid: int = -1
+## Whose hand the offered cards are in (-1: none).
+var hand_pid: int = -1
+## What the player may pick now: the rules' set narrowed by the
+## IntentPolicy (hunterdurbin/godzilla-sim-issue-tracker#184). Its meaning
+## follows `kind` — seats for `opponent_choice`, 0-based zones for a zone
+## prompt.
+var offered: Array[int] = []
+## An ask spanning several boards (a TARGET_BOARD opponent choice): seat →
+## the zones (0-based) lit on that board. Empty otherwise.
+var lit: Dictionary[int, Array] = {}
+## The ask may be skipped (Skip / Esc / B answer it with nothing).
+var can_skip: bool = false
+## The ask must be answered: Esc / B do nothing.
+var mandatory: bool = false
+
+
+func _to_string() -> String:
+	return "AskView(%s chooser=%d offered=%s)" % [kind, chooser, offered]

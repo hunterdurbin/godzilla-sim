@@ -153,7 +153,11 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 	if intent.is_read_only():
 		return true
 	if not intent.is_commit():
-		_sel.stage(intent)
+		var asks := _asks()
+		if asks != null and asks.owns(intent):
+			asks.stage(intent)
+		else:
+			_sel.stage(intent)
 		return true
 	# A PLAY names its card by id: resolve it now, so a commit is never
 	# announced that cannot be sent (handlers gate on the hand index first).
@@ -298,9 +302,10 @@ func zone_slot_clicked(board_pid: int, zone: int) -> void:
 		submit(intent)
 
 
-## A pointer press seen by GameBoard._input, ahead of GUI picking. While the
-## choose-opponent prompt is open, a left press on a candidate's board
-## answers it (OpponentChoicePrompt.press_at). While a
+## A pointer press seen by GameBoard._input, ahead of GUI picking. While an
+## ask is open (BoardAsks), a left press on a board element is that ask's
+## gesture (`ask_gesture`): the choose-opponent prompt takes a press on a
+## candidate's board. While a
 ## battle card waits for its zone, a left press inside a valid zone slot of
 ## the active board places it there (`SelectionController.place_selected_card`:
 ## a refused PLAY keeps the step open; the step ends when the card has left
@@ -311,15 +316,29 @@ func pointer_pressed(event: InputEvent) -> bool:
 	var press := event as InputEventMouseButton
 	if press == null or press.button_index != MOUSE_BUTTON_LEFT or not press.pressed:
 		return false
-	# The choose-opponent prompt (All Together): a press on a candidate's
-	# board picks that player (OpponentChoicePrompt.press_at).
-	if _board.opponent_choice.press_at(press.global_position):
+	# The open ask (BoardAsks): a press on a board element it takes.
+	var asks := _asks()
+	if asks != null and asks.is_open() \
+			and ask_gesture(asks.ctx.gesture_at(press.global_position, &"board_click")):
 		return true
 	var zone := _sel.placement_zone_at(press.global_position)
 	if zone < 0:
 		return false
 	_sel.place_selected_card(zone, &"zone_click")
 	return true
+
+
+## A gesture (pointer press, controller A) on a board element while an ask
+## is open: BoardAsks.press, which submits the open ask's intent back here.
+## True when the gesture was the ask's, whether or not the policy accepted it.
+func ask_gesture(gesture: BoardGesture) -> bool:
+	var asks := _asks()
+	return asks != null and asks.press(gesture)
+
+
+## The board's BoardAsks; null on a board without one (tests).
+func _asks() -> BoardAsks:
+	return _board.get("asks") if _board else null
 
 
 ## A strategy slot click on `board_pid`'s board while a step is open.

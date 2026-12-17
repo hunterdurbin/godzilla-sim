@@ -1,0 +1,297 @@
+extends GdUnitTestSuite
+
+## BoardAsks, the board's one open ask (hunterdurbin/godzilla-sim-issue-tracker#259),
+## driven through its interface on a fake AskContext, with the All Together
+## choose-opponent prompt (OpponentChoiceAsk) as the ask: what its view
+## offers, which gestures answer it, the card a TARGET_BOARD answer hands on
+## to the zone prompt that follows, and the one-open-ask rule.
+
+
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+
+
+## Board seats 1-3 as rects on one line; zone z of a board at x = 10 + 45 z
+## along its top. Records what the ask drew and submitted.
+class FakeContext:
+	extends AskContext
+
+	const RECTS := {
+		1: Rect2(10, 0, 400, 200),
+		2: Rect2(420, 0, 400, 200),
+		3: Rect2(830, 0, 400, 200),
+	}
+
+	var refused: Array[int] = [] # seats whose answer the policy refuses
+	var refuse_submit := false
+	var submitted: Array[BoardIntent] = []
+	var rings: Dictionary = {} # seat -> PlayerBoardScript.ChoiceRing
+	var lit: Dictionary = {} # seat -> zones
+	var picked: Dictionary = {} # seat -> zones shown picked
+	var prompt_text := ""
+	var step_buttons := true
+	var pointer := Vector2(-1, -1)
+
+	func _init() -> void:
+		super(null)
+
+	func allows(probe: BoardIntent) -> bool:
+		return int(probe.value) not in refused
+
+	func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
+		if refuse_submit or int(intent.value) in refused:
+			return false
+		if before_run.is_valid():
+			before_run.call()
+		submitted.append(intent)
+		return true
+
+	func seats() -> Array[int]:
+		return [0, 1, 2, 3]
+
+	func gesture_at(point: Vector2, source: StringName) -> BoardGesture:
+		for seat: int in RECTS:
+			var rect: Rect2 = RECTS[seat]
+			if rect.has_point(point):
+				for zone in range(8):
+					if zone_rect(seat, zone).has_point(point):
+						return BoardGesture.zone(seat, zone, source)
+				return BoardGesture.board(seat, source)
+		return null
+
+	func zone_rect(seat: int, zone: int) -> Rect2:
+		var rect: Rect2 = RECTS[seat]
+		return Rect2(rect.position + Vector2(10 + 45 * zone, 10), Vector2(40, 40))
+
+	func set_ring(seat: int, ring: int) -> void:
+		rings[seat] = ring
+
+	func light_zones(seat: int, zones: Array[int]) -> void:
+		lit[seat] = zones.duplicate()
+
+	func show_picked(seat: int, zone: int, on: bool) -> void:
+		var zones: Array = picked.get(seat, [])
+		if on and zone not in zones:
+			zones.append(zone)
+		elif not on:
+			zones.erase(zone)
+		picked[seat] = zones
+
+	func show_prompt_row(text: String) -> void:
+		prompt_text = text
+
+	func translate(text: String) -> String:
+		return text
+
+	func disable_actions() -> void:
+		pass
+
+	func show_step_buttons(on: bool) -> void:
+		step_buttons = on
+
+	func pointer_position() -> Vector2:
+		return pointer
+
+	func using_gamepad() -> bool:
+		return false
+
+
+var _ctx: FakeContext
+var _asks: BoardAsks
+var _views: Array[AskView] = []
+
+
+func before_test() -> void:
+	_ctx = FakeContext.new()
+	_asks = auto_free(BoardAsks.new())
+	_asks.ctx = _ctx
+	_views.clear()
+	_asks.view_changed.connect(func(view: AskView) -> void: _views.append(view))
+	add_child(_asks)
+
+
+func _choose_player(choices: Array[int]) -> void:
+	_asks.open(OpponentChoiceAsk.new(0, choices, "Choose", PlayerInput.OpponentChoice.PLAYER))
+
+
+## A GvKG-style pick: seat -> lit zones, seat 1's Zone 6 already picked,
+## three to pick.
+func _open_target_pick(choices: Array[int], zones: Dictionary) -> void:
+	var pick := TargetBoardPick.new()
+	pick.zones.assign(zones)
+	pick.picked = [Vector2i(1, 5)] as Array[Vector2i]
+	pick.count = 3
+	_asks.open(OpponentChoiceAsk.new(0, choices, "Destroy", PlayerInput.OpponentChoice.TARGET_BOARD, pick))
+
+
+## The gesture a press at the centre of `seat`'s zone `zone` makes, as the
+## router passes it on.
+func _press_zone(seat: int, zone: int) -> bool:
+	var gesture := _ctx.gesture_at(_ctx.zone_rect(seat, zone).get_center(), &"board_click")
+	return _press(gesture)
+
+
+## A press on `gesture`'s element, as BoardInputRouter.ask_gesture passes it on.
+func _press(gesture: BoardGesture) -> bool:
+	return _asks.press(gesture)
+
+
+func test_no_ask_is_open_at_first() -> void:
+	assert_bool(_asks.is_open()).is_false()
+	assert_str(_asks.view.kind).is_equal("none")
+	assert_object(_asks.intent_for(BoardGesture.board(1, &"pad"))).is_null()
+
+
+func test_an_opened_choose_opponent_prompt_offers_the_engines_choices() -> void:
+	_choose_player([1, 2] as Array[int])
+
+	assert_bool(_asks.is_open(&"opponent_choice")).is_true()
+	assert_bool(_asks.is_open(&"zone_target")).is_false()
+	var view := _asks.view
+	assert_str(view.kind).is_equal("opponent_choice")
+	assert_int(view.chooser).is_equal(0)
+	assert_array(view.offered).is_equal([1, 2])
+	assert_bool(view.mandatory).is_true()
+	assert_bool(view.can_skip).is_false()
+	assert_object(_views.back()).is_same(view)
+	assert_int(_ctx.rings[1]).is_equal(PlayerBoardScript.ChoiceRing.CANDIDATE)
+	assert_bool(_ctx.rings.has(3)).is_false()
+	assert_bool(_ctx.step_buttons).is_false()
+
+
+func test_the_policy_narrows_the_candidates_offered() -> void:
+	_ctx.refused = [2] as Array[int]
+	_choose_player([1, 2, 3] as Array[int])
+	assert_array(_asks.view.offered).is_equal([1, 3])
+	assert_int(_ctx.rings[2]).is_equal(PlayerBoardScript.ChoiceRing.NONE)
+	# A press on the unoffered board is not the ask's.
+	assert_object(_asks.intent_for(BoardGesture.board(2, &"pad"))).is_null()
+	# The policy changes its answer: a refresh re-derives the offer.
+	_ctx.refused.clear()
+	_asks.refresh()
+	assert_array(_asks.view.offered).is_equal([1, 2, 3])
+
+
+func test_a_press_on_a_candidates_board_answers_with_that_seat() -> void:
+	_choose_player([1, 2] as Array[int])
+	assert_bool(_press(BoardGesture.board(2, &"pad"))).is_true()
+
+	assert_int(_ctx.submitted.size()).is_equal(1)
+	if _ctx.submitted.is_empty():
+		return
+	var answer: BoardIntent = _ctx.submitted[0]
+	assert_int(answer.kind).is_equal(BoardIntent.Kind.ANSWER)
+	assert_str(answer.prompt).is_equal("opponent_choice")
+	assert_int(answer.seat).is_equal(0)
+	assert_int(int(answer.value)).is_equal(2)
+	assert_str(answer.source).is_equal("pad")
+	# Closed: the view says so, and the Cancel / Confirm row is back.
+	assert_bool(_asks.is_open()).is_false()
+	assert_str(_views.back().kind).is_equal("none")
+	assert_bool(_ctx.step_buttons).is_true()
+	assert_str(_ctx.prompt_text).is_empty()
+	assert_int(_ctx.rings[2]).is_equal(PlayerBoardScript.ChoiceRing.NONE)
+
+
+func test_a_press_on_a_lit_card_answers_its_board_and_hands_the_card_on() -> void:
+	_open_target_pick([1, 2, 3] as Array[int], {1: [2], 2: [1, 4], 3: [0]})
+	assert_array(_ctx.lit[2]).is_equal([1, 4])
+	assert_array(_asks.view.lit[2]).is_equal([1, 4])
+
+	assert_bool(_press_zone(2, 4)).is_true()
+
+	assert_int(_ctx.submitted.size()).is_equal(1)
+	if _ctx.submitted.is_empty():
+		return
+	assert_int(int(_ctx.submitted[0].value)).is_equal(2)
+	assert_int(_ctx.submitted[0].zone).is_equal(4)
+	# The zone prompt that follows on that board takes the card.
+	assert_int(OpponentChoiceAsk.pre_pick_zone(_asks.take_handed(), 2, [1, 4] as Array[int])).is_equal(4)
+
+
+func test_a_press_elsewhere_on_a_candidates_board_answers_the_board_alone() -> void:
+	_open_target_pick([1, 2, 3] as Array[int], {1: [2], 2: [1, 4], 3: [0]})
+	# Zone 7 of seat 3's board is not lit: the board is answered, no card.
+	assert_bool(_press_zone(3, 6)).is_true()
+	assert_int(_ctx.submitted.size()).is_equal(1)
+	if _ctx.submitted.is_empty():
+		return
+	assert_int(int(_ctx.submitted[0].value)).is_equal(3)
+	assert_int(_ctx.submitted[0].zone).is_equal(-1)
+	assert_object(_asks.take_handed()).is_null()
+
+
+func test_the_handed_card_answers_only_its_own_board_and_zone_once() -> void:
+	_open_target_pick([1, 2, 3] as Array[int], {1: [2], 2: [1, 4], 3: [0]})
+	_press_zone(2, 4)
+	# Another board: not this card's — and used up.
+	assert_int(OpponentChoiceAsk.pre_pick_zone(_asks.take_handed(), 1, [4] as Array[int])).is_equal(-1)
+	assert_object(_asks.take_handed()).is_null()
+
+	# A zone the prompt does not take: not this card's.
+	_open_target_pick([1, 2, 3] as Array[int], {1: [2], 2: [1, 4], 3: [0]})
+	_press_zone(2, 4)
+	assert_int(OpponentChoiceAsk.pre_pick_zone(_asks.take_handed(), 2, [1] as Array[int])).is_equal(-1)
+
+
+func test_closing_every_ask_forgets_the_handed_card() -> void:
+	_open_target_pick([1, 2, 3] as Array[int], {1: [2], 2: [1, 4], 3: [0]})
+	_press_zone(1, 2)
+	_asks.open(null) # a rematch reset
+	assert_object(_asks.take_handed()).is_null()
+
+
+func test_a_refused_answer_keeps_the_ask_open_and_hands_nothing_on() -> void:
+	_open_target_pick([1, 2, 3] as Array[int], {1: [2], 2: [1, 4], 3: [0]})
+	_ctx.refuse_submit = true
+	assert_bool(_press_zone(2, 1)).is_true()
+	assert_bool(_asks.is_open(&"opponent_choice")).is_true()
+	assert_object(_asks.take_handed()).is_null()
+
+
+func test_only_the_boards_the_engine_offers_are_candidates() -> void:
+	# The pick still holds seat 3's card, but the engine no longer offers its
+	# board (e.g. one card per opponent): not lit, not ringed, not pressable.
+	_open_target_pick([1, 2] as Array[int], {1: [2], 2: [1, 4], 3: [0]})
+	assert_array(_asks.view.lit.keys()).contains_exactly_in_any_order([1, 2])
+	assert_bool(_ctx.lit.has(3)).is_false()
+	assert_bool(_ctx.rings.has(3)).is_false()
+	assert_bool(_press_zone(3, 0)).is_false()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_the_picked_cards_show_and_the_hint_counts_them() -> void:
+	_open_target_pick([1, 2] as Array[int], {1: [2], 2: [1, 4]})
+	assert_array(_ctx.picked[1]).is_equal([5])
+	assert_str(_ctx.prompt_text).contains(tr("STR_GB_PICKED_PROGRESS_FMT") % [1, 3])
+	_asks.open(null)
+	assert_array(_ctx.picked[1]).is_empty()
+
+
+func test_the_board_under_the_cursor_is_ringed_bold() -> void:
+	_choose_player([1, 2] as Array[int])
+	_asks.point(BoardGesture.zone(2, 3, &"pad"))
+	assert_int(_ctx.rings[2]).is_equal(PlayerBoardScript.ChoiceRing.FOCUSED)
+	assert_int(_ctx.rings[1]).is_equal(PlayerBoardScript.ChoiceRing.CANDIDATE)
+	_asks.point(null) # off every board
+	assert_int(_ctx.rings[2]).is_equal(PlayerBoardScript.ChoiceRing.CANDIDATE)
+
+
+func test_the_board_under_the_pointer_at_open_is_ringed_bold() -> void:
+	_ctx.pointer = Vector2(500, 150) # seat 2's board
+	_choose_player([1, 2] as Array[int])
+	assert_int(_ctx.rings[2]).is_equal(PlayerBoardScript.ChoiceRing.FOCUSED)
+
+
+func test_cursor_lands_on_the_first_lit_zone_of_a_target_pick() -> void:
+	var zones: Dictionary[int, Array] = {}
+	zones.assign({2: [4, 1], 3: [0]})
+	assert_that(OpponentChoiceAsk.landing([2, 3] as Array[int], zones)).is_equal(Vector2i(2, 1))
+	assert_that(OpponentChoiceAsk.landing([3, 2] as Array[int], zones)).is_equal(Vector2i(3, 0))
+
+
+func test_cursor_lands_mid_board_on_the_first_candidate_without_lit_zones() -> void:
+	# A player pick (SINGLE opponent, counter tie): no zones are lit; Zone 3,
+	# the middle of the board's line by the screen's top edge.
+	var none: Dictionary[int, Array] = {}
+	assert_that(OpponentChoiceAsk.landing([2, 3] as Array[int], none)).is_equal(Vector2i(2, 2))
+	assert_that(OpponentChoiceAsk.landing([] as Array[int], none)).is_equal(Vector2i(-1, -1))
