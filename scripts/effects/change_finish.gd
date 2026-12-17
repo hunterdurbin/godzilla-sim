@@ -35,7 +35,9 @@ extends EffectModule
 ##
 ## A monster step's log line is not emitted by settle: the cause scope holds
 ## it and folds the steps of one move into one `monster_moved` entry
-## (CauseScope.hold_move); the operation ends the move with `close_fold`.
+## (CauseScope.hold_move); the operation ends the move with `close_fold`,
+## except a kind that is a whole move by itself (`KindRow.ends_fold`: a
+## teleport), whose fold settle closes before its crush.
 
 ## What changed. One factory per kind builds its Change (`Change.<kind>`).
 enum Kind {
@@ -84,6 +86,11 @@ class KindRow:
 	## It flies the monster's whole stack (3.3.2), read at settle, in place
 	## of the change's own legs.
 	var flies_monster_stack: bool = false
+	## It is a whole monster move by itself (a teleport): settle closes the
+	## fold (`close_fold`) before the crush, so the move's one entry comes
+	## before the crush's flights and lines. A step's operation closes the
+	## fold itself, after its last step.
+	var ends_fold: bool = false
 
 
 ## The kind table: per kind, its report, its signal, its crush and how it is
@@ -101,7 +108,7 @@ func _build_kinds() -> Dictionary[Kind, KindRow]:
 	var table: Dictionary[Kind, KindRow] = {
 		Kind.ADVANCE_STEP: _monster_row(_report_advance_step, _signal_monster_advanced, Crush.EVERY_PLAYER),
 		Kind.RETREAT_STEP: _monster_row(none, _signal_monster_advanced, Crush.EVERY_PLAYER),
-		Kind.TELEPORT: _monster_row(none, _signal_monster_advanced, Crush.MOVER),
+		Kind.TELEPORT: _ends_fold(_monster_row(none, _signal_monster_advanced, Crush.MOVER)),
 		Kind.ENTER: _row(_report_enter, _signal_battle_card_played, Crush.MOVER),
 		Kind.LEAVE: _row(_report_leave, none, Crush.NONE),
 		Kind.DESTROY: _row(_report_destroy, _signal_destroyed, Crush.NONE),
@@ -135,6 +142,12 @@ static func _monster_row(report: Callable, emits: Callable, crush: Crush) -> Kin
 	return row
 
 
+## `row`, a whole move by itself: settle closes its fold before the crush.
+static func _ends_fold(row: KindRow) -> KindRow:
+	row.ends_fold = true
+	return row
+
+
 ## The announce stage, in order: each runs over every change of a settle.
 var _announce: Array[Callable] = []
 
@@ -153,8 +166,9 @@ func settle_all(changes: Array[Change]) -> Array[Change]:
 	## Finish the changes of one operation together: every change's log
 	## lines, then their flights as one group, then their signals, then
 	## their reports (one standby batch), then one crush covering every
-	## change's (`_crush`). Returns `changes`, each with its report results
-	## and its share of the crush's (`_outcomes_for`).
+	## change's (`_crush`) — the fold closed first when a change's kind
+	## `ends_fold`. Returns `changes`, each with its report results and its
+	## share of the crush's (`_outcomes_for`).
 	if changes.is_empty():
 		return changes
 	for stage in _announce:
@@ -163,6 +177,8 @@ func settle_all(changes: Array[Change]) -> Array[Change]:
 		var report: Callable = kinds[change.kind].report
 		if not report.is_null():
 			report.call(change)
+	if changes.any(func(change: Change) -> bool: return kinds[change.kind].ends_fold):
+		close_fold()
 	var crushed := _crush(changes)
 	for change in changes:
 		change.crush_outcomes = _outcomes_for(change, crushed)

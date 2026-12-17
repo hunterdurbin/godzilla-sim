@@ -265,3 +265,117 @@ func test_a_counter_retreat_leaves_zones_below_6_in_place() -> void:
 
 	assert_int(_p0(s).monster_zone).is_equal(5)
 	_teardown(s)
+
+
+# --- Every move settles (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261) ---
+
+
+## Records each change MonsterMover hands the change finish and each fold it
+## closes, then finishes them as the real one does: a "settle:" in the trace
+## came through settle, and what follows it is that settle's work.
+class FinishSpy:
+	extends ChangeFinish
+	var trace: Array[String]
+
+	func _init(into: Array[String]) -> void:
+		super()
+		trace = into
+
+	func settle_all(changes: Array[Change]) -> Array[Change]:
+		for change in changes:
+			trace.append("settle:%s" % ChangeFinish.Kind.keys()[change.kind])
+		return super(changes)
+
+	func close_fold() -> void:
+		trace.append("close_fold")
+		super()
+
+
+## Trace log entries, card flights and monster_advanced, with MonsterMover's
+## change finish spied on (FinishSpy). Returns the trace.
+func _traced(s: Dictionary) -> Array[String]:
+	var handler: EffectHandler = s["effect_handler"]
+	var trace: Array[String] = []
+	handler.log_message.connect(func(token: Dictionary) -> void:
+		trace.append("log:%s" % token.get("type")))
+	handler.events.card_flight.connect(func(flight: Dictionary) -> void:
+		trace.append("flight:%s" % flight[CardFlight.KEY_CAUSE]))
+	handler.events.monster_advanced.connect(func(_pid: int, from: int, to: int) -> void:
+		trace.append("signal:%d>%d" % [from, to]))
+	var finish_spy := FinishSpy.new(trace)
+	finish_spy.wire(handler)
+	handler.monster_mover.change_finish = finish_spy
+	s["spy"] = finish_spy
+	return trace
+
+
+func _teardown_traced(s: Dictionary) -> void:
+	(s["spy"] as FinishSpy).unwire()
+	_teardown(s)
+
+
+func test_an_invasion_settles_each_step_then_closes_the_fold() -> void:
+	# Step 7>8 crushes p0's own battle card in zone 8; step 8>9 goes past
+	# the undefended zone 8 (victory, no crush). Each step: settle (log held,
+	# flight, signal, report, crush); the crush's own entry flushes the held
+	# step first (its flight goes before it, as before settle); the move's
+	# entry closes when the advance returns.
+	var crossed := Probe.card("CROSSED")
+	var s := _setup(7, {"zone_cards": {7: crossed}})
+	var trace := _traced(s)
+
+	var victory := _mover(s).advance(0, 2, true)
+
+	assert_bool(victory).is_true()
+	assert_int(_p0(s).monster_zone).is_equal(9)
+	assert_array(trace).is_equal(["settle:ADVANCE_STEP", "flight:advance", "signal:7>8",
+			"flight:crush", "log:monster_moved", "log:battle_card_crushed",
+			"settle:ADVANCE_STEP", "flight:advance", "signal:8>9",
+			"close_fold", "log:monster_moved"])
+	assert_array(await _resolve(s)).contains_exactly_in_any_order([
+			"invading:MON:7>8", "advance:MON:7>8", "advance:CROSSED:7>8", "leave:CROSSED:7",
+			"invading:MON:8>9"])
+	_teardown_traced(s)
+
+
+func test_a_retreat_settles_each_step_then_closes_the_fold() -> void:
+	var crossed := Probe.card("CROSSED")
+	var s := _setup(5, {"zone_cards": {3: crossed}})  # zone 4
+	var trace := _traced(s)
+
+	_mover(s).retreat_to_zone(0, 3)
+
+	assert_array(trace).is_equal(["settle:RETREAT_STEP", "flight:retreat", "signal:5>4",
+			"flight:crush", "log:monster_moved", "log:battle_card_crushed",
+			"settle:RETREAT_STEP", "flight:retreat", "signal:4>3",
+			"close_fold", "log:monster_moved"])
+	_teardown_traced(s)
+
+
+func test_a_teleport_logs_its_move_before_the_crush_flies() -> void:
+	# The teleport's one entry is emitted before its destination's crush
+	# (the TELEPORT row's ends_fold), so the crushed card's flight follows it.
+	var landed := Probe.card("LANDED")
+	var s := _setup(3, {"zone_cards": {7: landed}})  # zone 8
+	var trace := _traced(s)
+
+	_mover(s).teleport(0, 8)
+
+	var moved := trace.find("log:monster_moved")
+	var crush_flight := trace.find("flight:crush")
+	assert_int(moved).is_greater_equal(0)
+	assert_int(crush_flight).is_greater(moved)
+	assert_array(trace.slice(0, moved + 1)).is_equal(["settle:TELEPORT", "flight:monster_move", "signal:3>8",
+			"close_fold", "log:monster_moved"])
+	_teardown_traced(s)
+
+
+func test_a_counter_retreat_settles_one_teleport() -> void:
+	var s := _setup(7)
+	var trace := _traced(s)
+
+	assert_bool(_mover(s).counter_retreat(0)).is_true()
+
+	assert_array(trace).is_equal(["settle:TELEPORT", "flight:retreat", "signal:7>4",
+			"close_fold", "log:monster_moved"])
+	_teardown_traced(s)

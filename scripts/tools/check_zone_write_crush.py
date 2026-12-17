@@ -5,15 +5,17 @@ Crush (11.3) is an interrupt rule action (11.1.2.1): a battle card that ends
 up in the same zone as its master's monster is destroyed at once, not at the
 next check timing (hunterdurbin/godzilla-sim-issue-tracker#77, #86). The engine
 does that with one hook, CheckTiming.crush_now(<player>), which each operation
-calls after reporting its own event to TriggerDispatcher (the move's own
+calls after reporting its own event to TriggerDispatcher -- or which the
+change finish runs, last, for an operation that ends with
+`change_finish.settle(` / `settle_all(` (ADR 0013) (the move's own
 abilities must see the zone before the crush, so the hook is not inside the
 PlayerState mutator).
 
 Flags a top-level engine function (scripts/core/**, scripts/effects/*.gd)
 that calls a PlayerState mutator which can put a card in a zone or move the
 monster -- push_zone_card, add_card_under_zone, move_zone_stack,
-swap_zone_stacks, set_monster_zone -- without also calling `crush_now(` in
-the same function. The ALLOWED functions below write without crushing, each
+swap_zone_stacks, set_monster_zone -- without also calling `crush_now(` (or
+`change_finish.settle(` / `settle_all(`) in the same function. The ALLOWED functions below write without crushing, each
 with its reason. Outside-play writers (state restore, hypothetical states,
 the board editor) live outside this scope. The check is per function, not
 per path: a crush_now anywhere in the function satisfies it. Receivers
@@ -50,7 +52,10 @@ MODULE_RECEIVERS = {"mover", "effect_handler", "h", "enter_zone", "monster_mover
 WRITE_RE = re.compile(
     r"(?:\b(\w+)|[\])])\s*\.\s*(push_zone_card|add_card_under_zone|move_zone_stack"
     r"|swap_zone_stacks|set_monster_zone)\s*\(")
-HOOK_RE = re.compile(r"\bcrush_now\s*\(")
+# The Crush hook: crush_now(, or the change finish, whose settle ends with
+# it (ChangeFinish.settle / settle_all, ADR 0013) -- only called on the
+# `change_finish` module, so another settle( is no hook.
+HOOK_RE = re.compile(r"\bcrush_now\s*\(|\bchange_finish\s*\.\s*settle(?:_all)?\s*\(")
 REPORT_RE = re.compile(r"\bdispatcher\s*\.\s*trigger_\w+\s*\(")
 # "<file>::<func>" -> why it writes without crushing.
 ALLOWED = {
@@ -218,6 +223,12 @@ def self_test():
         "class A:\n\tvar x := 1\n\nfunc f(p) -> void:\n\tp.push_zone_card(1, c)\n": True,
         "class A:\n\tvar x := 1\n\nfunc f(p) -> void:\n\tp.push_zone_card(1, c)\n"
         "\tcheck_timing.crush_now(0)\n": False,
+        # the change finish's settle ends with the Crush hook (ADR 0013) ...
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tchange_finish.settle(c)\n": False,
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tchange_finish.settle_all(cs)\n": False,
+        # ... but only the change finish's: another settle( is no hook.
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tother.settle(c)\n": True,
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tsettle(c)\n": True,
         # a wrapped call's column-0 `)` does not end the func.
         "func f() -> void:\n\tplayer.move_zone_stack(\n\t\t1, 2,\n)\n\tcheck_timing.crush_now(0)\n": False,
     }
@@ -247,6 +258,9 @@ def self_test():
         "func f() -> void:\n\tg()\n\tdispatcher.trigger_x(0, c)\n": True,
         "func g() -> void:\n\tcheck_timing.crush_now(0)\n\n\n"
         "func f() -> void:\n\tdispatcher.trigger_x(0, c)\n\tg()\n": False,
+        # a report after the change finish's settle is after its crush.
+        "func f() -> void:\n\tp.set_monster_zone(3)\n\tchange_finish.settle(c)\n"
+        "\tdispatcher.trigger_x(0, c)\n": True,
         # a commented-out crush is no crush.
         "func f() -> void:\n\t# crush_now(0)\n\tdispatcher.trigger_x(0, c)\n": False,
         # hunterdurbin/godzilla-sim-issue-tracker#106: one inner class's crush

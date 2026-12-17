@@ -246,6 +246,15 @@ func test_only_the_monster_steps_fold_their_log_line_and_fly_the_monster_stack()
 	_teardown(s)
 
 
+func test_only_a_teleport_ends_its_fold_before_the_crush() -> void:
+	# A teleport is a whole move by itself; a step's operation closes the
+	# fold after its last step.
+	var s := _setup()
+	for kind: ChangeFinish.Kind in _finish(s).kinds:
+		assert_bool(_finish(s).kinds[kind].ends_fold).is_equal(kind == ChangeFinish.Kind.TELEPORT)
+	_teardown(s)
+
+
 func test_each_kind_settles_as_its_row_says() -> void:
 	for kind: int in _ROWS:
 		var s := _setup({"p0": {"monster_zone": 2}})
@@ -277,8 +286,9 @@ func _row_retreat_step(s: Dictionary) -> Array:
 
 func _row_teleport(s: Dictionary) -> Array:
 	_p(s, 0).set_monster_zone(6)
+	# A whole move by itself (ends_fold): its held line is emitted before the crush.
 	return [ChangeFinish.Change.teleport(0, 2, 6, CardFlight.CAUSE_MONSTER_MOVE), [
-		"flight:monster_move", "signal:monster_advanced(0,2,6)", "crush:0"]]
+		"flight:monster_move", "signal:monster_advanced(0,2,6)", "log:monster_moved", "crush:0"]]
 
 
 func _row_enter(s: Dictionary) -> Array:

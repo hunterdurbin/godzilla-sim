@@ -8,9 +8,6 @@ crush: scripts/effects/enter_zone.gd: enter: crush_now
 crush: scripts/effects/enter_zone.gd: enter_stack: crush_now
 crush: scripts/effects/enter_zone.gd: move_stack: crush_now
 crush: scripts/effects/enter_zone.gd: move_under: crush_now
-crush: scripts/effects/monster_mover.gd: _advance_steps: crush_now
-crush: scripts/effects/monster_mover.gd: retreat_to_zone: crush_now
-crush: scripts/effects/monster_mover.gd: teleport: crush_now
 flight: scripts/core/actions/phase_actions.gd: execute_end_phase_burst_discard: CardFlight.emit
 flight: scripts/core/actions/phase_actions.gd: execute_end_phase_draw: CardFlight.emit_draw
 flight: scripts/core/actions/phase_actions.gd: execute_start_phase_draw: CardFlight.emit_draw
@@ -45,7 +42,6 @@ flight: scripts/effects/enter_zone.gd: play_strategy: CardFlight.emit
 flight: scripts/effects/leave_zone.gd: _fly: CardFlight.fly_leaving
 flight: scripts/effects/leave_zone.gd: _fly: CardFlight.fly_leaving
 flight: scripts/effects/leave_zone.gd: _fly: CardFlight.fly_leaving
-flight: scripts/effects/monster_mover.gd: _emit_advanced: CardFlight.emit
 report: scripts/effects/card_mover.gd: discard_from_hand: trigger_hand_cards_discarded_batch
 report: scripts/effects/card_mover.gd: draw_cards: trigger_cards_drawn
 report: scripts/effects/card_mover.gd: move_strategy_card_under_zone: trigger_strategy_area_left
@@ -66,9 +62,6 @@ report: scripts/effects/enter_zone.gd: move_under: trigger_zone_changed
 report: scripts/effects/enter_zone.gd: play_monster: trigger_enter
 report: scripts/effects/enter_zone.gd: play_strategy: trigger_enter
 report: scripts/effects/leave_zone.gd: leave: trigger_leave_play
-report: scripts/effects/monster_mover.gd: _advance_steps: trigger_monster_advance
-report: scripts/effects/monster_mover.gd: _advance_steps: trigger_when_invading
-report: scripts/effects/monster_mover.gd: _advance_steps: trigger_when_invading
 write: scripts/effects/card_mover.gd: move_strategy_card_under_zone: add_card_under_zone
 write: scripts/effects/card_mover.gd: place_card_under_zone: add_card_under_zone
 write: scripts/effects/card_mover.gd: swap_zones: swap_zone_stacks
@@ -80,7 +73,3 @@ write: scripts/effects/enter_zone.gd: move_under: add_card_under_zone
 write: scripts/effects/enter_zone.gd: move_under: clear_zone
 write: scripts/effects/leave_zone.gd: leave: clear_zone
 write: scripts/effects/leave_zone.gd: place_under_strategy: clear_zone
-write: scripts/effects/monster_mover.gd: _advance_steps: set_monster_zone
-write: scripts/effects/monster_mover.gd: _advance_steps: set_monster_zone
-write: scripts/effects/monster_mover.gd: retreat_to_zone: set_monster_zone
-write: scripts/effects/monster_mover.gd: teleport: set_monster_zone
