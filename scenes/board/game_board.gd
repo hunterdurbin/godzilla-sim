@@ -2300,9 +2300,7 @@ func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], pr
 func _on_ask_view_changed(view: AskView) -> void:
 	var last := _announced_view
 	_announced_view = view
-	if last != null and last.kind == view.kind and last.offered == view.offered \
-			and last.board_pid == view.board_pid and last.hand_pid == view.hand_pid \
-			and last.picked != view.picked:
+	if view.only_picks_changed_from(last):
 		return
 	_selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid)
 

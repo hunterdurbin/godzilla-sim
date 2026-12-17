@@ -694,3 +694,51 @@ func test_lowest_first_lights_only_what_is_pickable_and_unpicks_what_depended() 
 	assert_array(_asks.view.picked).is_empty()
 	assert_array(_ctx.picked[1]).is_empty()
 	assert_array(_ctx.lit[1]).is_equal([0])
+
+
+func test_a_zones_target_view_carries_its_count_and_up_to() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	assert_int(_asks.view.count).is_equal(2)
+	assert_bool(_asks.view.up_to).is_false()
+	_asks.open(ZonesTargetAsk.new(0, 1, [0, 2] as Array[int], 2, true, "Destroy cards"))
+	assert_bool(_asks.view.up_to).is_true()
+
+
+# --- AskView.only_picks_changed_from ---------------------------------------
+
+func test_a_toggle_redraw_differs_from_the_last_view_only_in_its_picks() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	var unpicked := _asks.view
+	_press(BoardGesture.zone(1, 0, &"zone_slot"))
+	assert_bool(_asks.view.only_picks_changed_from(unpicked)).is_true()
+
+
+func test_an_identical_view_is_not_a_picks_only_change() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	var again := _asks.view
+	_asks.refresh()
+	assert_bool(_asks.view.only_picks_changed_from(again)).is_false()
+
+
+func test_a_change_to_any_field_besides_the_picks_is_not_a_picks_only_change() -> void:
+	var changed: Dictionary = {
+		&"kind": &"zone_target", &"chooser": 3, &"board_pid": 2, &"hand_pid": 2,
+		&"offered": [9] as Array[int], &"lit": {2: [1]} as Dictionary[int, Array],
+		&"can_skip": true, &"mandatory": true, &"count": 4, &"up_to": true,
+	}
+	for prop in AskView.new().get_property_list():
+		var field: StringName = prop.name
+		if not (prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) or field == &"picked":
+			continue
+		# A new AskView field needs a row above (and a look at the method).
+		assert_bool(changed.has(field)).override_failure_message("no row for AskView.%s" % field).is_true()
+		var old_view := AskView.new()
+		var new_view := AskView.new()
+		new_view.picked = [1] as Array[int]
+		new_view.set(field, changed.get(field))
+		assert_bool(new_view.only_picks_changed_from(old_view)).override_failure_message(field).is_false()
+	var last := AskView.new()
+	var picks_only := AskView.new()
+	picks_only.picked = [1] as Array[int]
+	assert_bool(picks_only.only_picks_changed_from(last)).is_true()
+	assert_bool(picks_only.only_picks_changed_from(null)).is_false()

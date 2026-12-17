@@ -28,10 +28,30 @@ var picked: Array[int] = []
 ## An ask spanning several boards (a TARGET_BOARD opponent choice): seat →
 ## the zones (0-based) lit on that board. Empty otherwise.
 var lit: Dictionary[int, Array] = {}
+## Picks a multi-pick ask requires (exact) or allows at most (`up_to`);
+## 0 for a single-pick ask.
+var count: int = 0
+## "Up to": a multi-pick ask answers with any number of picks up to `count`
+## (none declines).
+var up_to: bool = false
 ## The ask may be skipped (Skip / Esc / B answer it with nothing).
 var can_skip: bool = false
 ## The ask must be answered: Esc / B do nothing.
 var mandatory: bool = false
+
+
+## Whether this view differs from `other` in `picked` alone — a toggle's
+## redraw of the same ask. Compares every script field (a field added later
+## counts too); false for a null `other` or an unchanged pick list.
+func only_picks_changed_from(other: AskView) -> bool:
+	if other == null or other.picked == picked:
+		return false
+	for prop in get_property_list():
+		var field: StringName = prop.name
+		if prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and field != &"picked" \
+				and get(field) != other.get(field):
+			return false
+	return true
 
 
 func _to_string() -> String:

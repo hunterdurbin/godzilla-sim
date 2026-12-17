@@ -82,6 +82,8 @@ func render(ctx: AskContext) -> AskView:
 	view.board_pid = board_pid
 	view.offered = offered
 	view.picked = _picked.duplicate()
+	view.count = count
+	view.up_to = up_to
 	view.mandatory = true
 	return view
 

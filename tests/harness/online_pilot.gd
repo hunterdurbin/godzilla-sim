@@ -424,7 +424,7 @@ func _watchdog() -> void:
 			int(STALL_TIMEOUT_S), fingerprint, str(_busy),
 			str(sel.waiting_for_card_select), str(sel.waiting_for_zone_select),
 			str(sel._discard_selecting), str(sel._hand_card_selecting),
-			str(sel._zone_target_selecting), str(sel._zones_target_selecting),
+			str(sel._zone_target_selecting), str(board.asks.is_open(&"zones_target")),
 			str(sel._strategy_target_selecting), str(sel._choice_selecting),
 			str(board._awaiting_confirmation),
 		])
@@ -552,26 +552,41 @@ func _drive_zone_target() -> void:
 	target_board.zone_slots[idx].slot_clicked.emit(idx + 1, view.board_pid)
 
 
-## Picks offered zones at random until Confirm is enabled (an exact count
-## met), or, for an "up to" prompt (Confirm enabled from the start), a
-## random 1..all of them. A press the prompt ignores (past a rank budget,
-## not yet the lowest) is not retried.
+## Picks offered zones at random until the view's count is met, or, for an
+## "up to" prompt, a random 0..count of them, then confirms. The picks are
+## re-read from the view after each press: a press the prompt ignores (past
+## a rank budget, not yet the lowest) is not retried until another pick
+## lands, which may make it legal (lowest-first).
 func _drive_zones_target() -> void:
 	var view: AskView = board.asks.view
 	var board_pid: int = view.board_pid
 	var target_board: Control = board.board_for(board_pid)
-	var up_to: bool = not board.btn_confirm.disabled
-	var tries: Array = view.offered.duplicate()
-	var want: int = 1 + (rng.randi() % maxi(tries.size(), 1)) if up_to else tries.size()
-	while not tries.is_empty() and board.asks.is_open(&"zones_target") \
-			and board.asks.view.picked.size() < want \
-			and (up_to or board.btn_confirm.disabled):
-		var idx: int = tries.pop_at(rng.randi() % tries.size())
+	var want: int = rng.randi_range(0, view.count) if view.up_to else view.count
+	var ignored: Array[int] = []
+	while board.asks.is_open(&"zones_target") and board.asks.view.picked.size() < want:
+		view = board.asks.view
+		var candidates: Array[int] = []
+		for zone in view.offered:
+			if zone not in view.picked and zone not in ignored:
+				candidates.append(zone)
+		if candidates.is_empty():
+			break
+		var idx: int = candidates[rng.randi() % candidates.size()]
+		var had: int = view.picked.size()
 		target_board.zone_slots[idx].slot_clicked.emit(idx + 1, board_pid)
 		await get_tree().process_frame
-	if board.asks.is_open(&"zones_target") and not board.btn_confirm.disabled:
-		_log("zones target: confirming %d zones" % board.asks.view.picked.size())
+		if board.asks.view.picked.size() > had:
+			ignored.clear()
+		else:
+			ignored.append(idx)
+	if not board.asks.is_open(&"zones_target"):
+		return
+	view = board.asks.view
+	if view.up_to or view.picked.size() == view.count:
+		_log("zones target: confirming %d zones" % view.picked.size())
 		board.btn_confirm.pressed.emit()
+	else:
+		_log("zones target: stuck at %d of %d picks (offered %s)" % [view.picked.size(), view.count, str(view.offered)])
 
 
 func _drive_strategy_target() -> void:
