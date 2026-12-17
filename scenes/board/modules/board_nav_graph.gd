@@ -68,6 +68,23 @@ const OPP_HAND_EXITS: Array[String] = [
 	"top_monster_deck", "top_discard",
 ]
 
+## All Together (hunterdurbin/godzilla-sim-issue-tracker#232): the
+## opponent-board line nearer your board (row 2 of the mirrored table; the
+## strategy column's lower slot) and your board's line nearer the row —
+## the seams between the row and your board join each element to the
+## nearest (center X) of the other line.
+const ROW_LOWER_LINE: Array[String] = ["deck", "z6", "z7", "z8", "rage", "strategy_0"]
+const BOT_UPPER_LINE: Array[String] = ["bot_strategy_0", "bot_rage", "bot_z8", "bot_z7", "bot_z6", "bot_deck"]
+## A row board's right column -> the next board's left-column element right
+## leads to; a left-column element -> the previous board's right-column
+## elements left leads to (the row's two lines).
+const ROW_RIGHT_SEAM := {
+	"monster_deck": "discard", "strategy_0": "deck", "strategy_1": "deck", "strategy_2": "deck",
+}
+const ROW_LEFT_SEAM := {"discard": ["monster_deck"], "deck": ["strategy_0", "strategy_1"]}
+## A row board's line at the screen's top edge: nothing above it.
+const ROW_TOP_LINE: Array[String] = ["discard", "z5", "z4", "z3", "z2", "z1", "monster_deck"]
+
 ## The playmat table — a direct transcription of the annotated layout:
 ##
 ##   top r1:  discard | z5 | z4 | z3 | z2 | z1 | monster_deck
@@ -266,14 +283,23 @@ const MOBILE_UI := {
 ##                                  (dormant — the live board always passes
 ##                                  ""; graph tests still exercise it)
 ##   rect_of: Callable (invalid)  — id -> Rect2 (global), used to pick the
-##                                  hand card nearest a "hand" edge's source;
+##                                  hand card nearest a "hand" edge's source
+##                                  and the All Together row's seams;
 ##                                  invalid/missing rects fall back to list
-##                                  order (hand_0)
+##                                  order (hand_0, the row's first board)
+##   row_boards: int (0)          — opponent boards in an All Together row
+##                                  (top<k>_* ids, _split_opponent_row); 0 or
+##                                  1 = Head-to-head's one `top` board. With
+##                                  a row the opponents' hands are no cursor
+##                                  stops and the acting hand is the bottom
+##                                  fan (opp_hand_count / hand_at_top ignored)
 static func build(ctx: Dictionary) -> Dictionary:
 	var mobile: bool = ctx.get("mobile", false)
 	var hand_count: int = ctx.get("hand_count", 0)
-	var opp_hand_count: int = ctx.get("opp_hand_count", 0)
-	var hand_at_top: bool = ctx.get("hand_at_top", false)
+	var row_boards: int = ctx.get("row_boards", 0)
+	var at_row := row_boards >= 2
+	var opp_hand_count: int = 0 if at_row else ctx.get("opp_hand_count", 0)
+	var hand_at_top: bool = false if at_row else ctx.get("hand_at_top", false)
 	var tracker_count: int = ctx.get("tracker_count", 0)
 	var choice_count: int = ctx.get("choice_count", 0)
 	var stack_count: int = ctx.get("stack_count", 0)
@@ -297,6 +323,8 @@ static func build(ctx: Dictionary) -> Dictionary:
 	_add_choice_column(map, choice_count, stack_count)
 	_add_stack_column(map, stack_count, choice_count)
 	_add_hint_row(map, hint_count, bottom_prefix, bottom_count)
+	if at_row:
+		_split_opponent_row(map, row_boards, rect_of)
 	# Mobile: the log panel and tracker live in slide-out trays — reachable
 	# via the bumpers only, never by walking off the board.
 	_expand_sentinels(map, bottom_prefix, bottom_count, top_prefix, top_count,
@@ -512,6 +540,109 @@ static func _add_hint_row(map: Dictionary, count: int, bottom_prefix: String, bo
 	(map["bot_monster_deck"]["left"] as Array).append("hint_%d" % (count - 1))
 	if bottom_count > 0:
 		(map["%s_0" % bottom_prefix]["left"] as Array).append("hint_%d" % (count - 1))
+
+
+## All Together: one copy of the `top_*` board per opponent board of the
+## row (`top<k>_*`, k = 0 on the left), side by side. Inside a board the
+## edges are the table's; between neighbours the right column leads into the
+## next board's left column and back (ROW_RIGHT_SEAM / ROW_LEFT_SEAM); the
+## row's top line has nothing above it; the line nearer your board and
+## yours meet at the nearest element (ROW_LOWER_LINE / BOT_UPPER_LINE);
+## every other edge into the two-seat `top` board (the log, the system
+## column, the stack, the tracker) goes to that element's nearest copy.
+static func _split_opponent_row(map: Dictionary, rows: int, rect_of: Callable) -> void:
+	var top_ids: Array[String] = []
+	for id: String in map:
+		if id.begins_with("top_"):
+			top_ids.append(id)
+	var row_lower: Array[String] = []
+	for k in range(rows):
+		for rest in ROW_LOWER_LINE:
+			row_lower.append(_row_id(k, rest))
+	for k in range(rows):
+		for id in top_ids:
+			var rest := _table_element(id)
+			var copy_id := _row_id(k, rest)
+			var entry := {}
+			for dir: String in map[id]:
+				var targets: Array = []
+				for target: String in map[id][dir]:
+					if target.begins_with("top_"):
+						targets.append(_row_id(k, _table_element(target)))
+					elif target.begins_with("bot_"):
+						targets.append(_nearest_id(copy_id, BOT_UPPER_LINE, rect_of))
+					else:
+						targets.append(target)
+				entry[dir] = _dedup(targets)
+			if rest in ROW_TOP_LINE:
+				entry["up"] = []
+			if k < rows - 1 and ROW_RIGHT_SEAM.has(rest):
+				entry["right"] = [_row_id(k + 1, ROW_RIGHT_SEAM[rest])]
+			if k > 0 and ROW_LEFT_SEAM.has(rest):
+				var back: Array = []
+				for left_rest: String in ROW_LEFT_SEAM[rest]:
+					back.append(_row_id(k - 1, left_rest))
+				entry["left"] = back
+			map[copy_id] = entry
+	for id in top_ids:
+		map.erase(id)
+	for id: String in map:
+		if BoardTargets.row_index_of(id.get_slice("_", 0)) >= 0:
+			continue
+		var entry: Dictionary = map[id]
+		for dir: String in entry:
+			var targets: Array = []
+			for target: String in entry[dir]:
+				if not target.begins_with("top_"):
+					targets.append(target)
+				elif id.begins_with("bot_"):
+					targets.append(_nearest_id(id, row_lower, rect_of))
+				else:
+					var copies: Array[String] = []
+					for k in range(rows):
+						copies.append(_row_id(k, _table_element(target)))
+					targets.append(_nearest_id(id, copies, rect_of))
+			entry[dir] = _dedup(targets)
+
+
+## The k-th row board's copy of a table element (`top<k>_<element>`;
+## BoardTargets names the sides).
+static func _row_id(k: int, element: String) -> String:
+	return BoardTargets.element_id(BoardTargets.row_side(k), element)
+
+
+## A two-seat table id's element (`top_z3` -> `z3`).
+static func _table_element(id: String) -> String:
+	return id.substr(id.find("_") + 1)
+
+
+## The candidate nearest (center X) to `source_id`; the first without rects.
+static func _nearest_id(source_id: String, candidates: Array[String], rect_of: Callable) -> String:
+	if not rect_of.is_valid():
+		return candidates[0]
+	var source_rect: Rect2 = rect_of.call(source_id)
+	if source_rect.size == Vector2.ZERO:
+		return candidates[0]
+	var source_x := source_rect.get_center().x
+	var best := candidates[0]
+	var best_dist := INF
+	for candidate in candidates:
+		var rect: Rect2 = rect_of.call(candidate)
+		if rect.size == Vector2.ZERO:
+			continue
+		var dist: float = absf(rect.get_center().x - source_x)
+		if dist < best_dist:
+			best_dist = dist
+			best = candidate
+	return best
+
+
+static func _dedup(targets: Array) -> Array:
+	var out: Array = []
+	for target: Variant in targets:
+		if target not in out:
+			out.append(target)
+	return out
 
 
 ## Replace the "hand", "opp_hand" and "tracker" sentinels in every edge

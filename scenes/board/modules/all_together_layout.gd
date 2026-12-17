@@ -26,7 +26,8 @@ extends Node
 ## Any local seat: your board goes in BoardColumn with the one hand space
 ## left, every other seat in the row.
 ## Not here: cross-board targeting and controller navigation
-## (hunterdurbin/godzilla-sim-issue-tracker#232), the turn tracker and
+## (BoardTargets' `top<k>` sides from `row_seats`, BoardNavGraph's row,
+## OpponentChoicePrompt; hunterdurbin/godzilla-sim-issue-tracker#232), the turn tracker and
 ## counter HUD (hunterdurbin/godzilla-sim-issue-tracker#233; the two-seat
 ## tracker is hidden), and choosing the table
 ## (hunterdurbin/godzilla-sim-issue-tracker#234).
@@ -221,6 +222,12 @@ static func needed_row_height(order: Array[int], width: float, max_height: float
 	return tallest
 
 
+## The opponents' seats left to right across the row (`opponent_order`);
+## [] until `build` (Head-to-head).
+func row_seats() -> Array[int]:
+	return _order.duplicate()
+
+
 ## Each opponent board's rect in the row now (seat → Rect2, row-local).
 func current_rects() -> Dictionary[int, Rect2]:
 	return _rects
@@ -310,8 +317,9 @@ func _apply(rects: Dictionary[int, Rect2]) -> void:
 ## and the effect stack panel move below it, beside your board; the
 ## Head-to-head turn tracker (two seats; the All Together one is
 ## hunterdurbin/godzilla-sim-issue-tracker#233) and the opponent-hand
-## buttons (one opponent hand; hunterdurbin/godzilla-sim-issue-tracker#232)
-## hide.
+## buttons hide. The buttons stay hidden: they act on one opponent's hand,
+## and here each opponent's hand fans face down over its own board
+## (hunterdurbin/godzilla-sim-issue-tracker#232).
 func _arrange_chrome() -> void:
 	var below_row := _row.position.y + _row.custom_minimum_size.y
 	var tracker := _board.get_node_or_null("VBoxContainer/BoardArea/RightSpacer/TurnTracker") as Control

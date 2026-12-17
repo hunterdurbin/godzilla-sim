@@ -141,6 +141,9 @@ var _client_gradients_applied: bool:
 @onready var _layout: BoardLayoutController = $BoardLayoutController
 ## The All Together table's opponent row (inactive at Head-to-head).
 @onready var all_together_layout: AllTogetherLayout = $AllTogetherLayout
+## The All Together choose-opponent prompt (closed at Head-to-head, where
+## no opponent choice is asked).
+@onready var opponent_choice: OpponentChoicePrompt = $OpponentChoicePrompt
 @onready var _fx_highlight: EffectHighlightController = $EffectHighlightController
 @onready var _zoom_ctl: CardZoomController = $CardZoomController
 @onready var _lobby_bot: LobbyBotController = $LobbyBotController
@@ -955,7 +958,7 @@ func assign_hand_spaces(spaces: Dictionary[int, Control]) -> void:
 
 ## The other seat at a Head-to-head table (the opponent hand buttons, the
 ## opponent hand fan); -1 at an All Together table, which has no one
-## opponent (its hands: AllTogetherLayout; buttons:
+## opponent (its hands: AllTogetherLayout; the buttons stay hidden there,
 ## hunterdurbin/godzilla-sim-issue-tracker#232).
 func head_to_head_opponent_seat() -> int:
 	return -1 if all_together_layout.active else 1 - local_player_id
@@ -969,6 +972,36 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	player_boards.append(pboard)
 	player_hands.append(hand)
 	pboard.hand_manager = hand
+
+
+## The opponents' row at an All Together table, left to right (the next
+## player … the previous player; AllTogetherLayout); [] at Head-to-head.
+func opponent_row_seats() -> Array[int]:
+	return all_together_layout.row_seats()
+
+
+## A prompt a board module owns tells the controller cursor about itself
+## (SelectionController.selection_context_changed; OpponentChoicePrompt:
+## mode `opponent_choice`, `valid` = the seats offered, `none` once closed).
+func announce_prompt(mode: String, valid: Array[int]) -> void:
+	_selection.announce_prompt(mode, valid)
+
+
+## Locks every action button while a module's prompt is open.
+func disable_action_buttons() -> void:
+	_disable_all_buttons()
+
+
+## An engine prompt's text as shown: a `STR_` key translated, else as is.
+func translated_text(text: String) -> String:
+	return _resolve_translated_text(text)
+
+
+## Shows or blanks the Cancel / Confirm row. A mandatory prompt with nothing
+## to confirm (OpponentChoicePrompt) blanks it rather than show two dead
+## buttons; the row keeps its place so the action panel does not shift.
+func set_step_buttons_shown(on: bool) -> void:
+	action_panel.get_node("Row0").modulate.a = 1.0 if on else 0.0
 
 
 ## The seat whose turn it is (host or client state).
@@ -1393,6 +1426,7 @@ func _execute_rematch() -> void:
 		_session.start_host_session(CardData, local_player_id, {}, session_config_override)
 		# All Together: no resize left playing, the row laid out afresh.
 		all_together_layout.reset()
+		opponent_choice.close()
 		for i in range(2):
 			if i < _turn_tracker_headers.size():
 				_turn_tracker_headers[i].text = GameLog.player_name(i)

@@ -126,7 +126,9 @@ func set_collapsed(on: bool) -> void:
 		return
 	_collapsed = on
 	if _tracker_root:
-		_tracker_root.visible = not on
+		# All Together hides the two-seat tracker for good
+		# (AllTogetherLayout; its own: hunterdurbin/godzilla-sim-issue-tracker#233).
+		_tracker_root.visible = not on and not _board.all_together_layout.active
 	_refresh_turn_label()
 
 

@@ -277,6 +277,78 @@ func test_destroy_targets_among_one_target_is_the_one_board_pick() -> void:
 	assert_int(input.count_calls("select_zones")).is_equal(1)
 
 
+## Records what EffectHandler.target_board_pick holds whenever the engine
+## asks for a board or a zone (hunterdurbin/godzilla-sim-issue-tracker#232).
+class PickRecorder:
+	extends ScriptedPlayerInput
+	var handler: EffectHandler
+	var at_board: Array = []
+	var at_zone: Array = []
+
+	func choose_opponent(player_id: int, candidates: Array[int], prompt: String, choice: PlayerInput.OpponentChoice) -> int:
+		var pick := handler.target_board_pick
+		if pick == null:
+			at_board.append(null)
+		else:
+			at_board.append({"zones": pick.zones.duplicate(true), "picked": pick.picked.duplicate(),
+					"count": pick.count})
+		return super(player_id, candidates, prompt, choice)
+
+	func select_zone(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, max_rank: int = -1) -> int:
+		at_zone.append(handler.target_board_pick)
+		return super(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
+
+	func select_zones(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> Array[int]:
+		at_zone.append(handler.target_board_pick)
+		return super(player_id, target_player_id, valid_zones, count, up_to, prompt, constraints)
+
+
+func test_a_board_pick_shows_each_boards_cards_and_the_picks_so_far() -> void:
+	var state := States.make_table(4, {
+		"p1": {"zone_cards": {2: Cards.battle(2, 1000, "P1-A"), 4: Cards.battle(3, 1000, "P1-B")}},
+		"p2": {"zone_cards": {3: Cards.battle(4, 1000, "P2-A")}},
+		"p3": {"zone_cards": {5: Cards.battle(6, 1000, "P3-R6")}},
+	})
+	var input := PickRecorder.new()
+	input.answers = {"choose_opponent": [1, 2], "select_zone": [2, 3, 4]}
+	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+	input.handler = handler
+
+	await handler.destroy_zone_targets_among(0, state.get_opponents(0), _rank_at_most(4), 3, "destroy")
+
+	# Asked for the board twice: the third card stands alone on player 1's
+	# board (no prompt). Player 3 has no card the pick may take.
+	assert_int(input.at_board.size()).is_equal(2)
+	if input.at_board.size() != 2:
+		return
+	var first: Dictionary = input.at_board[0]
+	assert_dict(first["zones"]).is_equal({1: [2, 4], 2: [3]})
+	assert_array(first["picked"]).is_empty()
+	assert_int(first["count"]).is_equal(3)
+	var second: Dictionary = input.at_board[1]
+	assert_dict(second["zones"]).is_equal({1: [4], 2: [3]})
+	assert_array(second["picked"]).is_equal([Vector2i(1, 2)])
+	# Cleared once the board is answered: never set while a zone is asked,
+	# nor after the pick.
+	assert_array(input.at_zone).is_equal([null, null, null])
+	assert_object(handler.target_board_pick).is_null()
+
+
+func test_a_head_to_head_pick_never_shows_a_board_pick() -> void:
+	var state := States.make_state({"p1": {"zone_cards": {2: Cards.battle(2, 1000, "R2")}}})
+	var input := PickRecorder.new()
+	input.answers = {"select_zones": [[2]]}
+	var handler: EffectHandler = States.make_session(state, input)["effect_handler"]
+	input.handler = handler
+
+	await handler.destroy_zone_targets_among(0, state.get_opponents(0), _rank_at_most(4), 1, "destroy")
+
+	assert_array(input.at_board).is_empty()
+	assert_int(input.count_calls("choose_opponent")).is_equal(0)
+	assert_array(input.at_zone).is_equal([null])
+	assert_object(handler.target_board_pick).is_null()
+
+
 # --- The cards that computed their opponent themselves ---
 
 func test_ebp02_071_destroys_three_across_the_opponents() -> void:

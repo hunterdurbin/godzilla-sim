@@ -70,6 +70,11 @@ var choice_card_ids: Array[String] = []
 ## Empty for generic effect choices; cleared when the choice resolves.
 var choice_source_refs: Array[Dictionary] = []
 
+## The PICK_ANY target pick asking for its board now (TargetBoardPick;
+## DestructionEngine._pick_zone_refs), null otherwise. Presentation only: the
+## board prompt reads it (hunterdurbin/godzilla-sim-issue-tracker#232).
+var target_board_pick: TargetBoardPick = null
+
 ## Base id of the card being placed by the most recent select_zone_target
 ## ("" when the prompt is zone-only, e.g. destroy). The zone-target UI reads
 ## this to show a preview of the card; cleared when the target resolves.

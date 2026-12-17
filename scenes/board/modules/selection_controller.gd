@@ -199,6 +199,13 @@ func _connect_once(sig: Signal, callback: Callable) -> void:
 		sig.connect(callback)
 
 
+## A prompt another module owns tells the controller cursor about itself
+## (OpponentChoicePrompt: mode `opponent_choice`, valid = the seats offered;
+## `none` once it closes).
+func announce_prompt(mode: String, valid: Array[int]) -> void:
+	_emit_ctx(mode, valid)
+
+
 func _emit_ctx(mode: String, valid: Array[int] = [], board_pid: int = -1, hand_pid: int = -1) -> void:
 	# Confirm's glyph must advertise the pad button that actually presses it:
 	# only the pass-confirmation jail parks the cursor ON the button (A works
@@ -393,7 +400,8 @@ func _on_play_battle_pressed() -> void:
 	var playable: Array[int] = []
 	if turn_manager:
 		var state := turn_manager.game_state
-		playable = turn_manager.rules_engine.get_playable_battle_cards(state.get_current_player(), state.get_opponent_of_current())
+		var player := state.get_current_player()
+		playable = turn_manager.rules_engine.get_playable_battle_cards(player, RulesEngine.any_opponent(state, player))
 	else:
 		playable.assign(_client_playable.get("battle_cards", []))
 	if playable.is_empty():
@@ -457,7 +465,9 @@ func _on_invade_pressed() -> void:
 
 	var playable: Array[int] = []
 	if turn_manager:
-		playable = turn_manager.rules_engine.get_discardable_cards_for_invade(turn_manager.game_state.get_current_player(), turn_manager.game_state.get_opponent_of_current())
+		var state := turn_manager.game_state
+		var player := state.get_current_player()
+		playable = turn_manager.rules_engine.get_discardable_cards_for_invade(player, RulesEngine.any_opponent(state, player))
 	else:
 		playable.assign(_client_playable.get("invade_cards", []))
 	if playable.is_empty():
@@ -587,6 +597,7 @@ func refresh_offers() -> void:
 		_apply_strategy_target_offer()
 	if _choice_selecting:
 		_apply_choice_offer()
+	_board.opponent_choice.apply_offer()
 
 
 # --- Staging intents (BoardInputRouter, ADR 0009) ---
@@ -696,8 +707,8 @@ func _hand_card_control(seat: int, card_id: String) -> Control:
 ## optional one is skipped (its ANSWER), a staged action or the pass
 ## confirmation is cancelled (CANCEL).
 func cancel_key() -> bool:
-	if _choice_selecting:
-		return true # Mandatory — must pick an option
+	if _choice_selecting or _board.opponent_choice.is_open:
+		return true # Mandatory — must pick an option / an opponent
 	if _hand_card_selecting and _hand_card_allow_skip:
 		_skip_hand_card_selection()
 		return true
@@ -863,7 +874,7 @@ func _enter_zone_selection() -> void:
 	if turn_manager:
 		var state := turn_manager.game_state
 		var player := state.get_current_player()
-		var opponent := state.get_opponent_of_current()
+		var opponent := RulesEngine.any_opponent(state, player)
 		if not _selected_card_data.is_empty():
 			valid_zones = turn_manager.rules_engine.get_valid_zones_for_card(_selected_card_data, player, opponent)
 		else:
@@ -1214,7 +1225,7 @@ func _hint_playable_lists() -> Dictionary:
 	if turn_manager:
 		var state := turn_manager.game_state
 		var player := state.get_current_player()
-		var opponent := state.get_opponent_of_current()
+		var opponent := RulesEngine.any_opponent(state, player)
 		var rules := turn_manager.rules_engine
 		return {
 			"battle": rules.get_playable_battle_cards(player, opponent),
@@ -1272,7 +1283,7 @@ func _begin_drag(card: Control) -> void:
 			var playable_battle: Array[int] = []
 			var valid_zones: Array[int] = []
 			if turn_manager:
-				var opponent := turn_manager.game_state.get_opponent_of_current()
+				var opponent := RulesEngine.any_opponent(turn_manager.game_state, player)
 				playable_battle = turn_manager.rules_engine.get_playable_battle_cards(player, opponent)
 				valid_zones = turn_manager.rules_engine.get_valid_zones_for_card(card_data, player, opponent)
 			else:
@@ -1329,7 +1340,8 @@ func _begin_drag(card: Control) -> void:
 		if hand_idx >= 0:
 			var invade_cards: Array[int] = []
 			if turn_manager:
-				invade_cards = turn_manager.rules_engine.get_discardable_cards_for_invade(player, turn_manager.game_state.get_opponent_of_current())
+				invade_cards = turn_manager.rules_engine.get_discardable_cards_for_invade(player,
+						RulesEngine.any_opponent(turn_manager.game_state, player))
 			else:
 				invade_cards.assign(_client_playable.get("invade_cards", []))
 			if hand_idx in invade_cards:
@@ -1718,6 +1730,10 @@ func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
 
 
 func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
+	# A PICK_ANY pick answered on a lit card (OpponentChoicePrompt): that
+	# card answers this zone prompt too, as a click on it would. Taken (and
+	# so forgotten) on every path, used only by the local prompt below.
+	var pre_pick: int = _board.opponent_choice.take_pre_pick(target_player_id, valid_zones)
 	if _session.is_automated_seat(player_id):
 		return
 	# Base id of the card being placed ("" for zone-only prompts like destroy).
@@ -1735,6 +1751,9 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 				_sync._rpc_zone_target_requested.rpc_id(peer_id, target_player_id, zones_json, prompt, allow_skip, card_id, source_id)
 		return
 	_show_zone_target_selection(player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
+	# Deferred: out of the engine's resolve call.
+	if pre_pick >= 0:
+		_board.input_router.zone_slot_clicked.call_deferred(target_player_id, pre_pick)
 
 
 func _show_zone_target_selection(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool = false, card_id: String = "", source_id: String = "") -> void:

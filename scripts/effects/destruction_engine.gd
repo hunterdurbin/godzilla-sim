@@ -309,6 +309,9 @@ func _pick_zone_refs(player_id: int, valid: Dictionary, count: int, prompt: Stri
 	## Up to `count` (player, zone) picks from `valid` (player id -> zones),
 	## one at a time: the board first (choose_opponent among the boards with a
 	## zone left), then a zone on it. Up-to mode stops at a declined zone.
+	## While it asks for the board it writes EffectHandler.target_board_pick
+	## (each board's zones, the picks so far, `count`) for the board prompt
+	## to light, and clears it once answered (presentation only).
 	var refs: Array[Vector2i] = []
 	while refs.size() < count:
 		var boards: Array[int] = []
@@ -317,7 +320,16 @@ func _pick_zone_refs(player_id: int, valid: Dictionary, count: int, prompt: Stri
 				boards.append(pid)
 		if boards.is_empty():
 			break
+		var by_board: Dictionary[int, Array] = {}
+		for pid: int in boards:
+			by_board[pid] = (valid[pid] as Array).duplicate()
+		var shown := TargetBoardPick.new()
+		shown.zones = by_board
+		shown.picked = refs.duplicate()
+		shown.count = count
+		h.target_board_pick = shown
 		var board: int = await choose_opponent(player_id, boards, prompt, PlayerInput.OpponentChoice.TARGET_BOARD)
+		h.target_board_pick = null
 		var zones: Array[int] = valid[board]
 		var zone: int = await h.select_zone_target(player_id, board, zones, prompt, up_to)
 		if zone not in zones:
