@@ -162,7 +162,7 @@ func _until_awaiting_action() -> bool:
 
 ## The staged card's visual index in player 0's hand fan.
 func _hand_visual(card_id: String) -> int:
-	var cards: Array = _board.player1_hand.managed_cards
+	var cards: Array = _board.hand_for(0).managed_cards
 	for i in range(cards.size()):
 		if cards[i].card_data.get("id", "") == card_id:
 			return i
@@ -216,8 +216,8 @@ func _ready() -> void:
 	if not _sel.waiting_for_card_select:
 		_fail("Gain Rage did not open card selection")
 		return
-	_board.player1_hand.card_selected.emit(
-		_board.player1_hand.managed_cards[_hand_visual(monster_id)], _hand_visual(monster_id))
+	_board.hand_for(0).card_selected.emit(
+		_board.hand_for(0).managed_cards[_hand_visual(monster_id)], _hand_visual(monster_id))
 	golden.append("PICK_HAND_CARD seat=0 action=GAIN_RAGE card=ESD01-004 source=hand_card")
 	golden.append("PLAY seat=0 action=GAIN_RAGE card=ESD01-004 source=hand_card")
 	if not await _until_awaiting_action():
@@ -300,8 +300,8 @@ func _ready() -> void:
 	_board.btn_play_battle.pressed.emit()
 	await _tick(2)
 	golden.append("BEGIN_ACTION seat=0 action=PLAY_BATTLE source=action_button")
-	_board.player1_hand.card_selected.emit(
-		_board.player1_hand.managed_cards[_hand_visual(click_id)], _hand_visual(click_id))
+	_board.hand_for(0).card_selected.emit(
+		_board.hand_for(0).managed_cards[_hand_visual(click_id)], _hand_visual(click_id))
 	await _tick(2)
 	golden.append("PICK_HAND_CARD seat=0 action=PLAY_BATTLE card=ESD01-008 source=hand_card")
 	if not _sel.waiting_for_zone_select or _sel._zone_select_valid.is_empty():
@@ -432,8 +432,8 @@ func _ready() -> void:
 		pick_answer[0] = await _tm.player_input.select_hand_card(0, pick_valid, "trace: pick", false)
 	pick_ask.call()
 	await _tick(3)
-	_board.player1_hand.card_selected.emit(
-		_board.player1_hand.managed_cards[_hand_visual(pick_id)], _hand_visual(pick_id))
+	_board.hand_for(0).card_selected.emit(
+		_board.hand_for(0).managed_cards[_hand_visual(pick_id)], _hand_visual(pick_id))
 	await _tick(2)
 	golden.append("PICK_HAND_CARD seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")
 	golden.append("ANSWER seat=0 card=ESD01-009 prompt=hand_card_selection source=hand_card")
@@ -450,8 +450,8 @@ func _ready() -> void:
 		discard_answer[0] = await _tm.player_input.choose_hand_discards(0, 1, _tm.game_state.players[0].hand.size())
 	discard_ask.call()
 	await _tick(3)
-	_board.player1_hand.card_selected.emit(
-		_board.player1_hand.managed_cards[_hand_visual(discard_id)], _hand_visual(discard_id))
+	_board.hand_for(0).card_selected.emit(
+		_board.hand_for(0).managed_cards[_hand_visual(discard_id)], _hand_visual(discard_id))
 	await _tick(1)
 	golden.append("TOGGLE_PICK seat=0 card=ESD01-009 prompt=hand_discard source=hand_card")
 	_board.btn_confirm.pressed.emit()
@@ -921,7 +921,7 @@ func _trace_drags(golden: Array[String]) -> bool:
 ## The Card control showing `card_id` in player 0's hand fan, null if absent.
 func _hand_card(card_id: String) -> Control:
 	var visual := _hand_visual(card_id)
-	return _board.player1_hand.managed_cards[visual] if visual >= 0 else null
+	return _board.hand_for(0).managed_cards[visual] if visual >= 0 else null
 
 
 ## A canvas point in the window coordinates Input.parse_input_event takes.

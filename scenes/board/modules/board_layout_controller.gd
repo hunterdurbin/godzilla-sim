@@ -55,13 +55,11 @@ func _arrange_for_local_player() -> void:
 func _position_hands() -> void:
 	var local_hand: Node2D = _board.hand_for(_board.local_player_id)
 	var local_space: Control = _board.hand_space_for(_board.local_player_id)
-	var opponent_hand: Node2D = _board.hand_for(1 - _board.local_player_id)
-	var opponent_space: Control = _board.hand_space_for(1 - _board.local_player_id)
-	if _board.all_together_layout.active:
-		# Every opponent's hand fans out over its board in the row.
-		_board.all_together_layout.position_opponent_hands()
-		opponent_hand = null
-		opponent_space = null
+	# All Together: no one opponent (-1); every opponent's hand fans out over
+	# its board in the row instead.
+	var opponent_hand: Node2D = _board.hand_for(_board.head_to_head_opponent_seat())
+	var opponent_space: Control = _board.hand_space_for(_board.head_to_head_opponent_seat())
+	_board.all_together_layout.position_opponent_hands()
 
 	# On mobile the action panel is full-width at the bottom, so hand can be centered.
 	# On desktop, shift hand left to avoid the right-side action panel.

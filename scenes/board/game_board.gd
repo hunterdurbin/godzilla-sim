@@ -186,14 +186,17 @@ var btn_restart_lesson: Button:
 	get: return _sys_menu.restart_lesson_button
 
 # Hand references
-@onready var player1_hand: Node2D = $Player1Hand
-@onready var player2_hand: Node2D = $Player2Hand
 ## Every seat's hand, by seat (index = player id), as `player_boards`: the
 ## scene's Player1Hand and Player2Hand, then an All Together table's extra
 ## seats. Look a seat's hand up with `hand_for`.
 @onready var player_hands: Array[CardManager] = [$Player1Hand, $Player2Hand]
-@onready var player1_hand_space: Control = $VBoxContainer/BoardArea/BoardColumn/Player1HandSpace
-@onready var player2_hand_space: Control = $VBoxContainer/BoardArea/BoardColumn/Player2HandSpace
+## Where each seat's hand fans out (seat → Control; `hand_space_for`): the
+## scene's Player1HandSpace / Player2HandSpace for seats 0 and 1. An All
+## Together table keeps only the local seat's (`assign_hand_spaces`).
+@onready var _hand_spaces: Dictionary[int, Control] = {
+	0: $VBoxContainer/BoardArea/BoardColumn/Player1HandSpace,
+	1: $VBoxContainer/BoardArea/BoardColumn/Player2HandSpace,
+}
 
 # Action buttons
 @onready var btn_play_battle: Button = $ActionPanel/Row1/PlayBattle
@@ -835,8 +838,7 @@ func _setup_bot_visibility_toggle() -> void:
 func _on_bot_visibility_toggled(toggled_on: bool) -> void:
 	_bot_cards_visible = toggled_on
 	_bot_visibility_button.text = tr("STR_GB_HIDE_BOT_CARDS") if toggled_on else tr("STR_GB_SHOW_BOT_CARDS")
-	if board_for(1):
-		board_for(1).set_hand_face_down(not toggled_on)
+	_update_hand_visibility(_get_current_pid())
 
 
 func _setup_save_button() -> void:
@@ -932,14 +934,56 @@ func hand_for(seat: int) -> CardManager:
 	return player_hands[seat] if seat >= 0 and seat < player_hands.size() else null
 
 
-## `seat`'s hand space (where its hand fans out): Player1HandSpace for seat
-## 0, Player2HandSpace for seat 1; null for any other seat (an All Together
-## table's opponent hands fan out over their boards, BoardLayoutController).
+## `seat`'s hand space (where its hand fans out), or null for a seat with
+## none (an All Together table's opponents: their hands fan out over their
+## boards, AllTogetherLayout).
 func hand_space_for(seat: int) -> Control:
-	match seat:
-		0: return player1_hand_space
-		1: return player2_hand_space
-	return null
+	return _hand_spaces.get(seat, null)
+
+
+## The scene's two hand-space nodes, whoever they belong to now.
+func hand_space_nodes() -> Array[Control]:
+	return [$VBoxContainer/BoardArea/BoardColumn/Player1HandSpace,
+			$VBoxContainer/BoardArea/BoardColumn/Player2HandSpace] as Array[Control]
+
+
+## Replaces the seat → hand space map (AllTogetherLayout: only the local
+## seat keeps one).
+func assign_hand_spaces(spaces: Dictionary[int, Control]) -> void:
+	_hand_spaces = spaces
+
+
+## The other seat at a Head-to-head table (the opponent hand buttons, the
+## opponent hand fan); -1 at an All Together table, which has no one
+## opponent (its hands: AllTogetherLayout; buttons:
+## hunterdurbin/godzilla-sim-issue-tracker#232).
+func head_to_head_opponent_seat() -> int:
+	return -1 if all_together_layout.active else 1 - local_player_id
+
+
+## Adds the next seat's board and hand (an All Together table;
+## AllTogetherLayout puts `pboard` in the tree first): `board_for` /
+## `hand_for` find them from now on. The hand goes after the last hand node.
+func add_seat(pboard: Control, hand: CardManager) -> void:
+	player_hands[-1].add_sibling(hand)
+	player_boards.append(pboard)
+	player_hands.append(hand)
+	pboard.hand_manager = hand
+
+
+## The seat whose turn it is (host or client state).
+func current_seat() -> int:
+	return _get_current_pid()
+
+
+## The Save Game button (solo/bot desktop games), or null.
+func save_game_button() -> Button:
+	return _sys_menu._save_game_button
+
+
+## Where the effect stack panel's top edge goes (EffectStackPanel.panel_top).
+func set_effect_stack_top(top: float) -> void:
+	_effect_stack.panel_top = top
 
 
 # --- Action submission (BoardInputRouter sends it through MatchCommands) ---
@@ -1347,6 +1391,8 @@ func _execute_rematch() -> void:
 					DecklistManager.select_deck_for_player(1, picked)
 
 		_session.start_host_session(CardData, local_player_id, {}, session_config_override)
+		# All Together: no resize left playing, the row laid out afresh.
+		all_together_layout.reset()
 		for i in range(2):
 			if i < _turn_tracker_headers.size():
 				_turn_tracker_headers[i].text = GameLog.player_name(i)
@@ -1613,9 +1659,10 @@ func _sync_boards() -> void:
 
 
 ## `seat`'s entry of a counter-label list from
-## GameSession.compute_counter_label_mods, or `fallback` past its end: the
-## labels are Head-to-head only, so an All Together table's extra seats show
-## none (their counter HUD is hunterdurbin/godzilla-sim-issue-tracker#233).
+## GameSession.compute_counter_label_mods, or `fallback` past its end.
+## Silent on purpose until hunterdurbin/godzilla-sim-issue-tracker#233 (the
+## All Together counter HUD): ModifierBreakdown.counter_labels is
+## Head-to-head only, so seats past 1 show no counter labels or badges.
 static func _seat_label(labels: Dictionary, key: String, seat: int, fallback: Variant) -> Variant:
 	var per_seat: Array = labels.get(key, [])
 	return per_seat[seat] if seat < per_seat.size() else fallback

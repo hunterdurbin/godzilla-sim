@@ -37,6 +37,7 @@ viewport stays 1280x720 — canvas_items stretch, keep aspect — so a 1280x800
 capture is the letterboxed 1280x720 content and 1920x1080 is 1.5x), and
 `SCENARIO_SEATS=3|4` seats an All Together table, every seat played at this
 screen (`GameBoard.session_config_override`; no menu offers the table yet).
+`SCENARIO_LOCAL=<seat>` draws that seat at the bottom.
 `scenarios/board_layout.gd` shoots the board on every seat's turn
 (`turn_<seat>`, flights off, solid turn outline): run it before and after a
 board layout change at a fixed seed and diff the PNGs.

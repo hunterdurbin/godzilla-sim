@@ -59,3 +59,176 @@ func test_the_row_fills_its_width_on_every_turn() -> void:
 		var rects := AllTogetherLayout.row_rects([1, 2, 3] as Array[int], turn, ROW)
 		assert_float(rects[3].end.x).is_equal_approx(ROW.x - AllTogetherLayout.RIGHT_INSET, 0.01)
 		assert_float(rects[1].position.x).is_equal_approx(AllTogetherLayout.GAP, 0.01)
+
+
+# --- build() for any local seat, on a fake board ------------------------------
+
+## The GameBoard seat API AllTogetherLayout uses, on a bare Control.
+const FAKE_BOARD_SOURCE := """extends Control
+var player_boards: Array[Control] = []
+var player_hands: Array[CardManager] = []
+var _hand_spaces: Dictionary[int, Control] = {}
+var effect_stack_top: float = -1.0
+func board_for(seat: int) -> Control:
+	return player_boards[seat] if seat >= 0 and seat < player_boards.size() else null
+func hand_for(seat: int) -> CardManager:
+	return player_hands[seat] if seat >= 0 and seat < player_hands.size() else null
+func hand_space_for(seat: int) -> Control:
+	return _hand_spaces.get(seat, null)
+func hand_space_nodes() -> Array[Control]:
+	return [get_node("VBoxContainer/BoardArea/BoardColumn/Player1HandSpace"),
+			get_node("VBoxContainer/BoardArea/BoardColumn/Player2HandSpace")] as Array[Control]
+func assign_hand_spaces(spaces: Dictionary[int, Control]) -> void:
+	_hand_spaces = spaces
+func add_seat(pboard: Control, hand: CardManager) -> void:
+	player_hands[-1].add_sibling(hand)
+	player_boards.append(pboard)
+	player_hands.append(hand)
+	pboard.hand_manager = hand
+func current_seat() -> int:
+	return 0
+func save_game_button() -> Button:
+	return null
+func set_effect_stack_top(top: float) -> void:
+	effect_stack_top = top
+"""
+
+var _fake: Control
+var _layout: AllTogetherLayout
+var _column: Control
+
+
+## A fake board shaped like GameBoard.tscn's board column (Player2HandSpace,
+## Player2Board, Divider, Player1Board, Player1HandSpace), arranged for
+## `local_seat` as BoardLayoutController._arrange_for_local_player does
+## (seat 1 swaps the column and the mirrors), then built for `seats`.
+func _build_fake(seats: int, local_seat: int) -> void:
+	var script := GDScript.new()
+	script.source_code = FAKE_BOARD_SOURCE
+	script.reload()
+	_fake = auto_free(Control.new())
+	_fake.set_script(script)
+	_fake.name = "GameBoard"
+	_fake.size = Vector2(1280, 720)
+	var vbox := VBoxContainer.new()
+	vbox.name = "VBoxContainer"
+	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fake.add_child(vbox)
+	var top := Control.new()
+	top.name = "TopSpacer"
+	vbox.add_child(top)
+	var area := HBoxContainer.new()
+	area.name = "BoardArea"
+	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(area)
+	_column = VBoxContainer.new()
+	_column.name = "BoardColumn"
+	_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	area.add_child(_column)
+	var spaces: Array[Control] = []
+	for node_name in ["Player2HandSpace", "Player2Board", "Divider", "Player1Board", "Player1HandSpace"]:
+		var node: Control
+		if node_name.ends_with("Board"):
+			node = load("res://scenes/board/PlayerBoard.tscn").instantiate()
+			node.player_id = 1 if node_name == "Player2Board" else 0
+			node.is_mirrored = node_name == "Player2Board"
+			node.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		else:
+			node = Control.new()
+		node.name = node_name
+		_column.add_child(node)
+		if node_name.ends_with("HandSpace"):
+			spaces.append(node)
+	for seat in range(2):
+		var hand := CardManager.new()
+		hand.name = "Player%dHand" % (seat + 1)
+		hand.layout_mode = CardManager.LayoutMode.HORIZONTAL
+		hand.card_spacing = 120.0
+		_fake.add_child(hand)
+		_fake.player_hands.append(hand)
+	var p1: Control = _column.get_node("Player1Board")
+	var p2: Control = _column.get_node("Player2Board")
+	_fake.player_boards.assign([p1, p2])
+	p1.hand_manager = _fake.player_hands[0]
+	p2.hand_manager = _fake.player_hands[1]
+	_fake._hand_spaces = {0: _column.get_node("Player1HandSpace"), 1: _column.get_node("Player2HandSpace")} as Dictionary[int, Control]
+	_layout = AllTogetherLayout.new()
+	_layout.name = "AllTogetherLayout"
+	_fake.add_child(_layout)
+	add_child(_fake)
+	if local_seat == 1:
+		# BoardLayoutController._arrange_for_local_player
+		_column.move_child(_fake.hand_space_for(0), 0)
+		_column.move_child(p1, 1)
+		_column.move_child(_column.get_node("Divider"), 2)
+		_column.move_child(p2, 3)
+		_column.move_child(_fake.hand_space_for(1), 4)
+		p1.toggle_mirrored()
+		p2.toggle_mirrored()
+	_layout.build(seats, local_seat)
+
+
+func _check_built(seats: int, local_seat: int) -> void:
+	var row: Control = _fake.get_node("VBoxContainer/OpponentRow")
+	assert_int(_fake.player_boards.size()).is_equal(seats)
+	assert_int(_fake.player_hands.size()).is_equal(seats)
+	for seat in range(seats):
+		assert_int(_fake.board_for(seat).player_id).is_equal(seat)
+		assert_object(_fake.board_for(seat).hand_manager).is_same(_fake.hand_for(seat))
+		# Every hand laid out as the scene's.
+		assert_int(_fake.hand_for(seat).layout_mode).is_equal(CardManager.LayoutMode.HORIZONTAL)
+		assert_float(_fake.hand_for(seat).card_spacing).is_equal(120.0)
+	# Your board: the bottom of the column, unmirrored, your hand space under it.
+	var own: Control = _fake.board_for(local_seat)
+	var own_space: Control = _fake.hand_space_for(local_seat)
+	assert_object(own.get_parent()).is_same(_column)
+	assert_bool(own.is_mirrored).is_false()
+	assert_object(own_space).is_not_null()
+	assert_bool(own_space.visible).is_true()
+	assert_int(own_space.get_index()).is_equal(_column.get_child_count() - 1)
+	assert_int(own.get_index()).is_equal(_column.get_child_count() - 2)
+	# Everyone else: in the row, in seat order, mirrored, no hand space.
+	var order := AllTogetherLayout.opponent_order(local_seat, seats)
+	for i in range(order.size()):
+		var pboard: Control = _fake.board_for(order[i])
+		assert_object(pboard.get_parent()).is_same(row)
+		assert_int(pboard.get_index()).is_equal(i)
+		assert_bool(pboard.is_mirrored).is_true()
+		assert_object(_fake.hand_space_for(order[i])).is_null()
+	for space: Control in _fake.hand_space_nodes():
+		if space != own_space:
+			assert_bool(space.visible).is_false()
+
+
+func test_build_for_local_seat_0() -> void:
+	_build_fake(4, 0)
+	_check_built(4, 0)
+
+
+func test_build_for_local_seat_1() -> void:
+	_build_fake(4, 1)
+	_check_built(4, 1)
+
+
+func test_build_for_local_seat_2() -> void:
+	_build_fake(4, 2)
+	_check_built(4, 2)
+
+
+func test_build_at_three_seats_for_local_seat_2() -> void:
+	_build_fake(3, 2)
+	_check_built(3, 2)
+
+
+func test_row_height_is_the_tallest_board_any_turn_draws() -> void:
+	var order: Array[int] = [1, 2, 3]
+	var h := AllTogetherLayout.needed_row_height(order, ROW.x, 400.0)
+	var grown := AllTogetherLayout.row_rects(order, 2, Vector2(ROW.x, 400.0))[2]
+	assert_float(h).is_equal_approx(grown.size.y, 0.01)
+	assert_float(AllTogetherLayout.needed_row_height(order, ROW.x, 100.0)).is_equal(100.0)
+
+
+func test_unsupported_seat_count_shares_the_row_equally() -> void:
+	var order: Array[int] = [1, 2, 3, 4]
+	var rects := AllTogetherLayout.row_rects(order, 2, ROW)
+	assert_float(rects[2].size.x).is_equal_approx(rects[1].size.x, 0.01)

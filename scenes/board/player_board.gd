@@ -48,12 +48,18 @@ const VISIBLE_ASPECT := SVG_W / SVG_H / 0.79
 
 ## Compact density (hunterdurbin/godzilla-sim-issue-tracker#231): the font
 ## sizes of a board drawn small (an All Together table's shrunk opponents;
-## AllTogetherLayout.COMPACT_WIDTH), against the scene's. Values autofit
-## down to COMPACT_MIN_FONT; a card's full face shows in the hover preview.
+## AllTogetherLayout.COMPACT_WIDTH), by part. Values autofit down to
+## COMPACT_MIN_FONT. The board's cards are card images (their names are in
+## the art, no text to clip); a card's full face shows in the hover preview.
 const COMPACT_FONT := {"title": 9, "value": 10, "rage": 16, "rage_threat": 11, "discard": 7, "zone": 11}
-const NORMAL_FONT := {"title": 12, "value": 14, "rage": 28, "rage_threat": 18, "discard": 9, "zone": -1}
 const COMPACT_MIN_FONT := 6
+## The smallest font a CP / Threat value autofits down to at normal density.
+const AUTOFIT_MIN_FONT := 8
 var _compact: bool = false
+## The scene's font size of each label compact density changes (read once
+## the references are set up), and the value labels' autofit ceiling.
+var _normal_fonts: Dictionary[Label, int] = {}
+var _normal_value_font_size: int = 0
 
 # Node references (set in _ready)
 var zone_slots: Array[Slot] = []
@@ -406,13 +412,13 @@ func _apply_mobile_labels() -> void:
 		cp_label.clip_text = true
 		cp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cp_label.resized.connect(func(): _apply_autofit(cp_label, 8))
+		cp_label.resized.connect(func(): _apply_autofit(cp_label, AUTOFIT_MIN_FONT))
 	if threat_label:
 		threat_label.custom_minimum_size.x = 0.0
 		threat_label.clip_text = true
 		threat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		threat_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		threat_label.resized.connect(func(): _apply_autofit(threat_label, 8))
+		threat_label.resized.connect(func(): _apply_autofit(threat_label, AUTOFIT_MIN_FONT))
 	_rage_title = lc.find_child("RageTitle", true, false) as Label
 	# Apply default (balanced) font sizes
 	apply_mobile_label_scale(1.0)
@@ -443,40 +449,54 @@ func apply_mobile_label_scale(label_scale: float) -> void:
 
 
 ## Compact density on or off (COMPACT_FONT): smaller titles, values, rage
-## and zone labels, Threat shortened. Only AllTogetherLayout sets it; a
-## board never set stays as the scene draws it.
+## and zone labels, Threat shortened; off restores the scene's sizes
+## (`_normal_fonts`). Only AllTogetherLayout sets it; a board never set
+## stays as the scene draws it.
 func set_compact(on: bool) -> void:
 	if on == _compact:
 		return
 	_compact = on
-	var sizes: Dictionary = COMPACT_FONT if on else NORMAL_FONT
-	var lc := $LayoutContainer
-	for title: String in ["CPTitle", "ThreatTitle", "RageTitle"]:
-		var label := lc.find_child(title, true, false) as Label
-		if label:
-			label.add_theme_font_size_override("font_size", sizes["title"])
-	var threat_title := lc.find_child("ThreatTitle", true, false) as Label
+	for label: Label in _normal_fonts:
+		var part: String = label.get_meta(&"compact_part")
+		if part == "zone" and not on:
+			label.remove_theme_font_size_override("font_size") # the theme's size
+		else:
+			label.add_theme_font_size_override("font_size", COMPACT_FONT[part] if on else _normal_fonts[label])
+	var threat_title := $LayoutContainer.find_child("ThreatTitle", true, false) as Label
 	if threat_title:
-		threat_title.text = tr("STR_PB_THREAT_SHORT") if on else "STR_PB_THREAT"
-	_target_value_font_size = sizes["value"]
+		threat_title.text = tr("STR_PB_THREAT_SHORT") if on else tr("STR_PB_THREAT")
+	_target_value_font_size = COMPACT_FONT["value"] if on else _normal_value_font_size
 	for label: Label in [cp_label, threat_label]:
 		if label:
 			label.clip_text = on
-			_apply_autofit(label, COMPACT_MIN_FONT if on else 8)
-	if rage_label:
-		rage_label.add_theme_font_size_override("font_size", sizes["rage"])
-	if rage_threat_label:
-		rage_threat_label.add_theme_font_size_override("font_size", sizes["rage_threat"])
-	if _discard_empty_label:
-		_discard_empty_label.add_theme_font_size_override("font_size", sizes["discard"])
+			_apply_autofit(label, COMPACT_MIN_FONT if on else AUTOFIT_MIN_FONT)
+
+
+## Whether compact density is on (`set_compact`).
+func is_compact() -> bool:
+	return _compact
+
+
+## Reads the scene's font sizes compact density replaces (`set_compact`).
+func _capture_normal_fonts() -> void:
+	var lc := $LayoutContainer
+	var parts := {"CPTitle": "title", "ThreatTitle": "title", "RageTitle": "title"}
+	for node_name: String in parts:
+		_note_normal_font(lc.find_child(node_name, true, false) as Label, parts[node_name])
+	_note_normal_font(rage_label, "rage")
+	_note_normal_font(rage_threat_label, "rage_threat")
+	_note_normal_font(_discard_empty_label, "discard")
 	for slot: Slot in zone_slots:
-		var zone_label := slot.get_node_or_null("Label") as Label
-		if zone_label == null:
-			continue
-		if on:
-			zone_label.add_theme_font_size_override("font_size", sizes["zone"])
-		else:
-			zone_label.remove_theme_font_size_override("font_size")
+		if slot:
+			_note_normal_font(slot.get_node_or_null("Label") as Label, "zone")
+	_normal_value_font_size = _target_value_font_size
+
+
+func _note_normal_font(label: Label, part: String) -> void:
+	if label == null:
+		return
+	label.set_meta(&"compact_part", part)
+	_normal_fonts[label] = label.get_theme_font_size("font_size")
 
 
 func _setup_references() -> void:
@@ -603,6 +623,8 @@ func _setup_references() -> void:
 	if monster_info_display:
 		monster_info_display.mouse_filter = Control.MOUSE_FILTER_STOP
 		monster_info_display.gui_input.connect(_on_monster_info_gui_input)
+
+	_capture_normal_fonts()
 
 	# Add borders to info areas
 	for area in [_deck_display, discard_display, monster_info_display]:
@@ -2191,7 +2213,7 @@ func _draw_border(control: Control) -> void:
 
 # --- Formatting helpers ---
 
-func _set_label_autofit(label: Label, text: String, min_size: int = 8) -> void:
+func _set_label_autofit(label: Label, text: String, min_size: int = AUTOFIT_MIN_FONT) -> void:
 	label.text = text
 	_apply_autofit(label, min_size)
 

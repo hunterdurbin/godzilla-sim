@@ -145,7 +145,7 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 	if _sel._drag_card != null:
 		_fail("a refused drag pickup started a play drag")
 		return false
-	if _board.player1_hand.dragged_card != _hand_card(other_id):
+	if _board.hand_for(0).dragged_card != _hand_card(other_id):
 		_fail("a refused drag pickup stopped the drag (the fan reorder needs it)")
 		return false
 	if not _only_zone_lit("a refused drag", -1):
@@ -165,7 +165,7 @@ func _check_drags(card_id: String, other_id: String) -> bool:
 		return false
 	from = await _drag_press(other_id)
 	_expected.append("PICK_HAND_CARD card=%s source=drag" % other_id)
-	var first: Control = _board.player1_hand.managed_cards[0]
+	var first: Control = _board.hand_for(0).managed_cards[0]
 	var left_of_fan: Vector2 = first.get_global_rect().get_center() - Vector2(first.size.x * 1.5, 0.0)
 	await _drag_to(from, left_of_fan)
 	if _hand_visual(other_id) != 0:
@@ -434,7 +434,7 @@ func _stage(base_id: String) -> String:
 
 
 func _hand_visual(card_id: String) -> int:
-	var cards: Array = _board.player1_hand.managed_cards
+	var cards: Array = _board.hand_for(0).managed_cards
 	for i in range(cards.size()):
 		if cards[i].card_data.get("id", "") == card_id:
 			return i
@@ -443,7 +443,7 @@ func _hand_visual(card_id: String) -> int:
 
 func _hand_card(card_id: String) -> Control:
 	var visual := _hand_visual(card_id)
-	return _board.player1_hand.managed_cards[visual] if visual >= 0 else null
+	return _board.hand_for(0).managed_cards[visual] if visual >= 0 else null
 
 
 ## A canvas point in the window coordinates Input.parse_input_event takes.

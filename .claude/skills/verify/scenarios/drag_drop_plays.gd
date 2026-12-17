@@ -128,7 +128,7 @@ func _drag(card_id: String, target: Control) -> void:
 
 
 func _hand_card(card_id: String) -> Control:
-	for card: Control in _v.board.player1_hand.managed_cards:
+	for card: Control in _v.board.hand_for(0).managed_cards:
 		if "card_data" in card and str(card.card_data.get("id", "")) == card_id:
 			return card
 	return null

@@ -203,7 +203,7 @@ func _check_groups_and_cards(label: String, board: Node, targets: BoardTargets) 
 	_check(targets.control_of("NoSuchThing") == null and not targets.rect_of("NoSuchThing").has_area(),
 		"%s: an unknown name resolved" % label)
 	# card <id> @ <where>: a card in P1's hand and P1's monster in its zone.
-	var hand: Node = board.player1_hand
+	var hand: Node = board.hand_for(0)
 	_check(hand.managed_cards.size() > 0, "%s: P1 has no hand cards" % label)
 	if hand.managed_cards.size() > 0:
 		var card: Control = hand.managed_cards[0]

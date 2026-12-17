@@ -18,12 +18,14 @@ func run(v: Node) -> void:
 	await v.wait(1.5)
 	v.note("viewport=%s seats=%d" % [v.get_viewport().get_visible_rect().size, seats])
 	v.shot("turn_0")
+	_note_boards(v)
 	for seat in range(1, seats):
 		v.board.btn_end_main.pressed.emit()
 		await _until_turn(v, seat)
 		_refresh_outline(v)
 		await v.wait(1.5)
 		v.shot("turn_%d" % seat)
+		_note_boards(v)
 
 
 ## Waits until `seat` awaits its main-phase action, closing overlays and
@@ -49,3 +51,15 @@ func _refresh_outline(v: Node) -> void:
 		var pb: Node = v.board.board_for(seat)
 		if pb != null:
 			pb.set_active_glow(seat == v.gs.current_player_id)
+
+
+## One line per seat: its board's rect and drawn width (canvas units) and
+## whether it is compact (PlayerBoard.set_compact).
+func _note_boards(v: Node) -> void:
+	var parts: PackedStringArray = []
+	for seat in range(v.gs.seat_count()):
+		var pb: Control = v.board.board_for(seat)
+		var aspect: float = (pb.get_script() as Script).get_script_constant_map()["VISIBLE_ASPECT"]
+		var drawn := minf(pb.size.x, pb.size.y * aspect)
+		parts.append("seat %d %dx%d drawn %d compact=%s" % [seat, pb.size.x, pb.size.y, drawn, pb.is_compact()])
+	v.note("turn of seat %d: %s" % [v.gs.current_player_id, " | ".join(parts)])

@@ -460,7 +460,7 @@ func _ready() -> void:
 	assert(nav._element == "bot_z4", "hand up should return to bot_z4 (history): %s" % nav._element)
 
 	# --- Sorted hand keeps the same card under the cursor ---
-	var hand: CardManager = board.player1_hand
+	var hand: CardManager = board.hand_for(0)
 	if hand.managed_cards.size() >= 3:
 		hand.enter_selection_mode([0, 2] as Array[int])
 		nav._enter_element("hand_0")
@@ -492,7 +492,7 @@ func _ready() -> void:
 		"up off top_z3 should enter the opponent fan: %s" % nav._element)
 	assert(not hand_ctl.opponent_hand_expanded,
 		"fan browsing must not auto-expand the opponent hand")
-	assert(nav._cursor_card == board.player2_hand.managed_cards[nav._id_index(nav._element)],
+	assert(nav._cursor_card == board.hand_for(1).managed_cards[nav._id_index(nav._element)],
 		"cursor card is not the opponent card under the cursor")
 	_assert_no_focus(board, "opponent hand browsing")
 	await _tap(&"pad_confirm")
@@ -522,7 +522,7 @@ func _ready() -> void:
 		"P2 turn: up off top_z3 should enter P2's acting hand: %s" % nav._element)
 	assert(nav._resolve(nav._element).get("pid", -1) == 1,
 		"P2 turn: the top fan must resolve to pid 1")
-	assert(nav._cursor_card in board.player2_hand.managed_cards,
+	assert(nav._cursor_card in board.hand_for(1).managed_cards,
 		"P2 turn: cursor card is not one of P2's cards")
 	nav._enter_element("bot_z4")
 	await _tick(1)
@@ -531,7 +531,7 @@ func _ready() -> void:
 		"P2 turn: down off bot_z4 should enter P1's fan: %s" % nav._element)
 	assert(nav._resolve(nav._element).get("pid", -1) == 0,
 		"P2 turn: the bottom fan must resolve to pid 0")
-	assert(nav._cursor_card in board.player1_hand.managed_cards,
+	assert(nav._cursor_card in board.hand_for(0).managed_cards,
 		"P2 turn: cursor card is not one of P1's cards")
 	# The F3 overlay's graph copy must match the live geometry (debug_graph
 	# once built its own ctx and drifted — regression guard).

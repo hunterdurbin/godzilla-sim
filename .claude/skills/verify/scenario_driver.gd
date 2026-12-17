@@ -8,7 +8,8 @@ extends Node
 ## layout, set in memory only: settings.cfg is never saved) [--bot] (seat 1
 ## is the bot: a Solo v Bot game) [--seed=<n>] (seeds the global RNG before
 ## the board starts: the same deals every run) [--seats=<n>] (an All Together
-## table of n seats, all played at this screen; GameBoard.session_config_override).
+## table of n seats, all played at this screen; GameBoard.session_config_override)
+## [--local=<seat>] (the seat drawn at the bottom; NetworkManager.local_player_id).
 ## Prints "[Scenario] ..."
 ## lines; "[Scenario] DONE" is the completion marker.
 ##
@@ -61,6 +62,8 @@ func _ready() -> void:
 			seed(int(arg.get_slice("=", 1)))
 		elif arg.begins_with("--seats="):
 			_seats = int(arg.get_slice("=", 1))
+		elif arg.begins_with("--local="):
+			NetworkManager.local_player_id = int(arg.get_slice("=", 1))
 	board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	if _seats > 2:
 		board.session_config_override = _all_together_config(_seats)

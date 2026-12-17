@@ -31,7 +31,7 @@
 [ext_resource type="Texture2D" uid="uid://c6tmttl8dqbg0" path="res://assets/ui/input_glyphs/xbox/trigger_l.png" id="29_qihcc"]
 [ext_resource type="Texture2D" uid="uid://dao18mskvocan" path="res://assets/ui/input_glyphs/xbox/trigger_r.png" id="30_tjmvo"]
 [ext_resource type="Script" path="res://scenes/board/modules/board_layout_controller.gd" id="m_boardlayoutcontroller"]
-[ext_resource type="Script" path="res://scenes/board/modules/all_together_layout.gd" id="m_alltogetherlayout"]
+[ext_resource type="Script" uid="uid://cb5026fjnl36c" path="res://scenes/board/modules/all_together_layout.gd" id="m_alltogetherlayout"]
 [ext_resource type="Script" path="res://scenes/board/modules/card_zoom_controller.gd" id="m_cardzoomcontroller"]
 [ext_resource type="Script" uid="uid://evjjrjsbhbdr" path="res://scripts/input/controller_glyph.gd" id="m_controllerglyph"]
 [ext_resource type="Script" uid="uid://gmyqvccux85k" path="res://scenes/board/modules/effect_highlight_controller.gd" id="m_effecthighlightcontroller"]
@@ -125,7 +125,7 @@ script = ExtResource("m_handhintbar")
 [node name="BoardLayoutController" type="Node" parent="." unique_id=1805338226]
 script = ExtResource("m_boardlayoutcontroller")
 
-[node name="AllTogetherLayout" type="Node" parent="." unique_id=231231231]
+[node name="AllTogetherLayout" type="Node" parent="." unique_id=861368256]
 script = ExtResource("m_alltogetherlayout")
 
 [node name="EffectHighlightController" type="Node" parent="." unique_id=2068527808]

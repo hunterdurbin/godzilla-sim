@@ -79,7 +79,7 @@ func _ready() -> void:
 	_assert_no_focus(board, "gamepad takeover")
 
 	# Sample card dicts from the dealt hand.
-	var hand: CardManager = board.player1_hand
+	var hand: CardManager = board.hand_for(0)
 	assert(hand.managed_cards.size() >= 3, "solo boot dealt fewer than 3 cards")
 	var dicts: Array = []
 	for card in hand.managed_cards:

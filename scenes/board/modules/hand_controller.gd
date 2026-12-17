@@ -49,15 +49,15 @@ func _local_space() -> Control:
 	return _board.hand_space_for(_board.local_player_id)
 
 
-## The other Head-to-head seat's hand (the opponent hand buttons). At an All
-## Together table: seat 1's, the next player's — the buttons' All Together
-## behaviour is hunterdurbin/godzilla-sim-issue-tracker#232.
+## The other Head-to-head seat's hand (the opponent hand buttons); null at
+## an All Together table, which hides the buttons
+## (hunterdurbin/godzilla-sim-issue-tracker#232).
 func _opponent_hand() -> Node2D:
-	return _board.hand_for(1 - _board.local_player_id)
+	return _board.hand_for(_board.head_to_head_opponent_seat())
 
 
 func _opponent_space() -> Control:
-	return _board.hand_space_for(1 - _board.local_player_id)
+	return _board.hand_space_for(_board.head_to_head_opponent_seat())
 
 
 func _on_hand_toggle_pressed() -> void:
@@ -102,7 +102,7 @@ func _on_sort_hand_pressed() -> void:
 
 
 func _on_opponent_sort_hand_pressed() -> void:
-	sort_player_hand(1 - _board.local_player_id)
+	sort_player_hand(_board.head_to_head_opponent_seat())
 
 
 func sort_player_hand(player_id: int) -> void:

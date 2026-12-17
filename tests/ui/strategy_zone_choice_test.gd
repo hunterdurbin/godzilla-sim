@@ -103,7 +103,7 @@ func _stage() -> Control:
 	var card := _ed.mint_card(STRATEGY_ID)
 	_ed.add_to_hand(0, card)
 	await _tick(3)
-	for c: Control in _board.player1_hand.managed_cards:
+	for c: Control in _board.hand_for(0).managed_cards:
 		if c.card_data.get("id", "") == card["id"]:
 			return c
 	return null
@@ -190,7 +190,7 @@ func _ready() -> void:
 	var mark := _policy.trace.size()
 	_board.btn_play_strategy.pressed.emit()
 	await _tick(2)
-	_board.player1_hand.card_selected.emit(card, _board.player1_hand.managed_cards.find(card))
+	_board.hand_for(0).card_selected.emit(card, _board.hand_for(0).managed_cards.find(card))
 	await _tick(2)
 	if not _sel.waiting_for_zone_select:
 		_fail("picking the strategy card with two free slots did not ask for a slot")
@@ -223,14 +223,14 @@ func _ready() -> void:
 	_ed.add_to_hand(0, second)
 	await _tick(3)
 	var second_card: Control = null
-	for c: Control in _board.player1_hand.managed_cards:
+	for c: Control in _board.hand_for(0).managed_cards:
 		if c.card_data.get("id", "") == second["id"]:
 			second_card = c
 	mark = _policy.trace.size()
 	_board.btn_play_strategy.pressed.emit()
 	await _tick(2)
-	_board.player1_hand.card_selected.emit(second_card,
-			_board.player1_hand.managed_cards.find(second_card))
+	_board.hand_for(0).card_selected.emit(second_card,
+			_board.hand_for(0).managed_cards.find(second_card))
 	await _tick(2)
 	if not _expect_trace(mark, [
 		"BEGIN_ACTION seat=0 action=PLAY_STRATEGY source=action_button",
@@ -282,7 +282,7 @@ func _ready() -> void:
 		_fail("joypad press did not enter gamepad mode")
 		return
 	mark = _policy.trace.size()
-	_nav._enter_element("hand_%d" % _board.player1_hand.managed_cards.find(card))
+	_nav._enter_element("hand_%d" % _board.hand_for(0).managed_cards.find(card))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
