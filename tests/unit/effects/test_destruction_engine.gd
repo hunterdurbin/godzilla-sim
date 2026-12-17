@@ -393,3 +393,194 @@ func test_destroy_zone_and_adjacent_puts_rank_cap_on_the_zone_prompt() -> void:
 	# Rank 3 is over the cap: nothing destroyed.
 	assert_bool(state.players[1].zone_has_cards(ZONE)).is_true()
 	handler.teardown()
+
+
+# --- Every destroy settles (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261) ---
+
+
+## Records each change handed to the change finish ("settle:" … "settled:"
+## around its finish), then finishes it as the real one does: what lies
+## between the two markers is that settle's work.
+class FinishSpy:
+	extends ChangeFinish
+	var trace: Array[String]
+
+	func _init(into: Array[String]) -> void:
+		super()
+		trace = into
+
+	func settle_all(changes: Array[Change]) -> Array[Change]:
+		for change in changes:
+			trace.append("settle:%s" % ChangeFinish.Kind.keys()[change.kind])
+		var out := super(changes)
+		for change in changes:
+			trace.append("settled:%s" % ChangeFinish.Kind.keys()[change.kind])
+		return out
+
+
+## The destroy and strategy reports, in order: set on the FinishSpy only, so
+## a report in the trace came through settle.
+class ReportSpy:
+	extends TriggerDispatcher
+	var trace: Array[String]
+
+	func _init(into: Array[String]) -> void:
+		trace = into
+
+	func trigger_leave_play(player_id: int, leaving_card: Dictionary, zone_index: int) -> void:
+		trace.append("report:leave_play(%d,%s,%d)" % [player_id, leaving_card.get("id"), zone_index])
+
+	func trigger_on_destroy(player_id: int, destroyed_card: Dictionary, zone_idx: int) -> void:
+		trace.append("report:on_destroy(%d,%s,%d)" % [player_id, destroyed_card.get("id"), zone_idx])
+
+	func trigger_crush_and_revenge(player_id: int, card_data: Dictionary, crushed: bool) -> void:
+		trace.append("report:crush_and_revenge(%d,%s,%s)" % [player_id, card_data.get("id"), crushed])
+
+	func trigger_zone_card_destroyed(player_id: int, destroyed_card: Dictionary, zone_idx: int) -> void:
+		trace.append("report:zone_card_destroyed(%d,%s,%d)" % [player_id, destroyed_card.get("id"), zone_idx])
+
+	func trigger_strategy_discarded(player_id: int, strategy_card: Dictionary) -> void:
+		trace.append("report:strategy_discarded(%d,%s)" % [player_id, strategy_card.get("id")])
+
+	func trigger_strategy_area_left(player_id: int, strategy_card: Dictionary) -> void:
+		trace.append("report:strategy_area_left(%d,%s)" % [player_id, strategy_card.get("id")])
+
+
+## A session over `state` tracing log lines, card flights (with their
+## group), the destroy signals and the reports, with LeaveZone's and
+## DestructionEngine's change finish spied on (FinishSpy).
+func _traced(state: GameState) -> Dictionary:
+	var s := States.make_session(state)
+	var handler: EffectHandler = s["effect_handler"]
+	var trace: Array[String] = []
+	var tokens: Array[Dictionary] = []
+	var groups: Array[int] = []
+	s["trace"] = trace
+	s["tokens"] = tokens
+	s["groups"] = groups
+	handler.log_message.connect(func(token: Dictionary) -> void:
+		tokens.append(token)
+		trace.append("log:%s" % token.get("type")))
+	handler.events.card_flight.connect(func(flight: Dictionary) -> void:
+		groups.append(int(flight[CardFlight.KEY_GROUP]))
+		trace.append("flight:%s" % flight[CardFlight.KEY_CAUSE]))
+	handler.events.battle_card_crushed.connect(func(pid: int, z: int, c: Dictionary) -> void:
+		trace.append("signal:battle_card_crushed(%d,%d,%s)" % [pid, z, c.get("id")]))
+	handler.card_destroyed.connect(func(pid: int, z: int) -> void:
+		trace.append("signal:card_destroyed(%d,%d)" % [pid, z]))
+	var finish_spy := FinishSpy.new(trace)
+	finish_spy.wire(handler)
+	finish_spy.dispatcher = ReportSpy.new(trace)
+	handler.leave_zone.change_finish = finish_spy
+	handler.destruction.change_finish = finish_spy
+	s["spy"] = finish_spy
+	return s
+
+
+func _teardown_traced(s: Dictionary) -> void:
+	(s["spy"] as FinishSpy).unwire()
+	(s["action_handler"] as ActionHandler).teardown()
+	(s["effect_handler"] as EffectHandler).teardown()
+
+
+func test_an_effect_destroy_settles_the_leave_then_the_destroy() -> void:
+	var s := _traced(_state_with(Cards.battle(1, 5000, "GONE")))
+	var handler: EffectHandler = s["effect_handler"]
+	var p0: PlayerState = handler.game_state.players[0]
+	var saved := handler.check_timing.open_controller(1, {"id": "SRC"})
+
+	handler.destruction.destroy(p0, ZONE, Cause.EFFECT)
+
+	handler.check_timing.close_controller(saved)
+	assert_array(s["trace"]).is_equal(["settle:LEAVE", "flight:destroy", "report:leave_play(0,GONE,4)",
+			"settled:LEAVE", "settle:DESTROY", "log:effect_destroyed_card", "signal:card_destroyed(0,4)",
+			"report:crush_and_revenge(0,GONE,false)", "report:zone_card_destroyed(0,GONE,4)", "settled:DESTROY"])
+	_teardown_traced(s)
+
+
+func test_a_crush_settles_the_leave_then_the_destroy() -> void:
+	var s := _traced(_state_with(Cards.battle(1, 5000, "GONE")))
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.destruction.destroy(handler.game_state.players[0], ZONE, Cause.CRUSH)
+
+	assert_array(s["trace"]).is_equal(["settle:LEAVE", "flight:crush", "report:leave_play(0,GONE,4)",
+			"settled:LEAVE", "settle:DESTROY", "log:battle_card_crushed", "signal:battle_card_crushed(0,4,GONE)",
+			"report:on_destroy(0,GONE,4)", "report:crush_and_revenge(0,GONE,true)",
+			"report:zone_card_destroyed(0,GONE,4)", "settled:DESTROY"])
+	_teardown_traced(s)
+
+
+func test_an_overload_settles_the_leave_then_the_destroy() -> void:
+	var s := _traced(_state_with(Cards.battle(1, 5000, "GONE")))
+	var handler: EffectHandler = s["effect_handler"]
+
+	handler.destruction.destroy(handler.game_state.players[0], ZONE, Cause.OVERLOAD)
+
+	assert_array(s["trace"]).is_equal(["settle:LEAVE", "flight:overload", "report:leave_play(0,GONE,4)",
+			"settled:LEAVE", "settle:DESTROY", "log:battle_card_overloaded", "report:on_destroy(0,GONE,4)",
+			"report:zone_card_destroyed(0,GONE,4)", "settled:DESTROY"])
+	_teardown_traced(s)
+
+
+func test_a_replaced_destroy_settles_its_leave_under_its_would_be_line() -> void:
+	# Two levels (hunterdurbin/godzilla-sim-issue-tracker#123 row 28): the
+	# "would be destroyed" entry, and under it the leave (the line for the
+	# card under it, the flights, the leave-play report) and the replacement
+	# entry; then the effect destroy's signal. Nothing else is reported.
+	var state := States.make_state({"p0": {"zone_cards": {ZONE: Cards.battle(1, 5000, "UNDER")}}})
+	state.players[0].push_zone_card(ZONE, _card("REPL", REPLACE))
+	var s := _traced(state)
+	var handler: EffectHandler = s["effect_handler"]
+	handler.registry.register_for_test(REPLACE, ReplaceDestroy.new(), ["on_would_be_destroyed"])
+	var saved := handler.check_timing.open_controller(1, {"id": "SRC"})
+
+	handler.destruction.destroy(state.players[0], ZONE, Cause.EFFECT)
+
+	handler.check_timing.close_controller(saved)
+	var trace: Array[String] = s["trace"]
+	assert_array(trace.slice(trace.find("settle:DESTROY"))).is_equal(["settle:DESTROY",
+			"log:would_be_destroyed", "settle:LEAVE", "log:effect_discarded_cards", "flight:destroy",
+			"flight:destroy", "report:leave_play(0,REPL,4)", "settled:LEAVE", "log:destroy_replacement",
+			"signal:card_destroyed(0,4)", "settled:DESTROY"])
+	var tokens: Array[Dictionary] = s["tokens"]
+	var would: Dictionary = tokens.filter(func(t: Dictionary) -> bool: return t["type"] == "would_be_destroyed")[0]
+	for type: String in ["effect_discarded_cards", "destroy_replacement"]:
+		var under: Dictionary = tokens.filter(func(t: Dictionary) -> bool: return t["type"] == type)[0]
+		assert_int(int(under.get("cause", -1))).override_failure_message("%s under would_be_destroyed" % type) \
+				.is_equal(int(would.get("eid", -100)))
+	_teardown_traced(s)
+
+
+func test_the_start_phase_strategy_clear_settles_each_card_in_one_flight_group() -> void:
+	var state := States.make_state({"turn_number": 3,
+			"p0": {"strategy_zones": [Cards.strategy(1, "S1"), Cards.strategy(1, "S2")]}})
+	state.players[0].strategy_zone_turn_placed[0] = 1
+	state.players[0].strategy_zone_turn_placed[1] = 1
+	var s := _traced(state)
+
+	await (s["action_handler"] as ActionHandler).execute_start_phase_discard(state)
+
+	assert_array(s["trace"]).is_equal([
+			"settle:STRATEGY_LEFT", "log:strategy_left", "flight:strategy_clear",
+			"report:strategy_discarded(0,S1)", "report:strategy_area_left(0,S1)", "settled:STRATEGY_LEFT",
+			"settle:STRATEGY_LEFT", "log:strategy_left", "flight:strategy_clear",
+			"report:strategy_discarded(0,S2)", "report:strategy_area_left(0,S2)", "settled:STRATEGY_LEFT"])
+	var groups: Array[int] = s["groups"]
+	assert_int(groups.size()).is_equal(2)
+	if groups.size() == 2:
+		assert_int(groups[0]).is_equal(groups[1])
+	_teardown_traced(s)
+
+
+func test_an_effect_destroying_a_strategy_card_settles_it() -> void:
+	var s := _traced(States.make_state({"p1": {"strategy_zones": [Cards.strategy(1, "S1")]}}))
+	var handler: EffectHandler = s["effect_handler"]
+	var saved := handler.check_timing.open_controller(0, {"id": "SRC"})
+
+	await handler.destroy_strategy_zone(handler.game_state.players[1], 0)
+
+	handler.check_timing.close_controller(saved)
+	assert_array(s["trace"]).is_equal(["settle:STRATEGY_LEFT", "log:strategy_left", "flight:destroy",
+			"report:strategy_discarded(1,S1)", "report:strategy_area_left(1,S1)", "settled:STRATEGY_LEFT"])
+	_teardown_traced(s)

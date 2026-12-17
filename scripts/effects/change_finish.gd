@@ -31,7 +31,8 @@ extends EffectModule
 ## today. It becomes public when a second one exists (engine sound cues, an
 ## All Together observer feed).
 ##
-## `settle` opens no cause or effect-controller scope: it runs inside the
+## `settle` opens no cause or effect-controller scope (but a nesting
+## change's log scope, below): it runs inside the
 ## operation's (ADR 0007, ADR 0008) and reads the effect controller itself
 ## (a discard's cause, a draw's source card). It never awaits and never
 ## prompts (ADR 0012: the engine never waits for presentation). Report and
@@ -43,6 +44,15 @@ extends EffectModule
 ## (CauseScope.hold_move); the operation ends the move with `close_fold`,
 ## except a kind that is a whole move by itself (`KindRow.ends_fold`: a
 ## teleport), whose fold settle closes before its crush.
+##
+## A change may hold another (`Change.nests_log`, `Change.nested`: a replaced
+## destroy and the leave that moved its card instead): its log is two levels
+## (hunterdurbin/godzilla-sim-issue-tracker#123 row 28). In its log stage,
+## settle emits its first line, opens that entry's log scope
+## (CauseScope.push_last_entry), settles the nested change whole under it,
+## emits its other lines and closes the scope — the one log scope settle
+## opens, over its own change's lines; then its own flight, signal, report
+## and crush follow as usual.
 
 ## What changed. One factory per kind builds its Change (`Change.<kind>`).
 enum Kind {
@@ -221,12 +231,36 @@ func close_fold() -> void:
 
 func _announce_log(changes: Array[Change]) -> void:
 	for change in changes:
+		if change.nests_log:
+			_announce_nesting_log(change)
+			continue
 		var folds: bool = kinds[change.kind].folds_log
 		for token in change.log_tokens:
 			if folds:
 				h.log_scope.hold_move(token.duplicate())
 			else:
 				h.log_message.emit(token.duplicate())
+
+
+func _announce_nesting_log(change: Change) -> void:
+	## A `nests_log` change (a replaced destroy): its first line is an entry;
+	## under it, its nested change settles whole (the leave's line, flights
+	## and leave-play report) and its other lines follow, two levels
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 28). The one scope
+	## settle opens: a log scope over its own change's lines, closed here.
+	if change.log_tokens.is_empty():
+		if change.nested != null:
+			settle(change.nested)
+		return
+	var scope_eid: int = -1
+	for i in change.log_tokens.size():
+		var token: Dictionary = change.log_tokens[i]
+		h.log_message.emit(token.duplicate())
+		if i == 0:
+			scope_eid = h.log_scope.push_last_entry()
+			if change.nested != null:
+				settle(change.nested)
+	h.log_scope.pop(scope_eid)
 
 
 func _announce_flight(changes: Array[Change]) -> void:

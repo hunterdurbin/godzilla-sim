@@ -64,6 +64,17 @@ static func set_origin(token: Dictionary, field: String, origin: Dictionary) -> 
 	token[KEY_PLACES] = places
 
 
+## An emit site places `token`'s card(s) under `field` itself: `place` is a
+## LogPlace place ({origin, dest} or {at}), or one per card for a list
+## field. For a line its operation emits after the cards' index moved on (a
+## replaced destroy settles after its leave's write, ChangeFinish): stamp
+## keeps it (completing a Dictionary place).
+static func set_place(token: Dictionary, field: String, place: Variant) -> void:
+	var places: Dictionary = token.get(KEY_PLACES, {})
+	places[field] = place
+	token[KEY_PLACES] = places
+
+
 static func side_of(loc: Dictionary) -> int:
 	return int(loc.get("side", -1))
 

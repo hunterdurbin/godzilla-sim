@@ -145,3 +145,62 @@ func test_an_effect_returning_a_card_to_the_deck_bottom_fires_leave_play() -> vo
 	assert_dict(p0.main_deck[-1]).is_equal(cards[0])
 	assert_array(await _resolve(s)).contains_exactly(["leave:TOP:%d" % ZONE])
 	_teardown(s)
+
+
+# --- Every leave settles (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261) ---
+
+
+## Records each change handed to the change finish ("settle:" … "settled:"
+## around its finish), then finishes it as the real one does.
+class FinishSpy:
+	extends ChangeFinish
+	var trace: Array[String]
+
+	func _init(into: Array[String]) -> void:
+		super()
+		trace = into
+
+	func settle_all(changes: Array[Change]) -> Array[Change]:
+		for change in changes:
+			trace.append("settle:%s" % ChangeFinish.Kind.keys()[change.kind])
+		var out := super(changes)
+		for change in changes:
+			trace.append("settled:%s" % ChangeFinish.Kind.keys()[change.kind])
+		return out
+
+
+## The leave-play report: set on the FinishSpy only, so a report in the
+## trace came through settle.
+class LeaveReportSpy:
+	extends TriggerDispatcher
+	var trace: Array[String]
+
+	func _init(into: Array[String]) -> void:
+		trace = into
+
+	func trigger_leave_play(player_id: int, leaving_card: Dictionary, zone_index: int) -> void:
+		trace.append("report:leave_play(%d,%s,%d)" % [player_id, leaving_card.get("id"), zone_index])
+
+
+func test_a_leave_settles_log_flight_report() -> void:
+	# To the hand: the line for the card under it, then the top card's flight
+	# to the hand and the card under it to the discard pile, then leave-play.
+	var s := _setup()
+	_stack(s)
+	var handler: EffectHandler = s["effect_handler"]
+	var trace: Array[String] = []
+	handler.log_message.connect(func(token: Dictionary) -> void: trace.append("log:%s" % token.get("type")))
+	handler.events.card_flight.connect(func(flight: Dictionary) -> void:
+		trace.append("flight:%s>%s" % [flight[CardFlight.KEY_CAUSE], flight[CardFlight.KEY_TO].get("area")]))
+	var finish_spy := FinishSpy.new(trace)
+	finish_spy.wire(handler)
+	finish_spy.dispatcher = LeaveReportSpy.new(trace)
+	handler.leave_zone.change_finish = finish_spy
+
+	handler.leave_zone.leave(0, ZONE, Destination.HAND, CardFlight.CAUSE_ADD_TO_HAND)
+
+	assert_array(trace).is_equal(["settle:LEAVE", "log:effect_discarded_cards",
+			"flight:add_to_hand>%s" % LogPlace.AREA_HAND, "flight:add_to_hand>%s" % LogPlace.AREA_DISCARD,
+			"report:leave_play(0,TOP,%d)" % ZONE, "settled:LEAVE"])
+	finish_spy.unwire()
+	_teardown(s)

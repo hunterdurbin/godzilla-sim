@@ -56,6 +56,15 @@ var crush_outcomes: Dictionary[int, DestructionEngine.Outcome] = {}
 
 ## The log tokens to emit (unstamped GameLog tokens), in order.
 var log_tokens: Array[Dictionary] = []
+## Its first log line is an entry the rest of its log goes under (a
+## replaced destroy's "would be …" line, two levels:
+## hunterdurbin/godzilla-sim-issue-tracker#123 row 28): settle emits it,
+## opens its scope (CauseScope.push_last_entry), settles `nested` whole,
+## emits the other lines and closes the scope (pop), all in its log stage.
+var nests_log: bool = false
+## The change settled under the first log line of a `nests_log` change (a
+## replaced destroy's leave), set by `nesting`; null: none.
+var nested: Change = null
 ## The card flights. A monster step's are built at settle instead (the kind
 ## table's `flies_monster_stack`: they read the monster stack then).
 var legs: Array[Leg] = []
@@ -231,6 +240,20 @@ static func destroy(pid: int, destroyed: Dictionary, zone_idx: int, cause: Destr
 	return change
 
 
+## `replaced`, the top card of `pid`'s zone `zone_idx`, would have been
+## destroyed by `cause`, but its replacement effect sent it to the deck
+## bottom instead (10.2.1.3): nothing is reported, an effect's signal still
+## fires. Its log is two levels (`nests_log`): `would_be_token` (the
+## "would be …" line), and under it the leave that moved it (`nesting`,
+## set by LeaveZone) and `replacement_token`.
+static func replaced_destroy(pid: int, replaced_card: Dictionary, zone_idx: int, cause: DestructionEngine.Cause,
+		would_be_token: Dictionary, replacement_token: Dictionary) -> Change:
+	var change := destroy(pid, replaced_card, zone_idx, cause, true, would_be_token)
+	change.log_tokens.append_array(_tokens([replacement_token]))
+	change.nests_log = true
+	return change
+
+
 ## A Move: `moved` (top card first) went from `pid`'s zone `from_idx` to
 ## `to_idx` (on it, or under its card). `discarded`: cards the Move sent to
 ## the discard pile with it (the cards under a card moved under another,
@@ -399,6 +422,13 @@ static func rage(pid: int, rage_before: int, rage_after: int, flight_cause: Stri
 	change.old_rage = rage_before
 	change.new_rage = rage_after
 	return change
+
+
+## This change, with `inner` settled under its first log line (`nests_log`:
+## a replaced destroy's leave, LeaveZone). Returns it.
+func nesting(inner: Change) -> Change:
+	nested = inner
+	return self
 
 
 ## A monster step's flight (the kind table's `flies_monster_stack`): the

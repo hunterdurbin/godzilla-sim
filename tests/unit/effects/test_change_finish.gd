@@ -461,6 +461,31 @@ func test_a_replaced_destroy_reports_nothing() -> void:
 	_teardown(s)
 
 
+func test_a_replaced_destroy_settles_its_nested_leave_under_its_first_line() -> void:
+	# Two levels (hunterdurbin/godzilla-sim-issue-tracker#123 row 28): the
+	# "would be" entry; under it the leave settles whole (its line, flight,
+	# leave-play report) and the replacement line follows; then the destroy's
+	# own signal. Nothing is reported for the destroy, nothing crushes.
+	var s := _setup()
+	var tokens: Array[Dictionary] = []
+	(s["effect_handler"] as EffectHandler).log_message.connect(func(t: Dictionary) -> void: tokens.append(t))
+	var top := _card("R")
+	var left := ChangeFinish.Change.leave(0, 4, [top, _card("UNDER")], _at(0, LogPlace.AREA_DECK),
+			CardFlight.CAUSE_DESTROY, GameLog.effect_discarded_cards(0, "R", 0, [_card("UNDER")], false))
+	var replaced := ChangeFinish.Change.replaced_destroy(0, top, 4, DestructionEngine.Cause.EFFECT,
+			GameLog.would_be_destroyed("R", 0, 4, GameLog.WOULD_BE_DESTROYED), GameLog.destroy_replacement("R", "R", 0, 4))
+
+	_spied(s).settle(replaced.nesting(left))
+
+	assert_array(s["trace"]).is_equal(["log:would_be_destroyed", "log:effect_discarded_cards", "flight:destroy",
+			"flight:destroy", "report:leave_play(0,R,4)", "log:destroy_replacement", "signal:card_destroyed(0,4)"])
+	assert_int(tokens.size()).is_equal(3)
+	if tokens.size() == 3:
+		assert_int(int(tokens[1].get("cause", -1))).is_equal(int(tokens[0].get("eid", -100)))
+		assert_int(int(tokens[2].get("cause", -1))).is_equal(int(tokens[0].get("eid", -100)))
+	_teardown(s)
+
+
 func test_an_overload_has_no_revenge() -> void:
 	var s := _setup()
 
@@ -571,10 +596,11 @@ func test_a_destroy_keeps_its_cause() -> void:
 func test_the_order_is_log_flight_signal_report_then_crush() -> void:
 	# A battle card the Play action put into its monster's zone (index 1):
 	# the play's own line, flight, signal and abilities come first, then the
-	# crush and its own line, flight and signal (ADR 0005, ADR 0013).
+	# crush: its leave (flight, leave-play) and its destroy (line, signal,
+	# abilities), each settled by the same finish (ADR 0005, ADR 0013).
 	var s := _setup({"p0": {"monster_zone": 2}})
 	var finish := _finish(s)
-	finish.dispatcher = SpyDispatcher.new(s["trace"])  # the crush reports through the real one
+	finish.dispatcher = SpyDispatcher.new(s["trace"])
 	var card := _card("B1")
 	_p(s, 0).push_zone_card(1, card)
 
@@ -584,7 +610,9 @@ func test_the_order_is_log_flight_signal_report_then_crush() -> void:
 	assert_array(s["trace"]).is_equal([
 		"log:played_battle", "flight:play_battle", "signal:battle_card_played(0,B1,1)",
 		"report:enter(0,B1,false,false,true)", "report:battle_card_played(0,B1,1,false)",
-		"flight:crush", "log:battle_card_crushed", "signal:battle_card_crushed(0,1,B1)"])
+		"flight:crush", "report:leave_play(0,B1,1)", "log:battle_card_crushed",
+		"signal:battle_card_crushed(0,1,B1)", "report:on_destroy(0,B1,1)", "report:crush_and_revenge(0,B1,true)",
+		"report:zone_card_destroyed(0,B1,1)"])
 	# The crush's result comes back on the record.
 	assert_dict(change.crush_outcomes[0].card).is_equal(card)
 	assert_bool(change.crush_outcomes[0].replaced).is_false()
