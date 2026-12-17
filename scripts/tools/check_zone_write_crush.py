@@ -15,12 +15,12 @@ Flags a top-level engine function (scripts/core/**, scripts/effects/*.gd)
 that calls a PlayerState mutator which can put a card in a zone or move the
 monster -- push_zone_card, add_card_under_zone, move_zone_stack,
 swap_zone_stacks, set_monster_zone -- without also calling `crush_now(` (or
-`change_finish.settle(` / `settle_all(`) in the same function. The ALLOWED functions below write without crushing, each
-with its reason. Outside-play writers (state restore, hypothetical states,
-the board editor) live outside this scope. The check is per function, not
-per path: a crush_now anywhere in the function satisfies it. Receivers
-named like an engine module (MODULE_RECEIVERS) are skipped -- don't name a
-PlayerState local that way.
+`change_finish.settle(` / `settle_all(`) in the same function. The ALLOWED
+functions below write without crushing, each with its reason. Outside-play
+writers (state restore, hypothetical states, the board editor) live outside
+this scope. The check is per function, not per path: a crush_now anywhere in
+the function satisfies it. Receivers named like an engine module
+(MODULE_RECEIVERS) are skipped -- don't name a PlayerState local that way.
 
 Also flags an engine function that reports to TriggerDispatcher
 (`dispatcher.trigger_*(`) AFTER it crushes -- a `crush_now(` call or a call to

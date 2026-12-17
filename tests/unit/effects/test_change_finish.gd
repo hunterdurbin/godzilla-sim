@@ -3,9 +3,10 @@ extends GdUnitTestSuite
 ## ChangeFinish (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261): the
 ## one finish of every zone-changing operation. The operation writes, then
 ## hands over a Change; settle runs log → card flight → GameEvents signal →
-## report → crush in that fixed order, the kind table deciding the report,
-## the signal and whether (and whom) the kind crushes. Every kind has a row
-## in ChangeFinish.kinds and one here (_ROWS).
+## report → crush in that fixed order (a teleport, `ends_fold`, logs its
+## held move after the report, before the crush), the kind table deciding
+## the report, the signal and whether (and whom) the kind crushes. Every
+## kind has a row in ChangeFinish.kinds and one here (_ROWS).
 ##
 ## The report and crush stages are watched through spies on the module's own
 ## dispatcher and check timing (the finish's collaborators, not its
@@ -717,6 +718,42 @@ func test_settle_all_crushes_every_player_once_when_any_change_crushes_every_pla
 
 	assert_array((s["trace"] as Array).filter(func(t: String) -> bool: return t.begins_with("crush:"))) \
 			.is_equal(["crush:-1"])
+	_teardown(s)
+
+
+func test_settle_all_rejects_a_teleport_batched_with_a_monster_step() -> void:
+	# The log scope holds one move: a teleport (ends_fold) closing the fold
+	# would end the batched step's held move early, so the batch is refused
+	# and nothing of it settles.
+	var s := _setup({"p0": {"monster_zone": 2}})
+	_p(s, 0).set_monster_zone(6)
+	var changes: Array[ChangeFinish.Change] = [
+		ChangeFinish.Change.advance_step(0, 2, 3, false),
+		ChangeFinish.Change.teleport(0, 3, 6, CardFlight.CAUSE_MONSTER_MOVE),
+	]
+	var finish := _spied(s)
+
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void: finish.settle_all(changes)) \
+			.is_push_error(ChangeFinish.MIXED_FOLD_ERROR)
+
+	assert_array(s["trace"]).is_empty()
+	_teardown(s)
+
+
+func test_settle_all_settles_a_teleport_batched_with_a_change_that_does_not_fold() -> void:
+	var s := _setup({"p0": {"monster_zone": 2}})
+	_p(s, 0).set_monster_zone(6)
+	var changes: Array[ChangeFinish.Change] = [
+		ChangeFinish.Change.teleport(0, 2, 6, CardFlight.CAUSE_MONSTER_MOVE),
+		ChangeFinish.Change.reveal([_card("R1")], _at(0, LogPlace.AREA_HAND)),
+	]
+
+	_spied(s).settle_all(changes)
+
+	assert_array(s["trace"]).is_equal([
+		"flight:monster_move", "flight:reveal", "signal:monster_advanced(0,2,6)", "log:monster_moved",
+		"crush:0"])
 	_teardown(s)
 
 

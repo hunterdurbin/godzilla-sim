@@ -9,6 +9,11 @@ extends EffectModule
 ##   write (the operation, before settle) → log → card flight → GameEvents
 ##   signal → report → crush
 ##
+## One exception: a kind with `ends_fold` (a teleport) closes its held log
+## fold after the report and before the crush (`close_fold`), so its log
+## entry follows its report. That keeps today's teleport order: the move's
+## entry ends (CauseScope.end_move) before the crush (crush_now).
+##
 ## Log and flight come before the crush, so a crush's own lines and flights
 ## follow the change that caused it; the report comes before the crush, so
 ## the change's own abilities see the zone before it (ADR 0005: the crush
@@ -93,6 +98,12 @@ class KindRow:
 	var ends_fold: bool = false
 
 
+## Pushed by `settle_all` when an `ends_fold` change shares its settle with
+## another `folds_log` change (it settles nothing then).
+const MIXED_FOLD_ERROR := ("ChangeFinish.settle_all: an ends_fold change (a teleport) must settle without any "
+		+ "other folds_log change: the log scope holds one move, so its fold would close the other's early")
+
+
 ## The kind table: per kind, its report, its signal, its crush and how it is
 ## announced (`KindRow`). Built once per module (`_build_kinds`).
 var kinds: Dictionary[Kind, KindRow] = {}
@@ -168,8 +179,14 @@ func settle_all(changes: Array[Change]) -> Array[Change]:
 	## their reports (one standby batch), then one crush covering every
 	## change's (`_crush`) — the fold closed first when a change's kind
 	## `ends_fold`. Returns `changes`, each with its report results and its
-	## share of the crush's (`_outcomes_for`).
+	## share of the crush's (`_outcomes_for`). An `ends_fold` change shares
+	## its settle with no other `folds_log` change: the log scope holds one
+	## move, so its closing would end the other's held move too early. Such a
+	## batch pushes MIXED_FOLD_ERROR and settles nothing.
 	if changes.is_empty():
+		return changes
+	if _mixes_folds(changes):
+		push_error(MIXED_FOLD_ERROR)
 		return changes
 	for stage in _announce:
 		stage.call(changes)
@@ -183,6 +200,13 @@ func settle_all(changes: Array[Change]) -> Array[Change]:
 	for change in changes:
 		change.crush_outcomes = _outcomes_for(change, crushed)
 	return changes
+
+
+func _mixes_folds(changes: Array[Change]) -> bool:
+	## An `ends_fold` change batched with another change whose log folds.
+	var folding := changes.filter(func(change: Change) -> bool: return kinds[change.kind].folds_log)
+	return folding.size() > 1 and folding.any(
+			func(change: Change) -> bool: return kinds[change.kind].ends_fold)
 
 
 func close_fold() -> void:
