@@ -29,11 +29,9 @@ var valid: Array[int] = []
 ## The prompt may be skipped (answered with zone -1).
 var allow_skip: bool = false
 
-var _prompt: String = ""
-## Base id of the card being placed ("" for a zone-only prompt: destroy).
-var _card_id: String = ""
-var _source_id: String = ""
-var _previewed := false
+## The prompt row and previews (the card being placed: "" for a zone-only
+## prompt, destroy).
+var _prompt: AskPrompt
 
 
 func _init(player_id: int, target_player_id: int, valid_zones: Array, prompt: String,
@@ -41,18 +39,12 @@ func _init(player_id: int, target_player_id: int, valid_zones: Array, prompt: St
 	chooser = player_id
 	board_pid = target_player_id
 	valid.assign(valid_zones)
-	_prompt = prompt
 	allow_skip = skippable
-	_card_id = card_id
-	_source_id = source_id
+	_prompt = AskPrompt.new(prompt, source_id, card_id)
 
 
 func render(ctx: AskContext) -> AskView:
-	ctx.disable_actions()
-	ctx.show_prompt_row(ctx.translate(_prompt))
-	if not _previewed:
-		_previewed = true
-		ctx.show_previews(_source_id, _card_id)
+	_prompt.render(ctx)
 	var offered: Array[int] = []
 	for zone in valid:
 		if ctx.allows(_pick(zone, BoardIntent.PROBE)) and ctx.allows(_answer(zone, BoardIntent.PROBE)):
@@ -91,8 +83,7 @@ func stage(intent: BoardIntent, ctx: AskContext) -> BoardAsk:
 func clear(ctx: AskContext) -> void:
 	ctx.light_zone_slots(board_pid, [] as Array[int])
 	ctx.show_skip_button(false, false)
-	ctx.show_prompt_row("")
-	ctx.clear_previews()
+	_prompt.clear(ctx)
 
 
 func _pick(zone: int, source: StringName) -> BoardIntent:

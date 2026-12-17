@@ -34,11 +34,9 @@ var up_to: bool = false
 
 ## The zones picked so far, in pick order.
 var _picked: Array[int] = []
-var _prompt: String = ""
-var _source_id: String = ""
+var _prompt: AskPrompt
 ## ZoneSelectConstraints (rank budget, lowest-first); {} for none.
 var _constraints: Dictionary = {}
-var _previewed := false
 
 
 func _init(player_id: int, target_player_id: int, valid_zones: Array, pick_count: int,
@@ -48,17 +46,12 @@ func _init(player_id: int, target_player_id: int, valid_zones: Array, pick_count
 	valid.assign(valid_zones)
 	count = pick_count
 	up_to = pick_up_to
-	_prompt = prompt
-	_source_id = source_id
+	_prompt = AskPrompt.new(prompt, source_id)
 	_constraints = constraints
 
 
 func render(ctx: AskContext) -> AskView:
-	ctx.disable_actions()
-	ctx.show_prompt_row(ctx.translate(_prompt) + "\n" + _status())
-	if not _previewed:
-		_previewed = true
-		ctx.show_previews(_source_id, "")
+	_prompt.render(ctx, _status())
 	var offered: Array[int] = []
 	for zone in valid:
 		if ctx.allows(_toggle(zone, BoardIntent.PROBE)):
@@ -113,8 +106,7 @@ func clear(ctx: AskContext) -> void:
 		ctx.show_picked(board_pid, zone, false)
 	ctx.light_zone_slots(board_pid, [] as Array[int])
 	ctx.show_confirm_button(false)
-	ctx.show_prompt_row("")
-	ctx.clear_previews()
+	_prompt.clear(ctx)
 
 
 func _toggle_pick(zone: int) -> void:

@@ -3,9 +3,9 @@ extends Node
 
 ## Player action-selection concern for the game board: the action buttons,
 ## click-based card/zone selection, drag-to-zone with snap preview, the pass
-## confirmation, and the inline effect prompts that select from the hand or
-## board (hand discard, hand card selection, zone target, strategy target,
-## choice buttons).
+## confirmation, and the inline effect prompts not yet moved to BoardAsks
+## (hand discard, choice buttons; the zone, zones, strategy and hand card
+## prompts are BoardAsks asks now, hunterdurbin/godzilla-sim-issue-tracker#259).
 ##
 ## Function bodies moved verbatim from game_board.gd; the "board bridge"
 ## section below resolves the identifiers they reference. The bridge thins
@@ -17,8 +17,10 @@ extends Node
 
 ## Controller navigation (GamepadBoardNav) listens to this to point its
 ## cursor at whatever the active prompt selects from. mode: "none" |
-## "hand_select" | "hand_discard" | "card_to_zone" | "zone_target" |
-## "zones_target" | "strategy_target" | "choice" | "confirm".
+## "hand_select" | "hand_discard" | "card_to_zone" | "choice" | "confirm",
+## or an open BoardAsks ask's kind ("zone_target", "zones_target",
+## "strategy_target", "hand_card_selection", "opponent_choice";
+## `announce_prompt`).
 ## valid = selectable indices (visual hand indices or 0-based zone/strategy
 ## indices); board_pid = whose board the zones are on; hand_pid = whose hand.
 signal selection_context_changed(ctx: Dictionary)
@@ -61,7 +63,6 @@ var _highlighted_card: Control = null # Card with selection highlight border
 # router hears every hand's card_selected once and asks hand_pick_intent.
 var _card_pick_hand: CardManager = null # Action flow (button -> card)
 var _discard_hand: CardManager = null # Hand discard prompt
-var _hand_pick_hand: CardManager = null # Hand-card selection prompt
 
 # Drag-to-zone state
 var _drag_card: Control = null
@@ -82,12 +83,6 @@ var _discard_selecting: bool = false
 var _discard_player_id: int = -1
 var _discard_count: int = 0
 var _discard_selected_cards: Array[Control] = []
-
-# Hand card selection state (single-select for effects like ESD02-004)
-var _hand_card_selecting: bool = false
-var _hand_card_player_id: int = -1
-var _hand_card_allow_skip: bool = false
-var _hand_card_valid: Array[int] = [] # Visual indices the rules allow
 
 # Zone target: a BoardAsks ask now (ZoneTargetAsk). Read-only shim until
 # its last reader is gone (hunterdurbin/godzilla-sim-issue-tracker#259).
@@ -180,7 +175,6 @@ func _bind_session() -> void:
 		return # Client peer: prompts arrive via the MultiplayerSync forwarders
 	var pin: SignalPlayerInput = tm.player_input
 	_connect_once(pin.hand_discard_requested, _on_hand_discard_requested)
-	_connect_once(pin.hand_card_selection_requested, _on_hand_card_selection_requested)
 	_connect_once(pin.choice_requested, _on_choice_requested)
 
 
@@ -216,10 +210,6 @@ func reset_for_rematch() -> void:
 	_discard_player_id = -1
 	_discard_count = 0
 	_discard_selected_cards.clear()
-	_hand_card_selecting = false
-	_hand_card_player_id = -1
-	_hand_card_allow_skip = false
-	_hand_card_valid.clear()
 	_choice_selecting = false
 	_choice_player_id = -1
 	_choice_option_card_ids = []
@@ -243,7 +233,6 @@ func reset_for_rematch() -> void:
 	pending_action = CardEnums.ActionType.PASS
 	_card_pick_hand = null
 	_discard_hand = null
-	_hand_pick_hand = null
 
 
 ## Per-frame drag snap preview (called from the board's _process so the
@@ -463,9 +452,6 @@ func confirm_staged() -> void:
 	if _confirming_pass:
 		_submit_intent(BoardIntent.end_main(_get_current_pid(), &"confirm_button"))
 		return
-	if _hand_card_selecting and _hand_card_allow_skip:
-		_skip_hand_card_selection()
-		return
 	if _discard_selecting and _discard_selected_cards.size() == _discard_count:
 		_confirm_hand_discard()
 		return
@@ -552,8 +538,6 @@ func refresh_offers() -> void:
 		_apply_button_policy_allows()
 	if _discard_selecting:
 		_apply_discard_offer()
-	if _hand_card_selecting:
-		_apply_hand_card_offer()
 	if _choice_selecting:
 		_apply_choice_offer()
 	_board.asks.refresh()
@@ -587,8 +571,6 @@ func stage(intent: BoardIntent) -> void:
 				return
 			if intent.is_drag_pickup():
 				_begin_drag(card)
-			elif intent.prompt == &"hand_card_selection":
-				_on_hand_card_clicked(card, -1)
 			else:
 				_on_hand_card_selected(card, -1)
 		BoardIntent.Kind.TOGGLE_PICK:
@@ -610,9 +592,6 @@ func hand_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
 		return BoardIntent.pick_hand_card(_get_current_pid(), card_id, pending_action, &"", &"hand_card")
 	if _discard_selecting and hand == _discard_hand:
 		return BoardIntent.toggle_hand_pick(_discard_player_id, &"hand_discard", card_id, &"hand_card")
-	if _hand_card_selecting and hand == _hand_pick_hand:
-		return BoardIntent.pick_hand_card(_hand_card_player_id, card_id, -1,
-				&"hand_card_selection", &"hand_card")
 	return null
 
 
@@ -645,10 +624,7 @@ func cancel_key() -> bool:
 	if _choice_selecting or (_board.asks.is_open() and _board.asks.view.mandatory):
 		return true # Mandatory — must pick an option / an opponent / the zones
 	if _board.asks.skip(&"skip"):
-		return true # The open ask's skip (a zone target that allows one)
-	if _hand_card_selecting and _hand_card_allow_skip:
-		_skip_hand_card_selection()
-		return true
+		return true # The open ask's skip (a zone or hand card prompt that allows one)
 	if waiting_for_card_select or waiting_for_zone_select or _confirming_pass:
 		_submit_intent(BoardIntent.cancel(_get_current_pid(), &"cancel_key"))
 		return true
@@ -1559,105 +1535,6 @@ func _force_cleanup_discard_selection() -> void:
 	_cleanup_prompt_previews()
 	_emit_ctx("none")
 
-	_update_hand_visibility(_get_current_pid())
-
-
-func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int], prompt: String, allow_skip: bool) -> void:
-	if _session.is_automated_seat(player_id):
-		return
-	var source_id := _get_effect_source_id()
-	if is_multiplayer_game and player_id != local_player_id:
-		_flush_broadcast()
-		var indices_json := JSON.stringify(valid_indices)
-		_pending_interaction = {"method": "hand_card_selection", "args": [indices_json, prompt, allow_skip, source_id], "player": player_id}
-		for peer_id in NetworkManager.peer_player_map:
-			if NetworkManager.peer_player_map[peer_id] == player_id:
-				RpcLogger.log_send("hand_card_selection_requested", indices_json.length() + prompt.length() + 1)
-				_sync._rpc_hand_card_selection_requested.rpc_id(peer_id, indices_json, prompt, allow_skip, source_id)
-		return
-	_play_action_required_if_not_turn_player(player_id)
-	_show_hand_card_selection(player_id, valid_indices, prompt, allow_skip, source_id)
-
-
-func _show_hand_card_selection(player_id: int, valid_indices: Array[int], prompt: String, allow_skip: bool, source_id: String = "") -> void:
-	_hand_card_selecting = true
-	_hand_card_player_id = player_id
-	_hand_card_allow_skip = allow_skip
-
-	# Flip target player's hand face-up so they can see their cards
-	var board: Control = _board.board_for(player_id)
-	board.set_hand_face_down(false)
-
-	# Translate player.hand indices to visual managed_cards indices
-	_hand_card_valid = _hand_indices_to_visual(valid_indices, board, player_id)
-	_hand_pick_hand = _board.hand_for(player_id)
-
-	_disable_all_buttons()
-	card_select_prompt.text = _resolve_translated_text(prompt)
-	action_prompt_panel.visible = true
-	_show_prompt_previews(source_id, "")
-
-	if allow_skip:
-		btn_confirm.text = tr("STR_GB_SKIP")
-	_apply_hand_card_offer()
-
-
-## The hand card selection prompt: the valid cards whose pick (and the
-## answer it makes) the policy allows, and Skip when allowed.
-func _apply_hand_card_offer() -> void:
-	var seat := _hand_card_player_id
-	var offered: Array[int] = []
-	for visual: int in _hand_card_valid:
-		if visual >= _hand_pick_hand.managed_cards.size():
-			continue
-		var card: Control = _hand_pick_hand.managed_cards[visual]
-		var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-		var answer := _answer_probe(seat, &"hand_card_selection")
-		answer.card_id = card_id
-		if _policy_allows(BoardIntent.pick_hand_card(seat, card_id, -1, &"hand_card_selection", BoardIntent.PROBE)) \
-				and _policy_allows(answer):
-			offered.append(visual)
-	_enter_hand_selection(_hand_pick_hand, _hand_card_valid, offered)
-	btn_confirm.disabled = not (_hand_card_allow_skip
-			and _policy_allows(_answer_probe(seat, &"hand_card_selection")))
-	_emit_ctx("hand_select", offered, -1, seat)
-
-
-func _on_hand_card_clicked(card: Control, _index: int) -> void:
-	if not _hand_card_selecting:
-		return
-
-	# Single-select: find the hand index and resolve immediately
-	var hand_mgr: CardManager = _board.hand_for(_hand_card_player_id)
-	# Named by id; the router resolves the hand index (-1 when not found).
-	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-
-	if is_multiplayer_game and _hand_card_player_id != local_player_id:
-		_cleanup_hand_card_selection(hand_mgr)
-		return
-	var intent := BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"hand_card")
-	intent.card_id = card_id
-	_submit_intent(intent, _cleanup_hand_card_selection.bind(hand_mgr))
-
-
-func _skip_hand_card_selection() -> void:
-	var hand_mgr: CardManager = _board.hand_for(_hand_card_player_id)
-	if is_multiplayer_game and _hand_card_player_id != local_player_id:
-		_cleanup_hand_card_selection(hand_mgr)
-		return
-	_submit_intent(BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"skip"),
-			_cleanup_hand_card_selection.bind(hand_mgr))
-
-
-func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
-	_hand_card_selecting = false
-	_emit_ctx("none")
-	hand_mgr.exit_selection_mode()
-	_hand_pick_hand = null
-	action_prompt_panel.visible = false
-	btn_confirm.text = tr("STR_GB_CONFIRM")
-	btn_confirm.disabled = true
-	_cleanup_prompt_previews()
 	_update_hand_visibility(_get_current_pid())
 
 

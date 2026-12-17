@@ -277,8 +277,14 @@ func _on_confirm_pressed() -> void:
 	_sel.confirm_staged()
 
 
-## A hand card clicked (or picked by the pad) in a hand in selection mode.
+## A hand card clicked (or picked by the pad) in a hand in selection mode:
+## the open ask's gesture first (a hand card prompt's pick), else the pick
+## of SelectionController's open step (the action flow's card, the hand
+## discard).
 func _on_hand_card_selected(card: Control, _visual_index: int, hand: CardManager) -> void:
+	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+	if ask_gesture(BoardGesture.hand_card(_board.player_hands.find(hand), card_id, &"hand_card")):
+		return
 	var intent := _sel.hand_pick_intent(hand, card)
 	if intent:
 		submit(intent)

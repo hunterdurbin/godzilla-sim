@@ -184,6 +184,11 @@ Related pieces elsewhere:
   (effect source / card being placed): landing mirrors the card to the big
   right-side preview, and A and Y both open the read-only zoom — never a
   selection.
+  Hand picks (`hand_select`, `hand_discard`, and the hand card prompt
+  `hand_card_selection`, HandCardAsk in BoardAsks) jail the cursor to the
+  hand row and land it on the first selectable card; A on one is the
+  click's pick (`BoardInputRouter.pick_hand_card`, which tries the open
+  ask's `BoardGesture.hand_card` first).
   The All Together **choose-opponent** prompt (`opponent_choice`,
   OpponentChoiceAsk in BoardAsks) free-roams too: the cursor lands on the first lit
   card of a target pick (else Zone 3 of the first candidate) and stays on

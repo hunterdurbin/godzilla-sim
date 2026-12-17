@@ -37,6 +37,13 @@ class FakeContext:
 	var confirm_enabled := false # Confirm (not Skip) pressable
 	var pointer := Vector2(-1, -1)
 	var on_submitted: Callable = Callable() # runs as an intent is executed
+	## Seat 0's hand: the engine's order, and the fan's (drawn right to left).
+	var hand_ids: Array[String] = ["c0", "c1", "c2", "c3"]
+	var fan_ids: Array[String] = ["c3", "c2", "c1", "c0"]
+	var refused_cards: Array[String] = [] # cards whose pick the policy refuses
+	var lit_hand: Dictionary = {} # seat -> fan indices selectable
+	var revealed_hands: Array[int] = [] # seats whose hand was turned face up
+	var hand_visibility_restored := 0
 
 	func _init() -> void:
 		super(null)
@@ -48,6 +55,8 @@ class FakeContext:
 			return not refuse_skip if probe.zone < 0 else probe.zone not in refused
 		if probe.prompt == &"zones_target":
 			return not refuse_answer if probe.is_commit() else probe.zone not in refused
+		if probe.prompt == &"hand_card_selection":
+			return not refuse_skip if probe.card_id.is_empty() else probe.card_id not in refused_cards
 		return int(probe.value) not in refused
 
 	## The router's submit: the policy first, then the step cleanup, then a
@@ -129,6 +138,32 @@ class FakeContext:
 
 	func pointer_position() -> Vector2:
 		return pointer
+
+	func hand_card_ids(seat: int, hand_indices: Array[int]) -> Array[String]:
+		var ids: Array[String] = []
+		for i in hand_indices:
+			if seat == 0 and i < hand_ids.size():
+				ids.append(hand_ids[i])
+		return ids
+
+	func hand_fan_indices(seat: int, card_ids: Array[String]) -> Array[int]:
+		var fan: Array[int] = []
+		for card_id in card_ids:
+			if seat == 0 and card_id in fan_ids:
+				fan.append(fan_ids.find(card_id))
+		return fan
+
+	func light_hand_cards(seat: int, cards: Array[int]) -> void:
+		lit_hand[seat] = cards.duplicate()
+
+	func unlight_hand(seat: int) -> void:
+		lit_hand.erase(seat)
+
+	func reveal_hand(seat: int) -> void:
+		revealed_hands.append(seat)
+
+	func restore_hand_visibility() -> void:
+		hand_visibility_restored += 1
 
 	func using_gamepad() -> bool:
 		return false
@@ -702,6 +737,119 @@ func test_a_zones_target_view_carries_its_count_and_up_to() -> void:
 	assert_bool(_asks.view.up_to).is_false()
 	_asks.open(ZonesTargetAsk.new(0, 1, [0, 2] as Array[int], 2, true, "Destroy cards"))
 	assert_bool(_asks.view.up_to).is_true()
+
+
+# --- Hand card selection ------------------------------------------------------
+
+## Seat 0 picks from its own hand: the engine offers hand indices 1 and 3
+## (cards c1, c3; fan slots 2 and 0).
+func _open_hand_card(allow_skip: bool = false) -> void:
+	_asks.open(HandCardAsk.new(0, [1, 3] as Array[int], "Choose a card", allow_skip, "EBP01-001"))
+
+
+func _hand_lines() -> Array[String]:
+	var lines: Array[String] = []
+	for intent in _ctx.submitted:
+		lines.append("%s seat=%d card=%s prompt=%s source=%s" % [
+				BoardIntent.Kind.keys()[intent.kind], intent.seat, intent.card_id,
+				intent.prompt, intent.source])
+	return lines
+
+
+func test_a_hand_card_prompt_offers_the_valid_cards_of_the_choosers_hand() -> void:
+	_open_hand_card()
+
+	var view := _asks.view
+	assert_str(view.kind).is_equal("hand_card_selection")
+	assert_int(view.chooser).is_equal(0)
+	assert_int(view.hand_pid).is_equal(0)
+	assert_int(view.board_pid).is_equal(-1)
+	assert_array(view.offered).is_equal([2, 0]) # fan slots, in the engine's order
+	assert_bool(view.can_skip).is_false()
+	assert_bool(view.mandatory).is_false()
+	assert_array(_ctx.lit_hand[0]).is_equal([2, 0])
+	assert_array(_ctx.revealed_hands).is_equal([0])
+	assert_str(_ctx.prompt_text).is_equal("Choose a card")
+	assert_array(_ctx.previews).is_equal(["EBP01-001", ""])
+	assert_array(_ctx.skip_button).is_equal([false, false])
+
+
+func test_the_policy_narrows_the_hand_cards_offered() -> void:
+	_ctx.refused_cards = ["c3"] as Array[String]
+	_open_hand_card()
+	assert_array(_asks.view.offered).is_equal([2])
+	assert_array(_ctx.lit_hand[0]).is_equal([2])
+
+
+func test_a_press_on_a_valid_hand_card_picks_it_then_answers_and_closes() -> void:
+	_open_hand_card(true)
+
+	assert_bool(_press(BoardGesture.hand_card(0, "c3", &"hand_card"))).is_true()
+
+	# The golden pair BoardIntentTraceTest pins: the pick, then its answer.
+	assert_array(_hand_lines()).is_equal([
+		"PICK_HAND_CARD seat=0 card=c3 prompt=hand_card_selection source=hand_card",
+		"ANSWER seat=0 card=c3 prompt=hand_card_selection source=hand_card",
+	])
+	assert_bool(_asks.is_open()).is_false()
+	assert_bool(_ctx.lit_hand.has(0)).is_false()
+	assert_int(_ctx.hand_visibility_restored).is_equal(1)
+	assert_array(_ctx.previews).is_empty()
+	assert_str(_ctx.prompt_text).is_empty()
+	assert_array(_ctx.skip_button).is_equal([false, false])
+
+
+func test_cards_the_rules_do_not_offer_and_other_hands_are_not_the_asks() -> void:
+	_open_hand_card()
+	assert_bool(_press(BoardGesture.hand_card(0, "c0", &"hand_card"))).is_false()
+	assert_bool(_press(BoardGesture.hand_card(1, "c3", &"hand_card"))).is_false()
+	assert_bool(_press(BoardGesture.zone(0, 0, &"zone_slot"))).is_false()
+	assert_bool(_press(BoardGesture.board(0, &"board_click"))).is_false()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_a_hand_card_is_not_the_zone_prompts() -> void:
+	_open_zone_target([0, 2] as Array[int])
+	assert_bool(_press(BoardGesture.hand_card(1, "c0", &"hand_card"))).is_false()
+	_open_zones_target([0, 2] as Array[int], 1)
+	assert_bool(_press(BoardGesture.hand_card(1, "c0", &"hand_card"))).is_false()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_a_refused_hand_card_answer_keeps_the_ask_open() -> void:
+	_open_hand_card()
+	_ctx.refused_cards = ["c1"] as Array[String] # after the offer: the pad's A on an unlit card
+	assert_bool(_press(BoardGesture.hand_card(0, "c1", &"hand_card"))).is_true()
+	assert_bool(_asks.is_open(&"hand_card_selection")).is_true()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_a_skippable_hand_card_prompt_shows_skip_and_skips_with_no_card() -> void:
+	_open_hand_card(true)
+	assert_bool(_asks.view.can_skip).is_true()
+	assert_array(_ctx.skip_button).is_equal([true, true])
+
+	assert_bool(_asks.skip(&"skip")).is_true()
+
+	assert_array(_hand_lines()).is_equal(["ANSWER seat=0 card= prompt=hand_card_selection source=skip"])
+	assert_bool(_asks.is_open()).is_false()
+	assert_array(_ctx.skip_button).is_equal([false, false])
+
+
+func test_a_mandatory_hand_card_prompt_takes_no_skip() -> void:
+	_open_hand_card()
+	assert_bool(_asks.skip(&"skip")).is_false()
+	assert_object(_asks.intent_for(BoardGesture.skip(0, &"skip"))).is_null()
+	assert_bool(_asks.is_open(&"hand_card_selection")).is_true()
+
+
+func test_a_hand_card_skip_the_policy_refuses_disables_skip_and_keeps_the_ask_open() -> void:
+	_ctx.refuse_skip = true
+	_open_hand_card(true)
+	assert_array(_ctx.skip_button).is_equal([true, false])
+	assert_bool(_asks.skip(&"skip")).is_true()
+	assert_bool(_asks.is_open(&"hand_card_selection")).is_true()
+	assert_array(_ctx.submitted).is_empty()
 
 
 # --- AskView.only_picks_changed_from ---------------------------------------

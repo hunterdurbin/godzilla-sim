@@ -16,6 +16,7 @@ enum Target {
 	STRATEGY, ## `seat`'s strategy slot `index`
 	SKIP, ## the open ask's Skip: the Skip button, Esc, B (`seat` = the chooser)
 	CONFIRM, ## the open ask's Confirm: the Confirm button, the pad's binding (`seat` = the chooser)
+	HAND_CARD, ## the card `card_id` in `seat`'s hand (a click, the pad's A)
 }
 
 var target: Target
@@ -23,6 +24,8 @@ var target: Target
 var seat: int = -1
 ## ZONE: the zone (0-based); STRATEGY: the strategy slot; -1 otherwise.
 var index: int = -1
+## HAND_CARD: the card's per-copy id; "" otherwise.
+var card_id: String = ""
 var source: StringName = &""
 
 
@@ -56,10 +59,16 @@ static func confirm(confirm_seat: int, confirm_source: StringName) -> BoardGestu
 	return BoardGesture.new(Target.CONFIRM, confirm_seat, confirm_source)
 
 
+static func hand_card(hand_seat: int, hand_card_id: String, hand_source: StringName) -> BoardGesture:
+	var gesture := BoardGesture.new(Target.HAND_CARD, hand_seat, hand_source)
+	gesture.card_id = hand_card_id
+	return gesture
+
+
 ## The zone pressed, or -1 for a gesture on no zone.
 func zone_index() -> int:
 	return index if target == Target.ZONE else -1
 
 
 func _to_string() -> String:
-	return "BoardGesture(%s seat=%d index=%d %s)" % [Target.keys()[target], seat, index, source]
+	return "BoardGesture(%s seat=%d index=%d card=%s %s)" % [Target.keys()[target], seat, index, card_id, source]

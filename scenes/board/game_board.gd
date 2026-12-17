@@ -483,6 +483,7 @@ func _ready() -> void:
 	_router.register_handler("strategy_target", _open_strategy_target)
 	_router.register_handler("zone_target", _open_zone_target)
 	_router.register_handler("zones_target", _open_zones_target)
+	_router.register_handler("hand_card_selection", _open_hand_card_selection)
 
 	if not is_multiplayer_game or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
@@ -2272,7 +2273,17 @@ func _show_remote_card_select(matching: Array[Dictionary], all_cards: Array[Dict
 
 func _show_remote_hand_card_selection(valid_indices: Array[int], prompt: String, allow_skip: bool, source_id: String) -> void:
 	_play_action_required_if_off_turn()
-	_selection._show_hand_card_selection(local_player_id, valid_indices, prompt, allow_skip, source_id)
+	_open_hand_card_selection(local_player_id, valid_indices, prompt, allow_skip, source_id)
+
+
+## Opens the hand card prompt for `seat` (EffectUIRouter's handler on a
+## host / solo board, after the cue for a prompt off `seat`'s turn; the RPC
+## on a client, after its own off-turn cue — the host cue needs the
+## TurnManager, so it is silent there).
+func _open_hand_card_selection(seat: int, valid_indices: Array, prompt: String, allow_skip: bool,
+		source_id: String) -> void:
+	_play_action_required_if_not_turn_player(seat)
+	asks.open(HandCardAsk.new(seat, valid_indices, prompt, allow_skip, source_id))
 
 
 ## Draw / next-turn step: answered at once when the player auto-skips it.

@@ -353,7 +353,7 @@ func _ladder() -> void:
 		return
 
 	# 11. Hand card selection (single click resolves; sometimes skip)
-	if sel._hand_card_selecting:
+	if board.asks.is_open(&"hand_card_selection"):
 		await _shot("hand_card_select")
 		_drive_hand_card_select()
 		return
@@ -423,7 +423,7 @@ func _watchdog() -> void:
 		_fail("stalled %ds; fingerprint=%s busy=%s sel=[cs=%s zs=%s ds=%s hcs=%s zt=%s zst=%s st=%s cp=%s] conf=%s" % [
 			int(STALL_TIMEOUT_S), fingerprint, str(_busy),
 			str(sel.waiting_for_card_select), str(sel.waiting_for_zone_select),
-			str(sel._discard_selecting), str(sel._hand_card_selecting),
+			str(sel._discard_selecting), str(board.asks.is_open(&"hand_card_selection")),
 			str(sel._zone_target_selecting), str(board.asks.is_open(&"zones_target")),
 			str(sel._strategy_target_selecting), str(sel._choice_selecting),
 			str(board._awaiting_confirmation),
@@ -520,19 +520,20 @@ func _drive_hand_discard() -> void:
 
 
 func _drive_hand_card_select() -> void:
-	if sel._hand_card_allow_skip and rng.randf() < 0.25:
+	var view: AskView = board.asks.view
+	if view.can_skip and rng.randf() < 0.25:
 		_log("hand card select: skip")
 		board.btn_confirm.pressed.emit()
 		return
-	var pid: int = sel._hand_card_player_id
-	var hand_mgr: Node = board.hand_for(pid)
-	var indices: Array = hand_mgr.selectable_indices
-	if indices.is_empty():
-		if sel._hand_card_allow_skip:
+	var cards: Array = view.offered
+	if cards.is_empty():
+		if view.can_skip:
 			board.btn_confirm.pressed.emit()
 		return
-	_log("hand card select: picking")
-	hand_mgr.select_card_at(indices[rng.randi() % indices.size()])
+	var hand_mgr: CardManager = board.hand_for(view.hand_pid)
+	var idx: int = cards[rng.randi() % cards.size()]
+	_log("hand card select: card %d of hand %d" % [idx, view.hand_pid])
+	hand_mgr.select_card_at(idx)
 
 
 func _drive_zone_target() -> void:

@@ -20,9 +20,7 @@ var board_pid: int = -1
 ## The slots the rules offer.
 var valid: Array[int] = []
 
-var _prompt: String = ""
-var _source_id: String = ""
-var _previewed := false
+var _prompt: AskPrompt
 
 
 func _init(player_id: int, target_player_id: int, valid_indices: Array, prompt: String,
@@ -30,16 +28,11 @@ func _init(player_id: int, target_player_id: int, valid_indices: Array, prompt: 
 	chooser = player_id
 	board_pid = target_player_id
 	valid.assign(valid_indices)
-	_prompt = prompt
-	_source_id = source_id
+	_prompt = AskPrompt.new(prompt, source_id)
 
 
 func render(ctx: AskContext) -> AskView:
-	ctx.disable_actions()
-	ctx.show_prompt_row(ctx.translate(_prompt))
-	if not _previewed:
-		_previewed = true
-		ctx.show_previews(_source_id, "")
+	_prompt.render(ctx)
 	var offered: Array[int] = []
 	for idx in valid:
 		if ctx.allows(_pick(idx, BoardIntent.PROBE)) and ctx.allows(_answer(idx, BoardIntent.PROBE)):
@@ -73,8 +66,7 @@ func stage(intent: BoardIntent, ctx: AskContext) -> BoardAsk:
 
 func clear(ctx: AskContext) -> void:
 	ctx.light_strategy_slots(board_pid, [] as Array[int])
-	ctx.show_prompt_row("")
-	ctx.clear_previews()
+	_prompt.clear(ctx)
 
 
 func _pick(idx: int, source: StringName) -> BoardIntent:

@@ -109,6 +109,63 @@ func show_picked(seat: int, zone: int, on: bool) -> void:
 		pboard.set_zone_picked(zone, on)
 
 
+## The per-copy ids of the cards at `hand_indices` of `seat`'s hand (the
+## engine's order); an index past the hand is dropped.
+func hand_card_ids(seat: int, hand_indices: Array[int]) -> Array[String]:
+	var hand: Array = _board._get_player_state(seat).hand
+	var ids: Array[String] = []
+	for i in hand_indices:
+		if i < hand.size():
+			ids.append(hand[i].get("id", ""))
+	return ids
+
+
+## Where `card_ids` sit in `seat`'s hand fan (CardManager.managed_cards
+## indices, in `card_ids` order); a card not in the fan is dropped.
+func hand_fan_indices(seat: int, card_ids: Array[String]) -> Array[int]:
+	var fan: Array[int] = []
+	var hand: CardManager = _board.hand_for(seat)
+	if hand == null:
+		return fan
+	for card_id in card_ids:
+		for j in range(hand.managed_cards.size()):
+			var card: Control = hand.managed_cards[j]
+			if "card_data" in card and card.card_data.get("id") == card_id:
+				fan.append(j)
+				break
+	return fan
+
+
+## Puts `seat`'s hand in selection mode with the fan slots `cards`
+## selectable (clickable, and the controller cursor's stops); [] makes no
+## card selectable.
+func light_hand_cards(seat: int, cards: Array[int]) -> void:
+	var hand: CardManager = _board.hand_for(seat)
+	if hand == null:
+		return
+	# The manager reads [] as "every card": pass an index no card has.
+	hand.enter_selection_mode(cards if not cards.is_empty() else [-1] as Array[int])
+
+
+## Takes `seat`'s hand out of selection mode.
+func unlight_hand(seat: int) -> void:
+	var hand: CardManager = _board.hand_for(seat)
+	if hand:
+		hand.exit_selection_mode()
+
+
+## Turns `seat`'s hand face up, so its owner sees what to pick from.
+func reveal_hand(seat: int) -> void:
+	var pboard: Control = _board.board_for(seat)
+	if pboard:
+		pboard.set_hand_face_down(false)
+
+
+## Puts every hand back face up or down as the turn shows it.
+func restore_hand_visibility() -> void:
+	_board._update_hand_visibility(_board._get_current_pid())
+
+
 ## Shows the prompt row with `text`; "" hides it.
 func show_prompt_row(text: String) -> void:
 	_board.card_select_prompt.text = text
