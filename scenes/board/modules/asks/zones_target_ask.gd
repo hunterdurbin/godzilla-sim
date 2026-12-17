@@ -78,6 +78,8 @@ func render(ctx: AskContext) -> AskView:
 	view.count = count
 	view.up_to = up_to
 	view.mandatory = true
+	view.takes_zone_slots = true
+	view.takes_strategy_slots = true
 	return view
 
 

@@ -45,7 +45,7 @@ class FakeContext:
 	var revealed_hands: Array[int] = [] # seats whose hand was turned face up
 	var hand_visibility_restored := 0
 	var hand_picked: Dictionary = {} # seat -> card ids shown picked
-	## The choice panel while shown: seat, options, prompt, card ids, source refs.
+	## The choice panel while shown: options, prompt, card ids, source refs.
 	var choice_panel: Dictionary = {}
 	var choice_panels_shown := 0
 	var choice_enabled: Array[int] = [] # option indices pressable
@@ -186,10 +186,10 @@ class FakeContext:
 	func using_gamepad() -> bool:
 		return false
 
-	func show_choice_panel(seat: int, options: Array[String], prompt: String,
-			card_ids: Array[String], source_refs: Array) -> void:
+	func show_choice_panel(options: Array[String], prompt: String, card_ids: Array[String],
+			source_refs: Array) -> void:
 		choice_panels_shown += 1
-		choice_panel = {"seat": seat, "options": options.duplicate(), "prompt": prompt,
+		choice_panel = {"options": options.duplicate(), "prompt": prompt,
 				"card_ids": card_ids.duplicate(), "source_refs": source_refs.duplicate()}
 
 	func offer_choice_options(offered: Array[int]) -> void:
@@ -1093,7 +1093,8 @@ func test_a_change_to_any_field_besides_the_picks_is_not_a_picks_only_change() -
 		&"kind": &"zone_target", &"chooser": 3, &"board_pid": 2, &"hand_pid": 2,
 		&"offered": [9] as Array[int], &"lit": {2: [1]} as Dictionary[int, Array],
 		&"can_skip": true, &"mandatory": true, &"count": 4, &"up_to": true,
-		&"holds_hand": true, &"options": ["a"] as Array[String],
+		&"holds_hand": true, &"options": ["a"] as Array[String], &"fixed_stops": true,
+		&"takes_zone_slots": true, &"takes_strategy_slots": true, &"collapses_tracker": true,
 	}
 	for prop in AskView.new().get_property_list():
 		var field: StringName = prop.name
@@ -1142,7 +1143,6 @@ func test_a_choice_shows_its_options_in_the_panel_and_offers_each() -> void:
 	assert_array(view.offered).is_equal([0, 1, 2])
 	assert_bool(view.mandatory).is_true()
 	assert_bool(view.can_skip).is_false()
-	assert_int(_ctx.choice_panel["seat"]).is_equal(0)
 	assert_array(_ctx.choice_panel["options"]).is_equal(["first", "second", "third"])
 	assert_str(_ctx.choice_panel["prompt"]).is_equal("Choose")
 	assert_array(_ctx.choice_panel["card_ids"]).is_equal(["EBP01-001", "", "EBP01-002"])
@@ -1183,7 +1183,7 @@ func test_a_refused_option_press_is_signalled_and_leaves_the_choice_open() -> vo
 
 	assert_array(_ctx.submitted).is_empty()
 	assert_bool(_asks.is_open(ChoiceAsk.KIND)).is_true()
-	assert_int(_ctx.choice_panel["seat"]).is_equal(0)
+	assert_dict(_ctx.choice_panel).is_not_empty()
 
 
 func test_a_choice_is_mandatory_and_other_gestures_are_not_its() -> void:
@@ -1195,6 +1195,23 @@ func test_a_choice_is_mandatory_and_other_gestures_are_not_its() -> void:
 	assert_object(_asks.intent_for(BoardGesture.choice_option(0, -1, &"choice_button"))).is_null()
 	assert_object(_asks.intent_for(BoardGesture.zone(0, 0, &"zone_slot"))).is_null()
 	assert_bool(_asks.is_open(ChoiceAsk.KIND)).is_true()
+
+
+func test_a_panel_press_is_the_open_choices_option_for_its_chooser() -> void:
+	# The panel knows no seat: BoardAsks builds the gesture from the open ask.
+	_asks.open(ChoiceAsk.new(2, ["first", "second"] as Array[String], "Choose"))
+
+	assert_bool(_asks.choose_option(1, &"choice_button")).is_true()
+
+	assert_array(_choice_lines()).is_equal(["ANSWER seat=2 prompt=choice value=1 source=choice_button"])
+	assert_bool(_asks.is_open()).is_false()
+
+
+func test_a_panel_press_with_no_choice_open_is_nobodys() -> void:
+	assert_bool(_asks.choose_option(0, &"choice_button")).is_false()
+	_open_zone_target([0, 2] as Array[int])
+	assert_bool(_asks.choose_option(0, &"choice_button")).is_false()
+	assert_array(_ctx.submitted).is_empty()
 
 
 func test_closing_a_choice_hides_its_panel() -> void:
@@ -1236,3 +1253,86 @@ func test_a_toggle_redraw_keeps_the_cursor_and_a_new_ask_does_not() -> void:
 	_open_choice()
 	assert_bool(_asks.view.keeps_cursor_from(AskView.new())).is_false()
 	assert_bool(_asks.view.keeps_cursor_from(null)).is_false()
+
+
+func test_a_fixed_stops_view_keeps_the_cursor_only_when_its_offers_alone_changed() -> void:
+	var changed: Dictionary = {
+		&"kind": &"zone_target", &"chooser": 3, &"board_pid": 2, &"hand_pid": 2,
+		&"lit": {2: [1]} as Dictionary[int, Array], &"can_skip": true, &"mandatory": true,
+		&"count": 4, &"up_to": true, &"holds_hand": true, &"options": ["a"] as Array[String],
+		&"takes_zone_slots": true, &"takes_strategy_slots": true, &"collapses_tracker": true,
+	}
+	for prop in AskView.new().get_property_list():
+		var field: StringName = prop.name
+		if not (prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) \
+				or field in [&"offered", &"picked", &"fixed_stops"]:
+			continue
+		# A new AskView field needs a row above (and a look at the method).
+		assert_bool(changed.has(field)).override_failure_message("no row for AskView.%s" % field).is_true()
+		var old_view := AskView.new()
+		old_view.fixed_stops = true
+		var new_view := AskView.new()
+		new_view.fixed_stops = true
+		new_view.offered = [1] as Array[int]
+		new_view.set(field, changed.get(field))
+		assert_bool(new_view.keeps_cursor_from(old_view)).override_failure_message(field).is_false()
+	var last := AskView.new()
+	var offers_only := AskView.new()
+	offers_only.offered = [1] as Array[int]
+	# Not fixed_stops: the cursor's stops are what it offers.
+	assert_bool(offers_only.keeps_cursor_from(last)).is_false()
+	last.fixed_stops = true
+	offers_only.fixed_stops = true
+	assert_bool(offers_only.keeps_cursor_from(last)).is_true()
+	# One side fixed_stops only: a different ask.
+	last.fixed_stops = false
+	assert_bool(offers_only.keeps_cursor_from(last)).is_false()
+
+
+# --- What GameBoard does for the open ask (AskView capabilities) --------------
+
+## [fixed_stops, takes_zone_slots, takes_strategy_slots, collapses_tracker]
+func _caps() -> Array[bool]:
+	var view := _asks.view
+	return [view.fixed_stops, view.takes_zone_slots, view.takes_strategy_slots, view.collapses_tracker]
+
+
+func test_no_open_ask_asks_the_board_for_anything() -> void:
+	assert_array(_caps()).is_equal([false, false, false, false])
+
+
+func test_a_zone_target_takes_zone_and_strategy_slot_clicks() -> void:
+	_open_zone_target([0, 2] as Array[int])
+	assert_array(_caps()).is_equal([false, true, true, false])
+
+
+func test_a_zones_target_takes_zone_and_strategy_slot_clicks() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	assert_array(_caps()).is_equal([false, true, true, false])
+	_press(BoardGesture.zone(1, 0, &"zone_slot"))
+	assert_array(_caps()).is_equal([false, true, true, false])
+
+
+func test_a_strategy_target_takes_strategy_slot_clicks_only() -> void:
+	_open_strategy_target([0, 2] as Array[int])
+	assert_array(_caps()).is_equal([false, false, true, false])
+
+
+func test_a_choice_has_fixed_stops_and_collapses_the_tracker() -> void:
+	_open_choice()
+	assert_array(_caps()).is_equal([true, false, false, true])
+	_ctx.refused = [1] as Array[int]
+	_asks.refresh()
+	assert_array(_caps()).is_equal([true, false, false, true])
+
+
+func test_the_hand_prompts_and_the_opponent_choice_leave_slot_clicks_to_the_board() -> void:
+	# A slot click during a hand prompt keeps the zone zoom (GameBoard).
+	_open_hand_card()
+	assert_array(_caps()).is_equal([false, false, false, false])
+	_asks.close()
+	_open_hand_discard()
+	assert_array(_caps()).is_equal([false, false, false, false])
+	_asks.close()
+	_choose_player([1, 2] as Array[int])
+	assert_array(_caps()).is_equal([false, false, false, false])

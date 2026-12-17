@@ -87,10 +87,7 @@ var _stack_hover_id: String = "" # Base id shown in _stack_hover_preview
 const CHOICE_CARD_SCENE := preload("res://scenes/cards/Card.tscn")
 const ZONE_PREVIEW_SIZE := Vector2(72, 101) # Small; hover mirrors to the big right-side preview
 var _choice_panel: ChoicePanel = null # The open choice's panel (null: none up)
-var _choice_seat: int = -1 # The chooser whose panel is up
 var _choice_card_dicts: Dictionary = {} # base id -> duplicated card dict cache (every preview)
-var _choice_option_card_ids: Array[String] = [] # base ids parallel to the open options
-var _choice_source_refs: Array = [] # card_location_ref dicts parallel to the open options
 
 # --- Board bridge: widgets ---
 var action_panel: Control
@@ -437,7 +434,7 @@ func press_choice_button(btn: BaseButton) -> bool:
 	var index := choice_panel().option_of(btn) if choice_panel() else -1
 	if index < 0:
 		return false
-	_on_choice_option_pressed(index)
+	_board.input_router.choice_option_pressed(index)
 	return true
 
 
@@ -1538,18 +1535,16 @@ func clear_stack_hover_preview() -> void:
 
 # --- The choice panel (ChoiceAsk's drawing, through AskContext) ---
 
-## Shows the choice panel for `seat` (AskContext.show_choice_panel): the
-## action button rows hide so only the options show, and the prompt row
-## stays hidden (the header is inside the panel). The previews follow the
-## first option's card: the sticky pending-effect slot for a pending
-## ability, else the placed-card slot. A button press is the open ask's
-## CHOICE_OPTION gesture (BoardInputRouter.ask_gesture).
-func open_choice_panel(seat: int, options: Array[String], prompt: String, card_ids: Array[String],
+## Shows the choice panel (AskContext.show_choice_panel): the action button
+## rows hide so only the options show, and the prompt row stays hidden (the
+## header is inside the panel). The previews follow the first option's
+## card: the sticky pending-effect slot for a pending ability, else the
+## placed-card slot. A button press is the open ask's CHOICE_OPTION gesture
+## (BoardInputRouter.choice_option_pressed). The panel holds each option's
+## card and board location for the hover feedback.
+func open_choice_panel(options: Array[String], prompt: String, card_ids: Array[String],
 		source_refs: Array) -> void:
 	close_choice_panel()
-	_choice_seat = seat
-	_choice_option_card_ids = card_ids.duplicate()
-	_choice_source_refs = source_refs.duplicate()
 	_set_action_buttons_visible(false)
 
 	# Bottom edge: clear the mobile bottom bar AND always sit above the hand
@@ -1581,8 +1576,9 @@ func open_choice_panel(seat: int, options: Array[String], prompt: String, card_i
 	for option in options:
 		texts.append(_resolve_translated_text(option))
 	_choice_panel = ChoicePanel.new()
-	_choice_panel.build(_resolve_translated_text(prompt), texts, card_ids, bottom_y, _is_mobile_layout)
-	_choice_panel.option_pressed.connect(_on_choice_option_pressed)
+	_choice_panel.build(_resolve_translated_text(prompt), texts, card_ids, source_refs, bottom_y,
+			_is_mobile_layout)
+	_choice_panel.option_pressed.connect(_board.input_router.choice_option_pressed)
 	_choice_panel.option_hovered.connect(_on_choice_option_hovered)
 	_choice_panel.option_unhovered.connect(_on_choice_option_unhovered)
 	add_child(_choice_panel)
@@ -1606,9 +1602,6 @@ func close_choice_panel() -> void:
 		remove_child(_choice_panel)
 		_choice_panel.queue_free()
 	_choice_panel = null
-	_choice_seat = -1
-	_choice_option_card_ids = []
-	_choice_source_refs = []
 	_cleanup_prompt_previews()
 	_choice_card_dicts.clear()
 	action_prompt_panel.visible = false
@@ -1624,10 +1617,6 @@ func _refresh_choice_select_hint() -> void:
 		return
 	var nav: Node = _board.get_node_or_null("GamepadBoardNav")
 	_choice_panel.show_select_hint(nav.select_toggle_target() if nav else "")
-
-
-func _on_choice_option_pressed(index: int) -> void:
-	_board.input_router.ask_gesture(BoardGesture.choice_option(_choice_seat, index, &"choice_button"))
 
 
 ## Display-only Card.tscn instance for the choice / zone-target previews;
@@ -1686,22 +1675,20 @@ func _on_choice_option_focused(base_id: String) -> void:
 		_prompt_preview_card.set_card_data_dict(dict)
 
 
-func _choice_source_ref(index: int) -> Dictionary:
-	if index < 0 or index >= _choice_source_refs.size():
-		return {}
-	var ref = _choice_source_refs[index]
-	return ref if ref is Dictionary else {}
-
-
 func _on_choice_option_hovered(index: int) -> void:
-	if index < _choice_option_card_ids.size() and not _choice_option_card_ids[index].is_empty():
-		_on_choice_option_focused(_choice_option_card_ids[index])
-	var ref := _choice_source_ref(index)
+	if _choice_panel == null:
+		return
+	var card_id := _choice_panel.card_id(index)
+	if not card_id.is_empty():
+		_on_choice_option_focused(card_id)
+	var ref := _choice_panel.source_ref(index)
 	if not ref.is_empty():
 		_board.set_card_attention(ref, true)
 
 
 func _on_choice_option_unhovered(index: int) -> void:
-	var ref := _choice_source_ref(index)
+	if _choice_panel == null:
+		return
+	var ref := _choice_panel.source_ref(index)
 	if not ref.is_empty():
 		_board.set_card_attention(ref, false)

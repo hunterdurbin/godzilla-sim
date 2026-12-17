@@ -1025,6 +1025,18 @@ func _ready() -> void:
 		await _tick(2)
 		assert(not debug_overlay.visible, "second F3 did not hide the overlay")
 
+	# --- Rematch: the reset clears the cursor's mode with no ask open — a
+	# match can end mid play stage (card_to_zone here), which no ask's close
+	# announces ---
+	sel._enter_zone_selection() # no card needed: the battle-card zones (the hand may be empty by now)
+	await _tick(2)
+	assert(nav._mode == "card_to_zone" and not board.asks.is_open(),
+		"setup: no card_to_zone stage for the rematch leg: %s" % nav._mode)
+	board._execute_rematch() # the reset runs synchronously up to its first frame wait
+	assert(nav._mode == "none", "rematch left the cursor in a stale mode: %s" % nav._mode)
+	await _tick(10) # the new match starts
+	assert(nav._is_active(), "module wedged after the rematch")
+
 	# --- All Together: the choose-opponent prompt by pad (#232) ---
 	board.queue_free()
 	await _tick(3)

@@ -238,14 +238,15 @@ func show_confirm_button(enabled: bool) -> void:
 	btn.disabled = not enabled
 
 
-## Shows the choice panel (SelectionController's ChoicePanel) for `seat`:
-## a button per option in `options` (untranslated), the prompt header,
-## each option's card thumb (`card_ids`, "" for none) and the board card it
-## points at on hover (`source_refs`, {} for none). The action buttons hide
-## while it is up; its buttons press as CHOICE_OPTION gestures.
-func show_choice_panel(seat: int, options: Array[String], prompt: String,
-		card_ids: Array[String], source_refs: Array) -> void:
-	_board._selection.open_choice_panel(seat, options, prompt, card_ids, source_refs)
+## Shows the choice panel (SelectionController's ChoicePanel): a button per
+## option in `options` (untranslated), the prompt header, each option's card
+## thumb (`card_ids`, "" for none) and the board card it points at on hover
+## (`source_refs`, {} for none). The action buttons hide while it is up; its
+## buttons press as the open ask's CHOICE_OPTION gestures
+## (BoardAsks.choose_option, for its chooser).
+func show_choice_panel(options: Array[String], prompt: String, card_ids: Array[String],
+		source_refs: Array) -> void:
+	_board._selection.open_choice_panel(options, prompt, card_ids, source_refs)
 
 
 ## Enables the choice panel's options at `offered`, disables the rest.

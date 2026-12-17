@@ -6,9 +6,11 @@ extends PanelContainer
 ## right edge, its prompt header inside, a button per option (with the
 ## option's card thumb) in a column that scrolls when there are more options
 ## than fit, and the controller's Select hint row. Presentation only: a
-## button press, hover and unhover are signalled with the option's index,
-## and SelectionController turns them into the ask's gesture and the hover
-## feedback (hunterdurbin/godzilla-sim-issue-tracker#259).
+## button press, hover and unhover are signalled with the option's index; a
+## press is the open ask's gesture (BoardInputRouter.choice_option_pressed),
+## and SelectionController turns a hover into its feedback from the option's
+## card and board location (`card_id`, `source_ref`), held here for it
+## (hunterdurbin/godzilla-sim-issue-tracker#259).
 ##
 ## Built hidden from no scene: `build` once, then add it to the tree. Node
 ## names (`ChoiceInner/ChoiceHeader`, `ChoiceContainer`, `SelectHintRow`)
@@ -36,18 +38,23 @@ var container: VBoxContainer = null
 var hint_row: OverlayHintRow = null
 
 var _scroll: ScrollContainer = null
+var _card_ids: Array[String] = []
+var _source_refs: Array = []
 var _bottom_y: float = 0.0
 var _max_height: float = 0.0
 var _hint_target: String = "?" # last rendered select-toggle target
 
 
 ## Builds the panel: `prompt` and `option_texts` as shown (translated),
-## `card_ids` each option's card ("" for none), its bottom edge at
+## `card_ids` each option's card ("" for none), `source_refs` each option's
+## board location (card_location_ref dict, {} for none), its bottom edge at
 ## `bottom_y` (canvas y), the touch-sized buttons of the mobile layout when
 ## `mobile`.
-func build(prompt: String, option_texts: Array[String], card_ids: Array[String], bottom_y: float,
-		mobile: bool) -> void:
+func build(prompt: String, option_texts: Array[String], card_ids: Array[String], source_refs: Array,
+		bottom_y: float, mobile: bool) -> void:
 	name = "ChoicePanel"
+	_card_ids = card_ids.duplicate()
+	_source_refs = source_refs.duplicate()
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.06, 0.07, 0.10, 0.9)
 	panel_style.set_corner_radius_all(8)
@@ -153,6 +160,19 @@ func _arm_fit() -> void:
 func offer(offered: Array[int]) -> void:
 	for i in range(buttons.size()):
 		buttons[i].disabled = i not in offered
+
+
+## Option `index`'s card (base id), "" for none.
+func card_id(index: int) -> String:
+	return _card_ids[index] if index >= 0 and index < _card_ids.size() else ""
+
+
+## Option `index`'s board location (card_location_ref dict), {} for none.
+func source_ref(index: int) -> Dictionary:
+	if index < 0 or index >= _source_refs.size():
+		return {}
+	var ref: Variant = _source_refs[index]
+	return ref if ref is Dictionary else {}
 
 
 ## The option `btn` answers, -1 for a button not this panel's.

@@ -360,6 +360,15 @@ func _asks() -> BoardAsks:
 	return _board.get("asks") if _board else null
 
 
+## A press on option `index` of the choice panel (its button's click, or
+## SelectionController.press_choice_button for the pad's A): the open ask's
+## option, for its chooser (BoardAsks.choose_option).
+func choice_option_pressed(index: int) -> void:
+	var asks := _asks()
+	if asks != null:
+		asks.choose_option(index, &"choice_button")
+
+
 ## A strategy slot click on `board_pid`'s board while a step is open.
 func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
 	if ask_gesture(BoardGesture.strategy(board_pid, strategy_idx, &"strategy_slot")):

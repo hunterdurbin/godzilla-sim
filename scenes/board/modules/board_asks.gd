@@ -144,6 +144,14 @@ func confirm(source: StringName) -> bool:
 	return _ask != null and press(BoardGesture.confirm(view.chooser, source))
 
 
+## A press on option `index` of the choice panel (a click, the pad's A:
+## BoardInputRouter.choice_option_pressed): the open ask's CHOICE_OPTION
+## gesture for its chooser (`view.chooser`), submitted as `press` submits
+## it. True when the ask took the press.
+func choose_option(index: int, source: StringName) -> bool:
+	return _ask != null and press(BoardGesture.choice_option(view.chooser, index, source))
+
+
 ## Whether `intent` is the open ask's (its prompt is the ask's kind): the
 ## router stages it here, not in SelectionController.
 func owns(intent: BoardIntent) -> bool:

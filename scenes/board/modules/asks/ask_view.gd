@@ -49,6 +49,24 @@ var options: Array[String] = []
 var can_skip: bool = false
 ## The ask must be answered: Esc / B do nothing.
 var mandatory: bool = false
+## The controller cursor's stops are the ask's own widgets, which stay
+## whatever it offers (the choice's option buttons, disabled or not): a
+## redraw that changes only `offered` leaves the cursor where it is
+## (`keeps_cursor_from`).
+var fixed_stops: bool = false
+## A click on a zone slot is the ask's gesture (GameBoard routes it to
+## BoardInputRouter) instead of opening that zone's stack viewer: the zone
+## prompts, whose picks are zone slots. False for every other ask — a hand
+## prompt keeps the zone viewer.
+var takes_zone_slots: bool = false
+## A click on a strategy slot goes to BoardInputRouter instead of opening
+## the slot's stack viewer: the strategy target, whose picks are strategy
+## slots, and the zone prompts, which take it as no gesture of theirs (the
+## click does nothing while they are open).
+var takes_strategy_slots: bool = false
+## The turn tracker collapses while the ask is open (its panel takes the
+## tracker's room): the choice.
+var collapses_tracker: bool = false
 
 
 ## Whether this view differs from `other` in `picked` alone — a toggle's
@@ -60,14 +78,13 @@ func only_picks_changed_from(other: AskView) -> bool:
 
 ## Whether a redraw from `other` to this view leaves the controller cursor
 ## where it is (GameBoard re-announces the ask otherwise, which lands the
-## cursor on its first element): a toggle that changed only the picks, or an
-## option ask whose redraw changed at most which options it offers — the
-## cursor's stops are its option buttons, which stay (a card flight ending,
-## a policy change). False for a null `other`.
+## cursor on its first element): a toggle that changed only the picks, or a
+## `fixed_stops` ask whose redraw changed at most what it offers (a card
+## flight ending, a policy change). False for a null `other`.
 func keeps_cursor_from(other: AskView) -> bool:
 	if only_picks_changed_from(other):
 		return true
-	return other != null and not options.is_empty() and _same_but(other, [&"offered"])
+	return other != null and fixed_stops and _same_but(other, [&"offered"])
 
 
 ## Whether every script field but `skipped` is equal in `other`.

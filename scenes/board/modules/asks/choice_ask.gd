@@ -45,7 +45,7 @@ func render(ctx: AskContext) -> AskView:
 	ctx.disable_actions()
 	if not _shown:
 		_shown = true
-		ctx.show_choice_panel(chooser, options, _prompt, _card_ids, _source_refs)
+		ctx.show_choice_panel(options, _prompt, _card_ids, _source_refs)
 	var offered: Array[int] = []
 	for i in range(options.size()):
 		if ctx.allows(_answer(i, BoardIntent.PROBE)):
@@ -57,6 +57,8 @@ func render(ctx: AskContext) -> AskView:
 	view.options = options.duplicate()
 	view.offered = offered
 	view.mandatory = true
+	view.fixed_stops = true
+	view.collapses_tracker = true
 	return view
 
 

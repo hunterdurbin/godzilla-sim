@@ -1361,6 +1361,10 @@ func _execute_rematch() -> void:
 	# 5. Restore action panel and hide overlays
 	_first_player.finish()
 	asks.close()
+	# The controller cursor leaves whatever prompt or play stage it was in
+	# (a match can end mid card_to_zone / confirm), ask open or not: `close`
+	# announces nothing when none is.
+	_selection.announce_prompt("none", [])
 	_selection._cleanup_prompt_previews()
 	_effect_stack.reset()
 	_clear_card_attention()
@@ -1855,7 +1859,7 @@ func _apply_card_highlight(pid: int, card_id: String, highlighted: bool) -> void
 
 
 func _update_tracker_collapse() -> void:
-	_tracker.set_collapsed(asks.is_open(ChoiceAsk.KIND) or _effect_stack.has_rows())
+	_tracker.set_collapsed(asks.view.collapses_tracker or _effect_stack.has_rows())
 
 
 func set_log_prompt_dim(active: bool) -> void:
@@ -1941,8 +1945,7 @@ func _stack_view_header(single_key: String, under_key: String, n: int, total: in
 func _on_zone_slot_clicked(zone_num: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("zone", pid, zone_num - 1):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or asks.is_open(ZoneTargetAsk.KIND) \
-			or asks.is_open(ZonesTargetAsk.KIND):
+	if waiting_for_card_select or waiting_for_zone_select or asks.view.takes_zone_slots:
 		input_router.zone_slot_clicked(pid, zone_num - 1)
 		return
 	var player := _get_player_state(pid)
@@ -1999,8 +2002,7 @@ func _on_strategy_slot_right_clicked(strategy_idx: int, pid: int) -> void:
 func _on_strategy_slot_clicked(strategy_idx: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("strategy", pid, strategy_idx):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or asks.is_open(ZoneTargetAsk.KIND) \
-			or asks.is_open(ZonesTargetAsk.KIND) or asks.is_open(StrategyTargetAsk.KIND):
+	if waiting_for_card_select or waiting_for_zone_select or asks.view.takes_strategy_slots:
 		input_router.strategy_slot_clicked(pid, strategy_idx)
 		return
 	var player := _get_player_state(pid)
@@ -2318,7 +2320,8 @@ func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], pr
 ## (`selection_context_changed`, which lands it on the prompt's first
 ## element) — except a redraw that leaves the cursor where it is
 ## (`AskView.keeps_cursor_from`: a zones target toggle, a choice re-deriving
-## its offers). The turn tracker collapses while a choice is open.
+## its offers). The turn tracker collapses while the ask asks it to
+## (`AskView.collapses_tracker`: a choice).
 func _on_ask_view_changed(view: AskView) -> void:
 	var last := _announced_view
 	_announced_view = view

@@ -57,6 +57,8 @@ func render(ctx: AskContext) -> AskView:
 	view.board_pid = board_pid
 	view.offered = offered
 	view.can_skip = allow_skip
+	view.takes_zone_slots = true
+	view.takes_strategy_slots = true
 	return view
 
 

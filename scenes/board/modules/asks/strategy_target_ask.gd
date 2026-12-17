@@ -43,6 +43,7 @@ func render(ctx: AskContext) -> AskView:
 	view.chooser = chooser
 	view.board_pid = board_pid
 	view.offered = offered
+	view.takes_strategy_slots = true
 	return view
 
 
