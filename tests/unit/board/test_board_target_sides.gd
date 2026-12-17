@@ -45,3 +45,19 @@ func test_bottom_seat_is_the_one_missing_from_the_row() -> void:
 	assert_int(BoardTargets.bottom_seat_of([1, 2, 3] as Array[int])).is_equal(0)
 	assert_int(BoardTargets.bottom_seat_of([3, 0, 1] as Array[int])).is_equal(2)
 	assert_int(BoardTargets.bottom_seat_of([2, 0] as Array[int])).is_equal(1)
+
+
+func test_a_row_with_gaps_names_no_bottom_seat() -> void:
+	# Seats are 0..n with no gaps; a row that breaks that names no seat
+	# (and pushes an error) rather than a wrong one.
+	assert_int(BoardTargets.bottom_seat_of([1, 3, 4] as Array[int])).is_equal(-1)
+	assert_int(BoardTargets.bottom_seat_of([1, 1, 2] as Array[int])).is_equal(-1)
+	assert_str(BoardTargets.side_of_seat(0, [1, 3, 4] as Array[int])).is_equal("")
+
+
+func test_row_side_names_and_parses_back() -> void:
+	for k in range(4):
+		assert_int(BoardTargets.row_index_of(BoardTargets.row_side(k))).is_equal(k)
+	assert_str(BoardTargets.element_id(BoardTargets.row_side(1), "z3")).is_equal("top1_z3")
+	assert_int(BoardTargets.row_index_of("bot")).is_equal(-1)
+	assert_int(BoardTargets.row_index_of("top")).is_equal(-1)

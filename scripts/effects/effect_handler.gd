@@ -70,14 +70,10 @@ var choice_card_ids: Array[String] = []
 ## Empty for generic effect choices; cleared when the choice resolves.
 var choice_source_refs: Array[Dictionary] = []
 
-## A PICK_ANY target pick's choose_opponent (OpponentChoice.TARGET_BOARD;
-## DestructionEngine._pick_zone_refs): player id -> the zones of that
-## player's board the pick may take, and the (player, zone) cards already
-## picked. The board prompt lights them on every candidate's board at once
-## (OpponentChoicePrompt; hunterdurbin/godzilla-sim-issue-tracker#232).
-## Empty outside that choice.
-var target_board_zones: Dictionary = {}
-var target_board_picked: Array[Vector2i] = []
+## The PICK_ANY target pick asking for its board now (TargetBoardPick;
+## DestructionEngine._pick_zone_refs), null otherwise. Presentation only: the
+## board prompt reads it (hunterdurbin/godzilla-sim-issue-tracker#232).
+var target_board_pick: TargetBoardPick = null
 
 ## Base id of the card being placed by the most recent select_zone_target
 ## ("" when the prompt is zone-only, e.g. destroy). The zone-target UI reads

@@ -558,17 +558,17 @@ static func _split_opponent_row(map: Dictionary, rows: int, rect_of: Callable) -
 	var row_lower: Array[String] = []
 	for k in range(rows):
 		for rest in ROW_LOWER_LINE:
-			row_lower.append("top%d_%s" % [k, rest])
+			row_lower.append(_row_id(k, rest))
 	for k in range(rows):
 		for id in top_ids:
-			var rest := id.substr(4)
-			var copy_id := "top%d_%s" % [k, rest]
+			var rest := _table_element(id)
+			var copy_id := _row_id(k, rest)
 			var entry := {}
 			for dir: String in map[id]:
 				var targets: Array = []
 				for target: String in map[id][dir]:
 					if target.begins_with("top_"):
-						targets.append("top%d_%s" % [k, target.substr(4)])
+						targets.append(_row_id(k, _table_element(target)))
 					elif target.begins_with("bot_"):
 						targets.append(_nearest_id(copy_id, BOT_UPPER_LINE, rect_of))
 					else:
@@ -577,17 +577,17 @@ static func _split_opponent_row(map: Dictionary, rows: int, rect_of: Callable) -
 			if rest in ROW_TOP_LINE:
 				entry["up"] = []
 			if k < rows - 1 and ROW_RIGHT_SEAM.has(rest):
-				entry["right"] = ["top%d_%s" % [k + 1, ROW_RIGHT_SEAM[rest]]]
+				entry["right"] = [_row_id(k + 1, ROW_RIGHT_SEAM[rest])]
 			if k > 0 and ROW_LEFT_SEAM.has(rest):
 				var back: Array = []
 				for left_rest: String in ROW_LEFT_SEAM[rest]:
-					back.append("top%d_%s" % [k - 1, left_rest])
+					back.append(_row_id(k - 1, left_rest))
 				entry["left"] = back
 			map[copy_id] = entry
 	for id in top_ids:
 		map.erase(id)
 	for id: String in map:
-		if id.begins_with("top"):
+		if BoardTargets.row_index_of(id.get_slice("_", 0)) >= 0:
 			continue
 		var entry: Dictionary = map[id]
 		for dir: String in entry:
@@ -600,9 +600,20 @@ static func _split_opponent_row(map: Dictionary, rows: int, rect_of: Callable) -
 				else:
 					var copies: Array[String] = []
 					for k in range(rows):
-						copies.append("top%d_%s" % [k, target.substr(4)])
+						copies.append(_row_id(k, _table_element(target)))
 					targets.append(_nearest_id(id, copies, rect_of))
 			entry[dir] = _dedup(targets)
+
+
+## The k-th row board's copy of a table element (`top<k>_<element>`;
+## BoardTargets names the sides).
+static func _row_id(k: int, element: String) -> String:
+	return BoardTargets.element_id(BoardTargets.row_side(k), element)
+
+
+## A two-seat table id's element (`top_z3` -> `z3`).
+static func _table_element(id: String) -> String:
+	return id.substr(id.find("_") + 1)
 
 
 ## The candidate nearest (center X) to `source_id`; the first without rects.

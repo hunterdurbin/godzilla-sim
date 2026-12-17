@@ -30,7 +30,11 @@ extends Node
 ##     during a mandatory choice: A opens the pile/stack viewers, plays and
 ##     End Main stay dead, B returns), the ring sits on the choice button's
 ##     REAL rect from the first settled frame, and the Select hint rows
-##     name their destination.
+##     name their destination;
+##   - All Together (a second, four-seat board): the choose-opponent prompt
+##     lands on the first lit card, dpad walks across the row's boards, A on
+##     an unlit zone answers the board alone, the next pick stays on that
+##     board, A on a lit card answers the board and remembers the card.
 ##
 ## Set VERIFY_SHOT_DIR to capture screenshots at the effects-area steps
 ## (headful runs only).
@@ -1021,5 +1025,85 @@ func _ready() -> void:
 		await _tick(2)
 		assert(not debug_overlay.visible, "second F3 did not hide the overlay")
 
+	# --- All Together: the choose-opponent prompt by pad (#232) ---
+	board.queue_free()
+	await _tick(3)
+	await _test_all_together_choose_opponent()
+
 	print("GAMEPAD_NAV_TEST_PASS")
 	get_tree().quit(0)
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#232: at a four-seat All Together
+## table a GvKG-style board pick lands the cursor on the first lit card, dpad
+## walks across the row's boards, A on a candidate's unlit zone answers the
+## board alone, the next pick keeps the cursor on that board (its first lit
+## card), and A on a lit card answers the board and remembers the card.
+func _test_all_together_choose_opponent() -> void:
+	var cfg := SessionConfig.from_singletons()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 4
+	for i in range(cfg.player_names.size(), 4):
+		cfg.player_names.append("Player %d" % (i + 1))
+	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
+	board.session_config_override = cfg
+	get_tree().root.add_child(board)
+	await _tick(30)
+	var tm: TurnManager = board.turn_manager
+	for _i in range(400):
+		if tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
+			break
+		if board.btn_confirm.visible and not board.btn_confirm.disabled:
+			board.btn_confirm.pressed.emit()
+		await _tick(1)
+	assert(tm.flow_state == TurnManager.FlowState.AWAITING_ACTION, "AT board never awaited an action")
+	if not GamepadHelper.is_using_gamepad():
+		await _press_physical(JOY_BUTTON_A)
+	var prompt: OpponentChoicePrompt = board.opponent_choice
+	var nav: Node = board.get_node("GamepadBoardNav")
+	var pick := TargetBoardPick.new()
+	pick.zones.assign({1: [1], 2: [2, 4], 3: [0]})
+	pick.count = 3
+	tm.effect_handler.target_board_pick = pick
+	var answers: Array[int] = []
+	var ask := func() -> void:
+		var choices: Array[int] = [1, 2, 3]
+		# Not redundant: SignalPlayerInput's override is a coroutine.
+		@warning_ignore("redundant_await")
+		var chosen: int = await tm.player_input.choose_opponent(0, choices, "Destroy",
+				PlayerInput.OpponentChoice.TARGET_BOARD)
+		answers.append(chosen)
+	ask.call()
+	# Offers wait for card flights to land (FlightQueue.holds), then re-derive.
+	for _i in range(300):
+		if not prompt.offered.is_empty():
+			break
+		await _tick(1)
+	await _tick(2)
+	assert(prompt.is_open, "the choose-opponent prompt did not open")
+	assert(nav._mode == "opponent_choice", "nav missed the prompt: %s" % nav._mode)
+	# Seat 1 is the row's first board (top0); its lit zone is Zone 2.
+	assert(nav._element == "top0_z2", "cursor did not land on the first lit card: %s" % nav._element)
+	_assert_no_focus(board, "choose-opponent landing")
+	# Walk right across the row onto seat 2's board, to its unlit Zone 4.
+	for _i in range(20):
+		if nav._element == "top1_z4":
+			break
+		await _tap(&"pad_nav_right")
+	assert(nav._element == "top1_z4", "dpad right never reached seat 2's Zone 4: %s" % nav._element)
+	assert(board.board_for(2)._choice_ring != null and board.board_for(2)._choice_ring.visible,
+			"seat 2's board is not ringed under the cursor")
+	await _tap(&"pad_confirm")
+	assert(answers == [2], "A on an unlit zone did not answer seat 2: %s" % [answers])
+	assert(not prompt.is_open, "the prompt stayed open after the answer")
+	assert(prompt.take_pre_pick(2, [2, 3, 4] as Array[int]) == -1, "an unlit zone was remembered as the card")
+	# The next pick: the cursor stays on seat 2's board, on its first lit card.
+	ask.call()
+	await _tick(5)
+	assert(nav._element == "top1_z3", "next pick left seat 2's board: %s" % nav._element)
+	await _tap(&"pad_confirm")
+	assert(answers == [2, 2], "A on a lit card did not answer seat 2: %s" % [answers])
+	assert(prompt.take_pre_pick(2, [2, 4] as Array[int]) == 2, "A on a lit card did not remember it")
+	tm.effect_handler.target_board_pick = null
+	board.queue_free()
+	await _tick(3)

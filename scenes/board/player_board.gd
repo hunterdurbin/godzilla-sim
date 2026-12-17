@@ -1673,6 +1673,25 @@ func highlight_valid_zones(valid_zone_indices: Array[int]) -> void:
 			zone_slots[i].set_highlighted(i in valid_zone_indices)
 
 
+## Marks zone `zone` (0-based) picked — the selected look a multi-pick
+## prompt gives its picks — or not; out-of-range zones are ignored.
+func set_zone_picked(zone: int, on: bool) -> void:
+	var slot := _zone_slot(zone)
+	if slot:
+		slot.set_selected(on)
+
+
+## Zone `zone`'s (0-based) drawn rect in canvas coordinates; Rect2() for a
+## zone the board does not have.
+func zone_drawn_rect(zone: int) -> Rect2:
+	var slot := _zone_slot(zone)
+	return drawn_rect(slot).abs() if slot else Rect2()
+
+
+func _zone_slot(zone: int) -> Slot:
+	return zone_slots[zone] if zone >= 0 and zone < zone_slots.size() else null
+
+
 func highlight_strategy_zones() -> void:
 	for slot in strategy_slots:
 		if slot and not slot.has_card():

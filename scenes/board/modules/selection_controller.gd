@@ -1730,6 +1730,10 @@ func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
 
 
 func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
+	# A PICK_ANY pick answered on a lit card (OpponentChoicePrompt): that
+	# card answers this zone prompt too, as a click on it would. Taken (and
+	# so forgotten) on every path, used only by the local prompt below.
+	var pre_pick: int = _board.opponent_choice.take_pre_pick(target_player_id, valid_zones)
 	if _session.is_automated_seat(player_id):
 		return
 	# Base id of the card being placed ("" for zone-only prompts like destroy).
@@ -1747,10 +1751,7 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 				_sync._rpc_zone_target_requested.rpc_id(peer_id, target_player_id, zones_json, prompt, allow_skip, card_id, source_id)
 		return
 	_show_zone_target_selection(player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
-	# A PICK_ANY pick answered on a lit card (OpponentChoicePrompt): that
-	# card answers this zone prompt too, as a click on it would — deferred,
-	# out of the engine's resolve call.
-	var pre_pick: int = _board.opponent_choice.take_pre_pick(target_player_id, valid_zones)
+	# Deferred: out of the engine's resolve call.
 	if pre_pick >= 0:
 		_board.input_router.zone_slot_clicked.call_deferred(target_player_id, pre_pick)
 

@@ -162,11 +162,14 @@ phase the context is evaluated in. At Head-to-head it is always
 - `PICK_ANY` (target picks): each card picked may belong to any opponent in
   the pool (AT-6.2.3). The script passes `ctx.opponents` to a pool-aware
   primitive (`destroy_zone_target(s)_among`). While it asks for the board
-  (`TARGET_BOARD`), `EffectHandler.target_board_zones` (player id → the
-  zones the pick may take) and `target_board_picked` (the cards picked so
-  far) let the board light every candidate's cards at once, so a click on a
-  card answers both the board and the zone
-  (OpponentChoicePrompt; hunterdurbin/godzilla-sim-issue-tracker#232).
+  (`TARGET_BOARD`), `EffectHandler.target_board_pick` (a `TargetBoardPick`:
+  each board's pickable zones, the cards picked so far, the count) lets the
+  board light every candidate's cards at once, so a click on a card answers
+  both the board and the zone (OpponentChoicePrompt;
+  hunterdurbin/godzilla-sim-issue-tracker#232). It is presentation only —
+  the engine never reads it back — and lives beside the port rather than in
+  it because `choose_opponent` names candidates only (bots, scripted input
+  and every PlayerInput would otherwise carry a payload they ignore).
 - `EACH` (unselective sweeps): every opponent in the pool (AT-6.2.1). The
   script loops `ctx.opponents`, or `ctx.you_and_opponents()` for "both
   players" / "each player".

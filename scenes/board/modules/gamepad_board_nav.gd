@@ -466,7 +466,7 @@ func _apply_context() -> void:
 ## it is ringed bold.
 func _enter_opponent_choice() -> void:
 	var prompt := _opponent_choice()
-	var lit: Dictionary = prompt.lit_zones if prompt else {}
+	var lit: Dictionary[int, Array] = prompt.lit_zones if prompt else ({} as Dictionary[int, Array])
 	# Still on a candidate's board (the next card of a pick): stay on that
 	# board, on its first lit card when the cursor is not on one.
 	var here := _resolve(_element) if _element != "" else {}
@@ -482,13 +482,13 @@ func _enter_opponent_choice() -> void:
 	var land := OpponentChoicePrompt.landing(seats, lit)
 	if land.x < 0:
 		return
-	var id := "%s_z%d" % [_side_for_pid(land.x), land.y + 1]
+	var id := BoardTargets.element_id(_side_for_pid(land.x), "z%d" % (land.y + 1))
 	if _element_valid(id):
 		_enter_element(id)
 
 
 func _opponent_choice() -> OpponentChoicePrompt:
-	return _board.get("opponent_choice") as OpponentChoicePrompt
+	return _board.opponent_choice
 
 
 func _first_ctx_element() -> String:

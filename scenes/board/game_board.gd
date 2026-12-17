@@ -980,6 +980,30 @@ func opponent_row_seats() -> Array[int]:
 	return all_together_layout.row_seats()
 
 
+## A prompt a board module owns tells the controller cursor about itself
+## (SelectionController.selection_context_changed; OpponentChoicePrompt:
+## mode `opponent_choice`, `valid` = the seats offered, `none` once closed).
+func announce_prompt(mode: String, valid: Array[int]) -> void:
+	_selection.announce_prompt(mode, valid)
+
+
+## Locks every action button while a module's prompt is open.
+func disable_action_buttons() -> void:
+	_disable_all_buttons()
+
+
+## An engine prompt's text as shown: a `STR_` key translated, else as is.
+func translated_text(text: String) -> String:
+	return _resolve_translated_text(text)
+
+
+## Shows or blanks the Cancel / Confirm row. A mandatory prompt with nothing
+## to confirm (OpponentChoicePrompt) blanks it rather than show two dead
+## buttons; the row keeps its place so the action panel does not shift.
+func set_step_buttons_shown(on: bool) -> void:
+	action_panel.get_node("Row0").modulate.a = 1.0 if on else 0.0
+
+
 ## The seat whose turn it is (host or client state).
 func current_seat() -> int:
 	return _get_current_pid()

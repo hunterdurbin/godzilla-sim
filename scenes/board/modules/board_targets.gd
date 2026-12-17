@@ -38,6 +38,8 @@ extends Node
 ## control while the element itself is not drawn.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+## The All Together row's side names: `top0`, `top1`, … (`row_side`).
+const ROW_SIDE_PREFIX := "top"
 
 ## Seat-node name -> playmat nav-id suffix (`<side>_<suffix>`).
 const SEAT_ALIASES := {
@@ -176,7 +178,27 @@ func side_for_pid(pid: int) -> String:
 ## The All Together row's opponent boards (`top<k>` sides; 0 at Head-to-head,
 ## whose one opponent board is `top`).
 func row_board_count() -> int:
-	return (_board.opponent_row_seats() as Array).size()
+	return _board.opponent_row_seats().size()
+
+
+## The k-th board of the All Together row's side name (`top<k>`, k from the
+## left). The one place it is built; `row_index_of` parses it back.
+static func row_side(k: int) -> String:
+	return "%s%d" % [ROW_SIDE_PREFIX, k]
+
+
+## The row index a `top<k>` side names; -1 for any other side (`bot`,
+## Head-to-head's `top`, junk).
+static func row_index_of(side: String) -> int:
+	if not side.begins_with(ROW_SIDE_PREFIX):
+		return -1
+	var digits := side.substr(ROW_SIDE_PREFIX.length())
+	return digits.to_int() if not digits.is_empty() and digits.is_valid_int() else -1
+
+
+## A playmat nav id: `<side>_<element>` (`bot_z2`, `top1_rage`).
+static func element_id(side: String, element: String) -> String:
+	return "%s_%s" % [side, element]
 
 
 ## `seat`'s side at an All Together table whose opponents' row is `row`
@@ -186,28 +208,31 @@ func row_board_count() -> int:
 static func side_of_seat(seat: int, row: Array[int]) -> String:
 	var k := row.find(seat)
 	if k >= 0:
-		return "top%d" % k
-	return "bot" if seat == bottom_seat_of(row) else ""
+		return row_side(k)
+	return "bot" if seat >= 0 and seat == bottom_seat_of(row) else ""
 
 
 ## The seat drawn on `side` (side_of_seat's inverse); -1 for none.
 static func seat_of_side(side: String, row: Array[int]) -> int:
 	if side == "bot":
 		return bottom_seat_of(row)
-	var digits := side.trim_prefix("top")
-	if digits == side or digits.is_empty() or not digits.is_valid_int():
-		return -1
-	var k := digits.to_int()
+	var k := row_index_of(side)
 	return row[k] if k >= 0 and k < row.size() else -1
 
 
 ## Your seat at an All Together table: the one seat its opponents' `row`
-## leaves out.
+## leaves out. Seats are 0 … row.size() with no gaps (GameState: players[i]
+## is seat i); a row that breaks that names no bottom seat (-1, and an
+## error), never a wrong one.
 static func bottom_seat_of(row: Array[int]) -> int:
+	var missing: Array[int] = []
 	for seat in range(row.size() + 1):
 		if seat not in row:
-			return seat
-	return -1
+			missing.append(seat)
+	if missing.size() != 1:
+		push_error("BoardTargets.bottom_seat_of: row %s is not every seat but one of 0..%d" % [row, row.size()])
+		return -1
+	return missing[0]
 
 
 # --- Lesson spotlight names --------------------------------------------------

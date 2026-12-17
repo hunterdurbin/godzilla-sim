@@ -293,8 +293,10 @@ are cursor stops on the board map — confirm on one opens its viewer.
 `tests/unit/gamepad/` (glyph files exist per type, detect_type table, rebind
 swap-on-conflict + persistence, the nav graph incl. the All Together row);
 `tests/ui/GamepadBoardNavTest.tscn` boots a solo board and drives the cursor
-with injected actions. The All Together board (row boards, the
-choose-opponent prompt by pad) runs headfully in the verify scenario
+with injected actions, ending on a four-seat All Together board (the
+choose-opponent prompt by pad: landing, walking the row, the next pick
+staying on its board, A on an unlit zone and on a lit card). The same runs
+headfully, with screenshots, in the verify scenario
 `.claude/skills/verify/scenarios/at_choose_opponent.gd`. Headful glyph
 placement: the `verify` skill with a synthetic `InputEventJoypadButton` to
 force gamepad mode (`GameSettings.use_mobile_layout = true` for mobile).
