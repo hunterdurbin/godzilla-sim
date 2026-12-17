@@ -437,7 +437,7 @@ func cancel_key() -> bool:
 	return _sel.cancel_key()
 
 
-## The engine-choice answers: the board prompts (SelectionController) and
+## The engine-choice answers: the board prompts (BoardAsks' asks) and
 ## the gallery overlays (EffectUIRouter builds their intents; value shapes in
 ## its header).
 func _answer(intent: BoardIntent, commands: MatchCommands) -> void:

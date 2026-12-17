@@ -873,9 +873,8 @@ func _set_status(text: String) -> void:
 func _prompt_active() -> bool:
 	if _board == null:
 		return false
-	return _board.waiting_for_card_select or _board.waiting_for_zone_select \
-			or _board._zone_target_selecting or _board._zones_target_selecting \
-			or _board.asks.is_open(HandDiscardAsk.KIND) or _board._choice_selecting
+	# A step of the action flow, or any engine prompt (a BoardAsks ask).
+	return _board.waiting_for_card_select or _board.waiting_for_zone_select or _board.asks.is_open()
 
 
 func _edits_allowed() -> bool:

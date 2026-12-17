@@ -27,8 +27,8 @@ extends Node
 ## local-only, hunterdurbin/godzilla-sim-issue-tracker#211 row 5; automated
 ## seats answer through their own listeners).
 ##
-## Migration (T1a): the opponent choice is the first ask; SelectionController's
-## prompts move here one at a time. Until the last has, its `refresh_offers`
+## Migration: every engine prompt is an ask (T1a). The play stages are
+## still SelectionController's (T1b), so its `refresh_offers`
 ## (GameBoard.refresh_actions: a policy change, card flights done) calls
 ## `refresh`.
 

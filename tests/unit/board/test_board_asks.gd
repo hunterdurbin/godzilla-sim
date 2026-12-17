@@ -45,6 +45,10 @@ class FakeContext:
 	var revealed_hands: Array[int] = [] # seats whose hand was turned face up
 	var hand_visibility_restored := 0
 	var hand_picked: Dictionary = {} # seat -> card ids shown picked
+	## The choice panel while shown: seat, options, prompt, card ids, source refs.
+	var choice_panel: Dictionary = {}
+	var choice_panels_shown := 0
+	var choice_enabled: Array[int] = [] # option indices pressable
 
 	func _init() -> void:
 		super(null)
@@ -181,6 +185,19 @@ class FakeContext:
 
 	func using_gamepad() -> bool:
 		return false
+
+	func show_choice_panel(seat: int, options: Array[String], prompt: String,
+			card_ids: Array[String], source_refs: Array) -> void:
+		choice_panels_shown += 1
+		choice_panel = {"seat": seat, "options": options.duplicate(), "prompt": prompt,
+				"card_ids": card_ids.duplicate(), "source_refs": source_refs.duplicate()}
+
+	func offer_choice_options(offered: Array[int]) -> void:
+		choice_enabled = offered.duplicate()
+
+	func hide_choice_panel() -> void:
+		choice_panel = {}
+		choice_enabled = []
 
 
 var _ctx: FakeContext
@@ -1076,7 +1093,7 @@ func test_a_change_to_any_field_besides_the_picks_is_not_a_picks_only_change() -
 		&"kind": &"zone_target", &"chooser": 3, &"board_pid": 2, &"hand_pid": 2,
 		&"offered": [9] as Array[int], &"lit": {2: [1]} as Dictionary[int, Array],
 		&"can_skip": true, &"mandatory": true, &"count": 4, &"up_to": true,
-		&"holds_hand": true,
+		&"holds_hand": true, &"options": ["a"] as Array[String],
 	}
 	for prop in AskView.new().get_property_list():
 		var field: StringName = prop.name
@@ -1094,3 +1111,128 @@ func test_a_change_to_any_field_besides_the_picks_is_not_a_picks_only_change() -
 	picks_only.picked = [1] as Array[int]
 	assert_bool(picks_only.only_picks_changed_from(last)).is_true()
 	assert_bool(picks_only.only_picks_changed_from(null)).is_false()
+
+
+# --- ChoiceAsk ---------------------------------------------------------------
+
+func _open_choice(refs: Array = []) -> void:
+	var options: Array[String] = ["first", "second", "third"]
+	var card_ids: Array[String] = ["EBP01-001", "", "EBP01-002"]
+	_asks.open(ChoiceAsk.new(0, options, "Choose", card_ids, refs))
+
+
+func _choice_lines() -> Array[String]:
+	var lines: Array[String] = []
+	for intent in _ctx.submitted:
+		lines.append("%s seat=%d prompt=%s value=%s source=%s" % [
+				BoardIntent.Kind.keys()[intent.kind], intent.seat, intent.prompt,
+				str(intent.value), intent.source])
+	return lines
+
+
+func test_a_choice_shows_its_options_in_the_panel_and_offers_each() -> void:
+	var refs: Array = [{"player_id": 0, "location": "zone", "index": 2}, {}, {}]
+	_open_choice(refs)
+
+	assert_bool(_asks.is_open(ChoiceAsk.KIND)).is_true()
+	var view := _asks.view
+	assert_str(view.kind).is_equal("choice")
+	assert_int(view.chooser).is_equal(0)
+	assert_array(view.options).is_equal(["first", "second", "third"])
+	assert_array(view.offered).is_equal([0, 1, 2])
+	assert_bool(view.mandatory).is_true()
+	assert_bool(view.can_skip).is_false()
+	assert_int(_ctx.choice_panel["seat"]).is_equal(0)
+	assert_array(_ctx.choice_panel["options"]).is_equal(["first", "second", "third"])
+	assert_str(_ctx.choice_panel["prompt"]).is_equal("Choose")
+	assert_array(_ctx.choice_panel["card_ids"]).is_equal(["EBP01-001", "", "EBP01-002"])
+	assert_array(_ctx.choice_panel["source_refs"]).is_equal(refs)
+	assert_array(_ctx.choice_enabled).is_equal([0, 1, 2])
+
+
+func test_the_policy_narrows_the_options_offered_and_a_refresh_redraws_no_new_panel() -> void:
+	_ctx.refused = [1] as Array[int]
+	_open_choice()
+	assert_array(_asks.view.offered).is_equal([0, 2])
+	assert_array(_ctx.choice_enabled).is_equal([0, 2])
+
+	_ctx.refused.clear()
+	_asks.refresh()
+	assert_array(_asks.view.offered).is_equal([0, 1, 2])
+	assert_array(_ctx.choice_enabled).is_equal([0, 1, 2])
+	assert_int(_ctx.choice_panels_shown).is_equal(1)
+
+
+func test_a_press_on_an_option_answers_with_its_index_and_closes() -> void:
+	_open_choice()
+
+	assert_bool(_press(BoardGesture.choice_option(0, 1, &"choice_button"))).is_true()
+
+	# The answer BoardIntentTraceTest pins.
+	assert_array(_choice_lines()).is_equal(["ANSWER seat=0 prompt=choice value=1 source=choice_button"])
+	assert_bool(_asks.is_open()).is_false()
+	assert_dict(_ctx.choice_panel).is_empty()
+
+
+func test_a_refused_option_press_is_signalled_and_leaves_the_choice_open() -> void:
+	# A pad press on a disabled option still asks the policy (IntentPolicyBoardTest).
+	_ctx.refused = [1] as Array[int]
+	_open_choice()
+
+	assert_bool(_press(BoardGesture.choice_option(0, 1, &"choice_button"))).is_true()
+
+	assert_array(_ctx.submitted).is_empty()
+	assert_bool(_asks.is_open(ChoiceAsk.KIND)).is_true()
+	assert_int(_ctx.choice_panel["seat"]).is_equal(0)
+
+
+func test_a_choice_is_mandatory_and_other_gestures_are_not_its() -> void:
+	_open_choice()
+	assert_bool(_asks.skip(&"skip")).is_false()
+	assert_object(_asks.intent_for(BoardGesture.skip(0, &"skip"))).is_null()
+	assert_object(_asks.intent_for(BoardGesture.choice_option(1, 0, &"choice_button"))).is_null()
+	assert_object(_asks.intent_for(BoardGesture.choice_option(0, 3, &"choice_button"))).is_null()
+	assert_object(_asks.intent_for(BoardGesture.choice_option(0, -1, &"choice_button"))).is_null()
+	assert_object(_asks.intent_for(BoardGesture.zone(0, 0, &"zone_slot"))).is_null()
+	assert_bool(_asks.is_open(ChoiceAsk.KIND)).is_true()
+
+
+func test_closing_a_choice_hides_its_panel() -> void:
+	_open_choice()
+	_asks.close()
+	assert_dict(_ctx.choice_panel).is_empty()
+	assert_bool(_asks.is_open()).is_false()
+
+
+# --- AskView.keeps_cursor_from -----------------------------------------------
+
+func test_a_choice_redraw_that_changes_its_offers_keeps_the_cursor() -> void:
+	# The cursor's stops are the option buttons, not `offered`: re-announcing
+	# would yank it back to the first option (and end a board roam).
+	_ctx.refused = [0, 1, 2] as Array[int] # card flights playing: nothing offered
+	_open_choice()
+	var held := _asks.view
+	_ctx.refused.clear()
+	_asks.refresh()
+	assert_bool(_asks.view.keeps_cursor_from(held)).is_true()
+	var same := _asks.view
+	_asks.refresh()
+	assert_bool(_asks.view.keeps_cursor_from(same)).is_true()
+
+
+func test_a_zone_ask_redraw_that_changes_its_offers_moves_the_cursor() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	var unnarrowed := _asks.view
+	_ctx.refused = [2] as Array[int]
+	_asks.refresh()
+	assert_bool(_asks.view.keeps_cursor_from(unnarrowed)).is_false()
+
+
+func test_a_toggle_redraw_keeps_the_cursor_and_a_new_ask_does_not() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	var unpicked := _asks.view
+	_press(BoardGesture.zone(1, 0, &"zone_slot"))
+	assert_bool(_asks.view.keeps_cursor_from(unpicked)).is_true()
+	_open_choice()
+	assert_bool(_asks.view.keeps_cursor_from(AskView.new())).is_false()
+	assert_bool(_asks.view.keeps_cursor_from(null)).is_false()

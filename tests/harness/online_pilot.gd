@@ -339,11 +339,15 @@ func _ladder() -> void:
 		return
 
 	# 9. Choice buttons
-	if sel._choice_selecting and not sel._choice_buttons.is_empty():
+	if board.asks.is_open(ChoiceAsk.KIND):
+		var offered: Array[int] = board.asks.view.offered
+		if offered.is_empty():
+			return # Card flights playing: the options come back when they land
 		await _shot("choice")
-		var idx: int = rng.randi() % sel._choice_buttons.size()
-		_log("choice: option %d of %d" % [idx, sel._choice_buttons.size()])
-		sel._choice_buttons[idx].pressed.emit()
+		var idx: int = offered[rng.randi() % offered.size()]
+		var buttons: Array[Button] = sel.choice_panel().buttons
+		_log("choice: option %d of %d" % [idx, buttons.size()])
+		buttons[idx].pressed.emit()
 		return
 
 	# 10. Hand discard (multi-select then confirm)
@@ -371,7 +375,7 @@ func _ladder() -> void:
 		return
 
 	# 14. Strategy target
-	if sel._strategy_target_selecting:
+	if board.asks.is_open(StrategyTargetAsk.KIND):
 		await _shot("strategy_target")
 		_drive_strategy_target()
 		return
@@ -424,8 +428,8 @@ func _watchdog() -> void:
 			int(STALL_TIMEOUT_S), fingerprint, str(_busy),
 			str(sel.waiting_for_card_select), str(sel.waiting_for_zone_select),
 			str(board.asks.is_open(HandDiscardAsk.KIND)), str(board.asks.is_open(HandCardAsk.KIND)),
-			str(sel._zone_target_selecting), str(board.asks.is_open(&"zones_target")),
-			str(sel._strategy_target_selecting), str(sel._choice_selecting),
+			str(board.asks.is_open(ZoneTargetAsk.KIND)), str(board.asks.is_open(ZonesTargetAsk.KIND)),
+			str(board.asks.is_open(StrategyTargetAsk.KIND)), str(board.asks.is_open(ChoiceAsk.KIND)),
 			str(board._awaiting_confirmation),
 		])
 

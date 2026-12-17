@@ -3,25 +3,26 @@ extends Node
 
 ## Player action-selection concern for the game board: the action buttons,
 ## click-based card/zone selection, drag-to-zone with snap preview, the pass
-## confirmation, and the inline effect prompts not yet moved to BoardAsks
-## (the choice buttons; the zone, zones, strategy, hand card and hand
-## discard prompts are BoardAsks asks now,
-## hunterdurbin/godzilla-sim-issue-tracker#259).
+## confirmation, and some of the engine prompts' drawing: the choice panel
+## (ChoicePanel) and the prompt previews, which BoardAsks' asks draw through
+## AskContext. The engine prompts themselves are BoardAsks asks
+## (hunterdurbin/godzilla-sim-issue-tracker#259).
 ##
 ## Function bodies moved verbatim from game_board.gd; the "board bridge"
 ## section below resolves the identifiers they reference. The bridge thins
 ## out as later steps move the remaining owners (mobile FAB, confirmation).
 ##
-## Effect-prompt request signals bind on session_started (idempotent,
-## rematch-safe). The board's _input/_process keep their exact event
-## ordering and delegate into this controller.
+## It binds no engine prompt signal: EffectUIRouter hands each prompt to
+## the handler GameBoard registers, which opens its ask. The board's
+## _input/_process keep their exact event ordering and delegate into this
+## controller.
 
 ## Controller navigation (GamepadBoardNav) listens to this to point its
 ## cursor at whatever the active prompt selects from. mode: "none" |
-## "hand_select" | "card_to_zone" | "choice" | "confirm",
+## "hand_select" | "card_to_zone" | "confirm",
 ## or an open BoardAsks ask's kind ("zone_target", "zones_target",
-## "strategy_target", "hand_card_selection", "hand_discard", "opponent_choice";
-## `announce_prompt`).
+## "strategy_target", "hand_card_selection", "hand_discard", "opponent_choice",
+## "choice"; `announce_prompt`).
 ## valid = selectable indices (visual hand indices or 0-based zone/strategy
 ## indices); board_pid = whose board the zones are on; hand_pid = whose hand.
 signal selection_context_changed(ctx: Dictionary)
@@ -37,7 +38,6 @@ signal action_buttons_changed
 signal prompt_previews_changed
 
 var _board: Node
-var _session: GameSession
 
 # --- Selection state (moved wholesale — one state machine) ---
 var pending_action: CardEnums.ActionType = CardEnums.ActionType.PASS
@@ -78,41 +78,19 @@ var _drag_offered_strategy: Array[int] = []
 var _drag_offers_rage: bool = false
 var _drag_offers_invade: bool = false
 
-# Zone target: a BoardAsks ask now (ZoneTargetAsk). Read-only shim until
-# its last reader is gone (hunterdurbin/godzilla-sim-issue-tracker#259).
-@warning_ignore("unused_private_class_variable") # read by GameBoard (and BoardEditorOverlay through it)
-var _zone_target_selecting: bool:
-	get: return _board.asks.is_open(&"zone_target")
-
-# Multi-zone target: a BoardAsks ask now (ZonesTargetAsk). Read-only shim
-# until its last reader is gone (hunterdurbin/godzilla-sim-issue-tracker#259).
-@warning_ignore("unused_private_class_variable") # read by GameBoard (and BoardEditorOverlay through it)
-var _zones_target_selecting: bool:
-	get: return _board.asks.is_open(&"zones_target")
 var _prompt_preview_root: Control = null # Mini previews above the helper text (effect source / card being placed)
 var _prompt_preview_card: Control = null # The placed-card preview node (choice hover retargets it)
 var _stack_hover_preview: Control = null # Sticky preview for the last hovered effect-stack row (joins the prompt row when one is up, else bottom-left); stays until its row leaves the stack
 var _stack_hover_id: String = "" # Base id shown in _stack_hover_preview
 
-# Strategy target: a BoardAsks ask now (StrategyTargetAsk). Read-only shim
-# until its last reader is gone (hunterdurbin/godzilla-sim-issue-tracker#259).
-@warning_ignore("unused_private_class_variable") # read by GameBoard and the online pilot
-var _strategy_target_selecting: bool:
-	get: return _board.asks.is_open(&"strategy_target")
-
-# Choice button selection state
+# The choice panel: ChoiceAsk's drawing (AskContext.show_choice_panel)
 const CHOICE_CARD_SCENE := preload("res://scenes/cards/Card.tscn")
 const ZONE_PREVIEW_SIZE := Vector2(72, 101) # Small; hover mirrors to the big right-side preview
-var _choice_selecting: bool = false
-var _choice_player_id: int = -1
-var _choice_buttons: Array[Button] = []
-var _choice_container: VBoxContainer = null
-var _choice_panel: PanelContainer = null # Mobile wrapper panel
-var _choice_card_dicts: Dictionary = {} # base id -> duplicated card dict cache
+var _choice_panel: ChoicePanel = null # The open choice's panel (null: none up)
+var _choice_seat: int = -1 # The chooser whose panel is up
+var _choice_card_dicts: Dictionary = {} # base id -> duplicated card dict cache (every preview)
 var _choice_option_card_ids: Array[String] = [] # base ids parallel to the open options
 var _choice_source_refs: Array = [] # card_location_ref dicts parallel to the open options
-var _choice_hint_row: OverlayHintRow = null # Select-toggle glyph hint (freed with the panel)
-var _choice_hint_target: String = "?" # last rendered select_toggle_target()
 
 # --- Board bridge: widgets ---
 var action_panel: Control
@@ -130,10 +108,6 @@ var confirm_glyph: ControllerGlyph
 
 func _ready() -> void:
 	_board = get_parent()
-	var session_node := _board.get_node_or_null("GameSession")
-	if session_node:
-		_session = session_node
-		_session.session_started.connect(_bind_session)
 	# Sibling module — its _ready order is not guaranteed relative to ours.
 	_connect_nav.call_deferred()
 
@@ -163,19 +137,6 @@ func setup() -> void:
 	confirm_glyph = _board.confirm_glyph
 
 
-func _bind_session() -> void:
-	var tm: TurnManager = _session.turn_manager
-	if tm == null:
-		return # Client peer: prompts arrive via the MultiplayerSync forwarders
-	var pin: SignalPlayerInput = tm.player_input
-	_connect_once(pin.choice_requested, _on_choice_requested)
-
-
-func _connect_once(sig: Signal, callback: Callable) -> void:
-	if not sig.is_connected(callback):
-		sig.connect(callback)
-
-
 ## A prompt another module owns tells the controller cursor about itself
 ## (BoardAsks: mode = AskView.kind, valid = AskView.offered; `none` once it
 ## closes).
@@ -199,10 +160,6 @@ func _emit_ctx(mode: String, valid: Array[int] = [], board_pid: int = -1, hand_p
 ## rematch reset).
 func reset_for_rematch() -> void:
 	_confirming_pass = false
-	_choice_selecting = false
-	_choice_player_id = -1
-	_choice_option_card_ids = []
-	_choice_source_refs = []
 	clear_stack_hover_preview()
 	waiting_for_card_select = false
 	waiting_for_zone_select = false
@@ -243,16 +200,11 @@ var local_player_id: int:
 var _client_playable: Dictionary:
 	get: return _board._client_playable
 	set(v): _board._client_playable = v
-var _pending_interaction: Dictionary:
-	get: return _board._pending_interaction
-	set(v): _board._pending_interaction = v
 var _action_pending: bool:
 	get: return _board._action_pending
 	set(v): _board._action_pending = v
 var _is_mobile_layout: bool:
 	get: return _board._is_mobile_layout
-var _sync: MultiplayerSync:
-	get: return _board._sync
 var _awaiting_confirmation: bool:
 	get: return _board._awaiting_confirmation
 var _fab_container: Control:
@@ -284,11 +236,6 @@ func _end_main_probe() -> BoardIntent:
 	return BoardIntent.end_main(seat, BoardIntent.PROBE)
 
 
-## An ANSWER probe for `prompt` by `seat`.
-func _answer_probe(seat: int, prompt: StringName) -> BoardIntent:
-	return BoardIntent.answer(seat, prompt, BoardIntent.PROBE)
-
-
 ## `hand.enter_selection_mode` with the `offered` subset of the rules'
 ## `valid` visual indices selectable. The manager reads an empty list as
 ## "every card", so a pick the policy narrowed to nothing passes an index no
@@ -308,9 +255,6 @@ func _get_player_state(pid: int) -> PlayerState:
 
 func _get_current_player() -> PlayerState:
 	return _board._get_current_player()
-
-func _flush_broadcast() -> void:
-	_board._flush_broadcast()
 
 func _resolve_translated_text(text: String) -> String:
 	return _board._resolve_translated_text(text)
@@ -474,8 +418,9 @@ func place_selected_card(zone: int, source: StringName) -> void:
 			card_id, zone, source), _cancel_selection)
 
 
-## The open choice prompt's panel, or null (BoardTargets `ChoicePanel`).
-func choice_panel() -> Control:
+## The open choice prompt's panel, or null (BoardTargets `ChoicePanel`,
+## GamepadBoardNav's choice_<i> stops).
+func choice_panel() -> ChoicePanel:
 	return _choice_panel if is_instance_valid(_choice_panel) else null
 
 
@@ -485,13 +430,14 @@ func has_staged_step() -> bool:
 	return waiting_for_card_select or waiting_for_zone_select or _confirming_pass
 
 
-## A press of the open choice's button `btn` (the controller's A): the
-## answer its click makes. False when `btn` is no choice button.
+## A press of the open choice panel's button `btn` (the controller's A):
+## the CHOICE_OPTION gesture its click makes, even on a disabled option (the
+## policy refuses it, signalled). False when `btn` is no choice button.
 func press_choice_button(btn: BaseButton) -> bool:
-	var index := _choice_buttons.find(btn)
+	var index := choice_panel().option_of(btn) if choice_panel() else -1
 	if index < 0:
 		return false
-	_on_choice_button_pressed(index)
+	_on_choice_option_pressed(index)
 	return true
 
 
@@ -514,8 +460,6 @@ func refresh_offers() -> void:
 			_apply_zone_offer()
 	elif _buttons_offered:
 		_apply_button_policy_allows()
-	if _choice_selecting:
-		_apply_choice_offer()
 	_board.asks.refresh()
 
 
@@ -589,7 +533,7 @@ func _hand_card_control(seat: int, card_id: String) -> Control:
 ## optional one is skipped (its ANSWER), a staged action or the pass
 ## confirmation is cancelled (CANCEL).
 func cancel_key() -> bool:
-	if _choice_selecting or (_board.asks.is_open() and _board.asks.view.mandatory):
+	if _board.asks.is_open() and _board.asks.view.mandatory:
 		return true # Mandatory — must pick an option / an opponent / the zones
 	if _board.asks.skip(&"skip"):
 		return true # The open ask's skip (a zone or hand card prompt that allows one)
@@ -1592,55 +1536,21 @@ func clear_stack_hover_preview() -> void:
 	_stack_hover_id = ""
 
 
-func _on_choice_requested(player_id: int, options: Array[String], prompt: String) -> void:
-	if _session.is_automated_seat(player_id):
-		return
-	# Card art + source location behind each option (parallel to options;
-	# ""/{} = text-only option with no board card to point at).
-	var card_ids: Array[String] = []
-	var source_refs: Array = []
-	if turn_manager:
-		card_ids = turn_manager.action_handler.effect_handler.choice_card_ids
-		source_refs = turn_manager.action_handler.effect_handler.choice_source_refs
-	if is_multiplayer_game and player_id != local_player_id:
-		_flush_broadcast()
-		var options_json := JSON.stringify(options)
-		var card_ids_json := JSON.stringify(card_ids)
-		var source_refs_json := JSON.stringify(source_refs)
-		_pending_interaction = {"method": "choice", "args": [options_json, prompt, card_ids_json, source_refs_json], "player": player_id}
-		for peer_id in NetworkManager.peer_player_map:
-			if NetworkManager.peer_player_map[peer_id] == player_id:
-				RpcLogger.log_send("choice_requested", options_json.length() + prompt.length())
-				_sync._rpc_choice_requested.rpc_id(peer_id, options_json, prompt, card_ids_json, source_refs_json)
-		return
-	_show_choice_selection(player_id, options, prompt, card_ids, source_refs)
+# --- The choice panel (ChoiceAsk's drawing, through AskContext) ---
 
-
-func _show_choice_selection(player_id: int, options: Array[String], prompt: String, card_ids: Array[String] = [], source_refs: Array = []) -> void:
-	_choice_selecting = true
-	_choice_player_id = player_id
-	_choice_option_card_ids = card_ids
-	_choice_source_refs = source_refs
-
-	_disable_all_buttons()
-	# Hide the normal action button rows so only choice buttons show
+## Shows the choice panel for `seat` (AskContext.show_choice_panel): the
+## action button rows hide so only the options show, and the prompt row
+## stays hidden (the header is inside the panel). The previews follow the
+## first option's card: the sticky pending-effect slot for a pending
+## ability, else the placed-card slot. A button press is the open ask's
+## CHOICE_OPTION gesture (BoardInputRouter.ask_gesture).
+func open_choice_panel(seat: int, options: Array[String], prompt: String, card_ids: Array[String],
+		source_refs: Array) -> void:
+	close_choice_panel()
+	_choice_seat = seat
+	_choice_option_card_ids = card_ids.duplicate()
+	_choice_source_refs = source_refs.duplicate()
 	_set_action_buttons_visible(false)
-
-	# One unified panel on the right edge: opaque background with the prompt
-	# header INSIDE it (no more helper text split off to the bottom-left),
-	# anchored above the hand toggle/sort buttons. The button list scrolls
-	# when there are more options than fit.
-	_choice_panel = PanelContainer.new()
-	_choice_panel.name = "ChoicePanel"
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.06, 0.07, 0.10, 0.9)
-	panel_style.set_corner_radius_all(8)
-	panel_style.content_margin_left = 10
-	panel_style.content_margin_right = 10
-	panel_style.content_margin_top = 10
-	panel_style.content_margin_bottom = 10
-	_choice_panel.add_theme_stylebox_override("panel", panel_style)
-	_choice_panel.z_index = 56
 
 	# Bottom edge: clear the mobile bottom bar AND always sit above the hand
 	# toggle/sort buttons. Check the BUTTONS themselves — the desktop layout
@@ -1652,13 +1562,6 @@ func _show_choice_selection(player_id: int, options: Array[String], prompt: Stri
 		var hb_btn := hb as Control
 		if hb_btn and is_instance_valid(hb_btn) and hb_btn.visible:
 			bottom_y = minf(bottom_y, hb_btn.get_global_rect().position.y - 8.0)
-	# Explicitly position the rect with its BOTTOM edge at bottom_y — do not
-	# rely on grow directions (a min-size overflow expands DOWNWARD from the
-	# anchor point, which is how the panel ended up over/below the screen).
-	var panel_width := 380.0 # 360 scroll + 20 stylebox margins
-	var panel_margins := 20.0
-	var header_est := 30.0
-	var per_btn: float = 64.0
 
 	# Small preview above the helper text of the card the choice belongs to,
 	# following the hovered/focused option (same widget as the other prompts).
@@ -1674,127 +1577,57 @@ func _show_choice_selection(player_id: int, options: Array[String], prompt: Stri
 	else:
 		_show_prompt_previews("", first_card_id)
 
-	var max_height: float = bottom_y - 120.0 # room for the header + top margin
-	var est_height: float = minf(options.size() * per_btn + 12.0, max_height)
-	_choice_panel.anchor_left = 1.0
-	_choice_panel.anchor_right = 1.0
-	_choice_panel.anchor_top = 0.0
-	_choice_panel.anchor_bottom = 0.0
-	_choice_panel.offset_left = -6.0 - panel_width
-	_choice_panel.offset_right = -6.0
-	_choice_panel.offset_top = bottom_y - (est_height + header_est + panel_margins)
-	_choice_panel.offset_bottom = bottom_y
-
-	var inner := VBoxContainer.new()
-	inner.name = "ChoiceInner"
-	inner.add_theme_constant_override("separation", 6)
-	_choice_panel.add_child(inner)
-
-	var header := Label.new()
-	header.name = "ChoiceHeader"
-	header.text = _resolve_translated_text(prompt)
-	header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	header.add_theme_font_size_override("font_size", 15)
-	header.add_theme_color_override("font_color", Color(1.0, 1.0, 0.5))
-	inner.add_child(header)
-
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(360.0, est_height)
-	inner.add_child(scroll)
-
-	# Controller affordance: Select cycles the cursor between the choice
-	# column and the board (self-hides in pointer/mobile mode).
-	_choice_hint_row = OverlayHintRow.new()
-	_choice_hint_row.name = "SelectHintRow"
-	inner.add_child(_choice_hint_row)
-	_choice_hint_target = "?"
-	# After the first layout pass, shrink-wrap to the buttons' real (wrapped)
-	# height — no gap under the last button — and re-pin the bottom edge.
-	_fit_choice_panel.call_deferred(scroll, bottom_y, max_height)
-
-	_choice_container = VBoxContainer.new()
-	_choice_container.name = "ChoiceContainer"
-	_choice_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_choice_container.add_theme_constant_override("separation", 4)
-	scroll.add_child(_choice_container)
+	var texts: Array[String] = []
+	for option in options:
+		texts.append(_resolve_translated_text(option))
+	_choice_panel = ChoicePanel.new()
+	_choice_panel.build(_resolve_translated_text(prompt), texts, card_ids, bottom_y, _is_mobile_layout)
+	_choice_panel.option_pressed.connect(_on_choice_option_pressed)
+	_choice_panel.option_hovered.connect(_on_choice_option_hovered)
+	_choice_panel.option_unhovered.connect(_on_choice_option_unhovered)
 	add_child(_choice_panel)
-	_board._update_tracker_collapse()
 	_board.set_log_prompt_dim(true)
 
-	for i in range(options.size()):
-		var btn := Button.new()
-		btn.text = _resolve_translated_text(options[i])
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.custom_minimum_size.x = 340
-		btn.custom_minimum_size.y = 60 if _is_mobile_layout else 0
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if _is_mobile_layout:
-			btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-		# Card art thumb (deck-list-style top crop; strategy = upright center
-		# square) so the player can see WHICH card each ability belongs to.
-		if i < card_ids.size() and not card_ids[i].is_empty():
-			var thumb := OverlayGridUtil.get_choice_thumb(card_ids[i])
-			if thumb:
-				btn.icon = thumb
-				btn.expand_icon = true
-				btn.add_theme_constant_override("icon_max_width", 48)
-				btn.custom_minimum_size.y = maxf(btn.custom_minimum_size.y, 56.0)
-		# Preview retarget + board attention pulse follow the hovered/focused
-		# option (both no-op when the option has no card/location behind it).
-		btn.mouse_entered.connect(_on_choice_option_hovered.bind(i))
-		btn.focus_entered.connect(_on_choice_option_hovered.bind(i))
-		btn.mouse_exited.connect(_on_choice_option_unhovered.bind(i))
-		btn.focus_exited.connect(_on_choice_option_unhovered.bind(i))
-		btn.pressed.connect(_on_choice_button_pressed.bind(i))
-		_choice_container.add_child(btn)
-		_choice_buttons.append(btn)
-	_apply_choice_offer()
 
-	# Controller: the ctx change jails the virtual cursor onto the option
-	# column (choice_0..n) — the buttons never take real focus. The nav's
-	# state change re-enters here and fills the Select hint row.
-	_emit_ctx("choice")
+## Enables the open choice panel's options at `offered`
+## (AskContext.offer_choice_options).
+func offer_choice_options(offered: Array[int]) -> void:
+	if choice_panel():
+		_choice_panel.offer(offered)
 
 
-## Keep the choice panel's Select glyph naming its DESTINATION ("Board" from
-## the choice column, "Effects" while roaming). Fired on every nav move —
-## only rebuild the row when the destination actually flips.
+## Takes the choice panel down (AskContext.hide_choice_panel; nothing when
+## none is up) and brings the action button rows back.
+func close_choice_panel() -> void:
+	if _choice_panel == null:
+		return
+	# Out of the tree now, so a choice opened in the same frame starts clean.
+	if is_instance_valid(_choice_panel):
+		remove_child(_choice_panel)
+		_choice_panel.queue_free()
+	_choice_panel = null
+	_choice_seat = -1
+	_choice_option_card_ids = []
+	_choice_source_refs = []
+	_cleanup_prompt_previews()
+	_choice_card_dicts.clear()
+	action_prompt_panel.visible = false
+	_board.set_card_attention({}, false)
+	_board.set_log_prompt_dim(false)
+	_set_action_buttons_visible(true)
+
+
+## Keeps the choice panel's Select glyph naming its destination
+## (GamepadBoardNav.nav_state_changed).
 func _refresh_choice_select_hint() -> void:
-	if _choice_hint_row == null or not is_instance_valid(_choice_hint_row):
+	if choice_panel() == null:
 		return
 	var nav: Node = _board.get_node_or_null("GamepadBoardNav")
-	var target: String = nav.select_toggle_target() if nav else ""
-	if target == _choice_hint_target:
-		return
-	_choice_hint_target = target
-	if target.is_empty():
-		_choice_hint_row.set_hints([] as Array[Dictionary])
-		_choice_hint_row.visible = false
-		return
-	var key := "STR_GB_HINT_BOARD" if target == "board" else "STR_GB_HINT_EFFECTS"
-	_choice_hint_row.set_hints([{"action": &"pad_chat", "text": tr(key)}] as Array[Dictionary])
+	_choice_panel.show_select_hint(nav.select_toggle_target() if nav else "")
 
 
-## Deferred: match the scroll viewport to the laid-out button column so the
-## panel hugs its content (capped at max_height — beyond that it scrolls),
-## keeping the BOTTOM edge pinned at bottom_y so the panel grows upward.
-func _fit_choice_panel(scroll: ScrollContainer, bottom_y: float, max_height: float) -> void:
-	# Wait for a layout pass so the buttons have real (wrapped) sizes; the
-	# combined minimum size is the floor in case layout hasn't settled.
-	await get_tree().process_frame
-	if not is_instance_valid(scroll) or _choice_container == null or not is_instance_valid(_choice_container):
-		return
-	if _choice_panel == null or not is_instance_valid(_choice_panel):
-		return
-	var measured: float = maxf(_choice_container.size.y, _choice_container.get_combined_minimum_size().y)
-	var content_h: float = minf(measured + 2.0, max_height)
-	scroll.custom_minimum_size.y = content_h
-	# Panel height = header + scroll content + margins/separation, all covered
-	# by the PanelContainer's combined minimum once the scroll min is set.
-	var panel_h: float = _choice_panel.get_combined_minimum_size().y
-	_choice_panel.offset_top = bottom_y - panel_h
-	_choice_panel.offset_bottom = bottom_y
+func _on_choice_option_pressed(index: int) -> void:
+	_board.input_router.ask_gesture(BoardGesture.choice_option(_choice_seat, index, &"choice_button"))
 
 
 ## Display-only Card.tscn instance for the choice / zone-target previews;
@@ -1872,48 +1705,3 @@ func _on_choice_option_unhovered(index: int) -> void:
 	var ref := _choice_source_ref(index)
 	if not ref.is_empty():
 		_board.set_card_attention(ref, false)
-
-
-## The choice panel: the options whose answer the policy refuses are
-## disabled.
-func _apply_choice_offer() -> void:
-	for i in range(_choice_buttons.size()):
-		var probe := _answer_probe(_choice_player_id, &"choice")
-		probe.value = i
-		_choice_buttons[i].disabled = not _policy_allows(probe)
-
-
-func _on_choice_button_pressed(index: int) -> void:
-	if not _choice_selecting:
-		return
-	var intent := BoardIntent.answer(_choice_player_id, &"choice", &"choice_button")
-	intent.value = index
-	_submit_intent(intent, _cleanup_choice_selection)
-
-
-func _cleanup_choice_selection() -> void:
-	_choice_selecting = false
-	_choice_buttons.clear()
-	_choice_option_card_ids = []
-	_choice_source_refs = []
-	_choice_hint_row = null # Freed with the panel below
-	_choice_hint_target = "?"
-	if _choice_panel:
-		# Reparent-free immediately so a subsequent choice_requested in the
-		# same frame gets a clean state.
-		remove_child(_choice_panel)
-		_choice_panel.queue_free()
-		_choice_panel = null
-		_choice_container = null
-	elif _choice_container:
-		_choice_container.queue_free()
-		_choice_container = null
-	_cleanup_prompt_previews()
-	_choice_card_dicts.clear()
-	action_prompt_panel.visible = false
-	_board.set_card_attention({}, false)
-	_board._update_tracker_collapse()
-	_board.set_log_prompt_dim(false)
-	# Restore normal action button rows
-	_set_action_buttons_visible(true)
-	_emit_ctx("none")

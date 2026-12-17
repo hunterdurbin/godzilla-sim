@@ -41,6 +41,10 @@ var count: int = 0
 ## "Up to": a multi-pick ask answers with any number of picks up to `count`
 ## (none declines).
 var up_to: bool = false
+## An option ask (the choice): its options' texts, untranslated, in the
+## engine's order (`offered` holds the indices of those pressable now).
+## Empty for every other ask.
+var options: Array[String] = []
 ## The ask may be skipped (Skip / Esc / B answer it with nothing).
 var can_skip: bool = false
 ## The ask must be answered: Esc / B do nothing.
@@ -51,11 +55,26 @@ var mandatory: bool = false
 ## redraw of the same ask. Compares every script field (a field added later
 ## counts too); false for a null `other` or an unchanged pick list.
 func only_picks_changed_from(other: AskView) -> bool:
-	if other == null or other.picked == picked:
-		return false
+	return other != null and other.picked != picked and _same_but(other, [&"picked"])
+
+
+## Whether a redraw from `other` to this view leaves the controller cursor
+## where it is (GameBoard re-announces the ask otherwise, which lands the
+## cursor on its first element): a toggle that changed only the picks, or an
+## option ask whose redraw changed at most which options it offers — the
+## cursor's stops are its option buttons, which stay (a card flight ending,
+## a policy change). False for a null `other`.
+func keeps_cursor_from(other: AskView) -> bool:
+	if only_picks_changed_from(other):
+		return true
+	return other != null and not options.is_empty() and _same_but(other, [&"offered"])
+
+
+## Whether every script field but `skipped` is equal in `other`.
+func _same_but(other: AskView, skipped: Array[StringName]) -> bool:
 	for prop in get_property_list():
 		var field: StringName = prop.name
-		if prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and field != &"picked" \
+		if prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and field not in skipped \
 				and get(field) != other.get(field):
 			return false
 	return true

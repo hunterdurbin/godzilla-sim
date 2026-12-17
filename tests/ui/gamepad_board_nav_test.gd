@@ -877,14 +877,14 @@ func _ready() -> void:
 	# Choice prompt: the cursor jails onto choice_0 and the ring must sit on
 	# the button's REAL rect once layout settles, without any cursor move —
 	# regression: the ring used to keep the pre-fit rect until the first dpad
-	# input (_fit_choice_panel moves the panel a frame after _emit_ctx).
+	# input (ChoicePanel._fit moves the panel a frame after the ask is announced).
 	var opts: Array[String] = ["Ability A", "Ability B"]
-	sel._show_choice_selection(0, opts, "Choose which ability to resolve:")
+	board.asks.open(ChoiceAsk.new(0, opts, "Choose which ability to resolve:"))
 	await _tick(1)
 	assert(nav._mode == "choice", "choice ctx did not reach the nav: %s" % nav._mode)
 	assert(nav._element == "choice_0", "cursor not jailed onto choice_0: %s" % nav._element)
-	await _tick(3) # _fit_choice_panel repositions the panel; the ring must follow
-	var btn0: Button = sel._choice_buttons[0]
+	await _tick(3) # ChoicePanel._fit repositions the panel; the ring must follow
+	var btn0: Button = sel.choice_panel().buttons[0]
 	var ring := Rect2(nav._cursor.global_position, nav._cursor.size)
 	var want: Rect2 = btn0.get_global_rect().grow(nav.CURSOR_PAD)
 	assert(ring.position.distance_to(want.position) < 1.0
@@ -900,8 +900,8 @@ func _ready() -> void:
 	await _tap(&"pad_nav_down")
 	assert(nav._element == "choice_0", "down did not return to the choice: %s" % nav._element)
 	assert(nav.select_toggle_target() == "board", "hint should name the board from the effects area")
-	assert(_hint_text(sel._choice_hint_row) == tr("STR_GB_HINT_BOARD"),
-		"choice hint row shows '%s'" % _hint_text(sel._choice_hint_row))
+	assert(_hint_text(sel.choice_panel().hint_row) == tr("STR_GB_HINT_BOARD"),
+		"choice hint row shows '%s'" % _hint_text(sel.choice_panel().hint_row))
 
 	# Select from the choice = read-only board roam: dpad + Y live, A opens
 	# the pile/stack viewers (mouse parity), plays / X / B-skip dead, and
@@ -909,10 +909,10 @@ func _ready() -> void:
 	await _tap(&"pad_chat")
 	assert(nav._choice_roaming, "Select from the choice did not start a roam")
 	assert(not nav._in_effects_region(nav._element), "roam left the cursor on the effects area")
-	assert(sel._choice_selecting and nav._mode == "choice", "roam disturbed the pending choice")
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "roam disturbed the pending choice")
 	assert(nav.select_toggle_target() == "effects", "hint should name the effects area while roaming")
-	assert(_hint_text(sel._choice_hint_row) == tr("STR_GB_HINT_EFFECTS"),
-		"choice hint row shows '%s' while roaming" % _hint_text(sel._choice_hint_row))
+	assert(_hint_text(sel.choice_panel().hint_row) == tr("STR_GB_HINT_EFFECTS"),
+		"choice hint row shows '%s' while roaming" % _hint_text(sel.choice_panel().hint_row))
 	assert(_hint_text(stack._hint_row) == tr("STR_GB_HINT_EFFECTS"),
 		"stack hint row shows '%s' while roaming" % _hint_text(stack._hint_row))
 	await _shot("03_roam")
@@ -927,7 +927,7 @@ func _ready() -> void:
 	await _tap(&"pad_confirm")
 	await _tick(2)
 	assert(board.discard_view_overlay.visible, "A on the discard did not open the viewer during the roam")
-	assert(sel._choice_selecting and nav._mode == "choice", "discard viewer disturbed the pending choice")
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "discard viewer disturbed the pending choice")
 	await _shot("03b_roam_discard_view")
 	board.discard_view_overlay.try_close()
 	await _tick(2)
@@ -944,7 +944,7 @@ func _ready() -> void:
 		await _tap(&"pad_confirm")
 		await _tick(2)
 		assert(board.zone_stack_view_overlay.visible, "A on the monster zone did not open the stack viewer")
-		assert(sel._choice_selecting and nav._mode == "choice", "zone viewer disturbed the pending choice")
+		assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "zone viewer disturbed the pending choice")
 		board.zone_stack_view_overlay.try_close()
 		await _tick(2)
 		assert(nav._choice_roaming, "roam flag lost across the zone-viewer round-trip")
@@ -953,9 +953,9 @@ func _ready() -> void:
 	nav._enter_element("hand_0")
 	await _tick(1)
 	await _tap(&"pad_confirm")
-	assert(sel._choice_selecting and nav._mode == "choice", "A on a hand card during the roam activated something")
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "A on a hand card during the roam activated something")
 	await _tap(&"pad_end_main")
-	assert(sel._choice_selecting and nav._mode == "choice", "X during the roam pressed End Main")
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "X during the roam pressed End Main")
 	nav._enter_element("bot_discard")
 	await _tick(1)
 
@@ -963,10 +963,10 @@ func _ready() -> void:
 	await _press_b()
 	assert(nav._element == "choice_0", "B did not return the roam to the choice: %s" % nav._element)
 	assert(not nav._choice_roaming, "roam flag survived the return")
-	assert(sel._choice_selecting, "roam B-return leaked into the prompt ladder")
+	assert(board.asks.is_open(ChoiceAsk.KIND), "roam B-return leaked into the prompt ladder")
 	# ...while B ON the choice stays refused (mandatory prompt).
 	await _press_b()
-	assert(sel._choice_selecting and nav._element == "choice_0",
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._element == "choice_0",
 		"B on the choice was not refused")
 	await _shot("04_back_on_choice")
 
@@ -980,9 +980,9 @@ func _ready() -> void:
 	assert(nav._element == "stack_0", "cursor did not clamp after the rebuild: %s" % nav._element)
 
 	# Cleanup restores free browse; an empty stack relocates the cursor.
-	sel._cleanup_choice_selection()
+	board.asks.close()
 	await _tick(2)
-	assert(nav._mode == "none", "choice cleanup did not clear the ctx")
+	assert(nav._mode == "none", "choice close did not clear the ctx")
 	stack.show_stack([])
 	await _tick(2)
 	assert(not nav._element.begins_with("stack_"), "cursor stranded on an empty stack")

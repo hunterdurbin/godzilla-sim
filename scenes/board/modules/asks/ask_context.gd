@@ -238,6 +238,26 @@ func show_confirm_button(enabled: bool) -> void:
 	btn.disabled = not enabled
 
 
+## Shows the choice panel (SelectionController's ChoicePanel) for `seat`:
+## a button per option in `options` (untranslated), the prompt header,
+## each option's card thumb (`card_ids`, "" for none) and the board card it
+## points at on hover (`source_refs`, {} for none). The action buttons hide
+## while it is up; its buttons press as CHOICE_OPTION gestures.
+func show_choice_panel(seat: int, options: Array[String], prompt: String,
+		card_ids: Array[String], source_refs: Array) -> void:
+	_board._selection.open_choice_panel(seat, options, prompt, card_ids, source_refs)
+
+
+## Enables the choice panel's options at `offered`, disables the rest.
+func offer_choice_options(offered: Array[int]) -> void:
+	_board._selection.offer_choice_options(offered)
+
+
+## Takes the choice panel down and brings the action buttons back.
+func hide_choice_panel() -> void:
+	_board._selection.close_choice_panel()
+
+
 ## The pointer's position (canvas coordinates).
 func pointer_position() -> Vector2:
 	return _board.get_global_mouse_position()

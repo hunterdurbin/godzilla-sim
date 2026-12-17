@@ -17,12 +17,14 @@ enum Target {
 	SKIP, ## the open ask's Skip: the Skip button, Esc, B (`seat` = the chooser)
 	CONFIRM, ## the open ask's Confirm: the Confirm button, the pad's binding (`seat` = the chooser)
 	HAND_CARD, ## the card `card_id` in `seat`'s hand (a click, the pad's A)
+	CHOICE_OPTION, ## option `index` of the choice panel (`seat` = the chooser; a click, the pad's A)
 }
 
 var target: Target
 ## The seat whose element the gesture is on.
 var seat: int = -1
-## ZONE: the zone (0-based); STRATEGY: the strategy slot; -1 otherwise.
+## ZONE: the zone (0-based); STRATEGY: the strategy slot; CHOICE_OPTION:
+## the option (0-based); -1 otherwise.
 var index: int = -1
 ## HAND_CARD: the card's per-copy id; "" otherwise.
 var card_id: String = ""
@@ -62,6 +64,12 @@ static func confirm(confirm_seat: int, confirm_source: StringName) -> BoardGestu
 static func hand_card(hand_seat: int, hand_card_id: String, hand_source: StringName) -> BoardGesture:
 	var gesture := BoardGesture.new(Target.HAND_CARD, hand_seat, hand_source)
 	gesture.card_id = hand_card_id
+	return gesture
+
+
+static func choice_option(choice_seat: int, option: int, choice_source: StringName) -> BoardGesture:
+	var gesture := BoardGesture.new(Target.CHOICE_OPTION, choice_seat, choice_source)
+	gesture.index = option
 	return gesture
 
 

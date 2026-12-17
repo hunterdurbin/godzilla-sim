@@ -299,15 +299,6 @@ var _awaiting_confirmation: bool = false
 var _announced_view: AskView = null
 ## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STEP).
 var _confirmation_seat: int = -1
-var _zone_target_selecting: bool:
-	get: return _selection._zone_target_selecting
-var _zones_target_selecting: bool:
-	get: return _selection._zones_target_selecting
-var _strategy_target_selecting: bool:
-	get: return _selection._strategy_target_selecting
-@warning_ignore("unused_private_class_variable") # read by BoardEditorOverlay
-var _choice_selecting: bool:
-	get: return _selection._choice_selecting
 var _leave_dialog: ConfirmationDialog = null
 
 
@@ -481,6 +472,7 @@ func _ready() -> void:
 	_router.register_handler("zones_target", _open_zones_target)
 	_router.register_handler("hand_card_selection", _show_local_hand_card_selection)
 	_router.register_handler("hand_discard", _show_local_hand_discard)
+	_router.register_handler("choice", _open_choice)
 
 	if not is_multiplayer_game or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
@@ -1368,7 +1360,7 @@ func _execute_rematch() -> void:
 
 	# 5. Restore action panel and hide overlays
 	_first_player.finish()
-	_cleanup_choice_selection()
+	asks.close()
 	_selection._cleanup_prompt_previews()
 	_effect_stack.reset()
 	_clear_card_attention()
@@ -1654,10 +1646,6 @@ func _clear_card_highlight() -> void:
 	_selection._clear_card_highlight()
 
 
-func _cleanup_choice_selection() -> void:
-	_selection._cleanup_choice_selection()
-
-
 # --- UI helpers ---
 
 func _sync_boards() -> void:
@@ -1867,7 +1855,7 @@ func _apply_card_highlight(pid: int, card_id: String, highlighted: bool) -> void
 
 
 func _update_tracker_collapse() -> void:
-	_tracker.set_collapsed(_selection._choice_selecting or _effect_stack.has_rows())
+	_tracker.set_collapsed(asks.is_open(ChoiceAsk.KIND) or _effect_stack.has_rows())
 
 
 func set_log_prompt_dim(active: bool) -> void:
@@ -1953,7 +1941,8 @@ func _stack_view_header(single_key: String, under_key: String, n: int, total: in
 func _on_zone_slot_clicked(zone_num: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("zone", pid, zone_num - 1):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or _zone_target_selecting or _zones_target_selecting:
+	if waiting_for_card_select or waiting_for_zone_select or asks.is_open(ZoneTargetAsk.KIND) \
+			or asks.is_open(ZonesTargetAsk.KIND):
 		input_router.zone_slot_clicked(pid, zone_num - 1)
 		return
 	var player := _get_player_state(pid)
@@ -2010,7 +1999,8 @@ func _on_strategy_slot_right_clicked(strategy_idx: int, pid: int) -> void:
 func _on_strategy_slot_clicked(strategy_idx: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("strategy", pid, strategy_idx):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or _zone_target_selecting or _zones_target_selecting or _strategy_target_selecting:
+	if waiting_for_card_select or waiting_for_zone_select or asks.is_open(ZoneTargetAsk.KIND) \
+			or asks.is_open(ZonesTargetAsk.KIND) or asks.is_open(StrategyTargetAsk.KIND):
 		input_router.strategy_slot_clicked(pid, strategy_idx)
 		return
 	var player := _get_player_state(pid)
@@ -2326,12 +2316,14 @@ func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], pr
 
 ## Re-announces the open ask to the controller cursor
 ## (`selection_context_changed`, which lands it on the prompt's first
-## element) — except a redraw that only changed a multi-pick ask's picks
-## (a zones target toggle): the cursor stays where the player pressed.
+## element) — except a redraw that leaves the cursor where it is
+## (`AskView.keeps_cursor_from`: a zones target toggle, a choice re-deriving
+## its offers). The turn tracker collapses while a choice is open.
 func _on_ask_view_changed(view: AskView) -> void:
 	var last := _announced_view
 	_announced_view = view
-	if view.only_picks_changed_from(last):
+	_update_tracker_collapse()
+	if view.keeps_cursor_from(last):
 		return
 	_selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid)
 
@@ -2375,7 +2367,14 @@ func _open_strategy_target(seat: int, target_player_id: int, valid_indices: Arra
 
 
 func _show_remote_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
-	_selection._show_choice_selection(local_player_id, options, prompt, card_ids, source_refs)
+	_open_choice(local_player_id, options, prompt, card_ids, source_refs)
+
+
+## Opens the choice prompt for `seat` (EffectUIRouter's handler on a host /
+## solo board; the RPC on a client): `card_ids` / `source_refs` are each
+## option's card and board location. No off-turn cue, on either.
+func _open_choice(seat: int, options: Array, prompt: String, card_ids: Array, source_refs: Array) -> void:
+	asks.open(ChoiceAsk.new(seat, options, prompt, card_ids, source_refs))
 
 
 func _show_remote_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> void:

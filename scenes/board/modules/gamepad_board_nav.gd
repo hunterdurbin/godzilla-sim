@@ -1551,11 +1551,13 @@ func _selection_ctrl() -> SelectionController:
 	return _board.get_node_or_null("SelectionController") as SelectionController
 
 
+## The open choice panel's option buttons (ChoiceAsk; [] with none up).
 func _choice_buttons() -> Array[Button]:
 	var selection := _selection_ctrl()
-	if selection == null:
+	var panel: ChoicePanel = selection.choice_panel() if selection else null
+	if panel == null:
 		return [] as Array[Button]
-	return selection._choice_buttons
+	return panel.buttons
 
 
 func _hint_count() -> int:
