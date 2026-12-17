@@ -46,8 +46,6 @@ flight: scripts/effects/leave_zone.gd: _fly: CardFlight.fly_leaving
 flight: scripts/effects/leave_zone.gd: _fly: CardFlight.fly_leaving
 flight: scripts/effects/leave_zone.gd: _fly: CardFlight.fly_leaving
 flight: scripts/effects/monster_mover.gd: _emit_advanced: CardFlight.emit
-flight: scripts/effects/rage_mover.gd: _lower: CardFlight.fly_rage_cards
-flight: scripts/effects/rage_mover.gd: increase: CardFlight.fly_rage_cards
 report: scripts/effects/card_mover.gd: discard_from_hand: trigger_hand_cards_discarded_batch
 report: scripts/effects/card_mover.gd: draw_cards: trigger_cards_drawn
 report: scripts/effects/card_mover.gd: move_strategy_card_under_zone: trigger_strategy_area_left
@@ -71,8 +69,6 @@ report: scripts/effects/leave_zone.gd: leave: trigger_leave_play
 report: scripts/effects/monster_mover.gd: _advance_steps: trigger_monster_advance
 report: scripts/effects/monster_mover.gd: _advance_steps: trigger_when_invading
 report: scripts/effects/monster_mover.gd: _advance_steps: trigger_when_invading
-report: scripts/effects/rage_mover.gd: _lower: trigger_rage_changed
-report: scripts/effects/rage_mover.gd: increase: trigger_rage_changed
 write: scripts/effects/card_mover.gd: move_strategy_card_under_zone: add_card_under_zone
 write: scripts/effects/card_mover.gd: place_card_under_zone: add_card_under_zone
 write: scripts/effects/card_mover.gd: swap_zones: swap_zone_stacks
@@ -88,5 +84,3 @@ write: scripts/effects/monster_mover.gd: _advance_steps: set_monster_zone
 write: scripts/effects/monster_mover.gd: _advance_steps: set_monster_zone
 write: scripts/effects/monster_mover.gd: retreat_to_zone: set_monster_zone
 write: scripts/effects/monster_mover.gd: teleport: set_monster_zone
-write: scripts/effects/rage_mover.gd: _lower: set_rage
-write: scripts/effects/rage_mover.gd: increase: set_rage
