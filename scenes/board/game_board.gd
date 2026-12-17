@@ -141,9 +141,10 @@ var _client_gradients_applied: bool:
 @onready var _layout: BoardLayoutController = $BoardLayoutController
 ## The All Together table's opponent row (inactive at Head-to-head).
 @onready var all_together_layout: AllTogetherLayout = $AllTogetherLayout
-## The All Together choose-opponent prompt (closed at Head-to-head, where
-## no opponent choice is asked).
-@onready var opponent_choice: OpponentChoicePrompt = $OpponentChoicePrompt
+## The board's one open ask (hunterdurbin/godzilla-sim-issue-tracker#259):
+## the prompts migrated off SelectionController's flags, so far the All
+## Together choose-opponent prompt.
+@onready var asks: BoardAsks = $BoardAsks
 @onready var _fx_highlight: EffectHighlightController = $EffectHighlightController
 @onready var _zoom_ctl: CardZoomController = $CardZoomController
 @onready var _lobby_bot: LobbyBotController = $LobbyBotController
@@ -558,6 +559,10 @@ func _ready() -> void:
 	_selection.setup()
 	input_router.setup()
 	flight_queue.busy_changed.connect(refresh_actions.unbind(1))
+	# The controller cursor follows the open ask as it follows
+	# SelectionController's prompts (mode = AskView.kind).
+	asks.view_changed.connect(func(view: AskView) -> void:
+		_selection.announce_prompt(String(view.kind), view.offered))
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
 	btn_concede.pressed.connect(_on_concede_pressed)
 	btn_main_menu.pressed.connect(_on_main_menu_pressed)
@@ -980,13 +985,6 @@ func opponent_row_seats() -> Array[int]:
 	return all_together_layout.row_seats()
 
 
-## A prompt a board module owns tells the controller cursor about itself
-## (SelectionController.selection_context_changed; OpponentChoicePrompt:
-## mode `opponent_choice`, `valid` = the seats offered, `none` once closed).
-func announce_prompt(mode: String, valid: Array[int]) -> void:
-	_selection.announce_prompt(mode, valid)
-
-
 ## Locks every action button while a module's prompt is open.
 func disable_action_buttons() -> void:
 	_disable_all_buttons()
@@ -998,7 +996,7 @@ func translated_text(text: String) -> String:
 
 
 ## Shows or blanks the Cancel / Confirm row. A mandatory prompt with nothing
-## to confirm (OpponentChoicePrompt) blanks it rather than show two dead
+## to confirm (OpponentChoiceAsk) blanks it rather than show two dead
 ## buttons; the row keeps its place so the action panel does not shift.
 func set_step_buttons_shown(on: bool) -> void:
 	action_panel.get_node("Row0").modulate.a = 1.0 if on else 0.0
@@ -1426,7 +1424,7 @@ func _execute_rematch() -> void:
 		_session.start_host_session(CardData, local_player_id, {}, session_config_override)
 		# All Together: no resize left playing, the row laid out afresh.
 		all_together_layout.reset()
-		opponent_choice.close()
+		asks.open(null)
 		for i in range(2):
 			if i < _turn_tracker_headers.size():
 				_turn_tracker_headers[i].text = GameLog.player_name(i)

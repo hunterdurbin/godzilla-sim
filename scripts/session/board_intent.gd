@@ -31,7 +31,7 @@ enum Kind {
 	# hands it to its executor, which sends it through MatchCommands.
 	PLAY, ## take `action` with `card_id` (into `zone` for a battle card, strategy zone `strategy_idx` for a strategy card)
 	END_MAIN, ## pass the main phase
-	ANSWER, ## answer the engine choice `prompt` (`value` / `card_id` / `zone` / `strategy_idx`)
+	ANSWER, ## answer the engine choice `prompt` (`value` / `card_id` / `zone` / `strategy_idx`); `opponent_choice`: `value` = the seat, `zone` = the lit card it was picked on (-1 none)
 	CONFIRM_STEP, ## acknowledge a draw / next-turn step
 	CHOOSE_FIRST_PLAYER, ## the coin-flip winner's choice: `value` = seat going first
 	CONCEDE, ## give up the match: `seat` concedes. Never refused — a player can always leave (a lesson hides the button instead)

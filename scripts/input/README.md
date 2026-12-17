@@ -185,12 +185,14 @@ Related pieces elsewhere:
   right-side preview, and A and Y both open the read-only zoom — never a
   selection.
   The All Together **choose-opponent** prompt (`opponent_choice`,
-  OpponentChoicePrompt) free-roams too: the cursor lands on the first lit
+  OpponentChoiceAsk in BoardAsks) free-roams too: the cursor lands on the first lit
   card of a target pick (else Zone 3 of the first candidate) and stays on
   the board it is on for the next card of a pick; the candidate whose board
   the cursor is on is ringed bold, and A anywhere on a candidate's board
-  picks that player (on a lit card, the card too). B does nothing — the
-  choice is mandatory.
+  picks that player (on a lit card, the card too): the cursor's element is
+  a `BoardGesture` on its board, `BoardAsks.point` while it rests there and
+  `BoardInputRouter.ask_gesture` on A, as the pointer's hover and click
+  are. B does nothing — the choice is mandatory.
   **Opponent hand** (`opp_hand_<i>`): the other seat's fan is a nav row in
   every play mode, and it behaves like the local hand — no auto-expand, the
   hover raise is the indicator (the toggle button expands the fan

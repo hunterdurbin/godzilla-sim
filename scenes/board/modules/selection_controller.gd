@@ -200,8 +200,8 @@ func _connect_once(sig: Signal, callback: Callable) -> void:
 
 
 ## A prompt another module owns tells the controller cursor about itself
-## (OpponentChoicePrompt: mode `opponent_choice`, valid = the seats offered;
-## `none` once it closes).
+## (BoardAsks: mode = AskView.kind, valid = AskView.offered; `none` once it
+## closes).
 func announce_prompt(mode: String, valid: Array[int]) -> void:
 	_emit_ctx(mode, valid)
 
@@ -597,7 +597,7 @@ func refresh_offers() -> void:
 		_apply_strategy_target_offer()
 	if _choice_selecting:
 		_apply_choice_offer()
-	_board.opponent_choice.apply_offer()
+	_board.asks.refresh()
 
 
 # --- Staging intents (BoardInputRouter, ADR 0009) ---
@@ -707,7 +707,7 @@ func _hand_card_control(seat: int, card_id: String) -> Control:
 ## optional one is skipped (its ANSWER), a staged action or the pass
 ## confirmation is cancelled (CANCEL).
 func cancel_key() -> bool:
-	if _choice_selecting or _board.opponent_choice.is_open:
+	if _choice_selecting or (_board.asks.is_open() and _board.asks.view.mandatory):
 		return true # Mandatory — must pick an option / an opponent
 	if _hand_card_selecting and _hand_card_allow_skip:
 		_skip_hand_card_selection()
@@ -1730,10 +1730,10 @@ func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
 
 
 func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
-	# A PICK_ANY pick answered on a lit card (OpponentChoicePrompt): that
-	# card answers this zone prompt too, as a click on it would. Taken (and
-	# so forgotten) on every path, used only by the local prompt below.
-	var pre_pick: int = _board.opponent_choice.take_pre_pick(target_player_id, valid_zones)
+	# A PICK_ANY pick answered on a lit card (OpponentChoiceAsk): that card
+	# answers this zone prompt too, as a click on it would. Taken (and so
+	# forgotten) on every path, used only by the local prompt below.
+	var pre_pick := OpponentChoiceAsk.pre_pick_zone(_board.asks.take_handed(), target_player_id, valid_zones)
 	if _session.is_automated_seat(player_id):
 		return
 	# Base id of the card being placed ("" for zone-only prompts like destroy).

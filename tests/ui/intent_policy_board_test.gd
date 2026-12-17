@@ -62,6 +62,9 @@ var _mobile_before: bool
 
 
 func _ready() -> void:
+	# Card flights hold game-action offers until they land (FlightQueue.holds):
+	# off, so the offers re-derive at once, whatever settings.cfg says.
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map()
 	_mobile_before = GameSettings.use_mobile_layout
 	GameSettings.use_mobile_layout = false
