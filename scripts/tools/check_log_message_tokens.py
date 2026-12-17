@@ -12,7 +12,10 @@ misses the typed replay listener and shows the host's language to a client
 Flags every `log_message.emit(` under scripts/ and scenes/ whose argument
 does not start with a `GameLog.` call (the argument may sit on the next
 line). A new kind of log line gets a GameLog builder + `render` case. No
-allow-list -- the tree is clean.
+allow-list -- the tree is clean. RELAYS names the one file that re-emits
+tokens built elsewhere: ChangeFinish emits the GameLog tokens its Change
+factories were handed (ADR 0013), the builder call sitting at the
+operation.
 
 Usage: python3 scripts/tools/check_log_message_tokens.py
 """
@@ -25,6 +28,10 @@ from gd_ratchet import ROOT, strip_comment
 SCAN_DIRS = ("scripts", "scenes")
 EMIT_RE = re.compile(r"\blog_message\s*\.\s*emit\s*\(\s*")
 TOKEN_RE = re.compile(r"GameLog\s*\.\s*\w+\s*\(")
+# File -> why it emits a token variable.
+RELAYS = {
+    "scripts/effects/change_finish.gd": "settle emits the GameLog tokens a Change was built with",
+}
 
 
 def gd_files():
@@ -36,6 +43,8 @@ def gd_files():
 
 
 def violations(path, lines):
+    if path in RELAYS:
+        return
     text = "\n".join(lines)
     for m in EMIT_RE.finditer(text):
         if TOKEN_RE.match(text, m.end()):

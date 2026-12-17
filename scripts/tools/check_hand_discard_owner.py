@@ -10,7 +10,7 @@ discard entry point by hand skips the pile, the log line, the event or the
 batch.
 
 Flags a reference (call or Callable) under scripts/ or scenes/ to:
-  trigger_hand_cards_discarded_batch  - outside card_mover.gd
+  trigger_hand_cards_discarded_batch  - outside card_mover.gd and change_finish.gd
   trigger_discard_from_hand           - anywhere (a test seam for one card's hook)
   trigger_hand_card_discarded         - anywhere (a test seam for the watchers)
 trigger_dispatcher.gd defines them and may use them. Tests (tests/) may call
@@ -28,7 +28,8 @@ SCAN_DIRS = ("scripts", "scenes")
 DISPATCHER = "scripts/effects/trigger_dispatcher.gd"
 # Method -> files (besides the dispatcher) that may reference it.
 ALLOWED = {
-    "trigger_hand_cards_discarded_batch": {"scripts/effects/card_mover.gd"},
+    # ChangeFinish runs it as the HAND_DISCARD report (ADR 0013).
+    "trigger_hand_cards_discarded_batch": {"scripts/effects/card_mover.gd", "scripts/effects/change_finish.gd"},
     "trigger_discard_from_hand": set(),
     "trigger_hand_card_discarded": set(),
 }

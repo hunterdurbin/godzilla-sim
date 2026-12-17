@@ -60,6 +60,7 @@ CHECKS=(
 	'check_standby_entry_builders.py'
 	'check_monster_zone_writers.py'
 	'check_zone_write_crush.py'
+	'check_change_finish.py'
 	'check_clear_zone_owner.py'
 	'check_engine_awaits.py'
 	'check_self_test_paths.py'
