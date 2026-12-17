@@ -295,6 +295,8 @@ var _selected_card_data: Dictionary:
 	get: return _selection._selected_card_data
 	set(v): _selection._selected_card_data = v
 var _awaiting_confirmation: bool = false
+## The ask view last seen (`_on_ask_view_changed`).
+var _announced_view: AskView = null
 ## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STEP).
 var _confirmation_seat: int = -1
 var _discard_selecting: bool:
@@ -480,6 +482,7 @@ func _ready() -> void:
 	# here and RPCs a remote seat's (hunterdurbin/godzilla-sim-issue-tracker#259).
 	_router.register_handler("strategy_target", _open_strategy_target)
 	_router.register_handler("zone_target", _open_zone_target)
+	_router.register_handler("zones_target", _open_zones_target)
 
 	if not is_multiplayer_game or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
@@ -565,8 +568,7 @@ func _ready() -> void:
 	flight_queue.busy_changed.connect(refresh_actions.unbind(1))
 	# The controller cursor follows the open ask as it follows
 	# SelectionController's prompts (mode = AskView.kind).
-	asks.view_changed.connect(func(view: AskView) -> void:
-		_selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid))
+	asks.view_changed.connect(_on_ask_view_changed)
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
 	btn_concede.pressed.connect(_on_concede_pressed)
 	btn_main_menu.pressed.connect(_on_main_menu_pressed)
@@ -2291,6 +2293,20 @@ func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], pr
 	_open_zone_target(local_player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
 
 
+## Re-announces the open ask to the controller cursor
+## (`selection_context_changed`, which lands it on the prompt's first
+## element) — except a redraw that only changed a multi-pick ask's picks
+## (a zones target toggle): the cursor stays where the player pressed.
+func _on_ask_view_changed(view: AskView) -> void:
+	var last := _announced_view
+	_announced_view = view
+	if last != null and last.kind == view.kind and last.offered == view.offered \
+			and last.board_pid == view.board_pid and last.hand_pid == view.hand_pid \
+			and last.picked != view.picked:
+		return
+	_selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid)
+
+
 ## Opens the zone target prompt for `seat` (EffectUIRouter's handler on a
 ## host / solo board; the RPC on a client). A card the opponent choice just
 ## answered on (OpponentChoiceAsk) answers it too, as a press on it would:
@@ -2308,7 +2324,14 @@ func _open_zone_target(seat: int, target_player_id: int, valid_zones: Array, pro
 
 func _show_remote_zones_target(target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, source_id: String, constraints: Dictionary) -> void:
 	_play_action_required_if_off_turn()
-	_selection._show_zones_target_selection(local_player_id, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
+	_open_zones_target(local_player_id, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
+
+
+## Opens the multi-zone target prompt for `seat` (EffectUIRouter's handler
+## on a host / solo board; the RPC on a client, after its off-turn cue).
+func _open_zones_target(seat: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool,
+		prompt: String, source_id: String, constraints: Dictionary) -> void:
+	asks.open(ZonesTargetAsk.new(seat, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints))
 
 
 func _show_remote_strategy_target(target_player_id: int, valid_indices: Array[int], prompt: String, source_id: String) -> void:

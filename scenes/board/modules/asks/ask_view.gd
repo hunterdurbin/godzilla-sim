@@ -22,6 +22,9 @@ var hand_pid: int = -1
 ## follows `kind` — seats for `opponent_choice`, 0-based zones for a zone
 ## prompt.
 var offered: Array[int] = []
+## What a multi-pick ask has picked so far, in pick order (0-based zones
+## for `zones_target`); empty for a single-pick ask.
+var picked: Array[int] = []
 ## An ask spanning several boards (a TARGET_BOARD opponent choice): seat →
 ## the zones (0-based) lit on that board. Empty otherwise.
 var lit: Dictionary[int, Array] = {}

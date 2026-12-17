@@ -23,6 +23,7 @@ class FakeContext:
 
 	var refused: Array[int] = [] # seats / slots / zones whose answer the policy refuses
 	var refuse_skip := false # the policy refuses a zone prompt's skip
+	var refuse_answer := false # the policy refuses a zones prompt's answer
 	var refuse_submit := false
 	var submitted: Array[BoardIntent] = []
 	var rings: Dictionary = {} # seat -> PlayerBoardScript.ChoiceRing
@@ -33,6 +34,7 @@ class FakeContext:
 	var lit_slots: Dictionary = {} # seat -> strategy slots
 	var step_buttons := true
 	var skip_button := [false, false] # [shown, enabled]
+	var confirm_enabled := false # Confirm (not Skip) pressable
 	var pointer := Vector2(-1, -1)
 	var on_submitted: Callable = Callable() # runs as an intent is executed
 
@@ -44,6 +46,8 @@ class FakeContext:
 			return probe.strategy_idx not in refused
 		if probe.prompt == &"zone_target":
 			return not refuse_skip if probe.zone < 0 else probe.zone not in refused
+		if probe.prompt == &"zones_target":
+			return not refuse_answer if probe.is_commit() else probe.zone not in refused
 		return int(probe.value) not in refused
 
 	## The router's submit: the policy first, then the step cleanup, then a
@@ -117,6 +121,11 @@ class FakeContext:
 
 	func show_skip_button(shown: bool, enabled: bool) -> void:
 		skip_button = [shown, enabled]
+		confirm_enabled = false
+
+	func show_confirm_button(enabled: bool) -> void:
+		skip_button = [false, false]
+		confirm_enabled = enabled
 
 	func pointer_position() -> Vector2:
 		return pointer
@@ -513,3 +522,175 @@ func test_no_ask_open_takes_no_skip() -> void:
 	assert_bool(_asks.skip(&"skip")).is_false()
 	_open_strategy_target([0] as Array[int])
 	assert_bool(_asks.skip(&"skip")).is_false()
+
+
+# --- Zones target ------------------------------------------------------------
+
+func _open_zones_target(valid: Array[int], count: int, up_to: bool = false,
+		constraints: Dictionary = {}) -> void:
+	_asks.open(ZonesTargetAsk.new(0, 1, valid, count, up_to, "Destroy cards", "EBP01-001", constraints))
+
+
+func _zones_lines() -> Array[String]:
+	var lines: Array[String] = []
+	for intent in _ctx.submitted:
+		lines.append("%s board=%d zone=%d value=%s prompt=%s source=%s" % [
+				BoardIntent.Kind.keys()[intent.kind], intent.board_pid, intent.zone,
+				str(intent.value), intent.prompt, intent.source])
+	return lines
+
+
+func _status(n: int, most: int) -> String:
+	return "Destroy cards\n" + tr("STR_GB_SELECTED_FMT").replace("{N}", str(n)).replace("{MAX}", str(most))
+
+
+func test_a_zones_target_offers_the_valid_zones_and_must_be_answered() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+
+	var view := _asks.view
+	assert_str(view.kind).is_equal("zones_target")
+	assert_int(view.chooser).is_equal(0)
+	assert_int(view.board_pid).is_equal(1)
+	assert_array(view.offered).is_equal([0, 2, 3])
+	assert_array(view.picked).is_empty()
+	assert_bool(view.mandatory).is_true()
+	assert_bool(view.can_skip).is_false()
+	assert_array(_ctx.lit[1]).is_equal([0, 2, 3])
+	assert_str(_ctx.prompt_text).is_equal(_status(0, 2))
+	assert_array(_ctx.previews).is_equal(["EBP01-001", ""])
+	assert_bool(_ctx.confirm_enabled).is_false()
+
+
+func test_the_policy_narrows_the_zones_a_zones_target_offers() -> void:
+	_ctx.refused = [2] as Array[int]
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	assert_array(_asks.view.offered).is_equal([0, 3])
+	assert_array(_ctx.lit[1]).is_equal([0, 3])
+
+
+func test_each_press_toggles_a_pick_and_the_ask_stays_open() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	var opened := _views.size()
+
+	assert_bool(_press(BoardGesture.zone(1, 0, &"zone_slot"))).is_true()
+	assert_bool(_press(BoardGesture.zone(1, 3, &"zone_slot"))).is_true()
+
+	assert_array(_zones_lines()).is_equal([
+		"TOGGLE_PICK board=1 zone=0 value=<null> prompt=zones_target source=zone_slot",
+		"TOGGLE_PICK board=1 zone=3 value=<null> prompt=zones_target source=zone_slot",
+	])
+	assert_bool(_asks.is_open(&"zones_target")).is_true()
+	assert_array(_asks.view.picked).is_equal([0, 3])
+	assert_int(_views.size()).is_equal(opened + 2) # redrawn after each toggle
+	assert_object(_views.back()).is_same(_asks.view)
+	assert_array(_ctx.picked[1]).is_equal([0, 3])
+	assert_str(_ctx.prompt_text).is_equal(_status(2, 2))
+	assert_bool(_ctx.confirm_enabled).is_true()
+
+	# A second press on a pick unpicks it.
+	_press(BoardGesture.zone(1, 0, &"zone_slot"))
+	assert_array(_asks.view.picked).is_equal([3])
+	assert_array(_ctx.picked[1]).is_equal([3])
+	assert_bool(_ctx.confirm_enabled).is_false()
+
+
+func test_a_press_past_the_count_is_ignored() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 1)
+	_press(BoardGesture.zone(1, 0, &"zone_slot"))
+	_press(BoardGesture.zone(1, 2, &"zone_slot"))
+	assert_array(_asks.view.picked).is_equal([0])
+
+
+func test_zones_the_rules_do_not_offer_are_not_the_zones_targets() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	assert_bool(_press(BoardGesture.zone(1, 1, &"zone_slot"))).is_false()
+	assert_bool(_press(BoardGesture.zone(0, 0, &"zone_slot"))).is_false()
+	assert_bool(_press(BoardGesture.board(1, &"board_click"))).is_false()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_confirm_at_the_count_answers_with_the_picks_and_closes() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	_press(BoardGesture.zone(1, 0, &"zone_slot"))
+	_press(BoardGesture.zone(1, 3, &"zone_slot"))
+	_ctx.submitted.clear()
+
+	assert_bool(_asks.confirm(&"confirm_button")).is_true()
+
+	# The answer BoardIntentTraceTest pins.
+	assert_array(_zones_lines()).is_equal([
+		"ANSWER board=1 zone=-1 value=[0, 3] prompt=zones_target source=confirm_button",
+	])
+	assert_int(_ctx.submitted[0].seat).is_equal(0)
+	assert_bool(_asks.is_open()).is_false()
+	assert_array(_ctx.lit[1]).is_empty()
+	assert_array(_ctx.picked[1]).is_empty()
+	assert_array(_ctx.previews).is_empty()
+	assert_str(_ctx.prompt_text).is_empty()
+	assert_bool(_ctx.confirm_enabled).is_false()
+
+
+func test_confirm_below_the_count_is_not_the_asks() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2)
+	_press(BoardGesture.zone(1, 0, &"zone_slot"))
+	_ctx.submitted.clear()
+	assert_bool(_asks.confirm(&"confirm_button")).is_false()
+	assert_bool(_asks.is_open(&"zones_target")).is_true()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_an_up_to_zones_target_confirms_with_any_number_of_picks() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2, true)
+	assert_bool(_ctx.confirm_enabled).is_true()
+	assert_bool(_asks.confirm(&"confirm_button")).is_true()
+	assert_array(_zones_lines()).is_equal([
+		"ANSWER board=1 zone=-1 value=[] prompt=zones_target source=confirm_button",
+	])
+	assert_bool(_asks.is_open()).is_false()
+
+
+func test_esc_and_b_are_refused_by_a_zones_target() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 2, true)
+	assert_bool(_asks.skip(&"skip")).is_false()
+	assert_bool(_asks.view.mandatory).is_true()
+	assert_bool(_asks.is_open(&"zones_target")).is_true()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_a_refused_zones_answer_keeps_the_ask_and_its_picks() -> void:
+	_open_zones_target([0, 2, 3] as Array[int], 1)
+	_press(BoardGesture.zone(1, 2, &"zone_slot"))
+	_ctx.refuse_answer = true
+	_asks.refresh()
+	assert_bool(_ctx.confirm_enabled).is_false() # the policy refuses the answer
+	assert_bool(_asks.confirm(&"confirm_button")).is_true()
+	assert_bool(_asks.is_open(&"zones_target")).is_true()
+	assert_array(_asks.view.picked).is_equal([2])
+	assert_array(_ctx.picked[1]).is_equal([2])
+
+
+func test_a_rank_budget_caps_the_picks_and_shows_the_total() -> void:
+	var constraints := ZoneSelectConstraints.rank_budget({0: 3, 2: 2, 3: 2}, 4)
+	_open_zones_target([0, 2, 3] as Array[int], 3, true, constraints)
+	_press(BoardGesture.zone(1, 2, &"zone_slot"))
+	_press(BoardGesture.zone(1, 0, &"zone_slot")) # 2 + 3 > 4: ignored
+	_press(BoardGesture.zone(1, 3, &"zone_slot"))
+	assert_array(_asks.view.picked).is_equal([2, 3])
+	assert_str(_ctx.prompt_text).is_equal("Destroy cards\n"
+			+ tr("STR_GB_RANK_TOTAL_FMT").replace("{N}", "4").replace("{MAX}", "4"))
+
+
+func test_lowest_first_lights_only_what_is_pickable_and_unpicks_what_depended() -> void:
+	var constraints := ZoneSelectConstraints.lowest_first({0: 1, 2: 2, 3: 3})
+	_open_zones_target([0, 2, 3] as Array[int], 3, false, constraints)
+	assert_array(_ctx.lit[1]).is_equal([0])
+	_press(BoardGesture.zone(1, 3, &"zone_slot")) # not the lowest yet: ignored
+	_press(BoardGesture.zone(1, 0, &"zone_slot"))
+	_press(BoardGesture.zone(1, 2, &"zone_slot"))
+	assert_array(_asks.view.picked).is_equal([0, 2])
+	assert_array(_ctx.lit[1]).is_equal([3])
+	# Unpicking the lowest unpicks the pick that depended on it.
+	_press(BoardGesture.zone(1, 0, &"zone_slot"))
+	assert_array(_asks.view.picked).is_empty()
+	assert_array(_ctx.picked[1]).is_empty()
+	assert_array(_ctx.lit[1]).is_equal([0])

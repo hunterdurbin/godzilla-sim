@@ -126,6 +126,14 @@ func skip(source: StringName) -> bool:
 	return _ask != null and view.can_skip and press(BoardGesture.skip(view.chooser, source))
 
 
+## Confirm (the button, the pad's End Main / Confirm binding): the open
+## ask's commit, when it has one now (a zones target with its picks made),
+## submitted as `press` submits it (a refused answer is signalled and leaves
+## the ask open). True when the ask took the press.
+func confirm(source: StringName) -> bool:
+	return _ask != null and press(BoardGesture.confirm(view.chooser, source))
+
+
 ## Whether `intent` is the open ask's (its prompt is the ask's kind): the
 ## router stages it here, not in SelectionController.
 func owns(intent: BoardIntent) -> bool:

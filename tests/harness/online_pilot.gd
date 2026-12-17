@@ -365,7 +365,7 @@ func _ladder() -> void:
 		return
 
 	# 13. Multi-zone target (toggle zones then confirm)
-	if sel._zones_target_selecting:
+	if board.asks.is_open(&"zones_target"):
 		await _shot("zones_target")
 		await _drive_zones_target()
 		return
@@ -552,26 +552,25 @@ func _drive_zone_target() -> void:
 	target_board.zone_slots[idx].slot_clicked.emit(idx + 1, view.board_pid)
 
 
+## Picks offered zones at random until Confirm is enabled (an exact count
+## met), or, for an "up to" prompt (Confirm enabled from the start), a
+## random 1..all of them. A press the prompt ignores (past a rank budget,
+## not yet the lowest) is not retried.
 func _drive_zones_target() -> void:
-	var target_board: Control = board.board_for(sel._zones_target_board_pid)
-	var want: int = sel._zones_target_count
-	if sel._zones_target_up_to:
-		want = clampi(1 + (rng.randi() % maxi(want, 1)), 1, want)
-	var guard := 0
-	while sel._zones_target_selected.size() < want and guard < want + 8:
-		guard += 1
-		var remaining: Array = []
-		for z in sel._zones_target_valid_zones:
-			if z not in sel._zones_target_selected \
-					and ZoneSelectConstraints.can_add(sel._zones_target_constraints, sel._zones_target_selected, z):
-				remaining.append(z)
-		if remaining.is_empty():
-			break
-		var idx: int = remaining[rng.randi() % remaining.size()]
-		target_board.zone_slots[idx].slot_clicked.emit(idx + 1, sel._zones_target_board_pid)
+	var view: AskView = board.asks.view
+	var board_pid: int = view.board_pid
+	var target_board: Control = board.board_for(board_pid)
+	var up_to: bool = not board.btn_confirm.disabled
+	var tries: Array = view.offered.duplicate()
+	var want: int = 1 + (rng.randi() % maxi(tries.size(), 1)) if up_to else tries.size()
+	while not tries.is_empty() and board.asks.is_open(&"zones_target") \
+			and board.asks.view.picked.size() < want \
+			and (up_to or board.btn_confirm.disabled):
+		var idx: int = tries.pop_at(rng.randi() % tries.size())
+		target_board.zone_slots[idx].slot_clicked.emit(idx + 1, board_pid)
 		await get_tree().process_frame
-	if not board.btn_confirm.disabled:
-		_log("zones target: confirming %d zones" % sel._zones_target_selected.size())
+	if board.asks.is_open(&"zones_target") and not board.btn_confirm.disabled:
+		_log("zones target: confirming %d zones" % board.asks.view.picked.size())
 		board.btn_confirm.pressed.emit()
 
 

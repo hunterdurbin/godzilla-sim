@@ -148,6 +148,13 @@ func show_skip_button(shown: bool, enabled: bool) -> void:
 	btn.disabled = not (shown and enabled)
 
 
+## Shows the Confirm button as Confirm, pressable when `enabled`.
+func show_confirm_button(enabled: bool) -> void:
+	var btn: Button = _board.btn_confirm
+	btn.text = tr("STR_GB_CONFIRM")
+	btn.disabled = not enabled
+
+
 ## The pointer's position (canvas coordinates).
 func pointer_position() -> Vector2:
 	return _board.get_global_mouse_position()

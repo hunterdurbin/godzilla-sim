@@ -15,6 +15,7 @@ enum Target {
 	ZONE, ## `seat`'s zone `index` (0-based)
 	STRATEGY, ## `seat`'s strategy slot `index`
 	SKIP, ## the open ask's Skip: the Skip button, Esc, B (`seat` = the chooser)
+	CONFIRM, ## the open ask's Confirm: the Confirm button, the pad's binding (`seat` = the chooser)
 }
 
 var target: Target
@@ -49,6 +50,10 @@ static func strategy(strategy_seat: int, slot: int, strategy_source: StringName)
 
 static func skip(skip_seat: int, skip_source: StringName) -> BoardGesture:
 	return BoardGesture.new(Target.SKIP, skip_seat, skip_source)
+
+
+static func confirm(confirm_seat: int, confirm_source: StringName) -> BoardGesture:
+	return BoardGesture.new(Target.CONFIRM, confirm_seat, confirm_source)
 
 
 ## The zone pressed, or -1 for a gesture on no zone.

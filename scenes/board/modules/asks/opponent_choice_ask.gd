@@ -180,7 +180,9 @@ static func landing(seats: Array[int], zones: Dictionary[int, Array]) -> Vector2
 
 ## The offered candidate `gesture` is on, -1 for none.
 func _offered_seat(gesture: BoardGesture) -> int:
-	return gesture.seat if gesture != null and gesture.seat in _offered else -1
+	if gesture == null or gesture.target not in [BoardGesture.Target.BOARD, BoardGesture.Target.ZONE]:
+		return -1 # Skip / Confirm name the chooser, not a board
+	return gesture.seat if gesture.seat in _offered else -1
 
 
 ## The answer naming `seat` (and the lit card `zone`, -1 none).

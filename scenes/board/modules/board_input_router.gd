@@ -263,14 +263,16 @@ func _on_cancel_pressed() -> void:
 
 ## Confirm answers the step confirmation while one is shown; shown as Skip,
 ## it skips the open ask (BoardAsks.skip: a zone target); otherwise it
-## commits whatever the open step stages (the pass, a prompt's picks, a
-## skip) — SelectionController's Confirm handler builds that commit.
+## commits the open ask (BoardAsks.confirm: a zones target's picks, once
+## their count is met) or whatever the open step stages (the pass, a
+## prompt's picks, a skip) — SelectionController's Confirm handler builds
+## that commit.
 func _on_confirm_pressed() -> void:
 	if _board._awaiting_confirmation:
 		submit(BoardIntent.confirm_step(_board._confirmation_seat, &"confirm_button"))
 		return
 	var asks := _asks()
-	if asks != null and asks.skip(&"skip"):
+	if asks != null and (asks.skip(&"skip") or asks.confirm(&"confirm_button")):
 		return
 	_sel.confirm_staged()
 
@@ -299,14 +301,11 @@ func _on_hand_drag_ended(card: Control, drop_position: Vector2) -> void:
 
 
 ## A zone slot click (`zone` 0-based) on `board_pid`'s board while a step is
-## open (the open ask's gesture first: a zone target); GameBoard calls it
-## after the F4 editor's intercept, and the pad on a zone.
+## open: the open ask's gesture (a zone target's pick, a zones target's
+## toggle); GameBoard calls it after the F4 editor's intercept, and the pad
+## on a zone.
 func zone_slot_clicked(board_pid: int, zone: int) -> void:
-	if ask_gesture(BoardGesture.zone(board_pid, zone, &"zone_slot")):
-		return
-	var intent := _sel.zone_pick_intent(board_pid, zone)
-	if intent:
-		submit(intent)
+	ask_gesture(BoardGesture.zone(board_pid, zone, &"zone_slot"))
 
 
 ## A pointer press seen by GameBoard._input, ahead of GUI picking. While an

@@ -31,7 +31,7 @@ extends Node
 ##
 ## The board prompts (choice, hand discard, hand card, zone(s), strategy)
 ## are moving to BoardAsks (hunterdurbin/godzilla-sim-issue-tracker#259).
-## The ones that have moved (strategy, zone target) are bound here on every board: a remote
+## The ones that have moved (strategy, zone target, zones target) are bound here on every board: a remote
 ## seat's goes to its peer, a local seat's to the handler GameBoard
 ## registers, which opens the ask. The others are still SelectionController's
 ## on a GameBoard (it binds them itself); the router binds those only on the
@@ -60,11 +60,13 @@ extends Node
 ##   "strategy_target": (seat, target_player_id, valid_indices, prompt, source_id)
 ##   "zone_target": (seat, target_player_id, valid_zones, prompt, allow_skip,
 ##                   card_id, source_id)
+##   "zones_target": (seat, target_player_id, valid_zones, count, up_to, prompt,
+##                    source_id, constraints)
 
 const _GALLERY_KEYS := ["deck_search", "deck_arrange", "card_select", "cards_revealed", "monster_rankup"]
 ## Board prompts served by BoardAsks: bound here on every board, a local
 ## seat's handed to its registered handler (no ability banner RPC).
-const _BOARD_ASK_KEYS := ["strategy_target", "zone_target"]
+const _BOARD_ASK_KEYS := ["strategy_target", "zone_target", "zones_target"]
 
 ## BoardIntent.source of each gallery answer (diagnostic only).
 const _ANSWER_SOURCES := {
@@ -378,8 +380,8 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices
 
 # --- Board-prompt forwarders ---
 # The headless server has no UI, so it forwards each one to the seat's peer.
-# On a GameBoard the strategy and zone targets are bound here too (a local
-# seat's goes to its registered handler); the others are still
+# On a GameBoard the strategy, zone and zones targets are bound here too (a
+# local seat's goes to its registered handler); the others are still
 # SelectionController's.
 
 func _on_choice_requested(player_id: int, options: Array, prompt: String) -> void:
@@ -437,14 +439,24 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 	_show("zone_target", [player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id])
 
 
+## The one engine listener for the multi-zone target prompt, on every board
+## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
+## its peer (whose board plays the off-turn cue before it opens the ask); a
+## local seat's to the registered `zones_target` handler (GameBoard opens a
+## ZonesTargetAsk) with the seat. Both carry the effect's source card, for
+## the prompt preview, and the ZoneSelectConstraints.
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:
 	if _is_automated_seat(player_id):
 		return
-	var zones_json := JSON.stringify(valid_zones)
-	var constraints_json := ZoneSelectConstraints.to_json(constraints)
-	_send_to_remote(player_id, "zones_target", [target_player_id, zones_json, count, up_to, prompt, "", constraints_json], func(peer):
-		RpcLogger.log_send("zones_target_requested", 4 + zones_json.length() + prompt.length() + constraints_json.length() + 2)
-		multiplayer_sync._rpc_zones_target_requested.rpc_id(peer, target_player_id, zones_json, count, up_to, prompt, "", constraints_json))
+	var source_id: String = _active_summary().get("card_id", "")
+	if _is_remote_seat(player_id):
+		var zones_json := JSON.stringify(valid_zones)
+		var constraints_json := ZoneSelectConstraints.to_json(constraints)
+		_send_to_remote(player_id, "zones_target", [target_player_id, zones_json, count, up_to, prompt, source_id, constraints_json], func(peer):
+			RpcLogger.log_send("zones_target_requested", 4 + zones_json.length() + prompt.length() + constraints_json.length() + 2)
+			multiplayer_sync._rpc_zones_target_requested.rpc_id(peer, target_player_id, zones_json, count, up_to, prompt, source_id, constraints_json))
+		return
+	_show("zones_target", [player_id, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints])
 
 
 ## The one engine listener for the strategy target prompt, on every board
