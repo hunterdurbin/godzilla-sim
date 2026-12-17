@@ -313,6 +313,10 @@ _Avoid_: Kill point, score
 Winning an All Together match by reaching 10 counter points (撃退勝利). It is not a victory through countering: at an All Together table a monster that cannot rank up only retreats, and nobody loses for it.
 _Avoid_: Counter victory, victory through countering (for this)
 
+**Spectator**:
+Someone watching a match at a table without a seat. A spectator takes no game action and answers no engine choice, and watches the board from one seated player's side, which they can switch.
+_Avoid_: Observer, viewer, audience, spectating player
+
 ## Online play
 
 **Rematch**:
