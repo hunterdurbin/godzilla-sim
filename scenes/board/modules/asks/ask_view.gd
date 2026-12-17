@@ -17,6 +17,12 @@ var chooser: int = -1
 var board_pid: int = -1
 ## Whose hand the offered cards are in (-1: none).
 var hand_pid: int = -1
+## The ask holds `hand_pid`'s hand as it stands: its picks live on those
+## card nodes, face up. While it is open GameBoard neither syncs that seat's
+## board (which would rebuild the hand under the picks) nor re-flips the
+## hands, and a fresh action context from the host closes it as stale. Only
+## the hand discard sets it.
+var holds_hand: bool = false
 ## What the player may pick now: the rules' set narrowed by the
 ## IntentPolicy (hunterdurbin/godzilla-sim-issue-tracker#184). Its meaning
 ## follows `kind` — seats for `opponent_choice`, 0-based zones for a zone

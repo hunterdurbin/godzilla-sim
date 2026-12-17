@@ -226,6 +226,7 @@ func _press(gesture: BoardGesture) -> bool:
 func test_no_ask_is_open_at_first() -> void:
 	assert_bool(_asks.is_open()).is_false()
 	assert_str(_asks.view.kind).is_equal("none")
+	assert_bool(_asks.view.holds_hand).is_false()
 	assert_object(_asks.intent_for(BoardGesture.board(1, &"pad"))).is_null()
 
 
@@ -324,8 +325,32 @@ func test_the_handed_card_answers_only_its_own_board_and_zone_once() -> void:
 func test_closing_every_ask_forgets_the_handed_card() -> void:
 	_open_target_pick([1, 2, 3] as Array[int], {1: [2], 2: [1, 4], 3: [0]})
 	_press_zone(1, 2)
-	_asks.open(null) # a rematch reset
+	_asks.close() # a rematch reset
 	assert_object(_asks.take_handed()).is_null()
+
+
+func test_close_clears_the_open_ask_and_announces_none() -> void:
+	_open_hand_discard()
+	_press(BoardGesture.hand_card(0, "c1", &"hand_card"))
+	var drawn := _views.size()
+
+	_asks.close()
+
+	assert_bool(_asks.is_open()).is_false()
+	assert_str(_asks.view.kind).is_equal("none")
+	assert_int(_views.size()).is_equal(drawn + 1)
+	assert_str(_views.back().kind).is_equal("none")
+	assert_array(_ctx.hand_picked[0]).is_empty()
+	assert_bool(_ctx.lit_hand.has(0)).is_false()
+	assert_int(_ctx.hand_visibility_restored).is_equal(1)
+	assert_str(_ctx.prompt_text).is_empty()
+	assert_array(_ctx.previews).is_empty()
+
+
+func test_close_with_no_ask_open_announces_nothing() -> void:
+	_asks.close()
+	assert_bool(_asks.is_open()).is_false()
+	assert_array(_views).is_empty()
 
 
 func test_a_refused_answer_keeps_the_ask_open_and_hands_nothing_on() -> void:
@@ -781,6 +806,7 @@ func test_a_hand_card_prompt_offers_the_valid_cards_of_the_choosers_hand() -> vo
 	assert_array(view.offered).is_equal([2, 0]) # fan slots, in the engine's order
 	assert_bool(view.can_skip).is_false()
 	assert_bool(view.mandatory).is_false()
+	assert_bool(view.holds_hand).is_false() # a sync may rebuild the hand under it, as before
 	assert_array(_ctx.lit_hand[0]).is_equal([2, 0])
 	assert_array(_ctx.revealed_hands).is_equal([0])
 	assert_str(_ctx.prompt_text).is_equal("Choose a card")
@@ -900,6 +926,7 @@ func test_a_hand_discard_offers_every_card_of_the_choosers_hand() -> void:
 	assert_int(view.count).is_equal(2)
 	assert_bool(view.can_skip).is_false()
 	assert_bool(view.mandatory).is_false()
+	assert_bool(view.holds_hand).is_true()
 	assert_array(_ctx.lit_hand[0]).is_equal([0, 1, 2, 3])
 	assert_array(_ctx.revealed_hands).is_equal([0])
 	assert_str(_ctx.prompt_text).is_equal(_discard_text("STR_GB_SELECT_DISCARD_FMT", 2))
@@ -1049,6 +1076,7 @@ func test_a_change_to_any_field_besides_the_picks_is_not_a_picks_only_change() -
 		&"kind": &"zone_target", &"chooser": 3, &"board_pid": 2, &"hand_pid": 2,
 		&"offered": [9] as Array[int], &"lit": {2: [1]} as Dictionary[int, Array],
 		&"can_skip": true, &"mandatory": true, &"count": 4, &"up_to": true,
+		&"holds_hand": true,
 	}
 	for prop in AskView.new().get_property_list():
 		var field: StringName = prop.name

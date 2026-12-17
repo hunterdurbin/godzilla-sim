@@ -40,22 +40,21 @@ var count: int = 0
 var _picked: Array[String] = []
 ## A pick has been toggled (the line counts down from then on).
 var _toggled := false
+## No engine text: the countdown line is the whole prompt row.
 var _prompt: AskPrompt
-var _opened := false
+var _hand: AskHand
 
 
 func _init(player_id: int, discard_count: int, source_id: String = "") -> void:
 	chooser = player_id
 	count = discard_count
 	_prompt = AskPrompt.new("", source_id)
+	_hand = AskHand.new(chooser)
 
 
 func render(ctx: AskContext) -> AskView:
-	if not _opened:
-		_opened = true
-		ctx.reveal_hand(chooser)
-	_prompt.retext(_line())
-	_prompt.render(ctx)
+	_hand.reveal(ctx)
+	_prompt.render(ctx, _line())
 	var fan := ctx.hand_fan_ids(chooser)
 	var offered: Array[int] = []
 	for i in range(fan.size()):
@@ -69,6 +68,7 @@ func render(ctx: AskContext) -> AskView:
 	view.kind = KIND
 	view.chooser = chooser
 	view.hand_pid = chooser
+	view.holds_hand = true
 	view.offered = offered
 	view.picked = ctx.hand_fan_indices(chooser, _picked)
 	view.count = count
@@ -99,10 +99,9 @@ func stage(intent: BoardIntent, ctx: AskContext) -> BoardAsk:
 func clear(ctx: AskContext) -> void:
 	for card_id in _picked:
 		ctx.show_hand_picked(chooser, card_id, false)
-	ctx.unlight_hand(chooser)
 	ctx.show_confirm_button(false)
 	_prompt.clear(ctx)
-	ctx.restore_hand_visibility()
+	_hand.release(ctx)
 
 
 func _toggle_pick(card_id: String, ctx: AskContext) -> void:
@@ -118,7 +117,8 @@ func _count_met() -> bool:
 	return _picked.size() == count
 
 
-## The prompt line: how many to discard, then how many more, then Confirm.
+## The prompt line (AskPrompt's status, shown alone): how many to discard,
+## then how many more, then Confirm.
 func _line() -> String:
 	if not _toggled:
 		return tr("STR_GB_SELECT_DISCARD_FMT").replace("{N}", str(count))

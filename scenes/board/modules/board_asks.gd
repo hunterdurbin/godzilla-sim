@@ -77,16 +77,26 @@ func _on_opponent_choice_requested(player_id: int, choices: Array[int], prompt: 
 	open(OpponentChoiceAsk.new(player_id, choices, prompt, kind, pick))
 
 
-## Opens `ask` (null closes whatever is open: the rematch reset). Forgets
-## any handed value.
+## Opens `ask` (null: as `close`). Forgets any handed value.
 func open(ask: BoardAsk) -> void:
+	if ask == null:
+		close()
+		return
 	_handed = null
-	if _ask != null and ask != null:
+	if _ask != null:
 		push_error("[BoardAsks] %s opened over an open ask: %s" % [ask, view])
 	_close()
 	_ask = ask
-	if _ask != null:
-		_render()
+	_render()
+
+
+## Closes whatever ask is open, unanswered (the rematch reset; a stale one
+## the host has moved past): it clears what it drew and `view_changed`
+## announces kind `none` (nothing when none is open). Forgets any handed
+## value.
+func close() -> void:
+	_handed = null
+	_close()
 
 
 ## Whether an ask is open — of `kind` (AskView.kind), when given.

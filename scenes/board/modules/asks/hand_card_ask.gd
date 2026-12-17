@@ -36,7 +36,7 @@ var allow_skip: bool = false
 ## The offered cards' ids (resolved on the first render).
 var _valid_ids: Array[String] = []
 var _prompt: AskPrompt
-var _opened := false
+var _hand: AskHand
 
 
 func _init(player_id: int, hand_indices: Array, prompt: String, skippable: bool = false,
@@ -45,12 +45,11 @@ func _init(player_id: int, hand_indices: Array, prompt: String, skippable: bool 
 	valid_indices.assign(hand_indices)
 	allow_skip = skippable
 	_prompt = AskPrompt.new(prompt, source_id)
+	_hand = AskHand.new(chooser)
 
 
 func render(ctx: AskContext) -> AskView:
-	if not _opened:
-		_opened = true
-		ctx.reveal_hand(chooser)
+	if _hand.reveal(ctx):
 		_valid_ids = ctx.hand_card_ids(chooser, valid_indices)
 	_prompt.render(ctx)
 	var offered_ids: Array[String] = []
@@ -91,10 +90,9 @@ func stage(intent: BoardIntent, ctx: AskContext) -> BoardAsk:
 
 
 func clear(ctx: AskContext) -> void:
-	ctx.unlight_hand(chooser)
 	ctx.show_skip_button(false, false)
 	_prompt.clear(ctx)
-	ctx.restore_hand_visibility()
+	_hand.release(ctx)
 
 
 func _pick(card_id: String, source: StringName) -> BoardIntent:

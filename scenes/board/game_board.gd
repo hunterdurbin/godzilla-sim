@@ -1161,7 +1161,7 @@ func _close_step_confirmation() -> void:
 
 func _on_state_changed() -> void:
 	_sync_boards()
-	if not asks.is_open(HandDiscardAsk.KIND):
+	if not asks.view.holds_hand:
 		_update_hand_visibility(_get_current_pid())
 	_broadcast_state()
 	if replay_recorder:
@@ -1428,7 +1428,7 @@ func _execute_rematch() -> void:
 		_session.start_host_session(CardData, local_player_id, {}, session_config_override)
 		# All Together: no resize left playing, the row laid out afresh.
 		all_together_layout.reset()
-		asks.open(null)
+		asks.close()
 		for i in range(2):
 			if i < _turn_tracker_headers.size():
 				_turn_tracker_headers[i].text = GameLog.player_name(i)
@@ -1661,9 +1661,9 @@ func _cleanup_choice_selection() -> void:
 # --- UI helpers ---
 
 func _sync_boards() -> void:
-	# Each seat's board, but the discarding player's while a hand discard is
-	# open: syncing it would rebuild the hand under the picks.
-	var discarding: int = asks.view.hand_pid if asks.is_open(HandDiscardAsk.KIND) else -1
+	# Each seat's board, but the one whose hand an open ask holds (a hand
+	# discard): syncing it would rebuild the hand under the picks.
+	var held: int = asks.view.hand_pid if asks.view.holds_hand else -1
 	# The counter labels/badges, computed once per sync (the mobile tray reuses them).
 	var labels: Dictionary = {}
 	if turn_manager and turn_manager.game_state:
@@ -1671,7 +1671,7 @@ func _sync_boards() -> void:
 		var eh := turn_manager.effect_handler
 		labels = _session.compute_counter_label_mods()
 		for seat in range(mini(player_boards.size(), state.players.size())):
-			if seat == discarding:
+			if seat == held:
 				continue
 			var player: PlayerState = state.players[seat]
 			player_boards[seat].sync_to_state(player, _seat_label(labels, "cp", seat, 0),
@@ -1683,7 +1683,7 @@ func _sync_boards() -> void:
 					_session.compute_hand_power_mods(player) if eh else [], _host_badge_marks(seat))
 	elif not _client_players.is_empty():
 		for seat in range(mini(player_boards.size(), _client_players.size())):
-			if seat == discarding:
+			if seat == held:
 				continue
 			player_boards[seat].sync_to_state(_client_players[seat], _client_cp_modifiers[seat], _client_threat_modifiers[seat], _client_zone_cp_mods[seat], _client_strategy_cp_mods[seat], _client_zone_rank_mods[seat], _client_monster_cp_mods[seat], _client_hand_rank_mods[seat], _client_hand_power_mods[seat], _client_badge_marks(seat))
 	if _is_mobile_layout:
@@ -2240,9 +2240,10 @@ func _apply_remote_player_names(host_names: Array[String]) -> void:
 ## `playable.valid_actions` feeds the _on_cancel_pressed path).
 func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 	_action_pending = false
-	# Close any stale hand discard / selection state before enabling action buttons
-	if asks.is_open(HandDiscardAsk.KIND):
-		asks.open(null)
+	# Close any stale hand discard (an ask holding the hand) / selection state
+	# before enabling action buttons
+	if asks.view.holds_hand:
+		asks.close()
 	_clear_card_highlight()
 	_cancel_selection()
 
