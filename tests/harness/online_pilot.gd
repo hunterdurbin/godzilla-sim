@@ -353,7 +353,7 @@ func _ladder() -> void:
 		return
 
 	# 11. Hand card selection (single click resolves; sometimes skip)
-	if board.asks.is_open(&"hand_card_selection"):
+	if board.asks.is_open(HandCardAsk.KIND):
 		await _shot("hand_card_select")
 		_drive_hand_card_select()
 		return
@@ -423,7 +423,7 @@ func _watchdog() -> void:
 		_fail("stalled %ds; fingerprint=%s busy=%s sel=[cs=%s zs=%s ds=%s hcs=%s zt=%s zst=%s st=%s cp=%s] conf=%s" % [
 			int(STALL_TIMEOUT_S), fingerprint, str(_busy),
 			str(sel.waiting_for_card_select), str(sel.waiting_for_zone_select),
-			str(sel._discard_selecting), str(board.asks.is_open(&"hand_card_selection")),
+			str(sel._discard_selecting), str(board.asks.is_open(HandCardAsk.KIND)),
 			str(sel._zone_target_selecting), str(board.asks.is_open(&"zones_target")),
 			str(sel._strategy_target_selecting), str(sel._choice_selecting),
 			str(board._awaiting_confirmation),

@@ -430,7 +430,7 @@ func _apply_context() -> void:
 	_choice_roaming = false
 	_rebuild_map()
 	match _mode:
-		"hand_select", "hand_discard", "hand_card_selection":
+		"hand_select", "hand_discard", HandCardAsk.KIND:
 			var valid := _hand_valid_indices()
 			if valid.is_empty():
 				_hide_cursor()
@@ -668,7 +668,7 @@ func _jail_allows(id: String) -> bool:
 	if _choice_roaming:
 		return true
 	match _mode:
-		"hand_select", "hand_discard", "hand_card_selection":
+		"hand_select", "hand_discard", HandCardAsk.KIND:
 			return id.begins_with("hand_")
 		"choice":
 			# The pending-effect rows are part of the effects area — the dpad

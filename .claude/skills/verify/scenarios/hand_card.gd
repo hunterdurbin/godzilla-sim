@@ -34,7 +34,7 @@ func run(v: Node) -> void:
 	_ask(v, answers, valid, "Choose a battle card", false)
 	await v.wait(0.5)
 	var selectable := _selectable_ids(hand)
-	v.note("A open=%s view=%s selectable=%s" % [asks.is_open(&"hand_card_selection"), asks.view, selectable])
+	v.note("A open=%s view=%s selectable=%s" % [asks.is_open(HandCardAsk.KIND), asks.view, selectable])
 	v.shot("a1_hand_prompt")
 	if selectable.size() != 2 or first["id"] not in selectable or second["id"] not in selectable:
 		v.note("FAIL the prompt did not make exactly the two offered cards selectable")

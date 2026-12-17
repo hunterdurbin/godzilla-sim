@@ -760,7 +760,7 @@ func test_a_hand_card_prompt_offers_the_valid_cards_of_the_choosers_hand() -> vo
 	_open_hand_card()
 
 	var view := _asks.view
-	assert_str(view.kind).is_equal("hand_card_selection")
+	assert_str(view.kind).is_equal(HandCardAsk.KIND)
 	assert_int(view.chooser).is_equal(0)
 	assert_int(view.hand_pid).is_equal(0)
 	assert_int(view.board_pid).is_equal(-1)
@@ -820,7 +820,7 @@ func test_a_refused_hand_card_answer_keeps_the_ask_open() -> void:
 	_open_hand_card()
 	_ctx.refused_cards = ["c1"] as Array[String] # after the offer: the pad's A on an unlit card
 	assert_bool(_press(BoardGesture.hand_card(0, "c1", &"hand_card"))).is_true()
-	assert_bool(_asks.is_open(&"hand_card_selection")).is_true()
+	assert_bool(_asks.is_open(HandCardAsk.KIND)).is_true()
 	assert_array(_ctx.submitted).is_empty()
 
 
@@ -836,11 +836,11 @@ func test_a_skippable_hand_card_prompt_shows_skip_and_skips_with_no_card() -> vo
 	assert_array(_ctx.skip_button).is_equal([false, false])
 
 
-func test_a_mandatory_hand_card_prompt_takes_no_skip() -> void:
+func test_a_hand_card_prompt_without_skip_takes_no_skip() -> void:
 	_open_hand_card()
 	assert_bool(_asks.skip(&"skip")).is_false()
 	assert_object(_asks.intent_for(BoardGesture.skip(0, &"skip"))).is_null()
-	assert_bool(_asks.is_open(&"hand_card_selection")).is_true()
+	assert_bool(_asks.is_open(HandCardAsk.KIND)).is_true()
 
 
 func test_a_hand_card_skip_the_policy_refuses_disables_skip_and_keeps_the_ask_open() -> void:
@@ -848,7 +848,7 @@ func test_a_hand_card_skip_the_policy_refuses_disables_skip_and_keeps_the_ask_op
 	_open_hand_card(true)
 	assert_array(_ctx.skip_button).is_equal([true, false])
 	assert_bool(_asks.skip(&"skip")).is_true()
-	assert_bool(_asks.is_open(&"hand_card_selection")).is_true()
+	assert_bool(_asks.is_open(HandCardAsk.KIND)).is_true()
 	assert_array(_ctx.submitted).is_empty()
 
 
