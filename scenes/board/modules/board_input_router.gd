@@ -278,9 +278,9 @@ func _on_confirm_pressed() -> void:
 
 
 ## A hand card clicked (or picked by the pad) in a hand in selection mode:
-## the open ask's gesture first (a hand card prompt's pick), else the pick
-## of SelectionController's open step (the action flow's card, the hand
-## discard).
+## the open ask's gesture first (a hand card prompt's pick, a hand
+## discard's toggle), else the pick of SelectionController's open step (the
+## action flow's card).
 func _on_hand_card_selected(card: Control, _visual_index: int, hand: CardManager) -> void:
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 	if ask_gesture(BoardGesture.hand_card(_board.player_hands.find(hand), card_id, &"hand_card")):

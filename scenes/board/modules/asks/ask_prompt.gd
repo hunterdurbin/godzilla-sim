@@ -34,6 +34,12 @@ func render(ctx: AskContext, status: String = "") -> void:
 		ctx.show_previews(_source_id, _placed_id)
 
 
+## Replaces the prompt's text (shown on the next `render`): an ask whose
+## line counts down its picks.
+func retext(prompt_text: String) -> void:
+	_text = prompt_text
+
+
 ## Hides the prompt row and the previews.
 func clear(ctx: AskContext) -> void:
 	ctx.show_prompt_row("")

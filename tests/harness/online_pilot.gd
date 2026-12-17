@@ -347,7 +347,7 @@ func _ladder() -> void:
 		return
 
 	# 10. Hand discard (multi-select then confirm)
-	if sel._discard_selecting:
+	if board.asks.is_open(HandDiscardAsk.KIND):
 		await _shot("hand_discard")
 		await _drive_hand_discard()
 		return
@@ -423,7 +423,7 @@ func _watchdog() -> void:
 		_fail("stalled %ds; fingerprint=%s busy=%s sel=[cs=%s zs=%s ds=%s hcs=%s zt=%s zst=%s st=%s cp=%s] conf=%s" % [
 			int(STALL_TIMEOUT_S), fingerprint, str(_busy),
 			str(sel.waiting_for_card_select), str(sel.waiting_for_zone_select),
-			str(sel._discard_selecting), str(board.asks.is_open(HandCardAsk.KIND)),
+			str(board.asks.is_open(HandDiscardAsk.KIND)), str(board.asks.is_open(HandCardAsk.KIND)),
 			str(sel._zone_target_selecting), str(board.asks.is_open(&"zones_target")),
 			str(sel._strategy_target_selecting), str(sel._choice_selecting),
 			str(board._awaiting_confirmation),
@@ -492,31 +492,32 @@ func _drive_rankup() -> void:
 	card.card_clicked.emit(card)
 
 
+## Picks offered cards at random until the view's count is met, then
+## confirms. The picks are re-read from the view after each press.
 func _drive_hand_discard() -> void:
-	var pid: int = sel._discard_player_id
-	var hand_mgr: Node = board.hand_for(pid)
-	var need: int = sel._discard_count
-	var picked: Array[int] = []
+	var view: AskView = board.asks.view
+	var hand_mgr: CardManager = board.hand_for(view.hand_pid)
 	var guard := 0
-	while board.btn_confirm.disabled and guard < need + 8:
+	while board.asks.is_open(HandDiscardAsk.KIND) and board.asks.view.picked.size() < view.count \
+			and guard < view.count + 8:
 		guard += 1
-		var indices: Array = hand_mgr.selectable_indices.duplicate()
-		indices.shuffle()
-		var clicked := false
-		for i in indices:
-			if i not in picked:
-				picked.append(i)
-				hand_mgr.select_card_at(i)
-				clicked = true
-				break
-		if not clicked:
+		view = board.asks.view
+		var candidates: Array[int] = []
+		for i in view.offered:
+			if i not in view.picked:
+				candidates.append(i)
+		if candidates.is_empty():
 			break
+		hand_mgr.select_card_at(candidates[rng.randi() % candidates.size()])
 		await get_tree().process_frame
-	if not board.btn_confirm.disabled:
-		_log("hand discard: confirming %d cards" % picked.size())
+	if not board.asks.is_open(HandDiscardAsk.KIND):
+		return
+	view = board.asks.view
+	if view.picked.size() == view.count:
+		_log("hand discard: confirming %d cards" % view.picked.size())
 		board.btn_confirm.pressed.emit()
 	else:
-		_log("hand discard: could not fill %d picks (hand of %d) — waiting" % [need, hand_mgr.selectable_indices.size()])
+		_log("hand discard: could not fill %d picks (offered %s) — waiting" % [view.count, str(view.offered)])
 
 
 func _drive_hand_card_select() -> void:

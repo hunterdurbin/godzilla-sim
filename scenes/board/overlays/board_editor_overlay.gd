@@ -875,7 +875,7 @@ func _prompt_active() -> bool:
 		return false
 	return _board.waiting_for_card_select or _board.waiting_for_zone_select \
 			or _board._zone_target_selecting or _board._zones_target_selecting \
-			or _board._discard_selecting or _board._choice_selecting
+			or _board.asks.is_open(HandDiscardAsk.KIND) or _board._choice_selecting
 
 
 func _edits_allowed() -> bool:

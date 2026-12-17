@@ -9,6 +9,8 @@ extends RefCounted
 ## other way.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+## A hand card picked by a hand discard.
+const HAND_PICKED_TINT := Color(1.0, 0.5, 0.5, 1.0)
 
 ## The BoardAsks this context serves (set by BoardAsks): `answer` stages
 ## the open ask with it.
@@ -134,6 +136,30 @@ func hand_fan_indices(seat: int, card_ids: Array[String]) -> Array[int]:
 				fan.append(j)
 				break
 	return fan
+
+
+## The per-copy ids of `seat`'s hand cards, in fan order
+## (CardManager.managed_cards).
+func hand_fan_ids(seat: int) -> Array[String]:
+	var ids: Array[String] = []
+	var hand: CardManager = _board.hand_for(seat)
+	if hand == null:
+		return ids
+	for card: Control in hand.managed_cards:
+		ids.append(card.card_data.get("id", "") if "card_data" in card else "")
+	return ids
+
+
+## Shows (or clears) the card `card_id` of `seat`'s hand as picked (tinted
+## red: a hand discard's pick).
+func show_hand_picked(seat: int, card_id: String, on: bool) -> void:
+	var hand: CardManager = _board.hand_for(seat)
+	if hand == null:
+		return
+	for card: Control in hand.managed_cards:
+		if "card_data" in card and card.card_data.get("id", "") == card_id:
+			card.modulate = HAND_PICKED_TINT if on else Color.WHITE
+			return
 
 
 ## Puts `seat`'s hand in selection mode with the fan slots `cards`

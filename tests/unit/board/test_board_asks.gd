@@ -44,6 +44,7 @@ class FakeContext:
 	var lit_hand: Dictionary = {} # seat -> fan indices selectable
 	var revealed_hands: Array[int] = [] # seats whose hand was turned face up
 	var hand_visibility_restored := 0
+	var hand_picked: Dictionary = {} # seat -> card ids shown picked
 
 	func _init() -> void:
 		super(null)
@@ -57,6 +58,8 @@ class FakeContext:
 			return not refuse_answer if probe.is_commit() else probe.zone not in refused
 		if probe.prompt == &"hand_card_selection":
 			return not refuse_skip if probe.card_id.is_empty() else probe.card_id not in refused_cards
+		if probe.prompt == &"hand_discard":
+			return not refuse_answer if probe.is_commit() else probe.card_id not in refused_cards
 		return int(probe.value) not in refused
 
 	## The router's submit: the policy first, then the step cleanup, then a
@@ -152,6 +155,17 @@ class FakeContext:
 			if seat == 0 and card_id in fan_ids:
 				fan.append(fan_ids.find(card_id))
 		return fan
+
+	func hand_fan_ids(seat: int) -> Array[String]:
+		return fan_ids.duplicate() if seat == 0 else ([] as Array[String])
+
+	func show_hand_picked(seat: int, card_id: String, on: bool) -> void:
+		var ids: Array = hand_picked.get(seat, [])
+		if on and card_id not in ids:
+			ids.append(card_id)
+		elif not on:
+			ids.erase(card_id)
+		hand_picked[seat] = ids
 
 	func light_hand_cards(seat: int, cards: Array[int]) -> void:
 		lit_hand[seat] = cards.duplicate()
@@ -849,6 +863,168 @@ func test_a_hand_card_skip_the_policy_refuses_disables_skip_and_keeps_the_ask_op
 	assert_array(_ctx.skip_button).is_equal([true, false])
 	assert_bool(_asks.skip(&"skip")).is_true()
 	assert_bool(_asks.is_open(HandCardAsk.KIND)).is_true()
+	assert_array(_ctx.submitted).is_empty()
+
+
+# --- Hand discard ---------------------------------------------------------------
+
+## Seat 0 discards `count` cards from its own hand (fan c3 c2 c1 c0).
+func _open_hand_discard(count: int = 2) -> void:
+	_asks.open(HandDiscardAsk.new(0, count, "EBP01-001"))
+
+
+func _discard_lines() -> Array[String]:
+	var lines: Array[String] = []
+	for intent in _ctx.submitted:
+		lines.append("%s seat=%d card=%s value=%s prompt=%s source=%s" % [
+				BoardIntent.Kind.keys()[intent.kind], intent.seat, intent.card_id,
+				str(intent.value), intent.prompt, intent.source])
+	return lines
+
+
+func _discard_text(key: String, n: int = -1) -> String:
+	return tr(key) if n < 0 else tr(key).replace("{N}", str(n))
+
+
+func test_a_hand_discard_offers_every_card_of_the_choosers_hand() -> void:
+	_open_hand_discard()
+
+	var view := _asks.view
+	assert_str(view.kind).is_equal(HandDiscardAsk.KIND)
+	assert_str(view.kind).is_equal("hand_discard")
+	assert_int(view.chooser).is_equal(0)
+	assert_int(view.hand_pid).is_equal(0)
+	assert_int(view.board_pid).is_equal(-1)
+	assert_array(view.offered).is_equal([0, 1, 2, 3])
+	assert_array(view.picked).is_empty()
+	assert_int(view.count).is_equal(2)
+	assert_bool(view.can_skip).is_false()
+	assert_bool(view.mandatory).is_false()
+	assert_array(_ctx.lit_hand[0]).is_equal([0, 1, 2, 3])
+	assert_array(_ctx.revealed_hands).is_equal([0])
+	assert_str(_ctx.prompt_text).is_equal(_discard_text("STR_GB_SELECT_DISCARD_FMT", 2))
+	assert_array(_ctx.previews).is_equal(["EBP01-001", ""])
+	assert_bool(_ctx.confirm_enabled).is_false()
+
+
+func test_the_policy_narrows_the_cards_a_hand_discard_offers() -> void:
+	_ctx.refused_cards = ["c2"] as Array[String]
+	_open_hand_discard()
+	assert_array(_asks.view.offered).is_equal([0, 2, 3])
+	assert_array(_ctx.lit_hand[0]).is_equal([0, 2, 3])
+
+
+func test_each_press_toggles_a_discard_pick_and_the_ask_stays_open() -> void:
+	_open_hand_discard()
+	var opened := _views.size()
+
+	assert_bool(_press(BoardGesture.hand_card(0, "c1", &"hand_card"))).is_true()
+
+	# The toggle BoardIntentTraceTest pins.
+	assert_array(_discard_lines()).is_equal([
+		"TOGGLE_PICK seat=0 card=c1 value=<null> prompt=hand_discard source=hand_card",
+	])
+	assert_bool(_asks.is_open(HandDiscardAsk.KIND)).is_true()
+	assert_array(_asks.view.picked).is_equal([2]) # fan slot of c1
+	assert_int(_views.size()).is_equal(opened + 1)
+	assert_array(_ctx.hand_picked[0]).is_equal(["c1"])
+	assert_str(_ctx.prompt_text).is_equal(_discard_text("STR_GB_SELECT_MORE_DISCARD_FMT", 1))
+	assert_bool(_ctx.confirm_enabled).is_false()
+
+	_press(BoardGesture.hand_card(0, "c3", &"hand_card"))
+	assert_array(_asks.view.picked).is_equal([2, 0])
+	assert_str(_ctx.prompt_text).is_equal(_discard_text("STR_GB_PRESS_CONFIRM_DISCARD"))
+	assert_bool(_ctx.confirm_enabled).is_true()
+
+	# A second press on a pick unpicks it.
+	_press(BoardGesture.hand_card(0, "c1", &"hand_card"))
+	assert_array(_asks.view.picked).is_equal([0])
+	assert_array(_ctx.hand_picked[0]).is_equal(["c3"])
+	assert_str(_ctx.prompt_text).is_equal(_discard_text("STR_GB_SELECT_MORE_DISCARD_FMT", 1))
+	assert_bool(_ctx.confirm_enabled).is_false()
+
+
+func test_a_discard_toggle_redraw_differs_only_in_its_picks() -> void:
+	_open_hand_discard()
+	var unpicked := _asks.view
+	_press(BoardGesture.hand_card(0, "c1", &"hand_card"))
+	assert_bool(_asks.view.only_picks_changed_from(unpicked)).is_true()
+
+
+func test_a_discard_press_past_the_count_is_ignored() -> void:
+	_open_hand_discard(1)
+	_press(BoardGesture.hand_card(0, "c0", &"hand_card"))
+	assert_bool(_press(BoardGesture.hand_card(0, "c2", &"hand_card"))).is_true()
+	assert_array(_asks.view.picked).is_equal([3])
+	assert_array(_ctx.hand_picked[0]).is_equal(["c0"])
+
+
+func test_a_picked_card_stays_offered_when_the_policy_turns_on_it() -> void:
+	_open_hand_discard()
+	_press(BoardGesture.hand_card(0, "c1", &"hand_card"))
+	_ctx.refused_cards = ["c1", "c2"] as Array[String]
+	_asks.refresh()
+	assert_array(_asks.view.offered).is_equal([0, 2, 3]) # c1 (slot 2) stays: it can be unpicked
+	assert_array(_ctx.lit_hand[0]).is_equal([0, 2, 3])
+
+
+func test_other_hands_and_zones_are_not_the_hand_discards() -> void:
+	_open_hand_discard()
+	assert_bool(_press(BoardGesture.hand_card(1, "c1", &"hand_card"))).is_false()
+	assert_bool(_press(BoardGesture.hand_card(0, "x9", &"hand_card"))).is_false()
+	assert_bool(_press(BoardGesture.zone(0, 0, &"zone_slot"))).is_false()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_confirm_at_the_count_answers_with_the_discards_and_closes() -> void:
+	_open_hand_discard()
+	_press(BoardGesture.hand_card(0, "c2", &"hand_card"))
+	_press(BoardGesture.hand_card(0, "c0", &"hand_card"))
+	_ctx.submitted.clear()
+
+	assert_bool(_asks.confirm(&"confirm_button")).is_true()
+
+	# The answer BoardIntentTraceTest pins: the cards by id, in pick order.
+	assert_array(_discard_lines()).is_equal([
+		"ANSWER seat=0 card= value=[\"c2\", \"c0\"] prompt=hand_discard source=confirm_button",
+	])
+	assert_bool(_asks.is_open()).is_false()
+	assert_bool(_ctx.lit_hand.has(0)).is_false()
+	assert_array(_ctx.hand_picked[0]).is_empty()
+	assert_int(_ctx.hand_visibility_restored).is_equal(1)
+	assert_array(_ctx.previews).is_empty()
+	assert_str(_ctx.prompt_text).is_empty()
+	assert_bool(_ctx.confirm_enabled).is_false()
+
+
+func test_confirm_below_the_count_is_not_the_hand_discards() -> void:
+	_open_hand_discard()
+	_press(BoardGesture.hand_card(0, "c2", &"hand_card"))
+	_ctx.submitted.clear()
+	assert_bool(_asks.confirm(&"confirm_button")).is_false()
+	assert_bool(_asks.is_open(HandDiscardAsk.KIND)).is_true()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_a_refused_discard_answer_keeps_the_ask_and_its_picks() -> void:
+	_open_hand_discard(1)
+	_press(BoardGesture.hand_card(0, "c2", &"hand_card"))
+	_ctx.refuse_answer = true
+	_asks.refresh()
+	assert_bool(_ctx.confirm_enabled).is_false() # the policy refuses the answer
+	assert_bool(_asks.confirm(&"confirm_button")).is_true()
+	assert_bool(_asks.is_open(HandDiscardAsk.KIND)).is_true()
+	assert_array(_asks.view.picked).is_equal([1])
+	assert_array(_ctx.hand_picked[0]).is_equal(["c2"])
+
+
+func test_a_hand_discard_takes_no_skip_and_is_not_mandatory() -> void:
+	# Esc / B fall through to the board's next rung, as before the ask.
+	_open_hand_discard()
+	assert_bool(_asks.skip(&"skip")).is_false()
+	assert_object(_asks.intent_for(BoardGesture.skip(0, &"skip"))).is_null()
+	assert_bool(_asks.view.mandatory).is_false()
+	assert_bool(_asks.is_open(HandDiscardAsk.KIND)).is_true()
 	assert_array(_ctx.submitted).is_empty()
 
 

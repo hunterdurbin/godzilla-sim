@@ -299,10 +299,6 @@ var _awaiting_confirmation: bool = false
 var _announced_view: AskView = null
 ## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STEP).
 var _confirmation_seat: int = -1
-var _discard_selecting: bool:
-	get: return _selection._discard_selecting
-var _discard_player_id: int:
-	get: return _selection._discard_player_id
 var _zone_target_selecting: bool:
 	get: return _selection._zone_target_selecting
 var _zones_target_selecting: bool:
@@ -484,6 +480,7 @@ func _ready() -> void:
 	_router.register_handler("zone_target", _open_zone_target)
 	_router.register_handler("zones_target", _open_zones_target)
 	_router.register_handler("hand_card_selection", _show_local_hand_card_selection)
+	_router.register_handler("hand_discard", _show_local_hand_discard)
 
 	if not is_multiplayer_game or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
@@ -1164,7 +1161,7 @@ func _close_step_confirmation() -> void:
 
 func _on_state_changed() -> void:
 	_sync_boards()
-	if not _discard_selecting:
+	if not asks.is_open(HandDiscardAsk.KIND):
 		_update_hand_visibility(_get_current_pid())
 	_broadcast_state()
 	if replay_recorder:
@@ -1657,10 +1654,6 @@ func _clear_card_highlight() -> void:
 	_selection._clear_card_highlight()
 
 
-func _force_cleanup_discard_selection() -> void:
-	_selection._force_cleanup_discard_selection()
-
-
 func _cleanup_choice_selection() -> void:
 	_selection._cleanup_choice_selection()
 
@@ -1668,8 +1661,9 @@ func _cleanup_choice_selection() -> void:
 # --- UI helpers ---
 
 func _sync_boards() -> void:
-	# Each seat's board, but the discarding player's during discard selection:
-	# syncing it would rebuild the hand and invalidate the selected cards.
+	# Each seat's board, but the discarding player's while a hand discard is
+	# open: syncing it would rebuild the hand under the picks.
+	var discarding: int = asks.view.hand_pid if asks.is_open(HandDiscardAsk.KIND) else -1
 	# The counter labels/badges, computed once per sync (the mobile tray reuses them).
 	var labels: Dictionary = {}
 	if turn_manager and turn_manager.game_state:
@@ -1677,7 +1671,7 @@ func _sync_boards() -> void:
 		var eh := turn_manager.effect_handler
 		labels = _session.compute_counter_label_mods()
 		for seat in range(mini(player_boards.size(), state.players.size())):
-			if _discard_selecting and _discard_player_id == seat:
+			if seat == discarding:
 				continue
 			var player: PlayerState = state.players[seat]
 			player_boards[seat].sync_to_state(player, _seat_label(labels, "cp", seat, 0),
@@ -1689,7 +1683,7 @@ func _sync_boards() -> void:
 					_session.compute_hand_power_mods(player) if eh else [], _host_badge_marks(seat))
 	elif not _client_players.is_empty():
 		for seat in range(mini(player_boards.size(), _client_players.size())):
-			if _discard_selecting and _discard_player_id == seat:
+			if seat == discarding:
 				continue
 			player_boards[seat].sync_to_state(_client_players[seat], _client_cp_modifiers[seat], _client_threat_modifiers[seat], _client_zone_cp_mods[seat], _client_strategy_cp_mods[seat], _client_zone_rank_mods[seat], _client_monster_cp_mods[seat], _client_hand_rank_mods[seat], _client_hand_power_mods[seat], _client_badge_marks(seat))
 	if _is_mobile_layout:
@@ -2246,9 +2240,9 @@ func _apply_remote_player_names(host_names: Array[String]) -> void:
 ## `playable.valid_actions` feeds the _on_cancel_pressed path).
 func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 	_action_pending = false
-	# Clean up any stale discard/selection state before enabling action buttons
-	if _discard_selecting:
-		_force_cleanup_discard_selection()
+	# Close any stale hand discard / selection state before enabling action buttons
+	if asks.is_open(HandDiscardAsk.KIND):
+		asks.open(null)
 	_clear_card_highlight()
 	_cancel_selection()
 
@@ -2303,9 +2297,26 @@ func _show_remote_confirmation(prompt: String, setting: String) -> void:
 	_show_confirmation(prompt, local_player_id)
 
 
+## The hand discard prompt on a client (the RPC): its own off-turn cue,
+## then the ask.
 func _show_remote_hand_discard(count: int, source_id: String) -> void:
 	_play_action_required_if_off_turn()
-	_selection._show_hand_discard_selection(local_player_id, count, source_id)
+	_open_hand_discard(local_player_id, count, source_id)
+
+
+## The hand discard prompt on a host / solo board (EffectUIRouter's handler
+## for a local seat): the host's cue for a prompt off `seat`'s turn, then the
+## ask.
+func _show_local_hand_discard(seat: int, count: int, source_id: String) -> void:
+	_play_action_required_if_not_turn_player(seat)
+	_open_hand_discard(seat, count, source_id)
+
+
+## Opens the hand discard prompt for `seat`; the cue is its caller's
+## (`_show_local_hand_discard` on a host, `_show_remote_hand_discard` on a
+## client).
+func _open_hand_discard(seat: int, count: int, source_id: String) -> void:
+	asks.open(HandDiscardAsk.new(seat, count, source_id))
 
 
 func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, card_id: String, source_id: String) -> void:

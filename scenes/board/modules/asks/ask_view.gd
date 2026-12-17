@@ -23,7 +23,8 @@ var hand_pid: int = -1
 ## prompt.
 var offered: Array[int] = []
 ## What a multi-pick ask has picked so far, in pick order (0-based zones
-## for `zones_target`); empty for a single-pick ask.
+## for `zones_target`, hand fan slots for `hand_discard`); empty for a
+## single-pick ask.
 var picked: Array[int] = []
 ## An ask spanning several boards (a TARGET_BOARD opponent choice): seat →
 ## the zones (0-based) lit on that board. Empty otherwise.
