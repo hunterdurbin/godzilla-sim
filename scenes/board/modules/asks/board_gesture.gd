@@ -14,6 +14,7 @@ enum Target {
 	BOARD, ## anywhere on `seat`'s playmat
 	ZONE, ## `seat`'s zone `index` (0-based)
 	STRATEGY, ## `seat`'s strategy slot `index`
+	SKIP, ## the open ask's Skip: the Skip button, Esc, B (`seat` = the chooser)
 }
 
 var target: Target
@@ -44,6 +45,10 @@ static func strategy(strategy_seat: int, slot: int, strategy_source: StringName)
 	var gesture := BoardGesture.new(Target.STRATEGY, strategy_seat, strategy_source)
 	gesture.index = slot
 	return gesture
+
+
+static func skip(skip_seat: int, skip_source: StringName) -> BoardGesture:
+	return BoardGesture.new(Target.SKIP, skip_seat, skip_source)
 
 
 ## The zone pressed, or -1 for a gesture on no zone.

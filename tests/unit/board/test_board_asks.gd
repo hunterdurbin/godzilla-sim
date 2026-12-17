@@ -21,7 +21,8 @@ class FakeContext:
 		3: Rect2(830, 0, 400, 200),
 	}
 
-	var refused: Array[int] = [] # seats whose answer the policy refuses
+	var refused: Array[int] = [] # seats / slots / zones whose answer the policy refuses
+	var refuse_skip := false # the policy refuses a zone prompt's skip
 	var refuse_submit := false
 	var submitted: Array[BoardIntent] = []
 	var rings: Dictionary = {} # seat -> PlayerBoardScript.ChoiceRing
@@ -31,6 +32,7 @@ class FakeContext:
 	var previews: Array = [] # [source_id, placed_id] while shown
 	var lit_slots: Dictionary = {} # seat -> strategy slots
 	var step_buttons := true
+	var skip_button := [false, false] # [shown, enabled]
 	var pointer := Vector2(-1, -1)
 	var on_submitted: Callable = Callable() # runs as an intent is executed
 
@@ -40,6 +42,8 @@ class FakeContext:
 	func allows(probe: BoardIntent) -> bool:
 		if probe.prompt == &"strategy_target":
 			return probe.strategy_idx not in refused
+		if probe.prompt == &"zone_target":
+			return not refuse_skip if probe.zone < 0 else probe.zone not in refused
 		return int(probe.value) not in refused
 
 	## The router's submit: the policy first, then the step cleanup, then a
@@ -96,6 +100,9 @@ class FakeContext:
 	func clear_previews() -> void:
 		previews = []
 
+	func light_zone_slots(seat: int, zones: Array[int]) -> void:
+		lit[seat] = zones.duplicate()
+
 	func light_strategy_slots(seat: int, slots: Array[int]) -> void:
 		lit_slots[seat] = slots.duplicate()
 
@@ -107,6 +114,9 @@ class FakeContext:
 
 	func show_step_buttons(on: bool) -> void:
 		step_buttons = on
+
+	func show_skip_button(shown: bool, enabled: bool) -> void:
+		skip_button = [shown, enabled]
 
 	func pointer_position() -> Vector2:
 		return pointer
@@ -395,3 +405,111 @@ func test_a_refused_strategy_answer_keeps_the_ask_open() -> void:
 	assert_bool(_press(BoardGesture.strategy(1, 2, &"strategy_slot"))).is_true()
 	assert_bool(_asks.is_open(&"strategy_target")).is_true()
 	assert_array(_ctx.submitted).is_empty()
+
+
+# --- Zone target -------------------------------------------------------------
+
+func _open_zone_target(valid: Array[int], allow_skip: bool = false) -> void:
+	_asks.open(ZoneTargetAsk.new(0, 1, valid, "Destroy a card", allow_skip, "EBP02-010", "EBP01-001"))
+
+
+func _zone_lines() -> Array[String]:
+	var lines: Array[String] = []
+	for intent in _ctx.submitted:
+		lines.append("%s board=%d zone=%d prompt=%s source=%s" % [
+				BoardIntent.Kind.keys()[intent.kind], intent.board_pid, intent.zone,
+				intent.prompt, intent.source])
+	return lines
+
+
+func test_a_zone_target_offers_the_valid_zones_on_the_target_board() -> void:
+	_open_zone_target([0, 2] as Array[int])
+
+	var view := _asks.view
+	assert_str(view.kind).is_equal("zone_target")
+	assert_int(view.chooser).is_equal(0)
+	assert_int(view.board_pid).is_equal(1)
+	assert_array(view.offered).is_equal([0, 2])
+	assert_bool(view.can_skip).is_false()
+	assert_bool(view.mandatory).is_false()
+	assert_array(_ctx.lit[1]).is_equal([0, 2])
+	assert_str(_ctx.prompt_text).is_equal("Destroy a card")
+	assert_array(_ctx.previews).is_equal(["EBP01-001", "EBP02-010"])
+	assert_array(_ctx.skip_button).is_equal([false, false])
+
+
+func test_the_policy_narrows_the_zones_offered() -> void:
+	_ctx.refused = [2] as Array[int]
+	_open_zone_target([0, 2] as Array[int])
+	assert_array(_asks.view.offered).is_equal([0])
+	assert_array(_ctx.lit[1]).is_equal([0])
+
+
+func test_a_press_on_a_valid_zone_picks_it_then_answers_and_closes() -> void:
+	_open_zone_target([0, 2] as Array[int], true)
+
+	assert_bool(_press(BoardGesture.zone(1, 2, &"zone_slot"))).is_true()
+
+	# The golden pair BoardIntentTraceTest pins: the pick, then its answer.
+	assert_array(_zone_lines()).is_equal([
+		"PICK_ZONE board=1 zone=2 prompt=zone_target source=zone_slot",
+		"ANSWER board=1 zone=2 prompt=zone_target source=zone_slot",
+	])
+	assert_bool(_asks.is_open()).is_false()
+	assert_array(_ctx.lit[1]).is_empty()
+	assert_array(_ctx.previews).is_empty()
+	assert_str(_ctx.prompt_text).is_empty()
+	assert_array(_ctx.skip_button).is_equal([false, false])
+
+
+func test_zones_the_rules_do_not_offer_and_other_boards_are_not_the_asks() -> void:
+	_open_zone_target([0, 2] as Array[int])
+	assert_bool(_press(BoardGesture.zone(1, 1, &"zone_slot"))).is_false()
+	assert_bool(_press(BoardGesture.zone(0, 2, &"zone_slot"))).is_false()
+	assert_bool(_press(BoardGesture.board(1, &"board_click"))).is_false()
+	assert_bool(_press(BoardGesture.strategy(1, 0, &"strategy_slot"))).is_false()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_a_refused_zone_answer_keeps_the_ask_open() -> void:
+	_open_zone_target([0, 2] as Array[int])
+	_ctx.refused = [2] as Array[int] # after the offer: the pad's A on an unlit zone
+	assert_bool(_press(BoardGesture.zone(1, 2, &"zone_slot"))).is_true()
+	assert_bool(_asks.is_open(&"zone_target")).is_true()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_a_skippable_zone_target_shows_skip_and_skips_with_no_zone() -> void:
+	_open_zone_target([0, 2] as Array[int], true)
+	assert_bool(_asks.view.can_skip).is_true()
+	assert_array(_ctx.skip_button).is_equal([true, true])
+
+	assert_bool(_asks.skip(&"skip")).is_true()
+
+	assert_array(_zone_lines()).is_equal(["ANSWER board=1 zone=-1 prompt=zone_target source=skip"])
+	assert_int(_ctx.submitted[0].seat).is_equal(0)
+	assert_bool(_asks.is_open()).is_false()
+
+
+func test_skip_is_not_the_asks_when_the_prompt_allows_none() -> void:
+	_open_zone_target([0, 2] as Array[int])
+	assert_bool(_asks.skip(&"skip")).is_false()
+	assert_object(_asks.intent_for(BoardGesture.skip(0, &"skip"))).is_null()
+	assert_bool(_asks.is_open(&"zone_target")).is_true()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_a_skip_the_policy_refuses_disables_skip_and_keeps_the_ask_open() -> void:
+	_ctx.refuse_skip = true
+	_open_zone_target([0, 2] as Array[int], true)
+	assert_array(_ctx.skip_button).is_equal([true, false])
+	# Esc / B still take the key: the refusal is signalled, the ask stays.
+	assert_bool(_asks.skip(&"skip")).is_true()
+	assert_bool(_asks.is_open(&"zone_target")).is_true()
+	assert_array(_ctx.submitted).is_empty()
+
+
+func test_no_ask_open_takes_no_skip() -> void:
+	assert_bool(_asks.skip(&"skip")).is_false()
+	_open_strategy_target([0] as Array[int])
+	assert_bool(_asks.skip(&"skip")).is_false()
