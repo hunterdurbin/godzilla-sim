@@ -37,19 +37,19 @@ func run(v: Node) -> void:
 	var battle: Dictionary = v.ed.mint_card("EBP02-031")
 	v.ed.add_to_hand(0, battle)
 	await v.wait(0.6)
-	await _drag(str(battle["id"]), v.board.player1_board.zone_slots[2])
+	await _drag(str(battle["id"]), v.board.board_for(0).zone_slots[2])
 	await _watch("drag_battle")
 
 	var strategy: Dictionary = v.ed.mint_card("EBP04-089")
 	v.ed.add_to_hand(0, strategy)
 	await v.wait(0.6)
-	await _drag(str(strategy["id"]), v.board.player1_board.strategy_slots[1])
+	await _drag(str(strategy["id"]), v.board.board_for(0).strategy_slots[1])
 	await _watch("drag_strategy")
 
 	var p0: PlayerState = v.gs.players[0]
 	var monster := _stage_monster()
 	await v.wait(0.6)
-	var at: Control = v.board.player1_board.zone_slots[p0.monster_zone - 1]
+	var at: Control = v.board.board_for(0).zone_slots[p0.monster_zone - 1]
 	await _drag(str(monster["id"]), at)
 	await _watch("drag_monster")
 
@@ -128,7 +128,7 @@ func _drag(card_id: String, target: Control) -> void:
 
 
 func _hand_card(card_id: String) -> Control:
-	for card: Control in _v.board.player1_hand.managed_cards:
+	for card: Control in _v.board.hand_for(0).managed_cards:
 		if "card_data" in card and str(card.card_data.get("id", "")) == card_id:
 			return card
 	return null

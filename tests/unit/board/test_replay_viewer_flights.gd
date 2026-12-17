@@ -86,7 +86,7 @@ func _hand_alpha(grid: HBoxContainer) -> Array[float]:
 
 
 func _deck_text() -> String:
-	return _viewer.player1_board._deck_count_badge.text
+	return _viewer.board_for(0)._deck_count_badge.text
 
 
 func test_a_step_flies_the_drawn_cards_into_the_hand_panel() -> void:

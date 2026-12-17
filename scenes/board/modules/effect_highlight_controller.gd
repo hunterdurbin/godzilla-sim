@@ -45,7 +45,7 @@ func _on_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
 
 
 func _apply_zone_highlight(pid: int, zone_index: int, highlighted: bool) -> void:
-	var board: Control = _board.player1_board if pid == 0 else _board.player2_board
+	var board: Control = _board.board_for(pid)
 	if zone_index >= 0 and zone_index < board.zone_slots.size():
 		var slot: Slot = board.zone_slots[zone_index]
 		if slot and slot.held_card:
@@ -82,7 +82,7 @@ func _apply_card_highlight(pid: int, card_id: String, highlighted: bool) -> void
 			_highlighted_effect_card_node.modulate = Color.WHITE
 		_highlighted_effect_card_node = null
 		return
-	var board: Control = _board.player1_board if pid == 0 else _board.player2_board
+	var board: Control = _board.board_for(pid)
 	var color := Color(1.2, 1.2, 0.6, 1.0)
 	# Check zone slots (battle cards)
 	for slot in board.zone_slots:
@@ -126,10 +126,10 @@ func set_card_attention(loc: Dictionary, on: bool) -> void:
 	if loc.is_empty():
 		return
 	var pid: int = int(loc.get("player_id", -1))
-	if pid < 0 or pid > 1:
+	if pid < 0 or pid >= _board.player_boards.size():
 		return
 	if str(loc.get("kind", "")) == "discard":
-		var board: Control = _board.player1_board if pid == 0 else _board.player2_board
+		var board: Control = _board.board_for(pid)
 		board.highlight_discard_zone(true)
 		_attention_discard_pid = pid
 		return
@@ -147,7 +147,7 @@ func _clear_card_attention() -> void:
 		_attention_card_node.set_attention_highlight(false)
 	_attention_card_node = null
 	if _attention_discard_pid >= 0:
-		var board: Control = _board.player1_board if _attention_discard_pid == 0 else _board.player2_board
+		var board: Control = _board.board_for(_attention_discard_pid)
 		board.highlight_discard_zone(false)
 		_attention_discard_pid = -1
 
@@ -157,9 +157,9 @@ func _resolve_attention_card(loc: Dictionary) -> Control:
 	## per-copy instance id and falling back to an id scan when the recorded
 	## index went stale (the card moved since the ref was built).
 	var pid: int = int(loc.get("player_id", -1))
-	if pid < 0 or pid > 1:
+	if pid < 0 or pid >= _board.player_boards.size():
 		return null
-	var board: Control = _board.player1_board if pid == 0 else _board.player2_board
+	var board: Control = _board.board_for(pid)
 	var index: int = int(loc.get("index", -1))
 	var instance_id: String = str(loc.get("instance_id", ""))
 	match str(loc.get("kind", "")):

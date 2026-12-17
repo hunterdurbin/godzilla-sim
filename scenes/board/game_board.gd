@@ -36,6 +36,12 @@ var bot_player: BotPlayer:
 	get: return _session.bot_player
 	set(v): _session.bot_player = v
 var is_bot_game: bool = false
+## Test/verify only: the match this board starts instead of
+## SessionConfig.from_singletons() (set before the board enters the tree). No
+## menu offers an All Together table until local setup
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 25, #234); the verify
+## scenario driver seats one with it (`--seats=<n>`).
+var session_config_override: SessionConfig = null
 ## A tutorial lesson (NetworkManager.Mode.LESSON): the human at seat 0, seat 1
 ## scripted — no bot, its hand face down, its prompts never shown.
 var is_lesson_game: bool = false
@@ -133,6 +139,8 @@ var _client_gradients_applied: bool:
 @onready var _effect_stack: EffectStackPanel = $EffectStackPanel
 @onready var _sys_menu: SystemMenuController = $SystemMenuController
 @onready var _layout: BoardLayoutController = $BoardLayoutController
+## The All Together table's opponent row (inactive at Head-to-head).
+@onready var all_together_layout: AllTogetherLayout = $AllTogetherLayout
 @onready var _fx_highlight: EffectHighlightController = $EffectHighlightController
 @onready var _zoom_ctl: CardZoomController = $CardZoomController
 @onready var _lobby_bot: LobbyBotController = $LobbyBotController
@@ -142,8 +150,15 @@ var _client_gradients_applied: bool:
 @onready var board_editor_overlay: BoardEditorOverlayUI = $BoardEditorOverlay
 
 # UI references
-@onready var player1_board: Control = $VBoxContainer/BoardArea/BoardColumn/Player1Board
-@onready var player2_board: Control = $VBoxContainer/BoardArea/BoardColumn/Player2Board
+## Every seat's PlayerBoard, by seat (index = player id;
+## hunterdurbin/godzilla-sim-issue-tracker#231). Head-to-head: the scene's
+## Player1Board and Player2Board. An All Together table adds one per extra
+## seat (`_build_all_together_seats`). Look a seat's board up with
+## `board_for`.
+@onready var player_boards: Array[Control] = [
+	$VBoxContainer/BoardArea/BoardColumn/Player1Board,
+	$VBoxContainer/BoardArea/BoardColumn/Player2Board,
+]
 @onready var action_panel: Control = $ActionPanel
 @onready var log_view: GameLogView = $LogPanel/LogVBox/LogView
 @onready var chat_input: LineEdit = $LogPanel/LogVBox/ChatRow/ChatInput
@@ -171,10 +186,17 @@ var btn_restart_lesson: Button:
 	get: return _sys_menu.restart_lesson_button
 
 # Hand references
-@onready var player1_hand: Node2D = $Player1Hand
-@onready var player2_hand: Node2D = $Player2Hand
-@onready var player1_hand_space: Control = $VBoxContainer/BoardArea/BoardColumn/Player1HandSpace
-@onready var player2_hand_space: Control = $VBoxContainer/BoardArea/BoardColumn/Player2HandSpace
+## Every seat's hand, by seat (index = player id), as `player_boards`: the
+## scene's Player1Hand and Player2Hand, then an All Together table's extra
+## seats. Look a seat's hand up with `hand_for`.
+@onready var player_hands: Array[CardManager] = [$Player1Hand, $Player2Hand]
+## Where each seat's hand fans out (seat → Control; `hand_space_for`): the
+## scene's Player1HandSpace / Player2HandSpace for seats 0 and 1. An All
+## Together table keeps only the local seat's (`assign_hand_spaces`).
+@onready var _hand_spaces: Dictionary[int, Control] = {
+	0: $VBoxContainer/BoardArea/BoardColumn/Player1HandSpace,
+	1: $VBoxContainer/BoardArea/BoardColumn/Player2HandSpace,
+}
 
 # Action buttons
 @onready var btn_play_battle: Button = $ActionPanel/Row1/PlayBattle
@@ -416,8 +438,8 @@ func _ready() -> void:
 	log_view.string_resolver = _resolve_translated_text
 
 	# Wire hand CardManagers to PlayerBoards
-	player1_board.hand_manager = player1_hand
-	player2_board.hand_manager = player2_hand
+	for seat in range(player_boards.size()):
+		player_boards[seat].hand_manager = player_hands[seat]
 
 	# Rearrange layout for client so local player sees their board at bottom
 	_arrange_for_local_player()
@@ -470,7 +492,10 @@ func _ready() -> void:
 			_loaded_from_save = true
 			_first_player_id = pending_load.get("first_player_id", 0)
 			GameSerializer.pending_load = {}
-		_session.start_host_session(CardData, local_player_id, pending_load)
+		_session.start_host_session(CardData, local_player_id, pending_load, session_config_override)
+		var seats: int = turn_manager.game_state.seat_count()
+		if seats > player_boards.size():
+			_build_all_together_seats(seats)
 		for i in range(2):
 			if i < _turn_tracker_headers.size():
 				_turn_tracker_headers[i].text = GameLog.player_name(i)
@@ -542,8 +567,8 @@ func _ready() -> void:
 	btn_end_menu.pressed.connect(_on_main_menu_pressed)
 
 	# Connect hand right-click for card zoom (bind player_id to filter opponent's hand)
-	player1_hand.hand_card_right_clicked.connect(_on_hand_card_right_clicked.bind(0))
-	player2_hand.hand_card_right_clicked.connect(_on_hand_card_right_clicked.bind(1))
+	for seat in range(player_hands.size()):
+		player_hands[seat].hand_card_right_clicked.connect(_on_hand_card_right_clicked.bind(seat))
 
 	# Listen for disconnects in multiplayer
 	if is_multiplayer_game:
@@ -591,25 +616,15 @@ func _ready() -> void:
 
 	_setup_rematch_deck_select()
 
-	# Connect discard view
-	player1_board.discard_clicked.connect(_on_discard_clicked)
-	player2_board.discard_clicked.connect(_on_discard_clicked)
-
-	# Connect monster deck view
-	player1_board.monster_deck_clicked.connect(_on_monster_deck_clicked)
-	player2_board.monster_deck_clicked.connect(_on_monster_deck_clicked)
-
-	# Connect zone stack view
-	player1_board.zone_slot_clicked.connect(_on_zone_slot_clicked)
-	player2_board.zone_slot_clicked.connect(_on_zone_slot_clicked)
-	player1_board.strategy_slot_clicked.connect(_on_strategy_slot_clicked)
-	player2_board.strategy_slot_clicked.connect(_on_strategy_slot_clicked)
-
-	# Connect card zoom (right-click)
-	player1_board.zone_slot_right_clicked.connect(_on_zone_slot_right_clicked)
-	player2_board.zone_slot_right_clicked.connect(_on_zone_slot_right_clicked)
-	player1_board.strategy_slot_right_clicked.connect(_on_strategy_slot_right_clicked)
-	player2_board.strategy_slot_right_clicked.connect(_on_strategy_slot_right_clicked)
+	for pboard in player_boards:
+		# Discard view, monster deck view, zone stack view
+		pboard.discard_clicked.connect(_on_discard_clicked)
+		pboard.monster_deck_clicked.connect(_on_monster_deck_clicked)
+		pboard.zone_slot_clicked.connect(_on_zone_slot_clicked)
+		pboard.strategy_slot_clicked.connect(_on_strategy_slot_clicked)
+		# Card zoom (right-click)
+		pboard.zone_slot_right_clicked.connect(_on_zone_slot_right_clicked)
+		pboard.strategy_slot_right_clicked.connect(_on_strategy_slot_right_clicked)
 
 	# Log card chips preview on hover; the reshuffle link opens its snapshot.
 	log_view.card_hovered.connect(_on_log_card_hovered)
@@ -665,20 +680,20 @@ func _ready() -> void:
 	_preview_container.add_child(_preview_card)
 	_set_mouse_filter_ignore_recursive(_preview_card)
 
-	player1_board.card_preview_requested.connect(_show_card_preview)
-	player2_board.card_preview_requested.connect(_show_card_preview)
-	player1_board.card_preview_cleared.connect(_hide_card_preview)
-	player2_board.card_preview_cleared.connect(_hide_card_preview)
+	for pboard in player_boards:
+		pboard.card_preview_requested.connect(_show_card_preview)
+		pboard.card_preview_cleared.connect(_hide_card_preview)
 
 	# Position hands over hand spaces (deferred so layout is resolved)
 	call_deferred("_position_hands")
 
 	# Re-position hands whenever player boards resize (stretch ratio changes, etc.)
-	player1_board.resized.connect(func(): call_deferred("_position_hands"))
-	player2_board.resized.connect(func(): call_deferred("_position_hands"))
+	for pboard in player_boards:
+		pboard.resized.connect(func(): call_deferred("_position_hands"))
 
-	# Apply mobile layout adjustments (deferred so containers are resolved)
-	if GameSettings.use_mobile_layout:
+	# Apply mobile layout adjustments (deferred so containers are resolved);
+	# All Together has none (row 22).
+	if GameSettings.use_mobile_layout and not all_together_layout.active:
 		_is_mobile_layout = true
 		call_deferred("_apply_mobile_layout")
 	else:
@@ -701,6 +716,18 @@ func _ready() -> void:
 # for the confirmation-flow readers)
 var _player_settings: Array[Dictionary]:
 	get: return _tracker.player_settings
+
+
+## An All Together table (hunterdurbin/godzilla-sim-issue-tracker#231): a
+## PlayerBoard and a hand for every seat past the scene's two, the opponents'
+## row (AllTogetherLayout) and each seat's auto settings. Before the boards'
+## and hands' signals are connected, which loop `player_boards` and
+## `player_hands`.
+func _build_all_together_seats(seats: int) -> void:
+	if GameSettings.use_mobile_layout:
+		push_warning("All Together has no mobile layout (hunterdurbin/godzilla-sim-issue-tracker#211 row 22): the desktop one shows.")
+	all_together_layout.build(seats, local_player_id)
+	_tracker.ensure_seat_settings(seats)
 
 
 func _start_game() -> void:
@@ -811,8 +838,7 @@ func _setup_bot_visibility_toggle() -> void:
 func _on_bot_visibility_toggled(toggled_on: bool) -> void:
 	_bot_cards_visible = toggled_on
 	_bot_visibility_button.text = tr("STR_GB_HIDE_BOT_CARDS") if toggled_on else tr("STR_GB_SHOW_BOT_CARDS")
-	if player2_board:
-		player2_board.set_hand_face_down(not toggled_on)
+	_update_hand_visibility(_get_current_pid())
 
 
 func _setup_save_button() -> void:
@@ -826,7 +852,7 @@ func _on_save_game_pressed() -> void:
 func _apply_gradients_and_sync() -> void:
 	for i in range(turn_manager.game_state.players.size()):
 		var player: PlayerState = turn_manager.game_state.players[i]
-		var board = player1_board if i == 0 else player2_board
+		var board := board_for(i)
 		if not player.current_monster.is_empty():
 			board.apply_monster_gradient(player.current_monster)
 	_sync_boards()
@@ -897,6 +923,69 @@ func _get_opponent_player() -> PlayerState:
 	return _get_player_state(1 - _get_current_pid())
 
 
+## `seat`'s PlayerBoard (`player_boards`), or null for a seat the table does
+## not have.
+func board_for(seat: int) -> Control:
+	return player_boards[seat] if seat >= 0 and seat < player_boards.size() else null
+
+
+## `seat`'s hand (`player_hands`), or null for a seat the table does not have.
+func hand_for(seat: int) -> CardManager:
+	return player_hands[seat] if seat >= 0 and seat < player_hands.size() else null
+
+
+## `seat`'s hand space (where its hand fans out), or null for a seat with
+## none (an All Together table's opponents: their hands fan out over their
+## boards, AllTogetherLayout).
+func hand_space_for(seat: int) -> Control:
+	return _hand_spaces.get(seat, null)
+
+
+## The scene's two hand-space nodes, whoever they belong to now.
+func hand_space_nodes() -> Array[Control]:
+	return [$VBoxContainer/BoardArea/BoardColumn/Player1HandSpace,
+			$VBoxContainer/BoardArea/BoardColumn/Player2HandSpace] as Array[Control]
+
+
+## Replaces the seat → hand space map (AllTogetherLayout: only the local
+## seat keeps one).
+func assign_hand_spaces(spaces: Dictionary[int, Control]) -> void:
+	_hand_spaces = spaces
+
+
+## The other seat at a Head-to-head table (the opponent hand buttons, the
+## opponent hand fan); -1 at an All Together table, which has no one
+## opponent (its hands: AllTogetherLayout; buttons:
+## hunterdurbin/godzilla-sim-issue-tracker#232).
+func head_to_head_opponent_seat() -> int:
+	return -1 if all_together_layout.active else 1 - local_player_id
+
+
+## Adds the next seat's board and hand (an All Together table;
+## AllTogetherLayout puts `pboard` in the tree first): `board_for` /
+## `hand_for` find them from now on. The hand goes after the last hand node.
+func add_seat(pboard: Control, hand: CardManager) -> void:
+	player_hands[-1].add_sibling(hand)
+	player_boards.append(pboard)
+	player_hands.append(hand)
+	pboard.hand_manager = hand
+
+
+## The seat whose turn it is (host or client state).
+func current_seat() -> int:
+	return _get_current_pid()
+
+
+## The Save Game button (solo/bot desktop games), or null.
+func save_game_button() -> Button:
+	return _sys_menu._save_game_button
+
+
+## Where the effect stack panel's top edge goes (EffectStackPanel.panel_top).
+func set_effect_stack_top(top: float) -> void:
+	_effect_stack.panel_top = top
+
+
 # --- Action submission (BoardInputRouter sends it through MatchCommands) ---
 
 ## UI bookkeeping BoardInputRouter runs right before it sends a PLAY /
@@ -939,6 +1028,7 @@ func _on_sub_phase_changed(_sub_index: int) -> void:
 func _on_turn_started(player_id: int) -> void:
 	_sync_boards()
 	_update_hand_visibility(player_id)
+	all_together_layout.on_turn_changed(player_id)
 	# Don't broadcast here — current_phase is still END from the previous turn.
 	# The subsequent phase_started(START) signal handles the broadcast with correct state.
 
@@ -1088,7 +1178,7 @@ func _restore_cancelled_play(player_id: int) -> void:
 	_clear_card_highlight()
 	# A dropped card that went back is showcased when played later.
 	flight_queue.forget_drop()
-	var board: Control = player1_board if player_id == 0 else player2_board
+	var board: Control = board_for(player_id)
 	if board and board.hand_manager:
 		for card in board.hand_manager.get_cards():
 			card.is_locked_in_zone = false
@@ -1219,12 +1309,12 @@ func _execute_rematch() -> void:
 		)
 
 	# 2. Clear visual state on both boards
-	player1_board.reset_visuals()
-	player2_board.reset_visuals()
+	for pboard in player_boards:
+		pboard.reset_visuals()
 
 	# 3. Clear hands
-	player1_hand.clear_cards(true)
-	player2_hand.clear_cards(true)
+	for hand in player_hands:
+		hand.clear_cards(true)
 
 	# 4. Reset game_board state variables
 	_action_pending = false
@@ -1300,7 +1390,9 @@ func _execute_rematch() -> void:
 				if not picked.is_empty():
 					DecklistManager.select_deck_for_player(1, picked)
 
-		_session.start_host_session(CardData, local_player_id)
+		_session.start_host_session(CardData, local_player_id, {}, session_config_override)
+		# All Together: no resize left playing, the row laid out afresh.
+		all_together_layout.reset()
 		for i in range(2):
 			if i < _turn_tracker_headers.size():
 				_turn_tracker_headers[i].text = GameLog.player_name(i)
@@ -1537,34 +1629,43 @@ func _cleanup_choice_selection() -> void:
 # --- UI helpers ---
 
 func _sync_boards() -> void:
-	# Skip syncing the discarding player's board during discard selection
-	# to avoid rebuilding the hand and invalidating selected card references
-	var skip_p1 := _discard_selecting and _discard_player_id == 0
-	var skip_p2 := _discard_selecting and _discard_player_id == 1
+	# Each seat's board, but the discarding player's during discard selection:
+	# syncing it would rebuild the hand and invalidate the selected cards.
 	# The counter labels/badges, computed once per sync (the mobile tray reuses them).
 	var labels: Dictionary = {}
 	if turn_manager and turn_manager.game_state:
 		var state := turn_manager.game_state
 		var eh := turn_manager.effect_handler
 		labels = _session.compute_counter_label_mods()
-		var zone_rank_0: Array = eh.queries.get_zone_rank_modifiers(0) if eh else []
-		var zone_rank_1: Array = eh.queries.get_zone_rank_modifiers(1) if eh else []
-		var hand_rank_0: Array = _session.compute_hand_rank_mods(state.players[0]) if eh else []
-		var hand_rank_1: Array = _session.compute_hand_rank_mods(state.players[1]) if eh else []
-		var hand_power_0: Array = _session.compute_hand_power_mods(state.players[0]) if eh else []
-		var hand_power_1: Array = _session.compute_hand_power_mods(state.players[1]) if eh else []
-		if player1_board and not skip_p1:
-			player1_board.sync_to_state(state.players[0], labels["cp"][0], labels["threat"][0], labels["zone_cp"][0], labels["strategy_cp"][0], zone_rank_0, labels["monster_cp"][0], hand_rank_0, hand_power_0, _host_badge_marks(0))
-		if player2_board and not skip_p2:
-			player2_board.sync_to_state(state.players[1], labels["cp"][1], labels["threat"][1], labels["zone_cp"][1], labels["strategy_cp"][1], zone_rank_1, labels["monster_cp"][1], hand_rank_1, hand_power_1, _host_badge_marks(1))
+		for seat in range(mini(player_boards.size(), state.players.size())):
+			if _discard_selecting and _discard_player_id == seat:
+				continue
+			var player: PlayerState = state.players[seat]
+			player_boards[seat].sync_to_state(player, _seat_label(labels, "cp", seat, 0),
+					_seat_label(labels, "threat", seat, 0), _seat_label(labels, "zone_cp", seat, []),
+					_seat_label(labels, "strategy_cp", seat, []),
+					eh.queries.get_zone_rank_modifiers(seat) if eh else [],
+					_seat_label(labels, "monster_cp", seat, 0),
+					_session.compute_hand_rank_mods(player) if eh else [],
+					_session.compute_hand_power_mods(player) if eh else [], _host_badge_marks(seat))
 	elif not _client_players.is_empty():
-		if player1_board and not skip_p1:
-			player1_board.sync_to_state(_client_players[0], _client_cp_modifiers[0], _client_threat_modifiers[0], _client_zone_cp_mods[0], _client_strategy_cp_mods[0], _client_zone_rank_mods[0], _client_monster_cp_mods[0], _client_hand_rank_mods[0], _client_hand_power_mods[0], _client_badge_marks(0))
-		if player2_board and not skip_p2:
-			player2_board.sync_to_state(_client_players[1], _client_cp_modifiers[1], _client_threat_modifiers[1], _client_zone_cp_mods[1], _client_strategy_cp_mods[1], _client_zone_rank_mods[1], _client_monster_cp_mods[1], _client_hand_rank_mods[1], _client_hand_power_mods[1], _client_badge_marks(1))
+		for seat in range(mini(player_boards.size(), _client_players.size())):
+			if _discard_selecting and _discard_player_id == seat:
+				continue
+			player_boards[seat].sync_to_state(_client_players[seat], _client_cp_modifiers[seat], _client_threat_modifiers[seat], _client_zone_cp_mods[seat], _client_strategy_cp_mods[seat], _client_zone_rank_mods[seat], _client_monster_cp_mods[seat], _client_hand_rank_mods[seat], _client_hand_power_mods[seat], _client_badge_marks(seat))
 	if _is_mobile_layout:
 		_sync_mobile_cp_tray(labels)
 	call_deferred("_position_hands")
+
+
+## `seat`'s entry of a counter-label list from
+## GameSession.compute_counter_label_mods, or `fallback` past its end.
+## Silent on purpose until hunterdurbin/godzilla-sim-issue-tracker#233 (the
+## All Together counter HUD): ModifierBreakdown.counter_labels is
+## Head-to-head only, so seats past 1 show no counter labels or badges.
+static func _seat_label(labels: Dictionary, key: String, seat: int, fallback: Variant) -> Variant:
+	var per_seat: Array = labels.get(key, [])
+	return per_seat[seat] if seat < per_seat.size() else fallback
 
 
 ## Badge marks for PlayerBoard.sync_to_state: resolved variable printed bases
@@ -2089,7 +2190,7 @@ func _flush_broadcast() -> void:
 ## state receive on the client).
 func _apply_client_monster_gradients() -> void:
 	for i in range(2):
-		var board = player1_board if i == 0 else player2_board
+		var board := board_for(i)
 		if not _client_players[i].current_monster.is_empty():
 			board.apply_monster_gradient(_client_players[i].current_monster)
 

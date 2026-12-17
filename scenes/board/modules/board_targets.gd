@@ -150,8 +150,11 @@ func ui_button(id: String) -> Control:
 ## The physically-bottom playmat is `bot`; decided by where the boards are
 ## drawn, so a future board swap keeps the map truthful.
 func board_for_side(side: String) -> Control:
-	var p1: Control = _board.player1_board
-	var p2: Control = _board.player2_board
+	# Seats 0 and 1: Head-to-head's two playmats. An All Together table's
+	# other boards are "top" (side_for_pid); its cross-board controller
+	# navigation is hunterdurbin/godzilla-sim-issue-tracker#232.
+	var p1: Control = _board.board_for(0)
+	var p2: Control = _board.board_for(1)
 	if p1 == null or p2 == null:
 		return p1 if side == "bot" else p2
 	var p1_bottom: bool = p1.get_global_rect().position.y >= p2.get_global_rect().position.y
@@ -287,13 +290,13 @@ func _card_control(target_name: String) -> Control:
 ## A seat's hand cards; its hand space while the hand is empty.
 func _hand_controls(pid: int) -> Array[Control]:
 	var out: Array[Control] = []
-	var hand: Node = _board.player1_hand if pid == 0 else _board.player2_hand
+	var hand: Node = _board.hand_for(pid)
 	if hand:
 		for card: Control in hand.managed_cards:
 			if is_instance_valid(card):
 				out.append(card)
 	if out.is_empty():
-		var space: Control = _board.player1_hand_space if pid == 0 else _board.player2_hand_space
+		var space: Control = _board.hand_space_for(pid)
 		if space:
 			out.append(space)
 	return out
@@ -326,7 +329,7 @@ func _tracker_node() -> Control:
 
 
 func _seat_board(pid: int) -> Control:
-	return _board.player1_board if pid == 0 else _board.player2_board
+	return _board.board_for(pid)
 
 
 func _mobile() -> MobileLayout:

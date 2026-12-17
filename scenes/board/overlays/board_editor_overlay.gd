@@ -153,8 +153,8 @@ func toggle() -> void:
 		# deck_clicked has no default board handler — route it ourselves.
 		# (Deferred to first open: the board's @onready refs don't exist yet
 		# when this overlay's _ready runs, children ready before the parent.)
-		_board.player1_board.deck_clicked.connect(_on_deck_area_clicked)
-		_board.player2_board.deck_clicked.connect(_on_deck_area_clicked)
+		for pboard: Control in _board.player_boards:
+			pboard.deck_clicked.connect(_on_deck_area_clicked)
 	_hook_state_signals()
 	visible = true
 	_show_pool_page()
@@ -541,7 +541,7 @@ func _highlight_targets(on: bool) -> void:
 	if _board == null:
 		return
 	var all_zones: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7]
-	for pboard in [_board.player1_board, _board.player2_board]:
+	for pboard in _board.player_boards:
 		if on:
 			pboard.highlight_valid_zones(all_zones)
 			pboard.highlight_strategy_zones()

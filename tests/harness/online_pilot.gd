@@ -494,7 +494,7 @@ func _drive_rankup() -> void:
 
 func _drive_hand_discard() -> void:
 	var pid: int = sel._discard_player_id
-	var hand_mgr: Node = board.player1_hand if pid == 0 else board.player2_hand
+	var hand_mgr: Node = board.hand_for(pid)
 	var need: int = sel._discard_count
 	var picked: Array[int] = []
 	var guard := 0
@@ -525,7 +525,7 @@ func _drive_hand_card_select() -> void:
 		board.btn_confirm.pressed.emit()
 		return
 	var pid: int = sel._hand_card_player_id
-	var hand_mgr: Node = board.player1_hand if pid == 0 else board.player2_hand
+	var hand_mgr: Node = board.hand_for(pid)
 	var indices: Array = hand_mgr.selectable_indices
 	if indices.is_empty():
 		if sel._hand_card_allow_skip:
@@ -545,14 +545,14 @@ func _drive_zone_target() -> void:
 		if sel._zone_target_allow_skip:
 			board.btn_confirm.pressed.emit()
 		return
-	var target_board: Control = board.player1_board if sel._zone_target_board_pid == 0 else board.player2_board
+	var target_board: Control = board.board_for(sel._zone_target_board_pid)
 	var idx: int = zones[rng.randi() % zones.size()]
 	_log("zone target: zone %d on board %d" % [idx + 1, sel._zone_target_board_pid])
 	target_board.zone_slots[idx].slot_clicked.emit(idx + 1, sel._zone_target_board_pid)
 
 
 func _drive_zones_target() -> void:
-	var target_board: Control = board.player1_board if sel._zones_target_board_pid == 0 else board.player2_board
+	var target_board: Control = board.board_for(sel._zones_target_board_pid)
 	var want: int = sel._zones_target_count
 	if sel._zones_target_up_to:
 		want = clampi(1 + (rng.randi() % maxi(want, 1)), 1, want)
@@ -578,7 +578,7 @@ func _drive_strategy_target() -> void:
 	var indices: Array = sel._strategy_target_valid_indices
 	if indices.is_empty():
 		return
-	var target_board: Control = board.player1_board if sel._strategy_target_board_pid == 0 else board.player2_board
+	var target_board: Control = board.board_for(sel._strategy_target_board_pid)
 	var idx: int = indices[rng.randi() % indices.size()]
 	_log("strategy target: slot %d" % idx)
 	# Handler is bound with the strategy index; the two emitted args are unused.
@@ -648,7 +648,7 @@ func _finish_zone_placement() -> void:
 	var free_slots: Array = sel._strategy_slot_valid
 	if not free_slots.is_empty():
 		var seat: int = board._get_current_pid()
-		var own_board: Control = board.player1_board if seat == 0 else board.player2_board
+		var own_board: Control = board.board_for(seat)
 		var idx: int = free_slots[rng.randi() % free_slots.size()]
 		_log("strategy play: slot %d" % idx)
 		own_board.strategy_slots[idx].slot_clicked.emit(0, seat)

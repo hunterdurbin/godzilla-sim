@@ -23,15 +23,15 @@ func _arrange_for_local_player() -> void:
 	# Default order: P2HandSpace(0), P2Board(1), Divider(2), P1Board(3), P1HandSpace(4)
 	# Target order:  P1HandSpace(0), P1Board(1), Divider(2), P2Board(3), P2HandSpace(4)
 	var divider := board_column.get_node("Divider")
-	board_column.move_child(_board.player1_hand_space, 0)
-	board_column.move_child(_board.player1_board, 1)
+	board_column.move_child(_board.hand_space_for(0), 0)
+	board_column.move_child(_board.board_for(0), 1)
 	board_column.move_child(divider, 2)
-	board_column.move_child(_board.player2_board, 3)
-	board_column.move_child(_board.player2_hand_space, 4)
+	board_column.move_child(_board.board_for(1), 3)
+	board_column.move_child(_board.hand_space_for(1), 4)
 
 	# Toggle mirroring (P1 now at top needs mirroring, P2 at bottom doesn't)
-	_board.player1_board.toggle_mirrored()
-	_board.player2_board.toggle_mirrored()
+	_board.board_for(0).toggle_mirrored()
+	_board.board_for(1).toggle_mirrored()
 
 	# Swap turn tracker: local player (P2) to bottom, opponent (P1) to top
 	var tracker := _board.get_node("VBoxContainer/BoardArea/RightSpacer/TurnTracker")
@@ -53,21 +53,13 @@ func _arrange_for_local_player() -> void:
 
 
 func _position_hands() -> void:
-	var local_hand: Node2D
-	var local_space: Control
-	var opponent_hand: Node2D
-	var opponent_space: Control
-
-	if _board.local_player_id == 0:
-		local_hand = _board.player1_hand
-		local_space = _board.player1_hand_space
-		opponent_hand = _board.player2_hand
-		opponent_space = _board.player2_hand_space
-	else:
-		local_hand = _board.player2_hand
-		local_space = _board.player2_hand_space
-		opponent_hand = _board.player1_hand
-		opponent_space = _board.player1_hand_space
+	var local_hand: Node2D = _board.hand_for(_board.local_player_id)
+	var local_space: Control = _board.hand_space_for(_board.local_player_id)
+	# All Together: no one opponent (-1); every opponent's hand fans out over
+	# its board in the row instead.
+	var opponent_hand: Node2D = _board.hand_for(_board.head_to_head_opponent_seat())
+	var opponent_space: Control = _board.hand_space_for(_board.head_to_head_opponent_seat())
+	_board.all_together_layout.position_opponent_hands()
 
 	# On mobile the action panel is full-width at the bottom, so hand can be centered.
 	# On desktop, shift hand left to avoid the right-side action panel.
@@ -265,30 +257,23 @@ func _apply_desktop_hand_button_stacks() -> void:
 
 
 func _update_hand_visibility(_active_player_id: int) -> void:
+	for seat in range(_board.player_boards.size()):
+		_board.board_for(seat).set_hand_face_down(_hand_face_down(seat))
+
+
+## Whether `seat`'s hand shows face down at this screen.
+func _hand_face_down(seat: int) -> bool:
 	if _board.is_multiplayer_game:
 		# Multiplayer: local player always face-up, opponent always face-down
-		if _board.player1_board:
-			_board.player1_board.set_hand_face_down(_board.local_player_id != 0)
-		if _board.player2_board:
-			_board.player2_board.set_hand_face_down(_board.local_player_id != 1)
-	elif _board.is_bot_game:
+		return _board.local_player_id != seat
+	if _board.is_bot_game:
 		# Bot mode: P1 (human) face-up, P2 (bot) respects visibility toggle
-		if _board.player1_board:
-			_board.player1_board.set_hand_face_down(false)
-		if _board.player2_board:
-			_board.player2_board.set_hand_face_down(not _board._bot_cards_visible)
-	elif _board.is_lesson_game:
+		return seat != 0 and not _board._bot_cards_visible
+	if _board.is_lesson_game:
 		# Lesson: the scripted seat's hand is face down, the human's face up
-		if _board.player1_board:
-			_board.player1_board.set_hand_face_down(_board._session.is_automated_seat(0))
-		if _board.player2_board:
-			_board.player2_board.set_hand_face_down(_board._session.is_automated_seat(1))
-	else:
-		# Solo: both hands always face-up
-		if _board.player1_board:
-			_board.player1_board.set_hand_face_down(false)
-		if _board.player2_board:
-			_board.player2_board.set_hand_face_down(false)
+		return _board._session.is_automated_seat(seat)
+	# Solo: every hand always face-up
+	return false
 
 
 ## Translate player.hand indices to managed_cards indices by matching card IDs

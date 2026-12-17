@@ -16,7 +16,7 @@ func _state(v: Node, viewer: Control, label: String) -> void:
 			hidden += 1
 	v.note("%s snapshot=%d busy=%s flying=%d hidden_hand=%d deck_badge=%s hand=%d" % [
 			label, viewer._snapshot_index, viewer._flights.is_busy(), viewer._flights._flying.size(),
-			hidden, viewer.player1_board._deck_count_badge.text, viewer.p1_hand_grid.get_child_count()])
+			hidden, viewer.board_for(0)._deck_count_badge.text, viewer.p1_hand_grid.get_child_count()])
 
 
 func _open(v: Node, replay: ReplayData) -> Control:

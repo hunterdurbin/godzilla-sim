@@ -148,7 +148,7 @@ func _check_names(label: String, board: Node, targets: BoardTargets) -> void:
 func _check_seats(label: String, board: Node, targets: BoardTargets) -> void:
 	var mid_y: float = board.get_viewport().get_visible_rect().size.y / 2.0
 	for seat in [0, 1]:
-		var seat_board: Control = board.player1_board if seat == 0 else board.player2_board
+		var seat_board: Control = board.board_for(seat)
 		var bottom: bool = seat == board.local_player_id
 		for node in SEAT_NODES:
 			var target_name := "P%d.%s" % [seat + 1, node]
@@ -160,7 +160,7 @@ func _check_seats(label: String, board: Node, targets: BoardTargets) -> void:
 			"%s: P%d.Zone4 drawn on the wrong side (%s)" % [label, seat + 1, zone])
 	_check(targets.side_for_pid(board.local_player_id) == "bot",
 		"%s: local seat is not the bottom side" % label)
-	_check(targets.board_for_side("bot") == (board.player1_board if board.local_player_id == 0 else board.player2_board),
+	_check(targets.board_for_side("bot") == (board.board_for(board.local_player_id)),
 		"%s: bottom board is not the local seat's" % label)
 
 
@@ -203,7 +203,7 @@ func _check_groups_and_cards(label: String, board: Node, targets: BoardTargets) 
 	_check(targets.control_of("NoSuchThing") == null and not targets.rect_of("NoSuchThing").has_area(),
 		"%s: an unknown name resolved" % label)
 	# card <id> @ <where>: a card in P1's hand and P1's monster in its zone.
-	var hand: Node = board.player1_hand
+	var hand: Node = board.hand_for(0)
 	_check(hand.managed_cards.size() > 0, "%s: P1 has no hand cards" % label)
 	if hand.managed_cards.size() > 0:
 		var card: Control = hand.managed_cards[0]
@@ -211,7 +211,7 @@ func _check_groups_and_cards(label: String, board: Node, targets: BoardTargets) 
 		_check(targets.control_of("card %s @ Player1Hand" % card_id) == card,
 			"%s: card %s @ Player1Hand did not resolve to the hand card" % [label, card_id])
 	var monster_zone := int(board._session.turn_manager.game_state.players[0].monster_zone)
-	var zone_card: Control = board.player1_board.zone_slots[monster_zone - 1].get_card()
+	var zone_card: Control = board.board_for(0).zone_slots[monster_zone - 1].get_card()
 	if zone_card != null and "card_data" in zone_card:
 		var monster_id := CardUtils.base_id(zone_card.card_data)
 		_check(targets.control_of("card %s @ P1.Zone%d" % [monster_id, monster_zone]) == zone_card,

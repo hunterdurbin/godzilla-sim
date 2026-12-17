@@ -16,8 +16,10 @@ var _auto_timer: float = 0.0
 var player_board_scene: PackedScene = preload("res://scenes/board/PlayerBoard.tscn")
 var log_outline_scene: PackedScene = preload("res://scenes/board/hud/LogOutlineOverlay.tscn")
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
-var player1_board: Control
-var player2_board: Control
+## Each seat's PlayerBoard, by seat (index = player id), as
+## GameBoard.player_boards (the FlightQueue finds them there). Two seats:
+## replays are Head-to-head.
+var player_boards: Array[Control] = []
 ## Plays the snapshot's recorded card flights when a step shows it (ADR 0012,
 ## hunterdurbin/godzilla-sim-issue-tracker#239 rows 6, 14); a seek cancels
 ## whatever is flying and lands on the end state.
@@ -103,22 +105,23 @@ func _ready() -> void:
 	NetworkManager.local_player_id = 0
 
 	# Create player boards
-	player2_board = player_board_scene.instantiate()
-	player2_board.player_id = 1
-	player2_board.is_mirrored = true
-	player2_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	board_column.add_child(player2_board)
+	var seat1_board: Control = player_board_scene.instantiate()
+	seat1_board.player_id = 1
+	seat1_board.is_mirrored = true
+	seat1_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	board_column.add_child(seat1_board)
 
 	var divider := ColorRect.new()
 	divider.custom_minimum_size = Vector2(0, 2)
 	divider.color = Color(0.5, 0.5, 0.6, 0.8)
 	board_column.add_child(divider)
 
-	player1_board = player_board_scene.instantiate()
-	player1_board.player_id = 0
-	player1_board.is_mirrored = false
-	player1_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	board_column.add_child(player1_board)
+	var seat0_board: Control = player_board_scene.instantiate()
+	seat0_board.player_id = 0
+	seat0_board.is_mirrored = false
+	seat0_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	board_column.add_child(seat0_board)
+	player_boards.assign([seat0_board, seat1_board])
 
 	_flights = FlightQueue.new()
 	_flights.name = "FlightQueue"
@@ -141,8 +144,8 @@ func _ready() -> void:
 	play_from_here_button.pressed.connect(_on_play_from_here_pressed)
 
 	# Connect board signals for preview, zoom, and gallery
-	_connect_board_signals(player1_board)
-	_connect_board_signals(player2_board)
+	for pboard in player_boards:
+		_connect_board_signals(pboard)
 
 	# Log chip hover previews; a replay names both players (no "You") and
 	# names hidden cards as hidden chips (hunterdurbin/godzilla-sim-issue-tracker#123 row 18).
@@ -253,10 +256,10 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 		var ps0 := GameSerializer.deserialize_to_player_state(players_data[0])
 		var ps1 := GameSerializer.deserialize_to_player_state(players_data[1])
 		_player_states = [ps0, ps1]
-		player1_board.reset_visuals()
-		player2_board.reset_visuals()
-		player1_board.sync_to_state(ps0)
-		player2_board.sync_to_state(ps1)
+		for pboard in player_boards:
+			pboard.reset_visuals()
+		board_for(0).sync_to_state(ps0)
+		board_for(1).sync_to_state(ps1)
 
 		# Where this step's flights leaving a hand take off: the hand panels
 		# as the step before showed them.
@@ -848,7 +851,13 @@ func _log_outline_rects(loc: Dictionary, card: bool) -> Array[Rect2]:
 	if LogPlace.area_of(loc) == LogPlace.AREA_HAND and (side == 0 or side == 1):
 		# The replay shows each hand face up in its own panel.
 		return [(p1_hand_panel if side == 0 else p2_hand_panel).get_global_rect()] as Array[Rect2]
-	return LogOutlineOverlay.board_rects([player1_board, player2_board], loc, card)
+	return LogOutlineOverlay.board_rects(player_boards, loc, card)
+
+
+## `seat`'s PlayerBoard (`player_boards`), or null for a seat the replay
+## does not have.
+func board_for(seat: int) -> Control:
+	return player_boards[seat] if seat >= 0 and seat < player_boards.size() else null
 
 
 func _on_log_card_hovered(card_id: String) -> void:
