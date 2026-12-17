@@ -31,7 +31,7 @@ extends Node
 ##
 ## The board prompts (choice, hand discard, hand card, zone(s), strategy)
 ## are moving to BoardAsks (hunterdurbin/godzilla-sim-issue-tracker#259).
-## One that has moved (strategy) is bound here on every board: a remote
+## The ones that have moved (strategy, zone target) are bound here on every board: a remote
 ## seat's goes to its peer, a local seat's to the handler GameBoard
 ## registers, which opens the ask. The others are still SelectionController's
 ## on a GameBoard (it binds them itself); the router binds those only on the
@@ -58,11 +58,13 @@ extends Node
 ## A board-ask handler (`_BOARD_ASK_KEYS`) takes no resolve callback: the
 ## ask it opens answers through BoardInputRouter itself.
 ##   "strategy_target": (seat, target_player_id, valid_indices, prompt, source_id)
+##   "zone_target": (seat, target_player_id, valid_zones, prompt, allow_skip,
+##                   card_id, source_id)
 
 const _GALLERY_KEYS := ["deck_search", "deck_arrange", "card_select", "cards_revealed", "monster_rankup"]
 ## Board prompts served by BoardAsks: bound here on every board, a local
 ## seat's handed to its registered handler (no ability banner RPC).
-const _BOARD_ASK_KEYS := ["strategy_target"]
+const _BOARD_ASK_KEYS := ["strategy_target", "zone_target"]
 
 ## BoardIntent.source of each gallery answer (diagnostic only).
 const _ANSWER_SOURCES := {
@@ -376,8 +378,9 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices
 
 # --- Board-prompt forwarders ---
 # The headless server has no UI, so it forwards each one to the seat's peer.
-# On a GameBoard the strategy target is bound here too (a local seat's goes
-# to its registered handler); the others are still SelectionController's.
+# On a GameBoard the strategy and zone targets are bound here too (a local
+# seat's goes to its registered handler); the others are still
+# SelectionController's.
 
 func _on_choice_requested(player_id: int, options: Array, prompt: String) -> void:
 	if _is_automated_seat(player_id):
@@ -412,13 +415,26 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array, pro
 		multiplayer_sync._rpc_hand_card_selection_requested.rpc_id(peer, indices_json, prompt, allow_skip))
 
 
+## The one engine listener for the zone target prompt, on every board
+## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
+## its peer, a local seat's to the registered `zone_target` handler
+## (GameBoard opens a ZoneTargetAsk) with the seat. Both carry the card
+## being placed ("" for a zone-only prompt) and the effect's source card,
+## for the prompt previews.
 func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array, prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
 	if _is_automated_seat(player_id):
 		return
-	var zones_json := JSON.stringify(valid_zones)
-	_send_to_remote(player_id, "zone_target", [target_player_id, zones_json, prompt, allow_skip], func(peer):
-		RpcLogger.log_send("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
-		multiplayer_sync._rpc_zone_target_requested.rpc_id(peer, target_player_id, zones_json, prompt, allow_skip))
+	var card_id := ""
+	if session.effect_handler:
+		card_id = session.effect_handler.zone_target_card_id
+	var source_id: String = _active_summary().get("card_id", "")
+	if _is_remote_seat(player_id):
+		var zones_json := JSON.stringify(valid_zones)
+		_send_to_remote(player_id, "zone_target", [target_player_id, zones_json, prompt, allow_skip, card_id, source_id], func(peer):
+			RpcLogger.log_send("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
+			multiplayer_sync._rpc_zone_target_requested.rpc_id(peer, target_player_id, zones_json, prompt, allow_skip, card_id, source_id))
+		return
+	_show("zone_target", [player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id])
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:

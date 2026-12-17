@@ -344,7 +344,7 @@ func _ready() -> void:
 	await _tick(2)
 	editor.toggle()
 	await _tick(2)
-	if zone_answer[0] != -2 or not _sel._zone_target_selecting:
+	if zone_answer[0] != -2 or not _board.asks.is_open(&"zone_target"):
 		_fail("a click the F4 editor consumed answered the zone prompt")
 		return
 	(opp_board.zone_slots[2] as Slot).slot_clicked.emit(3, 1)

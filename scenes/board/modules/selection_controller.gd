@@ -89,12 +89,11 @@ var _hand_card_player_id: int = -1
 var _hand_card_allow_skip: bool = false
 var _hand_card_valid: Array[int] = [] # Visual indices the rules allow
 
-# Zone target selection state (for effects that let the player pick a zone)
-var _zone_target_selecting: bool = false
-var _zone_target_player_id: int = -1 # Who is choosing
-var _zone_target_board_pid: int = -1 # Whose board the zones are on
-var _zone_target_valid_zones: Array[int] = []
-var _zone_target_allow_skip: bool = false
+# Zone target: a BoardAsks ask now (ZoneTargetAsk). Read-only shim until
+# its last reader is gone (hunterdurbin/godzilla-sim-issue-tracker#259).
+@warning_ignore("unused_private_class_variable") # read by GameBoard (and BoardEditorOverlay through it)
+var _zone_target_selecting: bool:
+	get: return _board.asks.is_open(&"zone_target")
 
 # Multi-zone target selection state (batch destroy prompts): click toggles a
 # zone between valid (blue) and selected (red); Confirm commits the batch.
@@ -188,7 +187,6 @@ func _bind_session() -> void:
 	var pin: SignalPlayerInput = tm.player_input
 	_connect_once(pin.hand_discard_requested, _on_hand_discard_requested)
 	_connect_once(pin.hand_card_selection_requested, _on_hand_card_selection_requested)
-	_connect_once(pin.zone_target_requested, _on_zone_target_requested)
 	_connect_once(pin.zones_target_requested, _on_zones_target_requested)
 	_connect_once(pin.choice_requested, _on_choice_requested)
 
@@ -229,11 +227,6 @@ func reset_for_rematch() -> void:
 	_hand_card_player_id = -1
 	_hand_card_allow_skip = false
 	_hand_card_valid.clear()
-	_zone_target_selecting = false
-	_zone_target_player_id = -1
-	_zone_target_board_pid = -1
-	_zone_target_valid_zones.clear()
-	_zone_target_allow_skip = false
 	_zones_target_selecting = false
 	_zones_target_player_id = -1
 	_zones_target_board_pid = -1
@@ -489,9 +482,6 @@ func confirm_staged() -> void:
 	if _hand_card_selecting and _hand_card_allow_skip:
 		_skip_hand_card_selection()
 		return
-	if _zone_target_selecting and _zone_target_allow_skip:
-		_skip_zone_target()
-		return
 	if _zones_target_selecting:
 		if _zones_target_up_to or _zones_target_selected.size() == _zones_target_count:
 			_finish_zones_target()
@@ -584,8 +574,6 @@ func refresh_offers() -> void:
 		_apply_discard_offer()
 	if _hand_card_selecting:
 		_apply_hand_card_offer()
-	if _zone_target_selecting:
-		_apply_zone_target_offer()
 	if _zones_target_selecting:
 		_apply_zones_target_offer()
 	if _choice_selecting:
@@ -632,8 +620,6 @@ func stage(intent: BoardIntent) -> void:
 					_on_discard_card_selected(card, -1)
 			elif intent.prompt == &"zones_target":
 				_on_zones_target_slot_clicked(intent.zone + 1, intent.board_pid)
-		BoardIntent.Kind.PICK_ZONE:
-			_on_zone_target_slot_clicked(intent.zone + 1, intent.board_pid)
 		BoardIntent.Kind.PICK_STRATEGY:
 			_play_strategy_in_slot(intent.strategy_idx)
 
@@ -655,11 +641,9 @@ func hand_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
 
 
 ## The staging intent a click on zone `zone` (0-based) of `board_pid`'s
-## board makes: a valid zone of the open zone / multi-zone prompt, else null.
+## board makes: a valid zone of the open multi-zone prompt, else null (a
+## zone target is a BoardAsks ask: BoardInputRouter.zone_slot_clicked).
 func zone_pick_intent(board_pid: int, zone: int) -> BoardIntent:
-	if _zone_target_selecting and board_pid == _zone_target_board_pid \
-			and zone in _zone_target_valid_zones:
-		return BoardIntent.pick_zone(_zone_target_player_id, board_pid, zone, &"zone_target", &"zone_slot")
 	if _zones_target_selecting and board_pid == _zones_target_board_pid \
 			and zone in _zones_target_valid_zones:
 		return BoardIntent.toggle_zone_pick(_zones_target_player_id, &"zones_target", board_pid, zone,
@@ -695,11 +679,10 @@ func _hand_card_control(seat: int, card_id: String) -> Control:
 func cancel_key() -> bool:
 	if _choice_selecting or (_board.asks.is_open() and _board.asks.view.mandatory):
 		return true # Mandatory — must pick an option / an opponent
+	if _board.asks.skip(&"skip"):
+		return true # The open ask's skip (a zone target that allows one)
 	if _hand_card_selecting and _hand_card_allow_skip:
 		_skip_hand_card_selection()
-		return true
-	if _zone_target_selecting and _zone_target_allow_skip:
-		_skip_zone_target()
 		return true
 	if _zones_target_selecting:
 		return true # Mandatory — up-to prompts decline via Confirm, not ESC
@@ -1713,117 +1696,6 @@ func _cleanup_hand_card_selection(hand_mgr: CardManager) -> void:
 	btn_confirm.disabled = true
 	_cleanup_prompt_previews()
 	_update_hand_visibility(_get_current_pid())
-
-
-func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
-	# A PICK_ANY pick answered on a lit card (OpponentChoiceAsk): that card
-	# answers this zone prompt too, as a click on it would. Taken (and so
-	# forgotten) on every path, used only by the local prompt below.
-	var pre_pick := OpponentChoiceAsk.pre_pick_zone(_board.asks.take_handed(), target_player_id, valid_zones)
-	if _session.is_automated_seat(player_id):
-		return
-	# Base id of the card being placed ("" for zone-only prompts like destroy).
-	var card_id := ""
-	if turn_manager:
-		card_id = turn_manager.action_handler.effect_handler.zone_target_card_id
-	var source_id := _get_effect_source_id()
-	if is_multiplayer_game and player_id != local_player_id:
-		_flush_broadcast()
-		var zones_json := JSON.stringify(valid_zones)
-		_pending_interaction = {"method": "zone_target", "args": [target_player_id, zones_json, prompt, allow_skip, card_id, source_id], "player": player_id}
-		for peer_id in NetworkManager.peer_player_map:
-			if NetworkManager.peer_player_map[peer_id] == player_id:
-				RpcLogger.log_send("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
-				_sync._rpc_zone_target_requested.rpc_id(peer_id, target_player_id, zones_json, prompt, allow_skip, card_id, source_id)
-		return
-	_show_zone_target_selection(player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
-	# Deferred: out of the engine's resolve call.
-	if pre_pick >= 0:
-		_board.input_router.zone_slot_clicked.call_deferred(target_player_id, pre_pick)
-
-
-func _show_zone_target_selection(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool = false, card_id: String = "", source_id: String = "") -> void:
-	_zone_target_selecting = true
-	_zone_target_player_id = player_id
-	_zone_target_board_pid = target_player_id
-	_zone_target_valid_zones = valid_zones
-	_zone_target_allow_skip = allow_skip
-
-	_disable_all_buttons()
-	card_select_prompt.text = _resolve_translated_text(prompt)
-	action_prompt_panel.visible = true
-
-	_show_prompt_previews(source_id, card_id)
-
-	if allow_skip:
-		btn_confirm.text = tr("STR_GB_SKIP")
-	_apply_zone_target_offer()
-
-
-## The zone target prompt: lights the valid zones whose pick (and answer)
-## the policy allows, and Skip when allowed.
-func _apply_zone_target_offer() -> void:
-	var seat := _zone_target_player_id
-	var board_pid := _zone_target_board_pid
-	var offered: Array[int] = []
-	for zone: int in _zone_target_valid_zones:
-		var answer := _answer_probe(seat, &"zone_target")
-		answer.zone = zone
-		answer.board_pid = board_pid
-		if _policy_allows(BoardIntent.pick_zone(seat, board_pid, zone, &"zone_target", BoardIntent.PROBE)) \
-				and _policy_allows(answer):
-			offered.append(zone)
-	var skip := _answer_probe(seat, &"zone_target")
-	skip.board_pid = board_pid
-	btn_confirm.disabled = not (_zone_target_allow_skip and _policy_allows(skip))
-	# Highlight valid zones on the target player's board
-	var board: Control = _board.board_for(board_pid)
-	board.highlight_valid_zones(offered)
-	for i in range(board.zone_slots.size()):
-		var slot: Slot = board.zone_slots[i]
-		if slot:
-			slot.in_selection_mode = i in offered
-	_emit_ctx("zone_target", offered, board_pid)
-
-
-func _on_zone_target_slot_clicked(zone_num: int, _pid: int) -> void:
-	if not _zone_target_selecting:
-		return
-	var zone_idx: int = zone_num - 1
-	if zone_idx not in _zone_target_valid_zones:
-		return
-	_finish_zone_target(zone_idx)
-
-
-func _skip_zone_target() -> void:
-	_finish_zone_target(-1)
-
-
-## Answers the zone target prompt with `zone_idx` (-1 = skip); the prompt
-## closes once the policy accepts the answer.
-func _finish_zone_target(zone_idx: int) -> void:
-	var intent := BoardIntent.answer(_zone_target_player_id, &"zone_target",
-			&"zone_slot" if zone_idx >= 0 else &"skip")
-	intent.zone = zone_idx
-	intent.board_pid = _zone_target_board_pid
-	_submit_intent(intent, _close_zone_target)
-
-
-func _close_zone_target() -> void:
-	# Clean up UI
-	var board: Control = _board.board_for(_zone_target_board_pid)
-	board.clear_highlights()
-	for i in range(board.zone_slots.size()):
-		var slot: Slot = board.zone_slots[i]
-		if slot:
-			slot.in_selection_mode = false
-
-	_zone_target_selecting = false
-	_zone_target_allow_skip = false
-	action_prompt_panel.visible = false
-	btn_confirm.disabled = true
-	_cleanup_prompt_previews()
-	_emit_ctx("none")
 
 
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:

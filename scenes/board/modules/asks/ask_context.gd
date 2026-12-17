@@ -77,6 +77,19 @@ func light_zones(seat: int, zones: Array[int]) -> void:
 		pboard.highlight_valid_zones(zones)
 
 
+## Lights `zones` (0-based) on `seat`'s board as a zone prompt's targets
+## (highlighted and clickable, even when occupied); [] clears.
+func light_zone_slots(seat: int, zones: Array[int]) -> void:
+	var pboard: Control = _board.board_for(seat)
+	if pboard == null:
+		return
+	pboard.highlight_valid_zones(zones)
+	for i in range(pboard.zone_slots.size()):
+		var slot: Slot = pboard.zone_slots[i]
+		if slot:
+			slot.in_selection_mode = i in zones
+
+
 ## Lights `slots` on `seat`'s board (highlighted and clickable); [] clears.
 func light_strategy_slots(seat: int, slots: Array[int]) -> void:
 	var pboard: Control = _board.board_for(seat)
@@ -125,6 +138,14 @@ func disable_actions() -> void:
 ## Shows or blanks the Cancel / Confirm row.
 func show_step_buttons(on: bool) -> void:
 	_board.set_step_buttons_shown(on)
+
+
+## Shows the Confirm button as Skip (`shown`), pressable when `enabled`;
+## not shown: back to Confirm, disabled.
+func show_skip_button(shown: bool, enabled: bool) -> void:
+	var btn: Button = _board.btn_confirm
+	btn.text = tr("STR_GB_SKIP") if shown else tr("STR_GB_CONFIRM")
+	btn.disabled = not (shown and enabled)
 
 
 ## The pointer's position (canvas coordinates).

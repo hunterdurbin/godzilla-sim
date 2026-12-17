@@ -479,6 +479,7 @@ func _ready() -> void:
 	# Board prompts served by BoardAsks: the router serves a local seat's
 	# here and RPCs a remote seat's (hunterdurbin/godzilla-sim-issue-tracker#259).
 	_router.register_handler("strategy_target", _open_strategy_target)
+	_router.register_handler("zone_target", _open_zone_target)
 
 	if not is_multiplayer_game or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
@@ -2287,7 +2288,22 @@ func _show_remote_hand_discard(count: int, source_id: String) -> void:
 
 
 func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, card_id: String, source_id: String) -> void:
-	_selection._show_zone_target_selection(local_player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
+	_open_zone_target(local_player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
+
+
+## Opens the zone target prompt for `seat` (EffectUIRouter's handler on a
+## host / solo board; the RPC on a client). A card the opponent choice just
+## answered on (OpponentChoiceAsk) answers it too, as a press on it would:
+## taken before `open`, which forgets it, and pressed deferred, out of the
+## engine's resolve call.
+func _open_zone_target(seat: int, target_player_id: int, valid_zones: Array, prompt: String,
+		allow_skip: bool, card_id: String, source_id: String) -> void:
+	var valid: Array[int] = []
+	valid.assign(valid_zones)
+	var pre_pick := OpponentChoiceAsk.pre_pick_zone(asks.take_handed(), target_player_id, valid)
+	asks.open(ZoneTargetAsk.new(seat, target_player_id, valid, prompt, allow_skip, card_id, source_id))
+	if pre_pick >= 0:
+		input_router.ask_gesture.call_deferred(BoardGesture.zone(target_player_id, pre_pick, &"zone_slot"))
 
 
 func _show_remote_zones_target(target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, source_id: String, constraints: Dictionary) -> void:

@@ -261,12 +261,16 @@ func _on_cancel_pressed() -> void:
 	submit(BoardIntent.cancel(_board._get_current_pid(), &"cancel_button"))
 
 
-## Confirm answers the step confirmation while one is shown; otherwise it
+## Confirm answers the step confirmation while one is shown; shown as Skip,
+## it skips the open ask (BoardAsks.skip: a zone target); otherwise it
 ## commits whatever the open step stages (the pass, a prompt's picks, a
 ## skip) — SelectionController's Confirm handler builds that commit.
 func _on_confirm_pressed() -> void:
 	if _board._awaiting_confirmation:
 		submit(BoardIntent.confirm_step(_board._confirmation_seat, &"confirm_button"))
+		return
+	var asks := _asks()
+	if asks != null and asks.skip(&"skip"):
 		return
 	_sel.confirm_staged()
 
@@ -295,8 +299,11 @@ func _on_hand_drag_ended(card: Control, drop_position: Vector2) -> void:
 
 
 ## A zone slot click (`zone` 0-based) on `board_pid`'s board while a step is
-## open; GameBoard calls it after the F4 editor's intercept.
+## open (the open ask's gesture first: a zone target); GameBoard calls it
+## after the F4 editor's intercept, and the pad on a zone.
 func zone_slot_clicked(board_pid: int, zone: int) -> void:
+	if ask_gesture(BoardGesture.zone(board_pid, zone, &"zone_slot")):
+		return
 	var intent := _sel.zone_pick_intent(board_pid, zone)
 	if intent:
 		submit(intent)
@@ -305,7 +312,7 @@ func zone_slot_clicked(board_pid: int, zone: int) -> void:
 ## A pointer press seen by GameBoard._input, ahead of GUI picking. While an
 ## ask is open (BoardAsks), a left press on a board element is that ask's
 ## gesture (`ask_gesture`): the choose-opponent prompt takes a press on a
-## candidate's board. While a
+## candidate's board, a zone target a press on a zone it offers. While a
 ## battle card waits for its zone, a left press inside a valid zone slot of
 ## the active board places it there (`SelectionController.place_selected_card`:
 ## a refused PLAY keeps the step open; the step ends when the card has left
@@ -317,10 +324,17 @@ func pointer_pressed(event: InputEvent) -> bool:
 	if press == null or press.button_index != MOUSE_BUTTON_LEFT or not press.pressed:
 		return false
 	# The open ask (BoardAsks): a press on a board element it takes.
+	# The F4 editor's click intercept runs ahead of it, as it does ahead of
+	# a zone slot's click (GameBoard._on_zone_slot_clicked).
 	var asks := _asks()
-	if asks != null and asks.is_open() \
-			and ask_gesture(asks.ctx.gesture_at(press.global_position, &"board_click")):
-		return true
+	if asks != null and asks.is_open():
+		var gesture := asks.ctx.gesture_at(press.global_position, &"board_click")
+		var editor: Node = _board.get("board_editor_overlay")
+		if gesture != null and gesture.target == BoardGesture.Target.ZONE and editor != null \
+				and editor.intercept_board_click("zone", gesture.seat, gesture.index):
+			return true
+		if ask_gesture(gesture):
+			return true
 	var zone := _sel.placement_zone_at(press.global_position)
 	if zone < 0:
 		return false

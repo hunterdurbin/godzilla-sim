@@ -359,7 +359,7 @@ func _ladder() -> void:
 		return
 
 	# 12. Zone target
-	if sel._zone_target_selecting:
+	if board.asks.is_open(&"zone_target"):
 		await _shot("zone_target")
 		_drive_zone_target()
 		return
@@ -536,19 +536,20 @@ func _drive_hand_card_select() -> void:
 
 
 func _drive_zone_target() -> void:
-	if sel._zone_target_allow_skip and rng.randf() < 0.2:
+	var view: AskView = board.asks.view
+	if view.can_skip and rng.randf() < 0.2:
 		_log("zone target: skip")
 		board.btn_confirm.pressed.emit()
 		return
-	var zones: Array = sel._zone_target_valid_zones
+	var zones: Array = view.offered
 	if zones.is_empty():
-		if sel._zone_target_allow_skip:
+		if view.can_skip:
 			board.btn_confirm.pressed.emit()
 		return
-	var target_board: Control = board.board_for(sel._zone_target_board_pid)
+	var target_board: Control = board.board_for(view.board_pid)
 	var idx: int = zones[rng.randi() % zones.size()]
-	_log("zone target: zone %d on board %d" % [idx + 1, sel._zone_target_board_pid])
-	target_board.zone_slots[idx].slot_clicked.emit(idx + 1, sel._zone_target_board_pid)
+	_log("zone target: zone %d on board %d" % [idx + 1, view.board_pid])
+	target_board.zone_slots[idx].slot_clicked.emit(idx + 1, view.board_pid)
 
 
 func _drive_zones_target() -> void:
