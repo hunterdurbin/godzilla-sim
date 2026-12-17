@@ -5,7 +5,7 @@ extends GdUnitTestSuite
 ## hands over a Change; settle runs log → card flight → GameEvents signal →
 ## report → crush in that fixed order, the kind table deciding the report,
 ## the signal and whether (and whom) the kind crushes. Every kind has a row
-## in ChangeFinish.KINDS and one here (_ROWS).
+## in ChangeFinish.kinds and one here (_ROWS).
 ##
 ## The report and crush stages are watched through spies on the module's own
 ## dispatcher and check timing (the finish's collaborators, not its
@@ -91,6 +91,25 @@ class SpyCheckTiming:
 		trace.append("crush:%d" % player_id)
 		var none: Dictionary[int, DestructionEngine.Outcome] = {}
 		return none
+
+
+## A crush_now that crushed one card for each of players 0 and 1, whoever
+## it was asked for: what each change's share of it is.
+class CrushBothCheckTiming:
+	extends CheckTiming
+	var outcomes: Dictionary[int, DestructionEngine.Outcome] = {}
+
+	func _init() -> void:
+		for pid in [0, 1]:
+			var outcome := DestructionEngine.Outcome.new()
+			outcome.card = {"id": "X%d" % pid}
+			outcomes[pid] = outcome
+
+	func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome]:
+		if player_id < 0:
+			return outcomes.duplicate()
+		var one: Dictionary[int, DestructionEngine.Outcome] = {player_id: outcomes[player_id]}
+		return one
 
 
 ## Kind → the row's builder: (s) -> [Change, expected trace]. The builder
@@ -187,13 +206,20 @@ static func _at(pid: int, area: String, index: int = -1) -> Dictionary:
 
 
 func test_every_kind_has_one_row_naming_its_report_signal_and_crush() -> void:
-	var kinds: Array = ChangeFinish.KINDS.keys()
+	var s := _setup()
+	var finish := _finish(s)
+	var kinds: Array = finish.kinds.keys()
 	kinds.sort()
 	assert_array(kinds).is_equal(ChangeFinish.Kind.values())
-	for kind: int in ChangeFinish.KINDS:
-		var row: Dictionary = ChangeFinish.KINDS[kind]
-		assert_array(row.keys()).contains_exactly_in_any_order(
-				[ChangeFinish.ROW_REPORT, ChangeFinish.ROW_SIGNAL, ChangeFinish.ROW_CRUSH])
+	for kind: ChangeFinish.Kind in finish.kinds:
+		var row: ChangeFinish.KindRow = finish.kinds[kind]
+		# A stage is this module's own method, or none.
+		for stage: Callable in [row.report, row.emits]:
+			if not stage.is_null():
+				assert_object(stage.get_object()).is_same(finish)
+				assert_bool(finish.has_method(stage.get_method())).is_true()
+		assert_array(ChangeFinish.Crush.values()).contains([row.crush])
+	_teardown(s)
 
 
 func test_every_kind_has_a_row_in_this_suite() -> void:
@@ -203,8 +229,21 @@ func test_every_kind_has_a_row_in_this_suite() -> void:
 
 
 func test_leave_and_destroy_cannot_crush_so_a_crush_never_recurses() -> void:
-	assert_int(ChangeFinish.KINDS[ChangeFinish.Kind.LEAVE][ChangeFinish.ROW_CRUSH]).is_equal(ChangeFinish.Crush.NONE)
-	assert_int(ChangeFinish.KINDS[ChangeFinish.Kind.DESTROY][ChangeFinish.ROW_CRUSH]).is_equal(ChangeFinish.Crush.NONE)
+	var s := _setup()
+	var kinds := _finish(s).kinds
+	assert_int(kinds[ChangeFinish.Kind.LEAVE].crush).is_equal(ChangeFinish.Crush.NONE)
+	assert_int(kinds[ChangeFinish.Kind.DESTROY].crush).is_equal(ChangeFinish.Crush.NONE)
+	_teardown(s)
+
+
+func test_only_the_monster_steps_fold_their_log_line_and_fly_the_monster_stack() -> void:
+	var s := _setup()
+	var steps := [ChangeFinish.Kind.ADVANCE_STEP, ChangeFinish.Kind.RETREAT_STEP, ChangeFinish.Kind.TELEPORT]
+	for kind: ChangeFinish.Kind in _finish(s).kinds:
+		var row: ChangeFinish.KindRow = _finish(s).kinds[kind]
+		assert_bool(row.folds_log).is_equal(kind in steps)
+		assert_bool(row.flies_monster_stack).is_equal(kind in steps)
+	_teardown(s)
 
 
 func test_each_kind_settles_as_its_row_says() -> void:
@@ -319,8 +358,8 @@ func _row_pile(s: Dictionary) -> Array:
 	# From the discard pile to the hand: a return from the discard pile.
 	var card := _card("P1")
 	_p(s, 0).add_to_hand(card)
-	return [ChangeFinish.Change.pile([card], _at(0, LogPlace.AREA_DISCARD), _at(0, LogPlace.AREA_HAND),
-			CardFlight.CAUSE_ADD_TO_HAND, GameLog.effect_returned_card_to_hand(0, "", "P1"), true), [
+	return [ChangeFinish.Change.return_from_discard(0, [card], _at(0, LogPlace.AREA_DISCARD),
+			GameLog.effect_returned_card_to_hand(0, "", "P1")), [
 		"log:effect_returned_card_to_hand", "flight:add_to_hand", "report:card_returned_from_discard(0,P1)"]]
 
 
@@ -476,6 +515,45 @@ func test_a_pile_move_that_is_no_return_from_the_discard_pile_reports_nothing() 
 	_teardown(s)
 
 
+func test_a_pile_move_from_the_discard_pile_to_the_hand_reports_no_return_unless_the_operation_says_so() -> void:
+	# Only CardMover.return_discard_to_hand reports the return today: other
+	# discard → hand traffic moving onto `pile` must not add the trigger.
+	var s := _setup()
+
+	_spied(s).settle(ChangeFinish.Change.pile([_card("P1")], _at(0, LogPlace.AREA_DISCARD),
+			_at(0, LogPlace.AREA_HAND), CardFlight.CAUSE_ADD_TO_HAND))
+
+	assert_array(s["trace"]).is_equal(["flight:add_to_hand"])
+	_teardown(s)
+
+
+func test_a_return_from_the_discard_pile_reports_even_when_a_search_took_the_card_out_earlier() -> void:
+	# return_discard_to_hand flies from {} when search_discard already took
+	# the card out; the return is still reported.
+	var s := _setup()
+	var card := _card("P1")
+	_p(s, 0).add_to_hand(card)
+
+	var change := ChangeFinish.Change.return_from_discard(0, [card], {}, {})
+	assert_bool(change.returned_from_discard).is_true()
+	_spied(s).settle(change)
+
+	assert_array(s["trace"]).is_equal(["flight:add_to_hand", "report:card_returned_from_discard(0,P1)"])
+	_teardown(s)
+
+
+func test_a_step_past_zone_8_is_decided_once_on_the_record() -> void:
+	assert_bool(ChangeFinish.Change.advance_step(0, 8, 9, true).past_zone_8).is_true()
+	assert_bool(ChangeFinish.Change.advance_step(0, 7, 8, true).past_zone_8).is_false()
+	assert_bool(ChangeFinish.Change.teleport(0, 2, 6, CardFlight.CAUSE_MONSTER_MOVE).past_zone_8).is_false()
+
+
+func test_a_destroy_keeps_its_cause() -> void:
+	var change := ChangeFinish.Change.destroy(0, _card("C1"), 1, DestructionEngine.Cause.OVERLOAD, false, {})
+
+	assert_int(change.destroy_cause).is_equal(DestructionEngine.Cause.OVERLOAD)
+
+
 # --- the order, with the real report and crush ---
 
 
@@ -497,8 +575,8 @@ func test_the_order_is_log_flight_signal_report_then_crush() -> void:
 		"report:enter(0,B1,false,false,true)", "report:battle_card_played(0,B1,1,false)",
 		"flight:crush", "log:battle_card_crushed", "signal:battle_card_crushed(0,1,B1)"])
 	# The crush's result comes back on the record.
-	assert_dict(change.crush[0].card).is_equal(card)
-	assert_bool(change.crush[0].replaced).is_false()
+	assert_dict(change.crush_outcomes[0].card).is_equal(card)
+	assert_bool(change.crush_outcomes[0].replaced).is_false()
 	_teardown(s)
 
 
@@ -510,7 +588,7 @@ func test_settle_returns_the_record_with_the_when_invading_contexts() -> void:
 	var change := _finish(s).settle(ChangeFinish.Change.advance_step(0, 2, 3, true))
 
 	assert_int(change.invading.size()).is_equal(1)
-	assert_dict(change.crush).is_empty()
+	assert_dict(change.crush_outcomes).is_empty()
 	_teardown(s)
 
 
@@ -552,6 +630,68 @@ func test_settle_all_flies_every_change_as_one_group() -> void:
 
 	assert_int(flights.size()).is_equal(2)
 	assert_int(flights[1][CardFlight.KEY_GROUP]).is_equal(flights[0][CardFlight.KEY_GROUP])
+	_teardown(s)
+
+
+func test_strategy_cards_settled_one_at_a_time_fly_in_the_callers_group() -> void:
+	# The 7.2.3 start-phase clear settles each strategy card on its own (an
+	# interceptor may prompt between them) yet flies them as one group.
+	var s := _setup()
+	var flights: Array[Dictionary] = []
+	(s["events"] as GameEvents).card_flight.connect(func(f: Dictionary) -> void: flights.append(f))
+	var group := CardFlight.new_group(s["events"])
+	var finish := _spied(s)
+
+	finish.settle(ChangeFinish.Change.strategy_left(0, _strategy("S1"), 0, _at(0, LogPlace.AREA_DISCARD),
+			CardFlight.CAUSE_STRATEGY_CLEAR, true, {}, group))
+	finish.settle(ChangeFinish.Change.strategy_left(0, _strategy("S2"), 1, _at(0, LogPlace.AREA_DISCARD),
+			CardFlight.CAUSE_STRATEGY_CLEAR, true, {}, group))
+
+	assert_int(flights.size()).is_equal(2)
+	assert_int(flights[0][CardFlight.KEY_GROUP]).is_equal(group)
+	assert_int(flights[1][CardFlight.KEY_GROUP]).is_equal(group)
+	_teardown(s)
+
+
+func test_a_strategy_card_without_a_callers_group_flies_in_its_own() -> void:
+	var s := _setup()
+	var flights: Array[Dictionary] = []
+	(s["events"] as GameEvents).card_flight.connect(func(f: Dictionary) -> void: flights.append(f))
+	var finish := _spied(s)
+
+	finish.settle(ChangeFinish.Change.strategy_left(0, _strategy("S1"), 0, _at(0, LogPlace.AREA_DISCARD),
+			CardFlight.CAUSE_DESTROY, true, {}))
+	finish.settle(ChangeFinish.Change.strategy_left(0, _strategy("S2"), 1, _at(0, LogPlace.AREA_DISCARD),
+			CardFlight.CAUSE_DESTROY, true, {}))
+
+	assert_int(flights[1][CardFlight.KEY_GROUP]).is_not_equal(flights[0][CardFlight.KEY_GROUP])
+	_teardown(s)
+
+
+func test_each_change_gets_its_own_share_of_the_one_crush() -> void:
+	# One crush of every player (the advance step's); p0's advance sees both
+	# outcomes, p1's Move only p1's, the Leave none (it cannot crush), and
+	# no two changes share a dictionary.
+	var s := _setup({"p0": {"monster_zone": 2}})
+	_p(s, 0).set_monster_zone(3)
+	var finish := _finish(s)
+	finish.dispatcher = SpyDispatcher.new(s["trace"])
+	var crush := CrushBothCheckTiming.new()
+	finish.check_timing = crush
+	var changes: Array[ChangeFinish.Change] = [
+		ChangeFinish.Change.advance_step(0, 2, 3, false),
+		ChangeFinish.Change.zone_move(1, [], 3, 5, {}),
+		ChangeFinish.Change.leave(0, 4, [_card("TOP")], _at(0, LogPlace.AREA_DISCARD), "", {}),
+	]
+
+	finish.settle_all(changes)
+
+	assert_array(changes[0].crush_outcomes.keys()).contains_exactly_in_any_order([0, 1])
+	assert_array(changes[1].crush_outcomes.keys()).is_equal([1])
+	assert_object(changes[1].crush_outcomes[1]).is_same(crush.outcomes[1])
+	assert_dict(changes[2].crush_outcomes).is_empty()
+	changes[0].crush_outcomes.erase(1)
+	assert_bool(changes[1].crush_outcomes.has(1)).is_true()
 	_teardown(s)
 
 

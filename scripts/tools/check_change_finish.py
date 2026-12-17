@@ -30,8 +30,9 @@ STRICT (no allowlist), already true:
   - no `settle(` / `settle_all(` in a card script (scripts/effects/<set>/):
     card scripts express intent through EffectHandler primitives;
   - no `await` in change_finish.gd: the finish never waits (ADR 0012);
-  - no `Change.new(` outside change_finish.gd: a Change is built only by
-    its kind's factory.
+  - no `Change.new(` (nor a `.new(` on a preload of change.gd) outside
+    scripts/effects/change.gd: a Change is built only by its kind's
+    factory, which are change.gd's static functions.
 
 When T2b ends, the allowlist is empty and the ratchet becomes a ban.
 
@@ -47,6 +48,8 @@ import gd_ratchet
 from gd_ratchet import ROOT, line_owners, strip_comment
 
 FINISH = "scripts/effects/change_finish.gd"
+# The Change record and its factories (ChangeFinish.Change, a preload alias).
+CHANGE = "scripts/effects/change.gd"
 ALLOWLIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "change_finish_allowlist.txt")
 SCAN_DIRS = ("scripts", "scenes")
 SKIP_FILES = {"scripts/effects/trigger_map.gd"}  # generated
@@ -88,7 +91,7 @@ REPORT_RE = re.compile(r"\bdispatcher\s*\.\s*(%s)\s*\(" % "|".join(REPORTS))
 WRITE_RE = re.compile(r"(?:\b(\w+)|[\])])\s*\.\s*(%s)\s*\(" % "|".join(WRITES))
 SETTLE_RE = re.compile(r"\bsettle(?:_all)?\s*\(")
 AWAIT_RE = re.compile(r"\bawait\b")
-CHANGE_NEW_RE = re.compile(r"\bChange\s*\.\s*new\s*\(")
+CHANGE_NEW_RE = re.compile(r"\bChange\s*\.\s*new\s*\(|change\.gd\"\s*\)\s*\.\s*new\s*\(")
 
 
 def gd_files(dirs):
@@ -144,7 +147,7 @@ def strict_violations(path, lines):
             yield "SETTLE in a card script  " + where
         if path == FINISH and AWAIT_RE.search(line):
             yield "AWAIT in the change finish  " + where
-        if path != FINISH and CHANGE_NEW_RE.search(line):
+        if path != CHANGE and CHANGE_NEW_RE.search(line):
             yield "Change.new outside its factories  " + where
 
 
@@ -165,9 +168,20 @@ def self_test():
         (eng, "func f() -> void:\n\tplayer.set_rage(2)\n\tchange_finish.settle(c)\n", []),
         (eng, "func f() -> void:\n\tgame_state.players[0].clear_zone(2)\n", ["write: %s: f: clear_zone" % eng]),
         (eng, "func f() -> void:\n\tmonster_mover.set_monster_zone(2)\n", []),
+        (eng, "func f() -> void:\n\tmonster_mover.set_monster_zone(2)\n\tplayer.set_rage(1)\n",
+         ["write: %s: f: set_rage" % eng]),
         (eng, "func f() -> void:\n\t# check_timing.crush_now(0)\n\tpass\n", []),
         ("scenes/board/x.gd", "func f() -> void:\n\tplayer.set_rage(2)\n", []),
     ]
+    # Every engine-module receiver is skipped (not a PlayerState write).
+    for receiver in sorted(MODULE_RECEIVERS):
+        cases.append((eng, "func f() -> void:\n\t%s.push_zone_card(0, c)\n" % receiver, []))
+    # Every WRITE_ALLOWED function is skipped, and only that function.
+    for entry in sorted(WRITE_ALLOWED):
+        path, func = entry.split("::")
+        cases.append((path, "func %s() -> void:\n\tplayer.set_rage(0)\n" % func, []))
+        cases.append((path, "func %s_other() -> void:\n\tplayer.set_rage(0)\n" % func,
+                      ["write: %s: %s_other: set_rage" % (path, func)]))
     for path, src, want in cases:
         hits = gd_ratchet.Hits()
         ratchet_hits(path, src.split("\n"), hits)
@@ -180,7 +194,10 @@ def self_test():
         (FINISH, "\tawait input.choose_option()", True),
         (FINISH, "\t## never awaits", False),
         (eng, "\tvar c := ChangeFinish.Change.new()", True),
-        (FINISH, "\t\tvar change := Change.new()", False),
+        (FINISH, "\t\tvar change := Change.new()", True),
+        (eng, '\tvar c = preload("res://scripts/effects/change.gd").new()', True),
+        (CHANGE, "\tvar change := Change.new()", False),
+        (eng, "\tvar c := ChangeFinish.Change.advance_step(0, 2, 3, false)", False),
     ]
     for path, src, want in strict:
         if bool(list(strict_violations(path, [src]))) != want:
@@ -204,6 +221,7 @@ def main():
     if strict:
         print("\nOperations settle through ChangeFinish; card scripts call EffectHandler"
               " primitives; the finish never awaits; a Change comes from its kind's factory"
+              " (scripts/effects/change.gd)"
               " (docs/adr/0013).")
     status = gd_ratchet.run(
         sys.argv, hits, ALLOWLIST,
