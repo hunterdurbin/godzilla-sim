@@ -3,7 +3,6 @@
 scenes/board/game_board.gd: if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
 scenes/board/game_board.gd: if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
 scenes/board/game_board.gd: if NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
-scenes/board/game_board.gd: if is_multiplayer_game and NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
 scenes/board/modules/end_game_controller.gd: if NetworkManager.mode != NetworkManager.Mode.ONLINE_HOST and NetworkManager.mode != NetworkManager.Mode.ONLINE_CLIENT:
 scenes/board/modules/end_game_controller.gd: if NetworkManager.mode != NetworkManager.Mode.ONLINE_HOST and NetworkManager.mode != NetworkManager.Mode.ONLINE_CLIENT:
 scenes/board/modules/reconnect_controller.gd: var is_online: bool = NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT]

@@ -25,7 +25,6 @@ scenes/board/modules/log_chat.gd: if _board.is_multiplayer_game and NetworkManag
 scenes/board/modules/log_chat.gd: if _board.is_multiplayer_game:
 scenes/board/modules/mobile_layout.gd: get: return _board.is_multiplayer_game
 scenes/board/modules/mobile_layout.gd: var opponent_board: Control = _board.board_for(1 - local_player_id)
-scenes/board/modules/selection_controller.gd: get: return _board.is_multiplayer_game
 scenes/board/modules/system_menu_controller.gd: if _board.is_multiplayer_game:
 scenes/board/modules/turn_tracker.gd: if _board.is_multiplayer_game and pid != _board.local_player_id:
 scenes/board/modules/turn_tracker.gd: var show_stop: bool = (not _board.is_multiplayer_game or pid == _board.local_player_id) and not is_setting_auto("auto_phase_advance", pid)

@@ -425,7 +425,7 @@ func _ready() -> void:
 	local_player_id = _session.table.viewer()
 	# Game actions and engine-choice answers leave through one port (ADR 0009):
 	# a client sends them to the host, a host / solo board to its own engine.
-	if is_multiplayer_game and not NetworkManager.is_host():
+	if _table().has_remote_seats() and not NetworkManager.is_host():
 		_session.commands = RemoteMatchCommands.new(_sync)
 	else:
 		_session.commands = LocalMatchCommands.new(_session, func(chosen_id: int) -> void: _first_player.result = chosen_id)
@@ -470,7 +470,7 @@ func _ready() -> void:
 	_router.register_handler("monster_rankup", _show_monster_rankup)
 	_router.register_handler("cards_revealed", zone_stack_view_overlay.show_revealed)
 
-	if not is_multiplayer_game or NetworkManager.is_host():
+	if not _table().has_remote_seats() or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
 		var loaded_seed: int = int(GameSerializer.pending_load.get("game_seed", -1))
 		if loaded_seed > 0:
@@ -568,18 +568,10 @@ func _ready() -> void:
 		player_hands[seat].hand_card_right_clicked.connect(_on_hand_card_right_clicked.bind(seat))
 
 	# Listen for disconnects in multiplayer
-	if is_multiplayer_game:
+	if _table().has_remote_seats():
 		NetworkManager.is_in_game = true
 		_reconnect.setup()
-		# Save reconnect session for app-restart recovery (online only)
-		if NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
-			GameSettings.save_reconnect_session(
-				NetworkManager.get_game_code(),
-				NetworkManager.is_host(),
-				NetworkManager.format,
-				NetworkManager.is_public_room,
-				NetworkManager.room_token,
-			)
+		_save_online_reconnect_session()
 
 	# Minimize chip: restores a "View Board"-minimized selection overlay
 	_minimize_chip = MinimizeChip.new()
@@ -590,7 +582,7 @@ func _ready() -> void:
 		if end_game_panel.visible:
 			_clear_minimize_chip())
 	_hand.setup()
-	opponent_hand_button_stack.visible = not is_multiplayer_game
+	opponent_hand_button_stack.visible = not _table().has_remote_seats()
 
 	# Bot card visibility toggle
 	if _table().has_kind(TableView.SeatKind.BOT):
@@ -608,7 +600,7 @@ func _ready() -> void:
 	# Save game button (solo/bot only); a lesson swaps the system menu instead
 	if _table().is_lesson():
 		_sys_menu.setup_lesson_menu()
-	elif not is_multiplayer_game:
+	elif not _table().has_remote_seats():
 		_setup_save_button()
 
 	_setup_rematch_deck_select()
@@ -756,7 +748,7 @@ func _start_game() -> void:
 		turn_manager.start_game(_first_player.result)
 		return
 
-	if not is_multiplayer_game:
+	if not _table().has_remote_seats():
 		# Solo: no need to choose, player 1 always goes first
 		_first_player_id = 0
 		_apply_gradients_and_sync()
@@ -895,6 +887,19 @@ func _apply_desktop_hand_button_stacks() -> void:
 ## seat flags read false, as their old fields did) until _ready binds it.
 func _table() -> TableView:
 	return BoardModule.find_table(self)
+
+
+## Save the reconnect session for app-restart recovery (online only; the
+## caller has checked a seat is played elsewhere).
+func _save_online_reconnect_session() -> void:
+	if NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
+		GameSettings.save_reconnect_session(
+			NetworkManager.get_game_code(),
+			NetworkManager.is_host(),
+			NetworkManager.format,
+			NetworkManager.is_public_room,
+			NetworkManager.room_token,
+		)
 
 
 ## The seat whose player sits at this board: its own seat, or in a hotseat
@@ -1074,7 +1079,7 @@ func _on_awaiting_action(valid_actions: Array) -> void:
 		_disable_all_buttons()
 		return
 
-	if is_multiplayer_game:
+	if _table().has_remote_seats():
 		_broadcast_state()
 		_flush_broadcast() # Action context must arrive after state
 		var active_id := turn_manager.game_state.current_player_id
@@ -1108,7 +1113,7 @@ func _on_confirmation_requested(prompt: String, setting: String) -> void:
 	var current_pid: int = turn_manager.game_state.current_player_id
 	if _session.is_automated_seat(current_pid):
 		return
-	if is_multiplayer_game and current_pid != local_player_id:
+	if _table().is_remote(current_pid):
 		_flush_broadcast()
 		_pending_interaction = {"method": "confirmation", "args": [prompt, setting], "player": current_pid}
 		for peer_id in NetworkManager.peer_player_map:
@@ -1192,7 +1197,7 @@ func _dispatch_chat(text: String) -> void:
 # --- Action handler visual feedback ---
 
 func _on_play_cancelled(player_id: int) -> void:
-	if is_multiplayer_game and player_id != local_player_id:
+	if _table().is_remote(player_id):
 		# The acting player's dragged card lives on their screen — tell that
 		# peer to restore it (board state arrives via the snapshot broadcast).
 		for peer_id in NetworkManager.peer_player_map:
@@ -1330,14 +1335,8 @@ func _execute_rematch() -> void:
 	_reconnect_cumulative_seconds = 0.0
 	_pending_interaction = {}
 	# Re-save session with fresh timestamp for the new game
-	if is_multiplayer_game and NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
-		GameSettings.save_reconnect_session(
-			NetworkManager.get_game_code(),
-			NetworkManager.is_host(),
-			NetworkManager.format,
-			NetworkManager.is_public_room,
-			NetworkManager.room_token,
-		)
+	if _table().has_remote_seats():
+		_save_online_reconnect_session()
 
 	# 2. Clear visual state on both boards
 	for pboard in player_boards:
@@ -1404,7 +1403,7 @@ func _execute_rematch() -> void:
 	_tracker.reset_for_rematch()
 
 	# 9. Recreate TurnManager (host/solo only)
-	if not is_multiplayer_game or NetworkManager.is_host():
+	if not _table().has_remote_seats() or NetworkManager.is_host():
 		# Drop old TurnManager reference (RefCounted — will be GC'd)
 		turn_manager = null
 		await get_tree().process_frame
@@ -1903,7 +1902,7 @@ func _on_monster_deck_clicked(pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("monster_deck", pid, -1):
 		return
 	# Only allow viewing your own monster deck
-	if is_multiplayer_game and pid != local_player_id:
+	if _table().is_remote(pid):
 		return
 	var player := _get_player_state(pid)
 	var cards: Array[Dictionary] = player.monster_deck.duplicate(true)
