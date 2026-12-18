@@ -268,7 +268,7 @@ func _hand_face_down(seat: int) -> bool:
 	if _board.is_multiplayer_game:
 		# Multiplayer: local player always face-up, opponent always face-down
 		return _board.local_player_id != seat
-	if _board.is_bot_game:
+	if _table.has_kind(TableView.SeatKind.BOT):
 		# Bot mode: P1 (human) face-up, P2 (bot) respects visibility toggle
 		return seat != 0 and not _board._bot_cards_visible
 	if _table.is_lesson():

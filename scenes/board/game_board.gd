@@ -39,9 +39,6 @@ var bot_player: BotPlayer:
 ## (`_session.table`; maintainability T3,
 ## hunterdurbin/godzilla-sim-issue-tracker#263), kept while their readers
 ## move to the view one flag at a time. New code asks the view.
-## A seat is filled by the bot (SOLO_BOT, the lobby bot included).
-var is_bot_game: bool:
-	get: return _table().has_kind(TableView.SeatKind.BOT)
 ## Test/verify only: the match this board starts instead of
 ## SessionConfig.from_singletons() (set before the board enters the tree). No
 ## menu offers an All Together table until local setup
@@ -527,7 +524,7 @@ func _ready() -> void:
 			_setup_replay_recorder()
 
 		# Set up bot player for Solo v Bot mode
-		if is_bot_game:
+		if _table().has_kind(TableView.SeatKind.BOT):
 			_setup_bot()
 
 		# Connect player state signals so mid-effect changes (e.g. search_deck adding
@@ -596,7 +593,7 @@ func _ready() -> void:
 	opponent_hand_button_stack.visible = not is_multiplayer_game
 
 	# Bot card visibility toggle
-	if is_bot_game:
+	if _table().has_kind(TableView.SeatKind.BOT):
 		_setup_bot_visibility_toggle()
 
 	# Lobby-bot mode: show waiting banner + listen for arriving opponent
@@ -744,7 +741,7 @@ func _start_game() -> void:
 			turn_manager.resume_game()
 		return
 
-	if is_bot_game:
+	if _table().has_kind(TableView.SeatKind.BOT):
 		# Solo v Bot: let the human choose who goes first
 		SfxManager.play("game_start")
 		_first_player.start_choice(0)
@@ -802,7 +799,7 @@ func _start_game() -> void:
 
 
 func _setup_replay_recorder() -> void:
-	_session.setup_replay_recorder(is_bot_game)
+	_session.setup_replay_recorder()
 
 
 func _apply_bot_seed() -> void:
@@ -1455,7 +1452,7 @@ func _execute_rematch() -> void:
 		turn_manager.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
 
 		# Reconnect bot player for Solo v Bot mode
-		if is_bot_game:
+		if _table().has_kind(TableView.SeatKind.BOT):
 			_setup_bot()
 
 		# Reconnect player state signals

@@ -364,7 +364,7 @@ func _load_opponent_profile(bot: BotPlayer) -> void:
 
 ## Construct + start ReplayRecorder. Caller must have already run
 ## start_host_session().
-func setup_replay_recorder(is_bot_game: bool) -> ReplayRecorder:
+func setup_replay_recorder() -> ReplayRecorder:
 	replay_recorder = ReplayRecorder.new()
 	var seed_val: int = NetworkManager.bot_seed if NetworkManager.bot_seed >= 0 else 0
 	var mode_str: String
@@ -374,7 +374,7 @@ func setup_replay_recorder(is_bot_game: bool) -> ReplayRecorder:
 		NetworkManager.Mode.HOST, NetworkManager.Mode.CLIENT: mode_str = "lan"
 		NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE: mode_str = "online"
 		_: mode_str = "unknown"
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if is_bot_game else ""
+	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if table.has_kind(TableView.SeatKind.BOT) else ""
 	var d_names: Array[String] = [
 		DecklistManager.get_player_deck_name(0),
 		DecklistManager.get_player_deck_name(1),

@@ -128,7 +128,7 @@ func test_game_session_replay_keeps_invade1_blocked_line() -> void:
 	add_child(board)
 	game_session.turn_manager = tm
 	game_session.events = tm.events
-	var recorder := game_session.setup_replay_recorder(false)
+	var recorder := game_session.setup_replay_recorder()
 
 	await tm.action_handler.execute(CardEnums.ActionType.INVADE, {"hand_index": 0}, state)
 

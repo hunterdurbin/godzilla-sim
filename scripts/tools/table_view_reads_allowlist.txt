@@ -5,7 +5,6 @@ scenes/board/game_board.gd: return _get_player_state(1 - _get_current_pid())
 scenes/board/game_board_client_port.gd: _board._end_game.rpc_rematch_with_deck(1 - _board.local_player_id, payload)
 scenes/board/game_board_client_port.gd: _board._log_chat.receive_chat(1 - _board.local_player_id, text)
 scenes/board/modules/board_layout_controller.gd: btn.visible = not _board.is_multiplayer_game
-scenes/board/modules/board_layout_controller.gd: if _board.is_bot_game:
 scenes/board/modules/board_layout_controller.gd: if _board.is_multiplayer_game:
 scenes/board/modules/effect_highlight_controller.gd: if _board.is_multiplayer_game:
 scenes/board/modules/effect_highlight_controller.gd: if _board.is_multiplayer_game:
@@ -28,9 +27,6 @@ scenes/board/modules/mobile_layout.gd: get: return _board.is_multiplayer_game
 scenes/board/modules/mobile_layout.gd: var opponent_board: Control = _board.board_for(1 - local_player_id)
 scenes/board/modules/selection_controller.gd: get: return _board.is_multiplayer_game
 scenes/board/modules/system_menu_controller.gd: if _board.is_multiplayer_game:
-scenes/board/modules/system_menu_controller.gd: var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _board.is_bot_game else ""
 scenes/board/modules/turn_tracker.gd: if _board.is_multiplayer_game and pid != _board.local_player_id:
 scenes/board/modules/turn_tracker.gd: var show_stop: bool = (not _board.is_multiplayer_game or pid == _board.local_player_id) and not is_setting_auto("auto_phase_advance", pid)
 scenes/board/overlays/board_editor_overlay.gd: OS.is_debug_build(), _board.is_multiplayer_game, _board.turn_manager != null):
-scenes/board/overlays/board_editor_overlay.gd: if _board == null or not _board.is_bot_game:
-scenes/board/overlays/board_editor_overlay.gd: var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _board.is_bot_game else ""

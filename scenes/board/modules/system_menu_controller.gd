@@ -73,7 +73,7 @@ func _on_save_game_pressed() -> void:
 		NetworkManager.Mode.SOLO: mode_str = "solo"
 		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
 		_: mode_str = "solo"
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _board.is_bot_game else ""
+	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
 	var d_names: Array[String] = [
 		DecklistManager.get_player_deck_name(0),
 		DecklistManager.get_player_deck_name(1),

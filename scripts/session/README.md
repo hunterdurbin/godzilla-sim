@@ -118,12 +118,12 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
 - **Reading it.** A board module keeps `BoardModule.find_table(self)` from
   its `_ready` (the same object for the session's lifetime); GameBoard asks
   it too (`find_session` accepts the GameBoard root), so `find_table` is the
-  one place an unbound view comes from. GameBoard's `is_multiplayer_game` /
-  `is_bot_game` are forwarding getters over the view
-  while their readers move, one flag per PR (`_is_lobby_bot`,
-  `is_hotseat_game` and `is_lesson_game` are gone: hotseat is `acting_seat()`
+  one place an unbound view comes from. GameBoard's `is_multiplayer_game` is a
+  forwarding getter over the view
+  while its readers move (`_is_lobby_bot`,
+  `is_hotseat_game`, `is_lesson_game` and `is_bot_game` are gone: hotseat is `acting_seat()`
   following the turn seat, "every other seat shows its hand here" for the
-  log's viewer; a lesson is `is_lesson()`). Tests:
+  log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a lesson's SCRIPTED seat is not one). Tests:
   `tests/unit/session/test_table_view.gd`, `test_seat_fill_policy.gd`.
 - **Beyond the decided interface** (maintainability-patterns.md § T3 names
   none of these; why each exists):
@@ -136,7 +136,7 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   - `is_lobby_bot()`: one table-wide query (user decision, not per seat):
     the waiting lobby is the screen's, whichever seat the bot fills.
   - `has_kind(kind)`: the one scan `has_remote_seats`, `is_lesson` and the
-    board's `is_bot_game` share, instead of each caller looping `kind()`.
+    old `is_bot_game` share, instead of each caller looping `kind()`.
   - `plays_every_seat()`: the hotseat question ("every seat is played at
     this screen", the log viewer's); the doc's interface had no query for it.
   - `GameSession.bind_table(config)` / `bind_server_table(seat_count)`: the

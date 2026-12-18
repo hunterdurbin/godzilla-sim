@@ -127,7 +127,7 @@ func test_the_replay_keeps_every_flight_with_its_ids() -> void:
 	add_child(board)
 	game_session.turn_manager = tm
 	game_session.events = tm.events
-	var recorder := game_session.setup_replay_recorder(false)
+	var recorder := game_session.setup_replay_recorder()
 
 	tm.effect_handler.draw_cards(1, 2)
 	var replay := recorder.finish(-1, "", 0)
