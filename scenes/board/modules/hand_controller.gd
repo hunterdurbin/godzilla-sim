@@ -22,6 +22,7 @@ const HAND_SORT_TYPE_ORDERS: Array = [
 ]
 
 var _board: Node
+var _table: TableView
 
 var hand_expanded: bool = false
 var opponent_hand_expanded: bool = false
@@ -31,6 +32,7 @@ var _opponent_hand_tween: Tween = null
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 
 
 ## Wire the four hand buttons. Called from the board's _ready.
@@ -158,7 +160,7 @@ func restore_expanded_hand() -> void:
 
 
 func temporarily_collapse_opponent_hand() -> void:
-	if not opponent_hand_expanded or _board.is_multiplayer_game:
+	if not opponent_hand_expanded or _table.has_remote_seats():
 		return
 	var opp_hand := _opponent_hand()
 	var opp_space := _opponent_space()
@@ -170,7 +172,7 @@ func temporarily_collapse_opponent_hand() -> void:
 
 
 func restore_expanded_opponent_hand() -> void:
-	if not opponent_hand_expanded or _board.is_multiplayer_game:
+	if not opponent_hand_expanded or _table.has_remote_seats():
 		return
 	var opp_hand := _opponent_hand()
 	var opp_space := _opponent_space()

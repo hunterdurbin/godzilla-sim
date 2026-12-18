@@ -148,7 +148,7 @@ func toggle() -> void:
 		_close()
 		return
 	if _board == null or not can_edit(
-			OS.is_debug_build(), _board.is_multiplayer_game, _board.turn_manager != null):
+			OS.is_debug_build(), _table.has_remote_seats(), _board.turn_manager != null):
 		return
 	if _editor == null:
 		_editor = BoardEditor.new(_board.turn_manager)

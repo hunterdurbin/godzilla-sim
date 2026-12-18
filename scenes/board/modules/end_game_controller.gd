@@ -96,7 +96,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
 	_board._disable_all_buttons()
-	if _board.is_multiplayer_game and NetworkManager.is_host():
+	if _table.has_remote_seats() and NetworkManager.is_host():
 		# Flush any buffered logs before game end
 		if _board._sync.has_pending_logs():
 			_board._broadcast_state()
@@ -108,7 +108,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 		_session.replay_recorder.finish(winner_id, reason_key, _session.first_player_id)
 		_session.replay_recorder.save()
 		# Send replay to client so they get a complete copy
-		if _board.is_multiplayer_game and NetworkManager.is_host():
+		if _table.has_remote_seats() and NetworkManager.is_host():
 			var replay_json := JSON.stringify(_session.replay_recorder._replay.to_dict())
 			var compressed := replay_json.to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
 			print("[Replay] Sending replay to client (%d bytes compressed)" % compressed.size())
@@ -140,7 +140,7 @@ func _end_text(winner_id: int, reason_key: String) -> String:
 ## TurnManager.concede decides the outcome (the opponent wins at
 ## Head-to-head; no winner at an All Together table).
 func concede(loser_id: int) -> void:
-	if _board.is_multiplayer_game and not NetworkManager.is_host():
+	if _table.has_remote_seats() and not NetworkManager.is_host():
 		RpcLogger.log_send("concede", 0)
 		_board._sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)
 	elif _session.turn_manager:
@@ -179,7 +179,7 @@ func populate_rematch_deck_select() -> void:
 	var current_deck := DecklistManager.get_player_deck_name(_board.local_player_id)
 	var all_decks := DecklistManager.get_all_decklists()
 	var valid_set: Dictionary = {}
-	var skip_validation: bool = not _board.is_multiplayer_game
+	var skip_validation: bool = not _table.has_remote_seats()
 	for deck_name in all_decks:
 		if skip_validation:
 			valid_set[deck_name] = true
@@ -224,7 +224,7 @@ func on_rematch_pressed() -> void:
 
 	rematch_requested = true
 
-	if not _board.is_multiplayer_game:
+	if _table.rematch() != TableView.Rematch.NEGOTIATED:
 		_board._execute_rematch()
 		return
 

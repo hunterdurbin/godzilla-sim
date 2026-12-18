@@ -30,6 +30,7 @@ var panel_top: float = -1.0
 
 var _board: Node
 var _session: GameSession
+var _table: TableView
 var _rows: Array = []
 var _panel: PanelContainer = null
 var _scroll: ScrollContainer = null
@@ -44,6 +45,7 @@ var _hint_target: String = "?"
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node:
 		_session = session_node
@@ -68,7 +70,7 @@ func _bind_session() -> void:
 func _on_stack_changed(stack: Array) -> void:
 	# P2P host mirrors the stack to the remote peer (the dedicated server
 	# mirrors via EffectUIRouter instead — this module doesn't exist there).
-	if _board.is_multiplayer_game and NetworkManager.is_host():
+	if _table.has_remote_seats() and NetworkManager.is_host():
 		var stack_json := JSON.stringify(stack)
 		for peer_id in NetworkManager.peer_player_map:
 			if peer_id != multiplayer.get_unique_id():

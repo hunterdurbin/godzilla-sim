@@ -199,7 +199,7 @@ func _on_main_menu_pressed() -> void:
 		NetworkManager.exit_lobby_bot_game()
 		NetworkManager.change_scene("res://scenes/lobby/PublicLobby.tscn")
 		return
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		var connected := multiplayer.multiplayer_peer and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 		if _board.end_game_panel.visible:
 			# Game already over — notify rematch declined

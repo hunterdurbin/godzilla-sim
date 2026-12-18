@@ -4,10 +4,10 @@
 Which Table this is, how each seat is filled and whose side the screen shows
 were boolean flags on GameBoard read through `_board` across the board's
 modules (maintainability T3a, hunterdurbin/godzilla-sim-issue-tracker#263;
-docs/architecture/maintainability-patterns.md § T3). Each flag is now a
-forwarding getter over the view, and its readers move to the view one flag at
-a time (`_is_lobby_bot` → `is_hotseat_game` → `is_lesson_game` →
-`is_bot_game` → `is_multiplayer_game`), then the `1 - x` idioms.
+docs/architecture/maintainability-patterns.md § T3). Their readers moved to
+the view one flag at a time (`_is_lobby_bot` → `is_hotseat_game` →
+`is_lesson_game` → `is_bot_game` → `is_multiplayer_game`) and the flags are
+gone; the `1 - x` idioms follow.
 `_board.local_player_id` (the design's check regex names it; 144 reads) is
 deferred to T3b, hunterdurbin/godzilla-sim-issue-tracker#264, which moves it to
 `viewer()` and adds it here.
@@ -52,10 +52,10 @@ ALLOWLIST = os.path.join(ROOT, "scripts", "tools", "table_view_reads_allowlist.t
 FILL_ALLOWLIST = os.path.join(ROOT, "scripts", "tools", "seat_fill_reads_allowlist.txt")
 SEAT_FLAGS = ("is_multiplayer_game", "is_bot_game", "is_lesson_game",
               "is_hotseat_game", "_is_lobby_bot")
-# Flags whose readers have moved to the view (in migration order); each
-# later PR of #263 adds its flag here when it deletes the forwarder.
+# Flags whose readers have moved to the view (in migration order): all five,
+# their forwarders deleted.
 MOVED_FLAGS = ("_is_lobby_bot", "is_hotseat_game", "is_lesson_game",
-               "is_bot_game")
+               "is_bot_game", "is_multiplayer_game")
 FLAG_READ_RE = re.compile(r"\b_board\.(%s)\b" % "|".join(SEAT_FLAGS))
 MOVED_RE = re.compile(r"\b(%s)\b" % "|".join(MOVED_FLAGS))
 LOBBY_FILL_RE = re.compile(r"\bis_lobby_bot_game\s*\(")

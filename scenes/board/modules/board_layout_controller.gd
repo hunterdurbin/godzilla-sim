@@ -227,7 +227,7 @@ func _apply_desktop_hand_button_stacks() -> void:
 
 	# Opponent — top-right, stacked vertically (hidden in multiplayer)
 	for btn: Button in [_board.opponent_hand_toggle_button, _board.opponent_sort_hand_button]:
-		btn.visible = not _board.is_multiplayer_game
+		btn.visible = not _table.has_remote_seats()
 		btn.anchor_left = 1.0
 		btn.anchor_right = 1.0
 		btn.anchor_top = 0.0
@@ -265,9 +265,9 @@ func _update_hand_visibility(_active_player_id: int) -> void:
 
 ## Whether `seat`'s hand shows face down at this screen.
 func _hand_face_down(seat: int) -> bool:
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		# Multiplayer: local player always face-up, opponent always face-down
-		return _board.local_player_id != seat
+		return not _table.shows_hand(seat)
 	if _table.has_kind(TableView.SeatKind.BOT):
 		# Bot mode: P1 (human) face-up, P2 (bot) respects visibility toggle
 		return seat != 0 and not _board._bot_cards_visible

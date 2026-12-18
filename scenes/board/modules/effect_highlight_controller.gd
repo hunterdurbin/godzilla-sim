@@ -7,6 +7,7 @@ extends Node
 ## session-layer `_board.*` contract are unchanged.
 
 var _board: GameBoard
+var _table: TableView
 
 # Tracks the Card node that received the most recent effect-card highlight so
 # unhighlight can clear it by reference even if its card_data later mutates
@@ -22,12 +23,13 @@ var _attention_discard_pid: int = -1
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
+	_table = BoardModule.find_table(self)
 
 
 ## Zone highlights are public (like effect-card highlights): every board shows
 ## them, e.g. ESD03-008's kept zones must be visible to both players.
 func _on_effect_zone_highlighted(pid: int, zone_index: int) -> void:
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		for peer_id in NetworkManager.peer_player_map:
 			if peer_id != multiplayer.get_unique_id():
 				RpcLogger.log_send("effect_zone_highlighted", 8)
@@ -36,7 +38,7 @@ func _on_effect_zone_highlighted(pid: int, zone_index: int) -> void:
 
 
 func _on_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		for peer_id in NetworkManager.peer_player_map:
 			if peer_id != multiplayer.get_unique_id():
 				RpcLogger.log_send("effect_zone_unhighlighted", 8)
@@ -56,7 +58,7 @@ func _apply_zone_highlight(pid: int, zone_index: int, highlighted: bool) -> void
 
 
 func _on_effect_card_highlighted(pid: int, card_id: String) -> void:
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		for peer_id in NetworkManager.peer_player_map:
 			if peer_id != multiplayer.get_unique_id():
 				RpcLogger.log_send("effect_card_highlighted", 4 + card_id.length())
@@ -65,7 +67,7 @@ func _on_effect_card_highlighted(pid: int, card_id: String) -> void:
 
 
 func _on_effect_card_unhighlighted(pid: int, card_id: String) -> void:
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		for peer_id in NetworkManager.peer_player_map:
 			if peer_id != multiplayer.get_unique_id():
 				RpcLogger.log_send("effect_card_unhighlighted", 4 + card_id.length())

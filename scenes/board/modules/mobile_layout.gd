@@ -80,8 +80,6 @@ var turn_manager: TurnManager:
 	get: return _board.turn_manager
 var local_player_id: int:
 	get: return _board.local_player_id
-var is_multiplayer_game: bool:
-	get: return _board.is_multiplayer_game
 var _client_players: Array[PlayerState]:
 	get: return _board._client_players
 var _client_cp_modifiers: Array:

@@ -35,10 +35,6 @@ var _loaded_from_save: bool = false
 var bot_player: BotPlayer:
 	get: return _session.bot_player
 	set(v): _session.bot_player = v
-## Seat flags: forwarding getters over the session's TableView
-## (`_session.table`; maintainability T3,
-## hunterdurbin/godzilla-sim-issue-tracker#263), kept while their readers
-## move to the view one flag at a time. New code asks the view.
 ## Test/verify only: the match this board starts instead of
 ## SessionConfig.from_singletons() (set before the board enters the tree). No
 ## menu offers an All Together table until local setup
@@ -56,9 +52,6 @@ var _action_submitted_ms: int = 0
 const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before we call the server unresponsive
 
 # Multiplayer state
-## A seat is played on another screen (online / LAN).
-var is_multiplayer_game: bool:
-	get: return _table().has_remote_seats()
 var local_player_id: int = 0 # 0 for host/solo, 1 for client
 
 # Client-side state (populated from host RPCs). Owned by GameSession;
