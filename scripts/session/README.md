@@ -119,9 +119,10 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   its `_ready` (the same object for the session's lifetime); GameBoard asks
   it too (`find_session` accepts the GameBoard root), so `find_table` is the
   one place an unbound view comes from. GameBoard's `is_multiplayer_game` /
-  `is_bot_game` / `is_lesson_game` / `is_hotseat_game` are forwarding
-  getters over the view while their readers move, one flag per PR
-  (`_is_lobby_bot` is gone). Tests:
+  `is_bot_game` / `is_lesson_game` are forwarding getters over the view
+  while their readers move, one flag per PR (`_is_lobby_bot` and
+  `is_hotseat_game` are gone: hotseat is `acting_seat()` following the turn
+  seat, "every other seat shows its hand here" for the log's viewer). Tests:
   `tests/unit/session/test_table_view.gd`, `test_seat_fill_policy.gd`.
 - **Beyond the decided interface** (maintainability-patterns.md § T3 names
   none of these; why each exists):

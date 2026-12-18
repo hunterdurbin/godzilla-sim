@@ -62,6 +62,22 @@ func test_hotseat_pad_follows_the_turn_seat() -> void:
 	assert_int(view.acting_seat()).is_equal(0)
 
 
+## What the board's log asks (is there one viewing seat?): every other seat's
+## hand is shown here only when the whole Table is played at this screen.
+func _every_seat_here(view: TableView) -> bool:
+	return view.opponents_of().all(view.shows_hand)
+
+
+func test_every_seat_is_here_only_in_hotseat() -> void:
+	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, LOCAL], 0))).is_true()
+	assert_bool(_every_seat_here(_view(States.make_table(3), [LOCAL, LOCAL, LOCAL], 0))).is_true()
+	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, BOT], 0))).is_false()
+	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, TableView.Fill.new(BOT, true)], 0))).is_false()
+	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, SCRIPTED], 0))).is_false()
+	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, REMOTE], 0))).is_false()
+	assert_bool(_every_seat_here(_view(null, [REMOTE, LOCAL], 1))).is_false()
+
+
 # --- Head-to-head against the bot ---
 
 

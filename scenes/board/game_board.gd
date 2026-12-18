@@ -52,10 +52,6 @@ var session_config_override: SessionConfig = null
 ## scripted — no bot, its hand face down, its prompts never shown.
 var is_lesson_game: bool:
 	get: return _table().is_lesson()
-## Both seats are played at this screen (plain SOLO): the log names both and
-## the shared pad follows the active seat.
-var is_hotseat_game: bool:
-	get: return not (is_multiplayer_game or is_bot_game or is_lesson_game)
 var _bot_seed_was_explicit: bool = false
 var _bot_cards_visible: bool = false
 var _bot_visibility_button: Button
@@ -442,7 +438,9 @@ func _ready() -> void:
 		_session.commands = LocalMatchCommands.new(_session, func(chosen_id: int) -> void: _first_player.result = chosen_id)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
-	log_view.viewer_seat = GameLog.NO_VIEWER if is_hotseat_game else local_player_id
+	var table: TableView = _session.table
+	var every_seat_here: bool = table.opponents_of().all(table.shows_hand)
+	log_view.viewer_seat = GameLog.NO_VIEWER if every_seat_here else local_player_id
 	log_view.string_resolver = _resolve_translated_text
 
 	# Wire hand CardManagers to PlayerBoards
@@ -912,9 +910,7 @@ func _table() -> TableView:
 ## game (both seats at this screen) the turn player. The controller cursor
 ## and Concede act for it.
 func acting_seat() -> int:
-	if not is_hotseat_game:
-		return local_player_id # online, bot and lesson: always the human's seat
-	return _get_current_pid() # hotseat: the shared pad follows the active seat
+	return _table().acting_seat() # the viewer; in hotseat the shared pad follows the active seat
 
 
 func _get_current_pid() -> int:

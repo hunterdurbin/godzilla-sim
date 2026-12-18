@@ -54,7 +54,7 @@ SEAT_FLAGS = ("is_multiplayer_game", "is_bot_game", "is_lesson_game",
               "is_hotseat_game", "_is_lobby_bot")
 # Flags whose readers have moved to the view (in migration order); each
 # later PR of #263 adds its flag here when it deletes the forwarder.
-MOVED_FLAGS = ("_is_lobby_bot",)
+MOVED_FLAGS = ("_is_lobby_bot", "is_hotseat_game")
 FLAG_READ_RE = re.compile(r"\b_board\.(%s)\b" % "|".join(SEAT_FLAGS))
 MOVED_RE = re.compile(r"\b(%s)\b" % "|".join(MOVED_FLAGS))
 LOBBY_FILL_RE = re.compile(r"\bis_lobby_bot_game\s*\(")
