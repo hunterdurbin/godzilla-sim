@@ -7,10 +7,12 @@ extends Node
 ## session-layer `_board.*` contract are unchanged.
 
 var _board: GameBoard
+var _table: TableView
 
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
+	_table = BoardModule.find_table(self)
 
 
 func _arrange_for_local_player() -> void:
@@ -269,7 +271,7 @@ func _hand_face_down(seat: int) -> bool:
 	if _board.is_bot_game:
 		# Bot mode: P1 (human) face-up, P2 (bot) respects visibility toggle
 		return seat != 0 and not _board._bot_cards_visible
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		# Lesson: the scripted seat's hand is face down, the human's face up
 		return _board._session.is_automated_seat(seat)
 	# Solo: every hand always face-up

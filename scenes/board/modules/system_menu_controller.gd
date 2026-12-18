@@ -190,7 +190,7 @@ func _on_concede_pressed() -> void:
 
 
 func _on_main_menu_pressed() -> void:
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		_board.lesson_exit_requested.emit()
 		return
 	_board._reconnect.hide_overlay()

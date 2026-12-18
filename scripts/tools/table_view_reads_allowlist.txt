@@ -6,15 +6,12 @@ scenes/board/game_board_client_port.gd: _board._end_game.rpc_rematch_with_deck(1
 scenes/board/game_board_client_port.gd: _board._log_chat.receive_chat(1 - _board.local_player_id, text)
 scenes/board/modules/board_layout_controller.gd: btn.visible = not _board.is_multiplayer_game
 scenes/board/modules/board_layout_controller.gd: if _board.is_bot_game:
-scenes/board/modules/board_layout_controller.gd: if _board.is_lesson_game:
 scenes/board/modules/board_layout_controller.gd: if _board.is_multiplayer_game:
 scenes/board/modules/effect_highlight_controller.gd: if _board.is_multiplayer_game:
 scenes/board/modules/effect_highlight_controller.gd: if _board.is_multiplayer_game:
 scenes/board/modules/effect_highlight_controller.gd: if _board.is_multiplayer_game:
 scenes/board/modules/effect_highlight_controller.gd: if _board.is_multiplayer_game:
 scenes/board/modules/effect_stack_panel.gd: if _board.is_multiplayer_game and NetworkManager.is_host():
-scenes/board/modules/end_game_controller.gd: if _board.is_lesson_game:
-scenes/board/modules/end_game_controller.gd: if _board.is_lesson_game:
 scenes/board/modules/end_game_controller.gd: if _board.is_multiplayer_game and NetworkManager.is_host():
 scenes/board/modules/end_game_controller.gd: if _board.is_multiplayer_game and NetworkManager.is_host():
 scenes/board/modules/end_game_controller.gd: if _board.is_multiplayer_game and not NetworkManager.is_host():
@@ -28,10 +25,8 @@ scenes/board/modules/hand_controller.gd: if not opponent_hand_expanded or _board
 scenes/board/modules/log_chat.gd: if _board.is_multiplayer_game and NetworkManager.is_host():
 scenes/board/modules/log_chat.gd: if _board.is_multiplayer_game:
 scenes/board/modules/mobile_layout.gd: get: return _board.is_multiplayer_game
-scenes/board/modules/mobile_layout.gd: if _board.is_lesson_game:
 scenes/board/modules/mobile_layout.gd: var opponent_board: Control = _board.board_for(1 - local_player_id)
 scenes/board/modules/selection_controller.gd: get: return _board.is_multiplayer_game
-scenes/board/modules/system_menu_controller.gd: if _board.is_lesson_game:
 scenes/board/modules/system_menu_controller.gd: if _board.is_multiplayer_game:
 scenes/board/modules/system_menu_controller.gd: var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _board.is_bot_game else ""
 scenes/board/modules/turn_tracker.gd: if _board.is_multiplayer_game and pid != _board.local_player_id:

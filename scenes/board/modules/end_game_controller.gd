@@ -11,6 +11,7 @@ extends Node
 ## later steps — and is invoked from here.
 
 var _board: Node
+var _table: TableView
 var _session: GameSession
 
 var rematch_requested: bool = false
@@ -35,7 +36,7 @@ func _rematch_possible(reason_key: String) -> bool:
 ## Rematch-button + deck-select state shared by the host and client
 ## game-ended paths.
 func _show_rematch_controls(reason_key: String) -> void:
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		# A lesson has no rematch: Restart replays it (hunterdurbin/godzilla-sim-issue-tracker#152 row 19).
 		_board.btn_rematch.visible = false
 		rematch_deck_select.visible = false
@@ -53,6 +54,7 @@ func _show_rematch_controls(reason_key: String) -> void:
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[EndGameController] No GameSession sibling.")
@@ -81,7 +83,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 			_board._reconnect_overlay.visible = false
 	rematch_requested = false
 	opponent_rematch_requested = false
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		# "Lesson complete" replaces the end-game panel: the lesson layer
 		# shows it when the runner completes (hunterdurbin/godzilla-sim-issue-tracker#152,
 		# hunterdurbin/godzilla-sim-issue-tracker#157 amendment;

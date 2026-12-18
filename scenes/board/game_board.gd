@@ -48,10 +48,6 @@ var is_bot_game: bool:
 ## (hunterdurbin/godzilla-sim-issue-tracker#211 row 25, #234); the verify
 ## scenario driver seats one with it (`--seats=<n>`).
 var session_config_override: SessionConfig = null
-## A tutorial lesson (NetworkManager.Mode.LESSON): the human at seat 0, seat 1
-## scripted — no bot, its hand face down, its prompts never shown.
-var is_lesson_game: bool:
-	get: return _table().is_lesson()
 var _bot_seed_was_explicit: bool = false
 var _bot_cards_visible: bool = false
 var _bot_visibility_button: Button
@@ -527,7 +523,7 @@ func _ready() -> void:
 		turn_manager.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
 
 		# Set up replay recorder (a lesson records none: hunterdurbin/godzilla-sim-issue-tracker#152 row 14)
-		if not is_lesson_game:
+		if not _table().is_lesson():
 			_setup_replay_recorder()
 
 		# Set up bot player for Solo v Bot mode
@@ -613,7 +609,7 @@ func _ready() -> void:
 		_setup_pending_indicator()
 
 	# Save game button (solo/bot only); a lesson swaps the system menu instead
-	if is_lesson_game:
+	if _table().is_lesson():
 		_sys_menu.setup_lesson_menu()
 	elif not is_multiplayer_game:
 		_setup_save_button()
@@ -644,11 +640,11 @@ func _ready() -> void:
 
 	# Leave game confirmation dialog
 	_leave_dialog = ConfirmationDialog.new()
-	_leave_dialog.title = tr("STR_GB_EXIT_LESSON") if is_lesson_game else tr("STR_GB_LEAVE_TITLE")
+	_leave_dialog.title = tr("STR_GB_EXIT_LESSON") if _table().is_lesson() else tr("STR_GB_LEAVE_TITLE")
 	# A lesson left partway starts again at step 1
 	# (hunterdurbin/godzilla-sim-issue-tracker#152 row 23).
-	_leave_dialog.dialog_text = tr("STR_GB_LEAVE_LESSON_PROMPT") if is_lesson_game else tr("STR_GB_LEAVE_PROMPT")
-	_leave_dialog.ok_button_text = tr("STR_GB_EXIT_LESSON") if is_lesson_game else tr("STR_GB_LEAVE_OK")
+	_leave_dialog.dialog_text = tr("STR_GB_LEAVE_LESSON_PROMPT") if _table().is_lesson() else tr("STR_GB_LEAVE_PROMPT")
+	_leave_dialog.ok_button_text = tr("STR_GB_EXIT_LESSON") if _table().is_lesson() else tr("STR_GB_LEAVE_OK")
 	_leave_dialog.cancel_button_text = tr("STR_COMMON_CANCEL")
 	_leave_dialog.confirmed.connect(_on_main_menu_pressed)
 	add_child(_leave_dialog)
@@ -744,7 +740,7 @@ func _start_game() -> void:
 		# A lesson's runner resumes the match once it has scripted the
 		# seat and armed its first wait (LessonRunner.start;
 		# hunterdurbin/godzilla-sim-issue-tracker#190).
-		if not is_lesson_game:
+		if not _table().is_lesson():
 			turn_manager.resume_game()
 		return
 

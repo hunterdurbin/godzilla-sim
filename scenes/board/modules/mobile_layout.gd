@@ -17,6 +17,7 @@ extends Node
 signal fab_toggled(expanded: bool)
 
 var _board: Node
+var _table: TableView
 
 # --- Mobile state ---
 var is_mobile_layout: bool = false
@@ -69,6 +70,7 @@ var _mobile_chat_bar_lift: float = 0.0
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 
 
 # --- Board bridge: state/helpers still owned elsewhere ---
@@ -600,7 +602,7 @@ func _apply_mobile_utility_buttons() -> void:
 	add_child(_mobile_menu_panel)
 
 	var menu_items: Array = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_CONCEDE"), _on_concede_pressed], [tr("STR_GB_MAIN_MENU"), _on_main_menu_pressed], [tr("STR_GB_EXPORT_LOG"), _on_export_log_pressed]]
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		# Lesson menu (SystemMenuController.setup_lesson_menu): no Concede or Export Log.
 		menu_items = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_RESTART_LESSON"), _board._on_restart_lesson_pressed], [tr("STR_GB_EXIT_LESSON"), _on_main_menu_pressed]]
 	for item in menu_items:
