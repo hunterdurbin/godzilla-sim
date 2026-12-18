@@ -438,9 +438,7 @@ func _ready() -> void:
 		_session.commands = LocalMatchCommands.new(_session, func(chosen_id: int) -> void: _first_player.result = chosen_id)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
-	var table: TableView = _session.table
-	var every_seat_here: bool = table.opponents_of().all(table.shows_hand)
-	log_view.viewer_seat = GameLog.NO_VIEWER if every_seat_here else local_player_id
+	log_view.viewer_seat = GameLog.NO_VIEWER if _session.table.plays_every_seat() else local_player_id
 	log_view.string_resolver = _resolve_translated_text
 
 	# Wire hand CardManagers to PlayerBoards

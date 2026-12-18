@@ -165,6 +165,12 @@ func kind(seat: int) -> SeatKind:
 	return _fill_of(seat).kind
 
 
+## The hotseat question: every seat is played at this screen (every seat of
+## the Table is LOCAL, isolated seats included). False before binding.
+func plays_every_seat() -> bool:
+	return _bound and not _any_seat(func(f: Fill) -> bool: return f.kind != SeatKind.LOCAL)
+
+
 ## A tutorial lesson: a seat is played by the lesson script.
 func is_lesson() -> bool:
 	return has_kind(SeatKind.SCRIPTED)

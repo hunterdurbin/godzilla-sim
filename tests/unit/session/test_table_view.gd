@@ -62,20 +62,25 @@ func test_hotseat_pad_follows_the_turn_seat() -> void:
 	assert_int(view.acting_seat()).is_equal(0)
 
 
-## What the board's log asks (is there one viewing seat?): every other seat's
-## hand is shown here only when the whole Table is played at this screen.
-func _every_seat_here(view: TableView) -> bool:
-	return view.opponents_of().all(view.shows_hand)
+func test_plays_every_seat_only_in_hotseat() -> void:
+	assert_bool(_view(States.make_state(), [LOCAL, LOCAL], 0).plays_every_seat()).is_true()
+	assert_bool(_view(States.make_table(3), [LOCAL, LOCAL, LOCAL], 0).plays_every_seat()).is_true()
+	assert_bool(_view(States.make_state(), [LOCAL, BOT], 0).plays_every_seat()).is_false()
+	assert_bool(_view(States.make_state(), [LOCAL, TableView.Fill.new(BOT, true)], 0).plays_every_seat()).is_false()
+	assert_bool(_view(States.make_state(), [LOCAL, SCRIPTED], 0).plays_every_seat()).is_false()
+	assert_bool(_view(States.make_state(), [LOCAL, REMOTE], 0).plays_every_seat()).is_false()
+	assert_bool(_view(null, [REMOTE, LOCAL], 1).plays_every_seat()).is_false()
+	assert_bool(TableView.new().plays_every_seat()).is_false()
 
 
-func test_every_seat_is_here_only_in_hotseat() -> void:
-	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, LOCAL], 0))).is_true()
-	assert_bool(_every_seat_here(_view(States.make_table(3), [LOCAL, LOCAL, LOCAL], 0))).is_true()
-	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, BOT], 0))).is_false()
-	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, TableView.Fill.new(BOT, true)], 0))).is_false()
-	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, SCRIPTED], 0))).is_false()
-	assert_bool(_every_seat_here(_view(States.make_state(), [LOCAL, REMOTE], 0))).is_false()
-	assert_bool(_every_seat_here(_view(null, [REMOTE, LOCAL], 1))).is_false()
+func test_plays_every_seat_counts_isolated_seats() -> void:
+	var state := States.make_table(3)
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.counter_opponent_id = 1
+	assert_bool(state.is_isolated(2)).is_true()
+	var view := _view(state, [LOCAL, LOCAL, LOCAL], 0)
+	assert_array(_ids(view.opponents_of(0))).is_equal([1])
+	assert_bool(view.plays_every_seat()).is_true()
 
 
 # --- Head-to-head against the bot ---

@@ -136,6 +136,8 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
     the waiting lobby is the screen's, whichever seat the bot fills.
   - `has_kind(kind)`: the one scan `has_remote_seats`, `is_lesson` and the
     board's `is_bot_game` share, instead of each caller looping `kind()`.
+  - `plays_every_seat()`: the hotseat question ("every seat is played at
+    this screen", the log viewer's); the doc's interface had no query for it.
   - `GameSession.bind_table(config)` / `bind_server_table(seat_count)`: the
     doc places the view on the session but says nothing of who fills it;
     these are the two adapters (a screen, the dedicated server).
