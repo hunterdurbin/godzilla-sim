@@ -41,7 +41,7 @@ var bot_player: BotPlayer:
 ## move to the view one flag at a time. New code asks the view.
 ## A seat is filled by the bot (SOLO_BOT, the lobby bot included).
 var is_bot_game: bool:
-	get: return _has_seat_kind(TableView.SeatKind.BOT)
+	get: return _table().has_kind(TableView.SeatKind.BOT)
 ## Test/verify only: the match this board starts instead of
 ## SessionConfig.from_singletons() (set before the board enters the tree). No
 ## menu offers an All Together table until local setup
@@ -56,8 +56,6 @@ var is_lesson_game: bool:
 ## the shared pad follows the active seat.
 var is_hotseat_game: bool:
 	get: return not (is_multiplayer_game or is_bot_game or is_lesson_game)
-## What the seat flags read before _ready binds the session's view.
-var _unbound_table := TableView.new()
 var _bot_seed_was_explicit: bool = false
 var _bot_cards_visible: bool = false
 var _bot_visibility_button: Button
@@ -904,18 +902,10 @@ func _apply_desktop_hand_button_stacks() -> void:
 	_layout._apply_desktop_hand_button_stacks()
 
 
-## The session's TableView; an unbound one before _ready (the seat flags
-## read false then, as their old fields did).
+## The session's TableView, as BoardModule.find_table gives it: unbound (the
+## seat flags read false, as their old fields did) until _ready binds it.
 func _table() -> TableView:
-	return _session.table if _session else _unbound_table
-
-
-func _has_seat_kind(seat_kind: TableView.SeatKind) -> bool:
-	var view := _table()
-	for seat in range(view.seat_count()):
-		if view.kind(seat) == seat_kind:
-			return true
-	return false
+	return BoardModule.find_table(self)
 
 
 ## The seat whose player sits at this board: its own seat, or in a hotseat

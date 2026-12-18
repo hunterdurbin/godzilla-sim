@@ -21,10 +21,10 @@ class_name BoardModule
 ##           router.register_handler("deck_search", _show)
 
 
-## Walk up to the GameBoard root, then down to GameSession.
-## Returns null + push_warning if the contract is violated.
+## Walk up to the GameBoard root (or start from it), then down to
+## GameSession. Returns null + push_warning if the contract is violated.
 static func find_session(node: Node) -> GameSession:
-	var root := node.find_parent("GameBoard")
+	var root := node if node.name == "GameBoard" else node.find_parent("GameBoard")
 	if root == null:
 		push_warning("[BoardModule] No 'GameBoard' ancestor found for %s. Every GameBoard scene's root node must be named 'GameBoard'." % node.get_path())
 		return null
@@ -54,9 +54,10 @@ static func find_multiplayer_sync(node: Node) -> MultiplayerSync:
 
 ## The session's TableView (GameSession.table: which Table, how each seat is
 ## filled, whose side this screen shows), or an unbound one (every query
-## -1 / [] / false) when the scene-tree contract is broken. The same object
-## for the session's lifetime, so a module may keep it from its _ready, before
-## the board binds it.
+## -1 / [] / false) when the scene-tree contract is broken: the one place that
+## makes the unbound view. The same object for the session's lifetime, so a
+## module may keep it from its _ready, before the board binds it; the board
+## itself (`node` = the GameBoard root) asks it too.
 static func find_table(node: Node) -> TableView:
 	var session := find_session(node)
 	return session.table if session else TableView.new()

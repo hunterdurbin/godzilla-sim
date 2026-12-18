@@ -71,7 +71,8 @@ this screen watches from), `acting_seat()` (the seat the pad drives: the
 viewer, or the turn seat in hotseat; -1 with no seat of one's own),
 `opponents_of(seat = viewer())`, `is_remote(seat)` (its engine choices open on
 another screen), `has_remote_seats()`, `shows_hand(seat)`, `kind(seat)`
-(`SeatKind` LOCAL / REMOTE / BOT / SCRIPTED), `is_lesson()`, `is_lobby_bot()`,
+(`SeatKind` LOCAL / REMOTE / BOT / SCRIPTED), `has_kind(kind)`, `is_lesson()`,
+`is_lobby_bot()`,
 `rematch()` (`Rematch` NONE / IMMEDIATE / NEGOTIATED), `table()`,
 `seat_count()`, and the signal `changed`, fired only when the Table, a
 seat's fill or the viewer actually changed. Bot, lesson, lobby bot and
@@ -84,31 +85,61 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   Together (hunterdurbin/godzilla-sim-issue-tracker#236) puts the table on
   the wire; StateCodec is unchanged.
 - **Fills come from `SeatFillPolicy`**, the only code that reads
-  NetworkManager / SessionConfig for them (`check_table_view_reads.py`).
-  GameBoard calls `GameSession.bind_table(session_config_override)` first
-  thing in `_ready`, once, as the old flags were set once (NetworkManager's
-  mode changes under a live lobby-bot board); `local_player_id` is the
-  view's `viewer()`. The dedicated server's HeadlessBoard calls
-  `bind_server_table(seat_count)`: every seat REMOTE, `viewer()` -1. The
-  harness stub binds nothing (it reads no seat flag). `start_host_session`
-  and `mark_client_started` call `table.refresh()`, so a match at another
-  Table fires `changed`.
+  NetworkManager / SessionConfig for them (`check_table_view_reads.py`, two
+  ratchets). A policy reads the singletons once, when made
+  (`SeatFillPolicy.local(config)`, `SeatFillPolicy.server(seat_count)`), as
+  the old flags were set once (NetworkManager's mode changes under a live
+  lobby-bot board); `policy.fills(n)` gives one fill per seat of an n-seat
+  match. GameBoard calls `GameSession.bind_table(session_config_override)`
+  first thing in `_ready`; `local_player_id` is the view's `viewer()`. The
+  dedicated server's HeadlessBoard calls `bind_server_table(seat_count)`:
+  every seat REMOTE, `viewer()` -1. `start_host_session` refills the view
+  from the policy, one fill per seat of the GameState it runs (a loaded All
+  Together save seats more than the two filled before it), then `changed`
+  fires if anything differs; `mark_client_started` calls `table.refresh()`.
+  The harness stub binds nothing (it reads no seat flag).
 - **`TableView.for_fills(state, fills, viewer)`** builds one without a
-  session: tests and the replay viewer. A fill is a `SeatKind` or
-  `TableView.fill(kind, lobby_bot)`.
+  session: tests and the replay viewer. A fill is a typed
+  `TableView.Fill.new(kind, lobby_bot = false)` (the tag sticks only on a
+  BOT).
 - **Calls before binding** return -1 / [] / false, with no error; `kind` of
-  a seat with no fill is REMOTE (nobody here plays it).
+  a seat off the Table is REMOTE (nobody here plays it). A seat **of** the
+  Table with no fill is a policy bug: `push_error`, and `kind` answers
+  `TableView.UNFILLED_KIND` (BOT: nobody here, nobody remote), never REMOTE,
+  so a local game can't read as online.
+- **`changed`** compares the Table, every seat's kind and lobby-bot tag, and
+  the viewer. The tag counts because `is_lobby_bot()` is one of the view's
+  answers: a listener that re-reads on `changed` must not miss it.
 - **Spectators** (planned, not built) are a viewer with no LOCAL fill:
   `acting_seat()` -1, every seat `is_remote`. Whether `shows_hand` shows them
   hidden cards is a rules decision for later, in that one function.
 - **Kept out:** host or client (the "send to peers" sites keep asking
   `NetContext.is_host()`) and the mobile layout (`MobileLayout`).
 - **Reading it.** A board module keeps `BoardModule.find_table(self)` from
-  its `_ready` (the same object for the session's lifetime); GameBoard reads
-  `_session.table`. GameBoard's `is_multiplayer_game` / `is_bot_game` /
-  `is_lesson_game` / `is_hotseat_game` are forwarding getters over the view
-  while their readers move, one flag per PR (`_is_lobby_bot` is gone). Tests:
+  its `_ready` (the same object for the session's lifetime); GameBoard asks
+  it too (`find_session` accepts the GameBoard root), so `find_table` is the
+  one place an unbound view comes from. GameBoard's `is_multiplayer_game` /
+  `is_bot_game` / `is_lesson_game` / `is_hotseat_game` are forwarding
+  getters over the view while their readers move, one flag per PR
+  (`_is_lobby_bot` is gone). Tests:
   `tests/unit/session/test_table_view.gd`, `test_seat_fill_policy.gd`.
+- **Beyond the decided interface** (maintainability-patterns.md § T3 names
+  none of these; why each exists):
+  - `bind(fills, viewer)`: how a session installs fills; the doc gives only
+    `for_fills`, which needs a view it owns.
+  - `refresh()`: re-reads the GameState's Table on a new match or rematch,
+    so `changed` can fire without a rebind (a client's first state).
+  - `TableView.Fill.new(kind, lobby_bot)`: the doc's lobby bot is "a tag on
+    a BOT fill", and a tag needs a typed value beside the kind.
+  - `is_lobby_bot()`: one table-wide query (user decision, not per seat):
+    the waiting lobby is the screen's, whichever seat the bot fills.
+  - `has_kind(kind)`: the one scan `has_remote_seats`, `is_lesson` and the
+    board's `is_bot_game` share, instead of each caller looping `kind()`.
+  - `GameSession.bind_table(config)` / `bind_server_table(seat_count)`: the
+    doc places the view on the session but says nothing of who fills it;
+    these are the two adapters (a screen, the dedicated server).
+  - `BoardModule.find_table(node)`: how a module reaches the session's view
+    without `_board`, like `find_router` / `find_multiplayer_sync`.
 
 ## Automated seats and LESSON mode
 

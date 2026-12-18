@@ -19,7 +19,10 @@ extends RefCounted
 ##   for them; `bind` installs them. for_fills builds a view directly, for
 ##   tests and the replay viewer.
 ##
-## Calls before binding return -1 / [] / false, with no error.
+## Calls before binding return -1 / [] / false, with no error. A seat of the
+## Table with no fill is a SeatFillPolicy bug: kind() reports it
+## (push_error) and answers UNFILLED_KIND, never REMOTE, so a local game with
+## more seats than fills cannot read as online.
 ##
 ## A Spectator (GLOSSARY) is planned for, not built: their screen has a
 ## viewer() but no seat of its own (no fill is LOCAL), so acting_seat() is -1
@@ -33,20 +36,36 @@ enum SeatKind { LOCAL, REMOTE, BOT, SCRIPTED }
 ## every player has asked for one (GLOSSARY: Rematch; a remote seat).
 enum Rematch { NONE, IMMEDIATE, NEGOTIATED }
 
-## Only when the Table, a seat's kind or the viewer actually changed: a
-## `bind` or `refresh` that changes nothing stays silent.
-signal changed
+## What kind() answers for a seat of the Table with no fill (after its
+## error): played by nobody here and by nobody on another screen, so the
+## screen neither waits on the network for it nor shows its hand.
+const UNFILLED_KIND := SeatKind.BOT
 
-const _KEY_KIND := "kind"
-const _KEY_LOBBY := "lobby_bot"
+
+## One seat's fill: its kind and, for a BOT, the lobby-bot tag.
+class Fill:
+	extends RefCounted
+	var kind: TableView.SeatKind
+	## Play vs Bot While You Wait; only ever true on a BOT fill.
+	var lobby_bot: bool
+
+	func _init(seat_kind: TableView.SeatKind, is_lobby_bot: bool = false) -> void:
+		kind = seat_kind
+		lobby_bot = is_lobby_bot and seat_kind == TableView.SeatKind.BOT
+
+
+## Only when the Table (its kind or its seats), a seat's fill (its kind or
+## its lobby-bot tag) or the viewer actually changed: a `bind` or `refresh`
+## that changes nothing stays silent.
+signal changed
 
 ## Returns the GameState seat geometry is read from, or null.
 var _state_source: Callable
-## One normalized fill per seat: {kind: SeatKind, lobby_bot: bool}.
-var _fills: Array[Dictionary] = []
+## One fill per seat, in seat order (SeatFillPolicy).
+var _fills: Array[Fill] = []
 var _viewer: int = -1
 var _bound: bool = false
-## What `changed` compares against: the last-announced table, fills and viewer.
+## What `changed` compares against: the last-announced _snapshot().
 var _last_snapshot: Array = []
 
 
@@ -54,39 +73,28 @@ func _init(state_source: Callable = Callable()) -> void:
 	_state_source = state_source
 
 
-## A view over `state` with these fills (one per seat: a SeatKind, or a
-## fill() Dictionary) watched from `viewer`. Tests and the replay viewer.
-## `state` may be null: Head-to-head is assumed, as on a client.
-static func for_fills(state: GameState, fills: Array, viewer_seat: int) -> TableView:
+## A view over `state` with these fills (one per seat) watched from
+## `viewer_seat`. Tests and the replay viewer. `state` may be null:
+## Head-to-head is assumed, as on a client.
+static func for_fills(state: GameState, fills: Array[Fill], viewer_seat: int) -> TableView:
 	var view := TableView.new(func() -> GameState: return state)
 	view.bind(fills, viewer_seat)
 	return view
 
 
-## One seat's fill: its kind, and for a BOT the lobby-bot tag.
-static func fill(seat_kind: SeatKind, lobby_bot: bool = false) -> Dictionary:
-	return {_KEY_KIND: seat_kind, _KEY_LOBBY: lobby_bot and seat_kind == SeatKind.BOT}
-
-
-## Install the seat fills and the viewer (SeatFillPolicy builds them).
+## Install the seat fills and the viewer (GameSession, from SeatFillPolicy).
 ## Emits `changed` when that changes what the view answers.
-func bind(fills: Array, viewer_seat: int) -> void:
-	_fills.clear()
-	for entry: Variant in fills:
-		if entry is Dictionary:
-			var d: Dictionary = entry
-			_fills.append(fill(int(d.get(_KEY_KIND, SeatKind.REMOTE)) as SeatKind, bool(d.get(_KEY_LOBBY, false))))
-		else:
-			_fills.append(fill(int(entry) as SeatKind))
+func bind(fills: Array[Fill], viewer_seat: int) -> void:
+	_fills = fills.duplicate()
 	_viewer = viewer_seat
 	_bound = true
 	refresh()
 
 
 ## Re-read the GameState's Table (a new match, a rematch) and emit `changed`
-## if it, a seat's kind or the viewer differs from what was last announced.
+## if it, a seat's fill or the viewer differs from what was last announced.
 func refresh() -> void:
-	var snapshot: Array = [table(), seat_count(), _viewer, _fills.duplicate(true)]
+	var snapshot := _snapshot()
 	if snapshot == _last_snapshot:
 		return
 	_last_snapshot = snapshot
@@ -134,10 +142,12 @@ func is_remote(seat: int) -> bool:
 
 ## Whether any seat's engine choices open on another screen.
 func has_remote_seats() -> bool:
-	for seat in range(seat_count()):
-		if is_remote(seat):
-			return true
-	return false
+	return has_kind(SeatKind.REMOTE)
+
+
+## Whether any seat of the Table is filled as `seat_kind`.
+func has_kind(seat_kind: SeatKind) -> bool:
+	return _any_seat(func(f: Fill) -> bool: return f.kind == seat_kind)
 
 
 ## Whether this screen may show `seat`'s hand: a seat played here. (Whether a
@@ -146,26 +156,25 @@ func shows_hand(seat: int) -> bool:
 	return _is_local(seat)
 
 
-## How `seat` is filled. A seat with no fill (before binding, out of range)
-## is REMOTE: nobody at this screen plays it.
+## How `seat` is filled. A seat that is not one of the Table's (before
+## binding, out of range) is REMOTE: nobody at this screen plays it. A seat of
+## the Table with no fill is an error, answered UNFILLED_KIND.
 func kind(seat: int) -> SeatKind:
-	if seat < 0 or seat >= _fills.size():
+	if not _has_seat(seat):
 		return SeatKind.REMOTE
-	return _fills[seat][_KEY_KIND]
+	return _fill_of(seat).kind
 
 
 ## A tutorial lesson: a seat is played by the lesson script.
 func is_lesson() -> bool:
-	return _any_kind(SeatKind.SCRIPTED)
+	return has_kind(SeatKind.SCRIPTED)
 
 
 ## Play vs Bot While You Wait: the bot fills in while a lobby stays open
-## behind the match (the lobby-bot tag on a BOT fill).
+## behind the match (the lobby-bot tag on a BOT fill). Table-wide, not per
+## seat: the lobby is the screen's, whichever seat the bot fills.
 func is_lobby_bot() -> bool:
-	for f in _fills:
-		if f[_KEY_LOBBY]:
-			return true
-	return false
+	return _any_seat(func(f: Fill) -> bool: return f.lobby_bot)
 
 
 ## How a rematch starts once this match is over.
@@ -198,19 +207,41 @@ func _has_seat(seat: int) -> bool:
 
 
 func _is_local(seat: int) -> bool:
-	return _has_seat(seat) and seat < _fills.size() and kind(seat) == SeatKind.LOCAL
+	return kind(seat) == SeatKind.LOCAL
 
 
 func _local_seat_count() -> int:
 	var n := 0
-	for seat in range(_fills.size()):
+	for seat in range(seat_count()):
 		if _is_local(seat):
 			n += 1
 	return n
 
 
-func _any_kind(seat_kind: SeatKind) -> bool:
-	for f in _fills:
-		if f[_KEY_KIND] == seat_kind:
+## The one scan over the Table's seats: whether any seat's fill matches.
+func _any_seat(matches: Callable) -> bool:
+	for seat in range(seat_count()):
+		if matches.call(_fill_of(seat)):
 			return true
 	return false
+
+
+## `seat`'s fill (a seat of the Table); a missing one is reported and stands
+## in as UNFILLED_KIND.
+func _fill_of(seat: int) -> Fill:
+	if seat < _fills.size():
+		return _fills[seat]
+	push_error("[TableView] Seat %d of %d has no fill (%d bound): SeatFillPolicy must fill every seat of the GameState the session runs." % [seat, seat_count(), _fills.size()])
+	return Fill.new(UNFILLED_KIND)
+
+
+## What `changed` compares: the Table, every seat's kind and lobby-bot tag
+## (-1 for a seat with no fill, without reporting it again), the viewer.
+func _snapshot() -> Array:
+	var seats: Array = []
+	for seat in range(seat_count()):
+		if seat < _fills.size():
+			seats.append([_fills[seat].kind, _fills[seat].lobby_bot])
+		else:
+			seats.append(-1)
+	return [table(), seats, _viewer]

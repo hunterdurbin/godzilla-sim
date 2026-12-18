@@ -34,8 +34,12 @@ var replay_recorder: ReplayRecorder
 ## maintainability T3, hunterdurbin/godzilla-sim-issue-tracker#263): which
 ## Table, how each seat is filled, whose side the screen shows. Seat geometry
 ## is read from `game_state` on every call; the fills come from
-## SeatFillPolicy through bind_table / bind_server_table.
+## SeatFillPolicy through bind_table / bind_server_table, one per seat of the
+## GameState this session runs.
 var table: TableView = TableView.new(func() -> GameState: return game_state)
+## The policy bind_table / bind_server_table chose; null until then (and in
+## tests that bind `table` directly).
+var _seat_fills: SeatFillPolicy = null
 
 # Typed forwarders for the most-frequented members of `turn_manager`.
 # Set during start_host_session(). Null on client peers.
@@ -126,16 +130,32 @@ func get_player(player_id: int) -> PlayerState:
 	return null
 
 
-## Fill this screen's seats from SeatFillPolicy (NetworkManager, and
-## `config`'s Table and scripted seats when the board starts a match from
-## one). The board calls it first thing in _ready, before reading the view.
+## Fill this screen's seats from SeatFillPolicy (NetworkManager, read once
+## here, and `config`'s Table and scripted seats when the board starts a
+## match from one). The board calls it first thing in _ready, before reading
+## the view; start_host_session refills it for the GameState it runs.
 func bind_table(config: SessionConfig = null) -> void:
-	table.bind(SeatFillPolicy.local_fills(config), SeatFillPolicy.local_viewer())
+	_bind_seat_fills(SeatFillPolicy.local(config))
 
 
 ## The dedicated server's seats: every one REMOTE, watched by nobody.
 func bind_server_table(seat_count: int) -> void:
-	table.bind(SeatFillPolicy.server_fills(seat_count), -1)
+	_bind_seat_fills(SeatFillPolicy.server(seat_count))
+
+
+func _bind_seat_fills(policy: SeatFillPolicy) -> void:
+	_seat_fills = policy
+	table.bind(policy.fills(policy.seats_before_match), policy.viewer_seat)
+
+
+## Re-read the view for the GameState now run: one fill per seat of it (a
+## loaded save or a config may seat another Table), then `changed` if the
+## Table, a fill or the viewer differs.
+func _refill_table() -> void:
+	if _seat_fills == null or game_state == null:
+		table.refresh()
+		return
+	table.bind(_seat_fills.fills(game_state.seat_count()), _seat_fills.viewer_seat)
 
 
 ## Called by the board's RPC state handler after the first state broadcast
@@ -273,7 +293,7 @@ func start_host_session(card_data_node: Node, local_player_id: int, loaded_save:
 	player_input = turn_manager.player_input
 	events = turn_manager.events
 
-	table.refresh() # the match may seat another Table (TableView.changed)
+	_refill_table() # the match may seat another Table (TableView.changed)
 	session_started.emit()
 	return turn_manager
 
