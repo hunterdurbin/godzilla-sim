@@ -8,6 +8,7 @@ extends Node
 ## session-layer `_board.*` contract are unchanged.
 
 var _board: GameBoard
+var _table: TableView
 
 var _save_game_button: Button
 ## LESSON mode only: emits GameBoard.lesson_restart_requested.
@@ -16,6 +17,7 @@ var restart_lesson_button: Button
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
+	_table = BoardModule.find_table(self)
 
 
 func _setup_save_button() -> void:
@@ -193,7 +195,7 @@ func _on_main_menu_pressed() -> void:
 		return
 	_board._reconnect.hide_overlay()
 	# Lobby-bot mode: keep the relay alive and return to PublicLobby instead of MainMenu.
-	if _board._is_lobby_bot:
+	if _table.is_lobby_bot():
 		NetworkManager.exit_lobby_bot_game()
 		NetworkManager.change_scene("res://scenes/lobby/PublicLobby.tscn")
 		return

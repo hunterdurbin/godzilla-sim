@@ -35,7 +35,13 @@ var _loaded_from_save: bool = false
 var bot_player: BotPlayer:
 	get: return _session.bot_player
 	set(v): _session.bot_player = v
-var is_bot_game: bool = false
+## Seat flags: forwarding getters over the session's TableView
+## (`_session.table`; maintainability T3,
+## hunterdurbin/godzilla-sim-issue-tracker#263), kept while their readers
+## move to the view one flag at a time. New code asks the view.
+## A seat is filled by the bot (SOLO_BOT, the lobby bot included).
+var is_bot_game: bool:
+	get: return _has_seat_kind(TableView.SeatKind.BOT)
 ## Test/verify only: the match this board starts instead of
 ## SessionConfig.from_singletons() (set before the board enters the tree). No
 ## menu offers an All Together table until local setup
@@ -44,17 +50,17 @@ var is_bot_game: bool = false
 var session_config_override: SessionConfig = null
 ## A tutorial lesson (NetworkManager.Mode.LESSON): the human at seat 0, seat 1
 ## scripted — no bot, its hand face down, its prompts never shown.
-var is_lesson_game: bool = false
+var is_lesson_game: bool:
+	get: return _table().is_lesson()
 ## Both seats are played at this screen (plain SOLO): the log names both and
 ## the shared pad follows the active seat.
 var is_hotseat_game: bool:
 	get: return not (is_multiplayer_game or is_bot_game or is_lesson_game)
+## What the seat flags read before _ready binds the session's view.
+var _unbound_table := TableView.new()
 var _bot_seed_was_explicit: bool = false
 var _bot_cards_visible: bool = false
 var _bot_visibility_button: Button
-
-# Lobby-bot state (Play vs Bot While You Wait)
-var _is_lobby_bot: bool = false
 
 # In-flight action feedback (multiplayer client only)
 var _pending_indicator: Panel = null
@@ -63,7 +69,9 @@ var _action_submitted_ms: int = 0
 const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before we call the server unresponsive
 
 # Multiplayer state
-var is_multiplayer_game: bool = false
+## A seat is played on another screen (online / LAN).
+var is_multiplayer_game: bool:
+	get: return _table().has_remote_seats()
 var local_player_id: int = 0 # 0 for host/solo, 1 for client
 
 # Client-side state (populated from host RPCs). Owned by GameSession;
@@ -424,11 +432,10 @@ func _ready() -> void:
 	# Free deck-builder texture cache to reclaim memory for gameplay
 	CardScript.clear_texture_cache()
 
-	is_multiplayer_game = NetworkManager.is_multiplayer()
-	is_bot_game = NetworkManager.mode == NetworkManager.Mode.SOLO_BOT
-	is_lesson_game = NetworkManager.mode == NetworkManager.Mode.LESSON
-	_is_lobby_bot = NetworkManager.is_lobby_bot_game()
-	local_player_id = NetworkManager.get_local_player_id() if is_multiplayer_game else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
+	# Which Table, how each seat is filled and whose side this screen shows
+	# (SeatFillPolicy): bound once, before anything reads the seat flags.
+	_session.bind_table(session_config_override)
+	local_player_id = _session.table.viewer()
 	# Game actions and engine-choice answers leave through one port (ADR 0009):
 	# a client sends them to the host, a host / solo board to its own engine.
 	if is_multiplayer_game and not NetworkManager.is_host():
@@ -603,7 +610,7 @@ func _ready() -> void:
 		_setup_bot_visibility_toggle()
 
 	# Lobby-bot mode: show waiting banner + listen for arriving opponent
-	if _is_lobby_bot:
+	if _session.table.is_lobby_bot():
 		_setup_lobby_bot_ui()
 
 	# Server-stall indicator (dedicated server only; relay/LAN games route
@@ -895,6 +902,20 @@ static func _fmt_num(value: int) -> String:
 
 func _apply_desktop_hand_button_stacks() -> void:
 	_layout._apply_desktop_hand_button_stacks()
+
+
+## The session's TableView; an unbound one before _ready (the seat flags
+## read false then, as their old fields did).
+func _table() -> TableView:
+	return _session.table if _session else _unbound_table
+
+
+func _has_seat_kind(seat_kind: TableView.SeatKind) -> bool:
+	var view := _table()
+	for seat in range(view.seat_count()):
+		if view.kind(seat) == seat_kind:
+			return true
+	return false
 
 
 ## The seat whose player sits at this board: its own seat, or in a hotseat

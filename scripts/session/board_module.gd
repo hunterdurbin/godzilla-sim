@@ -52,6 +52,16 @@ static func find_multiplayer_sync(node: Node) -> MultiplayerSync:
 	return session.get_node_or_null("MultiplayerSync") as MultiplayerSync
 
 
+## The session's TableView (GameSession.table: which Table, how each seat is
+## filled, whose side this screen shows), or an unbound one (every query
+## -1 / [] / false) when the scene-tree contract is broken. The same object
+## for the session's lifetime, so a module may keep it from its _ready, before
+## the board binds it.
+static func find_table(node: Node) -> TableView:
+	var session := find_session(node)
+	return session.table if session else TableView.new()
+
+
 ## Walk up to the nearest SeatContainer ancestor. If found, the module
 ## should use `seat.get_player_id()` instead of its own `@export player_id`.
 ## Returns null if no SeatContainer is in the ancestor chain — module

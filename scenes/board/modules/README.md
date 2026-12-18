@@ -3,7 +3,11 @@
 Script-only submodules of GameBoard following the **BoardModule pattern**
 (`scripts/session/board_module.gd`): each module locates the board/session
 via the named "GameBoard" subtree, subscribes to GameEvents / UI signals, and
-reads the board's forwarded `_board._x` state.
+reads the board's forwarded `_board._x` state. Seat questions (which Table,
+how each seat is filled, whose side this screen shows) go to the session's
+`TableView` instead — `BoardModule.find_table(self)`, kept from `_ready` —
+not to `_board.is_multiplayer_game` and the other seat flags
+(`scripts/session/README.md` § The Table view; `check_table_view_reads.py`).
 
 | Module | Responsibility |
 |---|---|

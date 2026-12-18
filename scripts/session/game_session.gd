@@ -30,6 +30,12 @@ var turn_manager: TurnManager # Only exists on host/solo
 var commands: MatchCommands = LocalMatchCommands.new(self)
 var bot_player: BotPlayer
 var replay_recorder: ReplayRecorder
+## The Table and its seats as this screen sees them (TableView;
+## maintainability T3, hunterdurbin/godzilla-sim-issue-tracker#263): which
+## Table, how each seat is filled, whose side the screen shows. Seat geometry
+## is read from `game_state` on every call; the fills come from
+## SeatFillPolicy through bind_table / bind_server_table.
+var table: TableView = TableView.new(func() -> GameState: return game_state)
 
 # Typed forwarders for the most-frequented members of `turn_manager`.
 # Set during start_host_session(). Null on client peers.
@@ -120,12 +126,25 @@ func get_player(player_id: int) -> PlayerState:
 	return null
 
 
+## Fill this screen's seats from SeatFillPolicy (NetworkManager, and
+## `config`'s Table and scripted seats when the board starts a match from
+## one). The board calls it first thing in _ready, before reading the view.
+func bind_table(config: SessionConfig = null) -> void:
+	table.bind(SeatFillPolicy.local_fills(config), SeatFillPolicy.local_viewer())
+
+
+## The dedicated server's seats: every one REMOTE, watched by nobody.
+func bind_server_table(seat_count: int) -> void:
+	table.bind(SeatFillPolicy.server_fills(seat_count), -1)
+
+
 ## Called by the board's RPC state handler after the first state broadcast
 ## has populated client_players. Emits session_started once (idempotent).
 func mark_client_started() -> void:
 	if _client_started:
 		return
 	_client_started = true
+	table.refresh()
 	session_started.emit()
 
 
@@ -254,6 +273,7 @@ func start_host_session(card_data_node: Node, local_player_id: int, loaded_save:
 	player_input = turn_manager.player_input
 	events = turn_manager.events
 
+	table.refresh() # the match may seat another Table (TableView.changed)
 	session_started.emit()
 	return turn_manager
 

@@ -7,6 +7,7 @@ extends Node
 ## session-layer `_board.*` contract are unchanged.
 
 var _board: GameBoard
+var _table: TableView
 
 var _lobby_banner: Control = null
 var _lobby_banner_label: Label = null
@@ -19,6 +20,7 @@ var _opponent_found_handled: bool = false
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
+	_table = BoardModule.find_table(self)
 
 
 func _setup_lobby_bot_ui() -> void:
@@ -67,7 +69,7 @@ func _on_lobby_opponent_disconnected(_peer_id: int) -> void:
 
 
 func _process_lobby_banner_tick() -> void:
-	if _board._is_lobby_bot and is_instance_valid(_lobby_banner_label):
+	if _table.is_lobby_bot() and is_instance_valid(_lobby_banner_label):
 		_board._update_lobby_banner_label()
 
 
@@ -83,7 +85,7 @@ func _on_lobby_banner_return_pressed() -> void:
 
 
 func _on_lobby_opponent_connected(_peer_id: int) -> void:
-	if not _board._is_lobby_bot or _opponent_found_handled:
+	if not _table.is_lobby_bot() or _opponent_found_handled:
 		return
 	_opponent_found_handled = true
 	_board._show_opponent_found_dialog()
