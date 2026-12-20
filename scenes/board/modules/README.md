@@ -6,7 +6,7 @@ via the named "GameBoard" subtree, subscribes to GameEvents / UI signals, and
 reads the board's forwarded `_board._x` state. Seat questions (which Table,
 how each seat is filled, whose side this screen shows) go to the session's
 `TableView` instead — `BoardModule.find_table(self)`, kept from `_ready` —
-not to the board (its seat flags are gone)
+not to the board (its seat flags are gone).
 (`scripts/session/README.md` § The Table view; `check_table_view_reads.py`).
 
 | Module | Responsibility |

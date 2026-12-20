@@ -56,8 +56,8 @@ static func find_multiplayer_sync(node: Node) -> MultiplayerSync:
 ## filled, whose side this screen shows), or an unbound one (every query
 ## -1 / [] / false) when the scene-tree contract is broken: the one place that
 ## makes the unbound view. The same object for the session's lifetime, so a
-## module may keep it from its _ready, before the board binds it; the board
-## itself (`node` = the GameBoard root) asks it too.
+## module may keep it from its _ready, before the board binds it. (GameBoard,
+## which owns the session, reads `_session.table`.)
 static func find_table(node: Node) -> TableView:
 	var session := find_session(node)
 	return session.table if session else TableView.new()
