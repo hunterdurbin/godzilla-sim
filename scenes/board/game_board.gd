@@ -731,12 +731,15 @@ func _start_game() -> void:
 	# hunterdurbin/godzilla-sim-issue-tracker#211 row 26, the board's fix
 	# hunterdurbin/godzilla-sim-issue-tracker#269). The two-seat chooser and
 	# "seat 0 starts" below are Head-to-head's.
-	var drawn_first := _session.table.table() != GameState.Table.HEAD_TO_HEAD
-	if drawn_first and not _session.table.has_remote_seats():
-		_first_player_id = turn_manager.first_player_id
-		_apply_gradients_and_sync()
-		SfxManager.play("game_setup")
-		turn_manager.start_game(_first_player_id)
+	if not _session.table.is_head_to_head():
+		if _session.table.has_remote_seats():
+			# The table is local-only until online All Together
+			# (hunterdurbin/godzilla-sim-issue-tracker#236): no coin flip or
+			# remote chooser for it here; the drawn first player starts.
+			push_error("[GameBoard] An All Together table with remote seats has no online start (hunterdurbin/godzilla-sim-issue-tracker#236): starting the drawn first player, seat %d." % turn_manager.first_player_id)
+		if _session.table.has_kind(TableView.SeatKind.BOT):
+			SfxManager.play("game_start") # as a bot game's chooser played it
+		_begin_match(turn_manager.first_player_id)
 		return
 
 	if _session.table.has_kind(TableView.SeatKind.BOT):
@@ -748,18 +751,12 @@ func _start_game() -> void:
 			await Engine.get_main_loop().process_frame
 
 		_first_player.finish()
-		_first_player_id = _first_player.result
-		_apply_gradients_and_sync()
-		SfxManager.play("game_setup")
-		turn_manager.start_game(_first_player.result)
+		_begin_match(_first_player.result)
 		return
 
 	if not _session.table.has_remote_seats():
 		# Solo: no need to choose, player 1 always goes first
-		_first_player_id = 0
-		_apply_gradients_and_sync()
-		SfxManager.play("game_setup")
-		turn_manager.start_game(0)
+		_begin_match(0)
 		return
 
 	# Multiplayer: randomly select which player gets to choose who goes first
@@ -794,6 +791,17 @@ func _start_game() -> void:
 	_on_log_message(GameLog.first_player_chose(_first_player.result, true))
 	SfxManager.play("game_start")
 	turn_manager.start_game(_first_player.result)
+
+
+## The match starts with `first` taking the first turn (a local start: All
+## Together's drawn first player, the bot game's choice, solo's seat 0). The
+## online start keeps its own order (gradients before the first player, its
+## RPCs and log line, the game_start sound).
+func _begin_match(first: int) -> void:
+	_first_player_id = first
+	_apply_gradients_and_sync()
+	SfxManager.play("game_setup")
+	turn_manager.start_game(first)
 
 
 func _setup_replay_recorder() -> void:

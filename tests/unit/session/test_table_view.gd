@@ -344,6 +344,27 @@ func test_other_seat_here_before_binding_is_no_seat() -> void:
 	assert_bool(view.is_other_seat_here(1)).is_false()
 
 
+# --- is_head_to_head: a two-seat Table ---
+
+
+func test_is_head_to_head_at_a_head_to_head_table() -> void:
+	assert_bool(_view(States.make_state(), [LOCAL, BOT], 0).is_head_to_head()).is_true()
+	assert_bool(_view(States.make_state(), [LOCAL, LOCAL], 0).is_head_to_head()).is_true()
+
+
+func test_is_not_head_to_head_at_an_all_together_table() -> void:
+	assert_bool(_view(States.make_table(3), [LOCAL, BOT, BOT], 0).is_head_to_head()).is_false()
+	assert_bool(_view(States.make_table(4), [LOCAL, BOT, BOT, BOT], 2).is_head_to_head()).is_false()
+
+
+func test_is_head_to_head_on_a_client_without_a_game_state() -> void:
+	assert_bool(_view(null, [REMOTE, LOCAL], 1).is_head_to_head()).is_true()
+
+
+func test_is_head_to_head_before_binding_is_false() -> void:
+	assert_bool(TableView.new().is_head_to_head()).is_false()
+
+
 # --- head_to_head_opponent_seat: the one opponent at Head-to-head ---
 
 

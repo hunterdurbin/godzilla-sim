@@ -3,7 +3,8 @@ extends RefCounted
 ## (hunterdurbin/godzilla-sim-issue-tracker#231): `turn_<seat>` on the
 ## first player's turn, then on each following seat's turn, once round the
 ## table (All Together draws the first player, AT-4.2.1:
-## hunterdurbin/godzilla-sim-issue-tracker#269; Head-to-head starts seat 0). Head-to-head before/after comparisons run it with a fixed seed
+## hunterdurbin/godzilla-sim-issue-tracker#269; Head-to-head starts seat
+## 0). Head-to-head before/after comparisons run it with a fixed seed
 ## (identical deals) at a fixed size; All Together runs add SCENARIO_SEATS.
 ## Flights off and a solid turn outline, so two runs draw the same pixels.
 ## Run: SCENARIO_SEED=7 SCENARIO_RES=1920x1080 [SCENARIO_SEATS=4] \
@@ -14,7 +15,8 @@ func run(v: Node) -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GameSettings.turn_outline_effect = 6 # solid: no pulse between runs (in memory only)
 	var seats: int = v.gs.seat_count()
-	var first: int = v.tm.first_player_id if seats > 2 else 0
+	var table: TableView = v.board._session.table
+	var first: int = 0 if table.is_head_to_head() else v.tm.first_player_id
 	await _until_turn(v, first)
 	_refresh_outline(v)
 	await v.wait(1.5)

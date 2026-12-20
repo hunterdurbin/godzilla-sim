@@ -141,7 +141,7 @@ func opponents_of(seat: int = viewer()) -> Array[int]:
 ## binding). For what only Head-to-head has: the opponent hand and its
 ## buttons, the mobile layout's other board, a client's one peer.
 func head_to_head_opponent_seat(seat: int = viewer()) -> int:
-	if table() != GameState.Table.HEAD_TO_HEAD:
+	if not is_head_to_head():
 		return -1
 	var opponents := opponents_of(seat)
 	return opponents[0] if not opponents.is_empty() else -1
@@ -208,6 +208,14 @@ func rematch() -> Rematch:
 	if not _bound or is_lesson() or not _is_local(_viewer):
 		return Rematch.NONE
 	return Rematch.NEGOTIATED if has_remote_seats() else Rematch.IMMEDIATE
+
+
+## Whether the match seats a Head-to-head table (two players, one opponent
+## each), as table() reads it: a client with no GameState is. False before
+## binding, like every other answer then (so neither Head-to-head nor All
+## Together code runs on an unbound view's say-so).
+func is_head_to_head() -> bool:
+	return _bound and table() == GameState.Table.HEAD_TO_HEAD
 
 
 ## Which Table the match seats: the GameState's, else Head-to-head.

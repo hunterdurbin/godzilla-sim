@@ -1188,11 +1188,13 @@ func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
 		threat_mods[0] = _client_threat_modifiers[0]
 		threat_mods[1] = _client_threat_modifiers[1]
 	var lid: int = local_player_id
-	var oid: int = 1 - lid
+	# Head-to-head only (an All Together table has no mobile layout); -1
+	# before the view is bound, which must not wrap to the last state.
+	var oid: int = _table.head_to_head_opponent_seat(lid)
 	if states[lid]:
 		_mobile_cp_local_cp_label.text = _fmt_num(states[lid].get_total_counter_power() + cp_mods[lid])
 		_mobile_cp_local_threat_label.text = _fmt_num(states[lid].get_threat_level() + threat_mods[lid])
-	if states[oid]:
+	if oid >= 0 and states[oid]:
 		_mobile_cp_opp_cp_label.text = _fmt_num(states[oid].get_total_counter_power() + cp_mods[oid])
 		_mobile_cp_opp_threat_label.text = _fmt_num(states[oid].get_threat_level() + threat_mods[oid])
 

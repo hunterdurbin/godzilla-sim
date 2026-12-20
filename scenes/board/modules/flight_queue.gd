@@ -226,6 +226,7 @@ var _group_hold: float = 0.0
 var _board: Node
 var _session: GameSession
 var _sync: MultiplayerSync
+var _table: TableView
 ## Queued groups, oldest first.
 var _groups: Array[Group] = []
 ## The group playing now, and its entries that have landed (stack flights a
@@ -357,6 +358,7 @@ func _ready() -> void:
 		push_error("[FlightQueue] No GameSession sibling — flights will not play.")
 		return
 	_sync = _session.get_node_or_null("MultiplayerSync") as MultiplayerSync
+	_table = BoardModule.find_table(self)
 	_session.session_started.connect(_bind)
 
 
@@ -372,7 +374,7 @@ func _bind() -> void:
 func _on_engine_flight(flight: Dictionary) -> void:
 	if _sync and _sync.is_multiplayer_match and _sync.net.is_host():
 		_sync.queue_flight(flight)
-	enqueue(CardFlight.for_viewer(flight, _session.table.acting_seat()))
+	enqueue(CardFlight.for_viewer(flight, _table.acting_seat()))
 
 
 ## Whether flights are queued or playing.

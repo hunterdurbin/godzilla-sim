@@ -170,6 +170,11 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
     (`-1 if all_together_layout.active else 1 - local_player_id`) and the
     `1 - x` idioms; `opponents_of(seat)[0]` would silently pick one opponent
     at All Together.
+  - `is_head_to_head()`: which game the board starts (Head-to-head's
+    first-player chooser vs All Together's drawn first player) and whether
+    there is one opponent, asked as a yes/no instead of comparing `table()`
+    with `GameState.Table` at each site; false before binding, like every
+    unbound answer.
   - `GameSession.bind_table(config)` / `bind_server_table(seat_count)`: the
     doc places the view on the session but says nothing of who fills it;
     these are the two adapters (a screen, the dedicated server).

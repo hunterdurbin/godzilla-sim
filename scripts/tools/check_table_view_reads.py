@@ -27,10 +27,10 @@ Strict, in scripts/ and scenes/:
 - a flag whose readers have moved (MOVED_FLAGS) is gone: its forwarder was
   deleted, so any mention of its name is a new reader;
 - in scenes/**/*.gd (comments stripped), `1 - <player id>` seat arithmetic (a
-  name ending in `pid`, `_id` or `player`, as check_effects_seat_arithmetic.py
-  reads it): the other player only at Head-to-head. Ask the view:
-  `opponents_of(seat)`, or `head_to_head_opponent_seat(seat)` for what only
-  Head-to-head has;
+  player id as check_effects_seat_arithmetic.py reads it: `id`, `*_id`,
+  `lid` / `oid` / `pid`-style names, `*pid`, `*player`): the other player
+  only at Head-to-head. Ask the view: `opponents_of(seat)`, or
+  `head_to_head_opponent_seat(seat)` for what only Head-to-head has;
 - `NetworkManager.is_lobby_bot_game()` is read only by SeatFillPolicy (the one
   reader of NetworkManager / SessionConfig for seat fills) and defined by
   NetworkManager.
@@ -132,7 +132,9 @@ def self_test():
         ("scenes/board/modules/x.gd", "\tvar opp: int = 1 - player_id"): True,
         ("scenes/board/modules/x.gd", "\tvar chosen_id: int = chooser_id if go_first else (1 - chooser_id)"): True,
         ("scenes/board/modules/x.gd", "\tvar opp: int = 1 - pid"): True,
+        ("scenes/board/modules/x.gd", "\tvar oid: int = 1 - lid"): True,
         ("scenes/board/modules/x.gd", "\tvar last := size - 1 - i"): False,
+        ("scenes/board/modules/x.gd", "\tvar gap := 1 - width"): False,
         ("scenes/board/modules/x.gd", "\tif _board.is_multiplayer_game_x:"): False,
         ("scenes/board/modules/x.gd", "\tif table.has_remote_seats():"): False,
         ("scenes/board/modules/x.gd", "\tvar opp := _table.head_to_head_opponent_seat(chooser_id)"): False,
