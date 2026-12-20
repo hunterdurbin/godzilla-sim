@@ -186,7 +186,7 @@ func _on_export_log_pressed() -> void:
 
 
 func _on_concede_pressed() -> void:
-	_board.input_router.submit(BoardIntent.concede(_board.acting_seat(), &"concede_button"))
+	_board.input_router.submit(BoardIntent.concede(_table.acting_seat(), &"concede_button"))
 
 
 func _on_main_menu_pressed() -> void:

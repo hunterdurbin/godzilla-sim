@@ -372,7 +372,7 @@ func _bind() -> void:
 func _on_engine_flight(flight: Dictionary) -> void:
 	if _sync and _sync.is_multiplayer_match and _sync.net.is_host():
 		_sync.queue_flight(flight)
-	enqueue(CardFlight.for_viewer(flight, _board.acting_seat()))
+	enqueue(CardFlight.for_viewer(flight, _session.table.acting_seat()))
 
 
 ## Whether flights are queued or playing.

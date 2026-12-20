@@ -1482,7 +1482,7 @@ func _hand_index() -> int:
 func _hand_pid() -> int:
 	if _mode != "none" and _ctx_hand_pid >= 0:
 		return _ctx_hand_pid
-	return _board.acting_seat() # hotseat: the shared pad follows the active seat
+	return _table.acting_seat() # hotseat: the shared pad follows the active seat
 
 
 func _hand_mgr() -> CardManager:
