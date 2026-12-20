@@ -18,7 +18,9 @@ extends RefCounted
 ##   behind the match (NetworkManager.is_lobby_bot_game());
 ## - LESSON: the config's scripted seats SCRIPTED (else every other seat);
 ## - SOLO: every seat LOCAL (hotseat).
-## The dedicated server's are every seat REMOTE, watched by nobody (-1).
+## The dedicated server's are every seat REMOTE, watched by nobody (-1); a
+## client seated by it with no NetworkManager seat (the harness stub) has
+## its own seat LOCAL and every other REMOTE.
 
 ## The seat this screen watches from; -1 on the dedicated server.
 var viewer_seat: int = -1
@@ -57,6 +59,16 @@ static func local(config: SessionConfig = null) -> SeatFillPolicy:
 ## The dedicated server's policy: every seat REMOTE, its viewer -1.
 static func server(seat_count: int) -> SeatFillPolicy:
 	var policy := SeatFillPolicy.new()
+	policy.seats_before_match = seat_count
+	policy._others = TableView.SeatKind.REMOTE
+	return policy
+
+
+## A dedicated server's client seated at `seat`, told so by the server
+## rather than by NetworkManager (the harness stub): every other seat REMOTE.
+static func client(seat: int, seat_count: int) -> SeatFillPolicy:
+	var policy := SeatFillPolicy.new()
+	policy.viewer_seat = seat
 	policy.seats_before_match = seat_count
 	policy._others = TableView.SeatKind.REMOTE
 	return policy

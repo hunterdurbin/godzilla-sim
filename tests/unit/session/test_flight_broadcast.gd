@@ -21,11 +21,6 @@ class RecordingPort extends ClientBoard:
 		calls.append("state")
 
 
-const BOARD_SOURCE := """extends Node
-var local_player_id: int = 1
-"""
-
-
 func _draw(seat: int) -> Dictionary:
 	return CardFlight.make(["SECRET_1", "SECRET_2"], LogPlace.location(seat, LogPlace.AREA_DECK),
 			LogPlace.location(seat, LogPlace.AREA_HAND), CardFlight.CAUSE_DRAW, 3)
@@ -41,15 +36,12 @@ func test_each_seat_gets_the_flight_blanked_for_it() -> void:
 	assert_str(var_to_str(theirs)).not_contains("SECRET")
 
 
-## A client MultiplayerSync under a GameSession and a board (seat 1), its
-## port recording; freed with the test.
+## A client MultiplayerSync under a GameSession (watched from seat 1) and a
+## board, its port recording; freed with the test.
 func _client_sync(port: RecordingPort) -> MultiplayerSync:
-	var script := GDScript.new()
-	script.source_code = BOARD_SOURCE
-	script.reload()
 	var board: Node = auto_free(Node.new())
-	board.set_script(script)
 	var game_session := GameSession.new()
+	game_session.bind_client_table(1)
 	var sync := MultiplayerSync.new()
 	game_session.add_child(sync)
 	board.add_child(game_session)

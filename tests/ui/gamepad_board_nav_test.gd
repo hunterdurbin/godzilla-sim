@@ -837,7 +837,7 @@ func _ready() -> void:
 
 	# --- Effects area: stack rows as cursor stops + the Select toggle ---
 	var stack: Node = board.get_node("EffectStackPanel")
-	var local_pid: int = board.local_player_id
+	var local_pid: int = board._session.table.viewer()
 	stack.show_stack([
 		{"base_id": "ESD01-016", "label": "Pending A", "player_id": local_pid, "status": "pending"},
 		{"base_id": "ESD01-016", "label": "Pending B", "player_id": local_pid + 1, "status": "pending"},

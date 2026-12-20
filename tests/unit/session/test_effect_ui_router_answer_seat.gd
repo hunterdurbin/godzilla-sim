@@ -13,9 +13,11 @@ var _resolve: Dictionary = {}
 
 
 func before_test() -> void:
-	# Not added to the tree: its _ready binds to a GameSession parent.
+	# Not added to the tree: its _ready binds to a GameSession parent. A
+	# local two-player game, watched from seat 0.
 	_router = auto_free(EffectUIRouter.new())
-	_router.local_player_id = 0
+	_router.session = auto_free(GameSession.new()) # No effect resolving: no banner
+	_watch_from(0, TableView.SeatKind.LOCAL)
 	_answers.clear()
 	_resolve.clear()
 	_router.answer_sink = func(intent: BoardIntent, before_run: Callable) -> bool:
@@ -33,6 +35,15 @@ func before_test() -> void:
 			cb: Callable) -> void: _resolve["cards_revealed"] = cb)
 	_router.register_handler("monster_rankup", func(_monsters: Array, _valid: Array[int], _prompt: String,
 			cb: Callable) -> void: _resolve["monster_rankup"] = cb)
+
+
+## The router's session's view: watched from `viewer`, the other seat filled
+## as `other`.
+func _watch_from(viewer: int, other: TableView.SeatKind) -> void:
+	var fills: Array[TableView.Fill] = []
+	for seat in range(2):
+		fills.append(TableView.Fill.new(TableView.SeatKind.LOCAL if seat == viewer else other))
+	_router.session.table.bind(fills, viewer)
 
 
 func _only_answer_seat() -> int:
@@ -76,7 +87,7 @@ func test_a_rankup_answer_is_the_prompted_seats() -> void:
 
 
 func test_a_prompt_shown_by_the_client_path_is_the_local_seats() -> void:
-	_router.local_player_id = 1
+	_watch_from(1, TableView.SeatKind.REMOTE)
 	_router.show_deck_search([], [], "search", true)
 	(_resolve["deck_search"] as Callable).call({}, Callable())
 
@@ -88,7 +99,7 @@ func test_a_networked_hosts_reveal_dismissal_is_its_own_seats() -> void:
 	# the engine asked, and its dismissal is the host's.
 	_router.is_multiplayer = true
 	_router.net = NetContext.for_room({}) # No remote peers: nothing is RPC'd
-	_router.session = auto_free(GameSession.new()) # No effect resolving: no banner
+	_watch_from(0, TableView.SeatKind.REMOTE)
 	_router._on_cards_revealed_requested(1, [], "reveal")
 	(_resolve["cards_revealed"] as Callable).call(Callable())
 
