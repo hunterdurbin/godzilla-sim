@@ -860,15 +860,21 @@ func _on_hand_card_selected(card: Control, _visual_index: int) -> void:
 				_unpick_card()
 
 
+## The placement step's hand collapse: the hand of the seat that places
+## (the other seat played here, else the viewer's own) gets out of the
+## board's way.
+func _collapse_hand_for_placement() -> void:
+	if _table.is_other_seat_here(_get_current_pid()):
+		_temporarily_collapse_opponent_hand()
+	else:
+		_temporarily_collapse_hand()
+
+
 func _enter_zone_selection() -> void:
 	waiting_for_card_select = false
 	waiting_for_zone_select = true
 	card_select_prompt.text = tr("STR_GB_SELECT_ZONE")
-	var active_pid := _get_current_pid()
-	if _table.is_other_seat_here(active_pid):
-		_temporarily_collapse_opponent_hand()
-	else:
-		_temporarily_collapse_hand()
+	_collapse_hand_for_placement()
 
 	var valid_zones: Array[int] = []
 	if turn_manager:
@@ -927,11 +933,7 @@ func _enter_strategy_slot_selection(free: Array[int]) -> void:
 	waiting_for_zone_select = true
 	_strategy_slot_valid = free
 	card_select_prompt.text = tr("STR_GB_SELECT_STRATEGY_ZONE")
-	var active_pid := _get_current_pid()
-	if _table.is_other_seat_here(active_pid):
-		_temporarily_collapse_opponent_hand()
-	else:
-		_temporarily_collapse_hand()
+	_collapse_hand_for_placement()
 	var board := _get_active_player_board()
 	if board:
 		board.hand_manager.exit_selection_mode()
@@ -1357,11 +1359,7 @@ func _begin_drag(card: Control) -> void:
 	if _drag_offers_invade:
 		board.highlight_discard_zone(true)
 
-	var active_pid := _get_current_pid()
-	if _table.is_other_seat_here(active_pid):
-		_temporarily_collapse_opponent_hand()
-	else:
-		_temporarily_collapse_hand()
+	_collapse_hand_for_placement()
 
 
 ## The drop targets of the drag of `card_id` the policy lets it be played

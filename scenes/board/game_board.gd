@@ -891,6 +891,7 @@ func _save_online_reconnect_session() -> void:
 ## The seat whose player sits at this board: its own seat, or in a hotseat
 ## game (both seats at this screen) the turn player. The controller cursor
 ## and Concede act for it.
+## Valid only after the board's `_ready` (it reads `_session.table`).
 func acting_seat() -> int:
 	return _session.table.acting_seat() # the viewer; in hotseat the shared pad follows the active seat
 

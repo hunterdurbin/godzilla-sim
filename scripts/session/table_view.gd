@@ -145,7 +145,7 @@ func is_remote(seat: int) -> bool:
 ## (the board hands its turn over to it). False for the viewer, a remote
 ## seat, and a seat that is not one of the Table's (before binding too).
 func is_other_seat_here(seat: int) -> bool:
-	return _has_seat(seat) and kind(seat) != SeatKind.REMOTE and seat != _viewer
+	return _has_seat(seat) and not is_remote(seat) and seat != _viewer
 
 
 ## Whether any seat's engine choices open on another screen.
