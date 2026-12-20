@@ -41,6 +41,8 @@ screen (`GameBoard.session_config_override`; no menu offers the table yet).
 `scenarios/at_choose_opponent.gd` (`SCENARIO_SEATS=4`) drives the All
 Together choose-opponent prompt: a PICK_ANY pick across three opponents by
 mouse and by controller, a SINGLE pick and a counter tie.
+`scenarios/at_first_player.gd` (`SCENARIO_SEATS=3`, with or without
+`SCENARIO_BOT=1`) checks that the drawn first player starts, with no chooser.
 `scenarios/board_layout.gd` shoots the board on every seat's turn
 (`turn_<seat>`, flights off, solid turn outline): run it before and after a
 board layout change at a fixed seed and diff the PNGs.

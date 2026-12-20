@@ -726,6 +726,19 @@ func _start_game() -> void:
 			turn_manager.resume_game()
 		return
 
+	# All Together: the first player is the one MatchFactory drew, not a
+	# choice (AT-4.2.1 decides who takes the first turn; the random draw is
+	# hunterdurbin/godzilla-sim-issue-tracker#211 row 26, the board's fix
+	# hunterdurbin/godzilla-sim-issue-tracker#269). The two-seat chooser and
+	# "seat 0 starts" below are Head-to-head's.
+	var drawn_first := _session.table.table() != GameState.Table.HEAD_TO_HEAD
+	if drawn_first and not _session.table.has_remote_seats():
+		_first_player_id = turn_manager.first_player_id
+		_apply_gradients_and_sync()
+		SfxManager.play("game_setup")
+		turn_manager.start_game(_first_player_id)
+		return
+
 	if _session.table.has_kind(TableView.SeatKind.BOT):
 		# Solo v Bot: let the human choose who goes first
 		SfxManager.play("game_start")
