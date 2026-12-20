@@ -155,7 +155,7 @@ func ui_button(id: String) -> Control:
 ## table `bot` is your board and `top<k>` the k-th opponent board of the row,
 ## left to right (`side_of_seat`; hunterdurbin/godzilla-sim-issue-tracker#232).
 func board_for_side(side: String) -> Control:
-	var row: Array[int] = _board.opponent_row_seats()
+	var row: Array[int] = _board.all_together_layout.row_seats()
 	if not row.is_empty():
 		return _board.board_for(seat_of_side(side, row))
 	var p1: Control = _board.board_for(0)
@@ -169,7 +169,7 @@ func board_for_side(side: String) -> Control:
 
 
 func side_for_pid(pid: int) -> String:
-	var row: Array[int] = _board.opponent_row_seats()
+	var row: Array[int] = _board.all_together_layout.row_seats()
 	if not row.is_empty():
 		return side_of_seat(pid, row)
 	return "bot" if _seat_board(pid) == board_for_side("bot") else "top"
@@ -178,7 +178,7 @@ func side_for_pid(pid: int) -> String:
 ## The All Together row's opponent boards (`top<k>` sides; 0 at Head-to-head,
 ## whose one opponent board is `top`).
 func row_board_count() -> int:
-	return _board.opponent_row_seats().size()
+	return _board.all_together_layout.row_seats().size()
 
 
 ## The k-th board of the All Together row's side name (`top<k>`, k from the

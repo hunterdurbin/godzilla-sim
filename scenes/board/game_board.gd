@@ -955,12 +955,6 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	pboard.hand_manager = hand
 
 
-## The opponents' row at an All Together table, left to right (the next
-## player … the previous player; AllTogetherLayout); [] at Head-to-head.
-func opponent_row_seats() -> Array[int]:
-	return all_together_layout.row_seats()
-
-
 ## A prompt a board module owns tells the controller cursor about itself
 ## (SelectionController.selection_context_changed; OpponentChoicePrompt:
 ## mode `opponent_choice`, `valid` = the seats offered, `none` once closed).

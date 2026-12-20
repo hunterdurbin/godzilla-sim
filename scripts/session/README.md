@@ -129,8 +129,9 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   `head_to_head_opponent_seat()` (modules ask the view), and its
   `current_seat()`: whose turn it is is `GameSession.current_seat()` (the
   engine's on host/solo, `client_current_player_id` on a client; not in the
-  view's source, which a client lacks). `opponent_row_seats()`
-  (AllTogetherLayout's screen order) stays on the board for now: hotseat is
+  view's source, which a client lacks). Its `opponent_row_seats()` went
+  too: the row's left-to-right order is the screen's, not a seat question,
+  so BoardTargets reads `all_together_layout.row_seats()`. Hotseat is
   `acting_seat()`
   following the turn seat, `plays_every_seat()` ("every seat is LOCAL") for
   the log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a
