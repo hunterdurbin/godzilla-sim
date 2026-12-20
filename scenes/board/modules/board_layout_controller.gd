@@ -16,7 +16,7 @@ func _ready() -> void:
 
 
 func _arrange_for_local_player() -> void:
-	if _board.local_player_id != 1:
+	if _table.viewer() != 1:
 		return
 
 	var board_column := _board.get_node("VBoxContainer/BoardArea/BoardColumn")
@@ -55,8 +55,8 @@ func _arrange_for_local_player() -> void:
 
 
 func _position_hands() -> void:
-	var local_hand: Node2D = _board.hand_for(_board.local_player_id)
-	var local_space: Control = _board.hand_space_for(_board.local_player_id)
+	var local_hand: Node2D = _board.hand_for(_table.viewer())
+	var local_space: Control = _board.hand_space_for(_table.viewer())
 	# All Together: no one opponent (-1); every opponent's hand fans out over
 	# its board in the row instead.
 	var opponent_hand: Node2D = _board.hand_for(_table.head_to_head_opponent_seat())

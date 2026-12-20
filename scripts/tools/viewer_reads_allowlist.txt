@@ -24,9 +24,6 @@ scenes/board/game_board.gd: input_router.submit(BoardIntent.confirm_step(local_p
 scenes/board/game_board.gd: local_player_id = _session.table.viewer()
 scenes/board/game_board.gd: log_view.viewer_seat = GameLog.NO_VIEWER if _session.table.plays_every_seat() else local_player_id
 scenes/board/game_board.gd: var local_player_id: int = 0
-scenes/board/modules/board_layout_controller.gd: if _board.local_player_id != 1:
-scenes/board/modules/board_layout_controller.gd: var local_hand: Node2D = _board.hand_for(_board.local_player_id)
-scenes/board/modules/board_layout_controller.gd: var local_space: Control = _board.hand_space_for(_board.local_player_id)
 scenes/board/modules/effect_highlight_controller.gd: var border := Color(0.7, 0.4, 1.0) if pid != _board.local_player_id else Color(0.25, 0.85, 1.0)
 scenes/board/modules/effect_stack_panel.gd: var is_opponent: bool = int(row.get("player_id", -1)) != _board.local_player_id
 scenes/board/modules/end_game_controller.gd: DecklistManager.select_deck_for_player(_board.local_player_id, rematch_deck_name)
@@ -38,15 +35,8 @@ scenes/board/modules/first_player_ui.gd: chooser_id = _board.local_player_id
 scenes/board/modules/first_player_ui.gd: var local_board: Control = _board.board_for(_board.local_player_id)
 scenes/board/modules/first_player_ui.gd: var monster_deck: Array = DecklistManager.get_player_monster_deck(_board.local_player_id)
 scenes/board/modules/first_player_ui.gd: var temp_state := PlayerState.new(_board.local_player_id)
-scenes/board/modules/hand_controller.gd: return _board.hand_for(_board.local_player_id)
-scenes/board/modules/hand_controller.gd: return _board.hand_space_for(_board.local_player_id)
-scenes/board/modules/hand_controller.gd: sort_player_hand(_board.local_player_id)
 scenes/board/modules/log_chat.gd: _board._sync._rpc_receive_chat.rpc(_board.local_player_id, filtered)
 scenes/board/modules/log_chat.gd: var token := {"type": "chat", "sender_id": _board.local_player_id, "text": filtered}
-scenes/board/modules/mobile_layout.gd: get: return _board.local_player_id
-scenes/board/modules/mobile_layout.gd: var lid: int = local_player_id
-scenes/board/modules/mobile_layout.gd: var local_board: Control = _board.board_for(local_player_id)
-scenes/board/modules/mobile_layout.gd: var local_player_id: int:
 scenes/board/modules/reconnect_controller.gd: _board._sync._rpc_receive_game_ended.rpc(_board.local_player_id, "STR_LOG_REASON_OPPONENT_DISCONNECTED")
 scenes/board/modules/reconnect_controller.gd: _board._upload_stats(_board.local_player_id, "Opponent disconnected", true)
 scenes/board/modules/reconnect_controller.gd: _board._upload_stats(_board.local_player_id, "Opponent disconnected", true)
