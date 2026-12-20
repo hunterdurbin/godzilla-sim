@@ -1379,8 +1379,9 @@ func _execute_rematch() -> void:
 
 	# 9. Recreate TurnManager (host/solo only)
 	if not _session.table.has_remote_seats() or NetworkManager.is_host():
-		# Drop old TurnManager reference (RefCounted — will be GC'd)
-		turn_manager = null
+		# Tear the old match down, not just drop it: its engine graph is
+		# cyclic and leaks otherwise (hunterdurbin/godzilla-sim-issue-tracker#281).
+		_session.release_match()
 		await get_tree().process_frame
 
 		# Solo v Bot: seed RNG for deterministic behavior
