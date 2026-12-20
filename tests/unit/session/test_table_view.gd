@@ -282,6 +282,68 @@ func test_unbound_view_answers_nothing() -> void:
 	assert_bool(view.has_kind(REMOTE)).is_false()
 
 
+# --- is_other_seat_here: a seat played at this screen, not the viewer ---
+
+
+func test_other_seat_here_in_hotseat_is_the_other_local_seat() -> void:
+	var view := _view(States.make_state(), [LOCAL, LOCAL], 0)
+	assert_bool(view.is_other_seat_here(0)).is_false()
+	assert_bool(view.is_other_seat_here(1)).is_true()
+
+
+func test_other_seat_here_at_an_all_together_hotseat_is_every_seat_but_the_viewer() -> void:
+	var view := _view(States.make_table(3), [LOCAL, LOCAL, LOCAL], 1)
+	assert_bool(view.is_other_seat_here(0)).is_true()
+	assert_bool(view.is_other_seat_here(1)).is_false()
+	assert_bool(view.is_other_seat_here(2)).is_true()
+
+
+func test_other_seat_here_in_a_bot_game_is_the_bots_seat() -> void:
+	var view := _view(States.make_state(), [LOCAL, BOT], 0)
+	assert_bool(view.is_other_seat_here(0)).is_false()
+	assert_bool(view.is_other_seat_here(1)).is_true()
+
+
+func test_other_seat_here_with_a_lobby_bot_is_the_bots_seat() -> void:
+	var view := _view(States.make_state(), [LOCAL, TableView.Fill.new(BOT, true)], 0)
+	assert_bool(view.is_other_seat_here(0)).is_false()
+	assert_bool(view.is_other_seat_here(1)).is_true()
+
+
+func test_other_seat_here_in_a_lesson_is_the_scripted_seat() -> void:
+	var view := _view(States.make_state(), [LOCAL, SCRIPTED], 0)
+	assert_bool(view.is_other_seat_here(0)).is_false()
+	assert_bool(view.is_other_seat_here(1)).is_true()
+
+
+func test_other_seat_here_is_never_a_remote_seat() -> void:
+	var host := _view(States.make_state(), [LOCAL, REMOTE], 0)
+	assert_bool(host.is_other_seat_here(0)).is_false()
+	assert_bool(host.is_other_seat_here(1)).is_false()
+	var server := _view(States.make_state(), [REMOTE, REMOTE], -1)
+	assert_bool(server.is_other_seat_here(0)).is_false()
+	assert_bool(server.is_other_seat_here(1)).is_false()
+
+
+func test_other_seat_here_on_a_client_without_a_game_state() -> void:
+	var view := _view(null, [REMOTE, LOCAL], 1)
+	assert_bool(view.is_other_seat_here(0)).is_false()
+	assert_bool(view.is_other_seat_here(1)).is_false()
+
+
+func test_other_seat_here_is_never_a_seat_off_the_table() -> void:
+	var view := _view(States.make_state(), [LOCAL, LOCAL], 0)
+	assert_bool(view.is_other_seat_here(-1)).is_false()
+	assert_bool(view.is_other_seat_here(2)).is_false()
+
+
+func test_other_seat_here_before_binding_is_no_seat() -> void:
+	var view := TableView.new()
+	assert_bool(view.is_other_seat_here(-1)).is_false()
+	assert_bool(view.is_other_seat_here(0)).is_false()
+	assert_bool(view.is_other_seat_here(1)).is_false()
+
+
 # --- changed: only on a real change ---
 
 

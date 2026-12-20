@@ -865,7 +865,7 @@ func _enter_zone_selection() -> void:
 	waiting_for_zone_select = true
 	card_select_prompt.text = tr("STR_GB_SELECT_ZONE")
 	var active_pid := _get_current_pid()
-	if not _table.is_remote(active_pid) and active_pid != local_player_id:
+	if _table.is_other_seat_here(active_pid):
 		_temporarily_collapse_opponent_hand()
 	else:
 		_temporarily_collapse_hand()
@@ -928,7 +928,7 @@ func _enter_strategy_slot_selection(free: Array[int]) -> void:
 	_strategy_slot_valid = free
 	card_select_prompt.text = tr("STR_GB_SELECT_STRATEGY_ZONE")
 	var active_pid := _get_current_pid()
-	if not _table.is_remote(active_pid) and active_pid != local_player_id:
+	if _table.is_other_seat_here(active_pid):
 		_temporarily_collapse_opponent_hand()
 	else:
 		_temporarily_collapse_hand()
@@ -1358,7 +1358,7 @@ func _begin_drag(card: Control) -> void:
 		board.highlight_discard_zone(true)
 
 	var active_pid := _get_current_pid()
-	if not _table.is_remote(active_pid) and active_pid != local_player_id:
+	if _table.is_other_seat_here(active_pid):
 		_temporarily_collapse_opponent_hand()
 	else:
 		_temporarily_collapse_hand()

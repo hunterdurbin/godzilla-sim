@@ -140,6 +140,14 @@ func is_remote(seat: int) -> bool:
 	return _has_seat(seat) and kind(seat) == SeatKind.REMOTE
 
 
+## Whether `seat` is played at this screen but is not the viewer's: the
+## other seat of a hotseat game, or the seat a bot or a lesson script plays
+## (the board hands its turn over to it). False for the viewer, a remote
+## seat, and a seat that is not one of the Table's (before binding too).
+func is_other_seat_here(seat: int) -> bool:
+	return _has_seat(seat) and kind(seat) != SeatKind.REMOTE and seat != _viewer
+
+
 ## Whether any seat's engine choices open on another screen.
 func has_remote_seats() -> bool:
 	return has_kind(SeatKind.REMOTE)

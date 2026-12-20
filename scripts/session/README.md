@@ -121,13 +121,14 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   they did: candidates for "broadcast if any seat is remote" moving into
   MultiplayerSync.
 - **Reading it.** A board module keeps `BoardModule.find_table(self)` from
-  its `_ready` (the same object for the session's lifetime); GameBoard asks
-  it too (`find_session` accepts the GameBoard root), so `find_table` is the
-  one place an unbound view comes from. GameBoard's seat flags are gone
+  its `_ready` (the same object for the session's lifetime), the one place
+  an unbound view comes from; GameBoard, which owns the session, reads
+  `_session.table`. GameBoard's seat flags are gone
   (`_is_lobby_bot`, `is_hotseat_game`, `is_lesson_game`, `is_bot_game`,
   `is_multiplayer_game`): hotseat is `acting_seat()`
-  following the turn seat, "every other seat shows its hand here" for the
-  log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a lesson's SCRIPTED seat is not one;
+  following the turn seat, `plays_every_seat()` ("every seat is LOCAL") for
+  the log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a
+  lesson's SCRIPTED seat is not a BOT;
   online is `has_remote_seats()` for the table, `is_remote(seat)` for one
   seat's prompt or panel (a seat field that idles at -1 keeps
   `has_remote_seats()` and the viewer compare), `rematch()` for how a
@@ -147,6 +148,10 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
     old `is_bot_game` share, instead of each caller looping `kind()`.
   - `plays_every_seat()`: the hotseat question ("every seat is played at
     this screen", the log viewer's); the doc's interface had no query for it.
+  - `is_other_seat_here(seat)`: a seat played at this screen that is not the
+    viewer's (hotseat's other seat, the bot's or the lesson script's): the
+    hand SelectionController collapses during a placement step. It was
+    `not is_remote(seat) and seat != local_player_id` at three sites.
   - `GameSession.bind_table(config)` / `bind_server_table(seat_count)`: the
     doc places the view on the session but says nothing of who fills it;
     these are the two adapters (a screen, the dedicated server).
