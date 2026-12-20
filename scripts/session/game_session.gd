@@ -117,6 +117,14 @@ func _exit_tree() -> void:
 	replay_recorder = null
 
 
+## The seat whose turn it is: the engine's on host/solo, the last state
+## broadcast's on a client (`client_current_player_id`).
+func current_seat() -> int:
+	if turn_manager:
+		return turn_manager.game_state.current_player_id
+	return client_current_player_id
+
+
 ## Returns the PlayerState for a given player id (0 or 1).
 ## On host/solo peers reads from turn_manager's game state. On client peers
 ## (where turn_manager is null) falls back to the broadcast-state cache.

@@ -902,9 +902,7 @@ func _save_online_reconnect_session() -> void:
 
 
 func _get_current_pid() -> int:
-	if turn_manager:
-		return turn_manager.game_state.current_player_id
-	return _client_current_player_id
+	return _session.current_seat()
 
 
 func _get_player_state(pid: int) -> PlayerState:
@@ -985,11 +983,6 @@ func translated_text(text: String) -> String:
 ## buttons; the row keeps its place so the action panel does not shift.
 func set_step_buttons_shown(on: bool) -> void:
 	action_panel.get_node("Row0").modulate.a = 1.0 if on else 0.0
-
-
-## The seat whose turn it is (host or client state).
-func current_seat() -> int:
-	return _get_current_pid()
 
 
 ## The Save Game button (solo/bot desktop games), or null.

@@ -126,10 +126,11 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   `_session.table`. GameBoard's seat flags are gone
   (`_is_lobby_bot`, `is_hotseat_game`, `is_lesson_game`, `is_bot_game`,
   `is_multiplayer_game`), and so are its `acting_seat()` forwarder and
-  `head_to_head_opponent_seat()` (modules ask the view). `current_seat()`
-  (a client's turn seat is not in the view's source) and
-  `opponent_row_seats()` (AllTogetherLayout's screen order) stay on the
-  board for now: hotseat is
+  `head_to_head_opponent_seat()` (modules ask the view), and its
+  `current_seat()`: whose turn it is is `GameSession.current_seat()` (the
+  engine's on host/solo, `client_current_player_id` on a client; not in the
+  view's source, which a client lacks). `opponent_row_seats()`
+  (AllTogetherLayout's screen order) stays on the board for now: hotseat is
   `acting_seat()`
   following the turn seat, `plays_every_seat()` ("every seat is LOCAL") for
   the log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a

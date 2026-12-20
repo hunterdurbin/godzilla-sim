@@ -34,9 +34,10 @@ extends Node
 ##
 ## Talks to the board only through its public seat API (`player_boards`,
 ## `board_for`, `hand_for`, `hand_space_for`, `hand_space_nodes`,
-## `assign_hand_spaces`, `add_seat`, `current_seat`, `save_game_button`,
-## `set_effect_stack_top`) and named nodes, so a unit test can stand in a
-## fake board (tests/unit/board/test_all_together_layout.gd).
+## `assign_hand_spaces`, `add_seat`, `save_game_button`,
+## `set_effect_stack_top`) and named nodes, and asks the GameSession whose
+## turn it is (`current_seat`), so a unit test can stand in a fake board
+## (tests/unit/board/test_all_together_layout.gd).
 
 const PlayerBoardScene := preload("res://scenes/board/PlayerBoard.tscn")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
@@ -67,6 +68,8 @@ var active: bool = false
 
 ## The GameBoard (a Node: a unit test's fake board has the same API).
 var _board: Node
+## The board's GameSession (whose turn it is).
+var _session: GameSession
 ## The opponents' row (a child of the board's VBoxContainer, above BoardArea).
 var _row: Control = null
 ## Opponent seats left to right: next player … previous player.
@@ -80,6 +83,7 @@ var _tween: Tween = null
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 
 
 func _exit_tree() -> void:
@@ -142,7 +146,7 @@ func build(seats: int, local_seat: int) -> void:
 	var divider := column.get_node_or_null("Divider") as Control
 	if divider:
 		divider.visible = false
-	_turn_seat = _board.current_seat()
+	_turn_seat = _session.current_seat()
 	_update_row_height()
 	_row.resized.connect(_on_row_resized)
 	_board.get_viewport().size_changed.connect(_update_row_height)
@@ -167,7 +171,7 @@ func reset() -> void:
 	_rects.clear()
 	if not active:
 		return
-	_turn_seat = _board.current_seat()
+	_turn_seat = _session.current_seat()
 	_relayout(false)
 
 
