@@ -72,6 +72,7 @@ const OVERLAY_PROPS: Array[String] = ["card_zoom_overlay", "deck_arrange_overlay
 		"zone_stack_view_overlay"]
 
 var _board: Node
+var _table: TableView
 ## Current graph node id ("" = cursor parked; pointer is the active device).
 var _element: String = ""
 var _map: CursorMap = CursorMap.new({})
@@ -132,6 +133,7 @@ var _takeover_frame := -TAKEOVER_GRACE_FRAMES - 1
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 	GamepadHelper.gamepad_detected.connect(_on_gamepad_detected)
 	GamepadHelper.pointer_detected.connect(_on_pointer_detected)
 	GamepadHelper.context_stack_changed.connect(_on_context_stack_changed)
@@ -1495,14 +1497,13 @@ func _hand_card(index: int) -> Control:
 
 
 ## The opp_hand_<i> row is always the seat-relative complement of hand_<i>
-## — the two rows can never alias one CardManager, including while a prompt
-## repoints _ctx_hand_pid. None (-1) at an All Together table: its
-## opponents' hands fan above their own boards and are no cursor stops
-## (BoardNavGraph row_boards; hunterdurbin/godzilla-sim-issue-tracker#232).
+## (the hand seat's Head-to-head opponent) — the two rows can never alias
+## one CardManager, including while a prompt repoints _ctx_hand_pid. None
+## (-1) at an All Together table: its opponents' hands fan above their own
+## boards and are no cursor stops (BoardNavGraph row_boards;
+## hunterdurbin/godzilla-sim-issue-tracker#232).
 func _opp_hand_pid() -> int:
-	if _targets().row_board_count() > 0:
-		return -1
-	return 1 - _hand_pid()
+	return _table.head_to_head_opponent_seat(_hand_pid())
 
 
 ## Whether the acting hand's fan physically sits above the TOP playmat

@@ -912,10 +912,6 @@ func _get_current_player() -> PlayerState:
 	return _get_player_state(_get_current_pid())
 
 
-func _get_opponent_player() -> PlayerState:
-	return _get_player_state(1 - _get_current_pid())
-
-
 ## `seat`'s PlayerBoard (`player_boards`), or null for a seat the table does
 ## not have.
 func board_for(seat: int) -> Control:

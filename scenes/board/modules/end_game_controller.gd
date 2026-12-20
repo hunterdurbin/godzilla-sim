@@ -388,9 +388,10 @@ func upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
 		gs.turn_number = _session.client_turn_number
 		gs.current_phase = _session.client_phase
 		gs.player_names = Array(GameLog.player_names) as Array[String]
-		# Restore opponent's hand from stats snapshot
-		var opponent_id: int = 1 - _board.local_player_id
-		if not _session.client_stats_opponent_hand.is_empty():
+		# Restore the opponent's hand from the stats snapshot (a client is
+		# Head-to-head until hunterdurbin/godzilla-sim-issue-tracker#236).
+		var opponent_id: int = _table.head_to_head_opponent_seat()
+		if opponent_id >= 0 and not _session.client_stats_opponent_hand.is_empty():
 			gs.players[opponent_id].hand.assign(StateCodec.ids_to_cards(_session.client_stats_opponent_hand))
 		# Populate DecklistManager with synced decklist data
 		for i in range(2):

@@ -753,7 +753,8 @@ func _update_mobile_divider() -> void:
 
 func _apply_mobile_board_view() -> void:
 	var local_board: Control = _board.board_for(local_player_id)
-	var opponent_board: Control = _board.board_for(1 - local_player_id)
+	# Head-to-head only: an All Together table has no mobile layout.
+	var opponent_board: Control = _board.board_for(_table.head_to_head_opponent_seat())
 	match _mobile_board_view:
 		MobileBoardView.LOCAL_ENLARGED:
 			local_board.size_flags_stretch_ratio = 0.62
