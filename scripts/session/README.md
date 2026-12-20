@@ -85,8 +85,8 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   Together (hunterdurbin/godzilla-sim-issue-tracker#236) puts the table on
   the wire; StateCodec is unchanged.
 - **Fills come from `SeatFillPolicy`**, the only code that reads
-  NetworkManager / SessionConfig for them (`check_table_view_reads.py`, two
-  ratchets). A policy reads the singletons once, when made
+  NetworkManager / SessionConfig for them (`check_table_view_reads.py`: a
+  ratchet). A policy reads the singletons once, when made
   (`SeatFillPolicy.local(config)`, `SeatFillPolicy.server(seat_count)`), as
   the old flags were set once (NetworkManager's mode changes under a live
   lobby-bot board); `policy.fills(n)` gives one fill per seat of an n-seat
@@ -131,7 +131,10 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   engine's on host/solo, `client_current_player_id` on a client; not in the
   view's source, which a client lacks). Its `opponent_row_seats()` went
   too: the row's left-to-right order is the screen's, not a seat question,
-  so BoardTargets reads `all_together_layout.row_seats()`. Hotseat is
+  so BoardTargets reads `all_together_layout.row_seats()`. `1 - <player id>`
+  in scenes/ is banned (`check_table_view_reads.py`). That completes T3a;
+  T3b (hunterdurbin/godzilla-sim-issue-tracker#264) moves
+  `local_player_id` to `viewer()`. Hotseat is
   `acting_seat()`
   following the turn seat, `plays_every_seat()` ("every seat is LOCAL") for
   the log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a

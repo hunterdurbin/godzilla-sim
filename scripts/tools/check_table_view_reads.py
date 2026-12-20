@@ -7,17 +7,10 @@ modules (maintainability T3a, hunterdurbin/godzilla-sim-issue-tracker#263;
 docs/architecture/maintainability-patterns.md § T3). Their readers moved to
 the view one flag at a time (`_is_lobby_bot` → `is_hotseat_game` →
 `is_lesson_game` → `is_bot_game` → `is_multiplayer_game`) and the flags are
-gone; the `1 - x` idioms follow.
+gone; so are the `1 - x` idioms (T3a is complete).
 `_board.local_player_id` (the design's check regex names it; 144 reads) is
 deferred to T3b, hunterdurbin/godzilla-sim-issue-tracker#264, which moves it to
 `viewer()` and adds it here.
-
-Ratchet (table_view_reads_allowlist.txt; it only shrinks), in scenes/**/*.gd
-(comments stripped):
-- a `_board.<seat flag>` read, for the five flags above;
-- `1 - <player id>` seat arithmetic (a name ending in `pid`, `_id` or
-  `player`, as check_effects_seat_arithmetic.py reads it): the other player
-  only at Head-to-head. Ask `table.opponents_of(seat)`.
 
 Ratchet (seat_fill_reads_allowlist.txt; it only shrinks), in the match
 screen's scenes (scenes/board/**, scenes/cards/**; comments stripped): a
@@ -33,6 +26,11 @@ and have no view to ask, so they are not scanned.
 Strict, in scripts/ and scenes/:
 - a flag whose readers have moved (MOVED_FLAGS) is gone: its forwarder was
   deleted, so any mention of its name is a new reader;
+- in scenes/**/*.gd (comments stripped), `1 - <player id>` seat arithmetic (a
+  name ending in `pid`, `_id` or `player`, as check_effects_seat_arithmetic.py
+  reads it): the other player only at Head-to-head. Ask the view:
+  `opponents_of(seat)`, or `head_to_head_opponent_seat(seat)` for what only
+  Head-to-head has;
 - `NetworkManager.is_lobby_bot_game()` is read only by SeatFillPolicy (the one
   reader of NetworkManager / SessionConfig for seat fills) and defined by
   NetworkManager.
@@ -40,6 +38,7 @@ Strict, in scripts/ and scenes/:
 Built-in pattern self-test.
 
 Usage: python3 scripts/tools/check_table_view_reads.py [--update]
+(--update rewrites seat_fill_reads_allowlist.txt)
 """
 import os
 import re
@@ -48,15 +47,11 @@ import sys
 from check_effects_seat_arithmetic import is_seat_arithmetic
 from gd_ratchet import ROOT, Hits, read_lines, run
 
-ALLOWLIST = os.path.join(ROOT, "scripts", "tools", "table_view_reads_allowlist.txt")
 FILL_ALLOWLIST = os.path.join(ROOT, "scripts", "tools", "seat_fill_reads_allowlist.txt")
-SEAT_FLAGS = ("is_multiplayer_game", "is_bot_game", "is_lesson_game",
-              "is_hotseat_game", "_is_lobby_bot")
 # Flags whose readers have moved to the view (in migration order): all five,
 # their forwarders deleted.
 MOVED_FLAGS = ("_is_lobby_bot", "is_hotseat_game", "is_lesson_game",
                "is_bot_game", "is_multiplayer_game")
-FLAG_READ_RE = re.compile(r"\b_board\.(%s)\b" % "|".join(SEAT_FLAGS))
 MOVED_RE = re.compile(r"\b(%s)\b" % "|".join(MOVED_FLAGS))
 LOBBY_FILL_RE = re.compile(r"\bis_lobby_bot_game\s*\(")
 POLICY = "scripts/session/seat_fill_policy.gd"
@@ -75,17 +70,6 @@ def gd_files(top):
                 yield os.path.relpath(os.path.join(dirpath, f), ROOT)
 
 
-def ratchet_sites(path, lines):
-    """(key, line number) per `_board.<seat flag>` read or `1 - <player id>`
-    in a scenes/ file."""
-    if not path.startswith("scenes/"):
-        return
-    for i, line in enumerate(lines, 1):
-        n = len(FLAG_READ_RE.findall(line)) + (1 if is_seat_arithmetic(line) else 0)
-        for _ in range(n):
-            yield "%s: %s" % (path, line.strip()), i
-
-
 def fill_read_sites(path, lines):
     """(key, line number) per seat-fill read of NetworkManager / SessionConfig
     in the match screen's scenes, outside SeatFillPolicy."""
@@ -100,36 +84,20 @@ def fill_read_sites(path, lines):
 
 
 def strict_violations(path, lines):
-    """'<path>:<line>  <why>' per moved-flag mention or lobby-bot fill read
-    outside its owners."""
+    """'<path>:<line>  <why>' per moved-flag mention, `1 - <player id>` in a
+    scenes/ file, or lobby-bot fill read outside its owners."""
     for i, line in enumerate(lines, 1):
         m = MOVED_RE.search(line)
         if m:
             yield "%s:%d  `%s` was moved to GameSession.table: %s" % (path, i, m.group(1), line.strip())
+        if path.startswith("scenes/") and is_seat_arithmetic(line):
+            yield "%s:%d  `1 - <player id>` is the other player only at Head-to-head: %s" % (path, i, line.strip())
         if LOBBY_FILL_RE.search(line) and path not in LOBBY_OWNERS:
             yield "%s:%d  is_lobby_bot_game() outside SeatFillPolicy: %s" % (path, i, line.strip())
 
 
 def self_test():
     ok = True
-    ratchet = {
-        ("scenes/board/modules/x.gd", "\tif _board.is_multiplayer_game and pid != me:"): 1,
-        ("scenes/board/modules/x.gd", "\tif _board.is_bot_game or _board.is_lesson_game:"): 2,
-        ("scenes/board/modules/x.gd", "\treturn _board.is_hotseat_game"): 1,
-        ("scenes/board/modules/x.gd", "\tvar opp := 1 - _board.local_player_id"): 1,
-        ("scenes/board/modules/x.gd", "\tvar opp: int = 1 - player_id"): 1,
-        ("scenes/board/modules/x.gd", "\tvar opp: int = 1 - pid"): 1,
-        ("scenes/board/modules/x.gd", "\tvar last := size - 1 - i"): 0,
-        ("scenes/board/modules/x.gd", "\tif _board.is_multiplayer_game_x:"): 0,
-        ("scenes/board/modules/x.gd", "\tif is_multiplayer_game:"): 0,
-        ("scenes/board/modules/x.gd", "\tif table.has_remote_seats():"): 0,
-        ("scripts/session/x.gd", "\tif _board.is_multiplayer_game:"): 0,
-    }
-    for (path, src), want in ratchet.items():
-        got = len(list(ratchet_sites(path, [src])))
-        if got != want:
-            print("SELF-TEST mismatch (ratchet, want %d got %d): %s" % (want, got, src))
-            ok = False
     fill = {
         ("scenes/board/player_board.gd", "\tvar local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else 0"): 1,
         ("scenes/cards/card.gd", "\tif NetworkManager.is_multiplayer():"): 1,
@@ -157,6 +125,19 @@ def self_test():
             ok = False
     strict = {
         ("scenes/board/modules/x.gd", "\tif _board._is_lobby_bot:"): True,
+        ("scenes/board/modules/x.gd", "\tif _board.is_multiplayer_game and pid != me:"): True,
+        ("scenes/board/modules/x.gd", "\treturn _board.is_hotseat_game"): True,
+        ("scripts/session/x.gd", "\tif _board.is_bot_game:"): True,
+        ("scenes/board/modules/x.gd", "\tvar opp := 1 - _board.local_player_id"): True,
+        ("scenes/board/modules/x.gd", "\tvar opp: int = 1 - player_id"): True,
+        ("scenes/board/modules/x.gd", "\tvar chosen_id: int = chooser_id if go_first else (1 - chooser_id)"): True,
+        ("scenes/board/modules/x.gd", "\tvar opp: int = 1 - pid"): True,
+        ("scenes/board/modules/x.gd", "\tvar last := size - 1 - i"): False,
+        ("scenes/board/modules/x.gd", "\tif _board.is_multiplayer_game_x:"): False,
+        ("scenes/board/modules/x.gd", "\tif table.has_remote_seats():"): False,
+        ("scenes/board/modules/x.gd", "\tvar opp := _table.head_to_head_opponent_seat(chooser_id)"): False,
+        # scripts/effects/ has its own check (check_effects_seat_arithmetic.py).
+        ("scripts/effects/x.gd", "\tvar opp: int = 1 - pid"): False,
         ("scenes/board/game_board.gd", "var _is_lobby_bot: bool = false"): True,
         ("scenes/board/game_board.gd", "\tvar b := NetworkManager.is_lobby_bot_game()"): True,
         (POLICY, "\t\tlobby_bot = NetworkManager.is_lobby_bot_game()"): False,
@@ -173,29 +154,23 @@ def self_test():
 def main(argv):
     if not self_test():
         return 1
-    hits = Hits()
     fill_hits = Hits()
     strict = []
     for top in ("scripts", "scenes"):
         for path in gd_files(top):
             lines = read_lines(path)
             strict.extend(strict_violations(path, lines))
-            for key, line in ratchet_sites(path, lines):
-                hits.add(key, "%s:%d" % (path, line))
             for key, line in fill_read_sites(path, lines):
                 fill_hits.add(key, "%s:%d" % (path, line))
     for v in strict:
         print("TABLE VIEW  " + v)
     if strict:
         print("\nAsk GameSession.table (TableView): BoardModule.find_table(self) in a"
-              " module, _session.table on the board. SeatFillPolicy alone reads"
-              " NetworkManager for seat fills.")
-    status = run(argv, hits, ALLOWLIST,
-                 "Seat-flag reads through _board and `1 - <player id>` in scenes/, waiting to ask GameSession.table.",
-                 "check_table_view_reads.py", "NEW seat-flag read",
-                 "Ask GameSession.table (TableView) instead: has_remote_seats() /"
-                 " is_remote(seat), kind(seat), is_lesson(), acting_seat(),"
-                 " opponents_of(seat) (hunterdurbin/godzilla-sim-issue-tracker#263).")
+              " module, _session.table on the board: has_remote_seats() /"
+              " is_remote(seat), kind(seat), is_lesson(), acting_seat(),"
+              " opponents_of(seat), head_to_head_opponent_seat(seat)"
+              " (hunterdurbin/godzilla-sim-issue-tracker#263). SeatFillPolicy alone"
+              " reads NetworkManager for seat fills.")
     fill_status = run(argv, fill_hits, FILL_ALLOWLIST,
                       "Seat-fill reads of NetworkManager / SessionConfig in the match screen's scenes, waiting to ask GameSession.table.",
                       "check_table_view_reads.py", "NEW seat-fill read",
@@ -203,7 +178,7 @@ def main(argv):
                       " NetworkManager / SessionConfig for seat fills; the board asks"
                       " has_remote_seats() / is_remote(seat), has_kind(kind), is_lesson(),"
                       " is_lobby_bot(), viewer() (hunterdurbin/godzilla-sim-issue-tracker#263).")
-    return 1 if strict else (status or fill_status)
+    return 1 if strict else fill_status
 
 
 if __name__ == "__main__":
