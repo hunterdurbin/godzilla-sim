@@ -52,13 +52,6 @@ var _pending_indicator_label: Label = null
 var _action_submitted_ms: int = 0
 const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before we call the server unresponsive
 
-# Multiplayer state
-## The viewer seat, copied from `_session.table.viewer()` in _ready for the
-## modules and session code still reading the board's field
-## (hunterdurbin/godzilla-sim-issue-tracker#264). GameBoard itself asks the
-## view; the field goes once its last reader does.
-var local_player_id: int = 0
-
 # Client-side state (populated from host RPCs). Owned by GameSession;
 # forwarding properties under the old names during extraction.
 var _client_players: Array[PlayerState]:
@@ -418,9 +411,8 @@ func _ready() -> void:
 	CardScript.clear_texture_cache()
 
 	# Which Table, how each seat is filled and whose side this screen shows
-	# (SeatFillPolicy): bound once, before anything reads the seat flags.
+	# (SeatFillPolicy): bound once, before anything asks the view.
 	_session.bind_table(session_config_override)
-	local_player_id = _session.table.viewer()
 	# Game actions and engine-choice answers leave through one port (ADR 0009):
 	# a client sends them to the host, a host / solo board to its own engine.
 	if _session.table.has_remote_seats() and not NetworkManager.is_host():

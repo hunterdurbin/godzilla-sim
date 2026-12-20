@@ -90,7 +90,7 @@ needed to catch a forgotten step.
 
 For scenes other than a running board (menus, deck builder) write a driver.
 `GameBoard.tscn` is directly launchable: with default autoload state
-(`NetworkManager.mode == Mode.SOLO`, `local_player_id -1 → 0`) it starts a
+(`NetworkManager.mode == Mode.SOLO`, `NetworkManager.local_player_id -1 → 0`) it starts a
 real solo hotseat game immediately (P1 goes first, decks load from
 DecklistManager). Wrap it in a throwaway driver scene at the project root
 (**delete both files when done**):

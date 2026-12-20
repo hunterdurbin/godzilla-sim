@@ -91,7 +91,7 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   the old flags were set once (NetworkManager's mode changes under a live
   lobby-bot board); `policy.fills(n)` gives one fill per seat of an n-seat
   match. GameBoard calls `GameSession.bind_table(session_config_override)`
-  first thing in `_ready`; `local_player_id` is the view's `viewer()`. The
+  first thing in `_ready`; whose side it shows is the view's `viewer()`. The
   dedicated server's HeadlessBoard calls `bind_server_table(seat_count)`:
   every seat REMOTE, `viewer()` -1. The harness stub calls
   `bind_client_table(seat)` when the server seats it (it has no
@@ -135,12 +135,13 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   too: the row's left-to-right order is the screen's, not a seat question,
   so BoardTargets reads `all_together_layout.row_seats()`. `1 - <player id>`
   in scenes/ is banned (`check_table_view_reads.py`). That completes T3a.
-  T3b (hunterdurbin/godzilla-sim-issue-tracker#264) moves GameBoard's
-  `local_player_id` (a copy of `viewer()`) to `viewer()`: the session layer,
-  the dedicated server and the harness read the view (in scripts/ the name is
-  NetworkManager's only), and the board's readers shrink a ratchet
-  (`check_table_view_reads.py`) that turns into a ban at 0, when the field
-  goes. Hotseat is
+  T3b (hunterdurbin/godzilla-sim-issue-tracker#264) is complete too:
+  GameBoard's `local_player_id` (a copy of `viewer()`) is deleted, and the
+  view's `viewer()` is the only answer to "whose side does this screen show"
+  (the session layer, the dedicated server, the harness, the board and its
+  modules all ask it). Outside NetworkManager (the network's seat, pre-Table
+  state) the name is banned in scripts/, scenes/ and tests/
+  (`check_table_view_reads.py`). Hotseat is
   `acting_seat()`
   following the turn seat, `plays_every_seat()` ("every seat is LOCAL") for
   the log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a
@@ -167,13 +168,14 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   - `is_other_seat_here(seat)`: a seat played at this screen that is not the
     viewer's (hotseat's other seat, the bot's or the lesson script's): the
     hand SelectionController collapses during a placement step. It was
-    `not is_remote(seat) and seat != local_player_id` at three sites.
+    `not is_remote(seat) and seat != <the board's viewer copy>` at three
+    sites.
   - `head_to_head_opponent_seat(seat = viewer())`: the one opponent at a
     Head-to-head table, -1 at All Together (no one opponent). What only
     Head-to-head has asks it: the opponent hand and its buttons, the mobile
     layout's other board, a client's one peer (chat, rematch deck), the
     pad's opponent-hand row. It was GameBoard's
-    (`-1 if all_together_layout.active else 1 - local_player_id`) and the
+    (`-1 if all_together_layout.active else 1 - <the viewer>`) and the
     `1 - x` idioms; `opponents_of(seat)[0]` would silently pick one opponent
     at All Together.
   - `is_head_to_head()`: which game the board starts (Head-to-head's
