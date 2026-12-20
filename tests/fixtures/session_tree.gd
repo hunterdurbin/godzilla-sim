@@ -15,9 +15,10 @@ extends RefCounted
 ##       _tree.board.free()
 
 
-## The one board field the session layer reads.
+## Stands in for GameBoard by name only: the session layer reads no board
+## field (it asks its TableView; hunterdurbin/godzilla-sim-issue-tracker#264).
 class StubBoard extends Node:
-	var local_player_id: int = 0
+	pass
 
 
 var board: StubBoard
