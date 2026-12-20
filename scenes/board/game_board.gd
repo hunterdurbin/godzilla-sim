@@ -18,10 +18,11 @@ signal lesson_restart_requested
 
 ## Forwarding property into GameSession (session owns it; only exists on
 ## host/solo). Kept under the old name during extraction so existing code
-## keeps working — reads/writes go through _session.
+## keeps working. Read-only: a match is replaced or dropped only through the
+## session (start_host_session, discard_match), which tears the old one down
+## (hunterdurbin/godzilla-sim-issue-tracker#281).
 var turn_manager: TurnManager:
 	get: return _session.turn_manager
-	set(v): _session.turn_manager = v
 const CardScript := preload("res://scenes/cards/card.gd")
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 
@@ -1381,7 +1382,7 @@ func _execute_rematch() -> void:
 	if not _session.table.has_remote_seats() or NetworkManager.is_host():
 		# Tear the old match down, not just drop it: its engine graph is
 		# cyclic and leaks otherwise (hunterdurbin/godzilla-sim-issue-tracker#281).
-		_session.release_match()
+		_session.discard_match()
 		await get_tree().process_frame
 
 		# Solo v Bot: seed RNG for deterministic behavior

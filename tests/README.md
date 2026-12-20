@@ -38,6 +38,7 @@ tests/
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
 ├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd,
 │                        # lesson_play.gd (a shipped lesson played headless),
+│                        # session_tree.gd (a GameSession under a stub board),
 │                        # lessons/ (lesson files, e.g. every_step_kind.json)
 ├── harness/             # multiplayer integration harness — see harness/README.md
 ├── sim/                 # bot self-play simulation — see sim/README.md
@@ -74,6 +75,10 @@ tests/
   (`LessonPlay`: the file check, the exhaustive per-step action and answer
   probes, the goal and the Back rules; the suite adds the lesson's own
   board checks).
+- Session suites that need a GameSession in the board's tree (a stub
+  GameBoard holding it, with its MultiplayerSync and optionally its
+  EffectUIRouter) build it with `fixtures/session_tree.gd`
+  (`SessionTree.new(self, with_router)`); the suite frees `.board`.
 - `fixtures/states.gd` `States.make_table(n, opts)` builds an n-seat state
   (3+ seats: an All Together table) with options `p0` … `p<n-1>`;
   `make_state` is its two-seat Head-to-head form.

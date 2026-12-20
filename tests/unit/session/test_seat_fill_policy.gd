@@ -6,15 +6,11 @@ extends GdUnitTestSuite
 ## hunterdurbin/godzilla-sim-issue-tracker#263). The only code that reads
 ## those singletons for seat fills (scripts/tools/check_table_view_reads.py).
 
-## The one board field the session layer reads (test_automated_seat.gd).
-class StubBoard extends Node:
-	var local_player_id: int = 0
-
-
 const LOCAL := TableView.SeatKind.LOCAL
 const REMOTE := TableView.SeatKind.REMOTE
 const BOT := TableView.SeatKind.BOT
 const SCRIPTED := TableView.SeatKind.SCRIPTED
+const SessionTree := preload("res://tests/fixtures/session_tree.gd")
 
 var _mode_before: NetworkManager.Mode
 var _pid_before: int
@@ -185,22 +181,11 @@ func test_the_policy_is_read_once() -> void:
 # --- On the session: the fills follow the GameState it runs ---
 
 
-## A session in the board's tree contract (GameBoard/GameSession), as
-## test_automated_seat.gd builds it.
+## A session in the board's tree contract (GameBoard/GameSession).
 func _session_in_tree() -> GameSession:
-	var board: StubBoard = auto_free(StubBoard.new())
-	board.name = "GameBoard"
-	var session := GameSession.new()
-	session.name = "GameSession"
-	var sync := MultiplayerSync.new()
-	sync.name = "MultiplayerSync"
-	session.add_child(sync)
-	var router := EffectUIRouter.new()
-	router.name = "EffectUIRouter"
-	session.add_child(router)
-	board.add_child(session)
-	add_child(board)
-	return session
+	var tree := SessionTree.new(self, true)
+	auto_free(tree.board)
+	return tree.session
 
 
 func _all_together_save(seats: int) -> Dictionary:
