@@ -179,7 +179,7 @@ func _on_export_log_pressed() -> void:
 		return
 	# Local-only notification: append_remote_entry never enters the MP
 	# broadcast buffer, so the opponent's log is unaffected.
-	_board._log_chat.append_remote_entry(GameLog.log_exported(_board.local_player_id, path.get_file()))
+	_board._log_chat.append_remote_entry(GameLog.log_exported(_table.viewer(), path.get_file()))
 
 
 # --- Concede / Main Menu ---
@@ -209,7 +209,7 @@ func _on_main_menu_pressed() -> void:
 		elif connected and _board.turn_manager and not _board.turn_manager.is_game_over:
 			# Mid-game exit counts as concession
 			if NetworkManager.is_host():
-				_board.turn_manager.concede(_board.local_player_id)
+				_board.turn_manager.concede(_table.viewer())
 			else:
 				RpcLogger.log_send("concede", 0)
 				_board._sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)

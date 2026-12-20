@@ -97,7 +97,7 @@ func _show_choice() -> void:
 ## player has visual context during the first/second choice. Does NOT sync hands,
 ## decks, or any other game state — those become visible once the game starts.
 func _show_local_starter_monster() -> void:
-	var monster_deck: Array = DecklistManager.get_player_monster_deck(_board.local_player_id)
+	var monster_deck: Array = DecklistManager.get_player_monster_deck(_table.viewer())
 	var rank1: Dictionary = {}
 	for m in monster_deck:
 		if m.get("rank", 0) == 1:
@@ -105,12 +105,12 @@ func _show_local_starter_monster() -> void:
 			break
 	if rank1.is_empty():
 		return
-	var local_board: Control = _board.board_for(_board.local_player_id)
+	var local_board: Control = _board.board_for(_table.viewer())
 	if not local_board:
 		return
 	if local_board.has_method("apply_monster_gradient"):
 		local_board.apply_monster_gradient(rank1)
-	var temp_state := PlayerState.new(_board.local_player_id)
+	var temp_state := PlayerState.new(_table.viewer())
 	temp_state.current_monster = rank1
 	temp_state.monster_zone = int(rank1.get("start_zone", 1))
 	if local_board.has_method("_sync_monster"):
@@ -151,7 +151,7 @@ func rpc_waiting() -> void:
 ## Host -> Client: ask the client to choose first/second
 func rpc_choice_requested() -> void:
 	choosing = true
-	chooser_id = _board.local_player_id
+	chooser_id = _table.viewer()
 	_show_choice()
 
 
