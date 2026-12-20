@@ -2225,8 +2225,6 @@ func _on_player_names_updated() -> void:
 			_turn_tracker_headers[i].text = GameLog.player_name(i)
 
 
-# --- Multiplayer: State deserialization (client) ---
-
 # --- Stats upload ---
 
 func _upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
