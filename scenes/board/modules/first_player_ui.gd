@@ -6,9 +6,13 @@ extends Node
 ## and the four RPC bodies that carry the flow across peers.
 ##
 ## The game-start orchestration stays in game_board._start_game(): it calls
-## start_choice()/start_waiting(), awaits `result >= 0`, then finish().
+## start_choice()/start_waiting(), awaits `result >= 0`, then finish(). The
+## chooser opens only at Head-to-head: at All Together the first player is
+## drawn (AT-4.2.1; hunterdurbin/godzilla-sim-issue-tracker#269), so "go
+## second" names the one opponent.
 
 var _board: Node
+var _table: TableView
 
 var choosing: bool = false
 var chooser_id: int = -1 # Player who gets to decide
@@ -17,6 +21,7 @@ var result: int = -1 # Resolved first player id (-1 = pending)
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 
 
 ## Reset pending state and show the go-first/go-second buttons (local chooser).
@@ -126,7 +131,7 @@ func _cleanup_ui() -> void:
 func _on_chosen(go_first: bool) -> void:
 	if not choosing:
 		return
-	var chosen_id: int = chooser_id if go_first else (1 - chooser_id)
+	var chosen_id: int = chooser_id if go_first else _table.head_to_head_opponent_seat(chooser_id)
 
 	# Local: the board's sink sets `result`; client: sent to the host. The
 	# buttons go once the policy accepts the choice (refused, they stay).
