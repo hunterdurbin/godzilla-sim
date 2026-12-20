@@ -55,11 +55,11 @@ func _local_space() -> Control:
 ## an All Together table, which hides the buttons
 ## (hunterdurbin/godzilla-sim-issue-tracker#232).
 func _opponent_hand() -> Node2D:
-	return _board.hand_for(_board.head_to_head_opponent_seat())
+	return _board.hand_for(_table.head_to_head_opponent_seat())
 
 
 func _opponent_space() -> Control:
-	return _board.hand_space_for(_board.head_to_head_opponent_seat())
+	return _board.hand_space_for(_table.head_to_head_opponent_seat())
 
 
 func _on_hand_toggle_pressed() -> void:
@@ -104,7 +104,7 @@ func _on_sort_hand_pressed() -> void:
 
 
 func _on_opponent_sort_hand_pressed() -> void:
-	sort_player_hand(_board.head_to_head_opponent_seat())
+	sort_player_hand(_table.head_to_head_opponent_seat())
 
 
 func sort_player_hand(player_id: int) -> void:

@@ -135,6 +135,18 @@ func opponents_of(seat: int = viewer()) -> Array[int]:
 	return out
 
 
+## `seat`'s one opponent at a Head-to-head table (the other seat); -1 at an
+## All Together table, which has no one opponent, and for a seat that is not
+## the Table's (a Spectator's or the dedicated server's viewer, before
+## binding). For what only Head-to-head has: the opponent hand and its
+## buttons, the mobile layout's other board, a client's one peer.
+func head_to_head_opponent_seat(seat: int = viewer()) -> int:
+	if table() != GameState.Table.HEAD_TO_HEAD:
+		return -1
+	var opponents := opponents_of(seat)
+	return opponents[0] if not opponents.is_empty() else -1
+
+
 ## Whether `seat`'s engine choices open on another screen.
 func is_remote(seat: int) -> bool:
 	return _has_seat(seat) and kind(seat) == SeatKind.REMOTE

@@ -946,14 +946,6 @@ func assign_hand_spaces(spaces: Dictionary[int, Control]) -> void:
 	_hand_spaces = spaces
 
 
-## The other seat at a Head-to-head table (the opponent hand buttons, the
-## opponent hand fan); -1 at an All Together table, which has no one
-## opponent (its hands: AllTogetherLayout; the buttons stay hidden there,
-## hunterdurbin/godzilla-sim-issue-tracker#232).
-func head_to_head_opponent_seat() -> int:
-	return -1 if all_together_layout.active else 1 - local_player_id
-
-
 ## Adds the next seat's board and hand (an All Together table;
 ## AllTogetherLayout puts `pboard` in the tree first): `board_for` /
 ## `hand_for` find them from now on. The hand goes after the last hand node.

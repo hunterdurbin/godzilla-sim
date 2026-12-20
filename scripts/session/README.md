@@ -152,6 +152,14 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
     viewer's (hotseat's other seat, the bot's or the lesson script's): the
     hand SelectionController collapses during a placement step. It was
     `not is_remote(seat) and seat != local_player_id` at three sites.
+  - `head_to_head_opponent_seat(seat = viewer())`: the one opponent at a
+    Head-to-head table, -1 at All Together (no one opponent). What only
+    Head-to-head has asks it: the opponent hand and its buttons, the mobile
+    layout's other board, a client's one peer (chat, rematch deck), the
+    pad's opponent-hand row. It was GameBoard's
+    (`-1 if all_together_layout.active else 1 - local_player_id`) and the
+    `1 - x` idioms; `opponents_of(seat)[0]` would silently pick one opponent
+    at All Together.
   - `GameSession.bind_table(config)` / `bind_server_table(seat_count)`: the
     doc places the view on the session but says nothing of who fills it;
     these are the two adapters (a screen, the dedicated server).

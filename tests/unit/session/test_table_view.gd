@@ -344,6 +344,41 @@ func test_other_seat_here_before_binding_is_no_seat() -> void:
 	assert_bool(view.is_other_seat_here(1)).is_false()
 
 
+# --- head_to_head_opponent_seat: the one opponent at Head-to-head ---
+
+
+func test_head_to_head_opponent_is_the_other_seat() -> void:
+	var view := _view(States.make_state(), [LOCAL, BOT], 0)
+	assert_int(view.head_to_head_opponent_seat()).is_equal(1)
+	assert_int(view.head_to_head_opponent_seat(0)).is_equal(1)
+	assert_int(view.head_to_head_opponent_seat(1)).is_equal(0)
+
+
+func test_head_to_head_opponent_defaults_to_the_viewers() -> void:
+	var view := _view(States.make_state(), [REMOTE, LOCAL], 1)
+	assert_int(view.head_to_head_opponent_seat()).is_equal(0)
+
+
+func test_head_to_head_opponent_on_a_client_without_a_game_state() -> void:
+	var view := _view(null, [REMOTE, LOCAL], 1)
+	assert_int(view.head_to_head_opponent_seat()).is_equal(0)
+
+
+func test_head_to_head_opponent_is_none_at_an_all_together_table() -> void:
+	var view := _view(States.make_table(3), [LOCAL, BOT, BOT], 0)
+	assert_int(view.head_to_head_opponent_seat()).is_equal(-1)
+	assert_int(view.head_to_head_opponent_seat(1)).is_equal(-1)
+
+
+func test_head_to_head_opponent_of_no_seat_is_none() -> void:
+	var server := _view(States.make_state(), [REMOTE, REMOTE], -1)
+	assert_int(server.head_to_head_opponent_seat()).is_equal(-1)
+	var view := _view(States.make_state(), [LOCAL, LOCAL], 0)
+	assert_int(view.head_to_head_opponent_seat(-1)).is_equal(-1)
+	assert_int(view.head_to_head_opponent_seat(2)).is_equal(-1)
+	assert_int(TableView.new().head_to_head_opponent_seat()).is_equal(-1)
+
+
 # --- changed: only on a real change ---
 
 
