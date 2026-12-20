@@ -24,8 +24,6 @@ scenes/board/game_board.gd: input_router.submit(BoardIntent.confirm_step(local_p
 scenes/board/game_board.gd: local_player_id = _session.table.viewer()
 scenes/board/game_board.gd: log_view.viewer_seat = GameLog.NO_VIEWER if _session.table.plays_every_seat() else local_player_id
 scenes/board/game_board.gd: var local_player_id: int = 0
-scenes/board/modules/effect_highlight_controller.gd: var border := Color(0.7, 0.4, 1.0) if pid != _board.local_player_id else Color(0.25, 0.85, 1.0)
-scenes/board/modules/effect_stack_panel.gd: var is_opponent: bool = int(row.get("player_id", -1)) != _board.local_player_id
 scenes/board/modules/end_game_controller.gd: DecklistManager.select_deck_for_player(_board.local_player_id, rematch_deck_name)
 scenes/board/modules/end_game_controller.gd: SfxManager.play("game_win" if winner_id == _board.local_player_id else "game_lose")
 scenes/board/modules/end_game_controller.gd: SfxManager.play("game_win" if winner_id == _board.local_player_id else "game_lose")
@@ -42,13 +40,5 @@ scenes/board/modules/reconnect_controller.gd: _board._upload_stats(_board.local_
 scenes/board/modules/reconnect_controller.gd: _board._upload_stats(_board.local_player_id, "Opponent disconnected", true)
 scenes/board/modules/reconnect_controller.gd: if peer_id != 1 and NetworkManager.peer_player_map[peer_id] != _board.local_player_id:
 scenes/board/modules/reconnect_controller.gd: if player_id == _board.local_player_id:
-scenes/board/modules/selection_controller.gd: get: return _board.local_player_id
-scenes/board/modules/selection_controller.gd: if _table.has_remote_seats() and _discard_player_id != local_player_id:
-scenes/board/modules/selection_controller.gd: if _table.has_remote_seats() and _hand_card_player_id != local_player_id:
-scenes/board/modules/selection_controller.gd: if _table.has_remote_seats() and _hand_card_player_id != local_player_id:
-scenes/board/modules/selection_controller.gd: var local_player_id: int:
 scenes/board/modules/system_menu_controller.gd: _board._log_chat.append_remote_entry(GameLog.log_exported(_board.local_player_id, path.get_file()))
 scenes/board/modules/system_menu_controller.gd: _board.turn_manager.concede(_board.local_player_id)
-scenes/board/modules/turn_tracker.gd: 0: return pid == _board.local_player_id
-scenes/board/modules/turn_tracker.gd: 1: return pid != _board.local_player_id
-scenes/board/modules/turn_tracker.gd: var text: String = tr("STR_GB_YOUR_TURN") if pid == _board.local_player_id else tr("STR_GB_OPPONENT_TURN")

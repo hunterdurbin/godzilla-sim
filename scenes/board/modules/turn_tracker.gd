@@ -239,8 +239,8 @@ func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: i
 ## player id is 0, so "own turn" means Player 1's turn there.
 func _indicator_applies(mode: int, pid: int) -> bool:
 	match mode:
-		0: return pid == _board.local_player_id
-		1: return pid != _board.local_player_id
+		0: return pid == _table.viewer()
+		1: return pid != _table.viewer()
 		2: return true
 		_: return false
 
@@ -262,7 +262,7 @@ func _maybe_show_turn_toast(pid: int, first_apply: bool) -> void:
 	var toast: Node = _board.get_node_or_null("TurnToast")
 	if toast == null:
 		return
-	var text: String = tr("STR_GB_YOUR_TURN") if pid == _board.local_player_id else tr("STR_GB_OPPONENT_TURN")
+	var text: String = tr("STR_GB_YOUR_TURN") if pid == _table.viewer() else tr("STR_GB_OPPONENT_TURN")
 	toast.show_turn_toast(text)
 
 
