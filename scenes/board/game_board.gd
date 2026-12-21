@@ -282,7 +282,7 @@ var _selected_card_data: Dictionary:
 var _awaiting_confirmation: bool = false
 ## The ask view last seen (`_on_ask_view_changed`).
 var _announced_view: AskView = null
-## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STEP).
+## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STAGE).
 var _confirmation_seat: int = -1
 var _leave_dialog: ConfirmationDialog = null
 
@@ -957,7 +957,7 @@ func _on_awaiting_action(_valid_actions: Array) -> void:
 
 
 ## Draw / next-turn step for `seat` (the local player answering it). Confirm
-## answers it through BoardInputRouter (CONFIRM_STEP), whose executor calls
+## answers it through BoardInputRouter (CONFIRM_STAGE), whose executor calls
 ## _close_step_confirmation — no coroutine waits on the button, so a rematch
 ## or teardown mid-step leaves nothing behind.
 func _show_confirmation(prompt: String, seat: int) -> void:
@@ -972,7 +972,7 @@ func _show_confirmation(prompt: String, seat: int) -> void:
 ## The step confirmation's Confirm, enabled when the policy allows it.
 func _apply_confirmation_offer() -> void:
 	btn_confirm.disabled = not input_router.allows(
-			BoardIntent.confirm_step(_confirmation_seat, BoardIntent.PROBE))
+			BoardIntent.confirm_stage(_confirmation_seat, BoardIntent.PROBE))
 
 
 ## Take down the shown step confirmation (no-op when none is shown, e.g. an
@@ -1891,8 +1891,8 @@ func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
 	var seat := _session.table.viewer()
 	if _player_settings[seat].get(setting, false) \
-			and input_router.allows(BoardIntent.confirm_step(seat, BoardIntent.PROBE)):
-		input_router.submit(BoardIntent.confirm_step(seat, &"auto_skip"))
+			and input_router.allows(BoardIntent.confirm_stage(seat, BoardIntent.PROBE)):
+		input_router.submit(BoardIntent.confirm_stage(seat, &"auto_skip"))
 		return
 	_show_confirmation(prompt, seat)
 

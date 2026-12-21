@@ -32,7 +32,7 @@ enum Kind {
 	PLAY, ## take `action` with `card_id` (into `zone` for a battle card, strategy zone `strategy_idx` for a strategy card)
 	END_MAIN, ## pass the main phase
 	ANSWER, ## answer the engine choice `prompt` (`value` / `card_id` / `zone` / `strategy_idx`); `opponent_choice`: `value` = the seat, `zone` = the lit card it was picked on (-1 none)
-	CONFIRM_STEP, ## acknowledge a draw / next-turn step
+	CONFIRM_STAGE, ## acknowledge an engine phase pause (PlayerInput.confirm_step: the draw, the next turn); named "stage", since a Step is a lesson step (GLOSSARY)
 	CHOOSE_FIRST_PLAYER, ## the coin-flip winner's choice: `value` = seat going first
 	CONCEDE, ## give up the match: `seat` concedes. Never refused — a player can always leave (a lesson hides the button instead)
 	# Read-only: looking (zoom, viewers, the log, hand sort). Never refused.
@@ -194,8 +194,8 @@ static func answer(answer_seat: int, answer_prompt: StringName, answer_source: S
 	return intent
 
 
-static func confirm_step(confirm_seat: int, confirm_source: StringName) -> BoardIntent:
-	return BoardIntent.new(Kind.CONFIRM_STEP, confirm_seat, confirm_source)
+static func confirm_stage(confirm_seat: int, confirm_source: StringName) -> BoardIntent:
+	return BoardIntent.new(Kind.CONFIRM_STAGE, confirm_seat, confirm_source)
 
 
 static func choose_first_player(chooser: int, first_seat: int, choose_source: StringName) -> BoardIntent:

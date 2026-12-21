@@ -232,7 +232,7 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 			_board._session.commands.submit_action(CardEnums.ActionType.PASS)
 		BoardIntent.Kind.ANSWER:
 			_answer(intent, commands)
-		BoardIntent.Kind.CONFIRM_STEP:
+		BoardIntent.Kind.CONFIRM_STAGE:
 			_board._close_step_confirmation()
 			commands.resolve_confirmation()
 		BoardIntent.Kind.CHOOSE_FIRST_PLAYER:
@@ -269,7 +269,7 @@ func _on_cancel_pressed() -> void:
 ## that commit.
 func _on_confirm_pressed() -> void:
 	if _board._awaiting_confirmation:
-		submit(BoardIntent.confirm_step(_board._confirmation_seat, &"confirm_button"))
+		submit(BoardIntent.confirm_stage(_board._confirmation_seat, &"confirm_button"))
 		return
 	var asks := _asks()
 	if asks != null and (asks.skip(&"skip") or asks.confirm(&"confirm_button")):

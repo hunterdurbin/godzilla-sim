@@ -477,7 +477,7 @@ func _ready() -> void:
 		return
 	_board.btn_confirm.pressed.emit()
 	await _tick(2)
-	golden.append("CONFIRM_STEP seat=0 source=confirm_button")
+	golden.append("CONFIRM_STAGE seat=0 source=confirm_button")
 	if not confirmed[0]:
 		_fail("step confirmation not answered")
 		return

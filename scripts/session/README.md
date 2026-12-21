@@ -368,7 +368,7 @@ On the board, nothing calls the port but `BoardInputRouter`
 (`scenes/board/modules/board_input_router.gd`, ADR 0009,
 hunterdurbin/godzilla-sim-issue-tracker#178): input handlers build a
 `BoardIntent` (`PLAY`, `END_MAIN`, `ANSWER` with the `resolve_<kind>` name
-as `prompt`, `CONFIRM_STEP`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
+as `prompt`, `CONFIRM_STAGE`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
 `submit` it; the router's executor resolves hand indices from the card ids,
 runs the board's `_before_action_sent` bookkeeping for a game action and
 calls the port. The steps toward one — an action button (`BEGIN_ACTION`),

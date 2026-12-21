@@ -387,7 +387,7 @@ func is_busy() -> bool:
 ## a step confirmation (an engine pacing hook, which auto-skip answers too).
 func holds(intent: BoardIntent) -> bool:
 	return is_busy() and not intent.is_never_refused() \
-			and intent.kind != BoardIntent.Kind.CONFIRM_STEP
+			and intent.kind != BoardIntent.Kind.CONFIRM_STAGE
 
 
 ## Queue flights received from the host, in order.
