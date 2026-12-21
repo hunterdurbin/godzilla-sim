@@ -38,7 +38,10 @@ tests/
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
 ├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd,
 │                        # change_finish_spy.gd (a ChangeFinish tracing settle / settled /
-│                        # close_fold; its ReportSpy traces the leave/destroy/strategy reports),
+│                        # close_fold; its ReportSpy traces every change report: when invading,
+│                        # monster advance, enter, battle_card_played, monster_played,
+│                        # zone_changed, leave, destroy, strategy, hand discard, return from
+│                        # the discard pile, draw, Rage; its CrushSpy traces the crush stage),
 │                        # lesson_play.gd (a shipped lesson played headless),
 │                        # lessons/ (lesson files, e.g. every_step_kind.json)
 ├── harness/             # multiplayer integration harness — see harness/README.md

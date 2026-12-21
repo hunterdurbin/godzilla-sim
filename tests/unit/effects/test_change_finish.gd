@@ -16,87 +16,7 @@ extends GdUnitTestSuite
 const States := preload("res://tests/fixtures/states.gd")
 const Cards := preload("res://tests/fixtures/cards.gd")
 const Probe := preload("res://tests/fixtures/effects/monster_movement_probe.gd")
-
-
-## Records the change reports the finish makes, in order.
-class SpyDispatcher:
-	extends TriggerDispatcher
-	var trace: Array[String]
-
-	func _init(into: Array[String]) -> void:
-		trace = into
-
-	func trigger_when_invading(player_id: int, from_zone: int, to_zone: int) -> Array[EffectContext]:
-		trace.append("report:when_invading(%d,%d,%d)" % [player_id, from_zone, to_zone])
-		return [] as Array[EffectContext]
-
-	func trigger_monster_advance(player_id: int, from_zone: int, to_zone: int) -> void:
-		trace.append("report:monster_advance(%d,%d,%d)" % [player_id, from_zone, to_zone])
-
-	func trigger_enter(player_id: int, card_data: Dictionary, from_effect: bool = false,
-			through_evolution: bool = false, by_play: bool = true) -> void:
-		trace.append("report:enter(%d,%s,%s,%s,%s)" % [player_id, card_data.get("id"), from_effect,
-				through_evolution, by_play])
-
-	func trigger_battle_card_played(player_id: int, card_data: Dictionary, zone_index: int,
-			played_from_deck: bool = false) -> void:
-		trace.append("report:battle_card_played(%d,%s,%d,%s)" % [player_id, card_data.get("id"), zone_index,
-				played_from_deck])
-
-	func trigger_monster_played(player_id: int, old_monster: Dictionary, new_monster: Dictionary,
-			discard_snapshot: Array = []) -> void:
-		trace.append("report:monster_played(%d,%s,%s,%d)" % [player_id, old_monster.get("id", ""),
-				new_monster.get("id"), discard_snapshot.size()])
-
-	func trigger_leave_play(player_id: int, leaving_card: Dictionary, zone_index: int) -> void:
-		trace.append("report:leave_play(%d,%s,%d)" % [player_id, leaving_card.get("id"), zone_index])
-
-	func trigger_on_destroy(player_id: int, destroyed_card: Dictionary, zone_idx: int) -> void:
-		trace.append("report:on_destroy(%d,%s,%d)" % [player_id, destroyed_card.get("id"), zone_idx])
-
-	func trigger_crush_and_revenge(player_id: int, card_data: Dictionary, crushed: bool) -> void:
-		trace.append("report:crush_and_revenge(%d,%s,%s)" % [player_id, card_data.get("id"), crushed])
-
-	func trigger_zone_card_destroyed(player_id: int, destroyed_card: Dictionary, zone_idx: int) -> void:
-		trace.append("report:zone_card_destroyed(%d,%s,%d)" % [player_id, destroyed_card.get("id"), zone_idx])
-
-	func trigger_zone_changed(player_id: int, moved_card: Dictionary, from_zone: int, to_zone: int) -> void:
-		trace.append("report:zone_changed(%d,%s,%d,%d)" % [player_id, moved_card.get("id"), from_zone, to_zone])
-
-	func trigger_strategy_discarded(player_id: int, strategy_card: Dictionary) -> void:
-		trace.append("report:strategy_discarded(%d,%s)" % [player_id, strategy_card.get("id")])
-
-	func trigger_strategy_area_left(player_id: int, strategy_card: Dictionary) -> void:
-		trace.append("report:strategy_area_left(%d,%s)" % [player_id, strategy_card.get("id")])
-
-	func trigger_hand_cards_discarded_batch(player_id: int, cards: Array, cause: CardMover.DiscardCause,
-			cause_player_id: int) -> void:
-		trace.append("report:hand_cards_discarded_batch(%d,%d,%d,%d)" % [player_id, cards.size(), cause,
-				cause_player_id])
-
-	func trigger_card_returned_from_discard(returning_player_id: int, card: Dictionary) -> void:
-		trace.append("report:card_returned_from_discard(%d,%s)" % [returning_player_id, card.get("id")])
-
-	func trigger_cards_drawn(player_id: int, count: int, source_card: Dictionary) -> void:
-		trace.append("report:cards_drawn(%d,%d,%s)" % [player_id, count, source_card.get("id", "")])
-
-	func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
-		trace.append("report:rage_changed(%d,%d,%d)" % [player_id, old_rage, new_rage])
-
-
-## Records the crushes the finish asks for (-1 = every player) and crushes
-## nothing.
-class SpyCheckTiming:
-	extends CheckTiming
-	var trace: Array[String]
-
-	func _init(into: Array[String]) -> void:
-		trace = into
-
-	func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome]:
-		trace.append("crush:%d" % player_id)
-		var none: Dictionary[int, DestructionEngine.Outcome] = {}
-		return none
+const FinishSpy := preload("res://tests/fixtures/change_finish_spy.gd")
 
 
 ## A crush_now that crushed one card for each of players 0 and 1, whoever
@@ -180,8 +100,8 @@ func _setup(opts: Dictionary = {}) -> Dictionary:
 ## The finish with its report and crush stages spied on.
 func _spied(s: Dictionary) -> ChangeFinish:
 	var finish := _finish(s)
-	finish.dispatcher = SpyDispatcher.new(s["trace"])
-	finish.check_timing = SpyCheckTiming.new(s["trace"])
+	finish.dispatcher = FinishSpy.ReportSpy.new(s["trace"])
+	finish.check_timing = FinishSpy.CrushSpy.new(s["trace"])
 	return finish
 
 
@@ -309,7 +229,7 @@ func _row_enter(s: Dictionary) -> Array:
 	return [ChangeFinish.Change.enter(0, card, _at(0, LogPlace.AREA_HAND), 3, EnterZone.Source.HAND, false, true,
 			GameLog.played_battle(0, "B1", 3)), [
 		"log:played_battle", "flight:play_battle", "signal:battle_card_played(0,B1,3)",
-		"report:enter(0,B1,false,false,true)", "report:battle_card_played(0,B1,3,false)", "crush:0"]]
+		"report:enter(0,B1,false,false)", "report:battle_card_played(0,B1,3,false)", "crush:0"]]
 
 
 func _row_monster_play(s: Dictionary) -> Array:
@@ -320,7 +240,7 @@ func _row_monster_play(s: Dictionary) -> Array:
 	return [ChangeFinish.Change.monster_play(0, card, old, true, [_card("D1")],
 			GameLog.monster_deck_played(0, "M2")), [
 		"log:monster_deck_played", "flight:play_monster", "signal:monster_played(0,OLD,M2)",
-		"report:enter(0,M2,true,false,true)", "report:monster_played(0,OLD,M2,1)"]]
+		"report:enter(0,M2,true,false)", "report:monster_played(0,OLD,M2,1)"]]
 
 
 func _row_strategy_play(s: Dictionary) -> Array:
@@ -329,7 +249,7 @@ func _row_strategy_play(s: Dictionary) -> Array:
 	return [ChangeFinish.Change.strategy_play(0, card, _at(0, LogPlace.AREA_HAND), 1, false,
 			GameLog.played_strategy(0, "S2", false, false)), [
 		"log:played_strategy", "flight:play_strategy", "signal:strategy_card_played(0,S2,1)",
-		"report:enter(0,S2,false,false,true)"]]
+		"report:enter(0,S2,false,false)"]]
 
 
 func _row_leave(s: Dictionary) -> Array:
@@ -467,7 +387,7 @@ func test_an_effect_play_emits_no_play_action_signal() -> void:
 	_spied(s).settle(ChangeFinish.Change.enter(0, card, _at(0, LogPlace.AREA_DECK), 3, EnterZone.Source.DECK, true,
 			true, {}))
 
-	assert_array(s["trace"]).is_equal(["flight:play_battle", "report:enter(0,B1,true,false,true)",
+	assert_array(s["trace"]).is_equal(["flight:play_battle", "report:enter(0,B1,true,false)",
 			"report:battle_card_played(0,B1,3,true)", "crush:0"])
 	_teardown(s)
 
@@ -647,7 +567,7 @@ func test_the_order_is_log_flight_signal_report_then_crush() -> void:
 	# abilities), each settled by the same finish (ADR 0005, ADR 0013).
 	var s := _setup({"p0": {"monster_zone": 2}})
 	var finish := _finish(s)
-	finish.dispatcher = SpyDispatcher.new(s["trace"])
+	finish.dispatcher = FinishSpy.ReportSpy.new(s["trace"])
 	var card := _card("B1")
 	_p(s, 0).push_zone_card(1, card)
 
@@ -656,7 +576,7 @@ func test_the_order_is_log_flight_signal_report_then_crush() -> void:
 
 	assert_array(s["trace"]).is_equal([
 		"log:played_battle", "flight:play_battle", "signal:battle_card_played(0,B1,1)",
-		"report:enter(0,B1,false,false,true)", "report:battle_card_played(0,B1,1,false)",
+		"report:enter(0,B1,false,false)", "report:battle_card_played(0,B1,1,false)",
 		"flight:crush", "report:leave_play(0,B1,1)", "log:battle_card_crushed",
 		"signal:battle_card_crushed(0,1,B1)", "report:on_destroy(0,B1,1)", "report:crush_and_revenge(0,B1,true)",
 		"report:zone_card_destroyed(0,B1,1)"])
@@ -761,7 +681,7 @@ func test_each_change_gets_its_own_share_of_the_one_crush() -> void:
 	var s := _setup({"p0": {"monster_zone": 2}})
 	_p(s, 0).set_monster_zone(3)
 	var finish := _finish(s)
-	finish.dispatcher = SpyDispatcher.new(s["trace"])
+	finish.dispatcher = FinishSpy.ReportSpy.new(s["trace"])
 	var crush := CrushBothCheckTiming.new()
 	finish.check_timing = crush
 	var changes: Array[ChangeFinish.Change] = [

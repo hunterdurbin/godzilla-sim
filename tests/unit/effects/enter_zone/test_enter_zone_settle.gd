@@ -18,21 +18,6 @@ const MONSTER_ZONE_IDX := 3  # p0's monster in zone 4
 const ZONE := 5
 
 
-## Records each crush the finish asks for (-1: every player) and crushes
-## nothing.
-class CrushTrace:
-	extends CheckTiming
-	var trace: Array[String]
-
-	func _init(into: Array[String]) -> void:
-		trace = into
-
-	func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome]:
-		trace.append("crush:%d" % player_id)
-		var none: Dictionary[int, DestructionEngine.Outcome] = {}
-		return none
-
-
 ## A session over p0 (`p0` merged into its options, the monster in zone 4)
 ## tracing log lines, card flights (with their group) and battle_card_played,
 ## with every operation's change finish spied on (FinishSpy, its reports on
@@ -183,9 +168,9 @@ func test_a_card_put_under_another_settles_one_flight_group() -> void:
 	_teardown(s)
 
 
-## The finish's crush stage traced instead of run (CrushTrace).
+## The finish's crush stage traced instead of run (FinishSpy.CrushSpy).
 func _trace_crushes(s: Dictionary) -> void:
-	(s["spy"] as FinishSpy).check_timing = CrushTrace.new(s["trace"])
+	(s["spy"] as FinishSpy).check_timing = FinishSpy.CrushSpy.new(s["trace"])
 
 
 func test_the_play_monster_action_logs_before_it_signals_and_crushes_nothing() -> void:
