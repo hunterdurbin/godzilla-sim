@@ -119,8 +119,9 @@ MatchHost stays for the next start.
   before it resumes),
   `rematch_deck_changed(seat, deck_name, monster, main)` (a deck that passed
   the match's format check, for the board to store), `rematch_asked(seat,
-  deck_changed)` (a request that counts; GameBoard logs a remote player's)
-  and `rematch_agreed`
+  deck_changed)` (a request that counts; GameBoard logs a remote player's),
+  `rematch_declined_by(seat)` (a player declined, the negotiation reset;
+  GameBoard's end panel says so and takes Rematch down) and `rematch_agreed`
   (every LOCAL / REMOTE seat asked; the board builds the next config and
   calls `restart(config)`). The first player arrives through
   `first_player_chosen(sender_seat, chosen_seat)`, taken only from the
@@ -131,8 +132,8 @@ MatchHost stays for the next start.
   `(seat: int) -> bool` argument — allows it: the dedicated server's
   reconnect grace; never on GameBoard, whose claimant's opponent is the
   host), `rematch_requested` / `rematch_with_deck` /
-  `rematch_declined` (GameBoardHostPort also shows a decline on the end
-  panel), `resume_action_prompt`. Chat and player names stay on the board.
+  `rematch_declined` (announced as `rematch_declined_by`),
+  `resume_action_prompt`. Chat and player names stay on the board.
   The port's signatures are unchanged.
 - **Claim-win:** `claim_win(seat)` ends a live match in the engine
   (`TurnManager.claim_win`, reason `STR_LOG_REASON_OPPONENT_DISCONNECTED`):

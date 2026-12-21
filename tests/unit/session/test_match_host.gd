@@ -389,6 +389,37 @@ func test_a_mid_match_request_is_not_announced() -> void:
 	assert_array(asked).is_empty()
 
 
+## A decline resets the negotiation and is announced with its seat, so the
+## board's end panel can show it (hunterdurbin/godzilla-sim-issue-tracker#275
+## PR 4): the request before it no longer counts.
+func test_a_decline_is_announced_and_resets_the_negotiation() -> void:
+	var agreed: Array[int] = [0]
+	var declined: Array[int] = []
+	_host.rematch_agreed.connect(func() -> void: agreed[0] += 1)
+	_host.rematch_declined_by.connect(func(seat: int) -> void: declined.append(seat))
+	_start([LOCAL, REMOTE], 0)
+	_host.concede(1)
+	_host.rematch_requested(0)
+
+	_host.rematch_declined(1)
+	_host.rematch_requested(1)
+
+	assert_array(declined).is_equal([1])
+	assert_int(agreed[0]).is_equal(0)
+
+
+## The decline is announced as the port delivered it, mid-match too: the end
+## panel decides whether it shows (EndGameController._rematch_open).
+func test_a_mid_match_decline_is_announced() -> void:
+	var declined: Array[int] = []
+	_host.rematch_declined_by.connect(func(seat: int) -> void: declined.append(seat))
+	_start([LOCAL, REMOTE], 0)
+
+	_host.rematch_declined(1)
+
+	assert_array(declined).is_equal([1])
+
+
 # --- Teardown ---
 
 func test_discarding_the_match_ends_the_first_player_wait() -> void:

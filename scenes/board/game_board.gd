@@ -449,6 +449,7 @@ func _ready() -> void:
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
 		host.rematch_asked.connect(_on_rematch_asked)
+		host.rematch_declined_by.connect(_on_rematch_declined_by)
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 		host.rematch_agreed.connect(_execute_rematch)
 		_session.session_started.connect(_connect_match_signals)
@@ -1156,6 +1157,12 @@ func _on_rematch_pressed() -> void:
 func _on_rematch_asked(seat: int, deck_changed: bool) -> void:
 	if _session.table.kind(seat) == TableView.SeatKind.REMOTE:
 		_end_game.note_opponent_rematch(deck_changed)
+
+
+## MatchHost heard a remote player decline the rematch (they left for the
+## menu): the end panel says so and takes Rematch down.
+func _on_rematch_declined_by(_seat: int) -> void:
+	_end_game.rpc_rematch_declined()
 
 
 ## A seat's rematch deck passed MatchHost's format check: the next match's

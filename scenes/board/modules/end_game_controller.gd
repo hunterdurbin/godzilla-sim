@@ -274,8 +274,9 @@ func on_rematch_pressed() -> void:
 ## Rematch negotiation only happens once the match has ended
 ## (hunterdurbin/godzilla-sim-issue-tracker#202): the check of the RPC
 ## handlers here. A client's adapter forwards the host's request, deck
-## change, execute and decline; a host's adapter only the decline (its
-## requests go to MatchHost, which checks the engine's game over). A client
+## change, execute and decline; a host hears only the decline here, from
+## MatchHost (its requests are MatchHost's, which checks the engine's game
+## over). A client
 ## runs no engine, so the end-game panel is its signal: it is where a player
 ## presses Rematch. (A relay host's claimed win now ends the engine too; only
 ## a LAN disconnect shows the panel with no game over, and offers no
@@ -328,8 +329,9 @@ func rpc_execute_rematch() -> void:
 	_board._execute_rematch()
 
 
-## Peer -> Peer: opponent declined rematch (chose Main Menu). A host also
-## tells MatchHost (GameBoardHostPort).
+## The opponent declined the rematch (chose Main Menu). A client hears it
+## from the RPC (GameBoardClientPort), a host from MatchHost
+## (rematch_declined_by, which GameBoard forwards here).
 func rpc_rematch_declined() -> void:
 	if not _rematch_open():
 		return
