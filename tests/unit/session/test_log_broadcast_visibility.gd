@@ -33,7 +33,7 @@ func test_envelope_has_no_hidden_card_id_but_the_recorder_does() -> void:
 	add_child(board)
 	game_session.turn_manager = tm
 	game_session.events = tm.events
-	var recorder := game_session.setup_replay_recorder(false)
+	var recorder := game_session.setup_replay_recorder()
 	# The host's boards hand every token to the sync (LogChat / HeadlessBoard).
 	var handler := tm.effect_handler
 	handler.log_message.connect(sync.queue_log_token)

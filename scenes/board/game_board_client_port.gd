@@ -117,9 +117,11 @@ func receive_log(text: String) -> void:
 	_board._log_chat.receive_log(text)
 
 
-## A client's only peer is its opponent.
+## A client's only peer is the host, its one opponent at Head-to-head (the
+## RPC carries no trusted sender seat; online All Together,
+## hunterdurbin/godzilla-sim-issue-tracker#236, must send one).
 func receive_chat(text: String) -> void:
-	_board._log_chat.receive_chat(1 - _board.local_player_id, text)
+	_board._log_chat.receive_chat(_board._session.table.head_to_head_opponent_seat(), text)
 
 
 # --- First-player choice ---
@@ -144,9 +146,10 @@ func rematch_requested() -> void:
 	_board._end_game.rpc_rematch_requested()
 
 
-## A client's only peer is its opponent.
+## A client's only peer is the host, its one opponent at Head-to-head
+## (as receive_chat).
 func rematch_with_deck(payload: Dictionary) -> void:
-	_board._end_game.rpc_rematch_with_deck(1 - _board.local_player_id, payload)
+	_board._end_game.rpc_rematch_with_deck(_board._session.table.head_to_head_opponent_seat(), payload)
 
 
 func rematch_declined() -> void:

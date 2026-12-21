@@ -17,6 +17,7 @@ extends Node
 signal fab_toggled(expanded: bool)
 
 var _board: Node
+var _table: TableView
 
 # --- Mobile state ---
 var is_mobile_layout: bool = false
@@ -69,6 +70,7 @@ var _mobile_chat_bar_lift: float = 0.0
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 
 
 # --- Board bridge: state/helpers still owned elsewhere ---
@@ -78,8 +80,6 @@ var turn_manager: TurnManager:
 	get: return _board.turn_manager
 var local_player_id: int:
 	get: return _board.local_player_id
-var is_multiplayer_game: bool:
-	get: return _board.is_multiplayer_game
 var _client_players: Array[PlayerState]:
 	get: return _board._client_players
 var _client_cp_modifiers: Array:
@@ -600,7 +600,7 @@ func _apply_mobile_utility_buttons() -> void:
 	add_child(_mobile_menu_panel)
 
 	var menu_items: Array = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_CONCEDE"), _on_concede_pressed], [tr("STR_GB_MAIN_MENU"), _on_main_menu_pressed], [tr("STR_GB_EXPORT_LOG"), _on_export_log_pressed]]
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		# Lesson menu (SystemMenuController.setup_lesson_menu): no Concede or Export Log.
 		menu_items = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_RESTART_LESSON"), _board._on_restart_lesson_pressed], [tr("STR_GB_EXIT_LESSON"), _on_main_menu_pressed]]
 	for item in menu_items:
@@ -753,7 +753,8 @@ func _update_mobile_divider() -> void:
 
 func _apply_mobile_board_view() -> void:
 	var local_board: Control = _board.board_for(local_player_id)
-	var opponent_board: Control = _board.board_for(1 - local_player_id)
+	# Head-to-head only: an All Together table has no mobile layout.
+	var opponent_board: Control = _board.board_for(_table.head_to_head_opponent_seat())
 	match _mobile_board_view:
 		MobileBoardView.LOCAL_ENLARGED:
 			local_board.size_flags_stretch_ratio = 0.62
@@ -1187,11 +1188,13 @@ func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
 		threat_mods[0] = _client_threat_modifiers[0]
 		threat_mods[1] = _client_threat_modifiers[1]
 	var lid: int = local_player_id
-	var oid: int = 1 - lid
+	# Head-to-head only (an All Together table has no mobile layout); -1
+	# before the view is bound, which must not wrap to the last state.
+	var oid: int = _table.head_to_head_opponent_seat(lid)
 	if states[lid]:
 		_mobile_cp_local_cp_label.text = _fmt_num(states[lid].get_total_counter_power() + cp_mods[lid])
 		_mobile_cp_local_threat_label.text = _fmt_num(states[lid].get_threat_level() + threat_mods[lid])
-	if states[oid]:
+	if oid >= 0 and states[oid]:
 		_mobile_cp_opp_cp_label.text = _fmt_num(states[oid].get_total_counter_power() + cp_mods[oid])
 		_mobile_cp_opp_threat_label.text = _fmt_num(states[oid].get_threat_level() + threat_mods[oid])
 

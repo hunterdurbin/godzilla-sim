@@ -21,6 +21,7 @@ const SCROLLBAR_RESERVE := 14.0
 
 var _editor: BoardEditor
 var _board: GameBoard
+var _table: TableView
 
 # UI
 var _search_edit: LineEdit
@@ -124,6 +125,7 @@ static func arm_slots(slots: Array, on: bool) -> void:
 func _ready() -> void:
 	visible = false
 	_board = get_parent() as GameBoard
+	_table = BoardModule.find_table(self)
 	_build_ui()
 	GamepadHelper.register_modal(self, _pad_focus_provider)
 
@@ -146,7 +148,7 @@ func toggle() -> void:
 		_close()
 		return
 	if _board == null or not can_edit(
-			OS.is_debug_build(), _board.is_multiplayer_game, _board.turn_manager != null):
+			OS.is_debug_build(), _table.has_remote_seats(), _board.turn_manager != null):
 		return
 	if _editor == null:
 		_editor = BoardEditor.new(_board.turn_manager)
@@ -902,7 +904,7 @@ func _after_edit(what: String) -> void:
 ## any in-flight combo/planner state. Debounced; skipped while the bot is
 ## mid-decision (retried on the next edit).
 func _schedule_bot_refresh() -> void:
-	if _board == null or not _board.is_bot_game:
+	if _board == null or not _table.has_kind(TableView.SeatKind.BOT):
 		return
 	if _bot_refresh_timer == null:
 		_bot_refresh_timer = Timer.new()
@@ -931,7 +933,7 @@ func _serialize_current() -> Dictionary:
 	match NetworkManager.mode:
 		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
 		NetworkManager.Mode.LESSON: mode_str = GameSerializer.MODE_LESSON
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _board.is_bot_game else ""
+	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
 	var d_names: Array[String] = [
 		DecklistManager.get_player_deck_name(0),
 		DecklistManager.get_player_deck_name(1),

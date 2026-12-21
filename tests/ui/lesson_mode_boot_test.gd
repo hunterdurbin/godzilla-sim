@@ -52,7 +52,7 @@ func _ready() -> void:
 	await _tick(30) # solo-style boot + layout settle
 
 	# --- Scripted seat: no bot, hand face down; the human's face up ---
-	assert(board.is_lesson_game, "board did not boot as a lesson")
+	assert(board._session.table.is_lesson(), "board did not boot as a lesson")
 	assert(board.bot_player == null, "a lesson started a bot")
 	var p2_hand := _hand_face_down(board.hand_for(1))
 	assert(not p2_hand.is_empty() and not p2_hand.has(false),
@@ -100,7 +100,7 @@ func _ready() -> void:
 	var loaded: GameBoard = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(loaded)
 	await _tick(30)
-	assert(not loaded.is_lesson_game, "a loaded lesson snapshot booted as a lesson")
+	assert(not loaded._session.table.is_lesson(), "a loaded lesson snapshot booted as a lesson")
 	assert(loaded.btn_restart_lesson == null or not loaded.btn_restart_lesson.visible,
 		"a loaded lesson snapshot shows the lesson's Restart")
 	assert(loaded.turn_manager.flow_state == TurnManager.FlowState.AWAITING_ACTION,

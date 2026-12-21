@@ -22,6 +22,7 @@ const HAND_SORT_TYPE_ORDERS: Array = [
 ]
 
 var _board: Node
+var _table: TableView
 
 var hand_expanded: bool = false
 var opponent_hand_expanded: bool = false
@@ -31,6 +32,7 @@ var _opponent_hand_tween: Tween = null
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 
 
 ## Wire the four hand buttons. Called from the board's _ready.
@@ -53,11 +55,11 @@ func _local_space() -> Control:
 ## an All Together table, which hides the buttons
 ## (hunterdurbin/godzilla-sim-issue-tracker#232).
 func _opponent_hand() -> Node2D:
-	return _board.hand_for(_board.head_to_head_opponent_seat())
+	return _board.hand_for(_table.head_to_head_opponent_seat())
 
 
 func _opponent_space() -> Control:
-	return _board.hand_space_for(_board.head_to_head_opponent_seat())
+	return _board.hand_space_for(_table.head_to_head_opponent_seat())
 
 
 func _on_hand_toggle_pressed() -> void:
@@ -102,7 +104,7 @@ func _on_sort_hand_pressed() -> void:
 
 
 func _on_opponent_sort_hand_pressed() -> void:
-	sort_player_hand(_board.head_to_head_opponent_seat())
+	sort_player_hand(_table.head_to_head_opponent_seat())
 
 
 func sort_player_hand(player_id: int) -> void:
@@ -158,7 +160,7 @@ func restore_expanded_hand() -> void:
 
 
 func temporarily_collapse_opponent_hand() -> void:
-	if not opponent_hand_expanded or _board.is_multiplayer_game:
+	if not opponent_hand_expanded or _table.has_remote_seats():
 		return
 	var opp_hand := _opponent_hand()
 	var opp_space := _opponent_space()
@@ -170,7 +172,7 @@ func temporarily_collapse_opponent_hand() -> void:
 
 
 func restore_expanded_opponent_hand() -> void:
-	if not opponent_hand_expanded or _board.is_multiplayer_game:
+	if not opponent_hand_expanded or _table.has_remote_seats():
 		return
 	var opp_hand := _opponent_hand()
 	var opp_space := _opponent_space()

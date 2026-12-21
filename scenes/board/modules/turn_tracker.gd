@@ -25,6 +25,7 @@ const SETTING_KEYS: Array[String] = [
 
 var _board: Node
 var _session: GameSession
+var _table: TableView
 
 var current_sub_phase: int = 0
 
@@ -57,6 +58,7 @@ var _collapsed: bool = false
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[TurnTracker] No GameSession sibling — tracker will not bind.")
@@ -210,7 +212,7 @@ func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: i
 			var is_active_phase := pid == player_id and i == phase_idx
 			var label: Label = _phases[pid][i]
 			label.add_theme_color_override("font_color", active_color if is_active_phase else inactive_color)
-			var show_stop: bool = (not _board.is_multiplayer_game or pid == _board.local_player_id) and not is_setting_auto("auto_phase_advance", pid)
+			var show_stop: bool = not _table.is_remote(pid) and not is_setting_auto("auto_phase_advance", pid)
 			var auto_indicator := "● " if show_stop else "  "
 			label.text = ("► " if is_active_phase else "  ") + auto_indicator + CardEnums.phase_to_string(i as CardEnums.GamePhase)
 			var subs: Array = _subs[pid][i]
@@ -290,7 +292,7 @@ func setup_settings_toggles() -> void:
 
 	for pid in range(2):
 		# In multiplayer, only make the local player's labels clickable
-		if _board.is_multiplayer_game and pid != _board.local_player_id:
+		if _table.is_remote(pid):
 			continue
 		for m in mappings:
 			_wire_setting_label(_subs[pid][m[0]][m[1]], m[2], pid)

@@ -80,6 +80,8 @@ func start_match(config: SessionConfig) -> void:
 	router.on_pending_interaction = func(method: String, args: Array, player_id: int) -> void:
 		_sync._pending_interaction = {"method": method, "args": args, "player": player_id}
 
+	# Every seat is played on a client; the server watches from none.
+	_session.bind_server_table(config.seat_count)
 	var tm := _session.start_host_session(CardData, -1, {}, config)
 
 	tm.phase_started.connect(_on_phase_started)

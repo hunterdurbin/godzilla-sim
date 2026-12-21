@@ -35,26 +35,15 @@ var _loaded_from_save: bool = false
 var bot_player: BotPlayer:
 	get: return _session.bot_player
 	set(v): _session.bot_player = v
-var is_bot_game: bool = false
 ## Test/verify only: the match this board starts instead of
 ## SessionConfig.from_singletons() (set before the board enters the tree). No
 ## menu offers an All Together table until local setup
 ## (hunterdurbin/godzilla-sim-issue-tracker#211 row 25, #234); the verify
 ## scenario driver seats one with it (`--seats=<n>`).
 var session_config_override: SessionConfig = null
-## A tutorial lesson (NetworkManager.Mode.LESSON): the human at seat 0, seat 1
-## scripted — no bot, its hand face down, its prompts never shown.
-var is_lesson_game: bool = false
-## Both seats are played at this screen (plain SOLO): the log names both and
-## the shared pad follows the active seat.
-var is_hotseat_game: bool:
-	get: return not (is_multiplayer_game or is_bot_game or is_lesson_game)
 var _bot_seed_was_explicit: bool = false
 var _bot_cards_visible: bool = false
 var _bot_visibility_button: Button
-
-# Lobby-bot state (Play vs Bot While You Wait)
-var _is_lobby_bot: bool = false
 
 # In-flight action feedback (multiplayer client only)
 var _pending_indicator: Panel = null
@@ -63,7 +52,6 @@ var _action_submitted_ms: int = 0
 const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before we call the server unresponsive
 
 # Multiplayer state
-var is_multiplayer_game: bool = false
 var local_player_id: int = 0 # 0 for host/solo, 1 for client
 
 # Client-side state (populated from host RPCs). Owned by GameSession;
@@ -424,20 +412,19 @@ func _ready() -> void:
 	# Free deck-builder texture cache to reclaim memory for gameplay
 	CardScript.clear_texture_cache()
 
-	is_multiplayer_game = NetworkManager.is_multiplayer()
-	is_bot_game = NetworkManager.mode == NetworkManager.Mode.SOLO_BOT
-	is_lesson_game = NetworkManager.mode == NetworkManager.Mode.LESSON
-	_is_lobby_bot = NetworkManager.is_lobby_bot_game()
-	local_player_id = NetworkManager.get_local_player_id() if is_multiplayer_game else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
+	# Which Table, how each seat is filled and whose side this screen shows
+	# (SeatFillPolicy): bound once, before anything reads the seat flags.
+	_session.bind_table(session_config_override)
+	local_player_id = _session.table.viewer()
 	# Game actions and engine-choice answers leave through one port (ADR 0009):
 	# a client sends them to the host, a host / solo board to its own engine.
-	if is_multiplayer_game and not NetworkManager.is_host():
+	if _session.table.has_remote_seats() and not NetworkManager.is_host():
 		_session.commands = RemoteMatchCommands.new(_sync)
 	else:
 		_session.commands = LocalMatchCommands.new(_session, func(chosen_id: int) -> void: _first_player.result = chosen_id)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
-	log_view.viewer_seat = GameLog.NO_VIEWER if is_hotseat_game else local_player_id
+	log_view.viewer_seat = GameLog.NO_VIEWER if _session.table.plays_every_seat() else local_player_id
 	log_view.string_resolver = _resolve_translated_text
 
 	# Wire hand CardManagers to PlayerBoards
@@ -476,7 +463,7 @@ func _ready() -> void:
 	_router.register_handler("monster_rankup", _show_monster_rankup)
 	_router.register_handler("cards_revealed", zone_stack_view_overlay.show_revealed)
 
-	if not is_multiplayer_game or NetworkManager.is_host():
+	if not _session.table.has_remote_seats() or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
 		var loaded_seed: int = int(GameSerializer.pending_load.get("game_seed", -1))
 		if loaded_seed > 0:
@@ -526,11 +513,11 @@ func _ready() -> void:
 		turn_manager.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
 
 		# Set up replay recorder (a lesson records none: hunterdurbin/godzilla-sim-issue-tracker#152 row 14)
-		if not is_lesson_game:
+		if not _session.table.is_lesson():
 			_setup_replay_recorder()
 
 		# Set up bot player for Solo v Bot mode
-		if is_bot_game:
+		if _session.table.has_kind(TableView.SeatKind.BOT):
 			_setup_bot()
 
 		# Connect player state signals so mid-effect changes (e.g. search_deck adding
@@ -574,18 +561,10 @@ func _ready() -> void:
 		player_hands[seat].hand_card_right_clicked.connect(_on_hand_card_right_clicked.bind(seat))
 
 	# Listen for disconnects in multiplayer
-	if is_multiplayer_game:
+	if _session.table.has_remote_seats():
 		NetworkManager.is_in_game = true
 		_reconnect.setup()
-		# Save reconnect session for app-restart recovery (online only)
-		if NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
-			GameSettings.save_reconnect_session(
-				NetworkManager.get_game_code(),
-				NetworkManager.is_host(),
-				NetworkManager.format,
-				NetworkManager.is_public_room,
-				NetworkManager.room_token,
-			)
+		_save_online_reconnect_session()
 
 	# Minimize chip: restores a "View Board"-minimized selection overlay
 	_minimize_chip = MinimizeChip.new()
@@ -596,14 +575,14 @@ func _ready() -> void:
 		if end_game_panel.visible:
 			_clear_minimize_chip())
 	_hand.setup()
-	opponent_hand_button_stack.visible = not is_multiplayer_game
+	opponent_hand_button_stack.visible = not _session.table.has_remote_seats()
 
 	# Bot card visibility toggle
-	if is_bot_game:
+	if _session.table.has_kind(TableView.SeatKind.BOT):
 		_setup_bot_visibility_toggle()
 
 	# Lobby-bot mode: show waiting banner + listen for arriving opponent
-	if _is_lobby_bot:
+	if _session.table.is_lobby_bot():
 		_setup_lobby_bot_ui()
 
 	# Server-stall indicator (dedicated server only; relay/LAN games route
@@ -612,9 +591,9 @@ func _ready() -> void:
 		_setup_pending_indicator()
 
 	# Save game button (solo/bot only); a lesson swaps the system menu instead
-	if is_lesson_game:
+	if _session.table.is_lesson():
 		_sys_menu.setup_lesson_menu()
-	elif not is_multiplayer_game:
+	elif not _session.table.has_remote_seats():
 		_setup_save_button()
 
 	_setup_rematch_deck_select()
@@ -643,11 +622,11 @@ func _ready() -> void:
 
 	# Leave game confirmation dialog
 	_leave_dialog = ConfirmationDialog.new()
-	_leave_dialog.title = tr("STR_GB_EXIT_LESSON") if is_lesson_game else tr("STR_GB_LEAVE_TITLE")
+	_leave_dialog.title = tr("STR_GB_EXIT_LESSON") if _session.table.is_lesson() else tr("STR_GB_LEAVE_TITLE")
 	# A lesson left partway starts again at step 1
 	# (hunterdurbin/godzilla-sim-issue-tracker#152 row 23).
-	_leave_dialog.dialog_text = tr("STR_GB_LEAVE_LESSON_PROMPT") if is_lesson_game else tr("STR_GB_LEAVE_PROMPT")
-	_leave_dialog.ok_button_text = tr("STR_GB_EXIT_LESSON") if is_lesson_game else tr("STR_GB_LEAVE_OK")
+	_leave_dialog.dialog_text = tr("STR_GB_LEAVE_LESSON_PROMPT") if _session.table.is_lesson() else tr("STR_GB_LEAVE_PROMPT")
+	_leave_dialog.ok_button_text = tr("STR_GB_EXIT_LESSON") if _session.table.is_lesson() else tr("STR_GB_LEAVE_OK")
 	_leave_dialog.cancel_button_text = tr("STR_COMMON_CANCEL")
 	_leave_dialog.confirmed.connect(_on_main_menu_pressed)
 	add_child(_leave_dialog)
@@ -743,11 +722,27 @@ func _start_game() -> void:
 		# A lesson's runner resumes the match once it has scripted the
 		# seat and armed its first wait (LessonRunner.start;
 		# hunterdurbin/godzilla-sim-issue-tracker#190).
-		if not is_lesson_game:
+		if not _session.table.is_lesson():
 			turn_manager.resume_game()
 		return
 
-	if is_bot_game:
+	# All Together: the first player is the one MatchFactory drew, not a
+	# choice (AT-4.2.1 decides who takes the first turn; the random draw is
+	# hunterdurbin/godzilla-sim-issue-tracker#211 row 26, the board's fix
+	# hunterdurbin/godzilla-sim-issue-tracker#269). The two-seat chooser and
+	# "seat 0 starts" below are Head-to-head's.
+	if not _session.table.is_head_to_head():
+		if _session.table.has_remote_seats():
+			# The table is local-only until online All Together
+			# (hunterdurbin/godzilla-sim-issue-tracker#236): no coin flip or
+			# remote chooser for it here; the drawn first player starts.
+			push_error("[GameBoard] An All Together table with remote seats has no online start (hunterdurbin/godzilla-sim-issue-tracker#236): starting the drawn first player, seat %d." % turn_manager.first_player_id)
+		if _session.table.has_kind(TableView.SeatKind.BOT):
+			SfxManager.play("game_start") # as a bot game's chooser played it
+		_begin_match(turn_manager.first_player_id)
+		return
+
+	if _session.table.has_kind(TableView.SeatKind.BOT):
 		# Solo v Bot: let the human choose who goes first
 		SfxManager.play("game_start")
 		_first_player.start_choice(0)
@@ -756,18 +751,12 @@ func _start_game() -> void:
 			await Engine.get_main_loop().process_frame
 
 		_first_player.finish()
-		_first_player_id = _first_player.result
-		_apply_gradients_and_sync()
-		SfxManager.play("game_setup")
-		turn_manager.start_game(_first_player.result)
+		_begin_match(_first_player.result)
 		return
 
-	if not is_multiplayer_game:
+	if not _session.table.has_remote_seats():
 		# Solo: no need to choose, player 1 always goes first
-		_first_player_id = 0
-		_apply_gradients_and_sync()
-		SfxManager.play("game_setup")
-		turn_manager.start_game(0)
+		_begin_match(0)
 		return
 
 	# Multiplayer: randomly select which player gets to choose who goes first
@@ -804,8 +793,19 @@ func _start_game() -> void:
 	turn_manager.start_game(_first_player.result)
 
 
+## The match starts with `first` taking the first turn (a local start: All
+## Together's drawn first player, the bot game's choice, solo's seat 0). The
+## online start keeps its own order (gradients before the first player, its
+## RPCs and log line, the game_start sound).
+func _begin_match(first: int) -> void:
+	_first_player_id = first
+	_apply_gradients_and_sync()
+	SfxManager.play("game_setup")
+	turn_manager.start_game(first)
+
+
 func _setup_replay_recorder() -> void:
-	_session.setup_replay_recorder(is_bot_game)
+	_session.setup_replay_recorder()
 
 
 func _apply_bot_seed() -> void:
@@ -897,19 +897,20 @@ func _apply_desktop_hand_button_stacks() -> void:
 	_layout._apply_desktop_hand_button_stacks()
 
 
-## The seat whose player sits at this board: its own seat, or in a hotseat
-## game (both seats at this screen) the turn player. The controller cursor
-## and Concede act for it.
-func acting_seat() -> int:
-	if not is_hotseat_game:
-		return local_player_id # online, bot and lesson: always the human's seat
-	return _get_current_pid() # hotseat: the shared pad follows the active seat
+## Save the reconnect session for app-restart recovery (online only).
+func _save_online_reconnect_session() -> void:
+	if NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
+		GameSettings.save_reconnect_session(
+			NetworkManager.get_game_code(),
+			NetworkManager.is_host(),
+			NetworkManager.format,
+			NetworkManager.is_public_room,
+			NetworkManager.room_token,
+		)
 
 
 func _get_current_pid() -> int:
-	if turn_manager:
-		return turn_manager.game_state.current_player_id
-	return _client_current_player_id
+	return _session.current_seat()
 
 
 func _get_player_state(pid: int) -> PlayerState:
@@ -920,10 +921,6 @@ func _get_player_state(pid: int) -> PlayerState:
 
 func _get_current_player() -> PlayerState:
 	return _get_player_state(_get_current_pid())
-
-
-func _get_opponent_player() -> PlayerState:
-	return _get_player_state(1 - _get_current_pid())
 
 
 ## `seat`'s PlayerBoard (`player_boards`), or null for a seat the table does
@@ -956,14 +953,6 @@ func assign_hand_spaces(spaces: Dictionary[int, Control]) -> void:
 	_hand_spaces = spaces
 
 
-## The other seat at a Head-to-head table (the opponent hand buttons, the
-## opponent hand fan); -1 at an All Together table, which has no one
-## opponent (its hands: AllTogetherLayout; the buttons stay hidden there,
-## hunterdurbin/godzilla-sim-issue-tracker#232).
-func head_to_head_opponent_seat() -> int:
-	return -1 if all_together_layout.active else 1 - local_player_id
-
-
 ## Adds the next seat's board and hand (an All Together table;
 ## AllTogetherLayout puts `pboard` in the tree first): `board_for` /
 ## `hand_for` find them from now on. The hand goes after the last hand node.
@@ -972,12 +961,6 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	player_boards.append(pboard)
 	player_hands.append(hand)
 	pboard.hand_manager = hand
-
-
-## The opponents' row at an All Together table, left to right (the next
-## player … the previous player; AllTogetherLayout); [] at Head-to-head.
-func opponent_row_seats() -> Array[int]:
-	return all_together_layout.row_seats()
 
 
 ## A prompt a board module owns tells the controller cursor about itself
@@ -1002,11 +985,6 @@ func translated_text(text: String) -> String:
 ## buttons; the row keeps its place so the action panel does not shift.
 func set_step_buttons_shown(on: bool) -> void:
 	action_panel.get_node("Row0").modulate.a = 1.0 if on else 0.0
-
-
-## The seat whose turn it is (host or client state).
-func current_seat() -> int:
-	return _get_current_pid()
 
 
 ## The Save Game button (solo/bot desktop games), or null.
@@ -1076,7 +1054,7 @@ func _on_awaiting_action(valid_actions: Array) -> void:
 		_disable_all_buttons()
 		return
 
-	if is_multiplayer_game:
+	if _session.table.has_remote_seats():
 		_broadcast_state()
 		_flush_broadcast() # Action context must arrive after state
 		var active_id := turn_manager.game_state.current_player_id
@@ -1110,7 +1088,7 @@ func _on_confirmation_requested(prompt: String, setting: String) -> void:
 	var current_pid: int = turn_manager.game_state.current_player_id
 	if _session.is_automated_seat(current_pid):
 		return
-	if is_multiplayer_game and current_pid != local_player_id:
+	if _session.table.is_remote(current_pid):
 		_flush_broadcast()
 		_pending_interaction = {"method": "confirmation", "args": [prompt, setting], "player": current_pid}
 		for peer_id in NetworkManager.peer_player_map:
@@ -1194,7 +1172,7 @@ func _dispatch_chat(text: String) -> void:
 # --- Action handler visual feedback ---
 
 func _on_play_cancelled(player_id: int) -> void:
-	if is_multiplayer_game and player_id != local_player_id:
+	if _session.table.is_remote(player_id):
 		# The acting player's dragged card lives on their screen — tell that
 		# peer to restore it (board state arrives via the snapshot broadcast).
 		for peer_id in NetworkManager.peer_player_map:
@@ -1332,14 +1310,8 @@ func _execute_rematch() -> void:
 	_reconnect_cumulative_seconds = 0.0
 	_pending_interaction = {}
 	# Re-save session with fresh timestamp for the new game
-	if is_multiplayer_game and NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
-		GameSettings.save_reconnect_session(
-			NetworkManager.get_game_code(),
-			NetworkManager.is_host(),
-			NetworkManager.format,
-			NetworkManager.is_public_room,
-			NetworkManager.room_token,
-		)
+	if _session.table.has_remote_seats():
+		_save_online_reconnect_session()
 
 	# 2. Clear visual state on both boards
 	for pboard in player_boards:
@@ -1406,7 +1378,7 @@ func _execute_rematch() -> void:
 	_tracker.reset_for_rematch()
 
 	# 9. Recreate TurnManager (host/solo only)
-	if not is_multiplayer_game or NetworkManager.is_host():
+	if not _session.table.has_remote_seats() or NetworkManager.is_host():
 		# Drop old TurnManager reference (RefCounted — will be GC'd)
 		turn_manager = null
 		await get_tree().process_frame
@@ -1454,7 +1426,7 @@ func _execute_rematch() -> void:
 		turn_manager.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
 
 		# Reconnect bot player for Solo v Bot mode
-		if is_bot_game:
+		if _session.table.has_kind(TableView.SeatKind.BOT):
 			_setup_bot()
 
 		# Reconnect player state signals
@@ -1905,7 +1877,7 @@ func _on_monster_deck_clicked(pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("monster_deck", pid, -1):
 		return
 	# Only allow viewing your own monster deck
-	if is_multiplayer_game and pid != local_player_id:
+	if _session.table.is_remote(pid):
 		return
 	var player := _get_player_state(pid)
 	var cards: Array[Dictionary] = player.monster_deck.duplicate(true)

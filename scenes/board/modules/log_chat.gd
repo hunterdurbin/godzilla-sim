@@ -14,6 +14,7 @@ extends Node
 
 var _board: Node
 var _session: GameSession
+var _table: TableView
 
 ## Log entries are Dictionaries (tokens rendered by GameLog.render) or
 ## Strings (legacy/system messages, translated by the board).
@@ -36,6 +37,7 @@ var _cursor_hover: bool = false
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[LogChat] No GameSession sibling — log signals will not bind.")
@@ -145,7 +147,7 @@ func _connect_once(sig: Signal, callback: Callable) -> void:
 func append_message(token: Dictionary) -> void:
 	log_tokens.append(token)
 	_show(token)
-	if _board.is_multiplayer_game and NetworkManager.is_host():
+	if _table.has_remote_seats() and NetworkManager.is_host():
 		_board._sync.queue_log_token(token)
 
 
@@ -191,7 +193,7 @@ func dispatch_chat(text: String) -> void:
 	var token := {"type": "chat", "sender_id": _board.local_player_id, "text": filtered}
 	log_tokens.append(token)
 	_show(token)
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		RpcLogger.log_send("receive_chat", 4 + filtered.length())
 		_board._sync._rpc_receive_chat.rpc(_board.local_player_id, filtered)
 

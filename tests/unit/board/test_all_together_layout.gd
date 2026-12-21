@@ -85,8 +85,6 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	player_boards.append(pboard)
 	player_hands.append(hand)
 	pboard.hand_manager = hand
-func current_seat() -> int:
-	return 0
 func save_game_button() -> Button:
 	return null
 func set_effect_stack_top(top: float) -> void:
@@ -152,6 +150,13 @@ func _build_fake(seats: int, local_seat: int) -> void:
 	p1.hand_manager = _fake.player_hands[0]
 	p2.hand_manager = _fake.player_hands[1]
 	_fake._hand_spaces = {0: _column.get_node("Player1HandSpace"), 1: _column.get_node("Player2HandSpace")} as Dictionary[int, Control]
+	# Whose turn it is: a session with no engine and no broadcast yet (seat 0).
+	var session := GameSession.new()
+	session.name = "GameSession"
+	var sync := Node.new()
+	sync.name = "MultiplayerSync"
+	session.add_child(sync)
+	_fake.add_child(session)
 	_layout = AllTogetherLayout.new()
 	_layout.name = "AllTogetherLayout"
 	_fake.add_child(_layout)

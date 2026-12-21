@@ -11,6 +11,7 @@ extends Node
 ## later steps — and is invoked from here.
 
 var _board: Node
+var _table: TableView
 var _session: GameSession
 
 var rematch_requested: bool = false
@@ -35,7 +36,7 @@ func _rematch_possible(reason_key: String) -> bool:
 ## Rematch-button + deck-select state shared by the host and client
 ## game-ended paths.
 func _show_rematch_controls(reason_key: String) -> void:
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		# A lesson has no rematch: Restart replays it (hunterdurbin/godzilla-sim-issue-tracker#152 row 19).
 		_board.btn_rematch.visible = false
 		rematch_deck_select.visible = false
@@ -53,6 +54,7 @@ func _show_rematch_controls(reason_key: String) -> void:
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[EndGameController] No GameSession sibling.")
@@ -81,7 +83,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 			_board._reconnect_overlay.visible = false
 	rematch_requested = false
 	opponent_rematch_requested = false
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		# "Lesson complete" replaces the end-game panel: the lesson layer
 		# shows it when the runner completes (hunterdurbin/godzilla-sim-issue-tracker#152,
 		# hunterdurbin/godzilla-sim-issue-tracker#157 amendment;
@@ -94,7 +96,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
 	_board._disable_all_buttons()
-	if _board.is_multiplayer_game and NetworkManager.is_host():
+	if _table.has_remote_seats() and NetworkManager.is_host():
 		# Flush any buffered logs before game end
 		if _board._sync.has_pending_logs():
 			_board._broadcast_state()
@@ -106,7 +108,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 		_session.replay_recorder.finish(winner_id, reason_key, _session.first_player_id)
 		_session.replay_recorder.save()
 		# Send replay to client so they get a complete copy
-		if _board.is_multiplayer_game and NetworkManager.is_host():
+		if _table.has_remote_seats() and NetworkManager.is_host():
 			var replay_json := JSON.stringify(_session.replay_recorder._replay.to_dict())
 			var compressed := replay_json.to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
 			print("[Replay] Sending replay to client (%d bytes compressed)" % compressed.size())
@@ -138,7 +140,7 @@ func _end_text(winner_id: int, reason_key: String) -> String:
 ## TurnManager.concede decides the outcome (the opponent wins at
 ## Head-to-head; no winner at an All Together table).
 func concede(loser_id: int) -> void:
-	if _board.is_multiplayer_game and not NetworkManager.is_host():
+	if _table.has_remote_seats() and not NetworkManager.is_host():
 		RpcLogger.log_send("concede", 0)
 		_board._sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)
 	elif _session.turn_manager:
@@ -177,7 +179,7 @@ func populate_rematch_deck_select() -> void:
 	var current_deck := DecklistManager.get_player_deck_name(_board.local_player_id)
 	var all_decks := DecklistManager.get_all_decklists()
 	var valid_set: Dictionary = {}
-	var skip_validation: bool = not _board.is_multiplayer_game
+	var skip_validation: bool = not _table.has_remote_seats()
 	for deck_name in all_decks:
 		if skip_validation:
 			valid_set[deck_name] = true
@@ -222,7 +224,7 @@ func on_rematch_pressed() -> void:
 
 	rematch_requested = true
 
-	if not _board.is_multiplayer_game:
+	if _table.rematch() != TableView.Rematch.NEGOTIATED:
 		_board._execute_rematch()
 		return
 
@@ -386,9 +388,10 @@ func upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
 		gs.turn_number = _session.client_turn_number
 		gs.current_phase = _session.client_phase
 		gs.player_names = Array(GameLog.player_names) as Array[String]
-		# Restore opponent's hand from stats snapshot
-		var opponent_id: int = 1 - _board.local_player_id
-		if not _session.client_stats_opponent_hand.is_empty():
+		# Restore the opponent's hand from the stats snapshot (a client is
+		# Head-to-head until hunterdurbin/godzilla-sim-issue-tracker#236).
+		var opponent_id: int = _table.head_to_head_opponent_seat()
+		if opponent_id >= 0 and not _session.client_stats_opponent_hand.is_empty():
 			gs.players[opponent_id].hand.assign(StateCodec.ids_to_cards(_session.client_stats_opponent_hand))
 		# Populate DecklistManager with synced decklist data
 		for i in range(2):

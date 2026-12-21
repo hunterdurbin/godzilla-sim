@@ -8,6 +8,7 @@ extends Node
 ## session-layer `_board.*` contract are unchanged.
 
 var _board: GameBoard
+var _table: TableView
 
 var _save_game_button: Button
 ## LESSON mode only: emits GameBoard.lesson_restart_requested.
@@ -16,6 +17,7 @@ var restart_lesson_button: Button
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
+	_table = BoardModule.find_table(self)
 
 
 func _setup_save_button() -> void:
@@ -71,7 +73,7 @@ func _on_save_game_pressed() -> void:
 		NetworkManager.Mode.SOLO: mode_str = "solo"
 		NetworkManager.Mode.SOLO_BOT: mode_str = "solo_bot"
 		_: mode_str = "solo"
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _board.is_bot_game else ""
+	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if _table.has_kind(TableView.SeatKind.BOT) else ""
 	var d_names: Array[String] = [
 		DecklistManager.get_player_deck_name(0),
 		DecklistManager.get_player_deck_name(1),
@@ -184,20 +186,20 @@ func _on_export_log_pressed() -> void:
 
 
 func _on_concede_pressed() -> void:
-	_board.input_router.submit(BoardIntent.concede(_board.acting_seat(), &"concede_button"))
+	_board.input_router.submit(BoardIntent.concede(_table.acting_seat(), &"concede_button"))
 
 
 func _on_main_menu_pressed() -> void:
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		_board.lesson_exit_requested.emit()
 		return
 	_board._reconnect.hide_overlay()
 	# Lobby-bot mode: keep the relay alive and return to PublicLobby instead of MainMenu.
-	if _board._is_lobby_bot:
+	if _table.is_lobby_bot():
 		NetworkManager.exit_lobby_bot_game()
 		NetworkManager.change_scene("res://scenes/lobby/PublicLobby.tscn")
 		return
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		var connected := multiplayer.multiplayer_peer and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 		if _board.end_game_panel.visible:
 			# Game already over — notify rematch declined

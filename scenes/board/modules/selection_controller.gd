@@ -35,6 +35,7 @@ signal prompt_previews_changed
 
 var _board: Node
 var _session: GameSession
+var _table: TableView
 
 # --- Selection state (moved wholesale — one state machine) ---
 var pending_action: CardEnums.ActionType = CardEnums.ActionType.PASS
@@ -148,6 +149,7 @@ var confirm_glyph: ControllerGlyph
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node:
 		_session = session_node
@@ -287,8 +289,6 @@ func process_drag() -> void:
 # --- Board bridge: state owned elsewhere ---
 var turn_manager: TurnManager:
 	get: return _board.turn_manager
-var is_multiplayer_game: bool:
-	get: return _board.is_multiplayer_game
 var local_player_id: int:
 	get: return _board.local_player_id
 var _client_playable: Dictionary:
@@ -860,15 +860,21 @@ func _on_hand_card_selected(card: Control, _visual_index: int) -> void:
 				_unpick_card()
 
 
+## The placement step's hand collapse: the hand of the seat that places
+## (the other seat played here, else the viewer's own) gets out of the
+## board's way.
+func _collapse_hand_for_placement() -> void:
+	if _table.is_other_seat_here(_get_current_pid()):
+		_temporarily_collapse_opponent_hand()
+	else:
+		_temporarily_collapse_hand()
+
+
 func _enter_zone_selection() -> void:
 	waiting_for_card_select = false
 	waiting_for_zone_select = true
 	card_select_prompt.text = tr("STR_GB_SELECT_ZONE")
-	var active_pid := _get_current_pid()
-	if not is_multiplayer_game and active_pid != local_player_id:
-		_temporarily_collapse_opponent_hand()
-	else:
-		_temporarily_collapse_hand()
+	_collapse_hand_for_placement()
 
 	var valid_zones: Array[int] = []
 	if turn_manager:
@@ -927,11 +933,7 @@ func _enter_strategy_slot_selection(free: Array[int]) -> void:
 	waiting_for_zone_select = true
 	_strategy_slot_valid = free
 	card_select_prompt.text = tr("STR_GB_SELECT_STRATEGY_ZONE")
-	var active_pid := _get_current_pid()
-	if not is_multiplayer_game and active_pid != local_player_id:
-		_temporarily_collapse_opponent_hand()
-	else:
-		_temporarily_collapse_hand()
+	_collapse_hand_for_placement()
 	var board := _get_active_player_board()
 	if board:
 		board.hand_manager.exit_selection_mode()
@@ -1357,11 +1359,7 @@ func _begin_drag(card: Control) -> void:
 	if _drag_offers_invade:
 		board.highlight_discard_zone(true)
 
-	var active_pid := _get_current_pid()
-	if not is_multiplayer_game and active_pid != local_player_id:
-		_temporarily_collapse_opponent_hand()
-	else:
-		_temporarily_collapse_hand()
+	_collapse_hand_for_placement()
 
 
 ## The drop targets of the drag of `card_id` the policy lets it be played
@@ -1484,7 +1482,7 @@ func _on_hand_discard_requested(player_id: int, discard_count: int) -> void:
 	if _session.is_automated_seat(player_id):
 		return
 	var source_id := _get_effect_source_id()
-	if is_multiplayer_game and player_id != local_player_id:
+	if _table.is_remote(player_id):
 		_flush_broadcast()
 		_pending_interaction = {"method": "hand_discard", "args": [discard_count, source_id], "player": player_id}
 		for peer_id in NetworkManager.peer_player_map:
@@ -1580,7 +1578,7 @@ func _on_discard_card_selected(card: Control, _index: int) -> void:
 func _confirm_hand_discard() -> void:
 	# The selected cards by id; the router resolves their hand indices.
 	var card_ids := _discard_selected_ids()
-	if is_multiplayer_game and _discard_player_id != local_player_id:
+	if _table.has_remote_seats() and _discard_player_id != local_player_id:
 		_close_hand_discard()
 		return
 	var intent := BoardIntent.answer(_discard_player_id, &"hand_discard", &"confirm_button")
@@ -1634,7 +1632,7 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int]
 	if _session.is_automated_seat(player_id):
 		return
 	var source_id := _get_effect_source_id()
-	if is_multiplayer_game and player_id != local_player_id:
+	if _table.is_remote(player_id):
 		_flush_broadcast()
 		var indices_json := JSON.stringify(valid_indices)
 		_pending_interaction = {"method": "hand_card_selection", "args": [indices_json, prompt, allow_skip, source_id], "player": player_id}
@@ -1700,7 +1698,7 @@ func _on_hand_card_clicked(card: Control, _index: int) -> void:
 	# Named by id; the router resolves the hand index (-1 when not found).
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 
-	if is_multiplayer_game and _hand_card_player_id != local_player_id:
+	if _table.has_remote_seats() and _hand_card_player_id != local_player_id:
 		_cleanup_hand_card_selection(hand_mgr)
 		return
 	var intent := BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"hand_card")
@@ -1710,7 +1708,7 @@ func _on_hand_card_clicked(card: Control, _index: int) -> void:
 
 func _skip_hand_card_selection() -> void:
 	var hand_mgr: CardManager = _board.hand_for(_hand_card_player_id)
-	if is_multiplayer_game and _hand_card_player_id != local_player_id:
+	if _table.has_remote_seats() and _hand_card_player_id != local_player_id:
 		_cleanup_hand_card_selection(hand_mgr)
 		return
 	_submit_intent(BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"skip"),
@@ -1741,7 +1739,7 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 	if turn_manager:
 		card_id = turn_manager.action_handler.effect_handler.zone_target_card_id
 	var source_id := _get_effect_source_id()
-	if is_multiplayer_game and player_id != local_player_id:
+	if _table.is_remote(player_id):
 		_flush_broadcast()
 		var zones_json := JSON.stringify(valid_zones)
 		_pending_interaction = {"method": "zone_target", "args": [target_player_id, zones_json, prompt, allow_skip, card_id, source_id], "player": player_id}
@@ -1844,7 +1842,7 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 	if _session.is_automated_seat(player_id):
 		return
 	var source_id := _get_effect_source_id()
-	if is_multiplayer_game and player_id != local_player_id:
+	if _table.is_remote(player_id):
 		_flush_broadcast()
 		var zones_json := JSON.stringify(valid_zones)
 		var constraints_json := ZoneSelectConstraints.to_json(constraints)
@@ -2234,7 +2232,7 @@ func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_
 	if _session.is_automated_seat(player_id):
 		return
 	var source_id := _get_effect_source_id()
-	if is_multiplayer_game and player_id != local_player_id:
+	if _table.is_remote(player_id):
 		_flush_broadcast()
 		var indices_json := JSON.stringify(valid_indices)
 		_pending_interaction = {"method": "strategy_target", "args": [target_player_id, indices_json, prompt, source_id], "player": player_id}
@@ -2325,7 +2323,7 @@ func _on_choice_requested(player_id: int, options: Array[String], prompt: String
 	if turn_manager:
 		card_ids = turn_manager.action_handler.effect_handler.choice_card_ids
 		source_refs = turn_manager.action_handler.effect_handler.choice_source_refs
-	if is_multiplayer_game and player_id != local_player_id:
+	if _table.is_remote(player_id):
 		_flush_broadcast()
 		var options_json := JSON.stringify(options)
 		var card_ids_json := JSON.stringify(card_ids)

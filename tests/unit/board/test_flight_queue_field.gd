@@ -14,8 +14,6 @@ const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
-func acting_seat() -> int:
-	return 0
 """
 
 var _root: Control

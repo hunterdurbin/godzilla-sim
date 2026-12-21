@@ -7,10 +7,12 @@ extends Node
 ## session-layer `_board.*` contract are unchanged.
 
 var _board: GameBoard
+var _table: TableView
 
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
+	_table = BoardModule.find_table(self)
 
 
 func _arrange_for_local_player() -> void:
@@ -57,8 +59,8 @@ func _position_hands() -> void:
 	var local_space: Control = _board.hand_space_for(_board.local_player_id)
 	# All Together: no one opponent (-1); every opponent's hand fans out over
 	# its board in the row instead.
-	var opponent_hand: Node2D = _board.hand_for(_board.head_to_head_opponent_seat())
-	var opponent_space: Control = _board.hand_space_for(_board.head_to_head_opponent_seat())
+	var opponent_hand: Node2D = _board.hand_for(_table.head_to_head_opponent_seat())
+	var opponent_space: Control = _board.hand_space_for(_table.head_to_head_opponent_seat())
 	_board.all_together_layout.position_opponent_hands()
 
 	# On mobile the action panel is full-width at the bottom, so hand can be centered.
@@ -225,7 +227,7 @@ func _apply_desktop_hand_button_stacks() -> void:
 
 	# Opponent — top-right, stacked vertically (hidden in multiplayer)
 	for btn: Button in [_board.opponent_hand_toggle_button, _board.opponent_sort_hand_button]:
-		btn.visible = not _board.is_multiplayer_game
+		btn.visible = not _table.has_remote_seats()
 		btn.anchor_left = 1.0
 		btn.anchor_right = 1.0
 		btn.anchor_top = 0.0
@@ -263,13 +265,13 @@ func _update_hand_visibility(_active_player_id: int) -> void:
 
 ## Whether `seat`'s hand shows face down at this screen.
 func _hand_face_down(seat: int) -> bool:
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		# Multiplayer: local player always face-up, opponent always face-down
-		return _board.local_player_id != seat
-	if _board.is_bot_game:
+		return not _table.shows_hand(seat)
+	if _table.has_kind(TableView.SeatKind.BOT):
 		# Bot mode: P1 (human) face-up, P2 (bot) respects visibility toggle
 		return seat != 0 and not _board._bot_cards_visible
-	if _board.is_lesson_game:
+	if _table.is_lesson():
 		# Lesson: the scripted seat's hand is face down, the human's face up
 		return _board._session.is_automated_seat(seat)
 	# Solo: every hand always face-up
