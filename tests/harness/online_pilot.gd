@@ -9,7 +9,15 @@ extends Node
 ##
 ## Flags (after --):
 ##   --create | --join          seat role (room code handed off via --codefile)
-##   --port=N                   dedicated-server port (default 12191)
+##   --port=N                   dedicated-server port (default 12191); with
+##                              --listen, the creator's ENet listen port
+##   --listen                   no dedicated server: the creator HOSTS through
+##                              the real LanLobby (a listen-server GameBoard,
+##                              Mode.HOST) and the joiner joins it on
+##                              127.0.0.1 (Mode.CLIENT). Rematches alternate
+##                              who asks first, each side changes its deck
+##                              once (see _handle_end_game), and the host
+##                              seeds each coin flip (_seed_coin_flip)
 ##   --seed=N                   RNG seed (joiner offsets by +1)
 ##   --rematches=N              rematch count after game 1 (default 2)
 ##   --codefile=PATH            room-code handoff file (default /tmp/gz_pilot_code.txt)
@@ -27,12 +35,23 @@ const STALL_TIMEOUT_S := 90.0
 const TURN_CAP := 100
 const DRILL_DROP_ACTIONS := 6
 const DRILL_DROP_TIMEOUT_S := 120.0
+# --listen coin-flip seeding (_seed_coin_flip): candidate seeds per match.
+const FLIP_SEED_STRIDE := 1000
+const FLIP_SEED_TRIES := 64
+
+## --listen lobby progress: LanLobby is driven once per step. ENTER hosts
+## (the creator, which then sends its deck) or joins; SEND_DECK is the
+## joiner waiting for the connection to send its deck; PRESS_START is the
+## creator waiting for the lobby to offer Start.
+enum LobbyStep { ENTER, SEND_DECK, PRESS_START, DONE }
 
 var is_creator := false
 var server_port := DEFAULT_PORT
 var rematches_target := 2
 var code_file := DEFAULT_CODE_FILE
 var drill_claimwin := false
+var listen_mode := false
+var seed_base := 42
 var shot_dir := ""
 var global_timeout_s := 1200.0
 var rng := RandomNumberGenerator.new()
@@ -61,6 +80,13 @@ var _last_fingerprint := ""
 var _last_progress_ms := 0
 var _settings_shaped := false
 var _final_wait_ticks := 0
+var _lobby_step := LobbyStep.ENTER
+var _lobby_deck := ""
+var _rematch_wait_logged := 0 # the match whose "asks second" line is out
+var _decks_logged_for := 0 # the TurnManager whose seats' decks are logged
+# Counted for the PASS line, so a runner can tell what a run reached.
+var _first_player_choices := 0
+var _confirmations := 0
 
 
 func _ready() -> void:
@@ -84,10 +110,13 @@ func _ready() -> void:
 			drill_claimwin = arg.get_slice("=", 1) == "claimwin"
 		elif arg.begins_with("--shots="):
 			shot_dir = arg.get_slice("=", 1)
+		elif arg == "--listen":
+			listen_mode = true
 	if shot_dir.is_empty():
 		shot_dir = OS.get_environment("SMOKE_SHOT_DIR")
 	if not shot_dir.is_empty():
 		DirAccess.make_dir_recursive_absolute(shot_dir)
+	seed_base = seed_val
 	rng.seed = seed_val + (0 if is_creator else 1)
 	if drill_claimwin:
 		rematches_target = 0
@@ -98,6 +127,12 @@ func _ready() -> void:
 	AudioServer.set_bus_mute(0, true)
 	if GameSettings.use_mobile_layout:
 		_log("WARNING: mobile layout is on in settings — board drive assumes desktop")
+
+	if listen_mode:
+		# The LanLobby replaces the boot scene; the tick loop drives it.
+		get_tree().change_scene_to_file.call_deferred("res://scenes/lobby/LanLobby.tscn")
+		_start_tick()
+		return
 
 	if is_creator and FileAccess.file_exists(code_file):
 		DirAccess.remove_absolute(code_file)
@@ -123,6 +158,10 @@ func _ready() -> void:
 			return
 		NetworkManager.join_room(code)
 
+	_start_tick()
+
+
+func _start_tick() -> void:
 	var tick := Timer.new()
 	tick.wait_time = TICK_S
 	tick.timeout.connect(_tick)
@@ -194,7 +233,165 @@ func _pick_valid_deck(exclude: String) -> String:
 	return valid[rng.randi() % valid.size()]
 
 
+## --listen: drive the real LanLobby. The creator hosts on server_port
+## (ENet, seat 0), sends its deck, and presses Start once the lobby offers
+## it (the joiner connected, versions agreed, the joiner's deck in); the
+## joiner joins 127.0.0.1 and sends its deck once connected. A deck is
+## "clicked" by emitting deck_selected, as a row click does, so the user's
+## remembered lobby deck (deck_select.cfg) is neither used nor overwritten.
+func _drive_lan_lobby() -> void:
+	var lobby: Node = get_node_or_null("/root/LanLobby")
+	if lobby == null:
+		return
+	match _lobby_step:
+		LobbyStep.ENTER:
+			# A remembered selection would go out before the pilot's own pick.
+			lobby.deck_select.clear_selection()
+			if is_creator:
+				_lobby_step = LobbyStep.PRESS_START
+				lobby.port_edit.text = str(server_port)
+				lobby.host_button.pressed.emit()
+				if not NetworkManager.is_host():
+					_fail("LAN host on port %d failed" % server_port)
+					return
+				_log("lobby: hosting on port %d" % server_port)
+				_send_lobby_deck(lobby)
+			else:
+				_lobby_step = LobbyStep.SEND_DECK
+				lobby.ip_edit.text = "127.0.0.1"
+				lobby.join_port_edit.text = str(server_port)
+				lobby.join_button.pressed.emit()
+				_log("lobby: joining 127.0.0.1:%d" % server_port)
+		LobbyStep.SEND_DECK:
+			if NetworkManager.opponent_connected:
+				_lobby_step = LobbyStep.DONE
+				_send_lobby_deck(lobby)
+		LobbyStep.PRESS_START:
+			if lobby.start_button.visible and not lobby.start_button.disabled:
+				_lobby_step = LobbyStep.DONE
+				_seed_coin_flip()
+				_log("lobby: starting the match")
+				lobby.start_button.pressed.emit()
+
+
+func _send_lobby_deck(lobby: Node) -> void:
+	var deck := _pick_valid_deck("")
+	if deck.is_empty():
+		_fail("no valid decklist available")
+		return
+	_lobby_deck = deck
+	lobby.deck_select.deck_selected.emit(deck)
+	_log("lobby: sent deck '%s'" % deck)
+
+
+## --listen host: seed the global RNG just before a match's coin flip
+## (MatchHost.begin's `randi() % 2`; 0 = seat 0, the host) so a run
+## reaches both first-player branches: the client wins the flip on odd
+## matches, the host on even ones. Between this seed and the flip only
+## MatchFactory's two main-deck shuffles draw from the global RNG
+## (Array.shuffle: size - 1 draws, decks of the format's fixed size), so
+## each candidate from ($SEED + the match index) * FLIP_SEED_STRIDE up is
+## replayed — seed, the two shuffles, the flip — until one lands on the
+## wanted side; the runner checks both sides chose.
+func _seed_coin_flip() -> void:
+	if not (listen_mode and is_creator):
+		return
+	var match_index := matches_done + 1
+	var host_wanted := match_index % 2 == 0
+	var shuffle_size := _main_deck_size(_lobby_deck)
+	for k in range(FLIP_SEED_TRIES):
+		var candidate := (seed_base + match_index) * FLIP_SEED_STRIDE + k
+		seed(candidate)
+		for _seat in range(2):
+			var deck := range(shuffle_size)
+			deck.shuffle()
+		if (randi() % 2 == 0) == host_wanted:
+			seed(candidate)
+			_log("coin flip: seed %d, the %s should choose (match %d)" % [
+				candidate, "host" if host_wanted else "client", match_index])
+			return
+	_log("coin flip: no seed of %d tries lands it, left unseeded (match %d)" % [
+		FLIP_SEED_TRIES, match_index])
+
+
+## The card count of decklist `deck_name`'s main deck.
+func _main_deck_size(deck_name: String) -> int:
+	var count := 0
+	for entry in DecklistManager.load_decklist(deck_name).get("main", []):
+		count += int(entry.get("quantity", 0))
+	return count
+
+
+## --listen host: once per match (each new TurnManager), log the deck each
+## seat's PlayerState starts with, so the runner can check a rematch's
+## changed deck is the one its seat plays. Polled every frame: no play has
+## moved a card out of the deck + hand or ranked the monster up yet.
+func _log_match_decks() -> void:
+	if not is_instance_valid(session) or session.turn_manager == null:
+		return
+	var tm_id := session.turn_manager.get_instance_id()
+	if tm_id == _decks_logged_for:
+		return
+	_decks_logged_for = tm_id
+	for player in session.turn_manager.game_state.players:
+		_log("match %d seat %d starts with '%s' cards=%s" % [
+			matches_done + 1, player.player_id,
+			DecklistManager.get_player_deck_name(player.player_id), _player_deck_token(player)])
+
+
+## A seat's starting deck as a token: its monster card and monster deck, its
+## main deck and hand (_deck_token).
+func _player_deck_token(player: PlayerState) -> String:
+	var monster_ids: Array[String] = []
+	if not player.current_monster.is_empty():
+		monster_ids.append(CardUtils.base_id(player.current_monster))
+	for card in player.monster_deck:
+		monster_ids.append(CardUtils.base_id(card))
+	var main_ids: Array[String] = []
+	for card in player.main_deck + player.hand:
+		main_ids.append(CardUtils.base_id(card))
+	return _deck_token(monster_ids, main_ids)
+
+
+## Decklist `deck_name` as a token (_deck_token).
+func _decklist_token(deck_name: String) -> String:
+	var data := DecklistManager.load_decklist(deck_name)
+	return _deck_token(_entry_ids(data.get("monster", [])), _entry_ids(data.get("main", [])))
+
+
+## A decklist section's card numbers, one per copy.
+func _entry_ids(entries: Array) -> Array[String]:
+	var ids: Array[String] = []
+	for entry in entries:
+		for _copy in range(int(entry.get("quantity", 0))):
+			ids.append(str(entry.get("card_number", "")))
+	return ids
+
+
+## A deck as one comparable token: its sorted monster and main card ids,
+## hashed. Copies of a card share an id (CardUtils.base_id).
+func _deck_token(monster_ids: Array[String], main_ids: Array[String]) -> String:
+	monster_ids.sort()
+	main_ids.sort()
+	var joined := "%s|%s" % [",".join(PackedStringArray(monster_ids)), ",".join(PackedStringArray(main_ids))]
+	return joined.md5_text().left(12)
+
+
+## The match's turn number, asked of the session: the engine's on a host,
+## the broadcast one on a client (GameSession.client_turn_number is never
+## set where the engine runs).
+func _turn_number() -> int:
+	if session.turn_manager != null:
+		return session.turn_manager.game_state.turn_number
+	return session.client_turn_number
+
+
 # --- Tick loop -------------------------------------------------------------
+
+func _process(_delta: float) -> void:
+	if listen_mode and is_creator:
+		_log_match_decks()
+
 
 func _tick() -> void:
 	if _finished or _busy:
@@ -207,6 +404,8 @@ func _tick() -> void:
 		if _exiting:
 			_check_exit_landed()
 			return
+		if listen_mode:
+			_drive_lan_lobby()
 		var b := get_node_or_null("/root/GameBoard")
 		if b != null:
 			board = b
@@ -230,8 +429,10 @@ func _hook_board() -> void:
 
 ## In-memory prompt-settings shaping (tracker dicts are never persisted):
 ## autos ON so games move; creator keeps draw confirmations OFF-auto so the
-## confirmation modal is guaranteed to appear at least once per turn. Retried
-## from the ladder until the tracker has seeded its per-player dicts.
+## confirmation modal is guaranteed to appear at least once per turn (with
+## --listen the joiner too, so the host's confirmation RPC reaches a
+## client). Retried from the ladder until the tracker has seeded its
+## per-player dicts.
 func _shape_settings() -> void:
 	if _settings_shaped:
 		return
@@ -242,7 +443,7 @@ func _shape_settings() -> void:
 	for key in settings[pid].keys():
 		settings[pid][key] = true
 	settings[pid]["confirm_main_phase_pass"] = false
-	if is_creator:
+	if is_creator or listen_mode:
 		settings[pid]["auto_draw"] = false
 	_settings_shaped = true
 
@@ -303,6 +504,7 @@ func _ladder() -> void:
 		if buttons.size() >= 2:
 			await _shot("first_player")
 			var pick: int = rng.randi() % 2
+			_first_player_choices += 1
 			_log("first-player choice: %s" % ("go first" if pick == 0 else "go second"))
 			buttons[pick].pressed.emit()
 		return
@@ -383,6 +585,7 @@ func _ladder() -> void:
 	# 15. Confirmation (draw / next turn) — the board awaits btn_confirm
 	if board._awaiting_confirmation and not board.btn_confirm.disabled:
 		await _shot("confirmation")
+		_confirmations += 1
 		board.btn_confirm.pressed.emit()
 		return
 
@@ -402,7 +605,7 @@ func _ladder() -> void:
 	# 18. Main/counter action context
 	if board.btn_end_main.visible and not board.btn_end_main.disabled \
 			and not board._action_pending \
-			and NetworkManager.is_local_player_turn(board._get_current_pid()):
+			and NetworkManager.is_local_player_turn(session.current_seat()):
 		await _take_action()
 		return
 
@@ -411,7 +614,7 @@ func _ladder() -> void:
 func _watchdog() -> void:
 	var log_len: int = board.log_view.entry_count() if board.log_view else 0
 	var fingerprint := "%d|%d|%d|%d|%s%s%s%s%s|%s|%d" % [
-		matches_done, _actions_total, session.client_turn_number, session.client_current_player_id,
+		matches_done, _actions_total, _turn_number(), session.current_seat(),
 		str(board.deck_search_overlay.visible), str(board.deck_arrange_overlay.visible),
 		str(board.card_pool_select_overlay.visible), str(board.end_game_panel.visible),
 		str(board.action_prompt_panel.visible),
@@ -614,7 +817,7 @@ func _take_action() -> void:
 
 	# Runaway-game valve: concede past the turn cap (creator only, so exactly
 	# one side pulls the cord).
-	if session.client_turn_number > TURN_CAP and is_creator:
+	if _turn_number() > TURN_CAP and is_creator:
 		_log("turn cap reached — conceding")
 		board.btn_concede.pressed.emit()
 		return
@@ -669,7 +872,7 @@ func _finish_zone_placement() -> void:
 	# A strategy play's slot step (10.5.2.1.3): click a free strategy slot.
 	var free_slots: Array = sel._strategy_slot_valid
 	if not free_slots.is_empty():
-		var seat: int = board._get_current_pid()
+		var seat: int = session.current_seat()
 		var own_board: Control = board.board_for(seat)
 		var idx: int = free_slots[rng.randi() % free_slots.size()]
 		_log("strategy play: slot %d" % idx)
@@ -737,14 +940,41 @@ func _handle_end_game() -> void:
 	if board.btn_rematch.disabled:
 		return # Already requested — waiting for the opponent.
 
-	# Deck-change rematch: on the SECOND rematch request the creator swaps
-	# decks through the real EndGamePanel deck select.
-	if is_creator and matches_done == 2 and not _deck_change_done:
+	if _asks_second():
+		if not end_game.opponent_rematch_requested:
+			if _rematch_wait_logged != matches_done:
+				_rematch_wait_logged = matches_done
+				_log("rematch %d: waiting for the opponent to ask first" % matches_done)
+			return
+
+	if _changes_deck() and not _deck_change_done:
 		await _drive_rematch_deck_change()
 		_deck_change_done = true
 
+	_seed_coin_flip()
 	_log("requesting rematch (%d/%d)" % [matches_done, rematches_target])
 	board.btn_rematch.pressed.emit()
+
+
+## --listen: whether this side asks for the coming rematch second, after
+## the other side's request lands. The host starts a rematch from two
+## places — on the client's request when the host asked first (rematch 1,
+## 3, ...: matches_done odd), and on its own press when the client asked
+## first (rematch 2, 4, ...) — so the sides take turns asking first.
+func _asks_second() -> bool:
+	if not listen_mode:
+		return false
+	var host_asks_first := matches_done % 2 == 1
+	return is_creator != host_asks_first
+
+
+## Whether this side changes its deck for the coming rematch, through the
+## real EndGamePanel deck select: the creator on the SECOND rematch; with
+## --listen the joiner on the first (the host's rematch-with-deck handler).
+func _changes_deck() -> bool:
+	if is_creator:
+		return matches_done == 2
+	return listen_mode and matches_done == 1
 
 
 func _drive_rematch_deck_change() -> void:
@@ -753,6 +983,9 @@ func _drive_rematch_deck_change() -> void:
 		_log("deck change: rematch deck select not available — skipping")
 		return
 	var current := DecklistManager.get_player_deck_name(session.table.viewer())
+	if current.is_empty():
+		# A LAN client only sends its lobby deck; its own seat stays unnamed.
+		current = _lobby_deck
 	var target := _pick_valid_deck(current)
 	if target.is_empty():
 		_log("deck change: no alternative valid deck — skipping")
@@ -777,6 +1010,9 @@ func _drive_rematch_deck_change() -> void:
 			rds._active_overlay.queue_free()
 		rds.select_deck(target)
 		rds.deck_selected.emit(target)
+	# The deck this seat must start the next match with (_log_match_decks).
+	_log("rematch deck: seat %d match %d '%s' cards=%s" % [
+		session.table.viewer(), matches_done + 1, target, _decklist_token(target)])
 	await get_tree().process_frame
 
 
@@ -814,8 +1050,13 @@ func _pass_and_quit() -> void:
 	if _finished:
 		return
 	_finished = true
-	_log("PASS (matches=%d actions=%d shots=%d fallbacks=%d)" % [
-		matches_done, _actions_total, _shot_counter, _fallbacks])
+	# play_cancelled RPCs: the listen host's sends, a client's receives
+	# (NetworkManager has left the match by now, so ask the flags).
+	var stats: Dictionary = RpcLogger._send_stats if listen_mode and is_creator else RpcLogger._recv_stats
+	var play_cancels: int = int(stats.get("play_cancelled", {}).get("count", 0))
+	_log("PASS (matches=%d actions=%d shots=%d fallbacks=%d first_player_choices=%d confirmations=%d play_cancels=%d)" % [
+		matches_done, _actions_total, _shot_counter, _fallbacks,
+		_first_player_choices, _confirmations, play_cancels])
 	get_tree().quit(0)
 
 

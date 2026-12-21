@@ -3,13 +3,15 @@ extends Node
 
 ## First-player (coin flip) choice concern: the go-first/go-second prompt,
 ## the waiting state on the non-choosing side, the starter-monster preview,
-## and the four RPC bodies that carry the flow across peers.
+## and the client's three RPC bodies.
 ##
-## The game-start orchestration stays in game_board._start_game(): it calls
-## start_choice()/start_waiting(), awaits `result >= 0`, then finish(). The
-## chooser opens only at Head-to-head: at All Together the first player is
-## drawn (AT-4.2.1; hunterdurbin/godzilla-sim-issue-tracker#269), so "go
-## second" names the one opponent.
+## The game-start flow is MatchHost's (ADR 0014): on a host it offers the
+## choice to a seat here through GameBoardLocalSeats (start_choice /
+## start_waiting), takes the answer (the board's first-player sink, or a
+## client's RPC) and the board calls finish() once the first player is
+## decided. The chooser opens only at Head-to-head: at All Together the first
+## player is drawn (AT-4.2.1; hunterdurbin/godzilla-sim-issue-tracker#269), so
+## "go second" names the one opponent.
 
 var _board: Node
 var _session: GameSession
@@ -17,7 +19,6 @@ var _table: TableView
 
 var choosing: bool = false
 var chooser_id: int = -1 # Player who gets to decide
-var result: int = -1 # Resolved first player id (-1 = pending)
 
 
 func _ready() -> void:
@@ -31,21 +32,18 @@ func _ready() -> void:
 ## buttons back, the prompt row hidden).
 func _on_match_reset() -> void:
 	chooser_id = -1
-	result = -1
 	finish()
 
 
-## Reset pending state and show the go-first/go-second buttons (local chooser).
+## Show the go-first/go-second buttons (local chooser).
 func start_choice(p_chooser_id: int) -> void:
 	chooser_id = p_chooser_id
-	result = -1
 	choosing = true
 	_show_choice()
 
 
-## Reset pending state and show the waiting prompt (remote player chooses).
+## Show the waiting prompt (another screen's player chooses).
 func start_waiting() -> void:
-	result = -1
 	choosing = true
 	_show_waiting()
 
@@ -144,14 +142,14 @@ func _on_chosen(go_first: bool) -> void:
 		return
 	var chosen_id: int = chooser_id if go_first else _table.head_to_head_opponent_seat(chooser_id)
 
-	# Local: the board's sink sets `result`; client: sent to the host. The
+	# Local: the board's sink hands it to MatchHost; client: sent to the host. The
 	# buttons go once the policy accepts the choice (refused, they stay).
 	_board.input_router.submit(BoardIntent.choose_first_player(chooser_id, chosen_id, &"first_player_button"),
 			_cleanup_ui)
 
 
-# --- RPC bodies (MultiplayerSync gates the direction; the board's ClientBoard /
-# HostBoard adapters call these) ---
+# --- Client RPC bodies (MultiplayerSync gates the direction; the board's
+# ClientBoard adapter calls these; the host's answer goes to MatchHost) ---
 
 ## Host -> Client: tell the client to wait while the host chooses
 func rpc_waiting() -> void:
@@ -164,16 +162,6 @@ func rpc_choice_requested() -> void:
 	choosing = true
 	chooser_id = _table.viewer()
 	_show_choice()
-
-
-## Client -> Host: resolve the first-player choice. Taken only while
-## waiting, from the seat that was asked, for player 0 or 1 (HeadlessBoard's
-## rule).
-func rpc_choice_resolved(sender_player_id: int, chosen_id: int) -> void:
-	if not choosing or sender_player_id != chooser_id or (chosen_id != 0 and chosen_id != 1):
-		push_warning("[FirstPlayer] Rejected first-player choice %d from player %d" % [chosen_id, sender_player_id])
-		return
-	result = chosen_id
 
 
 ## Host -> Client: tell waiting client to restore action panel after coin flip

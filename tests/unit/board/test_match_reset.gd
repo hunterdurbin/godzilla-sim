@@ -137,7 +137,6 @@ func test_first_player_ui_forgets_the_coin_flip() -> void:
 	var first: FirstPlayerUI = _add(FirstPlayerUI.new())
 	first.choosing = true
 	first.chooser_id = 1
-	first.result = 0
 	_board.action_prompt_panel.visible = true
 	_board.btn_concede.disabled = true
 
@@ -145,7 +144,6 @@ func test_first_player_ui_forgets_the_coin_flip() -> void:
 
 	assert_bool(first.choosing).is_false()
 	assert_int(first.chooser_id).is_equal(-1)
-	assert_int(first.result).is_equal(-1)
 	assert_bool(_board.action_prompt_panel.visible).is_false()
 	assert_bool(_board.action_buttons_shown).is_true()
 	assert_bool(_board.btn_concede.disabled).is_false()

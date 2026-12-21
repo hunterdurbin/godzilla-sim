@@ -43,11 +43,7 @@ main() {
 	  fi
 	done
 
-	DESYNCS=$(grep -l "DESYNC" "$LOGDIR"/*.log 2>/dev/null | wc -l | tr -d ' ')
-	ERRORS=$(grep -l "SCRIPT ERROR" "$LOGDIR"/*.log 2>/dev/null | wc -l | tr -d ' ')
-	echo "=== Summary: $GAMES games, files-with-desyncs=$DESYNCS, files-with-script-errors=$ERRORS (logs: $LOGDIR) ==="
-	if [ "$DESYNCS" != "0" ]; then grep -h "DESYNC" "$LOGDIR"/*.log | head -5; FAIL=1; fi
-	if [ "$ERRORS" != "0" ]; then grep -hA3 "SCRIPT ERROR" "$LOGDIR"/*.log | head -20; FAIL=1; fi
+	harness_log_errors "$LOGDIR" "$GAMES games" "logs" || FAIL=1
 	[ "$FAIL" -eq 0 ] && echo "HARNESS PASS" || echo "HARNESS FAIL"
 	exit $FAIL
 }

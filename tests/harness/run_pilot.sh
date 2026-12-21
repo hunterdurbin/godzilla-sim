@@ -47,33 +47,18 @@ sleep 3
 "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_joiner" > "$LOGDIR/b.log" 2>&1 &
 harness_track $!
 
-# A pilot's verdict line is `[Pilot creator] PASS (...)` / `... FAIL ...`.
-VERDICT_RE='^\[Pilot [a-z]+\] (PASS|FAIL)'
-DEADLINE=$(( $(date +%s) + TIMEOUT_S ))
-while :; do
-  DONE=1
-  for side in $WAIT_FOR; do
-    grep -qE "$VERDICT_RE" "$LOGDIR/$side.log" || DONE=0
-  done
-  [ "$DONE" -eq 1 ] && break
-  if [ "$(date +%s)" -ge "$DEADLINE" ]; then
-    echo "FAIL: no verdict after ${TIMEOUT_S}s"
-    FAIL=1
-    break
-  fi
-  sleep 3
+WAIT_LOGS=()
+for side in $WAIT_FOR; do
+  WAIT_LOGS+=("$LOGDIR/$side.log")
 done
+harness_wait_verdicts "$TIMEOUT_S" "${WAIT_LOGS[@]}" || FAIL=1
 
 for side in $WAIT_FOR; do
-  LINE=$(grep -hE "$VERDICT_RE" "$LOGDIR/$side.log" | head -1)
+  LINE=$(grep -hE "$HARNESS_VERDICT_RE" "$LOGDIR/$side.log" | head -1)
   echo "  ${LINE:-[$side] NO VERDICT}"
   echo "$LINE" | grep -q "] PASS" || FAIL=1
 done
 
-DESYNCS=$(grep -l "DESYNC" "$LOGDIR"/*.log 2>/dev/null | wc -l | tr -d ' ')
-ERRORS=$(grep -l "SCRIPT ERROR" "$LOGDIR"/*.log 2>/dev/null | wc -l | tr -d ' ')
-echo "=== Summary: drill=${DRILL:-none} rematches=$REMATCHES, files-with-desyncs=$DESYNCS, files-with-script-errors=$ERRORS (logs + shots: $LOGDIR) ==="
-if [ "$DESYNCS" != "0" ]; then grep -h "DESYNC" "$LOGDIR"/*.log | head -5; FAIL=1; fi
-if [ "$ERRORS" != "0" ]; then grep -hA3 "SCRIPT ERROR" "$LOGDIR"/*.log | head -20; FAIL=1; fi
+harness_log_errors "$LOGDIR" "drill=${DRILL:-none} rematches=$REMATCHES" "logs + shots" || FAIL=1
 [ "$FAIL" -eq 0 ] && echo "PILOT PASS" || echo "PILOT FAIL"
 exit $FAIL

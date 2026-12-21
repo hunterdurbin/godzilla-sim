@@ -24,13 +24,16 @@ signal lesson_restart_requested
 var turn_manager: TurnManager:
 	get: return _session.turn_manager
 const CardScript := preload("res://scenes/cards/card.gd")
+## The moments of a hosted start that sound (play_start_sounds): the human
+## here is offered the first-player choice, the first player is decided, a
+## loaded save resumes.
+enum StartMoment { CHOICE_OFFERED, DECIDED, RESUMED }
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 
 # Replay recording (owned by GameSession; forwarding property)
 var replay_recorder: ReplayRecorder:
 	get: return _session.replay_recorder
 	set(v): _session.replay_recorder = v
-var _loaded_from_save: bool = false
 
 # Bot state (bot_player owned by GameSession; forwarding property)
 var bot_player: BotPlayer:
@@ -42,7 +45,6 @@ var bot_player: BotPlayer:
 ## (hunterdurbin/godzilla-sim-issue-tracker#211 row 25, #234); the verify
 ## scenario driver seats one with it (`--seats=<n>`).
 var session_config_override: SessionConfig = null
-var _bot_seed_was_explicit: bool = false
 var _bot_cards_visible: bool = false
 var _bot_visibility_button: Button
 
@@ -291,6 +293,7 @@ var _action_pending: bool = false
 
 # Which player went first (the turn tracker's * indicator, saves, stats).
 # Owned by GameSession (forwarding property for the board's modules).
+@warning_ignore("unused_private_class_variable") # read via _board._x by modules
 var _first_player_id: int:
 	get: return _session.first_player_id
 	set(v): _session.first_player_id = v
@@ -388,7 +391,7 @@ func _ready() -> void:
 	if _session.table.has_remote_seats() and not NetworkManager.is_host():
 		_session.commands = RemoteMatchCommands.new(_sync)
 	else:
-		_session.commands = LocalMatchCommands.new(_session, func(chosen_id: int) -> void: _first_player.result = chosen_id)
+		_session.commands = LocalMatchCommands.new(_session, _on_first_player_chosen_here)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
 	log_view.viewer_seat = GameLog.NO_VIEWER if _session.table.plays_every_seat() else _session.table.viewer()
@@ -435,72 +438,24 @@ func _ready() -> void:
 	_router.board_asks = asks
 
 	if not _session.table.has_remote_seats() or NetworkManager.is_host():
-		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
-		var loaded_seed: int = int(GameSerializer.pending_load.get("game_seed", -1))
-		if loaded_seed > 0:
-			NetworkManager.bot_seed = loaded_seed
-			print("[GameBoard._ready] Using saved game_seed=%d" % loaded_seed)
-		if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
-			_apply_bot_seed()
-		elif loaded_seed > 0:
-			# Non-bot mode but has a saved seed — apply it for consistency
-			seed(loaded_seed)
-			print("[GameBoard._ready] Seeded RNG with %d (non-bot mode)" % loaded_seed)
-
-		# Host / solo: create and run TurnManager (construction owned by session)
-		var pending_load: Dictionary = GameSerializer.pending_load
-		if not pending_load.is_empty():
-			_loaded_from_save = true
-			_first_player_id = pending_load.get("first_player_id", 0)
-			GameSerializer.pending_load = {}
-		_session.start_host_session(CardData, _session.table.viewer(), pending_load, session_config_override)
+		# Host / solo: the host's match flow is MatchHost's (ADR 0014). It
+		# seeds, builds and wires each match, routes each seat's events
+		# (this screen's seats through GameBoardLocalSeats) and decides the
+		# first player; the board redraws and keeps its own wiring
+		# (_connect_match_signals, on every match the session builds).
+		var host := _session.host_match(GameBoardLocalSeats.new(self),
+				func(_seat: int) -> bool: return false) # the claimant's opponent hosts: never
+		host.log_message.connect(_on_log_message)
+		host.first_player_decided.connect(_on_first_player_decided)
+		host.match_resumed.connect(_on_match_resumed)
+		_session.session_started.connect(_connect_match_signals)
+		# A save to resume (Extras, the board editor, a lesson's snapshot).
+		var loaded_save: Dictionary = GameSerializer.pending_load
+		GameSerializer.pending_load = {}
+		_prepare_hosted_match(loaded_save)
 		var seats: int = turn_manager.game_state.seat_count()
 		if seats > player_boards.size():
 			_build_all_together_seats(seats)
-		for i in range(2):
-			if i < _turn_tracker_headers.size():
-				_turn_tracker_headers[i].text = GameLog.player_name(i)
-
-		# Connect turn manager signals
-		turn_manager.phase_started.connect(_on_phase_started)
-		turn_manager.phase_ended.connect(_on_phase_ended)
-		turn_manager.sub_phase_changed.connect(_on_sub_phase_changed)
-		turn_manager.awaiting_player_action.connect(_on_awaiting_action)
-		turn_manager.turn_started.connect(_on_turn_started)
-		turn_manager.player_input.confirmation_requested.connect(_on_confirmation_requested)
-
-		# Connect action handler signals for visual feedback
-		turn_manager.events.battle_card_played.connect(_on_battle_card_played)
-		turn_manager.events.monster_advanced.connect(_on_monster_advanced)
-		turn_manager.events.battle_card_crushed.connect(_on_battle_card_crushed)
-		turn_manager.events.counter_succeeded.connect(_on_counter_succeeded)
-		turn_manager.events.play_cancelled.connect(_on_play_cancelled)
-		turn_manager.events.monster_countered.connect(_on_monster_countered)
-
-		# Connect effect handler signals for player choice UIs
-		turn_manager.action_handler.effect_handler.effect_zone_highlighted.connect(_on_effect_zone_highlighted)
-		turn_manager.action_handler.effect_handler.effect_zone_unhighlighted.connect(_on_effect_zone_unhighlighted)
-		turn_manager.action_handler.effect_handler.effect_card_highlighted.connect(_on_effect_card_highlighted)
-		turn_manager.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
-
-		# Set up replay recorder (a lesson records none: hunterdurbin/godzilla-sim-issue-tracker#152 row 14)
-		if not _session.table.is_lesson():
-			_setup_replay_recorder()
-
-		# Set up bot player for Solo v Bot mode
-		if _session.table.has_kind(TableView.SeatKind.BOT):
-			_setup_bot()
-
-		# Connect player state signals so mid-effect changes (e.g. search_deck adding
-		# a card to hand) trigger visual updates immediately
-		for player in turn_manager.game_state.players:
-			player.hand_changed.connect(_on_state_changed)
-			player.zones_changed.connect(_on_state_changed)
-			player.rage_changed.connect(_on_state_changed.unbind(1))
-			player.monster_changed.connect(_on_state_changed)
-			player.discard_changed.connect(_on_state_changed)
-			player.deck_changed.connect(_on_state_changed)
-			player.strategy_zones_changed.connect(_on_state_changed)
 	else:
 		# Client: initialize empty client state, wait for host RPCs
 		_client_players = [PlayerState.new(0), PlayerState.new(1)]
@@ -656,14 +611,14 @@ func _ready() -> void:
 		_apply_desktop_hand_button_stacks()
 
 	# Action buttons stay disabled until the engine first awaits an action
-	# (_on_awaiting_action enables the valid ones), so nothing looks
+	# (GameBoardLocalSeats.prompt_action enables the valid ones), so nothing looks
 	# pressable before then. The scene's buttons start enabled, and a board
 	# loaded at the beginning of the main phase resolves its start-of-main
 	# abilities first (e.g. Lesson 13's Evolution search). The mobile FAB
 	# (deferred _apply_mobile_layout) reparents these same buttons, so it
 	# keeps their disabled state.
 	_disable_all_buttons()
-	# Initial board sync and start (host/solo only)
+	# Begin the match once the board is laid out (host/solo only)
 	if turn_manager:
 		call_deferred("_start_game")
 
@@ -686,121 +641,113 @@ func _build_all_together_seats(seats: int) -> void:
 	_tracker.ensure_seat_settings(seats)
 
 
-func _start_game() -> void:
-	# Loaded from save: skip first-player choice, resume at the saved boundary
-	if _loaded_from_save:
-		_loaded_from_save = false
-		_tracker.suppress_first_toast = true
-		_apply_gradients_and_sync()
-		SfxManager.play("game_setup")
-		# A lesson's runner resumes the match once it has scripted the
-		# seat and armed its first wait (LessonRunner.start;
-		# hunterdurbin/godzilla-sim-issue-tracker#190).
-		if not _session.table.is_lesson():
-			turn_manager.resume_game()
-		return
-
-	# All Together: the first player is the one MatchFactory drew, not a
-	# choice (AT-4.2.1 decides who takes the first turn; the random draw is
-	# hunterdurbin/godzilla-sim-issue-tracker#211 row 26, the board's fix
-	# hunterdurbin/godzilla-sim-issue-tracker#269). The two-seat chooser and
-	# "seat 0 starts" below are Head-to-head's.
-	if not _session.table.is_head_to_head():
-		if _session.table.has_remote_seats():
-			# The table is local-only until online All Together
-			# (hunterdurbin/godzilla-sim-issue-tracker#236): no coin flip or
-			# remote chooser for it here; the drawn first player starts.
-			push_error("[GameBoard] An All Together table with remote seats has no online start (hunterdurbin/godzilla-sim-issue-tracker#236): starting the drawn first player, seat %d." % turn_manager.first_player_id)
-		if _session.table.has_kind(TableView.SeatKind.BOT):
-			SfxManager.play("game_start") # as a bot game's chooser played it
-		_begin_match(turn_manager.first_player_id)
-		return
-
-	if _session.table.has_kind(TableView.SeatKind.BOT):
-		# Solo v Bot: let the human choose who goes first
-		SfxManager.play("game_start")
-		_first_player.start_choice(0)
-
-		while _first_player.result < 0:
-			await Engine.get_main_loop().process_frame
-
-		_first_player.finish()
-		_begin_match(_first_player.result)
-		return
-
-	if not _session.table.has_remote_seats():
-		# Solo: no need to choose, player 1 always goes first
-		_begin_match(0)
-		return
-
-	# Multiplayer: randomly select which player gets to choose who goes first
-	var chooser_id := randi() % 2
-
-	_on_log_message(GameLog.coin_flip_won(chooser_id))
-
-	if chooser_id != _session.table.viewer():
-		# The chooser is the remote client — send RPC, show waiting state locally
-		_first_player.start_waiting()
-		_first_player.chooser_id = chooser_id
-		for peer_id in NetworkManager.peer_player_map:
-			if NetworkManager.peer_player_map[peer_id] == chooser_id:
-				RpcLogger.log_send("first_player_choice_requested", 0)
-				_sync._rpc_first_player_choice_requested.rpc_id(peer_id)
-	else:
-		# Host is the chooser — tell the client to wait
-		_first_player.start_choice(chooser_id)
-		RpcLogger.log_send("first_player_waiting", 0)
-		_sync._rpc_first_player_waiting.rpc()
-
-	# Wait for the choice to resolve
-	while _first_player.result < 0:
-		await Engine.get_main_loop().process_frame
-
-	_first_player.finish()
-	# Tell the client to restore its action panel (waiting client never gets cleanup)
-	RpcLogger.log_send("cleanup_first_player", 0)
-	_sync._rpc_cleanup_first_player.rpc()
-	_apply_gradients_and_sync()
-	_first_player_id = _first_player.result
-	_on_log_message(GameLog.first_player_chose(_first_player.result, true))
-	SfxManager.play("game_start")
-	turn_manager.start_game(_first_player.result)
-
-
-## The match starts with `first` taking the first turn (a local start: All
-## Together's drawn first player, the bot game's choice, solo's seat 0). The
-## online start keeps its own order (gradients before the first player, its
-## RPCs and log line, the game_start sound).
-func _begin_match(first: int) -> void:
-	_first_player_id = first
-	_apply_gradients_and_sync()
-	SfxManager.play("game_setup")
-	turn_manager.start_game(first)
-
-
-func _setup_replay_recorder() -> void:
-	_session.setup_replay_recorder()
-
-
-func _apply_bot_seed() -> void:
-	var s: int = NetworkManager.bot_seed
-	print("[_apply_bot_seed] Entry: NetworkManager.bot_seed=%d, _bot_seed_was_explicit=%s" % [s, _bot_seed_was_explicit])
-	_bot_seed_was_explicit = s >= 0
-	if s < 0:
-		# Auto-generate a seed from the current unseeded RNG
-		s = randi()
-		print("[_apply_bot_seed] Auto-generated seed: %d" % s)
-	NetworkManager.bot_seed = s
-	seed(s)
-	print("[Bot] RNG seed: %d" % s)
-	_on_log_message(GameLog.seed_announce(s))
-
-
-func _setup_bot() -> void:
-	_session.setup_bot(_session.table.viewer())
+## Build the next hosted match, the first or a rematch: MatchHost prepares
+## it from this board's config (`session_config_override`, else the
+## singletons'). Begun by _start_game a frame later.
+func _prepare_hosted_match(loaded_save: Dictionary = {}) -> void:
+	_session.match_host.prepare(session_config_override, loaded_save)
 	for i in range(2):
 		if i < _turn_tracker_headers.size():
 			_turn_tracker_headers[i].text = GameLog.player_name(i)
+
+
+## The board's own wiring of each hosted match (GameSession.session_started:
+## the first match and every rematch, before MatchHost binds its routing):
+## redraws, visual feedback and effect highlights. MatchHost broadcasts and
+## routes; these engine-event handlers give way to its match_changed in
+## hunterdurbin/godzilla-sim-issue-tracker#275 PR 4.
+func _connect_match_signals() -> void:
+	var tm := turn_manager
+	if tm == null:
+		return
+	tm.phase_started.connect(_on_phase_started)
+	tm.phase_ended.connect(_on_phase_ended)
+	tm.sub_phase_changed.connect(_on_sub_phase_changed)
+	tm.awaiting_player_action.connect(_on_awaiting_action)
+	tm.turn_started.connect(_on_turn_started)
+
+	# Action handler signals for visual feedback
+	tm.events.battle_card_played.connect(_on_battle_card_played)
+	tm.events.monster_advanced.connect(_on_monster_advanced)
+	tm.events.battle_card_crushed.connect(_on_battle_card_crushed)
+	tm.events.counter_succeeded.connect(_on_counter_succeeded)
+	tm.events.play_cancelled.connect(_on_play_cancelled)
+	tm.events.monster_countered.connect(_on_monster_countered)
+
+	# Effect handler signals for player choice UIs
+	tm.action_handler.effect_handler.effect_zone_highlighted.connect(_on_effect_zone_highlighted)
+	tm.action_handler.effect_handler.effect_zone_unhighlighted.connect(_on_effect_zone_unhighlighted)
+	tm.action_handler.effect_handler.effect_card_highlighted.connect(_on_effect_card_highlighted)
+	tm.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
+
+	# Player state signals, so mid-effect changes (e.g. search_deck adding a
+	# card to hand) redraw at once
+	for player in tm.game_state.players:
+		player.hand_changed.connect(_on_state_changed)
+		player.zones_changed.connect(_on_state_changed)
+		player.rage_changed.connect(_on_state_changed.unbind(1))
+		player.monster_changed.connect(_on_state_changed)
+		player.discard_changed.connect(_on_state_changed)
+		player.deck_changed.connect(_on_state_changed)
+		player.strategy_zones_changed.connect(_on_state_changed)
+
+
+## Begin the prepared hosted match, deferred from _ready and the rematch so
+## the board is laid out first: MatchHost resumes a loaded save or decides
+## the first player (a choice offered here comes through
+## GameBoardLocalSeats).
+func _start_game() -> void:
+	_session.match_host.begin()
+
+
+## The first-player sink: the seat that chooses at this screen (FirstPlayerUI's
+## chooser) picked `chosen_id`. Deferred: the first turn starts out of the
+## button press, after FirstPlayerUI has taken its buttons down.
+func _on_first_player_chosen_here(chosen_id: int) -> void:
+	_session.match_host.first_player_chosen.call_deferred(_first_player.chooser_id, chosen_id)
+
+
+## The first player is decided, right before the first turn: the choice UI
+## goes, the boards draw the starting monsters.
+func _on_first_player_decided(_first: int) -> void:
+	if _first_player.choosing:
+		_first_player.finish()
+	_apply_gradients_and_sync()
+	play_start_sounds(StartMoment.DECIDED)
+
+
+## A loaded save resumes at its saved boundary: no first-turn toast, the
+## restored boards drawn before the engine moves.
+func _on_match_resumed() -> void:
+	_tracker.suppress_first_toast = true
+	_apply_gradients_and_sync()
+	play_start_sounds(StartMoment.RESUMED)
+
+
+## The start sounds, the one rule for every mode, played at each `moment`
+## of a hosted start:
+## - online: game_start once the first player is decided;
+## - with a bot: game_start at its first moment (Head-to-head: as the human
+##   here is offered the choice; All Together, which has none: as the drawn
+##   first player is decided), then game_setup as the first player is
+##   decided;
+## - otherwise (hotseat, All Together without a bot): game_setup as the
+##   first player is decided;
+## - a resumed save: game_setup.
+func play_start_sounds(moment: StartMoment) -> void:
+	var table := _session.table
+	if moment == StartMoment.RESUMED:
+		SfxManager.play("game_setup")
+		return
+	if table.has_remote_seats():
+		if moment == StartMoment.DECIDED:
+			SfxManager.play("game_start")
+		return
+	if table.has_kind(TableView.SeatKind.BOT) \
+			and (moment == StartMoment.CHOICE_OFFERED or not table.is_head_to_head()):
+		SfxManager.play("game_start")
+	if moment == StartMoment.DECIDED:
+		SfxManager.play("game_setup")
 
 
 func _setup_bot_visibility_toggle() -> void:
@@ -998,62 +945,15 @@ func _on_turn_started(player_id: int) -> void:
 	# Don't broadcast here — current_phase is still END from the previous turn.
 	# The subsequent phase_started(START) signal handles the broadcast with correct state.
 
-	_session.match_clock.turn_started(player_id, Time.get_ticks_msec())
 
-
-func _on_awaiting_action(valid_actions: Array) -> void:
+## The engine awaits the turn seat's action: the boards redraw, and any
+## seat's turn but one played here leaves this screen's buttons locked (a
+## seat played here gets them from MatchHost: GameBoardLocalSeats.prompt_action).
+func _on_awaiting_action(_valid_actions: Array) -> void:
 	_action_pending = false
 	_sync_boards()
-
-	if _session.is_automated_seat(_get_current_pid()):
+	if _session.table.kind(_get_current_pid()) != TableView.SeatKind.LOCAL:
 		_disable_all_buttons()
-		return
-
-	if _session.table.has_remote_seats():
-		_broadcast_state()
-		_flush_broadcast() # Action context must arrive after state
-		var active_id := turn_manager.game_state.current_player_id
-
-		# Compute playable indices for the active player
-		var playable := _sync.compute_playable_data()
-		var actions_json := JSON.stringify(valid_actions)
-		var playable_json := JSON.stringify(playable)
-
-		if active_id == _session.table.viewer():
-			# Host's turn
-			_client_playable = playable
-			_update_action_buttons(valid_actions)
-		else:
-			# Client's turn — send context, disable host buttons
-			_disable_all_buttons()
-			_pending_interaction = {"method": "action_context", "args": [actions_json, playable_json], "player": active_id}
-			for peer_id in NetworkManager.peer_player_map:
-				if NetworkManager.peer_player_map[peer_id] == active_id:
-					RpcLogger.log_send("receive_action_context", actions_json.length() + playable_json.length())
-					_sync._rpc_receive_action_context.rpc_id(peer_id, actions_json, playable_json)
-	else:
-		_update_action_buttons(valid_actions)
-
-
-func _on_confirmation_requested(prompt: String, setting: String) -> void:
-	var current_pid: int = turn_manager.game_state.current_player_id
-	if _session.is_automated_seat(current_pid):
-		return
-	if _session.table.is_remote(current_pid):
-		_flush_broadcast()
-		_pending_interaction = {"method": "confirmation", "args": [prompt, setting], "player": current_pid}
-		for peer_id in NetworkManager.peer_player_map:
-			if NetworkManager.peer_player_map[peer_id] == current_pid:
-				RpcLogger.log_send("confirmation_requested", prompt.length() + setting.length())
-				_sync._rpc_confirmation_requested.rpc_id(peer_id, prompt, setting)
-		return
-	# Local player: check their per-player settings. An auto-skip the policy
-	# refuses shows the step instead (it is the setting's, not a gesture).
-	if _player_settings[current_pid].get(setting, false) \
-			and input_router.allows(BoardIntent.confirm_step(current_pid, BoardIntent.PROBE)):
-		input_router.submit(BoardIntent.confirm_step(current_pid, &"auto_skip"))
-		return
-	_show_confirmation(prompt, current_pid)
 
 
 ## Draw / next-turn step for `seat` (the local player answering it). Confirm
@@ -1122,19 +1022,16 @@ func _dispatch_chat(text: String) -> void:
 
 # --- Action handler visual feedback ---
 
+## A play was cancelled: the boards redraw in case the cost prompt changed
+## hand or discard state. A seat played here gets its dragged card back from
+## MatchHost (GameBoardLocalSeats.restore_cancelled_play, which redraws after).
 func _on_play_cancelled(player_id: int) -> void:
-	if _session.table.is_remote(player_id):
-		# The acting player's dragged card lives on their screen — tell that
-		# peer to restore it (board state arrives via the snapshot broadcast).
-		for peer_id in NetworkManager.peer_player_map:
-			if NetworkManager.peer_player_map[peer_id] == player_id:
-				RpcLogger.log_send("play_cancelled", 4)
-				_sync._rpc_play_cancelled.rpc_id(peer_id, player_id)
-	_restore_cancelled_play(player_id)
-	# Sync boards in case the cost prompt changed hand/discard state
-	_sync_boards()
+	if _session.table.kind(player_id) != TableView.SeatKind.LOCAL:
+		_sync_boards()
 
 
+## `player_id`'s dragged card goes back to its slot (GameBoardLocalSeats on a
+## host; GameBoardClientPort on a client, whose state arrives by broadcast).
 func _restore_cancelled_play(player_id: int) -> void:
 	# Reset the dragged card's scale/state and tween it back to its slot.
 	_clear_card_highlight()
@@ -1288,66 +1185,15 @@ func _execute_rematch() -> void:
 		_session.discard_match()
 		await get_tree().process_frame
 
-		# Solo v Bot: seed RNG for deterministic behavior
-		if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
-			if not _bot_seed_was_explicit:
-				NetworkManager.bot_seed = -1
-			_apply_bot_seed()
-			# Re-pick the bot's deck from its random pool, if configured.
-			# Empty pool → picker returns "" and we keep the previous deck.
-			if GameSettings.bot_random_deck_enabled and GameSettings.bot_random_deck_on_rematch:
-				var picked := GameSettings.pick_weighted_random_deck()
-				if not picked.is_empty():
-					DecklistManager.select_deck_for_player(1, picked)
-
-		_session.start_host_session(CardData, _session.table.viewer(), {}, session_config_override)
+		# MatchHost seeds (a bot game's seed, drawn afresh unless set),
+		# re-picks a random bot deck, builds and wires the next match; the
+		# board's own wiring follows on session_started.
+		_prepare_hosted_match()
 		# All Together: no resize left playing, the row laid out afresh.
 		all_together_layout.reset()
 		asks.close()
-		for i in range(2):
-			if i < _turn_tracker_headers.size():
-				_turn_tracker_headers[i].text = GameLog.player_name(i)
 
-		# Reconnect turn manager signals
-		turn_manager.phase_started.connect(_on_phase_started)
-		turn_manager.phase_ended.connect(_on_phase_ended)
-		turn_manager.sub_phase_changed.connect(_on_sub_phase_changed)
-		turn_manager.awaiting_player_action.connect(_on_awaiting_action)
-		turn_manager.turn_started.connect(_on_turn_started)
-		turn_manager.player_input.confirmation_requested.connect(_on_confirmation_requested)
-
-		# Reconnect action handler signals
-		turn_manager.events.battle_card_played.connect(_on_battle_card_played)
-		turn_manager.events.monster_advanced.connect(_on_monster_advanced)
-		turn_manager.events.battle_card_crushed.connect(_on_battle_card_crushed)
-		turn_manager.events.counter_succeeded.connect(_on_counter_succeeded)
-		turn_manager.events.play_cancelled.connect(_on_play_cancelled)
-		turn_manager.events.monster_countered.connect(_on_monster_countered)
-
-		# Reconnect effect handler signals
-		turn_manager.action_handler.effect_handler.effect_zone_highlighted.connect(_on_effect_zone_highlighted)
-		turn_manager.action_handler.effect_handler.effect_zone_unhighlighted.connect(_on_effect_zone_unhighlighted)
-		turn_manager.action_handler.effect_handler.effect_card_highlighted.connect(_on_effect_card_highlighted)
-		turn_manager.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
-
-		# Reconnect bot player for Solo v Bot mode
-		if _session.table.has_kind(TableView.SeatKind.BOT):
-			_setup_bot()
-
-		# Reconnect player state signals
-		for player in turn_manager.game_state.players:
-			player.hand_changed.connect(_on_state_changed)
-			player.zones_changed.connect(_on_state_changed)
-			player.rage_changed.connect(_on_state_changed.unbind(1))
-			player.monster_changed.connect(_on_state_changed)
-			player.discard_changed.connect(_on_state_changed)
-			player.deck_changed.connect(_on_state_changed)
-			player.strategy_zones_changed.connect(_on_state_changed)
-
-		# Set up replay recorder for the new game
-		_setup_replay_recorder()
-
-		# Start game (coin flip for multiplayer, immediate for solo)
+		# Begin it (coin flip for multiplayer, immediate for solo)
 		call_deferred("_start_game")
 	else:
 		# Client: just wait for state broadcasts from host

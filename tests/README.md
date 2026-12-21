@@ -17,8 +17,11 @@ writes one screenshot per card-flight kind (`verify` skill § Animation smoke).
 `unit/board/test_animation_smoke_plan.gd` fails a `CardFlight.CAUSES` entry
 with no smoke step.
 
-Run the harness after touching the session/server/board RPC surface. Unit
-and harness never run the real GameBoard `_ready`: verify board UI headfully
+Run the harness after touching the session/server/board RPC surface
+(which runners: `harness/README.md` § Which to run — the headful
+`run_pilot.sh` and `run_listen.sh`, the listen-server host leg, run real
+GameBoards). Unit and the headless harness never run the real GameBoard
+`_ready`: verify board UI headfully
 with the `verify` skill (`.claude/skills/verify/`). After moving files
 outside the editor, run `./tests/import.sh <godot>` (wedge-safe headless
 import): a stale class-name cache breaks headless runs. The unit and
@@ -78,9 +81,10 @@ tests/
 - Session suites that need a GameSession in the board's tree (a stub
   GameBoard holding it, with its MultiplayerSync and optionally its
   EffectUIRouter) build it with `fixtures/session_tree.gd`
-  (`SessionTree.new(self, with_router, board_script)`; `board_script`, a
-  board-module suite's own stub board in place of the bare one); the suite
-  frees `.board`.
+  (`SessionTree.new(self, with_router, board_script, sync)`; `board_script`,
+  a board-module suite's own stub board in place of the bare one; `sync`, a
+  MultiplayerSync subclass, to record the wire instead of sending it, as
+  `test_match_host.gd` does); the suite frees `.board`.
 - `fixtures/states.gd` `States.make_table(n, opts)` builds an n-seat state
   (3+ seats: an All Together table) with options `p0` … `p<n-1>`;
   `make_state` is its two-seat Head-to-head form.

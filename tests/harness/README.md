@@ -2,7 +2,8 @@
 
 Spins up the dedicated server (`scenes/server/ServerMain.tscn`) plus paired
 headless clients that play full bot-driven matches against each other, then
-greps every log for desyncs and script errors.
+greps every log for desyncs and script errors. One leg has no server: a real
+GameBoard hosts a listen-server match (`run_listen.sh`).
 
 ## Runners
 
@@ -17,6 +18,10 @@ greps every log for desyncs and script errors.
 # (or the claim-win drill):
 ./tests/harness/run_pilot.sh 1 <godot>
 ./tests/harness/run_pilot.sh 0 <godot> claimwin
+
+# HEADFUL listen server, no dedicated server: a real GameBoard HOSTS
+# (Mode.HOST) and a real client GameBoard joins it, R rematches (default 2):
+./tests/harness/run_listen.sh 2 <godot>
 ```
 
 Each runner takes `$PORT` if set, else the first free port from 12091, and
@@ -24,20 +29,100 @@ kills only the processes it started (`lib.sh`) — a dev server you run from
 the editor is left alone. Logs land in a `mktemp -d` dir printed in the
 summary line (`/tmp/godzilla_harness.XXXXXX`: `server.log`, `g<i>_a.log`,
 `g<i>_b.log`; the pilot's dir also holds `shots_creator/`, `shots_joiner/`).
+`run_listen.sh`'s port is a UDP one (ENet); its dir
+(`/tmp/godzilla_listen.XXXXXX`, or `$LOGDIR`) holds `host.log`,
+`client.log`, `shots_host/`, `shots_client/`.
+
+**Which to run.** After touching the session/server/board RPC surface
+(`scripts/session/`, `scripts/server/`, the ports and their adapters):
+`run_harness.sh 3` and `run_pilot.sh 1`; when the change reaches the
+listen-server host — GameBoard's host branch (`_ready`, `_start_game`,
+`_execute_rematch`), `GameBoardHostPort`, `GameBoardLocalSeats`, or MatchHost
+(hunterdurbin/godzilla-sim-issue-tracker#275), which runs its start and
+routes its seats' events — also `run_listen.sh 2`.
+Nothing else drives that path: the dedicated-server runners never run a
+GameBoard as host. No runner here is in CI (`.github/workflows/`); the
+headful ones (`run_pilot.sh`, `run_listen.sh`) open game windows, so they
+are local-only.
 
 **Pass contract:** the runner greps all logs for `DESYNC` and
 `SCRIPT ERROR` and prints
 `=== Summary: N games, files-with-desyncs=0, files-with-script-errors=0 ===`
 followed by `HARNESS PASS`. Any non-zero count = failure; read the named
 log dir. (The trailing `Terminated: 15` line is the runner killing the
-server — normal.)
+server — normal.) `run_pilot.sh` ends `PILOT PASS`, `run_listen.sh`
+`LISTEN PASS` (contracts in each script's header).
+
+### The listen-server leg (`run_listen.sh`)
+
+Two OnlinePilots with `--listen`. The host drives the real LanLobby (Host
+on `$PORT`, sends its deck, presses Start once the lobby offers it); the
+client joins `127.0.0.1:$PORT` and sends its deck — so a deck goes through
+the lobby's own deck RPC, and `start_lan_game` changes both into
+GameBoard. Then both play through the UI, as in the dedicated-server pilot.
+What it exercises on the host: the engine in GameBoard, MatchHost's coin
+flip and both first-player branches (the RPC to the client chooser, or the
+local choice through `GameBoardLocalSeats` plus `first_player_waiting`). The flip is an unseeded
+`randi() % 2`, so the host pilot seeds the global RNG just before each
+match's (before pressing Start, and before its rematch press): from
+`($SEED + match) * 1000` it tries seeds, replaying MatchFactory's two
+main-deck shuffles and the flip, until the client wins match 1, the host
+match 2, the client match 3 — the runner checks one choice per match and,
+with 2+ games, that both sides chose. Then the action-context and
+confirmation sends (both pilots turn auto-draw off, so the client answers
+draw confirmations), game end, the
+replay send, and `_execute_rematch` twice: rematch 1 the host asks first and
+the client then asks with a changed deck (the host starts it from
+`rpc_rematch_with_deck`), rematch 2 the client asks first and the host
+then asks with a changed deck (the host starts it from its own press). The
+changer logs `rematch deck: seat S match M '<deck>' cards=<token>` (the
+token hashes the decklist's monster and main card ids) and the host, once
+per match, `match M seat S starts with '<deck>' cards=<token>` from each
+seat's PlayerState; the runner requires the host line for every change, so
+a rematch that kept the old deck fails. The client leaves after the last
+game; the host takes the decline or the disconnect and leaves.
+
+It cannot force a play-cancel: the client sees one only when the engine
+cancels its play (a declined optional cost, a blocked Invade 1), which
+random play reaches only sometimes — the PASS lines report
+`play_cancels=` (the host's sends, the client's receives) but the runner
+doesn't require it. That route is covered by MatchHost's unit test
+instead: `tests/unit/session/test_match_host.gd`
+(`test_a_cancelled_play_is_restored_on_the_acting_seats_screen`, the
+seat routing of `play_cancelled` — the RPC to a remote seat, the board
+for a local one). `TableView.rematch()` is NEGOTIATED for any table with
+a remote seat, so the IMMEDIATE path (solo, bot) is not this leg's; the
+lobby's version-mismatch and disconnect paths aren't driven either.
+
+Pass contract: both pilots print `[Pilot <role>] PASS (matches=R+1 ...)`
+within `$TIMEOUT_S` (900), each logs R `rematch executing` lines, the
+first-player choices add up to R+1 with both sides choosing (2+ games),
+every changed rematch deck is what its seat starts the next match with on
+the host, the host leaks at most `$LEAK_MAX` instances besides suspended
+coroutines at exit, no log has `DESYNC` (the client's
+state-hash check against every host broadcast) or `SCRIPT ERROR`, and the
+runner ends `LISTEN PASS`; anything else is `LISTEN FAIL`. Like every
+runner it polls the logs for the verdict (`lib.sh`'s
+`harness_wait_verdicts`, shared with `run_pilot.sh`) and `kill -9`s only
+its own PIDs.
+
+**Leak baseline (`LEAK_MAX`).** The host runs with `--verbose`, so Godot
+lists each instance leaked at exit (`Leaked instance: ...`); the runner
+waits up to 30 s for the host to exit and prints, on the host's line,
+`leaked=N (LEAK_MAX=M) coroutines=K`. `N` counts the leaked instances that
+are not `GDScriptFunctionState` — an engine object or node, a match not torn
+down — and fails above `$LEAK_MAX`, default 0 (today's count in every run).
+`K` counts the suspended coroutines (`GDScriptFunctionState`), reported but
+not gated: a 3-game run leaves 1 to 16 of them, varying run to run. Raise
+the knob only to land a known leak; a host that hasn't exited in 30 s
+fails too.
 
 ## Pieces
 
 | File | Role |
 |---|---|
 | `HeadlessTestClient.tscn` / `headless_test_client.gd` | Headless client; flags: `--port=N --create\|--join [--play] [--seed=N] [--codefile=F] [--rematch[=N]]` (`--rematch=N` plays N rematches — N+1 full games; both clients must pass it) |
-| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog and claim-win drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin] [--shots=DIR]` (or `SMOKE_SHOT_DIR`). Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) |
+| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog and claim-win drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin] [--shots=DIR] [--listen]` (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
 | `stub_client_board.gd` | Headless stand-in for GameBoard — its inner `Port` is the harness's `ClientBoard` adapter (prompts and lifecycle events become signals for the driver). **Port changes must be mirrored here** (with `scenes/board/` and `scripts/server/headless_board.gd`). |
 | `RealClientSmoke.tscn` / `real_client_smoke.gd` | Smoke test driving the real client scene flow |
 | `BranchRpcSpike.tscn` / `branch_rpc_spike.gd` + `spike_sync.gd` | RPC branching spike (historical repro scene) |

@@ -15,6 +15,11 @@ extends Node
 ## at the end of start_host_session(). On client peers the board's RPC state
 ## handler calls mark_client_started() after the first broadcast populates
 ## client_players — modules can subscribe once and bind regardless of mode.
+## On a host it fires before MatchHost binds the new match (MatchHost.prepare
+## calls _bind after start_host_session returns), so a board's per-match
+## wiring connected here (GameBoard._connect_match_signals) runs ahead of
+## MatchHost's broadcast and seat routing on every engine signal; pinned by
+## test_match_host's wiring-order test.
 signal session_started
 
 ## Fired on every peer before the next match of this session starts (a
@@ -31,6 +36,9 @@ signal match_reset
 signal client_state_applied
 
 var turn_manager: TurnManager # Only exists on host/solo
+## The host's match flow (ADR 0014); set by host_match on a host (GameBoard
+## hosting or solo, the dedicated server's HeadlessBoard), null on a client.
+var match_host: MatchHost
 ## The board's send port for game actions and engine-choice answers
 ## (ADR 0009). Local (this session's engine) by default; a client board
 ## installs a RemoteMatchCommands, and the board a first-player sink.
@@ -122,6 +130,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	discard_match()
+	match_host = null
 	action_handler = null
 	effect_handler = null
 	rules_engine = null
@@ -286,14 +295,28 @@ func compute_hand_power_mods(player: PlayerState) -> Array:
 	return out
 
 
+## The host's match flow (MatchHost, ADR 0014) for a board whose seats this
+## session hosts, with `local_seats` its adapter for the seats played at this
+## screen and `claim_win_check` its answer to "may this seat claim the win
+## now" (`(seat: int) -> bool`, asked only while the match is live). Call once, on a host only (a client has none: `match_host` stays
+## null); the MatchHost lives as long as the session and runs each match it
+## starts.
+func host_match(local_seats: LocalSeats, claim_win_check: Callable) -> MatchHost:
+	match_host = MatchHost.new(self, get_node("MultiplayerSync"), local_seats, claim_win_check)
+	return match_host
+
+
 ## Tear down the current match's TurnManager and drop it; a no-op without
 ## one. The engine graph is cyclic RefCounted, so an owner that only nulls the
 ## field leaks the whole match ("ObjectDB instances leaked at exit"); every
 ## GameSession path that discards a match goes through here (scene exit,
-## rematch, a new start — hunterdurbin/godzilla-sim-issue-tracker#281). The other match fields
-## (game_state, action_handler, ...) are left as they are: the board may still
-## read them until start_host_session replaces them.
+## rematch, a new start — hunterdurbin/godzilla-sim-issue-tracker#281). The
+## MatchHost lets go of the match first (a first-player wait ends unstarted).
+## The other match fields (game_state, action_handler, ...) are left as they
+## are: the board may still read them until start_host_session replaces them.
 func discard_match() -> void:
+	if match_host:
+		match_host.teardown()
 	if turn_manager:
 		turn_manager.teardown()
 	turn_manager = null
