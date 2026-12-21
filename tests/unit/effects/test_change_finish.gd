@@ -530,6 +530,29 @@ func test_a_pile_move_from_the_discard_pile_to_the_hand_reports_no_return_unless
 	_teardown(s)
 
 
+func test_a_pile_move_with_no_known_origin_builds_no_leg() -> void:
+	var s := _setup()
+	var change := ChangeFinish.Change.pile([_card("P1")], {}, _at(0, LogPlace.AREA_HAND), CardFlight.CAUSE_ADD_TO_HAND,
+			GameLog.effect_added_card_to_hand(0, "", "P1"))
+	assert_array(change.legs).is_empty()
+
+	_spied(s).settle(change)
+
+	assert_array(s["trace"]).is_equal(["log:effect_added_card_to_hand"])
+	_teardown(s)
+
+
+func test_a_bare_deck_shuffle_flies_only_its_shuffle() -> void:
+	var s := _setup()
+	var change := ChangeFinish.Change.deck_shuffle(0)
+	assert_int(change.kind).is_equal(ChangeFinish.Kind.DECK_PUT)
+
+	_spied(s).settle(change)
+
+	assert_array(s["trace"]).is_equal(["flight:deck_shuffle"])
+	_teardown(s)
+
+
 func test_a_return_from_the_discard_pile_with_no_known_origin_flies_nothing_but_still_reports() -> void:
 	# return_discard_to_hand flies from where a search took the card out
 	# (CardMover.take_origin); a card with no known origin flies nothing, as
