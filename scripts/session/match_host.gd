@@ -21,10 +21,16 @@ extends RefCounted
 ## local-seat UI and its own wiring (the dedicated server's stall watchdog,
 ## stats, log, flight and game-end wiring; GameBoard's board modules).
 ##
-## Today the dedicated server's HeadlessBoard is its one adapter. GameBoard's
-## host start, its local-seat adapter and the local starts (a bot game's
-## chooser, solo, All Together's drawn first player, a loaded save) come in
-## the issue's PR 2; the board's own rematch through restart() in PR 3.
+## The mode branches of a start live here too, read from the SessionConfig
+## and the TableView: a loaded save resumes (a lesson's runner resumes its
+## own), a bot seat gets its seed and its BotPlayer, a screen that plays a
+## seat records the replay (a lesson records none), and the first player is
+## decided per table (`begin`).
+##
+## Adapters: the dedicated server's HeadlessBoard (it seats nobody) and
+## GameBoard (GameBoardLocalSeats). GameBoard's rematch reset still runs on
+## the board and calls prepare()/begin() again; its rematch negotiation and
+## restart() come in the issue's PR 3.
 
 ## The match changed: a phase began or ended, a sub-phase changed, or a
 ## player's hand, zones, rage, monster, discard, deck or strategy zones did.
@@ -35,6 +41,9 @@ signal match_changed
 signal log_message(token: Dictionary)
 ## The first player is decided; the first turn starts right after.
 signal first_player_decided(seat: int)
+## A loaded save is about to resume at its saved boundary (no first-player
+## decision): the board draws the restored match before the engine moves.
+signal match_resumed
 ## A player's rematch deck passed the format check: the board stores it for
 ## the next match's SessionConfig before the rematch is agreed.
 signal rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array, main_entries: Array)
@@ -60,6 +69,13 @@ var _match_serial: int = 0
 var _chooser: int = -1
 ## The seats that asked for a rematch since the match ended.
 var _rematch_wants: Dictionary[int, bool] = {}
+## The prepared match was loaded from a save: begin() resumes it.
+var _resuming: bool = false
+## Matches prepared so far (a rematch is every one after the first).
+var _matches_prepared: int = 0
+## The first match's bot seed was set (by the player or a save), not drawn:
+## every rematch keeps it; a drawn one is drawn afresh.
+var _bot_seed_was_explicit: bool = false
 
 
 func _init(session: GameSession, sync: MultiplayerSync, local_seats: LocalSeats, claim_win_check: Callable) -> void:
@@ -71,14 +87,96 @@ func _init(session: GameSession, sync: MultiplayerSync, local_seats: LocalSeats,
 
 # --- Start ---
 
-## Build the match from `config` (seen from the table's viewer), bind its
-## TurnManager and flip for the first player. Returns once the first-player
-## choice is offered; the first turn starts when the chooser answers.
-func start(config: SessionConfig) -> void:
+## Build the match from `config` (or resume `loaded_save`, a
+## GameSerializer save), then begin it: prepare() and begin() back to back.
+## Returns once the first-player choice is offered, or the first turn has
+## started where nobody chooses.
+func start(config: SessionConfig, loaded_save: Dictionary = {}) -> void:
+	prepare(config, loaded_save)
+	begin()
+
+
+## Build the match, seen from the table's viewer, and wire it: seed the RNG
+## (a bot game's seed, a save's), build the TurnManager from `config` or
+## `loaded_save`, bind its signals, then the seat's bot and the replay
+## recorder. Decides nothing yet: a board that must lay itself out around the
+## built match first (GameBoard) calls begin() later.
+func prepare(config: SessionConfig, loaded_save: Dictionary = {}) -> void:
 	_config = config
-	var tm := _session.start_host_session(CardData, _session.table.viewer(), {}, config)
+	_resuming = not loaded_save.is_empty()
+	_seed_rng(int(loaded_save.get("game_seed", -1)))
+	if _resuming:
+		_session.first_player_id = int(loaded_save.get("first_player_id", 0))
+	var viewer := _session.table.viewer()
+	var tm := _session.start_host_session(CardData, viewer, loaded_save, config)
 	_bind(tm)
-	_flip_for_first_player()
+	if _session.table.has_kind(TableView.SeatKind.BOT):
+		_session.setup_bot(viewer)
+	# The replay is this screen's record of its player's match: a server
+	# watches from no seat, and a lesson keeps none
+	# (hunterdurbin/godzilla-sim-issue-tracker#152 row 14). Asked on every
+	# start, a rematch's too.
+	if viewer >= 0 and not _session.table.is_lesson():
+		_session.setup_replay_recorder()
+	_matches_prepared += 1
+
+
+## Begin the prepared match. A loaded save resumes at its saved boundary (a
+## lesson's runner resumes it instead, once it has scripted the seat:
+## LessonRunner.start). Otherwise the first player is decided per table:
+## - All Together: the one MatchFactory drew (AT-4.2.1;
+##   hunterdurbin/godzilla-sim-issue-tracker#269), not a choice;
+## - Head-to-head with a remote seat: the coin flip, whose winner chooses;
+## - Head-to-head with a bot: the human at this screen chooses;
+## - otherwise (hotseat): seat 0 goes first.
+func begin() -> void:
+	var tm := _session.turn_manager
+	if tm == null:
+		return
+	if _resuming:
+		_resuming = false
+		match_resumed.emit()
+		if not _session.table.is_lesson():
+			tm.resume_game()
+		return
+	if not _session.table.is_head_to_head():
+		if _session.table.has_remote_seats():
+			# The table is local-only until online All Together
+			# (hunterdurbin/godzilla-sim-issue-tracker#236): no coin flip or
+			# remote chooser for it; the drawn first player starts.
+			push_error("[MatchHost] An All Together table with remote seats has no online start (hunterdurbin/godzilla-sim-issue-tracker#236): starting the drawn first player, seat %d." % tm.first_player_id)
+		_decide_first_player(tm.first_player_id)
+	elif _session.table.has_remote_seats():
+		_offer_first_player_choice(randi() % 2)
+	elif _session.table.has_kind(TableView.SeatKind.BOT):
+		_offer_first_player_choice(_session.table.viewer())
+	else:
+		_decide_first_player(0)
+
+
+## The RNG seed for the match about to be built. A save's seed (> 0) is
+## reused; at a bot game it is the bot's seed. A bot game seeds from
+## NetworkManager.bot_seed, drawn when unset, and announces it in the log. A
+## seed the player or a save set is kept for every rematch; a drawn one is
+## drawn afresh.
+func _seed_rng(saved_seed: int) -> void:
+	if saved_seed > 0:
+		NetworkManager.bot_seed = saved_seed
+	if not _session.table.has_kind(TableView.SeatKind.BOT):
+		if saved_seed > 0:
+			seed(saved_seed)
+		return
+	if _matches_prepared == 0 or saved_seed > 0:
+		_bot_seed_was_explicit = NetworkManager.bot_seed >= 0
+	elif not _bot_seed_was_explicit:
+		NetworkManager.bot_seed = -1
+	var bot_seed := NetworkManager.bot_seed
+	if bot_seed < 0:
+		bot_seed = randi()
+	NetworkManager.bot_seed = bot_seed
+	seed(bot_seed)
+	print("[Bot] RNG seed: %d" % bot_seed)
+	log_message.emit(GameLog.seed_announce(bot_seed))
 
 
 func _bind(tm: TurnManager) -> void:
@@ -100,13 +198,15 @@ func _bind(tm: TurnManager) -> void:
 		player.strategy_zones_changed.connect(_on_match_changed)
 
 
-## Head-to-head's coin flip: the winner chooses who goes first, the other
-## seat waits. Every seat's screen is told, then the flow waits for the
-## chooser's answer (first_player_chosen).
-func _flip_for_first_player() -> void:
+## `chooser` chooses who goes first; every other seat's screen waits. With a
+## remote seat the chooser won the coin flip (logged), the clients get fresh
+## state first, and they are told once the choice is made. The flow resumes
+## on the chooser's answer (first_player_chosen).
+func _offer_first_player_choice(chooser: int) -> void:
 	var serial := _match_serial
-	var chooser := randi() % 2
-	log_message.emit(GameLog.coin_flip_won(chooser))
+	var online := _session.table.has_remote_seats()
+	if online:
+		log_message.emit(GameLog.coin_flip_won(chooser))
 	_chooser = chooser
 	# Fresh state before the prompt: the clients answer against it.
 	_sync.broadcast_state()
@@ -120,15 +220,21 @@ func _flip_for_first_player() -> void:
 	var first: int = await _first_player_answered
 	if serial != _match_serial or first < 0:
 		return # the match was discarded while the chooser thought
-	_sync.send_to_peers(_sync._rpc_cleanup_first_player)
+	if online:
+		_sync.send_to_peers(_sync._rpc_cleanup_first_player)
+		log_message.emit(GameLog.first_player_chose(first, true))
+	_decide_first_player(first)
+
+
+## `first` takes the first turn: recorded, announced, then the engine starts.
+func _decide_first_player(first: int) -> void:
 	_session.first_player_id = first
-	log_message.emit(GameLog.first_player_chose(first, true))
 	first_player_decided.emit(first)
 	_session.turn_manager.start_game(first)
 
 
-## The chooser's answer (HostBoard port: a client's; the board's own seat in
-## PR 2). Taken only from the seat the flip chose, only while it is awaited,
+## The chooser's answer (HostBoard port: a client's; the board's
+## first-player sink: a seat at its screen). Taken only from the seat the flip chose, only while it is awaited,
 ## and only for seat 0 or 1.
 func first_player_chosen(sender_seat: int, chosen_seat: int) -> void:
 	if _chooser < 0:

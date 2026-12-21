@@ -65,6 +65,9 @@ var _host: MatchHost
 var _logs: Array[Dictionary] = []
 var _decided: Array[int] = []
 var _changes: int = 0
+var _resumed: int = 0
+## NetworkManager.bot_seed before the test (the bot starts set it).
+var _bot_seed_before: int = -1
 ## The seats the board's claim-win check allows.
 var _claimable: Array[int] = []
 
@@ -79,13 +82,17 @@ func before_test() -> void:
 	_logs = []
 	_decided = []
 	_changes = 0
+	_resumed = 0
+	_bot_seed_before = NetworkManager.bot_seed
 	_host.log_message.connect(func(token: Dictionary) -> void: _logs.append(token))
 	_host.first_player_decided.connect(func(seat: int) -> void: _decided.append(seat))
 	_host.match_changed.connect(func() -> void: _changes += 1)
+	_host.match_resumed.connect(func() -> void: _resumed += 1)
 
 
 func after_test() -> void:
 	_session.discard_match()
+	NetworkManager.bot_seed = _bot_seed_before
 	_tree.board.free()
 
 
@@ -105,6 +112,16 @@ func _start(kinds: Array = [REMOTE, REMOTE], viewer: int = -1) -> int:
 		if token.get("type") == "coin_flip_won":
 			return int(token["player_id"])
 	return -1
+
+
+## The log tokens of `type` the flow emitted.
+func _logged(type: String) -> Array[Dictionary]:
+	return _logs.filter(func(t: Dictionary) -> bool: return t.get("type") == type)
+
+
+## The first-player offers the board's adapter received.
+func _offers() -> Array:
+	return _seats.calls.filter(func(call_row: Array) -> bool: return call_row[0] == "first_player")
 
 
 func _sent_to(seat: int, method: String) -> Array:
@@ -361,3 +378,172 @@ func test_restart_tells_the_clients_and_flips_again_on_a_fresh_match() -> void:
 	assert_str(_sync.methods()[0]).is_equal("_rpc_execute_rematch")
 	assert_bool(_logs.any(func(t: Dictionary) -> bool: return t.get("type") == "coin_flip_won")).is_true()
 	assert_array(_decided).is_equal([0])
+
+
+# --- Starts by mode (hunterdurbin/godzilla-sim-issue-tracker#275 PR 2) ---
+
+func test_prepare_builds_the_match_and_begin_decides_the_first_player() -> void:
+	_bind([REMOTE, REMOTE])
+
+	_host.prepare(SessionConfig.new())
+
+	assert_object(_session.turn_manager).is_not_null()
+	assert_array(_logged("coin_flip_won")).is_empty()
+	assert_array(_sync.sent).is_empty()
+
+	_host.begin()
+
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
+## A bot game: no coin flip, the human at this screen chooses.
+func test_a_bot_games_human_chooses_who_goes_first() -> void:
+	NetworkManager.bot_seed = 7
+	_start([LOCAL, BOT], 0)
+
+	assert_array(_offers()).is_equal([["first_player", 0, 0]])
+	assert_array(_logged("coin_flip_won")).is_empty()
+	assert_array(_decided).is_empty()
+
+	_host.first_player_chosen(0, 0)
+
+	assert_array(_decided).is_equal([0])
+	assert_int(_session.turn_manager.game_state.current_player_id).is_equal(0)
+	# Nobody else waits: no cleanup RPC, no "chose to go first" line.
+	assert_array(_sync.methods()).not_contains(["_rpc_cleanup_first_player"])
+	assert_array(_logged("first_player_chose")).is_empty()
+
+
+func test_hotseat_starts_seat_zero_without_a_choice() -> void:
+	_start([LOCAL, LOCAL], 0)
+
+	assert_array(_decided).is_equal([0])
+	assert_array(_offers()).is_empty()
+	assert_array(_logged("coin_flip_won")).is_empty()
+	assert_int(_session.turn_manager.game_state.current_player_id).is_equal(0)
+
+
+## All Together: the first player is the one MatchFactory drew (AT-4.2.1;
+## hunterdurbin/godzilla-sim-issue-tracker#269), not a choice.
+func test_all_together_starts_with_the_drawn_first_player() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+
+	_host.start(cfg)
+
+	var drawn := _session.turn_manager.first_player_id
+	assert_array(_decided).is_equal([drawn])
+	assert_int(_session.first_player_id).is_equal(drawn)
+	assert_array(_offers()).is_empty()
+	assert_array(_logged("coin_flip_won")).is_empty()
+
+
+## A save of a hotseat match waiting on seat 0's draw, seat 1 having gone
+## first.
+func _hotseat_save() -> Dictionary:
+	_start([LOCAL, LOCAL], 0)
+	var save := GameSerializer.serialize_game_state(_session.turn_manager.game_state, 1, "solo", "", ["", ""] as Array[String])
+	_session.discard_match()
+	_session.reset_match_facts()
+	_logs.clear()
+	_decided.clear()
+	_seats.calls.clear()
+	return save
+
+
+func test_a_loaded_save_resumes_without_a_choice() -> void:
+	var save := _hotseat_save()
+	_bind([LOCAL, LOCAL], 0)
+
+	_host.start(SessionConfig.new(), save)
+
+	assert_int(_resumed).is_equal(1)
+	assert_array(_decided).is_empty()
+	assert_array(_offers()).is_empty()
+	assert_int(_session.first_player_id).is_equal(1)
+	# The engine moved on from the saved boundary (its turn start opens the clock).
+	assert_int(_session.match_clock.turn_start_ms).is_greater(0)
+
+
+## A lesson boots from its snapshot, but its runner resumes the match once
+## it has scripted the seat (LessonRunner.start), and a lesson records no
+## replay (hunterdurbin/godzilla-sim-issue-tracker#152 row 14).
+func test_a_lesson_is_resumed_by_its_runner_and_records_nothing() -> void:
+	var save := _hotseat_save()
+	_session.replay_recorder = null
+	var cfg := SessionConfig.new()
+	cfg.is_lesson = true
+	cfg.scripted_seats = [1] as Array[int]
+	_bind([LOCAL, SCRIPTED], 0)
+
+	_host.start(cfg, save)
+
+	assert_int(_resumed).is_equal(1)
+	assert_int(_session.match_clock.turn_start_ms).is_equal(0)
+	assert_object(_session.replay_recorder).is_null()
+
+
+func test_a_seated_screen_records_a_replay() -> void:
+	_start([LOCAL, LOCAL], 0)
+
+	assert_object(_session.replay_recorder).is_not_null()
+
+
+func test_the_dedicated_server_records_no_replay() -> void:
+	_start([REMOTE, REMOTE], -1)
+
+	assert_object(_session.replay_recorder).is_null()
+
+
+func test_a_bot_seat_gets_its_bot_and_an_announced_seed() -> void:
+	NetworkManager.bot_seed = -1
+
+	_start([LOCAL, BOT], 0)
+
+	assert_object(_session.bot_player).is_not_null()
+	assert_int(NetworkManager.bot_seed).is_greater_equal(0)
+	assert_array(_logged("seed")).is_equal([GameLog.seed_announce(NetworkManager.bot_seed)])
+
+
+func test_no_bot_seat_no_bot() -> void:
+	_start([LOCAL, LOCAL], 0)
+
+	assert_object(_session.bot_player).is_null()
+	assert_array(_logged("seed")).is_empty()
+
+
+## A seed the player set keeps every rematch reproducible; an auto seed is
+## drawn afresh for each.
+func test_an_explicit_bot_seed_is_kept_on_restart_and_an_auto_seed_redrawn() -> void:
+	NetworkManager.bot_seed = 1234
+	_start([LOCAL, BOT], 0)
+	_host.restart(SessionConfig.new())
+	assert_array(_logged("seed")).is_equal([GameLog.seed_announce(1234), GameLog.seed_announce(1234)])
+
+	NetworkManager.bot_seed = -1
+	var auto_host := MatchHost.new(_session, _sync, _seats, func(_seat: int) -> bool: return false)
+	var seeds: Array[int] = []
+	auto_host.log_message.connect(func(token: Dictionary) -> void:
+		if token.get("type") == "seed":
+			seeds.append(int(token["seed"])))
+	auto_host.start(SessionConfig.new())
+	auto_host.restart(SessionConfig.new())
+	assert_array(seeds).has_size(2)
+	assert_int(seeds[1]).is_not_equal(seeds[0])
+	auto_host.teardown()
+
+
+## A saved game's seed seeds the RNG; in a bot game it is the bot's seed,
+## kept on restart like a seed the player set.
+func test_a_saved_bot_games_seed_is_the_bot_seed() -> void:
+	var save := _hotseat_save()
+	save["game_seed"] = 4321
+	NetworkManager.bot_seed = -1
+	_bind([LOCAL, BOT], 0)
+
+	_host.start(SessionConfig.new(), save)
+
+	assert_int(NetworkManager.bot_seed).is_equal(4321)
+	assert_array(_logged("seed")).is_equal([GameLog.seed_announce(4321)])
