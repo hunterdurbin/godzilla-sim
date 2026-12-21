@@ -40,10 +40,13 @@ does this screen show").
 | `nav_debug_overlay.gd` | F3 (debug builds) live nav-graph visualization; `editor_preview` renders the static tables over GameBoard.tscn in the editor |
 | `hand_hint_bar.gd` | Bottom-left glyph hints (A play / LT rage / RT invade) while the pad cursor free-browses a hand card on the local player's action; rows filtered per card via `SelectionController.hand_card_hint_actions()` |
 
-Rematch negotiation lives in `end_game_controller.gd`; the rematch reset
+The rematch UI lives in `end_game_controller.gd` (the button, the deck
+pick, the log line, a client's side of the negotiation); a host's
+negotiation is MatchHost's, which GameBoard hears through `rematch_asked`,
+`rematch_deck_changed` and `rematch_agreed`. The rematch reset
 does not live anywhere: each module resets itself on `match_reset`
-(`GameSession.reset_match`, which `GameBoard._execute_rematch` calls on
-host and client before the host starts the next match;
+(`GameSession.reset_match`: on a host inside `MatchHost.prepare_restart`,
+before the next match is built; on a client from `GameBoard._execute_rematch`;
 hunterdurbin/godzilla-sim-issue-tracker#276). Each reset touches only its
 own module, so the order the handlers run in does not matter: where two
 modules' state decides one thing (the turn tracker collapses for an open
