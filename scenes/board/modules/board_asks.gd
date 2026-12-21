@@ -22,7 +22,11 @@ extends Node
 ## The AskContext is injected (`ctx`): GameBoard's by default, a fake in
 ## tests (tests/unit/board/test_board_asks.gd).
 ##
-## Engine prompts: the module opens the opponent choice itself on
+## Engine prompts: EffectUIRouter opens each one through `open_kind`
+## (hunterdurbin/godzilla-sim-issue-tracker#278): `KINDS` maps the prompt's
+## key to the factory that builds its ask from the seat and the prompt's
+## arguments, and says whether it cues off turn (`cues_off_turn`; the router
+## plays the cue, by its one rule). The module opens the opponent choice itself on
 ## `opponent_choice_requested` (host / solo board; no RPC — All Together is
 ## local-only, hunterdurbin/godzilla-sim-issue-tracker#211 row 5; automated
 ## seats answer through their own listeners).
@@ -34,6 +38,20 @@ extends Node
 
 ## The open ask's offers changed, or it opened or closed.
 signal view_changed(view: AskView)
+
+## The engine prompts' asks, by prompt key (`open_kind`): `ask`, the factory
+## that builds the kind's ask from the seat and the prompt's arguments, and
+## `cues_off_turn`, whether opening it plays the action-required cue when
+## its seat is not the turn seat. Cueing: hand card, hand discard, zones
+## target; quiet: zone target, strategy target, choice.
+const KINDS := {
+	"strategy_target": {"ask": &"_strategy_target_ask", "cues_off_turn": false},
+	"zone_target": {"ask": &"_zone_target_ask", "cues_off_turn": false},
+	"zones_target": {"ask": &"_zones_target_ask", "cues_off_turn": true},
+	"hand_card_selection": {"ask": &"_hand_card_ask", "cues_off_turn": true},
+	"hand_discard": {"ask": &"_hand_discard_ask", "cues_off_turn": true},
+	"choice": {"ask": &"_choice_ask", "cues_off_turn": false},
+}
 
 ## What the open ask offers (kind `none` when none is open). Never null;
 ## replaced, never mutated.
@@ -89,6 +107,27 @@ func open(ask: BoardAsk) -> void:
 	_close()
 	_ask = ask
 	_render()
+
+
+## Opens the ask of engine prompt `kind` (a `KINDS` key) for `seat`:
+## EffectUIRouter's one opener, for a local seat's prompt on a host / solo
+## board and for a prompt RPC'd to this peer (the viewer's seat). `args` are
+## the prompt's arguments after the seat (EffectUIRouter's handler table).
+## Untyped: the factory is called dynamically (`callv`), and the client port
+## hands typed arrays.
+func open_kind(kind: String, seat: int, args: Array) -> void:
+	if not KINDS.has(kind):
+		push_error("[BoardAsks] Not an ask kind: '%s'" % kind)
+		return
+	var factory := Callable(self, KINDS[kind]["ask"])
+	open(factory.callv([seat] + args))
+
+
+## Whether opening `kind`'s ask plays the action-required cue when its seat
+## is not the turn seat (`KINDS`; false for an unknown kind). The caller
+## plays it (EffectUIRouter's one cue rule).
+func cues_off_turn(kind: String) -> bool:
+	return KINDS.has(kind) and KINDS[kind]["cues_off_turn"]
 
 
 ## Closes whatever ask is open, unanswered (the rematch's reset; a stale one
@@ -210,6 +249,48 @@ func take_handed() -> Variant:
 	var handed: Variant = _handed
 	_handed = null
 	return handed
+
+
+# The factories (`KINDS.ask`): each builds its kind's ask from the seat and
+# the prompt's arguments. Untyped array parameters: they are called
+# dynamically (`callv`), and the client port hands typed ones.
+
+func _strategy_target_ask(seat: int, target_player_id: int, valid_indices: Array, prompt: String,
+		source_id: String) -> BoardAsk:
+	return StrategyTargetAsk.new(seat, target_player_id, valid_indices, prompt, source_id)
+
+
+## A card the opponent choice just answered on (OpponentChoiceAsk) answers
+## the zone target too, as a press on it would: taken before the ask opens
+## (`open` forgets it) and pressed deferred, once it is open and out of the
+## engine's resolve call.
+func _zone_target_ask(seat: int, target_player_id: int, valid_zones: Array, prompt: String,
+		allow_skip: bool, card_id: String, source_id: String) -> BoardAsk:
+	var valid: Array[int] = []
+	valid.assign(valid_zones)
+	var pre_pick := OpponentChoiceAsk.pre_pick_zone(take_handed(), target_player_id, valid)
+	if pre_pick >= 0:
+		press.call_deferred(BoardGesture.zone(target_player_id, pre_pick, &"zone_slot"))
+	return ZoneTargetAsk.new(seat, target_player_id, valid, prompt, allow_skip, card_id, source_id)
+
+
+func _zones_target_ask(seat: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool,
+		prompt: String, source_id: String, constraints: Dictionary) -> BoardAsk:
+	return ZonesTargetAsk.new(seat, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
+
+
+func _hand_card_ask(seat: int, valid_indices: Array, prompt: String, allow_skip: bool,
+		source_id: String) -> BoardAsk:
+	return HandCardAsk.new(seat, valid_indices, prompt, allow_skip, source_id)
+
+
+func _hand_discard_ask(seat: int, count: int, source_id: String) -> BoardAsk:
+	return HandDiscardAsk.new(seat, count, source_id)
+
+
+## `card_ids` / `source_refs`: each option's card and board location.
+func _choice_ask(seat: int, options: Array, prompt: String, card_ids: Array, source_refs: Array) -> BoardAsk:
+	return ChoiceAsk.new(seat, options, prompt, card_ids, source_refs)
 
 
 func _input(event: InputEvent) -> void:

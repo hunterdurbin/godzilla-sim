@@ -169,8 +169,11 @@ func light_hand_cards(seat: int, cards: Array[int]) -> void:
 	var hand: CardManager = _board.hand_for(seat)
 	if hand == null:
 		return
-	# The manager reads [] as "every card": pass an index no card has.
-	hand.enter_selection_mode(cards if not cards.is_empty() else [-1] as Array[int])
+	# The manager reads [] as "every card": pass an index no card has. A
+	# typed local: `[-1] as Array[int]` arrives untyped
+	# (hunterdurbin/godzilla-sim-issue-tracker#293).
+	var none: Array[int] = [-1]
+	hand.enter_selection_mode(cards if not cards.is_empty() else none)
 
 
 ## Takes `seat`'s hand out of selection mode.
