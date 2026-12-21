@@ -37,9 +37,11 @@ extends RefCounted
 ## The one change source (hunterdurbin/godzilla-sim-issue-tracker#275 PR 4):
 ## the state broadcast for it is already queued, and boards redraw here
 ## (GameBoard._on_match_changed; the dedicated server's stall watchdog counts
-## it as activity). An engine event that moves cards (a play, an advance, a
-## crush, a counter) needs no signal of its own: the PlayerState mutators
-## behind it emit the area's signal in the same call stack.
+## it as activity). A card-moving GameEvent is no change of its own: a play,
+## an advance, a crush or a countered monster reports an area change its
+## mutator already announced; a counter success changes no area until its
+## retreat (zones 6-8 only) or its rank-up (after the choice), so the board
+## redraws then, or at the next sub-phase or phase edge (ADR 0014, PR 4).
 signal match_changed
 ## A system log entry of the flow (the coin flip, the first-player choice);
 ## the board hands it to its log sink, as it does the engine's.

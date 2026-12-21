@@ -329,8 +329,8 @@ func test_every_phase_and_area_change_is_one_match_change() -> void:
 
 ## An engine event that moves cards (here the Play action's
 ## battle_card_played) is no change of its own: the mutator behind it already
-## announced the zone it filled, so a board that redraws on match_changed
-## (and no longer on the five GameEvents) misses nothing.
+## announced the zone it filled, and the board redraws on that
+## match_changed, not on the GameEvent (ADR 0014, PR 4).
 func test_a_card_move_is_announced_by_its_area_not_its_event() -> void:
 	_start()
 	var tm := _session.turn_manager

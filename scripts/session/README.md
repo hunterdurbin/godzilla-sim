@@ -164,9 +164,15 @@ MatchHost stays for the next start.
   (`_on_match_changed`) and no longer broadcasts or redraws on the phase,
   sub-phase and area signals or the five card-moving GameEvents
   (`battle_card_played`, `monster_advanced`, `battle_card_crushed`,
-  `counter_succeeded`, `monster_countered`), whose PlayerState mutators
-  announce the areas in the same call stack. The replay recorder's
-  snapshot feed is the areas' own signals (`setup_replay_recorder`).
+  `counter_succeeded`, `monster_countered`). Four of them report an area
+  change its mutator already announced; `counter_succeeded` fires before
+  any mutation and may be followed by none (no retreat in zones 1–5, the
+  rank-up only after `choose_rankup`, none at All Together without a
+  candidate), so the board redraws at the next area signal, sub-phase or
+  phase edge. ADR 0014's PR 4 paragraph records the render trace that found
+  the board's drawing unchanged. The replay recorder's snapshot feed is the
+  areas' own signals (`setup_replay_recorder`,
+  `PlayerState.connect_area_changed`).
 - Tests: `tests/unit/session/test_match_host.gd` (start per mode — coin
   flip, bot chooser, hotseat, All Together, save, lesson, seed
   announcement, recorder — routing by each kind, change source (every
