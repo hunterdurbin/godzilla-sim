@@ -78,8 +78,9 @@ tests/
 - Session suites that need a GameSession in the board's tree (a stub
   GameBoard holding it, with its MultiplayerSync and optionally its
   EffectUIRouter) build it with `fixtures/session_tree.gd`
-  (`SessionTree.new(self, with_router, board_script)`; `board_script`, a
-  board-module suite's own stub board in place of the bare one); the suite
+  (`SessionTree.new(self, with_router, board_script, sync)`; `board_script`,
+  a board-module suite's own stub board in place of the bare one; `sync`, a
+  recording MultiplayerSync subclass in place of the real one); the suite
   frees `.board`.
 - `fixtures/states.gd` `States.make_table(n, opts)` builds an n-seat state
   (3+ seats: an All Together table) with options `p0` … `p<n-1>`;

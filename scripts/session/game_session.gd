@@ -31,6 +31,10 @@ signal match_reset
 signal client_state_applied
 
 var turn_manager: TurnManager # Only exists on host/solo
+## The host's match flow (ADR 0014); set by host_match, null on a client and
+## on a board that does not run its host start through it yet (GameBoard
+## until hunterdurbin/godzilla-sim-issue-tracker#275 PR 2).
+var match_host: MatchHost
 ## The board's send port for game actions and engine-choice answers
 ## (ADR 0009). Local (this session's engine) by default; a client board
 ## installs a RemoteMatchCommands, and the board a first-player sink.
@@ -122,6 +126,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	discard_match()
+	match_host = null
 	action_handler = null
 	effect_handler = null
 	rules_engine = null
@@ -286,14 +291,27 @@ func compute_hand_power_mods(player: PlayerState) -> Array:
 	return out
 
 
+## The host's match flow (MatchHost, ADR 0014) for a board whose seats this
+## session hosts, with `local_seats` its adapter for the seats played at this
+## screen. Call once, on a host only (a client has none: `match_host` stays
+## null); the MatchHost lives as long as the session and runs each match it
+## starts.
+func host_match(local_seats: LocalSeats) -> MatchHost:
+	match_host = MatchHost.new(self, get_node("MultiplayerSync"), local_seats)
+	return match_host
+
+
 ## Tear down the current match's TurnManager and drop it; a no-op without
 ## one. The engine graph is cyclic RefCounted, so an owner that only nulls the
 ## field leaks the whole match ("ObjectDB instances leaked at exit"); every
 ## GameSession path that discards a match goes through here (scene exit,
-## rematch, a new start — hunterdurbin/godzilla-sim-issue-tracker#281). The other match fields
-## (game_state, action_handler, ...) are left as they are: the board may still
-## read them until start_host_session replaces them.
+## rematch, a new start — hunterdurbin/godzilla-sim-issue-tracker#281). The
+## MatchHost lets go of the match first (a first-player wait ends unstarted).
+## The other match fields (game_state, action_handler, ...) are left as they
+## are: the board may still read them until start_host_session replaces them.
 func discard_match() -> void:
+	if match_host:
+		match_host.teardown()
 	if turn_manager:
 		turn_manager.teardown()
 	turn_manager = null

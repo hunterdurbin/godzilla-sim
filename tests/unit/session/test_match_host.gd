@@ -1,0 +1,360 @@
+extends GdUnitTestSuite
+
+## MatchHost runs the host's match flow (ADR 0014,
+## hunterdurbin/godzilla-sim-issue-tracker#275): it builds the match, flips
+## for the first player, broadcasts and announces each change, and routes
+## every seat-addressed event by the seat's kind: REMOTE through
+## MultiplayerSync, LOCAL to the board's LocalSeats adapter, BOT and SCRIPTED
+## to nobody. Driven here through its interface, with a recording sync and a
+## recording adapter in place of the network and the board.
+
+
+const SessionTree := preload("res://tests/fixtures/session_tree.gd")
+const LOCAL := TableView.SeatKind.LOCAL
+const REMOTE := TableView.SeatKind.REMOTE
+const BOT := TableView.SeatKind.BOT
+const SCRIPTED := TableView.SeatKind.SCRIPTED
+
+
+## Records what would go on the wire instead of sending it. Seat -1 = every
+## peer.
+class RecordingSync extends MultiplayerSync:
+	var sent: Array = []
+	var broadcasts: int = 0
+	var flushes: int = 0
+
+	func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
+		sent.append([seat, String(rpc_method.get_method())] + args)
+
+	func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
+		sent.append([-1, String(rpc_method.get_method())] + args)
+
+	func broadcast_state() -> void:
+		broadcasts += 1
+
+	func flush_broadcast() -> void:
+		flushes += 1
+
+	## The RPC method names sent, in order.
+	func methods() -> Array:
+		return sent.map(func(row: Array) -> String: return row[1])
+
+
+## The board's local-seat UI, recorded.
+class RecordingSeats extends LocalSeats:
+	var calls: Array = []
+
+	func offer_first_player_choice(seat: int, chooser: int) -> void:
+		calls.append(["first_player", seat, chooser])
+
+	func prompt_action(seat: int, valid_actions: Array) -> void:
+		calls.append(["action", seat, valid_actions])
+
+	func request_confirmation(seat: int, prompt: String, setting: String) -> void:
+		calls.append(["confirmation", seat, prompt, setting])
+
+	func restore_cancelled_play(seat: int) -> void:
+		calls.append(["play_cancelled", seat])
+
+
+var _tree: SessionTree
+var _session: GameSession
+var _sync: RecordingSync
+var _seats: RecordingSeats
+var _host: MatchHost
+var _logs: Array[Dictionary] = []
+var _decided: Array[int] = []
+var _changes: int = 0
+
+
+func before_test() -> void:
+	_sync = RecordingSync.new()
+	_tree = SessionTree.new(self, false, null, _sync)
+	_session = _tree.session
+	_seats = RecordingSeats.new()
+	_host = _session.host_match(_seats)
+	_logs = []
+	_decided = []
+	_changes = 0
+	_host.log_message.connect(func(token: Dictionary) -> void: _logs.append(token))
+	_host.first_player_decided.connect(func(seat: int) -> void: _decided.append(seat))
+	_host.match_changed.connect(func() -> void: _changes += 1)
+
+
+func after_test() -> void:
+	_session.discard_match()
+	_tree.board.free()
+
+
+## Seat 0 and 1 filled as `kinds`, watched from `viewer`.
+func _bind(kinds: Array, viewer: int = -1) -> void:
+	var fills: Array[TableView.Fill] = []
+	for k: TableView.SeatKind in kinds:
+		fills.append(TableView.Fill.new(k))
+	_session.table.bind(fills, viewer)
+
+
+## Start a match at a table filled as `kinds`; returns the coin flip's chooser.
+func _start(kinds: Array = [REMOTE, REMOTE], viewer: int = -1) -> int:
+	_bind(kinds, viewer)
+	_host.start(SessionConfig.new())
+	for token in _logs:
+		if token.get("type") == "coin_flip_won":
+			return int(token["player_id"])
+	return -1
+
+
+func _sent_to(seat: int, method: String) -> Array:
+	return _sync.sent.filter(func(row: Array) -> bool: return row[0] == seat and row[1] == method)
+
+
+# --- Start and the coin flip ---
+
+func test_start_builds_the_match_and_flips_for_the_first_player() -> void:
+	var chooser := _start()
+
+	assert_object(_session.turn_manager).is_not_null()
+	assert_int(chooser).is_between(0, 1)
+	assert_array(_sent_to(chooser, "_rpc_first_player_choice_requested")).has_size(1)
+	assert_array(_sent_to(1 - chooser, "_rpc_first_player_waiting")).has_size(1)
+	# Fresh state reaches the clients before the prompt does.
+	assert_int(_sync.flushes).is_greater(0)
+	assert_array(_decided).is_empty()
+
+
+func test_the_choosers_answer_starts_the_match() -> void:
+	var chooser := _start()
+	var tm := _session.turn_manager
+
+	_host.first_player_chosen(chooser, 1)
+
+	assert_array(_decided).is_equal([1])
+	assert_int(_session.first_player_id).is_equal(1)
+	assert_array(_sent_to(-1, "_rpc_cleanup_first_player")).has_size(1)
+	assert_bool(_logs.any(func(t: Dictionary) -> bool: return t.get("type") == "first_player_chose" and t.get("player_id") == 1)).is_true()
+	assert_int(tm.game_state.current_player_id).is_equal(1)
+	assert_int(tm.game_state.turn_number).is_greater(0)
+
+
+func test_another_seat_cannot_choose() -> void:
+	var chooser := _start()
+
+	_host.first_player_chosen(1 - chooser, 0)
+
+	assert_array(_decided).is_empty()
+	assert_array(_sent_to(-1, "_rpc_cleanup_first_player")).is_empty()
+
+
+func test_only_seat_zero_or_one_can_go_first() -> void:
+	var chooser := _start()
+
+	_host.first_player_chosen(chooser, 5)
+
+	assert_array(_decided).is_empty()
+
+
+func test_the_choice_is_answered_once() -> void:
+	var chooser := _start()
+	_host.first_player_chosen(chooser, 0)
+
+	_host.first_player_chosen(chooser, 1)
+
+	assert_array(_decided).is_equal([0])
+
+
+func test_a_local_seat_is_offered_the_choice_on_the_board() -> void:
+	var chooser := _start([LOCAL, REMOTE], 0)
+
+	assert_array(_seats.calls).is_equal([["first_player", 0, chooser]])
+	var remote_method := "_rpc_first_player_choice_requested" if chooser == 1 else "_rpc_first_player_waiting"
+	assert_array(_sent_to(1, remote_method)).has_size(1)
+
+
+# --- Seat routing ---
+
+## Seat 1 filled as `seat_kind` (seat 0 the viewer's), seat 1's turn.
+func _route_at(seat_kind: TableView.SeatKind) -> void:
+	_bind([LOCAL, seat_kind], 0)
+	_sync.sent.clear()
+	_seats.calls.clear()
+	_session.turn_manager.game_state.current_player_id = 1
+
+
+func test_the_action_context_goes_to_the_turn_seat_by_kind() -> void:
+	_start([LOCAL, REMOTE], 0)
+	var actions: Array = [CardEnums.ActionType.PASS]
+
+	_route_at(REMOTE)
+	_session.turn_manager.awaiting_player_action.emit(actions)
+	var rows := _sent_to(1, "_rpc_receive_action_context")
+	assert_array(rows).has_size(1)
+	assert_str(rows[0][2]).is_equal(JSON.stringify(actions))
+	assert_str(_sync._pending_interaction.get("method", "")).is_equal("action_context")
+	assert_int(_sync._pending_interaction.get("player", -1)).is_equal(1)
+	assert_array(_seats.calls).is_empty()
+
+	_route_at(LOCAL)
+	_session.turn_manager.awaiting_player_action.emit(actions)
+	assert_array(_seats.calls).is_equal([["action", 1, actions]])
+	assert_array(_sync.sent).is_empty()
+
+	for automated: TableView.SeatKind in [BOT, SCRIPTED]:
+		_route_at(automated)
+		_session.turn_manager.awaiting_player_action.emit(actions)
+		assert_array(_seats.calls).is_empty()
+		assert_array(_sync.sent).is_empty()
+
+
+func test_a_resync_re_offers_the_action_context() -> void:
+	_start([LOCAL, REMOTE], 0)
+	_route_at(REMOTE)
+
+	_host.resume_action_prompt([CardEnums.ActionType.PASS])
+
+	assert_array(_sent_to(1, "_rpc_receive_action_context")).has_size(1)
+
+
+func test_the_step_confirmation_goes_to_the_turn_seat_by_kind() -> void:
+	_start([LOCAL, REMOTE], 0)
+	var pin: SignalPlayerInput = _session.turn_manager.player_input
+
+	_route_at(REMOTE)
+	pin.confirmation_requested.emit("STR_DRAW", "auto_draw")
+	assert_array(_sent_to(1, "_rpc_confirmation_requested")).is_equal([[1, "_rpc_confirmation_requested", "STR_DRAW", "auto_draw"]])
+	assert_str(_sync._pending_interaction.get("method", "")).is_equal("confirmation")
+	assert_array(_seats.calls).is_empty()
+
+	_route_at(LOCAL)
+	pin.confirmation_requested.emit("STR_DRAW", "auto_draw")
+	assert_array(_seats.calls).is_equal([["confirmation", 1, "STR_DRAW", "auto_draw"]])
+	assert_array(_sync.sent).is_empty()
+
+	for automated: TableView.SeatKind in [BOT, SCRIPTED]:
+		_route_at(automated)
+		pin.confirmation_requested.emit("STR_DRAW", "auto_draw")
+		assert_array(_seats.calls).is_empty()
+		assert_array(_sync.sent).is_empty()
+
+
+## The acting player's dragged card lives on their screen: a remote seat's
+## goes back on its client (the dedicated server never sent this before
+## hunterdurbin/godzilla-sim-issue-tracker#275).
+func test_a_cancelled_play_is_restored_on_the_acting_seats_screen() -> void:
+	_start([LOCAL, REMOTE], 0)
+
+	_route_at(REMOTE)
+	_session.turn_manager.events.play_cancelled.emit(1)
+	assert_array(_sync.sent).is_equal([[1, "_rpc_play_cancelled", 1]])
+	assert_array(_seats.calls).is_empty()
+
+	_route_at(LOCAL)
+	_session.turn_manager.events.play_cancelled.emit(1)
+	assert_array(_seats.calls).is_equal([["play_cancelled", 1]])
+	assert_array(_sync.sent).is_empty()
+
+	for automated: TableView.SeatKind in [BOT, SCRIPTED]:
+		_route_at(automated)
+		_session.turn_manager.events.play_cancelled.emit(1)
+		assert_array(_seats.calls).is_empty()
+		assert_array(_sync.sent).is_empty()
+
+
+# --- One change source ---
+
+func test_each_change_broadcasts_and_announces_once() -> void:
+	_start()
+	var tm := _session.turn_manager
+	var broadcasts_before := _sync.broadcasts
+
+	tm.phase_started.emit(CardEnums.GamePhase.MAIN)
+	tm.sub_phase_changed.emit(1)
+	tm.game_state.players[1].hand_changed.emit()
+	tm.game_state.players[0].rage_changed.emit(2)
+
+	assert_int(_changes).is_equal(4)
+	assert_int(_sync.broadcasts - broadcasts_before).is_equal(4)
+
+
+func test_a_turn_start_opens_the_seats_clock() -> void:
+	_start()
+
+	assert_int(_session.match_clock.turn_start_ms).is_equal(0)
+
+	_session.turn_manager.turn_started.emit(1)
+
+	assert_int(_session.match_clock.turn_start_ms).is_greater(0)
+
+
+# --- Concede and claim-win ---
+
+func test_a_seat_concedes() -> void:
+	_start()
+	var ended: Array = []
+	_session.turn_manager.game_ended.connect(func(winner: int, _reason: String) -> void: ended.append(winner))
+
+	_host.concede(1)
+	_host.concede(0)
+
+	assert_array(ended).is_equal([0])
+
+
+func test_claim_win_asks_the_boards_check_while_the_match_is_live() -> void:
+	_start()
+	assert_bool(_host.can_claim_win(0)).is_false()
+
+	_host.claim_win_check = func(seat: int) -> bool: return seat == 0
+	assert_bool(_host.can_claim_win(0)).is_true()
+	assert_bool(_host.can_claim_win(1)).is_false()
+
+	_host.concede(1)
+	assert_bool(_host.can_claim_win(0)).is_false()
+
+
+# --- Teardown ---
+
+func test_discarding_the_match_ends_the_first_player_wait() -> void:
+	var chooser := _start()
+	var tm := _session.turn_manager
+
+	_session.discard_match()
+	_host.first_player_chosen(chooser, 0)
+
+	assert_bool(tm.is_game_over).is_true()
+	assert_object(_session.turn_manager).is_null()
+	assert_array(_decided).is_empty()
+	assert_array(_sent_to(-1, "_rpc_cleanup_first_player")).is_empty()
+
+
+func test_a_discarded_match_routes_nothing() -> void:
+	_start([LOCAL, REMOTE], 0)
+	var tm := _session.turn_manager
+	_session.discard_match()
+	_sync.sent.clear()
+
+	_host.resume_action_prompt([CardEnums.ActionType.PASS])
+	_host.concede(0)
+
+	assert_array(_sync.sent).is_empty()
+	assert_bool(tm.is_game_over).is_true()
+
+
+# --- Restart (the dedicated server's rematch) ---
+
+func test_restart_tells_the_clients_and_flips_again_on_a_fresh_match() -> void:
+	var chooser := _start()
+	_host.first_player_chosen(chooser, 0)
+	var old_tm := _session.turn_manager
+	_session.match_clock.turn_started(0, 1000)
+	_sync._pending_interaction = {"method": "confirmation", "args": [], "player": 0}
+	_sync.sent.clear()
+	_logs.clear()
+
+	_host.restart(SessionConfig.new())
+
+	assert_object(old_tm.action_handler).is_null() # torn down (#281)
+	assert_object(_session.turn_manager).is_not_same(old_tm)
+	assert_int(_session.first_player_id).is_equal(0)
+	assert_dict(_sync._pending_interaction).is_empty()
+	assert_str(_sync.methods()[0]).is_equal("_rpc_execute_rematch")
+	assert_bool(_logs.any(func(t: Dictionary) -> bool: return t.get("type") == "coin_flip_won")).is_true()
+	assert_array(_decided).is_equal([0])

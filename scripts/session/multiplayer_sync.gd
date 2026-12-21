@@ -479,6 +479,47 @@ func send_to_host(rpc_method: Callable, args: Array = []) -> void:
 	callv(&"rpc_id", [net.host_peer_id, rpc_method.get_method()] + args)
 
 
+## Host -> the client(s) seated at `seat`: send one of this node's RPCs
+## (`rpc_method`, e.g. `_rpc_receive_action_context`) with `args`, as
+## `rpc_method.rpc_id(peer, ...)` would for each peer of the seat in the seat
+## map; nothing when no peer holds the seat (it is disconnected: its resync
+## replays the pending prompt). MatchHost's way to a REMOTE seat; overridable
+## so unit tests record the wire instead of sending it.
+func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
+	var method := rpc_method.get_method()
+	for peer_id: int in net.peer_player_map:
+		if int(net.peer_player_map[peer_id]) == seat:
+			RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))
+			callv(&"rpc_id", [peer_id, method] + args)
+
+
+## Host -> every peer: send one of this node's RPCs with `args`, as
+## `rpc_method.rpc(...)` would. Overridable like send_to_seat.
+func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
+	var method := rpc_method.get_method()
+	RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))
+	callv(&"rpc", [method] + args)
+
+
+## The RpcLogger size of an RPC's arguments: string lengths, 4 per number.
+static func _wire_size(args: Array) -> int:
+	var size := 0
+	for arg: Variant in args:
+		size += (arg as String).length() if arg is String else 4
+	return size
+
+
+## Host: the prompt `seat` must answer (`method` as _resend_pending_interaction
+## names it, its RPC `args`), replayed when that seat's client resyncs.
+func record_pending_interaction(method: String, args: Array, seat: int) -> void:
+	_pending_interaction = {"method": method, "args": args, "player": seat}
+
+
+## Host: no prompt is pending (the match ended).
+func clear_pending_interaction() -> void:
+	_pending_interaction = {}
+
+
 ## The RPC's sending peer (overridable: unit tests have no SceneMultiplayer).
 func _remote_sender_id() -> int:
 	return multiplayer.get_remote_sender_id()

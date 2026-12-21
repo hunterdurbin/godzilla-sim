@@ -8,6 +8,8 @@ extends RefCounted
 ## Node script with the board fields its modules read; built with no
 ## arguments, its `_init` may add its child nodes); a module the suite adds
 ## under `board` then finds the session as it does on the real GameBoard.
+## Pass `sync` to stand a recording MultiplayerSync subclass in for the real
+## one.
 ##
 ## The suite owns the board: free it (or auto_free it) when the test ends.
 ##
@@ -31,12 +33,14 @@ var session: GameSession
 var router: EffectUIRouter
 
 
-func _init(parent: Node, with_router: bool = false, board_script: GDScript = null) -> void:
+func _init(parent: Node, with_router: bool = false, board_script: GDScript = null,
+		sync: MultiplayerSync = null) -> void:
 	board = board_script.new() if board_script else StubBoard.new()
 	board.name = "GameBoard"
 	session = GameSession.new()
 	session.name = "GameSession"
-	var sync := MultiplayerSync.new()
+	if sync == null:
+		sync = MultiplayerSync.new()
 	sync.name = "MultiplayerSync"
 	session.add_child(sync)
 	if with_router:
