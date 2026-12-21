@@ -33,7 +33,7 @@ func _ready() -> void:
 	visible = false
 	z_index = 100
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
-	BoardModule.bind_match_reset(self, hide) # a rematch closes it unanswered
+	BoardModule.bind_match_reset(self, _on_match_reset)
 	_skip.pressed.connect(_on_skip)
 	_show_all.toggled.connect(_on_toggled)
 	_stacked.toggled.connect(_on_toggled)
@@ -46,6 +46,11 @@ func _ready() -> void:
 		GamepadHelper.make_pad_focusable(chrome)
 	_hints = OverlayHintRow.new()
 	$DeckSearchPanel/VBox.add_child(_hints)
+
+
+## A rematch (the session's match_reset): hidden, its prompt closed unanswered.
+func _on_match_reset() -> void:
+	hide()
 
 
 ## Initial pad focus: first selectable card, else any card, else the chrome.

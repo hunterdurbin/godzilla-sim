@@ -295,12 +295,8 @@ var _first_player_id: int:
 	get: return _session.first_player_id
 	set(v): _session.first_player_id = v
 
-# Rematch state — owned by EndGameController (forwarding properties for the
-# reconnect cluster and the harness during extraction)
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _game_ended_by_disconnect: bool:
-	get: return _end_game.game_ended_by_disconnect
-	set(v): _end_game.game_ended_by_disconnect = v
+# Rematch state — owned by EndGameController (forwarding property for the
+# reconnect cluster during extraction)
 @warning_ignore("unused_private_class_variable") # read via _board._x by modules
 var _rematch_deck_select: VBoxContainer:
 	get: return _end_game.rematch_deck_select
@@ -331,12 +327,14 @@ var _reconnect_overlay: ColorRect:
 
 # Hand expand toggle
 # Hand expand state — owned by HandController (forwarding properties for
-# _position_hands and the rematch reset during extraction)
+# _position_hands during extraction)
+@warning_ignore("unused_private_class_variable") # read via _board._x by modules
 var _hand_expanded: bool:
 	get: return _hand.hand_expanded
 	set(v): _hand.hand_expanded = v
 const HAND_EXPAND_OFFSET: float = 160.0
 
+@warning_ignore("unused_private_class_variable") # read via _board._x by modules
 var _opponent_hand_expanded: bool:
 	get: return _hand.opponent_hand_expanded
 	set(v): _hand.opponent_hand_expanded = v
@@ -545,7 +543,6 @@ func _ready() -> void:
 	if _session.table.has_remote_seats():
 		NetworkManager.is_in_game = true
 		_reconnect.setup()
-		_reconnect.save_session()
 
 	# Minimize chip: restores a "View Board"-minimized selection overlay
 	_minimize_chip = MinimizeChip.new()
@@ -1261,8 +1258,6 @@ func _on_match_reset() -> void:
 	_action_pending = false
 	_awaiting_confirmation = false
 	_confirmation_seat = -1
-	_hand_expanded = false
-	_opponent_hand_expanded = false
 	_clear_minimize_chip()
 	# The client snapshot (GameSession's fields; its adapter resets itself
 	# once hunterdurbin/godzilla-sim-issue-tracker#277 moves them there).

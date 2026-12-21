@@ -114,7 +114,7 @@ func _ready() -> void:
 	# directly, which would leak a claim keyed to hide_zoom().
 	visibility_changed.connect(_on_visibility_changed)
 	gui_input.connect(_on_gui_input)
-	BoardModule.bind_match_reset(self, hide)
+	BoardModule.bind_match_reset(self, _on_match_reset)
 	_hints = OverlayHintRow.new()
 	_hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hints)
@@ -126,6 +126,11 @@ func _ready() -> void:
 	_sources_header.add_theme_font_size_override("font_size", 15)
 	_sources_header.add_theme_color_override("font_color", HEADER_COLOR)
 	_build_badge_toggle()
+
+
+## A rematch (the session's match_reset): hidden, the zoom closed.
+func _on_match_reset() -> void:
+	hide()
 
 
 func _on_visibility_changed() -> void:

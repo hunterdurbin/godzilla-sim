@@ -38,6 +38,7 @@ signal action_buttons_changed
 signal prompt_previews_changed
 
 var _board: Node
+var _session: GameSession
 var _table: TableView
 
 # --- Selection state (moved wholesale — one state machine) ---
@@ -106,8 +107,9 @@ var confirm_glyph: ControllerGlyph
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
-	BoardModule.bind_match_reset(self, _on_match_reset)
+	_session.match_reset.connect(_on_match_reset)
 	# Sibling module — its _ready order is not guaranteed relative to ours.
 	_connect_nav.call_deferred()
 

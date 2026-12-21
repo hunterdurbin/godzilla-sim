@@ -38,7 +38,7 @@ func _ready() -> void:
 	visible = false
 	z_index = 100
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
-	BoardModule.bind_match_reset(self, hide) # a rematch closes it unanswered
+	BoardModule.bind_match_reset(self, _on_match_reset)
 	_view_board.pressed.connect(_on_view_board)
 	_confirm.pressed.connect(_on_confirm)
 	# Controller: take a focus context while visible (suspends the board
@@ -55,6 +55,11 @@ func _ready() -> void:
 		{"action": &"pad_inspect", "text": tr("STR_GB_HINT_INSPECT")},
 	])
 	$DeckArrangePanel/VBox.add_child(hints)
+
+
+## A rematch (the session's match_reset): hidden, its prompt closed unanswered.
+func _on_match_reset() -> void:
+	hide()
 
 
 ## Initial pad focus: first Keep card, else first Discard card, else chrome.

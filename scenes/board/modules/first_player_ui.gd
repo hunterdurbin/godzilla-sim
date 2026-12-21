@@ -12,6 +12,7 @@ extends Node
 ## second" names the one opponent.
 
 var _board: Node
+var _session: GameSession
 var _table: TableView
 
 var choosing: bool = false
@@ -21,8 +22,9 @@ var result: int = -1 # Resolved first player id (-1 = pending)
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
-	BoardModule.bind_match_reset(self, _on_match_reset)
+	_session.match_reset.connect(_on_match_reset)
 
 
 ## The next match starts: no coin flip pending, its UI torn down (the action

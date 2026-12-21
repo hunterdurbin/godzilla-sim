@@ -49,11 +49,15 @@ own module, so the order the handlers run in does not matter: where two
 modules' state decides one thing (the turn tracker collapses for an open
 ask or a non-empty effect stack), each owner recomputes it when its own
 part resets. GameBoard's handler keeps only its own fields and the client
-snapshot (until hunterdurbin/godzilla-sim-issue-tracker#277). The board's
-reusable scenes (PlayerBoard, which also empties its hand, and the
-overlays) bind through `BoardModule.bind_match_reset`, a no-op off the
-board. Tests: `tests/unit/board/test_match_reset.gd`, the rematch leg of
-`tests/ui/GamepadBoardNavTest.tscn`.
+snapshot (until hunterdurbin/godzilla-sim-issue-tracker#277). Every module
+binds it one way: it holds its `_session` and connects
+`_session.match_reset` to a private `_on_match_reset()` in `_ready`, beside
+its `session_started` connect. Only the board's reusable scenes
+(PlayerBoard, which also empties its hand, and the overlays) bind through
+`BoardModule.bind_match_reset(self, _on_match_reset)`: silent outside a
+GameBoard (a replay viewer, a bare test), a warning under a GameBoard with
+no session. Tests: `tests/unit/board/test_match_reset.gd`, the rematch leg
+of `tests/ui/GamepadBoardNavTest.tscn`.
 
 ## Extraction lessons (Phase 8 — read before extracting more)
 
@@ -76,9 +80,12 @@ rotated −90° in their slots. Rects of board cards come from
 2. Wire it in GameBoard.tscn under the module container node.
 3. Read board state via forwarded fields (add a forwarding property on
    game_board.gd if missing); never duplicate state.
-4. If it holds match state, bind `match_reset` (beside `session_started`;
-   `BoardModule.bind_match_reset` for a scene that also lives off the board)
-   and reset that state there, and only there.
+4. If it holds match state, connect `_session.match_reset` to a private
+   `_on_match_reset()` in `_ready`, beside its `session_started` connect,
+   and reset that state there, and only there (a public reset others call
+   stays, called from `_on_match_reset`). Only a reusable scene that also
+   lives off the board (PlayerBoard, an overlay) uses
+   `BoardModule.bind_match_reset(self, _on_match_reset)` instead.
 5. If it handles a received RPC, add a typed method on the `ClientBoard` /
    `HostBoard` port and forward to the module from `GameBoardClientPort` /
    `GameBoardHostPort` — the harness stub and HeadlessBoard adapters stay in

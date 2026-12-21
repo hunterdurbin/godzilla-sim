@@ -17,7 +17,7 @@ var _session: GameSession
 var rematch_requested: bool = false
 var opponent_rematch_requested: bool = false
 ## The match ended on the opponent's disconnect: no rematch is possible
-## (written by ReconnectController too, through GameBoard's forwarder).
+## (written by ReconnectController too).
 var game_ended_by_disconnect: bool = false
 var rematch_deck_select: VBoxContainer = null
 var rematch_deck_changed: bool = false

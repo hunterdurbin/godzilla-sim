@@ -37,7 +37,7 @@ func _ready() -> void:
 	visible = false
 	z_index = 100
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
-	BoardModule.bind_match_reset(self, hide) # a rematch closes it unanswered
+	BoardModule.bind_match_reset(self, _on_match_reset)
 	_skip.pressed.connect(_on_skip)
 	_confirm.pressed.connect(_on_confirm)
 	_show_all.toggled.connect(_on_toggled)
@@ -56,6 +56,11 @@ func _ready() -> void:
 		{"action": &"pad_cancel", "text": tr("STR_GB_SKIP")},
 	])
 	$CardSelectPanel/VBox.add_child(hints)
+
+
+## A rematch (the session's match_reset): hidden, its prompt closed unanswered.
+func _on_match_reset() -> void:
+	hide()
 
 
 ## Initial pad focus: first selectable pool card, else any card, else chrome.

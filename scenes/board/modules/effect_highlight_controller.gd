@@ -7,6 +7,7 @@ extends Node
 ## session-layer `_board.*` contract are unchanged.
 
 var _board: GameBoard
+var _session: GameSession
 var _table: TableView
 
 # Tracks the Card node that received the most recent effect-card highlight so
@@ -23,8 +24,14 @@ var _attention_discard_pid: int = -1
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
-	BoardModule.bind_match_reset(self, _clear_card_attention)
+	_session.match_reset.connect(_on_match_reset)
+
+
+## A rematch (the session's match_reset): the attention pulse goes.
+func _on_match_reset() -> void:
+	_clear_card_attention()
 
 
 ## Zone highlights are public (like effect-card highlights): every board shows

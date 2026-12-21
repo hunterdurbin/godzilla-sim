@@ -22,6 +22,7 @@ const HAND_SORT_TYPE_ORDERS: Array = [
 ]
 
 var _board: Node
+var _session: GameSession
 var _table: TableView
 
 var hand_expanded: bool = false
@@ -32,7 +33,16 @@ var _opponent_hand_tween: Tween = null
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
+	_session.match_reset.connect(_on_match_reset)
+
+
+## A rematch (the session's match_reset): neither hand counts as expanded,
+## as before the first match.
+func _on_match_reset() -> void:
+	hand_expanded = false
+	opponent_hand_expanded = false
 
 
 ## Wire the four hand buttons. Called from the board's _ready.

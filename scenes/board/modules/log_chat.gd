@@ -44,7 +44,7 @@ func _ready() -> void:
 		return
 	_session = session_node
 	_session.session_started.connect(_bind_session)
-	_session.match_reset.connect(clear)
+	_session.match_reset.connect(_on_match_reset)
 	_log_view = _board.get_node_or_null("LogPanel/LogVBox/LogView")
 	_chat_input = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/ChatInput")
 	_chat_char_count = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/CharCount")
@@ -159,7 +159,8 @@ func append_remote_entry(entry) -> void:
 	_show(entry)
 
 
-func clear() -> void:
+## A rematch (the session's match_reset): the finished match's log goes.
+func _on_match_reset() -> void:
 	log_tokens.clear()
 	if _log_view:
 		_log_view.clear()

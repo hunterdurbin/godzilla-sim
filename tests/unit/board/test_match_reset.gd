@@ -4,23 +4,29 @@ extends GdUnitTestSuite
 ## GameSession.match_reset, bound by itself
 ## (hunterdurbin/godzilla-sim-issue-tracker#276): the reset is
 ## `session.reset_match()`, emitted here on a stub GameBoard holding the
-## session, with the module under test as its child. SelectionController and
+## session (SessionTree, with this suite's StubBoard), with the module under
+## test as its child. SelectionController and
 ## TurnTrackerModule need the real board's nodes: GamepadBoardNavTest's
 ## rematch leg checks them, with every module, on the real GameBoard.
 
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
+const SessionTree := preload("res://tests/fixtures/session_tree.gd")
 
 
 ## The board fields the modules' reset handlers touch.
 class StubBoard extends Node:
-	var end_game_panel: Control
-	var btn_concede: Button
-	var action_panel: Control
-	var action_prompt_panel: Control
+	var end_game_panel := Control.new()
+	var btn_concede := Button.new()
+	var action_panel := Control.new()
+	var action_prompt_panel := Control.new()
 	var action_buttons_shown := false
 	var tracker_collapse_updates := 0
 	var _selection := StubSelection.new()
+
+	func _init() -> void:
+		for node: Node in [end_game_panel, btn_concede, action_panel, action_prompt_panel]:
+			add_child(node)
 
 	func _set_action_buttons_visible(vis: bool) -> void:
 		action_buttons_shown = vis
@@ -52,26 +58,22 @@ class StubCard extends Control:
 		attention = on
 
 
+## Counts the reconnect session saves instead of writing the settings file.
+class SpyReconnect extends ReconnectController:
+	var saves := 0
+
+	func save_session() -> void:
+		saves += 1
+
+
 var _board: StubBoard
 var _session: GameSession
 
 
 func before_test() -> void:
-	_board = StubBoard.new()
-	_board.name = "GameBoard"
-	_session = GameSession.new()
-	_session.name = "GameSession"
-	var sync := MultiplayerSync.new()
-	sync.name = "MultiplayerSync"
-	_session.add_child(sync)
-	_board.add_child(_session)
-	_board.end_game_panel = Control.new()
-	_board.btn_concede = Button.new()
-	_board.action_panel = Control.new()
-	_board.action_prompt_panel = Control.new()
-	for node: Node in [_board.end_game_panel, _board.btn_concede, _board.action_panel, _board.action_prompt_panel]:
-		_board.add_child(node)
-	add_child(_board)
+	var tree := SessionTree.new(self, false, StubBoard)
+	_board = tree.board as StubBoard
+	_session = tree.session
 
 
 func after_test() -> void:
@@ -118,6 +120,17 @@ func test_reconnect_controller_restarts_its_disconnect_clock() -> void:
 	_session.reset_match()
 
 	assert_float(reconnect.cumulative_seconds).is_equal(0.0)
+
+
+## Online, the next match's reconnect session is saved again (a fresh
+## timestamp for app-restart recovery).
+func test_reconnect_controller_saves_the_reconnect_session_again() -> void:
+	_session.table.bind([TableView.Fill.new(TableView.SeatKind.LOCAL), TableView.Fill.new(TableView.SeatKind.REMOTE)], 0)
+	var reconnect: SpyReconnect = _add(SpyReconnect.new())
+
+	_session.reset_match()
+
+	assert_int(reconnect.saves).is_equal(1)
 
 
 func test_first_player_ui_forgets_the_coin_flip() -> void:
