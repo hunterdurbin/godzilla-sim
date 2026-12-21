@@ -264,10 +264,6 @@ _Avoid_: Page, slide, prompt (taken by engine choices)
 Something the player does that the engine resolves: playing a card, gaining rage, invading, ending the main phase, or answering an engine choice (a target, a zone, a pick). Pressing a button or picking a hand card on the way to one is not a game action; looking at cards, piles or the log never is.
 _Avoid_: Move, command, intent
 
-**Play stage**:
-One stage of the player's own way to a main-phase game action, which the board waits on before it sends one: picking the hand card for an action, picking the zone or strategy slot to play it into, and confirming End Main. The player can back out of a play stage; it is not a game action, nor a prompt (the engine asks nothing).
-_Avoid_: Step (a lesson step), staged step, placement step
-
 **Scripted seat**:
 The opponent's seat in a lesson: played by the lesson script, not a bot or a person. Its hand is face down and its engine choices are answered by the script, never shown to the player. With the bot's seat it is an automated seat.
 _Avoid_: AI seat, dummy player
