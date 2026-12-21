@@ -120,7 +120,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 	if _table.has_remote_seats() and NetworkManager.is_host():
 		# Flush any buffered logs before game end
 		if _board._sync.has_pending_logs():
-			_board._broadcast_state()
+			_board._sync.broadcast_state()
 			_board._flush_broadcast()
 		RpcLogger.log_send("receive_game_ended", 4 + reason_key.length())
 		_board._sync._rpc_receive_game_ended.rpc(winner_id, reason_key)
@@ -272,15 +272,14 @@ func on_rematch_pressed() -> void:
 
 
 ## Rematch negotiation only happens once the match has ended
-## (hunterdurbin/godzilla-sim-issue-tracker#202): the check of the RPC
+## (hunterdurbin/godzilla-sim-issue-tracker#202): the check of the rematch
 ## handlers here. A client's adapter forwards the host's request, deck
 ## change, execute and decline; a host hears only the decline here, from
 ## MatchHost (its requests are MatchHost's, which checks the engine's game
-## over). A client
-## runs no engine, so the end-game panel is its signal: it is where a player
-## presses Rematch. (A relay host's claimed win now ends the engine too; only
-## a LAN disconnect shows the panel with no game over, and offers no
-## Rematch.)
+## over). A client runs no engine, so the end-game panel is its signal: it
+## is where a player presses Rematch. (A relay host's claimed win now ends
+## the engine too; only a LAN disconnect shows the panel with no game over,
+## and offers no Rematch.)
 func _rematch_open() -> bool:
 	if _board.end_game_panel.visible:
 		return true
@@ -332,7 +331,7 @@ func rpc_execute_rematch() -> void:
 ## The opponent declined the rematch (chose Main Menu). A client hears it
 ## from the RPC (GameBoardClientPort), a host from MatchHost
 ## (rematch_declined_by, which GameBoard forwards here).
-func rpc_rematch_declined() -> void:
+func show_rematch_declined() -> void:
 	if not _rematch_open():
 		return
 	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")

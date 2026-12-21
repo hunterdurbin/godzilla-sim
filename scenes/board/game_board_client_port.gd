@@ -163,7 +163,7 @@ func rematch_with_deck(payload: Dictionary) -> void:
 
 
 func rematch_declined() -> void:
-	_board._end_game.rpc_rematch_declined()
+	_board._end_game.show_rematch_declined()
 
 
 func rematch_executed() -> void:

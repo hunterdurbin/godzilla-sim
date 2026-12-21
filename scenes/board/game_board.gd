@@ -1104,7 +1104,7 @@ func _on_rematch_asked(seat: int, deck_changed: bool) -> void:
 ## MatchHost heard a remote player decline the rematch (they left for the
 ## menu): the end panel says so and takes Rematch down.
 func _on_rematch_declined_by(_seat: int) -> void:
-	_end_game.rpc_rematch_declined()
+	_end_game.show_rematch_declined()
 
 
 ## A seat's rematch deck passed MatchHost's format check: the next match's
@@ -1800,12 +1800,8 @@ func _set_mouse_filter_ignore_recursive(node: Control) -> void:
 
 # --- Multiplayer: State broadcast (host -> client) ---
 
-## Sync shims — state broadcast machinery lives on MultiplayerSync (a
+## Sync shim — state broadcast machinery lives on MultiplayerSync (a
 ## hosted match's change broadcasts are MatchHost's).
-func _broadcast_state() -> void:
-	_sync.broadcast_state()
-
-
 func _flush_broadcast() -> void:
 	_sync.flush_broadcast()
 
