@@ -288,8 +288,13 @@ class Entry:
 	## as that flight's stand-in instead of landing.
 	var next: Entry = null
 
+	## The flight read as a record: FlightLeg's accessors are the one
+	## reading of a flight's keys (its location and end go unused here).
+	var _record: FlightLeg
+
 	func _init(queued: Dictionary) -> void:
 		flight = queued
+		_record = FlightLeg.new(queued, {}, true, "", false)
 		stand_ins.resize(ids().size())
 
 	## Whether the cards fly as one stack, a field move (from and to
@@ -308,13 +313,13 @@ class Entry:
 		return mini(1, ids().size()) if is_stack() else ids().size()
 
 	func ids() -> Array:
-		return flight[CardFlight.KEY_CARD_IDS]
+		return _record.ids()
 
 	func from() -> Dictionary:
-		return flight[CardFlight.KEY_FROM]
+		return _record.from()
 
 	func to() -> Dictionary:
-		return flight[CardFlight.KEY_TO]
+		return _record.to()
 
 	## End `at` of this flight, as its place is told it (`FlightPlace.hold`).
 	func leg(at: Dictionary, leaving_end: bool) -> FlightLeg:
@@ -324,7 +329,7 @@ class Entry:
 		return kind() == KIND_SHOWCASE
 
 	func kind() -> String:
-		return KIND_BY_CAUSE.get(str(flight.get(CardFlight.KEY_CAUSE, "")), "")
+		return KIND_BY_CAUSE.get(_record.cause(), "")
 
 	## Both players may see the cards: they fly face up (a reveal, a
 	## revealed card's move).
@@ -336,7 +341,7 @@ class Entry:
 
 	## A resolving ability's card: it leaves its place and comes back.
 	func comes_back() -> bool:
-		return LogPlace.same(from(), to())
+		return _record.comes_back()
 
 
 ## The flights of one engine operation (CardFlight.KEY_GROUP): they fly
