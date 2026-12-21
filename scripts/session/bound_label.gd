@@ -68,7 +68,7 @@ func _try_bind() -> void:
 		player_id = seat.get_player_id()
 		if not seat.role_changed.is_connected(_on_seat_role_changed):
 			seat.role_changed.connect(_on_seat_role_changed)
-	if _session.is_running() or not _session.client_players.is_empty():
+	if _session.match.has_state():
 		_bind_player()
 	else:
 		_session.session_started.connect(_bind_player, CONNECT_ONE_SHOT)

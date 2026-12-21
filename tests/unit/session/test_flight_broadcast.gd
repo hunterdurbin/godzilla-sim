@@ -45,8 +45,7 @@ func _client_sync(port: RecordingPort) -> MultiplayerSync:
 	var game_session := tree.session
 	game_session.bind_seated_table(1)
 	var sync: MultiplayerSync = game_session.get_node("MultiplayerSync")
-	game_session.client_players = [PlayerState.new(0), PlayerState.new(1)]
-	game_session.client_gradients_applied = true
+	game_session.client_match.gradients_applied = true
 	sync.client_board = port
 	return sync
 

@@ -6,7 +6,7 @@ extends GdUnitTestSuite
 ## key to `board_asks.open_kind` (BoardAsks builds the ask:
 ## tests/unit/board/test_board_asks_kinds.gd). One off-turn cue rule serves
 ## the asks that cue and the rank-up overlay: it plays when the prompted
-## seat is not the turn seat (`GameSession.current_seat`).
+## seat is not the turn seat (`GameSession.match`).
 
 ## Stands in for BoardAsks, duck-typed as the router holds it: records what
 ## it is asked to open; `cueing` are the kinds that cue off turn.
@@ -45,9 +45,10 @@ func before_test() -> void:
 			_cb: Callable) -> void: pass)
 
 
-## Whose turn it is: the session's (no engine here, so the client's copy).
+## Whose turn it is: the session's MatchView's (no engine here, so a
+## client's last state broadcast).
 func _turn_is(seat: int) -> void:
-	_router.session.client_current_player_id = seat
+	_router.session.client_match.apply_snapshot({"current_player_id": seat}, 0)
 
 
 func test_every_board_ask_key_is_a_board_asks_kind() -> void:

@@ -129,7 +129,7 @@ func _build_client_chain() -> void:
 	board.name = "GameBoard"
 	session_node = GAME_SESSION.new()
 	session_node.name = "GameSession"
-	session_node.client_players = [PlayerState.new(0), PlayerState.new(1)]
+	session_node.client_match.seat_blanks(2)
 	sync_node = MULTIPLAYER_SYNC.new()
 	sync_node.name = "MultiplayerSync"
 	session_node.add_child(sync_node)
@@ -201,7 +201,7 @@ func _on_prompt(kind: String, args: Array) -> void:
 			sync_node._rpc_confirmation_resolved.rpc_id(1)
 		"hand_discard":
 			var count := int(args[0])
-			var hand: Array = session_node.client_players[my_pid].hand
+			var hand: Array = session_node.match.player(my_pid).hand
 			var indices: Array[int] = []
 			var pool := range(hand.size())
 			pool.shuffle()
@@ -298,9 +298,9 @@ func _on_action_context(actions: Array, playable: Dictionary) -> void:
 		return
 
 	# Past the turn cap, the creator concedes to exercise the game-end path.
-	if session_node.client_turn_number > MAX_TURNS and is_creator and not conceded:
+	if session_node.match.turn_number() > MAX_TURNS and is_creator and not conceded:
 		conceded = true
-		print("[TestClient %s] Turn cap reached (turn %d) — conceding" % [_tag(), session_node.client_turn_number])
+		print("[TestClient %s] Turn cap reached (turn %d) — conceding" % [_tag(), session_node.match.turn_number()])
 		sync_node._rpc_concede.rpc_id(1)
 		return
 
@@ -314,7 +314,7 @@ func _on_action_context(actions: Array, playable: Dictionary) -> void:
 		params = {}
 	actions_submitted += 1
 	print("[TestClient %s] Action #%d turn %d: %s %s" % [
-		_tag(), actions_submitted, session_node.client_turn_number,
+		_tag(), actions_submitted, session_node.match.turn_number(),
 		CardEnums.ActionType.keys()[action], str(params)])
 	sync_node._rpc_submit_action.rpc_id(1, action, JSON.stringify(params) if not params.is_empty() else "")
 
@@ -326,7 +326,7 @@ func _params_for(action: int, playable: Dictionary) -> Dictionary:
 			if cards.is_empty():
 				return {}
 			var hand_index := int(cards[rng.randi() % cards.size()])
-			var hand: Array = session_node.client_players[my_pid].hand
+			var hand: Array = session_node.match.player(my_pid).hand
 			if hand_index >= hand.size():
 				return {}
 			var card_id: String = hand[hand_index].get("id", "")
@@ -337,7 +337,7 @@ func _params_for(action: int, playable: Dictionary) -> Dictionary:
 		CardEnums.ActionType.PLAY_STRATEGY:
 			# A random free strategy zone (10.5.2.1.3): the host validates it.
 			var params := _hand_index_params(playable, "strategy_cards")
-			var free := (session_node.client_players[my_pid] as PlayerState).get_empty_strategy_zone_indices()
+			var free := (session_node.match.player(my_pid) as PlayerState).get_empty_strategy_zone_indices()
 			if not params.is_empty() and not free.is_empty():
 				params["strategy_index"] = free[rng.randi() % free.size()]
 			return params
@@ -372,7 +372,7 @@ func _on_match_ended(winner_id: int, reason_key: String) -> void:
 ## Server told us to reset for the rematch — mirror the real client's reset.
 func _on_rematch_executed() -> void:
 	print("[TestClient %s] Rematch executing — resetting client state" % _tag())
-	session_node.client_players = [PlayerState.new(0), PlayerState.new(1)]
+	session_node.client_match.reset()
 	sync_node.reset_for_rematch()
 
 
@@ -451,7 +451,7 @@ func _run_watchdog() -> void:
 			get_tree().quit(0)
 			return
 	_fail("timeout (state=%s action_context=%s actions=%d turn=%d match_over=%s)" % [
-		got_state, got_action_context, actions_submitted, session_node.client_turn_number, match_over])
+		got_state, got_action_context, actions_submitted, session_node.match.turn_number(), match_over])
 
 
 func _wait_for_code_file() -> String:

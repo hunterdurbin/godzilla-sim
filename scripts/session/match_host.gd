@@ -276,12 +276,12 @@ func _route(seat: int, remote: Callable, local: Callable) -> void:
 func _route_action_context(valid_actions: Array) -> void:
 	if not _is_live():
 		return
-	var seat := _session.current_seat()
+	var seat := _session.match.current_seat()
 	var remote := func() -> void:
 		_sync.broadcast_state()
 		_sync.flush_broadcast()
 		var actions_json := JSON.stringify(valid_actions)
-		var playable_json := JSON.stringify(_sync.compute_playable_data())
+		var playable_json := JSON.stringify(_session.match.playable())
 		_sync.record_pending_interaction("action_context", [actions_json, playable_json], seat)
 		_sync.send_to_seat(seat, _sync._rpc_receive_action_context, [actions_json, playable_json])
 	_route(seat, remote, func() -> void: _local_seats.prompt_action(seat, valid_actions))
@@ -290,7 +290,7 @@ func _route_action_context(valid_actions: Array) -> void:
 func _route_confirmation(prompt: String, setting: String) -> void:
 	if not _is_live():
 		return
-	var seat := _session.current_seat()
+	var seat := _session.match.current_seat()
 	var remote := func() -> void:
 		_sync.flush_broadcast()
 		_sync.record_pending_interaction("confirmation", [prompt, setting], seat)

@@ -29,12 +29,9 @@ func offer_first_player_choice(seat: int, chooser: int) -> void:
 		_board._first_player.chooser_id = chooser
 
 
-## `seat`'s game actions: the action buttons for `valid_actions` (with a
-## remote seat at the table, the playable cards and zones as a client gets
-## them).
+## `seat`'s game actions: the action buttons for `valid_actions` (the
+## playable cards and zones are the session's MatchView's).
 func prompt_action(_seat: int, valid_actions: Array) -> void:
-	if _board._session.table.has_remote_seats():
-		_board._client_playable = _board._sync.compute_playable_data()
 	_board._update_action_buttons(valid_actions)
 
 

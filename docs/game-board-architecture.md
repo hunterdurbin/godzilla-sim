@@ -43,6 +43,10 @@ godot --headless --quit --script scripts/tools/check_designer_contract.gd -- --a
   broadcast. Client-side `PlayerState` objects are rebuilt per receive, so
   anything displaying player state rebinds/refreshes on this signal
   (`BoundLabel` already does).
+- What to display (each seat's player and counter numbers, whose turn, the
+  turn and phase, what the turn seat can play) is `GameSession.match`
+  (MatchView), the same calls on a host and a client
+  (`scripts/session/README.md` § The match view).
 - `BoardModule.find_session(node)` / `find_router(node)` let any node you
   drop under the board locate the session layer without wiring.
 
