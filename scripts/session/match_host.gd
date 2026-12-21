@@ -355,17 +355,29 @@ func rematch_declined(_seat: int) -> void:
 	_rematch_wants.clear()
 
 
-## Start the next match from `config` over the finished one: the clients
-## reset their boards first (the ordered RPC stream lands it before the new
-## match's first-player prompts). The dedicated server's rematch; GameBoard's
-## comes in the issue's PR 3.
-func restart(config: SessionConfig) -> void:
-	_rematch_wants.clear()
+## Start the next match from `config` over the finished one:
+## prepare_restart() and begin() back to back (the dedicated server's
+## rematch). `config` null = the singletons', as for prepare().
+func restart(config: SessionConfig = null) -> void:
+	prepare_restart(config)
+	begin()
+
+
+## End the finished match and build the next one from `config`, without
+## beginning it (GameBoard begins a frame later, as at its first start).
+## What is buffered for the next broadcast goes; GameSession.reset_match
+## resets the session and, on its match_reset, everything holding match
+## state, once (MultiplayerSync its delta streams and in-flight prompt, a
+## board its modules); the old TurnManager is torn down (the rematch
+## negotiation with it); the clients reset their boards (the ordered RPC
+## stream lands it before the new match's first-player prompts); then
+## prepare().
+func prepare_restart(config: SessionConfig = null) -> void:
 	_sync.clear_broadcast_buffers()
-	_session.reset_match_facts()
-	_sync.reset_for_rematch()
+	_session.reset_match()
+	_session.discard_match()
 	_sync.send_to_peers(_sync._rpc_execute_rematch)
-	start(config)
+	prepare(config)
 
 
 func _rematch_open(seat: int) -> bool:

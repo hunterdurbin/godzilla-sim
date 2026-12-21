@@ -35,6 +35,12 @@ class RecordingSync extends MultiplayerSync:
 	func flush_broadcast() -> void:
 		flushes += 1
 
+	var rematch_resets: int = 0
+
+	func reset_for_rematch() -> void:
+		rematch_resets += 1
+		super()
+
 	## The RPC method names sent, in order.
 	func methods() -> Array:
 		return sent.map(func(row: Array) -> String: return row[1])
@@ -379,6 +385,61 @@ func test_restart_tells_the_clients_and_flips_again_on_a_fresh_match() -> void:
 	assert_str(_sync.methods()[0]).is_equal("_rpc_execute_rematch")
 	assert_bool(_logs.any(func(t: Dictionary) -> bool: return t.get("type") == "coin_flip_won")).is_true()
 	assert_array(_decided).is_equal([0])
+
+
+## The restart resets the session once: GameSession.reset_match clears the
+## match facts and emits match_reset, on which MultiplayerSync resets its
+## streams (no second, hand-made reset beside it), before the old match is
+## torn down and the next one is built.
+func test_restart_resets_the_session_once_before_the_next_match() -> void:
+	var chooser := _start()
+	_host.first_player_chosen(chooser, 0)
+	var old_tm := _session.turn_manager
+	var resets: Array[bool] = []
+	_session.match_reset.connect(func() -> void: resets.append(old_tm.action_handler != null))
+	_sync.rematch_resets = 0
+
+	_host.restart(SessionConfig.new())
+
+	assert_array(resets).is_equal([true]) # once, while the old match still stood
+	assert_int(_sync.rematch_resets).is_equal(1)
+
+
+## prepare_restart builds the next match like prepare(): the clients are
+## told, nothing is decided until begin().
+func test_prepare_restart_builds_the_next_match_and_waits_for_begin() -> void:
+	var chooser := _start()
+	_host.first_player_chosen(chooser, 0)
+	var old_tm := _session.turn_manager
+	_sync.sent.clear()
+	_logs.clear()
+	_decided.clear()
+
+	_host.prepare_restart(SessionConfig.new())
+
+	assert_object(_session.turn_manager).is_not_same(old_tm)
+	assert_array(_sync.methods()).is_equal(["_rpc_execute_rematch"])
+	assert_array(_logged("coin_flip_won")).is_empty()
+
+	_host.begin()
+
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
+## A rematch request made before the restart doesn't count toward the next
+## match's negotiation.
+func test_a_restart_forgets_the_negotiation() -> void:
+	var agreed: Array[int] = [0]
+	_host.rematch_agreed.connect(func() -> void: agreed[0] += 1)
+	_start([LOCAL, REMOTE], 0)
+	_session.turn_manager.concede(1)
+	_host.rematch_requested(1)
+
+	_host.restart(SessionConfig.new())
+	_session.turn_manager.concede(1)
+	_host.rematch_requested(0)
+
+	assert_int(agreed[0]).is_equal(0)
 
 
 # --- Starts by mode (hunterdurbin/godzilla-sim-issue-tracker#275 PR 2) ---
