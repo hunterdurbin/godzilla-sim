@@ -66,7 +66,8 @@ var _logs: Array[Dictionary] = []
 var _decided: Array[int] = []
 var _changes: int = 0
 var _resumed: int = 0
-## NetworkManager.bot_seed before the test (the bot starts set it).
+## NetworkManager.bot_seed before the test (a bot start's BotMatchSetup sets
+## it).
 var _bot_seed_before: int = -1
 ## The seats the board's claim-win check allows.
 var _claimable: Array[int] = []
@@ -398,7 +399,6 @@ func test_prepare_builds_the_match_and_begin_decides_the_first_player() -> void:
 
 ## A bot game: no coin flip, the human at this screen chooses.
 func test_a_bot_games_human_chooses_who_goes_first() -> void:
-	NetworkManager.bot_seed = 7
 	_start([LOCAL, BOT], 0)
 
 	assert_array(_offers()).is_equal([["first_player", 0, 0]])
@@ -497,9 +497,9 @@ func test_the_dedicated_server_records_no_replay() -> void:
 	assert_object(_session.replay_recorder).is_null()
 
 
+## The seed itself is BotMatchSetup's (test_bot_match_setup.gd); MatchHost
+## announces it once per start.
 func test_a_bot_seat_gets_its_bot_and_an_announced_seed() -> void:
-	NetworkManager.bot_seed = -1
-
 	_start([LOCAL, BOT], 0)
 
 	assert_object(_session.bot_player).is_not_null()
@@ -514,36 +514,35 @@ func test_no_bot_seat_no_bot() -> void:
 	assert_array(_logged("seed")).is_empty()
 
 
-## A seed the player set keeps every rematch reproducible; an auto seed is
-## drawn afresh for each.
-func test_an_explicit_bot_seed_is_kept_on_restart_and_an_auto_seed_redrawn() -> void:
-	NetworkManager.bot_seed = 1234
+func test_a_restarted_bot_game_announces_its_seed_again() -> void:
 	_start([LOCAL, BOT], 0)
+
 	_host.restart(SessionConfig.new())
-	assert_array(_logged("seed")).is_equal([GameLog.seed_announce(1234), GameLog.seed_announce(1234)])
 
-	NetworkManager.bot_seed = -1
-	var auto_host := MatchHost.new(_session, _sync, _seats, func(_seat: int) -> bool: return false)
-	var seeds: Array[int] = []
-	auto_host.log_message.connect(func(token: Dictionary) -> void:
-		if token.get("type") == "seed":
-			seeds.append(int(token["seed"])))
-	auto_host.start(SessionConfig.new())
-	auto_host.restart(SessionConfig.new())
+	var seeds := _logged("seed")
 	assert_array(seeds).has_size(2)
-	assert_int(seeds[1]).is_not_equal(seeds[0])
-	auto_host.teardown()
+	assert_dict(seeds[1]).is_equal(GameLog.seed_announce(NetworkManager.bot_seed))
 
 
-## A saved game's seed seeds the RNG; in a bot game it is the bot's seed,
-## kept on restart like a seed the player set.
-func test_a_saved_bot_games_seed_is_the_bot_seed() -> void:
-	var save := _hotseat_save()
-	save["game_seed"] = 4321
-	NetworkManager.bot_seed = -1
-	_bind([LOCAL, BOT], 0)
+# --- Wiring order ---
 
-	_host.start(SessionConfig.new(), save)
+## GameSession.session_started fires before MatchHost binds the new match,
+## so a board's per-match wiring connected there (GameBoard's
+## _connect_match_signals) runs ahead of MatchHost's broadcast and routing on
+## every engine signal: the board's handlers see the change before
+## match_changed redraws and the routed prompt arrives.
+func test_the_boards_per_match_wiring_runs_before_match_host_binds() -> void:
+	var order: Array[String] = []
+	var bound_at_start: Array[int] = []
+	_session.session_started.connect(func() -> void:
+		var tm := _session.turn_manager
+		bound_at_start.append(tm.phase_started.get_connections().size())
+		tm.phase_started.connect(func(_phase: int) -> void: order.append("board")))
+	_host.match_changed.connect(func() -> void: order.append("match_host"))
 
-	assert_int(NetworkManager.bot_seed).is_equal(4321)
-	assert_array(_logged("seed")).is_equal([GameLog.seed_announce(4321)])
+	_start([LOCAL, LOCAL], 0)
+	order.clear()
+	_session.turn_manager.phase_started.emit(CardEnums.GamePhase.MAIN)
+
+	assert_array(bound_at_start).is_equal([0])
+	assert_array(order).is_equal(["board", "match_host"])

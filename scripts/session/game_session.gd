@@ -15,6 +15,11 @@ extends Node
 ## at the end of start_host_session(). On client peers the board's RPC state
 ## handler calls mark_client_started() after the first broadcast populates
 ## client_players — modules can subscribe once and bind regardless of mode.
+## On a host it fires before MatchHost binds the new match (MatchHost.prepare
+## calls _bind after start_host_session returns), so a board's per-match
+## wiring connected here (GameBoard._connect_match_signals) runs ahead of
+## MatchHost's broadcast and seat routing on every engine signal; pinned by
+## test_match_host's wiring-order test.
 signal session_started
 
 ## Fired on every peer before the next match of this session starts (a

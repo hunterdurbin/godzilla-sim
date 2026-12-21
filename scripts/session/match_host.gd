@@ -73,9 +73,8 @@ var _rematch_wants: Dictionary[int, bool] = {}
 var _resuming: bool = false
 ## Matches prepared so far (a rematch is every one after the first).
 var _matches_prepared: int = 0
-## The first match's bot seed was set (by the player or a save), not drawn:
-## every rematch keeps it; a drawn one is drawn afresh.
-var _bot_seed_was_explicit: bool = false
+## A bot game's seed and its rematch deck re-pick.
+var _bot_setup := BotMatchSetup.new()
 
 
 func _init(session: GameSession, sync: MultiplayerSync, local_seats: LocalSeats, claim_win_check: Callable) -> void:
@@ -97,21 +96,30 @@ func start(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 
 
 ## Build the match, seen from the table's viewer, and wire it: seed the RNG
-## (a bot game's seed, a save's), on a bot game's rematch re-pick the bot's
-## deck, build the TurnManager from `config` or `loaded_save`, bind its
-## signals, then the seat's bot and the replay recorder. `config` null = the
+## (a bot game's seed, announced in the log; a save's) and, on a bot game's
+## rematch, re-pick the bots' decks (BotMatchSetup), build the TurnManager
+## from `config` or `loaded_save` (GameSession.session_started: the board's
+## own wiring connects first), bind its signals, then the seat's bot and the
+## replay recorder. `config` null = the
 ## singletons' (SessionConfig.from_singletons), read after the seed and the
 ## deck pick. Decides nothing yet: a board that must lay itself out around
 ## the built match first (GameBoard) calls begin() later.
 func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 	_resuming = not loaded_save.is_empty()
-	_seed_rng(int(loaded_save.get("game_seed", -1)))
-	if _matches_prepared > 0:
-		_repick_bot_decks()
+	var rematch := _matches_prepared > 0
+	# RNG order: the seed, the bot decks, then the config and the build, so a
+	# set seed replays the same decks and match.
+	var bot_seed := _bot_setup.seed_match(_session.table, int(loaded_save.get("game_seed", -1)), rematch)
+	if bot_seed >= 0:
+		log_message.emit(GameLog.seed_announce(bot_seed))
+	if rematch:
+		_bot_setup.repick_decks(_session.table)
 	_config = config if config else SessionConfig.from_singletons()
 	if _resuming:
 		_session.first_player_id = int(loaded_save.get("first_player_id", 0))
 	var viewer := _session.table.viewer()
+	# start_host_session emits session_started, so the board's own handlers
+	# connect before _bind's and run first on each engine signal.
 	var tm := _session.start_host_session(CardData, viewer, loaded_save, _config)
 	_bind(tm)
 	if _session.table.has_kind(TableView.SeatKind.BOT):
@@ -156,45 +164,6 @@ func begin() -> void:
 		_offer_first_player_choice(_session.table.viewer())
 	else:
 		_decide_first_player(0)
-
-
-## A bot game's rematch: each bot seat's deck drawn again from the player's
-## random-deck pool, when it is on and set to re-pick on rematch (after the
-## seed, so a set seed draws the same deck). An empty pool keeps the deck.
-func _repick_bot_decks() -> void:
-	if not GameSettings.bot_random_deck_enabled or not GameSettings.bot_random_deck_on_rematch:
-		return
-	for seat in range(_session.table.seat_count()):
-		if _session.table.kind(seat) != TableView.SeatKind.BOT:
-			continue
-		var picked := GameSettings.pick_weighted_random_deck()
-		if not picked.is_empty():
-			DecklistManager.select_deck_for_player(seat, picked)
-
-
-## The RNG seed for the match about to be built. A save's seed (> 0) is
-## reused; at a bot game it is the bot's seed. A bot game seeds from
-## NetworkManager.bot_seed, drawn when unset, and announces it in the log. A
-## seed the player or a save set is kept for every rematch; a drawn one is
-## drawn afresh.
-func _seed_rng(saved_seed: int) -> void:
-	if saved_seed > 0:
-		NetworkManager.bot_seed = saved_seed
-	if not _session.table.has_kind(TableView.SeatKind.BOT):
-		if saved_seed > 0:
-			seed(saved_seed)
-		return
-	if _matches_prepared == 0 or saved_seed > 0:
-		_bot_seed_was_explicit = NetworkManager.bot_seed >= 0
-	elif not _bot_seed_was_explicit:
-		NetworkManager.bot_seed = -1
-	var bot_seed := NetworkManager.bot_seed
-	if bot_seed < 0:
-		bot_seed = randi()
-	NetworkManager.bot_seed = bot_seed
-	seed(bot_seed)
-	print("[Bot] RNG seed: %d" % bot_seed)
-	log_message.emit(GameLog.seed_announce(bot_seed))
 
 
 func _bind(tm: TurnManager) -> void:

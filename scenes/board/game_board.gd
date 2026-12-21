@@ -24,6 +24,10 @@ signal lesson_restart_requested
 var turn_manager: TurnManager:
 	get: return _session.turn_manager
 const CardScript := preload("res://scenes/cards/card.gd")
+## The moments of a hosted start that sound (play_start_sounds): the human
+## here is offered the first-player choice, the first player is decided, a
+## loaded save resumes.
+enum StartMoment { CHOICE_OFFERED, DECIDED, RESUMED }
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 
 # Replay recording (owned by GameSession; forwarding property)
@@ -704,19 +708,12 @@ func _on_first_player_chosen_here(chosen_id: int) -> void:
 
 
 ## The first player is decided, right before the first turn: the choice UI
-## goes, the boards draw the starting monsters. An online start sounds
-## game_start; a local one game_setup (after the game_start a bot game's
-## chooser heard, which All Together's drawn first player also plays).
+## goes, the boards draw the starting monsters.
 func _on_first_player_decided(_first: int) -> void:
 	if _first_player.choosing:
 		_first_player.finish()
 	_apply_gradients_and_sync()
-	if _session.table.has_remote_seats():
-		SfxManager.play("game_start")
-		return
-	if not _session.table.is_head_to_head() and _session.table.has_kind(TableView.SeatKind.BOT):
-		SfxManager.play("game_start")
-	SfxManager.play("game_setup")
+	play_start_sounds(StartMoment.DECIDED)
 
 
 ## A loaded save resumes at its saved boundary: no first-turn toast, the
@@ -724,7 +721,33 @@ func _on_first_player_decided(_first: int) -> void:
 func _on_match_resumed() -> void:
 	_tracker.suppress_first_toast = true
 	_apply_gradients_and_sync()
-	SfxManager.play("game_setup")
+	play_start_sounds(StartMoment.RESUMED)
+
+
+## The start sounds, the one rule for every mode, played at each `moment`
+## of a hosted start:
+## - online: game_start once the first player is decided;
+## - with a bot: game_start at its first moment (Head-to-head: as the human
+##   here is offered the choice; All Together, which has none: as the drawn
+##   first player is decided), then game_setup as the first player is
+##   decided;
+## - otherwise (hotseat, All Together without a bot): game_setup as the
+##   first player is decided;
+## - a resumed save: game_setup.
+func play_start_sounds(moment: StartMoment) -> void:
+	var table := _session.table
+	if moment == StartMoment.RESUMED:
+		SfxManager.play("game_setup")
+		return
+	if table.has_remote_seats():
+		if moment == StartMoment.DECIDED:
+			SfxManager.play("game_start")
+		return
+	if table.has_kind(TableView.SeatKind.BOT) \
+			and (moment == StartMoment.CHOICE_OFFERED or not table.is_head_to_head()):
+		SfxManager.play("game_start")
+	if moment == StartMoment.DECIDED:
+		SfxManager.play("game_setup")
 
 
 func _setup_bot_visibility_toggle() -> void:

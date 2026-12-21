@@ -30,6 +30,10 @@ PR 2 moves GameBoard's host start onto MatchHost: `start()` splits into `prepare
 - a cancelled play of a remote or bot seat no longer runs the host board's drag restore (clear the card highlight, forget the drop, reset that seat's hand cards), since nothing was dragged on this screen; the boards still redraw;
 - after game over the action context and the step confirmation are routed to nobody, local seats included;
 - a bot game's chooser is the viewer's seat, not a hard-coded seat 0 (the same seat: the bot plays seat 1);
-- the per-start debug prints (`[_apply_bot_seed] …`, `[GameBoard._ready] Using saved game_seed …`) are gone; `[Bot] RNG seed: N` stays.
+- a bot game's BotPlayer is now set up before the replay recorder, so the first match's replay records seat 1 as "Bot" (as a rematch's already did), not the name from the config;
+- on a rematch every BOT seat's random deck is re-picked, not only seat 1's. This differs only at an All Together table with several bots, where the re-pick makes more RNG draws;
+- the per-start debug prints (`[_apply_bot_seed] …`, `[GameBoard._ready] Using saved game_seed …`, `[Bot] RNG seed: N`) are gone; the log's seed line stays.
+
+A bot game's seed and rematch deck re-pick live in **BotMatchSetup** (`scripts/session/bot_match_setup.gd`), which MatchHost calls before it reads the config, in the old RNG order: seed, deck re-pick, `SessionConfig.from_singletons()`, build. GameBoard's start sounds follow one rule, `GameBoard.play_start_sounds`, which GameBoardLocalSeats calls as the choice is offered and the board calls as the first player is decided or a save resumes; the sounds per mode are unchanged.
 
 Decided 2026-12-17 (hunterdurbin/godzilla-sim-issue-tracker#275).
