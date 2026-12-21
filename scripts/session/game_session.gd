@@ -101,12 +101,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	# Break the match's RefCounted reference cycles; without this every match
-	# leaks its entire engine graph (reported as "ObjectDB instances leaked
-	# at exit").
-	if turn_manager:
-		turn_manager.teardown()
-	turn_manager = null
+	discard_match()
 	action_handler = null
 	effect_handler = null
 	rules_engine = null
@@ -260,16 +255,26 @@ func compute_hand_power_mods(player: PlayerState) -> Array:
 	return out
 
 
+## Tear down the current match's TurnManager and drop it; a no-op without
+## one. The engine graph is cyclic RefCounted, so an owner that only nulls the
+## field leaks the whole match ("ObjectDB instances leaked at exit"); every
+## GameSession path that discards a match goes through here (scene exit,
+## rematch, a new start — hunterdurbin/godzilla-sim-issue-tracker#281). The other match fields
+## (game_state, action_handler, ...) are left as they are: the board may still
+## read them until start_host_session replaces them.
+func discard_match() -> void:
+	if turn_manager:
+		turn_manager.teardown()
+	turn_manager = null
+
+
 ## Construct a fresh TurnManager for the host/solo path: runs setup() or
 ## setup_from_save(), seeds the local player name, wires the typed
 ## forwarders, and emits session_started. Single source of truth for
 ## host-side TurnManager construction (initial start and rematch).
 func start_host_session(card_data_node: Node, local_player_id: int, loaded_save: Dictionary = {}, config: SessionConfig = null) -> TurnManager:
 	var cfg := config if config else SessionConfig.from_singletons()
-	if turn_manager:
-		# Rematch path: break the previous match's reference cycles so it
-		# doesn't leak when we drop the reference below.
-		turn_manager.teardown()
+	discard_match() # a rematch over a live TurnManager (the headless board's)
 	turn_manager = TurnManager.new()
 	var lesson_input: LessonPlayerInput = null
 	if cfg.is_lesson:
