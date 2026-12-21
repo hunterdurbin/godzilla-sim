@@ -1179,6 +1179,16 @@ func flight_place(area: String, index: int = -1) -> FlightPlace:
 	return _flight_places[key]
 
 
+## FlightQueue.clear: every place of this board resets (its holds do
+## nothing from now on), and the board drops every flight hold and shows
+## every held card and count again, places or not (a late hand claim may
+## have hidden cards no flight still holds).
+func reset_flight_places() -> void:
+	for place: FlightPlace in _flight_places.values():
+		place.reset()
+	release_flight_holds()
+
+
 ## Hold `delta` more (or, negative, fewer) cards on `area`'s count while
 ## flights play: the pile keeps showing them until they leave or land
 ## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11). The main deck

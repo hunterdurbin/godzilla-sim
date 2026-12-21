@@ -19,7 +19,8 @@ extends Node
 ## place), which it holds in the frame the flight is queued
 ## (`FlightPlace.hold`), takes each card off (`LeavingHold.take_off`) and
 ## lands it on (`ArrivingHold.land`), reading where it stands from the
-## holds' `pose`s; `clear` resets every place it used. The queue keeps the
+## holds' `pose`s; `clear` resets every board's places and every other
+## place it used. The queue keeps the
 ## choreography; each place keeps its holds and counts. On a game board the
 ## places are each seat's `PlayerBoard.flight_place` (LegacyPlace for now).
 ##
@@ -635,6 +636,10 @@ func clear() -> void:
 	_flying.clear()
 	_landings_left = 0
 	_rage_airborne.clear()
+	# Every board resets, touched or not (as before the seam), then every
+	# other place used (the replay viewer's hand panels, the tests' fakes).
+	for pb in _player_boards():
+		pb.reset_flight_places()
 	for place: FlightPlace in _places_used:
 		place.reset()
 	_places_used.clear()
