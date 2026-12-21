@@ -211,7 +211,7 @@ def main(argv):
               " is_remote(seat), kind(seat), is_lesson(), acting_seat(),"
               " opponents_of(seat), head_to_head_opponent_seat(seat), viewer()"
               " (session.table in a test or harness; bind a test's view with"
-              " TableView.for_fills or GameSession.bind_client_table;"
+              " TableView.for_fills or GameSession.bind_seated_table;"
               " hunterdurbin/godzilla-sim-issue-tracker#263,"
               " hunterdurbin/godzilla-sim-issue-tracker#264). SeatFillPolicy alone"
               " reads NetworkManager for seat fills.")

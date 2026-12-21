@@ -18,7 +18,7 @@ signal rematch_executed
 
 ## The session's view: whose side this client watches from is its
 ## `viewer()`, which the driver binds when the server seats it
-## (GameSession.bind_client_table); -1 until then.
+## (GameSession.bind_seated_table); -1 until then.
 var table: TableView
 
 

@@ -146,12 +146,15 @@ func bind_server_table(seat_count: int) -> void:
 	_bind_seat_fills(SeatFillPolicy.server(seat_count))
 
 
-## A client of a dedicated server seated at `seat` with no NetworkManager
-## seat of its own (the multiplayer harness's stub board): its seat LOCAL,
-## every other REMOTE, watched from `seat`. Call again when the server seats
-## it (a rejoin seats it the same).
-func bind_client_table(seat: int, seat_count: int = 2) -> void:
-	_bind_seat_fills(SeatFillPolicy.client(seat, seat_count))
+## A screen seated at `seat` with no NetworkManager seat of its own: the
+## multiplayer harness's stub client (seated by the dedicated server; call
+## again when it seats it, a rejoin seats it the same) and the session tests.
+## Its seat LOCAL, the other REMOTE, watched from `seat`, at Head-to-head (two
+## seats; online All Together, hunterdurbin/godzilla-sim-issue-tracker#236,
+## will need the seat count). A real client GameBoard calls bind_table, which
+## reads its seat from NetworkManager.
+func bind_seated_table(seat: int) -> void:
+	_bind_seat_fills(SeatFillPolicy.seated(seat))
 
 
 func _bind_seat_fills(policy: SeatFillPolicy) -> void:

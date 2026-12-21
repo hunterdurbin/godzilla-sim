@@ -10,8 +10,7 @@ extends Control
 ## Seat is a UI concept only — the engine and multiplayer sync still
 ## know just player_id 0 and 1. SeatContainer is the layer that maps
 ## "which side of the screen is this" to a concrete player_id at scene
-## load, from the session's view: the seat it watches from
-## (GameSession.table.viewer(); hunterdurbin/godzilla-sim-issue-tracker#264).
+## load, using NetworkManager.local_player_id.
 ##
 ## Usage in a scene:
 ##   GameBoard
@@ -27,8 +26,8 @@ extends Control
 ## See docs/new_game_board.md for the full pattern.
 
 enum Role {
-	LOCAL,      # this peer's player — resolves to the view's viewer()
-	OPPONENT,   # the other player — resolves to 1 - the viewer (Head-to-head)
+	LOCAL,      # this peer's player — resolves to NetworkManager.local_player_id
+	OPPONENT,   # the other player — resolves to 1 - NetworkManager.local_player_id
 	PLAYER_0,   # explicit player 0 — for spectator / replay scenes
 	PLAYER_1,   # explicit player 1
 }
@@ -110,13 +109,11 @@ func _auto_instantiate_player_board() -> void:
 	player_board = pb
 
 
-## Resolve this seat's role to a concrete player_id from the session's view
-## (seat 0 while it is unbound or watched from no seat). Modules call this in
-## `_try_bind()` to set their initial `player_id`, then re-call from
-## `role_changed` to update.
+## Resolve this seat's role to a concrete player_id at the current
+## NetworkManager state. Modules call this in `_try_bind()` to set their
+## initial `player_id`, then re-call from `role_changed` to update.
 func get_player_id() -> int:
-	var viewer: int = BoardModule.find_table(self).viewer()
-	var local: int = viewer if viewer >= 0 else 0
+	var local: int = NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0
 	match role:
 		Role.LOCAL: return local
 		Role.OPPONENT: return 1 - local

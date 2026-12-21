@@ -94,8 +94,9 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   first thing in `_ready`; whose side it shows is the view's `viewer()`. The
   dedicated server's HeadlessBoard calls `bind_server_table(seat_count)`:
   every seat REMOTE, `viewer()` -1. The harness stub calls
-  `bind_client_table(seat)` when the server seats it (it has no
-  NetworkManager seat): its seat LOCAL, every other REMOTE.
+  `bind_seated_table(seat)` when the server seats it (it has no
+  NetworkManager seat; session tests call it too): its seat LOCAL, the other
+  REMOTE.
   `start_host_session` refills the view
   from the policy, one fill per seat of the GameState it runs (a loaded All
   Together save seats more than the two filled before it), then `changed`
@@ -141,7 +142,10 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   (the session layer, the dedicated server, the harness, the board and its
   modules all ask it). Outside NetworkManager (the network's seat, pre-Table
   state) the name is banned in scripts/, scenes/ and tests/
-  (`check_table_view_reads.py`). Hotseat is
+  (`check_table_view_reads.py`). SeatContainer still resolves its LOCAL
+  seat from `NetworkManager.local_player_id`: its callers (HandSortButton,
+  BoundLabel) resolve in their own `_ready`, before GameBoard binds the
+  view. Hotseat is
   `acting_seat()`
   following the turn seat, `plays_every_seat()` ("every seat is LOCAL") for
   the log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a
@@ -184,10 +188,13 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
     with `GameState.Table` at each site; false before binding, like every
     unbound answer.
   - `GameSession.bind_table(config)` / `bind_server_table(seat_count)` /
-    `bind_client_table(seat)`: the doc places the view on the session but
+    `bind_seated_table(seat)`: the doc places the view on the session but
     says nothing of who fills it; these are the adapters (a screen, the
-    dedicated server, the harness stub: a dedicated server's client with no
-    NetworkManager seat, the issue's "the stub sets `session.local_seat`").
+    dedicated server, a screen seated with no NetworkManager seat: the
+    harness stub, the issue's "the stub sets `session.local_seat`", and
+    session tests; a real client GameBoard calls `bind_table`).
+    `bind_seated_table` binds Head-to-head's two seats; online All Together
+    (hunterdurbin/godzilla-sim-issue-tracker#236) will need the seat count.
   - `BoardModule.find_table(node)`: how a module reaches the session's view
     without `_board`, like `find_router` / `find_multiplayer_sync`.
 
