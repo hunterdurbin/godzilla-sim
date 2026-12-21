@@ -47,6 +47,10 @@ signal match_resumed
 ## A player's rematch deck passed the format check: the board stores it for
 ## the next match's SessionConfig before the rematch is agreed.
 signal rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array, main_entries: Array)
+## A player asked for a rematch and it counts (`deck_changed`: with a
+## changed deck, already handed over through rematch_deck_changed): the board
+## can say so before the rematch may be agreed.
+signal rematch_asked(seat: int, deck_changed: bool)
 ## Every player has asked for a rematch: the board builds the next match's
 ## config and calls restart().
 signal rematch_agreed
@@ -317,15 +321,34 @@ func can_claim_win(seat: int) -> bool:
 	return _is_live() and _claim_win_check.call(seat)
 
 
+## `seat` wins: its opponent left and the grace ran out (a relay host's own
+## claim, from its reconnect overlay; a remote seat's goes from
+## MultiplayerSync to the same TurnManager.claim_win once can_claim_win
+## allowed it). The claim ends the match in the engine, so the game-over
+## path (the end panel, the replay, the stats) runs as for any other end,
+## and a rematch can be negotiated once the opponent is back. Nothing once
+## the match is over.
+func claim_win(seat: int) -> void:
+	if not _is_live():
+		return
+	_session.turn_manager.claim_win(seat)
+
+
 # --- Rematch ---
 # Every player asks once the match is over (GLOSSARY: Rematch); a decline
 # resets the negotiation. A player is a seat played on a screen (LOCAL or
 # REMOTE); BOT and SCRIPTED seats never ask.
 
 func rematch_requested(seat: int) -> void:
+	_ask(seat, false)
+
+
+## Count `seat`'s request (announced), then agree once every player asked.
+func _ask(seat: int, deck_changed: bool) -> void:
 	if not _rematch_open(seat):
 		return
 	_rematch_wants[seat] = true
+	rematch_asked.emit(seat, deck_changed)
 	for s in range(_session.table.seat_count()):
 		if _is_player_seat(s) and not _rematch_wants.get(s, false):
 			return
@@ -348,7 +371,7 @@ func rematch_with_deck(seat: int, payload: Dictionary) -> void:
 		push_warning("[MatchHost] Rejected rematch deck from seat %d: %s" % [seat, str(errors)])
 		return
 	rematch_deck_changed.emit(seat, str(payload.get("deck_name", "")), monster_entries, main_entries)
-	rematch_requested(seat)
+	_ask(seat, true)
 
 
 func rematch_declined(_seat: int) -> void:

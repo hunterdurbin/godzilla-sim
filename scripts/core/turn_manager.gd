@@ -31,6 +31,9 @@ enum FlowState { IDLE, AWAITING_ACTION, PROCESSING_ACTION, ADVANCING_PHASES, GAM
 ## Together concession abandons it (concede;
 ## hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
 const NO_WINNER := -1
+## game_ended's reason for a claimed win: the opponent left and did not come
+## back in time (claim_win).
+const REASON_OPPONENT_DISCONNECTED := "STR_LOG_REASON_OPPONENT_DISCONNECTED"
 
 var game_state: GameState
 var rules_engine: RulesEngine
@@ -603,6 +606,13 @@ func _on_hand_changed() -> void:
 func concede(loser_id: int) -> void:
 	var winner_id := NO_WINNER if game_state.is_all_together() else game_state.next_player(loser_id)
 	_on_game_over(winner_id, GameLog.concede_reason_key(loser_id))
+
+
+## `winner_id` claims the win: its opponent left the match and did not come
+## back within the host's grace (the host checked it), so the game ends
+## with the disconnect reason. Does nothing once the game is over.
+func claim_win(winner_id: int) -> void:
+	_on_game_over(winner_id, REASON_OPPONENT_DISCONNECTED)
 
 
 func _on_game_over(winner_id: int, reason_key: String) -> void:

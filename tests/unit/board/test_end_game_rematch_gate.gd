@@ -101,6 +101,17 @@ func test_plain_request_after_the_match_ends_is_taken() -> void:
 	assert_array(_board.logged).has_size(1)
 
 
+## A win this screen's player claimed because the opponent left reads "You
+## Win! Opponent disconnected" (the game-over path picks it from the reason
+## and the winner; hunterdurbin/godzilla-sim-issue-tracker#275 PR 3).
+func test_a_claimed_win_reads_you_win_opponent_disconnected() -> void:
+	var table := TableView.new(func() -> GameState: return null)
+	table.bind([TableView.Fill.new(TableView.SeatKind.LOCAL), TableView.Fill.new(TableView.SeatKind.REMOTE)] as Array[TableView.Fill], 0)
+	_end_game._table = table
+
+	assert_str(_end_game._end_text(0, EndGameController.REASON_DISCONNECT)).is_equal(tr("STR_GB_YOU_WIN_OPP_DISC"))
+
+
 ## A legal deck (a 50-card sim deck), as the rematch RPC carries it.
 func _legal_deck_payload() -> Dictionary:
 	var payload := {"deck_name": "Blue Mech", "monster": [], "main": []}

@@ -337,6 +337,59 @@ func test_claim_win_asks_the_boards_check_while_the_match_is_live() -> void:
 	assert_bool(_host.can_claim_win(0)).is_false()
 
 
+## A claimed win ends the match in the engine, with the disconnect reason,
+## so the game-over path runs as for any other end.
+func test_a_claimed_win_ends_the_match_in_the_engine() -> void:
+	_start([LOCAL, REMOTE], 0)
+	var ended: Array = []
+	_session.turn_manager.game_ended.connect(func(winner: int, reason: String) -> void: ended.append([winner, reason]))
+
+	_host.claim_win(0)
+
+	assert_bool(_session.turn_manager.is_game_over).is_true()
+	assert_array(ended).is_equal([[0, TurnManager.REASON_OPPONENT_DISCONNECTED]])
+
+
+func test_a_claim_after_the_match_is_over_does_nothing() -> void:
+	_start([LOCAL, REMOTE], 0)
+	_host.concede(1)
+	var ended: Array = []
+	_session.turn_manager.game_ended.connect(func(winner: int, reason: String) -> void: ended.append([winner, reason]))
+
+	_host.claim_win(0)
+
+	assert_array(ended).is_empty()
+
+
+## After a claimed win the rematch is negotiated as after any other end
+## (the opponent is back): both players ask, then it is agreed.
+func test_a_rematch_is_negotiated_after_a_claimed_win() -> void:
+	var agreed: Array[int] = [0]
+	var asked: Array = []
+	_host.rematch_agreed.connect(func() -> void: agreed[0] += 1)
+	_host.rematch_asked.connect(func(seat: int, deck_changed: bool) -> void: asked.append([seat, deck_changed]))
+	_start([LOCAL, REMOTE], 0)
+	_host.claim_win(0)
+
+	_host.rematch_requested(1)
+	assert_int(agreed[0]).is_equal(0)
+	_host.rematch_requested(0)
+
+	assert_array(asked).is_equal([[1, false], [0, false]])
+	assert_int(agreed[0]).is_equal(1)
+
+
+## A request mid-match is not counted, so nothing is announced.
+func test_a_mid_match_request_is_not_announced() -> void:
+	var asked: Array = []
+	_host.rematch_asked.connect(func(seat: int, deck_changed: bool) -> void: asked.append([seat, deck_changed]))
+	_start([LOCAL, REMOTE], 0)
+
+	_host.rematch_requested(1)
+
+	assert_array(asked).is_empty()
+
+
 # --- Teardown ---
 
 func test_discarding_the_match_ends_the_first_player_wait() -> void:

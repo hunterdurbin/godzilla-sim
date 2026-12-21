@@ -448,6 +448,9 @@ func _ready() -> void:
 		host.log_message.connect(_on_log_message)
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
+		host.rematch_asked.connect(_on_rematch_asked)
+		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
+		host.rematch_agreed.connect(_execute_rematch)
 		_session.session_started.connect(_connect_match_signals)
 		# A save to resume (Extras, the board editor, a lesson's snapshot).
 		var loaded_save: Dictionary = GameSerializer.pending_load
@@ -1146,6 +1149,19 @@ func _on_restart_lesson_pressed() -> void:
 
 func _on_rematch_pressed() -> void:
 	_end_game.on_rematch_pressed()
+
+
+## MatchHost counted a seat's rematch request: a remote player's is logged
+## (this screen's own press says nothing).
+func _on_rematch_asked(seat: int, deck_changed: bool) -> void:
+	if _session.table.kind(seat) == TableView.SeatKind.REMOTE:
+		_end_game.note_opponent_rematch(deck_changed)
+
+
+## A seat's rematch deck passed MatchHost's format check: the next match's
+## config (SessionConfig.from_singletons) deals it.
+func _on_rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array, main_entries: Array) -> void:
+	DecklistManager.set_player_deck_from_entries(seat, deck_name, monster_entries, main_entries)
 
 
 ## A rematch (the session's match_reset): GameBoard's own match state. The

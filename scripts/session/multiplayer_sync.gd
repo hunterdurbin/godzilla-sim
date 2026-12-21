@@ -1333,7 +1333,7 @@ func _rpc_claim_win() -> void:
 	var winner_id := _sender_seat()
 	if winner_id < 0 or not host_board.can_claim_win(winner_id):
 		return # Only a dedicated server's HostBoard allows it
-	_session.turn_manager._on_game_over(winner_id, "STR_LOG_REASON_OPPONENT_DISCONNECTED")
+	_session.turn_manager.claim_win(winner_id)
 
 
 ## Server -> Client (dedicated only): display-only copy of a cards-revealed
