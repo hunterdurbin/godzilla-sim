@@ -75,7 +75,7 @@ func _client_session(host: GameSession, viewer: int) -> GameSession:
 	sync._rpc_receive_state(StateCodec.wrap_state_payload(var_to_bytes(envelope)))
 	if host.match.current_seat() == viewer:
 		var actions: Array = _tm.rules_engine.get_valid_actions(_tm.game_state)
-		sync._rpc_receive_action_context(JSON.stringify(actions), JSON.stringify(host_sync.compute_playable_data()))
+		sync._rpc_receive_action_context(JSON.stringify(actions), JSON.stringify(host.match.playable()))
 	return client
 
 
@@ -115,19 +115,91 @@ func _assert_same_seats(viewer: int) -> void:
 	assert_int(int(host_displays[0].zone_cp_mods[7])).is_equal(3000)
 
 
-func test_both_adapters_offer_the_turn_seat_the_same_plays() -> void:
+func test_both_adapters_offer_the_turn_seat_what_the_rules_allow() -> void:
 	var host := _host_session(_state())
 	var client := _client_session(host, 0)
-	var host_play := host.match.playable()
-	var client_play := client.match.playable()
+	# The rules' own answer for the turn seat (seat 0).
+	var state := _tm.game_state
+	var rules := _tm.rules_engine
+	var p := state.players[0]
+	var opponent := RulesEngine.any_opponent(state, p)
+	var battle := rules.get_playable_battle_cards(p, opponent)
+	var zones: Dictionary = {}
+	for idx in battle:
+		zones[str(p.hand[idx].get("id", ""))] = rules.get_valid_zones_for_card(p.hand[idx], p, opponent)
+	var expected := {
+		"valid_actions": rules.get_valid_actions(state),
+		"battle_cards": battle,
+		"battle_zones": zones,
+		"strategy_cards": rules.get_playable_strategy_cards(p),
+		"monster_cards": rules.get_playable_monsters(p),
+		"rage_cards": rules.get_monster_cards_for_rage(p),
+		"invade_cards": rules.get_discardable_cards_for_invade(p, opponent),
+	}
 
-	assert_dict(_plain(client_play) as Dictionary).is_equal(_plain(host_play) as Dictionary)
-	assert_array(host_play.get("battle_cards", [])).is_not_empty()
-	var hand := host.match.player(0).hand
-	for card: Dictionary in hand:
-		var card_id: String = card.get("id", "")
-		if hand.find(card) in host_play.get("battle_cards", []):
-			assert_array(client.match.battle_zones(0, card_id)).is_equal(host.match.battle_zones(0, card_id))
+	assert_array(battle).is_not_empty()
+	assert_dict(_plain(host.match.playable()) as Dictionary).is_equal(_plain(expected) as Dictionary)
+	assert_dict(_plain(client.match.playable()) as Dictionary).is_equal(_plain(expected) as Dictionary)
+	for card_id: String in zones:
+		assert_array(_plain(host.match.battle_zones(0, card_id)) as Array).is_equal(_plain(zones[card_id]) as Array)
+		assert_array(_plain(client.match.battle_zones(0, card_id)) as Array).is_equal(_plain(zones[card_id]) as Array)
+
+
+## At an All Together table the wire still carries two seats (online All
+## Together, hunterdurbin/godzilla-sim-issue-tracker#236), so the client
+## takes a snapshot widened to every seat as such a wire would carry it,
+## from the host's own per-seat queries; both adapters then answer the same
+## for every seat, seat 2's counter labels the host's silent no-label values.
+func test_both_adapters_show_every_seat_of_an_all_together_table_the_same() -> void:
+	var state := States.make_table(3, {
+		"p0": {"current_monster": Real.instance("EBP01-014", 1), "rage": 1,
+			"hand": [Real.instance("EBP01-048"), Real.instance("EBP01-075")],
+			"zone_cards": {7: Real.instance("EBP01-017")}},
+		"p1": {"current_monster": Real.instance("EBP02-002"), "strategy_zones": [Real.instance("EBP02-039")]},
+		"p2": {"current_monster": Real.instance("EBP01-014"), "rage": 2, "hand": [Real.instance("EBP01-046")],
+			"zone_cards": {7: Real.instance("EBP01-017", 1)}},
+	})
+	var host := _host_session(state)
+	var viewer := 0
+	var host_sync: MultiplayerSync = host.get_node("MultiplayerSync")
+	var data: Dictionary = host_sync._serialize_game_state(viewer)
+	var q := _tm.effect_handler.queries
+	var players: Array = []
+	var zone_rank: Array = []
+	var hand_rank: Array = []
+	var hand_power: Array = []
+	var breakdowns: Dictionary = data["modifier_breakdowns"]
+	for seat in range(state.players.size()):
+		var pd := StateCodec.serialize_player_state(state.players[seat])
+		if seat != viewer:
+			pd.erase("hand")
+		players.append(pd)
+		zone_rank.append(q.get_zone_rank_modifiers(seat))
+		hand_rank.append(host.compute_hand_rank_mods(state.players[seat]))
+		hand_power.append(host.compute_hand_power_mods(state.players[seat]))
+		if seat >= 2:
+			(breakdowns["zone_cp"] as Array).append(ModifierBreakdown.in_cp_view(q, seat,
+					func() -> Array: return q.get_zone_cp_breakdown(seat)))
+			(breakdowns["threat"] as Array).append(ModifierBreakdown.in_threat_view(q, seat,
+					func() -> Array: return q.get_threat_level_breakdown(seat)))
+			(breakdowns["zone_total_cp"] as Array).append(ModifierBreakdown.zone_total_cp(q, seat))
+	data["players"] = players
+	data["zone_rank_modifiers"] = zone_rank
+	data["hand_rank_modifiers"] = hand_rank
+	data["hand_power_modifiers"] = hand_power
+	var client := ClientMatchView.new()
+	client.apply_snapshot(bytes_to_var(var_to_bytes(data)), viewer)
+
+	var host_displays := host.match.seat_displays()
+	var client_displays := client.seat_displays()
+	assert_int(host_displays.size()).is_equal(3)
+	assert_int(client_displays.size()).is_equal(3)
+	for seat in range(mini(host_displays.size(), client_displays.size())):
+		assert_dict(_plain(client_displays[seat].values()) as Dictionary) \
+				.is_equal(_plain(host_displays[seat].values()) as Dictionary)
+		_assert_same_player(client_displays[seat].player, host_displays[seat].player, seat == viewer)
+	assert_int(host_displays[2].cp_mod).is_equal(0) # silent past seat 1
+	assert_array(host_displays[2].zone_cp_mods).is_empty()
 
 
 func test_both_adapters_zoom_a_zone_card_the_same() -> void:
@@ -181,10 +253,21 @@ func test_the_client_view_resets_itself_on_match_reset() -> void:
 	var view := client.client_match
 	assert_int(view.seat_count()).is_equal(2) # blank seats until the next broadcast
 	assert_array(view.player(0).hand).is_empty()
-	assert_int(view.turn_number()).is_equal(0)
+	assert_int(view.turn_number()).is_equal(1) # the last match's, until the next broadcast
 	assert_dict(view.playable()).is_empty()
 	assert_int(view.seat_displays()[0].threat_mod).is_equal(0)
 	assert_bool(view.gradients_applied).is_false()
+
+
+func test_a_snapshot_without_the_turn_keeps_the_last_turn_and_phase() -> void:
+	var view := ClientMatchView.new()
+	view.apply_snapshot({"current_player_id": 1, "turn_number": 7, "current_phase": int(CardEnums.GamePhase.COUNTER)}, 0)
+
+	view.apply_snapshot({"current_player_id": 0}, 0)
+
+	assert_int(view.turn_number()).is_equal(7)
+	assert_int(view.phase()).is_equal(CardEnums.GamePhase.COUNTER)
+	assert_int(view.current_seat()).is_equal(0)
 
 
 func test_a_host_session_with_no_match_shows_none() -> void:

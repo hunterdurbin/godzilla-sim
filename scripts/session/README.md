@@ -350,9 +350,17 @@ hand's cost modifiers and CP previews, the badge marks), `threat_mod(seat)`,
   `client_match.apply_snapshot(data, viewer)` and
   `_rpc_receive_action_context` the playable data to `receive_playable`,
   before calling the ClientBoard port (whose signatures are unchanged, so
-  the stub and headless boards need nothing); the host's
-  `compute_playable_data` is `match.playable()`. The wire format
+  the stub and headless boards need nothing); MatchHost sends a remote turn
+  seat `match.playable()` as its action context. The wire format
   (StateCodec) is untouched.
+- **Written by the session's reception, not the port.** MultiplayerSync's
+  client side writes into `client_match`, so all three boards that take a
+  ClientBoard port (GameBoard, the harness stub, the headless board) get it
+  with no port change; a port adapter never stores the snapshot itself.
+- **Not in the view: `client_stats_*`.** `client_stats_opponent_hand`,
+  `client_stats_deck_names` and `client_stats_decklists` stay on
+  GameSession on purpose: they feed the disconnect stats report
+  (EndGameController), not the board.
 - **Sizes.** The host shows no counter labels for seats past 1
   (`ModifierBreakdown.counter_labels` is Head-to-head only, until
   hunterdurbin/godzilla-sim-issue-tracker#233); the client sizes itself from
@@ -361,7 +369,14 @@ hand's cost modifiers and CP previews, the badge marks), `threat_mod(seat)`,
   stands in a blank seat each (`client_match.seat_blanks`).
 - **Reset.** `client_match` resets itself on `match_reset` (GameSession
   connects it): blank seats, nothing playable, and the next broadcast draws
-  the monster gradients again (`gradients_applied`).
+  the monster gradients again (`gradients_applied`). The turn number and
+  phase stay the last match's until the next broadcast, so the turn label
+  does not flash "Turn 0" during a client's rematch; a key a broadcast
+  lacks keeps its last value too.
+- **Shared helpers.** `MatchView.entry_or(list, seat, fallback)` (a
+  per-seat list's entry, or the no-label value past its end) and
+  `MatchView.badge_marks(zone_cp, threat, zone_total_cp)` serve both
+  adapters.
 - **Readers.** GameBoard's `_sync_boards`, `_get_player_state` and the
   client monster gradients; CardZoomController, LogOutline, MobileLayout's
   CP tray, SelectionController (its playable lists, drag targets, battle
@@ -370,10 +385,12 @@ hand's cost modifiers and CP previews, the badge marks), `threat_mod(seat)`,
   MatchHost and EffectUIRouter (the turn seat), AllTogetherLayout, and the
   harness (headless test client, online pilot).
 - **Tests.** `tests/unit/session/test_match_view.gd` is the adapter contract:
-  a host match, its state broadcast taken in by a client's real
-  MultiplayerSync, and both adapters answering the same display records,
-  turn seat, turn and phase for every seat, the same zoom entries and the
-  same playable data for the turn seat.
+  a host match (Head-to-head, and a 3-seat All Together one), its state
+  broadcast taken in by a client's real MultiplayerSync, and both adapters
+  answering the same display records, turn seat, turn and phase for every
+  seat and the same zoom entries; each adapter's playable data and battle
+  zones for the turn seat are checked against the RulesEngine queries
+  directly.
 
 ## Automated seats and LESSON mode
 
@@ -422,7 +439,8 @@ The session layer reads no board field:
 MultiplayerSync and EffectUIRouter ask `table.viewer()` for whose side this
 screen shows (hunterdurbin/godzilla-sim-issue-tracker#264).
 
-Multiplayer battle_zones are per-card (`compute_playable_data()` sends a
+Multiplayer battle_zones are per-card (`match.playable()`, the action context's
+playable data, sends a
 Dictionary card-id → zones, not a flat array).
 
 ## The send port (`MatchCommands`)
