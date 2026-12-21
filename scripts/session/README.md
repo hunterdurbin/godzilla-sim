@@ -10,7 +10,8 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game |
 | `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
-| `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt) |
+| `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
+| `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, written by the host's board, read back from the broadcast on clients |
 | `match_commands.gd` | `MatchCommands` — the send port for game actions and engine-choice answers (see § The send port) |
 | `local_match_commands.gd` / `remote_match_commands.gd` | Its adapters: host / solo (TurnManager, PlayerInput) and client (RPCs to the host) |
@@ -65,6 +66,62 @@ unit-tested in `tests/unit/session/test_client_board_port.gd` and
 `test_lifecycle_ports.gd`; the multiplayer harness
 (`tests/harness/run_harness.sh`) covers the stub and HeadlessBoard
 end-to-end — run it after touching either port.
+
+## The host's match flow (`MatchHost`)
+
+`GameSession.match_host: MatchHost` runs a hosted match (ADR 0014,
+hunterdurbin/godzilla-sim-issue-tracker#275): a board creates it on a host
+with `GameSession.host_match(local_seats)` (a client never does, and keeps
+`match_host` null) and calls `start(config)`, which builds the match through
+`start_host_session` (seen from `table.viewer()`), binds the TurnManager and
+flips for the first player. It is RefCounted; `discard_match()` calls its
+`teardown()` before tearing the TurnManager down (a first-player wait ends
+without starting the match; the rematch negotiation is forgotten), and the
+MatchHost stays for the next start.
+
+- **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
+  REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of
+  the seat in `net.peer_player_map`; none when it is disconnected, whose
+  resync replays the prompt recorded by `record_pending_interaction`), LOCAL
+  → the board's `LocalSeats` adapter, BOT / SCRIPTED → nobody.
+
+  | Event | REMOTE RPC | `LocalSeats` call |
+  |---|---|---|
+  | first-player choice (the coin flip's chooser chooses, the others wait) | `_rpc_first_player_choice_requested` / `_rpc_first_player_waiting` | `offer_first_player_choice(seat, chooser)` |
+  | action context (`awaiting_player_action`, and `resume_action_prompt`) | `_rpc_receive_action_context` (after a flushed broadcast) | `prompt_action(seat, valid_actions)` |
+  | step confirmation (`SignalPlayerInput.confirmation_requested`) | `_rpc_confirmation_requested` | `request_confirmation(seat, prompt, setting)` |
+  | cancelled play (`GameEvents.play_cancelled`) | `_rpc_play_cancelled` | `restore_cancelled_play(seat)` |
+
+- **Signals:** `match_changed` (a phase began or ended, a sub-phase changed,
+  a player's hand / zones / rage / monster / discard / deck / strategy zones
+  changed; the broadcast is already queued), `log_message(token)` (the coin
+  flip and first-player lines), `first_player_decided(seat)`,
+  `rematch_deck_changed(seat, deck_name, monster, main)` (a deck that passed
+  the match's format check, for the board to store) and `rematch_agreed`
+  (every LOCAL / REMOTE seat asked; the board builds the next config and
+  calls `restart(config)`). The first player arrives through
+  `first_player_chosen(sender_seat, chosen_seat)`, taken only from the
+  chooser and only for seat 0 or 1: no per-frame poll.
+- **HostBoard port calls** a host board serves through it:
+  `first_player_chosen`, `concede`, `can_claim_win` (the match is live and
+  the board's `claim_win_check` Callable allows it: the dedicated server's
+  reconnect grace), `rematch_requested` / `rematch_with_deck` /
+  `rematch_declined`, `resume_action_prompt`. Chat and player names stay on
+  the board. The port's signatures are unchanged.
+- **What stays on a board:** its local-seat UI, its log sink, and its own
+  per-match wiring (on GameSession's `session_started`): the dedicated
+  server's game-end, stats, log and flight wiring and its stall watchdog
+  (fed by `match_changed`).
+- **Adapters:** the dedicated server's HeadlessBoard (no-op `LocalSeats`:
+  it seats nobody). GameBoard still runs its own host branch; its start
+  through MatchHost, its `LocalSeats` adapter and the local starts (a bot
+  game's chooser, solo, All Together's drawn first player, a loaded save)
+  are the issue's PR 2, and its rematch through `restart()` PR 3.
+- Tests: `tests/unit/session/test_match_host.gd` (start, coin flip, routing
+  by each kind, change source, teardown, restart) and
+  `tests/unit/server/test_headless_rematch_deck.gd` (the rematch deck
+  check), with a recording MultiplayerSync (`SessionTree.new(self, false,
+  sync)`) and a recording `LocalSeats`.
 
 ## The Table view (`TableView`)
 
