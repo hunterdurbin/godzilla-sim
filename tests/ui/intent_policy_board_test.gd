@@ -16,7 +16,7 @@ extends Node
 ##   the pad's A on another card, Esc in the zone step;
 ## - a refused answer keeps its prompt open: a deck search overlay and the
 ##   choice panel (whose options the policy disables) stay up, unanswered,
-##   until the policy allows answers (`GameBoard.refresh_actions`);
+##   until the policy allows answers (`policy_answers_changed`);
 ## - looking is still allowed: the discard pile viewer opens on a click,
 ##   hand sort is pressed (chrome, never asked about);
 ## - the allowed click on Zone 2 plays the card.
@@ -327,9 +327,9 @@ func _check_prompts() -> bool:
 
 	# --- Answers allowed: the same input answers both prompts ---
 	_policy.allow_answers = true
-	_board.refresh_actions()
+	_board.input_router.policy_answers_changed()
 	if choice_buttons[1].disabled or _board.asks.view.offered != [0, 1]:
-		_fail("refresh_actions did not re-enable the allowed choice options")
+		_fail("policy_answers_changed did not re-enable the allowed choice options")
 		return false
 	_board.input_router.press_button(choice_buttons[1])
 	await _tick(2)

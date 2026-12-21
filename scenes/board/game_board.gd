@@ -270,7 +270,7 @@ var _preview_card: Control
 var _awaiting_confirmation: bool = false
 ## The ask view last seen (`_on_ask_view_changed`).
 var _announced_view: AskView = null
-## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STAGE).
+## Seat answering the shown advance confirmation (BoardInputRouter's CONFIRM_ADVANCE).
 var _confirmation_seat: int = -1
 var _leave_dialog: ConfirmationDialog = null
 
@@ -458,7 +458,9 @@ func _ready() -> void:
 	# Connect buttons
 	_selection.setup()
 	input_router.setup()
+	# The open ask re-derives its own offers on both (BoardAsks).
 	flight_queue.busy_changed.connect(refresh_actions.unbind(1))
+	input_router.policy_changed.connect(refresh_actions)
 	# The controller cursor follows the open ask (mode = AskView.kind).
 	asks.view_changed.connect(_on_ask_view_changed)
 	_session.match_reset.connect(_on_match_reset)
@@ -944,8 +946,8 @@ func _on_awaiting_action(_valid_actions: Array) -> void:
 
 
 ## Draw / next-turn step for `seat` (the local player answering it). Confirm
-## answers it through BoardInputRouter (CONFIRM_STAGE), whose executor calls
-## _close_step_confirmation — no coroutine waits on the button, so a rematch
+## answers it through BoardInputRouter (CONFIRM_ADVANCE), whose executor calls
+## _close_advance_confirmation — no coroutine waits on the button, so a rematch
 ## or teardown mid-step leaves nothing behind.
 func _show_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
@@ -956,15 +958,15 @@ func _show_confirmation(prompt: String, seat: int) -> void:
 	_apply_confirmation_offer()
 
 
-## The step confirmation's Confirm, enabled when the policy allows it.
+## The advance confirmation's Confirm, enabled when the policy allows it.
 func _apply_confirmation_offer() -> void:
 	btn_confirm.disabled = not input_router.allows(
-			BoardIntent.confirm_stage(_confirmation_seat, BoardIntent.PROBE))
+			BoardIntent.confirm_advance(_confirmation_seat, BoardIntent.PROBE))
 
 
-## Take down the shown step confirmation (no-op when none is shown, e.g. an
+## Take down the shown advance confirmation (no-op when none is shown, e.g. an
 ## auto-skipped step).
-func _close_step_confirmation() -> void:
+func _close_advance_confirmation() -> void:
 	if not _awaiting_confirmation:
 		return
 	_awaiting_confirmation = false
@@ -1327,11 +1329,12 @@ func any_overlay_open() -> bool:
 	return _nav != null and _nav.any_overlay_open()
 
 
-## Re-derive what the board offers — action-button enables, the selectable
-## hand cards, zone and strategy highlights, the open prompt's picks, the
-## step confirmation — from the current state and `input_router.policy`
-## (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#184). Installing a
-## policy calls it; a lesson calls it when its step changes. Nothing runs.
+## Re-derive the action-button enables and the advance confirmation from
+## the current state and `input_router.policy` (ADR 0009,
+## hunterdurbin/godzilla-sim-issue-tracker#184): on `policy_changed` (a new
+## policy, a lesson's step moving on) and when card flights finish. The open
+## ask re-derives its own offers on the same signals (BoardAsks). Nothing
+## runs.
 func refresh_actions() -> void:
 	if _selection == null:
 		return # Before _ready
@@ -1866,8 +1869,8 @@ func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
 	var seat := _session.table.viewer()
 	if _player_settings[seat].get(setting, false) \
-			and input_router.allows(BoardIntent.confirm_stage(seat, BoardIntent.PROBE)):
-		input_router.submit(BoardIntent.confirm_stage(seat, &"auto_skip"))
+			and input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
+		input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
 		return
 	_show_confirmation(prompt, seat)
 

@@ -274,7 +274,7 @@ func battle_zones(seat: int, card_id: String) -> Array[int]:
 		var state := turn_manager.game_state
 		var player := state.players[seat]
 		var opponent := RulesEngine.any_opponent(state, player)
-		var card_data := _hand_card_data(seat, card_id)
+		var card_data := AskContext.find_card(player.hand, card_id)
 		if not card_data.is_empty():
 			valid_zones = turn_manager.rules_engine.get_valid_zones_for_card(card_data, player, opponent)
 		else:
@@ -286,16 +286,6 @@ func battle_zones(seat: int, card_id: String) -> Array[int]:
 		else:
 			valid_zones.assign(zones_data)
 	return valid_zones
-
-
-## The card dictionary of `card_id` in `seat`'s hand; {} when absent.
-func _hand_card_data(seat: int, card_id: String) -> Dictionary:
-	if card_id.is_empty():
-		return {}
-	for card: Dictionary in _get_player_state(seat).hand:
-		if card.get("id", "") == card_id:
-			return card
-	return {}
 
 
 ## The action buttons come back as the rules offer them (a play stage
@@ -345,16 +335,15 @@ func press_choice_button(btn: BaseButton) -> bool:
 	return true
 
 
-## Re-derive what the board offers from the router's policy
-## (GameBoard.refresh_actions, hunterdurbin/godzilla-sim-issue-tracker#184):
-## the action buttons and the open ask (a play stage or an engine prompt).
-## The rules sets are kept; only the narrowing is re-applied.
+## Re-derive the action buttons' offer from the router's policy
+## (GameBoard.refresh_actions, hunterdurbin/godzilla-sim-issue-tracker#184).
+## The rules set is kept; only the narrowing is re-applied. The open ask
+## re-derives its own (BoardAsks).
 func refresh_offers() -> void:
 	if btn_play_battle == null:
 		return # Before setup
 	if _buttons_offered:
 		_apply_button_policy_allows()
-	_board.asks.refresh()
 
 
 # --- Staging intents (BoardInputRouter, ADR 0009) ---

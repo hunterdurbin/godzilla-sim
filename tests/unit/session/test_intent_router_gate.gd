@@ -63,9 +63,6 @@ class FakeBoard extends Node:
 	func _before_action_sent() -> void:
 		trail.append("before_action_sent")
 
-	func refresh_actions() -> void:
-		trail.append("refresh_actions")
-
 	func _get_current_pid() -> int:
 		return 0
 
@@ -292,11 +289,14 @@ func test_the_pad_a_twin_of_a_refused_staging_intent_is_signalled_once() -> void
 
 # --- Installing a policy ---
 
-func test_installing_a_policy_refreshes_the_offers() -> void:
-	_board.trail.clear()
-	_router.policy = KindPolicy.new()
+func test_installing_a_policy_announces_a_policy_change() -> void:
+	var changes := [0]
+	_router.policy_changed.connect(func() -> void: changes[0] += 1)
 
-	assert_array(_board.trail).contains_exactly(["refresh_actions"])
+	_router.policy = KindPolicy.new()
+	_router.policy_answers_changed()
+
+	assert_int(changes[0]).is_equal(2)
 
 
 func test_a_null_policy_means_allow_all() -> void:

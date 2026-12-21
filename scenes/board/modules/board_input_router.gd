@@ -36,23 +36,29 @@ extends Node
 ## Policy seam (hunterdurbin/godzilla-sim-issue-tracker#184;
 ## hunterdurbin/godzilla-sim-issue-tracker#152 rows 5, 21): GameBoard
 ## exposes this module as `input_router`. A lesson sets `policy`, listens
-## to `intent_refused`, and calls `GameBoard.refresh_actions()` when its
-## answers change; the board narrows its offers with `allows`. An ask
+## to `intent_refused`, and calls `policy_answers_changed()` when its
+## answers change; the board narrows its offers with `allows` and
+## re-derives them on `policy_changed`. An ask
 ## that closes before its commit passes that cleanup as `submit`'s
 ## `before_run` (AskContext.answer), so a refusal leaves it open.
 ##
 ## Board-only module: the harness stub and HeadlessBoard never load it.
 
 ## A commit intent passed the policy and is about to run. Emitted before the
-## executor, so a commit that synchronously triggers another (an auto-skipped
-## step) is announced in causal order.
+## executor, so a commit that synchronously triggers another (an
+## auto-skipped advance confirmation) is announced in causal order.
 signal intent_committed(intent: BoardIntent)
 
 ## A player gesture's intent the policy refused
 ## (hunterdurbin/godzilla-sim-issue-tracker#152 row 21): nothing ran — the
-## prompt, overlay or placement step it came from stays open. A lesson
+## prompt, overlay or play stage it came from stays open. A lesson
 ## pulses its step dialog on it. Never emitted for a probe (`allows`).
 signal intent_refused(intent: BoardIntent)
+
+## The policy changed, or its answers did (`policy_answers_changed`): what
+## the board offers re-derives — the action buttons and the advance
+## confirmation (GameBoard.refresh_actions) and the open ask (BoardAsks).
+signal policy_changed
 
 ## The PLAYs a drop puts on the card's place (`_note_drop`).
 const DROP_PLAYS: Array[CardEnums.ActionType] = [
@@ -62,12 +68,11 @@ const DROP_PLAYS: Array[CardEnums.ActionType] = [
 ## Asked before every intent but those never refused (read-only ones and
 ## CONCEDE: `BoardIntent.is_never_refused`), and by the board's offer
 ## narrowing (`allows`). Default: allow everything; null restores that.
-## Installing one re-derives what the board offers (`GameBoard.refresh_actions`).
+## Installing one re-derives what the board offers (`policy_changed`).
 var policy: IntentPolicy = IntentPolicy.new():
 	set(value):
 		policy = value if value != null else IntentPolicy.new()
-		if _board != null and _board.has_method("refresh_actions"):
-			_board.refresh_actions()
+		policy_answers_changed()
 
 var _board: Node
 var _sel: SelectionController
@@ -110,6 +115,12 @@ func setup() -> void:
 		hand.hand_card_drag_ended.connect(_on_hand_drag_ended)
 
 
+## The policy's answers changed (a lesson's step moved on): the board
+## re-derives what it offers (`policy_changed`).
+func policy_answers_changed() -> void:
+	policy_changed.emit()
+
+
 ## Whether the policy would let `probe` through — read-only intents and
 ## CONCEDE always (`BoardIntent.is_never_refused`).
 ## Runs and signals nothing: the board narrows what it offers with it
@@ -135,9 +146,9 @@ func _flight_queue() -> FlightQueue:
 
 
 ## Run `intent` unless the policy refuses it. `before_run`, when given, is
-## the caller's step cleanup (close the prompt, end the placement step, hide
-## the overlay): it runs only once the policy accepted, right before the
-## intent — a refused intent leaves the step open. Returns false when
+## the caller's cleanup (close the prompt, close the play stage — a slot
+## pick —, hide the overlay): it runs only once the policy accepted, right
+## before the intent — a refused intent leaves the prompt or stage open. Returns false when
 ## refused (`intent_refused`), or when a PLAY's card is no longer in the hand
 ## (nothing is sent).
 func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
@@ -148,7 +159,7 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 	if not allows(intent):
 		_refuse(intent)
 		return false
-	# The step closes here, before a PLAY's hand-index check below: callers
+	# The ask closes here, before a PLAY's hand-index check below: callers
 	# check the card is still in the hand before submitting.
 	if before_run.is_valid():
 		before_run.call()
@@ -191,7 +202,7 @@ func _note_drop(intent: BoardIntent) -> void:
 ## True for the pad-A twin: a commit identical but for its source to the
 ## last one submitted, in the same process frame. One gesture commits once;
 ## a real second commit always differs (the first changed the state it
-## names). Auto-skipped step confirmations are the engine's, not a press:
+## names). Auto-skipped advance confirmations are the engine's, not a press:
 ## two can legitimately land in one frame.
 func _is_twin(intent: BoardIntent) -> bool:
 	if not intent.is_commit() or intent.source == &"auto_skip":
@@ -236,8 +247,8 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 			_board._session.commands.submit_action(CardEnums.ActionType.PASS)
 		BoardIntent.Kind.ANSWER:
 			_answer(intent, commands)
-		BoardIntent.Kind.CONFIRM_STAGE:
-			_board._close_step_confirmation()
+		BoardIntent.Kind.CONFIRM_ADVANCE:
+			_board._close_advance_confirmation()
 			commands.resolve_confirmation()
 		BoardIntent.Kind.CHOOSE_FIRST_PLAYER:
 			commands.resolve_first_player(int(intent.value))
@@ -265,14 +276,14 @@ func _on_cancel_pressed() -> void:
 	submit(BoardIntent.cancel(_board._get_current_pid(), &"cancel_button"))
 
 
-## Confirm answers the phase pause's confirmation while one is shown
-## (CONFIRM_STAGE); shown as Skip, it skips the open ask (BoardAsks.skip: a
+## Confirm answers the advance confirmation while one is shown
+## (CONFIRM_ADVANCE); shown as Skip, it skips the open ask (BoardAsks.skip: a
 ## zone target); otherwise it commits the open ask (BoardAsks.confirm: a
 ## zones target's picks, once their count is met; the End Main
 ## confirmation's END_MAIN).
 func _on_confirm_pressed() -> void:
 	if _board._awaiting_confirmation:
-		submit(BoardIntent.confirm_stage(_board._confirmation_seat, &"confirm_button"))
+		submit(BoardIntent.confirm_advance(_board._confirmation_seat, &"confirm_button"))
 		return
 	var asks := _asks()
 	if asks != null and not asks.skip(&"skip"):

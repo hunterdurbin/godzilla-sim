@@ -108,7 +108,7 @@ MatchHost stays for the next start.
   |---|---|---|
   | first-player choice (the coin flip's chooser chooses, the others wait) | `_rpc_first_player_choice_requested` / `_rpc_first_player_waiting` | `offer_first_player_choice(seat, chooser)` |
   | action context (`awaiting_player_action`, and `resume_action_prompt`) | `_rpc_receive_action_context` (after a flushed broadcast) | `prompt_action(seat, valid_actions)` |
-  | step confirmation (`SignalPlayerInput.confirmation_requested`) | `_rpc_confirmation_requested` | `request_confirmation(seat, prompt, setting)` |
+  | advance confirmation (`SignalPlayerInput.confirmation_requested`) | `_rpc_confirmation_requested` | `request_confirmation(seat, prompt, setting)` |
   | cancelled play (`GameEvents.play_cancelled`) | `_rpc_play_cancelled` | `restore_cancelled_play(seat)` |
 
 - **Signals:** `match_changed` (a phase began or ended, a sub-phase changed,
@@ -140,7 +140,7 @@ MatchHost stays for the next start.
 - **Adapters:** the dedicated server's HeadlessBoard (no-op `LocalSeats`:
   it seats nobody) and GameBoard (`scenes/board/game_board_local_seats.gd`,
   `GameBoardLocalSeats`: FirstPlayerUI's choice or wait, the action
-  buttons, the step confirmation with the seat's auto-skip setting, the
+  buttons, the advance confirmation with the seat's auto-skip setting, the
   dragged card back to hand). GameBoard's rematch reset still runs on the
   board and prepares/begins the next match through MatchHost; its
   negotiation and `restart()` are the issue's PR 3, and MatchHost's
@@ -303,7 +303,7 @@ board disables the action panel and skips confirmations on its turn —
 whatever drives the seat (BotPlayer, the lesson runner's PlayerInput)
 answers. For a LESSON config `start_host_session` installs a
 `LessonPlayerInput` (`scripts/tutorial/README.md`): it answers the scripted
-seat from the lesson script and never asks for phase-step confirmations.
+seat from the lesson script and never asks for phase-advance confirmations.
 A LESSON board also hides the scripted seat's hand and hidden log
 cards, records no replay and swaps the system menu
 (`SystemMenuController.setup_lesson_menu`: Restart and Exit lesson emit
@@ -368,7 +368,7 @@ On the board, nothing calls the port but `BoardInputRouter`
 (`scenes/board/modules/board_input_router.gd`, ADR 0009,
 hunterdurbin/godzilla-sim-issue-tracker#178): input handlers build a
 `BoardIntent` (`PLAY`, `END_MAIN`, `ANSWER` with the `resolve_<kind>` name
-as `prompt`, `CONFIRM_STAGE`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
+as `prompt`, `CONFIRM_ADVANCE`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
 `submit` it; the router's executor resolves hand indices from the card ids,
 runs the board's `_before_action_sent` bookkeeping for a game action and
 calls the port. The steps toward one — an action button (`BEGIN_ACTION`),

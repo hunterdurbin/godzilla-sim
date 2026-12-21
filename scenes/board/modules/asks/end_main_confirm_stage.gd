@@ -40,4 +40,3 @@ func stage(intent: BoardIntent, _ctx: AskContext) -> BoardAsk:
 
 func _clear_stage(ctx: AskContext) -> void:
 	ctx.show_confirm_button(false)
-

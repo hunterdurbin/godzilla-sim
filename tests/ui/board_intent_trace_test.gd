@@ -6,7 +6,7 @@ extends Node
 ## hand-card picks, Cancel / Esc, the controller cursor, a synthetic mouse
 ## click placing a battle card (#180), zone / strategy slot clicks on
 ## prompts, the multi-pick prompts and their Confirm, the choice panel, the
-## step confirmation, the pass confirmation, the F4 editor's click
+## advance confirmation, the pass confirmation, the F4 editor's click
 ## intercept — then compares the recorded BoardIntents (staging and commit)
 ## with a golden trace. Every game action the board takes, and every staging
 ## step toward one, must show up here: a path that bypasses the router
@@ -469,7 +469,7 @@ func _ready() -> void:
 	if not await _trace_overlays(golden):
 		return
 
-	# --- Step confirmation (the Confirm button) ---
+	# --- Advance confirmation (the Confirm button) ---
 	var confirmed: Array[bool] = [false]
 	var confirm_ask := func() -> void:
 		@warning_ignore("redundant_await") # PlayerInput port: SignalPlayerInput awaits
@@ -478,13 +478,13 @@ func _ready() -> void:
 	confirm_ask.call()
 	await _tick(3)
 	if not _board._awaiting_confirmation:
-		_fail("step confirmation not shown")
+		_fail("advance confirmation not shown")
 		return
 	_board.btn_confirm.pressed.emit()
 	await _tick(2)
-	golden.append("CONFIRM_STAGE seat=0 source=confirm_button")
+	golden.append("CONFIRM_ADVANCE seat=0 source=confirm_button")
 	if not confirmed[0]:
-		_fail("step confirmation not answered")
+		_fail("advance confirmation not answered")
 		return
 
 	# --- Pass confirmation: End Main, Esc backs out; pad A on End Main,

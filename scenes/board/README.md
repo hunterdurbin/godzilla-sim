@@ -21,7 +21,7 @@ through `GameBoardClientPort` / `GameBoardHostPort`, which forward to the
 board and its modules (see `scripts/session/README.md`), and a host's
 MatchHost hands this screen's seats their events through
 `GameBoardLocalSeats` (`game_board_local_seats.gd`: the first-player choice,
-the action buttons, the step confirmation, a cancelled play's card back to
+the action buttons, the advance confirmation, a cancelled play's card back to
 hand).
 
 ## Editor WYSIWYG (@tool preview)

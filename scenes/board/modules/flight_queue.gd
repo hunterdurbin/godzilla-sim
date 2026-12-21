@@ -78,7 +78,7 @@ extends Node
 ##
 ## Input (row 13): while the queue is busy BoardInputRouter holds the
 ## game-action intents (`holds`), and `busy_changed` re-derives the board's
-## offers (`GameBoard.refresh_actions`). Looking stays live.
+## offers (`GameBoard.refresh_actions`, BoardAsks). Looking stays live.
 ##
 ## Known limits: the boards are found by seat (`GameBoard.player_boards`;
 ## hunterdurbin/godzilla-sim-issue-tracker#231). A local
@@ -384,10 +384,10 @@ func is_busy() -> bool:
 
 ## Whether BoardInputRouter holds `intent` while the queue is busy: every
 ## game-action step and answer. Looking and conceding are never held, nor is
-## a step confirmation (an engine pacing hook, which auto-skip answers too).
+## an advance confirmation (an engine pacing hook, which auto-skip answers too).
 func holds(intent: BoardIntent) -> bool:
 	return is_busy() and not intent.is_never_refused() \
-			and intent.kind != BoardIntent.Kind.CONFIRM_STAGE
+			and intent.kind != BoardIntent.Kind.CONFIRM_ADVANCE
 
 
 ## Queue flights received from the host, in order.

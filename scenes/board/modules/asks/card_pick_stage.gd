@@ -50,17 +50,32 @@ func _init(player_id: int, begun: CardEnums.ActionType, hand_indices: Array) -> 
 ## (SelectionController).
 static func offers_pick(ctx: AskContext, player_id: int, card_id: String,
 		picked_for: CardEnums.ActionType) -> bool:
-	if not ctx.allows(BoardIntent.pick_hand_card(player_id, card_id, picked_for, &"", BoardIntent.PROBE)):
+	if not ctx.allows(_pick(player_id, card_id, picked_for, BoardIntent.PROBE)):
 		return false
+	var play := _play(player_id, card_id, picked_for, ctx.free_strategy_zones(player_id), BoardIntent.PROBE)
+	return play == null or ctx.allows(play)
+
+
+## The PICK_HAND_CARD of `card_id` for `picked_for`.
+static func _pick(player_id: int, card_id: String, picked_for: CardEnums.ActionType,
+		source: StringName) -> BoardIntent:
+	return BoardIntent.pick_hand_card(player_id, card_id, picked_for, &"", source)
+
+
+## The PLAY a pick of `card_id` for `picked_for` makes at once, or null
+## when the pick hands on to a slot pick instead (a battle card; a strategy
+## card with more than one of `free_slots`). A strategy card with one free
+## slot plays there (rule 10.5.2.1.3), with none at -1 (the host refuses it).
+static func _play(player_id: int, card_id: String, picked_for: CardEnums.ActionType,
+		free_slots: Array[int], source: StringName) -> BoardIntent:
 	match picked_for:
-		CardEnums.ActionType.GAIN_RAGE, CardEnums.ActionType.PLAY_MONSTER, CardEnums.ActionType.INVADE:
-			return ctx.allows(BoardIntent.play(player_id, picked_for, card_id, -1, BoardIntent.PROBE))
+		CardEnums.ActionType.PLAY_BATTLE:
+			return null
 		CardEnums.ActionType.PLAY_STRATEGY:
-			# One free strategy zone: the pick plays the card there.
-			var free := ctx.free_strategy_zones(player_id)
-			if free.size() == 1:
-				return ctx.allows(BoardIntent.play_strategy(player_id, card_id, free[0], BoardIntent.PROBE))
-	return true
+			if free_slots.size() > 1:
+				return null
+			return BoardIntent.play_strategy(player_id, card_id, free_slots[0] if not free_slots.is_empty() else -1, source)
+	return BoardIntent.play(player_id, picked_for, card_id, -1, source)
 
 
 func _prompt_key() -> String:
@@ -94,13 +109,13 @@ func intent_for(gesture: BoardGesture, _ctx: AskContext) -> BoardIntent:
 	if gesture.target != BoardGesture.Target.HAND_CARD or gesture.seat != seat \
 			or gesture.card_id not in _playable_ids:
 		return null
-	return BoardIntent.pick_hand_card(seat, gesture.card_id, action, &"", gesture.source)
+	return _pick(seat, gesture.card_id, action, gesture.source)
 
 
 func stage(intent: BoardIntent, ctx: AskContext) -> BoardAsk:
 	match intent.kind:
 		BoardIntent.Kind.PICK_HAND_CARD:
-			return _pick(intent.card_id, ctx)
+			return _take(intent.card_id, ctx)
 		BoardIntent.Kind.PLAY:
 			return null
 	return self
@@ -110,25 +125,20 @@ func _clear_stage(ctx: AskContext) -> void:
 	ctx.unlight_hand(seat)
 
 
-func _pick(card_id: String, ctx: AskContext) -> BoardAsk:
+## Runs the pick of `card_id`: hands on to its slot pick, or submits the
+## PLAY it makes at once, which closes the stage once the policy accepts it
+## — refused, the pick stays open with nothing picked. A card that has left
+## the hand closes the stage.
+func _take(card_id: String, ctx: AskContext) -> BoardAsk:
 	if not ctx.holds_card(seat, card_id):
 		return null
 	ctx.highlight_hand_card(seat, card_id)
-	match action:
-		CardEnums.ActionType.PLAY_BATTLE:
-			return hand_on(ZoneSlotStage.new(seat, card_id, ctx.battle_zones(seat, card_id)))
-		CardEnums.ActionType.PLAY_STRATEGY:
-			var free := ctx.free_strategy_zones(seat)
-			if free.size() > 1:
-				return hand_on(StrategySlotStage.new(seat, card_id, free))
-			_play(BoardIntent.play_strategy(seat, card_id, free[0] if not free.is_empty() else -1, &"hand_card"), ctx)
-		_:
-			_play(BoardIntent.play(seat, action, card_id, -1, &"hand_card"), ctx)
-	return self
-
-
-## Submits the pick's play, which closes the stage once the policy accepts
-## it; refused, the pick stays open with nothing picked.
-func _play(intent: BoardIntent, ctx: AskContext) -> void:
-	if not ctx.answer(intent):
-		ctx.clear_card_highlight()
+	var free_slots := ctx.free_strategy_zones(seat)
+	var play := _play(seat, card_id, action, free_slots, &"hand_card")
+	if play != null:
+		if not ctx.answer(play):
+			ctx.clear_card_highlight()
+		return self
+	if action == CardEnums.ActionType.PLAY_BATTLE:
+		return hand_on(ZoneSlotStage.new(seat, card_id, ctx.battle_zones(seat, card_id)))
+	return hand_on(StrategySlotStage.new(seat, card_id, free_slots))

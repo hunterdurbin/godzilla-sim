@@ -257,10 +257,18 @@ func free_strategy_zones(seat: int) -> Array[int]:
 
 ## Whether `card_id` is still in `seat`'s hand.
 func holds_card(seat: int, card_id: String) -> bool:
-	for card: Dictionary in _board._get_player_state(seat).hand:
+	return not find_card(_board._get_player_state(seat).hand, card_id).is_empty()
+
+
+## The card of per-copy id `card_id` in `cards` (a hand); {} when absent or
+## `card_id` is "".
+static func find_card(cards: Array, card_id: String) -> Dictionary:
+	if card_id.is_empty():
+		return {}
+	for card: Dictionary in cards:
 		if card.get("id", "") == card_id:
-			return true
-	return false
+			return card
+	return {}
 
 
 ## Highlights the card `card_id` of `seat`'s hand as the one picked (one at
