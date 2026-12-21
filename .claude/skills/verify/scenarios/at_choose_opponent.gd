@@ -1,6 +1,7 @@
 extends RefCounted
 ## The All Together choose-opponent prompt on the real board
-## (hunterdurbin/godzilla-sim-issue-tracker#232), at four seats, seat 0's turn:
+## (hunterdurbin/godzilla-sim-issue-tracker#232), at four seats, seat 0's turn
+## (the turns before it, from the drawn first player, passed):
 ##   A  Godzilla vs. King Ghidorah (EBP02-071, PICK_ANY): three rank-1 battle
 ##      cards on each opponent's board; the pick lights them on every board
 ##      at once and takes one card from each of the three opponents with the
@@ -156,14 +157,23 @@ func _stage_targets(v: Node, zones: Array) -> void:
 				v.ed.add_to_zone(seat, zone, v.ed.mint_card(RANK_1_BATTLE), true)
 
 
+## All Together draws the first player (AT-4.2.1), so the turns before
+## `seat`'s are passed: their main phases ended, a counter tie on the way
+## answered with the first opponent offered.
 func _until_main(v: Node, seat: int) -> void:
+	var asks: BoardAsks = v.board.asks
 	for _i in range(160):
-		if v.gs.current_player_id == seat and v.tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
-			return
+		if v.tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
+			if v.gs.current_player_id == seat:
+				return
+			v.board.btn_end_main.pressed.emit()
 		v.close_overlays()
 		if v.board.btn_confirm.visible and not v.board.btn_confirm.disabled:
 			v.board.btn_confirm.pressed.emit()
+		if asks.is_open(&"opponent_choice") and not asks.view.offered.is_empty():
+			v.board.input_router.ask_gesture(BoardGesture.board(asks.view.offered[0], &"verify"))
 		await v.wait(0.25)
+	v.note("WARN seat %d never awaited an action (current=%d flow=%d)" % [seat, v.gs.current_player_id, v.tm.flow_state])
 
 
 func _until_open(v: Node, asks: BoardAsks) -> bool:
