@@ -52,8 +52,11 @@ func test_request_after_game_over_stores_deck_and_marks_want() -> void:
 	assert_array(FormatValidator.validate("unrestricted", payload["monster"], payload["main"])).is_empty()
 	_host.concede(0)
 
+	var asked: Array = []
+	_host.rematch_asked.connect(func(seat: int, deck_changed: bool) -> void: asked.append([seat, deck_changed]))
 	_host.rematch_with_deck(1, payload)
 	assert_array(_deck_changes).is_equal([1])
+	assert_array(asked).is_equal([[1, true]])
 	assert_int(_agreed).is_equal(0)
 
 	_host.rematch_requested(0)

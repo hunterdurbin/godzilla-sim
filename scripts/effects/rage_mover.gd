@@ -24,11 +24,14 @@ extends EffectModule
 ##     effect controller) unless an on_rage_reset effect intercepts it
 ##     (EBP04-010); a decrease, so floors and prevention apply.
 ## The abilities enter standby; they resolve at the next check timing.
-## Every change also flies its **Rage cards** (GLOSSARY) as one card-flight
-## group (CardFlight.fly_rage_cards; ADR 0012,
-## hunterdurbin/godzilla-sim-issue-tracker#247): onto the stack for an
-## increase, off it for a decrease (CAUSE_RAGE_DECREASE) or the reset
-## (CAUSE_RAGE_RESET).
+## Every change writes the Rage, then ends with one change finish
+## (ChangeFinish.settle of a Change.rage; ADR 0013,
+## hunterdurbin/godzilla-sim-issue-tracker#261), in its fixed order: the log
+## line, the flight of its **Rage cards** (GLOSSARY) as one card-flight group
+## (ADR 0012, hunterdurbin/godzilla-sim-issue-tracker#247) — onto the stack
+## for an increase, off it for a decrease (CAUSE_RAGE_DECREASE) or the reset
+## (CAUSE_RAGE_RESET) — GameEvents.rage_gained (an increase only), then the
+## report (TriggerDispatcher.trigger_rage_changed).
 
 ## What caused an increase; picks the log line (the Gain Rage action has its
 ## own; the others share rage_gained with the source card).
@@ -44,25 +47,23 @@ enum Cause {
 
 func increase(player_id: int, amount: int, cause: Cause, source_card_id: String = "") -> int:
 	## Raise the player's Rage by `amount` (a Rage increase of `amount`,
-	## GLOSSARY). Flies its rage cards onto the stack (GameEvents.card_flight,
-	## CardFlight.fly_rage_cards, cause CAUSE_RAGE_INCREASE: one group), emits
-	## GameEvents.rage_gained and the log line, then submits
-	## the Rage abilities to standby (TriggerDispatcher.trigger_rage_changed:
-	## one entry per point for increase watchers, Q381). Returns the amount
-	## gained.
+	## GLOSSARY), then settle it (ChangeFinish): the log line, its rage cards
+	## flying onto the stack (CAUSE_RAGE_INCREASE: one group),
+	## GameEvents.rage_gained, then the Rage abilities to standby
+	## (TriggerDispatcher.trigger_rage_changed: one entry per point for
+	## increase watchers, Q381). Returns the amount gained.
 	if amount <= 0:
 		return 0
 	var player := game_state.players[player_id]
 	var old_rage: int = player.rage
 	player.set_rage(old_rage + amount)
-	CardFlight.fly_rage_cards(events, player_id, amount, CardFlight.CAUSE_RAGE_INCREASE)
-	if events:
-		events.rage_gained.emit(player_id, player.rage)
+	var line: Dictionary
 	if cause == Cause.GAIN_RAGE_ACTION:
-		h.log_message.emit(GameLog.gained_rage(player_id, player.rage, source_card_id))
+		line = GameLog.gained_rage(player_id, player.rage, source_card_id)
 	else:
-		h.log_message.emit(GameLog.rage_gained(player_id, amount, player.rage, source_card_id))
-	dispatcher.trigger_rage_changed(player_id, old_rage, player.rage)
+		line = GameLog.rage_gained(player_id, amount, player.rage, source_card_id)
+	change_finish.settle(ChangeFinish.Change.rage(player_id, old_rage, player.rage,
+			CardFlight.CAUSE_RAGE_INCREASE, line))
 	return amount
 
 
@@ -80,9 +81,9 @@ func decrease(player_id: int, amount: int) -> int:
 	## below the Rage floor ("cannot be reduced below N", EBP05-005,
 	## EffectQueries.get_rage_floor_source); when the floor holds Rage up,
 	## its card is noted and logged (CheckTiming.note_passive_stopped
-	## rage_floor). Flies the rage cards it takes off (GameEvents.card_flight,
-	## CAUSE_RAGE_DECREASE: one group), leaves one RAGE marker per point and
-	## submits the Rage abilities.
+	## rage_floor). Leaves one RAGE marker per point, then settles: the log
+	## line, the rage cards it takes off (CAUSE_RAGE_DECREASE: one group),
+	## the Rage abilities.
 	return _decrease(player_id, amount, check_timing.effect_controller_id,
 			CardFlight.CAUSE_RAGE_DECREASE)
 
@@ -156,15 +157,14 @@ func _decrease(player_id: int, amount: int, controller_id: int, flight_cause: St
 
 
 func _lower(player_id: int, new_rage: int, flight_cause: String) -> void:
-	## Set the lower Rage, fly the rage cards it takes off (CardFlight, as
-	## `flight_cause`), log it (GameLog.rage_reduced: every decrease, the
-	## start phase reset included), leave one RAGE marker per point for claiming
-	## abilities (EBP04-089; CheckTiming.resolve drops the unclaimed ones) and
-	## put the Rage abilities in standby.
+	## Set the lower Rage and leave one RAGE marker per point for claiming
+	## abilities (EBP04-089; CheckTiming.resolve drops the unclaimed ones),
+	## then settle (ChangeFinish): the log line (GameLog.rage_reduced: every
+	## decrease, the start phase reset included), the rage cards it takes off
+	## (as `flight_cause`), the Rage abilities in standby.
 	var player := game_state.players[player_id]
 	var old_rage: int = player.rage
 	player.set_rage(new_rage)
-	CardFlight.fly_rage_cards(events, player_id, old_rage - new_rage, flight_cause)
-	h.log_message.emit(GameLog.rage_reduced(player_id, old_rage - new_rage, new_rage))
 	player.push_pending_rage_markers(old_rage - new_rage)
-	dispatcher.trigger_rage_changed(player_id, old_rage, new_rage)
+	change_finish.settle(ChangeFinish.Change.rage(player_id, old_rage, new_rage, flight_cause,
+			GameLog.rage_reduced(player_id, old_rage - new_rage, new_rage)))

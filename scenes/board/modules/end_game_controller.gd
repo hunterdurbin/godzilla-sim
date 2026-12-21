@@ -7,8 +7,10 @@ extends Node
 ## (idempotent, rematch-safe) and forgets the finished match's end on
 ## match_reset.
 ##
-## The rematch itself runs GameBoard._execute_rematch (invoked from here),
-## whose GameSession.reset_match has every module reset itself.
+## The rematch itself runs GameBoard._execute_rematch (invoked from here): a
+## host restarts through MatchHost, which tells the client
+## (`_rpc_execute_rematch`); either way GameSession.reset_match has every
+## module reset itself.
 
 var _board: Node
 var _table: TableView
@@ -24,7 +26,7 @@ var rematch_deck_changed: bool = false
 var rematch_deck_name: String = ""
 var stats_uploaded: bool = false
 
-const REASON_DISCONNECT := "STR_LOG_REASON_OPPONENT_DISCONNECTED"
+const REASON_DISCONNECT := TurnManager.REASON_OPPONENT_DISCONNECTED
 
 
 ## A disconnect-reason game end with the opponent still absent means nobody is
@@ -133,17 +135,22 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 			print("[Replay] Sending replay to client (%d bytes compressed)" % compressed.size())
 			_board._sync._rpc_receive_replay.rpc(compressed)
 	RpcLogger.print_summary()
-	upload_stats(winner_id, reason_key, false)
+	# A claimed win (the opponent left) is reported as a disconnect.
+	upload_stats(winner_id, reason_key, reason_key == REASON_DISCONNECT)
 
 
 ## The end panel's text: the winner and the reason, or, for a match that
 ## ended with no winner (TurnManager.NO_WINNER: an All Together concession
 ## abandons it; hunterdurbin/godzilla-sim-issue-tracker#211 row 18), that it
-## was abandoned and why. The winner's name is the engine's seat name
+## was abandoned and why. A win this screen's player claimed because the
+## opponent left reads "You Win! Opponent disconnected". The winner's name
+## is the engine's seat name
 ## (GameState.player_names) where this peer runs the engine, else GameLog's
 ## player table (which disambiguates a Head-to-head name clash, so the two
 ## differ there).
 func _end_text(winner_id: int, reason_key: String) -> String:
+	if reason_key == REASON_DISCONNECT and winner_id == _table.viewer():
+		return tr("STR_GB_YOU_WIN_OPP_DISC")
 	var reason_text := GameLog.render_reason(reason_key)
 	if winner_id == TurnManager.NO_WINNER:
 		return tr("STR_GB_MATCH_ABANDONED") + "\n" + reason_text
@@ -253,23 +260,26 @@ func on_rematch_pressed() -> void:
 			"monster": data.get("monster", []),
 			"main": data.get("main", []),
 		})
-		RpcLogger.log_send("rematch_with_deck", payload.length())
-		_board._sync._rpc_rematch_with_deck.rpc(payload)
+		_board._sync.send_to_peers(_board._sync._rpc_rematch_with_deck, [payload])
 	else:
-		RpcLogger.log_send("rematch_requested", 0)
-		_board._sync._rpc_rematch_requested.rpc()
+		_board._sync.send_to_peers(_board._sync._rpc_rematch_requested)
 
-	if opponent_rematch_requested and NetworkManager.is_host():
-		_board._execute_rematch()
-		RpcLogger.log_send("execute_rematch", 0)
-		_board._sync._rpc_execute_rematch.rpc()
+	if NetworkManager.is_host():
+		# MatchHost counts this screen's request with the client's and, once
+		# both asked, emits rematch_agreed, on which GameBoard restarts
+		# (_execute_rematch).
+		_session.match_host.rematch_requested(_table.viewer())
 
 
-## Rematch negotiation only happens once the match has ended — the one check
-## every rematch RPC handler here passes, whichever adapter (host or client)
-## forwarded it (hunterdurbin/godzilla-sim-issue-tracker#202). The end-game
-## panel is the right signal: it is where a player presses Rematch, and a
-## disconnect win shows it without setting turn_manager.is_game_over.
+## Rematch negotiation only happens once the match has ended
+## (hunterdurbin/godzilla-sim-issue-tracker#202): the check of the RPC
+## handlers here. A client's adapter forwards the host's request, deck
+## change, execute and decline; a host's adapter only the decline (its
+## requests go to MatchHost, which checks the engine's game over). A client
+## runs no engine, so the end-game panel is its signal: it is where a player
+## presses Rematch. (A relay host's claimed win now ends the engine too; only
+## a LAN disconnect shows the panel with no game over, and offers no
+## Rematch.)
 func _rematch_open() -> bool:
 	if _board.end_game_panel.visible:
 		return true
@@ -277,21 +287,23 @@ func _rematch_open() -> bool:
 	return false
 
 
-## Peer -> Peer: signal that this player wants a rematch
+## The opponent asked for a rematch (`deck_changed`: with a changed deck):
+## the log says so. A host hears it from MatchHost (rematch_asked), a client
+## from the RPCs below.
+func note_opponent_rematch(deck_changed: bool) -> void:
+	opponent_rematch_requested = true
+	_board._on_log_message(GameLog.opponent_wants_rematch(deck_changed))
+
+
+## Host -> Client: the host's player wants a rematch.
 func rpc_rematch_requested() -> void:
 	if not _rematch_open():
 		return
-	opponent_rematch_requested = true
-	_board._on_log_message(GameLog.opponent_wants_rematch(false))
-
-	if rematch_requested and NetworkManager.is_host():
-		_board._execute_rematch()
-		RpcLogger.log_send("execute_rematch", 0)
-		_board._sync._rpc_execute_rematch.rpc()
+	note_opponent_rematch(false)
 
 
-## Peer -> Peer: the player in seat `sender_pid` asks for a rematch with a
-## changed deck ({deck_name, monster, main}).
+## Host -> Client: the host's player, in seat `sender_pid`, asks for a
+## rematch with a changed deck ({deck_name, monster, main}).
 func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
 	if not _rematch_open():
 		return
@@ -306,13 +318,7 @@ func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
 		return
 
 	DecklistManager.set_player_deck_from_entries(sender_pid, deck_name, monster_entries, main_entries)
-	opponent_rematch_requested = true
-	_board._on_log_message(GameLog.opponent_wants_rematch(true))
-
-	if rematch_requested and NetworkManager.is_host():
-		_board._execute_rematch()
-		RpcLogger.log_send("execute_rematch", 0)
-		_board._sync._rpc_execute_rematch.rpc()
+	note_opponent_rematch(true)
 
 
 ## Host -> Client: instruct client to execute the rematch reset
@@ -322,7 +328,8 @@ func rpc_execute_rematch() -> void:
 	_board._execute_rematch()
 
 
-## Peer -> Peer: opponent declined rematch (chose Main Menu)
+## Peer -> Peer: opponent declined rematch (chose Main Menu). A host also
+## tells MatchHost (GameBoardHostPort).
 func rpc_rematch_declined() -> void:
 	if not _rematch_open():
 		return

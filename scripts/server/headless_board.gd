@@ -191,7 +191,7 @@ func _upload_stats(winner_id: int, reason_key: String) -> void:
 		_session.first_player_id,
 		clock.elapsed_ms,
 		clock.total_ms(now),
-		reason_key == "STR_LOG_REASON_OPPONENT_DISCONNECTED",
+		reason_key == TurnManager.REASON_OPPONENT_DISCONNECTED,
 		{
 			"format": room.format,
 			"is_public": room.is_public,

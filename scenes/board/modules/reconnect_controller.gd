@@ -347,8 +347,8 @@ func _on_opponent_reconnected(_peer_id: int) -> void:
 		await get_tree().create_timer(0.2).timeout
 		if not is_inside_tree():
 			return
-		RpcLogger.log_send("receive_game_ended", 4 + len("STR_LOG_REASON_OPPONENT_DISCONNECTED"))
-		_board._sync._rpc_receive_game_ended.rpc(_table.viewer(), "STR_LOG_REASON_OPPONENT_DISCONNECTED")
+		RpcLogger.log_send("receive_game_ended", 4 + len(TurnManager.REASON_OPPONENT_DISCONNECTED))
+		_board._sync._rpc_receive_game_ended.rpc(_table.viewer(), TurnManager.REASON_OPPONENT_DISCONNECTED)
 		# Show rematch button now that opponent is back
 		_board.btn_rematch.visible = true
 		_board.btn_rematch.disabled = false
@@ -374,15 +374,13 @@ func _on_claim_win() -> void:
 		RpcLogger.log_send("claim_win", 0)
 		_board._sync._rpc_claim_win.rpc_id(NetworkManager.host_peer_id)
 		return
+	# Relay host: the engine ends the match with this screen's player as the
+	# winner (MatchHost.claim_win), so the game-over path shows the end panel
+	# ("You Win! Opponent disconnected", no Rematch while the opponent is
+	# away), saves the replay and uploads the stats as a disconnect; once
+	# the opponent is back (_on_opponent_reconnected) a rematch is
+	# negotiated as after any other end.
 	waiting_for_reconnect = false
 	overlay.visible = false
-	# End the game with local player as winner
-	_board._end_game.game_ended_by_disconnect = true
-	_board.end_game_panel.visible = true
-	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
-	if win_label:
-		win_label.text = tr("STR_GB_YOU_WIN_OPP_DISC")
-	_board.btn_rematch.visible = false
-	_board._disable_all_buttons()
-	_board._upload_stats(_table.viewer(), "Opponent disconnected", true)
 	_board._on_log_message(GameLog.claimed_win_disconnect())
+	_session.match_host.claim_win(_table.viewer())

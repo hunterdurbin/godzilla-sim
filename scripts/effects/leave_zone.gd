@@ -16,12 +16,14 @@ extends EffectModule
 ##      (9.1.4.1–9.1.4.2: a battle token may exist only in zones);
 ##   3. sending the cards under it to the discard pile, tokens banished (they
 ##      are not destroyed, 5.12.1.1);
-##   4. submitting the top card's on_leave_play to standby — an
-##      area-changing trigger, whatever the destination (10.6.4);
-##   5. the card flights (CardFlight, ADR 0012) when the caller names a
-##      cause: the top card to where it really went, the cards under it to
-##      the discard pile, one group (a token is removed from the game,
-##      CardFlight.CAUSE_REMOVE_FROM_GAME).
+##   4. ending with one change finish (ChangeFinish.settle of a
+##      Change.leave; ADR 0013): the line for the cards under it, the card
+##      flights (CardFlight, ADR 0012) when the caller names a cause — the
+##      top card to where it really went, the cards under it to the discard
+##      pile, one group (a token is removed from the game,
+##      CardFlight.CAUSE_REMOVE_FROM_GAME) — then the top card's
+##      on_leave_play to standby, an area-changing trigger whatever the
+##      destination (10.6.4). A Leave never crushes.
 ## Destroy-specific parts (replacement effects, on_destroy, <Revenge>, the
 ## destroyed watchers) stay in DestructionEngine. Strategy-zone exits are not
 ## battle-zone leaves and stay where they are.
@@ -43,10 +45,11 @@ func leave(player_id: int, zone_idx: int, destination: Destination,
 		flight_cause: String = "") -> Dictionary:
 	## The top card of `player_id`'s zone `zone_idx` leaves it for
 	## `destination`, taking the cards under it out too (to the discard pile).
-	## Logs the cards under it when the top card does not go to the discard
-	## pile with them. Never prompts; fires on_leave_play, which only enters standby
-	## (CheckTiming.submit). `flight_cause` (a CardFlight cause) flies the
-	## stack (`_fly`); "" flies nothing.
+	## Then settles (ChangeFinish): the line for the cards under it when the
+	## top card does not go to the discard pile with them, the flights when
+	## `flight_cause` (a CardFlight cause) names one ("" flies nothing), and
+	## on_leave_play, which only enters standby (CheckTiming.submit). Never
+	## prompts.
 	## Returns the card that left, or {} (nothing happens) for an empty zone.
 	var player := game_state.players[player_id]
 	var top_card := player.get_zone_top_card(zone_idx)
@@ -58,6 +61,7 @@ func leave(player_id: int, zone_idx: int, destination: Destination,
 	# a lasting modifier, EBP03-032).
 	for card: Dictionary in stack:
 		_end_effects_on_leaving(card)
+	var line: Dictionary = {}
 	if destination == Destination.DISCARD:
 		CardMover.banish_or_discard(player, stack)
 	else:
@@ -70,30 +74,14 @@ func leave(player_id: int, zone_idx: int, destination: Destination,
 			# its caller's. The line names the effect controller and its card
 			# (the card code moving it, docs/adr/0008), like the destroy line
 			# (hunterdurbin/godzilla-sim-issue-tracker#141).
-			h.log_message.emit(GameLog.effect_discarded_cards(check_timing.effect_controller_id,
-					str(check_timing.effect_controller_card.get("id", "")), player_id, discarded, false))
-	if not flight_cause.is_empty():
-		_fly(player_id, zone_idx, stack, destination, flight_cause)
-	dispatcher.trigger_leave_play(player_id, top_card, zone_idx)
+			line = GameLog.effect_discarded_cards(check_timing.effect_controller_id,
+					str(check_timing.effect_controller_card.get("id", "")), player_id, discarded, false)
+	# The top card flies to where it really goes — a replacement's redirect
+	# included — the cards under it to the discard pile, one group
+	# (hunterdurbin/godzilla-sim-issue-tracker#239 row 10).
+	change_finish.settle(ChangeFinish.Change.leave(player_id, zone_idx, stack,
+			LogPlace.location(player_id, _AREA_BY_DESTINATION[destination]), flight_cause, line))
 	return top_card
-
-
-func _fly(player_id: int, zone_idx: int, stack: Array, destination: Destination,
-		cause: String) -> void:
-	## The flights of a leaving stack (top card first), one group
-	## (hunterdurbin/godzilla-sim-issue-tracker#239 row 10): the top card to
-	## `destination` — where it really goes, a replacement's redirect
-	## included — and the cards under it to the discard pile. Tokens are
-	## removed from the game (9.1.4.2, 5.12.1.1; CardFlight.fly_leaving).
-	var from := LogPlace.location(player_id, LogPlace.AREA_ZONE, zone_idx)
-	var discard := LogPlace.location(player_id, LogPlace.AREA_DISCARD)
-	var group := CardFlight.new_group(events)
-	if destination == Destination.DISCARD:
-		CardFlight.fly_leaving(events, stack, from, discard, cause, group)
-	else:
-		CardFlight.fly_leaving(events, stack.slice(0, 1), from,
-				LogPlace.location(player_id, _AREA_BY_DESTINATION[destination]), cause, group)
-		CardFlight.fly_leaving(events, stack.slice(1), from, discard, cause, group)
 
 
 func _send_top_card(player: PlayerState, card: Dictionary, destination: Destination) -> void:

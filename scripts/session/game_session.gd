@@ -102,10 +102,9 @@ func reset_match_facts() -> void:
 ## Start this session's next match afresh, on any peer: forget the finished
 ## match's facts (and that its monster gradients were drawn), then emit
 ## match_reset. The host's rematch calls it before it starts the next match
-## (GameBoard._execute_rematch; MatchHost.restart once
-## hunterdurbin/godzilla-sim-issue-tracker#275 lands), a client's when the
-## host tells it to (EndGameController.rpc_execute_rematch, through the
-## same _execute_rematch).
+## (MatchHost.prepare_restart; GameBoard's through _execute_rematch), a
+## client's when the host tells it to (EndGameController.rpc_execute_rematch,
+## through the same _execute_rematch).
 func reset_match() -> void:
 	reset_match_facts()
 	client_gradients_applied = false
