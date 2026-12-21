@@ -65,6 +65,8 @@ var _host: MatchHost
 var _logs: Array[Dictionary] = []
 var _decided: Array[int] = []
 var _changes: int = 0
+## The seats the board's claim-win check allows.
+var _claimable: Array[int] = []
 
 
 func before_test() -> void:
@@ -72,7 +74,8 @@ func before_test() -> void:
 	_tree = SessionTree.new(self, false, null, _sync)
 	_session = _tree.session
 	_seats = RecordingSeats.new()
-	_host = _session.host_match(_seats)
+	_claimable = []
+	_host = _session.host_match(_seats, func(seat: int) -> bool: return _claimable.has(seat))
 	_logs = []
 	_decided = []
 	_changes = 0
@@ -302,7 +305,7 @@ func test_claim_win_asks_the_boards_check_while_the_match_is_live() -> void:
 	_start()
 	assert_bool(_host.can_claim_win(0)).is_false()
 
-	_host.claim_win_check = func(seat: int) -> bool: return seat == 0
+	_claimable = [0]
 	assert_bool(_host.can_claim_win(0)).is_true()
 	assert_bool(_host.can_claim_win(1)).is_false()
 

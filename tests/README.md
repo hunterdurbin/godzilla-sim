@@ -80,8 +80,8 @@ tests/
   EffectUIRouter) build it with `fixtures/session_tree.gd`
   (`SessionTree.new(self, with_router, board_script, sync)`; `board_script`,
   a board-module suite's own stub board in place of the bare one; `sync`, a
-  recording MultiplayerSync subclass in place of the real one); the suite
-  frees `.board`.
+  MultiplayerSync subclass, to record the wire instead of sending it, as
+  `test_match_host.gd` does); the suite frees `.board`.
 - `fixtures/states.gd` `States.make_table(n, opts)` builds an n-seat state
   (3+ seats: an All Together table) with options `p0` … `p<n-1>`;
   `make_state` is its two-seat Head-to-head form.

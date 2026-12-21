@@ -45,14 +45,13 @@ signal rematch_agreed
 ## discarded mid-wait.
 signal _first_player_answered(seat: int)
 
-## The board's answer to "may this seat claim the win now" (the dedicated
-## server: its opponent's reconnect grace ran out), asked only while the
-## match is live. Default: never.
-var claim_win_check: Callable = func(_seat: int) -> bool: return false
-
 var _session: GameSession
 var _sync: MultiplayerSync
 var _local_seats: LocalSeats
+## The board's answer to "may this seat claim the win now" (the dedicated
+## server: its opponent's reconnect grace ran out), asked only while the
+## match is live. Signature: (seat: int) -> bool.
+var _claim_win_check: Callable
 ## The running match's config (its format checks a rematch deck).
 var _config: SessionConfig
 ## Bumped by teardown: a first-player wait from a discarded match ends there.
@@ -63,10 +62,11 @@ var _chooser: int = -1
 var _rematch_wants: Dictionary[int, bool] = {}
 
 
-func _init(session: GameSession, sync: MultiplayerSync, local_seats: LocalSeats) -> void:
+func _init(session: GameSession, sync: MultiplayerSync, local_seats: LocalSeats, claim_win_check: Callable) -> void:
 	_session = session
 	_sync = sync
 	_local_seats = local_seats
+	_claim_win_check = claim_win_check
 
 
 # --- Start ---
@@ -112,12 +112,10 @@ func _flip_for_first_player() -> void:
 	_sync.broadcast_state()
 	_sync.flush_broadcast()
 	for seat in range(_session.table.seat_count()):
-		match _session.table.kind(seat):
-			TableView.SeatKind.REMOTE:
-				var prompt: Callable = _sync._rpc_first_player_choice_requested if seat == chooser else _sync._rpc_first_player_waiting
-				_sync.send_to_seat(seat, prompt)
-			TableView.SeatKind.LOCAL:
-				_local_seats.offer_first_player_choice(seat, chooser)
+		var prompt: Callable = _sync._rpc_first_player_choice_requested if seat == chooser else _sync._rpc_first_player_waiting
+		_route(seat,
+			func() -> void: _sync.send_to_seat(seat, prompt),
+			func() -> void: _local_seats.offer_first_player_choice(seat, chooser))
 
 	var first: int = await _first_player_answered
 	if serial != _match_serial or first < 0:
@@ -157,6 +155,18 @@ func _on_turn_started(seat: int) -> void:
 
 # --- Seat routing ---
 
+## Route one seat-addressed event by the seat's kind: REMOTE runs `remote`
+## (its RPC through MultiplayerSync, with any pre-work), LOCAL runs `local`
+## (the board's LocalSeats adapter), BOT and SCRIPTED nothing (what drives
+## the seat answers the engine itself).
+func _route(seat: int, remote: Callable, local: Callable) -> void:
+	match _session.table.kind(seat):
+		TableView.SeatKind.REMOTE:
+			remote.call()
+		TableView.SeatKind.LOCAL:
+			local.call()
+
+
 ## The engine awaits the turn seat's game action. A remote seat gets fresh
 ## state first, then its action context (also the replay target for a resync,
 ## MultiplayerSync.resync_client).
@@ -164,39 +174,33 @@ func _route_action_context(valid_actions: Array) -> void:
 	if not _is_live():
 		return
 	var seat := _session.current_seat()
-	match _session.table.kind(seat):
-		TableView.SeatKind.REMOTE:
-			_sync.broadcast_state()
-			_sync.flush_broadcast()
-			var actions_json := JSON.stringify(valid_actions)
-			var playable_json := JSON.stringify(_sync.compute_playable_data())
-			_sync.record_pending_interaction("action_context", [actions_json, playable_json], seat)
-			_sync.send_to_seat(seat, _sync._rpc_receive_action_context, [actions_json, playable_json])
-		TableView.SeatKind.LOCAL:
-			_local_seats.prompt_action(seat, valid_actions)
+	var remote := func() -> void:
+		_sync.broadcast_state()
+		_sync.flush_broadcast()
+		var actions_json := JSON.stringify(valid_actions)
+		var playable_json := JSON.stringify(_sync.compute_playable_data())
+		_sync.record_pending_interaction("action_context", [actions_json, playable_json], seat)
+		_sync.send_to_seat(seat, _sync._rpc_receive_action_context, [actions_json, playable_json])
+	_route(seat, remote, func() -> void: _local_seats.prompt_action(seat, valid_actions))
 
 
 func _route_confirmation(prompt: String, setting: String) -> void:
 	if not _is_live():
 		return
 	var seat := _session.current_seat()
-	match _session.table.kind(seat):
-		TableView.SeatKind.REMOTE:
-			_sync.flush_broadcast()
-			_sync.record_pending_interaction("confirmation", [prompt, setting], seat)
-			_sync.send_to_seat(seat, _sync._rpc_confirmation_requested, [prompt, setting])
-		TableView.SeatKind.LOCAL:
-			_local_seats.request_confirmation(seat, prompt, setting)
+	var remote := func() -> void:
+		_sync.flush_broadcast()
+		_sync.record_pending_interaction("confirmation", [prompt, setting], seat)
+		_sync.send_to_seat(seat, _sync._rpc_confirmation_requested, [prompt, setting])
+	_route(seat, remote, func() -> void: _local_seats.request_confirmation(seat, prompt, setting))
 
 
 ## The acting player's dragged card lives on their screen; the board state
 ## itself arrives with the next broadcast.
 func _route_play_cancelled(seat: int) -> void:
-	match _session.table.kind(seat):
-		TableView.SeatKind.REMOTE:
-			_sync.send_to_seat(seat, _sync._rpc_play_cancelled, [seat])
-		TableView.SeatKind.LOCAL:
-			_local_seats.restore_cancelled_play(seat)
+	_route(seat,
+		func() -> void: _sync.send_to_seat(seat, _sync._rpc_play_cancelled, [seat]),
+		func() -> void: _local_seats.restore_cancelled_play(seat))
 
 
 ## A resync with no prompt pending (HostBoard port): re-offer the turn's
@@ -215,9 +219,9 @@ func concede(seat: int) -> void:
 
 
 ## Whether `seat` may claim the win now: the match is live and the board's
-## claim_win_check allows it.
+## claim-win check (its constructor argument) allows it.
 func can_claim_win(seat: int) -> bool:
-	return _is_live() and claim_win_check.call(seat)
+	return _is_live() and _claim_win_check.call(seat)
 
 
 # --- Rematch ---

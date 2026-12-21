@@ -213,14 +213,19 @@ func _bind() -> void:
 	if bind_all_prompts and session.events:
 		if not session.events.effect_stack_changed.is_connected(_on_effect_stack_changed):
 			session.events.effect_stack_changed.connect(_on_effect_stack_changed)
-	# Same for effect zone highlights (EffectHighlightController broadcasts
-	# them on local boards).
+	# Same for effect zone and card highlights: on a board's host,
+	# EffectHighlightController sends them itself (its own rpc_id loop), so
+	# mirroring them here too would send each one twice.
 	if bind_all_prompts and session.effect_handler:
 		var eh: EffectHandler = session.effect_handler
 		if not eh.effect_zone_highlighted.is_connected(_on_effect_zone_highlighted):
 			eh.effect_zone_highlighted.connect(_on_effect_zone_highlighted)
 		if not eh.effect_zone_unhighlighted.is_connected(_on_effect_zone_unhighlighted):
 			eh.effect_zone_unhighlighted.connect(_on_effect_zone_unhighlighted)
+		if not eh.effect_card_highlighted.is_connected(_on_effect_card_highlighted):
+			eh.effect_card_highlighted.connect(_on_effect_card_highlighted)
+		if not eh.effect_card_unhighlighted.is_connected(_on_effect_card_unhighlighted):
+			eh.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
 
 
 func _on_effect_zone_highlighted(pid: int, zone_index: int) -> void:
@@ -233,6 +238,17 @@ func _on_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
 	for peer_id in net.peer_player_map:
 		RpcLogger.log_send("effect_zone_unhighlighted", 8)
 		multiplayer_sync._rpc_effect_zone_unhighlighted.rpc_id(peer_id, pid, zone_index)
+
+
+## Card highlights are public, like zone highlights: every client lights the
+## resolving card (the dedicated server sent none before
+## hunterdurbin/godzilla-sim-issue-tracker#275).
+func _on_effect_card_highlighted(pid: int, card_id: String) -> void:
+	multiplayer_sync.send_to_peers(multiplayer_sync._rpc_effect_card_highlighted, [pid, card_id])
+
+
+func _on_effect_card_unhighlighted(pid: int, card_id: String) -> void:
+	multiplayer_sync.send_to_peers(multiplayer_sync._rpc_effect_card_unhighlighted, [pid, card_id])
 
 
 func _on_effect_stack_changed(stack: Array) -> void:

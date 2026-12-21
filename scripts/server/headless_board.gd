@@ -60,8 +60,7 @@ const BOARD_SFX := preload("res://scenes/board/modules/board_sfx.gd")
 func _ready() -> void:
 	_session = get_node("GameSession")
 	_sync = get_node("GameSession/MultiplayerSync")
-	_match_host = _session.host_match(LocalSeats.new())
-	_match_host.claim_win_check = _room_allows_claim_win
+	_match_host = _session.host_match(LocalSeats.new(), _room_allows_claim_win)
 	_match_host.log_message.connect(_on_log_message)
 	_match_host.match_changed.connect(_note_activity)
 	_match_host.rematch_deck_changed.connect(_on_rematch_deck_changed)
@@ -157,7 +156,7 @@ func _on_game_ended(winner_id: int, reason_key: String) -> void:
 	_sync.clear_pending_interaction()
 	_sync.broadcast_state()
 	_sync.flush_broadcast()
-	_sync._rpc_receive_game_ended.rpc(winner_id, reason_key)
+	_sync.send_to_peers(_sync._rpc_receive_game_ended, [winner_id, reason_key])
 	_upload_stats(winner_id, reason_key)
 	if room and room.has_method("on_match_ended"):
 		room.on_match_ended(winner_id, reason_key)

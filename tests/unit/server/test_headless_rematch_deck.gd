@@ -21,7 +21,7 @@ var _agreed: int = 0
 func before_test() -> void:
 	_tree = SessionTree.new(self)
 	_session = _tree.session
-	_host = _session.host_match(LocalSeats.new())
+	_host = _session.host_match(LocalSeats.new(), func(_seat: int) -> bool: return false)
 	_deck_changes = []
 	_agreed = 0
 	_host.rematch_deck_changed.connect(func(seat: int, _deck_name: String, _monster: Array, _main: Array) -> void:
