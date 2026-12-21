@@ -460,11 +460,5 @@ func setup_replay_recorder() -> ReplayRecorder:
 	# a phase change fires too. GameBoard fed these until
 	# hunterdurbin/godzilla-sim-issue-tracker#275 PR 4.
 	for player in turn_manager.game_state.players:
-		player.hand_changed.connect(replay_recorder.on_state_changed)
-		player.zones_changed.connect(replay_recorder.on_state_changed)
-		player.rage_changed.connect(replay_recorder.on_state_changed.unbind(1))
-		player.monster_changed.connect(replay_recorder.on_state_changed)
-		player.discard_changed.connect(replay_recorder.on_state_changed)
-		player.deck_changed.connect(replay_recorder.on_state_changed)
-		player.strategy_zones_changed.connect(replay_recorder.on_state_changed)
+		player.connect_area_changed(replay_recorder.on_state_changed)
 	return replay_recorder

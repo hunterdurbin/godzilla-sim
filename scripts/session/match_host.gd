@@ -190,13 +190,7 @@ func _bind(tm: TurnManager) -> void:
 	if tm.player_input is SignalPlayerInput:
 		(tm.player_input as SignalPlayerInput).confirmation_requested.connect(_route_confirmation)
 	for player in tm.game_state.players:
-		player.hand_changed.connect(_on_match_changed)
-		player.zones_changed.connect(_on_match_changed)
-		player.rage_changed.connect(_on_match_changed.unbind(1))
-		player.monster_changed.connect(_on_match_changed)
-		player.discard_changed.connect(_on_match_changed)
-		player.deck_changed.connect(_on_match_changed)
-		player.strategy_zones_changed.connect(_on_match_changed)
+		player.connect_area_changed(_on_match_changed)
 
 
 ## `chooser` chooses who goes first; every other seat's screen waits. With a
