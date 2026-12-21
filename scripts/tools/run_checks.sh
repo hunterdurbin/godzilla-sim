@@ -75,6 +75,7 @@ CHECKS=(
 	'check_trigger_gate_reads.py'
 	'check_effects_seat_arithmetic.py'
 	'check_table_view_reads.py'
+	'check_card_flag_reads.py'
 	'check_ability_declarations.py'
 	'check_docstring_signals.py'
 	'check_tracker_refs.py'
