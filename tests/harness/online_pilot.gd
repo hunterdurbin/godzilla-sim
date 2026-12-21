@@ -83,6 +83,7 @@ var _final_wait_ticks := 0
 var _lobby_step := LobbyStep.ENTER
 var _lobby_deck := ""
 var _rematch_wait_logged := 0 # the match whose "asks second" line is out
+var _awaiting_rematch_state := false # a client's reset seen, its next state not yet
 var _decks_logged_for := 0 # the TurnManager whose seats' decks are logged
 # Counted for the PASS line, so a runner can tell what a run reached.
 var _first_player_choices := 0
@@ -422,6 +423,33 @@ func _hook_board() -> void:
 	_last_progress_ms = Time.get_ticks_msec()
 	_shape_settings()
 	_log("hooked GameBoard (local pid %d)" % session.table.viewer())
+	if not NetworkManager.is_host():
+		session.match_reset.connect(_on_client_match_reset)
+		session.client_state_applied.connect(_on_client_state_applied)
+
+
+## A client's rematch, seen through its turn label: before the reset (the
+## end panel), just after it, and on the next match's first state. The
+## label keeps the finished match's turn until that state lands
+## (ClientMatchView, hunterdurbin/godzilla-sim-issue-tracker#277): a
+## "Turn 0" in the after-reset line is the flash it must not show.
+func _on_client_match_reset() -> void:
+	_log("rematch %d reset: turn label '%s'" % [matches_done, _turn_label_text()])
+	_awaiting_rematch_state = true
+	_shot.call_deferred("rematch%d_after_reset" % matches_done)
+
+
+func _on_client_state_applied() -> void:
+	if not _awaiting_rematch_state:
+		return
+	_awaiting_rematch_state = false
+	_log("rematch %d first state: turn label '%s'" % [matches_done, _turn_label_text()])
+	_shot.call_deferred("rematch%d_first_state" % matches_done)
+
+
+func _turn_label_text() -> String:
+	var label: Label = board._tracker._turn_label
+	return label.text if label != null else ""
 
 
 ## In-memory prompt-settings shaping (tracker dicts are never persisted):
@@ -893,6 +921,8 @@ func _handle_end_game() -> void:
 		_end_panel_seen = true
 		matches_done += 1
 		_log("match %d ended (after %d actions this match)" % [matches_done, _actions_this_match])
+		if not NetworkManager.is_host():
+			_log("rematch %d before reset: turn label '%s'" % [matches_done, _turn_label_text()])
 		await _shot("end_game_panel")
 
 	# Leave-dialog drill: pop the confirm, screenshot, CANCEL (must not leave).
