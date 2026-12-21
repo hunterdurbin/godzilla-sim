@@ -140,12 +140,11 @@ func set_collapsed(on: bool) -> void:
 func _refresh_turn_label(phase_hint: int = -1) -> void:
 	if _turn_label == null:
 		return
-	var gs: GameState = _session.turn_manager.game_state if _session.turn_manager else null
 	var turn_num: int = _session.match.turn_number()
 	if _collapsed:
 		var phase_idx: int = phase_hint
 		if phase_idx < 0:
-			phase_idx = _tracker_last_phase if _tracker_last_phase >= 0 else (int(gs.current_phase) if gs else 0)
+			phase_idx = _tracker_last_phase if _tracker_last_phase >= 0 else int(_session.match.phase())
 		var phase_name := CardEnums.phase_to_string(phase_idx as CardEnums.GamePhase)
 		_turn_label.text = tr("STR_GB_TURN_CHIP_FMT").replace("{N}", str(turn_num)).replace("{PHASE}", phase_name)
 	else:
