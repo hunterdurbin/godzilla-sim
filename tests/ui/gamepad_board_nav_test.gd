@@ -698,7 +698,7 @@ func _ready() -> void:
 	assert(nav._element == "bot_z2",
 		"churn relocation should pick the history element: %s" % nav._element)
 	_assert_no_focus(board, "after button churn")
-	sel._update_action_buttons(sel.turn_manager.rules_engine.get_valid_actions(sel.turn_manager.game_state))
+	sel._update_action_buttons(board.turn_manager.rules_engine.get_valid_actions(board.turn_manager.game_state))
 	await _tick(1)
 
 	# --- Direct play from hand browse (A dispatches by card type) ---
@@ -720,7 +720,7 @@ func _ready() -> void:
 		await _tick(3)
 		assert(not board.asks.is_open(CardPickStage.KIND), "direct play left card selection dangling")
 		if board.asks.is_open(ZoneSlotStage.KIND):
-			var expected := "bot_z%d" % sel.turn_manager.game_state.get_current_player().monster_zone
+			var expected := "bot_z%d" % board.turn_manager.game_state.get_current_player().monster_zone
 			assert(nav._element == expected,
 				"battle-card zone selection should park on the monster zone: %s" % nav._element)
 			await _press_b()
