@@ -432,12 +432,12 @@ func _apply_context() -> void:
 	_choice_roaming = false
 	_rebuild_map()
 	match _mode:
-		"hand_select", "hand_discard":
+		"hand_select", HandDiscardAsk.KIND, HandCardAsk.KIND:
 			var valid := _hand_valid_indices()
 			if valid.is_empty():
 				_hide_cursor()
-			elif _hand_index() in valid:
-				_update_cursor()
+			elif _element.begins_with("hand_") and _hand_index() in valid:
+				_update_cursor() # already on a selectable card (a re-announce): stay
 			else:
 				_enter_element("hand_%d" % valid[0])
 		"card_to_zone", "zone_target", "zones_target", "strategy_target":
@@ -462,13 +462,13 @@ func _apply_context() -> void:
 	nav_state_changed.emit()
 
 
-## The choose-opponent prompt (All Together; OpponentChoicePrompt): the
+## The choose-opponent prompt (All Together; OpponentChoiceAsk): the
 ## whole board stays walkable, the cursor lands on the first lit card of a
 ## target pick or mid-board on the first candidate, and the candidate under
 ## it is ringed bold.
 func _enter_opponent_choice() -> void:
-	var prompt := _opponent_choice()
-	var lit: Dictionary[int, Array] = prompt.lit_zones if prompt else ({} as Dictionary[int, Array])
+	var asks := _asks()
+	var lit: Dictionary[int, Array] = asks.view.lit if asks else ({} as Dictionary[int, Array])
 	# Still on a candidate's board (the next card of a pick): stay on that
 	# board, on its first lit card when the cursor is not on one.
 	var here := _resolve(_element) if _element != "" else {}
@@ -481,7 +481,7 @@ func _enter_opponent_choice() -> void:
 			return
 		seats.erase(here_pid)
 		seats.push_front(here_pid)
-	var land := OpponentChoicePrompt.landing(seats, lit)
+	var land := OpponentChoiceAsk.landing(seats, lit)
 	if land.x < 0:
 		return
 	var id := BoardTargets.element_id(_side_for_pid(land.x), "z%d" % (land.y + 1))
@@ -489,8 +489,20 @@ func _enter_opponent_choice() -> void:
 		_enter_element(id)
 
 
-func _opponent_choice() -> OpponentChoicePrompt:
-	return _board.opponent_choice
+## The board's open ask (BoardAsks); null on a board without one.
+func _asks() -> BoardAsks:
+	return _board.get("asks")
+
+
+## The gesture the cursor's element `entry` (a `_resolve` result) makes on
+## its board: its zone, or the board itself; null off every board.
+func _board_gesture(entry: Dictionary) -> BoardGesture:
+	var pid := int(entry.get("pid", -1))
+	if pid < 0:
+		return null
+	if entry.get("kind", "") == "zone":
+		return BoardGesture.zone(pid, int(entry["idx"]), &"pad")
+	return BoardGesture.board(pid, &"pad")
 
 
 func _first_ctx_element() -> String:
@@ -605,9 +617,9 @@ func _enter_element(id: String) -> void:
 			view.pad_clear()
 	_map.push_visited(id)
 	if _mode == "opponent_choice":
-		var prompt := _opponent_choice()
-		if prompt:
-			prompt.focus_seat(int(_resolve(id).get("pid", -1)))
+		var asks := _asks()
+		if asks:
+			asks.point(_board_gesture(_resolve(id)))
 	# Landing back on the effects area by any route ends the roam.
 	if _choice_roaming and _in_effects_region(id):
 		_choice_roaming = false
@@ -658,7 +670,7 @@ func _jail_allows(id: String) -> bool:
 	if _choice_roaming:
 		return true
 	match _mode:
-		"hand_select", "hand_discard":
+		"hand_select", HandDiscardAsk.KIND, HandCardAsk.KIND:
 			return id.begins_with("hand_")
 		"choice":
 			# The pending-effect rows are part of the effects area — the dpad
@@ -1098,10 +1110,7 @@ func _confirm() -> void:
 	# Choose-opponent prompt: A anywhere on a candidate's board picks that
 	# player (on a lit card, the card too) — the click there.
 	if _mode == "opponent_choice":
-		var prompt := _opponent_choice()
-		var pid := int(entry.get("pid", -1))
-		if prompt and pid in prompt.offered:
-			prompt.choose(pid, int(entry["idx"]) if entry["kind"] == "zone" else -1, &"pad")
+		if _router().ask_gesture(_board_gesture(entry)):
 			return
 	# Prompt modes: the pick a click on the slot makes (the router ignores a
 	# slot the prompt does not take).
@@ -1543,11 +1552,13 @@ func _selection_ctrl() -> SelectionController:
 	return _board.get_node_or_null("SelectionController") as SelectionController
 
 
+## The open choice panel's option buttons (ChoiceAsk; [] with none up).
 func _choice_buttons() -> Array[Button]:
 	var selection := _selection_ctrl()
-	if selection == null:
+	var panel: ChoicePanel = selection.choice_panel() if selection else null
+	if panel == null:
 		return [] as Array[Button]
-	return selection._choice_buttons
+	return panel.buttons
 
 
 func _hint_count() -> int:

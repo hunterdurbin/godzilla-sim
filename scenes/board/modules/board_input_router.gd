@@ -153,7 +153,11 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 	if intent.is_read_only():
 		return true
 	if not intent.is_commit():
-		_sel.stage(intent)
+		var asks := _asks()
+		if asks != null and asks.owns(intent):
+			asks.stage(intent)
+		else:
+			_sel.stage(intent)
 		return true
 	# A PLAY names its card by id: resolve it now, so a commit is never
 	# announced that cannot be sent (handlers gate on the hand index first).
@@ -257,18 +261,30 @@ func _on_cancel_pressed() -> void:
 	submit(BoardIntent.cancel(_board._get_current_pid(), &"cancel_button"))
 
 
-## Confirm answers the step confirmation while one is shown; otherwise it
-## commits whatever the open step stages (the pass, a prompt's picks, a
-## skip) — SelectionController's Confirm handler builds that commit.
+## Confirm answers the step confirmation while one is shown; shown as Skip,
+## it skips the open ask (BoardAsks.skip: a zone target); otherwise it
+## commits the open ask (BoardAsks.confirm: a zones target's picks, once
+## their count is met) or whatever the open step stages (the pass, a
+## prompt's picks, a skip) — SelectionController's Confirm handler builds
+## that commit.
 func _on_confirm_pressed() -> void:
 	if _board._awaiting_confirmation:
 		submit(BoardIntent.confirm_step(_board._confirmation_seat, &"confirm_button"))
 		return
+	var asks := _asks()
+	if asks != null and (asks.skip(&"skip") or asks.confirm(&"confirm_button")):
+		return
 	_sel.confirm_staged()
 
 
-## A hand card clicked (or picked by the pad) in a hand in selection mode.
+## A hand card clicked (or picked by the pad) in a hand in selection mode:
+## the open ask's gesture first (a hand card prompt's pick, a hand
+## discard's toggle), else the pick of SelectionController's open step (the
+## action flow's card).
 func _on_hand_card_selected(card: Control, _visual_index: int, hand: CardManager) -> void:
+	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
+	if ask_gesture(BoardGesture.hand_card(_board.player_hands.find(hand), card_id, &"hand_card")):
+		return
 	var intent := _sel.hand_pick_intent(hand, card)
 	if intent:
 		submit(intent)
@@ -291,16 +307,17 @@ func _on_hand_drag_ended(card: Control, drop_position: Vector2) -> void:
 
 
 ## A zone slot click (`zone` 0-based) on `board_pid`'s board while a step is
-## open; GameBoard calls it after the F4 editor's intercept.
+## open: the open ask's gesture (a zone target's pick, a zones target's
+## toggle); GameBoard calls it after the F4 editor's intercept, and the pad
+## on a zone.
 func zone_slot_clicked(board_pid: int, zone: int) -> void:
-	var intent := _sel.zone_pick_intent(board_pid, zone)
-	if intent:
-		submit(intent)
+	ask_gesture(BoardGesture.zone(board_pid, zone, &"zone_slot"))
 
 
-## A pointer press seen by GameBoard._input, ahead of GUI picking. While the
-## choose-opponent prompt is open, a left press on a candidate's board
-## answers it (OpponentChoicePrompt.press_at). While a
+## A pointer press seen by GameBoard._input, ahead of GUI picking. While an
+## ask is open (BoardAsks), a left press on a board element is that ask's
+## gesture (`ask_gesture`): the choose-opponent prompt takes a press on a
+## candidate's board, a zone target a press on a zone it offers. While a
 ## battle card waits for its zone, a left press inside a valid zone slot of
 ## the active board places it there (`SelectionController.place_selected_card`:
 ## a refused PLAY keeps the step open; the step ends when the card has left
@@ -311,10 +328,18 @@ func pointer_pressed(event: InputEvent) -> bool:
 	var press := event as InputEventMouseButton
 	if press == null or press.button_index != MOUSE_BUTTON_LEFT or not press.pressed:
 		return false
-	# The choose-opponent prompt (All Together): a press on a candidate's
-	# board picks that player (OpponentChoicePrompt.press_at).
-	if _board.opponent_choice.press_at(press.global_position):
-		return true
+	# The open ask (BoardAsks): a press on a board element it takes.
+	# The F4 editor's click intercept runs ahead of it, as it does ahead of
+	# a zone slot's click (GameBoard._on_zone_slot_clicked).
+	var asks := _asks()
+	if asks != null and asks.is_open():
+		var gesture := asks.ctx.gesture_at(press.global_position, &"board_click")
+		var editor: Node = _board.get("board_editor_overlay")
+		if gesture != null and gesture.target == BoardGesture.Target.ZONE and editor != null \
+				and editor.intercept_board_click("zone", gesture.seat, gesture.index):
+			return true
+		if ask_gesture(gesture):
+			return true
 	var zone := _sel.placement_zone_at(press.global_position)
 	if zone < 0:
 		return false
@@ -322,8 +347,32 @@ func pointer_pressed(event: InputEvent) -> bool:
 	return true
 
 
+## A gesture (pointer press, controller A) on a board element while an ask
+## is open: BoardAsks.press, which submits the open ask's intent back here.
+## True when the gesture was the ask's, whether or not the policy accepted it.
+func ask_gesture(gesture: BoardGesture) -> bool:
+	var asks := _asks()
+	return asks != null and asks.press(gesture)
+
+
+## The board's BoardAsks; null on a board without one (tests).
+func _asks() -> BoardAsks:
+	return _board.get("asks") if _board else null
+
+
+## A press on option `index` of the choice panel (its button's click, or
+## SelectionController.press_choice_button for the pad's A): the open ask's
+## option, for its chooser (BoardAsks.choose_option).
+func choice_option_pressed(index: int) -> void:
+	var asks := _asks()
+	if asks != null:
+		asks.choose_option(index, &"choice_button")
+
+
 ## A strategy slot click on `board_pid`'s board while a step is open.
 func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
+	if ask_gesture(BoardGesture.strategy(board_pid, strategy_idx, &"strategy_slot")):
+		return
 	var intent := _sel.strategy_pick_intent(board_pid, strategy_idx)
 	if intent:
 		submit(intent)
@@ -397,7 +446,7 @@ func cancel_key() -> bool:
 	return _sel.cancel_key()
 
 
-## The engine-choice answers: the board prompts (SelectionController) and
+## The engine-choice answers: the board prompts (BoardAsks' asks) and
 ## the gallery overlays (EffectUIRouter builds their intents; value shapes in
 ## its header).
 func _answer(intent: BoardIntent, commands: MatchCommands) -> void:

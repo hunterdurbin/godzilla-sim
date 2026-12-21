@@ -146,7 +146,8 @@ Related pieces elsewhere:
   the element under the cursor to `BoardInputRouter` (ADR 0009,
   hunterdurbin/godzilla-sim-issue-tracker#182), which makes the intent a
   click there makes: `press_button` (a router-owned button runs its own
-  handler, a choice button answers; chrome — hand sort/toggles, trays,
+  handler, a choice button is the open ChoiceAsk's CHOICE_OPTION gesture
+  (`SelectionController.press_choice_button`), so it answers; chrome — hand sort/toggles, trays,
   menus — is the one press still synthesized, inside the router),
   `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked`, and
   `play_hand_card` for the hovered play (A / LT / RT on a hand card in free
@@ -184,13 +185,30 @@ Related pieces elsewhere:
   (effect source / card being placed): landing mirrors the card to the big
   right-side preview, and A and Y both open the read-only zoom — never a
   selection.
+  Hand picks (`hand_select`, and the hand card and hand discard prompts
+  `hand_card_selection` / `hand_discard`, HandCardAsk / HandDiscardAsk in
+  BoardAsks) jail the cursor to the hand row and land it on the first
+  selectable card; A on one is the click's pick
+  (`BoardInputRouter.pick_hand_card`, which tries the open ask's
+  `BoardGesture.hand_card` first). A hand discard's toggle leaves the
+  cursor where it is (a picks-only redraw is not re-announced); End Main /
+  Confirm confirms the picks.
   The All Together **choose-opponent** prompt (`opponent_choice`,
-  OpponentChoicePrompt) free-roams too: the cursor lands on the first lit
+  OpponentChoiceAsk in BoardAsks) free-roams too: the cursor lands on the first lit
   card of a target pick (else Zone 3 of the first candidate) and stays on
   the board it is on for the next card of a pick; the candidate whose board
   the cursor is on is ringed bold, and A anywhere on a candidate's board
-  picks that player (on a lit card, the card too). B does nothing — the
-  choice is mandatory.
+  picks that player (on a lit card, the card too): the cursor's element is
+  a `BoardGesture` on its board, `BoardAsks.point` while it rests there and
+  `BoardInputRouter.ask_gesture` on A, as the pointer's hover and click
+  are. B does nothing — the choice is mandatory.
+  The **choice** prompt (`choice`, ChoiceAsk in BoardAsks) jails the
+  cursor onto its panel's `choice_<i>` buttons (and the `stack_<i>` rows),
+  landing on `choice_0`; A on one is its click (the option's gesture, a
+  disabled one refused by the policy). The ask's redraws (a card flight
+  ending, a policy change) only re-enable options and are not
+  re-announced, so the cursor and a Select-toggle roam stay put. B does
+  nothing — the choice is mandatory.
   **Opponent hand** (`opp_hand_<i>`): the other seat's fan is a nav row in
   every play mode, and it behaves like the local hand — no auto-expand, the
   hover raise is the indicator (the toggle button expands the fan
