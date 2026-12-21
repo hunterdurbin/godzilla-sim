@@ -31,7 +31,7 @@ func close_fold() -> void:
 	super()
 
 
-## The entry, Move, leave, destroy and strategy reports, in order.
+## The entry, play, Move, leave, destroy and strategy reports, in order.
 class ReportSpy:
 	extends TriggerDispatcher
 	var trace: Array[String]
@@ -47,6 +47,11 @@ class ReportSpy:
 			played_from_deck: bool = false) -> void:
 		trace.append("report:battle_card_played(%d,%s,%d,%s)" % [player_id, card_data.get("id"), zone_index,
 				played_from_deck])
+
+	func trigger_monster_played(player_id: int, old_monster: Dictionary, new_monster: Dictionary,
+			discard_snapshot: Array = []) -> void:
+		trace.append("report:monster_played(%d,%s,%s,%d)" % [player_id, old_monster.get("id", ""),
+				new_monster.get("id"), discard_snapshot.size()])
 
 	func trigger_zone_changed(player_id: int, moved_card: Dictionary, from_zone: int, to_zone: int) -> void:
 		trace.append("report:zone_changed(%d,%s,%d,%d)" % [player_id, moved_card.get("id"), from_zone, to_zone])

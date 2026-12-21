@@ -32,8 +32,9 @@ extends EffectModule
 ## The invading monster and the strategy zones have their own plays:
 ## `play_monster` (the Play action, an effect play from the monster deck,
 ## the counter rank-up) and `play_strategy` (the Activate action, effect
-## plays). They own placement, the signal, the log line and the standby
-## entries the same way; their legality is RulesEngine's or the effect's.
+## plays). They own placement and settle the same way (Change.monster_play,
+## Change.strategy_play: log line, flight, signal, standby entries; no
+## crush); their legality is RulesEngine's or the effect's.
 ##
 ## Legality is split: RULE legality lives here; COST legality (rank vs the
 ## opponent's monster zone + modifiers) stays in RulesEngine, which asks
@@ -232,10 +233,11 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 	## fires the card's <Enter> and the "when your monster card is played"
 	## watchers (hunterdurbin/godzilla-sim-issue-tracker#35 rows 14, 16).
 	## Owns taking the card out of its area, pushing the old monster under
-	## it, setting the current monster, GameEvents.card_flight
+	## it, setting the current monster, then one change finish
+	## (ChangeFinish.settle of a Change.monster_play, ADR 0013): the log line
+	## (the Play action's, or monster_deck_played), GameEvents.card_flight
 	## (CAUSE_PLAY_MONSTER, hand or monster deck → the invading monster),
-	## GameEvents.monster_played, the log
-	## line (the Play action's, or monster_deck_played) and the standby entries. The caller owns the rest
+	## GameEvents.monster_played and the standby entries. The caller owns the rest
 	## of the Play action — the once-per-turn flag, the +1 Rage (raised
 	## after this call through RageMover, 8.5.1.1, so this log line shows
 	## the Rage before it and RageMover's line follows), Burst detection (set
@@ -269,36 +271,29 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 		player.push_under_monster(old_monster)
 	player.set_current_monster(card)
 	h.mover.take_origin(card)
-	CardFlight.emit(events, [card], LogPlace.location(player_id, LogPlace.AREA_MONSTER_DECK
-			if source == MonsterSource.MONSTER_DECK else LogPlace.AREA_HAND),
-			LogPlace.location(player_id, LogPlace.AREA_MONSTER), CardFlight.CAUSE_PLAY_MONSTER)
-	if events != null:
-		events.monster_played.emit(player_id, old_monster, card)
-	if source == MonsterSource.HAND:
-		_log_monster_play(player, card)
-	else:
-		h.log_message.emit(GameLog.monster_deck_played(player_id, card.get("id", "")))
+	var from_deck := source == MonsterSource.MONSTER_DECK
+	var line: Dictionary = GameLog.monster_deck_played(player_id, card.get("id", "")) if from_deck \
+			else _monster_play_token(player, card)
 	# Snapshot the discard pile before <Enter> runs, so cards milled during
 	# it don't retroactively qualify for can_play_from_discard_on_monster_played
 	# (e.g. EBP02-048 milling EBP03-063 into the discard pile).
-	var discard_snapshot: Array = player.discard_pile.duplicate()
-	dispatcher.trigger_enter(player_id, card, source == MonsterSource.MONSTER_DECK)
-	dispatcher.trigger_monster_played(player_id, old_monster, card, discard_snapshot)
+	change_finish.settle(ChangeFinish.Change.monster_play(player_id, card, old_monster, from_deck,
+			player.discard_pile.duplicate(), line))
 	return true
 
 
-func _log_monster_play(player: PlayerState, card: Dictionary) -> void:
-	## The Play action's log line: a Burst play names its Burst rank. Not
-	## emitted when the action announced its entry and it is out already
-	## (CauseScope.action_line_due).
+func _monster_play_token(player: PlayerState, card: Dictionary) -> Dictionary:
+	## The Play action's log line: a Burst play names its Burst rank. {} when
+	## the action announced its entry and it is out already
+	## (CauseScope.action_line_due, which then makes that entry the line: so
+	## build it just before it is logged).
 	if not h.log_scope.action_line_due():
-		return
+		return {}
 	if player.burst_monster == card:
 		var burst_effect := get_effect(card)
 		var burst_rank: int = burst_effect.get_burst_rank() if burst_effect else -1
-		h.log_message.emit(GameLog.burst_played(player.player_id, card.get("id", ""), burst_rank, player.rage))
-	else:
-		h.log_message.emit(GameLog.played_monster(player.player_id, card.get("id", ""), player.rage))
+		return GameLog.burst_played(player.player_id, card.get("id", ""), burst_rank, player.rage)
+	return GameLog.played_monster(player.player_id, card.get("id", ""), player.rage)
 
 
 func play_strategy(player_id: int, card: Dictionary, source: Source, by_effect: bool = true,
@@ -310,10 +305,11 @@ func play_strategy(player_id: int, card: Dictionary, source: Source, by_effect: 
 	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 17).
 	## Owns taking the card out of the hand / discard pile if it is still
 	## there (deck cards: the caller), placing it with this turn's stamp (so
-	## the 7.2.3 start-phase discard treats it as placed this turn),
-	## GameEvents.card_flight (CAUSE_PLAY_STRATEGY, `source`'s area → the
-	## strategy zone), GameEvents.strategy_card_played, the log line and its
-	## <Enter> entry.
+	## the 7.2.3 start-phase discard treats it as placed this turn), then
+	## one change finish (ChangeFinish.settle of a Change.strategy_play, ADR
+	## 0013): the log line, GameEvents.card_flight (CAUSE_PLAY_STRATEGY,
+	## `source`'s area → the strategy zone), GameEvents.strategy_card_played
+	## and its <Enter> entry.
 	## Never prompts. Returns the strategy zone index, or -1 (nothing moves)
 	## when that zone is taken or there is no empty one.
 	var player := game_state.players[player_id]
@@ -323,13 +319,8 @@ func play_strategy(player_id: int, card: Dictionary, source: Source, by_effect: 
 	_take_from_area(player, card, source)
 	player.place_strategy(idx, card, game_state.turn_number)
 	h.mover.take_origin(card)
-	CardFlight.emit(events, [card], _origin(player_id, source),
-			LogPlace.location(player_id, LogPlace.AREA_STRATEGY, idx), CardFlight.CAUSE_PLAY_STRATEGY)
-	if events != null:
-		events.strategy_card_played.emit(player_id, card, idx)
-	h.log_message.emit(GameLog.played_strategy(player_id, card.get("id", ""), CardUtils.is_base(card),
-			by_effect))
-	dispatcher.trigger_enter(player_id, card, by_effect)
+	change_finish.settle(ChangeFinish.Change.strategy_play(player_id, card, _origin(player_id, source), idx, by_effect,
+			GameLog.played_strategy(player_id, card.get("id", ""), CardUtils.is_base(card), by_effect)))
 	return idx
 
 

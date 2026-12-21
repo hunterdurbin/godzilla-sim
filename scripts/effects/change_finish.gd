@@ -50,6 +50,8 @@ enum Kind {
 	RETREAT_STEP,  ## one zone of a monster's retreat (MonsterMover)
 	TELEPORT,  ## a monster straight to a zone; a counter retreat (MonsterMover)
 	ENTER,  ## a battle card enters a zone (EnterZone)
+	MONSTER_PLAY,  ## a monster card becomes the invading monster (EnterZone.play_monster)
+	STRATEGY_PLAY,  ## a strategy card is played into a strategy zone (EnterZone.play_strategy)
 	LEAVE,  ## a battle card leaves a zone, the cards under it with it (LeaveZone)
 	DESTROY,  ## a battle card was <Destroy>ed: effect, Crush or Overload (DestructionEngine)
 	ZONE_MOVE,  ## a Move: a stack to another zone, or a card under another zone's card
@@ -121,6 +123,8 @@ func _build_kinds() -> Dictionary[Kind, KindRow]:
 		Kind.RETREAT_STEP: _monster_row(none, _signal_monster_advanced, Crush.EVERY_PLAYER),
 		Kind.TELEPORT: _ends_fold(_monster_row(none, _signal_monster_advanced, Crush.MOVER)),
 		Kind.ENTER: _row(_report_enter, _signal_battle_card_played, Crush.MOVER),
+		Kind.MONSTER_PLAY: _row(_report_monster_play, _signal_monster_played, Crush.NONE),
+		Kind.STRATEGY_PLAY: _row(_report_enter, _signal_strategy_card_played, Crush.NONE),
 		Kind.LEAVE: _row(_report_leave, none, Crush.NONE),
 		Kind.DESTROY: _row(_report_destroy, _signal_destroyed, Crush.NONE),
 		Kind.ZONE_MOVE: _row(_report_zone_moves, none, Crush.MOVER),
@@ -284,6 +288,16 @@ func _signal_battle_card_played(change: Change) -> void:
 		events.battle_card_played.emit(change.player_id, change.card, change.zone)
 
 
+func _signal_monster_played(change: Change) -> void:
+	if events:
+		events.monster_played.emit(change.player_id, change.old_monster, change.card)
+
+
+func _signal_strategy_card_played(change: Change) -> void:
+	if events:
+		events.strategy_card_played.emit(change.player_id, change.card, change.zone)
+
+
 func _signal_destroyed(change: Change) -> void:
 	## A Crush not replaced: GameEvents.battle_card_crushed; an effect's
 	## <Destroy>, replaced or not: EffectHandler.card_destroyed. An Overload
@@ -327,10 +341,18 @@ func _report_advance_step(change: Change) -> void:
 
 func _report_enter(change: Change) -> void:
 	## <Enter> (and the leave-play sharing its pool), then the "when played"
-	## watchers when the entry fires them.
+	## watchers when the entry fires them (ENTER; a strategy play has none).
 	dispatcher.trigger_enter(change.player_id, change.card, change.by_effect, change.through_evolution)
 	if change.fires_played:
 		dispatcher.trigger_battle_card_played(change.player_id, change.card, change.zone, change.from_deck)
+
+
+func _report_monster_play(change: Change) -> void:
+	## The new monster's <Enter>, then the "when your monster card is played"
+	## watchers, against the discard pile as it was before <Enter> ran
+	## (`Change.discard_snapshot`).
+	dispatcher.trigger_enter(change.player_id, change.card, change.by_effect)
+	dispatcher.trigger_monster_played(change.player_id, change.old_monster, change.card, change.discard_snapshot)
 
 
 func _report_leave(change: Change) -> void:

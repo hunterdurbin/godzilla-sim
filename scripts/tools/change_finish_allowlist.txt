@@ -26,16 +26,12 @@ flight: scripts/effects/card_mover.gd: shuffle_hand_into_deck: CardFlight.emit_d
 flight: scripts/effects/card_mover.gd: swap_zones: CardFlight.emit
 flight: scripts/effects/check_timing.gd: _emit_activation: CardFlight.emit
 flight: scripts/effects/check_timing.gd: _resolve_illegal_cards: CardFlight.fly_leaving
-flight: scripts/effects/enter_zone.gd: play_monster: CardFlight.emit
-flight: scripts/effects/enter_zone.gd: play_strategy: CardFlight.emit
 report: scripts/effects/card_mover.gd: discard_from_hand: trigger_hand_cards_discarded_batch
 report: scripts/effects/card_mover.gd: draw_cards: trigger_cards_drawn
 report: scripts/effects/card_mover.gd: move_strategy_card_under_zone: trigger_strategy_area_left
 report: scripts/effects/card_mover.gd: return_discard_to_hand: trigger_card_returned_from_discard
 report: scripts/effects/card_mover.gd: swap_zones: trigger_zone_changed
 report: scripts/effects/card_mover.gd: swap_zones: trigger_zone_changed
-report: scripts/effects/enter_zone.gd: play_monster: trigger_enter
-report: scripts/effects/enter_zone.gd: play_strategy: trigger_enter
 write: scripts/effects/card_mover.gd: move_strategy_card_under_zone: add_card_under_zone
 write: scripts/effects/card_mover.gd: place_card_under_zone: add_card_under_zone
 write: scripts/effects/card_mover.gd: swap_zones: swap_zone_stacks

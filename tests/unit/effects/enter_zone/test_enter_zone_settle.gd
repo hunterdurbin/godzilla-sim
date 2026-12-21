@@ -1,19 +1,36 @@
 extends GdUnitTestSuite
 
-## EnterZone ends every entry and Move with one change finish (ADR 0013,
-## hunterdurbin/godzilla-sim-issue-tracker#262): the write, then
-## ChangeFinish.settle of a Change.enter / Change.zone_move, which runs log
-## → card flight → signal → report → crush. The Play action's
-## battle_card_played now follows its log line (it used to come before it).
+## EnterZone ends every entry, play and Move with one change finish (ADR
+## 0013, hunterdurbin/godzilla-sim-issue-tracker#262): the write, then
+## ChangeFinish.settle of a Change.enter / monster_play / strategy_play /
+## zone_move, which runs log → card flight → signal → report → crush. The
+## Play action's battle_card_played, monster_played and strategy_card_played
+## now follow their log line (they used to come before it).
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const FinishSpy := preload("res://tests/fixtures/change_finish_spy.gd")
 
 const Source := EnterZone.Source
+const MonsterSource := EnterZone.MonsterSource
 
 const MONSTER_ZONE_IDX := 3  # p0's monster in zone 4
 const ZONE := 5
+
+
+## Records each crush the finish asks for (-1: every player) and crushes
+## nothing.
+class CrushTrace:
+	extends CheckTiming
+	var trace: Array[String]
+
+	func _init(into: Array[String]) -> void:
+		trace = into
+
+	func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome]:
+		trace.append("crush:%d" % player_id)
+		var none: Dictionary[int, DestructionEngine.Outcome] = {}
+		return none
 
 
 ## A session over p0 (`p0` merged into its options, the monster in zone 4)
@@ -38,6 +55,10 @@ func _traced(p0: Dictionary = {}) -> Dictionary:
 		trace.append("flight:%s" % flight[CardFlight.KEY_CAUSE]))
 	handler.events.battle_card_played.connect(func(pid: int, card: Dictionary, zone: int) -> void:
 		trace.append("signal:battle_card_played(%d,%s,%d)" % [pid, card.get("id"), zone]))
+	handler.events.monster_played.connect(func(pid: int, old: Dictionary, new: Dictionary) -> void:
+		trace.append("signal:monster_played(%d,%s,%s)" % [pid, old.get("id", ""), new.get("id")]))
+	handler.events.strategy_card_played.connect(func(pid: int, card: Dictionary, idx: int) -> void:
+		trace.append("signal:strategy_card_played(%d,%s,%d)" % [pid, card.get("id"), idx]))
 	var finish_spy := FinishSpy.new(trace)
 	finish_spy.wire(handler)
 	finish_spy.dispatcher = FinishSpy.ReportSpy.new(trace)
@@ -159,4 +180,52 @@ func test_a_card_put_under_another_settles_one_flight_group() -> void:
 	assert_int(groups.size()).is_equal(2)
 	if groups.size() == 2:
 		assert_int(groups[1]).is_equal(groups[0])
+	_teardown(s)
+
+
+## The finish's crush stage traced instead of run (CrushTrace).
+func _trace_crushes(s: Dictionary) -> void:
+	(s["spy"] as FinishSpy).check_timing = CrushTrace.new(s["trace"])
+
+
+func test_the_play_monster_action_logs_before_it_signals_and_crushes_nothing() -> void:
+	var s := _traced({"current_monster": Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "OLD")})
+	_trace_crushes(s)
+	var handler: EffectHandler = s["effect_handler"]
+
+	assert_bool(handler.enter_zone.play_monster(0, Cards.monster(2, 7000, [CardEnums.CardTrait.GODZILLA], "NEW"),
+			MonsterSource.HAND)).is_true()
+
+	assert_array(s["trace"]).is_equal(["settle:MONSTER_PLAY", "log:played_monster", "flight:play_monster",
+			"signal:monster_played(0,OLD,NEW)", "report:enter(0,NEW,false,false)", "report:monster_played(0,OLD,NEW,0)",
+			"settled:MONSTER_PLAY"])
+	_teardown(s)
+
+
+func test_a_monster_deck_play_reports_against_the_discard_pile_before_its_enter() -> void:
+	var played := Cards.monster(2, 7000, [CardEnums.CardTrait.GODZILLA], "NEW")
+	var s := _traced({"current_monster": Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "OLD"),
+			"monster_deck": [played]})
+	(s["state"] as GameState).players[0].add_cards_to_discard([Cards.battle(1, 5000, "D1")])
+	_trace_crushes(s)
+	var handler: EffectHandler = s["effect_handler"]
+
+	assert_bool(handler.enter_zone.play_monster(0, played, MonsterSource.MONSTER_DECK)).is_true()
+
+	assert_array(s["trace"]).is_equal(["settle:MONSTER_PLAY", "log:monster_deck_played", "flight:play_monster",
+			"signal:monster_played(0,OLD,NEW)", "report:enter(0,NEW,true,false)", "report:monster_played(0,OLD,NEW,1)",
+			"settled:MONSTER_PLAY"])
+	_teardown(s)
+
+
+func test_the_activate_action_logs_before_it_signals_and_crushes_nothing() -> void:
+	var strategy := Cards.strategy(1, "STRAT")
+	var s := _traced({"hand": [strategy]})
+	_trace_crushes(s)
+	var handler: EffectHandler = s["effect_handler"]
+
+	assert_int(handler.enter_zone.play_strategy(0, strategy, Source.HAND, false)).is_equal(0)
+
+	assert_array(s["trace"]).is_equal(["settle:STRATEGY_PLAY", "log:played_strategy", "flight:play_strategy",
+			"signal:strategy_card_played(0,STRAT,0)", "report:enter(0,STRAT,false,false)", "settled:STRATEGY_PLAY"])
 	_teardown(s)

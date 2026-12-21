@@ -43,6 +43,11 @@ class SpyDispatcher:
 		trace.append("report:battle_card_played(%d,%s,%d,%s)" % [player_id, card_data.get("id"), zone_index,
 				played_from_deck])
 
+	func trigger_monster_played(player_id: int, old_monster: Dictionary, new_monster: Dictionary,
+			discard_snapshot: Array = []) -> void:
+		trace.append("report:monster_played(%d,%s,%s,%d)" % [player_id, old_monster.get("id", ""),
+				new_monster.get("id"), discard_snapshot.size()])
+
 	func trigger_leave_play(player_id: int, leaving_card: Dictionary, zone_index: int) -> void:
 		trace.append("report:leave_play(%d,%s,%d)" % [player_id, leaving_card.get("id"), zone_index])
 
@@ -120,6 +125,8 @@ var _ROWS: Dictionary = {
 	ChangeFinish.Kind.RETREAT_STEP: _row_retreat_step,
 	ChangeFinish.Kind.TELEPORT: _row_teleport,
 	ChangeFinish.Kind.ENTER: _row_enter,
+	ChangeFinish.Kind.MONSTER_PLAY: _row_monster_play,
+	ChangeFinish.Kind.STRATEGY_PLAY: _row_strategy_play,
 	ChangeFinish.Kind.LEAVE: _row_leave,
 	ChangeFinish.Kind.DESTROY: _row_destroy,
 	ChangeFinish.Kind.ZONE_MOVE: _row_zone_move,
@@ -153,6 +160,10 @@ func _setup(opts: Dictionary = {}) -> Dictionary:
 		trace.append("signal:monster_advanced(%d,%d,%d)" % [pid, from_zone, to_zone]))
 	events.battle_card_played.connect(func(pid: int, card: Dictionary, zone: int) -> void:
 		trace.append("signal:battle_card_played(%d,%s,%d)" % [pid, card.get("id"), zone]))
+	events.monster_played.connect(func(pid: int, old: Dictionary, new: Dictionary) -> void:
+		trace.append("signal:monster_played(%d,%s,%s)" % [pid, old.get("id", ""), new.get("id")]))
+	events.strategy_card_played.connect(func(pid: int, card: Dictionary, idx: int) -> void:
+		trace.append("signal:strategy_card_played(%d,%s,%d)" % [pid, card.get("id"), idx]))
 	events.battle_card_crushed.connect(func(pid: int, zone: int, card: Dictionary) -> void:
 		trace.append("signal:battle_card_crushed(%d,%d,%s)" % [pid, zone, card.get("id")]))
 	events.cards_discarded_from_hand.connect(func(pid: int, cards: Array) -> void:
@@ -299,6 +310,26 @@ func _row_enter(s: Dictionary) -> Array:
 			GameLog.played_battle(0, "B1", 3)), [
 		"log:played_battle", "flight:play_battle", "signal:battle_card_played(0,B1,3)",
 		"report:enter(0,B1,false,false,true)", "report:battle_card_played(0,B1,3,false)", "crush:0"]]
+
+
+func _row_monster_play(s: Dictionary) -> Array:
+	# A monster play cannot put a battle card in a monster's zone: no crush.
+	var old := _card("OLD")
+	var card := _card("M2")
+	_p(s, 0).set_current_monster(card)
+	return [ChangeFinish.Change.monster_play(0, card, old, true, [_card("D1")],
+			GameLog.monster_deck_played(0, "M2")), [
+		"log:monster_deck_played", "flight:play_monster", "signal:monster_played(0,OLD,M2)",
+		"report:enter(0,M2,true,false,true)", "report:monster_played(0,OLD,M2,1)"]]
+
+
+func _row_strategy_play(s: Dictionary) -> Array:
+	var card := _strategy("S2")
+	_p(s, 0).place_strategy(1, card, 1)
+	return [ChangeFinish.Change.strategy_play(0, card, _at(0, LogPlace.AREA_HAND), 1, false,
+			GameLog.played_strategy(0, "S2", false, false)), [
+		"log:played_strategy", "flight:play_strategy", "signal:strategy_card_played(0,S2,1)",
+		"report:enter(0,S2,false,false,true)"]]
 
 
 func _row_leave(s: Dictionary) -> Array:

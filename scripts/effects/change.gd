@@ -67,9 +67,10 @@ var flight_group: int = -1
 ## A CAUSE_DECK_SHUFFLE flight follows the legs (DECK_PUT).
 var shuffled: bool = false
 
-## The top card the change is about (ENTER, LEAVE, DESTROY, STRATEGY_LEFT).
+## The top card the change is about (ENTER, MONSTER_PLAY, STRATEGY_PLAY,
+## LEAVE, DESTROY, STRATEGY_LEFT).
 var card: Dictionary = {}
-## Its zone index (ENTER, LEAVE, DESTROY).
+## Its zone index (ENTER, LEAVE, DESTROY); STRATEGY_PLAY: its strategy zone.
 var zone: int = -1
 ## A monster step's zones, 1-8; 9 is past zone 8 (5.13.1.1.2).
 var from_zone: int = -1
@@ -83,8 +84,15 @@ var monster_flight_cause: String = ""
 ## ADVANCE_STEP: an advance from an invasion (5.13), which reports
 ## <When invading> (12.3).
 var invasion: bool = false
-## ENTER: false only for the Play action. DRAW: an effect's draw.
+## ENTER, STRATEGY_PLAY: false only for the Play / Activate action.
+## MONSTER_PLAY: a play from the monster deck. DRAW: an effect's draw.
 var by_effect: bool = false
+## MONSTER_PLAY: the monster card it was played on top of ({} for none),
+## and the discard pile before its <Enter> ran: cards milled by <Enter>
+## never qualify for its "when your monster card is played" watchers
+## (EBP02-048 milling EBP03-063).
+var old_monster: Dictionary = {}
+var discard_snapshot: Array = []
 ## ENTER: the "when played" watchers see it; it entered through Evolution;
 ## it came out of the deck (a deck play or an Evolution).
 var fires_played: bool = false
@@ -192,6 +200,43 @@ static func enter(pid: int, entered: Dictionary, card_from: Dictionary, zone_idx
 	change.fires_played = played_watchers
 	change.through_evolution = source == EnterZone.Source.EVOLUTION
 	change.from_deck = source == EnterZone.Source.DECK or source == EnterZone.Source.EVOLUTION
+	return change
+
+
+## `played` became `pid`'s invading monster (5.11.2) on top of `old` ({}
+## for none), from the hand (the Play action) or, `from_monster_deck`, the
+## monster deck (an effect play, the counter rank-up), whose <Enter> is an
+## effect's. `snapshot`: the discard pile before its <Enter> runs.
+## `log_token`: the play's line, or {} when the action announced it already.
+static func monster_play(pid: int, played: Dictionary, old: Dictionary, from_monster_deck: bool, snapshot: Array,
+		log_token: Dictionary) -> Change:
+	var change := _make(ChangeFinish.Kind.MONSTER_PLAY, pid)
+	change.cards = [played]
+	change.from = LogPlace.location(pid, LogPlace.AREA_MONSTER_DECK if from_monster_deck else LogPlace.AREA_HAND)
+	change.to = LogPlace.location(pid, LogPlace.AREA_MONSTER)
+	change.log_tokens = _tokens([log_token])
+	change.legs = [_leg([played], change.from, change.to, CardFlight.CAUSE_PLAY_MONSTER)]
+	change.card = played
+	change.by_effect = from_monster_deck
+	change.old_monster = old
+	change.discard_snapshot = snapshot
+	return change
+
+
+## `played` was played from `card_from` (a LogPlace location) into `pid`'s
+## strategy zone `strategy_idx`. `effect_play`: false only for the Activate
+## action. `log_token`: the play's line.
+static func strategy_play(pid: int, played: Dictionary, card_from: Dictionary, strategy_idx: int, effect_play: bool,
+		log_token: Dictionary) -> Change:
+	var change := _make(ChangeFinish.Kind.STRATEGY_PLAY, pid)
+	change.cards = [played]
+	change.from = card_from
+	change.to = LogPlace.location(pid, LogPlace.AREA_STRATEGY, strategy_idx)
+	change.log_tokens = _tokens([log_token])
+	change.legs = [_leg([played], card_from, change.to, CardFlight.CAUSE_PLAY_STRATEGY)]
+	change.card = played
+	change.zone = strategy_idx
+	change.by_effect = effect_play
 	return change
 
 
