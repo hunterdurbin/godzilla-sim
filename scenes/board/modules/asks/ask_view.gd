@@ -8,7 +8,9 @@ extends RefCounted
 ## every render; never mutate one.
 
 ## The ask open: the prompt's answer kind (`&"opponent_choice"`, …, as
-## BoardIntent.prompt names it), `&"none"` when no ask is open.
+## BoardIntent.prompt names it), a play stage's kind (`&"hand_select"`,
+## `&"card_to_zone"`, `&"play_strategy"`, `&"confirm"`), `&"none"` when no
+## ask is open.
 var kind: StringName = &"none"
 ## The seat answering.
 var chooser: int = -1
@@ -67,6 +69,11 @@ var takes_strategy_slots: bool = false
 ## The turn tracker collapses while the ask is open (its panel takes the
 ## tracker's room): the choice.
 var collapses_tracker: bool = false
+## The ask is a play stage (PlayStage: the card pick, a slot pick, the End
+## Main confirmation), not an engine prompt: Cancel / Esc / B back out of it
+## and bring the action buttons back, a prompt opens over it quietly, and a
+## fresh action prompt closes it.
+var play_stage: bool = false
 
 
 ## Whether this view differs from `other` in `picked` alone — a toggle's

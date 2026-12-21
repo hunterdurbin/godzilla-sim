@@ -21,7 +21,7 @@ func submit_action(_action: CardEnums.ActionType, _params: Dictionary = {}) -> v
 	pass
 
 
-## Answer a draw / next-turn step confirmation.
+## Answer a draw / next-turn advance confirmation.
 func resolve_confirmation() -> void:
 	pass
 

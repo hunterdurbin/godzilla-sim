@@ -76,9 +76,9 @@ handler signature table in `scripts/session/effect_ui_router.gd`.
 - `game_board.gd` keeps forwarding properties + shims as the public surface
   modules reach through (`_board.<old name>`); they shrink as ownership
   finishes migrating.
-- `SelectionController`'s five inline prompts (hand discard, hand card
-  select, zone target, strategy target, choice) still use their legacy RPC
-  routing rather than router handlers.
+- The board prompts and play stages are `BoardAsks` asks
+  (`scenes/board/modules/README.md` § board_asks.gd); the gallery overlays
+  stay EffectUIRouter handlers.
 - `MobileLayout` restyles the desktop scene at runtime; the end state is a
   dedicated `MobileGameBoard.tscn` variant (the RPC contract above already
   permits it).
