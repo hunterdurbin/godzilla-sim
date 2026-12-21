@@ -381,9 +381,10 @@ static func hand_discard(pid: int, discarded: Array[Dictionary], cause: CardMove
 
 
 ## Hand / deck / discard pile traffic: `moved` went from `cards_from` to
-## `cards_to`, flying as `flight_cause` (face up when `revealed`). It
-## reports nothing, whatever the areas: a return from the discard pile that
-## its watchers see is `return_from_discard`.
+## `cards_to`, flying as `flight_cause` (face up when `revealed`); from {}
+## (no known origin) it flies nothing. It reports nothing, whatever the
+## areas: a return from the discard pile that its watchers see is
+## `return_from_discard`.
 static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, flight_cause: String,
 		log_token: Dictionary = {}, revealed: bool = false) -> Change:
 	var side := LogPlace.side_of(cards_to) if not cards_to.is_empty() else LogPlace.side_of(cards_from)
@@ -392,15 +393,17 @@ static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, fli
 	change.from = cards_from
 	change.to = cards_to
 	change.log_tokens = _tokens([log_token])
-	change.legs = [_leg(moved, cards_from, cards_to, flight_cause, revealed)]
+	if not cards_from.is_empty():
+		change.legs = [_leg(moved, cards_from, cards_to, flight_cause, revealed)]
 	return change
 
 
 ## `returned` went from `pid`'s discard pile to their hand by an effect: a
 ## return from the discard pile, which its watchers see (PILE). The pile is
 ## public, so the cards fly face up (CAUSE_ADD_TO_HAND). `cards_from`: where
-## they flew from, the discard pile or {} when a search took them out
-## earlier (CardMover.take_origin). `log_token`: the return's line.
+## they flew from, the discard pile or where a search took them out earlier
+## (CardMover.take_origin); {} (no known origin) flies nothing (`pile`),
+## the return is still reported. `log_token`: the return's line.
 static func return_from_discard(pid: int, returned: Array, cards_from: Dictionary, log_token: Dictionary) -> Change:
 	var change := pile(returned, cards_from, LogPlace.location(pid, LogPlace.AREA_HAND), CardFlight.CAUSE_ADD_TO_HAND,
 			log_token, true)
@@ -409,17 +412,26 @@ static func return_from_discard(pid: int, returned: Array, cards_from: Dictionar
 
 
 ## `put` went from `cards_from` onto `pid`'s deck, flying as
-## `flight_cause`; `then_shuffled`: the deck was shuffled after.
+## `flight_cause` (face up when `revealed`); `then_shuffled`: the deck was
+## shuffled after. With no cards it is the shuffle alone ("then shuffle
+## your deck" happens either way: a deck search's, an empty return).
 static func deck_put(pid: int, put: Array, cards_from: Dictionary, flight_cause: String,
-		log_token: Dictionary, then_shuffled: bool = false) -> Change:
+		log_token: Dictionary, then_shuffled: bool = false, revealed: bool = false) -> Change:
 	var change := _make(ChangeFinish.Kind.DECK_PUT, pid)
 	change.cards = put
 	change.from = cards_from
 	change.to = LogPlace.location(pid, LogPlace.AREA_DECK)
 	change.log_tokens = _tokens([log_token])
-	change.legs = [_leg(put, cards_from, change.to, flight_cause)]
+	change.legs = [_leg(put, cards_from, change.to, flight_cause, revealed)]
 	change.shuffled = then_shuffled
 	return change
+
+
+## `pid`'s deck was shuffled with no card put on it (a deck
+## search's, a prevented discard return's): a DECK_PUT of no cards, which
+## flies only its CAUSE_DECK_SHUFFLE (no new kind).
+static func deck_shuffle(pid: int) -> Change:
+	return deck_put(pid, [], {}, CardFlight.CAUSE_DECK_SHUFFLE, {}, true)
 
 
 ## `pid` drew `drawn`. `effect_draw`: an effect's draw (the draw watchers
