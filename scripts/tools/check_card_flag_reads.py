@@ -40,7 +40,7 @@ import os
 import re
 import sys
 
-from gd_ratchet import ROOT, Hits, read_lines, run
+from gd_ratchet import ROOT, Hits, read_lines, run, strip_comment
 
 ALLOWLIST = os.path.join(ROOT, "scripts", "tools", "card_flag_reads_allowlist.txt")
 DISPATCHER = "scripts/effects/trigger_dispatcher.gd"
@@ -50,14 +50,20 @@ OWNERS = {
     "is_face_down": ("scenes/cards/card.gd",),
 }
 SCOPE = ("scripts", "scenes")
-_FLAG = r"""&?(["'])(%s)\1""" % "|".join(OWNERS)
+_FLAG_KEY = r"""&?(["'])(%s)\1""" % "|".join(OWNERS)
 # Each pattern's last group is the flag name.
 READ_RES = (
-    re.compile(r"\.(?:get|has)\(\s*" + _FLAG),
+    re.compile(r"\.(?:get|has)\(\s*" + _FLAG_KEY),
     # An index read, not the target of an assignment (`=`, not `==`).
-    re.compile(r"\[\s*" + _FLAG + r"\s*\](?!\s*=(?!=))"),
-    re.compile(_FLAG + r"\s+in\b"),
+    re.compile(r"\[\s*" + _FLAG_KEY + r"\s*\](?!\s*=(?!=))"),
+    re.compile(_FLAG_KEY + r"\s+in\b"),
 )
+
+
+def owners_text():
+    """`flag in a / b; ...` from OWNERS, for the failure hint."""
+    return "; ".join("%s in %s" % (flag, " / ".join(paths))
+                     for flag, paths in OWNERS.items())
 
 
 def gd_files(top):
@@ -110,6 +116,9 @@ def self_test():
         ("scripts/effects/trigger_event.gd", '\t"on_enter": {"kind": Kind.AUTOMATIC, "keys": {"played_from_hand": "played_from_effect"}},'): 0,
         ("scripts/bot/x.gd", '\tif card.get("played_from_effect_turn", -1) == t:'): 0,
         ("scripts/session/state_codec.gd", '\tps.hand.append({"face_down": true, "id": "opponent_%d" % j})'): 0,
+        # A commented-out read (read_lines strips comments before matching).
+        ("scripts/bot/x.gd", strip_comment('\tx()  # card.get("played_from_effect")')): 0,
+        ("scripts/bot/x.gd", strip_comment('\t# if card["played_through_evolution"]:')): 0,
     }
     for (path, src), want in cases.items():
         got = len(list(read_sites(path, [src])))
@@ -131,13 +140,11 @@ def main(argv):
             "Key reads of per-copy card flags outside the modules that write them.",
             "check_card_flag_reads.py", "NEW flag key read",
             "A per-copy flag is read by key only in the module that writes it"
-            " (hunterdurbin/godzilla-sim-issue-tracker#267):"
-            " played_from_effect in trigger_dispatcher.gd; played_through_evolution"
-            " in trigger_dispatcher.gd / enter_zone.gd; is_face_down in"
-            " scenes/cards/card.gd. Elsewhere, ask for the fact: TriggerGate reads"
-            " TriggerEvent.played_from_effect; a card script asks an EffectHandler"
-            " query (add one to the engine if missing, scripts/effects/README.md);"
-            " the board casts to Card and reads card.is_face_down.")
+            " (hunterdurbin/godzilla-sim-issue-tracker#267): %s. Elsewhere, ask for"
+            " the fact: TriggerGate reads TriggerEvent.played_from_effect; a card"
+            " script asks an EffectHandler query (add one to the engine if missing,"
+            " scripts/effects/README.md); the board casts to Card and reads"
+            " card.is_face_down." % owners_text())
 
 
 if __name__ == "__main__":
