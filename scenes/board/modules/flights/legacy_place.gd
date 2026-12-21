@@ -3,8 +3,9 @@ extends FlightPlace
 
 ## Migration only (docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265): a board place behind the
-## place seam that still calls PlayerBoard's twelve flight methods
-## (`hold_count`, `hold_arrivals`, `hold_departures`, `release_departure`,
+## place seam that still calls PlayerBoard's flight methods — the nine of
+## the twelve the ratchet bans (check_flight_place_methods.py) that still
+## exist (`hold_count`, `hold_arrivals`, `hold_departures`, `release_departure`,
 ## `land_arrival`, `release_flight_holds`, `flight_rect`, `flight_target`,
 ## `field_card`) exactly as FlightQueue called them before the seam, so the
 ## board looks the same. Each place kind moves into its own adapter in turn
