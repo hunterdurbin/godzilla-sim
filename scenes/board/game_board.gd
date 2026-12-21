@@ -433,8 +433,6 @@ func _ready() -> void:
 	# ask on them and RPCs a remote seat's (hunterdurbin/godzilla-sim-issue-tracker#259,
 	# hunterdurbin/godzilla-sim-issue-tracker#278).
 	_router.board_asks = asks
-	_router.ask_gesture = input_router.ask_gesture
-	_router.turn_seat = _get_current_pid
 
 	if not _session.table.has_remote_seats() or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
