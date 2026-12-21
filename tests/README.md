@@ -17,8 +17,11 @@ writes one screenshot per card-flight kind (`verify` skill § Animation smoke).
 `unit/board/test_animation_smoke_plan.gd` fails a `CardFlight.CAUSES` entry
 with no smoke step.
 
-Run the harness after touching the session/server/board RPC surface. Unit
-and harness never run the real GameBoard `_ready`: verify board UI headfully
+Run the harness after touching the session/server/board RPC surface
+(which runners: `harness/README.md` § Which to run — the headful
+`run_pilot.sh` and `run_listen.sh`, the listen-server host leg, run real
+GameBoards). Unit and the headless harness never run the real GameBoard
+`_ready`: verify board UI headfully
 with the `verify` skill (`.claude/skills/verify/`). After moving files
 outside the editor, run `./tests/import.sh <godot>` (wedge-safe headless
 import): a stale class-name cache breaks headless runs. The unit and

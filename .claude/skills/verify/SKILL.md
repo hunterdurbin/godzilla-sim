@@ -167,7 +167,9 @@ overlays, first-player choice, rematch, end game, reconnect), run
 `./tests/harness/run_pilot.sh 1 <godot>`: the dedicated server plus two real
 GameBoard clients played through their UI, with a rematch. Add `claimwin` as
 the third argument (`run_pilot.sh 0 <godot> claimwin`) for the disconnect
-win. Done = `PILOT PASS`; look at the shots in the printed log dir. Every
+win. Done = `PILOT PASS`; look at the shots in the printed log dir. For the
+listen-server host (GameBoard as host, no dedicated server), run
+`./tests/harness/run_listen.sh 2 <godot>` (done = `LISTEN PASS`). Every
 harness runner picks a free port and kills only its own processes, so it is
 safe beside the user's dev server.
 

@@ -19,12 +19,24 @@ harness_cleanup() {
   done
 }
 
-# Print a TCP port with no listener: $PORT if set (fails if it is taken),
-# else the first free port from $1 (default 12091) upward.
+# Whether port $1 is taken: a TCP listener, or with $2 = udp any bound UDP
+# socket (ENet, the listen-server host's transport, is UDP).
+harness_port_busy() {
+  if [ "${2:-tcp}" = "udp" ]; then
+    lsof -nP -iUDP:"$1" >/dev/null 2>&1
+  else
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  fi
+}
+
+# Print a free port: $PORT if set (fails if it is taken), else the first
+# free port from $1 (default 12091) upward. $2 = udp checks UDP instead of
+# TCP (harness_port_busy).
 harness_port() {
   local start="${1:-12091}"
+  local proto="${2:-tcp}"
   if [ -n "${PORT:-}" ]; then
-    if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+    if harness_port_busy "$PORT" "$proto"; then
       echo "FAIL: PORT=$PORT is already in use" >&2
       return 1
     fi
@@ -32,7 +44,7 @@ harness_port() {
     return 0
   fi
   local p="$start"
-  while lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; do
+  while harness_port_busy "$p" "$proto"; do
     p=$((p + 1))
   done
   echo "$p"
