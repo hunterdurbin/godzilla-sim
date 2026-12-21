@@ -22,6 +22,7 @@ class RecordingSync extends MultiplayerSync:
 	var sent: Array = []
 	var broadcasts: int = 0
 	var flushes: int = 0
+	var rematch_resets: int = 0
 
 	func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
 		sent.append([seat, String(rpc_method.get_method())] + args)
@@ -34,6 +35,10 @@ class RecordingSync extends MultiplayerSync:
 
 	func flush_broadcast() -> void:
 		flushes += 1
+
+	func reset_for_rematch() -> void:
+		rematch_resets += 1
+		super()
 
 	## The RPC method names sent, in order.
 	func methods() -> Array:
@@ -331,6 +336,59 @@ func test_claim_win_asks_the_boards_check_while_the_match_is_live() -> void:
 	assert_bool(_host.can_claim_win(0)).is_false()
 
 
+## A claimed win ends the match in the engine, with the disconnect reason,
+## so the game-over path runs as for any other end.
+func test_a_claimed_win_ends_the_match_in_the_engine() -> void:
+	_start([LOCAL, REMOTE], 0)
+	var ended: Array = []
+	_session.turn_manager.game_ended.connect(func(winner: int, reason: String) -> void: ended.append([winner, reason]))
+
+	_host.claim_win(0)
+
+	assert_bool(_session.turn_manager.is_game_over).is_true()
+	assert_array(ended).is_equal([[0, TurnManager.REASON_OPPONENT_DISCONNECTED]])
+
+
+func test_a_claim_after_the_match_is_over_does_nothing() -> void:
+	_start([LOCAL, REMOTE], 0)
+	_host.concede(1)
+	var ended: Array = []
+	_session.turn_manager.game_ended.connect(func(winner: int, reason: String) -> void: ended.append([winner, reason]))
+
+	_host.claim_win(0)
+
+	assert_array(ended).is_empty()
+
+
+## After a claimed win the rematch is negotiated as after any other end
+## (the opponent is back): both players ask, then it is agreed.
+func test_a_rematch_is_negotiated_after_a_claimed_win() -> void:
+	var agreed: Array[int] = [0]
+	var asked: Array = []
+	_host.rematch_agreed.connect(func() -> void: agreed[0] += 1)
+	_host.rematch_asked.connect(func(seat: int, deck_changed: bool) -> void: asked.append([seat, deck_changed]))
+	_start([LOCAL, REMOTE], 0)
+	_host.claim_win(0)
+
+	_host.rematch_requested(1)
+	assert_int(agreed[0]).is_equal(0)
+	_host.rematch_requested(0)
+
+	assert_array(asked).is_equal([[1, false], [0, false]])
+	assert_int(agreed[0]).is_equal(1)
+
+
+## A request mid-match is not counted, so nothing is announced.
+func test_a_mid_match_request_is_not_announced() -> void:
+	var asked: Array = []
+	_host.rematch_asked.connect(func(seat: int, deck_changed: bool) -> void: asked.append([seat, deck_changed]))
+	_start([LOCAL, REMOTE], 0)
+
+	_host.rematch_requested(1)
+
+	assert_array(asked).is_empty()
+
+
 # --- Teardown ---
 
 func test_discarding_the_match_ends_the_first_player_wait() -> void:
@@ -379,6 +437,61 @@ func test_restart_tells_the_clients_and_flips_again_on_a_fresh_match() -> void:
 	assert_str(_sync.methods()[0]).is_equal("_rpc_execute_rematch")
 	assert_bool(_logs.any(func(t: Dictionary) -> bool: return t.get("type") == "coin_flip_won")).is_true()
 	assert_array(_decided).is_equal([0])
+
+
+## The restart resets the session once: GameSession.reset_match clears the
+## match facts and emits match_reset, on which MultiplayerSync resets its
+## streams (no second, hand-made reset beside it), before the old match is
+## torn down and the next one is built.
+func test_restart_resets_the_session_once_before_the_next_match() -> void:
+	var chooser := _start()
+	_host.first_player_chosen(chooser, 0)
+	var old_tm := _session.turn_manager
+	var resets: Array[bool] = []
+	_session.match_reset.connect(func() -> void: resets.append(old_tm.action_handler != null))
+	_sync.rematch_resets = 0
+
+	_host.restart(SessionConfig.new())
+
+	assert_array(resets).is_equal([true]) # once, while the old match still stood
+	assert_int(_sync.rematch_resets).is_equal(1)
+
+
+## prepare_restart builds the next match like prepare(): the clients are
+## told, nothing is decided until begin().
+func test_prepare_restart_builds_the_next_match_and_waits_for_begin() -> void:
+	var chooser := _start()
+	_host.first_player_chosen(chooser, 0)
+	var old_tm := _session.turn_manager
+	_sync.sent.clear()
+	_logs.clear()
+	_decided.clear()
+
+	_host.prepare_restart(SessionConfig.new())
+
+	assert_object(_session.turn_manager).is_not_same(old_tm)
+	assert_array(_sync.methods()).is_equal(["_rpc_execute_rematch"])
+	assert_array(_logged("coin_flip_won")).is_empty()
+
+	_host.begin()
+
+	assert_array(_logged("coin_flip_won")).has_size(1)
+
+
+## A rematch request made before the restart doesn't count toward the next
+## match's negotiation.
+func test_a_restart_forgets_the_negotiation() -> void:
+	var agreed: Array[int] = [0]
+	_host.rematch_agreed.connect(func() -> void: agreed[0] += 1)
+	_start([LOCAL, REMOTE], 0)
+	_session.turn_manager.concede(1)
+	_host.rematch_requested(1)
+
+	_host.restart(SessionConfig.new())
+	_session.turn_manager.concede(1)
+	_host.rematch_requested(0)
+
+	assert_int(agreed[0]).is_equal(0)
 
 
 # --- Starts by mode (hunterdurbin/godzilla-sim-issue-tracker#275 PR 2) ---
@@ -438,6 +551,36 @@ func test_all_together_starts_with_the_drawn_first_player() -> void:
 	assert_int(_session.first_player_id).is_equal(drawn)
 	assert_array(_offers()).is_empty()
 	assert_array(_logged("coin_flip_won")).is_empty()
+
+
+## An All Together rematch seats the same table again and starts its newly
+## drawn first player; the screen's table view is refreshed for it.
+func test_an_all_together_restart_seats_the_table_again() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+	_host.start(cfg)
+	_session.turn_manager.concede(0)
+	_decided.clear()
+
+	_host.restart(cfg)
+
+	assert_int(_session.turn_manager.game_state.seat_count()).is_equal(3)
+	assert_int(_session.table.seat_count()).is_equal(3)
+	assert_array(_decided).is_equal([_session.turn_manager.first_player_id])
+	assert_array(_offers()).is_empty()
+
+
+## A restart with no remote seat (solo, hotseat) has no client to tell.
+func test_a_local_restart_sends_nothing() -> void:
+	_start([LOCAL, LOCAL], 0)
+	_sync.sent.clear()
+
+	_host.restart(SessionConfig.new())
+
+	assert_array(_sync.sent).is_empty()
+	assert_array(_decided).is_equal([0, 0])
 
 
 ## A save of a hotseat match waiting on seat 0's draw, seat 1 having gone

@@ -102,6 +102,8 @@ var _incoming_ids: Dictionary[String, Array] = {}
 ## (`hold_departures`): it keeps showing them until each takes off
 ## (hunterdurbin/godzilla-sim-issue-tracker#248).
 var _leaving_cards: Array[Dictionary] = []
+## The places flights leave and land on, by "area|index" (`flight_place`).
+var _flight_places: Dictionary[String, FlightPlace] = {}
 ## Card backs of the deck moved by a shuffle's jostle (`jostle_deck`), and
 ## the jostle playing.
 var _jostle: Tween = null
@@ -1163,6 +1165,29 @@ func _render_deck() -> void:
 
 
 # --- Card flights (FlightQueue) ---
+
+## The place `area` / `index` (LogPlace; a field place's zone 0-7 or
+## strategy zone 0-2, the zone a monster flight names; -1 for a pile or the
+## hand) as FlightQueue sees it, one per place
+## (docs/architecture/maintainability-patterns.md § T4,
+## hunterdurbin/godzilla-sim-issue-tracker#265). For now each is a
+## LegacyPlace over the methods below.
+func flight_place(area: String, index: int = -1) -> FlightPlace:
+	var key := "%s|%d" % [area, index]
+	if not _flight_places.has(key):
+		_flight_places[key] = LegacyPlace.new(self, area, index)
+	return _flight_places[key]
+
+
+## FlightQueue.clear: every place of this board resets (its holds do
+## nothing from now on), and the board drops every flight hold and shows
+## every held card and count again, places or not (a late hand claim may
+## have hidden cards no flight still holds).
+func reset_flight_places() -> void:
+	for place: FlightPlace in _flight_places.values():
+		place.reset()
+	release_flight_holds()
+
 
 ## Hold `delta` more (or, negative, fewer) cards on `area`'s count while
 ## flights play: the pile keeps showing them until they leave or land

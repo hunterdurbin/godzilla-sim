@@ -118,7 +118,9 @@ MatchHost stays for the next start.
   (right before the first turn), `match_resumed` (a loaded save, right
   before it resumes),
   `rematch_deck_changed(seat, deck_name, monster, main)` (a deck that passed
-  the match's format check, for the board to store) and `rematch_agreed`
+  the match's format check, for the board to store), `rematch_asked(seat,
+  deck_changed)` (a request that counts; GameBoard logs a remote player's)
+  and `rematch_agreed`
   (every LOCAL / REMOTE seat asked; the board builds the next config and
   calls `restart(config)`). The first player arrives through
   `first_player_chosen(sender_seat, chosen_seat)`, taken only from the
@@ -129,10 +131,16 @@ MatchHost stays for the next start.
   `(seat: int) -> bool` argument — allows it: the dedicated server's
   reconnect grace; never on GameBoard, whose claimant's opponent is the
   host), `rematch_requested` / `rematch_with_deck` /
-  `rematch_declined`, `resume_action_prompt`. GameBoardHostPort still hands
-  the three rematch calls to its EndGameController until MatchHost restarts
-  GameBoard's match too (the issue's PR 3). Chat and player names stay on
-  the board. The port's signatures are unchanged.
+  `rematch_declined` (GameBoardHostPort also shows a decline on the end
+  panel), `resume_action_prompt`. Chat and player names stay on the board.
+  The port's signatures are unchanged.
+- **Claim-win:** `claim_win(seat)` ends a live match in the engine
+  (`TurnManager.claim_win`, reason `STR_LOG_REASON_OPPONENT_DISCONNECTED`):
+  a relay host's own, from its reconnect overlay (ReconnectController). A
+  remote claimant's goes to the same `TurnManager.claim_win` from
+  MultiplayerSync's `_rpc_claim_win`, once `can_claim_win` allowed it. The engine is the one source of "match over", so
+  the game-over path runs as for any other end and a rematch is negotiated
+  here once the opponent is back.
 - **What stays on a board:** its local-seat UI, its log sink, and its own
   per-match wiring (on GameSession's `session_started`): the dedicated
   server's game-end, stats, log and flight wiring and its stall watchdog
@@ -141,14 +149,22 @@ MatchHost stays for the next start.
   it seats nobody) and GameBoard (`scenes/board/game_board_local_seats.gd`,
   `GameBoardLocalSeats`: FirstPlayerUI's choice or wait, the action
   buttons, the advance confirmation with the seat's auto-skip setting, the
-  dragged card back to hand). GameBoard's rematch reset still runs on the
-  board and prepares/begins the next match through MatchHost; its
-  negotiation and `restart()` are the issue's PR 3, and MatchHost's
-  `match_changed` in place of its engine-event handlers PR 4.
+  dragged card back to hand). Both restart a rematch through MatchHost:
+  `restart(config)` (the server) is `prepare_restart(config)` then
+  `begin()`; GameBoard calls `prepare_restart` from `_execute_rematch` and
+  begins a frame later. `prepare_restart` drops the broadcast buffers, runs
+  `GameSession.reset_match()` (the one reset: MultiplayerSync resets on its
+  `match_reset`), tears the old match down, sends `_rpc_execute_rematch`
+  when a seat is remote, then `prepare()`. A NEGOTIATED table's requests
+  (the host's own press, the client's RPCs) are counted here; an IMMEDIATE
+  one (solo, bot, hotseat) restarts on the press. MatchHost's
+  `match_changed` in place of GameBoard's engine-event handlers is the
+  issue's PR 4.
 - Tests: `tests/unit/session/test_match_host.gd` (start per mode — coin
   flip, bot chooser, hotseat, All Together, save, lesson, seed
   announcement, recorder — routing by each kind, change source, the
-  wiring order after `session_started`, teardown, restart),
+  wiring order after `session_started`, teardown, restart, claim-win and
+  the negotiation after it),
   `test_bot_match_setup.gd` (the bot seed and the rematch deck re-pick) and
   `tests/unit/server/test_headless_rematch_deck.gd` (the rematch deck
   check), with a recording MultiplayerSync (`SessionTree.new(self, false,
@@ -327,12 +343,11 @@ match afresh on any peer: it clears the match facts, then emits
 `match_reset`, on which every module holding match state resets itself
 (hunterdurbin/godzilla-sim-issue-tracker#276) — MultiplayerSync its delta
 streams and in-flight prompt, EffectUIRouter its ability banner, and on the
-board each module its own (`scenes/board/modules/README.md`). A board's
-rematch (`GameBoard._execute_rematch`, host and client alike) calls it
-first; a host then starts the next match. The dedicated server's rematch
-still clears the facts and MultiplayerSync by hand (HeadlessBoard) until
-MatchHost's `restart()` (hunterdurbin/godzilla-sim-issue-tracker#275) emits
-the reset. Tests: `tests/unit/session/test_session_match_reset.gd`,
+board each module its own (`scenes/board/modules/README.md`). A host's
+rematch runs it inside MatchHost's `restart()` / `prepare_restart()`
+(hunterdurbin/godzilla-sim-issue-tracker#275), once, before the old match is
+torn down and the next one built; a client's runs it when the host tells it
+to (`GameBoard._execute_rematch`). Tests: `tests/unit/session/test_session_match_reset.gd`,
 `tests/unit/board/test_match_reset.gd`.
 
 The session layer reads no board field:

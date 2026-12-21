@@ -40,8 +40,11 @@ tests/
 ├── run_unit_tests.sh    # headless gdUnit4 runner (also used by CI)
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
 ├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd,
+│                        # change_finish_spy.gd (a ChangeFinish tracing settle / settled /
+│                        # close_fold; its ReportSpy traces the leave/destroy/strategy reports),
 │                        # lesson_play.gd (a shipped lesson played headless),
 │                        # session_tree.gd (a GameSession under a stub board),
+│                        # fake_flight_place.gd (a FlightPlace logging what FlightQueue asks),
 │                        # lessons/ (lesson files, e.g. every_step_kind.json)
 ├── harness/             # multiplayer integration harness — see harness/README.md
 ├── sim/                 # bot self-play simulation — see sim/README.md

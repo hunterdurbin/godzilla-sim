@@ -307,8 +307,9 @@ func _on_match_reset() -> void:
 
 
 ## Reset all sync state for a rematch (host and client paths): on the
-## session's match_reset, and called by the dedicated server's rematch and
-## the harness's headless test client.
+## session's match_reset (GameSession.reset_match, which every host's and
+## board client's rematch runs), and called by the harness's headless test
+## client.
 func reset_for_rematch() -> void:
 	_state_version = 0
 	_client_state_version = 0
@@ -1333,7 +1334,7 @@ func _rpc_claim_win() -> void:
 	var winner_id := _sender_seat()
 	if winner_id < 0 or not host_board.can_claim_win(winner_id):
 		return # Only a dedicated server's HostBoard allows it
-	_session.turn_manager._on_game_over(winner_id, "STR_LOG_REASON_OPPONENT_DISCONNECTED")
+	_session.turn_manager.claim_win(winner_id)
 
 
 ## Server -> Client (dedicated only): display-only copy of a cards-revealed

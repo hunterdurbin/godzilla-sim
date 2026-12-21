@@ -109,3 +109,62 @@ func test_reset_kept_value_is_a_drop_not_an_increase() -> void:
 	assert_int(state.players[0].rage).is_equal(2)
 	assert_array(probe.spans).contains_exactly([[5, 2]])
 	assert_array(rec["events"]).is_empty()
+
+
+# --- Every change settles (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261) ---
+
+
+## Records the change finish's Rage reports, in order.
+class RageReportSpy:
+	extends TriggerDispatcher
+	var trace: Array[String]
+
+	func _init(into: Array[String]) -> void:
+		trace = into
+
+	func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
+		trace.append("report:rage_changed(%d,%d,%d)" % [player_id, old_rage, new_rage])
+
+
+## The session with log, flight and rage_gained traced, and the change
+## finish's report spied on: a report in the trace came through settle.
+func _traced(state: GameState) -> Dictionary:
+	var s := _session(state)
+	var handler: EffectHandler = s["effect_handler"]
+	var trace: Array[String] = []
+	s["trace"] = trace
+	handler.log_message.connect(func(token: Dictionary) -> void: trace.append("log:%s" % token.get("type")))
+	handler.events.card_flight.connect(func(flight: Dictionary) -> void:
+		trace.append("flight:%s" % flight[CardFlight.KEY_CAUSE]))
+	handler.events.rage_gained.connect(func(pid: int, total: int) -> void:
+		trace.append("signal:rage_gained(%d,%d)" % [pid, total]))
+	handler.change_finish.dispatcher = RageReportSpy.new(trace)
+	return s
+
+
+func test_an_increase_settles_log_flight_signal_report() -> void:
+	var state := States.make_state({"p0": {"rage": 1}})
+	var s := _traced(state)
+
+	(s["effect_handler"] as EffectHandler).gain_rage(0, 2, "SRC")
+
+	assert_array(s["trace"]).is_equal(["log:rage_gained", "flight:rage_increase", "signal:rage_gained(0,3)",
+			"report:rage_changed(0,1,3)"])
+
+
+func test_a_decrease_settles_log_flight_report() -> void:
+	var state := States.make_state({"p0": {"rage": 4}})
+	var s := _traced(state)
+
+	(s["effect_handler"] as EffectHandler).reduce_rage(0, 3)
+
+	assert_array(s["trace"]).is_equal(["log:rage_reduced", "flight:rage_decrease", "report:rage_changed(0,4,1)"])
+
+
+func test_the_reset_settles_log_flight_report() -> void:
+	var state := States.make_state({"p0": {"rage": 5}})
+	var s := _traced(state)
+
+	await (s["effect_handler"] as EffectHandler).rage_mover.reset(0)
+
+	assert_array(s["trace"]).is_equal(["log:rage_reduced", "flight:rage_reset", "report:rage_changed(0,5,0)"])
