@@ -970,13 +970,6 @@ func _restore_cancelled_play(player_id: int) -> void:
 		board.hand_manager.restore_drop_handled_card_position()
 
 
-func _threat_mod_for(pid: int) -> int:
-	## The threat label's modifier for a player (bug reports), on both host
-	## (ModifierBreakdown.threat_label_mod via the session) and client (the
-	## last broadcast).
-	return _session.match.threat_mod(pid)
-
-
 # --- Sound toggle ---
 
 const _VOLUME_VALUE_KEYS := ["STR_VOL_OFF", "25%", "50%", "75%", "100%"]
@@ -1680,7 +1673,10 @@ func _apply_remote_player_names(host_names: Array[String]) -> void:
 
 
 ## Host -> Client: valid actions and playable data (decoded by MultiplayerSync,
-## which keeps the playable data on the session's ClientMatchView).
+## which keeps the playable data on the session's ClientMatchView). `_playable`
+## stays unread here: dropping it from ClientBoard.receive_action_context is a
+## port change across all three boards (this one, the harness stub, the
+## headless board) for no gain.
 func _receive_action_context(actions: Array[int], _playable: Dictionary) -> void:
 	_action_pending = false
 	# Close a stale hand discard (an ask holding the hand) or play stage

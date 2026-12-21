@@ -27,16 +27,16 @@ class SeatDisplay extends RefCounted:
 	var cp_mod: int = 0
 	var threat_mod: int = 0
 	## Per battle zone (8): the CP modifier on its card.
-	var zone_cp_mods: Array = []
+	var zone_cp_mods: Array[int] = []
 	## Per strategy slot: the CP modifier on its card.
-	var strategy_cp_mods: Array = []
+	var strategy_cp_mods: Array[int] = []
 	## Per zone: the play-rank modifier for a card played there.
-	var zone_rank_mods: Array = []
+	var zone_rank_mods: Array[int] = []
 	var monster_cp_mod: int = 0
 	## Parallel to the hand: each card's play-cost modifier and its counter
 	## power preview (EffectQueries.get_hand_cp_preview, or a variable base).
-	var hand_rank_mods: Array = []
-	var hand_power_mods: Array = []
+	var hand_rank_mods: Array[int] = []
+	var hand_power_mods: Array[int] = []
 	## PlayerBoard.sync_to_state's badge marks: `zone_cp` (variable printed
 	## bases), `threat`, `zone_no_engage`, `zone_total_cp`; {} with no
 	## effect handler on a host.
@@ -52,6 +52,29 @@ class SeatDisplay extends RefCounted:
 			"hand_rank_mods": hand_rank_mods, "hand_power_mods": hand_power_mods,
 			"badge_marks": badge_marks,
 		}
+
+
+## `list[seat]`, or `fallback` past its end: a per-seat list shorter than
+## the table (the host's Head-to-head-only counter labels, a snapshot's
+## lists) answers the no-label value for the seats it lacks.
+static func entry_or(list: Array, seat: int, fallback: Variant) -> Variant:
+	return list[seat] if seat >= 0 and seat < list.size() else fallback
+
+
+## PlayerBoard.sync_to_state's badge marks from one seat's breakdowns (the
+## board's views: ModifierBreakdown.in_cp_view / in_threat_view): the
+## resolved variable printed bases ("counter power / threat level X") for
+## the plain-value badges, the zones whose card does not engage (5.16.1, the
+## greyed CP) and the battle cards' "add … to your total" bonuses
+## (EBP05-022). The host reads the breakdowns from its effect handler, a
+## client from the broadcast (no extra sync fields).
+static func badge_marks(zone_cp: Array, threat: Array, zone_total_cp: Array) -> Dictionary:
+	return {
+		"zone_cp": ModifierBreakdown.variable_zone_bases(zone_cp),
+		"threat": ModifierBreakdown.variable_base(threat, "threat_var_base"),
+		"zone_no_engage": ModifierBreakdown.non_engaging_zones(zone_cp),
+		"zone_total_cp": ModifierBreakdown.zone_amounts(zone_total_cp),
+	}
 
 
 ## True once there is a match to show: a host's TurnManager, a client's

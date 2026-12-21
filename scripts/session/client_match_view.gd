@@ -42,11 +42,11 @@ func seat_blanks(count: int) -> void:
 
 ## The next match of the session (match_reset): the snapshot is forgotten,
 ## each seat it had blank again, and the next broadcast draws the gradients.
+## The turn number and phase stay the last match's until the next broadcast
+## (the turn label does not flash "Turn 0" while the rematch starts).
 func reset() -> void:
 	seat_blanks(_players.size())
 	_current_seat = 0
-	_turn_number = 0
-	_phase = CardEnums.GamePhase.START
 	_playable = {}
 	_cp = []
 	_threat = []
@@ -67,8 +67,8 @@ func reset() -> void:
 ## its last value.
 func apply_snapshot(data: Dictionary, viewer: int) -> void:
 	_current_seat = int(data.get("current_player_id", _current_seat))
-	_turn_number = int(data.get("turn_number", 0))
-	_phase = int(data.get("current_phase", 0)) as CardEnums.GamePhase
+	_turn_number = int(data.get("turn_number", _turn_number))
+	_phase = int(data.get("current_phase", _phase)) as CardEnums.GamePhase
 	if data.has("cp_modifiers"):
 		_cp = _ints(data["cp_modifiers"])
 	if data.has("threat_modifiers"):
@@ -131,36 +131,23 @@ func seat_displays() -> Array[MatchView.SeatDisplay]:
 	for seat in range(_players.size()):
 		var d := MatchView.SeatDisplay.new()
 		d.player = _players[seat]
-		d.cp_mod = _at(_cp, seat, 0)
-		d.threat_mod = _at(_threat, seat, 0)
-		d.zone_cp_mods = _at(_zone_cp, seat, [])
-		d.strategy_cp_mods = _at(_strategy_cp, seat, [])
-		d.zone_rank_mods = _at(_zone_rank, seat, [])
-		d.monster_cp_mod = _at(_monster_cp, seat, 0)
-		d.hand_rank_mods = _at(_hand_rank, seat, [])
-		d.hand_power_mods = _at(_hand_power, seat, [])
-		d.badge_marks = _badge_marks(seat)
+		d.cp_mod = entry_or(_cp, seat, 0)
+		d.threat_mod = entry_or(_threat, seat, 0)
+		d.zone_cp_mods.assign(entry_or(_zone_cp, seat, []))
+		d.strategy_cp_mods.assign(entry_or(_strategy_cp, seat, []))
+		d.zone_rank_mods.assign(entry_or(_zone_rank, seat, []))
+		d.monster_cp_mod = entry_or(_monster_cp, seat, 0)
+		d.hand_rank_mods.assign(entry_or(_hand_rank, seat, []))
+		d.hand_power_mods.assign(entry_or(_hand_power, seat, []))
+		d.badge_marks = badge_marks(entry_or(_breakdowns.get("zone_cp", []), seat, []),
+				entry_or(_breakdowns.get("threat", []), seat, []),
+				entry_or(_breakdowns.get("zone_total_cp", []), seat, []))
 		out.append(d)
 	return out
 
 
-## The host's badge marks (HostMatchView._badge_marks), derived from the
-## breakdowns the broadcast already carries (no extra sync fields).
-func _badge_marks(pid: int) -> Dictionary:
-	var zone_cp: Array = _breakdowns.get("zone_cp", [])
-	var threat: Array = _breakdowns.get("threat", [])
-	var zone_total: Array = _breakdowns.get("zone_total_cp", [])
-	var own_zone_cp: Array = zone_cp[pid] if pid < zone_cp.size() else []
-	return {
-		"zone_cp": ModifierBreakdown.variable_zone_bases(own_zone_cp),
-		"threat": ModifierBreakdown.variable_base(threat[pid] if pid < threat.size() else [], "threat_var_base"),
-		"zone_no_engage": ModifierBreakdown.non_engaging_zones(own_zone_cp),
-		"zone_total_cp": ModifierBreakdown.zone_amounts(zone_total[pid] if pid < zone_total.size() else []),
-	}
-
-
 func threat_mod(seat: int) -> int:
-	return int(_at(_threat, seat, 0))
+	return int(entry_or(_threat, seat, 0))
 
 
 func zoom_entries(seat: int, location: String, index: int) -> Array:
@@ -179,10 +166,6 @@ func battle_zones(_seat: int, card_id: String) -> Array[int]:
 	elif zones_data is Array:
 		out.assign(zones_data)
 	return out
-
-
-static func _at(list: Array, seat: int, fallback: Variant) -> Variant:
-	return list[seat] if seat >= 0 and seat < list.size() else fallback
 
 
 static func _ints(raw: Variant) -> Array:

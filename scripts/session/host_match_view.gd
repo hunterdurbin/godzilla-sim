@@ -61,46 +61,25 @@ func seat_displays() -> Array[MatchView.SeatDisplay]:
 		var d := MatchView.SeatDisplay.new()
 		var p: PlayerState = state.players[seat]
 		d.player = p
-		d.cp_mod = _seat_label(labels, "cp", seat, 0)
-		d.threat_mod = _seat_label(labels, "threat", seat, 0)
-		d.zone_cp_mods = _seat_label(labels, "zone_cp", seat, [])
-		d.strategy_cp_mods = _seat_label(labels, "strategy_cp", seat, [])
-		d.monster_cp_mod = _seat_label(labels, "monster_cp", seat, 0)
+		# Silent past seat 1 on purpose until
+		# hunterdurbin/godzilla-sim-issue-tracker#233 (the All Together
+		# counter HUD): ModifierBreakdown.counter_labels is Head-to-head only.
+		d.cp_mod = entry_or(labels.get("cp", []), seat, 0)
+		d.threat_mod = entry_or(labels.get("threat", []), seat, 0)
+		d.zone_cp_mods.assign(entry_or(labels.get("zone_cp", []), seat, []))
+		d.strategy_cp_mods.assign(entry_or(labels.get("strategy_cp", []), seat, []))
+		d.monster_cp_mod = entry_or(labels.get("monster_cp", []), seat, 0)
 		if eh:
-			d.zone_rank_mods = eh.queries.get_zone_rank_modifiers(seat)
-			d.hand_rank_mods = _session.compute_hand_rank_mods(p)
-			d.hand_power_mods = _session.compute_hand_power_mods(p)
-			d.badge_marks = _badge_marks(eh.queries, seat)
+			var q := eh.queries
+			d.zone_rank_mods.assign(q.get_zone_rank_modifiers(seat))
+			d.hand_rank_mods.assign(_session.compute_hand_rank_mods(p))
+			d.hand_power_mods.assign(_session.compute_hand_power_mods(p))
+			d.badge_marks = badge_marks(
+					ModifierBreakdown.in_cp_view(q, seat, func() -> Array: return q.get_zone_cp_breakdown(seat)),
+					ModifierBreakdown.in_threat_view(q, seat, func() -> Array: return q.get_threat_level_breakdown(seat)),
+					ModifierBreakdown.zone_total_cp(q, seat))
 		out.append(d)
 	return out
-
-
-## `seat`'s entry of a counter-label list (GameSession.compute_counter_label_mods),
-## or `fallback` past its end. Silent on purpose until
-## hunterdurbin/godzilla-sim-issue-tracker#233 (the All Together counter
-## HUD): ModifierBreakdown.counter_labels is Head-to-head only, so seats past
-## 1 show no counter labels.
-static func _seat_label(labels: Dictionary, key: String, seat: int, fallback: Variant) -> Variant:
-	var per_seat: Array = labels.get(key, [])
-	return per_seat[seat] if seat < per_seat.size() else fallback
-
-
-## Badge marks for PlayerBoard.sync_to_state: resolved variable printed bases
-## ("counter power / threat level X") for the plain-value badges, the
-## zones whose card does not engage (5.16.1, the greyed CP) and the battle
-## cards' "add … to your total" bonuses (EBP05-022), read in the board's
-## views (ModifierBreakdown.in_cp_view / in_threat_view) like the modifiers
-## they are paired with. A client derives the same from the broadcast's
-## breakdowns (ClientMatchView).
-static func _badge_marks(q: EffectQueries, pid: int) -> Dictionary:
-	var zone_cp: Array = ModifierBreakdown.in_cp_view(q, pid, func() -> Array: return q.get_zone_cp_breakdown(pid))
-	var threat: Array = ModifierBreakdown.in_threat_view(q, pid, func() -> Array: return q.get_threat_level_breakdown(pid))
-	return {
-		"zone_cp": ModifierBreakdown.variable_zone_bases(zone_cp),
-		"threat": ModifierBreakdown.variable_base(threat, "threat_var_base"),
-		"zone_no_engage": ModifierBreakdown.non_engaging_zones(zone_cp),
-		"zone_total_cp": ModifierBreakdown.zone_amounts(ModifierBreakdown.zone_total_cp(q, pid)),
-	}
 
 
 func threat_mod(seat: int) -> int:
@@ -116,7 +95,7 @@ func zoom_entries(seat: int, location: String, index: int) -> Array:
 
 ## The rules engine's answer for the turn seat, the opponent argument the
 ## Play and Invade rules take being RulesEngine.any_opponent. What a remote
-## turn seat's action context carries (MultiplayerSync.compute_playable_data).
+## turn seat's action context carries (MatchHost._route_action_context).
 func playable() -> Dictionary:
 	var state := _state()
 	if state == null:

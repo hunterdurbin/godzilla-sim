@@ -56,7 +56,7 @@ static func build_body(board: Node) -> String:
 		lines.append("- **Monster:** %s (Zone %d)" % [monster_name, ps.monster_zone])
 		lines.append("- **Rage:** %d" % ps.rage)
 		lines.append("- **Counter Power:** %d" % ps.get_total_counter_power())
-		var threat_mod: int = board._threat_mod_for(pid)
+		var threat_mod: int = view.threat_mod(pid)
 		if threat_mod != 0:
 			lines.append("- **Threat Level:** %d (%d + %d effects)" % [ps.get_threat_level() + threat_mod, ps.get_threat_level(), threat_mod])
 		else:

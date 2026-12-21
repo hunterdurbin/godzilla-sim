@@ -276,12 +276,6 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 	return data
 
 
-## Host: what the turn seat can play now, as its action context carries it
-## (MatchView.playable, the host adapter's).
-func compute_playable_data() -> Dictionary:
-	return _session.match.playable()
-
-
 # --- Reset / resync helpers ---
 
 ## A rematch (the session's match_reset): the sync state starts afresh.

@@ -597,7 +597,8 @@ func _begin_drag(card: Control) -> void:
 		var card_id: String = card_data.get("id", "")
 		var hand_idx := _find_hand_index_by_id(card_id)
 		if hand_idx >= 0:
-			var playable_battle: Array = playable.get("battle_cards", [])
+			var playable_battle: Array[int] = []
+			playable_battle.assign(playable.get("battle_cards", []))
 			if hand_idx in playable_battle:
 				_drag_valid_zones = _match.battle_zones(player.player_id, card_id)
 				_drag_action = CardEnums.ActionType.PLAY_BATTLE
@@ -607,14 +608,16 @@ func _begin_drag(card: Control) -> void:
 		var hand_idx := _find_hand_index_by_id(card_id)
 		if hand_idx >= 0:
 			# Check if this monster can be played onto the current monster
-			var playable_monsters: Array = playable.get("monster_cards", [])
+			var playable_monsters: Array[int] = []
+			playable_monsters.assign(playable.get("monster_cards", []))
 			if hand_idx in playable_monsters:
 				var monster_zone_idx: int = player.monster_zone - 1
 				if monster_zone_idx >= 0 and monster_zone_idx < 8:
 					_drag_valid_zones = [monster_zone_idx]
 					_drag_action = CardEnums.ActionType.PLAY_MONSTER
 			# Any monster card can also be discarded for rage
-			var rage_cards: Array = playable.get("rage_cards", [])
+			var rage_cards: Array[int] = []
+			rage_cards.assign(playable.get("rage_cards", []))
 			if hand_idx in rage_cards:
 				_drag_can_rage = true
 
@@ -622,7 +625,8 @@ func _begin_drag(card: Control) -> void:
 		var card_id: String = card_data.get("id", "")
 		var hand_idx := _find_hand_index_by_id(card_id)
 		if hand_idx >= 0:
-			var playable_strategy: Array = playable.get("strategy_cards", [])
+			var playable_strategy: Array[int] = []
+			playable_strategy.assign(playable.get("strategy_cards", []))
 			if hand_idx in playable_strategy:
 				_drag_action = CardEnums.ActionType.PLAY_STRATEGY
 
@@ -631,7 +635,8 @@ func _begin_drag(card: Control) -> void:
 		var card_id: String = card_data.get("id", "")
 		var hand_idx := _find_hand_index_by_id(card_id)
 		if hand_idx >= 0:
-			var invade_cards: Array = playable.get("invade_cards", [])
+			var invade_cards: Array[int] = []
+			invade_cards.assign(playable.get("invade_cards", []))
 			if hand_idx in invade_cards:
 				_drag_can_invade = true
 
