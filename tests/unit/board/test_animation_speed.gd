@@ -105,7 +105,7 @@ func test_each_card_waits_for_the_cards_before_it_by_their_own_step() -> void:
 	var board: Control = auto_free(Control.new())
 	board.set_script(script)
 	var q := DelayRecordingQueue.new()
-	q.claim_hand = func(_seat: int, _ids: Array) -> Array: return [] # no GameSession needed
+	q.places = func(_loc: Dictionary) -> FlightPlace: return null # no GameSession needed
 	board.add_child(q)
 	add_child(board)
 	q.speed_override = 2.0
