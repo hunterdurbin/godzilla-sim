@@ -1,0 +1,179 @@
+extends GdUnitTestSuite
+
+## FlightQueue against FakePlaces (docs/architecture/maintainability-patterns.md
+## § T4, hunterdurbin/godzilla-sim-issue-tracker#265): what the queue asks
+## of the place at each end of a flight, and when. The queue reaches places
+## only through its injected `places`; real places are held to the same
+## seam by test_flight_place_contract.gd.
+
+const FakePlace := preload("res://tests/fixtures/fake_flight_place.gd")
+const CARD_SCENE := preload("res://scenes/cards/Card.tscn")
+
+var _root: Control
+var _queue: FlightQueue
+## Every place the queue asked for, by "side|area|index".
+var _places: Dictionary[String, FakePlace] = {}
+## Every location the queue asked about, as given.
+var _asked: Array[Dictionary] = []
+## The calls of every place, in order ("deck0 take_off 0").
+var _journal: Array[String] = []
+
+
+func before_test() -> void:
+	_places.clear()
+	_asked.clear()
+	_journal.clear()
+	_root = auto_free(Control.new())
+	_root.size = Vector2(1600, 1200)
+	_queue = FlightQueue.new()
+	_queue.places = _place
+	_root.add_child(_queue)
+	add_child(_root)
+	_queue.speed_override = 4.0
+
+
+func after_test() -> void:
+	_queue.clear()
+
+
+## The queue's `places`: a FakePlace per location, none off the board.
+func _place(loc: Dictionary) -> FlightPlace:
+	_asked.append(loc)
+	if LogPlace.side_of(loc) < 0:
+		return null
+	return _fake(loc)
+
+
+## The FakePlace at `loc`, made on first use.
+func _fake(loc: Dictionary) -> FakePlace:
+	var key := "%s%d" % [LogPlace.area_of(loc), LogPlace.side_of(loc)]
+	if LogPlace.index_of(loc) >= 0:
+		key += "_%d" % LogPlace.index_of(loc)
+	if not _places.has(key):
+		var place := FakePlace.new()
+		place.label = key
+		place.journal = _journal
+		_places[key] = place
+	return _places[key]
+
+
+func _deck_to_discard(ids: Array) -> Dictionary:
+	return CardFlight.make(ids, LogPlace.location(0, LogPlace.AREA_DECK),
+			LogPlace.location(0, LogPlace.AREA_DISCARD), CardFlight.CAUSE_DECK_REFILL, 1)
+
+
+func _until_idle() -> void:
+	for _i in range(600):
+		if not _queue.is_busy():
+			return
+		await get_tree().process_frame
+
+
+func test_a_queued_flight_holds_both_ends_in_the_frame_it_is_queued() -> void:
+	_queue.enqueue(_deck_to_discard(["A", "B"]))
+
+	assert_array(_journal).contains_exactly(["deck0 hold leaving", "discard0 hold arriving"])
+	var leaving: FlightLeg = _places["deck0"].legs[0]
+	assert_bool(leaving.leaving).is_true()
+	assert_str(leaving.area()).is_equal(LogPlace.AREA_DECK)
+	assert_array(leaving.ids()).contains_exactly(["A", "B"])
+	assert_str(leaving.kind).is_equal(FlightQueue.KIND_DIRECT)
+	assert_bool(leaving.is_stack).is_false()
+	var arriving: FlightLeg = _places["discard0"].legs[0]
+	assert_bool(arriving.leaving).is_false()
+	assert_str(arriving.area()).is_equal(LogPlace.AREA_DISCARD)
+
+
+func test_each_card_takes_off_then_lands_once() -> void:
+	_queue.enqueue(_deck_to_discard(["A", "B"]))
+	await _until_idle()
+
+	assert_array(_places["deck0"].calls_of("take_off")).contains_exactly(["take_off 0", "take_off 1"])
+	assert_array(_places["discard0"].calls_of("land")).contains_exactly(["land 0", "land 1"])
+	for k in range(2):
+		var took := _journal.find("deck0 take_off %d" % k)
+		var landed := _journal.find("discard0 land %d" % k)
+		assert_int(took).override_failure_message("card %d takes off before it lands: %s" % [k, _journal]) \
+				.is_less(landed)
+
+
+func test_speed_off_mid_queue_takes_off_and_lands_without_a_pose() -> void:
+	_queue.enqueue(_deck_to_discard(["A"]))
+	_queue.speed_override = 0.0 # before the group starts: it plays at Off
+	await _until_idle()
+
+	assert_array(_journal).contains_exactly([
+		"deck0 hold leaving", "discard0 hold arriving", "deck0 take_off 0", "discard0 land 0",
+	])
+
+
+func test_off_holds_nothing() -> void:
+	_queue.speed_override = 0.0
+	_queue.enqueue(_deck_to_discard(["A"]))
+
+	assert_array(_journal).is_empty()
+	assert_bool(_queue.is_busy()).is_false()
+
+
+func test_a_landing_place_not_shown_lands_the_card_with_no_flight() -> void:
+	_fake(LogPlace.location(0, LogPlace.AREA_DISCARD)).shown = false
+	_queue.enqueue(_deck_to_discard(["A"]))
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_array(_places["discard0"].calls_of("land")).contains_exactly(["land 0"])
+	assert_int(_queue._flying.size()).is_equal(0)
+	assert_bool(_queue.is_busy()).is_false()
+
+
+func test_a_landing_place_shown_flies_the_card_to_its_pose() -> void:
+	var discard := _fake(LogPlace.location(0, LogPlace.AREA_DISCARD))
+	discard.rect = Rect2(900, 600, 150, 210)
+	_queue.speed_override = 0.5
+	_queue.enqueue(_deck_to_discard(["A"]))
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_int(_queue._flying.size()).override_failure_message("the card flies").is_equal(1)
+	await _until_idle()
+	assert_int(_queue._flying.size()).is_equal(0)
+	assert_array(discard.calls_of("land")).contains_exactly(["land 0"])
+
+
+func test_clear_resets_every_place_used_once_and_drops_what_was_queued() -> void:
+	_queue.enqueue(_deck_to_discard(["A"]))
+	_queue.clear()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_queue.clear()
+
+	assert_array(_places["deck0"].calls_of("reset")).has_size(1)
+	assert_array(_places["discard0"].calls_of("reset")).has_size(1)
+	assert_array(_places["deck0"].calls_of("take_off")).is_empty()
+	assert_array(_places["discard0"].calls_of("land")).is_empty()
+
+
+func test_a_stand_in_the_place_hands_over_flies_and_is_freed_on_landing() -> void:
+	var stand_in: Control = CARD_SCENE.instantiate()
+	stand_in.top_level = true
+	_root.add_child(stand_in)
+	_fake(LogPlace.location(0, LogPlace.AREA_DECK)).stand_in = stand_in
+	_queue.enqueue(_deck_to_discard(["A"]))
+	await _until_idle()
+	await get_tree().process_frame
+
+	assert_bool(is_instance_valid(stand_in)).override_failure_message("the queue frees it").is_false()
+	assert_array(_places["deck0"].calls_of("pose")).override_failure_message(
+			"a card with a stand-in needs no leaving pose").is_empty()
+
+
+func test_a_token_has_no_place_to_leave_and_still_lands() -> void:
+	var zone := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
+	_queue.enqueue(CardFlight.make(["TOKEN"], {}, zone, CardFlight.CAUSE_PLAY_BATTLE, 1))
+	await _until_idle()
+
+	assert_bool(_asked.any(func(loc: Dictionary) -> bool: return loc.is_empty())) \
+			.override_failure_message("the queue asks where the token leaves from").is_true()
+	assert_array(_places.keys()).contains_exactly(["zone0_2"])
+	assert_str(_places["zone0_2"].legs[0].kind).is_equal(FlightQueue.KIND_SHOWCASE)
+	assert_array(_places["zone0_2"].calls_of("land")).contains_exactly(["land 0"])

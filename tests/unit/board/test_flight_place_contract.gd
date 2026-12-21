@@ -1,0 +1,246 @@
+extends GdUnitTestSuite
+
+## The FlightPlace contract (docs/architecture/maintainability-patterns.md
+## § T4, hunterdurbin/godzilla-sim-issue-tracker#265): every real place
+## passes it, on a bare PlayerBoard.tscn (no GameBoard, no FlightQueue).
+## Each case runs over every place of `_specs` — the hand, the deck, the
+## discard pile, a zone, a strategy zone, the monster, the rage stack — and
+## both ends of a flight there, and compares what the board shows
+## (`_view`) rather than how the place keeps it:
+## - `hold` gives a LeavingHold for a leaving end, an ArrivingHold for an
+##   arriving one, and every `pose` is a pose;
+## - a card takes off or lands once: a second call does nothing;
+## - `reset` drops every hold, and a hold made before it does nothing;
+## - a place not shown poses `shown = false`.
+## The places are `PlayerBoard.flight_place` (LegacyPlace while the place
+## kinds migrate; a new adapter joins `_specs`).
+
+const Cards := preload("res://tests/fixtures/cards.gd")
+const States := preload("res://tests/fixtures/states.gd")
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+
+const ZONE := 3
+const MONSTER_ZONE := 1
+const SUPPLY := "rage_supply"
+## The places whose LegacyPlace still poses a hidden board as shown:
+## `PlayerBoard.flight_rect` reads their slot or pile however the board is
+## drawn, and the queue flew to it before the seam too. Each place's own
+## adapter (T4a: deck, discard; T4b: zones, monster) poses it unshown and
+## takes its row out; the case below fails on a row that no longer needs
+## to be here.
+const LEGACY_SHOWN_WHEN_HIDDEN: Array[String] = [
+	LogPlace.AREA_DECK, LogPlace.AREA_DISCARD, LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER,
+]
+
+var _root: Control
+var _board: PlayerBoardScript
+var _hand: CardManager
+
+
+func before_test() -> void:
+	_root = auto_free(Control.new())
+	_root.size = Vector2(1600, 900)
+	_board = load("res://scenes/board/PlayerBoard.tscn").instantiate()
+	_board.player_id = 0
+	_board.size = Vector2(1200, 400)
+	_hand = load("res://scenes/cards/CardManager.tscn").instantiate()
+	_hand.position = Vector2(0, 450)
+	_root.add_child(_hand)
+	_board.hand_manager = _hand
+	_root.add_child(_board)
+	add_child(_root)
+	_board.sync_to_state(_state([]))
+	await get_tree().process_frame
+
+
+## The board's state: two hand cards (and `new_hand` after them), a deck,
+## a discard pile, a battle card in zone ZONE, a strategy card, the monster
+## in its first zone, and two rage.
+func _state(new_hand: Array) -> PlayerState:
+	var hand: Array = []
+	for id: String in ["H1", "H2"] + new_hand:
+		hand.append(Cards.battle(1, 1000, id))
+	var deck: Array = []
+	for i in range(5):
+		deck.append(Cards.battle(1, 1000, "DECK_%d" % i))
+	var player: PlayerState = States.make_state({"allow_illegal": true, "p0": {
+		"hand": hand, "main_deck": deck, "rage": 2, "monster_zone": MONSTER_ZONE,
+		"zone_cards": {ZONE: Cards.battle(1, 1000, "Z3")},
+		"strategy_zones": [Cards.strategy(1, "S0")],
+	}}).players[0]
+	for id: String in ["D1", "D2"]:
+		player.discard_pile.append(Cards.battle(1, 1000, id))
+	return player
+
+
+## One place of the board and a flight from it and to it: `leave` and
+## `arrive` are [ids of hold A, ids of hold B, the other end, cause].
+func _specs() -> Array[Dictionary]:
+	var rage: Array = [CardFlight.RAGE_CARD_ID]
+	return [
+		{"area": LogPlace.AREA_HAND, "index": -1,
+			"leave": [["H1"], ["H2"], LogPlace.AREA_DISCARD, CardFlight.CAUSE_EFFECT_DISCARD],
+			"arrive": [["N1"], ["N2"], LogPlace.AREA_DECK, CardFlight.CAUSE_DRAW]},
+		{"area": LogPlace.AREA_DECK, "index": -1,
+			"leave": [[""], [""], LogPlace.AREA_HAND, CardFlight.CAUSE_DRAW],
+			"arrive": [[""], [""], LogPlace.AREA_HAND, CardFlight.CAUSE_DECK_MOVE]},
+		{"area": LogPlace.AREA_DISCARD, "index": -1,
+			# D9 has left the pile in the state already (a host's board).
+			"leave": [["D9"], ["D9"], LogPlace.AREA_HAND, CardFlight.CAUSE_ADD_TO_HAND],
+			"arrive": [["D2"], ["D2"], LogPlace.AREA_HAND, CardFlight.CAUSE_EFFECT_DISCARD]},
+		{"area": LogPlace.AREA_ZONE, "index": ZONE,
+			"leave": [["Z3"], ["Z3"], LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY],
+			"arrive": [["Z3"], ["Z3"], LogPlace.AREA_HAND, CardFlight.CAUSE_PLAY_BATTLE]},
+		{"area": LogPlace.AREA_STRATEGY, "index": 0,
+			"leave": [["S0"], ["S0"], LogPlace.AREA_DISCARD, CardFlight.CAUSE_STRATEGY_CLEAR],
+			"arrive": [["S0"], ["S0"], LogPlace.AREA_HAND, CardFlight.CAUSE_PLAY_STRATEGY]},
+		{"area": LogPlace.AREA_MONSTER, "index": MONSTER_ZONE - 1,
+			"leave": [["T-MON"], ["T-MON"], LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY],
+			"arrive": [["T-MON"], ["T-MON"], LogPlace.AREA_HAND, CardFlight.CAUSE_PLAY_MONSTER]},
+		{"area": LogPlace.AREA_RAGE, "index": -1,
+			"leave": [rage, rage, SUPPLY, CardFlight.CAUSE_RAGE_DECREASE],
+			"arrive": [rage, rage, SUPPLY, CardFlight.CAUSE_RAGE_INCREASE]},
+	]
+
+
+func _place(spec: Dictionary) -> FlightPlace:
+	return _board.flight_place(spec["area"], spec["index"])
+
+
+## Hold `which` (0 = A, 1 = B) of `spec`'s leaving or arriving end.
+func _hold(spec: Dictionary, leaving: bool, which: int) -> FlightHold:
+	var end: Array = spec["leave" if leaving else "arrive"]
+	var here := LogPlace.location(0, spec["area"], spec["index"])
+	var there := LogPlace.location(0, end[2])
+	var flight := CardFlight.make(end[which], here if leaving else there, there if leaving else here, end[3], 1)
+	var kind: String = FlightQueue.KIND_BY_CAUSE.get(end[3], "")
+	return _place(spec).hold(FlightLeg.new(flight, here, leaving, kind, false))
+
+
+## A hand only claims the cards made in the frame its arrivals are held:
+## make the new ones now.
+func _prepare(spec: Dictionary, leaving: bool) -> void:
+	if spec["area"] == LogPlace.AREA_HAND and not leaving:
+		_board.sync_to_state(_state([]))
+		_board.sync_to_state(_state(["N1", "N2"]))
+
+
+func _act(held: FlightHold, k: int) -> void:
+	if held is LeavingHold:
+		(held as LeavingHold).take_off(k)
+	else:
+		(held as ArrivingHold).land(k)
+
+
+## What the board shows: its piles' counts and top card, its rage, which
+## hand cards show, and which field cards show (and as what).
+func _view() -> Dictionary:
+	var view := {
+		"deck": _board._deck_count_badge.text,
+		"discard": _board._discard_count_badge.text,
+		"discard_top": _board._discard_last_id,
+		"rage": "%s/%d" % [_board.rage_label.text, _board.rage_stack_count()],
+	}
+	for card: Control in _hand.get_cards():
+		if is_instance_valid(card) and not card.is_queued_for_deletion():
+			view["hand " + str(card.card_data.get("id", ""))] = not PlayerBoardScript.is_in_flight(card)
+	for place: Array in [[LogPlace.AREA_ZONE, ZONE], [LogPlace.AREA_STRATEGY, 0], [LogPlace.AREA_MONSTER, -1]]:
+		var card := _board.flight_target(place[0], place[1])
+		view["%s %d" % place] = "%s %s" % [str(card.card_data.get("id", "")),
+				str(not PlayerBoardScript.is_in_flight(card))] if card else "none"
+	return view
+
+
+func _label(spec: Dictionary, leaving: bool) -> String:
+	return "%s %d %s" % [spec["area"], spec["index"], "leaving" if leaving else "arriving"]
+
+
+func test_every_place_holds_the_end_it_is_asked_for() -> void:
+	for spec in _specs():
+		_place(spec).reset()
+		assert_bool(_hold(spec, true, 0) is LeavingHold).override_failure_message(_label(spec, true)).is_true()
+		assert_bool(_hold(spec, false, 0) is ArrivingHold).override_failure_message(_label(spec, false)).is_true()
+		_place(spec).reset()
+
+
+func test_every_pose_is_a_pose_before_and_after_its_card_moves() -> void:
+	for spec in _specs():
+		for leaving: bool in [true, false]:
+			_place(spec).reset()
+			_prepare(spec, leaving)
+			var held := _hold(spec, leaving, 0)
+			var label := _label(spec, leaving)
+			assert_object(held.pose(0)).override_failure_message(label + " before").is_not_null()
+			assert_object(held.pose(1)).override_failure_message(label + " past its cards").is_not_null()
+			_act(held, 0)
+			assert_object(held.pose(0)).override_failure_message(label + " after").is_not_null()
+			_place(spec).reset()
+
+
+func test_a_second_take_off_or_landing_does_nothing() -> void:
+	for spec in _specs():
+		for leaving: bool in [true, false]:
+			_place(spec).reset()
+			_prepare(spec, leaving)
+			_hold(spec, leaving, 1)
+			var only_b := _view()
+			_place(spec).reset()
+			_prepare(spec, leaving)
+			var a := _hold(spec, leaving, 0)
+			_hold(spec, leaving, 1)
+			_act(a, 0)
+			_act(a, 0)
+			assert_dict(_view()).override_failure_message("%s: %s, holding only B: %s" % [
+					_label(spec, leaving), _view(), only_b]).is_equal(only_b)
+			_place(spec).reset()
+
+
+func test_reset_drops_every_hold() -> void:
+	for spec in _specs():
+		for leaving: bool in [true, false]:
+			_place(spec).reset()
+			_prepare(spec, leaving)
+			var unheld := _view()
+			_hold(spec, leaving, 0)
+			_hold(spec, leaving, 1)
+			_place(spec).reset()
+			assert_dict(_view()).override_failure_message("%s: %s, before: %s" % [
+					_label(spec, leaving), _view(), unheld]).is_equal(unheld)
+
+
+func test_a_hold_made_before_reset_does_nothing() -> void:
+	for spec in _specs():
+		for leaving: bool in [true, false]:
+			_place(spec).reset()
+			_prepare(spec, leaving)
+			_hold(spec, leaving, 1)
+			var only_b := _view()
+			_place(spec).reset()
+			_prepare(spec, leaving)
+			var stale := _hold(spec, leaving, 0)
+			_place(spec).reset()
+			_hold(spec, leaving, 1)
+			_act(stale, 0)
+			assert_dict(_view()).override_failure_message("%s: %s, holding only B: %s" % [
+					_label(spec, leaving), _view(), only_b]).is_equal(only_b)
+			_place(spec).reset()
+
+
+func test_a_place_not_shown_poses_unshown() -> void:
+	_board.visible = false
+	_hand.visible = false
+	for spec in _specs():
+		for leaving: bool in [true, false]:
+			_place(spec).reset()
+			_prepare(spec, leaving)
+			var held := _hold(spec, leaving, 0)
+			if leaving:
+				# Before take-off a leaving hand card poses where the queue
+				# stands it in; that stand-in moves into the hand's place
+				# with its own adapter (T4a step 2).
+				_act(held, 0)
+			var gap := LEGACY_SHOWN_WHEN_HIDDEN.has(spec["area"])
+			assert_bool(held.pose(0).shown).override_failure_message(_label(spec, leaving) + (
+					" poses unshown now: take it out of LEGACY_SHOWN_WHEN_HIDDEN" if gap else "")) \
+					.is_equal(gap)
+			_place(spec).reset()

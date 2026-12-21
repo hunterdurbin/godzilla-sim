@@ -82,6 +82,7 @@ CHECKS=(
 	'check_tracker_refs.py'
 	'check_tutorial_step_keys.py'
 	'check_rank_up_rule_owner.py'
+	'check_flight_place_methods.py'
 	'check_log_message_tokens.py'
 	'check_log_kinds.py'
 	'check_card_log_emits.py'

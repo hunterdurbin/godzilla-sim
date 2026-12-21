@@ -26,8 +26,13 @@ var player_boards: Array[Control] = []
 var _flights: FlightQueue
 ## Per seat, the hand-panel cards the step before showed, by id
 ## (PlayerBoard.hand_departure): where a flight leaving a hand takes off
-## (FlightQueue.claim_hand_departures; hunterdurbin/godzilla-sim-issue-tracker#248).
+## (`_claim_hand_departures`; hunterdurbin/godzilla-sim-issue-tracker#248).
 var _hand_departures: Array[Dictionary] = [{}, {}]
+## Per seat, its hand panel as a flight place (`_flight_place`): a
+## LegacyPlace on its board whose hand claims are the panel's
+## (docs/architecture/maintainability-patterns.md § T4,
+## hunterdurbin/godzilla-sim-issue-tracker#265).
+var _hand_places: Array[LegacyPlace] = []
 
 # Deserialized player states for current snapshot (used by overlays)
 var _player_states: Array = []  # Array of PlayerState
@@ -125,8 +130,14 @@ func _ready() -> void:
 
 	_flights = FlightQueue.new()
 	_flights.name = "FlightQueue"
-	_flights.claim_hand = _claim_hand_cards
-	_flights.claim_hand_departures = _claim_hand_departures
+	_hand_places.clear()
+	for board: Control in player_boards:
+		var hand := LegacyPlace.new(board as PlayerBoardScript, LogPlace.AREA_HAND, -1)
+		hand.claim_hand = _claim_hand_cards
+		hand.claim_hand_departures = _claim_hand_departures
+		hand.late_claim = false
+		_hand_places.append(hand)
+	_flights.places = _flight_place
 	add_child(_flights)
 
 	# Set up turn slider
@@ -311,8 +322,19 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 
 # --- Hand display ---
 
+## The flight place at `loc` (FlightQueue.places): a seat's hand panel, else
+## its board's place; null off the board (a token's `from`).
+func _flight_place(loc: Dictionary) -> FlightPlace:
+	var seat := LogPlace.side_of(loc)
+	if seat < 0 or seat >= player_boards.size():
+		return null
+	if LogPlace.area_of(loc) == LogPlace.AREA_HAND:
+		return _hand_places[seat]
+	return (player_boards[seat] as PlayerBoardScript).flight_place(LogPlace.area_of(loc), LogPlace.index_of(loc))
+
+
 ## The hand-panel cards of seat `seat` a flight of `card_ids` lands as, hidden
-## until it lands (FlightQueue.claim_hand); null for a card not in the hand
+## until it lands (`_hand_places`' claim_hand); null for a card not in the hand
 ## shown.
 func _claim_hand_cards(seat: int, card_ids: Array) -> Array[Control]:
 	var grid := p1_hand_grid if seat == 0 else p2_hand_grid
@@ -332,7 +354,7 @@ func _claim_hand_cards(seat: int, card_ids: Array) -> Array[Control]:
 
 
 ## Seat `seat`'s hand-panel cards the step before showed for `card_ids`, in
-## the same order (FlightQueue.claim_hand_departures); {} for one not shown.
+## the same order (`_hand_places`' claim_hand_departures); {} for one not shown.
 func _claim_hand_departures(seat: int, card_ids: Array) -> Array[Dictionary]:
 	var places: Dictionary = _hand_departures[seat] if seat >= 0 and seat < _hand_departures.size() else {}
 	var out: Array[Dictionary] = []
