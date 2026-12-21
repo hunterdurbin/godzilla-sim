@@ -149,7 +149,8 @@ Related pieces elsewhere:
   handler, a choice button is the open ChoiceAsk's CHOICE_OPTION gesture
   (`SelectionController.press_choice_button`), so it answers; chrome — hand sort/toggles, trays,
   menus — is the one press still synthesized, inside the router),
-  `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked`, and
+  `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked` /
+  `pile_clicked` / `place_zoomed`, and
   `play_hand_card` for the hovered play (A / LT / RT on a hand card in free
   browse: `BEGIN_ACTION` with `source=pad`, then the card's pick; a pick the
   IntentPolicy refuses is refused, and a card the action's card pick would
@@ -158,8 +159,11 @@ Related pieces elsewhere:
   hunterdurbin/godzilla-sim-issue-tracker#184). The nav fakes no pointer
   press — `pressed.emit()`, `simulate_click()` or `select_card_at()` in it
   fails `scripts/tools/check_board_intents.py`. Free-browse A on a slot,
-  the discard or the monster deck still calls the board's click handler
-  (it opens a viewer — looking, no intent). **THE FOCUS INVARIANT**: while
+  the discard or the monster deck makes the click the pointer makes there
+  (the router's order: the F4 editor, an ask that takes the slot, else a
+  read-only `INSPECT`, which opens LookController's viewer), and Y on a
+  slot or the discard pile its `place_zoomed` (an `INSPECT` zoom;
+  hunterdurbin/godzilla-sim-issue-tracker#279). **THE FOCUS INVARIANT**: while
   the board is the top focus context, no control holds real focus (its
   provider answers null) — mirrored `ui_*` events therefore can't
   double-drive anything. Pad A still arrives twice (`pad_confirm` + the
