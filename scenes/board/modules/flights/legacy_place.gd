@@ -83,8 +83,12 @@ class Leaving:
 	func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
 		super(at, of_leg)
 
+	## The LegacyPlace this hold is on.
+	func _legacy() -> LegacyPlace:
+		return place as LegacyPlace
+
 	func start() -> void:
-		var legacy := place as LegacyPlace
+		var legacy := _legacy()
 		if leg.comes_back() or not is_instance_valid(legacy.board):
 			return
 		if not leg.is_stack:
@@ -109,10 +113,10 @@ class Leaving:
 			out.face_down = departure["face_down"]
 			out.shown = true
 			return out
-		return (place as LegacyPlace).rect_pose()
+		return _legacy().rect_pose()
 
 	func _take_off(k: int) -> Control:
-		var legacy := place as LegacyPlace
+		var legacy := _legacy()
 		if leg.is_stack or not is_instance_valid(legacy.board):
 			return null
 		var id := _id(k)
@@ -143,8 +147,12 @@ class Arriving:
 		super(at, of_leg)
 		_cards.resize(of_leg.ids().size())
 
+	## The LegacyPlace this hold is on.
+	func _legacy() -> LegacyPlace:
+		return place as LegacyPlace
+
 	func start() -> void:
-		var legacy := place as LegacyPlace
+		var legacy := _legacy()
 		if not is_instance_valid(legacy.board):
 			return
 		if not leg.comes_back():
@@ -161,7 +169,7 @@ class Arriving:
 	## Claim the hand cards not claimed yet (PlayerBoard.claim_hand_arrivals
 	## hides each one it finds).
 	func _claim() -> void:
-		var legacy := place as LegacyPlace
+		var legacy := _legacy()
 		if not is_instance_valid(legacy.board):
 			return
 		var ids := leg.ids()
@@ -193,7 +201,7 @@ class Arriving:
 	## A Showcase's field place: its rect, the field card it lands on and the
 	## card that card stands for. Anything else: its rect.
 	func pose(k: int) -> FlightPose:
-		var legacy := place as LegacyPlace
+		var legacy := _legacy()
 		if legacy.is_hand():
 			var on_hand := FlightPose.new()
 			var target := card(k)
@@ -211,7 +219,7 @@ class Arriving:
 		return out
 
 	func _land(k: int) -> void:
-		var legacy := place as LegacyPlace
+		var legacy := _legacy()
 		if not is_instance_valid(legacy.board):
 			return
 		var ids := leg.ids()
