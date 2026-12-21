@@ -2,52 +2,56 @@ class_name HeadlessBoard
 extends Node
 
 ## Server-side stand-in for game_board.gd. Sits on the room's node named
-## "GameBoard" (the name is part of the cross-scene RPC contract) and runs the
-## host game-flow logic ported from game_board.gd — with every UI concern
-## removed. Both human players run the regular client code path; this board
-## only ever executes the host path, so MultiplayerSync gets its HostPort and
-## keeps the no-op ClientBoard (hunterdurbin/godzilla-sim-issue-tracker#44).
+## "GameBoard" (the name is part of the cross-scene RPC contract). The host's
+## match flow is MatchHost's (ADR 0014,
+## hunterdurbin/godzilla-sim-issue-tracker#275): this board is its first
+## adapter, and seats nobody, so it keeps the no-op LocalSeats. Both human
+## players run the regular client code path; this board only ever executes
+## the host path, so MultiplayerSync gets its HostPort and keeps the no-op
+## ClientBoard (hunterdurbin/godzilla-sim-issue-tracker#44). What stays here
+## is the server's own: the stall watchdog, the stats upload, and the log,
+## flight and game-end wiring.
 ##
 ## TODO(M2): sound-event buffering (BoardSfx parity), stats upload, replay
-## send, rematch flow.
+## send.
 
 ## Set by GameRoom right after instantiation.
 var room: Node
 
 var _session: GameSession
 var _sync: MultiplayerSync
-var _first_player_result: int = -1
-var _first_player_chooser_id: int = -1
+var _match_host: MatchHost
 
 
 ## What the server receives from its clients, with the sender's seat
-## (MultiplayerSync drops seatless senders).
+## (MultiplayerSync drops seatless senders). The match flow's calls go to
+## MatchHost.
 class HostPort extends HostBoard:
-	var _board: HeadlessBoard
+	var _host: MatchHost
 
-	func _init(board: HeadlessBoard) -> void:
-		_board = board
+	func _init(host: MatchHost) -> void:
+		_host = host
 
 	func first_player_chosen(sender_player_id: int, chosen_id: int) -> void:
-		_board._first_player_chosen(sender_player_id, chosen_id)
+		_host.first_player_chosen(sender_player_id, chosen_id)
 
 	func concede(sender_player_id: int) -> void:
-		_board._concede(sender_player_id)
+		_host.concede(sender_player_id)
 
 	func can_claim_win(sender_player_id: int) -> bool:
-		return _board.room != null and _board.room.can_claim_win(sender_player_id)
+		return _host.can_claim_win(sender_player_id)
 
 	func rematch_requested(sender_player_id: int) -> void:
-		_board._mark_rematch_want(sender_player_id)
+		_host.rematch_requested(sender_player_id)
 
 	func rematch_with_deck(sender_player_id: int, payload: Dictionary) -> void:
-		_board._rematch_with_deck(sender_player_id, payload)
+		_host.rematch_with_deck(sender_player_id, payload)
 
-	func rematch_declined(_sender_player_id: int) -> void:
-		_board._reset_rematch_wants()
+	func rematch_declined(sender_player_id: int) -> void:
+		_host.rematch_declined(sender_player_id)
 
 	func resume_action_prompt(valid_actions: Array) -> void:
-		_board._on_awaiting_action(valid_actions)
+		_host.resume_action_prompt(valid_actions)
 
 
 const BOARD_SFX := preload("res://scenes/board/modules/board_sfx.gd")
@@ -56,7 +60,14 @@ const BOARD_SFX := preload("res://scenes/board/modules/board_sfx.gd")
 func _ready() -> void:
 	_session = get_node("GameSession")
 	_sync = get_node("GameSession/MultiplayerSync")
-	_sync.host_board = HostPort.new(self)
+	_match_host = _session.host_match(LocalSeats.new())
+	_match_host.claim_win_check = _room_allows_claim_win
+	_match_host.log_message.connect(_on_log_message)
+	_match_host.match_changed.connect(_note_activity)
+	_match_host.rematch_deck_changed.connect(_on_rematch_deck_changed)
+	_match_host.rematch_agreed.connect(_on_rematch_agreed)
+	_session.session_started.connect(_on_match_built)
+	_sync.host_board = HostPort.new(_match_host)
 	# Sound concern: SfxManager is inert headless, but BoardSfx queues each
 	# sound on MultiplayerSync so clients hear opponent actions.
 	var board_sfx: Node = BOARD_SFX.new()
@@ -74,19 +85,18 @@ func start_match(config: SessionConfig) -> void:
 	router.on_pre_remote_dispatch = func() -> void:
 		_sync.broadcast_state()
 		_sync.flush_broadcast()
-	router.on_pending_interaction = func(method: String, args: Array, player_id: int) -> void:
-		_sync._pending_interaction = {"method": method, "args": args, "player": player_id}
+	router.on_pending_interaction = _sync.record_pending_interaction
 
 	# Every seat is played on a client; the server watches from none.
 	_session.bind_server_table(config.seat_count)
-	var tm := _session.start_host_session(CardData, -1, {}, config)
+	_start_stall_watchdog()
+	_match_host.start(config)
 
-	tm.phase_started.connect(_on_phase_started)
-	tm.phase_ended.connect(_on_phase_ended)
-	tm.sub_phase_changed.connect(_on_sub_phase_changed)
-	tm.awaiting_player_action.connect(_on_awaiting_action)
-	tm.turn_started.connect(_on_turn_started)
-	tm.player_input.confirmation_requested.connect(_on_confirmation_requested)
+
+## Each match's own wiring, once its TurnManager is built (the first match
+## and every rematch; before MatchHost flips for the first player).
+func _on_match_built() -> void:
+	var tm: TurnManager = _session.turn_manager
 	tm.game_ended.connect(_on_game_ended)
 	# Both log sources, as the board's LogChat binds them: the turn flow's
 	# and the engine's (plays, effects, rule actions, counters).
@@ -95,17 +105,9 @@ func start_match(config: SessionConfig) -> void:
 	# Card flights ride the broadcast, blanked per seat (ADR 0012).
 	tm.events.card_flight.connect(_sync.queue_flight)
 
-	for player in tm.game_state.players:
-		player.hand_changed.connect(_on_state_changed)
-		player.zones_changed.connect(_on_state_changed)
-		player.rage_changed.connect(_on_state_changed.unbind(1))
-		player.monster_changed.connect(_on_state_changed)
-		player.discard_changed.connect(_on_state_changed)
-		player.deck_changed.connect(_on_state_changed)
-		player.strategy_zones_changed.connect(_on_state_changed)
 
-	_start_stall_watchdog()
-	await _start_first_player_flow()
+func _room_allows_claim_win(seat: int) -> bool:
+	return room != null and room.can_claim_win(seat)
 
 
 ## Diagnostics: if the engine goes quiet for a long stretch mid-match, log
@@ -115,15 +117,19 @@ var _last_activity_ms: int = 0
 var _stall_watchdog_started := false
 
 func _start_stall_watchdog() -> void:
-	_last_activity_ms = Time.get_ticks_msec()
+	_note_activity()
 	if _stall_watchdog_started:
-		return # rematch re-enters start_match; one timer is enough
+		return # one timer for every match of the room
 	_stall_watchdog_started = true
 	var timer := Timer.new()
 	timer.wait_time = 30.0
 	timer.timeout.connect(_check_stall)
 	add_child(timer)
 	timer.start()
+
+
+func _note_activity() -> void:
+	_last_activity_ms = Time.get_ticks_msec()
 
 
 func _check_stall() -> void:
@@ -141,88 +147,14 @@ func _check_stall() -> void:
 		str(_sync._pending_interaction).left(160)])
 
 
-## Coin flip + remote first-player choice (ported from game_board's
-## multiplayer branch — the server is never the chooser).
-func _start_first_player_flow() -> void:
-	var chooser_id := randi() % 2
-	_on_log_message(GameLog.coin_flip_won(chooser_id))
-	_first_player_result = -1
-
-	_sync.broadcast_state()
-	_sync.flush_broadcast()
-	var chooser_peer: int = room.peer_for_player(chooser_id)
-	var other_peer: int = room.peer_for_player(1 - chooser_id)
-	_first_player_chooser_id = chooser_id
-	if other_peer > 0:
-		_sync._rpc_first_player_waiting.rpc_id(other_peer)
-	if chooser_peer > 0:
-		_sync._rpc_first_player_choice_requested.rpc_id(chooser_peer)
-
-	while _first_player_result < 0:
-		await get_tree().process_frame
-
-	_sync._rpc_cleanup_first_player.rpc()
-	_session.first_player_id = _first_player_result
-	_on_log_message(GameLog.first_player_chose(_first_player_result, true))
-	_session.turn_manager.start_game(_first_player_result)
-
-
-# --- TurnManager signal handlers (host flow, broadcast-only) ---
-
-func _on_phase_started(_phase: CardEnums.GamePhase) -> void:
-	_sync.broadcast_state()
-
-
-func _on_phase_ended(_phase: CardEnums.GamePhase) -> void:
-	_sync.broadcast_state()
-
-
-func _on_sub_phase_changed(_sub_index: int) -> void:
-	_sync.broadcast_state()
-
-
-func _on_turn_started(player_id: int) -> void:
-	_session.match_clock.turn_started(player_id, Time.get_ticks_msec())
-
-
-func _on_state_changed() -> void:
-	_last_activity_ms = Time.get_ticks_msec()
-	_sync.broadcast_state()
-
+# --- Match wiring ---
 
 func _on_log_message(token: Dictionary) -> void:
 	_sync.queue_log_token(token)
 
 
-## Action context must arrive at the active player after fresh state.
-## Also the replay target for resync_client() when no prompt is pending.
-func _on_awaiting_action(valid_actions: Array) -> void:
-	_sync.broadcast_state()
-	_sync.flush_broadcast()
-	var active_id: int = _session.turn_manager.game_state.current_player_id
-	var playable := _sync.compute_playable_data()
-	var actions_json := JSON.stringify(valid_actions)
-	var playable_json := JSON.stringify(playable)
-	_sync._pending_interaction = {"method": "action_context", "args": [actions_json, playable_json], "player": active_id}
-	var peer: int = room.peer_for_player(active_id)
-	print("[HeadlessBoard %s] action context -> player %d (peer %d)" % [room.code, active_id, peer])
-	if peer > 0:
-		RpcLogger.log_send("receive_action_context", actions_json.length() + playable_json.length())
-		_sync._rpc_receive_action_context.rpc_id(peer, actions_json, playable_json)
-
-
-func _on_confirmation_requested(prompt: String, setting: String) -> void:
-	_sync.flush_broadcast()
-	var current_pid: int = _session.turn_manager.game_state.current_player_id
-	_sync._pending_interaction = {"method": "confirmation", "args": [prompt, setting], "player": current_pid}
-	var peer: int = room.peer_for_player(current_pid)
-	if peer > 0:
-		RpcLogger.log_send("confirmation_requested", prompt.length() + setting.length())
-		_sync._rpc_confirmation_requested.rpc_id(peer, prompt, setting)
-
-
 func _on_game_ended(winner_id: int, reason_key: String) -> void:
-	_sync._pending_interaction = {}
+	_sync.clear_pending_interaction()
 	_sync.broadcast_state()
 	_sync.flush_broadcast()
 	_sync._rpc_receive_game_ended.rpc(winner_id, reason_key)
@@ -271,78 +203,17 @@ func _upload_stats(winner_id: int, reason_key: String) -> void:
 	)
 
 
-# --- Host-received events (HostPort) ---
-
-## The chooser's client answered the first-player prompt.
-func _first_player_chosen(sender_player_id: int, chosen_id: int) -> void:
-	if sender_player_id != _first_player_chooser_id:
-		push_warning("[HeadlessBoard] Rejected first-player choice: sender is not the chooser")
-		return
-	if chosen_id == 0 or chosen_id == 1:
-		_first_player_result = chosen_id
-		_first_player_chooser_id = -1
-
-
-## A client conceded mid-game.
-func _concede(loser_id: int) -> void:
-	if _session.turn_manager == null or _session.turn_manager.is_game_over:
-		return
-	_session.turn_manager.concede(loser_id)
-
-
 # --- Rematch (server-mediated) ---
 # Clients broadcast their rematch request (the opposing client shows it as a
-# peer signal); the server tracks both seats and restarts the match when both
-# have asked. A decline resets the negotiation.
+# peer signal); MatchHost tracks every seat's and announces when all have
+# asked. A changed deck lives on the room's seat, which builds the config.
 
-var _rematch_wants: Array[bool] = [false, false]
-
-
-func _rematch_with_deck(pid: int, payload: Dictionary) -> void:
-	# Mid-match a deck change would stick for the next rematch even if the
-	# player never asked for one at game end: ignore it, as _mark_rematch_want does.
-	if not _rematch_open(pid):
-		push_warning("[HeadlessBoard] Ignored rematch deck from player %d: the match is not over" % pid)
-		return
-	var monster_entries: Array = payload.get("monster", [])
-	var main_entries: Array = payload.get("main", [])
-	var errors := FormatValidator.validate(room.format, monster_entries, main_entries)
-	if not errors.is_empty():
-		push_warning("[HeadlessBoard] Rejected rematch deck from player %d: %s" % [pid, str(errors)])
-		return
-	room.update_seat_deck(pid, str(payload.get("deck_name", "")), monster_entries, main_entries)
-	_mark_rematch_want(pid)
+func _on_rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array, main_entries: Array) -> void:
+	room.update_seat_deck(seat, deck_name, monster_entries, main_entries)
 
 
-## A decline resets the negotiation.
-func _reset_rematch_wants() -> void:
-	_rematch_wants = [false, false]
-
-
-## A seated player may ask for a rematch (and change deck for it) only once
-## the match is over.
-func _rematch_open(pid: int) -> bool:
-	return pid >= 0 and pid <= 1 and _session.turn_manager != null and _session.turn_manager.is_game_over
-
-
-func _mark_rematch_want(pid: int) -> void:
-	if not _rematch_open(pid):
-		return
-	_rematch_wants[pid] = true
-	if _rematch_wants[0] and _rematch_wants[1]:
-		_execute_server_rematch()
-
-
-func _execute_server_rematch() -> void:
+func _on_rematch_agreed() -> void:
 	print("[HeadlessBoard %s] Rematch: rebuilding session" % room.code)
-	_rematch_wants = [false, false]
-	_sync.clear_broadcast_buffers()
-	_session.reset_match_facts()
-	_first_player_result = -1
-	_sync.reset_for_rematch()
 	room.match_over = false
-	# Clients reset their boards first (ordered RPC stream guarantees this
-	# lands before the new match's first-player prompts).
-	_sync._rpc_execute_rematch.rpc()
-	start_match(room.build_session_config())
-
+	_note_activity()
+	_match_host.restart(room.build_session_config())
