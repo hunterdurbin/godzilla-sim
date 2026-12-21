@@ -1,0 +1,66 @@
+class_name FlightLeg
+extends RefCounted
+
+## One end of one card flight, as FlightQueue hands it to the place at that
+## end (`FlightPlace.hold`; docs/architecture/maintainability-patterns.md
+## § T4, hunterdurbin/godzilla-sim-issue-tracker#265): where the cards
+## leave or land, which cards, and the flight it belongs to. A plain
+## record: the queue fills it, the place reads it.
+
+## The flight (CardFlight), as queued for this board's seat.
+var flight: Dictionary
+## The location (LogPlace) of this end: the flight's `from` for a leaving
+## end, its `to` for an arriving one.
+var location: Dictionary
+## Whether this is the end the cards leave from.
+var leaving: bool
+## The flight's animation kind (FlightQueue.KIND_*).
+var kind: String
+## Whether the cards fly as one stack, the top one drawn (a field move;
+## FlightQueue.Entry.is_stack): the whole stack leaves and lands as card 0.
+var is_stack: bool
+
+
+func _init(of_flight: Dictionary, at: Dictionary, is_leaving: bool, animation_kind: String,
+		as_stack: bool) -> void:
+	flight = of_flight
+	location = at
+	leaving = is_leaving
+	kind = animation_kind
+	is_stack = as_stack
+
+
+## The flight's card ids, in the order they fly ("" for a card this seat
+## may not see).
+func ids() -> Array:
+	return flight.get(CardFlight.KEY_CARD_IDS, [])
+
+
+func side() -> int:
+	return LogPlace.side_of(location)
+
+
+func area() -> String:
+	return LogPlace.area_of(location)
+
+
+func index() -> int:
+	return LogPlace.index_of(location)
+
+
+func from() -> Dictionary:
+	return flight.get(CardFlight.KEY_FROM, {})
+
+
+func to() -> Dictionary:
+	return flight.get(CardFlight.KEY_TO, {})
+
+
+func cause() -> String:
+	return str(flight.get(CardFlight.KEY_CAUSE, ""))
+
+
+## A resolving ability's card, a reveal, a shuffle: from = to, the cards
+## never leave their place.
+func comes_back() -> bool:
+	return LogPlace.same(from(), to())
