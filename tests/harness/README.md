@@ -62,31 +62,60 @@ the lobby's own deck RPC, and `start_lan_game` changes both into
 GameBoard. Then both play through the UI, as in the dedicated-server pilot.
 What it exercises on the host: the engine in GameBoard, `_start_game`'s coin
 flip and both first-player branches (the RPC to the client chooser, or the
-local choice plus `first_player_waiting`; which side wins the flip is
-random, so a run's split is printed — the runner checks one choice per
-match), the action-context and confirmation sends (both pilots turn
-auto-draw off, so the client answers draw confirmations), game end, the
+local choice plus `first_player_waiting`). The flip is an unseeded
+`randi() % 2`, so the host pilot seeds the global RNG just before each
+match's (before pressing Start, and before its rematch press): from
+`($SEED + match) * 1000` it tries seeds, replaying MatchFactory's two
+main-deck shuffles and the flip, until the client wins match 1, the host
+match 2, the client match 3 — the runner checks one choice per match and,
+with 2+ games, that both sides chose. Then the action-context and
+confirmation sends (both pilots turn auto-draw off, so the client answers
+draw confirmations), game end, the
 replay send, and `_execute_rematch` twice: rematch 1 the host asks first and
 the client then asks with a changed deck (the host starts it from
 `rpc_rematch_with_deck`), rematch 2 the client asks first and the host
 then asks with a changed deck (the host starts it from its own press). The
-client leaves after the last game; the host takes the decline or the
-disconnect and leaves.
+changer logs `rematch deck: seat S match M '<deck>' cards=<token>` (the
+token hashes the decklist's monster and main card ids) and the host, once
+per match, `match M seat S starts with '<deck>' cards=<token>` from each
+seat's PlayerState; the runner requires the host line for every change, so
+a rematch that kept the old deck fails. The client leaves after the last
+game; the host takes the decline or the disconnect and leaves.
 
 It cannot force a play-cancel: the client sees one only when the engine
 cancels its play (a declined optional cost, a blocked Invade 1), which
 random play reaches only sometimes — the PASS lines report
 `play_cancels=` (the host's sends, the client's receives) but the runner
-doesn't require it. `TableView.rematch()` is NEGOTIATED for any table with
+doesn't require it. That route is covered by MatchHost's unit test
+instead: `tests/unit/session/test_match_host.gd`
+(`test_a_cancelled_play_is_restored_on_the_acting_seats_screen`, the
+seat routing of `play_cancelled` — the RPC to a remote seat, the board
+for a local one). `TableView.rematch()` is NEGOTIATED for any table with
 a remote seat, so the IMMEDIATE path (solo, bot) is not this leg's; the
 lobby's version-mismatch and disconnect paths aren't driven either.
 
 Pass contract: both pilots print `[Pilot <role>] PASS (matches=R+1 ...)`
 within `$TIMEOUT_S` (900), each logs R `rematch executing` lines, the
-first-player choices add up to R+1, no log has `DESYNC` (the client's
+first-player choices add up to R+1 with both sides choosing (2+ games),
+every changed rematch deck is what its seat starts the next match with on
+the host, the host leaks at most `$LEAK_MAX` instances besides suspended
+coroutines at exit, no log has `DESYNC` (the client's
 state-hash check against every host broadcast) or `SCRIPT ERROR`, and the
 runner ends `LISTEN PASS`; anything else is `LISTEN FAIL`. Like every
-runner it polls the logs for the verdict and `kill -9`s only its own PIDs.
+runner it polls the logs for the verdict (`lib.sh`'s
+`harness_wait_verdicts`, shared with `run_pilot.sh`) and `kill -9`s only
+its own PIDs.
+
+**Leak baseline (`LEAK_MAX`).** The host runs with `--verbose`, so Godot
+lists each instance leaked at exit (`Leaked instance: ...`); the runner
+waits up to 30 s for the host to exit and prints, on the host's line,
+`leaked=N (LEAK_MAX=M) coroutines=K`. `N` counts the leaked instances that
+are not `GDScriptFunctionState` — an engine object or node, a match not torn
+down — and fails above `$LEAK_MAX`, default 0 (today's count in every run).
+`K` counts the suspended coroutines (`GDScriptFunctionState`), reported but
+not gated: a 3-game run leaves 1 to 16 of them, varying run to run. Raise
+the knob only to land a known leak; a host that hasn't exited in 30 s
+fails too.
 
 ## Pieces
 

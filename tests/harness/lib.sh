@@ -50,6 +50,16 @@ harness_port() {
   echo "$p"
 }
 
+# Wait up to $2 seconds for process $1 to exit; return 1 if it hasn't.
+harness_wait_exit() {
+  local waited=0
+  while kill -0 "$1" 2>/dev/null; do
+    [ "$waited" -ge "$2" ] && return 1
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
 # Start the dedicated server on $1 with extra flags $2..., logging to $LOGDIR,
 # and wait for it to listen. Sets SERVER_PID.
 harness_start_server() {
@@ -64,4 +74,42 @@ harness_start_server() {
     cat "$LOGDIR/server.log"
     return 1
   fi
+}
+
+# An OnlinePilot's verdict line: `[Pilot creator] PASS (...)` / `... FAIL ...`.
+HARNESS_VERDICT_RE='^\[Pilot [a-z]+\] (PASS|FAIL)'
+
+# Wait until every log $2... holds a pilot verdict line, polling every 3 s.
+# After $1 seconds without them, print the FAIL line and return 1.
+harness_wait_verdicts() {
+  local timeout_s="$1"
+  shift
+  local deadline=$(( $(date +%s) + timeout_s ))
+  local log all
+  while :; do
+    all=1
+    for log in "$@"; do
+      grep -qE "$HARNESS_VERDICT_RE" "$log" || all=0
+    done
+    [ "$all" -eq 1 ] && return 0
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      echo "FAIL: no verdict after ${timeout_s}s"
+      return 1
+    fi
+    sleep 3
+  done
+}
+
+# Grep every log in dir $1 for DESYNC and SCRIPT ERROR, print
+# `=== Summary: $2, files-with-desyncs=N, files-with-script-errors=M ($3: $1) ===`
+# and the first hits; return 1 if any log has either.
+harness_log_errors() {
+  local dir="$1" label="$2" what="$3"
+  local desyncs errors status=0
+  desyncs=$(grep -l "DESYNC" "$dir"/*.log 2>/dev/null | wc -l | tr -d ' ')
+  errors=$(grep -l "SCRIPT ERROR" "$dir"/*.log 2>/dev/null | wc -l | tr -d ' ')
+  echo "=== Summary: $label, files-with-desyncs=$desyncs, files-with-script-errors=$errors ($what: $dir) ==="
+  if [ "$desyncs" != "0" ]; then grep -h "DESYNC" "$dir"/*.log | head -5; status=1; fi
+  if [ "$errors" != "0" ]; then grep -hA3 "SCRIPT ERROR" "$dir"/*.log | head -20; status=1; fi
+  return $status
 }
