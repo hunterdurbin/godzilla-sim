@@ -139,6 +139,7 @@ func _ready() -> void:
 	if session_node is GameSession:
 		session = session_node
 		session.session_started.connect(_bind)
+		session.match_reset.connect(_on_match_reset)
 	else:
 		push_error("[EffectUIRouter] Must be a child of GameSession.")
 	multiplayer_sync = get_node_or_null("../MultiplayerSync")
@@ -277,6 +278,12 @@ func _show_banner() -> void:
 		_hide_banner()
 		return
 	ability_banner_show.call(summary.get("card_id", ""), summary.get("label", ""))
+
+
+## A rematch (the session's match_reset): a mid-effect banner must not
+## outlive its match.
+func _on_match_reset() -> void:
+	_hide_banner()
 
 
 func _hide_banner() -> void:

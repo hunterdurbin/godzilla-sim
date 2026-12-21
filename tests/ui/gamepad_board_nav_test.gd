@@ -1025,15 +1025,36 @@ func _ready() -> void:
 		await _tick(2)
 		assert(not debug_overlay.visible, "second F3 did not hide the overlay")
 
-	# --- Rematch: the reset clears the cursor's mode with no ask open — a
-	# match can end mid play stage (card_to_zone here), which no ask's close
-	# announces ---
+	# --- Rematch: every module resets itself on the session's match_reset
+	# (hunterdurbin/godzilla-sim-issue-tracker#276). The reset clears the
+	# cursor's mode with no ask open — a match can end mid play stage
+	# (card_to_zone here), which no ask's close announces ---
 	sel._enter_zone_selection() # no card needed: the battle-card zones (the hand may be empty by now)
 	await _tick(2)
 	assert(nav._mode == "card_to_zone" and not board.asks.is_open(),
 		"setup: no card_to_zone stage for the rematch leg: %s" % nav._mode)
+	var overlays: Array[Control] = [board.deck_search_overlay, board.deck_arrange_overlay,
+		board.card_pool_select_overlay, board.discard_view_overlay, board.monster_deck_view_overlay,
+		board.zone_stack_view_overlay, board.card_zoom_overlay]
+	board.discard_view_overlay.visible = true
+	board.card_zoom_overlay.visible = true
+	board.end_game_panel.visible = true
+	assert(not board._log_chat.log_tokens.is_empty(), "setup: the match logged nothing")
 	board._execute_rematch() # the reset runs synchronously up to its first frame wait
 	assert(nav._mode == "none", "rematch left the cursor in a stale mode: %s" % nav._mode)
+	assert(not board.asks.is_open(), "rematch left an ask open")
+	for overlay in overlays:
+		assert(not overlay.visible, "rematch left %s shown" % overlay.name)
+	assert(not board.end_game_panel.visible, "rematch left the end panel shown")
+	assert(board._log_chat.log_tokens.is_empty(), "rematch kept the finished match's log")
+	assert(not sel.waiting_for_zone_select and sel.selected_card_id.is_empty(),
+		"rematch kept the selection's play stage")
+	assert(board._tracker._tracker_queue.is_empty() and board._tracker._tracker_last_phase == -1,
+		"rematch kept the turn tracker's queue")
+	for seat in range(board.player_boards.size()):
+		assert(board.player_boards[seat].monster_card == null and board.player_hands[seat].get_card_count() == 0,
+			"rematch kept seat %d's cards" % seat)
+	assert(not board._first_player.choosing and not board._action_pending, "rematch kept a pending flow")
 	await _tick(10) # the new match starts
 	assert(nav._is_active(), "module wedged after the rematch")
 

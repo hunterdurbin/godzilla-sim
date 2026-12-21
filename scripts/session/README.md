@@ -227,7 +227,22 @@ still never broadcast.
 Match facts both peers know live on GameSession, not on a board:
 `first_player_id` and `match_clock` (`MatchClock`), cleared for a rematch
 by `reset_match_facts()`; the sub-phase comes from
-`game_state.current_sub_phase`. The session layer reads no board field:
+`game_state.current_sub_phase`.
+
+**The match reset.** `GameSession.reset_match()` starts the session's next
+match afresh on any peer: it clears the match facts, then emits
+`match_reset`, on which every module holding match state resets itself
+(hunterdurbin/godzilla-sim-issue-tracker#276) — MultiplayerSync its delta
+streams and in-flight prompt, EffectUIRouter its ability banner, and on the
+board each module its own (`scenes/board/modules/README.md`). A board's
+rematch (`GameBoard._execute_rematch`, host and client alike) calls it
+first; a host then starts the next match. The dedicated server's rematch
+still clears the facts and MultiplayerSync by hand (HeadlessBoard) until
+MatchHost's `restart()` (hunterdurbin/godzilla-sim-issue-tracker#275) emits
+the reset. Tests: `tests/unit/session/test_session_match_reset.gd`,
+`tests/unit/board/test_match_reset.gd`.
+
+The session layer reads no board field:
 MultiplayerSync and EffectUIRouter ask `table.viewer()` for whose side this
 screen shows (hunterdurbin/godzilla-sim-issue-tracker#264).
 

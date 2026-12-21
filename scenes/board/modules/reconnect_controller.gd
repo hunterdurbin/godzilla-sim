@@ -43,15 +43,39 @@ func _ready() -> void:
 	_board = get_parent()
 	_session = _board.get_node_or_null("GameSession")
 	_table = BoardModule.find_table(self)
+	_session.match_reset.connect(_on_match_reset)
 
 
-## Build the overlay and listen for peer disconnect/reconnect. Multiplayer only.
+## The next match starts: its disconnect clock from zero, and the reconnect
+## session saved again with a fresh timestamp.
+func _on_match_reset() -> void:
+	cumulative_seconds = 0.0
+	if _table.has_remote_seats():
+		save_session()
+
+
+## Save the reconnect session for app-restart recovery (online only): at
+## match start (setup) and on every rematch.
+func save_session() -> void:
+	if NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
+		GameSettings.save_reconnect_session(
+			NetworkManager.get_game_code(),
+			NetworkManager.is_host(),
+			NetworkManager.format,
+			NetworkManager.is_public_room,
+			NetworkManager.room_token,
+		)
+
+
+## Build the overlay, listen for peer disconnect/reconnect and save the
+## reconnect session. Multiplayer only.
 func setup() -> void:
 	_build_overlay()
 	NetworkManager.player_disconnected.connect(_on_opponent_disconnected)
 	NetworkManager.player_reconnected.connect(_on_opponent_reconnected)
 	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
 		NetworkManager.server_peer_present.connect(_on_peer_present)
+	save_session()
 
 
 func is_overlay_active() -> bool:
@@ -201,7 +225,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 
 
 func _handle_final_disconnect() -> void:
-	_board._game_ended_by_disconnect = true
+	_board._end_game.game_ended_by_disconnect = true
 	_board.end_game_panel.visible = true
 	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
 	if win_label:
@@ -329,7 +353,7 @@ func _on_opponent_reconnected(_peer_id: int) -> void:
 		_board.btn_rematch.visible = true
 		_board.btn_rematch.disabled = false
 		_board.btn_rematch.text = tr("STR_GB_REMATCH")
-		_board._game_ended_by_disconnect = false
+		_board._end_game.game_ended_by_disconnect = false
 		_board._populate_rematch_deck_select()
 
 
@@ -353,7 +377,7 @@ func _on_claim_win() -> void:
 	waiting_for_reconnect = false
 	overlay.visible = false
 	# End the game with local player as winner
-	_board._game_ended_by_disconnect = true
+	_board._end_game.game_ended_by_disconnect = true
 	_board.end_game_panel.visible = true
 	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
 	if win_label:

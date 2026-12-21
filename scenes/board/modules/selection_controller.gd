@@ -38,6 +38,7 @@ signal action_buttons_changed
 signal prompt_previews_changed
 
 var _board: Node
+var _session: GameSession
 var _table: TableView
 
 # --- Selection state (moved wholesale — one state machine) ---
@@ -106,7 +107,9 @@ var confirm_glyph: ControllerGlyph
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
+	_session.match_reset.connect(_on_match_reset)
 	# Sibling module — its _ready order is not guaranteed relative to ours.
 	_connect_nav.call_deferred()
 
@@ -155,9 +158,11 @@ func _emit_ctx(mode: String, valid: Array[int] = [], board_pid: int = -1, hand_p
 	})
 
 
-## Reset all selection state for a rematch (called from the board's
-## rematch reset).
-func reset_for_rematch() -> void:
+## A rematch (the session's match_reset): the prompt previews go and every
+## selection, drag and play stage is forgotten. The cursor's `none` is
+## BoardAsks' to announce (it closes the open ask in the same breath).
+func _on_match_reset() -> void:
+	_cleanup_prompt_previews()
 	_confirming_pass = false
 	clear_stack_hover_preview()
 	waiting_for_card_select = false

@@ -56,6 +56,7 @@ func _ready() -> void:
 	if session_node is GameSession:
 		_session = session_node
 		_session.session_started.connect(_bind_session)
+		_session.match_reset.connect(_on_match_reset)
 
 
 func _bind_session() -> void:
@@ -90,13 +91,25 @@ func open(ask: BoardAsk) -> void:
 	_render()
 
 
-## Closes whatever ask is open, unanswered (the rematch reset; a stale one
+## Closes whatever ask is open, unanswered (the rematch's reset; a stale one
 ## the host has moved past): it clears what it drew and `view_changed`
 ## announces kind `none` (nothing when none is open). Forgets any handed
 ## value.
 func close() -> void:
 	_handed = null
 	_close()
+
+
+## A rematch (the session's match_reset): the open ask closes unanswered,
+## and kind `none` is announced even with none open, so the controller
+## cursor also leaves a play stage the match ended in (which is
+## SelectionController's, not an ask: hunterdurbin/godzilla-sim-issue-tracker#276).
+func _on_match_reset() -> void:
+	_handed = null
+	if _ask != null:
+		_close()
+	else:
+		view_changed.emit(view)
 
 
 ## Whether an ask is open — of `kind` (AskView.kind), when given.

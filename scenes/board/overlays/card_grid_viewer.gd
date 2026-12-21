@@ -45,6 +45,7 @@ func _ready() -> void:
 	visible = false
 	z_index = 100
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
+	BoardModule.bind_match_reset(self, _on_match_reset)
 	var vbox := get_node(panel_name + "/VBox")
 	_title = vbox.get_node("TitleLabel")
 	_grid = vbox.get_node("ScrollContainer/CardGrid")
@@ -72,6 +73,11 @@ func _ready() -> void:
 		GamepadHelper.make_pad_focusable(_stacked)
 	_hints = OverlayHintRow.new()
 	vbox.add_child(_hints)
+
+
+## A rematch (the session's match_reset): hidden, its prompt closed unanswered.
+func _on_match_reset() -> void:
+	hide()
 
 
 ## Initial pad focus: first selectable card (rank-up's valid monsters), else

@@ -244,6 +244,7 @@ func _ready() -> void:
 	_apply_custom_playmat()
 	resized.connect(_update_layout)
 	_update_layout()
+	BoardModule.bind_match_reset(self, _on_match_reset)
 
 
 func _update_layout() -> void:
@@ -1836,7 +1837,15 @@ func clear_highlights() -> void:
 	highlight_discard_zone(false)
 
 
-## Clear all visual state for a fresh game (called during rematch).
+## A rematch (the session's match_reset): the board and its hand start
+## empty, the next match's state syncs onto them.
+func _on_match_reset() -> void:
+	reset_visuals()
+	if hand_manager:
+		hand_manager.clear_cards(true)
+
+
+## Clear all visual state for a fresh game (on a rematch's match_reset).
 func reset_visuals() -> void:
 	_field_cards.clear()
 	_field_incoming.clear()

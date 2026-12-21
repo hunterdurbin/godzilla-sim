@@ -4,11 +4,11 @@ extends Node
 ## Game-end concern: the end panel, concede, rematch negotiation (request /
 ## deck change / execute / decline RPbodies), stats upload, and the
 ## client-side replay save. Binds tm.game_ended on session_started
-## (idempotent, rematch-safe).
+## (idempotent, rematch-safe) and forgets the finished match's end on
+## match_reset.
 ##
-## The board-wide rematch RESET (_execute_rematch) stays on game_board.gd —
-## it touches selection/drag/overlay state owned by clusters that extract in
-## later steps — and is invoked from here.
+## The rematch itself runs GameBoard._execute_rematch (invoked from here),
+## whose GameSession.reset_match has every module reset itself.
 
 var _board: Node
 var _table: TableView
@@ -16,6 +16,9 @@ var _session: GameSession
 
 var rematch_requested: bool = false
 var opponent_rematch_requested: bool = false
+## The match ended on the opponent's disconnect: no rematch is possible
+## (written by ReconnectController too).
+var game_ended_by_disconnect: bool = false
 var rematch_deck_select: VBoxContainer = null
 var rematch_deck_changed: bool = false
 var rematch_deck_name: String = ""
@@ -47,7 +50,7 @@ func _show_rematch_controls(reason_key: String) -> void:
 		_board.btn_rematch.text = tr("STR_GB_REMATCH")
 		populate_rematch_deck_select()
 	else:
-		_board._game_ended_by_disconnect = true
+		game_ended_by_disconnect = true
 		_board.btn_rematch.visible = false
 		rematch_deck_select.visible = false
 
@@ -61,6 +64,22 @@ func _ready() -> void:
 		return
 	_session = session_node
 	_session.session_started.connect(_bind_session)
+	_session.match_reset.connect(_on_match_reset)
+
+
+## The next match starts: the end panel goes, and with it the finished
+## match's rematch negotiation, deck pick and stats upload.
+func _on_match_reset() -> void:
+	_board.end_game_panel.visible = false
+	rematch_requested = false
+	opponent_rematch_requested = false
+	game_ended_by_disconnect = false
+	if rematch_deck_select:
+		rematch_deck_select.visible = false
+		rematch_deck_select.set_disabled(false)
+	rematch_deck_changed = false
+	rematch_deck_name = ""
+	stats_uploaded = false
 
 
 func _bind_session() -> void:
@@ -74,7 +93,7 @@ func _bind_session() -> void:
 func on_game_ended(winner_id: int, reason_key: String) -> void:
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
 	_board._action_pending = false
-	_board._game_ended_by_disconnect = false
+	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
 	# Defensive: hide reconnect overlay if game ends normally
 	if _board._waiting_for_reconnect:
@@ -215,7 +234,7 @@ func _on_rematch_deck_selected(deck_name: String) -> void:
 # --- Rematch negotiation ---
 
 func on_rematch_pressed() -> void:
-	if _board._game_ended_by_disconnect:
+	if game_ended_by_disconnect:
 		return
 
 	# Apply local deck change before rematch
@@ -326,7 +345,7 @@ func rpc_rematch_declined() -> void:
 func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
 	_board._action_pending = false
-	_board._game_ended_by_disconnect = false
+	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
 	rematch_requested = false
 	opponent_rematch_requested = false

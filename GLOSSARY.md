@@ -323,6 +323,15 @@ both have asked for one after the match is over. A player may change deck for
 it when asking.
 _Avoid_: Replay (a recorded match), restart
 
+**Match reset**:
+Returning the board to a fresh state for the next match of a **Rematch**,
+on every screen playing it: GameSession's `match_reset` signal, after
+which every module (the end panel, the hands, the log, the open ask, …)
+resets its own state. It is not discarding the match: tearing down the
+finished match's engine (`discard_match`) is a separate step the host takes
+before it starts the next one.
+_Avoid_: Clearing the board, new game (for the reset)
+
 **Declining a rematch**:
 Leaving the room once the match is over. There is no other way to refuse: a
 player who declines does not return to that room, so no rematch follows.

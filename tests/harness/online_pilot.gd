@@ -724,7 +724,7 @@ func _handle_end_game() -> void:
 		# where no decline will ever arrive. Capped wait as a backstop.
 		if is_creator:
 			_final_wait_ticks += 1
-			if board._game_ended_by_disconnect or not NetworkManager.opponent_connected \
+			if board._end_game.game_ended_by_disconnect or not NetworkManager.opponent_connected \
 					or _final_wait_ticks > 120:
 				_exit_to_menu()
 			return
