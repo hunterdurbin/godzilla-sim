@@ -19,15 +19,21 @@ var kind: String
 ## Whether the cards fly as one stack, the top one drawn (a field move;
 ## FlightQueue.Entry.is_stack): the whole stack leaves and lands as card 0.
 var is_stack: bool
+## The node the queue draws flying cards under (its board): a place puts the
+## stand-ins it makes there (`FlightQueue.make_card`). Null: the place makes
+## none (a leg only read as a record, FlightQueue.Entry). A plain parent
+## node, not § T4's rejected Stage seam (2D tweens vs VR 3D).
+var stage: Node
 
 
 func _init(of_flight: Dictionary, at: Dictionary, is_leaving: bool, animation_kind: String,
-		as_stack: bool) -> void:
+		as_stack: bool, on_stage: Node = null) -> void:
 	flight = of_flight
 	location = at
 	leaving = is_leaving
 	kind = animation_kind
 	is_stack = as_stack
+	stage = on_stage
 
 
 ## The flight's card ids, in the order they fly ("" for a card this seat

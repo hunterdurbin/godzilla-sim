@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""PlayerBoard's twelve card-flight methods are reached only through places.
+"""PlayerBoard's card-flight methods are reached only through places.
 
 FlightQueue reaches each end of a card flight through a FlightPlace
 (docs/architecture/maintainability-patterns.md § T4,
-hunterdurbin/godzilla-sim-issue-tracker#265). Today's twelve PlayerBoard
-methods it used to drive itself — hold_count, hold_arrivals,
-hold_departures, release_departure, land_arrival, release_flight_holds,
-claim_hand_departures, claim_hand_arrivals, land_hand_card, flight_rect,
-flight_target, field_card — live on only behind the migration-only
-LegacyPlace until each place kind has its own adapter (T4a: hand, discard,
-deck; T4b: zones, strategy zones, monster, rage), and then they go.
+hunterdurbin/godzilla-sim-issue-tracker#265). The ratchet bans the twelve
+PlayerBoard methods the queue used to drive itself. Nine still exist —
+hold_count, hold_arrivals, hold_departures, release_departure,
+land_arrival, release_flight_holds, flight_rect, flight_target,
+field_card — and live on only behind the migration-only LegacyPlace until
+each place kind has its own adapter (T4a: discard, deck; T4b: zones,
+strategy zones, monster, rage), and then they go. The hand's three —
+claim_hand_departures, claim_hand_arrivals, land_hand_card — went with
+the hand's own place (T4a step 2) and stay banned so they cannot come back.
 
 Flags a call of one of them (`name(` or `.name(`, not its `func` line)
 under scripts/ and scenes/ outside scenes/board/player_board.gd, which
@@ -48,8 +50,8 @@ def gd_files():
 
 
 def method_calls(path, lines):
-    """(key, line number) for each call of the twelve methods outside the
-    owner."""
+    """(key, line number) for each call of the twelve banned methods
+    outside the owner."""
     if path == OWNER:
         return
     for i, line in enumerate(lines, 1):
@@ -88,7 +90,7 @@ def main(argv):
         for key, line in method_calls(path, read_lines(path)):
             hits.add(key, "%s:%d" % (path, line))
     return run(argv, hits, ALLOWLIST,
-               "Calls of PlayerBoard's twelve flight methods still waiting for their place's adapter (§ T4).",
+               "Calls of PlayerBoard's flight methods (twelve banned, nine still on PlayerBoard) still waiting for their place's adapter (§ T4).",
                "check_flight_place_methods.py", "NEW flight method call",
                "Reach a board place through its FlightPlace (PlayerBoard.flight_place(area, index):"
                " hold, pose, take_off, land, reset), not through PlayerBoard's flight methods"

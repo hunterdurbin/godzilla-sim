@@ -24,15 +24,10 @@ var player_boards: Array[Control] = []
 ## hunterdurbin/godzilla-sim-issue-tracker#239 rows 6, 14); a seek cancels
 ## whatever is flying and lands on the end state.
 var _flights: FlightQueue
-## Per seat, the hand-panel cards the step before showed, by id
-## (PlayerBoard.hand_departure): where a flight leaving a hand takes off
-## (`_claim_hand_departures`; hunterdurbin/godzilla-sim-issue-tracker#248).
-var _hand_departures: Array[Dictionary] = [{}, {}]
-## Per seat, its hand panel as a flight place (`_flight_place`): a
-## LegacyPlace on its board whose hand claims are the panel's
-## (docs/architecture/maintainability-patterns.md § T4,
+## Per seat, its hand panel as its hand's flight place (`_flight_place`;
+## docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265).
-var _hand_places: Array[LegacyPlace] = []
+var _hand_places: Array[HandPanelPlace] = []
 
 # Deserialized player states for current snapshot (used by overlays)
 var _player_states: Array = []  # Array of PlayerState
@@ -130,13 +125,7 @@ func _ready() -> void:
 
 	_flights = FlightQueue.new()
 	_flights.name = "FlightQueue"
-	_hand_places.clear()
-	for board: Control in player_boards:
-		var hand := LegacyPlace.new(board as PlayerBoardScript, LogPlace.AREA_HAND, -1)
-		hand.claim_hand = _claim_hand_cards
-		hand.claim_hand_departures = _claim_hand_departures
-		hand.late_claim = false
-		_hand_places.append(hand)
+	_hand_places.assign([HandPanelPlace.new(p1_hand_grid), HandPanelPlace.new(p2_hand_grid)])
 	_flights.places = _flight_place
 	add_child(_flights)
 
@@ -274,8 +263,11 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 
 		# Where this step's flights leaving a hand take off: the hand panels
 		# as the step before showed them.
-		_hand_departures.assign([_hand_panel_places(p1_hand_grid), _hand_panel_places(p2_hand_grid)]
-				if with_flights else [{}, {}])
+		for hand in _hand_places:
+			if with_flights:
+				hand.remember()
+			else:
+				hand.forget()
 		# Sync hand displays
 		var p1_name: String = _replay.player_names[0] if _replay.player_names.size() > 0 else "P1"
 		var p2_name: String = _replay.player_names[1] if _replay.player_names.size() > 1 else "P2"
@@ -331,48 +323,6 @@ func _flight_place(loc: Dictionary) -> FlightPlace:
 	if LogPlace.area_of(loc) == LogPlace.AREA_HAND:
 		return _hand_places[seat]
 	return (player_boards[seat] as PlayerBoardScript).flight_place(LogPlace.area_of(loc), LogPlace.index_of(loc))
-
-
-## The hand-panel cards of seat `seat` a flight of `card_ids` lands as, hidden
-## until it lands (`_hand_places`' claim_hand); null for a card not in the hand
-## shown.
-func _claim_hand_cards(seat: int, card_ids: Array) -> Array[Control]:
-	var grid := p1_hand_grid if seat == 0 else p2_hand_grid
-	var out: Array[Control] = []
-	for raw_id: Variant in card_ids:
-		var found: Control = null
-		for child in grid.get_children():
-			var card := child as Control
-			if card and not card.is_queued_for_deletion() and "card_data" in card \
-					and str(card.card_data.get("id", "")) == str(raw_id):
-				found = card
-				break
-		if found:
-			PlayerBoardScript.hide_for_flight(found)
-		out.append(found)
-	return out
-
-
-## Seat `seat`'s hand-panel cards the step before showed for `card_ids`, in
-## the same order (`_hand_places`' claim_hand_departures); {} for one not shown.
-func _claim_hand_departures(seat: int, card_ids: Array) -> Array[Dictionary]:
-	var places: Dictionary = _hand_departures[seat] if seat >= 0 and seat < _hand_departures.size() else {}
-	var out: Array[Dictionary] = []
-	for raw_id: Variant in card_ids:
-		var place: Dictionary = places.get(str(raw_id), {})
-		places.erase(str(raw_id))
-		out.append(place)
-	return out
-
-
-## Every card `grid` shows, by id → where it stands (PlayerBoard.hand_departure).
-static func _hand_panel_places(grid: HBoxContainer) -> Dictionary:
-	var out: Dictionary = {}
-	for child in grid.get_children():
-		var card := child as Control
-		if card and not card.is_queued_for_deletion() and card.is_visible_in_tree() and "card_data" in card:
-			out[str(card.card_data.get("id", ""))] = PlayerBoardScript.hand_departure(card)
-	return out
 
 
 func _sync_hand_display(grid: HBoxContainer, title: Label, hand_cards: Array, player_name: String) -> void:

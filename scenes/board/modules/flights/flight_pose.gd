@@ -6,6 +6,8 @@ extends RefCounted
 ## (docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265). A plain record.
 
+const CardScript := preload("res://scenes/cards/card.gd")
+
 ## The card's global transform: its top-left corner, turn and scale.
 var xf: Transform2D = Transform2D.IDENTITY
 ## The card's size before `xf` scales it.
@@ -34,6 +36,25 @@ static func at_rect(global_rect: Rect2) -> FlightPose:
 	pose.size = global_rect.size
 	pose.shown = global_rect.has_area()
 	return pose
+
+
+## Where `card` (a hand card, a hand-panel card) stands now and how it
+## shows: its global transform and size, its card data, face down or up;
+## shown while it is visible in the tree.
+static func of_card(card: Control) -> FlightPose:
+	var pose := FlightPose.new()
+	pose.xf = card.get_global_transform()
+	pose.size = card.size
+	pose.card_data = card.card_data if "card_data" in card else {}
+	pose.face_down = shows_face_down(card)
+	pose.shown = card.is_visible_in_tree()
+	return pose
+
+
+## Whether `card` is a Card (Card.tscn) showing face down.
+static func shows_face_down(card: Control) -> bool:
+	var shown_card := card as CardScript
+	return shown_card != null and shown_card.is_face_down
 
 
 ## The global rect of a pose made by `at_rect`.

@@ -12,8 +12,11 @@ extends GdUnitTestSuite
 ## - a card takes off or lands once: a second call does nothing;
 ## - `reset` drops every hold, and a hold made before it does nothing;
 ## - a place not shown poses `shown = false`.
-## The places are `PlayerBoard.flight_place` (LegacyPlace while the place
-## kinds migrate; a new adapter joins `_specs`).
+## The places are `PlayerBoard.flight_place` (its BoardHandPlace; LegacyPlace
+## for the kinds still migrating) and the replay viewer's HandPanelPlace (a
+## hand-panel row of its own here); a new adapter joins `_specs`. The view
+## counts the stand-ins a place made and has not handed over (`_root` is
+## the stage; the queue frees what `take_off` hands it).
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
@@ -35,6 +38,9 @@ const LEGACY_SHOWN_WHEN_HIDDEN: Array[String] = [
 var _root: Control
 var _board: PlayerBoardScript
 var _hand: CardManager
+## A replay hand panel's row (H1, H2, N1, N2) and its place.
+var _panel_grid: HBoxContainer
+var _panel: HandPanelPlace
 
 
 func before_test() -> void:
@@ -48,6 +54,14 @@ func before_test() -> void:
 	_root.add_child(_hand)
 	_board.hand_manager = _hand
 	_root.add_child(_board)
+	_panel_grid = HBoxContainer.new()
+	_panel_grid.position = Vector2(0, 700)
+	for id: String in ["H1", "H2", "N1", "N2"]:
+		var card: Control = load("res://scenes/cards/Card.tscn").instantiate()
+		_panel_grid.add_child(card)
+		card.set_card_data_dict(Cards.battle(1, 1000, id))
+	_root.add_child(_panel_grid)
+	_panel = HandPanelPlace.new(_panel_grid)
 	add_child(_root)
 	_board.sync_to_state(_state([]))
 	await get_tree().process_frame
@@ -81,6 +95,9 @@ func _specs() -> Array[Dictionary]:
 		{"area": LogPlace.AREA_HAND, "index": -1,
 			"leave": [["H1"], ["H2"], LogPlace.AREA_DISCARD, CardFlight.CAUSE_EFFECT_DISCARD],
 			"arrive": [["N1"], ["N2"], LogPlace.AREA_DECK, CardFlight.CAUSE_DRAW]},
+		{"area": LogPlace.AREA_HAND, "index": -1, "panel": true,
+			"leave": [["H1"], ["H2"], LogPlace.AREA_DISCARD, CardFlight.CAUSE_EFFECT_DISCARD],
+			"arrive": [["N1"], ["N2"], LogPlace.AREA_DECK, CardFlight.CAUSE_DRAW]},
 		{"area": LogPlace.AREA_DECK, "index": -1,
 			"leave": [[""], [""], LogPlace.AREA_HAND, CardFlight.CAUSE_DRAW],
 			"arrive": [[""], [""], LogPlace.AREA_HAND, CardFlight.CAUSE_DECK_MOVE]},
@@ -104,6 +121,8 @@ func _specs() -> Array[Dictionary]:
 
 
 func _place(spec: Dictionary) -> FlightPlace:
+	if spec.get("panel", false):
+		return _panel
 	return _board.flight_place(spec["area"], spec["index"])
 
 
@@ -114,28 +133,42 @@ func _hold(spec: Dictionary, leaving: bool, which: int) -> FlightHold:
 	var there := LogPlace.location(0, end[2])
 	var flight := CardFlight.make(end[which], here if leaving else there, there if leaving else here, end[3], 1)
 	var kind: String = FlightQueue.KIND_BY_CAUSE.get(end[3], "")
-	return _place(spec).hold(FlightLeg.new(flight, here, leaving, kind, false))
+	return _place(spec).hold(FlightLeg.new(flight, here, leaving, kind, false, _root))
 
 
-## A hand only claims the cards made in the frame its arrivals are held:
-## make the new ones now.
+## A board hand only claims the cards made in the frame its arrivals are
+## held: make the new ones now. A hand panel's departures are the cards the
+## row showed when the step began: note them now.
 func _prepare(spec: Dictionary, leaving: bool) -> void:
-	if spec["area"] == LogPlace.AREA_HAND and not leaving:
+	if spec.get("panel", false):
+		if leaving:
+			_panel.remember()
+	elif spec["area"] == LogPlace.AREA_HAND and not leaving:
 		_board.sync_to_state(_state([]))
 		_board.sync_to_state(_state(["N1", "N2"]))
 
 
+## Take card `k` off (the queue flies the stand-in handed over and frees
+## it) or land it.
 func _act(held: FlightHold, k: int) -> void:
 	if held is LeavingHold:
-		(held as LeavingHold).take_off(k)
+		var stand_in := (held as LeavingHold).take_off(k)
+		if stand_in:
+			stand_in.free()
 	else:
 		(held as ArrivingHold).land(k)
 
 
 ## What the board shows: its piles' counts and top card, its rage, which
-## hand cards show, and which field cards show (and as what).
+## hand and hand-panel cards show, which field cards show (and as what),
+## and how many stand-ins stand on the stage.
 func _view() -> Dictionary:
+	var stand_ins := 0
+	for child in _root.get_children():
+		if child is Control and (child as Control).top_level and not child.is_queued_for_deletion():
+			stand_ins += 1
 	var view := {
+		"stand-ins": stand_ins,
 		"deck": _board._deck_count_badge.text,
 		"discard": _board._discard_count_badge.text,
 		"discard_top": _board._discard_last_id,
@@ -144,6 +177,8 @@ func _view() -> Dictionary:
 	for card: Control in _hand.get_cards():
 		if is_instance_valid(card) and not card.is_queued_for_deletion():
 			view["hand " + str(card.card_data.get("id", ""))] = not PlayerBoardScript.is_in_flight(card)
+	for card: Node in _panel_grid.get_children():
+		view["panel " + str(card.card_data.get("id", ""))] = not PlayerBoardScript.is_in_flight(card as Control)
 	for place: Array in [[LogPlace.AREA_ZONE, ZONE], [LogPlace.AREA_STRATEGY, 0], [LogPlace.AREA_MONSTER, -1]]:
 		var card := _board.flight_target(place[0], place[1])
 		view["%s %d" % place] = "%s %s" % [str(card.card_data.get("id", "")),
@@ -152,7 +187,8 @@ func _view() -> Dictionary:
 
 
 func _label(spec: Dictionary, leaving: bool) -> String:
-	return "%s %d %s" % [spec["area"], spec["index"], "leaving" if leaving else "arriving"]
+	return "%s%s %d %s" % ["panel " if spec.get("panel", false) else "", spec["area"], spec["index"],
+			"leaving" if leaving else "arriving"]
 
 
 func test_every_place_holds_the_end_it_is_asked_for() -> void:
@@ -229,18 +265,20 @@ func test_a_hold_made_before_reset_does_nothing() -> void:
 func test_a_place_not_shown_poses_unshown() -> void:
 	_board.visible = false
 	_hand.visible = false
+	_panel_grid.visible = false
 	for spec in _specs():
 		for leaving: bool in [true, false]:
 			_place(spec).reset()
 			_prepare(spec, leaving)
 			var held := _hold(spec, leaving, 0)
-			if leaving:
-				# Before take-off a leaving hand card poses where the queue
-				# stands it in; that stand-in moves into the hand's place
-				# with its own adapter (T4a step 2).
-				_act(held, 0)
 			var gap := LEGACY_SHOWN_WHEN_HIDDEN.has(spec["area"])
-			assert_bool(held.pose(0).shown).override_failure_message(_label(spec, leaving) + (
-					" poses unshown now: take it out of LEGACY_SHOWN_WHEN_HIDDEN" if gap else "")) \
-					.is_equal(gap)
+			for moved: bool in [false, true]:
+				if moved:
+					_act(held, 0)
+				assert_bool(held.pose(0).shown).override_failure_message(_label(spec, leaving) + (
+						" after its card moved" if moved else "") + (
+						" poses unshown now: take it out of LEGACY_SHOWN_WHEN_HIDDEN" if gap else "")) \
+						.is_equal(gap)
+			# Nothing is stood in for a card its place does not show.
+			assert_int(_view()["stand-ins"]).override_failure_message(_label(spec, leaving)).is_equal(0)
 			_place(spec).reset()

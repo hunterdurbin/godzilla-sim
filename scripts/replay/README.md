@@ -20,11 +20,11 @@ structured log both features share.
 that shows where it landed (`flights`). The viewer owns a `FlightQueue`
 and gives it its places (`FlightQueue.places` = `_flight_place`): each
 board's `PlayerBoard.flight_place`, except a hand, which is the viewer's
-hand panel (a `LegacyPlace` whose `claim_hand` finds the panel cards a
-flight lands in and whose `claim_hand_departures` gives the panel cards the
-step before showed, where a flight leaving a hand takes off; its own
-HandPanelPlace replaces it, docs/architecture/maintainability-patterns.md
-§ T4): a one-step play (Next,
+hand panel, a `HandPanelPlace` (`scenes/replay/hand_panel_place.gd`, a
+HandPlace, docs/architecture/maintainability-patterns.md § T4): a flight
+landing in the hand lands as the panel card of its id, and one leaving it
+takes off from the panel card the step before showed (`remember`, before
+the step rebuilds the row; `forget` on a render with no flights): a one-step play (Next,
 auto-play) queues `ReplayData.flights_of(snapshot)` after the snapshot
 renders, at the Animation speed setting; every other render (Prev, turn
 jumps, the slider, Play From Here) first `clear()`s the queue and shows the
