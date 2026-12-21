@@ -25,11 +25,12 @@ extends FlightPlace
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
-## Stand-ins made and not taken off yet (Controls; `reset` frees them).
-var _waiting: Array = []
-## Hand cards hidden for a flight and not landed yet (Controls; `reset`
-## shows them).
-var _hidden: Array = []
+## Stand-ins made and not taken off yet (`reset` frees them). Typed arrays
+## may hold a freed card: read an element only after `is_instance_valid`,
+## never into a typed variable.
+var _waiting: Array[Control] = []
+## Hand cards hidden for a flight and not landed yet (`reset` shows them).
+var _hidden: Array[Control] = []
 
 
 func hold(leg: FlightLeg) -> FlightHold:
@@ -43,13 +44,13 @@ func hold(leg: FlightLeg) -> FlightHold:
 
 
 func _reset() -> void:
-	for fly: Variant in _waiting:
-		if is_instance_valid(fly):
-			(fly as Control).queue_free()
+	for i in range(_waiting.size()):
+		if is_instance_valid(_waiting[i]):
+			_waiting[i].queue_free()
 	_waiting.clear()
-	for card: Variant in _hidden:
-		if is_instance_valid(card):
-			PlayerBoardScript.show_after_flight(card as Control)
+	for i in range(_hidden.size()):
+		if is_instance_valid(_hidden[i]):
+			PlayerBoardScript.show_after_flight(_hidden[i])
 	_hidden.clear()
 
 
@@ -97,6 +98,11 @@ func show_card(card: Control) -> void:
 	_hidden.erase(card)
 
 
+## The instance id `card` shows ("" for none).
+static func _id_of(card: Control) -> String:
+	return str(card.card_data.get("id", "")) if "card_data" in card else ""
+
+
 ## A card-sized pose in the middle of the hand: where a card the hand did
 ## not show leaves from. Unshown when no hand card shows.
 func middle_pose() -> FlightPose:
@@ -120,11 +126,9 @@ class Leaving:
 	## Where each card stood (unshown for one not found); empty for a card
 	## that comes back.
 	var _departures: Array[FlightPose] = []
-	## Each card's stand-in until it takes off, or null.
-	var _stand_ins: Array = []
-
-	func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
-		super(at, of_leg)
+	## Each card's stand-in until it takes off, or null (as HandPlace._waiting:
+	## an element may be freed).
+	var _stand_ins: Array[Control] = []
 
 	## The HandPlace this hold is on.
 	func _hand() -> HandPlace:
@@ -158,20 +162,21 @@ class Leaving:
 		return _hand().middle_pose()
 
 	func _take_off(k: int) -> Control:
-		if k < 0 or k >= _stand_ins.size():
+		if k < 0 or k >= _stand_ins.size() or not is_instance_valid(_stand_ins[k]):
 			return null
-		var fly: Variant = _stand_ins[k]
+		var fly := _stand_ins[k]
 		_stand_ins[k] = null
 		_hand()._waiting.erase(fly)
-		return fly as Control if is_instance_valid(fly) else null
+		return fly
 
 
 ## An arriving end: the hand card each card lands as, hidden until then.
 class Arriving:
 	extends ArrivingHold
 
-	## The hand card each card lands as (Controls), null until claimed.
-	var _cards: Array = []
+	## The hand card each card lands as, null until claimed (as
+	## HandPlace._waiting: an element may be freed, #251).
+	var _cards: Array[Control] = []
 
 	func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
 		super(at, of_leg)
@@ -213,20 +218,20 @@ class Arriving:
 	## has left the hand and been freed since (a draw still queued when its
 	## card is played; hunterdurbin/godzilla-sim-issue-tracker#251).
 	func card(k: int) -> Control:
-		if k < 0 or k >= _cards.size() or not is_instance_valid(_cards[k]):
+		if k < 0 or k >= _cards.size() or not is_instance_valid(_cards[k]) \
+				or _cards[k].is_queued_for_deletion():
 			return null
-		var target := _cards[k] as Control
-		return target if not target.is_queued_for_deletion() else null
+		return _cards[k]
 
-	## Its card, followed as the fan settles (shown while visible).
+	## Its card as it stands (FlightPose.of_card), followed as the fan
+	## settles; with no card, or one that is not a Card, face down as the
+	## hand's area shows cards. Unshown with no card.
 	func pose(k: int) -> FlightPose:
-		var on_hand := FlightPose.new()
 		var target := card(k)
+		var on_hand := FlightPose.of_card(target) if target else FlightPose.new()
 		on_hand.follow = target
-		on_hand.shown = target != null and target.is_visible_in_tree()
-		on_hand.card_data = target.card_data if target and "card_data" in target else {}
-		on_hand.face_down = FlightPose.shows_face_down(target) if target is FlightPose.CardScript \
-				else LogPlace.is_hidden_area(leg.location)
+		if not (target is FlightPose.CardScript):
+			on_hand.face_down = LogPlace.is_hidden_area(leg.location)
 		return on_hand
 
 	## Only a card that flew straight to its hand card shows it; the queue

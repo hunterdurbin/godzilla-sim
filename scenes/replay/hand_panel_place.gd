@@ -31,7 +31,7 @@ func remember() -> void:
 	for child in grid.get_children():
 		var card := child as Control
 		if card and not card.is_queued_for_deletion() and card.is_visible_in_tree() and "card_data" in card:
-			_shown[str(card.card_data.get("id", ""))] = FlightPose.of_card(card)
+			_shown[_id_of(card)] = FlightPose.of_card(card)
 
 
 ## Forget the row noted by `remember` (a render that plays no flights).
@@ -51,7 +51,6 @@ func _find_departures(card_ids: Array) -> Array[FlightPose]:
 func _find_arrival(card_id: String) -> Control:
 	for child in grid.get_children():
 		var card := child as Control
-		if card and not card.is_queued_for_deletion() and "card_data" in card \
-				and str(card.card_data.get("id", "")) == card_id:
+		if card and not card.is_queued_for_deletion() and "card_data" in card and _id_of(card) == card_id:
 			return card
 	return null

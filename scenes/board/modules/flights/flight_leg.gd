@@ -21,7 +21,8 @@ var kind: String
 var is_stack: bool
 ## The node the queue draws flying cards under (its board): a place puts the
 ## stand-ins it makes there (`FlightQueue.make_card`). Null: the place makes
-## none.
+## none (a leg only read as a record, FlightQueue.Entry). A plain parent
+## node, not § T4's rejected Stage seam (2D tweens vs VR 3D).
 var stage: Node
 
 

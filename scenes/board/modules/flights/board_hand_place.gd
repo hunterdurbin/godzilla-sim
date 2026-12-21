@@ -23,13 +23,13 @@ extends HandPlace
 
 ## The board whose hand this is.
 var board: PlayerBoardScript
-## Hand cards removed in frame `_departed_frame`, where each stood.
+## Hand cards removed this frame, where each stood (`_departed_now`).
 var _departed: Array[FlightPose] = []
-var _departed_frame: int = -1
-## Hand cards made in frame `_fresh_frame` that no flight has claimed yet
-## (Controls).
-var _fresh: Array = []
-var _fresh_frame: int = -1
+var _departed_now := FrameList.new(_departed)
+## Hand cards made this frame that no flight has claimed yet (`_fresh_now`;
+## as HandPlace._waiting: an element may be freed).
+var _fresh: Array[Control] = []
+var _fresh_now := FrameList.new(_fresh)
 
 
 func _init(on_board: PlayerBoardScript) -> void:
@@ -38,25 +38,18 @@ func _init(on_board: PlayerBoardScript) -> void:
 
 ## A sync removes `card` from the hand (before it is freed).
 func note_departed(card: Control) -> void:
-	var frame := int(Engine.get_process_frames())
-	if frame != _departed_frame:
-		_departed.clear()
-		_departed_frame = frame
+	_departed_now.renew()
 	_departed.append(FlightPose.of_card(card))
 
 
 ## A sync makes `card` in the hand.
 func note_fresh(card: Control) -> void:
-	var frame := int(Engine.get_process_frames())
-	if frame != _fresh_frame:
-		_fresh.clear()
-		_fresh_frame = frame
+	_fresh_now.renew()
 	_fresh.append(card)
 
 
 func _find_departures(card_ids: Array) -> Array[FlightPose]:
-	if int(Engine.get_process_frames()) != _departed_frame:
-		_departed.clear()
+	_departed_now.renew()
 	var live: Array[Control] = []
 	if is_instance_valid(board) and board.hand_manager:
 		for card: Control in board.hand_manager.get_cards():
@@ -100,19 +93,18 @@ func _find_departures(card_ids: Array) -> Array[FlightPose]:
 
 
 func _find_arrival(card_id: String) -> Control:
-	if int(Engine.get_process_frames()) != _fresh_frame:
-		_fresh.clear()
+	_fresh_now.renew()
 	var found: Control = null
-	for card: Variant in _fresh:
-		if is_instance_valid(card) and (card_id.is_empty() or _id_of(card as Control) == card_id):
-			found = card as Control
+	for i in range(_fresh.size()):
+		if is_instance_valid(_fresh[i]) and (card_id.is_empty() or _id_of(_fresh[i]) == card_id):
+			found = _fresh[i]
 			break
 	if found == null:
 		# A revealed card into a face-down hand (a client's placeholders
 		# for the opponent's hand): the oldest face-down one.
-		for card: Variant in _fresh:
-			if is_instance_valid(card) and FlightPose.shows_face_down(card as Control):
-				found = card as Control
+		for i in range(_fresh.size()):
+			if is_instance_valid(_fresh[i]) and FlightPose.shows_face_down(_fresh[i]):
+				found = _fresh[i]
 				break
 	if found:
 		_fresh.erase(found)
@@ -144,5 +136,18 @@ func _reset() -> void:
 			PlayerBoardScript.show_after_flight(card)
 
 
-static func _id_of(card: Control) -> String:
-	return str(card.card_data.get("id", "")) if "card_data" in card else ""
+## A list that holds only what was added in the current frame (the frame's
+## removed or new hand cards): `renew` empties it first when it was filled
+## in an earlier frame. It wraps the owner's typed Array (by reference).
+class FrameList:
+	var _items: Array
+	var _frame: int = -1
+
+	func _init(items: Array) -> void:
+		_items = items
+
+	func renew() -> void:
+		var frame := int(Engine.get_process_frames())
+		if frame != _frame:
+			_items.clear()
+			_frame = frame

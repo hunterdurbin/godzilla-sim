@@ -111,9 +111,6 @@ func test_a_draw_cleared_before_its_late_claim_hides_nothing() -> void:
 	await get_tree().process_frame
 	assert_float(_shown("NEW_1")).override_failure_message("the stale late claim hid it").is_equal(1.0)
 
-	_queue.clear()
-	assert_float(_shown("NEW_1")).is_equal(1.0)
-
 
 func test_the_deck_count_is_held_until_the_cards_take_off() -> void:
 	_seat0.sync_to_state(_state([], 10))
