@@ -2,8 +2,9 @@ class_name PlayerState
 extends RefCounted
 
 # Change signals: emitted only by this class, by the mutator that made the
-# change, immediately (no batching). Subscribed by GameBoard / HeadlessBoard
-# (state sync) and TurnManager (hand_changed).
+# change, immediately (no batching). Subscribed through connect_area_changed
+# by MatchHost (the host's one change source), the replay recorder and
+# BoundLabel, and by TurnManager (hand_changed).
 signal hand_changed()
 signal zones_changed()
 ## The monster card, the cards under it, or the monster deck changed.
@@ -96,6 +97,37 @@ func get_zone_top_card(i: int) -> Dictionary:
 
 func get_zone_stack(i: int) -> Array:
 	return zones[i]
+
+
+# --- Area change subscription ---
+
+## The area signals that carry no argument; rage_changed carries the new
+## rage.
+const _AREA_SIGNALS: Array[StringName] = [
+	&"hand_changed", &"zones_changed", &"monster_changed", &"discard_changed",
+	&"deck_changed", &"strategy_zones_changed",
+]
+
+
+## Connect `callable` (no arguments) to every area signal: the hand, zones,
+## rage, monster, discard, deck and strategy zones. rage_changed's value is
+## dropped. For whatever follows "this player's areas changed" (a redraw, a
+## broadcast, a replay snapshot). Undo with disconnect_area_changed.
+func connect_area_changed(callable: Callable) -> void:
+	for sig in _AREA_SIGNALS:
+		connect(sig, callable)
+	rage_changed.connect(callable.unbind(1))
+
+
+## Disconnect what connect_area_changed connected; signals it is not
+## connected to are skipped.
+func disconnect_area_changed(callable: Callable) -> void:
+	for sig in _AREA_SIGNALS:
+		if is_connected(sig, callable):
+			disconnect(sig, callable)
+	var unbound := callable.unbind(1)
+	if rage_changed.is_connected(unbound):
+		rage_changed.disconnect(unbound)
 
 
 # --- Mutators ---

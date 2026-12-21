@@ -301,6 +301,67 @@ func test_each_change_broadcasts_and_announces_once() -> void:
 	assert_int(_sync.broadcasts - broadcasts_before).is_equal(4)
 
 
+## Every change a board redraws for comes through match_changed, once, with
+## its broadcast queued: both phase edges, the sub-phase, and each of a
+## player's seven areas (GameBoard's one redraw handler,
+## hunterdurbin/godzilla-sim-issue-tracker#275 PR 4).
+func test_every_phase_and_area_change_is_one_match_change() -> void:
+	_start()
+	var tm := _session.turn_manager
+	var player := tm.game_state.players[0]
+	var broadcasts_before := _sync.broadcasts
+	_changes = 0
+
+	tm.phase_started.emit(CardEnums.GamePhase.MAIN)
+	tm.phase_ended.emit(CardEnums.GamePhase.MAIN)
+	tm.sub_phase_changed.emit(1)
+	player.hand_changed.emit()
+	player.zones_changed.emit()
+	player.rage_changed.emit(3)
+	player.monster_changed.emit()
+	player.discard_changed.emit()
+	player.deck_changed.emit()
+	player.strategy_zones_changed.emit()
+
+	assert_int(_changes).is_equal(10)
+	assert_int(_sync.broadcasts - broadcasts_before).is_equal(10)
+
+
+## An engine event that moves cards (here the Play action's
+## battle_card_played) is no change of its own: the mutator behind it already
+## announced the zone it filled, and the board redraws on that
+## match_changed, not on the GameEvent (ADR 0014, PR 4).
+func test_a_card_move_is_announced_by_its_area_not_its_event() -> void:
+	_start()
+	var tm := _session.turn_manager
+	var card: Dictionary = tm.game_state.players[0].hand[0]
+	_changes = 0
+
+	tm.events.battle_card_played.emit(0, card, 0)
+	tm.events.monster_advanced.emit(0, 1, 2)
+	assert_int(_changes).is_equal(0)
+
+	tm.game_state.players[0].push_zone_card(0, card)
+	assert_int(_changes).is_equal(1)
+
+
+## The replay snapshots a frame in which a player's area changed, not a mere
+## phase change: GameSession feeds the recorder the areas' own signals
+## (GameBoard did, before match_changed replaced its handlers).
+func test_the_replay_snapshots_area_changes_only() -> void:
+	_bind([LOCAL, LOCAL], 0)
+	_host.prepare(SessionConfig.new())
+	var tm := _session.turn_manager
+	var recorder := _session.replay_recorder
+
+	tm.phase_started.emit(CardEnums.GamePhase.MAIN)
+	tm.sub_phase_changed.emit(1)
+	assert_bool(recorder._snapshot_pending).is_false()
+
+	tm.game_state.players[1].discard_changed.emit()
+	assert_bool(recorder._snapshot_pending).is_true()
+
+
 func test_a_turn_start_opens_the_seats_clock() -> void:
 	_start()
 
@@ -387,6 +448,37 @@ func test_a_mid_match_request_is_not_announced() -> void:
 	_host.rematch_requested(1)
 
 	assert_array(asked).is_empty()
+
+
+## A decline resets the negotiation and is announced with its seat, so the
+## board's end panel can show it (hunterdurbin/godzilla-sim-issue-tracker#275
+## PR 4): the request before it no longer counts.
+func test_a_decline_is_announced_and_resets_the_negotiation() -> void:
+	var agreed: Array[int] = [0]
+	var declined: Array[int] = []
+	_host.rematch_agreed.connect(func() -> void: agreed[0] += 1)
+	_host.rematch_declined_by.connect(func(seat: int) -> void: declined.append(seat))
+	_start([LOCAL, REMOTE], 0)
+	_host.concede(1)
+	_host.rematch_requested(0)
+
+	_host.rematch_declined(1)
+	_host.rematch_requested(1)
+
+	assert_array(declined).is_equal([1])
+	assert_int(agreed[0]).is_equal(0)
+
+
+## The decline is announced as the port delivered it, mid-match too: the end
+## panel decides whether it shows (EndGameController._rematch_open).
+func test_a_mid_match_decline_is_announced() -> void:
+	var declined: Array[int] = []
+	_host.rematch_declined_by.connect(func(seat: int) -> void: declined.append(seat))
+	_start([LOCAL, REMOTE], 0)
+
+	_host.rematch_declined(1)
+
+	assert_array(declined).is_equal([1])
 
 
 # --- Teardown ---

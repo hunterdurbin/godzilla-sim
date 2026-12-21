@@ -43,7 +43,8 @@ does this screen show").
 The rematch UI lives in `end_game_controller.gd` (the button, the deck
 pick, the log line, a client's side of the negotiation); a host's
 negotiation is MatchHost's, which GameBoard hears through `rematch_asked`,
-`rematch_deck_changed` and `rematch_agreed`. The rematch reset
+`rematch_deck_changed`, `rematch_declined_by` (the end panel's decline
+line) and `rematch_agreed`. The rematch reset
 does not live anywhere: each module resets itself on `match_reset`
 (`GameSession.reset_match`: on a host inside `MatchHost.prepare_restart`,
 before the next match is built; on a client from `GameBoard._execute_rematch`;

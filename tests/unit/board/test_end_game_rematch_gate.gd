@@ -63,7 +63,7 @@ func test_mid_match_plain_request_changes_nothing() -> void:
 
 
 func test_mid_match_decline_changes_nothing() -> void:
-	_end_game.rpc_rematch_declined()
+	_end_game.show_rematch_declined()
 
 	assert_bool(_board.btn_rematch.visible).is_true()
 
