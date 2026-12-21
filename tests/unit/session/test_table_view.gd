@@ -481,3 +481,14 @@ func test_session_binds_the_dedicated_servers_table() -> void:
 	assert_int(session.table.viewer()).is_equal(-1)
 	assert_bool(session.table.is_remote(0)).is_true()
 	assert_bool(session.table.is_remote(1)).is_true()
+
+
+func test_session_binds_a_seated_table() -> void:
+	# The harness stub: seated by the server, with no NetworkManager seat.
+	var session: GameSession = auto_free(GameSession.new())
+	session.bind_seated_table(1)
+	assert_int(session.table.viewer()).is_equal(1)
+	assert_int(session.table.acting_seat()).is_equal(1)
+	assert_bool(session.table.is_remote(0)).is_true()
+	assert_bool(session.table.is_remote(1)).is_false()
+	assert_bool(session.table.is_head_to_head()).is_true()

@@ -110,7 +110,6 @@ var answer_sink: Callable = Callable()
 ## (initialized from GameSettings by the scene, remembered for the match).
 var match_stacked_view: bool = true
 
-var local_player_id: int = 0
 var is_multiplayer: bool = false
 
 ## Dedicated server: connect every prompt signal even without registered
@@ -118,14 +117,12 @@ var is_multiplayer: bool = false
 var bind_all_prompts: bool = false
 
 var _handlers: Dictionary = {}
-var _board: Node
 
 
 func _ready() -> void:
 	var session_node := get_parent()
 	if session_node is GameSession:
 		session = session_node
-		_board = session_node.get_parent()
 		session.session_started.connect(_bind)
 	else:
 		push_error("[EffectUIRouter] Must be a child of GameSession.")
@@ -145,7 +142,6 @@ func register_handler(key: String, handler: Callable) -> void:
 ## every rematch). A key without a registered handler stays unconnected:
 ## on a GameBoard, SelectionController binds the board prompts itself.
 func _bind() -> void:
-	local_player_id = _board.local_player_id
 	is_multiplayer = net.is_multiplayer()
 	if not session.is_running():
 		return # Client peer: prompts arrive via MultiplayerSync RPCs
@@ -279,7 +275,7 @@ func _translate(raw: String) -> String:
 func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, allow_skip: bool = true) -> void:
 	if _is_automated_seat(player_id):
 		return
-	if is_multiplayer and player_id != local_player_id:
+	if is_multiplayer and player_id != _viewer():
 		var matching_json := JSON.stringify(StateCodec.cards_to_ids(matching))
 		var all_json := JSON.stringify(StateCodec.cards_to_ids(all_cards))
 		_send_to_remote(player_id, "deck_search", [matching_json, all_json, prompt, allow_skip], func(peer):
@@ -292,7 +288,7 @@ func _on_deck_search_requested(player_id: int, matching: Array, all_cards: Array
 func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) -> void:
 	if _is_automated_seat(player_id):
 		return
-	if is_multiplayer and player_id != local_player_id:
+	if is_multiplayer and player_id != _viewer():
 		var cards_json := JSON.stringify(StateCodec.cards_to_ids(cards))
 		_send_to_remote(player_id, "deck_arrange", [cards_json, prompt], func(peer):
 			RpcLogger.log_send("deck_arrange_requested", cards_json.length() + prompt.length())
@@ -304,7 +300,7 @@ func _on_deck_arrange_requested(player_id: int, cards: Array, prompt: String) ->
 func _on_card_select_requested(player_id: int, matching: Array, all_cards: Array, prompt: String, min_count: int, max_count: int) -> void:
 	if _is_automated_seat(player_id):
 		return
-	if is_multiplayer and player_id != local_player_id:
+	if is_multiplayer and player_id != _viewer():
 		var matching_json := JSON.stringify(StateCodec.cards_to_ids(matching))
 		var all_json := JSON.stringify(StateCodec.cards_to_ids(all_cards))
 		_send_to_remote(player_id, "card_select", [matching_json, all_json, prompt, min_count, max_count], func(peer):
@@ -320,7 +316,7 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 		# the engine continues.
 		session.commands.resolve_cards_revealed()
 		return
-	if local_player_id < 0:
+	if _viewer() < 0:
 		# Dedicated server: a reveal is public, so push a display-only copy to
 		# every player, then auto-resolve so the engine continues. Deferred:
 		# resolving synchronously during this emit would fire the resolved signal
@@ -341,7 +337,7 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 		var revealed_json := JSON.stringify(StateCodec.cards_to_ids(cards))
 		var summary := _active_summary()
 		for peer_id in net.peer_player_map:
-			if net.peer_player_map[peer_id] != local_player_id:
+			if net.peer_player_map[peer_id] != _viewer():
 				multiplayer_sync._rpc_ability_banner.rpc_id(peer_id, summary.get("card_id", ""), summary.get("label", ""))
 				multiplayer_sync._rpc_cards_revealed_shown.rpc_id(peer_id, revealed_json, title)
 
@@ -349,7 +345,7 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices: Array, prompt: String) -> void:
 	if _is_automated_seat(player_id):
 		return
-	if is_multiplayer and player_id != local_player_id:
+	if is_multiplayer and player_id != _viewer():
 		var monsters_json := JSON.stringify(StateCodec.cards_to_ids(monsters))
 		var indices_json := JSON.stringify(valid_indices)
 		_send_to_remote(player_id, "monster_rankup", [monsters_json, indices_json, prompt], func(peer):
@@ -474,10 +470,16 @@ func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String, 
 	_show("monster_rankup", [monsters, typed, _translate(prompt), _answer_monster_rankup.bind(_answer_seat(seat))])
 
 
-## The seat a shown prompt's answer is tagged with: `seat`, or the local
-## seat when none was given (the client RPC path).
+## The seat a shown prompt's answer is tagged with: `seat`, or the viewer's
+## when none was given (the client RPC path).
 func _answer_seat(seat: int) -> int:
-	return seat if seat >= 0 else local_player_id
+	return seat if seat >= 0 else _viewer()
+
+
+## The seat this screen watches from (GameSession.table; -1 on the dedicated
+## server, which has no seat of its own, and with no session).
+func _viewer() -> int:
+	return session.table.viewer() if session else -1
 
 
 # --- Gallery answers: the overlay's resolve callback becomes an ANSWER

@@ -155,7 +155,7 @@ func _on_control(msg: Dictionary) -> void:
 			f.close()
 		"SEATED":
 			my_pid = int(msg.get("player_id", -1))
-			board.local_player_id = my_pid
+			session_node.bind_seated_table(my_pid)
 			_my_room = str(msg.get("room", ""))
 			_my_token = str(msg.get("token", ""))
 			print("[TestClient %s] Seated as player %d (token=%s...)" % [_tag(), my_pid, _my_token.left(8)])

@@ -72,7 +72,7 @@ func _bind_session() -> void:
 
 
 func on_game_ended(winner_id: int, reason_key: String) -> void:
-	SfxManager.play("game_win" if winner_id == _board.local_player_id else "game_lose")
+	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
 	_board._action_pending = false
 	_board._game_ended_by_disconnect = false
 	_board.hide_ability_banner()
@@ -176,7 +176,7 @@ func populate_rematch_deck_select() -> void:
 	rematch_deck_name = ""
 	rematch_deck_select.set_disabled(false)
 
-	var current_deck := DecklistManager.get_player_deck_name(_board.local_player_id)
+	var current_deck := DecklistManager.get_player_deck_name(_table.viewer())
 	var all_decks := DecklistManager.get_all_decklists()
 	var valid_set: Dictionary = {}
 	var skip_validation: bool = not _table.has_remote_seats()
@@ -207,7 +207,7 @@ func populate_rematch_deck_select() -> void:
 
 
 func _on_rematch_deck_selected(deck_name: String) -> void:
-	var current_deck := DecklistManager.get_player_deck_name(_board.local_player_id)
+	var current_deck := DecklistManager.get_player_deck_name(_table.viewer())
 	rematch_deck_changed = deck_name != current_deck
 	rematch_deck_name = deck_name
 
@@ -220,7 +220,7 @@ func on_rematch_pressed() -> void:
 
 	# Apply local deck change before rematch
 	if rematch_deck_changed and not rematch_deck_name.is_empty():
-		DecklistManager.select_deck_for_player(_board.local_player_id, rematch_deck_name)
+		DecklistManager.select_deck_for_player(_table.viewer(), rematch_deck_name)
 
 	rematch_requested = true
 
@@ -324,7 +324,7 @@ func rpc_rematch_declined() -> void:
 # --- Client-side game end + replay receive ---
 
 func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
-	SfxManager.play("game_win" if winner_id == _board.local_player_id else "game_lose")
+	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
 	_board._action_pending = false
 	_board._game_ended_by_disconnect = false
 	_board.hide_ability_banner()

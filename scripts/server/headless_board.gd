@@ -14,9 +14,6 @@ extends Node
 ## Set by GameRoom right after instantiation.
 var room: Node
 
-# The one `_board` field MultiplayerSync and EffectUIRouter read.
-var local_player_id: int = -1 # No local player — every prompt routes remote
-
 var _session: GameSession
 var _sync: MultiplayerSync
 var _first_player_result: int = -1

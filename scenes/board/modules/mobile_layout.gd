@@ -78,8 +78,6 @@ var _is_mobile_layout: bool:
 	get: return is_mobile_layout
 var turn_manager: TurnManager:
 	get: return _board.turn_manager
-var local_player_id: int:
-	get: return _board.local_player_id
 var _client_players: Array[PlayerState]:
 	get: return _board._client_players
 var _client_cp_modifiers: Array:
@@ -752,7 +750,7 @@ func _update_mobile_divider() -> void:
 
 
 func _apply_mobile_board_view() -> void:
-	var local_board: Control = _board.board_for(local_player_id)
+	var local_board: Control = _board.board_for(_table.viewer())
 	# Head-to-head only: an All Together table has no mobile layout.
 	var opponent_board: Control = _board.board_for(_table.head_to_head_opponent_seat())
 	match _mobile_board_view:
@@ -1187,7 +1185,7 @@ func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
 		cp_mods[1] = _client_cp_modifiers[1]
 		threat_mods[0] = _client_threat_modifiers[0]
 		threat_mods[1] = _client_threat_modifiers[1]
-	var lid: int = local_player_id
+	var lid: int = _table.viewer()
 	# Head-to-head only (an All Together table has no mobile layout); -1
 	# before the view is bound, which must not wrap to the last state.
 	var oid: int = _table.head_to_head_opponent_seat(lid)

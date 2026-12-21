@@ -52,9 +52,6 @@ var _pending_indicator_label: Label = null
 var _action_submitted_ms: int = 0
 const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before we call the server unresponsive
 
-# Multiplayer state
-var local_player_id: int = 0 # 0 for host/solo, 1 for client
-
 # Client-side state (populated from host RPCs). Owned by GameSession;
 # forwarding properties under the old names during extraction.
 var _client_players: Array[PlayerState]:
@@ -414,9 +411,8 @@ func _ready() -> void:
 	CardScript.clear_texture_cache()
 
 	# Which Table, how each seat is filled and whose side this screen shows
-	# (SeatFillPolicy): bound once, before anything reads the seat flags.
+	# (SeatFillPolicy): bound once, before anything asks the view.
 	_session.bind_table(session_config_override)
-	local_player_id = _session.table.viewer()
 	# Game actions and engine-choice answers leave through one port (ADR 0009):
 	# a client sends them to the host, a host / solo board to its own engine.
 	if _session.table.has_remote_seats() and not NetworkManager.is_host():
@@ -425,7 +421,7 @@ func _ready() -> void:
 		_session.commands = LocalMatchCommands.new(_session, func(chosen_id: int) -> void: _first_player.result = chosen_id)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
-	log_view.viewer_seat = GameLog.NO_VIEWER if _session.table.plays_every_seat() else local_player_id
+	log_view.viewer_seat = GameLog.NO_VIEWER if _session.table.plays_every_seat() else _session.table.viewer()
 	log_view.string_resolver = _resolve_translated_text
 
 	# Wire hand CardManagers to PlayerBoards
@@ -483,7 +479,7 @@ func _ready() -> void:
 			_loaded_from_save = true
 			_first_player_id = pending_load.get("first_player_id", 0)
 			GameSerializer.pending_load = {}
-		_session.start_host_session(CardData, local_player_id, pending_load, session_config_override)
+		_session.start_host_session(CardData, _session.table.viewer(), pending_load, session_config_override)
 		var seats: int = turn_manager.game_state.seat_count()
 		if seats > player_boards.size():
 			_build_all_together_seats(seats)
@@ -534,7 +530,7 @@ func _ready() -> void:
 	else:
 		# Client: initialize empty client state, wait for host RPCs
 		_client_players = [PlayerState.new(0), PlayerState.new(1)]
-		GameLog.player_names[local_player_id] = GameSettings.player_name
+		GameLog.player_names[_session.table.viewer()] = GameSettings.player_name
 		# If this is a reconnect (is_in_game was set before scene load), the host
 		# already sent state before this scene existed — request a fresh broadcast.
 		if NetworkManager.is_in_game:
@@ -709,7 +705,7 @@ var _player_settings: Array[Dictionary]:
 func _build_all_together_seats(seats: int) -> void:
 	if GameSettings.use_mobile_layout:
 		push_warning("All Together has no mobile layout (hunterdurbin/godzilla-sim-issue-tracker#211 row 22): the desktop one shows.")
-	all_together_layout.build(seats, local_player_id)
+	all_together_layout.build(seats, _session.table.viewer())
 	_tracker.ensure_seat_settings(seats)
 
 
@@ -765,7 +761,7 @@ func _start_game() -> void:
 
 	_on_log_message(GameLog.coin_flip_won(chooser_id))
 
-	if chooser_id != local_player_id:
+	if chooser_id != _session.table.viewer():
 		# The chooser is the remote client — send RPC, show waiting state locally
 		_first_player.start_waiting()
 		_first_player.chooser_id = chooser_id
@@ -824,7 +820,7 @@ func _apply_bot_seed() -> void:
 
 
 func _setup_bot() -> void:
-	_session.setup_bot(local_player_id)
+	_session.setup_bot(_session.table.viewer())
 	for i in range(2):
 		if i < _turn_tracker_headers.size():
 			_turn_tracker_headers[i].text = GameLog.player_name(i)
@@ -1065,7 +1061,7 @@ func _on_awaiting_action(valid_actions: Array) -> void:
 		var actions_json := JSON.stringify(valid_actions)
 		var playable_json := JSON.stringify(playable)
 
-		if active_id == local_player_id:
+		if active_id == _session.table.viewer():
 			# Host's turn
 			_client_playable = playable
 			_update_action_buttons(valid_actions)
@@ -1393,7 +1389,7 @@ func _execute_rematch() -> void:
 				if not picked.is_empty():
 					DecklistManager.select_deck_for_player(1, picked)
 
-		_session.start_host_session(CardData, local_player_id, {}, session_config_override)
+		_session.start_host_session(CardData, _session.table.viewer(), {}, session_config_override)
 		# All Together: no resize left playing, the row laid out afresh.
 		all_together_layout.reset()
 		opponent_choice.close()
@@ -1899,7 +1895,7 @@ func hide_ability_banner() -> void:
 ## Router handler for monster rank-up: board-side button state wraps the
 ## viewer's mandatory selection mode.
 func _show_monster_rankup(monsters: Array, valid_indices: Array[int], prompt: String, resolve_cb: Callable) -> void:
-	_play_action_required_if_not_turn_player(local_player_id)
+	_play_action_required_if_not_turn_player(_session.table.viewer())
 	_disable_all_buttons()
 	monster_deck_view_overlay.show_rankup(monsters, valid_indices, prompt,
 		func(index: int, close: Callable) -> bool:
@@ -2121,7 +2117,7 @@ func _apply_client_monster_gradients() -> void:
 
 ## Sync player names from host (disambiguate from client's perspective).
 func _apply_remote_player_names(host_names: Array[String]) -> void:
-	GameLog.player_names = GameLog.disambiguate(host_names, local_player_id)
+	GameLog.player_names = GameLog.disambiguate(host_names, _session.table.viewer())
 	for i in range(2):
 		if i < _turn_tracker_headers.size():
 			_turn_tracker_headers[i].text = GameLog.player_name(i)
@@ -2158,38 +2154,39 @@ func _show_remote_card_select(matching: Array[Dictionary], all_cards: Array[Dict
 
 func _show_remote_hand_card_selection(valid_indices: Array[int], prompt: String, allow_skip: bool, source_id: String) -> void:
 	_play_action_required_if_off_turn()
-	_selection._show_hand_card_selection(local_player_id, valid_indices, prompt, allow_skip, source_id)
+	_selection._show_hand_card_selection(_session.table.viewer(), valid_indices, prompt, allow_skip, source_id)
 
 
 ## Draw / next-turn step: answered at once when the player auto-skips it.
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
-	if _player_settings[local_player_id].get(setting, false) \
-			and input_router.allows(BoardIntent.confirm_step(local_player_id, BoardIntent.PROBE)):
-		input_router.submit(BoardIntent.confirm_step(local_player_id, &"auto_skip"))
+	var seat := _session.table.viewer()
+	if _player_settings[seat].get(setting, false) \
+			and input_router.allows(BoardIntent.confirm_step(seat, BoardIntent.PROBE)):
+		input_router.submit(BoardIntent.confirm_step(seat, &"auto_skip"))
 		return
-	_show_confirmation(prompt, local_player_id)
+	_show_confirmation(prompt, seat)
 
 
 func _show_remote_hand_discard(count: int, source_id: String) -> void:
 	_play_action_required_if_off_turn()
-	_selection._show_hand_discard_selection(local_player_id, count, source_id)
+	_selection._show_hand_discard_selection(_session.table.viewer(), count, source_id)
 
 
 func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, card_id: String, source_id: String) -> void:
-	_selection._show_zone_target_selection(local_player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
+	_selection._show_zone_target_selection(_session.table.viewer(), target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
 
 
 func _show_remote_zones_target(target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, source_id: String, constraints: Dictionary) -> void:
 	_play_action_required_if_off_turn()
-	_selection._show_zones_target_selection(local_player_id, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
+	_selection._show_zones_target_selection(_session.table.viewer(), target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
 
 
 func _show_remote_strategy_target(target_player_id: int, valid_indices: Array[int], prompt: String, source_id: String) -> void:
-	_selection._show_strategy_target_selection(local_player_id, target_player_id, valid_indices, prompt, source_id)
+	_selection._show_strategy_target_selection(_session.table.viewer(), target_player_id, valid_indices, prompt, source_id)
 
 
 func _show_remote_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
-	_selection._show_choice_selection(local_player_id, options, prompt, card_ids, source_refs)
+	_selection._show_choice_selection(_session.table.viewer(), options, prompt, card_ids, source_refs)
 
 
 func _show_remote_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> void:
@@ -2211,14 +2208,14 @@ func _show_remote_effect_stack(rows: Array[Dictionary]) -> void:
 
 ## A prompt that lands during the opponent's turn gets an audible cue.
 func _play_action_required_if_off_turn() -> void:
-	if _client_current_player_id != local_player_id:
+	if _client_current_player_id != _session.table.viewer():
 		SfxManager.play("action_required")
 
 
 ## Host UI refresh after a remote player's name landed in game_state
 ## (GameBoardHostPort.player_names_changed).
 func _on_player_names_updated() -> void:
-	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, local_player_id)
+	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, _session.table.viewer())
 	# Update host UI (disambiguation may affect both labels)
 	for i in range(2):
 		if i < _turn_tracker_headers.size():

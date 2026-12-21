@@ -8,7 +8,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | File | Role |
 |---|---|
 | `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game |
-| `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads only `_board.local_player_id` |
+| `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt) |
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, written by the host's board, read back from the broadcast on clients |
@@ -91,13 +91,16 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   the old flags were set once (NetworkManager's mode changes under a live
   lobby-bot board); `policy.fills(n)` gives one fill per seat of an n-seat
   match. GameBoard calls `GameSession.bind_table(session_config_override)`
-  first thing in `_ready`; `local_player_id` is the view's `viewer()`. The
+  first thing in `_ready`; whose side it shows is the view's `viewer()`. The
   dedicated server's HeadlessBoard calls `bind_server_table(seat_count)`:
-  every seat REMOTE, `viewer()` -1. `start_host_session` refills the view
+  every seat REMOTE, `viewer()` -1. The harness stub calls
+  `bind_seated_table(seat)` when the server seats it (it has no
+  NetworkManager seat; session tests call it too): its seat LOCAL, the other
+  REMOTE.
+  `start_host_session` refills the view
   from the policy, one fill per seat of the GameState it runs (a loaded All
   Together save seats more than the two filled before it), then `changed`
   fires if anything differs; `mark_client_started` calls `table.refresh()`.
-  The harness stub binds nothing (it reads no seat flag).
 - **`TableView.for_fills(state, fills, viewer)`** builds one without a
   session: tests and the replay viewer. A fill is a typed
   `TableView.Fill.new(kind, lobby_bot = false)` (the tag sticks only on a
@@ -132,9 +135,17 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   view's source, which a client lacks). Its `opponent_row_seats()` went
   too: the row's left-to-right order is the screen's, not a seat question,
   so BoardTargets reads `all_together_layout.row_seats()`. `1 - <player id>`
-  in scenes/ is banned (`check_table_view_reads.py`). That completes T3a;
-  T3b (hunterdurbin/godzilla-sim-issue-tracker#264) moves
-  `local_player_id` to `viewer()`. Hotseat is
+  in scenes/ is banned (`check_table_view_reads.py`). That completes T3a.
+  T3b (hunterdurbin/godzilla-sim-issue-tracker#264) is complete too:
+  GameBoard's `local_player_id` (a copy of `viewer()`) is deleted, and the
+  view's `viewer()` is the only answer to "whose side does this screen show"
+  (the session layer, the dedicated server, the harness, the board and its
+  modules all ask it). Outside NetworkManager (the network's seat, pre-Table
+  state) the name is banned in scripts/, scenes/ and tests/
+  (`check_table_view_reads.py`). SeatContainer still resolves its LOCAL
+  seat from `NetworkManager.local_player_id`: its callers (HandSortButton,
+  BoundLabel) resolve in their own `_ready`, before GameBoard binds the
+  view. Hotseat is
   `acting_seat()`
   following the turn seat, `plays_every_seat()` ("every seat is LOCAL") for
   the log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a
@@ -161,13 +172,14 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   - `is_other_seat_here(seat)`: a seat played at this screen that is not the
     viewer's (hotseat's other seat, the bot's or the lesson script's): the
     hand SelectionController collapses during a placement step. It was
-    `not is_remote(seat) and seat != local_player_id` at three sites.
+    `not is_remote(seat) and seat != <the board's viewer copy>` at three
+    sites.
   - `head_to_head_opponent_seat(seat = viewer())`: the one opponent at a
     Head-to-head table, -1 at All Together (no one opponent). What only
     Head-to-head has asks it: the opponent hand and its buttons, the mobile
     layout's other board, a client's one peer (chat, rematch deck), the
     pad's opponent-hand row. It was GameBoard's
-    (`-1 if all_together_layout.active else 1 - local_player_id`) and the
+    (`-1 if all_together_layout.active else 1 - <the viewer>`) and the
     `1 - x` idioms; `opponents_of(seat)[0]` would silently pick one opponent
     at All Together.
   - `is_head_to_head()`: which game the board starts (Head-to-head's
@@ -175,9 +187,14 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
     there is one opponent, asked as a yes/no instead of comparing `table()`
     with `GameState.Table` at each site; false before binding, like every
     unbound answer.
-  - `GameSession.bind_table(config)` / `bind_server_table(seat_count)`: the
-    doc places the view on the session but says nothing of who fills it;
-    these are the two adapters (a screen, the dedicated server).
+  - `GameSession.bind_table(config)` / `bind_server_table(seat_count)` /
+    `bind_seated_table(seat)`: the doc places the view on the session but
+    says nothing of who fills it; these are the adapters (a screen, the
+    dedicated server, a screen seated with no NetworkManager seat: the
+    harness stub, the issue's "the stub sets `session.local_seat`", and
+    session tests; a real client GameBoard calls `bind_table`).
+    `bind_seated_table` binds Head-to-head's two seats; online All Together
+    (hunterdurbin/godzilla-sim-issue-tracker#236) will need the seat count.
   - `BoardModule.find_table(node)`: how a module reaches the session's view
     without `_board`, like `find_router` / `find_multiplayer_sync`.
 
@@ -210,8 +227,9 @@ still never broadcast.
 Match facts both peers know live on GameSession, not on a board:
 `first_player_id` and `match_clock` (`MatchClock`), cleared for a rematch
 by `reset_match_facts()`; the sub-phase comes from
-`game_state.current_sub_phase`. The one board field the session layer still
-reads is `_board.local_player_id` (MultiplayerSync, EffectUIRouter).
+`game_state.current_sub_phase`. The session layer reads no board field:
+MultiplayerSync and EffectUIRouter ask `table.viewer()` for whose side this
+screen shows (hunterdurbin/godzilla-sim-issue-tracker#264).
 
 Multiplayer battle_zones are per-card (`compute_playable_data()` sends a
 Dictionary card-id → zones, not a flat array).

@@ -289,8 +289,6 @@ func process_drag() -> void:
 # --- Board bridge: state owned elsewhere ---
 var turn_manager: TurnManager:
 	get: return _board.turn_manager
-var local_player_id: int:
-	get: return _board.local_player_id
 var _client_playable: Dictionary:
 	get: return _board._client_playable
 	set(v): _board._client_playable = v
@@ -1578,7 +1576,7 @@ func _on_discard_card_selected(card: Control, _index: int) -> void:
 func _confirm_hand_discard() -> void:
 	# The selected cards by id; the router resolves their hand indices.
 	var card_ids := _discard_selected_ids()
-	if _table.has_remote_seats() and _discard_player_id != local_player_id:
+	if _table.has_remote_seats() and _discard_player_id != _table.viewer():
 		_close_hand_discard()
 		return
 	var intent := BoardIntent.answer(_discard_player_id, &"hand_discard", &"confirm_button")
@@ -1698,7 +1696,7 @@ func _on_hand_card_clicked(card: Control, _index: int) -> void:
 	# Named by id; the router resolves the hand index (-1 when not found).
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 
-	if _table.has_remote_seats() and _hand_card_player_id != local_player_id:
+	if _table.has_remote_seats() and _hand_card_player_id != _table.viewer():
 		_cleanup_hand_card_selection(hand_mgr)
 		return
 	var intent := BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"hand_card")
@@ -1708,7 +1706,7 @@ func _on_hand_card_clicked(card: Control, _index: int) -> void:
 
 func _skip_hand_card_selection() -> void:
 	var hand_mgr: CardManager = _board.hand_for(_hand_card_player_id)
-	if _table.has_remote_seats() and _hand_card_player_id != local_player_id:
+	if _table.has_remote_seats() and _hand_card_player_id != _table.viewer():
 		_cleanup_hand_card_selection(hand_mgr)
 		return
 	_submit_intent(BoardIntent.answer(_hand_card_player_id, &"hand_card_selection", &"skip"),

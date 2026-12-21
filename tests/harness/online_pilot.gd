@@ -40,7 +40,7 @@ var rng := RandomNumberGenerator.new()
 var board: Node = null
 var sel: Node = null
 var end_game: Node = null
-var session: Node = null
+var session: GameSession = null
 
 var matches_done := 0
 var _busy := false
@@ -225,7 +225,7 @@ func _hook_board() -> void:
 	_board_hook_ms = Time.get_ticks_msec()
 	_last_progress_ms = Time.get_ticks_msec()
 	_shape_settings()
-	_log("hooked GameBoard (local pid %d)" % board.local_player_id)
+	_log("hooked GameBoard (local pid %d)" % session.table.viewer())
 
 
 ## In-memory prompt-settings shaping (tracker dicts are never persisted):
@@ -236,7 +236,7 @@ func _shape_settings() -> void:
 	if _settings_shaped:
 		return
 	var settings: Array = board._player_settings
-	var pid: int = board.local_player_id
+	var pid: int = session.table.viewer()
 	if pid < 0 or pid >= settings.size():
 		return
 	for key in settings[pid].keys():
@@ -730,7 +730,7 @@ func _drive_rematch_deck_change() -> void:
 	if rds == null or not rds.visible:
 		_log("deck change: rematch deck select not available — skipping")
 		return
-	var current := DecklistManager.get_player_deck_name(board.local_player_id)
+	var current := DecklistManager.get_player_deck_name(session.table.viewer())
 	var target := _pick_valid_deck(current)
 	if target.is_empty():
 		_log("deck change: no alternative valid deck — skipping")

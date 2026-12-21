@@ -15,8 +15,9 @@ extends Node
 ## arguments: what a client receives (prompts, effect highlights and stack,
 ## action context, applied state, log, chat, first-player choice, rematch,
 ## game end) to ClientBoard; what the host receives (with the sender's seat)
-## to HostBoard (hunterdurbin/godzilla-sim-issue-tracker#44). The only board field read
-## here is `_board.local_player_id`.
+## to HostBoard (hunterdurbin/godzilla-sim-issue-tracker#44). It reads no
+## board field: whose side this screen shows is the session's
+## `table.viewer()` (hunterdurbin/godzilla-sim-issue-tracker#264).
 
 const RESYNC_COOLDOWN_MS: int = 2000
 
@@ -50,7 +51,6 @@ var pending_sound_events: PackedStringArray = []
 ## (`CardFlight.for_viewer`). Appended via queue_flight.
 var pending_flights: Array[Dictionary] = []
 
-var _board: Node
 var _session: GameSession
 
 # Host broadcast state
@@ -71,8 +71,6 @@ var _last_resync_request_ms: int = 0 # Client: rate-limit resync requests
 func _ready() -> void:
 	is_multiplayer_match = net.is_multiplayer()
 	_session = get_parent()
-	if _session:
-		_board = _session.get_parent()
 
 
 # --- State broadcast (host) ---
@@ -750,7 +748,7 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 		return
 	for i in range(2):
 		var pd: Dictionary = players_data[i]
-		_session.client_players[i] = StateCodec.dict_to_player_state(pd, i == _board.local_player_id)
+		_session.client_players[i] = StateCodec.dict_to_player_state(pd, i == _session.table.viewer())
 		# Store stats fields for disconnect reporting
 		if pd.has("stats_deck_name"):
 			_session.client_stats_deck_names[i] = str(pd["stats_deck_name"])

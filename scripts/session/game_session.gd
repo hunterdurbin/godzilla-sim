@@ -146,6 +146,17 @@ func bind_server_table(seat_count: int) -> void:
 	_bind_seat_fills(SeatFillPolicy.server(seat_count))
 
 
+## A screen seated at `seat` with no NetworkManager seat of its own: the
+## multiplayer harness's stub client (seated by the dedicated server; call
+## again when it seats it, a rejoin seats it the same) and the session tests.
+## Its seat LOCAL, the other REMOTE, watched from `seat`, at Head-to-head (two
+## seats; online All Together, hunterdurbin/godzilla-sim-issue-tracker#236,
+## will need the seat count). A real client GameBoard calls bind_table, which
+## reads its seat from NetworkManager.
+func bind_seated_table(seat: int) -> void:
+	_bind_seat_fills(SeatFillPolicy.seated(seat))
+
+
 func _bind_seat_fills(policy: SeatFillPolicy) -> void:
 	_seat_fills = policy
 	table.bind(policy.fills(policy.seats_before_match), policy.viewer_seat)
@@ -269,10 +280,11 @@ func discard_match() -> void:
 
 
 ## Construct a fresh TurnManager for the host/solo path: runs setup() or
-## setup_from_save(), seeds the local player name, wires the typed
+## setup_from_save(), seeds the local player name at `viewer_seat` (the
+## board's `table.viewer()`; -1 on the dedicated server), wires the typed
 ## forwarders, and emits session_started. Single source of truth for
 ## host-side TurnManager construction (initial start and rematch).
-func start_host_session(card_data_node: Node, local_player_id: int, loaded_save: Dictionary = {}, config: SessionConfig = null) -> TurnManager:
+func start_host_session(card_data_node: Node, viewer_seat: int, loaded_save: Dictionary = {}, config: SessionConfig = null) -> TurnManager:
 	var cfg := config if config else SessionConfig.from_singletons()
 	discard_match() # a rematch over a live TurnManager (the headless board's)
 	turn_manager = TurnManager.new()
@@ -291,13 +303,13 @@ func start_host_session(card_data_node: Node, local_player_id: int, loaded_save:
 	if lesson_input != null:
 		lesson_input.bind_match(turn_manager)
 
-	if local_player_id >= 0 and not cfg.local_player_name.is_empty():
-		turn_manager.game_state.player_names[local_player_id] = cfg.local_player_name
-	if local_player_id >= 0:
+	if viewer_seat >= 0 and not cfg.local_player_name.is_empty():
+		turn_manager.game_state.player_names[viewer_seat] = cfg.local_player_name
+	if viewer_seat >= 0:
 		# GameLog is display-only and process-global; a dedicated server
-		# (local_player_id -1) must not touch it — clients disambiguate names
+		# (viewer_seat -1) must not touch it — clients disambiguate names
 		# themselves when applying state broadcasts.
-		GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, local_player_id)
+		GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, viewer_seat)
 
 	action_handler = turn_manager.action_handler
 	effect_handler = turn_manager.action_handler.effect_handler
@@ -313,8 +325,9 @@ func start_host_session(card_data_node: Node, local_player_id: int, loaded_save:
 
 ## Construct + wire BotPlayer for Solo v Bot mode. Caller must have already
 ## run start_host_session(). Connects the bot to all decision signals, sets
-## player_names[1] to "Bot", and re-disambiguates the log.
-func setup_bot(local_player_id: int) -> BotPlayer:
+## player_names[1] to "Bot", and re-disambiguates the log as seen from
+## `viewer_seat` (the board's `table.viewer()`).
+func setup_bot(viewer_seat: int) -> BotPlayer:
 	bot_player = BotPlayer.new()
 	bot_player.config = NetworkManager.bot_config
 	bot_player.bot_player_id = 1
@@ -351,7 +364,7 @@ func setup_bot(local_player_id: int) -> BotPlayer:
 	bot_player.analyze_deck()
 
 	turn_manager.game_state.player_names[1] = "Bot"
-	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, local_player_id)
+	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, viewer_seat)
 
 	# KAIJU only: adapt evaluation to this opponent's replay history.
 	# Fire-and-forget — the profile lands within a few frames and applies at

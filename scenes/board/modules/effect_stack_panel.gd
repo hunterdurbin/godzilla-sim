@@ -248,7 +248,7 @@ func _make_row(row: Dictionary) -> Control:
 	hbox.mouse_filter = Control.MOUSE_FILTER_STOP
 	hbox.add_theme_constant_override("separation", 6)
 	var resolving: bool = str(row.get("status", "")) == "resolving"
-	var is_opponent: bool = int(row.get("player_id", -1)) != _board.local_player_id
+	var is_opponent: bool = int(row.get("player_id", -1)) != _table.viewer()
 
 	var base_id: String = str(row.get("base_id", ""))
 	if not base_id.is_empty():

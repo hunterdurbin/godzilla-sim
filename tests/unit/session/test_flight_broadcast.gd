@@ -6,6 +6,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const SessionTree := preload("res://tests/fixtures/session_tree.gd")
 
 
 class RecordingPort extends ClientBoard:
@@ -19,11 +20,6 @@ class RecordingPort extends ClientBoard:
 
 	func apply_state(_current_player_id: int, _phase: CardEnums.GamePhase, _sub_phase: int) -> void:
 		calls.append("state")
-
-
-const BOARD_SOURCE := """extends Node
-var local_player_id: int = 1
-"""
 
 
 func _draw(seat: int) -> Dictionary:
@@ -41,19 +37,14 @@ func test_each_seat_gets_the_flight_blanked_for_it() -> void:
 	assert_str(var_to_str(theirs)).not_contains("SECRET")
 
 
-## A client MultiplayerSync under a GameSession and a board (seat 1), its
-## port recording; freed with the test.
+## A client MultiplayerSync under a GameSession (watched from seat 1) and a
+## board (SessionTree), its port recording; the board is freed with the test.
 func _client_sync(port: RecordingPort) -> MultiplayerSync:
-	var script := GDScript.new()
-	script.source_code = BOARD_SOURCE
-	script.reload()
-	var board: Node = auto_free(Node.new())
-	board.set_script(script)
-	var game_session := GameSession.new()
-	var sync := MultiplayerSync.new()
-	game_session.add_child(sync)
-	board.add_child(game_session)
-	add_child(board)
+	var tree := SessionTree.new(self)
+	auto_free(tree.board)
+	var game_session := tree.session
+	game_session.bind_seated_table(1)
+	var sync: MultiplayerSync = game_session.get_node("MultiplayerSync")
 	game_session.client_players = [PlayerState.new(0), PlayerState.new(1)]
 	game_session.client_gradients_applied = true
 	sync.client_board = port

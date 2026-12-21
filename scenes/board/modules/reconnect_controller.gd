@@ -21,6 +21,7 @@ const CLAIM_WIN_SECONDS: float = 10.0
 
 var _board: Node
 var _session: GameSession
+var _table: TableView
 
 # Dedicated server: when the opponent's grace period ends (survivor side).
 var _grace_deadline_ms: int = 0
@@ -41,6 +42,7 @@ var _menu_btn: Button = null
 func _ready() -> void:
 	_board = get_parent()
 	_session = _board.get_node_or_null("GameSession")
+	_table = BoardModule.find_table(self)
 
 
 ## Build the overlay and listen for peer disconnect/reconnect. Multiplayer only.
@@ -205,7 +207,7 @@ func _handle_final_disconnect() -> void:
 	if win_label:
 		win_label.text = tr("STR_GB_OPPONENT_DISCONNECTED")
 	_board.btn_rematch.visible = false
-	_board._upload_stats(_board.local_player_id, "Opponent disconnected", true)
+	_board._upload_stats(_table.viewer(), "Opponent disconnected", true)
 
 
 func _attempt_client_reconnect() -> void:
@@ -272,7 +274,7 @@ func _attempt_server_reconnect() -> void:
 
 ## Dedicated server: the opponent dropped or returned (our own link is fine).
 func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
-	if player_id == _board.local_player_id:
+	if player_id == _table.viewer():
 		return
 	if connected:
 		if not waiting_for_reconnect:
@@ -322,7 +324,7 @@ func _on_opponent_reconnected(_peer_id: int) -> void:
 		if not is_inside_tree():
 			return
 		RpcLogger.log_send("receive_game_ended", 4 + len("STR_LOG_REASON_OPPONENT_DISCONNECTED"))
-		_board._sync._rpc_receive_game_ended.rpc(_board.local_player_id, "STR_LOG_REASON_OPPONENT_DISCONNECTED")
+		_board._sync._rpc_receive_game_ended.rpc(_table.viewer(), "STR_LOG_REASON_OPPONENT_DISCONNECTED")
 		# Show rematch button now that opponent is back
 		_board.btn_rematch.visible = true
 		_board.btn_rematch.disabled = false
@@ -333,7 +335,7 @@ func _on_opponent_reconnected(_peer_id: int) -> void:
 
 func _get_client_peer_id() -> int:
 	for peer_id in NetworkManager.peer_player_map:
-		if peer_id != 1 and NetworkManager.peer_player_map[peer_id] != _board.local_player_id:
+		if peer_id != 1 and NetworkManager.peer_player_map[peer_id] != _table.viewer():
 			return peer_id
 	return -1
 
@@ -358,5 +360,5 @@ func _on_claim_win() -> void:
 		win_label.text = tr("STR_GB_YOU_WIN_OPP_DISC")
 	_board.btn_rematch.visible = false
 	_board._disable_all_buttons()
-	_board._upload_stats(_board.local_player_id, "Opponent disconnected", true)
+	_board._upload_stats(_table.viewer(), "Opponent disconnected", true)
 	_board._on_log_message(GameLog.claimed_win_disconnect())

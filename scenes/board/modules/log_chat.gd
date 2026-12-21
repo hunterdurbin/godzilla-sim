@@ -190,12 +190,12 @@ func dispatch_chat(text: String) -> void:
 	if trimmed.is_empty():
 		return
 	var filtered := ChatFilter.filter(trimmed)
-	var token := {"type": "chat", "sender_id": _board.local_player_id, "text": filtered}
+	var token := {"type": "chat", "sender_id": _table.viewer(), "text": filtered}
 	log_tokens.append(token)
 	_show(token)
 	if _table.has_remote_seats():
 		RpcLogger.log_send("receive_chat", 4 + filtered.length())
-		_board._sync._rpc_receive_chat.rpc(_board.local_player_id, filtered)
+		_board._sync._rpc_receive_chat.rpc(_table.viewer(), filtered)
 
 
 # --- Remote receive (bodies for the MultiplayerSync forwarders) ---

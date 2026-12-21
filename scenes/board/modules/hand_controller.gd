@@ -44,11 +44,11 @@ func setup() -> void:
 
 
 func _local_hand() -> Node2D:
-	return _board.hand_for(_board.local_player_id)
+	return _board.hand_for(_table.viewer())
 
 
 func _local_space() -> Control:
-	return _board.hand_space_for(_board.local_player_id)
+	return _board.hand_space_for(_table.viewer())
 
 
 ## The other Head-to-head seat's hand (the opponent hand buttons); null at
@@ -100,7 +100,7 @@ func _on_opponent_hand_toggle_pressed() -> void:
 
 
 func _on_sort_hand_pressed() -> void:
-	sort_player_hand(_board.local_player_id)
+	sort_player_hand(_table.viewer())
 
 
 func _on_opponent_sort_hand_pressed() -> void:
