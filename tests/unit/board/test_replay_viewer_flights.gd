@@ -212,11 +212,16 @@ func test_a_card_leaving_a_hand_takes_off_from_its_hand_panel_card() -> void:
 
 	_viewer._on_next_pressed()
 
-	assert_int(_viewer._flights._flying.size()).override_failure_message("nothing stands in for the hand card") \
+	# The hand panel's place stands it in on the viewer until it takes off.
+	var standing: Array[Control] = []
+	for child in _viewer.get_children():
+		if child is Control and (child as Control).top_level and not child.is_queued_for_deletion():
+			standing.append(child as Control)
+	assert_int(standing.size()).override_failure_message("nothing stands in for the hand card") \
 			.is_equal(1)
-	if _viewer._flights._flying.is_empty():
+	if standing.is_empty():
 		return
-	var fly: Control = _viewer._flights._flying[0]
+	var fly: Control = standing[0]
 	assert_vector(fly.global_position).is_equal_approx(at, Vector2(1, 1))
 	assert_bool(fly.is_face_down).is_false()
 	await _drained()

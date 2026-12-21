@@ -99,17 +99,17 @@ func test_a_client_hides_cards_whose_state_applies_after_the_flight() -> void:
 	assert_str(_seat0._deck_count_badge.text).is_equal("8")
 
 
-func test_a_clear_shows_hand_cards_a_late_claim_hid_after_an_earlier_clear() -> void:
-	# A client's draw is cleared in the frame it is queued (a rematch); its
-	# late claim still hides the cards when the state applies. The next
-	# clear shows them again, though no flight touched the board since.
+func test_a_draw_cleared_before_its_late_claim_hides_nothing() -> void:
+	# A client's draw is cleared in the frame it is queued (a rematch): its
+	# hold is stale (FlightPlace epoch), so its late claim no longer hides
+	# the card when the state applies, and no flight is left to land it.
 	_seat0.sync_to_state(_state([], 10))
 	await get_tree().process_frame
 	_queue.enqueue_all([_draw(["NEW_1"])] as Array[Dictionary])
 	_queue.clear()
 	_seat0.sync_to_state(_state(["NEW_1"], 9))
 	await get_tree().process_frame
-	assert_float(_shown("NEW_1")).override_failure_message("the late claim hid it").is_equal(0.0)
+	assert_float(_shown("NEW_1")).override_failure_message("the stale late claim hid it").is_equal(1.0)
 
 	_queue.clear()
 	assert_float(_shown("NEW_1")).is_equal(1.0)
