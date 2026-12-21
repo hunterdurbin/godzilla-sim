@@ -1095,6 +1095,7 @@ func test_a_change_to_any_field_besides_the_picks_is_not_a_picks_only_change() -
 		&"can_skip": true, &"mandatory": true, &"count": 4, &"up_to": true,
 		&"holds_hand": true, &"options": ["a"] as Array[String], &"fixed_stops": true,
 		&"takes_zone_slots": true, &"takes_strategy_slots": true, &"collapses_tracker": true,
+		&"play_stage": true,
 	}
 	for prop in AskView.new().get_property_list():
 		var field: StringName = prop.name
@@ -1261,6 +1262,7 @@ func test_a_fixed_stops_view_keeps_the_cursor_only_when_its_offers_alone_changed
 		&"lit": {2: [1]} as Dictionary[int, Array], &"can_skip": true, &"mandatory": true,
 		&"count": 4, &"up_to": true, &"holds_hand": true, &"options": ["a"] as Array[String],
 		&"takes_zone_slots": true, &"takes_strategy_slots": true, &"collapses_tracker": true,
+		&"play_stage": true,
 	}
 	for prop in AskView.new().get_property_list():
 		var field: StringName = prop.name
@@ -1372,14 +1374,15 @@ func test_the_match_reset_closes_the_open_ask_and_announces_none() -> void:
 	assert_object(_asks.take_handed()).is_null()
 
 
-## A match can end mid play stage, which no ask's close announces: the
-## reset announces `none` with no ask open too, so the cursor leaves it.
-func test_the_match_reset_announces_none_with_no_ask_open() -> void:
+## A play stage is an ask (hunterdurbin/godzilla-sim-issue-tracker#260),
+## so a match ending mid stage closes it like any other: with no ask open
+## there is nothing to announce.
+func test_the_match_reset_announces_nothing_with_no_ask_open() -> void:
 	var session := _asks_on_a_session()
 
 	session.reset_match()
 
-	assert_array(_view_kinds()).contains_exactly(["none"])
+	assert_array(_view_kinds()).is_empty()
 
 
 func _view_kinds() -> Array:

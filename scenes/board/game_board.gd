@@ -126,9 +126,10 @@ var _client_modifier_breakdowns: Dictionary:
 @onready var _layout: BoardLayoutController = $BoardLayoutController
 ## The All Together table's opponent row (inactive at Head-to-head).
 @onready var all_together_layout: AllTogetherLayout = $AllTogetherLayout
-## The board's one open ask (hunterdurbin/godzilla-sim-issue-tracker#259):
-## the prompts migrated off SelectionController's flags, so far the All
-## Together choose-opponent prompt.
+## The board's one open ask: the engine prompts
+## (hunterdurbin/godzilla-sim-issue-tracker#259) and the play stages
+## (hunterdurbin/godzilla-sim-issue-tracker#260). Read `asks.view` /
+## `asks.is_open(kind)`.
 @onready var asks: BoardAsks = $BoardAsks
 @onready var _fx_highlight: EffectHighlightController = $EffectHighlightController
 @onready var _zoom_ctl: CardZoomController = $CardZoomController
@@ -264,21 +265,8 @@ var _preview_card: Control
 
 
 # State tracking
-# Selection state — owned by SelectionController (forwarding properties for
-# the board _input path, mobile cluster, sync, and rematch reset)
-var pending_action: CardEnums.ActionType:
-	get: return _selection.pending_action
-	set(v): _selection.pending_action = v
-var waiting_for_card_select: bool:
-	get: return _selection.waiting_for_card_select
-	set(v): _selection.waiting_for_card_select = v
-var waiting_for_zone_select: bool:
-	get: return _selection.waiting_for_zone_select
-	set(v): _selection.waiting_for_zone_select = v
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _selected_card_data: Dictionary:
-	get: return _selection._selected_card_data
-	set(v): _selection._selected_card_data = v
+# What the board waits for the local player to answer — the play stages and
+# the engine prompts — is BoardAsks' (`asks.view`).
 var _awaiting_confirmation: bool = false
 ## The ask view last seen (`_on_ask_view_changed`).
 var _announced_view: AskView = null
@@ -471,8 +459,7 @@ func _ready() -> void:
 	_selection.setup()
 	input_router.setup()
 	flight_queue.busy_changed.connect(refresh_actions.unbind(1))
-	# The controller cursor follows the open ask as it follows
-	# SelectionController's prompts (mode = AskView.kind).
+	# The controller cursor follows the open ask (mode = AskView.kind).
 	asks.view_changed.connect(_on_ask_view_changed)
 	_session.match_reset.connect(_on_match_reset)
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
@@ -910,7 +897,7 @@ func _before_action_sent() -> void:
 	# Clear the hand-card selection border on every submission. In multiplayer the
 	# host's _rpc_receive_action_context handles this, but solo never gets that
 	# RPC so a clicked-then-played card kept its yellow HighlightOverlay forever.
-	_clear_card_highlight()
+	_selection.clear_card_highlight()
 
 
 ## Tracker shim — display logic lives on TurnTrackerModule (sync and a few
@@ -1034,7 +1021,7 @@ func _on_play_cancelled(player_id: int) -> void:
 ## host; GameBoardClientPort on a client, whose state arrives by broadcast).
 func _restore_cancelled_play(player_id: int) -> void:
 	# Reset the dragged card's scale/state and tween it back to its slot.
-	_clear_card_highlight()
+	_selection.clear_card_highlight()
 	# A dropped card that went back is showcased when played later.
 	flight_queue.forget_drop()
 	var board: Control = board_for(player_id)
@@ -1353,11 +1340,7 @@ func refresh_actions() -> void:
 		_apply_confirmation_offer()
 
 
-# --- Selection shims: logic lives on SelectionController ---
-
-func _cancel_selection() -> void:
-	_selection._cancel_selection()
-
+# --- Action-button shims: logic lives on SelectionController ---
 
 func _update_action_buttons(valid_actions: Array) -> void:
 	_selection._update_action_buttons(valid_actions)
@@ -1365,14 +1348,6 @@ func _update_action_buttons(valid_actions: Array) -> void:
 
 func _disable_all_buttons() -> void:
 	_selection._disable_all_buttons()
-
-
-func _get_active_player_board() -> Control:
-	return _selection._get_active_player_board()
-
-
-func _clear_card_highlight() -> void:
-	_selection._clear_card_highlight()
 
 
 # --- UI helpers ---
@@ -1664,7 +1639,7 @@ func _stack_view_header(single_key: String, under_key: String, n: int, total: in
 func _on_zone_slot_clicked(zone_num: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("zone", pid, zone_num - 1):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or asks.view.takes_zone_slots:
+	if asks.view.takes_zone_slots:
 		input_router.zone_slot_clicked(pid, zone_num - 1)
 		return
 	var player := _get_player_state(pid)
@@ -1721,7 +1696,7 @@ func _on_strategy_slot_right_clicked(strategy_idx: int, pid: int) -> void:
 func _on_strategy_slot_clicked(strategy_idx: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("strategy", pid, strategy_idx):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or asks.view.takes_strategy_slots:
+	if asks.view.takes_strategy_slots:
 		input_router.strategy_slot_clicked(pid, strategy_idx)
 		return
 	var player := _get_player_state(pid)
@@ -1871,12 +1846,12 @@ func _apply_remote_player_names(host_names: Array[String]) -> void:
 ## `playable.valid_actions` feeds the _on_cancel_pressed path).
 func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 	_action_pending = false
-	# Close any stale hand discard (an ask holding the hand) / selection state
+	# Close a stale hand discard (an ask holding the hand) or play stage
 	# before enabling action buttons
 	if asks.view.holds_hand:
 		asks.close()
-	_clear_card_highlight()
-	_cancel_selection()
+	asks.close_stage()
+	_selection.clear_card_highlight()
 
 	_client_playable = playable
 	_update_action_buttons(actions)

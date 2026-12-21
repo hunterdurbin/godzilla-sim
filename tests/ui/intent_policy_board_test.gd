@@ -203,7 +203,7 @@ func _check_zone_step(card_id: String, other_id: String) -> bool:
 	await _tap(&"pad_confirm")
 	await _tick(2)
 	_expected.append("PICK_HAND_CARD action=PLAY_BATTLE card=%s source=pad" % other_id)
-	if _sel.has_staged_step():
+	if _board.asks.is_open():
 		_fail("pad A on a refused card opened a step")
 		return false
 
@@ -211,7 +211,7 @@ func _check_zone_step(card_id: String, other_id: String) -> bool:
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
-	if not _sel.waiting_for_zone_select:
+	if not _board.asks.is_open(ZoneSlotStage.KIND):
 		_fail("pad A on the allowed card did not open the zone step")
 		return false
 	if not _only_zone_lit("the zone step"):
@@ -222,23 +222,23 @@ func _check_zone_step(card_id: String, other_id: String) -> bool:
 
 	await _tap(&"ui_cancel")
 	_expected.append("CANCEL source=cancel_key")
-	if not _sel.waiting_for_zone_select:
+	if not _board.asks.is_open(ZoneSlotStage.KIND):
 		_fail("a refused Esc left the zone step")
 		return false
 
-	var other_zone := _other_valid_zone(_sel._zone_select_valid)
+	var other_zone := _other_valid_zone(_sel.battle_zones(0, card_id))
 	_nav._enter_element("bot_z%d" % (other_zone + 1))
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	_expected.append("PLAY action=PLAY_BATTLE card=%s zone=%d source=pad" % [card_id, other_zone])
-	if not _sel.waiting_for_zone_select or _hand_visual(card_id) < 0:
+	if not _board.asks.is_open(ZoneSlotStage.KIND) or _hand_visual(card_id) < 0:
 		_fail("a refused pad A on an unlit zone ended the placement step")
 		return false
 
 	var slot: Slot = _board.board_for(0).zone_slots[other_zone]
 	await _click(slot.global_position + slot.size / 2.0)
 	_expected.append("PLAY action=PLAY_BATTLE card=%s zone=%d source=zone_click" % [card_id, other_zone])
-	if not _sel.waiting_for_zone_select or _sel.selected_card_id != card_id:
+	if not _board.asks.is_open(ZoneSlotStage.KIND):
 		_fail("a refused click on an unlit zone ended the placement step")
 		return false
 	if _hand_visual(card_id) < 0:
@@ -270,7 +270,7 @@ func _check_looking() -> bool:
 func _check_play(card_id: String) -> bool:
 	var slot: Slot = _board.board_for(0).zone_slots[ZONE_2]
 	await _click(slot.global_position + slot.size / 2.0)
-	if _sel.waiting_for_zone_select:
+	if _board.asks.is_open(ZoneSlotStage.KIND):
 		_fail("the allowed click on Zone 2 did not place the card")
 		return false
 	if not await _until_awaiting_action() or _hand_visual(card_id) >= 0:

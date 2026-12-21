@@ -54,6 +54,8 @@ class FakeBoard extends Node:
 	var flight_queue: FlightQueue = null
 	## Every seat's hand, for a PLAY's hand index.
 	var hand_state := PlayerState.new(0)
+	## The board's one open ask (BoardAsks): the router stages intents there.
+	var asks: BoardAsks = null
 
 	func _get_player_state(_seat: int) -> PlayerState:
 		return hand_state
@@ -76,22 +78,34 @@ class RecordingSelection extends SelectionController:
 	func _ready() -> void:
 		pass # No board scene: nothing to resolve.
 
-	## A BEGIN_ACTION opens the card pick, a CANCEL closes it.
 	func stage(intent: BoardIntent) -> void:
 		staged.append(intent)
-		if intent.kind == BoardIntent.Kind.BEGIN_ACTION:
-			waiting_for_card_select = true
-		elif intent.kind == BoardIntent.Kind.CANCEL:
-			waiting_for_card_select = false
-
-	func has_staged_step() -> bool:
-		return waiting_for_card_select
 
 	func offers_hand_play(_card: Control, _action: CardEnums.ActionType) -> bool:
 		return offers_play
 
-	func clear_for_end_main() -> void:
-		pass
+
+## The board's asks, recorded: a BEGIN_ACTION opens the card pick (a play
+## stage), a CANCEL closes it.
+class RecordingAsks extends BoardAsks:
+	var staged: Array[BoardIntent] = []
+	var card_pick_open := false
+
+	func _ready() -> void:
+		pass # No board scene, no session.
+
+	func owns(intent: BoardIntent) -> bool:
+		return not intent.is_drag_pickup()
+
+	func stage(intent: BoardIntent) -> void:
+		staged.append(intent)
+		if intent.kind == BoardIntent.Kind.BEGIN_ACTION:
+			card_pick_open = true
+		elif intent.kind == BoardIntent.Kind.CANCEL:
+			card_pick_open = false
+
+	func is_open(kind: StringName = &"") -> bool:
+		return card_pick_open and (kind == &"" or kind == CardPickStage.KIND)
 
 
 ## Records the drops the router reports (`play_as_dropped`).
@@ -112,6 +126,7 @@ class FakeCard extends Control:
 var _board: FakeBoard
 var _router: BoardInputRouter
 var _sel: RecordingSelection
+var _asks: RecordingAsks
 var _refused: Array[BoardIntent] = []
 var _committed: Array[BoardIntent] = []
 
@@ -122,6 +137,8 @@ func before_test() -> void:
 	_board.add_child(_router)
 	_sel = auto_free(RecordingSelection.new())
 	_router._sel = _sel
+	_asks = auto_free(RecordingAsks.new())
+	_board.asks = _asks
 	_refused.clear()
 	_committed.clear()
 	_router.intent_refused.connect(func(intent: BoardIntent) -> void: _refused.append(intent))
@@ -132,6 +149,14 @@ func before_test() -> void:
 func after_test() -> void:
 	if is_instance_valid(_board) and _board.is_inside_tree():
 		remove_child(_board)
+
+
+## Every staging intent run, in BoardAsks or SelectionController.
+func _staged() -> Array[BoardIntent]:
+	var staged: Array[BoardIntent] = []
+	staged.append_array(_asks.staged)
+	staged.append_array(_sel.staged)
+	return staged
 
 
 func _choice_answer(index: int) -> BoardIntent:
@@ -188,7 +213,7 @@ func test_a_refused_staging_intent_is_signalled_and_not_staged() -> void:
 	assert_bool(_router.submit(intent)).is_false()
 
 	assert_array(_refused).contains_exactly([intent])
-	assert_array(_sel.staged).is_empty()
+	assert_array(_staged()).is_empty()
 
 
 func test_an_allowed_intent_runs_its_cleanup_before_the_executor() -> void:
@@ -213,7 +238,7 @@ func test_looking_is_never_refused() -> void:
 	assert_array(_refused).is_empty()
 	assert_array(policy.asked).override_failure_message(
 			"the policy was asked about a read-only intent").is_empty()
-	assert_array(_sel.staged).is_empty()
+	assert_array(_staged()).is_empty()
 
 
 func test_conceding_is_never_refused_and_concedes_the_intents_seat() -> void:
@@ -243,7 +268,7 @@ func test_a_probe_asks_the_policy_and_runs_and_signals_nothing() -> void:
 	assert_array(policy.asked).contains_exactly([refused_probe, allowed_probe])
 	assert_array(_refused).is_empty()
 	assert_array(_committed).is_empty()
-	assert_array(_sel.staged).is_empty()
+	assert_array(_staged()).is_empty()
 
 
 func test_the_pad_a_twin_of_a_refused_commit_is_signalled_once() -> void:
@@ -299,7 +324,7 @@ func test_a_pad_play_of_a_card_the_pick_would_not_offer_opens_no_step() -> void:
 	var played := _router.play_hand_card(_pad_hand(card), card, CardEnums.ActionType.PLAY_BATTLE)
 
 	assert_bool(played).is_false()
-	assert_array(_sel.staged).override_failure_message(
+	assert_array(_staged()).override_failure_message(
 			"a card the pick would not offer opened the card pick").is_empty()
 	assert_array(_refused).is_empty()
 
@@ -311,7 +336,7 @@ func test_a_pad_play_backs_out_of_its_step_even_when_the_policy_refuses_cancel()
 	var played := _router.play_hand_card(_pad_hand(card), card, CardEnums.ActionType.PLAY_BATTLE)
 
 	assert_bool(played).is_false()
-	assert_bool(_sel.waiting_for_card_select).override_failure_message(
+	assert_bool(_asks.is_open()).override_failure_message(
 			"the policy's refused CANCEL left the pad's card pick open").is_false()
 	assert_array(_refused).override_failure_message(
 			"the pad's own back-out was signalled as a refusal").is_empty()

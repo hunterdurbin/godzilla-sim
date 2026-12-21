@@ -589,16 +589,16 @@ func _ladder() -> void:
 		board.btn_confirm.pressed.emit()
 		return
 
-	# 16. Pass confirmation (only if the user's settings enable it)
-	if sel._confirming_pass and not board.btn_confirm.disabled:
+	# 16. End Main confirmation (only if the user's settings enable it)
+	if board.asks.is_open(EndMainConfirmStage.KIND) and not board.btn_confirm.disabled:
 		board.btn_confirm.pressed.emit()
 		return
 
-	# 17. Mid-action leftovers from a previous tick
-	if sel.waiting_for_zone_select:
+	# 17. Mid-action leftovers from a previous tick (an open play stage)
+	if board.asks.is_open(ZoneSlotStage.KIND) or board.asks.is_open(StrategySlotStage.KIND):
 		_finish_zone_placement()
 		return
-	if sel.waiting_for_card_select:
+	if board.asks.is_open(CardPickStage.KIND):
 		await _pick_action_card()
 		return
 
@@ -627,12 +627,8 @@ func _watchdog() -> void:
 		return
 	if now - _last_progress_ms > STALL_TIMEOUT_S * 1000.0:
 		await _shot("stall_%d" % matches_done)
-		_fail("stalled %ds; fingerprint=%s busy=%s sel=[cs=%s zs=%s ds=%s hcs=%s zt=%s zst=%s st=%s cp=%s] conf=%s" % [
-			int(STALL_TIMEOUT_S), fingerprint, str(_busy),
-			str(sel.waiting_for_card_select), str(sel.waiting_for_zone_select),
-			str(board.asks.is_open(HandDiscardAsk.KIND)), str(board.asks.is_open(HandCardAsk.KIND)),
-			str(board.asks.is_open(ZoneTargetAsk.KIND)), str(board.asks.is_open(ZonesTargetAsk.KIND)),
-			str(board.asks.is_open(StrategyTargetAsk.KIND)), str(board.asks.is_open(ChoiceAsk.KIND)),
+		_fail("stalled %ds; fingerprint=%s busy=%s ask=%s conf=%s" % [
+			int(STALL_TIMEOUT_S), fingerprint, str(_busy), str(board.asks.view),
 			str(board._awaiting_confirmation),
 		])
 
@@ -845,46 +841,45 @@ func _take_action() -> void:
 	var btn: Button = candidates[rng.randi() % candidates.size()]
 	btn.pressed.emit()
 	await get_tree().process_frame
-	if not sel.waiting_for_card_select:
+	if not board.asks.is_open(CardPickStage.KIND):
 		# Gated out (turn raced away etc.) — pass next context instead of wedging.
 		return
 	await _pick_action_card()
 
 
 func _pick_action_card() -> void:
-	var active_board: Control = sel._get_active_player_board()
+	var active_board: Control = board.board_for(session.current_seat())
 	if active_board == null or active_board.hand_manager == null:
-		sel._on_cancel_pressed()
+		board.btn_cancel.pressed.emit()
 		return
 	var hand_mgr: Node = active_board.hand_manager
 	var indices: Array = hand_mgr.selectable_indices
 	if indices.is_empty():
-		sel._on_cancel_pressed()
+		board.btn_cancel.pressed.emit()
 		return
 	hand_mgr.select_card_at(indices[rng.randi() % indices.size()])
 	await get_tree().process_frame
-	if sel.waiting_for_zone_select:
+	if board.asks.is_open(ZoneSlotStage.KIND) or board.asks.is_open(StrategySlotStage.KIND):
 		_finish_zone_placement()
 	_count_action()
 
 
+## The slot pick of an open play stage: a strategy play's slot (10.5.2.1.3)
+## by a click on a free strategy slot, a battle card's zone by the pad's
+## gesture on it (the router's pointer path hit-tests a real press).
 func _finish_zone_placement() -> void:
-	# A strategy play's slot step (10.5.2.1.3): click a free strategy slot.
-	var free_slots: Array = sel._strategy_slot_valid
-	if not free_slots.is_empty():
-		var seat: int = session.current_seat()
-		var own_board: Control = board.board_for(seat)
-		var idx: int = free_slots[rng.randi() % free_slots.size()]
-		_log("strategy play: slot %d" % idx)
-		own_board.strategy_slots[idx].slot_clicked.emit(0, seat)
+	var seat: int = session.current_seat()
+	var offered: Array[int] = board.asks.view.offered
+	if offered.is_empty():
+		board.btn_cancel.pressed.emit()
 		return
-	var zones: Array = sel._zone_select_valid
-	if zones.is_empty():
-		sel._on_cancel_pressed()
+	var pick: int = offered[rng.randi() % offered.size()]
+	if board.asks.is_open(StrategySlotStage.KIND):
+		_log("strategy play: slot %d" % pick)
+		board.board_for(seat).strategy_slots[pick].slot_clicked.emit(0, seat)
 		return
-	var zone: int = zones[rng.randi() % zones.size()]
-	if not sel.play_selected_card_to_zone(zone):
-		sel._on_cancel_pressed()
+	if not board.input_router.ask_gesture(BoardGesture.zone(seat, pick, &"pad")):
+		board.btn_cancel.pressed.emit()
 
 
 func _count_action() -> void:

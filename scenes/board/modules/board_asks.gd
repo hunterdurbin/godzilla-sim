@@ -12,7 +12,8 @@ extends Node
 ##
 ## Rules:
 ## - At most one ask is open. Opening one over another is a push_error, and
-##   the old one closes first.
+##   the old one closes first; opening one over a play stage closes the
+##   stage quietly.
 ## - A gesture's intent goes through BoardInputRouter (`press` →
 ##   `ctx.submit`; an answer with `stage` as its step cleanup), so a refused
 ##   answer leaves the ask open (ADR 0009).
@@ -31,10 +32,19 @@ extends Node
 ## local-only, hunterdurbin/godzilla-sim-issue-tracker#211 row 5; automated
 ## seats answer through their own listeners).
 ##
-## Migration: every engine prompt is an ask (T1a). The play stages are
-## still SelectionController's (T1b), so its `refresh_offers`
-## (GameBoard.refresh_actions: a policy change, card flights done) calls
-## `refresh`.
+## Play stages (hunterdurbin/godzilla-sim-issue-tracker#260): the stages
+## of the local player's own main-phase play are asks too (PlayStage, its
+## view `play_stage`): the card pick (CardPickStage), the slot pick of a
+## battle card (ZoneSlotStage) or a strategy card (StrategySlotStage), and
+## the End Main confirmation (EndMainConfirmStage). The module opens them
+## itself when the router stages a BEGIN_ACTION or BEGIN_END_MAIN with no
+## ask open (`owns`, `stage`); a card pick hands on to its slot pick, and
+## CANCEL (Cancel, Esc / B: `cancel_key`) backs out of one, bringing the
+## action buttons back (AskContext.restore_actions). A fresh action prompt
+## closes an open one quietly (`close_stage`).
+##
+## Offers re-derive through `refresh`: SelectionController.refresh_offers
+## (GameBoard.refresh_actions: a policy change, card flights done) calls it.
 
 ## The open ask's offers changed, or it opened or closed.
 signal view_changed(view: AskView)
@@ -102,7 +112,7 @@ func open(ask: BoardAsk) -> void:
 		close()
 		return
 	_handed = null
-	if _ask != null:
+	if _ask != null and not view.play_stage:
 		push_error("[BoardAsks] %s opened over an open ask: %s" % [ask, view])
 	_close()
 	_ask = ask
@@ -139,16 +149,19 @@ func close() -> void:
 	_close()
 
 
-## A rematch (the session's match_reset): the open ask closes unanswered,
-## and kind `none` is announced even with none open, so the controller
-## cursor also leaves a play stage the match ended in (which is
-## SelectionController's, not an ask: hunterdurbin/godzilla-sim-issue-tracker#276).
+## Closes an open play stage, unanswered and quietly — no action buttons
+## come back (a fresh action prompt, the END_MAIN executor, a client's
+## action context). An engine prompt stays open.
+func close_stage() -> void:
+	if _ask != null and view.play_stage:
+		close()
+
+
+## A rematch (the session's match_reset): the open ask (a play stage the
+## match ended in included) closes unanswered, announcing kind `none`
+## (hunterdurbin/godzilla-sim-issue-tracker#276).
 func _on_match_reset() -> void:
-	_handed = null
-	if _ask != null:
-		_close()
-	else:
-		view_changed.emit(view)
+	close()
 
 
 ## Whether an ask is open — of `kind` (AskView.kind), when given.
@@ -204,16 +217,47 @@ func choose_option(index: int, source: StringName) -> bool:
 	return _ask != null and press(BoardGesture.choice_option(view.chooser, index, source))
 
 
-## Whether `intent` is the open ask's (its prompt is the ask's kind): the
-## router stages it here, not in SelectionController.
+## Esc / B, after the overlays (BoardInputRouter.cancel_key): a mandatory
+## ask takes the key and does nothing, a skippable one is skipped (`skip`),
+## a play stage is backed out of (CANCEL, submitted: a lesson may refuse
+## it). True when the open ask took the key.
+func cancel_key() -> bool:
+	if _ask == null:
+		return false
+	if view.mandatory:
+		return true # Must pick an option / an opponent / the zones
+	if skip(&"skip"):
+		return true # A zone or hand card prompt that allows a skip
+	if view.play_stage:
+		ctx.submit(BoardIntent.cancel(view.chooser, &"cancel_key"))
+		return true
+	return false
+
+
+## Whether the router stages `intent` here (every staging intent but a drag
+## pickup, which is SelectionController's): with no ask open, the openers
+## of a play stage (BEGIN_ACTION, BEGIN_END_MAIN); an open engine prompt's
+## picks (their prompt is its kind); an open play stage's intents (named by
+## no prompt — CANCEL, the card pick's PICK_HAND_CARD — or by its kind).
 func owns(intent: BoardIntent) -> bool:
-	return _ask != null and intent.prompt == view.kind
+	if _ask == null:
+		return intent.kind == BoardIntent.Kind.BEGIN_ACTION or intent.kind == BoardIntent.Kind.BEGIN_END_MAIN
+	if view.play_stage:
+		return not intent.is_drag_pickup() and (intent.prompt == &"" or intent.prompt == view.kind)
+	return intent.prompt == view.kind
 
 
-## Runs an intent of the open ask the policy accepted (BoardInputRouter, as
-## a staging intent or as an answer's step cleanup).
+## Runs an intent the policy accepted (BoardInputRouter, as a staging
+## intent or as an answer's step cleanup): with no ask open, a play stage's
+## opener opens it; CANCEL backs out of an open play stage (it closes and
+## the action buttons come back); anything else is the open ask's.
 func stage(intent: BoardIntent) -> void:
 	if _ask == null:
+		_open_stage(intent)
+		return
+	if intent.kind == BoardIntent.Kind.CANCEL and view.play_stage:
+		close()
+		ctx.restore_actions()
 		return
 	var asked := _ask
 	var next := asked.stage(intent, ctx)
@@ -223,11 +267,26 @@ func stage(intent: BoardIntent) -> void:
 		_render()
 		return
 	var handed: Variant = asked.handoff()
-	_close()
+	# Handing straight on (a card pick to its slot pick): the cursor hears
+	# the next ask, with no `none` between.
+	_close(next == null)
 	_handed = handed
 	_ask = next
 	if _ask != null:
 		_render()
+
+
+## Opens the play stage `intent` begins (a BEGIN_ACTION's card pick — none
+## when the rules leave the action nothing to take —, a BEGIN_END_MAIN's
+## End Main confirmation).
+func _open_stage(intent: BoardIntent) -> void:
+	match intent.kind:
+		BoardIntent.Kind.BEGIN_ACTION:
+			var playable := ctx.playable_hand(intent.seat, intent.action)
+			if not playable.is_empty():
+				open(CardPickStage.new(intent.seat, intent.action as CardEnums.ActionType, playable))
+		BoardIntent.Kind.BEGIN_END_MAIN:
+			open(EndMainConfirmStage.new(intent.seat))
 
 
 ## The pointer or controller cursor rests on `gesture`'s element (null: on
@@ -304,11 +363,14 @@ func _render() -> void:
 	view_changed.emit(view)
 
 
-func _close() -> void:
+## Closes the open ask: it clears what it drew; `announce`: kind `none` is
+## announced.
+func _close(announce: bool = true) -> void:
 	if _ask == null:
 		return
 	var closing := _ask
 	_ask = null
 	closing.clear(ctx)
 	view = AskView.new()
-	view_changed.emit(view)
+	if announce:
+		view_changed.emit(view)

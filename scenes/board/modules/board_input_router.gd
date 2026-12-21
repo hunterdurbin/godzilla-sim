@@ -18,10 +18,12 @@ extends Node
 ## slot clicks (after the F4 editor's `intercept_board_click`), the board
 ## rungs of the Esc/B ladder and, from `_input` ahead of GUI picking, the
 ## pointer press that places a battle card (`pointer_pressed`, #180). Each
-## becomes a staging intent that SelectionController's state machine runs
-## (`SelectionController.stage`), or a commit. A press that
-## only means something while a prompt is open (a click with no open step,
-## an invalid zone) makes no intent.
+## becomes a staging intent that BoardAsks runs (`BoardAsks.stage`: the
+## play stages and the engine prompts are its asks,
+## hunterdurbin/godzilla-sim-issue-tracker#260) — a drag pickup
+## SelectionController (`SelectionController.stage`) —, or a commit. A press
+## that only means something while an ask is open (a click with none open, an
+## invalid zone) makes no intent.
 ##
 ## Controller (hunterdurbin/godzilla-sim-issue-tracker#182): GamepadBoardNav
 ## names the element under its cursor and calls the entry points below
@@ -35,9 +37,9 @@ extends Node
 ## hunterdurbin/godzilla-sim-issue-tracker#152 rows 5, 21): GameBoard
 ## exposes this module as `input_router`. A lesson sets `policy`, listens
 ## to `intent_refused`, and calls `GameBoard.refresh_actions()` when its
-## answers change; the board narrows its offers with `allows`. A handler
-## that ends a step before its commit passes that cleanup as `submit`'s
-## `before_run`, so a refusal leaves the step open.
+## answers change; the board narrows its offers with `allows`. An ask
+## that closes before its commit passes that cleanup as `submit`'s
+## `before_run` (AskContext.answer), so a refusal leaves it open.
 ##
 ## Board-only module: the harness stub and HeadlessBoard never load it.
 
@@ -157,7 +159,7 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 		if asks != null and asks.owns(intent):
 			asks.stage(intent)
 		else:
-			_sel.stage(intent)
+			_sel.stage(intent) # A drag pickup
 		return true
 	# A PLAY names its card by id: resolve it now, so a commit is never
 	# announced that cannot be sent (handlers gate on the hand index first).
@@ -227,7 +229,9 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 			_board._before_action_sent()
 			_board._session.commands.submit_action(intent.action, params)
 		BoardIntent.Kind.END_MAIN:
-			_sel.clear_for_end_main()
+			var asks := _asks()
+			if asks != null:
+				asks.close_stage() # End Main's own press, with a stage somehow open
 			_board._before_action_sent()
 			_board._session.commands.submit_action(CardEnums.ActionType.PASS)
 		BoardIntent.Kind.ANSWER:
@@ -261,33 +265,26 @@ func _on_cancel_pressed() -> void:
 	submit(BoardIntent.cancel(_board._get_current_pid(), &"cancel_button"))
 
 
-## Confirm answers the step confirmation while one is shown; shown as Skip,
-## it skips the open ask (BoardAsks.skip: a zone target); otherwise it
-## commits the open ask (BoardAsks.confirm: a zones target's picks, once
-## their count is met) or whatever the open step stages (the pass, a
-## prompt's picks, a skip) — SelectionController's Confirm handler builds
-## that commit.
+## Confirm answers the phase pause's confirmation while one is shown
+## (CONFIRM_STAGE); shown as Skip, it skips the open ask (BoardAsks.skip: a
+## zone target); otherwise it commits the open ask (BoardAsks.confirm: a
+## zones target's picks, once their count is met; the End Main
+## confirmation's END_MAIN).
 func _on_confirm_pressed() -> void:
 	if _board._awaiting_confirmation:
 		submit(BoardIntent.confirm_stage(_board._confirmation_seat, &"confirm_button"))
 		return
 	var asks := _asks()
-	if asks != null and (asks.skip(&"skip") or asks.confirm(&"confirm_button")):
-		return
-	_sel.confirm_staged()
+	if asks != null and not asks.skip(&"skip"):
+		asks.confirm(&"confirm_button")
 
 
 ## A hand card clicked (or picked by the pad) in a hand in selection mode:
-## the open ask's gesture first (a hand card prompt's pick, a hand
-## discard's toggle), else the pick of SelectionController's open step (the
-## action flow's card).
+## the open ask's gesture (a card pick's pick, a hand card prompt's pick, a
+## hand discard's toggle).
 func _on_hand_card_selected(card: Control, _visual_index: int, hand: CardManager) -> void:
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-	if ask_gesture(BoardGesture.hand_card(_board.player_hands.find(hand), card_id, &"hand_card")):
-		return
-	var intent := _sel.hand_pick_intent(hand, card)
-	if intent:
-		submit(intent)
+	ask_gesture(BoardGesture.hand_card(_board.player_hands.find(hand), card_id, &"hand_card"))
 
 
 ## A hand card picked up by a drag (mouse or touch): a PICK_HAND_CARD
@@ -306,45 +303,40 @@ func _on_hand_drag_ended(card: Control, drop_position: Vector2) -> void:
 	_sel.drop_dragged_card(card, drop_position)
 
 
-## A zone slot click (`zone` 0-based) on `board_pid`'s board while a step is
-## open: the open ask's gesture (a zone target's pick, a zones target's
-## toggle); GameBoard calls it after the F4 editor's intercept, and the pad
-## on a zone.
+## A zone slot click (`zone` 0-based) on `board_pid`'s board while an ask
+## takes zone slots: the open ask's gesture (a zone target's pick, a zones
+## target's toggle, a battle card's placement); GameBoard calls it after the
+## F4 editor's intercept, and the pad on a zone.
 func zone_slot_clicked(board_pid: int, zone: int) -> void:
 	ask_gesture(BoardGesture.zone(board_pid, zone, &"zone_slot"))
 
 
-## A pointer press seen by GameBoard._input, ahead of GUI picking. While an
-## ask is open (BoardAsks), a left press on a board element is that ask's
-## gesture (`ask_gesture`): the choose-opponent prompt takes a press on a
-## candidate's board, a zone target a press on a zone it offers. While a
-## battle card waits for its zone, a left press inside a valid zone slot of
-## the active board places it there (`SelectionController.place_selected_card`:
-## a refused PLAY keeps the step open; the step ends when the card has left
-## the hand). Unlit valid zones are hit-tested too, so a press on one is a
-## refused, signalled PLAY. Hit-tests the event's own position, so a synthetic click
-## places a card. True when the press was taken.
+## A pointer press seen by GameBoard._input, ahead of GUI picking (a card
+## on a slot would otherwise take the click). While an ask is open
+## (BoardAsks), a left press on a board element is that ask's gesture
+## (`ask_gesture`; source `zone_click` on a zone, `board_click` elsewhere):
+## the choose-opponent prompt takes a press on a candidate's board, a zone
+## target a press on a zone it offers, a battle card's slot pick
+## (ZoneSlotStage) a press on any of the rules' zones of its board — its
+## PLAY, refused (signalled) on an unlit one, the stage then staying open.
+## Hit-tests the event's own position, so a synthetic click places a card.
+## True when the press was taken.
 func pointer_pressed(event: InputEvent) -> bool:
 	var press := event as InputEventMouseButton
 	if press == null or press.button_index != MOUSE_BUTTON_LEFT or not press.pressed:
 		return false
-	# The open ask (BoardAsks): a press on a board element it takes.
-	# The F4 editor's click intercept runs ahead of it, as it does ahead of
-	# a zone slot's click (GameBoard._on_zone_slot_clicked).
+	# The F4 editor's click intercept runs ahead of the ask, as it does
+	# ahead of a zone slot's click (GameBoard._on_zone_slot_clicked).
 	var asks := _asks()
-	if asks != null and asks.is_open():
-		var gesture := asks.ctx.gesture_at(press.global_position, &"board_click")
-		var editor: Node = _board.get("board_editor_overlay")
-		if gesture != null and gesture.target == BoardGesture.Target.ZONE and editor != null \
-				and editor.intercept_board_click("zone", gesture.seat, gesture.index):
-			return true
-		if ask_gesture(gesture):
-			return true
-	var zone := _sel.placement_zone_at(press.global_position)
-	if zone < 0:
+	if asks == null or not asks.is_open():
 		return false
-	_sel.place_selected_card(zone, &"zone_click")
-	return true
+	var gesture := asks.ctx.gesture_at(press.global_position, &"board_click")
+	if gesture != null and gesture.target == BoardGesture.Target.ZONE:
+		gesture.source = &"zone_click"
+		var editor: Node = _board.get("board_editor_overlay")
+		if editor != null and editor.intercept_board_click("zone", gesture.seat, gesture.index):
+			return true
+	return ask_gesture(gesture)
 
 
 ## A gesture (pointer press, controller A) on a board element while an ask
@@ -369,13 +361,11 @@ func choice_option_pressed(index: int) -> void:
 		asks.choose_option(index, &"choice_button")
 
 
-## A strategy slot click on `board_pid`'s board while a step is open.
+## A strategy slot click on `board_pid`'s board while an ask takes
+## strategy slots: the open ask's gesture (a strategy target's pick, a
+## strategy card's slot pick).
 func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
-	if ask_gesture(BoardGesture.strategy(board_pid, strategy_idx, &"strategy_slot")):
-		return
-	var intent := _sel.strategy_pick_intent(board_pid, strategy_idx)
-	if intent:
-		submit(intent)
+	ask_gesture(BoardGesture.strategy(board_pid, strategy_idx, &"strategy_slot"))
 
 
 # --- Controller entry points (GamepadBoardNav) ---
@@ -409,16 +399,17 @@ func pick_hand_card(hand: CardManager, card: Control) -> void:
 ## A / LT / RT on a hand card in free browse: play it as `action` — the
 ## action's BEGIN_ACTION (source `pad`: no button was pressed), then the
 ## card's pick, the intents of pressing the button and clicking the card.
-## False when nothing was picked: a step is already open, the policy
+## False when nothing was picked: an ask is already open, the policy
 ## refuses the card's pick for `action` (signalled), the card pick would
 ## not offer `card` (`SelectionController.offers_hand_play`: the rules, or
 ## the policy's PLAY for a pick that commits), or the policy refuses the
-## BEGIN_ACTION — all decided before any step opens. Should the opened pick
-## still not offer `card`, the pad backs out of the step it opened itself:
-## staged directly, not asked of the policy, so a policy refusing CANCEL
-## cannot leave it open.
+## BEGIN_ACTION — all decided before any play stage opens. Should the
+## opened pick still not offer `card`, the pad backs out of the stage it
+## opened itself: staged directly, not asked of the policy, so a policy
+## refusing CANCEL cannot leave it open.
 func play_hand_card(hand: CardManager, card: Control, action: CardEnums.ActionType) -> bool:
-	if _sel.has_staged_step():
+	var asks := _asks()
+	if asks == null or asks.is_open():
 		return false
 	var seat: int = _board._get_current_pid()
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
@@ -430,20 +421,22 @@ func play_hand_card(hand: CardManager, card: Control, action: CardEnums.ActionTy
 	if not _sel.offers_hand_play(card, action):
 		return false
 	submit(BoardIntent.begin_action(seat, action, &"pad"))
-	if not _sel.waiting_for_card_select:
+	if not asks.is_open(CardPickStage.KIND):
 		return false
 	if hand.managed_cards.find(card) < 0 or not ("is_selectable" in card and card.is_selectable):
-		_sel.stage(BoardIntent.cancel(seat, &"pad"))
+		asks.stage(BoardIntent.cancel(seat, &"pad"))
 		return false
 	pick_hand_card(hand, card)
 	return true
 
 
 ## Esc / B after the overlays and the mobile FAB (GameBoard._input): the
-## board rungs, which SelectionController's state decides
-## (`SelectionController.cancel_key`). True when a rung took the key.
+## board rungs, which the open ask decides (`BoardAsks.cancel_key`: a
+## mandatory prompt refuses it, an optional one is skipped, a play stage is
+## backed out of). True when a rung took the key.
 func cancel_key() -> bool:
-	return _sel.cancel_key()
+	var asks := _asks()
+	return asks != null and asks.cancel_key()
 
 
 ## The engine-choice answers: the board prompts (BoardAsks' asks) and

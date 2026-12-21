@@ -416,7 +416,7 @@ func _rebuild_ctx_elements() -> void:
 			var side := _side_for_pid(_ctx_board_pid)
 			for zone_num in range(1, 9):
 				_ctx_elements["%s_z%d" % [side, zone_num]] = true
-		"strategy_target":
+		"strategy_target", "play_strategy":
 			var side := _side_for_pid(_ctx_board_pid)
 			for strat_idx in _ctx_valid:
 				_ctx_elements["%s_strategy_%d" % [side, strat_idx]] = true
@@ -440,7 +440,7 @@ func _apply_context() -> void:
 				_update_cursor() # already on a selectable card (a re-announce): stay
 			else:
 				_enter_element("hand_%d" % valid[0])
-		"card_to_zone", "zone_target", "zones_target", "strategy_target":
+		"card_to_zone", "zone_target", "zones_target", "strategy_target", "play_strategy":
 			var first := _first_ctx_element()
 			if first != "":
 				_enter_element(first)
@@ -735,7 +735,7 @@ func _hand_valid_indices() -> Array[int]:
 		return out
 	if hand.selection_mode and not hand.selectable_indices.is_empty():
 		# A pick the IntentPolicy narrowed to nothing selects index -1
-		# (SelectionController._enter_hand_selection): no card.
+		# (AskContext.light_hand_cards): no card.
 		for i: int in hand.selectable_indices:
 			if i >= 0 and i < hand.managed_cards.size():
 				out.append(i)
@@ -1116,17 +1116,16 @@ func _confirm() -> void:
 	# slot the prompt does not take).
 	if entry["kind"] == "zone":
 		if _mode == "card_to_zone":
-			# Free roam: only the target board's zones act — an off-board
-			# zone at the same index must not misplay (the play call is
-			# pid-blind, it takes a bare zone index).
-			if _ctx_elements.has(_element):
-				_board._selection.play_selected_card_to_zone(int(entry["idx"]))
+			# Free roam: the zone's gesture names its board, so an
+			# off-board zone at the same index never misplays (ZoneSlotStage
+			# takes only its own board's zones).
+			_router().ask_gesture(BoardGesture.zone(int(entry["pid"]), int(entry["idx"]), &"pad"))
 			return
 		if _mode == "zone_target" or _mode == "zones_target":
 			_router().zone_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 			_update_cursor() # zones_target keeps selecting after a toggle
 			return
-	if entry["kind"] == "strategy" and _mode == "strategy_target":
+	if entry["kind"] == "strategy" and (_mode == "strategy_target" or _mode == "play_strategy"):
 		_router().strategy_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 		return
 	# Free browse = the pointer left-click path per element.

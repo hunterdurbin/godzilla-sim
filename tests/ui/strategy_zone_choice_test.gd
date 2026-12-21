@@ -192,7 +192,7 @@ func _ready() -> void:
 	await _tick(2)
 	_board.hand_for(0).card_selected.emit(card, _board.hand_for(0).managed_cards.find(card))
 	await _tick(2)
-	if not _sel.waiting_for_zone_select:
+	if not _board.asks.is_open(StrategySlotStage.KIND):
 		_fail("picking the strategy card with two free slots did not ask for a slot")
 		return
 	if not (own_board.strategy_slots[0] as Slot).is_highlighted \
@@ -286,7 +286,7 @@ func _ready() -> void:
 	await _tick(1)
 	await _tap(&"pad_confirm")
 	await _tick(3)
-	if not _sel.waiting_for_zone_select:
+	if not _board.asks.is_open(StrategySlotStage.KIND):
 		_fail("A on the strategy card did not ask for a slot")
 		return
 	_nav._enter_element("bot_strategy_1")

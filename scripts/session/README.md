@@ -380,8 +380,10 @@ played into, sent as the action's `strategy_index` and validated by the host,
 rule 10.5.2.1.3, hunterdurbin/godzilla-sim-issue-tracker#189), a multi-pick
 toggle (`TOGGLE_PICK`),
 `CANCEL`, `BEGIN_END_MAIN` — are staging intents through the same policy,
-run by SelectionController's state machine
-(hunterdurbin/godzilla-sim-issue-tracker#179).
+run by the board's open ask (BoardAsks: the play stages and engine prompts,
+hunterdurbin/godzilla-sim-issue-tracker#179,
+hunterdurbin/godzilla-sim-issue-tracker#260; a drag pickup by
+SelectionController).
 The gallery overlays (deck search, card select, deck
 arrange, rank-up, reveal) answer the same way
 (hunterdurbin/godzilla-sim-issue-tracker#183): EffectUIRouter hands each
