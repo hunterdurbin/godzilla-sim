@@ -23,7 +23,7 @@ func after_test() -> void:
 func test_reset_match_forgets_the_facts_then_emits_once() -> void:
 	_session.first_player_id = 1
 	_session.match_clock.turn_started(0, 1000)
-	_session.client_gradients_applied = true
+	_session.client_match.gradients_applied = true
 	var seen: Array[int] = []
 	_session.match_reset.connect(func() -> void: seen.append(_session.first_player_id))
 
@@ -31,7 +31,7 @@ func test_reset_match_forgets_the_facts_then_emits_once() -> void:
 
 	assert_array(seen).contains_exactly([0]) # the facts are gone before anyone resets
 	assert_int(_session.match_clock.game_start_ms).is_equal(0)
-	assert_bool(_session.client_gradients_applied).is_false()
+	assert_bool(_session.client_match.gradients_applied).is_false()
 
 
 func test_multiplayer_sync_resets_its_streams() -> void:

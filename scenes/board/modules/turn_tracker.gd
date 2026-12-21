@@ -141,7 +141,7 @@ func _refresh_turn_label(phase_hint: int = -1) -> void:
 	if _turn_label == null:
 		return
 	var gs: GameState = _session.turn_manager.game_state if _session.turn_manager else null
-	var turn_num: int = gs.turn_number if gs else _session.client_turn_number
+	var turn_num: int = _session.match.turn_number()
 	if _collapsed:
 		var phase_idx: int = phase_hint
 		if phase_idx < 0:
@@ -201,8 +201,6 @@ func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: i
 	var active_header_color := Color(1.0, 1.0, 1.0, 1.0) # White for active player
 	var inactive_header_color := Color(0.6, 0.6, 0.7, 1.0) # Dim for inactive player
 	# Update turn number label (chip form while collapsed)
-	var gs: GameState = _session.turn_manager.game_state if _session.turn_manager else null
-	var turn_num: int = gs.turn_number if gs else _session.client_turn_number
 	_refresh_turn_label(int(phase))
 	var phase_idx := int(phase)
 	for pid in range(2):
@@ -227,7 +225,7 @@ func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: i
 	if _board._mobile_phase_label:
 		var phase_name := CardEnums.phase_to_string(phase)
 		var pname := GameLog.player_name(player_id)
-		_board._mobile_phase_label.text = tr("STR_GB_TURN_HEADER_FMT").replace("{N}", str(turn_num)).replace("{PLAYER}", pname).replace("{PHASE}", phase_name)
+		_board._mobile_phase_label.text = tr("STR_GB_TURN_HEADER_FMT").replace("{N}", str(_session.match.turn_number())).replace("{PLAYER}", pname).replace("{PHASE}", phase_name)
 
 	# Active-turn playmat glow. Boards are looked up by seat regardless of
 	# visual position, so glow-by-pid survives the local-player reordering.
@@ -255,9 +253,7 @@ func _maybe_show_turn_toast(pid: int, first_apply: bool) -> void:
 	if first_apply:
 		var was_suppressed := suppress_first_toast
 		suppress_first_toast = false
-		var gs: GameState = _session.turn_manager.game_state if _session.turn_manager else null
-		var turn_num: int = gs.turn_number if gs else _session.client_turn_number
-		if was_suppressed or turn_num > 1:
+		if was_suppressed or _session.match.turn_number() > 1:
 			return
 	if not _indicator_applies(GameSettings.turn_alert_mode, pid):
 		return

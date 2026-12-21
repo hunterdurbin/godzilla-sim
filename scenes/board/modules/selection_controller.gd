@@ -180,11 +180,10 @@ func process_drag() -> void:
 
 
 # --- Board bridge: state owned elsewhere ---
-var turn_manager: TurnManager:
-	get: return _board.turn_manager
-var _client_playable: Dictionary:
-	get: return _board._client_playable
-	set(v): _board._client_playable = v
+## The match as this screen shows it (GameSession.match): what the turn
+## seat can play, on a host or a client alike.
+var _match: MatchView:
+	get: return _board._session.match
 var _action_pending: bool:
 	get: return _board._action_pending
 	set(v): _board._action_pending = v
@@ -253,9 +252,8 @@ func _set_action_buttons_visible(vis: bool) -> void:
 # --- Moved bodies (verbatim from game_board.gd) ---
 
 ## The hand indices of `seat`'s cards the rules let `action` take now
-## (AskContext.playable_hand, for a play stage's card pick): the rules
-## engine on a host / solo board, the synced snapshot on a client; [] when
-## it is not `seat`'s turn on this screen.
+## (AskContext.playable_hand, for a play stage's card pick; MatchView.playable);
+## [] when it is not `seat`'s turn on this screen.
 func playable_cards(seat: int, action: int) -> Array[int]:
 	var playable: Array[int] = []
 	if seat != _get_current_pid() or not NetworkManager.is_local_player_turn(seat):
@@ -269,32 +267,13 @@ func playable_cards(seat: int, action: int) -> Array[int]:
 ## The zones (0-based) of `seat`'s board the rules let battle card `card_id`
 ## be played into ("" for none: the battle-card zones; AskContext.battle_zones).
 func battle_zones(seat: int, card_id: String) -> Array[int]:
-	var valid_zones: Array[int] = []
-	if turn_manager:
-		var state := turn_manager.game_state
-		var player := state.players[seat]
-		var opponent := RulesEngine.any_opponent(state, player)
-		var card_data := AskContext.find_card(player.hand, card_id)
-		if not card_data.is_empty():
-			valid_zones = turn_manager.rules_engine.get_valid_zones_for_card(card_data, player, opponent)
-		else:
-			valid_zones = turn_manager.rules_engine.get_valid_zones_for_battle_card(player, opponent)
-	else:
-		var zones_data = _client_playable.get("battle_zones", {})
-		if zones_data is Dictionary:
-			valid_zones.assign(zones_data.get(card_id, []))
-		else:
-			valid_zones.assign(zones_data)
-	return valid_zones
+	return _match.battle_zones(seat, card_id)
 
 
 ## The action buttons come back as the rules offer them (a play stage
 ## backed out of: AskContext.restore_actions).
 func restore_action_buttons() -> void:
-	if turn_manager:
-		_update_action_buttons(turn_manager.rules_engine.get_valid_actions(turn_manager.game_state))
-	else:
-		_update_action_buttons(_client_playable.get("valid_actions", []))
+	_update_action_buttons(_match.playable().get("valid_actions", []))
 
 
 ## Highlights the card `card_id` of `seat`'s hand as the one picked
@@ -567,27 +546,16 @@ func hand_card_hint_actions(card: Control) -> Array[int]:
 	return offered
 
 
-## The five playable-index lists (logical hand indices) — rules engine on
-## the host/solo side, the synced _client_playable snapshot on clients.
+## The five playable-index lists (logical hand indices) of the turn seat
+## (MatchView.playable).
 func _hint_playable_lists() -> Dictionary:
-	if turn_manager:
-		var state := turn_manager.game_state
-		var player := state.get_current_player()
-		var opponent := RulesEngine.any_opponent(state, player)
-		var rules := turn_manager.rules_engine
-		return {
-			"battle": rules.get_playable_battle_cards(player, opponent),
-			"strategy": rules.get_playable_strategy_cards(player),
-			"monster": rules.get_playable_monsters(player),
-			"rage": rules.get_monster_cards_for_rage(player),
-			"invade": rules.get_discardable_cards_for_invade(player, opponent),
-		}
+	var playable := _match.playable()
 	return {
-		"battle": _client_playable.get("battle_cards", []),
-		"strategy": _client_playable.get("strategy_cards", []),
-		"monster": _client_playable.get("monster_cards", []),
-		"rage": _client_playable.get("rage_cards", []),
-		"invade": _client_playable.get("invade_cards", []),
+		"battle": playable.get("battle_cards", []),
+		"strategy": playable.get("strategy_cards", []),
+		"monster": playable.get("monster_cards", []),
+		"rage": playable.get("rage_cards", []),
+		"invade": playable.get("invade_cards", []),
 	}
 
 
@@ -623,26 +591,15 @@ func _begin_drag(card: Control) -> void:
 	_drag_can_rage = false
 	_drag_can_invade = false
 	_snap_preview_slot = null
+	var playable := _match.playable()
 
 	if card_type == CardEnums.CardType.BATTLE:
 		var card_id: String = card_data.get("id", "")
 		var hand_idx := _find_hand_index_by_id(card_id)
 		if hand_idx >= 0:
-			var playable_battle: Array[int] = []
-			var valid_zones: Array[int] = []
-			if turn_manager:
-				var opponent := RulesEngine.any_opponent(turn_manager.game_state, player)
-				playable_battle = turn_manager.rules_engine.get_playable_battle_cards(player, opponent)
-				valid_zones = turn_manager.rules_engine.get_valid_zones_for_card(card_data, player, opponent)
-			else:
-				playable_battle.assign(_client_playable.get("battle_cards", []))
-				var zones_data = _client_playable.get("battle_zones", {})
-				if zones_data is Dictionary:
-					valid_zones.assign(zones_data.get(card_id, []))
-				else:
-					valid_zones.assign(zones_data)
+			var playable_battle: Array = playable.get("battle_cards", [])
 			if hand_idx in playable_battle:
-				_drag_valid_zones = valid_zones
+				_drag_valid_zones = _match.battle_zones(player.player_id, card_id)
 				_drag_action = CardEnums.ActionType.PLAY_BATTLE
 
 	elif card_type == CardEnums.CardType.MONSTER:
@@ -650,22 +607,14 @@ func _begin_drag(card: Control) -> void:
 		var hand_idx := _find_hand_index_by_id(card_id)
 		if hand_idx >= 0:
 			# Check if this monster can be played onto the current monster
-			var playable_monsters: Array[int] = []
-			if turn_manager:
-				playable_monsters = turn_manager.rules_engine.get_playable_monsters(player)
-			else:
-				playable_monsters.assign(_client_playable.get("monster_cards", []))
+			var playable_monsters: Array = playable.get("monster_cards", [])
 			if hand_idx in playable_monsters:
 				var monster_zone_idx: int = player.monster_zone - 1
 				if monster_zone_idx >= 0 and monster_zone_idx < 8:
 					_drag_valid_zones = [monster_zone_idx]
 					_drag_action = CardEnums.ActionType.PLAY_MONSTER
 			# Any monster card can also be discarded for rage
-			var rage_cards: Array[int] = []
-			if turn_manager:
-				rage_cards = turn_manager.rules_engine.get_monster_cards_for_rage(player)
-			else:
-				rage_cards.assign(_client_playable.get("rage_cards", []))
+			var rage_cards: Array = playable.get("rage_cards", [])
 			if hand_idx in rage_cards:
 				_drag_can_rage = true
 
@@ -673,11 +622,7 @@ func _begin_drag(card: Control) -> void:
 		var card_id: String = card_data.get("id", "")
 		var hand_idx := _find_hand_index_by_id(card_id)
 		if hand_idx >= 0:
-			var playable_strategy: Array[int] = []
-			if turn_manager:
-				playable_strategy = turn_manager.rules_engine.get_playable_strategy_cards(player)
-			else:
-				playable_strategy.assign(_client_playable.get("strategy_cards", []))
+			var playable_strategy: Array = playable.get("strategy_cards", [])
 			if hand_idx in playable_strategy:
 				_drag_action = CardEnums.ActionType.PLAY_STRATEGY
 
@@ -686,12 +631,7 @@ func _begin_drag(card: Control) -> void:
 		var card_id: String = card_data.get("id", "")
 		var hand_idx := _find_hand_index_by_id(card_id)
 		if hand_idx >= 0:
-			var invade_cards: Array[int] = []
-			if turn_manager:
-				invade_cards = turn_manager.rules_engine.get_discardable_cards_for_invade(player,
-						RulesEngine.any_opponent(turn_manager.game_state, player))
-			else:
-				invade_cards.assign(_client_playable.get("invade_cards", []))
+			var invade_cards: Array = playable.get("invade_cards", [])
 			if hand_idx in invade_cards:
 				_drag_can_invade = true
 

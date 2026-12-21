@@ -76,14 +76,6 @@ func _ready() -> void:
 # --- Board bridge: state/helpers still owned elsewhere ---
 var _is_mobile_layout: bool:
 	get: return is_mobile_layout
-var turn_manager: TurnManager:
-	get: return _board.turn_manager
-var _client_players: Array[PlayerState]:
-	get: return _board._client_players
-var _client_cp_modifiers: Array:
-	get: return _board._client_cp_modifiers
-var _client_threat_modifiers: Array:
-	get: return _board._client_threat_modifiers
 var _session: GameSession:
 	get: return _board._session
 
@@ -1163,28 +1155,20 @@ func _toggle_mobile_cp_tray() -> void:
 		_mobile_cp_tween.parallel().tween_property(_mobile_cp_toggle_btn, "offset_right", cp_pad + 50.0, 0.25)
 
 
-## `labels`: GameSession.compute_counter_label_mods() from the caller's sync,
-## computed here when not passed (host only).
-func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
+## `displays`: the session's MatchView.seat_displays() from the caller's
+## sync, asked here when not passed.
+func _sync_mobile_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
 	if not _mobile_cp_opp_cp_label:
 		return
+	if displays.is_empty():
+		displays = _session.match.seat_displays()
 	var states: Array[PlayerState] = [null, null]
 	var cp_mods: Array[int] = [0, 0]
 	var threat_mods: Array[int] = [0, 0]
-	if turn_manager and turn_manager.game_state:
-		states[0] = turn_manager.game_state.players[0]
-		states[1] = turn_manager.game_state.players[1]
-		var label_mods: Dictionary = labels if not labels.is_empty() else _session.compute_counter_label_mods()
-		for pid in 2:
-			cp_mods[pid] = label_mods["cp"][pid]
-			threat_mods[pid] = label_mods["threat"][pid]
-	elif not _client_players.is_empty():
-		states[0] = _client_players[0]
-		states[1] = _client_players[1]
-		cp_mods[0] = _client_cp_modifiers[0]
-		cp_mods[1] = _client_cp_modifiers[1]
-		threat_mods[0] = _client_threat_modifiers[0]
-		threat_mods[1] = _client_threat_modifiers[1]
+	for pid in range(mini(2, displays.size())):
+		states[pid] = displays[pid].player
+		cp_mods[pid] = displays[pid].cp_mod
+		threat_mods[pid] = displays[pid].threat_mod
 	var lid: int = _table.viewer()
 	# Head-to-head only (an All Together table has no mobile layout); -1
 	# before the view is bound, which must not wrap to the last state.

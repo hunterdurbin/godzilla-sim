@@ -47,18 +47,14 @@ func _show_card_zoom(card_data: Dictionary, play_cost_modifier: int = 0, zoom_ct
 		ModifierBreakdown.variable_base(entries, "threat_var_base"))
 
 
-## PlayerState for zoom lookups that must not assume either mode is ready
-## (returns null instead of indexing an unpopulated client cache).
+## PlayerState for zoom lookups that must not assume a match is shown yet
+## (the session's MatchView: null for a seat it has not got).
 
 
 func _zoom_player_state(pid: int) -> PlayerState:
 	if pid < 0 or pid >= _board.player_boards.size():
 		return null
-	if _board.turn_manager and _board.turn_manager.game_state:
-		return _board.turn_manager.game_state.players[pid]
-	if pid < _board._client_players.size():
-		return _board._client_players[pid]
-	return null
+	return _board._session.match.player(pid)
 
 
 func _hand_zoom_ctx(card_data: Dictionary, hand_player_id: int) -> Dictionary:
@@ -129,9 +125,9 @@ func _zoom_to_source(template_id: String) -> void:
 		_board._show_card_zoom(template.duplicate(true))
 
 
-## Resolve a zoom context to modifier-source entries. Host/solo builds them
-## on demand from the effect handler; clients read the breakdowns packed
-## into the state broadcast (mirrors the threat_display host/client split).
+## Resolve a zoom context to modifier-source entries (MatchView.zoom_entries:
+## a host's effect handler, or the breakdowns a client's state broadcast
+## carries).
 
 
 func _zoom_entries_for(zoom_ctx: Dictionary) -> Array:
@@ -140,13 +136,9 @@ func _zoom_entries_for(zoom_ctx: Dictionary) -> Array:
 	var pid: int = zoom_ctx.get("player_id", -1)
 	var location: String = zoom_ctx.get("location", "")
 	var index: int = zoom_ctx.get("index", -1)
-	var raw: Array
-	if _board.turn_manager and _board.turn_manager.effect_handler:
-		raw = ModifierBreakdown.zoom_entries(_board.turn_manager.effect_handler, pid, location, index)
-	else:
-		raw = ModifierBreakdown.collect(_board._session.client_modifier_breakdowns, pid, location, index)
-	# Tag opponent-controlled sources for display (duplicate — the client
-	# entries live in the synced cache and must not be mutated).
+	var raw: Array = _board._session.match.zoom_entries(pid, location, index)
+	# Tag opponent-controlled sources for display (duplicate — a client's
+	# entries live in its MatchView and must not be mutated).
 	var out: Array = []
 	for e in raw:
 		var tagged: Dictionary = e.duplicate()

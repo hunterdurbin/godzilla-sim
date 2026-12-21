@@ -377,13 +377,10 @@ func _deck_token(monster_ids: Array[String], main_ids: Array[String]) -> String:
 	return joined.md5_text().left(12)
 
 
-## The match's turn number, asked of the session: the engine's on a host,
-## the broadcast one on a client (GameSession.client_turn_number is never
-## set where the engine runs).
+## The match's turn number, asked of the session's MatchView: the engine's
+## on a host, the broadcast one on a client.
 func _turn_number() -> int:
-	if session.turn_manager != null:
-		return session.turn_manager.game_state.turn_number
-	return session.client_turn_number
+	return session.match.turn_number()
 
 
 # --- Tick loop -------------------------------------------------------------
@@ -605,7 +602,7 @@ func _ladder() -> void:
 	# 18. Main/counter action context
 	if board.btn_end_main.visible and not board.btn_end_main.disabled \
 			and not board._action_pending \
-			and NetworkManager.is_local_player_turn(session.current_seat()):
+			and NetworkManager.is_local_player_turn(session.match.current_seat()):
 		await _take_action()
 		return
 
@@ -614,7 +611,7 @@ func _ladder() -> void:
 func _watchdog() -> void:
 	var log_len: int = board.log_view.entry_count() if board.log_view else 0
 	var fingerprint := "%d|%d|%d|%d|%s%s%s%s%s|%s|%d" % [
-		matches_done, _actions_total, _turn_number(), session.current_seat(),
+		matches_done, _actions_total, _turn_number(), session.match.current_seat(),
 		str(board.deck_search_overlay.visible), str(board.deck_arrange_overlay.visible),
 		str(board.card_pool_select_overlay.visible), str(board.end_game_panel.visible),
 		str(board.action_prompt_panel.visible),
@@ -818,7 +815,7 @@ func _take_action() -> void:
 		board.btn_concede.pressed.emit()
 		return
 
-	var playable: Dictionary = board._client_playable
+	var playable: Dictionary = session.match.playable()
 	var candidates: Array = []
 	if not board.btn_play_battle.disabled and not playable.get("battle_cards", []).is_empty():
 		candidates.append(board.btn_play_battle)
@@ -848,7 +845,7 @@ func _take_action() -> void:
 
 
 func _pick_action_card() -> void:
-	var active_board: Control = board.board_for(session.current_seat())
+	var active_board: Control = board.board_for(session.match.current_seat())
 	if active_board == null or active_board.hand_manager == null:
 		board.btn_cancel.pressed.emit()
 		return
@@ -868,7 +865,7 @@ func _pick_action_card() -> void:
 ## by a click on a free strategy slot, a battle card's zone by the pad's
 ## gesture on it (the router's pointer path hit-tests a real press).
 func _finish_zone_placement() -> void:
-	var seat: int = session.current_seat()
+	var seat: int = session.match.current_seat()
 	var offered: Array[int] = board.asks.view.offered
 	if offered.is_empty():
 		board.btn_cancel.pressed.emit()

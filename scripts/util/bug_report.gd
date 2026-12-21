@@ -41,10 +41,10 @@ static func build_body(board: Node) -> String:
 		var diff_names := {BotConfig.Difficulty.EASY: "Easy", BotConfig.Difficulty.NORMAL: "Normal", BotConfig.Difficulty.HARD: "Hard", BotConfig.Difficulty.KAIJU: "Kaiju"}
 		lines.append("- **Bot Difficulty:** %s" % diff_names.get(NetworkManager.bot_difficulty, "Unknown"))
 		lines.append("- **Bot Seed:** %d" % NetworkManager.bot_seed)
-	var gs: GameState = board.turn_manager.game_state if board.turn_manager else null
-	var turn_num: int = gs.turn_number if gs else board._client_turn_number
-	var phase: CardEnums.GamePhase = gs.current_phase if gs else board._client_phase
-	var cur_pid: int = gs.current_player_id if gs else board._client_current_player_id
+	var view: MatchView = board._session.match
+	var turn_num: int = view.turn_number()
+	var phase: CardEnums.GamePhase = view.phase()
+	var cur_pid: int = view.current_seat()
 	lines.append("- **Turn:** Turn %d - %s" % [turn_num, GameLog.player_names[cur_pid]])
 	lines.append("- **Phase:** %s" % CardEnums.phase_to_string(phase))
 	lines.append("")

@@ -402,10 +402,11 @@ func upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
 		gs = _session.turn_manager.game_state
 	else:
 		gs = GameState.new()
-		gs.players = _session.client_players
-		gs.current_player_id = _session.client_current_player_id
-		gs.turn_number = _session.client_turn_number
-		gs.current_phase = _session.client_phase
+		var view := _session.match
+		gs.players = view.players()
+		gs.current_player_id = view.current_seat()
+		gs.turn_number = view.turn_number()
+		gs.current_phase = view.phase()
 		gs.player_names = Array(GameLog.player_names) as Array[String]
 		# Restore the opponent's hand from the stats snapshot (a client is
 		# Head-to-head until hunterdurbin/godzilla-sim-issue-tracker#236).

@@ -564,10 +564,11 @@ func open_board_ask(key: String, seat: int, args: Array) -> void:
 
 ## The one off-turn cue, for the board asks that cue and the rank-up
 ## overlay: plays the action-required cue when `seat` — the prompted seat —
-## is not the turn seat (`GameSession.current_seat`: the engine's on a host,
-## the last state broadcast's on a client; no session, no cue).
+## is not the turn seat (the session's `match.current_seat()`, MatchView: the
+## engine's on a host, the last state broadcast's on a client; no session,
+## no cue).
 func _cue_if_off_turn(seat: int) -> void:
-	if session != null and seat != session.current_seat():
+	if session != null and seat != session.match.current_seat():
 		play_cue.call()
 
 

@@ -271,7 +271,7 @@ func _route(seat: int, remote: Callable, local: Callable) -> void:
 func _route_action_context(valid_actions: Array) -> void:
 	if not _is_live():
 		return
-	var seat := _session.current_seat()
+	var seat := _session.match.current_seat()
 	var remote := func() -> void:
 		_sync.broadcast_state()
 		_sync.flush_broadcast()
@@ -285,7 +285,7 @@ func _route_action_context(valid_actions: Array) -> void:
 func _route_confirmation(prompt: String, setting: String) -> void:
 	if not _is_live():
 		return
-	var seat := _session.current_seat()
+	var seat := _session.match.current_seat()
 	var remote := func() -> void:
 		_sync.flush_broadcast()
 		_sync.record_pending_interaction("confirmation", [prompt, setting], seat)
