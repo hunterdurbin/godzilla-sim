@@ -8,7 +8,8 @@ extends RefCounted
 ## below, wired once in `setup` with direct references to each other; core,
 ## UI, bot and test code call those modules (`queries`, `dispatcher`,
 ## `check_timing`, `destruction`, `mover`, `monster_mover`, `enter_zone`,
-## `leave_zone`, `rage_mover`, `value_change`, `lasting_modifier`, `registry`), never a facade delegate.
+## `leave_zone`, `rage_mover`, `value_change`, `lasting_modifier`,
+## `change_finish`, `registry`), never a facade delegate.
 ##
 ## Player decisions (deck search, zone targets, choices, ...) go through the
 ## injected PlayerInput — SignalPlayerInput in live play (request signals +
@@ -49,6 +50,8 @@ var rage_mover: RageMover
 var value_change: ValueChange
 var lasting_modifier: LastingModifier
 var queries: EffectQueries
+## The one finish of every zone-changing operation (ADR 0013).
+var change_finish: ChangeFinish
 ## The game log's cause scope (ADR 0007): stamps every log_message token
 ## with its entry id and cause. Connected to log_message in _init, before
 ## any other listener, so they all see the stamped token.
@@ -101,13 +104,14 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	value_change = ValueChange.new()
 	lasting_modifier = LastingModifier.new()
 	queries = EffectQueries.new()
+	change_finish = ChangeFinish.new()
 	log_places.setup(game_state)
 	log_scope.stamp_places = log_places.stamp
 	check_timing.game_state = game_state
 	check_timing.destruction = destruction
 	check_timing.leave_zone = leave_zone
 	check_timing.h = self
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, change_finish]:
 		m.wire(self)
 	mover.watch_players()
 
@@ -116,7 +120,7 @@ func teardown() -> void:
 	## Break the internal RefCounted reference cycles (module <-> module,
 	## module.h -> self, action_handler <-> self) so the match component graph
 	## can be freed once the owner drops its reference. Idempotent.
-	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries]:
+	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, change_finish]:
 		if m:
 			m.unwire()
 	if check_timing:
@@ -134,6 +138,7 @@ func teardown() -> void:
 	value_change = null
 	lasting_modifier = null
 	queries = null
+	change_finish = null
 	action_handler = null
 	events = null
 	input = null

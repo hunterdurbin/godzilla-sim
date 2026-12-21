@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Base for the engine modules behind the EffectHandler facade
 ## (TriggerDispatcher, DestructionEngine, CardMover, MonsterMover, EnterZone,
-## LeaveZone, RageMover, ValueChange, LastingModifier, EffectQueries). EffectHandler.setup wires each module once with direct
+## LeaveZone, RageMover, ValueChange, LastingModifier, EffectQueries, ChangeFinish). EffectHandler.setup wires each module once with direct
 ## references to the others (`wire`), so cross-module calls go straight to
 ## the owning module (`dispatcher.trigger_enter`, `queries.…`) —
 ## never through a facade delegate. The facade `h` is used only for what the
@@ -29,6 +29,7 @@ var rage_mover: RageMover
 var value_change: ValueChange
 var lasting_modifier: LastingModifier
 var queries: EffectQueries
+var change_finish: ChangeFinish
 ## Answers whether a filtered method's ability triggers / a filtered query
 ## virtual is consulted (ADR 0006). Built by `wire` with this module's
 ## context builder and lose-abilities note (_loss_note).
@@ -58,6 +59,7 @@ func wire(hub: EffectHandler) -> void:
 	value_change = hub.value_change
 	lasting_modifier = hub.lasting_modifier
 	queries = hub.queries
+	change_finish = hub.change_finish
 	gate = TriggerGate.new(game_state, registry, queries, _loss_note(), _build_context)
 
 
@@ -78,6 +80,7 @@ func unwire() -> void:
 	value_change = null
 	lasting_modifier = null
 	queries = null
+	change_finish = null
 	gate = null
 
 

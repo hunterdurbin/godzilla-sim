@@ -37,7 +37,7 @@ const AREA_MONSTER_DECK := "monster_deck"
 ## The rage area (3.4.2): the stack of **Rage cards** (GLOSSARY) showing a
 ## seat's rage, and the seat's supply of them off the field (6.2). Rage
 ## cards are a game aid, not cards (3.4.2.1): only card flights name these
-## two (CardFlight.fly_rage_cards), never a log token.
+## two (ChangeFinish `Change.rage`), never a log token.
 const AREA_RAGE := "rage"
 const AREA_RAGE_SUPPLY := "rage_supply"
 
