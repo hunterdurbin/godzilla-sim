@@ -22,4 +22,14 @@ The flow moves into one session-side module, **MatchHost** (GLOSSARY), in `scrip
 - `_rpc_cleanup_first_player`, `_rpc_execute_rematch` and `_rpc_receive_game_ended` are sent through `MultiplayerSync.send_to_peers`, so RpcLogger now logs them;
 - `can_claim_win` also requires a live match: once the match is over, a claim is refused before the room's grace check is asked.
 
+PR 2 moves GameBoard's host start onto MatchHost: `start()` splits into `prepare()` (seed, build, bind, bot, recorder) and `begin()` (resume or first player), because GameBoard builds in `_ready` (a lesson's runner reads the match right after mounting the board) and begins a frame later. The mode branches move with it (a save's resume, the bot seed, the bot's random deck on rematch, the lesson skips, the recorder, the first player per table), `GameBoardLocalSeats` serves the board's seats, the four `rpc_id` loops go, and GameBoardHostPort hands the first-player choice, concede, claim-win and the resync re-prompt to MatchHost. Its three rematch calls stay on the board until `restart()` (PR 3): GameBoard's negotiation is peer to peer and opens on the end panel, which a disconnect win shows with no game over. GameBoard's rematch reset prepares and begins the next match through MatchHost too. Behaviour changes of PR 2, all on a GameBoard host:
+- the replay recorder is asked on every start, so a rematch now skips it for a lesson as the first match did (latent: a lesson has no rematch);
+- online, the clients get a flushed state broadcast before the first-player prompt, as the dedicated server's clients did;
+- online, the "chose to go first" line and `first_player_id` come before the boards redraw for the first turn, and a client's answer starts the match inside its RPC rather than on the next frame's poll; the host's own answer starts it one deferred call after the press;
+- on the host's own turn the action prompt no longer queues and flushes an extra state broadcast (each change already queued one);
+- a cancelled play of a remote or bot seat no longer runs the host board's drag restore (clear the card highlight, forget the drop, reset that seat's hand cards), since nothing was dragged on this screen; the boards still redraw;
+- after game over the action context and the step confirmation are routed to nobody, local seats included;
+- a bot game's chooser is the viewer's seat, not a hard-coded seat 0 (the same seat: the bot plays seat 1);
+- the per-start debug prints (`[_apply_bot_seed] …`, `[GameBoard._ready] Using saved game_seed …`) are gone; `[Bot] RNG seed: N` stays.
+
 Decided 2026-12-17 (hunterdurbin/godzilla-sim-issue-tracker#275).

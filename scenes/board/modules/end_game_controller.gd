@@ -166,13 +166,6 @@ func concede(loser_id: int) -> void:
 		_session.turn_manager.concede(loser_id)
 
 
-## Host: the client in seat `loser_id` conceded (GameBoardHostPort).
-func rpc_concede(loser_id: int) -> void:
-	if not _session.turn_manager:
-		return
-	_session.turn_manager.concede(loser_id)
-
-
 # --- Rematch deck select ---
 
 func setup_rematch_deck_select() -> void:

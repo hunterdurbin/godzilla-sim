@@ -21,7 +21,7 @@ does this screen show").
 | `end_game_controller.gd` | Game-over UI, results, rematch entry |
 | `reconnect_controller.gd` | Mid-game reconnect flow |
 | `effect_stack_panel.gd` | Pending/active effect display; rows are controller-cursor stops (`stack_<i>` registry + `rows_changed` re-resolve, Select-hint row) |
-| `first_player_ui.gd` | First-player decision UI |
+| `first_player_ui.gd` | First-player decision UI: the choice or the wait, shown on a host by GameBoardLocalSeats (MatchHost decides), on a client by the first-player RPCs |
 | `turn_tracker.gd` | Turn/phase tracker panel |
 | `log_chat.gd` | Game log + chat panel |
 | `log_outline.gd` | Log hover outline host: GameLogView targets (hover, pad focus, touch pin) → `LogOutlineOverlay` over the playmat, against the live PlayerStates and `PlayerBoard.log_location_rects` (hunterdurbin/godzilla-sim-issue-tracker#131) |

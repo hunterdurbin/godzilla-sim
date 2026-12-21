@@ -108,7 +108,7 @@ passes it to `start_game` (MatchFactory draws nothing, so seeded games keep
 their RNG order). At All Together MatchFactory draws it from the match's
 seeded RNG into `TurnManager.first_player_id`
 (hunterdurbin/godzilla-sim-issue-tracker#211 row 26), and the board starts
-that seat with no chooser (`GameBoard._start_game`;
+that seat with no chooser (`MatchHost.begin`;
 hunterdurbin/godzilla-sim-issue-tracker#269). Test fixtures:
 `States.make_table(n, opts)` beside `make_state` (`tests/README.md`).
 

@@ -285,7 +285,7 @@ func _send_lobby_deck(lobby: Node) -> void:
 
 
 ## --listen host: seed the global RNG just before a match's coin flip
-## (GameBoard._start_game's `randi() % 2`; 0 = seat 0, the host) so a run
+## (MatchHost.begin's `randi() % 2`; 0 = seat 0, the host) so a run
 ## reaches both first-player branches: the client wins the flip on odd
 ## matches, the host on even ones. Between this seed and the flip only
 ## MatchFactory's two main-deck shuffles draw from the global RNG

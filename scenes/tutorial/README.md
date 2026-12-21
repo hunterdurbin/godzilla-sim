@@ -47,9 +47,9 @@ layer own the controller.
 
 1. `NetworkManager.mode = LESSON`; `GameSerializer.pending_load` = the
    lesson's snapshot; GameBoard boots it through `start_host_session`
-   (LessonPlayerInput, the snapshot's `game_seed`). In a lesson,
-   `GameBoard._start_game` does not resume a loaded match: the runner does,
-   once it has scripted the seat and armed the first wait.
+   (LessonPlayerInput, the snapshot's `game_seed`) through MatchHost. In a
+   lesson, `MatchHost.begin` does not resume a loaded match: the runner
+   does, once it has scripted the seat and armed the first wait.
 2. The board is moved before the layer, so the layer's `_input` sees a
    press first (it only observes: it never consumes a board press).
 3. Restart frees the board and mounts a fresh one (`LessonRunner.restart`

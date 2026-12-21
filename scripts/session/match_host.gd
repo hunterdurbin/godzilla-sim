@@ -91,24 +91,28 @@ func _init(session: GameSession, sync: MultiplayerSync, local_seats: LocalSeats,
 ## GameSerializer save), then begin it: prepare() and begin() back to back.
 ## Returns once the first-player choice is offered, or the first turn has
 ## started where nobody chooses.
-func start(config: SessionConfig, loaded_save: Dictionary = {}) -> void:
+func start(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 	prepare(config, loaded_save)
 	begin()
 
 
 ## Build the match, seen from the table's viewer, and wire it: seed the RNG
-## (a bot game's seed, a save's), build the TurnManager from `config` or
-## `loaded_save`, bind its signals, then the seat's bot and the replay
-## recorder. Decides nothing yet: a board that must lay itself out around the
-## built match first (GameBoard) calls begin() later.
-func prepare(config: SessionConfig, loaded_save: Dictionary = {}) -> void:
-	_config = config
+## (a bot game's seed, a save's), on a bot game's rematch re-pick the bot's
+## deck, build the TurnManager from `config` or `loaded_save`, bind its
+## signals, then the seat's bot and the replay recorder. `config` null = the
+## singletons' (SessionConfig.from_singletons), read after the seed and the
+## deck pick. Decides nothing yet: a board that must lay itself out around
+## the built match first (GameBoard) calls begin() later.
+func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 	_resuming = not loaded_save.is_empty()
 	_seed_rng(int(loaded_save.get("game_seed", -1)))
+	if _matches_prepared > 0:
+		_repick_bot_decks()
+	_config = config if config else SessionConfig.from_singletons()
 	if _resuming:
 		_session.first_player_id = int(loaded_save.get("first_player_id", 0))
 	var viewer := _session.table.viewer()
-	var tm := _session.start_host_session(CardData, viewer, loaded_save, config)
+	var tm := _session.start_host_session(CardData, viewer, loaded_save, _config)
 	_bind(tm)
 	if _session.table.has_kind(TableView.SeatKind.BOT):
 		_session.setup_bot(viewer)
@@ -152,6 +156,20 @@ func begin() -> void:
 		_offer_first_player_choice(_session.table.viewer())
 	else:
 		_decide_first_player(0)
+
+
+## A bot game's rematch: each bot seat's deck drawn again from the player's
+## random-deck pool, when it is on and set to re-pick on rematch (after the
+## seed, so a set seed draws the same deck). An empty pool keeps the deck.
+func _repick_bot_decks() -> void:
+	if not GameSettings.bot_random_deck_enabled or not GameSettings.bot_random_deck_on_rematch:
+		return
+	for seat in range(_session.table.seat_count()):
+		if _session.table.kind(seat) != TableView.SeatKind.BOT:
+			continue
+		var picked := GameSettings.pick_weighted_random_deck()
+		if not picked.is_empty():
+			DecklistManager.select_deck_for_player(seat, picked)
 
 
 ## The RNG seed for the match about to be built. A save's seed (> 0) is
@@ -234,8 +252,8 @@ func _decide_first_player(first: int) -> void:
 
 
 ## The chooser's answer (HostBoard port: a client's; the board's
-## first-player sink: a seat at its screen). Taken only from the seat the flip chose, only while it is awaited,
-## and only for seat 0 or 1.
+## first-player sink: a seat at its screen). Taken only from the chooser,
+## only while it is awaited, and only for seat 0 or 1.
 func first_player_chosen(sender_seat: int, chosen_seat: int) -> void:
 	if _chooser < 0:
 		return

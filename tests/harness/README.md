@@ -37,9 +37,9 @@ summary line (`/tmp/godzilla_harness.XXXXXX`: `server.log`, `g<i>_a.log`,
 (`scripts/session/`, `scripts/server/`, the ports and their adapters):
 `run_harness.sh 3` and `run_pilot.sh 1`; when the change reaches the
 listen-server host — GameBoard's host branch (`_ready`, `_start_game`,
-`_execute_rematch`, the seat-routed `rpc_id` sends), `GameBoardHostPort`,
-or what replaces them (MatchHost,
-hunterdurbin/godzilla-sim-issue-tracker#275) — also `run_listen.sh 2`.
+`_execute_rematch`), `GameBoardHostPort`, `GameBoardLocalSeats`, or MatchHost
+(hunterdurbin/godzilla-sim-issue-tracker#275), which runs its start and
+routes its seats' events — also `run_listen.sh 2`.
 Nothing else drives that path: the dedicated-server runners never run a
 GameBoard as host. No runner here is in CI (`.github/workflows/`); the
 headful ones (`run_pilot.sh`, `run_listen.sh`) open game windows, so they
@@ -60,9 +60,9 @@ on `$PORT`, sends its deck, presses Start once the lobby offers it); the
 client joins `127.0.0.1:$PORT` and sends its deck — so a deck goes through
 the lobby's own deck RPC, and `start_lan_game` changes both into
 GameBoard. Then both play through the UI, as in the dedicated-server pilot.
-What it exercises on the host: the engine in GameBoard, `_start_game`'s coin
+What it exercises on the host: the engine in GameBoard, MatchHost's coin
 flip and both first-player branches (the RPC to the client chooser, or the
-local choice plus `first_player_waiting`). The flip is an unseeded
+local choice through `GameBoardLocalSeats` plus `first_player_waiting`). The flip is an unseeded
 `randi() % 2`, so the host pilot seeds the global RNG just before each
 match's (before pressing Start, and before its rematch press): from
 `($SEED + match) * 1000` it tries seeds, replaying MatchFactory's two

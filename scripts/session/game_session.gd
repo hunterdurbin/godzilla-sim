@@ -31,9 +31,8 @@ signal match_reset
 signal client_state_applied
 
 var turn_manager: TurnManager # Only exists on host/solo
-## The host's match flow (ADR 0014); set by host_match, null on a client and
-## on a board that does not run its host start through it yet (GameBoard
-## until hunterdurbin/godzilla-sim-issue-tracker#275 PR 2).
+## The host's match flow (ADR 0014); set by host_match on a host (GameBoard
+## hosting or solo, the dedicated server's HeadlessBoard), null on a client.
 var match_host: MatchHost
 ## The board's send port for game actions and engine-choice answers
 ## (ADR 0009). Local (this session's engine) by default; a client board

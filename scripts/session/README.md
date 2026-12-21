@@ -72,13 +72,28 @@ end-to-end — run it after touching either port.
 `GameSession.match_host: MatchHost` runs a hosted match (ADR 0014,
 hunterdurbin/godzilla-sim-issue-tracker#275): a board creates it on a host
 with `GameSession.host_match(local_seats, claim_win_check)` (a client never does, and keeps
-`match_host` null) and calls `start(config)`, which builds the match through
-`start_host_session` (seen from `table.viewer()`), binds the TurnManager and
-flips for the first player. It is RefCounted; `discard_match()` calls its
+`match_host` null) and calls `start(config, loaded_save = {})`: `prepare()`
+then `begin()`, which a board that lays itself out around the built match
+calls apart (GameBoard: prepare in `_ready`, begin a frame later). It is RefCounted; `discard_match()` calls its
 `teardown()` before tearing the TurnManager down (a first-player wait ends
 without starting the match; the rematch negotiation is forgotten), and the
 MatchHost stays for the next start.
 
+- **Start, by mode** (read from the SessionConfig and the TableView).
+  `prepare(config = null, loaded_save = {})` seeds the RNG (a save's
+  `game_seed` > 0; at a bot table `NetworkManager.bot_seed`, drawn when
+  unset and announced in the log — a seed the player or a save set is kept
+  for every rematch, a drawn one drawn afresh), re-picks a bot seat's random
+  deck on a rematch, builds the match through `start_host_session` (seen
+  from `table.viewer()`; `config` null = `SessionConfig.from_singletons()`,
+  read after the seed and the pick), binds it, sets up a BOT seat's
+  BotPlayer and, for a screen that plays a seat and is not a lesson, the
+  replay recorder. `begin()` resumes a loaded save (`match_resumed` first;
+  a lesson's runner resumes its own) or decides the first player: All
+  Together the drawn one (AT-4.2.1;
+  hunterdurbin/godzilla-sim-issue-tracker#269), Head-to-head with a remote
+  seat the coin flip (its winner chooses), with a bot the human here
+  chooses, otherwise (hotseat) seat 0.
 - **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
   REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of
   the seat in `net.peer_player_map`; none when it is disconnected, whose
@@ -94,8 +109,10 @@ MatchHost stays for the next start.
 
 - **Signals:** `match_changed` (a phase began or ended, a sub-phase changed,
   a player's hand / zones / rage / monster / discard / deck / strategy zones
-  changed; the broadcast is already queued), `log_message(token)` (the coin
-  flip and first-player lines), `first_player_decided(seat)`,
+  changed; the broadcast is already queued), `log_message(token)` (the bot
+  seed, the coin flip and first-player lines), `first_player_decided(seat)`
+  (right before the first turn), `match_resumed` (a loaded save, right
+  before it resumes),
   `rematch_deck_changed(seat, deck_name, monster, main)` (a deck that passed
   the match's format check, for the board to store) and `rematch_agreed`
   (every LOCAL / REMOTE seat asked; the board builds the next config and
@@ -106,20 +123,27 @@ MatchHost stays for the next start.
   `first_player_chosen`, `concede`, `can_claim_win` (the match is live and
   the board's `claim_win_check` — `host_match`'s required
   `(seat: int) -> bool` argument — allows it: the dedicated server's
-  reconnect grace), `rematch_requested` / `rematch_with_deck` /
-  `rematch_declined`, `resume_action_prompt`. Chat and player names stay on
+  reconnect grace; never on GameBoard, whose claimant's opponent is the
+  host), `rematch_requested` / `rematch_with_deck` /
+  `rematch_declined`, `resume_action_prompt`. GameBoardHostPort still hands
+  the three rematch calls to its EndGameController until MatchHost restarts
+  GameBoard's match too (the issue's PR 3). Chat and player names stay on
   the board. The port's signatures are unchanged.
 - **What stays on a board:** its local-seat UI, its log sink, and its own
   per-match wiring (on GameSession's `session_started`): the dedicated
   server's game-end, stats, log and flight wiring and its stall watchdog
   (fed by `match_changed`).
 - **Adapters:** the dedicated server's HeadlessBoard (no-op `LocalSeats`:
-  it seats nobody). GameBoard still runs its own host branch; its start
-  through MatchHost, its `LocalSeats` adapter and the local starts (a bot
-  game's chooser, solo, All Together's drawn first player, a loaded save)
-  are the issue's PR 2, and its rematch through `restart()` PR 3.
-- Tests: `tests/unit/session/test_match_host.gd` (start, coin flip, routing
-  by each kind, change source, teardown, restart) and
+  it seats nobody) and GameBoard (`scenes/board/game_board_local_seats.gd`,
+  `GameBoardLocalSeats`: FirstPlayerUI's choice or wait, the action
+  buttons, the step confirmation with the seat's auto-skip setting, the
+  dragged card back to hand). GameBoard's rematch reset still runs on the
+  board and prepares/begins the next match through MatchHost; its
+  negotiation and `restart()` are the issue's PR 3, and MatchHost's
+  `match_changed` in place of its engine-event handlers PR 4.
+- Tests: `tests/unit/session/test_match_host.gd` (start per mode — coin
+  flip, bot chooser, hotseat, All Together, save, lesson, bot seed,
+  recorder — routing by each kind, change source, teardown, restart) and
   `tests/unit/server/test_headless_rematch_deck.gd` (the rematch deck
   check), with a recording MultiplayerSync (`SessionTree.new(self, false,
   sync)`) and a recording `LocalSeats`.
