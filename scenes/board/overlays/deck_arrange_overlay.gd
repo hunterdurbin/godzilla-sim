@@ -38,6 +38,7 @@ func _ready() -> void:
 	visible = false
 	z_index = 100
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
+	BoardModule.bind_match_reset(self, hide) # a rematch closes it unanswered
 	_view_board.pressed.connect(_on_view_board)
 	_confirm.pressed.connect(_on_confirm)
 	# Controller: take a focus context while visible (suspends the board

@@ -50,6 +50,7 @@ func _ready() -> void:
 	if session_node:
 		_session = session_node
 		_session.session_started.connect(_bind_session)
+		_session.match_reset.connect(reset)
 	# Sibling module — its _ready order is not guaranteed relative to ours.
 	_connect_nav.call_deferred()
 
@@ -93,13 +94,17 @@ func stack_base_ids() -> Array:
 	return ids
 
 
-## Clear + hide for a rematch reset.
+## Clear + hide for a rematch (on the session's match_reset). The turn
+## tracker is asked again whether it stays collapsed, as when the stack
+## empties in play: the stack and the open ask decide it, so whichever of
+## the two resets last leaves it right.
 func reset() -> void:
 	_rows = []
 	_row_nodes.clear()
 	if _panel and is_instance_valid(_panel):
 		_panel.visible = false
 	_board._selection.clear_stack_hover_preview()
+	_board._update_tracker_collapse()
 	rows_changed.emit()
 
 

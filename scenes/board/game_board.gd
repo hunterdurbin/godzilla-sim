@@ -96,9 +96,6 @@ var _client_monster_cp_mods: Array:
 var _client_modifier_breakdowns: Dictionary:
 	get: return _session.client_modifier_breakdowns
 	set(v): _session.client_modifier_breakdowns = v
-var _client_gradients_applied: bool:
-	get: return _session.client_gradients_applied
-	set(v): _session.client_gradients_applied = v
 # Session layer. _sync owns the @rpc contract at a stable NodePath
 # (GameBoard/GameSession/MultiplayerSync) so RPCs route identically on host
 # and client; its methods forward back here while extraction is in progress.
@@ -299,29 +296,18 @@ var _first_player_id: int:
 	set(v): _session.first_player_id = v
 
 # Rematch state — owned by EndGameController (forwarding properties for the
-# board-side rematch reset and the reconnect cluster during extraction)
-var _rematch_requested: bool:
-	get: return _end_game.rematch_requested
-	set(v): _end_game.rematch_requested = v
-var _opponent_rematch_requested: bool:
-	get: return _end_game.opponent_rematch_requested
-	set(v): _end_game.opponent_rematch_requested = v
-var _game_ended_by_disconnect: bool = false
+# reconnect cluster and the harness during extraction)
+@warning_ignore("unused_private_class_variable") # read via _board._x by modules
+var _game_ended_by_disconnect: bool:
+	get: return _end_game.game_ended_by_disconnect
+	set(v): _end_game.game_ended_by_disconnect = v
+@warning_ignore("unused_private_class_variable") # read via _board._x by modules
 var _rematch_deck_select: VBoxContainer:
 	get: return _end_game.rematch_deck_select
 	set(v): _end_game.rematch_deck_select = v
-var _rematch_deck_changed: bool:
-	get: return _end_game.rematch_deck_changed
-	set(v): _end_game.rematch_deck_changed = v
-var _rematch_deck_name: String:
-	get: return _end_game.rematch_deck_name
-	set(v): _end_game.rematch_deck_name = v
 
 # Reconnect state — owned by ReconnectController (forwarding properties for
-# the main-menu exit, rematch reset, and EndGameController during extraction)
-var _reconnect_cumulative_seconds: float:
-	get: return _reconnect.cumulative_seconds
-	set(v): _reconnect.cumulative_seconds = v
+# the main-menu exit and EndGameController during extraction)
 @warning_ignore("unused_private_class_variable") # read via _board._x by modules
 var _waiting_for_reconnect: bool:
 	get: return _reconnect.waiting_for_reconnect
@@ -335,10 +321,6 @@ var _pending_interaction: Dictionary:
 @warning_ignore("unused_private_class_variable") # read via _board._x by modules
 var _reconnect_overlay: ColorRect:
 	get: return _reconnect.overlay
-
-var _stats_uploaded: bool:
-	get: return _end_game.stats_uploaded
-	set(v): _end_game.stats_uploaded = v
 
 # Standby choice selection state (for choosing ability resolution order)
 
@@ -543,6 +525,7 @@ func _ready() -> void:
 	# The controller cursor follows the open ask as it follows
 	# SelectionController's prompts (mode = AskView.kind).
 	asks.view_changed.connect(_on_ask_view_changed)
+	_session.match_reset.connect(_on_match_reset)
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
 	btn_concede.pressed.connect(_on_concede_pressed)
 	btn_main_menu.pressed.connect(_on_main_menu_pressed)
@@ -562,7 +545,7 @@ func _ready() -> void:
 	if _session.table.has_remote_seats():
 		NetworkManager.is_in_game = true
 		_reconnect.setup()
-		_save_online_reconnect_session()
+		_reconnect.save_session()
 
 	# Minimize chip: restores a "View Board"-minimized selection overlay
 	_minimize_chip = MinimizeChip.new()
@@ -893,18 +876,6 @@ static func _fmt_num(value: int) -> String:
 
 func _apply_desktop_hand_button_stacks() -> void:
 	_layout._apply_desktop_hand_button_stacks()
-
-
-## Save the reconnect session for app-restart recovery (online only).
-func _save_online_reconnect_session() -> void:
-	if NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
-		GameSettings.save_reconnect_session(
-			NetworkManager.get_game_code(),
-			NetworkManager.is_host(),
-			NetworkManager.format,
-			NetworkManager.is_public_room,
-			NetworkManager.room_token,
-		)
 
 
 func _get_current_pid() -> int:
@@ -1284,69 +1255,17 @@ func _on_rematch_pressed() -> void:
 	_end_game.on_rematch_pressed()
 
 
-func _execute_rematch() -> void:
-	# 1. Hide end game panel and reset rematch flags
-	end_game_panel.visible = false
-	_rematch_requested = false
-	_opponent_rematch_requested = false
-	_game_ended_by_disconnect = false
-	_rematch_deck_select.visible = false
-	_rematch_deck_select.set_disabled(false)
-	_rematch_deck_changed = false
-	_rematch_deck_name = ""
-	_reconnect_cumulative_seconds = 0.0
-	_pending_interaction = {}
-	# Re-save session with fresh timestamp for the new game
-	if _session.table.has_remote_seats():
-		_save_online_reconnect_session()
-
-	# 2. Clear visual state on both boards
-	for pboard in player_boards:
-		pboard.reset_visuals()
-
-	# 3. Clear hands
-	for hand in player_hands:
-		hand.clear_cards(true)
-
-	# 4. Reset game_board state variables
+## A rematch (the session's match_reset): GameBoard's own match state. The
+## modules reset theirs on the same signal.
+func _on_match_reset() -> void:
 	_action_pending = false
 	_awaiting_confirmation = false
 	_confirmation_seat = -1
-	_selection.reset_for_rematch()
-	_first_player.choosing = false
-	_first_player.chooser_id = -1
-	_first_player.result = -1
 	_hand_expanded = false
 	_opponent_hand_expanded = false
-	_sync.reset_for_rematch()
-	_client_gradients_applied = false
-	_session.reset_match_facts()
-	_stats_uploaded = false
-
-	# 5. Restore action panel and hide overlays
-	_first_player.finish()
-	asks.close()
-	# The controller cursor leaves whatever prompt or play stage it was in
-	# (a match can end mid card_to_zone / confirm), ask open or not: `close`
-	# announces nothing when none is.
-	_selection.announce_prompt("none", [])
-	_selection._cleanup_prompt_previews()
-	_effect_stack.reset()
-	_clear_card_attention()
-	_update_tracker_collapse()
-	_set_action_buttons_visible(true)
-	action_prompt_panel.visible = false
-	deck_search_overlay.visible = false
-	deck_arrange_overlay.visible = false
-	card_pool_select_overlay.visible = false
 	_clear_minimize_chip()
-	discard_view_overlay.visible = false
-	monster_deck_view_overlay.visible = false
-	zone_stack_view_overlay.visible = false
-	card_zoom_overlay.visible = false
-	hide_ability_banner()
-
-	# 6. Reset client state
+	# The client snapshot (GameSession's fields; its adapter resets itself
+	# once hunterdurbin/godzilla-sim-issue-tracker#277 moves them there).
 	_client_players = [PlayerState.new(0), PlayerState.new(1)]
 	_client_current_player_id = 0
 	_client_turn_number = 0
@@ -1362,13 +1281,16 @@ func _execute_rematch() -> void:
 	_client_monster_cp_mods = [0, 0]
 	_client_modifier_breakdowns = {}
 
-	# 7. Clear game log
-	_log_chat.clear()
 
-	# 8. Reset turn tracker display
-	_tracker.reset_for_rematch()
+## The rematch, on both peers (the host's EndGameController once both
+## players asked; a client's when the host tells it to): every module resets
+## itself on the session's match_reset (GameSession.reset_match;
+## hunterdurbin/godzilla-sim-issue-tracker#276), then the host starts the
+## next match and a client waits for its first state broadcast.
+func _execute_rematch() -> void:
+	_session.reset_match()
 
-	# 9. Recreate TurnManager (host/solo only)
+	# Recreate TurnManager (host/solo only)
 	if not _session.table.has_remote_seats() or NetworkManager.is_host():
 		# Tear the old match down, not just drop it: its engine graph is
 		# cyclic and leaks otherwise (hunterdurbin/godzilla-sim-issue-tracker#281).

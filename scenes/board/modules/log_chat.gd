@@ -44,6 +44,7 @@ func _ready() -> void:
 		return
 	_session = session_node
 	_session.session_started.connect(_bind_session)
+	_session.match_reset.connect(clear)
 	_log_view = _board.get_node_or_null("LogPanel/LogVBox/LogView")
 	_chat_input = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/ChatInput")
 	_chat_char_count = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/CharCount")

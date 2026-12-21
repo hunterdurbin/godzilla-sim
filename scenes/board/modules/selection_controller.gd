@@ -107,6 +107,7 @@ var confirm_glyph: ControllerGlyph
 func _ready() -> void:
 	_board = get_parent()
 	_table = BoardModule.find_table(self)
+	BoardModule.bind_match_reset(self, _on_match_reset)
 	# Sibling module — its _ready order is not guaranteed relative to ours.
 	_connect_nav.call_deferred()
 
@@ -155,9 +156,11 @@ func _emit_ctx(mode: String, valid: Array[int] = [], board_pid: int = -1, hand_p
 	})
 
 
-## Reset all selection state for a rematch (called from the board's
-## rematch reset).
-func reset_for_rematch() -> void:
+## A rematch (the session's match_reset): the prompt previews go and every
+## selection, drag and play stage is forgotten. The cursor's `none` is
+## BoardAsks' to announce (it closes the open ask in the same breath).
+func _on_match_reset() -> void:
+	_cleanup_prompt_previews()
 	_confirming_pass = false
 	clear_stack_hover_preview()
 	waiting_for_card_select = false

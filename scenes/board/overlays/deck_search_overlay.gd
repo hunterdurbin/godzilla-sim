@@ -33,6 +33,7 @@ func _ready() -> void:
 	visible = false
 	z_index = 100
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
+	BoardModule.bind_match_reset(self, hide) # a rematch closes it unanswered
 	_skip.pressed.connect(_on_skip)
 	_show_all.toggled.connect(_on_toggled)
 	_stacked.toggled.connect(_on_toggled)

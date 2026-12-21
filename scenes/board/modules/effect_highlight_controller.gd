@@ -24,6 +24,7 @@ var _attention_discard_pid: int = -1
 func _ready() -> void:
 	_board = get_parent() as GameBoard
 	_table = BoardModule.find_table(self)
+	BoardModule.bind_match_reset(self, _clear_card_attention)
 
 
 ## Zone highlights are public (like effect-card highlights): every board shows

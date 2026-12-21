@@ -45,6 +45,7 @@ func _ready() -> void:
 	visible = false
 	z_index = 100
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
+	BoardModule.bind_match_reset(self, hide) # a rematch closes it unanswered
 	var vbox := get_node(panel_name + "/VBox")
 	_title = vbox.get_node("TitleLabel")
 	_grid = vbox.get_node("ScrollContainer/CardGrid")

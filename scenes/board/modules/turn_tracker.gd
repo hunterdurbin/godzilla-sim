@@ -65,6 +65,7 @@ func _ready() -> void:
 		return
 	_session = session_node
 	_session.session_started.connect(_bind_session)
+	_session.match_reset.connect(reset_for_rematch)
 
 	var t := _board.get_node("VBoxContainer/BoardArea/RightSpacer/TurnTracker")
 	_tracker_root = t
@@ -151,7 +152,7 @@ func _refresh_turn_label(phase_hint: int = -1) -> void:
 		_turn_label.text = tr("STR_GB_TURN_FMT").replace("{N}", str(turn_num))
 
 
-## Reset queue + indicator state for a rematch.
+## Reset queue + indicator state for a rematch (on the session's match_reset).
 func reset_for_rematch() -> void:
 	current_sub_phase = 0
 	_tracker_queue.clear()

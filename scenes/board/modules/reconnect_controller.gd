@@ -43,6 +43,29 @@ func _ready() -> void:
 	_board = get_parent()
 	_session = _board.get_node_or_null("GameSession")
 	_table = BoardModule.find_table(self)
+	if _session:
+		_session.match_reset.connect(_on_match_reset)
+
+
+## The next match starts: its disconnect clock from zero, and the reconnect
+## session saved again with a fresh timestamp.
+func _on_match_reset() -> void:
+	cumulative_seconds = 0.0
+	if _table.has_remote_seats():
+		save_session()
+
+
+## Save the reconnect session for app-restart recovery (online only): at
+## match start (GameBoard._ready) and on every rematch.
+func save_session() -> void:
+	if NetworkManager.mode in [NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE]:
+		GameSettings.save_reconnect_session(
+			NetworkManager.get_game_code(),
+			NetworkManager.is_host(),
+			NetworkManager.format,
+			NetworkManager.is_public_room,
+			NetworkManager.room_token,
+		)
 
 
 ## Build the overlay and listen for peer disconnect/reconnect. Multiplayer only.

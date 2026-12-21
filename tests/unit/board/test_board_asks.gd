@@ -1336,3 +1336,51 @@ func test_the_hand_prompts_and_the_opponent_choice_leave_slot_clicks_to_the_boar
 	_asks.close()
 	_choose_player([1, 2] as Array[int])
 	assert_array(_caps()).is_equal([false, false, false, false])
+
+
+# --- The match reset (hunterdurbin/godzilla-sim-issue-tracker#276) ---
+
+## A fresh BoardAsks (on the same fake context) under a stub GameBoard
+## holding a GameSession, so it binds the session's match_reset as it does on
+## the real board.
+func _asks_on_a_session() -> GameSession:
+	var board := Node.new()
+	board.name = "GameBoard"
+	var session := GameSession.new()
+	session.name = "GameSession"
+	var sync := MultiplayerSync.new()
+	sync.name = "MultiplayerSync"
+	session.add_child(sync)
+	board.add_child(session)
+	_asks = BoardAsks.new()
+	_asks.ctx = _ctx
+	_asks.view_changed.connect(func(view: AskView) -> void: _views.append(view))
+	board.add_child(_asks)
+	add_child(auto_free(board))
+	return session
+
+
+func test_the_match_reset_closes_the_open_ask_and_announces_none() -> void:
+	var session := _asks_on_a_session()
+	_choose_player([1, 2] as Array[int])
+	_views.clear()
+
+	session.reset_match()
+
+	assert_bool(_asks.is_open()).is_false()
+	assert_array(_view_kinds()).contains_exactly(["none"])
+	assert_object(_asks.take_handed()).is_null()
+
+
+## A match can end mid play stage, which no ask's close announces: the
+## reset announces `none` with no ask open too, so the cursor leaves it.
+func test_the_match_reset_announces_none_with_no_ask_open() -> void:
+	var session := _asks_on_a_session()
+
+	session.reset_match()
+
+	assert_array(_view_kinds()).contains_exactly(["none"])
+
+
+func _view_kinds() -> Array:
+	return _views.map(func(view: AskView) -> String: return String(view.kind))

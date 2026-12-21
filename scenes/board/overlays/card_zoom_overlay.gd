@@ -114,6 +114,7 @@ func _ready() -> void:
 	# directly, which would leak a claim keyed to hide_zoom().
 	visibility_changed.connect(_on_visibility_changed)
 	gui_input.connect(_on_gui_input)
+	BoardModule.bind_match_reset(self, hide)
 	_hints = OverlayHintRow.new()
 	_hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hints)
