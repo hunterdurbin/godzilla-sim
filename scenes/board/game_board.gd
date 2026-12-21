@@ -429,14 +429,12 @@ func _ready() -> void:
 	_router.register_handler("card_select", card_pool_select_overlay.show_prompt)
 	_router.register_handler("monster_rankup", _show_monster_rankup)
 	_router.register_handler("cards_revealed", zone_stack_view_overlay.show_revealed)
-	# Board prompts served by BoardAsks: the router serves a local seat's
-	# here and RPCs a remote seat's (hunterdurbin/godzilla-sim-issue-tracker#259).
-	_router.register_handler("strategy_target", _open_strategy_target)
-	_router.register_handler("zone_target", _open_zone_target)
-	_router.register_handler("zones_target", _open_zones_target)
-	_router.register_handler("hand_card_selection", _show_local_hand_card_selection)
-	_router.register_handler("hand_discard", _show_local_hand_discard)
-	_router.register_handler("choice", _open_choice)
+	# Board prompts served by BoardAsks: the router opens a local seat's
+	# ask on them and RPCs a remote seat's (hunterdurbin/godzilla-sim-issue-tracker#259,
+	# hunterdurbin/godzilla-sim-issue-tracker#278).
+	_router.board_asks = asks
+	_router.ask_gesture = input_router.ask_gesture
+	_router.turn_seat = _get_current_pid
 
 	if not _session.table.has_remote_seats() or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
@@ -1788,11 +1786,6 @@ func _on_monster_deck_clicked(pid: int) -> void:
 
 # --- Monster rank-up selection UI ---
 
-func _play_action_required_if_not_turn_player(player_id: int) -> void:
-	if turn_manager and player_id != turn_manager.game_state.current_player_id:
-		SfxManager.play("action_required")
-
-
 ## Hide the active-ability banner and drop any stale remote-banner data
 ## (game end and rematch cleanup — a mid-effect banner must not persist).
 func hide_ability_banner() -> void:
@@ -1800,10 +1793,9 @@ func hide_ability_banner() -> void:
 	_ability_banner.hide_banner()
 
 
-## Router handler for monster rank-up: board-side button state wraps the
-## viewer's mandatory selection mode.
+## Router handler for monster rank-up (the router plays its off-turn cue):
+## board-side button state wraps the viewer's mandatory selection mode.
 func _show_monster_rankup(monsters: Array, valid_indices: Array[int], prompt: String, resolve_cb: Callable) -> void:
-	_play_action_required_if_not_turn_player(_session.table.viewer())
 	_disable_all_buttons()
 	monster_deck_view_overlay.show_rankup(monsters, valid_indices, prompt,
 		func(index: int, close: Callable) -> bool:
@@ -2047,42 +2039,9 @@ func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 
 
 # --- Client prompt display (called by GameBoardClientPort; MultiplayerSync
-# has already decoded the wire arguments and dropped them on the host) ---
-
-func _show_remote_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> void:
-	_router.show_deck_search(matching, all_cards, prompt, allow_skip)
-
-
-func _show_remote_deck_arrange(cards: Array[Dictionary], prompt: String) -> void:
-	_router.show_deck_arrange(cards, prompt)
-
-
-func _show_remote_card_select(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> void:
-	_router.show_card_select(matching, all_cards, prompt, min_count, max_count)
-
-
-## The hand card prompt on a client (the RPC): its own off-turn cue, then
-## the ask.
-func _show_remote_hand_card_selection(valid_indices: Array[int], prompt: String, allow_skip: bool, source_id: String) -> void:
-	_play_action_required_if_off_turn()
-	_open_hand_card_selection(_session.table.viewer(), valid_indices, prompt, allow_skip, source_id)
-
-
-## The hand card prompt on a host / solo board (EffectUIRouter's handler for
-## a local seat): the host's cue for a prompt off `seat`'s turn, then the ask.
-func _show_local_hand_card_selection(seat: int, valid_indices: Array, prompt: String, allow_skip: bool,
-		source_id: String) -> void:
-	_play_action_required_if_not_turn_player(seat)
-	_open_hand_card_selection(seat, valid_indices, prompt, allow_skip, source_id)
-
-
-## Opens the hand card prompt for `seat`; the cue is its caller's
-## (`_show_local_hand_card_selection` on a host, `_show_remote_hand_card_selection`
-## on a client).
-func _open_hand_card_selection(seat: int, valid_indices: Array, prompt: String, allow_skip: bool,
-		source_id: String) -> void:
-	asks.open(HandCardAsk.new(seat, valid_indices, prompt, allow_skip, source_id))
-
+# has already decoded the wire arguments and dropped them on the host). The
+# engine prompts open through EffectUIRouter.open_board_ask and the gallery
+# overlays through the router's show_* (hunterdurbin/godzilla-sim-issue-tracker#278) ---
 
 ## Draw / next-turn step: answered at once when the player auto-skips it.
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
@@ -2092,32 +2051,6 @@ func _show_remote_confirmation(prompt: String, setting: String) -> void:
 		input_router.submit(BoardIntent.confirm_step(seat, &"auto_skip"))
 		return
 	_show_confirmation(prompt, seat)
-
-
-## The hand discard prompt on a client (the RPC): its own off-turn cue,
-## then the ask.
-func _show_remote_hand_discard(count: int, source_id: String) -> void:
-	_play_action_required_if_off_turn()
-	_open_hand_discard(_session.table.viewer(), count, source_id)
-
-
-## The hand discard prompt on a host / solo board (EffectUIRouter's handler
-## for a local seat): the host's cue for a prompt off `seat`'s turn, then the
-## ask.
-func _show_local_hand_discard(seat: int, count: int, source_id: String) -> void:
-	_play_action_required_if_not_turn_player(seat)
-	_open_hand_discard(seat, count, source_id)
-
-
-## Opens the hand discard prompt for `seat`; the cue is its caller's
-## (`_show_local_hand_discard` on a host, `_show_remote_hand_discard` on a
-## client).
-func _open_hand_discard(seat: int, count: int, source_id: String) -> void:
-	asks.open(HandDiscardAsk.new(seat, count, source_id))
-
-
-func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, card_id: String, source_id: String) -> void:
-	_open_zone_target(_session.table.viewer(), target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
 
 
 ## Re-announces the open ask to the controller cursor
@@ -2135,76 +2068,9 @@ func _on_ask_view_changed(view: AskView) -> void:
 	_selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid)
 
 
-## Opens the zone target prompt for `seat` (EffectUIRouter's handler on a
-## host / solo board; the RPC on a client). A card the opponent choice just
-## answered on (OpponentChoiceAsk) answers it too, as a press on it would:
-## taken before `open`, which forgets it, and pressed deferred, out of the
-## engine's resolve call.
-func _open_zone_target(seat: int, target_player_id: int, valid_zones: Array, prompt: String,
-		allow_skip: bool, card_id: String, source_id: String) -> void:
-	var valid: Array[int] = []
-	valid.assign(valid_zones)
-	var pre_pick := OpponentChoiceAsk.pre_pick_zone(asks.take_handed(), target_player_id, valid)
-	asks.open(ZoneTargetAsk.new(seat, target_player_id, valid, prompt, allow_skip, card_id, source_id))
-	if pre_pick >= 0:
-		input_router.ask_gesture.call_deferred(BoardGesture.zone(target_player_id, pre_pick, &"zone_slot"))
-
-
-func _show_remote_zones_target(target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, source_id: String, constraints: Dictionary) -> void:
-	_play_action_required_if_off_turn()
-	_open_zones_target(_session.table.viewer(), target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
-
-
-## Opens the multi-zone target prompt for `seat` (EffectUIRouter's handler
-## on a host / solo board; the RPC on a client, after its off-turn cue).
-func _open_zones_target(seat: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool,
-		prompt: String, source_id: String, constraints: Dictionary) -> void:
-	asks.open(ZonesTargetAsk.new(seat, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints))
-
-
-func _show_remote_strategy_target(target_player_id: int, valid_indices: Array[int], prompt: String, source_id: String) -> void:
-	_open_strategy_target(_session.table.viewer(), target_player_id, valid_indices, prompt, source_id)
-
-
-## Opens the strategy target prompt for `seat` (EffectUIRouter's handler on a
-## host / solo board; the RPC on a client).
-func _open_strategy_target(seat: int, target_player_id: int, valid_indices: Array, prompt: String,
-		source_id: String) -> void:
-	asks.open(StrategyTargetAsk.new(seat, target_player_id, valid_indices, prompt, source_id))
-
-
-func _show_remote_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
-	_open_choice(_session.table.viewer(), options, prompt, card_ids, source_refs)
-
-
-## Opens the choice prompt for `seat` (EffectUIRouter's handler on a host /
-## solo board; the RPC on a client): `card_ids` / `source_refs` are each
-## option's card and board location. No off-turn cue, on either.
-func _open_choice(seat: int, options: Array, prompt: String, card_ids: Array, source_refs: Array) -> void:
-	asks.open(ChoiceAsk.new(seat, options, prompt, card_ids, source_refs))
-
-
-func _show_remote_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> void:
-	_play_action_required_if_off_turn()
-	_router.show_monster_rankup(monsters, valid_indices, prompt)
-
-
-## Display-only: the host already resolved the effect; dismissing only hides
-## the local overlay. Routed through the router so the ability banner shows
-## above it.
-func _show_remote_cards_revealed(cards: Array[Dictionary], title: String) -> void:
-	_router.show_cards_revealed(cards, title)
-
-
 func _show_remote_effect_stack(rows: Array[Dictionary]) -> void:
 	if _effect_stack:
 		_effect_stack.show_stack(rows)
-
-
-## A prompt that lands during the opponent's turn gets an audible cue.
-func _play_action_required_if_off_turn() -> void:
-	if _client_current_player_id != _session.table.viewer():
-		SfxManager.play("action_required")
 
 
 ## Host UI refresh after a remote player's name landed in game_state

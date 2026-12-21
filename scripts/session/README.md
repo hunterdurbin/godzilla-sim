@@ -15,7 +15,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `match_commands.gd` | `MatchCommands` — the send port for game actions and engine-choice answers (see § The send port) |
 | `local_match_commands.gd` / `remote_match_commands.gd` | Its adapters: host / solo (TurnManager, PlayerInput) and client (RPCs to the host) |
 | `board_intent.gd` / `intent_policy.gd` | `BoardIntent` — what the player asked the board for, by seat / card instance id / zone (staging, commit and read-only kinds) — and `IntentPolicy`, which BoardInputRouter asks before running one (default allows all); see § The send port |
-| `effect_ui_router.gd` | Routes effect-driven UI requests (choices, zone targets, highlights) between engine PlayerInput signals and board UI / RPCs |
+| `effect_ui_router.gd` | Routes effect-driven UI requests (choices, zone targets, highlights) between engine PlayerInput signals and board UI / RPCs. The board prompts are BoardAsks asks: `_BOARD_ASK_KEYS` maps each key to the factory that builds its ask and whether it cues off turn, and `open_board_ask(key, seat, args)` is the one opener — a local seat's prompt on a host / solo board, and a prompt RPC'd to a client (GameBoardClientPort) — playing the action-required cue when the ask's seat is not the turn seat (`turn_seat`, GameBoard's turn query); the scene injects `board_asks`, `ask_gesture` and `turn_seat` (hunterdurbin/godzilla-sim-issue-tracker#278) |
 | `board_module.gd` | `BoardModule` base — helpers for board submodules to find the session/board via the named "GameBoard" subtree |
 | `table_view.gd` / `seat_fill_policy.gd` | `TableView` — the Table and its seats as this screen sees them, on `GameSession.table` — and `SeatFillPolicy`, which fills its seats; see § The Table view |
 | `seat_container.gd` | Seat/player-slot mapping helper for board layouts |
@@ -50,6 +50,11 @@ dropped) and calls a port with typed arguments:
 | `scenes/board/game_board.gd` | `GameBoardClientPort` | `GameBoardHostPort` (listen-server host) |
 | `tests/harness/stub_client_board.gd` | inner `Port` → signals | base no-op (never a host) |
 | `scripts/server/headless_board.gd` | base no-op (never a client) | inner `HostPort` |
+
+GameBoardClientPort opens a board prompt through
+`EffectUIRouter.open_board_ask` with the viewer's seat, and a gallery
+overlay through the router's `show_*` — no GameBoard hop between
+(hunterdurbin/godzilla-sim-issue-tracker#278).
 
 A new PlayerInput prompt needs a `show_<kind>` on `ClientBoard` (and the two
 adapters): `check_player_input_contract.py` fails when a `<kind>_requested`

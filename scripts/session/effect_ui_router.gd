@@ -31,10 +31,12 @@ extends Node
 ##
 ## The board prompts (choice, hand discard, hand card, zone(s), strategy)
 ## are BoardAsks asks on a GameBoard (hunterdurbin/godzilla-sim-issue-tracker#259),
-## bound here on every board: a remote seat's goes to its peer, a local
-## seat's to the handler GameBoard registers, which opens the ask. The
-## dedicated server (`bind_all_prompts`) has no UI and forwards every prompt
-## to the seat's peer (§ Board-prompt forwarders).
+## bound here on every board with `board_asks`: a remote seat's goes to its
+## peer, a local seat's to `open_board_ask`, which builds the ask from the
+## key's `_BOARD_ASK_KEYS` factory and opens it; the client port opens one
+## RPC'd to this peer through it too (hunterdurbin/godzilla-sim-issue-tracker#278).
+## The dedicated server (`bind_all_prompts`) has no UI and forwards every
+## prompt to the seat's peer (§ Board-prompt forwarders).
 ##
 ## Handler signatures (resolve callback always last) and ANSWER values; every
 ## resolve_cb also takes the overlay's `close: Callable` last and returns bool:
@@ -53,22 +55,32 @@ extends Node
 ##   "monster_rankup": (monsters, valid_indices, prompt, resolve_cb)
 ##                      resolve_cb takes (int chosen index, close)
 ##                      value: that int
-## A board-ask handler (`_BOARD_ASK_KEYS`) takes no resolve callback: the
-## ask it opens answers through BoardInputRouter itself.
-##   "strategy_target": (seat, target_player_id, valid_indices, prompt, source_id)
-##   "zone_target": (seat, target_player_id, valid_zones, prompt, allow_skip,
+## A board ask (`_BOARD_ASK_KEYS`) has no handler and no resolve callback:
+## `open_board_ask(key, seat, args)` builds it with the key's factory, and
+## the ask answers through BoardInputRouter itself. `args`, after the seat:
+##   "strategy_target": (target_player_id, valid_indices, prompt, source_id)
+##   "zone_target": (target_player_id, valid_zones, prompt, allow_skip,
 ##                   card_id, source_id)
-##   "zones_target": (seat, target_player_id, valid_zones, count, up_to, prompt,
+##   "zones_target": (target_player_id, valid_zones, count, up_to, prompt,
 ##                    source_id, constraints)
-##   "hand_card_selection": (seat, valid_indices, prompt, allow_skip, source_id)
-##   "hand_discard": (seat, count, source_id)
-##   "choice": (seat, options, prompt, card_ids, source_refs)
+##   "hand_card_selection": (valid_indices, prompt, allow_skip, source_id)
+##   "hand_discard": (count, source_id)
+##   "choice": (options, prompt, card_ids, source_refs)
 
 const _GALLERY_KEYS := ["deck_search", "deck_arrange", "card_select", "cards_revealed", "monster_rankup"]
-## Board prompts served by BoardAsks: bound here on every board, a local
-## seat's handed to its registered handler (no ability banner RPC).
-const _BOARD_ASK_KEYS := ["strategy_target", "zone_target", "zones_target", "hand_card_selection",
-		"hand_discard", "choice"]
+## Board prompts served by BoardAsks (no ability banner RPC): key → `ask`,
+## the factory method that builds its BoardAsk from the seat and the prompt's
+## arguments (`open_board_ask`), and `cues_off_turn`, whether opening it
+## plays the action-required cue when its seat is not the turn seat. The cue
+## column is today's behaviour, kept (hunterdurbin/godzilla-sim-issue-tracker#278).
+const _BOARD_ASK_KEYS := {
+	"strategy_target": {"ask": &"_strategy_target_ask", "cues_off_turn": false},
+	"zone_target": {"ask": &"_zone_target_ask", "cues_off_turn": false},
+	"zones_target": {"ask": &"_zones_target_ask", "cues_off_turn": true},
+	"hand_card_selection": {"ask": &"_hand_card_ask", "cues_off_turn": true},
+	"hand_discard": {"ask": &"_hand_discard_ask", "cues_off_turn": true},
+	"choice": {"ask": &"_choice_ask", "cues_off_turn": false},
+}
 
 ## BoardIntent.source of each gallery answer (diagnostic only).
 const _ANSWER_SOURCES := {
@@ -131,6 +143,21 @@ var is_multiplayer: bool = false
 ## handlers (there is no local UI — every prompt routes to a remote peer).
 var bind_all_prompts: bool = false
 
+## The board's open ask, where `open_board_ask` opens a board prompt. Set by
+## the scene before the session starts; null on a board with no asks (the
+## dedicated server), which leaves the board prompts unbound.
+var board_asks: BoardAsks
+
+## Presses a gesture on the open ask: the scene's
+## `BoardInputRouter.ask_gesture` (the zone target's pre-pick).
+## Signature: (gesture: BoardGesture) -> bool
+var ask_gesture: Callable = Callable()
+
+## Whose turn it is, for the off-turn cue: the scene's turn-seat query (the
+## engine's on a host, the snapshot's on a client). Unset: no cue.
+## Signature: () -> int
+var turn_seat: Callable = Callable()
+
 var _handlers: Dictionary = {}
 
 
@@ -148,15 +175,15 @@ func _ready() -> void:
 ## Register a Callable that knows how to display a given prompt locally.
 ## Must be called before the session starts (or before the next rematch).
 func register_handler(key: String, handler: Callable) -> void:
-	if not _GALLERY_KEYS.has(key) and not _BOARD_ASK_KEYS.has(key):
+	if not _GALLERY_KEYS.has(key):
 		push_warning("[EffectUIRouter] Unknown handler key: %s" % key)
 	_handlers[key] = handler
 
 
-## Connect request signals for every registered key (every key on the
-## dedicated server). Idempotent; runs on session_started (initial start and
-## every rematch). A key without a registered handler stays unconnected
-## (a board with no UI for it).
+## Connect request signals for every registered key and, with `board_asks`,
+## every board ask key (every key on the dedicated server). Idempotent; runs
+## on session_started (initial start and every rematch). A key without a
+## registered handler stays unconnected (a board with no UI for it).
 func _bind() -> void:
 	is_multiplayer = net.is_multiplayer()
 	if not session.is_running():
@@ -177,6 +204,8 @@ func _bind() -> void:
 		"strategy_target": [pin.strategy_target_requested, _on_strategy_target_requested],
 	}
 	var keys := signal_map.keys() if bind_all_prompts else _handlers.keys()
+	if board_asks != null and not bind_all_prompts:
+		keys.append_array(_BOARD_ASK_KEYS.keys())
 	for key in keys:
 		if not signal_map.has(key):
 			continue
@@ -385,15 +414,14 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array, valid_indices
 
 # --- Board-prompt forwarders ---
 # The headless server has no UI, so it forwards each one to the seat's peer.
-# On a GameBoard they are bound here too (a local seat's goes to its
-# registered handler, which opens the BoardAsks ask).
+# On a GameBoard they are bound here too (a local seat's goes to
+# `open_board_ask`, which opens the BoardAsks ask).
 
 ## The one engine listener for the choice prompt, on every board
 ## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
-## its peer, a local seat's to the registered `choice` handler (GameBoard
-## opens a ChoiceAsk) with the seat. Both carry each option's card art and
-## board location (parallel to the options; ""/{} for a text-only option).
-## No off-turn cue on either side.
+## its peer, a local seat's to `open_board_ask` (a ChoiceAsk) with the
+## seat. Both carry each option's card art and board location (parallel to
+## the options; ""/{} for a text-only option).
 func _on_choice_requested(player_id: int, options: Array, prompt: String) -> void:
 	if _is_automated_seat(player_id):
 		return
@@ -410,15 +438,13 @@ func _on_choice_requested(player_id: int, options: Array, prompt: String) -> voi
 			RpcLogger.log_send("choice_requested", options_json.length() + prompt.length())
 			multiplayer_sync._rpc_choice_requested.rpc_id(peer, options_json, prompt, card_ids_json, source_refs_json))
 		return
-	_show("choice", [player_id, options, prompt, card_ids, source_refs])
+	open_board_ask("choice", player_id, [options, prompt, card_ids, source_refs])
 
 
 ## The one engine listener for the hand discard prompt, on every board
 ## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
-## its peer (whose board plays the off-turn cue before it opens the ask); a
-## local seat's to the registered `hand_discard` handler (GameBoard opens a
-## HandDiscardAsk) with the seat. Both carry the effect's source card, for
-## the prompt preview.
+## its peer, a local seat's to `open_board_ask` (a HandDiscardAsk) with the
+## seat. Both carry the effect's source card, for the prompt preview.
 func _on_hand_discard_requested(player_id: int, count: int) -> void:
 	if _is_automated_seat(player_id):
 		return
@@ -428,15 +454,13 @@ func _on_hand_discard_requested(player_id: int, count: int) -> void:
 			RpcLogger.log_send("hand_discard_requested", 4)
 			multiplayer_sync._rpc_hand_discard_requested.rpc_id(peer, count, source_id))
 		return
-	_show("hand_discard", [player_id, count, source_id])
+	open_board_ask("hand_discard", player_id, [count, source_id])
 
 
 ## The one engine listener for the hand card prompt, on every board
 ## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
-## its peer (whose board plays the off-turn cue before it opens the ask); a
-## local seat's to the registered `hand_card_selection` handler (GameBoard
-## opens a HandCardAsk) with the seat. Both carry the effect's source card,
-## for the prompt preview.
+## its peer, a local seat's to `open_board_ask` (a HandCardAsk) with the
+## seat. Both carry the effect's source card, for the prompt preview.
 func _on_hand_card_selection_requested(player_id: int, valid_indices: Array, prompt: String, allow_skip: bool) -> void:
 	if _is_automated_seat(player_id):
 		return
@@ -447,14 +471,13 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array, pro
 			RpcLogger.log_send("hand_card_selection_requested", indices_json.length() + prompt.length() + 1)
 			multiplayer_sync._rpc_hand_card_selection_requested.rpc_id(peer, indices_json, prompt, allow_skip, source_id))
 		return
-	_show("hand_card_selection", [player_id, valid_indices, prompt, allow_skip, source_id])
+	open_board_ask("hand_card_selection", player_id, [valid_indices, prompt, allow_skip, source_id])
 
 
 ## The one engine listener for the zone target prompt, on every board
 ## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
-## its peer, a local seat's to the registered `zone_target` handler
-## (GameBoard opens a ZoneTargetAsk) with the seat. Both carry the card
-## being placed ("" for a zone-only prompt) and the effect's source card,
+## its peer, a local seat's to `open_board_ask` (a ZoneTargetAsk) with
+## the seat. Both carry the card being placed ("" for a zone-only prompt) and the effect's source card,
 ## for the prompt previews.
 func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zones: Array, prompt: String, allow_skip: bool, _max_rank: int = -1) -> void:
 	if _is_automated_seat(player_id):
@@ -469,15 +492,14 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 			RpcLogger.log_send("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
 			multiplayer_sync._rpc_zone_target_requested.rpc_id(peer, target_player_id, zones_json, prompt, allow_skip, card_id, source_id))
 		return
-	_show("zone_target", [player_id, target_player_id, valid_zones, prompt, allow_skip, card_id, source_id])
+	open_board_ask("zone_target", player_id, [target_player_id, valid_zones, prompt, allow_skip, card_id, source_id])
 
 
 ## The one engine listener for the multi-zone target prompt, on every board
 ## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
-## its peer (whose board plays the off-turn cue before it opens the ask); a
-## local seat's to the registered `zones_target` handler (GameBoard opens a
-## ZonesTargetAsk) with the seat. Both carry the effect's source card, for
-## the prompt preview, and the ZoneSelectConstraints.
+## its peer, a local seat's to `open_board_ask` (a ZonesTargetAsk) with the
+## seat. Both carry the effect's source card, for the prompt preview, and
+## the ZoneSelectConstraints.
 func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> void:
 	if _is_automated_seat(player_id):
 		return
@@ -489,14 +511,14 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 			RpcLogger.log_send("zones_target_requested", 4 + zones_json.length() + prompt.length() + constraints_json.length() + 2)
 			multiplayer_sync._rpc_zones_target_requested.rpc_id(peer, target_player_id, zones_json, count, up_to, prompt, source_id, constraints_json))
 		return
-	_show("zones_target", [player_id, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints])
+	open_board_ask("zones_target", player_id, [target_player_id, valid_zones, count, up_to, prompt, source_id, constraints])
 
 
 ## The one engine listener for the strategy target prompt, on every board
 ## (hunterdurbin/godzilla-sim-issue-tracker#259): a remote seat's goes to
 ## its peer (with the effect's source card, for the prompt previews); a
-## local seat's to the registered `strategy_target` handler (GameBoard opens
-## a StrategyTargetAsk) with the seat and the source card.
+## local seat's to `open_board_ask` (a StrategyTargetAsk) with the seat and
+## the source card.
 func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_indices: Array, prompt: String) -> void:
 	if _is_automated_seat(player_id):
 		return
@@ -507,7 +529,80 @@ func _on_strategy_target_requested(player_id: int, target_player_id: int, valid_
 			RpcLogger.log_send("strategy_target_requested", 4 + indices_json.length() + prompt.length())
 			multiplayer_sync._rpc_strategy_target_requested.rpc_id(peer, target_player_id, indices_json, prompt, source_id))
 		return
-	_show("strategy_target", [player_id, target_player_id, valid_indices, prompt, source_id])
+	open_board_ask("strategy_target", player_id, [target_player_id, valid_indices, prompt, source_id])
+
+
+# --- Board asks: the one opener ---
+
+## Opens board prompt `key` (a `_BOARD_ASK_KEYS` key) for `seat` on
+## `board_asks`: the local route above on a host / solo board, and the
+## client port (GameBoardClientPort) for a prompt RPC'd to this peer, with
+## the viewer's seat. `args` are the prompt's arguments after the seat (see
+## the handler table at the top). Plays the action-required cue first when
+## the key cues off turn and `seat` is not the turn seat.
+func open_board_ask(key: String, seat: int, args: Array) -> void:
+	if not _BOARD_ASK_KEYS.has(key):
+		push_error("[EffectUIRouter] Not a board ask: '%s'" % key)
+		return
+	if board_asks == null:
+		push_warning("[EffectUIRouter] No board asks to open '%s' on" % key)
+		return
+	if _cues_off_turn(key, seat):
+		SfxManager.play("action_required")
+	var factory := Callable(self, _BOARD_ASK_KEYS[key]["ask"])
+	board_asks.open(factory.callv([seat] + args))
+
+
+## The one off-turn cue rule: `key` cues off turn and `seat` is not the turn
+## seat (`turn_seat`; none set, no cue).
+func _cues_off_turn(key: String, seat: int) -> bool:
+	return _BOARD_ASK_KEYS[key]["cues_off_turn"] and _is_off_turn(seat)
+
+
+func _is_off_turn(seat: int) -> bool:
+	return turn_seat.is_valid() and seat != int(turn_seat.call())
+
+
+# The factories (`_BOARD_ASK_KEYS.ask`): each builds its kind's ask from the
+# seat and the prompt's arguments. Untyped array parameters: they are called
+# dynamically (`callv`), and the client port hands typed ones.
+
+func _strategy_target_ask(seat: int, target_player_id: int, valid_indices: Array, prompt: String,
+		source_id: String) -> BoardAsk:
+	return StrategyTargetAsk.new(seat, target_player_id, valid_indices, prompt, source_id)
+
+
+## A card the opponent choice just answered on (OpponentChoiceAsk) answers
+## the zone target too, as a press on it would: taken before the ask opens
+## (`open` forgets it) and pressed deferred, once it is open and out of the
+## engine's resolve call.
+func _zone_target_ask(seat: int, target_player_id: int, valid_zones: Array, prompt: String,
+		allow_skip: bool, card_id: String, source_id: String) -> BoardAsk:
+	var valid: Array[int] = []
+	valid.assign(valid_zones)
+	var pre_pick := OpponentChoiceAsk.pre_pick_zone(board_asks.take_handed(), target_player_id, valid)
+	if pre_pick >= 0 and ask_gesture.is_valid():
+		ask_gesture.call_deferred(BoardGesture.zone(target_player_id, pre_pick, &"zone_slot"))
+	return ZoneTargetAsk.new(seat, target_player_id, valid, prompt, allow_skip, card_id, source_id)
+
+
+func _zones_target_ask(seat: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool,
+		prompt: String, source_id: String, constraints: Dictionary) -> BoardAsk:
+	return ZonesTargetAsk.new(seat, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
+
+
+func _hand_card_ask(seat: int, valid_indices: Array, prompt: String, allow_skip: bool,
+		source_id: String) -> BoardAsk:
+	return HandCardAsk.new(seat, valid_indices, prompt, allow_skip, source_id)
+
+
+func _hand_discard_ask(seat: int, count: int, source_id: String) -> BoardAsk:
+	return HandDiscardAsk.new(seat, count, source_id)
+
+
+## `card_ids` / `source_refs`: each option's card and board location.
+func _choice_ask(seat: int, options: Array, prompt: String, card_ids: Array, source_refs: Array) -> BoardAsk:
+	return ChoiceAsk.new(seat, options, prompt, card_ids, source_refs)
 
 
 # --- Local-display entry points (also called by the client RPC path) ---
@@ -552,7 +647,10 @@ func show_cards_revealed(cards: Array, title: String, seat: int = -1) -> void:
 		session.commands.resolve_cards_revealed()
 
 
+## Rank-up cues off turn, by the board asks' rule (`_is_off_turn`).
 func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String, seat: int = -1) -> void:
+	if _is_off_turn(_answer_seat(seat)):
+		SfxManager.play("action_required")
 	_show_banner()
 	var typed: Array[int] = []
 	for v in valid_indices:

@@ -132,7 +132,7 @@ func _ready() -> void:
 	# only valid zones act on confirm ---
 	# Valid zones Z2/Z4/Z6 on player 0's (bottom) board.
 	var valid: Array[int] = [1, 3, 5]
-	board._open_zones_target(0, 0, valid, 3, false, "pick zones", "ESD01-016", {})
+	board._router.open_board_ask("zones_target", 0, [0, valid, 3, false, "pick zones", "ESD01-016", {}])
 	await _tick(2)
 	assert(nav._mode == "zones_target", "module missed selection context: %s" % nav._mode)
 	assert(nav._zone_jail_side() == "", "zone prompt sealed the graph")
@@ -271,7 +271,7 @@ func _ready() -> void:
 
 	# --- Prompt teardown never strands the cursor on a freed hint card ---
 	var valid_one: Array[int] = [1]
-	board._open_zones_target(0, 0, valid_one, 1, true, "pick", "ESD01-016", {})
+	board._router.open_board_ask("zones_target", 0, [0, valid_one, 1, true, "pick", "ESD01-016", {}])
 	await _tick(3)
 	nav._enter_element("bot_monster_deck")
 	await _tick(1)
