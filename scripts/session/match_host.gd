@@ -28,9 +28,9 @@ extends RefCounted
 ## decided per table (`begin`).
 ##
 ## Adapters: the dedicated server's HeadlessBoard (it seats nobody) and
-## GameBoard (GameBoardLocalSeats). GameBoard's rematch reset still runs on
-## the board and calls prepare()/begin() again; its rematch negotiation and
-## restart() come in the issue's PR 3.
+## GameBoard (GameBoardLocalSeats). Both restart a rematch here: the server
+## with restart(), GameBoard with prepare_restart() and begin() a frame
+## later.
 
 ## The match changed: a phase began or ended, a sub-phase changed, or a
 ## player's hand, zones, rage, monster, discard, deck or strategy zones did.
@@ -369,14 +369,15 @@ func restart(config: SessionConfig = null) -> void:
 ## resets the session and, on its match_reset, everything holding match
 ## state, once (MultiplayerSync its delta streams and in-flight prompt, a
 ## board its modules); the old TurnManager is torn down (the rematch
-## negotiation with it); the clients reset their boards (the ordered RPC
-## stream lands it before the new match's first-player prompts); then
-## prepare().
+## negotiation with it); the clients, if any, reset their boards (the
+## ordered RPC stream lands it before the new match's first-player prompts);
+## then prepare().
 func prepare_restart(config: SessionConfig = null) -> void:
 	_sync.clear_broadcast_buffers()
 	_session.reset_match()
 	_session.discard_match()
-	_sync.send_to_peers(_sync._rpc_execute_rematch)
+	if _session.table.has_remote_seats():
+		_sync.send_to_peers(_sync._rpc_execute_rematch)
 	prepare(config)
 
 

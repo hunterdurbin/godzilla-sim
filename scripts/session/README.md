@@ -141,10 +141,15 @@ MatchHost stays for the next start.
   it seats nobody) and GameBoard (`scenes/board/game_board_local_seats.gd`,
   `GameBoardLocalSeats`: FirstPlayerUI's choice or wait, the action
   buttons, the step confirmation with the seat's auto-skip setting, the
-  dragged card back to hand). GameBoard's rematch reset still runs on the
-  board and prepares/begins the next match through MatchHost; its
-  negotiation and `restart()` are the issue's PR 3, and MatchHost's
-  `match_changed` in place of its engine-event handlers PR 4.
+  dragged card back to hand). Both restart a rematch through MatchHost:
+  `restart(config)` (the server) is `prepare_restart(config)` then
+  `begin()`; GameBoard calls `prepare_restart` from `_execute_rematch` and
+  begins a frame later. `prepare_restart` drops the broadcast buffers, runs
+  `GameSession.reset_match()` (the one reset: MultiplayerSync resets on its
+  `match_reset`), tears the old match down, sends `_rpc_execute_rematch`
+  when a seat is remote, then `prepare()`. GameBoard's rematch negotiation
+  is still its EndGameController's; MatchHost's `match_changed` in place of
+  its engine-event handlers is the issue's PR 4.
 - Tests: `tests/unit/session/test_match_host.gd` (start per mode — coin
   flip, bot chooser, hotseat, All Together, save, lesson, seed
   announcement, recorder — routing by each kind, change source, the
@@ -327,12 +332,11 @@ match afresh on any peer: it clears the match facts, then emits
 `match_reset`, on which every module holding match state resets itself
 (hunterdurbin/godzilla-sim-issue-tracker#276) — MultiplayerSync its delta
 streams and in-flight prompt, EffectUIRouter its ability banner, and on the
-board each module its own (`scenes/board/modules/README.md`). A board's
-rematch (`GameBoard._execute_rematch`, host and client alike) calls it
-first; a host then starts the next match. The dedicated server's rematch
-still clears the facts and MultiplayerSync by hand (HeadlessBoard) until
-MatchHost's `restart()` (hunterdurbin/godzilla-sim-issue-tracker#275) emits
-the reset. Tests: `tests/unit/session/test_session_match_reset.gd`,
+board each module its own (`scenes/board/modules/README.md`). A host's
+rematch runs it inside MatchHost's `restart()` / `prepare_restart()`
+(hunterdurbin/godzilla-sim-issue-tracker#275), once, before the old match is
+torn down and the next one built; a client's runs it when the host tells it
+to (`GameBoard._execute_rematch`). Tests: `tests/unit/session/test_session_match_reset.gd`,
 `tests/unit/board/test_match_reset.gd`.
 
 The session layer reads no board field:

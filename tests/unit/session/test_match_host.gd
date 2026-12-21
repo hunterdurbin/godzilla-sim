@@ -501,6 +501,36 @@ func test_all_together_starts_with_the_drawn_first_player() -> void:
 	assert_array(_logged("coin_flip_won")).is_empty()
 
 
+## An All Together rematch seats the same table again and starts its newly
+## drawn first player; the screen's table view is refreshed for it.
+func test_an_all_together_restart_seats_the_table_again() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+	_host.start(cfg)
+	_session.turn_manager.concede(0)
+	_decided.clear()
+
+	_host.restart(cfg)
+
+	assert_int(_session.turn_manager.game_state.seat_count()).is_equal(3)
+	assert_int(_session.table.seat_count()).is_equal(3)
+	assert_array(_decided).is_equal([_session.turn_manager.first_player_id])
+	assert_array(_offers()).is_empty()
+
+
+## A restart with no remote seat (solo, hotseat) has no client to tell.
+func test_a_local_restart_sends_nothing() -> void:
+	_start([LOCAL, LOCAL], 0)
+	_sync.sent.clear()
+
+	_host.restart(SessionConfig.new())
+
+	assert_array(_sync.sent).is_empty()
+	assert_array(_decided).is_equal([0, 0])
+
+
 ## A save of a hotseat match waiting on seat 0's draw, seat 1 having gone
 ## first.
 func _hotseat_save() -> Dictionary:

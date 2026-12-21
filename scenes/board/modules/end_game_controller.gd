@@ -7,8 +7,10 @@ extends Node
 ## (idempotent, rematch-safe) and forgets the finished match's end on
 ## match_reset.
 ##
-## The rematch itself runs GameBoard._execute_rematch (invoked from here),
-## whose GameSession.reset_match has every module reset itself.
+## The rematch itself runs GameBoard._execute_rematch (invoked from here): a
+## host restarts through MatchHost, which tells the client
+## (`_rpc_execute_rematch`); either way GameSession.reset_match has every
+## module reset itself.
 
 var _board: Node
 var _table: TableView
@@ -261,8 +263,6 @@ func on_rematch_pressed() -> void:
 
 	if opponent_rematch_requested and NetworkManager.is_host():
 		_board._execute_rematch()
-		RpcLogger.log_send("execute_rematch", 0)
-		_board._sync._rpc_execute_rematch.rpc()
 
 
 ## Rematch negotiation only happens once the match has ended — the one check
@@ -286,8 +286,6 @@ func rpc_rematch_requested() -> void:
 
 	if rematch_requested and NetworkManager.is_host():
 		_board._execute_rematch()
-		RpcLogger.log_send("execute_rematch", 0)
-		_board._sync._rpc_execute_rematch.rpc()
 
 
 ## Peer -> Peer: the player in seat `sender_pid` asks for a rematch with a
@@ -311,8 +309,6 @@ func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
 
 	if rematch_requested and NetworkManager.is_host():
 		_board._execute_rematch()
-		RpcLogger.log_send("execute_rematch", 0)
-		_board._sync._rpc_execute_rematch.rpc()
 
 
 ## Host -> Client: instruct client to execute the rematch reset

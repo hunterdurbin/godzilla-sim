@@ -452,10 +452,8 @@ func _ready() -> void:
 		# A save to resume (Extras, the board editor, a lesson's snapshot).
 		var loaded_save: Dictionary = GameSerializer.pending_load
 		GameSerializer.pending_load = {}
-		_prepare_hosted_match(loaded_save)
-		var seats: int = turn_manager.game_state.seat_count()
-		if seats > player_boards.size():
-			_build_all_together_seats(seats)
+		_session.match_host.prepare(session_config_override, loaded_save)
+		_on_hosted_match_prepared()
 	else:
 		# Client: initialize empty client state, wait for host RPCs
 		_client_players = [PlayerState.new(0), PlayerState.new(1)]
@@ -641,14 +639,19 @@ func _build_all_together_seats(seats: int) -> void:
 	_tracker.ensure_seat_settings(seats)
 
 
-## Build the next hosted match, the first or a rematch: MatchHost prepares
-## it from this board's config (`session_config_override`, else the
-## singletons'). Begun by _start_game a frame later.
-func _prepare_hosted_match(loaded_save: Dictionary = {}) -> void:
-	_session.match_host.prepare(session_config_override, loaded_save)
+## The board's side of each hosted match MatchHost has just built from
+## this board's config (`session_config_override`, else the singletons'),
+## the first and every rematch alike: the turn tracker's names and, for a
+## table with more seats than the boards built so far (All Together), the
+## missing seats' boards, hands and auto settings. Begun by _start_game a
+## frame later.
+func _on_hosted_match_prepared() -> void:
 	for i in range(2):
 		if i < _turn_tracker_headers.size():
 			_turn_tracker_headers[i].text = GameLog.player_name(i)
+	var seats: int = turn_manager.game_state.seat_count()
+	if seats > player_boards.size():
+		_build_all_together_seats(seats)
 
 
 ## The board's own wiring of each hosted match (GameSession.session_started:
@@ -1171,32 +1174,26 @@ func _on_match_reset() -> void:
 
 
 ## The rematch, on both peers (the host's EndGameController once both
-## players asked; a client's when the host tells it to): every module resets
-## itself on the session's match_reset (GameSession.reset_match;
-## hunterdurbin/godzilla-sim-issue-tracker#276), then the host starts the
-## next match and a client waits for its first state broadcast.
+## players asked; a client's when the host tells it to). A host restarts
+## through MatchHost (prepare_restart: the session's reset, on whose
+## match_reset every module resets itself, the old match torn down, the
+## clients told, the next match seeded and built), adds the board's own,
+## and begins it a frame later; a client resets the session
+## (GameSession.reset_match; hunterdurbin/godzilla-sim-issue-tracker#276) and
+## waits for its first state broadcast.
 func _execute_rematch() -> void:
-	_session.reset_match()
-
-	# Recreate TurnManager (host/solo only)
 	if not _session.table.has_remote_seats() or NetworkManager.is_host():
-		# Tear the old match down, not just drop it: its engine graph is
-		# cyclic and leaks otherwise (hunterdurbin/godzilla-sim-issue-tracker#281).
-		_session.discard_match()
-		await get_tree().process_frame
-
-		# MatchHost seeds (a bot game's seed, drawn afresh unless set),
-		# re-picks a random bot deck, builds and wires the next match; the
-		# board's own wiring follows on session_started.
-		_prepare_hosted_match()
+		_session.match_host.prepare_restart(session_config_override)
+		_on_hosted_match_prepared()
 		# All Together: no resize left playing, the row laid out afresh.
 		all_together_layout.reset()
 		asks.close()
-
-		# Begin it (coin flip for multiplayer, immediate for solo)
-		call_deferred("_start_game")
+		# Begin it a frame later (coin flip for multiplayer, immediate for
+		# solo), once the reset's freed nodes have gone.
+		await get_tree().process_frame
+		_start_game.call_deferred()
 	else:
-		# Client: just wait for state broadcasts from host
+		_session.reset_match()
 		_disable_all_buttons()
 
 
