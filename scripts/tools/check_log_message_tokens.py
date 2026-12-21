@@ -17,8 +17,10 @@ elsewhere, by file and exact argument: ChangeFinish emits the GameLog
 tokens its Change factories were handed (`token.duplicate()`, ADR 0013),
 the builder call sitting at the operation; EnterZone emits an effect play's
 line before its Overload from `_entry_token`, the one builder of a play's
-line (the GameLog call sits there; settle logs it everywhere else). Any
-other emit in those files is checked like everywhere else.
+line (the GameLog call sits there; settle logs it everywhere else);
+CardMover's `_log_effect_discard` logs `_effect_discard_token`'s line by
+hand for the zone operations not settled yet (T2b step 3). Any other emit
+in those files is checked like everywhere else.
 
 Usage: python3 scripts/tools/check_log_message_tokens.py
 """
@@ -39,6 +41,10 @@ RELAYS = {
     "scripts/effects/enter_zone.gd": {
         "_entry_token(player.player_id,card,zone_idx,source,by_effect)":
             "an effect play onto a stack logs its line before the Overload, from the play line's one builder",
+    },
+    "scripts/effects/card_mover.gd": {
+        "line": "_log_effect_discard logs _effect_discard_token's line by hand for the zone operations that do"
+                " not settle yet (hunterdurbin/godzilla-sim-issue-tracker#262 T2b step 3)",
     },
 }
 

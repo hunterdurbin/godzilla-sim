@@ -530,9 +530,10 @@ func test_a_pile_move_from_the_discard_pile_to_the_hand_reports_no_return_unless
 	_teardown(s)
 
 
-func test_a_return_from_the_discard_pile_reports_even_when_a_search_took_the_card_out_earlier() -> void:
-	# return_discard_to_hand flies from {} when search_discard already took
-	# the card out; the return is still reported.
+func test_a_return_from_the_discard_pile_with_no_known_origin_flies_nothing_but_still_reports() -> void:
+	# return_discard_to_hand flies from where a search took the card out
+	# (CardMover.take_origin); a card with no known origin flies nothing, as
+	# every put does, and the return is still reported.
 	var s := _setup()
 	var card := _card("P1")
 	_p(s, 0).add_to_hand(card)
@@ -541,7 +542,7 @@ func test_a_return_from_the_discard_pile_reports_even_when_a_search_took_the_car
 	assert_bool(change.returned_from_discard).is_true()
 	_spied(s).settle(change)
 
-	assert_array(s["trace"]).is_equal(["flight:add_to_hand", "report:card_returned_from_discard(0,P1)"])
+	assert_array(s["trace"]).is_equal(["report:card_returned_from_discard(0,P1)"])
 	_teardown(s)
 
 
