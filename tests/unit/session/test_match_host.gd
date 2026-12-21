@@ -301,6 +301,67 @@ func test_each_change_broadcasts_and_announces_once() -> void:
 	assert_int(_sync.broadcasts - broadcasts_before).is_equal(4)
 
 
+## Every change a board redraws for comes through match_changed, once, with
+## its broadcast queued: both phase edges, the sub-phase, and each of a
+## player's seven areas (GameBoard's one redraw handler,
+## hunterdurbin/godzilla-sim-issue-tracker#275 PR 4).
+func test_every_phase_and_area_change_is_one_match_change() -> void:
+	_start()
+	var tm := _session.turn_manager
+	var player := tm.game_state.players[0]
+	var broadcasts_before := _sync.broadcasts
+	_changes = 0
+
+	tm.phase_started.emit(CardEnums.GamePhase.MAIN)
+	tm.phase_ended.emit(CardEnums.GamePhase.MAIN)
+	tm.sub_phase_changed.emit(1)
+	player.hand_changed.emit()
+	player.zones_changed.emit()
+	player.rage_changed.emit(3)
+	player.monster_changed.emit()
+	player.discard_changed.emit()
+	player.deck_changed.emit()
+	player.strategy_zones_changed.emit()
+
+	assert_int(_changes).is_equal(10)
+	assert_int(_sync.broadcasts - broadcasts_before).is_equal(10)
+
+
+## An engine event that moves cards (here the Play action's
+## battle_card_played) is no change of its own: the mutator behind it already
+## announced the zone it filled, so a board that redraws on match_changed
+## (and no longer on the five GameEvents) misses nothing.
+func test_a_card_move_is_announced_by_its_area_not_its_event() -> void:
+	_start()
+	var tm := _session.turn_manager
+	var card: Dictionary = tm.game_state.players[0].hand[0]
+	_changes = 0
+
+	tm.events.battle_card_played.emit(0, card, 0)
+	tm.events.monster_advanced.emit(0, 1, 2)
+	assert_int(_changes).is_equal(0)
+
+	tm.game_state.players[0].push_zone_card(0, card)
+	assert_int(_changes).is_equal(1)
+
+
+## The replay snapshots a frame in which a player's area changed, not a mere
+## phase change: GameSession feeds the recorder the areas' own signals
+## (GameBoard did, before match_changed replaced its handlers).
+func test_the_replay_snapshots_area_changes_only() -> void:
+	_bind([LOCAL, LOCAL], 0)
+	_host.prepare(SessionConfig.new())
+	var tm := _session.turn_manager
+	var recorder := _session.replay_recorder
+
+	tm.phase_started.emit(CardEnums.GamePhase.MAIN)
+	tm.sub_phase_changed.emit(1)
+	assert_bool(recorder._snapshot_pending).is_false()
+
+	tm.game_state.players[1].discard_changed.emit()
+	assert_bool(recorder._snapshot_pending).is_true()
+
+
 func test_a_turn_start_opens_the_seats_clock() -> void:
 	_start()
 

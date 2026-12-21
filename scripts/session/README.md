@@ -158,12 +158,20 @@ MatchHost stays for the next start.
   `match_reset`), tears the old match down, sends `_rpc_execute_rematch`
   when a seat is remote, then `prepare()`. A NEGOTIATED table's requests
   (the host's own press, the client's RPCs) are counted here; an IMMEDIATE
-  one (solo, bot, hotseat) restarts on the press. MatchHost's
-  `match_changed` in place of GameBoard's engine-event handlers is the
-  issue's PR 4.
+  one (solo, bot, hotseat) restarts on the press.
+- **One change source** (PR 4): MatchHost's broadcast and `match_changed`
+  are the only reaction to a change on a host. GameBoard redraws on it
+  (`_on_match_changed`) and no longer broadcasts or redraws on the phase,
+  sub-phase and area signals or the five card-moving GameEvents
+  (`battle_card_played`, `monster_advanced`, `battle_card_crushed`,
+  `counter_succeeded`, `monster_countered`), whose PlayerState mutators
+  announce the areas in the same call stack. The replay recorder's
+  snapshot feed is the areas' own signals (`setup_replay_recorder`).
 - Tests: `tests/unit/session/test_match_host.gd` (start per mode — coin
   flip, bot chooser, hotseat, All Together, save, lesson, seed
-  announcement, recorder — routing by each kind, change source, the
+  announcement, recorder — routing by each kind, change source (every
+  phase and area change, a card move announced by its area, the replay's
+  feed), the decline, the
   wiring order after `session_started`, teardown, restart, claim-win and
   the negotiation after it),
   `test_bot_match_setup.gd` (the bot seed and the rematch deck re-pick) and
