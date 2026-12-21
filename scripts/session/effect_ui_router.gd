@@ -139,6 +139,7 @@ func _ready() -> void:
 	if session_node is GameSession:
 		session = session_node
 		session.session_started.connect(_bind)
+		session.match_reset.connect(_hide_banner) # a mid-effect banner must not outlive its match
 	else:
 		push_error("[EffectUIRouter] Must be a child of GameSession.")
 	multiplayer_sync = get_node_or_null("../MultiplayerSync")

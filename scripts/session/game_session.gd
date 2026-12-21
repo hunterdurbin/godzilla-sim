@@ -17,6 +17,13 @@ extends Node
 ## client_players — modules can subscribe once and bind regardless of mode.
 signal session_started
 
+## Fired on every peer before the next match of this session starts (a
+## rematch), once the finished match's facts are forgotten: each module that
+## holds match state resets itself on it, bound the way it binds
+## session_started (hunterdurbin/godzilla-sim-issue-tracker#276). Only
+## reset_match emits it.
+signal match_reset
+
 ## Fired by MultiplayerSync after every applied state broadcast (client
 ## peers only). Client-side PlayerState objects are rebuilt per receive,
 ## so bound HUD components rebind + refresh on this signal.
@@ -82,6 +89,19 @@ var match_clock: MatchClock = MatchClock.new()
 func reset_match_facts() -> void:
 	first_player_id = 0
 	match_clock.reset()
+
+
+## Start this session's next match afresh, on any peer: forget the finished
+## match's facts (and that its monster gradients were drawn), then emit
+## match_reset. The host's rematch calls it before it starts the next match
+## (GameBoard._execute_rematch; MatchHost.restart once
+## hunterdurbin/godzilla-sim-issue-tracker#275 lands), a client's when the
+## host tells it to (EndGameController.rpc_execute_rematch, through the
+## same _execute_rematch).
+func reset_match() -> void:
+	reset_match_facts()
+	client_gradients_applied = false
+	match_reset.emit()
 
 # Client-side stats snapshot (synced from host for disconnect reporting)
 var client_stats_opponent_hand: Array = []

@@ -71,6 +71,8 @@ var _last_resync_request_ms: int = 0 # Client: rate-limit resync requests
 func _ready() -> void:
 	is_multiplayer_match = net.is_multiplayer()
 	_session = get_parent()
+	if _session and not _session.match_reset.is_connected(reset_for_rematch):
+		_session.match_reset.connect(reset_for_rematch)
 
 
 # --- State broadcast (host) ---
@@ -297,7 +299,8 @@ func compute_playable_data() -> Dictionary:
 
 # --- Reset / resync helpers ---
 
-## Reset all sync state for a rematch (host and client paths).
+## Reset all sync state for a rematch (host and client paths): on the
+## session's match_reset, and called by the dedicated server's rematch.
 func reset_for_rematch() -> void:
 	_state_version = 0
 	_client_state_version = 0

@@ -63,6 +63,18 @@ static func find_table(node: Node) -> TableView:
 	return session.table if session else TableView.new()
 
 
+## Connect `on_reset` to the session's match_reset (GameSession: every peer,
+## before a rematch's next match starts) when `node` sits in a GameBoard
+## scene tree; quietly nothing elsewhere (a replay viewer's PlayerBoard, an
+## overlay a unit test builds bare). For the board's reusable scenes; a
+## module that already holds its session connects match_reset itself.
+static func bind_match_reset(node: Node, on_reset: Callable) -> void:
+	var root := node if node.name == "GameBoard" else node.find_parent("GameBoard")
+	var session: GameSession = root.get_node_or_null("GameSession") as GameSession if root else null
+	if session and not session.match_reset.is_connected(on_reset):
+		session.match_reset.connect(on_reset)
+
+
 ## Walk up to the nearest SeatContainer ancestor. If found, the module
 ## should use `seat.get_player_id()` instead of its own `@export player_id`.
 ## Returns null if no SeatContainer is in the ancestor chain — module
