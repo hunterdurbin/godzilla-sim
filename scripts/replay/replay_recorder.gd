@@ -33,7 +33,8 @@ func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: S
 
 
 func on_state_changed() -> void:
-	## Called from game_board._on_state_changed(). Debounces to one snapshot per
+	## Connected to each player's area signals
+	## (GameSession.setup_replay_recorder). Debounces to one snapshot per
 	## frame so a single game action that fires multiple signals (hand_changed +
 	## deck_changed, etc.) produces only one snapshot.
 	if _snapshot_pending:

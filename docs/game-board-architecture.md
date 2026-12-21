@@ -43,6 +43,10 @@ godot --headless --quit --script scripts/tools/check_designer_contract.gd -- --a
   broadcast. Client-side `PlayerState` objects are rebuilt per receive, so
   anything displaying player state rebinds/refreshes on this signal
   (`BoundLabel` already does).
+- What to display (each seat's player and counter numbers, whose turn, the
+  turn and phase, what the turn seat can play) is `GameSession.match`
+  (MatchView), the same calls on a host and a client
+  (`scripts/session/README.md` § The match view).
 - `BoardModule.find_session(node)` / `find_router(node)` let any node you
   drop under the board locate the session layer without wiring.
 
@@ -76,9 +80,9 @@ handler signature table in `scripts/session/effect_ui_router.gd`.
 - `game_board.gd` keeps forwarding properties + shims as the public surface
   modules reach through (`_board.<old name>`); they shrink as ownership
   finishes migrating.
-- `SelectionController`'s five inline prompts (hand discard, hand card
-  select, zone target, strategy target, choice) still use their legacy RPC
-  routing rather than router handlers.
+- The board prompts and play stages are `BoardAsks` asks
+  (`scenes/board/modules/README.md` § board_asks.gd); the gallery overlays
+  stay EffectUIRouter handlers.
 - `MobileLayout` restyles the desktop scene at runtime; the end state is a
   dedicated `MobileGameBoard.tscn` variant (the RPC contract above already
   permits it).

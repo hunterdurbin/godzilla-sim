@@ -29,22 +29,19 @@ func offer_first_player_choice(seat: int, chooser: int) -> void:
 		_board._first_player.chooser_id = chooser
 
 
-## `seat`'s game actions: the action buttons for `valid_actions` (with a
-## remote seat at the table, the playable cards and zones as a client gets
-## them).
+## `seat`'s game actions: the action buttons for `valid_actions` (the
+## playable cards and zones are the session's MatchView's).
 func prompt_action(_seat: int, valid_actions: Array) -> void:
-	if _board._session.table.has_remote_seats():
-		_board._client_playable = _board._sync.compute_playable_data()
 	_board._update_action_buttons(valid_actions)
 
 
-## `seat`'s step confirmation: auto-skipped when the seat's setting says so
+## `seat`'s advance confirmation: auto-skipped when the seat's setting says so
 ## and the policy allows it (a refused auto-skip shows the step instead: it
 ## is the setting's, not a gesture), else shown on the Confirm button.
 func request_confirmation(seat: int, prompt: String, setting: String) -> void:
 	if _board._player_settings[seat].get(setting, false) \
-			and _board.input_router.allows(BoardIntent.confirm_step(seat, BoardIntent.PROBE)):
-		_board.input_router.submit(BoardIntent.confirm_step(seat, &"auto_skip"))
+			and _board.input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
+		_board.input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
 		return
 	_board._show_confirmation(prompt, seat)
 

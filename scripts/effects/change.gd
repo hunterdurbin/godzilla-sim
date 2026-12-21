@@ -67,9 +67,10 @@ var flight_group: int = -1
 ## A CAUSE_DECK_SHUFFLE flight follows the legs (DECK_PUT).
 var shuffled: bool = false
 
-## The top card the change is about (ENTER, LEAVE, DESTROY, STRATEGY_LEFT).
+## The top card the change is about (ENTER, MONSTER_PLAY, STRATEGY_PLAY,
+## LEAVE, DESTROY, STRATEGY_LEFT).
 var card: Dictionary = {}
-## Its zone index (ENTER, LEAVE, DESTROY).
+## Its zone index (ENTER, LEAVE, DESTROY); STRATEGY_PLAY: its strategy zone.
 var zone: int = -1
 ## A monster step's zones, 1-8; 9 is past zone 8 (5.13.1.1.2).
 var from_zone: int = -1
@@ -83,8 +84,15 @@ var monster_flight_cause: String = ""
 ## ADVANCE_STEP: an advance from an invasion (5.13), which reports
 ## <When invading> (12.3).
 var invasion: bool = false
-## ENTER: false only for the Play action. DRAW: an effect's draw.
+## ENTER, STRATEGY_PLAY: false only for the Play / Activate action.
+## MONSTER_PLAY: a play from the monster deck. DRAW: an effect's draw.
 var by_effect: bool = false
+## MONSTER_PLAY: the monster card it was played on top of ({} for none),
+## and the discard pile before its <Enter> ran: cards milled by <Enter>
+## never qualify for its "when your monster card is played" watchers
+## (EBP02-048 milling EBP03-063).
+var old_monster: Dictionary = {}
+var discard_snapshot: Array = []
 ## ENTER: the "when played" watchers see it; it entered through Evolution;
 ## it came out of the deck (a deck play or an Evolution).
 var fires_played: bool = false
@@ -192,6 +200,45 @@ static func enter(pid: int, entered: Dictionary, card_from: Dictionary, zone_idx
 	change.fires_played = played_watchers
 	change.through_evolution = source == EnterZone.Source.EVOLUTION
 	change.from_deck = source == EnterZone.Source.DECK or source == EnterZone.Source.EVOLUTION
+	return change
+
+
+## `played` became `pid`'s invading monster (5.11.2) on top of
+## `previous_monster` (old_monster; {} for none), from the hand (the Play
+## action) or, `effect_play` (by_effect, as `enter`'s), the monster deck
+## (an effect play, the counter rank-up), whose <Enter> is an effect's.
+## `snapshot` (discard_snapshot): the discard pile before its <Enter> runs.
+## `log_token`: the play's line, or {} when the action announced it
+## already. (A parameter never takes its field's name: it would shadow it.)
+static func monster_play(pid: int, played: Dictionary, previous_monster: Dictionary, effect_play: bool,
+		snapshot: Array, log_token: Dictionary) -> Change:
+	var change := _make(ChangeFinish.Kind.MONSTER_PLAY, pid)
+	change.cards = [played]
+	change.from = LogPlace.location(pid, LogPlace.AREA_MONSTER_DECK if effect_play else LogPlace.AREA_HAND)
+	change.to = LogPlace.location(pid, LogPlace.AREA_MONSTER)
+	change.log_tokens = _tokens([log_token])
+	change.legs = [_leg([played], change.from, change.to, CardFlight.CAUSE_PLAY_MONSTER)]
+	change.card = played
+	change.by_effect = effect_play
+	change.old_monster = previous_monster
+	change.discard_snapshot = snapshot
+	return change
+
+
+## `played` was played from `card_from` (a LogPlace location) into `pid`'s
+## strategy zone `strategy_idx`. `effect_play` (by_effect, as `enter`'s):
+## false only for the Activate action. `log_token`: the play's line.
+static func strategy_play(pid: int, played: Dictionary, card_from: Dictionary, strategy_idx: int, effect_play: bool,
+		log_token: Dictionary) -> Change:
+	var change := _make(ChangeFinish.Kind.STRATEGY_PLAY, pid)
+	change.cards = [played]
+	change.from = card_from
+	change.to = LogPlace.location(pid, LogPlace.AREA_STRATEGY, strategy_idx)
+	change.log_tokens = _tokens([log_token])
+	change.legs = [_leg([played], card_from, change.to, CardFlight.CAUSE_PLAY_STRATEGY)]
+	change.card = played
+	change.zone = strategy_idx
+	change.by_effect = effect_play
 	return change
 
 
@@ -334,9 +381,10 @@ static func hand_discard(pid: int, discarded: Array[Dictionary], cause: CardMove
 
 
 ## Hand / deck / discard pile traffic: `moved` went from `cards_from` to
-## `cards_to`, flying as `flight_cause` (face up when `revealed`). It
-## reports nothing, whatever the areas: a return from the discard pile that
-## its watchers see is `return_from_discard`.
+## `cards_to`, flying as `flight_cause` (face up when `revealed`); from {}
+## (no known origin) it flies nothing. It reports nothing, whatever the
+## areas: a return from the discard pile that its watchers see is
+## `return_from_discard`.
 static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, flight_cause: String,
 		log_token: Dictionary = {}, revealed: bool = false) -> Change:
 	var side := LogPlace.side_of(cards_to) if not cards_to.is_empty() else LogPlace.side_of(cards_from)
@@ -345,15 +393,17 @@ static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, fli
 	change.from = cards_from
 	change.to = cards_to
 	change.log_tokens = _tokens([log_token])
-	change.legs = [_leg(moved, cards_from, cards_to, flight_cause, revealed)]
+	if not cards_from.is_empty():
+		change.legs = [_leg(moved, cards_from, cards_to, flight_cause, revealed)]
 	return change
 
 
 ## `returned` went from `pid`'s discard pile to their hand by an effect: a
 ## return from the discard pile, which its watchers see (PILE). The pile is
 ## public, so the cards fly face up (CAUSE_ADD_TO_HAND). `cards_from`: where
-## they flew from, the discard pile or {} when a search took them out
-## earlier (CardMover.take_origin). `log_token`: the return's line.
+## they flew from, the discard pile or where a search took them out earlier
+## (CardMover.take_origin); {} (no known origin) flies nothing (`pile`),
+## the return is still reported. `log_token`: the return's line.
 static func return_from_discard(pid: int, returned: Array, cards_from: Dictionary, log_token: Dictionary) -> Change:
 	var change := pile(returned, cards_from, LogPlace.location(pid, LogPlace.AREA_HAND), CardFlight.CAUSE_ADD_TO_HAND,
 			log_token, true)
@@ -362,17 +412,26 @@ static func return_from_discard(pid: int, returned: Array, cards_from: Dictionar
 
 
 ## `put` went from `cards_from` onto `pid`'s deck, flying as
-## `flight_cause`; `then_shuffled`: the deck was shuffled after.
+## `flight_cause` (face up when `revealed`); `then_shuffled`: the deck was
+## shuffled after. With no cards it is the shuffle alone ("then shuffle
+## your deck" happens either way: a deck search's, an empty return).
 static func deck_put(pid: int, put: Array, cards_from: Dictionary, flight_cause: String,
-		log_token: Dictionary, then_shuffled: bool = false) -> Change:
+		log_token: Dictionary, then_shuffled: bool = false, revealed: bool = false) -> Change:
 	var change := _make(ChangeFinish.Kind.DECK_PUT, pid)
 	change.cards = put
 	change.from = cards_from
 	change.to = LogPlace.location(pid, LogPlace.AREA_DECK)
 	change.log_tokens = _tokens([log_token])
-	change.legs = [_leg(put, cards_from, change.to, flight_cause)]
+	change.legs = [_leg(put, cards_from, change.to, flight_cause, revealed)]
 	change.shuffled = then_shuffled
 	return change
+
+
+## `pid`'s deck was shuffled with no card put on it (a deck
+## search's, a prevented discard return's): a DECK_PUT of no cards, which
+## flies only its CAUSE_DECK_SHUFFLE (no new kind).
+static func deck_shuffle(pid: int) -> Change:
+	return deck_put(pid, [], {}, CardFlight.CAUSE_DECK_SHUFFLE, {}, true)
 
 
 ## `pid` drew `drawn`. `effect_draw`: an effect's draw (the draw watchers

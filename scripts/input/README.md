@@ -173,14 +173,16 @@ Related pieces elsewhere:
   click lands on its button) — otherwise the `ui_*` mirrors walk a second
   focus ring around the panel next to the cursor. Provider-backed contexts
   re-grab via the deferred `refocus()`.
-  Prompts (`SelectionController.selection_context_changed`) pick where the
-  cursor lands and which elements confirm acts on. Zone and strategy
-  targeting (`card_to_zone`/`zone_target`/`zones_target`/`strategy_target`)
+  The open ask (BoardAsks: an engine prompt or a play stage; GameBoard
+  announces it as `SelectionController.selection_context_changed`, mode =
+  its kind) picks where the cursor lands and which elements confirm acts
+  on. Zone and strategy targeting
+  (`card_to_zone`/`zone_target`/`zones_target`/`strategy_target`/`play_strategy`)
   leave the WHOLE board walkable — the player can inspect any state
   mid-decision; the prompt's element set only picks the landing element and
   gates confirm (A off the valid set is a no-op — the router makes no pick
-  for a slot the prompt does not take, and `card_to_zone` additionally checks the cursor is on
-  the target board so an opponent zone at the same index can't misplay).
+  for a slot the ask does not take; every gesture names its board, so an
+  opponent zone at the same index can't misplay a `card_to_zone`).
   The cursor can also rest on the prompt's own `hint_<i>` preview cards
   (effect source / card being placed): landing mirrors the card to the big
   right-side preview, and A and Y both open the read-only zoom — never a

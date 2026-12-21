@@ -12,11 +12,15 @@ misses the typed replay listener and shows the host's language to a client
 Flags every `log_message.emit(` under scripts/ and scenes/ whose argument
 does not start with a `GameLog.` call (the argument may sit on the next
 line). A new kind of log line gets a GameLog builder + `render` case. No
-allow-list -- the tree is clean. RELAYS names the one re-emit of tokens
-built elsewhere, by file and exact argument: ChangeFinish emits the GameLog
+allow-list -- the tree is clean. RELAYS names the re-emits of tokens built
+elsewhere, by file and exact argument: ChangeFinish emits the GameLog
 tokens its Change factories were handed (`token.duplicate()`, ADR 0013),
-the builder call sitting at the operation. Any other emit in that file is
-checked like everywhere else.
+the builder call sitting at the operation; EnterZone emits an effect play's
+line before its Overload from `_entry_token`, the one builder of a play's
+line (the GameLog call sits there; settle logs it everywhere else);
+CardMover's `_log_effect_discard` logs `_effect_discard_token`'s line by
+hand for the zone operations not settled yet (T2b step 3). Any other emit
+in those files is checked like everywhere else.
 
 Usage: python3 scripts/tools/check_log_message_tokens.py
 """
@@ -33,6 +37,14 @@ TOKEN_RE = re.compile(r"GameLog\s*\.\s*\w+\s*\(")
 RELAYS = {
     "scripts/effects/change_finish.gd": {
         "token.duplicate()": "settle emits the GameLog tokens a Change was built with",
+    },
+    "scripts/effects/enter_zone.gd": {
+        "_entry_token(player.player_id,card,zone_idx,source,by_effect)":
+            "an effect play onto a stack logs its line before the Overload, from the play line's one builder",
+    },
+    "scripts/effects/card_mover.gd": {
+        "effect_discard_line": "_log_effect_discard logs _effect_discard_token's line by hand for the zone operations that do"
+                " not settle yet (hunterdurbin/godzilla-sim-issue-tracker#262 T2b step 3)",
     },
 }
 
@@ -98,6 +110,15 @@ def self_test():
         (relay, '\th.log_message.emit(token.duplicate().merged({"a": 1}))', True),
         (relay, '\th.log_message.emit(GameLog.turn_start(1, 0))', False),
         ("x.gd", '\th.log_message.emit(token.duplicate())', True),
+        ("scripts/effects/enter_zone.gd",
+         '\th.log_message.emit(_entry_token(player.player_id, card, zone_idx, source, by_effect))', False),
+        ("scripts/effects/enter_zone.gd", '\th.log_message.emit(token.duplicate())', True),
+        ("scripts/effects/enter_zone.gd", '\th.log_message.emit(_entry_token(pid, card, 0, source, true))', True),
+        ("x.gd", '\th.log_message.emit(_entry_token(player.player_id, card, zone_idx, source, by_effect))', True),
+        ("scripts/effects/card_mover.gd", '\t\th.log_message.emit(effect_discard_line)', False),
+        ("scripts/effects/card_mover.gd", '\t\th.log_message.emit(line)', True),
+        ("scripts/effects/card_mover.gd", '\t\th.log_message.emit(token)', True),
+        ("x.gd", '\t\th.log_message.emit(effect_discard_line)', True),
     ]
     bad += ["%s: %s" % (path, src) for path, src, expect in relay_cases
             if bool(list(violations(path, src.split("\n")))) != expect]

@@ -35,7 +35,7 @@ func _players() -> Array:
 
 
 func _has_state() -> bool:
-	return _board.turn_manager != null or not _board._client_players.is_empty()
+	return _board._session.match.has_state()
 
 
 func _rects(loc: Dictionary, card: bool) -> Array[Rect2]:

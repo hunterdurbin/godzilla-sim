@@ -210,7 +210,7 @@ func _refresh_dialog() -> void:
 ## Re-ask the board's offers: the policy's answers follow the step.
 func _refresh_board() -> void:
 	if _board_alive():
-		board.refresh_actions()
+		board.input_router.policy_answers_changed()
 
 
 ## Explain steps and the complete screen own the pad (the board's cursor

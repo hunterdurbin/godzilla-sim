@@ -246,6 +246,10 @@ _Avoid_: Spotlight, preview
 The game aid that shows an invading monster's rage as a stack of cards in its player's rage area, one card per point of rage (3.4.2, 6.2).
 _Avoid_: Rage counter, rage token
 
+**MatchView**:
+The match as one screen shows it: each seat's player and the numbers drawn on its board (counter power, threat level, the cost and power modifiers, the badges), whose turn it is, the turn number and phase, and what the turn player can play now. The host's screen reads it from the game it runs; another player's screen from the last state the host sent it. Either way the board asks the same questions.
+_Avoid_: Client cache, snapshot (for the whole view), board state
+
 ## Learning
 
 **Tutorial**:
@@ -335,7 +339,7 @@ _Avoid_: Clearing the board, new game (for the reset)
 **MatchHost**:
 The part of the host that runs a match from start to rematch. It builds the
 match, flips for the first player, and sends each event addressed to a seat
-(the action prompt, a step confirmation, a cancelled play, the first-player
+(the action prompt, an advance confirmation, a cancelled play, the first-player
 choice) to the screen that plays that seat: over the network for a remote
 player, to the host's own board for a seat played there, and to nobody for a
 bot or a lesson's scripted seat. The host's board only shows what it hands

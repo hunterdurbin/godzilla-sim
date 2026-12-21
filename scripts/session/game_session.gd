@@ -2,10 +2,11 @@ class_name GameSession
 extends Node
 
 ## Owns the runtime layer of a game session: TurnManager, BotPlayer,
-## ReplayRecorder, and the client-side state caches populated from host RPC
-## broadcasts. The presentation scene (game_board.gd) reads these off the
-## session; during extraction it keeps forwarding properties under the old
-## names so untouched code continues to work.
+## ReplayRecorder, and the match as this screen shows it (`match`, a
+## MatchView: the engine's, or a client's state broadcasts). The
+## presentation scene (game_board.gd) reads these off the session; during
+## extraction it keeps forwarding properties under the old names so
+## untouched code continues to work.
 ##
 ## Cross-scene multiplayer contract: every GameBoard scene's root node must be
 ## named "GameBoard" so MultiplayerSync's NodePath is identical on host and
@@ -14,7 +15,7 @@ extends Node
 ## Fired once the session is ready for module binding. On host/solo this fires
 ## at the end of start_host_session(). On client peers the board's RPC state
 ## handler calls mark_client_started() after the first broadcast populates
-## client_players — modules can subscribe once and bind regardless of mode.
+## `client_match` — modules can subscribe once and bind regardless of mode.
 ## On a host it fires before MatchHost binds the new match (MatchHost.prepare
 ## calls _bind after start_host_session returns), so a board's per-match
 ## wiring connected here (GameBoard._connect_match_signals) runs ahead of
@@ -65,25 +66,21 @@ var game_state: GameState
 var player_input: SignalPlayerInput
 var events: GameEvents
 
-# Client-mode cache. Populated by the board's RPC state handler on each
-# broadcast. On client peers turn_manager is null — get_player() falls back
-# to client_players. Host peers never use these (turn_manager is
-# authoritative).
-var client_players: Array[PlayerState] = []
-var client_current_player_id: int = 0
-var client_turn_number: int = 0
-var client_phase: CardEnums.GamePhase = CardEnums.GamePhase.START
-var client_playable: Dictionary = {} # Playable card/zone indices from host
-var client_cp_modifiers: Array = [0, 0]
-var client_threat_modifiers: Array = [0, 0]
-var client_zone_cp_mods: Array = [[], []]
-var client_strategy_cp_mods: Array = [[], []]
-var client_zone_rank_mods: Array = [[], []]
-var client_hand_rank_mods: Array = [[], []]
-var client_hand_power_mods: Array = [[], []]
-var client_monster_cp_mods: Array = [0, 0]
-var client_modifier_breakdowns: Dictionary = {} # ModifierBreakdown.build_all shape
-var client_gradients_applied: bool = false
+## The match as this screen shows it (MatchView,
+## hunterdurbin/godzilla-sim-issue-tracker#277): the engine's (HostMatchView)
+## while this session runs a TurnManager, else the last state broadcast's
+## (`client_match`). Read it fresh: a host's flips with each match it builds
+## or discards.
+var match: MatchView:
+	get:
+		if turn_manager != null:
+			return _host_match
+		return client_match
+## MatchView's client adapter: the state broadcasts and action contexts this
+## client received (MultiplayerSync writes them). Resets itself on
+## match_reset. Empty on a host.
+var client_match: ClientMatchView = ClientMatchView.new()
+var _host_match: HostMatchView = HostMatchView.new(self)
 
 # Match facts both peers know (hunterdurbin/godzilla-sim-issue-tracker#44
 # rows 4-5). The host's board writes them; a client reads the host's values
@@ -100,14 +97,14 @@ func reset_match_facts() -> void:
 
 
 ## Start this session's next match afresh, on any peer: forget the finished
-## match's facts (and that its monster gradients were drawn), then emit
-## match_reset. The host's rematch calls it before it starts the next match
-## (MatchHost.prepare_restart; GameBoard's through _execute_rematch), a
-## client's when the host tells it to (EndGameController.rpc_execute_rematch,
-## through the same _execute_rematch).
+## match's facts, then emit match_reset (on which `client_match` forgets the
+## snapshot and that its monster gradients were drawn). The host's rematch
+## calls it before it starts the next match (MatchHost.prepare_restart;
+## GameBoard's through _execute_rematch), a client's when the host tells it
+## to (EndGameController.rpc_execute_rematch, through the same
+## _execute_rematch).
 func reset_match() -> void:
 	reset_match_facts()
-	client_gradients_applied = false
 	match_reset.emit()
 
 # Client-side stats snapshot (synced from host for disconnect reporting)
@@ -117,6 +114,10 @@ var client_stats_decklists: Array = [null, null]
 
 var _client_started: bool = false
 var _board: Node
+
+
+func _init() -> void:
+	match_reset.connect(client_match.reset)
 
 
 func _ready() -> void:
@@ -140,25 +141,15 @@ func _exit_tree() -> void:
 	replay_recorder = null
 
 
-## The seat whose turn it is: the engine's on host/solo, the last state
-## broadcast's on a client (`client_current_player_id`).
-func current_seat() -> int:
-	if turn_manager:
-		return turn_manager.game_state.current_player_id
-	return client_current_player_id
-
-
 ## Returns the PlayerState for a given player id (0 or 1).
-## On host/solo peers reads from turn_manager's game state. On client peers
-## (where turn_manager is null) falls back to the broadcast-state cache.
+## On host/solo peers reads from the game state. On client peers (no game
+## state) falls back to the last state broadcast (`client_match`).
 func get_player(player_id: int) -> PlayerState:
 	if player_id < 0 or player_id > 1:
 		return null
 	if game_state and player_id < game_state.players.size():
 		return game_state.players[player_id]
-	if player_id < client_players.size():
-		return client_players[player_id]
-	return null
+	return client_match.player(player_id)
 
 
 ## Fill this screen's seats from SeatFillPolicy (NetworkManager, read once
@@ -201,7 +192,7 @@ func _refill_table() -> void:
 
 
 ## Called by the board's RPC state handler after the first state broadcast
-## has populated client_players. Emits session_started once (idempotent).
+## has populated `client_match`. Emits session_started once (idempotent).
 func mark_client_started() -> void:
 	if _client_started:
 		return
@@ -455,4 +446,10 @@ func setup_replay_recorder() -> ReplayRecorder:
 	turn_manager.effect_handler.log_message.connect(replay_recorder.on_log_message)
 	turn_manager.sub_phase_changed.connect(replay_recorder.on_phase_boundary)
 	turn_manager.events.card_flight.connect(replay_recorder.on_card_flight)
+	# A snapshot per frame in which a player's area changed (debounced by the
+	# recorder): the areas' own signals, not MatchHost's match_changed, which
+	# a phase change fires too. GameBoard fed these until
+	# hunterdurbin/godzilla-sim-issue-tracker#275 PR 4.
+	for player in turn_manager.game_state.players:
+		player.connect_area_changed(replay_recorder.on_state_changed)
 	return replay_recorder

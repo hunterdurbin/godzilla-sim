@@ -276,29 +276,6 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 	return data
 
 
-func compute_playable_data() -> Dictionary:
-	var gs := _session.turn_manager.game_state
-	var player := gs.get_current_player()
-	var opponent := gs.get_opponent_of_current()
-	var rules := _session.turn_manager.rules_engine
-	var playable_battle := rules.get_playable_battle_cards(player, opponent)
-	var battle_zones_per_card: Dictionary = {}
-	for idx in playable_battle:
-		var card: Dictionary = player.hand[idx]
-		var card_id: String = card.get("id", "")
-		if not card_id.is_empty():
-			battle_zones_per_card[card_id] = rules.get_valid_zones_for_card(card, player, opponent)
-	return {
-		"valid_actions": rules.get_valid_actions(gs),
-		"battle_cards": playable_battle,
-		"battle_zones": battle_zones_per_card,
-		"strategy_cards": rules.get_playable_strategy_cards(player),
-		"monster_cards": rules.get_playable_monsters(player),
-		"rage_cards": rules.get_monster_cards_for_rage(player),
-		"invade_cards": rules.get_discardable_cards_for_invade(player, opponent),
-	}
-
-
 # --- Reset / resync helpers ---
 
 ## A rematch (the session's match_reset): the sync state starts afresh.
@@ -742,78 +719,30 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 		print("[STATE] Received state version %d but already at %d — out-of-order delivery" % [version, _client_state_version])
 	_client_state_version = version
 
-	_session.client_current_player_id = int(data["current_player_id"])
-	_session.client_turn_number = int(data.get("turn_number", 0))
-	_session.client_phase = int(data.get("current_phase", 0)) as CardEnums.GamePhase
-	_session.first_player_id = int(data.get("first_player_id", 0))
-
-	# Extract effect modifiers
-	if data.has("cp_modifiers"):
-		_session.client_cp_modifiers = data["cp_modifiers"]
-		for j in range(_session.client_cp_modifiers.size()):
-			_session.client_cp_modifiers[j] = int(_session.client_cp_modifiers[j])
-	if data.has("threat_modifiers"):
-		_session.client_threat_modifiers = data["threat_modifiers"]
-		for j in range(_session.client_threat_modifiers.size()):
-			_session.client_threat_modifiers[j] = int(_session.client_threat_modifiers[j])
-	if data.has("zone_cp_modifiers"):
-		_session.client_zone_cp_mods = data["zone_cp_modifiers"]
-		for i in range(_session.client_zone_cp_mods.size()):
-			var arr: Array = _session.client_zone_cp_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("strategy_cp_modifiers"):
-		_session.client_strategy_cp_mods = data["strategy_cp_modifiers"]
-		for i in range(_session.client_strategy_cp_mods.size()):
-			var arr: Array = _session.client_strategy_cp_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("zone_rank_modifiers"):
-		_session.client_zone_rank_mods = data["zone_rank_modifiers"]
-		for i in range(_session.client_zone_rank_mods.size()):
-			var arr: Array = _session.client_zone_rank_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("hand_rank_modifiers"):
-		_session.client_hand_rank_mods = data["hand_rank_modifiers"]
-		for i in range(_session.client_hand_rank_mods.size()):
-			var arr: Array = _session.client_hand_rank_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("hand_power_modifiers"):
-		_session.client_hand_power_mods = data["hand_power_modifiers"]
-		for i in range(_session.client_hand_power_mods.size()):
-			var arr: Array = _session.client_hand_power_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("monster_cp_modifiers"):
-		_session.client_monster_cp_mods = data["monster_cp_modifiers"]
-		for j in range(_session.client_monster_cp_mods.size()):
-			_session.client_monster_cp_mods[j] = int(_session.client_monster_cp_mods[j])
-	if data.has("modifier_breakdowns"):
-		_session.client_modifier_breakdowns = ModifierBreakdown.normalize(data["modifier_breakdowns"])
-
-	# Reconstruct PlayerState objects
 	var players_data: Array = data["players"]
 	if players_data.size() < 2:
 		push_warning("[STATE] players array too small: %d" % players_data.size())
 		_request_resync_throttled()
 		return
-	for i in range(2):
+	_session.first_player_id = int(data.get("first_player_id", 0))
+	# The match as this client shows it (ClientMatchView): whose turn, the
+	# phase, every seat's player state and display values.
+	var view := _session.client_match
+	view.apply_snapshot(data, _session.table.viewer())
+	for i in range(players_data.size()):
 		var pd: Dictionary = players_data[i]
-		_session.client_players[i] = StateCodec.dict_to_player_state(pd, i == _session.table.viewer())
 		# Store stats fields for disconnect reporting
-		if pd.has("stats_deck_name"):
+		if i < _session.client_stats_deck_names.size() and pd.has("stats_deck_name"):
 			_session.client_stats_deck_names[i] = str(pd["stats_deck_name"])
-		if pd.has("stats_decklist"):
+		if i < _session.client_stats_decklists.size() and pd.has("stats_decklist"):
 			_session.client_stats_decklists[i] = pd["stats_decklist"]
 
 	# Stats timing from host, moved onto this client's clock
 	_session.match_clock.read_wire(data, Time.get_ticks_msec(), int(envelope.get("t", MatchClock.NO_SENDER_TIME)))
 
 	# Apply monster color gradient and send player name on first state receive
-	if not _session.client_gradients_applied:
-		_session.client_gradients_applied = true
+	if not view.gradients_applied:
+		view.gradients_applied = true
 		client_board.apply_monster_gradients()
 		RpcLogger.log_send("send_player_name", GameSettings.player_name.length())
 		_rpc_send_player_name.rpc_id(net.host_peer_id, GameSettings.player_name)
@@ -830,9 +759,9 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	if data.has("state_hash"):
 		var host_hash: int = int(data["state_hash"])
 		var local_hash: int = StateCodec.compute_client_state_hash(
-			_session.client_players,
+			view.players(),
 			int(data.get("turn_number", 0)),
-			_session.client_current_player_id,
+			view.current_seat(),
 			int(data.get("current_phase", 0)))
 		if host_hash != local_hash:
 			push_warning("[DESYNC] State hash mismatch at version %d (turn %d, phase %d) — host=%d local=%d" % [
@@ -855,7 +784,7 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	# Update UI
 	var client_phase := int(data["current_phase"]) as CardEnums.GamePhase
 	var client_sub_phase: int = int(data.get("current_sub_phase", 0))
-	client_board.apply_state(_session.client_current_player_id, client_phase, client_sub_phase)
+	client_board.apply_state(view.current_seat(), client_phase, client_sub_phase)
 
 	# First successful apply: session is ready for client-side module binding
 	_session.mark_client_started()
@@ -911,6 +840,8 @@ func _rpc_receive_action_context(actions_json: String, playable_json: String) ->
 				if arr[j] is float:
 					arr[j] = int(arr[j])
 	playable["valid_actions"] = actions.duplicate()
+	if _session != null:
+		_session.client_match.receive_playable(playable)
 	client_board.receive_action_context(actions, playable)
 
 

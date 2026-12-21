@@ -284,13 +284,14 @@ func _ready() -> void:
 		"cursor stranded on a freed hint card: %s" % nav._element)
 	assert(nav._cursor != null and nav._cursor.visible, "cursor hidden after hint-row teardown")
 
-	# --- Pass confirmation is the one jail whose cursor sits ON the Confirm
-	# button — there the glyph advertises A (pad_confirm) again ---
-	sel._enter_pass_confirmation()
+	# --- The End Main confirmation is the one jail whose cursor sits ON the
+	# Confirm button — there the glyph advertises A (pad_confirm) again ---
+	var turn_seat: int = board._get_current_pid()
+	board.asks.open(EndMainConfirmStage.new(turn_seat))
 	await _tick(2)
 	assert(board.confirm_glyph.action == &"pad_confirm",
 		"Confirm glyph not restored to pad_confirm in confirm mode: %s" % board.confirm_glyph.action)
-	sel._cancel_pass_confirmation()
+	board.asks.stage(BoardIntent.cancel(turn_seat, &"test"))
 	await _tick(2)
 	assert(board.confirm_glyph.action == &"pad_end_main",
 		"Confirm glyph did not flip back after leaving confirm mode: %s" % board.confirm_glyph.action)
@@ -697,7 +698,7 @@ func _ready() -> void:
 	assert(nav._element == "bot_z2",
 		"churn relocation should pick the history element: %s" % nav._element)
 	_assert_no_focus(board, "after button churn")
-	sel._update_action_buttons(sel.turn_manager.rules_engine.get_valid_actions(sel.turn_manager.game_state))
+	sel._update_action_buttons(board.turn_manager.rules_engine.get_valid_actions(board.turn_manager.game_state))
 	await _tick(1)
 
 	# --- Direct play from hand browse (A dispatches by card type) ---
@@ -717,13 +718,13 @@ func _ready() -> void:
 		await _tick(1)
 		await _tap(&"pad_confirm")
 		await _tick(3)
-		assert(not sel.waiting_for_card_select, "direct play left card selection dangling")
-		if sel.waiting_for_zone_select:
-			var expected := "bot_z%d" % sel.turn_manager.game_state.get_current_player().monster_zone
+		assert(not board.asks.is_open(CardPickStage.KIND), "direct play left card selection dangling")
+		if board.asks.is_open(ZoneSlotStage.KIND):
+			var expected := "bot_z%d" % board.turn_manager.game_state.get_current_player().monster_zone
 			assert(nav._element == expected,
 				"battle-card zone selection should park on the monster zone: %s" % nav._element)
 			await _press_b()
-			assert(not sel.waiting_for_zone_select, "cancel did not exit zone selection")
+			assert(not board.asks.is_open(ZoneSlotStage.KIND), "cancel did not exit zone selection")
 		assert(nav._is_active(), "module wedged after direct play")
 		await _tick(2)
 		if nav._element.begins_with("hand_") and not sel.hand_card_hint_actions(
@@ -739,17 +740,15 @@ func _ready() -> void:
 	# valid, so a broken gate would act and clear the prompt. ---
 	assert(not hand.managed_cards.is_empty(), "hand empty before the misplay-gate leg")
 	var gate_card: Control = hand.managed_cards[0]
-	sel._selected_card_data = gate_card.card_data
-	sel.selected_card_id = gate_card.card_data.get("id", "")
-	sel._enter_zone_selection()
-	await _tick(2)
-	assert(nav._mode == "card_to_zone", "synthesized zone select missed the nav module: %s" % nav._mode)
 	# Fixed zone 5, NOT the monster zone: the valid index is forced anyway,
 	# and top_z5 sits in no multi-target edge list, so visiting it can't
 	# steer a later leg's history tie-break (top_z1 would hijack the
 	# stack_0-left walk below).
 	var gate_zone := 5
-	sel._zone_select_valid.assign([gate_zone - 1])
+	board.asks.open(ZoneSlotStage.new(board._get_current_pid(), gate_card.card_data.get("id", ""),
+			[gate_zone - 1]))
+	await _tick(2)
+	assert(nav._mode == "card_to_zone", "synthesized zone select missed the nav module: %s" % nav._mode)
 	assert(nav._ctx_elements.has("bot_z%d" % gate_zone),
 		"the player's own zone fell out of the prompt set")
 	var opp_zone := "top_z%d" % gate_zone
@@ -757,10 +756,10 @@ func _ready() -> void:
 	nav._enter_element(opp_zone)
 	await _tick(1)
 	await _tap(&"pad_confirm")
-	assert(sel.waiting_for_zone_select,
+	assert(board.asks.is_open(ZoneSlotStage.KIND),
 		"A on the opponent's zone during card_to_zone acted (misplay gate broken)")
 	await _press_b()
-	assert(not sel.waiting_for_zone_select, "cancel did not exit the synthesized zone selection")
+	assert(not board.asks.is_open(ZoneSlotStage.KIND), "cancel did not exit the synthesized zone selection")
 	await _tick(2)
 
 	# --- Post-play cursor rule: left neighbor -> right neighbor -> Sort ---
@@ -1026,12 +1025,14 @@ func _ready() -> void:
 		assert(not debug_overlay.visible, "second F3 did not hide the overlay")
 
 	# --- Rematch: every module resets itself on the session's match_reset
-	# (hunterdurbin/godzilla-sim-issue-tracker#276). The reset clears the
-	# cursor's mode with no ask open — a match can end mid play stage
-	# (card_to_zone here), which no ask's close announces ---
-	sel._enter_zone_selection() # no card needed: the battle-card zones (the hand may be empty by now)
+	# (hunterdurbin/godzilla-sim-issue-tracker#276). A match can end mid play
+	# stage (card_to_zone here): the reset closes it and clears the cursor's
+	# mode ---
+	var stage_seat: int = board._get_current_pid()
+	# No card needed: the battle-card zones (the hand may be empty by now).
+	board.asks.open(ZoneSlotStage.new(stage_seat, "", board._selection.battle_zones(stage_seat, "")))
 	await _tick(2)
-	assert(nav._mode == "card_to_zone" and not board.asks.is_open(),
+	assert(nav._mode == "card_to_zone" and board.asks.is_open(ZoneSlotStage.KIND),
 		"setup: no card_to_zone stage for the rematch leg: %s" % nav._mode)
 	var overlays: Array[Control] = [board.deck_search_overlay, board.deck_arrange_overlay,
 		board.card_pool_select_overlay, board.discard_view_overlay, board.monster_deck_view_overlay,
@@ -1047,8 +1048,6 @@ func _ready() -> void:
 		assert(not overlay.visible, "rematch left %s shown" % overlay.name)
 	assert(not board.end_game_panel.visible, "rematch left the end panel shown")
 	assert(board._log_chat.log_tokens.is_empty(), "rematch kept the finished match's log")
-	assert(not sel.waiting_for_zone_select and sel.selected_card_id.is_empty(),
-		"rematch kept the selection's play stage")
 	assert(board._tracker._tracker_queue.is_empty() and board._tracker._tracker_last_phase == -1,
 		"rematch kept the turn tracker's queue")
 	for seat in range(board.player_boards.size()):

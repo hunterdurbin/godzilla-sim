@@ -40,6 +40,18 @@ Flags, in scenes/board/modules/gamepad_board_nav.gd: `pressed.emit(` /
 click). BoardInputRouter.press_button is the one place a press is still
 synthesized, for chrome buttons that make no intent.
 
+What the board waits for the local player to answer is BoardAsks' one open
+ask (hunterdurbin/godzilla-sim-issue-tracker#259, #260): the engine prompts
+and the play stages (card pick, slot pick, End Main confirmation). Readers
+ask `asks.view` / `asks.is_open(kind)`, never a mode flag. Flags, in .gd
+files under scenes/, scripts/ and tests/ (comments stripped) outside the
+module (scenes/board/modules/board_asks.gd, scenes/board/modules/asks/):
+any `<x>_selecting` / `waiting_for_<x>` identifier — the retired prompt
+flags (`waiting_for_card_select`, `_choice_selecting`, ...) — and the
+retired `has_staged_step` / `_confirming_pass`. Not prompt flags, and
+exempt: CardGridViewer's `rankup_selecting` (an EffectUIRouter overlay,
+its own seam) and ReconnectController's `waiting_for_reconnect`.
+
 Usage: python3 scripts/tools/check_board_intents.py
 """
 import os
@@ -66,13 +78,18 @@ EFFECT_UI_ROUTER = "scripts/session/effect_ui_router.gd"
 # no reveal overlay registered).
 ER_EXEMPT_RE = re.compile(r"\bcommands\s*\.\s*resolve_cards_revealed\b")
 NAV = "scenes/board/modules/gamepad_board_nav.gd"
+FLAG_SCAN_DIRS = ("scenes", "scripts", "tests")
+ASKS_MODULE = ("scenes/board/modules/board_asks.gd", "scenes/board/modules/asks/")
+FLAG_RE = re.compile(r"\b(\w*_selecting|waiting_for_\w+|has_staged_step|_confirming_pass)\b")
+# Named like a prompt flag, but not one (see the docstring).
+FLAG_EXEMPT = {"rankup_selecting", "waiting_for_reconnect", "_waiting_for_reconnect"}
 FAKE_PRESS_RE = re.compile(
     r"\bpressed\s*\.\s*emit\s*\(|\bemit_signal\s*\(\s*[&]?[\"']pressed[\"']"
     r"|\bsimulate_click\s*\(|\bselect_card_at\s*\(")
 
 
-def gd_files():
-    for d in SCAN_DIRS:
+def gd_files(dirs=SCAN_DIRS):
+    for d in dirs:
         for dirpath, _dirs, files in os.walk(os.path.join(ROOT, d)):
             for f in sorted(files):
                 if f.endswith(".gd"):
@@ -105,6 +122,15 @@ def faked_presses(path, lines):
         return
     for i, line in enumerate(lines, 1):
         if FAKE_PRESS_RE.search(line):
+            yield "%s:%d  %s" % (path, i, line.strip())
+
+
+def flag_reads(path, lines):
+    """Board-prompt mode flags read outside BoardAsks (read its view instead)."""
+    if path.startswith(ASKS_MODULE):
+        return
+    for i, line in enumerate(lines, 1):
+        if any(m.group(1) not in FLAG_EXEMPT for m in FLAG_RE.finditer(line)):
             yield "%s:%d  %s" % (path, i, line.strip())
 
 
@@ -162,6 +188,24 @@ def self_test():
     }
     bad += [src for (path, src), expect in fake_cases.items()
             if bool(list(faked_presses(path, [src]))) != expect]
+    flag_cases = {
+        (board, "\tif waiting_for_card_select or asks.view.takes_zone_slots:"): True,
+        ("tests/harness/online_pilot.gd", "\tif sel.waiting_for_zone_select:"): True,
+        ("scenes/board/overlays/board_editor_overlay.gd", "\treturn _board.waiting_for_zone_select"): True,
+        (ROUTER, "\tif _sel.has_staged_step():"): True,
+        ("tests/ui/board_intent_trace_test.gd", "\tif not _sel._confirming_pass:"): True,
+        ("scenes/board/modules/selection_controller.gd", "\tif _choice_selecting:"): True,
+        ("scenes/board/modules/selection_controller.gd", "var _zone_target_selecting: bool = false"): True,
+        (board, "\tif asks.is_open(ZoneSlotStage.KIND):"): False,
+        (board, "\tif monster_deck_view_overlay.rankup_selecting:"): False,
+        ("scenes/board/modules/end_game_controller.gd", "\tif _board._waiting_for_reconnect:"): False,
+        ("scenes/board/modules/reconnect_controller.gd", "\twhile waiting_for_reconnect and is_inside_tree():"): False,
+        ("scenes/board/modules/asks/play_stage.gd", "\tvar waiting_for_card_select := false"): False,
+        ("scenes/board/modules/board_asks.gd", "\tvar has_staged_step := false"): False,
+        (board, strip_comment("\tx()  # waiting_for_card_select is gone")): False,
+    }
+    bad += [src for (path, src), expect in flag_cases.items()
+            if bool(list(flag_reads(path, [src]))) != expect]
     for b in bad:
         print("SELF-TEST mismatch: " + b)
     return not bad
@@ -179,6 +223,11 @@ def main():
         found.extend(violations(path, lines))
         bypass.extend(router_bypasses(path, lines))
         fakes.extend(faked_presses(path, lines))
+    flags = []
+    for path in gd_files(FLAG_SCAN_DIRS):
+        with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
+            lines = [strip_comment(l.rstrip("\n")) for l in fh]
+        flags.extend(flag_reads(path, lines))
     stale = [p for p in sorted(ALLOWED) if not os.path.exists(os.path.join(ROOT, p))]
     for v in found:
         print("BOARD SEND outside MatchCommands  " + v)
@@ -186,6 +235,8 @@ def main():
         print("BOARD SEND outside BoardInputRouter  " + v)
     for v in fakes:
         print("FAKED PRESS in the controller navigation  " + v)
+    for v in flags:
+        print("PROMPT FLAG read outside BoardAsks  " + v)
     for p in stale:
         print("ALLOWED entry no longer exists: " + p)
     if found:
@@ -200,10 +251,13 @@ def main():
         print("\nName the element to the router instead (`_router().press_button(btn)`,"
               " `.pick_hand_card(...)`, `.zone_slot_clicked(...)`; ADR 0009,"
               " scenes/board/modules/board_input_router.gd § Controller entry points).")
-    if found or stale or bypass or fakes:
+    if flags:
+        print("\nAsk the board's open ask instead (`_board.asks.is_open(ZoneSlotStage.KIND)`,"
+              " `_board.asks.view`; scenes/board/modules/README.md § board_asks.gd).")
+    if found or stale or bypass or fakes or flags:
         return 1
     print("board intents: OK (sends only in MatchCommands adapters, board sends via BoardInputRouter,"
-          " no faked presses in the controller navigation)")
+          " no faked presses in the controller navigation, no prompt flags outside BoardAsks)")
     return 0
 
 

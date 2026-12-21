@@ -115,7 +115,7 @@ static func placement_options(card_type: int, kind: String) -> Array:
 ## Slot only emits slot_clicked when it holds a card or is in selection mode
 ## (slot.gd _on_gui_input) — arm slots while placing / stack-picking so
 ## EMPTY zones and strategy slots accept the drop click, the same mechanism
-## the SelectionController uses for zone-target prompts.
+## the board asks use for their zone and strategy picks (AskContext).
 static func arm_slots(slots: Array, on: bool) -> void:
 	for slot in slots:
 		if slot != null:
@@ -875,8 +875,8 @@ func _set_status(text: String) -> void:
 func _prompt_active() -> bool:
 	if _board == null:
 		return false
-	# A step of the action flow, or any engine prompt (a BoardAsks ask).
-	return _board.waiting_for_card_select or _board.waiting_for_zone_select or _board.asks.is_open()
+	# A play stage or an engine prompt (a BoardAsks ask).
+	return _board.asks.is_open()
 
 
 func _edits_allowed() -> bool:

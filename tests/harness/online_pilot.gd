@@ -83,6 +83,7 @@ var _final_wait_ticks := 0
 var _lobby_step := LobbyStep.ENTER
 var _lobby_deck := ""
 var _rematch_wait_logged := 0 # the match whose "asks second" line is out
+var _awaiting_rematch_state := false # a client's reset seen, its next state not yet
 var _decks_logged_for := 0 # the TurnManager whose seats' decks are logged
 # Counted for the PASS line, so a runner can tell what a run reached.
 var _first_player_choices := 0
@@ -377,13 +378,10 @@ func _deck_token(monster_ids: Array[String], main_ids: Array[String]) -> String:
 	return joined.md5_text().left(12)
 
 
-## The match's turn number, asked of the session: the engine's on a host,
-## the broadcast one on a client (GameSession.client_turn_number is never
-## set where the engine runs).
+## The match's turn number, asked of the session's MatchView: the engine's
+## on a host, the broadcast one on a client.
 func _turn_number() -> int:
-	if session.turn_manager != null:
-		return session.turn_manager.game_state.turn_number
-	return session.client_turn_number
+	return session.match.turn_number()
 
 
 # --- Tick loop -------------------------------------------------------------
@@ -425,6 +423,33 @@ func _hook_board() -> void:
 	_last_progress_ms = Time.get_ticks_msec()
 	_shape_settings()
 	_log("hooked GameBoard (local pid %d)" % session.table.viewer())
+	if not NetworkManager.is_host():
+		session.match_reset.connect(_on_client_match_reset)
+		session.client_state_applied.connect(_on_client_state_applied)
+
+
+## A client's rematch, seen through its turn label: before the reset (the
+## end panel), just after it, and on the next match's first state. The
+## label keeps the finished match's turn until that state lands
+## (ClientMatchView, hunterdurbin/godzilla-sim-issue-tracker#277): a
+## "Turn 0" in the after-reset line is the flash it must not show.
+func _on_client_match_reset() -> void:
+	_log("rematch %d reset: turn label '%s'" % [matches_done, _turn_label_text()])
+	_awaiting_rematch_state = true
+	_shot.call_deferred("rematch%d_after_reset" % matches_done)
+
+
+func _on_client_state_applied() -> void:
+	if not _awaiting_rematch_state:
+		return
+	_awaiting_rematch_state = false
+	_log("rematch %d first state: turn label '%s'" % [matches_done, _turn_label_text()])
+	_shot.call_deferred("rematch%d_first_state" % matches_done)
+
+
+func _turn_label_text() -> String:
+	var label: Label = board._tracker._turn_label
+	return label.text if label != null else ""
 
 
 ## In-memory prompt-settings shaping (tracker dicts are never persisted):
@@ -589,23 +614,23 @@ func _ladder() -> void:
 		board.btn_confirm.pressed.emit()
 		return
 
-	# 16. Pass confirmation (only if the user's settings enable it)
-	if sel._confirming_pass and not board.btn_confirm.disabled:
+	# 16. End Main confirmation (only if the user's settings enable it)
+	if board.asks.is_open(EndMainConfirmStage.KIND) and not board.btn_confirm.disabled:
 		board.btn_confirm.pressed.emit()
 		return
 
-	# 17. Mid-action leftovers from a previous tick
-	if sel.waiting_for_zone_select:
+	# 17. Mid-action leftovers from a previous tick (an open play stage)
+	if board.asks.is_open(ZoneSlotStage.KIND) or board.asks.is_open(StrategySlotStage.KIND):
 		_finish_zone_placement()
 		return
-	if sel.waiting_for_card_select:
+	if board.asks.is_open(CardPickStage.KIND):
 		await _pick_action_card()
 		return
 
 	# 18. Main/counter action context
 	if board.btn_end_main.visible and not board.btn_end_main.disabled \
 			and not board._action_pending \
-			and NetworkManager.is_local_player_turn(session.current_seat()):
+			and NetworkManager.is_local_player_turn(session.match.current_seat()):
 		await _take_action()
 		return
 
@@ -614,7 +639,7 @@ func _ladder() -> void:
 func _watchdog() -> void:
 	var log_len: int = board.log_view.entry_count() if board.log_view else 0
 	var fingerprint := "%d|%d|%d|%d|%s%s%s%s%s|%s|%d" % [
-		matches_done, _actions_total, _turn_number(), session.current_seat(),
+		matches_done, _actions_total, _turn_number(), session.match.current_seat(),
 		str(board.deck_search_overlay.visible), str(board.deck_arrange_overlay.visible),
 		str(board.card_pool_select_overlay.visible), str(board.end_game_panel.visible),
 		str(board.action_prompt_panel.visible),
@@ -627,12 +652,8 @@ func _watchdog() -> void:
 		return
 	if now - _last_progress_ms > STALL_TIMEOUT_S * 1000.0:
 		await _shot("stall_%d" % matches_done)
-		_fail("stalled %ds; fingerprint=%s busy=%s sel=[cs=%s zs=%s ds=%s hcs=%s zt=%s zst=%s st=%s cp=%s] conf=%s" % [
-			int(STALL_TIMEOUT_S), fingerprint, str(_busy),
-			str(sel.waiting_for_card_select), str(sel.waiting_for_zone_select),
-			str(board.asks.is_open(HandDiscardAsk.KIND)), str(board.asks.is_open(HandCardAsk.KIND)),
-			str(board.asks.is_open(ZoneTargetAsk.KIND)), str(board.asks.is_open(ZonesTargetAsk.KIND)),
-			str(board.asks.is_open(StrategyTargetAsk.KIND)), str(board.asks.is_open(ChoiceAsk.KIND)),
+		_fail("stalled %ds; fingerprint=%s busy=%s ask=%s conf=%s" % [
+			int(STALL_TIMEOUT_S), fingerprint, str(_busy), str(board.asks.view),
 			str(board._awaiting_confirmation),
 		])
 
@@ -822,7 +843,7 @@ func _take_action() -> void:
 		board.btn_concede.pressed.emit()
 		return
 
-	var playable: Dictionary = board._client_playable
+	var playable: Dictionary = session.match.playable()
 	var candidates: Array = []
 	if not board.btn_play_battle.disabled and not playable.get("battle_cards", []).is_empty():
 		candidates.append(board.btn_play_battle)
@@ -845,46 +866,45 @@ func _take_action() -> void:
 	var btn: Button = candidates[rng.randi() % candidates.size()]
 	btn.pressed.emit()
 	await get_tree().process_frame
-	if not sel.waiting_for_card_select:
+	if not board.asks.is_open(CardPickStage.KIND):
 		# Gated out (turn raced away etc.) — pass next context instead of wedging.
 		return
 	await _pick_action_card()
 
 
 func _pick_action_card() -> void:
-	var active_board: Control = sel._get_active_player_board()
+	var active_board: Control = board.board_for(session.match.current_seat())
 	if active_board == null or active_board.hand_manager == null:
-		sel._on_cancel_pressed()
+		board.btn_cancel.pressed.emit()
 		return
 	var hand_mgr: Node = active_board.hand_manager
 	var indices: Array = hand_mgr.selectable_indices
 	if indices.is_empty():
-		sel._on_cancel_pressed()
+		board.btn_cancel.pressed.emit()
 		return
 	hand_mgr.select_card_at(indices[rng.randi() % indices.size()])
 	await get_tree().process_frame
-	if sel.waiting_for_zone_select:
+	if board.asks.is_open(ZoneSlotStage.KIND) or board.asks.is_open(StrategySlotStage.KIND):
 		_finish_zone_placement()
 	_count_action()
 
 
+## The slot pick of an open play stage: a strategy play's slot (10.5.2.1.3)
+## by a click on a free strategy slot, a battle card's zone by the pad's
+## gesture on it (the router's pointer path hit-tests a real press).
 func _finish_zone_placement() -> void:
-	# A strategy play's slot step (10.5.2.1.3): click a free strategy slot.
-	var free_slots: Array = sel._strategy_slot_valid
-	if not free_slots.is_empty():
-		var seat: int = session.current_seat()
-		var own_board: Control = board.board_for(seat)
-		var idx: int = free_slots[rng.randi() % free_slots.size()]
-		_log("strategy play: slot %d" % idx)
-		own_board.strategy_slots[idx].slot_clicked.emit(0, seat)
+	var seat: int = session.match.current_seat()
+	var offered: Array[int] = board.asks.view.offered
+	if offered.is_empty():
+		board.btn_cancel.pressed.emit()
 		return
-	var zones: Array = sel._zone_select_valid
-	if zones.is_empty():
-		sel._on_cancel_pressed()
+	var pick: int = offered[rng.randi() % offered.size()]
+	if board.asks.is_open(StrategySlotStage.KIND):
+		_log("strategy play: slot %d" % pick)
+		board.board_for(seat).strategy_slots[pick].slot_clicked.emit(0, seat)
 		return
-	var zone: int = zones[rng.randi() % zones.size()]
-	if not sel.play_selected_card_to_zone(zone):
-		sel._on_cancel_pressed()
+	if not board.input_router.ask_gesture(BoardGesture.zone(seat, pick, &"pad")):
+		board.btn_cancel.pressed.emit()
 
 
 func _count_action() -> void:
@@ -901,6 +921,8 @@ func _handle_end_game() -> void:
 		_end_panel_seen = true
 		matches_done += 1
 		_log("match %d ended (after %d actions this match)" % [matches_done, _actions_this_match])
+		if not NetworkManager.is_host():
+			_log("rematch %d before reset: turn label '%s'" % [matches_done, _turn_label_text()])
 		await _shot("end_game_panel")
 
 	# Leave-dialog drill: pop the confirm, screenshot, CANCEL (must not leave).

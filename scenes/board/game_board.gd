@@ -54,50 +54,6 @@ var _pending_indicator_label: Label = null
 var _action_submitted_ms: int = 0
 const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before we call the server unresponsive
 
-# Client-side state (populated from host RPCs). Owned by GameSession;
-# forwarding properties under the old names during extraction.
-var _client_players: Array[PlayerState]:
-	get: return _session.client_players
-	set(v): _session.client_players = v
-var _client_current_player_id: int:
-	get: return _session.client_current_player_id
-	set(v): _session.client_current_player_id = v
-var _client_turn_number: int:
-	get: return _session.client_turn_number
-	set(v): _session.client_turn_number = v
-var _client_phase: CardEnums.GamePhase:
-	get: return _session.client_phase
-	set(v): _session.client_phase = v
-var _client_playable: Dictionary: # Playable card/zone indices from host
-	get: return _session.client_playable
-	set(v): _session.client_playable = v
-var _client_cp_modifiers: Array:
-	get: return _session.client_cp_modifiers
-	set(v): _session.client_cp_modifiers = v
-var _client_threat_modifiers: Array:
-	get: return _session.client_threat_modifiers
-	set(v): _session.client_threat_modifiers = v
-var _client_zone_cp_mods: Array:
-	get: return _session.client_zone_cp_mods
-	set(v): _session.client_zone_cp_mods = v
-var _client_strategy_cp_mods: Array:
-	get: return _session.client_strategy_cp_mods
-	set(v): _session.client_strategy_cp_mods = v
-var _client_zone_rank_mods: Array:
-	get: return _session.client_zone_rank_mods
-	set(v): _session.client_zone_rank_mods = v
-var _client_hand_rank_mods: Array:
-	get: return _session.client_hand_rank_mods
-	set(v): _session.client_hand_rank_mods = v
-var _client_hand_power_mods: Array:
-	get: return _session.client_hand_power_mods
-	set(v): _session.client_hand_power_mods = v
-var _client_monster_cp_mods: Array:
-	get: return _session.client_monster_cp_mods
-	set(v): _session.client_monster_cp_mods = v
-var _client_modifier_breakdowns: Dictionary:
-	get: return _session.client_modifier_breakdowns
-	set(v): _session.client_modifier_breakdowns = v
 # Session layer. _sync owns the @rpc contract at a stable NodePath
 # (GameBoard/GameSession/MultiplayerSync) so RPCs route identically on host
 # and client; its methods forward back here while extraction is in progress.
@@ -126,9 +82,10 @@ var _client_modifier_breakdowns: Dictionary:
 @onready var _layout: BoardLayoutController = $BoardLayoutController
 ## The All Together table's opponent row (inactive at Head-to-head).
 @onready var all_together_layout: AllTogetherLayout = $AllTogetherLayout
-## The board's one open ask (hunterdurbin/godzilla-sim-issue-tracker#259):
-## the prompts migrated off SelectionController's flags, so far the All
-## Together choose-opponent prompt.
+## The board's one open ask: the engine prompts
+## (hunterdurbin/godzilla-sim-issue-tracker#259) and the play stages
+## (hunterdurbin/godzilla-sim-issue-tracker#260). Read `asks.view` /
+## `asks.is_open(kind)`.
 @onready var asks: BoardAsks = $BoardAsks
 @onready var _fx_highlight: EffectHighlightController = $EffectHighlightController
 @onready var _zoom_ctl: CardZoomController = $CardZoomController
@@ -264,25 +221,12 @@ var _preview_card: Control
 
 
 # State tracking
-# Selection state — owned by SelectionController (forwarding properties for
-# the board _input path, mobile cluster, sync, and rematch reset)
-var pending_action: CardEnums.ActionType:
-	get: return _selection.pending_action
-	set(v): _selection.pending_action = v
-var waiting_for_card_select: bool:
-	get: return _selection.waiting_for_card_select
-	set(v): _selection.waiting_for_card_select = v
-var waiting_for_zone_select: bool:
-	get: return _selection.waiting_for_zone_select
-	set(v): _selection.waiting_for_zone_select = v
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _selected_card_data: Dictionary:
-	get: return _selection._selected_card_data
-	set(v): _selection._selected_card_data = v
+# What the board waits for the local player to answer — the play stages and
+# the engine prompts — is BoardAsks' (`asks.view`).
 var _awaiting_confirmation: bool = false
 ## The ask view last seen (`_on_ask_view_changed`).
 var _announced_view: AskView = null
-## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STEP).
+## Seat answering the shown advance confirmation (BoardInputRouter's CONFIRM_ADVANCE).
 var _confirmation_seat: int = -1
 var _leave_dialog: ConfirmationDialog = null
 
@@ -446,9 +390,11 @@ func _ready() -> void:
 		var host := _session.host_match(GameBoardLocalSeats.new(self),
 				func(_seat: int) -> bool: return false) # the claimant's opponent hosts: never
 		host.log_message.connect(_on_log_message)
+		host.match_changed.connect(_on_match_changed)
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
 		host.rematch_asked.connect(_on_rematch_asked)
+		host.rematch_declined_by.connect(_on_rematch_declined_by)
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 		host.rematch_agreed.connect(_execute_rematch)
 		_session.session_started.connect(_connect_match_signals)
@@ -458,8 +404,8 @@ func _ready() -> void:
 		_session.match_host.prepare(session_config_override, loaded_save)
 		_on_hosted_match_prepared()
 	else:
-		# Client: initialize empty client state, wait for host RPCs
-		_client_players = [PlayerState.new(0), PlayerState.new(1)]
+		# Client: a blank seat each until the host's first state broadcast
+		_session.client_match.seat_blanks(_session.table.seat_count())
 		GameLog.player_names[_session.table.viewer()] = GameSettings.player_name
 		# If this is a reconnect (is_in_game was set before scene load), the host
 		# already sent state before this scene existed — request a fresh broadcast.
@@ -471,9 +417,10 @@ func _ready() -> void:
 	# Connect buttons
 	_selection.setup()
 	input_router.setup()
+	# The open ask re-derives its own offers on both (BoardAsks).
 	flight_queue.busy_changed.connect(refresh_actions.unbind(1))
-	# The controller cursor follows the open ask as it follows
-	# SelectionController's prompts (mode = AskView.kind).
+	input_router.policy_changed.connect(refresh_actions)
+	# The controller cursor follows the open ask (mode = AskView.kind).
 	asks.view_changed.connect(_on_ask_view_changed)
 	_session.match_reset.connect(_on_match_reset)
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
@@ -659,43 +606,22 @@ func _on_hosted_match_prepared() -> void:
 
 ## The board's own wiring of each hosted match (GameSession.session_started:
 ## the first match and every rematch, before MatchHost binds its routing):
-## redraws, visual feedback and effect highlights. MatchHost broadcasts and
-## routes; these engine-event handlers give way to its match_changed in
-## hunterdurbin/godzilla-sim-issue-tracker#275 PR 4.
+## the turn's hand and button state, a cancelled play's redraw and effect
+## highlights. Redraws on a change come from MatchHost's match_changed
+## (_on_match_changed, connected once in _ready), which also broadcasts.
 func _connect_match_signals() -> void:
 	var tm := turn_manager
 	if tm == null:
 		return
-	tm.phase_started.connect(_on_phase_started)
-	tm.phase_ended.connect(_on_phase_ended)
-	tm.sub_phase_changed.connect(_on_sub_phase_changed)
 	tm.awaiting_player_action.connect(_on_awaiting_action)
 	tm.turn_started.connect(_on_turn_started)
-
-	# Action handler signals for visual feedback
-	tm.events.battle_card_played.connect(_on_battle_card_played)
-	tm.events.monster_advanced.connect(_on_monster_advanced)
-	tm.events.battle_card_crushed.connect(_on_battle_card_crushed)
-	tm.events.counter_succeeded.connect(_on_counter_succeeded)
 	tm.events.play_cancelled.connect(_on_play_cancelled)
-	tm.events.monster_countered.connect(_on_monster_countered)
 
 	# Effect handler signals for player choice UIs
 	tm.action_handler.effect_handler.effect_zone_highlighted.connect(_on_effect_zone_highlighted)
 	tm.action_handler.effect_handler.effect_zone_unhighlighted.connect(_on_effect_zone_unhighlighted)
 	tm.action_handler.effect_handler.effect_card_highlighted.connect(_on_effect_card_highlighted)
 	tm.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
-
-	# Player state signals, so mid-effect changes (e.g. search_deck adding a
-	# card to hand) redraw at once
-	for player in tm.game_state.players:
-		player.hand_changed.connect(_on_state_changed)
-		player.zones_changed.connect(_on_state_changed)
-		player.rage_changed.connect(_on_state_changed.unbind(1))
-		player.monster_changed.connect(_on_state_changed)
-		player.discard_changed.connect(_on_state_changed)
-		player.deck_changed.connect(_on_state_changed)
-		player.strategy_zones_changed.connect(_on_state_changed)
 
 
 ## Begin the prepared hosted match, deferred from _ready and the rematch so
@@ -825,13 +751,11 @@ func _apply_desktop_hand_button_stacks() -> void:
 
 
 func _get_current_pid() -> int:
-	return _session.current_seat()
+	return _session.match.current_seat()
 
 
 func _get_player_state(pid: int) -> PlayerState:
-	if turn_manager:
-		return turn_manager.game_state.players[pid]
-	return _client_players[pid]
+	return _session.match.player(pid)
 
 
 func _get_current_player() -> PlayerState:
@@ -916,7 +840,7 @@ func _before_action_sent() -> void:
 	# Clear the hand-card selection border on every submission. In multiplayer the
 	# host's _rpc_receive_action_context handles this, but solo never gets that
 	# RPC so a clicked-then-played card kept its yellow HighlightOverlay forever.
-	_clear_card_highlight()
+	_selection.clear_card_highlight()
 
 
 ## Tracker shim — display logic lives on TurnTrackerModule (sync and a few
@@ -925,23 +849,19 @@ func _update_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase:
 	_tracker.update_turn_tracker(player_id, phase, sub_phase)
 
 
-# --- Signal handlers from TurnManager (host/solo only) ---
+# --- Signal handlers from the hosted match (host/solo only) ---
 
-func _on_phase_started(_phase: CardEnums.GamePhase) -> void:
+## The match changed (MatchHost's one change source, ADR 0014: a phase
+## began or ended, a sub-phase changed, or a player's area did, so a
+## mid-effect change such as search_deck adding a card to hand redraws at
+## once; the state broadcast is MatchHost's): the boards redraw, and the
+## hands turn face up or down, unless an open ask holds a hand (its picks
+## live on the hand as it stands). Runs after every per-match handler
+## (MatchHost binds last), so TurnTrackerModule has the new sub-phase.
+func _on_match_changed() -> void:
 	_sync_boards()
-	_broadcast_state()
-
-
-func _on_phase_ended(_phase: CardEnums.GamePhase) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
-func _on_sub_phase_changed(_sub_index: int) -> void:
-	# TurnTrackerModule updates current_sub_phase + display via its own
-	# subscription (connected before this handler, so the broadcast below
-	# serializes the new sub-phase).
-	_broadcast_state()
+	if not asks.view.holds_hand:
+		_update_hand_visibility(_get_current_pid())
 
 
 func _on_turn_started(player_id: int) -> void:
@@ -963,8 +883,8 @@ func _on_awaiting_action(_valid_actions: Array) -> void:
 
 
 ## Draw / next-turn step for `seat` (the local player answering it). Confirm
-## answers it through BoardInputRouter (CONFIRM_STEP), whose executor calls
-## _close_step_confirmation — no coroutine waits on the button, so a rematch
+## answers it through BoardInputRouter (CONFIRM_ADVANCE), whose executor calls
+## _close_advance_confirmation — no coroutine waits on the button, so a rematch
 ## or teardown mid-step leaves nothing behind.
 func _show_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
@@ -975,30 +895,21 @@ func _show_confirmation(prompt: String, seat: int) -> void:
 	_apply_confirmation_offer()
 
 
-## The step confirmation's Confirm, enabled when the policy allows it.
+## The advance confirmation's Confirm, enabled when the policy allows it.
 func _apply_confirmation_offer() -> void:
 	btn_confirm.disabled = not input_router.allows(
-			BoardIntent.confirm_step(_confirmation_seat, BoardIntent.PROBE))
+			BoardIntent.confirm_advance(_confirmation_seat, BoardIntent.PROBE))
 
 
-## Take down the shown step confirmation (no-op when none is shown, e.g. an
+## Take down the shown advance confirmation (no-op when none is shown, e.g. an
 ## auto-skipped step).
-func _close_step_confirmation() -> void:
+func _close_advance_confirmation() -> void:
 	if not _awaiting_confirmation:
 		return
 	_awaiting_confirmation = false
 	_confirmation_seat = -1
 	btn_confirm.disabled = true
 	btn_confirm.add_theme_font_size_override("font_size", 18)
-
-
-func _on_state_changed() -> void:
-	_sync_boards()
-	if not asks.view.holds_hand:
-		_update_hand_visibility(_get_current_pid())
-	_broadcast_state()
-	if replay_recorder:
-		replay_recorder.on_state_changed()
 
 
 func _on_log_message(token: Dictionary) -> void:
@@ -1040,7 +951,7 @@ func _on_play_cancelled(player_id: int) -> void:
 ## host; GameBoardClientPort on a client, whose state arrives by broadcast).
 func _restore_cancelled_play(player_id: int) -> void:
 	# Reset the dragged card's scale/state and tween it back to its slot.
-	_clear_card_highlight()
+	_selection.clear_card_highlight()
 	# A dropped card that went back is showcased when played later.
 	flight_queue.forget_drop()
 	var board: Control = board_for(player_id)
@@ -1057,42 +968,6 @@ func _restore_cancelled_play(player_id: int) -> void:
 		# at its drop position. Move only that card back to its slot — leave
 		# the rest of the player's hand order untouched.
 		board.hand_manager.restore_drop_handled_card_position()
-
-
-func _on_battle_card_played(_player_id: int, _card: Dictionary, _zone_index: int) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
-func _on_monster_advanced(_player_id: int, _from_zone: int, _to_zone: int) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
-func _on_battle_card_crushed(_player_id: int, _zone_index: int, _card: Dictionary) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
-func _on_counter_succeeded(_player_id: int, _total_cp: int, _threat: int, _rage_threat: int, _effect_threat: int) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
-func _threat_mod_for(pid: int) -> int:
-	## The threat label's modifier for a player (bug reports), on both host
-	## (ModifierBreakdown.threat_label_mod via the session) and client (the
-	## last broadcast).
-	if turn_manager and turn_manager.effect_handler:
-		return _session.threat_label_mod(pid)
-	if pid >= 0 and pid < _client_threat_modifiers.size():
-		return int(_client_threat_modifiers[pid])
-	return 0
-
-
-func _on_monster_countered(_player_id: int, _old_monster: Dictionary, _new_monster: Dictionary) -> void:
-	_sync_boards()
-	_broadcast_state()
 
 
 # --- Sound toggle ---
@@ -1158,6 +1033,12 @@ func _on_rematch_asked(seat: int, deck_changed: bool) -> void:
 		_end_game.note_opponent_rematch(deck_changed)
 
 
+## MatchHost heard a remote player decline the rematch (they left for the
+## menu): the end panel says so and takes Rematch down.
+func _on_rematch_declined_by(_seat: int) -> void:
+	_end_game.show_rematch_declined()
+
+
 ## A seat's rematch deck passed MatchHost's format check: the next match's
 ## config (SessionConfig.from_singletons) deals it.
 func _on_rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array, main_entries: Array) -> void:
@@ -1171,22 +1052,6 @@ func _on_match_reset() -> void:
 	_awaiting_confirmation = false
 	_confirmation_seat = -1
 	_clear_minimize_chip()
-	# The client snapshot (GameSession's fields; its adapter resets itself
-	# once hunterdurbin/godzilla-sim-issue-tracker#277 moves them there).
-	_client_players = [PlayerState.new(0), PlayerState.new(1)]
-	_client_current_player_id = 0
-	_client_turn_number = 0
-	_client_phase = CardEnums.GamePhase.START
-	_client_playable = {}
-	_client_cp_modifiers = [0, 0]
-	_client_threat_modifiers = [0, 0]
-	_client_zone_cp_mods = [[], []]
-	_client_strategy_cp_mods = [[], []]
-	_client_zone_rank_mods = [[], []]
-	_client_hand_rank_mods = [[], []]
-	_client_hand_power_mods = [[], []]
-	_client_monster_cp_mods = [0, 0]
-	_client_modifier_breakdowns = {}
 
 
 ## The rematch, on both peers (a host's on MatchHost's rematch_agreed once
@@ -1337,8 +1202,8 @@ func _collapse_fab_instant() -> void:
 	_mobile._collapse_fab_instant()
 
 
-func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
-	_mobile._sync_mobile_cp_tray(labels)
+func _sync_mobile_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
+	_mobile._sync_mobile_cp_tray(displays)
 
 
 ## The board element under the controller cursor, or null while the pad is
@@ -1354,11 +1219,12 @@ func any_overlay_open() -> bool:
 	return _nav != null and _nav.any_overlay_open()
 
 
-## Re-derive what the board offers — action-button enables, the selectable
-## hand cards, zone and strategy highlights, the open prompt's picks, the
-## step confirmation — from the current state and `input_router.policy`
-## (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#184). Installing a
-## policy calls it; a lesson calls it when its step changes. Nothing runs.
+## Re-derive the action-button enables and the advance confirmation from
+## the current state and `input_router.policy` (ADR 0009,
+## hunterdurbin/godzilla-sim-issue-tracker#184): on `policy_changed` (a new
+## policy, a lesson's step moving on) and when card flights finish. The open
+## ask re-derives its own offers on the same signals (BoardAsks). Nothing
+## runs.
 func refresh_actions() -> void:
 	if _selection == null:
 		return # Before _ready
@@ -1367,11 +1233,7 @@ func refresh_actions() -> void:
 		_apply_confirmation_offer()
 
 
-# --- Selection shims: logic lives on SelectionController ---
-
-func _cancel_selection() -> void:
-	_selection._cancel_selection()
-
+# --- Action-button shims: logic lives on SelectionController ---
 
 func _update_action_buttons(valid_actions: Array) -> void:
 	_selection._update_action_buttons(valid_actions)
@@ -1381,92 +1243,25 @@ func _disable_all_buttons() -> void:
 	_selection._disable_all_buttons()
 
 
-func _get_active_player_board() -> Control:
-	return _selection._get_active_player_board()
-
-
-func _clear_card_highlight() -> void:
-	_selection._clear_card_highlight()
-
-
 # --- UI helpers ---
 
 func _sync_boards() -> void:
 	# Each seat's board, but the one whose hand an open ask holds (a hand
-	# discard): syncing it would rebuild the hand under the picks.
+	# discard): syncing it would rebuild the hand under the picks. The
+	# display values come from the session's MatchView, computed once per
+	# sync (the mobile tray reuses them).
 	var held: int = asks.view.hand_pid if asks.view.holds_hand else -1
-	# The counter labels/badges, computed once per sync (the mobile tray reuses them).
-	var labels: Dictionary = {}
-	if turn_manager and turn_manager.game_state:
-		var state := turn_manager.game_state
-		var eh := turn_manager.effect_handler
-		labels = _session.compute_counter_label_mods()
-		for seat in range(mini(player_boards.size(), state.players.size())):
-			if seat == held:
-				continue
-			var player: PlayerState = state.players[seat]
-			player_boards[seat].sync_to_state(player, _seat_label(labels, "cp", seat, 0),
-					_seat_label(labels, "threat", seat, 0), _seat_label(labels, "zone_cp", seat, []),
-					_seat_label(labels, "strategy_cp", seat, []),
-					eh.queries.get_zone_rank_modifiers(seat) if eh else [],
-					_seat_label(labels, "monster_cp", seat, 0),
-					_session.compute_hand_rank_mods(player) if eh else [],
-					_session.compute_hand_power_mods(player) if eh else [], _host_badge_marks(seat))
-	elif not _client_players.is_empty():
-		for seat in range(mini(player_boards.size(), _client_players.size())):
-			if seat == held:
-				continue
-			player_boards[seat].sync_to_state(_client_players[seat], _client_cp_modifiers[seat], _client_threat_modifiers[seat], _client_zone_cp_mods[seat], _client_strategy_cp_mods[seat], _client_zone_rank_mods[seat], _client_monster_cp_mods[seat], _client_hand_rank_mods[seat], _client_hand_power_mods[seat], _client_badge_marks(seat))
+	var displays := _session.match.seat_displays()
+	for seat in range(mini(player_boards.size(), displays.size())):
+		if seat == held:
+			continue
+		var d := displays[seat]
+		player_boards[seat].sync_to_state(d.player, d.cp_mod, d.threat_mod, d.zone_cp_mods,
+				d.strategy_cp_mods, d.zone_rank_mods, d.monster_cp_mod, d.hand_rank_mods,
+				d.hand_power_mods, d.badge_marks)
 	if _is_mobile_layout:
-		_sync_mobile_cp_tray(labels)
+		_sync_mobile_cp_tray(displays)
 	call_deferred("_position_hands")
-
-
-## `seat`'s entry of a counter-label list from
-## GameSession.compute_counter_label_mods, or `fallback` past its end.
-## Silent on purpose until hunterdurbin/godzilla-sim-issue-tracker#233 (the
-## All Together counter HUD): ModifierBreakdown.counter_labels is
-## Head-to-head only, so seats past 1 show no counter labels or badges.
-static func _seat_label(labels: Dictionary, key: String, seat: int, fallback: Variant) -> Variant:
-	var per_seat: Array = labels.get(key, [])
-	return per_seat[seat] if seat < per_seat.size() else fallback
-
-
-## Badge marks for PlayerBoard.sync_to_state: resolved variable printed bases
-## ("counter power / threat level X") for the plain-value badges, the
-## zones whose card does not engage (5.16.1, the greyed CP) and the battle
-## cards' "add … to your total" bonuses (EBP05-022). Host reads the
-## effect handler directly; clients derive the same values from the
-## breakdowns already packed into the state broadcast (no extra sync fields).
-## Both read the board's views (ModifierBreakdown.in_cp_view /
-## in_threat_view), like the modifiers they are paired with.
-func _host_badge_marks(pid: int) -> Dictionary:
-	var eh := turn_manager.effect_handler
-	if not eh:
-		return {}
-	var q: EffectQueries = eh.queries
-	var zone_cp: Array = ModifierBreakdown.in_cp_view(q, pid, func() -> Array: return q.get_zone_cp_breakdown(pid))
-	var threat: Array = ModifierBreakdown.in_threat_view(q, pid, func() -> Array: return q.get_threat_level_breakdown(pid))
-	return {
-		"zone_cp": ModifierBreakdown.variable_zone_bases(zone_cp),
-		"threat": ModifierBreakdown.variable_base(threat, "threat_var_base"),
-		"zone_no_engage": ModifierBreakdown.non_engaging_zones(zone_cp),
-		"zone_total_cp": ModifierBreakdown.zone_amounts(ModifierBreakdown.zone_total_cp(q, pid)),
-	}
-
-
-func _client_badge_marks(pid: int) -> Dictionary:
-	var breakdowns: Dictionary = _session.client_modifier_breakdowns
-	var zone_cp: Array = breakdowns.get("zone_cp", [])
-	var threat: Array = breakdowns.get("threat", [])
-	var zone_total: Array = breakdowns.get("zone_total_cp", [])
-	var own_zone_cp: Array = zone_cp[pid] if pid < zone_cp.size() else []
-	return {
-		"zone_cp": ModifierBreakdown.variable_zone_bases(own_zone_cp),
-		"threat": ModifierBreakdown.variable_base(threat[pid] if pid < threat.size() else [], "threat_var_base"),
-		"zone_no_engage": ModifierBreakdown.non_engaging_zones(own_zone_cp),
-		"zone_total_cp": ModifierBreakdown.zone_amounts(zone_total[pid] if pid < zone_total.size() else []),
-	}
 
 
 func _update_hand_visibility(_active_player_id: int) -> void:
@@ -1678,7 +1473,7 @@ func _stack_view_header(single_key: String, under_key: String, n: int, total: in
 func _on_zone_slot_clicked(zone_num: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("zone", pid, zone_num - 1):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or asks.view.takes_zone_slots:
+	if asks.view.takes_zone_slots:
 		input_router.zone_slot_clicked(pid, zone_num - 1)
 		return
 	var player := _get_player_state(pid)
@@ -1735,7 +1530,7 @@ func _on_strategy_slot_right_clicked(strategy_idx: int, pid: int) -> void:
 func _on_strategy_slot_clicked(strategy_idx: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("strategy", pid, strategy_idx):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or asks.view.takes_strategy_slots:
+	if asks.view.takes_strategy_slots:
 		input_router.strategy_slot_clicked(pid, strategy_idx)
 		return
 	var player := _get_player_state(pid)
@@ -1851,26 +1646,22 @@ func _set_mouse_filter_ignore_recursive(node: Control) -> void:
 
 # --- Multiplayer: State broadcast (host -> client) ---
 
-## Sync shims — state broadcast machinery lives on MultiplayerSync.
-## Kept under the old names because dozens of handlers call them (and
-## _on_state_changed connects per-PlayerState signals to this path).
-func _broadcast_state() -> void:
-	_sync.broadcast_state()
-
-
+## Sync shim — state broadcast machinery lives on MultiplayerSync (a
+## hosted match's change broadcasts are MatchHost's).
 func _flush_broadcast() -> void:
 	_sync.flush_broadcast()
 
 
 # --- Hooks called by MultiplayerSync while applying received state ---
 
-## Apply monster color gradients from the client-side state cache (first
-## state receive on the client).
+## Apply monster color gradients from the client's MatchView (first state
+## receive on the client).
 func _apply_client_monster_gradients() -> void:
 	for i in range(2):
 		var board := board_for(i)
-		if not _client_players[i].current_monster.is_empty():
-			board.apply_monster_gradient(_client_players[i].current_monster)
+		var player := _session.match.player(i)
+		if player != null and not player.current_monster.is_empty():
+			board.apply_monster_gradient(player.current_monster)
 
 
 ## Sync player names from host (disambiguate from client's perspective).
@@ -1881,18 +1672,19 @@ func _apply_remote_player_names(host_names: Array[String]) -> void:
 			_turn_tracker_headers[i].text = GameLog.player_name(i)
 
 
-## Host -> Client: valid actions and playable data (decoded by MultiplayerSync;
-## `playable.valid_actions` feeds the _on_cancel_pressed path).
-func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
+## Host -> Client: valid actions and playable data (decoded by MultiplayerSync,
+## which keeps the playable data on the session's ClientMatchView). `_playable`
+## stays unread here: dropping it from ClientBoard.receive_action_context is a
+## port change across all three boards (this one, the harness stub, the
+## headless board) for no gain.
+func _receive_action_context(actions: Array[int], _playable: Dictionary) -> void:
 	_action_pending = false
-	# Close any stale hand discard (an ask holding the hand) / selection state
+	# Close a stale hand discard (an ask holding the hand) or play stage
 	# before enabling action buttons
 	if asks.view.holds_hand:
 		asks.close()
-	_clear_card_highlight()
-	_cancel_selection()
-
-	_client_playable = playable
+	asks.close_stage()
+	_selection.clear_card_highlight()
 	_update_action_buttons(actions)
 
 
@@ -1905,8 +1697,8 @@ func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
 	var seat := _session.table.viewer()
 	if _player_settings[seat].get(setting, false) \
-			and input_router.allows(BoardIntent.confirm_step(seat, BoardIntent.PROBE)):
-		input_router.submit(BoardIntent.confirm_step(seat, &"auto_skip"))
+			and input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
+		input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
 		return
 	_show_confirmation(prompt, seat)
 

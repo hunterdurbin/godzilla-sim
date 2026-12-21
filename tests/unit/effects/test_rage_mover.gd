@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const LogTokens := preload("res://tests/fixtures/log_tokens.gd")
+const FinishSpy := preload("res://tests/fixtures/change_finish_spy.gd")
 
 
 func _session(state: GameState) -> Dictionary:
@@ -114,18 +115,6 @@ func test_reset_kept_value_is_a_drop_not_an_increase() -> void:
 # --- Every change settles (ADR 0013, hunterdurbin/godzilla-sim-issue-tracker#261) ---
 
 
-## Records the change finish's Rage reports, in order.
-class RageReportSpy:
-	extends TriggerDispatcher
-	var trace: Array[String]
-
-	func _init(into: Array[String]) -> void:
-		trace = into
-
-	func trigger_rage_changed(player_id: int, old_rage: int, new_rage: int) -> void:
-		trace.append("report:rage_changed(%d,%d,%d)" % [player_id, old_rage, new_rage])
-
-
 ## The session with log, flight and rage_gained traced, and the change
 ## finish's report spied on: a report in the trace came through settle.
 func _traced(state: GameState) -> Dictionary:
@@ -138,7 +127,7 @@ func _traced(state: GameState) -> Dictionary:
 		trace.append("flight:%s" % flight[CardFlight.KEY_CAUSE]))
 	handler.events.rage_gained.connect(func(pid: int, total: int) -> void:
 		trace.append("signal:rage_gained(%d,%d)" % [pid, total]))
-	handler.change_finish.dispatcher = RageReportSpy.new(trace)
+	handler.change_finish.dispatcher = FinishSpy.ReportSpy.new(trace)
 	return s
 
 

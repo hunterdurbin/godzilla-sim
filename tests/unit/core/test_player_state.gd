@@ -317,3 +317,38 @@ func test_set_monster_zone_emits_monster_changed() -> void:
 	player.set_monster_zone(4)
 	assert_int(player.monster_zone).is_equal(4)
 	assert_int(fired[0]).is_equal(1)
+
+
+# --- Area change subscription ---
+
+## One callable hears all seven area signals, rage's value dropped
+## (MatchHost, the replay recorder and BoundLabel subscribe this way).
+func test_connect_area_changed_hears_every_area_signal() -> void:
+	var player := PlayerState.new(0)
+	var heard: Array[int] = [0]
+	var on_change := func() -> void: heard[0] += 1
+	player.connect_area_changed(on_change)
+
+	player.hand_changed.emit()
+	player.zones_changed.emit()
+	player.rage_changed.emit(2)
+	player.monster_changed.emit()
+	player.discard_changed.emit()
+	player.deck_changed.emit()
+	player.strategy_zones_changed.emit()
+
+	assert_int(heard[0]).is_equal(7)
+
+
+func test_disconnect_area_changed_undoes_every_connection() -> void:
+	var player := PlayerState.new(0)
+	var heard: Array[int] = [0]
+	var on_change := func() -> void: heard[0] += 1
+	player.connect_area_changed(on_change)
+
+	player.disconnect_area_changed(on_change)
+	player.disconnect_area_changed(on_change)
+	player.rage_changed.emit(2)
+	player.hand_changed.emit()
+
+	assert_int(heard[0]).is_equal(0)

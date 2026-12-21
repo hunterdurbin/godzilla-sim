@@ -210,7 +210,8 @@ func test_an_overlay_off_the_board_binds_nothing() -> void:
 	var overlay: Control = auto_free(load("res://scenes/board/overlays/DiscardViewOverlay.tscn").instantiate())
 	add_child(overlay)
 
-	assert_int(_session.match_reset.get_connections().size()).is_equal(1) # MultiplayerSync's own
+	# The session's own (its ClientMatchView) and MultiplayerSync's.
+	assert_int(_session.match_reset.get_connections().size()).is_equal(2)
 
 
 func test_player_board_clears_its_cards_and_its_hand() -> void:

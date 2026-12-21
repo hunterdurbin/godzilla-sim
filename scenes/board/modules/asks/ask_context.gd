@@ -2,11 +2,14 @@ class_name AskContext
 extends RefCounted
 
 ## What a BoardAsk may touch on the board (hunterdurbin/godzilla-sim-issue-tracker#259):
-## the router's policy and submit, the seats' boards and the prompt row.
-## Injected into BoardAsks (`BoardAsks.ctx`): this class is the GameBoard's;
-## a unit test subclasses it with a fake that overrides every method
-## (tests/unit/board/test_board_asks.gd), so no ask reaches the board any
-## other way.
+## the router's policy and submit, the seats' boards and the prompt row; for
+## the play stages (hunterdurbin/godzilla-sim-issue-tracker#260) also the
+## rules' playable cards and zones, the action buttons, Cancel and the
+## picked card's highlight. Injected into BoardAsks (`BoardAsks.ctx`): this
+## class is the GameBoard's; a unit test subclasses it with a fake that
+## overrides every method its asks call (tests/unit/board/test_board_asks.gd,
+## test_board_asks_play_stages.gd), so no ask reaches the board any other
+## way.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 ## A hand card picked by a hand discard.
@@ -219,6 +222,74 @@ func translate(text: String) -> String:
 ## Locks every action button while the ask is open.
 func disable_actions() -> void:
 	_board.disable_action_buttons()
+
+
+## Shows Cancel, pressable when `enabled` (a play stage's back-out).
+func show_cancel_button(enabled: bool) -> void:
+	var btn: Button = _board.btn_cancel
+	btn.text = tr("STR_GB_CANCEL")
+	btn.disabled = not enabled
+
+
+## The action buttons come back as the rules offer them (a play stage
+## backed out of).
+func restore_actions() -> void:
+	_board._selection.restore_action_buttons()
+
+
+## The hand indices of `seat`'s cards the rules let `action`
+## (CardEnums.ActionType) take now; [] when it is not `seat`'s turn on this
+## screen.
+func playable_hand(seat: int, action: int) -> Array[int]:
+	return _board._selection.playable_cards(seat, action)
+
+
+## The zones (0-based) of `seat`'s board the rules let the battle card
+## `card_id` be played into ("" for none: the battle-card zones).
+func battle_zones(seat: int, card_id: String) -> Array[int]:
+	return _board._selection.battle_zones(seat, card_id)
+
+
+## `seat`'s free strategy zones.
+func free_strategy_zones(seat: int) -> Array[int]:
+	return _board._get_player_state(seat).get_empty_strategy_zone_indices()
+
+
+## Whether `card_id` is still in `seat`'s hand.
+func holds_card(seat: int, card_id: String) -> bool:
+	return not find_card(_board._get_player_state(seat).hand, card_id).is_empty()
+
+
+## The card of per-copy id `card_id` in `cards` (a hand); {} when absent or
+## `card_id` is "".
+static func find_card(cards: Array, card_id: String) -> Dictionary:
+	if card_id.is_empty():
+		return {}
+	for card: Dictionary in cards:
+		if card.get("id", "") == card_id:
+			return card
+	return {}
+
+
+## Highlights the card `card_id` of `seat`'s hand as the one picked (one at
+## a time).
+func highlight_hand_card(seat: int, card_id: String) -> void:
+	_board._selection.highlight_hand_card(seat, card_id)
+
+
+## Takes the picked card's highlight off.
+func clear_card_highlight() -> void:
+	_board._selection.clear_card_highlight()
+
+
+## The placing seat's hand gets out of the board's way (a slot pick).
+func collapse_hand_for_placement(seat: int) -> void:
+	_board._selection.collapse_hand_for_placement(seat)
+
+
+## Every hand a slot pick collapsed expands again.
+func restore_hands() -> void:
+	_board._selection.restore_hands()
 
 
 ## Shows or blanks the Cancel / Confirm row.

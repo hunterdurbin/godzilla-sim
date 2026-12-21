@@ -146,7 +146,7 @@ func build(seats: int, local_seat: int) -> void:
 	var divider := column.get_node_or_null("Divider") as Control
 	if divider:
 		divider.visible = false
-	_turn_seat = _session.current_seat()
+	_turn_seat = _session.match.current_seat()
 	_update_row_height()
 	_row.resized.connect(_on_row_resized)
 	_board.get_viewport().size_changed.connect(_update_row_height)
@@ -171,7 +171,7 @@ func reset() -> void:
 	_rects.clear()
 	if not active:
 		return
-	_turn_seat = _session.current_seat()
+	_turn_seat = _session.match.current_seat()
 	_relayout(false)
 
 
