@@ -9,10 +9,12 @@ extends EffectModule
 ##   write (the operation, before settle) → log → card flight → GameEvents
 ##   signal → report → crush
 ##
-## One exception: a kind with `ends_fold` (a teleport) closes its held log
-## fold after the report and before the crush (`close_fold`), so its log
-## entry follows its report. That keeps today's teleport order: the move's
-## entry ends (CauseScope.end_move) before the crush (crush_now).
+## One exception inside settle: a kind with `ends_fold` (a teleport) closes
+## its held log fold after the report and before the crush (`close_fold`),
+## so its log entry follows its report. That keeps today's teleport order:
+## the move's entry ends (CauseScope.end_move) before the crush (crush_now).
+## Two more sit in EnterZone, which logs before its write (ADR 0013): Evolve's
+## line, and an effect play's line before the Overload it nests.
 ##
 ## Log and flight come before the crush, so a crush's own lines and flights
 ## follow the change that caused it; the report comes before the crush, so

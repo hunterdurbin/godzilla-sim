@@ -271,13 +271,13 @@ func play_monster(player_id: int, card: Dictionary, source: MonsterSource) -> bo
 		player.push_under_monster(old_monster)
 	player.set_current_monster(card)
 	h.mover.take_origin(card)
-	var from_deck := source == MonsterSource.MONSTER_DECK
-	var line: Dictionary = GameLog.monster_deck_played(player_id, card.get("id", "")) if from_deck \
+	var by_effect := source == MonsterSource.MONSTER_DECK  # a monster-deck play's <Enter> is an effect's
+	var line: Dictionary = GameLog.monster_deck_played(player_id, card.get("id", "")) if by_effect \
 			else _monster_play_token(player, card)
 	# Snapshot the discard pile before <Enter> runs, so cards milled during
 	# it don't retroactively qualify for can_play_from_discard_on_monster_played
 	# (e.g. EBP02-048 milling EBP03-063 into the discard pile).
-	change_finish.settle(ChangeFinish.Change.monster_play(player_id, card, old_monster, from_deck,
+	change_finish.settle(ChangeFinish.Change.monster_play(player_id, card, old_monster, by_effect,
 			player.discard_pile.duplicate(), line))
 	return true
 
@@ -437,7 +437,7 @@ func _entry_token(player_id: int, card: Dictionary, zone_idx: int, source: Sourc
 func _overload_logging_play_first(player: PlayerState, card: Dictionary, zone_idx: int, source: Source,
 		by_effect: bool) -> bool:
 	## Overload the zone's old stack before `card` lands (ADR 0001). An
-	## effect play onto a stack first logs its own line (as _entry_token's), with
+	## effect play onto a stack first logs its own line (_entry_token), with
 	## the Overload (or its "would be …" entry) and the abilities it
 	## triggers under it, as the Play action's announced entry does
 	## (CauseScope.announce_action;
@@ -449,9 +449,9 @@ func _overload_logging_play_first(player: PlayerState, card: Dictionary, zone_id
 	if not by_effect or source == Source.EVOLUTION or not player.zone_has_cards(zone_idx):
 		destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
 		return false
-	# The effect play's line (_entry_token's): the Play action and Evolve overload above.
-	h.log_message.emit(GameLog.effect_played_card(player.player_id, _controller_source_id(), card.get("id", ""),
-			zone_idx))
+	# The effect play's line, from its one builder (the Play action and Evolve
+	# overload above, so it is never {} here).
+	h.log_message.emit(_entry_token(player.player_id, card, zone_idx, source, by_effect))
 	var scope_eid := h.log_scope.push_last_entry()
 	destruction.destroy(player, zone_idx, DestructionEngine.Cause.OVERLOAD)
 	h.log_scope.pop_to_entry(scope_eid)

@@ -203,29 +203,31 @@ static func enter(pid: int, entered: Dictionary, card_from: Dictionary, zone_idx
 	return change
 
 
-## `played` became `pid`'s invading monster (5.11.2) on top of `old` ({}
-## for none), from the hand (the Play action) or, `from_monster_deck`, the
-## monster deck (an effect play, the counter rank-up), whose <Enter> is an
-## effect's. `snapshot`: the discard pile before its <Enter> runs.
-## `log_token`: the play's line, or {} when the action announced it already.
-static func monster_play(pid: int, played: Dictionary, old: Dictionary, from_monster_deck: bool, snapshot: Array,
-		log_token: Dictionary) -> Change:
+## `played` became `pid`'s invading monster (5.11.2) on top of
+## `previous_monster` (old_monster; {} for none), from the hand (the Play
+## action) or, `effect_play` (by_effect, as `enter`'s), the monster deck
+## (an effect play, the counter rank-up), whose <Enter> is an effect's.
+## `snapshot` (discard_snapshot): the discard pile before its <Enter> runs.
+## `log_token`: the play's line, or {} when the action announced it
+## already. (A parameter never takes its field's name: it would shadow it.)
+static func monster_play(pid: int, played: Dictionary, previous_monster: Dictionary, effect_play: bool,
+		snapshot: Array, log_token: Dictionary) -> Change:
 	var change := _make(ChangeFinish.Kind.MONSTER_PLAY, pid)
 	change.cards = [played]
-	change.from = LogPlace.location(pid, LogPlace.AREA_MONSTER_DECK if from_monster_deck else LogPlace.AREA_HAND)
+	change.from = LogPlace.location(pid, LogPlace.AREA_MONSTER_DECK if effect_play else LogPlace.AREA_HAND)
 	change.to = LogPlace.location(pid, LogPlace.AREA_MONSTER)
 	change.log_tokens = _tokens([log_token])
 	change.legs = [_leg([played], change.from, change.to, CardFlight.CAUSE_PLAY_MONSTER)]
 	change.card = played
-	change.by_effect = from_monster_deck
-	change.old_monster = old
+	change.by_effect = effect_play
+	change.old_monster = previous_monster
 	change.discard_snapshot = snapshot
 	return change
 
 
 ## `played` was played from `card_from` (a LogPlace location) into `pid`'s
-## strategy zone `strategy_idx`. `effect_play`: false only for the Activate
-## action. `log_token`: the play's line.
+## strategy zone `strategy_idx`. `effect_play` (by_effect, as `enter`'s):
+## false only for the Activate action. `log_token`: the play's line.
 static func strategy_play(pid: int, played: Dictionary, card_from: Dictionary, strategy_idx: int, effect_play: bool,
 		log_token: Dictionary) -> Change:
 	var change := _make(ChangeFinish.Kind.STRATEGY_PLAY, pid)
