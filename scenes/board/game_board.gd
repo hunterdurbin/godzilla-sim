@@ -434,9 +434,11 @@ func _ready() -> void:
 		var host := _session.host_match(GameBoardLocalSeats.new(self),
 				func(_seat: int) -> bool: return false) # the claimant's opponent hosts: never
 		host.log_message.connect(_on_log_message)
+		host.match_changed.connect(_on_match_changed)
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
 		host.rematch_asked.connect(_on_rematch_asked)
+		host.rematch_declined_by.connect(_on_rematch_declined_by)
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 		host.rematch_agreed.connect(_execute_rematch)
 		_session.session_started.connect(_connect_match_signals)
@@ -648,43 +650,22 @@ func _on_hosted_match_prepared() -> void:
 
 ## The board's own wiring of each hosted match (GameSession.session_started:
 ## the first match and every rematch, before MatchHost binds its routing):
-## redraws, visual feedback and effect highlights. MatchHost broadcasts and
-## routes; these engine-event handlers give way to its match_changed in
-## hunterdurbin/godzilla-sim-issue-tracker#275 PR 4.
+## the turn's hand and button state, a cancelled play's redraw and effect
+## highlights. Redraws on a change come from MatchHost's match_changed
+## (_on_match_changed, connected once in _ready), which also broadcasts.
 func _connect_match_signals() -> void:
 	var tm := turn_manager
 	if tm == null:
 		return
-	tm.phase_started.connect(_on_phase_started)
-	tm.phase_ended.connect(_on_phase_ended)
-	tm.sub_phase_changed.connect(_on_sub_phase_changed)
 	tm.awaiting_player_action.connect(_on_awaiting_action)
 	tm.turn_started.connect(_on_turn_started)
-
-	# Action handler signals for visual feedback
-	tm.events.battle_card_played.connect(_on_battle_card_played)
-	tm.events.monster_advanced.connect(_on_monster_advanced)
-	tm.events.battle_card_crushed.connect(_on_battle_card_crushed)
-	tm.events.counter_succeeded.connect(_on_counter_succeeded)
 	tm.events.play_cancelled.connect(_on_play_cancelled)
-	tm.events.monster_countered.connect(_on_monster_countered)
 
 	# Effect handler signals for player choice UIs
 	tm.action_handler.effect_handler.effect_zone_highlighted.connect(_on_effect_zone_highlighted)
 	tm.action_handler.effect_handler.effect_zone_unhighlighted.connect(_on_effect_zone_unhighlighted)
 	tm.action_handler.effect_handler.effect_card_highlighted.connect(_on_effect_card_highlighted)
 	tm.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
-
-	# Player state signals, so mid-effect changes (e.g. search_deck adding a
-	# card to hand) redraw at once
-	for player in tm.game_state.players:
-		player.hand_changed.connect(_on_state_changed)
-		player.zones_changed.connect(_on_state_changed)
-		player.rage_changed.connect(_on_state_changed.unbind(1))
-		player.monster_changed.connect(_on_state_changed)
-		player.discard_changed.connect(_on_state_changed)
-		player.deck_changed.connect(_on_state_changed)
-		player.strategy_zones_changed.connect(_on_state_changed)
 
 
 ## Begin the prepared hosted match, deferred from _ready and the rematch so
@@ -914,23 +895,19 @@ func _update_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase:
 	_tracker.update_turn_tracker(player_id, phase, sub_phase)
 
 
-# --- Signal handlers from TurnManager (host/solo only) ---
+# --- Signal handlers from the hosted match (host/solo only) ---
 
-func _on_phase_started(_phase: CardEnums.GamePhase) -> void:
+## The match changed (MatchHost's one change source, ADR 0014: a phase
+## began or ended, a sub-phase changed, or a player's area did, so a
+## mid-effect change such as search_deck adding a card to hand redraws at
+## once; the state broadcast is MatchHost's): the boards redraw, and the
+## hands turn face up or down, unless an open ask holds a hand (its picks
+## live on the hand as it stands). Runs after every per-match handler
+## (MatchHost binds last), so TurnTrackerModule has the new sub-phase.
+func _on_match_changed() -> void:
 	_sync_boards()
-	_broadcast_state()
-
-
-func _on_phase_ended(_phase: CardEnums.GamePhase) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
-func _on_sub_phase_changed(_sub_index: int) -> void:
-	# TurnTrackerModule updates current_sub_phase + display via its own
-	# subscription (connected before this handler, so the broadcast below
-	# serializes the new sub-phase).
-	_broadcast_state()
+	if not asks.view.holds_hand:
+		_update_hand_visibility(_get_current_pid())
 
 
 func _on_turn_started(player_id: int) -> void:
@@ -979,15 +956,6 @@ func _close_advance_confirmation() -> void:
 	_confirmation_seat = -1
 	btn_confirm.disabled = true
 	btn_confirm.add_theme_font_size_override("font_size", 18)
-
-
-func _on_state_changed() -> void:
-	_sync_boards()
-	if not asks.view.holds_hand:
-		_update_hand_visibility(_get_current_pid())
-	_broadcast_state()
-	if replay_recorder:
-		replay_recorder.on_state_changed()
 
 
 func _on_log_message(token: Dictionary) -> void:
@@ -1048,26 +1016,6 @@ func _restore_cancelled_play(player_id: int) -> void:
 		board.hand_manager.restore_drop_handled_card_position()
 
 
-func _on_battle_card_played(_player_id: int, _card: Dictionary, _zone_index: int) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
-func _on_monster_advanced(_player_id: int, _from_zone: int, _to_zone: int) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
-func _on_battle_card_crushed(_player_id: int, _zone_index: int, _card: Dictionary) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
-func _on_counter_succeeded(_player_id: int, _total_cp: int, _threat: int, _rage_threat: int, _effect_threat: int) -> void:
-	_sync_boards()
-	_broadcast_state()
-
-
 func _threat_mod_for(pid: int) -> int:
 	## The threat label's modifier for a player (bug reports), on both host
 	## (ModifierBreakdown.threat_label_mod via the session) and client (the
@@ -1077,11 +1025,6 @@ func _threat_mod_for(pid: int) -> int:
 	if pid >= 0 and pid < _client_threat_modifiers.size():
 		return int(_client_threat_modifiers[pid])
 	return 0
-
-
-func _on_monster_countered(_player_id: int, _old_monster: Dictionary, _new_monster: Dictionary) -> void:
-	_sync_boards()
-	_broadcast_state()
 
 
 # --- Sound toggle ---
@@ -1145,6 +1088,12 @@ func _on_rematch_pressed() -> void:
 func _on_rematch_asked(seat: int, deck_changed: bool) -> void:
 	if _session.table.kind(seat) == TableView.SeatKind.REMOTE:
 		_end_game.note_opponent_rematch(deck_changed)
+
+
+## MatchHost heard a remote player decline the rematch (they left for the
+## menu): the end panel says so and takes Rematch down.
+func _on_rematch_declined_by(_seat: int) -> void:
+	_end_game.show_rematch_declined()
 
 
 ## A seat's rematch deck passed MatchHost's format check: the next match's
@@ -1829,13 +1778,8 @@ func _set_mouse_filter_ignore_recursive(node: Control) -> void:
 
 # --- Multiplayer: State broadcast (host -> client) ---
 
-## Sync shims — state broadcast machinery lives on MultiplayerSync.
-## Kept under the old names because dozens of handlers call them (and
-## _on_state_changed connects per-PlayerState signals to this path).
-func _broadcast_state() -> void:
-	_sync.broadcast_state()
-
-
+## Sync shim — state broadcast machinery lives on MultiplayerSync (a
+## hosted match's change broadcasts are MatchHost's).
 func _flush_broadcast() -> void:
 	_sync.flush_broadcast()
 

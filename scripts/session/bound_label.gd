@@ -26,18 +26,9 @@ extends Label
 ## Which player to display. Overridden by an ancestor SeatContainer.
 @export var player_id: int = 0
 
-const _SIGNALS_NO_ARG: Array[StringName] = [
-	&"hand_changed", &"zones_changed", &"monster_changed",
-	&"strategy_zones_changed", &"deck_changed", &"discard_changed",
-]
-const _SIGNALS_ONE_ARG: Array[StringName] = [
-	&"rage_changed",
-]
-
 var _session: GameSession = null
 var _bound_player: PlayerState = null
 var _bound_seat: SeatContainer = null
-var _unbound_callable: Callable = Callable()
 
 
 func _ready() -> void:
@@ -96,11 +87,7 @@ func _bind_player() -> void:
 		return
 	_disconnect_player()
 	_bound_player = p
-	_unbound_callable = _on_signal_fired.unbind(1)
-	for sig in _SIGNALS_NO_ARG:
-		p.connect(sig, _on_signal_fired)
-	for sig in _SIGNALS_ONE_ARG:
-		p.connect(sig, _unbound_callable)
+	p.connect_area_changed(_on_signal_fired)
 	_on_signal_fired()
 
 
@@ -122,13 +109,7 @@ func _on_seat_role_changed(new_pid: int) -> void:
 func _disconnect_player() -> void:
 	if _bound_player == null:
 		return
-	for sig in _SIGNALS_NO_ARG:
-		if _bound_player.is_connected(sig, _on_signal_fired):
-			_bound_player.disconnect(sig, _on_signal_fired)
-	if _unbound_callable.is_valid():
-		for sig in _SIGNALS_ONE_ARG:
-			if _bound_player.is_connected(sig, _unbound_callable):
-				_bound_player.disconnect(sig, _unbound_callable)
+	_bound_player.disconnect_area_changed(_on_signal_fired)
 	_bound_player = null
 
 

@@ -34,7 +34,14 @@ extends RefCounted
 
 ## The match changed: a phase began or ended, a sub-phase changed, or a
 ## player's hand, zones, rage, monster, discard, deck or strategy zones did.
-## The state broadcast for it is already queued; boards redraw here.
+## The one change source (hunterdurbin/godzilla-sim-issue-tracker#275 PR 4):
+## the state broadcast for it is already queued, and boards redraw here
+## (GameBoard._on_match_changed; the dedicated server's stall watchdog counts
+## it as activity). A card-moving GameEvent is no change of its own: a play,
+## an advance, a crush or a countered monster reports an area change its
+## mutator already announced; a counter success changes no area until its
+## retreat (zones 6-8 only) or its rank-up (after the choice), so the board
+## redraws then, or at the next sub-phase or phase edge (ADR 0014, PR 4).
 signal match_changed
 ## A system log entry of the flow (the coin flip, the first-player choice);
 ## the board hands it to its log sink, as it does the engine's.
@@ -51,6 +58,10 @@ signal rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array
 ## changed deck, already handed over through rematch_deck_changed): the board
 ## can say so before the rematch may be agreed.
 signal rematch_asked(seat: int, deck_changed: bool)
+## A player declined the rematch (GLOSSARY: Declining a rematch: they left
+## for the menu): the negotiation is reset, and the board's end panel says
+## so and takes Rematch down.
+signal rematch_declined_by(seat: int)
 ## Every player has asked for a rematch: the board restarts with the next
 ## match's config (the dedicated server restart(), GameBoard
 ## prepare_restart() and begin() a frame later).
@@ -181,13 +192,7 @@ func _bind(tm: TurnManager) -> void:
 	if tm.player_input is SignalPlayerInput:
 		(tm.player_input as SignalPlayerInput).confirmation_requested.connect(_route_confirmation)
 	for player in tm.game_state.players:
-		player.hand_changed.connect(_on_match_changed)
-		player.zones_changed.connect(_on_match_changed)
-		player.rage_changed.connect(_on_match_changed.unbind(1))
-		player.monster_changed.connect(_on_match_changed)
-		player.discard_changed.connect(_on_match_changed)
-		player.deck_changed.connect(_on_match_changed)
-		player.strategy_zones_changed.connect(_on_match_changed)
+		player.connect_area_changed(_on_match_changed)
 
 
 ## `chooser` chooses who goes first; every other seat's screen waits. With a
@@ -375,8 +380,13 @@ func rematch_with_deck(seat: int, payload: Dictionary) -> void:
 	_ask(seat, true)
 
 
-func rematch_declined(_seat: int) -> void:
+## `seat` declined (HostBoard port: a client left for the menu): the
+## negotiation resets, then rematch_declined_by announces it. Announced
+## whatever the match's state, as the port delivered it: the board's end
+## panel decides whether a decline shows (EndGameController._rematch_open).
+func rematch_declined(seat: int) -> void:
 	_rematch_wants.clear()
+	rematch_declined_by.emit(seat)
 
 
 ## Start the next match from `config` over the finished one:

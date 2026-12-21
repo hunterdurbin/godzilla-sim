@@ -31,8 +31,7 @@ func can_claim_win(sender_player_id: int) -> bool:
 
 ## The rematch negotiation is MatchHost's (it takes a request only once the
 ## match is over); the board hears back through rematch_asked,
-## rematch_deck_changed and rematch_agreed. A decline also updates the end
-## panel (EndGameController.rpc_rematch_declined).
+## rematch_deck_changed, rematch_declined_by and rematch_agreed.
 func rematch_requested(sender_player_id: int) -> void:
 	_board._session.match_host.rematch_requested(sender_player_id)
 
@@ -42,7 +41,6 @@ func rematch_with_deck(sender_player_id: int, payload: Dictionary) -> void:
 
 
 func rematch_declined(sender_player_id: int) -> void:
-	_board._end_game.rpc_rematch_declined()
 	_board._session.match_host.rematch_declined(sender_player_id)
 
 

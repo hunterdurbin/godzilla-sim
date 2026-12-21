@@ -119,8 +119,9 @@ MatchHost stays for the next start.
   before it resumes),
   `rematch_deck_changed(seat, deck_name, monster, main)` (a deck that passed
   the match's format check, for the board to store), `rematch_asked(seat,
-  deck_changed)` (a request that counts; GameBoard logs a remote player's)
-  and `rematch_agreed`
+  deck_changed)` (a request that counts; GameBoard logs a remote player's),
+  `rematch_declined_by(seat)` (a player declined, the negotiation reset;
+  GameBoard's end panel says so and takes Rematch down) and `rematch_agreed`
   (every LOCAL / REMOTE seat asked; the board builds the next config and
   calls `restart(config)`). The first player arrives through
   `first_player_chosen(sender_seat, chosen_seat)`, taken only from the
@@ -131,8 +132,8 @@ MatchHost stays for the next start.
   `(seat: int) -> bool` argument — allows it: the dedicated server's
   reconnect grace; never on GameBoard, whose claimant's opponent is the
   host), `rematch_requested` / `rematch_with_deck` /
-  `rematch_declined` (GameBoardHostPort also shows a decline on the end
-  panel), `resume_action_prompt`. Chat and player names stay on the board.
+  `rematch_declined` (announced as `rematch_declined_by`),
+  `resume_action_prompt`. Chat and player names stay on the board.
   The port's signatures are unchanged.
 - **Claim-win:** `claim_win(seat)` ends a live match in the engine
   (`TurnManager.claim_win`, reason `STR_LOG_REASON_OPPONENT_DISCONNECTED`):
@@ -157,12 +158,26 @@ MatchHost stays for the next start.
   `match_reset`), tears the old match down, sends `_rpc_execute_rematch`
   when a seat is remote, then `prepare()`. A NEGOTIATED table's requests
   (the host's own press, the client's RPCs) are counted here; an IMMEDIATE
-  one (solo, bot, hotseat) restarts on the press. MatchHost's
-  `match_changed` in place of GameBoard's engine-event handlers is the
-  issue's PR 4.
+  one (solo, bot, hotseat) restarts on the press.
+- **One change source** (PR 4): MatchHost's broadcast and `match_changed`
+  are the only reaction to a change on a host. GameBoard redraws on it
+  (`_on_match_changed`) and no longer broadcasts or redraws on the phase,
+  sub-phase and area signals or the five card-moving GameEvents
+  (`battle_card_played`, `monster_advanced`, `battle_card_crushed`,
+  `counter_succeeded`, `monster_countered`). Four of them report an area
+  change its mutator already announced; `counter_succeeded` fires before
+  any mutation and may be followed by none (no retreat in zones 1–5, the
+  rank-up only after `choose_rankup`, none at All Together without a
+  candidate), so the board redraws at the next area signal, sub-phase or
+  phase edge. ADR 0014's PR 4 paragraph records the render trace that found
+  the board's drawing unchanged. The replay recorder's snapshot feed is the
+  areas' own signals (`setup_replay_recorder`,
+  `PlayerState.connect_area_changed`).
 - Tests: `tests/unit/session/test_match_host.gd` (start per mode — coin
   flip, bot chooser, hotseat, All Together, save, lesson, seed
-  announcement, recorder — routing by each kind, change source, the
+  announcement, recorder — routing by each kind, change source (every
+  phase and area change, a card move announced by its area, the replay's
+  feed), the decline, the
   wiring order after `session_started`, teardown, restart, claim-win and
   the negotiation after it),
   `test_bot_match_setup.gd` (the bot seed and the rematch deck re-pick) and

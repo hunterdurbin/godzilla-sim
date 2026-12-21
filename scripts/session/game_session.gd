@@ -455,4 +455,10 @@ func setup_replay_recorder() -> ReplayRecorder:
 	turn_manager.effect_handler.log_message.connect(replay_recorder.on_log_message)
 	turn_manager.sub_phase_changed.connect(replay_recorder.on_phase_boundary)
 	turn_manager.events.card_flight.connect(replay_recorder.on_card_flight)
+	# A snapshot per frame in which a player's area changed (debounced by the
+	# recorder): the areas' own signals, not MatchHost's match_changed, which
+	# a phase change fires too. GameBoard fed these until
+	# hunterdurbin/godzilla-sim-issue-tracker#275 PR 4.
+	for player in turn_manager.game_state.players:
+		player.connect_area_changed(replay_recorder.on_state_changed)
 	return replay_recorder
