@@ -127,9 +127,10 @@ var _client_gradients_applied: bool:
 @onready var _layout: BoardLayoutController = $BoardLayoutController
 ## The All Together table's opponent row (inactive at Head-to-head).
 @onready var all_together_layout: AllTogetherLayout = $AllTogetherLayout
-## The All Together choose-opponent prompt (closed at Head-to-head, where
-## no opponent choice is asked).
-@onready var opponent_choice: OpponentChoicePrompt = $OpponentChoicePrompt
+## The board's one open ask (hunterdurbin/godzilla-sim-issue-tracker#259):
+## the prompts migrated off SelectionController's flags, so far the All
+## Together choose-opponent prompt.
+@onready var asks: BoardAsks = $BoardAsks
 @onready var _fx_highlight: EffectHighlightController = $EffectHighlightController
 @onready var _zoom_ctl: CardZoomController = $CardZoomController
 @onready var _lobby_bot: LobbyBotController = $LobbyBotController
@@ -280,21 +281,10 @@ var _selected_card_data: Dictionary:
 	get: return _selection._selected_card_data
 	set(v): _selection._selected_card_data = v
 var _awaiting_confirmation: bool = false
+## The ask view last seen (`_on_ask_view_changed`).
+var _announced_view: AskView = null
 ## Seat answering the shown step confirmation (BoardInputRouter's CONFIRM_STEP).
 var _confirmation_seat: int = -1
-var _discard_selecting: bool:
-	get: return _selection._discard_selecting
-var _discard_player_id: int:
-	get: return _selection._discard_player_id
-var _zone_target_selecting: bool:
-	get: return _selection._zone_target_selecting
-var _zones_target_selecting: bool:
-	get: return _selection._zones_target_selecting
-var _strategy_target_selecting: bool:
-	get: return _selection._strategy_target_selecting
-@warning_ignore("unused_private_class_variable") # read by BoardEditorOverlay
-var _choice_selecting: bool:
-	get: return _selection._choice_selecting
 var _leave_dialog: ConfirmationDialog = null
 
 
@@ -459,6 +449,14 @@ func _ready() -> void:
 	_router.register_handler("card_select", card_pool_select_overlay.show_prompt)
 	_router.register_handler("monster_rankup", _show_monster_rankup)
 	_router.register_handler("cards_revealed", zone_stack_view_overlay.show_revealed)
+	# Board prompts served by BoardAsks: the router serves a local seat's
+	# here and RPCs a remote seat's (hunterdurbin/godzilla-sim-issue-tracker#259).
+	_router.register_handler("strategy_target", _open_strategy_target)
+	_router.register_handler("zone_target", _open_zone_target)
+	_router.register_handler("zones_target", _open_zones_target)
+	_router.register_handler("hand_card_selection", _show_local_hand_card_selection)
+	_router.register_handler("hand_discard", _show_local_hand_discard)
+	_router.register_handler("choice", _open_choice)
 
 	if not _session.table.has_remote_seats() or NetworkManager.is_host():
 		# Seed RNG: use saved seed if loading, otherwise bot_seed for bot games
@@ -542,6 +540,9 @@ func _ready() -> void:
 	_selection.setup()
 	input_router.setup()
 	flight_queue.busy_changed.connect(refresh_actions.unbind(1))
+	# The controller cursor follows the open ask as it follows
+	# SelectionController's prompts (mode = AskView.kind).
+	asks.view_changed.connect(_on_ask_view_changed)
 	btn_bug_report.pressed.connect(_on_bug_report_pressed)
 	btn_concede.pressed.connect(_on_concede_pressed)
 	btn_main_menu.pressed.connect(_on_main_menu_pressed)
@@ -960,13 +961,6 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	pboard.hand_manager = hand
 
 
-## A prompt a board module owns tells the controller cursor about itself
-## (SelectionController.selection_context_changed; OpponentChoicePrompt:
-## mode `opponent_choice`, `valid` = the seats offered, `none` once closed).
-func announce_prompt(mode: String, valid: Array[int]) -> void:
-	_selection.announce_prompt(mode, valid)
-
-
 ## Locks every action button while a module's prompt is open.
 func disable_action_buttons() -> void:
 	_disable_all_buttons()
@@ -978,7 +972,7 @@ func translated_text(text: String) -> String:
 
 
 ## Shows or blanks the Cancel / Confirm row. A mandatory prompt with nothing
-## to confirm (OpponentChoicePrompt) blanks it rather than show two dead
+## to confirm (OpponentChoiceAsk) blanks it rather than show two dead
 ## buttons; the row keeps its place so the action panel does not shift.
 func set_step_buttons_shown(on: bool) -> void:
 	action_panel.get_node("Row0").modulate.a = 1.0 if on else 0.0
@@ -1130,7 +1124,7 @@ func _close_step_confirmation() -> void:
 
 func _on_state_changed() -> void:
 	_sync_boards()
-	if not _discard_selecting:
+	if not asks.view.holds_hand:
 		_update_hand_visibility(_get_current_pid())
 	_broadcast_state()
 	if replay_recorder:
@@ -1331,7 +1325,11 @@ func _execute_rematch() -> void:
 
 	# 5. Restore action panel and hide overlays
 	_first_player.finish()
-	_cleanup_choice_selection()
+	asks.close()
+	# The controller cursor leaves whatever prompt or play stage it was in
+	# (a match can end mid card_to_zone / confirm), ask open or not: `close`
+	# announces nothing when none is.
+	_selection.announce_prompt("none", [])
 	_selection._cleanup_prompt_previews()
 	_effect_stack.reset()
 	_clear_card_attention()
@@ -1392,7 +1390,7 @@ func _execute_rematch() -> void:
 		_session.start_host_session(CardData, _session.table.viewer(), {}, session_config_override)
 		# All Together: no resize left playing, the row laid out afresh.
 		all_together_layout.reset()
-		opponent_choice.close()
+		asks.close()
 		for i in range(2):
 			if i < _turn_tracker_headers.size():
 				_turn_tracker_headers[i].text = GameLog.player_name(i)
@@ -1618,19 +1616,12 @@ func _clear_card_highlight() -> void:
 	_selection._clear_card_highlight()
 
 
-func _force_cleanup_discard_selection() -> void:
-	_selection._force_cleanup_discard_selection()
-
-
-func _cleanup_choice_selection() -> void:
-	_selection._cleanup_choice_selection()
-
-
 # --- UI helpers ---
 
 func _sync_boards() -> void:
-	# Each seat's board, but the discarding player's during discard selection:
-	# syncing it would rebuild the hand and invalidate the selected cards.
+	# Each seat's board, but the one whose hand an open ask holds (a hand
+	# discard): syncing it would rebuild the hand under the picks.
+	var held: int = asks.view.hand_pid if asks.view.holds_hand else -1
 	# The counter labels/badges, computed once per sync (the mobile tray reuses them).
 	var labels: Dictionary = {}
 	if turn_manager and turn_manager.game_state:
@@ -1638,7 +1629,7 @@ func _sync_boards() -> void:
 		var eh := turn_manager.effect_handler
 		labels = _session.compute_counter_label_mods()
 		for seat in range(mini(player_boards.size(), state.players.size())):
-			if _discard_selecting and _discard_player_id == seat:
+			if seat == held:
 				continue
 			var player: PlayerState = state.players[seat]
 			player_boards[seat].sync_to_state(player, _seat_label(labels, "cp", seat, 0),
@@ -1650,7 +1641,7 @@ func _sync_boards() -> void:
 					_session.compute_hand_power_mods(player) if eh else [], _host_badge_marks(seat))
 	elif not _client_players.is_empty():
 		for seat in range(mini(player_boards.size(), _client_players.size())):
-			if _discard_selecting and _discard_player_id == seat:
+			if seat == held:
 				continue
 			player_boards[seat].sync_to_state(_client_players[seat], _client_cp_modifiers[seat], _client_threat_modifiers[seat], _client_zone_cp_mods[seat], _client_strategy_cp_mods[seat], _client_zone_rank_mods[seat], _client_monster_cp_mods[seat], _client_hand_rank_mods[seat], _client_hand_power_mods[seat], _client_badge_marks(seat))
 	if _is_mobile_layout:
@@ -1834,7 +1825,7 @@ func _apply_card_highlight(pid: int, card_id: String, highlighted: bool) -> void
 
 
 func _update_tracker_collapse() -> void:
-	_tracker.set_collapsed(_selection._choice_selecting or _effect_stack.has_rows())
+	_tracker.set_collapsed(asks.view.collapses_tracker or _effect_stack.has_rows())
 
 
 func set_log_prompt_dim(active: bool) -> void:
@@ -1920,7 +1911,7 @@ func _stack_view_header(single_key: String, under_key: String, n: int, total: in
 func _on_zone_slot_clicked(zone_num: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("zone", pid, zone_num - 1):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or _zone_target_selecting or _zones_target_selecting:
+	if waiting_for_card_select or waiting_for_zone_select or asks.view.takes_zone_slots:
 		input_router.zone_slot_clicked(pid, zone_num - 1)
 		return
 	var player := _get_player_state(pid)
@@ -1977,7 +1968,7 @@ func _on_strategy_slot_right_clicked(strategy_idx: int, pid: int) -> void:
 func _on_strategy_slot_clicked(strategy_idx: int, pid: int) -> void:
 	if board_editor_overlay.intercept_board_click("strategy", pid, strategy_idx):
 		return
-	if waiting_for_card_select or waiting_for_zone_select or _zone_target_selecting or _zones_target_selecting or _strategy_target_selecting:
+	if waiting_for_card_select or waiting_for_zone_select or asks.view.takes_strategy_slots:
 		input_router.strategy_slot_clicked(pid, strategy_idx)
 		return
 	var player := _get_player_state(pid)
@@ -2127,9 +2118,10 @@ func _apply_remote_player_names(host_names: Array[String]) -> void:
 ## `playable.valid_actions` feeds the _on_cancel_pressed path).
 func _receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 	_action_pending = false
-	# Clean up any stale discard/selection state before enabling action buttons
-	if _discard_selecting:
-		_force_cleanup_discard_selection()
+	# Close any stale hand discard (an ask holding the hand) / selection state
+	# before enabling action buttons
+	if asks.view.holds_hand:
+		asks.close()
 	_clear_card_highlight()
 	_cancel_selection()
 
@@ -2152,9 +2144,27 @@ func _show_remote_card_select(matching: Array[Dictionary], all_cards: Array[Dict
 	_router.show_card_select(matching, all_cards, prompt, min_count, max_count)
 
 
+## The hand card prompt on a client (the RPC): its own off-turn cue, then
+## the ask.
 func _show_remote_hand_card_selection(valid_indices: Array[int], prompt: String, allow_skip: bool, source_id: String) -> void:
 	_play_action_required_if_off_turn()
-	_selection._show_hand_card_selection(_session.table.viewer(), valid_indices, prompt, allow_skip, source_id)
+	_open_hand_card_selection(_session.table.viewer(), valid_indices, prompt, allow_skip, source_id)
+
+
+## The hand card prompt on a host / solo board (EffectUIRouter's handler for
+## a local seat): the host's cue for a prompt off `seat`'s turn, then the ask.
+func _show_local_hand_card_selection(seat: int, valid_indices: Array, prompt: String, allow_skip: bool,
+		source_id: String) -> void:
+	_play_action_required_if_not_turn_player(seat)
+	_open_hand_card_selection(seat, valid_indices, prompt, allow_skip, source_id)
+
+
+## Opens the hand card prompt for `seat`; the cue is its caller's
+## (`_show_local_hand_card_selection` on a host, `_show_remote_hand_card_selection`
+## on a client).
+func _open_hand_card_selection(seat: int, valid_indices: Array, prompt: String, allow_skip: bool,
+		source_id: String) -> void:
+	asks.open(HandCardAsk.new(seat, valid_indices, prompt, allow_skip, source_id))
 
 
 ## Draw / next-turn step: answered at once when the player auto-skips it.
@@ -2167,26 +2177,94 @@ func _show_remote_confirmation(prompt: String, setting: String) -> void:
 	_show_confirmation(prompt, seat)
 
 
+## The hand discard prompt on a client (the RPC): its own off-turn cue,
+## then the ask.
 func _show_remote_hand_discard(count: int, source_id: String) -> void:
 	_play_action_required_if_off_turn()
-	_selection._show_hand_discard_selection(_session.table.viewer(), count, source_id)
+	_open_hand_discard(_session.table.viewer(), count, source_id)
+
+
+## The hand discard prompt on a host / solo board (EffectUIRouter's handler
+## for a local seat): the host's cue for a prompt off `seat`'s turn, then the
+## ask.
+func _show_local_hand_discard(seat: int, count: int, source_id: String) -> void:
+	_play_action_required_if_not_turn_player(seat)
+	_open_hand_discard(seat, count, source_id)
+
+
+## Opens the hand discard prompt for `seat`; the cue is its caller's
+## (`_show_local_hand_discard` on a host, `_show_remote_hand_discard` on a
+## client).
+func _open_hand_discard(seat: int, count: int, source_id: String) -> void:
+	asks.open(HandDiscardAsk.new(seat, count, source_id))
 
 
 func _show_remote_zone_target(target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, card_id: String, source_id: String) -> void:
-	_selection._show_zone_target_selection(_session.table.viewer(), target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
+	_open_zone_target(_session.table.viewer(), target_player_id, valid_zones, prompt, allow_skip, card_id, source_id)
+
+
+## Re-announces the open ask to the controller cursor
+## (`selection_context_changed`, which lands it on the prompt's first
+## element) — except a redraw that leaves the cursor where it is
+## (`AskView.keeps_cursor_from`: a zones target toggle, a choice re-deriving
+## its offers). The turn tracker collapses while the ask asks it to
+## (`AskView.collapses_tracker`: a choice).
+func _on_ask_view_changed(view: AskView) -> void:
+	var last := _announced_view
+	_announced_view = view
+	_update_tracker_collapse()
+	if view.keeps_cursor_from(last):
+		return
+	_selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid)
+
+
+## Opens the zone target prompt for `seat` (EffectUIRouter's handler on a
+## host / solo board; the RPC on a client). A card the opponent choice just
+## answered on (OpponentChoiceAsk) answers it too, as a press on it would:
+## taken before `open`, which forgets it, and pressed deferred, out of the
+## engine's resolve call.
+func _open_zone_target(seat: int, target_player_id: int, valid_zones: Array, prompt: String,
+		allow_skip: bool, card_id: String, source_id: String) -> void:
+	var valid: Array[int] = []
+	valid.assign(valid_zones)
+	var pre_pick := OpponentChoiceAsk.pre_pick_zone(asks.take_handed(), target_player_id, valid)
+	asks.open(ZoneTargetAsk.new(seat, target_player_id, valid, prompt, allow_skip, card_id, source_id))
+	if pre_pick >= 0:
+		input_router.ask_gesture.call_deferred(BoardGesture.zone(target_player_id, pre_pick, &"zone_slot"))
 
 
 func _show_remote_zones_target(target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, source_id: String, constraints: Dictionary) -> void:
 	_play_action_required_if_off_turn()
-	_selection._show_zones_target_selection(_session.table.viewer(), target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
+	_open_zones_target(_session.table.viewer(), target_player_id, valid_zones, count, up_to, prompt, source_id, constraints)
+
+
+## Opens the multi-zone target prompt for `seat` (EffectUIRouter's handler
+## on a host / solo board; the RPC on a client, after its off-turn cue).
+func _open_zones_target(seat: int, target_player_id: int, valid_zones: Array, count: int, up_to: bool,
+		prompt: String, source_id: String, constraints: Dictionary) -> void:
+	asks.open(ZonesTargetAsk.new(seat, target_player_id, valid_zones, count, up_to, prompt, source_id, constraints))
 
 
 func _show_remote_strategy_target(target_player_id: int, valid_indices: Array[int], prompt: String, source_id: String) -> void:
-	_selection._show_strategy_target_selection(_session.table.viewer(), target_player_id, valid_indices, prompt, source_id)
+	_open_strategy_target(_session.table.viewer(), target_player_id, valid_indices, prompt, source_id)
+
+
+## Opens the strategy target prompt for `seat` (EffectUIRouter's handler on a
+## host / solo board; the RPC on a client).
+func _open_strategy_target(seat: int, target_player_id: int, valid_indices: Array, prompt: String,
+		source_id: String) -> void:
+	asks.open(StrategyTargetAsk.new(seat, target_player_id, valid_indices, prompt, source_id))
 
 
 func _show_remote_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
-	_selection._show_choice_selection(_session.table.viewer(), options, prompt, card_ids, source_refs)
+	_open_choice(_session.table.viewer(), options, prompt, card_ids, source_refs)
+
+
+## Opens the choice prompt for `seat` (EffectUIRouter's handler on a host /
+## solo board; the RPC on a client): `card_ids` / `source_refs` are each
+## option's card and board location. No off-turn cue, on either.
+func _open_choice(seat: int, options: Array, prompt: String, card_ids: Array, source_refs: Array) -> void:
+	asks.open(ChoiceAsk.new(seat, options, prompt, card_ids, source_refs))
 
 
 func _show_remote_monster_rankup(monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> void:

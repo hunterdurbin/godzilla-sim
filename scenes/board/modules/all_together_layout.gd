@@ -27,7 +27,7 @@ extends Node
 ## left, every other seat in the row.
 ## Not here: cross-board targeting and controller navigation
 ## (BoardTargets' `top<k>` sides from `row_seats`, BoardNavGraph's row,
-## OpponentChoicePrompt; hunterdurbin/godzilla-sim-issue-tracker#232), the turn tracker and
+## OpponentChoiceAsk; hunterdurbin/godzilla-sim-issue-tracker#232), the turn tracker and
 ## counter HUD (hunterdurbin/godzilla-sim-issue-tracker#233; the two-seat
 ## tracker is hidden), and choosing the table
 ## (hunterdurbin/godzilla-sim-issue-tracker#234).

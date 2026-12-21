@@ -165,7 +165,7 @@ phase the context is evaluated in. At Head-to-head it is always
   (`TARGET_BOARD`), `EffectHandler.target_board_pick` (a `TargetBoardPick`:
   each board's pickable zones, the cards picked so far, the count) lets the
   board light every candidate's cards at once, so a click on a card answers
-  both the board and the zone (OpponentChoicePrompt;
+  both the board and the zone (OpponentChoiceAsk, a BoardAsks ask;
   hunterdurbin/godzilla-sim-issue-tracker#232). It is presentation only —
   the engine never reads it back — and lives beside the port rather than in
   it because `choose_opponent` names candidates only (bots, scripted input

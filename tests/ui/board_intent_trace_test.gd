@@ -344,7 +344,7 @@ func _ready() -> void:
 	await _tick(2)
 	editor.toggle()
 	await _tick(2)
-	if zone_answer[0] != -2 or not _sel._zone_target_selecting:
+	if zone_answer[0] != -2 or not _board.asks.is_open(&"zone_target"):
 		_fail("a click the F4 editor consumed answered the zone prompt")
 		return
 	(opp_board.zone_slots[2] as Slot).slot_clicked.emit(3, 1)
@@ -412,10 +412,10 @@ func _ready() -> void:
 		choice_answer[0] = await _tm.player_input.choose_option(0, options, "trace: choose")
 	choice_ask.call()
 	await _tick(3)
-	if _sel._choice_buttons.size() != 2:
+	if _sel.choice_panel() == null or _sel.choice_panel().buttons.size() != 2:
 		_fail("choice panel did not show two buttons")
 		return
-	_sel._choice_buttons[1].pressed.emit()
+	_sel.choice_panel().buttons[1].pressed.emit()
 	await _tick(2)
 	golden.append("ANSWER seat=0 prompt=choice value=1 source=choice_button")
 	if choice_answer[0] != 1:

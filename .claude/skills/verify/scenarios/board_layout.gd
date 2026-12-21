@@ -48,9 +48,9 @@ func _until_turn(v: Node, seat: int) -> void:
 			v.board.btn_confirm.pressed.emit()
 		# All Together counter tie ("Choose your counter opponent"): the first
 		# one offered.
-		var choice: OpponentChoicePrompt = v.board.opponent_choice
-		if choice.is_open and not choice.candidates.is_empty():
-			choice.choose(choice.candidates[0], -1, &"verify")
+		var asks: BoardAsks = v.board.asks
+		if asks.is_open(&"opponent_choice") and not asks.view.offered.is_empty():
+			v.board.input_router.ask_gesture(BoardGesture.board(asks.view.offered[0], &"verify"))
 		await v.wait(0.25)
 	v.note("WARN seat %d never awaited an action (current=%d flow=%d)" % [seat, v.gs.current_player_id, v.tm.flow_state])
 

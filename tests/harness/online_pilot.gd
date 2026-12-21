@@ -339,39 +339,43 @@ func _ladder() -> void:
 		return
 
 	# 9. Choice buttons
-	if sel._choice_selecting and not sel._choice_buttons.is_empty():
+	if board.asks.is_open(ChoiceAsk.KIND):
+		var offered: Array[int] = board.asks.view.offered
+		if offered.is_empty():
+			return # Card flights playing: the options come back when they land
 		await _shot("choice")
-		var idx: int = rng.randi() % sel._choice_buttons.size()
-		_log("choice: option %d of %d" % [idx, sel._choice_buttons.size()])
-		sel._choice_buttons[idx].pressed.emit()
+		var idx: int = offered[rng.randi() % offered.size()]
+		var buttons: Array[Button] = sel.choice_panel().buttons
+		_log("choice: option %d of %d" % [idx, buttons.size()])
+		buttons[idx].pressed.emit()
 		return
 
 	# 10. Hand discard (multi-select then confirm)
-	if sel._discard_selecting:
+	if board.asks.is_open(HandDiscardAsk.KIND):
 		await _shot("hand_discard")
 		await _drive_hand_discard()
 		return
 
 	# 11. Hand card selection (single click resolves; sometimes skip)
-	if sel._hand_card_selecting:
+	if board.asks.is_open(HandCardAsk.KIND):
 		await _shot("hand_card_select")
 		_drive_hand_card_select()
 		return
 
 	# 12. Zone target
-	if sel._zone_target_selecting:
+	if board.asks.is_open(&"zone_target"):
 		await _shot("zone_target")
 		_drive_zone_target()
 		return
 
 	# 13. Multi-zone target (toggle zones then confirm)
-	if sel._zones_target_selecting:
+	if board.asks.is_open(&"zones_target"):
 		await _shot("zones_target")
 		await _drive_zones_target()
 		return
 
 	# 14. Strategy target
-	if sel._strategy_target_selecting:
+	if board.asks.is_open(StrategyTargetAsk.KIND):
 		await _shot("strategy_target")
 		_drive_strategy_target()
 		return
@@ -423,9 +427,9 @@ func _watchdog() -> void:
 		_fail("stalled %ds; fingerprint=%s busy=%s sel=[cs=%s zs=%s ds=%s hcs=%s zt=%s zst=%s st=%s cp=%s] conf=%s" % [
 			int(STALL_TIMEOUT_S), fingerprint, str(_busy),
 			str(sel.waiting_for_card_select), str(sel.waiting_for_zone_select),
-			str(sel._discard_selecting), str(sel._hand_card_selecting),
-			str(sel._zone_target_selecting), str(sel._zones_target_selecting),
-			str(sel._strategy_target_selecting), str(sel._choice_selecting),
+			str(board.asks.is_open(HandDiscardAsk.KIND)), str(board.asks.is_open(HandCardAsk.KIND)),
+			str(board.asks.is_open(ZoneTargetAsk.KIND)), str(board.asks.is_open(ZonesTargetAsk.KIND)),
+			str(board.asks.is_open(StrategyTargetAsk.KIND)), str(board.asks.is_open(ChoiceAsk.KIND)),
 			str(board._awaiting_confirmation),
 		])
 
@@ -492,97 +496,115 @@ func _drive_rankup() -> void:
 	card.card_clicked.emit(card)
 
 
+## Picks offered cards at random until the view's count is met, then
+## confirms. The picks are re-read from the view after each press.
 func _drive_hand_discard() -> void:
-	var pid: int = sel._discard_player_id
-	var hand_mgr: Node = board.hand_for(pid)
-	var need: int = sel._discard_count
-	var picked: Array[int] = []
+	var view: AskView = board.asks.view
+	var hand_mgr: CardManager = board.hand_for(view.hand_pid)
 	var guard := 0
-	while board.btn_confirm.disabled and guard < need + 8:
+	while board.asks.is_open(HandDiscardAsk.KIND) and board.asks.view.picked.size() < view.count \
+			and guard < view.count + 8:
 		guard += 1
-		var indices: Array = hand_mgr.selectable_indices.duplicate()
-		indices.shuffle()
-		var clicked := false
-		for i in indices:
-			if i not in picked:
-				picked.append(i)
-				hand_mgr.select_card_at(i)
-				clicked = true
-				break
-		if not clicked:
+		view = board.asks.view
+		var candidates: Array[int] = []
+		for i in view.offered:
+			if i not in view.picked:
+				candidates.append(i)
+		if candidates.is_empty():
 			break
+		hand_mgr.select_card_at(candidates[rng.randi() % candidates.size()])
 		await get_tree().process_frame
-	if not board.btn_confirm.disabled:
-		_log("hand discard: confirming %d cards" % picked.size())
+	if not board.asks.is_open(HandDiscardAsk.KIND):
+		return
+	view = board.asks.view
+	if view.picked.size() == view.count:
+		_log("hand discard: confirming %d cards" % view.picked.size())
 		board.btn_confirm.pressed.emit()
 	else:
-		_log("hand discard: could not fill %d picks (hand of %d) — waiting" % [need, hand_mgr.selectable_indices.size()])
+		_log("hand discard: could not fill %d picks (offered %s) — waiting" % [view.count, str(view.offered)])
 
 
 func _drive_hand_card_select() -> void:
-	if sel._hand_card_allow_skip and rng.randf() < 0.25:
+	var view: AskView = board.asks.view
+	if view.can_skip and rng.randf() < 0.25:
 		_log("hand card select: skip")
 		board.btn_confirm.pressed.emit()
 		return
-	var pid: int = sel._hand_card_player_id
-	var hand_mgr: Node = board.hand_for(pid)
-	var indices: Array = hand_mgr.selectable_indices
-	if indices.is_empty():
-		if sel._hand_card_allow_skip:
+	var cards: Array = view.offered
+	if cards.is_empty():
+		if view.can_skip:
 			board.btn_confirm.pressed.emit()
 		return
-	_log("hand card select: picking")
-	hand_mgr.select_card_at(indices[rng.randi() % indices.size()])
+	var hand_mgr: CardManager = board.hand_for(view.hand_pid)
+	var idx: int = cards[rng.randi() % cards.size()]
+	_log("hand card select: card %d of hand %d" % [idx, view.hand_pid])
+	hand_mgr.select_card_at(idx)
 
 
 func _drive_zone_target() -> void:
-	if sel._zone_target_allow_skip and rng.randf() < 0.2:
+	var view: AskView = board.asks.view
+	if view.can_skip and rng.randf() < 0.2:
 		_log("zone target: skip")
 		board.btn_confirm.pressed.emit()
 		return
-	var zones: Array = sel._zone_target_valid_zones
+	var zones: Array = view.offered
 	if zones.is_empty():
-		if sel._zone_target_allow_skip:
+		if view.can_skip:
 			board.btn_confirm.pressed.emit()
 		return
-	var target_board: Control = board.board_for(sel._zone_target_board_pid)
+	var target_board: Control = board.board_for(view.board_pid)
 	var idx: int = zones[rng.randi() % zones.size()]
-	_log("zone target: zone %d on board %d" % [idx + 1, sel._zone_target_board_pid])
-	target_board.zone_slots[idx].slot_clicked.emit(idx + 1, sel._zone_target_board_pid)
+	_log("zone target: zone %d on board %d" % [idx + 1, view.board_pid])
+	target_board.zone_slots[idx].slot_clicked.emit(idx + 1, view.board_pid)
 
 
+## Picks offered zones at random until the view's count is met, or, for an
+## "up to" prompt, a random 0..count of them, then confirms. The picks are
+## re-read from the view after each press: a press the prompt ignores (past
+## a rank budget, not yet the lowest) is not retried until another pick
+## lands, which may make it legal (lowest-first).
 func _drive_zones_target() -> void:
-	var target_board: Control = board.board_for(sel._zones_target_board_pid)
-	var want: int = sel._zones_target_count
-	if sel._zones_target_up_to:
-		want = clampi(1 + (rng.randi() % maxi(want, 1)), 1, want)
-	var guard := 0
-	while sel._zones_target_selected.size() < want and guard < want + 8:
-		guard += 1
-		var remaining: Array = []
-		for z in sel._zones_target_valid_zones:
-			if z not in sel._zones_target_selected \
-					and ZoneSelectConstraints.can_add(sel._zones_target_constraints, sel._zones_target_selected, z):
-				remaining.append(z)
-		if remaining.is_empty():
+	var view: AskView = board.asks.view
+	var board_pid: int = view.board_pid
+	var target_board: Control = board.board_for(board_pid)
+	var want: int = rng.randi_range(0, view.count) if view.up_to else view.count
+	var ignored: Array[int] = []
+	while board.asks.is_open(&"zones_target") and board.asks.view.picked.size() < want:
+		view = board.asks.view
+		var candidates: Array[int] = []
+		for zone in view.offered:
+			if zone not in view.picked and zone not in ignored:
+				candidates.append(zone)
+		if candidates.is_empty():
 			break
-		var idx: int = remaining[rng.randi() % remaining.size()]
-		target_board.zone_slots[idx].slot_clicked.emit(idx + 1, sel._zones_target_board_pid)
+		var idx: int = candidates[rng.randi() % candidates.size()]
+		var had: int = view.picked.size()
+		target_board.zone_slots[idx].slot_clicked.emit(idx + 1, board_pid)
 		await get_tree().process_frame
-	if not board.btn_confirm.disabled:
-		_log("zones target: confirming %d zones" % sel._zones_target_selected.size())
+		if board.asks.view.picked.size() > had:
+			ignored.clear()
+		else:
+			ignored.append(idx)
+	if not board.asks.is_open(&"zones_target"):
+		return
+	view = board.asks.view
+	if view.up_to or view.picked.size() == view.count:
+		_log("zones target: confirming %d zones" % view.picked.size())
 		board.btn_confirm.pressed.emit()
+	else:
+		_log("zones target: stuck at %d of %d picks (offered %s)" % [view.picked.size(), view.count, str(view.offered)])
 
 
 func _drive_strategy_target() -> void:
-	var indices: Array = sel._strategy_target_valid_indices
+	var view: AskView = board.asks.view
+	var indices: Array = view.offered
 	if indices.is_empty():
 		return
-	var target_board: Control = board.board_for(sel._strategy_target_board_pid)
+	var target_board: Control = board.board_for(view.board_pid)
 	var idx: int = indices[rng.randi() % indices.size()]
 	_log("strategy target: slot %d" % idx)
 	# Handler is bound with the strategy index; the two emitted args are unused.
-	target_board.strategy_slots[idx].slot_clicked.emit(0, sel._strategy_target_board_pid)
+	target_board.strategy_slots[idx].slot_clicked.emit(0, view.board_pid)
 
 
 # --- Main-phase / counter actions -------------------------------------------

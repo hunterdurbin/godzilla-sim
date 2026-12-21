@@ -18,11 +18,11 @@ func _ready() -> void:
 	var sel: Node = board.get_node("SelectionController")
 	var ids: Array[String] = ["EBP04-089", "EBP04-089"]
 	var opts: Array[String] = ["Inherited Life (Strategy 1)", "Inherited Life (Strategy 2)"]
-	sel._show_choice_selection(0, opts, "Choose ability", ids)
+	board.asks.open(ChoiceAsk.new(0, opts, "Choose ability", ids))
 	for i in range(5):
 		await get_tree().process_frame
 
-	var panel: PanelContainer = sel._choice_panel
+	var panel: ChoicePanel = sel.choice_panel()
 	assert(panel != null and is_instance_valid(panel), "no choice panel")
 	var pr: Rect2 = panel.get_global_rect()
 	var vp: Rect2 = board.get_viewport_rect()
@@ -48,7 +48,7 @@ func _ready() -> void:
 
 	# No big gap under the buttons: panel height ~= header + content + margins
 	# (20 stylebox margins + 6 separation between header and scroll).
-	var content_h: float = sel._choice_container.size.y + header.size.y + 26.0
+	var content_h: float = panel.container.size.y + header.size.y + 26.0
 	assert(absf(pr.size.y - content_h) <= 12.0, "gap mismatch: panel_h=%f content=%f" % [pr.size.y, content_h])
 
 	print("CHOICE_GEOM_TEST_PASS")

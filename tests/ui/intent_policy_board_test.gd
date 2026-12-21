@@ -62,6 +62,9 @@ var _mobile_before: bool
 
 
 func _ready() -> void:
+	# Card flights hold game-action offers until they land (FlightQueue.holds):
+	# off, so the offers re-derive at once, whatever settings.cfg says.
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map()
 	_mobile_before = GameSettings.use_mobile_layout
 	GameSettings.use_mobile_layout = false
@@ -310,25 +313,27 @@ func _check_prompts() -> bool:
 		choice_answer[0] = await _tm.player_input.choose_option(0, options, "policy: choose")
 	choice_ask.call()
 	await _tick(3)
-	if _sel._choice_buttons.size() != 2 or not _sel._choice_buttons[1].disabled:
+	var choice_buttons: Array[Button] = _sel.choice_panel().buttons if _sel.choice_panel() else []
+	if choice_buttons.size() != 2 or not choice_buttons[1].disabled \
+			or not _board.asks.view.offered.is_empty():
 		_fail("the choice options are offered though the policy refuses their answers")
 		return false
-	_board.input_router.press_button(_sel._choice_buttons[1])
+	_board.input_router.press_button(choice_buttons[1])
 	await _tick(2)
 	_expected.append("ANSWER prompt=choice value=1 source=choice_button")
-	if not _sel._choice_selecting or choice_answer[0] != -2:
+	if not _board.asks.is_open(ChoiceAsk.KIND) or choice_answer[0] != -2:
 		_fail("a refused choice answer closed the panel")
 		return false
 
 	# --- Answers allowed: the same input answers both prompts ---
 	_policy.allow_answers = true
 	_board.refresh_actions()
-	if _sel._choice_buttons[1].disabled:
+	if choice_buttons[1].disabled or _board.asks.view.offered != [0, 1]:
 		_fail("refresh_actions did not re-enable the allowed choice options")
 		return false
-	_board.input_router.press_button(_sel._choice_buttons[1])
+	_board.input_router.press_button(choice_buttons[1])
 	await _tick(2)
-	if _sel._choice_selecting or choice_answer[0] != 1:
+	if _board.asks.is_open() or choice_answer[0] != 1:
 		_fail("the allowed choice answer did not resolve (got %d)" % choice_answer[0])
 		return false
 	b_card = _find_card(overlay, b["id"])
