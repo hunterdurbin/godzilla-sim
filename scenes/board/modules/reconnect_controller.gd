@@ -347,8 +347,8 @@ func _on_opponent_reconnected(_peer_id: int) -> void:
 		await get_tree().create_timer(0.2).timeout
 		if not is_inside_tree():
 			return
-		RpcLogger.log_send("receive_game_ended", 4 + len("STR_LOG_REASON_OPPONENT_DISCONNECTED"))
-		_board._sync._rpc_receive_game_ended.rpc(_table.viewer(), "STR_LOG_REASON_OPPONENT_DISCONNECTED")
+		RpcLogger.log_send("receive_game_ended", 4 + len(TurnManager.REASON_OPPONENT_DISCONNECTED))
+		_board._sync._rpc_receive_game_ended.rpc(_table.viewer(), TurnManager.REASON_OPPONENT_DISCONNECTED)
 		# Show rematch button now that opponent is back
 		_board.btn_rematch.visible = true
 		_board.btn_rematch.disabled = false

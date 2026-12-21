@@ -609,8 +609,9 @@ func concede(loser_id: int) -> void:
 
 
 ## `winner_id` claims the win: its opponent left the match and did not come
-## back within the host's grace (the host checked it), so the game ends
-## with the disconnect reason. Does nothing once the game is over.
+## back within the host's grace (the host checked it), so the game ends:
+## game_ended(winner_id, REASON_OPPONENT_DISCONNECTED), after the game-over
+## log line. Does nothing once the game is over.
 func claim_win(winner_id: int) -> void:
 	_on_game_over(winner_id, REASON_OPPONENT_DISCONNECTED)
 

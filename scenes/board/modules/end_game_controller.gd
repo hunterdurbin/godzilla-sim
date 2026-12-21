@@ -26,7 +26,7 @@ var rematch_deck_changed: bool = false
 var rematch_deck_name: String = ""
 var stats_uploaded: bool = false
 
-const REASON_DISCONNECT := "STR_LOG_REASON_OPPONENT_DISCONNECTED"
+const REASON_DISCONNECT := TurnManager.REASON_OPPONENT_DISCONNECTED
 
 
 ## A disconnect-reason game end with the opponent still absent means nobody is
@@ -260,23 +260,26 @@ func on_rematch_pressed() -> void:
 			"monster": data.get("monster", []),
 			"main": data.get("main", []),
 		})
-		RpcLogger.log_send("rematch_with_deck", payload.length())
-		_board._sync._rpc_rematch_with_deck.rpc(payload)
+		_board._sync.send_to_peers(_board._sync._rpc_rematch_with_deck, [payload])
 	else:
-		RpcLogger.log_send("rematch_requested", 0)
-		_board._sync._rpc_rematch_requested.rpc()
+		_board._sync.send_to_peers(_board._sync._rpc_rematch_requested)
 
 	if NetworkManager.is_host():
 		# MatchHost counts this screen's request with the client's and, once
-		# both asked, the board restarts (GameBoard._on_rematch_agreed).
+		# both asked, emits rematch_agreed, on which GameBoard restarts
+		# (_execute_rematch).
 		_session.match_host.rematch_requested(_table.viewer())
 
 
-## Rematch negotiation only happens once the match has ended — the one check
-## every rematch RPC handler here passes, whichever adapter (host or client)
-## forwarded it (hunterdurbin/godzilla-sim-issue-tracker#202). The end-game
-## panel is the right signal: it is where a player presses Rematch, and a
-## disconnect win shows it without setting turn_manager.is_game_over.
+## Rematch negotiation only happens once the match has ended
+## (hunterdurbin/godzilla-sim-issue-tracker#202): the check of the RPC
+## handlers here. A client's adapter forwards the host's request, deck
+## change, execute and decline; a host's adapter only the decline (its
+## requests go to MatchHost, which checks the engine's game over). A client
+## runs no engine, so the end-game panel is its signal: it is where a player
+## presses Rematch. (A relay host's claimed win now ends the engine too; only
+## a LAN disconnect shows the panel with no game over, and offers no
+## Rematch.)
 func _rematch_open() -> bool:
 	if _board.end_game_panel.visible:
 		return true

@@ -1189,8 +1189,9 @@ func _on_match_reset() -> void:
 	_client_modifier_breakdowns = {}
 
 
-## The rematch, on both peers (the host's EndGameController once both
-## players asked; a client's when the host tells it to). A host restarts
+## The rematch, on both peers (a host's on MatchHost's rematch_agreed once
+## every player asked, or on the press at an IMMEDIATE table; a client's
+## when the host tells it to). A host restarts
 ## through MatchHost (prepare_restart: the session's reset, on whose
 ## match_reset every module resets itself, the old match torn down, the
 ## clients told, the next match seeded and built), adds the board's own,

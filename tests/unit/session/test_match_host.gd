@@ -22,6 +22,7 @@ class RecordingSync extends MultiplayerSync:
 	var sent: Array = []
 	var broadcasts: int = 0
 	var flushes: int = 0
+	var rematch_resets: int = 0
 
 	func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
 		sent.append([seat, String(rpc_method.get_method())] + args)
@@ -34,8 +35,6 @@ class RecordingSync extends MultiplayerSync:
 
 	func flush_broadcast() -> void:
 		flushes += 1
-
-	var rematch_resets: int = 0
 
 	func reset_for_rematch() -> void:
 		rematch_resets += 1

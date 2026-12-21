@@ -51,8 +51,9 @@ signal rematch_deck_changed(seat: int, deck_name: String, monster_entries: Array
 ## changed deck, already handed over through rematch_deck_changed): the board
 ## can say so before the rematch may be agreed.
 signal rematch_asked(seat: int, deck_changed: bool)
-## Every player has asked for a rematch: the board builds the next match's
-## config and calls restart().
+## Every player has asked for a rematch: the board restarts with the next
+## match's config (the dedicated server restart(), GameBoard
+## prepare_restart() and begin() a frame later).
 signal rematch_agreed
 ## Resumes the first-player wait: the chosen seat, or -1 when the match was
 ## discarded mid-wait.
