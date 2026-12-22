@@ -176,7 +176,7 @@ func _ready() -> void:
 	search._on_view_board()
 	await _tick(2)
 	assert(not search.visible, "View Board did not hide the overlay")
-	assert(board._minimize_chip.visible, "minimize chip not shown")
+	assert(board.look.minimize_chip.visible, "minimize chip not shown")
 	assert(nav._is_active(), "board cursor did not resume while minimized")
 	assert(GamepadHelper.is_top_context(board), "board not top context while minimized")
 
@@ -184,7 +184,7 @@ func _ready() -> void:
 	await _press_button(JOY_BUTTON_B)
 	await _tick(3)
 	assert(search.visible, "B did not restore the minimized overlay")
-	assert(not board._minimize_chip.visible, "chip still visible after restore")
+	assert(not board.look.minimize_chip.visible, "chip still visible after restore")
 	assert(_is_grid_card(_focus_owner(board)), "restore did not re-focus the grid")
 
 	# B again skips (allow_skip) and resolves with {}.

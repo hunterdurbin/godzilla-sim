@@ -43,6 +43,11 @@ Together choose-opponent prompt: a PICK_ANY pick across three opponents by
 mouse and by controller, a SINGLE pick and a counter tie.
 `scenarios/at_first_player.gd` (`SCENARIO_SEATS=3`, with or without
 `SCENARIO_BOT=1`) checks that the drawn first player starts, with no chooser.
+`scenarios/viewers.gd` (desktop and `SCENARIO_MOBILE=1`) clicks through the
+board's looking (LookController): the discard pile, the monster deck, a
+zone's stack, the monster's zone with its monster stack, a strategy card
+with the stacks under it (EBP05-058), a right-click zoom, and a deck search
+parked on the minimize chip while a viewer opens; read its `RESULT` line.
 `scenarios/board_layout.gd` shoots the board on every seat's turn
 (`turn_<seat>`, flights off, solid turn outline): run it before and after a
 board layout change at a fixed seed and diff the PNGs.

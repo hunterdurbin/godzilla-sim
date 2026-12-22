@@ -848,7 +848,7 @@ func _cleanup_prompt_previews() -> void:
 			_mount_stack_hover_slot.call_deferred()
 		_prompt_preview_root.queue_free()
 		# A preview freed mid-hover never fires mouse_exited
-		_board._hide_card_preview()
+		_board.look.hide_card_preview()
 	_prompt_preview_root = null
 	_prompt_preview_card = null
 	if had_row:
@@ -975,7 +975,7 @@ func _free_stack_hover_node() -> void:
 				and node.get_parent() == _prompt_preview_root
 		node.queue_free()
 		# A preview freed mid-hover never fires mouse_exited
-		_board._hide_card_preview()
+		_board.look.hide_card_preview()
 		if was_in_row:
 			prompt_previews_changed.emit() # The row lost its last hint_<i> slot
 	_stack_hover_preview = null
@@ -1105,14 +1105,14 @@ func _make_card_preview(base_id: String, preview_size: Vector2) -> Control:
 		card.set_card_data_dict(_resolve_choice_card(base_id))
 	card.custom_minimum_size = preview_size
 	card.size = preview_size
-	OverlayGridUtil.set_gallery_hover(card, _board._show_card_zoom)
+	OverlayGridUtil.set_gallery_hover(card, _board.look.show_card_zoom)
 	card.card_clicked.connect(func(c: Control) -> void:
-		_board._show_card_zoom(c.card_data, 0))
+		_board.look.show_card_zoom(c.card_data, 0))
 	# Hover mirrors the card to the big right-side preview panel (no-op on
 	# mobile, which uses tap-to-zoom instead).
 	card.mouse_entered.connect(func() -> void:
-		_board._show_card_preview(card.card_data, 0))
-	card.mouse_exited.connect(_board._hide_card_preview)
+		_board.look.show_card_preview(card.card_data, 0))
+	card.mouse_exited.connect(_board.look.hide_card_preview)
 	return card
 
 

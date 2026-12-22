@@ -155,7 +155,7 @@ override them.
    over it and collapse the step dialog (no Next), so the lesson layer now
    **parks an answer prompt that opens on an explain step** on the board's
    minimize chip and brings it back on the action step that answers it
-   (`LessonLayer._park_prompt`, `GameBoard.park_answer_prompt`): steps 9-10
+   (`LessonLayer._park_prompt`, `GameBoard.look.park_answer_prompt`): steps 9-10
    read the board the counter left. The viewer's own title says what to
    pick; the step 11 dialog collapses to its header while it is open, as on
    every gallery prompt, which is why the explanation is step 10's.

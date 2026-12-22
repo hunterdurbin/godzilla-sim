@@ -6,7 +6,7 @@ extends Control
 ## resolution-order choice buttons) plus its location label, so the player
 ## always knows WHICH ability the modal belongs to.
 
-var zoom_requested: Callable # Board's _show_card_zoom; wired like the router callbacks
+var zoom_requested: Callable # LookController.show_card_zoom; wired like the router callbacks
 
 var _panel: PanelContainer
 var _thumb: TextureRect

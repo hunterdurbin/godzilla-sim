@@ -88,7 +88,9 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## `asks.is_open(kind)`.
 @onready var asks: BoardAsks = $BoardAsks
 @onready var _fx_highlight: EffectHighlightController = $EffectHighlightController
-@onready var _zoom_ctl: CardZoomController = $CardZoomController
+## All the board's looking: zoom, previews, the grid viewers, the minimize
+## chip (hunterdurbin/godzilla-sim-issue-tracker#279).
+@onready var look: LookController = $LookController
 @onready var _lobby_bot: LobbyBotController = $LobbyBotController
 @onready var _nav: GamepadBoardNav = $GamepadBoardNav
 ## Spotlight / controller-nav name table (public: the lesson runner reads it).
@@ -190,9 +192,6 @@ var btn_restart_lesson: Button:
 @onready var discard_view_close: Button = $DiscardViewOverlay/DiscardViewPanel/VBox/CloseButton
 @onready var discard_view_stacked: CheckButton = $DiscardViewOverlay/DiscardViewPanel/VBox/StackedToggle
 
-var _view_board_source_overlay: Control = null
-var _minimize_chip: MinimizeChip = null
-
 # Monster deck view UI references
 @onready var monster_deck_view_overlay: CardGridViewerUI = $MonsterDeckViewOverlay
 # Internal refs kept ONLY for the mobile styling pass
@@ -213,11 +212,6 @@ var _minimize_chip: MinimizeChip = null
 # the header name updates that remain on the board during extraction)
 var _turn_tracker_headers: Array:
 	get: return _tracker.headers
-
-# Card hover preview
-var _preview_container: Control
-var _preview_bg: Panel
-var _preview_card: Control
 
 
 # State tracking
@@ -363,14 +357,12 @@ func _ready() -> void:
 	_router.on_pre_remote_dispatch = _flush_broadcast
 	_router.on_pending_interaction = func(method: String, args: Array, player_id: int) -> void:
 		_pending_interaction = {"method": method, "args": args, "player": player_id}
-	_router.on_view_board_request = _on_overlay_view_board
-	_router.card_zoom_request = _show_card_zoom
+	_router.on_view_board_request = look.minimize_prompt
+	_router.card_zoom_request = look.show_card_zoom
 	_router.ability_banner_show = _ability_banner.show_ability
 	_router.ability_banner_hide = _ability_banner.hide_banner
 	_router.answer_sink = input_router.submit
-	_ability_banner.zoom_requested = _show_card_zoom
-	card_zoom_overlay.on_hidden = _on_card_zoom_hidden
-	card_zoom_overlay.on_source_clicked = _zoom_to_source
+	_ability_banner.zoom_requested = look.show_card_zoom
 	_router.register_handler("deck_search", deck_search_overlay.show_prompt)
 	_router.register_handler("deck_arrange", deck_arrange_overlay.show_prompt)
 	_router.register_handler("card_select", card_pool_select_overlay.show_prompt)
@@ -434,23 +426,15 @@ func _ready() -> void:
 	btn_rematch.pressed.connect(_on_rematch_pressed)
 	btn_end_menu.pressed.connect(_on_main_menu_pressed)
 
-	# Connect hand right-click for card zoom (bind player_id to filter opponent's hand)
-	for seat in range(player_hands.size()):
-		player_hands[seat].hand_card_right_clicked.connect(_on_hand_card_right_clicked.bind(seat))
-
 	# Listen for disconnects in multiplayer
 	if _session.table.has_remote_seats():
 		NetworkManager.is_in_game = true
 		_reconnect.setup()
 
-	# Minimize chip: restores a "View Board"-minimized selection overlay
-	_minimize_chip = MinimizeChip.new()
-	_minimize_chip.pressed.connect(_on_minimize_chip_pressed)
-	add_child(_minimize_chip)
-	# Prompt overlays die silently on game end — drop the chip with them
-	end_game_panel.visibility_changed.connect(func() -> void:
-		if end_game_panel.visible:
-			_clear_minimize_chip())
+	# Looking: the minimize chip (restores a "View Board"-minimized prompt),
+	# the zoom overlay's hooks, the hands' right-click zoom, the log's card
+	# hover and reshuffle links.
+	look.setup()
 	_hand.setup()
 	opponent_hand_button_stack.visible = not _session.table.has_remote_seats()
 
@@ -475,20 +459,7 @@ func _ready() -> void:
 
 	_setup_rematch_deck_select()
 
-	for pboard in player_boards:
-		# Discard view, monster deck view, zone stack view
-		pboard.discard_clicked.connect(_on_discard_clicked)
-		pboard.monster_deck_clicked.connect(_on_monster_deck_clicked)
-		pboard.zone_slot_clicked.connect(_on_zone_slot_clicked)
-		pboard.strategy_slot_clicked.connect(_on_strategy_slot_clicked)
-		# Card zoom (right-click)
-		pboard.zone_slot_right_clicked.connect(_on_zone_slot_right_clicked)
-		pboard.strategy_slot_right_clicked.connect(_on_strategy_slot_right_clicked)
-
-	# Log card chips preview on hover; the reshuffle link opens its snapshot.
-	log_view.card_hovered.connect(_on_log_card_hovered)
-	log_view.card_unhovered.connect(_on_log_card_unhovered)
-	log_view.link_clicked.connect(_on_log_link_clicked)
+	# Every board's slot and pile clicks go to BoardInputRouter (`setup`).
 
 	# Hide overlays and prompts
 	end_game_panel.visible = false
@@ -511,37 +482,7 @@ func _ready() -> void:
 	GamepadHelper.register_modal(end_game_panel, func() -> Control: return btn_rematch)
 
 	# Card hover preview panel (right side of screen)
-	_preview_container = Control.new()
-	_preview_container.anchor_left = 0.75
-	_preview_container.anchor_right = 0.995
-	_preview_container.anchor_top = 0.05
-	_preview_container.anchor_bottom = 0.75
-	_preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview_container.z_index = 100
-	_preview_container.visible = false
-	add_child(_preview_container)
-
-	_preview_bg = Panel.new()
-	_preview_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg_style := StyleBoxFlat.new()
-	bg_style.bg_color = Color(0.0, 0.0, 0.0, 0.4)
-	bg_style.corner_radius_top_left = 8
-	bg_style.corner_radius_top_right = 8
-	bg_style.corner_radius_bottom_left = 8
-	bg_style.corner_radius_bottom_right = 8
-	_preview_bg.add_theme_stylebox_override("panel", bg_style)
-	_preview_container.add_child(_preview_bg)
-
-	_preview_card = card_scene.instantiate()
-	_preview_card.drag_enabled = false
-	_preview_card.hover_scale = 1.0
-	_preview_card.hover_lift = 0.0
-	_preview_container.add_child(_preview_card)
-	_set_mouse_filter_ignore_recursive(_preview_card)
-
-	for pboard in player_boards:
-		pboard.card_preview_requested.connect(_show_card_preview)
-		pboard.card_preview_cleared.connect(_hide_card_preview)
+	look.build_preview_panel()
 
 	# Position hands over hand spaces (deferred so layout is resolved)
 	call_deferred("_position_hands")
@@ -1051,7 +992,6 @@ func _on_match_reset() -> void:
 	_action_pending = false
 	_awaiting_confirmation = false
 	_confirmation_seat = -1
-	_clear_minimize_chip()
 
 
 ## The rematch, on both peers (a host's on MatchHost's rematch_agreed once
@@ -1120,8 +1060,8 @@ func _input(event: InputEvent) -> void:
 		if not _mobile_chat_bar.get_global_rect().has_point(event.global_position):
 			_close_mobile_chat_bar()
 
-	# Card zoom: pinch/pan/magnify/dismiss handling lives on the overlay
-	if card_zoom_overlay.handle_input(event):
+	# Card zoom: pinch/pan/magnify/dismiss (LookController, the overlay's)
+	if look.handle_input(event):
 		get_viewport().set_input_as_handled()
 		return
 
@@ -1139,8 +1079,8 @@ func _input(event: InputEvent) -> void:
 		if _nav and _nav.consume_cancel_for_effects_return():
 			get_viewport().set_input_as_handled()
 			return
-		if card_zoom_overlay.visible:
-			card_zoom_overlay.hide_zoom()
+		if look.cancel_zoom():
+			pass # Closed the zoom
 		elif board_editor_overlay.handle_cancel():
 			pass # Consumed: cancelled placing / closed inspector / hid the editor
 		elif deck_arrange_overlay.visible:
@@ -1150,14 +1090,10 @@ func _input(event: InputEvent) -> void:
 		elif deck_search_overlay.visible:
 			# ESC dismisses only when skip is allowed; otherwise the prompt is mandatory.
 			deck_search_overlay.try_skip()
-		elif discard_view_overlay.visible:
-			discard_view_overlay.try_close()
-		elif monster_deck_view_overlay.visible:
-			monster_deck_view_overlay.try_close() # Refused during mandatory rank-up
-		elif zone_stack_view_overlay.visible:
-			zone_stack_view_overlay.try_close()
-		elif _minimize_chip.visible:
-			_restore_minimized_overlay()
+		elif look.cancel_viewer():
+			pass # A viewer's close (refused during a mandatory rank-up)
+		elif look.has_minimized():
+			look.restore_minimized()
 		elif _is_mobile_layout and _mobile.fab_expanded():
 			_collapse_fab_instant()
 		elif input_router.cancel_key():
@@ -1284,71 +1220,6 @@ func _restore_expanded_opponent_hand() -> void:
 	_layout._restore_expanded_opponent_hand()
 
 
-func _on_overlay_view_board(overlay: Control) -> void:
-	# One minimized overlay at a time: re-show any previously stashed one.
-	if _view_board_source_overlay and _view_board_source_overlay != overlay:
-		_restore_minimized_overlay()
-	_view_board_source_overlay = overlay
-	var info: Dictionary = overlay.get_minimize_info() if overlay.has_method("get_minimize_info") else {}
-	var title: String = str(info.get("title", ""))
-	if title.is_empty():
-		title = tr("STR_GB_SHOW_CARDS")
-	_minimize_chip.show_chip(title, int(info.get("count", 0)), _is_mobile_layout)
-	# If the overlay becomes visible by ANY path (chip restore, reconnect
-	# re-prompt, a second reveal reusing the same overlay), clear the chip.
-	if not overlay.visibility_changed.is_connected(_on_minimized_overlay_visibility_changed):
-		overlay.visibility_changed.connect(_on_minimized_overlay_visibility_changed)
-
-
-## Minimize the open answer prompt — a gallery the engine waits on for a
-## game-action answer (rank-up pick, deck search, deck arrange, card
-## select; a reveal is looking, not one) — to the minimize chip, as its View
-## Board does. A lesson parks a prompt that opens on an explain step until
-## the action step that answers it (LessonLayer). True when one was parked.
-func park_answer_prompt() -> bool:
-	var prompt: Control = null
-	if monster_deck_view_overlay.visible and monster_deck_view_overlay.rankup_selecting:
-		prompt = monster_deck_view_overlay
-	for overlay: Control in [deck_search_overlay, deck_arrange_overlay, card_pool_select_overlay]:
-		if prompt == null and overlay.visible:
-			prompt = overlay
-	if prompt == null:
-		return false
-	prompt.visible = false
-	_on_overlay_view_board(prompt)
-	return true
-
-
-## Show the prompt the minimize chip holds again (a parked or minimized one).
-func unpark_answer_prompt() -> void:
-	_restore_minimized_overlay()
-
-
-func _on_minimize_chip_pressed() -> void:
-	_restore_minimized_overlay()
-
-
-func _restore_minimized_overlay() -> void:
-	var overlay := _view_board_source_overlay
-	_clear_minimize_chip()
-	if overlay and is_instance_valid(overlay):
-		overlay.visible = true
-
-
-func _on_minimized_overlay_visibility_changed() -> void:
-	if _view_board_source_overlay and _view_board_source_overlay.visible:
-		_clear_minimize_chip()
-
-
-func _clear_minimize_chip() -> void:
-	if _minimize_chip:
-		_minimize_chip.hide_chip()
-	if _view_board_source_overlay and is_instance_valid(_view_board_source_overlay) \
-			and _view_board_source_overlay.visibility_changed.is_connected(_on_minimized_overlay_visibility_changed):
-		_view_board_source_overlay.visibility_changed.disconnect(_on_minimized_overlay_visibility_changed)
-	_view_board_source_overlay = null
-
-
 # --- Deck arrange overlay UI ---
 
 # --- Card select overlay UI ---
@@ -1414,29 +1285,6 @@ func _resolve_attention_card(loc: Dictionary) -> Control:
 	return _fx_highlight._resolve_attention_card(loc)
 
 
-func _on_discard_clicked(pid: int) -> void:
-	if board_editor_overlay.intercept_board_click("discard", pid, -1):
-		return
-	var player := _get_player_state(pid)
-	var cards: Array[Dictionary] = player.discard_pile.duplicate(true)
-	cards.reverse()
-	var pname := GameLog.player_name(pid)
-	discard_view_overlay.show_cards(cards, tr("STR_GB_DISCARD_TITLE_FMT") % [pname, cards.size()])
-
-
-# --- Monster deck view UI ---
-
-func _on_monster_deck_clicked(pid: int) -> void:
-	if board_editor_overlay.intercept_board_click("monster_deck", pid, -1):
-		return
-	# Only allow viewing your own monster deck
-	if _session.table.is_remote(pid):
-		return
-	var player := _get_player_state(pid)
-	var cards: Array[Dictionary] = player.monster_deck.duplicate(true)
-	monster_deck_view_overlay.show_cards(cards, tr("STR_GB_MONSTER_DECK_TITLE_FMT") % cards.size())
-
-
 # --- Monster rank-up selection UI ---
 
 ## Hide the active-ability banner and drop any stale remote-banner data
@@ -1455,193 +1303,6 @@ func _show_monster_rankup(monsters: Array, valid_indices: Array[int], prompt: St
 			return resolve_cb.call(index, func() -> void:
 				btn_confirm.disabled = true
 				close.call()))
-
-
-# --- Zone stack view UI ---
-
-func _stack_view_header(single_key: String, under_key: String, n: int, total: int) -> String:
-	## Build a stack view title. When the stack has cards under the top card,
-	## use the "{U} Under" variant so the top-vs-under split is explicit.
-	if total > 1:
-		return tr(under_key) \
-			.replace("{N}", str(n)) \
-			.replace("{C}", str(total)) \
-			.replace("{U}", str(total - 1))
-	return tr(single_key).replace("{N}", str(n)).replace("{C}", str(total))
-
-
-func _on_zone_slot_clicked(zone_num: int, pid: int) -> void:
-	if board_editor_overlay.intercept_board_click("zone", pid, zone_num - 1):
-		return
-	if asks.view.takes_zone_slots:
-		input_router.zone_slot_clicked(pid, zone_num - 1)
-		return
-	var player := _get_player_state(pid)
-	var zone_idx: int = zone_num - 1
-	if zone_idx < 0 or zone_idx >= 8:
-		return
-	var stack: Array = player.get_zone_stack(zone_idx)
-	# Include the monster card if this is the monster's zone
-	var has_monster: bool = not player.current_monster.is_empty() and (player.monster_zone - 1) == zone_idx
-	if stack.is_empty() and not has_monster:
-		return
-	var cards: Array[Dictionary] = []
-	if has_monster:
-		cards.append(player.current_monster)
-		for m in player.monster_stack:
-			cards.append(m)
-	for card_data in stack:
-		cards.append(card_data)
-	zone_stack_view_overlay.show_cards(cards, _stack_view_header(
-		"STR_GB_ZONE_HEADER_FMT", "STR_GB_ZONE_HEADER_UNDER_FMT", zone_num, cards.size()))
-
-
-# --- Card zoom (right-click) UI ---
-
-func _on_zone_slot_right_clicked(zone_num: int, pid: int) -> void:
-	var player := _get_player_state(pid)
-	var zone_idx: int = zone_num - 1
-	if zone_idx < 0 or zone_idx >= 8:
-		return
-	# Show the monster card if this is the monster's zone, otherwise the top battle card
-	var card_data: Dictionary = {}
-	var zoom_ctx: Dictionary = {}
-	if not player.current_monster.is_empty() and (player.monster_zone - 1) == zone_idx:
-		card_data = player.current_monster
-		zoom_ctx = {"player_id": pid, "location": "monster"}
-	elif player.zone_has_cards(zone_idx):
-		card_data = player.get_zone_top_card(zone_idx)
-		zoom_ctx = {"player_id": pid, "location": "zone", "index": zone_idx}
-	if card_data.is_empty():
-		return
-	_show_card_zoom(card_data, 0, zoom_ctx)
-
-
-func _on_strategy_slot_right_clicked(strategy_idx: int, pid: int) -> void:
-	var player := _get_player_state(pid)
-	if strategy_idx < 0 or strategy_idx >= player.strategy_zones.size():
-		return
-	var card_data: Dictionary = player.strategy_zones[strategy_idx]
-	if card_data.is_empty():
-		return
-	_show_card_zoom(card_data, 0, {"player_id": pid, "location": "strategy", "index": strategy_idx})
-
-
-func _on_strategy_slot_clicked(strategy_idx: int, pid: int) -> void:
-	if board_editor_overlay.intercept_board_click("strategy", pid, strategy_idx):
-		return
-	if asks.view.takes_strategy_slots:
-		input_router.strategy_slot_clicked(pid, strategy_idx)
-		return
-	var player := _get_player_state(pid)
-	if strategy_idx < 0 or strategy_idx >= player.strategy_zones.size():
-		return
-	var card_data: Dictionary = player.strategy_zones[strategy_idx]
-	if card_data.is_empty():
-		return
-	var stack: Array = []
-	if strategy_idx < player.strategy_zone_stacks.size():
-		stack = player.strategy_zone_stacks[strategy_idx]
-	var cards: Array[Dictionary] = [card_data]
-	for c in stack:
-		cards.append(c)
-	# Battle-card stacks placed under it (EBP05-058), each top first.
-	for held: Array in player.get_stacks_under_strategy(str(card_data.get("id", ""))):
-		for c: Dictionary in held:
-			cards.append(c)
-	zone_stack_view_overlay.show_cards(cards, _stack_view_header(
-		"STR_GB_STRATEGY_HEADER_FMT", "STR_GB_STRATEGY_HEADER_UNDER_FMT", strategy_idx + 1, cards.size()))
-
-
-func _on_card_long_press_zoom(card: Control) -> void:
-	_zoom_ctl._on_card_long_press_zoom(card)
-
-
-func _on_hand_card_right_clicked(card: Control, hand_player_id: int) -> void:
-	_zoom_ctl._on_hand_card_right_clicked(card, hand_player_id)
-
-
-func _show_card_zoom(card_data: Dictionary, play_cost_modifier: int = 0, zoom_ctx: Dictionary = {}, power_preview: int = 0) -> void:
-	_zoom_ctl._show_card_zoom(card_data, play_cost_modifier, zoom_ctx, power_preview)
-
-
-func _zoom_player_state(pid: int) -> PlayerState:
-	return _zoom_ctl._zoom_player_state(pid)
-
-
-func _hand_zoom_ctx(card_data: Dictionary, hand_player_id: int) -> Dictionary:
-	return _zoom_ctl._hand_zoom_ctx(card_data, hand_player_id)
-
-
-func _infer_zoom_ctx(card_data: Dictionary) -> Dictionary:
-	return _zoom_ctl._infer_zoom_ctx(card_data)
-
-
-func _zoom_to_source(template_id: String) -> void:
-	_zoom_ctl._zoom_to_source(template_id)
-
-
-func _zoom_entries_for(zoom_ctx: Dictionary) -> Array:
-	return _zoom_ctl._zoom_entries_for(zoom_ctx)
-
-
-func _front_load_variable_base(out: Array) -> void:
-	_zoom_ctl._front_load_variable_base(out)
-
-
-func _on_card_zoom_hidden() -> void:
-	_zoom_ctl._on_card_zoom_hidden()
-
-
-func _show_card_preview(data: Dictionary, play_cost_modifier: int = 0, power_preview: int = 0) -> void:
-	_zoom_ctl._show_card_preview(data, play_cost_modifier, power_preview)
-
-
-func _show_normal_preview() -> void:
-	_zoom_ctl._show_normal_preview()
-
-
-func _show_strategy_preview() -> void:
-	_zoom_ctl._show_strategy_preview()
-
-
-func _hide_card_preview() -> void:
-	_zoom_ctl._hide_card_preview()
-
-
-func _on_log_card_hovered(card_id: String) -> void:
-	var data: Dictionary = CardData.get_card_by_id(card_id)
-	if not data.is_empty():
-		_show_card_preview(data)
-
-
-func _on_log_card_unhovered() -> void:
-	_hide_card_preview()
-
-
-func _on_log_link_clicked(m: String) -> void:
-	if m.begins_with("reshuffle:"):
-		_hide_card_preview()
-		_show_reshuffle_snapshot(m.substr("reshuffle:".length()))
-
-
-func _show_reshuffle_snapshot(ids_csv: String) -> void:
-	## Reuse the discard-view overlay to show a read-only snapshot of the cards that
-	## were shuffled from the discard pile back into the deck. ids_csv is the
-	## comma-joined base card ids encoded in the log line's meta.
-	var cards: Array[Dictionary] = []
-	for id in ids_csv.split(",", false):
-		var data: Dictionary = CardData.get_card_by_id(id)
-		if not data.is_empty():
-			cards.append(data.duplicate(true))
-	discard_view_overlay.show_cards(cards, tr("STR_GB_RESHUFFLE_SNAPSHOT_TITLE_FMT") % cards.size())
-
-
-func _set_mouse_filter_ignore_recursive(node: Control) -> void:
-	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in node.get_children():
-		if child is Control:
-			_set_mouse_filter_ignore_recursive(child)
 
 
 # --- Multiplayer: State broadcast (host -> client) ---

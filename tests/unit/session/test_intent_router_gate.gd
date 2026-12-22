@@ -57,6 +57,17 @@ class FakeBoard extends Node:
 	## The board's one open ask (BoardAsks): the router stages intents there.
 	var asks: BoardAsks = null
 
+	## Named GameBoard and holding a GameSession, so the router's
+	## `BoardModule.find_table` finds its (unbound) TableView.
+	func _init() -> void:
+		name = "GameBoard"
+		var session := GameSession.new()
+		session.name = "GameSession"
+		var sync := MultiplayerSync.new()
+		sync.name = "MultiplayerSync"
+		session.add_child(sync)
+		add_child(session)
+
 	func _get_player_state(_seat: int) -> PlayerState:
 		return hand_state
 
