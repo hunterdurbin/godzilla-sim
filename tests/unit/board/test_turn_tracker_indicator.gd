@@ -4,8 +4,8 @@ extends GdUnitTestSuite
 ## the playmat outline and the turn toast follow the seat a person plays at
 ## this screen, so in hotseat every seat's turn is "your turn"; a bot's, a
 ## lesson script's or a remote seat's turn is the opponent's
-## (hunterdurbin/godzilla-sim-issue-tracker#284). Modes: 0=own turn,
-## 1=opponent's turn, 2=both, 3=none.
+## (hunterdurbin/godzilla-sim-issue-tracker#284). Modes:
+## GameSettings.IndicatorMode.
 
 const States := preload("res://tests/fixtures/states.gd")
 
@@ -13,6 +13,9 @@ const LOCAL := TableView.SeatKind.LOCAL
 const REMOTE := TableView.SeatKind.REMOTE
 const BOT := TableView.SeatKind.BOT
 const SCRIPTED := TableView.SeatKind.SCRIPTED
+const OWN := GameSettings.IndicatorMode.OWN_TURN
+const OPPONENT := GameSettings.IndicatorMode.OPPONENT_TURN
+const BOTH := GameSettings.IndicatorMode.BOTH
 
 
 ## A tracker (never added to the tree: no _ready) reading a view with these
@@ -26,42 +29,43 @@ func _tracker(kinds: Array) -> TurnTrackerModule:
 	return tracker
 
 
-## [mode 0, mode 1, mode 2, mode 3] for `pid`'s turn.
+## Which GameSettings.IndicatorMode values show an indicator on `pid`'s turn.
 func _modes(tracker: TurnTrackerModule, pid: int) -> Array:
 	var out: Array = []
-	for mode in range(4):
-		out.append(tracker._indicator_applies(mode, pid))
+	for mode: int in GameSettings.IndicatorMode.values():
+		if tracker.indicator_applies(pid, mode):
+			out.append(mode)
 	return out
 
 
 func test_hotseat_every_seats_turn_is_your_turn() -> void:
 	var tracker := _tracker([LOCAL, LOCAL])
-	assert_array(_modes(tracker, 0)).is_equal([true, false, true, false])
-	assert_array(_modes(tracker, 1)).is_equal([true, false, true, false])
-	assert_str(tracker._turn_toast_text(0)).is_equal(tracker.tr("STR_GB_YOUR_TURN"))
-	assert_str(tracker._turn_toast_text(1)).is_equal(tracker.tr("STR_GB_YOUR_TURN"))
+	assert_array(_modes(tracker, 0)).is_equal([OWN, BOTH])
+	assert_array(_modes(tracker, 1)).is_equal([OWN, BOTH])
+	assert_str(tracker.turn_toast_text(0)).is_equal(tracker.tr("STR_GB_YOUR_TURN"))
+	assert_str(tracker.turn_toast_text(1)).is_equal(tracker.tr("STR_GB_YOUR_TURN"))
 
 
 func test_bot_game_the_bots_turn_is_the_opponents() -> void:
 	var tracker := _tracker([LOCAL, BOT])
-	assert_array(_modes(tracker, 0)).is_equal([true, false, true, false])
-	assert_array(_modes(tracker, 1)).is_equal([false, true, true, false])
-	assert_str(tracker._turn_toast_text(0)).is_equal(tracker.tr("STR_GB_YOUR_TURN"))
-	assert_str(tracker._turn_toast_text(1)).is_equal(tracker.tr("STR_GB_OPPONENT_TURN"))
+	assert_array(_modes(tracker, 0)).is_equal([OWN, BOTH])
+	assert_array(_modes(tracker, 1)).is_equal([OPPONENT, BOTH])
+	assert_str(tracker.turn_toast_text(0)).is_equal(tracker.tr("STR_GB_YOUR_TURN"))
+	assert_str(tracker.turn_toast_text(1)).is_equal(tracker.tr("STR_GB_OPPONENT_TURN"))
 
 
 func test_online_game_the_remote_seats_turn_is_the_opponents() -> void:
 	var tracker := _tracker([LOCAL, REMOTE])
-	assert_array(_modes(tracker, 0)).is_equal([true, false, true, false])
-	assert_array(_modes(tracker, 1)).is_equal([false, true, true, false])
-	assert_str(tracker._turn_toast_text(0)).is_equal(tracker.tr("STR_GB_YOUR_TURN"))
-	assert_str(tracker._turn_toast_text(1)).is_equal(tracker.tr("STR_GB_OPPONENT_TURN"))
+	assert_array(_modes(tracker, 0)).is_equal([OWN, BOTH])
+	assert_array(_modes(tracker, 1)).is_equal([OPPONENT, BOTH])
+	assert_str(tracker.turn_toast_text(0)).is_equal(tracker.tr("STR_GB_YOUR_TURN"))
+	assert_str(tracker.turn_toast_text(1)).is_equal(tracker.tr("STR_GB_OPPONENT_TURN"))
 
 
 func test_lesson_the_scripted_seats_turn_is_the_opponents() -> void:
 	var tracker := _tracker([LOCAL, SCRIPTED])
-	assert_array(_modes(tracker, 1)).is_equal([false, true, true, false])
-	assert_str(tracker._turn_toast_text(1)).is_equal(tracker.tr("STR_GB_OPPONENT_TURN"))
+	assert_array(_modes(tracker, 1)).is_equal([OPPONENT, BOTH])
+	assert_str(tracker.turn_toast_text(1)).is_equal(tracker.tr("STR_GB_OPPONENT_TURN"))
 
 
 func test_the_two_toast_texts_differ() -> void:

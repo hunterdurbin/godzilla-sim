@@ -243,29 +243,35 @@ func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: i
 
 	# Active-turn playmat glow. Boards are looked up by seat regardless of
 	# visual position, so glow-by-pid survives the local-player reordering.
-	var glow_on := _indicator_applies(GameSettings.turn_outline_mode, player_id)
+	var glow_on := indicator_applies(player_id, GameSettings.turn_outline_mode)
 	for seat in range(_board.player_boards.size()):
 		_board.player_boards[seat].set_active_glow(glow_on and player_id == seat)
 
 
-## Whether a turn indicator configured with `mode` (0=own turn, 1=opponent's
-## turn, 2=both, 3=none) should show for `pid`'s turn. "Own turn" is a seat a
-## person plays at this screen (TableView.is_played_here_by_human), so in
-## hotseat every seat's turn is one's own; a bot's, a lesson script's or a
-## remote seat's turn is the opponent's
-## (hunterdurbin/godzilla-sim-issue-tracker#284).
-func _indicator_applies(mode: int, pid: int) -> bool:
+## Whether a turn indicator configured with `mode` (a
+## GameSettings.IndicatorMode) shows for `pid`'s turn. "Own turn" is a seat
+## a person plays at this screen (TableView.is_played_here), so in hotseat
+## every seat's turn is one's own and "opponent's turn only" shows nothing
+## there; a bot's, a lesson script's or a remote seat's turn is the
+## opponent's (hunterdurbin/godzilla-sim-issue-tracker#284).
+func indicator_applies(pid: int, mode: int) -> bool:
 	match mode:
-		0: return _table.is_played_here_by_human(pid)
-		1: return not _table.is_played_here_by_human(pid)
-		2: return true
-		_: return false
+		GameSettings.IndicatorMode.OWN_TURN:
+			return _table.is_played_here(pid)
+		GameSettings.IndicatorMode.OPPONENT_TURN:
+			return not _table.is_played_here(pid)
+		GameSettings.IndicatorMode.BOTH:
+			return true
+		_:
+			return false
 
 
 ## The turn toast's text for `pid`'s turn: "YOUR TURN" for a seat a person
 ## plays here (every seat in hotseat), else "OPPONENT'S TURN".
-func _turn_toast_text(pid: int) -> String:
-	return tr("STR_GB_YOUR_TURN") if _table.is_played_here_by_human(pid) else tr("STR_GB_OPPONENT_TURN")
+func turn_toast_text(pid: int) -> String:
+	if _table.is_played_here(pid):
+		return tr("STR_GB_YOUR_TURN")
+	return tr("STR_GB_OPPONENT_TURN")
 
 
 ## Brief center-screen announcement on a real turn change. `first_apply` is
@@ -278,12 +284,12 @@ func _maybe_show_turn_toast(pid: int, first_apply: bool) -> void:
 		suppress_first_toast = false
 		if was_suppressed or _session.match.turn_number() > 1:
 			return
-	if not _indicator_applies(GameSettings.turn_alert_mode, pid):
+	if not indicator_applies(pid, GameSettings.turn_alert_mode):
 		return
 	var toast: Node = _board.get_node_or_null("TurnToast")
 	if toast == null:
 		return
-	toast.show_turn_toast(_turn_toast_text(pid))
+	toast.show_turn_toast(turn_toast_text(pid))
 
 
 # --- Per-player auto setting toggles (live on the tracker labels) ---
