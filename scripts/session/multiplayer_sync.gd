@@ -8,7 +8,8 @@ extends Node
 ##
 ## Owns outright: state broadcast (debounced, versioned, delta+gzip encoded
 ## via StateCodec), client-side receive/apply, resync + pending-interaction
-## replay, action submission (sent by RemoteMatchCommands via send_to_host),
+## replay (after game over: the match's end and replay, re-sent), action
+## submission (sent by RemoteMatchCommands via send_to_host),
 ## the host-side *_resolved bodies (thin parse -> player_input.resolve_*
 ## calls), and the host's log / sound broadcast buffers. Every other RPC is
 ## gated by direction, decoded here and handed to a port with typed
@@ -61,6 +62,10 @@ var _last_sent_versions: Dictionary = {} # Host: peer_id -> version of that peer
 # Host: in-flight prompt a remote player must answer, replayed on resync.
 # {method: String, args: Array, player: int}
 var _pending_interaction: Dictionary = {}
+# Host: the finished match's end as it went out ({winner_id, reason_key},
+# plus "replay" once the replay is sent), re-sent to a client that resyncs
+# after game over (resync_client); empty while the match is live.
+var _game_end: Dictionary = {}
 
 # Client receive state
 var _client_state_version: int = 0 # Last received version (client only)
@@ -295,6 +300,7 @@ func reset_for_rematch() -> void:
 	_last_sent_versions = {}
 	_client_full_state = {}
 	_pending_interaction = {}
+	_game_end = {}
 
 
 ## Client: reset the delta stream so the next broadcast must be a full state
@@ -320,9 +326,16 @@ func force_full_broadcast(peer_id: int = 0) -> void:
 
 ## Host: full-state resync for a (re)connected client, replaying the
 ## in-flight prompt if the host was waiting on that client's input, otherwise
-## re-prompting whoever's turn it is.
+## re-prompting whoever's turn it is. After game over it re-sends that
+## client the match's end and replay instead, as they first went out
+## (send_game_ended / send_replay): a client that was away when the match
+## ended (the opponent claimed the win) would otherwise be left on a frozen
+## board (hunterdurbin/godzilla-sim-issue-tracker#297).
 func resync_client(peer_id: int) -> void:
 	force_full_broadcast(peer_id)
+	if _session.turn_manager and _session.turn_manager.is_game_over:
+		_resend_game_end(peer_id)
+		return
 	if not _pending_interaction.is_empty():
 		if peer_id > 0 and _pending_interaction_owned_by_peer(peer_id):
 			_resend_pending_interaction(peer_id)
@@ -331,6 +344,16 @@ func resync_client(peer_id: int) -> void:
 		var valid_actions := _session.turn_manager.rules_engine.get_valid_actions(_session.turn_manager.game_state)
 		if not valid_actions.is_empty():
 			host_board.resume_action_prompt(valid_actions)
+
+
+## Host: the recorded match end, to `peer_id` alone: the result, then the
+## replay where one went out. Nothing when no end was sent.
+func _resend_game_end(peer_id: int) -> void:
+	if _game_end.is_empty() or peer_id <= 0:
+		return
+	send_to_peer(peer_id, _rpc_receive_game_ended, [_game_end["winner_id"], _game_end["reason_key"]])
+	if _game_end.has("replay"):
+		send_to_peer(peer_id, _rpc_receive_replay, [_game_end["replay"]])
 
 
 ## True if the recorded pending prompt belongs to the player seated at
@@ -479,11 +502,40 @@ func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 	callv(&"rpc", [method] + args)
 
 
-## The RpcLogger size of an RPC's arguments: string lengths, 4 per number.
+## Host -> the one peer `peer_id`: send one of this node's RPCs with `args`,
+## as `rpc_method.rpc_id(peer_id, ...)` would. Overridable like send_to_seat.
+func send_to_peer(peer_id: int, rpc_method: Callable, args: Array = []) -> void:
+	var method := rpc_method.get_method()
+	RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))
+	callv(&"rpc_id", [peer_id, method] + args)
+
+
+## Host -> every peer: the match ended (`winner_id`, `reason_key`). Recorded
+## as sent, so a client that resyncs after game over gets the same result
+## (resync_client). Every host's game end goes out here.
+func send_game_ended(winner_id: int, reason_key: String) -> void:
+	_game_end = {"winner_id": winner_id, "reason_key": reason_key}
+	send_to_peers(_rpc_receive_game_ended, [winner_id, reason_key])
+
+
+## Host -> every peer: the finished match's replay (gzip-compressed JSON),
+## after send_game_ended. Recorded with the result for a later resync.
+func send_replay(compressed: PackedByteArray) -> void:
+	_game_end["replay"] = compressed
+	send_to_peers(_rpc_receive_replay, [compressed])
+
+
+## The RpcLogger size of an RPC's arguments: string lengths, byte-array
+## sizes, 4 per number.
 static func _wire_size(args: Array) -> int:
 	var size := 0
 	for arg: Variant in args:
-		size += (arg as String).length() if arg is String else 4
+		if arg is String:
+			size += (arg as String).length()
+		elif arg is PackedByteArray:
+			size += (arg as PackedByteArray).size()
+		else:
+			size += 4
 	return size
 
 

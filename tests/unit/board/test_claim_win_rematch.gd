@@ -6,22 +6,28 @@ extends GdUnitTestSuite
 ## MatchHost (hunterdurbin/godzilla-sim-issue-tracker#275 PR 3): the claim
 ## ends the match in the engine; while the opponent is away Rematch is
 ## hidden and a press does nothing; once the reconnect re-shows it, a press
-## goes to the client and to MatchHost's negotiation.
+## goes to the client and to MatchHost's negotiation. The returning client's
+## resync re-sends it the result and the replay
+## (hunterdurbin/godzilla-sim-issue-tracker#297).
 
 
 const SessionTree := preload("res://tests/fixtures/session_tree.gd")
 
 
 ## Records what would go on the wire instead of sending it. Seat -1 = every
-## peer.
+## peer; what goes to one peer (send_to_peer) is in `sent_to_peer`.
 class RecordingSync extends MultiplayerSync:
 	var sent: Array = []
+	var sent_to_peer: Array = []
 
 	func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
 		sent.append([seat, String(rpc_method.get_method())] + args)
 
 	func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 		sent.append([-1, String(rpc_method.get_method())] + args)
+
+	func send_to_peer(peer_id: int, rpc_method: Callable, args: Array = []) -> void:
+		sent_to_peer.append([peer_id, String(rpc_method.get_method())] + args)
 
 	func methods() -> Array:
 		return sent.map(func(row: Array) -> String: return row[1])
@@ -150,16 +156,13 @@ func test_a_press_while_the_opponent_is_away_does_nothing() -> void:
 	assert_array(_sync.sent).is_empty()
 
 
-## The reconnect path's re-show (its "game ended while they were gone"
-## branch) runs only while waiting_for_reconnect is set, and the claim
-## clears it, as it did before this PR: the test sets it again to drive that
-## branch (hunterdurbin/godzilla-sim-issue-tracker#275 PR 3 review).
+## The claim cleared waiting_for_reconnect; the reconnect re-shows Rematch
+## because the match is over (hunterdurbin/godzilla-sim-issue-tracker#297).
 func test_after_the_reconnect_re_show_a_press_reaches_match_host() -> void:
 	var agreed: Array[int] = [0]
 	_host.rematch_agreed.connect(func() -> void: agreed[0] += 1)
 	_claim()
 	NetworkManager.opponent_connected = true
-	_reconnect.waiting_for_reconnect = true
 
 	await _reconnect._on_opponent_reconnected(2)
 
@@ -176,3 +179,54 @@ func test_after_the_reconnect_re_show_a_press_reaches_match_host() -> void:
 	_host.rematch_requested(1) # the client's press, through the host port
 
 	assert_int(agreed[0]).is_equal(1)
+
+
+func test_the_claim_sends_the_result_to_every_peer() -> void:
+	_claim()
+
+	assert_array(_sync.sent).contains([[-1, "_rpc_receive_game_ended", 0, TurnManager.REASON_OPPONENT_DISCONNECTED]])
+
+
+## The returning client's resync after the claim: that peer, and only that
+## peer, gets the result as it first went out, and no turn prompt.
+func test_a_resync_after_game_over_re_sends_the_result_to_that_peer() -> void:
+	_claim()
+	_sync.sent.clear()
+
+	_sync.resync_client(2)
+
+	assert_array(_sync.sent_to_peer).is_equal([
+			[2, "_rpc_receive_game_ended", 0, TurnManager.REASON_OPPONENT_DISCONNECTED]])
+	assert_array(_sync.sent).is_empty()
+
+
+## With a replay sent at the game end (a GameBoard host's EndGameController
+## sends it after the result), the resync re-sends the same bytes after the
+## result.
+func test_a_resync_after_game_over_re_sends_the_replay_after_the_result() -> void:
+	_claim()
+	var replay := PackedByteArray([31, 139, 8, 0, 1, 2, 3])
+	_sync.send_replay(replay)
+
+	_sync.resync_client(2)
+
+	assert_array(_sync.sent_to_peer).is_equal([
+			[2, "_rpc_receive_game_ended", 0, TurnManager.REASON_OPPONENT_DISCONNECTED],
+			[2, "_rpc_receive_replay", replay]])
+
+
+func test_a_resync_while_the_match_is_live_sends_no_result() -> void:
+	_sync.resync_client(2)
+
+	assert_array(_sync.sent_to_peer).is_empty()
+
+
+## A rematch's reset forgets the finished match's end: a resync of the next
+## match never re-sends it.
+func test_the_recorded_end_is_forgotten_at_the_match_reset() -> void:
+	_claim()
+	_sync.reset_for_rematch()
+
+	_sync.resync_client(2)
+
+	assert_array(_sync.sent_to_peer).is_empty()

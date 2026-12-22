@@ -156,7 +156,7 @@ func _on_game_ended(winner_id: int, reason_key: String) -> void:
 	_sync.clear_pending_interaction()
 	_sync.broadcast_state()
 	_sync.flush_broadcast()
-	_sync.send_to_peers(_sync._rpc_receive_game_ended, [winner_id, reason_key])
+	_sync.send_game_ended(winner_id, reason_key)
 	_upload_stats(winner_id, reason_key)
 	if room and room.has_method("on_match_ended"):
 		room.on_match_ended(winner_id, reason_key)

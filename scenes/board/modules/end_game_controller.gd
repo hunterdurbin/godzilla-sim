@@ -31,9 +31,9 @@ const REASON_DISCONNECT := TurnManager.REASON_OPPONENT_DISCONNECTED
 
 ## A disconnect-reason game end with the opponent still absent means nobody is
 ## on the other side to accept a rematch — the button would hang at "Waiting".
-## When the opponent later reconnects, ReconnectController re-sends game-ended
-## with opponent_connected true and the rematch button comes back (its own
-## re-show path also runs).
+## When the opponent later reconnects, their resync re-sends them the game end
+## (MultiplayerSync.resync_client), and on a relay host ReconnectController
+## re-shows this screen's Rematch.
 func _rematch_possible(reason_key: String) -> bool:
 	return reason_key != REASON_DISCONNECT or NetworkManager.opponent_connected
 
@@ -122,8 +122,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 		if _board._sync.has_pending_logs():
 			_board._sync.broadcast_state()
 			_board._flush_broadcast()
-		RpcLogger.log_send("receive_game_ended", 4 + reason_key.length())
-		_board._sync._rpc_receive_game_ended.rpc(winner_id, reason_key)
+		_board._sync.send_game_ended(winner_id, reason_key)
 	# Save replay (host)
 	if _session.replay_recorder:
 		_session.replay_recorder.finish(winner_id, reason_key, _session.first_player_id)
@@ -133,7 +132,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 			var replay_json := JSON.stringify(_session.replay_recorder._replay.to_dict())
 			var compressed := replay_json.to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
 			print("[Replay] Sending replay to client (%d bytes compressed)" % compressed.size())
-			_board._sync._rpc_receive_replay.rpc(compressed)
+			_board._sync.send_replay(compressed)
 	RpcLogger.print_summary()
 	# A claimed win (the opponent left) is reported as a disconnect.
 	upload_stats(winner_id, reason_key, reason_key == REASON_DISCONNECT)

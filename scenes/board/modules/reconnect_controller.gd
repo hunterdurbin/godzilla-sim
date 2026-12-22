@@ -325,36 +325,37 @@ func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
 	overlay.visible = true
 
 
+## Relay host: the opponent is back. Mid-match, resync them. After game over
+## (a claimed win, which cleared waiting_for_reconnect), their own resync
+## request re-sends them the result and the replay
+## (MultiplayerSync.resync_client), and Rematch comes back here, now that
+## someone is there to accept it (hunterdurbin/godzilla-sim-issue-tracker#297).
 func _on_opponent_reconnected(_peer_id: int) -> void:
-	if not waiting_for_reconnect:
-		return
+	var was_waiting := waiting_for_reconnect
+	if was_waiting:
+		cumulative_seconds += (Time.get_ticks_msec() - _current_start_ms) / 1000.0
+		waiting_for_reconnect = false
+		overlay.visible = false
 
-	# Accumulate elapsed wait time
-	cumulative_seconds += (Time.get_ticks_msec() - _current_start_ms) / 1000.0
-	waiting_for_reconnect = false
-	overlay.visible = false
-
-	if not _board.end_game_panel.visible:
-		# Game is still in progress — resync the client after a brief delay
-		# to let the connection stabilize before sending large state RPCs
+	var tm := _session.turn_manager
+	if tm != null and tm.is_game_over:
 		_board._on_log_message(GameLog.opponent_reconnected())
-		await get_tree().create_timer(0.2).timeout
-		if not is_inside_tree():
-			return
-		_board._sync.resync_client(_get_client_peer_id())
-	else:
-		# Game ended while they were gone (win was claimed) — re-send result
-		await get_tree().create_timer(0.2).timeout
-		if not is_inside_tree():
-			return
-		RpcLogger.log_send("receive_game_ended", 4 + len(TurnManager.REASON_OPPONENT_DISCONNECTED))
-		_board._sync._rpc_receive_game_ended.rpc(_table.viewer(), TurnManager.REASON_OPPONENT_DISCONNECTED)
-		# Show rematch button now that opponent is back
 		_board.btn_rematch.visible = true
 		_board.btn_rematch.disabled = false
 		_board.btn_rematch.text = tr("STR_GB_REMATCH")
 		_board._end_game.game_ended_by_disconnect = false
 		_board._populate_rematch_deck_select()
+		return
+	if not was_waiting:
+		return
+
+	# Game is still in progress — resync the client after a brief delay
+	# to let the connection stabilize before sending large state RPCs
+	_board._on_log_message(GameLog.opponent_reconnected())
+	await get_tree().create_timer(0.2).timeout
+	if not is_inside_tree():
+		return
+	_board._sync.resync_client(_get_client_peer_id())
 
 
 func _get_client_peer_id() -> int:
@@ -378,7 +379,8 @@ func _on_claim_win() -> void:
 	# winner (MatchHost.claim_win), so the game-over path shows the end panel
 	# ("You Win! Opponent disconnected", no Rematch while the opponent is
 	# away), saves the replay and uploads the stats as a disconnect; once
-	# the opponent is back (_on_opponent_reconnected) a rematch is
+	# the opponent is back (_on_opponent_reconnected) their resync re-sends
+	# them the result and the replay, Rematch comes back, and a rematch is
 	# negotiated as after any other end.
 	waiting_for_reconnect = false
 	overlay.visible = false

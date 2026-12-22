@@ -15,9 +15,11 @@ GameBoard hosts a listen-server match (`run_listen.sh`).
 ./tests/harness/run_concurrency.sh 5 <godot>
 
 # HEADFUL: two real GameBoard clients driven through the UI, N rematches
-# (or the claim-win drill, or the not-drawing drill):
+# (or the claim-win drill, the claim-win-then-return drill, or the
+# not-drawing drill):
 ./tests/harness/run_pilot.sh 1 <godot>
 ./tests/harness/run_pilot.sh 0 <godot> claimwin
+./tests/harness/run_pilot.sh 0 <godot> claimwin-return
 ./tests/harness/run_pilot.sh 1 <godot> nodraw
 
 # HEADFUL listen server, no dedicated server: a real GameBoard HOSTS
@@ -88,6 +90,25 @@ still print `[Pilot <role>] PASS`, the runner prints each side's
 `shot skipped: window not drawing` line (a side without one fails), and it
 ends `PILOT PASS`.
 
+### A claimed win, then the loser returns (`claimwin-return`)
+
+`run_pilot.sh 0 <godot> claimwin-return` passes `--drill=claimwin-return`
+and runs the server with an 8 s grace
+(hunterdurbin/godzilla-sim-issue-tracker#297). After 6 actions the joiner
+closes its socket to the server, as a lost connection does, with the board's
+reconnect loop held off; the creator's grace runs out and it presses Claim
+Win. Once its end panel shows, the creator writes `<codefile>.claimed`; on
+that file the joiner runs the board's own reconnect loop (token re-seat,
+then resync), and its resync after game over must re-send it the result
+(`MultiplayerSync.resync_client`). The joiner logs
+`drill: end panel after reconnect reads '...'` and fails unless the panel
+names the creator and the disconnect reason; the creator waits for the
+joiner's return (`PEER_PRESENT`), stays 5 s, and leaves. Both must print
+`[Pilot <role>] PASS`; the runner prints the joiner's end-panel line (none
+fails) and ends `PILOT PASS`. Rematch after a claimed win on the dedicated
+server is TODO(M2), so neither side offers it. The relay host has no
+harness leg for this; check it by hand.
+
 ### The listen-server leg (`run_listen.sh`)
 
 Two OnlinePilots with `--listen`. The host drives the real LanLobby (Host
@@ -157,7 +178,7 @@ fails too.
 | File | Role |
 |---|---|
 | `HeadlessTestClient.tscn` / `headless_test_client.gd` | Headless client; flags: `--port=N --create\|--join [--play] [--seed=N] [--codefile=F] [--rematch[=N]]` (`--rematch=N` plays N rematches — N+1 full games; both clients must pass it) |
-| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog, claim-win and not-drawing drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin\|nodraw] [--shots=DIR] [--listen]` (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
+| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog, claim-win, claim-win-return and not-drawing drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin\|claimwin-return\|nodraw] [--shots=DIR] [--listen]` (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
 | `stub_client_board.gd` | Headless stand-in for GameBoard — its inner `Port` is the harness's `ClientBoard` adapter (prompts and lifecycle events become signals for the driver). **Port changes must be mirrored here** (with `scenes/board/` and `scripts/server/headless_board.gd`). |
 | `RealClientSmoke.tscn` / `real_client_smoke.gd` | Smoke test driving the real client scene flow |
 | `BranchRpcSpike.tscn` / `branch_rpc_spike.gd` + `spike_sync.gd` | RPC branching spike (historical repro scene) |
