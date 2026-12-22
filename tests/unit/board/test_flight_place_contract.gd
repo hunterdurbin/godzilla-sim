@@ -12,9 +12,10 @@ extends GdUnitTestSuite
 ## - a card takes off or lands once: a second call does nothing;
 ## - `reset` drops every hold, and a hold made before it does nothing;
 ## - a place not shown poses `shown = false`.
-## The places are `PlayerBoard.flight_place` (its BoardHandPlace; LegacyPlace
-## for the kinds still migrating) and the replay viewer's HandPanelPlace (a
-## hand-panel row of its own here); a new adapter joins `_specs`. The view
+## The places are `PlayerBoard.flight_place` (its BoardHandPlace and
+## DiscardPlace; LegacyPlace for the kinds still migrating) and the replay
+## viewer's HandPanelPlace (a hand-panel row of its own here); a new adapter
+## joins `_specs`. The view
 ## counts the stand-ins a place made and has not handed over (`_root` is
 ## the stage; the queue frees what `take_off` hands it).
 
@@ -28,11 +29,11 @@ const SUPPLY := "rage_supply"
 ## The places whose LegacyPlace still poses a hidden board as shown:
 ## `PlayerBoard.flight_rect` reads their slot or pile however the board is
 ## drawn, and the queue flew to it before the seam too. Each place's own
-## adapter (T4a: deck, discard; T4b: zones, monster) poses it unshown and
+## adapter (T4a: deck; T4b: zones, monster) poses it unshown and
 ## takes its row out; the case below fails on a row that no longer needs
 ## to be here.
 const LEGACY_SHOWN_WHEN_HIDDEN: Array[String] = [
-	LogPlace.AREA_DECK, LogPlace.AREA_DISCARD, LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER,
+	LogPlace.AREA_DECK, LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER,
 ]
 
 var _root: Control
@@ -105,6 +106,11 @@ func _specs() -> Array[Dictionary]:
 			# D9 has left the pile in the state already (a host's board).
 			"leave": [["D9"], ["D9"], LogPlace.AREA_HAND, CardFlight.CAUSE_ADD_TO_HAND],
 			"arrive": [["D2"], ["D2"], LogPlace.AREA_HAND, CardFlight.CAUSE_EFFECT_DISCARD]},
+		{"area": LogPlace.AREA_DISCARD, "index": -1,
+			# A play from the pile (a Showcase); D2 still on it (a client's
+			# board). A Showcase never lands on the pile: a burst discard does.
+			"leave": [["D2"], ["D2"], LogPlace.AREA_ZONE, CardFlight.CAUSE_PLAY_BATTLE],
+			"arrive": [["D1"], ["D1"], LogPlace.AREA_ZONE, CardFlight.CAUSE_BURST_DISCARD]},
 		{"area": LogPlace.AREA_ZONE, "index": ZONE,
 			"leave": [["Z3"], ["Z3"], LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY],
 			"arrive": [["Z3"], ["Z3"], LogPlace.AREA_HAND, CardFlight.CAUSE_PLAY_BATTLE]},
@@ -282,3 +288,65 @@ func test_a_place_not_shown_poses_unshown() -> void:
 			# Nothing is stood in for a card its place does not show.
 			assert_int(_view()["stand-ins"]).override_failure_message(_label(spec, leaving)).is_equal(0)
 			_place(spec).reset()
+
+
+## The discard pile's leaving card `id` (`cause`, to `to`), held on the
+## board's DiscardPlace.
+func _discard_leaving(id: String, to: String, cause: String) -> LeavingHold:
+	var here := LogPlace.location(0, LogPlace.AREA_DISCARD)
+	var flight := CardFlight.make([id], here, LogPlace.location(0, to), cause, 1)
+	var kind: String = FlightQueue.KIND_BY_CAUSE.get(cause, "")
+	return _board.flight_place(LogPlace.AREA_DISCARD).hold(
+			FlightLeg.new(flight, here, true, kind, false, _root)) as LeavingHold
+
+
+func test_the_discard_pile_stands_in_its_leaving_card_face_up_where_it_showed() -> void:
+	var pile := _board.discard_display.get_global_rect()
+	for cause: String in [CardFlight.CAUSE_ADD_TO_HAND, CardFlight.CAUSE_PLAY_BATTLE]:
+		_board.flight_place(LogPlace.AREA_DISCARD).reset()
+		var showcase := cause == CardFlight.CAUSE_PLAY_BATTLE
+		# D9 has left the pile in the state already (a host's board): the
+		# pile shows it, on top, until it takes off.
+		var held := _discard_leaving("D9", LogPlace.AREA_HAND if not showcase else LogPlace.AREA_ZONE, cause)
+		assert_str(_board._discard_count_badge.text).override_failure_message(cause).is_equal("3")
+		assert_str(_board._discard_last_id).override_failure_message(cause).is_equal("D9")
+		var stood := held.pose(0)
+		# A direct flight fills the pile, a Showcase a card-shaped rect in it.
+		if showcase:
+			assert_float(stood.size.x / stood.size.y).override_failure_message(cause) \
+					.is_equal_approx(FlightQueue.CARD_ASPECT, 0.001)
+			assert_bool(pile.encloses(stood.rect().grow(-0.01))).override_failure_message(cause).is_true()
+		else:
+			assert_that(stood.rect()).override_failure_message(cause).is_equal(pile)
+		var stand_in := held.take_off(0)
+		assert_object(stand_in).override_failure_message(cause).is_not_null()
+		if stand_in == null:
+			continue
+		assert_bool(stand_in.is_face_down).override_failure_message(cause).is_false()
+		assert_str(str(stand_in.card_data.get("id", ""))).override_failure_message(cause).is_equal("D9")
+		assert_vector(stand_in.global_position).override_failure_message(cause) \
+				.is_equal_approx(stood.xf.origin, Vector2(0.5, 0.5))
+		assert_vector(stand_in.size * stand_in.scale).override_failure_message(cause) \
+				.is_equal_approx(stood.size, Vector2(0.5, 0.5))
+		stand_in.free()
+		# The pile no longer shows it.
+		assert_str(_board._discard_count_badge.text).override_failure_message(cause).is_equal("2")
+		assert_str(_board._discard_last_id).override_failure_message(cause).is_equal("D2")
+	_board.flight_place(LogPlace.AREA_DISCARD).reset()
+
+
+func test_an_activation_on_the_discard_pile_leaves_it_out_only_while_away() -> void:
+	var place := _board.flight_place(LogPlace.AREA_DISCARD)
+	place.reset()
+	var here := LogPlace.location(0, LogPlace.AREA_DISCARD)
+	var flight := CardFlight.make(["D2"], here, here, CardFlight.CAUSE_ACTIVATE, 1)
+	var away := place.hold(FlightLeg.new(flight, here, true, FlightQueue.KIND_SHOWCASE, false, _root)) as LeavingHold
+	var back := place.hold(FlightLeg.new(flight, here, false, FlightQueue.KIND_SHOWCASE, false, _root)) as ArrivingHold
+	assert_str(_board._discard_last_id).is_equal("D2")
+	assert_object(away.take_off(0)).override_failure_message("it never leaves: no stand-in").is_null()
+	assert_str(_board._discard_count_badge.text).is_equal("1")
+	assert_str(_board._discard_last_id).is_equal("D1")
+	back.land(0)
+	assert_str(_board._discard_count_badge.text).is_equal("2")
+	assert_str(_board._discard_last_id).is_equal("D2")
+	place.reset()
