@@ -447,6 +447,59 @@ func test_a_reveal_or_a_shuffle_holds_nothing_on_the_deck() -> void:
 	place.reset()
 
 
+func test_the_deck_jostles_a_shuffle_in_place_until_it_ends_or_reset_settles_it() -> void:
+	var place := _board.flight_place(LogPlace.AREA_DECK)
+	place.reset()
+	var deck := LogPlace.AREA_DECK
+	var draw := _hold_at(deck, [""], true, LogPlace.AREA_HAND, CardFlight.CAUSE_DRAW)
+	assert_bool(draw.pose(0).animate.is_valid()) \
+			.override_failure_message("a draw does not move the deck in place").is_false()
+	var shuffle := _hold_at(deck, [], true, deck, CardFlight.CAUSE_DECK_SHUFFLE)
+	var motion := shuffle.pose(0).animate
+	assert_bool(motion.is_valid()).override_failure_message("a shuffle jostles").is_true()
+	var ended := {"n": 0}
+	var count := func() -> void: ended["n"] += 1
+
+	# Played out: the backs slide, then settle, and the signal says so.
+	var done: Signal = motion.call(0.2)
+	assert_bool(done.is_null()).is_false()
+	done.connect(count)
+	var slid := false
+	for _i in range(120):
+		slid = slid or _deck_jostled()
+		if ended["n"] > 0:
+			break
+		await get_tree().process_frame
+	assert_bool(slid).override_failure_message("the backs never slid").is_true()
+	assert_int(ended["n"]).override_failure_message("the jostle never ended").is_equal(1)
+	assert_bool(_deck_jostled()).is_false()
+
+	# Cut short by reset: settled at once, the signal says so.
+	motion.call(5.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(_deck_jostled()).override_failure_message("the second jostle plays").is_true()
+	place.reset()
+	assert_bool(_deck_jostled()).override_failure_message("reset settles the deck").is_false()
+	assert_int(ended["n"]).is_equal(2)
+
+	# A deck not shown poses unshown, with nothing to play.
+	_board.visible = false
+	var hidden := _hold_at(deck, [], true, deck, CardFlight.CAUSE_DECK_SHUFFLE)
+	assert_bool(hidden.pose(0).animate.is_valid()).is_false()
+	assert_bool((motion.call(0.2) as Signal).is_null()) \
+			.override_failure_message("a hidden deck jostles nothing").is_true()
+	place.reset()
+
+
+## Whether a card back of the deck is slid off its place.
+func _deck_jostled() -> bool:
+	for back: Control in _board.deck_backs():
+		if not is_zero_approx(back.offset_left):
+			return true
+	return false
+
+
 func test_an_activation_on_the_deck_leaves_it_out_only_while_away() -> void:
 	var place := _board.flight_place(LogPlace.AREA_DECK)
 	place.reset()

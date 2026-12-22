@@ -113,9 +113,6 @@ var _deck_place: DeckPlace = null
 ## The other places flights leave and land on, by "area|index"
 ## (`flight_place`; LegacyPlace until each kind has its adapter).
 var _flight_places: Dictionary[String, FlightPlace] = {}
-## Card backs of the deck moved by a shuffle's jostle (`jostle_deck`), and
-## the jostle playing.
-var _jostle: Tween = null
 ## Per strategy slot, the ids of the battle cards placed under its card in
 ## the last synced state (EBP05-058): its stack badge leaves out the ones
 ## still flying there (`hold_arrivals`, LogPlace.AREA_STRATEGY).
@@ -231,6 +228,12 @@ static var _custom_card_back_tex: Texture2D = null  # null = no custom file foun
 ## The main-deck info control (a controller-cursor stop in BoardNavGraph).
 func deck_display() -> Control:
 	return _deck_display
+
+
+## The main deck's card backs, bottom first, as drawn (a shuffle's jostle
+## slides them, DeckPlace.jostle). Read only.
+func deck_backs() -> Array[Control]:
+	return _deck_card_backs
 
 
 func _ready() -> void:
@@ -1251,54 +1254,6 @@ static func _field_key(area: String, index: int) -> String:
 	return "%s|%d" % [area, -1 if area == LogPlace.AREA_MONSTER else index]
 
 
-## A shuffle's jostle: how far each card back slides (over the deck's
-## width), and how many of the top ones slide.
-const JOSTLE_SHIFT := 0.12
-const JOSTLE_LAYERS := 8
-
-
-## Jostle the deck for `duration` seconds: its shown card backs slide apart,
-## every other one the other way, twice, and settle back (a shuffle,
-## CardFlight.CAUSE_DECK_SHUFFLE; hunterdurbin/godzilla-sim-issue-tracker#248).
-## Returns the tween, or null when the deck is not shown.
-func jostle_deck(duration: float) -> Tween:
-	if _deck_display == null or not _deck_display.is_visible_in_tree() or duration <= 0.0:
-		return null
-	_settle_deck()
-	var shown: Array[Control] = []
-	for back in _deck_card_backs:
-		if back.visible:
-			shown.append(back)
-	shown = shown.slice(maxi(0, shown.size() - JOSTLE_LAYERS))
-	var amp := _deck_display.size.x * JOSTLE_SHIFT
-	_jostle = create_tween()
-	var step := duration / 5.0
-	for swing: float in [1.0, -1.0, 0.6, -0.6, 0.0]:
-		for j in range(shown.size()):
-			var shift := amp * swing * (1.0 if j % 2 == 0 else -1.0)
-			var back := shown[j]
-			if j == 0:
-				_jostle.tween_method(_shift_back.bind(back), back.offset_left, shift, step)
-			else:
-				_jostle.parallel().tween_method(_shift_back.bind(back), back.offset_left, shift, step)
-	_jostle.tween_callback(_settle_deck)
-	return _jostle
-
-
-static func _shift_back(x: float, back: Control) -> void:
-	back.offset_left = x
-	back.offset_right = x
-
-
-## Put every card back of the deck back in place (a jostle ended or cut).
-func _settle_deck() -> void:
-	if _jostle and _jostle.is_valid():
-		_jostle.kill()
-	_jostle = null
-	for back in _deck_card_backs:
-		_shift_back(0.0, back)
-
-
 ## The card `card_id` flying to `area` (field place `index`, as held)
 ## landed: the pile or place shows it again.
 func land_arrival(area: String, card_id: String, index: int = -1) -> void:
@@ -1387,14 +1342,13 @@ func _render_field_holds() -> void:
 			show_after_flight(card)
 
 
-## Drop every rage and field hold and settle the deck's jostle (a rematch,
-## a queue cleared mid-flight; the hand's, the discard pile's and the
-## deck's own places show their cards, `reset_flight_places`).
+## Drop every rage and field hold (a rematch, a queue cleared mid-flight;
+## the hand's, the discard pile's and the deck's own places show their
+## cards, and the deck's settles its jostle, `reset_flight_places`).
 func release_flight_holds() -> void:
 	_held_counts.clear()
 	_incoming_ids.clear()
 	_field_incoming.clear()
-	_settle_deck()
 	_render_rage()
 	_render_field_holds()
 	_render_strategy_badges()

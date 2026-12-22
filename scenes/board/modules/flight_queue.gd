@@ -85,9 +85,9 @@ extends Node
 ## face down as it lands where it is not shown (a deck, a face-down hand).
 ## A reveal flips the card in place (KIND_FLIP: face down, turned up, held,
 ## gone; cards revealed together side by side). A shuffle jostles the deck
-## (KIND_JOSTLE). A token removed from the game fades out where it stood
-## (KIND_VANISH). The discard pile keeps the cards leaving it until each
-## takes off.
+## (KIND_JOSTLE: the deck's own in-place motion, its pose's `animate`). A
+## token removed from the game fades out where it stood (KIND_VANISH). The
+## discard pile keeps the cards leaving it until each takes off.
 ##
 ## Input (row 13): while the queue is busy BoardInputRouter holds the
 ## game-action intents (`holds`), and `busy_changed` re-derives the board's
@@ -816,14 +816,19 @@ func _take_off_flip(entry: Entry, k: int, epoch: int) -> void:
 	tween.tween_callback(_land.bind(entry, k, fly, epoch))
 
 
-## A shuffle (KIND_JOSTLE): the deck jostles, then the group goes on.
+## A shuffle (KIND_JOSTLE): the deck moves in place, its leaving pose's
+## `animate` played for JOSTLE_TIME at the group's speed, then the group
+## goes on once the motion's signal reports its end. At speed Off (no pose
+## asked), or with no motion to play, it lands at once. A motion `clear`
+## cuts short lands nothing (the epoch).
 func _take_off_jostle(entry: Entry, epoch: int) -> void:
-	var pb := _player_board(LogPlace.side_of(entry.from()))
-	var tween: Tween = pb.jostle_deck(JOSTLE_TIME / _group_speed) if pb and _group_speed > 0.0 else null
-	if tween == null:
-		_land(entry, 0, null, epoch)
-		return
-	tween.finished.connect(_land.bind(entry, 0, null, epoch))
+	if _group_speed > 0.0 and entry.leaving:
+		var pose := entry.leaving.pose(0)
+		if pose.shown and pose.animate.is_valid():
+			var ended: Signal = pose.animate.call(JOSTLE_TIME / _group_speed)
+			if not ended.is_null():
+				await ended
+	_land(entry, 0, null, epoch)
 
 
 ## A card removed from the game (KIND_VANISH): it fades out and shrinks

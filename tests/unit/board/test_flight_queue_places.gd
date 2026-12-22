@@ -62,6 +62,22 @@ func _deck_to_discard(ids: Array) -> Dictionary:
 			LogPlace.location(0, LogPlace.AREA_DISCARD), CardFlight.CAUSE_DECK_REFILL, 1)
 
 
+## A shuffle of seat 0's deck: no card travels, the deck moves in place.
+func _shuffle() -> Dictionary:
+	var deck := LogPlace.location(0, LogPlace.AREA_DECK)
+	return CardFlight.make([], deck, deck, CardFlight.CAUSE_DECK_SHUFFLE, 1)
+
+
+## Waits until `place` noted a call starting with `prefix` (true), or 600
+## frames (false).
+func _until_called(place: FakePlace, prefix: String) -> bool:
+	for _i in range(600):
+		if not place.calls_of(prefix).is_empty():
+			return true
+		await get_tree().process_frame
+	return false
+
+
 func _until_idle() -> void:
 	for _i in range(600):
 		if not _queue.is_busy():
@@ -177,3 +193,59 @@ func test_a_token_has_no_place_to_leave_and_still_lands() -> void:
 	assert_array(_places.keys()).contains_exactly(["zone0_2"])
 	assert_str(_places["zone0_2"].legs[0].kind).is_equal(FlightQueue.KIND_SHOWCASE)
 	assert_array(_places["zone0_2"].calls_of("land")).contains_exactly(["land 0"])
+
+
+func test_an_in_place_motion_plays_for_the_scaled_time_and_lands_when_it_ends() -> void:
+	var deck := _fake(LogPlace.location(0, LogPlace.AREA_DECK))
+	deck.moves = true
+	_queue.enqueue(_shuffle())
+	assert_bool(await _until_called(deck, "animate")).is_true()
+
+	assert_array(deck.calls_of("animate")).contains_exactly(
+			["animate %.3f" % (FlightQueue.JOSTLE_TIME / 4.0)])
+	for _i in range(30): # long past the motion's time: the queue waits for its signal
+		await get_tree().process_frame
+	assert_bool(_queue.is_busy()).is_true()
+	assert_array(deck.calls_of("land")).is_empty()
+	deck.moved.emit()
+	await _until_idle()
+	assert_array(deck.calls_of("land")).contains_exactly(["land 0"])
+
+
+func test_at_off_an_in_place_motion_is_not_asked_for_and_lands_at_once() -> void:
+	var deck := _fake(LogPlace.location(0, LogPlace.AREA_DECK))
+	deck.moves = true
+	_queue.enqueue(_shuffle())
+	_queue.speed_override = 0.0 # before the group starts: it plays at Off
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_bool(_queue.is_busy()).is_false()
+	assert_array(deck.calls_of("pose")).is_empty()
+	assert_array(deck.calls_of("animate")).is_empty()
+	assert_array(deck.calls_of("land")).contains_exactly(["land 0"])
+
+
+func test_an_in_place_motion_cut_short_by_clear_lands_nothing() -> void:
+	var deck := _fake(LogPlace.location(0, LogPlace.AREA_DECK))
+	deck.moves = true
+	_queue.enqueue(_shuffle())
+	assert_bool(await _until_called(deck, "animate")).is_true()
+	_queue.clear()
+	deck.moved.emit() # the motion reports its end after the reset
+
+	assert_bool(_queue.is_busy()).is_false()
+	assert_array(deck.calls_of("land")).is_empty()
+
+
+func test_a_place_not_shown_plays_no_motion_and_lands_at_once() -> void:
+	var deck := _fake(LogPlace.location(0, LogPlace.AREA_DECK))
+	deck.moves = true
+	deck.shown = false
+	_queue.enqueue(_shuffle())
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_bool(_queue.is_busy()).is_false()
+	assert_array(deck.calls_of("animate")).is_empty()
+	assert_array(deck.calls_of("land")).contains_exactly(["land 0"])

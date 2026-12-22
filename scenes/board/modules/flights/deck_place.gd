@@ -4,8 +4,9 @@ extends FlightPlace
 ## PlayerBoard's main deck as a flight place (`PlayerBoard.flight_place` of
 ## LogPlace.AREA_DECK; docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265): its leaving and arriving
-## cards and what its count shows (`shown_count`; the board draws it on
-## `changed`).
+## cards, what its count shows (`shown_count`; the board draws it on
+## `changed`) and a shuffle's jostle
+## (hunterdurbin/godzilla-sim-issue-tracker#266).
 ##
 ## Leaving: the deck keeps counting each card until it takes off
 ## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11), whether the state
@@ -18,6 +19,11 @@ extends FlightPlace
 ## leaves: it is left out only from its take-off until it lands. A reveal
 ## and a shuffle (KIND_FLIP, KIND_JOSTLE) hold nothing either.
 ##
+## A shuffle jostles the deck in place (CardFlight.CAUSE_DECK_SHUFFLE,
+## hunterdurbin/godzilla-sim-issue-tracker#248): its leaving pose's
+## `animate` is `jostle`, which FlightQueue plays for as long as it says;
+## `reset` settles a jostle playing.
+##
 ## Stand-ins: none. The deck shows no card, only backs and a count, so
 ## nothing of it stands where a leaving card was: FlightQueue draws the
 ## flying card itself at take-off, at the deck's pose, face down unless the
@@ -25,13 +31,20 @@ extends FlightPlace
 ##
 ## Not shown (the deck is not visible in the tree): every pose is unshown,
 ## so a flight to or from it lands with no flight, a reveal on it flips
-## nothing, and a Showcase from it takes the queue's own path for a card
+## nothing, a shuffle jostles nothing, and a Showcase from it takes the queue's own path for a card
 ## with no start (a token's: it grows into view mid-board).
 
 ## The deck's count changed: the board redraws it (`shown_count`).
 signal changed
+## The jostle playing ended or was cut short (by a new jostle, by `reset`):
+## every card back is back in place. What `jostle` returns.
+signal settled
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+## A jostle: how far each card back slides (over the deck's width), and
+## how many of the top ones slide.
+const JOSTLE_SHIFT := 0.12
+const JOSTLE_LAYERS := 8
 
 ## The board whose deck this is.
 var board: PlayerBoardScript
@@ -40,6 +53,8 @@ var _leaving_count: int = 0
 ## The ids flying to the deck (or away and coming back) that have not
 ## landed yet ("" for a card this viewer may not see).
 var _incoming: Array[String] = []
+## The jostle playing, or null.
+var _jostle: Tween = null
 
 
 func _init(on_board: PlayerBoardScript) -> void:
@@ -58,6 +73,7 @@ func _reset() -> void:
 	_leaving_count = 0
 	_incoming.clear()
 	changed.emit()
+	_settle()
 
 
 ## `deck_size` (the main deck in the last synced state) as the deck counts
@@ -76,6 +92,53 @@ func pose_at() -> FlightPose:
 	var out := FlightPose.at_rect(display.get_global_rect())
 	out.face_down = true
 	return out
+
+
+## Jostle the deck for `duration` seconds (a shuffle; a FlightPose's
+## `animate`): its shown card backs slide apart, every other one the other
+## way, twice, and settle back. Returns `settled`, emitted when it ends; an
+## empty Signal when the deck is not shown or `duration` is not positive
+## (nothing plays: the card lands at once).
+func jostle(duration: float) -> Signal:
+	var display: Control = board.deck_display() if is_instance_valid(board) else null
+	if display == null or not display.is_visible_in_tree() or duration <= 0.0:
+		return Signal()
+	_settle()
+	var shown: Array[Control] = []
+	for back in board.deck_backs():
+		if back.visible:
+			shown.append(back)
+	shown = shown.slice(maxi(0, shown.size() - JOSTLE_LAYERS))
+	var amp := display.size.x * JOSTLE_SHIFT
+	_jostle = board.create_tween()
+	var step := duration / 5.0
+	for swing: float in [1.0, -1.0, 0.6, -0.6, 0.0]:
+		for j in range(shown.size()):
+			var shift := amp * swing * (1.0 if j % 2 == 0 else -1.0)
+			var back := shown[j]
+			var slide := _jostle.parallel() if j > 0 else _jostle
+			slide.tween_method(_shift_back.bind(back), back.offset_left, shift, step)
+	_jostle.tween_callback(_settle)
+	return settled
+
+
+static func _shift_back(x: float, back: Control) -> void:
+	back.offset_left = x
+	back.offset_right = x
+
+
+## Put every card back of the deck back in place (a jostle ended or cut
+## short) and say so (`settled`); nothing when no jostle plays.
+func _settle() -> void:
+	if _jostle == null:
+		return
+	if _jostle.is_valid():
+		_jostle.kill()
+	_jostle = null
+	if is_instance_valid(board):
+		for back in board.deck_backs():
+			_shift_back(0.0, back)
+	settled.emit()
 
 
 ## Flights will take `count` cards off the deck: it counts them until each
@@ -117,8 +180,13 @@ class Leaving:
 		if not leg.comes_back():
 			_place()._note_leaving(leg.ids().size())
 
+	## The deck's rect, face down; a shuffle's jostles the deck in place
+	## (`animate`).
 	func pose(_k: int) -> FlightPose:
-		return _place().pose_at()
+		var out := _place().pose_at()
+		if out.shown and leg.kind == FlightQueue.KIND_JOSTLE:
+			out.animate = _place().jostle
+		return out
 
 	## The deck stops counting card `k` (an activation's card: the deck only
 	## leaves it out until it comes back). No stand-in (the deck shows no

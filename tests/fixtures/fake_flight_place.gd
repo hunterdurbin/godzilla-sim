@@ -4,9 +4,14 @@ extends FlightPlace
 ## hunterdurbin/godzilla-sim-issue-tracker#265): it holds nothing on any
 ## board, poses every card at `rect` (unshown when `shown` is false), and
 ## writes each call into `calls` ("hold leaving", "pose arriving 0",
-## "take_off 1", "land 0", "reset"), so FlightQueue suites see exactly what
-## the queue asked of a place. `stand_in`, when set, is what `take_off`
-## hands over (once).
+## "take_off 1", "land 0", "reset", "animate 0.100"), so FlightQueue suites
+## see exactly what the queue asked of a place. `stand_in`, when set, is
+## what `take_off` hands over (once). With `moves`, a shown pose has an
+## in-place motion (`FlightPose.animate`) that ends when the test emits
+## `moved`.
+
+## The in-place motion `animate` started ends (the test emits it).
+signal moved
 
 ## Where every card of this place stands.
 var rect := Rect2(100, 100, 75, 105)
@@ -23,6 +28,8 @@ var label: String = ""
 var legs: Array[FlightLeg] = []
 ## The card `take_off` hands over as its stand-in (then cleared), or null.
 var stand_in: Control = null
+## Whether a shown pose moves the card in place (`animate`).
+var moves := false
 
 
 func hold(leg: FlightLeg) -> FlightHold:
@@ -50,7 +57,15 @@ func pose_of(leg: FlightLeg, k: int) -> FlightPose:
 	_note("pose %s %d" % [_end(leg), k])
 	var pose := FlightPose.at_rect(rect)
 	pose.shown = shown and rect.has_area()
+	if moves and pose.shown:
+		pose.animate = play_motion
 	return pose
+
+
+## A pose's `animate`: notes the duration asked for; ends on `moved`.
+func play_motion(duration: float) -> Signal:
+	_note("animate %.3f" % duration)
+	return moved
 
 
 ## What `take_off` hands over: `stand_in`, once.
