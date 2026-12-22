@@ -94,7 +94,10 @@ func test_a_host_move_hides_the_moved_card_until_it_lands() -> void:
 
 	assert_bool(_shown(_zone_card(0, 4))).is_false()
 	assert_int(_queue._flying.size()).is_equal(1)
-	assert_vector(_fly_position()).is_equal_approx(_fitted(from_rect), Vector2(2, 2))
+	if _queue._flying.size() != 1:
+		return
+	var track := FlightTrack.new(_queue._flying.front())
+	assert_vector(track.origins.front()).is_equal_approx(track.fitted(from_rect), Vector2(2, 2))
 	await _drained()
 	assert_bool(_shown(_zone_card(0, 4))).is_true()
 	assert_int(_queue._flying.size()).is_equal(0)
@@ -198,7 +201,7 @@ func test_a_victory_step_lands_on_the_mirrored_opponents_zone_8() -> void:
 	assert_object(track).override_failure_message("nothing flew").is_not_null()
 	if track == null:
 		return
-	assert_bool(track.gone).override_failure_message("it never landed").is_true()
+	assert_bool(track.landed).override_failure_message("it never landed").is_true()
 	assert_vector(track.last_origin).is_equal_approx(track.fitted(target), Vector2(2, 2))
 	assert_bool(_shown(monster)).is_true()
 
@@ -254,21 +257,6 @@ func test_flights_off_shows_the_moved_card_at_once() -> void:
 func _stack_badge(card: Control) -> String:
 	var badge := card.get_node_or_null("StackBadge") as Label if card else null
 	return badge.text if badge and badge.visible else ""
-
-
-## Where the flying card's corner sits in a field slot's `rect`, as the
-## queue fits a card there (FlightQueue._card_xf).
-func _fitted(rect: Rect2) -> Vector2:
-	if _queue._flying.size() != 1:
-		return Vector2.INF
-	return FlightQueue._card_xf(rect, _queue._flying.front().size).origin
-
-
-## The one flying card's global position (INF when none flies).
-func _fly_position() -> Vector2:
-	if _queue._flying.size() != 1:
-		return Vector2.INF
-	return (_queue._flying.front().get_global_transform() * Vector2.ZERO)
 
 
 func _drained() -> void:

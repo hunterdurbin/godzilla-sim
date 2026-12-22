@@ -10,23 +10,25 @@ extends RefCounted
 ## Every global origin (top-left corner) the stand-in stood at, in order,
 ## starting where it stood when tracked.
 var origins: Array[Vector2] = []
-## Its size before any scaling (as FlightQueue._card_xf takes it).
-var natural := Vector2.ZERO
-## Whether it left the tree (landed and freed), and how it stood then:
-## the landing pose.
-var gone := false
+## Whether it left the tree (landed and freed).
+var landed := false
+## Its global origin as it left the tree: where it landed.
 var last_origin := Vector2.INF
+## Whether it was face down as it left the tree: the face it landed with.
 var last_face_down := false
+## Its alpha as it left the tree (a fade-out ends near 0).
 var last_alpha := 1.0
 
 var _fly: Control
+## Its size before any scaling (as FlightQueue._card_xf takes it).
+var _natural := Vector2.ZERO
 
 
 func _init(fly: Control) -> void:
 	_fly = fly
-	natural = fly.size
+	_natural = fly.size
 	origins.append(_origin())
-	fly.item_rect_changed.connect(_on_put)
+	fly.item_rect_changed.connect(_on_moved)
 	fly.tree_exiting.connect(_on_exit)
 
 
@@ -42,21 +44,21 @@ func stood_fitted_in(rect: Rect2, tolerance: float = 2.0) -> bool:
 
 ## Where its corner sits fitted in the field slot `rect` (FlightQueue._card_xf).
 func fitted(rect: Rect2) -> Vector2:
-	return FlightQueue._card_xf(rect, natural).origin
+	return FlightQueue._card_xf(rect, _natural).origin
 
 
 func _origin() -> Vector2:
 	return _fly.get_global_transform() * Vector2.ZERO
 
 
-func _on_put() -> void:
+func _on_moved() -> void:
 	var at := _origin()
-	if origins.is_empty() or origins.back() != at:
+	if origins.back() != at:
 		origins.append(at)
 
 
 func _on_exit() -> void:
-	gone = true
+	landed = true
 	last_origin = _origin()
 	last_face_down = _fly.is_face_down
 	last_alpha = _fly.modulate.a

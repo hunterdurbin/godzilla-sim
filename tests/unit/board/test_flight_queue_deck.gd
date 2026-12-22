@@ -103,12 +103,20 @@ func test_a_revealed_card_flies_face_up_into_the_opponents_face_down_hand() -> v
 	_seats[1].set_hand_face_down(true)
 
 	var faces: Array[bool] = []
+	# How it lands is read as it leaves the tree: the last frame seen in
+	# flight can be before its turn (hunterdurbin/godzilla-sim-issue-tracker#299).
+	var tracks: Array[FlightTrack] = []
 	await _watch(func(flying: Array) -> void:
 		for c: Control in flying:
+			if tracks.is_empty():
+				tracks.append(FlightTrack.new(c))
 			faces.append(c.is_face_down))
 	assert_bool(faces.is_empty()).override_failure_message("nothing flew").is_false()
+	if tracks.is_empty():
+		return
 	assert_bool(faces.front()).override_failure_message("it leaves the deck face up").is_false()
-	assert_bool(faces.back()).override_failure_message("it lands face down, as the hand shows it").is_true()
+	assert_bool(tracks[0].landed).override_failure_message("it never landed").is_true()
+	assert_bool(tracks[0].last_face_down).override_failure_message("it lands face down, as the hand shows it").is_true()
 
 
 func test_an_unrevealed_search_flies_face_down_for_the_opponent() -> void:
@@ -235,7 +243,7 @@ func test_a_token_removed_from_the_game_fades_out_where_it_stood() -> void:
 	if tracks.is_empty():
 		return
 	assert_float(alphas.front()).is_equal(1.0)
-	assert_bool(tracks[0].gone).override_failure_message("it never went").is_true()
+	assert_bool(tracks[0].landed).override_failure_message("it never went").is_true()
 	assert_float(tracks[0].last_alpha).is_less(0.5)
 	assert_bool(away["v"]).override_failure_message("it fades where it stood").is_false()
 
@@ -261,7 +269,7 @@ func test_a_hand_card_put_into_the_deck_turns_face_down_as_it_lands() -> void:
 	if tracks.is_empty():
 		return
 	assert_bool(faces.front()).override_failure_message("it leaves the hand as the hand showed it").is_false()
-	assert_bool(tracks[0].gone).override_failure_message("it never landed").is_true()
+	assert_bool(tracks[0].landed).override_failure_message("it never landed").is_true()
 	assert_bool(tracks[0].last_face_down).override_failure_message("it lands face down").is_true()
 	assert_str(_seats[0]._deck_count_badge.text).is_equal("3")
 
