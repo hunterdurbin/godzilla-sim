@@ -5,10 +5,17 @@ extends EffectModule
 ## monster / zone tops / strategies, asks TriggerGate which printed abilities
 ## trigger (one live TriggerEvent per event and watching player), and feeds
 ## CheckTiming one StandbyEntry per matched ability (10.6).
-## Operations report what happened through the trigger_* functions, which
-## find the watching abilities and submit them to CheckTiming; the private
-## _collect_* functions are the only builders of StandbyEntry, and no
-## caller outside this module handles StandbyEntry arrays.
+## What happened is reported through the trigger_* functions, which find the
+## watching abilities and submit them to CheckTiming; the private _collect_*
+## functions are the only builders of StandbyEntry, and no caller outside
+## this module handles StandbyEntry arrays. The change reports (a card
+## changed place: enter, leave, destroy, a monster step, a zone move, a
+## discard, a draw, a Rage change, …) are ChangeFinish's private reports:
+## only its kind table calls them, after an operation's settle (ADR 0013;
+## check_change_finish.py names them, REPORTS, and tests may call them).
+## The rest (phase start / end, counter success, invasion observed, the
+## Burst discard, EBP04-041's <Enter> re-trigger) report no change of place
+## and are called by their operations.
 
 
 func _collect(ev: TriggerEvent, areas: Array, args: Array = []) -> Array:
