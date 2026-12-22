@@ -1,12 +1,14 @@
 class_name DeckPlace
-extends FlightPlace
+extends PilePlace
 
 ## PlayerBoard's main deck as a flight place (`PlayerBoard.flight_place` of
 ## LogPlace.AREA_DECK; docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265): its leaving and arriving
 ## cards, what its count shows (`shown_count`; the board draws it on
 ## `changed`) and a shuffle's jostle
-## (hunterdurbin/godzilla-sim-issue-tracker#266).
+## (hunterdurbin/godzilla-sim-issue-tracker#266). A PilePlace: the holds,
+## the incoming cards and `changed` are the base's, the leaving count and
+## the jostle this pile's.
 ##
 ## Leaving: the deck keeps counting each card until it takes off
 ## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11), whether the state
@@ -35,45 +37,24 @@ extends FlightPlace
 ## queue's own path for a card with no start (a token's: it grows into view
 ## mid-board).
 
-## The deck's count changed: the board redraws it (`shown_count`).
-signal changed
 ## The jostle playing ended or was cut short (by a new jostle, by `reset`):
 ## every card back is back in place. What `jostle` returns.
 signal settled
 
-const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 ## A jostle: how far each card back slides (over the deck's width), and
 ## how many of the top ones slide.
 const JOSTLE_SHIFT := 0.12
 const JOSTLE_LAYERS := 8
 
-## The board whose deck this is.
-var board: PlayerBoardScript
 ## How many cards flights will take off the deck and have not yet.
 var _leaving_count: int = 0
-## The ids flying to the deck (or away and coming back) that have not
-## landed yet ("" for a card this viewer may not see).
-var _incoming: Array[String] = []
 ## The jostle playing, or null.
 var _jostle: Tween = null
 
 
-func _init(on_board: PlayerBoardScript) -> void:
-	board = on_board
-
-
-func _leaving_hold(leg: FlightLeg) -> LeavingHold:
-	return Leaving.new(self, leg)
-
-
-func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
-	return Arriving.new(self, leg)
-
-
 func _reset() -> void:
 	_leaving_count = 0
-	_incoming.clear()
-	changed.emit()
+	super()
 	_settle()
 
 
@@ -142,81 +123,28 @@ func _settle() -> void:
 	settled.emit()
 
 
-## Flights will take `count` cards off the deck: it counts them until each
-## takes off (`_took_off`).
-func _note_leaving(count: int) -> void:
-	_leaving_count += count
+## The deck counts the cards of `leg` until each takes off.
+func _note_leaving(leg: FlightLeg) -> void:
+	_leaving_count += leg.ids().size()
 	changed.emit()
 
 
-## A card took off the deck: it no longer counts it.
-func _took_off() -> void:
+## The deck stops counting card `k`. No stand-in (the deck shows no card).
+func _took_off(_held: LeavingHold, _k: int) -> Control:
 	_leaving_count = maxi(0, _leaving_count - 1)
 	changed.emit()
+	return null
 
 
-## Each of `card_ids` is flying to the deck (or away, coming back): the
-## deck leaves it out until it lands (`_note_landed`).
-func _note_incoming(card_ids: Array) -> void:
-	for id: Variant in card_ids:
-		_incoming.append(str(id))
-	changed.emit()
+## The deck's rect, face down; a shuffle's jostles the deck in place
+## (`animate`).
+func _leaving_pose(held: LeavingHold, _k: int) -> FlightPose:
+	var out := pose_at()
+	if out.shown and held.leg.kind == FlightQueue.KIND_JOSTLE:
+		out.animate = jostle
+	return out
 
 
-## Card `id`, flying to the deck, landed: the deck counts it again.
-func _note_landed(id: String) -> void:
-	_incoming.erase(id)
-	changed.emit()
-
-
-## A leaving end: the deck counts its cards until each takes off.
-class Leaving:
-	extends LeavingHold
-
-	## The DeckPlace this hold is on.
-	func _place() -> DeckPlace:
-		return place as DeckPlace
-
-	func start() -> void:
-		if not leg.comes_back():
-			_place()._note_leaving(leg.ids().size())
-
-	## The deck's rect, face down; a shuffle's jostles the deck in place
-	## (`animate`).
-	func pose(_k: int) -> FlightPose:
-		var out := _place().pose_at()
-		if out.shown and leg.kind == FlightQueue.KIND_JOSTLE:
-			out.animate = _place().jostle
-		return out
-
-	## The deck stops counting card `k` (an activation's card: the deck only
-	## leaves it out until it comes back). No stand-in (the deck shows no
-	## card).
-	func _take_off(k: int) -> Control:
-		if leg.comes_back():
-			if leg.kind == FlightQueue.KIND_SHOWCASE:
-				_place()._note_incoming([leg.id_at(k)])
-			return null
-		_place()._took_off()
-		return null
-
-
-## An arriving end: the deck leaves its cards out until each lands.
-class Arriving:
-	extends ArrivingHold
-
-	## The DeckPlace this hold is on.
-	func _place() -> DeckPlace:
-		return place as DeckPlace
-
-	func start() -> void:
-		if not leg.comes_back():
-			_place()._note_incoming(leg.ids())
-
-	## The deck's rect, face down (a hidden area).
-	func pose(_k: int) -> FlightPose:
-		return _place().pose_at()
-
-	func _land(k: int) -> void:
-		if k >= 0 and k < leg.ids().size():
-			_place()._note_landed(leg.id_at(k))
+## The deck's rect, face down (a hidden area).
+func _arriving_pose(_held: ArrivingHold, _k: int) -> FlightPose:
+	return pose_at()
