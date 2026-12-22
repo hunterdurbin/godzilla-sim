@@ -13,9 +13,11 @@ extends EffectModule
 ## discard, a draw, a Rage change, …) are ChangeFinish's private reports:
 ## only its kind table calls them, after an operation's settle (ADR 0013;
 ## check_change_finish.py names them, REPORTS, and tests may call them).
-## The rest (phase start / end, counter success, invasion observed, the
-## Burst discard, EBP04-041's <Enter> re-trigger) report no change of place
-## and are called by their operations.
+## The rest are called by their operations: phase start / end, counter
+## success, invasion observed and EBP04-041's <Enter> re-trigger report no
+## change of place; the Burst discard's report is no change report because
+## it awaits (its on_burst_discard resolves on the spot, and the finish
+## never awaits), so PhaseActions runs it after the discard's settle.
 
 
 func _collect(ev: TriggerEvent, areas: Array, args: Array = []) -> Array:
@@ -486,15 +488,15 @@ func _resolve_discard_play(player_id: int, card_data: Dictionary, is_optional: b
 	## prompt is the standard "Play <card> from discard to a zone (or skip)"
 	## zone-picker rather than a Yes/No choice. Mandatory plays use
 	## play_from_discard directly (auto-picks zone, no skip).
-	var placed_zone: int
+	## The play's own settle (EnterZone.enter, Source.DISCARD) reports it to
+	## the "when played" watchers: one play meets their condition once
+	## (10.6.2), so nothing is reported here.
 	if is_optional:
 		var card_name: String = card_data.get("name", "Unknown")
-		placed_zone = await mover.play_from_discard_or_skip(
+		await mover.play_from_discard_or_skip(
 			player_id, card_data, tr("STR_EFF_PLACE_DISCARD_FMT") % card_name)
 	else:
-		placed_zone = await mover.play_from_discard(player_id, card_data)
-	if placed_zone >= 0:
-		trigger_battle_card_played(player_id, card_data, placed_zone)
+		await mover.play_from_discard(player_id, card_data)
 
 
 
