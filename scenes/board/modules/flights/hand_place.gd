@@ -13,7 +13,7 @@ extends FlightPlace
 ## leg's stage), so it does not vanish while its flight waits behind earlier
 ## groups; `take_off` hands that stand-in over. A card the hand did not show
 ## poses unshown until it takes off, then as a card-sized rect in the
-## middle of the hand (`one_card_of`), where it leaves from.
+## middle of the hand (`middle_pose`), where it leaves from.
 ##
 ## Arriving: the hand card each card lands as is hidden until it lands
 ## (`PlayerBoard.hide_for_flight`), and its pose follows that card as the
@@ -106,16 +106,7 @@ static func _id_of(card: Control) -> String:
 ## A card-sized pose in the middle of the hand: where a card the hand did
 ## not show leaves from. Unshown when no hand card shows.
 func middle_pose() -> FlightPose:
-	return FlightPose.at_rect(one_card_of(_bounds()))
-
-
-## A card-sized rect in the middle of a hand's bounds `hand`, as tall as
-## they are.
-static func one_card_of(hand: Rect2) -> Rect2:
-	if not hand.has_area():
-		return hand
-	var size := Vector2(hand.size.y * FlightQueue.CARD_ASPECT, hand.size.y)
-	return Rect2(hand.get_center() - size / 2.0, size)
+	return FlightPose.at_rect(FlightQueue.card_rect_in(_bounds(), true))
 
 
 ## A leaving end: where each card stood, claimed when the hold starts, and
@@ -147,9 +138,7 @@ class Leaving:
 			var stood := _departures[k]
 			if not stood.shown:
 				continue
-			var fly := FlightQueue.make_card(leg.stage, str(ids[k]) if k < ids.size() else "",
-					stood.card_data, stood.face_down)
-			FlightQueue.put_card(fly, stood.xf * Transform2D(0.0, stood.size / fly.size, 0.0, Vector2.ZERO))
+			var fly := FlightQueue.stand_in(leg.stage, leg.id_at(k), stood.card_data, stood.face_down, stood)
 			_stand_ins[k] = fly
 			hand._waiting.append(fly)
 
