@@ -184,7 +184,7 @@ func _step(scene: LessonScene) -> int:
 ## Walk the board's pad cursor onto `target` (LessonLayerTest's `_pad_to`).
 func _pad_to(board: GameBoard, target: Control) -> void:
 	for i in range(30):
-		var cursor: Control = board.pad_cursor_control()
+		var cursor: Control = board.pad_nav.cursor_control()
 		if cursor == target:
 			return
 		var to := PlayerBoardScript.drawn_rect(target).abs().get_center()
@@ -196,7 +196,7 @@ func _pad_to(board: GameBoard, target: Control) -> void:
 		else:
 			button = JOY_BUTTON_DPAD_RIGHT if d.x > 0 else JOY_BUTTON_DPAD_LEFT
 		await _press(button)
-	_check(false, "the pad cursor never reached %s (on %s)" % [target, board.pad_cursor_control()])
+	_check(false, "the pad cursor never reached %s (on %s)" % [target, board.pad_nav.cursor_control()])
 
 
 func _press(button_index: JoyButton) -> void:

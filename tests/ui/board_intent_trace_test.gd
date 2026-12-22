@@ -206,7 +206,7 @@ func _ready() -> void:
 	if _tm.game_state.current_player_id != 0:
 		_fail("player 0 does not act first")
 		return
-	_board._player_settings[0]["confirm_main_phase_pass"] = false
+	_board.turn_tracker.player_settings[0]["confirm_main_phase_pass"] = false
 	# Opponent's monster in zone 5: a rank-2 battle card is playable.
 	_ed.set_monster_zone(1, 5)
 	router.policy = _policy
@@ -490,7 +490,7 @@ func _ready() -> void:
 	# --- Pass confirmation: End Main, Esc backs out; pad A on End Main,
 	# then Confirm passes ---
 	_board._update_action_buttons(_tm.rules_engine.get_valid_actions(_tm.game_state))
-	_board._player_settings[0]["confirm_main_phase_pass"] = true
+	_board.turn_tracker.player_settings[0]["confirm_main_phase_pass"] = true
 	await _tick(2)
 	_board.btn_end_main.pressed.emit()
 	await _tick(2)

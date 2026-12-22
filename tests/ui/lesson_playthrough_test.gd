@@ -127,7 +127,7 @@ func _action_step(n: int, step: LessonStep) -> void:
 	# (Not while a board overlay is open: the step's prompt covers the
 	# board and has the press, so there is no off-target point.)
 	var off_target := _off_target_point(step)
-	if off_target != Vector2.INF and not _pad and not board.any_overlay_open():
+	if off_target != Vector2.INF and not _pad and not board.pad_nav.any_overlay_open():
 		var pulses := layer.pulse_count
 		await _click(off_target)
 		_check(layer.pulse_count == pulses + 1, "step %d: a click off the targets did not pulse" % n)

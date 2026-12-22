@@ -50,7 +50,7 @@ func run(v: Node) -> void:
 		thumbs.append(btn.icon != null)
 	v.note("A open=%s view=%s options=%s header='%s' thumbs=%s action_panel=%s prompt_row=%s tracker_collapsed=%s rect=%s" % [
 		asks.is_open(ChoiceAsk.KIND), asks.view, asks.view.options, header.text, thumbs,
-		v.board.action_panel.visible, v.board.action_prompt_panel.visible, v.board._tracker._collapsed,
+		v.board.action_panel.visible, v.board.action_prompt_panel.visible, v.board.turn_tracker._collapsed,
 		panel.get_global_rect()])
 	v.shot("a1_choice_panel")
 	if panel.buttons.size() != 3 or thumbs != [true, false, true] or header.text != "Choose an option" \

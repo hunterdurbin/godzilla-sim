@@ -46,7 +46,7 @@ func _next() -> void:
 ## `cursor` returns the control the pad is on: the board's pad cursor by
 ## default; a gallery passes the GUI focus owner.
 func _pad_to(target: Control, cursor: Callable = Callable()) -> void:
-	var on := cursor if cursor.is_valid() else _scene.board.pad_cursor_control
+	var on := cursor if cursor.is_valid() else _scene.board.pad_nav.cursor_control
 	for i in range(30):
 		var current: Control = on.call()
 		if current == target:

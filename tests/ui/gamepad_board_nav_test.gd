@@ -1048,7 +1048,7 @@ func _ready() -> void:
 		assert(not overlay.visible, "rematch left %s shown" % overlay.name)
 	assert(not board.end_game_panel.visible, "rematch left the end panel shown")
 	assert(board._log_chat.log_tokens.is_empty(), "rematch kept the finished match's log")
-	assert(board._tracker._tracker_queue.is_empty() and board._tracker._tracker_last_phase == -1,
+	assert(board.turn_tracker._tracker_queue.is_empty() and board.turn_tracker._tracker_last_phase == -1,
 		"rematch kept the turn tracker's queue")
 	for seat in range(board.player_boards.size()):
 		assert(board.player_boards[seat].monster_card == null and board.player_hands[seat].get_card_count() == 0,
