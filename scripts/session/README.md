@@ -195,7 +195,9 @@ hunterdurbin/godzilla-sim-issue-tracker#263;
 this screen watches from), `acting_seat()` (the seat the pad drives: the
 viewer, or the turn seat in hotseat; -1 with no seat of one's own),
 `opponents_of(seat = viewer())`, `is_remote(seat)` (its engine choices open on
-another screen), `has_remote_seats()`, `shows_hand(seat)`, `kind(seat)`
+another screen), `is_played_here_by_human(seat)` (a LOCAL seat: whose turn
+the turn indicators call "your turn"), `has_remote_seats()`,
+`shows_hand(seat)`, `kind(seat)`
 (`SeatKind` LOCAL / REMOTE / BOT / SCRIPTED), `has_kind(kind)`, `is_lesson()`,
 `is_lobby_bot()`,
 `rematch()` (`Rematch` NONE / IMMEDIATE / NEGOTIATED), `table()`,
@@ -300,6 +302,14 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
     hand SelectionController collapses during a placement step. It was
     `not is_remote(seat) and seat != <the board's viewer copy>` at three
     sites.
+  - `is_played_here_by_human(seat)`: a person plays the seat at this
+    screen (its fill is LOCAL). The turn outline and toast ask it, so in
+    hotseat every seat's turn is "YOUR TURN" while a bot's, a lesson
+    script's or a remote seat's is the opponent's
+    (hunterdurbin/godzilla-sim-issue-tracker#284, user decision). It was
+    `pid == <viewer>`, which in hotseat called seat 1's turn the
+    opponent's; `acting_seat()` would have read `current_player_id` and
+    depended on when the tracker drains.
   - `head_to_head_opponent_seat(seat = viewer())`: the one opponent at a
     Head-to-head table, -1 at All Together (no one opponent). What only
     Head-to-head has asks it: the opponent hand and its buttons, the mobile

@@ -29,6 +29,14 @@ extends Node
 ## discard pile, its own monster deck and the opponent's discard pile open
 ## their viewers, the opponent's monster deck (a remote seat's) does not.
 ##
+## On every turn change it reads the turn tracker's announcement for the
+## turn seat (`_check_turn_announcement`,
+## hunterdurbin/godzilla-sim-issue-tracker#284): its own seat's turn is
+## "YOUR TURN" and gets the own-turn indicator, the remote seat's is the
+## opponent's; a wrong one FAILs. Read from the tracker, not the toast, so
+## the user's turn-alert setting (GameSettings, never touched here) does not
+## matter. The PASS line counts both.
+##
 ## Every exit path prints a grep-able "[Pilot] PASS"/"[Pilot] FAIL" line BEFORE
 ## quitting — the orchestrator keys off the log line, never the exit code
 ## (macOS exit can wedge).
@@ -94,6 +102,9 @@ var _decks_logged_for := 0 # the TurnManager whose seats' decks are logged
 # Counted for the PASS line, so a runner can tell what a run reached.
 var _first_player_choices := 0
 var _confirmations := 0
+var _own_turn_announcements := 0
+var _opponent_turn_announcements := 0
+var _announced_seat := -1 # the turn seat last checked by _check_turn_announcement
 
 
 func _ready() -> void:
@@ -416,9 +427,33 @@ func _tick() -> void:
 			_hook_board()
 		return
 
+	_check_turn_announcement()
 	_busy = true
 	await _ladder()
 	_busy = false
+
+
+## On a turn change: the tracker calls the pilot's own seat's turn "YOUR
+## TURN" (own-turn indicator on) and the remote seat's the opponent's
+## (opponent's-turn indicator on), whatever the user's settings.
+func _check_turn_announcement() -> void:
+	if session == null or session.match == null or _turn_number() < 1:
+		return
+	var seat: int = session.match.current_seat()
+	if seat < 0 or seat == _announced_seat:
+		return
+	_announced_seat = seat
+	var tracker: TurnTrackerModule = board.turn_tracker
+	var own: bool = seat == session.table.viewer()
+	var text: String = tracker._turn_toast_text(seat)
+	var expected: String = tracker.tr("STR_GB_YOUR_TURN") if own else tracker.tr("STR_GB_OPPONENT_TURN")
+	if text != expected or tracker._indicator_applies(0, seat) != own or tracker._indicator_applies(1, seat) == own:
+		_fail("turn of seat %d (viewer %d) announced '%s', expected '%s'" % [seat, session.table.viewer(), text, expected])
+		return
+	if own:
+		_own_turn_announcements += 1
+	else:
+		_opponent_turn_announcements += 1
 
 
 func _hook_board() -> void:
@@ -1114,9 +1149,10 @@ func _pass_and_quit() -> void:
 	# (NetworkManager has left the match by now, so ask the flags).
 	var stats: Dictionary = RpcLogger._send_stats if listen_mode and is_creator else RpcLogger._recv_stats
 	var play_cancels: int = int(stats.get("play_cancelled", {}).get("count", 0))
-	_log("PASS (matches=%d actions=%d shots=%d fallbacks=%d first_player_choices=%d confirmations=%d play_cancels=%d)" % [
+	_log("PASS (matches=%d actions=%d shots=%d fallbacks=%d first_player_choices=%d confirmations=%d play_cancels=%d turn_announcements=own:%d/opponent:%d)" % [
 		matches_done, _actions_total, _shot_counter, _fallbacks,
-		_first_player_choices, _confirmations, play_cancels])
+		_first_player_choices, _confirmations, play_cancels,
+		_own_turn_announcements, _opponent_turn_announcements])
 	get_tree().quit(0)
 
 

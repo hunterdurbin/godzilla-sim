@@ -316,6 +316,38 @@ func test_other_seat_here_in_a_lesson_is_the_scripted_seat() -> void:
 	assert_bool(view.is_other_seat_here(1)).is_true()
 
 
+# --- is_played_here_by_human: a LOCAL seat (#284) ---
+
+
+func test_played_here_by_human_in_hotseat_is_every_seat() -> void:
+	var view := _view(States.make_state({"current_player_id": 1}), [LOCAL, LOCAL], 0)
+	assert_bool(view.is_played_here_by_human(0)).is_true()
+	assert_bool(view.is_played_here_by_human(1)).is_true()
+
+
+func test_played_here_by_human_is_never_a_bot_lesson_or_remote_seat() -> void:
+	for other: TableView.SeatKind in [BOT, SCRIPTED, REMOTE]:
+		var view := _view(States.make_state(), [LOCAL, other], 0)
+		assert_bool(view.is_played_here_by_human(0)).is_true()
+		assert_bool(view.is_played_here_by_human(1)).is_false()
+
+
+func test_played_here_by_human_on_a_client_and_the_server() -> void:
+	var client := _view(null, [REMOTE, LOCAL], 1)
+	assert_bool(client.is_played_here_by_human(0)).is_false()
+	assert_bool(client.is_played_here_by_human(1)).is_true()
+	var server := _view(States.make_state(), [REMOTE, REMOTE], -1)
+	assert_bool(server.is_played_here_by_human(0)).is_false()
+	assert_bool(server.is_played_here_by_human(1)).is_false()
+
+
+func test_played_here_by_human_off_the_table_and_before_binding() -> void:
+	var view := _view(States.make_state(), [LOCAL, LOCAL], 0)
+	assert_bool(view.is_played_here_by_human(-1)).is_false()
+	assert_bool(view.is_played_here_by_human(2)).is_false()
+	assert_bool(TableView.new().is_played_here_by_human(0)).is_false()
+
+
 func test_other_seat_here_is_never_a_remote_seat() -> void:
 	var host := _view(States.make_state(), [LOCAL, REMOTE], 0)
 	assert_bool(host.is_other_seat_here(0)).is_false()
