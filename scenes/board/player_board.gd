@@ -93,14 +93,11 @@ var _monster_deck_count_badge: Label = null
 ## The main deck's size in the last synced state (its flight place,
 ## `_deck_place`, says how it counts while flights play).
 var _deck_size: int = 0
-## The cards the queue still holds on each area's count (flights that have
-## not left yet; `hold_count`): the rage stack shows it.
-var _held_counts: Dictionary[String, int] = {}
 ## The discard pile in the last synced state (its flight place,
 ## `_discard_place`, says how it shows while flights play).
 var _discard_pile: Array[Dictionary] = []
-## The cards still flying to each area (`hold_arrivals`): the rage stack
-## and a strategy card's stack badge leave them out until they land.
+## The cards still flying to each field area (`hold_arrivals`): a strategy
+## card's stack badge leaves them out until they land.
 var _incoming_ids: Dictionary[String, Array] = {}
 ## The hand as a flight place (`flight_place`; made on first use).
 var _hand_place: BoardHandPlace = null
@@ -110,6 +107,12 @@ var _discard_place: DiscardPlace = null
 ## The main deck as a flight place (`flight_place`; made on first use): it
 ## keeps the cards flying to and from the deck.
 var _deck_place: DeckPlace = null
+## The rage stack as a flight place (`flight_place`; made on first use): it
+## keeps the rage cards flying to and from the stack.
+var _rage_place: RagePlace = null
+## The rage supply as a flight place (`flight_place`; made on first use): it
+## holds nothing, posing where the stack's cards fly from and to.
+var _rage_supply_place: RageSupplyPlace = null
 ## The other places flights leave and land on, by "area|index"
 ## (`flight_place`; LegacyPlace until each kind has its adapter).
 var _flight_places: Dictionary[String, FlightPlace] = {}
@@ -1178,8 +1181,9 @@ func deck_shown_count() -> int:
 ## (docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265). The hand is its
 ## BoardHandPlace (whatever `index`: a hand has none), the discard pile its
-## DiscardPlace, the main deck its DeckPlace; every other place is for now
-## a LegacyPlace over the methods below.
+## DiscardPlace, the main deck its DeckPlace, the rage stack its RagePlace
+## and the rage supply its RageSupplyPlace; every other place is for now a
+## LegacyPlace over the methods below.
 func flight_place(area: String, index: int = -1) -> FlightPlace:
 	if area == LogPlace.AREA_HAND:
 		return _hand_flight_place()
@@ -1187,6 +1191,10 @@ func flight_place(area: String, index: int = -1) -> FlightPlace:
 		return _discard_flight_place()
 	if area == LogPlace.AREA_DECK:
 		return _deck_flight_place()
+	if area == LogPlace.AREA_RAGE:
+		return _rage_flight_place()
+	if area == LogPlace.AREA_RAGE_SUPPLY:
+		return _rage_supply_flight_place()
 	var key := "%s|%d" % [area, index]
 	if not _flight_places.has(key):
 		_flight_places[key] = LegacyPlace.new(self, area, index)
@@ -1201,30 +1209,19 @@ func reset_flight_places() -> void:
 	_hand_flight_place().reset()
 	_discard_flight_place().reset()
 	_deck_flight_place().reset()
+	_rage_flight_place().reset()
+	_rage_supply_flight_place().reset()
 	for place: FlightPlace in _flight_places.values():
 		place.reset()
 	release_flight_holds()
 
 
-## Hold `delta` more (or, negative, fewer) cards on `area`'s count while
-## flights play: the pile keeps showing them until they leave or land
-## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11). The rage stack
-## (LogPlace.AREA_RAGE) shows one (the main deck and the discard pile are
-## their own places, DeckPlace and DiscardPlace).
-func hold_count(area: String, delta: int) -> void:
-	_held_counts[area] = maxi(0, _held_counts.get(area, 0) + delta)
-	_render_arrivals(area)
-
-
-## `card_ids` are flying to `area`: the pile leaves those cards out of its
-## count and top card until each lands (`land_arrival`;
-## hunterdurbin/godzilla-sim-issue-tracker#239 row 11), so a card that
-## reaches it unanimated meanwhile still shows on top. The rage stack
-## (LogPlace.AREA_RAGE) shows it (the main deck and the discard pile are
-## their own places, DeckPlace and DiscardPlace), and on the field (a zone,
-## the monster) the card on top of a zone
-## hides while its id is held; under a strategy card, its stack badge
-## (hunterdurbin/godzilla-sim-issue-tracker#246).
+## `card_ids` are flying to field area `area` (`land_arrival`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11): on a zone or the
+## monster the card on top hides while its id is held; under a strategy
+## card, its stack badge leaves it out
+## (hunterdurbin/godzilla-sim-issue-tracker#246). The piles are their own
+## places (DeckPlace, DiscardPlace, RagePlace).
 ##
 ## `show_under` (a Showcase's play onto a field place): the place shows the
 ## card under the arriving one meanwhile (an Evolve's base card, the
@@ -1254,8 +1251,8 @@ static func _field_key(area: String, index: int) -> String:
 	return "%s|%d" % [area, -1 if area == LogPlace.AREA_MONSTER else index]
 
 
-## The card `card_id` flying to `area` (field place `index`, as held)
-## landed: the pile or place shows it again.
+## The card `card_id` flying to field area `area` (field place `index`, as
+## held) landed: the place shows it again.
 func land_arrival(area: String, card_id: String, index: int = -1) -> void:
 	var held: Array = _incoming_ids.get(area, [])
 	held.erase(card_id)
@@ -1268,11 +1265,9 @@ func land_arrival(area: String, card_id: String, index: int = -1) -> void:
 	_render_arrivals(area)
 
 
-## Redraw `area` after its held count or arrivals changed.
+## Redraw field area `area` after its arrivals changed.
 func _render_arrivals(area: String) -> void:
-	if area == LogPlace.AREA_RAGE:
-		_render_rage()
-	elif FIELD_FLIGHT_AREAS.has(area):
+	if FIELD_FLIGHT_AREAS.has(area):
 		if area == LogPlace.AREA_STRATEGY:
 			_render_strategy_badges()
 		_render_field_holds()
@@ -1342,14 +1337,12 @@ func _render_field_holds() -> void:
 			show_after_flight(card)
 
 
-## Drop every rage and field hold (a rematch, a queue cleared mid-flight;
-## the hand's, the discard pile's and the deck's own places show their
-## cards, and the deck's settles its jostle, `reset_flight_places`).
+## Drop every field hold (a rematch, a queue cleared mid-flight; the
+## hand's, the piles' and the rage stack's own places show their cards, and
+## the deck's settles its jostle, `reset_flight_places`).
 func release_flight_holds() -> void:
-	_held_counts.clear()
 	_incoming_ids.clear()
 	_field_incoming.clear()
-	_render_rage()
 	_render_field_holds()
 	_render_strategy_badges()
 	_show_under_ids.clear()
@@ -1416,6 +1409,22 @@ func _deck_flight_place() -> DeckPlace:
 		_deck_place = DeckPlace.new(self)
 		_deck_place.changed.connect(_render_deck)
 	return _deck_place
+
+
+## The rage stack's flight place (`flight_place`), made on first use: the
+## stack redraws whenever its count changes.
+func _rage_flight_place() -> RagePlace:
+	if _rage_place == null:
+		_rage_place = RagePlace.new(self)
+		_rage_place.changed.connect(_render_rage)
+	return _rage_place
+
+
+## The rage supply's flight place (`flight_place`), made on first use.
+func _rage_supply_flight_place() -> RageSupplyPlace:
+	if _rage_supply_place == null:
+		_rage_supply_place = RageSupplyPlace.new(_rage_flight_place())
+	return _rage_supply_place
 
 
 ## Hide `card` until its flight lands (`show_after_flight`): a hand card
@@ -1626,7 +1635,7 @@ func _rage_card_local_rect(i: int) -> Rect2:
 
 
 ## Global rect of stack card `i` (0 = the bottom one): where a rage card
-## lands or leaves from (FlightQueue). Empty when the stack is not shown.
+## lands or leaves from (RagePlace). Empty when the stack is not shown.
 func rage_card_rect(i: int) -> Rect2:
 	if _rage_stack == null or not _rage_stack.is_visible_in_tree():
 		return Rect2()
@@ -1635,25 +1644,18 @@ func rage_card_rect(i: int) -> Rect2:
 	return Rect2(xf * r.position, xf.basis_xform(r.size))
 
 
-## Where the next rage card flies, as [stack place, supply place] (global
-## rects; empty when the stack is not shown): `onto` the stack, the place
-## above the cards on it and the `airborne` ones already flying there; off
-## it, the place just above what it still shows (the leaving card's count
-## is released as it takes off). The supply (off the field, 6.2) is a short
-## way toward this seat's side of the table: down the screen for the near
-## board, up it for the mirrored one.
-func rage_flight_places(onto: bool, airborne: int) -> Array[Rect2]:
-	var stack := rage_card_rect(rage_stack_count() + (airborne if onto else 0))
-	var toward_seat := Vector2(0.0, stack.size.y * (-0.8 if is_mirrored else 0.8))
-	return [stack, Rect2(stack.position + toward_seat, stack.size)]
-
-
-## Rage cards on the stack now: the synced rage, plus the cards still to
-## fly off (`hold_count`), less those still flying on (`hold_arrivals`;
+## Rage cards on the stack now: the last synced rage as its flight place
+## counts it while flights play (`RagePlace.shown_count`: the cards still
+## to fly off counted, those still flying on left out;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
 func rage_stack_count() -> int:
-	var incoming: Array = _incoming_ids.get(LogPlace.AREA_RAGE, [])
-	return maxi(0, _synced_rage + _held_counts.get(LogPlace.AREA_RAGE, 0) - incoming.size())
+	return _rage_flight_place().shown_count(_synced_rage)
+
+
+## The rage-card faces of the stack, bottom first, as a copy (a test's
+## read-back of which show).
+func rage_faces() -> Array[TextureRect]:
+	return _rage_cards.duplicate()
 
 
 ## One face per rage card on the stack, and the badge counting them. The
