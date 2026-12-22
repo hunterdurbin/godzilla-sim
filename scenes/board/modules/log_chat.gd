@@ -7,10 +7,10 @@ extends Node
 ##
 ## Binds to TurnManager/EffectHandler log_message on
 ## GameSession.session_started (fires on initial start and every rematch;
-## connects are idempotent). The board keeps thin shims (_on_log_message,
-## _dispatch_chat) for its many direct callers until the final slimming pass;
-## received log lines and chat arrive through the board's ClientBoard /
-## HostBoard adapters.
+## connects are idempotent); GameBoard connects MatchHost's log_message to
+## `append_message` (host / solo). Public as `GameBoard.log_chat`: callers append, dispatch and dim through
+## it directly; received log lines and chat arrive through the board's
+## ClientBoard / HostBoard adapters.
 
 var _board: Node
 var _session: GameSession

@@ -172,14 +172,14 @@ func _build_bug_report_body() -> String:
 
 func _on_export_log_pressed() -> void:
 	SfxManager.play("ui_click")
-	var path := GameLogExport.export_log(_board._log_tokens, _board.log_view.viewer_seat,
+	var path := GameLogExport.export_log(_board.log_chat.log_tokens, _board.log_view.viewer_seat,
 			_board._resolve_translated_text)
 	if path.is_empty():
-		_board._log_chat.append_remote_entry("STR_LOG_EXPORT_FAILED")
+		_board.log_chat.append_remote_entry("STR_LOG_EXPORT_FAILED")
 		return
 	# Local-only notification: append_remote_entry never enters the MP
 	# broadcast buffer, so the opponent's log is unaffected.
-	_board._log_chat.append_remote_entry(GameLog.log_exported(_table.viewer(), path.get_file()))
+	_board.log_chat.append_remote_entry(GameLog.log_exported(_table.viewer(), path.get_file()))
 
 
 # --- Concede / Main Menu ---
