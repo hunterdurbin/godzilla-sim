@@ -160,6 +160,17 @@ func is_other_seat_here(seat: int) -> bool:
 	return _has_seat(seat) and not is_remote(seat) and seat != _viewer
 
 
+## Whether a person plays `seat` at this screen: a LOCAL seat (the
+## viewer's, or either seat of a hotseat game, whoever's turn it is).
+## False for a bot's, a lesson script's or a remote seat, and for a seat
+## off the Table (kind() answers REMOTE there, before binding too). The
+## turn indicators ask it: every local seat's turn is "your turn"
+## (hunterdurbin/godzilla-sim-issue-tracker#284). Same answer as
+## shows_hand today, a different question: see scripts/session/README.md.
+func is_played_here(seat: int) -> bool:
+	return _is_local(seat)
+
+
 ## Whether any seat's engine choices open on another screen.
 func has_remote_seats() -> bool:
 	return has_kind(SeatKind.REMOTE)
