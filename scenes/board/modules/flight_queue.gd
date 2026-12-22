@@ -22,7 +22,8 @@ extends Node
 ## holds' `pose`s; `clear` resets every board's places and every other
 ## place it used. The queue keeps the
 ## choreography; each place keeps its holds and counts. On a game board the
-## places are each seat's `PlayerBoard.flight_place` (LegacyPlace for now).
+## places are each seat's `PlayerBoard.flight_place` (the hand's HandPlace;
+## LegacyPlace for the other kinds for now).
 ##
 ## Playing: flights of one engine operation (`CardFlight.KEY_GROUP`) fly
 ## together, each card `STAGGER` after the one before; groups play one
@@ -30,8 +31,9 @@ extends Node
 ## pile it leaves keeps counting it until it takes off; the pile it lands on
 ## leaves it out of its count and top card until it lands (the discard pile
 ## and the deck). A card leaving a hand is stood in for at once where the
-## hand card was (its leaving hold's pose), and flies from there; so is a card leaving
-## the field — a zone, a strategy zone, the monster — at its slot
+## hand card was, by its place (HandPlace, which hands the stand-in over at
+## `take_off`), and flies from there; so is a card leaving the field — a
+## zone, a strategy zone, the monster — at its slot, by the queue
 ## (`_stand_in_field`; hunterdurbin/godzilla-sim-issue-tracker#245): the
 ## board's state may already have taken it away. Cards fly face down unless
 ## they leave a public area; a card this viewer may see flips face up as it lands in a face-up
@@ -321,9 +323,10 @@ class Entry:
 	func to() -> Dictionary:
 		return _record.to()
 
-	## End `at` of this flight, as its place is told it (`FlightPlace.hold`).
-	func leg(at: Dictionary, leaving_end: bool) -> FlightLeg:
-		return FlightLeg.new(flight, at, leaving_end, kind(), is_stack())
+	## End `at` of this flight, as its place is told it (`FlightPlace.hold`),
+	## its stand-ins drawn under `stage`.
+	func leg(at: Dictionary, leaving_end: bool, stage: Node) -> FlightLeg:
+		return FlightLeg.new(flight, at, leaving_end, kind(), is_stack(), stage)
 
 	func is_showcase() -> bool:
 		return kind() == KIND_SHOWCASE
@@ -439,9 +442,7 @@ func enqueue(flight: Dictionary) -> void:
 		var from_area := LogPlace.area_of(entry.from())
 		if entry.is_stack():
 			_stand_in_stack(entry)
-		if from_area == LogPlace.AREA_HAND:
-			_stand_in(entry)
-		elif FIELD_AREAS.has(from_area) and not entry.is_stack():
+		elif FIELD_AREAS.has(from_area):
 			_stand_in_field(entry)
 		if from_area == LogPlace.AREA_MONSTER and LogPlace.side_of(entry.from()) != LogPlace.side_of(entry.to()):
 			entry.source_hold = _hold(entry, entry.from(), false) as ArrivingHold
@@ -471,7 +472,7 @@ func _take_dropped_play(flight: Dictionary) -> bool:
 ## null when no place is there.
 func _hold(entry: Entry, at: Dictionary, leaving_end: bool) -> FlightHold:
 	var place := _place_at(at)
-	return place.hold(entry.leg(at, leaving_end)) if place else null
+	return place.hold(entry.leg(at, leaving_end, _board)) if place else null
 
 
 ## The place at location `loc` (`places`), noted for `clear`; null for none.
@@ -488,21 +489,6 @@ func _place_at(loc: Dictionary) -> FlightPlace:
 func _board_place(loc: Dictionary) -> FlightPlace:
 	var pb := _player_board(LogPlace.side_of(loc))
 	return pb.flight_place(LogPlace.area_of(loc), LogPlace.index_of(loc)) if pb else null
-
-
-## A flight leaving a hand: put a card where each hand card stood, as it
-## looked there (its leaving hold's pose), so the hand card does not vanish
-## before its flight takes off (it may wait behind earlier groups). It
-## flies from there.
-func _stand_in(entry: Entry) -> void:
-	for k in range(entry.ids().size()):
-		var pose := entry.leaving.pose(k)
-		if not pose.shown:
-			continue
-		var fly := _spawn(str(entry.ids()[k]), pose.card_data, pose.face_down)
-		var at := pose.xf * Transform2D(0.0, pose.size / fly.size, 0.0, Vector2.ZERO)
-		_place(0.0, fly, at, at, fly.size)
-		entry.stand_ins[k] = fly
 
 
 ## A flight leaving the field: its stack's top card stands where the stack
@@ -596,6 +582,17 @@ static func _card_xf(rect: Rect2, natural: Vector2) -> Transform2D:
 ## A flying card on top of the board, showing `id` (`card_data` when the
 ## board had it, else looked up), face down when `face_down`.
 func _spawn(id: String, card_data: Dictionary, face_down: bool) -> Control:
+	var fly := make_card(_board, id, card_data, face_down)
+	_flying.append(fly)
+	return fly
+
+
+## A card drawn on top of `stage` (the queue's board) for a flight: what the
+## queue flies, and what a place stands in for a card it holds
+## (`LeavingHold.take_off` hands it over). Shows `id` (`card_data` when the
+## place had it, else looked up), face down when `face_down` or the id is
+## hidden; it ignores the mouse.
+static func make_card(stage: Node, id: String, card_data: Dictionary, face_down: bool) -> Control:
 	var fly: Control = CARD_SCENE.instantiate()
 	fly.top_level = true
 	# Card.tscn turns about its middle (hover); a flight's transforms place
@@ -603,13 +600,20 @@ func _spawn(id: String, card_data: Dictionary, face_down: bool) -> Control:
 	fly.pivot_offset = Vector2.ZERO
 	fly.z_index = FLY_Z
 	_ignore_mouse(fly)
-	_board.add_child(fly)
+	stage.add_child(fly)
 	var data := card_data if not card_data.is_empty() else StateCodec.id_to_card(id)
 	if not data.is_empty():
 		fly.set_card_data_dict(data)
 	fly.set_face_down(face_down or id.is_empty())
-	_flying.append(fly)
 	return fly
+
+
+## Put `fly`, a top_level card, at global transform `xf` (its top-left
+## corner, turn and scale).
+static func put_card(fly: Control, xf: Transform2D) -> void:
+	fly.position = xf.origin
+	fly.rotation = xf.get_rotation()
+	fly.scale = xf.get_scale()
 
 
 ## Card `k` of `entry` takes off its leaving place (`LeavingHold.take_off`).
@@ -737,8 +741,6 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	var start := Rect2()
 	if fly == null:
 		start = entry.leaving.pose(k).rect() if entry.leaving else Rect2()
-		if LogPlace.area_of(from) == LogPlace.AREA_HAND:
-			start = _one_card_of(start)
 	if to == null or (fly == null and not start.has_area()):
 		_land(entry, k, fly, epoch)
 		return
@@ -781,7 +783,7 @@ func _take_off_flip(entry: Entry, k: int, epoch: int) -> void:
 		_land(entry, k, null, epoch)
 		return
 	var rect := entry.leaving.pose(k).rect() if entry.leaving else Rect2()
-	rect = _one_card_of(rect) if LogPlace.area_of(entry.from()) == LogPlace.AREA_HAND else _card_rect_in(rect)
+	rect = _card_rect_in(rect)
 	if not rect.has_area():
 		_land(entry, k, null, epoch)
 		return
@@ -1015,15 +1017,6 @@ func _land_showcase(entry: Entry, k: int, fly: Control, epoch: int) -> void:
 		_play_next(epoch)
 
 
-## A card-sized rect in the middle of a hand's bounds: where a hand card the
-## board could not find leaves from.
-static func _one_card_of(hand: Rect2) -> Rect2:
-	if not hand.has_area():
-		return hand
-	var size := Vector2(hand.size.y * CARD_ASPECT, hand.size.y)
-	return Rect2(hand.get_center() - size / 2.0, size)
-
-
 ## Turn `fly` over at `t` of its way: squeeze it shut, show its other side,
 ## open it again.
 func _tween_flip(tween: Tween, fly: Control, t: float, from_xf: Transform2D, to: Variant,
@@ -1056,9 +1049,7 @@ func _place(t: float, fly: Control, from_xf: Transform2D, to: Variant, natural: 
 	if flip < 1.0:
 		xf = xf * Transform2D(0.0, Vector2(maxf(flip, 0.001), 1.0), 0.0,
 				Vector2(natural.x * (1.0 - flip) / 2.0, 0.0))
-	fly.position = xf.origin
-	fly.rotation = xf.get_rotation()
-	fly.scale = xf.get_scale()
+	put_card(fly, xf)
 
 
 func _flip(flip: float, fly: Control, t: float, from_xf: Transform2D, to: Variant, natural: Vector2) -> void:

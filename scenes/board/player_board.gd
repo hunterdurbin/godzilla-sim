@@ -102,7 +102,10 @@ var _incoming_ids: Dictionary[String, Array] = {}
 ## (`hold_departures`): it keeps showing them until each takes off
 ## (hunterdurbin/godzilla-sim-issue-tracker#248).
 var _leaving_cards: Array[Dictionary] = []
-## The places flights leave and land on, by "area|index" (`flight_place`).
+## The hand as a flight place (`flight_place`; made on first use).
+var _hand_place: BoardHandPlace = null
+## The other places flights leave and land on, by "area|index"
+## (`flight_place`; LegacyPlace until each kind has its adapter).
 var _flight_places: Dictionary[String, FlightPlace] = {}
 ## Card backs of the deck moved by a shuffle's jostle (`jostle_deck`), and
 ## the jostle playing.
@@ -111,15 +114,6 @@ var _jostle: Tween = null
 ## the last synced state (EBP05-058): its stack badge leaves out the ones
 ## still flying there (`hold_arrivals`, LogPlace.AREA_STRATEGY).
 var _strategy_under_ids: Array[Array] = [[], [], []]
-## Hand cards removed this frame (`_departed_frame`), as `claim_hand_departure`
-## returns them: where a flight leaving the hand takes off on a board whose
-## state applied before the flight arrived (a host or solo board).
-var _departed_hand_cards: Array[Dictionary] = []
-var _departed_frame: int = -1
-## Hand cards created this frame (`_fresh_frame`) that no flight has claimed
-## yet: the cards a flight arriving in this frame lands as.
-var _fresh_hand_cards: Array[Control] = []
-var _fresh_frame: int = -1
 ## Rage cards (GLOSSARY; hunterdurbin/godzilla-sim-issue-tracker#247): the
 ## rage in the last synced state, and the stack of rage-card faces showing
 ## it in the Rage slot (`_render_rage`).
@@ -1008,7 +1002,7 @@ func _sync_hand(state: PlayerState) -> void:
 	hand_manager.auto_arrange = false
 
 	for card in cards_to_remove:
-		_note_departed_hand_card(card)
+		_hand_flight_place().note_departed(card)
 		hand_manager.remove_card(card, false)
 		card.queue_free()
 
@@ -1019,7 +1013,7 @@ func _sync_hand(state: PlayerState) -> void:
 		if is_mirrored:
 			card.invert_hover = true
 		hand_manager.add_card(card, false)
-		_note_fresh_hand_card(card)
+		_hand_flight_place().note_fresh(card)
 
 	# Pre-position new cards at their target slots so they appear at the end
 	# instead of flying in from (0,0)
@@ -1170,9 +1164,12 @@ func _render_deck() -> void:
 ## strategy zone 0-2, the zone a monster flight names; -1 for a pile or the
 ## hand) as FlightQueue sees it, one per place
 ## (docs/architecture/maintainability-patterns.md § T4,
-## hunterdurbin/godzilla-sim-issue-tracker#265). For now each is a
-## LegacyPlace over the methods below.
+## hunterdurbin/godzilla-sim-issue-tracker#265). The hand is its
+## BoardHandPlace (whatever `index`: a hand has none); every other place is
+## for now a LegacyPlace over the methods below.
 func flight_place(area: String, index: int = -1) -> FlightPlace:
+	if area == LogPlace.AREA_HAND:
+		return _hand_flight_place()
 	var key := "%s|%d" % [area, index]
 	if not _flight_places.has(key):
 		_flight_places[key] = LegacyPlace.new(self, area, index)
@@ -1184,6 +1181,7 @@ func flight_place(area: String, index: int = -1) -> FlightPlace:
 ## every held card and count again, places or not (a late hand claim may
 ## have hidden cards no flight still holds).
 func reset_flight_places() -> void:
+	_hand_flight_place().reset()
 	for place: FlightPlace in _flight_places.values():
 		place.reset()
 	release_flight_holds()
@@ -1411,8 +1409,8 @@ static func _last_index_of(cards: Array, id: String) -> int:
 	return -1
 
 
-## Drop every hold and show every hand card still in flight (a rematch, a
-## queue cleared mid-flight).
+## Drop every pile and field hold (a rematch, a queue cleared mid-flight;
+## the hand's own place shows its cards, `reset_flight_places`).
 func release_flight_holds() -> void:
 	_held_counts.clear()
 	_incoming_ids.clear()
@@ -1424,9 +1422,6 @@ func release_flight_holds() -> void:
 	_render_rage()
 	_render_field_holds()
 	_render_strategy_badges()
-	if hand_manager:
-		for card: Control in hand_manager.get_cards():
-			land_hand_card(card)
 	_show_under_ids.clear()
 
 
@@ -1468,118 +1463,15 @@ func flight_target(area: String, index: int = -1) -> Control:
 	return slot.get_card()
 
 
-func _note_departed_hand_card(card: Control) -> void:
-	var frame := int(Engine.get_process_frames())
-	if frame != _departed_frame:
-		_departed_hand_cards.clear()
-		_departed_frame = frame
-	_departed_hand_cards.append(hand_departure(card))
+## The hand's flight place (`flight_place`), made on first use.
+func _hand_flight_place() -> BoardHandPlace:
+	if _hand_place == null:
+		_hand_place = BoardHandPlace.new(self)
+	return _hand_place
 
 
-## Where `card`, a hand card, stands: what a flight leaving the hand takes
-## off from (`claim_hand_departures`; the replay viewer's hand panels too).
-static func hand_departure(card: Control) -> Dictionary:
-	return {
-		"id": str(card.card_data.get("id", "")) if "card_data" in card else "",
-		"card_data": card.card_data if "card_data" in card else {},
-		"xf": card.get_global_transform(),
-		"size": card.size,
-		"face_down": "is_face_down" in card and card.is_face_down,
-	}
-
-
-## Where each of `card_ids` leaves this board's hand from, in the same order:
-## {"xf": global Transform2D, "size", "card_data" (when the id matched),
-## "face_down"}, or {} for one not found. Looks at the hand cards still
-## shown (a client: its flights arrive before their state) and those removed
-## this frame (a host: the engine syncs the board before it emits), by id;
-## an id the board does not show (an opponent's face-down hand on a client
-## holds placeholders) takes a removed card, else the last face-down one —
-## the card the state's shrinking hand will drop.
-func claim_hand_departures(card_ids: Array) -> Array[Dictionary]:
-	if int(Engine.get_process_frames()) != _departed_frame:
-		_departed_hand_cards.clear()
-	var live: Array[Control] = []
-	if hand_manager:
-		for card: Control in hand_manager.get_cards():
-			if is_instance_valid(card) and not is_in_flight(card):
-				live.append(card)
-	var out: Array[Dictionary] = []
-	var unmatched: Array[int] = []
-	for raw_id: Variant in card_ids:
-		var id := str(raw_id)
-		var found: Dictionary = {}
-		for card in live:
-			if not id.is_empty() and "card_data" in card and str(card.card_data.get("id", "")) == id:
-				live.erase(card)
-				found = hand_departure(card)
-				break
-		if found.is_empty():
-			for gone: Dictionary in _departed_hand_cards:
-				if not id.is_empty() and gone["id"] == id:
-					_departed_hand_cards.erase(gone)
-					found = gone
-					break
-		if found.is_empty():
-			unmatched.append(out.size())
-		out.append(found)
-	for i in unmatched:
-		if not _departed_hand_cards.is_empty():
-			out[i] = _departed_hand_cards.pop_front()
-		else:
-			for k in range(live.size() - 1, -1, -1):
-				if "is_face_down" in live[k] and live[k].is_face_down:
-					out[i] = hand_departure(live[k])
-					live.remove_at(k)
-					break
-		if not out[i].is_empty():
-			out[i]["card_data"] = {}
-	return out
-
-
-func _note_fresh_hand_card(card: Control) -> void:
-	var frame := int(Engine.get_process_frames())
-	if frame != _fresh_frame:
-		_fresh_hand_cards.clear()
-		_fresh_frame = frame
-	_fresh_hand_cards.append(card)
-
-
-## The hand cards a flight of `card_ids` lands as, hidden until it lands
-## (`land_hand_card`), in the same order; null for one not in the hand yet.
-## Only cards created this frame are claimed: by id, a blank id ("", a card
-## this viewer may not see) by the oldest unclaimed one, and a revealed id
-## the hand shows face down (a placeholder) by the oldest face-down one.
-func claim_hand_arrivals(card_ids: Array) -> Array[Control]:
-	var out: Array[Control] = []
-	if int(Engine.get_process_frames()) != _fresh_frame:
-		_fresh_hand_cards.clear()
-	for raw_id: Variant in card_ids:
-		var id := str(raw_id)
-		var found: Control = null
-		for card: Control in _fresh_hand_cards:
-			if not is_instance_valid(card):
-				continue
-			var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
-			if id.is_empty() or card_id == id:
-				found = card
-				break
-		if found == null:
-			# A revealed card into a face-down hand (a client's placeholders
-			# for the opponent's hand): the oldest face-down one.
-			for card: Control in _fresh_hand_cards:
-				if is_instance_valid(card) and "is_face_down" in card and card.is_face_down:
-					found = card
-					break
-		if found:
-			_fresh_hand_cards.erase(found)
-			hide_for_flight(found)
-		out.append(found)
-	return out
-
-
-## Hide `card` until its flight lands (`land_hand_card`): the board's hand
-## cards, and the replay viewer's hand-panel cards (no hand_manager there).
+## Hide `card` until its flight lands (`show_after_flight`): a hand card
+## (HandPlace), a field card (`_render_field_holds`).
 static func hide_for_flight(card: Control) -> void:
 	if card.has_meta(_META_IN_FLIGHT):
 		return
@@ -1592,11 +1484,6 @@ static func hide_for_flight(card: Control) -> void:
 ## the controller cursor skips it, so it is never zoomed before it arrives.
 static func is_in_flight(card: Control) -> bool:
 	return is_instance_valid(card) and card.has_meta(_META_IN_FLIGHT)
-
-
-## A hand card's flight landed: show it again.
-func land_hand_card(card: Control) -> void:
-	show_after_flight(card)
 
 
 ## Show `card` hidden by `hide_for_flight` again (no-op for any other card).

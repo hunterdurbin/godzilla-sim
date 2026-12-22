@@ -8,11 +8,16 @@ extends RefCounted
 ## the queue keeps the choreography (timing, groups, stagger, Showcase,
 ## flips, speed); each place keeps its own holds, stand-ins and counts.
 ##
-## Adapters: `PlayerBoard.flight_place(area, index)` (the board, through
-## `LegacyPlace` while the place kinds migrate), the replay viewer's hand
-## panels (`LegacyPlace` with its claims, until its HandPanelPlace) and the
-## tests' FakePlace. Every real place passes
+## Adapters: `PlayerBoard.flight_place(area, index)` (the board: its hand
+## is a BoardHandPlace, the other kinds go through `LegacyPlace` while they
+## migrate), the replay viewer's hand panels (HandPanelPlace; both hands
+## share HandPlace) and the tests' FakePlace. Every real place passes
 ## tests/unit/board/test_flight_place_contract.gd.
+##
+## A place is named by its LogPlace location (`FlightQueue.places`,
+## `FlightLeg.location`); on a board, `flight_place` takes that location's
+## area and index (the board is its seat). A place reads where it is from
+## the leg it holds.
 ##
 ## Rules: each card `k` of a hold takes off at most once and lands at most
 ## once; a second call, or a call on a hold made before `reset`, does
