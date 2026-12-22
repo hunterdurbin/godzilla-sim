@@ -430,7 +430,7 @@ class Change:                                      # ChangeFinish.Change: the on
 - **ADRs.** A new ADR 0013, "Operations end with one change finish", lands in T2a. ADR 0005 gets an addendum: its rule becomes "every zone, monster or rage write is followed by `settle(`". The write-signal rejection is unchanged.
 - **Migration.**
   - **T2a:** the module, the kind table and its tests (every kind needs a row), then RageMover → MonsterMover → LeaveZone/DestructionEngine, plus ADR 0013.
-  - **T2b:** EnterZone, then the CardMover clusters (pile traffic, then zone operations), then CheckTiming's activation flight and the `phase_actions` draws. Then the checks go strict: writes are followed by `settle(`; `crush_now(`, `CardFlight.emit` and `trigger_*` are called only inside the module; no `settle(` in card scripts; no `await` in the module. Until then, the checks run in ratchet mode.
+  - **T2b:** EnterZone, then the CardMover clusters (pile traffic, then zone operations), then CheckTiming's activation flight and the `phase_actions` draws. Then the checks go strict: writes are followed by `settle(`; `crush_now(`, `CardFlight.emit` and `trigger_*` are called only inside the module; no `settle(` in card scripts; no `await` in the module. Until then, the checks run in ratchet mode. (Done: strict since hunterdurbin/godzilla-sim-issue-tracker#262 step 5; the reports stay named `trigger_*`, private by the check, ADR 0013.)
 
 ### T3 · Table view: the Table and its seats (§ 5) · Worth exploring
 
