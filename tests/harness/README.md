@@ -63,22 +63,27 @@ wait parked the pilot's ladder for as long as the display was off, and the
 *other* pilot's stall watchdog failed the run
 (hunterdurbin/godzilla-sim-issue-tracker#296). So:
 
-- `_shot` races the draw against a `SHOT_DRAW_TIMEOUT_S` (2 s) timer; on a
-  timeout it logs `shot skipped: window not drawing (<kind>, 2s)` and plays
-  on. A run can PASS with skipped shots: the screenshot dir is then short
-  of those kinds.
+- `_shot` races the draw against a `SHOT_DRAW_TIMEOUT_S` (10 s) timer; on
+  a timeout it logs `shot skipped: window not drawing (<kind>, 10s)` and
+  plays on. A run can PASS with skipped shots: the screenshot dir is then
+  short of those kinds. (2 s was too tight: with the display on, frames
+  right after heavy ones — end panel, rematch — missed it.)
 - `_tick` checks a parked ladder whatever `_busy` says: an await held past
   `STALL_TIMEOUT_S` (90 s) fails that pilot itself with
-  `FAIL: blocked in <step> Ns` (`shot <kind>` while a screenshot waits,
-  else `ladder`).
+  `FAIL: blocked in <step> Ns`, timed from that step's own start. The step
+  is `shot <kind>` while a screenshot waits, else the ladder step being
+  awaited (`handle_end_game`, `take_action`, `drive_card_select`, ...;
+  `ladder` between them).
 - `run_pilot.sh` and `run_listen.sh` hold `caffeinate -d -w <runner pid>`
   on macOS (`lib.sh`'s `harness_keep_awake`; no-op where `caffeinate` is
-  missing), so the display stays on for the run. It watches the runner,
-  not Godot, so the tracked PIDs stay Godot's.
+  missing), so the display stays on for the run. caffeinate is tracked
+  like the Godot processes: the EXIT trap kills it, and `-w` ends it if
+  the runner is SIGKILLed before the trap can run.
 
-The drill, `run_pilot.sh 1 <godot> nodraw`, passes `--drill=nodraw`: each
-pilot's first screenshot on the board never gets its draw (no
-`frame_post_draw` connection; only the timer can end the wait). Both must
+The drill, `run_pilot.sh 1 <godot> nodraw`, passes `--drill=nodraw`. It
+simulates a window that stops drawing; it does not hide a real window:
+each pilot's first screenshot on the board has its `frame_post_draw`
+withheld (never connected), so only the timer can end the wait. Both must
 still print `[Pilot <role>] PASS`, the runner prints each side's
 `shot skipped: window not drawing` line (a side without one fails), and it
 ends `PILOT PASS`.

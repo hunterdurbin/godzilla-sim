@@ -6,8 +6,8 @@
 # Usage: ./tests/harness/run_pilot.sh [rematches] [godot_binary] [drill]
 #   drill: claimwin — the joiner quits mid-game and the creator claims the
 #          win (the server runs with an 8 s reconnect grace for it).
-#          nodraw — each pilot's first board screenshot never gets a drawn
-#          frame (a window not drawing: display off, minimised); both must
+#          nodraw — simulates a window that stops drawing: each pilot's
+#          first board screenshot has its drawn-frame signal withheld; both must
 #          still PASS, each logging `shot skipped: window not drawing`.
 # Port: $PORT if set, else the first free one from 12091. Only the processes
 # this run starts are killed (tests/harness/lib.sh).
@@ -69,7 +69,7 @@ main() {
 
   if [ "$DRILL" = "nodraw" ]; then
     for side in $WAIT_FOR; do
-      SKIP=$(grep -h "shot skipped: window not drawing" "$LOGDIR/$side.log" | head -1)
+      SKIP=$(grep -m 1 -h "shot skipped: window not drawing" "$LOGDIR/$side.log")
       if [ -n "$SKIP" ]; then
         echo "  [$side] ${SKIP#*] }"
       else

@@ -22,9 +22,9 @@ extends Node
 ##   --rematches=N              rematch count after game 1 (default 2)
 ##   --codefile=PATH            room-code handoff file (default /tmp/gz_pilot_code.txt)
 ##   --drill=claimwin           joiner quits abruptly mid-game; creator claims win
-##   --drill=nodraw             the first board screenshot's draw never comes
-##                              (a window that is not drawing: display off,
-##                              minimised); _shot must time out, log
+##   --drill=nodraw             simulates a window that stops drawing: the
+##                              first board screenshot's frame_post_draw is
+##                              withheld; _shot must time out, log
 ##                              "shot skipped: window not drawing" and play on
 ##   --shots=DIR                screenshot dir (fallback: SMOKE_SHOT_DIR env)
 ##
@@ -46,7 +46,7 @@ const DEFAULT_PORT := 12191
 const DEFAULT_CODE_FILE := "/tmp/gz_pilot_code.txt"
 const TICK_S := 0.25
 const STALL_TIMEOUT_S := 90.0
-const SHOT_DRAW_TIMEOUT_S := 2.0
+const SHOT_DRAW_TIMEOUT_S := 10.0
 const TURN_CAP := 100
 const DRILL_DROP_ACTIONS := 6
 const DRILL_DROP_TIMEOUT_S := 120.0
@@ -64,8 +64,7 @@ var is_creator := false
 var server_port := DEFAULT_PORT
 var rematches_target := 2
 var code_file := DEFAULT_CODE_FILE
-var drill_claimwin := false
-var drill_nodraw := false
+var drill := "" # --drill=: "claimwin", "nodraw" or none
 var listen_mode := false
 var seed_base := 42
 var shot_dir := ""
@@ -79,8 +78,8 @@ var session: GameSession = null
 
 var matches_done := 0
 var _busy := false
-var _busy_since_ms := 0
 var _step := "" # what the ladder is awaiting, for the "blocked in" verdict
+var _step_since_ms := 0
 var _finished := false
 var _exiting := false
 var _end_panel_seen := false
@@ -128,8 +127,7 @@ func _ready() -> void:
 		elif arg.begins_with("--codefile="):
 			code_file = arg.get_slice("=", 1)
 		elif arg.begins_with("--drill="):
-			drill_claimwin = arg.get_slice("=", 1) == "claimwin"
-			drill_nodraw = arg.get_slice("=", 1) == "nodraw"
+			drill = arg.get_slice("=", 1)
 		elif arg.begins_with("--shots="):
 			shot_dir = arg.get_slice("=", 1)
 		elif arg == "--listen":
@@ -140,7 +138,7 @@ func _ready() -> void:
 		DirAccess.make_dir_recursive_absolute(shot_dir)
 	seed_base = seed_val
 	rng.seed = seed_val + (0 if is_creator else 1)
-	if drill_claimwin:
+	if drill == "claimwin":
 		rematches_target = 0
 		global_timeout_s = 600.0
 
@@ -189,6 +187,12 @@ func _start_tick() -> void:
 	tick.timeout.connect(_tick)
 	add_child(tick)
 	tick.start()
+
+
+## Name the step the ladder is about to await, for _tick's "blocked in".
+func _at(step: String) -> void:
+	_step = step
+	_step_since_ms = Time.get_ticks_msec()
 
 
 func _log(msg: String) -> void:
@@ -417,7 +421,7 @@ func _tick() -> void:
 		return
 	if _busy:
 		# The ladder is parked on an await: its own watchdog cannot run.
-		var blocked_s := (Time.get_ticks_msec() - _busy_since_ms) / 1000.0
+		var blocked_s := (Time.get_ticks_msec() - _step_since_ms) / 1000.0
 		if blocked_s > STALL_TIMEOUT_S:
 			_fail("blocked in %s %ds" % [_step, int(blocked_s)])
 		return
@@ -438,8 +442,7 @@ func _tick() -> void:
 		return
 
 	_busy = true
-	_busy_since_ms = Time.get_ticks_msec()
-	_step = "ladder"
+	_at("ladder")
 	await _ladder()
 	_busy = false
 
@@ -520,12 +523,13 @@ func _ladder() -> void:
 		_log("rematch executing (starting match %d)" % (matches_done + 1))
 
 	_shape_settings()
+	_at("watchdog")
 	await _watchdog()
 	if _finished:
 		return
 
 	# Claim-win drill, joiner side: die abruptly mid-game (simulated crash).
-	if drill_claimwin and not is_creator and not board.end_game_panel.visible:
+	if drill == "claimwin" and not is_creator and not board.end_game_panel.visible:
 		var alive_s := (Time.get_ticks_msec() - _board_hook_ms) / 1000.0
 		if _actions_total >= DRILL_DROP_ACTIONS or alive_s > DRILL_DROP_TIMEOUT_S:
 			_log("PASS (drill: dropping abruptly after %d actions)" % _actions_total)
@@ -545,6 +549,7 @@ func _ladder() -> void:
 
 	# 2. End-game panel / rematch machine
 	if board.end_game_panel.visible:
+		_at("handle_end_game")
 		await _handle_end_game()
 		return
 
@@ -579,6 +584,7 @@ func _ladder() -> void:
 	# 6. Card select overlay
 	if board.card_pool_select_overlay.visible:
 		await _shot("card_select")
+		_at("drive_card_select")
 		await _drive_card_select()
 		return
 
@@ -609,6 +615,7 @@ func _ladder() -> void:
 	# 10. Hand discard (multi-select then confirm)
 	if board.asks.is_open(HandDiscardAsk.KIND):
 		await _shot("hand_discard")
+		_at("drive_hand_discard")
 		await _drive_hand_discard()
 		return
 
@@ -627,6 +634,7 @@ func _ladder() -> void:
 	# 13. Multi-zone target (toggle zones then confirm)
 	if board.asks.is_open(&"zones_target"):
 		await _shot("zones_target")
+		_at("drive_zones_target")
 		await _drive_zones_target()
 		return
 
@@ -653,6 +661,7 @@ func _ladder() -> void:
 		_finish_zone_placement()
 		return
 	if board.asks.is_open(CardPickStage.KIND):
+		_at("pick_action_card")
 		await _pick_action_card()
 		return
 
@@ -660,6 +669,7 @@ func _ladder() -> void:
 	if board.btn_end_main.visible and not board.btn_end_main.disabled \
 			and not board._action_pending \
 			and NetworkManager.is_local_player_turn(session.match.current_seat()):
+		_at("take_action")
 		await _take_action()
 		return
 
@@ -988,7 +998,7 @@ func _handle_end_game() -> void:
 		await _shot("end_game_panel")
 
 	# Leave-dialog drill: pop the confirm, screenshot, CANCEL (must not leave).
-	if is_creator and not _leave_drill_done and not drill_claimwin:
+	if is_creator and not _leave_drill_done and drill != "claimwin":
 		_leave_drill_done = true
 		board._leave_dialog.popup_centered()
 		await get_tree().process_frame
@@ -1123,13 +1133,15 @@ func _shot(kind: String) -> void:
 		return
 	_shots_taken[kind] = true
 	var outer_step := _step
-	_step = "shot %s" % kind
+	var outer_since_ms := _step_since_ms
+	_at("shot %s" % kind)
 	# Race the drawn frame against a timer: a window that is not drawing
 	# never emits frame_post_draw (#296). Both resolve one _DrawWait, so the
 	# await always returns and no connection outlives it.
 	var wait := _DrawWait.new()
-	var fake_hang := drill_nodraw and board != null and not _nodraw_done
-	if fake_hang:
+	var wait_start_ms := Time.get_ticks_msec()
+	var drill_withhold_draw := drill == "nodraw" and board != null and not _nodraw_done
+	if drill_withhold_draw:
 		_nodraw_done = true
 		_log("drill: the draw for shot %s never comes" % kind)
 	else:
@@ -1137,10 +1149,11 @@ func _shot(kind: String) -> void:
 	get_tree().create_timer(SHOT_DRAW_TIMEOUT_S).timeout.connect(wait.resolve.bind(false))
 	if not wait.fired:
 		await wait.done
-	for c in RenderingServer.frame_post_draw.get_connections():
+	for c: Dictionary in RenderingServer.frame_post_draw.get_connections():
 		if c["callable"].get_object() == wait:
 			RenderingServer.frame_post_draw.disconnect(c["callable"])
 	_step = outer_step
+	_step_since_ms = outer_since_ms
 	if not wait.drawn:
 		_log("shot skipped: window not drawing (%s, %.0fs)" % [kind, SHOT_DRAW_TIMEOUT_S])
 		return
@@ -1148,7 +1161,7 @@ func _shot(kind: String) -> void:
 	_shot_counter += 1
 	var path := "%s/%s_%02d_%s.png" % [shot_dir, "creator" if is_creator else "joiner", _shot_counter, kind]
 	img.save_png(path)
-	_log("shot: %s" % path.get_file())
+	_log("shot: %s (%dms: draw + save)" % [path.get_file(), Time.get_ticks_msec() - wait_start_ms])
 
 
 func _pass_and_quit() -> void:
