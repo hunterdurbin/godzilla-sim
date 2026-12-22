@@ -324,7 +324,7 @@ func _input(event: InputEvent) -> void:
 	if step.is_explain():
 		_explain_key(event)
 	elif event.is_action_pressed("pad_confirm"):
-		var cursor: Control = board.pad_cursor_control()
+		var cursor: Control = board.nav.cursor_control()
 		if cursor != null and cursor.is_visible_in_tree() \
 				and _press_pulses(PlayerBoardScript.drawn_rect(cursor).abs().get_center()):
 			pulse()
@@ -385,7 +385,7 @@ static func _pointer_point(event: InputEvent, pressed: bool) -> Vector2:
 ## True when a press at `point` during the action step is off its targets
 ## and is not looking: the dialog pulses (the hunterdurbin/godzilla-sim-issue-tracker#190 decision).
 func _press_pulses(point: Vector2) -> bool:
-	if not GamepadHelper.is_top_context(board) or board.any_overlay_open():
+	if not GamepadHelper.is_top_context(board) or board.nav.any_overlay_open():
 		return false # a modal or viewer has the press
 	var targets := board.board_targets
 	var names := LessonTargets.step_targets(runner.current_step(), _spot_names())
@@ -449,7 +449,7 @@ func _process(delta: float) -> void:
 	if card_step:
 		holes.clear()
 		_spot_rects.clear()
-	var overlay_open := board.any_overlay_open()
+	var overlay_open := board.nav.any_overlay_open()
 	_dim.visible = not overlay_open
 	# A board overlay (a viewer, the zoom, a gallery prompt) is drawn below
 	# this layer: the dialog shrinks to its header so it covers little of it.

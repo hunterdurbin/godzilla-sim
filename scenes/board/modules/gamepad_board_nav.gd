@@ -789,8 +789,8 @@ func _enter_bumper_region(target: String) -> void:
 	# never feels dead; restored on return.
 	if _board._is_mobile_layout:
 		_mobile().set_tracker_tray_open(true)
-	elif _board._tracker._collapsed:
-		_board._tracker.set_collapsed(false)
+	elif _board.turn_tracker.is_collapsed():
+		_board.turn_tracker.set_collapsed(false)
 		_tracker_uncollapsed = true
 	_rebuild_map()
 	var labels := _tracker_labels()
@@ -1090,7 +1090,7 @@ func _confirm() -> void:
 			_open_chat()
 			return
 		"tracker":
-			_board._tracker.toggle_label(entry["control"] as Label)
+			_board.turn_tracker.toggle_label(entry["control"] as Label)
 			return
 		"hint":
 			# Read-only zoom, same as clicking the preview — resolved BEFORE

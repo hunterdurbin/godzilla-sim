@@ -23,6 +23,7 @@ SCRIPTS = [
     "tests/sim/run_all_together_sim.sh",
     "tests/harness/run_harness.sh",
     "tests/harness/run_listen.sh",
+    "tests/harness/run_pilot.sh",
     "tests/run_unit_tests.sh",
     "scripts/tools/merge_ticket.sh",
 ]

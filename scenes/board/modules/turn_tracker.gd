@@ -30,8 +30,8 @@ var _table: TableView
 var current_sub_phase: int = 0
 
 # Per-player auto settings (initialized from GameSettings, toggled
-# independently). Read by the board's confirmation flow via a forwarding
-# property.
+# independently). Read by the confirmation flow as
+# `GameBoard.turn_tracker.player_settings[seat]`.
 var player_settings: Array[Dictionary] = []
 var _setting_labels: Dictionary = {} # setting_name -> Array[Label]
 var _wired_labels: Array[Label] = [] # every clickable label, wiring order
@@ -99,12 +99,12 @@ func _bind_session() -> void:
 
 func _on_phase_started(phase: CardEnums.GamePhase) -> void:
 	current_sub_phase = 0
-	update_turn_tracker(_session.game_state.current_player_id, phase, 0)
+	queue_phase(_session.game_state.current_player_id, phase, 0)
 
 
 func _on_sub_phase_changed(sub_index: int) -> void:
 	current_sub_phase = sub_index
-	update_turn_tracker(
+	queue_phase(
 		_session.game_state.current_player_id,
 		_session.game_state.current_phase,
 		sub_index)
@@ -128,6 +128,16 @@ func set_collapsed(on: bool) -> void:
 		# (AllTogetherLayout; its own: hunterdurbin/godzilla-sim-issue-tracker#233).
 		_tracker_root.visible = not on and not _board.all_together_layout.active
 	_refresh_turn_label()
+
+
+## True while the phase list is collapsed to the turn chip.
+func is_collapsed() -> bool:
+	return _collapsed
+
+
+## The TurnLabel line as shown ("" before it resolves).
+func turn_label_text() -> String:
+	return _turn_label.text if _turn_label != null else ""
 
 
 ## Update the TurnLabel line: plain turn number normally, a compact
@@ -157,7 +167,17 @@ func _on_match_reset() -> void:
 	apply_turn_tracker(0, CardEnums.GamePhase.START, 0)
 
 
-func update_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: int = 0) -> void:
+## Write each seat's name into its header (the names changed: a hosted
+## match prepared, a remote player's name landed, a client got the host's).
+## The next apply adds the first-player marker back.
+func show_player_names() -> void:
+	for i in range(headers.size()):
+		headers[i].text = GameLog.player_name(i)
+
+
+## Queue a tracker move to `player_id`'s `phase` / `sub_phase` (a host's
+## phase signals; a client's applied state, GameBoardClientPort).
+func queue_phase(player_id: int, phase: CardEnums.GamePhase, sub_phase: int = 0) -> void:
 	var phase_int := int(phase)
 	# Collapse: if last queued entry has same player+phase, just update its sub_phase
 	if _tracker_queue.size() > 0:

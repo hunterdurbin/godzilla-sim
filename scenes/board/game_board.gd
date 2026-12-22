@@ -60,7 +60,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var _session: GameSession = $GameSession
 @onready var _sync: MultiplayerSync = $GameSession/MultiplayerSync
 @onready var _log_chat: LogChat = $LogChat
-@onready var _tracker: TurnTrackerModule = $TurnTrackerModule
+## scenes/board/modules/README.md, `turn_tracker.gd` row.
+@onready var turn_tracker: TurnTrackerModule = $TurnTrackerModule
 @onready var _first_player: FirstPlayerUI = $FirstPlayerUI
 @onready var _end_game: EndGameController = $EndGameController
 @onready var _reconnect: ReconnectController = $ReconnectController
@@ -77,10 +78,7 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## input while it plays.
 @onready var flight_queue: FlightQueue = $FlightQueue
 @onready var _mobile: MobileLayout = $MobileLayout
-## The pending-effect stack panel on the right edge:
-## `effect_stack.show_stack(rows)` (a client's rows, GameBoardClientPort),
-## `effect_stack.panel_top` (an All Together table puts it below the
-## opponents' row), `has_rows()` and `stack_base_ids()`.
+## scenes/board/modules/README.md, `effect_stack_panel.gd` row.
 @onready var effect_stack: EffectStackPanel = $EffectStackPanel
 @onready var _sys_menu: SystemMenuController = $SystemMenuController
 @onready var _layout: BoardLayoutController = $BoardLayoutController
@@ -91,14 +89,14 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## (hunterdurbin/godzilla-sim-issue-tracker#260). Read `asks.view` /
 ## `asks.is_open(kind)`.
 @onready var asks: BoardAsks = $BoardAsks
-## Effect zone / card highlights and the card-attention pulse (a hovered
-## effect prompt or stack row): `highlights.set_card_attention(loc, on)`.
+## scenes/board/modules/README.md, `effect_highlight_controller.gd` row.
 @onready var highlights: EffectHighlightController = $EffectHighlightController
 ## All the board's looking: zoom, previews, the grid viewers, the minimize
 ## chip (hunterdurbin/godzilla-sim-issue-tracker#279).
 @onready var look: LookController = $LookController
 @onready var _lobby_bot: LobbyBotController = $LobbyBotController
-@onready var _nav: GamepadBoardNav = $GamepadBoardNav
+## scenes/board/modules/README.md, `gamepad_board_nav.gd` row.
+@onready var nav: GamepadBoardNav = $GamepadBoardNav
 ## Spotlight / controller-nav name table (public: the lesson runner reads it).
 @onready var board_targets: BoardTargets = $BoardTargets
 @onready var board_editor_overlay: BoardEditorOverlayUI = $BoardEditorOverlay
@@ -211,13 +209,6 @@ var btn_restart_lesson: Button:
 
 # Card zoom overlay
 @onready var card_zoom_overlay: CardZoomOverlayUI = $CardZoomOverlay
-
-
-# Turn tracker: main phase labels [player_id][phase_index]
-# Turn tracker labels — owned by TurnTrackerModule (forwarding property for
-# the header name updates that remain on the board during extraction)
-var _turn_tracker_headers: Array:
-	get: return _tracker.headers
 
 
 # State tracking
@@ -349,7 +340,7 @@ func _ready() -> void:
 	_arrange_for_local_player()
 
 	# Make turn tracker labels clickable to toggle auto settings
-	_tracker.setup_settings_toggles()
+	turn_tracker.setup_settings_toggles()
 
 	# MultiplayerSync decodes the RPCs this board receives and calls these
 	# ports: the client-bound ones (prompts, state, lifecycle) and the
@@ -518,12 +509,6 @@ func _ready() -> void:
 		call_deferred("_start_game")
 
 
-# Per-player auto settings — owned by TurnTrackerModule (forwarding property
-# for the confirmation-flow readers)
-var _player_settings: Array[Dictionary]:
-	get: return _tracker.player_settings
-
-
 ## An All Together table (hunterdurbin/godzilla-sim-issue-tracker#231): a
 ## PlayerBoard and a hand for every seat past the scene's two, the opponents'
 ## row (AllTogetherLayout) and each seat's auto settings. Before the boards'
@@ -533,7 +518,7 @@ func _build_all_together_seats(seats: int) -> void:
 	if GameSettings.use_mobile_layout:
 		push_warning("All Together has no mobile layout (hunterdurbin/godzilla-sim-issue-tracker#211 row 22): the desktop one shows.")
 	all_together_layout.build(seats, _session.table.viewer())
-	_tracker.ensure_seat_settings(seats)
+	turn_tracker.ensure_seat_settings(seats)
 
 
 ## The board's side of each hosted match MatchHost has just built from
@@ -543,9 +528,7 @@ func _build_all_together_seats(seats: int) -> void:
 ## missing seats' boards, hands and auto settings. Begun by _start_game a
 ## frame later.
 func _on_hosted_match_prepared() -> void:
-	for i in range(2):
-		if i < _turn_tracker_headers.size():
-			_turn_tracker_headers[i].text = GameLog.player_name(i)
+	turn_tracker.show_player_names()
 	var seats: int = turn_manager.game_state.seat_count()
 	if seats > player_boards.size():
 		_build_all_together_seats(seats)
@@ -593,7 +576,7 @@ func _on_first_player_decided(_first: int) -> void:
 ## A loaded save resumes at its saved boundary: no first-turn toast, the
 ## restored boards drawn before the engine moves.
 func _on_match_resumed() -> void:
-	_tracker.suppress_first_toast = true
+	turn_tracker.suppress_first_toast = true
 	_apply_gradients_and_sync()
 	play_start_sounds(StartMoment.RESUMED)
 
@@ -778,12 +761,6 @@ func _before_action_sent() -> void:
 	# host's _rpc_receive_action_context handles this, but solo never gets that
 	# RPC so a clicked-then-played card kept its yellow HighlightOverlay forever.
 	_selection.clear_card_highlight()
-
-
-## Tracker shim — display logic lives on TurnTrackerModule (sync and a few
-## board paths still call this).
-func _update_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: int = 0) -> void:
-	_tracker.update_turn_tracker(player_id, phase, sub_phase)
 
 
 # --- Signal handlers from the hosted match (host/solo only) ---
@@ -1066,13 +1043,13 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		# Bumper focus (LB log / RB tracker) returns the cursor first — the
 		# nav consumes B before the ladder can skip prompts or open dialogs.
-		if _nav and _nav.consume_cancel_for_bumper_return():
+		if nav.consume_cancel_for_bumper_return():
 			get_viewport().set_input_as_handled()
 			return
 		# Likewise a Select-toggle roam away from a mandatory choice: B
 		# returns the cursor to the choice instead of falling through (B ON
 		# the choice still hits the mandatory refusal below).
-		if _nav and _nav.consume_cancel_for_effects_return():
+		if nav.consume_cancel_for_effects_return():
 			get_viewport().set_input_as_handled()
 			return
 		if look.cancel_zoom():
@@ -1136,19 +1113,6 @@ func _collapse_fab_instant() -> void:
 
 func _sync_mobile_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
 	_mobile._sync_mobile_cp_tray(displays)
-
-
-## The board element under the controller cursor, or null while the pad is
-## not driving the board (the lesson layer's pad-A pulse check,
-## hunterdurbin/godzilla-sim-issue-tracker#190).
-func pad_cursor_control() -> Control:
-	return _nav.cursor_control() if _nav else null
-
-
-## True while a board overlay (zoom, a viewer, a gallery prompt) has the
-## input (GamepadBoardNav.OVERLAY_PROPS).
-func any_overlay_open() -> bool:
-	return _nav != null and _nav.any_overlay_open()
 
 
 ## Re-derive the action-button enables and the advance confirmation from
@@ -1221,7 +1185,7 @@ func _restore_expanded_opponent_hand() -> void:
 ## Collapse the turn tracker to its one-line chip while the choice prompt or
 ## the effect-stack panel occupies the right edge.
 func _update_tracker_collapse() -> void:
-	_tracker.set_collapsed(asks.view.collapses_tracker or effect_stack.has_rows())
+	turn_tracker.set_collapsed(asks.view.collapses_tracker or effect_stack.has_rows())
 
 
 func set_log_prompt_dim(active: bool) -> void:
@@ -1271,9 +1235,7 @@ func _apply_client_monster_gradients() -> void:
 ## Sync player names from host (disambiguate from client's perspective).
 func _apply_remote_player_names(host_names: Array[String]) -> void:
 	GameLog.player_names = GameLog.disambiguate(host_names, _session.table.viewer())
-	for i in range(2):
-		if i < _turn_tracker_headers.size():
-			_turn_tracker_headers[i].text = GameLog.player_name(i)
+	turn_tracker.show_player_names()
 
 
 ## Host -> Client: valid actions and playable data (decoded by MultiplayerSync,
@@ -1300,7 +1262,7 @@ func _receive_action_context(actions: Array[int], _playable: Dictionary) -> void
 ## Draw / next-turn step: answered at once when the player auto-skips it.
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
 	var seat := _session.table.viewer()
-	if _player_settings[seat].get(setting, false) \
+	if turn_tracker.player_settings[seat].get(setting, false) \
 			and input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
 		input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
 		return
@@ -1327,9 +1289,7 @@ func _on_ask_view_changed(view: AskView) -> void:
 func _on_player_names_updated() -> void:
 	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, _session.table.viewer())
 	# Update host UI (disambiguation may affect both labels)
-	for i in range(2):
-		if i < _turn_tracker_headers.size():
-			_turn_tracker_headers[i].text = GameLog.player_name(i)
+	turn_tracker.show_player_names()
 
 
 # --- Stats upload ---

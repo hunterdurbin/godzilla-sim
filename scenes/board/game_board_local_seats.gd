@@ -39,7 +39,7 @@ func prompt_action(_seat: int, valid_actions: Array) -> void:
 ## and the policy allows it (a refused auto-skip shows the step instead: it
 ## is the setting's, not a gesture), else shown on the Confirm button.
 func request_confirmation(seat: int, prompt: String, setting: String) -> void:
-	if _board._player_settings[seat].get(setting, false) \
+	if _board.turn_tracker.player_settings[seat].get(setting, false) \
 			and _board.input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
 		_board.input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
 		return

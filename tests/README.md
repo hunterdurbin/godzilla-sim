@@ -49,6 +49,8 @@ tests/
 │                        # session_tree.gd (a GameSession under a stub board),
 │                        # fake_flight_place.gd (a FlightPlace logging what FlightQueue asks),
 │                        # board_reads.gd (a PlayerBoard read back: deck_jostled, rage_faces_shown),
+│                        # flight_track.gd (a flight stand-in's path and landing pose,
+│                        # recorded as it is put, not sampled per frame),
 │                        # lessons/ (lesson files, e.g. every_step_kind.json)
 ├── harness/             # multiplayer integration harness — see harness/README.md
 ├── sim/                 # bot self-play simulation — see sim/README.md

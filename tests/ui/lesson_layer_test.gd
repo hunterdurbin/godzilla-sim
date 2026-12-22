@@ -90,7 +90,7 @@ func _action_step_pulses() -> void:
 	# zone 2, the step's zone) onto P1's empty zone 3.
 	var pulses := layer.pulse_count
 	await _press_physical(JOY_BUTTON_DPAD_RIGHT)
-	var cursor: Control = board.pad_cursor_control()
+	var cursor: Control = board.nav.cursor_control()
 	_check(cursor == board.board_targets.control_of("P1.Zone3"), "pad cursor on P1 zone 3: %s" % cursor)
 	await _press_physical(JOY_BUTTON_A)
 	_check(layer.pulse_count == pulses + 1, "pad A on a narrowed control did not pulse")
