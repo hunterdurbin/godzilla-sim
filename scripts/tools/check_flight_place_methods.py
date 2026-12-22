@@ -8,11 +8,13 @@ PlayerBoard methods the queue used to drive itself. Seven still exist —
 hold_count, hold_arrivals, land_arrival, release_flight_holds,
 flight_rect, flight_target, field_card — and live on only behind the
 migration-only LegacyPlace until each place kind has its own adapter
-(T4a: deck; T4b: zones, strategy zones, monster, rage), and then they go.
+(T4b: zones, strategy zones, monster, rage), and then they go.
 The hand's three — claim_hand_departures, claim_hand_arrivals,
 land_hand_card — went with the hand's own place (T4a step 2), and the
 discard pile's two — hold_departures, release_departure — with its own
-place (T4a step 3); they stay banned so they cannot come back.
+place (T4a step 3); they stay banned so they cannot come back. The
+deck's own place (T4a step 4) removed no call: each LegacyPlace call it
+made, the rage stack or the field makes too.
 
 Flags a call of one of them (`name(` or `.name(`, not its `func` line)
 under scripts/ and scenes/ outside scenes/board/player_board.gd, which
