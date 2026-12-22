@@ -245,14 +245,16 @@ static func strategy_play(pid: int, played: Dictionary, card_from: Dictionary, s
 ## The stack of `pid`'s zone `zone_idx` (top card first) left the zone:
 ## the top card for `stack_to`, the cards under it for the discard pile
 ## (a token removed from the game instead). `flight_cause` "" flies
-## nothing. `log_token`: the line for the cards under it, or {}.
+## nothing. `log_token`: the line for the cards under it, or {};
+## `top_line`: the top card's own line, logged after it, or {} (the
+## caller's operation logs it: a destroy's).
 static func leave(pid: int, zone_idx: int, stack: Array, stack_to: Dictionary, flight_cause: String,
-		log_token: Dictionary) -> Change:
+		log_token: Dictionary, top_line: Dictionary = {}) -> Change:
 	var change := _make(ChangeFinish.Kind.LEAVE, pid)
 	change.cards = stack
 	change.from = LogPlace.location(pid, LogPlace.AREA_ZONE, zone_idx)
 	change.to = stack_to
-	change.log_tokens = _tokens([log_token])
+	change.log_tokens = _tokens([log_token, top_line])
 	var discard := LogPlace.location(pid, LogPlace.AREA_DISCARD)
 	if not flight_cause.is_empty():
 		if LogPlace.same(stack_to, discard):
@@ -334,7 +336,7 @@ static func swap(pid: int, zone_a: int, zone_b: int, now_at_b: Array, now_at_a: 
 
 ## `placed` went from `cards_from` under the card at `under` (a zone or
 ## the monster) of its side's player. Under a card is public: it flies
-## face up.
+## face up; from {} (no known origin) it flies nothing.
 static func place_under(pid: int, placed: Array, cards_from: Dictionary, under: Dictionary,
 		log_token: Dictionary) -> Change:
 	var change := _make(ChangeFinish.Kind.PLACE_UNDER, pid)
@@ -342,7 +344,23 @@ static func place_under(pid: int, placed: Array, cards_from: Dictionary, under: 
 	change.from = cards_from
 	change.to = under
 	change.log_tokens = _tokens([log_token])
-	change.legs = [_leg(placed, cards_from, under, CardFlight.CAUSE_PLACE_UNDER, true)]
+	if not cards_from.is_empty():
+		change.legs = [_leg(placed, cards_from, under, CardFlight.CAUSE_PLACE_UNDER, true)]
+	return change
+
+
+## The whole stack of `pid`'s zone `zone_idx` (top card first) went under
+## the strategy card at `under` (a strategy zone), keeping it stacked
+## (GLOSSARY: Place under a strategy card; EBP05-058): neither a Move nor a
+## Leave, so nothing is reported, and a token goes too.
+static func place_under_strategy(pid: int, stack: Array, zone_idx: int, under: Dictionary,
+		log_token: Dictionary) -> Change:
+	var change := _make(ChangeFinish.Kind.PLACE_UNDER_STRATEGY, pid)
+	change.cards = stack
+	change.from = LogPlace.location(pid, LogPlace.AREA_ZONE, zone_idx)
+	change.to = under
+	change.log_tokens = _tokens([log_token])
+	change.legs = [_leg(stack, change.from, under, CardFlight.CAUSE_PLACE_UNDER_STRATEGY)]
 	return change
 
 
@@ -395,6 +413,23 @@ static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, fli
 	change.log_tokens = _tokens([log_token])
 	if not cards_from.is_empty():
 		change.legs = [_leg(moved, cards_from, cards_to, flight_cause, revealed)]
+	return change
+
+
+## `stack` went from `cards_from` to `pid`'s discard pile with no Leave
+## (the cards under a zone card, a stack under a strategy card), a token
+## removed from the game instead (9.1.4.2), flying as `flight_cause`; from
+## {} (no known place) it flies nothing. Reports nothing (PILE).
+## `log_token`: the discard's line, or {}.
+static func stack_discarded(pid: int, stack: Array, cards_from: Dictionary, flight_cause: String,
+		log_token: Dictionary) -> Change:
+	var change := _make(ChangeFinish.Kind.PILE, pid)
+	change.cards = stack
+	change.from = cards_from
+	change.to = LogPlace.location(pid, LogPlace.AREA_DISCARD)
+	change.log_tokens = _tokens([log_token])
+	if not cards_from.is_empty():
+		change.legs = [_leg(stack, cards_from, change.to, flight_cause, false, true)]
 	return change
 
 

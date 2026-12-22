@@ -59,6 +59,7 @@ enum Kind {
 	ZONE_MOVE,  ## a Move: a stack to another zone, or a card under another zone's card
 	SWAP,  ## two zone stacks swapped
 	PLACE_UNDER,  ## cards put under a zone card or the monster from off the field
+	PLACE_UNDER_STRATEGY,  ## a zone's stack put under a strategy card (LeaveZone.place_under_strategy)
 	STRATEGY_LEFT,  ## a strategy card left the strategy card area
 	HAND_DISCARD,  ## cards discarded from a hand (CardMover.discard_from_hand)
 	PILE,  ## hand / deck / discard pile traffic
@@ -132,6 +133,7 @@ func _build_kinds() -> Dictionary[Kind, KindRow]:
 		Kind.ZONE_MOVE: _row(_report_zone_moves, none, Crush.MOVER),
 		Kind.SWAP: _row(_report_zone_moves, none, Crush.MOVER),
 		Kind.PLACE_UNDER: _row(none, none, Crush.MOVER),
+		Kind.PLACE_UNDER_STRATEGY: _row(none, none, Crush.NONE),
 		Kind.STRATEGY_LEFT: _row(_report_strategy_left, none, Crush.MOVER),
 		Kind.HAND_DISCARD: _row(_report_hand_discard, _signal_cards_discarded, Crush.NONE),
 		Kind.PILE: _row(_report_pile, none, Crush.NONE),

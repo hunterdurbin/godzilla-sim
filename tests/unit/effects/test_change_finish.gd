@@ -52,6 +52,7 @@ var _ROWS: Dictionary = {
 	ChangeFinish.Kind.ZONE_MOVE: _row_zone_move,
 	ChangeFinish.Kind.SWAP: _row_swap,
 	ChangeFinish.Kind.PLACE_UNDER: _row_place_under,
+	ChangeFinish.Kind.PLACE_UNDER_STRATEGY: _row_place_under_strategy,
 	ChangeFinish.Kind.STRATEGY_LEFT: _row_strategy_left,
 	ChangeFinish.Kind.HAND_DISCARD: _row_hand_discard,
 	ChangeFinish.Kind.PILE: _row_pile,
@@ -295,6 +296,20 @@ func _row_place_under(s: Dictionary) -> Array:
 	return [ChangeFinish.Change.place_under(0, [card], _at(0, LogPlace.AREA_DISCARD), _at(0, LogPlace.AREA_ZONE, 4),
 			GameLog.placed_under_zone(0, "U1", 4)), [
 		"log:placed_under_zone", "flight:place_under", "crush:0"]]
+
+
+func _row_place_under_strategy(s: Dictionary) -> Array:
+	# Neither a Move nor a Leave: nothing reported; taking a stack out of a
+	# zone puts no battle card in a monster's zone, so no crush.
+	var strategy := _strategy("S1")
+	var top := _card("TOP")
+	var p0 := _p(s, 0)
+	p0.place_strategy(0, strategy, 1)
+	p0.place_stack_under_strategy("S1", [top])
+	var placed: Array[Dictionary] = [top]
+	return [ChangeFinish.Change.place_under_strategy(0, [top], 4, _at(0, LogPlace.AREA_STRATEGY, 0),
+			GameLog.effect_placed_under_strategy(0, "", "S1", placed)), [
+		"log:effect_placed_under_strategy", "flight:place_under_strategy"]]
 
 
 func _row_strategy_left(s: Dictionary) -> Array:
