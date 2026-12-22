@@ -1130,7 +1130,7 @@ func _resolve_choice_card(base_id: String) -> Dictionary:
 func _stack_has(base_id: String) -> bool:
 	if base_id.is_empty():
 		return false
-	var stack = _board._effect_stack
+	var stack: EffectStackPanel = _board.effect_stack
 	return stack != null and stack.stack_base_ids().has(base_id)
 
 

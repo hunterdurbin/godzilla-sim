@@ -147,15 +147,14 @@ func _ready() -> void:
 	var mobile: Node = _board.get_node_or_null("MobileLayout")
 	if mobile and mobile.has_signal("fab_toggled"):
 		mobile.fab_toggled.connect(_on_fab_toggled)
-	var stack: Node = _board.get_node_or_null("EffectStackPanel")
-	if stack:
-		stack.rows_changed.connect(_on_stack_rows_changed)
-	# The board's @onready hand refs resolve after this module's _ready
-	# (children ready first) — connect once the board has finished.
-	_connect_hand_signals.call_deferred()
+	# The board's @onready refs (its hands, `effect_stack`) resolve after
+	# this module's _ready (children ready first) — connect once the board
+	# has finished.
+	_connect_board_signals.call_deferred()
 
 
-func _connect_hand_signals() -> void:
+func _connect_board_signals() -> void:
+	_effect_stack().rows_changed.connect(_on_stack_rows_changed)
 	for hand: CardManager in _board.player_hands:
 		if hand:
 			hand.cards_reordered.connect(_on_hand_reordered.bind(hand))
@@ -1565,7 +1564,7 @@ func _hint_count() -> int:
 
 
 func _effect_stack() -> EffectStackPanel:
-	return _board.get_node_or_null("EffectStackPanel") as EffectStackPanel
+	return _board.effect_stack
 
 
 func _stack_row_count() -> int:
