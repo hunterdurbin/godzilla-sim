@@ -80,7 +80,7 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## The pending-effect stack panel on the right edge:
 ## `effect_stack.show_stack(rows)` (a client's rows, GameBoardClientPort),
 ## `effect_stack.panel_top` (an All Together table puts it below the
-## opponents' row) and `has_rows()`.
+## opponents' row), `has_rows()` and `stack_base_ids()`.
 @onready var effect_stack: EffectStackPanel = $EffectStackPanel
 @onready var _sys_menu: SystemMenuController = $SystemMenuController
 @onready var _layout: BoardLayoutController = $BoardLayoutController
