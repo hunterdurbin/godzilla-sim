@@ -155,20 +155,33 @@ func test_a_reveal_flips_the_card_in_place_on_the_deck() -> void:
 func test_a_shuffle_jostles_the_deck_and_puts_it_back() -> void:
 	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(6)}))
 	await get_tree().process_frame
+	# The queue waits the jostle out: it stays busy until the deck's motion
+	# says it ended (DeckPlace.settled). Asked of the signal, not the wall
+	# clock: after a stall Godot makes the lost time up in later frames, so
+	# a jostle can end sooner in wall time than it lasts (#266). Connected
+	# before the queue awaits it, so it runs before the queue goes on.
+	# How long the motion lasts at each speed: test_flight_queue_places.gd.
+	var deck: DeckPlace = _seats[0].flight_place(LogPlace.AREA_DECK)
+	var settled := {"count": 0, "busy": false}
+	deck.settled.connect(func() -> void:
+		settled["count"] += 1
+		settled["busy"] = _queue.is_busy())
 
 	_queue.enqueue(CardFlight.make([], _loc(0, LogPlace.AREA_DECK), _loc(0, LogPlace.AREA_DECK),
 			CardFlight.CAUSE_DECK_SHUFFLE, 1))
 
-	var began := Time.get_ticks_msec()
 	assert_bool(_queue.is_busy()).is_true()
 	var moved := {"v": false}
+	var idle_early := {"v": false}
 	await _watch(func(_flying: Array) -> void:
 		if BoardReads.deck_jostled(_seats[0]):
-			moved["v"] = true)
+			moved["v"] = true
+		if not _queue.is_busy() and settled["count"] == 0:
+			idle_early["v"] = true)
 	assert_bool(moved["v"]).override_failure_message("the deck never jostled").is_true()
-	# The queue waits the jostle out: JOSTLE_TIME at speed 1.0.
-	assert_int(Time.get_ticks_msec() - began).is_greater_equal(
-			int(FlightQueue.JOSTLE_TIME * 1000.0) - 20)
+	assert_int(settled["count"]).override_failure_message("the jostle never settled").is_equal(1)
+	assert_bool(settled["busy"]).override_failure_message("the queue went on before the jostle ended").is_true()
+	assert_bool(idle_early["v"]).override_failure_message("the queue went idle mid-jostle").is_false()
 	_assert_settled(0)
 
 
