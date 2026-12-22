@@ -405,3 +405,29 @@ func test_stacks_placed_under_a_strategy_card_log_once_then_fly_as_one_group() -
 	assert_int(groups[0]).is_equal(groups[1])
 	assert_bool(_p0(s).zone_has_cards(2) or _p0(s).zone_has_cards(4)).is_false()
 	_teardown(s)
+
+
+func test_a_stack_under_a_strategy_card_with_no_zone_to_enter_logs_then_flies_to_the_discard_pile() -> void:
+	# Every zone is blocked by the opponent (EBP02-055 style): the stack
+	# cannot be played back (Q270) and is discarded, one PILE change.
+	var strategy := Cards.strategy(5, "S1")
+	var s := _zone_traced({"strategy_zones": [strategy]})
+	_p0(s).place_stack_under_strategy("S1", [Cards.battle(1, 5000, "B_TOP"), Cards.battle(1, 5000, "B_UNDER")])
+	var handler: EffectHandler = s["effect_handler"]
+	var blocker := Cards.monster(1, 5000, [CardEnums.CardTrait.GODZILLA], "BLOCKER")
+	blocker["effect_script"] = "test://blocks_every_zone"
+	handler.registry.register_for_test("test://blocks_every_zone", BlocksEveryZone.new(), ["get_blocked_opponent_zones"])
+	(s["state"] as GameState).players[1].current_monster = blocker
+
+	assert_int(await _mover(s).play_stacks_under_strategy(0, strategy)).is_equal(0)
+
+	assert_array(s["trace"]).is_equal(["settle:PILE", "log:effect_discarded_cards", "flight:effect_discard",
+			"settled:PILE"])
+	assert_int(_p0(s).discard_pile.size()).is_equal(2)
+	_teardown(s)
+
+
+class BlocksEveryZone:
+	extends CardEffect
+	func get_blocked_opponent_zones(_ctx: EffectContext) -> Array[int]:
+		return [0, 1, 2, 3, 4, 5, 6, 7]
