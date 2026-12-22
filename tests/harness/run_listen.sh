@@ -27,6 +27,7 @@
 # next match with on the host, the host exits leaking at most $LEAK_MAX
 # instances besides suspended coroutines, no log has DESYNC or SCRIPT ERROR, and the runner ends with
 # `LISTEN PASS` (else `LISTEN FAIL`).
+# On macOS the run holds `caffeinate -d` (harness_keep_awake).
 
 set -u
 
@@ -44,6 +45,7 @@ main() {
 	FAIL=0
 	GAMES=$((REMATCHES + 1))
 	trap harness_cleanup EXIT
+	harness_keep_awake
 
 	PILOT_FLAGS=(--listen --port="$PORT" --seed="$SEED" --rematches="$REMATCHES")
 	echo "listen host on port $PORT, $GAMES games (logs: $LOGDIR)"

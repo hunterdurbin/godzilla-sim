@@ -15,9 +15,10 @@ GameBoard hosts a listen-server match (`run_listen.sh`).
 ./tests/harness/run_concurrency.sh 5 <godot>
 
 # HEADFUL: two real GameBoard clients driven through the UI, N rematches
-# (or the claim-win drill):
+# (or the claim-win drill, or the not-drawing drill):
 ./tests/harness/run_pilot.sh 1 <godot>
 ./tests/harness/run_pilot.sh 0 <godot> claimwin
+./tests/harness/run_pilot.sh 1 <godot> nodraw
 
 # HEADFUL listen server, no dedicated server: a real GameBoard HOSTS
 # (Mode.HOST) and a real client GameBoard joins it, R rematches (default 2):
@@ -52,6 +53,35 @@ followed by `HARNESS PASS`. Any non-zero count = failure; read the named
 log dir. (The trailing `Terminated: 15` line is the runner killing the
 server — normal.) `run_pilot.sh` ends `PILOT PASS`, `run_listen.sh`
 `LISTEN PASS` (contracts in each script's header).
+
+### Headful windows that stop drawing (`nodraw`)
+
+Godot stops drawing a window macOS isn't showing — display off (the Mac
+idled), or the window hidden (minimised, screen locked) — and a pilot screenshot
+waits for a drawn frame (`RenderingServer.frame_post_draw`). Unbounded, that
+wait parked the pilot's ladder for as long as the display was off, and the
+*other* pilot's stall watchdog failed the run
+(hunterdurbin/godzilla-sim-issue-tracker#296). So:
+
+- `_shot` races the draw against a `SHOT_DRAW_TIMEOUT_S` (2 s) timer; on a
+  timeout it logs `shot skipped: window not drawing (<kind>, 2s)` and plays
+  on. A run can PASS with skipped shots: the screenshot dir is then short
+  of those kinds.
+- `_tick` checks a parked ladder whatever `_busy` says: an await held past
+  `STALL_TIMEOUT_S` (90 s) fails that pilot itself with
+  `FAIL: blocked in <step> Ns` (`shot <kind>` while a screenshot waits,
+  else `ladder`).
+- `run_pilot.sh` and `run_listen.sh` hold `caffeinate -d -w <runner pid>`
+  on macOS (`lib.sh`'s `harness_keep_awake`; no-op where `caffeinate` is
+  missing), so the display stays on for the run. It watches the runner,
+  not Godot, so the tracked PIDs stay Godot's.
+
+The drill, `run_pilot.sh 1 <godot> nodraw`, passes `--drill=nodraw`: each
+pilot's first screenshot on the board never gets its draw (no
+`frame_post_draw` connection; only the timer can end the wait). Both must
+still print `[Pilot <role>] PASS`, the runner prints each side's
+`shot skipped: window not drawing` line (a side without one fails), and it
+ends `PILOT PASS`.
 
 ### The listen-server leg (`run_listen.sh`)
 
@@ -122,7 +152,7 @@ fails too.
 | File | Role |
 |---|---|
 | `HeadlessTestClient.tscn` / `headless_test_client.gd` | Headless client; flags: `--port=N --create\|--join [--play] [--seed=N] [--codefile=F] [--rematch[=N]]` (`--rematch=N` plays N rematches — N+1 full games; both clients must pass it) |
-| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog and claim-win drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin] [--shots=DIR] [--listen]` (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
+| `OnlinePilot.tscn` / `online_pilot_boot.gd` + `online_pilot.gd` | HEADFUL smoke pilot: real client + real GameBoard driven through the actual UI (buttons/overlay cards/slots), screenshots every modal kind, plays full games + rematches (one with a deck change), leave-dialog, claim-win and not-drawing drills. Flags: `--create\|--join --port=N [--seed=N] [--rematches=N] [--codefile=F] [--drill=claimwin\|nodraw] [--shots=DIR] [--listen]` (or `SMOKE_SHOT_DIR`); `--listen` = no server, the creator hosts through LanLobby and the joiner joins it. Verdict line: `[Pilot creator] PASS (...)` / `[Pilot joiner] FAIL ...`. Run it with `run_pilot.sh` (ends `PILOT PASS` / `PILOT FAIL`) or `run_listen.sh` (ends `LISTEN PASS` / `LISTEN FAIL`) |
 | `stub_client_board.gd` | Headless stand-in for GameBoard — its inner `Port` is the harness's `ClientBoard` adapter (prompts and lifecycle events become signals for the driver). **Port changes must be mirrored here** (with `scenes/board/` and `scripts/server/headless_board.gd`). |
 | `RealClientSmoke.tscn` / `real_client_smoke.gd` | Smoke test driving the real client scene flow |
 | `BranchRpcSpike.tscn` / `branch_rpc_spike.gd` + `spike_sync.gd` | RPC branching spike (historical repro scene) |

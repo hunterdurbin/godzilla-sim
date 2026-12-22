@@ -22,12 +22,21 @@ extends Node
 ##   --rematches=N              rematch count after game 1 (default 2)
 ##   --codefile=PATH            room-code handoff file (default /tmp/gz_pilot_code.txt)
 ##   --drill=claimwin           joiner quits abruptly mid-game; creator claims win
+##   --drill=nodraw             the first board screenshot's draw never comes
+##                              (a window that is not drawing: display off,
+##                              minimised); _shot must time out, log
+##                              "shot skipped: window not drawing" and play on
 ##   --shots=DIR                screenshot dir (fallback: SMOKE_SHOT_DIR env)
 ##
 ## Once, on its first turn, each pilot runs the viewers drill
 ## (`_viewers_drill`, hunterdurbin/godzilla-sim-issue-tracker#279): its own
 ## discard pile, its own monster deck and the opponent's discard pile open
 ## their viewers, the opponent's monster deck (a remote seat's) does not.
+##
+## A screenshot waits at most SHOT_DRAW_TIMEOUT_S for a drawn frame (macOS
+## stops drawing while the display is off); a ladder step blocked longer than
+## STALL_TIMEOUT_S fails from _tick as "blocked in <step> Ns"
+## (hunterdurbin/godzilla-sim-issue-tracker#296).
 ##
 ## Every exit path prints a grep-able "[Pilot] PASS"/"[Pilot] FAIL" line BEFORE
 ## quitting — the orchestrator keys off the log line, never the exit code
@@ -37,6 +46,7 @@ const DEFAULT_PORT := 12191
 const DEFAULT_CODE_FILE := "/tmp/gz_pilot_code.txt"
 const TICK_S := 0.25
 const STALL_TIMEOUT_S := 90.0
+const SHOT_DRAW_TIMEOUT_S := 2.0
 const TURN_CAP := 100
 const DRILL_DROP_ACTIONS := 6
 const DRILL_DROP_TIMEOUT_S := 120.0
@@ -55,6 +65,7 @@ var server_port := DEFAULT_PORT
 var rematches_target := 2
 var code_file := DEFAULT_CODE_FILE
 var drill_claimwin := false
+var drill_nodraw := false
 var listen_mode := false
 var seed_base := 42
 var shot_dir := ""
@@ -68,6 +79,8 @@ var session: GameSession = null
 
 var matches_done := 0
 var _busy := false
+var _busy_since_ms := 0
+var _step := "" # what the ladder is awaiting, for the "blocked in" verdict
 var _finished := false
 var _exiting := false
 var _end_panel_seen := false
@@ -86,6 +99,7 @@ var _last_progress_ms := 0
 var _settings_shaped := false
 var _viewers_drill_done := false
 var _final_wait_ticks := 0
+var _nodraw_done := false
 var _lobby_step := LobbyStep.ENTER
 var _lobby_deck := ""
 var _rematch_wait_logged := 0 # the match whose "asks second" line is out
@@ -115,6 +129,7 @@ func _ready() -> void:
 			code_file = arg.get_slice("=", 1)
 		elif arg.begins_with("--drill="):
 			drill_claimwin = arg.get_slice("=", 1) == "claimwin"
+			drill_nodraw = arg.get_slice("=", 1) == "nodraw"
 		elif arg.begins_with("--shots="):
 			shot_dir = arg.get_slice("=", 1)
 		elif arg == "--listen":
@@ -398,7 +413,13 @@ func _process(_delta: float) -> void:
 
 
 func _tick() -> void:
-	if _finished or _busy:
+	if _finished:
+		return
+	if _busy:
+		# The ladder is parked on an await: its own watchdog cannot run.
+		var blocked_s := (Time.get_ticks_msec() - _busy_since_ms) / 1000.0
+		if blocked_s > STALL_TIMEOUT_S:
+			_fail("blocked in %s %ds" % [_step, int(blocked_s)])
 		return
 	if Time.get_ticks_msec() - _start_ms > global_timeout_s * 1000.0:
 		_fail("global timeout (%ds)" % int(global_timeout_s))
@@ -417,6 +438,8 @@ func _tick() -> void:
 		return
 
 	_busy = true
+	_busy_since_ms = Time.get_ticks_msec()
+	_step = "ladder"
 	await _ladder()
 	_busy = false
 
@@ -1099,7 +1122,28 @@ func _shot(kind: String) -> void:
 	if shot_dir.is_empty() or _shots_taken.has(kind):
 		return
 	_shots_taken[kind] = true
-	await RenderingServer.frame_post_draw
+	var outer_step := _step
+	_step = "shot %s" % kind
+	# Race the drawn frame against a timer: a window that is not drawing
+	# never emits frame_post_draw (#296). Both resolve one _DrawWait, so the
+	# await always returns and no connection outlives it.
+	var wait := _DrawWait.new()
+	var fake_hang := drill_nodraw and board != null and not _nodraw_done
+	if fake_hang:
+		_nodraw_done = true
+		_log("drill: the draw for shot %s never comes" % kind)
+	else:
+		RenderingServer.frame_post_draw.connect(wait.resolve.bind(true), CONNECT_ONE_SHOT)
+	get_tree().create_timer(SHOT_DRAW_TIMEOUT_S).timeout.connect(wait.resolve.bind(false))
+	if not wait.fired:
+		await wait.done
+	for c in RenderingServer.frame_post_draw.get_connections():
+		if c["callable"].get_object() == wait:
+			RenderingServer.frame_post_draw.disconnect(c["callable"])
+	_step = outer_step
+	if not wait.drawn:
+		_log("shot skipped: window not drawing (%s, %.0fs)" % [kind, SHOT_DRAW_TIMEOUT_S])
+		return
 	var img := get_viewport().get_texture().get_image()
 	_shot_counter += 1
 	var path := "%s/%s_%02d_%s.png" % [shot_dir, "creator" if is_creator else "joiner", _shot_counter, kind]
@@ -1127,3 +1171,18 @@ func _fail(msg: String) -> void:
 	_finished = true
 	_log("FAIL: %s" % msg)
 	get_tree().quit(1)
+
+
+## One screenshot's wait for a drawn frame: the first resolve() wins (the
+## frame, or the timeout), later ones are ignored.
+class _DrawWait extends RefCounted:
+	signal done
+	var fired := false
+	var drawn := false
+
+	func resolve(was_drawn: bool) -> void:
+		if fired:
+			return
+		fired = true
+		drawn = was_drawn
+		done.emit()
