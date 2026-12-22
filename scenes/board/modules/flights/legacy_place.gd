@@ -8,10 +8,10 @@ extends FlightPlace
 ## exist (`hold_count`, `hold_arrivals`, `land_arrival`,
 ## `release_flight_holds`, `flight_rect`, `flight_target`, `field_card`)
 ## exactly as FlightQueue called them before the seam, so the board looks
-## the same. Each place kind moves into its own adapter in turn (T4a: the
-## hand — HandPlace — and the discard pile — DiscardPlace — done, deck;
-## T4b: zones, strategy zones, monster, rage), and then this class and the
-## methods go.
+## the same. Each place kind moves into its own adapter in turn (T4a, done:
+## the hand — HandPlace —, the discard pile — DiscardPlace — and the deck
+## — DeckPlace; T4b: zones, strategy zones, monster, rage), and then this
+## class and the methods go.
 ##
 ## Until then the queue still makes the stand-ins (a card leaving the
 ## field) and fits a card in a pose's rect: these poses are the board's raw

@@ -23,7 +23,8 @@ extends Node
 ## place it used. The queue keeps the
 ## choreography; each place keeps its holds and counts. On a game board the
 ## places are each seat's `PlayerBoard.flight_place` (the hand's HandPlace,
-## the discard pile's DiscardPlace; LegacyPlace for the other kinds for now).
+## the discard pile's DiscardPlace, the deck's DeckPlace; LegacyPlace for
+## the other kinds for now).
 ##
 ## Playing: flights of one engine operation (`CardFlight.KEY_GROUP`) fly
 ## together, each card `STAGGER` after the one before; groups play one
