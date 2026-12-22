@@ -33,7 +33,7 @@
 [ext_resource type="Script" path="res://scenes/board/modules/board_layout_controller.gd" id="m_boardlayoutcontroller"]
 [ext_resource type="Script" uid="uid://cb5026fjnl36c" path="res://scenes/board/modules/all_together_layout.gd" id="m_alltogetherlayout"]
 [ext_resource type="Script" path="res://scenes/board/modules/board_asks.gd" id="m_boardasks"]
-[ext_resource type="Script" path="res://scenes/board/modules/card_zoom_controller.gd" id="m_cardzoomcontroller"]
+[ext_resource type="Script" path="res://scenes/board/modules/look_controller.gd" id="m_lookcontroller"]
 [ext_resource type="Script" uid="uid://evjjrjsbhbdr" path="res://scripts/input/controller_glyph.gd" id="m_controllerglyph"]
 [ext_resource type="Script" uid="uid://gmyqvccux85k" path="res://scenes/board/modules/effect_highlight_controller.gd" id="m_effecthighlightcontroller"]
 [ext_resource type="Script" uid="uid://66aen2iglstg" path="res://scenes/board/modules/gamepad_board_nav.gd" id="m_gamepadboardnav"]
@@ -135,8 +135,8 @@ script = ExtResource("m_boardasks")
 [node name="EffectHighlightController" type="Node" parent="." unique_id=2068527808]
 script = ExtResource("m_effecthighlightcontroller")
 
-[node name="CardZoomController" type="Node" parent="." unique_id=985552896]
-script = ExtResource("m_cardzoomcontroller")
+[node name="LookController" type="Node" parent="." unique_id=985552896]
+script = ExtResource("m_lookcontroller")
 
 [node name="LobbyBotController" type="Node" parent="." unique_id=1836073744]
 script = ExtResource("m_lobbybotcontroller")

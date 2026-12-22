@@ -158,7 +158,7 @@ func _ready() -> void:
 	assert(nav._element == "hint_0", "left off the board did not land on the hint card: %s" % nav._element)
 	assert(nav._cursor.visible, "no cursor ring on the hint card")
 	_assert_no_focus(board, "cursor on hint card")
-	assert(board._preview_card.card_data.get("id", "") == "ESD01-016",
+	assert(board.look.preview_card.card_data.get("id", "") == "ESD01-016",
 		"hint hover did not mirror the source card to the big preview")
 	await _shot("hint_card_stop")
 	await _tap(&"pad_confirm")
