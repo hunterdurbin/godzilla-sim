@@ -4,20 +4,22 @@ extends GdUnitTestSuite
 ## § T4, hunterdurbin/godzilla-sim-issue-tracker#265): every real place
 ## passes it, on a bare PlayerBoard.tscn (no GameBoard, no FlightQueue).
 ## Each case runs over every place of `_specs` — the hand, the deck, the
-## discard pile, a zone, a strategy zone, the monster, the rage stack — and
-## both ends of a flight there, and compares what the board shows
-## (`_view`) rather than how the place keeps it:
+## discard pile, a zone, a strategy zone, the monster, the rage stack and
+## its supply — and both ends of a flight there, and compares what the
+## board shows (`_view`) rather than how the place keeps it:
 ## - `hold` gives a LeavingHold for a leaving end, an ArrivingHold for an
 ##   arriving one, and every `pose` is a pose;
 ## - a card takes off or lands once: a second call does nothing;
 ## - `reset` drops every hold, and a hold made before it does nothing;
 ## - a place not shown poses `shown = false`.
 ## The places are `PlayerBoard.flight_place` (its BoardHandPlace,
-## DiscardPlace and DeckPlace; LegacyPlace for the kinds still migrating) and the replay
-## viewer's HandPanelPlace (a hand-panel row of its own here); a new adapter
-## joins `_specs`. The view
+## DiscardPlace, DeckPlace, RagePlace and RageSupplyPlace; LegacyPlace for
+## the kinds still migrating) and the replay viewer's HandPanelPlace (a
+## hand-panel row of its own here); a new adapter joins `_specs`. The view
 ## counts the stand-ins a place made and has not handed over (`_root` is
-## the stage; the queue frees what `take_off` hands it).
+## the stage; the queue frees what `take_off` hands it). The board's own
+## cases reset its places as FlightQueue.clear does
+## (`PlayerBoard.reset_flight_places`).
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
@@ -127,6 +129,9 @@ func _specs() -> Array[Dictionary]:
 		{"area": LogPlace.AREA_RAGE, "index": -1,
 			"leave": [rage, rage, SUPPLY, CardFlight.CAUSE_RAGE_DECREASE],
 			"arrive": [rage, rage, SUPPLY, CardFlight.CAUSE_RAGE_INCREASE]},
+		{"area": SUPPLY, "index": -1,
+			"leave": [rage, rage, LogPlace.AREA_RAGE, CardFlight.CAUSE_RAGE_INCREASE],
+			"arrive": [rage, rage, LogPlace.AREA_RAGE, CardFlight.CAUSE_RAGE_DECREASE]},
 	]
 
 
@@ -145,16 +150,35 @@ func _hold(spec: Dictionary, leaving: bool, which: int) -> FlightHold:
 ## Seat 0's end at `area` (place `index`) of a flight of `ids` (`cause`)
 ## leaving for, or arriving from, `there` (an area; `area` itself for a
 ## card that comes back), held on that place: `at`, else the board's
-## `flight_place`.
+## `flight_place`. `off_speed`: its leg has no stage, as FlightQueue leaves
+## it when it lands a card at speed Off (`FlightQueue._take_off_place`).
 func _hold_at(area: String, ids: Array, leaving: bool, there: String, cause: String,
-		index: int = -1, at: FlightPlace = null) -> FlightHold:
+		index: int = -1, at: FlightPlace = null, off_speed: bool = false) -> FlightHold:
 	var here := LogPlace.location(0, area, index)
 	var other := here if there == area else LogPlace.location(0, there)
 	var flight := CardFlight.make(ids, here if leaving else other, other if leaving else here,
 			cause, 1)
-	var kind: String = FlightQueue.KIND_BY_CAUSE.get(cause, "")
 	var place := at if at else _board.flight_place(area, index)
-	return place.hold(FlightLeg.new(flight, here, leaving, kind, false, _root))
+	return place.hold(_leg(flight, here, leaving, off_speed))
+
+
+## Both ends of one flight of `ids` (`cause`) from seat 0's `from` to its
+## `to` (areas; the same area for a card that comes back), held on the
+## board's places as FlightQueue holds them: [the LeavingHold, the
+## ArrivingHold], sharing the flight.
+func _both_ends(ids: Array, from: String, to: String, cause: String) -> Array[FlightHold]:
+	var start := LogPlace.location(0, from)
+	var end := LogPlace.location(0, to)
+	var flight := CardFlight.make(ids, start, end, cause, 1)
+	return [_board.flight_place(from).hold(_leg(flight, start, true, false)),
+			_board.flight_place(to).hold(_leg(flight, end, false, false))]
+
+
+## End `at` of `flight` (leaving or not) as FlightQueue hands it over;
+## `off_speed`, with no stage.
+func _leg(flight: Dictionary, at: Dictionary, leaving: bool, off_speed: bool) -> FlightLeg:
+	var kind: String = FlightQueue.KIND_BY_CAUSE.get(str(flight.get(CardFlight.KEY_CAUSE, "")), "")
+	return FlightLeg.new(flight, at, leaving, kind, false, null if off_speed else _root)
 
 
 ## A board hand only claims the cards made in the frame its arrivals are
@@ -324,7 +348,7 @@ func test_a_place_not_shown_poses_unshown() -> void:
 func test_the_discard_pile_stands_in_its_leaving_card_face_up_where_it_showed() -> void:
 	var pile := _board.discard_display.get_global_rect()
 	for cause: String in [CardFlight.CAUSE_ADD_TO_HAND, CardFlight.CAUSE_PLAY_BATTLE]:
-		_board.flight_place(LogPlace.AREA_DISCARD).reset()
+		_board.reset_flight_places()
 		var showcase := cause == CardFlight.CAUSE_PLAY_BATTLE
 		# D9 has left the pile in the state already (a host's board): the
 		# pile shows it, on top, until it takes off.
@@ -356,15 +380,15 @@ func test_the_discard_pile_stands_in_its_leaving_card_face_up_where_it_showed() 
 		# The pile no longer shows it.
 		assert_int(_board.discard_shown().size()).override_failure_message(cause).is_equal(2)
 		assert_str(_top_discard()).override_failure_message(cause).is_equal("D2")
-	_board.flight_place(LogPlace.AREA_DISCARD).reset()
+	_board.reset_flight_places()
 
 
 func test_an_activation_on_the_discard_pile_leaves_it_out_only_while_away() -> void:
-	var place := _board.flight_place(LogPlace.AREA_DISCARD)
-	place.reset()
+	_board.reset_flight_places()
 	var pile := LogPlace.AREA_DISCARD
-	var away := _hold_at(pile, ["D2"], true, pile, CardFlight.CAUSE_ACTIVATE) as LeavingHold
-	var back := _hold_at(pile, ["D2"], false, pile, CardFlight.CAUSE_ACTIVATE) as ArrivingHold
+	var ends := _both_ends(["D2"], pile, pile, CardFlight.CAUSE_ACTIVATE)
+	var away := ends[0] as LeavingHold
+	var back := ends[1] as ArrivingHold
 	assert_str(_top_discard()).is_equal("D2")
 	assert_object(away.take_off(0)).override_failure_message("it never leaves: no stand-in") \
 			.is_null()
@@ -373,26 +397,22 @@ func test_an_activation_on_the_discard_pile_leaves_it_out_only_while_away() -> v
 	back.land(0)
 	assert_int(_board.discard_shown().size()).is_equal(2)
 	assert_str(_top_discard()).is_equal("D2")
-	place.reset()
+	_board.reset_flight_places()
 
 
 func test_the_discard_pile_stands_nothing_in_without_a_stage() -> void:
-	# The queue clears a leg's stage when it lands a card at speed Off
-	# (FlightQueue._take_off_place): the card still leaves the pile.
-	var place := _board.flight_place(LogPlace.AREA_DISCARD)
-	place.reset()
+	# A card landed at speed Off (its leg has no stage) still leaves the pile.
+	_board.reset_flight_places()
 	var held := _hold_at(LogPlace.AREA_DISCARD, ["D9"], true, LogPlace.AREA_HAND,
-			CardFlight.CAUSE_ADD_TO_HAND) as LeavingHold
-	held.leg.stage = null
+			CardFlight.CAUSE_ADD_TO_HAND, -1, null, true) as LeavingHold
 	assert_object(held.take_off(0)).is_null()
 	assert_int(_board.discard_shown().size()).is_equal(2)
 	assert_str(_top_discard()).is_equal("D2")
-	place.reset()
+	_board.reset_flight_places()
 
 
 func test_the_deck_counts_a_leaving_card_until_it_takes_off() -> void:
-	var place := _board.flight_place(LogPlace.AREA_DECK)
-	place.reset()
+	_board.reset_flight_places()
 	assert_int(_board.deck_shown_count()).is_equal(5)
 	# A host's draw of two: the state took them away already (seven before
 	# it), and the deck counts them until each takes off.
@@ -404,12 +424,11 @@ func test_the_deck_counts_a_leaving_card_until_it_takes_off() -> void:
 	assert_int(_board.deck_shown_count()).is_equal(6)
 	held.take_off(1)
 	assert_int(_board.deck_shown_count()).is_equal(5)
-	place.reset()
+	_board.reset_flight_places()
 
 
 func test_the_deck_leaves_an_arriving_card_out_until_it_lands() -> void:
-	var place := _board.flight_place(LogPlace.AREA_DECK)
-	place.reset()
+	_board.reset_flight_places()
 	var held := _hold_at(LogPlace.AREA_DECK, ["H1", ""], false, LogPlace.AREA_HAND,
 			CardFlight.CAUSE_DECK_MOVE) as ArrivingHold
 	assert_int(_board.deck_shown_count()).is_equal(3)
@@ -417,25 +436,24 @@ func test_the_deck_leaves_an_arriving_card_out_until_it_lands() -> void:
 	assert_int(_board.deck_shown_count()).is_equal(4)
 	held.land(0)
 	assert_int(_board.deck_shown_count()).is_equal(5)
-	place.reset()
+	_board.reset_flight_places()
 
 
 func test_the_deck_poses_its_rect_face_down() -> void:
 	var deck := _board.deck_display().get_global_rect()
 	for leaving: bool in [true, false]:
-		_board.flight_place(LogPlace.AREA_DECK).reset()
+		_board.reset_flight_places()
 		var held := _hold_at(LogPlace.AREA_DECK, [""], leaving, LogPlace.AREA_HAND,
 				CardFlight.CAUSE_DRAW if leaving else CardFlight.CAUSE_DECK_MOVE)
 		var pose := held.pose(0)
 		assert_bool(pose.shown).is_true()
 		assert_bool(pose.face_down).is_true()
 		assert_that(pose.rect()).is_equal(deck)
-	_board.flight_place(LogPlace.AREA_DECK).reset()
+	_board.reset_flight_places()
 
 
 func test_a_reveal_or_a_shuffle_holds_nothing_on_the_deck() -> void:
-	var place := _board.flight_place(LogPlace.AREA_DECK)
-	place.reset()
+	_board.reset_flight_places()
 	for cause: String in [CardFlight.CAUSE_REVEAL, CardFlight.CAUSE_DECK_SHUFFLE]:
 		var ids: Array = ["DECK_4"] if cause == CardFlight.CAUSE_REVEAL else []
 		var deck := LogPlace.AREA_DECK
@@ -445,12 +463,11 @@ func test_a_reveal_or_a_shuffle_holds_nothing_on_the_deck() -> void:
 		away.take_off(0)
 		back.land(0)
 		assert_int(_board.deck_shown_count()).override_failure_message(cause).is_equal(5)
-	place.reset()
+	_board.reset_flight_places()
 
 
 func test_the_deck_jostles_a_shuffle_in_place_until_it_ends_or_reset_settles_it() -> void:
-	var place := _board.flight_place(LogPlace.AREA_DECK)
-	place.reset()
+	_board.reset_flight_places()
 	var deck := LogPlace.AREA_DECK
 	var draw := _hold_at(deck, [""], true, LogPlace.AREA_HAND, CardFlight.CAUSE_DRAW)
 	assert_bool(draw.pose(0).animate.is_valid()) \
@@ -481,7 +498,7 @@ func test_the_deck_jostles_a_shuffle_in_place_until_it_ends_or_reset_settles_it(
 	await get_tree().process_frame
 	assert_bool(BoardReads.deck_jostled(_board)) \
 			.override_failure_message("the second jostle plays").is_true()
-	place.reset()
+	_board.reset_flight_places()
 	assert_bool(BoardReads.deck_jostled(_board)) \
 			.override_failure_message("reset settles the deck").is_false()
 	assert_int(ended["n"]).is_equal(2)
@@ -492,19 +509,117 @@ func test_the_deck_jostles_a_shuffle_in_place_until_it_ends_or_reset_settles_it(
 	assert_bool(hidden.pose(0).animate.is_valid()).is_false()
 	assert_bool((motion.call(0.2) as Signal).is_null()) \
 			.override_failure_message("a hidden deck jostles nothing").is_true()
-	place.reset()
+	_board.reset_flight_places()
 
 
 func test_an_activation_on_the_deck_leaves_it_out_only_while_away() -> void:
-	var place := _board.flight_place(LogPlace.AREA_DECK)
-	place.reset()
+	_board.reset_flight_places()
 	var deck := LogPlace.AREA_DECK
-	var away := _hold_at(deck, ["DECK_4"], true, deck, CardFlight.CAUSE_ACTIVATE) as LeavingHold
-	var back := _hold_at(deck, ["DECK_4"], false, deck, CardFlight.CAUSE_ACTIVATE) as ArrivingHold
+	var ends := _both_ends(["DECK_4"], deck, deck, CardFlight.CAUSE_ACTIVATE)
+	var away := ends[0] as LeavingHold
+	var back := ends[1] as ArrivingHold
 	assert_int(_board.deck_shown_count()).is_equal(5)
 	assert_object(away.take_off(0)).override_failure_message("it never leaves: no stand-in") \
 			.is_null()
 	assert_int(_board.deck_shown_count()).is_equal(4)
 	back.land(0)
 	assert_int(_board.deck_shown_count()).is_equal(5)
-	place.reset()
+	_board.reset_flight_places()
+
+
+func test_the_rage_stack_counts_a_leaving_card_and_stands_it_in_on_the_slot_it_left() -> void:
+	_board.reset_flight_places()
+	# A host's decrease of two: the state took them away already (four
+	# before it), and the stack counts them until each takes off.
+	var rage: Array = [CardFlight.RAGE_CARD_ID, CardFlight.RAGE_CARD_ID]
+	var held := _hold_at(LogPlace.AREA_RAGE, rage, true, SUPPLY,
+			CardFlight.CAUSE_RAGE_DECREASE) as LeavingHold
+	assert_int(_board.rage_stack_count()).is_equal(4)
+	assert_str(_board.rage_label.text).is_equal("4")
+	assert_that(held.pose(0).rect()).override_failure_message("the top card") \
+			.is_equal(_board.rage_card_rect(3))
+	var stand_in := held.take_off(0)
+	assert_int(_board.rage_stack_count()).is_equal(3)
+	assert_that(held.pose(0).rect()).override_failure_message("the slot it left") \
+			.is_equal(_board.rage_card_rect(3))
+	assert_object(stand_in).is_not_null()
+	if stand_in:
+		assert_bool(stand_in is TextureRect).override_failure_message("a rage-card face").is_true()
+		assert_vector(stand_in.global_position).is_equal_approx(
+				_board.rage_card_rect(3).position, Vector2(0.5, 0.5))
+		assert_float(stand_in.modulate.a).is_equal(1.0)
+		stand_in.free()
+	# At speed Off (its leg has no stage) a card still leaves, unstood.
+	var off := _hold_at(LogPlace.AREA_RAGE, [CardFlight.RAGE_CARD_ID], true, SUPPLY,
+			CardFlight.CAUSE_RAGE_DECREASE, -1, null, true) as LeavingHold
+	assert_int(_board.rage_stack_count()).is_equal(4)
+	assert_object(off.take_off(0)).is_null()
+	assert_int(_board.rage_stack_count()).is_equal(3)
+	_board.reset_flight_places()
+
+
+func test_each_arriving_rage_card_lands_on_its_own_slot_read_live() -> void:
+	_board.reset_flight_places()
+	# A host's increase of three: the state shows them already (none before).
+	var raised := _state([])
+	raised.rage = 3
+	_board.sync_to_state(raised)
+	var rage: Array = [CardFlight.RAGE_CARD_ID, CardFlight.RAGE_CARD_ID]
+	var first := _hold_at(LogPlace.AREA_RAGE, rage, false, SUPPLY,
+			CardFlight.CAUSE_RAGE_INCREASE) as ArrivingHold
+	var later := _hold_at(LogPlace.AREA_RAGE, [CardFlight.RAGE_CARD_ID], false, SUPPLY,
+			CardFlight.CAUSE_RAGE_INCREASE) as ArrivingHold
+	assert_int(_board.rage_stack_count()).is_equal(0)
+	var slots: Array[Rect2] = [first.pose(0).rect(), first.pose(1).rect(), later.pose(0).rect()]
+	assert_array(slots).is_equal(
+			[_board.rage_card_rect(0), _board.rage_card_rect(1), _board.rage_card_rect(2)])
+	first.land(0)
+	assert_int(_board.rage_stack_count()).is_equal(1)
+	# The others keep their slots as the ones before them land.
+	assert_that(first.pose(1).rect()).is_equal(_board.rage_card_rect(1))
+	assert_that(later.pose(0).rect()).is_equal(_board.rage_card_rect(2))
+	first.land(1)
+	later.land(0)
+	assert_int(_board.rage_stack_count()).is_equal(3)
+	_board.reset_flight_places()
+	_board.sync_to_state(_state([]))
+
+
+func test_the_rage_supply_poses_the_stack_slot_toward_the_seat_unseen() -> void:
+	_board.reset_flight_places()
+	var rage: Array = [CardFlight.RAGE_CARD_ID, CardFlight.RAGE_CARD_ID]
+	# An increase of two.
+	var increase := _both_ends(rage, SUPPLY, LogPlace.AREA_RAGE, CardFlight.CAUSE_RAGE_INCREASE)
+	var away := increase[0] as LeavingHold
+	var onto := increase[1] as ArrivingHold
+	assert_str(_board.rage_label.text).override_failure_message("the supply holds nothing") \
+			.is_equal("0")
+	var down := Vector2(0.0, _board.rage_card_rect(0).size.y * RagePlace.SUPPLY_TOWARD_SEAT)
+	for k in range(2):
+		var pose := away.pose(k)
+		assert_bool(pose.shown).is_true()
+		assert_float(pose.alpha).is_equal(0.0)
+		assert_that(pose.rect()).is_equal(Rect2(onto.pose(k).rect().position + down,
+				onto.pose(k).size))
+	var stand_in := away.take_off(1)
+	assert_object(stand_in).is_not_null()
+	if stand_in:
+		assert_vector(stand_in.global_position).is_equal_approx(
+				_board.rage_card_rect(1).position + down, Vector2(0.5, 0.5))
+		assert_float(stand_in.modulate.a).is_equal(0.0)
+		stand_in.free()
+	assert_str(_board.rage_label.text).is_equal("0")
+	_board.reset_flight_places()
+	_board.sync_to_state(_state([]))
+	# A decrease: the supply lands each card below the slot it left.
+	var decrease := _both_ends([CardFlight.RAGE_CARD_ID], LogPlace.AREA_RAGE, SUPPLY,
+			CardFlight.CAUSE_RAGE_DECREASE)
+	var leaving := decrease[0] as LeavingHold
+	var landing := decrease[1] as ArrivingHold
+	var left := leaving.take_off(0)
+	if left:
+		left.free()
+	assert_that(landing.pose(0).rect()).is_equal(Rect2(leaving.pose(0).rect().position + down,
+			leaving.pose(0).size))
+	assert_float(landing.pose(0).alpha).is_equal(0.0)
+	_board.reset_flight_places()

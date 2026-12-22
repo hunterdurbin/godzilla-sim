@@ -19,6 +19,19 @@ harness_cleanup() {
   done
 }
 
+# Keep the display awake while this runner lives (macOS `caffeinate -d`):
+# Godot stops drawing while the display is off, which parks a headful
+# pilot's screenshots (hunterdurbin/godzilla-sim-issue-tracker#296). It
+# runs beside the Godot processes, not as their parent, so a tracked Godot
+# PID is still Godot's own. caffeinate is tracked too: the EXIT trap kills
+# it, and `-w $$` ends it when the runner dies without the trap (SIGKILL).
+# No caffeinate (Linux): nothing to do.
+harness_keep_awake() {
+  command -v caffeinate >/dev/null 2>&1 || return 0
+  caffeinate -d -w $$ &
+  harness_track $!
+}
+
 # Whether port $1 is taken: a TCP listener, or with $2 = udp any bound UDP
 # socket (ENet, the listen-server host's transport, is UDP).
 harness_port_busy() {
