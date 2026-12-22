@@ -36,7 +36,7 @@ const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 ## The board whose deck this is.
 var board: PlayerBoardScript
 ## How many cards flights will take off the deck and have not yet.
-var _leaving: int = 0
+var _leaving_count: int = 0
 ## The ids flying to the deck (or away and coming back) that have not
 ## landed yet ("" for a card this viewer may not see).
 var _incoming: Array[String] = []
@@ -46,18 +46,16 @@ func _init(on_board: PlayerBoardScript) -> void:
 	board = on_board
 
 
-func hold(leg: FlightLeg) -> FlightHold:
-	if leg.leaving:
-		var leaving := Leaving.new(self, leg)
-		leaving.start()
-		return leaving
-	var arriving := Arriving.new(self, leg)
-	arriving.start()
-	return arriving
+func _leaving_hold(leg: FlightLeg) -> LeavingHold:
+	return Leaving.new(self, leg)
+
+
+func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
+	return Arriving.new(self, leg)
 
 
 func _reset() -> void:
-	_leaving = 0
+	_leaving_count = 0
 	_incoming.clear()
 	changed.emit()
 
@@ -66,12 +64,12 @@ func _reset() -> void:
 ## it now: with the cards still to take off it that it no longer holds, and
 ## without the ones still flying to it.
 func shown_count(deck_size: int) -> int:
-	return maxi(0, deck_size + _leaving - _incoming.size())
+	return maxi(0, deck_size + _leaving_count - _incoming.size())
 
 
 ## Where a card stands on the deck: the deck's rect, face down; unshown,
 ## with no rect, when the deck is not shown.
-func deck_pose() -> FlightPose:
+func pose_at() -> FlightPose:
 	var display: Control = board.deck_display() if is_instance_valid(board) else null
 	if display == null or not display.is_visible_in_tree():
 		return FlightPose.new()
@@ -83,18 +81,18 @@ func deck_pose() -> FlightPose:
 ## Flights will take `count` cards off the deck: it counts them until each
 ## takes off (`_took_off`).
 func _note_leaving(count: int) -> void:
-	_leaving += count
+	_leaving_count += count
 	changed.emit()
 
 
 ## A card took off the deck: it no longer counts it.
 func _took_off() -> void:
-	_leaving = maxi(0, _leaving - 1)
+	_leaving_count = maxi(0, _leaving_count - 1)
 	changed.emit()
 
 
 ## Each of `card_ids` is flying to the deck (or away, coming back): the
-## deck leaves it out until it lands (`_landed`).
+## deck leaves it out until it lands (`_note_landed`).
 func _note_incoming(card_ids: Array) -> void:
 	for id: Variant in card_ids:
 		_incoming.append(str(id))
@@ -102,7 +100,7 @@ func _note_incoming(card_ids: Array) -> void:
 
 
 ## Card `id`, flying to the deck, landed: the deck counts it again.
-func _landed(id: String) -> void:
+func _note_landed(id: String) -> void:
 	_incoming.erase(id)
 	changed.emit()
 
@@ -120,7 +118,7 @@ class Leaving:
 			_place()._note_leaving(leg.ids().size())
 
 	func pose(_k: int) -> FlightPose:
-		return _place().deck_pose()
+		return _place().pose_at()
 
 	## The deck stops counting card `k` (an activation's card: the deck only
 	## leaves it out until it comes back). No stand-in (the deck shows no
@@ -148,8 +146,8 @@ class Arriving:
 
 	## The deck's rect, face down (a hidden area).
 	func pose(_k: int) -> FlightPose:
-		return _place().deck_pose()
+		return _place().pose_at()
 
 	func _land(k: int) -> void:
 		if k >= 0 and k < leg.ids().size():
-			_place()._landed(leg.id_at(k))
+			_place()._note_landed(leg.id_at(k))
