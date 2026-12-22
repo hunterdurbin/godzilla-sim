@@ -92,14 +92,9 @@ func _bind_session() -> void:
 	var tm: TurnManager = _session.turn_manager
 	if tm == null:
 		return # Client peer: tracker updates arrive via the state broadcast
-	_connect_once(tm.phase_started, _on_phase_started)
-	_connect_once(tm.sub_phase_changed, _on_sub_phase_changed)
-	_connect_once(tm.turn_started, _on_turn_started)
-
-
-func _connect_once(sig: Signal, callback: Callable) -> void:
-	if not sig.is_connected(callback):
-		sig.connect(callback)
+	BoardModule.connect_once(tm.phase_started, _on_phase_started)
+	BoardModule.connect_once(tm.sub_phase_changed, _on_sub_phase_changed)
+	BoardModule.connect_once(tm.turn_started, _on_turn_started)
 
 
 func _on_phase_started(phase: CardEnums.GamePhase) -> void:

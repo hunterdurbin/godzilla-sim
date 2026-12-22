@@ -12,10 +12,11 @@ extends Node
 ## (GameBoardClientPort.show_effect_stack).
 ##
 ## Rows are display-only except for hover, which pulses the source card on
-## the board via the board's set_card_attention. The controller cursor can
-## also rest on each row (nav ids stack_<i>, top to bottom): GamepadBoardNav
-## reads the registry below and synthesizes the same hover signals the mouse
-## emits. rows_changed tells the nav to re-resolve after a rebuild.
+## the board via `_board.highlights.set_card_attention`. The controller
+## cursor can also rest on each row (nav ids stack_<i>, top to bottom):
+## GamepadBoardNav reads the registry below and synthesizes the same hover
+## signals the mouse emits. rows_changed tells the nav to re-resolve after a
+## rebuild.
 
 ## The visible row set was rebuilt (rows added/removed/re-created).
 signal rows_changed
@@ -114,7 +115,7 @@ func show_stack(rows: Array) -> void:
 	# Rebuilding frees any hovered row before its mouse_exited can fire, so
 	# drop a lingering attention pulse here. The hover preview is sticky by
 	# design; it only goes away when its row leaves the stack.
-	_board.set_card_attention({}, false)
+	_board.highlights.set_card_attention({}, false)
 	_board._selection.prune_stack_hover_preview(stack_base_ids())
 	if rows.is_empty():
 		if _panel and is_instance_valid(_panel):
@@ -303,11 +304,11 @@ func _make_row(row: Dictionary) -> Control:
 	var loc = row.get("location", {})
 	if loc is Dictionary and not (loc as Dictionary).is_empty():
 		hbox.mouse_entered.connect(func() -> void:
-			_board.set_card_attention(loc, true)
+			_board.highlights.set_card_attention(loc, true)
 			_board._selection.show_stack_hover_preview(base_id))
 		# Hover-exit keeps the preview: it sticks until the row leaves the stack
 		hbox.mouse_exited.connect(func() -> void:
-			_board.set_card_attention(loc, false))
+			_board.highlights.set_card_attention(loc, false))
 
 	if not is_opponent:
 		_row_nodes.append({"outer": hbox, "hover": hbox, "base_id": base_id})

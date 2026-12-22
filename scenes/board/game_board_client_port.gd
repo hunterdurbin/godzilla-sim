@@ -80,11 +80,11 @@ func show_confirmation(prompt: String, setting: String) -> void:
 
 
 func set_zone_highlight(player_id: int, zone_index: int, on: bool) -> void:
-	_board._apply_zone_highlight(player_id, zone_index, on)
+	_board.highlights.apply_zone_highlight(player_id, zone_index, on)
 
 
 func set_card_highlight(player_id: int, card_id: String, on: bool) -> void:
-	_board._apply_card_highlight(player_id, card_id, on)
+	_board.highlights.apply_card_highlight(player_id, card_id, on)
 
 
 func show_effect_stack(rows: Array[Dictionary]) -> void:
