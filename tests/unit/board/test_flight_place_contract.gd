@@ -22,6 +22,7 @@ extends GdUnitTestSuite
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 
 const ZONE := 3
 const MONSTER_ZONE := 1
@@ -444,6 +445,53 @@ func test_a_reveal_or_a_shuffle_holds_nothing_on_the_deck() -> void:
 		away.take_off(0)
 		back.land(0)
 		assert_int(_board.deck_shown_count()).override_failure_message(cause).is_equal(5)
+	place.reset()
+
+
+func test_the_deck_jostles_a_shuffle_in_place_until_it_ends_or_reset_settles_it() -> void:
+	var place := _board.flight_place(LogPlace.AREA_DECK)
+	place.reset()
+	var deck := LogPlace.AREA_DECK
+	var draw := _hold_at(deck, [""], true, LogPlace.AREA_HAND, CardFlight.CAUSE_DRAW)
+	assert_bool(draw.pose(0).animate.is_valid()) \
+			.override_failure_message("a draw does not move the deck in place").is_false()
+	var shuffle := _hold_at(deck, [], true, deck, CardFlight.CAUSE_DECK_SHUFFLE)
+	var motion := shuffle.pose(0).animate
+	assert_bool(motion.is_valid()).override_failure_message("a shuffle jostles").is_true()
+	var ended := {"n": 0}
+	var count := func() -> void: ended["n"] += 1
+
+	# Played out: the backs slide, then settle, and the signal says so.
+	var done: Signal = motion.call(0.2)
+	assert_bool(done.is_null()).is_false()
+	done.connect(count)
+	var slid := false
+	for _i in range(120):
+		slid = slid or BoardReads.deck_jostled(_board)
+		if ended["n"] > 0:
+			break
+		await get_tree().process_frame
+	assert_bool(slid).override_failure_message("the backs never slid").is_true()
+	assert_int(ended["n"]).override_failure_message("the jostle never ended").is_equal(1)
+	assert_bool(BoardReads.deck_jostled(_board)).is_false()
+
+	# Cut short by reset: settled at once, the signal says so.
+	motion.call(5.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(BoardReads.deck_jostled(_board)) \
+			.override_failure_message("the second jostle plays").is_true()
+	place.reset()
+	assert_bool(BoardReads.deck_jostled(_board)) \
+			.override_failure_message("reset settles the deck").is_false()
+	assert_int(ended["n"]).is_equal(2)
+
+	# A deck not shown poses unshown, with nothing to play.
+	_board.visible = false
+	var hidden := _hold_at(deck, [], true, deck, CardFlight.CAUSE_DECK_SHUFFLE)
+	assert_bool(hidden.pose(0).animate.is_valid()).is_false()
+	assert_bool((motion.call(0.2) as Signal).is_null()) \
+			.override_failure_message("a hidden deck jostles nothing").is_true()
 	place.reset()
 
 
