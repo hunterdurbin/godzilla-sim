@@ -56,11 +56,8 @@ scenes/board/game_board.gd: func _update_mobile_chat_bar
 scenes/board/game_board.gd: func _update_music_button_text
 scenes/board/game_board.gd: func _update_opponent_found_countdown
 scenes/board/game_board.gd: func _update_sound_button_text
-scenes/board/game_board.gd: func _update_turn_tracker
 scenes/board/game_board.gd: func _upload_stats
-scenes/board/game_board.gd: func any_overlay_open
 scenes/board/game_board.gd: func disable_action_buttons
-scenes/board/game_board.gd: func pad_cursor_control
 scenes/board/game_board.gd: func save_game_button
 scenes/board/game_board.gd: func set_log_prompt_dim
 scenes/board/game_board.gd: var _fab_action_btns
@@ -74,10 +71,8 @@ scenes/board/game_board.gd: var _mobile_chat_bar
 scenes/board/game_board.gd: var _mobile_phase_label
 scenes/board/game_board.gd: var _opponent_hand_expanded
 scenes/board/game_board.gd: var _pending_interaction
-scenes/board/game_board.gd: var _player_settings
 scenes/board/game_board.gd: var _reconnect_overlay
 scenes/board/game_board.gd: var _rematch_deck_select
-scenes/board/game_board.gd: var _turn_tracker_headers
 scenes/board/game_board.gd: var _waiting_for_reconnect
 scenes/board/game_board.gd: var bot_player
 scenes/board/game_board.gd: var btn_restart_lesson

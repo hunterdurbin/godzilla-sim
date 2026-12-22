@@ -454,8 +454,7 @@ func _on_client_state_applied() -> void:
 
 
 func _turn_label_text() -> String:
-	var label: Label = board._tracker._turn_label
-	return label.text if label != null else ""
+	return board.turn_tracker.turn_label_text()
 
 
 ## In-memory prompt-settings shaping (tracker dicts are never persisted):
@@ -467,7 +466,7 @@ func _turn_label_text() -> String:
 func _shape_settings() -> void:
 	if _settings_shaped:
 		return
-	var settings: Array = board._player_settings
+	var settings: Array = board.turn_tracker.player_settings
 	var pid: int = session.table.viewer()
 	if pid < 0 or pid >= settings.size():
 		return

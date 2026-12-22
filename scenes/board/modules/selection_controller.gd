@@ -215,7 +215,7 @@ func _policy_allows(probe: BoardIntent) -> bool:
 ## The END_MAIN or BEGIN_END_MAIN End Main makes for the current seat.
 func _end_main_probe() -> BoardIntent:
 	var seat := _get_current_pid()
-	if _board._player_settings[seat].get("confirm_main_phase_pass", false):
+	if _board.turn_tracker.player_settings[seat].get("confirm_main_phase_pass", false):
 		return BoardIntent.begin_end_main(seat, BoardIntent.PROBE)
 	return BoardIntent.end_main(seat, BoardIntent.PROBE)
 

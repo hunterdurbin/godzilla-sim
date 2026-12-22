@@ -297,7 +297,7 @@ func _on_action_pressed(action: CardEnums.ActionType) -> void:
 ## so; otherwise it passes.
 func _on_end_main_pressed() -> void:
 	var seat: int = _board._get_current_pid()
-	if _board._player_settings[seat].get("confirm_main_phase_pass", false):
+	if _board.turn_tracker.player_settings[seat].get("confirm_main_phase_pass", false):
 		submit(BoardIntent.begin_end_main(seat, &"end_main_button"))
 	else:
 		submit(BoardIntent.end_main(seat, &"end_main_button"))

@@ -82,7 +82,7 @@ func _ready() -> void:
 	if _tm.game_state.current_player_id != 0:
 		_fail("player 0 does not act first")
 		return
-	_board._player_settings[0]["confirm_main_phase_pass"] = false
+	_board.turn_tracker.player_settings[0]["confirm_main_phase_pass"] = false
 	# Opponent's monster in zone 5: a rank-2 battle card is playable.
 	_ed.set_monster_zone(1, 5)
 	var card_id: String = await _stage("ESD01-008")
