@@ -307,7 +307,7 @@ func _row_place_under_strategy(s: Dictionary) -> Array:
 	p0.place_strategy(0, strategy, 1)
 	p0.place_stack_under_strategy("S1", [top])
 	var placed: Array[Dictionary] = [top]
-	return [ChangeFinish.Change.place_under_strategy(0, [top], 4, _at(0, LogPlace.AREA_STRATEGY, 0),
+	return [ChangeFinish.Change.place_under_strategy(0, 4, [top], _at(0, LogPlace.AREA_STRATEGY, 0),
 			GameLog.effect_placed_under_strategy(0, "", "S1", placed)), [
 		"log:effect_placed_under_strategy", "flight:place_under_strategy"]]
 

@@ -100,6 +100,7 @@ class PutOrigin:
 	var from: Dictionary = {}
 	## Both players may see them (CardFlight KEY_REVEALED).
 	var revealed: bool = false
+	## The cards from there, in the order they were put.
 	var cards: Array = []
 
 
@@ -136,9 +137,9 @@ func _put_origins(cards: Array, to: Dictionary, revealed: Array[bool],
 			continue
 		var shown: bool = revealed[i] if i < revealed.size() else false
 		var origin: PutOrigin = null
-		for o in origins:
-			if LogPlace.same(o.from, from) and o.revealed == shown:
-				origin = o
+		for existing in origins:
+			if LogPlace.same(existing.from, from) and existing.revealed == shown:
+				origin = existing
 				break
 		if origin == null:
 			origin = PutOrigin.new()
@@ -147,6 +148,15 @@ func _put_origins(cards: Array, to: Dictionary, revealed: Array[bool],
 			origins.append(origin)
 		origin.cards.append(card)
 	return origins
+
+
+func _single_origin(card: Dictionary, to: Dictionary, known: Dictionary) -> Dictionary:
+	## Where one `card`, just put at `to`, flies from (`_put_origins`):
+	## `known` when set, else where a primitive took it; {} when it has no
+	## known origin or was put back where it came from (it flies nothing).
+	var known_from: Array[Dictionary] = [known]
+	var origins := _put_origins([card], to, [true] as Array[bool], known_from)
+	return origins[0].from if not origins.is_empty() else {}
 
 
 func _revealed_now(cards: Array) -> Array[bool]:
@@ -1169,16 +1179,15 @@ func place_card_under_zone(player: PlayerState, card: Dictionary, zone_idx: int)
 	## named, like its log line), then the crush.
 	if zone_idx < 0 or zone_idx >= 8:
 		return
-	var known: Array[Dictionary] = [{}]
+	var known: Dictionary = {}
 	if player.remove_from_discard(card):
-		known[0] = LogPlace.location(player.player_id, LogPlace.AREA_DISCARD)
+		known = LogPlace.location(player.player_id, LogPlace.AREA_DISCARD)
 	player.add_card_under_zone(zone_idx, card)
 	# Under a zone card is public: the log names it, so does its flight
-	# (Change.place_under: face up). Its one origin's place, or {} (no known
-	# origin: it flies nothing; the line and the crush still happen).
+	# (Change.place_under: face up). With no known origin it flies nothing;
+	# the line and the crush still happen.
 	var under := LogPlace.location(player.player_id, LogPlace.AREA_ZONE, zone_idx)
-	var origins := _put_origins([card], under, [true] as Array[bool], known)
-	var from: Dictionary = origins[0].from if not origins.is_empty() else {}
+	var from := _single_origin(card, under, known)
 	change_finish.settle(ChangeFinish.Change.place_under(player.player_id, [card], from, under,
 			GameLog.placed_under_zone(player.player_id, card.get("id", ""), zone_idx)))
 
@@ -1442,13 +1451,12 @@ func return_discard_to_hand(player_id: int, card: Dictionary) -> void:
 	## (face up: the pile is public) from the discard pile or where a
 	## primitive took it, then the watchers.
 	var player := game_state.players[player_id]
-	var known: Array[Dictionary] = [{}]
+	var known: Dictionary = {}
 	if player.remove_from_discard(card):
-		known[0] = LogPlace.location(player_id, LogPlace.AREA_DISCARD)
+		known = LogPlace.location(player_id, LogPlace.AREA_DISCARD)
 	player.add_to_hand(card)
-	# Its one origin's place, or {} (no known origin: it flies nothing).
-	var origins := _put_origins([card], LogPlace.location(player_id, LogPlace.AREA_HAND), [true] as Array[bool], known)
-	var from: Dictionary = origins[0].from if not origins.is_empty() else {}
+	# {} (no known origin): it flies nothing.
+	var from := _single_origin(card, LogPlace.location(player_id, LogPlace.AREA_HAND), known)
 	change_finish.settle(ChangeFinish.Change.return_from_discard(player_id, [card], from,
 			GameLog.effect_returned_card_to_hand(player_id, _controller_source_id(), card.get("id", ""))))
 
