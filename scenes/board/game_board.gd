@@ -88,8 +88,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## `asks.is_open(kind)`.
 @onready var asks: BoardAsks = $BoardAsks
 ## Effect zone / card highlights and the card-attention pulse (a hovered
-## effect prompt or stack row): `fx_highlight.set_card_attention(loc, on)`.
-@onready var fx_highlight: EffectHighlightController = $EffectHighlightController
+## effect prompt or stack row): `highlights.set_card_attention(loc, on)`.
+@onready var highlights: EffectHighlightController = $EffectHighlightController
 ## All the board's looking: zoom, previews, the grid viewers, the minimize
 ## chip (hunterdurbin/godzilla-sim-issue-tracker#279).
 @onready var look: LookController = $LookController
@@ -550,8 +550,9 @@ func _on_hosted_match_prepared() -> void:
 ## The board's own wiring of each hosted match (GameSession.session_started:
 ## the first match and every rematch, before MatchHost binds its routing):
 ## the turn's hand and button state and a cancelled play's redraw (the
-## effect highlights are EffectHighlightController's own). Redraws on a change come from MatchHost's match_changed
-## (_on_match_changed, connected once in _ready), which also broadcasts.
+## effect highlights are EffectHighlightController's own). Redraws on a
+## change come from MatchHost's match_changed (_on_match_changed, connected
+## once in _ready), which also broadcasts.
 func _connect_match_signals() -> void:
 	var tm := turn_manager
 	if tm == null:
@@ -1216,25 +1217,10 @@ func _restore_expanded_opponent_hand() -> void:
 	_layout._restore_expanded_opponent_hand()
 
 
-# --- Deck arrange overlay UI ---
+# --- Prompt-driven chrome: tracker collapse + log dim ---
 
-# --- Card select overlay UI ---
-
-# --- Hand discard selection UI ---
-
-
-# --- Hand card selection UI (single-select for effects) ---
-
-
-# --- Zone target selection UI ---
-
-
-# --- Strategy target selection UI ---
-
-
-# --- Standby ability order choice UI ---
-
-
+## Collapse the turn tracker to its one-line chip while the choice prompt or
+## the effect-stack panel occupies the right edge.
 func _update_tracker_collapse() -> void:
 	_tracker.set_collapsed(asks.view.collapses_tracker or _effect_stack.has_rows())
 

@@ -66,6 +66,14 @@ static func find_table(node: Node) -> TableView:
 	return session.table if session else TableView.new()
 
 
+## Connect `sig` to `cb` unless it already is: a module binding a session's
+## or a match's signals on session_started, which fires again for each
+## hosted match (and a client's once), connects each one once.
+static func connect_once(sig: Signal, cb: Callable) -> void:
+	if not sig.is_connected(cb):
+		sig.connect(cb)
+
+
 ## Connect `on_reset` to the session's match_reset (GameSession: every peer,
 ## before a rematch's next match starts) when `node` sits in a GameBoard
 ## scene tree; quietly nothing outside one (a replay viewer's PlayerBoard, an

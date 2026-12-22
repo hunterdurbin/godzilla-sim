@@ -1,8 +1,8 @@
 class_name EffectHighlightController
 extends Node
 ## Effect-driven zone/card highlights and the card-attention pulse.
-## GameBoard exposes it as `fx_highlight`: callers call it directly
-## (`_board.fx_highlight.set_card_attention(loc, on)`; GameBoardClientPort's
+## GameBoard exposes it as `highlights`: callers call it directly
+## (`_board.highlights.set_card_attention(loc, on)`; GameBoardClientPort's
 ## received highlights `apply_zone_highlight` / `apply_card_highlight`).
 ## On a host it binds each match's EffectHandler highlight signals itself
 ## (session_started) and mirrors them to the remote seats.
@@ -38,14 +38,10 @@ func _bind_session() -> void:
 	var eh: EffectHandler = _session.effect_handler
 	if eh == null:
 		return
-	if not eh.effect_zone_highlighted.is_connected(_on_effect_zone_highlighted):
-		eh.effect_zone_highlighted.connect(_on_effect_zone_highlighted)
-	if not eh.effect_zone_unhighlighted.is_connected(_on_effect_zone_unhighlighted):
-		eh.effect_zone_unhighlighted.connect(_on_effect_zone_unhighlighted)
-	if not eh.effect_card_highlighted.is_connected(_on_effect_card_highlighted):
-		eh.effect_card_highlighted.connect(_on_effect_card_highlighted)
-	if not eh.effect_card_unhighlighted.is_connected(_on_effect_card_unhighlighted):
-		eh.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
+	BoardModule.connect_once(eh.effect_zone_highlighted, _on_effect_zone_highlighted)
+	BoardModule.connect_once(eh.effect_zone_unhighlighted, _on_effect_zone_unhighlighted)
+	BoardModule.connect_once(eh.effect_card_highlighted, _on_effect_card_highlighted)
+	BoardModule.connect_once(eh.effect_card_unhighlighted, _on_effect_card_unhighlighted)
 
 
 ## A rematch (the session's match_reset): the attention pulse goes.
