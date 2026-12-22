@@ -10,6 +10,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const FlightTrack := preload("res://tests/fixtures/flight_track.gd")
 
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
@@ -130,18 +131,27 @@ func test_a_multi_zone_advance_plays_one_step_per_zone() -> void:
 		_queue.enqueue(_flight(["T-MON"], _monster(0, z), _monster(0, z + 1), CardFlight.CAUSE_ADVANCE, 10 + z))
 
 	assert_bool(_shown(monster)).is_false()
-	var stops: Array[int] = []
+	# One stand-in flies every step: its stops are read from the path it was
+	# put along, not from the frames seen
+	# (hunterdurbin/godzilla-sim-issue-tracker#299).
+	var track: FlightTrack = null
 	for _i in range(480):
 		if not _queue.is_busy():
 			break
 		assert_int(_queue._flying.size()).is_less_equal(1)
-		if _queue._flying.size() == 1:
-			for z in range(2, 6):
-				var at := _fitted(_seats[0].zone_slots[z].get_global_rect())
-				if _fly_position().distance_to(at) < 2.0 and not stops.has(z):
-					stops.append(z)
+		if track == null and _queue._flying.size() == 1:
+			track = FlightTrack.new(_queue._flying.front())
 		await get_tree().process_frame
+	assert_object(track).override_failure_message("nothing flew").is_not_null()
+	if track == null:
+		return
+	var stops: Array[int] = []
+	for z in range(2, 6):
+		if track.stood_fitted_in(_seats[0].zone_slots[z].get_global_rect()):
+			stops.append(z)
 	assert_array(stops).contains_exactly([2, 3, 4, 5])
+	assert_vector(track.last_origin).is_equal_approx(
+			track.fitted(_seats[0].zone_slots[5].get_global_rect()), Vector2(2, 2))
 	assert_bool(_shown(monster)).is_true()
 
 
@@ -176,16 +186,20 @@ func test_a_victory_step_lands_on_the_mirrored_opponents_zone_8() -> void:
 	_queue.enqueue(_flight(["T-MON"], _monster(1, 7), _zone(0, 7), CardFlight.CAUSE_ADVANCE, 1))
 
 	assert_bool(_shown(monster)).is_false()
-	var landed_at := Vector2.INF
-	var target_at := Vector2.ZERO
+	# Its landing pose, as it leaves the tree: the last frame seen in flight
+	# can still be its take-off (hunterdurbin/godzilla-sim-issue-tracker#299).
+	var track: FlightTrack = null
 	for _i in range(240):
 		if not _queue.is_busy():
 			break
-		if _queue._flying.size() == 1:
-			landed_at = _fly_position()
-			target_at = _fitted(target)
+		if track == null and _queue._flying.size() == 1:
+			track = FlightTrack.new(_queue._flying.front())
 		await get_tree().process_frame
-	assert_vector(landed_at).is_equal_approx(target_at, Vector2(2, 2))
+	assert_object(track).override_failure_message("nothing flew").is_not_null()
+	if track == null:
+		return
+	assert_bool(track.gone).override_failure_message("it never landed").is_true()
+	assert_vector(track.last_origin).is_equal_approx(track.fitted(target), Vector2(2, 2))
 	assert_bool(_shown(monster)).is_true()
 
 
