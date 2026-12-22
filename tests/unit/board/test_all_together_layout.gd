@@ -68,7 +68,9 @@ const FAKE_BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
 var player_hands: Array[CardManager] = []
 var _hand_spaces: Dictionary[int, Control] = {}
-var effect_stack_top: float = -1.0
+var effect_stack := FakeEffectStack.new()
+class FakeEffectStack:
+	var panel_top: float = -1.0
 func board_for(seat: int) -> Control:
 	return player_boards[seat] if seat >= 0 and seat < player_boards.size() else null
 func hand_for(seat: int) -> CardManager:
@@ -87,8 +89,6 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	pboard.hand_manager = hand
 func save_game_button() -> Button:
 	return null
-func set_effect_stack_top(top: float) -> void:
-	effect_stack_top = top
 """
 
 var _fake: Control

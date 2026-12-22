@@ -45,7 +45,6 @@ scenes/board/game_board.gd: func _setup_lobby_bot_ui
 scenes/board/game_board.gd: func _setup_rematch_deck_select
 scenes/board/game_board.gd: func _setup_save_button
 scenes/board/game_board.gd: func _show_opponent_found_dialog
-scenes/board/game_board.gd: func _show_remote_effect_stack
 scenes/board/game_board.gd: func _start_game
 scenes/board/game_board.gd: func _sync_mobile_cp_tray
 scenes/board/game_board.gd: func _temporarily_collapse_hand
@@ -63,7 +62,6 @@ scenes/board/game_board.gd: func any_overlay_open
 scenes/board/game_board.gd: func disable_action_buttons
 scenes/board/game_board.gd: func pad_cursor_control
 scenes/board/game_board.gd: func save_game_button
-scenes/board/game_board.gd: func set_effect_stack_top
 scenes/board/game_board.gd: func set_log_prompt_dim
 scenes/board/game_board.gd: var _fab_action_btns
 scenes/board/game_board.gd: var _fab_container

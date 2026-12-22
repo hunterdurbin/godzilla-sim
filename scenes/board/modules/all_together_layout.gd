@@ -34,10 +34,10 @@ extends Node
 ##
 ## Talks to the board only through its public seat API (`player_boards`,
 ## `board_for`, `hand_for`, `hand_space_for`, `hand_space_nodes`,
-## `assign_hand_spaces`, `add_seat`, `save_game_button`,
-## `set_effect_stack_top`) and named nodes, and asks the GameSession whose
-## turn it is (`current_seat`), so a unit test can stand in a fake board
-## (tests/unit/board/test_all_together_layout.gd).
+## `assign_hand_spaces`, `add_seat`, `save_game_button`), the public
+## `effect_stack` module's `panel_top` and named nodes, and asks the
+## GameSession whose turn it is (`current_seat`), so a unit test can stand
+## in a fake board (tests/unit/board/test_all_together_layout.gd).
 
 const PlayerBoardScene := preload("res://scenes/board/PlayerBoard.tscn")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
@@ -341,4 +341,4 @@ func _arrange_chrome() -> void:
 	if log_panel:
 		log_panel.anchor_top = 0.0
 		log_panel.offset_top = log_top
-	_board.set_effect_stack_top(below_row)
+	_board.effect_stack.panel_top = below_row

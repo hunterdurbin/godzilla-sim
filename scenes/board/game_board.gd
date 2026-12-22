@@ -77,7 +77,11 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## input while it plays.
 @onready var flight_queue: FlightQueue = $FlightQueue
 @onready var _mobile: MobileLayout = $MobileLayout
-@onready var _effect_stack: EffectStackPanel = $EffectStackPanel
+## The pending-effect stack panel on the right edge:
+## `effect_stack.show_stack(rows)` (a client's rows, GameBoardClientPort),
+## `effect_stack.panel_top` (an All Together table puts it below the
+## opponents' row) and `has_rows()`.
+@onready var effect_stack: EffectStackPanel = $EffectStackPanel
 @onready var _sys_menu: SystemMenuController = $SystemMenuController
 @onready var _layout: BoardLayoutController = $BoardLayoutController
 ## The All Together table's opponent row (inactive at Head-to-head).
@@ -762,11 +766,6 @@ func save_game_button() -> Button:
 	return _sys_menu._save_game_button
 
 
-## Where the effect stack panel's top edge goes (EffectStackPanel.panel_top).
-func set_effect_stack_top(top: float) -> void:
-	_effect_stack.panel_top = top
-
-
 # --- Action submission (BoardInputRouter sends it through MatchCommands) ---
 
 ## UI bookkeeping BoardInputRouter runs right before it sends a PLAY /
@@ -1222,7 +1221,7 @@ func _restore_expanded_opponent_hand() -> void:
 ## Collapse the turn tracker to its one-line chip while the choice prompt or
 ## the effect-stack panel occupies the right edge.
 func _update_tracker_collapse() -> void:
-	_tracker.set_collapsed(asks.view.collapses_tracker or _effect_stack.has_rows())
+	_tracker.set_collapsed(asks.view.collapses_tracker or effect_stack.has_rows())
 
 
 func set_log_prompt_dim(active: bool) -> void:
@@ -1321,11 +1320,6 @@ func _on_ask_view_changed(view: AskView) -> void:
 	if view.keeps_cursor_from(last):
 		return
 	_selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid)
-
-
-func _show_remote_effect_stack(rows: Array[Dictionary]) -> void:
-	if _effect_stack:
-		_effect_stack.show_stack(rows)
 
 
 ## Host UI refresh after a remote player's name landed in game_state
