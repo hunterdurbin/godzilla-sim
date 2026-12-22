@@ -21,7 +21,8 @@ var kind: String
 var is_stack: bool
 ## The node the queue draws flying cards under (its board): a place puts the
 ## stand-ins it makes there (`FlightQueue.make_card`). Null: the place makes
-## none (a leg only read as a record, FlightQueue.Entry). A plain parent
+## none (a leg only read as a record, FlightQueue.Entry; the queue clears it
+## when it lands a card at speed Off, `FlightQueue._take_off_place`). A plain parent
 ## node, not § T4's rejected Stage seam (2D tweens vs VR 3D).
 var stage: Node
 
@@ -40,6 +41,13 @@ func _init(of_flight: Dictionary, at: Dictionary, is_leaving: bool, animation_ki
 ## may not see).
 func ids() -> Array:
 	return flight.get(CardFlight.KEY_CARD_IDS, [])
+
+
+## Card `k`'s id ("" past the flight's cards, or for a card this seat may
+## not see).
+func id_at(k: int) -> String:
+	var all := ids()
+	return str(all[k]) if k >= 0 and k < all.size() else ""
 
 
 func side() -> int:

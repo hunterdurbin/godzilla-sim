@@ -1115,7 +1115,7 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 ## still to take off it kept, those still flying to it left out;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
 func _render_discard() -> void:
-	var shown := _discard_flight_place().shown_pile(_discard_pile)
+	var shown := discard_shown()
 	var discard_size: int = shown.size()
 	if _discard_count_badge:
 		_discard_count_badge.text = "%d" % discard_size
@@ -1135,6 +1135,13 @@ func _render_discard() -> void:
 			_discard_last_id = ""
 		if _discard_empty_label:
 			_discard_empty_label.visible = true
+
+
+## The discard pile as it shows now, bottom first: the last synced pile as
+## its flight place holds it while flights play (`_render_discard` draws
+## its size and top card).
+func discard_shown() -> Array[Dictionary]:
+	return _discard_flight_place().shown_pile(_discard_pile)
 
 
 ## Deck: show/hide card backs proportional to the cards in it, counting the
@@ -1773,9 +1780,6 @@ func reset_visuals() -> void:
 
 	# Reset discard card display
 	_discard_pile.clear()
-	# The pile's flight place drops its holds too (a rematch, a replay step).
-	if _discard_place:
-		_discard_place.reset()
 	_strategy_under_ids = [[], [], []]
 	if _discard_card:
 		_discard_card.visible = false

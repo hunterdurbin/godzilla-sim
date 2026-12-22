@@ -81,18 +81,13 @@ class Leaving:
 		var legacy := _legacy()
 		if leg.is_stack or not is_instance_valid(legacy.board):
 			return null
-		var id := _id(k)
+		var id := leg.id_at(k)
 		if leg.kind == FlightQueue.KIND_SHOWCASE and leg.comes_back():
 			# An activation's card hides at its place only once it takes off.
 			legacy.board.hold_arrivals(legacy.area, [id], false, legacy.index)
 			return null
 		legacy.board.hold_count(legacy.area, -1)
 		return null
-
-	func _id(k: int) -> String:
-		var ids := leg.ids()
-		return str(ids[k]) if k >= 0 and k < ids.size() else ""
-
 
 ## An arriving end: the pile or field place leaves its cards out until each
 ## lands (`hold_arrivals`).

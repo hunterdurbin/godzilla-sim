@@ -10,8 +10,9 @@ extends RefCounted
 ##
 ## Adapters: `PlayerBoard.flight_place(area, index)` (the board: its hand
 ## is a BoardHandPlace, its discard pile a DiscardPlace, the other kinds go
-## through `LegacyPlace` while they migrate), the replay viewer's hand panels (HandPanelPlace; both hands
-## share HandPlace) and the tests' FakePlace. Every real place passes
+## through `LegacyPlace` while they migrate), the replay viewer's hand
+## panels (HandPanelPlace; both hands share HandPlace) and the tests'
+## FakePlace. Every real place passes
 ## tests/unit/board/test_flight_place_contract.gd.
 ##
 ## A place is named by its LogPlace location (`FlightQueue.places`,
