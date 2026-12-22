@@ -1078,7 +1078,7 @@ func close_choice_panel() -> void:
 	_cleanup_prompt_previews()
 	_choice_card_dicts.clear()
 	action_prompt_panel.visible = false
-	_board.set_card_attention({}, false)
+	_board.highlights.set_card_attention({}, false)
 	_board.set_log_prompt_dim(false)
 	_set_action_buttons_visible(true)
 
@@ -1156,7 +1156,7 @@ func _on_choice_option_hovered(index: int) -> void:
 		_on_choice_option_focused(card_id)
 	var ref := _choice_panel.source_ref(index)
 	if not ref.is_empty():
-		_board.set_card_attention(ref, true)
+		_board.highlights.set_card_attention(ref, true)
 
 
 func _on_choice_option_unhovered(index: int) -> void:
@@ -1164,4 +1164,4 @@ func _on_choice_option_unhovered(index: int) -> void:
 		return
 	var ref := _choice_panel.source_ref(index)
 	if not ref.is_empty():
-		_board.set_card_attention(ref, false)
+		_board.highlights.set_card_attention(ref, false)

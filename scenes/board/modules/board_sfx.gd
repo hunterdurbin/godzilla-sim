@@ -46,25 +46,20 @@ func _bind() -> void:
 		return # Client peer: sounds arrive via the state broadcast envelope
 	var ev: GameEvents = tm.events
 	var eh: EffectHandler = tm.effect_handler
-	_connect_once(tm.turn_started, _on_turn_started)
-	_connect_once(ev.cards_drawn, _on_cards_drawn)
-	_connect_once(ev.cards_discarded_from_hand, _on_cards_discarded_from_hand)
-	_connect_once(ev.rage_gained, _on_rage_gained)
-	_connect_once(ev.strategy_card_played, _on_strategy_card_played)
-	_connect_once(ev.battle_card_played, _on_battle_card_played)
-	_connect_once(ev.monster_advanced, _on_monster_advanced)
-	_connect_once(ev.battle_card_crushed, _on_battle_card_crushed)
-	_connect_once(ev.counter_succeeded, _on_counter_succeeded)
-	_connect_once(ev.counter_failed, _on_counter_failed)
-	_connect_once(eh.card_evolved, _on_card_evolved)
-	_connect_once(eh.card_destroyed, _on_card_destroyed)
+	BoardModule.connect_once(tm.turn_started, _on_turn_started)
+	BoardModule.connect_once(ev.cards_drawn, _on_cards_drawn)
+	BoardModule.connect_once(ev.cards_discarded_from_hand, _on_cards_discarded_from_hand)
+	BoardModule.connect_once(ev.rage_gained, _on_rage_gained)
+	BoardModule.connect_once(ev.strategy_card_played, _on_strategy_card_played)
+	BoardModule.connect_once(ev.battle_card_played, _on_battle_card_played)
+	BoardModule.connect_once(ev.monster_advanced, _on_monster_advanced)
+	BoardModule.connect_once(ev.battle_card_crushed, _on_battle_card_crushed)
+	BoardModule.connect_once(ev.counter_succeeded, _on_counter_succeeded)
+	BoardModule.connect_once(ev.counter_failed, _on_counter_failed)
+	BoardModule.connect_once(eh.card_evolved, _on_card_evolved)
+	BoardModule.connect_once(eh.card_destroyed, _on_card_destroyed)
 	for player in tm.game_state.players:
-		_connect_once(player.discard_reshuffled, _on_discard_reshuffled)
-
-
-func _connect_once(sig: Signal, callback: Callable) -> void:
-	if not sig.is_connected(callback):
-		sig.connect(callback)
+		BoardModule.connect_once(player.discard_reshuffled, _on_discard_reshuffled)
 
 
 func _on_turn_started(_player_id: int) -> void:

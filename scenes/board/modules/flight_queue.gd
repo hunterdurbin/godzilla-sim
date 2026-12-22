@@ -22,8 +22,8 @@ extends Node
 ## holds' `pose`s; `clear` resets every board's places and every other
 ## place it used. The queue keeps the
 ## choreography; each place keeps its holds and counts. On a game board the
-## places are each seat's `PlayerBoard.flight_place` (the hand's HandPlace;
-## LegacyPlace for the other kinds for now).
+## places are each seat's `PlayerBoard.flight_place` (the hand's HandPlace,
+## the discard pile's DiscardPlace; LegacyPlace for the other kinds for now).
 ##
 ## Playing: flights of one engine operation (`CardFlight.KEY_GROUP`) fly
 ## together, each card `STAGGER` after the one before; groups play one
@@ -608,6 +608,16 @@ static func make_card(stage: Node, id: String, card_data: Dictionary, face_down:
 	return fly
 
 
+## A place's stand-in for a card it holds (`LeavingHold.take_off` hands it
+## over): `make_card` under `stage`, standing where `pose` says, scaled to
+## its size.
+static func stand_in(stage: Node, id: String, card_data: Dictionary, face_down: bool,
+		pose: FlightPose) -> Control:
+	var fly := make_card(stage, id, card_data, face_down)
+	put_card(fly, pose.xf * Transform2D(0.0, pose.size / fly.size, 0.0, Vector2.ZERO))
+	return fly
+
+
 ## Put `fly`, a top_level card, at global transform `xf` (its top-left
 ## corner, turn and scale).
 static func put_card(fly: Control, xf: Transform2D) -> void:
@@ -617,18 +627,23 @@ static func put_card(fly: Control, xf: Transform2D) -> void:
 
 
 ## Card `k` of `entry` takes off its leaving place (`LeavingHold.take_off`).
-## A stand-in the place hands over is the queue's from now on.
+## A stand-in the place hands over is the queue's from now on. At speed Off
+## (switched to mid-queue) the card lands with no flight and no pose asked:
+## its leg loses its stage first, so the place stands nothing in
+## (`FlightLeg.stage`).
 func _take_off_place(entry: Entry, k: int) -> void:
 	if entry.leaving == null:
 		return
-	var stand_in := entry.leaving.take_off(k)
-	if stand_in == null:
+	if _group_speed <= 0.0:
+		entry.leaving.leg.stage = null
+	var handed := entry.leaving.take_off(k)
+	if handed == null:
 		return
 	if entry.stand_ins[k] == null:
-		entry.stand_ins[k] = stand_in
-		_flying.append(stand_in)
+		entry.stand_ins[k] = handed
+		_flying.append(handed)
 	else:
-		stand_in.queue_free() # the queue stood one in already
+		handed.queue_free() # the queue stood one in already
 
 
 ## Drop everything queued or flying, show every held card and count
@@ -783,7 +798,7 @@ func _take_off_flip(entry: Entry, k: int, epoch: int) -> void:
 		_land(entry, k, null, epoch)
 		return
 	var rect := entry.leaving.pose(k).rect() if entry.leaving else Rect2()
-	rect = _card_rect_in(rect)
+	rect = card_rect_in(rect)
 	if not rect.has_area():
 		_land(entry, k, null, epoch)
 		return
@@ -934,7 +949,7 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 			from_xf = _target_xf(target, natural)
 		else:
 			if entry.leaving:
-				start = _card_rect_in(entry.leaving.pose(k).rect())
+				start = card_rect_in(entry.leaving.pose(k).rect())
 			appears = not start.has_area()
 			# A token comes from nowhere: it grows into view mid-board.
 			from_xf = _rect_xf(start, natural) if not appears \
@@ -969,12 +984,14 @@ static func _centred_xf(centre: Vector2, grow: float, natural: Vector2, turned: 
 	return xf
 
 
-## The portrait card rect centred in `rect`, as tall as fits: where a
-## flight leaves or lands on a pile or an area that is not card-shaped.
-static func _card_rect_in(rect: Rect2) -> Rect2:
+## The portrait card rect centred in `rect`: where a flight leaves or lands
+## on a pile or an area that is not card-shaped. As big as fits (its smaller
+## side), or, `fit_height`, as tall as `rect` however wide that makes it (the
+## middle of a hand's cards, HandPlace.middle_pose).
+static func card_rect_in(rect: Rect2, fit_height: bool = false) -> Rect2:
 	if not rect.has_area():
 		return rect
-	var h := minf(rect.size.y, rect.size.x / CARD_ASPECT)
+	var h := rect.size.y if fit_height else minf(rect.size.y, rect.size.x / CARD_ASPECT)
 	var size := Vector2(h * CARD_ASPECT, h)
 	return Rect2(rect.get_center() - size / 2.0, size)
 
