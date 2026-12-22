@@ -26,6 +26,9 @@ class Leg:
 	## A stack leaving: its tokens are removed from the game instead
 	## (CardFlight.fly_leaving).
 	var leaving: bool = false
+	## An activation its card's own play set off (CardFlight KEY_BY_PLAY:
+	## the board plays it as no flight).
+	var by_play: bool = false
 
 
 ## One top card's Move between zones (ZONE_MOVE, SWAP): what its
@@ -407,11 +410,12 @@ static func hand_discard(pid: int, discarded: Array[Dictionary], cause: CardMove
 	return change
 
 
-## Hand / deck / discard pile traffic: `moved` went from `cards_from` to
-## `cards_to`, flying as `flight_cause` (face up when `revealed`); from {}
-## (no known origin) it flies nothing. It reports nothing, whatever the
-## areas: a return from the discard pile that its watchers see is
-## `return_from_discard`.
+## Hand / deck / discard pile traffic (and the Burst card, from the
+## invading monster to the discard pile, 12.5.2.1): `moved` went from
+## `cards_from` to `cards_to`, flying as `flight_cause` (face up when
+## `revealed`); from {} (no known origin) it flies nothing. It reports
+## nothing, whatever the areas: a return from the discard pile that its
+## watchers see is `return_from_discard`.
 static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, flight_cause: String,
 		log_token: Dictionary = {}, revealed: bool = false) -> Change:
 	var side := LogPlace.side_of(cards_to) if not cards_to.is_empty() else LogPlace.side_of(cards_from)
@@ -425,17 +429,20 @@ static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, fli
 
 
 ## `stack` went from `cards_from` to `pid`'s discard pile with no Leave
-## (the cards under a zone card, a stack under a strategy card), a token
+## (the cards under a zone card, a stack under a strategy card, an illegal
+## card in a strategy zone: 11.4.1), a token
 ## removed from the game instead (9.1.4.2), flying as `flight_cause`; from
 ## {} (no known place) it flies nothing. Reports nothing (PILE).
-## `log_token`: the discard's line, or {}.
+## `log_token`: the discard's line, or {}; a stack of tokens only logs
+## nothing, whatever the line: none of it reaches the discard pile.
 static func stack_discarded(pid: int, stack: Array, cards_from: Dictionary, flight_cause: String,
 		log_token: Dictionary) -> Change:
 	var change := _make(ChangeFinish.Kind.PILE, pid)
 	change.cards = stack
 	change.from = cards_from
 	change.to = LogPlace.location(pid, LogPlace.AREA_DISCARD)
-	change.log_tokens = _tokens([log_token])
+	if not CardMover.discarded_of(stack).is_empty():
+		change.log_tokens = _tokens([log_token])
 	var face_up := false  # not KEY_REVEALED, as the stack always flew (fly_leaving)
 	var tokens_leave := true  # a token is removed from the game (CardFlight.fly_leaving)
 	change.legs = _legs_from(stack, cards_from, change.to, flight_cause, face_up, tokens_leave)
@@ -498,6 +505,24 @@ static func reveal(shown: Array, at: Dictionary) -> Change:
 	change.from = at
 	change.to = at
 	change.legs = [_leg(shown, at, at, CardFlight.CAUSE_REVEAL, true)]
+	return change
+
+
+## `shown`, the card of an ability now resolving, was shown where it sits,
+## `at` (a public board place; its side is the change's player), and stays
+## there (CardFlight CAUSE_ACTIVATE, from = to;
+## CheckTiming.open_ability_entry). Not a reveal (5.10.1: it shows no
+## hidden card) and no change of place: no line, report or crush.
+## `set_off_by_play`: its card's own play set the ability off (the leg's
+## `by_play`).
+static func activation(shown: Dictionary, at: Dictionary, set_off_by_play: bool) -> Change:
+	var change := _make(ChangeFinish.Kind.ACTIVATION, LogPlace.side_of(at))
+	change.cards = [shown]
+	change.from = at
+	change.to = at
+	var leg := _leg([shown], at, at, CardFlight.CAUSE_ACTIVATE)
+	leg.by_play = set_off_by_play
+	change.legs = [leg]
 	return change
 
 

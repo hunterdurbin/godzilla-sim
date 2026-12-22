@@ -13,9 +13,8 @@ grandfathered here.
 RATCHET (change_finish_allowlist.txt; it only shrinks, gd_ratchet.py), in
 scripts/ and scenes/ (tests may drive the pieces directly):
   crush:  a `crush_now(` call outside change_finish.gd and check_timing.gd;
-  flight: a CardFlight emitter call (CardFlight.emit / emit_draw /
-          emit_deck_shuffle / fly_leaving) outside
-          change_finish.gd and card_flight.gd;
+  flight: a CardFlight emitter call (CardFlight.emit / emit_deck_shuffle /
+          fly_leaving) outside change_finish.gd and card_flight.gd;
   report: a `dispatcher.<report>(` call to one of the change reports
           (REPORTS: the trigger_* the kind table runs) outside
           change_finish.gd and trigger_dispatcher.gd;
@@ -87,7 +86,7 @@ WRITE_ALLOWED = {
 }
 
 CRUSH_RE = re.compile(r"\bcrush_now\s*\(")
-FLIGHT_RE = re.compile(r"\bCardFlight\s*\.\s*(emit|emit_draw|emit_deck_shuffle|fly_leaving)\s*\(")
+FLIGHT_RE = re.compile(r"\bCardFlight\s*\.\s*(emit|emit_deck_shuffle|fly_leaving)\s*\(")
 REPORT_RE = re.compile(r"\bdispatcher\s*\.\s*(%s)\s*\(" % "|".join(REPORTS))
 WRITE_RE = re.compile(r"(?:\b(\w+)|[\])])\s*\.\s*(%s)\s*\(" % "|".join(WRITES))
 SETTLE_RE = re.compile(r"\bsettle(?:_all)?\s*\(")

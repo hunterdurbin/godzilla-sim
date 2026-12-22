@@ -132,13 +132,8 @@ func _bind_session() -> void:
 	var tm: TurnManager = _session.turn_manager
 	if tm == null:
 		return # Client peer: log lines arrive via the state broadcast envelope
-	_connect_once(tm.log_message, append_message)
-	_connect_once(tm.action_handler.effect_handler.log_message, append_message)
-
-
-func _connect_once(sig: Signal, callback: Callable) -> void:
-	if not sig.is_connected(callback):
-		sig.connect(callback)
+	BoardModule.connect_once(tm.log_message, append_message)
+	BoardModule.connect_once(tm.action_handler.effect_handler.log_message, append_message)
 
 
 ## Appends a GameLog token, rendered in the local locale via GameLog.render.
