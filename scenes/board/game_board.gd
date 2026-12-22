@@ -87,7 +87,9 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## (hunterdurbin/godzilla-sim-issue-tracker#260). Read `asks.view` /
 ## `asks.is_open(kind)`.
 @onready var asks: BoardAsks = $BoardAsks
-@onready var _fx_highlight: EffectHighlightController = $EffectHighlightController
+## Effect zone / card highlights and the card-attention pulse (a hovered
+## effect prompt or stack row): `fx_highlight.set_card_attention(loc, on)`.
+@onready var fx_highlight: EffectHighlightController = $EffectHighlightController
 ## All the board's looking: zoom, previews, the grid viewers, the minimize
 ## chip (hunterdurbin/godzilla-sim-issue-tracker#279).
 @onready var look: LookController = $LookController
@@ -547,8 +549,8 @@ func _on_hosted_match_prepared() -> void:
 
 ## The board's own wiring of each hosted match (GameSession.session_started:
 ## the first match and every rematch, before MatchHost binds its routing):
-## the turn's hand and button state, a cancelled play's redraw and effect
-## highlights. Redraws on a change come from MatchHost's match_changed
+## the turn's hand and button state and a cancelled play's redraw (the
+## effect highlights are EffectHighlightController's own). Redraws on a change come from MatchHost's match_changed
 ## (_on_match_changed, connected once in _ready), which also broadcasts.
 func _connect_match_signals() -> void:
 	var tm := turn_manager
@@ -557,12 +559,6 @@ func _connect_match_signals() -> void:
 	tm.awaiting_player_action.connect(_on_awaiting_action)
 	tm.turn_started.connect(_on_turn_started)
 	tm.events.play_cancelled.connect(_on_play_cancelled)
-
-	# Effect handler signals for player choice UIs
-	tm.action_handler.effect_handler.effect_zone_highlighted.connect(_on_effect_zone_highlighted)
-	tm.action_handler.effect_handler.effect_zone_unhighlighted.connect(_on_effect_zone_unhighlighted)
-	tm.action_handler.effect_handler.effect_card_highlighted.connect(_on_effect_card_highlighted)
-	tm.action_handler.effect_handler.effect_card_unhighlighted.connect(_on_effect_card_unhighlighted)
 
 
 ## Begin the prepared hosted match, deferred from _ready and the rematch so
@@ -1239,50 +1235,12 @@ func _restore_expanded_opponent_hand() -> void:
 # --- Standby ability order choice UI ---
 
 
-func _on_effect_zone_highlighted(pid: int, zone_index: int) -> void:
-	_fx_highlight._on_effect_zone_highlighted(pid, zone_index)
-
-
-func _on_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
-	_fx_highlight._on_effect_zone_unhighlighted(pid, zone_index)
-
-
-func _apply_zone_highlight(pid: int, zone_index: int, highlighted: bool) -> void:
-	_fx_highlight._apply_zone_highlight(pid, zone_index, highlighted)
-
-
-func _on_effect_card_highlighted(pid: int, card_id: String) -> void:
-	_fx_highlight._on_effect_card_highlighted(pid, card_id)
-
-
-func _on_effect_card_unhighlighted(pid: int, card_id: String) -> void:
-	_fx_highlight._on_effect_card_unhighlighted(pid, card_id)
-
-
-func _apply_card_highlight(pid: int, card_id: String, highlighted: bool) -> void:
-	_fx_highlight._apply_card_highlight(pid, card_id, highlighted)
-
-
 func _update_tracker_collapse() -> void:
 	_tracker.set_collapsed(asks.view.collapses_tracker or _effect_stack.has_rows())
 
 
 func set_log_prompt_dim(active: bool) -> void:
 	_log_chat.set_prompt_dim(active)
-
-
-# --- Attention highlight (hovered effect-prompt / stack row) ---
-
-func set_card_attention(loc: Dictionary, on: bool) -> void:
-	_fx_highlight.set_card_attention(loc, on)
-
-
-func _clear_card_attention() -> void:
-	_fx_highlight._clear_card_attention()
-
-
-func _resolve_attention_card(loc: Dictionary) -> Control:
-	return _fx_highlight._resolve_attention_card(loc)
 
 
 # --- Monster rank-up selection UI ---
