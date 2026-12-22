@@ -1048,16 +1048,8 @@ func _confirm() -> void:
 			return
 		_rebuild_map()
 		var roam_entry := _resolve(_element)
-		match roam_entry.get("kind", ""):
-			"zone":
-				_board._on_zone_slot_clicked(int(roam_entry["idx"]) + 1, int(roam_entry["pid"]))
-			"strategy":
-				_board._on_strategy_slot_clicked(int(roam_entry["idx"]), int(roam_entry["pid"]))
-			"discard":
-				_board._on_discard_clicked(int(roam_entry["pid"]))
-			"monster_deck":
-				_board._on_monster_deck_clicked(int(roam_entry["pid"]))
-			"hint":
+		if not _press_place(roam_entry):
+			if roam_entry.get("kind", "") == "hint":
 				_zoom_hint(int(roam_entry["idx"]))
 		return
 	_rebuild_map()
@@ -1128,18 +1120,27 @@ func _confirm() -> void:
 	if entry["kind"] == "strategy" and (_mode == "strategy_target" or _mode == "play_strategy"):
 		_router().strategy_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 		return
-	# Free browse = the pointer left-click path per element.
-	match entry["kind"]:
+	# Free browse = the pointer left-click path per element (rage / deck:
+	# nothing to activate, as with the mouse).
+	_press_place(entry)
+
+
+## A on a zone, strategy slot, discard pile or monster deck: the click the
+## pointer makes there, through BoardInputRouter (the F4 editor, an ask that
+## takes the slot, else an INSPECT: its viewer). False for any other element.
+func _press_place(entry: Dictionary) -> bool:
+	match entry.get("kind", ""):
 		"zone":
-			_board._on_zone_slot_clicked(int(entry["idx"]) + 1, int(entry["pid"]))
+			_router().zone_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 		"strategy":
-			_board._on_strategy_slot_clicked(int(entry["idx"]), int(entry["pid"]))
+			_router().strategy_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 		"discard":
-			_board._on_discard_clicked(int(entry["pid"]))
+			_router().pile_clicked(int(entry["pid"]), BoardIntent.PLACE_DISCARD, &"pad")
 		"monster_deck":
-			_board._on_monster_deck_clicked(int(entry["pid"]))
+			_router().pile_clicked(int(entry["pid"]), BoardIntent.PLACE_MONSTER_DECK, &"pad")
 		_:
-			pass # rage/deck: nothing to activate (matches the mouse)
+			return false
+	return true
 
 
 ## Press a button element: the router does what its click does
@@ -1166,18 +1167,16 @@ func _inspect() -> void:
 	if _element.begins_with("hand_"):
 		var card := _hand_card(_hand_index())
 		if card and "card_data" in card:
-			_board._show_card_zoom(card.card_data)
+			_board.look.show_card_zoom(card.card_data)
 		return
 	var entry := _resolve(_element)
 	match entry.get("kind", ""):
 		"zone":
-			_board._on_zone_slot_right_clicked(int(entry["idx"]) + 1, int(entry["pid"]))
+			_router().place_zoomed(int(entry["pid"]), BoardIntent.PLACE_ZONE, int(entry["idx"]), &"pad")
 		"strategy":
-			_board._on_strategy_slot_right_clicked(int(entry["idx"]), int(entry["pid"]))
+			_router().place_zoomed(int(entry["pid"]), BoardIntent.PLACE_STRATEGY, int(entry["idx"]), &"pad")
 		"discard":
-			var player: Variant = _board._get_player_state(int(entry["pid"]))
-			if player and not player.discard_pile.is_empty():
-				_board._show_card_zoom(player.discard_pile.back())
+			_router().place_zoomed(int(entry["pid"]), BoardIntent.PLACE_DISCARD, -1, &"pad")
 		"stack":
 			# Same view the row's right-click opens.
 			var stack := _effect_stack()
@@ -1185,7 +1184,7 @@ func _inspect() -> void:
 			if not base_id.is_empty():
 				var dict: Dictionary = CardData.get_card_by_id(base_id)
 				if not dict.is_empty():
-					_board._show_card_zoom(dict.duplicate(true), 0)
+					_board.look.show_card_zoom(dict.duplicate(true), 0)
 		"hint":
 			_zoom_hint(int(entry["idx"]))
 
@@ -1196,7 +1195,7 @@ func _inspect() -> void:
 func _zoom_opp_hand(index: int) -> void:
 	var card := _opp_hand_card(index)
 	if card and "card_data" in card and not card.is_face_down:
-		_board._show_card_zoom(card.card_data)
+		_board.look.show_card_zoom(card.card_data)
 
 
 ## Open the card zoom for the prompt-preview card at `index` — the exact
@@ -1205,7 +1204,7 @@ func _zoom_hint(index: int) -> void:
 	var selection := _selection_ctrl()
 	var data: Dictionary = selection.prompt_preview_card_data(index) if selection else {}
 	if not data.is_empty():
-		_board._show_card_zoom(data, 0)
+		_board.look.show_card_zoom(data, 0)
 
 
 func _open_chat() -> void:
@@ -1436,7 +1435,7 @@ func _refresh_preview() -> void:
 	if data.is_empty():
 		_clear_preview()
 		return
-	_board._show_card_preview(data)
+	_board.look.show_card_preview(data)
 	_previewing_card = true
 
 
@@ -1466,7 +1465,7 @@ func _log_view() -> GameLogView:
 
 func _clear_preview() -> void:
 	if _previewing_card:
-		_board._hide_card_preview()
+		_board.look.hide_card_preview()
 		_previewing_card = false
 
 

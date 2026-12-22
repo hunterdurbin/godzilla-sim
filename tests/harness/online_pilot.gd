@@ -24,6 +24,11 @@ extends Node
 ##   --drill=claimwin           joiner quits abruptly mid-game; creator claims win
 ##   --shots=DIR                screenshot dir (fallback: SMOKE_SHOT_DIR env)
 ##
+## Once, on its first turn, each pilot runs the viewers drill
+## (`_viewers_drill`, hunterdurbin/godzilla-sim-issue-tracker#279): its own
+## discard pile, its own monster deck and the opponent's discard pile open
+## their viewers, the opponent's monster deck (a remote seat's) does not.
+##
 ## Every exit path prints a grep-able "[Pilot] PASS"/"[Pilot] FAIL" line BEFORE
 ## quitting — the orchestrator keys off the log line, never the exit code
 ## (macOS exit can wedge).
@@ -79,6 +84,7 @@ var _board_hook_ms := 0
 var _last_fingerprint := ""
 var _last_progress_ms := 0
 var _settings_shaped := false
+var _viewers_drill_done := false
 var _final_wait_ticks := 0
 var _lobby_step := LobbyStep.ENTER
 var _lobby_deck := ""
@@ -835,6 +841,10 @@ func _drive_strategy_target() -> void:
 
 func _take_action() -> void:
 	await _shot("board_midgame_m%d" % (matches_done + 1))
+	if not _viewers_drill_done:
+		_viewers_drill_done = true
+		if not await _viewers_drill():
+			return
 
 	# Runaway-game valve: concede past the turn cap (creator only, so exactly
 	# one side pulls the cord).
@@ -870,6 +880,35 @@ func _take_action() -> void:
 		# Gated out (turn raced away etc.) — pass next context instead of wedging.
 		return
 	await _pick_action_card()
+
+
+## The board's looking on a client: a pile click is BoardInputRouter's
+## INSPECT, which LookController opens — except a remote seat's monster
+## deck (`TableView.is_remote`). False after a failure (`_fail`).
+func _viewers_drill() -> bool:
+	var me: int = session.table.viewer()
+	var opp: int = session.table.head_to_head_opponent_seat()
+	var cases: Array = [
+		[board.board_for(me), "discard_clicked", me, board.discard_view_overlay, true, "own discard"],
+		[board.board_for(me), "monster_deck_clicked", me, board.monster_deck_view_overlay, true, "own monster deck"],
+		[board.board_for(opp), "discard_clicked", opp, board.discard_view_overlay, true, "opponent discard"],
+		[board.board_for(opp), "monster_deck_clicked", opp, board.monster_deck_view_overlay, false, "opponent monster deck"],
+	]
+	for c: Array in cases:
+		var pboard: Control = c[0]
+		var viewer: CardGridViewerUI = c[3]
+		pboard.emit_signal(c[1], c[2])
+		await get_tree().process_frame
+		var shown: bool = viewer.visible
+		_log("viewers drill: %s (seat %d remote=%s) shown=%s" % [c[5], c[2], session.table.is_remote(c[2]), shown])
+		if shown:
+			await _shot("viewer_" + str(c[5]).replace(" ", "_"))
+			viewer.try_close()
+			await get_tree().process_frame
+		if shown != c[4]:
+			_fail("viewers drill: %s shown=%s, expected %s" % [c[5], shown, c[4]])
+			return false
+	return true
 
 
 func _pick_action_card() -> void:

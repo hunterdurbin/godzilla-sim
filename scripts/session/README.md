@@ -378,7 +378,7 @@ hand's cost modifiers and CP previews, the badge marks), `threat_mod(seat)`,
   `MatchView.badge_marks(zone_cp, threat, zone_total_cp)` serve both
   adapters.
 - **Readers.** GameBoard's `_sync_boards`, `_get_player_state` and the
-  client monster gradients; CardZoomController, LogOutline, MobileLayout's
+  client monster gradients; LookController, LogOutline, MobileLayout's
   CP tray, SelectionController (its playable lists, drag targets, battle
   zones, restored buttons), TurnTrackerModule, EndGameController's client
   stats, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,

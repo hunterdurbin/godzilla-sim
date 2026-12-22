@@ -263,7 +263,7 @@ func _make_row(row: Dictionary) -> Control:
 					and event.button_index == MOUSE_BUTTON_RIGHT:
 				var dict: Dictionary = CardData.get_card_by_id(base_id)
 				if not dict.is_empty():
-					_board._show_card_zoom(dict.duplicate(true), 0))
+					_board.look.show_card_zoom(dict.duplicate(true), 0))
 		var thumb := OverlayGridUtil.get_choice_thumb(base_id)
 		if thumb:
 			var icon := TextureRect.new()

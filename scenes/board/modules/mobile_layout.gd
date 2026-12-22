@@ -156,8 +156,6 @@ var monster_deck_view_stacked: CheckButton:
 var zone_stack_view_close: Button:
 	get: return _board.zone_stack_view_close
 
-var _preview_container: Control:
-	get: return _board._preview_container
 var _VOLUME_VALUE_KEYS: Array:
 	get: return _board._VOLUME_VALUE_KEYS
 
@@ -240,8 +238,7 @@ func _apply_mobile_layout() -> void:
 	_setup_mobile_cp_tray()
 
 	# --- 6. Hide card hover preview (mobile uses tap-to-zoom) ---
-	if _preview_container:
-		_preview_container.visible = false
+	_board.look.hide_card_preview()
 
 	# --- 7. Touch-friendly action panel (full width at bottom) ---
 	_apply_mobile_action_panel()
@@ -663,7 +660,7 @@ func _apply_mobile_utility_buttons() -> void:
 		btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 
 	# Minimize chip — fire on touch-down (sizing/clearance handled in show_chip)
-	_board._minimize_chip.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_board.look.minimize_chip.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 
 	# End game buttons
 	btn_rematch.custom_minimum_size.y = 60

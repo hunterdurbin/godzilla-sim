@@ -416,11 +416,11 @@ func _press_pulses(point: Vector2) -> bool:
 ## rank-up is picked). A chip opened on an explain step is parked again.
 func _park_prompt(step: LessonStep) -> void:
 	if step.is_explain():
-		if not _complete and board.park_answer_prompt():
+		if not _complete and board.look.park_answer_prompt():
 			_prompt_parked = true
 	elif _prompt_parked:
 		_prompt_parked = false
-		board.unpark_answer_prompt()
+		board.look.unpark_answer_prompt()
 
 
 # --- Drawing (every frame: hand fans, hover tweens and reflows move targets) ---
