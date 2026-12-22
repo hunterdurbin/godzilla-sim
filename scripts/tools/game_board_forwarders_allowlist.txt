@@ -16,6 +16,7 @@ scenes/board/game_board.gd: func _dispatch_chat
 scenes/board/game_board.gd: func _fit_button_text
 scenes/board/game_board.gd: func _flush_broadcast
 scenes/board/game_board.gd: func _get_current_pid
+scenes/board/game_board.gd: func _get_current_player
 scenes/board/game_board.gd: func _get_player_state
 scenes/board/game_board.gd: func _notify_mobile_log_chat
 scenes/board/game_board.gd: func _on_bug_report_pressed
@@ -36,7 +37,6 @@ scenes/board/game_board.gd: func _on_music_toggle_pressed
 scenes/board/game_board.gd: func _on_opponent_found_custom_action
 scenes/board/game_board.gd: func _on_opponent_found_start
 scenes/board/game_board.gd: func _on_opponent_found_timer_tick
-scenes/board/game_board.gd: func _on_rematch_deck_changed
 scenes/board/game_board.gd: func _on_rematch_declined_by
 scenes/board/game_board.gd: func _on_rematch_pressed
 scenes/board/game_board.gd: func _on_restart_lesson_pressed
@@ -53,6 +53,7 @@ scenes/board/game_board.gd: func _setup_lobby_bot_ui
 scenes/board/game_board.gd: func _setup_rematch_deck_select
 scenes/board/game_board.gd: func _setup_save_button
 scenes/board/game_board.gd: func _show_opponent_found_dialog
+scenes/board/game_board.gd: func _show_remote_effect_stack
 scenes/board/game_board.gd: func _start_game
 scenes/board/game_board.gd: func _sync_mobile_cp_tray
 scenes/board/game_board.gd: func _temporarily_collapse_hand
@@ -67,6 +68,7 @@ scenes/board/game_board.gd: func _update_sound_button_text
 scenes/board/game_board.gd: func _update_turn_tracker
 scenes/board/game_board.gd: func _upload_stats
 scenes/board/game_board.gd: func any_overlay_open
+scenes/board/game_board.gd: func disable_action_buttons
 scenes/board/game_board.gd: func pad_cursor_control
 scenes/board/game_board.gd: func save_game_button
 scenes/board/game_board.gd: func set_card_attention

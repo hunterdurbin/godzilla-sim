@@ -7,57 +7,104 @@ through a GameBoard function or property that only passes the call along
 (hunterdurbin/godzilla-sim-issue-tracker#280; scenes/board/modules/README.md
 § Adding a module). In scenes/board/game_board.gd the ratchet counts:
 
-  (a) `func` — a function whose body is one statement that only calls
-      another object's method: `[return] [await] <a>.<b>...<m>(<args>)`,
-      each argument a name, a dotted name or a literal, optionally behind a
-      null guard (`... if <x> else <default>`, `<x> != null and ...`); or
-      that only returns another object's field (`return <a>.<f>`) or writes
-      a parameter into one (`<a>.<f> = <param>`). A call on the board itself
-      (`_other()`) or on its own Array / Dictionary / String data, any other
-      assignment, or a call whose arguments compute something (an operator,
-      a nested call) is not one.
+  (a) `func` — a function whose body is one statement that only:
+      - calls another object's method, `[return] [await] <a>.<...>.<m>(<args>)`,
+        each argument a name, a dotted name or a literal;
+      - returns another object's field (`return <a>.<f>`);
+      - writes a parameter into another object's field (`<a>.<f> = <param>`);
+      - or calls a board func that is itself counted (`_f(<args>)`, two
+        hops: `disable_action_buttons` → `_disable_all_buttons` → the
+        module), its arguments simple or such calls themselves.
+      A null guard is allowed: `... if <x> else <default>`,
+      `<x> != null and ...`, or the statement form `if <x>:` with the call
+      on `<x>` (or a field of it) as the only statement inside.
   (b) `var` — a property whose getter only reads (`get: return <a>.<f>`, or
-      such a call) or whose setter only writes (`set(v): <a>.<f> = v`) a field
-      of another object, guards allowed as in (a).
+      calls, as (a)) or whose setter only writes (`set(v): <a>.<f> = v`)
+      another object's field, guards allowed as in (a).
+
+Not counted: a call on the board itself that is not a counted func; a call
+on the board's own Array / Dictionary / String data (a plain `var`, not a
+property: a call on a pass-through property is a call on its module); any
+other assignment; a call whose arguments compute something (an operator, a
+nested call that is not a counted forwarder); a condition that is not a
+null guard of the call's receiver. Nor a call on an autoload (read from
+project.godot's [autoload]): an autoload is a global service, not a board
+module, so "expose the module node" does not apply; such a func is the
+board's handler of its own signal (`_on_rematch_deck_changed` →
+DecklistManager), retired with its connection, not by its callers.
+
+The ClientBoard / HostBoard port adapters live in
+scenes/board/game_board_client_port.gd / game_board_host_port.gd, outside
+this scan, so nothing exempts them: the GameBoard methods they call are
+counted like any other, and the adapter calls the module instead (§ Adding
+a module step 5).
 
 Today's are grandfathered in game_board_forwarders_allowlist.txt, a ratchet
-that only shrinks: each module cluster's ticket retires its forwarders
-(their callers call the module) and takes the rows out. Keys are
+that only shrinks: each module cluster's step retires its forwarders (their
+callers call the module) and takes the rows out. Keys are
 `<file>: func <name>` / `<file>: var <name>`, so editing a forwarder's body
 keeps its row.
 
-Exempt by name: the ClientBoard / HostBoard port methods (read from
-scripts/session/client_board.gd and host_board.gd). The port adapters
-(GameBoardClientPort / GameBoardHostPort) are not forwarders, and should a
-port method ever be implemented on GameBoard itself it is not counted. The
-GameBoard methods the adapters call today are counted like any other: the
-adapter can call the module, as `§ Adding a module` step 5 says.
-
 Usage: python3 scripts/tools/check_game_board_forwarders.py [--update]
 """
+import collections
 import os
 import re
 import sys
 
-from gd_ratchet import (ROOT, Hits, _continued, func_chunks, paren_body, run,
-                        split_top_level, strip_comment)
+from gd_ratchet import (ROOT, Hits, func_chunks, func_signature, paren_body, run,
+                        split_top_level, statements, strip_comment)
 
 BOARD = "scenes/board/game_board.gd"
-PORTS = ("scripts/session/client_board.gd", "scripts/session/host_board.gd")
+PROJECT = "project.godot"
 ALLOWLIST = os.path.join(ROOT, "scripts", "tools", "game_board_forwarders_allowlist.txt")
 
 NAME = r"[A-Za-z_]\w*"
-CHAIN_RE = re.compile(r"^%s(?:\.%s)+$" % (NAME, NAME))  # a.b, a.b.c (a receiver + a member)
-BARE_RE = re.compile(r"^(?:%s(?:\.%s)*)$" % (NAME, NAME))
+CHAIN = r"%s(?:\.%s)*" % (NAME, NAME)
+MEMBER_RE = re.compile(r"^%s(?:\.%s)+$" % (NAME, NAME))  # a.b, a.b.c (a receiver + a member)
+BARE_RE = re.compile(r"^%s$" % CHAIN)
 LITERAL_RE = re.compile(r'^(?:-?\d+(?:\.\d+)?|true|false|null|&?"(?:[^"\\]|\\.)*"'
                         r"|&?'(?:[^'\\]|\\.)*'|\[\]|\{\})$")
-PORT_FUNC_RE = re.compile(r"^func\s+(%s)\s*\(" % NAME, re.M)
 PROP_RE = re.compile(r"^var\s+(%s)\b[^=]*:\s*$" % NAME)
 ACCESSOR_RE = re.compile(r"^(get|set)\s*(?:\(\s*(%s)\s*\))?\s*:\s*(.*)$" % NAME)
+# The board's own data: a plain var (no accessors: the declaration does not
+# end in `:`) of a container / string type.
+DATA_VAR_RE = re.compile(r"^(?:@onready\s+)?var\s+(%s)\s*:\s*(?:Array|Dictionary|Packed\w+|String|StringName)\b(?!.*:\s*$)" % NAME)
+AUTOLOAD_RE = re.compile(r"^(%s)\s*=" % NAME)
+SELF_CALL_RE = re.compile(r"^(?:self\.)?(%s)\s*\(" % NAME)
 NOT_OTHER = ("self", "super")
-# The board's own data: a call on one of these (`_hand_spaces.get(seat)`) is
-# a container method, not another object's.
-DATA_VAR_RE = re.compile(r"^(?:@onready\s+)?var\s+(%s)\s*:\s*(?:Array|Dictionary|Packed\w+|String|StringName)\b" % NAME)
+
+# One property accessor: `get` / `set`, the setter's parameter ("" for a
+# getter) and its body statements.
+Accessor = collections.namedtuple("Accessor", "kind param statements")
+
+
+def autoloads():
+    """The autoload names of project.godot."""
+    names, inside = set(), False
+    with open(os.path.join(ROOT, PROJECT), encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line.startswith("["):
+                inside = line == "[autoload]"
+            elif inside:
+                m = AUTOLOAD_RE.match(line)
+                if m:
+                    names.add(m.group(1))
+    return names
+
+
+class Board:
+    """What the classifier needs to know about the scanned source: the
+    roots that are not another object (self, the board's own data, the
+    autoloads) and the board funcs counted so far (for two hops)."""
+
+    def __init__(self, own, globals_):
+        self.not_other = set(NOT_OTHER) | set(own) | set(globals_)
+        self.counted = set()
+
+    def other(self, chain):
+        return chain.split(".")[0] not in self.not_other
 
 
 def _simple(arg):
@@ -75,109 +122,147 @@ def _split_guard(expr):
     return expr
 
 
-def _other(chain, own):
-    """Does a dotted chain start at another object (not self / super / the
-    board's own data)?"""
-    return chain.split(".")[0] not in NOT_OTHER + tuple(own)
+def _args_ok(inside, board):
+    """Every argument simple, or a call of a counted board func with simple
+    arguments."""
+    for a in split_top_level(inside):
+        if _simple(a):
+            continue
+        m = SELF_CALL_RE.match(a)
+        parsed = paren_body(a, m.end() - 1) if m else None
+        if not (m and m.group(1) in board.counted and parsed and not parsed[1].strip()
+                and all(_simple(x) for x in split_top_level(parsed[0]))):
+            return False
+    return True
 
 
-def _other_call(expr, own):
-    """Is expr `<a>.<...>.<m>(<simple args>)` on another object?"""
+def _other_call(expr, board):
+    """Is expr `<a>.<...>.<m>(<args>)` on another object (as _args_ok), or
+    `_f(<args>)` of a counted board func? The receiver chain, or ""."""
     expr = _split_guard(expr.strip())
     m = re.match(r"^(%s(?:\.%s)+)\s*\(" % (NAME, NAME), expr)
-    if not m or not _other(m.group(1), own):
-        return False
+    if m and board.other(m.group(1)):
+        recv = m.group(1).rsplit(".", 1)[0]
+    else:
+        m = SELF_CALL_RE.match(expr)
+        if not m or m.group(1) not in board.counted:
+            return ""
+        recv = "self"
     parsed = paren_body(expr, m.end() - 1)
-    if parsed is None or parsed[1].strip():
-        return False
-    return all(_simple(a) for a in split_top_level(parsed[0]))
+    if parsed is None or parsed[1].strip() or not _args_ok(parsed[0], board):
+        return ""
+    return recv
 
 
-def _other_field(expr, own):
+def _other_field(expr, board):
     """Is expr a read of another object's field, or a call as _other_call?"""
     expr = expr.strip()
     inner = _split_guard(expr)
-    if CHAIN_RE.match(inner) and _other(inner, own):
+    if MEMBER_RE.match(inner) and board.other(inner):
         return True
-    return _other_call(expr, own)
+    return bool(_other_call(expr, board))
 
 
-def _other_write(stmt, params, own):
+def _other_write(stmt, params, board):
     """Is stmt `<a>.<...>.<f> = <param>` on another object?"""
     m = re.match(r"^(%s(?:\.%s)+)\s*=\s*(%s)$" % (NAME, NAME, NAME), stmt)
-    return bool(m) and _other(m.group(1), own) and m.group(2) in params
+    return bool(m) and board.other(m.group(1)) and m.group(2) in params
 
 
-def _statements(lines):
-    """Logical statements of lines: comments stripped, blank lines dropped,
-    continuation lines joined to the statement they continue."""
-    out = []
-    for line, cont in zip(lines, _continued(lines)):
-        s = strip_comment(line).strip()
-        if cont and out:
-            out[-1] += " " + s
-        elif s:
-            out.append(s)
-    return out
+def _null_guard(cond, recv):
+    """Is `if <cond>:` a null test of recv (or a prefix of it)?"""
+    m = re.match(r"^(?:is_instance_valid\(\s*(%s)\s*\)|(%s)(?:\s*!=\s*null)?)$" % (CHAIN, CHAIN), cond)
+    if not m or recv in ("", "self"):
+        return False
+    tested = m.group(1) or m.group(2)
+    return recv == tested or recv.startswith(tested + ".")
 
 
 def _func_body(header, body):
-    """(params, body statements) of a top-level func (an inline body
-    included)."""
-    stmts = _statements([header] + body.split("\n"))
-    if not stmts:
-        return [], []
-    head = stmts[0]
-    m = re.match(r"^(?:static\s+)?func\s+%s\s*\(" % NAME, head)
-    parsed = paren_body(head, m.end() - 1) if m else None
-    inline, params = [], []
-    if parsed is not None:
-        params = [re.match(r"\s*(%s)" % NAME, a).group(1)
-                  for a in split_top_level(parsed[0]) if re.match(r"\s*%s" % NAME, a)]
-        tail = parsed[1]
-        colon = tail.find(":")
-        if colon >= 0 and tail[colon + 1:].strip():
-            inline = [tail[colon + 1:].strip()]
+    """(params, body statements) of a top-level func, an inline body
+    included; None when the header does not parse."""
+    stmts = statements([header] + body.split("\n"))
+    sig = func_signature(stmts[0]) if stmts else None
+    if sig is None:
+        return None
+    _prefix, args, tail = sig
+    params = [re.match(r"\s*(%s)" % NAME, a).group(1) for a in args if re.match(r"\s*%s" % NAME, a)]
+    colon = tail.find(":")
+    inline = [tail[colon + 1:].strip()] if colon >= 0 and tail[colon + 1:].strip() else []
     return params, inline + stmts[1:]
 
 
-def _is_forwarder(params, stmts, own):
-    """One statement: a call of another object's method, a return of its
-    field, or a write of a parameter into its field."""
-    if len(stmts) != 1:
-        return False
-    s = stmts[0]
-    if s.startswith("return "):
-        return _other_field(re.sub(r"^return\s+(?:await\s+)?", "", s), own)
-    return _other_call(re.sub(r"^await\s+", "", s), own) or _other_write(s, params, own)
+def _call_stmt(stmt, board):
+    """The receiver of a `[return] [await] <call>` statement, or ""."""
+    return _other_call(re.sub(r"^(?:return\s+)?(?:await\s+)?", "", stmt), board)
 
 
-def _pass_through(kind, param, stmts, own):
-    if len(stmts) != 1:
+def _is_forwarder(params, stmts, board):
+    """One statement: a call of another object's method (or a counted board
+    func), a return of its field, or a write of a parameter into its field;
+    or `if <null test>:` and such a call on the tested object."""
+    if len(stmts) == 1:
+        m = re.match(r"^if\s+(.+?)\s*:\s*(.+)$", stmts[0])
+        if m:
+            return _null_guard(m.group(1), _call_stmt(m.group(2), board))
+        s = stmts[0]
+        if s.startswith("return "):
+            return _other_field(re.sub(r"^return\s+(?:await\s+)?", "", s), board)
+        return bool(_call_stmt(s, board)) or _other_write(s, params, board)
+    if len(stmts) == 2:
+        m = re.match(r"^if\s+(.+?)\s*:$", stmts[0])
+        return bool(m) and _null_guard(m.group(1), _call_stmt(stmts[1], board))
+    return False
+
+
+def _accessors(block):
+    """[Accessor] of a property's indented block (the lines below its
+    `var ...:` up to the next column-0 line)."""
+    raw = []
+    for line in block:
+        text = strip_comment(line).strip()
+        if not text:
+            continue
+        depth = len(line) - len(line.lstrip("\t"))
+        m = ACCESSOR_RE.match(text) if depth == 1 else None
+        if m:
+            raw.append((m.group(1), m.group(2) or "", [m.group(3).strip()] if m.group(3).strip() else []))
+        elif raw:
+            raw[-1][2].append(line)
+    return [Accessor(kind, param, statements(lines)) for kind, param, lines in raw]
+
+
+def _pass_through(acc, board):
+    if len(acc.statements) != 1:
         return False
-    s = stmts[0]
-    if kind == "get":
+    s = acc.statements[0]
+    if acc.kind == "get":
         m = re.match(r"^return\s+(.+)$", s)
-        return bool(m) and _other_field(m.group(1), own)
-    return _other_write(s, [param], own)
+        return bool(m) and _other_field(m.group(1), board)
+    return _other_write(s, [acc.param], board)
 
 
-def port_methods():
-    names = set()
-    for p in PORTS:
-        with open(os.path.join(ROOT, p), encoding="utf-8") as fh:
-            names.update(PORT_FUNC_RE.findall(fh.read()))
-    return names
-
-
-def forwarders(path, text, exempt):
+def forwarders(path, text, globals_):
     """(key, line number) per forwarding func and pass-through property."""
     lines = text.split("\n")
     own = {m.group(1) for m in map(DATA_VAR_RE.match, lines) if m}
+    board = Board(own, globals_)
+    bodies = {}
     for name, chunk in func_chunks(text).items():
-        if name and name not in exempt and _is_forwarder(*_func_body(chunk.header, chunk.body), own):
-            line = next((i for i, l in enumerate(lines, 1) if l == chunk.header), 0)
-            yield "%s: func %s" % (path, name), line
+        parsed = _func_body(chunk.header, chunk.body) if name else None
+        if parsed is not None:
+            bodies[name] = (chunk.header, parsed)
+    # Direct forwarders first, then the two-hop ones until none is added.
+    while True:
+        added = {name for name, (_h, (params, stmts)) in bodies.items()
+                 if name not in board.counted and _is_forwarder(params, stmts, board)}
+        if not added:
+            break
+        board.counted |= added
+    for name in sorted(board.counted):
+        header = bodies[name][0]
+        line = next((i for i, l in enumerate(lines, 1) if l == header), 0)
+        yield "%s: func %s" % (path, name), line
     for i, line in enumerate(lines):
         m = PROP_RE.match(strip_comment(line).rstrip())
         if not m:
@@ -187,20 +272,7 @@ def forwarders(path, text, exempt):
             if nxt.strip() and nxt[0] not in " \t":
                 break
             block.append(nxt)
-        accs = []
-        cur = None
-        for b in block:
-            text_b = strip_comment(b).strip()
-            if not text_b:
-                continue
-            depth = len(b) - len(b.lstrip("\t"))
-            am = ACCESSOR_RE.match(text_b) if depth == 1 else None
-            if am:
-                cur = [am.group(1), am.group(2) or "", [am.group(3).strip()] if am.group(3).strip() else []]
-                accs.append(cur)
-            elif cur is not None:
-                cur[2].append(b)
-        if any(_pass_through(k, p, _statements(s), own) for k, p, s in accs):
+        if any(_pass_through(acc, board) for acc in _accessors(block)):
             yield "%s: var %s" % (path, m.group(1)), i + 1
 
 
@@ -213,23 +285,38 @@ def self_test():
         "func f() -> void:\n\tawait _mod.g()": True,
         "func f() -> Control:\n\treturn _nav.cursor_control() if _nav else null": True,
         "func f() -> bool:\n\treturn _nav != null and _nav.any_open()": True,
-        "func f() -> void:\n\tAutoload.g(a,\n\t\tb)": True,
+        "func f() -> void:\n\t_mod.g(a,\n\t\tb)": True,
+        "func f(a: int,\n\t\tb: int) -> void:\n\t_mod.g(a, b)": True,
         "func f() -> int: return _mod.g()": True,
+        "func f() -> Button:\n\treturn _menu._save_button": True,
+        "func f(top: float) -> void:\n\t_stack.panel_top = top": True,
+        "func f(s: int) -> Control:\n\treturn _spaces.get(s, null)": True,  # undeclared: a module
+        # Statement-form null guard of the receiver.
+        "func f(rows: Array) -> void:\n\tif _stack:\n\t\t_stack.show(rows)": True,
+        "func f() -> void:\n\tif _a.b != null:\n\t\t_a.b.g()": True,
+        "func f() -> void:\n\tif is_instance_valid(_a):\n\t\t_a.b.g()": True,
+        "func f() -> void:\n\tif _a: _a.g()": True,
+        "func f() -> void:\n\tif _t.kind(s) == 1:\n\t\t_end.note()": False,
+        "func f() -> void:\n\tif _a:\n\t\t_b.g()": False,
+        "func f() -> void:\n\tif _a:\n\t\t_a.g()\n\t\t_a.h()": False,
+        # Two hops: a board func that calls a counted one.
+        "func _d() -> void:\n\t_sel.d()\nfunc f() -> void:\n\t_d()": True,
+        "func _p(i: int) -> int:\n\treturn _m.p(i)\nfunc _c() -> int:\n\treturn _m.c()\n"
+        "func f() -> int:\n\treturn _p(_c())": True,
+        "func _x() -> void:\n\t_g()\n\t_h()\nfunc f() -> void:\n\t_x()": False,
         "func f() -> void:\n\t_g()": False,
         "func f() -> void:\n\tself.g()": False,
         "func f() -> void:\n\t_mod.g()\n\t_mod.h()": False,
         "func f() -> void:\n\t_mod.x = 1": False,
         "func f() -> void:\n\t_t.set_collapsed(a.b or _e.has_rows())": False,
         "func f() -> Control:\n\treturn boards[i] if i >= 0 else null": False,
-        "func f() -> void:\n\tif _mod:\n\t\t_mod.g()": False,
-        "func show_choice() -> void:\n\t_mod.g()": False,  # a port method: exempt
-        "func f() -> Button:\n\treturn _menu._save_button": True,
-        "func f(top: float) -> void:\n\t_stack.panel_top = top": True,
+        "func f() -> void:\n\tAuto.g(a)": False,  # an autoload
         "func f() -> void:\n\t_stack.panel_top = 1.0": False,
         "func f() -> void:\n\t_x = _mod.y": False,
-        "func f(s: int) -> Control:\n\treturn _spaces.get(s, null)": True,  # undeclared: a module
         "var _spaces: Dictionary[int, Control] = {}\nfunc f(s: int) -> Control:\n\treturn _spaces.get(s, null)": False,
         "var _list: Array = []\nfunc f() -> int:\n\treturn _list.size()": False,
+        # A pass-through property is its module's data, not the board's.
+        "var _toks: Array:\n\tget: return _log.toks\nfunc f(t: int) -> void:\n\t_toks.append(t)": True,
     }
     props = {
         "var x: T:\n\tget: return _session.x": True,
@@ -243,14 +330,16 @@ def self_test():
         "var x: int:\n\tset(v): _x = v": False,
         "var x: int:\n\tset(v): _s.x = v + 1": False,
         "var x: int:\n\tget: return _a.x + _b.y": False,
+        "var x: int:\n\tget: return Auto.x": False,
         "var x: int = 3": False,
         "var x: int:\n\tget = _get_x": False,
     }
-    exempt = {"show_choice"}
     bad = []
     for cases in (funcs, props):
         for src, expect in cases.items():
-            got = any(True for _ in forwarders("x.gd", src + "\n", exempt))
+            hits = [k for k, _ in forwarders("x.gd", src + "\n", {"Auto"})]
+            # A two-hop case's own helper funcs are not what it tests.
+            got = any(k.endswith((" f", " x")) for k in hits)
             if got != expect:
                 bad.append(src.replace("\n", "\\n"))
     for b in bad:
@@ -264,7 +353,7 @@ def main(argv):
     with open(os.path.join(ROOT, BOARD), encoding="utf-8") as fh:
         text = fh.read()
     hits = Hits()
-    for key, line in forwarders(BOARD, text, port_methods()):
+    for key, line in forwarders(BOARD, text, autoloads()):
         hits.add(key, "%s:%d" % (BOARD, line))
     funcs = sum(n for k, n in hits.count.items() if ": func " in k)
     props = sum(n for k, n in hits.count.items() if ": var " in k)
@@ -272,7 +361,7 @@ def main(argv):
              "GameBoard forwarders (func) and pass-through properties (var) waiting for their cluster's step (hunterdurbin/godzilla-sim-issue-tracker#280).",
              "check_game_board_forwarders.py", "NEW GameBoard forwarder",
              "Don't forward through GameBoard: expose the module node and call it directly"
-             " (`_board.look.open_viewer(...)`; scenes/board/modules/README.md § Adding a module).")
+             " (`_board.look.show_card_zoom(...)`; scenes/board/modules/README.md § Adding a module).")
     print("  (a) %d forwarding funcs, (b) %d pass-through properties in %s" % (funcs, props, BOARD))
     return rc
 

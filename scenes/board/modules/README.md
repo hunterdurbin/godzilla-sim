@@ -84,7 +84,7 @@ rotated −90° in their slots. Rects of board cards come from
 2. Wire it in GameBoard.tscn under the module container node.
 3. Expose the module node on game_board.gd (an `@onready var` field, as
    `asks`, `look`, `input_router`); callers call it directly
-   (`_board.look.open_viewer(...)`). Don't add a GameBoard function or
+   (`_board.look.show_card_zoom(card_data)`). Don't add a GameBoard function or
    property that only forwards to a module:
    `scripts/tools/check_game_board_forwarders.py` fails on a new one, and
    its allowlist of today's only shrinks
