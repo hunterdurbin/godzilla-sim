@@ -12,8 +12,8 @@ extends GdUnitTestSuite
 ## - a card takes off or lands once: a second call does nothing;
 ## - `reset` drops every hold, and a hold made before it does nothing;
 ## - a place not shown poses `shown = false`.
-## The places are `PlayerBoard.flight_place` (its BoardHandPlace and
-## DiscardPlace; LegacyPlace for the kinds still migrating) and the replay
+## The places are `PlayerBoard.flight_place` (its BoardHandPlace,
+## DiscardPlace and DeckPlace; LegacyPlace for the kinds still migrating) and the replay
 ## viewer's HandPanelPlace (a hand-panel row of its own here); a new adapter
 ## joins `_specs`. The view
 ## counts the stand-ins a place made and has not handed over (`_root` is
@@ -29,11 +29,10 @@ const SUPPLY := "rage_supply"
 ## The places whose LegacyPlace still poses a hidden board as shown:
 ## `PlayerBoard.flight_rect` reads their slot or pile however the board is
 ## drawn, and the queue flew to it before the seam too. Each place's own
-## adapter (T4a: deck; T4b: zones, monster) poses it unshown and
-## takes its row out; the case below fails on a row that no longer needs
-## to be here.
+## adapter (T4b: zones, monster) poses it unshown and takes its row out;
+## the case below fails on a row that no longer needs to be here.
 const LEGACY_SHOWN_WHEN_HIDDEN: Array[String] = [
-	LogPlace.AREA_DECK, LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER,
+	LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER,
 ]
 
 var _root: Control
@@ -102,6 +101,10 @@ func _specs() -> Array[Dictionary]:
 		{"area": LogPlace.AREA_DECK, "index": -1,
 			"leave": [[""], [""], LogPlace.AREA_HAND, CardFlight.CAUSE_DRAW],
 			"arrive": [[""], [""], LogPlace.AREA_HAND, CardFlight.CAUSE_DECK_MOVE]},
+		{"area": LogPlace.AREA_DECK, "index": -1,
+			# A play from the deck (a Showcase); the pile refilling the deck.
+			"leave": [["DECK_4"], ["DECK_3"], LogPlace.AREA_ZONE, CardFlight.CAUSE_PLAY_BATTLE],
+			"arrive": [["D1"], ["D2"], LogPlace.AREA_DISCARD, CardFlight.CAUSE_DECK_REFILL]},
 		{"area": LogPlace.AREA_DISCARD, "index": -1,
 			# D9 has left the pile in the state already (a host's board).
 			"leave": [["D9"], ["D9"], LogPlace.AREA_HAND, CardFlight.CAUSE_ADD_TO_HAND],
@@ -175,7 +178,7 @@ func _view() -> Dictionary:
 			stand_ins += 1
 	var view := {
 		"stand-ins": stand_ins,
-		"deck": _board._deck_count_badge.text,
+		"deck": _board.deck_shown_count(),
 		"discard": _board.discard_shown().size(),
 		"discard_top": _top_discard(),
 		"rage": "%s/%d" % [_board.rage_label.text, _board.rage_stack_count()],
@@ -368,4 +371,68 @@ func test_the_discard_pile_stands_nothing_in_without_a_stage() -> void:
 	assert_object(held.take_off(0)).is_null()
 	assert_int(_board.discard_shown().size()).is_equal(2)
 	assert_str(_top_discard()).is_equal("D2")
+	place.reset()
+
+
+## The deck's end of a flight of `ids` (`cause`, to or from `there`), held
+## on the board's DeckPlace.
+func _deck_hold(ids: Array, leaving: bool, there: String, cause: String) -> FlightHold:
+	var here := LogPlace.location(0, LogPlace.AREA_DECK)
+	var other := LogPlace.location(0, there)
+	var flight := CardFlight.make(ids, here if leaving else other, other if leaving else here, cause, 1)
+	var kind: String = FlightQueue.KIND_BY_CAUSE.get(cause, "")
+	return _board.flight_place(LogPlace.AREA_DECK).hold(FlightLeg.new(flight, here, leaving, kind, false, _root))
+
+
+func test_the_deck_counts_a_leaving_card_until_it_takes_off() -> void:
+	var place := _board.flight_place(LogPlace.AREA_DECK)
+	place.reset()
+	assert_int(_board.deck_shown_count()).is_equal(5)
+	# A host's draw of two: the state took them away already (seven before
+	# it), and the deck counts them until each takes off.
+	var held := _deck_hold(["", ""], true, LogPlace.AREA_HAND, CardFlight.CAUSE_DRAW) as LeavingHold
+	assert_int(_board.deck_shown_count()).is_equal(7)
+	assert_object(held.take_off(0)).override_failure_message("the deck shows no card: no stand-in").is_null()
+	assert_int(_board.deck_shown_count()).is_equal(6)
+	held.take_off(1)
+	assert_int(_board.deck_shown_count()).is_equal(5)
+	place.reset()
+
+
+func test_the_deck_leaves_an_arriving_card_out_until_it_lands() -> void:
+	var place := _board.flight_place(LogPlace.AREA_DECK)
+	place.reset()
+	var held := _deck_hold(["H1", ""], false, LogPlace.AREA_HAND, CardFlight.CAUSE_DECK_MOVE) as ArrivingHold
+	assert_int(_board.deck_shown_count()).is_equal(3)
+	held.land(1)
+	assert_int(_board.deck_shown_count()).is_equal(4)
+	held.land(0)
+	assert_int(_board.deck_shown_count()).is_equal(5)
+	place.reset()
+
+
+func test_the_deck_poses_its_rect_face_down() -> void:
+	var deck := _board.deck_display().get_global_rect()
+	for leaving: bool in [true, false]:
+		_board.flight_place(LogPlace.AREA_DECK).reset()
+		var held := _deck_hold([""], leaving, LogPlace.AREA_HAND,
+				CardFlight.CAUSE_DRAW if leaving else CardFlight.CAUSE_DECK_MOVE)
+		var pose := held.pose(0)
+		assert_bool(pose.shown).is_true()
+		assert_bool(pose.face_down).is_true()
+		assert_that(pose.rect()).is_equal(deck)
+	_board.flight_place(LogPlace.AREA_DECK).reset()
+
+
+func test_a_reveal_or_a_shuffle_holds_nothing_on_the_deck() -> void:
+	var place := _board.flight_place(LogPlace.AREA_DECK)
+	place.reset()
+	for cause: String in [CardFlight.CAUSE_REVEAL, CardFlight.CAUSE_DECK_SHUFFLE]:
+		var ids: Array = ["DECK_4"] if cause == CardFlight.CAUSE_REVEAL else []
+		var away := _deck_hold(ids, true, LogPlace.AREA_DECK, cause) as LeavingHold
+		var back := _deck_hold(ids, false, LogPlace.AREA_DECK, cause) as ArrivingHold
+		assert_int(_board.deck_shown_count()).override_failure_message(cause).is_equal(5)
+		away.take_off(0)
+		back.land(0)
+		assert_int(_board.deck_shown_count()).override_failure_message(cause).is_equal(5)
 	place.reset()
