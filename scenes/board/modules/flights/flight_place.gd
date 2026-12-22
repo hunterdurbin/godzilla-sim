@@ -9,10 +9,10 @@ extends RefCounted
 ## flips, speed); each place keeps its own holds, stand-ins and counts.
 ##
 ## Adapters: `PlayerBoard.flight_place(area, index)` (the board: its hand
-## is a BoardHandPlace, its discard pile a DiscardPlace, the other kinds go
-## through `LegacyPlace` while they migrate), the replay viewer's hand
-## panels (HandPanelPlace; both hands share HandPlace) and the tests'
-## FakePlace. Every real place passes
+## is a BoardHandPlace, its discard pile a DiscardPlace, its deck a
+## DeckPlace; the other kinds go through `LegacyPlace` while they migrate),
+## the replay viewer's hand panels (HandPanelPlace; both hands share
+## HandPlace) and the tests' FakePlace. Every real place passes
 ## tests/unit/board/test_flight_place_contract.gd.
 ##
 ## A place is named by its LogPlace location (`FlightQueue.places`,
@@ -32,10 +32,27 @@ var epoch: int = 0
 ## A flight's end at this place, in the frame it is queued: start holding
 ## it (the pile keeps counting a card until it takes off, hides a card
 ## until it lands). Returns a LeavingHold for a leaving end, an
-## ArrivingHold for an arriving one.
+## ArrivingHold for an arriving one, made by the adapter's
+## `_leaving_hold` / `_arriving_hold` and started (`FlightHold.start`).
 func hold(leg: FlightLeg) -> FlightHold:
+	var held: FlightHold = null
 	if leg.leaving:
-		return LeavingHold.new(self, leg)
+		held = _leaving_hold(leg)
+	else:
+		held = _arriving_hold(leg)
+	held.start()
+	return held
+
+
+## The hold of leaving end `leg` at this place, not started yet. For an
+## adapter.
+func _leaving_hold(leg: FlightLeg) -> LeavingHold:
+	return LeavingHold.new(self, leg)
+
+
+## The hold of arriving end `leg` at this place, not started yet. For an
+## adapter.
+func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
 	return ArrivingHold.new(self, leg)
 
 

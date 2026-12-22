@@ -507,6 +507,7 @@ class FlightPose: xf, size, follow (live Control), card_data, face_down, alpha, 
   - `FakePlace` in tests.
   - During migration only, `LegacyPlace`, which wraps today's 12 methods.
 - **What moves into places:** the hand's frame lists, late claim and placeholders; the pile counts and the jostle; the discard's leaving and arriving cards; the field's `_field_incoming` / `show_under` / stand-in depth / −90° fit. Out of FlightQueue go `holds_source` (the monster's cross-seat victory step), `_rage_airborne` and the `_stand_ins_at` scan.
+  - The deck's jostle (`PlayerBoard.jostle_deck`) stays on PlayerBoard through T4a: it moves with T4b's in-place motion, and T4b decides what `FlightPose.animate` means (hunterdurbin/godzilla-sim-issue-tracker#266).
 - **Rules.**
   - Each `k` takes off at most once and lands once. A second call, or a call after `reset`, does nothing (epoch).
   - At speed Off nothing is held. If speed drops to Off mid-queue, the queue calls `take_off` then `land` without asking for a pose.

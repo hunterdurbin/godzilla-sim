@@ -18,6 +18,12 @@ func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
 	_epoch = at.epoch
 
 
+## The hold begins, in the frame its flight is queued (`FlightPlace.hold`
+## calls it once): the place starts holding its cards. For an adapter.
+func start() -> void:
+	pass
+
+
 ## Where card `k` stands now at this end. Never null.
 func pose(_k: int) -> FlightPose:
 	return FlightPose.new()

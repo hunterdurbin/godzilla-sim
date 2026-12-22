@@ -297,7 +297,8 @@ func draw_cards(player_id: int, count: int) -> Array[Dictionary]:
 		return [] as Array[Dictionary]
 	var drawn := game_state.players[player_id].draw_cards(count)
 	if not drawn.is_empty():
-		change_finish.settle(ChangeFinish.Change.draw(player_id, drawn, true))
+		var effect_draw := true  # the effect now resolving draws: its draw watchers see it
+		change_finish.settle(ChangeFinish.Change.draw(player_id, drawn, effect_draw))
 	return drawn
 
 

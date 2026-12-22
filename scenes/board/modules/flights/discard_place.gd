@@ -48,14 +48,12 @@ func _init(on_board: PlayerBoardScript) -> void:
 	board = on_board
 
 
-func hold(leg: FlightLeg) -> FlightHold:
-	if leg.leaving:
-		var leaving := Leaving.new(self, leg)
-		leaving.start()
-		return leaving
-	var arriving := Arriving.new(self, leg)
-	arriving.start()
-	return arriving
+func _leaving_hold(leg: FlightLeg) -> LeavingHold:
+	return Leaving.new(self, leg)
+
+
+func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
+	return Arriving.new(self, leg)
 
 
 func _reset() -> void:
@@ -82,7 +80,7 @@ func shown_pile(pile: Array[Dictionary]) -> Array[Dictionary]:
 
 ## Where a card stands on the pile: its rect, card-shaped for a Showcase
 ## (`as_card`); unshown, with no rect, when the pile is not shown.
-func pose_for(as_card: bool) -> FlightPose:
+func pose_at(as_card: bool) -> FlightPose:
 	var display: Control = board.discard_display if is_instance_valid(board) else null
 	if display == null or not display.is_visible_in_tree():
 		return FlightPose.new()
@@ -115,7 +113,7 @@ func _took_off(id: String) -> Dictionary:
 
 
 ## Each of `card_ids` is flying to the pile (or away, coming back): the
-## pile leaves it out until it lands (`_landed`).
+## pile leaves it out until it lands (`_note_landed`).
 func _note_incoming(card_ids: Array) -> void:
 	for id: Variant in card_ids:
 		_incoming.append(str(id))
@@ -123,7 +121,7 @@ func _note_incoming(card_ids: Array) -> void:
 
 
 ## Card `id`, flying to the pile, landed: the pile shows it again.
-func _landed(id: String) -> void:
+func _note_landed(id: String) -> void:
 	_incoming.erase(id)
 	changed.emit()
 
@@ -153,7 +151,7 @@ class Leaving:
 			_place()._note_leaving(leg.ids())
 
 	func pose(_k: int) -> FlightPose:
-		return _place().pose_for(leg.kind == FlightQueue.KIND_SHOWCASE)
+		return _place().pose_at(leg.kind == FlightQueue.KIND_SHOWCASE)
 
 	## The pile stops showing card `k` and stands it in where it showed (an
 	## activation's card: the pile only leaves it out until it comes back).
@@ -187,10 +185,10 @@ class Arriving:
 
 	## The pile's rect, face up (a public pile).
 	func pose(_k: int) -> FlightPose:
-		var out := _place().pose_for(false)
+		var out := _place().pose_at(false)
 		out.face_down = false
 		return out
 
 	func _land(k: int) -> void:
 		if k >= 0 and k < leg.ids().size():
-			_place()._landed(leg.id_at(k))
+			_place()._note_landed(leg.id_at(k))

@@ -15,7 +15,9 @@ Flags a top-level engine function (scripts/core/**, scripts/effects/*.gd)
 that calls a PlayerState mutator which can put a card in a zone or move the
 monster -- push_zone_card, add_card_under_zone, move_zone_stack,
 swap_zone_stacks, set_monster_zone -- without also calling `crush_now(` (or
-`change_finish.settle(` / `settle_all(`) in the same function. The ALLOWED
+`change_finish.settle(` / `settle_all(`) in the same function; a settle of a
+Change whose kind crushes nothing -- built by one of NON_CRUSHING_FACTORIES,
+inline or into a local first -- is no hook. The ALLOWED
 functions below write without crushing, each with its reason. Outside-play
 writers (state restore, hypothetical states, the board editor) live outside
 this scope. The check is per function, not per path: a crush_now anywhere in
@@ -56,12 +58,54 @@ WRITE_RE = re.compile(
 # it (ChangeFinish.settle / settle_all, ADR 0013) -- only called on the
 # `change_finish` module, so another settle( is no hook.
 HOOK_RE = re.compile(r"\bcrush_now\s*\(|\bchange_finish\s*\.\s*settle(?:_all)?\s*\(")
+# The Change factories whose kind crushes nothing (ChangeFinish.kinds:
+# Crush.NONE): a settle of one, named by its factory, is no hook, so a report
+# after it is no report after a crush.
+NON_CRUSHING_FACTORIES = ("pile", "draw", "activation", "reveal", "stack_discarded")
+_FACTORY_CALL = r"(?:ChangeFinish\s*\.\s*)?Change\s*\.\s*(?:%s)\s*\(" % "|".join(NON_CRUSHING_FACTORIES)
+# change_finish.settle(<a non-crushing factory call>
+NON_CRUSHING_SETTLE_RE = re.compile(r"\bchange_finish\s*\.\s*settle\s*\(\s*" + _FACTORY_CALL)
+# change_finish.settle(<local>) -- a Change built into a local first.
+SETTLE_LOCAL_RE = re.compile(r"\bchange_finish\s*\.\s*settle\s*\(\s*(\w+)\s*\)")
+# var <local> := <a non-crushing factory call>
+NON_CRUSHING_LOCAL_RE = re.compile(r"\bvar\s+(\w+)\s*(?::\s*[\w.]+\s*)?:?=\s*" + _FACTORY_CALL)
+CRUSH_RE = re.compile(r"\bcrush_now\s*\(")
+SETTLE_ALL_RE = re.compile(r"\bchange_finish\s*\.\s*settle_all\s*\(")
 REPORT_RE = re.compile(r"\bdispatcher\s*\.\s*trigger_\w+\s*\(")
 # "<file>::<func>" -> why it writes without crushing.
 ALLOWED = {
     "scripts/effects/monster_mover.gd::place_at_start":
         "the starting zone at match setup: not a move, every zone is empty",
 }
+
+
+def _is_hook(line, non_crushing_locals=()):
+    """`line` (comment-stripped) runs the Crush hook: a crush_now(, or a
+    change finish settle whose Change can crush -- not one of a
+    NON_CRUSHING_FACTORIES Change, built inline or into one of
+    `non_crushing_locals` first (settle_all always counts: its changes are
+    built elsewhere)."""
+    if not HOOK_RE.search(line):
+        return False
+    if CRUSH_RE.search(line) or SETTLE_ALL_RE.search(line):
+        return True
+    if NON_CRUSHING_SETTLE_RE.search(line):
+        return False
+    m = SETTLE_LOCAL_RE.search(line)
+    return not (m and m.group(1) in non_crushing_locals)
+
+
+def _hook_lines(lines):
+    """Per comment-stripped line of one function: whether it runs the Crush
+    hook (`_is_hook`, with the function's non-crushing locals so far)."""
+    locals_seen = set()
+    out = []
+    for l in lines:
+        m = NON_CRUSHING_LOCAL_RE.search(l)
+        if m:
+            locals_seen.add(m.group(1))
+        out.append(_is_hook(l, locals_seen))
+    return out
 
 
 def engine_files():
@@ -78,7 +122,7 @@ def _crushing_call_re(text):
     owning it; func_chunks lumps inner classes into the module-level chunk, so
     _inner_class_crushers reads those)."""
     names = [re.escape(n) for n, chunk in func_chunks(text).items() if n and any(
-        HOOK_RE.search(strip_comment(l)) for l in chunk.body.split("\n"))]
+        _hook_lines([strip_comment(l) for l in chunk.body.split("\n")]))]
     alts = [r"(?<![\w.])(?:self\s*\.\s*)?(?:%s)" % "|".join(names)] if names else []
     alts += [r"\b%s\s*\.\s*%s" % (re.escape(c), re.escape(m)) for c, m in _inner_class_crushers(text)]
     if not alts:
@@ -118,7 +162,7 @@ def _inner_class_crushers(text):
             owners = [c for c in classes if c[0] < indent]
             method = (indent, owners[-1][1], m.group(2)) if owners else None
             continue
-        if method and HOOK_RE.search(code):
+        if method and _is_hook(code):
             out.add(method[1:])
     return out
 
@@ -132,10 +176,10 @@ def report_after_crush(path, text):
     for name, chunk in func_chunks(_without_inner_classes(text)).items():
         lines = [strip_comment(l) for l in chunk.body.split("\n")]
         crushed = False
-        for l in lines:
+        for l, hook in zip(lines, _hook_lines(lines)):
             if crushed and REPORT_RE.search(l):
                 yield "%s::%s  %s" % (path, name, l.strip())
-            if HOOK_RE.search(l) or (helper_re and helper_re.search(l)):
+            if hook or (helper_re and helper_re.search(l)):
                 crushed = True
 
 
@@ -189,7 +233,7 @@ def violations(path, text):
                   if m.group(1) not in MODULE_RECEIVERS]
         if not writes or "%s::%s" % (path, name) in ALLOWED:
             continue
-        if any(HOOK_RE.search(l) for l in lines):
+        if any(_hook_lines(lines)):
             continue
         for _recv, line in writes:
             yield "%s::%s  %s" % (path, name, line)
@@ -229,6 +273,8 @@ def self_test():
         # ... but only the change finish's: another settle( is no hook.
         "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tother.settle(c)\n": True,
         "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tsettle(c)\n": True,
+        # ... nor is a settle of a Change whose kind crushes nothing.
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tchange_finish.settle(Change.reveal(c, a))\n": True,
         # a wrapped call's column-0 `)` does not end the func.
         "func f() -> void:\n\tplayer.move_zone_stack(\n\t\t1, 2,\n)\n\tcheck_timing.crush_now(0)\n": False,
     }
@@ -261,6 +307,17 @@ def self_test():
         # a report after the change finish's settle is after its crush.
         "func f() -> void:\n\tp.set_monster_zone(3)\n\tchange_finish.settle(c)\n"
         "\tdispatcher.trigger_x(0, c)\n": True,
+        # ... unless its Change's kind crushes nothing (a non-crushing factory,
+        # inline or built into a local first): the Burst discard's PILE.
+        "func f() -> void:\n\tchange_finish.settle(ChangeFinish.Change.pile([c], a, b, k, t))\n"
+        "\tdispatcher.trigger_x(0, c)\n": False,
+        "func f() -> void:\n\tvar ch := ChangeFinish.Change.draw(0, d, x)\n\tchange_finish.settle(ch)\n"
+        "\tdispatcher.trigger_x(0, c)\n": False,
+        # ... a crushing factory, or a local of one, still crushes.
+        "func f() -> void:\n\tchange_finish.settle(ChangeFinish.Change.swap(0, 1, 2, a, b, l))\n"
+        "\tdispatcher.trigger_x(0, c)\n": True,
+        "func f() -> void:\n\tvar ch := ChangeFinish.Change.swap(0, 1, 2, a, b, l)\n"
+        "\tchange_finish.settle(ch)\n\tdispatcher.trigger_x(0, c)\n": True,
         # a commented-out crush is no crush.
         "func f() -> void:\n\t# crush_now(0)\n\tdispatcher.trigger_x(0, c)\n": False,
         # hunterdurbin/godzilla-sim-issue-tracker#106: one inner class's crush

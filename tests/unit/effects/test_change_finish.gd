@@ -59,6 +59,7 @@ var _ROWS: Dictionary = {
 	ChangeFinish.Kind.DECK_PUT: _row_deck_put,
 	ChangeFinish.Kind.DRAW: _row_draw,
 	ChangeFinish.Kind.REVEAL: _row_reveal,
+	ChangeFinish.Kind.ACTIVATION: _row_activation,
 	ChangeFinish.Kind.RAGE: _row_rage,
 }
 
@@ -350,12 +351,20 @@ func _row_deck_put(s: Dictionary) -> Array:
 func _row_draw(s: Dictionary) -> Array:
 	var cards: Array[Dictionary] = [_card("W1"), _card("W2")]
 	_p(s, 0).add_cards_to_hand(cards)
-	return [ChangeFinish.Change.draw(0, cards, true), [
+	var effect_draw := true
+	return [ChangeFinish.Change.draw(0, cards, effect_draw), [
 		"log:cards_drawn", "flight:draw", "signal:cards_drawn(0,2)", "report:cards_drawn(0,2,)"]]
 
 
 func _row_reveal(_s: Dictionary) -> Array:
 	return [ChangeFinish.Change.reveal([_card("R1")], _at(0, LogPlace.AREA_HAND)), ["flight:reveal"]]
+
+
+func _row_activation(_s: Dictionary) -> Array:
+	# Not a change of place: its flight alone, from = to.
+	var set_off_by_play := false
+	return [ChangeFinish.Change.activation(_card("A1"), _at(0, LogPlace.AREA_ZONE, 3), set_off_by_play),
+			["flight:activate"]]
 
 
 func _row_rage(s: Dictionary) -> Array:
@@ -507,7 +516,8 @@ func test_a_rule_draw_reports_no_draw_watcher() -> void:
 	var cards: Array[Dictionary] = [_card("W1")]
 	_p(s, 0).add_cards_to_hand(cards)
 
-	_spied(s).settle(ChangeFinish.Change.draw(0, cards, false))
+	var effect_draw := false
+	_spied(s).settle(ChangeFinish.Change.draw(0, cards, effect_draw))
 
 	assert_array(s["trace"]).is_equal(["log:cards_drawn", "flight:draw", "signal:cards_drawn(0,1)"])
 	_teardown(s)
