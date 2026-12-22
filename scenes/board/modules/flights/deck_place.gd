@@ -31,8 +31,9 @@ extends FlightPlace
 ##
 ## Not shown (the deck is not visible in the tree): every pose is unshown,
 ## so a flight to or from it lands with no flight, a reveal on it flips
-## nothing, a shuffle jostles nothing, and a Showcase from it takes the queue's own path for a card
-## with no start (a token's: it grows into view mid-board).
+## nothing, a shuffle jostles nothing, and a Showcase from it takes the
+## queue's own path for a card with no start (a token's: it grows into view
+## mid-board).
 
 ## The deck's count changed: the board redraws it (`shown_count`).
 signal changed
@@ -104,18 +105,18 @@ func jostle(duration: float) -> Signal:
 	if display == null or not display.is_visible_in_tree() or duration <= 0.0:
 		return Signal()
 	_settle()
-	var shown: Array[Control] = []
+	var visible_backs: Array[Control] = []
 	for back in board.deck_backs():
 		if back.visible:
-			shown.append(back)
-	shown = shown.slice(maxi(0, shown.size() - JOSTLE_LAYERS))
+			visible_backs.append(back)
+	visible_backs = visible_backs.slice(maxi(0, visible_backs.size() - JOSTLE_LAYERS))
 	var amp := display.size.x * JOSTLE_SHIFT
 	_jostle = board.create_tween()
 	var step := duration / 5.0
 	for swing: float in [1.0, -1.0, 0.6, -0.6, 0.0]:
-		for j in range(shown.size()):
+		for j in range(visible_backs.size()):
 			var shift := amp * swing * (1.0 if j % 2 == 0 else -1.0)
-			var back := shown[j]
+			var back := visible_backs[j]
 			var slide := _jostle.parallel() if j > 0 else _jostle
 			slide.tween_method(_shift_back.bind(back), back.offset_left, shift, step)
 	_jostle.tween_callback(_settle)

@@ -10,6 +10,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
@@ -162,7 +163,7 @@ func test_a_shuffle_jostles_the_deck_and_puts_it_back() -> void:
 	assert_bool(_queue.is_busy()).is_true()
 	var moved := {"v": false}
 	await _watch(func(_flying: Array) -> void:
-		if _jostled(0):
+		if BoardReads.deck_jostled(_seats[0]):
 			moved["v"] = true)
 	assert_bool(moved["v"]).override_failure_message("the deck never jostled").is_true()
 	# The queue waits the jostle out: JOSTLE_TIME at speed 1.0.
@@ -177,29 +178,25 @@ func test_a_clear_mid_jostle_settles_the_deck_and_drops_the_hold() -> void:
 	var deck := _loc(0, LogPlace.AREA_DECK)
 	_queue.enqueue(CardFlight.make([], deck, deck, CardFlight.CAUSE_DECK_SHUFFLE, 1))
 	for _i in range(120):
-		if _jostled(0):
+		if BoardReads.deck_jostled(_seats[0]):
 			break
 		await get_tree().process_frame
-	assert_bool(_jostled(0)).override_failure_message("the deck never jostled").is_true()
+	assert_bool(BoardReads.deck_jostled(_seats[0])) \
+			.override_failure_message("the deck never jostled").is_true()
 
 	_queue.clear()
 	assert_bool(_queue.is_busy()).is_false()
 	_assert_settled(0)
 	# Nothing of the cut jostle plays on: the deck stays put, and the next
 	# flight plays and lands as if none had been queued.
+	# A shuffle holds nothing on the deck, so "drops the hold" shows as the
+	# next flight playing; the fake-place test covers the epoch.
 	_queue.enqueue(CardFlight.make(["X"], deck, _loc(0, LogPlace.AREA_DISCARD),
 			CardFlight.CAUSE_EFFECT_DISCARD, 2))
 	await _watch(func(_flying: Array) -> void:
-		assert_bool(_jostled(0)).override_failure_message("the cut jostle played on").is_false())
+		assert_bool(BoardReads.deck_jostled(_seats[0])) \
+				.override_failure_message("the cut jostle played on").is_false())
 	assert_int(_seats[0].deck_shown_count()).is_equal(6)
-
-
-## Whether a card back of seat `seat`'s deck is slid off its place.
-func _jostled(seat: int) -> bool:
-	for back: Control in _seats[seat].deck_backs():
-		if not is_zero_approx(back.offset_left):
-			return true
-	return false
 
 
 ## Every card back of seat `seat`'s deck is back in place.

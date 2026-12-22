@@ -22,6 +22,7 @@ extends GdUnitTestSuite
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 
 const ZONE := 3
 const MONSTER_ZONE := 1
@@ -466,21 +467,23 @@ func test_the_deck_jostles_a_shuffle_in_place_until_it_ends_or_reset_settles_it(
 	done.connect(count)
 	var slid := false
 	for _i in range(120):
-		slid = slid or _deck_jostled()
+		slid = slid or BoardReads.deck_jostled(_board)
 		if ended["n"] > 0:
 			break
 		await get_tree().process_frame
 	assert_bool(slid).override_failure_message("the backs never slid").is_true()
 	assert_int(ended["n"]).override_failure_message("the jostle never ended").is_equal(1)
-	assert_bool(_deck_jostled()).is_false()
+	assert_bool(BoardReads.deck_jostled(_board)).is_false()
 
 	# Cut short by reset: settled at once, the signal says so.
 	motion.call(5.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	assert_bool(_deck_jostled()).override_failure_message("the second jostle plays").is_true()
+	assert_bool(BoardReads.deck_jostled(_board)) \
+			.override_failure_message("the second jostle plays").is_true()
 	place.reset()
-	assert_bool(_deck_jostled()).override_failure_message("reset settles the deck").is_false()
+	assert_bool(BoardReads.deck_jostled(_board)) \
+			.override_failure_message("reset settles the deck").is_false()
 	assert_int(ended["n"]).is_equal(2)
 
 	# A deck not shown poses unshown, with nothing to play.
@@ -490,14 +493,6 @@ func test_the_deck_jostles_a_shuffle_in_place_until_it_ends_or_reset_settles_it(
 	assert_bool((motion.call(0.2) as Signal).is_null()) \
 			.override_failure_message("a hidden deck jostles nothing").is_true()
 	place.reset()
-
-
-## Whether a card back of the deck is slid off its place.
-func _deck_jostled() -> bool:
-	for back: Control in _board.deck_backs():
-		if not is_zero_approx(back.offset_left):
-			return true
-	return false
 
 
 func test_an_activation_on_the_deck_leaves_it_out_only_while_away() -> void:

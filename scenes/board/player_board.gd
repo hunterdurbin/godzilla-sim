@@ -231,9 +231,9 @@ func deck_display() -> Control:
 
 
 ## The main deck's card backs, bottom first, as drawn (a shuffle's jostle
-## slides them, DeckPlace.jostle). Read only.
+## slides them, DeckPlace.jostle): a copy of the list.
 func deck_backs() -> Array[Control]:
-	return _deck_card_backs
+	return _deck_card_backs.duplicate()
 
 
 func _ready() -> void:
