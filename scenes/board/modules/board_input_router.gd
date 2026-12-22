@@ -69,6 +69,15 @@ const DROP_PLAYS: Array[CardEnums.ActionType] = [
 	CardEnums.ActionType.PLAY_BATTLE, CardEnums.ActionType.PLAY_STRATEGY, CardEnums.ActionType.PLAY_MONSTER,
 ]
 
+## A board place (BoardIntent.PLACE_*) → the F4 editor's name for it
+## (BoardEditorOverlayUI.intercept_board_click's `kind`).
+const EDITOR_KINDS: Dictionary[StringName, String] = {
+	BoardIntent.PLACE_ZONE: "zone",
+	BoardIntent.PLACE_STRATEGY: "strategy",
+	BoardIntent.PLACE_DISCARD: "discard",
+	BoardIntent.PLACE_MONSTER_DECK: "monster_deck",
+}
+
 ## Asked before every intent but those never refused (read-only ones and
 ## CONCEDE: `BoardIntent.is_never_refused`), and by the board's offer
 ## narrowing (`allows`). Default: allow everything; null restores that.
@@ -79,6 +88,8 @@ var policy: IntentPolicy = IntentPolicy.new():
 		policy_answers_changed()
 
 var _board: Node
+## The session's TableView, kept from _ready: the seat that looks (`viewer`).
+var _table: TableView
 var _sel: SelectionController
 ## Router-owned button -> the handler its `pressed` runs; `press_button`
 ## runs the same handler for the pad.
@@ -94,6 +105,7 @@ var _last_refused_frame: int = -1
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 
 
 ## Connect the board widgets that make intents. Called from the board's
@@ -338,14 +350,14 @@ func _on_hand_drag_ended(card: Control, drop_position: Vector2) -> void:
 ## while the open ask takes zone slots (`AskView.takes_zone_slots`), its
 ## gesture (a zone target's pick, a zones target's toggle, a battle card's
 ## placement); otherwise an INSPECT of the zone (its stack viewer).
-func zone_slot_clicked(board_pid: int, zone: int, source: StringName = &"zone_slot") -> void:
-	if _editor_intercepts("zone", board_pid, zone):
+func zone_slot_clicked(board_pid: int, zone: int) -> void:
+	if _editor_intercepts(BoardIntent.PLACE_ZONE, board_pid, zone):
 		return
 	var asks := _asks()
 	if asks != null and asks.view.takes_zone_slots:
-		ask_gesture(BoardGesture.zone(board_pid, zone, source))
+		ask_gesture(BoardGesture.zone(board_pid, zone, &"zone_slot"))
 		return
-	submit(BoardIntent.inspect(_viewer(), board_pid, BoardIntent.PLACE_ZONE, zone, false, source))
+	submit(BoardIntent.inspect(_table.viewer(), board_pid, BoardIntent.PLACE_ZONE, zone, &"zone_slot"))
 
 
 ## A discard pile or monster deck click (`place` a BoardIntent.PLACE_*) on
@@ -355,29 +367,22 @@ func zone_slot_clicked(board_pid: int, zone: int, source: StringName = &"zone_sl
 func pile_clicked(board_pid: int, place: StringName, source: StringName = &"pile") -> void:
 	if _editor_intercepts(place, board_pid, -1):
 		return
-	submit(BoardIntent.inspect(_viewer(), board_pid, place, -1, false, source))
+	submit(BoardIntent.inspect(_table.viewer(), board_pid, place, -1, source))
 
 
 ## A right-click on a zone or strategy slot, the pad's Y on a zone, strategy
-## slot or discard pile (`index` -1 for a pile): an INSPECT zooming the
+## slot or discard pile (`index` -1 for a pile): a `look_zoom` of the
 ## place's top card. The editor and the asks take no right-click.
 func place_zoomed(board_pid: int, place: StringName, index: int, source: StringName = &"right_click") -> void:
-	submit(BoardIntent.inspect(_viewer(), board_pid, place, index, true, source))
+	submit(BoardIntent.look_zoom(_table.viewer(), board_pid, place, index, source))
 
 
-## The F4 board editor took the click (`kind` = its place name: zone,
-## strategy, discard, monster_deck); it runs ahead of every other reading
+## The F4 board editor took the click on `place` (a BoardIntent.PLACE_*,
+## named to it through EDITOR_KINDS); it runs ahead of every other reading
 ## of a board click.
-func _editor_intercepts(kind: String, board_pid: int, index: int) -> bool:
+func _editor_intercepts(place: StringName, board_pid: int, index: int) -> bool:
 	var editor: Node = _board.get("board_editor_overlay") if _board else null
-	return editor != null and editor.intercept_board_click(kind, board_pid, index)
-
-
-## The seat this screen shows: the one looking.
-func _viewer() -> int:
-	var session: Object = _board.get("_session") if _board else null
-	var table: TableView = session.get("table") if session != null else null
-	return table.viewer() if table != null else -1
+	return editor != null and editor.intercept_board_click(EDITOR_KINDS[place], board_pid, index)
 
 
 ## The board's LookController; null on a board without one (tests).
@@ -407,7 +412,7 @@ func pointer_pressed(event: InputEvent) -> bool:
 	var gesture := asks.ctx.gesture_at(press.global_position, &"board_click")
 	if gesture != null and gesture.target == BoardGesture.Target.ZONE:
 		gesture.source = &"zone_click"
-		if _editor_intercepts("zone", gesture.seat, gesture.index):
+		if _editor_intercepts(BoardIntent.PLACE_ZONE, gesture.seat, gesture.index):
 			return true
 	return ask_gesture(gesture)
 
@@ -439,14 +444,15 @@ func choice_option_pressed(index: int) -> void:
 ## the open ask takes strategy slots, its gesture (a strategy target's pick,
 ## a strategy card's slot pick); otherwise an INSPECT of the slot (the
 ## strategy card and what lies under it).
-func strategy_slot_clicked(board_pid: int, strategy_idx: int, source: StringName = &"strategy_slot") -> void:
-	if _editor_intercepts("strategy", board_pid, strategy_idx):
+func strategy_slot_clicked(board_pid: int, strategy_idx: int) -> void:
+	if _editor_intercepts(BoardIntent.PLACE_STRATEGY, board_pid, strategy_idx):
 		return
 	var asks := _asks()
 	if asks != null and asks.view.takes_strategy_slots:
-		ask_gesture(BoardGesture.strategy(board_pid, strategy_idx, source))
+		ask_gesture(BoardGesture.strategy(board_pid, strategy_idx, &"strategy_slot"))
 		return
-	submit(BoardIntent.inspect(_viewer(), board_pid, BoardIntent.PLACE_STRATEGY, strategy_idx, false, source))
+	submit(BoardIntent.inspect(_table.viewer(), board_pid, BoardIntent.PLACE_STRATEGY, strategy_idx,
+			&"strategy_slot"))
 
 
 # --- Controller entry points (GamepadBoardNav) ---

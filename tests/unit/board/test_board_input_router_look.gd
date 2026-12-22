@@ -51,10 +51,21 @@ class FakeLook extends LookController:
 		inspected.append(intent)
 
 
+## Named GameBoard and holding a GameSession, so the router's
+## `BoardModule.find_table` finds the (unbound) TableView: viewer -1.
 class FakeBoard extends Node:
 	var board_editor_overlay: FakeEditor = null
 	var asks: FakeAsks = null
 	var look: FakeLook = null
+
+	func _init() -> void:
+		name = "GameBoard"
+		var session := GameSession.new()
+		session.name = "GameSession"
+		var sync := MultiplayerSync.new()
+		sync.name = "MultiplayerSync"
+		session.add_child(sync)
+		add_child(session)
 
 
 var _board: FakeBoard
@@ -164,8 +175,9 @@ func test_a_zone_click_no_ask_takes_inspects_the_zone() -> void:
 	assert_int(intent.kind).is_equal(BoardIntent.Kind.INSPECT)
 	assert_int(intent.board_pid).is_equal(1)
 	assert_str(str(intent.place)).is_equal(str(BoardIntent.PLACE_ZONE))
-	assert_int(intent.zone).is_equal(4)
-	assert_object(intent.value).is_null()
+	assert_int(intent.place_index).is_equal(4)
+	assert_bool(intent.zoom).is_false()
+	assert_int(intent.seat).is_equal(-1) # the unbound table's viewer
 	_assert_never_asked()
 
 
@@ -174,7 +186,8 @@ func test_a_strategy_click_no_ask_takes_inspects_the_slot() -> void:
 
 	var intent: BoardIntent = _inspected()[0]
 	assert_str(str(intent.place)).is_equal(str(BoardIntent.PLACE_STRATEGY))
-	assert_int(intent.strategy_idx).is_equal(1)
+	assert_int(intent.place_index).is_equal(1)
+	assert_int(intent.strategy_idx).is_equal(-1)
 	assert_int(intent.zone).is_equal(-1)
 	_assert_never_asked()
 
@@ -204,6 +217,7 @@ func test_a_right_click_zooms_whatever_is_open() -> void:
 	assert_array(_board.asks.pressed).is_empty()
 	var intent: BoardIntent = _inspected()[0]
 	assert_str(str(intent.place)).is_equal(str(BoardIntent.PLACE_ZONE))
-	assert_int(intent.zone).is_equal(3)
-	assert_str(str(intent.value)).is_equal(str(BoardIntent.LOOK_ZOOM))
+	assert_int(intent.place_index).is_equal(3)
+	assert_bool(intent.zoom).is_true()
+	assert_object(intent.value).is_null()
 	_assert_never_asked()

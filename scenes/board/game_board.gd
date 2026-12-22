@@ -1060,8 +1060,8 @@ func _input(event: InputEvent) -> void:
 		if not _mobile_chat_bar.get_global_rect().has_point(event.global_position):
 			_close_mobile_chat_bar()
 
-	# Card zoom: pinch/pan/magnify/dismiss handling lives on the overlay
-	if card_zoom_overlay.handle_input(event):
+	# Card zoom: pinch/pan/magnify/dismiss (LookController, the overlay's)
+	if look.handle_input(event):
 		get_viewport().set_input_as_handled()
 		return
 
@@ -1079,8 +1079,8 @@ func _input(event: InputEvent) -> void:
 		if _nav and _nav.consume_cancel_for_effects_return():
 			get_viewport().set_input_as_handled()
 			return
-		if card_zoom_overlay.visible:
-			card_zoom_overlay.hide_zoom()
+		if look.cancel_zoom():
+			pass # Closed the zoom
 		elif board_editor_overlay.handle_cancel():
 			pass # Consumed: cancelled placing / closed inspector / hid the editor
 		elif deck_arrange_overlay.visible:
@@ -1090,12 +1090,8 @@ func _input(event: InputEvent) -> void:
 		elif deck_search_overlay.visible:
 			# ESC dismisses only when skip is allowed; otherwise the prompt is mandatory.
 			deck_search_overlay.try_skip()
-		elif discard_view_overlay.visible:
-			discard_view_overlay.try_close()
-		elif monster_deck_view_overlay.visible:
-			monster_deck_view_overlay.try_close() # Refused during mandatory rank-up
-		elif zone_stack_view_overlay.visible:
-			zone_stack_view_overlay.try_close()
+		elif look.cancel_viewer():
+			pass # A viewer's close (refused during a mandatory rank-up)
 		elif look.has_minimized():
 			look.restore_minimized()
 		elif _is_mobile_layout and _mobile.fab_expanded():

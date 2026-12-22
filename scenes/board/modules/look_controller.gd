@@ -24,7 +24,10 @@ class PlaceContent extends RefCounted:
 
 
 var _board: GameBoard
+## The board's session (its MatchView: player states, zoom entries).
 var _session: GameSession
+## The session's TableView, kept from _ready: which seats are remote.
+var _table: TableView
 
 ## The preview panel's card (built by `build_preview_panel`); tests read it.
 var preview_card: Control:
@@ -43,8 +46,10 @@ var _minimized_overlay: Control = null
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
-	_session = BoardModule.find_session(self, true)
+	_table = BoardModule.find_table(self)
+	_session = BoardModule.find_session(self)
 	if _session:
+		_session.session_started.connect(_on_session_started)
 		_session.match_reset.connect(_on_match_reset)
 
 
@@ -104,6 +109,12 @@ func build_preview_panel() -> void:
 		pboard.card_preview_cleared.connect(hide_card_preview)
 
 
+## A match the session built: nothing from before it stays shown (the
+## preview of a card no longer on the board).
+func _on_session_started() -> void:
+	hide_card_preview()
+
+
 ## A rematch (the session's match_reset): no prompt is parked any more.
 func _on_match_reset() -> void:
 	_clear_minimize_chip()
@@ -113,7 +124,9 @@ func _on_match_reset() -> void:
 
 ## What `place` (a BoardIntent.PLACE_*) of `player`'s board shows in its
 ## viewer, or null when it shows nothing (an empty zone or strategy slot, an
-## index off the board). Pure: reads only `player`.
+## index off the board). Pure on the cards: they come from `player` alone;
+## the header is translated (TranslationServer) and names the seat
+## (GameLog.player_name).
 ## - zone `index` (0-based): the monster (and the monsters stacked under
 ##   it) when it stands in that zone, then the zone's stack, top first;
 ## - strategy `index`: the strategy card, the cards stacked under it, then
@@ -177,20 +190,19 @@ static func _stack_header(single_key: String, under_key: String, n: int, total: 
 
 # --- INSPECT: looking at a place ---
 
-## Run a read-only INSPECT (BoardInputRouter, never refused): `value`
-## `BoardIntent.LOOK_ZOOM` zooms the place's top card, otherwise its viewer
-## opens. A monster deck shows only while its seat is not remote (only your
-## own, at a networked table).
+## Run a read-only INSPECT (BoardInputRouter, never refused): a
+## `BoardIntent.look_zoom` zooms the place's top card, a
+## `BoardIntent.inspect` opens its viewer. A monster deck shows only while
+## its seat is not remote (only your own, at a networked table).
 func inspect(intent: BoardIntent) -> void:
-	var index := intent.strategy_idx if intent.place == BoardIntent.PLACE_STRATEGY else intent.zone
-	if intent.value == BoardIntent.LOOK_ZOOM:
-		_zoom_place(intent.board_pid, intent.place, index)
+	if intent.zoom:
+		_zoom_place(intent.board_pid, intent.place, intent.place_index)
 	else:
-		_view_place(intent.board_pid, intent.place, index)
+		_view_place(intent.board_pid, intent.place, intent.place_index)
 
 
 func _view_place(pid: int, place: StringName, index: int) -> void:
-	if place == BoardIntent.PLACE_MONSTER_DECK and _session != null and _session.table.is_remote(pid):
+	if place == BoardIntent.PLACE_MONSTER_DECK and _table.is_remote(pid):
 		return
 	var content := place_content(_player(pid), place, index)
 	if content == null:
@@ -204,30 +216,27 @@ func _view_place(pid: int, place: StringName, index: int) -> void:
 			_board.zone_stack_view_overlay.show_cards(content.cards, content.header)
 
 
-## Zoom the card a place shows on top: a zone's monster, else its top card;
-## a strategy card; the discard pile's newest card.
+## Zoom the card a place shows on top (`place_content`'s first card): a
+## zone's monster, else its top card; a strategy card; the discard pile's
+## newest card. A monster deck zooms nothing.
 func _zoom_place(pid: int, place: StringName, index: int) -> void:
-	var player := _player(pid)
-	if player == null:
+	if place == BoardIntent.PLACE_MONSTER_DECK:
 		return
+	var player := _player(pid)
+	var content := place_content(player, place, index)
+	if content == null or content.cards.is_empty():
+		return
+	var top: Dictionary = content.cards[0]
+	var zoom_ctx: Dictionary = {}
 	match place:
 		BoardIntent.PLACE_ZONE:
-			if index < 0 or index >= player.zones.size():
-				return
-			if not player.current_monster.is_empty() and player.monster_zone - 1 == index:
-				show_card_zoom(player.current_monster, 0, {"player_id": pid, "location": "monster"})
-			elif player.zone_has_cards(index):
-				show_card_zoom(player.get_zone_top_card(index), 0,
-						{"player_id": pid, "location": "zone", "index": index})
+			if top.get("id", "") == player.current_monster.get("id", ""):
+				zoom_ctx = {"player_id": pid, "location": "monster"}
+			else:
+				zoom_ctx = {"player_id": pid, "location": "zone", "index": index}
 		BoardIntent.PLACE_STRATEGY:
-			if index < 0 or index >= player.strategy_zones.size():
-				return
-			var card_data: Dictionary = player.strategy_zones[index]
-			if not card_data.is_empty():
-				show_card_zoom(card_data, 0, {"player_id": pid, "location": "strategy", "index": index})
-		BoardIntent.PLACE_DISCARD:
-			if not player.discard_pile.is_empty():
-				show_card_zoom(player.discard_pile.back())
+			zoom_ctx = {"player_id": pid, "location": "strategy", "index": index}
+	show_card_zoom(top, 0, zoom_ctx)
 
 
 func _on_log_card_hovered(card_id: String) -> void:
@@ -252,6 +261,35 @@ func show_reshuffle_snapshot(ids_csv: String) -> void:
 		if not data.is_empty():
 			cards.append(data.duplicate(true))
 	_board.discard_view_overlay.show_cards(cards, tr("STR_GB_RESHUFFLE_SNAPSHOT_TITLE_FMT") % cards.size())
+
+
+# --- Input: the zoom's gestures and the Esc / B ladder's looking rungs ---
+
+## GameBoard._input, first: the open zoom's pinch / pan / magnify / dismiss
+## (CardZoomOverlayUI.handle_input). True when the zoom took the event.
+func handle_input(event: InputEvent) -> bool:
+	return _board.card_zoom_overlay.handle_input(event)
+
+
+## The Esc / B ladder's first rung: close the open zoom. True when one was
+## open.
+func cancel_zoom() -> bool:
+	if not _board.card_zoom_overlay.visible:
+		return false
+	_board.card_zoom_overlay.hide_zoom()
+	return true
+
+
+## The ladder's viewer rung (after the answer prompts): close the open
+## discard, monster deck or stack viewer — `try_close`, which a rank-up pick
+## refuses and a reveal answers. True when a viewer was open.
+func cancel_viewer() -> bool:
+	for viewer: CardGridViewerUI in [_board.discard_view_overlay, _board.monster_deck_view_overlay,
+			_board.zone_stack_view_overlay]:
+		if viewer.visible:
+			viewer.try_close()
+			return true
+	return false
 
 
 # --- Card zoom ---
@@ -289,7 +327,7 @@ func show_card_zoom(card_data: Dictionary, play_cost_modifier: int = 0, zoom_ctx
 func _player(pid: int) -> PlayerState:
 	if pid < 0 or pid >= _board.player_boards.size():
 		return null
-	return _board._session.match.player(pid)
+	return _session.match.player(pid) if _session else null
 
 
 func _hand_zoom_ctx(card_data: Dictionary, hand_player_id: int) -> Dictionary:
@@ -318,7 +356,7 @@ func _infer_zoom_ctx(card_data: Dictionary) -> Dictionary:
 			continue
 		if player.current_monster.get("id", "") == card_id:
 			return {"player_id": pid, "location": "monster"}
-		for i in range(8):
+		for i in range(player.zones.size()):
 			if player.get_zone_top_card(i).get("id", "") == card_id:
 				return {"player_id": pid, "location": "zone", "index": i}
 		for si in range(player.strategy_zones.size()):
@@ -343,7 +381,7 @@ func _zoom_to_source(template_id: String) -> void:
 		if player == null:
 			continue
 		var candidates: Array = [player.current_monster]
-		for i in range(8):
+		for i in range(player.zones.size()):
 			candidates.append(player.get_zone_top_card(i))
 		for sz_card in player.strategy_zones:
 			candidates.append(sz_card)
@@ -365,7 +403,9 @@ func _zoom_entries_for(zoom_ctx: Dictionary) -> Array:
 	var pid: int = zoom_ctx.get("player_id", -1)
 	var location: String = zoom_ctx.get("location", "")
 	var index: int = zoom_ctx.get("index", -1)
-	var raw: Array = _board._session.match.zoom_entries(pid, location, index)
+	if _session == null:
+		return []
+	var raw: Array = _session.match.zoom_entries(pid, location, index)
 	# Tag opponent-controlled sources for display (duplicate — a client's
 	# entries live in its MatchView and must not be mutated).
 	var out: Array = []
@@ -540,7 +580,8 @@ func park_answer_prompt() -> bool:
 	return true
 
 
-## Show the prompt the minimize chip holds again (a parked or minimized one).
+## Alias of `restore_minimized`, named for the lesson's side of
+## `park_answer_prompt` (LessonLayer): show the parked prompt again.
 func unpark_answer_prompt() -> void:
 	restore_minimized()
 
