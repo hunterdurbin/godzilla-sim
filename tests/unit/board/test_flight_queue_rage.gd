@@ -10,6 +10,7 @@ extends GdUnitTestSuite
 ## state and the flight arrive in (host: state first; client: flight first).
 
 const States := preload("res://tests/fixtures/states.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
@@ -223,8 +224,7 @@ func test_a_stack_taller_than_its_drawn_layers_keeps_counting() -> void:
 	await get_tree().process_frame
 
 	assert_str(_badge(0)).is_equal(str(tall))
-	assert_int(_seats[0]._rage_cards.filter(func(c: Control) -> bool: return c.visible).size()) \
-			.is_equal(_seats[0].RAGE_STACK_LAYERS)
+	assert_int(BoardReads.rage_faces_shown(_seats[0])).is_equal(_seats[0].RAGE_STACK_LAYERS)
 	assert_bool(_seats[0].rage_card_rect(tall).has_area()).is_true()
 
 

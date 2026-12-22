@@ -4,17 +4,18 @@
 FlightQueue reaches each end of a card flight through a FlightPlace
 (docs/architecture/maintainability-patterns.md § T4,
 hunterdurbin/godzilla-sim-issue-tracker#265). The ratchet bans the twelve
-PlayerBoard methods the queue used to drive itself. Seven still exist —
-hold_count, hold_arrivals, land_arrival, release_flight_holds,
-flight_rect, flight_target, field_card — and live on only behind the
-migration-only LegacyPlace until each place kind has its own adapter
-(T4b: zones, strategy zones, monster, rage), and then they go.
+PlayerBoard methods the queue used to drive itself. Six still exist —
+hold_arrivals, land_arrival, release_flight_holds, flight_rect,
+flight_target, field_card — and live on only behind the migration-only
+LegacyPlace until each place kind has its own adapter (T4b: zones,
+strategy zones, monster), and then they go.
 The hand's three — claim_hand_departures, claim_hand_arrivals,
-land_hand_card — went with the hand's own place (T4a step 2), and the
+land_hand_card — went with the hand's own place (T4a step 2), the
 discard pile's two — hold_departures, release_departure — with its own
-place (T4a step 3); they stay banned so they cannot come back. The
-deck's own place (T4a step 4) removed no call: each LegacyPlace call it
-made, the rage stack or the field makes too.
+place (T4a step 3), and hold_count with the rage stack's (T4b step 2);
+they stay banned so they cannot come back. The deck's own place (T4a
+step 4) removed no call: each LegacyPlace call it made, the rage stack or
+the field made too.
 
 Flags a call of one of them (`name(` or `.name(`, not its `func` line)
 under scripts/ and scenes/ outside scenes/board/player_board.gd, which
@@ -93,7 +94,7 @@ def main(argv):
         for key, line in method_calls(path, read_lines(path)):
             hits.add(key, "%s:%d" % (path, line))
     return run(argv, hits, ALLOWLIST,
-               "Calls of PlayerBoard's flight methods (twelve banned, seven still on PlayerBoard) still waiting for their place's adapter (§ T4).",
+               "Calls of PlayerBoard's flight methods (twelve banned, six still on PlayerBoard) still waiting for their place's adapter (§ T4).",
                "check_flight_place_methods.py", "NEW flight method call",
                "Reach a board place through its FlightPlace (PlayerBoard.flight_place(area, index):"
                " hold, pose, take_off, land, reset), not through PlayerBoard's flight methods"

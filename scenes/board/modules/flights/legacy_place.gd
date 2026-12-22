@@ -3,14 +3,15 @@ extends FlightPlace
 
 ## Migration only (docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265): a board place behind the
-## place seam that still calls PlayerBoard's flight methods — the seven of
+## place seam that still calls PlayerBoard's flight methods — the six of
 ## the twelve the ratchet bans (check_flight_place_methods.py) that still
-## exist (`hold_count`, `hold_arrivals`, `land_arrival`,
-## `release_flight_holds`, `flight_rect`, `flight_target`, `field_card`)
-## exactly as FlightQueue called them before the seam, so the board looks
-## the same. Each place kind moves into its own adapter in turn (T4a, done:
-## the hand — HandPlace —, the discard pile — DiscardPlace — and the deck
-## — DeckPlace; T4b: zones, strategy zones, monster, rage), and then this
+## exist (`hold_arrivals`, `land_arrival`, `release_flight_holds`,
+## `flight_rect`, `flight_target`, `field_card`) exactly as FlightQueue
+## called them before the seam, so the board looks the same. Each place
+## kind moves into its own adapter in turn (T4a, done: the hand —
+## HandPlace —, the discard pile — DiscardPlace — and the deck —
+## DeckPlace; T4b: the rage stack and its supply — RagePlace,
+## RageSupplyPlace, done —, zones, strategy zones, monster), and then this
 ## class and the methods go.
 ##
 ## Until then the queue still makes the stand-ins (a card leaving the
@@ -23,7 +24,7 @@ const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 ## The board this place is on.
 var board: PlayerBoardScript
 ## The LogPlace area and index (zone 0-7, strategy zone 0-2, the zone a
-## monster flight names; -1 for a pile).
+## monster flight names; -1 for the monster deck).
 var area: String
 var index: int
 
@@ -54,24 +55,14 @@ func rect_pose() -> FlightPose:
 	return FlightPose.at_rect(board.flight_rect(area, index) if is_instance_valid(board) else Rect2())
 
 
-## A leaving end: the pile keeps counting its cards until each takes off
-## (`hold_count`).
+## A leaving end: the place keeps showing its cards (the queue stands in
+## the field's).
 class Leaving:
 	extends LeavingHold
-
-	func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
-		super(at, of_leg)
 
 	## The LegacyPlace this hold is on.
 	func _legacy() -> LegacyPlace:
 		return place as LegacyPlace
-
-	func start() -> void:
-		var legacy := _legacy()
-		if leg.comes_back() or not is_instance_valid(legacy.board):
-			return
-		if not leg.is_stack:
-			legacy.board.hold_count(legacy.area, leg.ids().size())
 
 	## The place's rect.
 	func pose(_k: int) -> FlightPose:
@@ -85,17 +76,12 @@ class Leaving:
 		if leg.kind == FlightQueue.KIND_SHOWCASE and leg.comes_back():
 			# An activation's card hides at its place only once it takes off.
 			legacy.board.hold_arrivals(legacy.area, [id], false, legacy.index)
-			return null
-		legacy.board.hold_count(legacy.area, -1)
 		return null
 
-## An arriving end: the pile or field place leaves its cards out until each
-## lands (`hold_arrivals`).
+## An arriving end: the field place leaves its cards out until each lands
+## (`hold_arrivals`).
 class Arriving:
 	extends ArrivingHold
-
-	func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
-		super(at, of_leg)
 
 	## The LegacyPlace this hold is on.
 	func _legacy() -> LegacyPlace:

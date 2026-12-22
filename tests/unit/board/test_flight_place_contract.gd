@@ -4,7 +4,8 @@ extends GdUnitTestSuite
 ## § T4, hunterdurbin/godzilla-sim-issue-tracker#265): every real place
 ## passes it, on a bare PlayerBoard.tscn (no GameBoard, no FlightQueue).
 ## Each case runs over every place of `_specs` — the hand, the deck, the
-## discard pile, a zone, a strategy zone, the monster, the rage stack — and
+## discard pile, a zone, a strategy zone, the monster, the rage stack and
+## its supply — and
 ## both ends of a flight there, and compares what the board shows
 ## (`_view`) rather than how the place keeps it:
 ## - `hold` gives a LeavingHold for a leaving end, an ArrivingHold for an
@@ -13,7 +14,8 @@ extends GdUnitTestSuite
 ## - `reset` drops every hold, and a hold made before it does nothing;
 ## - a place not shown poses `shown = false`.
 ## The places are `PlayerBoard.flight_place` (its BoardHandPlace,
-## DiscardPlace and DeckPlace; LegacyPlace for the kinds still migrating) and the replay
+## DiscardPlace, DeckPlace, RagePlace and RageSupplyPlace; LegacyPlace for
+## the kinds still migrating) and the replay
 ## viewer's HandPanelPlace (a hand-panel row of its own here); a new adapter
 ## joins `_specs`. The view
 ## counts the stand-ins a place made and has not handed over (`_root` is
@@ -127,6 +129,9 @@ func _specs() -> Array[Dictionary]:
 		{"area": LogPlace.AREA_RAGE, "index": -1,
 			"leave": [rage, rage, SUPPLY, CardFlight.CAUSE_RAGE_DECREASE],
 			"arrive": [rage, rage, SUPPLY, CardFlight.CAUSE_RAGE_INCREASE]},
+		{"area": SUPPLY, "index": -1,
+			"leave": [rage, rage, LogPlace.AREA_RAGE, CardFlight.CAUSE_RAGE_INCREASE],
+			"arrive": [rage, rage, LogPlace.AREA_RAGE, CardFlight.CAUSE_RAGE_DECREASE]},
 	]
 
 
@@ -508,3 +513,107 @@ func test_an_activation_on_the_deck_leaves_it_out_only_while_away() -> void:
 	back.land(0)
 	assert_int(_board.deck_shown_count()).is_equal(5)
 	place.reset()
+
+
+func test_the_rage_stack_counts_a_leaving_card_and_stands_it_in_on_the_slot_it_left() -> void:
+	var place := _board.flight_place(LogPlace.AREA_RAGE)
+	place.reset()
+	# A host's decrease of two: the state took them away already (four
+	# before it), and the stack counts them until each takes off.
+	var rage: Array = [CardFlight.RAGE_CARD_ID, CardFlight.RAGE_CARD_ID]
+	var held := _hold_at(LogPlace.AREA_RAGE, rage, true, SUPPLY,
+			CardFlight.CAUSE_RAGE_DECREASE) as LeavingHold
+	assert_int(_board.rage_stack_count()).is_equal(4)
+	assert_str(_board.rage_label.text).is_equal("4")
+	assert_that(held.pose(0).rect()).override_failure_message("the top card") \
+			.is_equal(_board.rage_card_rect(3))
+	var stand_in := held.take_off(0)
+	assert_int(_board.rage_stack_count()).is_equal(3)
+	assert_that(held.pose(0).rect()).override_failure_message("the slot it left") \
+			.is_equal(_board.rage_card_rect(3))
+	assert_object(stand_in).is_not_null()
+	if stand_in:
+		assert_bool(stand_in is TextureRect).override_failure_message("a rage-card face").is_true()
+		assert_vector(stand_in.global_position).is_equal_approx(
+				_board.rage_card_rect(3).position, Vector2(0.5, 0.5))
+		assert_float(stand_in.modulate.a).is_equal(1.0)
+		stand_in.free()
+	held.leg.stage = null # speed Off: the card still leaves, unstood
+	assert_object(held.take_off(1)).is_null()
+	assert_int(_board.rage_stack_count()).is_equal(2)
+	place.reset()
+
+
+func test_each_arriving_rage_card_lands_on_its_own_slot_read_live() -> void:
+	var place := _board.flight_place(LogPlace.AREA_RAGE)
+	place.reset()
+	# A host's increase of three: the state shows them already (none before).
+	var raised := _state([])
+	raised.rage = 3
+	_board.sync_to_state(raised)
+	var rage: Array = [CardFlight.RAGE_CARD_ID, CardFlight.RAGE_CARD_ID]
+	var first := _hold_at(LogPlace.AREA_RAGE, rage, false, SUPPLY,
+			CardFlight.CAUSE_RAGE_INCREASE) as ArrivingHold
+	var later := _hold_at(LogPlace.AREA_RAGE, [CardFlight.RAGE_CARD_ID], false, SUPPLY,
+			CardFlight.CAUSE_RAGE_INCREASE) as ArrivingHold
+	assert_int(_board.rage_stack_count()).is_equal(0)
+	var slots: Array[Rect2] = [first.pose(0).rect(), first.pose(1).rect(), later.pose(0).rect()]
+	assert_array(slots).is_equal(
+			[_board.rage_card_rect(0), _board.rage_card_rect(1), _board.rage_card_rect(2)])
+	first.land(0)
+	assert_int(_board.rage_stack_count()).is_equal(1)
+	# The others keep their slots as the ones before them land.
+	assert_that(first.pose(1).rect()).is_equal(_board.rage_card_rect(1))
+	assert_that(later.pose(0).rect()).is_equal(_board.rage_card_rect(2))
+	first.land(1)
+	later.land(0)
+	assert_int(_board.rage_stack_count()).is_equal(3)
+	place.reset()
+	_board.sync_to_state(_state([]))
+
+
+func test_the_rage_supply_poses_the_stack_slot_toward_the_seat_unseen() -> void:
+	var stack := _board.flight_place(LogPlace.AREA_RAGE)
+	var supply := _board.flight_place(SUPPLY)
+	stack.reset()
+	supply.reset()
+	var rage: Array = [CardFlight.RAGE_CARD_ID, CardFlight.RAGE_CARD_ID]
+	# One increase: both ends of the same flight, as FlightQueue holds them.
+	var here := LogPlace.location(0, SUPPLY)
+	var there := LogPlace.location(0, LogPlace.AREA_RAGE)
+	var flight := CardFlight.make(rage, here, there, CardFlight.CAUSE_RAGE_INCREASE, 1)
+	var kind := FlightQueue.KIND_DIRECT
+	var away := supply.hold(FlightLeg.new(flight, here, true, kind, false, _root)) as LeavingHold
+	var onto := stack.hold(FlightLeg.new(flight, there, false, kind, false, _root)) as ArrivingHold
+	assert_str(_board.rage_label.text).override_failure_message("the supply holds nothing") \
+			.is_equal("0")
+	var down := Vector2(0.0, _board.rage_card_rect(0).size.y * RageSupplyPlace.TOWARD_SEAT)
+	for k in range(2):
+		var pose := away.pose(k)
+		assert_bool(pose.shown).is_true()
+		assert_float(pose.alpha).is_equal(0.0)
+		assert_that(pose.rect()).is_equal(Rect2(onto.pose(k).rect().position + down,
+				onto.pose(k).size))
+	var stand_in := away.take_off(1)
+	assert_object(stand_in).is_not_null()
+	if stand_in:
+		assert_vector(stand_in.global_position).is_equal_approx(
+				_board.rage_card_rect(1).position + down, Vector2(0.5, 0.5))
+		assert_float(stand_in.modulate.a).is_equal(0.0)
+		stand_in.free()
+	assert_str(_board.rage_label.text).is_equal("0")
+	stack.reset()
+	supply.reset()
+	_board.sync_to_state(_state([]))
+	# A decrease: the supply lands each card below the slot it left.
+	var leaving := _hold_at(LogPlace.AREA_RAGE, [CardFlight.RAGE_CARD_ID], true, SUPPLY,
+			CardFlight.CAUSE_RAGE_DECREASE) as LeavingHold
+	var landing := _hold_at(SUPPLY, [CardFlight.RAGE_CARD_ID], false, LogPlace.AREA_RAGE,
+			CardFlight.CAUSE_RAGE_DECREASE) as ArrivingHold
+	var left := leaving.take_off(0)
+	if left:
+		left.free()
+	assert_that(landing.pose(0).rect()).is_equal(Rect2(leaving.pose(0).rect().position + down,
+			leaving.pose(0).size))
+	assert_float(landing.pose(0).alpha).is_equal(0.0)
+	stack.reset()
