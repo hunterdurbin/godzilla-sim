@@ -176,8 +176,8 @@ func _view() -> Dictionary:
 	var view := {
 		"stand-ins": stand_ins,
 		"deck": _board._deck_count_badge.text,
-		"discard": _board._discard_count_badge.text,
-		"discard_top": _board._discard_last_id,
+		"discard": _board.discard_shown().size(),
+		"discard_top": _top_discard(),
 		"rage": "%s/%d" % [_board.rage_label.text, _board.rage_stack_count()],
 	}
 	for card: Control in _hand.get_cards():
@@ -190,6 +190,12 @@ func _view() -> Dictionary:
 		view["%s %d" % place] = "%s %s" % [str(card.card_data.get("id", "")),
 				str(not PlayerBoardScript.is_in_flight(card))] if card else "none"
 	return view
+
+
+## The id of the discard pile's top card as it shows ("" for none).
+func _top_discard() -> String:
+	var shown := _board.discard_shown()
+	return str(shown.back().get("id", "")) if not shown.is_empty() else ""
 
 
 func _label(spec: Dictionary, leaving: bool) -> String:
@@ -308,8 +314,8 @@ func test_the_discard_pile_stands_in_its_leaving_card_face_up_where_it_showed() 
 		# D9 has left the pile in the state already (a host's board): the
 		# pile shows it, on top, until it takes off.
 		var held := _discard_leaving("D9", LogPlace.AREA_HAND if not showcase else LogPlace.AREA_ZONE, cause)
-		assert_str(_board._discard_count_badge.text).override_failure_message(cause).is_equal("3")
-		assert_str(_board._discard_last_id).override_failure_message(cause).is_equal("D9")
+		assert_int(_board.discard_shown().size()).override_failure_message(cause).is_equal(3)
+		assert_str(_top_discard()).override_failure_message(cause).is_equal("D9")
 		var stood := held.pose(0)
 		# A direct flight fills the pile, a Showcase a card-shaped rect in it.
 		if showcase:
@@ -330,8 +336,8 @@ func test_the_discard_pile_stands_in_its_leaving_card_face_up_where_it_showed() 
 				.is_equal_approx(stood.size, Vector2(0.5, 0.5))
 		stand_in.free()
 		# The pile no longer shows it.
-		assert_str(_board._discard_count_badge.text).override_failure_message(cause).is_equal("2")
-		assert_str(_board._discard_last_id).override_failure_message(cause).is_equal("D2")
+		assert_int(_board.discard_shown().size()).override_failure_message(cause).is_equal(2)
+		assert_str(_top_discard()).override_failure_message(cause).is_equal("D2")
 	_board.flight_place(LogPlace.AREA_DISCARD).reset()
 
 
@@ -342,11 +348,24 @@ func test_an_activation_on_the_discard_pile_leaves_it_out_only_while_away() -> v
 	var flight := CardFlight.make(["D2"], here, here, CardFlight.CAUSE_ACTIVATE, 1)
 	var away := place.hold(FlightLeg.new(flight, here, true, FlightQueue.KIND_SHOWCASE, false, _root)) as LeavingHold
 	var back := place.hold(FlightLeg.new(flight, here, false, FlightQueue.KIND_SHOWCASE, false, _root)) as ArrivingHold
-	assert_str(_board._discard_last_id).is_equal("D2")
+	assert_str(_top_discard()).is_equal("D2")
 	assert_object(away.take_off(0)).override_failure_message("it never leaves: no stand-in").is_null()
-	assert_str(_board._discard_count_badge.text).is_equal("1")
-	assert_str(_board._discard_last_id).is_equal("D1")
+	assert_int(_board.discard_shown().size()).is_equal(1)
+	assert_str(_top_discard()).is_equal("D1")
 	back.land(0)
-	assert_str(_board._discard_count_badge.text).is_equal("2")
-	assert_str(_board._discard_last_id).is_equal("D2")
+	assert_int(_board.discard_shown().size()).is_equal(2)
+	assert_str(_top_discard()).is_equal("D2")
+	place.reset()
+
+
+func test_the_discard_pile_stands_nothing_in_without_a_stage() -> void:
+	# The queue clears a leg's stage when it lands a card at speed Off
+	# (FlightQueue._take_off_place): the card still leaves the pile.
+	var place := _board.flight_place(LogPlace.AREA_DISCARD)
+	place.reset()
+	var held := _discard_leaving("D9", LogPlace.AREA_HAND, CardFlight.CAUSE_ADD_TO_HAND)
+	held.leg.stage = null
+	assert_object(held.take_off(0)).is_null()
+	assert_int(_board.discard_shown().size()).is_equal(2)
+	assert_str(_top_discard()).is_equal("D2")
 	place.reset()
