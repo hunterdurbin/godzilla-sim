@@ -497,7 +497,8 @@ class_name ArrivingHold extends FlightHold     # the end a card lands on
 func pose(k: int) -> FlightPose                # read live while landing (follows the fan, the field card)
 func land(k: int) -> void                      # card k landed: show it, counts catch up
 
-class FlightPose: xf, size, follow (live Control), card_data, face_down, alpha, shown, animate (in-place motion)
+class FlightPose: xf, size, follow (live Control), card_data, face_down, alpha, shown,
+                 animate (in-place motion: func(duration) -> Signal)
 ```
 
 - **Seam.** FlightQueue gets places through one injected `places: Callable` (location → FlightPlace). It keeps the choreography: timing, groups, stagger, Showcase, flips, `Entry.next`, speed and `is_busy`. Its per-flight pairing of the two ends is a private `Trip` helper.
@@ -507,11 +508,12 @@ class FlightPose: xf, size, follow (live Control), card_data, face_down, alpha, 
   - `FakePlace` in tests.
   - During migration only, `LegacyPlace`, which wraps today's 12 methods.
 - **What moves into places:** the hand's frame lists, late claim and placeholders; the pile counts and the jostle; the discard's leaving and arriving cards; the field's `_field_incoming` / `show_under` / stand-in depth / −90° fit. Out of FlightQueue go `holds_source` (the monster's cross-seat victory step), `_rage_airborne` and the `_stand_ins_at` scan.
-  - The deck's jostle (`PlayerBoard.jostle_deck`) stays on PlayerBoard through T4a: it moves with T4b's in-place motion, and T4b decides what `FlightPose.animate` means (hunterdurbin/godzilla-sim-issue-tracker#266).
+  - **In-place motion** (hunterdurbin/godzilla-sim-issue-tracker#266). `FlightPose.animate` is a `Callable`, `func(duration: float) -> Signal`, or empty for a pose that does not move. The place plays the motion, and the signal reports its end (an empty Signal: nothing plays). The queue passes the duration, so speed and timing stay in the queue. The one motion today is the deck's jostle: `DeckPlace.jostle`, its shuffle pose's `animate`, which the queue plays for `JOSTLE_TIME / speed`. `DeckPlace.reset` settles it.
 - **Rules.**
   - Each `k` takes off at most once and lands once. A second call, or a call after `reset`, does nothing (epoch).
   - At speed Off nothing is held. If speed drops to Off mid-queue, the queue calls `take_off` then `land` without asking for a pose.
   - A place that isn't shown returns `shown = false`, and the card lands with no flight.
+  - An in-place motion plays only from a shown pose, and never at Off (no pose is asked). A motion that `reset` cuts short lands nothing (epoch).
 - **Tests.** A shared contract test (`test_flight_place_contract.gd`) that every real place must pass, built on bare `PlayerBoard.tscn` nodes without GameBoard. Queue tests use `FakePlace`.
 - **Not built: a Stage seam** (2D tweens vs VR 3D). It has no second adapter until the VR layer plays flights, so it would be hypothetical.
 - **Migration.**
