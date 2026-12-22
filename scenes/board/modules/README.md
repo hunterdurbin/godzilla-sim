@@ -82,8 +82,13 @@ rotated −90° in their slots. Rects of board cards come from
 
 1. Create `snake_case.gd` here extending the BoardModule base.
 2. Wire it in GameBoard.tscn under the module container node.
-3. Read board state via forwarded fields (add a forwarding property on
-   game_board.gd if missing); never duplicate state.
+3. Expose the module node on game_board.gd (an `@onready var` field, as
+   `asks`, `look`, `input_router`); callers call it directly
+   (`_board.look.show_card_zoom(card_data)`). Don't add a GameBoard function or
+   property that only forwards to a module:
+   `scripts/tools/check_game_board_forwarders.py` fails on a new one, and
+   its allowlist of today's only shrinks
+   (hunterdurbin/godzilla-sim-issue-tracker#280). Never duplicate state.
 4. If it holds match state, connect `_session.match_reset` to a private
    `_on_match_reset()` in `_ready`, beside its `session_started` connect,
    and reset that state there, and only there (a public reset others call

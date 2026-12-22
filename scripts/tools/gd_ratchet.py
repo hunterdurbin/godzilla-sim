@@ -262,6 +262,21 @@ def func_chunks(text):
             for name, c in acc.items()}
 
 
+def statements(lines):
+    """The logical statements of GDScript source lines: trailing comments
+    stripped, blank lines dropped, and a line that continues the one above
+    it (inside brackets or a multi-line string, after a trailing `\\`)
+    joined to it with a space. Indentation is not kept."""
+    out = []
+    for line, cont in zip(lines, _continued(lines)):
+        s = strip_comment(line).strip()
+        if cont and out:
+            out[-1] += " " + s
+        elif s:
+            out.append(s)
+    return out
+
+
 def func_signature(header):
     """(prefix, params, tail) of a one-line func header: params split at
     top-level commas, tail is what follows `)` (return type and `:`, plus an
