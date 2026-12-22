@@ -26,7 +26,8 @@ Also flags an engine function that reports to TriggerDispatcher
 (`dispatcher.trigger_*(`) AFTER it crushes -- a `crush_now(` call or a call to
 a function of the same file that calls it (an inner-class method called as
 `<Class>.<method>(`) -- the reverse of ADR 0005's order
-(write, report, crush; hunterdurbin/godzilla-sim-issue-tracker#88).
+(write, report, crush; hunterdurbin/godzilla-sim-issue-tracker#88). An
+ALLOWED function is exempt from that too, with its reason.
 
 A zone write inside an inner class's method (a column-0 `class Name:` block)
 is flagged outright: func_chunks lumps every inner class into the module-level
@@ -57,10 +58,14 @@ WRITE_RE = re.compile(
 # `change_finish` module, so another settle( is no hook.
 HOOK_RE = re.compile(r"\bcrush_now\s*\(|\bchange_finish\s*\.\s*settle(?:_all)?\s*\(")
 REPORT_RE = re.compile(r"\bdispatcher\s*\.\s*trigger_\w+\s*\(")
-# "<file>::<func>" -> why it writes without crushing.
+# "<file>::<func>" -> why it writes without crushing, or reports after its
+# Crush hook.
 ALLOWED = {
     "scripts/effects/monster_mover.gd::place_at_start":
         "the starting zone at match setup: not a move, every zone is empty",
+    "scripts/core/actions/phase_actions.gd::execute_end_phase_burst_discard":
+        "its settle is a PILE change, which crushes nothing (ADR 0013); the trigger_burst_discard after it "
+        "is no change report but the Burst card's on_burst_discard resolving on the spot (12.5.2)",
 }
 
 
@@ -130,6 +135,8 @@ def report_after_crush(path, text):
     but a call to an inner-class method that crushes counts as a crush."""
     helper_re = _crushing_call_re(text)
     for name, chunk in func_chunks(_without_inner_classes(text)).items():
+        if "%s::%s" % (path, name) in ALLOWED:
+            continue
         lines = [strip_comment(l) for l in chunk.body.split("\n")]
         crushed = False
         for l in lines:
@@ -285,6 +292,11 @@ def self_test():
     }
     bad.extend(src for src, expect in order_cases.items()
                if bool(list(report_after_crush(p, src))) != expect)
+    late_src = "func f() -> void:\n\tchange_finish.settle(c)\n\tdispatcher.trigger_x(0, c)\n"
+    ALLOWED["%s::f" % p] = "self-test"
+    if list(report_after_crush(p, late_src)):
+        bad.append("ALLOWED report after the hook flagged")
+    del ALLOWED["%s::f" % p]
     for b in bad:
         print("SELF-TEST mismatch: " + b.replace("\n", "\\n"))
     return not bad

@@ -66,6 +66,7 @@ enum Kind {
 	DECK_PUT,  ## cards put on a deck, or shuffled into it
 	DRAW,  ## cards drawn
 	REVEAL,  ## cards revealed where they are (5.10.1)
+	ACTIVATION,  ## a resolving ability's card shown where it sits (CheckTiming.open_ability_entry)
 	RAGE,  ## a monster's Rage changed (RageMover)
 }
 
@@ -140,6 +141,7 @@ func _build_kinds() -> Dictionary[Kind, KindRow]:
 		Kind.DECK_PUT: _row(none, none, Crush.NONE),
 		Kind.DRAW: _row(_report_draw, _signal_cards_drawn, Crush.NONE),
 		Kind.REVEAL: _row(none, none, Crush.NONE),
+		Kind.ACTIVATION: _row(none, none, Crush.NONE),
 		Kind.RAGE: _row(_report_rage, _signal_rage_gained_on_increase, Crush.NONE),
 	}
 	return table
@@ -254,7 +256,7 @@ func _announce_flight(changes: Array[Change]) -> void:
 			if leg.leaving:
 				CardFlight.fly_leaving(events, leg.cards, leg.from, leg.to, leg.cause, group)
 			else:
-				CardFlight.emit(events, leg.cards, leg.from, leg.to, leg.cause, group, leg.revealed)
+				CardFlight.emit(events, leg.cards, leg.from, leg.to, leg.cause, group, leg.revealed, leg.by_play)
 	for change in changes:
 		if change.shuffled:
 			CardFlight.emit_deck_shuffle(events, change.player_id)

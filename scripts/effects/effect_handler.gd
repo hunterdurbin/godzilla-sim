@@ -110,6 +110,7 @@ func setup(p_game_state: GameState, p_input: PlayerInput = null) -> void:
 	check_timing.game_state = game_state
 	check_timing.destruction = destruction
 	check_timing.leave_zone = leave_zone
+	check_timing.change_finish = change_finish
 	check_timing.h = self
 	for m: EffectModule in [dispatcher, destruction, mover, monster_mover, enter_zone, leave_zone, rage_mover, value_change, lasting_modifier, queries, change_finish]:
 		m.wire(self)

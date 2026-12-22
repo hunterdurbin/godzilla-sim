@@ -193,14 +193,6 @@ static func new_group(events: GameEvents) -> int:
 	return events.next_flight_group() if events else -1
 
 
-## Emit the draw of `cards` by seat `player_id`: deck → hand, one group.
-## Every draw primitive calls it (the start-phase draw, the end-phase
-## refill, CardMover.draw_cards).
-static func emit_draw(events: GameEvents, player_id: int, cards: Array) -> void:
-	emit(events, cards, LogPlace.location(player_id, LogPlace.AREA_DECK),
-			LogPlace.location(player_id, LogPlace.AREA_HAND), CAUSE_DRAW)
-
-
 ## The flight as `viewer` (a seat; -1 for none) receives it: a card that
 ## leaves and enters hidden areas, unrevealed, keeps its id only for the
 ## viewer whose hand it leaves or enters — the drawer sees its own draw, the opponent a

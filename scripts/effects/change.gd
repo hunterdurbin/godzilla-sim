@@ -26,6 +26,9 @@ class Leg:
 	## A stack leaving: its tokens are removed from the game instead
 	## (CardFlight.fly_leaving).
 	var leaving: bool = false
+	## An activation its card's own play set off (CardFlight KEY_BY_PLAY:
+	## the board plays it as no flight).
+	var by_play: bool = false
 
 
 ## One top card's Move between zones (ZONE_MOVE, SWAP): what its
@@ -68,7 +71,7 @@ var flight_group: int = -1
 var shuffled: bool = false
 
 ## The top card the change is about (ENTER, MONSTER_PLAY, STRATEGY_PLAY,
-## LEAVE, DESTROY, STRATEGY_LEFT).
+## LEAVE, DESTROY, STRATEGY_LEFT); ACTIVATION: the resolving ability's card.
 var card: Dictionary = {}
 ## Its zone index (ENTER, LEAVE, DESTROY); STRATEGY_PLAY: its strategy zone.
 var zone: int = -1
@@ -407,11 +410,12 @@ static func hand_discard(pid: int, discarded: Array[Dictionary], cause: CardMove
 	return change
 
 
-## Hand / deck / discard pile traffic: `moved` went from `cards_from` to
-## `cards_to`, flying as `flight_cause` (face up when `revealed`); from {}
-## (no known origin) it flies nothing. It reports nothing, whatever the
-## areas: a return from the discard pile that its watchers see is
-## `return_from_discard`.
+## Hand / deck / discard pile traffic (and the Burst card, from the
+## invading monster to the discard pile, 12.5.2.1): `moved` went from
+## `cards_from` to `cards_to`, flying as `flight_cause` (face up when
+## `revealed`); from {} (no known origin) it flies nothing. It reports
+## nothing, whatever the areas: a return from the discard pile that its
+## watchers see is `return_from_discard`.
 static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, flight_cause: String,
 		log_token: Dictionary = {}, revealed: bool = false) -> Change:
 	var side := LogPlace.side_of(cards_to) if not cards_to.is_empty() else LogPlace.side_of(cards_from)
@@ -425,7 +429,8 @@ static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, fli
 
 
 ## `stack` went from `cards_from` to `pid`'s discard pile with no Leave
-## (the cards under a zone card, a stack under a strategy card), a token
+## (the cards under a zone card, a stack under a strategy card, an illegal
+## card in a strategy zone: 11.4.1), a token
 ## removed from the game instead (9.1.4.2), flying as `flight_cause`; from
 ## {} (no known place) it flies nothing. Reports nothing (PILE).
 ## `log_token`: the discard's line, or {}.
@@ -498,6 +503,24 @@ static func reveal(shown: Array, at: Dictionary) -> Change:
 	change.from = at
 	change.to = at
 	change.legs = [_leg(shown, at, at, CardFlight.CAUSE_REVEAL, true)]
+	return change
+
+
+## `shown`, the card of `pid`'s ability now resolving, was shown where it
+## sits, `at` (a public board place), and stays there (CardFlight
+## CAUSE_ACTIVATE, from = to; CheckTiming.open_ability_entry). Not a
+## reveal (5.10.1: it shows no hidden card) and no change of place: no
+## line, report or crush. `set_off_by_play`: its card's own play set the
+## ability off (the leg's `by_play`).
+static func activation(pid: int, shown: Dictionary, at: Dictionary, set_off_by_play: bool) -> Change:
+	var change := _make(ChangeFinish.Kind.ACTIVATION, pid)
+	change.cards = [shown]
+	change.from = at
+	change.to = at
+	change.card = shown
+	var leg := _leg([shown], at, at, CardFlight.CAUSE_ACTIVATE)
+	leg.by_play = set_off_by_play
+	change.legs = [leg]
 	return change
 
 

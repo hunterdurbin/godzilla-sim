@@ -59,6 +59,7 @@ var _ROWS: Dictionary = {
 	ChangeFinish.Kind.DECK_PUT: _row_deck_put,
 	ChangeFinish.Kind.DRAW: _row_draw,
 	ChangeFinish.Kind.REVEAL: _row_reveal,
+	ChangeFinish.Kind.ACTIVATION: _row_activation,
 	ChangeFinish.Kind.RAGE: _row_rage,
 }
 
@@ -356,6 +357,11 @@ func _row_draw(s: Dictionary) -> Array:
 
 func _row_reveal(_s: Dictionary) -> Array:
 	return [ChangeFinish.Change.reveal([_card("R1")], _at(0, LogPlace.AREA_HAND)), ["flight:reveal"]]
+
+
+func _row_activation(_s: Dictionary) -> Array:
+	# Not a change of place: its flight alone, from = to.
+	return [ChangeFinish.Change.activation(0, _card("A1"), _at(0, LogPlace.AREA_ZONE, 3), false), ["flight:activate"]]
 
 
 func _row_rage(s: Dictionary) -> Array:
