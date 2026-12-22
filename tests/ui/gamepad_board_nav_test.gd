@@ -835,7 +835,7 @@ func _ready() -> void:
 	_assert_no_focus(board, "empty-hand Sort stop")
 
 	# --- Effects area: stack rows as cursor stops + the Select toggle ---
-	var stack: Node = board.get_node("EffectStackPanel")
+	var stack: EffectStackPanel = board.effect_stack
 	var local_pid: int = board._session.table.viewer()
 	stack.show_stack([
 		{"base_id": "ESD01-016", "label": "Pending A", "player_id": local_pid, "status": "pending"},

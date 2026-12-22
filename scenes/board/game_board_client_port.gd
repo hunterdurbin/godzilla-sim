@@ -88,7 +88,7 @@ func set_card_highlight(player_id: int, card_id: String, on: bool) -> void:
 
 
 func show_effect_stack(rows: Array[Dictionary]) -> void:
-	_board._show_remote_effect_stack(rows)
+	_board.effect_stack.show_stack(rows)
 
 
 # --- Turn flow and applied state ---
