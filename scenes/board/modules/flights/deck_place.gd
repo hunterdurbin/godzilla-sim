@@ -7,8 +7,8 @@ extends PilePlace
 ## cards, what its count shows (`shown_count`; the board draws it on
 ## `changed`) and a shuffle's jostle
 ## (hunterdurbin/godzilla-sim-issue-tracker#266). A PilePlace: the holds,
-## the incoming cards and `changed` are the base's, the leaving count and
-## the jostle this pile's.
+## the incoming cards, the leaving count (`shown_count`) and `changed` are
+## the base's, the poses and the jostle this pile's.
 ##
 ## Leaving: the deck keeps counting each card until it takes off
 ## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11), whether the state
@@ -46,23 +46,13 @@ signal settled
 const JOSTLE_SHIFT := 0.12
 const JOSTLE_LAYERS := 8
 
-## How many cards flights will take off the deck and have not yet.
-var _leaving_count: int = 0
 ## The jostle playing, or null.
 var _jostle: Tween = null
 
 
 func _reset() -> void:
-	_leaving_count = 0
 	super()
 	_settle()
-
-
-## `deck_size` (the main deck in the last synced state) as the deck counts
-## it now: with the cards still to take off it that it no longer holds, and
-## without the ones still flying to it.
-func shown_count(deck_size: int) -> int:
-	return maxi(0, deck_size + _leaving_count - _incoming.size())
 
 
 ## Where a card stands on the deck: the deck's rect, face down; unshown,
@@ -121,19 +111,6 @@ func _settle() -> void:
 		for back in board.deck_backs():
 			_shift_back(0.0, back)
 	settled.emit()
-
-
-## The deck counts the cards of `leg` until each takes off.
-func _note_leaving(leg: FlightLeg) -> void:
-	_leaving_count += leg.ids().size()
-	changed.emit()
-
-
-## The deck stops counting card `k`. No stand-in (the deck shows no card).
-func _took_off(_held: LeavingHold, _k: int) -> Control:
-	_leaving_count = maxi(0, _leaving_count - 1)
-	changed.emit()
-	return null
 
 
 ## The deck's rect, face down; a shuffle's jostles the deck in place

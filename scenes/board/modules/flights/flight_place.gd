@@ -67,3 +67,14 @@ func reset() -> void:
 ## What `reset` drops, for an adapter.
 func _reset() -> void:
 	pass
+
+
+## Card `k` of leaving end `held` stood in where it stood: `make(stage,
+## pose)`, under the leg's stage at the hold's pose. Null without a stage
+## (speed Off, `FlightLeg.stage`: no pose is asked) or for a pose not shown
+## (nothing is made). For an adapter's `take_off`.
+static func stand_in_if_shown(held: LeavingHold, k: int, make: Callable) -> Control:
+	if held.leg.stage == null:
+		return null
+	var stood := held.pose(k)
+	return make.call(held.leg.stage, stood) if stood.shown else null

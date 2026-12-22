@@ -107,9 +107,11 @@ var _discard_place: DiscardPlace = null
 ## The main deck as a flight place (`flight_place`; made on first use): it
 ## keeps the cards flying to and from the deck.
 var _deck_place: DeckPlace = null
-## The rage stack and its supply as flight places (`flight_place`; made on
-## first use): the stack keeps the rage cards flying to and from it.
+## The rage stack as a flight place (`flight_place`; made on first use): it
+## keeps the rage cards flying to and from the stack.
 var _rage_place: RagePlace = null
+## The rage supply as a flight place (`flight_place`; made on first use): it
+## holds nothing, posing where the stack's cards fly from and to.
 var _rage_supply_place: RageSupplyPlace = null
 ## The other places flights leave and land on, by "area|index"
 ## (`flight_place`; LegacyPlace until each kind has its adapter).

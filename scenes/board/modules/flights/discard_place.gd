@@ -50,8 +50,8 @@ func shown_pile(pile: Array[Dictionary]) -> Array[Dictionary]:
 		var id := str(card.get("id", ""))
 		if id.is_empty() or _last_index_of(shown, id) < 0:
 			shown.append(card)
-	for id in _incoming:
-		var i := _last_index_of(shown, id)
+	for flying in _incoming:
+		var i := _last_index_of(shown, flying.id)
 		if i >= 0:
 			shown.remove_at(i)
 	return shown
@@ -67,8 +67,9 @@ func pose_at(as_card: bool) -> FlightPose:
 	return FlightPose.at_rect(FlightQueue.card_rect_in(rect) if as_card else rect)
 
 
-## The pile shows the cards of `leg` until each takes off.
-func _note_leaving(leg: FlightLeg) -> void:
+## The pile shows the cards of `leg` until each takes off (it keeps the
+## cards, not a count).
+func _on_leaving(leg: FlightLeg) -> void:
 	for raw_id: Variant in leg.ids():
 		var id := str(raw_id)
 		var card := StateCodec.id_to_card(id)
@@ -79,7 +80,7 @@ func _note_leaving(leg: FlightLeg) -> void:
 
 ## The pile stops showing card `k` and stands it in where it showed. No
 ## stand-in without a stage (speed Off) or for a pile not shown.
-func _took_off(held: LeavingHold, k: int) -> Control:
+func _on_took_off(held: LeavingHold, k: int) -> Control:
 	var id := held.leg.id_at(k)
 	var card: Dictionary = {}
 	for i in range(_leaving.size()):
@@ -88,12 +89,8 @@ func _took_off(held: LeavingHold, k: int) -> Control:
 			_leaving.remove_at(i)
 			break
 	changed.emit()
-	if held.leg.stage == null:
-		return null
-	var stood := held.pose(k)
-	if not stood.shown:
-		return null
-	return FlightQueue.stand_in(held.leg.stage, id, card, false, stood)
+	return stand_in_if_shown(held, k, func(stage: Node, stood: FlightPose) -> Control:
+		return FlightQueue.stand_in(stage, id, card, false, stood))
 
 
 ## The pile's rect, card-shaped for a Showcase (a play from the pile).
