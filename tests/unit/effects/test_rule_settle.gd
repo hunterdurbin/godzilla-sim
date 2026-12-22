@@ -15,10 +15,10 @@ const FinishSpy := preload("res://tests/fixtures/change_finish_spy.gd")
 
 
 ## A session over `opts` tracing log lines, card flights (with their group
-## and KEY_BY_PLAY) and cards_drawn, with the change finish of PhaseActions
-## (the facade's, which ActionResolver reads), CheckTiming and LeaveZone
-## spied on (FinishSpy, its reports on a ReportSpy: nothing really enters
-## standby).
+## and KEY_BY_PLAY) and cards_drawn, with the change finish spied on
+## (FinishSpy, its reports on a ReportSpy: nothing really enters standby):
+## the facade's, which PhaseActions and CheckTiming read, and LeaveZone's
+## own.
 func _traced(opts: Dictionary = {}) -> Dictionary:
 	var state := States.make_state(opts)
 	var s := States.make_session(state)
@@ -40,7 +40,6 @@ func _traced(opts: Dictionary = {}) -> Dictionary:
 	finish_spy.dispatcher = FinishSpy.ReportSpy.new(trace)
 	s["real_finish"] = handler.change_finish
 	handler.change_finish = finish_spy
-	handler.check_timing.change_finish = finish_spy
 	handler.leave_zone.change_finish = finish_spy
 	s["spy"] = finish_spy
 	return s
@@ -214,4 +213,15 @@ func test_an_illegal_strategy_zone_card_settles_one_silent_discard() -> void:
 	assert_dict(flight[CardFlight.KEY_TO]).is_equal(LogPlace.location(0, LogPlace.AREA_DISCARD))
 	assert_bool(_p0(s).strategy_zones[0].is_empty()).is_true()
 	assert_str(str(_p0(s).discard_pile[0].get("id"))).is_equal("B1")
+	_teardown(s)
+
+
+func test_an_illegal_token_in_a_strategy_zone_is_removed_with_no_line() -> void:
+	# Change.stack_discarded logs nothing for a stack of tokens only (9.1.4.2).
+	var s := _traced({"p0": {"strategy_zones": [Cards.battle(1, 5000, "TK", [CardEnums.CardTrait.TOKEN])]}})
+
+	_check_timing(s).perform_rule_actions()
+
+	assert_array(s["trace"]).is_equal(["settle:PILE", "flight:remove_from_game", "settled:PILE"])
+	assert_array(_p0(s).discard_pile).is_empty()
 	_teardown(s)

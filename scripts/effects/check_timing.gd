@@ -38,10 +38,10 @@ extends RefCounted
 ## (read-only via active_player_id / active_card).
 ##
 ## Dependencies (wired by EffectHandler.setup): game_state, the destroy
-## module (crush), the leave module (11.4 illegal cards), the change finish
-## (the activation flight, an illegal strategy-zone card), and the facade
-## `h` for what it owns — the order-choice prompt, the highlight signals and
-## the GameEvents bus.
+## module (crush), the leave module (11.4 illegal cards), and the facade
+## `h` for what it owns — the order-choice prompt, the highlight signals,
+## the GameEvents bus and the change finish (`h.change_finish`: the
+## activation flight, an illegal strategy-zone card).
 
 ## open_ability_entry's `cause` for an ability resolved on the spot: the
 ## cause scope open now.
@@ -50,9 +50,6 @@ const CAUSE_OPEN := -2
 var game_state: GameState
 var destruction: DestructionEngine
 var leave_zone: LeaveZone
-## The change finish (ADR 0013): the activation flight and an illegal
-## strategy-zone card settle there.
-var change_finish: ChangeFinish
 var h: EffectHandler
 
 ## Player whose ability is currently resolving (-1 = none).
@@ -124,7 +121,6 @@ func teardown() -> void:
 	h = null
 	destruction = null
 	leave_zone = null
-	change_finish = null
 	game_state = null
 
 
@@ -296,7 +292,7 @@ func _settle_activation(player_id: int, card: Dictionary, by_play: bool) -> void
 	## is looked at first: monster cards carry no per-copy id, so both seats
 	## may hold the same one. A card on no board place (in the resolution
 	## area) or in a hidden area (a hand, a deck) flies nothing.
-	if h.events == null or game_state == null or change_finish == null:
+	if game_state == null or h.change_finish == null:
 		return
 	var id := str(card.get("id", ""))
 	var at: Dictionary = {}
@@ -307,7 +303,7 @@ func _settle_activation(player_id: int, card: Dictionary, by_play: bool) -> void
 	if LogPlace.is_hidden_area(at):
 		return # a card in a hand or deck shows nothing on the board
 	if not at.is_empty():
-		change_finish.settle(ChangeFinish.Change.activation(player_id, card, at, by_play))
+		h.change_finish.settle(ChangeFinish.Change.activation(card, at, by_play))
 
 
 func close_ability_entry(eid: int, drop_if_empty: bool = false) -> void:
@@ -485,11 +481,10 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 		if player.strategy_zones[i].get("card_type") != CardEnums.CardType.STRATEGY:
 			var illegal := player.clear_strategy_zone(i)
 			CardMover.banish_or_discard(player, [illegal])
-			# A token is banished (9.1.4.2): no line.
-			var line: Dictionary = {} if PlayerState.is_token(illegal) \
-					else GameLog.strategy_left(player.player_id, illegal.get("id", ""))
-			change_finish.settle(ChangeFinish.Change.stack_discarded(player.player_id, [illegal],
-					LogPlace.location(player.player_id, LogPlace.AREA_STRATEGY, i), CardFlight.CAUSE_ILLEGAL_CARD, line))
+			# A token is banished (9.1.4.2): stack_discarded logs no line for it.
+			h.change_finish.settle(ChangeFinish.Change.stack_discarded(player.player_id, [illegal],
+					LogPlace.location(player.player_id, LogPlace.AREA_STRATEGY, i), CardFlight.CAUSE_ILLEGAL_CARD,
+					GameLog.strategy_left(player.player_id, illegal.get("id", ""))))
 			changed = true
 
 	return changed

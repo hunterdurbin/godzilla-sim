@@ -71,7 +71,7 @@ var flight_group: int = -1
 var shuffled: bool = false
 
 ## The top card the change is about (ENTER, MONSTER_PLAY, STRATEGY_PLAY,
-## LEAVE, DESTROY, STRATEGY_LEFT); ACTIVATION: the resolving ability's card.
+## LEAVE, DESTROY, STRATEGY_LEFT).
 var card: Dictionary = {}
 ## Its zone index (ENTER, LEAVE, DESTROY); STRATEGY_PLAY: its strategy zone.
 var zone: int = -1
@@ -433,14 +433,16 @@ static func pile(moved: Array, cards_from: Dictionary, cards_to: Dictionary, fli
 ## card in a strategy zone: 11.4.1), a token
 ## removed from the game instead (9.1.4.2), flying as `flight_cause`; from
 ## {} (no known place) it flies nothing. Reports nothing (PILE).
-## `log_token`: the discard's line, or {}.
+## `log_token`: the discard's line, or {}; a stack of tokens only logs
+## nothing, whatever the line: none of it reaches the discard pile.
 static func stack_discarded(pid: int, stack: Array, cards_from: Dictionary, flight_cause: String,
 		log_token: Dictionary) -> Change:
 	var change := _make(ChangeFinish.Kind.PILE, pid)
 	change.cards = stack
 	change.from = cards_from
 	change.to = LogPlace.location(pid, LogPlace.AREA_DISCARD)
-	change.log_tokens = _tokens([log_token])
+	if not CardMover.discarded_of(stack).is_empty():
+		change.log_tokens = _tokens([log_token])
 	var face_up := false  # not KEY_REVEALED, as the stack always flew (fly_leaving)
 	var tokens_leave := true  # a token is removed from the game (CardFlight.fly_leaving)
 	change.legs = _legs_from(stack, cards_from, change.to, flight_cause, face_up, tokens_leave)
@@ -506,18 +508,18 @@ static func reveal(shown: Array, at: Dictionary) -> Change:
 	return change
 
 
-## `shown`, the card of `pid`'s ability now resolving, was shown where it
-## sits, `at` (a public board place), and stays there (CardFlight
-## CAUSE_ACTIVATE, from = to; CheckTiming.open_ability_entry). Not a
-## reveal (5.10.1: it shows no hidden card) and no change of place: no
-## line, report or crush. `set_off_by_play`: its card's own play set the
-## ability off (the leg's `by_play`).
-static func activation(pid: int, shown: Dictionary, at: Dictionary, set_off_by_play: bool) -> Change:
-	var change := _make(ChangeFinish.Kind.ACTIVATION, pid)
+## `shown`, the card of an ability now resolving, was shown where it sits,
+## `at` (a public board place; its side is the change's player), and stays
+## there (CardFlight CAUSE_ACTIVATE, from = to;
+## CheckTiming.open_ability_entry). Not a reveal (5.10.1: it shows no
+## hidden card) and no change of place: no line, report or crush.
+## `set_off_by_play`: its card's own play set the ability off (the leg's
+## `by_play`).
+static func activation(shown: Dictionary, at: Dictionary, set_off_by_play: bool) -> Change:
+	var change := _make(ChangeFinish.Kind.ACTIVATION, LogPlace.side_of(at))
 	change.cards = [shown]
 	change.from = at
 	change.to = at
-	change.card = shown
 	var leg := _leg([shown], at, at, CardFlight.CAUSE_ACTIVATE)
 	leg.by_play = set_off_by_play
 	change.legs = [leg]
