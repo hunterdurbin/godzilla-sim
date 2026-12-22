@@ -60,10 +60,7 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var _session: GameSession = $GameSession
 @onready var _sync: MultiplayerSync = $GameSession/MultiplayerSync
 @onready var _log_chat: LogChat = $LogChat
-## The turn/phase tracker and each seat's auto settings:
-## `turn_tracker.player_settings[seat]` (the confirmation flow's reads),
-## `update_turn_tracker(player, phase, sub)` (a client's applied state,
-## GameBoardClientPort), `show_player_names()`, `set_collapsed(on)`.
+## scenes/board/modules/README.md, `turn_tracker.gd` row.
 @onready var turn_tracker: TurnTrackerModule = $TurnTrackerModule
 @onready var _first_player: FirstPlayerUI = $FirstPlayerUI
 @onready var _end_game: EndGameController = $EndGameController
@@ -81,10 +78,7 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## input while it plays.
 @onready var flight_queue: FlightQueue = $FlightQueue
 @onready var _mobile: MobileLayout = $MobileLayout
-## The pending-effect stack panel on the right edge:
-## `effect_stack.show_stack(rows)` (a client's rows, GameBoardClientPort),
-## `effect_stack.panel_top` (an All Together table puts it below the
-## opponents' row), `has_rows()` and `stack_base_ids()`.
+## scenes/board/modules/README.md, `effect_stack_panel.gd` row.
 @onready var effect_stack: EffectStackPanel = $EffectStackPanel
 @onready var _sys_menu: SystemMenuController = $SystemMenuController
 @onready var _layout: BoardLayoutController = $BoardLayoutController
@@ -95,19 +89,14 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## (hunterdurbin/godzilla-sim-issue-tracker#260). Read `asks.view` /
 ## `asks.is_open(kind)`.
 @onready var asks: BoardAsks = $BoardAsks
-## Effect zone / card highlights and the card-attention pulse (a hovered
-## effect prompt or stack row): `highlights.set_card_attention(loc, on)`.
+## scenes/board/modules/README.md, `effect_highlight_controller.gd` row.
 @onready var highlights: EffectHighlightController = $EffectHighlightController
 ## All the board's looking: zoom, previews, the grid viewers, the minimize
 ## chip (hunterdurbin/godzilla-sim-issue-tracker#279).
 @onready var look: LookController = $LookController
 @onready var _lobby_bot: LobbyBotController = $LobbyBotController
-## The controller cursor over the board: `pad_nav.cursor_control()` (the
-## element under it, null while the pad is not driving the board) and
-## `pad_nav.any_overlay_open()` (a board overlay has the input) — the
-## lesson layer's pad-A pulse and dim checks
-## (hunterdurbin/godzilla-sim-issue-tracker#190).
-@onready var pad_nav: GamepadBoardNav = $GamepadBoardNav
+## scenes/board/modules/README.md, `gamepad_board_nav.gd` row.
+@onready var nav: GamepadBoardNav = $GamepadBoardNav
 ## Spotlight / controller-nav name table (public: the lesson runner reads it).
 @onready var board_targets: BoardTargets = $BoardTargets
 @onready var board_editor_overlay: BoardEditorOverlayUI = $BoardEditorOverlay
@@ -1054,13 +1043,13 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		# Bumper focus (LB log / RB tracker) returns the cursor first — the
 		# nav consumes B before the ladder can skip prompts or open dialogs.
-		if pad_nav and pad_nav.consume_cancel_for_bumper_return():
+		if nav.consume_cancel_for_bumper_return():
 			get_viewport().set_input_as_handled()
 			return
 		# Likewise a Select-toggle roam away from a mandatory choice: B
 		# returns the cursor to the choice instead of falling through (B ON
 		# the choice still hits the mandatory refusal below).
-		if pad_nav and pad_nav.consume_cancel_for_effects_return():
+		if nav.consume_cancel_for_effects_return():
 			get_viewport().set_input_as_handled()
 			return
 		if look.cancel_zoom():

@@ -789,7 +789,7 @@ func _enter_bumper_region(target: String) -> void:
 	# never feels dead; restored on return.
 	if _board._is_mobile_layout:
 		_mobile().set_tracker_tray_open(true)
-	elif _board.turn_tracker._collapsed:
+	elif _board.turn_tracker.is_collapsed():
 		_board.turn_tracker.set_collapsed(false)
 		_tracker_uncollapsed = true
 	_rebuild_map()

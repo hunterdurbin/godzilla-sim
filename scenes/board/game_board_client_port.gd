@@ -98,7 +98,7 @@ func receive_action_context(actions: Array[int], playable: Dictionary) -> void:
 
 
 func apply_state(current_player_id: int, phase: CardEnums.GamePhase, sub_phase: int) -> void:
-	_board.turn_tracker.update_turn_tracker(current_player_id, phase, sub_phase)
+	_board.turn_tracker.queue_phase(current_player_id, phase, sub_phase)
 	_board._sync_boards()
 	_board._update_hand_visibility(current_player_id)
 

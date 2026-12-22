@@ -454,8 +454,7 @@ func _on_client_state_applied() -> void:
 
 
 func _turn_label_text() -> String:
-	var label: Label = board.turn_tracker._turn_label
-	return label.text if label != null else ""
+	return board.turn_tracker.turn_label_text()
 
 
 ## In-memory prompt-settings shaping (tracker dicts are never persisted):
