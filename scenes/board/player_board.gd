@@ -94,16 +94,17 @@ var _monster_deck_count_badge: Label = null
 # still holds on it (flights that have not left yet).
 var _deck_size: int = 0
 var _held_counts: Dictionary[String, int] = {}
-## The discard pile in the last synced state, and the cards still flying to
-## a pile (`hold_arrivals`): it shows neither until they land.
+## The discard pile in the last synced state (its flight place,
+## `_discard_place`, says how it shows while flights play).
 var _discard_pile: Array[Dictionary] = []
+## The cards still flying to a pile (`hold_arrivals`): the deck and the
+## rage stack show none until they land.
 var _incoming_ids: Dictionary[String, Array] = {}
-## The cards flights will take off the discard pile, not left yet
-## (`hold_departures`): it keeps showing them until each takes off
-## (hunterdurbin/godzilla-sim-issue-tracker#248).
-var _leaving_cards: Array[Dictionary] = []
 ## The hand as a flight place (`flight_place`; made on first use).
 var _hand_place: BoardHandPlace = null
+## The discard pile as a flight place (`flight_place`; made on first use):
+## it keeps the cards flying to and from the pile.
+var _discard_place: DiscardPlace = null
 ## The other places flights leave and land on, by "area|index"
 ## (`flight_place`; LegacyPlace until each kind has its adapter).
 var _flight_places: Dictionary[String, FlightPlace] = {}
@@ -1109,20 +1110,12 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 		_set_label_autofit(threat_label, _format_number(total_threat))
 
 
-## Discard: the top card face up and the count badge, leaving out the cards
-## still flying to it (`hold_arrivals`;
+## Discard: the top card face up and the count badge, as its flight place
+## shows the pile while flights play (`DiscardPlace.shown_pile`: the cards
+## still to take off it kept, those still flying to it left out;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
 func _render_discard() -> void:
-	var shown := _discard_pile.duplicate()
-	# Cards still to take off the pile show on it until they do (a host or
-	# solo board took them off already; a client's state keeps them anyway).
-	for card in _leaving_cards:
-		if _last_index_of(shown, str(card.get("id", ""))) < 0 or str(card.get("id", "")).is_empty():
-			shown.append(card)
-	for id: String in _incoming_ids.get(LogPlace.AREA_DISCARD, []):
-		var i := _last_index_of(shown, id)
-		if i >= 0:
-			shown.remove_at(i)
+	var shown := _discard_flight_place().shown_pile(_discard_pile)
 	var discard_size: int = shown.size()
 	if _discard_count_badge:
 		_discard_count_badge.text = "%d" % discard_size
@@ -1165,11 +1158,14 @@ func _render_deck() -> void:
 ## hand) as FlightQueue sees it, one per place
 ## (docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265). The hand is its
-## BoardHandPlace (whatever `index`: a hand has none); every other place is
-## for now a LegacyPlace over the methods below.
+## BoardHandPlace (whatever `index`: a hand has none), the discard pile its
+## DiscardPlace; every other place is for now a LegacyPlace over the
+## methods below.
 func flight_place(area: String, index: int = -1) -> FlightPlace:
 	if area == LogPlace.AREA_HAND:
 		return _hand_flight_place()
+	if area == LogPlace.AREA_DISCARD:
+		return _discard_flight_place()
 	var key := "%s|%d" % [area, index]
 	if not _flight_places.has(key):
 		_flight_places[key] = LegacyPlace.new(self, area, index)
@@ -1182,6 +1178,7 @@ func flight_place(area: String, index: int = -1) -> FlightPlace:
 ## have hidden cards no flight still holds).
 func reset_flight_places() -> void:
 	_hand_flight_place().reset()
+	_discard_flight_place().reset()
 	for place: FlightPlace in _flight_places.values():
 		place.reset()
 	release_flight_holds()
@@ -1199,9 +1196,9 @@ func hold_count(area: String, delta: int) -> void:
 ## `card_ids` are flying to `area`: the pile leaves those cards out of its
 ## count and top card until each lands (`land_arrival`;
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 11), so a card that
-## reaches it unanimated meanwhile still shows on top. The discard pile
-## (LogPlace.AREA_DISCARD), the deck's count (LogPlace.AREA_DECK) and the
-## rage stack (LogPlace.AREA_RAGE) show it, and on the field (a zone, the monster) the card on top of a zone
+## reaches it unanimated meanwhile still shows on top. The deck's count
+## (LogPlace.AREA_DECK) and the rage stack (LogPlace.AREA_RAGE) show it
+## (the discard pile is its own place, DiscardPlace), and on the field (a zone, the monster) the card on top of a zone
 ## hides while its id is held; under a strategy card, its stack badge
 ## (hunterdurbin/godzilla-sim-issue-tracker#246).
 ##
@@ -1231,31 +1228,6 @@ func hold_arrivals(area: String, card_ids: Array, show_under: bool = false, inde
 ## is one place, whatever zone it stands in.
 static func _field_key(area: String, index: int) -> String:
 	return "%s|%d" % [area, -1 if area == LogPlace.AREA_MONSTER else index]
-
-
-## `card_ids` will fly off the discard pile (LogPlace.AREA_DISCARD, a
-## public pile: every id is known): it keeps showing them on top, counted,
-## until each takes off (`release_departure`;
-## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
-func hold_departures(area: String, card_ids: Array) -> void:
-	if area != LogPlace.AREA_DISCARD:
-		return
-	for id: Variant in card_ids:
-		var card := StateCodec.id_to_card(str(id))
-		card["id"] = str(id)
-		_leaving_cards.append(card)
-	_render_discard()
-
-
-## The card `card_id` took off `area` (`hold_departures`).
-func release_departure(area: String, card_id: String) -> void:
-	if area != LogPlace.AREA_DISCARD:
-		return
-	for i in range(_leaving_cards.size()):
-		if str(_leaving_cards[i].get("id", "")) == card_id:
-			_leaving_cards.remove_at(i)
-			break
-	_render_discard()
 
 
 ## A shuffle's jostle: how far each card back slides (over the deck's
@@ -1322,9 +1294,7 @@ func land_arrival(area: String, card_id: String, index: int = -1) -> void:
 
 ## Redraw `area` after its held count or arrivals changed.
 func _render_arrivals(area: String) -> void:
-	if area == LogPlace.AREA_DISCARD:
-		_render_discard()
-	elif area == LogPlace.AREA_DECK:
+	if area == LogPlace.AREA_DECK:
 		_render_deck()
 	elif area == LogPlace.AREA_RAGE:
 		_render_rage()
@@ -1398,27 +1368,15 @@ func _render_field_holds() -> void:
 			show_after_flight(card)
 
 
-## The index of the last card of `cards` with instance id `id`; for a blank
-## id ("", a card this viewer may not see), the last card. -1 for none.
-static func _last_index_of(cards: Array, id: String) -> int:
-	if id.is_empty():
-		return cards.size() - 1
-	for i in range(cards.size() - 1, -1, -1):
-		if str(cards[i].get("id", "")) == id:
-			return i
-	return -1
-
-
 ## Drop every pile and field hold (a rematch, a queue cleared mid-flight;
-## the hand's own place shows its cards, `reset_flight_places`).
+## the hand's and the discard pile's own places show their cards,
+## `reset_flight_places`).
 func release_flight_holds() -> void:
 	_held_counts.clear()
 	_incoming_ids.clear()
 	_field_incoming.clear()
-	_leaving_cards.clear()
 	_settle_deck()
 	_render_deck()
-	_render_discard()
 	_render_rage()
 	_render_field_holds()
 	_render_strategy_badges()
@@ -1468,6 +1426,15 @@ func _hand_flight_place() -> BoardHandPlace:
 	if _hand_place == null:
 		_hand_place = BoardHandPlace.new(self)
 	return _hand_place
+
+
+## The discard pile's flight place (`flight_place`), made on first use: the
+## pile redraws whenever it changes.
+func _discard_flight_place() -> DiscardPlace:
+	if _discard_place == null:
+		_discard_place = DiscardPlace.new(self)
+		_discard_place.changed.connect(_render_discard)
+	return _discard_place
 
 
 ## Hide `card` until its flight lands (`show_after_flight`): a hand card
@@ -1806,7 +1773,9 @@ func reset_visuals() -> void:
 
 	# Reset discard card display
 	_discard_pile.clear()
-	_leaving_cards.clear()
+	# The pile's flight place drops its holds too (a rematch, a replay step).
+	if _discard_place:
+		_discard_place.reset()
 	_strategy_under_ids = [[], [], []]
 	if _discard_card:
 		_discard_card.visible = false

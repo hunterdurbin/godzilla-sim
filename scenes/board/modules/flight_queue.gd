@@ -22,8 +22,8 @@ extends Node
 ## holds' `pose`s; `clear` resets every board's places and every other
 ## place it used. The queue keeps the
 ## choreography; each place keeps its holds and counts. On a game board the
-## places are each seat's `PlayerBoard.flight_place` (the hand's HandPlace;
-## LegacyPlace for the other kinds for now).
+## places are each seat's `PlayerBoard.flight_place` (the hand's HandPlace,
+## the discard pile's DiscardPlace; LegacyPlace for the other kinds for now).
 ##
 ## Playing: flights of one engine operation (`CardFlight.KEY_GROUP`) fly
 ## together, each card `STAGGER` after the one before; groups play one

@@ -9,8 +9,8 @@ extends RefCounted
 ## flips, speed); each place keeps its own holds, stand-ins and counts.
 ##
 ## Adapters: `PlayerBoard.flight_place(area, index)` (the board: its hand
-## is a BoardHandPlace, the other kinds go through `LegacyPlace` while they
-## migrate), the replay viewer's hand panels (HandPanelPlace; both hands
+## is a BoardHandPlace, its discard pile a DiscardPlace, the other kinds go
+## through `LegacyPlace` while they migrate), the replay viewer's hand panels (HandPanelPlace; both hands
 ## share HandPlace) and the tests' FakePlace. Every real place passes
 ## tests/unit/board/test_flight_place_contract.gd.
 ##

@@ -3,14 +3,15 @@ extends FlightPlace
 
 ## Migration only (docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265): a board place behind the
-## place seam that still calls PlayerBoard's flight methods — the nine of
+## place seam that still calls PlayerBoard's flight methods — the seven of
 ## the twelve the ratchet bans (check_flight_place_methods.py) that still
-## exist (`hold_count`, `hold_arrivals`, `hold_departures`, `release_departure`,
-## `land_arrival`, `release_flight_holds`, `flight_rect`, `flight_target`,
-## `field_card`) exactly as FlightQueue called them before the seam, so the
-## board looks the same. Each place kind moves into its own adapter in turn
-## (T4a: the hand — HandPlace, done — discard, deck; T4b: zones, strategy
-## zones, monster, rage), and then this class and the methods go.
+## exist (`hold_count`, `hold_arrivals`, `land_arrival`,
+## `release_flight_holds`, `flight_rect`, `flight_target`, `field_card`)
+## exactly as FlightQueue called them before the seam, so the board looks
+## the same. Each place kind moves into its own adapter in turn (T4a: the
+## hand — HandPlace — and the discard pile — DiscardPlace — done, deck;
+## T4b: zones, strategy zones, monster, rage), and then this class and the
+## methods go.
 ##
 ## Until then the queue still makes the stand-ins (a card leaving the
 ## field) and fits a card in a pose's rect: these poses are the board's raw
@@ -54,7 +55,7 @@ func rect_pose() -> FlightPose:
 
 
 ## A leaving end: the pile keeps counting its cards until each takes off
-## (`hold_count`) and the discard pile keeps showing them (`hold_departures`).
+## (`hold_count`).
 class Leaving:
 	extends LeavingHold
 
@@ -71,7 +72,6 @@ class Leaving:
 			return
 		if not leg.is_stack:
 			legacy.board.hold_count(legacy.area, leg.ids().size())
-			legacy.board.hold_departures(legacy.area, leg.ids())
 
 	## The place's rect.
 	func pose(_k: int) -> FlightPose:
@@ -87,8 +87,6 @@ class Leaving:
 			legacy.board.hold_arrivals(legacy.area, [id], false, legacy.index)
 			return null
 		legacy.board.hold_count(legacy.area, -1)
-		# A card off the discard pile: the pile stops showing it now.
-		legacy.board.release_departure(legacy.area, id)
 		return null
 
 	func _id(k: int) -> String:
