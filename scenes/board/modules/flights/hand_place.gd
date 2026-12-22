@@ -33,14 +33,12 @@ var _waiting: Array[Control] = []
 var _hidden: Array[Control] = []
 
 
-func hold(leg: FlightLeg) -> FlightHold:
-	if leg.leaving:
-		var leaving := Leaving.new(self, leg)
-		leaving.start()
-		return leaving
-	var arriving := Arriving.new(self, leg)
-	arriving.start()
-	return arriving
+func _leaving_hold(leg: FlightLeg) -> LeavingHold:
+	return Leaving.new(self, leg)
+
+
+func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
+	return Arriving.new(self, leg)
 
 
 func _reset() -> void:
