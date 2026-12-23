@@ -319,6 +319,47 @@ func test_a_hold_made_before_reset_does_nothing() -> void:
 			_place(spec).reset()
 
 
+func test_a_leg_taken_on_is_handed_nothing_over() -> void:
+	# A field move a pending flight takes on (FlightLeg.taken_on): that
+	# flight's card flies on, so no place stands one in for it.
+	for spec in _specs():
+		_place(spec).reset()
+		_prepare(spec, true)
+		var end: Array = spec["leave"]
+		var here := LogPlace.location(0, spec["area"], spec["index"])
+		var flight := CardFlight.make(end[0], here, LogPlace.location(0, end[2]), end[3], 1)
+		var leg := _leg(flight, here, true, false)
+		leg.taken_on = true
+		var held := _place(spec).hold(leg) as LeavingHold
+		var stand_in := held.take_off(0)
+		assert_object(stand_in).override_failure_message(_label(spec, true)).is_null()
+		if stand_in:
+			stand_in.free()
+		_place(spec).reset()
+
+
+func test_a_showcase_lands_unshown_or_card_shaped() -> void:
+	# FlightQueue lands a Showcase at its pose's own fit (FlightPose.card_xf),
+	# so a shown pose is card-shaped: an activation's card comes back to it.
+	# Every place a Showcase can land on: a public card place. Not a hidden
+	# area (CheckTiming flies no activation there) or the rage area (rage
+	# cards are no cards, 3.4.2.1).
+	for spec in _specs():
+		var area: String = spec["area"]
+		if LogPlace.HIDDEN_AREAS.has(area) or area in [LogPlace.AREA_RAGE, SUPPLY]:
+			continue
+		_place(spec).reset()
+		_prepare(spec, false)
+		var ids: Array = spec["arrive"][0]
+		var held := _hold_at(spec["area"], ids, false, spec["area"], CardFlight.CAUSE_ACTIVATE,
+				spec["index"], _place(spec))
+		var pose := held.pose(0)
+		if pose.shown:
+			assert_float(pose.size.x / pose.size.y).override_failure_message(_label(spec, false)) \
+					.is_equal_approx(FlightQueue.CARD_ASPECT, 0.001)
+		_place(spec).reset()
+
+
 func test_a_place_not_shown_poses_unshown() -> void:
 	_board.visible = false
 	_hand.visible = false

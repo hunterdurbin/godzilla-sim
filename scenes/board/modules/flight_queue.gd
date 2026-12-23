@@ -569,18 +569,24 @@ static func put_card(fly: Control, xf: Transform2D) -> void:
 ## Card `k` of `entry` takes off its leaving place (`LeavingHold.take_off`).
 ## A stand-in the place hands over is the queue's from now on; a leg taken
 ## on (`FlightLeg.taken_on`) has its card handed on by the flight before it
-## (`Entry.next`), and its place hands nothing over. At speed Off (switched
-## to mid-queue) the card lands with no flight and no pose asked: its leg
-## loses its stage first, so the place stands nothing in (`FlightLeg.stage`).
+## (`Entry.next`), and its place hands nothing over (one that does breaks
+## the place contract: its stand-in is freed). At speed Off (switched to
+## mid-queue) the card lands with no flight and no pose asked: its leg loses
+## its stage first, so the place stands nothing in (`FlightLeg.stage`).
 func _take_off_place(entry: Entry, k: int) -> void:
 	if entry.leaving == null:
 		return
 	if _group_speed <= 0.0:
 		entry.leaving.leg.stage = null
 	var handed := entry.leaving.take_off(k)
-	if handed:
-		entry.stand_ins[k] = handed
-		_flying.append(handed)
+	if handed == null:
+		return
+	if entry.stand_ins[k] != null:
+		push_error("FlightQueue: a place handed over a stand-in for a card already handed on")
+		handed.queue_free()
+		return
+	entry.stand_ins[k] = handed
+	_flying.append(handed)
 
 
 ## Drop everything queued or flying, show every held card and count

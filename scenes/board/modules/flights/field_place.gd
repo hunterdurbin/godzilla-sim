@@ -240,7 +240,7 @@ class Leaving:
 	func _take_off(k: int) -> Control:
 		var field := _field()
 		if leg.comes_back():
-			if leg.kind == FlightQueue.KIND_SHOWCASE:
+			if leg.is_showcase():
 				field.hold_ids([leg.id_at(k)], false)
 			return null
 		if k < 0 or k >= _stand_ins.size() or not is_instance_valid(_stand_ins[k]):
@@ -261,7 +261,7 @@ class Arriving:
 	func start() -> void:
 		if not leg.comes_back():
 			var field := _field()
-			var show_under := leg.kind == FlightQueue.KIND_SHOWCASE
+			var show_under := leg.is_showcase()
 			field.hold_ids(leg.ids(), show_under)
 
 	## The slot's pose; a Showcase's follows the slot's card, with the card
@@ -269,7 +269,7 @@ class Arriving:
 	func pose(_k: int) -> FlightPose:
 		var field := _field()
 		var out := field.pose_for(leg)
-		if leg.kind == FlightQueue.KIND_SHOWCASE:
+		if leg.is_showcase():
 			out.follow = field.slot_card()
 			out.card_data = field.holds.top_card(field.area, field.index)
 		return out

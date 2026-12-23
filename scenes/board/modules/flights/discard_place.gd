@@ -95,13 +95,18 @@ func _on_took_off(held: LeavingHold, k: int) -> Control:
 
 ## The pile's rect, card-shaped for a Showcase (a play from the pile).
 func _leaving_pose(held: LeavingHold, _k: int) -> FlightPose:
-	return pose_at(held.leg.kind == FlightQueue.KIND_SHOWCASE)
+	return _pose_for(held.leg)
 
 
 ## The pile's rect, face up (a public pile); card-shaped for a Showcase
 ## (an activation's card coming back to the pile).
 func _arriving_pose(held: ArrivingHold, _k: int) -> FlightPose:
-	return pose_at(held.leg.kind == FlightQueue.KIND_SHOWCASE)
+	return _pose_for(held.leg)
+
+
+## Either end of `leg` on the pile: card-shaped for a Showcase.
+func _pose_for(leg: FlightLeg) -> FlightPose:
+	return pose_at(leg.is_showcase())
 
 
 ## The index of the last card of `cards` with instance id `id`; for a blank
