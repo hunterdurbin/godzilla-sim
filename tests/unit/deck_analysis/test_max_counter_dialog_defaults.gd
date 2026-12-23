@@ -151,7 +151,7 @@ func test_negative_bonus_line_is_red() -> void:
 
 ## The number a rendered cell contributes to the total: its counter-power
 ## line plus its "… to total" line (an empty cell's "—" contributes 0).
-## Parses the one `_format_number` token per line, not every digit in it.
+## Parses the one `NumberFormat.thousands` token per line, not every digit in it.
 static func _cell_sum(cell: Dictionary) -> int:
 	var number := RegEx.create_from_string("[-+]?\\d{1,3}(,\\d{3})*")
 	var sum := 0
