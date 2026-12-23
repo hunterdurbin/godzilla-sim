@@ -77,7 +77,7 @@ func _show_choice() -> void:
 
 	var container := VBoxContainer.new()
 	container.name = "FirstPlayerContainer"
-	if _board._is_mobile_layout:
+	if _board.mobile.is_mobile_layout:
 		container.anchor_left = 0.3
 		container.anchor_right = 0.7
 		container.anchor_top = 1.0
@@ -92,14 +92,14 @@ func _show_choice() -> void:
 	var btn_first := Button.new()
 	btn_first.text = tr("STR_GB_GO_FIRST")
 	btn_first.custom_minimum_size.x = 325
-	btn_first.size_flags_horizontal = Control.SIZE_SHRINK_END if not _board._is_mobile_layout else Control.SIZE_EXPAND_FILL
+	btn_first.size_flags_horizontal = Control.SIZE_SHRINK_END if not _board.mobile.is_mobile_layout else Control.SIZE_EXPAND_FILL
 	btn_first.pressed.connect(_on_chosen.bind(true))
 	container.add_child(btn_first)
 
 	var btn_second := Button.new()
 	btn_second.text = tr("STR_GB_GO_SECOND")
 	btn_second.custom_minimum_size.x = 325
-	btn_second.size_flags_horizontal = Control.SIZE_SHRINK_END if not _board._is_mobile_layout else Control.SIZE_EXPAND_FILL
+	btn_second.size_flags_horizontal = Control.SIZE_SHRINK_END if not _board.mobile.is_mobile_layout else Control.SIZE_EXPAND_FILL
 	btn_second.pressed.connect(_on_chosen.bind(false))
 	container.add_child(btn_second)
 

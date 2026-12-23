@@ -68,7 +68,7 @@ func _ready() -> void:
 
 
 func set_prompt_dim(active: bool) -> void:
-	if _board._is_mobile_layout:
+	if _board.mobile.is_mobile_layout:
 		active = false # Mobile log lives in a slide-out tray — never dim it
 	if active == _prompt_dim_active:
 		return
@@ -111,10 +111,8 @@ func scroll_log(lines: int) -> void:
 ## mobile floating chat bar. Shared by the pad_chat button and A on the
 ## LB-focused log panel.
 func focus_chat() -> void:
-	if _board._is_mobile_layout:
-		var mobile: Node = _board.get_node_or_null("MobileLayout")
-		if mobile:
-			mobile._open_mobile_chat_bar()
+	if _board.mobile.is_mobile_layout:
+		_board.mobile.open_chat_bar()
 	elif _chat_input and _chat_input.is_visible_in_tree():
 		_chat_input.grab_focus()
 
@@ -212,4 +210,4 @@ func receive_chat(sender_player_id: int, text: String) -> void:
 	var token := {"type": "chat", "sender_id": sender_player_id, "text": filtered}
 	log_tokens.append(token)
 	_show(token)
-	_board._notify_mobile_log_chat()
+	_board.mobile.notify_chat_message()

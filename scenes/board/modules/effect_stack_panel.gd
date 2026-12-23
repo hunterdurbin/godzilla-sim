@@ -186,7 +186,7 @@ func _ensure_panel() -> void:
 	# top-right button column stays reachable past the panel's edge without
 	# fully hiding the opponent deck/discard piles; a min-size overflow
 	# expands DOWNWARD from the anchor point, which is what we want here.
-	var top: float = 100.0 if _board._is_mobile_layout else 52.0
+	var top: float = 100.0 if _board.mobile.is_mobile_layout else 52.0
 	if panel_top >= 0.0:
 		top = panel_top
 	_panel.anchor_left = 1.0

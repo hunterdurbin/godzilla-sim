@@ -90,7 +90,7 @@ func set_hand_expanded(expanded: bool) -> void:
 		return
 
 	var rect := local_space.get_global_rect()
-	var expand_offset: float = MOBILE_HAND_EXPAND_OFFSET if _board._is_mobile_layout else HAND_EXPAND_OFFSET
+	var expand_offset: float = MOBILE_HAND_EXPAND_OFFSET if _board.mobile.is_mobile_layout else HAND_EXPAND_OFFSET
 	var y_offset := -expand_offset if hand_expanded else 0.0
 	var target_y := rect.position.y + rect.size.y / 2.0 + y_offset
 
@@ -157,7 +157,7 @@ func raise_offset(local: bool) -> float:
 		return OPPONENT_HAND_EXPAND_OFFSET if opponent_hand_expanded else 0.0
 	if not hand_expanded:
 		return 0.0
-	return -(MOBILE_HAND_EXPAND_OFFSET if _board._is_mobile_layout else HAND_EXPAND_OFFSET)
+	return -(MOBILE_HAND_EXPAND_OFFSET if _board.mobile.is_mobile_layout else HAND_EXPAND_OFFSET)
 
 
 ## Lowers an expanded local hand out of a placement's way, keeping it

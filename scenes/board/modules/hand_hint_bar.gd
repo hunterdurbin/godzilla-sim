@@ -37,7 +37,7 @@ func _ready() -> void:
 
 
 func _refresh() -> void:
-	if _board._is_mobile_layout or not GamepadHelper.is_using_gamepad():
+	if _board.mobile.is_mobile_layout or not GamepadHelper.is_using_gamepad():
 		_cluster.visible = false
 		return
 	var nav: GamepadBoardNav = _board.get_node("GamepadBoardNav")

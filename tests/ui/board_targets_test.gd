@@ -84,7 +84,7 @@ func _run_layout(label: String, mobile: bool, local_pid: int) -> void:
 	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(board)
 	await _tick(40) # solo game boot + (mobile) restyle settle
-	_check(board._is_mobile_layout == mobile, "%s: mobile layout is %s" % [label, board._is_mobile_layout])
+	_check(board.mobile.is_mobile_layout == mobile, "%s: mobile layout is %s" % [label, board.mobile.is_mobile_layout])
 	var viewer: int = board._session.table.viewer()
 	_check(viewer == local_pid, "%s: local seat is %d" % [label, viewer])
 	var targets: BoardTargets = board.get_node_or_null("BoardTargets") as BoardTargets
@@ -179,12 +179,12 @@ func _check_buttons(label: String, board: Node, targets: BoardTargets, mobile: b
 		var button: Button = board.get(BUTTONS[target_name])
 		_check(targets.control_of(target_name) == button,
 			"%s: %s does not resolve to %s" % [label, target_name, BUTTONS[target_name]])
-	var fab: Control = board.get_node("MobileLayout").fab_main_button() if mobile else null
+	var fab: Control = board.mobile.fab_main_button() if mobile else null
 	# End Main is a standalone pill on mobile, never behind the FAB.
 	_check(targets.press_target("ActionPanel/Row2/EndMain") == board.btn_end_main,
 		"%s: End Main press target is not the End Main button" % label)
 	if mobile:
-		_check(not board.get_node("MobileLayout").fab_expanded(), "%s: FAB starts expanded" % label)
+		_check(not board.mobile.fab_expanded(), "%s: FAB starts expanded" % label)
 		_check(targets.press_target("ActionPanel/Row1/PlayBattle") == fab,
 			"%s: collapsed FAB: Play Battle press target is not the FAB" % label)
 		_check(targets.rect_of("ActionPanel/Row1/PlayBattle") == PlayerBoardScript.drawn_rect(fab),
@@ -232,7 +232,7 @@ func _check_groups_and_cards(label: String, board: Node, targets: BoardTargets) 
 
 ## Opened, the FAB and the trays give way to the elements themselves.
 func _check_mobile_reveal(label: String, board: Node, targets: BoardTargets) -> void:
-	var mobile: Node = board.get_node("MobileLayout")
+	var mobile: MobileLayout = board.mobile
 	_check(targets.press_target("TurnTracker/P1Main") == mobile.tracker_toggle_button(),
 		"%s: closed tray: P1Main press target is not the tracker tab" % label)
 	_check(targets.press_target("LogPanel") == mobile.log_toggle_button(),
@@ -248,5 +248,5 @@ func _check_mobile_reveal(label: String, board: Node, targets: BoardTargets) -> 
 	_check(targets.rect_of("TurnTracker/P1Main") == PlayerBoardScript.drawn_rect(label_node).abs(),
 		"%s: open tray: P1Main spotlight is not the label" % label)
 	mobile.set_tracker_tray_open(false)
-	mobile._collapse_fab_instant()
+	mobile.collapse_fab_instant()
 	await _tick(5)

@@ -13,7 +13,7 @@ extends Node
 ##
 ## Function bodies moved verbatim from game_board.gd; the "board bridge"
 ## section below resolves the identifiers they reference. The bridge thins
-## out as later steps move the remaining owners (mobile FAB, confirmation).
+## out as later steps move the remaining owners (confirmation).
 ##
 ## It binds no engine prompt signal: EffectUIRouter hands each prompt to
 ## the handler GameBoard registers, which opens its ask. The board's
@@ -187,14 +187,8 @@ var _match: MatchView:
 var _action_pending: bool:
 	get: return _board._action_pending
 	set(v): _board._action_pending = v
-var _is_mobile_layout: bool:
-	get: return _board._is_mobile_layout
 var _awaiting_confirmation: bool:
 	get: return _board._awaiting_confirmation
-var _fab_container: Control:
-	get: return _board._fab_container
-var _fab_action_btns: Array[Button]:
-	get: return _board._fab_action_btns
 
 # --- Board bridge: helpers still owned by the board ---
 ## Every game action and board-prompt answer goes through the board's
@@ -468,10 +462,7 @@ func _apply_button_policy_allows() -> void:
 		btn.disabled = action not in _rules_valid_actions \
 				or not _policy_allows(BoardIntent.begin_action(seat, action, BoardIntent.PROBE))
 	btn_end_main.disabled = not _policy_allows(_end_main_probe())
-	# Redraw FAB icons to reflect enabled/disabled state
-	if _fab_container:
-		for btn: Button in _fab_action_btns:
-			btn.queue_redraw()
+	_board.mobile.redraw_fab_icons()
 	action_buttons_changed.emit()
 
 
@@ -487,9 +478,7 @@ func disable_action_buttons() -> void:
 	btn_end_main.disabled = true
 	btn_confirm.disabled = true
 	btn_cancel.disabled = true
-	if _fab_container:
-		for btn: Button in _fab_action_btns:
-			btn.queue_redraw()
+	_board.mobile.redraw_fab_icons()
 	action_buttons_changed.emit()
 
 
@@ -1015,7 +1004,7 @@ func open_choice_panel(options: Array[String], prompt: String, card_ids: Array[S
 	# hides HandButtonStack and reparents the buttons to the board root, so
 	# the container's rect says nothing about where they actually are.
 	var viewport_h: float = _board.get_viewport_rect().size.y
-	var bottom_y: float = viewport_h - (130.0 if _is_mobile_layout else 12.0)
+	var bottom_y: float = viewport_h - (130.0 if _board.mobile.is_mobile_layout else 12.0)
 	for hb in [_board.hand_toggle_button, _board.sort_hand_button]:
 		var hb_btn := hb as Control
 		if hb_btn and is_instance_valid(hb_btn) and hb_btn.visible:
@@ -1040,7 +1029,7 @@ func open_choice_panel(options: Array[String], prompt: String, card_ids: Array[S
 		texts.append(_resolve_translated_text(option))
 	_choice_panel = ChoicePanel.new()
 	_choice_panel.build(_resolve_translated_text(prompt), texts, card_ids, source_refs, bottom_y,
-			_is_mobile_layout)
+			_board.mobile.is_mobile_layout)
 	_choice_panel.option_pressed.connect(_board.input_router.choice_option_pressed)
 	_choice_panel.option_hovered.connect(_on_choice_option_hovered)
 	_choice_panel.option_unhovered.connect(_on_choice_option_unhovered)

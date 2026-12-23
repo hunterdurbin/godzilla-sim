@@ -82,7 +82,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## The card-flight queue (ADR 0012): BoardInputRouter holds game-action
 ## input while it plays.
 @onready var flight_queue: FlightQueue = $FlightQueue
-@onready var _mobile: MobileLayout = $MobileLayout
+## scenes/board/modules/README.md, `mobile_layout.gd` row.
+@onready var mobile: MobileLayout = $MobileLayout
 ## scenes/board/modules/README.md, `effect_stack_panel.gd` row.
 @onready var effect_stack: EffectStackPanel = $EffectStackPanel
 ## scenes/board/modules/README.md, `system_menu_controller.gd` row.
@@ -243,40 +244,17 @@ var _pending_interaction: Dictionary:
 
 # Turn tracker transition queue (delays between phase changes)
 
-# Mobile layout — owned by MobileLayout (forwarding properties for the
-# paths that still read mobile state during extraction)
-# (null-guarded: _notification can fire before @onready assigns _mobile)
-var _is_mobile_layout: bool:
-	get: return _mobile != null and _mobile.is_mobile_layout
-	set(v): _mobile.is_mobile_layout = v
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _mobile_phase_label: Label:
-	get: return _mobile._mobile_phase_label if _mobile else null
-var _mobile_chat_bar: PanelContainer:
-	get: return _mobile._mobile_chat_bar if _mobile else null
-var _fab_main_btn: Button:
-	get: return _mobile._fab_main_btn if _mobile else null
-@warning_ignore("unused_private_class_variable")
-var _fab_container: Control:
-	get: return _mobile._fab_container if _mobile else null
-@warning_ignore("unused_private_class_variable")
-var _fab_action_btns: Array[Button]:
-	get: return _mobile._fab_action_btns if _mobile else []
 
-
+## Shows or hides the action rows (and the mobile FAB). Hiding them means
+## something holds the board (a choice, the first-player pick), so every
+## action button locks too; the next offer enables them again.
 func _set_action_buttons_visible(vis: bool) -> void:
 	action_panel.get_node("Row0").visible = vis
 	action_panel.get_node("Row1").visible = vis
 	action_panel.get_node("Row2").visible = vis
-	if _fab_main_btn:
-		_fab_main_btn.visible = vis
-		btn_end_main.visible = vis
-		btn_confirm.visible = vis
-		btn_cancel.visible = vis
-		btn_confirm.disabled = true
-		btn_cancel.disabled = true
-		if not vis:
-			_collapse_fab_instant()
+	if not vis:
+		selection.disable_action_buttons()
+	mobile.set_fab_visible(vis)
 
 
 func _ready() -> void:
@@ -445,8 +423,8 @@ func _ready() -> void:
 	# Apply mobile layout adjustments (deferred so containers are resolved);
 	# All Together has none (row 22).
 	if GameSettings.use_mobile_layout and not all_together_layout.active:
-		_is_mobile_layout = true
-		call_deferred("_apply_mobile_layout")
+		mobile.is_mobile_layout = true
+		mobile.apply_mobile_layout.call_deferred()
 	else:
 		layout.apply_desktop_hand_button_stacks()
 
@@ -455,7 +433,7 @@ func _ready() -> void:
 	# pressable before then. The scene's buttons start enabled, and a board
 	# loaded at the beginning of the main phase resolves its start-of-main
 	# abilities first (e.g. Lesson 13's Evolution search). The mobile FAB
-	# (deferred _apply_mobile_layout) reparents these same buttons, so it
+	# (deferred apply_mobile_layout) reparents these same buttons, so it
 	# keeps their disabled state.
 	selection.disable_action_buttons()
 	# Begin the match once the board is laid out (host/solo only)
@@ -587,24 +565,11 @@ func _apply_gradients_and_sync() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
-		if _is_mobile_layout:
-			_mobile._apply_safe_area_insets()
-		# Before _ready the field is unset; _ready positions the hands itself.
+		# Before _ready the fields are unset; _ready positions the hands itself.
+		if mobile and mobile.is_mobile_layout:
+			mobile.apply_safe_area_insets()
 		if layout:
 			layout.position_hands.call_deferred()
-
-
-static func _fmt_num(value: int) -> String:
-	var negative := value < 0
-	var s := str(absi(value))
-	var result := ""
-	var count := 0
-	for i in range(s.length() - 1, -1, -1):
-		if count > 0 and count % 3 == 0:
-			result = "," + result
-		result = s[i] + result
-		count += 1
-	return ("-" + result) if negative else result
 
 
 func _get_current_pid() -> int:
@@ -844,7 +809,6 @@ func execute_rematch() -> void:
 
 
 func _process(_delta: float) -> void:
-	_update_mobile_chat_bar()
 	_process_lobby_banner_tick()
 	_process_pending_indicator()
 	# Reconnect overlay display
@@ -855,18 +819,12 @@ func _process(_delta: float) -> void:
 	selection.process_drag()
 
 
-# Keep the floating chat bar docked just above the on-screen keyboard while it is visible.
-
-
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and chat_input.has_focus():
 		if not chat_input.get_global_rect().has_point(event.global_position):
 			chat_input.release_focus()
 
-	# Tap outside the floating mobile chat bar dismisses it.
-	if _mobile_chat_bar and _mobile_chat_bar.visible and event is InputEventMouseButton and event.pressed:
-		if not _mobile_chat_bar.get_global_rect().has_point(event.global_position):
-			_close_mobile_chat_bar()
+	mobile.close_chat_bar_on_outside_press(event)
 
 	# Card zoom: pinch/pan/magnify/dismiss (LookController, the overlay's)
 	if look.handle_input(event):
@@ -902,8 +860,8 @@ func _input(event: InputEvent) -> void:
 			pass # A viewer's close (refused during a mandatory rank-up)
 		elif look.has_minimized():
 			look.restore_minimized()
-		elif _is_mobile_layout and _mobile.fab_expanded():
-			_collapse_fab_instant()
+		elif mobile.is_mobile_layout and mobile.fab_expanded():
+			mobile.collapse_fab_instant()
 		elif input_router.cancel_key():
 			pass # Board rungs: prompt skip / refusal, cancel the staged action
 		elif not GamepadHelper.is_using_gamepad():
@@ -922,32 +880,6 @@ func _input(event: InputEvent) -> void:
 	# slot would otherwise take the click).
 	if input_router.pointer_pressed(event):
 		get_viewport().set_input_as_handled()
-
-
-# --- Mobile shims: logic lives on MobileLayout ---
-
-func _apply_mobile_layout() -> void:
-	_mobile._apply_mobile_layout()
-
-
-func _notify_mobile_log_chat() -> void:
-	_mobile._notify_mobile_log_chat()
-
-
-func _update_mobile_chat_bar() -> void:
-	_mobile._update_mobile_chat_bar()
-
-
-func _close_mobile_chat_bar() -> void:
-	_mobile._close_mobile_chat_bar()
-
-
-func _collapse_fab_instant() -> void:
-	_mobile._collapse_fab_instant()
-
-
-func _sync_mobile_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
-	_mobile._sync_mobile_cp_tray(displays)
 
 
 ## Re-derive the action-button enables and the advance confirmation from
@@ -980,8 +912,8 @@ func _sync_boards() -> void:
 		player_boards[seat].sync_to_state(d.player, d.cp_mod, d.threat_mod, d.zone_cp_mods,
 				d.strategy_cp_mods, d.zone_rank_mods, d.monster_cp_mod, d.hand_rank_mods,
 				d.hand_power_mods, d.badge_marks)
-	if _is_mobile_layout:
-		_sync_mobile_cp_tray(displays)
+	if mobile.is_mobile_layout:
+		mobile.sync_cp_tray(displays)
 	layout.position_hands.call_deferred()
 
 

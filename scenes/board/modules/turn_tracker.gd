@@ -118,7 +118,7 @@ func _on_turn_started(_player_id: int) -> void:
 ## a prompt panel occupies the right edge. No-op on mobile, where the whole
 ## tracker column is hidden by the mobile layout.
 func set_collapsed(on: bool) -> void:
-	if _board._is_mobile_layout:
+	if _board.mobile.is_mobile_layout:
 		on = false
 	if on == _collapsed:
 		return
@@ -236,10 +236,10 @@ func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: i
 				sub_label.add_theme_color_override("font_color", active_color if is_active_sub else inactive_sub_color)
 
 	# Update compact mobile phase indicator
-	if _board._mobile_phase_label:
+	if _board.mobile.is_mobile_layout:
 		var phase_name := CardEnums.phase_to_string(phase)
 		var pname := GameLog.player_name(player_id)
-		_board._mobile_phase_label.text = tr("STR_GB_TURN_HEADER_FMT").replace("{N}", str(_session.match.turn_number())).replace("{PLAYER}", pname).replace("{PHASE}", phase_name)
+		_board.mobile.set_phase_text(tr("STR_GB_TURN_HEADER_FMT").replace("{N}", str(_session.match.turn_number())).replace("{PLAYER}", pname).replace("{PHASE}", phase_name))
 
 	# Active-turn playmat glow. Boards are looked up by seat regardless of
 	# visual position, so glow-by-pid survives the local-player reordering.

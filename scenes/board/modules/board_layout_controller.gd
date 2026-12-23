@@ -64,11 +64,12 @@ func position_hands() -> void:
 	var opponent_hand: Node2D = _board.hand_for(_table.head_to_head_opponent_seat())
 	var opponent_space: Control = _board.hand_space_for(_table.head_to_head_opponent_seat())
 	_board.all_together_layout.position_opponent_hands()
+	var on_mobile := _board.mobile.is_mobile_layout
 
 	# On mobile the action panel is full-width at the bottom, so hand can be centered.
 	# On desktop, shift hand left to avoid the right-side action panel.
-	var hand_center_x: float = 0.5 if _board._is_mobile_layout else 0.35
-	var hand_width_pct: float = 0.92 if _board._is_mobile_layout else 0.95
+	var hand_center_x: float = 0.5 if on_mobile else 0.35
+	var hand_width_pct: float = 0.92 if on_mobile else 0.95
 	# Cap mobile hand width so cards don't cover action buttons
 	const MOBILE_MAX_HAND_WIDTH := 700.0
 
@@ -79,21 +80,21 @@ func position_hands() -> void:
 	if local_space and local_hand:
 		var rect := local_space.get_global_rect()
 		var y_offset: float = _board.hand.raise_offset(true)
-		var center_x := viewport_center_x if _board._is_mobile_layout else rect.position.x + rect.size.x * hand_center_x
+		var center_x := viewport_center_x if on_mobile else rect.position.x + rect.size.x * hand_center_x
 		# Cards are positioned by top-left corner, so the visual center of the
 		# arc is shifted right by half a card width. Compensate on mobile.
-		if _board._is_mobile_layout and not local_hand.managed_cards.is_empty():
+		if on_mobile and not local_hand.managed_cards.is_empty():
 			var c: Control = local_hand.managed_cards[0]
 			center_x -= c.size.x * c.scale.x / 2.0
 		local_hand.global_position = Vector2(center_x, rect.position.y + rect.size.y / 2.0 + y_offset)
 		var width := rect.size.x * hand_width_pct
-		if _board._is_mobile_layout:
+		if on_mobile:
 			width = minf(width, MOBILE_MAX_HAND_WIDTH)
 		local_hand.max_width = width
 		local_hand.arrange_cards(false)
 
 		# Position local hand button stack at the bottom, left of the max-width hand edge
-		if _board._is_mobile_layout and not local_hand.managed_cards.is_empty():
+		if on_mobile and not local_hand.managed_cards.is_empty():
 			var hand_stack := _board.get_node("HandButtonStack") as HBoxContainer
 			var stack_w := 150.0
 			var stack_h := 60.0
@@ -102,41 +103,33 @@ func position_hands() -> void:
 			hand_stack.anchor_right = 0.0
 			hand_stack.anchor_top = 1.0
 			hand_stack.anchor_bottom = 1.0
-			var min_left := maxf(20.0, _board._mobile._safe_left + 4.0)
+			var min_left := maxf(20.0, _board.mobile.safe_left + 4.0)
 			hand_stack.offset_left = maxf(min_left, cards_left - stack_w)
 			hand_stack.offset_right = hand_stack.offset_left + stack_w
-			var bot_pad := maxf(20.0, _board._mobile._safe_bottom + 4.0)
+			var bot_pad := maxf(20.0, _board.mobile.safe_bottom + 4.0)
 			hand_stack.offset_top = - (stack_h + bot_pad - 4.0)
 			hand_stack.offset_bottom = - bot_pad
 
-			# Position board view toggle directly above the hand stack
-			if _board._mobile._mobile_view_toggle_btn:
-				var view_gap := 16.0
-				var view_w := 55.0
-				var view_h := 60.0
-				_board._mobile._mobile_view_toggle_btn.offset_left = hand_stack.offset_left
-				_board._mobile._mobile_view_toggle_btn.offset_right = hand_stack.offset_left + view_w
-				_board._mobile._mobile_view_toggle_btn.offset_bottom = hand_stack.offset_top - view_gap
-				_board._mobile._mobile_view_toggle_btn.offset_top = _board._mobile._mobile_view_toggle_btn.offset_bottom - view_h
+			_board.mobile.place_view_toggle_above(hand_stack)
 
 	# Opponent hand: mostly off-screen at top edge
 	if opponent_space and opponent_hand:
 		var rect := opponent_space.get_global_rect()
-		var center_x := viewport_center_x if _board._is_mobile_layout else rect.position.x + rect.size.x * hand_center_x
-		if _board._is_mobile_layout and not opponent_hand.managed_cards.is_empty():
+		var center_x := viewport_center_x if on_mobile else rect.position.x + rect.size.x * hand_center_x
+		if on_mobile and not opponent_hand.managed_cards.is_empty():
 			var c: Control = opponent_hand.managed_cards[0]
 			center_x -= c.size.x * c.scale.x / 2.0
 		var opp_base_y := rect.position.y - HandController.OPPONENT_HAND_EXPAND_OFFSET
 		var opp_y_offset: float = _board.hand.raise_offset(false)
 		opponent_hand.global_position = Vector2(center_x, opp_base_y + opp_y_offset)
 		var width := rect.size.x * hand_width_pct
-		if _board._is_mobile_layout:
+		if on_mobile:
 			width = minf(width, MOBILE_MAX_HAND_WIDTH)
 		opponent_hand.max_width = width
 		opponent_hand.arrange_cards(false)
 
 	# Position opponent hand button stack at top of screen, left of the max-width hand edge
-	if _board._is_mobile_layout and opponent_hand and not opponent_hand.managed_cards.is_empty():
+	if on_mobile and opponent_hand and not opponent_hand.managed_cards.is_empty():
 		var opp_stack := _board.get_node("OpponentHandButtonStack") as HBoxContainer
 		var stack_w := 150.0
 		var stack_h := 60.0
@@ -147,12 +140,12 @@ func position_hands() -> void:
 		opp_stack.anchor_right = 0.0
 		opp_stack.anchor_top = 0.0
 		opp_stack.anchor_bottom = 0.0
-		var opp_min_left := maxf(20.0, _board._mobile._safe_left + 4.0)
+		var opp_min_left := maxf(20.0, _board.mobile.safe_left + 4.0)
 		opp_stack.offset_left = maxf(opp_min_left, cards_left - stack_w)
 		opp_stack.offset_right = opp_stack.offset_left + stack_w
 		# Use generous minimum top padding to avoid iOS screen-edge gesture zone
 		# and to sit below the phase label
-		var top_pad := maxf(40.0, _board._mobile._safe_top + 24.0)
+		var top_pad := maxf(40.0, _board.mobile.safe_top + 24.0)
 		opp_stack.offset_top = top_pad
 		opp_stack.offset_bottom = top_pad + stack_h
 
@@ -170,7 +163,7 @@ func position_hands() -> void:
 
 ## Shrinks `btn`'s font until its text fits (mobile only; a no-op on desktop).
 func fit_button_text(btn: Button, base_size: int = 18, min_size: int = 10) -> void:
-	if not _board._is_mobile_layout:
+	if not _board.mobile.is_mobile_layout:
 		return
 	btn.clip_text = true
 	var font := btn.get_theme_font("font")
