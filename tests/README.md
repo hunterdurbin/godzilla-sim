@@ -115,16 +115,21 @@ restores what it changes before anything saves, or keeps the change in
 memory with nothing saving (the `tests/ui/` mobile tests and the verify
 skill's `--mobile` do the latter).
 
-`run_unit_tests.sh` (both modes) and `ui/run_lesson_playthroughs.sh` enforce
-it: `tests/settings_guard.sh` snapshots the user dir's `settings.cfg` before
-Godot starts and compares it by value afterwards (`tests/settings_guard.py`,
-which ignores Godot rewrapping a Dictionary on a save). Any changed value
-fails the run with `SETTINGS LEAK:`, the keys (`section/key: old -> new`)
-and a `cp` command that restores the snapshot. A user dir with no
-`settings.cfg` (CI, a fresh worktree) first gets the one GameSettings writes
-at startup (`tests/settings_guard_seed.gd`, one short headless Godot), so
-it is checked too. A run beside another Godot that saves settings in the
-same user dir (the editor's game in the main checkout) trips it as well.
+`run_unit_tests.sh` (both modes), `ui/run_ui_tests.sh`,
+`ui/run_lesson_playthroughs.sh` and the verify skill's `scenario.sh` enforce
+it with `tests/settings_guard.sh`. Before Godot starts, one short headless
+Godot (`tests/settings_guard_seed.gd`) loads the user dir's `settings.cfg`
+and saves it back, so the snapshot taken next holds what an unchanged save
+writes (keys an older file lacks, values GameSettings repairs on load, never
+a false `<absent> -> default`). After the run the file is compared by value
+(`tests/settings_guard.py`, which ignores Godot rewrapping a Dictionary).
+Any changed value fails the run with `SETTINGS LEAK:`, the keys
+(`section/key: old -> new`) and a `cp` command that restores the snapshot.
+A missing `settings.cfg` (CI, a fresh worktree, and the main checkout's real
+user dir before the game was ever launched) is written the way a first
+launch writes it, so it is checked too. A run beside another Godot that
+saves settings in the same user dir (the editor's game in the main
+checkout) trips it as well.
 
 ## Layout
 

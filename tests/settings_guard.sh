@@ -14,41 +14,39 @@
 #   settings_guard_begin <godot> || exit 1
 #   ... the Godot runs ...
 #   settings_guard_end || status=1
-# A user dir with no settings.cfg first gets the one GameSettings writes at
-# startup (tests/settings_guard_seed.gd, one short headless Godot), so a
-# fresh dir (CI, a new worktree) is checked too.
+# Before the snapshot, one short headless Godot loads settings.cfg and saves
+# it back (tests/settings_guard_seed.gd), so the snapshot holds what an
+# unchanged save writes: keys an older file lacks, values GameSettings
+# repairs on load. A missing settings.cfg (CI, a fresh worktree, the main
+# checkout before the game's first launch) is written the way a first launch
+# writes it, so every run is checked.
 # Without python3 the compare falls back to a byte compare.
+# Needs tests/lib/wait_verdict.sh (sourced here).
+
+. tests/lib/wait_verdict.sh
 
 SETTINGS_GUARD_FILE=""
 SETTINGS_GUARD_SNAPSHOT=""
 
-# settings_guard_begin <godot>: snapshot the user dir's settings.cfg.
+# settings_guard_begin <godot>: normalize, then snapshot the user dir's settings.cfg.
 settings_guard_begin() {
-	local godot="$1" dir log pid i
+	local godot="$1" dir log pid
 	if [ -n "${AGENT_USER_DIR_PATH:-}" ]; then
 		dir="$AGENT_USER_DIR_PATH"
 	else
 		dir="$(agent_user_dir_real "$(pwd -P)")"
 	fi
 	SETTINGS_GUARD_FILE="$dir/settings.cfg"
-	if [ ! -f "$SETTINGS_GUARD_FILE" ]; then
-		log="$(mktemp "${TMPDIR:-/tmp}/settings_guard_seed.XXXXXX")"
-		"$godot" --headless --path . -s tests/settings_guard_seed.gd > "$log" 2>&1 &
-		pid=$!
-		# Headless Godot can wedge at exit: poll for the verdict, kill our PID.
-		for i in $(seq 1 60); do
-			sleep 1
-			grep -q "^SETTINGS_SEED" "$log" && { sleep 1; break; }
-			kill -0 "$pid" 2>/dev/null || break
-		done
-		kill -9 "$pid" 2>/dev/null
-		wait "$pid" 2>/dev/null
-		if ! grep -q "^SETTINGS_SEED: " "$log" || [ ! -f "$SETTINGS_GUARD_FILE" ]; then
-			echo "settings_guard: could not seed $SETTINGS_GUARD_FILE (log: $log)"
-			return 1
-		fi
-		rm -f "$log"
+	log="$(mktemp "${TMPDIR:-/tmp}/settings_guard_seed.XXXXXX")"
+	"$godot" --headless --path . -s tests/settings_guard_seed.gd > "$log" 2>&1 &
+	pid=$!
+	# Headless Godot can wedge at exit: poll for the verdict, kill our own PID.
+	wait_verdict "$pid" "$log" "^SETTINGS_SEED" 60 2
+	if ! grep -q "^SETTINGS_SEED: " "$log" || [ ! -f "$SETTINGS_GUARD_FILE" ]; then
+		echo "settings_guard: could not normalize $SETTINGS_GUARD_FILE (log: $log)"
+		return 1
 	fi
+	rm -f "$log"
 	SETTINGS_GUARD_SNAPSHOT="$(mktemp "${TMPDIR:-/tmp}/settings_guard.XXXXXX")"
 	cp "$SETTINGS_GUARD_FILE" "$SETTINGS_GUARD_SNAPSHOT"
 }

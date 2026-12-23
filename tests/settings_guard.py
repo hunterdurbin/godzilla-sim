@@ -10,25 +10,45 @@ not: whitespace outside string literals is ignored.
 import sys
 
 
-def _normalize(value: str) -> str:
-    out = []
+def _scan(value: str):
+    """Yield (char, in_literal, string_open_after) over a Variant's text form.
+
+    in_literal: the char belongs to a string literal (its quotes included).
+    string_open_after: a string literal is still open after this char.
+    """
     in_str = False
     escaped = False
     for ch in value:
         if in_str:
-            out.append(ch)
             if escaped:
                 escaped = False
             elif ch == "\\":
                 escaped = True
             elif ch == '"':
                 in_str = False
+            yield ch, True, in_str
         elif ch == '"':
             in_str = True
-            out.append(ch)
-        elif not ch.isspace():
-            out.append(ch)
-    return "".join(out)
+            yield ch, True, True
+        else:
+            yield ch, False, False
+
+
+def _normalize(value: str) -> str:
+    return "".join(ch for ch, lit, _open in _scan(value) if lit or not ch.isspace())
+
+
+def _complete(value: str) -> bool:
+    """True once a value's brackets close and no string literal is open."""
+    depth = 0
+    open_after = False
+    for ch, lit, open_after in _scan(value):
+        if not lit:
+            if ch in "{[(":
+                depth += 1
+            elif ch in "}])":
+                depth -= 1
+    return depth <= 0 and not open_after
 
 
 def parse(path: str) -> dict:
@@ -39,45 +59,23 @@ def parse(path: str) -> dict:
     with open(path, encoding="utf-8") as f:
         for line in f:
             stripped = line.strip()
-            if not stripped or stripped.startswith(";"):
-                continue
-            complete = key is None or _balanced(entries[key])
-            if complete and stripped.startswith("[") and stripped.endswith("]"):
-                section = stripped[1:-1]
-                key = None
-                continue
-            name, sep, rest = line.partition("=")
-            if complete and sep:
-                key = "%s/%s" % (section, name.strip())
-                entries[key] = rest
-                continue
-            if key is None:
-                continue
+            complete = key is None or _complete(entries[key])
+            if complete:
+                if not stripped or stripped.startswith(";"):
+                    continue
+                if stripped.startswith("[") and stripped.endswith("]"):
+                    section = stripped[1:-1]
+                    key = None
+                    continue
+                name, sep, rest = line.partition("=")
+                if sep:
+                    key = "%s/%s" % (section, name.strip())
+                    entries[key] = rest
+                    continue
+                if key is None:
+                    continue
             entries[key] += line
     return {k: _normalize(v) for k, v in entries.items()}
-
-
-def _balanced(value: str) -> bool:
-    """True once a value's brackets close (outside strings)."""
-    depth = 0
-    norm = _normalize(value)
-    in_str = False
-    escaped = False
-    for ch in norm:
-        if in_str:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == '"':
-                in_str = False
-        elif ch == '"':
-            in_str = True
-        elif ch in "{[(":
-            depth += 1
-        elif ch in "}])":
-            depth -= 1
-    return depth <= 0 and not in_str
 
 
 def main() -> int:
