@@ -362,7 +362,7 @@ func _ready() -> void:
 	# --- Save button (solo/bot only): a cursor stop in the top-left corner;
 	# A presses it through the same pressed path the pointer uses. Entry is
 	# up from top_discard — on the log itself the dpad scrolls the text. ---
-	var save_btn: Button = board._sys_menu._save_game_button
+	var save_btn: Button = board.system_menu.save_game_button
 	assert(save_btn != null, "solo board did not create the save button")
 	nav._enter_element("top_discard")
 	await _tick(1)
@@ -377,13 +377,13 @@ func _ready() -> void:
 	assert(nav._element == "log_panel", "save button down should reach the log: %s" % nav._element)
 	# Absent button (multiplayer) is transparent, not a wall: null the ref so
 	# _ui_button resolves nothing, then walk the lane it sits on.
-	board._sys_menu._save_game_button = null
+	board.system_menu.save_game_button = null
 	nav._map.clear_history()
 	nav._enter_element("top_discard")
 	await _tick(1)
 	await _tap(&"pad_nav_left")
 	assert(nav._element == "log_panel", "missing save button should be skipped: %s" % nav._element)
-	board._sys_menu._save_game_button = save_btn
+	board.system_menu.save_game_button = save_btn
 
 	nav._enter_element("bot_deck")
 	await _tick(1)

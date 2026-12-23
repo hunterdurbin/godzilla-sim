@@ -29,13 +29,18 @@
 # Exit 0 = no NEW (STALE is reported, not failed), 1 = a NEW, 2 = usage.
 # Logs: $UI_TEST_LOG_DIR (default a fresh mktemp -d), printed at the end.
 # A stale class-name cache runs tests/import.sh first.
-# The tests share user:// with the real game until a run gets its own
-# (hunterdurbin/godzilla-sim-issue-tracker#306).
+# User data: in an agent tree (a linked worktree, or CLAUDECODE set) the
+# runs read and write the tree's own user://, never the real game's
+# (tests/agent_user_dir.sh, made sure of before any Godot starts;
+# hunterdurbin/godzilla-sim-issue-tracker#306).
 set -u
 
 main() {
 	cd "$(dirname "$0")/../.." || exit 2
 	. tests/lib/wait_verdict.sh # wait_verdict: the wedge guard
+	# Agent worktrees keep their own user:// (tests/agent_user_dir.sh): the
+	# tests write settings, saves and replays.
+	source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 2
 
 	# name | PASS line (fixed string) | godot args before the scene (--verbose = leak check)
 	local -a TESTS=(

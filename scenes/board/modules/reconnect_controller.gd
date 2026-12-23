@@ -163,7 +163,7 @@ func _build_overlay() -> void:
 	_menu_btn.custom_minimum_size = Vector2(200, 45)
 	_menu_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_menu_btn.add_theme_font_size_override("font_size", 20)
-	_menu_btn.pressed.connect(_board._on_main_menu_pressed)
+	_menu_btn.pressed.connect(_board.system_menu.on_main_menu_pressed)
 	vbox.add_child(_menu_btn)
 
 	overlay.add_child(vbox)

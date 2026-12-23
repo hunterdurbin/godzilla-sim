@@ -22,6 +22,11 @@
 # --skip for it, as its Unit Tests job runs it with Godot.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
+# The Godot-backed checks write user:// logs: an agent worktree's go to its
+# own user dir (tests/agent_user_dir.sh, hunterdurbin/godzilla-sim-issue-tracker#306).
+if [ -f tests/agent_user_dir.sh ]; then
+	source tests/agent_user_dir.sh && agent_user_dir_ensure . > /dev/null || exit 2
+fi
 
 STAGED=0
 GD_BIN="${GODOT_BIN:-}"
@@ -56,6 +61,7 @@ CHECKS=(
 	'check_effect_controller_scope.py'
 	'check_card_unawaited_coroutines.py'
 	'check_typed_array_dynamic_calls.py'
+	'check_ternary_typed_cast.py'
 	'check_player_input_contract.py'
 	'check_standby_entry_builders.py'
 	'check_monster_zone_writers.py'
@@ -91,6 +97,7 @@ CHECKS=(
 	'check_card_lasting_state.py'
 	'check_when_invading_copy_variant.py'
 	'check_gd_uid_pairs.py'
+	'check_project_user_dir.py'
 	'check_gdscript_warnings.py'
 	'check_sim_card_coverage.py'
 	'check_shell_main_wrapper.py'

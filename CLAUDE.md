@@ -119,6 +119,11 @@ resuming any unfinished phase.
 
 ## Agent skills
 
+### Parallel agents
+
+Working in a worktree, as a subagent or beside other agents: follow
+`docs/agents/parallel-agents.md` (logs, ports, kills, git, merging, user data).
+
 ### Issue tracker & ticket workflow
 
 GitHub Issues in the separate repo `hunterdurbin/godzilla-sim-issue-tracker`

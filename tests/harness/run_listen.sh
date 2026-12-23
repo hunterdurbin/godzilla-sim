@@ -34,12 +34,13 @@ set -u
 main() {
 	cd "$(dirname "$0")/../.." || exit 1
 	source tests/harness/lib.sh
+	agent_user_dir_ensure . || exit 1
 	REMATCHES="${1:-2}"
 	GODOT="${2:-godot}"
 	SEED="${SEED:-11}"
 	TIMEOUT_S="${TIMEOUT_S:-900}"
 	LEAK_MAX="${LEAK_MAX:-0}"
-	PORT="$(harness_port 12091 udp)" || exit 1
+	harness_port 12091 udp || exit 1
 	LOGDIR="${LOGDIR:-$(mktemp -d /tmp/godzilla_listen.XXXXXX)}"
 	mkdir -p "$LOGDIR" || exit 1
 	FAIL=0
@@ -58,7 +59,7 @@ main() {
 	local waited=0
 	while ! grep -q "lobby: hosting on port" "$LOGDIR/host.log"; do
 		if grep -qE "$HARNESS_VERDICT_RE" "$LOGDIR/host.log" || [ "$waited" -ge 60 ]; then
-			echo "FAIL: the host never started hosting"
+			echo "FAIL: the host never started hosting" >&2
 			tail -20 "$LOGDIR/host.log"
 			echo "LISTEN FAIL"
 			exit 1

@@ -61,11 +61,16 @@ func _ready() -> void:
 	if conn_mgr.listen(port) != OK:
 		get_tree().quit(1)
 		return
-	if _http.listen(port + 1) != OK:
+	var http_ok := _http.listen(port + 1) == OK
+	if not http_ok:
 		push_error("[Server] HTTP listener failed on port %d" % (port + 1))
 	else:
 		print("[Server] HTTP status/rooms endpoint on port %d" % (port + 1))
 	print("[Server] Godzilla TCG dedicated server v%s ready" % GAME_VERSION)
+	# Stable marker, both listeners bound: the harness waits for this exact
+	# line (harness_server_ready in tests/harness/lib.sh). Keep it as is.
+	if http_ok:
+		print("[Server] READY")
 
 
 func _on_control(conn_id: int, msg: Dictionary) -> void:

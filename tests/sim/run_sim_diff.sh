@@ -345,6 +345,12 @@ main() {
 		done
 		pkill -9 -f "$BASE_WT" 2>/dev/null
 		pkill -9 -f "$HEAD_WT" 2>/dev/null
+		# Their own user dirs (tests/import.sh gave each one; tests/agent_user_dir.sh).
+		if [ -f "$REPO/tests/agent_user_dir.sh" ]; then
+			source "$REPO/tests/agent_user_dir.sh"
+			agent_user_dir_remove "$BASE_WT"
+			agent_user_dir_remove "$HEAD_WT"
+		fi
 		# -f -f: a `worktree add` killed midway leaves its entry locked.
 		git -C "$REPO" worktree remove -f -f "$BASE_WT" 2>/dev/null
 		git -C "$REPO" worktree remove -f -f "$HEAD_WT" 2>/dev/null

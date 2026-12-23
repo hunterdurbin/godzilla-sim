@@ -50,9 +50,59 @@ listed and **NEW** (exit 1) when not; a listed test that passes is
 **STALE**, reported but exit 0: delete its line, so the list only shrinks.
 A brief or
 ticket never lists known UI failures: it runs the script. A new scene needs
-a row in the runner's `TESTS`, or the runner refuses to run. The tests share
-`user://` with the real game until
-hunterdurbin/godzilla-sim-issue-tracker#306 gives a run its own.
+a row in the runner's `TESTS`, or the runner refuses to run. It makes
+sure of an agent tree's own user:// first (§ User data).
+
+## User data: agent worktrees keep their own user://
+
+Saves, replays, game logs, `settings.cfg` and the deck choice live in
+user://; the real game's is
+`~/Library/Application Support/Godot/app_userdata/Unofficial Godzilla Sim/`,
+and the game keeps only the 50 newest saves and replays there, so a test
+run that writes it deletes the user's oldest real ones
+(hunterdurbin/godzilla-sim-issue-tracker#306). **Agents always work from a
+worktree.** `tests/agent_user_dir.sh` gives a tree its own user://: an
+untracked, git-ignored `override.cfg` beside `project.godot` turning on
+`application/config/use_custom_user_dir` with a per-tree
+`custom_user_dir_name` (Godot honours it headless and headful, `-s` scripts
+included). That tree's user:// is then
+`~/Library/Application Support/godzilla-sim-agent-<dir>-<hash>/` (Linux:
+`$XDG_DATA_HOME`, default `~/.local/share`), seeded once with copies of the
+real dir's `CardContent/` (card art), `custom/` and `decklists/` (a
+symlinked one is skipped with a warning), settings at their defaults.
+
+- **Which trees:** a linked git worktree (`.git` is a file: every agent
+  worktree under `.claude/worktrees/`, `merge_ticket.sh`'s test tree, the
+  sim's trees), or any tree when `CLAUDECODE` is set (Claude Code sets it in
+  its shells; your terminal and editor do not). `AGENT_USER_DIR=1` forces
+  it; `AGENT_USER_DIR=0` turns it off and removes the script's own
+  `override.cfg` (never a foreign one, which the script refuses to touch).
+- **Who makes sure of it, before Godot starts:** `run_unit_tests.sh`,
+  `import.sh`, `ui/run_lesson_playthroughs.sh`, `ui/run_ui_tests.sh`, the harness runners,
+  `sim/run_all_together_sim.sh` (which also refreshes the agent dir's
+  `decklists/` from the real ones), `sim/run_sim_diff.sh` through `import.sh`
+  (each snapshot/base tree is fresh, so its decklists are the real ones as of
+  the run; `sim/decklists.py` keeps reading the real dir, and it deletes those
+  dirs afterwards), `scripts/tools/run_checks.sh`, `merge_ticket.sh` (its own
+  repo's copy of the script; it deletes its tree's dir afterwards) and the
+  verify skill's `smoke.sh` / `scenario.sh` (so `animation_smoke.sh`). They
+  print `agent user dir: <path>`, except `run_checks.sh` (silent).
+  `githooks/post-checkout` does it on `git worktree add` as an extra layer;
+  hooks are installed as symlinks in `.git/hooks/` (no `core.hooksPath`):
+  `ln -s ../../githooks/post-checkout .git/hooks/post-checkout`.
+- **A Godot you start yourself** (a `tests/ui/<Name>.tscn` run, a driver
+  scene): run `tests/agent_user_dir.sh` first; it makes sure of it and
+  prints the tree's user dir (also how to find it).
+  `OS.get_user_data_dir()` says where a run writes.
+- **Cleanup:** `tests/agent_user_dir.sh --prune` deletes every
+  `godzilla-sim-agent-*` dir (one carrying the script's owner file) whose
+  tree no longer exists. Run it after removing worktrees.
+- **Never export from an agent worktree:** an export bakes `override.cfg`'s
+  values in (`build_ios.sh` refuses while one exists). Godot also writes
+  them into `project.godot` whenever it saves the project settings (the
+  editor does on a settings change): `scripts/tools/check_project_user_dir.py`
+  fails a `project.godot` that sets either key (feature-tagged forms
+  included).
 
 ## Layout
 

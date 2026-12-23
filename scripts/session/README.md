@@ -430,7 +430,7 @@ answers. For a LESSON config `start_host_session` installs a
 seat from the lesson script and never asks for phase-advance confirmations.
 A LESSON board also hides the scripted seat's hand and hidden log
 cards, records no replay and swaps the system menu
-(`SystemMenuController.setup_lesson_menu`: Restart and Exit lesson emit
+(`SystemMenuController.setup`: Restart and Exit lesson emit
 `GameBoard.lesson_restart_requested` / `lesson_exit_requested`)
 (hunterdurbin/godzilla-sim-issue-tracker#186, ADR 0009). Tests:
 `tests/unit/session/test_automated_seat.gd`,

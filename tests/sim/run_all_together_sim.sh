@@ -17,6 +17,10 @@ set -u
 
 main() {
 	cd "$(dirname "$0")/../.." || return 2
+	# An agent tree's own user:// (tests/agent_user_dir.sh), its decklists
+	# refreshed from the user's real ones: decks are named from there.
+	source tests/agent_user_dir.sh && agent_user_dir_ensure . || return 2
+	[ -z "$AGENT_USER_DIR_PATH" ] || agent_user_dir_sync_decklists . || return 2
 	local godot="${1:-}"
 	[ -n "$godot" ] || { echo "usage: $0 <godot> [--seats 3|4] [--games N] [runner args...]" >&2; return 2; }
 	shift

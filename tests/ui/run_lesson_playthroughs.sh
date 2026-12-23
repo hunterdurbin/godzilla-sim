@@ -13,13 +13,16 @@
 # has "LESSON PLAYTHROUGH TEST: PASS" and no "SCRIPT ERROR". Headless Godot
 # can wedge at exit, so the log is polled and our own PID killed (never
 # pkill: other Godots may run; tests/lib/wait_verdict.sh). A run with no
-# verdict in $LESSON_TIMEOUT seconds (default 240) fails. Logs: $LESSON_LOG_DIR (default a temp dir).
+# verdict in $LESSON_TIMEOUT seconds (default 240) fails.
+# Logs: $LESSON_LOG_DIR (default a temp dir).
 # A Godot that exits by itself after PASS must exit 0 (a crash fails); one still
 # running after a 2 s grace is the known wedge and stays a PASS.
 # Exit 0 = every run passed, 1 = a failure, 2 = usage.
 set -u
 cd "$(dirname "$0")/../.."
 . tests/lib/wait_verdict.sh # wait_verdict: the wedge guard
+# Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
+source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
 GODOT="${GODOT:-}"
 GODOT_FROM_ARG=0
