@@ -170,27 +170,36 @@ static func in_threat_view(q: EffectQueries, pid: int, query: Callable) -> Varia
 
 
 static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dictionary:
-	## The board's counter numbers per player, [p0, p1] each:
+	## The board's counter numbers per player, one entry per seat each:
 	##   "cp"     — CP label modifier over the printed total (non-engaging
 	##              cards' counter power subtracted);
-	##   "threat" — threat label modifier;
+	##   "threat" — threat label modifier (threat_label_mod);
 	##   "zone_cp", "strategy_cp", "monster_cp" — the CP badges.
 	## The badges sum to the label except for a non-engaging card's counter
 	## power (non_engaging_zones), which counter_numbers subtracts on top,
 	## and a battle card's "add … to your total" (EffectQueries.
 	## get_zone_total_cp_modifiers, EBP05-022), whose badge reads
 	## zone_total_cp instead. Immunity and prevention stay out. Zeros for a
-	## null `q`. Head-to-head only: the All Together board's counter labels
-	## (one per counterer and counter opponent) are the board track's.
-	var out := {"cp": [0, 0], "threat": [0, 0], "zone_cp": [[], []],
-		"strategy_cp": [[], []], "monster_cp": [0, 0]}
+	## null `q`. Every seat of an All Together table too
+	## (hunterdurbin/godzilla-sim-issue-tracker#233): a total doesn't depend
+	## on whom it counters, so each player's CP is read against the next
+	## player, and each threat as the next player's counter will face it
+	## (in_threat_view) — at Head-to-head, the opponent both ways.
+	var seats := 2 if not q else players.size()
+	var out := {"cp": [], "threat": [], "zone_cp": [], "strategy_cp": [], "monster_cp": []}
+	for _seat in range(seats):
+		out["cp"].append(0)
+		out["threat"].append(0)
+		out["zone_cp"].append([])
+		out["strategy_cp"].append([])
+		out["monster_cp"].append(0)
 	if not q:
 		return out
-	for pid in 2:
+	for pid in seats:
 		var me := players[pid]
-		var our_counter := RulesEngine.counter_numbers(q, me, players[1 - pid])  # Head-to-head only
+		var our_counter := RulesEngine.counter_numbers(q, me, players[q.game_state.next_player(pid)])
 		out["cp"][pid] = int(our_counter["total_cp"]) - me.get_total_counter_power()
-		out["threat"][1 - pid] = int(our_counter["effect_threat"])  # Head-to-head only
+		out["threat"][pid] = threat_label_mod(q, pid)
 		var badges: Dictionary = in_cp_view(q, pid, func() -> Dictionary: return {
 			"zone_cp": q.get_zone_cp_modifiers(pid),
 			"strategy_cp": q.get_strategy_cp_modifiers(pid),

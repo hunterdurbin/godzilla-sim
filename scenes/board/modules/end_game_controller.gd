@@ -170,7 +170,8 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 ## The end panel's text: the winner and the reason, or, for a match that
 ## ended with no winner (TurnManager.NO_WINNER: an All Together concession
 ## abandons it; hunterdurbin/godzilla-sim-issue-tracker#211 row 18), that it
-## was abandoned and why. A win this screen's player claimed because the
+## was abandoned and why; at an All Together table every player's counter
+## points follow (`_counter_points_line`). A win this screen's player claimed because the
 ## opponent left reads "You Win! Opponent disconnected". The winner's name
 ## is the engine's seat name
 ## (GameState.player_names) where this peer runs the engine, else GameLog's
@@ -181,10 +182,28 @@ func _end_text(winner_id: int, reason_key: String) -> String:
 		return tr("STR_GB_YOU_WIN_OPP_DISC")
 	var reason_text := GameLog.render_reason(reason_key)
 	if winner_id == TurnManager.NO_WINNER:
-		return tr("STR_GB_MATCH_ABANDONED") + "\n" + reason_text
+		return tr("STR_GB_MATCH_ABANDONED") + "\n" + reason_text + _counter_points_line()
 	var winner_name: String = _session.turn_manager.game_state.player_names[winner_id] \
 			if _session.turn_manager else GameLog.player_name(winner_id)
-	return tr("STR_GB_WINS_FMT").replace("{NAME}", winner_name) + "\n" + reason_text
+	return tr("STR_GB_WINS_FMT").replace("{NAME}", winner_name) + "\n" + reason_text \
+			+ _counter_points_line()
+
+
+## At an All Together table, a line under the result with every player's
+## counter points (AT-3.2, AT-5.4.3), seat order: "" at Head-to-head, which
+## has none. A counter-point victory reads its 10 there.
+func _counter_points_line() -> String:
+	if _table.table() != GameState.Table.ALL_TOGETHER:
+		return ""
+	var parts: PackedStringArray = []
+	for player in _session.match.players():
+		if player != null:
+			parts.append(tr("STR_GB_END_COUNTER_POINTS_ENTRY_FMT") \
+					.replace("{NAME}", GameLog.player_name(player.player_id)) \
+					.replace("{N}", str(player.counter_points)))
+	if parts.is_empty():
+		return ""
+	return "\n" + tr("STR_GB_END_COUNTER_POINTS_FMT").replace("{LIST}", " · ".join(parts))
 
 
 # --- Concede ---

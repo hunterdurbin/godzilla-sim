@@ -114,9 +114,21 @@ func phase() -> CardEnums.GamePhase:
 	return CardEnums.GamePhase.START
 
 
-## Every seat's display values, by seat ([] with no match). A host shows no
-## counter labels for seats past 1 (ModifierBreakdown.counter_labels is
-## Head-to-head only, until hunterdurbin/godzilla-sim-issue-tracker#233).
+## The turn seat's counter opponent while its counter phase has chosen one
+## (GameState.counter_opponent_id, AT-5.4.1), else -1. A client's view has
+## none until online All Together
+## (hunterdurbin/godzilla-sim-issue-tracker#236).
+func counter_opponent() -> int:
+	return -1
+
+
+## Whether `_seat` is isolated now (GameState.is_isolated, AT-5.4.2): its
+## cards have no abilities until the turn seat's counter phase ends.
+func is_isolated(_seat: int) -> bool:
+	return false
+
+
+## Every seat's display values, by seat ([] with no match).
 func seat_displays() -> Array[SeatDisplay]:
 	var out: Array[SeatDisplay] = []
 	return out

@@ -28,14 +28,15 @@ extends Node
 ## Not here: cross-board targeting and controller navigation
 ## (BoardTargets' `top<k>` sides from `row_seats`, BoardNavGraph's row,
 ## OpponentChoiceAsk; hunterdurbin/godzilla-sim-issue-tracker#232), the turn tracker and
-## counter HUD (hunterdurbin/godzilla-sim-issue-tracker#233; the two-seat
-## tracker is hidden), and choosing the table
+## counter HUD (TurnTrackerModule; hunterdurbin/godzilla-sim-issue-tracker#233:
+## placed here), and choosing the table
 ## (hunterdurbin/godzilla-sim-issue-tracker#234).
 ##
 ## Talks to the board only through its public seat API (`player_boards`,
 ## `board_for`, `hand_for`, `hand_space_for`, `hand_space_nodes`,
-## `assign_hand_spaces`, `add_seat`), two public modules' fields
-## (`effect_stack.panel_top`, `system_menu.save_game_button`) and named
+## `assign_hand_spaces`, `add_seat`), three public modules' fields
+## (`effect_stack.panel_top`, `system_menu.save_game_button`,
+## `turn_tracker.standings`) and named
 ## nodes, and asks the GameSession whose turn it is (`current_seat`), so a
 ## unit test can stand in a fake board
 ## (tests/unit/board/test_all_together_layout.gd).
@@ -319,18 +320,17 @@ func _apply(rects: Dictionary[int, Rect2]) -> void:
 	position_opponent_hands()
 
 
-## The screen's other parts around the row: the log, the Save Game button
-## and the effect stack panel move below it, beside your board; the
-## Head-to-head turn tracker (two seats; the All Together one is
-## hunterdurbin/godzilla-sim-issue-tracker#233) and the opponent-hand
-## buttons hide. The buttons stay hidden: they act on one opponent's hand,
+## The screen's other parts around the row: the log and the Save Game
+## button move below it, left of your board, and the turn tracker's
+## standings (TurnTrackerModule.build_table: each seat's counter points)
+## under the log, as wide; the effect stack panel goes below the row at the
+## right; the opponent-hand buttons hide. The buttons stay hidden: they act on one opponent's hand,
 ## and here each opponent's hand fans face down over its own board
-## (hunterdurbin/godzilla-sim-issue-tracker#232).
+## (hunterdurbin/godzilla-sim-issue-tracker#232). The turn tracker's phase
+## column stays in the right spacer beside your board
+## (hunterdurbin/godzilla-sim-issue-tracker#233).
 func _arrange_chrome() -> void:
 	var below_row := _row.position.y + _row.custom_minimum_size.y
-	var tracker := _board.get_node_or_null("VBoxContainer/BoardArea/RightSpacer/TurnTracker") as Control
-	if tracker:
-		tracker.visible = false
 	for btn: Variant in [_board.get("opponent_hand_toggle_button"), _board.get("opponent_sort_hand_button")]:
 		if btn is Control:
 			(btn as Control).visible = false
@@ -344,3 +344,12 @@ func _arrange_chrome() -> void:
 		log_panel.anchor_top = 0.0
 		log_panel.offset_top = log_top
 	_board.effect_stack.panel_top = below_row
+	var standings: Control = _board.turn_tracker.standings
+	if standings and log_panel:
+		var screen: Vector2 = _board.size
+		var log_left := log_panel.anchor_left * screen.x + log_panel.offset_left
+		var log_right := log_panel.anchor_right * screen.x + log_panel.offset_right
+		var log_bottom := log_panel.anchor_bottom * screen.y + log_panel.offset_bottom
+		standings.position = Vector2(log_left, log_bottom + GAP)
+		standings.size = Vector2(maxf(log_right - log_left, standings.get_combined_minimum_size().x),
+				standings.get_combined_minimum_size().y)

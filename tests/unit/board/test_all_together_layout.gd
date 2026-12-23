@@ -74,6 +74,9 @@ class FakeEffectStack:
 var system_menu := FakeSystemMenu.new()
 class FakeSystemMenu:
 	var save_game_button: Button = null
+var turn_tracker := FakeTurnTracker.new()
+class FakeTurnTracker:
+	var standings: Control = null
 func board_for(seat: int) -> Control:
 	return player_boards[seat] if seat >= 0 and seat < player_boards.size() else null
 func hand_for(seat: int) -> CardManager:
@@ -239,6 +242,28 @@ func test_effect_stack_panel_goes_below_the_row_at_a_table() -> void:
 	var below_row := row.position.y + row.custom_minimum_size.y
 	assert_float(below_row).is_greater(0.0)
 	assert_float(_fake.effect_stack.panel_top).is_equal_approx(below_row, 0.01)
+
+
+## The turn tracker's standings (TurnTrackerModule.standings) sit under
+## the log, as wide (hunterdurbin/godzilla-sim-issue-tracker#233).
+func test_standings_sit_under_the_log() -> void:
+	_build_fake(4, 0)
+	var log_panel := PanelContainer.new()
+	log_panel.name = "LogPanel"
+	log_panel.anchor_right = 0.2
+	log_panel.anchor_bottom = 0.75
+	log_panel.offset_left = 10.0
+	log_panel.offset_right = 50.0
+	_fake.add_child(log_panel)
+	var standings := Control.new()
+	standings.custom_minimum_size = Vector2(200, 90)
+	_fake.add_child(standings)
+	_fake.turn_tracker.standings = standings
+	await get_tree().process_frame
+	assert_float(standings.position.x).is_equal_approx(10.0, 0.01)
+	assert_float(standings.position.y).is_equal_approx(720.0 * 0.75 + AllTogetherLayout.GAP, 0.01)
+	assert_float(standings.size.x).is_equal_approx(1280.0 * 0.2 + 40.0, 0.01)
+	assert_float(standings.size.y).is_equal_approx(90.0, 0.01)
 
 
 ## Head-to-head (no `build`): the panel keeps its default top edge.
