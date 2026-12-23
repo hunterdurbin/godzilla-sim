@@ -29,12 +29,27 @@ GameBoard hosts a listen-server match (`run_listen.sh`).
 
 Each runner takes `$PORT` if set, else the first free port from 12091, and
 kills only the processes it started (`lib.sh`) — a dev server you run from
-the editor is left alone. Logs land in a `mktemp -d` dir printed in the
-summary line (`/tmp/godzilla_harness.XXXXXX`: `server.log`, `g<i>_a.log`,
-`g<i>_b.log`; the pilot's dir also holds `shots_creator/`, `shots_joiner/`).
-`run_listen.sh`'s port is a UDP one (ENet); its dir
-(`/tmp/godzilla_listen.XXXXXX`, or `$LOGDIR`) holds `host.log`,
-`client.log`, `shots_host/`, `shots_client/`.
+the editor is left alone. For the dedicated server a port is free only if
+PORT+1 is too (the server serves HTTP there), and the search steps by 2;
+`run_listen.sh`'s port is a UDP one (ENet, no HTTP port), checked alone.
+
+**Concurrent runs are safe** (hunterdurbin/godzilla-sim-issue-tracker#288):
+every runner hands its clients a room-code file in its own log dir
+(`--codefile`), and the dedicated-server runners (`run_harness.sh`,
+`run_concurrency.sh`, `run_pilot.sh`) without `$PORT` retry the next free
+port when their server cannot bind — two runs started together can both
+pick 12091 before either listens (`harness_start_server`; it waits for the
+server's `[Server] READY` line, and the loser's first log is kept as
+`server_try1.log`). So leave `$PORT` unset when running several at once.
+An explicit `$PORT` is never moved, so it fails if PORT or PORT+1 is
+taken. `run_listen.sh` has no retry: start two unpinned listen runs a few
+seconds apart, or pin them.
+
+Logs land in a `mktemp -d` dir printed in the summary line
+(`/tmp/godzilla_harness.XXXXXX`: `server.log`, `g<i>_a.log`, `g<i>_b.log`;
+the pilot's dir also holds `shots_creator/`, `shots_joiner/`).
+`run_listen.sh`'s dir (`/tmp/godzilla_listen.XXXXXX`, or `$LOGDIR`) holds
+`host.log`, `client.log`, `shots_host/`, `shots_client/`.
 In an agent worktree (or any Claude Code shell: `CLAUDECODE`) every runner
 first gives the tree its own user://
 (`tests/agent_user_dir.sh`, hunterdurbin/godzilla-sim-issue-tracker#306):

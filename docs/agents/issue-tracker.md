@@ -60,7 +60,8 @@ sub-issues are the queue, worked in sub-issue order. All open tracks:
    (see **Blocking** below).
 2. **Branch per ticket.** Each ticket gets its own branch
    (`ticket/<n>-<slug>`) off the `feat/*` branch that collects it, or off
-   `main` for a lone ticket.
+   `main` for a lone ticket. Beside other agents, work it in its own
+   worktree per `parallel-agents.md`.
 3. **Implement and review.** After implementing, run
    `mattpocock-skills:code-review` (standards + spec, against the ticket).
    Judgement rules live in `CODING_STANDARDS.md`; mechanical ones are checks

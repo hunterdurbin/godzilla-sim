@@ -4,8 +4,9 @@
 # for desync warnings and script errors.
 #
 # Usage: ./tests/harness/run_harness.sh [num_games] [godot_binary]
-# Port: $PORT if set, else the first free one from 12091. Only the processes
-# this run starts are killed (tests/harness/lib.sh).
+# Port: $PORT if set, else the first free one from 12091 (retried if a
+# concurrent run takes it first). Only the processes this run starts are
+# killed (tests/harness/lib.sh).
 
 set -u
 
@@ -15,22 +16,22 @@ main() {
 	agent_user_dir_ensure . || exit 1
 	GAMES="${1:-3}"
 	GODOT="${2:-godot}"
-	PORT="$(harness_port)" || exit 1
+	harness_port || exit 1
 	LOGDIR="$(mktemp -d /tmp/godzilla_harness.XXXXXX)"
 	FAIL=0
 	trap harness_cleanup EXIT
 
-	harness_start_server "$PORT" || exit 1
+	harness_start_server || exit 1
 	echo "server on port $PORT"
 
 	for i in $(seq 1 "$GAMES"); do
 	  SEED=$((1000 + i))
 	  echo "=== Game $i (seed $SEED) ==="
-	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --create --play --seed=$SEED > "$LOGDIR/g${i}_a.log" 2>&1 &
+	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --create --play --seed=$SEED --codefile="$LOGDIR/code_$i" > "$LOGDIR/g${i}_a.log" 2>&1 &
 	  CA=$!
 	  harness_track $CA
 	  sleep 2
-	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --join --play --seed=$SEED > "$LOGDIR/g${i}_b.log" 2>&1 &
+	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --join --play --seed=$SEED --codefile="$LOGDIR/code_$i" > "$LOGDIR/g${i}_b.log" 2>&1 &
 	  CB=$!
 	  harness_track $CB
 	  wait $CA; EA=$?
