@@ -363,10 +363,21 @@ func _ready() -> void:
 	_sync = _session.get_node_or_null("MultiplayerSync") as MultiplayerSync
 	_table = BoardModule.find_table(self)
 	_session.session_started.connect(_bind)
+	# A rematch, on every peer (hunterdurbin/godzilla-sim-issue-tracker#298):
+	# a client's session_started fires once, so only match_reset clears it.
+	_session.match_reset.connect(_on_match_reset)
 
 
-func _bind() -> void:
+## A rematch: drop the finished match's flights.
+func _on_match_reset() -> void:
 	clear()
+
+
+## The match's start: a host or solo board takes the engine's flights. Clears
+## nothing — match_reset does, once per rematch on every peer; and a client's
+## first broadcast plays its flights like any other broadcast (they are
+## queued just before mark_client_started runs).
+func _bind() -> void:
 	var tm: TurnManager = _session.turn_manager
 	if tm == null:
 		return # Client peer: flights arrive with the state broadcasts
@@ -639,7 +650,8 @@ func _take_off_place(entry: Entry, k: int) -> void:
 
 
 ## Drop everything queued or flying, show every held card and count
-## (a rematch; the board going away).
+## (a rematch: GameSession.match_reset; the replay viewer, before each
+## snapshot; the board going away).
 func clear() -> void:
 	_epoch += 1
 	_groups.clear()

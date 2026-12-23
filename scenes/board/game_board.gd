@@ -59,7 +59,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 # and client; its methods forward back here while extraction is in progress.
 @onready var _session: GameSession = $GameSession
 @onready var _sync: MultiplayerSync = $GameSession/MultiplayerSync
-@onready var _log_chat: LogChat = $LogChat
+## scenes/board/modules/README.md, `log_chat.gd` row.
+@onready var log_chat: LogChat = $LogChat
 ## scenes/board/modules/README.md, `turn_tracker.gd` row.
 @onready var turn_tracker: TurnTrackerModule = $TurnTrackerModule
 @onready var _first_player: FirstPlayerUI = $FirstPlayerUI
@@ -115,12 +116,6 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var log_view: GameLogView = $LogPanel/LogVBox/LogView
 @onready var chat_input: LineEdit = $LogPanel/LogVBox/ChatRow/ChatInput
 @onready var chat_char_count: Label = $LogPanel/LogVBox/ChatRow/CharCount
-## Log entries — owned by LogChat (forwarding properties during extraction;
-## read by BugReport and SystemMenuController)
-@warning_ignore("unused_private_class_variable")
-var _log_tokens: Array:
-	get: return _log_chat.log_tokens
-	set(v): _log_chat.log_tokens = v
 @onready var end_game_panel: Control = $EndGamePanel
 @onready var btn_rematch: Button = $EndGamePanel/VBox/ButtonRow/RematchButton
 @onready var btn_end_menu: Button = $EndGamePanel/VBox/ButtonRow/MenuButton
@@ -378,7 +373,7 @@ func _ready() -> void:
 		# (_connect_match_signals, on every match the session builds).
 		var host := _session.host_match(GameBoardLocalSeats.new(self),
 				func(_seat: int) -> bool: return false) # the claimant's opponent hosts: never
-		host.log_message.connect(_on_log_message)
+		host.log_message.connect(log_chat.append_message)
 		host.match_changed.connect(_on_match_changed)
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
@@ -826,10 +821,6 @@ func _close_advance_confirmation() -> void:
 	btn_confirm.add_theme_font_size_override("font_size", 18)
 
 
-func _on_log_message(token: Dictionary) -> void:
-	_log_chat.append_message(token)
-
-
 ## Defensive client-side fallback: log lines and prompts ship from the host
 ## as already-translated strings (host's `tr()` baked the result into the RPC
 ## payload). If the host's `tr()` ever returns the key literally — e.g. a
@@ -845,10 +836,6 @@ func _resolve_translated_text(text: String) -> String:
 	if translated == stripped:
 		return text
 	return text.replace(stripped, translated)
-
-
-func _dispatch_chat(text: String) -> void:
-	_log_chat.dispatch_chat(text)
 
 
 # --- Action handler visual feedback ---
@@ -1180,16 +1167,12 @@ func _restore_expanded_opponent_hand() -> void:
 	_layout._restore_expanded_opponent_hand()
 
 
-# --- Prompt-driven chrome: tracker collapse + log dim ---
+# --- Prompt-driven chrome: tracker collapse ---
 
 ## Collapse the turn tracker to its one-line chip while the choice prompt or
 ## the effect-stack panel occupies the right edge.
 func _update_tracker_collapse() -> void:
 	turn_tracker.set_collapsed(asks.view.collapses_tracker or effect_stack.has_rows())
-
-
-func set_log_prompt_dim(active: bool) -> void:
-	_log_chat.set_prompt_dim(active)
 
 
 # --- Monster rank-up selection UI ---

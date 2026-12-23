@@ -120,18 +120,18 @@ func play_flights(flights: Array[Dictionary]) -> void:
 # --- Log and chat ---
 
 func append_log_entry(entry: Variant) -> void:
-	_board._log_chat.append_remote_entry(entry)
+	_board.log_chat.append_remote_entry(entry)
 
 
 func receive_log(text: String) -> void:
-	_board._log_chat.receive_log(text)
+	_board.log_chat.receive_log(text)
 
 
 ## A client's only peer is the host, its one opponent at Head-to-head (the
 ## RPC carries no trusted sender seat; online All Together,
 ## hunterdurbin/godzilla-sim-issue-tracker#236, must send one).
 func receive_chat(text: String) -> void:
-	_board._log_chat.receive_chat(_board._session.table.head_to_head_opponent_seat(), text)
+	_board.log_chat.receive_chat(_board._session.table.head_to_head_opponent_seat(), text)
 
 
 # --- First-player choice ---

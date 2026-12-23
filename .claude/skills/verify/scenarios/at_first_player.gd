@@ -15,7 +15,7 @@ func run(v: Node) -> void:
 	var drawn: int = v.tm.first_player_id
 	v.note("first_player drawn=%d recorded=%d turn=%d current=%d" % [
 			drawn, v.board._first_player_id, v.gs.turn_number, v.gs.current_player_id])
-	if v.board.find_child("FirstPlayerContainer", true, false) != null:
+	if v.first_player_chooser() != null:
 		v.note("FAIL the go-first chooser opened at All Together")
 		return
 	if v.board._first_player_id != drawn:

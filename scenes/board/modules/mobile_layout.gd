@@ -168,9 +168,6 @@ func _on_concede_pressed() -> void:
 func _on_export_log_pressed() -> void:
 	_board._on_export_log_pressed()
 
-func _dispatch_chat(text: String) -> void:
-	_board._dispatch_chat(text)
-
 func _fmt_num(n: int) -> String:
 	return _board._fmt_num(n)
 
@@ -990,7 +987,7 @@ func _close_mobile_chat_bar() -> void:
 
 
 func _on_mobile_chat_submitted(text: String) -> void:
-	_dispatch_chat(text)
+	_board.log_chat.dispatch_chat(text)
 	_mobile_chat_input.clear()
 	_mobile_chat_char_count.text = str(_mobile_chat_input.max_length)
 	# Keep focus so the player can send several messages without re-tapping.

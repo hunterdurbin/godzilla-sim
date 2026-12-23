@@ -343,6 +343,12 @@ func _reset_editor_preview() -> void:
 		ctrl.offset_bottom = 0.0
 
 
+## Whether the active-turn border (set_active_glow) shows on this playmat
+## (tests and verify scenarios read it back).
+func has_active_glow() -> bool:
+	return _active_glow != null and _active_glow.visible
+
+
 ## Pulsing gold border marking this playmat as the active player's. The panel
 ## sits above the playmat art/gradient but below LayoutContainer (slots/cards)
 ## and ignores mouse input, so it can never cover a card or intercept a click.
