@@ -2,9 +2,8 @@ class_name NumberFormat
 extends RefCounted
 ## One thousands-separator formatter for the CP / threat displays.
 ##
-## Locale: always a comma, never the user's locale. Card CP is written "12,000"
-## on the cards themselves and in every translation, and the deck-builder tests
-## parse that shape back out of the labels.
+## Locale: always a comma, not locale-aware. A test that parses the shape back out:
+## tests/unit/deck_analysis/test_max_counter_dialog_defaults.gd.
 
 
 ## `value` with a comma every three digits: 12000 -> "12,000", -2000 -> "-2,000".

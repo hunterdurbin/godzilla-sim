@@ -32,5 +32,5 @@ func test_negatives_keep_sign_outside_grouping() -> void:
 
 
 func test_most_negative_int_does_not_overflow() -> void:
-	# absi(-2^63) overflows back to itself; the sign must still come out once.
+	# str() of INT_MIN keeps its sign prefix; the sign must come out exactly once.
 	assert_str(NumberFormat.thousands(-9223372036854775808)).is_equal("-9,223,372,036,854,775,808")
