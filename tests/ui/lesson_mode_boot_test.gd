@@ -104,7 +104,8 @@ func _ready() -> void:
 	get_tree().root.add_child(loaded)
 	await _tick(30)
 	assert(not loaded._session.table.is_lesson(), "a loaded lesson snapshot booted as a lesson")
-	assert(loaded.system_menu.restart_lesson_button == null or not loaded.system_menu.restart_lesson_button.visible,
+	var loaded_restart: Button = loaded.system_menu.restart_lesson_button
+	assert(loaded_restart == null or not loaded_restart.visible,
 		"a loaded lesson snapshot shows the lesson's Restart")
 	assert(loaded.turn_manager.flow_state == TurnManager.FlowState.AWAITING_ACTION,
 		"a loaded lesson snapshot never resumed: flow %d" % loaded.turn_manager.flow_state)

@@ -558,11 +558,8 @@ func _apply_mobile_utility_buttons() -> void:
 	add_child(_mobile_menu_panel)
 
 	var sys: SystemMenuController = _board.system_menu
-	var menu_items: Array = [[tr("STR_GB_REPORT_BUG"), sys.on_bug_report_pressed], [tr("STR_GB_CONCEDE"), sys.on_concede_pressed], [tr("STR_GB_MAIN_MENU"), sys.on_main_menu_pressed], [tr("STR_GB_EXPORT_LOG"), sys.on_export_log_pressed]]
-	if _table.is_lesson():
-		# Lesson menu (SystemMenuController's lesson menu): no Concede or Export Log.
-		menu_items = [[tr("STR_GB_REPORT_BUG"), sys.on_bug_report_pressed], [tr("STR_GB_RESTART_LESSON"), sys.on_restart_lesson_pressed], [tr("STR_GB_EXIT_LESSON"), sys.on_main_menu_pressed]]
-	for item in menu_items:
+	# The match's or a lesson's items (SystemMenuController.menu_items).
+	for item: Array in sys.menu_items():
 		var btn := Button.new()
 		btn.text = item[0]
 		btn.custom_minimum_size.y = btn_h

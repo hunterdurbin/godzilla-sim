@@ -119,9 +119,9 @@ func _on_save_game_pressed() -> void:
 func _on_sound_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			GameSettings.sound_volume = (GameSettings.sound_volume + 1) % 5
+			GameSettings.sound_volume = _step(GameSettings.sound_volume, 1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			GameSettings.sound_volume = (GameSettings.sound_volume + 4) % 5
+			GameSettings.sound_volume = _step(GameSettings.sound_volume, -1)
 		else:
 			return
 		GameSettings.save()
@@ -131,14 +131,23 @@ func _on_sound_gui_input(event: InputEvent) -> void:
 
 ## A press on a Sound button: one notch up, wrapping to Off.
 func on_sound_toggle_pressed() -> void:
-	GameSettings.sound_volume = (GameSettings.sound_volume + 1) % 5
+	GameSettings.sound_volume = _step(GameSettings.sound_volume, 1)
 	GameSettings.save()
 	_update_sound_button_text()
 
 
 ## The Sound button's text at the current volume (desktop and mobile).
 func sound_label() -> String:
-	return tr("STR_GB_SOUND_FMT").replace("{VAL}", tr(_VOLUME_VALUE_KEYS[GameSettings.sound_volume]))
+	return _volume_label("STR_GB_SOUND_FMT", GameSettings.sound_volume)
+
+
+## Volume `level` moved `d` notches, wrapping past 100% to Off and below Off to 100%.
+func _step(level: int, d: int) -> int:
+	return posmod(level + d, _VOLUME_VALUE_KEYS.size())
+
+
+func _volume_label(fmt_key: String, level: int) -> String:
+	return tr(fmt_key).replace("{VAL}", tr(_VOLUME_VALUE_KEYS[level]))
 
 
 func _update_sound_button_text() -> void:
@@ -155,9 +164,9 @@ func _update_sound_button_text() -> void:
 func _on_music_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			GameSettings.music_volume = (GameSettings.music_volume + 1) % 5
+			GameSettings.music_volume = _step(GameSettings.music_volume, 1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			GameSettings.music_volume = (GameSettings.music_volume + 4) % 5
+			GameSettings.music_volume = _step(GameSettings.music_volume, -1)
 		else:
 			return
 		SfxManager.play("ui_click")
@@ -168,7 +177,7 @@ func _on_music_gui_input(event: InputEvent) -> void:
 
 ## A press on a Music button: one notch up, wrapping to Off.
 func on_music_toggle_pressed() -> void:
-	GameSettings.music_volume = (GameSettings.music_volume + 1) % 5
+	GameSettings.music_volume = _step(GameSettings.music_volume, 1)
 	GameSettings.save()
 	MusicManager.set_volume(GameSettings.music_volume)
 	_update_music_button_text()
@@ -176,7 +185,7 @@ func on_music_toggle_pressed() -> void:
 
 ## The Music button's text at the current volume (desktop and mobile).
 func music_label() -> String:
-	return tr("STR_GB_MUSIC_FMT").replace("{VAL}", tr(_VOLUME_VALUE_KEYS[GameSettings.music_volume]))
+	return _volume_label("STR_GB_MUSIC_FMT", GameSettings.music_volume)
 
 
 func _update_music_button_text() -> void:
@@ -185,6 +194,23 @@ func _update_music_button_text() -> void:
 		_board.btn_music_toggle.text = label
 	if _board._mobile._mobile_music_button:
 		_board._mobile._mobile_music_button.text = label
+
+
+# --- Menu items ---
+
+
+## The system menu as `[label, press]` pairs, in order: in a lesson Report
+## Bug, Restart and Exit lesson; else Report Bug, Concede, Main Menu and
+## Export Log. Sound and Music are not in it (their labels change).
+func menu_items() -> Array:
+	if _table.is_lesson():
+		return [[tr("STR_GB_REPORT_BUG"), on_bug_report_pressed],
+				[tr("STR_GB_RESTART_LESSON"), on_restart_lesson_pressed],
+				[tr("STR_GB_EXIT_LESSON"), on_main_menu_pressed]]
+	return [[tr("STR_GB_REPORT_BUG"), on_bug_report_pressed],
+			[tr("STR_GB_CONCEDE"), on_concede_pressed],
+			[tr("STR_GB_MAIN_MENU"), on_main_menu_pressed],
+			[tr("STR_GB_EXPORT_LOG"), on_export_log_pressed]]
 
 
 # --- Bug report ---
@@ -200,7 +226,9 @@ func on_bug_report_pressed() -> void:
 # --- Export game log ---
 
 
-## Writes the game log to a file and says where in the log (only on this screen).
+## Writes the game log, as this screen's viewer sees it, to a file under
+## user://game_logs/ and posts the file's name to this board's log only
+## (never sent to the other players); a failed write posts the failure line.
 func on_export_log_pressed() -> void:
 	SfxManager.play("ui_click")
 	var path := GameLogExport.export_log(_board.log_chat.log_tokens, _board.log_view.viewer_seat,
