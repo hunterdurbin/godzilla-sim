@@ -292,7 +292,7 @@ func _rematch_open() -> bool:
 ## from the RPCs below.
 func note_opponent_rematch(deck_changed: bool) -> void:
 	opponent_rematch_requested = true
-	_board._on_log_message(GameLog.opponent_wants_rematch(deck_changed))
+	_board.log_chat.append_message(GameLog.opponent_wants_rematch(deck_changed))
 
 
 ## Host -> Client: the host's player wants a rematch.
