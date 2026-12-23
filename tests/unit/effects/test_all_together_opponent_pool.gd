@@ -87,10 +87,69 @@ func test_ctx_opponents_reads_the_pool_of_the_turn_and_phase_it_is_evaluated_in(
 	assert_array(_ids(ctx.opponents)).contains_exactly([1, 2])
 	state.current_player_id = 1
 	assert_array(_ids(ctx.opponents)).contains_exactly([1])
-	# A counter view of player 0's counter phase.
+	# A counter view of player 0's counter phase, during player 1's live
+	# counter phase against player 2: player 1's counter opponent is not
+	# player 0's, who has chosen none yet (#271).
+	state.current_phase = CardEnums.GamePhase.COUNTER
 	state.counter_opponent_id = 2
 	ctx.counter_view_pid = 0
+	assert_array(_ids(ctx.opponents)).contains_exactly([1, 2])
+	# A counter view of the live counter phase: its counter opponent.
+	state.current_player_id = 0
 	assert_array(_ids(ctx.opponents)).contains_exactly([2])
+
+
+# --- A projected counter phase (hunterdurbin/godzilla-sim-issue-tracker#271) ---
+
+## 4 seats: player 0's live counter phase against player 1, so players 2 and
+## 3 are isolated (AT-5.4.2). Each player has a battle card in zone 3.
+func _countering_table() -> GameState:
+	var state := States.make_table(4, {
+		"p0": {"zone_cards": {3: Cards.battle(1, 1000, "C0")}},
+		"p1": {"zone_cards": {3: Cards.battle(1, 1000, "C1")}},
+		"p2": {"zone_cards": {3: Cards.battle(1, 1000, "C2")}},
+		"p3": {"zone_cards": {3: Cards.battle(1, 1000, "C3")}},
+	})
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.counter_opponent_id = 1
+	return state
+
+
+func test_a_projected_counter_phase_pool_is_every_opponent() -> void:
+	var state := _countering_table()
+	# Live: the counter opponent; the isolated players are not there.
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER))).contains_exactly([1])
+	assert_array(_ids(state.get_opponents(2))).contains_exactly([0, 1])
+	# Player 2's projected counter phase has chosen no counter opponent
+	# (AT-5.4.1) and isolates no one: every opponent, clockwise.
+	assert_array(_ids(state.opponent_pool(2, 2, CardEnums.GamePhase.COUNTER))).contains_exactly([3, 0, 1])
+	assert_array(_ids(state.get_opponents(2, false))).contains_exactly([3, 0, 1])
+	var ctx := EffectContext.create(state, 2, state.players[2].get_zone_top_card(3), null)
+	ctx.counter_view_pid = 2
+	assert_array(_ids(ctx.opponents)).contains_exactly([3, 0, 1])
+	ctx.counter_view_pid = 0
+	ctx.owner = state.players[0]
+	assert_array(_ids(ctx.opponents)).contains_exactly([1])
+
+
+func test_a_projected_counter_phase_isolates_no_one() -> void:
+	var state := _countering_table()
+	var queries: EffectQueries = States.make_session(state)["effect_handler"].queries
+	var c2: Dictionary = state.players[2].get_zone_top_card(3)
+	var c3: Dictionary = state.players[3].get_zone_top_card(3)
+	# Live: players 2 and 3 are isolated.
+	assert_bool(queries.has_abilities(c2)).is_false()
+	assert_bool(queries.has_abilities(c3)).is_false()
+	assert_array(_ids(queries.view_opponents(2))).contains_exactly([0, 1])
+	# Player 2's projected counter phase: its abilities, and player 3's, count.
+	var projected: Dictionary = queries.in_counter_view(2, func() -> Dictionary:
+		return {"c2": queries.has_abilities(c2), "c3": queries.has_abilities(c3),
+				"opponents": _ids(queries.view_opponents(2))})
+	assert_dict(projected).is_equal({"c2": true, "c3": true, "opponents": [3, 0, 1]})
+	# A view of the live counter phase keeps the isolation.
+	var live: Dictionary = queries.in_counter_view(0, func() -> Dictionary:
+		return {"c2": queries.has_abilities(c2), "opponents": _ids(queries.view_opponents(0))})
+	assert_dict(live).is_equal({"c2": false, "opponents": [1]})
 
 
 func test_head_to_head_pool_is_always_the_one_opponent() -> void:

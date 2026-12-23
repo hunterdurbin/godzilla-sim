@@ -77,13 +77,16 @@ func seat_order_from(player_id: int) -> Array[int]:
 ## pid's opponents, clockwise from pid's left: [pid+1, pid+2, …, pid-1],
 ## less the isolated players (is_isolated): in a counter phase they drop out
 ## of every query and target until it ends (AT-5.4.2;
-## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). At Head-to-head, the
-## one opponent.
-func get_opponents(player_id: int) -> Array[PlayerState]:
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). `live` false asks
+## about a projected turn (a counter view of another seat's counter phase,
+## EffectQueries.view_opponents): the live counter phase isolates no one
+## there, so every opponent (hunterdurbin/godzilla-sim-issue-tracker#271).
+## At Head-to-head, the one opponent.
+func get_opponents(player_id: int, live: bool = true) -> Array[PlayerState]:
 	var opponents: Array[PlayerState] = []
 	for offset in range(1, players.size()):
 		var seat := (player_id + offset) % players.size()
-		if not is_isolated(seat):
+		if not (live and is_isolated(seat)):
 			opponents.append(players[seat])
 	return opponents
 
@@ -132,12 +135,19 @@ func closest_to_winning(player_ids: Array[int]) -> int:
 ## the turn player on an opponent's turn, only the counter opponent in pid's
 ## own counter phase (every opponent while none is chosen), otherwise every
 ## opponent, clockwise from pid's left. At Head-to-head, the one opponent.
+## counter_opponent_id is the live turn player's choice: a projected counter
+## phase of another seat (turn_player_id is not the live turn player, a
+## counter view) has not chosen yet, so its pool is every opponent, none
+## isolated (AT-5.4.1: chosen at the beginning of that counter phase;
+## hunterdurbin/godzilla-sim-issue-tracker#271).
 func opponent_pool(player_id: int, turn_player_id: int, phase: CardEnums.GamePhase) -> Array[PlayerState]:
 	if turn_player_id != player_id:
 		return [players[turn_player_id]] as Array[PlayerState]
-	if phase == CardEnums.GamePhase.COUNTER and counter_opponent_id >= 0 and counter_opponent_id != player_id:
+	var live := turn_player_id == current_player_id
+	if live and phase == CardEnums.GamePhase.COUNTER and counter_opponent_id >= 0 \
+			and counter_opponent_id != player_id:
 		return [players[counter_opponent_id]] as Array[PlayerState]
-	return get_opponents(player_id)
+	return get_opponents(player_id, live)
 
 
 ## The opponents `player_id` may choose as its counter opponent: the most

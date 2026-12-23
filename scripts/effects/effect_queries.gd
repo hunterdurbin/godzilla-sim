@@ -132,14 +132,14 @@ func is_isolated_card(card: Dictionary) -> bool:
 	## abilities until the counter phase ends (AT-5.4.2;
 	## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). The rule removes
 	## them, not a card, so no remover is named and no loss is noted. Looked
-	## up on the field, in the hand and in the discard pile. Never at
-	## Head-to-head.
+	## up on the field, in the hand and in the discard pile. Only in the live
+	## turn (is_isolated_in_view). Never at Head-to-head.
 	if card.is_empty() or game_state == null or game_state.counter_opponent_id < 0 \
 			or not game_state.is_all_together():
 		return false
 	var card_id: String = card.get("id", "")
 	for player: PlayerState in game_state.players:
-		if game_state.is_isolated(player.player_id) and _holds_card(player, card_id):
+		if is_isolated_in_view(player.player_id) and _holds_card(player, card_id):
 			return true
 	return false
 
@@ -173,7 +173,7 @@ func ability_remover(card: Dictionary) -> Dictionary:
 	_asking_abilities = true
 	var found: Dictionary = {}
 	for pid in range(game_state.seat_count()):
-		if game_state.is_isolated(pid):
+		if is_isolated_in_view(pid):
 			continue
 		for source: Dictionary in _active_cards(pid):
 			if source.get("id", "") == card.get("id", "") \
@@ -382,7 +382,7 @@ func opponent_strategy_rank_locks(player_id: int) -> Array[Dictionary]:
 	## only — no hand card is asked about: TurnManager logs these at the
 	## main-phase pass (hunterdurbin/godzilla-sim-issue-tracker#134).
 	var locks: Array[Dictionary] = []
-	for opponent in game_state.get_opponents(player_id):
+	for opponent in view_opponents(player_id):
 		var opponent_id: int = opponent.player_id
 		for source in _active_cards(opponent_id):
 			var effect := get_effect(source)
@@ -534,7 +534,7 @@ func get_zone_cp_breakdown(player_id: int) -> Array:
 	# clockwise from the player's left (hunterdurbin/godzilla-sim-issue-tracker#211
 	# row 13) — whose reach this player's zones only across 4.4.5.2's zone 8
 	# pair (EBP05-041 MOTHER).
-	var opponents := game_state.get_opponents(player_id)
+	var opponents := view_opponents(player_id)
 	_append_field_cp_mods(breakdown, player_id, player_id)
 	for opponent in opponents:
 		_append_field_cp_mods(breakdown, player_id, opponent.player_id)
@@ -641,6 +641,21 @@ func view_is_live_turn() -> bool:
 	## of the turn player's own counter (a view of the other player is a
 	## later turn, past this turn's "for the rest of the turn" effects).
 	return _counter_view_pid < 0 or _counter_view_pid == game_state.current_player_id
+
+
+func view_opponents(player_id: int) -> Array[PlayerState]:
+	## `player_id`'s opponents in the turn queries evaluate in
+	## (GameState.get_opponents): the live counter phase's isolated players
+	## drop out only in the live turn; a counter view of another seat is a
+	## later counter phase, which isolates no one yet
+	## (hunterdurbin/godzilla-sim-issue-tracker#271).
+	return game_state.get_opponents(player_id, view_is_live_turn())
+
+
+func is_isolated_in_view(player_id: int) -> bool:
+	## GameState.is_isolated in the turn queries evaluate in: only in the
+	## live turn (see view_opponents).
+	return view_is_live_turn() and game_state.is_isolated(player_id)
 
 
 func _projects_counter_phase_start() -> bool:
@@ -776,7 +791,7 @@ func get_opponent_battle_hand_rank_breakdown(player_id: int, card: Dictionary) -
 	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13) — with source
 	## attribution. Part of get_play_rank_breakdown.
 	var entries: Array = []
-	for opponent in game_state.get_opponents(player_id):
+	for opponent in view_opponents(player_id):
 		var opponent_id: int = opponent.player_id
 		for source: Dictionary in _active_cards(opponent_id):
 			if not has_trigger(source, "get_opponent_battle_hand_rank_modifier"):
@@ -896,7 +911,7 @@ func _opponents_engagement_restriction(player_id: int) -> int:
 	## phase the counter opponent's alone: the others' cards have lost their
 	## abilities (hunterdurbin/godzilla-sim-issue-tracker#211 row 16).
 	var max_rank: int = -1
-	for opponent in game_state.get_opponents(player_id):
+	for opponent in view_opponents(player_id):
 		max_rank = maxi(max_rank, get_engagement_restriction(opponent.player_id, player_id))
 	return max_rank
 
@@ -992,7 +1007,7 @@ func non_engagement_source(player_id: int, zone_idx: int) -> Dictionary:
 	if zone_card.is_empty() or not cannot_engage(player_id, zone_idx):
 		return {}
 	var card_rank := get_effective_field_rank(zone_card, player_id)
-	for opponent in game_state.get_opponents(player_id):
+	for opponent in view_opponents(player_id):
 		var restrictor := _engagement_restriction_card(opponent.player_id, card_rank, player_id)
 		if not restrictor.is_empty():
 			return {"owner": opponent.player_id, "card": restrictor}
@@ -1302,7 +1317,7 @@ func opponent_strategy_plays_blocker(player_id: int) -> Dictionary:
 	## are_opponent_strategy_plays_blocked), or {}: every opponent's, clockwise
 	## from the player's left (hunterdurbin/godzilla-sim-issue-tracker#211
 	## row 13), each's strategy zones first, then their zones.
-	for opponent in game_state.get_opponents(player_id):
+	for opponent in view_opponents(player_id):
 		var opponent_id: int = opponent.player_id
 		for sz_card in opponent.strategy_zones:
 			if not sz_card.is_empty():
@@ -1392,7 +1407,7 @@ func _opponents_field_rank_modifier(owner_player_id: int) -> int:
 	## The sum of every opponent's get_opponent_field_rank_modifier on
 	## `owner_player_id`'s battle cards.
 	var modifier: int = 0
-	for opponent in game_state.get_opponents(owner_player_id):
+	for opponent in view_opponents(owner_player_id):
 		modifier += get_opponent_field_rank_modifier(opponent.player_id, owner_player_id)
 	return modifier
 
@@ -1548,7 +1563,7 @@ func get_field_rank_breakdown(player_id: int) -> Array:
 		breakdown[i] = []
 	var player := game_state.players[player_id]
 	var applied: int = 0
-	for opponent in game_state.get_opponents(player_id):
+	for opponent in view_opponents(player_id):
 		var opponent_id: int = opponent.player_id
 		var rank_mod: int = get_opponent_field_rank_modifier(opponent_id, player_id)
 		if rank_mod == 0:
@@ -1580,7 +1595,7 @@ func opponent_end_phase_draw_blocker(drawing_player_id: int) -> Dictionary:
 	## is_opponent_end_phase_draw_blocked), or {}: the monster, then the zones
 	## — at All Together every opponent's, clockwise from the drawing
 	## player's left (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
-	for opponent in game_state.get_opponents(drawing_player_id):
+	for opponent in view_opponents(drawing_player_id):
 		var opponent_id: int = opponent.player_id
 		var ctx_card := opponent.current_monster
 		var effect := get_effect(ctx_card)
@@ -1638,7 +1653,7 @@ func invade1_cost_blocker(invading_player_id: int) -> Dictionary:
 	## clockwise from the invader's left
 	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13), each's monster,
 	## then their zones.
-	for opponent in game_state.get_opponents(invading_player_id):
+	for opponent in view_opponents(invading_player_id):
 		var opponent_id: int = opponent.player_id
 		var effect := get_effect(opponent.current_monster)
 		if effect and effect.blocks_invade1_invasion_cost(
