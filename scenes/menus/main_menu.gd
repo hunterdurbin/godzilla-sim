@@ -921,7 +921,7 @@ func _start_in_app_update(popup: PopupPanel, vbox: VBoxContainer, choices: Contr
 		bar.value = bar.max_value
 		var restart_button := _make_update_dialog_button(tr("STR_MENU_UPDATE_RESTART"), installer.restart)
 		# One restart: a second click would swap the install in again.
-		restart_button.pressed.connect(func(): restart_button.disabled = true)
+		restart_button.pressed.connect(func() -> void: restart_button.disabled = true)
 		set_actions.call([
 			restart_button,
 			_make_update_dialog_button(tr("STR_MENU_UPDATE_CANCEL"), on_cancel),

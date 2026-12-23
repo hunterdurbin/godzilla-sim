@@ -279,5 +279,6 @@ func _finish(code: int) -> void:
 		_select.queue_free()
 		_select = null
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(_progress_path))
-	await get_tree().create_timer(1.0).timeout
-	get_tree().quit(code)
+	# AppQuit waits for the click SFX playbacks to be dropped (the optional
+	# --verbose leak check).
+	AppQuit.quit(get_tree(), code)

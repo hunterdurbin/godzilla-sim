@@ -252,9 +252,10 @@ func cancel() -> void:
 ## ready_to_restart. On success this quits the app; on failure it emits
 ## `failed` with the install rolled back.
 func restart() -> void:
-	# Audio first: the swap takes the mixer's few passes to drop the stopped
-	# playbacks, so the quit below needs no wait (AppQuit.release_audio). The
-	# new process must not wait on this one's frames either.
+	# Audio first, as a best effort (AppQuit.release_audio): the quit below
+	# cannot wait on frames, the new process is already running. If the swap
+	# finishes before the mixer's next pass, a --verbose run may print a leak
+	# line at exit; nothing else.
 	AppQuit.release_audio()
 	var reason := swap_in(_target["path"], _payload, _final_path, _staging.path_join(REPLACED_DIR_NAME))
 	if not reason.is_empty():

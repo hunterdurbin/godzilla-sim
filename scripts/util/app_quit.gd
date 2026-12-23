@@ -41,7 +41,11 @@ static func quit(tree: SceneTree, code: int = 0) -> void:
 	var start := Time.get_ticks_msec()
 	while true:
 		var elapsed := Time.get_ticks_msec() - start
-		if elapsed >= MAX_WAIT_MS or (elapsed >= MIN_WAIT_MS and not _any_alive(pending)):
+		if elapsed >= MAX_WAIT_MS:
+			push_warning("[AppQuit] quitting with %d audio playback(s) the mixer has not dropped in %d ms (they leak at exit)"
+					% [_alive_count(pending), MAX_WAIT_MS])
+			break
+		if elapsed >= MIN_WAIT_MS and _alive_count(pending) == 0:
 			break
 		await tree.process_frame
 	tree.quit(_exit_code)
@@ -57,8 +61,9 @@ static func release_audio() -> Array[WeakRef]:
 	return released
 
 
-static func _any_alive(refs: Array[WeakRef]) -> bool:
+static func _alive_count(refs: Array[WeakRef]) -> int:
+	var count := 0
 	for ref: WeakRef in refs:
 		if ref.get_ref() != null:
-			return true
-	return false
+			count += 1
+	return count

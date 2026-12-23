@@ -29,7 +29,7 @@ func _ready() -> void:
 		push_warning("MusicManager: failed to load %s" % MUSIC_PATH)
 		return
 
-	if GameSettings.music_volume > 0 and not AppQuit.is_quitting():
+	if GameSettings.music_volume > 0:
 		_player.volume_db = _VOLUME_DB[GameSettings.music_volume]
 		_player.play()
 

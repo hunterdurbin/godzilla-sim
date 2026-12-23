@@ -127,8 +127,8 @@ func _run() -> void:
 	# registered with the AudioServer at quit is reported as a leaked
 	# AudioStreamWAV / AudioStreamPlaybackWAV, no match leak: a bare
 	# get_tree().quit() while a sound plays leaks it, and so does any quit
-	# while the mixer has stopped (the machine asleep: leak_check.sh holds
-	# caffeinate; hunterdurbin/godzilla-sim-issue-tracker#313).
+	# while the mixer has stopped (hunterdurbin/godzilla-sim-issue-tracker#313;
+	# why leak_check.sh keeps the machine awake: tests/harness/lib.sh).
 	AppQuit.quit(get_tree())
 
 

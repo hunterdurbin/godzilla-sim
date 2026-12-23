@@ -11,10 +11,17 @@ tests/ui/run_ui_tests.sh; hunterdurbin/godzilla-sim-issue-tracker#313).
 AppQuit.quit(tree, code) releases the audio, waits for the mixer to drop
 the playbacks, then quits.
 
-Flags, under SCAN_DIRS and outside ALLOWED, any quit call: `x.quit(...)`,
-an unqualified `quit(...)` (a SceneTree script), and `quit.call_deferred()`
-or another Callable use of either. Comments and string literals are
-ignored, and so is `AppQuit.quit(`.
+Flags, under SCAN_DIRS and outside ALLOWED, any use of a quit:
+- `x.quit` called or passed as a value (`get_tree().quit(1)`,
+  `timeout.connect(get_tree().quit)`, `var q := tree.quit`,
+  `tree.quit.call_deferred()`); only exactly `AppQuit.quit` (whitespace
+  around the dot allowed) is exempt, not `MyAppQuit.quit`;
+- an unqualified `quit` (a SceneTree script) called (`quit(0)`,
+  `quit.call_deferred()`) or passed as an argument (`f(quit)`);
+- the method named in a string: `"quit"` / `'quit'` on a line with
+  `call_deferred`, `Callable(` or `call(` (`call_deferred("quit")`,
+  `Callable(tree, "quit")`).
+Comments are ignored; string literals are, except for the last form.
 
 Usage: python3 scripts/tools/check_bare_quit.py
 """
@@ -44,13 +51,16 @@ ALLOWED = {
     "tests/ui/gamepad_overlay_nav_test.gd": _UI_NOT_GATED,
     "tests/ui/intent_policy_board_test.gd": _UI_NOT_GATED,
     "tests/ui/lesson_mode_boot_test.gd": _UI_NOT_GATED,
-    "tests/ui/lesson_select_pad_nav_test.gd": _UI_NOT_GATED + " (its leak check is optional, off there)",
     "tests/ui/replay_viewer_pad_nav_test.gd": _UI_NOT_GATED,
     "tests/ui/strategy_zone_choice_test.gd": _UI_NOT_GATED,
 }
-# `x.quit(` / `x.quit.call_deferred(`, or `quit(` / `quit.call_deferred(`
-# with no receiver; not AppQuit.quit, not quit_after or other names.
-QUIT_RE = re.compile(r"(?<!AppQuit)\.quit\b\s*[(.]|(?<![\w.])quit\b\s*[(.]")
+# `<receiver>.quit` (group 1: the word before the dot, "" after a call).
+MEMBER_RE = re.compile(r"(\w*)\s*\.\s*quit\b")
+# An unqualified `quit` called, or passed as an argument.
+BARE_RE = re.compile(r"(?<![\w.])quit\b\s*[(.]|[(,]\s*quit\s*[),]")
+# The method by name: a quoted quit beside call_deferred / Callable( / call(.
+NAMED_RE = re.compile(r"[\"']quit[\"']")
+DYNAMIC_CALL_RE = re.compile(r"\bcall_deferred\b|\bCallable\s*\(|\bcall\s*\(")
 STRING_RE = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
 
 
@@ -67,11 +77,23 @@ def gd_files():
                     yield os.path.relpath(os.path.join(dirpath, f), ROOT)
 
 
+def quits(line):
+    """Whether the line uses a quit other than AppQuit.quit."""
+    raw = strip_comment(line)
+    if NAMED_RE.search(raw) and DYNAMIC_CALL_RE.search(raw):
+        return True
+    code = code_only(line)
+    if any(m.group(1) != "AppQuit" for m in MEMBER_RE.finditer(code)):
+        return True
+    # Members checked: blank them, so `AppQuit. quit(` is no bare quit.
+    return bool(BARE_RE.search(MEMBER_RE.sub(" _member_", code)))
+
+
 def violations(path, lines):
     if path in ALLOWED:
         return
     for i, line in enumerate(lines, 1):
-        if QUIT_RE.search(code_only(line)):
+        if quits(line):
             yield "%s:%d  %s" % (path, i, line.strip())
 
 
@@ -95,6 +117,22 @@ def self_test():
          "\tnote(\"match %d left live at quit (turn=%d)\" % [m, t])"): False,
         ("tests/harness/run.gd", "\targs.append(\"--quit-after\")"): False,
         ("tests/harness/run.gd", "\tprint('quit(0)')"): False,
+        # quit as a value
+        ("scenes/menus/main_menu.gd", "\ttimer.timeout.connect(get_tree().quit)"): True,
+        ("scenes/menus/main_menu.gd", "\tf(tree.quit, 1)"): True,
+        ("scenes/menus/main_menu.gd", "\tvar q := tree.quit"): True,
+        ("scripts/tools/some_tool.gd", "\ttimer.timeout.connect(quit)"): True,
+        # the method by name
+        ("scenes/menus/main_menu.gd", "\tget_tree().call_deferred(\"quit\")"): True,
+        ("scenes/menus/main_menu.gd", "\tvar c := Callable(get_tree(), 'quit')"): True,
+        ("scenes/menus/main_menu.gd", "\tget_tree().call(\"quit\", 1)"): True,
+        ("scenes/menus/main_menu.gd", "\tprint(\"quit\")"): False,
+        # only exactly AppQuit.quit is exempt
+        ("scenes/menus/main_menu.gd", "\tMyAppQuit.quit(get_tree())"): True,
+        ("scenes/menus/main_menu.gd", "\tAppQuit .quit(get_tree())"): False,
+        ("scenes/menus/main_menu.gd", "\tAppQuit. quit(get_tree(), 1)"): False,
+        ("scenes/menus/main_menu.gd", "\tAppQuit.quit(get_tree()); get_tree().quit()"): True,
+        ("scenes/menus/main_menu.gd", "\tAppQuit.quit_later()"): False,
     }
     bad = [src for (path, src), expect in cases.items()
            if bool(list(violations(path, [src]))) != expect]
