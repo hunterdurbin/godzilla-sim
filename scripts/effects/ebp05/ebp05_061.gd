@@ -10,9 +10,14 @@ extends CardEffect
 ## Edge cases: The play is mandatory while an eligible card exists; the
 ##   owner picks the card, then a legal zone. The rank is the printed rank
 ##   (the card is in the discard pile), so rank 23 cards never qualify.
-## Rules: None
+## Rules: Q780 "Q: When playing a battle card via a card effect, can it be
+##   played regardless of the zone where the opponent’s monster is? A: Yes,
+##   you may play it. For example, when playing a card via a strategy card, as
+##   long as the conditions written on that strategy card (such as traits or
+##   card name) are met, you may play it regardless of the zone of the monster
+##   card."
 ## Interactions: King Ghidorah battle cards (EBP05-048 G Ghidorah needs zone 8).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

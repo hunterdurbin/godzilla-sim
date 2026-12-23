@@ -11,8 +11,12 @@ extends CardEffect
 ## Rules: Q469 — "When counting cards for conditions like “if there are X or
 ##   more cards beneath this” or “for each card beneath this,” is the top
 ##   card itself included in that count? A: No, it is not included."
+##   Official Q&A: Q775 "Q: For effects that check quantities (e.g., “if there
+##   are X or more”), do they scale multiple times if you have 2× or 3× the
+##   amount? A: No, it does not. For example, “if 【Rage】 is 2 or more” only
+##   checks whether it is 2 or more."
 ## Interactions: place_cards_under_monster cards (EBP05-019, EBP05-021).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 ## CP modifier is placement-independent — safe to preview while in hand.

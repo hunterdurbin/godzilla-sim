@@ -11,9 +11,12 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Any card under it counts (e.g. one it was played on top of);
 ##   the Rage decrease follows even when the opponent has less than 3 Rage.
-## Rules: None
+## Rules: Q766 "Q: When is “at the start of the Counter Phase”? A: This timing
+##   is after all Main Phase actions are completed and before battle begins in
+##   the Counter Phase." Q784 "Q: Can Rage become a negative value when
+##   reduced? A: No, it does not. If 【Rage】 is 0, reducing it has no effect."
 ## Interactions: EBP05-057 Operation Freezing Maser!
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 const FREEZING_MASER := "Operation Freezing Maser!"

@@ -10,9 +10,17 @@ extends CardEffect
 ## Edge cases: The play is mandatory; the owner picks a legal zone. The rank
 ##   is the card's printed rank (it is in the discard pile). An empty deck
 ##   sends nothing. No legal zone → the card stays in the discard pile.
-## Rules: None
+## Rules: Q780 "Q: When playing a battle card via a card effect, can it be
+##   played regardless of the zone where the opponent’s monster is? A: Yes,
+##   you may play it. For example, when playing a card via a strategy card, as
+##   long as the conditions written on that strategy card (such as traits or
+##   card name) are met, you may play it regardless of the zone of the monster
+##   card." Q786 "Q: An ability requires me to discard the top X cards of my
+##   deck, but there are not enough cards to fulfill this condition. In this
+##   situation, is a new deck formed from the discard pile? A: No. Discard as
+##   many cards as you can from your deck and the ability is resolved."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

@@ -9,9 +9,14 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: The play is mandatory while a matching card and a legal zone
 ##   exist; the player picks the zone (any legal zone).
-## Rules: None
+## Rules: Q780 "Q: When playing a battle card via a card effect, can it be
+##   played regardless of the zone where the opponent’s monster is? A: Yes,
+##   you may play it. For example, when playing a card via a strategy card, as
+##   long as the conditions written on that strategy card (such as traits or
+##   card name) are met, you may play it regardless of the zone of the monster
+##   card."
 ## Interactions: EBP05-033 Little Godzilla, EBP04 Baby Godzilla cards.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

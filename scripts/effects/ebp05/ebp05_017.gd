@@ -11,16 +11,25 @@ extends CardEffect
 ##   card from the hand (PlayerState.last_invasion_card is {}).
 ## Rules: <When Invading> resolves once per zone advanced (12.3), hence
 ##   twice on an invade 2.
-##   Official Q&A: Q749: <When Invading> triggers after this monster card
-##   advances as a result of invading. Q750: the advancement resolves before
-##   the <When Invading> effect. Q751 "Q: If I discard a card with an Invade
-##   value of 2 and advance 2 zones, do I resolve the 【When Invading】 effect
-##   once after moving the first zone, before advancing to the second? A: No,
-##   it does not. Resolve all advancement first, then resolve the 【When
-##   Invading】 ability." Q753: it does not trigger from end-phase or effect
-##   advancement. Q787: all advancement from invading resolves first, then
-##   <When Invading>; the monster cannot advance a second time into a zone 8
-##   that the effect has just emptied.
+##   Official Q&A: Q749 "Q: What is the 【When Invading】 icon? A: This icon
+##   indicates an ability that triggers after this monster card advances as a
+##   result of invading." Q750 "Q: Which resolves first: the 【When Invading】
+##   effect, or the monster card’s advancement from invading? A: The monster
+##   card’s advancement resolves first." Q751 "Q: If I discard a card with an
+##   Invade value of 2 and advance 2 zones, do I resolve the 【When Invading】
+##   effect once after moving the first zone, before advancing to the second?
+##   A: No, it does not. Resolve all advancement first, then resolve the 【When
+##   Invading】 ability." Q753 "Q: Does 【When Invading】 also trigger from
+##   advancement during the End Phase or from card effects? A: No, it does
+##   not. The monster card must advance as a result of invading." Q787 "Q:
+##   Your opponent has a battle card in their Zone 8, and this card is in Zone
+##   7. If you invade by discarding a card with an Invade value of 2, can you
+##   destroy your opponent's battle card with the 【When Invading】 ability
+##   right after advancing 1 zone, then advance 1 more zone and achieve a
+##   Victory through Invasion? A: No, you may not. Resolve all advancement
+##   from invading first, then resolve the 【When Invading】 ability. At the
+##   time this card advances, the effect has not resolved yet, so the battle
+##   card has not been destroyed, and this card will remain in Zone 8."
 ## Interactions: Same condition as EBP05-015.
 ## Implementation notes: None
 

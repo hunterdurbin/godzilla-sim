@@ -11,8 +11,17 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Any card under it counts (e.g. one it was played on top of).
 ## Rules: <Step 2> is an invasion icon of 2 (2.8).
+##   Official Q&A: Q766 "Q: When is “at the start of the Counter Phase”? A:
+##   This timing is after all Main Phase actions are completed and before
+##   battle begins in the Counter Phase." Q786 "Q: An ability requires me to
+##   discard the top X cards of my deck, but there are not enough cards to
+##   fulfill this condition. In this situation, is a new deck formed from the
+##   discard pile? A: No. Discard as many cards as you can from your deck and
+##   the ability is resolved." Q790 "Q: If multiple referenced cards exist,
+##   does the effect apply multiple times (e.g., double or triple)? A: No, it
+##   does not. It only checks whether the condition is met or not."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

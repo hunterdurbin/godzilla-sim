@@ -9,9 +9,15 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q781 "Q: Do multiple abilities that increase the total Counter Power
+##   stack? A: Yes." Q782 "Q: If battle cards in a zone have 0 Counter Power,
+##   does the “total Counter Power” still increase? A: Yes, it increases."
+##   Q783 "Q: If there are no battle cards in a zone, can this effect’s
+##   Counter Power still counter the opponent’s monster? A: Yes, you may."
+##   Q784 "Q: Can Rage become a negative value when reduced? A: No, it does
+##   not. If 【Rage】 is 0, reducing it has no effect."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet. The total counter
+## Implementation notes: The total counter
 ##   power bonus is the monster's get_counter_power_modifier (the monster's
 ##   share of the total, as EFC01-001).
 

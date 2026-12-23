@@ -8,9 +8,11 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Only the top card of each zone counts; any other Destoroyah
 ##   (another copy included) qualifies.
-## Rules: None
+## Rules: Q790 "Q: If multiple referenced cards exist, does the effect apply
+##   multiple times (e.g., double or triple)? A: No, it does not. It only
+##   checks whether the condition is met or not."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

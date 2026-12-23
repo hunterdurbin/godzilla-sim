@@ -9,9 +9,12 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Every play counts (hand, deck, discard pile, Evolve), but only
 ##   yours, and only a played card with <《Godzilla》>.
-## Rules: None
+## Rules: Q752 "Q: If an effect requires looking at or revealing the top X
+##   cards of the deck but there are not enough cards, do you reshuffle the
+##   discard pile into a new deck? A: No. Look at as many cards as you can
+##   from your deck and the ability is resolved."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet. The played card's
+## Implementation notes: The played card's
 ##   trait is checked at trigger time ("subject_trait" in ON_BATTLE_CARD_PLAYED_ABILITIES).
 
 
