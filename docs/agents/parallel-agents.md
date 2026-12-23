@@ -55,13 +55,38 @@ match the same pattern.
   tree.
 - **Rebase rule** (user decision, 2026-12-22): never rebase or amend a
   commit that is pushed or merged into a `feat/*` branch. Restacking a
-  local, unmerged stack is allowed, the way
-  hunterdurbin/godzilla-sim-issue-tracker#295 describes (pending).
+  local, unmerged stack is allowed (§ Restacking a stack of ticket
+  branches).
 - **Trigger map:** never run `generate_trigger_map.sh`, or commit, while a
   headless game runs in your tree (CLAUDE.md § Codegen & data invariants).
 - **Commit, push, merge, open PRs and comment on the tracker only when your
   brief says so.** The user approves each outward action, and an approval
   does not carry over to follow-up work.
+
+## Restacking a stack of ticket branches
+
+A stack is ticket branches built on each other (`ticket/a` <- `ticket/b` <-
+`ticket/c`). Restack to fix an early branch or to catch up with a moved
+`feat/*`, within the rebase rule (§ Git). Git before 2.44 runs `--autosquash`
+only with `-i`, and you cannot run an editor, so use:
+
+    git fetch origin
+    git worktree list
+    GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash --update-refs <base>
+
+Run it with the stack's tip checked out. `<base>` is `origin/feat/<name>`
+(`origin/main` for a stack off `main`). `--update-refs` moves every branch in
+the stack, not only the tip. To fix an early branch, stay on the tip, run
+`git commit --fixup=<sha of the commit to fix>`, then the rebase.
+
+- **Free the stack branches first.** `git worktree list` shows any checked
+  out elsewhere. Git silently omits those from the rebase: afterwards,
+  confirm every stack branch except the tip appears under "Updated the
+  following refs".
+- **On a conflict**, resolve it and `git rebase --continue`; `git rebase
+  --abort` restores every branch (refs move only when the rebase finishes).
+- **Afterwards**, check every commit (§ Working a ticket in
+  `issue-tracker.md`), then merge in stack order (§ Merging).
 
 ## Merging
 
