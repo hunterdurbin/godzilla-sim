@@ -122,14 +122,15 @@ match live (the abandoned-match teardown at scene exit), all under
 `--verbose`. `--bot` is a Solo v Bot game, `--seats 3|4` an All Together
 table, and `--headless-board` the dedicated server's HeadlessBoard (two
 remote seats with no client, so each match is conceded at its first
-prompt). Godot runs headful in every mode, with sound effects off in
-memory: a sound still registered with the AudioServer at quit is reported
-as a leaked `AudioStreamWAV` / `AudioStreamPlaybackWAV` whenever the mixer
-lags (always under `--headless`), noise that is not a match leak. Done = `LEAK CHECK PASS (leaked=0 coroutines=K ...)`:
-Godot exited and leaked at most `$LEAK_MAX` (default 0) instances besides
-suspended coroutines (GDScriptFunctionState: counted, never gated, their
-number varies run to run; `harness_count_leaks` in `tests/harness/lib.sh`,
-which `run_listen.sh` shares). On `LEAK CHECK FAIL` read the listed
+prompt). Godot runs headful in every mode and quits through the app's
+window-close path (why, and the audio-at-exit noise it avoids:
+`leak_check_driver.gd`, hunterdurbin/godzilla-sim-issue-tracker#313). Every
+prompt on the way is answered (`scenario_driver.gd`'s `answer_prompts_on`,
+hand discards and opponent choices included). Done = `LEAK CHECK PASS
+(leaked=0 coroutines=K ...)`: Godot exited and `leaked` is at most
+`$LEAK_MAX` (default 0); what `leaked` and `coroutines` count:
+`harness_count_leaks` in `tests/harness/lib.sh`, which `run_listen.sh`
+shares. On `LEAK CHECK FAIL` read the by-class tally, the listed
 `Leaked instance:` lines and `godot.log` in the printed log dir: a leaked
 TurnManager graph means some owner skipped `teardown()`
 (scripts/core/README.md § Contracts). Run it bare and redirect to a log

@@ -195,24 +195,24 @@ func _bind(tm: TurnManager) -> void:
 		player.connect_area_changed(_on_match_changed)
 
 
-## `chooser` chooses who goes first; every other seat's screen waits. With a
+## `chooser_seat` chooses who goes first; every other seat's screen waits. With a
 ## remote seat the chooser won the coin flip (logged), the clients get fresh
 ## state first, and they are told once the choice is made. The flow resumes
 ## on the chooser's answer (first_player_chosen).
-func _offer_first_player_choice(chooser: int) -> void:
+func _offer_first_player_choice(chooser_seat: int) -> void:
 	var serial := _match_serial
 	var online := _session.table.has_remote_seats()
 	if online:
-		log_message.emit(GameLog.coin_flip_won(chooser))
-	_chooser = chooser
+		log_message.emit(GameLog.coin_flip_won(chooser_seat))
+	_chooser = chooser_seat
 	# Fresh state before the prompt: the clients answer against it.
 	_sync.broadcast_state()
 	_sync.flush_broadcast()
 	for seat in range(_session.table.seat_count()):
-		var prompt: Callable = _sync._rpc_first_player_choice_requested if seat == chooser else _sync._rpc_first_player_waiting
+		var prompt: Callable = _sync._rpc_first_player_choice_requested if seat == chooser_seat else _sync._rpc_first_player_waiting
 		_route(seat,
 			func() -> void: _sync.send_to_seat(seat, prompt),
-			func() -> void: _local_seats.offer_first_player_choice(seat, chooser))
+			func() -> void: _local_seats.offer_first_player_choice(seat, chooser_seat))
 
 	var first: int = await _first_player_answered
 	if serial != _match_serial or first < 0:
@@ -228,6 +228,12 @@ func _decide_first_player(first: int) -> void:
 	_session.first_player_id = first
 	first_player_decided.emit(first)
 	_session.turn_manager.start_game(first)
+
+
+## The seat whose first-player choice is awaited (the coin flip's winner, or
+## the human at a bot table), or -1 while none is.
+func chooser() -> int:
+	return _chooser
 
 
 ## The chooser's answer (HostBoard port: a client's; the board's

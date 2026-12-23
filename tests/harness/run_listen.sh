@@ -13,12 +13,9 @@
 # Port: $PORT if set (a UDP port: ENet), else the first free one from 12091.
 # Logs: $LOGDIR if set, else a fresh /tmp/godzilla_listen.XXXXXX. Only the
 # processes this run starts are killed (tests/harness/lib.sh).
-# Leaks: the host runs with --verbose, and more than $LEAK_MAX (default 0)
-# `Leaked instance:` lines at its exit that are not a GDScriptFunctionState
-# (an engine object, a node: a match not torn down) fail the run. Suspended
-# coroutines (GDScriptFunctionState) are counted but not gated: their
-# number varies run to run (harness_count_leaks in lib.sh, which
-# .claude/skills/verify/leak_check.sh shares).
+# Leaks: the host runs with --verbose; LEAKED above $LEAK_MAX (default 0)
+# fails the run, COROUTINES is reported only (what each counts:
+# harness_count_leaks in lib.sh, shared with .claude/skills/verify/leak_check.sh).
 #
 # Pass contract: both pilots print `[Pilot <role>] PASS (matches=R+1 ...)`
 # before $TIMEOUT_S (default 900), each side logs R `rematch executing`

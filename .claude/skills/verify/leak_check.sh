@@ -17,28 +17,24 @@
 #                     with no client, each match conceded at its first prompt
 #                     (no --bot, no --seats: the server seats neither)
 # Godot runs headful either way (leak_check_driver.gd: a GameBoard's Concede,
-# then Rematch, through its buttons), with sound effects off in memory: a
-# sound still registered with the AudioServer at quit is reported as a
-# leaked AudioStreamWAV / AudioStreamPlaybackWAV whenever the mixer lags
-# (always under --headless, whose dummy driver never mixes), noise that is
-# not a match leak.
+# then Rematch, through its buttons) and quits through the app's own
+# window-close path: why, in leak_check_driver.gd's _run.
 #
 # Verdict: `LEAK CHECK PASS (leaked=N coroutines=K, ...)` (exit 0) when the
-# driver finished every match, Godot exited and leaked at most $LEAK_MAX
-# (default 0) instances besides suspended coroutines (GDScriptFunctionState:
-# counted, never gated, their number varies run to run); else
-# `LEAK CHECK FAIL (...)` (exit 1) and the first leaked instances. A
-# SCRIPT ERROR or Parse Error fails it too.
+# driver finished every match, Godot exited and LEAKED is at most $LEAK_MAX
+# (default 0); else `LEAK CHECK FAIL (...)` (exit 1) with a by-class tally
+# and the first leaked instances. LEAKED / COROUTINES: harness_count_leaks
+# in tests/harness/lib.sh. A SCRIPT ERROR or Parse Error fails it too.
 # Logs: $LOGDIR if set, else a fresh mktemp dir (printed); godot.log in it.
-# Wedge guard: killed after $LEAK_TIMEOUT seconds (default 300) without the
-# driver's DONE, or 30 s after it without an exit — pure shell polling, macOS
-# has no `timeout`; only the processes this run starts are killed
-# (tests/harness/lib.sh).
+# Wedge guard: tests/lib/wait_verdict.sh, killed after $LEAK_TIMEOUT
+# seconds (default 300) without the driver's DONE, or 30 s after it without
+# an exit; only the processes this run starts are killed.
 set -u
 
 main() {
 	cd "$(dirname "$0")/../../.." || exit 1
 	source tests/harness/lib.sh
+	source tests/lib/wait_verdict.sh
 	# Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
 	agent_user_dir_ensure . || exit 1
 
@@ -86,40 +82,31 @@ main() {
 	local pid=$!
 	harness_track "$pid"
 
-	local status=0 elapsed=0 why=""
-	while :; do
-		sleep 1
-		elapsed=$((elapsed + 1))
-		if grep -qE "^\[LeakCheck\] (DONE|FAIL)" "$log"; then
-			break
-		fi
-		if grep -q "Debugger Break" "$log"; then
-			why="debugger break"; break
-		fi
-		if ! kill -0 "$pid" 2>/dev/null; then
-			why="Godot exited before the driver finished"; break
-		fi
-		if [ "$elapsed" -ge "$timeout_s" ]; then
-			why="timeout after ${timeout_s}s"; break
-		fi
-	done
-	[ -n "$why" ] && status=1
-
-	# The leak report is Godot's last output, at exit.
+	local status=0 why="" started
+	started=$(date +%s)
+	# The leak report is Godot's last output, at exit: a 30 s grace for it.
+	wait_verdict "$pid" "$log" "^\[LeakCheck\] (DONE|FAIL)|Debugger Break" "$timeout_s" 30
+	local elapsed=$(( $(date +%s) - started ))
 	LEAKED="?"
 	COROUTINES="?"
-	if [ "$status" = 0 ]; then
-		if harness_wait_exit "$pid" 30; then
-			harness_count_leaks "$log"
-		else
-			why="Godot had not exited 30s after the driver's DONE"
-			status=1
-		fi
+	if grep -q "Debugger Break" "$log"; then
+		why="debugger break"
+	elif [ "$WV_TIMED_OUT" = 1 ]; then
+		why="timeout after ${timeout_s}s"
+	elif ! grep -qE "^\[LeakCheck\] (DONE|FAIL)" "$log"; then
+		why="Godot exited before the driver finished"
+	elif [ -z "$WV_STATUS" ]; then
+		why="Godot had not exited 30s after the driver finished"
+	else
+		harness_count_leaks "$log"
 	fi
+	[ -n "$why" ] && status=1
 
 	grep "^\[LeakCheck\]" "$log"
-	grep -E "SCRIPT ERROR|Parse Error" -A1 "$log" | grep -v "^--$"
-	if grep -qE "SCRIPT ERROR|Parse Error" "$log"; then
+	local errors
+	errors=$(grep -E "SCRIPT ERROR|Parse Error" -A1 "$log" | grep -v "^--$")
+	if [ -n "$errors" ]; then
+		echo "$errors"
 		why="${why:+$why; }a SCRIPT ERROR or Parse Error"
 		status=1
 	fi

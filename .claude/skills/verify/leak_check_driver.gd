@@ -16,12 +16,12 @@ extends Node
 ## played; each match is conceded at its first prompt).
 ## A GameBoard match ends through the board's Concede button and restarts
 ## through its Rematch button; a HeadlessBoard's through MatchHost, as the
-## clients' RPCs would. Prints "[LeakCheck] ..." lines; "[LeakCheck] DONE"
-## (or "[LeakCheck] FAIL ...") precedes the quit.
+## clients' RPCs would; every prompt on the way is answered
+## (ScenarioDriver.answer_prompts_on, whose helpers this driver shares).
+## Prints "[LeakCheck] ..." lines; "[LeakCheck] DONE" (or "[LeakCheck] FAIL
+## ...") precedes the quit.
 
-const PREFIX := "[LeakCheck] "
-const HEADLESS_BOARD := preload("res://scripts/server/headless_board.gd")
-const SCENARIO_DRIVER := preload("res://.claude/skills/verify/scenario_driver.gd")
+const ScenarioDriver := preload("res://.claude/skills/verify/scenario_driver.gd")
 
 var _rematches: int = 2
 var _turns: int = 2
@@ -58,40 +58,20 @@ class StubRoom extends Node:
 
 
 func _ready() -> void:
-	# No sound effects (in memory; settings.cfg is never saved): a playback
-	# SfxManager started is still registered with the AudioServer until a
-	# mix pass after its stop(), so at quit it is reported as a leaked
-	# AudioStreamWAV / AudioStreamPlaybackWAV whenever the mixer lags (the
-	# dummy driver under --headless never mixes) — noise that is no match.
-	GameSettings.sound_volume = 0
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--rematches="):
-			_rematches = int(arg.get_slice("=", 1))
-		elif arg.begins_with("--turns="):
-			_turns = int(arg.get_slice("=", 1))
-		elif arg.begins_with("--seats="):
-			_seats = int(arg.get_slice("=", 1))
-		elif arg == "--bot":
-			_bot = true
-		elif arg == "--headless-board":
-			_headless_board = true
+	var args := ScenarioDriver.user_args()
+	_rematches = int(args.get("rematches", "2"))
+	_turns = int(args.get("turns", "2"))
+	_seats = int(args.get("seats", "2"))
+	_bot = args.has("bot")
+	_headless_board = args.has("headless-board")
 	if _headless_board:
 		_mount_headless_board()
 	else:
-		_mount_game_board()
+		_board = ScenarioDriver.mount_board(self, _bot, _seats)
+		_session = _board.get_node("GameSession")
 	note("table seats=%d bot=%s headless_board=%s rematches=%d turns=%d" % [
 		_seats, _bot, _headless_board, _rematches, _turns])
 	_run()
-
-
-func _mount_game_board() -> void:
-	if _bot:
-		NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
-	_board = load("res://scenes/board/GameBoard.tscn").instantiate()
-	if _seats > 2:
-		_board.session_config_override = SCENARIO_DRIVER.all_together_config(_seats)
-	add_child(_board)
-	_session = _board.get_node("GameSession")
 
 
 ## The tree GameRoom.setup builds, with no SceneMultiplayer branch: nothing
@@ -101,9 +81,10 @@ func _mount_headless_board() -> void:
 	room.name = "StubRoom"
 	add_child(room)
 	var net_ctx := NetContext.for_room({})
-	_board = HEADLESS_BOARD.new()
-	_board.name = "GameBoard"
-	_board.room = room
+	var headless_board := HeadlessBoard.new()
+	headless_board.name = "GameBoard"
+	headless_board.room = room
+	_board = headless_board
 	_session = GameSession.new()
 	_session.name = "GameSession"
 	var sync := MultiplayerSync.new()
@@ -117,7 +98,7 @@ func _mount_headless_board() -> void:
 	_session.add_child(router)
 	_board.add_child(_session)
 	room.add_child(_board)
-	_board.start_match(room.build_session_config())
+	headless_board.start_match(room.build_session_config())
 
 
 func _run() -> void:
@@ -141,7 +122,15 @@ func _run() -> void:
 			_fail("no rematch after match %d" % (m + 1))
 			return
 	note("DONE matches=%d" % (_rematches + 1))
-	get_tree().quit()
+	# The app's own quit path, as closing the window: SfxManager (its only
+	# handler) stops its players and lets the mixer run once before quitting.
+	# A playback still registered with the AudioServer at quit is reported as
+	# a leaked AudioStreamWAV / AudioStreamPlaybackWAV, no match leak; a bare
+	# get_tree().quit() leaks one for the last sound played, and under
+	# --headless (the dummy driver never mixes) every sound does, so Godot
+	# runs headful. Seen even through this path on one day
+	# (hunterdurbin/godzilla-sim-issue-tracker#313, audio-at-exit leak).
+	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 
 
 func _fail(why: String) -> void:
@@ -150,11 +139,11 @@ func _fail(why: String) -> void:
 
 
 func note(msg: String) -> void:
-	print(PREFIX + msg)
+	ScenarioDriver.note_as("LeakCheck", msg)
 
 
 func wait(sec: float) -> void:
-	await get_tree().create_timer(sec).timeout
+	await ScenarioDriver.wait_on(self, sec)
 
 
 func _gs() -> GameState:
@@ -170,67 +159,44 @@ func _until_match_started(previous_id: int) -> int:
 		var tm := _session.turn_manager
 		if tm != null and tm.get_instance_id() != previous_id:
 			if _headless_board:
-				_choose_first_player_headless()
+				# The coin flip's winner goes first, as its client would answer.
+				var chooser := _session.match_host.chooser()
+				if chooser >= 0:
+					_session.match_host.first_player_chosen(chooser, chooser)
 				if tm.game_state.turn_number > 0:
 					return tm.get_instance_id()
 			elif tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
 				return tm.get_instance_id()
 			else:
-				_answer_prompts()
+				ScenarioDriver.answer_prompts_on(_board, true)
 		await wait(0.25)
 	return 0
 
 
-## HeadlessBoard: the coin-flip winner (MatchHost's chooser, which a client
-## would answer as) goes first.
-func _choose_first_player_headless() -> void:
-	var chooser: int = _session.match_host.get("_chooser")
-	if chooser >= 0:
-		_session.match_host.first_player_chosen(chooser, chooser)
-
-
 ## GameBoard: `_turns` turns, each ended with End Main (the bot's by the
-## bot), answering prompts on the way.
+## bot), every prompt on the way answered (ScenarioDriver.answer_prompts_on,
+## the asks included). A turn still open after 40 s is logged and the match
+## ends with it open: an abandoned decision teardown must resume
+## (scripts/core/README.md § Contracts).
 func _play_turns() -> void:
+	var end_main: Button = _board.btn_end_main
 	for _t in range(_turns):
-		var pid: int = _board._get_current_pid()
+		var seat := _session.match.current_seat()
 		var flipped := false
 		for _i in range(160):
-			if _board.btn_end_main.is_visible_in_tree() and not _board.btn_end_main.disabled:
-				_board.btn_end_main.pressed.emit()
-			_answer_prompts()
+			if end_main.is_visible_in_tree() and not end_main.disabled:
+				end_main.pressed.emit()
+			ScenarioDriver.answer_prompts_on(_board, true)
 			await wait(0.25)
-			if _board._get_current_pid() != pid:
+			if _session.match.current_seat() != seat:
 				flipped = true
 				break
 		if not flipped:
 			var tm := _session.turn_manager
-			# A prompt the driver does not answer (a hand discard): the
-			# match then ends with it open, an abandoned decision teardown
-			# must resume (scripts/core/README.md § Contracts).
 			note("turn %d (seat %d) still open after 40 s, ended with it open: flow=%s pending=%s" % [
-				_gs().turn_number, pid, TurnManager.FlowState.keys()[tm.flow_state],
+				_gs().turn_number, seat, TurnManager.FlowState.keys()[tm.flow_state],
 				str((tm.player_input as SignalPlayerInput).pending_kinds())])
 			return
-
-
-## One pass: close overlays, go first on an open go-first chooser, press an
-## enabled Confirm (scenario_driver.gd's answer_turn_prompts), answer an
-## open choose-opponent prompt.
-func _answer_prompts() -> void:
-	for b: Button in get_tree().root.find_children("*", "Button", true, false):
-		if b.is_visible_in_tree() and not b.disabled and String(b.text).to_lower().contains("close"):
-			b.pressed.emit()
-	var chooser: Node = _board.find_child("FirstPlayerContainer", true, false)
-	if chooser != null and chooser.get_child_count() > 0:
-		(chooser.get_child(0) as Button).pressed.emit()
-	if _board.btn_confirm.visible and not _board.btn_confirm.disabled:
-		_board.btn_confirm.pressed.emit()
-	# All Together: a choose-opponent prompt (a counter tie) takes the first
-	# opponent offered (scenarios/at_choose_opponent.gd's _until_main).
-	var asks: BoardAsks = _board.asks
-	if asks.is_open(&"opponent_choice") and not asks.view.offered.is_empty():
-		_board.input_router.ask_gesture(BoardGesture.board(asks.view.offered[0], &"leak_check"))
 
 
 ## End the match: the board's Concede button, or on a HeadlessBoard seat 0's
@@ -239,7 +205,7 @@ func _concede() -> bool:
 	if _headless_board:
 		_session.match_host.concede(0)
 	else:
-		_board.btn_concede.pressed.emit()
+		(_board.btn_concede as Button).pressed.emit()
 	for _i in range(40):
 		if _session.turn_manager.is_game_over:
 			return true
@@ -255,9 +221,10 @@ func _rematch() -> bool:
 		for seat in range(_session.table.seat_count()):
 			_session.match_host.rematch_requested(seat)
 		return true
+	var rematch: Button = _board.btn_rematch
 	for _i in range(40):
-		if _board.btn_rematch.is_visible_in_tree() and not _board.btn_rematch.disabled:
-			_board.btn_rematch.pressed.emit()
+		if rematch.is_visible_in_tree() and not rematch.disabled:
+			rematch.pressed.emit()
 			return true
 		await wait(0.25)
 	return false
