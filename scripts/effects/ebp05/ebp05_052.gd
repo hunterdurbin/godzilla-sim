@@ -11,8 +11,11 @@ extends CardEffect
 ##   (hunterdurbin/godzilla-sim-issue-tracker#65 row 5).
 ## Rules: 5.16.1 — the restricted cards keep their counter power; it is not
 ##   added (EffectQueries.cannot_engage, the attacker's strategy cards).
+##   Official Q&A: Q814 "Q: When counting battle cards, are cards that “cannot
+##   battle” still included? A: Yes, they are included. Even if they cannot
+##   battle, they are still considered to be in the zone."
 ## Interactions: The board greys out the cards that do not engage.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

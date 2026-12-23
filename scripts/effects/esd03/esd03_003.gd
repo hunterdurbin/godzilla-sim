@@ -11,7 +11,10 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Empty deck → the enter effect does nothing. Dominate is checked
 ##   when the counter phase begins, not at resolution (12.10.1, 10.6.7).
-## Rules: None
+## Rules: Q684 "Q: If an effect requires looking at or revealing the top X
+##   cards of the deck but there are not enough cards, do you reshuffle the
+##   discard pile into a new deck? A: No. Look at as many cards as you can
+##   from your deck and the ability is resolved."
 ## Interactions: None
 ## Implementation notes: <Dominate> = "dominate" in ON_PHASE_START_ABILITIES
 ##   (ADR 0004).

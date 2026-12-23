@@ -12,8 +12,10 @@ extends CardEffect
 ##   draws only).
 ## Rules: 5.20.1.1 "Then," — rule actions are performed when the effect
 ##   reaches it (EffectHandler.reach_then).
+##   Official Q&A: Q726 "Q: Is it only your opponent who draws? A: Yes. Your
+##   hand becomes 0 cards."
 ## Interactions: EBP05-046 (on_opponent_draw, battle card effects only).
-## Implementation notes: No official EBP05 rulings yet. The turn player's
+## Implementation notes: The turn player's
 ##   hand goes first; nothing can trigger between the two returns.
 
 

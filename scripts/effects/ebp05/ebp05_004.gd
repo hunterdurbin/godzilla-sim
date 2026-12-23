@@ -7,9 +7,16 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Already in zone 5 or beyond → it does not move.
-## Rules: None
+## Rules: Q760: mandatory (no prompt). Q762 "Q: If an effect says “advance to
+##   zone X,” and that zone is behind the current zone, does the monster card
+##   retreat? A: No, it does not. For example, if a monster in Zone 8 is
+##   instructed to “advance to Zone 6,” nothing happens." Q763 "Q: If an
+##   effect says “advance to zone X,” and that zone is the same as the current
+##   zone, is the monster considered to have advanced? A: No, it does not."
+##   Q761: a monster that advances through several zones destroys the battle
+##   cards in each of them (Crush, per step).
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

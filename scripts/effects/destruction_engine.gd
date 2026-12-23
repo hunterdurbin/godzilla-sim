@@ -94,7 +94,15 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	##   - replacement (on_would_be_destroyed): every cause. The top card goes
 	##     to the deck bottom instead and is not destroyed; cards stacked under
 	##     it go to the discard (not "destroyed", 5.12.1.1).
-	##   - <Revenge>: EFFECT and CRUSH, never OVERLOAD (12.7.2).
+	##   - <Revenge>: EFFECT and CRUSH, never OVERLOAD (12.7.2). Only the top
+	##     card's: Q807 "Q: If a card with 【Revenge】 is stacked underneath another
+	##     card, and the top card is destroyed by an effect or by a monster’s
+	##     movement, does the 【Revenge】 of the card underneath activate? A: No,
+	##     it does not." Q812 "Q: If a battle card is played into a zone
+	##     containing a card with 【Revenge】 and the original card is destroyed,
+	##     does 【Revenge】 activate? A: No, it does not activate. [...] It is
+	##     destroyed as part of rule-based processing due to overlapping battle
+	##     cards." (That is OVERLOAD.)
 	##   - on_destroy: an entry for CRUSH and OVERLOAD; EFFECT resolves it on
 	##     the spot (_destroy_by_effect).
 	## The zone-card-destroyed watchers (ally / opponent) fire for every

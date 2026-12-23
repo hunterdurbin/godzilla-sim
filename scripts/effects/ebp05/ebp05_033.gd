@@ -10,9 +10,16 @@ extends CardEffect
 ## Edge cases: None
 ## Rules: Evolve (5.17) is a play from the deck (Q176), engine-run by
 ##   perform_evolution from the card's evolution_rank / evolution_trait.
+##   Official Q&A: Q793: <Evolution> is a play from the deck at the start of
+##   your Main Phase. Q794: stacked cards' Counter Power is not added
+##   together: only the top card is in the zone. Q795: you may choose not to
+##   evolve. Q796: with no suitable target left, nothing happens: shuffle the
+##   deck and continue. Q797: when an evolved card's <Enter> and another
+##   <Evolution> are both waiting, you choose the order. Q798: you may choose
+##   not to find a valid card in the deck.
 ## Interactions: EBP05-031 Baby Godzilla hosts it; EBP05-039 Godzilla Jr.
 ##   destroys every opponent strategy card with a card under it.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

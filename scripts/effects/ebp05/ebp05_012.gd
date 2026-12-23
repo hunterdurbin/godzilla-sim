@@ -10,9 +10,12 @@ extends CardEffect
 ##   still advance it; retreats are not advances.
 ## Rules: Engine-enforced through can_be_advanced_by_opponent
 ##   (MonsterMover.advance_monster_to_zone).
+##   Official Q&A: Q713 "Q: Can this card be “moved” in a way that is not
+##   advancing? A: Yes, you may. Effects that say “move” rather than “advance”
+##   can move it."
 ## Interactions: EBP05-001, EBP05-067 and other "advance your opponent's
 ##   monster card" effects.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

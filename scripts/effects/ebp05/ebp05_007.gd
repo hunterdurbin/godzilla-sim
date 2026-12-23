@@ -9,9 +9,18 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Every advance counts — an invasion, an effect, the end-phase
 ##   advance — one zone at a time, so 1→4 triggers in zones 2 and 4.
-## Rules: None
+## Rules: Q735 "Q: This card invaded 2 zones from an even-numbered zone. Since
+##   it “invaded 2 zones and advanced to an even-numbered zone,” does the
+##   effect activate twice? A: No, it does not." Q777 "Q: For an effect like
+##   “draw X cards, then discard Y cards,” can you choose the cards to discard
+##   from your entire hand, including the cards you just drew? A: Yes, you
+##   may." Q778: when the deck cannot supply the draw, draw what remains, form
+##   a new deck from the discard pile, then draw the rest. Q779 "Q: Do
+##   abilities such as "When this card advances" and "When this card reaches"
+##   activate during the End Phase or movement due to an ability? A: Yes, they
+##   do."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet. <Your Turn> is the
+## Implementation notes: <Your Turn> is the
 ##   "own_turn" key in ON_MONSTER_ADVANCE_ABILITIES (checked when the ability
 ##   triggers); the even-zone test stays in the body.
 

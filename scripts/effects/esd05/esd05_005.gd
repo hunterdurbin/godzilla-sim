@@ -27,6 +27,26 @@ extends CardEffect
 ##   opponent zone-card-destroyed, EBP04-067's leave link) enter standby and
 ##   resolve at the check timing after the whole effect — i.e. after the
 ##   play-back (10.4.3). Replacement effects resolve mid-destruction.
+##   Official Q&A: Q668 "Q: If there are four cards with the lowest rank, can
+##   I choose which one to destroy? A: Yes, you can choose." Q669 "Q: For
+##   example, in a situation where there are two rank 2 battle cards, along
+##   with one rank 3 card and one rank 4 card, can I choose which ones to
+##   destroy? A: No, you cannot choose in that situation. The two rank 2 cards
+##   and one rank 3 card (3 cards total) must be destroyed." Q670: with only
+##   one or two battle cards, they are simply destroyed. Q671 "Q: Does
+##   【Revenge】 activate when a card is destroyed by this effect? A: Yes, it
+##   activates." Q672 "Q: Which is performed first: 【Revenge】 activated by
+##   destruction from this effect, or playing a battle card when 3 cards are
+##   destroyed by this effect? A: Playing a battle card via this card happens
+##   first." Q706 "Q: When counting the number of battle cards in a zone, do
+##   cards underneath stacked cards also count? A: No, they are not included.
+##   Cards stacked underneath are not considered to be in the zone." Q707 "Q:
+##   You used a destroy effect on a battle card with an ability such as “When
+##   this card is 【Destroy】ed, place it on the bottom of your deck instead.”
+##   Is the 【Destroy】 itself considered to have been performed? A: No, the
+##   【Destroy】 is not performed. Therefore, for example, effects of cards with
+##   conditions such as “if you 【Destroy】,” “when you 【Destroy】,” or “whenever
+##   it is 【Destroy】ed” do not activate afterward either."
 ## Interactions: Cards this destroys are already in the discard pile when the
 ##   highest-rank card is chosen, so they're eligible.
 ## Implementation notes: destroy_zones_reporting_destroyed reports only true

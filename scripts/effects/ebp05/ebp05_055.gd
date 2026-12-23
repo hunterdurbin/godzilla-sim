@@ -13,8 +13,12 @@ extends CardEffect
 ##   the opponent's zones 1–5). The targets are fixed before any is
 ##   destroyed (5.12.1.2).
 ## Rules: <Dominate> (12.10).
+##   Official Q&A: Q727 "Q: Specifically, how is the destruction performed? A:
+##   For example, if your monster card is in Zone 8, you can destroy all
+##   battle cards in your opponent's zones. If it is in Zone 6, you destroy
+##   the battle cards in your opponent's Zones 1–6."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

@@ -108,7 +108,14 @@ static func can_play_monster_on_top(player: PlayerState, q: EffectQueries = null
 	## Whether any monster card may be played on top of `player`'s invading
 	## monster (5.11.2) — the Play action (normal, Burst, alternate cost),
 	## an effect play and the counter rank-up alike. False while the topmost
-	## monster card is an <Overlord> (EBP05-005, EBP05-019), at any rank:
+	## monster card is an <Overlord> (EBP05-005, EBP05-019), at any rank
+	## (Q709/Q816: <Overlord> means "This card can only be put in your monster
+	## deck" and "Once this card is played, you cannot play monster cards from
+	## then on." Q710 "Q: While a card with 【Overlord】 is in a zone, are you
+	## also unable to play monster cards by effects? A: No. You cannot play them
+	## even by an effect." It does not stop gaining Rage: Q711 "Q: While a card
+	## with 【Overlord】 is in a zone, can you discard a monster card to gain
+	## 【Rage】? A: Yes, you may."):
 	## <Overlord> means "you cannot play monster cards" (12.11.2), and
 	## 12.11.3 "If another monster would be stacked on top of an invading
 	## monster with Overlord, it is not stacked, and the monster that would

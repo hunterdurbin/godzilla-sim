@@ -15,8 +15,10 @@ extends CardEffect
 ##   cards, are cards that “cannot battle” still included? A: Yes, they are
 ##   included. Even if they cannot battle, they are still considered to be in
 ##   the zone."
+##   Official Q&A: Q718 "Q: Are battle cards that “cannot engage” still in the
+##   zone? A: Yes, they are."
 ## Interactions: Same text as EBP05-029.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func can_engage(ctx: EffectContext) -> bool:

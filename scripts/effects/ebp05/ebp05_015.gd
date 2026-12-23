@@ -11,8 +11,24 @@ extends CardEffect
 ##   card from the hand (PlayerState.last_invasion_card is {}).
 ## Rules: <When Invading> resolves once per zone advanced (12.3), hence
 ##   twice on an invade 2.
+##   Official Q&A: Q749: <When Invading> triggers after this monster card
+##   advances as a result of invading. Q750: the advancement resolves before
+##   the <When Invading> effect. Q751 "Q: If I discard a card with an Invade
+##   value of 2 and advance 2 zones, do I resolve the 【When Invading】 effect
+##   once after moving the first zone, before advancing to the second? A: No,
+##   it does not. Resolve all advancement first, then resolve the 【When
+##   Invading】 ability." Q753: it does not trigger from end-phase or effect
+##   advancement. Q787 "Q: Your opponent has a battle card in their Zone 8,
+##   and this card is in Zone 7. If you invade by discarding a card with an
+##   Invade value of 2, can you destroy your opponent's battle card with the
+##   【When Invading】 ability right after advancing 1 zone, then advance 1 more
+##   zone and achieve a Victory through Invasion? A: No, you may not. Resolve
+##   all advancement from invading first, then resolve the 【When Invading】
+##   ability. At the time this card advances, the effect has not resolved yet,
+##   so the battle card has not been destroyed, and this card will remain in
+##   Zone 8."
 ## Interactions: Same condition as EBP05-017.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 const MAX_RANK := 6

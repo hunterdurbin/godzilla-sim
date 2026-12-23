@@ -14,8 +14,10 @@ extends CardEffect
 ## Rules: "By your opponent's effect" — "caused_by_opponent" in
 ##   ON_HAND_CARD_DISCARDED_ABILITIES: the Gain Rage action or the invasion
 ##   cost (no effect) never count.
+##   Official Q&A: Q801 "Q: If this card is discarded by an opponent’s effect,
+##   who activates its effect? A: You do."
 ## Interactions: Destoroyah battle cards (EBP05-037 and the like).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

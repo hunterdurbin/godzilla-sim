@@ -11,9 +11,15 @@ extends CardEffect
 ## Edge cases: With 0 Rage there is nothing to decrease, so no prompt. A
 ##   decrease the engine refuses (0 reduced) is not "if you do". An opponent
 ##   at zone 8 cannot be advanced further (the Rage is still paid).
-## Rules: None
+## Rules: Q743 "Q: If you invade while this card is in play, then later play
+##   another monster via 【Burst】, when it returns to this card at the start of
+##   the End Phase, does this ability activate? A: No, it will not." Q744:
+##   paying the Rage is optional: for "by doing X, do Y" effects you may
+##   choose not to do X, and then Y does not occur. Q748: an advance by an
+##   effect never wins by invasion: a monster in zone 8 stays there (so an
+##   opponent at zone 8 is not advanced, though the Rage is still paid).
 ## Interactions: EBP05-012 (cannot be advanced by its opponent's effects).
-## Implementation notes: No official EBP05 rulings yet. "If this card invaded
+## Implementation notes: "If this card invaded
 ##   this turn" is an armed delayed trigger gated at collection
 ##   (ability_applies), as EBP01-012. <Dominate> is "dominate" in
 ##   ON_PHASE_START_ABILITIES: checked when the end phase begins, not at

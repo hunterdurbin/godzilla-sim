@@ -9,7 +9,13 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q700 "Q: In abilities like "By discarding a card from your hand" or
+##   "By reducing 【Rage】," is it mandatory to discard a card or reduce 【Rage】?
+##   A: No, it is not mandatory. For effects phrased as "By doing [X], do [Y]"
+##   (Optional replacement effects), you can choose not to do [X]. In that
+##   case, [Y] is not executed." Q701 "Q: When resolving an effect that says
+##   “by doing X, do Y,” can you choose to discard more cards or reduce more
+##   Rage than specified? A: No, you may not."
 ## Interactions: EBP01-062 / EBP01-065 / EBP04-083 (Godzilla vs. Destoroyah)
 ## Implementation notes: "In play" for a strategy card = a strategy zone.
 ##   <Dominate> = ctx.is_dominate() (own monster zone >= opponent's).

@@ -12,8 +12,13 @@ extends CardEffect
 ## Edge cases: An empty deck cannot be revealed, so nothing happens. The
 ##   destroy follows the reveal even when no <Step 2> card was revealed.
 ## Rules: <Step 2> is an invasion icon of 2 (2.8).
+##   Official Q&A: Q734 "Q: None of the revealed cards had an Invade value of
+##   2. Can you still destroy your battle cards in this case? A: Yes. Since
+##   the condition is “if you do” reveal, you can destroy the battle cards
+##   even if you could not add a card to your hand." Q752: with fewer cards in
+##   the deck than the reveal needs, look at as many as you can and resolve.
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

@@ -16,9 +16,13 @@ extends CardEffect
 ##   top of the deck), you must resolve them one at a time." Each placement
 ##   changes the discard pile, so each resolves on its own. Only the topmost
 ##   card's ability is active (3.2.3.1), so a buried copy does not trigger.
+##   Official Q&A: Q716 "Q: Can the card you discarded to gain 【Rage】 itself
+##   be placed under this card? A: Yes, you may." Q737 "Q: If 【Rage】 increases
+##   by more than 1, does it activate the same number of times? A: Yes, it
+##   does."
 ## Interactions: The placed cards stay in the invading monster's stack when a
 ##   monster is played on top (3.3.2, 3.2.4).
-## Implementation notes: No official EBP05 rulings yet. No bot tag: the
+## Implementation notes: No bot tag: the
 ##   placement changes no score the bot reads.
 
 

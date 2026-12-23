@@ -11,9 +11,10 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: A card underneath — it evolved from Little Godzilla, or was
 ##   played on top of a card — destroys every strategy card, no prompt.
-## Rules: None
+## Rules: Q802 "Q: When destroying a strategy card, can you also destroy those
+##   outside the strategy area? A: No, you may not."
 ## Interactions: EBP05-033 Little Godzilla evolves into it.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

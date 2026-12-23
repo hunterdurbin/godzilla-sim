@@ -532,6 +532,13 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
 		sub_phase_changed.emit(0) # Resolve Effects
+		# "At the beginning of the end phase" abilities resolve before the
+		# advance and the refill below. Q692/Q746 "Q: Which resolves first:
+		# effects that trigger “at the start of the End Phase,” or the monster’s
+		# advancement and hand refill? A: All “at the start of the End Phase”
+		# abilities resolve first." Q693/Q747 "Q: When is “at the start of the
+		# End Phase”? A: This timing is after the Counter Phase ends and before
+		# monster advancement in the End Phase."
 		effect_handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.END)
 		await effect_handler.check_timing.resolve() # 7.5.1
 

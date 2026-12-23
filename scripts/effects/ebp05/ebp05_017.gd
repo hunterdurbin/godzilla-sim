@@ -11,8 +11,18 @@ extends CardEffect
 ##   card from the hand (PlayerState.last_invasion_card is {}).
 ## Rules: <When Invading> resolves once per zone advanced (12.3), hence
 ##   twice on an invade 2.
+##   Official Q&A: Q749: <When Invading> triggers after this monster card
+##   advances as a result of invading. Q750: the advancement resolves before
+##   the <When Invading> effect. Q751 "Q: If I discard a card with an Invade
+##   value of 2 and advance 2 zones, do I resolve the 【When Invading】 effect
+##   once after moving the first zone, before advancing to the second? A: No,
+##   it does not. Resolve all advancement first, then resolve the 【When
+##   Invading】 ability." Q753: it does not trigger from end-phase or effect
+##   advancement. Q787: all advancement from invading resolves first, then
+##   <When Invading>; the monster cannot advance a second time into a zone 8
+##   that the effect has just emptied.
 ## Interactions: Same condition as EBP05-015.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:
