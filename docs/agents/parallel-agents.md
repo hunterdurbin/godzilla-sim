@@ -54,7 +54,8 @@ match the same pattern.
   WIP stashes; a stash plus pop that stashed nothing pops theirs into your
   tree.
 - **Rebase rule** (user decision, 2026-12-22): never rebase or amend a
-  commit that is pushed or merged into a `feat/*` branch. Restacking a
+  commit that is pushed (including a branch pushed for a PR to `main`) or
+  merged into a `feat/*` branch. Restacking a
   local, unmerged stack is allowed (§ Restacking a stack of ticket
   branches).
 - **Trigger map:** never run `generate_trigger_map.sh`, or commit, while a
@@ -74,8 +75,8 @@ only with `-i`, and you cannot run an editor, so use:
     git worktree list
     GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash --update-refs <base>
 
-Run it with the stack's tip checked out. `<base>` is `origin/feat/<name>`
-(`origin/main` for a stack off `main`). `--update-refs` moves every branch in
+Run it with the stack's tip checked out. `<base>` is `origin/main`
+(`origin/feat/<name>` for a stack off a feat branch). `--update-refs` moves every branch in
 the stack, not only the tip. To fix an early branch, stay on the tip, run
 `git commit --fixup=<sha of the commit to fix>`, then the rebase.
 
@@ -90,12 +91,12 @@ the stack, not only the tip. To fix an early branch, stay on the tip, run
 
 ## Merging
 
-Merge only with `scripts/tools/merge_ticket.sh`
+Who merges what, and when: `issue-tracker.md` § Roles. Into a `feat/*`
+branch, merge only with `scripts/tools/merge_ticket.sh`
 (`issue-tracker.md` § Merging a ticket into a feat/* branch). It runs where
 the `feat/*` branch is checked out: the
 `.claude/worktrees/feat-maintainability` worktree for that track, never
-your ticket worktree. When your brief does not hand you the merge, it is
-the coordinator's job.
+your ticket worktree.
 
 1. Catch the ticket branch up with the `feat/*` branch first (merge it in),
    so any conflict is resolved in your ticket worktree.
