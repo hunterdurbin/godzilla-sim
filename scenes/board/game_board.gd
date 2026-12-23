@@ -245,10 +245,15 @@ var _pending_interaction: Dictionary:
 # Turn tracker transition queue (delays between phase changes)
 
 
+## Shows or hides the action rows (and the mobile FAB). Hiding them means
+## something holds the board (a choice, the first-player pick), so every
+## action button locks too; the next offer enables them again.
 func _set_action_buttons_visible(vis: bool) -> void:
 	action_panel.get_node("Row0").visible = vis
 	action_panel.get_node("Row1").visible = vis
 	action_panel.get_node("Row2").visible = vis
+	if not vis:
+		selection.disable_action_buttons()
 	mobile.set_fab_visible(vis)
 
 

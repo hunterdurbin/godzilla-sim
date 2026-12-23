@@ -84,8 +84,6 @@ func _process(_delta: float) -> void:
 
 
 # --- Board bridge: state/helpers still owned elsewhere ---
-var _is_mobile_layout: bool:
-	get: return is_mobile_layout
 var _session: GameSession:
 	get: return _board._session
 
@@ -170,7 +168,7 @@ func _get_player_state(pid: int) -> PlayerState:
 	return _board._get_player_state(pid)
 
 
-# --- Moved bodies (verbatim from game_board.gd) ---
+# --- The phone layout: its build, the trays, the FAB, the chat bar, and the calls the board makes ---
 
 ## Restyles the desktop board into the phone layout. Once, deferred, after
 ## `is_mobile_layout` is set.
@@ -979,7 +977,7 @@ func _on_mobile_chat_text_changed(new_text: String) -> void:
 ## Counts a chat message on the closed log tray's unread badge: on each
 ## received chat line. A no-op on desktop and while the tray is open.
 func notify_chat_message() -> void:
-	if not _is_mobile_layout or _mobile_log_tray_open:
+	if not is_mobile_layout or _mobile_log_tray_open:
 		return
 	_mobile_log_unread += 1
 	if _mobile_log_badge:
@@ -1639,8 +1637,8 @@ func redraw_fab_icons() -> void:
 
 
 ## Shows or hides the FAB with the End Main / Confirm / Cancel buttons it
-## carries, whenever the action rows show or hide; Confirm and Cancel come
-## back disabled and hiding collapses the grid. A no-op on desktop.
+## carries, whenever the action rows show or hide; hiding collapses the grid.
+## Enables are the action buttons' owner's, not this. A no-op on desktop.
 func set_fab_visible(vis: bool) -> void:
 	if _fab_main_btn == null:
 		return
@@ -1648,8 +1646,6 @@ func set_fab_visible(vis: bool) -> void:
 	btn_end_main.visible = vis
 	btn_confirm.visible = vis
 	btn_cancel.visible = vis
-	btn_confirm.disabled = true
-	btn_cancel.disabled = true
 	if not vis:
 		collapse_fab_instant()
 
@@ -1686,13 +1682,15 @@ func set_phase_text(text: String) -> void:
 		_mobile_phase_label.text = text
 
 
-## The menu panel's Sound / Music button texts: after each volume change.
-## A no-op before the mobile menu is built.
+## The menu panel's Sound button text: after each sound volume change. A
+## no-op before the mobile menu is built.
 func set_sound_label(text: String) -> void:
 	if _mobile_sound_button:
 		_mobile_sound_button.text = text
 
 
+## The menu panel's Music button text: after each music volume change. A
+## no-op before the mobile menu is built.
 func set_music_label(text: String) -> void:
 	if _mobile_music_button:
 		_mobile_music_button.text = text

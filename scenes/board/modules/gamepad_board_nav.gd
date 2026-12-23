@@ -144,8 +144,10 @@ func _ready() -> void:
 		selection.selection_context_changed.connect(_on_selection_context_changed)
 		selection.action_buttons_changed.connect(_on_action_buttons_changed)
 		selection.prompt_previews_changed.connect(_on_prompt_previews_changed)
-	var mobile: Node = _board.get_node_or_null("MobileLayout")
-	if mobile and mobile.has_signal("fab_toggled"):
+	# By node, not `_board.mobile`: the board's @onready fields are still
+	# unset while its children run _ready.
+	var mobile := _board.get_node_or_null("MobileLayout") as MobileLayout
+	if mobile:
 		mobile.fab_toggled.connect(_on_fab_toggled)
 	# The board's @onready refs (its hands, `effect_stack`) resolve after
 	# this module's _ready (children ready first) — connect once the board

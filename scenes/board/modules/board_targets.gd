@@ -132,7 +132,7 @@ func ui_button(id: String) -> Control:
 		"ap_sort_hand": return _board.sort_hand_button
 		"ap_opp_hand_toggle": return _board.opponent_hand_toggle_button
 		"ap_opp_sort_hand": return _board.opponent_sort_hand_button
-		"ap_fab_main": return _board.mobile.fab_main_button() if _board.mobile.is_mobile_layout else null
+		"ap_fab_main": return _board.mobile.fab_main_button()
 		"sys_bug_report": return _board.btn_bug_report
 		"sys_concede": return _board.btn_concede
 		"sys_restart": return _board.system_menu.restart_lesson_button
@@ -141,12 +141,12 @@ func ui_button(id: String) -> Control:
 		"sys_music": return _board.btn_music_toggle
 		"sys_export_log": return _board.btn_export_log
 		"sys_save": return _board.system_menu.save_game_button
-		# Runtime-built mobile chrome (MobileLayout owns the buttons).
-		"sys_menu": return _board.mobile.menu_button() if _board.mobile.is_mobile_layout else null
-		"sys_cp": return _board.mobile.cp_toggle_button() if _board.mobile.is_mobile_layout else null
-		"sys_log": return _board.mobile.log_toggle_button() if _board.mobile.is_mobile_layout else null
-		"sys_turns": return _board.mobile.tracker_toggle_button() if _board.mobile.is_mobile_layout else null
-		"sys_view": return _board.mobile.view_toggle_button() if _board.mobile.is_mobile_layout else null
+		# Runtime-built mobile chrome (MobileLayout owns the buttons; null on desktop).
+		"sys_menu": return _board.mobile.menu_button()
+		"sys_cp": return _board.mobile.cp_toggle_button()
+		"sys_log": return _board.mobile.log_toggle_button()
+		"sys_turns": return _board.mobile.tracker_toggle_button()
+		"sys_view": return _board.mobile.view_toggle_button()
 	return null
 
 

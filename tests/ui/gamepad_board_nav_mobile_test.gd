@@ -94,7 +94,7 @@ func _ready() -> void:
 	get_tree().root.add_child(board)
 	await _tick(40) # solo game boot + mobile restyle settle
 	assert(board.mobile.is_mobile_layout, "board did not apply the mobile layout")
-	var mobile: Node = board.get_node("MobileLayout")
+	var mobile: MobileLayout = board.mobile
 	var nav: Node = board.get_node("GamepadBoardNav")
 
 	# Flip to gamepad mode with a synthetic physical press (dpad is inert on
@@ -227,6 +227,81 @@ func _ready() -> void:
 	await _tap(&"pad_nav_up")
 	assert(nav._element == "ap_end_main", "up from the FAB did not reach End Main: %s" % nav._element)
 
+	_check_board_calls(board, mobile)
+	await _check_chat_bar_tracking(board, mobile)
+
 	print("GAMEPAD_NAV_MOBILE_TEST_PASS")
 	GameSettings.use_mobile_layout = _settings_mobile_before
 	get_tree().quit(0)
+
+
+## The board's calls into MobileLayout outside the nav tour
+## (hunterdurbin/godzilla-sim-issue-tracker#280 step 10): the phase label
+## follows the turn tracker; hiding the action rows hides the FAB and locks
+## the action buttons; set_fab_visible itself leaves the enables alone.
+func _check_board_calls(board: Node, mobile: MobileLayout) -> void:
+	board.turn_tracker.apply_turn_tracker(1, CardEnums.GamePhase.COUNTER)
+	var want: String = tr("STR_GB_TURN_HEADER_FMT") \
+			.replace("{N}", str(board._session.match.turn_number())) \
+			.replace("{PLAYER}", GameLog.player_name(1)) \
+			.replace("{PHASE}", CardEnums.phase_to_string(CardEnums.GamePhase.COUNTER))
+	assert(mobile._mobile_phase_label.text == want,
+		"phase label did not follow the tracker: '%s' != '%s'" % [mobile._mobile_phase_label.text, want])
+
+	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
+	board.btn_confirm.disabled = false
+	mobile.set_fab_visible(false)
+	assert(not mobile.fab_main_button().visible and not board.btn_end_main.visible, "set_fab_visible(false) left the FAB showing")
+	assert(not board.btn_gain_rage.disabled and not board.btn_confirm.disabled,
+		"set_fab_visible changed the buttons' enables")
+	mobile.set_fab_visible(true)
+	assert(mobile.fab_main_button().visible and board.btn_end_main.visible, "set_fab_visible(true) left the FAB hidden")
+
+	board._set_action_buttons_visible(false)
+	assert(not mobile.fab_main_button().visible, "hiding the action rows left the FAB showing")
+	for btn: Button in [board.btn_gain_rage, board.btn_end_main, board.btn_confirm, board.btn_cancel]:
+		assert(btn.disabled, "hiding the action rows left %s enabled" % btn.name)
+	board._set_action_buttons_visible(true)
+	assert(mobile.fab_main_button().visible, "showing the action rows left the FAB hidden")
+	assert(board.btn_gain_rage.disabled, "showing the action rows re-offered without an offer")
+	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
+	assert(not board.btn_gain_rage.disabled, "the next offer did not enable the valid action")
+
+
+## The floating chat bar tracks the on-screen keyboard (MobileLayout's
+## _process) only while it is open. Headless has no virtual keyboard, so the
+## layout builds no bar: the calls are no-ops, then a minimal stand-in bar
+## drives open / outside-press close.
+func _check_chat_bar_tracking(board: Node, mobile: MobileLayout) -> void:
+	assert(mobile._mobile_chat_bar == null, "a chat bar was built without a virtual keyboard")
+	assert(not mobile.is_processing(), "MobileLayout processes with no chat bar open")
+	board.log_chat.focus_chat()
+	assert(not mobile.is_processing(), "focus_chat with no bar started processing")
+	var bar := PanelContainer.new()
+	bar.anchor_left = 0.0
+	bar.anchor_right = 1.0
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.offset_top = -64.0
+	bar.visible = false
+	mobile.add_child(bar)
+	var field := LineEdit.new()
+	bar.add_child(field)
+	var count := Label.new()
+	bar.add_child(count)
+	mobile._mobile_chat_bar = bar
+	mobile._mobile_chat_input = field
+	mobile._mobile_chat_char_count = count
+	board.log_chat.focus_chat()
+	await _tick(2)
+	assert(bar.visible and mobile.is_processing(), "open_chat_bar did not open the bar and start tracking")
+	var outside := InputEventMouseButton.new()
+	outside.button_index = MOUSE_BUTTON_LEFT
+	outside.pressed = true
+	outside.global_position = Vector2(640, 100)
+	mobile.close_chat_bar_on_outside_press(outside)
+	assert(not bar.visible and not mobile.is_processing(), "an outside press did not close the bar and stop tracking")
+	mobile._mobile_chat_bar = null
+	mobile._mobile_chat_input = null
+	mobile._mobile_chat_char_count = null
+	bar.queue_free()
