@@ -328,9 +328,11 @@ func _ready() -> void:
 	log_view.viewer_seat = GameLog.NO_VIEWER if _session.table.plays_every_seat() else _session.table.viewer()
 	log_view.string_resolver = _resolve_translated_text
 
-	# Wire hand CardManagers to PlayerBoards
+	# Wire hand CardManagers to PlayerBoards; each board lays itself out for
+	# the view's viewer (hunterdurbin/godzilla-sim-issue-tracker#286).
 	for seat in range(player_boards.size()):
 		player_boards[seat].hand_manager = player_hands[seat]
+		player_boards[seat].viewer_seat = _session.table.viewer()
 
 	# Rearrange layout for client so local player sees their board at bottom
 	_arrange_for_local_player()

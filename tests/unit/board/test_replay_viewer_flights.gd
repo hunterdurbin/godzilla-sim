@@ -5,6 +5,8 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#239 rows 6, 14, #249). A replay
 ## recorded before flights existed plays with none.
 
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
+
 var _viewer: Control
 var _battle_id: String
 ## The viewer sets the global GameLog.player_names from the replay; restore
@@ -213,10 +215,7 @@ func test_a_card_leaving_a_hand_takes_off_from_its_hand_panel_card() -> void:
 	_viewer._on_next_pressed()
 
 	# The hand panel's place stands it in on the viewer until it takes off.
-	var standing: Array[Control] = []
-	for child in _viewer.get_children():
-		if child is Control and (child as Control).top_level and not child.is_queued_for_deletion():
-			standing.append(child as Control)
+	var standing := BoardReads.stand_ins(_viewer)
 	assert_int(standing.size()).override_failure_message("nothing stands in for the hand card") \
 			.is_equal(1)
 	if standing.is_empty():

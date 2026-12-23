@@ -12,6 +12,8 @@ extends GdUnitTestSuite
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
 const SessionTree := preload("res://tests/fixtures/session_tree.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
 
 ## The board fields the modules' reset handlers touch.
@@ -230,3 +232,34 @@ func test_player_board_clears_its_cards_and_its_hand() -> void:
 	assert_bool(pboard.zone_slots[2].has_card()).is_false()
 	assert_object(pboard.monster_card).is_null()
 	assert_int(hand.get_card_count()).is_equal(0)
+
+
+func test_player_board_drops_its_field_flight_holds_with_no_queue_clear() -> void:
+	var pboard: Control = load("res://scenes/board/PlayerBoard.tscn").instantiate()
+	_board.add_child(pboard)
+	var stage := Control.new()
+	_board.add_child(stage)
+	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")}, "monster_zone": 1}})
+	pboard.sync_to_state(state.players[0], 0, 0, [], [], [], 0, [], [], {})
+	var card := BoardReads.card_at(pboard, LogPlace.AREA_ZONE, 2)
+	var id := str(card.card_data.get("id", ""))
+	var here := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
+	var there := LogPlace.location(0, LogPlace.AREA_DISCARD)
+	# A card flying to zone 2 (held there) and one leaving it (stood in for).
+	var arriving := CardFlight.make([id], there, here, CardFlight.CAUSE_MOVE, 1)
+	pboard.flight_place(LogPlace.AREA_ZONE, 2).hold(
+			FlightLeg.new(arriving, here, false, FlightQueue.KIND_DIRECT, false, stage))
+	var leaving := CardFlight.make([id], here, there, CardFlight.CAUSE_DESTROY, 1)
+	pboard.flight_place(LogPlace.AREA_ZONE, 2).hold(
+			FlightLeg.new(leaving, here, true, FlightQueue.KIND_DIRECT, false, stage))
+	assert_bool(PlayerBoardScript.is_in_flight(card)).is_true()
+	assert_int(BoardReads.stand_ins(stage).size()).is_equal(1)
+
+	# A rematch with no FlightQueue.clear before it.
+	_session.reset_match()
+
+	assert_int(BoardReads.stand_ins(stage).size()).override_failure_message("stand-in freed") \
+			.is_equal(0)
+	pboard.sync_to_state(state.players[0], 0, 0, [], [], [], 0, [], [], {})
+	assert_bool(PlayerBoardScript.is_in_flight(BoardReads.card_at(pboard, LogPlace.AREA_ZONE, 2))) \
+			.override_failure_message("the hold is dropped: the card shows").is_false()
