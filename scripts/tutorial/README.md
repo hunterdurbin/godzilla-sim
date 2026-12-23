@@ -79,7 +79,7 @@ which drops every hold and resumes a held engine into the torn-down match,
 where TurnManager's `is_game_over` guards stop it: no coroutine stays
 suspended (a suspended one leaks a `GDScriptFunctionState` at exit). Leak
 check: `godot --headless --verbose --path . res://tests/ui/LessonHoldTeardownTest.tscn`
-(no "Leaked instance" line). Unit tests:
+(no "Leaked instance" line) (in an agent worktree run `tests/agent_user_dir.sh` first: `tests/README.md` § User data). Unit tests:
 `tests/unit/tutorial/test_lesson_player_input.gd`.
 
 ## The course (lesson registry)
@@ -241,4 +241,4 @@ Tests: `tests/unit/tutorial/test_lesson_runner.gd`,
 `tests/unit/tutorial/test_lesson_file.gd`. Leak check (Exit, Exit while
 held, Restart, completion):
 `godot --headless --verbose --path . res://tests/ui/LessonRunnerTeardownTest.tscn`
-(no "Leaked instance" line).
+(no "Leaked instance" line) (in an agent worktree run `tests/agent_user_dir.sh` first: `tests/README.md` § User data).

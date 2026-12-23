@@ -105,12 +105,12 @@ twin would press them again).
   the mesh, Coming soon, play to completion → checkmark saved, Continue
   skipping the missing lesson, the last lesson with no Continue, Exit
   partway saving nothing. `godot --headless --path . res://tests/ui/LessonSelectPadNavTest.tscn`
-  (prints `LESSON_SELECT_PAD_NAV_TEST_PASS`; `--verbose` for the leak check).
+  (prints `LESSON_SELECT_PAD_NAV_TEST_PASS`; `--verbose` for the leak check) (in an agent worktree run `tests/agent_user_dir.sh` first: `tests/README.md` § User data).
 - `tests/ui/LessonLayerTest.tscn`: the fixture lesson end to end through
   LessonScene with real pointer and joypad events (pulses, Back / Next,
   completion, Restart, Exit). Leak check:
   `godot --headless --verbose --path . res://tests/ui/LessonLayerTest.tscn`
-  (no "Leaked instance" line). Headful: `VERIFY_SHOT_DIR=<dir>`,
+  (no "Leaked instance" line) (in an agent worktree run `tests/agent_user_dir.sh` first: `tests/README.md` § User data). Headful: `VERIFY_SHOT_DIR=<dir>`,
   `LESSON_TEST_MOBILE=1`, `LESSON_TEST_INPUT=pad`.
 - `tests/ui/LessonPlaythroughTest.tscn`: a shipped lesson
   (`LESSON_PATH`, default Lesson 05) played step by step on the board:

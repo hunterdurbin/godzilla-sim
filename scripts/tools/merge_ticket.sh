@@ -51,6 +51,9 @@ main() {
 	INTERRUPTED=""
 	trap 'INTERRUPTED=1' INT TERM HUP
 
+	# This script's own repo's tests/agent_user_dir.sh, never the merged
+	# branch's (resolved before any cd: $0 may be relative).
+	AGENT_USER_DIR_LIB="$(cd "$(dirname "$0")/../.." && pwd -P)/tests/agent_user_dir.sh"
 	TICKET="${1:-}"
 	GODOT="${2:-${GODOT_BIN:-godot}}"
 
@@ -95,6 +98,10 @@ main() {
 			tw_kill_godot
 			echo "merge_ticket.sh: kept the test worktree at $WT (git worktree remove --force $WT)"
 		else
+			# Our Godot first, then the tree's own user dir (agent_user_dir_ensure
+			# below; named in its override.cfg), then the tree.
+			tw_kill_godot
+			declare -F agent_user_dir_remove > /dev/null && agent_user_dir_remove "$WT"
 			tw_remove
 		fi
 	}
@@ -162,6 +169,12 @@ main() {
 		fi
 	fi
 	MERGE_SHA="$(git -C "$WT" rev-parse HEAD)"
+	# Its Godot runs get their own user://, never the user's real game data
+	# (hunterdurbin/godzilla-sim-issue-tracker#306; cleanup deletes the dir).
+	if [ -f "$AGENT_USER_DIR_LIB" ]; then
+		source "$AGENT_USER_DIR_LIB" && AGENT_USER_DIR=1 agent_user_dir_ensure "$WT" \
+			|| refuse "cannot give the test worktree its own user dir ($AGENT_USER_DIR_LIB)"
+	fi
 	echo "merge_ticket.sh: testing $MSG (${MERGE_SHA:0:10}) in $WT"
 
 	"$WT/tests/import.sh" "$GODOT" > "$WORK/import.log" 2>&1 || {
