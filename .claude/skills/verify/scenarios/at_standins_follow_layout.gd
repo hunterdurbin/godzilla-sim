@@ -11,8 +11,12 @@ extends RefCounted
 ## waiting stand-in must lie in its place's current rect (a zone or strategy
 ## slot; a hand card over its board, `check_waiting`).
 ## Shots: a_queued, b_grown, c_shrunk, d_drained.
-## RESULT line: `checked=<n> outside=<n> loose=<n>` (pass: outside=0,
-## loose=0, checked>0).
+## The blocking reveals are in flight meanwhile, held at their deck: each
+## must lie in its deck's current rect too (review of
+## hunterdurbin/godzilla-sim-issue-tracker#335).
+## RESULT line: `checked=<n> outside=<n> flying_checked=<n>
+## flying_outside=<n> loose=<n> left=<n>` (pass: both outside counts, loose
+## and left 0, checked and flying_checked > 0).
 ## Run: SCENARIO_SEED=7 SCENARIO_RES=1920x1080 SCENARIO_SEATS=4 \
 ##   .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/at_standins_follow_layout.gd <shots>
 
@@ -23,6 +27,8 @@ const BLOCKING_GROUPS := 6
 
 var _checked := 0
 var _outside := 0
+var _flying_checked := 0
+var _flying_outside := 0
 var _loose := 0
 
 
@@ -77,17 +83,17 @@ func run(v: Node) -> void:
 				discard, CardFlight.CAUSE_EFFECT_DISCARD, group))
 		group += 1
 	await v.wait(0.1)
-	_check(v, "a_queued")
+	_check(v, "a_queued", blocker)
 	v.shot("a_queued")
 
 	layout.on_turn_changed(flier)
 	await v.wait(0.6)
-	_check(v, "b_grown")
+	_check(v, "b_grown", blocker)
 	v.shot("b_grown")
 
 	layout.on_turn_changed(other)
 	await v.wait(0.6)
-	_check(v, "c_shrunk")
+	_check(v, "c_shrunk", blocker)
 	v.shot("c_shrunk")
 
 	layout.on_turn_changed(v.gs.current_player_id)
@@ -96,19 +102,33 @@ func run(v: Node) -> void:
 			break
 		await v.wait(0.1)
 	await v.wait(0.5)
-	var left := _stand_ins(v).size()
+	var left := _flight_cards(v).size()
 	v.note("drained busy=%s flight cards left=%d" % [queue.is_busy(), left])
 	v.shot("d_drained")
-	v.note("RESULT checked=%d outside=%d loose=%d left=%d" % [_checked, _outside, _loose, left])
+	v.note("RESULT checked=%d outside=%d flying_checked=%d flying_outside=%d loose=%d left=%d" % [
+			_checked, _outside, _flying_checked, _flying_outside, _loose, left])
 	FlightQueue.forced_mode = -1
 
 
-## Every waiting stand-in checked against its place's rect now; notes each.
-func _check(v: Node, label: String) -> void:
+## Every waiting stand-in checked against its place's rect now, and every
+## card in flight (here: the blocking reveals, held at `blocker`'s deck)
+## against its target's rect now; notes each.
+func _check(v: Node, label: String, blocker: int) -> void:
 	var result := check_waiting(v.board, label, v.note)
 	_checked += result.x
 	_outside += result.y
 	v.note("%s waiting stand-ins checked=%d outside=%d" % [label, result.x, result.y])
+	var deck_rects: Array[Rect2] = v.board.board_for(blocker).log_location_rects(LogPlace.AREA_DECK, -1, false)
+	var deck := FlightQueue.card_rect_in(deck_rects[0]) if not deck_rects.is_empty() else Rect2()
+	for card in _flight_cards(v):
+		if not str(card.get_meta(FlightQueue.META_ORIGIN, "")).begins_with("a flying card"):
+			continue
+		var drawn := PlayerBoardScript.drawn_rect(card)
+		var ok := deck.grow(2.0).encloses(drawn)
+		_flying_checked += 1
+		if not ok:
+			_flying_outside += 1
+		v.note("%s %s flying reveal drawn=%s deck=%s" % [label, "ok" if ok else "OUTSIDE", drawn, deck])
 
 
 ## Every stand-in waiting at a field or hand place of every seat's board
@@ -175,7 +195,7 @@ static func _place_rect(pboard: PlayerBoardScript, area: String, index: int, dra
 	return out
 
 
-static func _stand_ins(v: Node) -> Array[Control]:
+static func _flight_cards(v: Node) -> Array[Control]:
 	var out: Array[Control] = []
 	for node: Node in v.board.get_tree().get_nodes_in_group(FlightQueue.FLIGHT_CARD_GROUP):
 		if node is Control and not node.is_queued_for_deletion() and v.board.is_ancestor_of(node):

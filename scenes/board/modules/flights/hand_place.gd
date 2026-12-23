@@ -104,23 +104,39 @@ static func _id_of(card: Control) -> String:
 ## `func() -> FlightPose`: where a card that stood at `stood` stands as
 ## the hand is laid out now: `stood` moved, turned and scaled as the hand's
 ## anchor (`_anchor`) has been since (an opponent's hand follows its board
-## across the All Together row; hunterdurbin/godzilla-sim-issue-tracker#335).
-## With no anchor, `stood` as it was.
+## across the All Together row; hunterdurbin/godzilla-sim-issue-tracker#335),
+## and its middle kept at its share of the fan's width as the fan narrows or
+## widens (the anchor's `max_width`, a CardManager's widest fan: the board's
+## width sets an opponent's; 0 or none = no limit). With no anchor, `stood`
+## as it was. The Callable holds no reference to this place (a place's
+## waiting stand-ins hold it: no cycle).
 func pose_following(stood: FlightPose) -> Callable:
 	var anchor := _anchor()
 	if anchor == null:
 		return func() -> FlightPose: return stood
 	var in_hand := anchor.get_global_transform().affine_inverse() * stood.xf
+	var middle := in_hand * (stood.size / 2.0)
+	var spread_then := _spread_of(anchor)
 	return func() -> FlightPose:
 		if not is_instance_valid(anchor):
 			return stood
+		var spread_now := _spread_of(anchor)
+		var at := in_hand
+		if spread_then > 0.0 and spread_now > 0.0:
+			at.origin.x += middle.x * (spread_now / spread_then - 1.0)
 		var now := FlightPose.new()
-		now.xf = anchor.get_global_transform() * in_hand
+		now.xf = anchor.get_global_transform() * at
 		now.size = stood.size
 		now.card_data = stood.card_data
 		now.face_down = stood.face_down
 		now.shown = stood.shown
 		return now
+
+
+## `anchor`'s widest fan (a CardManager's `max_width`), 0 for none.
+static func _spread_of(anchor: CanvasItem) -> float:
+	var width: Variant = anchor.get(&"max_width")
+	return float(width) if width is float or width is int else 0.0
 
 
 ## A card-sized pose in the middle of the hand: where a card the hand did

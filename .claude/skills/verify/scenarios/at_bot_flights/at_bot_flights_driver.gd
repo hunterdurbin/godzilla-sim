@@ -94,7 +94,10 @@ func _run() -> void:
 		await get_tree().process_frame
 	var tm := session.turn_manager
 	note("table=%s seats=%d" % [tm.game_state.table, tm.game_state.players.size()])
-	# Seat 0 is a bot too: this screen only watches.
+	# Seat 0 is a bot too: this screen only watches. A verify-only private
+	# call: no product path puts a bot on the local person's seat, so
+	# GameSession has no public seam for it (setup_bots seats only the
+	# table's BOT seats).
 	session.bots.append(session._make_bot(0))
 	var queue: FlightQueue = board.flight_queue
 	queue.loose_card_freed.connect(func(origin: String) -> void:
@@ -135,9 +138,11 @@ func _run() -> void:
 func _on_busy_changed(busy: bool) -> void:
 	if busy:
 		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if board.flight_queue.is_busy():
+		return # busy again: not a Quiet board any more (the next one counts)
 	_quiet += 1
-	await get_tree().process_frame
-	await get_tree().process_frame
 	var left := 0
 	for node: Node in get_tree().get_nodes_in_group(FlightQueue.FLIGHT_CARD_GROUP):
 		if not node.is_queued_for_deletion() and board.is_ancestor_of(node):

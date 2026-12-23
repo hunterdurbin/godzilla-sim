@@ -100,7 +100,11 @@ extends Node
 ## laid out again while flights wait (an All Together turn change resizes
 ## the row's boards, a window resize reflows every board); the layout never
 ## waits for the queue. While busy, each frame every place used re-poses
-## the stand-ins still waiting to take off (`FlightPlace.follow_layout`).
+## the stand-ins still waiting to take off (`FlightPlace.follow_layout`),
+## and a card in flight is aimed at its ends as they stand now (`Aim`: each
+## end's place pose read every frame it moves — a direct flight, a reveal's
+## hold, a vanish, a rage face, a Showcase's start, middle and landing),
+## as is a landed card parked for the next step of an advance (`_parked`).
 ## A frame after the queue drains, any flight card left under the stage
 ## (FLIGHT_CARD_GROUP) is loose: it is freed with a warning
 ## (`_sweep_loose`), so a place that forgets a stand-in never leaves a card
@@ -262,6 +266,10 @@ var _landings_left: int = 0
 var _epoch: int = 0
 ## Every place `places` gave since the last `clear`, which resets them.
 var _places_used: Dictionary[FlightPlace, bool] = {}
+## Cards landed and parked as the next flight's stand-in (a multi-zone
+## advance's hand-off, `Entry.next`), each with where it stands: they follow
+## their place until that flight takes off (`_process`).
+var _parked: Dictionary[Control, Aim] = {}
 ## Whether the Quiet board's safety net is due next frame (`_sweep_loose`).
 var _sweep_pending: bool = false
 ## The card this board's player just dropped on its place (`play_as_dropped`),
@@ -367,9 +375,54 @@ class Group:
 		id = group_id
 
 
+## Where a flying card is aimed, read every frame it moves
+## (hunterdurbin/godzilla-sim-issue-tracker#335): the board may be laid out
+## again mid-flight (an All Together turn change), so each end of a flight
+## follows its place rather than the transform it had at take-off. `xf()`
+## is the global transform now; when the place no longer answers (not
+## shown), the last one.
+class Aim:
+	extends RefCounted
+
+	## `func() -> Variant`: a Transform2D, or null for "as last read".
+	var _read: Callable
+	var _last: Transform2D
+
+	func _init(read: Callable, start: Transform2D) -> void:
+		_read = read
+		_last = start
+
+	func xf() -> Transform2D:
+		var now: Variant = _read.call()
+		if now is Transform2D:
+			_last = now
+		return _last
+
+	## Always `at`.
+	static func fixed(at: Transform2D) -> Aim:
+		return Aim.new(func() -> Variant: return null, at)
+
+	## `start` moved as the place `pose` (`func() -> FlightPose`) has moved
+	## since: `start` relative to the pose's card transform (for a card of
+	## `natural` size) when made, kept relative to it as it moves and grows.
+	## Starts at the pose itself for `start` = its card transform. A pose
+	## not shown when made gives a fixed aim.
+	static func following(pose: Callable, natural: Vector2, start: Transform2D) -> Aim:
+		var first: FlightPose = pose.call()
+		if not first.shown:
+			return Aim.fixed(start)
+		var rel := first.card_xf(natural).affine_inverse() * start
+		return Aim.new(func() -> Variant:
+			var now: FlightPose = pose.call()
+			if not now.shown:
+				return null
+			return now.card_xf(natural) * rel, start)
+
+
 func _ready() -> void:
 	_board = get_parent()
-	set_process(false) # on while busy: the waiting stand-ins follow their places
+	# On while busy: the waiting stand-ins follow their places.
+	set_process(is_busy())
 	var injected := places.is_valid()
 	if not injected:
 		places = _board_place
@@ -417,6 +470,12 @@ func _on_engine_flight(flight: Dictionary) -> void:
 func _process(_delta: float) -> void:
 	for place: FlightPlace in _places_used:
 		place.follow_layout()
+	# A key may be freed (a clear): read it only after is_instance_valid.
+	for key: Variant in _parked.keys():
+		if not is_instance_valid(key):
+			_parked.erase(key)
+		elif not (key as Control).is_queued_for_deletion():
+			put_card(key as Control, _parked[key].xf())
 
 
 ## Whether flights are queued or playing.
@@ -656,6 +715,7 @@ func clear() -> void:
 		if is_instance_valid(fly):
 			fly.queue_free()
 	_flying.clear()
+	_parked.clear()
 	_landings_left = 0
 	# Every board resets, touched or not (as before the seam), then every
 	# other place used (the replay viewer's hand panels, the tests' fakes).
@@ -729,6 +789,8 @@ func _launch(entry: Entry, k: int, delay: float, epoch: int) -> void:
 func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	if epoch != _epoch:
 		return
+	if k < entry.stand_ins.size() and entry.stand_ins[k] != null:
+		_parked.erase(entry.stand_ins[k]) # the hand-off flies on from here
 	match entry.kind():
 		KIND_SHOWCASE:
 			_take_off_showcase(entry, k, epoch)
@@ -769,28 +831,30 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 				_is_viewers_entry(entry))
 		from_xf = stood.card_xf(fly.size)
 	else:
-		from_xf = Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
+		from_xf = _xf_of(fly)
 	var natural: Vector2 = fly.size
-	# A hand card it lands as, followed as the fan settles; else its pose.
+	var from_aim := _leaving_aim(entry, k, natural, from_xf)
+	# A hand card it lands as, followed as the fan settles; else its pose,
+	# followed as the board is laid out.
 	var to: Variant = landing.follow
 	if not is_instance_valid(to):
-		to = landing.card_xf(natural)
-	_place(0.0, fly, from_xf, to, natural)
+		to = Aim.following(entry.arriving.pose.bind(k), natural, landing.card_xf(natural))
+	_place(0.0, fly, from_aim, to, natural)
 	var tween := fly.create_tween()
 	var face_down: bool = fly.is_face_down
 	# A card that lands face up in a public area (a discard) turns over as
 	# it leaves (discards are public:
 	# hunterdurbin/godzilla-sim-issue-tracker#239 row 9).
 	if face_down and not id.is_empty() and not LogPlace.is_hidden_area(entry.to()):
-		_tween_flip(tween, fly, 0.0, from_xf, to, natural)
+		_tween_flip(tween, fly, 0.0, from_aim, to, natural)
 		face_down = false
-	tween.tween_method(_place.bind(fly, from_xf, to, natural), 0.0, 1.0, FLIGHT_TIME / _group_speed) \
+	tween.tween_method(_place.bind(fly, from_aim, to, natural), 0.0, 1.0, FLIGHT_TIME / _group_speed) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	# It turns to how it shows where it lands (its pose): face up in a
 	# face-up hand (your draw), face down in a face-down hand or a deck.
 	var lands_face_down := landing.face_down
 	if face_down != lands_face_down and (lands_face_down or not id.is_empty()):
-		_tween_flip(tween, fly, 1.0, from_xf, to, natural)
+		_tween_flip(tween, fly, 1.0, from_aim, to, natural)
 	tween.tween_callback(_land.bind(entry, k, fly, epoch))
 
 
@@ -802,22 +866,37 @@ func _take_off_flip(entry: Entry, k: int, epoch: int) -> void:
 	if _group_speed <= 0.0:
 		_land(entry, k, null, epoch)
 		return
-	var rect := entry.leaving.pose(k).rect() if entry.leaving else Rect2()
-	rect = card_rect_in(rect)
+	var rect := _flip_rect(entry, k)
 	if not rect.has_area():
 		_land(entry, k, null, epoch)
 		return
-	var toward := signf((_board as Control).get_global_rect().get_center().x - rect.get_center().x)
-	rect.position.x += toward * k * rect.size.x * FLIP_SPREAD
 	var fly := _spawn(str(entry.ids()[k]), {}, true, _is_viewers_entry(entry))
 	var natural: Vector2 = fly.size
-	var xf := _rect_xf(rect, natural)
-	_place(0.0, fly, xf, xf, natural)
+	# Held where its place is now, as the board is laid out.
+	var at := Aim.new(func() -> Variant:
+		var now := _flip_rect(entry, k)
+		if not now.has_area():
+			return null
+		return _rect_xf(now, natural), _rect_xf(rect, natural))
+	_place(0.0, fly, at, at, natural)
 	var tween := fly.create_tween()
-	_tween_flip(tween, fly, 0.0, xf, xf, natural)
-	tween.tween_interval(maxf(_group_hold, FLIGHT_TIME / _group_speed))
+	_tween_flip(tween, fly, 0.0, at, at, natural)
+	tween.tween_method(_place.bind(fly, at, at, natural), 0.0, 1.0, maxf(_group_hold, FLIGHT_TIME / _group_speed))
 	tween.tween_property(fly, "modulate:a", 0.0, FLIP_TIME / _group_speed)
+	tween.parallel().tween_method(_place.bind(fly, at, at, natural), 0.0, 1.0, FLIP_TIME / _group_speed)
 	tween.tween_callback(_land.bind(entry, k, fly, epoch))
+
+
+## Where card `k` of a reveal (`entry`) shows now: a card in its place's
+## rect, side by side with the cards before it toward the board's middle;
+## empty when the place is not shown.
+func _flip_rect(entry: Entry, k: int) -> Rect2:
+	var rect := card_rect_in(entry.leaving.pose(k).rect() if entry.leaving else Rect2())
+	if not rect.has_area():
+		return rect
+	var toward := signf((_board as Control).get_global_rect().get_center().x - rect.get_center().x)
+	rect.position.x += toward * k * rect.size.x * FLIP_SPREAD
+	return rect
 
 
 ## A shuffle (KIND_JOSTLE): the deck moves in place, its leaving pose's
@@ -843,11 +922,12 @@ func _take_off_vanish(entry: Entry, k: int, epoch: int) -> void:
 		_land(entry, k, fly, epoch)
 		return
 	var natural: Vector2 = fly.size
-	var from_xf := Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
-	var to_xf := from_xf * Transform2D(0.0, Vector2.ONE * VANISH_SCALE, 0.0, natural * (1.0 - VANISH_SCALE) / 2.0)
+	var from_aim := _leaving_aim(entry, k, natural, _xf_of(fly))
+	var shrunk := Transform2D(0.0, Vector2.ONE * VANISH_SCALE, 0.0, natural * (1.0 - VANISH_SCALE) / 2.0)
+	var to_aim := Aim.new(func() -> Variant: return from_aim.xf() * shrunk, from_aim.xf() * shrunk)
 	var duration := VANISH_TIME / _group_speed
 	var tween := fly.create_tween().set_parallel()
-	tween.tween_method(_place.bind(fly, from_xf, to_xf, natural), 0.0, 1.0, duration)
+	tween.tween_method(_place.bind(fly, from_aim, to_aim, natural), 0.0, 1.0, duration)
 	tween.tween_property(fly, "modulate:a", 0.0, duration)
 	tween.chain().tween_callback(_land.bind(entry, k, fly, epoch))
 
@@ -875,12 +955,12 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 	if LogPlace.area_of(entry.to()) == LogPlace.AREA_RAGE:
 		rage_card_launched.emit(landing.rect())
 	var natural := fly.size
-	var from_xf := Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
-	var to_xf := landing.card_xf(natural)
-	_place(0.0, fly, from_xf, to_xf, natural)
+	var from_aim := _leaving_aim(entry, k, natural, _xf_of(fly))
+	var to_aim := Aim.following(entry.arriving.pose.bind(k), natural, landing.card_xf(natural))
+	_place(0.0, fly, from_aim, to_aim, natural)
 	var duration := FLIGHT_TIME / _group_speed
 	var tween := fly.create_tween().set_parallel()
-	tween.tween_method(_place.bind(fly, from_xf, to_xf, natural), 0.0, 1.0, duration) \
+	tween.tween_method(_place.bind(fly, from_aim, to_aim, natural), 0.0, 1.0, duration) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_property(fly, "modulate:a", landing.alpha, duration)
 	tween.chain().tween_callback(_land.bind(entry, k, fly, epoch))
@@ -917,7 +997,7 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	var from_xf: Transform2D
 	var appears := false
 	if fly:
-		from_xf = Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
+		from_xf = _xf_of(fly)
 		if not id.is_empty():
 			# The card is revealed as it leaves the hand.
 			fly.set_card_data_dict(data)
@@ -945,14 +1025,20 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 							natural * (1.0 - TOKEN_APPEAR_SCALE) / 2.0)
 	if appears:
 		fly.modulate.a = 0.0
-	_place(0.0, fly, from_xf, from_xf, natural)
+	# Each end follows its place as the board is laid out (a token's start
+	# is mid-board's).
+	var mid_aim := Aim.new(func() -> Variant: return _showcase_xf(natural, turned), mid_xf)
+	var from_aim := Aim.fixed(from_xf) if appears else _leaving_aim(entry, k, natural, from_xf)
+	var land_aim := Aim.following(entry.arriving.pose.bind(k), natural, land_xf) \
+			if landing and landing.shown else mid_aim
+	_place(0.0, fly, from_aim, from_aim, natural)
 	var travel := FLIGHT_TIME / _group_speed
 	var tween := fly.create_tween()
-	tween.tween_method(_showcase_in.bind(fly, from_xf, mid_xf, natural), 0.0, 1.0, travel) \
+	tween.tween_method(_showcase_in.bind(fly, from_aim, mid_aim, natural), 0.0, 1.0, travel) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _group_hold > 0.0:
-		tween.tween_interval(_group_hold)
-	tween.tween_method(_showcase_out.bind(fly, mid_xf, target, land_xf, natural), 0.0, 1.0, travel) \
+		tween.tween_method(_place.bind(fly, mid_aim, mid_aim, natural), 0.0, 1.0, _group_hold)
+	tween.tween_method(_showcase_out.bind(fly, mid_aim, target, land_aim, natural), 0.0, 1.0, travel) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_callback(_land_showcase.bind(entry, k, fly, epoch))
 
@@ -984,6 +1070,20 @@ static func card_rect_in(rect: Rect2, fit_height: bool = false) -> Rect2:
 	return Rect2(rect.get_center() - size / 2.0, size)
 
 
+## `fly`'s global transform as `put_card` set it.
+static func _xf_of(fly: Control) -> Transform2D:
+	return Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
+
+
+## Where card `k` of `entry` (of `natural` size) leaves from, `start` now:
+## following its leaving place's pose as the board is laid out; fixed with
+## no leaving place.
+static func _leaving_aim(entry: Entry, k: int, natural: Vector2, start: Transform2D) -> Aim:
+	if entry.leaving == null:
+		return Aim.fixed(start)
+	return Aim.following(entry.leaving.pose.bind(k), natural, start)
+
+
 static func _rect_xf(rect: Rect2, natural: Vector2) -> Transform2D:
 	return Transform2D(0.0, rect.size / natural, 0.0, rect.position)
 
@@ -992,20 +1092,20 @@ static func _target_xf(target: Control, natural: Vector2) -> Transform2D:
 	return target.get_global_transform() * Transform2D(0.0, target.size / natural, 0.0, Vector2.ZERO)
 
 
-func _showcase_in(t: float, fly: Control, from_xf: Transform2D, mid_xf: Transform2D, natural: Vector2) -> void:
-	_place(t, fly, from_xf, mid_xf, natural)
+func _showcase_in(t: float, fly: Control, from_aim: Aim, mid_aim: Aim, natural: Vector2) -> void:
+	_place(t, fly, from_aim, mid_aim, natural)
 	if fly.modulate.a < 1.0:
 		fly.modulate.a = t
 
 
-## Fly from the middle to `target` as it is drawn now, or to `land_xf` when
+## Fly from the middle to `target` as it is drawn now, or to `land_aim` when
 ## no card shows there. `target` is a Variant: the slot card bound at take-off
 ## may be freed before the tween ends (as `Entry.card`).
-func _showcase_out(t: float, fly: Control, mid_xf: Transform2D, target: Variant, land_xf: Transform2D,
+func _showcase_out(t: float, fly: Control, mid_aim: Aim, target: Variant, land_aim: Aim,
 		natural: Vector2) -> void:
 	# Freed on the way down: on to where it last stood (`_place`), no jump.
-	var to: Variant = target if is_instance_valid(target) or fly.has_meta(META_LAST_TO) else land_xf
-	_place(t, fly, mid_xf, to, natural)
+	var to: Variant = target if is_instance_valid(target) or fly.has_meta(META_LAST_TO) else land_aim
+	_place(t, fly, mid_aim, to, natural)
 
 
 func _land_showcase(entry: Entry, k: int, fly: Control, epoch: int) -> void:
@@ -1044,24 +1144,27 @@ func _sweep_loose(epoch: int) -> void:
 
 ## Turn `fly` over at `t` of its way: squeeze it shut, show its other side,
 ## open it again.
-func _tween_flip(tween: Tween, fly: Control, t: float, from_xf: Transform2D, to: Variant,
+func _tween_flip(tween: Tween, fly: Control, t: float, from: Aim, to: Variant,
 		natural: Vector2) -> void:
-	tween.tween_method(_flip.bind(fly, t, from_xf, to, natural), 1.0, 0.0, FLIP_TIME / _group_speed)
+	tween.tween_method(_flip.bind(fly, t, from, to, natural), 1.0, 0.0, FLIP_TIME / _group_speed)
 	tween.tween_callback(fly.set_face_down.bind(not fly.is_face_down))
-	tween.tween_method(_flip.bind(fly, t, from_xf, to, natural), 0.0, 1.0, FLIP_TIME / _group_speed)
+	tween.tween_method(_flip.bind(fly, t, from, to, natural), 0.0, 1.0, FLIP_TIME / _group_speed)
 
 
-## Put `fly` at `t` of the way from `from_xf` to `to`: a Transform2D, or a
-## Control drawn where it is now (the hand fan may still be settling) —
+## Put `fly` at `t` of the way from `from` (read now) to `to`: a
+## Transform2D, an Aim (read now: its place as the board is laid out now),
+## or a Control drawn where it is now (the hand fan may still be settling) —
 ## squeezed to `flip` of its width about its middle (a flip turning it
 ## over). A Control freed mid-flight (its card left the hand;
 ## hunterdurbin/godzilla-sim-issue-tracker#251) is flown to where it last
 ## stood.
-func _place(t: float, fly: Control, from_xf: Transform2D, to: Variant, natural: Vector2,
+func _place(t: float, fly: Control, from: Aim, to: Variant, natural: Vector2,
 		flip: float = 1.0) -> void:
 	var to_xf: Transform2D
 	if to is Transform2D:
 		to_xf = to
+	elif is_instance_valid(to) and to is Aim:
+		to_xf = (to as Aim).xf()
 	elif is_instance_valid(to) and to is Control:
 		var target: Control = to
 		to_xf = target.get_global_transform() * Transform2D(0.0, target.size / natural, 0.0, Vector2.ZERO)
@@ -1070,15 +1173,15 @@ func _place(t: float, fly: Control, from_xf: Transform2D, to: Variant, natural: 
 		to_xf = fly.get_meta(META_LAST_TO)
 	else:
 		return
-	var xf := from_xf.interpolate_with(to_xf, t)
+	var xf := from.xf().interpolate_with(to_xf, t)
 	if flip < 1.0:
 		xf = xf * Transform2D(0.0, Vector2(maxf(flip, 0.001), 1.0), 0.0,
 				Vector2(natural.x * (1.0 - flip) / 2.0, 0.0))
 	put_card(fly, xf)
 
 
-func _flip(flip: float, fly: Control, t: float, from_xf: Transform2D, to: Variant, natural: Vector2) -> void:
-	_place(t, fly, from_xf, to, natural, flip)
+func _flip(flip: float, fly: Control, t: float, from: Aim, to: Variant, natural: Vector2) -> void:
+	_place(t, fly, from, to, natural, flip)
 
 
 ## Card `k` of `entry` lands: its place shows it (`ArrivingHold.land`; a
@@ -1090,6 +1193,10 @@ func _land(entry: Entry, k: int, fly: Control, epoch: int) -> void:
 	if fly and entry.next and entry.next.stand_ins[0] == null:
 		entry.next.stand_ins[0] = fly # it takes the stack on from here
 		fly.remove_meta(META_LAST_TO) # that flight's target is not this one's
+		# Parked where it landed until that flight takes off, following
+		# the place it landed on (`_process`).
+		if entry.arriving:
+			_parked[fly] = Aim.following(entry.arriving.pose.bind(k), fly.size, _xf_of(fly))
 	elif fly:
 		_flying.erase(fly)
 		fly.queue_free()

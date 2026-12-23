@@ -94,6 +94,8 @@ func reset() -> void:
 ## (hunterdurbin/godzilla-sim-issue-tracker#335). A stand-in whose place is
 ## not shown now stays where it last stood.
 func follow_layout() -> void:
+	if _waiting.is_empty():
+		return
 	var live: Array[Waiting] = []
 	for w in _waiting:
 		if not w.is_live():

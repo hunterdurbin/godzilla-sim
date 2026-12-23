@@ -53,7 +53,7 @@ func hold(leg: FlightLeg) -> FlightHold:
 		if stands_in and leg.stage != null and shown:
 			held.stand_in = FlightQueue.stand_in(leg, leg.id_at(0), {}, false, FlightPose.at_rect(rect))
 			stood_in.append(held.stand_in)
-			_wait(held.stand_in, func() -> FlightPose: return FlightPose.at_rect(rect))
+			_wait(held.stand_in, rect_pose) # a method Callable: no cycle
 		return held
 	return FakeArriving.new(self, leg)
 
@@ -82,6 +82,11 @@ func pose_of(leg: FlightLeg, k: int) -> FlightPose:
 	if moves and pose.shown:
 		pose.animate = play_motion
 	return pose
+
+
+## Where a waiting stand-in stands now: `rect`.
+func rect_pose() -> FlightPose:
+	return FlightPose.at_rect(rect)
 
 
 ## A pose's `animate`: notes the duration asked for; ends on `moved`.

@@ -203,6 +203,8 @@ func test_a_waiting_field_stand_in_follows_its_slot_as_the_board_moves() -> void
 	if standing.size() != 2:
 		return
 	var waiting := standing[1]
+	assert_array(_seats[1].flight_place(LogPlace.AREA_ZONE, 2).waiting_stand_ins()) \
+			.override_failure_message("zone 2's place keeps it waiting").contains_exactly([waiting])
 	var was := _slot_rect(1, LogPlace.AREA_ZONE, 2)
 
 	_seats[1].position += Vector2(200, 60)

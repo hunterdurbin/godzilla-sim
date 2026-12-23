@@ -88,7 +88,7 @@ func test_a_showcase_whose_zone_card_is_freed_flies_to_the_zone_rect() -> void:
 	var gone := Control.new()
 	gone.free()
 	var land_xf := Transform2D(0.0, Vector2.ONE, 0.0, Vector2(300, 200))
-	_queue._showcase_out(1.0, fly, Transform2D.IDENTITY, gone, land_xf, Vector2(100, 140))
+	_queue._showcase_out(1.0, fly, FlightQueue.Aim.fixed(Transform2D.IDENTITY), gone, FlightQueue.Aim.fixed(land_xf), Vector2(100, 140))
 	assert_vector(fly.position).is_equal(Vector2(300, 200))
 
 
@@ -101,9 +101,9 @@ func test_a_showcase_follows_a_freed_zone_card_to_where_it_last_stood() -> void:
 	add_child(slot)
 	slot.global_position = Vector2(500, 50)
 	var land_xf := Transform2D(0.0, Vector2.ONE, 0.0, Vector2(300, 200))
-	_queue._showcase_out(0.5, fly, Transform2D.IDENTITY, slot, land_xf, Vector2(100, 140))
+	_queue._showcase_out(0.5, fly, FlightQueue.Aim.fixed(Transform2D.IDENTITY), slot, FlightQueue.Aim.fixed(land_xf), Vector2(100, 140))
 	slot.free()
-	_queue._showcase_out(1.0, fly, Transform2D.IDENTITY, slot, land_xf, Vector2(100, 140))
+	_queue._showcase_out(1.0, fly, FlightQueue.Aim.fixed(Transform2D.IDENTITY), slot, FlightQueue.Aim.fixed(land_xf), Vector2(100, 140))
 	assert_vector(fly.position).is_equal(Vector2(500, 50))
 
 
