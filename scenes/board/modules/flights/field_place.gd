@@ -187,9 +187,10 @@ func depth() -> int:
 
 
 ## Card `card_id` stood in for at the slot (`stood`), under the stand-ins
-## already here by `below`, on top of `stage`: kept until it takes off.
-func _stand_in(stage: Node, card_id: String, stood: FlightPose, below: int) -> Control:
-	var fly := FlightQueue.stand_in(stage, card_id, {}, false, stood)
+## already here by `below`, on top of `stage`: kept until it takes off; the
+## viewer's card when `is_viewers` (`FlightLeg.is_viewers`).
+func _stand_in(stage: Node, card_id: String, is_viewers: bool, stood: FlightPose, below: int) -> Control:
+	var fly := FlightQueue.stand_in(stage, card_id, {}, false, is_viewers, stood)
 	fly.z_index = FlightQueue.FLY_Z - below
 	_waiting.append(fly)
 	holds.add_stand_in(area, index, fly, below)
@@ -230,7 +231,7 @@ class Leaving:
 		var below := field.depth()
 		_stand_ins.resize(1 if leg.is_stack else leg.ids().size())
 		for k in range(_stand_ins.size()):
-			_stand_ins[k] = field._stand_in(leg.stage, leg.id_at(k), stood, below + k)
+			_stand_ins[k] = field._stand_in(leg.stage, leg.id_at(k), leg.is_viewers, stood, below + k)
 
 	func pose(_k: int) -> FlightPose:
 		return _field().pose_for(leg)
