@@ -142,7 +142,9 @@ is the **opponent pool** (`GameState.opponent_pool`, AT-6.1): every opponent
 on the owner's own turn, only the turn player on an opponent's turn, only
 the counter opponent (`GameState.counter_opponent_id`, set by the counter
 phase) in the owner's counter phase. It is read when asked, in the turn and
-phase the context is evaluated in. At Head-to-head it is always
+phase the context is evaluated in: a counter view of another seat's counter
+phase has chosen no counter opponent yet, so every opponent, none isolated
+(hunterdurbin/godzilla-sim-issue-tracker#271). At Head-to-head it is always
 `[ctx.opponent]`. Each card's **opponent scope** is a row of the ledger
 (`scripts/cards/all_together/ledger.md` → `AllTogetherOpponentScope`):
 
@@ -218,7 +220,9 @@ layout, and an effect reads it with the opponent it resolves against —
 active card's `makes_lose_abilities(ctx, card)` (EBP05-060) whether a
 topmost monster card has lost its abilities; in an All Together counter
 phase every card of an isolated opponent has lost them too
-(`is_isolated_card`, AT-5.4.2: a rule, so no remover and no note);
+(`is_isolated_card`, AT-5.4.2: a rule, so no remover and no note; only in
+the live turn, `is_isolated_in_view`,
+hunterdurbin/godzilla-sim-issue-tracker#271);
 `EffectModule.get_effect` / `has_trigger` and `TriggerGate` consult it, so a card that lost them has no
 effect for any module — no trigger is collected, no modifier or restriction
 is read, and <Overlord> stops blocking

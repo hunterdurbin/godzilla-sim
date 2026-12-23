@@ -60,25 +60,25 @@ func _advance_with_watcher(state: GameState, id: String, input: ScriptedPlayerIn
 
 func test_pool_holds_every_opponent_on_your_own_turn() -> void:
 	var state := States.make_table(4)
-	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.MAIN))).contains_exactly([1, 2, 3])
-	assert_array(_ids(state.opponent_pool(2, 2, CardEnums.GamePhase.MAIN))).contains_exactly([3, 0, 1])
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.MAIN, true))).contains_exactly([1, 2, 3])
+	assert_array(_ids(state.opponent_pool(2, 2, CardEnums.GamePhase.MAIN, true))).contains_exactly([3, 0, 1])
 
 
 func test_pool_holds_only_the_turn_player_on_an_opponents_turn() -> void:
 	var state := States.make_table(4)
 	for phase: CardEnums.GamePhase in [CardEnums.GamePhase.MAIN, CardEnums.GamePhase.COUNTER]:
-		assert_array(_ids(state.opponent_pool(0, 2, phase))).contains_exactly([2])
-		assert_array(_ids(state.opponent_pool(3, 1, phase))).contains_exactly([1])
+		assert_array(_ids(state.opponent_pool(0, 2, phase, true))).contains_exactly([2])
+		assert_array(_ids(state.opponent_pool(3, 1, phase, true))).contains_exactly([1])
 
 
 func test_pool_holds_only_the_counter_opponent_in_your_counter_phase() -> void:
 	var state := States.make_table(3)
 	# None chosen yet: every opponent.
-	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER))).contains_exactly([1, 2])
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER, true))).contains_exactly([1, 2])
 	state.counter_opponent_id = 2
-	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER))).contains_exactly([2])
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER, true))).contains_exactly([2])
 	# Outside the counter phase the counter opponent narrows nothing.
-	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.END))).contains_exactly([1, 2])
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.END, true))).contains_exactly([1, 2])
 
 
 func test_ctx_opponents_reads_the_pool_of_the_turn_and_phase_it_is_evaluated_in() -> void:
@@ -87,10 +87,72 @@ func test_ctx_opponents_reads_the_pool_of_the_turn_and_phase_it_is_evaluated_in(
 	assert_array(_ids(ctx.opponents)).contains_exactly([1, 2])
 	state.current_player_id = 1
 	assert_array(_ids(ctx.opponents)).contains_exactly([1])
-	# A counter view of player 0's counter phase.
+	# A counter view of player 0's counter phase, during player 1's live
+	# counter phase against player 2: player 1's counter opponent is not
+	# player 0's, who has chosen none yet. Pins the liveness gate,
+	# EffectContext.is_live (EffectQueries.is_live_view), that
+	# GameState.opponent_pool takes as `live`
+	# (hunterdurbin/godzilla-sim-issue-tracker#271).
+	state.current_phase = CardEnums.GamePhase.COUNTER
 	state.counter_opponent_id = 2
 	ctx.counter_view_pid = 0
+	assert_array(_ids(ctx.opponents)).contains_exactly([1, 2])
+	# A counter view of the live counter phase: its counter opponent.
+	state.current_player_id = 0
 	assert_array(_ids(ctx.opponents)).contains_exactly([2])
+
+
+# --- A projected counter phase (hunterdurbin/godzilla-sim-issue-tracker#271) ---
+
+## 4 seats: player 0's live counter phase against player 1, so players 2 and
+## 3 are isolated (AT-5.4.2). Each player has a battle card in zone 3.
+func _countering_table() -> GameState:
+	var state := States.make_table(4, {
+		"p0": {"zone_cards": {3: Cards.battle(1, 1000, "C0")}},
+		"p1": {"zone_cards": {3: Cards.battle(1, 1000, "C1")}},
+		"p2": {"zone_cards": {3: Cards.battle(1, 1000, "C2")}},
+		"p3": {"zone_cards": {3: Cards.battle(1, 1000, "C3")}},
+	})
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.counter_opponent_id = 1
+	return state
+
+
+func test_a_projected_counter_phase_pool_is_every_opponent() -> void:
+	var state := _countering_table()
+	# Live: the counter opponent; the isolated players are not there.
+	assert_array(_ids(state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER, true))).contains_exactly([1])
+	assert_array(_ids(state.get_opponents(2))).contains_exactly([0, 1])
+	# Player 2's projected counter phase has chosen no counter opponent
+	# (AT-5.4.1) and isolates no one: every opponent, clockwise.
+	assert_array(_ids(state.opponent_pool(2, 2, CardEnums.GamePhase.COUNTER, false))).contains_exactly([3, 0, 1])
+	assert_array(_ids(state.every_opponent(2))).contains_exactly([3, 0, 1])
+	var projected := EffectContext.create(state, 2, state.players[2].get_zone_top_card(3), null)
+	projected.counter_view_pid = 2
+	assert_array(_ids(projected.opponents)).contains_exactly([3, 0, 1])
+	var live := EffectContext.create(state, 0, state.players[0].get_zone_top_card(3), null)
+	live.counter_view_pid = 0
+	assert_array(_ids(live.opponents)).contains_exactly([1])
+
+
+func test_a_projected_counter_phase_isolates_no_one() -> void:
+	var state := _countering_table()
+	var queries: EffectQueries = States.make_session(state)["effect_handler"].queries
+	var c2: Dictionary = state.players[2].get_zone_top_card(3)
+	var c3: Dictionary = state.players[3].get_zone_top_card(3)
+	# Live: players 2 and 3 are isolated.
+	assert_bool(queries.has_abilities(c2)).is_false()
+	assert_bool(queries.has_abilities(c3)).is_false()
+	assert_array(_ids(queries.view_opponents(2))).contains_exactly([0, 1])
+	# Player 2's projected counter phase: its abilities, and player 3's, count.
+	var projected: Dictionary = queries.in_counter_view(2, func() -> Dictionary:
+		return {"c2": queries.has_abilities(c2), "c3": queries.has_abilities(c3),
+				"opponents": _ids(queries.view_opponents(2))})
+	assert_dict(projected).is_equal({"c2": true, "c3": true, "opponents": [3, 0, 1]})
+	# A view of the live counter phase keeps the isolation.
+	var live: Dictionary = queries.in_counter_view(0, func() -> Dictionary:
+		return {"c2": queries.has_abilities(c2), "opponents": _ids(queries.view_opponents(0))})
+	assert_dict(live).is_equal({"c2": false, "opponents": [1]})
 
 
 func test_head_to_head_pool_is_always_the_one_opponent() -> void:
@@ -99,7 +161,7 @@ func test_head_to_head_pool_is_always_the_one_opponent() -> void:
 	for turn in range(2):
 		for phase: CardEnums.GamePhase in [CardEnums.GamePhase.MAIN, CardEnums.GamePhase.COUNTER]:
 			for pid in range(2):
-				assert_array(_ids(state.opponent_pool(pid, turn, phase))).contains_exactly([1 - pid])
+				assert_array(_ids(state.opponent_pool(pid, turn, phase, true))).contains_exactly([1 - pid])
 	var ctx := EffectContext.create(state, 1, Cards.battle(1), null)
 	assert_int(ctx.opponent.player_id).is_equal(0)
 	assert_array(_ids(ctx.opponents)).contains_exactly([0])
@@ -402,3 +464,52 @@ func test_ebp03_029_destroys_every_players_battle_cards() -> void:
 
 	for pid in range(3):
 		assert_array(state.players[pid].get_battle_card_zone_indices()).is_empty()
+
+
+## Counter power +1000 while <Dominate> holds (ctx.is_dominate).
+class DominateCp:
+	extends CardEffect
+
+	func get_counter_power_modifier(ctx: EffectContext) -> int:
+		return 1000 if ctx.is_dominate() else 0
+
+
+func test_a_projected_counter_phase_counts_the_seats_own_dominate_cp() -> void:
+	# Player 2 (zone 5) projects its counter phase during player 0's live
+	# counter phase against player 1: its card has its abilities, and
+	# <Dominate> compares against every opponent's monster (AT-5.4.1) — not
+	# only player 1's.
+	var state := _countering_table()
+	state.players[0].monster_zone = 3
+	state.players[1].monster_zone = 2
+	state.players[2].monster_zone = 5
+	state.players[3].monster_zone = 4
+	var card := Cards.battle(1, 1000, "DOM")
+	card["effect_script"] = "test://dominate_cp"
+	state.players[2].push_zone_card(5, card)
+	var handler: EffectHandler = States.make_session(state)["effect_handler"]
+	handler.registry.register_for_test("test://dominate_cp", DominateCp.new(), ["get_counter_power_modifier"])
+	var queries := handler.queries
+	var projected_cp := func() -> int:
+		return queries.in_counter_view(2, func() -> int: return queries.get_zone_cp_modifiers(2)[5])
+	# Live, player 2 is isolated: no ability, no CP.
+	assert_int(queries.get_zone_cp_modifiers(2)[5]).is_equal(0)
+	assert_int(projected_cp.call()).is_equal(1000)
+	# Player 3 (not player 0's counter opponent) overtakes player 2: no
+	# <Dominate> in player 2's counter phase.
+	state.players[3].monster_zone = 6
+	assert_int(projected_cp.call()).is_equal(0)
+
+
+func test_a_trigger_events_dominate_keeps_the_live_counter_opponent() -> void:
+	# A trigger event is live (TriggerGate passes live = true), also with an
+	# unset turn (-1 = the master's own): player 0's counter phase compares
+	# against its counter opponent only, the isolated players not there.
+	var state := _countering_table()
+	state.players[0].monster_zone = 3
+	state.players[1].monster_zone = 2
+	state.players[2].monster_zone = 6
+	assert_bool(TriggerFilters.dominate_holds(state, 0, -1, CardEnums.GamePhase.COUNTER, true)).is_true()
+	assert_bool(TriggerFilters.dominate_holds(state, 0, 0, CardEnums.GamePhase.COUNTER, true)).is_true()
+	# Not live (a projection), the isolated player 2 counts.
+	assert_bool(TriggerFilters.dominate_holds(state, 0, 0, CardEnums.GamePhase.COUNTER, false)).is_false()

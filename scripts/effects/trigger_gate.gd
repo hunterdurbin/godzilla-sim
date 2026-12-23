@@ -248,8 +248,9 @@ func _key_passes(key: String, value: Variant, card: Dictionary, event: TriggerEv
 func _keywords_pass(event: TriggerEvent, ability: Dictionary) -> bool:
 	## Step 2: the condition keywords, against the master's board.
 	var own_zone: int = _game_state.players[event.master_id].monster_zone
+	# A trigger event happens in the live turn: live.
 	if bool(ability.get("dominate", false)) and not TriggerFilters.dominate_holds(
-			_game_state, event.master_id, event.turn_player_id, event.phase):
+			_game_state, event.master_id, event.turn_player_id, event.phase, true):
 		return false
 	if ability.has("awakening") and not PlayerState.awakening_holds(own_zone, int(ability["awakening"])):
 		return false

@@ -26,7 +26,7 @@ var opponent_named: bool = false
 ## in (see turn_player_id). At Head-to-head, [opponent].
 var opponents: Array[PlayerState]:
 	get:
-		return game_state.opponent_pool(owner.player_id, turn_player_id, phase)
+		return game_state.opponent_pool(owner.player_id, turn_player_id, phase, is_live)
 var card_data: Dictionary
 var effect_handler: EffectHandler
 var metadata: Dictionary = {}  ## Extra data set at collection time for deferred resolution
@@ -47,6 +47,13 @@ var turn_player_id: int:
 var phase: CardEnums.GamePhase:
 	get:
 		return CardEnums.GamePhase.COUNTER if counter_view_pid >= 0 else game_state.current_phase
+## Whether turn_player_id and phase are the live turn (EffectQueries.
+## is_live_view): a counter view of another seat is not, so the live counter
+## opponent and isolation do not apply to it
+## (hunterdurbin/godzilla-sim-issue-tracker#271).
+var is_live: bool:
+	get:
+		return EffectQueries.is_live_view(game_state, counter_view_pid)
 
 
 static func create(
@@ -129,7 +136,7 @@ func is_dominate() -> bool:
 	## the turn and phase this context is evaluated in
 	## (TriggerFilters.dominate_holds; provisional:
 	## hunterdurbin/godzilla-sim-issue-tracker#211 row 14).
-	return TriggerFilters.dominate_holds(game_state, owner.player_id, turn_player_id, phase)
+	return TriggerFilters.dominate_holds(game_state, owner.player_id, turn_player_id, phase, is_live)
 
 
 # --- Monster stack ---
