@@ -58,8 +58,8 @@ func test_signal_player_input_ignores_late_resolves_after_teardown() -> void:
 	var pin := SignalPlayerInput.new()
 	pin.teardown()
 	# Must not push warnings or resume anything — just a silent no-op.
-	pin.resolve_confirmation()
-	pin.resolve_choice(0)
+	pin.resolve_confirmation(0)
+	pin.resolve_choice(0, 0)
 	assert_array(pin.pending_kinds()).is_empty()
 
 

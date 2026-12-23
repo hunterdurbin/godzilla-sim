@@ -287,7 +287,7 @@ func _process(_delta: float) -> void:
 
 func _on_sim_confirmation(_prompt: String, _setting: String) -> void:
 	if _tm and _tm.player_input:
-		_tm.player_input.resolve_confirmation()
+		_tm.player_input.resolve_confirmation(_tm.game_state.current_player_id)
 
 
 func _on_turn_started(_player_id: int) -> void:

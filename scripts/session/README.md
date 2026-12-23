@@ -477,11 +477,24 @@ Dictionary card-id → zones, not a flat array).
 Every game action (GLOSSARY) and engine-choice answer the board side sends
 goes through `GameSession.commands: MatchCommands` (ADR 0009,
 hunterdurbin/godzilla-sim-issue-tracker#177): `submit_action(action,
-params)`, `resolve_confirmation()`, `resolve_first_player(seat)` and one
-`resolve_<kind>` per PlayerInput prompt. Callers (GameBoard,
+params)`, `resolve_confirmation(seat)`, `resolve_first_player(chosen)` and one
+`resolve_<kind>(seat, …)` per PlayerInput prompt. Callers (GameBoard,
 SelectionController, FirstPlayerUI, EffectUIRouter) keep their UI
 bookkeeping (`action_pending`, button disabling, "is this prompt mine")
 and never ask who runs the engine.
+
+Every answer names the seat answering (the ANSWER intent's seat), and
+SignalPlayerInput takes an answer only from the seat its pending prompt of
+that kind was asked of — a late answer from another seat (a bot's after its
+delay, a stale overlay) is dropped with a warning, never matched by kind
+alone (hunterdurbin/godzilla-sim-issue-tracker#336). The other answer paths
+pass their seat the same way: BotPlayer its `bot_player_id`, the host's
+`_rpc_<kind>_resolved` the sender's seat (a client sends none), the router's
+reveal auto-dismiss the asked seat, the sims the turn player for a
+confirmation. When the engine takes an answer it emits
+`decision_settled(kind, seat)`; a host / solo board closes an ask
+(BoardAsks) or gallery overlay (EffectUIRouter's `register_closer`) still
+open for it a frame later, so nothing the engine moved past stays on screen.
 
 | Adapter | Installed | Sends to |
 |---|---|---|

@@ -290,7 +290,7 @@ func test_a_script_entry_for_another_choice_diverges_and_stays() -> void:
 
 func test_a_human_seat_choice_is_still_asked() -> void:
 	_lesson_match()
-	_input.choice_requested.connect(func(_pid: int, _o: Array[String], _p: String) -> void: _input.resolve_choice(1))
+	_input.choice_requested.connect(func(pid: int, _o: Array[String], _p: String) -> void: _input.resolve_choice(pid, 1))
 
 	var picked: int = await _input.choose_option(HUMAN, ["a", "b"] as Array[String], "pick")
 

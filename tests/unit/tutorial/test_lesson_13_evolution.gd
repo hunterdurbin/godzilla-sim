@@ -67,7 +67,7 @@ func _pick(card_id: String) -> void:
 			found = card
 			break
 	assert_dict(found).is_not_empty()
-	_play.runner.input.resolve_deck_search(found)
+	_play.runner.input.resolve_deck_search(HUMAN, found)
 	await _play.frames()
 
 

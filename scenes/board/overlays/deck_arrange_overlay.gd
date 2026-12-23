@@ -388,6 +388,12 @@ func _on_confirm() -> void:
 		_close()
 
 
+## Hide the prompt unanswered: the engine moved past it
+## (EffectUIRouter.register_closer).
+func close_unanswered() -> void:
+	_close()
+
+
 ## Hide and empty the overlay (its answer was accepted).
 func _close() -> void:
 	visible = false

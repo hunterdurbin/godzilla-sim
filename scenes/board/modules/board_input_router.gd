@@ -288,7 +288,7 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 			_answer(intent, commands)
 		BoardIntent.Kind.CONFIRM_ADVANCE:
 			_board.close_advance_confirmation()
-			commands.resolve_confirmation()
+			commands.resolve_confirmation(intent.seat)
 		BoardIntent.Kind.CHOOSE_FIRST_PLAYER:
 			commands.resolve_first_player(int(intent.value))
 		BoardIntent.Kind.CONCEDE:
@@ -540,30 +540,30 @@ func cancel_key() -> bool:
 func _answer(intent: BoardIntent, commands: MatchCommands) -> void:
 	match intent.prompt:
 		&"deck_search":
-			commands.resolve_deck_search(intent.value)
+			commands.resolve_deck_search(intent.seat, intent.value)
 		&"card_select":
-			commands.resolve_card_select(_cards(intent.value))
+			commands.resolve_card_select(intent.seat, _cards(intent.value))
 		&"deck_arrange":
-			commands.resolve_deck_arrange(_cards(intent.value["keep"]), _cards(intent.value["discard"]))
+			commands.resolve_deck_arrange(intent.seat, _cards(intent.value["keep"]), _cards(intent.value["discard"]))
 		&"monster_rankup":
-			commands.resolve_monster_rankup(int(intent.value))
+			commands.resolve_monster_rankup(intent.seat, int(intent.value))
 		&"cards_revealed":
-			commands.resolve_cards_revealed()
+			commands.resolve_cards_revealed(intent.seat)
 		&"choice":
-			commands.resolve_choice(int(intent.value))
+			commands.resolve_choice(intent.seat, int(intent.value))
 		&"zone_target":
-			commands.resolve_zone_target(intent.zone)
+			commands.resolve_zone_target(intent.seat, intent.zone)
 		&"zones_target":
 			var zones: Array[int] = []
 			zones.assign(intent.value)
-			commands.resolve_zones_target(zones)
+			commands.resolve_zones_target(intent.seat, zones)
 		&"strategy_target":
-			commands.resolve_strategy_target(intent.strategy_idx)
+			commands.resolve_strategy_target(intent.seat, intent.strategy_idx)
 		&"opponent_choice":
-			commands.resolve_opponent_choice(int(intent.value))
+			commands.resolve_opponent_choice(intent.seat, int(intent.value))
 		&"hand_card_selection":
 			# "" = skip (-1); an id no longer in the hand also answers -1.
-			commands.resolve_hand_card_selection(_hand_index(intent.seat, intent.card_id))
+			commands.resolve_hand_card_selection(intent.seat, _hand_index(intent.seat, intent.card_id))
 		&"hand_discard":
 			commands.resolve_hand_discard(intent.seat, _hand_indices(intent.seat, intent.value))
 		_:

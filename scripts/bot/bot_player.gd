@@ -985,7 +985,7 @@ func _on_confirmation_requested(_prompt: String, _setting: String) -> void:
 	if not is_bot_turn():
 		return
 	await _delay()
-	player_input.resolve_confirmation()
+	player_input.resolve_confirmation(bot_player_id)
 
 
 # --- Monster rank-up ---
@@ -997,10 +997,10 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array[Dictionary], v
 	_combo_log_state("RANKUP")
 	var scripted: Variant = _pop_scripted("rankup")
 	if scripted is int and scripted in valid_indices:
-		player_input.resolve_monster_rankup(scripted)
+		player_input.resolve_monster_rankup(bot_player_id, scripted)
 		return
 	var best := _score_rankup_candidates(monsters, valid_indices)
-	player_input.resolve_monster_rankup(best)
+	player_input.resolve_monster_rankup(bot_player_id, best)
 
 
 func _score_rankup_candidates(monsters: Array[Dictionary], valid_indices: Array[int]) -> int:
@@ -1051,7 +1051,7 @@ func _on_choice_requested(player_id: int, options: Array[String], _prompt: Strin
 	await _delay()
 	var scripted: Variant = _pop_scripted("choice")
 	if scripted is int and scripted >= 0 and scripted < options.size():
-		player_input.resolve_choice(scripted)
+		player_input.resolve_choice(bot_player_id, scripted)
 		return
 	var pick: int
 	match config.choice_pick_mode:
@@ -1061,7 +1061,7 @@ func _on_choice_requested(player_id: int, options: Array[String], _prompt: Strin
 			pick = randi() % options.size()
 		_:
 			pick = _score_choice_options(options, _prompt)
-	player_input.resolve_choice(pick)
+	player_input.resolve_choice(bot_player_id, pick)
 
 
 func _score_choice_options(options: Array[String], prompt: String = "") -> int:
@@ -1127,11 +1127,11 @@ func _on_deck_search_requested(player_id: int, matching_cards: Array[Dictionary]
 	var scripted: Variant = _pop_scripted("deck_search")
 	if scripted is String:
 		if scripted.is_empty() and allow_skip:
-			player_input.resolve_deck_search({})
+			player_input.resolve_deck_search(bot_player_id, {})
 			return
 		var found := _find_card_by_id(matching_cards, scripted)
 		if not found.is_empty():
-			player_input.resolve_deck_search(found)
+			player_input.resolve_deck_search(bot_player_id, found)
 			return
 
 	var selected: Dictionary
@@ -1141,7 +1141,7 @@ func _on_deck_search_requested(player_id: int, matching_cards: Array[Dictionary]
 	else:
 		# Default: pick best matching card by CP/threat then lowest rank
 		selected = _pick_best_card(matching_cards)
-	player_input.resolve_deck_search(selected)
+	player_input.resolve_deck_search(bot_player_id, selected)
 
 
 ## Find a card by exact instance id, falling back to another copy of the same
@@ -1166,10 +1166,10 @@ func _on_deck_arrange_requested(player_id: int, cards: Array[Dictionary], _promp
 	if scripted is Dictionary:
 		var arranged := _scripted_deck_arrange(cards, scripted)
 		if not arranged.is_empty():
-			player_input.resolve_deck_arrange(arranged["keep"], arranged["discard"])
+			player_input.resolve_deck_arrange(bot_player_id, arranged["keep"], arranged["discard"])
 			return
 	var plan := _plan_deck_arrange(cards)
-	player_input.resolve_deck_arrange(plan["keep"], plan["discard"])
+	player_input.resolve_deck_arrange(bot_player_id, plan["keep"], plan["discard"])
 
 
 ## Rebuild a recorded keep/discard arrangement against the live card list.
@@ -1258,14 +1258,14 @@ func _on_card_select_requested(player_id: int, matching_cards: Array[Dictionary]
 			picks.append(found)
 			pool.erase(found)
 		if picks.size() == scripted.size():
-			player_input.resolve_card_select(picks)
+			player_input.resolve_card_select(bot_player_id, picks)
 			return
 	# Pick best N matching cards sorted by CP/threat then lowest rank
 	var sorted := _sort_cards_by_value(matching_cards)
 	var selected: Array[Dictionary] = []
 	for i in range(mini(min_count, sorted.size())):
 		selected.append(sorted[i])
-	player_input.resolve_card_select(selected)
+	player_input.resolve_card_select(bot_player_id, selected)
 
 
 # --- Hand card selection ---
@@ -1275,11 +1275,11 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int]
 		return
 	await _delay()
 	if valid_indices.is_empty():
-		player_input.resolve_hand_card_selection(-1)
+		player_input.resolve_hand_card_selection(bot_player_id, -1)
 		return
 	var scripted: Variant = _pop_scripted("hand_card")
 	if scripted is int and (scripted in valid_indices or (scripted == -1 and allow_skip)):
-		player_input.resolve_hand_card_selection(scripted)
+		player_input.resolve_hand_card_selection(bot_player_id, scripted)
 		return
 	var player := game_state.players[bot_player_id]
 	# Protect combo pieces: recompute reserved indices fresh (hand may have changed
@@ -1304,7 +1304,7 @@ func _on_hand_card_selection_requested(player_id: int, valid_indices: Array[int]
 		if val > best_val:
 			best_val = val
 			best_idx = idx
-	player_input.resolve_hand_card_selection(best_idx)
+	player_input.resolve_hand_card_selection(bot_player_id, best_idx)
 
 
 func _is_last_two_step_card(player: PlayerState, hand_idx: int) -> bool:
@@ -1316,18 +1316,18 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 		return
 	await _delay()
 	if valid_zones.is_empty() and allow_skip:
-		player_input.resolve_zone_target(-1)
+		player_input.resolve_zone_target(bot_player_id, -1)
 	elif not valid_zones.is_empty():
 		var scripted: Variant = _pop_scripted("zone")
 		if scripted is int and (scripted in valid_zones or (scripted == -1 and allow_skip)):
-			player_input.resolve_zone_target(scripted)
+			player_input.resolve_zone_target(bot_player_id, scripted)
 			return
 		if skips_protected_only(target_player_id, valid_zones, allow_skip):
-			player_input.resolve_zone_target(-1)
+			player_input.resolve_zone_target(bot_player_id, -1)
 			return
-		player_input.resolve_zone_target(pick_zone_target(target_player_id, valid_zones, prompt, max_rank))
+		player_input.resolve_zone_target(bot_player_id, pick_zone_target(target_player_id, valid_zones, prompt, max_rank))
 	else:
-		player_input.resolve_zone_target(-1)
+		player_input.resolve_zone_target(bot_player_id, -1)
 
 
 func _own_resolving_card() -> Dictionary:
@@ -1385,7 +1385,7 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 			and ZoneSelectConstraints.is_valid(constraints, scripted):
 		var scripted_zones: Array[int] = []
 		scripted_zones.assign(scripted)
-		player_input.resolve_zones_target(scripted_zones)
+		player_input.resolve_zones_target(bot_player_id, scripted_zones)
 		return
 	# Greedy: repeatedly take the best zone from the shrinking pool. Always
 	# picks the max even in up-to mode — fine while every caller destroys
@@ -1412,7 +1412,7 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 			break
 		picks.append(zone)
 		pool.erase(zone)
-	player_input.resolve_zones_target(picks)
+	player_input.resolve_zones_target(bot_player_id, picks)
 
 
 ## True if `values` are unique valid zones honoring the count contract
@@ -1444,9 +1444,9 @@ func _on_strategy_target_requested(player_id: int, _target_player_id: int, valid
 		return
 	var scripted: Variant = _pop_scripted("strategy")
 	if scripted is int and scripted in valid_indices:
-		player_input.resolve_strategy_target(scripted)
+		player_input.resolve_strategy_target(bot_player_id, scripted)
 		return
-	player_input.resolve_strategy_target(valid_indices[0])
+	player_input.resolve_strategy_target(bot_player_id, valid_indices[0])
 
 
 # --- Opponents (All Together) ---
@@ -1495,7 +1495,7 @@ func _on_opponent_choice_requested(player_id: int, candidates: Array[int], _prom
 	await _delay()
 	if candidates.is_empty():
 		return
-	player_input.resolve_opponent_choice(pick_opponent(candidates, kind))
+	player_input.resolve_opponent_choice(bot_player_id, pick_opponent(candidates, kind))
 
 
 func pick_opponent(candidates: Array[int], kind: PlayerInput.OpponentChoice) -> int:
@@ -1552,4 +1552,4 @@ func _on_cards_revealed_requested(player_id: int, _cards: Array[Dictionary], _ti
 	if player_id != bot_player_id:
 		return
 	await _delay()
-	player_input.resolve_cards_revealed()
+	player_input.resolve_cards_revealed(bot_player_id)

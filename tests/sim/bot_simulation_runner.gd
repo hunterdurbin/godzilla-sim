@@ -341,7 +341,8 @@ func _start_next_game() -> void:
 
 func _on_sim_confirmation(_prompt: String, _setting: String) -> void:
 	if _current_turn_manager and _current_turn_manager.player_input:
-		_current_turn_manager.player_input.resolve_confirmation()
+		_current_turn_manager.player_input.resolve_confirmation(
+				_current_turn_manager.game_state.current_player_id)
 
 
 func _on_turn_started(player_id: int) -> void:

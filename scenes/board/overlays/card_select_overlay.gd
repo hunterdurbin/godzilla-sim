@@ -299,6 +299,12 @@ func _answer(selected: Array) -> void:
 		_hide()
 
 
+## Hide the prompt unanswered: the engine moved past it
+## (EffectUIRouter.register_closer).
+func close_unanswered() -> void:
+	_hide()
+
+
 func _hide() -> void:
 	visible = false
 	OverlayGridUtil.clear_grid(_pool_grid, _on_pool_clicked)
