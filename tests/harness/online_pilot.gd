@@ -513,7 +513,7 @@ func _check_turn_announcement() -> void:
 
 func _hook_board() -> void:
 	sel = board.selection
-	end_game = board._end_game
+	end_game = board.end_game
 	session = board.get_node("GameSession")
 	_board_hook_ms = Time.get_ticks_msec()
 	_last_progress_ms = Time.get_ticks_msec()
@@ -605,7 +605,7 @@ func _ladder() -> void:
 		return
 
 	# 1. Reconnect overlay (drill: claim the win once the grace elapses)
-	var reconnect: Node = board._reconnect
+	var reconnect: Node = board.reconnect
 	if reconnect and reconnect.is_overlay_active():
 		await _shot("reconnect_overlay")
 		if reconnect._claim_btn and reconnect._claim_btn.visible and not _claim_pressed:
@@ -1099,7 +1099,7 @@ func _handle_end_game() -> void:
 		# where no decline will ever arrive. Capped wait as a backstop.
 		if is_creator:
 			_final_wait_ticks += 1
-			if board._end_game.game_ended_by_disconnect or not NetworkManager.opponent_connected \
+			if board.end_game.game_ended_by_disconnect or not NetworkManager.opponent_connected \
 					or _final_wait_ticks > 120:
 				_exit_to_menu()
 			return
@@ -1143,7 +1143,7 @@ func _claimed_file() -> String:
 ## it handled this tick (the ladder stops there); false while the joiner
 ## plays on, and from RECONNECTING on.
 func _claimwin_return_joiner() -> bool:
-	var reconnect: Node = board._reconnect
+	var reconnect: Node = board.reconnect
 	match _return_step:
 		ReturnStep.PLAYING:
 			if board.end_game_panel.visible:

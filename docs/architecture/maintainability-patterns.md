@@ -209,7 +209,7 @@ As a `BoardPrompt` subclass it would be registered once, and the controller, the
 
 **Risk.** Low to medium:
 - Mostly mechanical.
-- Rematch reset (`_execute_rematch`) and reconnect rebuild client `PlayerState` objects, so the view must be rebuilt on `session_started` / `client_state_applied`, as `BoundLabel` is.
+- Rematch reset (`execute_rematch`) and reconnect rebuild client `PlayerState` objects, so the view must be rebuilt on `session_started` / `client_state_applied`, as `BoundLabel` is.
 
 **Invariants touched.** None.
 

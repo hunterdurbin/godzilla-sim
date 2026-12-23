@@ -284,7 +284,7 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 		BoardIntent.Kind.CHOOSE_FIRST_PLAYER:
 			commands.resolve_first_player(int(intent.value))
 		BoardIntent.Kind.CONCEDE:
-			_board._end_game.concede(intent.seat)
+			_board.end_game.concede(intent.seat)
 
 
 # --- Widget signals -> intents ---
