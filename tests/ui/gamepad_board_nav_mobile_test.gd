@@ -18,8 +18,8 @@ extends Node
 ## Run:
 ##   tests/ui/run_ui_tests.sh <godot> GamepadBoardNavMobileTest
 
-var _settings_mobile_before: bool = false
-var _saves_disabled_before: bool = false
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
+var _settings: Dictionary = {} # SettingsOverride snapshot
 
 
 func _inject_action(action: StringName, pressed: bool = true) -> void:
@@ -88,11 +88,7 @@ func _ready() -> void:
 	# rebinds (user://settings.cfg) — the walk assumes the default map.
 	# In-memory only; never touches the saved config.
 	GamepadInput._map = GlyphDB.default_map()
-	_settings_mobile_before = GameSettings.use_mobile_layout
-	_saves_disabled_before = GameSettings.saves_disabled
-	# The layout override is in memory only: no save during the run may
-	# persist it (hunterdurbin/godzilla-sim-issue-tracker#314).
-	GameSettings.saves_disabled = true
+	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = true
 	await get_tree().process_frame
 	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
@@ -236,9 +232,12 @@ func _ready() -> void:
 	await _check_chat_bar_tracking(board, mobile)
 
 	print("GAMEPAD_NAV_MOBILE_TEST_PASS")
-	GameSettings.use_mobile_layout = _settings_mobile_before
-	GameSettings.saves_disabled = _saves_disabled_before
 	get_tree().quit(0)
+
+
+## Restores on any exit that frees the scene, not only the pass above.
+func _exit_tree() -> void:
+	SettingsOverride.restore(_settings)
 
 
 ## The board's calls into MobileLayout outside the nav tour

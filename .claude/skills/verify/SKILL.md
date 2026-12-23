@@ -158,9 +158,9 @@ script = ExtResource("1")
 extends Node
 var board: Node
 func _ready() -> void:
-    # For mobile layout: GameSettings.saves_disabled = true, then
-    # GameSettings.use_mobile_layout = true (before instantiate;
-    # hunterdurbin/godzilla-sim-issue-tracker#314)
+    # For mobile layout: preload("res://tests/ui/settings_override.gd")
+    # .enter_memory_only(), then GameSettings.use_mobile_layout = true,
+    # before instantiate (scripts/settings/README.md § Memory-only runs)
     board = load("res://scenes/board/GameBoard.tscn").instantiate()
     add_child(board)
     _run()

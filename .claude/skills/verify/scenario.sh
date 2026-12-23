@@ -14,9 +14,7 @@
 #              changed user://settings.cfg: "SETTINGS LEAK", tests/settings_guard.sh).
 # Wedge guard: killed once "[Scenario] DONE" prints or after
 # $SCENARIO_TIMEOUT seconds (default 180).
-# SCENARIO_MOBILE=1 boots the mobile layout (in memory; the driver sets
-#   GameSettings.saves_disabled, so no save persists it:
-#   hunterdurbin/godzilla-sim-issue-tracker#314).
+# SCENARIO_MOBILE=1 boots the mobile layout (in memory only).
 # SCENARIO_BOT=1 makes seat 1 the bot (a Solo v Bot game).
 # SCENARIO_SEED=<n> seeds the global RNG before the board starts (deck
 #   shuffles), so two runs draw the same hands: before/after screenshots.
@@ -41,11 +39,8 @@ if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	exit 1
 fi
 [ -f "$SCENARIO" ] || { echo "scenario.sh: no such scenario: $SCENARIO"; exit 1; }
-# A scenario that saves a setting it holds in memory (say a Sound press
-# after an in-memory override) fails the run (tests/settings_guard.sh,
-# hunterdurbin/godzilla-sim-issue-tracker#308); under SCENARIO_MOBILE every
-# save is skipped (GameSettings.saves_disabled,
-# hunterdurbin/godzilla-sim-issue-tracker#314).
+# The driver runs with saves off (scripts/settings/README.md § Memory-only
+# runs); the settings.cfg guard (tests/settings_guard.sh) is the backstop.
 source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 1
 mkdir -p "$SHOTS"
 LOG="$(mktemp "${TMPDIR:-/tmp}/scenario_log.XXXXXX")"

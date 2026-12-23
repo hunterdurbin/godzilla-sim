@@ -57,9 +57,8 @@ func _null_separated(tokens: Array[String]) -> PackedByteArray:
 	return raw
 
 
-## saves_disabled (hunterdurbin/godzilla-sim-issue-tracker#314): a run that
-## overrides a setting in memory (a mobile UI test, verify's --mobile) sets
-## it, and no save may then write the override into settings.cfg.
+## saves_disabled: no save writes settings.cfg while it is set
+## (scripts/settings/README.md § Memory-only runs).
 const PROBE_PATH := "user://test_game_settings_probe.cfg"
 
 
@@ -67,8 +66,8 @@ func after_test() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PROBE_PATH))
 
 
-func _probe_settings() -> Node:
-	var settings: Node = auto_free(GameSettingsScript.new())
+func _probe_settings() -> GameSettingsScript:
+	var settings: GameSettingsScript = auto_free(GameSettingsScript.new())
 	settings.settings_path = PROBE_PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PROBE_PATH))
 	return settings

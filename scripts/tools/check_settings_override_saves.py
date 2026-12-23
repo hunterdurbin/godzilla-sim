@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""A test or verify driver that overrides the layout turns saves off.
+"""UI tests and verify drivers change GameSettings only with saves off.
 
-`GameSettings.save()` writes every value held in memory, so a run that sets
-`GameSettings.use_mobile_layout` in memory only (a mobile UI test, the verify
-skill's `--mobile`) persists it into settings.cfg the moment anything saves
-(a Sound press, a GamepadInput rebind, a deck deletion): the 2026-12-22 leak
-(hunterdurbin/godzilla-sim-issue-tracker#308). Such a script sets
-`GameSettings.saves_disabled = true` too, so every save is skipped
+Why: scripts/settings/README.md § Memory-only runs
 (hunterdurbin/godzilla-sim-issue-tracker#314).
 
-Scans every .gd under tests/ and .claude/skills/ (comments stripped): a file
-that assigns `GameSettings.use_mobile_layout` must also assign
-`GameSettings.saves_disabled = true`. The game itself (scripts/, scenes/: the
-Options toggle) saves the layout on purpose and is not scanned. Strict: no
+Scans every .gd under tests/ui/ and .claude/skills/ (comments stripped). A
+file that assigns any `GameSettings.<field>` calls
+`SettingsOverride.enter_memory_only()` (tests/ui/settings_override.gd), and
+only that helper assigns `GameSettings.saves_disabled`. Exempt: the helper,
+and the verify scenarios (.claude/skills/verify/scenarios/), which run under
+scenario_driver.gd: it must call the helper unconditionally (at the top
+level of a func, one tab in). tests/unit/ is not scanned: its suites restore
+what they change, and the settings.cfg guard backs them. Strict: no
 allow-list. Built-in self-test.
 
 Usage: python3 scripts/tools/check_settings_override_saves.py
@@ -24,9 +23,15 @@ import sys
 
 import gd_ratchet
 
-SCAN_DIRS = ("tests", ".claude/skills")
-OVERRIDE_RE = re.compile(r"\bGameSettings\s*\.\s*use_mobile_layout\s*=[^=]")
-DISABLES_RE = re.compile(r"\bGameSettings\s*\.\s*saves_disabled\s*=\s*true\b")
+SCAN_DIRS = ("tests/ui", ".claude/skills")
+HELPER = "tests/ui/settings_override.gd"
+SCENARIO_DRIVER = ".claude/skills/verify/scenario_driver.gd"
+SCENARIOS_DIR = ".claude/skills/verify/scenarios/"
+ASSIGN_RE = re.compile(r"\bGameSettings\s*\.\s*([a-z_][a-z0-9_]*)\s*=[^=]")
+SAVES_RE = re.compile(r"\bGameSettings\s*\.\s*saves_disabled\s*=[^=]")
+ENTER_RE = re.compile(r"\bSettingsOverride\s*\.\s*enter_memory_only\s*\(")
+DRIVER_ENTER_RE = re.compile(r"^\tSettingsOverride\s*\.\s*enter_memory_only\s*\(", re.M)
+HELPER_DISABLES_RE = re.compile(r"\bGameSettings\s*\.\s*saves_disabled\s*=\s*true\b")
 
 
 def code_of(lines):
@@ -34,32 +39,49 @@ def code_of(lines):
 
 
 def verdict(code):
-    """None when the script is fine, else why not."""
-    if not OVERRIDE_RE.search(code) or DISABLES_RE.search(code):
+    """None when a scanned script is fine, else why not."""
+    if SAVES_RE.search(code):
+        return "assigns GameSettings.saves_disabled itself (use SettingsOverride)"
+    fields = sorted(set(ASSIGN_RE.findall(code)))
+    if fields and not ENTER_RE.search(code):
+        return "assigns GameSettings.%s without SettingsOverride.enter_memory_only()" % ", ".join(fields)
+    return None
+
+
+def driver_verdict(code):
+    """None when scenario_driver.gd enters memory-only unconditionally."""
+    if DRIVER_ENTER_RE.search(code):
         return None
-    return "sets GameSettings.use_mobile_layout but never GameSettings.saves_disabled = true"
+    return "does not call SettingsOverride.enter_memory_only() unconditionally (one tab in)"
 
 
 def self_test():
-    override = "\tGameSettings.use_mobile_layout = true"
-    disable = "\tGameSettings.saves_disabled = true"
+    enter = "\t_settings = SettingsOverride.enter_memory_only()"
     cases = {
-        override: False,
-        override + "\n" + disable: True,
-        disable + "\n" + override: True,
-        "\tGameSettings.use_mobile_layout = _mobile_before": False,
+        "\tGameSettings.use_mobile_layout = true": False,
+        "\tGameSettings.turn_outline_effect = 6": False,
+        enter + "\n\tGameSettings.use_mobile_layout = true": True,
+        "\tGameSettings.use_mobile_layout = true\n" + enter: True,
+        enter + "\n\tGameSettings.turn_alert_mode = 0": True,
         "\tif GameSettings.use_mobile_layout == true: pass": True,
         "\tvar m := GameSettings.use_mobile_layout": True,
-        override + "\n\tGameSettings.saves_disabled = false": False,
-        override + "\n\tGameSettings.saves_disabled = _saves_disabled_before": False,
-        override + "\n\t# GameSettings.saves_disabled = true": False,
         "\t# GameSettings.use_mobile_layout = true": True,
+        enter + "\n\tGameSettings.saves_disabled = false": False,
+        "\tGameSettings.saves_disabled = true": False,
+        "\tGameSettings.use_mobile_layout = true\n\t# SettingsOverride.enter_memory_only()": False,
+    }
+    driver_cases = {
+        "\tSettingsOverride.enter_memory_only()": True,
+        "\tif args.has(\"mobile\"):\n\t\tSettingsOverride.enter_memory_only()": False,
+        "\t# SettingsOverride.enter_memory_only()": False,
     }
     bad = []
-    for src, ok in cases.items():
-        got = verdict(code_of(src.split("\n"))) is None
-        if got != ok:
-            bad.append("%r -> %s (want %s)" % (src, "ok" if got else "flagged", "ok" if ok else "flagged"))
+    for table, fn in ((cases, verdict), (driver_cases, driver_verdict)):
+        for src, ok in table.items():
+            got = fn(code_of(src.split("\n"))) is None
+            if got != ok:
+                bad.append("%s %r -> %s (want %s)" % (fn.__name__, src, "ok" if got else "flagged",
+                                                     "ok" if ok else "flagged"))
     for b in bad:
         print("SELF-TEST mismatch: " + b)
     return not bad
@@ -73,15 +95,22 @@ def main():
         paths += glob.glob(os.path.join(gd_ratchet.ROOT, d, "**", "*.gd"), recursive=True)
     scripts = sorted(os.path.relpath(p, gd_ratchet.ROOT) for p in paths)
     failures = []
+    if not HELPER_DISABLES_RE.search(code_of(gd_ratchet.read_lines(HELPER))):
+        failures.append("%s: the helper no longer sets GameSettings.saves_disabled = true" % HELPER)
+    why = driver_verdict(code_of(gd_ratchet.read_lines(SCENARIO_DRIVER)))
+    if why:
+        failures.append("%s: %s" % (SCENARIO_DRIVER, why))
     for path in scripts:
+        if path == HELPER or path.startswith(SCENARIOS_DIR):
+            continue
         why = verdict(code_of(gd_ratchet.read_lines(path)))
         if why:
             failures.append("%s: %s" % (path, why))
     for f in failures:
         print("SETTINGS OVERRIDE SAVES  " + f)
     if failures:
-        print("\nSet `GameSettings.saves_disabled = true` beside the in-memory override"
-              " (tests/README.md § settings.cfg guard).")
+        print("\nCall `SettingsOverride.enter_memory_only()` before the override"
+              " (scripts/settings/README.md § Memory-only runs).")
         return 1
     print("check_settings_override_saves.py: OK (%d scripts)" % len(scripts))
     return 0

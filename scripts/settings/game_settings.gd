@@ -7,16 +7,12 @@ const SETTINGS_PATH := "user://settings.cfg"
 const LEGACY_DEFAULT_FORMAT_KEY := "default_game_mode"  # [gameplay] → default_format
 const LEGACY_RECONNECT_FORMAT_KEY := "game_mode"  # [reconnect] → format
 
-## The file `_save` writes and `_load` reads. Only a unit test points it
-## elsewhere (a scratch user:// file), so it never touches the real one.
+## The file `_save` writes and `_load` reads. Test-only: a unit test points
+## its own instance at a scratch file; the game never changes it, and
+## tests/settings_guard_seed.gd reads SETTINGS_PATH directly.
 var settings_path: String = SETTINGS_PATH
-## While true, every save is skipped (one log line each) and settings.cfg
-## keeps what it held. A run that overrides a setting in memory only (the
-## mobile UI tests and the verify skill's `--mobile` set
-## `use_mobile_layout`) sets it first, so no save during the run (a sound
-## button, a GamepadInput rebind, a deck deletion) persists the override
-## (hunterdurbin/godzilla-sim-issue-tracker#314). Never saved itself; the
-## settings.cfg guard (tests/settings_guard.sh, #308) stays the backstop.
+## While true, every save is skipped with a log line
+## (scripts/settings/README.md § Memory-only runs).
 var saves_disabled: bool = false
 
 var _custom_base_path: String = ""

@@ -5,13 +5,14 @@ extends Node
 ## or a throwaway in the scratchpad).
 ##
 ## User args: --scenario=<path to .gd> --shots=<dir> [--mobile] (the mobile
-## layout, set in memory only: GameSettings.saves_disabled keeps settings.cfg unsaved) [--bot] (seat 1
-## is the bot: a Solo v Bot game) [--seed=<n>] (seeds the global RNG before
+## layout) [--bot] (seat 1 is the bot: a Solo v Bot game) [--seed=<n>] (seeds the global RNG before
 ## the board starts: the same deals every run) [--seats=<n>] (an All Together
 ## table of n seats, all played at this screen; GameBoard.session_config_override)
 ## [--local=<seat>] (the seat drawn at the bottom; NetworkManager.local_player_id).
 ## Prints "[Scenario] ..."
 ## lines; "[Scenario] DONE" is the completion marker.
+## Settings a scenario changes stay in memory: nothing saves during the run
+## (tests/ui/settings_override.gd).
 ##
 ## What a scenario gets (`v` = this node):
 ##   v.board  GameBoard        v.tm  TurnManager     v.gs  GameState
@@ -42,6 +43,8 @@ extends Node
 ## but leaves its UI overlay open (close_overlays() only presses "close"
 ## buttons).
 
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
+
 var board: Node
 var tm: TurnManager
 var gs: GameState
@@ -57,10 +60,8 @@ func _ready() -> void:
 	var args := user_args()
 	_scenario_path = args.get("scenario", "")
 	shots_dir = args.get("shots", "")
+	SettingsOverride.enter_memory_only()
 	if args.has("mobile"):
-		# In memory only: no save during the scenario (a Sound press, a
-		# rebind) may persist it (hunterdurbin/godzilla-sim-issue-tracker#314).
-		GameSettings.saves_disabled = true
 		GameSettings.use_mobile_layout = true
 	if args.has("seed"):
 		seed(int(args["seed"]))
