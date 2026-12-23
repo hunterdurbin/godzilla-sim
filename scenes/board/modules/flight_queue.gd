@@ -402,18 +402,19 @@ class Aim:
 	static func fixed(at: Transform2D) -> Aim:
 		return Aim.new(func() -> Variant: return null, at)
 
-	## `start` moved as the place `pose` (`func() -> FlightPose`) has moved
-	## since: `start` relative to the pose's card transform (for a card of
-	## `natural` size) when made, kept relative to it as it moves and grows.
-	## Starts at the pose itself for `start` = its card transform. A pose
-	## not shown when made gives a fixed aim.
-	static func following(pose: Callable, natural: Vector2, start: Transform2D) -> Aim:
-		var first: FlightPose = pose.call()
+	## `start` moved as card `k`'s pose at `hold` has moved since: `start`
+	## relative to the pose's card transform (for a card of `natural` size)
+	## when made, kept relative to it as it moves and grows. Starts at the
+	## pose itself for `start` = its card transform. A pose not shown when
+	## made gives a fixed aim. The aim keeps `hold` (a parked card's outlives
+	## its flight's entry).
+	static func following(hold: FlightHold, k: int, natural: Vector2, start: Transform2D) -> Aim:
+		var first: FlightPose = hold.pose(k)
 		if not first.shown:
 			return Aim.fixed(start)
 		var rel := first.card_xf(natural).affine_inverse() * start
 		return Aim.new(func() -> Variant:
-			var now: FlightPose = pose.call()
+			var now: FlightPose = hold.pose(k)
 			if not now.shown:
 				return null
 			return now.card_xf(natural) * rel, start)
@@ -838,7 +839,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	# followed as the board is laid out.
 	var to: Variant = landing.follow
 	if not is_instance_valid(to):
-		to = Aim.following(entry.arriving.pose.bind(k), natural, landing.card_xf(natural))
+		to = Aim.following(entry.arriving, k, natural, landing.card_xf(natural))
 	_place(0.0, fly, from_aim, to, natural)
 	var tween := fly.create_tween()
 	var face_down: bool = fly.is_face_down
@@ -956,7 +957,7 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 		rage_card_launched.emit(landing.rect())
 	var natural := fly.size
 	var from_aim := _leaving_aim(entry, k, natural, _xf_of(fly))
-	var to_aim := Aim.following(entry.arriving.pose.bind(k), natural, landing.card_xf(natural))
+	var to_aim := Aim.following(entry.arriving, k, natural, landing.card_xf(natural))
 	_place(0.0, fly, from_aim, to_aim, natural)
 	var duration := FLIGHT_TIME / _group_speed
 	var tween := fly.create_tween().set_parallel()
@@ -1029,7 +1030,7 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	# is mid-board's).
 	var mid_aim := Aim.new(func() -> Variant: return _showcase_xf(natural, turned), mid_xf)
 	var from_aim := Aim.fixed(from_xf) if appears else _leaving_aim(entry, k, natural, from_xf)
-	var land_aim := Aim.following(entry.arriving.pose.bind(k), natural, land_xf) \
+	var land_aim := Aim.following(entry.arriving, k, natural, land_xf) \
 			if landing and landing.shown else mid_aim
 	_place(0.0, fly, from_aim, from_aim, natural)
 	var travel := FLIGHT_TIME / _group_speed
@@ -1081,7 +1082,7 @@ static func _xf_of(fly: Control) -> Transform2D:
 static func _leaving_aim(entry: Entry, k: int, natural: Vector2, start: Transform2D) -> Aim:
 	if entry.leaving == null:
 		return Aim.fixed(start)
-	return Aim.following(entry.leaving.pose.bind(k), natural, start)
+	return Aim.following(entry.leaving, k, natural, start)
 
 
 static func _rect_xf(rect: Rect2, natural: Vector2) -> Transform2D:
@@ -1196,7 +1197,7 @@ func _land(entry: Entry, k: int, fly: Control, epoch: int) -> void:
 		# Parked where it landed until that flight takes off, following
 		# the place it landed on (`_process`).
 		if entry.arriving:
-			_parked[fly] = Aim.following(entry.arriving.pose.bind(k), fly.size, _xf_of(fly))
+			_parked[fly] = Aim.following(entry.arriving, k, fly.size, _xf_of(fly))
 	elif fly:
 		_flying.erase(fly)
 		fly.queue_free()
