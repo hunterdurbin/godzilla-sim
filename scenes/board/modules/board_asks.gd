@@ -44,9 +44,10 @@ extends Node
 ## closes an open one quietly (`close_stage`).
 ##
 ## Offers re-derive inside the module: on the router's `policy_changed` (a
-## new policy, a lesson's answers moving on) and on the FlightQueue's
-## `busy_changed` (card flights done), the open ask renders again
-## (`refresh`). No caller asks for it.
+## new policy, a lesson's answers moving on) the open ask renders again
+## (`refresh`). No caller asks for it. Card flights never narrow an offer (a
+## person's action is never held by them:
+## hunterdurbin/godzilla-sim-issue-tracker#338).
 
 ## The open ask's offers changed, or it opened or closed.
 signal view_changed(view: AskView)
@@ -86,9 +87,6 @@ func _ready() -> void:
 	var router := get_parent().get_node_or_null("BoardInputRouter") as BoardInputRouter
 	if router:
 		router.policy_changed.connect(refresh)
-	var flights := get_parent().get_node_or_null("FlightQueue") as FlightQueue
-	if flights:
-		flights.busy_changed.connect(refresh.unbind(1))
 	var session_node := get_parent().get_node_or_null("GameSession")
 	if session_node is GameSession:
 		_session = session_node
@@ -305,8 +303,8 @@ func point(gesture: BoardGesture) -> void:
 		_ask.point(gesture, ctx)
 
 
-## Re-derives the open ask's offers (the router's `policy_changed`, the
-## FlightQueue's `busy_changed`; tests call it directly).
+## Re-derives the open ask's offers (the router's `policy_changed`; tests
+## call it directly).
 func refresh() -> void:
 	if _ask != null:
 		_render()

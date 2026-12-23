@@ -82,7 +82,7 @@ func _walk_to(nav: Node, action: StringName, target: String, max_steps: int = 8)
 
 func _ready() -> void:
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
-	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	# ignores settings.cfg (no flights play).
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	# Hermetic bindings: a connected controller loads the USER'S persisted
 	# rebinds (user://settings.cfg) — the walk assumes the default map.

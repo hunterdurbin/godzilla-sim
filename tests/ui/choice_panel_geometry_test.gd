@@ -10,7 +10,7 @@ extends Node
 
 func _ready() -> void:
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
-	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	# ignores settings.cfg (no flights play).
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	await get_tree().process_frame
 	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()

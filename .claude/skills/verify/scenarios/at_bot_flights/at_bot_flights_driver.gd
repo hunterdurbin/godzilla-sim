@@ -14,8 +14,12 @@ extends Node
 ## [--seed=<n>] [--decks=a|b|c|d] [--difficulty=0..3].
 ## Prints "[AtBotFlights] ..." lines — a `QUIET #n flight_cards_left=<n>
 ## loose_freed_total=<n>` line at each Quiet board; the last is `RESULT
-## checks=<n> outside=<n> loose=<n> left=<n> turns=<n> quiet_boards=<n>
-## quiet_left=<n>` then `DONE`.
+## checks=<n> outside=<n> loose=<n> left=<n> turns=<n> max_backlog=<n>
+## busy_frames=<n> backlog_frames=<n> quiet_boards=<n> quiet_left=<n>` then
+## `DONE`: max_backlog, the most flight groups ever waiting behind the one
+## playing, sampled every frame (the queue catching up keeps it short:
+## hunterdurbin/godzilla-sim-issue-tracker#338); backlog_frames, the busy
+## frames with any group waiting.
 
 const ScenarioDriver := preload("res://.claude/skills/verify/scenario_driver.gd")
 const SettingsOverride := preload("res://tests/ui/settings_override.gd")
@@ -39,6 +43,9 @@ var _loose := 0
 var _outside_shots := 0
 var _quiet := 0
 var _quiet_left := 0
+var _max_backlog := 0
+var _busy_frames := 0
+var _backlog_frames := 0
 
 
 func _ready() -> void:
@@ -72,6 +79,22 @@ func _ready() -> void:
 	session = board.get_node("GameSession")
 	_start_ms = Time.get_ticks_msec()
 	_run()
+
+
+## Every frame: the flight backlog (groups waiting behind the one playing).
+func _process(_delta: float) -> void:
+	if board == null or not is_instance_valid(board):
+		return
+	var queue: FlightQueue = board.flight_queue
+	if queue == null or not queue.is_busy():
+		return
+	_busy_frames += 1
+	var waiting: int = queue._groups.size()
+	if waiting > 0:
+		_backlog_frames += 1
+	if waiting > _max_backlog:
+		_max_backlog = waiting
+		note("BACKLOG %d groups waiting" % waiting)
 
 
 func note(msg: String) -> void:
@@ -126,8 +149,10 @@ func _run() -> void:
 			note("GAME OVER turn=%d" % gs.turn_number)
 			break
 	var left := await _drain()
-	note("RESULT checks=%d outside=%d loose=%d left=%d turns=%d quiet_boards=%d quiet_left=%d" % [
-			_checks, _outside, _loose, left, last_turn, _quiet, _quiet_left])
+	note(("RESULT checks=%d outside=%d loose=%d left=%d turns=%d max_backlog=%d busy_frames=%d"
+			+ " backlog_frames=%d quiet_boards=%d quiet_left=%d") % [
+			_checks, _outside, _loose, left, last_turn, _max_backlog, _busy_frames,
+			_backlog_frames, _quiet, _quiet_left])
 	note("DONE")
 	AppQuit.quit(get_tree(), 0)
 

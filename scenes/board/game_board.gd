@@ -63,8 +63,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## IntentPolicy here (`input_router.policy`) and listens to
 ## `input_router.intent_refused`.
 @onready var input_router: BoardInputRouter = $BoardInputRouter
-## The card-flight queue (ADR 0012): BoardInputRouter holds game-action
-## input while it plays.
+## The card-flight queue (ADR 0012): a person's action makes it catch up
+## (BoardInputRouter, FlightQueue.catch_up), never waits for it.
 @onready var flight_queue: FlightQueue = $FlightQueue
 ## scenes/board/modules/README.md, `mobile_layout.gd` row.
 @onready var mobile: MobileLayout = $MobileLayout
@@ -342,8 +342,7 @@ func _ready() -> void:
 	# Connect buttons
 	selection.setup()
 	input_router.setup()
-	# The open ask re-derives its own offers on both (BoardAsks).
-	flight_queue.busy_changed.connect(refresh_actions.unbind(1))
+	# The open ask re-derives its own offers on it too (BoardAsks).
 	input_router.policy_changed.connect(refresh_actions)
 	# The controller cursor follows the open ask (mode = AskView.kind).
 	asks.view_changed.connect(_on_ask_view_changed)

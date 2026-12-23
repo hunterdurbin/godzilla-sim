@@ -63,8 +63,7 @@ var _settings: Dictionary = {} # SettingsOverride snapshot
 
 
 func _ready() -> void:
-	# Card flights hold game-action offers until they land (FlightQueue.holds):
-	# off, so the offers re-derive at once, whatever settings.cfg says.
+	# Card flights off, so no run depends on settings.cfg's animation speed.
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map()
 	_settings = SettingsOverride.enter_memory_only()

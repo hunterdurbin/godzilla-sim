@@ -76,6 +76,9 @@ class FakeBoard extends Node:
 	func before_action_sent() -> void:
 		trail.append("before_action_sent")
 
+	func close_advance_confirmation() -> void:
+		trail.append("close_advance_confirmation")
+
 
 class RecordingSelection extends SelectionController:
 	var staged: Array[BoardIntent] = []
@@ -121,6 +124,18 @@ class DropQueue extends FlightQueue:
 
 	func play_as_dropped(card_id: String) -> void:
 		dropped.append(card_id)
+
+
+## A queue that is always busy, recording each `catch_up`
+## (hunterdurbin/godzilla-sim-issue-tracker#338).
+class BusyQueue extends FlightQueue:
+	var caught_up: int = 0
+
+	func is_busy() -> bool:
+		return true
+
+	func catch_up() -> void:
+		caught_up += 1
 
 
 ## A hand card the pad hovers: `is_selectable` is what the opened card
@@ -383,3 +398,41 @@ func test_a_discard_drop_a_button_play_or_a_refused_drop_is_no_drop() -> void:
 	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_MONSTER, "M", -1, &"drag"))
 
 	assert_array(queue.dropped).is_empty()
+
+
+# --- Card flights never hold a person's action (hunterdurbin/godzilla-sim-issue-tracker#338) ---
+
+func _busy_queue() -> BusyQueue:
+	var queue: BusyQueue = auto_free(BusyQueue.new())
+	_board.flight_queue = queue
+	return queue
+
+
+func test_a_commit_while_flights_play_runs_at_once_and_the_queue_catches_up() -> void:
+	var queue := _busy_queue()
+
+	assert_bool(_router.submit(_choice_answer(1))).is_true()
+	assert_bool(_router.submit(BoardIntent.end_main(0, &"end_main_button"))).is_true()
+
+	assert_array(_board.commands.calls).is_equal([["choice", 1],
+			["submit_action", CardEnums.ActionType.PASS, {}]])
+	assert_int(queue.caught_up).is_equal(2)
+	assert_array(_refused).is_empty()
+
+
+func test_offers_are_not_narrowed_while_flights_play() -> void:
+	_busy_queue()
+
+	assert_bool(_router.allows(BoardIntent.begin_action(0, CardEnums.ActionType.GAIN_RAGE,
+			BoardIntent.PROBE))).is_true()
+	assert_bool(_router.allows(BoardIntent.end_main(0, BoardIntent.PROBE))).is_true()
+
+
+func test_staging_and_an_auto_skipped_confirmation_do_not_catch_up() -> void:
+	var queue := _busy_queue()
+
+	_router.submit(BoardIntent.begin_action(0, CardEnums.ActionType.GAIN_RAGE, &"action_button"))
+	_router.submit(BoardIntent.confirm_advance(0, &"auto_skip"))
+
+	assert_int(queue.caught_up).is_equal(0)
+	assert_int(_asks.staged.size()).is_equal(1)

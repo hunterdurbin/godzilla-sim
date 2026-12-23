@@ -107,7 +107,7 @@ func _assert_no_focus(board: Node, context: String) -> void:
 
 func _ready() -> void:
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
-	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	# ignores settings.cfg (no flights play).
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	# Hermetic bindings: a connected controller loads the USER'S persisted
 	# rebinds (user://settings.cfg) — the walk assumes the default map.
@@ -1120,7 +1120,7 @@ func _test_all_together_choose_opponent() -> void:
 				PlayerInput.OpponentChoice.TARGET_BOARD)
 		answers.append(chosen)
 	ask.call()
-	# Offers wait for card flights to land (FlightQueue.holds), then re-derive.
+	# The prompt's offers render a few frames on.
 	for _i in range(300):
 		if not asks.view.offered.is_empty():
 			break
