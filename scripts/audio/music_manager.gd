@@ -5,7 +5,7 @@ extends Node
 
 const MUSIC_PATH := "res://assets/audio/music/background.wav"
 
-## Volume level (0-4) to dB mapping.
+## Volume level (0 to VolumeLevels.COUNT - 1) to dB mapping.
 const _VOLUME_DB := [
 	-80.0,  # 0 = OFF
 	-18.0,  # 1 = 25%
@@ -50,6 +50,6 @@ func set_volume(level: int) -> void:
 	if level <= 0:
 		_player.stop()
 	elif _player.stream:
-		_player.volume_db = _VOLUME_DB[mini(level, 4)]
+		_player.volume_db = _VOLUME_DB[mini(level, VolumeLevels.COUNT - 1)]
 		if not _player.playing:
 			_player.play()

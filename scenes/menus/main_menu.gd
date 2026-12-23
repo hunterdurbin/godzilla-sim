@@ -678,9 +678,9 @@ func _on_discord_pressed() -> void:
 func _on_sound_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			GameSettings.sound_volume = GameSettings.step_volume(GameSettings.sound_volume, 1)
+			GameSettings.sound_volume = VolumeLevels.step(GameSettings.sound_volume, 1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			GameSettings.sound_volume = GameSettings.step_volume(GameSettings.sound_volume, -1)
+			GameSettings.sound_volume = VolumeLevels.step(GameSettings.sound_volume, -1)
 		else:
 			return
 		GameSettings.save()
@@ -691,9 +691,9 @@ func _on_sound_gui_input(event: InputEvent) -> void:
 func _on_music_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			GameSettings.music_volume = GameSettings.step_volume(GameSettings.music_volume, 1)
+			GameSettings.music_volume = VolumeLevels.step(GameSettings.music_volume, 1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			GameSettings.music_volume = GameSettings.step_volume(GameSettings.music_volume, -1)
+			GameSettings.music_volume = VolumeLevels.step(GameSettings.music_volume, -1)
 		else:
 			return
 		SfxManager.play("ui_click")
@@ -703,11 +703,11 @@ func _on_music_gui_input(event: InputEvent) -> void:
 
 
 func _update_sound_button() -> void:
-	sound_button.text = tr("STR_MENU_SOUND_FMT").replace("{VAL}", GameSettings.volume_label(GameSettings.sound_volume))
+	sound_button.text = tr("STR_MENU_SOUND_FMT").replace("{VAL}", VolumeLevels.label(GameSettings.sound_volume))
 
 
 func _update_music_button() -> void:
-	music_button.text = tr("STR_MENU_MUSIC_FMT").replace("{VAL}", GameSettings.volume_label(GameSettings.music_volume))
+	music_button.text = tr("STR_MENU_MUSIC_FMT").replace("{VAL}", VolumeLevels.label(GameSettings.music_volume))
 
 
 func _on_options_pressed() -> void:

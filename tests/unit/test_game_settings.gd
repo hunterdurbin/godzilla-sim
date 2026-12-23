@@ -56,28 +56,3 @@ func _null_separated(tokens: Array[String]) -> PackedByteArray:
 		raw.append(0)
 	return raw
 
-
-## Volume levels: one label table and step shared by the board system menu,
-## main menu and options (hunterdurbin/godzilla-sim-issue-tracker#305).
-
-func _settings() -> Node:
-	return auto_free(GameSettingsScript.new())
-
-
-func test_volume_label_keys_cover_every_level() -> void:
-	assert_int(GameSettingsScript.VOLUME_LEVELS).is_equal(5)
-	assert_array(GameSettingsScript.VOLUME_LABEL_KEYS) \
-			.is_equal(["STR_VOL_OFF", "25%", "50%", "75%", "100%"])
-
-
-func test_volume_label_translates_off_and_keeps_percentages() -> void:
-	assert_str(_settings().volume_label(0)).is_equal(TranslationServer.translate("STR_VOL_OFF"))
-	assert_str(_settings().volume_label(1)).is_equal("25%")
-	assert_str(_settings().volume_label(4)).is_equal("100%")
-
-
-func test_step_volume_wraps_both_ways() -> void:
-	assert_int(_settings().step_volume(4, 1)).is_equal(0)
-	assert_int(_settings().step_volume(0, -1)).is_equal(4)
-	assert_int(_settings().step_volume(2, 1)).is_equal(3)
-	assert_int(_settings().step_volume(2, -1)).is_equal(1)
