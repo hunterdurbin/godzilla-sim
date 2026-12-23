@@ -40,7 +40,7 @@ summary line (`/tmp/godzilla_harness.XXXXXX`: `server.log`, `g<i>_a.log`,
 (`scripts/session/`, `scripts/server/`, the ports and their adapters):
 `run_harness.sh 3` and `run_pilot.sh 1`; when the change reaches the
 listen-server host — GameBoard's host branch (`_ready`, `_start_game`,
-`_execute_rematch`), `GameBoardHostPort`, `GameBoardLocalSeats`, or MatchHost
+`execute_rematch`), `GameBoardHostPort`, `GameBoardLocalSeats`, or MatchHost
 (hunterdurbin/godzilla-sim-issue-tracker#275), which runs its start and
 routes its seats' events — also `run_listen.sh 2`.
 Nothing else drives that path: the dedicated-server runners never run a
@@ -134,7 +134,7 @@ match 2, the client match 3 — the runner checks one choice per match and,
 with 2+ games, that both sides chose. Then the action-context and
 confirmation sends (both pilots turn auto-draw off, so the client answers
 draw confirmations), game end, the
-replay send, and `_execute_rematch` twice: rematch 1 the host asks first and
+replay send, and `execute_rematch` twice: rematch 1 the host asks first and
 the client then asks with a changed deck (the host starts it from
 `rpc_rematch_with_deck`), rematch 2 the client asks first and the host
 then asks with a changed deck (the host starts it from its own press). The

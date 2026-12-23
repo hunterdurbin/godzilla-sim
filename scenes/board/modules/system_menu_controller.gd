@@ -193,7 +193,7 @@ func _on_main_menu_pressed() -> void:
 	if _table.is_lesson():
 		_board.lesson_exit_requested.emit()
 		return
-	_board._reconnect.hide_overlay()
+	_board.reconnect.hide_overlay()
 	# Lobby-bot mode: keep the relay alive and return to PublicLobby instead of MainMenu.
 	if _table.is_lobby_bot():
 		NetworkManager.exit_lobby_bot_game()

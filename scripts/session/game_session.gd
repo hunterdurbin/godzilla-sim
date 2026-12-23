@@ -100,9 +100,9 @@ func reset_match_facts() -> void:
 ## match's facts, then emit match_reset (on which `client_match` forgets the
 ## snapshot and that its monster gradients were drawn). The host's rematch
 ## calls it before it starts the next match (MatchHost.prepare_restart;
-## GameBoard's through _execute_rematch), a client's when the host tells it
+## GameBoard's through execute_rematch), a client's when the host tells it
 ## to (EndGameController.rpc_execute_rematch, through the same
-## _execute_rematch).
+## execute_rematch).
 func reset_match() -> void:
 	reset_match_facts()
 	match_reset.emit()

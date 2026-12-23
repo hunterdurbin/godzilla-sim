@@ -64,8 +64,10 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## scenes/board/modules/README.md, `turn_tracker.gd` row.
 @onready var turn_tracker: TurnTrackerModule = $TurnTrackerModule
 @onready var _first_player: FirstPlayerUI = $FirstPlayerUI
-@onready var _end_game: EndGameController = $EndGameController
-@onready var _reconnect: ReconnectController = $ReconnectController
+## scenes/board/modules/README.md, `end_game_controller.gd` row.
+@onready var end_game: EndGameController = $EndGameController
+## scenes/board/modules/README.md, `reconnect_controller.gd` row.
+@onready var reconnect: ReconnectController = $ReconnectController
 @onready var _router: EffectUIRouter = $GameSession/EffectUIRouter
 @onready var _ability_banner: ActiveAbilityBanner = $ActiveAbilityBanner
 ## scenes/board/modules/README.md, `hand_controller.gd` row.
@@ -231,28 +233,11 @@ var _first_player_id: int:
 	get: return _session.first_player_id
 	set(v): _session.first_player_id = v
 
-# Rematch state — owned by EndGameController (forwarding property for the
-# reconnect cluster during extraction)
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _rematch_deck_select: VBoxContainer:
-	get: return _end_game.rematch_deck_select
-	set(v): _end_game.rematch_deck_select = v
-
-# Reconnect state — owned by ReconnectController (forwarding properties for
-# the main-menu exit and EndGameController during extraction)
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _waiting_for_reconnect: bool:
-	get: return _reconnect.waiting_for_reconnect
-	set(v): _reconnect.waiting_for_reconnect = v
 ## In-flight host->client prompt, owned by MultiplayerSync (forwarding
 ## property — overlay request senders still write it during extraction).
 var _pending_interaction: Dictionary:
 	get: return _sync._pending_interaction
 	set(v): _sync._pending_interaction = v
-# Reconnect overlay — owned by ReconnectController
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _reconnect_overlay: ColorRect:
-	get: return _reconnect.overlay
 
 # Standby choice selection state (for choosing ability resolution order)
 
@@ -368,9 +353,9 @@ func _ready() -> void:
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
 		host.rematch_asked.connect(_on_rematch_asked)
-		host.rematch_declined_by.connect(_on_rematch_declined_by)
+		host.rematch_declined_by.connect(end_game.show_rematch_declined.unbind(1))
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
-		host.rematch_agreed.connect(_execute_rematch)
+		host.rematch_agreed.connect(execute_rematch)
 		_session.session_started.connect(_connect_match_signals)
 		# A save to resume (Extras, the board editor, a lesson's snapshot).
 		var loaded_save: Dictionary = GameSerializer.pending_load
@@ -405,13 +390,13 @@ func _ready() -> void:
 	btn_export_log.pressed.connect(_on_export_log_pressed)
 	_update_sound_button_text()
 	_update_music_button_text()
-	btn_rematch.pressed.connect(_on_rematch_pressed)
+	btn_rematch.pressed.connect(end_game.on_rematch_pressed)
 	btn_end_menu.pressed.connect(_on_main_menu_pressed)
 
 	# Listen for disconnects in multiplayer
 	if _session.table.has_remote_seats():
 		NetworkManager.is_in_game = true
-		_reconnect.setup()
+		reconnect.setup()
 
 	# Looking: the minimize chip (restores a "View Board"-minimized prompt),
 	# the zoom overlay's hooks, the hands' right-click zoom, the log's card
@@ -439,7 +424,7 @@ func _ready() -> void:
 	elif not _session.table.has_remote_seats():
 		_setup_save_button()
 
-	_setup_rematch_deck_select()
+	end_game.setup_rematch_deck_select()
 
 	# Every board's slot and pile clicks go to BoardInputRouter (`setup`).
 
@@ -894,21 +879,11 @@ func _on_restart_lesson_pressed() -> void:
 	_sys_menu._on_restart_lesson_pressed()
 
 
-func _on_rematch_pressed() -> void:
-	_end_game.on_rematch_pressed()
-
-
 ## MatchHost counted a seat's rematch request: a remote player's is logged
 ## (this screen's own press says nothing).
 func _on_rematch_asked(seat: int, deck_changed: bool) -> void:
 	if _session.table.kind(seat) == TableView.SeatKind.REMOTE:
-		_end_game.note_opponent_rematch(deck_changed)
-
-
-## MatchHost heard a remote player decline the rematch (they left for the
-## menu): the end panel says so and takes Rematch down.
-func _on_rematch_declined_by(_seat: int) -> void:
-	_end_game.show_rematch_declined()
+		end_game.note_opponent_rematch(deck_changed)
 
 
 ## A seat's rematch deck passed MatchHost's format check: the next match's
@@ -934,7 +909,7 @@ func _on_match_reset() -> void:
 ## and begins it a frame later; a client resets the session
 ## (GameSession.reset_match; hunterdurbin/godzilla-sim-issue-tracker#276) and
 ## waits for its first state broadcast.
-func _execute_rematch() -> void:
+func execute_rematch() -> void:
 	if not _session.table.has_remote_seats() or NetworkManager.is_host():
 		_session.match_host.prepare_restart(session_config_override)
 		_on_hosted_match_prepared()
@@ -950,16 +925,6 @@ func _execute_rematch() -> void:
 		selection.disable_action_buttons()
 
 
-# --- Rematch deck select ---
-
-func _setup_rematch_deck_select() -> void:
-	_end_game.setup_rematch_deck_select()
-
-
-func _populate_rematch_deck_select() -> void:
-	_end_game.populate_rematch_deck_select()
-
-
 # --- Button handlers ---
 
 
@@ -971,8 +936,8 @@ func _process(_delta: float) -> void:
 	_process_lobby_banner_tick()
 	_process_pending_indicator()
 	# Reconnect overlay display
-	_reconnect.process_tick()
-	if _reconnect.is_overlay_active():
+	reconnect.process_tick()
+	if reconnect.is_overlay_active():
 		return # Skip normal drag processing while overlay is showing
 
 	selection.process_drag()
@@ -1214,12 +1179,6 @@ func _on_player_names_updated() -> void:
 	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, _session.table.viewer())
 	# Update host UI (disambiguation may affect both labels)
 	turn_tracker.show_player_names()
-
-
-# --- Stats upload ---
-
-func _upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
-	_end_game.upload_stats(winner_id, reason, is_disconnect)
 
 
 # --- Multiplayer: Disconnect handling ---

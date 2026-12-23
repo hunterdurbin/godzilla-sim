@@ -47,7 +47,7 @@ class FakeEndGame extends RefCounted:
 ## The board fields the router's executor reads, and a log of the calls.
 class FakeBoard extends Node:
 	var _session := FakeSession.new()
-	var _end_game := FakeEndGame.new()
+	var end_game := FakeEndGame.new()
 	var trail: Array[String] = []
 	## The board's FlightQueue (BoardInputRouter tells it of a drop); null
 	## unless a test sets one.
@@ -258,7 +258,7 @@ func test_conceding_is_never_refused_and_concedes_the_intents_seat() -> void:
 	assert_bool(_router.allows(BoardIntent.concede(1, BoardIntent.PROBE))).is_true()
 	assert_bool(_router.submit(intent)).is_true()
 
-	assert_array(_board._end_game.conceded).contains_exactly([1])
+	assert_array(_board.end_game.conceded).contains_exactly([1])
 	assert_array(_committed).contains_exactly([intent])
 	assert_array(_refused).is_empty()
 	assert_array(policy.asked).override_failure_message(

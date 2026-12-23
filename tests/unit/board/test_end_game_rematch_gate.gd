@@ -22,7 +22,7 @@ class StubBoard extends Node:
 	var log_chat := StubLogChat.new()
 	var rematch_resets: int = 0
 
-	func _execute_rematch() -> void:
+	func execute_rematch() -> void:
 		rematch_resets += 1
 
 

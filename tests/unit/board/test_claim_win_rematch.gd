@@ -62,6 +62,15 @@ class StubSelection extends RefCounted:
 		pass
 
 
+## The real EndGameController, counting the deck pick's offers (the real
+## one reads the player's decklists).
+class CountingEndGame extends EndGameController:
+	var deck_select_refreshes: int = 0
+
+	func populate_rematch_deck_select() -> void:
+		deck_select_refreshes += 1
+
+
 ## The GameBoard fields and calls the two modules use.
 class StubBoard extends Node:
 	var end_game_panel: Control
@@ -69,17 +78,11 @@ class StubBoard extends Node:
 	# Written or read by the modules through `_board`, never here.
 	@warning_ignore("unused_private_class_variable")
 	var _action_pending: bool = false
-	@warning_ignore("unused_private_class_variable")
-	var _waiting_for_reconnect: bool = false
-	@warning_ignore("unused_private_class_variable")
-	var _reconnect_overlay: Control = null
-	@warning_ignore("unused_private_class_variable")
-	var _rematch_deck_select: Control = null
-	var _end_game: EndGameController
+	var end_game: EndGameController
+	var reconnect: ReconnectController
 	var _sync: MultiplayerSync
 	var log_chat := StubLogChat.new()
 	var selection := StubSelection.new()
-	var deck_select_refreshes: int = 0
 
 	func _init() -> void:
 		end_game_panel = Control.new()
@@ -93,14 +96,9 @@ class StubBoard extends Node:
 		add_child(end_game_panel)
 		btn_rematch = Button.new()
 		add_child(btn_rematch)
-		_rematch_deck_select = Control.new()
-		add_child(_rematch_deck_select)
 
 	func hide_ability_banner() -> void:
 		pass
-
-	func _populate_rematch_deck_select() -> void:
-		deck_select_refreshes += 1
 
 
 var _tree: SessionTree
@@ -108,7 +106,7 @@ var _board: StubBoard
 var _session: GameSession
 var _sync: RecordingSync
 var _host: MatchHost
-var _end_game: EndGameController
+var _end_game: CountingEndGame
 var _reconnect: ReconnectController
 var _asked: Array = []
 var _saved_mode: NetworkManager.Mode
@@ -128,14 +126,15 @@ func before_test() -> void:
 	_host.rematch_asked.connect(func(seat: int, deck_changed: bool) -> void: _asked.append([seat, deck_changed]))
 	_session.table.bind([TableView.Fill.new(TableView.SeatKind.LOCAL),
 			TableView.Fill.new(TableView.SeatKind.REMOTE)] as Array[TableView.Fill], 0)
-	_end_game = EndGameController.new()
+	_end_game = CountingEndGame.new()
 	_board.add_child(_end_game)
-	_board._end_game = _end_game
+	_board.end_game = _end_game
 	_end_game.rematch_deck_select = StubDeckSelect.new()
 	_board.add_child(_end_game.rematch_deck_select)
 	_end_game.stats_uploaded = true # no upload from a unit test
 	_reconnect = ReconnectController.new()
 	_board.add_child(_reconnect)
+	_board.reconnect = _reconnect
 	_reconnect.overlay = ColorRect.new()
 	_board.add_child(_reconnect.overlay)
 	_host.start(SessionConfig.new())
@@ -189,7 +188,7 @@ func test_after_the_reconnect_re_show_a_press_reaches_match_host() -> void:
 	await _reconnect._on_opponent_reconnected(2)
 
 	assert_bool(_board.btn_rematch.visible).is_true()
-	assert_int(_board.deck_select_refreshes).is_equal(1)
+	assert_int(_end_game.deck_select_refreshes).is_equal(1)
 
 	_sync.sent.clear()
 	_end_game.on_rematch_pressed()
@@ -220,7 +219,7 @@ func test_a_pressed_rematch_keeps_waiting_across_a_drop_and_return() -> void:
 	assert_bool(_board.btn_rematch.visible).is_true()
 	assert_bool(_board.btn_rematch.disabled).is_true()
 	assert_str(_board.btn_rematch.text).is_equal(tr("STR_GB_WAITING"))
-	assert_int(_board.deck_select_refreshes).is_equal(1)
+	assert_int(_end_game.deck_select_refreshes).is_equal(1)
 
 
 ## A reconnect while Rematch still shows (it was not hidden and the match
@@ -236,7 +235,7 @@ func test_a_reconnect_leaves_a_showing_rematch_alone() -> void:
 
 	assert_bool(_board.btn_rematch.disabled).is_true()
 	assert_str(_board.btn_rematch.text).is_equal("kept")
-	assert_int(_board.deck_select_refreshes).is_equal(1)
+	assert_int(_end_game.deck_select_refreshes).is_equal(1)
 
 
 ## Client side: a second delivery of the result the end panel already shows
