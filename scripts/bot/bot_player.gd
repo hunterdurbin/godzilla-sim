@@ -101,15 +101,11 @@ func adapt_config_to_table() -> void:
 	## Setup step, once `game_state` (the table) is wired and before
 	## analyze_deck: KAIJU plays Head-to-head only, so at an All Together
 	## table the bot swaps in the HARD preset, keeping its action delay and
-	## playstyle override (hunterdurbin/godzilla-sim-issue-tracker#211 row 20).
-	## A new config, not an edit: the KAIJU one may be shared
-	## (NetworkManager.bot_config). Head-to-head: no change.
+	## playstyle override (hunterdurbin/godzilla-sim-issue-tracker#211 row 20;
+	## BotConfig.preset_at_table). Head-to-head: no change.
 	if not config.use_planner or not game_state.is_all_together():
 		return
-	var fallback := BotConfig.hard()
-	fallback.action_delay = config.action_delay
-	fallback.forced_playstyle = config.forced_playstyle
-	config = fallback
+	config = BotConfig.preset_at_table(BotConfig.Difficulty.KAIJU, true, config)
 	print("[Bot] p%d: KAIJU plays Head-to-head only; HARD at this All Together table" % (bot_player_id + 1))
 
 

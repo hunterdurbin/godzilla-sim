@@ -54,6 +54,7 @@ func test_full_menu_mesh() -> void:
 	var start: Control = _menu.start_button
 	var bot: Control = _menu.solo_bot_button
 	var gear: Control = _menu.bot_config_button
+	var together: Control = _menu.all_together_button
 	var lan: Control = _menu.lan_button
 	var online: Control = _menu.online_button
 	var builder: Control = _menu.deck_builder_button
@@ -73,9 +74,10 @@ func test_full_menu_mesh() -> void:
 		sound: [p2, sound, options, music],
 		music: [p2, music, sound, extras],
 		start: [discord, extras, p1, bot],
-		bot: [discord, gear, start, lan],
-		gear: [bot, gear, start, lan],
-		lan: [discord, extras, bot, online],
+		bot: [discord, gear, start, together],
+		gear: [bot, gear, start, together],
+		together: [discord, extras, bot, lan],
+		lan: [discord, extras, together, online],
 		online: [discord, extras, lan, builder],
 		builder: [discord, extras, online, tutorial],
 		tutorial: [discord, extras, builder, discord],

@@ -664,6 +664,36 @@ func test_an_all_together_restart_seats_the_table_again() -> void:
 	assert_array(_offers()).is_empty()
 
 
+## A local All Together table (hunterdurbin/godzilla-sim-issue-tracker#234):
+## every BOT seat gets its own bot, at its seat's difficulty, named in seat
+## order; the human's seat is not automated.
+func test_each_all_together_bot_seat_gets_its_own_bot() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 4
+	cfg.bot_difficulties = [LocalTableSetup.NO_BOT, BotConfig.Difficulty.EASY,
+			BotConfig.Difficulty.HARD, BotConfig.Difficulty.NORMAL] as Array[int]
+	_bind([LOCAL, BOT, BOT, BOT], 0)
+
+	_host.start(cfg)
+
+	var seats: Array[int] = []
+	var tunings: Array = []
+	for bot in _session.bots:
+		seats.append(bot.bot_player_id)
+		tunings.append([bot.config.tag_scores, bot.config.enable_synergies])
+	assert_array(seats).is_equal([1, 2, 3])
+	var expected: Array = []
+	for preset: BotConfig in [BotConfig.easy(), BotConfig.hard(), BotConfig.normal()]:
+		expected.append([preset.tag_scores, preset.enable_synergies])
+	assert_array(tunings).is_equal(expected)
+	var names := _session.turn_manager.game_state.player_names
+	assert_array(names.slice(1)).is_equal(["Bot 1", "Bot 2", "Bot 3"])
+	assert_bool(_session.is_automated_seat(0)).is_false()
+	for seat in [1, 2, 3]:
+		assert_bool(_session.is_automated_seat(seat)).is_true()
+
+
 ## A restart with no remote seat (solo, hotseat) has no client to tell.
 func test_a_local_restart_sends_nothing() -> void:
 	_start([LOCAL, LOCAL], 0)
@@ -737,7 +767,10 @@ func test_the_dedicated_server_records_no_replay() -> void:
 func test_a_bot_seat_gets_its_bot_and_an_announced_seed() -> void:
 	_start([LOCAL, BOT], 0)
 
-	assert_object(_session.bot_player).is_not_null()
+	assert_int(_session.bots.size()).is_equal(1)
+	if _session.bots.size() == 1:
+		assert_int(_session.bots[0].bot_player_id).is_equal(1)
+	assert_str(_session.turn_manager.game_state.player_names[1]).is_equal("Bot")
 	assert_int(NetworkManager.bot_seed).is_greater_equal(0)
 	assert_array(_logged("seed")).is_equal([GameLog.seed_announce(NetworkManager.bot_seed)])
 
@@ -745,7 +778,7 @@ func test_a_bot_seat_gets_its_bot_and_an_announced_seed() -> void:
 func test_no_bot_seat_no_bot() -> void:
 	_start([LOCAL, LOCAL], 0)
 
-	assert_object(_session.bot_player).is_null()
+	assert_array(_session.bots).is_empty()
 	assert_array(_logged("seed")).is_empty()
 
 
