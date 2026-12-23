@@ -1052,8 +1052,8 @@ func invasion_cost_preference(player: PlayerState) -> Callable:
 	return _invasion.invasion_cost_preference(player)
 
 
-func _on_confirmation_requested(_prompt: String, _setting: String) -> void:
-	if not is_bot_turn():
+func _on_confirmation_requested(player_id: int, _prompt: String, _setting: String) -> void:
+	if player_id != bot_player_id:
 		return
 	await _delay()
 	player_input.resolve_confirmation(bot_player_id)

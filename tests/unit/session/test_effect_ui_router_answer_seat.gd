@@ -110,12 +110,20 @@ func test_a_networked_hosts_reveal_dismissal_answers_the_asked_seat() -> void:
 
 # --- A gallery prompt the engine moved past (hunterdurbin/godzilla-sim-issue-tracker#336) ---
 
+## The session's input, watched as the router watches it on `_bind`.
+func _watched_input() -> SignalPlayerInput:
+	var pin := SignalPlayerInput.new()
+	_router.watch_decisions(pin)
+	return pin
+
+
 func test_a_gallery_prompt_the_engine_moved_past_hides_unanswered() -> void:
+	var pin := _watched_input()
 	var closed: Array[String] = []
 	_router.register_closer("cards_revealed", func() -> void: closed.append("cards_revealed"))
 	_router._on_cards_revealed_requested(1, [], "reveal")
 
-	_router._on_decision_settled("cards_revealed", 1)
+	pin.decision_settled.emit("cards_revealed", 1)
 	assert_array(closed).is_empty() # deferred
 	await get_tree().process_frame
 
@@ -124,12 +132,36 @@ func test_a_gallery_prompt_the_engine_moved_past_hides_unanswered() -> void:
 
 
 func test_an_answered_or_other_seats_gallery_prompt_is_not_closed_again() -> void:
+	var pin := _watched_input()
 	var closed: Array[String] = []
 	_router.register_closer("deck_search", func() -> void: closed.append("deck_search"))
 	_router._on_deck_search_requested(1, [], [], "search", true)
-	_router._on_decision_settled("deck_search", 0) # another seat's
+	pin.decision_settled.emit("deck_search", 0) # another seat's
 	(_resolve["deck_search"] as Callable).call({}, Callable()) # its own answer
-	_router._on_decision_settled("deck_search", 1)
+	pin.decision_settled.emit("deck_search", 1)
 	await get_tree().process_frame
 
 	assert_array(closed).is_empty()
+
+
+func test_a_stale_prompt_closes_though_another_kind_shows_the_same_frame() -> void:
+	# The engine moves past an unanswered deck search and shows a card select
+	# before the deferred close runs: the search still closes, the select
+	# stays (and keeps the banner it owns).
+	var pin := _watched_input()
+	var closed: Array[String] = []
+	var banner_hides: Array[int] = [0]
+	_router.ability_banner_hide = func() -> void: banner_hides[0] += 1
+	_router.register_closer("deck_search", func() -> void: closed.append("deck_search"))
+	_router.register_closer("card_select", func() -> void: closed.append("card_select"))
+	_router._on_deck_search_requested(1, [], [], "search", true)
+
+	pin.decision_settled.emit("deck_search", 1)
+	_router._on_card_select_requested(1, [], [], "select", 0, 1)
+	var hides_before := banner_hides[0]
+	await get_tree().process_frame
+
+	assert_array(closed).contains_exactly(["deck_search"])
+	assert_int(banner_hides[0]).is_equal(hides_before) # the select's banner stays
+	(_resolve["card_select"] as Callable).call([], Callable())
+	assert_int(_answers.size()).is_equal(1)

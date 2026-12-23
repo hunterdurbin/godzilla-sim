@@ -301,9 +301,7 @@ func _ready() -> void:
 	_router.register_closer("card_select", _close_stale_gallery.bind(card_pool_select_overlay,
 			card_pool_select_overlay.close_unanswered))
 	_router.register_closer("monster_rankup", _close_stale_gallery.bind(monster_deck_view_overlay,
-			func() -> void:
-				btn_confirm.disabled = true
-				monster_deck_view_overlay.cleanup_rankup()))
+			_close_stale_rankup))
 	_router.register_closer("cards_revealed", _close_stale_gallery.bind(zone_stack_view_overlay,
 			zone_stack_view_overlay.close_revealed_unanswered))
 	# Board prompts served by BoardAsks: the router opens a local seat's
@@ -909,6 +907,14 @@ func _show_monster_rankup(monsters: Array, valid_indices: Array[int], prompt: St
 			return resolve_cb.call(index, func() -> void:
 				btn_confirm.disabled = true
 				close.call()))
+
+
+## The rank-up overlay closed unanswered: as its answer's close, Confirm
+## off — unless the advance confirmation has it.
+func _close_stale_rankup() -> void:
+	if not _awaiting_confirmation:
+		btn_confirm.disabled = true
+	monster_deck_view_overlay.cleanup_rankup()
 
 
 ## EffectUIRouter closer: `close` hides `overlay` unanswered, and the

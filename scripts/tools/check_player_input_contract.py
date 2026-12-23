@@ -31,6 +31,12 @@ kinds of drift fail silently or only at runtime:
    So does every override of the host-side HostBoard port
    (scripts/session/host_board.gd); its adapters implement only what they
    handle, so a missing method is not a violation.
+4. An answer that does not say whose it is. SignalPlayerInput takes an
+   answer only from the seat its pending prompt asked
+   (hunterdurbin/godzilla-sim-issue-tracker#336). Checked: every
+   `resolve_*` of SignalPlayerInput and of the board's MatchCommands port
+   (scripts/session/match_commands.gd; the coin flip's
+   `resolve_first_player` excepted) takes `seat: int` (or `_seat`) first.
 
 No allow-list. Built-in pattern self-test.
 
@@ -46,6 +52,10 @@ SCAN = ("scripts", "scenes", "tests")
 BASE_FILE = "scripts/core/input/player_input.gd"
 SIGNAL_FILE = "scripts/core/input/signal_player_input.gd"
 PORT_FILE = "scripts/session/client_board.gd"
+COMMANDS_FILE = "scripts/session/match_commands.gd"
+RESOLVE_RE = re.compile(r"^func\s+(resolve_\w+)\s*\(\s*([^,)]*)")
+SEAT_FIRST_RE = re.compile(r"^_?seat\s*:\s*int$")
+SEATLESS_RESOLVES = {"resolve_first_player"}
 SKIP_FILES = {"scripts/effects/trigger_map.gd"}  # generated
 
 CLASS_NAME_RE = re.compile(r"^class_name\s+(\w+)")
@@ -248,6 +258,14 @@ def adapter_violations(signals, all_classes, file_of):
                     file_of[key], key, method)
 
 
+def seat_violations(path, lines):
+    """Top-level resolve_* whose first parameter is not `seat: int`."""
+    for i, l in enumerate(lines):
+        m = RESOLVE_RE.match(l)
+        if m and m.group(1) not in SEATLESS_RESOLVES and not SEAT_FIRST_RE.match(m.group(2).strip()):
+            yield "%s:%d: %s must take `seat: int` first (the answering seat)" % (path, i + 1, m.group(1))
+
+
 def self_test():
     sig = prompt_signals(["signal zone_target_requested(a: int, b: Array[int], c: bool, d: int)"])
     defs = {"_on_zone": [("x", 1, parse_params("a: int, b: Array[int], c: bool, d: int = -1"))],
@@ -284,6 +302,17 @@ def self_test():
     gaps = list(adapter_violations({**sig, "deck_search_requested": 1}, adapters, {k: "a.gd" for k in adapters}))
     if len(gaps) != 1 or "Port has no show_deck_search" not in gaps[0]:
         bad.append("adapter detection: %r" % gaps)
+    seat_cases = {
+        "func resolve_choice(seat: int, index: int) -> void:": False,
+        "func resolve_confirmation(_seat: int) -> void:": False,
+        "func resolve_choice(index: int) -> void:": True,
+        "func resolve_cards_revealed() -> void:": True,
+        "func resolve_first_player(_chosen_id: int) -> void:": False,
+        "\tfunc resolve_choice(index: int) -> void:": False,
+    }
+    for src, expect in seat_cases.items():
+        if bool(list(seat_violations("x", [src]))) != expect:
+            bad.append("seat-first: " + src)
     for b in bad:
         print("SELF-TEST FAILED: " + b)
     return not bad
@@ -306,6 +335,8 @@ def main():
     found += adapter_violations(signals, all_classes, file_of)
     found += override_violations(all_classes, file_of, "ClientBoard")
     found += override_violations(all_classes, file_of, "HostBoard")
+    found += seat_violations(SIGNAL_FILE, files[SIGNAL_FILE])
+    found += seat_violations(COMMANDS_FILE, files[COMMANDS_FILE])
     seen = set()
     for path, lines in files.items():
         for key, msg in handler_violations(path, lines, signals, defs_by_name):

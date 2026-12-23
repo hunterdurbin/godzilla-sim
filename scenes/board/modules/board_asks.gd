@@ -103,6 +103,12 @@ func _bind_session() -> void:
 	var pin: SignalPlayerInput = tm.player_input
 	if not pin.opponent_choice_requested.is_connected(_on_opponent_choice_requested):
 		pin.opponent_choice_requested.connect(_on_opponent_choice_requested)
+	watch_decisions(pin)
+
+
+## Close an ask the engine moves past (`_on_decision_settled`) on `pin`'s
+## `decision_settled`; the session's input on session start. Idempotent.
+func watch_decisions(pin: SignalPlayerInput) -> void:
 	if not pin.decision_settled.is_connected(_on_decision_settled):
 		pin.decision_settled.connect(_on_decision_settled)
 

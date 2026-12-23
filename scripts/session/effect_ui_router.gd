@@ -155,8 +155,9 @@ var _handlers: Dictionary = {}
 ## Gallery key -> Callable() that hides its overlay unanswered
 ## (`register_closer`).
 var _closers: Dictionary = {}
-## The gallery prompt shown on this board and not yet answered through it:
-## {"key", "seat", "token"}, or {} (`_note_gallery_shown`).
+## The gallery prompts shown on this board and not yet answered through it,
+## one per key: key -> {"seat", "token"} (`_note_gallery_shown`). Per key, so
+## a stale prompt still closes when another kind's shows in the same frame.
 var _gallery_open: Dictionary = {}
 var _gallery_token: int = 0
 
@@ -178,6 +179,13 @@ func register_handler(key: String, handler: Callable) -> void:
 	if not _GALLERY_KEYS.has(key):
 		push_warning("[EffectUIRouter] Unknown handler key: %s" % key)
 	_handlers[key] = handler
+
+
+## Hide a gallery overlay the engine moves past (`_on_decision_settled`) on
+## `pin`'s `decision_settled`; the session's input on `_bind`. Idempotent.
+func watch_decisions(pin: SignalPlayerInput) -> void:
+	if not pin.decision_settled.is_connected(_on_decision_settled):
+		pin.decision_settled.connect(_on_decision_settled)
 
 
 ## Register how to hide gallery `key`'s overlay unanswered, for a prompt the
@@ -220,8 +228,7 @@ func _bind() -> void:
 		var cb: Callable = signal_map[key][1]
 		if not sig.is_connected(cb):
 			sig.connect(cb)
-	if not pin.decision_settled.is_connected(_on_decision_settled):
-		pin.decision_settled.connect(_on_decision_settled)
+	watch_decisions(pin)
 
 	# Dedicated server only: mirror the pending-effect stack to every client.
 	# Local boards (solo / P2P host) broadcast it themselves via
@@ -615,31 +622,36 @@ func _show(key: String, args: Array, seat: int) -> void:
 		push_warning("[EffectUIRouter] No handler registered for '%s'" % key)
 
 
-## Gallery `key` is now shown for `seat`'s answer (replacing any earlier).
+## Gallery `key` is now shown for `seat`'s answer (replacing an earlier one
+## of that key).
 func _note_gallery_shown(key: String, seat: int) -> void:
 	_gallery_token += 1
-	_gallery_open = {"key": key, "seat": seat, "token": _gallery_token}
+	_gallery_open[key] = {"seat": seat, "token": _gallery_token}
 
 
 ## The engine took an answer to `kind` asked of `seat` and moved on
 ## (SignalPlayerInput.decision_settled; host / solo): a gallery overlay still
 ## shown for it after this frame — answered some other way than through it —
-## hides unanswered, with the ability banner, so nothing stays on screen
+## hides unanswered, so nothing stays on screen
 ## (hunterdurbin/godzilla-sim-issue-tracker#336). Deferred: the overlay's own
 ## accepted answer forgets it first (`_answer`), and the engine may show that
-## seat's next prompt of the same kind meanwhile (a new token: it stays).
+## seat's next prompt of the same kind meanwhile (a new token: it stays). The
+## ability banner hides with it only when no other gallery prompt is still
+## shown (a newer prompt owns the banner).
 func _on_decision_settled(kind: String, seat: int) -> void:
-	if _gallery_open.get("key", "") == kind and int(_gallery_open.get("seat", -1)) == seat:
-		_close_gallery_if_still_open.call_deferred(int(_gallery_open["token"]))
+	var shown: Dictionary = _gallery_open.get(kind, {})
+	if not shown.is_empty() and int(shown["seat"]) == seat:
+		_close_gallery_if_still_open.call_deferred(kind, int(shown["token"]))
 
 
-func _close_gallery_if_still_open(token: int) -> void:
-	if int(_gallery_open.get("token", -1)) != token:
+func _close_gallery_if_still_open(key: String, token: int) -> void:
+	var shown: Dictionary = _gallery_open.get(key, {})
+	if shown.is_empty() or int(shown["token"]) != token:
 		return
-	var key: String = _gallery_open["key"]
-	_gallery_open = {}
+	_gallery_open.erase(key)
 	push_warning("[EffectUIRouter] closing the %s overlay: the engine moved past it" % key)
-	_hide_banner()
+	if _gallery_open.is_empty():
+		_hide_banner()
 	var closer: Callable = _closers.get(key, Callable())
 	if closer.is_valid():
 		closer.call()
@@ -710,8 +722,7 @@ func _answer(seat: int, prompt: StringName, value: Variant, close: Callable) -> 
 	var intent := BoardIntent.answer(seat, prompt, _ANSWER_SOURCES[prompt])
 	intent.value = value
 	var close_prompt := func() -> void:
-		if _gallery_open.get("key", "") == String(prompt):
-			_gallery_open = {}
+		_gallery_open.erase(String(prompt))
 		_hide_banner()
 		if close.is_valid():
 			close.call()

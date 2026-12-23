@@ -285,9 +285,9 @@ func _process(_delta: float) -> void:
 		_end_unfinished(WIN_HANG, "wall-clock-timeout")
 
 
-func _on_sim_confirmation(_prompt: String, _setting: String) -> void:
+func _on_sim_confirmation(player_id: int, _prompt: String, _setting: String) -> void:
 	if _tm and _tm.player_input:
-		_tm.player_input.resolve_confirmation(_tm.game_state.current_player_id)
+		_tm.player_input.resolve_confirmation(player_id)
 
 
 func _on_turn_started(_player_id: int) -> void:

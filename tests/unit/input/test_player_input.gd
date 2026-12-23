@@ -141,12 +141,13 @@ func test_signal_input_zones_target_falls_back_when_unconnected() -> void:
 func test_signal_input_confirmation_round_trip() -> void:
 	var input := SignalPlayerInput.new()
 	var seen: Array = []
-	input.confirmation_requested.connect(func(prompt: String, setting: String) -> void:
-		seen.append([prompt, setting])
+	input.confirmation_requested.connect(func(pid: int, prompt: String, setting: String) -> void:
+		seen.append([pid, prompt, setting])
 		input.resolve_confirmation(0))
 	await input.confirm_step(0, "Draw 2 card(s)", "auto_draw")
 	assert_int(seen.size()).is_equal(1)
-	assert_str(str(seen[0][1])).is_equal("auto_draw")
+	assert_int(int(seen[0][0])).is_equal(0)
+	assert_str(str(seen[0][2])).is_equal("auto_draw")
 
 
 func test_signal_input_unsolicited_resolve_ignored() -> void:
@@ -184,13 +185,34 @@ func test_signal_input_settles_with_the_seat_asked() -> void:
 	assert_array(settled).contains_exactly([["choice", 2]])
 
 
-func test_signal_input_confirmation_is_the_turn_players() -> void:
+func test_signal_input_confirmation_is_the_asked_seats() -> void:
+	# confirm_step asks the turn player, and confirmation_requested carries it.
 	var input := SignalPlayerInput.new()
-	input.confirmation_requested.connect(func(_prompt: String, _setting: String) -> void:
+	var asked: Array[int] = []
+	var pending_after_wrong_seat: Array = []
+	var settled: Array = []
+	input.decision_settled.connect(func(kind: String, seat: int) -> void: settled.append([kind, seat]))
+	input.confirmation_requested.connect(func(pid: int, _prompt: String, _setting: String) -> void:
+		asked.append(pid)
 		input.resolve_confirmation(0) # not the asked seat: dropped
-		input.resolve_confirmation.call_deferred(1))
+		pending_after_wrong_seat.append(input.pending_seat("confirmation"))
+		input.resolve_confirmation.call_deferred(pid))
 	await input.confirm_step(1, "Draw", "auto_draw")
+	assert_array(asked).contains_exactly([1])
+	assert_array(pending_after_wrong_seat).contains_exactly([1]) # still seat 1's, unresolved
+	assert_array(settled).contains_exactly([["confirmation", 1]])
 	assert_array(input.pending_kinds()).is_empty()
+
+
+func test_teardown_during_a_pending_choice_settles_nothing() -> void:
+	var input := SignalPlayerInput.new()
+	var settled: Array = []
+	input.decision_settled.connect(func(kind: String, seat: int) -> void: settled.append([kind, seat]))
+	input.choice_requested.connect(func(_pid: int, _options: Array[String], _prompt: String) -> void:
+		input.teardown.call_deferred())
+	var answer: int = await input.choose_option(0, ["a", "b"], "p")
+	assert_int(answer).is_equal(0) # the PlayerInput default
+	assert_array(settled).is_empty()
 
 
 func test_signal_input_hand_discard_round_trip() -> void:

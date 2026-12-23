@@ -12,7 +12,8 @@ extends PlayerInput
 ## Every resolve_*() names the seat answering; an answer whose seat was not
 ## asked the pending decision is dropped (warned), never matched by kind
 ## alone (hunterdurbin/godzilla-sim-issue-tracker#336). The seat asked is the
-## request's `player_id` (confirm_step's: the turn player).
+## request's `player_id` (confirm_step's: the turn player, which
+## `confirmation_requested` carries like every other prompt).
 ##
 ## Resolution is safe in either order: a handler may call resolve_*()
 ## synchronously during the request emit (the answer is recorded before the
@@ -33,7 +34,7 @@ signal opponent_choice_requested(player_id: int, candidates: Array[int], prompt:
 signal deck_arrange_requested(player_id: int, cards: Array[Dictionary], prompt: String)
 signal cards_revealed_requested(player_id: int, cards: Array[Dictionary], title: String)
 signal monster_rankup_requested(player_id: int, monsters: Array[Dictionary], valid_indices: Array[int], prompt: String)
-signal confirmation_requested(prompt: String, setting: String)
+signal confirmation_requested(player_id: int, prompt: String, setting: String)
 
 ## The engine took the answer to decision `kind` asked of `seat` and moved
 ## on (emitted inside the engine's flow, before it goes on: a listener that
@@ -187,7 +188,7 @@ func confirm_step(player_id: int, prompt: String, setting: String) -> void:
 	if _torn_down or confirmation_requested.get_connections().is_empty():
 		return
 	_open("confirmation", player_id)
-	confirmation_requested.emit(prompt, setting)
+	confirmation_requested.emit(player_id, prompt, setting)
 	await _take("confirmation")
 
 

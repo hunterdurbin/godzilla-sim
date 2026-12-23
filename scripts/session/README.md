@@ -498,6 +498,9 @@ confirmation. When the engine takes an answer it emits
 `decision_settled(kind, seat)`; a host / solo board closes an ask
 (BoardAsks) or gallery overlay (EffectUIRouter's `register_closer`) still
 open for it a frame later, so nothing the engine moved past stays on screen.
+A client board needs no such close: it has no engine, and the host takes
+only the asked seat's answer from the seat's own peer, so nothing else can
+settle a prompt shown there.
 
 | Adapter | Installed | Sends to |
 |---|---|---|

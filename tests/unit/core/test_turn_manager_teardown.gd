@@ -86,7 +86,7 @@ class SuspendedEffect extends RefCounted:
 		eh.log_message.emit({})
 		tm.log_message.emit({})
 		state.players[0].hand_changed.emit()
-		(tm_input as SignalPlayerInput).confirmation_requested.emit("p", "s")
+		(tm_input as SignalPlayerInput).confirmation_requested.emit(0, "p", "s")
 
 
 var _heard: Array[String] = []
@@ -113,7 +113,7 @@ func test_abandoned_match_finishes_its_open_decision_unheard() -> void:
 	tm.effect_handler.log_message.connect(_hear.bind("effect log").unbind(1))
 	tm.log_message.connect(_hear.bind("turn log").unbind(1))
 	state.players[0].hand_changed.connect(_hear.bind("hand_changed"))
-	input.confirmation_requested.connect(_hear.bind("input signal").unbind(2))
+	input.confirmation_requested.connect(_hear.bind("input signal").unbind(3))
 	var effect := SuspendedEffect.new(tm)
 	@warning_ignore("redundant_await", "return_value_discarded")
 	effect.run()

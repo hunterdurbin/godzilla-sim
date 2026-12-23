@@ -56,6 +56,8 @@ func _run(minutes: float) -> void:
 		if session.turn_manager != null:
 			break
 		await get_tree().process_frame
+	# Private access is deliberate: a diagnostic driver seats a bot the table
+	# setup does not offer (seat 0 is the board's local seat).
 	var extra: BotPlayer = session._make_bot(0)
 	session.bots.append(extra)
 	# Seat 0 stays this board's local seat, whose auto-advance settings answer
