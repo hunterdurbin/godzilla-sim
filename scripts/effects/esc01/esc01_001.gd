@@ -11,7 +11,10 @@ extends CardEffect
 ## Edge cases: None
 ## Rules: None
 ## Interactions: None
-## Implementation notes: None
+## Implementation notes: apply_play_cost reports only whether the discard
+##   was paid; the engine plays a declined card when its rank fits without
+##   the -4 against the battle rank limit (at All Together the most advanced
+##   opponent's zone, AT-5.3.2.1; hunterdurbin/godzilla-sim-issue-tracker#333).
 
 
 func get_bot_tags() -> Array[String]:
@@ -33,18 +36,17 @@ func get_play_rank_modifier_for_card(ctx: EffectContext, target_card: Dictionary
 
 
 func apply_play_cost(ctx: EffectContext, _zone_index: int) -> bool:
-	# 'May' effect: prompt whenever a discard is available so the player can cycle.
-	# Skipping is fine as long as the base rank already fits.
-	var base_rank_fits: bool = ctx.card_data.get("rank", 99) <= ctx.opponent.monster_zone
+	# 'May' cost: report paid / declined only. A declined play goes ahead
+	# when rank 8 fits without the reduction (the engine's call:
+	# hunterdurbin/godzilla-sim-issue-tracker#333). Prompt whenever a discard
+	# is available, so the player can cycle.
 	if not _has_godzilla_in_hand(ctx):
-		return base_rank_fits
+		return false
 	var filter := func(card: Dictionary) -> bool:
 		return CardEnums.CardTrait.GODZILLA in card.get("traits", [])
 	var discarded := await ctx.effect_handler.select_hand_card(
 		ctx.owner.player_id, filter, tr("STR_EFF_ESC01_001_PROMPT"), true)
-	if not discarded.is_empty():
-		return true
-	return base_rank_fits
+	return not discarded.is_empty()
 
 
 func get_counter_power_modifier(ctx: EffectContext) -> int:

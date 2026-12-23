@@ -40,7 +40,7 @@ func can_play_as_monster(ctx: EffectContext) -> bool:
 
 func apply_play_cost(ctx: EffectContext, zone_index: int) -> bool:
 	if zone_index != -1:
-		return true # Not a monster alt-cost play
+		return true # No cost on a battle play
 	var rank3_cards: Array[Dictionary] = []
 	for card in ctx.owner.monster_deck:
 		if card.get("rank", 0) == 3:
