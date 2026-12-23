@@ -7,11 +7,11 @@ extends Node
 ##
 ## The game-start flow is MatchHost's (ADR 0014): on a host it offers the
 ## choice to a seat here through GameBoardLocalSeats (start_choice /
-## start_waiting), takes the answer (the board's first-player sink, or a
-## client's RPC) and the board calls finish() once the first player is
-## decided. The chooser opens only at Head-to-head: at All Together the first
-## player is drawn (AT-4.2.1; hunterdurbin/godzilla-sim-issue-tracker#269), so
-## "go second" names the one opponent.
+## start_waiting), takes the answer (`chosen_here`, or a client's RPC) and
+## the board calls finish() once the first player is decided. The chooser
+## opens only at Head-to-head: at All Together the first player is drawn
+## (AT-4.2.1; hunterdurbin/godzilla-sim-issue-tracker#269), so "go second"
+## names the one opponent.
 
 var _board: Node
 var _session: GameSession
@@ -46,6 +46,13 @@ func start_choice(p_chooser_id: int) -> void:
 func start_waiting() -> void:
 	choosing = true
 	_show_waiting()
+
+
+## On a host / solo board, when the seat choosing at this screen
+## (`chooser_id`) has picked `chosen_id`: MatchHost decides it once the press
+## has returned (the first turn starts after the buttons have gone).
+func chosen_here(chosen_id: int) -> void:
+	_session.match_host.first_player_chosen.call_deferred(chooser_id, chosen_id)
 
 
 ## Tear down the choice UI after the result resolved.
@@ -146,7 +153,7 @@ func _on_chosen(go_first: bool) -> void:
 		return
 	var chosen_id: int = chooser_id if go_first else _table.head_to_head_opponent_seat(chooser_id)
 
-	# Local: the board's sink hands it to MatchHost; client: sent to the host. The
+	# Local: `chosen_here` hands it to MatchHost; client: sent to the host. The
 	# buttons go once the policy accepts the choice (refused, they stay).
 	_board.input_router.submit(BoardIntent.choose_first_player(chooser_id, chosen_id, &"first_player_button"),
 			_cleanup_ui)

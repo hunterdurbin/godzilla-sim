@@ -5,11 +5,14 @@ extends Node
 ## each hand's face. scenes/board/modules/README.md, `board_layout_controller.gd` row.
 
 var _board: GameBoard
+## The board's session (BoardModule.find_session, kept from _ready).
+var _session: GameSession
 var _table: TableView
 
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
 
 
@@ -264,6 +267,6 @@ func _hand_face_down(seat: int) -> bool:
 		return seat != 0 and not _board._bot_cards_visible
 	if _table.is_lesson():
 		# Lesson: the scripted seat's hand is face down, the human's face up
-		return _board._session.is_automated_seat(seat)
+		return _session.is_automated_seat(seat)
 	# Solo: every hand always face-up
 	return false

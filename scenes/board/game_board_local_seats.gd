@@ -20,7 +20,7 @@ func _init(board: GameBoard) -> void:
 ## back through the board's first-player sink). Another seat here waits,
 ## unless the chooser is played here too: then the board shows the choice.
 func offer_first_player_choice(seat: int, chooser: int) -> void:
-	var table := _board._session.table
+	var table := _board.session.table
 	if seat == chooser:
 		_board.play_start_sounds(GameBoard.StartMoment.CHOICE_OFFERED)
 		_board._first_player.start_choice(chooser)

@@ -32,10 +32,6 @@ class RecordingCommands extends MatchCommands:
 		calls.append(["choice", index])
 
 
-class FakeSession extends RefCounted:
-	var commands := RecordingCommands.new()
-
-
 ## EndGameController's concede, recorded.
 class FakeEndGame extends RefCounted:
 	var conceded: Array[int] = []
@@ -46,36 +42,39 @@ class FakeEndGame extends RefCounted:
 
 ## The board fields the router's executor reads, and a log of the calls.
 class FakeBoard extends Node:
-	var _session := FakeSession.new()
+	## The GameSession the router finds (BoardModule.find_session): its
+	## commands record, and its match (a client's, no engine) is one blank
+	## seat whose turn it is.
+	var session: GameSession
+	## The session's commands, recorded.
+	var commands := RecordingCommands.new()
 	var end_game := FakeEndGame.new()
 	var trail: Array[String] = []
 	## The board's FlightQueue (BoardInputRouter tells it of a drop); null
 	## unless a test sets one.
 	var flight_queue: FlightQueue = null
-	## Every seat's hand, for a PLAY's hand index.
-	var hand_state := PlayerState.new(0)
+	## Seat 0's player state, for a PLAY's hand index.
+	var hand_state: PlayerState:
+		get: return session.match.player(0)
 	## The board's one open ask (BoardAsks): the router stages intents there.
 	var asks: BoardAsks = null
 
 	## Named GameBoard and holding a GameSession, so the router's
-	## `BoardModule.find_table` finds its (unbound) TableView.
+	## `BoardModule.find_session` / `find_table` find it (its TableView
+	## unbound).
 	func _init() -> void:
 		name = "GameBoard"
-		var session := GameSession.new()
+		session = GameSession.new()
 		session.name = "GameSession"
+		session.commands = commands
+		session.client_match.seat_blanks(1)
 		var sync := MultiplayerSync.new()
 		sync.name = "MultiplayerSync"
 		session.add_child(sync)
 		add_child(session)
 
-	func _get_player_state(_seat: int) -> PlayerState:
-		return hand_state
-
 	func _before_action_sent() -> void:
 		trail.append("before_action_sent")
-
-	func _get_current_pid() -> int:
-		return 0
 
 
 class RecordingSelection extends SelectionController:
@@ -194,7 +193,7 @@ func test_the_default_policy_allows_every_kind() -> void:
 func test_under_the_default_policy_an_answer_runs() -> void:
 	assert_bool(_router.submit(_choice_answer(2))).is_true()
 
-	assert_array(_board._session.commands.calls).is_equal([["choice", 2]])
+	assert_array(_board.commands.calls).is_equal([["choice", 2]])
 	assert_int(_committed.size()).is_equal(1)
 	assert_array(_refused).is_empty()
 
@@ -209,7 +208,7 @@ func test_a_refused_commit_is_signalled_and_nothing_runs() -> void:
 	assert_bool(ran).is_false()
 	assert_array(_refused).contains_exactly([intent])
 	assert_array(_committed).is_empty()
-	assert_array(_board._session.commands.calls).is_empty()
+	assert_array(_board.commands.calls).is_empty()
 	assert_bool(cleanup_ran[0]).override_failure_message(
 			"a refused intent ran its step cleanup (the prompt would close)").is_false()
 
@@ -231,7 +230,7 @@ func test_an_allowed_intent_runs_its_cleanup_before_the_executor() -> void:
 	_router.submit(intent, func() -> void: order.append("cleanup"))
 
 	assert_array(order).contains_exactly(["cleanup", "before_action_sent"])
-	assert_array(_board._session.commands.calls).is_equal(
+	assert_array(_board.commands.calls).is_equal(
 			[["submit_action", CardEnums.ActionType.PASS, {}]])
 
 
@@ -371,7 +370,7 @@ func test_a_card_dropped_on_its_place_plays_as_dropped_for_this_board() -> void:
 	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_MONSTER, "M", -1, &"drag"))
 
 	assert_array(queue.dropped).contains_exactly(["B", "S", "M"])
-	assert_int(_board._session.commands.calls.size()).is_equal(3)
+	assert_int(_board.commands.calls.size()).is_equal(3)
 
 
 func test_a_discard_drop_a_button_play_or_a_refused_drop_is_no_drop() -> void:

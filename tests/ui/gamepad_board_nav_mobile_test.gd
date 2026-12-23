@@ -242,7 +242,7 @@ func _ready() -> void:
 func _check_board_calls(board: Node, mobile: MobileLayout) -> void:
 	board.turn_tracker.apply_turn_tracker(1, CardEnums.GamePhase.COUNTER)
 	var want: String = tr("STR_GB_TURN_HEADER_FMT") \
-			.replace("{N}", str(board._session.match.turn_number())) \
+			.replace("{N}", str(board.session.match.turn_number())) \
 			.replace("{PLAYER}", GameLog.player_name(1)) \
 			.replace("{PHASE}", CardEnums.phase_to_string(CardEnums.GamePhase.COUNTER))
 	assert(mobile._mobile_phase_label.text == want,

@@ -7,7 +7,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 
 | File | Role |
 |---|---|
-| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game |
+| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bot_player`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
 | `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
@@ -259,7 +259,7 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
 - **Reading it.** A board module keeps `BoardModule.find_table(self)` from
   its `_ready` (the same object for the session's lifetime), the one place
   an unbound view comes from; GameBoard, which owns the session, reads
-  `_session.table`. GameBoard's seat flags are gone
+  `session.table`. GameBoard's seat flags are gone
   (`_is_lobby_bot`, `is_hotseat_game`, `is_lesson_game`, `is_bot_game`,
   `is_multiplayer_game`), and so are its `acting_seat()` forwarder and
   `head_to_head_opponent_seat()` (modules ask the view), and its
@@ -400,10 +400,10 @@ hand's cost modifiers and CP previews, the badge marks), `threat_mod(seat)`,
   per-seat list's entry, or the no-label value past its end) and
   `MatchView.badge_marks(zone_cp, threat, zone_total_cp)` serve both
   adapters.
-- **Readers.** GameBoard's `_sync_boards`, `_get_player_state` and the
-  client monster gradients; LookController, LogOutline, MobileLayout's
-  CP tray, SelectionController (its playable lists, drag targets, battle
-  zones, restored buttons), TurnTrackerModule, EndGameController's client
+- **Readers.** GameBoard's `_sync_boards` and the client monster
+  gradients; LookController, LogOutline, MobileLayout's CP tray,
+  SelectionController (its playable lists, drag targets, battle zones,
+  restored buttons), TurnTrackerModule, EndGameController's client
   stats, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
   MatchHost and EffectUIRouter (the turn seat), AllTogetherLayout, and the
   harness (headless test client, online pilot).

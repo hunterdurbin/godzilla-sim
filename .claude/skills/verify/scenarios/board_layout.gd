@@ -15,7 +15,7 @@ func run(v: Node) -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GameSettings.turn_outline_effect = 6 # solid: no pulse between runs (in memory only)
 	var seats: int = v.gs.seat_count()
-	var table: TableView = v.board._session.table
+	var table: TableView = v.board.session.table
 	var first: int = 0 if table.is_head_to_head() else v.tm.first_player_id
 	await _until_turn(v, first)
 	_refresh_outline(v)

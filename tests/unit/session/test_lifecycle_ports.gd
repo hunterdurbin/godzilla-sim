@@ -201,7 +201,7 @@ func test_host_rematch_payload_needs_a_dictionary() -> void:
 func test_claim_win_asks_the_host_board_by_seat_and_ends_the_game() -> void:
 	_as_host()
 	var session: GameSession = auto_free(GameSession.new())
-	session.turn_manager = TurnManager.new()
+	session._turn_manager = TurnManager.new()
 	MatchFactory.setup_from_save(session.turn_manager, {})
 	_sync._session = session
 

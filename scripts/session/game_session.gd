@@ -36,13 +36,19 @@ signal match_reset
 @warning_ignore("unused_signal") # emitted by MultiplayerSync, not this class
 signal client_state_applied
 
-var turn_manager: TurnManager # Only exists on host/solo
+## The match's engine; host / solo only (null on a client). Read-only:
+## start_host_session builds it and discard_match tears it down and drops
+## it, the only writers (hunterdurbin/godzilla-sim-issue-tracker#281).
+var turn_manager: TurnManager:
+	get: return _turn_manager
+var _turn_manager: TurnManager
 ## The host's match flow (ADR 0014); set by host_match on a host (GameBoard
 ## hosting or solo, the dedicated server's HeadlessBoard), null on a client.
 var match_host: MatchHost
 ## The board's send port for game actions and engine-choice answers
 ## (ADR 0009). Local (this session's engine) by default; a client board
-## installs a RemoteMatchCommands, and the board a first-player sink.
+## installs a RemoteMatchCommands, and a host / solo board one whose
+## first-player sink is FirstPlayerUI.chosen_here.
 var commands: MatchCommands = LocalMatchCommands.new(self)
 var bot_player: BotPlayer
 var replay_recorder: ReplayRecorder
@@ -315,7 +321,7 @@ func discard_match() -> void:
 		match_host.teardown()
 	if turn_manager:
 		turn_manager.teardown()
-	turn_manager = null
+	_turn_manager = null
 
 
 ## Construct a fresh TurnManager for the host/solo path: runs setup() or
@@ -326,7 +332,7 @@ func discard_match() -> void:
 func start_host_session(card_data_node: Node, viewer_seat: int, loaded_save: Dictionary = {}, config: SessionConfig = null) -> TurnManager:
 	var cfg := config if config else SessionConfig.from_singletons()
 	discard_match() # a rematch over a live TurnManager (the headless board's)
-	turn_manager = TurnManager.new()
+	_turn_manager = TurnManager.new()
 	var lesson_input: LessonPlayerInput = null
 	if cfg.is_lesson:
 		# The lesson answers its scripted seat and paces the engine

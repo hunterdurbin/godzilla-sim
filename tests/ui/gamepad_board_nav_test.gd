@@ -289,7 +289,7 @@ func _ready() -> void:
 
 	# --- The End Main confirmation is the one jail whose cursor sits ON the
 	# Confirm button — there the glyph advertises A (pad_confirm) again ---
-	var turn_seat: int = board._get_current_pid()
+	var turn_seat: int = board.session.match.current_seat()
 	board.asks.open(EndMainConfirmStage.new(turn_seat))
 	await _tick(2)
 	assert(board.confirm_glyph.action == &"pad_confirm",
@@ -519,9 +519,9 @@ func _ready() -> void:
 	# hand (P2, physically the TOP fan) is wired to the top board and the
 	# opponent row (P1, bottom fan) to the bottom board. Flip the pid
 	# directly: the real End-Main flow is effect/prompt-dependent (flaky in
-	# a random solo game) and the nav only reads _get_current_pid(). Runs
+	# a random solo game) and the nav only reads session.match.current_seat(). Runs
 	# BEFORE the post-play legs drain player1's hand. ---
-	board.turn_manager.game_state.current_player_id = 1
+	board.session.turn_manager.game_state.current_player_id = 1
 	nav._map.clear_history()
 	nav._enter_element("top_z3")
 	await _tick(1)
@@ -551,7 +551,7 @@ func _ready() -> void:
 		"P2 turn: debug hand row not wired to the top board")
 	assert(dbg["opp_hand_0"]["edges"]["up"] == BoardNavGraph.HAND_EXITS,
 		"P2 turn: debug opp row not wired to the bottom board")
-	board.turn_manager.game_state.current_player_id = 0
+	board.session.turn_manager.game_state.current_player_id = 0
 	nav._map.clear_history()
 	nav._enter_element("bot_z2")
 	await _tick(1)
@@ -701,7 +701,7 @@ func _ready() -> void:
 	assert(nav._element == "bot_z2",
 		"churn relocation should pick the history element: %s" % nav._element)
 	_assert_no_focus(board, "after button churn")
-	sel.update_action_buttons(board.turn_manager.rules_engine.get_valid_actions(board.turn_manager.game_state))
+	sel.update_action_buttons(board.session.turn_manager.rules_engine.get_valid_actions(board.session.turn_manager.game_state))
 	await _tick(1)
 
 	# --- Direct play from hand browse (A dispatches by card type) ---
@@ -723,7 +723,7 @@ func _ready() -> void:
 		await _tick(3)
 		assert(not board.asks.is_open(CardPickStage.KIND), "direct play left card selection dangling")
 		if board.asks.is_open(ZoneSlotStage.KIND):
-			var expected := "bot_z%d" % board.turn_manager.game_state.get_current_player().monster_zone
+			var expected := "bot_z%d" % board.session.turn_manager.game_state.get_current_player().monster_zone
 			assert(nav._element == expected,
 				"battle-card zone selection should park on the monster zone: %s" % nav._element)
 			await _press_b()
@@ -748,7 +748,7 @@ func _ready() -> void:
 	# steer a later leg's history tie-break (top_z1 would hijack the
 	# stack_0-left walk below).
 	var gate_zone := 5
-	board.asks.open(ZoneSlotStage.new(board._get_current_pid(), gate_card.card_data.get("id", ""),
+	board.asks.open(ZoneSlotStage.new(board.session.match.current_seat(), gate_card.card_data.get("id", ""),
 			[gate_zone - 1]))
 	await _tick(2)
 	assert(nav._mode == "card_to_zone", "synthesized zone select missed the nav module: %s" % nav._mode)
@@ -839,7 +839,7 @@ func _ready() -> void:
 
 	# --- Effects area: stack rows as cursor stops + the Select toggle ---
 	var stack: EffectStackPanel = board.effect_stack
-	var local_pid: int = board._session.table.viewer()
+	var local_pid: int = board.session.table.viewer()
 	stack.show_stack([
 		{"base_id": "ESD01-016", "label": "Pending A", "player_id": local_pid, "status": "pending"},
 		{"base_id": "ESD01-016", "label": "Pending B", "player_id": local_pid + 1, "status": "pending"},
@@ -939,7 +939,7 @@ func _ready() -> void:
 		"cursor did not restore to the discard after the viewer: %s" % nav._element)
 
 	# A on a zone with cards opens the zone stack viewer, same round-trip.
-	var roam_player: Variant = board._get_player_state(local_pid)
+	var roam_player: Variant = board.session.match.player(local_pid)
 	if not roam_player.current_monster.is_empty():
 		nav._enter_element("bot_z%d" % roam_player.monster_zone)
 		await _tick(1)
@@ -1031,7 +1031,7 @@ func _ready() -> void:
 	# (hunterdurbin/godzilla-sim-issue-tracker#276). A match can end mid play
 	# stage (card_to_zone here): the reset closes it and clears the cursor's
 	# mode ---
-	var stage_seat: int = board._get_current_pid()
+	var stage_seat: int = board.session.match.current_seat()
 	# No card needed: the battle-card zones (the hand may be empty by now).
 	board.asks.open(ZoneSlotStage.new(stage_seat, "", board.selection.battle_zones(stage_seat, "")))
 	await _tick(2)
@@ -1095,7 +1095,7 @@ func _test_all_together_choose_opponent() -> void:
 	board.session_config_override = cfg
 	get_tree().root.add_child(board)
 	await _tick(30)
-	var tm: TurnManager = board.turn_manager
+	var tm: TurnManager = board.session.turn_manager
 	for _i in range(400):
 		if tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
 			break

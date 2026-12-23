@@ -17,6 +17,8 @@ extends Node
 signal fab_toggled(expanded: bool)
 
 var _board: Node
+## The board's session (BoardModule.find_session, kept from _ready).
+var _session: GameSession
 var _table: TableView
 
 # --- Mobile state ---
@@ -75,6 +77,7 @@ var _mobile_chat_bar_lift: float = 0.0
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
 	set_process(false) # Only while the chat bar is open (open_chat_bar)
 
@@ -84,9 +87,6 @@ func _process(_delta: float) -> void:
 
 
 # --- Board bridge: state/helpers still owned elsewhere ---
-var _session: GameSession:
-	get: return _board._session
-
 var action_panel: Control:
 	get: return _board.action_panel
 var btn_play_battle: Button:
@@ -163,10 +163,6 @@ var monster_deck_view_stacked: CheckButton:
 	get: return _board.monster_deck_view_stacked
 var zone_stack_view_close: Button:
 	get: return _board.zone_stack_view_close
-
-func _get_player_state(pid: int) -> PlayerState:
-	return _board._get_player_state(pid)
-
 
 # --- The phone layout: its build, the trays, the FAB, the chat bar, and the calls the board makes ---
 

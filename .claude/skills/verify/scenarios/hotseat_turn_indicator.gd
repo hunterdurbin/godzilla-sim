@@ -14,7 +14,7 @@ func run(v: Node) -> void:
 	# The defaults, in memory only (settings.cfg is never saved here).
 	GameSettings.turn_outline_mode = GameSettings.IndicatorMode.OWN_TURN
 	GameSettings.turn_alert_mode = GameSettings.IndicatorMode.OWN_TURN
-	var table: TableView = v.board._session.table
+	var table: TableView = v.board.session.table
 	var bot: bool = table.has_kind(TableView.SeatKind.BOT)
 	if not await v.until_turn(0):
 		v.note("FAIL seat 0 never got its main phase")

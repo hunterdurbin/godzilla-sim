@@ -115,7 +115,7 @@ func test_the_replay_keeps_every_flight_with_its_ids() -> void:
 	game_session.add_child(sync)
 	board.add_child(game_session)
 	add_child(board)
-	game_session.turn_manager = tm
+	game_session._turn_manager = tm
 	game_session.events = tm.events
 	var recorder := game_session.setup_replay_recorder()
 
@@ -127,5 +127,5 @@ func test_the_replay_keeps_every_flight_with_its_ids() -> void:
 		recorded.append_array(snap.get("flights", []))
 	assert_int(recorded.size()).is_equal(1)
 	assert_array(recorded[0][CardFlight.KEY_CARD_IDS]).contains_exactly(["D0", "D1"])
-	game_session.turn_manager = null
+	game_session._turn_manager = null
 	tm.teardown()

@@ -85,7 +85,7 @@ func _run_layout(label: String, mobile: bool, local_pid: int) -> void:
 	get_tree().root.add_child(board)
 	await _tick(40) # solo game boot + (mobile) restyle settle
 	_check(board.mobile.is_mobile_layout == mobile, "%s: mobile layout is %s" % [label, board.mobile.is_mobile_layout])
-	var viewer: int = board._session.table.viewer()
+	var viewer: int = board.session.table.viewer()
 	_check(viewer == local_pid, "%s: local seat is %d" % [label, viewer])
 	var targets: BoardTargets = board.get_node_or_null("BoardTargets") as BoardTargets
 	_check(targets != null, "%s: GameBoard has no BoardTargets module" % label)
@@ -156,7 +156,7 @@ func _check_names(label: String, board: Node, targets: BoardTargets) -> void:
 ## P1 = Player1Board); the local seat is the bottom board.
 func _check_seats(label: String, board: Node, targets: BoardTargets) -> void:
 	var mid_y: float = board.get_viewport().get_visible_rect().size.y / 2.0
-	var viewer: int = board._session.table.viewer()
+	var viewer: int = board.session.table.viewer()
 	for seat in [0, 1]:
 		var seat_board: Control = board.board_for(seat)
 		var bottom: bool = seat == viewer
@@ -220,7 +220,7 @@ func _check_groups_and_cards(label: String, board: Node, targets: BoardTargets) 
 		var card_id := CardUtils.base_id(card.card_data)
 		_check(targets.control_of("card %s @ Player1Hand" % card_id) == card,
 			"%s: card %s @ Player1Hand did not resolve to the hand card" % [label, card_id])
-	var monster_zone := int(board._session.turn_manager.game_state.players[0].monster_zone)
+	var monster_zone := int(board.session.turn_manager.game_state.players[0].monster_zone)
 	var zone_card: Control = board.board_for(0).zone_slots[monster_zone - 1].get_card()
 	if zone_card != null and "card_data" in zone_card:
 		var monster_id := CardUtils.base_id(zone_card.card_data)

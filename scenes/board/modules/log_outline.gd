@@ -10,11 +10,14 @@ extends Node
 ## (row H7).
 
 var _board: Node
+## The board's session (BoardModule.find_session, kept from _ready).
+var _session: GameSession
 var _overlay: LogOutlineOverlay
 
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_overlay = _board.get_node_or_null("LogOutlineOverlay") as LogOutlineOverlay
 	var view: GameLogView = _board.get_node_or_null("LogPanel/LogVBox/LogView") as GameLogView
 	if _overlay == null or view == null:
@@ -28,14 +31,14 @@ func _ready() -> void:
 func _players() -> Array:
 	var out: Array = []
 	for pid: int in range(_board.player_boards.size()):
-		var player: PlayerState = _board._get_player_state(pid) if _has_state() else null
+		var player: PlayerState = _session.match.player(pid) if _has_state() else null
 		if player:
 			out.append(player)
 	return out
 
 
 func _has_state() -> bool:
-	return _board._session.match.has_state()
+	return _session.match.has_state()
 
 
 func _rects(loc: Dictionary, card: bool) -> Array[Rect2]:

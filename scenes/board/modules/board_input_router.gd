@@ -88,8 +88,15 @@ var policy: IntentPolicy = IntentPolicy.new():
 		policy_answers_changed()
 
 var _board: Node
+## The session (BoardModule.find_session, kept from _ready): its commands
+## port and its match.
+var _session: GameSession
 ## The session's TableView, kept from _ready: the seat that looks (`viewer`).
 var _table: TableView
+## The match as this screen shows it (GameSession.match, read fresh: the
+## host adapter while an engine runs, the client one otherwise).
+var _match: MatchView:
+	get: return _session.match
 var _sel: SelectionController
 ## Router-owned button -> the handler its `pressed` runs; `press_button`
 ## runs the same handler for the pad.
@@ -105,6 +112,7 @@ var _last_refused_frame: int = -1
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
 
 
@@ -260,7 +268,7 @@ func _refuse(intent: BoardIntent) -> void:
 func _execute(intent: BoardIntent, hand_index: int) -> void:
 	# The port is named in full on purpose: check_board_intents.py accepts a
 	# submit_action only on `<...>session.commands`.
-	var commands: MatchCommands = _board._session.commands
+	var commands: MatchCommands = _session.commands
 	match intent.kind:
 		BoardIntent.Kind.PLAY:
 			var params := {"hand_index": hand_index}
@@ -269,13 +277,13 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 			if intent.strategy_idx >= 0:
 				params["strategy_index"] = intent.strategy_idx
 			_board._before_action_sent()
-			_board._session.commands.submit_action(intent.action, params)
+			_session.commands.submit_action(intent.action, params)
 		BoardIntent.Kind.END_MAIN:
 			var asks := _asks()
 			if asks != null:
 				asks.close_stage() # End Main's own press, with a stage somehow open
 			_board._before_action_sent()
-			_board._session.commands.submit_action(CardEnums.ActionType.PASS)
+			_session.commands.submit_action(CardEnums.ActionType.PASS)
 		BoardIntent.Kind.ANSWER:
 			_answer(intent, commands)
 		BoardIntent.Kind.CONFIRM_ADVANCE:
@@ -290,13 +298,13 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 # --- Widget signals -> intents ---
 
 func _on_action_pressed(action: CardEnums.ActionType) -> void:
-	submit(BoardIntent.begin_action(_board._get_current_pid(), action, &"action_button"))
+	submit(BoardIntent.begin_action(_match.current_seat(), action, &"action_button"))
 
 
 ## End Main asks for the pass confirmation when the player's setting says
 ## so; otherwise it passes.
 func _on_end_main_pressed() -> void:
-	var seat: int = _board._get_current_pid()
+	var seat: int = _match.current_seat()
 	if _board.turn_tracker.player_settings[seat].get("confirm_main_phase_pass", false):
 		submit(BoardIntent.begin_end_main(seat, &"end_main_button"))
 	else:
@@ -304,7 +312,7 @@ func _on_end_main_pressed() -> void:
 
 
 func _on_cancel_pressed() -> void:
-	submit(BoardIntent.cancel(_board._get_current_pid(), &"cancel_button"))
+	submit(BoardIntent.cancel(_match.current_seat(), &"cancel_button"))
 
 
 ## Confirm answers the advance confirmation while one is shown
@@ -498,7 +506,7 @@ func play_hand_card(hand: CardManager, card: Control, action: CardEnums.ActionTy
 	var asks := _asks()
 	if asks == null or asks.is_open():
 		return false
-	var seat: int = _board._get_current_pid()
+	var seat: int = _match.current_seat()
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 	var pick := BoardIntent.pick_hand_card(seat, card_id, action, &"", BoardIntent.PROBE)
 	if not allows(pick):
@@ -566,7 +574,7 @@ func _answer(intent: BoardIntent, commands: MatchCommands) -> void:
 func _hand_index(seat: int, card_id: String) -> int:
 	if card_id.is_empty():
 		return -1
-	var hand: Array = _board._get_player_state(seat).hand
+	var hand: Array = _match.player(seat).hand
 	for i in range(hand.size()):
 		if hand[i].get("id", "") == card_id:
 			return i
@@ -582,7 +590,7 @@ func _cards(cards: Array) -> Array[Dictionary]:
 
 ## Each id's hand index, in order; an id matches one hand card at most.
 func _hand_indices(seat: int, card_ids: Array) -> Array[int]:
-	var hand: Array = _board._get_player_state(seat).hand
+	var hand: Array = _match.player(seat).hand
 	var indices: Array[int] = []
 	for card_id: String in card_ids:
 		for i in range(hand.size()):

@@ -16,13 +16,6 @@ signal lesson_exit_requested
 @warning_ignore("unused_signal") # emitted by SystemMenuController
 signal lesson_restart_requested
 
-## Forwarding property into GameSession (session owns it; only exists on
-## host/solo). Kept under the old name during extraction so existing code
-## keeps working. Read-only: a match is replaced or dropped only through the
-## session (start_host_session, discard_match), which tears the old one down
-## (hunterdurbin/godzilla-sim-issue-tracker#281).
-var turn_manager: TurnManager:
-	get: return _session.turn_manager
 const CardScript := preload("res://scenes/cards/card.gd")
 ## The moments of a hosted start that sound (play_start_sounds): the human
 ## here is offered the first-player choice, the first player is decided, a
@@ -30,15 +23,6 @@ const CardScript := preload("res://scenes/cards/card.gd")
 enum StartMoment { CHOICE_OFFERED, DECIDED, RESUMED }
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 
-# Replay recording (owned by GameSession; forwarding property)
-var replay_recorder: ReplayRecorder:
-	get: return _session.replay_recorder
-	set(v): _session.replay_recorder = v
-
-# Bot state (bot_player owned by GameSession; forwarding property)
-var bot_player: BotPlayer:
-	get: return _session.bot_player
-	set(v): _session.bot_player = v
 ## Test/verify only: the match this board starts instead of
 ## SessionConfig.from_singletons() (set before the board enters the tree). No
 ## menu offers an All Together table until local setup
@@ -54,10 +38,11 @@ var _pending_indicator_label: Label = null
 var _action_submitted_ms: int = 0
 const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before we call the server unresponsive
 
-# Session layer. _sync owns the @rpc contract at a stable NodePath
+## scripts/session/README.md, `game_session.gd` row.
+@onready var session: GameSession = $GameSession
+# _sync owns the @rpc contract at a stable NodePath
 # (GameBoard/GameSession/MultiplayerSync) so RPCs route identically on host
 # and client; its methods forward back here while extraction is in progress.
-@onready var _session: GameSession = $GameSession
 @onready var _sync: MultiplayerSync = $GameSession/MultiplayerSync
 ## scenes/board/modules/README.md, `log_chat.gd` row.
 @onready var log_chat: LogChat = $LogChat
@@ -224,13 +209,6 @@ var _leave_dialog: ConfirmationDialog = null
 var _action_pending: bool = false
 
 
-# Which player went first (the turn tracker's * indicator, saves, stats).
-# Owned by GameSession (forwarding property for the board's modules).
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _first_player_id: int:
-	get: return _session.first_player_id
-	set(v): _session.first_player_id = v
-
 ## In-flight host->client prompt, owned by MultiplayerSync (forwarding
 ## property — overlay request senders still write it during extraction).
 var _pending_interaction: Dictionary:
@@ -263,23 +241,23 @@ func _ready() -> void:
 
 	# Which Table, how each seat is filled and whose side this screen shows
 	# (SeatFillPolicy): bound once, before anything asks the view.
-	_session.bind_table(session_config_override)
+	session.bind_table(session_config_override)
 	# Game actions and engine-choice answers leave through one port (ADR 0009):
 	# a client sends them to the host, a host / solo board to its own engine.
-	if _session.table.has_remote_seats() and not NetworkManager.is_host():
-		_session.commands = RemoteMatchCommands.new(_sync)
+	if session.table.has_remote_seats() and not NetworkManager.is_host():
+		session.commands = RemoteMatchCommands.new(_sync)
 	else:
-		_session.commands = LocalMatchCommands.new(_session, _on_first_player_chosen_here)
+		session.commands = LocalMatchCommands.new(session, _first_player.chosen_here)
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
-	log_view.viewer_seat = GameLog.NO_VIEWER if _session.table.plays_every_seat() else _session.table.viewer()
+	log_view.viewer_seat = GameLog.NO_VIEWER if session.table.plays_every_seat() else session.table.viewer()
 	log_view.string_resolver = _resolve_translated_text
 
 	# Wire hand CardManagers to PlayerBoards; each board lays itself out for
 	# the view's viewer (hunterdurbin/godzilla-sim-issue-tracker#286).
 	for seat in range(player_boards.size()):
 		player_boards[seat].hand_manager = player_hands[seat]
-		player_boards[seat].viewer_seat = _session.table.viewer()
+		player_boards[seat].viewer_seat = session.table.viewer()
 
 	# Rearrange layout for client so local player sees their board at bottom
 	layout.arrange_for_local_player()
@@ -315,13 +293,13 @@ func _ready() -> void:
 	# hunterdurbin/godzilla-sim-issue-tracker#278).
 	_router.board_asks = asks
 
-	if not _session.table.has_remote_seats() or NetworkManager.is_host():
+	if not session.table.has_remote_seats() or NetworkManager.is_host():
 		# Host / solo: the host's match flow is MatchHost's (ADR 0014). It
 		# seeds, builds and wires each match, routes each seat's events
 		# (this screen's seats through GameBoardLocalSeats) and decides the
 		# first player; the board redraws and keeps its own wiring
 		# (_connect_match_signals, on every match the session builds).
-		var host := _session.host_match(GameBoardLocalSeats.new(self),
+		var host := session.host_match(GameBoardLocalSeats.new(self),
 				func(_seat: int) -> bool: return false) # the claimant's opponent hosts: never
 		host.log_message.connect(log_chat.append_message)
 		host.match_changed.connect(_on_match_changed)
@@ -331,16 +309,16 @@ func _ready() -> void:
 		host.rematch_declined_by.connect(end_game.show_rematch_declined.unbind(1))
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 		host.rematch_agreed.connect(execute_rematch)
-		_session.session_started.connect(_connect_match_signals)
+		session.session_started.connect(_connect_match_signals)
 		# A save to resume (Extras, the board editor, a lesson's snapshot).
 		var loaded_save: Dictionary = GameSerializer.pending_load
 		GameSerializer.pending_load = {}
-		_session.match_host.prepare(session_config_override, loaded_save)
+		session.match_host.prepare(session_config_override, loaded_save)
 		_on_hosted_match_prepared()
 	else:
 		# Client: a blank seat each until the host's first state broadcast
-		_session.client_match.seat_blanks(_session.table.seat_count())
-		GameLog.player_names[_session.table.viewer()] = GameSettings.player_name
+		session.client_match.seat_blanks(session.table.seat_count())
+		GameLog.player_names[session.table.viewer()] = GameSettings.player_name
 		# If this is a reconnect (is_in_game was set before scene load), the host
 		# already sent state before this scene existed — request a fresh broadcast.
 		if NetworkManager.is_in_game:
@@ -356,10 +334,10 @@ func _ready() -> void:
 	input_router.policy_changed.connect(refresh_actions)
 	# The controller cursor follows the open ask (mode = AskView.kind).
 	asks.view_changed.connect(_on_ask_view_changed)
-	_session.match_reset.connect(_on_match_reset)
+	session.match_reset.connect(_on_match_reset)
 
 	# Listen for disconnects in multiplayer
-	if _session.table.has_remote_seats():
+	if session.table.has_remote_seats():
 		NetworkManager.is_in_game = true
 		reconnect.setup()
 
@@ -368,14 +346,14 @@ func _ready() -> void:
 	# hover and reshuffle links.
 	look.setup()
 	hand.setup()
-	opponent_hand_button_stack.visible = not _session.table.has_remote_seats()
+	opponent_hand_button_stack.visible = not session.table.has_remote_seats()
 
 	# Bot card visibility toggle
-	if _session.table.has_kind(TableView.SeatKind.BOT):
+	if session.table.has_kind(TableView.SeatKind.BOT):
 		_setup_bot_visibility_toggle()
 
 	# Lobby-bot mode: show waiting banner + listen for arriving opponent
-	if _session.table.is_lobby_bot():
+	if session.table.is_lobby_bot():
 		_setup_lobby_bot_ui()
 
 	# Server-stall indicator (dedicated server only; relay/LAN games route
@@ -399,11 +377,11 @@ func _ready() -> void:
 
 	# Leave game confirmation dialog
 	_leave_dialog = ConfirmationDialog.new()
-	_leave_dialog.title = tr("STR_GB_EXIT_LESSON") if _session.table.is_lesson() else tr("STR_GB_LEAVE_TITLE")
+	_leave_dialog.title = tr("STR_GB_EXIT_LESSON") if session.table.is_lesson() else tr("STR_GB_LEAVE_TITLE")
 	# A lesson left partway starts again at step 1
 	# (hunterdurbin/godzilla-sim-issue-tracker#152 row 23).
-	_leave_dialog.dialog_text = tr("STR_GB_LEAVE_LESSON_PROMPT") if _session.table.is_lesson() else tr("STR_GB_LEAVE_PROMPT")
-	_leave_dialog.ok_button_text = tr("STR_GB_EXIT_LESSON") if _session.table.is_lesson() else tr("STR_GB_LEAVE_OK")
+	_leave_dialog.dialog_text = tr("STR_GB_LEAVE_LESSON_PROMPT") if session.table.is_lesson() else tr("STR_GB_LEAVE_PROMPT")
+	_leave_dialog.ok_button_text = tr("STR_GB_EXIT_LESSON") if session.table.is_lesson() else tr("STR_GB_LEAVE_OK")
 	_leave_dialog.cancel_button_text = tr("STR_COMMON_CANCEL")
 	_leave_dialog.confirmed.connect(system_menu.on_main_menu_pressed)
 	add_child(_leave_dialog)
@@ -436,9 +414,11 @@ func _ready() -> void:
 	# (deferred apply_mobile_layout) reparents these same buttons, so it
 	# keeps their disabled state.
 	selection.disable_action_buttons()
-	# Begin the match once the board is laid out (host/solo only)
-	if turn_manager:
-		call_deferred("_start_game")
+	# Begin the match once the board is laid out (host/solo only): MatchHost
+	# resumes a loaded save or decides the first player (a choice offered
+	# here comes through GameBoardLocalSeats).
+	if session.turn_manager:
+		session.match_host.begin.call_deferred()
 
 
 ## An All Together table (hunterdurbin/godzilla-sim-issue-tracker#231): a
@@ -449,7 +429,7 @@ func _ready() -> void:
 func _build_all_together_seats(seats: int) -> void:
 	if GameSettings.use_mobile_layout:
 		push_warning("All Together has no mobile layout (hunterdurbin/godzilla-sim-issue-tracker#211 row 22): the desktop one shows.")
-	all_together_layout.build(seats, _session.table.viewer())
+	all_together_layout.build(seats, session.table.viewer())
 	turn_tracker.ensure_seat_settings(seats)
 
 
@@ -457,11 +437,11 @@ func _build_all_together_seats(seats: int) -> void:
 ## this board's config (`session_config_override`, else the singletons'),
 ## the first and every rematch alike: the turn tracker's names and, for a
 ## table with more seats than the boards built so far (All Together), the
-## missing seats' boards, hands and auto settings. Begun by _start_game a
-## frame later.
+## missing seats' boards, hands and auto settings. Begun a frame later
+## (MatchHost.begin, deferred so the board is laid out first).
 func _on_hosted_match_prepared() -> void:
 	turn_tracker.show_player_names()
-	var seats: int = turn_manager.game_state.seat_count()
+	var seats: int = session.turn_manager.game_state.seat_count()
 	if seats > player_boards.size():
 		_build_all_together_seats(seats)
 
@@ -473,27 +453,12 @@ func _on_hosted_match_prepared() -> void:
 ## change come from MatchHost's match_changed (_on_match_changed, connected
 ## once in _ready), which also broadcasts.
 func _connect_match_signals() -> void:
-	var tm := turn_manager
+	var tm := session.turn_manager
 	if tm == null:
 		return
 	tm.awaiting_player_action.connect(_on_awaiting_action)
 	tm.turn_started.connect(_on_turn_started)
 	tm.events.play_cancelled.connect(_on_play_cancelled)
-
-
-## Begin the prepared hosted match, deferred from _ready and the rematch so
-## the board is laid out first: MatchHost resumes a loaded save or decides
-## the first player (a choice offered here comes through
-## GameBoardLocalSeats).
-func _start_game() -> void:
-	_session.match_host.begin()
-
-
-## The first-player sink: the seat that chooses at this screen (FirstPlayerUI's
-## chooser) picked `chosen_id`. Deferred: the first turn starts out of the
-## button press, after FirstPlayerUI has taken its buttons down.
-func _on_first_player_chosen_here(chosen_id: int) -> void:
-	_session.match_host.first_player_chosen.call_deferred(_first_player.chooser_id, chosen_id)
 
 
 ## The first player is decided, right before the first turn: the choice UI
@@ -524,7 +489,7 @@ func _on_match_resumed() -> void:
 ##   first player is decided;
 ## - a resumed save: game_setup.
 func play_start_sounds(moment: StartMoment) -> void:
-	var table := _session.table
+	var table := session.table
 	if moment == StartMoment.RESUMED:
 		SfxManager.play("game_setup")
 		return
@@ -555,8 +520,8 @@ func _on_bot_visibility_toggled(toggled_on: bool) -> void:
 
 
 func _apply_gradients_and_sync() -> void:
-	for i in range(turn_manager.game_state.players.size()):
-		var player: PlayerState = turn_manager.game_state.players[i]
+	for i in range(session.turn_manager.game_state.players.size()):
+		var player: PlayerState = session.turn_manager.game_state.players[i]
 		var board := board_for(i)
 		if not player.current_monster.is_empty():
 			board.apply_monster_gradient(player.current_monster)
@@ -570,18 +535,6 @@ func _notification(what: int) -> void:
 			mobile.apply_safe_area_insets()
 		if layout:
 			layout.position_hands.call_deferred()
-
-
-func _get_current_pid() -> int:
-	return _session.match.current_seat()
-
-
-func _get_player_state(pid: int) -> PlayerState:
-	return _session.match.player(pid)
-
-
-func _get_current_player() -> PlayerState:
-	return _get_player_state(_get_current_pid())
 
 
 ## `seat`'s PlayerBoard (`player_boards`), or null for a seat the table does
@@ -679,7 +632,7 @@ func _on_turn_started(player_id: int) -> void:
 func _on_awaiting_action(_valid_actions: Array) -> void:
 	_action_pending = false
 	_sync_boards()
-	if _session.table.kind(_get_current_pid()) != TableView.SeatKind.LOCAL:
+	if session.table.kind(session.match.current_seat()) != TableView.SeatKind.LOCAL:
 		selection.disable_action_buttons()
 
 
@@ -736,7 +689,7 @@ func _resolve_translated_text(text: String) -> String:
 ## hand or discard state. A seat played here gets its dragged card back from
 ## MatchHost (GameBoardLocalSeats.restore_cancelled_play, which redraws after).
 func _on_play_cancelled(player_id: int) -> void:
-	if _session.table.kind(player_id) != TableView.SeatKind.LOCAL:
+	if session.table.kind(player_id) != TableView.SeatKind.LOCAL:
 		_sync_boards()
 
 
@@ -787,8 +740,8 @@ func _on_match_reset() -> void:
 ## (GameSession.reset_match; hunterdurbin/godzilla-sim-issue-tracker#276) and
 ## waits for its first state broadcast.
 func execute_rematch() -> void:
-	if not _session.table.has_remote_seats() or NetworkManager.is_host():
-		_session.match_host.prepare_restart(session_config_override)
+	if not session.table.has_remote_seats() or NetworkManager.is_host():
+		session.match_host.prepare_restart(session_config_override)
 		_on_hosted_match_prepared()
 		# All Together: no resize left playing, the row laid out afresh.
 		all_together_layout.reset()
@@ -796,9 +749,9 @@ func execute_rematch() -> void:
 		# Begin it a frame later (coin flip for multiplayer, immediate for
 		# solo), once the reset's freed nodes have gone.
 		await get_tree().process_frame
-		_start_game.call_deferred()
+		session.match_host.begin.call_deferred()
 	else:
-		_session.reset_match()
+		session.reset_match()
 		selection.disable_action_buttons()
 
 
@@ -904,7 +857,7 @@ func _sync_boards() -> void:
 	# display values come from the session's MatchView, computed once per
 	# sync (the mobile tray reuses them).
 	var held: int = asks.view.hand_pid if asks.view.holds_hand else -1
-	var displays := _session.match.seat_displays()
+	var displays := session.match.seat_displays()
 	for seat in range(mini(player_boards.size(), displays.size())):
 		if seat == held:
 			continue
@@ -960,14 +913,14 @@ func _flush_broadcast() -> void:
 func _apply_client_monster_gradients() -> void:
 	for i in range(2):
 		var board := board_for(i)
-		var player := _session.match.player(i)
+		var player := session.match.player(i)
 		if player != null and not player.current_monster.is_empty():
 			board.apply_monster_gradient(player.current_monster)
 
 
 ## Sync player names from host (disambiguate from client's perspective).
 func _apply_remote_player_names(host_names: Array[String]) -> void:
-	GameLog.player_names = GameLog.disambiguate(host_names, _session.table.viewer())
+	GameLog.player_names = GameLog.disambiguate(host_names, session.table.viewer())
 	turn_tracker.show_player_names()
 
 
@@ -994,7 +947,7 @@ func _receive_action_context(actions: Array[int], _playable: Dictionary) -> void
 
 ## Draw / next-turn step: answered at once when the player auto-skips it.
 func _show_remote_confirmation(prompt: String, setting: String) -> void:
-	var seat := _session.table.viewer()
+	var seat := session.table.viewer()
 	if turn_tracker.player_settings[seat].get(setting, false) \
 			and input_router.allows(BoardIntent.confirm_advance(seat, BoardIntent.PROBE)):
 		input_router.submit(BoardIntent.confirm_advance(seat, &"auto_skip"))
@@ -1020,7 +973,7 @@ func _on_ask_view_changed(view: AskView) -> void:
 ## Host UI refresh after a remote player's name landed in game_state
 ## (GameBoardHostPort.player_names_changed).
 func _on_player_names_updated() -> void:
-	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, _session.table.viewer())
+	GameLog.player_names = GameLog.disambiguate(session.turn_manager.game_state.player_names, session.table.viewer())
 	# Update host UI (disambiguation may affect both labels)
 	turn_tracker.show_player_names()
 

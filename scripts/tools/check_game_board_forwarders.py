@@ -2,7 +2,7 @@
 """GameBoard grows no new forwarders: callers call the module node.
 
 Modules reach each other through GameBoard's module fields (`asks`, `look`,
-`input_router`, `_session.table`, ...) or through the session, never
+`input_router`, `session.table`, ...) or through the session, never
 through a GameBoard function or property that only passes the call along
 (hunterdurbin/godzilla-sim-issue-tracker#280; scenes/board/modules/README.md
 § Adding a module). In scenes/board/game_board.gd the ratchet counts:

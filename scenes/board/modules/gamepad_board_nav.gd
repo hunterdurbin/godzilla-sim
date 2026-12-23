@@ -72,6 +72,8 @@ const OVERLAY_PROPS: Array[String] = ["card_zoom_overlay", "deck_arrange_overlay
 		"zone_stack_view_overlay"]
 
 var _board: Node
+## The board's session (BoardModule.find_session, kept from _ready).
+var _session: GameSession
 var _table: TableView
 ## Current graph node id ("" = cursor parked; pointer is the active device).
 var _element: String = ""
@@ -133,6 +135,7 @@ var _takeover_frame := -TAKEOVER_GRACE_FRAMES - 1
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
 	GamepadHelper.gamepad_detected.connect(_on_gamepad_detected)
 	GamepadHelper.pointer_detected.connect(_on_pointer_detected)
@@ -1448,7 +1451,7 @@ func _cursor_preview_data() -> Dictionary:
 			if held and "card_data" in held and not held.is_face_down:
 				return held.card_data
 		"discard":
-			var player: Variant = _board._get_player_state(int(entry["pid"]))
+			var player: Variant = _session.match.player(int(entry["pid"]))
 			if player and not player.discard_pile.is_empty():
 				return player.discard_pile.back()
 		"log":

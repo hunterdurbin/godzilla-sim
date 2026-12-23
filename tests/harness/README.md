@@ -59,7 +59,7 @@ folder. It prints `agent user dir: <path>`; `tests/README.md` § User data.
 **Which to run.** After touching the session/server/board RPC surface
 (`scripts/session/`, `scripts/server/`, the ports and their adapters):
 `run_harness.sh 3` and `run_pilot.sh 1`; when the change reaches the
-listen-server host — GameBoard's host branch (`_ready`, `_start_game`,
+listen-server host — GameBoard's host branch (`_ready`,
 `execute_rematch`), `GameBoardHostPort`, `GameBoardLocalSeats`, or MatchHost
 (hunterdurbin/godzilla-sim-issue-tracker#275), which runs its start and
 routes its seats' events — also `run_listen.sh 2`.
