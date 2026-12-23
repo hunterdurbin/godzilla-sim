@@ -285,9 +285,16 @@ func _process(_delta: float) -> void:
 		_end_unfinished(WIN_HANG, "wall-clock-timeout")
 
 
-func _on_sim_confirmation(player_id: int, _prompt: String, _setting: String) -> void:
+## Runs on a base tree too (as the Head-to-head runner): before
+## hunterdurbin/godzilla-sim-issue-tracker#336 the signal had no seat
+## (`seat_or_prompt` was the prompt) and the answer took none.
+func _on_sim_confirmation(seat_or_prompt: Variant, _prompt_or_setting: String, _setting: Variant = null) -> void:
 	if _tm and _tm.player_input:
-		_tm.player_input.resolve_confirmation(player_id)
+		var pin: PlayerInput = _tm.player_input
+		if pin.get_method_argument_count(&"resolve_confirmation") == 0:
+			pin.call(&"resolve_confirmation")
+		else:
+			pin.call(&"resolve_confirmation", int(seat_or_prompt))
 
 
 func _on_turn_started(_player_id: int) -> void:

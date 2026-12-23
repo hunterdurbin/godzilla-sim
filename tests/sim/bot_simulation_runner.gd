@@ -339,9 +339,16 @@ func _start_next_game() -> void:
 	_current_turn_manager.start_game(_games_completed % 2) # Alternate starting player
 
 
-func _on_sim_confirmation(player_id: int, _prompt: String, _setting: String) -> void:
+## Runs on a base tree too (run_sim_diff copies this runner there): before
+## hunterdurbin/godzilla-sim-issue-tracker#336 the signal had no seat
+## (`seat_or_prompt` was the prompt) and the answer took none.
+func _on_sim_confirmation(seat_or_prompt: Variant, _prompt_or_setting: String, _setting: Variant = null) -> void:
 	if _current_turn_manager and _current_turn_manager.player_input:
-		_current_turn_manager.player_input.resolve_confirmation(player_id)
+		var pin: PlayerInput = _current_turn_manager.player_input
+		if pin.get_method_argument_count(&"resolve_confirmation") == 0:
+			pin.call(&"resolve_confirmation")
+		else:
+			pin.call(&"resolve_confirmation", int(seat_or_prompt))
 
 
 func _on_turn_started(player_id: int) -> void:
