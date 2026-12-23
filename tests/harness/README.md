@@ -98,10 +98,8 @@ wait parked the pilot's ladder for as long as the display was off, and the
   `ladder` between them).
 - `run_pilot.sh`, `run_listen.sh` and `.claude/skills/verify/leak_check.sh`
   hold `caffeinate -dimsu -w <runner pid>` on macOS (`lib.sh`'s
-  `harness_keep_awake`; no-op where `caffeinate` is missing), so the
-  display stays on and the audio mixer keeps running for the run (a
-  stopped mixer leaks every playing sound at exit:
-  hunterdurbin/godzilla-sim-issue-tracker#313). caffeinate is tracked
+  `harness_keep_awake`, which says why; no-op where `caffeinate` is
+  missing). caffeinate is tracked
   like the Godot processes: the EXIT trap kills it, and `-w` ends it if
   the runner is SIGKILLed before the trap can run.
 

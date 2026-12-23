@@ -18,8 +18,7 @@
 #                     (no --bot, no --seats: the server seats neither)
 # Godot runs headful either way (leak_check_driver.gd: a GameBoard's Concede,
 # then Rematch, through its buttons) and quits through the app's own
-# quit path, SfxManager.quit_after_audio_flush: why, in
-# leak_check_driver.gd's _run.
+# quit path, AppQuit.quit: why, in leak_check_driver.gd's _run.
 #
 # Verdict: `LEAK CHECK PASS (leaked=N coroutines=K, ...)` (exit 0) when the
 # driver finished every match, Godot exited and LEAKED is at most $LEAK_MAX
@@ -77,7 +76,7 @@ main() {
 	if [ "$headless" = 1 ]; then
 		driver_args+=(--headless-board)
 	fi
-	harness_keep_awake # Godot stops drawing while the display sleeps
+	harness_keep_awake # display on and audio mixer running: why, in tests/harness/lib.sh
 	"$GODOT" "${godot_flags[@]}" res://.claude/skills/verify/leak_check_driver.tscn \
 		-- "${driver_args[@]}" > "$log" 2>&1 &
 	local pid=$!

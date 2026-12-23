@@ -21,7 +21,7 @@ func _ready() -> void:
 	var files := _collect_replay_files(input_path)
 	if files.is_empty():
 		push_error("[ReplayStats] No replay JSONs found at %s" % input_path)
-		SfxManager.quit_after_audio_flush(1)
+		AppQuit.quit(get_tree(), 1)
 		return
 	print("[ReplayStats] Analyzing %d replays from %s" % [files.size(), input_path])
 
@@ -36,7 +36,7 @@ func _ready() -> void:
 		games.append(game)
 	if games.is_empty():
 		push_error("[ReplayStats] No readable replays")
-		SfxManager.quit_after_audio_flush(1)
+		AppQuit.quit(get_tree(), 1)
 		return
 
 	var report := ReplayMetrics.aggregate(games)
@@ -57,7 +57,7 @@ func _ready() -> void:
 		ProjectSettings.globalize_path(json_path), ProjectSettings.globalize_path(md_path)])
 	print("[ReplayStats] Games: %d | P1 win rate: %.0f%% | Avg turns: %.1f" % [
 		games.size(), report["win_rate"]["p0"] * 100.0, report["avg_turns"]])
-	SfxManager.quit_after_audio_flush(0)
+	AppQuit.quit(get_tree(), 0)
 
 
 func _parse_args() -> void:

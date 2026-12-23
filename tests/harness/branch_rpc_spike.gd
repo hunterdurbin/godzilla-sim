@@ -68,10 +68,10 @@ func _ready() -> void:
 		await get_tree().process_frame
 		if _server_got and _client_got:
 			print("SPIKE PASS: branch-relative RPC routing works both ways")
-			SfxManager.quit_after_audio_flush(0)
+			AppQuit.quit(get_tree(), 0)
 			return
 	print("SPIKE FAIL: timed out (server_got=%s client_got=%s)" % [_server_got, _client_got])
-	SfxManager.quit_after_audio_flush(1)
+	AppQuit.quit(get_tree(), 1)
 
 
 func _build_chain(parent: Node) -> Node:

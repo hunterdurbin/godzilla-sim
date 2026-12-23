@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""Every quit goes through SfxManager.quit_after_audio_flush.
+"""Every quit goes through AppQuit.quit (scripts/util/app_quit.gd).
 
 A sound or music playback still registered with the AudioServer at quit is
 reported as a leaked AudioStreamPlaybackWAV + AudioStreamWAV at exit, and
-AudioStreamPlayer.stop() only drops it on the mixer's NEXT pass, so a bare
-`get_tree().quit()` while a sound plays leaks it and fails the --verbose
-leak gates (tests/harness/run_listen.sh, .claude/skills/verify/leak_check.sh;
-hunterdurbin/godzilla-sim-issue-tracker#313).
-SfxManager.quit_after_audio_flush(exit_code) stops every player, waits for
-the mixer to drop the playbacks, then quits.
+stopping a player only drops its playback on the mixer's NEXT pass, so a
+bare `get_tree().quit()` while a sound plays leaks it and fails the
+--verbose leak gates (tests/harness/run_listen.sh,
+.claude/skills/verify/leak_check.sh, the --verbose rows of
+tests/ui/run_ui_tests.sh; hunterdurbin/godzilla-sim-issue-tracker#313).
+AppQuit.quit(tree, code) releases the audio, waits for the mixer to drop
+the playbacks, then quits.
 
-Flags a `.quit(` call in the app (scripts/, scenes/) and in the drivers the
-leak gates run (tests/harness/, .claude/skills/verify/) outside ALLOWED.
-gdUnit suites and tests/ui/ scenes are not leak-gated and keep their own
-quits.
+Flags, under SCAN_DIRS and outside ALLOWED, any quit call: `x.quit(...)`,
+an unqualified `quit(...)` (a SceneTree script), and `quit.call_deferred()`
+or another Callable use of either. Comments and string literals are
+ignored, and so is `AppQuit.quit(`.
 
 Usage: python3 scripts/tools/check_bare_quit.py
 """
@@ -23,12 +24,39 @@ import sys
 
 from gd_ratchet import ROOT, strip_comment
 
-SCAN_DIRS = ("scripts", "scenes", "tests/harness", ".claude/skills/verify")
+SCAN_DIRS = ("scripts", "scenes", "tests/harness", "tests/ui", ".claude/skills/verify")
+_UI_NOT_GATED = "a tests/ui scene with no --verbose leak row in run_ui_tests.sh"
 # Files that may quit directly, each with the reason.
 ALLOWED = {
-    "scripts/audio/sfx_manager.gd": "quit_after_audio_flush itself",
+    "scripts/util/app_quit.gd": "AppQuit itself",
+    "scripts/services/update_installer.gd":
+        "restart releases the audio before the swap, then quits at once (the new process is running)",
+    "scripts/tools/check_designer_contract.gd": "a SceneTree --script tool that plays no audio",
+    "scripts/tools/dump_ability_declarations.gd": "a SceneTree --script tool that plays no audio",
+    "scripts/tools/dump_gdscript_warnings.gd": "a SceneTree --script tool that plays no audio",
+    "tests/ui/board_intent_trace_test.gd": _UI_NOT_GATED,
+    "tests/ui/board_targets_test.gd": _UI_NOT_GATED,
+    "tests/ui/choice_panel_geometry_test.gd": _UI_NOT_GATED,
+    "tests/ui/deck_builder_pad_nav_test.gd": _UI_NOT_GATED,
+    "tests/ui/extras_pad_nav_test.gd": _UI_NOT_GATED,
+    "tests/ui/gamepad_board_nav_mobile_test.gd": _UI_NOT_GATED,
+    "tests/ui/gamepad_board_nav_test.gd": _UI_NOT_GATED,
+    "tests/ui/gamepad_overlay_nav_test.gd": _UI_NOT_GATED,
+    "tests/ui/intent_policy_board_test.gd": _UI_NOT_GATED,
+    "tests/ui/lesson_mode_boot_test.gd": _UI_NOT_GATED,
+    "tests/ui/lesson_select_pad_nav_test.gd": _UI_NOT_GATED + " (its leak check is optional, off there)",
+    "tests/ui/replay_viewer_pad_nav_test.gd": _UI_NOT_GATED,
+    "tests/ui/strategy_zone_choice_test.gd": _UI_NOT_GATED,
 }
-QUIT_RE = re.compile(r"\.\s*quit\s*\(")
+# `x.quit(` / `x.quit.call_deferred(`, or `quit(` / `quit.call_deferred(`
+# with no receiver; not AppQuit.quit, not quit_after or other names.
+QUIT_RE = re.compile(r"(?<!AppQuit)\.quit\b\s*[(.]|(?<![\w.])quit\b\s*[(.]")
+STRING_RE = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
+
+
+def code_only(line):
+    """The line with its comment dropped and its string literals emptied."""
+    return STRING_RE.sub('""', strip_comment(line))
 
 
 def gd_files():
@@ -43,7 +71,7 @@ def violations(path, lines):
     if path in ALLOWED:
         return
     for i, line in enumerate(lines, 1):
-        if QUIT_RE.search(line):
+        if QUIT_RE.search(code_only(line)):
             yield "%s:%d  %s" % (path, i, line.strip())
 
 
@@ -53,10 +81,20 @@ def self_test():
         ("scenes/menus/main_menu.gd", "\t\tget_tree().quit()"): True,
         ("scripts/server/server_main.gd", "\ttree.quit (1)"): True,
         (".claude/skills/verify/smoke_driver.gd", "\tget_tree().quit()"): True,
-        ("scripts/audio/sfx_manager.gd", "\tget_tree().quit(exit_code)"): False,
-        ("tests/harness/online_pilot.gd", "\tSfxManager.quit_after_audio_flush(0)"): False,
-        ("scenes/menus/main_menu.gd", strip_comment("x()  # get_tree().quit()")): False,
+        ("tests/ui/lesson_layer_test.gd", "\tget_tree().quit(code)"): True,
+        ("scripts/tools/some_tool.gd", "\tquit(0)"): True,
+        ("scripts/tools/some_tool.gd", "\tquit.call_deferred()"): True,
+        ("scenes/menus/main_menu.gd", "\tget_tree().quit.call_deferred(1)"): True,
+        ("scripts/util/app_quit.gd", "\ttree.quit(_exit_code)"): False,
+        ("tests/harness/online_pilot.gd", "\tAppQuit.quit(get_tree(), 0)"): False,
+        ("scenes/menus/main_menu.gd", "\tAppQuit.quit(get_tree())"): False,
+        ("scenes/menus/main_menu.gd", "x()  # get_tree().quit()"): False,
         ("scenes/menus/main_menu.gd", "\tvar quitting := true"): False,
+        ("scenes/menus/main_menu.gd", "\tquit_after(1)"): False,
+        (".claude/skills/verify/leak_check_driver.gd",
+         "\tnote(\"match %d left live at quit (turn=%d)\" % [m, t])"): False,
+        ("tests/harness/run.gd", "\targs.append(\"--quit-after\")"): False,
+        ("tests/harness/run.gd", "\tprint('quit(0)')"): False,
     }
     bad = [src for (path, src), expect in cases.items()
            if bool(list(violations(path, [src]))) != expect]
@@ -71,20 +109,19 @@ def main():
     found = []
     for path in gd_files():
         with open(os.path.join(ROOT, path), encoding="utf-8") as fh:
-            lines = [strip_comment(l.rstrip("\n")) for l in fh]
+            lines = [l.rstrip("\n") for l in fh]
         found.extend(violations(path, lines))
     stale = [p for p in ALLOWED if not os.path.exists(os.path.join(ROOT, p))]
     for v in found:
-        print("bare quit  " + v)
+        print("quit outside AppQuit  " + v)
     for p in stale:
         print("ALLOWED entry no longer exists: " + p)
     if found:
-        print("\nQuit through SfxManager.quit_after_audio_flush(exit_code)"
-              " (scripts/audio/README.md): a bare quit while a sound plays"
-              " leaks its playback at exit.")
+        print("\nQuit through AppQuit.quit(get_tree(), code) (scripts/util/README.md):"
+              " a bare quit while a sound plays leaks its playback at exit.")
     if found or stale:
         return 1
-    print("bare quits: OK (only %s)" % ", ".join(sorted(ALLOWED)))
+    print("quits outside AppQuit: OK (%d allowed)" % len(ALLOWED))
     return 0
 
 

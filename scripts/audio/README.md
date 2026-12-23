@@ -2,8 +2,8 @@
 
 | File | Role |
 |---|---|
-| `sfx_manager.gd` | **Autoload `SfxManager`** — preloads the WAVs named in `SOUND_NAMES` into a 4-player pool; `play(sound_name)` / `stop_all()`; per-sound gain in `_VOLUME_DB`; volume from `GameSettings.sound_volume`. **Every quit goes through `quit_after_audio_flush(exit_code)`** (window close, the app's own quits, the server, test drivers): it stops every SFX and music player and waits (at most `FLUSH_TIMEOUT_MS`) for the mixer to drop their playbacks; a bare `get_tree().quit()` while a sound plays leaks an `AudioStreamPlaybackWAV` + `AudioStreamWAV` at exit (hunterdurbin/godzilla-sim-issue-tracker#313). |
-| `music_manager.gd` | **Autoload `MusicManager`** — one looping background track across scenes; `set_volume(level)` / `stop_playback()`; volume from `GameSettings.music_volume`. |
+| `sfx_manager.gd` | **Autoload `SfxManager`** — preloads the WAVs named in `SOUND_NAMES` into a 4-player pool; `play(sound_name)` / `stop_all()` / `playing_count()` / `sound_length(name)`; per-sound gain in `_VOLUME_DB`; volume from `GameSettings.sound_volume`. `release_playbacks()` stops the pool for `AppQuit` (`scripts/util/app_quit.gd`), which every quit goes through; the window close (`NOTIFICATION_WM_CLOSE_REQUEST`, handled here) calls `AppQuit.quit`. Plays nothing once `AppQuit.is_quitting()`. |
+| `music_manager.gd` | **Autoload `MusicManager`** — one looping background track across scenes; `set_volume(level)` / `stop_playback()`; volume from `GameSettings.music_volume`. `release_playbacks()` stops the track for `AppQuit` (it stays loaded); starts nothing once `AppQuit.is_quitting()`. |
 
 Asset locations (paths are built dynamically — keep in sync if assets move):
 

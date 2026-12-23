@@ -27,7 +27,8 @@ harness_cleanup() {
 # Godot stops drawing while the display is off, which parks a headful
 # pilot's screenshots (hunterdurbin/godzilla-sim-issue-tracker#296), and
 # the audio mixer stops while the machine idles or sleeps, so every sound
-# still playing leaks at exit (#313: the whole 4-player SFX pool). It
+# still playing leaks at exit (hunterdurbin/godzilla-sim-issue-tracker#313:
+# the whole 4-player SFX pool). It
 # runs beside the Godot processes, not as their parent, so a tracked Godot
 # PID is still Godot's own. caffeinate is tracked too: the EXIT trap kills
 # it, and `-w $$` ends it when the runner dies without the trap (SIGKILL).

@@ -69,8 +69,8 @@ func _ready() -> void:
 	_sync.host_board = HostPort.new(_match_host)
 	# Sound concern: BoardSfx queues each sound on MultiplayerSync so clients
 	# hear opponent actions. It also plays it here, through SfxManager: the
-	# headless Dummy audio driver still mixes, so the server's quit goes
-	# through SfxManager.quit_after_audio_flush like the app's.
+	# headless Dummy audio driver still mixes, so the server quits through
+	# AppQuit like the app.
 	var board_sfx: Node = BOARD_SFX.new()
 	board_sfx.name = "BoardSfx"
 	add_child(board_sfx)

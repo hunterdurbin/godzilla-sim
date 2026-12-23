@@ -21,7 +21,7 @@
 # (both for a match run and claimwin-return; the creator for claimwin), the
 # joiner of claimwin-return logs `drill: end panel after reconnect`, no log
 # has DESYNC or SCRIPT ERROR, and the runner ends with `PILOT PASS`.
-# On macOS the run holds `caffeinate -dimsu` (harness_keep_awake).
+# On macOS the run holds `caffeinate -dimsu` (why: harness_keep_awake in tests/harness/lib.sh).
 
 set -u
 

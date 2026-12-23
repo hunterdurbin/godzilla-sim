@@ -32,12 +32,12 @@ func _ready() -> void:
 		NetworkManager.send_deck_to_server(decks[0]))
 	NetworkManager.server_error.connect(func(code: String) -> void:
 		push_error("[RealSmoke] server error: %s" % code)
-		SfxManager.quit_after_audio_flush(1))
+		AppQuit.quit(get_tree(), 1))
 
 	var err := await NetworkManager.connect_to_server()
 	if err != OK:
 		push_error("[RealSmoke] connect failed: %d" % err)
-		SfxManager.quit_after_audio_flush(1)
+		AppQuit.quit(get_tree(), 1)
 		return
 	print("[RealSmoke] connected (%s)" % ("creator" if is_creator else "joiner"))
 
@@ -55,7 +55,7 @@ func _ready() -> void:
 			await get_tree().create_timer(0.25).timeout
 		if code.is_empty():
 			push_error("[RealSmoke] no room code")
-			SfxManager.quit_after_audio_flush(1)
+			AppQuit.quit(get_tree(), 1)
 			return
 		NetworkManager.join_room(code)
 	# From here NetworkManager handles START -> GameBoard scene change.
