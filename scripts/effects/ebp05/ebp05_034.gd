@@ -9,8 +9,8 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Crush and Overload are rule actions, not effects: no trigger.
 ##   A replacement that moves it instead (not destroyed) does not trigger.
-##   With no legal zone among zones 1–5 there is nothing to play, but the
-##   deck is still shuffled (Q799).
+##   No copy left in the deck: nothing is played, but the deck is still
+##   shuffled (Q799).
 ## Rules: "Identical" = the same card (base id).
 ## Interactions: Fuels EBP05-011's strategy recursion deck plan.
 ## Implementation notes: No official EBP05 rulings yet. The engine resolves
@@ -30,15 +30,13 @@ func on_destroy(ctx: EffectContext, _zone_idx: int) -> void:
 	for zone_idx in ctx.effect_handler.legal_play_zones(ctx.owner.player_id, ctx.card_data):
 		if zone_idx < 5:
 			zones.append(zone_idx)
-	# Q799: a search with no valid target still shuffles the deck, so the
-	# search always runs; with no legal zone nothing can be played, so no
-	# card is a valid target (the empty search only shuffles).
-	var never := func(_card: Dictionary) -> bool: return false
+	# Q799: the search shuffles the deck even when no copy is left.
 	var found := await ctx.effect_handler.search_deck(
-		ctx.owner.player_id, never if zones.is_empty() else is_copy,
-		tr("STR_EFF_EBP05_034_SEARCH"), true)
+		ctx.owner.player_id, is_copy, tr("STR_EFF_EBP05_034_SEARCH"), true)
 	if found.is_empty():
 		return
+	if zones.is_empty():
+		return  # unreachable: only EBP02-055 blocks zones (one column)
 	var zone_idx: int = await ctx.effect_handler.select_zone_target(
 		ctx.owner.player_id, ctx.owner.player_id, zones,
 		tr("STR_EFF_EBP05_034_ZONE"), false, base_id)
