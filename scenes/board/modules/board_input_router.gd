@@ -469,8 +469,8 @@ func press_button(btn: BaseButton) -> void:
 	var handler: Callable = _button_handlers.get(btn, Callable())
 	if handler.is_valid():
 		handler.call()
-		if _board._is_mobile_layout and btn in _board._fab_action_btns:
-			_board._collapse_fab_instant()
+		if _board.mobile.is_fab_action_button(btn):
+			_board.mobile.collapse_fab_instant()
 	elif not _sel.press_choice_button(btn):
 		btn.pressed.emit()
 

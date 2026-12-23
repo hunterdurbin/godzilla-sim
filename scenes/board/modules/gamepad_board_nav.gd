@@ -248,7 +248,7 @@ func _rebuild_map() -> void:
 ## actually walks.
 func _graph_ctx() -> Dictionary:
 	return {
-		"mobile": _board._is_mobile_layout,
+		"mobile": _board.mobile.is_mobile_layout,
 		"hand_count": _hand_mgr().managed_cards.size() if _hand_mgr() else 0,
 		"opp_hand_count": _opp_hand_mgr().managed_cards.size() if _opp_hand_mgr() else 0,
 		"hand_at_top": _hand_at_top(),
@@ -717,7 +717,7 @@ func _element_usable(id: String) -> bool:
 		return card != null and card.is_visible_in_tree()
 	if id == "log_panel":
 		# Mobile: always reachable — the bumper slides the tray in.
-		if _board._is_mobile_layout:
+		if _board.mobile.is_mobile_layout:
 			return true
 	var control := _resolve_control(id)
 	if control == null or not control.is_visible_in_tree():
@@ -779,16 +779,16 @@ func consume_cancel_for_bumper_return() -> bool:
 
 func _enter_bumper_region(target: String) -> void:
 	if target == "log":
-		if _board._is_mobile_layout:
-			_mobile().set_log_tray_open(true)
+		if _board.mobile.is_mobile_layout:
+			_board.mobile.set_log_tray_open(true)
 		_board.log_chat.set_cursor_hover(true)
 		_rebuild_map()
 		_enter_element("log_panel")
 		return
 	# Turn tracker: temporarily un-collapse a prompt-collapsed tracker so RB
 	# never feels dead; restored on return.
-	if _board._is_mobile_layout:
-		_mobile().set_tracker_tray_open(true)
+	if _board.mobile.is_mobile_layout:
+		_board.mobile.set_tracker_tray_open(true)
 	elif _board.turn_tracker.is_collapsed():
 		_board.turn_tracker.set_collapsed(false)
 		_tracker_uncollapsed = true
@@ -828,11 +828,11 @@ func _bumper_exit_cleanup() -> void:
 func _leave_bumper_region(target: String) -> void:
 	if target == "log":
 		_board.log_chat.set_cursor_hover(false)
-		if _board._is_mobile_layout:
-			_mobile().set_log_tray_open(false)
+		if _board.mobile.is_mobile_layout:
+			_board.mobile.set_log_tray_open(false)
 	elif target == "tracker":
-		if _board._is_mobile_layout:
-			_mobile().set_tracker_tray_open(false)
+		if _board.mobile.is_mobile_layout:
+			_board.mobile.set_tracker_tray_open(false)
 		elif _tracker_uncollapsed:
 			_tracker_uncollapsed = false
 			_board._update_tracker_collapse()
@@ -1529,9 +1529,6 @@ func _opp_hand_card(index: int) -> Control:
 		return null
 	return hand.managed_cards[index]
 
-
-func _mobile() -> Node:
-	return _board.get_node_or_null("MobileLayout")
 
 
 func _tracker_labels() -> Array[Label]:

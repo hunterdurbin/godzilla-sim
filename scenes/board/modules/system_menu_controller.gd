@@ -154,8 +154,7 @@ func _update_sound_button_text() -> void:
 	var label := sound_label()
 	if _board.btn_sound_toggle:
 		_board.btn_sound_toggle.text = label
-	if _board._mobile._mobile_sound_button:
-		_board._mobile._mobile_sound_button.text = label
+	_board.mobile.set_sound_label(label)
 
 
 # --- Music toggle ---
@@ -192,8 +191,7 @@ func _update_music_button_text() -> void:
 	var label := music_label()
 	if _board.btn_music_toggle:
 		_board.btn_music_toggle.text = label
-	if _board._mobile._mobile_music_button:
-		_board._mobile._mobile_music_button.text = label
+	_board.mobile.set_music_label(label)
 
 
 # --- Menu items ---

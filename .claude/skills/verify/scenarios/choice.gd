@@ -33,7 +33,7 @@ func run(v: Node) -> void:
 	await _until_main(v, 0)
 	var asks: BoardAsks = v.board.asks
 	var sel: SelectionController = v.board.selection
-	var mobile: bool = v.board._is_mobile_layout
+	var mobile: bool = v.board.mobile.is_mobile_layout
 	v.note("mobile=%s" % mobile)
 
 	# --- A: mouse ---

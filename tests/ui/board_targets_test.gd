@@ -84,7 +84,7 @@ func _run_layout(label: String, mobile: bool, local_pid: int) -> void:
 	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(board)
 	await _tick(40) # solo game boot + (mobile) restyle settle
-	_check(board._is_mobile_layout == mobile, "%s: mobile layout is %s" % [label, board._is_mobile_layout])
+	_check(board.mobile.is_mobile_layout == mobile, "%s: mobile layout is %s" % [label, board.mobile.is_mobile_layout])
 	var viewer: int = board._session.table.viewer()
 	_check(viewer == local_pid, "%s: local seat is %d" % [label, viewer])
 	var targets: BoardTargets = board.get_node_or_null("BoardTargets") as BoardTargets
@@ -248,5 +248,5 @@ func _check_mobile_reveal(label: String, board: Node, targets: BoardTargets) -> 
 	_check(targets.rect_of("TurnTracker/P1Main") == PlayerBoardScript.drawn_rect(label_node).abs(),
 		"%s: open tray: P1Main spotlight is not the label" % label)
 	mobile.set_tracker_tray_open(false)
-	mobile._collapse_fab_instant()
+	mobile.collapse_fab_instant()
 	await _tick(5)

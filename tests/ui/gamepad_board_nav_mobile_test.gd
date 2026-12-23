@@ -93,7 +93,7 @@ func _ready() -> void:
 	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(board)
 	await _tick(40) # solo game boot + mobile restyle settle
-	assert(board._is_mobile_layout, "board did not apply the mobile layout")
+	assert(board.mobile.is_mobile_layout, "board did not apply the mobile layout")
 	var mobile: Node = board.get_node("MobileLayout")
 	var nav: Node = board.get_node("GamepadBoardNav")
 

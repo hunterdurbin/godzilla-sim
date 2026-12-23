@@ -443,7 +443,7 @@ func _on_card_zoom_hidden() -> void:
 ## Show `data` in the preview panel (slot hovers, the log's card chips, the
 ## prompt previews, the pad cursor). Desktop only: mobile zooms on a tap.
 func show_card_preview(data: Dictionary, play_cost_modifier: int = 0, power_preview: int = 0) -> void:
-	if _board._is_mobile_layout:
+	if _board.mobile.is_mobile_layout:
 		return
 	if data.is_empty() or _preview_card == null:
 		return
@@ -554,7 +554,7 @@ func minimize_prompt(overlay: Control) -> void:
 	var title: String = str(info.get("title", ""))
 	if title.is_empty():
 		title = tr("STR_GB_SHOW_CARDS")
-	_minimize_chip.show_chip(title, int(info.get("count", 0)), _board._is_mobile_layout)
+	_minimize_chip.show_chip(title, int(info.get("count", 0)), _board.mobile.is_mobile_layout)
 	# If the overlay becomes visible by ANY path (chip restore, reconnect
 	# re-prompt, a second reveal reusing the same overlay), clear the chip.
 	if not overlay.visibility_changed.is_connected(_on_minimized_overlay_visibility_changed):
