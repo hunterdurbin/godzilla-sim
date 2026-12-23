@@ -781,7 +781,7 @@ func _enter_bumper_region(target: String) -> void:
 	if target == "log":
 		if _board._is_mobile_layout:
 			_mobile().set_log_tray_open(true)
-		_board._log_chat.set_cursor_hover(true)
+		_board.log_chat.set_cursor_hover(true)
 		_rebuild_map()
 		_enter_element("log_panel")
 		return
@@ -827,7 +827,7 @@ func _bumper_exit_cleanup() -> void:
 
 func _leave_bumper_region(target: String) -> void:
 	if target == "log":
-		_board._log_chat.set_cursor_hover(false)
+		_board.log_chat.set_cursor_hover(false)
 		if _board._is_mobile_layout:
 			_mobile().set_log_tray_open(false)
 	elif target == "tracker":
@@ -1207,7 +1207,7 @@ func _zoom_hint(index: int) -> void:
 
 
 func _open_chat() -> void:
-	_board._log_chat.focus_chat()
+	_board.log_chat.focus_chat()
 
 
 # --- Cursor visual ---

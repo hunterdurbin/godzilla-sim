@@ -30,6 +30,11 @@ extends Node
 ##   await v.check_sync(pid, label) -> bool   rendered hand / zones vs
 ##            PlayerState; prints "[Scenario] <label> ... ok|MISMATCH" and
 ##            takes shot <label>.
+##   v.first_player_chooser() -> Node   the go-first chooser, or null
+##   v.answer_turn_prompts()   one pass: close overlays, go first on an open
+##            chooser, press an enabled Confirm
+##   await v.until_turn(seat[, ticks]) -> bool   until `seat` awaits its
+##            main-phase action, answering turn prompts on the way
 ## Every run also writes `causes.txt` into the shots dir: the card-flight
 ## causes (CardFlight.CAUSES) the engine emitted during the scenario, one per
 ## line (animation_smoke.sh checks them against the full list).
@@ -177,6 +182,38 @@ func check_sync(pid: int, label: String) -> bool:
 		label, ps.hand.size(), shown_hand, zone_bad, "ok" if in_sync else "MISMATCH"])
 	shot(label)
 	return in_sync
+
+
+## The go-first chooser the coin-flip winner gets (FirstPlayerUI), or null
+## while none is open.
+func first_player_chooser() -> Node:
+	return board.find_child("FirstPlayerContainer", true, false)
+
+
+## One pass over what stands between a scenario and the next turn: closes
+## overlays, goes first on an open go-first chooser (its first button) and
+## presses an enabled Confirm (a draw or phase confirmation).
+func answer_turn_prompts() -> void:
+	close_overlays()
+	var chooser := first_player_chooser()
+	if chooser != null and chooser.get_child_count() > 0:
+		(chooser.get_child(0) as Button).pressed.emit()
+	if board.btn_confirm.visible and not board.btn_confirm.disabled:
+		board.btn_confirm.pressed.emit()
+
+
+## Waits until `seat` awaits its main-phase action, answering turn prompts
+## every 0.25 s for up to `ticks` ticks. False, with a WARN line, if it
+## never does.
+func until_turn(seat: int, ticks: int = 160) -> bool:
+	for _i in range(ticks):
+		if gs.current_player_id == seat and tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
+			return true
+		answer_turn_prompts()
+		await wait(0.25)
+	note("WARN seat %d never awaited an action (current=%d flow=%d)" % [
+			seat, gs.current_player_id, tm.flow_state])
+	return false
 
 
 func _until_awaiting_action() -> void:

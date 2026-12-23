@@ -1,11 +1,13 @@
 class_name DiscardPlace
-extends FlightPlace
+extends PilePlace
 
 ## PlayerBoard's discard pile as a flight place (`PlayerBoard.flight_place`
 ## of LogPlace.AREA_DISCARD; docs/architecture/maintainability-patterns.md
 ## § T4, hunterdurbin/godzilla-sim-issue-tracker#265): its leaving and
 ## arriving cards, its stand-ins and what its count and top card show
-## (`shown_pile`; the board draws it on `changed`).
+## (`shown_pile`; the board draws it on `changed`). A PilePlace: the
+## holds, the incoming cards and `changed` are the base's, the leaving
+## cards and the stand-ins this pile's.
 ##
 ## Leaving: the pile keeps showing each card, counted and on top, until it
 ## takes off (hunterdurbin/godzilla-sim-issue-tracker#239 row 11, #248),
@@ -29,37 +31,14 @@ extends FlightPlace
 ## Showcase from it takes the queue's own path for a card with no start (a
 ## token's: it grows into view mid-board), as one from a hidden hand does.
 
-## The pile's look changed: the board redraws it (`shown_pile`).
-signal changed
-
-const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
-
-## The board whose discard pile this is.
-var board: PlayerBoardScript
 ## The cards flights will take off the pile and have not yet, in the order
 ## held (each with its "id").
 var _leaving: Array[Dictionary] = []
-## The ids flying to the pile (or away and coming back) that have not
-## landed yet.
-var _incoming: Array[String] = []
-
-
-func _init(on_board: PlayerBoardScript) -> void:
-	board = on_board
-
-
-func _leaving_hold(leg: FlightLeg) -> LeavingHold:
-	return Leaving.new(self, leg)
-
-
-func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
-	return Arriving.new(self, leg)
 
 
 func _reset() -> void:
 	_leaving.clear()
-	_incoming.clear()
-	changed.emit()
+	super()
 
 
 ## `pile` (the discard pile in the last synced state, bottom first) as the
@@ -71,8 +50,8 @@ func shown_pile(pile: Array[Dictionary]) -> Array[Dictionary]:
 		var id := str(card.get("id", ""))
 		if id.is_empty() or _last_index_of(shown, id) < 0:
 			shown.append(card)
-	for id in _incoming:
-		var i := _last_index_of(shown, id)
+	for flying in _incoming:
+		var i := _last_index_of(shown, flying.id)
 		if i >= 0:
 			shown.remove_at(i)
 	return shown
@@ -88,10 +67,10 @@ func pose_at(as_card: bool) -> FlightPose:
 	return FlightPose.at_rect(FlightQueue.card_rect_in(rect) if as_card else rect)
 
 
-## Flights will take `card_ids` off the pile: it shows them until each
-## takes off (`_took_off`).
-func _note_leaving(card_ids: Array) -> void:
-	for raw_id: Variant in card_ids:
+## The pile shows the cards of `leg` until each takes off (it keeps the
+## cards, not a count).
+func _on_leaving(leg: FlightLeg) -> void:
+	for raw_id: Variant in leg.ids():
 		var id := str(raw_id)
 		var card := StateCodec.id_to_card(id)
 		card["id"] = id
@@ -99,9 +78,10 @@ func _note_leaving(card_ids: Array) -> void:
 	changed.emit()
 
 
-## Card `id` took off the pile: it no longer shows it. Returns the card as
-## the pile showed it ({} for none held).
-func _took_off(id: String) -> Dictionary:
+## The pile stops showing card `k` and stands it in where it showed. No
+## stand-in without a stage (speed Off) or for a pile not shown.
+func _on_took_off(held: LeavingHold, k: int) -> Control:
+	var id := held.leg.id_at(k)
 	var card: Dictionary = {}
 	for i in range(_leaving.size()):
 		if str(_leaving[i].get("id", "")) == id:
@@ -109,21 +89,18 @@ func _took_off(id: String) -> Dictionary:
 			_leaving.remove_at(i)
 			break
 	changed.emit()
-	return card
+	return stand_in_if_shown(held, k, func(stage: Node, stood: FlightPose) -> Control:
+		return FlightQueue.stand_in(stage, id, card, false, stood))
 
 
-## Each of `card_ids` is flying to the pile (or away, coming back): the
-## pile leaves it out until it lands (`_note_landed`).
-func _note_incoming(card_ids: Array) -> void:
-	for id: Variant in card_ids:
-		_incoming.append(str(id))
-	changed.emit()
+## The pile's rect, card-shaped for a Showcase (a play from the pile).
+func _leaving_pose(held: LeavingHold, _k: int) -> FlightPose:
+	return pose_at(held.leg.kind == FlightQueue.KIND_SHOWCASE)
 
 
-## Card `id`, flying to the pile, landed: the pile shows it again.
-func _note_landed(id: String) -> void:
-	_incoming.erase(id)
-	changed.emit()
+## The pile's rect, face up (a public pile).
+func _arriving_pose(_held: ArrivingHold, _k: int) -> FlightPose:
+	return pose_at(false)
 
 
 ## The index of the last card of `cards` with instance id `id`; for a blank
@@ -135,60 +112,3 @@ static func _last_index_of(cards: Array, id: String) -> int:
 		if str(cards[i].get("id", "")) == id:
 			return i
 	return -1
-
-
-## A leaving end: the pile shows its cards until each takes off, then
-## hands the queue a stand-in that flies on from there.
-class Leaving:
-	extends LeavingHold
-
-	## The DiscardPlace this hold is on.
-	func _place() -> DiscardPlace:
-		return place as DiscardPlace
-
-	func start() -> void:
-		if not leg.comes_back():
-			_place()._note_leaving(leg.ids())
-
-	func pose(_k: int) -> FlightPose:
-		return _place().pose_at(leg.kind == FlightQueue.KIND_SHOWCASE)
-
-	## The pile stops showing card `k` and stands it in where it showed (an
-	## activation's card: the pile only leaves it out until it comes back).
-	## No stand-in without a stage (speed Off) or for a pile not shown.
-	func _take_off(k: int) -> Control:
-		var id := leg.id_at(k)
-		if leg.comes_back():
-			if leg.kind == FlightQueue.KIND_SHOWCASE:
-				_place()._note_incoming([id])
-			return null
-		var card := _place()._took_off(id)
-		if leg.stage == null:
-			return null
-		var stood := pose(k)
-		if not stood.shown:
-			return null
-		return FlightQueue.stand_in(leg.stage, id, card, false, stood)
-
-
-## An arriving end: the pile leaves its cards out until each lands.
-class Arriving:
-	extends ArrivingHold
-
-	## The DiscardPlace this hold is on.
-	func _place() -> DiscardPlace:
-		return place as DiscardPlace
-
-	func start() -> void:
-		if not leg.comes_back():
-			_place()._note_incoming(leg.ids())
-
-	## The pile's rect, face up (a public pile).
-	func pose(_k: int) -> FlightPose:
-		var out := _place().pose_at(false)
-		out.face_down = false
-		return out
-
-	func _land(k: int) -> void:
-		if k >= 0 and k < leg.ids().size():
-			_place()._note_landed(leg.id_at(k))

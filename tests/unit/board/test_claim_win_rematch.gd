@@ -33,6 +33,14 @@ class StubDeckSelect extends VBoxContainer:
 		pass
 
 
+## The LogChat calls the modules make (`_board.log_chat`).
+class StubLogChat extends RefCounted:
+	var logged: Array[Dictionary] = []
+
+	func append_message(token: Dictionary) -> void:
+		logged.append(token)
+
+
 ## The GameBoard fields and calls the two modules use.
 class StubBoard extends Node:
 	var end_game_panel: Control
@@ -46,7 +54,7 @@ class StubBoard extends Node:
 	var _reconnect_overlay: Control = null
 	var _end_game: EndGameController
 	var _sync: MultiplayerSync
-	var logged: Array[Dictionary] = []
+	var log_chat := StubLogChat.new()
 	var deck_select_refreshes: int = 0
 
 	func _init() -> void:
@@ -61,9 +69,6 @@ class StubBoard extends Node:
 		add_child(end_game_panel)
 		btn_rematch = Button.new()
 		add_child(btn_rematch)
-
-	func _on_log_message(token: Dictionary) -> void:
-		logged.append(token)
 
 	func hide_ability_banner() -> void:
 		pass

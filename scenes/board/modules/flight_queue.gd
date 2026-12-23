@@ -75,7 +75,8 @@ extends Node
 ## hunterdurbin/godzilla-sim-issue-tracker#239 row 5)
 ## fly between a seat's supply and its rage stack as rage-card faces, not
 ## cards (`_take_off_rage`): onto the stack fading in, each card of a group
-## on its own place up the stack; off it fading out. The stack's badge
+## on its own place up the stack; off it fading out. The places (RagePlace,
+## RageSupplyPlace) pose each end and stand each face in; the stack's badge
 ## counts them as they land or leave, like a pile.
 ##
 ## Deck and remaining flights (hunterdurbin/godzilla-sim-issue-tracker#248):
@@ -246,9 +247,6 @@ var _flying: Array[Control] = []
 var _landings_left: int = 0
 ## Bumped by `clear`, so callbacks of a cleared flight do nothing.
 var _epoch: int = 0
-## Per seat, the rage cards flying onto its stack now: the next one lands
-## above them (`_take_off_rage`).
-var _rage_airborne: Dictionary[int, int] = {}
 ## Every place `places` gave since the last `clear`, which resets them.
 var _places_used: Dictionary[FlightPlace, bool] = {}
 ## The card this board's player just dropped on its place (`play_as_dropped`),
@@ -672,7 +670,6 @@ func clear() -> void:
 			fly.queue_free()
 	_flying.clear()
 	_landings_left = 0
-	_rage_airborne.clear()
 	# Every board resets, touched or not (as before the seam), then every
 	# other place used (the replay viewer's hand panels, the tests' fakes).
 	for pb in _player_boards():
@@ -865,58 +862,33 @@ static func _is_rage(entry: Entry) -> bool:
 			or LogPlace.area_of(entry.from()) == LogPlace.AREA_RAGE
 
 
-## A rage card of `entry` takes off: onto its seat's stack, at the place
-## above the cards on it and those already flying there, fading in from the
-## supply; or off the top of the stack (its held count already released, so
-## the place just above what the stack still shows) to the supply, fading
-## out.
+## A rage card of `entry` takes off: its leaving place's stand-in, a
+## rage-card face (RagePlace.stand_in_face), flies to its arriving pose and
+## fades to that pose's opacity — onto the stack from the supply, fading in
+## on its own slot (RagePlace); off it to the supply, fading out. A face has
+## no back, so nothing flips. With no stand-in (speed Off, the stack not
+## shown) or no shown pose to land on, it lands at once.
 func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
-	var onto := LogPlace.area_of(entry.to()) == LogPlace.AREA_RAGE
-	var seat := LogPlace.side_of(entry.to() if onto else entry.from())
-	var pb := _player_board(seat)
-	var rage_places: Array[Rect2] = [Rect2(), Rect2()]
-	if pb:
-		rage_places = pb.rage_flight_places(onto, _rage_airborne.get(seat, 0))
-	if _group_speed <= 0.0 or not rage_places[0].has_area():
-		_land(entry, k, null, epoch)
+	var fly: Control = entry.stand_ins[k]
+	if _group_speed <= 0.0 or fly == null or entry.arriving == null:
+		_land(entry, k, fly, epoch)
 		return
-	# Onto the stack: supply → stack, fading in; off it: the reverse.
-	var start := rage_places[1] if onto else rage_places[0]
-	var end := rage_places[0] if onto else rage_places[1]
-	var alpha_from := 0.0 if onto else 1.0
-	var airborne_seat := -1
-	if onto:
-		airborne_seat = seat
-		_rage_airborne[seat] = _rage_airborne.get(seat, 0) + 1
-		rage_card_launched.emit(rage_places[0])
-	var fly := PlayerBoardScript.make_rage_face()
-	fly.top_level = true
-	fly.z_index = FLY_Z
-	fly.size = start.size
-	fly.modulate.a = alpha_from
-	_board.add_child(fly)
-	_flying.append(fly)
-	var natural := start.size
-	var from_xf := Transform2D(0.0, Vector2.ONE, 0.0, start.position)
-	var to_xf := Transform2D(0.0, end.size / natural, 0.0, end.position)
+	var landing := entry.arriving.pose(k)
+	if not landing.shown:
+		_land(entry, k, fly, epoch)
+		return
+	if LogPlace.area_of(entry.to()) == LogPlace.AREA_RAGE:
+		rage_card_launched.emit(landing.rect())
+	var natural := fly.size
+	var from_xf := Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
+	var to_xf := landing.xf * Transform2D(0.0, landing.size / natural, 0.0, Vector2.ZERO)
 	_place(0.0, fly, from_xf, to_xf, natural)
 	var duration := FLIGHT_TIME / _group_speed
 	var tween := fly.create_tween().set_parallel()
 	tween.tween_method(_place.bind(fly, from_xf, to_xf, natural), 0.0, 1.0, duration) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(fly, "modulate:a", 1.0 - alpha_from, duration)
-	tween.chain().tween_callback(_land_rage.bind(entry, k, fly, epoch, airborne_seat))
-
-
-## A rage card landed (or faded out). `airborne_seat` is the seat whose
-## stack it flew onto, one fewer flying there now; -1 for a card that left
-## a stack. Then it lands like any card.
-func _land_rage(entry: Entry, k: int, fly: Control, epoch: int, airborne_seat: int) -> void:
-	if epoch != _epoch:
-		return
-	if airborne_seat >= 0:
-		_rage_airborne[airborne_seat] = maxi(0, _rage_airborne.get(airborne_seat, 0) - 1)
-	_land(entry, k, fly, epoch)
+	tween.tween_property(fly, "modulate:a", landing.alpha, duration)
+	tween.chain().tween_callback(_land.bind(entry, k, fly, epoch))
 
 
 ## Where a card lands, from its arriving `pose`: the Control it follows (a

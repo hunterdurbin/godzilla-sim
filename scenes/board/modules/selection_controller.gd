@@ -1055,7 +1055,7 @@ func open_choice_panel(options: Array[String], prompt: String, card_ids: Array[S
 	_choice_panel.option_hovered.connect(_on_choice_option_hovered)
 	_choice_panel.option_unhovered.connect(_on_choice_option_unhovered)
 	add_child(_choice_panel)
-	_board.set_log_prompt_dim(true)
+	_board.log_chat.set_prompt_dim(true)
 
 
 ## Enables the open choice panel's options at `offered`
@@ -1079,7 +1079,7 @@ func close_choice_panel() -> void:
 	_choice_card_dicts.clear()
 	action_prompt_panel.visible = false
 	_board.highlights.set_card_attention({}, false)
-	_board.set_log_prompt_dim(false)
+	_board.log_chat.set_prompt_dim(false)
 	_set_action_buttons_visible(true)
 
 
