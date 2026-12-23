@@ -135,12 +135,12 @@ func ui_button(id: String) -> Control:
 		"ap_fab_main": return _mobile().fab_main_button() if _board._is_mobile_layout else null
 		"sys_bug_report": return _board.btn_bug_report
 		"sys_concede": return _board.btn_concede
-		"sys_restart": return _board.btn_restart_lesson
+		"sys_restart": return _board.system_menu.restart_lesson_button
 		"sys_main_menu": return _board.btn_main_menu
 		"sys_sound": return _board.btn_sound_toggle
 		"sys_music": return _board.btn_music_toggle
 		"sys_export_log": return _board.btn_export_log
-		"sys_save": return _board._sys_menu._save_game_button
+		"sys_save": return _board.system_menu.save_game_button
 		# Runtime-built mobile chrome (MobileLayout owns the buttons).
 		"sys_menu": return _mobile().menu_button() if _board._is_mobile_layout else null
 		"sys_cp": return _mobile().cp_toggle_button() if _board._is_mobile_layout else null

@@ -21,6 +21,7 @@ SCRIPTS = [
     "tests/sim/test_sim_plan.sh",
     "tests/sim/test_all_together_sim.sh",
     "tests/sim/run_all_together_sim.sh",
+    "tests/harness/run_concurrency.sh",
     "tests/harness/run_harness.sh",
     "tests/harness/run_listen.sh",
     "tests/harness/run_pilot.sh",
