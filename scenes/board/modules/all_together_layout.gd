@@ -34,10 +34,11 @@ extends Node
 ##
 ## Talks to the board only through its public seat API (`player_boards`,
 ## `board_for`, `hand_for`, `hand_space_for`, `hand_space_nodes`,
-## `assign_hand_spaces`, `add_seat`, `save_game_button`), the public
-## `effect_stack` module's `panel_top` and named nodes, and asks the
-## GameSession whose turn it is (`current_seat`), so a unit test can stand
-## in a fake board (tests/unit/board/test_all_together_layout.gd).
+## `assign_hand_spaces`, `add_seat`), two public modules' fields
+## (`effect_stack.panel_top`, `system_menu.save_game_button`) and named
+## nodes, and asks the GameSession whose turn it is (`current_seat`), so a
+## unit test can stand in a fake board
+## (tests/unit/board/test_all_together_layout.gd).
 
 const PlayerBoardScene := preload("res://scenes/board/PlayerBoard.tscn")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
@@ -334,7 +335,7 @@ func _arrange_chrome() -> void:
 		if btn is Control:
 			(btn as Control).visible = false
 	var log_top := below_row
-	var save: Button = _board.save_game_button()
+	var save: Button = _board.system_menu.save_game_button
 	if save:
 		save.position = Vector2(save.position.x, below_row)
 		log_top = below_row + save.size.y + GAP
