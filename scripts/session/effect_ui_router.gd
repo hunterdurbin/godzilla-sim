@@ -394,9 +394,15 @@ func _on_card_select_requested(player_id: int, matching: Array, all_cards: Array
 
 
 func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -> void:
+	if session != null and session.is_bot_seat(player_id):
+		# The bot dismisses it itself, after its pause
+		# (BotPlayer._on_cards_revealed_requested): resolving it here too made
+		# the bot's later resolve unsolicited
+		# (hunterdurbin/godzilla-sim-issue-tracker#329).
+		return
 	if _is_automated_seat(player_id):
-		# Nobody here views it (the bot has its own listener); auto-resolve so
-		# the engine continues.
+		# A lesson's scripted seat: nobody here views it and nothing else
+		# answers it; auto-resolve so the engine continues.
 		session.commands.resolve_cards_revealed(player_id)
 		return
 	if _viewer() < 0:

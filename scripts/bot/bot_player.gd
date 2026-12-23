@@ -4,6 +4,9 @@ extends RefCounted
 ## AI bot that controls Player 2 in Solo v Bot mode.
 ## Connects to the same signals as game_board.gd and calls resolve methods directly.
 
+## A Quiet-board wait hit the ceiling; `message` is the warning it logged.
+signal quiet_board_ceiling_hit(message: String)
+
 const _TriggerMap = preload("res://scripts/effects/trigger_map.gd")
 
 const _TRIGGER_FULFILL_MAP: Dictionary = {
@@ -24,6 +27,10 @@ const _TRIGGER_FULFILL_MAP: Dictionary = {
 	"get_threat_level_modifier": &"bot_can_fulfill_threat_level",
 	"on_counter_success": &"bot_can_fulfill_counter_success",
 }
+
+## About 3 s: a bot waits no longer than this for a Quiet board
+## (hunterdurbin/godzilla-sim-issue-tracker#256 Q136).
+const QUIET_BOARD_CEILING_SEC: float = 3.0
 
 enum Playstyle {INVASION, COUNTER, BALANCED}
 
@@ -48,6 +55,13 @@ var action_handler: ActionHandler
 var effect_handler: EffectHandler
 var player_input: SignalPlayerInput
 var scene_tree: SceneTree
+## The board's Quiet-board gate (GameSession.presentation_gate), awaited
+## before every answer (_wait_for_quiet_board); null where no board plays.
+var presentation_gate: PresentationGate = null
+## The longest one Quiet-board wait lasts before the bot acts anyway (Q136).
+var quiet_board_ceiling: float = QUIET_BOARD_CEILING_SEC
+## How many waits hit that ceiling (each also warns): for verify scenarios.
+var quiet_board_ceiling_hits: int = 0
 var _selections: RefCounted = null
 var _invasion: RefCounted = null
 var _zones: RefCounted = null
@@ -255,12 +269,69 @@ func _scan_playstyle_scores(all_cards: Array[Dictionary]) -> Dictionary:
 	return {"invasion": invasion_score, "counter": counter_score}
 
 
+## The pause before every answer (a turn action, a prompt answer, a draw or
+## next-turn confirmation): a Quiet board first, then the bot's own
+## `action_delay` (hunterdurbin/godzilla-sim-issue-tracker#256 Q133). Only
+## with a scene tree (KAIJU rollouts have none); only a board's gate makes it
+## wait for a Quiet board.
 func _delay() -> void:
-	if scene_tree:
-		if config.action_delay > 0:
-			await scene_tree.create_timer(config.action_delay).timeout
-		else:
-			await Engine.get_main_loop().process_frame
+	if not scene_tree:
+		return
+	var match_ended: bool = await _wait_for_quiet_board()
+	if match_ended:
+		# Skip the pause: once the game is over every late resolve_*() is a
+		# no-op and submit_action refuses (TurnManager.teardown, is_game_over),
+		# so the answer that follows is dropped anyway, and no timer is left
+		# pending to leak at exit.
+		return
+	if config.action_delay > 0:
+		await _timeout_after(config.action_delay)
+	else:
+		await Engine.get_main_loop().process_frame
+
+
+## A fresh timer's timeout, `seconds` from now. Made here, not inline in an
+## `await`: a coroutine holds what its await expression made, so it and the
+## timer would hold each other, and a quit before the timeout leaks both.
+func _timeout_after(seconds: float) -> Signal:
+	return scene_tree.create_timer(seconds).timeout
+
+
+## Wait until `presentation_gate` is quiet, woken by its changes
+## (PresentationGate.wait_change) and at most `quiet_board_ceiling` seconds
+## in all, then act anyway with a warning (Q136). No gate, or a quiet one: no
+## wait. Returns whether the match ended (or was torn down) meanwhile.
+func _wait_for_quiet_board() -> bool:
+	if presentation_gate == null or not presentation_gate.is_busy():
+		return false
+	var deadline_ms := Time.get_ticks_msec() + int(quiet_board_ceiling * 1000.0)
+	while presentation_gate.is_busy():
+		var left := float(deadline_ms - Time.get_ticks_msec()) / 1000.0
+		if left <= 0.0:
+			_hit_quiet_board_ceiling()
+			break
+		await presentation_gate.wait_change(scene_tree, left)
+		# Woken inside the code that changed the gate: look again a frame on,
+		# so a source that starts straight after (the next flight group)
+		# keeps the bot waiting.
+		await scene_tree.process_frame
+		if _match_ended_or_torn_down():
+			return true
+	return _match_ended_or_torn_down()
+
+
+func _hit_quiet_board_ceiling() -> void:
+	quiet_board_ceiling_hits += 1
+	var message := "[Bot] p%d: the board is still busy after %.1f s; acting anyway" % [
+			bot_player_id + 1, quiet_board_ceiling]
+	push_warning(message)
+	quiet_board_ceiling_hit.emit(message)
+
+
+## Whether the game is over: it ended, or its TurnManager was torn down
+## (teardown sets is_game_over too).
+func _match_ended_or_torn_down() -> bool:
+	return turn_manager != null and turn_manager.is_game_over
 
 
 func is_bot_turn() -> bool:

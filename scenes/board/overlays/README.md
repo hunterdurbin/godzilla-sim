@@ -16,7 +16,7 @@ the board underneath; shows a B glyph in gamepad mode — B restores).
 | `DeckArrangeOverlay` | Reorder-top-of-deck effects |
 | `DiscardViewOverlay` / `MonsterDeckViewOverlay` / `ZoneStackViewOverlay` | Read-only pile viewers — all three attach the shared `card_grid_viewer.gd` |
 | `BoardEditorOverlay` | F4 debug board editor (debug builds, local games: SOLO, SOLO_BOT, LESSON) — left side panel, NOT full-rect: searchable card pool with click-to-place (GameBoard click handlers call `intercept_board_click` first), stack inspector, rage/zone/flag/strategy-turn widgets, snapshot save/load, Turn… and Save lesson… via GameSerializer. Mutations go through `scripts/tools/board_editor.gd`; building a board: § Board editor below |
-| `active_ability_banner.gd` / `turn_toast.gd` | Transient banners |
+| `active_ability_banner.gd` / `turn_toast.gd` | Transient banners; `TurnToast.showing_changed` / `is_showing()` feed the board's PresentationGate (`turn_toast` source, GameBoard `_ready`): bots wait while the toast shows (hunterdurbin/godzilla-sim-issue-tracker#256) |
 
 ## Board editor (F4)
 

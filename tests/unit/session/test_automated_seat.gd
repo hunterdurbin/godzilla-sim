@@ -3,8 +3,9 @@ extends GdUnitTestSuite
 ## An automated seat (the bot, or a lesson's scripted seat) never sees a
 ## prompt on the local board: EffectUIRouter skips its gallery prompts and
 ## auto-acknowledges its reveals (the board prompts are SelectionController's,
-## which runs the same check), so whatever drives that seat answers
-## (hunterdurbin/godzilla-sim-issue-tracker#186;
+## which runs the same check), so whatever drives that seat answers. A bot
+## seat's reveal is left to the bot, which dismisses it after its pause
+## (hunterdurbin/godzilla-sim-issue-tracker#329; #186;
 ## hunterdurbin/godzilla-sim-issue-tracker#152 rows 4, 14; ADR 0009).
 
 
@@ -83,6 +84,34 @@ func test_the_scripted_seat_reveal_is_acknowledged_without_the_board() -> void:
 
 	assert_array(_shown).is_empty()
 	assert_array(pin.pending_kinds()).is_empty()
+
+
+func test_a_bot_seat_reveal_is_left_to_the_bot() -> void:
+	var fills: Array[TableView.Fill] = [TableView.Fill.new(TableView.SeatKind.LOCAL),
+			TableView.Fill.new(TableView.SeatKind.BOT)]
+	_session.table.bind(fills, HUMAN)
+	_session.start_host_session(CardData, HUMAN, {}, SessionConfig.new())
+	var bot: BotPlayer = _session.setup_bots(HUMAN)[0]
+	bot.config.action_delay = 0.0
+	var pin: SignalPlayerInput = _session.player_input
+	var resolved := [false]
+	pin.cards_revealed_requested.connect(func(_p: int, _c: Array, _t: String) -> void: pass)
+
+	var ack := func() -> void:
+		await pin.acknowledge_reveal(bot.bot_player_id, [] as Array[Dictionary], "revealed")
+		resolved[0] = true
+	ack.call()
+
+	# Not resolved during the ask: the router leaves it to the bot.
+	assert_bool(resolved[0]).is_false()
+	assert_array(pin.pending_kinds()).contains_exactly(["cards_revealed"])
+	for _i in 30:
+		if resolved[0]:
+			break
+		await get_tree().process_frame
+	assert_bool(resolved[0]).is_true()
+	assert_array(_shown).is_empty()
+	_session.discard_match()
 
 
 func test_a_lesson_config_from_the_singletons_scripts_the_opponent_seat() -> void:
