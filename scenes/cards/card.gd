@@ -828,7 +828,7 @@ func _update_display() -> void:
 				if not cb_path.is_empty():
 					var image := Image.load_from_file(cb_path)
 					if image:
-						_custom_card_back_texture = ImageTexture.create_from_image(image)
+						_custom_card_back_texture = card_texture(image)
 			var tex: Texture2D = null
 			if _custom_card_back_texture and _should_use_custom_back():
 				tex = _custom_card_back_texture
@@ -870,7 +870,7 @@ func _update_display() -> void:
 				if image:
 					if is_strategy:
 						image.rotate_90(CLOCKWISE)
-					var tex := ImageTexture.create_from_image(image)
+					var tex := card_texture(image)
 					custom_cache[card_number] = tex
 					card_image.texture = tex
 					return
@@ -887,9 +887,21 @@ func _update_display() -> void:
 			if image:
 				if is_strategy:
 					image.rotate_90(CLOCKWISE)
-				var tex := ImageTexture.create_from_image(image)
+				var tex := card_texture(image)
 				cache[cache_key] = tex
 				card_image.texture = tex
+
+
+## A card image (art or back) as a texture with mipmaps: a card drawn
+## smaller than its art (a mini All Together board, the mobile opponent
+## board) samples a smaller level instead of skipping texels, so it reads
+## smooth instead of jagged (hunterdurbin/godzilla-sim-issue-tracker#337,
+## decision Q173). Costs a third more texture memory per image. The
+## TextureRects that draw them filter LINEAR_WITH_MIPMAPS (Card.tscn).
+static func card_texture(image: Image) -> ImageTexture:
+	if not image.has_mipmaps():
+		image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
 static func _apply_rage_marker_texture(card_image: TextureRect) -> void:
@@ -906,7 +918,7 @@ static func _apply_rage_marker_texture(card_image: TextureRect) -> void:
 		if not custom_path.is_empty():
 			var image := Image.load_from_file(custom_path)
 			if image:
-				_rage_marker_custom_texture = ImageTexture.create_from_image(image)
+				_rage_marker_custom_texture = card_texture(image)
 	var tex: Texture2D = null
 	if _rage_marker_custom_texture and GameSettings.custom_rage_marker_enabled:
 		tex = _rage_marker_custom_texture

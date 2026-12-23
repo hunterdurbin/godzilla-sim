@@ -64,12 +64,12 @@ func _refresh_outline(v: Node) -> void:
 
 
 ## One line per seat: its board's rect and drawn width (canvas units) and
-## whether it is compact (PlayerBoard.set_compact).
+## its text scale (PlayerBoard.text_scale: drawn height over BoardTextScale.REFERENCE_HEIGHT).
 func _note_boards(v: Node) -> void:
 	var parts: PackedStringArray = []
 	for seat in range(v.gs.seat_count()):
 		var pb: Control = v.board.board_for(seat)
 		var aspect: float = (pb.get_script() as Script).get_script_constant_map()["VISIBLE_ASPECT"]
 		var drawn := minf(pb.size.x, pb.size.y * aspect)
-		parts.append("seat %d %dx%d drawn %d compact=%s" % [seat, pb.size.x, pb.size.y, drawn, pb.is_compact()])
+		parts.append("seat %d %dx%d drawn %d text=%.2f" % [seat, pb.size.x, pb.size.y, drawn, pb.text_scale()])
 	v.note("turn of seat %d: %s" % [v.gs.current_player_id, " | ".join(parts)])
