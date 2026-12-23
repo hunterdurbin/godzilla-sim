@@ -96,9 +96,11 @@ rotated −90° in their slots. Rects of board cards come from
    `asks`, `look`, `input_router`); callers call it directly
    (`_board.look.show_card_zoom(card_data)`). Don't add a GameBoard function or
    property that only forwards to a module:
-   `scripts/tools/check_game_board_forwarders.py` fails on a new one, and
-   its allowlist of today's only shrinks
+   `scripts/tools/check_game_board_forwarders.py` fails on a new one
    (hunterdurbin/godzilla-sim-issue-tracker#280). Never duplicate state.
+   Nor read a private board member (`_board._x`): make it public on the
+   board or on the module that owns it
+   (`scripts/tools/check_board_private_reads.py` fails on one).
 4. If it holds match state, connect `_session.match_reset` to a private
    `_on_match_reset()` in `_ready`, beside its `session_started` connect,
    and reset that state there, and only there (a public reset others call
