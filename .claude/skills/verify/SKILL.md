@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive the real game (GameBoard) headfully and capture screenshots to verify presentation changes end-to-end. Use when a change touches scenes/board/, overlays, or other UI and you need runtime evidence, not just tests; for a one-command smoke run (smoke.sh) after an engine/logic change; or to check a specific card/effect on the real board (scenario.sh).
+description: Drive the real game (GameBoard) headfully and capture screenshots to verify presentation changes end-to-end. Use when a change touches scenes/board/, overlays, or other UI and you need runtime evidence, not just tests; for a one-command smoke run (smoke.sh) after an engine/logic change; to check a specific card/effect on the real board (scenario.sh); or to check rematches leak nothing (leak_check.sh).
 ---
 
 # Verifying UI changes by driving the real game
@@ -12,7 +12,7 @@ such as `<Godot.app>/Contents/MacOS/Godot` on macOS).
 ## User data: your worktree's own user://
 
 **Work from a worktree, never the main checkout.** `smoke.sh`, `scenario.sh`
-(so `animation_smoke.sh`) and the harness runners first write an untracked
+(so `animation_smoke.sh`), `leak_check.sh` and the harness runners first write an untracked
 `override.cfg` that gives the tree its own user:// and print
 `agent user dir: <path>` (`tests/agent_user_dir.sh`,
 hunterdurbin/godzilla-sim-issue-tracker#306): saves, replays, game logs,
@@ -108,6 +108,32 @@ Adding a flight cause: add a row to `shots` in the plan (and a scenario
 step if none drives it). `tests/unit/board/test_animation_smoke_plan.gd`
 fails until every `CardFlight.CAUSES` entry has one, so no headful run is
 needed to catch a forgotten step.
+
+## Leak check: rematches and teardown
+
+After a change to how a match is built, restarted or let go (GameSession,
+MatchHost, TurnManager ownership, a board module holding engine objects),
+run `.claude/skills/verify/leak_check.sh <godot> [--bot] [--seats N]
+[--rematches N] [--turns N] [--headless-board]`
+(hunterdurbin/godzilla-sim-issue-tracker#292). `leak_check_driver.gd` plays
+a match for `--turns` turns (default 2), concedes it and rematches through
+the board's buttons `--rematches` times (default 2), then quits with the last
+match live (the abandoned-match teardown at scene exit), all under
+`--verbose`. `--bot` is a Solo v Bot game, `--seats 3|4` an All Together
+table, and `--headless-board` the dedicated server's HeadlessBoard (two
+remote seats with no client, so each match is conceded at its first
+prompt). Godot runs headful in every mode, with sound effects off in
+memory: a sound still registered with the AudioServer at quit is reported
+as a leaked `AudioStreamWAV` / `AudioStreamPlaybackWAV` whenever the mixer
+lags (always under `--headless`), noise that is not a match leak. Done = `LEAK CHECK PASS (leaked=0 coroutines=K ...)`:
+Godot exited and leaked at most `$LEAK_MAX` (default 0) instances besides
+suspended coroutines (GDScriptFunctionState: counted, never gated, their
+number varies run to run; `harness_count_leaks` in `tests/harness/lib.sh`,
+which `run_listen.sh` shares). On `LEAK CHECK FAIL` read the listed
+`Leaked instance:` lines and `godot.log` in the printed log dir: a leaked
+TurnManager graph means some owner skipped `teardown()`
+(scripts/core/README.md § Contracts). Run it bare and redirect to a log
+(a bot run takes a couple of minutes).
 
 ## Recipe: temporary driver scene (other scenes)
 

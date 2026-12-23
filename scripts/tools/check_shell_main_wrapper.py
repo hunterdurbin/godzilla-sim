@@ -27,6 +27,7 @@ SCRIPTS = [
     "tests/harness/run_pilot.sh",
     "tests/run_unit_tests.sh",
     "scripts/tools/merge_ticket.sh",
+    ".claude/skills/verify/leak_check.sh",
 ]
 
 LAST_LINE = 'main "$@"; exit $?'

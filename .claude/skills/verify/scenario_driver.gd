@@ -71,7 +71,7 @@ func _ready() -> void:
 			NetworkManager.local_player_id = int(arg.get_slice("=", 1))
 	board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	if _seats > 2:
-		board.session_config_override = _all_together_config(_seats)
+		board.session_config_override = all_together_config(_seats)
 	add_child(board)
 	_run()
 
@@ -79,7 +79,7 @@ func _ready() -> void:
 ## An All Together table of `seats` seats (hunterdurbin/godzilla-sim-issue-tracker#211
 ## row 25: no menu offers it yet): the singletons' config with the table set
 ## and every seat past the chosen decks on the fallback deck.
-static func _all_together_config(seats: int) -> SessionConfig:
+static func all_together_config(seats: int) -> SessionConfig:
 	var cfg := SessionConfig.from_singletons()
 	cfg.table = GameState.Table.ALL_TOGETHER
 	cfg.seat_count = seats

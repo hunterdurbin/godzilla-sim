@@ -124,7 +124,11 @@ hunterdurbin/godzilla-sim-issue-tracker#269). Test fixtures:
   Enforced by `scripts/tools/check_card_mutations.py` (engine scope).
   `set_monster_zone` is MonsterMover's alone (`check_monster_zone_writers.py`).
 - **Teardown**: every TurnManager owner MUST call `teardown()` when done or
-  the cyclic engine graph leaks (verify with headless `--verbose` leak check).
+  the cyclic engine graph leaks. Check it with
+  `.claude/skills/verify/leak_check.sh <godot>` (rematches on a real board
+  under `--verbose`, failing on any leaked instance but suspended
+  coroutines; `--bot`, `--seats N`, `--headless-board`: the verify skill's
+  SKILL.md § Leak check).
   An abandoned match (GLOSSARY.md) may be torn down with a decision open
   (#192): teardown first disconnects every listener on the match's signals
   (TurnManager, GameEvents, EffectHandler, GameState / PlayerState, the
