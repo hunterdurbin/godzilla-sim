@@ -53,7 +53,9 @@ settings_guard_begin() {
 
 # settings_guard_end: 0 when settings.cfg holds the snapshot's values.
 settings_guard_end() {
-	local diffs
+	# Initialized: bash 4+ leaves a bare `local` unset, so `set -u` callers
+	# abort below when the cmp fallback (no python3, as in CI) finds no change.
+	local diffs=""
 	[ -n "$SETTINGS_GUARD_SNAPSHOT" ] || return 0
 	if [ ! -f "$SETTINGS_GUARD_FILE" ]; then
 		diffs="  (settings.cfg was deleted)"
