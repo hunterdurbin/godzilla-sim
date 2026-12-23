@@ -104,6 +104,12 @@ MatchHost stays for the next start.
   the seat in `net.peer_player_map`; none when it is disconnected, whose
   resync replays the prompt recorded by `record_pending_interaction`), LOCAL
   → the board's `LocalSeats` adapter, BOT / SCRIPTED → nobody.
+- **Game end.** Every host sends the end through
+  `MultiplayerSync.send_game_ended` (a GameBoard host its replay through
+  `send_replay`), which records what went out; a resync after game over
+  re-sends that peer the recorded result and replay instead of a prompt, so
+  a client back after a claimed win sees the end panel
+  (hunterdurbin/godzilla-sim-issue-tracker#297).
 
   | Event | REMOTE RPC | `LocalSeats` call |
   |---|---|---|
@@ -531,7 +537,9 @@ outside the adapters (and MultiplayerSync's host-side decode), and on a
 port call in `scenes/` outside BoardInputRouter (or in EffectUIRouter, but
 for that reveal auto-dismiss). Other sends
 (prompts and lifecycle — chat, concede, rematch, resync) still call
-`_sync._rpc_X.rpc(...)` directly. Adapters are unit-tested in
+`_sync._rpc_X.rpc(...)` directly, except the game end and the replay, which
+go through `send_game_ended` and `send_replay` (recorded for a resync after
+game over, whose re-send to the one returning peer is `send_to_peer`). Adapters are unit-tested in
 `tests/unit/session/test_match_commands.gd`.
 
 ## Conventions

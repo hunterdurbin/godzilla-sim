@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## What a PlayerBoard shows, read back for a test through its public
-## read-backs.
+## read-backs, and the flying cards drawn on a flight stage.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
@@ -33,3 +33,24 @@ static func rage_row_order(board: PlayerBoardScript) -> Array[String]:
 ## bottom, toward the centre divider).
 static func cp_alignment(board: PlayerBoardScript) -> BoxContainer.AlignmentMode:
 	return (board.get_node("LayoutContainer/CPDisplay") as VBoxContainer).alignment
+
+
+## The card control on top of `board`'s field place `area` / `index` (a
+## zone's top battle card, a strategy card; the monster's card whatever
+## `index`), or null for none.
+static func card_at(board: PlayerBoardScript, area: String, index: int) -> Control:
+	if area == LogPlace.AREA_MONSTER:
+		return board.monster_card if is_instance_valid(board.monster_card) else null
+	var place := board.flight_place(area, index) as FieldPlace
+	return place.slot_card() if place else null
+
+
+## The flying cards drawn on `stage` (top_level, not freed), in tree order:
+## the stand-ins places made and have not handed over, and the queue's
+## flights.
+static func stand_ins(stage: Node) -> Array[Control]:
+	var out: Array[Control] = []
+	for child in stage.get_children():
+		if child is Control and (child as Control).top_level and not child.is_queued_for_deletion():
+			out.append(child as Control)
+	return out

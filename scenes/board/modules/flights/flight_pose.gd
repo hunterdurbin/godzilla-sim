@@ -66,3 +66,9 @@ static func shows_face_down(card: Control) -> bool:
 ## The global rect of a pose made by `at_rect`.
 func rect() -> Rect2:
 	return Rect2(xf.origin, size)
+
+
+## The global transform that stands a card of `natural` size here: `xf`,
+## scaled from `size` to it.
+func card_xf(natural: Vector2) -> Transform2D:
+	return xf * Transform2D(0.0, size / natural, 0.0, Vector2.ZERO)

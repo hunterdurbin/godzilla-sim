@@ -6,11 +6,14 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#246). A stack flies as one card;
 ## the card at the destination stays hidden until it lands
 ## (hunterdurbin/godzilla-sim-issue-tracker#239 row 11), whether the state
-## applies before the flight (host) or after it (client).
+## applies before the flight (host) or after it (client). The flying cards
+## are read on the stage (`BoardReads.stand_ins`): a zone's place stands a
+## card in when its flight is queued and hands it over as it takes off.
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const FlightTrack := preload("res://tests/fixtures/flight_track.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
@@ -83,6 +86,11 @@ func _shown(card: Control) -> bool:
 	return is_instance_valid(card) and card.modulate.a > 0.5
 
 
+## The flying cards on the stage.
+func _standing() -> Array[Control]:
+	return BoardReads.stand_ins(_root)
+
+
 func test_a_host_move_hides_the_moved_card_until_it_lands() -> void:
 	_seats[0].sync_to_state(_player(0, {"monster_zone": 8, "zone_cards": {1: Cards.battle(1, 1000, "A")}}))
 	await get_tree().process_frame
@@ -93,14 +101,17 @@ func test_a_host_move_hides_the_moved_card_until_it_lands() -> void:
 	_queue.enqueue(_flight(["A"], _zone(0, 1), _zone(0, 4), CardFlight.CAUSE_MOVE, 1))
 
 	assert_bool(_shown(_zone_card(0, 4))).is_false()
-	assert_int(_queue._flying.size()).is_equal(1)
-	if _queue._flying.size() != 1:
+	assert_int(_standing().size()).is_equal(1)
+	if _standing().size() != 1:
 		return
-	var track := FlightTrack.new(_queue._flying.front())
+	var track := FlightTrack.new(_standing().front())
 	assert_vector(track.origins.front()).is_equal_approx(track.fitted(from_rect), Vector2(2, 2))
 	await _drained()
+	assert_bool(track.landed).override_failure_message("it never landed").is_true()
+	assert_vector(track.last_origin).is_equal_approx(
+			track.fitted(_seats[0].zone_slots[4].get_global_rect()), Vector2(2, 2))
 	assert_bool(_shown(_zone_card(0, 4))).is_true()
-	assert_int(_queue._flying.size()).is_equal(0)
+	assert_int(_standing().size()).is_equal(0)
 
 
 func test_a_client_move_hides_a_card_whose_state_applies_after_the_flight() -> void:
@@ -121,7 +132,7 @@ func test_a_stack_flies_as_one_card() -> void:
 	_seats[0].sync_to_state(state)
 	_queue.enqueue(_flight(["TOP", "UNDER"], _zone(0, 1), _zone(0, 3), CardFlight.CAUSE_MOVE, 1))
 
-	assert_int(_queue._flying.size()).is_equal(1)
+	assert_int(_standing().size()).is_equal(1)
 	await _drained()
 	assert_bool(_shown(_zone_card(0, 3))).is_true()
 
@@ -141,9 +152,9 @@ func test_a_multi_zone_advance_plays_one_step_per_zone() -> void:
 	for _i in range(480):
 		if not _queue.is_busy():
 			break
-		assert_int(_queue._flying.size()).is_less_equal(1)
-		if track == null and _queue._flying.size() == 1:
-			track = FlightTrack.new(_queue._flying.front())
+		assert_int(_standing().size()).is_less_equal(1)
+		if track == null and _standing().size() == 1:
+			track = FlightTrack.new(_standing().front())
 		await get_tree().process_frame
 	assert_object(track).override_failure_message("nothing flew").is_not_null()
 	if track == null:
@@ -172,11 +183,11 @@ func test_stacks_placed_under_a_strategy_card_fly_one_card_per_stack() -> void:
 	_queue.enqueue(_flight(["Y"], _zone(0, 5),
 			LogPlace.location(0, LogPlace.AREA_STRATEGY, 0), CardFlight.CAUSE_PLACE_UNDER_STRATEGY, 1))
 
-	assert_int(_queue._flying.size()).is_equal(2)
+	assert_int(_standing().size()).is_equal(2)
 	assert_bool(_shown(_seats[0].strategy_slots[0].get_card())).is_true()
 	assert_str(_stack_badge(_seats[0].strategy_slots[0].get_card())).is_equal("")
 	await _drained()
-	assert_int(_queue._flying.size()).is_equal(0)
+	assert_int(_standing().size()).is_equal(0)
 	assert_str(_stack_badge(_seats[0].strategy_slots[0].get_card())).is_equal("x4")
 
 
@@ -195,8 +206,8 @@ func test_a_victory_step_lands_on_the_mirrored_opponents_zone_8() -> void:
 	for _i in range(240):
 		if not _queue.is_busy():
 			break
-		if track == null and _queue._flying.size() == 1:
-			track = FlightTrack.new(_queue._flying.front())
+		if track == null and _standing().size() == 1:
+			track = FlightTrack.new(_standing().front())
 		await get_tree().process_frame
 	assert_object(track).override_failure_message("nothing flew").is_not_null()
 	if track == null:
@@ -233,15 +244,19 @@ func test_a_later_flight_from_a_slot_stands_under_the_playing_groups_stand_ins()
 	var discard := LogPlace.location(0, LogPlace.AREA_DISCARD)
 	_queue.enqueue(_flight(["A", "B", "C"], _zone(0, 2), discard, CardFlight.CAUSE_DESTROY, 1))
 	await get_tree().process_frame
-	assert_object(_queue._current).is_not_null()
-	var standing: Array[Control] = _queue._current.entries[0].stand_ins.duplicate()
+	assert_bool(_queue.is_busy()).is_true()
+	var standing := _standing()
+	assert_int(standing.size()).override_failure_message("A flies, B and C stand").is_equal(3)
 
 	_queue.enqueue(_flight(["D"], _zone(0, 2), discard, CardFlight.CAUSE_EFFECT_DISCARD, 2))
 
-	var later: Control = _queue._groups.back().entries[0].stand_ins[0]
-	assert_object(later).is_not_null()
+	var later: Array[Control] = []
+	later.assign(_standing().filter(func(fly: Control) -> bool: return not standing.has(fly)))
+	assert_int(later.size()).is_equal(1)
+	if later.size() != 1:
+		return
 	for fly in standing:
-		assert_int(later.z_index).is_less(fly.z_index)
+		assert_int(later[0].z_index).is_less(fly.z_index)
 
 
 func test_flights_off_shows_the_moved_card_at_once() -> void:

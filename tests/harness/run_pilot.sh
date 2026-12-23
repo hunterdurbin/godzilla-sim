@@ -6,6 +6,10 @@
 # Usage: ./tests/harness/run_pilot.sh [rematches] [godot_binary] [drill]
 #   drill: claimwin — the joiner quits mid-game and the creator claims the
 #          win (the server runs with an 8 s reconnect grace for it).
+#          claimwin-return — the joiner drops its link mid-game and holds
+#          off; the creator claims the win (8 s grace) and waits; the joiner
+#          reconnects and must see the end panel with the result
+#          (hunterdurbin/godzilla-sim-issue-tracker#297).
 #          nodraw — simulates a window that stops drawing: each pilot's
 #          first board screenshot has its drawn-frame signal withheld; both must
 #          still PASS, each logging `shot skipped: window not drawing`.
@@ -13,8 +17,9 @@
 # this run starts are killed (tests/harness/lib.sh).
 #
 # Pass contract: each pilot that must finish prints `[Pilot <role>] PASS`
-# (both for a match run; the creator for claimwin), no log has DESYNC or
-# SCRIPT ERROR, and the runner ends with `PILOT PASS`.
+# (both for a match run and claimwin-return; the creator for claimwin), the
+# joiner of claimwin-return logs `drill: end panel after reconnect`, no log
+# has DESYNC or SCRIPT ERROR, and the runner ends with `PILOT PASS`.
 # On macOS the run holds `caffeinate -d` (harness_keep_awake).
 
 set -u
@@ -40,6 +45,9 @@ main() {
     SERVER_FLAGS=(--grace=8)
     PILOT_FLAGS+=(--drill=claimwin)
     WAIT_FOR="a" # the joiner quits abruptly by design
+  elif [ "$DRILL" = "claimwin-return" ]; then
+    SERVER_FLAGS=(--grace=8)
+    PILOT_FLAGS+=(--drill=claimwin-return)
   else
     PILOT_FLAGS+=(--rematches="$REMATCHES")
     [ "$DRILL" = "nodraw" ] && PILOT_FLAGS+=(--drill=nodraw)
@@ -77,6 +85,16 @@ main() {
         FAIL=1
       fi
     done
+  fi
+
+  if [ "$DRILL" = "claimwin-return" ]; then
+    PANEL=$(grep -m 1 -h "drill: end panel after reconnect" "$LOGDIR/b.log")
+    if [ -n "$PANEL" ]; then
+      echo "  [b] ${PANEL#*] }"
+    else
+      echo "  [b] no 'drill: end panel after reconnect' line"
+      FAIL=1
+    fi
   fi
 
   harness_log_errors "$LOGDIR" "drill=${DRILL:-none} rematches=$REMATCHES" "logs + shots" || FAIL=1

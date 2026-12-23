@@ -6,22 +6,28 @@ extends GdUnitTestSuite
 ## MatchHost (hunterdurbin/godzilla-sim-issue-tracker#275 PR 3): the claim
 ## ends the match in the engine; while the opponent is away Rematch is
 ## hidden and a press does nothing; once the reconnect re-shows it, a press
-## goes to the client and to MatchHost's negotiation.
+## goes to the client and to MatchHost's negotiation. The returning client's
+## resync re-sends it the result and the replay
+## (hunterdurbin/godzilla-sim-issue-tracker#297).
 
 
 const SessionTree := preload("res://tests/fixtures/session_tree.gd")
 
 
 ## Records what would go on the wire instead of sending it. Seat -1 = every
-## peer.
+## peer; what goes to one peer (send_to_peer) is in `sent_to_peer`.
 class RecordingSync extends MultiplayerSync:
 	var sent: Array = []
+	var sent_to_peer: Array = []
 
 	func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
 		sent.append([seat, String(rpc_method.get_method())] + args)
 
 	func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 		sent.append([-1, String(rpc_method.get_method())] + args)
+
+	func send_to_peer(peer_id: int, rpc_method: Callable, args: Array = []) -> void:
+		sent_to_peer.append([peer_id, String(rpc_method.get_method())] + args)
 
 	func methods() -> Array:
 		return sent.map(func(row: Array) -> String: return row[1])
@@ -30,6 +36,15 @@ class RecordingSync extends MultiplayerSync:
 ## The rematch deck pick, as the end panel drives it.
 class StubDeckSelect extends VBoxContainer:
 	func set_disabled(_disabled: bool) -> void:
+		pass
+
+	func set_filter(_filter: Callable) -> void:
+		pass
+
+	func refresh() -> void:
+		pass
+
+	func select_deck(_deck_name: String) -> void:
 		pass
 
 
@@ -52,6 +67,8 @@ class StubBoard extends Node:
 	var _waiting_for_reconnect: bool = false
 	@warning_ignore("unused_private_class_variable")
 	var _reconnect_overlay: Control = null
+	@warning_ignore("unused_private_class_variable")
+	var _rematch_deck_select: Control = null
 	var _end_game: EndGameController
 	var _sync: MultiplayerSync
 	var log_chat := StubLogChat.new()
@@ -69,6 +86,8 @@ class StubBoard extends Node:
 		add_child(end_game_panel)
 		btn_rematch = Button.new()
 		add_child(btn_rematch)
+		_rematch_deck_select = Control.new()
+		add_child(_rematch_deck_select)
 
 	func hide_ability_banner() -> void:
 		pass
@@ -155,16 +174,13 @@ func test_a_press_while_the_opponent_is_away_does_nothing() -> void:
 	assert_array(_sync.sent).is_empty()
 
 
-## The reconnect path's re-show (its "game ended while they were gone"
-## branch) runs only while waiting_for_reconnect is set, and the claim
-## clears it, as it did before this PR: the test sets it again to drive that
-## branch (hunterdurbin/godzilla-sim-issue-tracker#275 PR 3 review).
+## The claim cleared waiting_for_reconnect; the reconnect re-shows Rematch
+## because the match is over (hunterdurbin/godzilla-sim-issue-tracker#297).
 func test_after_the_reconnect_re_show_a_press_reaches_match_host() -> void:
 	var agreed: Array[int] = [0]
 	_host.rematch_agreed.connect(func() -> void: agreed[0] += 1)
 	_claim()
 	NetworkManager.opponent_connected = true
-	_reconnect.waiting_for_reconnect = true
 
 	await _reconnect._on_opponent_reconnected(2)
 
@@ -181,3 +197,110 @@ func test_after_the_reconnect_re_show_a_press_reaches_match_host() -> void:
 	_host.rematch_requested(1) # the client's press, through the host port
 
 	assert_int(agreed[0]).is_equal(1)
+
+
+## The host pressed Rematch after the re-show; the opponent drops (which
+## hides the button) and comes back. MatchHost still counts the press, so
+## the button comes back at "Waiting", not as a fresh Rematch.
+func test_a_pressed_rematch_keeps_waiting_across_a_drop_and_return() -> void:
+	_claim()
+	NetworkManager.opponent_connected = true
+	await _reconnect._on_opponent_reconnected(2)
+	_end_game.on_rematch_pressed()
+
+	NetworkManager.opponent_connected = false
+	_reconnect._on_opponent_disconnected(2)
+	NetworkManager.opponent_connected = true
+	await _reconnect._on_opponent_reconnected(2)
+
+	assert_bool(_board.btn_rematch.visible).is_true()
+	assert_bool(_board.btn_rematch.disabled).is_true()
+	assert_str(_board.btn_rematch.text).is_equal(tr("STR_GB_WAITING"))
+	assert_int(_board.deck_select_refreshes).is_equal(1)
+
+
+## A reconnect while Rematch still shows (it was not hidden and the match
+## did not end on a disconnect) leaves the button as it is.
+func test_a_reconnect_leaves_a_showing_rematch_alone() -> void:
+	_claim()
+	NetworkManager.opponent_connected = true
+	await _reconnect._on_opponent_reconnected(2)
+	_board.btn_rematch.disabled = true
+	_board.btn_rematch.text = "kept"
+
+	await _reconnect._on_opponent_reconnected(2)
+
+	assert_bool(_board.btn_rematch.disabled).is_true()
+	assert_str(_board.btn_rematch.text).is_equal("kept")
+	assert_int(_board.deck_select_refreshes).is_equal(1)
+
+
+## Client side: a second delivery of the result the end panel already shows
+## (a resync after game over re-sends it) changes nothing: the panel text
+## and a pressed Rematch stay.
+func test_a_repeat_game_end_on_the_client_is_ignored() -> void:
+	NetworkManager.opponent_connected = true
+	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
+	var label := _board.end_game_panel.get_node("VBox/WinLabel") as Label
+	label.text = "kept"
+	_end_game.rematch_requested = true
+	_board.btn_rematch.disabled = true
+	_board.btn_rematch.text = tr("STR_GB_WAITING")
+
+	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
+
+	assert_str(label.text).is_equal("kept")
+	assert_bool(_end_game.rematch_requested).is_true()
+	assert_bool(_board.btn_rematch.disabled).is_true()
+	assert_str(_board.btn_rematch.text).is_equal(tr("STR_GB_WAITING"))
+
+
+func test_the_claim_sends_the_result_to_every_peer() -> void:
+	_claim()
+
+	assert_array(_sync.sent).contains([[-1, "_rpc_receive_game_ended", 0, TurnManager.REASON_OPPONENT_DISCONNECTED]])
+
+
+## The returning client's resync after the claim: that peer, and only that
+## peer, gets the result as it first went out, and no turn prompt.
+func test_a_resync_after_game_over_re_sends_the_result_to_that_peer() -> void:
+	_claim()
+	_sync.sent.clear()
+
+	_sync.resync_client(2)
+
+	assert_array(_sync.sent_to_peer).is_equal([
+			[2, "_rpc_receive_game_ended", 0, TurnManager.REASON_OPPONENT_DISCONNECTED]])
+	assert_array(_sync.sent).is_empty()
+
+
+## With a replay sent at the game end (a GameBoard host's EndGameController
+## sends it after the result), the resync re-sends the same bytes after the
+## result.
+func test_a_resync_after_game_over_re_sends_the_replay_after_the_result() -> void:
+	_claim()
+	var replay := PackedByteArray([31, 139, 8, 0, 1, 2, 3])
+	_sync.send_replay(replay)
+
+	_sync.resync_client(2)
+
+	assert_array(_sync.sent_to_peer).is_equal([
+			[2, "_rpc_receive_game_ended", 0, TurnManager.REASON_OPPONENT_DISCONNECTED],
+			[2, "_rpc_receive_replay", replay]])
+
+
+func test_a_resync_while_the_match_is_live_sends_no_result() -> void:
+	_sync.resync_client(2)
+
+	assert_array(_sync.sent_to_peer).is_empty()
+
+
+## A rematch's reset forgets the finished match's end: a resync of the next
+## match never re-sends it.
+func test_the_recorded_end_is_forgotten_at_the_match_reset() -> void:
+	_claim()
+	_sync.reset_for_rematch()
+
+	_sync.resync_client(2)
+
+	assert_array(_sync.sent_to_peer).is_empty()
