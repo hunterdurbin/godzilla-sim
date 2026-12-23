@@ -4,6 +4,9 @@ Everything under `scripts/` is engine/services code: `RefCounted` game logic,
 autoloaded singletons, and network/server plumbing. **No scene files live
 here**, and nothing in `core/` or `effects/` may reference `scenes/` — the
 presentation layer (`scenes/`) depends on this layer, never the reverse.
+Outside `tools/` (dev tools may load scenes), no script names a `scenes/`
+`class_name` or a `res://scenes/` path; today's few are a shrinking
+allowlist (`tools/check_scripts_scene_refs.py`).
 
 ## Domain map
 
