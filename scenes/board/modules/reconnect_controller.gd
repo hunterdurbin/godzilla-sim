@@ -169,7 +169,7 @@ func _build_overlay() -> void:
 
 
 func _on_opponent_disconnected(_peer_id: int) -> void:
-	_board._disable_all_buttons()
+	_board.selection.disable_action_buttons()
 	# If the game was already over (normal end), just hide the rematch button
 	if _board.end_game_panel.visible:
 		_board.btn_rematch.visible = false
@@ -309,7 +309,7 @@ func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
 		overlay.visible = false
 		_board.log_chat.append_message(GameLog.opponent_reconnected())
 		return
-	_board._disable_all_buttons()
+	_board.selection.disable_action_buttons()
 	if _board.end_game_panel.visible:
 		_board.btn_rematch.visible = false
 		_board._rematch_deck_select.visible = false

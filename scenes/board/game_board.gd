@@ -69,7 +69,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var _router: EffectUIRouter = $GameSession/EffectUIRouter
 @onready var _ability_banner: ActiveAbilityBanner = $ActiveAbilityBanner
 @onready var _hand: HandController = $HandController
-@onready var _selection: SelectionController = $SelectionController
+## scenes/board/modules/README.md, `selection_controller.gd` row.
+@onready var selection: SelectionController = $SelectionController
 ## Public (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#184): the one
 ## place board input becomes a game action. A lesson installs its
 ## IntentPolicy here (`input_router.policy`) and listens to
@@ -399,7 +400,7 @@ func _ready() -> void:
 			_sync._rpc_send_player_name.rpc_id(NetworkManager.host_peer_id, GameSettings.player_name)
 
 	# Connect buttons
-	_selection.setup()
+	selection.setup()
 	input_router.setup()
 	# The open ask re-derives its own offers on both (BoardAsks).
 	flight_queue.busy_changed.connect(refresh_actions.unbind(1))
@@ -498,7 +499,7 @@ func _ready() -> void:
 	# abilities first (e.g. Lesson 13's Evolution search). The mobile FAB
 	# (deferred _apply_mobile_layout) reparents these same buttons, so it
 	# keeps their disabled state.
-	_disable_all_buttons()
+	selection.disable_action_buttons()
 	# Begin the match once the board is laid out (host/solo only)
 	if turn_manager:
 		call_deferred("_start_game")
@@ -722,11 +723,6 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	pboard.hand_manager = hand
 
 
-## Locks every action button while a module's prompt is open.
-func disable_action_buttons() -> void:
-	_disable_all_buttons()
-
-
 ## An engine prompt's text as shown: a `STR_` key translated, else as is.
 func translated_text(text: String) -> String:
 	return _resolve_translated_text(text)
@@ -751,11 +747,11 @@ func save_game_button() -> Button:
 func _before_action_sent() -> void:
 	_action_pending = true
 	_action_submitted_ms = Time.get_ticks_msec()
-	_disable_all_buttons()
+	selection.disable_action_buttons()
 	# Clear the hand-card selection border on every submission. In multiplayer the
 	# host's _rpc_receive_action_context handles this, but solo never gets that
 	# RPC so a clicked-then-played card kept its yellow HighlightOverlay forever.
-	_selection.clear_card_highlight()
+	selection.clear_card_highlight()
 
 
 # --- Signal handlers from the hosted match (host/solo only) ---
@@ -788,7 +784,7 @@ func _on_awaiting_action(_valid_actions: Array) -> void:
 	_action_pending = false
 	_sync_boards()
 	if _session.table.kind(_get_current_pid()) != TableView.SeatKind.LOCAL:
-		_disable_all_buttons()
+		selection.disable_action_buttons()
 
 
 ## Draw / next-turn step for `seat` (the local player answering it). Confirm
@@ -798,7 +794,7 @@ func _on_awaiting_action(_valid_actions: Array) -> void:
 func _show_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
 	_confirmation_seat = seat
-	_disable_all_buttons()
+	selection.disable_action_buttons()
 	btn_confirm.text = _resolve_translated_text(prompt)
 	_fit_button_text(btn_confirm)
 	_apply_confirmation_offer()
@@ -852,7 +848,7 @@ func _on_play_cancelled(player_id: int) -> void:
 ## host; GameBoardClientPort on a client, whose state arrives by broadcast).
 func _restore_cancelled_play(player_id: int) -> void:
 	# Reset the dragged card's scale/state and tween it back to its slot.
-	_selection.clear_card_highlight()
+	selection.clear_card_highlight()
 	# A dropped card that went back is showcased when played later.
 	flight_queue.forget_drop()
 	var board: Control = board_for(player_id)
@@ -976,7 +972,7 @@ func _execute_rematch() -> void:
 		_start_game.call_deferred()
 	else:
 		_session.reset_match()
-		_disable_all_buttons()
+		selection.disable_action_buttons()
 
 
 # --- Rematch deck select ---
@@ -1004,7 +1000,7 @@ func _process(_delta: float) -> void:
 	if _reconnect.is_overlay_active():
 		return # Skip normal drag processing while overlay is showing
 
-	_selection.process_drag()
+	selection.process_drag()
 
 
 # Keep the floating chat bar docked just above the on-screen keyboard while it is visible.
@@ -1109,21 +1105,11 @@ func _sync_mobile_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
 ## ask re-derives its own offers on the same signals (BoardAsks). Nothing
 ## runs.
 func refresh_actions() -> void:
-	if _selection == null:
+	if selection == null:
 		return # Before _ready
-	_selection.refresh_offers()
+	selection.refresh_offers()
 	if _awaiting_confirmation:
 		_apply_confirmation_offer()
-
-
-# --- Action-button shims: logic lives on SelectionController ---
-
-func _update_action_buttons(valid_actions: Array) -> void:
-	_selection._update_action_buttons(valid_actions)
-
-
-func _disable_all_buttons() -> void:
-	_selection._disable_all_buttons()
 
 
 # --- UI helpers ---
@@ -1187,7 +1173,7 @@ func hide_ability_banner() -> void:
 ## Router handler for monster rank-up (the router plays its off-turn cue):
 ## board-side button state wraps the viewer's mandatory selection mode.
 func _show_monster_rankup(monsters: Array, valid_indices: Array[int], prompt: String, resolve_cb: Callable) -> void:
-	_disable_all_buttons()
+	selection.disable_action_buttons()
 	monster_deck_view_overlay.show_rankup(monsters, valid_indices, prompt,
 		func(index: int, close: Callable) -> bool:
 			return resolve_cb.call(index, func() -> void:
@@ -1233,8 +1219,8 @@ func _receive_action_context(actions: Array[int], _playable: Dictionary) -> void
 	if asks.view.holds_hand:
 		asks.close()
 	asks.close_stage()
-	_selection.clear_card_highlight()
-	_update_action_buttons(actions)
+	selection.clear_card_highlight()
+	selection.update_action_buttons(actions)
 
 
 # --- Client prompt display (called by GameBoardClientPort; MultiplayerSync
@@ -1264,7 +1250,7 @@ func _on_ask_view_changed(view: AskView) -> void:
 	_update_tracker_collapse()
 	if view.keeps_cursor_from(last):
 		return
-	_selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid)
+	selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid)
 
 
 ## Host UI refresh after a remote player's name landed in game_state

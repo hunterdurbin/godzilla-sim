@@ -41,6 +41,12 @@ class StubLogChat extends RefCounted:
 		logged.append(token)
 
 
+## The SelectionController calls the modules make (`_board.selection`).
+class StubSelection extends RefCounted:
+	func disable_action_buttons() -> void:
+		pass
+
+
 ## The GameBoard fields and calls the two modules use.
 class StubBoard extends Node:
 	var end_game_panel: Control
@@ -55,6 +61,7 @@ class StubBoard extends Node:
 	var _end_game: EndGameController
 	var _sync: MultiplayerSync
 	var log_chat := StubLogChat.new()
+	var selection := StubSelection.new()
 	var deck_select_refreshes: int = 0
 
 	func _init() -> void:
@@ -71,9 +78,6 @@ class StubBoard extends Node:
 		add_child(btn_rematch)
 
 	func hide_ability_banner() -> void:
-		pass
-
-	func _disable_all_buttons() -> void:
 		pass
 
 	func _populate_rematch_deck_select() -> void:

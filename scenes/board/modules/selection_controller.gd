@@ -54,7 +54,7 @@ const HAND_LISTS := {
 }
 
 # --- Action-button state ---
-## Whether the action buttons show the last `_update_action_buttons` set (no
+## Whether the action buttons show the last `update_action_buttons` set (no
 ## ask has locked them since): `refresh_offers` re-applies it.
 var _buttons_offered: bool = false
 var _rules_valid_actions: Array = []
@@ -273,7 +273,7 @@ func battle_zones(seat: int, card_id: String) -> Array[int]:
 ## The action buttons come back as the rules offer them (a play stage
 ## backed out of: AskContext.restore_actions).
 func restore_action_buttons() -> void:
-	_update_action_buttons(_match.playable().get("valid_actions", []))
+	update_action_buttons(_match.playable().get("valid_actions", []))
 
 
 ## Highlights the card `card_id` of `seat`'s hand as the one picked
@@ -451,7 +451,7 @@ func _end_snap_preview() -> void:
 
 ## The action buttons offer `valid_actions` (the rules'), narrowed by the
 ## policy: a fresh action prompt, which closes a stale play stage.
-func _update_action_buttons(valid_actions: Array) -> void:
+func update_action_buttons(valid_actions: Array) -> void:
 	_board.asks.close_stage()
 	_buttons_offered = true
 	_rules_valid_actions = valid_actions.duplicate()
@@ -487,7 +487,9 @@ func _apply_button_policy_allows() -> void:
 	action_buttons_changed.emit()
 
 
-func _disable_all_buttons() -> void:
+## Locks every action button (a sent action, a prompt or overlay that holds
+## the board, a seat not played here); `update_action_buttons` offers them again.
+func disable_action_buttons() -> void:
 	_buttons_offered = false
 	btn_play_battle.disabled = true
 	btn_play_strategy.disabled = true

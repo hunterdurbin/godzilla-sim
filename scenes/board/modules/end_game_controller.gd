@@ -109,14 +109,14 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 		# shows it when the runner completes (hunterdurbin/godzilla-sim-issue-tracker#152,
 		# hunterdurbin/godzilla-sim-issue-tracker#157 amendment;
 		# hunterdurbin/godzilla-sim-issue-tracker#190). A lesson keeps no replay or stats (row 14).
-		_board._disable_all_buttons()
+		_board.selection.disable_action_buttons()
 		return
 	_board.end_game_panel.visible = true
 	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
 	if win_label:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
-	_board._disable_all_buttons()
+	_board.selection.disable_action_buttons()
 	if _table.has_remote_seats() and NetworkManager.is_host():
 		# Flush any buffered logs before game end
 		if _board._sync.has_pending_logs():
@@ -355,7 +355,7 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 	if win_label:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
-	_board._disable_all_buttons()
+	_board.selection.disable_action_buttons()
 	RpcLogger.print_summary()
 
 

@@ -55,7 +55,7 @@ func finish() -> void:
 
 
 func _show_waiting() -> void:
-	_board._disable_all_buttons()
+	_board.selection.disable_action_buttons()
 	_board.btn_concede.disabled = true
 	_board._set_action_buttons_visible(false)
 	_board.card_select_prompt.text = tr("STR_GB_COIN_FLIP_WAITING")
@@ -64,7 +64,7 @@ func _show_waiting() -> void:
 
 
 func _show_choice() -> void:
-	_board._disable_all_buttons()
+	_board.selection.disable_action_buttons()
 	_board.btn_concede.disabled = true
 	_board._set_action_buttons_visible(false)
 	_board.card_select_prompt.text = tr("STR_GB_COIN_FLIP_WON")

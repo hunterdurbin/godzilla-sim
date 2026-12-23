@@ -44,7 +44,7 @@ func _refresh() -> void:
 	var card: Control = nav.browse_hovered_hand_card()
 	var actions: Array[int] = []
 	if card:
-		actions = _board._selection.hand_card_hint_actions(card)
+		actions = _board.selection.hand_card_hint_actions(card)
 	_row_play.visible = actions.has(CardEnums.ActionType.PLAY_MONSTER) \
 			or actions.has(CardEnums.ActionType.PLAY_BATTLE) \
 			or actions.has(CardEnums.ActionType.PLAY_STRATEGY)

@@ -13,8 +13,8 @@ through a GameBoard function or property that only passes the call along
       - returns another object's field (`return <a>.<f>`);
       - writes a parameter into another object's field (`<a>.<f> = <param>`);
       - or calls a board func that is itself counted (`_f(<args>)`, two
-        hops: `disable_action_buttons` → `_disable_all_buttons` → the
-        module), its arguments simple or such calls themselves.
+        hops: `f` → `_f` → the module), its arguments simple or such calls
+        themselves.
       A null guard is allowed: `... if <x> else <default>`,
       `<x> != null and ...`, or the statement form `if <x>:` with the call
       on `<x>` (or a field of it) as the only statement inside.

@@ -32,7 +32,7 @@ func run(v: Node) -> void:
 	GamepadInput._map = GlyphDB.default_map() # hermetic pad bindings
 	await _until_main(v, 0)
 	var asks: BoardAsks = v.board.asks
-	var sel: SelectionController = v.board._selection
+	var sel: SelectionController = v.board.selection
 	var mobile: bool = v.board._is_mobile_layout
 	v.note("mobile=%s" % mobile)
 
