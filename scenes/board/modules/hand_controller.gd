@@ -1,9 +1,10 @@
 class_name HandController
 extends Node
 
-## Hand presentation concern: expand/collapse toggles for the local and
-## opponent hands, hand sorting, and the temporary collapse/restore used
-## while dragging or picking cards.
+## Hand presentation concern, public as `GameBoard.hand`: expand/collapse
+## toggles for the local and opponent hands, hand sorting, and the temporary
+## collapse/restore used while dragging or picking cards.
+## scenes/board/modules/README.md, `hand_controller.gd` row.
 ##
 ## IMPORTANT: tweens always animate the existing hand Node2Ds in place —
 ## the hands are never reparented (reparenting while a hover tween runs
@@ -11,6 +12,8 @@ extends Node
 
 const HAND_EXPAND_OFFSET: float = 160.0
 const OPPONENT_HAND_EXPAND_OFFSET: float = 195.0
+## The local hand's raise on the mobile layout (smaller: the board stays visible).
+const MOBILE_HAND_EXPAND_OFFSET: float = 120.0
 
 const HAND_SORT_TYPE_ORDERS: Array = [
 	[0, 1, 2], # Monster, Battle, Strategy
@@ -87,7 +90,7 @@ func set_hand_expanded(expanded: bool) -> void:
 		return
 
 	var rect := local_space.get_global_rect()
-	var expand_offset: float = 120.0 if _board._is_mobile_layout else HAND_EXPAND_OFFSET
+	var expand_offset: float = MOBILE_HAND_EXPAND_OFFSET if _board._is_mobile_layout else HAND_EXPAND_OFFSET
 	var y_offset := -expand_offset if hand_expanded else 0.0
 	var target_y := rect.position.y + rect.size.y / 2.0 + y_offset
 
@@ -117,8 +120,8 @@ func _on_opponent_sort_hand_pressed() -> void:
 	sort_player_hand(_table.head_to_head_opponent_seat())
 
 
-func sort_player_hand(player_id: int) -> void:
-	var hand_mgr: CardManager = _board.hand_for(player_id)
+func sort_player_hand(seat: int) -> void:
+	var hand_mgr: CardManager = _board.hand_for(seat)
 	if not hand_mgr or hand_mgr.managed_cards.size() <= 1:
 		return
 
@@ -146,6 +149,20 @@ func sort_player_hand(player_id: int) -> void:
 	hand_mgr.arrange_cards(true)
 
 
+## The y offset of a hand from its resting place: the local hand's raise
+## (negative; smaller on mobile) or the opponent fan's drop into view
+## (positive), or 0 while that hand is not expanded.
+func raise_offset(local: bool) -> float:
+	if not local:
+		return OPPONENT_HAND_EXPAND_OFFSET if opponent_hand_expanded else 0.0
+	if not hand_expanded:
+		return 0.0
+	return -(MOBILE_HAND_EXPAND_OFFSET if _board._is_mobile_layout else HAND_EXPAND_OFFSET)
+
+
+## Lowers an expanded local hand out of a placement's way, keeping it
+## expanded (restore_expanded_hand raises it again); a no-op on a hand not
+## expanded.
 func temporarily_collapse_hand() -> void:
 	if not hand_expanded:
 		return
@@ -157,6 +174,8 @@ func temporarily_collapse_hand() -> void:
 	_tween_hand_to(local_hand, rect.position.y + rect.size.y / 2.0)
 
 
+## Raises an expanded local hand again after temporarily_collapse_hand; a
+## no-op on a hand not expanded.
 func restore_expanded_hand() -> void:
 	if not hand_expanded:
 		return
@@ -165,10 +184,12 @@ func restore_expanded_hand() -> void:
 	if not local_space or not local_hand:
 		return
 	var rect := local_space.get_global_rect()
-	var expand_offset: float = 120.0 if _board._is_mobile_layout else HAND_EXPAND_OFFSET
-	_tween_hand_to(local_hand, rect.position.y + rect.size.y / 2.0 - expand_offset)
+	_tween_hand_to(local_hand, rect.position.y + rect.size.y / 2.0 + raise_offset(true))
 
 
+## Pulls an expanded opponent fan back off the top edge out of a
+## placement's way, keeping it expanded; a no-op on a fan not expanded and at
+## a table with remote seats.
 func temporarily_collapse_opponent_hand() -> void:
 	if not opponent_hand_expanded or _table.has_remote_seats():
 		return
@@ -181,6 +202,9 @@ func temporarily_collapse_opponent_hand() -> void:
 	_tween_opponent_hand_to(opp_hand, base_y)
 
 
+## Drops an expanded opponent fan into view again after
+## temporarily_collapse_opponent_hand; a no-op on a fan not expanded and at a
+## table with remote seats.
 func restore_expanded_opponent_hand() -> void:
 	if not opponent_hand_expanded or _table.has_remote_seats():
 		return
@@ -190,7 +214,7 @@ func restore_expanded_opponent_hand() -> void:
 		return
 	var rect := opp_space.get_global_rect()
 	var base_y := rect.position.y - OPPONENT_HAND_EXPAND_OFFSET
-	_tween_opponent_hand_to(opp_hand, base_y + OPPONENT_HAND_EXPAND_OFFSET)
+	_tween_opponent_hand_to(opp_hand, base_y + raise_offset(false))
 
 
 func _tween_hand_to(hand: Node2D, target_y: float) -> void:

@@ -177,12 +177,6 @@ func _on_sound_toggle_pressed() -> void:
 func _on_music_toggle_pressed() -> void:
 	_board._on_music_toggle_pressed()
 
-func _position_hands() -> void:
-	_board._position_hands()
-
-func _fit_button_text(btn: Button, base_size: int = 18, min_size: int = 10) -> void:
-	_board._fit_button_text(btn, base_size, min_size)
-
 func _on_main_menu_pressed() -> void:
 	_board._on_main_menu_pressed()
 
@@ -257,7 +251,7 @@ func _apply_mobile_layout() -> void:
 	_apply_mobile_action_prompt()
 
 	# --- 13. Re-position hands for wider board ---
-	_position_hands()
+	_board.layout.position_hands()
 
 	# --- 14. Retry safe area after a brief delay ---
 	# DisplayServer may not report safe area until the display is fully initialized.
@@ -760,7 +754,7 @@ func _apply_mobile_board_view() -> void:
 func _setup_mobile_view_toggle() -> void:
 	_mobile_view_toggle_btn = Button.new()
 	_mobile_view_toggle_btn.custom_minimum_size = Vector2(55, 60)
-	# Anchored to bottom-left — positioned dynamically in _position_hands()
+	# Anchored to bottom-left — positioned dynamically in BoardLayoutController.position_hands()
 	_mobile_view_toggle_btn.anchor_left = 0.0
 	_mobile_view_toggle_btn.anchor_right = 0.0
 	_mobile_view_toggle_btn.anchor_top = 1.0
@@ -1176,7 +1170,7 @@ func _sync_mobile_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
 
 
 func _apply_mobile_hand_button_stacks() -> void:
-	# Stacks are dynamically positioned in _position_hands() on mobile,
+	# Stacks are dynamically positioned in BoardLayoutController.position_hands() on mobile,
 	# placed to the left of the hand / opponent board. Set anchors to 0,0
 	# for absolute offset positioning.
 	var hand_stack := _board.get_node("HandButtonStack") as HBoxContainer
@@ -1416,7 +1410,7 @@ func _retry_safe_area_insets() -> void:
 		else:
 			_mobile_cp_toggle_btn.offset_left = _mobile_cp_panel_w + log_pad
 			_mobile_cp_toggle_btn.offset_right = _mobile_cp_panel_w + 50.0 + log_pad
-	# Board view toggle button — positioned dynamically in _position_hands()
+	# Board view toggle button — positioned dynamically in BoardLayoutController.position_hands()
 	# Tracker toggle button
 	var trk_pad := maxf(4.0, _safe_right)
 	if _mobile_tracker_toggle_btn:
@@ -1452,8 +1446,8 @@ func _retry_safe_area_insets() -> void:
 	if prompt:
 		prompt.offset_left = pad_l
 		prompt.offset_right = 0.0
-	# Hand button stacks update via _position_hands
-	_position_hands()
+	# Hand button stacks update via BoardLayoutController.position_hands
+	_board.layout.position_hands()
 
 
 func _update_mobile_chat_bar() -> void:

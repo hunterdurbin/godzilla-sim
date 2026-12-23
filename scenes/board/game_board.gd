@@ -68,7 +68,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var _reconnect: ReconnectController = $ReconnectController
 @onready var _router: EffectUIRouter = $GameSession/EffectUIRouter
 @onready var _ability_banner: ActiveAbilityBanner = $ActiveAbilityBanner
-@onready var _hand: HandController = $HandController
+## scenes/board/modules/README.md, `hand_controller.gd` row.
+@onready var hand: HandController = $HandController
 ## scenes/board/modules/README.md, `selection_controller.gd` row.
 @onready var selection: SelectionController = $SelectionController
 ## Public (ADR 0009, hunterdurbin/godzilla-sim-issue-tracker#184): the one
@@ -83,7 +84,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## scenes/board/modules/README.md, `effect_stack_panel.gd` row.
 @onready var effect_stack: EffectStackPanel = $EffectStackPanel
 @onready var _sys_menu: SystemMenuController = $SystemMenuController
-@onready var _layout: BoardLayoutController = $BoardLayoutController
+## scenes/board/modules/README.md, `board_layout_controller.gd` row.
+@onready var layout: BoardLayoutController = $BoardLayoutController
 ## The All Together table's opponent row (inactive at Head-to-head).
 @onready var all_together_layout: AllTogetherLayout = $AllTogetherLayout
 ## The board's one open ask: the engine prompts
@@ -259,21 +261,6 @@ var _reconnect_overlay: ColorRect:
 
 # Turn tracker transition queue (delays between phase changes)
 
-# Hand expand toggle
-# Hand expand state — owned by HandController (forwarding properties for
-# _position_hands during extraction)
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _hand_expanded: bool:
-	get: return _hand.hand_expanded
-	set(v): _hand.hand_expanded = v
-const HAND_EXPAND_OFFSET: float = 160.0
-
-@warning_ignore("unused_private_class_variable") # read via _board._x by modules
-var _opponent_hand_expanded: bool:
-	get: return _hand.opponent_hand_expanded
-	set(v): _hand.opponent_hand_expanded = v
-const OPPONENT_HAND_EXPAND_OFFSET: float = 195.0
-
 # Mobile layout — owned by MobileLayout (forwarding properties for the
 # paths that still read mobile state during extraction)
 # (null-guarded: _notification can fire before @onready assigns _mobile)
@@ -335,7 +322,7 @@ func _ready() -> void:
 		player_boards[seat].viewer_seat = _session.table.viewer()
 
 	# Rearrange layout for client so local player sees their board at bottom
-	_arrange_for_local_player()
+	layout.arrange_for_local_player()
 
 	# Make turn tracker labels clickable to toggle auto settings
 	turn_tracker.setup_settings_toggles()
@@ -430,7 +417,7 @@ func _ready() -> void:
 	# the zoom overlay's hooks, the hands' right-click zoom, the log's card
 	# hover and reshuffle links.
 	look.setup()
-	_hand.setup()
+	hand.setup()
 	opponent_hand_button_stack.visible = not _session.table.has_remote_seats()
 
 	# Bot card visibility toggle
@@ -480,11 +467,11 @@ func _ready() -> void:
 	look.build_preview_panel()
 
 	# Position hands over hand spaces (deferred so layout is resolved)
-	call_deferred("_position_hands")
+	layout.position_hands.call_deferred()
 
 	# Re-position hands whenever player boards resize (stretch ratio changes, etc.)
 	for pboard in player_boards:
-		pboard.resized.connect(func(): call_deferred("_position_hands"))
+		pboard.resized.connect(func() -> void: layout.position_hands.call_deferred())
 
 	# Apply mobile layout adjustments (deferred so containers are resolved);
 	# All Together has none (row 22).
@@ -492,7 +479,7 @@ func _ready() -> void:
 		_is_mobile_layout = true
 		call_deferred("_apply_mobile_layout")
 	else:
-		_apply_desktop_hand_button_stacks()
+		layout.apply_desktop_hand_button_stacks()
 
 	# Action buttons stay disabled until the engine first awaits an action
 	# (GameBoardLocalSeats.prompt_action enables the valid ones), so nothing looks
@@ -617,7 +604,7 @@ func _setup_bot_visibility_toggle() -> void:
 func _on_bot_visibility_toggled(toggled_on: bool) -> void:
 	_bot_cards_visible = toggled_on
 	_bot_visibility_button.text = tr("STR_GB_HIDE_BOT_CARDS") if toggled_on else tr("STR_GB_SHOW_BOT_CARDS")
-	_update_hand_visibility(_get_current_pid())
+	layout.update_hand_visibility()
 
 
 func _setup_save_button() -> void:
@@ -637,23 +624,13 @@ func _apply_gradients_and_sync() -> void:
 	_sync_boards()
 
 
-func _arrange_for_local_player() -> void:
-	_layout._arrange_for_local_player()
-
-
-func _position_hands() -> void:
-	_layout._position_hands()
-
-
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		if _is_mobile_layout:
 			_mobile._apply_safe_area_insets()
-		call_deferred("_position_hands")
-
-
-func _fit_button_text(btn: Button, base_size: int = 18, min_size: int = 10) -> void:
-	_layout._fit_button_text(btn, base_size, min_size)
+		# Before _ready the field is unset; _ready positions the hands itself.
+		if layout:
+			layout.position_hands.call_deferred()
 
 
 static func _fmt_num(value: int) -> String:
@@ -667,10 +644,6 @@ static func _fmt_num(value: int) -> String:
 		result = s[i] + result
 		count += 1
 	return ("-" + result) if negative else result
-
-
-func _apply_desktop_hand_button_stacks() -> void:
-	_layout._apply_desktop_hand_button_stacks()
 
 
 func _get_current_pid() -> int:
@@ -718,11 +691,11 @@ func assign_hand_spaces(spaces: Dictionary[int, Control]) -> void:
 ## Adds the next seat's board and hand (an All Together table;
 ## AllTogetherLayout puts `pboard` in the tree first): `board_for` /
 ## `hand_for` find them from now on. The hand goes after the last hand node.
-func add_seat(pboard: Control, hand: CardManager) -> void:
-	player_hands[-1].add_sibling(hand)
+func add_seat(pboard: Control, seat_hand: CardManager) -> void:
+	player_hands[-1].add_sibling(seat_hand)
 	player_boards.append(pboard)
-	player_hands.append(hand)
-	pboard.hand_manager = hand
+	player_hands.append(seat_hand)
+	pboard.hand_manager = seat_hand
 
 
 ## An engine prompt's text as shown: a `STR_` key translated, else as is.
@@ -768,12 +741,12 @@ func _before_action_sent() -> void:
 func _on_match_changed() -> void:
 	_sync_boards()
 	if not asks.view.holds_hand:
-		_update_hand_visibility(_get_current_pid())
+		layout.update_hand_visibility()
 
 
 func _on_turn_started(player_id: int) -> void:
 	_sync_boards()
-	_update_hand_visibility(player_id)
+	layout.update_hand_visibility()
 	all_together_layout.on_turn_changed(player_id)
 	# Don't broadcast here — current_phase is still END from the previous turn.
 	# The subsequent phase_started(START) signal handles the broadcast with correct state.
@@ -798,7 +771,7 @@ func _show_confirmation(prompt: String, seat: int) -> void:
 	_confirmation_seat = seat
 	selection.disable_action_buttons()
 	btn_confirm.text = _resolve_translated_text(prompt)
-	_fit_button_text(btn_confirm)
+	layout.fit_button_text(btn_confirm)
 	_apply_confirmation_offer()
 
 
@@ -1132,27 +1105,7 @@ func _sync_boards() -> void:
 				d.hand_power_mods, d.badge_marks)
 	if _is_mobile_layout:
 		_sync_mobile_cp_tray(displays)
-	call_deferred("_position_hands")
-
-
-func _update_hand_visibility(_active_player_id: int) -> void:
-	_layout._update_hand_visibility(_active_player_id)
-
-
-func _temporarily_collapse_hand() -> void:
-	_layout._temporarily_collapse_hand()
-
-
-func _restore_expanded_hand() -> void:
-	_layout._restore_expanded_hand()
-
-
-func _temporarily_collapse_opponent_hand() -> void:
-	_layout._temporarily_collapse_opponent_hand()
-
-
-func _restore_expanded_opponent_hand() -> void:
-	_layout._restore_expanded_opponent_hand()
+	layout.position_hands.call_deferred()
 
 
 # --- Prompt-driven chrome: tracker collapse ---

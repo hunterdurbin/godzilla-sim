@@ -240,7 +240,7 @@ func current_rects() -> Dictionary[int, Rect2]:
 
 ## Hands of the opponents in the row: each fans out above its board, mostly
 ## off the top edge (as the Head-to-head opponent hand), as wide as the
-## board. BoardLayoutController._position_hands calls it.
+## board. BoardLayoutController.position_hands calls it.
 func position_opponent_hands() -> void:
 	if not active:
 		return
@@ -251,7 +251,7 @@ func position_opponent_hands() -> void:
 			continue
 		var rect := pboard.get_global_rect()
 		hand.global_position = Vector2(rect.position.x + rect.size.x * 0.5,
-				_row.get_global_rect().position.y - GameBoard.OPPONENT_HAND_EXPAND_OFFSET)
+				_row.get_global_rect().position.y - HandController.OPPONENT_HAND_EXPAND_OFFSET)
 		# max_width spans the cards' positions: leave a card's width so the
 		# last card stays over the board (and off the system buttons).
 		var card_w := 0.0

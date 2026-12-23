@@ -1,10 +1,8 @@
 class_name BoardLayoutController
 extends Node
-## Desktop board arrangement: local-player mirroring, hand positioning, button text fitting, hand collapse/expand.
-## Method bodies moved verbatim from game_board.gd (Phase 8 split);
-## remaining board state/methods are reached via `_board`. The board
-## keeps one-line delegates, so call sites, signal connections, and the
-## session-layer `_board.*` contract are unchanged.
+## Board arrangement, public as `GameBoard.layout`: local-player mirroring,
+## hand positioning, button text fitting, the desktop hand button stacks and
+## each hand's face. scenes/board/modules/README.md, `board_layout_controller.gd` row.
 
 var _board: GameBoard
 var _table: TableView
@@ -15,7 +13,9 @@ func _ready() -> void:
 	_table = BoardModule.find_table(self)
 
 
-func _arrange_for_local_player() -> void:
+## A client seated second: swaps the hands, boards and turn tracker so the
+## local seat sits at the bottom. Once, from the board's _ready.
+func arrange_for_local_player() -> void:
 	if _table.viewer() != 1:
 		return
 
@@ -54,7 +54,9 @@ func _arrange_for_local_player() -> void:
 		tracker.move_child(new_order[i], i)
 
 
-func _position_hands() -> void:
+## Places every hand over its hand space (and the mobile hand stacks); run
+## deferred after anything that moves the hand spaces or a hand's cards.
+func position_hands() -> void:
 	var local_hand: Node2D = _board.hand_for(_table.viewer())
 	var local_space: Control = _board.hand_space_for(_table.viewer())
 	# All Together: no one opponent (-1); every opponent's hand fans out over
@@ -69,7 +71,6 @@ func _position_hands() -> void:
 	var hand_width_pct: float = 0.92 if _board._is_mobile_layout else 0.95
 	# Cap mobile hand width so cards don't cover action buttons
 	const MOBILE_MAX_HAND_WIDTH := 700.0
-	var mobile_hand_expand := 120.0 # Smaller expand offset on mobile to avoid obscuring board
 
 	# On mobile, center hands on the viewport (scene) center.
 	var viewport_center_x := get_viewport().get_visible_rect().size.x / 2.0
@@ -77,8 +78,7 @@ func _position_hands() -> void:
 	# Local player hand: visible, centered in hand space
 	if local_space and local_hand:
 		var rect := local_space.get_global_rect()
-		var expand_offset := mobile_hand_expand if _board._is_mobile_layout else _board.HAND_EXPAND_OFFSET
-		var y_offset := -expand_offset if _board._hand_expanded else 0.0
+		var y_offset: float = _board.hand.raise_offset(true)
 		var center_x := viewport_center_x if _board._is_mobile_layout else rect.position.x + rect.size.x * hand_center_x
 		# Cards are positioned by top-left corner, so the visual center of the
 		# arc is shifted right by half a card width. Compensate on mobile.
@@ -126,8 +126,8 @@ func _position_hands() -> void:
 		if _board._is_mobile_layout and not opponent_hand.managed_cards.is_empty():
 			var c: Control = opponent_hand.managed_cards[0]
 			center_x -= c.size.x * c.scale.x / 2.0
-		var opp_base_y := rect.position.y - _board.OPPONENT_HAND_EXPAND_OFFSET
-		var opp_y_offset := _board.OPPONENT_HAND_EXPAND_OFFSET if _board._opponent_hand_expanded else 0.0
+		var opp_base_y := rect.position.y - HandController.OPPONENT_HAND_EXPAND_OFFSET
+		var opp_y_offset: float = _board.hand.raise_offset(false)
 		opponent_hand.global_position = Vector2(center_x, opp_base_y + opp_y_offset)
 		var width := rect.size.x * hand_width_pct
 		if _board._is_mobile_layout:
@@ -168,7 +168,8 @@ func _position_hands() -> void:
 			_board._bot_visibility_button.offset_bottom = top_pad + stack_h + 4.0 + 36.0
 
 
-func _fit_button_text(btn: Button, base_size: int = 18, min_size: int = 10) -> void:
+## Shrinks `btn`'s font until its text fits (mobile only; a no-op on desktop).
+func fit_button_text(btn: Button, base_size: int = 18, min_size: int = 10) -> void:
 	if not _board._is_mobile_layout:
 		return
 	btn.clip_text = true
@@ -184,11 +185,9 @@ func _fit_button_text(btn: Button, base_size: int = 18, min_size: int = 10) -> v
 	btn.add_theme_font_size_override("font_size", font_size)
 
 
-## Apply a tab/handle style to a button on a screen edge.
-## edge_side: "left" = flush left edge, rounded right; "right" = flush right edge, rounded left.
-
-
-func _apply_desktop_hand_button_stacks() -> void:
+## The desktop layout's hand buttons, stacked between the hand and the
+## action panel. Once, from the board's _ready (mobile has its own).
+func apply_desktop_hand_button_stacks() -> void:
 	# Stack buttons vertically on desktop between the hand and action panel.
 	# Hide the HBoxContainers and reparent buttons to GameBoard for free positioning.
 	_board.get_node("HandButtonStack").visible = false
@@ -255,10 +254,9 @@ func _apply_desktop_hand_button_stacks() -> void:
 		_board._bot_visibility_button.custom_minimum_size = Vector2.ZERO
 
 
-# --- State access helpers (work for both host and client) ---
-
-
-func _update_hand_visibility(_active_player_id: int) -> void:
+## Turns each seat's hand face up or down for this screen; run whenever who
+## sees which hand may have changed.
+func update_hand_visibility() -> void:
 	for seat in range(_board.player_boards.size()):
 		_board.board_for(seat).set_hand_face_down(_hand_face_down(seat))
 
@@ -276,39 +274,3 @@ func _hand_face_down(seat: int) -> bool:
 		return _board._session.is_automated_seat(seat)
 	# Solo: every hand always face-up
 	return false
-
-
-## Translate player.hand indices to managed_cards indices by matching card IDs
-
-
-## Find a card's index in player.hand by its unique ID
-
-
-# --- Drag-to-zone ---
-
-
-# --- Deck search UI ---
-
-# --- FAB (Floating Action Button) ---
-
-
-# --- FAB Icon Drawing ---
-
-
-func _temporarily_collapse_hand() -> void:
-	_board._hand.temporarily_collapse_hand()
-
-
-func _restore_expanded_hand() -> void:
-	_board._hand.restore_expanded_hand()
-
-
-func _temporarily_collapse_opponent_hand() -> void:
-	_board._hand.temporarily_collapse_opponent_hand()
-
-
-func _restore_expanded_opponent_hand() -> void:
-	_board._hand.restore_expanded_opponent_hand()
-
-
-## Router view-board hook: stash the overlay so ShowCards can re-show it.

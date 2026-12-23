@@ -98,7 +98,7 @@ var _column: Control
 
 ## A fake board shaped like GameBoard.tscn's board column (Player2HandSpace,
 ## Player2Board, Divider, Player1Board, Player1HandSpace), arranged for
-## `local_seat` as BoardLayoutController._arrange_for_local_player does
+## `local_seat` as BoardLayoutController.arrange_for_local_player does
 ## (seat 1 swaps the column and the mirrors), then built for `seats` (not
 ## built when `table` is false: Head-to-head, where GameBoard never calls
 ## `build`).
@@ -164,7 +164,7 @@ func _build_fake(seats: int, local_seat: int, table := true) -> void:
 	_fake.add_child(_layout)
 	add_child(_fake)
 	if local_seat == 1:
-		# BoardLayoutController._arrange_for_local_player
+		# BoardLayoutController.arrange_for_local_player
 		_column.move_child(_fake.hand_space_for(0), 0)
 		_column.move_child(p1, 1)
 		_column.move_child(_column.get_node("Divider"), 2)
