@@ -17,9 +17,8 @@ extends RefCounted
 ## counts the whole area (`ids_flying_to`); a stand-in at the whole
 ## area (-1: the strategy card it was under has left) stands over every
 ## place of the area, so stand-in depth counts across it (`depth`). The
-## places are FieldPlace (a zone, a strategy zone) and, until MonsterPlace,
-## the monster's LegacyPlace through PlayerBoard's `hold_arrivals` /
-## `land_arrival`.
+## places are FieldPlace (a zone, a strategy zone) and MonsterPlace (the
+## monster, a FieldPlace too).
 ##
 ## Held per place by id, as each lands: a card of the same id elsewhere (a
 ## mirror match's other monster) stays shown.
@@ -36,8 +35,7 @@ var _synced: Array[SyncedCards] = []
 var _stand_ins: Array[StandIn] = []
 
 
-## The areas held here: FieldPlace's, and the monster (its entry goes with
-## MonsterPlace, hunterdurbin/godzilla-sim-issue-tracker#266 step 4). A
+## The areas held here: FieldPlace's, and the monster's (MonsterPlace). A
 ## function, not a const: GDScript folds no array concatenation into a
 ## constant.
 static func areas() -> Array[String]:
@@ -145,7 +143,7 @@ func clear() -> void:
 
 
 ## Stand-in `card` was made at place `area` / `index` (a zone's, a strategy
-## zone's), `below` stand-ins down (FlightQueue.FLY_Z - below): it counts
+## zone's, the monster's), `below` stand-ins down (FlightQueue.FLY_Z - below): it counts
 ## toward `depth` until it is freed or `forget_stand_ins`.
 func add_stand_in(area: String, index: int, card: Control, below: int) -> void:
 	_stand_ins.append(StandIn.new(area, index, card, below))

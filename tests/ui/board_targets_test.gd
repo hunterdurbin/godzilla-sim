@@ -27,6 +27,8 @@ const BOARD_NAMES: Array[String] = ["Player1Hand", "Player2Hand",
 const TRACKER_PHASES: Array[String] = ["P1Start", "P1StartDraw", "P1StartDiscard",
 		"P1StartReset", "P1Main", "P1Counter", "P1CounterCheck", "P1End",
 		"P1EndAdvance", "P1EndRefill"]
+## Marks the wait part of a lesson step line; the scrape stops there.
+const WAITS_FOR := "*waits for:*"
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 ## Action-panel convention name -> GameBoard button property.
 const BUTTONS := {
@@ -115,7 +117,9 @@ func _all_names() -> Array[String]:
 
 
 ## Every backticked name on a lesson step line (`N. **explain** · ...` /
-## `N. **action** · ...`) in docs/tutorial/*.md.
+## `N. **action** · ...`) in docs/tutorial/*.md, up to its "*waits for:*":
+## what follows names a wait moment (`end_refill`), not a spotlight
+## (hunterdurbin/godzilla-sim-issue-tracker#303).
 func _lesson_spotlight_names() -> Array[String]:
 	var out: Array[String] = []
 	var step_line := RegEx.create_from_string("^\\s*\\d+\\. \\*\\*(explain|action)\\*\\*")
@@ -131,7 +135,8 @@ func _lesson_spotlight_names() -> Array[String]:
 		for line in text.split("\n"):
 			if step_line.search(line) == null:
 				continue
-			for m in ticked.search_all(line):
+			var spotlight_part: String = line.get_slice(WAITS_FOR, 0)
+			for m in ticked.search_all(spotlight_part):
 				var token := m.get_string(1)
 				if token not in out:
 					out.append(token)

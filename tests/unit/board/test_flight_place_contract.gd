@@ -4,8 +4,8 @@ extends GdUnitTestSuite
 ## § T4, hunterdurbin/godzilla-sim-issue-tracker#265): every real place
 ## passes it, on a bare PlayerBoard.tscn (no GameBoard, no FlightQueue).
 ## Each case runs over every place of `_specs` — the hand, the deck, the
-## discard pile, a zone, a strategy zone, the monster, the rage stack and
-## its supply — and both ends of a flight there, and compares what the
+## discard pile, a zone, a strategy zone, the monster, the monster deck, the
+## rage stack and its supply — and both ends of a flight there, and compares what the
 ## board shows (`_view`) rather than how the place keeps it:
 ## - `hold` gives a LeavingHold for a leaving end, an ArrivingHold for an
 ##   arriving one, and every `pose` is a pose;
@@ -13,8 +13,8 @@ extends GdUnitTestSuite
 ## - `reset` drops every hold, and a hold made before it does nothing;
 ## - a place not shown poses `shown = false`.
 ## The places are `PlayerBoard.flight_place` (its BoardHandPlace,
-## DiscardPlace, DeckPlace, RagePlace, RageSupplyPlace and a FieldPlace per
-## zone and strategy zone; LegacyPlace for the kinds still migrating) and
+## DiscardPlace, DeckPlace, RagePlace, RageSupplyPlace, a FieldPlace per
+## zone and strategy zone, MonsterPlace and MonsterDeckPlace) and
 ## the replay viewer's HandPanelPlace (a
 ## hand-panel row of its own here); a new adapter joins `_specs`. The view
 ## counts the stand-ins a place made and has not handed over (`_root` is
@@ -33,11 +33,11 @@ const SUPPLY := "rage_supply"
 ## The places whose LegacyPlace still poses a hidden board as shown:
 ## `PlayerBoard.flight_rect` reads their slot however the board is drawn,
 ## and the queue flew to it before the seam too. Each place's own adapter
-## (T4b: the monster) poses it unshown and takes its row out; the case
-## below fails on a row that no longer needs to be here.
-const LEGACY_SHOWN_WHEN_HIDDEN: Array[String] = [
-	LogPlace.AREA_MONSTER,
-]
+## poses it unshown and took its row out (the monster's last, T4b step 4);
+## the case below fails on a row that no longer needs to be here. Empty
+## now; it goes with LegacyPlace
+## (hunterdurbin/godzilla-sim-issue-tracker#266 step 5).
+const LEGACY_SHOWN_WHEN_HIDDEN: Array[String] = []
 
 var _root: Control
 var _board: PlayerBoardScript
@@ -127,6 +127,10 @@ func _specs() -> Array[Dictionary]:
 		{"area": LogPlace.AREA_MONSTER, "index": MONSTER_ZONE - 1,
 			"leave": [["T-MON"], ["T-MON"], LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY],
 			"arrive": [["T-MON"], ["T-MON"], LogPlace.AREA_HAND, CardFlight.CAUSE_PLAY_MONSTER]},
+		{"area": LogPlace.AREA_MONSTER_DECK, "index": -1,
+			# An effect's monster play; a card put on the monster deck.
+			"leave": [["M-NEXT"], ["M-NEXT"], LogPlace.AREA_MONSTER, CardFlight.CAUSE_PLAY_MONSTER],
+			"arrive": [[""], [""], LogPlace.AREA_HAND, CardFlight.CAUSE_DECK_MOVE]},
 		{"area": LogPlace.AREA_RAGE, "index": -1,
 			"leave": [rage, rage, SUPPLY, CardFlight.CAUSE_RAGE_DECREASE],
 			"arrive": [rage, rage, SUPPLY, CardFlight.CAUSE_RAGE_INCREASE]},
@@ -845,3 +849,109 @@ func test_an_activation_on_a_field_place_hides_its_card_only_while_away() -> voi
 func _stack_badge(card: Control) -> String:
 	var badge := card.get_node_or_null("StackBadge") as Label if card else null
 	return badge.text if badge and badge.visible else ""
+
+
+## Seat 0's monster's end of a monster flight of `ids` (`cause`) leaving
+## zone `zone` (0-7) for, or arriving there from, `there` (a location),
+## held on the monster's place; `as_stack`, a field move's leg.
+func _monster_end(ids: Array, zone: int, leaving: bool, there: Dictionary, cause: String,
+		as_stack: bool = false) -> FlightHold:
+	var here := LogPlace.location(0, LogPlace.AREA_MONSTER, zone)
+	var flight := CardFlight.make(ids, here if leaving else there, there if leaving else here,
+			cause, 1)
+	var kind: String = FlightQueue.KIND_BY_CAUSE.get(cause, "")
+	var leg := FlightLeg.new(flight, here, leaving, kind, as_stack, _root)
+	return _board.flight_place(LogPlace.AREA_MONSTER, zone).hold(leg)
+
+
+func test_the_monster_is_one_place_whatever_zone_a_flight_names() -> void:
+	assert_object(_board.flight_place(LogPlace.AREA_MONSTER, 0)) \
+			.is_same(_board.flight_place(LogPlace.AREA_MONSTER, 5))
+	assert_object(_board.flight_place(LogPlace.AREA_MONSTER, 0)) \
+			.is_same(_board.flight_place(LogPlace.AREA_MONSTER))
+
+
+func test_the_monster_poses_and_stands_in_at_the_zone_a_flight_names() -> void:
+	_board.reset_flight_places()
+	# An advance step from zone 3 (index 2): the board shows it in its
+	# first zone, the flight names the zone it left.
+	var slot := _slot_rect(LogPlace.AREA_ZONE, 2)
+	var step := _monster_end(["T-MON"], 2, true, LogPlace.location(0, LogPlace.AREA_MONSTER, 3),
+			CardFlight.CAUSE_ADVANCE, true) as LeavingHold
+	var pose := step.pose(0)
+	assert_bool(pose.shown).is_true()
+	var drawn := pose.card_xf(pose.size) * Rect2(Vector2.ZERO, pose.size)
+	assert_bool(slot.grow(1.0).encloses(drawn)).override_failure_message(
+			"%s does not fit in %s" % [drawn, slot]).is_true()
+	assert_vector(drawn.get_center()).is_equal_approx(slot.get_center(), Vector2(1, 1))
+	var standing := BoardReads.stand_ins(_root)
+	assert_int(standing.size()).override_failure_message("one card for the stack").is_equal(1)
+	if standing.size() == 1:
+		assert_vector(PlayerBoardScript.drawn_rect(standing[0]).get_center()) \
+				.is_equal_approx(slot.get_center(), Vector2(1, 1))
+		assert_object(step.take_off(0)).is_same(standing[0])
+		standing[0].free()
+	_board.reset_flight_places()
+
+
+func test_a_monster_showcase_lands_on_the_monster_card_it_stands_for() -> void:
+	_board.reset_flight_places()
+	var monster := BoardReads.card_at(_board, LogPlace.AREA_MONSTER, -1)
+	var held := _monster_end(["T-MON"], MONSTER_ZONE - 1, false,
+			LogPlace.location(0, LogPlace.AREA_HAND), CardFlight.CAUSE_PLAY_MONSTER) as ArrivingHold
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]).is_equal("T-MON false")
+	var pose := held.pose(0)
+	assert_object(pose.follow).is_same(monster)
+	assert_str(str(pose.card_data.get("id", ""))).is_equal("T-MON")
+	held.land(0)
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]).is_equal("T-MON true")
+	_board.reset_flight_places()
+
+
+func test_a_step_onto_the_other_seats_board_hides_the_monster_until_it_lands_there() -> void:
+	_board.reset_flight_places()
+	# The victory step into the opponent's zone 8: the monster's own board
+	# may draw it in its own zone 8 already; it shows once it lands there.
+	var step := _monster_end(["T-MON"], 7, true, LogPlace.location(1, LogPlace.AREA_ZONE, 7),
+			CardFlight.CAUSE_ADVANCE, true) as LeavingHold
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]).is_equal("T-MON false")
+	var stand_in := step.take_off(0)
+	if stand_in:
+		stand_in.free()
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]) \
+			.override_failure_message("hidden until it lands, not until it takes off") \
+			.is_equal("T-MON false")
+	step.landed(0)
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]).is_equal("T-MON true")
+	# A second landing does nothing; reset drops the hide of a step not landed.
+	step.landed(0)
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]).is_equal("T-MON true")
+	_monster_end(["T-MON"], 7, true, LogPlace.location(1, LogPlace.AREA_ZONE, 7),
+			CardFlight.CAUSE_ADVANCE, true)
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]).is_equal("T-MON false")
+	_board.reset_flight_places()
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]).is_equal("T-MON true")
+	# A step on its own board leaves it to the arriving end: landed does
+	# nothing here.
+	var own := _monster_end(["T-MON"], 0, true, LogPlace.location(0, LogPlace.AREA_MONSTER, 1),
+			CardFlight.CAUSE_ADVANCE, true) as LeavingHold
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]).is_equal("T-MON true")
+	own.landed(0)
+	assert_str(_view()["%s -1" % LogPlace.AREA_MONSTER]).is_equal("T-MON true")
+	_board.reset_flight_places()
+
+
+func test_the_monster_deck_poses_its_rect_face_down_and_holds_nothing() -> void:
+	var rect := _board.monster_info_display.get_global_rect()
+	for leaving: bool in [true, false]:
+		_board.reset_flight_places()
+		var unheld := _view()
+		var held := _hold_at(LogPlace.AREA_MONSTER_DECK, ["M-NEXT"], leaving, LogPlace.AREA_MONSTER,
+				CardFlight.CAUSE_PLAY_MONSTER)
+		var pose := held.pose(0)
+		assert_bool(pose.shown).is_true()
+		assert_bool(pose.face_down).is_true()
+		assert_that(pose.rect()).is_equal(rect)
+		_act(held, 0)
+		assert_dict(_view()).is_equal(unheld)
+	_board.reset_flight_places()

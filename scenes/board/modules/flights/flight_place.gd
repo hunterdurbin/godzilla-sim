@@ -11,9 +11,10 @@ extends RefCounted
 ## Adapters: `PlayerBoard.flight_place(area, index)` (the board: its hand
 ## is a BoardHandPlace, its piles PilePlaces — its discard pile a
 ## DiscardPlace, its deck a DeckPlace, its rage stack a RagePlace —, its
-## rage supply a RageSupplyPlace and each zone and strategy zone a
-## FieldPlace, sharing the board's FieldHolds; the monster and the monster
-## deck go through `LegacyPlace` while they migrate),
+## rage supply a RageSupplyPlace, each zone and strategy zone a
+## FieldPlace and the monster a MonsterPlace, sharing the board's
+## FieldHolds, and its monster deck a MonsterDeckPlace; the migration-only
+## `LegacyPlace` is left for an area no flight names, until it goes),
 ## the replay viewer's hand panels (HandPanelPlace; both hands share
 ## HandPlace) and the tests' FakePlace. Every real place passes
 ## tests/unit/board/test_flight_place_contract.gd.
