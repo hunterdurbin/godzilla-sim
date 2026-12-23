@@ -3,7 +3,7 @@
 
 ADR 0009 (hunterdurbin/godzilla-sim-issue-tracker#177): every game action
 (GLOSSARY) and engine-choice answer the board side sends goes through the
-session's MatchCommands port (`_session.commands`). LocalMatchCommands calls
+session's MatchCommands port (`session.commands`). LocalMatchCommands calls
 the engine (TurnManager.submit_action, PlayerInput.resolve_*);
 RemoteMatchCommands sends the RPC (`_rpc_submit_action`, `_rpc_*_resolved`)
 through MultiplayerSync.send_to_host. A send made anywhere else bypasses the
@@ -147,7 +147,7 @@ def self_test():
         (board, "\t_sync.send_to_host(_sync._rpc_confirmation_resolved)"): True,
         (board, "\t_session.commands.submit_action(action, params)"): False,
         (board, "\t_session.commands.resolve_confirmation()"): False,
-        ("scenes/board/modules/first_player_ui.gd", "\t_board._session.commands.submit_action(a)"): False,
+        ("scenes/board/modules/first_player_ui.gd", "\t_board.session.commands.submit_action(a)"): False,
         (board, "\tother.commands.submit_action(a)"): True,
         ("scenes/board/modules/selection_controller.gd", "\t_board._submit_action(action, params)"): False,
         ("scenes/board/modules/selection_controller.gd", "\t_sync._rpc_choice_requested.rpc_id(peer, o, p, c, s)"): False,
@@ -163,10 +163,10 @@ def self_test():
     bypass_cases = {
         (board, "\t_session.commands.submit_action(action, params)"): True,
         (sel, "\t_session.commands.resolve_choice(index)"): True,
-        ("scenes/board/modules/first_player_ui.gd", "\t_board._session.commands.resolve_first_player(c)"): True,
+        ("scenes/board/modules/first_player_ui.gd", "\t_board.session.commands.resolve_first_player(c)"): True,
         (sel, "\t_board.input_router.submit(intent)"): False,
         (ROUTER, "\t\t\tcommands.resolve_choice(int(intent.value))"): False,
-        (ROUTER, "\t\t\t_board._session.commands.submit_action(intent.action, params)"): False,
+        (ROUTER, "\t\t\t_board.session.commands.submit_action(intent.action, params)"): False,
         ("scripts/session/effect_ui_router.gd", "\tsession.commands.resolve_deck_search(selected)"): True,
         ("scripts/session/effect_ui_router.gd", "\tsession.commands.resolve_cards_revealed.call_deferred()"): False,
         ("scripts/session/effect_ui_router.gd", "\t\tanswer_sink.call(intent)"): False,

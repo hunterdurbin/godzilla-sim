@@ -117,7 +117,7 @@ func show_picked(seat: int, zone: int, on: bool) -> void:
 ## The per-copy ids of the cards at `hand_indices` of `seat`'s hand (the
 ## engine's order); an index past the hand is dropped.
 func hand_card_ids(seat: int, hand_indices: Array[int]) -> Array[String]:
-	var hand: Array = _board._get_player_state(seat).hand
+	var hand: Array = _board.session.match.player(seat).hand
 	var ids: Array[String] = []
 	for i in hand_indices:
 		if i < hand.size():
@@ -252,12 +252,12 @@ func battle_zones(seat: int, card_id: String) -> Array[int]:
 
 ## `seat`'s free strategy zones.
 func free_strategy_zones(seat: int) -> Array[int]:
-	return _board._get_player_state(seat).get_empty_strategy_zone_indices()
+	return _board.session.match.player(seat).get_empty_strategy_zone_indices()
 
 
 ## Whether `card_id` is still in `seat`'s hand.
 func holds_card(seat: int, card_id: String) -> bool:
-	return not find_card(_board._get_player_state(seat).hand, card_id).is_empty()
+	return not find_card(_board.session.match.player(seat).hand, card_id).is_empty()
 
 
 ## The card of per-copy id `card_id` in `cards` (a hand); {} when absent or

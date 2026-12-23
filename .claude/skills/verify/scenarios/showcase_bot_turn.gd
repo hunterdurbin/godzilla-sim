@@ -9,7 +9,7 @@ extends RefCounted
 
 func run(v: Node) -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.NORMAL
-	if v.board.bot_player == null:
+	if v.board.session.bot_player == null:
 		v.note("FAIL no bot: run with SCENARIO_BOT=1")
 		return
 	v.tm.events.card_flight.connect(func(f: Dictionary) -> void:

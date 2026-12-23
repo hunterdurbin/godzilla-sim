@@ -157,7 +157,7 @@ Run **headfully** (viewport capture needs rendering), after
 - Use the board's **@onready refs** (`board.btn_end_main`, `board.btn_confirm`,
   `board.system_menu.save_game_button`), NOT node paths — the mobile layout reparents
   the action panel, so `ActionPanel/Row2/EndMain` paths break there.
-- Read state via `board._get_current_pid()`, `board.turn_manager.game_state`
+- Read state via `board.session.match.current_seat()`, `board.session.turn_manager.game_state`
   (turn_number/current_phase/current_sub_phase), and the game log tail:
   `board.log_view.plain_lines()` (the GameLogView, one line per shown row).
 - **Card-effect overlays stall phase advance**: effects (e.g. mill reveals)
@@ -165,7 +165,7 @@ Run **headfully** (viewport capture needs rendering), after
   Poll for any visible enabled Button whose text contains "close"
   (text may be the raw `STR_GB_CLOSE` key) and emit `pressed`.
 - Turn flow after End Main: PASS → Counter Phase (auto with default
-  settings) → End Phase → next turn. Poll `_get_current_pid()` for the flip.
+  settings) → End Phase → next turn. Poll `session.match.current_seat()` for the flip.
 
 ## Save/load probe
 

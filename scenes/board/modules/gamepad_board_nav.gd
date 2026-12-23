@@ -1448,7 +1448,7 @@ func _cursor_preview_data() -> Dictionary:
 			if held and "card_data" in held and not held.is_face_down:
 				return held.card_data
 		"discard":
-			var player: Variant = _board._get_player_state(int(entry["pid"]))
+			var player: Variant = _board.session.match.player(int(entry["pid"]))
 			if player and not player.discard_pile.is_empty():
 				return player.discard_pile.back()
 		"log":

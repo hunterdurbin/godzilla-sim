@@ -72,7 +72,7 @@ func _ready() -> void:
 	_board = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(_board)
 	await _tick(30)
-	_tm = _board.turn_manager
+	_tm = _board.session.turn_manager
 	_sel = _board.get_node("SelectionController")
 	_nav = _board.get_node("GamepadBoardNav")
 	_ed = BoardEditor.new(_tm)

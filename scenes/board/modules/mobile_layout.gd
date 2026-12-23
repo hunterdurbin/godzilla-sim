@@ -84,9 +84,6 @@ func _process(_delta: float) -> void:
 
 
 # --- Board bridge: state/helpers still owned elsewhere ---
-var _session: GameSession:
-	get: return _board._session
-
 var action_panel: Control:
 	get: return _board.action_panel
 var btn_play_battle: Button:
@@ -163,10 +160,6 @@ var monster_deck_view_stacked: CheckButton:
 	get: return _board.monster_deck_view_stacked
 var zone_stack_view_close: Button:
 	get: return _board.zone_stack_view_close
-
-func _get_player_state(pid: int) -> PlayerState:
-	return _board._get_player_state(pid)
-
 
 # --- The phone layout: its build, the trays, the FAB, the chat bar, and the calls the board makes ---
 
@@ -1136,7 +1129,7 @@ func sync_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
 	if not _mobile_cp_opp_cp_label:
 		return
 	if displays.is_empty():
-		displays = _session.match.seat_displays()
+		displays = _board.session.match.seat_displays()
 	var states: Array[PlayerState] = [null, null]
 	var cp_mods: Array[int] = [0, 0]
 	var threat_mods: Array[int] = [0, 0]

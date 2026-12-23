@@ -36,13 +36,17 @@ signal match_reset
 @warning_ignore("unused_signal") # emitted by MultiplayerSync, not this class
 signal client_state_applied
 
-var turn_manager: TurnManager # Only exists on host/solo
+## The match's engine; host / solo only (null on a client). Replace or
+## drop it only through start_host_session / discard_match, which tear the
+## old one down (hunterdurbin/godzilla-sim-issue-tracker#281).
+var turn_manager: TurnManager
 ## The host's match flow (ADR 0014); set by host_match on a host (GameBoard
 ## hosting or solo, the dedicated server's HeadlessBoard), null on a client.
 var match_host: MatchHost
 ## The board's send port for game actions and engine-choice answers
 ## (ADR 0009). Local (this session's engine) by default; a client board
-## installs a RemoteMatchCommands, and the board a first-player sink.
+## installs a RemoteMatchCommands, and a host / solo board one whose
+## first-player sink is FirstPlayerUI.chosen_here.
 var commands: MatchCommands = LocalMatchCommands.new(self)
 var bot_player: BotPlayer
 var replay_recorder: ReplayRecorder

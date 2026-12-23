@@ -218,7 +218,7 @@ func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: i
 	_refresh_turn_label(int(phase))
 	var phase_idx := int(phase)
 	for pid in range(2):
-		var first_marker := "* " if pid == _board._first_player_id else "  "
+		var first_marker := "* " if pid == _session.first_player_id else "  "
 		headers[pid].text = first_marker + GameLog.player_name(pid)
 		headers[pid].add_theme_color_override(
 			"font_color", active_header_color if pid == player_id else inactive_header_color)

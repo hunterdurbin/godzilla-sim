@@ -264,6 +264,6 @@ func _hand_face_down(seat: int) -> bool:
 		return seat != 0 and not _board._bot_cards_visible
 	if _table.is_lesson():
 		# Lesson: the scripted seat's hand is face down, the human's face up
-		return _board._session.is_automated_seat(seat)
+		return _board.session.is_automated_seat(seat)
 	# Solo: every hand always face-up
 	return false

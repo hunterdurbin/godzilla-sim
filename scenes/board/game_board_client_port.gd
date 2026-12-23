@@ -19,7 +19,7 @@ func _init(board: GameBoard) -> void:
 ## An engine prompt RPC'd to this peer is its viewer's: the router opens the
 ## ask (`args`: the prompt's arguments after the seat).
 func _open_ask(key: String, args: Array) -> void:
-	_board._router.open_board_ask(key, _board._session.table.viewer(), args)
+	_board._router.open_board_ask(key, _board.session.table.viewer(), args)
 
 
 func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
@@ -131,7 +131,7 @@ func receive_log(text: String) -> void:
 ## RPC carries no trusted sender seat; online All Together,
 ## hunterdurbin/godzilla-sim-issue-tracker#236, must send one).
 func receive_chat(text: String) -> void:
-	_board.log_chat.receive_chat(_board._session.table.head_to_head_opponent_seat(), text)
+	_board.log_chat.receive_chat(_board.session.table.head_to_head_opponent_seat(), text)
 
 
 # --- First-player choice ---
@@ -159,7 +159,7 @@ func rematch_requested() -> void:
 ## A client's only peer is the host, its one opponent at Head-to-head
 ## (as receive_chat).
 func rematch_with_deck(payload: Dictionary) -> void:
-	_board.end_game.rpc_rematch_with_deck(_board._session.table.head_to_head_opponent_seat(), payload)
+	_board.end_game.rpc_rematch_with_deck(_board.session.table.head_to_head_opponent_seat(), payload)
 
 
 func rematch_declined() -> void:

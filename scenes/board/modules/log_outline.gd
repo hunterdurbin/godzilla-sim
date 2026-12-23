@@ -28,14 +28,14 @@ func _ready() -> void:
 func _players() -> Array:
 	var out: Array = []
 	for pid: int in range(_board.player_boards.size()):
-		var player: PlayerState = _board._get_player_state(pid) if _has_state() else null
+		var player: PlayerState = _board.session.match.player(pid) if _has_state() else null
 		if player:
 			out.append(player)
 	return out
 
 
 func _has_state() -> bool:
-	return _board._session.match.has_state()
+	return _board.session.match.has_state()
 
 
 func _rects(loc: Dictionary, card: bool) -> Array[Rect2]:

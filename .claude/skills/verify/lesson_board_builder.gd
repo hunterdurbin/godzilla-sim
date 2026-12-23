@@ -289,11 +289,11 @@ static func _load_as_lesson(v: Node, data: Dictionary, shot_label: String) -> vo
 	NetworkManager.mode = NetworkManager.Mode.LESSON
 	var board: Node = await _fresh_board(v, data)
 	await v.wait(1.5)
-	var gs: GameState = board.turn_manager.game_state
+	var gs: GameState = board.session.turn_manager.game_state
 	v.note("loaded: lesson=%s scripted=%s turn=%d cur=%d phase=%d sub=%d first=%d" % [
-		board._session.table.is_lesson(), board.turn_manager.session_config.scripted_seats,
+		board.session.table.is_lesson(), board.session.turn_manager.session_config.scripted_seats,
 		gs.turn_number, gs.current_player_id, gs.current_phase, gs.current_sub_phase,
-		board._first_player_id])
+		board.session.first_player_id])
 	for p: PlayerState in gs.players:
 		var zones: Array[int] = []
 		for z in range(p.zones.size()):

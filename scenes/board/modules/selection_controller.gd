@@ -183,7 +183,7 @@ func process_drag() -> void:
 ## The match as this screen shows it (GameSession.match): what the turn
 ## seat can play, on a host or a client alike.
 var _match: MatchView:
-	get: return _board._session.match
+	get: return _session.match
 var _action_pending: bool:
 	get: return _board._action_pending
 	set(v): _board._action_pending = v
@@ -208,20 +208,15 @@ func _policy_allows(probe: BoardIntent) -> bool:
 
 ## The END_MAIN or BEGIN_END_MAIN End Main makes for the current seat.
 func _end_main_probe() -> BoardIntent:
-	var seat := _get_current_pid()
+	var seat := _match.current_seat()
 	if _board.turn_tracker.player_settings[seat].get("confirm_main_phase_pass", false):
 		return BoardIntent.begin_end_main(seat, BoardIntent.PROBE)
 	return BoardIntent.end_main(seat, BoardIntent.PROBE)
 
 
-func _get_current_pid() -> int:
-	return _board._get_current_pid()
-
-func _get_player_state(pid: int) -> PlayerState:
-	return _board._get_player_state(pid)
-
+## The turn seat's player state.
 func _get_current_player() -> PlayerState:
-	return _board._get_current_player()
+	return _match.player(_match.current_seat())
 
 func _resolve_translated_text(text: String) -> String:
 	return _board._resolve_translated_text(text)
@@ -238,7 +233,7 @@ func _set_action_buttons_visible(vis: bool) -> void:
 ## [] when it is not `seat`'s turn on this screen.
 func playable_cards(seat: int, action: int) -> Array[int]:
 	var playable: Array[int] = []
-	if seat != _get_current_pid() or not NetworkManager.is_local_player_turn(seat):
+	if seat != _match.current_seat() or not NetworkManager.is_local_player_turn(seat):
 		return playable
 	var key: String = HAND_LISTS.get(action, "")
 	if not key.is_empty():
@@ -342,7 +337,7 @@ func offers_hand_play(card: Control, action: CardEnums.ActionType) -> bool:
 	var card_id := str(card.card_data.get("id", ""))
 	var by_rules := HandHintBar.compute_hint_actions(int(card.card_data.get("card_type", -1)),
 			_find_hand_index_by_id(card_id), _hint_playable_lists(), {action: true})
-	return action in by_rules and CardPickStage.offers_pick(_board.asks.ctx, _get_current_pid(), card_id, action)
+	return action in by_rules and CardPickStage.offers_pick(_board.asks.ctx, _match.current_seat(), card_id, action)
 
 
 func _update_snap_preview() -> void:
@@ -449,7 +444,7 @@ func update_action_buttons(valid_actions: Array) -> void:
 ## whose press the policy allows (End Main: the END_MAIN or BEGIN_END_MAIN
 ## it makes). Re-applied by `refresh_offers`.
 func _apply_button_policy_allows() -> void:
-	var seat := _get_current_pid()
+	var seat := _match.current_seat()
 	var buttons := {
 		CardEnums.ActionType.PLAY_BATTLE: btn_play_battle,
 		CardEnums.ActionType.PLAY_STRATEGY: btn_play_strategy,
@@ -483,7 +478,7 @@ func disable_action_buttons() -> void:
 
 
 func _get_active_player_board() -> Control:
-	return _board.board_for(_get_current_pid())
+	return _board.board_for(_match.current_seat())
 
 
 func _find_hand_index_by_id(card_id: String) -> int:
@@ -503,7 +498,7 @@ func hand_card_hint_actions(card: Control) -> Array[int]:
 		return []
 	if _action_pending or _awaiting_confirmation or _board.asks.is_open():
 		return []
-	if not NetworkManager.is_local_player_turn(_get_current_pid()):
+	if not NetworkManager.is_local_player_turn(_match.current_seat()):
 		return []
 	var card_data: Dictionary = card.card_data
 	var card_id := str(card_data.get("id", ""))
@@ -520,7 +515,7 @@ func hand_card_hint_actions(card: Control) -> Array[int]:
 	# (and, where the pick commits, played) for — what the card pick offers.
 	var offered: Array[int] = []
 	for action: int in actions:
-		if CardPickStage.offers_pick(_board.asks.ctx, _get_current_pid(), card_id, action):
+		if CardPickStage.offers_pick(_board.asks.ctx, _match.current_seat(), card_id, action):
 			offered.append(action)
 	return offered
 
@@ -546,7 +541,7 @@ func drag_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
 		return null
 	if _board.asks.is_open():
 		return null # A drag starts while no ask is open
-	if not NetworkManager.is_local_player_turn(_get_current_pid()):
+	if not NetworkManager.is_local_player_turn(_match.current_seat()):
 		return null
 	var card_data: Dictionary = card.card_data if "card_data" in card else {}
 	if card_data.is_empty():
@@ -554,7 +549,7 @@ func drag_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
 	var board := _get_active_player_board()
 	if not board or board.hand_manager != hand:
 		return null
-	return BoardIntent.pick_hand_card(_get_current_pid(), card_data.get("id", ""), -1, &"", &"drag")
+	return BoardIntent.pick_hand_card(_match.current_seat(), card_data.get("id", ""), -1, &"", &"drag")
 
 
 ## A drag pickup the router let through: find where the card may be dropped
@@ -629,14 +624,14 @@ func _begin_drag(card: Control) -> void:
 	if _drag_offers_invade:
 		board.highlight_discard_zone(true)
 
-	collapse_hand_for_placement(_get_current_pid())
+	collapse_hand_for_placement(_match.current_seat())
 
 
 ## The drop targets of the drag of `card_id` the policy lets it be played
 ## on: its PLAY there is allowed.
 func _offer_drag_targets(board: Control, card_id: String) -> void:
 	_clear_drag_policy_allows()
-	var seat := _get_current_pid()
+	var seat := _match.current_seat()
 	for zone: int in _drag_valid_zones:
 		var play_zone := -1 if _drag_action == CardEnums.ActionType.PLAY_MONSTER else zone
 		if _policy_allows(BoardIntent.play(seat, _drag_action, card_id, play_zone, BoardIntent.PROBE)):
@@ -702,7 +697,7 @@ func _drop_intent(board: Control, card: Control, drop_position: Vector2) -> Boar
 	var card_id: String = card.card_data.get("id", "") if "card_data" in card else ""
 	if _find_hand_index_by_id(card_id) < 0:
 		return null
-	var seat := _get_current_pid()
+	var seat := _match.current_seat()
 	if _drag_can_rage and board.rage_display \
 			and Rect2(board.rage_display.global_position, board.rage_display.size).has_point(drop_position):
 		return BoardIntent.play(seat, CardEnums.ActionType.GAIN_RAGE, card_id, -1, &"drag")

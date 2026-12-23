@@ -18,30 +18,30 @@ func _init(board: GameBoard) -> void:
 
 
 func first_player_chosen(sender_player_id: int, chosen_id: int) -> void:
-	_board._session.match_host.first_player_chosen(sender_player_id, chosen_id)
+	_board.session.match_host.first_player_chosen(sender_player_id, chosen_id)
 
 
 func concede(sender_player_id: int) -> void:
-	_board._session.match_host.concede(sender_player_id)
+	_board.session.match_host.concede(sender_player_id)
 
 
 func can_claim_win(sender_player_id: int) -> bool:
-	return _board._session.match_host.can_claim_win(sender_player_id)
+	return _board.session.match_host.can_claim_win(sender_player_id)
 
 
 ## The rematch negotiation is MatchHost's (it takes a request only once the
 ## match is over); the board hears back through rematch_asked,
 ## rematch_deck_changed, rematch_declined_by and rematch_agreed.
 func rematch_requested(sender_player_id: int) -> void:
-	_board._session.match_host.rematch_requested(sender_player_id)
+	_board.session.match_host.rematch_requested(sender_player_id)
 
 
 func rematch_with_deck(sender_player_id: int, payload: Dictionary) -> void:
-	_board._session.match_host.rematch_with_deck(sender_player_id, payload)
+	_board.session.match_host.rematch_with_deck(sender_player_id, payload)
 
 
 func rematch_declined(sender_player_id: int) -> void:
-	_board._session.match_host.rematch_declined(sender_player_id)
+	_board.session.match_host.rematch_declined(sender_player_id)
 
 
 func receive_chat(sender_player_id: int, text: String) -> void:
@@ -53,4 +53,4 @@ func player_names_changed() -> void:
 
 
 func resume_action_prompt(valid_actions: Array) -> void:
-	_board._session.match_host.resume_action_prompt(valid_actions)
+	_board.session.match_host.resume_action_prompt(valid_actions)

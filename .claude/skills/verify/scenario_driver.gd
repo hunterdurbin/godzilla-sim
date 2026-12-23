@@ -90,7 +90,7 @@ static func _all_together_config(seats: int) -> SessionConfig:
 
 func _run() -> void:
 	await wait(2.0)
-	tm = board.turn_manager
+	tm = board.session.turn_manager
 	gs = tm.game_state
 	h = tm.effect_handler
 	ed = BoardEditor.new(tm)
