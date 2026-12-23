@@ -57,7 +57,7 @@ func before_test() -> void:
 		_panel_grid.add_child(card)
 		card.set_card_data_dict(Cards.battle(1, 1000, id))
 	_root.add_child(_panel_grid)
-	_panel = HandPanelPlace.new(_panel_grid)
+	_panel = HandPanelPlace.new(_panel_grid, true)
 	add_child(_root)
 	_board.sync_to_state(_state([]))
 	await get_tree().process_frame
