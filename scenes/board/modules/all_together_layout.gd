@@ -28,14 +28,15 @@ extends Node
 ## Not here: cross-board targeting and controller navigation
 ## (BoardTargets' `top<k>` sides from `row_seats`, BoardNavGraph's row,
 ## OpponentChoiceAsk; hunterdurbin/godzilla-sim-issue-tracker#232), the turn tracker and
-## counter HUD (hunterdurbin/godzilla-sim-issue-tracker#233; the two-seat
-## tracker is hidden), and choosing the table
+## counter HUD (TurnTrackerModule; hunterdurbin/godzilla-sim-issue-tracker#233:
+## placed here), and choosing the table
 ## (hunterdurbin/godzilla-sim-issue-tracker#234).
 ##
 ## Talks to the board only through its public seat API (`player_boards`,
 ## `board_for`, `hand_for`, `hand_space_for`, `hand_space_nodes`,
-## `assign_hand_spaces`, `add_seat`), two public modules' fields
-## (`effect_stack.panel_top`, `system_menu.save_game_button`) and named
+## `assign_hand_spaces`, `add_seat`), three public modules' fields
+## (`effect_stack.panel_top`, `system_menu.save_game_button`,
+## `turn_tracker.standings`) and named
 ## nodes, and asks the GameSession whose turn it is (`current_seat`), so a
 ## unit test can stand in a fake board
 ## (tests/unit/board/test_all_together_layout.gd).
@@ -61,6 +62,15 @@ const RIGHT_INSET := 110.0
 ## seats the two shrunk opponents draw ≈282 wide on an opponent's turn and
 ## all three ≈382 on yours; at three seats the shrunk one ≈373.
 const COMPACT_WIDTH := 420.0
+## The system buttons' column at the top right (GameBoard.tscn: Report Bug
+## … Export Log, 95 wide, 5 from the right edge, 22 tall every 25): where
+## the opponent-hand and bot-cards toggles go below it, in canvas units.
+const SYSTEM_COLUMN_TOP := 185.0
+const SYSTEM_COLUMN_LEFT := -100.0
+const SYSTEM_COLUMN_RIGHT := -5.0
+const SYSTEM_BUTTON_HEIGHT := 22.0
+const SYSTEM_BUTTON_GAP := 3.0
+const SYSTEM_BUTTON_FONT := 11
 ## The turn-change resize at Normal animation speed, in seconds.
 const RESIZE_SEC := 0.35
 
@@ -125,6 +135,9 @@ func build(seats: int, local_seat: int) -> void:
 		if pboard.get_parent() != _row:
 			pboard.reparent(_row, false)
 		_row.move_child(pboard, i) # tree order = seat order
+		# Placed by position and size (_apply): anchors at the top-left, or
+		# the scene's full-rect anchors would fight them.
+		pboard.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		if not pboard.is_mirrored:
 			pboard.toggle_mirrored()
 	# Your board: the bottom of BoardColumn, unmirrored, with one hand space
@@ -251,8 +264,11 @@ func position_opponent_hands() -> void:
 		if hand == null or pboard == null:
 			continue
 		var rect := pboard.get_global_rect()
+		# Off the top edge, or dropped over the board while the opponent-hand
+		# toggle is down (HandController.raise_offset).
 		hand.global_position = Vector2(rect.position.x + rect.size.x * 0.5,
-				_row.get_global_rect().position.y - HandController.OPPONENT_HAND_EXPAND_OFFSET)
+				_row.get_global_rect().position.y - HandController.OPPONENT_HAND_EXPAND_OFFSET
+				+ _board.hand.raise_offset(false))
 		# max_width spans the cards' positions: leave a card's width so the
 		# last card stays over the board (and off the system buttons).
 		var card_w := 0.0
@@ -319,21 +335,26 @@ func _apply(rects: Dictionary[int, Rect2]) -> void:
 	position_opponent_hands()
 
 
-## The screen's other parts around the row: the log, the Save Game button
-## and the effect stack panel move below it, beside your board; the
-## Head-to-head turn tracker (two seats; the All Together one is
-## hunterdurbin/godzilla-sim-issue-tracker#233) and the opponent-hand
-## buttons hide. The buttons stay hidden: they act on one opponent's hand,
-## and here each opponent's hand fans face down over its own board
-## (hunterdurbin/godzilla-sim-issue-tracker#232).
+## The screen's other parts around the row: the log and the Save Game
+## button move below it, left of your board, and the turn tracker's
+## standings (TurnTrackerModule.build_table: each seat's counter points)
+## under the log, as wide; the effect stack panel goes below the row at the
+## right. The opponent-hand toggle (every opponent's fan dropped into view
+## over its board, HandController) and a bot table's bot-cards toggle join
+## the system buttons' column, clear of the row; the sort button hides (it
+## acts on one opponent's hand; hunterdurbin/godzilla-sim-issue-tracker#232).
+## The turn tracker's phase column stays in the right spacer beside your
+## board (hunterdurbin/godzilla-sim-issue-tracker#233).
 func _arrange_chrome() -> void:
 	var below_row := _row.position.y + _row.custom_minimum_size.y
-	var tracker := _board.get_node_or_null("VBoxContainer/BoardArea/RightSpacer/TurnTracker") as Control
-	if tracker:
-		tracker.visible = false
-	for btn: Variant in [_board.get("opponent_hand_toggle_button"), _board.get("opponent_sort_hand_button")]:
-		if btn is Control:
-			(btn as Control).visible = false
+	var sort_button: Variant = _board.get("opponent_sort_hand_button")
+	if sort_button is Control:
+		(sort_button as Control).visible = false
+	var column_top := SYSTEM_COLUMN_TOP
+	for btn: Variant in [_board.get("opponent_hand_toggle_button"), _board.hand.bot_cards_button]:
+		if btn is Button:
+			_into_system_column(btn as Button, column_top)
+			column_top += SYSTEM_BUTTON_HEIGHT + SYSTEM_BUTTON_GAP
 	var log_top := below_row
 	var save: Button = _board.system_menu.save_game_button
 	if save:
@@ -344,3 +365,27 @@ func _arrange_chrome() -> void:
 		log_panel.anchor_top = 0.0
 		log_panel.offset_top = log_top
 	_board.effect_stack.panel_top = below_row
+	var standings: Control = _board.turn_tracker.standings
+	if standings and log_panel:
+		var screen: Vector2 = _board.size
+		var log_left := log_panel.anchor_left * screen.x + log_panel.offset_left
+		var log_right := log_panel.anchor_right * screen.x + log_panel.offset_right
+		var log_bottom := log_panel.anchor_bottom * screen.y + log_panel.offset_bottom
+		standings.position = Vector2(log_left, log_bottom + GAP)
+		standings.size = Vector2(maxf(log_right - log_left, standings.get_combined_minimum_size().x),
+				standings.get_combined_minimum_size().y)
+
+
+## `btn` as one more of the system buttons, its top at `top`.
+func _into_system_column(btn: Button, top: float) -> void:
+	btn.visible = true
+	btn.custom_minimum_size = Vector2.ZERO
+	btn.anchor_left = 1.0
+	btn.anchor_right = 1.0
+	btn.anchor_top = 0.0
+	btn.anchor_bottom = 0.0
+	btn.offset_left = SYSTEM_COLUMN_LEFT
+	btn.offset_right = SYSTEM_COLUMN_RIGHT
+	btn.offset_top = top
+	btn.offset_bottom = top + SYSTEM_BUTTON_HEIGHT
+	btn.add_theme_font_size_override("font_size", SYSTEM_BUTTON_FONT)

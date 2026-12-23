@@ -423,7 +423,8 @@ func _ready() -> void:
 
 ## An All Together table (hunterdurbin/godzilla-sim-issue-tracker#231): a
 ## PlayerBoard and a hand for every seat past the scene's two, the opponents'
-## row (AllTogetherLayout) and each seat's auto settings. Before the boards'
+## row (AllTogetherLayout), each seat's auto settings and the N-seat turn
+## tracker with its standings (TurnTrackerModule.build_table). Before the boards'
 ## and hands' signals are connected, which loop `player_boards` and
 ## `player_hands`.
 func _build_all_together_seats(seats: int) -> void:
@@ -431,6 +432,7 @@ func _build_all_together_seats(seats: int) -> void:
 		push_warning("All Together has no mobile layout (hunterdurbin/godzilla-sim-issue-tracker#211 row 22): the desktop one shows.")
 	all_together_layout.build(seats, session.table.viewer())
 	turn_tracker.ensure_seat_settings(seats)
+	turn_tracker.build_table(seats)
 
 
 ## The board's side of each hosted match MatchHost has just built from

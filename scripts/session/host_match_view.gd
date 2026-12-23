@@ -50,6 +50,16 @@ func phase() -> CardEnums.GamePhase:
 	return state.current_phase if state != null else CardEnums.GamePhase.START
 
 
+func counter_opponent() -> int:
+	var state := _state()
+	return state.counter_opponent_id if state != null else -1
+
+
+func is_isolated(seat: int) -> bool:
+	var state := _state()
+	return state != null and seat >= 0 and seat < state.players.size() and state.is_isolated(seat)
+
+
 func seat_displays() -> Array[MatchView.SeatDisplay]:
 	var out: Array[MatchView.SeatDisplay] = []
 	var state := _state()
@@ -61,9 +71,6 @@ func seat_displays() -> Array[MatchView.SeatDisplay]:
 		var d := MatchView.SeatDisplay.new()
 		var p: PlayerState = state.players[seat]
 		d.player = p
-		# Silent past seat 1 on purpose until
-		# hunterdurbin/godzilla-sim-issue-tracker#233 (the All Together
-		# counter HUD): ModifierBreakdown.counter_labels is Head-to-head only.
 		d.cp_mod = entry_or(labels.get("cp", []), seat, 0)
 		d.threat_mod = entry_or(labels.get("threat", []), seat, 0)
 		d.zone_cp_mods.assign(entry_or(labels.get("zone_cp", []), seat, []))

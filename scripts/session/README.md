@@ -358,7 +358,11 @@ GameSession's `current_seat()`), `turn_number()`, `phase()`,
 `PlayerBoard.sync_to_state` draws — the CP / threat / monster CP labels'
 modifiers, the zone and strategy CP modifiers, the zone rank modifiers, the
 hand's cost modifiers and CP previews, the badge marks), `threat_mod(seat)`,
-`zoom_entries(seat, location, index)`, and what the turn seat can play:
+`zoom_entries(seat, location, index)`, `counter_opponent()` and
+`is_isolated(seat)` (All Together's counter phase: the turn seat's counter
+opponent, -1 without one, and whether a seat sits that counter phase out,
+AT-5.4.1, AT-5.4.2; the client answers -1 / false until online All Together,
+hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
 `playable()` (the action context's shape: `valid_actions`, `battle_cards`,
 `battle_zones` per card instance id, `strategy_cards`, `monster_cards`,
 `rage_cards`, `invade_cards`) and `battle_zones(seat, card_id)`.
@@ -384,10 +388,10 @@ hand's cost modifiers and CP previews, the badge marks), `threat_mod(seat)`,
   `client_stats_deck_names` and `client_stats_decklists` stay on
   GameSession on purpose: they feed the disconnect stats report
   (EndGameController), not the board.
-- **Sizes.** The host shows no counter labels for seats past 1
-  (`ModifierBreakdown.counter_labels` is Head-to-head only, until
+- **Sizes.** The host shows counter labels for every seat
+  (`ModifierBreakdown.counter_labels`, one entry per seat;
   hunterdurbin/godzilla-sim-issue-tracker#233); the client sizes itself from
-  the snapshot (one seat per broadcast player) and answers the same no-label
+  the snapshot (one seat per broadcast player) and answers the no-label
   values past the end of a list. Before the first broadcast a client board
   stands in a blank seat each (`client_match.seat_blanks`).
 - **Reset.** `client_match` resets itself on `match_reset` (GameSession
