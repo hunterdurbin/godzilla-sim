@@ -128,8 +128,9 @@ Working in a worktree, as a subagent or beside other agents: follow
 
 GitHub Issues in the separate repo `hunterdurbin/godzilla-sim-issue-tracker`
 (always pass `--repo`). Blockers, branch per ticket, review, the
-`DESIGN QUESTION` stop, landing on main by PR by default (`feat/*` only for
-a ticket that can't be played alone; `merge_ticket.sh`), the playable gate: `docs/agents/issue-tracker.md` § Tracks (next ticket) and § Working a ticket.
+`DESIGN QUESTION` stop and PRs to main: `docs/agents/issue-tracker.md`
+§ Tracks (next ticket) and § Working a ticket. Where tickets land and the
+checks a PR runs first: § Landing: main by default and § Playable gate.
 
 ### Triage labels
 

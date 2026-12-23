@@ -79,89 +79,86 @@ sub-issues are the queue, worked in sub-issue order. All open tracks:
    any rebase, restack (`parallel-agents.md` § Restacking a stack of ticket
    branches) or `--no-verify` amend, which skip the pre-commit
    hook), check every commit, not only the tip:
-   `scripts/tools/check_each_commit.sh <base>..<ticket-tip> [<godot>]`, the
-   branch it was cut from (`origin/main`, or the feat tip) as the base (`scripts/tools/README.md`). It costs about one
-   `run_checks.sh` per commit.
+   `scripts/tools/check_each_commit.sh <base>..<ticket-tip> [<godot>]`
+   (`<base>` is the branch the stack was cut from; `scripts/tools/README.md`).
+   It costs about one `run_checks.sh` per commit.
 4. **Stop on a `DESIGN QUESTION`.** When the ticket leaves a decision that is
    the user's (a rules interpretation, a behaviour change with trade-offs,
    scope), stop and report `DESIGN QUESTION:` with the options and your
    recommendation.
-5. **Review, fix, gate.** Two reviewers (standards + spec, step 3), then
-   `mattpocock-skills:grilling` with the user, then the review fixes, then
-   the playable gate (§ Playable gate).
+5. **Grill, fix, gate.** Grill with the user, apply the review fixes, then
+   run the playable gate (§ Playable gate).
 6. **PR to `main`.** The body closes its tickets (§ Closing tickets on
-   merge) and carries the playable-gate results table. Before merging, run
-   the built-in `/code-review` (skill `code-review`, correctness). The
-   coordinator squash-merges after CI is green, watched in the foreground
-   (`main` requires CI; auto-merge is disabled; never admin-merge):
-   `gh pr checks <n> --watch && gh pr merge <n> --squash --delete-branch`.
+   merge) and carries the playable-gate results table. Watch CI in the
+   foreground: `gh pr checks <n> --watch` (`main` requires it; auto-merge is
+   disabled; never admin-merge). Then, per § Roles:
+   `gh pr merge <n> --squash --delete-branch` for a ticket,
+   `gh pr merge <n> --merge --delete-branch` for a `feat/*` PR. Before
+   merging, run the built-in `/code-review` (skill `code-review`,
+   correctness).
+
+## Roles
+
+The coordinator delegates all ticket work to subagents. A subagent opens its
+PR and never merges it. The coordinator merges any PR (squash for a ticket,
+merge commit for a `feat/*` PR) only after CI is green and the user says OK.
 
 ## Landing: main by default
 
-Tickets land on `main` by PR (Q42, 2026-12-23). Use a `feat/*` branch only
-when a ticket can't be played on its own (it needs sibling tickets before the
-game is playable). Then:
+Tickets land on `main` by PR
+(hunterdurbin/godzilla-sim-issue-tracker#257, decision:
+https://github.com/hunterdurbin/godzilla-sim-issue-tracker/issues/257#issuecomment-7996397205).
+Use a `feat/*` branch only when a ticket can't be played on its own (it needs
+sibling tickets before the game is playable). Then:
 
 - Tickets branch off the `feat/*` branch and merge into it with
-  `merge_ticket.sh` (§ Merging a ticket into a feat/* branch).
-- The `feat/*` branch merges to `main` as soon as it is playable, not when
-  the track finishes. Open the PR as soon as the playable gate passes, and
-  merge it with a **merge commit** (`gh pr merge <n> --merge`), not a squash,
-  so the ticket commits stay.
-- Later tickets of the track branch off `origin/main` again.
-
-A track closes when its last ticket lands on `main`, not with a `feat/*` PR.
+  `merge_ticket.sh` (§ Merging a ticket into a feat/* branch). Push only the
+  `feat/*` branch (`git push origin <feat>`): the `ticket/*` branches stay
+  local, and pushing opens no PR and runs no CI.
+- Open the `feat/*` PR to `main` as soon as the playable gate passes, not
+  when the track finishes. Merge it with a **merge commit**, not a squash, so
+  the ticket commits stay.
+- Once it merges, later tickets of the track branch off `origin/main` again.
 
 ## Playable gate
 
-Run after the review fixes, before the PR (for a `feat/*` branch, before its
-PR to `main`). Put the results table (one row per item: command, pass/fail)
-in the PR body.
+Run after the review fixes and before the PR. Put the results table (one row
+per item run: command, pass or fail) in the PR body. A `feat/*` PR always
+runs the full set; a docs-only PR runs only the checks row.
 
-| Item | Command / owner |
-|---|---|
-| Unit | `tests/run_unit_tests.sh` (`tests/README.md`) |
-| UI | `tests/ui/run_ui_tests.sh <godot>` and `tests/ui/run_lesson_playthroughs.sh <godot>` (`tests/README.md` § UI tests) |
-| Checks | `scripts/tools/run_checks.sh <godot>` |
-| Harness, pilot, listen | `tests/harness/README.md`, under `caffeinate -dimsu` |
-| Headful smoke | `.claude/skills/verify/smoke.sh` (the `verify` skill) |
-| Bot self-play | sim diff with no new crashes or stalls (`tests/sim/README.md` § Acceptance) |
+| Item | Command / owner | When |
+|---|---|---|
+| Unit | `tests/run_unit_tests.sh` (`tests/README.md`) | Always |
+| UI | `tests/ui/run_ui_tests.sh <godot>` and `tests/ui/run_lesson_playthroughs.sh <godot>` (`tests/README.md` § UI tests) | Always |
+| Checks | `scripts/tools/run_checks.sh <godot>` | Always |
+| Harness, pilot, listen | `tests/harness/README.md` (it covers keeping the Mac awake) | Session, server or board code changed, the RPC surface included |
+| Headful smoke | `.claude/skills/verify/smoke.sh` (the `verify` skill) | Anything under `scenes/` changed |
+| Bot self-play | sim diff, no new crashes or stalls (`tests/sim/README.md` § Acceptance) | Engine, cards, rules or bot changed |
 
-The user's own playtest is optional.
+For a lone ticket, the bot self-play row is step 3's per-ticket sim; a
+`feat/*` PR gets the full sim diff. The user's own playtest is optional.
 
 ## Closing tickets on merge
 
-A merged code PR closes a tracker issue only when its body carries a closing
-keyword with the fully-qualified reference, one per finished ticket:
-`Closes hunterdurbin/godzilla-sim-issue-tracker#N`. "Implements", "Part of"
-or a bare `#N` leave it open. A PR that finishes no ticket (docs, tooling, a
-partial step) puts `Tracker: none` on its own line. The `PR Tracker Link`
-check (`scripts/tools/check_pr_tracker_link.py`) enforces this and re-runs
-when the body is edited; it also warns on a bare `#N`. Run it on the body
-file before `gh pr create`: `python3 scripts/tools/check_pr_tracker_link.py < body.md`.
+A ticket closes when its PR merges to `main`, and only then: the PR body
+carries a closing keyword with the fully-qualified reference, one per
+finished ticket: `Closes hunterdurbin/godzilla-sim-issue-tracker#N`.
+"Implements", "Part of" or a bare `#N` leave it open. A PR that finishes no
+ticket (docs, tooling, a partial step) puts `Tracker: none` on its own line.
+The `PR Tracker Link` check (`scripts/tools/check_pr_tracker_link.py`)
+enforces this and re-runs when the body is edited; it also warns on a bare
+`#N`. Run it on the body file before `gh pr create`:
+`python3 scripts/tools/check_pr_tracker_link.py < body.md`.
 
-After merging, close a parent ticket (`Part of #N`) by hand once its last
-child is closed: `gh issue close <parent> --repo $ISSUES --comment "..."`.
+- A ticket merged into a `feat/*` branch stays open. The `feat/*` PR carries
+  a `Closes` line for each of its tickets.
+- A track closes through `Closes hunterdurbin/godzilla-sim-issue-tracker#<track>`
+  on the PR that lands its last ticket.
+- Close by hand only a non-track parent (`Part of #N`), once its last child
+  is closed: `gh issue close <parent> --repo $ISSUES --comment "..."`.
 
-## Closing tickets on a feat branch
-
-A ticket merged into a `feat/*` branch (§ Landing: main by default) closes
-when it lands there, so the tracker shows the finished work before the branch
-reaches `main`:
-
-1. Merge the ticket branch with `merge_ticket.sh`, in stack order.
-2. Push the `feat/*` branch (`git push origin <feat>`). Push only the `feat/*`
-   branch: the `ticket/*` branches stay local. Pushing opens no PR and runs no
-   CI (CI runs on the PR).
-3. Close the ticket with a comment naming the `feat/*` branch, its merge
-   commit and what landed: `gh issue close <n> --repo $ISSUES --comment "..."`.
-   A ticket merged only in part (some of its PRs or steps) gets the same
-   comment with `gh issue comment` and stays open.
-
-The `feat/*` PR to `main` closes no track issue unless it carries the
-track's last ticket: the track closes when its last ticket lands on `main`
-(`Closes hunterdurbin/godzilla-sim-issue-tracker#<track>` in that PR; a PR
-that closes no ticket puts `Tracker: none`).
+`next_ticket.py` reads blockers from native edges, so a blocked ticket waits
+until its blocker's PR merges to `main`. That is intended.
 
 ## Merging a ticket into a feat/* branch
 
