@@ -42,7 +42,12 @@ func run(v: Node) -> void:
 		return
 	for bot: BotPlayer in bots:
 		_bot_seats.append(bot.bot_player_id)
-	v.note("bot seats %s seats=%d" % [_bot_seats, v.gs.seat_count()])
+	var gate: Variant = v.board.session.get("presentation_gate")
+	var gated := 0
+	for bot: BotPlayer in bots:
+		if gate != null and bot.get("presentation_gate") == gate:
+			gated += 1
+	v.note("bot seats %s seats=%d gated=%d/%d" % [_bot_seats, v.gs.seat_count(), gated, bots.size()])
 	var pin: SignalPlayerInput = v.board.session.player_input
 	var tree: SceneTree = v.board.get_tree()
 	_link(tree.process_frame, _on_frame)
@@ -80,7 +85,7 @@ func run(v: Node) -> void:
 		if "quiet_board_ceiling_hits" in bot:
 			hits += bot.quiet_board_ceiling_hits
 	v.shot("end")
-	var ok := _violations == 0 and _waited > 0 and _answers > 0
+	var ok := _violations == 0 and _waited > 0 and _answers > 0 and gated == bots.size()
 	v.note("RESULT %s answers=%d violations=%d waited=%d ceiling_hits=%d turn=%d" % [
 			"PASS" if ok else "FAIL", _answers, _violations, _waited, hits, v.gs.turn_number])
 
