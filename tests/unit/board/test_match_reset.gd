@@ -30,10 +30,10 @@ class StubBoard extends Node:
 		for node: Node in [end_game_panel, btn_concede, action_panel, action_prompt_panel]:
 			add_child(node)
 
-	func _set_action_buttons_visible(vis: bool) -> void:
+	func set_action_buttons_visible(vis: bool) -> void:
 		action_buttons_shown = vis
 
-	func _update_tracker_collapse() -> void:
+	func update_tracker_collapse() -> void:
 		tracker_collapse_updates += 1
 
 

@@ -474,7 +474,7 @@ hunterdurbin/godzilla-sim-issue-tracker#177): `submit_action(action,
 params)`, `resolve_confirmation()`, `resolve_first_player(seat)` and one
 `resolve_<kind>` per PlayerInput prompt. Callers (GameBoard,
 SelectionController, FirstPlayerUI, EffectUIRouter) keep their UI
-bookkeeping (`_action_pending`, button disabling, "is this prompt mine")
+bookkeeping (`action_pending`, button disabling, "is this prompt mine")
 and never ask who runs the engine.
 
 | Adapter | Installed | Sends to |
@@ -494,7 +494,7 @@ hunterdurbin/godzilla-sim-issue-tracker#178): input handlers build a
 `BoardIntent` (`PLAY`, `END_MAIN`, `ANSWER` with the `resolve_<kind>` name
 as `prompt`, `CONFIRM_ADVANCE`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
 `submit` it; the router's executor resolves hand indices from the card ids,
-runs the board's `_before_action_sent` bookkeeping for a game action and
+runs the board's `before_action_sent` bookkeeping for a game action and
 calls the port. The steps toward one — an action button (`BEGIN_ACTION`),
 a hand pick or a drag pickup (`PICK_HAND_CARD`; the drag's drop on a target
 is its `PLAY`, hunterdurbin/godzilla-sim-issue-tracker#181), a prompt's zone /

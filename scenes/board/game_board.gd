@@ -40,7 +40,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var session: GameSession = $GameSession
 # _sync owns the @rpc contract at a stable NodePath
 # (GameBoard/GameSession/MultiplayerSync) so RPCs route identically on host
-# and client; its methods forward back here while extraction is in progress.
+# and client. The board's own: a module finds it with
+# BoardModule.find_multiplayer_sync.
 @onready var _sync: MultiplayerSync = $GameSession/MultiplayerSync
 ## scenes/board/modules/README.md, `log_chat.gd` row.
 @onready var log_chat: LogChat = $LogChat
@@ -196,23 +197,25 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 # State tracking
 # What the board waits for the local player to answer — the play stages and
 # the engine prompts — is BoardAsks' (`asks.view`).
+## A draw / next-turn advance confirmation is shown (`_show_confirmation`;
+## `close_advance_confirmation` takes it down). Read-only.
+var awaiting_confirmation: bool:
+	get: return _awaiting_confirmation
 var _awaiting_confirmation: bool = false
 ## The ask view last seen (`_on_ask_view_changed`).
 var _announced_view: AskView = null
-## Seat answering the shown advance confirmation (BoardInputRouter's CONFIRM_ADVANCE).
+## Seat answering the shown advance confirmation (BoardInputRouter's
+## CONFIRM_ADVANCE), -1 with none shown. Read-only.
+var confirmation_seat: int:
+	get: return _confirmation_seat
 var _confirmation_seat: int = -1
 var _leave_dialog: ConfirmationDialog = null
 
 
-# Action blocking — prevents input while an action is being processed
-var _action_pending: bool = false
-
-
-## In-flight host->client prompt, owned by MultiplayerSync (forwarding
-## property — overlay request senders still write it during extraction).
-var _pending_interaction: Dictionary:
-	get: return _sync._pending_interaction
-	set(v): _sync._pending_interaction = v
+## A game action left this screen and its answer has not come back
+## (`before_action_sent` sets it; the next action offer, the game end, a
+## resync and a rematch clear it): board input is blocked meanwhile.
+var action_pending: bool = false
 
 # Standby choice selection state (for choosing ability resolution order)
 
@@ -225,7 +228,7 @@ var _pending_interaction: Dictionary:
 ## Shows or hides the action rows (and the mobile FAB). Hiding them means
 ## something holds the board (a choice, the first-player pick), so every
 ## action button locks too; the next offer enables them again.
-func _set_action_buttons_visible(vis: bool) -> void:
+func set_action_buttons_visible(vis: bool) -> void:
 	action_panel.get_node("Row0").visible = vis
 	action_panel.get_node("Row1").visible = vis
 	action_panel.get_node("Row2").visible = vis
@@ -250,7 +253,7 @@ func _ready() -> void:
 	# The local player reads "You" in the log; a hotseat game (both seats at
 	# this screen) names both (hunterdurbin/godzilla-sim-issue-tracker#123 row 10).
 	log_view.viewer_seat = GameLog.NO_VIEWER if session.table.plays_every_seat() else session.table.viewer()
-	log_view.string_resolver = _resolve_translated_text
+	log_view.string_resolver = translated_text
 
 	# Wire hand CardManagers to PlayerBoards; each board lays itself out for
 	# the view's viewer (hunterdurbin/godzilla-sim-issue-tracker#286).
@@ -272,10 +275,9 @@ func _ready() -> void:
 
 	# Effect prompt router: hooks + per-prompt handlers must be registered
 	# BEFORE the session starts so the router binds them on session_started.
-	_router.translate_prompt = _resolve_translated_text
-	_router.on_pre_remote_dispatch = _flush_broadcast
-	_router.on_pending_interaction = func(method: String, args: Array, player_id: int) -> void:
-		_pending_interaction = {"method": method, "args": args, "player": player_id}
+	_router.translate_prompt = translated_text
+	_router.on_pre_remote_dispatch = _sync.flush_broadcast
+	_router.on_pending_interaction = _sync.record_pending_interaction
 	_router.on_view_board_request = look.minimize_prompt
 	_router.card_zoom_request = look.show_card_zoom
 	_router.ability_banner_show = _ability_banner.show_ability
@@ -557,11 +559,6 @@ func add_seat(pboard: Control, seat_hand: CardManager) -> void:
 	pboard.hand_manager = seat_hand
 
 
-## An engine prompt's text as shown: a `STR_` key translated, else as is.
-func translated_text(text: String) -> String:
-	return _resolve_translated_text(text)
-
-
 ## Shows or blanks the Cancel / Confirm row. A mandatory prompt with nothing
 ## to confirm (OpponentChoiceAsk) blanks it rather than show two dead
 ## buttons; the row keeps its place so the action panel does not shift.
@@ -573,8 +570,8 @@ func set_step_buttons_shown(on: bool) -> void:
 
 ## UI bookkeeping BoardInputRouter runs right before it sends a PLAY /
 ## END_MAIN game action: mark it pending and lock the action buttons.
-func _before_action_sent() -> void:
-	_action_pending = true
+func before_action_sent() -> void:
+	action_pending = true
 	_action_submitted_ms = Time.get_ticks_msec()
 	selection.disable_action_buttons()
 	# Clear the hand-card selection border on every submission. In multiplayer the
@@ -610,7 +607,7 @@ func _on_turn_started(player_id: int) -> void:
 ## seat's turn but one played here leaves this screen's buttons locked (a
 ## seat played here gets them from MatchHost: GameBoardLocalSeats.prompt_action).
 func _on_awaiting_action(_valid_actions: Array) -> void:
-	_action_pending = false
+	action_pending = false
 	_sync_boards()
 	if session.table.kind(session.match.current_seat()) != TableView.SeatKind.LOCAL:
 		selection.disable_action_buttons()
@@ -618,13 +615,13 @@ func _on_awaiting_action(_valid_actions: Array) -> void:
 
 ## Draw / next-turn step for `seat` (the local player answering it). Confirm
 ## answers it through BoardInputRouter (CONFIRM_ADVANCE), whose executor calls
-## _close_advance_confirmation — no coroutine waits on the button, so a rematch
+## close_advance_confirmation — no coroutine waits on the button, so a rematch
 ## or teardown mid-step leaves nothing behind.
 func _show_confirmation(prompt: String, seat: int) -> void:
 	_awaiting_confirmation = true
 	_confirmation_seat = seat
 	selection.disable_action_buttons()
-	btn_confirm.text = _resolve_translated_text(prompt)
+	btn_confirm.text = translated_text(prompt)
 	layout.fit_button_text(btn_confirm)
 	_apply_confirmation_offer()
 
@@ -637,7 +634,7 @@ func _apply_confirmation_offer() -> void:
 
 ## Take down the shown advance confirmation (no-op when none is shown, e.g. an
 ## auto-skipped step).
-func _close_advance_confirmation() -> void:
+func close_advance_confirmation() -> void:
 	if not _awaiting_confirmation:
 		return
 	_awaiting_confirmation = false
@@ -646,13 +643,15 @@ func _close_advance_confirmation() -> void:
 	btn_confirm.add_theme_font_size_override("font_size", 18)
 
 
-## Defensive client-side fallback: log lines and prompts ship from the host
-## as already-translated strings (host's `tr()` baked the result into the RPC
-## payload). If the host's `tr()` ever returns the key literally — e.g. a
-## transient TranslationServer state or a build/version drift — the client
-## otherwise displays "STR_..." verbatim. Re-running `tr()` on the local side
-## resolves it when the key exists in our translation table.
-func _resolve_translated_text(text: String) -> String:
+## An engine prompt's or log line's text as shown: a `STR_` key translated,
+## else as is. A defensive client-side fallback: log lines and prompts ship
+## from the host as already-translated strings (host's `tr()` baked the
+## result into the RPC payload). If the host's `tr()` ever returns the key
+## literally — e.g. a transient TranslationServer state or a build/version
+## drift — the client otherwise displays "STR_..." verbatim. Re-running
+## `tr()` on the local side resolves it when the key exists in our
+## translation table.
+func translated_text(text: String) -> String:
 	if not text.begins_with("STR_"):
 		return text
 	# tr() expects no leading/trailing whitespace to find a match
@@ -705,7 +704,7 @@ func _on_rematch_deck_changed(seat: int, deck_name: String, monster_entries: Arr
 ## A rematch (the session's match_reset): GameBoard's own match state. The
 ## modules reset theirs on the same signal.
 func _on_match_reset() -> void:
-	_action_pending = false
+	action_pending = false
 	_awaiting_confirmation = false
 	_confirmation_seat = -1
 
@@ -853,7 +852,7 @@ func _sync_boards() -> void:
 
 ## Collapse the turn tracker to its one-line chip while the choice prompt or
 ## the effect-stack panel occupies the right edge.
-func _update_tracker_collapse() -> void:
+func update_tracker_collapse() -> void:
 	turn_tracker.set_collapsed(asks.view.collapses_tracker or effect_stack.has_rows())
 
 
@@ -875,14 +874,6 @@ func _show_monster_rankup(monsters: Array, valid_indices: Array[int], prompt: St
 			return resolve_cb.call(index, func() -> void:
 				btn_confirm.disabled = true
 				close.call()))
-
-
-# --- Multiplayer: State broadcast (host -> client) ---
-
-## Sync shim — state broadcast machinery lives on MultiplayerSync (a
-## hosted match's change broadcasts are MatchHost's).
-func _flush_broadcast() -> void:
-	_sync.flush_broadcast()
 
 
 # --- Hooks called by MultiplayerSync while applying received state ---
@@ -909,7 +900,7 @@ func _apply_remote_player_names(host_names: Array[String]) -> void:
 ## port change across all three boards (this one, the harness stub, the
 ## headless board) for no gain.
 func _receive_action_context(actions: Array[int], _playable: Dictionary) -> void:
-	_action_pending = false
+	action_pending = false
 	# Close a stale hand discard (an ask holding the hand) or play stage
 	# before enabling action buttons
 	if asks.view.holds_hand:
@@ -943,7 +934,7 @@ func _show_remote_confirmation(prompt: String, setting: String) -> void:
 func _on_ask_view_changed(view: AskView) -> void:
 	var last := _announced_view
 	_announced_view = view
-	_update_tracker_collapse()
+	update_tracker_collapse()
 	if view.keeps_cursor_from(last):
 		return
 	selection.announce_prompt(String(view.kind), view.offered, view.board_pid, view.hand_pid)
@@ -992,7 +983,7 @@ func _process_pending_indicator() -> void:
 	# action and NOTHING (state, prompts, even keepalives) has arrived since.
 	# Any inbound packet bumps last_received_ms and hides the indicator.
 	var stalled := false
-	if _action_pending and action_panel.visible and NetworkManager.server_peer:
+	if action_pending and action_panel.visible and NetworkManager.server_peer:
 		var silent_ms := Time.get_ticks_msec() - _action_submitted_ms
 		stalled = silent_ms >= PENDING_INDICATOR_STALL_MS \
 			and NetworkManager.server_peer.last_received_ms < _action_submitted_ms

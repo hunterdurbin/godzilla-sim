@@ -22,6 +22,9 @@ const CLAIM_WIN_SECONDS: float = 10.0
 var _board: Node
 var _session: GameSession
 var _table: TableView
+## The board's MultiplayerSync (BoardModule.find_multiplayer_sync, kept
+## from _ready): the resync, name and claim-win sends.
+var _sync: MultiplayerSync
 
 # Dedicated server: when the opponent's grace period ends (survivor side).
 var _grace_deadline_ms: int = 0
@@ -43,6 +46,7 @@ func _ready() -> void:
 	_board = get_parent()
 	_session = _board.get_node_or_null("GameSession")
 	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
 	_session.match_reset.connect(_on_match_reset)
 
 
@@ -251,8 +255,8 @@ func _attempt_client_reconnect() -> void:
 			attempting = false
 			overlay.visible = false
 			# Reset delta state so next broadcast is treated as full state
-			_board._sync.reset_client_stream()
-			_board._action_pending = false
+			_sync.reset_client_stream()
+			_board.action_pending = false
 			_board.log_chat.append_message(GameLog.reconnected())
 			# Wait a frame for the connection to stabilize before sending RPCs
 			await get_tree().process_frame
@@ -262,9 +266,9 @@ func _attempt_client_reconnect() -> void:
 			# The host already tried to resync during the relay handshake,
 			# but those RPCs may have arrived before the connection was fully ready.
 			RpcLogger.log_send("send_player_name", GameSettings.player_name.length())
-			_board._sync._rpc_send_player_name.rpc_id(NetworkManager.host_peer_id, GameSettings.player_name)
+			_sync._rpc_send_player_name.rpc_id(NetworkManager.host_peer_id, GameSettings.player_name)
 			RpcLogger.log_send("request_resync", 0)
-			_board._sync._rpc_request_resync.rpc_id(NetworkManager.host_peer_id)
+			_sync._rpc_request_resync.rpc_id(NetworkManager.host_peer_id)
 			return
 		# Failed — wait 2s and retry
 		_label.text = tr("STR_GB_CONNECTION_LOST_RETRYING")
@@ -284,14 +288,14 @@ func _attempt_server_reconnect() -> void:
 			waiting_for_reconnect = false
 			attempting = false
 			overlay.visible = false
-			_board._sync.reset_client_stream()
-			_board._action_pending = false
+			_sync.reset_client_stream()
+			_board.action_pending = false
 			_board.log_chat.append_message(GameLog.reconnected())
 			await get_tree().process_frame
 			if not is_inside_tree():
 				return
 			RpcLogger.log_send("request_resync", 0)
-			_board._sync._rpc_request_resync.rpc_id(NetworkManager.host_peer_id)
+			_sync._rpc_request_resync.rpc_id(NetworkManager.host_peer_id)
 			return
 		if not waiting_for_reconnect or not is_inside_tree():
 			break
@@ -352,7 +356,7 @@ func _on_opponent_reconnected(_peer_id: int) -> void:
 	await get_tree().create_timer(0.2).timeout
 	if not is_inside_tree():
 		return
-	_board._sync.resync_client(_get_client_peer_id())
+	_sync.resync_client(_get_client_peer_id())
 
 
 func _get_client_peer_id() -> int:
@@ -370,7 +374,7 @@ func _on_claim_win() -> void:
 		_grace_deadline_ms = 0
 		overlay.visible = false
 		RpcLogger.log_send("claim_win", 0)
-		_board._sync._rpc_claim_win.rpc_id(NetworkManager.host_peer_id)
+		_sync._rpc_claim_win.rpc_id(NetworkManager.host_peer_id)
 		return
 	# Relay host: the engine ends the match with this screen's player as the
 	# winner (MatchHost.claim_win), so the game-over path shows the end panel

@@ -426,7 +426,7 @@ func _until_settled(card: Control) -> bool:
 
 func _until_awaiting_action() -> bool:
 	for _i in range(120):
-		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board._action_pending:
+		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board.action_pending:
 			return true
 		await _tick(5)
 	return false

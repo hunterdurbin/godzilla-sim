@@ -262,11 +262,11 @@ func _check_board_calls(board: Node, mobile: MobileLayout) -> void:
 	mobile.set_fab_visible(true)
 	assert(mobile.fab_main_button().visible and board.btn_end_main.visible, "set_fab_visible(true) left the FAB hidden")
 
-	board._set_action_buttons_visible(false)
+	board.set_action_buttons_visible(false)
 	assert(not mobile.fab_main_button().visible, "hiding the action rows left the FAB showing")
 	for btn: Button in [board.btn_gain_rage, board.btn_end_main, board.btn_confirm, board.btn_cancel]:
 		assert(btn.disabled, "hiding the action rows left %s enabled" % btn.name)
-	board._set_action_buttons_visible(true)
+	board.set_action_buttons_visible(true)
 	assert(mobile.fab_main_button().visible, "showing the action rows left the FAB hidden")
 	assert(board.btn_gain_rage.disabled, "showing the action rows re-offered without an offer")
 	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])

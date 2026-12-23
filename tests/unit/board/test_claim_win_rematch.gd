@@ -75,12 +75,10 @@ class CountingEndGame extends EndGameController:
 class StubBoard extends Node:
 	var end_game_panel: Control
 	var btn_rematch: Button
-	# Written or read by the modules through `_board`, never here.
-	@warning_ignore("unused_private_class_variable")
-	var _action_pending: bool = false
+	# Written by the modules through `_board`, never here.
+	var action_pending: bool = false
 	var end_game: EndGameController
 	var reconnect: ReconnectController
-	var _sync: MultiplayerSync
 	var log_chat := StubLogChat.new()
 	var selection := StubSelection.new()
 
@@ -120,7 +118,6 @@ func before_test() -> void:
 	_tree = SessionTree.new(self, false, StubBoard, _sync)
 	_board = _tree.board
 	_session = _tree.session
-	_board._sync = _sync
 	_host = _session.host_match(LocalSeats.new(), func(_seat: int) -> bool: return false)
 	_asked = []
 	_host.rematch_asked.connect(func(seat: int, deck_changed: bool) -> void: _asked.append([seat, deck_changed]))

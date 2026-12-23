@@ -1056,7 +1056,7 @@ func _ready() -> void:
 	for seat in range(board.player_boards.size()):
 		assert(board.player_boards[seat].monster_card == null and board.player_hands[seat].get_card_count() == 0,
 			"rematch kept seat %d's cards" % seat)
-	assert(not board._first_player.choosing and not board._action_pending, "rematch kept a pending flow")
+	assert(not board._first_player.choosing and not board.action_pending, "rematch kept a pending flow")
 	await _tick(10) # the new match starts
 	assert(nav._is_active(), "module wedged after the rematch")
 
@@ -1065,10 +1065,10 @@ func _ready() -> void:
 	# (hunterdurbin/godzilla-sim-issue-tracker#280 step 10) ---
 	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
 	assert(not board.btn_gain_rage.disabled, "the offer did not enable Gain Rage")
-	board._set_action_buttons_visible(false)
+	board.set_action_buttons_visible(false)
 	assert(board.btn_gain_rage.disabled and board.btn_end_main.disabled,
 		"hiding the action rows left the action buttons enabled")
-	board._set_action_buttons_visible(true)
+	board.set_action_buttons_visible(true)
 	assert(board.btn_gain_rage.disabled, "showing the action rows re-offered without an offer")
 
 	# --- All Together: the choose-opponent prompt by pad (#232) ---

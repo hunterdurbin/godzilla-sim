@@ -32,6 +32,9 @@ var panel_top: float = -1.0
 var _board: Node
 var _session: GameSession
 var _table: TableView
+## The board's MultiplayerSync (BoardModule.find_multiplayer_sync, kept
+## from _ready): a host mirrors the stack to the remote seats.
+var _sync: MultiplayerSync
 var _rows: Array = []
 var _panel: PanelContainer = null
 var _scroll: ScrollContainer = null
@@ -47,6 +50,7 @@ var _hint_target: String = "?"
 func _ready() -> void:
 	_board = get_parent()
 	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node:
 		_session = session_node
@@ -77,7 +81,7 @@ func _on_stack_changed(stack: Array) -> void:
 		for peer_id in NetworkManager.peer_player_map:
 			if peer_id != multiplayer.get_unique_id():
 				RpcLogger.log_send("effect_stack_changed", stack_json.length())
-				_board._sync._rpc_effect_stack_changed.rpc_id(peer_id, stack_json)
+				_sync._rpc_effect_stack_changed.rpc_id(peer_id, stack_json)
 	show_stack(stack)
 
 
@@ -105,7 +109,7 @@ func _on_match_reset() -> void:
 	if _panel and is_instance_valid(_panel):
 		_panel.visible = false
 	_board.selection.clear_stack_hover_preview()
-	_board._update_tracker_collapse()
+	_board.update_tracker_collapse()
 	rows_changed.emit()
 
 
@@ -120,7 +124,7 @@ func show_stack(rows: Array) -> void:
 	if rows.is_empty():
 		if _panel and is_instance_valid(_panel):
 			_panel.visible = false
-		_board._update_tracker_collapse()
+		_board.update_tracker_collapse()
 		rows_changed.emit()
 		return
 	_ensure_panel()
@@ -133,7 +137,7 @@ func show_stack(rows: Array) -> void:
 		rows.size() * ROW_HEIGHT_EST + 4.0,
 		_board.get_viewport_rect().size.y * 0.4)
 	_panel.visible = true
-	_board._update_tracker_collapse()
+	_board.update_tracker_collapse()
 	_refresh_select_hint()
 	rows_changed.emit()
 

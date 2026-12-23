@@ -73,7 +73,7 @@ class FakeBoard extends Node:
 		session.add_child(sync)
 		add_child(session)
 
-	func _before_action_sent() -> void:
+	func before_action_sent() -> void:
 		trail.append("before_action_sent")
 
 

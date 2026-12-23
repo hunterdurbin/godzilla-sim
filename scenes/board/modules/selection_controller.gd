@@ -184,11 +184,6 @@ func process_drag() -> void:
 ## seat can play, on a host or a client alike.
 var _match: MatchView:
 	get: return _session.match
-var _action_pending: bool:
-	get: return _board._action_pending
-	set(v): _board._action_pending = v
-var _awaiting_confirmation: bool:
-	get: return _board._awaiting_confirmation
 
 # --- Board bridge: helpers still owned by the board ---
 ## Every game action and board-prompt answer goes through the board's
@@ -212,14 +207,6 @@ func _end_main_probe() -> BoardIntent:
 	if _board.turn_tracker.player_settings[seat].get("confirm_main_phase_pass", false):
 		return BoardIntent.begin_end_main(seat, BoardIntent.PROBE)
 	return BoardIntent.end_main(seat, BoardIntent.PROBE)
-
-
-func _resolve_translated_text(text: String) -> String:
-	return _board._resolve_translated_text(text)
-
-
-func _set_action_buttons_visible(vis: bool) -> void:
-	_board._set_action_buttons_visible(vis)
 
 
 # --- Moved bodies (verbatim from game_board.gd) ---
@@ -492,7 +479,7 @@ func _find_hand_index_by_id(card_id: String) -> int:
 func hand_card_hint_actions(card: Control) -> Array[int]:
 	if card == null or not "card_data" in card:
 		return []
-	if _action_pending or _awaiting_confirmation or _board.asks.is_open():
+	if _board.action_pending or _board.awaiting_confirmation or _board.asks.is_open():
 		return []
 	if not NetworkManager.is_local_player_turn(_match.current_seat()):
 		return []
@@ -533,7 +520,7 @@ func _hint_playable_lists() -> Dictionary:
 ## PICK_HAND_CARD with no action and no prompt, source `drag`), or null when
 ## the board offers no drag play now — the card then only reorders the fan.
 func drag_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
-	if _action_pending:
+	if _board.action_pending:
 		return null
 	if _board.asks.is_open():
 		return null # A drag starts while no ask is open
@@ -988,7 +975,7 @@ func clear_stack_hover_preview() -> void:
 func open_choice_panel(options: Array[String], prompt: String, card_ids: Array[String],
 		source_refs: Array) -> void:
 	close_choice_panel()
-	_set_action_buttons_visible(false)
+	_board.set_action_buttons_visible(false)
 
 	# Bottom edge: clear the mobile bottom bar AND always sit above the hand
 	# toggle/sort buttons. Check the BUTTONS themselves — the desktop layout
@@ -1017,9 +1004,9 @@ func open_choice_panel(options: Array[String], prompt: String, card_ids: Array[S
 
 	var texts: Array[String] = []
 	for option in options:
-		texts.append(_resolve_translated_text(option))
+		texts.append(_board.translated_text(option))
 	_choice_panel = ChoicePanel.new()
-	_choice_panel.build(_resolve_translated_text(prompt), texts, card_ids, source_refs, bottom_y,
+	_choice_panel.build(_board.translated_text(prompt), texts, card_ids, source_refs, bottom_y,
 			_board.mobile.is_mobile_layout)
 	_choice_panel.option_pressed.connect(_board.input_router.choice_option_pressed)
 	_choice_panel.option_hovered.connect(_on_choice_option_hovered)
@@ -1050,7 +1037,7 @@ func close_choice_panel() -> void:
 	action_prompt_panel.visible = false
 	_board.highlights.set_card_attention({}, false)
 	_board.log_chat.set_prompt_dim(false)
-	_set_action_buttons_visible(true)
+	_board.set_action_buttons_visible(true)
 
 
 ## Keeps the choice panel's Select glyph naming its destination

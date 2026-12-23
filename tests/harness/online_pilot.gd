@@ -712,7 +712,7 @@ func _ladder() -> void:
 		return
 
 	# 15. Confirmation (draw / next turn) — the board awaits btn_confirm
-	if board._awaiting_confirmation and not board.btn_confirm.disabled:
+	if board.awaiting_confirmation and not board.btn_confirm.disabled:
 		await _shot("confirmation")
 		_confirmations += 1
 		board.btn_confirm.pressed.emit()
@@ -734,7 +734,7 @@ func _ladder() -> void:
 
 	# 18. Main/counter action context
 	if board.btn_end_main.visible and not board.btn_end_main.disabled \
-			and not board._action_pending \
+			and not board.action_pending \
 			and NetworkManager.is_local_player_turn(session.match.current_seat()):
 		_at("take_action")
 		await _take_action()
@@ -760,7 +760,7 @@ func _watchdog() -> void:
 		await _shot("stall_%d" % matches_done)
 		_fail("stalled %ds; fingerprint=%s busy=%s ask=%s conf=%s" % [
 			int(STALL_TIMEOUT_S), fingerprint, str(_busy), str(board.asks.view),
-			str(board._awaiting_confirmation),
+			str(board.awaiting_confirmation),
 		])
 
 
