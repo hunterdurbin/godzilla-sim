@@ -752,6 +752,25 @@ func get_play_rank_modifier(player_id: int, card: Dictionary) -> int:
 	return ModifierBreakdown.sum(get_play_rank_breakdown(player_id, card))
 
 
+func get_own_play_rank_modifier(player_id: int, card: Dictionary) -> int:
+	## The card's own self-modifier to its play rank from the hand (its
+	## get_play_rank_modifier_for_card; e.g. EBP02-068) — the breakdown entry
+	## whose source is the card itself, zone -1. 0 for a card that stacks on
+	## play (its modifier is zone-specific: get_zone_play_rank_modifier).
+	## For a card with an optional play cost it is the reduction the cost pays
+	## for (EBP04-045, ESC01-001): RulesEngine.battle_rank_fits_without_own_reduction
+	## and PlayActions leave it out of a declined play
+	## (hunterdurbin/godzilla-sim-issue-tracker#333).
+	var card_effect := get_effect(card)
+	if not card_effect:
+		return 0
+	var ctx := _build_context(player_id, card)
+	for zi in range(8):
+		if card_effect.stacks_on_play(ctx, zi):
+			return 0
+	return card_effect.get_play_rank_modifier_for_card(ctx, card)
+
+
 
 
 func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
@@ -761,20 +780,9 @@ func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 	var entries: Array = []
 	var player := game_state.players[player_id]
 
-	# Check the card's own effect (self-modifier, e.g. EBP02-068)
-	var card_effect := get_effect(card)
-	if card_effect:
-		var ctx := _build_context(player_id, card)
-		# If the card uses zone stacking, its rank modifier is zone-specific
-		# and handled by get_zone_play_rank_modifier instead of here.
-		var uses_stacking := false
-		for zi in range(8):
-			if card_effect.stacks_on_play(ctx, zi):
-				uses_stacking = true
-				break
-		if not uses_stacking:
-			ModifierBreakdown.append(entries, "play_rank",
-				card_effect.get_play_rank_modifier_for_card(ctx, card), card, -1, player_id)
+	# The card's own effect (self-modifier, e.g. EBP02-068).
+	ModifierBreakdown.append(entries, "play_rank",
+		get_own_play_rank_modifier(player_id, card), card, -1, player_id)
 
 	# Battle cards in zones (top card only) that lower the rank of cards in
 	# the hand (e.g. EBP05-023 Mothra Larva).

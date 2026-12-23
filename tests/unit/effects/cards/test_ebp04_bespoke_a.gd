@@ -1685,12 +1685,14 @@ func test_ebp04_045_play_cost_discards_non_blue_battle() -> void:
 	assert_str(str(state.players[0].discard_pile[0].get("id"))).is_equal("RED-COST")
 
 
-func test_ebp04_045_skipping_cost_falls_back_to_base_rank_fit() -> void:
-	# Opponent at zone 1: base rank 3 doesn't fit → play fails when skipping.
+func test_ebp04_045_skipping_the_discard_reports_the_cost_declined() -> void:
+	# The hook reports only paid / declined; whether a declined play still
+	# goes ahead is the engine's call (tests/unit/core/test_play_cost_decline.gd,
+	# hunterdurbin/godzilla-sim-issue-tracker#333).
 	var card := Real.instance("EBP04-045")
 	var state := States.make_state({
 		"p0": {"hand": [Cards.battle(2, 2000, "RED-COST")]},
-		"p1": {"monster_zone": 1},
+		"p1": {"monster_zone": 3},
 	})
 	var input := ScriptedPlayerInput.new()
 	input.answers = {"select_hand_card": [-1]}
@@ -1698,18 +1700,6 @@ func test_ebp04_045_skipping_cost_falls_back_to_base_rank_fit() -> void:
 	var handler: EffectHandler = s["effect_handler"]
 	assert_bool(await handler.mover.apply_play_cost(0, card, 2)).is_false()
 	assert_int(state.players[0].hand.size()).is_equal(1)
-
-	# Opponent at zone 3: base rank already fits → skipping is fine.
-	var card2 := Real.instance("EBP04-045", 1)
-	var state2 := States.make_state({
-		"p0": {"hand": [Cards.battle(2, 2000, "RED-COST")]},
-		"p1": {"monster_zone": 3},
-	})
-	var input2 := ScriptedPlayerInput.new()
-	input2.answers = {"select_hand_card": [-1]}
-	var s2 := States.make_session(state2, input2)
-	var handler2: EffectHandler = s2["effect_handler"]
-	assert_bool(await handler2.mover.apply_play_cost(0, card2, 2)).is_true()
 
 
 # --- EBP04-046: discarded by opp effect → may play; Awk6 +3000 CP ---
