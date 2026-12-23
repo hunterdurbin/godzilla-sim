@@ -5,9 +5,9 @@ extends Node
 ## reveal auto-dismiss or the board. run.sh counts the PlayerInput answer
 ## warnings in the log ("Unsolicited resolve", "Duplicate resolve", a
 ## seat-mismatched "Resolve for", a board closing a prompt the engine moved
-## past); this driver prints a TURN line per turn and DONE. On main before
-## #256 the router also auto-dismisses a bot seat's reveal the bot dismisses
-## itself: one "Unsolicited resolve for 'cards_revealed'" per such reveal.
+## past); this driver prints a TURN line per turn and DONE. Expect 0 of
+## each (before hunterdurbin/godzilla-sim-issue-tracker#256 the router also
+## dismissed a bot seat's reveal: one unsolicited 'cards_revealed' each).
 ##
 ## User args: --minutes=<n> [--seats=3|4] [--seed=<n>] [--difficulty=0..3]
 ## [--decks=a|b|c|d]
