@@ -18,7 +18,7 @@ extends Node
 ## Set VERIFY_SHOT_DIR to capture a screenshot (headful runs only).
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/LessonModeBootTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonModeBootTest
 
 const LESSON_SNAPSHOT := "res://assets/tutorial/boards/lesson_05_battle_card.json"
 

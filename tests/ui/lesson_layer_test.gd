@@ -13,7 +13,7 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##
 ## Leak check (Exit, Restart and completion all run): no "Leaked instance"
 ## line may appear, and the run prints "LESSON LAYER TEST: PASS":
-##   godot --headless --verbose --path . res://tests/ui/LessonLayerTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonLayerTest
 ## Headful with screenshots: VERIFY_SHOT_DIR=<dir>; LESSON_TEST_MOBILE=1 for
 ## the mobile layout (in memory only).
 

@@ -22,7 +22,7 @@ extends Node
 ##     backs out of it.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/DeckBuilderPadNavTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> DeckBuilderPadNavTest
 
 func _tick(frames: int) -> void:
 	for i in range(frames):

@@ -104,13 +104,12 @@ twin would press them again).
   only on a test registry (the fixture lesson twice around a missing one):
   the mesh, Coming soon, play to completion → checkmark saved, Continue
   skipping the missing lesson, the last lesson with no Continue, Exit
-  partway saving nothing. `godot --headless --path . res://tests/ui/LessonSelectPadNavTest.tscn`
-  (prints `LESSON_SELECT_PAD_NAV_TEST_PASS`; `--verbose` for the leak check).
+  partway saving nothing. `tests/ui/run_ui_tests.sh <godot> LessonSelectPadNavTest`
+  (its optional `--verbose` leak check is off in the runner).
 - `tests/ui/LessonLayerTest.tscn`: the fixture lesson end to end through
   LessonScene with real pointer and joypad events (pulses, Back / Next,
-  completion, Restart, Exit). Leak check:
-  `godot --headless --verbose --path . res://tests/ui/LessonLayerTest.tscn`
-  (no "Leaked instance" line). Headful: `VERIFY_SHOT_DIR=<dir>`,
+  completion, Restart, Exit), with its leak check (no "Leaked instance"
+  line): `tests/ui/run_ui_tests.sh <godot> LessonLayerTest`. Headful: `VERIFY_SHOT_DIR=<dir>`,
   `LESSON_TEST_MOBILE=1`, `LESSON_TEST_INPUT=pad`.
 - `tests/ui/LessonPlaythroughTest.tscn`: a shipped lesson
   (`LESSON_PATH`, default Lesson 05) played step by step on the board:

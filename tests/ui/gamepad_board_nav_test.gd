@@ -40,7 +40,7 @@ extends Node
 ## (headful runs only).
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/GamepadBoardNavTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> GamepadBoardNavTest
 
 func _inject_action(action: StringName, pressed: bool = true) -> void:
 	var ev := InputEventAction.new()

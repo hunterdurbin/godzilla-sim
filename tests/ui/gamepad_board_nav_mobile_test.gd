@@ -16,7 +16,7 @@ extends Node
 ## Set VERIFY_SHOT_DIR to capture screenshots (headful runs only).
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/GamepadBoardNavMobileTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> GamepadBoardNavMobileTest
 
 var _settings_mobile_before: bool = false
 

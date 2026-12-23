@@ -12,7 +12,7 @@ extends Node
 ## Each path must put the card in the slot picked and show its intents.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/StrategyZoneChoiceTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> StrategyZoneChoiceTest
 ## Done = STRATEGY_ZONE_CHOICE_PASS (exit 0).
 
 const STRATEGY_ID := "ESD01-013" # rank 4, continuous: stays in its zone
