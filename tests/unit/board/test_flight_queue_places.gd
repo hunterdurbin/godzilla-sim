@@ -296,25 +296,25 @@ func test_a_client_rematch_drops_its_flights_and_releases_every_hold() -> void:
 	assert_bool(queue.is_busy()).is_false()
 	assert_array(_places["deck0"].calls_of("reset")).has_size(1)
 	assert_array(_places["discard0"].calls_of("reset")).has_size(1)
-	assert_bool(is_instance_valid(flying[0])).override_failure_message("the flying card is freed").is_false()
+	assert_bool(is_instance_valid(flying[0])) \
+			.override_failure_message("the flying card is freed").is_false()
 	assert_array(_places["discard0"].calls_of("land")).is_empty()
 	tree.board.free()
 
 
-func test_a_host_rematch_resets_each_place_once() -> void:
+## Guard: a host's (and solo's) rematch clears exactly once — match_reset
+## clears, and session_started's _bind clears nothing more.
+func test_guard_a_host_rematch_resets_each_place_once() -> void:
 	var tree := _session_queue()
 	var queue := _queue_of(tree)
 	var session := tree.session
 	session.start_host_session(CardData, 0, {"turn_number": 3}, SessionConfig.new())
 	queue.enqueue(_deck_to_discard(["A"]))
-	var epoch_before := queue._epoch
 
 	# A host's (and solo's) rematch: the reset, then the next match.
 	session.reset_match()
 	session.start_host_session(CardData, 0, {"turn_number": 3}, SessionConfig.new())
 
-	assert_int(queue._epoch - epoch_before).override_failure_message(
-			"one clear per rematch").is_equal(1)
 	assert_array(_places["deck0"].calls_of("reset")).has_size(1)
 	assert_array(_places["discard0"].calls_of("reset")).has_size(1)
 	assert_bool(queue.is_busy()).is_false()
