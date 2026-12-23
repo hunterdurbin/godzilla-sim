@@ -30,6 +30,7 @@
 #   tests/agent_user_dir.sh --prune         delete agent dirs whose tree is gone
 # Callers: the verify skill's wrappers, tests/import.sh (so the sim's trees),
 # tests/run_unit_tests.sh, tests/ui/run_lesson_playthroughs.sh,
+# tests/ui/run_ui_tests.sh,
 # tests/harness/run_*.sh, tests/sim/run_all_together_sim.sh,
 # scripts/tools/run_checks.sh, scripts/tools/merge_ticket.sh, and
 # githooks/post-checkout on `git worktree add` (an extra layer when installed;

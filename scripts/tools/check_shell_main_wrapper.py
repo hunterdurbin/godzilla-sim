@@ -26,7 +26,9 @@ SCRIPTS = [
     "tests/harness/run_listen.sh",
     "tests/harness/run_pilot.sh",
     "tests/run_unit_tests.sh",
+    "tests/ui/run_ui_tests.sh",
     "scripts/tools/merge_ticket.sh",
+    "scripts/tools/check_each_commit.sh",
     ".claude/skills/verify/leak_check.sh",
 ]
 
