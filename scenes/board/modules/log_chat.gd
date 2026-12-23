@@ -16,8 +16,7 @@ extends Node
 var _board: Node
 var _session: GameSession
 var _table: TableView
-## The board's MultiplayerSync (BoardModule.find_multiplayer_sync, kept
-## from _ready): the host's log broadcast buffer and the chat send.
+## The host's log broadcast buffer and the chat send.
 var _sync: MultiplayerSync
 
 ## Log entries are Dictionaries (tokens rendered by GameLog.render) or
@@ -194,8 +193,7 @@ func dispatch_chat(text: String) -> void:
 	log_tokens.append(token)
 	_show(token)
 	if _table.has_remote_seats():
-		RpcLogger.log_send("receive_chat", 4 + filtered.length())
-		_sync._rpc_receive_chat.rpc(_table.viewer(), filtered)
+		_sync.send_to_peers(_sync._rpc_receive_chat, [_table.viewer(), filtered])
 
 
 # --- Remote receive (bodies for the MultiplayerSync forwarders) ---

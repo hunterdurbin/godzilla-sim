@@ -356,7 +356,7 @@ func _ready() -> void:
 			return # the replay viewer feeds `enqueue` itself
 		push_error("[FlightQueue] No GameSession sibling — flights will not play.")
 		return
-	_sync = _session.get_node_or_null("MultiplayerSync") as MultiplayerSync
+	_sync = BoardModule.find_multiplayer_sync(self)
 	_table = BoardModule.find_table(self)
 	_session.session_started.connect(_bind)
 	# A rematch, on every peer (hunterdurbin/godzilla-sim-issue-tracker#298):

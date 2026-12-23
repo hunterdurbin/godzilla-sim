@@ -9,8 +9,7 @@ var _board: GameBoard
 ## engine a save and a concede read (`turn_manager`, null on a client).
 var _session: GameSession
 var _table: TableView
-## The board's MultiplayerSync (BoardModule.find_multiplayer_sync, kept
-## from _ready): the leave's decline and concede sends.
+## The leave's decline and concede sends.
 var _sync: MultiplayerSync
 
 ## The Save Game button (solo/bot games, not a lesson), or null: built by `setup`.
@@ -266,15 +265,13 @@ func on_main_menu_pressed() -> void:
 		if _board.end_game_panel.visible:
 			# Game already over — notify rematch declined
 			if connected:
-				RpcLogger.log_send("rematch_declined", 0)
-				_sync._rpc_rematch_declined.rpc()
+				_sync.send_to_peers(_sync._rpc_rematch_declined)
 		elif connected and _session.turn_manager and not _session.turn_manager.is_game_over:
 			# Mid-game exit counts as concession
 			if NetworkManager.is_host():
 				_session.turn_manager.concede(_table.viewer())
 			else:
-				RpcLogger.log_send("concede", 0)
-				_sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)
+				_sync.send_to_host(_sync._rpc_concede)
 		GameSettings.clear_reconnect_session()
 		NetworkManager.is_in_game = false
 		NetworkManager.disconnect_game()

@@ -15,8 +15,7 @@ extends Node
 var _board: Node
 var _table: TableView
 var _session: GameSession
-## The board's MultiplayerSync (BoardModule.find_multiplayer_sync, kept
-## from _ready): the game end, replay, concede and rematch sends.
+## The game end, replay, concede and rematch sends.
 var _sync: MultiplayerSync
 
 var rematch_requested: bool = false
@@ -127,7 +126,7 @@ func _bind_session() -> void:
 
 func on_game_ended(winner_id: int, reason_key: String) -> void:
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
-	_board.action_pending = false
+	_board.clear_action_pending()
 	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
 	# Defensive: hide reconnect overlay if game ends normally
@@ -196,8 +195,7 @@ func _end_text(winner_id: int, reason_key: String) -> String:
 ## Head-to-head; no winner at an All Together table).
 func concede(loser_id: int) -> void:
 	if _table.has_remote_seats() and not NetworkManager.is_host():
-		RpcLogger.log_send("concede", 0)
-		_sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)
+		_sync.send_to_host(_sync._rpc_concede)
 	elif _session.turn_manager:
 		_session.turn_manager.concede(loser_id)
 
@@ -420,7 +418,7 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 		return
 	_shown_result = result
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
-	_board.action_pending = false
+	_board.clear_action_pending()
 	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
 	rematch_requested = false

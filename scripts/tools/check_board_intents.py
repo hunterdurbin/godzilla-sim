@@ -15,10 +15,13 @@ Flags, in .gd files under scenes/, scripts/session/ and scripts/server/
   <x>.submit_action        - an engine action, unless <x> is the port
                              (`<...>session.commands`)
   player_input.resolve_*   - an engine-choice answer, call or Callable
-  _rpc_submit_action, _rpc_<kind>_resolved, send_to_host
-                           - the client -> host send RPCs
-outside the two adapters. MultiplayerSync defines the RPCs and send_to_host
-and, on the host, decodes them into the engine calls, so it is exempt. The
+  _rpc_submit_action, _rpc_<kind>_resolved
+                           - the client -> host game-action and answer RPCs,
+                             named in any form (`.rpc_id`, `send_to_host`)
+outside the two adapters. MultiplayerSync defines the RPCs and, on the host,
+decodes them into the engine calls, so it is exempt. `send_to_host` itself
+is not flagged: a board module's lifecycle send (concede, resync, claim win;
+hunterdurbin/godzilla-sim-issue-tracker#280 step 13) goes through it too. The
 bot, the engine and tests (tests/, .claude/) drive the engine or the wire
 directly and are not scanned.
 
@@ -70,7 +73,7 @@ SUBMIT_RE = re.compile(r"(\w+\s*\.\s*\w+|\w*)\s*\.\s*submit_action\b")
 # The port is reached as `<x>session.commands` (GameSession.commands).
 PORT_RE = re.compile(r"session\s*\.\s*commands$")
 RESOLVE_RE = re.compile(r"\bplayer_input\s*\.\s*resolve_\w+")
-RPC_RE = re.compile(r"\b(_rpc_submit_action|_rpc_\w+_resolved|send_to_host)\b")
+RPC_RE = re.compile(r"\b(_rpc_submit_action|_rpc_\w+_resolved)\b")
 ROUTER = "scenes/board/modules/board_input_router.gd"
 PORT_CALL_RE = re.compile(r"\bcommands\s*\.\s*(submit_action|resolve_\w+)\b")
 EFFECT_UI_ROUTER = "scripts/session/effect_ui_router.gd"
@@ -145,6 +148,8 @@ def self_test():
         ("scenes/board/modules/selection_controller.gd", "\t_sync._rpc_choice_resolved.rpc_id(1, index)"): True,
         ("scenes/board/modules/first_player_ui.gd", "\t_board._sync._rpc_first_player_choice_resolved.rpc_id(1, c)"): True,
         (board, "\t_sync.send_to_host(_sync._rpc_confirmation_resolved)"): True,
+        ("scenes/board/modules/end_game_controller.gd", "\t_sync.send_to_host(_sync._rpc_concede)"): False,
+        ("scenes/board/modules/reconnect_controller.gd", "\t_sync.send_to_host(_sync._rpc_request_resync)"): False,
         (board, "\t_session.commands.submit_action(action, params)"): False,
         (board, "\t_session.commands.resolve_confirmation()"): False,
         ("scenes/board/modules/first_player_ui.gd", "\t_board.session.commands.submit_action(a)"): False,

@@ -4,9 +4,8 @@ extends Node
 ## Owns the runtime layer of a game session: TurnManager, BotPlayer,
 ## ReplayRecorder, and the match as this screen shows it (`match`, a
 ## MatchView: the engine's, or a client's state broadcasts). The
-## presentation scene (game_board.gd) reads these off the session; during
-## extraction it keeps forwarding properties under the old names so
-## untouched code continues to work.
+## presentation scene (game_board.gd) and its modules read these off the
+## session (`GameBoard.session`, `BoardModule.find_session`).
 ##
 ## Cross-scene multiplayer contract: every GameBoard scene's root node must be
 ## named "GameBoard" so MultiplayerSync's NodePath is identical on host and

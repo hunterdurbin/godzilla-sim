@@ -75,7 +75,6 @@ class CountingEndGame extends EndGameController:
 class StubBoard extends Node:
 	var end_game_panel: Control
 	var btn_rematch: Button
-	# Written by the modules through `_board`, never here.
 	var action_pending: bool = false
 	var end_game: EndGameController
 	var reconnect: ReconnectController
@@ -97,6 +96,9 @@ class StubBoard extends Node:
 
 	func hide_ability_banner() -> void:
 		pass
+
+	func clear_action_pending() -> void:
+		action_pending = false
 
 
 var _tree: SessionTree

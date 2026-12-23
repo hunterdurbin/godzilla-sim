@@ -40,7 +40,7 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var session: GameSession = $GameSession
 # _sync owns the @rpc contract at a stable NodePath
 # (GameBoard/GameSession/MultiplayerSync) so RPCs route identically on host
-# and client. The board's own: a module finds it with
+# and client. Board-private: a module finds it with
 # BoardModule.find_multiplayer_sync.
 @onready var _sync: MultiplayerSync = $GameSession/MultiplayerSync
 ## scenes/board/modules/README.md, `log_chat.gd` row.
@@ -213,9 +213,12 @@ var _leave_dialog: ConfirmationDialog = null
 
 
 ## A game action left this screen and its answer has not come back
-## (`before_action_sent` sets it; the next action offer, the game end, a
-## resync and a rematch clear it): board input is blocked meanwhile.
-var action_pending: bool = false
+## (`before_action_sent` sets it; the next action offer, a rematch and
+## `clear_action_pending` clear it): board input is blocked meanwhile.
+## Read-only.
+var action_pending: bool:
+	get: return _action_pending
+var _action_pending: bool = false
 
 # Standby choice selection state (for choosing ability resolution order)
 
@@ -571,13 +574,20 @@ func set_step_buttons_shown(on: bool) -> void:
 ## UI bookkeeping BoardInputRouter runs right before it sends a PLAY /
 ## END_MAIN game action: mark it pending and lock the action buttons.
 func before_action_sent() -> void:
-	action_pending = true
+	_action_pending = true
 	_action_submitted_ms = Time.get_ticks_msec()
 	selection.disable_action_buttons()
 	# Clear the hand-card selection border on every submission. In multiplayer the
 	# host's _rpc_receive_action_context handles this, but solo never gets that
 	# RPC so a clicked-then-played card kept its yellow HighlightOverlay forever.
 	selection.clear_card_highlight()
+
+
+## No game action is in flight any more: the game ended, or a resync
+## replaces the stream its answer would have come on (EndGameController,
+## ReconnectController).
+func clear_action_pending() -> void:
+	_action_pending = false
 
 
 # --- Signal handlers from the hosted match (host/solo only) ---
@@ -607,7 +617,7 @@ func _on_turn_started(player_id: int) -> void:
 ## seat's turn but one played here leaves this screen's buttons locked (a
 ## seat played here gets them from MatchHost: GameBoardLocalSeats.prompt_action).
 func _on_awaiting_action(_valid_actions: Array) -> void:
-	action_pending = false
+	_action_pending = false
 	_sync_boards()
 	if session.table.kind(session.match.current_seat()) != TableView.SeatKind.LOCAL:
 		selection.disable_action_buttons()
@@ -704,7 +714,7 @@ func _on_rematch_deck_changed(seat: int, deck_name: String, monster_entries: Arr
 ## A rematch (the session's match_reset): GameBoard's own match state. The
 ## modules reset theirs on the same signal.
 func _on_match_reset() -> void:
-	action_pending = false
+	_action_pending = false
 	_awaiting_confirmation = false
 	_confirmation_seat = -1
 
@@ -900,7 +910,7 @@ func _apply_remote_player_names(host_names: Array[String]) -> void:
 ## port change across all three boards (this one, the harness stub, the
 ## headless board) for no gain.
 func _receive_action_context(actions: Array[int], _playable: Dictionary) -> void:
-	action_pending = false
+	_action_pending = false
 	# Close a stale hand discard (an ask holding the hand) or play stage
 	# before enabling action buttons
 	if asks.view.holds_hand:
@@ -983,7 +993,7 @@ func _process_pending_indicator() -> void:
 	# action and NOTHING (state, prompts, even keepalives) has arrived since.
 	# Any inbound packet bumps last_received_ms and hides the indicator.
 	var stalled := false
-	if action_pending and action_panel.visible and NetworkManager.server_peer:
+	if _action_pending and action_panel.visible and NetworkManager.server_peer:
 		var silent_ms := Time.get_ticks_msec() - _action_submitted_ms
 		stalled = silent_ms >= PENDING_INDICATOR_STALL_MS \
 			and NetworkManager.server_peer.last_received_ms < _action_submitted_ms

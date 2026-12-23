@@ -32,8 +32,7 @@ var panel_top: float = -1.0
 var _board: Node
 var _session: GameSession
 var _table: TableView
-## The board's MultiplayerSync (BoardModule.find_multiplayer_sync, kept
-## from _ready): a host mirrors the stack to the remote seats.
+## A host mirrors the stack to the remote seats through it.
 var _sync: MultiplayerSync
 var _rows: Array = []
 var _panel: PanelContainer = null
@@ -78,10 +77,7 @@ func _on_stack_changed(stack: Array) -> void:
 	# mirrors via EffectUIRouter instead — this module doesn't exist there).
 	if _table.has_remote_seats() and NetworkManager.is_host():
 		var stack_json := JSON.stringify(stack)
-		for peer_id in NetworkManager.peer_player_map:
-			if peer_id != multiplayer.get_unique_id():
-				RpcLogger.log_send("effect_stack_changed", stack_json.length())
-				_sync._rpc_effect_stack_changed.rpc_id(peer_id, stack_json)
+		_sync.send_to_peers(_sync._rpc_effect_stack_changed, [stack_json])
 	show_stack(stack)
 
 
