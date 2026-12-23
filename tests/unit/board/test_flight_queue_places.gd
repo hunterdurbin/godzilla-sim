@@ -249,3 +249,74 @@ func test_a_place_not_shown_plays_no_motion_and_lands_at_once() -> void:
 	assert_bool(_queue.is_busy()).is_false()
 	assert_array(deck.calls_of("animate")).is_empty()
 	assert_array(deck.calls_of("land")).contains_exactly(["land 0"])
+
+
+# --- Rematch (hunterdurbin/godzilla-sim-issue-tracker#298) ---
+
+const SessionTree := preload("res://tests/fixtures/session_tree.gd")
+
+
+## A FlightQueue with this suite's places under a stub GameBoard holding a
+## GameSession (SessionTree), so it binds as on the real board. The suite's
+## own `_queue` stays as it is; free the returned tree's board.
+func _session_queue() -> SessionTree:
+	var tree := SessionTree.new(self)
+	var queue := FlightQueue.new()
+	queue.name = "FlightQueue"
+	queue.places = _place
+	queue.speed_override = 0.25
+	tree.board.add_child(queue)
+	return tree
+
+
+func _queue_of(tree: SessionTree) -> FlightQueue:
+	return tree.board.get_node("FlightQueue") as FlightQueue
+
+
+func test_a_client_rematch_drops_its_flights_and_releases_every_hold() -> void:
+	var tree := _session_queue()
+	var queue := _queue_of(tree)
+	var session := tree.session
+	assert_object(session.turn_manager).is_null() # a client peer
+	session.mark_client_started()
+	_fake(LogPlace.location(0, LogPlace.AREA_DISCARD)).rect = Rect2(900, 600, 150, 210)
+	queue.enqueue(_deck_to_discard(["A"]))
+	var flying: Array[Control] = []
+	for _i in range(60):
+		await get_tree().process_frame
+		flying.assign(queue._flying)
+		if not flying.is_empty():
+			break
+	assert_int(flying.size()).override_failure_message("the card flies").is_equal(1)
+	assert_bool(queue.is_busy()).is_true()
+
+	session.reset_match()
+	await get_tree().process_frame
+
+	assert_bool(queue.is_busy()).is_false()
+	assert_array(_places["deck0"].calls_of("reset")).has_size(1)
+	assert_array(_places["discard0"].calls_of("reset")).has_size(1)
+	assert_bool(is_instance_valid(flying[0])) \
+			.override_failure_message("the flying card is freed").is_false()
+	assert_array(_places["discard0"].calls_of("land")).is_empty()
+	tree.board.free()
+
+
+## Guard: a host's (and solo's) rematch clears exactly once — match_reset
+## clears, and session_started's _bind clears nothing more.
+func test_guard_a_host_rematch_resets_each_place_once() -> void:
+	var tree := _session_queue()
+	var queue := _queue_of(tree)
+	var session := tree.session
+	session.start_host_session(CardData, 0, {"turn_number": 3}, SessionConfig.new())
+	queue.enqueue(_deck_to_discard(["A"]))
+
+	# A host's (and solo's) rematch: the reset, then the next match.
+	session.reset_match()
+	session.start_host_session(CardData, 0, {"turn_number": 3}, SessionConfig.new())
+
+	assert_array(_places["deck0"].calls_of("reset")).has_size(1)
+	assert_array(_places["discard0"].calls_of("reset")).has_size(1)
+	assert_bool(queue.is_busy()).is_false()
+	session.discard_match()
+	tree.board.free()
