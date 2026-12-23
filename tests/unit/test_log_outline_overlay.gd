@@ -4,7 +4,8 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#131): its own layer that never
 ## touches a prompt's slot or card highlights (row H7), outlining cards,
 ## slots and piles per LogLocator (rows H1, H2, H5), and the GameLogView
-## targets that drive it (rows H4, H6).
+## targets that drive it (rows H4, H6), plus GameLogRow.row_targets typing
+## (hunterdurbin/godzilla-sim-issue-tracker#293).
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")

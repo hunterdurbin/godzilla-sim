@@ -56,7 +56,7 @@ CHECKS=(
 	'check_effect_controller_scope.py'
 	'check_card_unawaited_coroutines.py'
 	'check_typed_array_dynamic_calls.py'
-	'check_ternary_array_cast.py'
+	'check_ternary_typed_cast.py'
 	'check_player_input_contract.py'
 	'check_standby_entry_builders.py'
 	'check_monster_zone_writers.py'
