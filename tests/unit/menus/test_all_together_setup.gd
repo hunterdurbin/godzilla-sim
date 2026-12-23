@@ -10,6 +10,7 @@ var _screen: AllTogetherSetup
 func before_test() -> void:
 	GamepadHelper._cancel_swallow_frame = -100
 	_screen = auto_free(load(AllTogetherSetup.SCENE_PATH).instantiate())
+	_screen.deck_exists = func(deck_name: String) -> bool: return deck_name.begins_with("Deck ")
 	add_child(_screen)
 
 
@@ -48,6 +49,13 @@ func test_removing_a_bot_moves_the_later_seats_up() -> void:
 	# Three seats is the fewest: no seat can go.
 	for seat in range(1, 3):
 		assert_bool((_screen.seats[seat]["remove"] as Button).disabled).is_true()
+
+
+func test_a_remembered_deck_no_longer_in_the_library_counts_as_none() -> void:
+	_screen._on_deck_selected("Gone", 1)
+	_screen._on_remove_pressed(3)
+
+	assert_str(_screen.seat_decks[1]).is_empty()
 
 
 func test_an_added_bot_takes_the_last_seat() -> void:

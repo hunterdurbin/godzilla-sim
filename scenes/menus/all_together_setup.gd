@@ -41,6 +41,11 @@ const SEAT_WIDTH := 260.0
 var setup := LocalTableSetup.new()
 ## Per seat, the deck chosen ("" = none yet).
 var seat_decks: Array[String] = []
+## Whether a deck of that name is in the player's library: a remembered deck
+## since deleted or renamed counts as none. A test may replace it before
+## `_ready`. Signature: (deck_name: String) -> bool.
+var deck_exists: Callable = func(deck_name: String) -> bool:
+	return DecklistManager.get_all_decklists().has(deck_name)
 ## Per seat: {"panel", "deck_select", "picker", "difficulty", "remove",
 ## "warning"} (difficulty / remove null at your seat).
 var seats: Array[Dictionary] = []
@@ -134,10 +139,14 @@ func _make_seat(seat: int) -> Dictionary:
 	deck_select.persist_key = PERSIST_KEY_FMT % (seat + 1)
 	box.add_child(deck_select)
 	deck_select.set_header_visible(false)
-	if not seat_decks[seat].is_empty():
-		deck_select.select_deck(seat_decks[seat])
-	else:
+	if seat_decks[seat].is_empty():
 		seat_decks[seat] = deck_select.get_selected_deck()
+	if not seat_decks[seat].is_empty() and not deck_exists.call(seat_decks[seat]):
+		seat_decks[seat] = ""
+	if seat_decks[seat].is_empty():
+		deck_select.clear_selection()
+	else:
+		deck_select.select_deck(seat_decks[seat])
 	deck_select.deck_selected.connect(_on_deck_selected.bind(seat))
 	var entry := {
 		"panel": panel, "deck_select": deck_select,
