@@ -503,8 +503,9 @@ func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
 			send_to_peer(peer_id, rpc_method, args)
 
 
-## Host -> every peer: send one of this node's RPCs with `args`, as
-## `rpc_method.rpc(...)` would. Overridable like send_to_seat.
+## This peer -> every connected peer: send one of this node's RPCs with
+## `args`, as `rpc_method.rpc(...)` would (a host's mirrors; LogChat's chat
+## from either side). Overridable like send_to_seat.
 func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 	var method := rpc_method.get_method()
 	RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))
