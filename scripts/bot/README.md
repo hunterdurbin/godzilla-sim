@@ -38,14 +38,20 @@ Card scripts tell the bot what they want through CardEffect bot virtuals
 and `_on_phase_start` also take the bot's EffectHandler (optional, last), so a
 hint can ask the query its effect asks (EBP05-062 Gravity Beam:
 `get_half_reducible_rage_by_opponent`, the Rage floor and reduction
-prevention, judged as the opponent's effect since no card code runs yet); the scorer's
+prevention, judged as the opponent's effect since no card code runs yet).
+Hints that read Rage for an opponent-Rage reduction resolving on the bot's
+own turn answer through `CardEffect.opponent_rage_reducible_now` (or
+`get_half_reducible_rage_by_opponent` for a halving), never `has_rage()`, and keep the card's own condition or
+cost (EBP04-042's discard pile, EBP03-034's strategy card in hand); one that
+can resolve on the other turn reads the printed Rage (EBP03-060, the
+allowlist of `scripts/tools/check_bot_hint_rage_reads.py`). The scorer's
 list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice directly:
 
 - `bot_prefers_invasion_cost(owner, opponent, cost_card, effect_handler)` on the invading
   monster — the cost that makes its own effect fire (EBP05-015 / -017 / -019
   want a 《MINUS ZERO》 card, `CardUtils.is_minus_zero_cost`). The hint asks the
   queries the effect asks (EBP05-015 the field rank, -017
-  `EffectQueries.get_reducible_rage_by_opponent`), so hint and effect cannot drift. `BotInvasion.invasion_cost_preference`;
+  `CardEffect.opponent_rage_reducible_now`), so hint and effect cannot drift. `BotInvasion.invasion_cost_preference`;
   HARD prefers it within the icon count it would pick anyway, KAIJU adds it as an extra INVADE
   candidate so the search weighs the effect against the cheapest cost.
 - `bot_can_fulfill_on_when_invading(owner, opponent, effect_handler)` / `bot_wants_invasion(owner, opponent)`
@@ -81,20 +87,34 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   is largest, then picks among them as usual (the card's own hints, zone
   priority); same gate, and not while zone 8 needs its proactive blocker.
   Such a zone is not reserved for a zone-preferring card in the hand.
-- `get_bot_choice(owner, opponent, card, options, prompt)` — the answer to
+- `get_bot_choice(owner, opponent, card, options, prompt, effect_handler)` — the answer to
   the card's own resolving ability's `select_choice` prompt (CheckTiming's
   active card, the bot's side only; the card matches its own prompt, since
   any prompt shown while it resolves is asked); -1 leaves it to the keyword scorer
   (`BotScoring._declared_choice`). EBP05-001 pays its Rage only where
   `bot_wants_invasion` would arm it; EBP05-025 mills only with nothing
   underneath yet and a <Step 2> card left in the deck; EBP05-057 takes its
-  Destoroyah mode when the best zone pick would destroy at most one card.
+  Destoroyah mode when the best zone pick would destroy at most one card;
+  EBP05-035 spends its under-cards only while `opponent_rage_reducible_now`
+  (the bot's EffectHandler, passed last, as for the handler hints above).
 - `get_bot_zone_target(owner, opponent, card, target_player_id, valid_zones, prompt)`
   — the same for the card's own `select_zone_target` prompt
   (`BotPlayer.pick_zone_target`, live and in KAIJU rollouts; -1 leaves it
   to the opponent-zone pick / zone priority): EBP05-056 picks the Rodan
   whose column holds the most opponent cards; EBP05-057's zone mode
   centres where it destroys most (the count its mode choice uses).
+
+Card-play and rank-up scoring share one activation check
+(`BotScoring._unfulfilled_trigger_penalty`, config `use_activation_check`):
+a penalty per trigger whose `bot_can_fulfill_*` hint is false. Rank-up
+scoring adds a gate pre-filter (`_trigger_filters_pass`): TriggerGate's
+declared filters — <Awakening N>, <Dominate>, turn, phase — must pass in
+the zone the candidate ranks up in, in some planned event
+(`_planned_events`: the rank-up now, or any seat's later turn and phase;
+`EffectQueries.ability_filters_pass`), so a monster's hint holds only the
+conditions beyond its declared keyword, never a copied threshold
+(hunterdurbin/godzilla-sim-issue-tracker#109). Battle and strategy hints
+still copy theirs; card play passes no pre-filter.
 
 The `wants_empty_hand` tag (EBP05-005, -030) makes KAIJU try a hand-dump
 line (`kaiju/README.md`).

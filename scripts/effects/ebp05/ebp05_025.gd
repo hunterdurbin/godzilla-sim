@@ -25,7 +25,7 @@ func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, 
 	return _deck_has_step_2(owner)
 
 
-func get_bot_choice(owner: PlayerState, _opponent: PlayerState, card: Dictionary, options: Array[String], prompt: String) -> int:
+func get_bot_choice(owner: PlayerState, _opponent: PlayerState, card: Dictionary, options: Array[String], prompt: String, _effect_handler: EffectHandler = null) -> int:
 	# Yes / No: mill only while it can still pay — nothing underneath yet
 	# (a second card adds no counter power) and a <Step 2> card left in the
 	# deck (own deck contents are fair knowledge; their order is not).

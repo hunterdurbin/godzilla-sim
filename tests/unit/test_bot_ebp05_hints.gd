@@ -12,6 +12,7 @@ extends GdUnitTestSuite
 const States := preload("res://tests/fixtures/states.gd")
 const Cards := preload("res://tests/fixtures/cards.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
+const Boards := preload("res://tests/fixtures/bot_rage_boards.gd")
 
 const KG_015 := "EBP05-015" # rank 2: MINUS ZERO cost → destroy 1 (rank <= 6)
 const KG_017 := "EBP05-017" # rank 3: MINUS ZERO cost → opponent Rage -1
@@ -24,22 +25,8 @@ const RANK_SHIFT_015 := "res://tests/fixtures/effects/field_rank_shift_015.gd"
 const TOWER := "EBP05-044"
 const GRAVITY_BEAM := "EBP05-062" # strategy: halve the opponent's Rage
 const MOTHRA_060 := "EBP03-060" # <Revenge> opponent Rage -1
-const JET_JAGUAR_034 := "EBP03-034" # <Enter> discard a strategy: opponent Rage -1
-const MOTHRA_042 := "EBP04-042" # <Enter> 3 rank 1 strategies in discard: opponent Rage -1
 const GODZILLA_ESD02_005 := "ESD02-005" # <When Invading> opponent Rage -1
 const VANILLA := "ESD01-008" # battle rank 2, 2000 CP, invasion icon 1
-
-
-## Bot is player 1 (BotPlayer default); player 0 is the opponent.
-func _make_bot(bot_opts: Dictionary, opponent_opts: Dictionary = {}) -> BotPlayer:
-	var bot := BotPlayer.new()
-	bot.config = BotConfig.hard()
-	bot.game_state = States.make_state({"current_player_id": 1, "p0": opponent_opts, "p1": bot_opts})
-	var session := States.make_session(bot.game_state)
-	bot.rules_engine = session["rules"]
-	bot.effect_handler = session["effect_handler"]
-	bot.action_handler = session["action_handler"]
-	return bot
 
 
 func _me(bot: BotPlayer) -> PlayerState:
@@ -54,7 +41,7 @@ func _opp(bot: BotPlayer) -> PlayerState:
 
 
 func test_015_prefers_minus_zero_invasion_cost() -> void:
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
 			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]},
 		{"monster_zone": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
@@ -64,7 +51,7 @@ func test_015_prefers_minus_zero_invasion_cost() -> void:
 
 func test_015_no_preference_without_a_destroy_target() -> void:
 	# Nothing rank 6 or lower to destroy: the cost choice stays generic.
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
 			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]},
 		{"monster_zone": 2})
@@ -74,7 +61,7 @@ func test_015_no_preference_without_a_destroy_target() -> void:
 func test_invade_2_icon_still_beats_preferred_invade_1() -> void:
 	# _find_best_invade_card keeps the bigger icon first; the preference only
 	# breaks ties within it.
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
 			"hand": [Real.instance(MZ_INVADE_1), Cards.battle(1, 5000, "TWO", [], 2)]},
 		{"monster_zone": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
@@ -84,7 +71,7 @@ func test_invade_2_icon_still_beats_preferred_invade_1() -> void:
 func test_one_step_request_keeps_the_icon_of_the_first_match() -> void:
 	# A preferred invade-2 cost must not answer a 1-step request: the
 	# callers (zone 6 -> 7, combo max zone, rage guard) size it by icon.
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"current_monster": Real.instance(KG_017), "monster_zone": 2,
 			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_2)]},
 		{"monster_zone": 2, "rage": 2})
@@ -92,7 +79,7 @@ func test_one_step_request_keeps_the_icon_of_the_first_match() -> void:
 
 
 func test_plain_monster_keeps_first_card() -> void:
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"monster_zone": 2, "hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]},
 		{"monster_zone": 2, "zone_cards": {4: Cards.battle(3, 6000, "TARGET")}})
 	assert_int(bot.find_invade_card_with_steps(_me(bot), 1)).is_equal(0)
@@ -101,16 +88,16 @@ func test_plain_monster_keeps_first_card() -> void:
 func test_017_prefers_minus_zero_only_while_opponent_has_rage() -> void:
 	var opts := {"current_monster": Real.instance(KG_017), "monster_zone": 2,
 			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]}
-	var raged := _make_bot(opts.duplicate(true), {"monster_zone": 2, "rage": 2})
+	var raged := Boards.make_bot(opts.duplicate(true), {"monster_zone": 2, "rage": 2})
 	assert_int(raged.find_invade_card_with_steps(_me(raged), 1)).is_equal(1)
-	var calm := _make_bot(opts.duplicate(true), {"monster_zone": 2, "rage": 0})
+	var calm := Boards.make_bot(opts.duplicate(true), {"monster_zone": 2, "rage": 0})
 	assert_int(calm.find_invade_card_with_steps(_me(calm), 1)).is_equal(0)
 
 
 func test_019_prefers_minus_zero_when_it_completes_three() -> void:
 	# Two MINUS ZERO cards in the discard pile: the cost makes the third.
 	var discard: Array[Dictionary] = [Real.instance(MZ_INVADE_1, 1), Real.instance(KG_015, 1)]
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"current_monster": Real.instance(KG_019), "monster_zone": 2,
 			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]},
 		{"monster_zone": 2})
@@ -121,7 +108,7 @@ func test_019_prefers_minus_zero_when_it_completes_three() -> void:
 
 
 func test_019_cannot_fulfill_with_two_in_discard_and_no_cost_card() -> void:
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"current_monster": Real.instance(KG_019), "monster_zone": 2,
 			"hand": [Cards.battle(1, 5000, "PLAIN")]},
 		{"monster_zone": 2})
@@ -135,7 +122,7 @@ func test_015_reads_the_field_rank_its_destroy_reads() -> void:
 	# take it, so the MINUS ZERO cost is preferred.
 	var monster := Real.instance(KG_015)
 	monster["effect_script"] = RANK_SHIFT_015
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"current_monster": monster, "monster_zone": 2,
 			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]},
 		{"monster_zone": 2, "zone_cards": {4: Cards.battle(8, 6000, "BIG")}})
@@ -147,12 +134,12 @@ func test_017_no_preference_when_the_rage_floor_holds() -> void:
 	# dominates: the reduction does nothing, so the cost choice stays generic.
 	var opts := {"current_monster": Real.instance(KG_017), "monster_zone": 2,
 			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]}
-	var held := _make_bot(opts.duplicate(true),
+	var held := Boards.make_bot(opts.duplicate(true),
 		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 3})
 	assert_int(held.find_invade_card_with_steps(_me(held), 1)).is_equal(0)
 	var effect := held.effect_handler.get_effect(_me(held).current_monster)
 	assert_bool(effect.bot_can_fulfill_on_when_invading(_me(held), _opp(held), held.effect_handler)).is_false()
-	var above := _make_bot(opts.duplicate(true),
+	var above := Boards.make_bot(opts.duplicate(true),
 		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 4})
 	assert_int(above.find_invade_card_with_steps(_me(above), 1)).is_equal(1)
 	assert_bool(effect.bot_can_fulfill_on_when_invading(_me(above), _opp(above), above.effect_handler)).is_true()
@@ -161,7 +148,7 @@ func test_017_no_preference_when_the_rage_floor_holds() -> void:
 func test_017_no_preference_when_rage_reduction_is_prevented() -> void:
 	# EBP03-004 (<Awakening4>) stops the opponent's effects from reducing
 	# its owner's Rage on our turn.
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"current_monster": Real.instance(KG_017), "monster_zone": 2,
 			"hand": [Cards.battle(1, 5000, "PLAIN"), Real.instance(MZ_INVADE_1)]},
 		{"current_monster": Real.instance(RAGE_GUARD_004), "monster_zone": 4, "rage": 2})
@@ -169,7 +156,7 @@ func test_017_no_preference_when_rage_reduction_is_prevented() -> void:
 
 
 func test_015_cannot_fulfill_without_a_destroy_target() -> void:
-	var bot := _make_bot(
+	var bot := Boards.make_bot(
 		{"current_monster": Real.instance(KG_015), "monster_zone": 2,
 			"hand": [Real.instance(MZ_INVADE_1)]},
 		{"monster_zone": 2, "zone_cards": {4: Cards.battle(7, 6000, "HIGH")}})
@@ -209,12 +196,12 @@ func test_kaiju_offers_the_preferred_invasion_cost() -> void:
 func test_062_cannot_fulfill_when_the_rage_floor_holds() -> void:
 	# The opponent's EBP05-005 keeps their Rage at 3 on our turn while it
 	# dominates: halving 3 would take 1, the floor takes it back.
-	var held := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
+	var held := Boards.make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
 		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 3})
 	var effect := held.effect_handler.get_effect(_me(held).hand[0])
 	assert_bool(effect.bot_can_fulfill_on_enter(_me(held), _opp(held), held.effect_handler)).is_false()
 	# Rage 4: halving takes 2, the floor lets 1 through.
-	var above := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
+	var above := Boards.make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
 		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 4})
 	assert_bool(effect.bot_can_fulfill_on_enter(_me(above), _opp(above), above.effect_handler)).is_true()
 
@@ -222,24 +209,24 @@ func test_062_cannot_fulfill_when_the_rage_floor_holds() -> void:
 func test_062_cannot_fulfill_when_rage_reduction_is_prevented() -> void:
 	# EBP03-004 (<Awakening4>) stops the opponent's effects from reducing
 	# its owner's Rage.
-	var bot := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
+	var bot := Boards.make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
 		{"current_monster": Real.instance(RAGE_GUARD_004), "monster_zone": 4, "rage": 4})
 	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
 	assert_bool(effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot), bot.effect_handler)).is_false()
 
 
 func test_062_without_a_handler_reads_the_printed_rage() -> void:
-	var bot := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]}, {"rage": 2})
+	var bot := Boards.make_bot({"hand": [Real.instance(GRAVITY_BEAM)]}, {"rage": 2})
 	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
 	assert_bool(effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot))).is_true()
-	var low := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]}, {"rage": 1})
+	var low := Boards.make_bot({"hand": [Real.instance(GRAVITY_BEAM)]}, {"rage": 1})
 	assert_bool(effect.bot_can_fulfill_on_enter(_me(low), _opp(low))).is_false()
 
 
 func test_062_scoring_penalises_the_held_rage() -> void:
 	# The card scorer passes its EffectHandler to the on_enter hint: against
 	# the floor, -062 loses exactly the unfulfilled-trigger penalty.
-	var bot := _make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
+	var bot := Boards.make_bot({"hand": [Real.instance(GRAVITY_BEAM)]},
 		{"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": 3})
 	var card: Dictionary = _me(bot).hand[0]
 	var checked: int = bot._score_card(card, _me(bot), _opp(bot), false, false)
@@ -251,27 +238,13 @@ func test_062_scoring_penalises_the_held_rage() -> void:
 # --- Rage -1 hints vs floor / prevention (hunterdurbin/godzilla-sim-issue-tracker#92)
 # On the bot's turn the opponent's <Opponent's Turn> floor (EBP05-005 at
 # Rage 3) and prevention (EBP03-004 <Awakening4>) are active: an <Enter> or
-# <When Invading> -1 resolving now takes nothing.
-
-
-func _floor_opp(rage: int) -> Dictionary:
-	return {"current_monster": Real.instance(GODZILLA_005), "monster_zone": 3, "rage": rage}
-
-
-func _guard_opp() -> Dictionary:
-	return {"current_monster": Real.instance(RAGE_GUARD_004), "monster_zone": 4, "rage": 4}
-
-
-func _enter_hint(card_id: String, opponent_opts: Dictionary, with_handler: bool = true) -> bool:
-	var bot := _make_bot({"hand": [Real.instance(card_id)]}, opponent_opts)
-	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
-	if not with_handler:
-		return effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot))
-	return effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot), bot.effect_handler)
+# <When Invading> -1 resolving now takes nothing. The <Enter> and strategy
+# reducers' hints: test_bot_rage_reduction_hints.gd
+# (hunterdurbin/godzilla-sim-issue-tracker#110).
 
 
 func _invading_hint(opponent_opts: Dictionary, with_handler: bool = true) -> bool:
-	var bot := _make_bot({"current_monster": Real.instance(GODZILLA_ESD02_005), "monster_zone": 2},
+	var bot := Boards.make_bot({"current_monster": Real.instance(GODZILLA_ESD02_005), "monster_zone": 2},
 		opponent_opts)
 	var effect := bot.effect_handler.get_effect(_me(bot).current_monster)
 	if not with_handler:
@@ -279,34 +252,19 @@ func _invading_hint(opponent_opts: Dictionary, with_handler: bool = true) -> boo
 	return effect.bot_can_fulfill_on_when_invading(_me(bot), _opp(bot), bot.effect_handler)
 
 
-func test_034_enter_hint_respects_floor_and_prevention() -> void:
-	assert_bool(_enter_hint(JET_JAGUAR_034, _floor_opp(3))).is_false()
-	assert_bool(_enter_hint(JET_JAGUAR_034, _floor_opp(4))).is_true()
-	assert_bool(_enter_hint(JET_JAGUAR_034, _guard_opp())).is_false()
-
-
-func test_042_enter_hint_respects_floor_and_prevention() -> void:
-	assert_bool(_enter_hint(MOTHRA_042, _floor_opp(3))).is_false()
-	assert_bool(_enter_hint(MOTHRA_042, _floor_opp(4))).is_true()
-	assert_bool(_enter_hint(MOTHRA_042, _guard_opp())).is_false()
-
-
 func test_esd02_005_when_invading_hint_respects_floor_and_prevention() -> void:
-	assert_bool(_invading_hint(_floor_opp(3))).is_false()
-	assert_bool(_invading_hint(_floor_opp(4))).is_true()
-	assert_bool(_invading_hint(_guard_opp())).is_false()
+	assert_bool(_invading_hint(Boards.floor_opp(3))).is_false()
+	assert_bool(_invading_hint(Boards.floor_opp(4))).is_true()
+	assert_bool(_invading_hint(Boards.guard_opp())).is_false()
 
 
 func test_rage_minus_one_hints_without_a_handler_read_the_printed_rage() -> void:
-	for card_id: String in [JET_JAGUAR_034, MOTHRA_042]:
-		assert_bool(_enter_hint(card_id, _floor_opp(3), false)).is_true()
-		assert_bool(_enter_hint(card_id, {"rage": 0}, false)).is_false()
-	assert_bool(_invading_hint(_floor_opp(3), false)).is_true()
+	assert_bool(_invading_hint(Boards.floor_opp(3), false)).is_true()
 	assert_bool(_invading_hint({"rage": 0}, false)).is_false()
 
 
 func _revenge_hint(opponent_opts: Dictionary) -> bool:
-	var bot := _make_bot({"hand": [Real.instance(MOTHRA_060)]}, opponent_opts)
+	var bot := Boards.make_bot({"hand": [Real.instance(MOTHRA_060)]}, opponent_opts)
 	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
 	return effect.bot_can_fulfill_on_revenge(_me(bot), _opp(bot))
 
@@ -315,8 +273,8 @@ func test_060_revenge_hint_ignores_the_opponent_turn_floor() -> void:
 	# Deliberate (hunterdurbin/godzilla-sim-issue-tracker#92): the floor and
 	# prevention are <Opponent's Turn>, and -060's <Revenge> resolves on
 	# either turn (Q449), so its hint reads the printed Rage.
-	assert_bool(_revenge_hint(_floor_opp(3))).is_true()
-	assert_bool(_revenge_hint(_guard_opp())).is_true()
+	assert_bool(_revenge_hint(Boards.floor_opp(3))).is_true()
+	assert_bool(_revenge_hint(Boards.guard_opp())).is_true()
 
 
 # --- Godzilla Tower zone bonus ------------------------------------------------
@@ -325,7 +283,7 @@ func test_060_revenge_hint_ignores_the_opponent_turn_floor() -> void:
 func test_tower_zone_bonus_counts_monster_column_and_nearest_card() -> void:
 	# Opponent monster in zone 3 (index 2): our zones 3 and 8 (2, 7) share its
 	# column. Their zone 6 (index 5) card faces our zone 1 (index 0).
-	var bot := _make_bot({"monster_zone": 4},
+	var bot := Boards.make_bot({"monster_zone": 4},
 		{"monster_zone": 3, "zone_cards": {5: Cards.battle(5, 9000, "BIG"), 7: Cards.battle(2, 2000, "SMALL")}})
 	var effect := bot.effect_handler.get_effect(Real.instance(TOWER))
 	var me := _me(bot)
@@ -338,14 +296,14 @@ func test_tower_zone_bonus_counts_monster_column_and_nearest_card() -> void:
 
 
 func test_picker_puts_tower_where_it_gains_most() -> void:
-	var bot := _make_bot({"monster_zone": 4},
+	var bot := Boards.make_bot({"monster_zone": 4},
 		{"monster_zone": 3, "zone_cards": {5: Cards.battle(5, 9000, "BIG"), 7: Cards.battle(2, 2000, "SMALL")}})
 	var valid: Array[int] = [0, 1, 2, 6, 7]
 	assert_int(bot._pick_battle_zone(valid, _me(bot), _opp(bot), Real.instance(TOWER))).is_equal(0)
 
 
 func test_picker_prefers_monster_column_when_it_gains_most() -> void:
-	var bot := _make_bot({"monster_zone": 4},
+	var bot := Boards.make_bot({"monster_zone": 4},
 		{"monster_zone": 3, "zone_cards": {5: Cards.battle(5, 4000, "MID"), 7: Cards.battle(2, 2000, "SMALL")}})
 	var valid: Array[int] = [0, 1, 2, 6, 7]
 	var zone := bot._pick_battle_zone(valid, _me(bot), _opp(bot), Real.instance(TOWER))
@@ -419,7 +377,7 @@ func test_dump_line_gives_up_when_the_hand_cannot_empty() -> void:
 
 func test_picker_keeps_zone_8_blocker_over_tower_bonus() -> void:
 	# Opponent monster in zone 5: the proactive zone-8 defense wins.
-	var bot := _make_bot({"monster_zone": 4},
+	var bot := Boards.make_bot({"monster_zone": 4},
 		{"monster_zone": 5, "zone_cards": {5: Cards.battle(5, 9000, "BIG")}})
 	var valid: Array[int] = [0, 1, 2, 6, 7]
 	assert_int(bot._pick_battle_zone(valid, _me(bot), _opp(bot), Real.instance(TOWER))).is_equal(7)
@@ -428,7 +386,7 @@ func test_picker_keeps_zone_8_blocker_over_tower_bonus() -> void:
 func test_easy_bot_ignores_tower_bonus() -> void:
 	# EASY skips column heuristics (consider_column_tags = false): the Tower
 	# lands wherever a plain card would, same RNG draw for draw.
-	var bot := _make_bot({"monster_zone": 4},
+	var bot := Boards.make_bot({"monster_zone": 4},
 		{"monster_zone": 3, "zone_cards": {5: Cards.battle(5, 9000, "BIG")}})
 	bot.config = BotConfig.easy()
 	var valid: Array[int] = [0, 1, 2, 6, 7]

@@ -541,7 +541,7 @@ func test_the_bot_hint_plans_the_opponents_reduction_with_no_card_code_running()
 	var handler := _handler(state)
 
 	assert_bool(CardEffect.opponent_rage_reducible_now(state.players[1], state.players[0], handler)).is_false()
-	assert_int(handler.get_reducible_rage_by_opponent(0)).is_equal(0)
+	assert_int(handler.queries.get_reducible_rage_by_opponent(0)).is_equal(0)
 	assert_int(handler.get_half_reducible_rage_by_opponent(0)).is_equal(0)
 	state.current_player_id = 0
 	assert_bool(CardEffect.opponent_rage_reducible_now(state.players[1], state.players[0], handler)).is_true()

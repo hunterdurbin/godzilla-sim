@@ -24,8 +24,7 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 
 
 func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	if not owner.is_awakening(8):
-		return false
+	# <Awakening8> is the declared gate (BotScoring asks TriggerGate).
 	for card in owner.hand:
 		if CardUtils.is_battle(card) and CardUtils.rank_at_least(card, 5):
 			return true

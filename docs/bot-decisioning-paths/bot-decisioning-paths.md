@@ -107,6 +107,7 @@ When the bot must choose a monster during rank-up (after being countered):
 | Tags | destroys_zone | +20 |
 | Tags | boosts_threat + rage >= 2 | +15 |
 | Tags | advances_self | +10 |
+| Activation check | each trigger that won't fire in the zone it ranks up in: its declared <Awakening N> / <Dominate> (TriggerGate) or its `bot_can_fulfill_*` hint fails — the card-play penalty (`_unfulfilled_trigger_penalty`) | −unfulfilled_trigger_penalty (destroy <Enter>: −unfulfilled_destroy_penalty) |
 | Combo | Shin: advances_opponent + opponent z7+ | **+200** |
 | Combo | Shin: advances_opponent + opponent z5-6 | +50 |
 
