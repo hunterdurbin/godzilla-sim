@@ -348,6 +348,9 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 	## Settles the shuffle (`_settle_shuffle`: its CAUSE_DECK_SHUFFLE flight);
 	## the card flies from the deck when a primitive puts it somewhere (take_origin).
 	## Returns empty dict if no matches found or (when allow_skip) player skips.
+	## Q697/Q796/Q799: with no suitable target left in the deck, "Nothing will
+	## happen. Shuffle the deck and continue the game." Q798: a player may
+	## choose not to find a valid card (allow_skip).
 	var player := game_state.players[player_id]
 	var matching: Array[Dictionary] = []
 	for card in player.main_deck:
@@ -1088,6 +1091,9 @@ func swap_zones(player: PlayerState, zone_a: int, zone_b: int) -> void:
 	## Nothing moves when either top card cannot be moved
 	## (EffectQueries.can_zone_card_move, EBP05-044; each refusing card is
 	## noted and logged, CheckTiming.note_passive_stopped cannot_move).
+	## Q740 "Q: Can this card be moved by “swap zones”? A: No, it cannot.
+	## “Swapping the zones” of 2 battle cards also counts as movement, so it
+	## cannot be swapped either."
 	var movable_a := enter_zone.can_move_now(player.player_id, zone_a)
 	var movable_b := enter_zone.can_move_now(player.player_id, zone_b)
 	if not movable_a or not movable_b:

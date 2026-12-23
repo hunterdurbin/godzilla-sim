@@ -12,8 +12,11 @@ extends CardEffect
 ##   checked when the ability resolves
 ##   (hunterdurbin/godzilla-sim-issue-tracker#65 row 6) — not only <Dominate>.
 ## Rules: <Dominate> (12.10).
+##   Official Q&A: Q747 "Q: When is “at the start of the End Phase”? A: This
+##   timing is after the Counter Phase ends and before monster advancement in
+##   the End Phase."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

@@ -11,9 +11,11 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Only the top card of each zone is a battle card in the zone.
-## Rules: None
+## Rules: Q785 "Q: When counting the number of battle cards in a zone, do
+##   cards underneath stacked cards also count? A: No, they are not included.
+##   Cards stacked underneath are not considered to be in the zone."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

@@ -17,9 +17,21 @@ extends CardEffect
 ##   zone (5.11.1.3).
 ## Rules: <Overlord> (12.11) is engine-enforced (EnterZone.can_play_monster_on_top,
 ##   hunterdurbin/godzilla-sim-issue-tracker#54), not by this script.
+##   Official Q&A: Q714 "Q: For an ability that says “by doing X, do Y,” is
+##   placing cards under this card mandatory? A: No, it is not mandatory. For
+##   effects that say “by doing X, do Y,” you may choose not to do X. If you
+##   do not, Y does not occur." Q736 "Q: Can you choose the battle cards to
+##   play from among cards including those this card itself sent to the
+##   discard pile? A: Yes, you may." Q789 "Q: When resolving an effect that
+##   says “by doing X, do Y,” can you perform it with fewer than the specified
+##   amount? A: No, you may not. For example, if an effect says “discard all
+##   cards from your hand,” you cannot choose to keep 1 card. Similarly, if it
+##   says “stack 2 monster cards under this,” you cannot choose to stack only
+##   1." Q786: when the deck is too short to discard the top X, discard what
+##   it holds; no new deck is formed.
 ## Interactions: A MINUS ZERO monster placed underneath (e.g. EBP05-005, also
 ##   an <Overlord>) does not block plays: only the topmost card counts.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

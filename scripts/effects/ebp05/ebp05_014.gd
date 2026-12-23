@@ -10,7 +10,8 @@ extends CardEffect
 ##   deck is still shuffled (Q799).
 ## Rules: None
 ## Interactions: Fuels EBP05-019 / EBP05-021 / EBP05-049 (discard counts).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: No card-specific rulings (only the generic <Enter>
+##   rulings Q755/Q756/Q758 apply).
 
 
 func get_bot_tags() -> Array[String]:

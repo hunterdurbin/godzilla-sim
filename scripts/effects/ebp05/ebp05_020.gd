@@ -11,8 +11,11 @@ extends CardEffect
 ##   owner's own effects, still return the pile.
 ## Rules: Engine-enforced through prevents_discard_return
 ##   (CardMover.shuffle_discard_into_deck).
+##   Official Q&A: Q715 "Q: If it is your opponent's effect, are cards in your
+##   discard pile also not placed on the top or bottom of your deck? A: No,
+##   they are not placed there either."
 ## Interactions: EBP02-035 Biollante Plant Beast Form.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func prevents_discard_return(ctx: EffectContext, source_card: Dictionary, source_player_id: int) -> bool:

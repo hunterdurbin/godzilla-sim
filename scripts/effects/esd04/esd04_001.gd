@@ -9,7 +9,13 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Dominate is checked when the end phase begins (no prompt
 ##   otherwise), not at resolution (12.10.1, 10.6.7).
-## Rules: None
+## Rules: Q659 "Q: When an effect that reads "... If you do, ..." activates,
+##   can I choose to place more cards from my hand on the bottom of my deck
+##   than the specified number? A: No, you cannot." Q660 "Q: For abilities
+##   that say “by placing a card from your hand on the bottom of your deck” or
+##   “by reducing 【Rage】,” are those actions mandatory? A: No, it is not
+##   mandatory. For effects that say “by doing X, do Y,” you may choose not to
+##   do X. If you do not, Y does not occur."
 ## Interactions: None
 ## Implementation notes: <Dominate> = "dominate" in ON_PHASE_START_ABILITIES
 ##   (ADR 0004).

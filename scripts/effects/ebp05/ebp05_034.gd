@@ -12,8 +12,15 @@ extends CardEffect
 ##   No copy left in the deck: nothing is played, but the deck is still
 ##   shuffled (Q799).
 ## Rules: "Identical" = the same card (base id).
+##   Official Q&A: Q798 "Q: If a valid card exists in the deck when searching,
+##   can you choose not to find it? A: Yes, you may." Q799: with no valid
+##   target left in the deck, nothing happens: shuffle the deck and continue.
+##   Q800 "Q: Does “same card” mean cards with the same card name? A: No.
+##   “Same card” refers to cards with the same card number. Cards with
+##   identical card numbers count as the same card regardless of their name
+##   variations."
 ## Interactions: Fuels EBP05-011's strategy recursion deck plan.
-## Implementation notes: No official EBP05 rulings yet. The engine resolves
+## Implementation notes: The engine resolves
 ##   an effect destroy's on_destroy at once (DestructionEngine), gated by
 ##   "caused_by_opponent" in ON_DESTROY_ABILITIES.
 

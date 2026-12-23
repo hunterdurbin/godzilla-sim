@@ -11,9 +11,14 @@ extends CardEffect
 ## Edge cases: <When Invading> resolves once per zone advanced, so passing
 ##   through zone 6 on an invade 2 (5→7) is its step into zone 6. No MINUS
 ##   ZERO card revealed → nothing is added; the rest is still shuffled back.
-## Rules: None
+## Rules: Q708 "Q: If this card invades from Zone 6, does this ability
+##   activate? A: No, it does not." Q732 "Q: This card invaded 2 zones from
+##   Zone 4. Since it meets the condition “if it invaded 2 zones and advanced
+##   to Zone 6,” does the effect activate twice? A: No, it does not." Q752:
+##   with fewer cards in the deck than the reveal needs, look at as many as
+##   you can and resolve.
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

@@ -10,8 +10,18 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: None
 ## Rules: <Burst> (12.5) is engine-enforced through get_burst_rank.
+##   Official Q&A: Q768: <Burst II> plays the card from rank II ignoring its
+##   rank; it goes to the discard pile at the start of the End Phase and the
+##   original monster returns. Q769: the returned monster's <Enter> does not
+##   activate again. Q770: a <Burst> card may be played normally instead, and
+##   then it is not returned in the End Phase. Q771: a <Burst> monster of the
+##   same rank as the current monster cannot be played with Burst instead of
+##   normally. Q772: <Enter> triggers when the card is placed in a zone. Q773:
+##   Burst, like a normal play, is once per turn: after a Burst play you
+##   cannot play a monster normally or by Burst this turn. Q774: playing a
+##   monster by Burst also gains 1 Rage.
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

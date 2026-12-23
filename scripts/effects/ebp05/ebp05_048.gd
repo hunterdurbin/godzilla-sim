@@ -13,10 +13,12 @@ extends CardEffect
 ##   ZERO battle card, it always stacks (as EBP03-051 Godzilla Jr.); the −2
 ##   applies to the play from hand only. Any card in the stack under it counts
 ##   for the +5,000.
-## Rules: None
+## Rules: Q790 "Q: If multiple referenced cards exist, does the effect apply
+##   multiple times (e.g., double or triple)? A: No, it does not. It only
+##   checks whether the condition is met or not."
 ## Interactions: Same model as EBP03-051 (stacks_on_play +
 ##   get_zone_play_rank_modifier).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

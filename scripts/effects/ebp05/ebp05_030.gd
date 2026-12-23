@@ -14,8 +14,15 @@ extends CardEffect
 ##   Overload); the cards under it still go to the discard pile.
 ## Rules: Replacement effect (10.2.1.3), engine-applied
 ##   (DestructionEngine._applies_destroy_replacement).
+##   Official Q&A: Q792 "Q: You used a destroy effect on a battle card with an
+##   ability such as “When this card is 【Destroy】ed, place it on the bottom of
+##   your deck instead.” Is the 【Destroy】 itself considered to have been
+##   performed? A: No, the 【Destroy】 is not performed. Therefore, for example,
+##   effects of cards with conditions such as “if you 【Destroy】,” “when you
+##   【Destroy】,” or “whenever it is 【Destroy】ed” do not activate afterward
+##   either."
 ## Interactions: Same replacement as ESC01-004.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 const HAND_CP_PREVIEW := true

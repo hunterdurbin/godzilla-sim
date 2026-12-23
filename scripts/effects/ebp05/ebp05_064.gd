@@ -12,9 +12,10 @@ extends CardEffect
 ##   (PlayerState.has_invaded_this_turn), checked when it resolves. The
 ##   +5,000 is the total's ("Add to your total", GLOSSARY), read from your
 ##   topmost monster card's traits.
-## Rules: None
+## Rules: Q791 "Q: For the condition "If your monster card invaded this turn,"
+##   if it invaded 2 zones, is the effect also doubled? A: No, it is not."
 ## Interactions: Ghidorah / King Ghidorah monsters.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

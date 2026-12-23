@@ -6,7 +6,8 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Rank is the effective field rank (rank modifiers apply).
-## Rules: None
+## Rules: Q646 "Q: Are your own battle cards also destroyed? A: Yes, they will
+##   be destroyed." Q681 "Q: Is this effect mandatory? A: Yes."
 ## Interactions: Revenge triggers from both boards resolve after the sweep
 ##   (destroy_zones defers them per 10.4.3).
 ## Implementation notes: Owner's board is swept first, then the opponent's

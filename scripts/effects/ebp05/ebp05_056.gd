@@ -10,8 +10,15 @@ extends CardEffect
 ##   none, nothing happens. Columns face across the board
 ##   (CardEffect.get_opponent_column_zones).
 ## Rules: 5.12.1.2 (the targets are fixed before any is destroyed).
+##   Official Q&A: Q757 "Q: What does “Destroy” mean? A: “Destroy” means
+##   sending a battle card in a zone to the discard pile. For example, if an
+##   effect says “Destroy 1 of your opponent’s Rank 4 or lower battle cards,”
+##   you choose one such card and place it into the discard pile." Q813 "Q:
+##   What does “same column” mean? A: “Same column” refers to zones aligned
+##   vertically. For example, your Zones 3 and 8 correspond to your opponent’s
+##   Zones 8 and 3 as the same column."
 ## Interactions: Rodan battle cards.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

@@ -17,8 +17,10 @@ extends CardEffect
 ##   a Rage floor (EBP05-005) stops it there; reduction prevention
 ##   (EBP03-004) applies as to any decrease
 ##   (hunterdurbin/godzilla-sim-issue-tracker#65 row 11).
+##   Official Q&A: Q730 "Q: Is “reduce 【Rage】 by half” included in “reduce
+##   【Rage】”? A: Yes, it is included."
 ## Interactions: EBP05-005 (Rage floor), EBP03-004 (prevention).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

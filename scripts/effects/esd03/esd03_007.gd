@@ -9,7 +9,9 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q649 "Q: If my monster card invaded 2 zones this turn and 【Dominate】
+##   is active, is the rank of this card in my hand reduced by 2? A: No, it is
+##   not."
 ## Interactions: None
 ## Implementation notes: <Dominate> = ctx.is_dominate() (own monster zone
 ##   >= opponent's). Rank reduction is a self play-rank modifier (EBP01-033

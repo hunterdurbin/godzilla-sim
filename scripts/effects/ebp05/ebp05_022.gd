@@ -9,10 +9,13 @@ extends CardEffect
 ## Edge cases: The bonus is the total's, not this card's counter power (a 0
 ##   counter power card): doubling, "this card's counter power" reads and not
 ##   engaging leave it alone. Only your own strategy cards count.
-## Rules: None
+## Rules: Q781 "Q: Do multiple abilities that increase the total Counter Power
+##   stack? A: Yes." Q790 "Q: If multiple referenced cards exist, does the
+##   effect apply multiple times (e.g., double or triple)? A: No, it does not.
+##   It only checks whether the condition is met or not."
 ## Interactions: Heat Ray (EBP05-066) and the other MINUS ZERO strategy cards
 ##   carry a trait.
-## Implementation notes: No official EBP05 rulings yet. get_total_cp_modifier
+## Implementation notes: get_total_cp_modifier
 ##   on a zone card (EffectQueries.get_zone_total_cp_modifiers).
 
 

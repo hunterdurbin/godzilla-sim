@@ -12,7 +12,8 @@ extends CardEffect
 ## Rules: An effect play ignores rank (8.3.1 restricts only the Activate
 ##   action); playing it activates it (5.9.1).
 ## Interactions: Same play as EBP01-060.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: No card-specific rulings (only the generic <Enter>
+##   rulings Q755/Q756/Q758 apply).
 
 
 const GVD_NAME := "Godzilla vs. Destoroyah"

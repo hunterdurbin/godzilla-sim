@@ -23,8 +23,13 @@ extends CardEffect
 ##   effect plays too, Q270 (EBP02-055): "Q: Does this effect also prevent
 ##   cards from being played via effects such as 【Evolution】? A: Yes, it
 ##   does."
+##   Official Q&A: Q728 "Q: When this card leaves the strategy zone and the
+##   battle cards are played again, can you switch the top and bottom order of
+##   the stacked cards? A: No, you may not." Q747: "at the beginning of the
+##   end phase" is after the Counter Phase ends and before the monster's
+##   advancement in the End Phase.
 ## Interactions: Both players see the stacks (board badge, stack view).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_effect_categories() -> Array[CardEnums.EffectCategory]:

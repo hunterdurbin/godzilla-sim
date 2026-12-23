@@ -10,12 +10,24 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: The nearest opposing card is the one in the opponent's front
-##   row (zones 6–8) when there is one, else the back-row one. Its counter
-##   power is its current one, with every modifier.
+##   row (zones 6–8) when there is one, else the back-row one (Q720). Its
+##   counter power is its current one, with every modifier (Q721).
 ## Rules: "Cannot be moved" is engine-enforced (can_be_moved: the Moves
 ##   refuse it).
+##   Official Q&A: Q720 "Q: What exactly does “closest” mean? A: For example,
+##   if this card is in Zone 8 and your opponent has battle cards in their
+##   Zones 8 and 3, the battle card in your opponent's Zone 8 is the “closest”
+##   battle card." Q721 "Q: If the Counter Power of the closest opponent's
+##   battle card has been increased or decreased by an effect, is that
+##   included? A: Yes, it is included. For example, if its original Counter
+##   Power is 2000 and it has +3000 from an ability, its Counter Power is
+##   “5000,” so this card gains “+5000” Counter Power." Q740 "Q: Can this card
+##   be moved by “swap zones”? A: No, it cannot. “Swapping the zones” of 2
+##   battle cards also counts as movement, so it cannot be swapped either."
+##   Q813: "same column" is the zones aligned vertically (your Zones 3 and 8
+##   and the opponent's Zones 8 and 3).
 ## Interactions: EBP05-045 Gigan(1972) gains +3,000 with it in play.
-## Implementation notes: No official EBP05 rulings yet. Only one side's
+## Implementation notes: Only one side's
 ##   Tower is active at a time (<Your Turn>), so two Towers facing each
 ##   other never read each other's bonus.
 

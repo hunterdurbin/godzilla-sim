@@ -7,7 +7,9 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Opponent's monster rank II+ → the enter effect does nothing.
-## Rules: None
+## Rules: Q648 "Q: Can I play this card even if my opponent's monster card is
+##   rank II or higher or has 0 rage? A: Yes, you can play it." Q695: Rage
+##   cannot become negative: reducing 0 Rage has no effect.
 ## Interactions: None
 ## Implementation notes: <Dominate> = ctx.is_dominate().
 

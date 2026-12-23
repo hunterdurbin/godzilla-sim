@@ -280,6 +280,9 @@ func get_discardable_cards_for_invade(player: PlayerState, _opponent: PlayerStat
 	# is still permitted as a discard-only invade for hand cycling. _invade skips
 	# `<when invading>` and other movement-triggered effects when no zones are
 	# crossed, so this is just a free discard with the invasion cost paid.
+	# Q674/Q754: "Q: Your opponent has a battle card in their Zone 8. Can your
+	# monster card in Zone 8 with a 【When Invading】 ability “discard a card to
+	# invade, not advance, but activate only the ability”? A: No, you may not."
 	for i in range(player.hand.size()):
 		if player.hand[i].get("invasion_icon", 0) > 0:
 			indices.append(i)
@@ -340,6 +343,13 @@ func get_playable_monsters(player: PlayerState) -> Array[int]:
 	## Includes Burst monsters: a card with Burst N can be played when current monster is rank N.
 	## Limited to 1 monster play per turn (including burst). None while the
 	## topmost monster card is an <Overlord> (EnterZone.can_play_monster_on_top).
+	## Q654/Q773: "Q: Can you play monster cards via 【Burst】 any number of times
+	## in the same turn? A: No, you may not. As with a normal play, you can use
+	## 【Burst】 only once in each of your turns. Once you play a monster via
+	## 【Burst】, you cannot use 【Burst】 or play a monster normally for the rest
+	## of that turn." Q771: a 【Burst】 monster of the same rank as the current
+	## monster cannot be played with Burst instead of normally (it is listed
+	## once, as a normal play: Burst applies only to a rank mismatch).
 	var indices: Array[int] = []
 	var cur_rank: int = player.current_monster.get("rank", 0)
 	var cur_traits: Array = player.current_monster.get("traits", [])
@@ -522,7 +532,8 @@ func _can_invade(player: PlayerState) -> bool:
 	if queries.is_own_invasion_blocked(player.player_id):
 		return false
 	# Note: a defended opponent zone 8 does NOT block the action — the invade
-	# still resolves as a discard-only invade (monster just doesn't advance).
+	# still resolves as a discard-only invade (monster just doesn't advance;
+	# no <When Invading>, Q674/Q754).
 	return _has_invasion_card(player)
 
 

@@ -297,6 +297,12 @@ func is_discard_return_prevented(player_id: int) -> bool:
 func discard_return_preventer(player_id: int) -> Dictionary:
 	## The active card of this player that keeps their discard pile from the
 	## effect controller's card (see is_discard_return_prevented), or {}.
+	## Q715 (EBP05-020) "Q: If it is your opponent's effect, are cards in your
+	## discard pile also not placed on the top or bottom of your deck? A: No,
+	## they are not placed there either." Today only
+	## CardMover.shuffle_discard_into_deck asks; any future primitive that
+	## places a card from a player's discard pile on top of or underneath their
+	## deck by the opponent's effect must consult this too.
 	var source: Dictionary = check_timing.effect_controller_card
 	if source.is_empty():
 		return {}

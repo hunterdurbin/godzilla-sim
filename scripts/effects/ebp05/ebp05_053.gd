@@ -16,8 +16,12 @@ extends CardEffect
 ##   collection (scripts/effects/README.md § Conditional phase-start
 ##   triggers); the destroy is mandatory (not "up to").
 ## Rules: <Overlord> (12.11). Effect draws go through EffectHandler.draw_cards.
+##   Official Q&A: Q724 "Q: What happens to the revealed monster deck card? A:
+##   After this effect resolves, it returns to its original hidden state (face
+##   down)." Q725 "Q: If you are already at Rank IV and have no monster deck
+##   card to reveal, can you draw a card? A: No, you may not."
 ## Interactions: EBP05-005 / EBP05-019 (<Overlord> rank IV MINUS ZERO).
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

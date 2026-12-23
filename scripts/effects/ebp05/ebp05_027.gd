@@ -8,9 +8,10 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: "Invaded this turn" is the main-phase invade action
 ##   (PlayerState.has_invaded_this_turn, as EBP01-012).
-## Rules: None
+## Rules: Q791 "Q: For the condition "If your monster card invaded this turn,"
+##   if it invaded 2 zones, is the effect also doubled? A: No, it is not."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

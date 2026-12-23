@@ -13,7 +13,10 @@ extends CardEffect
 ##   valid card exists, silent when none. The Japanese card text has no 「まで」
 ##   on the Enter (「…を１枚手札に戻す」), so it is not "up to" (the English API
 ##   text agrees: "Return 1 card").
-## Rules: None
+## Rules: Q662 "Q: What happens if there is no mentioned card in the discard
+##   pile when a card is played or invades? A: The card is still played or
+##   invades, but nothing happens from the ability that activates as a
+##   result."
 ## Interactions: EBP01-062 / EBP01-065 / EBP04-083 / ESD04-006 (Godzilla vs.
 ##   Destoroyah)
 ## Implementation notes: on_when_invading fires once per zone advanced, so an

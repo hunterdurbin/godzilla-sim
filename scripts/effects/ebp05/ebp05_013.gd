@@ -14,8 +14,14 @@ extends CardEffect
 ##   ON_RAGE_CHANGED_ABILITIES): one standby entry per increase, none after
 ##   it activated this turn (10.6.3.2). Unlike the Q381 "each time"
 ##   watchers, +N Rage is one activation, as the card's reminder text says.
+##   Official Q&A: Q733 "Q: You discarded a monster card from your hand to
+##   increase 【Rage】 and resolved this card's effect, then played a copy of
+##   this card from your hand. With the 【Rage】 gained from that play, can you
+##   resolve this effect again? A: Yes, you may. Although the newly played
+##   monster card is the same card, under the rules it is treated as a card
+##   whose ability has not yet activated."
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

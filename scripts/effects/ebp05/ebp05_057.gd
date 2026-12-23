@@ -12,9 +12,12 @@ extends CardEffect
 ##   The zone mode offers all 8 opponent zones; ranks are current field
 ##   ranks. The Destoroyah destroy is mandatory when one is in play.
 ## Rules: 5.12.1.2 (the zone mode fixes its targets before destroying).
+##   Official Q&A: Q815 "Q: What are “adjacent zones”? A: “Adjacent zones” are
+##   zones connected horizontally or vertically. For example, Zone 7 is
+##   adjacent to Zones 4, 6, and 8."
 ## Interactions: EBP05-035 places this card under itself from the hand;
 ##   Destoroyah battle cards.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 const MAX_RANK := 4

@@ -18,8 +18,16 @@ extends CardEffect
 ## Rules: <Overlord> (12.11) is engine-enforced (EnterZone.can_play_monster_on_top,
 ##   hunterdurbin/godzilla-sim-issue-tracker#54), not by this script. The
 ##   Rage floor is engine-enforced (RageMover.decrease, get_rage_floor).
+##   Official Q&A: Q709: <Overlord> means "this card can only be put in your
+##   monster deck" and "once this card is played, you cannot play monster
+##   cards from then on". Q710: no monster card can be played by an effect
+##   either. Q711: a monster card can still be discarded to gain Rage. Q712
+##   "Q: While “【Rage】 cannot be reduced below 3” is in effect, if an effect
+##   would “set 【Rage】 to 0,” “reduce it by 2 from 4,” or “reduce it by half,”
+##   does it become 0, or 2 or less? A: No. In every case, it is only reduced
+##   to 3." Q764: your own battle cards are destroyed too.
 ## Interactions: None
-## Implementation notes: No official EBP05 rulings yet. Both players' cards
+## Implementation notes: Both players' cards
 ##   are destroyed by one effect: the turn player's first, then the
 ##   opponent's.
 

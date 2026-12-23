@@ -1083,7 +1083,11 @@ static func get_adjacent_zones(zone_idx: int) -> Array[int]:
 	## The SAME player's zones adjacent to zone_idx (0-indexed) — rule
 	## 4.4.5.2 without its cross-board pair (zone 8 and the opponent's zone
 	## 8). For texts that only reach "your" zones (or only the opponent's);
-	## get_adjacent_zone_refs is the whole rule.
+	## get_adjacent_zone_refs is the whole rule. Q805 (and Q565): "if this card
+	## is in Zone 8, it refers to both Zones 3 and 7. If it is in Zone 1, it
+	## refers only to Zone 2." Q815: "“Adjacent zones” are zones connected
+	## horizontally or vertically. For example, Zone 7 is adjacent to Zones 4,
+	## 6, and 8.
 	## Back row: [1][2][3][4][5], Front row: [6][7][8]
 	## Columns: 3+8, 4+7, 5+6
 	match zone_idx:
@@ -1117,7 +1121,10 @@ static func get_opponent_column_zones(zone_idx: int) -> Array[int]:
 	## Get the opponent's zone indices in the same column as the given zone.
 	## Accounts for 180° board mirroring between players. Columns between
 	## players are pairwise (4.4.5.4; hunterdurbin/godzilla-sim-issue-tracker#211
-	## row 9): every opponent faces you across this same two-player layout, so
+	## row 9; Q688/Q813: "“Same column” refers to zones aligned vertically. For
+	## example, your Zones 3 and 8 correspond to your opponent’s Zones 8 and 3
+	## as the same column."): every opponent faces you across this same
+	## two-player layout, so
 	## the indices hold for any opponent — read them on the board of the
 	## opponent the effect resolves against (ctx.opponent once resolved or
 	## named; get_opponent_column_zones_with_cards takes that board).

@@ -8,6 +8,10 @@ class_name FormatValidator
 ##   exclude_cards      : Array[String] — ban list; wins over every include above
 ##   restricted_0       : Array[String] — 0 copies allowed across monster + main
 ##   restricted_1       : Array[String] — max 1 copy across monster + main
+##                        (every version of the card counts, "+" included:
+##                        Q664 "Q: If a version of the same card without the
+##                        (   ), can I put 2 or more copies of it in my deck?
+##                        A: No, you cannot.", EBP01-077; _count_by_base)
 ##   choice_restricted  : Array[Array[String]] — pair lists; only one per pair allowed
 ## Formats without a `card_pool` (e.g. unrestricted) accept every card except
 ## the ERRATA_REPLACED_BY ones and run no other per-pool checks — standard

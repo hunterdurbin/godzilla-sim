@@ -7,7 +7,9 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: None
-## Rules: None
+## Rules: Q691 "Q: If multiple referenced cards exist, does the effect apply
+##   multiple times (e.g., double or triple)? A: No, it does not. It only
+##   checks whether the condition is met or not."
 ## Interactions: None
 ## Implementation notes: None
 

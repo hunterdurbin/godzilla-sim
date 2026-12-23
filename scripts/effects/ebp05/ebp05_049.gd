@@ -10,9 +10,12 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Any card type counts (monster, battle, strategy).
-## Rules: None
+## Rules: Q759 "Q: What is the 【Awakening】 icon? A: This icon indicates an
+##   ability that becomes active when your monster card is in or beyond a
+##   specified zone. For example, with 【Awakening 6】, it is active if your
+##   monster is in Zone 6, 7, or 8."
 ## Interactions: Same reduction as EBP02-068.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 func get_bot_tags() -> Array[String]:

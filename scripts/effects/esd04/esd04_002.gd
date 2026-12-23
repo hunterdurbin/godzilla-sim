@@ -7,7 +7,10 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: Mandatory — no skip when a valid card exists; silent when none.
-## Rules: None
+## Rules: Q661 "Q: When this card invades 2 zones, and an effect activates
+##   twice, can I evolve a Rank 4 battle card into Rank 6 with the first
+##   activation, and then evolve that Rank 6 card further with the second
+##   activation? A: Yes, you can."
 ## Interactions: None
 ## Implementation notes: on_when_invading fires once per zone advanced, so an
 ##   invade-2 discard evolves twice naturally (the second pass sees the

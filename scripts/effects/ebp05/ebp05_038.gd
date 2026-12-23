@@ -9,9 +9,10 @@ extends CardEffect
 ## Tested: Yes
 ## Known issues: None
 ## Edge cases: The discard trigger ignores rank (an effect play).
-## Rules: None
+## Rules: Q801 "Q: If this card is discarded by an opponent’s effect, who
+##   activates its effect? A: You do."
 ## Interactions: Same discard trigger as EBP01-059 / EBP04-052.
-## Implementation notes: No official EBP05 rulings yet.
+## Implementation notes: None
 
 
 const HAND_CP_PREVIEW := true

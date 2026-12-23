@@ -110,6 +110,10 @@ func play_monster(hand_index: int, state: GameState) -> void:
 	enter_zone.play_monster(player.player_id, card, EnterZone.MonsterSource.HAND)
 	# 8.5.1.1: the +1 comes once the played card is the invading monster, so
 	# its own "whenever this card's <Rage> is increased" abilities see it.
+	# Q657 "Q: I played this card from my hand and my 【Rage】 increased by 1.
+	# Does that 【Rage】 also activate this card's effect? A: Yes, it activates."
+	# Q655/Q774: a monster card played via 【Burst】 gains the 1 Rage too: "Yes,
+	# you will."
 	rage_mover.increase(player.player_id, 1, RageMover.Cause.MONSTER_PLAY, card.get("id", ""))
 
 
