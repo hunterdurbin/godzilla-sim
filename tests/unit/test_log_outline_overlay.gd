@@ -136,6 +136,20 @@ func test_a_touch_pin_toggles_and_goes_when_the_tray_closes() -> void:
 	assert_int(view.current_targets().size()).is_equal(0)
 
 
+func test_a_row_without_a_token_has_a_typed_empty_outline() -> void:
+	# A banner has no log token: row_targets() returns a typed empty array.
+	# `a if c else [] as Array[T]` cast the whole ternary instead and threw
+	# "Trying to return an array of type Array"
+	# (hunterdurbin/godzilla-sim-issue-tracker#293).
+	var row: GameLogRow = auto_free(GameLogRow.new())
+	row.setup_banner("Turn 1", true, 12)
+	var targets: Variant = row.row_targets()
+	assert_int(typeof(targets)).is_equal(TYPE_ARRAY)
+	assert_bool((targets as Array).is_typed()).is_true()
+	assert_int((targets as Array).get_typed_builtin()).is_equal(TYPE_DICTIONARY)
+	assert_int((targets as Array).size()).is_equal(0)
+
+
 func _strategy_board(mirrored: bool, zone_count: int) -> Control:
 	var state := States.make_state({})
 	var player: PlayerState = state.players[0]
