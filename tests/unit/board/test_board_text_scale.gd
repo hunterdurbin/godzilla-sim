@@ -1,9 +1,10 @@
 extends GdUnitTestSuite
 
 ## Board text scales with its board (hunterdurbin/godzilla-sim-issue-tracker#337,
-## decisions Q171/Q172): a label's size is its base × the drawn playmat
-## height over BoardTextScale.REFERENCE_HEIGHT, never under the floor, and
-## a secondary title that would go under it hides.
+## decisions Q171, Q186-b): a label's size is its base × the drawn playmat
+## height over BoardTextScale.REFERENCE_HEIGHT, never under the 12 px
+## floor, and a title too wide for its place switches to its short form
+## (or hides, when it has none).
 
 const REF := BoardTextScale.REFERENCE_HEIGHT
 
@@ -18,25 +19,48 @@ func test_the_reference_height_draws_every_base_size() -> void:
 func test_sizes_scale_with_the_height_rounded() -> void:
 	assert_int(BoardTextScale.px(28, REF * 1.5)).is_equal(42)
 	assert_int(BoardTextScale.px(14, REF * 1.5)).is_equal(21)
-	# 28 × 0.44 = 12.3
-	assert_int(BoardTextScale.px(28, REF * 0.44)).is_equal(12)
+	# 28 × 0.6 = 16.8
+	assert_int(BoardTextScale.px(28, REF * 0.6)).is_equal(17)
 	# 18 × 0.75 = 13.5 rounds up
 	assert_int(BoardTextScale.px(18, REF * 0.75)).is_equal(14)
 
 
 func test_a_size_never_goes_under_the_floor() -> void:
-	assert_int(BoardTextScale.px(14, REF * 0.44)).is_equal(BoardTextScale.FLOOR)
-	assert_int(BoardTextScale.px(12, 1.0)).is_equal(BoardTextScale.FLOOR)
-	assert_int(BoardTextScale.px(12, 0.0)).is_equal(BoardTextScale.FLOOR)
+	assert_int(BoardTextScale.FLOOR).is_equal(12)
+	assert_int(BoardTextScale.px(14, REF * 0.44)).is_equal(12)
+	assert_int(BoardTextScale.px(28, REF * 0.3)).is_equal(12)
+	assert_int(BoardTextScale.px(12, 1.0)).is_equal(12)
+	assert_int(BoardTextScale.px(12, 0.0)).is_equal(12)
 
 
-func test_a_secondary_title_shows_only_at_the_floor_or_above() -> void:
-	assert_bool(BoardTextScale.secondary_shown(12, REF)).is_true()
-	# 12 × 0.71 = 8.5 rounds to 9: still shown.
-	assert_bool(BoardTextScale.secondary_shown(12, REF * 0.71)).is_true()
-	# 12 × 0.7 = 8.4: hidden.
-	assert_bool(BoardTextScale.secondary_shown(12, REF * 0.7)).is_false()
-	assert_bool(BoardTextScale.secondary_shown(12, REF * 0.44)).is_false()
+func test_a_base_under_the_floor_keeps_it_at_the_reference_only() -> void:
+	assert_int(BoardTextScale.px(9, REF)).is_equal(9)
+	assert_int(BoardTextScale.px(9, REF * 2.0)).is_equal(18)
+	assert_int(BoardTextScale.px(9, REF * 0.9)).is_equal(12)
+	# A Head-to-head board: 640 wide at the 1280×720 base.
+	var h2h: float = 640.0 / (load("res://scenes/board/player_board.gd") as Script).get_script_constant_map()["VISIBLE_ASPECT"]
+	assert_int(BoardTextScale.px(9, h2h)).is_equal(9)
+	assert_int(BoardTextScale.px(28, h2h)).is_equal(28)
+
+
+func test_a_title_that_fits_shows_in_full() -> void:
+	assert_int(BoardTextScale.title_choice(40.0, 10.0, 40.0)).is_equal(BoardTextScale.Title.FULL)
+
+
+func test_a_title_too_wide_switches_to_its_short_form() -> void:
+	assert_int(BoardTextScale.title_choice(40.0, 10.0, 25.0)).is_equal(BoardTextScale.Title.SHORT)
+
+
+func test_a_title_whose_short_form_is_too_wide_too() -> void:
+	# A number's name keeps its short form; a title the board can do
+	# without hides.
+	assert_int(BoardTextScale.title_choice(40.0, 30.0, 20.0, true)).is_equal(BoardTextScale.Title.SHORT)
+	assert_int(BoardTextScale.title_choice(40.0, 30.0, 20.0)).is_equal(BoardTextScale.Title.NONE)
+
+
+func test_a_title_with_no_short_form_hides_when_too_wide() -> void:
+	assert_int(BoardTextScale.title_choice(40.0, -1.0, 20.0)).is_equal(BoardTextScale.Title.NONE)
+	assert_int(BoardTextScale.title_choice(40.0, -1.0, 20.0, true)).is_equal(BoardTextScale.Title.NONE)
 
 
 func test_ratio_is_the_height_over_the_reference() -> void:
@@ -89,23 +113,54 @@ func test_a_big_board_grows_its_text() -> void:
 	assert_int(_font(zone_label)).is_equal(24)
 
 
-func test_a_mini_board_hides_its_titles_and_floors_its_numbers() -> void:
+func test_a_mini_board_shortens_its_titles_and_floors_its_numbers() -> void:
 	var board := _board()
 	_draw_at(board, 130.0) # a shrunk opponent at a four-seat table
 	for title: String in ["CPTitle", "ThreatTitle", "RageTitle"]:
-		assert_bool(_label(board, title).visible).override_failure_message(title).is_false()
-	assert_int(_font(_label(board, "RageLabel"))).is_equal(roundi(28 * 130.0 / REF))
-	assert_int(_font(_label(board, "RageThreatLabel"))).is_equal(BoardTextScale.FLOOR)
+		assert_bool(_label(board, title).visible).override_failure_message(title).is_true()
+		assert_int(_font(_label(board, title))).override_failure_message(title).is_equal(12)
+	assert_str(_label(board, "ThreatTitle").text).is_equal("STR_PB_THREAT_SHORT")
+	assert_str(_label(board, "RageTitle").text).is_equal("STR_PB_RAGE_ZONE_SHORT")
+	assert_int(_font(_label(board, "RageLabel"))).is_equal(12)
+	assert_int(_font(_label(board, "RageThreatLabel"))).is_equal(12)
+	assert_int(_font(_label(board, "ThreatLabel"))).is_equal(12)
 	var zone_label: Label = board.zone_slots[0].get_node("Label")
-	assert_int(_font(zone_label)).is_equal(BoardTextScale.FLOOR)
+	assert_int(_font(zone_label)).is_equal(12)
 
 
-func test_growing_back_shows_the_titles_again() -> void:
+func test_the_reference_board_shows_its_titles_in_full() -> void:
+	var board := _board()
+	_draw_at(board, REF)
+	assert_str(_label(board, "ThreatTitle").text).is_equal("STR_PB_THREAT")
+	assert_str(_label(board, "CPTitle").text).is_equal("STR_PB_CP")
+	assert_str(_label(board, "RageTitle").text).is_equal("STR_PB_RAGE_ZONE")
+	var discard := _discard_label(board)
+	assert_bool(discard.visible).is_true()
+	assert_int(_font(discard)).is_equal(9)
+
+
+func test_the_discard_placeholder_hides_when_it_does_not_fit_at_the_floor() -> void:
+	var board := _board()
+	_draw_at(board, 60.0)
+	assert_bool(_discard_label(board).visible).is_false()
+	_draw_at(board, REF)
+	assert_bool(_discard_label(board).visible).is_true()
+
+
+func _discard_label(board: Control) -> Label:
+	for node: Node in board.find_child("DiscardInfo", true, false).get_children():
+		if node is Label and (node as Label).text == "STR_PB_DISCARD":
+			return node
+	return null
+
+
+func test_growing_back_shows_the_full_titles_again() -> void:
 	var board := _board()
 	_draw_at(board, 130.0)
 	_draw_at(board, REF)
 	for title: String in ["CPTitle", "ThreatTitle", "RageTitle"]:
 		assert_bool(_label(board, title).visible).override_failure_message(title).is_true()
+	assert_str(_label(board, "ThreatTitle").text).is_equal("STR_PB_THREAT")
 	assert_int(_font(_label(board, "RageLabel"))).is_equal(28)
 
 
@@ -115,8 +170,8 @@ func test_the_isolated_banner_scales_with_the_board() -> void:
 	board.set_isolated(true)
 	var banner: Label = board.get_node("IsolatedBanner")
 	assert_int(_font(banner)).is_equal(board.ISOLATED_FONT)
-	_draw_at(board, REF * 0.8)
-	assert_int(_font(banner)).is_equal(12)
+	_draw_at(board, REF * 0.9)
+	assert_int(_font(banner)).is_equal(14)
 	_draw_at(board, REF * 0.3)
 	assert_int(_font(banner)).is_equal(BoardTextScale.FLOOR)
 
