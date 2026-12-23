@@ -156,29 +156,8 @@ var monster_deck_view_stacked: CheckButton:
 var zone_stack_view_close: Button:
 	get: return _board.zone_stack_view_close
 
-var _VOLUME_VALUE_KEYS: Array:
-	get: return _board._VOLUME_VALUE_KEYS
-
-func _on_bug_report_pressed() -> void:
-	_board._on_bug_report_pressed()
-
-func _on_concede_pressed() -> void:
-	_board._on_concede_pressed()
-
-func _on_export_log_pressed() -> void:
-	_board._on_export_log_pressed()
-
 func _fmt_num(n: int) -> String:
 	return _board._fmt_num(n)
-
-func _on_sound_toggle_pressed() -> void:
-	_board._on_sound_toggle_pressed()
-
-func _on_music_toggle_pressed() -> void:
-	_board._on_music_toggle_pressed()
-
-func _on_main_menu_pressed() -> void:
-	_board._on_main_menu_pressed()
 
 func _resolve_translated_text(text: String) -> String:
 	return _board._resolve_translated_text(text)
@@ -519,8 +498,9 @@ func _apply_mobile_utility_buttons() -> void:
 	btn_sound_toggle.visible = false
 	btn_music_toggle.visible = false
 	btn_export_log.visible = false
-	if _board.btn_restart_lesson:
-		_board.btn_restart_lesson.visible = false
+	var restart: Button = _board.system_menu.restart_lesson_button
+	if restart:
+		restart.visible = false
 
 	# Create a styled menu button in the top-right corner
 	_mobile_menu_btn = Button.new()
@@ -577,10 +557,11 @@ func _apply_mobile_utility_buttons() -> void:
 	_mobile_menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mobile_menu_panel)
 
-	var menu_items: Array = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_CONCEDE"), _on_concede_pressed], [tr("STR_GB_MAIN_MENU"), _on_main_menu_pressed], [tr("STR_GB_EXPORT_LOG"), _on_export_log_pressed]]
+	var sys: SystemMenuController = _board.system_menu
+	var menu_items: Array = [[tr("STR_GB_REPORT_BUG"), sys.on_bug_report_pressed], [tr("STR_GB_CONCEDE"), sys.on_concede_pressed], [tr("STR_GB_MAIN_MENU"), sys.on_main_menu_pressed], [tr("STR_GB_EXPORT_LOG"), sys.on_export_log_pressed]]
 	if _table.is_lesson():
-		# Lesson menu (SystemMenuController.setup_lesson_menu): no Concede or Export Log.
-		menu_items = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_RESTART_LESSON"), _board._on_restart_lesson_pressed], [tr("STR_GB_EXIT_LESSON"), _on_main_menu_pressed]]
+		# Lesson menu (SystemMenuController's lesson menu): no Concede or Export Log.
+		menu_items = [[tr("STR_GB_REPORT_BUG"), sys.on_bug_report_pressed], [tr("STR_GB_RESTART_LESSON"), sys.on_restart_lesson_pressed], [tr("STR_GB_EXIT_LESSON"), sys.on_main_menu_pressed]]
 	for item in menu_items:
 		var btn := Button.new()
 		btn.text = item[0]
@@ -596,27 +577,23 @@ func _apply_mobile_utility_buttons() -> void:
 
 	# Sound toggle in mobile menu
 	var sound_btn := Button.new()
-	sound_btn.text = tr("STR_GB_SOUND_FMT").replace("{VAL}", tr(_VOLUME_VALUE_KEYS[GameSettings.sound_volume]))
+	sound_btn.text = sys.sound_label()
 	sound_btn.custom_minimum_size.y = btn_h
 	sound_btn.add_theme_font_size_override("font_size", 18)
 	sound_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_apply_mobile_menu_pill_style(sound_btn)
-	sound_btn.pressed.connect(func():
-		_on_sound_toggle_pressed()
-	)
+	sound_btn.pressed.connect(sys.on_sound_toggle_pressed)
 	_mobile_menu_panel.add_child(sound_btn)
 	_mobile_sound_button = sound_btn
 
 	# Music toggle in mobile menu
 	var music_btn := Button.new()
-	music_btn.text = tr("STR_GB_MUSIC_FMT").replace("{VAL}", tr(_VOLUME_VALUE_KEYS[GameSettings.music_volume]))
+	music_btn.text = sys.music_label()
 	music_btn.custom_minimum_size.y = btn_h
 	music_btn.add_theme_font_size_override("font_size", 18)
 	music_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_apply_mobile_menu_pill_style(music_btn)
-	music_btn.pressed.connect(func():
-		_on_music_toggle_pressed()
-	)
+	music_btn.pressed.connect(sys.on_music_toggle_pressed)
 	_mobile_menu_panel.add_child(music_btn)
 	_mobile_music_button = music_btn
 

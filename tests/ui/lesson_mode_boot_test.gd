@@ -69,7 +69,7 @@ func _ready() -> void:
 	assert(board.replay_recorder == null, "a lesson recorded a replay")
 
 	# --- System menu ---
-	assert(board._sys_menu._save_game_button == null, "Save Game shown in a lesson")
+	assert(board.system_menu.save_game_button == null, "Save Game shown in a lesson")
 	assert(not board.btn_concede.visible, "Concede shown in a lesson")
 	assert(not board.btn_export_log.visible, "Export Log shown in a lesson")
 	assert(not board.btn_rematch.visible, "rematch shown in a lesson")
@@ -77,7 +77,7 @@ func _ready() -> void:
 		"leave dialog still reads Leave game")
 	assert(board.btn_main_menu.text == tr("STR_GB_EXIT_LESSON"),
 		"Main Menu not renamed: %s" % board.btn_main_menu.text)
-	var restart: Button = board.btn_restart_lesson
+	var restart: Button = board.system_menu.restart_lesson_button
 	assert(restart != null and restart.visible, "no Restart button in a lesson")
 	assert(restart.text == tr("STR_GB_RESTART_LESSON"), "Restart label: %s" % restart.text)
 	await _shot("lesson_boot")
@@ -104,7 +104,7 @@ func _ready() -> void:
 	get_tree().root.add_child(loaded)
 	await _tick(30)
 	assert(not loaded._session.table.is_lesson(), "a loaded lesson snapshot booted as a lesson")
-	assert(loaded.btn_restart_lesson == null or not loaded.btn_restart_lesson.visible,
+	assert(loaded.system_menu.restart_lesson_button == null or not loaded.system_menu.restart_lesson_button.visible,
 		"a loaded lesson snapshot shows the lesson's Restart")
 	assert(loaded.turn_manager.flow_state == TurnManager.FlowState.AWAITING_ACTION,
 		"a loaded lesson snapshot never resumed: flow %d" % loaded.turn_manager.flow_state)
