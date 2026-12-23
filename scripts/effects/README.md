@@ -221,7 +221,8 @@ active card's `makes_lose_abilities(ctx, card)` (EBP05-060) whether a
 topmost monster card has lost its abilities; in an All Together counter
 phase every card of an isolated opponent has lost them too
 (`is_isolated_card`, AT-5.4.2: a rule, so no remover and no note; only in
-the live turn, `is_isolated_in_view`, #271);
+the live turn, `is_isolated_in_view`,
+hunterdurbin/godzilla-sim-issue-tracker#271);
 `EffectModule.get_effect` / `has_trigger` and `TriggerGate` consult it, so a card that lost them has no
 effect for any module — no trigger is collected, no modifier or restriction
 is read, and <Overlord> stops blocking

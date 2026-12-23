@@ -640,21 +640,33 @@ func view_is_live_turn() -> bool:
 	## Whether queries evaluate in the live turn: no counter view, or a view
 	## of the turn player's own counter (a view of the other player is a
 	## later turn, past this turn's "for the rest of the turn" effects).
-	return _counter_view_pid < 0 or _counter_view_pid == game_state.current_player_id
+	## See is_live_view.
+	return is_live_view(game_state, _counter_view_pid)
+
+
+static func is_live_view(state: GameState, view_pid: int) -> bool:
+	## Whether a counter view of `view_pid` (-1 = none) evaluates in the live
+	## turn: no view, or a view of the live turn player's own counter. The
+	## one definition of "live" — view_is_live_turn, EffectContext.is_live and
+	## through them GameState.opponent_pool's `live` read it
+	## (hunterdurbin/godzilla-sim-issue-tracker#271).
+	return view_pid < 0 or view_pid == state.current_player_id
 
 
 func view_opponents(player_id: int) -> Array[PlayerState]:
 	## `player_id`'s opponents in the turn queries evaluate in
-	## (GameState.get_opponents): the live counter phase's isolated players
-	## drop out only in the live turn; a counter view of another seat is a
-	## later counter phase, which isolates no one yet
-	## (hunterdurbin/godzilla-sim-issue-tracker#271).
-	return game_state.get_opponents(player_id, view_is_live_turn())
+	## (per view_is_live_turn): the live counter phase's isolated players drop
+	## out only in the live turn (GameState.get_opponents); a counter view of
+	## another seat is a later counter phase, which isolates no one yet
+	## (GameState.every_opponent; hunterdurbin/godzilla-sim-issue-tracker#271).
+	if view_is_live_turn():
+		return game_state.get_opponents(player_id)
+	return game_state.every_opponent(player_id)
 
 
 func is_isolated_in_view(player_id: int) -> bool:
 	## GameState.is_isolated in the turn queries evaluate in: only in the
-	## live turn (see view_opponents).
+	## live turn, per view_is_live_turn (see view_opponents).
 	return view_is_live_turn() and game_state.is_isolated(player_id)
 
 

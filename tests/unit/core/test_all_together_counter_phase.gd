@@ -156,7 +156,7 @@ func test_isolated_opponents_lose_their_abilities_until_the_counter_phase_ends()
 		if state.current_phase != CardEnums.GamePhase.COUNTER or sub != 1:
 			return
 		var pool: Array[int] = []
-		for player in state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER):
+		for player in state.opponent_pool(0, 0, CardEnums.GamePhase.COUNTER, true):
 			pool.append(player.player_id)
 		sampled.append({
 			"w1": queries.has_abilities(w1), "w2": queries.has_abilities(w2),

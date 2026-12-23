@@ -77,17 +77,26 @@ func seat_order_from(player_id: int) -> Array[int]:
 ## pid's opponents, clockwise from pid's left: [pid+1, pid+2, …, pid-1],
 ## less the isolated players (is_isolated): in a counter phase they drop out
 ## of every query and target until it ends (AT-5.4.2;
-## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). `live` false asks
-## about a projected turn (a counter view of another seat's counter phase,
-## EffectQueries.view_opponents): the live counter phase isolates no one
-## there, so every opponent (hunterdurbin/godzilla-sim-issue-tracker#271).
-## At Head-to-head, the one opponent.
-func get_opponents(player_id: int, live: bool = true) -> Array[PlayerState]:
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). At Head-to-head,
+## the one opponent. A projected turn keeps the isolated players
+## (every_opponent).
+func get_opponents(player_id: int) -> Array[PlayerState]:
+	var opponents: Array[PlayerState] = []
+	for player in every_opponent(player_id):
+		if not is_isolated(player.player_id):
+			opponents.append(player)
+	return opponents
+
+
+## pid's opponents, clockwise from pid's left, the isolated players
+## included: the opponents of a projected turn, which the live counter phase
+## does not isolate anyone in — EffectQueries.view_opponents picks between
+## this and get_opponents (hunterdurbin/godzilla-sim-issue-tracker#271). At
+## Head-to-head, the one opponent.
+func every_opponent(player_id: int) -> Array[PlayerState]:
 	var opponents: Array[PlayerState] = []
 	for offset in range(1, players.size()):
-		var seat := (player_id + offset) % players.size()
-		if not (live and is_isolated(seat)):
-			opponents.append(players[seat])
+		opponents.append(players[(player_id + offset) % players.size()])
 	return opponents
 
 
@@ -135,19 +144,23 @@ func closest_to_winning(player_ids: Array[int]) -> int:
 ## the turn player on an opponent's turn, only the counter opponent in pid's
 ## own counter phase (every opponent while none is chosen), otherwise every
 ## opponent, clockwise from pid's left. At Head-to-head, the one opponent.
-## counter_opponent_id is the live turn player's choice: a projected counter
-## phase of another seat (turn_player_id is not the live turn player, a
-## counter view) has not chosen yet, so its pool is every opponent, none
+## `live`: whether `turn_player_id`'s `phase` is the live turn, as the
+## caller's view decides it (EffectQueries.is_live_view, the one definition;
+## a trigger event is live). counter_opponent_id is the live turn player's
+## choice and isolates only in the live turn: a projected counter phase of
+## another seat has not chosen yet, so its pool is every opponent, none
 ## isolated (AT-5.4.1: chosen at the beginning of that counter phase;
 ## hunterdurbin/godzilla-sim-issue-tracker#271).
-func opponent_pool(player_id: int, turn_player_id: int, phase: CardEnums.GamePhase) -> Array[PlayerState]:
+func opponent_pool(player_id: int, turn_player_id: int, phase: CardEnums.GamePhase,
+		live: bool) -> Array[PlayerState]:
 	if turn_player_id != player_id:
 		return [players[turn_player_id]] as Array[PlayerState]
-	var live := turn_player_id == current_player_id
-	if live and phase == CardEnums.GamePhase.COUNTER and counter_opponent_id >= 0 \
+	if not live:
+		return every_opponent(player_id)
+	if phase == CardEnums.GamePhase.COUNTER and counter_opponent_id >= 0 \
 			and counter_opponent_id != player_id:
 		return [players[counter_opponent_id]] as Array[PlayerState]
-	return get_opponents(player_id, live)
+	return get_opponents(player_id)
 
 
 ## The opponents `player_id` may choose as its counter opponent: the most

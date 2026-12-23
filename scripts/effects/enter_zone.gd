@@ -75,7 +75,8 @@ static func rule_legal_zones(q: EffectQueries, player: PlayerState,
 	## The zones (0-7) `card` may enter by rule. An empty `card` asks for
 	## "any card": the card's required zones are not applied. Every
 	## opponent's blocks apply (EffectQueries.view_opponents: at Head-to-head
-	## the opponent, in a counter phase not the isolated players).
+	## the opponent; not the isolated players in the live counter phase — a
+	## counter view of another seat isolates no one).
 	var blocked: Array[int] = []
 	for blocker in q.view_opponents(player.player_id):
 		for zone_idx in q.get_opponent_blocked_zones(blocker.player_id, player.player_id):

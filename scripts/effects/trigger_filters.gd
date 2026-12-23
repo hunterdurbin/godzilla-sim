@@ -81,9 +81,11 @@ static func is_dominate(own_zone: int, opponent_zone: int) -> bool:
 ## your counter phase the counter opponent. A later "you choose a player"
 ## ruling changes only this function. At Head-to-head the pool is the one
 ## opponent, so it is the 12.10.2 comparison. An unset turn (-1) counts as
-## `player_id`'s own.
+## `player_id`'s own. `live`: whether that turn is the live one, as the
+## caller's view decides (GameState.opponent_pool; a trigger event is live,
+## so it keeps the live counter opponent and isolation whatever its turn).
 static func dominate_holds(state: GameState, player_id: int, turn_player_id: int,
-		phase: CardEnums.GamePhase) -> bool:
+		phase: CardEnums.GamePhase, live: bool) -> bool:
 	var turn: int = turn_player_id if turn_player_id >= 0 else player_id
 	return is_dominate(state.players[player_id].monster_zone,
-			state.most_advanced_zone(state.opponent_pool(player_id, turn, phase)))
+			state.most_advanced_zone(state.opponent_pool(player_id, turn, phase, live)))
