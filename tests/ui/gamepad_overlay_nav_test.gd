@@ -27,7 +27,7 @@ extends Node
 ##     reorder within Keep, Confirm resolves keep+discard.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/GamepadOverlayNavTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> GamepadOverlayNavTest
 
 func _tick(frames: int) -> void:
 	for i in range(frames):

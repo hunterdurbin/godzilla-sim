@@ -10,7 +10,7 @@ binary (e.g. `/Users/hunterdurbin/Downloads/Godot.app/Contents/MacOS/Godot`).
 | **Sim** (behavioral) | `sim/` | Bot-vs-bot self-play; seed-matched `[SimResult]` diffs detect behavior drift between branches | `./tests/sim/run_sim_diff.sh <godot> [base_ref] …` |
 | **Tooling self-tests** | `sim/test_*.sh`, `test_import_noise.sh` | The sim-diff and import tooling against a fake Godot; CI's `Tooling Self-Tests` workflow runs them on PRs touching that tooling (not a required check) | `./tests/sim/test_sim_verdicts.sh` (and the others) |
 
-Plus `ui/` — board/UI scenes run directly with `godot --headless --quit-after N res://tests/ui/<Name>.tscn` (each prints `<NAME>_PASS`; in an agent worktree run `tests/agent_user_dir.sh` first, § User data): the controller-nav tests, `ChoicePanelGeometryTest`, `BoardIntentTraceTest` (golden of the BoardIntents real input produces, ADR 0009; offer probes are not recorded), `IntentPolicyBoardTest` (a fixture IntentPolicy allowing one battle card's play into Zone 2: the offers narrow to it, every other drag, click and pad press is refused and signalled, a refused answer keeps its prompt open, looking still works; hunterdurbin/godzilla-sim-issue-tracker#184), and `StrategyZoneChoiceTest` (the strategy-zone pick of a strategy play by mouse and pad, and no pick with one free zone; hunterdurbin/godzilla-sim-issue-tracker#189), plus the tutorial's `BoardTargetsTest`, `LessonModeBootTest`, `LessonHoldTeardownTest`, `LessonRunnerTeardownTest`, `LessonLayerTest`, `LessonSelectPadNavTest` (lesson select with the controller: course, checkmarks, Continue, Exit) and `LessonPlaythroughTest` (a shipped lesson, `LESSON_PATH`, played step by step by mouse, drag or pad; `scenes/tutorial/README.md` § Tests). The board-input refactor tickets run them as their standard check; CI runs only the lesson playthroughs: `tests/ui/run_lesson_playthroughs.sh <godot> [--mode mouse|pad|mobile|all]...` plays every shipped lesson (a `lesson_course.gd` row whose file exists), one headless Godot each, polling the log for the PASS line and killing its own PID (headless Godot can wedge at exit); a non-PASS, a `SCRIPT ERROR` or no verdict in `$LESSON_TIMEOUT` (240 s) fails. The `Lesson Playthroughs` job of `tests.yml` runs the mouse mode on every PR (~1.5 min locally, +~1.5-2.5 min of CI in its own job beside Unit Tests); `nightly-sim.yml` runs pad + mobile nightly. A lesson ticket adds nothing: its file appearing in the course is enough. On a flake fix the driver's timing, don't retry. A test that builds a GameBoard sets `FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF` first (or extends `lesson_ui_driver.gd`, which does), so settings.cfg's animation speed cannot hold its presses mid-flight (`scripts/tools/check_ui_test_flight_mode.py`; hunterdurbin/godzilla-sim-issue-tracker#300). A synthetic physical joypad press in these tests needs its release event: GamepadInput injects a rebindable action once per press and drops repeats until the release (#224), so an unreleased A swallows every later A.
+Plus `ui/` — board/UI scenes, run by `tests/ui/run_ui_tests.sh` (§ UI tests): the controller-nav tests, `ChoicePanelGeometryTest`, `BoardIntentTraceTest` (golden of the BoardIntents real input produces, ADR 0009; offer probes are not recorded), `IntentPolicyBoardTest` (a fixture IntentPolicy allowing one battle card's play into Zone 2: the offers narrow to it, every other drag, click and pad press is refused and signalled, a refused answer keeps its prompt open, looking still works; hunterdurbin/godzilla-sim-issue-tracker#184), and `StrategyZoneChoiceTest` (the strategy-zone pick of a strategy play by mouse and pad, and no pick with one free zone; hunterdurbin/godzilla-sim-issue-tracker#189), plus the tutorial's `BoardTargetsTest`, `LessonModeBootTest`, `LessonHoldTeardownTest`, `LessonRunnerTeardownTest`, `LessonLayerTest`, `LessonSelectPadNavTest` (lesson select with the controller: course, checkmarks, Continue, Exit) and `LessonPlaythroughTest` (a shipped lesson, `LESSON_PATH`, played step by step by mouse, drag or pad; `scenes/tutorial/README.md` § Tests). The board-input refactor tickets run `run_ui_tests.sh` as their standard check; CI runs only the lesson playthroughs: `tests/ui/run_lesson_playthroughs.sh <godot> [--mode mouse|pad|mobile|all]...` plays every shipped lesson (a `lesson_course.gd` row whose file exists), one headless Godot each, polling the log for the PASS line and killing its own PID (headless Godot can wedge at exit); a non-PASS, a `SCRIPT ERROR` or no verdict in `$LESSON_TIMEOUT` (240 s) fails. The `Lesson Playthroughs` job of `tests.yml` runs the mouse mode on every PR (~1.5 min locally, +~1.5-2.5 min of CI in its own job beside Unit Tests); `nightly-sim.yml` runs pad + mobile nightly. A lesson ticket adds nothing: its file appearing in the course is enough. On a flake fix the driver's timing, don't retry. A test that builds a GameBoard sets `FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF` first (or extends `lesson_ui_driver.gd`, which does), so settings.cfg's animation speed cannot hold its presses mid-flight (`scripts/tools/check_ui_test_flight_mode.py`; hunterdurbin/godzilla-sim-issue-tracker#300). A synthetic physical joypad press in these tests needs its release event: GamepadInput injects a rebindable action once per press and drops repeats until the release (#224), so an unreleased A swallows every later A.
 
 **Animation smoke** (headful, not CI): `.claude/skills/verify/animation_smoke.sh <godot> [out_dir]`
 writes one screenshot per card-flight kind (`verify` skill § Animation smoke).
@@ -32,6 +32,26 @@ CI (`.github/workflows/tests.yml` on every PR and push to main, plus
 that script. It prints a digest (failure reports, SCRIPT/Parse errors,
 summary) and the full-log path; pass a suite file as `[path]` for one suite.
 It kills the headless run once gdUnit reports, so it never wedges.
+
+## UI tests
+
+`tests/ui/run_ui_tests.sh [<godot>] [<name-filter>]...` is the one verdict
+for `tests/ui/` (`<godot>` as for `run_unit_tests.sh`; filters are
+case-insensitive substrings of the test name, none = all). It runs each
+scene in its own headless Godot and kills its own PID once the verdict
+shows (`tests/lib/wait_verdict.sh`, the wedge guard the unit and lesson
+runners share). A test fails on no PASS line, a FAIL line, a `SCRIPT ERROR`,
+a non-zero exit, no verdict in `$UI_TEST_TIMEOUT` (240 s) or, for a
+`--verbose` leak check, a leak line; warnings never decide the verdict.
+
+Failures are judged against the committed `tests/ui/known_failures.txt`
+(`<TestName> | <reason> | <tracker ref>`): a failing test is **KNOWN** when
+listed and **NEW** (exit 1) when not; a listed test that passes is
+**STALE**, reported but exit 0: delete its line, so the list only shrinks.
+A brief or
+ticket never lists known UI failures: it runs the script. A new scene needs
+a row in the runner's `TESTS`, or the runner refuses to run. It makes
+sure of an agent tree's own user:// first (§ User data).
 
 ## User data: agent worktrees keep their own user://
 
@@ -58,7 +78,7 @@ symlinked one is skipped with a warning), settings at their defaults.
   it; `AGENT_USER_DIR=0` turns it off and removes the script's own
   `override.cfg` (never a foreign one, which the script refuses to touch).
 - **Who makes sure of it, before Godot starts:** `run_unit_tests.sh`,
-  `import.sh`, `ui/run_lesson_playthroughs.sh`, the harness runners,
+  `import.sh`, `ui/run_lesson_playthroughs.sh`, `ui/run_ui_tests.sh`, the harness runners,
   `sim/run_all_together_sim.sh` (which also refreshes the agent dir's
   `decklists/` from the real ones), `sim/run_sim_diff.sh` through `import.sh`
   (each snapshot/base tree is fresh, so its decklists are the real ones as of
@@ -113,6 +133,7 @@ tests/
                          # LessonRunnerTeardownTest (step engine Exit/Restart/completion leak check)
                          # LessonPlaythroughTest (a shipped lesson step by step, mouse, drag or pad)
                          # run_lesson_playthroughs.sh (every shipped lesson, headless; CI)
+                         # run_ui_tests.sh (every UI scene, headless) + known_failures.txt
 ```
 
 ## Fixture policy

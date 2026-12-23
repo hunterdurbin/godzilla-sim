@@ -20,8 +20,9 @@ extends Node
 ##     lesson 1 shows its checkmark, lesson 3 none, and a reload agrees.
 ##
 ## Run (prints LESSON_SELECT_PAD_NAV_TEST_PASS):
-##   godot --headless --path . res://tests/ui/LessonSelectPadNavTest.tscn
-## Leak check: add --verbose; no "Leaked instance" line. Headful shots:
+##   tests/ui/run_ui_tests.sh <godot> LessonSelectPadNavTest
+## Leak check (off in the runner): the scene headless with --verbose; no
+## "Leaked instance" line. Headful shots:
 ## VERIFY_SHOT_DIR=<dir>; LESSON_TEST_MOBILE=1 for the mobile layout.
 
 const FIXTURE := "res://tests/fixtures/lessons/every_step_kind.json"
