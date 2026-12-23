@@ -30,7 +30,10 @@ first (`presentation_gate`, the board's `PresentationGate` handed over by
 `GameSession.setup_bot`; woken by its `busy_changed`, capped by
 `quiet_board_ceiling` ≈ 3 s, then it acts anyway with a warning and counts
 `quiet_board_ceiling_hits`), then `config.action_delay`
-(hunterdurbin/godzilla-sim-issue-tracker#256). The bot never reads `scenes/`:
+(hunterdurbin/godzilla-sim-issue-tracker#256); a match torn down during the
+wait skips the pause. No timer is made inline in an `await` (`_timeout_after`,
+`QuietWait.start`): the coroutine would hold it, and a quit before it fires
+leaks both. The bot never reads `scenes/`:
 no gate (the sims, KAIJU rollouts, unit tests, the headless server) never
 waits.
 

@@ -29,6 +29,8 @@ var _answers: int = 0
 var _violations: int = 0
 var _waited: int = 0
 var _shots: int = 0
+## [Signal, Callable] pairs connected by run, disconnected before it returns.
+var _links: Array[Array] = []
 
 
 func run(v: Node) -> void:
@@ -43,20 +45,20 @@ func run(v: Node) -> void:
 	v.note("bot seats %s seats=%d" % [_bot_seats, v.gs.seat_count()])
 	var pin: SignalPlayerInput = v.board.session.player_input
 	var tree: SceneTree = v.board.get_tree()
-	tree.process_frame.connect(_on_frame)
-	v.tm.awaiting_player_action.connect(_on_awaiting_action)
-	v.tm.turn_started.connect(_on_turn_started)
+	_link(tree.process_frame, _on_frame)
+	_link(v.tm.awaiting_player_action, _on_awaiting_action)
+	_link(v.tm.turn_started, _on_turn_started)
 	for sig: Signal in [pin.monster_rankup_requested, pin.choice_requested,
 			pin.hand_discard_requested, pin.deck_search_requested, pin.deck_arrange_requested,
 			pin.card_select_requested, pin.hand_card_selection_requested,
 			pin.zone_target_requested, pin.zones_target_requested,
 			pin.strategy_target_requested, pin.cards_revealed_requested,
 			pin.opponent_choice_requested]:
-		sig.connect(func(...args: Array) -> void: _ask(args[0]))
-	pin.confirmation_requested.connect(_on_confirmation.unbind(2))
-	pin._answer_delivered.connect(_on_answer.bind(true))
-	v.tm.log_message.connect(_on_answer.unbind(1).bind(false))
-	v.tm.events.card_flight.connect(_on_answer.unbind(1).bind(false))
+		_link(sig, func(...args: Array) -> void: _ask(args[0]))
+	_link(pin.confirmation_requested, _on_confirmation.unbind(2))
+	_link(pin._answer_delivered, _on_answer.bind(true))
+	_link(v.tm.log_message, _on_answer.bind(false).unbind(1))
+	_link(v.tm.events.card_flight, _on_answer.bind(false).unbind(1))
 	if v.gs.current_player_id in _bot_seats:
 		_stock_bot_hand(v.gs.current_player_id)
 
@@ -64,10 +66,15 @@ func run(v: Node) -> void:
 		if not await v.until_turn(0, 400):
 			break
 		await v.wait(1.0)
+		v.note("round %d: answers=%d violations=%d waited=%d" % [_round, _answers, _violations, _waited])
 		v.board.btn_end_main.pressed.emit()
 		await v.wait(0.5)
 	await v.until_turn(0, 400)
-	tree.process_frame.disconnect(_on_frame)
+	for link: Array in _links:
+		var sig: Signal = link[0]
+		if sig.is_connected(link[1]):
+			sig.disconnect(link[1])
+	_links.clear() # the callables hold this script: a cycle otherwise
 	var hits := 0
 	for bot: BotPlayer in _bots():
 		if "quiet_board_ceiling_hits" in bot:
@@ -76,6 +83,11 @@ func run(v: Node) -> void:
 	var ok := _violations == 0 and _waited > 0 and _answers > 0
 	v.note("RESULT %s answers=%d violations=%d waited=%d ceiling_hits=%d turn=%d" % [
 			"PASS" if ok else "FAIL", _answers, _violations, _waited, hits, v.gs.turn_number])
+
+
+func _link(sig: Signal, callable: Callable) -> void:
+	sig.connect(callable)
+	_links.append([sig, callable])
 
 
 func _bots() -> Array:

@@ -273,22 +273,34 @@ func _scan_playstyle_scores(all_cards: Array[Dictionary]) -> Dictionary:
 ## The pause before every answer (a turn action, a prompt answer, a draw or
 ## next-turn confirmation): a Quiet board first, then the bot's own
 ## `action_delay` (hunterdurbin/godzilla-sim-issue-tracker#256 Q133). Only
-## with a scene tree; the sims and the KAIJU rollouts never pause.
+## with a scene tree (KAIJU rollouts have none); only a board's gate makes it
+## wait for a Quiet board. A match torn down during that wait skips the
+## pause: the answer that follows is dropped anyway, and no timer is left
+## behind at exit.
 func _delay() -> void:
 	if scene_tree:
-		await _wait_for_quiet_board()
+		if await _wait_for_quiet_board():
+			return
 		if config.action_delay > 0:
-			await scene_tree.create_timer(config.action_delay).timeout
+			await _timeout_after(config.action_delay)
 		else:
 			await Engine.get_main_loop().process_frame
 
 
+## A fresh timer's timeout, `seconds` from now. Made here, not inline in an
+## `await`: a coroutine holds what its await expression made, so it and the
+## timer would hold each other, and a quit before the timeout leaks both.
+func _timeout_after(seconds: float) -> Signal:
+	return scene_tree.create_timer(seconds).timeout
+
+
 ## Wait until `presentation_gate` is quiet: woken by its `busy_changed`, at
 ## most `quiet_board_ceiling` seconds in all, then act anyway with a warning
-## (Q136). No gate, or a quiet one: no wait.
-func _wait_for_quiet_board() -> void:
+## (Q136). No gate, or a quiet one: no wait. True when the match was torn
+## down (TurnManager.teardown) while it waited.
+func _wait_for_quiet_board() -> bool:
 	if presentation_gate == null or not presentation_gate.is_busy():
-		return
+		return false
 	var deadline_ms := Time.get_ticks_msec() + int(quiet_board_ceiling * 1000.0)
 	while presentation_gate.is_busy():
 		var left := float(deadline_ms - Time.get_ticks_msec()) / 1000.0
@@ -296,10 +308,19 @@ func _wait_for_quiet_board() -> void:
 			quiet_board_ceiling_hits += 1
 			push_warning("[Bot] p%d: the board is still busy after %.1f s; acting anyway"
 					% [bot_player_id + 1, quiet_board_ceiling])
-			return
-		var wait := QuietWait.new(presentation_gate.busy_changed,
-				scene_tree.create_timer(left).timeout)
-		await wait.done
+			break
+		await QuietWait.start(presentation_gate.busy_changed, scene_tree, left)
+		# Woken inside the code that turned the gate quiet: look again a frame
+		# on, so a source that starts straight after (the next flight group)
+		# keeps the bot waiting.
+		await scene_tree.process_frame
+		if _match_torn_down():
+			return true
+	return _match_torn_down()
+
+
+func _match_torn_down() -> bool:
+	return turn_manager != null and turn_manager.is_game_over
 
 
 func is_bot_turn() -> bool:
@@ -1596,30 +1617,33 @@ func _on_cards_revealed_requested(player_id: int, _cards: Array[Dictionary], _ti
 
 # --- Inner classes ---
 
-## One Quiet-board wait (BotPlayer._wait_for_quiet_board): `done` fires once,
-## for whichever comes first of the gate's change and the ceiling's timeout,
-## deferred so the bot never acts inside the board code that emitted it.
+## One Quiet-board wait (BotPlayer._wait_for_quiet_board): its `done` fires
+## once, for whichever comes first of the gate's change and the ceiling
+## timer's timeout. Only the timer holds the wait (neither the gate nor the
+## awaiting coroutine holds it or the timer), so a wait cut short by quitting
+## frees with the scene tree's timers instead of leaking in a cycle.
 class QuietWait extends RefCounted:
 	signal done
 
 	var _changed: Signal
-	var _timeout: Signal
+	var _fired: bool = false
 
-	func _init(changed: Signal, timeout: Signal) -> void:
-		_changed = changed
-		_timeout = timeout
-		_changed.connect(_on_changed)
-		_timeout.connect(_fire)
+	## Start a wait of at most `seconds` on `tree`; await the returned
+	## signal. The timer is made here, so the awaiting coroutine holds none.
+	static func start(changed: Signal, tree: SceneTree, seconds: float) -> Signal:
+		var wait := QuietWait.new()
+		wait._changed = changed
+		changed.connect(wait._on_changed)
+		tree.create_timer(seconds).timeout.connect(func() -> void: wait._fire())
+		return wait.done
 
 	func _on_changed(_busy: bool) -> void:
 		_fire()
 
 	func _fire() -> void:
+		if _fired:
+			return
+		_fired = true
 		if _changed.is_connected(_on_changed):
 			_changed.disconnect(_on_changed)
-		if _timeout.is_connected(_fire):
-			_timeout.disconnect(_fire)
-		_emit_done.call_deferred()
-
-	func _emit_done() -> void:
 		done.emit()
