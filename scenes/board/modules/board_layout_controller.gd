@@ -152,16 +152,17 @@ func position_hands() -> void:
 		opp_stack.offset_top = top_pad
 		opp_stack.offset_bottom = top_pad + stack_h
 
-		# Bot visibility button below opponent hand stack
-		if _board._bot_visibility_button:
-			_board._bot_visibility_button.anchor_left = 0.0
-			_board._bot_visibility_button.anchor_right = 0.0
-			_board._bot_visibility_button.anchor_top = 0.0
-			_board._bot_visibility_button.anchor_bottom = 0.0
-			_board._bot_visibility_button.offset_left = opp_stack.offset_left
-			_board._bot_visibility_button.offset_right = opp_stack.offset_right
-			_board._bot_visibility_button.offset_top = top_pad + stack_h + 4.0
-			_board._bot_visibility_button.offset_bottom = top_pad + stack_h + 4.0 + 36.0
+		# The bot-cards toggle (HandController.bot_cards_button) below the opponent hand stack
+		var bot_btn: Button = _board.hand.bot_cards_button
+		if bot_btn:
+			bot_btn.anchor_left = 0.0
+			bot_btn.anchor_right = 0.0
+			bot_btn.anchor_top = 0.0
+			bot_btn.anchor_bottom = 0.0
+			bot_btn.offset_left = opp_stack.offset_left
+			bot_btn.offset_right = opp_stack.offset_right
+			bot_btn.offset_top = top_pad + stack_h + 4.0
+			bot_btn.offset_bottom = top_pad + stack_h + 4.0 + 36.0
 
 
 ## Shrinks `btn`'s font until its text fits (mobile only; a no-op on desktop).
@@ -236,18 +237,19 @@ func apply_desktop_hand_button_stacks() -> void:
 	_board.opponent_sort_hand_button.offset_top = 10.0 + btn_h + gap
 	_board.opponent_sort_hand_button.offset_bottom = 10.0 + btn_h * 2 + gap
 
-	# Bot visibility button below sort button
-	if _board._bot_visibility_button:
-		_board._bot_visibility_button.anchor_left = 1.0
-		_board._bot_visibility_button.anchor_right = 1.0
-		_board._bot_visibility_button.anchor_top = 0.0
-		_board._bot_visibility_button.anchor_bottom = 0.0
+	# The bot-cards toggle (HandController.bot_cards_button) below the sort button
+	var bot_btn: Button = _board.hand.bot_cards_button
+	if bot_btn:
+		bot_btn.anchor_left = 1.0
+		bot_btn.anchor_right = 1.0
+		bot_btn.anchor_top = 0.0
+		bot_btn.anchor_bottom = 0.0
 		var bot_top := 10.0 + btn_h * 2 + gap * 2
-		_board._bot_visibility_button.offset_left = - (right_margin + btn_w)
-		_board._bot_visibility_button.offset_right = - right_margin
-		_board._bot_visibility_button.offset_top = bot_top
-		_board._bot_visibility_button.offset_bottom = bot_top + btn_h
-		_board._bot_visibility_button.custom_minimum_size = Vector2.ZERO
+		bot_btn.offset_left = - (right_margin + btn_w)
+		bot_btn.offset_right = - right_margin
+		bot_btn.offset_top = bot_top
+		bot_btn.offset_bottom = bot_top + btn_h
+		bot_btn.custom_minimum_size = Vector2.ZERO
 
 
 ## Turns each seat's hand face up or down for this screen; run whenever who
@@ -263,8 +265,9 @@ func _hand_face_down(seat: int) -> bool:
 		# Multiplayer: local player always face-up, opponent always face-down
 		return not _table.shows_hand(seat)
 	if _table.has_kind(TableView.SeatKind.BOT):
-		# Bot mode: P1 (human) face-up, P2 (bot) respects visibility toggle
-		return seat != 0 and not _board._bot_cards_visible
+		# Bot mode: P1 (human) face-up, P2 (bot) follows the bot-cards toggle
+		# (HandController.bot_cards_button)
+		return seat != 0 and not _board.hand.bot_cards_shown()
 	if _table.is_lesson():
 		# Lesson: the scripted seat's hand is face down, the human's face up
 		return _session.is_automated_seat(seat)

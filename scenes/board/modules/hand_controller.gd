@@ -2,8 +2,9 @@ class_name HandController
 extends Node
 
 ## Hand presentation concern, public as `GameBoard.hand`: expand/collapse
-## toggles for the local and opponent hands, hand sorting, and the temporary
-## collapse/restore used while dragging or picking cards.
+## toggles for the local and opponent hands, hand sorting, the bot-cards
+## toggle at a bot table, and the temporary collapse/restore used while
+## dragging or picking cards.
 ## scenes/board/modules/README.md, `hand_controller.gd` row.
 ##
 ## IMPORTANT: tweens always animate the existing hand Node2Ds in place —
@@ -30,6 +31,13 @@ var _table: TableView
 
 var hand_expanded: bool = false
 var opponent_hand_expanded: bool = false
+## Bot table: the Show / Hide Bot Cards toggle (null at any other table);
+## BoardLayoutController places it with the hand buttons. Read-only: built
+## by setup().
+var bot_cards_button: Button:
+	get:
+		return _bot_cards_button
+var _bot_cards_button: Button = null
 var _hand_tween: Tween = null
 var _opponent_hand_tween: Tween = null
 
@@ -48,12 +56,35 @@ func _on_match_reset() -> void:
 	opponent_hand_expanded = false
 
 
-## Wire the four hand buttons. Called from the board's _ready.
+## Wire the four hand buttons, and build the bot-cards toggle at a bot
+## table. Called from the board's _ready.
 func setup() -> void:
 	_board.hand_toggle_button.pressed.connect(_on_hand_toggle_pressed)
 	_board.sort_hand_button.pressed.connect(_on_sort_hand_pressed)
 	_board.opponent_hand_toggle_button.pressed.connect(_on_opponent_hand_toggle_pressed)
 	_board.opponent_sort_hand_button.pressed.connect(_on_opponent_sort_hand_pressed)
+	if _table.has_kind(TableView.SeatKind.BOT):
+		_build_bot_cards_button()
+
+
+## Bot table: whether the bot-cards toggle shows the bot's hand face up
+## (false at any other table).
+func bot_cards_shown() -> bool:
+	return _bot_cards_button != null and _bot_cards_button.button_pressed
+
+
+func _build_bot_cards_button() -> void:
+	_bot_cards_button = Button.new()
+	_bot_cards_button.text = tr("STR_GB_SHOW_BOT_CARDS")
+	_bot_cards_button.toggle_mode = true
+	_bot_cards_button.custom_minimum_size = Vector2(140, 36)
+	_bot_cards_button.toggled.connect(_on_bot_cards_toggled)
+	_board.add_child(_bot_cards_button)
+
+
+func _on_bot_cards_toggled(toggled_on: bool) -> void:
+	_bot_cards_button.text = tr("STR_GB_HIDE_BOT_CARDS") if toggled_on else tr("STR_GB_SHOW_BOT_CARDS")
+	_board.layout.update_hand_visibility()
 
 
 func _local_hand() -> Node2D:
