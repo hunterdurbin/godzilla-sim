@@ -20,6 +20,9 @@ func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> voi
 	var has_cost: bool = registry.has_trigger(player.hand[hand_index], "apply_play_cost")
 	var fits_unpaid: bool = has_cost and RulesEngine.battle_rank_fits_without_own_reduction(
 			queries, player, player.hand[hand_index], zone_index)
+	# Played unpaid, the card's own reduction decided nothing.
+	var unpaid_terms: Array = _play_passive_terms(player.player_id, player.hand[hand_index], zone_index, false) \
+			if fits_unpaid else []
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
 	# The play's entry comes first: its cost and the Overload at placement
 	# nest under it (CauseScope.announce_action;
@@ -36,7 +39,7 @@ func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> voi
 		_cancel(player.player_id)
 		return
 
-	check_timing.note_passive_terms(rank_terms)
+	check_timing.note_passive_terms(rank_terms if paid else unpaid_terms)
 	# Rule legality was decided when RulesEngine offered the action; the
 	# enter-zone operation does the rest: stack-on-play or Overload (11.5),
 	# placement, the log line, and the leave-play / <Enter> / "when played"
@@ -68,11 +71,11 @@ func play_strategy_card(hand_index: int, state: GameState, strategy_index: int =
 	enter_zone.play_strategy(player.player_id, card, EnterZone.Source.HAND, false, strategy_index)
 
 
-func _play_passive_terms(player_id: int, card: Dictionary, zone_index: int) -> Array:
+func _play_passive_terms(player_id: int, card: Dictionary, zone_index: int, include_own: bool = true) -> Array:
 	## EffectQueries.get_play_passive_terms, or none when nothing listens.
 	if not check_timing.passives_watched():
 		return []
-	return queries.get_play_passive_terms(player_id, card, zone_index)
+	return queries.get_play_passive_terms(player_id, card, zone_index, include_own)
 
 
 func gain_rage(hand_index: int, state: GameState) -> void:

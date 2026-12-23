@@ -1092,7 +1092,7 @@ func _counter_passive_terms(counterer_id: int, defender_id: int) -> Array:
 	return terms
 
 
-func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1) -> Array:
+func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1, include_own: bool = true) -> Array:
 	## The rank modifiers a play of `card` from the hand uses, as passive
 	## terms (see get_counter_passive_terms): get_play_rank_breakdown, plus
 	## the card's zone-specific modifier for `zone_idx` (a battle card) or
@@ -1103,7 +1103,9 @@ func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1
 	## already fits (the opponent's monster zone for a battle card, the
 	## player's own for a strategy card, as RulesEngine compares): then the
 	## modifiers decided nothing. PlayActions notes them
-	## (GameEvents.passive_applied).
+	## (GameEvents.passive_applied). `include_own` false leaves out the
+	## card's own self-modifier, as for a declined optional play cost
+	## (get_play_rank_modifier).
 	var is_battle: bool = card.get("card_type") == CardEnums.CardType.BATTLE
 	if is_battle and is_play_on_top_hosted(player_id, card, zone_idx):
 		return []
@@ -1114,7 +1116,7 @@ func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1
 	if ignores_play_rank(player_id, card):
 		# Its own text let it ignore its rank (EBP05-060): no modifier decided.
 		return [ModifierBreakdown.passive_term(player_id, CardUtils.base_id(card), GameEvents.PASSIVE_PLAY_RANK)]
-	var terms := ModifierBreakdown.passive_terms(get_play_rank_breakdown(player_id, card),
+	var terms := ModifierBreakdown.passive_terms(get_play_rank_breakdown(player_id, card, include_own),
 			GameEvents.PASSIVE_PLAY_RANK)
 	if is_battle and zone_idx >= 0:
 		if get_zone_play_rank_modifier(player_id, card, zone_idx) != 0:
