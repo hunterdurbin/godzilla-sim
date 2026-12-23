@@ -83,13 +83,14 @@ class RecordingPolicy extends IntentPolicy:
 		return str(value)
 
 
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 var _board: Node
 var _sel: SelectionController
 var _nav: GamepadBoardNav
 var _tm: TurnManager
 var _ed: BoardEditor
 var _policy := RecordingPolicy.new()
-var _mobile_before: bool
+var _settings: Dictionary = {} # SettingsOverride snapshot
 
 
 func _tick(frames: int) -> void:
@@ -141,7 +142,7 @@ func _fail(msg: String) -> void:
 
 ## Free the board (TurnManager teardown runs in its exit) before quitting.
 func _finish(code: int) -> void:
-	GameSettings.use_mobile_layout = _mobile_before
+	SettingsOverride.restore(_settings)
 	_ed = null
 	_tm = null
 	if is_instance_valid(_board):
@@ -183,7 +184,7 @@ func _stage(base_id: String) -> String:
 
 func _ready() -> void:
 	GamepadInput._map = GlyphDB.default_map()
-	_mobile_before = GameSettings.use_mobile_layout
+	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = false
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#239 row 6):
 	# the driver acts as soon as the board offers, not after the queue.

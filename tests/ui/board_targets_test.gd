@@ -13,6 +13,8 @@ extends Node
 ##   tests/ui/run_ui_tests.sh <godot> BoardTargetsTest
 ## Prints BOARD_TARGETS_TEST_PASS on success.
 
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
+
 ## The convention names of docs/tutorial/README.md § Conventions, written
 ## out by hand (the independent source of truth; the scrape below adds the
 ## names the lesson scripts actually use).
@@ -40,7 +42,7 @@ const BUTTONS := {
 	"ActionPanel/Row2/EndMain": "btn_end_main",
 }
 
-var _settings_mobile_before: bool = false
+var _settings: Dictionary = {} # SettingsOverride snapshot
 var _local_pid_before: int = -1
 var _failures: int = 0
 
@@ -60,14 +62,14 @@ func _ready() -> void:
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
 	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
-	_settings_mobile_before = GameSettings.use_mobile_layout
+	_settings = SettingsOverride.enter_memory_only()
 	_local_pid_before = NetworkManager.local_player_id
 	await get_tree().process_frame # root is busy adding this scene
 	await _run_layout("desktop P1 local", false, 0)
 	await _run_layout("desktop P2 local", false, 1)
 	await _run_layout("mobile P1 local", true, 0)
 	await _run_layout("mobile P2 local", true, 1)
-	GameSettings.use_mobile_layout = _settings_mobile_before
+	SettingsOverride.restore(_settings)
 	NetworkManager.local_player_id = _local_pid_before
 	if _failures == 0:
 		print("BOARD_TARGETS_TEST_PASS")

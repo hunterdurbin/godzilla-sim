@@ -112,8 +112,8 @@ save run before it restores the value persists it, and every later Godot in
 that user dir boots with it: the desktop pad-nav UI tests then fail on the
 mobile layout (hunterdurbin/godzilla-sim-issue-tracker#308). So a test
 restores what it changes before anything saves, or keeps the change in
-memory with nothing saving (the `tests/ui/` mobile tests and the verify
-skill's `--mobile` do the latter).
+memory with saves off (`tests/ui/` and the verify drivers do the latter:
+`scripts/settings/README.md` § Memory-only runs).
 
 `run_unit_tests.sh` (both modes), `ui/run_ui_tests.sh`,
 `ui/run_lesson_playthroughs.sh` and the verify skill's `scenario.sh` enforce
