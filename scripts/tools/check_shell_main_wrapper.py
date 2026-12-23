@@ -28,6 +28,7 @@ SCRIPTS = [
     "tests/run_unit_tests.sh",
     "tests/ui/run_ui_tests.sh",
     "scripts/tools/merge_ticket.sh",
+    "scripts/tools/check_each_commit.sh",
 ]
 
 LAST_LINE = 'main "$@"; exit $?'

@@ -104,6 +104,7 @@ CHECKS=(
 	'check_shell_main_wrapper.py'
 	'check_sim_no_head_pipes.py'
 	'check_merge_ticket.py'
+	'check_check_each_commit.py'
 	'check_run_checks.py'
 	'check_nightly_accept.py'
 	'check_sim_decklists.py'
