@@ -21,7 +21,8 @@
 # Stale class-name cache (a script added / moved / renamed outside the
 # editor; scripts/tools/check_class_cache.py) → tests/import.sh runs first.
 # Exit status: gdUnit's own exit code; 1 on parse error / crash / timeout;
-# --per-suite: 0 only when every suite passed.
+# --per-suite: 0 only when every suite passed. Either way 1 when the run
+# changed a value in user://settings.cfg ("SETTINGS LEAK", tests/settings_guard.sh).
 #
 # Wedge guard: headless Godot can hang at exit after gdUnit finishes, and a
 # parse error drops `-d` into an interactive `debug>` prompt. The run is
@@ -57,6 +58,10 @@ main() {
 		echo "run_unit_tests.sh: importing to refresh the class-name cache"
 		./tests/import.sh "$GODOT" > /dev/null || { echo "run_unit_tests.sh: tests/import.sh failed"; exit 1; }
 	fi
+
+	# A suite that persists a GameSettings value without restoring it fails
+	# the run (tests/settings_guard.sh, hunterdurbin/godzilla-sim-issue-tracker#308).
+	source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 1
 
 	# run_one <target> <plain_log>: run gdUnit on one target, write the
 	# ANSI-stripped log to <plain_log>, return gdUnit's exit code (1 on abort).
@@ -126,6 +131,7 @@ main() {
 		for b in ${BAD[@]+"${BAD[@]}"}; do echo "$b"; done
 		echo "Per-suite summary: ${#SUITES[@]} suites | $PASSED passed | $FAILED failed | $ABORTED aborted | $FAILED_TESTS failed test cases"
 		echo "Logs: $OUTDIR"
+		settings_guard_end || exit 1
 		[ $((FAILED + ABORTED)) -eq 0 ]
 		exit $?
 	fi
@@ -148,6 +154,7 @@ main() {
 		fi
 	fi
 	echo "Full log: $PLAIN"
+	settings_guard_end || exit 1
 	exit "$STATUS"
 }
 main "$@"; exit $?

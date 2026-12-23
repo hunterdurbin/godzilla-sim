@@ -10,10 +10,12 @@
 #   shots_dir     default: a new temp dir (printed)
 #
 # Exit status: 0 = PASS (scenario finished, no SCRIPT/Parse error);
-#              1 = FAIL (error, scenario failed to load, crash, or timeout).
+#              1 = FAIL (error, scenario failed to load, crash, timeout, or a
+#              changed user://settings.cfg: "SETTINGS LEAK", tests/settings_guard.sh).
 # Wedge guard: killed once "[Scenario] DONE" prints or after
 # $SCENARIO_TIMEOUT seconds (default 180).
-# SCENARIO_MOBILE=1 boots the mobile layout (in memory; settings.cfg untouched).
+# SCENARIO_MOBILE=1 boots the mobile layout (in memory; a save would persist it,
+#   which the settings.cfg guard fails).
 # SCENARIO_BOT=1 makes seat 1 the bot (a Solo v Bot game).
 # SCENARIO_SEED=<n> seeds the global RNG before the board starts (deck
 #   shuffles), so two runs draw the same hands: before/after screenshots.
@@ -38,6 +40,10 @@ if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	exit 1
 fi
 [ -f "$SCENARIO" ] || { echo "scenario.sh: no such scenario: $SCENARIO"; exit 1; }
+# A scenario that saves a setting held in memory (SCENARIO_MOBILE's
+# use_mobile_layout, say a Sound press) fails the run
+# (tests/settings_guard.sh, hunterdurbin/godzilla-sim-issue-tracker#308).
+source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 1
 mkdir -p "$SHOTS"
 LOG="$(mktemp "${TMPDIR:-/tmp}/scenario_log.XXXXXX")"
 
@@ -74,6 +80,7 @@ grep -E "SCRIPT ERROR|Parse Error" -A1 "$LOG" | grep -v "^--$"
 if grep -qE "SCRIPT ERROR|Parse Error|^\[Scenario\] FAIL" "$LOG"; then
 	STATUS=1
 fi
+settings_guard_end || STATUS=1
 if [ "$STATUS" = 0 ]; then
 	echo "SCENARIO PASS (${ELAPSED}s)"
 else

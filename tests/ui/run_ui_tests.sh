@@ -26,7 +26,8 @@
 #
 # Verdicts: PASS; KNOWN (failed, and listed in tests/ui/known_failures.txt);
 # NEW (failed, not listed); STALE (listed, but passed: delete its line).
-# Exit 0 = no NEW (STALE is reported, not failed), 1 = a NEW, 2 = usage.
+# Exit 0 = no NEW (STALE is reported, not failed), 1 = a NEW or a changed
+# user://settings.cfg ("SETTINGS LEAK", tests/settings_guard.sh), 2 = usage.
 # Logs: $UI_TEST_LOG_DIR (default a fresh mktemp -d), printed at the end.
 # A stale class-name cache runs tests/import.sh first.
 # User data: in an agent tree (a linked worktree, or CLAUDECODE set) the
@@ -116,6 +117,11 @@ main() {
 		./tests/import.sh "$GODOT" > /dev/null || { echo "run_ui_tests.sh: tests/import.sh failed" >&2; exit 2; }
 	fi
 
+	# A test that saves a setting it holds in memory (use_mobile_layout for a
+	# mobile walk) fails the run (tests/settings_guard.sh,
+	# hunterdurbin/godzilla-sim-issue-tracker#308).
+	source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 2
+
 	local pid=""
 	trap '[ -n "$pid" ] && kill -9 "$pid" 2>/dev/null; exit 130' INT TERM
 
@@ -188,6 +194,7 @@ main() {
 	echo
 	for line in ${report[@]+"${report[@]}"}; do echo "$line"; done
 	echo "UI tests: $ran run | $n_pass passed | $n_known known failures | $n_new new failures | $n_stale stale known entries | $(( $(date +%s) - total_start ))s (logs: $LOG_DIR)"
+	settings_guard_end || return 1
 	[ "$n_new" -eq 0 ]
 }
 main "$@"; exit $?
