@@ -357,7 +357,8 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 	_highlight_active_effect()
 	# Not redundant: SignalPlayerInput's override is a coroutine.
 	@warning_ignore("redundant_await")
-	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt, allow_skip)
+	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt,
+			allow_skip or matching.is_empty())
 	_unhighlight_active_effect()
 	if allow_skip and selected.is_empty() and not matching.is_empty():
 		h.log_scope.note_declined()
