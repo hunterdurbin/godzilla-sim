@@ -67,6 +67,7 @@ static func stand_in_face(stage: Node, pose: FlightPose) -> Control:
 	var face := PlayerBoardScript.make_rage_face()
 	face.top_level = true
 	face.z_index = FlightQueue.FLY_Z
+	face.add_to_group(FlightQueue.FLIGHT_CARD_GROUP)
 	face.size = pose.size
 	face.modulate.a = pose.alpha
 	stage.add_child(face)
