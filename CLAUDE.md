@@ -77,6 +77,8 @@ Each runner's README owns its commands, flags and pass contract.
 - Headful board UI: the `verify` skill — unit and harness never run the real
   GameBoard `_ready`.
 - After moving files outside the editor: `tests/import.sh` (`tests/README.md`).
+- Working in a worktree, as a subagent or beside other agents: follow
+  `docs/agents/parallel-agents.md` (logs, ports, kills, git, user data).
 
 ## Codegen & data invariants
 

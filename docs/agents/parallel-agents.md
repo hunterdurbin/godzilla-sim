@@ -1,0 +1,110 @@
+# Parallel agents
+
+Rules for an agent working a ticket beside other agents and the user's open
+Godot editor. A brief may just say "follow `docs/agents/parallel-agents.md`".
+Each rule carries its reason; the commands live in the READMEs linked.
+
+## Your workspace
+
+- **One worktree per ticket**, under `.claude/worktrees/<name>`, on its
+  ticket branch (`issue-tracker.md` § Working a ticket). Work, build and
+  test only there; another agent's worktree and the main checkout are
+  someone else's live tree.
+- **A fresh worktree has no import cache**: run `tests/import.sh <godot>`
+  before the first headless run (`tests/README.md`), or class names fail to
+  resolve.
+- **The agent cap is the coordinator's call** (currently up to 5 tickets in
+  flight). A subagent does not spawn more agents unless its brief says so.
+
+## Toolchain
+
+- Godot is `/Users/hunterdurbin/Downloads/Godot.app/Contents/MacOS/Godot`;
+  `godot` is only a zsh alias, absent in agent shells.
+- macOS has no `timeout` and no `jq`: let the runners bound their own runs
+  (they poll their logs and kill their own PIDs) and parse JSON with
+  `python3`.
+- Headless Godot can wedge at exit: poll the log for the verdict line and
+  `kill -9` the PID you started, rather than waiting on the exit.
+
+## Logs: one folder per run
+
+The unit runner, the harness runners and the verify wrappers each write to
+a fresh `mktemp -d` folder and print its path. Read the logs there. When you
+redirect a runner's stdout, give it a file in a folder of your own (your
+brief's log folder, or `mktemp -d`), never a fixed name in a shared
+scratchpad: two agents writing one `unit.log` read each other's results, and
+one killed its own run that way.
+
+## Harness ports
+
+Leave `PORT` unset when runs may overlap: since
+hunterdurbin/godzilla-sim-issue-tracker#288 every dedicated-server runner
+picks the first free port and retries the next one if its server cannot
+bind. An explicit `PORT` is never moved, so it fails when taken. Details,
+and `run_listen.sh`'s exception: `tests/harness/README.md`.
+
+## Processes
+
+Kill only the PIDs you started, with `kill -9 <pid>`. Never `pkill` or
+`killall` by pattern: the user's Godot editor and the other agents' runs
+match the same pattern.
+
+## Git
+
+- **Undo an edit with the inverse edit.** `git checkout <file>` and
+  `git restore` wipe every uncommitted change in the file, including fixes
+  that are not yours to lose.
+- **No `git stash`.** The user keeps WIP stashes; a stash plus pop that
+  stashed nothing pops theirs into your tree.
+- **Rebase rule** (user decision, 2026-12-22): never rebase or amend a
+  commit that is pushed or merged into a `feat/*` branch. Restacking a
+  local, unmerged stack is allowed;
+  hunterdurbin/godzilla-sim-issue-tracker#295 will document how.
+- **Never run `scripts/effects/generate_trigger_map.sh`** (or commit, whose
+  pre-commit hook runs it) while a headless game or harness runs in your
+  tree: it rewrites `trigger_map.gd` under the running game.
+- Commit only when the brief says so; push, merge, PRs and tracker comments
+  likewise.
+
+## Merging into a feat branch
+
+Merge only with `scripts/tools/merge_ticket.sh`
+(`issue-tracker.md` § Merging a ticket into a feat/* branch). Agents merge
+one at a time, so:
+
+1. Catch the ticket branch up with the `feat/*` branch first (merge it in),
+   so the conflict, if any, is resolved in your worktree.
+2. On a "feat moved" refusal, catch up again and retry.
+3. On a refusal over one failing test, rerun that suite alone
+   (`tests/run_unit_tests.sh <godot> <suite>`) before debugging: a lone
+   failure may be a flake or a race with another run.
+
+## User data
+
+Godot's `user://` (`~/Library/Application Support/Godot/app_userdata/Unofficial Godzilla Sim/`)
+is the user's real game data, and headful runs write it: verify scenarios,
+`tests/ui/` scenes, lesson playthroughs and the pilot. The game keeps the
+50 most recent replays and saves, so every new one deletes one of the
+user's oldest, permanently.
+
+Until hunterdurbin/godzilla-sim-issue-tracker#306 lands, back up before
+such a run and restore after it:
+
+- `settings.cfg`, `deck_select.cfg`, `deck_list_state.cfg`,
+  `tutorial_progress.cfg`;
+- the `replays/` and `saves/` folders (restore removes the files your run
+  added and puts back the ones it deleted).
+
+Once it lands, each worktree gets its own user dir through an untracked
+`override.cfg`, and the backup is no longer needed (`.claude/skills/verify/SKILL.md`).
+
+## Hand-back
+
+End with one report to your caller holding:
+
+- the branch, the commit SHA(s), and whether anything is uncommitted;
+- each check run and its verdict line (`HARNESS PASS`, the unit summary,
+  `run_checks.sh`'s result), with the log folder path;
+- any `DESIGN QUESTION:` with options and a recommendation;
+- what is left undone, and anything you started that is still running
+  (PIDs, monitors).
