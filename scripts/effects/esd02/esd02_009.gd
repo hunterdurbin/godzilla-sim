@@ -16,8 +16,8 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent", "zone_dependent"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	return owner.is_awakening(4)
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	return owner.is_awakening(4) and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func get_bot_preferred_zones() -> Array[int]:

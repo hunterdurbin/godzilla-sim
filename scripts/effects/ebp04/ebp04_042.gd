@@ -16,11 +16,17 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
-	## The -1 resolves on our turn (<Enter>).
-	return opponent_rage_reducible_now(owner, opponent, effect_handler)
+	## The -1 resolves on our turn (<Enter>), with its own condition: 3 or
+	## more rank 1 strategy cards in our discard pile.
+	return _has_three_rank_one_strategies(owner) \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if CardUtils.count(ctx.owner.discard_pile, CardUtils.is_strategy_of_rank.bind(1)) < 3:
+	if not _has_three_rank_one_strategies(ctx.owner):
 		return
 	ctx.effect_handler.reduce_rage(ctx.opponent.player_id, 1)
+
+
+static func _has_three_rank_one_strategies(player: PlayerState) -> bool:
+	return CardUtils.count(player.discard_pile, CardUtils.is_strategy_of_rank.bind(1)) >= 3

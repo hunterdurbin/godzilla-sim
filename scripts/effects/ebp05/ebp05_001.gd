@@ -36,7 +36,7 @@ func bot_wants_invasion(owner: PlayerState, opponent: PlayerState) -> bool:
 			and owner.monster_zone + 1 >= opponent.monster_zone
 
 
-func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String) -> int:
+func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, _effect_handler: EffectHandler = null) -> int:
 	# Yes / No: pay the Rage only for an advance worth arming the trigger for.
 	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_001_CONFIRM"):
 		return -1

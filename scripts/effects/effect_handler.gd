@@ -754,13 +754,6 @@ func get_effective_field_rank(card_data: Dictionary, owner_player_id: int) -> in
 	return queries.get_effective_field_rank(card_data, owner_player_id)
 
 
-func get_reducible_rage_by_opponent(player_id: int) -> int:
-	## Bot planning: how much Rage an effect of the player's opponent could
-	## take from them now (EffectQueries.get_reducible_rage_by_opponent:
-	## prevention, Rage floor).
-	return queries.get_reducible_rage_by_opponent(player_id)
-
-
 func get_half_reducible_rage_by_opponent(player_id: int) -> int:
 	## Bot planning: how much Rage reduce_rage_by_half by an effect of the
 	## player's opponent would take from them now

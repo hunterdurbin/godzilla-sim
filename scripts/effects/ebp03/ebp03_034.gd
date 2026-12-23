@@ -16,8 +16,10 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
-	## The -1 resolves on our turn (<Enter>).
-	return opponent_rage_reducible_now(owner, opponent, effect_handler)
+	## The -1 resolves on our turn (<Enter>), and only once we pay its cost: a
+	## strategy card from our hand to discard.
+	return owner.hand.any(CardUtils.is_strategy) \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func on_enter(ctx: EffectContext) -> void:

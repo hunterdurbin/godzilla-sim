@@ -71,6 +71,7 @@ CHECKS=(
 	'check_card_condition_keyword_gate.py'
 	'check_card_mandatory_prompts.py'
 	'check_card_turn_phase_reads.py'
+	'check_bot_hint_rage_reads.py'
 	'check_card_base_source.py'
 	'check_trigger_gate_reads.py'
 	'check_effects_seat_arithmetic.py'
