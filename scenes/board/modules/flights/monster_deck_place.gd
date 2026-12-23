@@ -27,6 +27,11 @@ func _init(on_board: PlayerBoardScript) -> void:
 	board = on_board
 
 
+## On its board's side: the board's `is_viewers_board`.
+func is_viewers_side() -> bool:
+	return board.is_viewers_board()
+
+
 func _leaving_hold(leg: FlightLeg) -> LeavingHold:
 	return Leaving.new(self, leg)
 

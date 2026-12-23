@@ -140,6 +140,67 @@ func test_an_unrevealed_search_flies_face_down_for_the_opponent() -> void:
 	assert_bool(faces.has(false)).override_failure_message("it never shows its face").is_false()
 
 
+## Lets the queue drain.
+func _drain() -> void:
+	await _watch(func(_flying: Array) -> void: pass)
+
+
+## Each flying card's `Card.is_viewers_card` while the queue drains.
+func _viewers_flags() -> Array[bool]:
+	var flags: Array[bool] = []
+	await _watch(func(flying: Array) -> void:
+		for c: Control in flying:
+			flags.append(c.is_viewers_card))
+	return flags
+
+
+func test_a_draw_flight_is_the_viewers_card_only_on_the_viewers_side() -> void:
+	# Custom card-back mode 1 ("myself only") shows the custom back on the
+	# viewer's cards only: the opponent's draw flies as theirs
+	# (hunterdurbin/godzilla-sim-issue-tracker#302). The boards watch from
+	# seat 0 (PlayerBoard.viewer_seat's default).
+	_seats[1].sync_to_state(_player(1, {"main_deck": _deck(3)}))
+	_seats[1].set_hand_face_down(true)
+	await get_tree().process_frame
+	var theirs := CardFlight.make(["X"], _loc(1, LogPlace.AREA_DECK), _loc(1, LogPlace.AREA_HAND),
+			CardFlight.CAUSE_DRAW, 1)
+	_queue.enqueue_all([CardFlight.for_viewer(theirs, 0)] as Array[Dictionary])
+	_seats[1].sync_to_state(_player(1, {"main_deck": _deck(2), "hand": [{"face_down": true, "id": "opponent_0"}]}))
+	_seats[1].set_hand_face_down(true)
+	var their_flags: Array[bool] = await _viewers_flags()
+	assert_bool(their_flags.is_empty()).override_failure_message("nothing flew").is_false()
+	assert_bool(their_flags.has(true)).override_failure_message("the opponent's draw flew as the viewer's card") \
+			.is_false()
+
+	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(3)}))
+	await get_tree().process_frame
+	_queue.enqueue(CardFlight.make(["D0"], _loc(0, LogPlace.AREA_DECK), _loc(0, LogPlace.AREA_HAND),
+			CardFlight.CAUSE_DRAW, 2))
+	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(3).slice(1), "hand": [Cards.battle(1, 1000, "D0")]}))
+	var own_flags: Array[bool] = await _viewers_flags()
+	assert_bool(own_flags.is_empty()).override_failure_message("nothing flew").is_false()
+	assert_bool(own_flags.has(false)).override_failure_message("the viewer's draw flew as another seat's card") \
+			.is_false()
+
+
+func test_a_face_down_card_leaving_the_opponents_hand_is_stood_in_as_theirs() -> void:
+	# The hand's place stands it in where it stood (HandPlace), face down:
+	# it takes the leg's side, not Card's own-card default (#302).
+	_seats[1].sync_to_state(_player(1, {"hand": [Cards.battle(1, 1000, "H0")]}))
+	_seats[1].set_hand_face_down(true)
+	await get_tree().process_frame
+	_queue.enqueue(CardFlight.make(["H0"], _loc(1, LogPlace.AREA_HAND), _loc(1, LogPlace.AREA_DISCARD),
+			CardFlight.CAUSE_EFFECT_DISCARD, 1))
+	var standing := BoardReads.stand_ins(_root)
+	assert_int(standing.size()).override_failure_message("nothing stands in for the hand card").is_equal(1)
+	if standing.is_empty():
+		return
+	assert_bool(standing[0].is_face_down).is_true()
+	assert_bool(standing[0].is_viewers_card).is_false()
+	_seats[1].sync_to_state(_player(1, {}, ["H0"]))
+	await _drain()
+
+
 func test_a_reveal_flips_the_card_in_place_on_the_deck() -> void:
 	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(3)}))
 	await get_tree().process_frame

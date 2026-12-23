@@ -79,8 +79,14 @@ var skip_effect_load: bool = false # Skip loading effect scripts (e.g. in deck b
 ## Whether this card is the viewer's own, for custom card-back mode 1
 ## ("myself only"): PlayerBoard sets it from its `viewer_seat`. A card no
 ## board owns (outside a match: the deck builder, card zoom, a hand) keeps
-## true and shows the custom back.
-var is_viewers_card: bool = true
+## true and shows the custom back. A change redraws a face-down card's back.
+var is_viewers_card: bool = true:
+	set(value):
+		if value == is_viewers_card:
+			return
+		is_viewers_card = value
+		if is_face_down:
+			_update_display()
 
 # Drag state
 var is_dragging: bool = false

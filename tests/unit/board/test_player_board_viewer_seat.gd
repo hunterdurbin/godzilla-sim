@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 ## leaves NetworkManager's seat alone.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+const CardScript := preload("res://scenes/cards/card.gd")
 const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
@@ -17,6 +18,10 @@ var _saved_names: Array[String] = []
 var _saved_back_loaded: bool = false
 var _saved_custom_back: Texture2D = null
 var _saved_default_back: Texture2D = null
+## Card's back textures are static (shared by every card): saved and put back.
+var _saved_card_back_loaded: bool = false
+var _saved_card_custom_back: Texture2D = null
+var _saved_card_default_back: Texture2D = null
 
 
 func before_test() -> void:
@@ -26,6 +31,9 @@ func before_test() -> void:
 	_saved_back_loaded = PlayerBoardScript._card_back_cache_loaded
 	_saved_custom_back = PlayerBoardScript._custom_card_back_tex
 	_saved_default_back = PlayerBoardScript._default_card_back_tex
+	_saved_card_back_loaded = CardScript._card_back_loaded
+	_saved_card_custom_back = CardScript._custom_card_back_texture
+	_saved_card_default_back = CardScript._default_card_back_texture
 
 
 func after_test() -> void:
@@ -35,6 +43,9 @@ func after_test() -> void:
 	PlayerBoardScript._card_back_cache_loaded = _saved_back_loaded
 	PlayerBoardScript._custom_card_back_tex = _saved_custom_back
 	PlayerBoardScript._default_card_back_tex = _saved_default_back
+	CardScript._card_back_loaded = _saved_card_back_loaded
+	CardScript._custom_card_back_texture = _saved_card_custom_back
+	CardScript._default_card_back_texture = _saved_card_default_back
 	ReplayData.pending_replay = null
 
 
@@ -141,3 +152,42 @@ func test_the_replay_viewer_sets_viewer_seat_and_leaves_network_managers_seat() 
 	assert_int(viewer.player_boards[1].viewer_seat).is_equal(0)
 	assert_str(BoardReads.rage_row_order(viewer.player_boards[0]).back()).is_equal("RageTitle")
 	assert_str(BoardReads.rage_row_order(viewer.player_boards[1]).back()).is_equal("ThreatRow")
+
+
+func test_a_late_viewer_seat_re_flags_the_hand_cards_and_redraws_their_backs() -> void:
+	# SeatContainer swaps a board's side after its hand is drawn
+	# (hunterdurbin/godzilla-sim-issue-tracker#302): the hand's cards follow,
+	# not only the discard card, and a face-down one redraws its back.
+	GameSettings.custom_card_back_mode = 1
+	var custom := ImageTexture.create_from_image(Image.create(2, 2, false, Image.FORMAT_RGBA8))
+	CardScript._card_back_loaded = true
+	CardScript._custom_card_back_texture = custom
+	CardScript._default_card_back_texture = ImageTexture.create_from_image(
+			Image.create(2, 2, false, Image.FORMAT_RGBA8))
+	var board: Control = auto_free(load("res://scenes/board/PlayerBoard.tscn").instantiate())
+	board.player_id = 1
+	board.viewer_seat = 0
+	var hand: CardManager = auto_free(load("res://scenes/cards/CardManager.tscn").instantiate())
+	add_child(hand)
+	board.hand_manager = hand
+	add_child(board)
+	var state := States.make_state({"p1": {"hand": [Real.instance("EBP05-022"), Real.instance("EBP05-022")]}})
+	board.sync_to_state(state.players[1])
+	board.set_hand_face_down(true)
+	var cards: Array[Control] = hand.get_cards()
+	assert_int(cards.size()).is_equal(2)
+	if cards.is_empty():
+		return
+	var first: Control = cards[0]
+	for card in cards:
+		assert_bool(card.is_viewers_card).is_false()
+	assert_object(BoardReads.card_back_texture(first)).is_not_same(custom)
+
+	board.viewer_seat = 1
+	for card in cards:
+		assert_bool(card.is_viewers_card).is_true()
+	assert_object(BoardReads.card_back_texture(first)).is_same(custom)
+
+	board.viewer_seat = 0
+	assert_bool(first.is_viewers_card).is_false()
+	assert_object(BoardReads.card_back_texture(first)).is_not_same(custom)
