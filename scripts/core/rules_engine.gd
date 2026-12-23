@@ -36,18 +36,32 @@ static func battle_rank_limit(state: GameState, player_id: int) -> int:
 ## Whether `card`, still in `player`'s hand, may be played into `zone_index`
 ## by rank without its own play-rank reduction — what a declined optional
 ## play cost leaves (CardEffect.apply_play_cost: EBP04-045, ESC01-001;
-## hunterdurbin/godzilla-sim-issue-tracker#333). The same rank cost as
-## can_play_battle_card_at_zone against battle_rank_limit (AT-5.3.2.1), every
-## other modifier and the card's zone modifier kept; rule legality is not
-## re-asked (the play was offered).
+## hunterdurbin/godzilla-sim-issue-tracker#333): the rank cost
+## can_play_battle_card_at_zone checks, less EffectQueries.get_own_play_rank_modifier;
+## every other modifier and the card's zone modifier stay. Rule legality is
+## not re-asked (the play was offered).
 static func battle_rank_fits_without_own_reduction(q: EffectQueries, player: PlayerState,
 		card: Dictionary, zone_index: int) -> bool:
+	return _battle_rank_fits(q, player, card, zone_index, false)
+
+
+## The rank cost of playing battle card `card` from `player`'s hand into
+## `zone_index` (8.2.1; at All Together against the most advanced opponent's
+## zone, AT-5.3.2.1): its rank with the play-rank modifiers and its zone
+## modifier is at most battle_rank_limit. A zone whose battle card hosts the
+## card on top ignores its rank (EBP05-031), as does a card whose own text
+## lets it (EffectQueries.ignores_play_rank, EBP05-060). `with_own` false
+## leaves out the card's own self-modifier (battle_rank_fits_without_own_reduction).
+static func _battle_rank_fits(q: EffectQueries, player: PlayerState, card: Dictionary,
+		zone_index: int, with_own: bool) -> bool:
 	if q.is_play_on_top_hosted(player.player_id, card, zone_index) \
 			or q.ignores_play_rank(player.player_id, card):
 		return true
 	var rank: int = int(card.get("rank", 99))
-	rank += q.get_play_rank_modifier(player.player_id, card, false)
+	rank += q.get_play_rank_modifier(player.player_id, card)
 	rank += q.get_zone_play_rank_modifier(player.player_id, card, zone_index)
+	if not with_own:
+		rank -= q.get_own_play_rank_modifier(player.player_id, card)
 	return rank <= battle_rank_limit(q.game_state, player.player_id)
 
 
@@ -178,20 +192,12 @@ func get_valid_zones_for_card(card: Dictionary, player: PlayerState, opponent: P
 
 
 func can_play_battle_card_at_zone(card: Dictionary, zone_index: int, player: PlayerState, _opponent: PlayerState) -> bool:
-	## Cost legality (rank vs the opponent's monster zone — at All Together
-	## the most advanced opponent's, AT-5.3.2.1 — with modifiers) is
-	## checked here; rule legality is asked of EnterZone. A zone whose battle
-	## card hosts the card on top ignores its rank (EBP05-031), as does a card
-	## whose own text lets it (EffectQueries.ignores_play_rank, EBP05-060).
+	## Cost legality (rank vs the opponent's monster zone, 8.2.1 — at All
+	## Together the most advanced opponent's, AT-5.3.2.1 — with modifiers:
+	## _battle_rank_fits) is checked here; rule legality is asked of EnterZone.
 	if card.get("card_type") != CardEnums.CardType.BATTLE:
 		return false
-	if queries.is_play_on_top_hosted(player.player_id, card, zone_index) \
-			or queries.ignores_play_rank(player.player_id, card):
-		return EnterZone.is_rule_legal(queries, player, card, zone_index, false)
-	var effective_rank: int = card.get("rank", 99)
-	effective_rank += queries.get_play_rank_modifier(player.player_id, card)
-	effective_rank += queries.get_zone_play_rank_modifier(player.player_id, card, zone_index)
-	if effective_rank > battle_rank_limit(queries.game_state, player.player_id):
+	if not _battle_rank_fits(queries, player, card, zone_index, true):
 		return false
 	return EnterZone.is_rule_legal(queries, player, card, zone_index, false)
 

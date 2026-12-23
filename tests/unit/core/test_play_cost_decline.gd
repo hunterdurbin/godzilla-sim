@@ -15,6 +15,15 @@ const Cards := preload("res://tests/fixtures/cards.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
 
 const ZONE_3 := 2
+const PATH_MINUS_1 := "test://play_cost_decline_minus_1"
+
+
+## An active strategy card: "Battle cards in your hand are rank -1."
+class MinusOne:
+	extends CardEffect
+
+	func get_play_rank_modifier_for_card(_ctx: EffectContext, target_card: Dictionary) -> int:
+		return -1 if CardUtils.is_battle(target_card) else 0
 
 
 func _blue_battle(id: String) -> Dictionary:
@@ -27,12 +36,19 @@ func _godzilla_battle(id: String) -> Dictionary:
 	return Cards.battle(2, 2000, id, [CardEnums.CardTrait.GODZILLA])
 
 
+func _minus_one_strategy() -> Dictionary:
+	var card := Cards.strategy(1, "MINUS-1")
+	card["effect_script"] = PATH_MINUS_1
+	return card
+
+
 func _play(state: GameState, answers: Dictionary = {}) -> Dictionary:
 	## Offer-check then play hand card 0 into zone 3 as the current player.
 	## Returns the session plus "cancelled" (GameEvents.play_cancelled count).
 	var input := ScriptedPlayerInput.new()
 	input.answers = answers
 	var s := States.make_session(state, input)
+	(s["effect_handler"] as EffectHandler).registry.register_for_test(PATH_MINUS_1, MinusOne.new())
 	var rules: RulesEngine = s["rules"]
 	var player := state.get_current_player()
 	s["offered"] = rules.get_playable_battle_cards(player, RulesEngine.any_opponent(state, player)).has(0) \
@@ -119,6 +135,32 @@ func test_manda_head_to_head_declined_plays_when_rank_fits_and_cancels_when_not(
 	var s2 := await _play(short, {"select_hand_card": [-1]})
 	assert_bool(bool(s2["offered"])).is_true()
 	_assert_cancelled(short, s2, "EBP04-045")
+
+
+func test_manda_with_no_cost_to_pay_is_not_offered_when_only_its_reduced_rank_fits() -> void:
+	# Only blue cards in hand: no discard, so no -2 (the CardEffect.apply_play_cost
+	# contract); every opponent's monster in zone 2 or less, rank 3 is not offered.
+	var state := States.make_table(4, {
+		"p0": {"hand": [Real.instance("EBP04-045"), _blue_battle("BLUE-ONLY")], "monster_zone": 3},
+		"p1": {"monster_zone": 2}, "p2": {"monster_zone": 1}, "p3": {"monster_zone": 2}})
+	var s := States.make_session(state, ScriptedPlayerInput.new())
+	var rules: RulesEngine = s["rules"]
+	var p0 := state.players[0]
+	assert_array(rules.get_playable_battle_cards(p0, state.players[3])).not_contains([0])
+	assert_array(rules.get_valid_zones_for_card(p0.hand[0], p0, state.players[3])).is_empty()
+
+
+func test_manda_head_to_head_plays_with_another_cards_reduction_and_no_cost_to_pay() -> void:
+	# Rank 3, a strategy's -1, the opponent in zone 2: offered at rank 2. No
+	# non-blue battle card to discard: the cost is declined and the play must
+	# go ahead — the hook's old re-check (3 <= zone 2, ignoring the -1)
+	# cancelled it and the same play was offered again, forever.
+	var state := States.make_state({
+		"p0": {"hand": [Real.instance("EBP04-045"), _blue_battle("BLUE-ONLY")], "monster_zone": 1,
+				"strategy_zones": [_minus_one_strategy()]},
+		"p1": {"monster_zone": 2}})
+	var s := await _play(state)
+	_assert_played(state, s, "EBP04-045")
 
 
 # --- ESC01-001 Godzilla(1954): rank 8, may discard a <Godzilla> card for -4 ---

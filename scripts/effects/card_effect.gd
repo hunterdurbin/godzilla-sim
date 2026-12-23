@@ -389,6 +389,12 @@ func apply_play_cost(_ctx: EffectContext, _zone_index: int) -> bool:
 	## when its rank fits without its own play-rank reduction
 	## (RulesEngine.battle_rank_fits_without_own_reduction), else the play is
 	## cancelled (card back to hand); an unpaid monster alternate cost cancels.
+	## Contract for a battle card's optional cost: the card's own play-rank
+	## modifier (get_play_rank_modifier_for_card on itself) must equal what
+	## the cost pays for, and be nonzero only while the cost is payable — the
+	## engine offers the play with it and drops exactly it on a decline
+	## (EffectQueries.get_own_play_rank_modifier). EBP04-045: -2 only while
+	## the hand holds a non-blue battle card to discard.
 	## zone_index is the target zone (0-indexed), or -1 for monsters.
 	return true
 

@@ -1067,9 +1067,9 @@ func apply_play_cost(player_id: int, card_data: Dictionary, zone_index: int) -> 
 	check_timing.note_effect_resolving(player_id, card_data)
 	var saved := check_timing.open_controller(player_id, card_data)
 	@warning_ignore("redundant_await")
-	var proceed: bool = await effect.apply_play_cost(ctx, zone_index)
+	var paid: bool = await effect.apply_play_cost(ctx, zone_index)
 	check_timing.close_controller(saved)
-	return proceed
+	return paid
 
 
 func move_zone_stack(player: PlayerState, from_zone: int, to_zone: int) -> void:

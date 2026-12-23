@@ -746,38 +746,43 @@ func get_effective_threat_level(player_id: int) -> int:
 
 
 
-func get_play_rank_modifier(player_id: int, card: Dictionary, include_own: bool = true) -> int:
+func get_play_rank_modifier(player_id: int, card: Dictionary) -> int:
 	## Get total play rank modifier for a card being played from hand.
 	## Checks the card's own effect (self-modifier) and active strategy cards.
-	## `include_own` false leaves out the card's own self-modifier — the
-	## reduction an optional play cost pays for (EBP04-045, ESC01-001;
-	## RulesEngine.battle_rank_fits_without_own_reduction).
-	return ModifierBreakdown.sum(get_play_rank_breakdown(player_id, card, include_own))
+	return ModifierBreakdown.sum(get_play_rank_breakdown(player_id, card))
+
+
+func get_own_play_rank_modifier(player_id: int, card: Dictionary) -> int:
+	## The card's own self-modifier to its play rank from the hand (its
+	## get_play_rank_modifier_for_card; e.g. EBP02-068) — the breakdown entry
+	## whose source is the card itself, zone -1. 0 for a card that stacks on
+	## play (its modifier is zone-specific: get_zone_play_rank_modifier).
+	## For a card with an optional play cost it is the reduction the cost pays
+	## for (EBP04-045, ESC01-001): RulesEngine.battle_rank_fits_without_own_reduction
+	## and PlayActions leave it out of a declined play
+	## (hunterdurbin/godzilla-sim-issue-tracker#333).
+	var card_effect := get_effect(card)
+	if not card_effect:
+		return 0
+	var ctx := _build_context(player_id, card)
+	for zi in range(8):
+		if card_effect.stacks_on_play(ctx, zi):
+			return 0
+	return card_effect.get_play_rank_modifier_for_card(ctx, card)
 
 
 
 
-func get_play_rank_breakdown(player_id: int, card: Dictionary, include_own: bool = true) -> Array:
+func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
 	## Play rank modifiers for a card being played from hand, with source
 	## attribution (the card's own effect, battle cards in zones and active
-	## strategy cards). `include_own` as in get_play_rank_modifier.
+	## strategy cards).
 	var entries: Array = []
 	var player := game_state.players[player_id]
 
-	# Check the card's own effect (self-modifier, e.g. EBP02-068)
-	var card_effect := get_effect(card) if include_own else null
-	if card_effect:
-		var ctx := _build_context(player_id, card)
-		# If the card uses zone stacking, its rank modifier is zone-specific
-		# and handled by get_zone_play_rank_modifier instead of here.
-		var uses_stacking := false
-		for zi in range(8):
-			if card_effect.stacks_on_play(ctx, zi):
-				uses_stacking = true
-				break
-		if not uses_stacking:
-			ModifierBreakdown.append(entries, "play_rank",
-				card_effect.get_play_rank_modifier_for_card(ctx, card), card, -1, player_id)
+	# The card's own effect (self-modifier, e.g. EBP02-068).
+	ModifierBreakdown.append(entries, "play_rank",
+		get_own_play_rank_modifier(player_id, card), card, -1, player_id)
 
 	# Battle cards in zones (top card only) that lower the rank of cards in
 	# the hand (e.g. EBP05-023 Mothra Larva).
@@ -1092,7 +1097,7 @@ func _counter_passive_terms(counterer_id: int, defender_id: int) -> Array:
 	return terms
 
 
-func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1, include_own: bool = true) -> Array:
+func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1) -> Array:
 	## The rank modifiers a play of `card` from the hand uses, as passive
 	## terms (see get_counter_passive_terms): get_play_rank_breakdown, plus
 	## the card's zone-specific modifier for `zone_idx` (a battle card) or
@@ -1103,9 +1108,7 @@ func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1
 	## already fits (the opponent's monster zone for a battle card, the
 	## player's own for a strategy card, as RulesEngine compares): then the
 	## modifiers decided nothing. PlayActions notes them
-	## (GameEvents.passive_applied). `include_own` false leaves out the
-	## card's own self-modifier, as for a declined optional play cost
-	## (get_play_rank_modifier).
+	## (GameEvents.passive_applied).
 	var is_battle: bool = card.get("card_type") == CardEnums.CardType.BATTLE
 	if is_battle and is_play_on_top_hosted(player_id, card, zone_idx):
 		return []
@@ -1116,7 +1119,7 @@ func get_play_passive_terms(player_id: int, card: Dictionary, zone_idx: int = -1
 	if ignores_play_rank(player_id, card):
 		# Its own text let it ignore its rank (EBP05-060): no modifier decided.
 		return [ModifierBreakdown.passive_term(player_id, CardUtils.base_id(card), GameEvents.PASSIVE_PLAY_RANK)]
-	var terms := ModifierBreakdown.passive_terms(get_play_rank_breakdown(player_id, card, include_own),
+	var terms := ModifierBreakdown.passive_terms(get_play_rank_breakdown(player_id, card),
 			GameEvents.PASSIVE_PLAY_RANK)
 	if is_battle and zone_idx >= 0:
 		if get_zone_play_rank_modifier(player_id, card, zone_idx) != 0:
