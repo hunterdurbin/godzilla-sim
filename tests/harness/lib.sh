@@ -9,7 +9,7 @@ HARNESS_PIDS=""
 
 # Agent worktrees keep their own user:// (hunterdurbin/godzilla-sim-issue-tracker#306):
 # each runner calls agent_user_dir_ensure before its first Godot.
-source tests/agent_user_dir.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../agent_user_dir.sh"
 
 # Remember a background process this runner started.
 harness_track() {

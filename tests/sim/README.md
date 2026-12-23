@@ -327,6 +327,12 @@ it looks in the dir Godot reads (`user://decklists`), then in
 `$SIM_DECKLIST_DIR` when set — the game itself reads only the former, so
 `decks_with_cards.sh` lists a deck found only in `$SIM_DECKLIST_DIR` as
 `@/abs/path` (its name would go `[SimFatal]`).
+The sim's Godot runs never touch the real user dir
+(hunterdurbin/godzilla-sim-issue-tracker#306, `tests/README.md` § User
+data): `tests/import.sh` gives each snapshot/base tree its own user://,
+whose `decklists/` is a fresh copy of the real ones taken at the start of
+the run (so names resolve as `decklists.py`, which reads the real dir, says);
+`run_all_together_sim.sh` refreshes its tree's copy each run.
 `scripts/tools/check_sim_decklists.py` pins it to the GDScript. The coverage
 step reads the files the head runs actually loaded (their `[SimDeck]` lines)
 and resolves a pair's names itself only when its runs printed none. For rules-engine changes pick decks

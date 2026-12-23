@@ -11,20 +11,21 @@ such as `<Godot.app>/Contents/MacOS/Godot` on macOS).
 
 ## User data: your worktree's own user://
 
-In an agent worktree `smoke.sh`, `scenario.sh` (so `animation_smoke.sh`) and
-the harness runners first write an untracked `override.cfg` that gives the
-tree its own user:// and print `agent user dir: <path>`
-(`tests/agent_user_dir.sh`, hunterdurbin/godzilla-sim-issue-tracker#306):
-saves, replays, game logs, `settings.cfg` and `deck_select.cfg` land there,
-never in the user's real game data, whose 50-newest pruning would delete
-their real saves and replays. The dir is
+**Work from a worktree, never the main checkout.** `smoke.sh`, `scenario.sh`
+(so `animation_smoke.sh`) and the harness runners first write an untracked
+`override.cfg` that gives the tree its own user:// and print
+`agent user dir: <path>` (`tests/agent_user_dir.sh`,
+hunterdurbin/godzilla-sim-issue-tracker#306): saves, replays, game logs,
+`settings.cfg` and `deck_select.cfg` land there, never in the user's real
+game data, whose 50-newest pruning would delete their real saves and
+replays. It applies in a linked worktree or whenever `CLAUDECODE` is set
+(any Claude Code shell); `AGENT_USER_DIR=0` turns it off. The dir is
 `~/Library/Application Support/godzilla-sim-agent-<dir>-<hash>/`, seeded
 with copies of the real card art, custom assets and decklists; settings
 start at the defaults. Before a Godot you start yourself (a temporary
 driver scene, a `tests/ui/` scene) run `tests/agent_user_dir.sh`: it does
-the same and prints the dir. The main checkout keeps the real user dir
-(`AGENT_USER_DIR=1` isolates it too); details in `tests/README.md` § User
-data.
+the same and prints the dir. Never export from a worktree. Details:
+`tests/README.md` § User data.
 
 ## Smoke run: engine/logic changes
 

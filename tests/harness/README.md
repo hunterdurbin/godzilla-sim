@@ -35,7 +35,8 @@ summary line (`/tmp/godzilla_harness.XXXXXX`: `server.log`, `g<i>_a.log`,
 `run_listen.sh`'s port is a UDP one (ENet); its dir
 (`/tmp/godzilla_listen.XXXXXX`, or `$LOGDIR`) holds `host.log`,
 `client.log`, `shots_host/`, `shots_client/`.
-In an agent worktree every runner first gives the tree its own user://
+In an agent worktree (or any Claude Code shell: `CLAUDECODE`) every runner
+first gives the tree its own user://
 (`tests/agent_user_dir.sh`, hunterdurbin/godzilla-sim-issue-tracker#306):
 the server and every client of that run share it, never the real game's
 folder. It prints `agent user dir: <path>`; `tests/README.md` § User data.

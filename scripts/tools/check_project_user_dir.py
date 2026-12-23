@@ -8,7 +8,8 @@ their Godot runs never touch the user's real saves, replays and settings.
 Godot writes every setting it loaded, the override.cfg ones included, into
 project.godot whenever it saves the project settings (the editor does on a
 settings change). Committed, that would move every player's user:// to a new
-empty folder. Fails when project.godot sets either key, or when override.cfg
+empty folder. Fails when project.godot sets either key (feature-tagged
+forms such as `config/use_custom_user_dir.macos` included), or when override.cfg
 is tracked. Fix: delete the two lines from project.godot; `git rm --cached
 override.cfg`.
 
@@ -21,7 +22,7 @@ import sys
 
 from gd_ratchet import ROOT
 
-KEY = re.compile(r"^config/(use_custom_user_dir|custom_user_dir_name)\s*=", re.M)
+KEY = re.compile(r"^config/(use_custom_user_dir|custom_user_dir_name)(\.[\w.]+)?\s*=", re.M)
 
 
 def bad_lines(text):
@@ -35,6 +36,11 @@ def self_test():
         ('[application]\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="a"\n',
          ["config/use_custom_user_dir", "config/custom_user_dir_name"]),
         ('[application]\n; config/use_custom_user_dir=true\n', []),
+        ('[application]\nconfig/use_custom_user_dir.macos=true\n',
+         ["config/use_custom_user_dir.macos"]),
+        ('[application]\nconfig/custom_user_dir_name.linux.debug = "a"\n',
+         ["config/custom_user_dir_name.linux.debug"]),
+        ('[application]\nconfig/custom_user_dir_names=1\n', []),
     ]
     ok = True
     for text, want in cases:
