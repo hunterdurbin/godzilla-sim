@@ -161,7 +161,7 @@ class Leaving:
 	## leaves it out until it comes back, with no stand-in).
 	func _take_off(k: int) -> Control:
 		if leg.comes_back():
-			if leg.kind == FlightQueue.KIND_SHOWCASE:
+			if leg.is_showcase():
 				_pile()._on_away(self, k)
 			return null
 		return _pile()._on_took_off(self, k)

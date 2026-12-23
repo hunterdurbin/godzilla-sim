@@ -13,10 +13,9 @@ extends RefCounted
 ## DiscardPlace, its deck a DeckPlace, its rage stack a RagePlace —, its
 ## rage supply a RageSupplyPlace, each zone and strategy zone a
 ## FieldPlace and the monster a MonsterPlace, sharing the board's
-## FieldHolds, and its monster deck a MonsterDeckPlace; the migration-only
-## `LegacyPlace` is left for an area no flight names, until it goes),
-## the replay viewer's hand panels (HandPanelPlace; both hands share
-## HandPlace) and the tests' FakePlace. Every real place passes
+## FieldHolds, and its monster deck a MonsterDeckPlace: a place for every
+## LogPlace area), the replay viewer's hand panels (HandPanelPlace; both
+## hands share HandPlace) and the tests' FakePlace. Every real place passes
 ## tests/unit/board/test_flight_place_contract.gd.
 ##
 ## A place is named by its LogPlace location (`FlightQueue.places`,

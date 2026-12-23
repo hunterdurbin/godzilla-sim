@@ -152,11 +152,6 @@ var _monster_place: MonsterPlace = null
 ## The monster deck as a flight place (`flight_place`; made on first use):
 ## it holds nothing, posing the monster deck.
 var _monster_deck_place: MonsterDeckPlace = null
-## A place of any other area, by "area|index" (`flight_place`): none is
-## named today; the migration-only LegacyPlace, posing the board's raw
-## geometry, until it goes (hunterdurbin/godzilla-sim-issue-tracker#266
-## step 5).
-var _flight_places: Dictionary[String, FlightPlace] = {}
 ## Per strategy slot, the ids of the battle cards placed under its card in
 ## the last synced state (EBP05-058): its stack badge leaves out the ones
 ## still flying there (FieldHolds, LogPlace.AREA_STRATEGY).
@@ -1245,8 +1240,9 @@ func deck_shown_count() -> int:
 ## DiscardPlace, the main deck its DeckPlace, the rage stack its RagePlace,
 ## the rage supply its RageSupplyPlace, each zone and strategy zone its
 ## FieldPlace, the monster its MonsterPlace (whatever `index`: it is one
-## place) and the monster deck its MonsterDeckPlace; any other area the
-## migration-only LegacyPlace (none is named today).
+## place) and the monster deck its MonsterDeckPlace. Those are every
+## LogPlace area a flight names; any other is an error, and null (no place:
+## the queue flies nothing to or from it).
 func flight_place(area: String, index: int = -1) -> FlightPlace:
 	if FieldPlace.AREAS.has(area):
 		return _field_flight_place(area, index)
@@ -1264,10 +1260,8 @@ func flight_place(area: String, index: int = -1) -> FlightPlace:
 		return _rage_flight_place()
 	if area == LogPlace.AREA_RAGE_SUPPLY:
 		return _rage_supply_flight_place()
-	var key := "%s|%d" % [area, index]
-	if not _flight_places.has(key):
-		_flight_places[key] = LegacyPlace.new(self, area, index)
-	return _flight_places[key]
+	push_error("PlayerBoard.flight_place: no flight place for area '%s'" % area)
+	return null
 
 
 ## FlightQueue.clear: every place of this board resets (its holds do
@@ -1282,8 +1276,6 @@ func reset_flight_places() -> void:
 	_rage_supply_flight_place().reset()
 	_monster_deck_flight_place().reset()
 	for place: FieldPlace in _all_field_places():
-		place.reset()
-	for place: FlightPlace in _flight_places.values():
 		place.reset()
 
 
@@ -1473,22 +1465,6 @@ static func show_after_flight(card: Control) -> void:
 	card.mouse_filter = card.get_meta(_META_IN_FLIGHT)
 	card.remove_meta(_META_IN_FLIGHT)
 	card.modulate.a = 1.0
-
-
-## Global rect a flight leaves from or lands on for `area` (LogPlace) on
-## this board: the pile, the hand's cards' bounds, a zone or strategy slot.
-## A monster flight names the zone it left or reached (CardFlight; index
-## 0-7), not where the monster stands now. Empty when it is not shown.
-func flight_rect(area: String, index: int = -1) -> Rect2:
-	if area == LogPlace.AREA_MONSTER and index >= 0:
-		area = LogPlace.AREA_ZONE
-	var rects := log_location_rects(area, index, false)
-	if rects.is_empty():
-		return Rect2()
-	var out := rects[0]
-	for r: Rect2 in rects:
-		out = out.merge(r)
-	return out
 
 
 func set_hand_face_down(face_down: bool) -> void:

@@ -1,30 +1,19 @@
 #!/usr/bin/env python3
-"""PlayerBoard's card-flight methods are reached only through places.
+"""PlayerBoard's old card-flight methods stay gone: places replaced them.
 
 FlightQueue reaches each end of a card flight through a FlightPlace
 (docs/architecture/maintainability-patterns.md § T4,
-hunterdurbin/godzilla-sim-issue-tracker#265). The ratchet bans the twelve
-PlayerBoard methods the queue used to drive itself. One still exists —
-flight_rect — and lives on only behind the migration-only LegacyPlace,
-which no place kind uses any more (T4b step 5 deletes both).
-The hand's three — claim_hand_departures, claim_hand_arrivals,
-land_hand_card — went with the hand's own place (T4a step 2), the
-discard pile's two — hold_departures, release_departure — with its own
-place (T4a step 3), hold_count with the rage stack's (T4b step 2), and
-hold_arrivals, land_arrival, release_flight_holds, flight_target and
-field_card with the monster's and the monster deck's (MonsterPlace,
-MonsterDeckPlace; T4b step 4); they stay banned so they cannot come back.
-The deck's own place (T4a step 4) removed no call: each LegacyPlace call
-it made, the rage stack or the field made too; nor did the zones' and
-strategy zones' (FieldPlace, T4b step 3): the monster made each.
+hunterdurbin/godzilla-sim-issue-tracker#265,
+hunterdurbin/godzilla-sim-issue-tracker#266). The twelve PlayerBoard
+methods the queue used to drive itself are all deleted; the check bans
+their names so they cannot come back.
 
 Flags a call of one of them (`name(` or `.name(`, not its `func` line)
-under scripts/ and scenes/ outside scenes/board/player_board.gd, which
-defines them. Today's calls are grandfathered in
-flight_place_methods_allowlist.txt, a ratchet that only shrinks: each
-adapter takes its rows out, and the list is empty after T4b. A single-line
-pattern grep: a method passed as a Callable without its parentheses slips
-through. Tests (tests/) and the verify scenarios are not scanned.
+under scripts/ and scenes/ outside scenes/board/player_board.gd.
+flight_place_methods_allowlist.txt is empty and stays empty: reach a
+board place through its FlightPlace instead. A single-line pattern grep:
+a method passed as a Callable without its parentheses slips through.
+Tests (tests/) and the verify scenarios are not scanned.
 
 Usage: python3 scripts/tools/check_flight_place_methods.py [--update]
 """
@@ -55,7 +44,7 @@ def gd_files():
 
 
 def method_calls(path, lines):
-    """(key, line number) for each call of the twelve banned methods
+    """(key, line number) for each call of the twelve banned names
     outside the owner."""
     if path == OWNER:
         return
@@ -95,10 +84,10 @@ def main(argv):
         for key, line in method_calls(path, read_lines(path)):
             hits.add(key, "%s:%d" % (path, line))
     return run(argv, hits, ALLOWLIST,
-               "Calls of PlayerBoard's flight methods (twelve banned, one still on PlayerBoard) still waiting for their place's adapter (§ T4).",
+               "Calls of PlayerBoard's old flight methods (twelve banned, none left; § T4). Stays empty.",
                "check_flight_place_methods.py", "NEW flight method call",
                "Reach a board place through its FlightPlace (PlayerBoard.flight_place(area, index):"
-               " hold, pose, take_off, land, reset), not through PlayerBoard's flight methods"
+               " hold, pose, take_off, land, reset); PlayerBoard's old flight methods are gone"
                " (docs/architecture/maintainability-patterns.md § T4).")
 
 
