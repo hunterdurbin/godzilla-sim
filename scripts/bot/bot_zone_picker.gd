@@ -458,7 +458,10 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 	## `whose`: the battle cards a destroy around the zone reaches
 	## (DestructionEngine.zone_and_adjacent_refs). The bot's own cards it
 	## reaches (its zone 8, from the opponent's zone 8: 4.4.5.2; EBP01-064)
-	## are lost: their CP comes off the zone's score.
+	## are lost: their CP comes off the zone's score. A destroy's target
+	## prompt's cards that cannot be destroyed are picked last
+	## (prefer_destroyable).
+	valid_zones = prefer_destroyable(opponent.player_id, valid_zones)
 	var mz := player.monster_zone
 	var can_win := mz == 8 or (mz == 7 and _bot.find_invade_card_with_steps(player, 2) >= 0)
 
@@ -545,13 +548,50 @@ func _declared_zone_target(target_player_id: int, valid_zones: Array[int], promp
 
 
 func _pick_own_zone_target(valid_zones: Array[int], player: PlayerState) -> int:
-	## Pick one of the bot's own zones (for placement, movement, etc.)
+	## Pick one of the bot's own zones (for placement, movement, etc.). A
+	## destroy's target prompt's cards that cannot be destroyed are picked
+	## last (prefer_destroyable).
+	valid_zones = prefer_destroyable(player.player_id, valid_zones)
 	var mz := player.monster_zone
 	var priority := _bot._get_zone_priority(mz)
 	for z in priority:
 		if z in valid_zones:
 			return z
 	return valid_zones[0]
+
+
+func destroyable_zones(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
+	## While a destroy's target prompt is open
+	## (DestructionEngine.is_destroy_target_prompt_open), the zones of
+	## `valid_zones` whose card the destroy can destroy
+	## (DestructionEngine.can_destroy_card); every zone otherwise.
+	var handler: EffectHandler = _bot.effect_handler
+	if handler == null or handler.destruction == null \
+			or not handler.destruction.is_destroy_target_prompt_open():
+		return valid_zones
+	var target: PlayerState = _bot.game_state.players[target_player_id]
+	var out: Array[int] = []
+	for z in valid_zones:
+		if handler.destruction.can_destroy_card(target, target.get_zone_top_card(z)):
+			out.append(z)
+	return out
+
+
+func prefer_destroyable(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
+	## destroyable_zones, or every zone when none is destroyable. A destroy
+	## may target a card that cannot be destroyed (Q804;
+	## hunterdurbin/godzilla-sim-issue-tracker#322): the bot does so only
+	## when forced (an exact count with nothing else left) or when its own
+	## resolving card declares the pick (CardEffect.get_bot_zone_target).
+	var destroyable := destroyable_zones(target_player_id, valid_zones)
+	return destroyable if not destroyable.is_empty() else valid_zones
+
+
+func skips_protected_only(target_player_id: int, valid_zones: Array[int], allow_skip: bool) -> bool:
+	## A skippable destroy target prompt offering only cards the destroy
+	## cannot destroy: the bot declines it, as it picks none of them in a
+	## multi-zone up-to prompt.
+	return allow_skip and destroyable_zones(target_player_id, valid_zones).is_empty()
 
 
 # --- Strategy target ---

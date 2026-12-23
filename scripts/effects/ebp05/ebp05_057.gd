@@ -10,7 +10,7 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: Either mode may be chosen even when it would destroy nothing.
 ##   The zone mode offers all 8 opponent zones; ranks are current field
-##   ranks. The Destoroyah destroy is mandatory when one can be destroyed.
+##   ranks. The Destoroyah destroy is mandatory when one is in play.
 ## Rules: 5.12.1.2 (the zone mode fixes its targets before destroying).
 ## Interactions: EBP05-035 places this card under itself from the hand;
 ##   Destoroyah battle cards.
