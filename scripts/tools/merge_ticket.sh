@@ -26,6 +26,11 @@
 #      (`git merge --ff-only`), so what lands is byte-for-byte what passed,
 #      still a --no-ff merge commit with the ticket as its second parent.
 #
+# The worktree's creation, guards and removal are
+# scripts/tools/lib/temp_worktree.sh (shared with check_each_commit.sh): its
+# path is checked to be a fresh directory under $TMPDIR, never this tree,
+# before anything is written there or removed.
+#
 # Why a temporary worktree: Godot never runs against the target tree, which
 # may have the editor open (a headless run there fights the editor over
 # .godot/ and the imported files), and a failed suite leaves nothing to undo
@@ -51,16 +56,14 @@ main() {
 
 	refuse() { echo "merge_ticket.sh: REFUSED: $*" >&2; exit 1; }
 
+	# Read whole on source, like main itself.
+	source "$(dirname "$0")/lib/temp_worktree.sh" || refuse "cannot read scripts/tools/lib/temp_worktree.sh"
+
 	[ -n "$TICKET" ] || refuse "usage: scripts/tools/merge_ticket.sh <ticket-branch> [godot_binary]"
-	if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
-		refuse "Godot binary not found: $GODOT (pass it as \$2 or set GODOT_BIN)"
-	fi
-	# A relative path would resolve against the test worktree once the child
-	# scripts cd there.
-	case "$GODOT" in
-		/*) ;;
-		*/*) GODOT="$(cd "$(dirname "$GODOT")" && pwd)/$(basename "$GODOT")" ;;
-	esac
+	# Absolutised: a relative path would resolve against the test worktree
+	# once the child scripts cd there.
+	GODOT_ARG="$GODOT"
+	GODOT="$(tw_godot "$GODOT")" || refuse "Godot binary not found: $GODOT_ARG (pass it as \$2 or set GODOT_BIN)"
 
 	REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || refuse "not inside a git work tree"
 	cd "$REPO" || exit 1
@@ -81,32 +84,23 @@ main() {
 		exit 0
 	fi
 
-	WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/merge_ticket.XXXXXX")" && pwd -P)"
-	WT="$WORK/tree"
-	# The child scripts start Godot with `--path .` from inside $WT, so its
-	# command line never names $WT, and an interrupted run orphans it (a
-	# background job ignores SIGINT): find our Godot by its working directory.
-	kill_tree_godot() {
-		local pid cwd
-		for pid in $(pgrep -f -- '--headless --path \.' 2>/dev/null); do
-			cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
-			case "$cwd" in "$WT"|"$WT"/*) kill -9 "$pid" 2>/dev/null ;; esac
-		done
-	}
+	tw_make "$REPO" merge_ticket || refuse "cannot create a temporary directory under ${TMPDIR:-/tmp}"
+	WORK="$TW_WORK"
+	WT="$TW_WT"
+	# The child scripts start Godot from inside $WT, and an interrupted run
+	# orphans it (a background job ignores SIGINT): tw_kill_godot finds our
+	# Godot by its arguments or its working directory.
 	cleanup() {
-		kill_tree_godot
 		if [ "${MERGE_TICKET_KEEP:-0}" = 1 ]; then
+			tw_kill_godot
 			echo "merge_ticket.sh: kept the test worktree at $WT (git worktree remove --force $WT)"
 		else
-			git -C "$REPO" worktree remove --force "$WT" 2>/dev/null
-			rm -rf "$WORK"
-			git -C "$REPO" worktree prune 2>/dev/null
+			tw_remove
 		fi
 	}
 	trap cleanup EXIT
 
-	git worktree add --detach "$WT" "$START_SHA" > /dev/null 2>&1 \
-		|| refuse "cannot create a test worktree at $WT"
+	tw_add "$START_SHA" 2> /dev/null || refuse "cannot create a test worktree at $WT"
 	if git show-ref --verify --quiet "refs/heads/$TICKET"; then
 		MSG="Merge branch '$TICKET' into $TARGET"
 	else
@@ -154,6 +148,7 @@ main() {
 		}
 	}
 
+	tw_check || refuse "$WT is not the test worktree; '$TARGET' is untouched"
 	if ! git -C "$WT" merge --no-ff --no-edit -m "$MSG" "$TICKET_SHA" > "$WORK/merge.log" 2>&1; then
 		CONFLICTS="$(git -C "$WT" diff --name-only --diff-filter=U)"
 		regenerate_translations

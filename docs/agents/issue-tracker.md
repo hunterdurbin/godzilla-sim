@@ -76,8 +76,9 @@ sub-issues are the queue, worked in sub-issue order. All open tracks:
    Before calling a ticket of stacked commits or branches done (and after
    any rebase, restack or `--no-verify` amend, which skip the pre-commit
    hook), check every commit, not only the tip:
-   `scripts/tools/check_each_commit.sh <base>..<tip> [<godot>]`
-   (`scripts/tools/README.md`).
+   `scripts/tools/check_each_commit.sh <feat>..<ticket-tip> [<godot>]`, the
+   feat tip as the base (`scripts/tools/README.md`). It costs about one
+   `run_checks.sh` per commit.
 4. **Stop on a `DESIGN QUESTION`.** When the ticket leaves a decision that is
    the user's (a rules interpretation, a behaviour change with trade-offs,
    scope), stop and report `DESIGN QUESTION:` with the options and your
