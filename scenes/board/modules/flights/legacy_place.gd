@@ -18,7 +18,8 @@ extends FlightPlace
 ## Until then the queue still makes the monster's stand-ins and fits a card
 ## in a pose's rect: these poses are the board's raw geometry
 ## (`FlightPose.at_rect` of `flight_rect`), and `take_off` returns no
-## stand-in.
+## stand-in. Only the monster holds its arriving cards (`holds_cards`):
+## the monster deck shows no card a flight could hide.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
@@ -51,6 +52,12 @@ func _reset() -> void:
 		board.release_flight_holds()
 
 
+## Whether this place hides its arriving cards on the board: the
+## monster's (PlayerBoard.hold_arrivals is the monster's only).
+func holds_cards() -> bool:
+	return area == LogPlace.AREA_MONSTER and is_instance_valid(board)
+
+
 ## The board's raw geometry of this place.
 func rect_pose() -> FlightPose:
 	return FlightPose.at_rect(board.flight_rect(area, index) if is_instance_valid(board) else Rect2())
@@ -74,7 +81,7 @@ class Leaving:
 		if leg.is_stack or not is_instance_valid(legacy.board):
 			return null
 		var id := leg.id_at(k)
-		if leg.kind == FlightQueue.KIND_SHOWCASE and leg.comes_back():
+		if leg.kind == FlightQueue.KIND_SHOWCASE and leg.comes_back() and legacy.holds_cards():
 			# An activation's card hides at its place only once it takes off.
 			legacy.board.hold_arrivals(legacy.area, [id], false, legacy.index)
 		return null
@@ -90,7 +97,7 @@ class Arriving:
 
 	func start() -> void:
 		var legacy := _legacy()
-		if is_instance_valid(legacy.board) and not leg.comes_back():
+		if legacy.holds_cards() and not leg.comes_back():
 			legacy.board.hold_arrivals(legacy.area, leg.ids(), leg.kind == FlightQueue.KIND_SHOWCASE,
 					legacy.index)
 
@@ -107,7 +114,7 @@ class Arriving:
 
 	func _land(k: int) -> void:
 		var legacy := _legacy()
-		if not is_instance_valid(legacy.board):
+		if not legacy.holds_cards():
 			return
 		var ids := leg.ids()
 		var landing: Array = ids if leg.is_stack else ids.slice(k, k + 1)

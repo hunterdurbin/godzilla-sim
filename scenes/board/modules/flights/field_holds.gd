@@ -14,9 +14,12 @@ extends RefCounted
 ## no index (-1, the wildcard: a play from under a strategy card whose
 ## zone is unknown) holds every place of its area; the monster is one
 ## place, whatever zone a flight names (`spot_index`); the strategy badge
-## counts the whole area (`ids_flying_to`). The places are FieldPlace (a
-## zone, a strategy zone) and, until MonsterPlace, the monster's
-## LegacyPlace through PlayerBoard's `hold_arrivals` / `land_arrival`.
+## counts the whole area (`ids_flying_to`); a stand-in at the whole
+## area (-1: the strategy card it was under has left) stands over every
+## place of the area, so stand-in depth counts across it (`depth`). The
+## places are FieldPlace (a zone, a strategy zone) and, until MonsterPlace,
+## the monster's LegacyPlace through PlayerBoard's `hold_arrivals` /
+## `land_arrival`.
 ##
 ## Held per place by id, as each lands: a card of the same id elsewhere (a
 ## mirror match's other monster) stays shown.
@@ -24,13 +27,24 @@ extends RefCounted
 ## The cards held or the synced cards changed: the board redraws the field.
 signal changed
 
-## The areas held here.
-const AREAS: Array[String] = [LogPlace.AREA_ZONE, LogPlace.AREA_STRATEGY, LogPlace.AREA_MONSTER]
 
 ## The cards flying to a place and not landed yet, in the order held.
 var _arrivals: Array[Arrival] = []
 ## Each place's synced cards (`note_cards`).
-var _spots: Array[Spot] = []
+var _synced: Array[SyncedCards] = []
+## The stand-ins the field places made and have not freed (`depth`).
+var _stand_ins: Array[StandIn] = []
+
+
+## The areas held here: FieldPlace's, and the monster (its entry goes with
+## MonsterPlace, hunterdurbin/godzilla-sim-issue-tracker#266 step 4). A
+## function, not a const: GDScript folds no array concatenation into a
+## constant.
+static func areas() -> Array[String]:
+	var out: Array[String] = []
+	out.assign(FieldPlace.AREAS)
+	out.append(LogPlace.AREA_MONSTER)
+	return out
 
 
 ## The index a place of `area` is held at: the monster is one place
@@ -44,7 +58,7 @@ static func spot_index(area: String, index: int) -> int:
 ## Showcase's play): the place shows the card under it meanwhile, not
 ## nothing. Nothing for an area not on the field.
 func hold(area: String, index: int, card_ids: Array, show_under: bool) -> void:
-	if not AREAS.has(area):
+	if not areas().has(area):
 		return
 	for id: Variant in card_ids:
 		_arrivals.append(Arrival.new(area, spot_index(area, index), str(id), show_under))
@@ -97,39 +111,74 @@ func ids_flying_to(area: String) -> Array[String]:
 ## Place `area` / `index`'s top card and the card right under it in the
 ## last synced state ({} for none).
 func note_cards(area: String, index: int, top: Dictionary, under: Dictionary) -> void:
-	var at := spot_index(area, index)
-	for spot in _spots:
-		if spot.area == area and spot.index == at:
-			spot.top = top
-			spot.under = under
-			return
-	_spots.append(Spot.new(area, at, top, under))
+	var synced := _synced_at(area, index)
+	if synced:
+		synced.top = top
+		synced.under = under
+		return
+	_synced.append(SyncedCards.new(area, spot_index(area, index), top, under))
 
 
 ## Place `area` / `index`'s top card in the last synced state (a copy; {}
 ## for none).
 func top_card(area: String, index: int) -> Dictionary:
-	var spot := _spot(area, index)
-	return spot.top.duplicate() if spot else {}
+	var synced := _synced_at(area, index)
+	return synced.top.duplicate() if synced else {}
 
 
 ## The card right under place `area` / `index`'s top card in the last
 ## synced state (a copy; {} for none).
 func under_card(area: String, index: int) -> Dictionary:
-	var spot := _spot(area, index)
-	return spot.under.duplicate() if spot else {}
+	var synced := _synced_at(area, index)
+	return synced.under.duplicate() if synced else {}
 
 
-## Forget every synced card (a rematch: the board starts empty).
-func forget_cards() -> void:
-	_spots.clear()
+## Drop every card held and forget every synced card and stand-in (a
+## rematch: the board starts empty, whether or not the queue was cleared).
+func clear() -> void:
+	_synced.clear()
+	_stand_ins.clear()
+	if _arrivals.is_empty():
+		return
+	_arrivals.clear()
+	changed.emit()
 
 
-func _spot(area: String, index: int) -> Spot:
+## Stand-in `card` was made at place `area` / `index` (a zone's, a strategy
+## zone's), `below` stand-ins down (FlightQueue.FLY_Z - below): it counts
+## toward `depth` until it is freed or `forget_stand_ins`.
+func add_stand_in(area: String, index: int, card: Control, below: int) -> void:
+	_stand_ins.append(StandIn.new(area, index, card, below))
+
+
+## Forget the stand-ins made at place `area` / `index` (its place reset and
+## frees them).
+func forget_stand_ins(area: String, index: int) -> void:
+	_stand_ins = _stand_ins.filter(func(s: StandIn) -> bool: return not s.is_at(area, index))
+
+
+## How far down a new stand-in at place `area` / `index` is drawn: under
+## every stand-in, not freed yet, at the place or over it — its own, and
+## those at the whole area (-1); for -1, every place of the area. 0 for
+## none.
+func depth(area: String, index: int) -> int:
+	var live: Array[StandIn] = []
+	var out := 0
+	for s in _stand_ins:
+		if not s.is_live():
+			continue
+		live.append(s)
+		if s.area == area and (s.index == index or s.index < 0 or index < 0):
+			out = maxi(out, s.below + 1)
+	_stand_ins = live
+	return out
+
+
+func _synced_at(area: String, index: int) -> SyncedCards:
 	var at := spot_index(area, index)
-	for spot in _spots:
-		if spot.area == area and spot.index == at:
-			return spot
+	for synced in _synced:
+		if synced.area == area and synced.index == at:
+			return synced
 	return null
 
 
@@ -176,7 +225,7 @@ class Arrival:
 
 
 ## A place's synced cards: its top card and the card right under it.
-class Spot:
+class SyncedCards:
 	extends RefCounted
 
 	var area: String
@@ -189,3 +238,28 @@ class Spot:
 		index = at_index
 		top = on_top
 		under = beneath
+
+
+## A stand-in a field place made: its place, its card (which may be
+## freed: read it only through `is_live`) and how far down it is drawn.
+class StandIn:
+	extends RefCounted
+
+	var area: String
+	var index: int
+	var card: Control
+	var below: int
+
+	func _init(at_area: String, at_index: int, stood: Control, depth_below: int) -> void:
+		area = at_area
+		index = at_index
+		card = stood
+		below = depth_below
+
+	## Whether it was made at place `at_area` / `at_index` itself.
+	func is_at(at_area: String, at_index: int) -> bool:
+		return area == at_area and index == at_index
+
+	## Whether its card is not freed nor queued to be.
+	func is_live() -> bool:
+		return is_instance_valid(card) and not card.is_queued_for_deletion()

@@ -156,17 +156,6 @@ const PLAY_CAUSES: Array[String] = [
 	CardFlight.CAUSE_PLAY_BATTLE, CardFlight.CAUSE_PLAY_STRATEGY, CardFlight.CAUSE_PLAY_MONSTER,
 ]
 
-## Areas on the field: a card leaving one is stood in for at once, and
-## leaves or lands as a card fitted to its slot (FieldPlace.fitted_xf: a
-## zone's or a strategy zone's place poses it so; the monster's stand-in and
-## fit are still the queue's, `_stand_in_field` / `_stand_in_stack`, until
-## MonsterPlace). A flight from one to another (a field move) flies its
-## stack as one card, the top one (stacked cards move together, 3.2.4;
-## hunterdurbin/godzilla-sim-issue-tracker#246).
-const FIELD_AREAS: Array[String] = [
-	LogPlace.AREA_ZONE, LogPlace.AREA_STRATEGY, LogPlace.AREA_MONSTER,
-]
-
 ## Seconds, at speed 1.0.
 const FLIGHT_TIME := 0.35
 const STAGGER := 0.08
@@ -303,12 +292,12 @@ class Entry:
 		stand_ins.resize(ids().size())
 
 	## Whether the cards fly as one stack, a field move (from and to
-	## FIELD_AREAS): only the first (top) card is drawn, and the flight
-	## lands once.
+	## field areas, `is_field_area`): only the first (top) card is drawn,
+	## and the flight lands once.
 	## A Showcase (a play from under a strategy card, an activation) is not.
 	func is_stack() -> bool:
-		return not is_showcase() and FIELD_AREAS.has(LogPlace.area_of(from())) \
-				and FIELD_AREAS.has(LogPlace.area_of(to()))
+		return not is_showcase() and FlightQueue.is_field_area(LogPlace.area_of(from())) \
+				and FlightQueue.is_field_area(LogPlace.area_of(to()))
 
 	## The cards drawn in flight: the top card of a stack, else every card;
 	## a jostle plays once (the deck, no card).
@@ -772,7 +761,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	# A hand card it lands as, followed as the fan settles; else its pose.
 	var to: Variant = landing.follow
 	if not is_instance_valid(to):
-		to = _card_at(landing, natural, entry.to(), false)
+		to = _card_at(landing, natural, entry.to())
 	_place(0.0, fly, from_xf, to, natural)
 	var tween := fly.create_tween()
 	var face_down: bool = fly.is_face_down
@@ -884,18 +873,40 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 	tween.chain().tween_callback(_land.bind(entry, k, fly, epoch))
 
 
+## Whether `area` is on the field: a card leaving one is stood in for at
+## once, and leaves or lands as a card fitted to its slot
+## (FieldPlace.fitted_xf: a zone's or a strategy zone's place poses it so; the monster's stand-in and
+## fit are still the queue's, `_stand_in_field` / `_stand_in_stack`, until
+## MonsterPlace). A flight from one to another (a field move) flies its
+## stack as one card, the top one (stacked cards move together, 3.2.4;
+## hunterdurbin/godzilla-sim-issue-tracker#246). They are the field's
+## flight holds' areas (FieldHolds.areas: FieldPlace's and the monster's;
+## the monster's entry goes with MonsterPlace,
+## hunterdurbin/godzilla-sim-issue-tracker#266 step 4). A function, not a
+## const: GDScript folds no array concatenation into a constant.
+static func is_field_area(area: String) -> bool:
+	return FieldHolds.areas().has(area)
+
+
 ## The global transform that stands a card of `natural` size at `pose`, a
 ## pose of the place at `loc`: the pose's own (`FlightPose.card_xf`; a
-## zone's or a strategy zone's carries its fit). A raw rect is fitted here
-## (FieldPlace.fitted_xf): the monster's, whose LegacyPlace poses its slot
-## (until MonsterPlace, hunterdurbin/godzilla-sim-issue-tracker#266 step 4),
-## and, for a Showcase (`showcase`), any other place's, card-shaped.
-static func _card_at(pose: FlightPose, natural: Vector2, loc: Dictionary,
-		showcase: bool) -> Transform2D:
-	var area := LogPlace.area_of(loc)
-	if area == LogPlace.AREA_MONSTER or (showcase and not FieldPlace.AREAS.has(area)):
+## zone's or a strategy zone's carries its fit). The monster's raw rect is
+## fitted here (FieldPlace.fitted_xf): its LegacyPlace poses its slot
+## (until MonsterPlace, hunterdurbin/godzilla-sim-issue-tracker#266 step 4).
+static func _card_at(pose: FlightPose, natural: Vector2, loc: Dictionary) -> Transform2D:
+	if LogPlace.area_of(loc) == LogPlace.AREA_MONSTER:
 		return FieldPlace.fitted_xf(pose.rect(), natural)
 	return pose.card_xf(natural)
+
+
+## Where a Showcase lands a card of `natural` size at `pose`, a pose of the
+## place at `loc`: a zone's or a strategy zone's pose carries its fit
+## (`_card_at`); any other place's rect is fitted card-shaped
+## (FieldPlace.fitted_xf).
+static func _showcase_card_at(pose: FlightPose, natural: Vector2, loc: Dictionary) -> Transform2D:
+	if FieldPlace.AREAS.has(LogPlace.area_of(loc)):
+		return pose.card_xf(natural)
+	return FieldPlace.fitted_xf(pose.rect(), natural)
 
 
 func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
@@ -927,7 +938,7 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	var turned := int(fly.card_data.get("card_type", -1)) == CardEnums.CardType.STRATEGY \
 			if "card_data" in fly else false
 	var mid_xf := _showcase_xf(natural, turned)
-	var land_xf := _card_at(landing, natural, entry.to(), true) if landing and landing.shown \
+	var land_xf := _showcase_card_at(landing, natural, entry.to()) if landing and landing.shown \
 			else mid_xf
 	if entry.stand_ins[k] == null:
 		var stood: FlightPose = entry.leaving.pose(k) if entry.leaving else null

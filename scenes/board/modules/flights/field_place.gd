@@ -7,10 +7,11 @@ extends FlightPlace
 ## hunterdurbin/godzilla-sim-issue-tracker#266): its stand-ins, their
 ## depth and the fit of a card in its slot. What it holds goes in the
 ## board's FieldHolds, which every field place shares (an index of -1 holds
-## the whole area; the strategy badge counts the area).
+## the whole area; the strategy badge counts the area; stand-in depth
+## counts across the area).
 ##
 ## Index -1 (a play from under a strategy card whose zone is unknown): the
-## area's shown slots taken together.
+## area's shown slots taken together, with no Slot of its own.
 ##
 ## Poses: a card fitted in the slot, centred, as big as fits, turned -90°
 ## in a landscape slot as a strategy card is (`fitted_xf`,
@@ -24,7 +25,10 @@ extends FlightPlace
 ## `FlightLeg.is_stack`) is stood in for once, as its top card, unless an
 ## earlier flight is still taking it here (`FlightLeg.taken_on`: that
 ## flight's card flies on). A later flight's cards stand under the ones
-## already there (`depth`), the top card (the first id) on top: by z_index,
+## already there or over it (`depth`: a stand-in at index -1 stands over
+## every place of the area — a stack played from under a strategy card that
+## has left, after that card's own flight from its slot), the top card (the
+## first id) on top: by z_index,
 ## as a top_level card's draw order does not follow the tree's. At speed Off
 ## (the leg has no stage) nothing is stood in, and a card stood in at
 ## enqueue is freed as it takes off.
@@ -48,6 +52,9 @@ const AREAS: Array[String] = [LogPlace.AREA_ZONE, LogPlace.AREA_STRATEGY]
 
 ## The board whose zone or strategy zone this is.
 var board: PlayerBoardScript
+## The zone's or strategy zone's Slot (null for index -1, the whole area):
+## what `slot_card` reads.
+var slot: Slot
 ## The board's field holds, shared by its field places.
 var holds: FieldHolds
 ## The LogPlace area (AREA_ZONE, AREA_STRATEGY) and index (zone 0-7,
@@ -58,16 +65,15 @@ var index: int
 ## may hold a freed card: read an element only after `is_instance_valid`,
 ## never into a typed variable.
 var _waiting: Array[Control] = []
-## Every stand-in made, taken off or not, until freed (`depth`; as
-## `_waiting`, an element may be freed).
-var _made: Array[Control] = []
 
 
-func _init(on_board: PlayerBoardScript, shared: FieldHolds, at_area: String, at_index: int) -> void:
+func _init(on_board: PlayerBoardScript, shared: FieldHolds, at_area: String, at_index: int,
+		at_slot: Slot) -> void:
 	board = on_board
 	holds = shared
 	area = at_area
 	index = at_index
+	slot = at_slot
 
 
 func _leaving_hold(leg: FlightLeg) -> LeavingHold:
@@ -83,7 +89,7 @@ func _reset() -> void:
 		if is_instance_valid(_waiting[i]):
 			_waiting[i].queue_free()
 	_waiting.clear()
-	_made.clear()
+	holds.forget_stand_ins(area, index)
 	holds.drop(area, index)
 
 
@@ -129,27 +135,21 @@ func pose_at() -> FlightPose:
 
 
 ## The card control on top of the slot (a zone's top battle card, a
-## strategy card), or null: none, the monster's card, or index -1.
+## strategy card), or null: none, the monster's card (it stands in a zone
+## slot but is the monster's place), or index -1. The one read of a field
+## slot's card (`PlayerBoard.flight_target`).
 func slot_card() -> Control:
-	if not is_instance_valid(board):
+	if not is_instance_valid(slot) or not slot.has_card():
 		return null
-	var slots: Array[Slot] = board.zone_slots if area == LogPlace.AREA_ZONE \
-			else board.strategy_slots
-	if index < 0 or index >= slots.size() or slots[index] == null or not slots[index].has_card():
-		return null
-	var card := slots[index].get_card()
-	return null if card == board.monster_card else card
+	var card := slot.get_card()
+	return null if is_instance_valid(board) and card == board.monster_card else card
 
 
-## How many stand-ins this place made stand here or fly from here still
-## (not freed yet): a new one is drawn under them.
+## How far down a new stand-in here is drawn: under every stand-in here
+## or over here that stands or flies from here still (not freed yet),
+## across the area (FieldHolds.depth).
 func depth() -> int:
-	var live: Array[Control] = []
-	for i in range(_made.size()):
-		if is_instance_valid(_made[i]) and not _made[i].is_queued_for_deletion():
-			live.append(_made[i])
-	_made = live
-	return _made.size()
+	return holds.depth(area, index)
 
 
 ## Card `card_id` stood in for at the slot (`stood`), under the stand-ins
@@ -158,7 +158,7 @@ func _stand_in(stage: Node, card_id: String, stood: FlightPose, below: int) -> C
 	var fly := FlightQueue.stand_in(stage, card_id, {}, false, stood)
 	fly.z_index = FlightQueue.FLY_Z - below
 	_waiting.append(fly)
-	_made.append(fly)
+	holds.add_stand_in(area, index, fly, below)
 	return fly
 
 

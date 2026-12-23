@@ -707,6 +707,30 @@ func test_a_later_flight_from_a_field_place_stands_under_its_stand_ins() -> void
 	_board.reset_flight_places()
 
 
+func test_a_stand_in_at_the_whole_strategy_area_stands_under_its_places_stand_ins() -> void:
+	_board.reset_flight_places()
+	# A strategy card leaves its slot, then the stack under it is played
+	# from the whole area (-1: that card has left; EnterZone.enter_stack).
+	_hold_at(LogPlace.AREA_STRATEGY, ["S0"], true, LogPlace.AREA_DISCARD,
+			CardFlight.CAUSE_STRATEGY_CLEAR, 0)
+	_field_move(LogPlace.AREA_STRATEGY, -1, ["X", "XU"], true, 2)
+	var standing := BoardReads.stand_ins(_root)
+	assert_int(standing.size()).is_equal(2)
+	if standing.size() == 2:
+		assert_int(standing[0].z_index).override_failure_message(
+				"the whole area's stand-in stands under the slot's").is_greater(standing[1].z_index)
+	# And the other way round: a slot's later stand-in stands under the
+	# whole area's.
+	_hold_at(LogPlace.AREA_STRATEGY, ["S1"], true, LogPlace.AREA_DISCARD,
+			CardFlight.CAUSE_STRATEGY_CLEAR, 1)
+	var later := BoardReads.stand_ins(_root)
+	assert_int(later.size()).is_equal(3)
+	if later.size() == 3:
+		assert_int(later[2].z_index).is_less(later[1].z_index)
+	_board.reset_flight_places()
+	assert_int(BoardReads.stand_ins(_root).size()).is_equal(0)
+
+
 func test_a_field_move_stands_its_stack_in_once_unless_a_pending_flight_takes_it_on() -> void:
 	_board.reset_flight_places()
 	var moved := _field_move(LogPlace.AREA_ZONE, ZONE, ["Z3", "U3"], true, 5) as LeavingHold

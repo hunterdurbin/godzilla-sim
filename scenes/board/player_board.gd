@@ -110,13 +110,13 @@ var _rage_place: RagePlace = null
 ## The rage supply as a flight place (`flight_place`; made on first use): it
 ## holds nothing, posing where the stack's cards fly from and to.
 var _rage_supply_place: RageSupplyPlace = null
-## The zones and strategy zones as flight places, by index (-1: the whole
-## area; `flight_place`, made on first use). They share `_field_holds`.
-var _zone_places: Dictionary[int, FieldPlace] = {}
-var _strategy_places: Dictionary[int, FieldPlace] = {}
+## The zones and strategy zones as flight places, by "area|index" (-1:
+## the whole area; `flight_place`, made on first use). They share
+## `_field_holds`.
+var _field_flight_places: Dictionary[String, FieldPlace] = {}
 ## The field's flight holds, shared by its field places (`_field_flight_holds`,
-## made on first use): the cards flying to each field place and each
-## place's synced cards; the field redraws whenever they change.
+## made on first use): the cards flying to each field place, each place's
+## synced cards and its stand-ins; the field redraws whenever they change.
 var _field_holds: FieldHolds = null
 ## The other places flights leave and land on (the monster, the monster
 ## deck), by "area|index" (`flight_place`; LegacyPlace until each kind has
@@ -1204,9 +1204,7 @@ func reset_flight_places() -> void:
 	_deck_flight_place().reset()
 	_rage_flight_place().reset()
 	_rage_supply_flight_place().reset()
-	for place: FieldPlace in _zone_places.values() + _strategy_places.values():
-		place.reset()
-	for place: FlightPlace in _flight_places.values():
+	for place: FlightPlace in _field_flight_places.values() + _flight_places.values():
 		place.reset()
 	release_flight_holds()
 
@@ -1217,15 +1215,17 @@ func reset_flight_places() -> void:
 ## shows the card under the arriving one meanwhile (the monster a new one
 ## goes on), if any, instead of nothing. The monster's LegacyPlace only,
 ## until MonsterPlace (hunterdurbin/godzilla-sim-issue-tracker#266 step 4);
-## every other place is its own (FieldPlace, the piles), and an area not on
-## the field holds nothing.
+## every other place is its own (FieldPlace, the piles): `area` must be
+## LogPlace.AREA_MONSTER.
 func hold_arrivals(area: String, card_ids: Array, show_under: bool = false, index: int = -1) -> void:
+	assert(area == LogPlace.AREA_MONSTER, "hold_arrivals is the monster's only: %s" % area)
 	_field_flight_holds().hold(area, index, card_ids, show_under)
 
 
 ## The card `card_id` flying to the monster (as held) landed: it shows
-## again.
+## again (`area` must be LogPlace.AREA_MONSTER).
 func land_arrival(area: String, card_id: String, index: int = -1) -> void:
+	assert(area == LogPlace.AREA_MONSTER, "land_arrival is the monster's only: %s" % area)
 	_field_flight_holds().land(area, index, card_id)
 
 
@@ -1319,17 +1319,11 @@ func field_card(area: String, index: int = -1) -> Dictionary:
 ## battle card, a strategy card, the invading monster), or null: where a
 ## Showcase lands, read live as it lands.
 func flight_target(area: String, index: int = -1) -> Control:
-	var slot: Slot = null
-	match area:
-		LogPlace.AREA_MONSTER:
-			return monster_card if is_instance_valid(monster_card) else null
-		LogPlace.AREA_ZONE:
-			slot = zone_slots[index] if index >= 0 and index < zone_slots.size() else null
-		LogPlace.AREA_STRATEGY:
-			slot = strategy_slots[index] if index >= 0 and index < strategy_slots.size() else null
-	if slot == null or not slot.has_card() or slot.get_card() == monster_card:
-		return null
-	return slot.get_card()
+	if area == LogPlace.AREA_MONSTER:
+		return monster_card if is_instance_valid(monster_card) else null
+	if FieldPlace.AREAS.has(area):
+		return _field_flight_place(area, index).slot_card()
+	return null
 
 
 ## The field's flight holds (`_field_holds`), made on first use: the field
@@ -1349,12 +1343,15 @@ func _render_field_flights() -> void:
 
 
 ## Zone or strategy zone `index`'s flight place (`flight_place`; -1 the
-## whole area), made on first use.
+## whole area), made on first use with its Slot (none for -1 or an index
+## past the slots).
 func _field_flight_place(area: String, index: int) -> FieldPlace:
-	var by_index := _zone_places if area == LogPlace.AREA_ZONE else _strategy_places
-	if not by_index.has(index):
-		by_index[index] = FieldPlace.new(self, _field_flight_holds(), area, index)
-	return by_index[index]
+	var key := "%s|%d" % [area, index]
+	if not _field_flight_places.has(key):
+		var slots: Array[Slot] = zone_slots if area == LogPlace.AREA_ZONE else strategy_slots
+		var slot: Slot = slots[index] if index >= 0 and index < slots.size() else null
+		_field_flight_places[key] = FieldPlace.new(self, _field_flight_holds(), area, index, slot)
+	return _field_flight_places[key]
 
 
 ## The hand's flight place (`flight_place`), made on first use.
@@ -1680,7 +1677,11 @@ func _on_match_reset() -> void:
 
 ## Clear all visual state for a fresh game (on a rematch's match_reset).
 func reset_visuals() -> void:
-	_field_flight_holds().forget_cards()
+	# The field's flight places and holds start empty, whether or not the
+	# queue was cleared first (FlightQueue.clear's `reset_flight_places`).
+	for place: FieldPlace in _field_flight_places.values():
+		place.reset()
+	_field_flight_holds().clear()
 	# Remove all cards from zone slots
 	for slot in zone_slots:
 		if slot:

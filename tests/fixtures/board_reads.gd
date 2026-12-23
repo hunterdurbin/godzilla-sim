@@ -26,12 +26,8 @@ static func rage_faces_shown(board: PlayerBoardScript) -> int:
 static func card_at(board: PlayerBoardScript, area: String, index: int) -> Control:
 	if area == LogPlace.AREA_MONSTER:
 		return board.monster_card if is_instance_valid(board.monster_card) else null
-	var slots: Array[Slot] = board.zone_slots if area == LogPlace.AREA_ZONE \
-			else board.strategy_slots
-	if index < 0 or index >= slots.size() or not slots[index].has_card():
-		return null
-	var card := slots[index].get_card()
-	return null if card == board.monster_card else card
+	var place := board.flight_place(area, index) as FieldPlace
+	return place.slot_card() if place else null
 
 
 ## The flying cards drawn on `stage` (top_level, not freed), in tree order:
