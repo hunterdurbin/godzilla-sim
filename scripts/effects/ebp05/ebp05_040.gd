@@ -7,10 +7,7 @@ extends CardEffect
 ## (Active if your monster card is in zone 8.)
 ##
 ## Tested: Yes
-## Known issues: Q804 (Rules) lets a destroy effect choose a card that
-##   “cannot be destroyed”; DestructionEngine.destroy_zone_target(s) only offer
-##   destroyable cards (a protected card is never a choice), so the two differ
-##   when a choice among targets would include a protected one.
+## Known issues: None
 ## Edge cases: Crush and Overload are not effects: never protected.
 ## Rules: Protection is engine-applied (DestructionEngine._can_destroy_card),
 ##   which names the destroying card in ctx.metadata["destroy_source_card"].
