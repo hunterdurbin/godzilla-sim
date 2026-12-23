@@ -412,7 +412,7 @@ func _drop_and_reconnect() -> void:
 	if drop_forever:
 		print("[TestClient %s] Staying dropped (claim-win drill) — exiting" % _tag())
 		await get_tree().create_timer(1.0).timeout
-		get_tree().quit(0)
+		SfxManager.quit_after_audio_flush(0)
 		return
 	await get_tree().create_timer(2.0).timeout
 
@@ -441,14 +441,14 @@ func _run_watchdog() -> void:
 			if match_over:
 				await get_tree().create_timer(2.0).timeout
 				print("[TestClient %s] PASS (full game, %d actions submitted)" % [_tag(), actions_submitted])
-				get_tree().quit(0)
+				SfxManager.quit_after_audio_flush(0)
 				return
 		elif got_state and (got_action_context or not answered_first_player):
 			# Give the other client a moment to receive its own broadcasts.
 			await get_tree().create_timer(2.0).timeout
 			print("[TestClient %s] PASS (state=%s, action_context=%s, chose_first=%s)" % [
 				_tag(), got_state, got_action_context, answered_first_player])
-			get_tree().quit(0)
+			SfxManager.quit_after_audio_flush(0)
 			return
 	_fail("timeout (state=%s action_context=%s actions=%d turn=%d match_over=%s)" % [
 		got_state, got_action_context, actions_submitted, session_node.match.turn_number(), match_over])
@@ -474,4 +474,4 @@ func _tag() -> String:
 
 func _fail(why: String) -> void:
 	push_error("[TestClient %s] FAIL: %s" % [_tag(), why])
-	get_tree().quit(1)
+	SfxManager.quit_after_audio_flush(1)

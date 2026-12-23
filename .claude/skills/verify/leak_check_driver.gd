@@ -122,20 +122,19 @@ func _run() -> void:
 			_fail("no rematch after match %d" % (m + 1))
 			return
 	note("DONE matches=%d" % (_rematches + 1))
-	# The app's own quit path, as closing the window: SfxManager (its only
-	# handler) stops its players and lets the mixer run once before quitting.
-	# A playback still registered with the AudioServer at quit is reported as
-	# a leaked AudioStreamWAV / AudioStreamPlaybackWAV, no match leak; a bare
-	# get_tree().quit() leaks one for the last sound played, and under
-	# --headless (the dummy driver never mixes) every sound does, so Godot
-	# runs headful. Seen even through this path on one day
-	# (hunterdurbin/godzilla-sim-issue-tracker#313, audio-at-exit leak).
-	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	# The app's own quit path, as closing the window: SfxManager stops its
+	# players and waits for the mixer to drop their playbacks. A playback
+	# still registered with the AudioServer at quit is reported as a leaked
+	# AudioStreamWAV / AudioStreamPlaybackWAV, no match leak: a bare
+	# get_tree().quit() while a sound plays leaks it, and so does any quit
+	# while the mixer has stopped (the machine asleep: leak_check.sh holds
+	# caffeinate; hunterdurbin/godzilla-sim-issue-tracker#313).
+	SfxManager.quit_after_audio_flush()
 
 
 func _fail(why: String) -> void:
 	note("FAIL " + why)
-	get_tree().quit(1)
+	SfxManager.quit_after_audio_flush(1)
 
 
 func note(msg: String) -> void:

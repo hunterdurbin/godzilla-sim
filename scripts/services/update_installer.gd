@@ -261,7 +261,7 @@ func restart() -> void:
 		OS.create_process("/usr/bin/open", ["-n", path])
 	else:
 		OS.create_process(path, [])
-	get_tree().quit()
+	SfxManager.quit_after_audio_flush()
 
 
 func _ready() -> void:

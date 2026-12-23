@@ -6,6 +6,15 @@ extends Node
 
 const SFX_DIR := "res://assets/audio/sfx/"
 const POOL_SIZE := 4
+## The longest quit_after_audio_flush waits for the mixer to release the
+## stopped playbacks: a mixer that has stopped (the machine asleep, App Nap)
+## never does, and the app must still quit.
+const FLUSH_TIMEOUT_MS := 1000
+## The shortest it waits, released or not, as the fixed wait before it did:
+## work deferred a frame or two (a coroutine awaiting a zero-length timer,
+## turn_tracker's PHASE_TRANSITION_DELAY) settles before the quit. A
+## coroutine still awaiting a SceneTreeTimer at quit leaks the timer.
+const FLUSH_MIN_MS := 50
 
 const SOUND_NAMES := [
 	"card_play",
@@ -38,10 +47,8 @@ func _ready() -> void:
 		add_child(player)
 		_players.append(player)
 
-	# Handle window-close ourselves: a playback still registered with the
-	# AudioServer at quit is reported as a leaked instance, and stop() only
-	# releases it on the NEXT audio mix pass — so stop everything, give the
-	# mixer one pass, then quit.
+	# Handle window-close ourselves: quit_after_audio_flush, so no playback
+	# is still registered with the AudioServer at exit.
 	get_tree().auto_accept_quit = false
 
 	for sound_name in SOUND_NAMES:
@@ -55,16 +62,48 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_quit_after_audio_flush()
+		quit_after_audio_flush()
 
 
-func _quit_after_audio_flush() -> void:
+## Quit with [param exit_code] once no sound or music playback is left
+## registered with the AudioServer. A playback still registered at quit is
+## reported as a leaked AudioStreamPlaybackWAV + AudioStreamWAV
+## (hunterdurbin/godzilla-sim-issue-tracker#313), and stop() only drops it
+## on the NEXT mix pass, so a bare get_tree().quit() while a sound plays
+## leaks it. Every quit path calls this: the window close, the app's own
+## quits and the test drivers. Waits FLUSH_MIN_MS to FLUSH_TIMEOUT_MS.
+func quit_after_audio_flush(exit_code: int = 0) -> void:
+	var pending: Array[WeakRef] = []
+	for player: AudioStreamPlayer in _audio_players():
+		if player.has_stream_playback():
+			pending.append(weakref(player.get_stream_playback()))
 	stop_all()
 	var music: Node = get_node_or_null("/root/MusicManager")
 	if music:
 		music.stop_playback()
-	await get_tree().create_timer(0.05).timeout
-	get_tree().quit()
+	var start := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - start < FLUSH_MIN_MS \
+			or (_any_alive(pending) and Time.get_ticks_msec() - start < FLUSH_TIMEOUT_MS):
+		await get_tree().process_frame
+	get_tree().quit(exit_code)
+
+
+## This pool's players and MusicManager's.
+func _audio_players() -> Array[AudioStreamPlayer]:
+	var players: Array[AudioStreamPlayer] = _players.duplicate()
+	var music: Node = get_node_or_null("/root/MusicManager")
+	if music:
+		for child in music.get_children():
+			if child is AudioStreamPlayer:
+				players.append(child)
+	return players
+
+
+static func _any_alive(refs: Array[WeakRef]) -> bool:
+	for ref in refs:
+		if ref.get_ref() != null:
+			return true
+	return false
 
 
 func stop_all() -> void:
@@ -74,8 +113,9 @@ func stop_all() -> void:
 
 
 func _exit_tree() -> void:
-	# Fallback for quit paths that bypass the WM_CLOSE handler
-	# (e.g. --quit-after); racy but better than nothing.
+	# Fallback for quit paths that bypass quit_after_audio_flush (e.g.
+	# --quit-after): stops the players, but a playback the mixer has not
+	# dropped yet still leaks.
 	stop_all()
 
 

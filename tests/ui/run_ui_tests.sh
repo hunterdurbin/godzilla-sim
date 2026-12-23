@@ -45,6 +45,7 @@ main() {
 
 	# name | PASS line (fixed string) | godot args before the scene (--verbose = leak check)
 	local -a TESTS=(
+		"AudioQuitFlushTest|AUDIO QUIT FLUSH: PASS|--verbose"
 		"BoardIntentTraceTest|BOARD_INTENT_TRACE_PASS|--quit-after 3000"
 		"BoardTargetsTest|BOARD_TARGETS_TEST_PASS|--quit-after 6000"
 		"ChoicePanelGeometryTest|CHOICE_GEOM_TEST_PASS|--quit-after 1800"

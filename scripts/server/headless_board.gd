@@ -67,8 +67,10 @@ func _ready() -> void:
 	_match_host.rematch_agreed.connect(_on_rematch_agreed)
 	_session.session_started.connect(_on_match_built)
 	_sync.host_board = HostPort.new(_match_host)
-	# Sound concern: SfxManager is inert headless, but BoardSfx queues each
-	# sound on MultiplayerSync so clients hear opponent actions.
+	# Sound concern: BoardSfx queues each sound on MultiplayerSync so clients
+	# hear opponent actions. It also plays it here, through SfxManager: the
+	# headless Dummy audio driver still mixes, so the server's quit goes
+	# through SfxManager.quit_after_audio_flush like the app's.
 	var board_sfx: Node = BOARD_SFX.new()
 	board_sfx.name = "BoardSfx"
 	add_child(board_sfx)

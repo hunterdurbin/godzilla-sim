@@ -35,7 +35,7 @@ func _ready() -> void:
 
 
 func stop_playback() -> void:
-	# Called by SfxManager's window-close handler (and _exit_tree as a
+	# Called by SfxManager.quit_after_audio_flush (and _exit_tree as a
 	# fallback) so the playback isn't reported as leaked at exit.
 	if _player:
 		_player.stop()

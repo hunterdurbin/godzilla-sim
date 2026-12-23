@@ -59,7 +59,7 @@ func _ready() -> void:
 	conn_mgr.binary_received.connect(_on_binary)
 	conn_mgr.connection_closed.connect(_on_connection_closed)
 	if conn_mgr.listen(port) != OK:
-		get_tree().quit(1)
+		SfxManager.quit_after_audio_flush(1)
 		return
 	var http_ok := _http.listen(port + 1) == OK
 	if not http_ok:

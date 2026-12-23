@@ -18,7 +18,8 @@
 #                     (no --bot, no --seats: the server seats neither)
 # Godot runs headful either way (leak_check_driver.gd: a GameBoard's Concede,
 # then Rematch, through its buttons) and quits through the app's own
-# window-close path: why, in leak_check_driver.gd's _run.
+# quit path, SfxManager.quit_after_audio_flush: why, in
+# leak_check_driver.gd's _run.
 #
 # Verdict: `LEAK CHECK PASS (leaked=N coroutines=K, ...)` (exit 0) when the
 # driver finished every match, Godot exited and LEAKED is at most $LEAK_MAX

@@ -597,7 +597,7 @@ func _ladder() -> void:
 		if _actions_total >= DRILL_DROP_ACTIONS or alive_s > DRILL_DROP_TIMEOUT_S:
 			_log("PASS (drill: dropping abruptly after %d actions)" % _actions_total)
 			_finished = true
-			get_tree().quit(0)
+			SfxManager.quit_after_audio_flush(0)
 			return
 
 	# Claim-win-return drill, joiner side: drop the link, hold off, return.
@@ -1344,7 +1344,7 @@ func _pass_and_quit() -> void:
 		matches_done, _actions_total, _shot_counter, _fallbacks,
 		_first_player_choices, _confirmations, play_cancels,
 		_own_turn_announcements, _opponent_turn_announcements])
-	get_tree().quit(0)
+	SfxManager.quit_after_audio_flush(0)
 
 
 func _fail(msg: String) -> void:
@@ -1352,7 +1352,7 @@ func _fail(msg: String) -> void:
 		return
 	_finished = true
 	_log("FAIL: %s" % msg)
-	get_tree().quit(1)
+	SfxManager.quit_after_audio_flush(1)
 
 
 ## One screenshot's wait for a drawn frame: the first resolve() wins (the

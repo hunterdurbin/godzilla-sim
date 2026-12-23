@@ -47,7 +47,7 @@ func _run() -> void:
 		print("[Smoke] turn=%d pid=%d" % [gs.turn_number, board.session.match.current_seat()])
 	_shot("end")
 	print("[Smoke] DONE")
-	get_tree().quit()
+	SfxManager.quit_after_audio_flush()
 
 
 func _close_overlays() -> void:
