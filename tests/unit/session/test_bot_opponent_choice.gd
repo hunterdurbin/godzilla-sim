@@ -43,8 +43,9 @@ func test_a_bot_answers_a_tied_counter_opponent_choice_at_a_three_seat_table() -
 	_session.start_host_session(CardData, 0, {}, cfg)
 	var bot := _session.setup_bot(0)
 	bot.config.action_delay = 0.0
-	# The local board's own listener returns for an automated seat; it makes
-	# the connection list non-empty, which is what used to hang the ask.
+	# An inert stand-in for the board's BoardAsks listener (which returns early
+	# for an automated seat): it makes the connection list non-empty, which is
+	# what used to hang the ask.
 	_session.player_input.opponent_choice_requested.connect(
 		func(_pid: int, _c: Array[int], _p: String, _k: PlayerInput.OpponentChoice) -> void: pass)
 
