@@ -23,7 +23,7 @@ source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 1
 mkdir -p "$OUT"
 LOG="$OUT/godot.log"
-"$GODOT" --path . --resolution "${BOT_RES:-1920x1080}" \
+tests/headful_launch.sh "$GODOT" --path . --resolution "${BOT_RES:-1920x1080}" \
 	res://.claude/skills/verify/scenarios/at_bot_flights/at_bot_flights_driver.tscn \
 	-- --shots="$OUT" --minutes="$MIN" "$@" > "$LOG" 2>&1 &
 PID=$!
