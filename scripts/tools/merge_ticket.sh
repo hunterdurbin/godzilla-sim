@@ -98,6 +98,8 @@ main() {
 		if [ "${MERGE_TICKET_KEEP:-0}" = 1 ]; then
 			echo "merge_ticket.sh: kept the test worktree at $WT (git worktree remove --force $WT)"
 		else
+			# The tree's own user dir (agent_user_dir_ensure below) goes with it.
+			declare -F agent_user_dir_remove > /dev/null && agent_user_dir_remove "$WT"
 			git -C "$REPO" worktree remove --force "$WT" 2>/dev/null
 			rm -rf "$WORK"
 			git -C "$REPO" worktree prune 2>/dev/null
@@ -167,6 +169,12 @@ main() {
 		fi
 	fi
 	MERGE_SHA="$(git -C "$WT" rev-parse HEAD)"
+	# Its Godot runs get their own user://, never the user's real game data
+	# (the merged tree's tests/agent_user_dir.sh; cleanup deletes the dir).
+	if [ -f "$WT/tests/agent_user_dir.sh" ]; then
+		source "$WT/tests/agent_user_dir.sh" && agent_user_dir_ensure "$WT" > /dev/null \
+			|| refuse "cannot give the test worktree its own user dir (tests/agent_user_dir.sh)"
+	fi
 	echo "merge_ticket.sh: testing $MSG (${MERGE_SHA:0:10}) in $WT"
 
 	"$WT/tests/import.sh" "$GODOT" > "$WORK/import.log" 2>&1 || {

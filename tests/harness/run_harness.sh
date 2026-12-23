@@ -12,6 +12,7 @@ set -u
 main() {
 	cd "$(dirname "$0")/../.." || exit 1
 	source tests/harness/lib.sh
+	agent_user_dir_ensure . || exit 1
 	GAMES="${1:-3}"
 	GODOT="${2:-godot}"
 	PORT="$(harness_port)" || exit 1

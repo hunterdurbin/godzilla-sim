@@ -9,6 +9,23 @@ Godot binary: use `godot` if it's on PATH; otherwise discover the local
 install (e.g. `which godot`, shell aliases, or the platform's app location
 such as `<Godot.app>/Contents/MacOS/Godot` on macOS).
 
+## User data: your worktree's own user://
+
+In an agent worktree `smoke.sh`, `scenario.sh` (so `animation_smoke.sh`) and
+the harness runners first write an untracked `override.cfg` that gives the
+tree its own user:// and print `agent user dir: <path>`
+(`tests/agent_user_dir.sh`, hunterdurbin/godzilla-sim-issue-tracker#306):
+saves, replays, game logs, `settings.cfg` and `deck_select.cfg` land there,
+never in the user's real game data, whose 50-newest pruning would delete
+their real saves and replays. The dir is
+`~/Library/Application Support/godzilla-sim-agent-<dir>-<hash>/`, seeded
+with copies of the real card art, custom assets and decklists; settings
+start at the defaults. Before a Godot you start yourself (a temporary
+driver scene, a `tests/ui/` scene) run `tests/agent_user_dir.sh`: it does
+the same and prints the dir. The main checkout keeps the real user dir
+(`AGENT_USER_DIR=1` isolates it too); details in `tests/README.md` § User
+data.
+
 ## Smoke run: engine/logic changes
 
 When the change is engine or logic only and you just need proof the real
@@ -127,7 +144,8 @@ func _shot(n: String) -> void:
     get_viewport().get_texture().get_image().save_png("<scratchpad>/" + n + ".png")
 ```
 
-Run **headfully** (viewport capture needs rendering): 
+Run **headfully** (viewport capture needs rendering), after
+`tests/agent_user_dir.sh` (§ User data):
 `godot --path . res://__verify_driver.tscn` — pass user args after `--`
 (e.g. `-- --mobile-check` if the driver reads `OS.get_cmdline_user_args()`).
 
@@ -151,11 +169,12 @@ Run **headfully** (viewport capture needs rendering):
 ## Save/load probe
 
 `board.system_menu.save_game_button.pressed.emit()` writes to
-`user://saves/<version>/recent/` (macOS:
-`~/Library/Application Support/Godot/app_userdata/Unofficial Godzilla Sim/saves/`).
+`user://saves/<version>/recent/`: in an agent worktree the tree's own user
+dir (§ User data), else the real game's
+(`~/Library/Application Support/Godot/app_userdata/Unofficial Godzilla Sim/saves/`).
 To reload in-process: `GameSerializer.pending_load =
 GameSerializer.load_save_file(path)` then instantiate a fresh GameBoard.
-**Delete save files your runs created** (match by timestamp).
+From the main checkout, **delete save files your runs created** (match by timestamp).
 
 ## Other scenes
 
@@ -163,7 +182,8 @@ Menu scenes are directly launchable the same way — e.g. instantiate
 `res://scenes/menus/Options.tscn` in the driver and emit its buttons
 (`options.automation_button.pressed.emit()`). If a driver mutates
 GameSettings for a test, snapshot the original values and restore + `save()`
-before quitting — `user://settings.cfg` is the user's real config.
+before quitting — from the main checkout `user://settings.cfg` is the
+user's real config (an agent worktree's is its own, § User data).
 
 ## Multiplayer board UI: online pilot
 
