@@ -136,8 +136,7 @@ class Leaving:
 			var stood := _departures[k]
 			if not stood.shown:
 				continue
-			var fly := FlightQueue.stand_in(leg.stage, leg.id_at(k), stood.card_data, stood.face_down,
-					leg.is_viewers, stood)
+			var fly := FlightQueue.stand_in(leg, leg.id_at(k), stood.card_data, stood.face_down, stood)
 			_stand_ins[k] = fly
 			hand._waiting.append(fly)
 

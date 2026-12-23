@@ -59,6 +59,17 @@ func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
 	return ArrivingHold.new(self, leg)
 
 
+## Whether this place is on the viewer's side (its board's
+## `PlayerBoard.is_viewers_board`: see `PlayerBoard.viewer_seat` for who
+## sets the viewer): the queue copies it to each leg it
+## holds (`FlightLeg.is_viewers_side`), and the flight cards stood in or
+## drawn for it take it as their `Card.is_viewers_card` (custom card-back
+## mode 1, "myself only"; hunterdurbin/godzilla-sim-issue-tracker#302).
+## True by default: a card no board owns (a fake place).
+func is_viewers_side() -> bool:
+	return true
+
+
 ## Drop every hold and show everything (FlightQueue.clear).
 func reset() -> void:
 	epoch += 1

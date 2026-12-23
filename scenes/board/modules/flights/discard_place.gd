@@ -89,8 +89,8 @@ func _on_took_off(held: LeavingHold, k: int) -> Control:
 			_leaving.remove_at(i)
 			break
 	changed.emit()
-	return stand_in_if_shown(held, k, func(stage: Node, stood: FlightPose) -> Control:
-		return FlightQueue.stand_in(stage, id, card, false, held.leg.is_viewers, stood))
+	return stand_in_if_shown(held, k, func(_stage: Node, stood: FlightPose) -> Control:
+		return FlightQueue.stand_in(held.leg, id, card, false, stood))
 
 
 ## The pile's rect, card-shaped for a Showcase (a play from the pile).

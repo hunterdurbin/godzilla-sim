@@ -179,15 +179,15 @@ func test_a_late_viewer_seat_re_flags_the_hand_cards_and_redraws_their_backs() -
 	if cards.is_empty():
 		return
 	var first: Control = cards[0]
-	var back := first.get_node("Background/CardBack") as TextureRect
 	for card in cards:
 		assert_bool(card.is_viewers_card).is_false()
+	assert_object(BoardReads.card_back_texture(first)).is_not_same(custom)
 
 	board.viewer_seat = 1
 	for card in cards:
 		assert_bool(card.is_viewers_card).is_true()
-	assert_object(back.texture).is_same(custom)
+	assert_object(BoardReads.card_back_texture(first)).is_same(custom)
 
 	board.viewer_seat = 0
 	assert_bool(first.is_viewers_card).is_false()
-	assert_object(back.texture).is_not_same(custom)
+	assert_object(BoardReads.card_back_texture(first)).is_not_same(custom)

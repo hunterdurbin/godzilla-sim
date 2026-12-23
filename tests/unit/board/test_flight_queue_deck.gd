@@ -140,6 +140,11 @@ func test_an_unrevealed_search_flies_face_down_for_the_opponent() -> void:
 	assert_bool(faces.has(false)).override_failure_message("it never shows its face").is_false()
 
 
+## Lets the queue drain.
+func _drain() -> void:
+	await _watch(func(_flying: Array) -> void: pass)
+
+
 ## Each flying card's `Card.is_viewers_card` while the queue drains.
 func _viewers_flags() -> Array[bool]:
 	var flags: Array[bool] = []
@@ -193,7 +198,7 @@ func test_a_face_down_card_leaving_the_opponents_hand_is_stood_in_as_theirs() ->
 	assert_bool(standing[0].is_face_down).is_true()
 	assert_bool(standing[0].is_viewers_card).is_false()
 	_seats[1].sync_to_state(_player(1, {}, ["H0"]))
-	await _viewers_flags()
+	await _drain()
 
 
 func test_a_reveal_flips_the_card_in_place_on_the_deck() -> void:

@@ -127,7 +127,8 @@ func _ready() -> void:
 
 	_flights = FlightQueue.new()
 	_flights.name = "FlightQueue"
-	_hand_places.assign([HandPanelPlace.new(p1_hand_grid), HandPanelPlace.new(p2_hand_grid)])
+	_hand_places.assign([HandPanelPlace.new(p1_hand_grid, REPLAY_VIEWER_SEAT == 0),
+			HandPanelPlace.new(p2_hand_grid, REPLAY_VIEWER_SEAT == 1)])
 	_flights.places = _flight_place
 	add_child(_flights)
 

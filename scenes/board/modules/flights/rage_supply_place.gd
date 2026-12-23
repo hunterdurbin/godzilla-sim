@@ -25,6 +25,11 @@ func _init(of_stack: RagePlace) -> void:
 	stack = of_stack
 
 
+## On its stack's side.
+func is_viewers_side() -> bool:
+	return stack.is_viewers_side()
+
+
 func _leaving_hold(leg: FlightLeg) -> LeavingHold:
 	return Leaving.new(self, leg)
 

@@ -71,8 +71,12 @@ func _open(replay: ReplayData) -> void:
 	await get_tree().process_frame
 
 
-func _drained() -> void:
+## Waits until the queue drains; `each_frame`, when given, is called every
+## frame until then (first before anything waits).
+func _drained(each_frame: Callable = Callable()) -> void:
 	for _i in range(240):
+		if each_frame.is_valid():
+			each_frame.call()
 		if not _viewer._flights.is_busy():
 			return
 		await get_tree().process_frame
@@ -244,11 +248,7 @@ func test_a_flight_is_the_viewers_card_only_on_the_replay_viewers_seat() -> void
 	_viewer._on_next_pressed()
 
 	var flags := {}
-	for _i in range(600):
+	await _drained(func() -> void:
 		for fly: Control in BoardReads.stand_ins(_viewer):
-			# An instance id names its seat: "<card>_<seat>_<copy>".
-			flags[str(fly.card_data.get("id", "")).get_slice("_", 1)] = fly.is_viewers_card
-		if not _viewer._flights.is_busy():
-			break
-		await get_tree().process_frame
-	assert_dict(flags).is_equal({"0": true, "1": false})
+			flags[str(fly.card_data.get("id", ""))] = fly.is_viewers_card)
+	assert_dict(flags).is_equal({"%s_0_1" % _battle_id: true, "%s_1_2" % _battle_id: false})

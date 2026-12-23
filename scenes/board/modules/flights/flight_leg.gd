@@ -31,12 +31,12 @@ var stage: Node
 ## in for it (hunterdurbin/godzilla-sim-issue-tracker#266). The queue sets
 ## it on a leaving end before `FlightPlace.hold`.
 var taken_on: bool = false
-## Whether this end's side is the viewer's (`PlayerBoard.is_viewers_board`):
-## the stand-ins a place makes here take it as their `Card.is_viewers_card`
-## (custom card-back mode 1, "myself only";
+## Whether this end's place is on the viewer's side, as the place answers
+## it (`FlightPlace.is_viewers_side`): the stand-ins made for it take it as
+## their `Card.is_viewers_card` (`FlightQueue.stand_in`;
 ## hunterdurbin/godzilla-sim-issue-tracker#302). The queue sets it before
 ## `FlightPlace.hold`; true (a card no board owns) until then.
-var is_viewers: bool = true
+var is_viewers_side: bool = true
 
 
 func _init(of_flight: Dictionary, at: Dictionary, is_leaving: bool, animation_kind: String,

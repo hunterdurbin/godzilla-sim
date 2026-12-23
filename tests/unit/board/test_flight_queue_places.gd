@@ -7,6 +7,7 @@ extends GdUnitTestSuite
 ## seam by test_flight_place_contract.gd.
 
 const FakePlace := preload("res://tests/fixtures/fake_flight_place.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 const CARD_SCENE := preload("res://scenes/cards/Card.tscn")
 
 var _root: Control
@@ -78,8 +79,12 @@ func _until_called(place: FakePlace, prefix: String) -> bool:
 	return false
 
 
-func _until_idle() -> void:
+## Waits until the queue is idle, or 600 frames; `each_frame`, when given,
+## is called every frame until then.
+func _until_idle(each_frame: Callable = Callable()) -> void:
 	for _i in range(600):
+		if each_frame.is_valid():
+			each_frame.call()
 		if not _queue.is_busy():
 			return
 		await get_tree().process_frame
@@ -215,6 +220,31 @@ func test_a_token_has_no_place_to_leave_and_still_lands() -> void:
 	assert_array(_places.keys()).contains_exactly(["zone0_2"])
 	assert_str(_places["zone0_2"].legs[0].kind).is_equal(FlightQueue.KIND_SHOWCASE)
 	assert_array(_places["zone0_2"].calls_of("land")).contains_exactly(["land 0"])
+
+
+func test_each_leg_carries_its_places_side_answer() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#302: the place says whether it
+	# is on the viewer's side; the queue copies it onto the leg it holds.
+	_fake(LogPlace.location(0, LogPlace.AREA_DECK)).viewers_side = false
+	_queue.enqueue(_deck_to_discard(["A"]))
+
+	assert_bool(_places["deck0"].legs[0].is_viewers_side).is_false()
+	assert_bool(_places["discard0"].legs[0].is_viewers_side).is_true()
+
+
+func test_a_card_leaving_no_place_takes_its_arriving_places_side() -> void:
+	# A token (no place where it leaves) the queue draws itself: the arriving
+	# place answers whose card it is (#302).
+	var zone := LogPlace.location(1, LogPlace.AREA_ZONE, 2)
+	_fake(zone).viewers_side = false
+	_queue.enqueue(CardFlight.make(["TOKEN"], {}, zone, CardFlight.CAUSE_PLAY_BATTLE, 1))
+
+	var flags: Array[bool] = []
+	await _until_idle(func() -> void:
+		for fly: Control in BoardReads.stand_ins(_root):
+			flags.append(fly.is_viewers_card))
+	assert_bool(flags.is_empty()).override_failure_message("nothing flew").is_false()
+	assert_bool(flags.has(true)).override_failure_message("the token flew as the viewer's card").is_false()
 
 
 func test_a_field_move_a_pending_flight_takes_on_is_held_taken_on() -> void:

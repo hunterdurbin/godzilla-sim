@@ -468,7 +468,7 @@ func _hold(entry: Entry, at: Dictionary, leaving_end: bool, taken_on: bool = fal
 		return null
 	var leg := entry.leg(at, leaving_end, _board)
 	leg.taken_on = taken_on
-	leg.is_viewers = is_viewers_side(leg.side())
+	leg.is_viewers_side = place.is_viewers_side()
 	return place.hold(leg)
 
 
@@ -522,7 +522,7 @@ func _pending_to(loc: Dictionary, top_id: String) -> Entry:
 
 ## A flying card on top of the board, showing `id` (`card_data` when the
 ## board had it, else looked up), face down when `face_down`; the viewer's
-## card when `is_viewers` (`make_card`).
+## card when `is_viewers` (`make_card`; `_is_viewers_entry`).
 func _spawn(id: String, card_data: Dictionary, face_down: bool, is_viewers: bool) -> Control:
 	var fly := make_card(_board, id, card_data, face_down, is_viewers)
 	_flying.append(fly)
@@ -534,9 +534,9 @@ func _spawn(id: String, card_data: Dictionary, face_down: bool, is_viewers: bool
 ## (`LeavingHold.take_off` hands it over). Shows `id` (`card_data` when the
 ## place had it, else looked up), face down when `face_down` or the id is
 ## hidden; it ignores the mouse. `is_viewers` is its `Card.is_viewers_card`:
-## whether the side it flies for is the viewer's (`is_viewers_side`; a
-## place reads `FlightLeg.is_viewers`), so custom card-back mode 1 shows
-## the custom back only on the viewer's cards
+## whether the place it flies for is on the viewer's side
+## (`FlightPlace.is_viewers_side`), so custom card-back mode 1 shows the
+## custom back only on the viewer's cards
 ## (hunterdurbin/godzilla-sim-issue-tracker#302).
 static func make_card(stage: Node, id: String, card_data: Dictionary, face_down: bool,
 		is_viewers: bool) -> Control:
@@ -557,12 +557,13 @@ static func make_card(stage: Node, id: String, card_data: Dictionary, face_down:
 
 
 ## A place's stand-in for a card it holds (`LeavingHold.take_off` hands it
-## over): `make_card` under `stage`, standing where `pose` says, scaled to
-## its size; the viewer's card when `is_viewers` (the leg's
-## `FlightLeg.is_viewers`).
-static func stand_in(stage: Node, id: String, card_data: Dictionary, face_down: bool,
-		is_viewers: bool, pose: FlightPose) -> Control:
-	var fly := make_card(stage, id, card_data, face_down, is_viewers)
+## over) of leaving end `leg`: `make_card` under the leg's stage, the
+## viewer's card when its place is on the viewer's side
+## (`FlightLeg.is_viewers_side`), standing where `pose` says, scaled to its
+## size. The caller checks the leg has a stage.
+static func stand_in(leg: FlightLeg, id: String, card_data: Dictionary, face_down: bool,
+		pose: FlightPose) -> Control:
+	var fly := make_card(leg.stage, id, card_data, face_down, leg.is_viewers_side)
 	put_card(fly, pose.card_xf(fly.size))
 	return fly
 
@@ -1045,21 +1046,18 @@ static func _ignore_mouse(node: Node) -> void:
 		_ignore_mouse(child)
 
 
-## Whether side `side` is the viewer's: its PlayerBoard's
-## `is_viewers_board` (its `viewer_seat`, set by whoever built it: GameBoard
-## from its Table, AllTogetherLayout, SeatContainer, the replay viewer's
-## REPLAY_VIEWER_SEAT), so a flight's cards take the flag the board's own
-## cards have. True for a side with no board (a card no board owns:
-## `Card.is_viewers_card`'s default).
-func is_viewers_side(side: int) -> bool:
-	var pb := _player_board(side)
-	return pb.is_viewers_board() if pb else true
-
-
 ## Whether the card `entry` spawns (no place stood it in) is the viewer's:
-## the side it leaves from (`is_viewers_side`).
+## its leaving place's answer (`FlightPlace.is_viewers_side`), else, with no
+## place where it leaves (a token's `from`), its arriving place's; true with
+## neither (`Card.is_viewers_card`'s default). A flight onto another seat's
+## board (the victory step) keeps the sleeve of the side it left on
+## purpose: the card is still its owner's.
 func _is_viewers_entry(entry: Entry) -> bool:
-	return is_viewers_side(LogPlace.side_of(entry.from()))
+	if entry.leaving:
+		return entry.leaving.leg.is_viewers_side
+	if entry.arriving:
+		return entry.arriving.leg.is_viewers_side
+	return true
 
 
 func _player_boards() -> Array[PlayerBoardScript]:
