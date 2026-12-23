@@ -37,11 +37,11 @@ while kill -0 $PID 2>/dev/null; do
 done
 kill -9 $PID 2>/dev/null
 wait $PID 2>/dev/null
-grep -E "^\[AtBotFlights.*\] (RESULT|DRAIN|GAME OVER|LOOSE)" "$LOG"
+grep -E "^\[AtBotFlights.*\] (RESULT|DRAIN|GAME OVER|LOOSE)|QUIET #.* flight_cards_left=[1-9]" "$LOG"
 grep -E "OUTSIDE" "$LOG" | head -20
 grep -E "SCRIPT ERROR|Parse Error" -A1 "$LOG" | grep -v "^--$" | head -20
 STATUS=1
-if grep -qE "\] RESULT .* outside=0 loose=0 left=0 " "$LOG" \
+if grep -qE "\] RESULT .* outside=0 loose=0 left=0 .* quiet_left=0$" "$LOG" \
 		&& ! grep -qE "SCRIPT ERROR|Parse Error" "$LOG"; then
 	STATUS=0
 fi

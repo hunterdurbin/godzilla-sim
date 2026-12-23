@@ -12,8 +12,10 @@ extends Node
 ## User args: --shots=<dir> --minutes=<n> [--mode=spectate|h2h] (an All
 ## Together table of bots, or Solo v Bot Head-to-head) [--seats=3|4]
 ## [--seed=<n>] [--decks=a|b|c|d] [--difficulty=0..3].
-## Prints "[AtBotFlights] ..." lines; the last is `RESULT checks=<n>
-## outside=<n> loose=<n> left=<n> turns=<n>` then `DONE`.
+## Prints "[AtBotFlights] ..." lines — a `QUIET #n flight_cards_left=<n>
+## loose_freed_total=<n>` line at each Quiet board; the last is `RESULT
+## checks=<n> outside=<n> loose=<n> left=<n> turns=<n> quiet_boards=<n>
+## quiet_left=<n>` then `DONE`.
 
 const ScenarioDriver := preload("res://.claude/skills/verify/scenario_driver.gd")
 const SettingsOverride := preload("res://tests/ui/settings_override.gd")
@@ -35,6 +37,8 @@ var _checks := 0
 var _outside := 0
 var _loose := 0
 var _outside_shots := 0
+var _quiet := 0
+var _quiet_left := 0
 
 
 func _ready() -> void:
@@ -97,6 +101,7 @@ func _run() -> void:
 		_loose += 1
 		note("LOOSE %s" % origin)
 		shot("loose_%d" % _loose))
+	queue.busy_changed.connect(_on_busy_changed)
 	var end_ms := _start_ms + int(minutes * 60000.0)
 	var next_shot := Time.get_ticks_msec() + int(SHOT_SEC * 1000.0)
 	var last_turn := -1
@@ -118,10 +123,27 @@ func _run() -> void:
 			note("GAME OVER turn=%d" % gs.turn_number)
 			break
 	var left := await _drain()
-	note("RESULT checks=%d outside=%d loose=%d left=%d turns=%d" % [_checks, _outside, _loose, left,
-			last_turn])
+	note("RESULT checks=%d outside=%d loose=%d left=%d turns=%d quiet_boards=%d quiet_left=%d" % [
+			_checks, _outside, _loose, left, last_turn, _quiet, _quiet_left])
 	note("DONE")
 	AppQuit.quit(get_tree(), 0)
+
+
+## Each Quiet board (the queue drained): two frames on, after the safety
+## net has run, how many flight cards are still under the board (0 expected)
+## and how many it freed so far.
+func _on_busy_changed(busy: bool) -> void:
+	if busy:
+		return
+	_quiet += 1
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var left := 0
+	for node: Node in get_tree().get_nodes_in_group(FlightQueue.FLIGHT_CARD_GROUP):
+		if not node.is_queued_for_deletion() and board.is_ancestor_of(node):
+			left += 1
+	_quiet_left += left
+	note("QUIET #%d flight_cards_left=%d loose_freed_total=%d" % [_quiet, left, _loose])
 
 
 ## Every waiting stand-in against its place now; a shot of the first few
@@ -155,10 +177,18 @@ func _drain() -> int:
 		b.config.action_delay = 100000.0
 	var queue: FlightQueue = board.flight_queue
 	var t0 := Time.get_ticks_msec()
-	while queue.is_busy() and Time.get_ticks_msec() - t0 < 600000:
-		await _check("drain")
-		await get_tree().create_timer(CHECK_SEC).timeout
-	await get_tree().create_timer(1.0).timeout
+	# Quiet for a whole second (a decision already under way may still
+	# queue a flight or two).
+	var quiet_since := -1
+	while Time.get_ticks_msec() - t0 < 600000:
+		if queue.is_busy():
+			quiet_since = -1
+			await _check("drain")
+		elif quiet_since < 0:
+			quiet_since = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - quiet_since >= 1000:
+			break
+		await get_tree().create_timer(CHECK_SEC / 2.0).timeout
 	var left := 0
 	for node: Node in get_tree().get_nodes_in_group(FlightQueue.FLIGHT_CARD_GROUP):
 		if not node.is_queued_for_deletion() and board.is_ancestor_of(node):
