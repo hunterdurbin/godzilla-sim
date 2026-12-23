@@ -79,7 +79,7 @@ func _exit_tree() -> void:
 	stop_all()
 
 
-## Volume level (0-4) to dB mapping.
+## Volume level (0 to VolumeLevels.COUNT - 1) to dB mapping.
 const _VOLUME_DB := [
 	-80.0,  # 0 = OFF
 	-12.0,  # 1 = 25%
@@ -96,7 +96,7 @@ func play(sound_name: String) -> void:
 	var stream: AudioStream = _sounds.get(sound_name)
 	if stream == null:
 		return
-	var db: float = _VOLUME_DB[mini(vol, 4)]
+	var db: float = _VOLUME_DB[mini(vol, VolumeLevels.COUNT - 1)]
 	for player in _players:
 		if not player.playing:
 			player.stream = stream

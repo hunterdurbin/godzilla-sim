@@ -72,8 +72,8 @@ enum AnimationSpeed { OFF, FAST, NORMAL }
 var animation_speed: int = AnimationSpeed.NORMAL
 
 # Audio settings
-var sound_volume: int = 1  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
-var music_volume: int = 0  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
+var sound_volume: int = 1  # index into VolumeLevels
+var music_volume: int = 0  # index into VolumeLevels
 
 # Advanced settings
 var use_mobile_layout: bool = false

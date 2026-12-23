@@ -1,6 +1,8 @@
 # scripts/settings/ — user preferences
 
-One file: `game_settings.gd` — **autoload `GameSettings`**. Persists all user
+Two files. `volume_levels.gd` — `VolumeLevels`, the sound/music volume level table
+(`COUNT`, `label(level)`, `step(level, d)`) every volume UI reads. `game_settings.gd` —
+**autoload `GameSettings`**. Persists all user
 preferences via ConfigFile at `user://settings.cfg`: player name, locale
 (applies `TranslationServer.set_locale()` on boot), card-art locale,
 auto-play toggles, visual/turn-indicator options, card-flight `animation_speed` (Off/Fast/Normal), sound/music volume, bot
