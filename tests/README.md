@@ -114,9 +114,12 @@ starts Godot as `tests/headful_launch.sh "$GODOT" --path . ... &`. The helper
 records the frontmost app, `exec`s Godot (so `$!` is Godot's own PID: the
 log polling and `kill -9` of a wedged Godot are unchanged) and a detached
 watcher re-activates that app once Godot's window exists (polled for at most
-~5 s through `osascript`; no-op off macOS or without Accessibility
+6 s through `osascript`; no-op off macOS or without Accessibility
 permission). The window still opens and renders; screenshots are unaffected.
-`HEADFUL_FOCUS=1` keeps Godot's focus (old behaviour); `HEADFUL_SCREEN=N`
+Clicking into a Godot window during those first seconds is undone too.
+`HEADFUL_FOCUS=1` keeps Godot's focus and turns all of this off (old behaviour);
+`HEADFUL_RESTORE_APP=<name>` names the app to return to (the pilot runners
+export it once so both pilots return to the same app, not to the first window); `HEADFUL_SCREEN=N`
 passes `--screen N` (a second monitor). `--headless` launches stay direct.
 `scripts/tools/check_headful_launch.py` fails a direct headful `"$GODOT"
 --path` launch in a shell script.

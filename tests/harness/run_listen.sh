@@ -49,6 +49,8 @@ main() {
 	PILOT_FLAGS=(--listen --port="$PORT" --seed="$SEED" --rematches="$REMATCHES")
 	echo "listen host on port $PORT, $GAMES games (logs: $LOGDIR)"
 
+	# Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
+	export HEADFUL_RESTORE_APP="$(tests/headful_launch.sh --frontmost)"
 	tests/headful_launch.sh "$GODOT" --verbose --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_host" > "$LOGDIR/host.log" 2>&1 &
 	HOST_PID=$!
 	harness_track "$HOST_PID"

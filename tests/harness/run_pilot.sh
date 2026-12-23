@@ -60,6 +60,8 @@ main() {
   PILOT_FLAGS+=(--port="$PORT") # after the start: a retry can move PORT
   echo "server on port $PORT (logs: $LOGDIR)"
 
+  # Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
+  export HEADFUL_RESTORE_APP="$(tests/headful_launch.sh --frontmost)"
   tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_creator" > "$LOGDIR/a.log" 2>&1 &
   harness_track $!
   sleep 3
