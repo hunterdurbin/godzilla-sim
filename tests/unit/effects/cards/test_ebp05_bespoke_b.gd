@@ -386,6 +386,20 @@ func test_ebp05_014_sends_a_king_ghidorah_card_from_deck_to_discard() -> void:
 	assert_int(state.players[0].main_deck.size()).is_equal(2)
 
 
+func test_ebp05_014_shuffles_the_deck_found_or_not_q799() -> void:
+	var kg := Cards.battle(2, 2000, "KG", [CardEnums.CardTrait.KING_GHIDORAH])
+	for deck in [[Cards.battle(1, 1000, "A"), kg], [Cards.battle(1, 1000, "A")]]:
+		var state := States.make_state({"p0": {"current_monster": Real.instance("EBP05-014"),
+			"main_deck": deck}})
+		var handler := _handler(state, ScriptedPlayerInput.new())
+		var shuffles: Array[int] = [0]
+		handler.events.card_flight.connect(func(flight: Dictionary) -> void:
+			if flight[CardFlight.KEY_CAUSE] == CardFlight.CAUSE_DECK_SHUFFLE:
+				shuffles[0] += 1)
+		await _enter(handler)
+		assert_int(shuffles[0]).is_equal(1)
+
+
 # --- EBP05-015 / -017: <When Invading> if a MINUS ZERO card was discarded
 # --- from the hand for this invasion (twice on an invade 2) ---
 
