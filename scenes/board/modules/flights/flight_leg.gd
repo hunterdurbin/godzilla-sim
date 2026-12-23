@@ -84,3 +84,9 @@ func cause() -> String:
 ## never leave their place.
 func comes_back() -> bool:
 	return LogPlace.same(from(), to())
+
+
+## A Showcase (a play, an activation: FlightQueue.KIND_SHOWCASE): the card
+## shows mid-board before it lands.
+func is_showcase() -> bool:
+	return kind == FlightQueue.KIND_SHOWCASE

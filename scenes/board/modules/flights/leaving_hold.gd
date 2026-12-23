@@ -17,12 +17,18 @@ func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
 
 ## Card `k` leaves: the place stops showing it. Returns the card standing
 ## in for it where it stood (FlightQueue flies it on and frees it), or null.
-## At most once per card; nothing after the place's `reset`.
+## At most once per card; nothing after the place's `reset`. Always null
+## for a leg taken on (`FlightLeg.taken_on`: the flight before it hands its
+## card on); a stand-in the adapter made anyway is freed.
 func take_off(k: int) -> Control:
 	if is_stale() or _taken.has(k):
 		return null
 	_taken[k] = true
-	return _take_off(k)
+	var stand_in := _take_off(k)
+	if stand_in and leg.taken_on:
+		stand_in.queue_free()
+		return null
+	return stand_in
 
 
 ## Whether card `k` took off.

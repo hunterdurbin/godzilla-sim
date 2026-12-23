@@ -30,14 +30,6 @@ const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 const ZONE := 3
 const MONSTER_ZONE := 1
 const SUPPLY := "rage_supply"
-## The places whose LegacyPlace still poses a hidden board as shown:
-## `PlayerBoard.flight_rect` reads their slot however the board is drawn,
-## and the queue flew to it before the seam too. Each place's own adapter
-## poses it unshown and took its row out (the monster's last, T4b step 4);
-## the case below fails on a row that no longer needs to be here. Empty
-## now; it goes with LegacyPlace
-## (hunterdurbin/godzilla-sim-issue-tracker#266 step 5).
-const LEGACY_SHOWN_WHEN_HIDDEN: Array[String] = []
 
 var _root: Control
 var _board: PlayerBoardScript
@@ -327,6 +319,47 @@ func test_a_hold_made_before_reset_does_nothing() -> void:
 			_place(spec).reset()
 
 
+func test_a_leg_taken_on_is_handed_nothing_over() -> void:
+	# A field move a pending flight takes on (FlightLeg.taken_on): that
+	# flight's card flies on, so no place stands one in for it.
+	for spec in _specs():
+		_place(spec).reset()
+		_prepare(spec, true)
+		var end: Array = spec["leave"]
+		var here := LogPlace.location(0, spec["area"], spec["index"])
+		var flight := CardFlight.make(end[0], here, LogPlace.location(0, end[2]), end[3], 1)
+		var leg := _leg(flight, here, true, false)
+		leg.taken_on = true
+		var held := _place(spec).hold(leg) as LeavingHold
+		var stand_in := held.take_off(0)
+		assert_object(stand_in).override_failure_message(_label(spec, true)).is_null()
+		if stand_in:
+			stand_in.free()
+		_place(spec).reset()
+
+
+func test_a_showcase_lands_unshown_or_card_shaped() -> void:
+	# FlightQueue lands a Showcase at its pose's own fit (FlightPose.card_xf),
+	# so a shown pose is card-shaped: an activation's card comes back to it.
+	# Every place a Showcase can land on: a public card place. Not a hidden
+	# area (CheckTiming flies no activation there) or the rage area (rage
+	# cards are no cards, 3.4.2.1).
+	for spec in _specs():
+		var area: String = spec["area"]
+		if LogPlace.HIDDEN_AREAS.has(area) or area in [LogPlace.AREA_RAGE, SUPPLY]:
+			continue
+		_place(spec).reset()
+		_prepare(spec, false)
+		var ids: Array = spec["arrive"][0]
+		var held := _hold_at(spec["area"], ids, false, spec["area"], CardFlight.CAUSE_ACTIVATE,
+				spec["index"], _place(spec))
+		var pose := held.pose(0)
+		if pose.shown:
+			assert_float(pose.size.x / pose.size.y).override_failure_message(_label(spec, false)) \
+					.is_equal_approx(FlightQueue.CARD_ASPECT, 0.001)
+		_place(spec).reset()
+
+
 func test_a_place_not_shown_poses_unshown() -> void:
 	_board.visible = false
 	_hand.visible = false
@@ -336,14 +369,11 @@ func test_a_place_not_shown_poses_unshown() -> void:
 			_place(spec).reset()
 			_prepare(spec, leaving)
 			var held := _hold(spec, leaving, 0)
-			var gap := LEGACY_SHOWN_WHEN_HIDDEN.has(spec["area"])
 			for moved: bool in [false, true]:
 				if moved:
 					_act(held, 0)
 				var why := _label(spec, leaving) + (" after its card moved" if moved else "")
-				if gap:
-					why += " poses unshown now: take it out of LEGACY_SHOWN_WHEN_HIDDEN"
-				assert_bool(held.pose(0).shown).override_failure_message(why).is_equal(gap)
+				assert_bool(held.pose(0).shown).override_failure_message(why).is_false()
 			# Nothing is stood in for a card its place does not show.
 			assert_int(_view()["stand-ins"]).override_failure_message(_label(spec, leaving)) \
 					.is_equal(0)
@@ -402,6 +432,23 @@ func test_an_activation_on_the_discard_pile_leaves_it_out_only_while_away() -> v
 	back.land(0)
 	assert_int(_board.discard_shown().size()).is_equal(2)
 	assert_str(_top_discard()).is_equal("D2")
+	_board.reset_flight_places()
+
+
+func test_an_activation_comes_back_to_a_card_shaped_rect_in_the_discard_pile() -> void:
+	# Its Showcase lands at the pose's own fit (FlightPose.card_xf): the
+	# pile poses a card-shaped rect in it, as for a play from it.
+	_board.reset_flight_places()
+	var pile := _board.discard_display.get_global_rect()
+	var at := LogPlace.AREA_DISCARD
+	var back := _both_ends(["D2"], at, at, CardFlight.CAUSE_ACTIVATE)[1] as ArrivingHold
+	var landing := back.pose(0)
+	assert_bool(landing.shown).is_true()
+	assert_float(landing.size.x / landing.size.y).is_equal_approx(FlightQueue.CARD_ASPECT, 0.001)
+	assert_bool(pile.encloses(landing.rect().grow(-0.01))).is_true()
+	# A direct flight to it fills the pile.
+	var direct := _both_ends(["H1"], LogPlace.AREA_HAND, at, CardFlight.CAUSE_EFFECT_DISCARD)[1] as ArrivingHold
+	assert_that(direct.pose(0).rect()).is_equal(pile)
 	_board.reset_flight_places()
 
 

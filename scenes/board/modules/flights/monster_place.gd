@@ -22,7 +22,7 @@ extends FieldPlace
 ## this place hides the monster too, from the hold's start until the card
 ## lands at the other end (`LeavingHold.landed`; decision 7 of
 ## hunterdurbin/godzilla-sim-issue-tracker#266, replacing FlightQueue's
-## `Entry.source_hold`) — the board's own state may already draw it in its
+## old `holds_source`) — the board's own state may already draw it in its
 ## own zone 8.
 ##
 ## Not shown (the board is not visible in the tree): every pose is unshown
