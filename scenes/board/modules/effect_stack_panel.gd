@@ -104,7 +104,7 @@ func _on_match_reset() -> void:
 	_row_nodes.clear()
 	if _panel and is_instance_valid(_panel):
 		_panel.visible = false
-	_board._selection.clear_stack_hover_preview()
+	_board.selection.clear_stack_hover_preview()
 	_board._update_tracker_collapse()
 	rows_changed.emit()
 
@@ -116,7 +116,7 @@ func show_stack(rows: Array) -> void:
 	# drop a lingering attention pulse here. The hover preview is sticky by
 	# design; it only goes away when its row leaves the stack.
 	_board.highlights.set_card_attention({}, false)
-	_board._selection.prune_stack_hover_preview(stack_base_ids())
+	_board.selection.prune_stack_hover_preview(stack_base_ids())
 	if rows.is_empty():
 		if _panel and is_instance_valid(_panel):
 			_panel.visible = false
@@ -305,7 +305,7 @@ func _make_row(row: Dictionary) -> Control:
 	if loc is Dictionary and not (loc as Dictionary).is_empty():
 		hbox.mouse_entered.connect(func() -> void:
 			_board.highlights.set_card_attention(loc, true)
-			_board._selection.show_stack_hover_preview(base_id))
+			_board.selection.show_stack_hover_preview(base_id))
 		# Hover-exit keeps the preview: it sticks until the row leaves the stack
 		hbox.mouse_exited.connect(func() -> void:
 			_board.highlights.set_card_attention(loc, false))

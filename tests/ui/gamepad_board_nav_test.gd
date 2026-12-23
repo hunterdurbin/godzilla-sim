@@ -695,13 +695,13 @@ func _ready() -> void:
 	await _tick(1)
 	nav._enter_element("ap_end_main")
 	await _tick(1)
-	sel._disable_all_buttons()
+	sel.disable_action_buttons()
 	await _tick(2)
 	assert(nav._element != "ap_end_main", "cursor stayed on a disabled button")
 	assert(nav._element == "bot_z2",
 		"churn relocation should pick the history element: %s" % nav._element)
 	_assert_no_focus(board, "after button churn")
-	sel._update_action_buttons(board.turn_manager.rules_engine.get_valid_actions(board.turn_manager.game_state))
+	sel.update_action_buttons(board.turn_manager.rules_engine.get_valid_actions(board.turn_manager.game_state))
 	await _tick(1)
 
 	# --- Direct play from hand browse (A dispatches by card type) ---
@@ -1033,7 +1033,7 @@ func _ready() -> void:
 	# mode ---
 	var stage_seat: int = board._get_current_pid()
 	# No card needed: the battle-card zones (the hand may be empty by now).
-	board.asks.open(ZoneSlotStage.new(stage_seat, "", board._selection.battle_zones(stage_seat, "")))
+	board.asks.open(ZoneSlotStage.new(stage_seat, "", board.selection.battle_zones(stage_seat, "")))
 	await _tick(2)
 	assert(nav._mode == "card_to_zone" and board.asks.is_open(ZoneSlotStage.KIND),
 		"setup: no card_to_zone stage for the rematch leg: %s" % nav._mode)

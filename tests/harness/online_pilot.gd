@@ -512,7 +512,7 @@ func _check_turn_announcement() -> void:
 
 
 func _hook_board() -> void:
-	sel = board._selection
+	sel = board.selection
 	end_game = board._end_game
 	session = board.get_node("GameSession")
 	_board_hook_ms = Time.get_ticks_msec()

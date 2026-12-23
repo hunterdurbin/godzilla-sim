@@ -112,7 +112,7 @@ func _ready() -> void:
 ## _ready right after SelectionController.setup, before the mobile layout
 ## connects the FAB's collapse-on-press (which must run after the press).
 func setup() -> void:
-	_sel = _board._selection
+	_sel = _board.selection
 	_button_handlers = {
 		_board.btn_play_battle: _on_action_pressed.bind(CardEnums.ActionType.PLAY_BATTLE),
 		_board.btn_play_strategy: _on_action_pressed.bind(CardEnums.ActionType.PLAY_STRATEGY),

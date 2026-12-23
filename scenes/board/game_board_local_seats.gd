@@ -32,7 +32,7 @@ func offer_first_player_choice(seat: int, chooser: int) -> void:
 ## `seat`'s game actions: the action buttons for `valid_actions` (the
 ## playable cards and zones are the session's MatchView's).
 func prompt_action(_seat: int, valid_actions: Array) -> void:
-	_board._update_action_buttons(valid_actions)
+	_board.selection.update_action_buttons(valid_actions)
 
 
 ## `seat`'s advance confirmation: auto-skipped when the seat's setting says so

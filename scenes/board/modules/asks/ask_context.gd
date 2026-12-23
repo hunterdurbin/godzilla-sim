@@ -207,11 +207,11 @@ func show_prompt_row(text: String) -> void:
 ## The mini previews above the prompt row: the effect's source card and
 ## the card being placed ("" for none).
 func show_previews(source_id: String, placed_id: String) -> void:
-	_board._selection.show_prompt_previews(source_id, placed_id)
+	_board.selection.show_prompt_previews(source_id, placed_id)
 
 
 func clear_previews() -> void:
-	_board._selection.clear_prompt_previews()
+	_board.selection.clear_prompt_previews()
 
 
 ## An engine prompt's text as shown: a `STR_` key translated, else as is.
@@ -221,7 +221,7 @@ func translate(text: String) -> String:
 
 ## Locks every action button while the ask is open.
 func disable_actions() -> void:
-	_board.disable_action_buttons()
+	_board.selection.disable_action_buttons()
 
 
 ## Shows Cancel, pressable when `enabled` (a play stage's back-out).
@@ -234,20 +234,20 @@ func show_cancel_button(enabled: bool) -> void:
 ## The action buttons come back as the rules offer them (a play stage
 ## backed out of).
 func restore_actions() -> void:
-	_board._selection.restore_action_buttons()
+	_board.selection.restore_action_buttons()
 
 
 ## The hand indices of `seat`'s cards the rules let `action`
 ## (CardEnums.ActionType) take now; [] when it is not `seat`'s turn on this
 ## screen.
 func playable_hand(seat: int, action: int) -> Array[int]:
-	return _board._selection.playable_cards(seat, action)
+	return _board.selection.playable_cards(seat, action)
 
 
 ## The zones (0-based) of `seat`'s board the rules let the battle card
 ## `card_id` be played into ("" for none: the battle-card zones).
 func battle_zones(seat: int, card_id: String) -> Array[int]:
-	return _board._selection.battle_zones(seat, card_id)
+	return _board.selection.battle_zones(seat, card_id)
 
 
 ## `seat`'s free strategy zones.
@@ -274,22 +274,22 @@ static func find_card(cards: Array, card_id: String) -> Dictionary:
 ## Highlights the card `card_id` of `seat`'s hand as the one picked (one at
 ## a time).
 func highlight_hand_card(seat: int, card_id: String) -> void:
-	_board._selection.highlight_hand_card(seat, card_id)
+	_board.selection.highlight_hand_card(seat, card_id)
 
 
 ## Takes the picked card's highlight off.
 func clear_card_highlight() -> void:
-	_board._selection.clear_card_highlight()
+	_board.selection.clear_card_highlight()
 
 
 ## The placing seat's hand gets out of the board's way (a slot pick).
 func collapse_hand_for_placement(seat: int) -> void:
-	_board._selection.collapse_hand_for_placement(seat)
+	_board.selection.collapse_hand_for_placement(seat)
 
 
 ## Every hand a slot pick collapsed expands again.
 func restore_hands() -> void:
-	_board._selection.restore_hands()
+	_board.selection.restore_hands()
 
 
 ## Shows or blanks the Cancel / Confirm row.
@@ -320,17 +320,17 @@ func show_confirm_button(enabled: bool) -> void:
 ## (BoardAsks.choose_option, for its chooser).
 func show_choice_panel(options: Array[String], prompt: String, card_ids: Array[String],
 		source_refs: Array) -> void:
-	_board._selection.open_choice_panel(options, prompt, card_ids, source_refs)
+	_board.selection.open_choice_panel(options, prompt, card_ids, source_refs)
 
 
 ## Enables the choice panel's options at `offered`, disables the rest.
 func offer_choice_options(offered: Array[int]) -> void:
-	_board._selection.offer_choice_options(offered)
+	_board.selection.offer_choice_options(offered)
 
 
 ## Takes the choice panel down and brings the action buttons back.
 func hide_choice_panel() -> void:
-	_board._selection.close_choice_panel()
+	_board.selection.close_choice_panel()
 
 
 ## The pointer's position (canvas coordinates).
