@@ -18,6 +18,8 @@ const GODZILLA_2016 := "EBP02-005" # <Your Turn> <Awakening6> on a Rage increase
 const GODZILLA_EBP01_043 := "EBP01-043" # <Awakening4> on counter success (hint: 5 monsters in discard)
 const DESTOROYAH_ESD04 := "ESD04-001" # <Dominate> end-phase take (hint: a battle card in hand)
 const ANGUIRUS_2004 := "EBP04-040" # battle: <Awakening 6> <Enter>, no hint
+const GODZILLA_2026_R3 := "ESD03-003" # <Opponent's Turn> <Dominate> counter-phase destroy, no hint
+const PROBE := "res://tests/fixtures/effects/rankup_gate_probe.gd" # registered, no file
 
 
 ## Bot is player 1 (BotPlayer default); player 0 is the opponent.
@@ -25,6 +27,18 @@ func _make_bot(bot_opts: Dictionary, opponent_opts: Dictionary = {}, turn_player
 	var bot := BotPlayer.new()
 	bot.config = BotConfig.hard()
 	bot.game_state = States.make_state({"current_player_id": turn_player, "p0": opponent_opts, "p1": bot_opts})
+	var session := States.make_session(bot.game_state)
+	bot.rules_engine = session["rules"]
+	bot.effect_handler = session["effect_handler"]
+	bot.action_handler = session["action_handler"]
+	return bot
+
+
+## A 3-seat All Together table; the bot is seat 1.
+func _make_table_bot(seat_opts: Array[Dictionary]) -> BotPlayer:
+	var bot := BotPlayer.new()
+	bot.config = BotConfig.hard()
+	bot.game_state = States.make_table(3, {"p0": seat_opts[0], "p1": seat_opts[1], "p2": seat_opts[2]})
 	var session := States.make_session(bot.game_state)
 	bot.rules_engine = session["rules"]
 	bot.effect_handler = session["effect_handler"]
@@ -159,3 +173,43 @@ func test_card_play_does_not_ask_the_gate() -> void:
 	bot.config.use_activation_check = false
 	var unchecked: int = bot._score_card(card, _me(bot), _opp(bot), false, false)
 	assert_int(checked).is_equal(unchecked)
+
+
+# --- Which keys skip the gate ----------------------------------------------------
+
+
+func _probe(bot: BotPlayer, ability: Dictionary) -> Dictionary:
+	## A monster whose on_battle_card_played ability declares `ability`.
+	bot.effect_handler.registry.register_for_test(PROBE, CardEffect.new(), ["on_battle_card_played"],
+			{"on_battle_card_played": [ability]})
+	var card := Cards.monster(3, 20000, [CardEnums.CardTrait.GODZILLA], "T-PROBE")
+	card["effect_script"] = PROBE
+	return card
+
+
+func test_a_supported_key_the_card_does_not_declare_does_not_skip_the_gate(zone: int, passes: bool,
+		_test_parameters := [[7, false], [8, true]]) -> void:
+	# on_battle_card_played supports subject_trait, whose subject card the
+	# plan leaves unset; the probe declares only <Awakening 8>.
+	var bot := _make_bot({"monster_zone": zone})
+	var card := _probe(bot, {"awakening": 8})
+	assert_bool(bot._scoring._trigger_filters_pass(card, "on_battle_card_played", _me(bot))).is_equal(passes)
+
+
+func test_a_declared_key_the_plan_leaves_unset_skips_the_gate() -> void:
+	var bot := _make_bot({"monster_zone": 7})
+	var card := _probe(bot, {"awakening": 8, "subject_trait": CardEnums.CardTrait.GODZILLA})
+	assert_bool(bot._scoring._trigger_filters_pass(card, "on_battle_card_played", _me(bot))).is_true()
+
+
+# --- All Together: every seat's turn ---------------------------------------------
+
+
+func test_dominate_is_read_on_every_seats_turn(third_seat_zone: int, penalised: bool,
+		_test_parameters := [[2, false], [6, true]]) -> void:
+	# ESD03-003's <Opponent's Turn> <Dominate> compares with the turn player.
+	# Seat 0 (zone 5) is the primary opponent; seat 2's turn alone can let it
+	# fire.
+	var bot := _make_table_bot([{"monster_zone": 5}, {"monster_zone": 3}, {"monster_zone": third_seat_zone}])
+	var expected: int = bot.config.unfulfilled_trigger_penalty if penalised else 0
+	assert_int(_penalty(bot, Real.instance(GODZILLA_2026_R3))).is_equal(expected)

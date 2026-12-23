@@ -103,7 +103,8 @@ func ability_filters_pass(card: Dictionary, event: TriggerEvent) -> bool:
 	## declared filters (static keys, <Awakening N> / <Dominate>, once per
 	## turn) for `event` (TriggerGate.filters_pass): for planning a card not
 	## in play yet, whose ability_applies hook judges a moment still to come
-	## (the bot's rank-up pick).
+	## (the bot's rank-up pick). Once per turn reads this turn's activation
+	## record, which a candidate not yet in play has none of.
 	return gate.filters_pass(card, event)
 
 

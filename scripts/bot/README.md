@@ -39,16 +39,7 @@ and `_on_phase_start` also take the bot's EffectHandler (optional, last), so a
 hint can ask the query its effect asks (EBP05-062 Gravity Beam:
 `get_half_reducible_rage_by_opponent`, the Rage floor and reduction
 prevention, judged as the opponent's effect since no card code runs yet); the scorer's
-list is `BotScoring._HANDLER_FULFILL_METHODS`. Card-play and rank-up
-scoring share one activation check (`BotScoring._unfulfilled_trigger_penalty`,
-config `use_activation_check`): a penalty per trigger whose hint is false.
-For a rank-up candidate it also asks TriggerGate whether the trigger's
-declared filters — <Awakening N>, <Dominate>, turn, phase — pass in the
-zone it ranks up in, in some planned event (`_planned_events`:
-`EffectQueries.ability_filters_pass`), so a monster's hint holds only the
-conditions beyond its declared keyword, never a copied threshold
-(hunterdurbin/godzilla-sim-issue-tracker#109). Battle and strategy hints
-still copy theirs; card play does not ask the gate. Two of them steer a choice directly:
+list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice directly:
 
 - `bot_prefers_invasion_cost(owner, opponent, cost_card, effect_handler)` on the invading
   monster — the cost that makes its own effect fire (EBP05-015 / -017 / -019
@@ -104,6 +95,18 @@ still copy theirs; card play does not ask the gate. Two of them steer a choice d
   to the opponent-zone pick / zone priority): EBP05-056 picks the Rodan
   whose column holds the most opponent cards; EBP05-057's zone mode
   centres where it destroys most (the count its mode choice uses).
+
+Card-play and rank-up scoring share one activation check
+(`BotScoring._unfulfilled_trigger_penalty`, config `use_activation_check`):
+a penalty per trigger whose `bot_can_fulfill_*` hint is false. Rank-up
+scoring adds a gate pre-filter (`_trigger_filters_pass`): TriggerGate's
+declared filters — <Awakening N>, <Dominate>, turn, phase — must pass in
+the zone the candidate ranks up in, in some planned event
+(`_planned_events`: the rank-up now, or any seat's later turn and phase;
+`EffectQueries.ability_filters_pass`), so a monster's hint holds only the
+conditions beyond its declared keyword, never a copied threshold
+(hunterdurbin/godzilla-sim-issue-tracker#109). Battle and strategy hints
+still copy theirs; card play passes no pre-filter.
 
 The `wants_empty_hand` tag (EBP05-005, -030) makes KAIJU try a hand-dump
 line (`kaiju/README.md`).

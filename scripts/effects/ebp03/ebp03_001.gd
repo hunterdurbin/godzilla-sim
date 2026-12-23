@@ -17,9 +17,9 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	# <Awakening4> is the declared gate (BotScoring asks TriggerGate); from
-	# zone 8 there is no zone to advance to.
-	if owner.monster_zone >= 8:
+	# <Awakening4> is the declared gate (BotScoring asks TriggerGate). In
+	# zone 8 there is no zone beyond to advance to.
+	if owner.is_awakening(8):
 		return false
 	for card in owner.hand:
 		if CardUtils.is_battle(card) and CardUtils.rank_at_least(card, 5):

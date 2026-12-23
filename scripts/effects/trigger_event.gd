@@ -9,8 +9,9 @@ extends RefCounted
 ## code that reads the turn and phase, then adds what it knows with the
 ## chained setters. The exceptions are the bot's planners, which build
 ## hypothetical events for what hasn't happened: bot_zone_picker.gd (its own
-## turn, MAIN) for a play, bot_scoring.gd (_planned_events) for a rank-up. A field the method doesn't use stays unset; a declared key whose
-## field is unset never matches (row 19).
+## turn, MAIN) for a play, bot_scoring.gd (_planned_events) for a rank-up.
+## A field the method doesn't use stays unset; a declared key whose field is
+## unset never matches (row 19).
 ##
 ## SUPPORTED_KEYS is the one table of the keys each method may declare and
 ## the event field each key reads; TriggerGate evaluates them and validates
