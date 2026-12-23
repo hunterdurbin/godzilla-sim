@@ -11,12 +11,20 @@ scripts/tools/, two kinds of reference are hits:
   a node path (`$Deck`, `%Deck`) names a field or a node, not the class;
 - a path: a string literal starting `res://scenes/` in code (not in a
   comment): `preload(...)`, `load(...)`, `change_scene_to_file(...)`, or a
-  constant later handed to one. Same rule, reached by path instead of name.
+  constant later handed to one, `extends "res://scenes/..."`, a StringName
+  `&"res://scenes/..."`, and a bare "res://scenes". Same rule, reached by
+  path instead of name.
+
+Known limits: a path built by concatenation ("res://" + "scenes/x.tscn",
+or a constant directory plus a file name) is out of scope, and so is a
+`uid://` reference to a scenes/ resource (the uid does not name its path).
+A local identifier that happens to equal a scenes/ class_name is a hit:
+rename it.
 
 scripts/tools/ is exempt (user decision, 2026-12-22): dev tools may load
 scenes. scripts/session/ is scanned like the rest.
 
-Grandfathered hits live in scripts_scene_refs_allowlist.txt as
+Grandfathered hits live in layering_allowlist.txt as
 `<file>: <ClassName>` or `<file>: res://scenes/...` keys, one line per
 occurrence (no line numbers). A hit not allowlisted fails, and so does an
 allowlisted one that no longer occurs, so the list only shrinks
@@ -24,7 +32,7 @@ allowlisted one that no longer occurs, so the list only shrinks
 
 Built-in pattern self-test.
 
-Usage: python3 scripts/tools/check_scripts_scene_refs.py [--update]
+Usage: python3 scripts/tools/check_layering.py [--update]
   --update  rewrite the allowlist from the current tree (review the diff:
             an addition needs a reason in the PR).
 """
@@ -38,10 +46,10 @@ from gd_ratchet import ROOT, blank_strings_and_comments
 SCAN_DIR = "scripts"
 EXEMPT = ("scripts/tools/",)
 SCENES_DIR = "scenes"
-ALLOWLIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts_scene_refs_allowlist.txt")
+ALLOWLIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "layering_allowlist.txt")
 
 CLASS_NAME_RE = re.compile(r"^class_name\s+([A-Za-z_]\w*)", re.M)
-SCENE_PATH_RE = re.compile(r"""(["'])(res://scenes/[^"'\n]*)\1""")
+SCENE_PATH_RE = re.compile(r"""(["'])(res://scenes(?:/[^"'\n]*)?)\1""")
 
 
 def gd_files(top):
@@ -88,7 +96,7 @@ def layer_hits(path, text, ref_re):
 
 
 def self_test():
-    ref_re = class_ref_re({"GameBoard", "Deck", "BoardNavGraph"})
+    ref_re = class_ref_re({"GameBoard", "Deck", "BoardNavGraph", "StrategyTargetAsk", "BoardAsks"})
     cases = {
         # Class references in code.
         ("scripts/session/x.gd", "var b: GameBoard = null"): ["GameBoard"],
@@ -96,6 +104,9 @@ def self_test():
         ("scripts/bot/x.gd", "\tif node is Deck:"): ["Deck"],
         ("scripts/bot/x.gd", "\treturn n as GameBoard"): ["GameBoard"],
         ("scripts/core/x.gd", "func f(d: Deck, b: GameBoard) -> void:"): ["Deck", "GameBoard"],
+        # The hunterdurbin/godzilla-sim-issue-tracker#278 shapes.
+        ("scripts/session/x.gd", "\tvar a := StrategyTargetAsk.new()"): ["StrategyTargetAsk"],
+        ("scripts/session/x.gd", "var board_asks: BoardAsks"): ["BoardAsks"],
         # Words in strings and comments, members, node paths, longer names.
         ("scripts/bot/x.gd", '\tprint("[Kaiju] Deck profile")'): [],
         ("scripts/bot/x.gd", "\t# --- Deck arrange ---"): [],
@@ -113,6 +124,11 @@ def self_test():
         ("scripts/net/x.gd", '\tget_tree().change_scene_to_file("res://scenes/board/GameBoard.tscn")'): ["res://scenes/board/GameBoard.tscn"],
         ("scripts/net/x.gd", 'const BOARD := "res://scenes/board/GameBoard.tscn"'): ["res://scenes/board/GameBoard.tscn"],
         ("scripts/net/x.gd", '\tvar p = load("res://scenes/menus/MainMenu.tscn")'): ["res://scenes/menus/MainMenu.tscn"],
+        ("scripts/net/x.gd", 'extends "res://scenes/board/modules/board_sfx.gd"'): ["res://scenes/board/modules/board_sfx.gd"],
+        ("scripts/net/x.gd", '\tvar p := &"res://scenes/cards/Card.tscn"'): ["res://scenes/cards/Card.tscn"],
+        ("scripts/session/x.gd", '@export var x: PackedScene = preload("res://scenes/board/PlayerBoard.tscn")'): ["res://scenes/board/PlayerBoard.tscn"],
+        ("scripts/net/x.gd", 'const ROOT_DIR := "res://scenes"'): ["res://scenes"],
+        ("scripts/net/x.gd", '\tvar p = load("res://scenesque/x.tscn")'): [],
         # Paths in comments, other roots.
         ("scripts/net/x.gd", '\t# was load("res://scenes/board/GameBoard.tscn")'): [],
         ("scripts/net/x.gd", '## preload("res://scenes/cards/Card.tscn") lives in the board'): [],
@@ -156,11 +172,12 @@ def main():
     return gd_ratchet.run(
         sys.argv, find_hits(), ALLOWLIST,
         header="Grandfathered scripts/ references to scenes/ classes and res://scenes/ paths (scripts/tools/ exempt).",
-        name="check_scripts_scene_refs.py",
+        name="check_layering.py",
         new_label="NEW scenes/ reference",
         hint="Presentation depends on logic, never the reverse (CLAUDE.md § Architecture"
              " rules): scripts/ outside scripts/tools/ names no scenes/ class_name and"
-             " loads no res://scenes/ path. Move the code into scenes/, or invert the"
+             " loads no res://scenes/ path (a local identifier that equals a scenes/"
+             " class_name counts too: rename it). Move the code into scenes/, or invert the"
              " dependency (a signal, a port the presentation implements, a scene"
              " injected by its owner).")
 
