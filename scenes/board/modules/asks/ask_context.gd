@@ -195,7 +195,7 @@ func reveal_hand(seat: int) -> void:
 
 ## Puts every hand back face up or down as the turn shows it.
 func restore_hand_visibility() -> void:
-	_board._update_hand_visibility(_board._get_current_pid())
+	_board.layout.update_hand_visibility()
 
 
 ## Shows the prompt row with `text`; "" hides it.

@@ -232,18 +232,6 @@ func _get_current_player() -> PlayerState:
 func _resolve_translated_text(text: String) -> String:
 	return _board._resolve_translated_text(text)
 
-func _temporarily_collapse_hand() -> void:
-	_board._hand.temporarily_collapse_hand()
-
-func _restore_expanded_hand() -> void:
-	_board._hand.restore_expanded_hand()
-
-func _temporarily_collapse_opponent_hand() -> void:
-	_board._hand.temporarily_collapse_opponent_hand()
-
-func _restore_expanded_opponent_hand() -> void:
-	_board._hand.restore_expanded_opponent_hand()
-
 
 func _set_action_buttons_visible(vis: bool) -> void:
 	_board._set_action_buttons_visible(vis)
@@ -286,15 +274,15 @@ func highlight_hand_card(seat: int, card_id: String) -> void:
 ## drag): `seat`'s, when another seat is played here, else the viewer's own.
 func collapse_hand_for_placement(seat: int) -> void:
 	if _table.is_other_seat_here(seat):
-		_temporarily_collapse_opponent_hand()
+		_board.hand.temporarily_collapse_opponent_hand()
 	else:
-		_temporarily_collapse_hand()
+		_board.hand.temporarily_collapse_hand()
 
 
 ## Every hand a placement collapsed expands again.
 func restore_hands() -> void:
-	_restore_expanded_hand()
-	_restore_expanded_opponent_hand()
+	_board.hand.restore_expanded_hand()
+	_board.hand.restore_expanded_opponent_hand()
 
 
 ## The open choice prompt's panel, or null (BoardTargets `ChoicePanel`,

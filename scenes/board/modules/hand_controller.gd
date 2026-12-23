@@ -1,9 +1,10 @@
 class_name HandController
 extends Node
 
-## Hand presentation concern: expand/collapse toggles for the local and
-## opponent hands, hand sorting, and the temporary collapse/restore used
-## while dragging or picking cards.
+## Hand presentation concern, public as `GameBoard.hand`: expand/collapse
+## toggles for the local and opponent hands, hand sorting, and the temporary
+## collapse/restore used while dragging or picking cards.
+## scenes/board/modules/README.md, `hand_controller.gd` row.
 ##
 ## IMPORTANT: tweens always animate the existing hand Node2Ds in place —
 ## the hands are never reparented (reparenting while a hover tween runs
