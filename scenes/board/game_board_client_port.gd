@@ -153,29 +153,29 @@ func first_player_cleanup() -> void:
 # (EndGameController._rematch_open; on the host, MatchHost's own check).
 
 func rematch_requested() -> void:
-	_board._end_game.rpc_rematch_requested()
+	_board.end_game.rpc_rematch_requested()
 
 
 ## A client's only peer is the host, its one opponent at Head-to-head
 ## (as receive_chat).
 func rematch_with_deck(payload: Dictionary) -> void:
-	_board._end_game.rpc_rematch_with_deck(_board._session.table.head_to_head_opponent_seat(), payload)
+	_board.end_game.rpc_rematch_with_deck(_board._session.table.head_to_head_opponent_seat(), payload)
 
 
 func rematch_declined() -> void:
-	_board._end_game.show_rematch_declined()
+	_board.end_game.show_rematch_declined()
 
 
 func rematch_executed() -> void:
-	_board._end_game.rpc_execute_rematch()
+	_board.end_game.rpc_execute_rematch()
 
 
 func game_ended(winner_id: int, reason_key: String) -> void:
-	_board._end_game.rpc_receive_game_ended(winner_id, reason_key)
+	_board.end_game.rpc_receive_game_ended(winner_id, reason_key)
 
 
 func replay_received(compressed: PackedByteArray) -> void:
-	_board._end_game.rpc_receive_replay(compressed)
+	_board.end_game.rpc_receive_replay(compressed)
 
 
 func play_cancelled(player_id: int) -> void:

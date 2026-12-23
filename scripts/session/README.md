@@ -159,7 +159,7 @@ MatchHost stays for the next start.
   buttons, the advance confirmation with the seat's auto-skip setting, the
   dragged card back to hand). Both restart a rematch through MatchHost:
   `restart(config)` (the server) is `prepare_restart(config)` then
-  `begin()`; GameBoard calls `prepare_restart` from `_execute_rematch` and
+  `begin()`; GameBoard calls `prepare_restart` from `execute_rematch` and
   begins a frame later. `prepare_restart` drops the broadcast buffers, runs
   `GameSession.reset_match()` (the one reset: MultiplayerSync resets on its
   `match_reset`), tears the old match down, sends `_rpc_execute_rematch`
@@ -455,7 +455,7 @@ board each module its own (`scenes/board/modules/README.md`). A host's
 rematch runs it inside MatchHost's `restart()` / `prepare_restart()`
 (hunterdurbin/godzilla-sim-issue-tracker#275), once, before the old match is
 torn down and the next one built; a client's runs it when the host tells it
-to (`GameBoard._execute_rematch`). Tests: `tests/unit/session/test_session_match_reset.gd`,
+to (`GameBoard.execute_rematch`). Tests: `tests/unit/session/test_session_match_reset.gd`,
 `tests/unit/board/test_match_reset.gd`.
 
 The session layer reads no board field:

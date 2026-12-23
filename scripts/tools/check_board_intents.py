@@ -82,7 +82,7 @@ FLAG_SCAN_DIRS = ("scenes", "scripts", "tests")
 ASKS_MODULE = ("scenes/board/modules/board_asks.gd", "scenes/board/modules/asks/")
 FLAG_RE = re.compile(r"\b(\w*_selecting|waiting_for_\w+|has_staged_step|_confirming_pass)\b")
 # Named like a prompt flag, but not one (see the docstring).
-FLAG_EXEMPT = {"rankup_selecting", "waiting_for_reconnect", "_waiting_for_reconnect"}
+FLAG_EXEMPT = {"rankup_selecting", "waiting_for_reconnect"}
 FAKE_PRESS_RE = re.compile(
     r"\bpressed\s*\.\s*emit\s*\(|\bemit_signal\s*\(\s*[&]?[\"']pressed[\"']"
     r"|\bsimulate_click\s*\(|\bselect_card_at\s*\(")
@@ -198,7 +198,7 @@ def self_test():
         ("scenes/board/modules/selection_controller.gd", "var _zone_target_selecting: bool = false"): True,
         (board, "\tif asks.is_open(ZoneSlotStage.KIND):"): False,
         (board, "\tif monster_deck_view_overlay.rankup_selecting:"): False,
-        ("scenes/board/modules/end_game_controller.gd", "\tif _board._waiting_for_reconnect:"): False,
+        ("scenes/board/modules/end_game_controller.gd", "\tif _board.reconnect.waiting_for_reconnect:"): False,
         ("scenes/board/modules/reconnect_controller.gd", "\twhile waiting_for_reconnect and is_inside_tree():"): False,
         ("scenes/board/modules/asks/play_stage.gd", "\tvar waiting_for_card_select := false"): False,
         ("scenes/board/modules/board_asks.gd", "\tvar has_staged_step := false"): False,

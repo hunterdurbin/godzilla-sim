@@ -7,7 +7,7 @@ extends Node
 ## (idempotent, rematch-safe) and forgets the finished match's end on
 ## match_reset.
 ##
-## The rematch itself runs GameBoard._execute_rematch (invoked from here): a
+## The rematch itself runs GameBoard.execute_rematch (invoked from here): a
 ## host restarts through MatchHost, which tells the client
 ## (`_rpc_execute_rematch`); either way GameSession.reset_match has every
 ## module reset itself.
@@ -47,8 +47,7 @@ func _rematch_possible(reason_key: String) -> bool:
 func _show_rematch_controls(reason_key: String) -> void:
 	if _table.is_lesson():
 		# A lesson has no rematch: Restart replays it (hunterdurbin/godzilla-sim-issue-tracker#152 row 19).
-		_board.btn_rematch.visible = false
-		rematch_deck_select.visible = false
+		withdraw_rematch()
 		return
 	if _rematch_possible(reason_key):
 		_board.btn_rematch.visible = true
@@ -57,8 +56,33 @@ func _show_rematch_controls(reason_key: String) -> void:
 		populate_rematch_deck_select()
 	else:
 		game_ended_by_disconnect = true
-		_board.btn_rematch.visible = false
+		withdraw_rematch()
+
+
+## Hides Rematch and its deck pick (once built): there is no rematch to
+## offer (a lesson, the opponent gone or declined).
+func withdraw_rematch() -> void:
+	_board.btn_rematch.visible = false
+	if rematch_deck_select:
 		rematch_deck_select.visible = false
+
+
+## The end panel's result line, or null on a board without one.
+func _win_label() -> Label:
+	return _board.end_game_panel.get_node_or_null("VBox/WinLabel")
+
+
+## A LAN game whose opponent dropped mid-match: no reconnect is possible, so
+## the match ends here (no engine game over) with the end panel saying so,
+## no Rematch, and the stats uploaded as a disconnect.
+func end_by_disconnect() -> void:
+	game_ended_by_disconnect = true
+	_board.end_game_panel.visible = true
+	var win_label := _win_label()
+	if win_label:
+		win_label.text = tr("STR_GB_OPPONENT_DISCONNECTED")
+	withdraw_rematch()
+	upload_stats(_table.viewer(), "Opponent disconnected", true)
 
 
 func _ready() -> void:
@@ -103,10 +127,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
 	# Defensive: hide reconnect overlay if game ends normally
-	if _board._waiting_for_reconnect:
-		_board._waiting_for_reconnect = false
-		if _board._reconnect_overlay:
-			_board._reconnect_overlay.visible = false
+	_board.reconnect.hide_overlay()
 	rematch_requested = false
 	opponent_rematch_requested = false
 	if _table.is_lesson():
@@ -117,7 +138,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 		_board.selection.disable_action_buttons()
 		return
 	_board.end_game_panel.visible = true
-	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
+	var win_label := _win_label()
 	if win_label:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
@@ -179,7 +200,10 @@ func concede(loser_id: int) -> void:
 
 # --- Rematch deck select ---
 
+## Builds the rematch deck pick, hidden until a match end offers Rematch,
+## and wires the Rematch button. Once per board.
 func setup_rematch_deck_select() -> void:
+	_board.btn_rematch.pressed.connect(on_rematch_pressed)
 	var scene := preload("res://scenes/deck_builder/DeckSelect.tscn")
 	rematch_deck_select = scene.instantiate()
 	rematch_deck_select.persist_key = "rematch_deck"
@@ -194,6 +218,9 @@ func setup_rematch_deck_select() -> void:
 	rematch_deck_select.deck_selected.connect(_on_rematch_deck_selected)
 
 
+## Offers the rematch deck pick afresh (no change picked yet, enabled) with
+## the decks legal at this table, the current one selected. Hidden when
+## there is no other deck to pick.
 func populate_rematch_deck_select() -> void:
 	rematch_deck_changed = false
 	rematch_deck_name = ""
@@ -237,6 +264,10 @@ func _on_rematch_deck_selected(deck_name: String) -> void:
 
 # --- Rematch negotiation ---
 
+## The end panel's Rematch button: this screen's player asks for a rematch,
+## with the deck picked. An IMMEDIATE table restarts at once; a NEGOTIATED
+## one sends the request and waits for the other player. Nothing happens
+## after a match that ended on a disconnect.
 func on_rematch_pressed() -> void:
 	if game_ended_by_disconnect:
 		return
@@ -248,7 +279,7 @@ func on_rematch_pressed() -> void:
 	rematch_requested = true
 
 	if _table.rematch() != TableView.Rematch.NEGOTIATED:
-		_board._execute_rematch()
+		_board.execute_rematch()
 		return
 
 	# Multiplayer: notify opponent, wait for them
@@ -271,7 +302,7 @@ func on_rematch_pressed() -> void:
 	if NetworkManager.is_host():
 		# MatchHost counts this screen's request with the client's and, once
 		# both asked, emits rematch_agreed, on which GameBoard restarts
-		# (_execute_rematch).
+		# (execute_rematch).
 		_session.match_host.rematch_requested(_table.viewer())
 
 
@@ -293,7 +324,7 @@ func reoffer_rematch() -> void:
 		return
 	_board.btn_rematch.disabled = false
 	_board.btn_rematch.text = tr("STR_GB_REMATCH")
-	_board._populate_rematch_deck_select()
+	populate_rematch_deck_select()
 
 
 ## Rematch negotiation only happens once the match has ended
@@ -310,6 +341,13 @@ func _rematch_open() -> bool:
 		return true
 	push_warning("[Rematch] Ignored a rematch RPC: no match end is showing")
 	return false
+
+
+## MatchHost counted a seat's rematch request (a host's board): a remote
+## player's is logged; this screen's own press says nothing.
+func on_rematch_asked(seat: int, deck_changed: bool) -> void:
+	if _table.kind(seat) == TableView.SeatKind.REMOTE:
+		note_opponent_rematch(deck_changed)
 
 
 ## The opponent asked for a rematch (`deck_changed`: with a changed deck):
@@ -350,20 +388,18 @@ func rpc_rematch_with_deck(sender_pid: int, payload: Dictionary) -> void:
 func rpc_execute_rematch() -> void:
 	if not _rematch_open():
 		return
-	_board._execute_rematch()
+	_board.execute_rematch()
 
 
-## The opponent declined the rematch (chose Main Menu). A client hears it
-## from the RPC (GameBoardClientPort), a host from MatchHost
-## (rematch_declined_by, which GameBoard forwards here).
+## The opponent declined the rematch (chose Main Menu), heard once the
+## match has ended: the end panel says so and takes Rematch down.
 func show_rematch_declined() -> void:
 	if not _rematch_open():
 		return
-	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
+	var win_label := _win_label()
 	if win_label:
 		win_label.text = win_label.text + "\nOpponent returned to menu."
-	_board.btn_rematch.visible = false
-	rematch_deck_select.visible = false
+	withdraw_rematch()
 
 
 # --- Client-side game end + replay receive ---
@@ -385,7 +421,7 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 	rematch_requested = false
 	opponent_rematch_requested = false
 	_board.end_game_panel.visible = true
-	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
+	var win_label := _win_label()
 	if win_label:
 		win_label.text = _end_text(winner_id, reason_key)
 	_show_rematch_controls(reason_key)
@@ -420,6 +456,8 @@ func rpc_receive_replay(compressed: PackedByteArray) -> void:
 
 # --- Stats upload ---
 
+## Uploads the match result, once per match and only online: the host
+## reports every end, a client only one by disconnect.
 func upload_stats(winner_id: int, reason: String, is_disconnect: bool) -> void:
 	# Only upload for online games, and only once per match
 	if stats_uploaded:

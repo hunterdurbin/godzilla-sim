@@ -13,9 +13,9 @@ extends Node
 ##   a PEER_PRESENT message with the server's grace window, and claim-win is
 ##   an RPC the server validates.
 ##
-## setup() is called from game_board._ready (multiplayer only). The board's
-## _process delegates the per-frame timer update via process_tick() and uses
-## is_overlay_active() to skip drag handling while the overlay blocks input.
+## Public as `GameBoard.reconnect`: setup() once per multiplayer board;
+## process_tick() each frame; is_overlay_active() while the overlay blocks
+## the board's input.
 
 const CLAIM_WIN_SECONDS: float = 10.0
 
@@ -78,10 +78,14 @@ func setup() -> void:
 	save_session()
 
 
+## The overlay is up and blocking the board while a dropped peer may
+## return.
 func is_overlay_active() -> bool:
 	return waiting_for_reconnect and overlay and overlay.visible
 
 
+## Stops waiting for the dropped peer and takes the overlay down: the match
+## ended, or this screen's player left for the menu.
 func hide_overlay() -> void:
 	waiting_for_reconnect = false
 	attempting = false
@@ -174,8 +178,7 @@ func _lock_board() -> bool:
 	_board.selection.disable_action_buttons()
 	if not _board.end_game_panel.visible:
 		return false
-	_board.btn_rematch.visible = false
-	_board._rematch_deck_select.visible = false
+	_board.end_game.withdraw_rematch()
 	return true
 
 
@@ -232,13 +235,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 
 
 func _handle_final_disconnect() -> void:
-	_board._end_game.game_ended_by_disconnect = true
-	_board.end_game_panel.visible = true
-	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
-	if win_label:
-		win_label.text = tr("STR_GB_OPPONENT_DISCONNECTED")
-	_board.btn_rematch.visible = false
-	_board._upload_stats(_table.viewer(), "Opponent disconnected", true)
+	_board.end_game.end_by_disconnect()
 
 
 func _attempt_client_reconnect() -> void:
@@ -344,7 +341,7 @@ func _on_opponent_reconnected(_peer_id: int) -> void:
 
 	if _session.is_match_over():
 		_board.log_chat.append_message(GameLog.opponent_reconnected())
-		_board._end_game.reoffer_rematch()
+		_board.end_game.reoffer_rematch()
 		return
 	if not was_waiting:
 		return
