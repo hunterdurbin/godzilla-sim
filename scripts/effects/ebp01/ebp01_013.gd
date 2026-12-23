@@ -18,8 +18,9 @@ func get_bot_tags() -> Array[String]:
 	return ["weakens_opponent"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
-	if not opponent.has_rage():
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## The reduction resolves on our turn (<Enter>): what it can take now.
+	if not opponent_rage_reducible_now(owner, opponent, effect_handler):
 		return false
 	return owner.count_battle_cards_matching(CardUtils.is_battle) >= 4
 

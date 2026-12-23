@@ -19,8 +19,10 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_cp", "weakens_opponent"]
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
-	return opponent.get_monster_rank() == 1 and opponent.has_rage()
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## The reduction resolves on our turn (<Enter>): what it can take now.
+	return opponent.get_monster_rank() == 1 \
+			and opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 func bot_can_fulfill_counter_power(owner: PlayerState, opponent: PlayerState) -> bool:

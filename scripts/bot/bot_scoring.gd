@@ -621,7 +621,7 @@ func _declared_choice(options: Array[String], prompt: String, player: PlayerStat
 	var effect := _bot.effect_handler.get_effect(card) if not card.is_empty() else null
 	if effect == null:
 		return -1
-	var pick: int = effect.get_bot_choice(player, opponent, card, options, prompt)
+	var pick: int = effect.get_bot_choice(player, opponent, card, options, prompt, _bot.effect_handler)
 	return pick if pick >= 0 and pick < options.size() else -1
 
 

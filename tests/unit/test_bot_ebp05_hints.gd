@@ -24,8 +24,6 @@ const RANK_SHIFT_015 := "res://tests/fixtures/effects/field_rank_shift_015.gd"
 const TOWER := "EBP05-044"
 const GRAVITY_BEAM := "EBP05-062" # strategy: halve the opponent's Rage
 const MOTHRA_060 := "EBP03-060" # <Revenge> opponent Rage -1
-const JET_JAGUAR_034 := "EBP03-034" # <Enter> discard a strategy: opponent Rage -1
-const MOTHRA_042 := "EBP04-042" # <Enter> 3 rank 1 strategies in discard: opponent Rage -1
 const GODZILLA_ESD02_005 := "ESD02-005" # <When Invading> opponent Rage -1
 const VANILLA := "ESD01-008" # battle rank 2, 2000 CP, invasion icon 1
 
@@ -251,7 +249,9 @@ func test_062_scoring_penalises_the_held_rage() -> void:
 # --- Rage -1 hints vs floor / prevention (hunterdurbin/godzilla-sim-issue-tracker#92)
 # On the bot's turn the opponent's <Opponent's Turn> floor (EBP05-005 at
 # Rage 3) and prevention (EBP03-004 <Awakening4>) are active: an <Enter> or
-# <When Invading> -1 resolving now takes nothing.
+# <When Invading> -1 resolving now takes nothing. The <Enter> and strategy
+# reducers' hints: test_bot_rage_reduction_hints.gd
+# (hunterdurbin/godzilla-sim-issue-tracker#110).
 
 
 func _floor_opp(rage: int) -> Dictionary:
@@ -260,14 +260,6 @@ func _floor_opp(rage: int) -> Dictionary:
 
 func _guard_opp() -> Dictionary:
 	return {"current_monster": Real.instance(RAGE_GUARD_004), "monster_zone": 4, "rage": 4}
-
-
-func _enter_hint(card_id: String, opponent_opts: Dictionary, with_handler: bool = true) -> bool:
-	var bot := _make_bot({"hand": [Real.instance(card_id)]}, opponent_opts)
-	var effect := bot.effect_handler.get_effect(_me(bot).hand[0])
-	if not with_handler:
-		return effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot))
-	return effect.bot_can_fulfill_on_enter(_me(bot), _opp(bot), bot.effect_handler)
 
 
 func _invading_hint(opponent_opts: Dictionary, with_handler: bool = true) -> bool:
@@ -279,18 +271,6 @@ func _invading_hint(opponent_opts: Dictionary, with_handler: bool = true) -> boo
 	return effect.bot_can_fulfill_on_when_invading(_me(bot), _opp(bot), bot.effect_handler)
 
 
-func test_034_enter_hint_respects_floor_and_prevention() -> void:
-	assert_bool(_enter_hint(JET_JAGUAR_034, _floor_opp(3))).is_false()
-	assert_bool(_enter_hint(JET_JAGUAR_034, _floor_opp(4))).is_true()
-	assert_bool(_enter_hint(JET_JAGUAR_034, _guard_opp())).is_false()
-
-
-func test_042_enter_hint_respects_floor_and_prevention() -> void:
-	assert_bool(_enter_hint(MOTHRA_042, _floor_opp(3))).is_false()
-	assert_bool(_enter_hint(MOTHRA_042, _floor_opp(4))).is_true()
-	assert_bool(_enter_hint(MOTHRA_042, _guard_opp())).is_false()
-
-
 func test_esd02_005_when_invading_hint_respects_floor_and_prevention() -> void:
 	assert_bool(_invading_hint(_floor_opp(3))).is_false()
 	assert_bool(_invading_hint(_floor_opp(4))).is_true()
@@ -298,9 +278,6 @@ func test_esd02_005_when_invading_hint_respects_floor_and_prevention() -> void:
 
 
 func test_rage_minus_one_hints_without_a_handler_read_the_printed_rage() -> void:
-	for card_id: String in [JET_JAGUAR_034, MOTHRA_042]:
-		assert_bool(_enter_hint(card_id, _floor_opp(3), false)).is_true()
-		assert_bool(_enter_hint(card_id, {"rage": 0}, false)).is_false()
 	assert_bool(_invading_hint(_floor_opp(3), false)).is_true()
 	assert_bool(_invading_hint({"rage": 0}, false)).is_false()
 

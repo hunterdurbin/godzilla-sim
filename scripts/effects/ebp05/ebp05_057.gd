@@ -38,7 +38,7 @@ func bot_can_fulfill_on_enter(_owner: PlayerState, opponent: PlayerState, _effec
 			or CardUtils.has_trait(card, CardEnums.CardTrait.DESTOROYAH))
 
 
-func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String) -> int:
+func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, _effect_handler: EffectHandler = null) -> int:
 	# Mode: the Destoroyah destroy when there is one to destroy and the best
 	# zone pick (get_bot_zone_target's) would destroy at most one card (a
 	# Destoroyah battle card is rank 6+, out of the zone mode's reach); else

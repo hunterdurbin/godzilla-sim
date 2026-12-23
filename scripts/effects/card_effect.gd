@@ -847,13 +847,15 @@ func get_bot_battle_play_destroys(_owner: PlayerState, _opponent: PlayerState, _
 	return 0
 
 
-func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String], _prompt: String) -> int:
+func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String], _prompt: String, _effect_handler: EffectHandler = null) -> int:
 	## The option this card's effect wants when its own resolving ability
 	## asks its owner `select_choice` (`_card` is the instance resolving, as
 	## CheckTiming.active_card), e.g. the yes/no of an optional cost. Answer
 	## only the card's own prompt (match `_prompt`): any prompt the bot sees
 	## while the ability resolves is asked. -1 = no opinion: the bot's
-	## generic keyword scorer answers.
+	## generic keyword scorer answers. `_effect_handler` is the bot's, for a
+	## choice that asks the query its effect asks (EBP05-035:
+	## opponent_rage_reducible_now); null outside the bot.
 	return -1
 
 
