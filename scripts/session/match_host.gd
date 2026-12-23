@@ -139,7 +139,7 @@ func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void
 	var tm := _session.start_host_session(CardData, viewer, loaded_save, _config)
 	_bind(tm)
 	if _session.table.has_kind(TableView.SeatKind.BOT):
-		_session.setup_bot(viewer)
+		_session.setup_bots(viewer)
 	# The replay is this screen's record of its player's match: a server
 	# watches from no seat, and a lesson keeps none
 	# (hunterdurbin/godzilla-sim-issue-tracker#152 row 14). Asked on every

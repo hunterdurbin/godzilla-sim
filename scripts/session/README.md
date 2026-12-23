@@ -7,13 +7,13 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 
 | File | Role |
 |---|---|
-| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bot_player`, `presentation_gate`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
+| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bots`, `presentation_gate`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
 | `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
 | `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
-| `presentation_gate.gd` | `PresentationGate` — whether the board is a Quiet board (GLOSSARY): named busy sources (`set_busy`, `watch` a `busy_changed(busy)` signal), `is_busy()` and `busy_changed`. GameBoard `_ready` builds one from FlightQueue (`card_flights`) and TurnTrackerModule (`phase_transition`) and sets `GameSession.presentation_gate` before MatchHost.prepare; `setup_bot` hands it to every bot, which waits on it before each answer, at most about 3 s (`BotPlayer._wait_for_quiet_board`; ADR 0012; hunterdurbin/godzilla-sim-issue-tracker#256). No board (headless server, unit tests, sims): no gate, never waits. A new one-off board effect with a duration watches in on GameBoard; the bot never changes for it |
-| `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and each bot seat's random deck on a rematch |
+| `presentation_gate.gd` | `PresentationGate` — whether the board is a Quiet board (GLOSSARY): named busy sources (`set_busy`, `watch` a `busy_changed(busy)` signal; one gate per board, a watch is never undone), `is_busy()`, `busy_changed`, and `wait_change(tree, seconds)` (a signal at the next change or the timeout, made leak-safe: only its timer holds the wait). GameBoard `_ready` builds one from FlightQueue (`card_flights`) and TurnToast (`turn_toast`) and sets `GameSession.presentation_gate` before MatchHost.prepare; `setup_bots` (`_make_bot`) hands it to every bot, which waits on it before each answer, at most about 3 s (`BotPlayer._delay`; ADR 0012; hunterdurbin/godzilla-sim-issue-tracker#256). No board (headless server, unit tests, sims): no gate, never waits. A new one-off board effect with a duration watches in on GameBoard; the bot never changes for it |
+| `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and, at Head-to-head, the bot seat's random deck on a rematch (an All Together table's bots keep their picked decks); `apply_saved_settings` puts the menu's saved bot settings on NetworkManager |
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, written by the host's board, read back from the broadcast on clients |
 | `match_commands.gd` | `MatchCommands` — the send port for game actions and engine-choice answers (see § The send port) |
 | `local_match_commands.gd` / `remote_match_commands.gd` | Its adapters: host / solo (TurnManager, PlayerInput) and client (RPCs to the host) |
@@ -24,6 +24,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `match_view.gd` / `host_match_view.gd` / `client_match_view.gd` | `MatchView` — the match as this screen shows it, on `GameSession.match` — and its two adapters: `HostMatchView` (the engine) and `ClientMatchView` (the state broadcasts); see § The match view |
 | `seat_container.gd` | Seat/player-slot mapping helper for board layouts |
 | `session_config.gd` / `net_context.gd` | Per-match configuration and network-context plumbing |
+| `local_table_setup.gd` | `LocalTableSetup` — a local All Together table as `scenes/menus/AllTogetherSetup` leaves it on `NetworkManager.local_table` (you plus 2–3 bots in the order added, each bot's difficulty, the format); `SessionConfig.from_singletons` seats it in Solo v Bot mode, decks from DecklistManager's per-seat selections (hunterdurbin/godzilla-sim-issue-tracker#234) |
 | `state_codec.gd` | State encode/decode helpers used by sync |
 | `bound_label.gd` / `session_bound_label.gd` | Label bindings that track session state values |
 
@@ -86,14 +87,15 @@ MatchHost stays for the next start.
   `prepare(config = null, loaded_save = {})` seeds the RNG (a save's
   `game_seed` > 0; at a bot table `NetworkManager.bot_seed`, drawn when
   unset and announced in the log — a seed the player or a save set is kept
-  for every rematch, a drawn one drawn afresh), re-picks every bot seat's
-  random deck on a rematch (both through `BotMatchSetup`,
+  for every rematch, a drawn one drawn afresh), re-picks the Head-to-head bot
+  seat's random deck on a rematch (both through `BotMatchSetup`,
   `bot_match_setup.gd`, in that order), builds the match through `start_host_session` (seen
   from `table.viewer()`; `config` null = `SessionConfig.from_singletons()`,
   read after the seed and the pick; GameSession's `session_started` fires
   inside, so a board's per-match wiring connects before MatchHost's), binds
-  it, sets up a BOT seat's
-  BotPlayer and, for a screen that plays a seat and is not a lesson, the
+  it, sets up each BOT seat's BotPlayer (`GameSession.setup_bots`: one per
+  BOT seat, at its seat's `SessionConfig.bot_difficulties` entry, else
+  `NetworkManager.bot_config`) and, for a screen that plays a seat and is not a lesson, the
   replay recorder. `begin()` resumes a loaded save (`match_resumed` first;
   a lesson's runner resumes its own) or decides the first player: All
   Together the drawn one (AT-4.2.1;
@@ -427,7 +429,9 @@ screen plays: the bot's (SOLO_BOT) or a lesson's **scripted seat**
 (`NetworkManager.Mode.LESSON`, `SessionConfig.is_lesson` /
 `scripted_seats`, built by `from_singletons`; the human sits at
 `NetworkManager.LESSON_HUMAN_SEAT`). EffectUIRouter and SelectionController
-never open that seat's prompts (its reveals auto-acknowledge), and the
+never open that seat's prompts (a scripted seat's reveals auto-acknowledge;
+a bot seat's, `is_bot_seat`, are left to the bot, which dismisses them after
+its pause: hunterdurbin/godzilla-sim-issue-tracker#329), and the
 board disables the action panel and skips confirmations on its turn —
 whatever drives the seat (BotPlayer, the lesson runner's PlayerInput)
 answers. For a LESSON config `start_host_session` installs a

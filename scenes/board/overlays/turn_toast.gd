@@ -4,6 +4,14 @@ extends Control
 ## Brief center-screen announcement shown on turn changes ("Your Turn",
 ## "{PLAYER}'s Turn"). Purely decorative: every node ignores mouse input and
 ## the whole control fades out and hides after ~1.6s.
+##
+## While it shows it is a source of the board's PresentationGate: bots wait
+## for it to fade before they answer (GameBoard `_ready`;
+## hunterdurbin/godzilla-sim-issue-tracker#256). No toast (turn alert off),
+## no wait.
+
+## A toast started showing (true) or finished fading out (false).
+signal showing_changed(showing: bool)
 
 var _label: Label
 var _panel_style: StyleBoxFlat
@@ -55,12 +63,25 @@ func show_turn_toast(text: String) -> void:
 	_panel_style.border_color = Color(color, 0.9)
 	_label.text = text
 	modulate.a = 0.0
+	var was_showing := visible
 	visible = true
+	if not was_showing:
+		showing_changed.emit(true)
 	_tween = create_tween()
 	_tween.tween_property(self, "modulate:a", 1.0, 0.15)
 	_tween.tween_interval(1.1)
 	_tween.tween_property(self, "modulate:a", 0.0, 0.35)
-	_tween.tween_callback(func() -> void: visible = false)
+	_tween.tween_callback(_finish)
+
+
+func _finish() -> void:
+	visible = false
+	showing_changed.emit(false)
+
+
+## Whether a toast shows now (fading in, held or fading out).
+func is_showing() -> bool:
+	return visible
 
 
 ## The text on screen now: the last toast's while it shows, "" once it has

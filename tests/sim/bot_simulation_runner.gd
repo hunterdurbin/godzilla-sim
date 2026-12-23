@@ -292,7 +292,7 @@ func _start_next_game() -> void:
 	var pin: SignalPlayerInput = _current_turn_manager.player_input
 	pin.confirmation_requested.connect(_on_sim_confirmation)
 
-	# Connect signals for both bots (same pattern as game_session.setup_bot)
+	# Connect signals for both bots (same pattern as GameSession._make_bot)
 	for bot in _current_bots:
 		bot.player_input = pin
 		_current_turn_manager.awaiting_player_action.connect(bot._on_awaiting_action)

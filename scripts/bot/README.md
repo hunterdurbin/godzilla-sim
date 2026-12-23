@@ -24,18 +24,20 @@ bonuses), invasion decisions, and zone priority; combos override greedy
 choices when a plan is viable. Decision-path diagrams:
 `docs/bot-decisioning-paths/`.
 
-Pacing: every answer (turn action, prompt answer, draw / next-turn
-confirmation) first awaits `_delay()`, only with a `scene_tree`: a Quiet board
-first (`presentation_gate`, the board's `PresentationGate` handed over by
-`GameSession.setup_bot`; woken by its `busy_changed`, capped by
-`quiet_board_ceiling` ≈ 3 s, then it acts anyway with a warning and counts
-`quiet_board_ceiling_hits`), then `config.action_delay`
-(hunterdurbin/godzilla-sim-issue-tracker#256); a match torn down during the
-wait skips the pause. No timer is made inline in an `await` (`_timeout_after`,
-`QuietWait.start`): the coroutine would hold it, and a quit before it fires
-leaks both. The bot never reads `scenes/`:
-no gate (the sims, KAIJU rollouts, unit tests, the headless server) never
-waits.
+Pacing (hunterdurbin/godzilla-sim-issue-tracker#256): every answer (turn
+action, prompt answer, draw / next-turn confirmation) first awaits
+`_delay()`, only with a `scene_tree`. It waits for a Quiet board first: the
+board's `PresentationGate` (`presentation_gate`, handed over by
+`GameSession.setup_bots`), woken by `PresentationGate.wait_change` and
+capped by `quiet_board_ceiling` (about 3 s), after which the bot acts anyway,
+warns (`quiet_board_ceiling_hit`) and counts `quiet_board_ceiling_hits`.
+Then it pauses for `config.action_delay`. A match that ends (or is torn
+down) during the wait skips the pause.
+
+No timer is made inline in an `await` (`_timeout_after`,
+`PresentationGate.wait_change`): the coroutine would hold it, and a quit
+before it fires leaks both. The bot never reads `scenes/`; without a gate
+(the sims, KAIJU rollouts, unit tests, the headless server) it never waits.
 
 Helper pattern: each helper is `RefCounted` holding a **weakref**-backed
 `_bot: BotPlayer` property (a strong back-ref would form an uncollectable

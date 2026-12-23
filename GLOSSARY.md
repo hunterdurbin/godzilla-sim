@@ -244,7 +244,7 @@ _Avoid_: Spotlight, preview
 
 **Quiet board**:
 The board when no card flight or other board effect is still playing; game actions, a person's or a bot's, wait for it.
-_Avoid_: Idle, not busy, settled
+_Avoid_: Idle, settled
 
 **Rage card**:
 The game aid that shows an invading monster's rage as a stack of cards in its player's rage area, one card per point of rage (3.4.2, 6.2).

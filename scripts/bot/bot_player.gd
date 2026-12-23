@@ -4,6 +4,9 @@ extends RefCounted
 ## AI bot that controls Player 2 in Solo v Bot mode.
 ## Connects to the same signals as game_board.gd and calls resolve methods directly.
 
+## A Quiet-board wait hit the ceiling; `message` is the warning it logged.
+signal quiet_board_ceiling_hit(message: String)
+
 const _TriggerMap = preload("res://scripts/effects/trigger_map.gd")
 
 const _TRIGGER_FULFILL_MAP: Dictionary = {
@@ -57,7 +60,7 @@ var scene_tree: SceneTree
 var presentation_gate: PresentationGate = null
 ## The longest one Quiet-board wait lasts before the bot acts anyway (Q136).
 var quiet_board_ceiling: float = QUIET_BOARD_CEILING_SEC
-## How many waits hit that ceiling (each also warns): for tests and verify.
+## How many waits hit that ceiling (each also warns): for verify scenarios.
 var quiet_board_ceiling_hits: int = 0
 var _selections: RefCounted = null
 var _invasion: RefCounted = null
@@ -112,15 +115,11 @@ func adapt_config_to_table() -> void:
 	## Setup step, once `game_state` (the table) is wired and before
 	## analyze_deck: KAIJU plays Head-to-head only, so at an All Together
 	## table the bot swaps in the HARD preset, keeping its action delay and
-	## playstyle override (hunterdurbin/godzilla-sim-issue-tracker#211 row 20).
-	## A new config, not an edit: the KAIJU one may be shared
-	## (NetworkManager.bot_config). Head-to-head: no change.
+	## playstyle override (hunterdurbin/godzilla-sim-issue-tracker#211 row 20;
+	## BotConfig.preset_at_table). Head-to-head: no change.
 	if not config.use_planner or not game_state.is_all_together():
 		return
-	var fallback := BotConfig.hard()
-	fallback.action_delay = config.action_delay
-	fallback.forced_playstyle = config.forced_playstyle
-	config = fallback
+	config = BotConfig.preset_at_table(BotConfig.Difficulty.KAIJU, true, config)
 	print("[Bot] p%d: KAIJU plays Head-to-head only; HARD at this All Together table" % (bot_player_id + 1))
 
 
@@ -274,17 +273,21 @@ func _scan_playstyle_scores(all_cards: Array[Dictionary]) -> Dictionary:
 ## next-turn confirmation): a Quiet board first, then the bot's own
 ## `action_delay` (hunterdurbin/godzilla-sim-issue-tracker#256 Q133). Only
 ## with a scene tree (KAIJU rollouts have none); only a board's gate makes it
-## wait for a Quiet board. A match torn down during that wait skips the
-## pause: the answer that follows is dropped anyway, and no timer is left
-## behind at exit.
+## wait for a Quiet board.
 func _delay() -> void:
-	if scene_tree:
-		if await _wait_for_quiet_board():
-			return
-		if config.action_delay > 0:
-			await _timeout_after(config.action_delay)
-		else:
-			await Engine.get_main_loop().process_frame
+	if not scene_tree:
+		return
+	var match_ended: bool = await _wait_for_quiet_board()
+	if match_ended:
+		# Skip the pause: once the game is over every late resolve_*() is a
+		# no-op and submit_action refuses (TurnManager.teardown, is_game_over),
+		# so the answer that follows is dropped anyway, and no timer is left
+		# pending to leak at exit.
+		return
+	if config.action_delay > 0:
+		await _timeout_after(config.action_delay)
+	else:
+		await Engine.get_main_loop().process_frame
 
 
 ## A fresh timer's timeout, `seconds` from now. Made here, not inline in an
@@ -294,10 +297,10 @@ func _timeout_after(seconds: float) -> Signal:
 	return scene_tree.create_timer(seconds).timeout
 
 
-## Wait until `presentation_gate` is quiet: woken by its `busy_changed`, at
-## most `quiet_board_ceiling` seconds in all, then act anyway with a warning
-## (Q136). No gate, or a quiet one: no wait. True when the match was torn
-## down (TurnManager.teardown) while it waited.
+## Wait until `presentation_gate` is quiet, woken by its changes
+## (PresentationGate.wait_change) and at most `quiet_board_ceiling` seconds
+## in all, then act anyway with a warning (Q136). No gate, or a quiet one: no
+## wait. Returns whether the match ended (or was torn down) meanwhile.
 func _wait_for_quiet_board() -> bool:
 	if presentation_gate == null or not presentation_gate.is_busy():
 		return false
@@ -305,21 +308,29 @@ func _wait_for_quiet_board() -> bool:
 	while presentation_gate.is_busy():
 		var left := float(deadline_ms - Time.get_ticks_msec()) / 1000.0
 		if left <= 0.0:
-			quiet_board_ceiling_hits += 1
-			push_warning("[Bot] p%d: the board is still busy after %.1f s; acting anyway"
-					% [bot_player_id + 1, quiet_board_ceiling])
+			_hit_quiet_board_ceiling()
 			break
-		await QuietWait.start(presentation_gate.busy_changed, scene_tree, left)
-		# Woken inside the code that turned the gate quiet: look again a frame
-		# on, so a source that starts straight after (the next flight group)
+		await presentation_gate.wait_change(scene_tree, left)
+		# Woken inside the code that changed the gate: look again a frame on,
+		# so a source that starts straight after (the next flight group)
 		# keeps the bot waiting.
 		await scene_tree.process_frame
-		if _match_torn_down():
+		if _match_ended_or_torn_down():
 			return true
-	return _match_torn_down()
+	return _match_ended_or_torn_down()
 
 
-func _match_torn_down() -> bool:
+func _hit_quiet_board_ceiling() -> void:
+	quiet_board_ceiling_hits += 1
+	var message := "[Bot] p%d: the board is still busy after %.1f s; acting anyway" % [
+			bot_player_id + 1, quiet_board_ceiling]
+	push_warning(message)
+	quiet_board_ceiling_hit.emit(message)
+
+
+## Whether the game is over: it ended, or its TurnManager was torn down
+## (teardown sets is_game_over too).
+func _match_ended_or_torn_down() -> bool:
 	return turn_manager != null and turn_manager.is_game_over
 
 
@@ -1613,37 +1624,3 @@ func _on_cards_revealed_requested(player_id: int, _cards: Array[Dictionary], _ti
 		return
 	await _delay()
 	player_input.resolve_cards_revealed()
-
-
-# --- Inner classes ---
-
-## One Quiet-board wait (BotPlayer._wait_for_quiet_board): its `done` fires
-## once, for whichever comes first of the gate's change and the ceiling
-## timer's timeout. Only the timer holds the wait (neither the gate nor the
-## awaiting coroutine holds it or the timer), so a wait cut short by quitting
-## frees with the scene tree's timers instead of leaking in a cycle.
-class QuietWait extends RefCounted:
-	signal done
-
-	var _changed: Signal
-	var _fired: bool = false
-
-	## Start a wait of at most `seconds` on `tree`; await the returned
-	## signal. The timer is made here, so the awaiting coroutine holds none.
-	static func start(changed: Signal, tree: SceneTree, seconds: float) -> Signal:
-		var wait := QuietWait.new()
-		wait._changed = changed
-		changed.connect(wait._on_changed)
-		tree.create_timer(seconds).timeout.connect(func() -> void: wait._fire())
-		return wait.done
-
-	func _on_changed(_busy: bool) -> void:
-		_fire()
-
-	func _fire() -> void:
-		if _fired:
-			return
-		_fired = true
-		if _changed.is_connected(_on_changed):
-			_changed.disconnect(_on_changed)
-		done.emit()

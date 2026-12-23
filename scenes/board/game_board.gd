@@ -316,11 +316,12 @@ func _ready() -> void:
 		session.session_started.connect(_connect_match_signals)
 		# The Quiet-board gate every bot waits for before each answer
 		# (hunterdurbin/godzilla-sim-issue-tracker#256): the card flights and
-		# the phase transition; another one-off board effect with a duration
+		# the turn toast; another one-off board effect with a duration
 		# watches in here too. Handed over before prepare sets up the bots.
 		var gate := PresentationGate.new()
 		gate.watch(&"card_flights", flight_queue.busy_changed, flight_queue.is_busy())
-		gate.watch(&"phase_transition", turn_tracker.transition_busy_changed)
+		var toast: TurnToast = $TurnToast
+		gate.watch(&"turn_toast", toast.showing_changed, toast.is_showing())
 		session.presentation_gate = gate
 		# A save to resume (Extras, the board editor, a lesson's snapshot).
 		var loaded_save: Dictionary = GameSerializer.pending_load

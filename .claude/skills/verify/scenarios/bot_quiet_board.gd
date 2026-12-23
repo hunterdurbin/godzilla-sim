@@ -12,7 +12,7 @@ extends RefCounted
 ## after the frame's start). `waited` counts the asks made while the board
 ## was still busy, the ones the gate held back.
 ## Runs: SCENARIO_BOT=1 (Solo v Bot) and SCENARIO_BOT=1 SCENARIO_SEATS=4 (a
-## table of seat 0 and three bots, once every BOT seat has its bot, #234):
+## table of seat 0 and three bots):
 ##   SCENARIO_BOT=1 .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/bot_quiet_board.gd <shots>
 ## RESULT line: answers, violations, waited, ceiling hits; PASS needs no
 ## violations and at least one waited answer.

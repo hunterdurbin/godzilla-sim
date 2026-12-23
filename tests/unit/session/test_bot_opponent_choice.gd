@@ -1,7 +1,7 @@
 extends GdUnitTestSuite
 
 ## A bot at an All Together table answers the engine's choose-opponent prompt
-## (hunterdurbin/godzilla-sim-issue-tracker#270): GameSession.setup_bot wires
+## (hunterdurbin/godzilla-sim-issue-tracker#270): GameSession.setup_bots wires
 ## BotPlayer._on_opponent_choice_requested, so SignalPlayerInput.choose_opponent
 ## (a tied counter opponent, a SINGLE-scope effect) is answered instead of
 ## waiting forever. The ask is never awaited directly, so a regression fails
@@ -40,8 +40,13 @@ func test_a_bot_answers_a_tied_counter_opponent_choice_at_a_three_seat_table() -
 	var cfg := SessionConfig.new()
 	cfg.table = GameState.Table.ALL_TOGETHER
 	cfg.seat_count = 3
+	var fills: Array[TableView.Fill] = [TableView.Fill.new(TableView.SeatKind.LOCAL),
+			TableView.Fill.new(TableView.SeatKind.BOT), TableView.Fill.new(TableView.SeatKind.LOCAL)]
+	_session.table.bind(fills, 0)
 	_session.start_host_session(CardData, 0, {}, cfg)
-	var bot := _session.setup_bot(0)
+	var bots := _session.setup_bots(0)
+	assert_int(bots.size()).is_equal(1)
+	var bot := bots[0]
 	bot.config.action_delay = 0.0
 	# An inert stand-in for the board's BoardAsks listener (which returns early
 	# for an automated seat): it makes the connection list non-empty, which is
