@@ -307,3 +307,33 @@ func test_the_recorded_end_is_forgotten_at_the_match_reset() -> void:
 	_sync.resync_client(2)
 
 	assert_array(_sync.sent_to_peer).is_empty()
+
+
+## A LAN game (Mode.HOST) whose opponent drops mid-match cannot reconnect:
+## the match ends on the disconnect with Rematch and its deck pick both
+## hidden, even where they were showing (EndGameController.end_by_disconnect).
+func test_a_lan_final_disconnect_hides_rematch_and_the_deck_pick() -> void:
+	NetworkManager.mode = NetworkManager.Mode.HOST
+	_board.btn_rematch.visible = true
+	_end_game.rematch_deck_select.visible = true
+
+	_reconnect._on_opponent_disconnected(2)
+
+	assert_bool(_board.end_game_panel.visible).is_true()
+	assert_str((_board.end_game_panel.get_node("VBox/WinLabel") as Label).text).is_equal(tr("STR_GB_OPPONENT_DISCONNECTED"))
+	assert_bool(_end_game.game_ended_by_disconnect).is_true()
+	assert_bool(_board.btn_rematch.visible).is_false()
+	assert_bool(_end_game.rematch_deck_select.visible).is_false()
+
+
+## A match that ends while the reconnect overlay shows (the engine's own
+## game over, here a concession) takes the overlay down and stops waiting.
+func test_a_game_end_takes_down_a_showing_reconnect_overlay() -> void:
+	_reconnect.waiting_for_reconnect = true
+	_reconnect.overlay.visible = true
+
+	_session.turn_manager.concede(1)
+
+	assert_bool(_board.end_game_panel.visible).is_true()
+	assert_bool(_reconnect.waiting_for_reconnect).is_false()
+	assert_bool(_reconnect.overlay.visible).is_false()

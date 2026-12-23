@@ -235,13 +235,7 @@ func _on_opponent_disconnected(_peer_id: int) -> void:
 
 
 func _handle_final_disconnect() -> void:
-	_board.end_game.game_ended_by_disconnect = true
-	_board.end_game_panel.visible = true
-	var win_label: Label = _board.end_game_panel.get_node_or_null("VBox/WinLabel")
-	if win_label:
-		win_label.text = tr("STR_GB_OPPONENT_DISCONNECTED")
-	_board.end_game.withdraw_rematch()
-	_board.end_game.upload_stats(_table.viewer(), "Opponent disconnected", true)
+	_board.end_game.end_by_disconnect()
 
 
 func _attempt_client_reconnect() -> void:

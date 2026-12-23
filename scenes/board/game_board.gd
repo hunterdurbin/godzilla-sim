@@ -352,7 +352,7 @@ func _ready() -> void:
 		host.match_changed.connect(_on_match_changed)
 		host.first_player_decided.connect(_on_first_player_decided)
 		host.match_resumed.connect(_on_match_resumed)
-		host.rematch_asked.connect(_on_rematch_asked)
+		host.rematch_asked.connect(end_game.on_rematch_asked)
 		host.rematch_declined_by.connect(end_game.show_rematch_declined.unbind(1))
 		host.rematch_deck_changed.connect(_on_rematch_deck_changed)
 		host.rematch_agreed.connect(execute_rematch)
@@ -390,7 +390,6 @@ func _ready() -> void:
 	btn_export_log.pressed.connect(_on_export_log_pressed)
 	_update_sound_button_text()
 	_update_music_button_text()
-	btn_rematch.pressed.connect(end_game.on_rematch_pressed)
 	btn_end_menu.pressed.connect(_on_main_menu_pressed)
 
 	# Listen for disconnects in multiplayer
@@ -877,13 +876,6 @@ func _on_main_menu_pressed() -> void:
 
 func _on_restart_lesson_pressed() -> void:
 	_sys_menu._on_restart_lesson_pressed()
-
-
-## MatchHost counted a seat's rematch request: a remote player's is logged
-## (this screen's own press says nothing).
-func _on_rematch_asked(seat: int, deck_changed: bool) -> void:
-	if _session.table.kind(seat) == TableView.SeatKind.REMOTE:
-		end_game.note_opponent_rematch(deck_changed)
 
 
 ## A seat's rematch deck passed MatchHost's format check: the next match's

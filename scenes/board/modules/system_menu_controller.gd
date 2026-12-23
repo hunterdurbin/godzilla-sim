@@ -40,7 +40,7 @@ func _setup_save_button() -> void:
 func setup_lesson_menu() -> void:
 	_board.btn_concede.visible = false
 	_board.btn_export_log.visible = false
-	_board.btn_rematch.visible = false
+	_board.end_game.withdraw_rematch()
 	_board.btn_main_menu.text = tr("STR_GB_EXIT_LESSON")
 	_board.btn_end_menu.text = tr("STR_GB_EXIT_LESSON")
 	var concede: Button = _board.btn_concede
