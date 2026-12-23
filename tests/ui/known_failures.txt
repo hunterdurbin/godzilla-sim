@@ -1,0 +1,19 @@
+# UI tests known to fail on this branch: tests/ui/run_ui_tests.sh reports
+# them as KNOWN instead of failing the run
+# (hunterdurbin/godzilla-sim-issue-tracker#289).
+#
+# One line per test:  <TestName> | <why it fails> | <tracker ref>
+# e.g.  BoardTargetsTest | end_refill has no drawn rect | hunterdurbin/godzilla-sim-issue-tracker#303
+#
+# The list only shrinks: a listed test that passes fails the run as STALE
+# until its line is deleted. Add a line only for a deterministic failure with
+# a tracker issue; a flaky test does not belong here (it would go STALE on
+# its next pass): file it and fix the timing.
+#
+# WARNING / ERROR lines in a passing test's log do not fail it and are not
+# listed here (only the --verbose leak checks fail on a leak line). Seen in
+# passing runs on 2026-12-22: "ObjectDB instances leaked at exit"
+# (BoardIntentTraceTest, StrategyZoneChoiceTest) and "[PlayerInput]
+# Unsolicited resolve for 'zones_target' ignored" (GamepadBoardNavTest).
+#
+# Empty: every UI test passed in a fresh run on 2026-12-22.
