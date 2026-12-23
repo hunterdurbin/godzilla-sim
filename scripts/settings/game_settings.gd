@@ -7,6 +7,14 @@ const SETTINGS_PATH := "user://settings.cfg"
 const LEGACY_DEFAULT_FORMAT_KEY := "default_game_mode"  # [gameplay] → default_format
 const LEGACY_RECONNECT_FORMAT_KEY := "game_mode"  # [reconnect] → format
 
+## The file `_save` writes and `_load` reads. Test-only: a unit test points
+## its own instance at a scratch file; the game never changes it, and
+## tests/settings_guard_seed.gd reads SETTINGS_PATH directly.
+var settings_path: String = SETTINGS_PATH
+## While true, every save is skipped with a log line
+## (scripts/settings/README.md § Memory-only runs).
+var saves_disabled: bool = false
+
 var _custom_base_path: String = ""
 
 
@@ -212,7 +220,10 @@ func has_valid_reconnect_session() -> bool:
 
 
 func _save() -> void:
-	_to_config().save(SETTINGS_PATH)
+	if saves_disabled:
+		print("GameSettings: save skipped (saves_disabled): %s keeps its values" % settings_path)
+		return
+	_to_config().save(settings_path)
 
 
 ## Every persisted setting as a ConfigFile (what `_save` writes).
@@ -273,7 +284,7 @@ func _to_config() -> ConfigFile:
 
 func _load() -> void:
 	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) != OK:
+	if config.load(settings_path) != OK:
 		return
 	_apply_config(config)
 

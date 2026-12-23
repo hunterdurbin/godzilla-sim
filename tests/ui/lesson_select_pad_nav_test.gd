@@ -25,13 +25,14 @@ extends Node
 ## "Leaked instance" line. Headful shots:
 ## VERIFY_SHOT_DIR=<dir>; LESSON_TEST_MOBILE=1 for the mobile layout.
 
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 const FIXTURE := "res://tests/fixtures/lessons/every_step_kind.json"
 const SELECT_SCENE := preload("res://scenes/tutorial/LessonSelect.tscn")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
 var _select: LessonSelect
 var _progress_path := "user://test_lesson_select_progress.cfg"
-var _mobile_before: bool = false
+var _settings: Dictionary = {} # SettingsOverride snapshot
 ## A check failed: the run is ending, so the helpers stop driving.
 var _failed: bool = false
 
@@ -42,7 +43,7 @@ func _ready() -> void:
 	# not race the queue (LessonUIDriver does the same).
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map() # hermetic pad bindings (in memory)
-	_mobile_before = GameSettings.use_mobile_layout
+	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = OS.get_environment("LESSON_TEST_MOBILE") == "1"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(_progress_path))
 	await _tick(2)
@@ -273,7 +274,7 @@ func _check(ok: bool, msg: String) -> void:
 
 
 func _finish(code: int) -> void:
-	GameSettings.use_mobile_layout = _mobile_before
+	SettingsOverride.restore(_settings)
 	if is_instance_valid(_select):
 		_select.queue_free()
 		_select = null
