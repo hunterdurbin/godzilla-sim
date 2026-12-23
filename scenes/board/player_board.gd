@@ -877,17 +877,17 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 		var no_engage: bool = not zone_data.is_empty() and i < zone_no_engage.size() \
 				and bool(zone_no_engage[i])
 		var whole_cp: int = int(zone_data.get("counter_power", 0)) + cp_mod
-		slot.tooltip_text = tr("STR_PB_NO_ENGAGE_TIP").format({"CP": _format_number(whole_cp)}) \
+		slot.tooltip_text = tr("STR_PB_NO_ENGAGE_TIP").format({"CP": NumberFormat.thousands(whole_cp)}) \
 				if no_engage else ""
 		if no_engage:
-			left_out.append("%s (%s)" % [_tr_card_name(zone_data), _format_number(whole_cp)])
+			left_out.append("%s (%s)" % [_tr_card_name(zone_data), NumberFormat.thousands(whole_cp)])
 		# "Add … counter power to your total" (EBP05-022): the total's, not
 		# the card's counter power — added even when the card does not engage.
 		var total_bonus: int = int(zone_total_bonuses[i]) \
 				if not zone_data.is_empty() and i < zone_total_bonuses.size() else 0
 		if total_bonus != 0:
 			added.append("%s (%s%s)" % [_tr_card_name(zone_data), "+" if total_bonus > 0 else "",
-					_format_number(total_bonus)])
+					NumberFormat.thousands(total_bonus)])
 
 		# Update card in slot
 		if zone_data.is_empty() and slot.has_card() and slot.get_card() != monster_card:
@@ -1167,13 +1167,13 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 
 	if cp_label:
 		var total_cp: int = state.get_total_counter_power() + cp_modifier
-		_set_label_autofit(cp_label, _format_number(total_cp))
+		_set_label_autofit(cp_label, NumberFormat.thousands(total_cp))
 		cp_label.tooltip_text = _cp_total_tip
 		cp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE if _cp_total_tip.is_empty() \
 				else Control.MOUSE_FILTER_PASS
 	if threat_label:
 		var total_threat: int = state.get_threat_level() + threat_modifier
-		_set_label_autofit(threat_label, _format_number(total_threat))
+		_set_label_autofit(threat_label, NumberFormat.thousands(total_threat))
 
 
 ## Discard: the top card face up and the count badge, as its flight place
@@ -1672,7 +1672,7 @@ func _render_rage() -> void:
 	if rage_label:
 		rage_label.text = "%d" % shown
 	if rage_threat_label:
-		rage_threat_label.text = "(+%s)" % _format_number(_synced_rage * 5000)
+		rage_threat_label.text = "(+%s)" % NumberFormat.thousands(_synced_rage * 5000)
 
 
 func highlight_rage_zone(highlight: bool) -> void:
@@ -2186,19 +2186,6 @@ func _tr_card_name(card: Dictionary) -> String:
 	var key := "CARD_%s_NAME" % CardUtils.base_id(card)
 	var translated := tr(key)
 	return translated if translated != key else str(card.get("name", ""))
-
-
-static func _format_number(value: int) -> String:
-	var negative := value < 0
-	var s := str(absi(value))
-	var result := ""
-	var count := 0
-	for i in range(s.length() - 1, -1, -1):
-		if count > 0 and count % 3 == 0:
-			result = "," + result
-		result = s[i] + result
-		count += 1
-	return ("-" + result) if negative else result
 
 
 # --- Card-back stack helpers ---

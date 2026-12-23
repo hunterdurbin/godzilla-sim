@@ -1145,25 +1145,11 @@ func sync_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
 	# before the view is bound, which must not wrap to the last state.
 	var oid: int = _table.head_to_head_opponent_seat(lid)
 	if states[lid]:
-		_mobile_cp_local_cp_label.text = _fmt_num(states[lid].get_total_counter_power() + cp_mods[lid])
-		_mobile_cp_local_threat_label.text = _fmt_num(states[lid].get_threat_level() + threat_mods[lid])
+		_mobile_cp_local_cp_label.text = NumberFormat.thousands(states[lid].get_total_counter_power() + cp_mods[lid])
+		_mobile_cp_local_threat_label.text = NumberFormat.thousands(states[lid].get_threat_level() + threat_mods[lid])
 	if oid >= 0 and states[oid]:
-		_mobile_cp_opp_cp_label.text = _fmt_num(states[oid].get_total_counter_power() + cp_mods[oid])
-		_mobile_cp_opp_threat_label.text = _fmt_num(states[oid].get_threat_level() + threat_mods[oid])
-
-
-## `value` with thousands separators (12,000), as the tray shows CP and threat.
-static func _fmt_num(value: int) -> String:
-	var negative := value < 0
-	var digits := str(absi(value))
-	var result := ""
-	var count := 0
-	for i in range(digits.length() - 1, -1, -1):
-		if count > 0 and count % 3 == 0:
-			result = "," + result
-		result = digits[i] + result
-		count += 1
-	return ("-" + result) if negative else result
+		_mobile_cp_opp_cp_label.text = NumberFormat.thousands(states[oid].get_total_counter_power() + cp_mods[oid])
+		_mobile_cp_opp_threat_label.text = NumberFormat.thousands(states[oid].get_threat_level() + threat_mods[oid])
 
 
 func _apply_mobile_hand_button_stacks() -> void:
