@@ -66,7 +66,7 @@ func finish() -> void:
 func _lock_board() -> void:
 	_board.selection.disable_action_buttons()
 	_board.btn_concede.disabled = true
-	_board._set_action_buttons_visible(false)
+	_board.set_action_buttons_visible(false)
 
 
 func _show_waiting() -> void:
@@ -144,7 +144,7 @@ func _cleanup_ui() -> void:
 	if container:
 		container.queue_free()
 	_board.action_prompt_panel.visible = false
-	_board._set_action_buttons_visible(true)
+	_board.set_action_buttons_visible(true)
 	_board.btn_concede.disabled = false
 
 

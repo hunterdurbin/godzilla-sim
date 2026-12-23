@@ -46,8 +46,11 @@ static func find_router(node: Node) -> EffectUIRouter:
 	return session.get_node_or_null("EffectUIRouter") as EffectUIRouter
 
 
-## Find the MultiplayerSync for this scene tree, or null if not present.
-## Modules rarely need this directly — RPC traffic routes through router.
+## The board's MultiplayerSync (GameSession/MultiplayerSync): never null on
+## a real GameBoard scene (the scene-tree contract above), null only off the
+## board or under a stub board with no sync. A module that sends an RPC
+## itself (the chat, the game end, a resync) keeps it from _ready as `_sync`;
+## prompt traffic routes through the router.
 static func find_multiplayer_sync(node: Node) -> MultiplayerSync:
 	var session := find_session(node)
 	if session == null:

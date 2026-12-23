@@ -840,7 +840,7 @@ func _leave_bumper_region(target: String) -> void:
 			_board.mobile.set_tracker_tray_open(false)
 		elif _tracker_uncollapsed:
 			_tracker_uncollapsed = false
-			_board._update_tracker_collapse()
+			_board.update_tracker_collapse()
 
 
 func _in_bumper_region(id: String) -> bool:

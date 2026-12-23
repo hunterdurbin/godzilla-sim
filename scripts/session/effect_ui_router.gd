@@ -214,7 +214,7 @@ func _bind() -> void:
 		if not session.events.effect_stack_changed.is_connected(_on_effect_stack_changed):
 			session.events.effect_stack_changed.connect(_on_effect_stack_changed)
 	# Same for effect zone and card highlights: on a board's host,
-	# EffectHighlightController sends them itself (its own rpc_id loop), so
+	# EffectHighlightController sends them itself (through send_to_peers), so
 	# mirroring them here too would send each one twice.
 	if bind_all_prompts and session.effect_handler:
 		var eh: EffectHandler = session.effect_handler

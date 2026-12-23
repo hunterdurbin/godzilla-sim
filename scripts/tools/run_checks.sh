@@ -95,6 +95,7 @@ CHECKS=(
 	'check_ui_test_flight_mode.py'
 	'check_settings_override_saves.py'
 	'check_game_board_forwarders.py'
+	'check_board_private_reads.py'
 	'check_log_message_tokens.py'
 	'check_log_kinds.py'
 	'check_card_log_emits.py'

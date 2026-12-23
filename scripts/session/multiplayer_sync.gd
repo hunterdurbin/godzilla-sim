@@ -481,10 +481,14 @@ func _request_resync_throttled() -> void:
 
 ## Client -> host: send one of this node's RPCs (`rpc_method`, e.g.
 ## `_rpc_choice_resolved`) to the host with `args`, exactly as
-## `rpc_method.rpc_id(host, ...)` would. RemoteMatchCommands' only way out;
-## overridable so unit tests record the wire instead of sending it.
+## `rpc_method.rpc_id(host, ...)` would, and logs it to RpcLogger.
+## RemoteMatchCommands' only way out, and the board modules' client sends
+## (concede, resync, claim win); overridable so unit tests record the wire
+## instead of sending it.
 func send_to_host(rpc_method: Callable, args: Array = []) -> void:
-	callv(&"rpc_id", [net.host_peer_id, rpc_method.get_method()] + args)
+	var method := rpc_method.get_method()
+	RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))
+	callv(&"rpc_id", [net.host_peer_id, method] + args)
 
 
 ## Host -> the client(s) seated at `seat`: send one of this node's RPCs
@@ -499,8 +503,9 @@ func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
 			send_to_peer(peer_id, rpc_method, args)
 
 
-## Host -> every peer: send one of this node's RPCs with `args`, as
-## `rpc_method.rpc(...)` would. Overridable like send_to_seat.
+## This peer -> every connected peer: send one of this node's RPCs with
+## `args`, as `rpc_method.rpc(...)` would (a host's mirrors; LogChat's chat
+## from either side). Overridable like send_to_seat.
 func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
 	var method := rpc_method.get_method()
 	RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))

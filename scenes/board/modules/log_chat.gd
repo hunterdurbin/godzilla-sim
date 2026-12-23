@@ -16,6 +16,8 @@ extends Node
 var _board: Node
 var _session: GameSession
 var _table: TableView
+## The host's log broadcast buffer and the chat send.
+var _sync: MultiplayerSync
 
 ## Log entries are Dictionaries (tokens rendered by GameLog.render) or
 ## Strings (legacy/system messages, translated by the board).
@@ -39,6 +41,7 @@ var _cursor_hover: bool = false
 func _ready() -> void:
 	_board = get_parent()
 	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[LogChat] No GameSession sibling — log signals will not bind.")
@@ -143,7 +146,7 @@ func append_message(token: Dictionary) -> void:
 	log_tokens.append(token)
 	_show(token)
 	if _table.has_remote_seats() and NetworkManager.is_host():
-		_board._sync.queue_log_token(token)
+		_sync.queue_log_token(token)
 
 
 ## Append an entry received from the host (state-broadcast envelope) — same
@@ -190,8 +193,7 @@ func dispatch_chat(text: String) -> void:
 	log_tokens.append(token)
 	_show(token)
 	if _table.has_remote_seats():
-		RpcLogger.log_send("receive_chat", 4 + filtered.length())
-		_board._sync._rpc_receive_chat.rpc(_table.viewer(), filtered)
+		_sync.send_to_peers(_sync._rpc_receive_chat, [_table.viewer(), filtered])
 
 
 # --- Remote receive (bodies for the MultiplayerSync forwarders) ---

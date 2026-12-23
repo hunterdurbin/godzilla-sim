@@ -474,7 +474,7 @@ hunterdurbin/godzilla-sim-issue-tracker#177): `submit_action(action,
 params)`, `resolve_confirmation()`, `resolve_first_player(seat)` and one
 `resolve_<kind>` per PlayerInput prompt. Callers (GameBoard,
 SelectionController, FirstPlayerUI, EffectUIRouter) keep their UI
-bookkeeping (`_action_pending`, button disabling, "is this prompt mine")
+bookkeeping (`action_pending`, button disabling, "is this prompt mine")
 and never ask who runs the engine.
 
 | Adapter | Installed | Sends to |
@@ -494,7 +494,7 @@ hunterdurbin/godzilla-sim-issue-tracker#178): input handlers build a
 `BoardIntent` (`PLAY`, `END_MAIN`, `ANSWER` with the `resolve_<kind>` name
 as `prompt`, `CONFIRM_ADVANCE`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
 `submit` it; the router's executor resolves hand indices from the card ids,
-runs the board's `_before_action_sent` bookkeeping for a game action and
+runs the board's `before_action_sent` bookkeeping for a game action and
 calls the port. The steps toward one — an action button (`BEGIN_ACTION`),
 a hand pick or a drag pickup (`PICK_HAND_CARD`; the drag's drop on a target
 is its `PLAY`, hunterdurbin/godzilla-sim-issue-tracker#181), a prompt's zone /
@@ -536,10 +536,12 @@ kinds to the action they lead to with the unchosen fields omitted, `PLAY` /
 outside the adapters (and MultiplayerSync's host-side decode), and on a
 port call in `scenes/` outside BoardInputRouter (or in EffectUIRouter, but
 for that reveal auto-dismiss). Other sends
-(prompts and lifecycle — chat, concede, rematch, resync) still call
-`_sync._rpc_X.rpc(...)` directly, except the game end and the replay, which
-go through `send_game_ended` and `send_replay` (recorded for a resync after
-game over, whose re-send to the one returning peer is `send_to_peer`). Adapters are unit-tested in
+(prompts and lifecycle — chat, concede, rematch, resync) go through
+MultiplayerSync's `send_to_host` / `send_to_peers` / `send_to_peer` (each
+logs the send to RpcLogger), or still call `_sync._rpc_X.rpc(...)` directly
+in a few places; the game end and the replay go through `send_game_ended`
+and `send_replay` (recorded for a resync after game over, whose re-send to
+the one returning peer is `send_to_peer`). Adapters are unit-tested in
 `tests/unit/session/test_match_commands.gd`.
 
 ## Conventions

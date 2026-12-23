@@ -15,6 +15,8 @@ extends Node
 var _board: Node
 var _table: TableView
 var _session: GameSession
+## The game end, replay, concede and rematch sends.
+var _sync: MultiplayerSync
 
 var rematch_requested: bool = false
 var opponent_rematch_requested: bool = false
@@ -88,6 +90,7 @@ func end_by_disconnect() -> void:
 func _ready() -> void:
 	_board = get_parent()
 	_table = BoardModule.find_table(self)
+	_sync = BoardModule.find_multiplayer_sync(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[EndGameController] No GameSession sibling.")
@@ -123,7 +126,7 @@ func _bind_session() -> void:
 
 func on_game_ended(winner_id: int, reason_key: String) -> void:
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
-	_board._action_pending = false
+	_board.clear_action_pending()
 	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
 	# Defensive: hide reconnect overlay if game ends normally
@@ -145,10 +148,10 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 	_board.selection.disable_action_buttons()
 	if _table.has_remote_seats() and NetworkManager.is_host():
 		# Flush any buffered logs before game end
-		if _board._sync.has_pending_logs():
-			_board._sync.broadcast_state()
-			_board._flush_broadcast()
-		_board._sync.send_game_ended(winner_id, reason_key)
+		if _sync.has_pending_logs():
+			_sync.broadcast_state()
+			_sync.flush_broadcast()
+		_sync.send_game_ended(winner_id, reason_key)
 	# Save replay (host)
 	if _session.replay_recorder:
 		_session.replay_recorder.finish(winner_id, reason_key, _session.first_player_id)
@@ -158,7 +161,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 			var replay_json := JSON.stringify(_session.replay_recorder._replay.to_dict())
 			var compressed := replay_json.to_utf8_buffer().compress(FileAccess.COMPRESSION_GZIP)
 			print("[Replay] Sending replay to client (%d bytes compressed)" % compressed.size())
-			_board._sync.send_replay(compressed)
+			_sync.send_replay(compressed)
 	RpcLogger.print_summary()
 	# A claimed win (the opponent left) is reported as a disconnect.
 	upload_stats(winner_id, reason_key, reason_key == REASON_DISCONNECT)
@@ -192,8 +195,7 @@ func _end_text(winner_id: int, reason_key: String) -> String:
 ## Head-to-head; no winner at an All Together table).
 func concede(loser_id: int) -> void:
 	if _table.has_remote_seats() and not NetworkManager.is_host():
-		RpcLogger.log_send("concede", 0)
-		_board._sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)
+		_sync.send_to_host(_sync._rpc_concede)
 	elif _session.turn_manager:
 		_session.turn_manager.concede(loser_id)
 
@@ -296,9 +298,9 @@ func on_rematch_pressed() -> void:
 			"monster": data.get("monster", []),
 			"main": data.get("main", []),
 		})
-		_board._sync.send_to_peers(_board._sync._rpc_rematch_with_deck, [payload])
+		_sync.send_to_peers(_sync._rpc_rematch_with_deck, [payload])
 	else:
-		_board._sync.send_to_peers(_board._sync._rpc_rematch_requested)
+		_sync.send_to_peers(_sync._rpc_rematch_requested)
 
 	if NetworkManager.is_host():
 		# MatchHost counts this screen's request with the client's and, once
@@ -416,7 +418,7 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 		return
 	_shown_result = result
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
-	_board._action_pending = false
+	_board.clear_action_pending()
 	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
 	rematch_requested = false

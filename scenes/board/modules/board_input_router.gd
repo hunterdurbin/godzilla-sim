@@ -276,18 +276,18 @@ func _execute(intent: BoardIntent, hand_index: int) -> void:
 				params["zone_index"] = intent.zone
 			if intent.strategy_idx >= 0:
 				params["strategy_index"] = intent.strategy_idx
-			_board._before_action_sent()
+			_board.before_action_sent()
 			_session.commands.submit_action(intent.action, params)
 		BoardIntent.Kind.END_MAIN:
 			var asks := _asks()
 			if asks != null:
 				asks.close_stage() # End Main's own press, with a stage somehow open
-			_board._before_action_sent()
+			_board.before_action_sent()
 			_session.commands.submit_action(CardEnums.ActionType.PASS)
 		BoardIntent.Kind.ANSWER:
 			_answer(intent, commands)
 		BoardIntent.Kind.CONFIRM_ADVANCE:
-			_board._close_advance_confirmation()
+			_board.close_advance_confirmation()
 			commands.resolve_confirmation()
 		BoardIntent.Kind.CHOOSE_FIRST_PLAYER:
 			commands.resolve_first_player(int(intent.value))
@@ -321,8 +321,8 @@ func _on_cancel_pressed() -> void:
 ## zones target's picks, once their count is met; the End Main
 ## confirmation's END_MAIN).
 func _on_confirm_pressed() -> void:
-	if _board._awaiting_confirmation:
-		submit(BoardIntent.confirm_advance(_board._confirmation_seat, &"confirm_button"))
+	if _board.awaiting_confirmation:
+		submit(BoardIntent.confirm_advance(_board.confirmation_seat, &"confirm_button"))
 		return
 	var asks := _asks()
 	if asks != null and not asks.skip(&"skip"):

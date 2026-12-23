@@ -88,9 +88,9 @@ func _finish(code: int) -> void:
 
 func _until_awaiting_action() -> bool:
 	for _i in range(120):
-		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board._action_pending:
+		if _tm.flow_state == TurnManager.FlowState.AWAITING_ACTION and not _board.action_pending:
 			return true
-		if _board._awaiting_confirmation:
+		if _board.awaiting_confirmation:
 			_board.btn_confirm.pressed.emit()
 		await _tick(5)
 	return false

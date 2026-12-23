@@ -25,7 +25,7 @@ func _ready() -> void:
 		push_error("[BoardSfx] No GameSession sibling — sounds will not bind.")
 		return
 	_session = session_node
-	_sync = _session.get_node_or_null("MultiplayerSync")
+	_sync = BoardModule.find_multiplayer_sync(self)
 	if _sync == null:
 		push_warning("[BoardSfx] No MultiplayerSync under GameSession — remote peers will not hear sounds.")
 	_session.session_started.connect(_bind)
