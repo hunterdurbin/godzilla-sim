@@ -33,7 +33,7 @@ main() {
   DRILL="${3:-}"
   SEED="${SEED:-11}"
   TIMEOUT_S="${TIMEOUT_S:-900}"
-  PORT="$(harness_port)" || exit 1
+  harness_port || exit 1
   LOGDIR="$(mktemp -d /tmp/godzilla_pilot.XXXXXX)"
   FAIL=0
   trap harness_cleanup EXIT

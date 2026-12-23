@@ -42,33 +42,61 @@ harness_port_busy() {
   fi
 }
 
-# The PORT the runner was started with (lib.sh is sourced before the runner
-# sets PORT itself): pinned = harness_start_server never moves off it.
-HARNESS_PORT_PINNED="${PORT:-}"
+# Whether port $1's pair is taken, $2 = tcp (default) or udp. tcp: $1 or
+# $1+1 (the dedicated server also listens on PORT+1 for HTTP,
+# scripts/server/server_main.gd). udp (run_listen.sh's ENet host): $1 only.
+harness_port_pair_busy() {
+  local proto="${2:-tcp}"
+  harness_port_busy "$1" "$proto" && return 0
+  [ "$proto" = "tcp" ] && harness_port_busy $(($1 + 1)) "$proto"
+}
 
-# Print a free port: $PORT if set (fails if it or PORT+1 is taken), else the
-# first free one from $1 (default 12091) upward, stepping by 2. A port counts
-# as free only with PORT+1 free too: the dedicated server also listens on
-# PORT+1 for HTTP (scripts/server/server_main.gd), and stepping by 2 keeps
-# two unpinned runs' pairs from overlapping. $2 = udp checks UDP instead of
-# TCP (harness_port_busy). Free now is no reservation: two runs started
-# together can both pick the same port, which harness_start_server retries.
+# Print the first free port from $1 upward ($2 = proto, harness_port_pair_busy):
+# tcp steps by 2, so two unpinned runs' PORT/PORT+1 pairs never overlap.
+harness_free_port() {
+  local p="$1" proto="${2:-tcp}" step=1
+  [ "$proto" = "tcp" ] && step=2
+  while harness_port_pair_busy "$p" "$proto"; do
+    p=$((p + step))
+  done
+  echo "$p"
+}
+
+# Choose the run's port; sets PORT and HARNESS_PORT_PINNED. Contract: call
+# it once, in the runner's own shell (never in $(...): it sets globals),
+# before harness_start_server, which reads HARNESS_PORT_PINNED.
+# - PORT set on entry: pinned (HARNESS_PORT_PINNED=1). Fails if its pair is
+#   taken; harness_start_server never moves it.
+# - PORT unset: the first free port from $1 (default 12091), $2 = tcp|udp
+#   (harness_free_port); HARNESS_PORT_PINNED=0. Free now is no reservation:
+#   two runs started together can both pick it, so harness_start_server
+#   retries the next one when its bind fails.
 harness_port() {
   local start="${1:-12091}"
   local proto="${2:-tcp}"
   if [ -n "${PORT:-}" ]; then
-    if harness_port_busy "$PORT" "$proto" || harness_port_busy $((PORT + 1)) "$proto"; then
-      echo "FAIL: PORT=$PORT (or PORT+1) is already in use" >&2
+    HARNESS_PORT_PINNED=1
+    if harness_port_pair_busy "$PORT" "$proto"; then
+      if [ "$proto" = "tcp" ]; then
+        echo "FAIL: PORT=$PORT (or PORT+1, the server's HTTP port) is already in use" >&2
+      else
+        echo "FAIL: PORT=$PORT is already in use" >&2
+      fi
       return 1
     fi
-    echo "$PORT"
     return 0
   fi
-  local p="$start"
-  while harness_port_busy "$p" "$proto" || harness_port_busy $((p + 1)) "$proto"; do
-    p=$((p + 2))
+  HARNESS_PORT_PINNED=0
+  PORT="$(harness_free_port "$start" "$proto")"
+}
+
+# Forget a tracked PID (it has been killed and reaped).
+harness_untrack() {
+  local pid kept=""
+  for pid in $HARNESS_PIDS; do
+    [ "$pid" = "$1" ] || kept="$kept $pid"
   done
-  echo "$p"
+  HARNESS_PIDS="$kept"
 }
 
 # Wait up to $2 seconds for process $1 to exit; return 1 if it hasn't.
@@ -81,14 +109,16 @@ harness_wait_exit() {
   done
 }
 
-# Start the dedicated server on $PORT with extra flags $@, logging to
-# $LOGDIR/server.log, and wait until it is ready (both its WebSocket and
-# its HTTP PORT+1 listener bound). Sets SERVER_PID. If it cannot bind and
-# PORT was not pinned by the caller's environment, another run took the port
-# between harness_port and the bind (two unpinned runs started together):
-# kill it, pick the next free port from PORT+2 and retry, up to 5 tries, so
-# PORT may change; read it only after this returns. Pinned: no retry.
+# Start the dedicated server on $PORT (chosen by harness_port) with extra
+# flags $@, logging to $LOGDIR/server.log, and wait until it is ready (both
+# its WebSocket and its HTTP PORT+1 listener bound). Sets SERVER_PID. If it
+# cannot bind and PORT is unpinned, another run took the port between
+# harness_port and the bind (two unpinned runs started together): kill it,
+# pick the next free port from PORT+2 and retry, up to
+# $HARNESS_SERVER_TRIES tries (default 5), so PORT may change; read it only
+# after this returns. Pinned: no retry.
 harness_start_server() {
+  local max_tries="${HARNESS_SERVER_TRIES:-5}"
   local try=1
   while :; do
     "$GODOT" --headless --path . scenes/server/ServerMain.tscn -- --port="$PORT" --no-stats "$@" > "$LOGDIR/server.log" 2>&1 &
@@ -96,27 +126,32 @@ harness_start_server() {
     harness_track "$SERVER_PID"
     harness_server_ready "$SERVER_PID" && return 0
     kill -9 "$SERVER_PID" 2>/dev/null
-    if [ -n "$HARNESS_PORT_PINNED" ] || [ "$try" -ge 5 ]; then
-      echo "FAIL: server did not start on port $PORT"
-      cat "$LOGDIR/server.log"
+    wait "$SERVER_PID" 2>/dev/null
+    harness_untrack "$SERVER_PID"
+    if [ "${HARNESS_PORT_PINNED:-1}" = "1" ] || [ "$try" -ge "$max_tries" ]; then
+      echo "FAIL: server did not start on port $PORT" >&2
+      cat "$LOGDIR/server.log" >&2
       return 1
     fi
     mv "$LOGDIR/server.log" "$LOGDIR/server_try$try.log"
-    echo "server could not bind port $PORT (another run took it); retrying"
-    local next=$((PORT + 2))
-    PORT="$(unset PORT; harness_port "$next")" || return 1
+    echo "server could not bind port $PORT (another run took it); retrying" >&2
+    PORT="$(harness_free_port $((PORT + 2)) tcp)"
     try=$((try + 1))
   done
 }
 
-# Poll $LOGDIR/server.log (server PID $1) for up to 20 s: 0 once the server
-# is ready with both listeners bound; 1 if it failed to bind (it quits, or
-# logs the HTTP failure) or never got ready.
+# Poll $LOGDIR/server.log (server PID $1) for up to $HARNESS_SERVER_TIMEOUT
+# seconds (default 20): 0 once the server prints `[Server] READY` (both
+# listeners bound; scripts/server/server_main.gd prints it); 1 at once on a
+# bind failure (headless Godot can hang at exit instead of quitting) or if
+# the server exits, else 1 at the timeout.
 harness_server_ready() {
+  local timeout_s="${HARNESS_SERVER_TIMEOUT:-20}"
+  local log="$LOGDIR/server.log"
   local waited=0
-  while [ "$waited" -lt 20 ]; do
-    grep -q "HTTP listener failed" "$LOGDIR/server.log" && return 1
-    grep -q "dedicated server v.* ready" "$LOGDIR/server.log" && return 0
+  while [ "$waited" -lt "$timeout_s" ]; do
+    grep -q "^\[Server\] READY$" "$log" && return 0
+    grep -qE "Failed to listen on port|HTTP listener failed" "$log" && return 1
     kill -0 "$1" 2>/dev/null || return 1
     sleep 1
     waited=$((waited + 1))
@@ -141,7 +176,7 @@ harness_wait_verdicts() {
     done
     [ "$all" -eq 1 ] && return 0
     if [ "$(date +%s)" -ge "$deadline" ]; then
-      echo "FAIL: no verdict after ${timeout_s}s"
+      echo "FAIL: no verdict after ${timeout_s}s" >&2
       return 1
     fi
     sleep 3

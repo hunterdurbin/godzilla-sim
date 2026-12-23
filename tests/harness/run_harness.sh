@@ -15,7 +15,7 @@ main() {
 	source tests/harness/lib.sh
 	GAMES="${1:-3}"
 	GODOT="${2:-godot}"
-	PORT="$(harness_port)" || exit 1
+	harness_port || exit 1
 	LOGDIR="$(mktemp -d /tmp/godzilla_harness.XXXXXX)"
 	FAIL=0
 	trap harness_cleanup EXIT
