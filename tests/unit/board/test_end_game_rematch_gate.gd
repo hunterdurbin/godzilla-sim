@@ -7,15 +7,20 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#202, after #51 for the server).
 
 
+## The LogChat calls the modules make (`_board.log_chat`).
+class StubLogChat extends RefCounted:
+	var logged: Array[Dictionary] = []
+
+	func append_message(token: Dictionary) -> void:
+		logged.append(token)
+
+
 ## The board fields the rematch handlers read.
 class StubBoard extends Node:
 	var end_game_panel: Control
 	var btn_rematch: Button
-	var logged: Array[Dictionary] = []
+	var log_chat := StubLogChat.new()
 	var rematch_resets: int = 0
-
-	func _on_log_message(token: Dictionary) -> void:
-		logged.append(token)
 
 	func _execute_rematch() -> void:
 		rematch_resets += 1
@@ -52,14 +57,14 @@ func test_mid_match_request_with_deck_changes_nothing() -> void:
 
 	assert_that(DecklistManager._player_decks[SEAT]).is_equal(_saved_deck)
 	assert_bool(_end_game.opponent_rematch_requested).is_false()
-	assert_array(_board.logged).is_empty()
+	assert_array(_board.log_chat.logged).is_empty()
 
 
 func test_mid_match_plain_request_changes_nothing() -> void:
 	_end_game.rpc_rematch_requested()
 
 	assert_bool(_end_game.opponent_rematch_requested).is_false()
-	assert_array(_board.logged).is_empty()
+	assert_array(_board.log_chat.logged).is_empty()
 
 
 func test_mid_match_decline_changes_nothing() -> void:
@@ -89,7 +94,7 @@ func test_request_with_deck_after_the_match_ends_is_taken() -> void:
 
 	assert_str(DecklistManager.get_player_deck_name(SEAT)).is_equal("Blue Mech")
 	assert_bool(_end_game.opponent_rematch_requested).is_true()
-	assert_array(_board.logged).has_size(1)
+	assert_array(_board.log_chat.logged).has_size(1)
 
 
 func test_plain_request_after_the_match_ends_is_taken() -> void:
@@ -98,7 +103,7 @@ func test_plain_request_after_the_match_ends_is_taken() -> void:
 	_end_game.rpc_rematch_requested()
 
 	assert_bool(_end_game.opponent_rematch_requested).is_true()
-	assert_array(_board.logged).has_size(1)
+	assert_array(_board.log_chat.logged).has_size(1)
 
 
 ## A win this screen's player claimed because the opponent left reads "You

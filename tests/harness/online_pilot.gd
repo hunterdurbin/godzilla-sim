@@ -39,6 +39,14 @@ extends Node
 ## discard pile, its own monster deck and the opponent's discard pile open
 ## their viewers, the opponent's monster deck (a remote seat's) does not.
 ##
+## On every turn change it reads the turn tracker's announcement for the
+## turn seat (`_check_turn_announcement`,
+## hunterdurbin/godzilla-sim-issue-tracker#284): its own seat's turn is
+## "YOUR TURN" and gets the own-turn indicator, the remote seat's is the
+## opponent's; a wrong one FAILs. Read from the tracker, not the toast, so
+## the user's turn-alert setting (GameSettings, never touched here) does not
+## matter. The PASS line counts both.
+##
 ## A screenshot waits at most SHOT_DRAW_TIMEOUT_S for a drawn frame (macOS
 ## stops drawing while the display is off); a ladder step blocked longer than
 ## STALL_TIMEOUT_S fails from _tick as "blocked in <step> Ns"
@@ -119,6 +127,9 @@ var _decks_logged_for := 0 # the TurnManager whose seats' decks are logged
 # Counted for the PASS line, so a runner can tell what a run reached.
 var _first_player_choices := 0
 var _confirmations := 0
+var _own_turn_announcements := 0
+var _opponent_turn_announcements := 0
+var _announced_seat := -1 # the turn seat last checked by _check_turn_announcement
 # claimwin-return: the joiner's drop and return, and the creator's wait.
 enum ReturnStep { PLAYING, DROPPED, RECONNECTING }
 var _return_step := ReturnStep.PLAYING
@@ -423,7 +434,8 @@ func _entry_ids(entries: Array) -> Array[String]:
 func _deck_token(monster_ids: Array[String], main_ids: Array[String]) -> String:
 	monster_ids.sort()
 	main_ids.sort()
-	var joined := "%s|%s" % [",".join(PackedStringArray(monster_ids)), ",".join(PackedStringArray(main_ids))]
+	var joined := "%s|%s" % [
+			",".join(PackedStringArray(monster_ids)), ",".join(PackedStringArray(main_ids))]
 	return joined.md5_text().left(12)
 
 
@@ -465,10 +477,38 @@ func _tick() -> void:
 			_hook_board()
 		return
 
+	_check_turn_announcement()
 	_busy = true
 	_at("ladder")
 	await _ladder()
 	_busy = false
+
+
+## On a turn change: the tracker calls the pilot's own seat's turn "YOUR
+## TURN" (own-turn indicator on) and the remote seat's the opponent's
+## (opponent's-turn indicator on), whatever the user's settings.
+func _check_turn_announcement() -> void:
+	if session == null or session.match == null or _turn_number() < 1:
+		return
+	var seat: int = session.match.current_seat()
+	if seat < 0 or seat == _announced_seat:
+		return
+	_announced_seat = seat
+	var tracker: TurnTrackerModule = board.turn_tracker
+	var own: bool = seat == session.table.viewer()
+	var text: String = tracker.turn_toast_text(seat)
+	var expected: String = tr("STR_GB_YOUR_TURN") if own else tr("STR_GB_OPPONENT_TURN")
+	var own_mode: bool = tracker.indicator_applies(seat, GameSettings.IndicatorMode.OWN_TURN)
+	var opponent_mode: bool = tracker.indicator_applies(
+			seat, GameSettings.IndicatorMode.OPPONENT_TURN)
+	if text != expected or own_mode != own or opponent_mode == own:
+		_fail("turn of seat %d (viewer %d) announced '%s', expected '%s'" % [
+				seat, session.table.viewer(), text, expected])
+		return
+	if own:
+		_own_turn_announcements += 1
+	else:
+		_opponent_turn_announcements += 1
 
 
 func _hook_board() -> void:
@@ -811,7 +851,8 @@ func _drive_hand_discard() -> void:
 		_log("hand discard: confirming %d cards" % view.picked.size())
 		board.btn_confirm.pressed.emit()
 	else:
-		_log("hand discard: could not fill %d picks (offered %s) — waiting" % [view.count, str(view.offered)])
+		_log("hand discard: could not fill %d picks (offered %s) — waiting" % [
+				view.count, str(view.offered)])
 
 
 func _drive_hand_card_select() -> void:
@@ -882,7 +923,8 @@ func _drive_zones_target() -> void:
 		_log("zones target: confirming %d zones" % view.picked.size())
 		board.btn_confirm.pressed.emit()
 	else:
-		_log("zones target: stuck at %d of %d picks (offered %s)" % [view.picked.size(), view.count, str(view.offered)])
+		_log("zones target: stuck at %d of %d picks (offered %s)" % [
+				view.picked.size(), view.count, str(view.offered)])
 
 
 func _drive_strategy_target() -> void:
@@ -949,10 +991,14 @@ func _viewers_drill() -> bool:
 	var me: int = session.table.viewer()
 	var opp: int = session.table.head_to_head_opponent_seat()
 	var cases: Array = [
-		[board.board_for(me), "discard_clicked", me, board.discard_view_overlay, true, "own discard"],
-		[board.board_for(me), "monster_deck_clicked", me, board.monster_deck_view_overlay, true, "own monster deck"],
-		[board.board_for(opp), "discard_clicked", opp, board.discard_view_overlay, true, "opponent discard"],
-		[board.board_for(opp), "monster_deck_clicked", opp, board.monster_deck_view_overlay, false, "opponent monster deck"],
+		[board.board_for(me), "discard_clicked", me,
+				board.discard_view_overlay, true, "own discard"],
+		[board.board_for(me), "monster_deck_clicked", me,
+				board.monster_deck_view_overlay, true, "own monster deck"],
+		[board.board_for(opp), "discard_clicked", opp,
+				board.discard_view_overlay, true, "opponent discard"],
+		[board.board_for(opp), "monster_deck_clicked", opp,
+				board.monster_deck_view_overlay, false, "opponent monster deck"],
 	]
 	for c: Array in cases:
 		var pboard: Control = c[0]
@@ -960,7 +1006,8 @@ func _viewers_drill() -> bool:
 		pboard.emit_signal(c[1], c[2])
 		await get_tree().process_frame
 		var shown: bool = viewer.visible
-		_log("viewers drill: %s (seat %d remote=%s) shown=%s" % [c[5], c[2], session.table.is_remote(c[2]), shown])
+		_log("viewers drill: %s (seat %d remote=%s) shown=%s" % [
+				c[5], c[2], session.table.is_remote(c[2]), shown])
 		if shown:
 			await _shot("viewer_" + str(c[5]).replace(" ", "_"))
 			viewer.try_close()
@@ -1229,7 +1276,8 @@ func _drive_rematch_deck_change() -> void:
 
 func _find_deck_list_view(root: Node, exclude: Node) -> Node:
 	for child in root.get_children():
-		if child != exclude and child.has_method("select_deck") and child.has_signal("deck_selected"):
+		if (child != exclude and child.has_method("select_deck")
+				and child.has_signal("deck_selected")):
 			return child
 		var found := _find_deck_list_view(child, exclude)
 		if found != null:
@@ -1276,7 +1324,8 @@ func _shot(kind: String) -> void:
 		return
 	var img := get_viewport().get_texture().get_image()
 	_shot_counter += 1
-	var path := "%s/%s_%02d_%s.png" % [shot_dir, "creator" if is_creator else "joiner", _shot_counter, kind]
+	var role := "creator" if is_creator else "joiner"
+	var path := "%s/%s_%02d_%s.png" % [shot_dir, role, _shot_counter, kind]
 	img.save_png(path)
 	_log("shot: %s (%dms: draw + save)" % [path.get_file(), Time.get_ticks_msec() - wait_start_ms])
 
@@ -1287,11 +1336,14 @@ func _pass_and_quit() -> void:
 	_finished = true
 	# play_cancelled RPCs: the listen host's sends, a client's receives
 	# (NetworkManager has left the match by now, so ask the flags).
-	var stats: Dictionary = RpcLogger._send_stats if listen_mode and is_creator else RpcLogger._recv_stats
+	var stats: Dictionary = (RpcLogger._send_stats if listen_mode and is_creator
+			else RpcLogger._recv_stats)
 	var play_cancels: int = int(stats.get("play_cancelled", {}).get("count", 0))
-	_log("PASS (matches=%d actions=%d shots=%d fallbacks=%d first_player_choices=%d confirmations=%d play_cancels=%d)" % [
+	_log(("PASS (matches=%d actions=%d shots=%d fallbacks=%d first_player_choices=%d"
+			+ " confirmations=%d play_cancels=%d turn_announcements=own:%d/opponent:%d)") % [
 		matches_done, _actions_total, _shot_counter, _fallbacks,
-		_first_player_choices, _confirmations, play_cancels])
+		_first_player_choices, _confirmations, play_cancels,
+		_own_turn_announcements, _opponent_turn_announcements])
 	get_tree().quit(0)
 
 

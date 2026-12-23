@@ -9,7 +9,6 @@ scenes/board/game_board.gd: func _close_mobile_chat_bar
 scenes/board/game_board.gd: func _collapse_fab_instant
 scenes/board/game_board.gd: func _disable_all_buttons
 scenes/board/game_board.gd: func _disconnect_lobby_bot_signals
-scenes/board/game_board.gd: func _dispatch_chat
 scenes/board/game_board.gd: func _fit_button_text
 scenes/board/game_board.gd: func _flush_broadcast
 scenes/board/game_board.gd: func _get_current_pid
@@ -23,7 +22,6 @@ scenes/board/game_board.gd: func _on_first_player_chosen_here
 scenes/board/game_board.gd: func _on_lobby_banner_return_pressed
 scenes/board/game_board.gd: func _on_lobby_opponent_connected
 scenes/board/game_board.gd: func _on_lobby_opponent_disconnected
-scenes/board/game_board.gd: func _on_log_message
 scenes/board/game_board.gd: func _on_main_menu_pressed
 scenes/board/game_board.gd: func _on_music_gui_input
 scenes/board/game_board.gd: func _on_music_toggle_pressed
@@ -59,14 +57,12 @@ scenes/board/game_board.gd: func _update_sound_button_text
 scenes/board/game_board.gd: func _upload_stats
 scenes/board/game_board.gd: func disable_action_buttons
 scenes/board/game_board.gd: func save_game_button
-scenes/board/game_board.gd: func set_log_prompt_dim
 scenes/board/game_board.gd: var _fab_action_btns
 scenes/board/game_board.gd: var _fab_container
 scenes/board/game_board.gd: var _fab_main_btn
 scenes/board/game_board.gd: var _first_player_id
 scenes/board/game_board.gd: var _hand_expanded
 scenes/board/game_board.gd: var _is_mobile_layout
-scenes/board/game_board.gd: var _log_tokens
 scenes/board/game_board.gd: var _mobile_chat_bar
 scenes/board/game_board.gd: var _mobile_phase_label
 scenes/board/game_board.gd: var _opponent_hand_expanded

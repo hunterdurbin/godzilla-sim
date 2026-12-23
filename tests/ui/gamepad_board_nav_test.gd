@@ -1040,14 +1040,14 @@ func _ready() -> void:
 	board.discard_view_overlay.visible = true
 	board.card_zoom_overlay.visible = true
 	board.end_game_panel.visible = true
-	assert(not board._log_chat.log_tokens.is_empty(), "setup: the match logged nothing")
+	assert(not board.log_chat.log_tokens.is_empty(), "setup: the match logged nothing")
 	board._execute_rematch() # the reset runs synchronously up to its first frame wait
 	assert(nav._mode == "none", "rematch left the cursor in a stale mode: %s" % nav._mode)
 	assert(not board.asks.is_open(), "rematch left an ask open")
 	for overlay in overlays:
 		assert(not overlay.visible, "rematch left %s shown" % overlay.name)
 	assert(not board.end_game_panel.visible, "rematch left the end panel shown")
-	assert(board._log_chat.log_tokens.is_empty(), "rematch kept the finished match's log")
+	assert(board.log_chat.log_tokens.is_empty(), "rematch kept the finished match's log")
 	assert(board.turn_tracker._tracker_queue.is_empty() and board.turn_tracker._tracker_last_phase == -1,
 		"rematch kept the turn tracker's queue")
 	for seat in range(board.player_boards.size()):

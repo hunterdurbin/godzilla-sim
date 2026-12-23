@@ -45,7 +45,7 @@ func rematch_declined(sender_player_id: int) -> void:
 
 
 func receive_chat(sender_player_id: int, text: String) -> void:
-	_board._log_chat.receive_chat(sender_player_id, text)
+	_board.log_chat.receive_chat(sender_player_id, text)
 
 
 func player_names_changed() -> void:
