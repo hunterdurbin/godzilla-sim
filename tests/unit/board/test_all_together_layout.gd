@@ -71,6 +71,9 @@ var _hand_spaces: Dictionary[int, Control] = {}
 var effect_stack := FakeEffectStack.new()
 class FakeEffectStack:
 	var panel_top: float = -1.0
+var system_menu := FakeSystemMenu.new()
+class FakeSystemMenu:
+	var save_game_button: Button = null
 func board_for(seat: int) -> Control:
 	return player_boards[seat] if seat >= 0 and seat < player_boards.size() else null
 func hand_for(seat: int) -> CardManager:
@@ -87,8 +90,6 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	player_boards.append(pboard)
 	player_hands.append(hand)
 	pboard.hand_manager = hand
-func save_game_button() -> Button:
-	return null
 """
 
 var _fake: Control

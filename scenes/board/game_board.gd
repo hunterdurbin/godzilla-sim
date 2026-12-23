@@ -85,7 +85,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var _mobile: MobileLayout = $MobileLayout
 ## scenes/board/modules/README.md, `effect_stack_panel.gd` row.
 @onready var effect_stack: EffectStackPanel = $EffectStackPanel
-@onready var _sys_menu: SystemMenuController = $SystemMenuController
+## scenes/board/modules/README.md, `system_menu_controller.gd` row.
+@onready var system_menu: SystemMenuController = $SystemMenuController
 ## scenes/board/modules/README.md, `board_layout_controller.gd` row.
 @onready var layout: BoardLayoutController = $BoardLayoutController
 ## The All Together table's opponent row (inactive at Head-to-head).
@@ -132,10 +133,6 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 @onready var btn_sound_toggle: Button = $SoundToggleButton
 @onready var btn_music_toggle: Button = $MusicToggleButton
 @onready var btn_export_log: Button = $ExportLogButton
-## LESSON mode only (null otherwise): built by SystemMenuController in
-## Concede's place.
-var btn_restart_lesson: Button:
-	get: return _sys_menu.restart_lesson_button
 
 # Hand references
 ## Every seat's hand, by seat (index = player id), as `player_boards`: the
@@ -382,15 +379,6 @@ func _ready() -> void:
 	# The controller cursor follows the open ask (mode = AskView.kind).
 	asks.view_changed.connect(_on_ask_view_changed)
 	_session.match_reset.connect(_on_match_reset)
-	btn_bug_report.pressed.connect(_on_bug_report_pressed)
-	btn_concede.pressed.connect(_on_concede_pressed)
-	btn_main_menu.pressed.connect(_on_main_menu_pressed)
-	btn_sound_toggle.gui_input.connect(_on_sound_gui_input)
-	btn_music_toggle.gui_input.connect(_on_music_gui_input)
-	btn_export_log.pressed.connect(_on_export_log_pressed)
-	_update_sound_button_text()
-	_update_music_button_text()
-	btn_end_menu.pressed.connect(_on_main_menu_pressed)
 
 	# Listen for disconnects in multiplayer
 	if _session.table.has_remote_seats():
@@ -417,11 +405,8 @@ func _ready() -> void:
 	if NetworkManager.mode == NetworkManager.Mode.ONLINE:
 		_setup_pending_indicator()
 
-	# Save game button (solo/bot only); a lesson swaps the system menu instead
-	if _session.table.is_lesson():
-		_sys_menu.setup_lesson_menu()
-	elif not _session.table.has_remote_seats():
-		_setup_save_button()
+	# The system buttons; Save Game (solo/bot only), or a lesson's menu
+	system_menu.setup()
 
 	end_game.setup_rematch_deck_select()
 
@@ -442,7 +427,7 @@ func _ready() -> void:
 	_leave_dialog.dialog_text = tr("STR_GB_LEAVE_LESSON_PROMPT") if _session.table.is_lesson() else tr("STR_GB_LEAVE_PROMPT")
 	_leave_dialog.ok_button_text = tr("STR_GB_EXIT_LESSON") if _session.table.is_lesson() else tr("STR_GB_LEAVE_OK")
 	_leave_dialog.cancel_button_text = tr("STR_COMMON_CANCEL")
-	_leave_dialog.confirmed.connect(_on_main_menu_pressed)
+	_leave_dialog.confirmed.connect(system_menu.on_main_menu_pressed)
 	add_child(_leave_dialog)
 	GamepadHelper.register_modal(_leave_dialog)
 	GamepadHelper.register_modal(end_game_panel, func() -> Control: return btn_rematch)
@@ -591,14 +576,6 @@ func _on_bot_visibility_toggled(toggled_on: bool) -> void:
 	layout.update_hand_visibility()
 
 
-func _setup_save_button() -> void:
-	_sys_menu._setup_save_button()
-
-
-func _on_save_game_pressed() -> void:
-	_sys_menu._on_save_game_pressed()
-
-
 func _apply_gradients_and_sync() -> void:
 	for i in range(turn_manager.game_state.players.size()):
 		var player: PlayerState = turn_manager.game_state.players[i]
@@ -692,11 +669,6 @@ func translated_text(text: String) -> String:
 ## buttons; the row keeps its place so the action panel does not shift.
 func set_step_buttons_shown(on: bool) -> void:
 	action_panel.get_node("Row0").modulate.a = 1.0 if on else 0.0
-
-
-## The Save Game button (solo/bot desktop games), or null.
-func save_game_button() -> Button:
-	return _sys_menu._save_game_button
 
 
 # --- Action submission (BoardInputRouter sends it through MatchCommands) ---
@@ -824,58 +796,6 @@ func _restore_cancelled_play(player_id: int) -> void:
 		# at its drop position. Move only that card back to its slot — leave
 		# the rest of the player's hand order untouched.
 		board.hand_manager.restore_drop_handled_card_position()
-
-
-# --- Sound toggle ---
-
-const _VOLUME_VALUE_KEYS := ["STR_VOL_OFF", "25%", "50%", "75%", "100%"]
-
-func _on_sound_gui_input(event: InputEvent) -> void:
-	_sys_menu._on_sound_gui_input(event)
-
-
-func _on_sound_toggle_pressed() -> void:
-	_sys_menu._on_sound_toggle_pressed()
-
-
-func _update_sound_button_text() -> void:
-	_sys_menu._update_sound_button_text()
-
-
-func _on_music_gui_input(event: InputEvent) -> void:
-	_sys_menu._on_music_gui_input(event)
-
-
-func _on_music_toggle_pressed() -> void:
-	_sys_menu._on_music_toggle_pressed()
-
-
-func _update_music_button_text() -> void:
-	_sys_menu._update_music_button_text()
-
-
-func _on_bug_report_pressed() -> void:
-	_sys_menu._on_bug_report_pressed()
-
-
-func _build_bug_report_body() -> String:
-	return _sys_menu._build_bug_report_body()
-
-
-func _on_export_log_pressed() -> void:
-	_sys_menu._on_export_log_pressed()
-
-
-func _on_concede_pressed() -> void:
-	_sys_menu._on_concede_pressed()
-
-
-func _on_main_menu_pressed() -> void:
-	_sys_menu._on_main_menu_pressed()
-
-
-func _on_restart_lesson_pressed() -> void:
-	_sys_menu._on_restart_lesson_pressed()
 
 
 ## A seat's rematch deck passed MatchHost's format check: the next match's
