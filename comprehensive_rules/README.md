@@ -105,6 +105,14 @@ get a 404 or an empty JavaScript shell. Refresh through Claude in Chrome:
 3. `mv ~/Downloads/godzilla-qa.txt comprehensive_rules/qa.txt`. Check that
    `grep -c '^Q[0-9]' comprehensive_rules/qa.txt` matches the count in the header.
 
+Run `diff` of the old and new file before committing: the site occasionally
+edits old rulings and their card lists (Q172, Q198, Q519, ...); quote any
+changed ruling in the PR. `qa-ja.txt` uses the same recipe on
+`https://godzilla-cardgame.com/question/` with `(JA)` in the header; that
+origin may block the file download, in which case compare per-ruling hashes
+in the page instead. Its `card_names` lists drift without any Q/A text
+change, so refresh it only when a question, answer or date changed.
+
 A single card's rulings are also at
 `/manage/card-list-user/detail/?card_number=<id>` (`faqs[]`, with `qa_id`).
 
