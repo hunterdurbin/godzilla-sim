@@ -100,7 +100,7 @@ func _on_format_selected(_index: int) -> void:
 ## One panel per seat, rebuilt whenever a seat is added or removed (the
 ## seats after a removed one move up, decks and difficulties with them).
 func _rebuild_seats() -> void:
-	for child in seats_row.get_children():
+	for child: Node in seats_row.get_children():
 		seats_row.remove_child(child)
 		child.queue_free()
 	seats.clear()
@@ -135,7 +135,7 @@ func _make_seat(seat: int) -> Dictionary:
 	title.add_theme_color_override("font_color", GOLD)
 	box.add_child(title)
 
-	var deck_select: Control = DECK_SELECT.instantiate()
+	var deck_select: DeckListView = DECK_SELECT.instantiate()
 	deck_select.persist_key = PERSIST_KEY_FMT % (seat + 1)
 	box.add_child(deck_select)
 	deck_select.set_header_visible(false)
@@ -159,7 +159,7 @@ func _make_seat(seat: int) -> Dictionary:
 		difficulty.name = "Difficulty"
 		difficulty.custom_minimum_size = Vector2(0, 40)
 		difficulty.add_theme_font_size_override("font_size", 18)
-		for row in DIFFICULTIES:
+		for row: Array in DIFFICULTIES:
 			var idx := difficulty.item_count
 			difficulty.add_item(tr(row[0]), idx)
 			difficulty.set_item_metadata(idx, row[1])
@@ -286,9 +286,9 @@ func _on_back_pressed() -> void:
 ## Outer edges self-loop.
 func _wire_pad_mesh() -> void:
 	var columns: Array[Array] = []
-	for entry in seats:
+	for entry: Dictionary in seats:
 		var column: Array[Control] = [entry["picker"]]
-		for key in ["difficulty", "remove"]:
+		for key: String in ["difficulty", "remove"]:
 			if entry[key] != null:
 				column.append(entry[key])
 		columns.append(column)

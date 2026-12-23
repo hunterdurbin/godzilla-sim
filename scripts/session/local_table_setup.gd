@@ -44,7 +44,7 @@ func add_bot(difficulty: BotConfig.Difficulty) -> bool:
 ## Unseat the bot at `seat`: the seats after it move up one. False for the
 ## human's seat or a seat out of range.
 func remove_bot(seat: int) -> bool:
-	if seat == HUMAN_SEAT or seat < 0 or seat >= seat_count():
+	if not is_bot(seat):
 		return false
 	difficulties.remove_at(seat)
 	return true
@@ -52,7 +52,7 @@ func remove_bot(seat: int) -> bool:
 
 ## Set the bot at `seat` to `difficulty`. False for the human's seat.
 func set_difficulty(seat: int, difficulty: BotConfig.Difficulty) -> bool:
-	if seat == HUMAN_SEAT or seat < 0 or seat >= seat_count():
+	if not is_bot(seat):
 		return false
 	difficulties[seat] = bot_difficulty_for_table(difficulty)
 	return true
