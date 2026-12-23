@@ -76,7 +76,11 @@ var click_on_release: bool = false # When true, defer card_clicked to mouse rele
 var in_landscape_slot: bool = false
 var use_custom_art: bool = true
 var skip_effect_load: bool = false # Skip loading effect scripts (e.g. in deck builder)
-var owner_player_id: int = -1 # -1 = unset (shows custom art), 0/1 = player ID
+## Whether this card is the viewer's own, for custom card-back mode 1
+## ("myself only"): PlayerBoard sets it from its `viewer_seat`. A card no
+## board owns (outside a match: the deck builder, card zoom, a hand) keeps
+## true and shows the custom back.
+var is_viewers_card: bool = true
 
 # Drag state
 var is_dragging: bool = false
@@ -946,10 +950,7 @@ func _should_use_custom_back() -> bool:
 	if mode == 2:
 		return true
 	# Mode 1: myself only
-	if owner_player_id == -1:
-		return true
-	var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
-	return owner_player_id == local_id
+	return is_viewers_card
 
 
 func _is_strategy_card() -> bool:

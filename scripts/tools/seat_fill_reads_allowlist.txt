@@ -7,8 +7,3 @@ scenes/board/modules/reconnect_controller.gd: var is_online: bool = NetworkManag
 scenes/board/modules/system_menu_controller.gd: match NetworkManager.mode:
 scenes/board/overlays/board_editor_overlay.gd: NetworkManager.mode = GameSerializer.load_mode(str(data.get("mode", "")), NetworkManager.mode)
 scenes/board/overlays/board_editor_overlay.gd: match NetworkManager.mode:
-scenes/board/player_board.gd: var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
-scenes/board/player_board.gd: var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
-scenes/board/player_board.gd: var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
-scenes/board/player_board.gd: var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
-scenes/cards/card.gd: var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
