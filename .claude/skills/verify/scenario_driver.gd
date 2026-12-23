@@ -121,18 +121,18 @@ func _run() -> void:
 	script.source_code = FileAccess.get_file_as_string(_scenario_path)
 	if script.source_code.is_empty() or script.reload() != OK:
 		print("[Scenario] FAIL cannot load scenario %s" % _scenario_path)
-		get_tree().quit()
+		AppQuit.quit(get_tree())
 		return
 	var scenario: Object = script.new()
 	if not scenario.has_method("run"):
 		print("[Scenario] FAIL scenario has no run(v)")
-		get_tree().quit()
+		AppQuit.quit(get_tree())
 		return
 	note("turn=%d current=%d phase=%s" % [gs.turn_number, gs.current_player_id, gs.current_phase])
 	await scenario.call("run", self)
 	_write_causes()
 	note("DONE")
-	get_tree().quit()
+	AppQuit.quit(get_tree())
 
 
 func _write_causes() -> void:

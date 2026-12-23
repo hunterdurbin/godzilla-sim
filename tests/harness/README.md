@@ -96,9 +96,10 @@ wait parked the pilot's ladder for as long as the display was off, and the
   is `shot <kind>` while a screenshot waits, else the ladder step being
   awaited (`handle_end_game`, `take_action`, `drive_card_select`, ...;
   `ladder` between them).
-- `run_pilot.sh` and `run_listen.sh` hold `caffeinate -d -w <runner pid>`
-  on macOS (`lib.sh`'s `harness_keep_awake`; no-op where `caffeinate` is
-  missing), so the display stays on for the run. caffeinate is tracked
+- `run_pilot.sh`, `run_listen.sh` and `.claude/skills/verify/leak_check.sh`
+  hold `caffeinate -dimsu -w <runner pid>` on macOS (`lib.sh`'s
+  `harness_keep_awake`, which says why; no-op where `caffeinate` is
+  missing). caffeinate is tracked
   like the Godot processes: the EXIT trap kills it, and `-w` ends it if
   the runner is SIGKILLed before the trap can run.
 

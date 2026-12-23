@@ -34,9 +34,22 @@ func _ready() -> void:
 		_player.play()
 
 
+## Stop the music and return a weak ref to its playback (none when it was
+## not playing): the AudioServer drops it on its next mix pass, and AppQuit
+## waits for that before quitting (a playback still registered at quit
+## leaks). The track stays loaded: set_volume can start it again.
+func release_playbacks() -> Array[WeakRef]:
+	var released: Array[WeakRef] = []
+	if _player == null:
+		return released
+	if _player.has_stream_playback():
+		released.append(weakref(_player.get_stream_playback()))
+	_player.stop()
+	return released
+
+
 func stop_playback() -> void:
-	# Called by SfxManager's window-close handler (and _exit_tree as a
-	# fallback) so the playback isn't reported as leaked at exit.
+	# _exit_tree's fallback, for quit paths that bypass AppQuit.
 	if _player:
 		_player.stop()
 		_player.stream = null
@@ -47,6 +60,8 @@ func _exit_tree() -> void:
 
 
 func set_volume(level: int) -> void:
+	if AppQuit.is_quitting():
+		return
 	if level <= 0:
 		_player.stop()
 	elif _player.stream:

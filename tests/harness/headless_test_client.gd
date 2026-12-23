@@ -37,6 +37,9 @@ var got_state := false
 var got_action_context := false
 var answered_first_player := false
 var match_over := false
+## Set once this client has passed and is quitting: a late error or
+## reconnect then cannot turn the PASS into exit 1 (see _fail).
+var _finished := false
 var actions_submitted := 0
 var conceded := false
 
@@ -412,7 +415,7 @@ func _drop_and_reconnect() -> void:
 	if drop_forever:
 		print("[TestClient %s] Staying dropped (claim-win drill) — exiting" % _tag())
 		await get_tree().create_timer(1.0).timeout
-		get_tree().quit(0)
+		_quit_passed()
 		return
 	await get_tree().create_timer(2.0).timeout
 
@@ -441,14 +444,14 @@ func _run_watchdog() -> void:
 			if match_over:
 				await get_tree().create_timer(2.0).timeout
 				print("[TestClient %s] PASS (full game, %d actions submitted)" % [_tag(), actions_submitted])
-				get_tree().quit(0)
+				_quit_passed()
 				return
 		elif got_state and (got_action_context or not answered_first_player):
 			# Give the other client a moment to receive its own broadcasts.
 			await get_tree().create_timer(2.0).timeout
 			print("[TestClient %s] PASS (state=%s, action_context=%s, chose_first=%s)" % [
 				_tag(), got_state, got_action_context, answered_first_player])
-			get_tree().quit(0)
+			_quit_passed()
 			return
 	_fail("timeout (state=%s action_context=%s actions=%d turn=%d match_over=%s)" % [
 		got_state, got_action_context, actions_submitted, session_node.match.turn_number(), match_over])
@@ -472,6 +475,14 @@ func _tag() -> String:
 	return "creator" if is_creator else "joiner"
 
 
+func _quit_passed() -> void:
+	_finished = true
+	AppQuit.quit(get_tree(), 0)
+
+
 func _fail(why: String) -> void:
+	if _finished:
+		return
+	_finished = true
 	push_error("[TestClient %s] FAIL: %s" % [_tag(), why])
-	get_tree().quit(1)
+	AppQuit.quit(get_tree(), 1)
