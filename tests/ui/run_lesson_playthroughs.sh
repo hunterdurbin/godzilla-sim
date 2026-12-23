@@ -12,14 +12,16 @@
 # One lesson per Godot process (LESSON_PATH); a run passes only when its log
 # has "LESSON PLAYTHROUGH TEST: PASS" and no "SCRIPT ERROR". Headless Godot
 # can wedge at exit, so the log is polled and our own PID killed (never
-# pkill: other Godots may run). A run with no verdict in $LESSON_TIMEOUT
-# seconds (default 240) fails. Logs: $LESSON_LOG_DIR (default a temp dir).
+# pkill: other Godots may run; tests/lib/wait_verdict.sh). A run with no
+# verdict in $LESSON_TIMEOUT seconds (default 240) fails.
+# Logs: $LESSON_LOG_DIR (default a temp dir).
 # A Godot that exits by itself after PASS must exit 0 (a crash fails); one still
 # running after a 2 s grace is the known wedge and stays a PASS.
 # Exit 0 = every run passed, 1 = a failure or a changed user://settings.cfg
 # ("SETTINGS LEAK", tests/settings_guard.sh), 2 = usage.
 set -u
 cd "$(dirname "$0")/../.."
+. tests/lib/wait_verdict.sh # wait_verdict: the wedge guard
 # Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
 source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
@@ -76,21 +78,10 @@ run_one() { # <mode> <lesson res path>
 	start=$(date +%s)
 	env "${envs[@]}" "$GODOT" --headless --path . res://tests/ui/LessonPlaythroughTest.tscn > "$log" 2>&1 &
 	pid=$!
-	local status=""
-	while kill -0 "$pid" 2>/dev/null; do
-		if grep -q "LESSON PLAYTHROUGH TEST: PASS\|LESSON PLAYTHROUGH TEST FAIL" "$log"; then
-			sleep 2 # let a clean exit land, then stop a wedged one
-			break
-		fi
-		if [ $(( $(date +%s) - start )) -ge "$TIMEOUT" ]; then verdict="no verdict in ${TIMEOUT}s"; break; fi
-		sleep 0.5
-	done
-	if kill -0 "$pid" 2>/dev/null; then # still running: wedged or timed out, ours to stop
-		kill "$pid" 2>/dev/null; sleep 0.2; kill -9 "$pid" 2>/dev/null
-		{ wait "$pid"; } 2>/dev/null # the braces also hush the shell's "Terminated"
-	else
-		wait "$pid"; status=$? # it exited by itself: its own status
-	fi
+	# 2 s grace after the verdict line, then a wedged Godot is killed.
+	wait_verdict "$pid" "$log" "LESSON PLAYTHROUGH TEST: PASS|LESSON PLAYTHROUGH TEST FAIL" "$TIMEOUT" 2
+	local status="$WV_STATUS" # "" = killed, else its own exit status
+	[ "$WV_TIMED_OUT" = 1 ] && verdict="no verdict in ${TIMEOUT}s"
 	secs=$(( $(date +%s) - start ))
 	if [ -z "$verdict" ]; then
 		if grep -q "SCRIPT ERROR" "$log"; then verdict="SCRIPT ERROR"

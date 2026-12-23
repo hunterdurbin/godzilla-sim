@@ -383,7 +383,7 @@ func clear(ctx: AskContext) -> void
 - **Migration.**
   - **T1a:** `BoardAsks`, then OpponentChoicePrompt, then strategy → zone → zones target → hand card → discard → choice. Each flag becomes a read-only shim over `is_open` until its last reader is gone.
   - **T1b:** the play stages, the `CONFIRM_STAGE` rename, deleting the shims and the `game_board.gd` mirrors, and a `check_board_intents` rule that bans `_selecting` / `waiting_for_` reads outside the module.
-- **Safety net, per PR.** The unit suite, `BoardIntentTraceTest`, `IntentPolicyBoardTest`, the pad-nav UI tests, the multiplayer harness and `verify`. Flag-reading tests are rewritten as `view` assertions, not kept alongside (replace, don't layer).
+- **Safety net, per PR.** The unit suite, the UI tests (`tests/ui/run_ui_tests.sh`: `BoardIntentTraceTest`, `IntentPolicyBoardTest`, the pad-nav tests), the multiplayer harness and `verify`. Flag-reading tests are rewritten as `view` assertions, not kept alongside (replace, don't layer).
 
 ### T2 · Change finish: one module ends every zone-changing operation (§ 7) · Strong
 
