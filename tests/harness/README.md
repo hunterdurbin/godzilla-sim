@@ -198,7 +198,9 @@ down — and fails above `$LEAK_MAX`, default 0 (today's count in every run).
 `K` counts the suspended coroutines (`GDScriptFunctionState`), reported but
 not gated: a 3-game run leaves 1 to 16 of them, varying run to run. Raise
 the knob only to land a known leak; a host that hasn't exited in 30 s
-fails too.
+fails too. The counting is `lib.sh`'s `harness_count_leaks`, which the
+verify skill's `leak_check.sh` shares (rematches on one board, no network:
+`.claude/skills/verify/SKILL.md` § Leak check).
 
 ## Pieces
 

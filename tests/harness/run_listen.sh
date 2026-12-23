@@ -13,11 +13,9 @@
 # Port: $PORT if set (a UDP port: ENet), else the first free one from 12091.
 # Logs: $LOGDIR if set, else a fresh /tmp/godzilla_listen.XXXXXX. Only the
 # processes this run starts are killed (tests/harness/lib.sh).
-# Leaks: the host runs with --verbose, and more than $LEAK_MAX (default 0)
-# `Leaked instance:` lines at its exit that are not a GDScriptFunctionState
-# (an engine object, a node: a match not torn down) fail the run. Suspended
-# coroutines (GDScriptFunctionState) are counted but not gated: their
-# number varies run to run.
+# Leaks: the host runs with --verbose; LEAKED above $LEAK_MAX (default 0)
+# fails the run, COROUTINES is reported only (what each counts:
+# harness_count_leaks in lib.sh, shared with .claude/skills/verify/leak_check.sh).
 #
 # Pass contract: both pilots print `[Pilot <role>] PASS (matches=R+1 ...)`
 # before $TIMEOUT_S (default 900), each side logs R `rematch executing`
@@ -75,8 +73,7 @@ main() {
 
 	# The leak report is the host's last output, at exit.
 	if harness_wait_exit "$HOST_PID" 30; then
-		LEAKED=$(grep "^Leaked instance:" "$LOGDIR/host.log" | grep -vc "^Leaked instance: GDScriptFunctionState:")
-		COROUTINES=$(grep -c "^Leaked instance: GDScriptFunctionState:" "$LOGDIR/host.log")
+		harness_count_leaks "$LOGDIR/host.log"
 	else
 		LEAKED="?"
 		COROUTINES="?"
@@ -142,7 +139,7 @@ main() {
 		FAIL=1
 	elif [ "$LEAKED" -gt "$LEAK_MAX" ]; then
 		echo "  leaks: the host leaked $LEAKED instances besides suspended coroutines at exit (a match not torn down?), LEAK_MAX=$LEAK_MAX"
-		grep -h "^Leaked instance:" "$LOGDIR/host.log" | grep -v "GDScriptFunctionState:" | head -10 | sed 's/^/    /'
+		harness_print_leaks "$LOGDIR/host.log"
 		FAIL=1
 	fi
 

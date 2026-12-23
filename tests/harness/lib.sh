@@ -113,6 +113,31 @@ harness_wait_exit() {
   done
 }
 
+# The leak report a `godot --verbose` run prints at exit, one
+# `Leaked instance: <Class>:<id>` line per object still alive. Count the
+# report in log $1 into two globals: LEAKED, every line but a
+# GDScriptFunctionState (an engine object or a node: a match not torn down,
+# scripts/core/README.md § Contracts), and COROUTINES, the
+# GDScriptFunctionState ones (suspended coroutines: their number varies 1-16
+# between clean runs, so callers report it and gate on LEAKED only). Read the
+# log only once the process has exited (harness_wait_exit): the report is its
+# last output. Callers: run_listen.sh, .claude/skills/verify/leak_check.sh.
+harness_count_leaks() {
+  LEAKED=$(grep "^Leaked instance:" "$1" | grep -vc "^Leaked instance: GDScriptFunctionState:")
+  COROUTINES=$(grep -c "^Leaked instance: GDScriptFunctionState:" "$1")
+}
+
+# Print the instances in log $1 that harness_count_leaks counts as LEAKED,
+# indented: a tally by class (`by class: 199 RefCounted, 45 GDScript`), then
+# the first $2 (default 10) lines.
+harness_print_leaks() {
+  local leaks
+  leaks=$(grep -h "^Leaked instance:" "$1" | grep -v "^Leaked instance: GDScriptFunctionState:")
+  echo "    by class: $(echo "$leaks" | sed -E 's/^Leaked instance: ([^:]+):.*/\1/' | sort | uniq -c | sort -rn \
+    | awk '{printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2}')"
+  echo "$leaks" | head -"${2:-10}" | sed 's/^/    /'
+}
+
 # Start the dedicated server on $PORT (chosen by harness_port) with extra
 # flags $@, logging to $LOGDIR/server.log, and wait until it is ready (both
 # its WebSocket and its HTTP PORT+1 listener bound). Sets SERVER_PID. If it
