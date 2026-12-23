@@ -121,7 +121,7 @@ in the PR body.
 | Item | Command / owner |
 |---|---|
 | Unit | `tests/run_unit_tests.sh` (`tests/README.md`) |
-| UI | the `tests/ui/` scenes (`tests/README.md`) |
+| UI | `tests/ui/run_ui_tests.sh <godot>` and `tests/ui/run_lesson_playthroughs.sh <godot>` (`tests/README.md` § UI tests) |
 | Checks | `scripts/tools/run_checks.sh <godot>` |
 | Harness, pilot, listen | `tests/harness/README.md`, under `caffeinate -dimsu` |
 | Headful smoke | `.claude/skills/verify/smoke.sh` (the `verify` skill) |
