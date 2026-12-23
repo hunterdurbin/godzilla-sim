@@ -234,12 +234,15 @@ func _ready() -> void:
 	await _press_button(JOY_BUTTON_DPAD_UP)
 	assert(GamepadHelper.gui_focus_owner() == builder.max_counter_dialog._zone_option,
 		"dpad up did not enter the param row: %s" % str(GamepadHelper.gui_focus_owner()))
-	await _press_button(JOY_BUTTON_DPAD_RIGHT)
-	assert(GamepadHelper.gui_focus_owner() == builder.max_counter_dialog._opp_zone_option,
-		"dpad right did not walk the param row: %s" % str(GamepadHelper.gui_focus_owner()))
-	await _press_button(JOY_BUTTON_DPAD_RIGHT)
-	assert(GamepadHelper.gui_focus_owner() == builder.max_counter_dialog._rage_option,
-		"dpad right did not reach the rage option: %s" % str(GamepadHelper.gui_focus_owner()))
+	# The row is zone, monster rank, opp zone, opp rank, rage (the strategy
+	# count joins it only for a deck that shows it).
+	for want: OptionButton in [builder.max_counter_dialog._monster_rank_option,
+			builder.max_counter_dialog._opp_zone_option,
+			builder.max_counter_dialog._opp_rank_option,
+			builder.max_counter_dialog._rage_option]:
+		await _press_button(JOY_BUTTON_DPAD_RIGHT)
+		assert(GamepadHelper.gui_focus_owner() == want,
+			"dpad right did not walk the param row to %s: %s" % [want, str(GamepadHelper.gui_focus_owner())])
 	await _press_button(JOY_BUTTON_DPAD_DOWN)
 	assert(GamepadHelper.gui_focus_owner() == max_cp_ok,
 		"dpad down did not return to OK: %s" % str(GamepadHelper.gui_focus_owner()))
