@@ -7,9 +7,12 @@ extends CardEffect
 ## Known issues: None
 ## Edge cases: The lowest rank is the lowest current field rank among all
 ##   of the opponent's battle cards; the owner picks one of those. A
-##   lowest-rank card that cannot be destroyed is no choice, and a higher
-##   one is not offered instead (as EBP03-067). Mandatory, not "up to".
-## Rules: None
+##   lowest-rank card that cannot be destroyed may be chosen (then nothing
+##   is destroyed), and a higher one is not offered instead (as EBP03-067).
+##   Mandatory, not "up to".
+## Rules: Q804: "Q: Can you choose a card that “cannot be destroyed” as a
+##   target for a destroy effect? A: Yes, you may choose." (the engine's
+##   destroy target prompts, DestructionEngine.destroy_target_prompt_open).
 ## Interactions: Destroy protection (EBP05-040, EBP01-080, …).
 ## Implementation notes: No official EBP05 rulings yet.
 

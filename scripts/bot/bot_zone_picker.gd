@@ -458,7 +458,10 @@ func _pick_opponent_zone_target(valid_zones: Array[int], player: PlayerState, op
 	## `whose`: the battle cards a destroy around the zone reaches
 	## (DestructionEngine.zone_and_adjacent_refs). The bot's own cards it
 	## reaches (its zone 8, from the opponent's zone 8: 4.4.5.2; EBP01-064)
-	## are lost: their CP comes off the zone's score.
+	## are lost: their CP comes off the zone's score. A destroy's target
+	## prompt's cards that cannot be destroyed are picked last
+	## (BotPlayer.destroyable_first).
+	valid_zones = _bot.destroyable_first(opponent.player_id, valid_zones)
 	var mz := player.monster_zone
 	var can_win := mz == 8 or (mz == 7 and _bot.find_invade_card_with_steps(player, 2) >= 0)
 

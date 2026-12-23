@@ -1353,7 +1353,33 @@ func pick_zone_target(target_player_id: int, valid_zones: Array[int], prompt: St
 		return declared
 	if target_player_id != bot_player_id:
 		return _pick_opponent_zone_target(valid_zones, player, opponent, max_rank, _resolving_destroy_whose(prompt))
-	return _pick_own_zone_target(valid_zones, player)
+	return _pick_own_zone_target(destroyable_first(target_player_id, valid_zones), player)
+
+
+func destroyable_zones(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
+	## While a destroy's target prompt is open
+	## (DestructionEngine.destroy_target_prompt_open), the zones of
+	## `valid_zones` whose card the destroy can destroy
+	## (DestructionEngine.can_destroy_card); every zone otherwise.
+	if effect_handler == null or effect_handler.destruction == null \
+			or not effect_handler.destruction.destroy_target_prompt_open:
+		return valid_zones
+	var target: PlayerState = game_state.players[target_player_id]
+	var out: Array[int] = []
+	for z in valid_zones:
+		if effect_handler.destruction.can_destroy_card(target, target.get_zone_top_card(z)):
+			out.append(z)
+	return out
+
+
+func destroyable_first(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
+	## destroyable_zones, or every zone when none is destroyable. A destroy
+	## may target a card that cannot be destroyed (Q804; hunterdurbin/
+	## godzilla-sim-issue-tracker#322): the bot does so only when forced
+	## (an exact count with nothing else left) or when its own resolving card
+	## declares the pick (CardEffect.get_bot_zone_target).
+	var destroyable := destroyable_zones(target_player_id, valid_zones)
+	return destroyable if not destroyable.is_empty() else valid_zones
 
 
 func _resolving_destroy_whose(prompt: String) -> CardEnums.Whose:
@@ -1381,7 +1407,9 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 	# opponent zones; revisit if the primitive ever targets the bot's own board.
 	var player := game_state.players[bot_player_id]
 	var opponent := _target_board_owner(target_player_id)
-	var pool := valid_zones.duplicate()
+	# Up to: no pick of a card the destroy cannot destroy (exact: the pickers
+	# below take those last).
+	var pool := (destroyable_zones(target_player_id, valid_zones) if up_to else valid_zones).duplicate()
 	var picks: Array[int] = []
 	while picks.size() < count and not pool.is_empty():
 		# Constraints (rank budget): only offer zones that still fit.
@@ -1393,7 +1421,7 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 			break
 		var zone: int = _pick_opponent_zone_target(fits, player, opponent) \
 			if target_player_id != bot_player_id \
-			else _pick_own_zone_target(fits, player)
+			else _pick_own_zone_target(destroyable_first(target_player_id, fits), player)
 		if zone < 0:
 			break
 		picks.append(zone)

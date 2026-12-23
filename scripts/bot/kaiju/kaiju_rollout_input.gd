@@ -147,7 +147,8 @@ func select_zones(player_id: int, target_player_id: int, valid_zones: Array[int]
 	# among zones that still fit the constraints (rank budget).
 	var player: PlayerState = bot.game_state.players[bot.bot_player_id]
 	var opponent: PlayerState = bot.game_state.players[1 - bot.bot_player_id]
-	var remaining: Array[int] = valid_zones.duplicate()
+	var remaining: Array[int] = (bot.destroyable_zones(target_player_id, valid_zones) if up_to
+			else valid_zones).duplicate()
 	var picked: Array[int] = []
 	while picked.size() < count and not remaining.is_empty():
 		var fits: Array[int] = []
@@ -158,7 +159,7 @@ func select_zones(player_id: int, target_player_id: int, valid_zones: Array[int]
 			break
 		var pick: int
 		if target_player_id == bot.bot_player_id:
-			pick = bot._pick_own_zone_target(fits, player)
+			pick = bot._pick_own_zone_target(bot.destroyable_first(target_player_id, fits), player)
 		else:
 			pick = bot._pick_opponent_zone_target(fits, player, opponent)
 		if pick not in fits:
