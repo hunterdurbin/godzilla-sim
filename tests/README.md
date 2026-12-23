@@ -104,6 +104,23 @@ symlinked one is skipped with a warning), settings at their defaults.
   fails a `project.godot` that sets either key (feature-tagged forms
   included).
 
+## Headful launches: no focus stealing (macOS)
+
+A headful Godot run activates its window and pulls keyboard focus from
+whatever you are typing in (hunterdurbin/godzilla-sim-issue-tracker#339).
+Every headful launcher (`.claude/skills/verify/{scenario,smoke,leak_check}.sh`
+and so `animation_smoke.sh`, `tests/harness/run_pilot.sh`, `run_listen.sh`)
+starts Godot as `tests/headful_launch.sh "$GODOT" --path . ... &`. The helper
+records the frontmost app, `exec`s Godot (so `$!` is Godot's own PID: the
+log polling and `kill -9` of a wedged Godot are unchanged) and a detached
+watcher re-activates that app once Godot's window exists (polled for at most
+~5 s through `osascript`; no-op off macOS or without Accessibility
+permission). The window still opens and renders; screenshots are unaffected.
+`HEADFUL_FOCUS=1` keeps Godot's focus (old behaviour); `HEADFUL_SCREEN=N`
+passes `--screen N` (a second monitor). `--headless` launches stay direct.
+`scripts/tools/check_headful_launch.py` fails a direct headful `"$GODOT"
+--path` launch in a shell script.
+
 ## settings.cfg guard
 
 `GameSettings.save()` writes every setting from memory. A test that sets a
@@ -136,6 +153,7 @@ checkout) trips it as well.
 ```
 tests/
 ├── run_unit_tests.sh    # headless gdUnit4 runner (also used by CI)
+├── headful_launch.sh    # headful Godot launcher: macOS focus restored after the window opens (HEADFUL_FOCUS=1 off, HEADFUL_SCREEN=N) — § Headful launches
 ├── settings_guard.sh    # settings.cfg leak guard (+ .py compare, _seed.gd) — § settings.cfg guard
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
 ├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd,

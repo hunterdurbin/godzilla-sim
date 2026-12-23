@@ -45,7 +45,7 @@ source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 1
 mkdir -p "$SHOTS"
 LOG="$(mktemp "${TMPDIR:-/tmp}/scenario_log.XXXXXX")"
 
-"$GODOT" --path . ${SCENARIO_RES:+--resolution "$SCENARIO_RES"} res://.claude/skills/verify/scenario_driver.tscn \
+tests/headful_launch.sh "$GODOT" --path . ${SCENARIO_RES:+--resolution "$SCENARIO_RES"} res://.claude/skills/verify/scenario_driver.tscn \
 	-- --scenario="$SCENARIO" --shots="$SHOTS" ${SCENARIO_MOBILE:+--mobile} ${SCENARIO_BOT:+--bot} \
 	${SCENARIO_SEED:+--seed="$SCENARIO_SEED"} ${SCENARIO_SEATS:+--seats="$SCENARIO_SEATS"} ${SCENARIO_LOCAL:+--local="$SCENARIO_LOCAL"} > "$LOG" 2>&1 &
 PID=$!

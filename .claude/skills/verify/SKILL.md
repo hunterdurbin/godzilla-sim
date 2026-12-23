@@ -184,8 +184,14 @@ func _shot(n: String) -> void:
 
 Run **headfully** (viewport capture needs rendering), after
 `tests/agent_user_dir.sh` (§ User data):
-`godot --path . res://__verify_driver.tscn` — pass user args after `--`
-(e.g. `-- --mobile-check` if the driver reads `OS.get_cmdline_user_args()`).
+`tests/headful_launch.sh godot --path . res://__verify_driver.tscn` — pass user
+args after `--` (e.g. `-- --mobile-check` if the driver reads
+`OS.get_cmdline_user_args()`). Always launch headful runs through
+`tests/headful_launch.sh` (what the wrappers do): a bare headful Godot steals
+keyboard focus on macOS; the helper `exec`s Godot (same PID for `$!`, log
+polling and `kill -9`) and re-activates the app that was frontmost once Godot's
+window exists. `HEADFUL_FOCUS=1` keeps the old behaviour, `HEADFUL_SCREEN=N`
+opens the window on screen N (`--screen N`).
 
 ## Driving the game
 

@@ -60,10 +60,10 @@ main() {
   PILOT_FLAGS+=(--port="$PORT") # after the start: a retry can move PORT
   echo "server on port $PORT (logs: $LOGDIR)"
 
-  "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_creator" > "$LOGDIR/a.log" 2>&1 &
+  tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_creator" > "$LOGDIR/a.log" 2>&1 &
   harness_track $!
   sleep 3
-  "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_joiner" > "$LOGDIR/b.log" 2>&1 &
+  tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_joiner" > "$LOGDIR/b.log" 2>&1 &
   harness_track $!
 
   WAIT_LOGS=()

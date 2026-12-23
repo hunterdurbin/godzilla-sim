@@ -77,7 +77,7 @@ main() {
 		driver_args+=(--headless-board)
 	fi
 	harness_keep_awake # display on and audio mixer running: why, in tests/harness/lib.sh
-	"$GODOT" "${godot_flags[@]}" res://.claude/skills/verify/leak_check_driver.tscn \
+	tests/headful_launch.sh "$GODOT" "${godot_flags[@]}" res://.claude/skills/verify/leak_check_driver.tscn \
 		-- "${driver_args[@]}" > "$log" 2>&1 &
 	local pid=$!
 	harness_track "$pid"
