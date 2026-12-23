@@ -38,6 +38,15 @@ class StubDeckSelect extends VBoxContainer:
 	func set_disabled(_disabled: bool) -> void:
 		pass
 
+	func set_filter(_filter: Callable) -> void:
+		pass
+
+	func refresh() -> void:
+		pass
+
+	func select_deck(_deck_name: String) -> void:
+		pass
+
 
 ## The GameBoard fields and calls the two modules use.
 class StubBoard extends Node:
@@ -50,6 +59,8 @@ class StubBoard extends Node:
 	var _waiting_for_reconnect: bool = false
 	@warning_ignore("unused_private_class_variable")
 	var _reconnect_overlay: Control = null
+	@warning_ignore("unused_private_class_variable")
+	var _rematch_deck_select: Control = null
 	var _end_game: EndGameController
 	var _sync: MultiplayerSync
 	var logged: Array[Dictionary] = []
@@ -67,6 +78,8 @@ class StubBoard extends Node:
 		add_child(end_game_panel)
 		btn_rematch = Button.new()
 		add_child(btn_rematch)
+		_rematch_deck_select = Control.new()
+		add_child(_rematch_deck_select)
 
 	func _on_log_message(token: Dictionary) -> void:
 		logged.append(token)
@@ -179,6 +192,62 @@ func test_after_the_reconnect_re_show_a_press_reaches_match_host() -> void:
 	_host.rematch_requested(1) # the client's press, through the host port
 
 	assert_int(agreed[0]).is_equal(1)
+
+
+## The host pressed Rematch after the re-show; the opponent drops (which
+## hides the button) and comes back. MatchHost still counts the press, so
+## the button comes back at "Waiting", not as a fresh Rematch.
+func test_a_pressed_rematch_keeps_waiting_across_a_drop_and_return() -> void:
+	_claim()
+	NetworkManager.opponent_connected = true
+	await _reconnect._on_opponent_reconnected(2)
+	_end_game.on_rematch_pressed()
+
+	NetworkManager.opponent_connected = false
+	_reconnect._on_opponent_disconnected(2)
+	NetworkManager.opponent_connected = true
+	await _reconnect._on_opponent_reconnected(2)
+
+	assert_bool(_board.btn_rematch.visible).is_true()
+	assert_bool(_board.btn_rematch.disabled).is_true()
+	assert_str(_board.btn_rematch.text).is_equal(tr("STR_GB_WAITING"))
+	assert_int(_board.deck_select_refreshes).is_equal(1)
+
+
+## A reconnect while Rematch still shows (it was not hidden and the match
+## did not end on a disconnect) leaves the button as it is.
+func test_a_reconnect_leaves_a_showing_rematch_alone() -> void:
+	_claim()
+	NetworkManager.opponent_connected = true
+	await _reconnect._on_opponent_reconnected(2)
+	_board.btn_rematch.disabled = true
+	_board.btn_rematch.text = "kept"
+
+	await _reconnect._on_opponent_reconnected(2)
+
+	assert_bool(_board.btn_rematch.disabled).is_true()
+	assert_str(_board.btn_rematch.text).is_equal("kept")
+	assert_int(_board.deck_select_refreshes).is_equal(1)
+
+
+## Client side: a second delivery of the result the end panel already shows
+## (a resync after game over re-sends it) changes nothing: the panel text
+## and a pressed Rematch stay.
+func test_a_repeat_game_end_on_the_client_is_ignored() -> void:
+	NetworkManager.opponent_connected = true
+	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
+	var label := _board.end_game_panel.get_node("VBox/WinLabel") as Label
+	label.text = "kept"
+	_end_game.rematch_requested = true
+	_board.btn_rematch.disabled = true
+	_board.btn_rematch.text = tr("STR_GB_WAITING")
+
+	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
+
+	assert_str(label.text).is_equal("kept")
+	assert_bool(_end_game.rematch_requested).is_true()
+	assert_bool(_board.btn_rematch.disabled).is_true()
+	assert_str(_board.btn_rematch.text).is_equal(tr("STR_GB_WAITING"))
 
 
 func test_the_claim_sends_the_result_to_every_peer() -> void:

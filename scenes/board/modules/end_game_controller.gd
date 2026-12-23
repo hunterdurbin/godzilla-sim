@@ -25,6 +25,10 @@ var rematch_deck_select: VBoxContainer = null
 var rematch_deck_changed: bool = false
 var rematch_deck_name: String = ""
 var stats_uploaded: bool = false
+## Client: the result the end panel shows ([winner_id, reason_key]), empty
+## until the host's game end arrives; a repeat of it is ignored
+## (rpc_receive_game_ended).
+var _shown_result: Array = []
 
 const REASON_DISCONNECT := TurnManager.REASON_OPPONENT_DISCONNECTED
 
@@ -82,6 +86,7 @@ func _on_match_reset() -> void:
 	rematch_deck_changed = false
 	rematch_deck_name = ""
 	stats_uploaded = false
+	_shown_result = []
 
 
 func _bind_session() -> void:
@@ -270,6 +275,27 @@ func on_rematch_pressed() -> void:
 		_session.match_host.rematch_requested(_table.viewer())
 
 
+## Relay host: the opponent is back after the match ended
+## (ReconnectController), so Rematch is offered again where it is gone: the
+## button is hidden (their drop hid it) or the match ended on their
+## disconnect (a claimed win, which offered none). A button still showing is
+## left as it is. Where this screen already asked (rematch_requested, which
+## MatchHost still counts), it comes back disabled at "Waiting" with no deck
+## pick, since the deck already went out with the request.
+func reoffer_rematch() -> void:
+	if _board.btn_rematch.visible and not game_ended_by_disconnect:
+		return
+	game_ended_by_disconnect = false
+	_board.btn_rematch.visible = true
+	if rematch_requested:
+		_board.btn_rematch.disabled = true
+		_board.btn_rematch.text = tr("STR_GB_WAITING")
+		return
+	_board.btn_rematch.disabled = false
+	_board.btn_rematch.text = tr("STR_GB_REMATCH")
+	_board._populate_rematch_deck_select()
+
+
 ## Rematch negotiation only happens once the match has ended
 ## (hunterdurbin/godzilla-sim-issue-tracker#202): the check of the rematch
 ## handlers here. A client's adapter forwards the host's request, deck
@@ -342,7 +368,16 @@ func show_rematch_declined() -> void:
 
 # --- Client-side game end + replay receive ---
 
+## Host -> Client: the match ended. A repeat of the result the end panel
+## already shows is ignored: the host re-sends the end on every resync after
+## game over (MultiplayerSync.resync_client), which a version gap asks for
+## too, and the sound, the panel text and a pressed Rematch must not reset
+## (hunterdurbin/godzilla-sim-issue-tracker#297).
 func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
+	var result: Array = [winner_id, reason_key]
+	if _board.end_game_panel.visible and _shown_result == result:
+		return
+	_shown_result = result
 	SfxManager.play("game_win" if winner_id == _table.viewer() else "game_lose")
 	_board._action_pending = false
 	game_ended_by_disconnect = false

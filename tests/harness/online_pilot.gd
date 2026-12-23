@@ -122,10 +122,11 @@ var _confirmations := 0
 # claimwin-return: the joiner's drop and return, and the creator's wait.
 enum ReturnStep { PLAYING, DROPPED, RECONNECTING }
 var _return_step := ReturnStep.PLAYING
-var _return_since_ms := 0
-var _end_panel_checked := false
-var _return_seen_ms := 0
-var _return_wait_since_ms := 0
+var _dropped_at_ms := 0 # joiner: when it closed its link
+var _claim_handed_off := false # creator: the .claimed file is written
+var _handoff_at_ms := 0 # creator: when it wrote it
+var _joiner_back_at_ms := 0 # creator: when the joiner's return was seen
+var _return_panel_checked := false # joiner: its end panel was checked
 
 
 func _ready() -> void:
@@ -1106,12 +1107,12 @@ func _claimwin_return_joiner() -> bool:
 				return false
 			_log("drill: dropping the link after %d actions (no reconnect yet)" % _actions_total)
 			_return_step = ReturnStep.DROPPED
-			_return_since_ms = Time.get_ticks_msec()
+			_dropped_at_ms = Time.get_ticks_msec()
 			reconnect.attempting = true
 			NetworkManager.server_peer._ws.close()
 		ReturnStep.DROPPED:
 			if not FileAccess.file_exists(_claimed_file()):
-				if (Time.get_ticks_msec() - _return_since_ms) / 1000.0 > DRILL_RETURN_TIMEOUT_S:
+				if (Time.get_ticks_msec() - _dropped_at_ms) / 1000.0 > DRILL_RETURN_TIMEOUT_S:
 					_fail("drill: the creator never claimed the win")
 				return true
 			if not reconnect.waiting_for_reconnect:
@@ -1138,25 +1139,25 @@ func _claimwin_return_end_panel() -> bool:
 	var win_label: Label = board.end_game_panel.get_node_or_null("VBox/WinLabel")
 	var text := win_label.text if win_label else ""
 	if is_creator:
-		if not _end_panel_checked:
-			_end_panel_checked = true
-			_return_wait_since_ms = Time.get_ticks_msec()
+		if not _claim_handed_off:
+			_claim_handed_off = true
+			_handoff_at_ms = Time.get_ticks_msec()
 			_log("drill: claimed win shows '%s'; handing off" % text.replace("\n", " / "))
 			var f := FileAccess.open(_claimed_file(), FileAccess.WRITE)
 			f.store_string("claimed")
 			f.close()
-		if _return_seen_ms == 0:
+		if _joiner_back_at_ms == 0:
 			# (Once back, the joiner may leave again before the linger ends.)
 			if not NetworkManager.opponent_connected:
-				if (Time.get_ticks_msec() - _return_wait_since_ms) / 1000.0 > DRILL_RETURN_TIMEOUT_S:
+				if (Time.get_ticks_msec() - _handoff_at_ms) / 1000.0 > DRILL_RETURN_TIMEOUT_S:
 					_fail("drill: the joiner never came back")
 				return false
-			_return_seen_ms = Time.get_ticks_msec()
+			_joiner_back_at_ms = Time.get_ticks_msec()
 			_log("drill: the joiner is back (rematch shown=%s)" % board.btn_rematch.visible)
-		return (Time.get_ticks_msec() - _return_seen_ms) / 1000.0 >= DRILL_RETURN_LINGER_S
-	if _end_panel_checked:
+		return (Time.get_ticks_msec() - _joiner_back_at_ms) / 1000.0 >= DRILL_RETURN_LINGER_S
+	if _return_panel_checked:
 		return true
-	_end_panel_checked = true
+	_return_panel_checked = true
 	var reason := GameLog.render_reason(TurnManager.REASON_OPPONENT_DISCONNECTED)
 	var winner := GameLog.player_name(session.table.head_to_head_opponent_seat())
 	_log("drill: end panel after reconnect reads '%s'" % text.replace("\n", " / "))

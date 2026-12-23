@@ -62,10 +62,14 @@ var _last_sent_versions: Dictionary = {} # Host: peer_id -> version of that peer
 # Host: in-flight prompt a remote player must answer, replayed on resync.
 # {method: String, args: Array, player: int}
 var _pending_interaction: Dictionary = {}
-# Host: the finished match's end as it went out ({winner_id, reason_key},
-# plus "replay" once the replay is sent), re-sent to a client that resyncs
-# after game over (resync_client); empty while the match is live.
-var _game_end: Dictionary = {}
+# Host: the finished match's end as it went out (send_game_ended /
+# send_replay), re-sent to a client that resyncs after game over
+# (resync_client). _game_ended is false while the match is live; an empty
+# _game_end_replay means no replay went out.
+var _game_ended: bool = false
+var _game_end_winner_id: int = -1
+var _game_end_reason_key: String = ""
+var _game_end_replay: PackedByteArray = PackedByteArray()
 
 # Client receive state
 var _client_state_version: int = 0 # Last received version (client only)
@@ -300,7 +304,10 @@ func reset_for_rematch() -> void:
 	_last_sent_versions = {}
 	_client_full_state = {}
 	_pending_interaction = {}
-	_game_end = {}
+	_game_ended = false
+	_game_end_winner_id = -1
+	_game_end_reason_key = ""
+	_game_end_replay = PackedByteArray()
 
 
 ## Client: reset the delta stream so the next broadcast must be a full state
@@ -333,7 +340,7 @@ func force_full_broadcast(peer_id: int = 0) -> void:
 ## board (hunterdurbin/godzilla-sim-issue-tracker#297).
 func resync_client(peer_id: int) -> void:
 	force_full_broadcast(peer_id)
-	if _session.turn_manager and _session.turn_manager.is_game_over:
+	if _session.is_match_over():
 		_resend_game_end(peer_id)
 		return
 	if not _pending_interaction.is_empty():
@@ -349,11 +356,11 @@ func resync_client(peer_id: int) -> void:
 ## Host: the recorded match end, to `peer_id` alone: the result, then the
 ## replay where one went out. Nothing when no end was sent.
 func _resend_game_end(peer_id: int) -> void:
-	if _game_end.is_empty() or peer_id <= 0:
+	if not _game_ended or peer_id <= 0:
 		return
-	send_to_peer(peer_id, _rpc_receive_game_ended, [_game_end["winner_id"], _game_end["reason_key"]])
-	if _game_end.has("replay"):
-		send_to_peer(peer_id, _rpc_receive_replay, [_game_end["replay"]])
+	send_to_peer(peer_id, _rpc_receive_game_ended, [_game_end_winner_id, _game_end_reason_key])
+	if not _game_end_replay.is_empty():
+		send_to_peer(peer_id, _rpc_receive_replay, [_game_end_replay])
 
 
 ## True if the recorded pending prompt belongs to the player seated at
@@ -487,11 +494,9 @@ func send_to_host(rpc_method: Callable, args: Array = []) -> void:
 ## replays the pending prompt). MatchHost's way to a REMOTE seat; overridable
 ## so unit tests record the wire instead of sending it.
 func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
-	var method := rpc_method.get_method()
 	for peer_id: int in net.peer_player_map:
 		if int(net.peer_player_map[peer_id]) == seat:
-			RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))
-			callv(&"rpc_id", [peer_id, method] + args)
+			send_to_peer(peer_id, rpc_method, args)
 
 
 ## Host -> every peer: send one of this node's RPCs with `args`, as
@@ -514,14 +519,16 @@ func send_to_peer(peer_id: int, rpc_method: Callable, args: Array = []) -> void:
 ## as sent, so a client that resyncs after game over gets the same result
 ## (resync_client). Every host's game end goes out here.
 func send_game_ended(winner_id: int, reason_key: String) -> void:
-	_game_end = {"winner_id": winner_id, "reason_key": reason_key}
+	_game_ended = true
+	_game_end_winner_id = winner_id
+	_game_end_reason_key = reason_key
 	send_to_peers(_rpc_receive_game_ended, [winner_id, reason_key])
 
 
 ## Host -> every peer: the finished match's replay (gzip-compressed JSON),
 ## after send_game_ended. Recorded with the result for a later resync.
 func send_replay(compressed: PackedByteArray) -> void:
-	_game_end["replay"] = compressed
+	_game_end_replay = compressed
 	send_to_peers(_rpc_receive_replay, [compressed])
 
 

@@ -218,6 +218,12 @@ func is_running() -> bool:
 	return turn_manager != null
 
 
+## True once the match this peer runs has ended in the engine (a claimed win
+## included). False on a client peer, which runs no engine.
+func is_match_over() -> bool:
+	return turn_manager != null and turn_manager.is_game_over
+
+
 ## Re-run the bot's deck analysis and drop any in-flight combo/planner state.
 ## Called by the F4 board editor after mid-game state edits — injected or
 ## removed cards invalidate the one-time deck scan and can leave the combo

@@ -520,7 +520,9 @@ outside the adapters (and MultiplayerSync's host-side decode), and on a
 port call in `scenes/` outside BoardInputRouter (or in EffectUIRouter, but
 for that reveal auto-dismiss). Other sends
 (prompts and lifecycle — chat, concede, rematch, resync) still call
-`_sync._rpc_X.rpc(...)` directly. Adapters are unit-tested in
+`_sync._rpc_X.rpc(...)` directly, except the game end and the replay, which
+go through `send_game_ended` and `send_replay` (recorded for a resync after
+game over, whose re-send to the one returning peer is `send_to_peer`). Adapters are unit-tested in
 `tests/unit/session/test_match_commands.gd`.
 
 ## Conventions

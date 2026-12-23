@@ -109,6 +109,13 @@ fails) and ends `PILOT PASS`. Rematch after a claimed win on the dedicated
 server is TODO(M2), so neither side offers it. The relay host has no
 harness leg for this; check it by hand.
 
+The drill reaches past the board's API in two places, both harness-only
+exceptions with no public seam on purpose: the drop is
+`NetworkManager.server_peer._ws.close()` (a lost connection, which no
+public call fakes), and the return calls ReconnectController's private
+`_attempt_server_reconnect()` (the reconnect loop the drop would have
+started on its own, held off until the claim is in).
+
 ### The listen-server leg (`run_listen.sh`)
 
 Two OnlinePilots with `--listen`. The host drives the real LanLobby (Host

@@ -328,8 +328,9 @@ func _on_peer_present(player_id: int, connected: bool, grace_s: float) -> void:
 ## Relay host: the opponent is back. Mid-match, resync them. After game over
 ## (a claimed win, which cleared waiting_for_reconnect), their own resync
 ## request re-sends them the result and the replay
-## (MultiplayerSync.resync_client), and Rematch comes back here, now that
-## someone is there to accept it (hunterdurbin/godzilla-sim-issue-tracker#297).
+## (MultiplayerSync.resync_client), and Rematch is offered again
+## (EndGameController.reoffer_rematch), now that someone is there to accept
+## it (hunterdurbin/godzilla-sim-issue-tracker#297).
 func _on_opponent_reconnected(_peer_id: int) -> void:
 	var was_waiting := waiting_for_reconnect
 	if was_waiting:
@@ -337,14 +338,9 @@ func _on_opponent_reconnected(_peer_id: int) -> void:
 		waiting_for_reconnect = false
 		overlay.visible = false
 
-	var tm := _session.turn_manager
-	if tm != null and tm.is_game_over:
+	if _session.is_match_over():
 		_board._on_log_message(GameLog.opponent_reconnected())
-		_board.btn_rematch.visible = true
-		_board.btn_rematch.disabled = false
-		_board.btn_rematch.text = tr("STR_GB_REMATCH")
-		_board._end_game.game_ended_by_disconnect = false
-		_board._populate_rematch_deck_select()
+		_board._end_game.reoffer_rematch()
 		return
 	if not was_waiting:
 		return

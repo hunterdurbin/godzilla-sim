@@ -18,8 +18,8 @@
 #
 # Pass contract: each pilot that must finish prints `[Pilot <role>] PASS`
 # (both for a match run and claimwin-return; the creator for claimwin), the
-# joiner of claimwin-return logs `drill: end panel after reconnect`, no log has DESYNC or
-# SCRIPT ERROR, and the runner ends with `PILOT PASS`.
+# joiner of claimwin-return logs `drill: end panel after reconnect`, no log
+# has DESYNC or SCRIPT ERROR, and the runner ends with `PILOT PASS`.
 # On macOS the run holds `caffeinate -d` (harness_keep_awake).
 
 set -u
