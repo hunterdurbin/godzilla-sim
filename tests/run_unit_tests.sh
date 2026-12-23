@@ -45,6 +45,9 @@ main() {
 	TIMEOUT="${GDUNIT_TIMEOUT:-900}"
 	JOBS="${GDUNIT_JOBS:-1}"
 	cd "$(dirname "$0")/.." || exit 1
+	# Agent worktrees keep their own user:// (tests/agent_user_dir.sh): suites
+	# write user:// and GameSettings reads settings.cfg.
+	source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
 	# A script added, moved or renamed outside the editor leaves the class-name
 	# cache stale, and every suite touching that class fails to parse

@@ -20,6 +20,8 @@ TURNS="${2:-4}"
 SHOTS="${3:-$(mktemp -d "${TMPDIR:-/tmp}/smoke_shots.XXXXXX")}"
 TIMEOUT="${SMOKE_TIMEOUT:-180}"
 cd "$(dirname "$0")/../../.."
+# Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
+source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
 if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "smoke.sh: Godot binary not found: $GODOT (pass it as \$1 or set GODOT_BIN)"

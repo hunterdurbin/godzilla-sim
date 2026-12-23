@@ -19,6 +19,8 @@
 # Exit 0 = every run passed, 1 = a failure, 2 = usage.
 set -u
 cd "$(dirname "$0")/../.."
+# Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
+source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
 GODOT="${GODOT:-}"
 GODOT_FROM_ARG=0
