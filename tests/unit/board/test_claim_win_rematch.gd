@@ -56,7 +56,7 @@ class StubLogChat extends RefCounted:
 		logged.append(token)
 
 
-## The SelectionController calls the modules make (`_board.selection`).
+## The SelectionController methods the modules call.
 class StubSelection extends RefCounted:
 	func disable_action_buttons() -> void:
 		pass

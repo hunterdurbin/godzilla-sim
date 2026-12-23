@@ -54,19 +54,23 @@ func finish() -> void:
 	_cleanup_ui()
 
 
-func _show_waiting() -> void:
+## Locks the board while the first player is decided: the action buttons,
+## Concede and the action row.
+func _lock_board() -> void:
 	_board.selection.disable_action_buttons()
 	_board.btn_concede.disabled = true
 	_board._set_action_buttons_visible(false)
+
+
+func _show_waiting() -> void:
+	_lock_board()
 	_board.card_select_prompt.text = tr("STR_GB_COIN_FLIP_WAITING")
 	_board.action_prompt_panel.visible = true
 	_show_local_starter_monster()
 
 
 func _show_choice() -> void:
-	_board.selection.disable_action_buttons()
-	_board.btn_concede.disabled = true
-	_board._set_action_buttons_visible(false)
+	_lock_board()
 	_board.card_select_prompt.text = tr("STR_GB_COIN_FLIP_WON")
 	_board.action_prompt_panel.visible = true
 	_show_local_starter_monster()
