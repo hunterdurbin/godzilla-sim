@@ -27,7 +27,7 @@ var board: PlayerBoardScript
 var _departed: Array[FlightPose] = []
 var _departed_now := FrameList.new(_departed)
 ## Hand cards made this frame that no flight has claimed yet (`_fresh_now`;
-## as HandPlace._waiting: an element may be freed).
+## an element may be freed: read it only after `is_instance_valid`).
 var _fresh: Array[Control] = []
 var _fresh_now := FrameList.new(_fresh)
 
@@ -131,6 +131,13 @@ func _bounds() -> Rect2:
 
 func _claims_late() -> bool:
 	return true
+
+
+## The board's hand (its CardManager): a stand-in made where a hand card
+## stood moves with it (an opponent's hand follows its board across the All
+## Together row).
+func _anchor() -> CanvasItem:
+	return board.hand_manager if is_instance_valid(board) and is_instance_valid(board.hand_manager) else null
 
 
 ## Also shows every hand card still hidden for a flight, claimed or not.

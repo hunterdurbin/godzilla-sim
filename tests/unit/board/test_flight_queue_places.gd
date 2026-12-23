@@ -206,8 +206,134 @@ func test_a_stand_in_the_place_hands_over_flies_and_is_freed_on_landing() -> voi
 	await get_tree().process_frame
 
 	assert_bool(is_instance_valid(stand_in)).override_failure_message("the queue frees it").is_false()
-	assert_array(_places["deck0"].calls_of("pose")).override_failure_message(
-			"a card with a stand-in needs no leaving pose").is_empty()
+	# It flies from where its stand-in stands: the leaving end is asked its
+	# pose only once the card took off, to follow the place as the board is
+	# laid out (hunterdurbin/godzilla-sim-issue-tracker#335).
+	var calls: Array[String] = _places["deck0"].calls
+	var first_pose := -1
+	for i in range(calls.size()):
+		if calls[i].begins_with("pose"):
+			first_pose = i
+			break
+	assert_bool(first_pose < 0 or first_pose > calls.find("take_off 0")) \
+			.override_failure_message("no leaving pose before take-off: %s" % [calls]).is_true()
+
+
+## A flight from seat 0's zone `zone` to its discard pile, in group `group`.
+func _zone_to_discard(id: String, zone: int, group: int) -> Dictionary:
+	return CardFlight.make([id], LogPlace.location(0, LogPlace.AREA_ZONE, zone),
+			LogPlace.location(0, LogPlace.AREA_DISCARD), CardFlight.CAUSE_DESTROY, group)
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#335: the place moves (an All
+## Together turn change resizes its board) while its stand-in waits behind
+## an earlier group; the stand-in follows it.
+func test_a_stand_in_waiting_behind_an_earlier_group_follows_its_place() -> void:
+	_queue.speed_override = 0.25 # the first group plays for many frames
+	var waiting := _fake(LogPlace.location(0, LogPlace.AREA_ZONE, 1))
+	waiting.stands_in = true
+	_queue.enqueue(_deck_to_discard(["A"]))
+	_queue.enqueue(_zone_to_discard("B", 1, 2))
+	assert_int(waiting.stood_in.size()).is_equal(1)
+	var fly := waiting.stood_in[0]
+
+	waiting.rect = Rect2(400, 300, 30, 42)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_array(waiting.calls_of("take_off")).override_failure_message(
+			"still waiting behind the first group").is_empty()
+	assert_vector(fly.position).is_equal_approx(Vector2(400, 300), Vector2(0.01, 0.01))
+	assert_vector(fly.scale).is_equal_approx(Vector2(30, 42) / fly.size, Vector2(0.001, 0.001))
+	await _until_idle()
+
+
+## The flight cards on the stage now (FlightQueue.FLIGHT_CARD_GROUP).
+func _flight_cards() -> Array[Control]:
+	var out: Array[Control] = []
+	for node: Node in get_tree().get_nodes_in_group(FlightQueue.FLIGHT_CARD_GROUP):
+		if node is Control and _root.is_ancestor_of(node) and not node.is_queued_for_deletion():
+			out.append(node as Control)
+	return out
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#335 (review): the place a card
+## flies to moves mid-flight (an All Together turn change); the card lands
+## where the place is now.
+func test_a_card_in_flight_lands_where_its_place_is_now() -> void:
+	_queue.speed_override = 0.25 # a flight many frames long
+	_queue.enqueue(_deck_to_discard(["A"]))
+	var discard := _places["discard0"]
+	assert_bool(await _until_called(_places["deck0"], "take_off")).is_true()
+	await get_tree().process_frame
+	discard.rect = Rect2(900, 700, 30, 42)
+	var last := Vector2.INF
+	for _i in range(600):
+		var flying := _flight_cards()
+		if flying.is_empty():
+			break
+		last = flying[0].position
+		await get_tree().process_frame
+	assert_float(last.distance_to(Vector2(900, 700))).override_failure_message(
+			"the last frame of the flight is at the moved place: %s" % last).is_less(25.0)
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#335 (review): a reveal held where
+## its card is follows the place as it moves.
+func test_a_reveal_is_held_where_its_place_is_now() -> void:
+	_queue.speed_override = 0.25 # a long hold
+	var deck_loc := LogPlace.location(0, LogPlace.AREA_DECK)
+	_queue.enqueue(CardFlight.make(["A"], deck_loc, deck_loc, CardFlight.CAUSE_REVEAL, 1))
+	# Past the flip (2 × FLIP_TIME / speed), into the hold (2.8 s).
+	await get_tree().create_timer(1.0).timeout
+	var flying := _flight_cards()
+	assert_int(flying.size()).is_equal(1)
+	if flying.is_empty():
+		return
+	_places["deck0"].rect = Rect2(700, 500, 75, 105)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_vector(flying[0].position).is_equal_approx(Vector2(700, 500), Vector2(0.5, 0.5))
+	_queue.speed_override = 4.0
+	await _until_idle()
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#335: a place that never hands its
+## stand-in over leaves a loose card; a frame after the queue drains (the
+## Quiet board) the queue frees it and says so.
+func test_a_stand_in_its_place_never_hands_over_is_freed_at_the_quiet_board() -> void:
+	var broken := _fake(LogPlace.location(0, LogPlace.AREA_ZONE, 1))
+	broken.stands_in = true
+	broken.forgets_stand_in = true
+	var freed: Array[String] = []
+	_queue.loose_card_freed.connect(func(origin: String) -> void: freed.append(origin))
+	_queue.enqueue(_zone_to_discard("B", 1, 1))
+	var fly := broken.stood_in[0]
+	await _until_idle()
+
+	assert_bool(fly.is_queued_for_deletion()).override_failure_message(
+			"not yet: the net waits a frame past the drain").is_false()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_array(freed).has_size(1)
+	assert_str(freed[0] if not freed.is_empty() else "").contains("cause=destroy").contains("side=0")
+	assert_bool(not is_instance_valid(fly) or fly.is_queued_for_deletion()) \
+			.override_failure_message("the loose stand-in is freed").is_true()
+
+
+func test_a_quiet_board_with_no_loose_card_frees_nothing() -> void:
+	var place := _fake(LogPlace.location(0, LogPlace.AREA_ZONE, 1))
+	place.stands_in = true
+	var freed: Array[String] = []
+	_queue.loose_card_freed.connect(func(origin: String) -> void: freed.append(origin))
+	_queue.enqueue(_zone_to_discard("B", 1, 1))
+	await _until_idle()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_array(freed).is_empty()
 
 
 func test_a_token_has_no_place_to_leave_and_still_lands() -> void:
