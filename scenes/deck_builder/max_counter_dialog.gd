@@ -242,7 +242,7 @@ func _render(result: Dictionary) -> void:
 	if result.is_empty():
 		_total_label.text = tr("STR_DB_MAXCP_EMPTY")
 		return
-	_total_label.text = "%s: %s" % [tr("STR_DB_MAXCP_TITLE"), _format_number(result["total_cp"])]
+	_total_label.text = "%s: %s" % [tr("STR_DB_MAXCP_TITLE"), NumberFormat.thousands(result["total_cp"])]
 	var monster: Dictionary = result["monster"]
 	var monster_idx: int = result["monster_zone"] - 1
 
@@ -357,7 +357,7 @@ func _set_total_bonus(cell: Dictionary, bonus: int) -> void:
 	bonus_label.visible = bonus != 0
 	bonus_label.add_theme_color_override("font_color", TOTAL_BONUS_COLOR if bonus > 0 else LOSS_COLOR)
 	bonus_label.text = tr("STR_DB_MAXCP_TOTAL_BONUS").format(
-			{"N": ("+" if bonus > 0 else "") + _format_number(bonus)}) if bonus != 0 else ""
+			{"N": ("+" if bonus > 0 else "") + NumberFormat.thousands(bonus)}) if bonus != 0 else ""
 
 
 ## `total_bonus` is the cell's "… to total" line (0 hides it).
@@ -386,7 +386,7 @@ func _fill_cell(cell: Dictionary, card_data: Dictionary, label: String,
 		style.border_color = Color(0.9, 0.3, 0.1, 1.0)
 		style.set_border_width_all(2)
 	else:
-		cell["cp_label"].text = _format_number(cp)
+		cell["cp_label"].text = NumberFormat.thousands(cp)
 		cell["cp_label"].visible = true
 	cell["panel"].modulate = Color.WHITE
 
@@ -423,12 +423,3 @@ func _drop_optimizer() -> void:
 func _on_visibility_changed() -> void:
 	if not visible:
 		_run_id += 1  # cancels any in-flight calculation
-
-
-static func _format_number(value: int) -> String:
-	var text := str(absi(value))
-	var out := ""
-	while text.length() > 3:
-		out = "," + text.substr(text.length() - 3) + out
-		text = text.substr(0, text.length() - 3)
-	return ("-" if value < 0 else "") + text + out
