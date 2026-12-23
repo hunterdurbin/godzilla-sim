@@ -7,27 +7,41 @@ extends ActionResolver
 
 func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> void:
 	## The Play action. Signals: GameEvents.play_cancelled when the optional
-	## cost is declined, else passive_applied per rank modifier the play used
+	## cost is declined and the card's rank needs its reduction, else
+	## passive_applied per rank modifier the play used
 	## (read while the card is still in the hand, as RulesEngine offered it).
 	var player := state.get_current_player()
+	var hand_card: Dictionary = player.hand[hand_index]
 
-	var rank_terms := _play_passive_terms(player.player_id, player.hand[hand_index], zone_index)
+	# An optional play cost (ESC01-001: discard a <Godzilla> card for -4)
+	# reports only paid / declined; a declined one still plays the card when
+	# its rank fits without its own reduction
+	# (hunterdurbin/godzilla-sim-issue-tracker#333). Both that fit and the
+	# passive terms are read now, while the card is still in the hand as
+	# RulesEngine offered it: the card's own modifier and the other cards'
+	# can depend on the hand (EBP04-045 reads it for a discard).
+	var rank_terms := _play_passive_terms(player.player_id, hand_card, zone_index)
+	var has_cost: bool = registry.has_trigger(hand_card, "apply_play_cost")
+	var fits_unpaid: bool = has_cost and RulesEngine.battle_rank_fits_without_own_reduction(
+			queries, player, hand_card, zone_index)
+	# Played unpaid, the card's own reduction decided nothing.
+	var unpaid_terms: Array = _without_own_term(rank_terms, player.player_id, hand_card) \
+			if fits_unpaid else []
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
 	# The play's entry comes first: its cost and the Overload at placement
 	# nest under it (CauseScope.announce_action;
 	# hunterdurbin/godzilla-sim-issue-tracker#123 row 27).
 	effect_handler.log_scope.announce_action(enter_zone.played_battle_token(player.player_id, card, zone_index))
 
-	# Apply optional play costs (e.g., ESC01-001 discard a Godzilla card for rank reduction)
-	var proceed: bool = await mover.apply_play_cost(player.player_id, card, zone_index)
-	if not proceed:
-		# Cost declined — restore card to hand
+	var paid: bool = not has_cost or await mover.apply_play_cost(player.player_id, card, zone_index)
+	if not paid and not fits_unpaid:
+		# Declined, and the rank needs the reduction: restore card to hand
 		player.insert_into_hand(mini(hand_index, player.hand.size()), card)
 		effect_handler.log_scope.cancel_action()
 		_cancel(player.player_id)
 		return
 
-	check_timing.note_passive_terms(rank_terms)
+	check_timing.note_passive_terms(rank_terms if paid else unpaid_terms)
 	# Rule legality was decided when RulesEngine offered the action; the
 	# enter-zone operation does the rest: stack-on-play or Overload (11.5),
 	# placement, the log line, and the leave-play / <Enter> / "when played"
@@ -64,6 +78,23 @@ func _play_passive_terms(player_id: int, card: Dictionary, zone_index: int) -> A
 	if not check_timing.passives_watched():
 		return []
 	return queries.get_play_passive_terms(player_id, card, zone_index)
+
+
+func _without_own_term(terms: Array, player_id: int, card: Dictionary) -> Array:
+	## `terms` less the card's own play-rank reduction
+	## (EffectQueries.get_own_play_rank_modifier): its breakdown entry comes
+	## first among the card's own terms (a zone-modifier term follows it).
+	## A card that ignores its rank has only that term, and keeps it.
+	if terms.is_empty() or queries.get_own_play_rank_modifier(player_id, card) == 0 \
+			or queries.ignores_play_rank(player_id, card):
+		return terms
+	var own_id := ModifierBreakdown.template_id(card)
+	var kept := terms.duplicate()
+	for i in range(kept.size()):
+		if str((kept[i] as Dictionary).get("source", "")) == own_id:
+			kept.remove_at(i)
+			break
+	return kept
 
 
 func gain_rage(hand_index: int, state: GameState) -> void:
