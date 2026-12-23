@@ -304,6 +304,9 @@ func _start_next_game() -> void:
 		pin.card_select_requested.connect(bot._on_card_select_requested)
 		pin.hand_card_selection_requested.connect(bot._on_hand_card_selection_requested)
 		pin.zone_target_requested.connect(bot._on_zone_target_requested)
+		# Multi-zone picks too, as game_session.setup_bot: unconnected, the
+		# pin answers with PlayerInput's default (the first zones offered).
+		pin.zones_target_requested.connect(bot._on_zones_target_requested)
 		pin.strategy_target_requested.connect(bot._on_strategy_target_requested)
 		pin.cards_revealed_requested.connect(bot._on_cards_revealed_requested)
 
