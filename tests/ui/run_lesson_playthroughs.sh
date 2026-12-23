@@ -16,7 +16,8 @@
 # seconds (default 240) fails. Logs: $LESSON_LOG_DIR (default a temp dir).
 # A Godot that exits by itself after PASS must exit 0 (a crash fails); one still
 # running after a 2 s grace is the known wedge and stays a PASS.
-# Exit 0 = every run passed, 1 = a failure, 2 = usage.
+# Exit 0 = every run passed, 1 = a failure or a changed user://settings.cfg
+# ("SETTINGS LEAK", tests/settings_guard.sh), 2 = usage.
 set -u
 cd "$(dirname "$0")/../.."
 # Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
@@ -35,7 +36,7 @@ while [ $# -gt 0 ]; do
 				all) modes+=(mouse pad mobile) ;;
 				*) echo "unknown mode: $1" >&2; exit 2 ;;
 			esac ;;
-		-h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+		-h|--help) sed -n '2,20p' "$0"; exit 0 ;;
 		-*) echo "unknown option: $1" >&2; exit 2 ;;
 		*) [ -z "$GODOT" ] || [ "$GODOT_FROM_ARG" = 0 ] || { echo "more than one <godot>: $GODOT, $1" >&2; exit 2; }
 		   GODOT="$1"; GODOT_FROM_ARG=1 ;;
@@ -60,6 +61,9 @@ while IFS= read -r p; do
 	[ -f "${p#res://}" ] && lessons+=("$p")
 done <<< "$paths"
 [ ${#lessons[@]} -gt 0 ] || { echo "no shipped lessons found in scripts/tutorial/lesson_course.gd" >&2; exit 1; }
+# Mobile mode sets use_mobile_layout in memory: a save mid-lesson would
+# persist it (tests/settings_guard.sh, hunterdurbin/godzilla-sim-issue-tracker#308).
+source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 1
 
 failed=0
 run_one() { # <mode> <lesson res path>
@@ -111,4 +115,5 @@ for mode in "${modes[@]}"; do
 	done
 done
 echo "Lesson playthroughs: ${#lessons[@]} lessons x ${#modes[@]} modes, $failed failed, $(( $(date +%s) - total_start ))s (logs: $LOG_DIR)"
+settings_guard_end || exit 1
 [ "$failed" -eq 0 ]

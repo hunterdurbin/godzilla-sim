@@ -84,11 +84,34 @@ symlinked one is skipped with a warning), settings at their defaults.
   fails a `project.godot` that sets either key (feature-tagged forms
   included).
 
+## settings.cfg guard
+
+`GameSettings.save()` writes every setting from memory. A test that sets a
+value in memory (`use_mobile_layout = true` for a mobile walk) and lets any
+save run before it restores the value persists it, and every later Godot in
+that user dir boots with it: the desktop pad-nav UI tests then fail on the
+mobile layout (hunterdurbin/godzilla-sim-issue-tracker#308). So a test
+restores what it changes before anything saves, or keeps the change in
+memory with nothing saving (the `tests/ui/` mobile tests and the verify
+skill's `--mobile` do the latter).
+
+`run_unit_tests.sh` (both modes) and `ui/run_lesson_playthroughs.sh` enforce
+it: `tests/settings_guard.sh` snapshots the user dir's `settings.cfg` before
+Godot starts and compares it by value afterwards (`tests/settings_guard.py`,
+which ignores Godot rewrapping a Dictionary on a save). Any changed value
+fails the run with `SETTINGS LEAK:`, the keys (`section/key: old -> new`)
+and a `cp` command that restores the snapshot. A user dir with no
+`settings.cfg` (CI, a fresh worktree) first gets the one GameSettings writes
+at startup (`tests/settings_guard_seed.gd`, one short headless Godot), so
+it is checked too. A run beside another Godot that saves settings in the
+same user dir (the editor's game in the main checkout) trips it as well.
+
 ## Layout
 
 ```
 tests/
 ├── run_unit_tests.sh    # headless gdUnit4 runner (also used by CI)
+├── settings_guard.sh    # settings.cfg leak guard (+ .py compare, _seed.gd) — § settings.cfg guard
 ├── unit/                # suites: core/, effects/ (+ effects/cards/), input/, …
 ├── fixtures/            # cards.gd (hand-built dicts), real_cards.gd, states, log_tokens.gd,
 │                        # change_finish_spy.gd (a ChangeFinish tracing settle / settled /
