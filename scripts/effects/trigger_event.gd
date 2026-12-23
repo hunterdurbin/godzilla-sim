@@ -7,9 +7,9 @@ extends RefCounted
 ## factory — `_live_event(method)` (EffectModule: the live turn and phase) or
 ## `_view_event(method)` (EffectQueries: the counter view's) — the only engine
 ## code that reads the turn and phase, then adds what it knows with the
-## chained setters. The one exception is bot_zone_picker.gd, which builds a
-## hypothetical event (its own turn, MAIN) to plan a play that hasn't
-## happened. A field the method doesn't use stays unset; a declared key whose
+## chained setters. The exceptions are the bot's planners, which build
+## hypothetical events for what hasn't happened: bot_zone_picker.gd (its own
+## turn, MAIN) for a play, bot_scoring.gd (_planned_events) for a rank-up. A field the method doesn't use stays unset; a declared key whose
 ## field is unset never matches (row 19).
 ##
 ## SUPPORTED_KEYS is the one table of the keys each method may declare and

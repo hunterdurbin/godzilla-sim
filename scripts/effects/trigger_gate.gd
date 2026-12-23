@@ -74,6 +74,21 @@ func matches(card: Dictionary, event: TriggerEvent) -> Array[TriggerMatch]:
 	return found
 
 
+func filters_pass(card: Dictionary, event: TriggerEvent) -> bool:
+	## Whether one of the card's printed abilities on the event's automatic
+	## method passes its declared filters for `event`: steps 1–3 (the static
+	## keys, the condition keywords, once per turn), not 4–5. For planning a
+	## trigger still to come (the bot's rank-up pick,
+	## hunterdurbin/godzilla-sim-issue-tracker#109): the card is not in play
+	## yet, and its ability_applies hook judges the moment the event happens
+	## (EBP01-012 and EBP05-001: "if this card invaded this turn"). Never
+	## notes a lost ability.
+	if not TriggerEvent.is_automatic(event.method):
+		push_error("TriggerGate.filters_pass: %s is not a filtered automatic method" % event.method)
+		return false
+	return not _passing_abilities(card, event).is_empty()
+
+
 func applies(card: Dictionary, event: TriggerEvent) -> bool:
 	## Whether the card's override of the event's query / protection virtual
 	## is consulted now. Never notes a lost ability.

@@ -39,7 +39,16 @@ and `_on_phase_start` also take the bot's EffectHandler (optional, last), so a
 hint can ask the query its effect asks (EBP05-062 Gravity Beam:
 `get_half_reducible_rage_by_opponent`, the Rage floor and reduction
 prevention, judged as the opponent's effect since no card code runs yet); the scorer's
-list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice directly:
+list is `BotScoring._HANDLER_FULFILL_METHODS`. Card-play and rank-up
+scoring share one activation check (`BotScoring._unfulfilled_trigger_penalty`,
+config `use_activation_check`): a penalty per trigger whose hint is false.
+For a rank-up candidate it also asks TriggerGate whether the trigger's
+declared filters — <Awakening N>, <Dominate>, turn, phase — pass in the
+zone it ranks up in, in some planned event (`_planned_events`:
+`EffectQueries.ability_filters_pass`), so a monster's hint holds only the
+conditions beyond its declared keyword, never a copied threshold
+(hunterdurbin/godzilla-sim-issue-tracker#109). Battle and strategy hints
+still copy theirs; card play does not ask the gate. Two of them steer a choice directly:
 
 - `bot_prefers_invasion_cost(owner, opponent, cost_card, effect_handler)` on the invading
   monster — the cost that makes its own effect fire (EBP05-015 / -017 / -019

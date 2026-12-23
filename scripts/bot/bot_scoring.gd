@@ -13,6 +13,11 @@ const _HANDLER_FULFILL_METHODS: Array[StringName] = [
 	&"bot_can_fulfill_on_phase_start",
 ]
 
+## The TriggerEvent field each filter key beyond TriggerEvent.AUTOMATIC_KEYS
+## reads that _planned_events gives a value; a method declaring a key on any
+## other field is not planned (_trigger_filters_pass passes it).
+const _PLANNED_FIELDS: Array[String] = ["played_from_effect", "cause_player_id", "old_value"]
+
 var _bot_ref: WeakRef
 static var _destroy_count_re := RegEx.create_from_string("destroy (\\d+)")  # _destroy_count_in
 var _bot: BotPlayer:
@@ -42,25 +47,8 @@ func _score_card(card: Dictionary, player: PlayerState, opponent: PlayerState, n
 	if tags.is_empty():
 		return score
 
-	# Penalize unfulfillable triggers — deduct score for each on_* trigger
-	# whose bot_can_fulfill_* returns false (the card's effect won't fully fire)
-	if _bot.config.use_activation_check:
-		var triggers: Array = _bot._TriggerMap.TRIGGERS.get(card.get("effect_script", ""), [])
-		var has_destroy := "destroys_zone" in tags
-		for trigger in triggers:
-			var method: StringName = _bot._TRIGGER_FULFILL_MAP.get(trigger, &"")
-			if method == &"":
-				continue
-			var result: bool
-			if method in _HANDLER_FULFILL_METHODS:
-				result = effect.call(method, player, opponent, _bot.effect_handler)
-			else:
-				result = effect.call(method, player, opponent)
-			if not result:
-				if has_destroy and trigger == &"on_enter":
-					score -= _bot.config.unfulfilled_destroy_penalty
-				else:
-					score -= _bot.config.unfulfilled_trigger_penalty
+	# Penalize unfulfillable triggers (the card's effect won't fully fire)
+	score -= _unfulfilled_trigger_penalty(card, effect, player, opponent, false)
 
 	# Base tag scores from config
 	for tag in tags:
@@ -354,49 +342,140 @@ func _score_enabler_bonus(my_idx: int, my_tags: Array, all_playable_tags: Dictio
 	return bonus
 
 
+func _unfulfilled_trigger_penalty(card: Dictionary, effect: CardEffect, player: PlayerState,
+		opponent: PlayerState, ask_gate: bool) -> int:
+	## The activation check, shared by card-play and rank-up scoring: the
+	## penalty for each of the card's triggers (_TRIGGER_FULFILL_MAP) that
+	## won't fire — its bot_can_fulfill_* hint is false or, when `ask_gate`,
+	## no printed ability on it passes its declared filters (<Awakening N>,
+	## <Dominate>, turn, phase) in any planned event (_trigger_filters_pass).
+	## 0 with config.use_activation_check off. Rank-up asks the gate: monster
+	## hints hold only the conditions beyond a declared keyword
+	## (hunterdurbin/godzilla-sim-issue-tracker#109). Card play doesn't:
+	## battle and strategy hints still copy their thresholds.
+	if not _bot.config.use_activation_check:
+		return 0
+	var penalty: int = 0
+	var triggers: Array = _bot._TriggerMap.TRIGGERS.get(card.get("effect_script", ""), [])
+	var has_destroy := "destroys_zone" in effect.get_bot_tags()
+	for trigger: String in triggers:
+		var method: StringName = _bot._TRIGGER_FULFILL_MAP.get(trigger, &"")
+		if method == &"":
+			continue
+		var result: bool = not ask_gate or _trigger_filters_pass(card, trigger, player, opponent)
+		if result:
+			if method in _HANDLER_FULFILL_METHODS:
+				result = effect.call(method, player, opponent, _bot.effect_handler)
+			else:
+				result = effect.call(method, player, opponent)
+		if not result:
+			if has_destroy and trigger == "on_enter":
+				penalty += _bot.config.unfulfilled_destroy_penalty
+			else:
+				penalty += _bot.config.unfulfilled_trigger_penalty
+	return penalty
+
+
+func _trigger_filters_pass(card: Dictionary, method: String, player: PlayerState,
+		opponent: PlayerState) -> bool:
+	## Whether one of `card`'s printed abilities on `method` passes its
+	## declared filters (TriggerGate steps 1–3:
+	## EffectQueries.ability_filters_pass) in one of the events the bot plans
+	## for it once `card` is its invading monster in its current zone
+	## (_planned_events). The <Awakening N> / <Dominate> gate is the engine's
+	## own, never a threshold copied into the card's hint. A method the gate
+	## doesn't filter, or with a key the plan doesn't model, passes.
+	if not TriggerEvent.is_automatic(method):
+		return true
+	var keys: Dictionary = TriggerEvent.SUPPORTED_KEYS[method]["keys"]
+	for key: String in keys:
+		if not _PLANNED_FIELDS.has(keys[key]):
+			return true
+	for event: TriggerEvent in _planned_events(method, player, opponent):
+		if _bot.effect_handler.queries.ability_filters_pass(card, event):
+			return true
+	return false
+
+
+func _planned_events(method: String, player: PlayerState, opponent: PlayerState) -> Array[TriggerEvent]:
+	## The events a rank-up candidate's ability on `method` could see as
+	## `player`'s invading monster: <Enter> is the rank-up itself — now, a
+	## play from the monster deck (by_effect, EnterZone.play_monster); any
+	## other trigger comes at some phase of a later turn, the bot's or
+	## `opponent`'s, in either Rage direction and by either player's effect
+	## where its keys read those. Like bot_zone_picker's, a hypothetical
+	## event: the bot's own reading of the turn and phase.
+	var pid: int = player.player_id
+	var events: Array[TriggerEvent] = []
+	if method == "on_enter":
+		events.append(TriggerEvent.new(method).for_master(pid).in_turn(
+				_bot.game_state.current_player_id, _bot.game_state.current_phase).from_effect(true))
+		return events
+	var fields: Array = (TriggerEvent.SUPPORTED_KEYS[method]["keys"] as Dictionary).values()
+	for turn_id: int in [pid, opponent.player_id]:
+		for phase: CardEnums.GamePhase in CardEnums.GamePhase.values():
+			for cause_id: int in ([pid, opponent.player_id] if fields.has("cause_player_id") else [-1]):
+				for rage_step: int in ([1, -1] if fields.has("old_value") else [0]):
+					var event := TriggerEvent.new(method).for_master(pid).in_turn(turn_id, phase)
+					if cause_id >= 0:
+						event.caused_by(cause_id)
+					if rage_step != 0:
+						event.rage(player.rage, player.rage + rage_step)
+					events.append(event)
+	return events
+
+
 func _score_rankup_candidates(monsters: Array[Dictionary], valid_indices: Array[int]) -> int:
-	## Score each rankup candidate and return the best index.
-	## Scoring layers: base rank, effect tags, combo preferences.
+	## Score each rankup candidate (_rankup_score) and return the best index.
 	var player := _bot.game_state.players[_bot.bot_player_id]
 	var opponent := _bot.primary_opponent()
 	var best_idx: int = valid_indices[valid_indices.size() - 1]
 	var best_score: int = -999
 
 	for idx in valid_indices:
-		var monster: Dictionary = monsters[idx]
-		var score: int = 0
-
-		# Base: prefer higher rank (primary tiebreaker)
-		score += monster.get("rank", 0) * 10
-
-		# Threat level: prefer higher threat
-		score += monster.get("threat_level", 0) / 1000
-
-		# Effect tags: score useful abilities
-		var effect := _bot.effect_handler.get_effect(monster)
-		if effect:
-			var tags: Array[String] = effect.get_bot_tags()
-			# Advancing opponent is valuable when they're in z5+
-			if "advances_opponent" in tags and opponent.monster_zone >= 5:
-				score += 40
-			# Destroying zones is valuable near endgame
-			if "destroys_zone" in tags:
-				score += 20
-			# Threat boost scales with rage
-			if "boosts_threat" in tags and player.rage >= 2:
-				score += 15
-			# Advancement effects when combo is active
-			if "advances_self" in tags:
-				score += 10
-
-		# Combo preferences (highest priority layer)
-		score += _bot._get_combo_rankup_bonus(monster, player, opponent)
-
+		var score := _rankup_score(monsters[idx], player, opponent)
 		if score > best_score:
 			best_score = score
 			best_idx = idx
 
 	return best_idx
+
+
+func _rankup_score(monster: Dictionary, player: PlayerState, opponent: PlayerState) -> int:
+	## One rank-up candidate's score. Layers: base rank, effect tags, the
+	## activation check (_unfulfilled_trigger_penalty, as for a card play),
+	## combo preferences.
+	var score: int = 0
+
+	# Base: prefer higher rank (primary tiebreaker)
+	score += monster.get("rank", 0) * 10
+
+	# Threat level: prefer higher threat
+	score += monster.get("threat_level", 0) / 1000
+
+	# Effect tags: score useful abilities
+	var effect := _bot.effect_handler.get_effect(monster)
+	if effect:
+		var tags: Array[String] = effect.get_bot_tags()
+		# Advancing opponent is valuable when they're in z5+
+		if "advances_opponent" in tags and opponent.monster_zone >= 5:
+			score += 40
+		# Destroying zones is valuable near endgame
+		if "destroys_zone" in tags:
+			score += 20
+		# Threat boost scales with rage
+		if "boosts_threat" in tags and player.rage >= 2:
+			score += 15
+		# Advancement effects when combo is active
+		if "advances_self" in tags:
+			score += 10
+		# Abilities that won't fire in the zone it ranks up in
+		score -= _unfulfilled_trigger_penalty(monster, effect, player, opponent, true)
+
+	# Combo preferences (highest priority layer)
+	score += _bot._get_combo_rankup_bonus(monster, player, opponent)
+
+	return score
 
 
 func _score_choice_options(options: Array[String], prompt: String = "") -> int:
