@@ -1275,9 +1275,8 @@ func _on_audio_pressed() -> void:
 	sound_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sound_label.add_theme_font_size_override("font_size", 18)
 	sound_row.add_child(sound_label)
-	var sound_volume_labels := [tr("STR_VOL_OFF"), "25%", "50%", "75%", "100%"]
 	var sound_value_label := Label.new()
-	sound_value_label.text = sound_volume_labels[GameSettings.sound_volume]
+	sound_value_label.text = GameSettings.volume_label(GameSettings.sound_volume)
 	sound_value_label.custom_minimum_size = Vector2(40, 0)
 	sound_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sound_value_label.add_theme_font_size_override("font_size", 16)
@@ -1290,7 +1289,7 @@ func _on_audio_pressed() -> void:
 	sound_slider.value_changed.connect(func(val: float):
 		GameSettings.sound_volume = int(val)
 		GameSettings.save()
-		sound_value_label.text = sound_volume_labels[int(val)]
+		sound_value_label.text = GameSettings.volume_label(int(val))
 	)
 	sound_row.add_child(sound_slider)
 	sound_row.add_child(sound_value_label)
@@ -1303,9 +1302,8 @@ func _on_audio_pressed() -> void:
 	music_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	music_label.add_theme_font_size_override("font_size", 18)
 	music_row.add_child(music_label)
-	var music_volume_labels := [tr("STR_VOL_OFF"), "25%", "50%", "75%", "100%"]
 	var music_value_label := Label.new()
-	music_value_label.text = music_volume_labels[GameSettings.music_volume]
+	music_value_label.text = GameSettings.volume_label(GameSettings.music_volume)
 	music_value_label.custom_minimum_size = Vector2(40, 0)
 	music_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	music_value_label.add_theme_font_size_override("font_size", 16)
@@ -1319,7 +1317,7 @@ func _on_audio_pressed() -> void:
 		GameSettings.music_volume = int(val)
 		GameSettings.save()
 		MusicManager.set_volume(int(val))
-		music_value_label.text = music_volume_labels[int(val)]
+		music_value_label.text = GameSettings.volume_label(int(val))
 	)
 	music_row.add_child(music_slider)
 	music_row.add_child(music_value_label)

@@ -67,6 +67,22 @@ var animation_speed: int = AnimationSpeed.NORMAL
 var sound_volume: int = 1  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
 var music_volume: int = 0  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
 
+## The volume levels' display labels, indexed by level. Every volume UI (board
+## system menu, main menu, options) reads these (hunterdurbin/godzilla-sim-issue-tracker#305).
+const VOLUME_LABEL_KEYS: Array[String] = ["STR_VOL_OFF", "25%", "50%", "75%", "100%"]
+const VOLUME_LEVELS: int = 5
+
+
+## The translated label for volume `level`.
+func volume_label(level: int) -> String:
+	return tr(VOLUME_LABEL_KEYS[level])
+
+
+## Volume `level` moved `d` notches, wrapping past 100% to Off and below Off to 100%.
+func step_volume(level: int, d: int) -> int:
+	return posmod(level + d, VOLUME_LEVELS)
+
+
 # Advanced settings
 var use_mobile_layout: bool = false
 
