@@ -2,10 +2,11 @@ class_name GameSession
 extends Node
 
 ## Owns the runtime layer of a game session: TurnManager, BotPlayer,
-## ReplayRecorder, and the client-side state caches populated from host RPC
-## broadcasts. The presentation scene (game_board.gd) reads these off the
-## session; during extraction it keeps forwarding properties under the old
-## names so untouched code continues to work.
+## ReplayRecorder, and the match as this screen shows it (`match`, a
+## MatchView: the engine's, or a client's state broadcasts). The
+## presentation scene (game_board.gd) reads these off the session; during
+## extraction it keeps forwarding properties under the old names so
+## untouched code continues to work.
 ##
 ## Cross-scene multiplayer contract: every GameBoard scene's root node must be
 ## named "GameBoard" so MultiplayerSync's NodePath is identical on host and
@@ -14,8 +15,20 @@ extends Node
 ## Fired once the session is ready for module binding. On host/solo this fires
 ## at the end of start_host_session(). On client peers the board's RPC state
 ## handler calls mark_client_started() after the first broadcast populates
-## client_players — modules can subscribe once and bind regardless of mode.
+## `client_match` — modules can subscribe once and bind regardless of mode.
+## On a host it fires before MatchHost binds the new match (MatchHost.prepare
+## calls _bind after start_host_session returns), so a board's per-match
+## wiring connected here (GameBoard._connect_match_signals) runs ahead of
+## MatchHost's broadcast and seat routing on every engine signal; pinned by
+## test_match_host's wiring-order test.
 signal session_started
+
+## Fired on every peer before the next match of this session starts (a
+## rematch), once the finished match's facts are forgotten: each module that
+## holds match state resets itself on it, bound the way it binds
+## session_started (hunterdurbin/godzilla-sim-issue-tracker#276). Only
+## reset_match emits it.
+signal match_reset
 
 ## Fired by MultiplayerSync after every applied state broadcast (client
 ## peers only). Client-side PlayerState objects are rebuilt per receive,
@@ -23,13 +36,32 @@ signal session_started
 @warning_ignore("unused_signal") # emitted by MultiplayerSync, not this class
 signal client_state_applied
 
-var turn_manager: TurnManager # Only exists on host/solo
+## The match's engine; host / solo only (null on a client). Read-only:
+## start_host_session builds it and discard_match tears it down and drops
+## it, the only writers (hunterdurbin/godzilla-sim-issue-tracker#281).
+var turn_manager: TurnManager:
+	get: return _turn_manager
+var _turn_manager: TurnManager
+## The host's match flow (ADR 0014); set by host_match on a host (GameBoard
+## hosting or solo, the dedicated server's HeadlessBoard), null on a client.
+var match_host: MatchHost
 ## The board's send port for game actions and engine-choice answers
 ## (ADR 0009). Local (this session's engine) by default; a client board
-## installs a RemoteMatchCommands, and the board a first-player sink.
+## installs a RemoteMatchCommands, and a host / solo board one whose
+## first-player sink is FirstPlayerUI.chosen_here.
 var commands: MatchCommands = LocalMatchCommands.new(self)
 var bot_player: BotPlayer
 var replay_recorder: ReplayRecorder
+## The Table and its seats as this screen sees them (TableView;
+## maintainability T3, hunterdurbin/godzilla-sim-issue-tracker#263): which
+## Table, how each seat is filled, whose side the screen shows. Seat geometry
+## is read from `game_state` on every call; the fills come from
+## SeatFillPolicy through bind_table / bind_server_table, one per seat of the
+## GameState this session runs.
+var table: TableView = TableView.new(func() -> GameState: return game_state)
+## The policy bind_table / bind_server_table chose; null until then (and in
+## tests that bind `table` directly).
+var _seat_fills: SeatFillPolicy = null
 
 # Typed forwarders for the most-frequented members of `turn_manager`.
 # Set during start_host_session(). Null on client peers.
@@ -40,25 +72,21 @@ var game_state: GameState
 var player_input: SignalPlayerInput
 var events: GameEvents
 
-# Client-mode cache. Populated by the board's RPC state handler on each
-# broadcast. On client peers turn_manager is null — get_player() falls back
-# to client_players. Host peers never use these (turn_manager is
-# authoritative).
-var client_players: Array[PlayerState] = []
-var client_current_player_id: int = 0
-var client_turn_number: int = 0
-var client_phase: CardEnums.GamePhase = CardEnums.GamePhase.START
-var client_playable: Dictionary = {} # Playable card/zone indices from host
-var client_cp_modifiers: Array = [0, 0]
-var client_threat_modifiers: Array = [0, 0]
-var client_zone_cp_mods: Array = [[], []]
-var client_strategy_cp_mods: Array = [[], []]
-var client_zone_rank_mods: Array = [[], []]
-var client_hand_rank_mods: Array = [[], []]
-var client_hand_power_mods: Array = [[], []]
-var client_monster_cp_mods: Array = [0, 0]
-var client_modifier_breakdowns: Dictionary = {} # ModifierBreakdown.build_all shape
-var client_gradients_applied: bool = false
+## The match as this screen shows it (MatchView,
+## hunterdurbin/godzilla-sim-issue-tracker#277): the engine's (HostMatchView)
+## while this session runs a TurnManager, else the last state broadcast's
+## (`client_match`). Read it fresh: a host's flips with each match it builds
+## or discards.
+var match: MatchView:
+	get:
+		if turn_manager != null:
+			return _host_match
+		return client_match
+## MatchView's client adapter: the state broadcasts and action contexts this
+## client received (MultiplayerSync writes them). Resets itself on
+## match_reset. Empty on a host.
+var client_match: ClientMatchView = ClientMatchView.new()
+var _host_match: HostMatchView = HostMatchView.new(self)
 
 # Match facts both peers know (hunterdurbin/godzilla-sim-issue-tracker#44
 # rows 4-5). The host's board writes them; a client reads the host's values
@@ -73,6 +101,18 @@ func reset_match_facts() -> void:
 	first_player_id = 0
 	match_clock.reset()
 
+
+## Start this session's next match afresh, on any peer: forget the finished
+## match's facts, then emit match_reset (on which `client_match` forgets the
+## snapshot and that its monster gradients were drawn). The host's rematch
+## calls it before it starts the next match (MatchHost.prepare_restart;
+## GameBoard's through execute_rematch), a client's when the host tells it
+## to (EndGameController.rpc_execute_rematch, through the same
+## execute_rematch).
+func reset_match() -> void:
+	reset_match_facts()
+	match_reset.emit()
+
 # Client-side stats snapshot (synced from host for disconnect reporting)
 var client_stats_opponent_hand: Array = []
 var client_stats_deck_names: Array[String] = ["", ""]
@@ -80,6 +120,10 @@ var client_stats_decklists: Array = [null, null]
 
 var _client_started: bool = false
 var _board: Node
+
+
+func _init() -> void:
+	match_reset.connect(client_match.reset)
 
 
 func _ready() -> void:
@@ -91,12 +135,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	# Break the match's RefCounted reference cycles; without this every match
-	# leaks its entire engine graph (reported as "ObjectDB instances leaked
-	# at exit").
-	if turn_manager:
-		turn_manager.teardown()
-	turn_manager = null
+	discard_match()
+	match_host = null
 	action_handler = null
 	effect_handler = null
 	rules_engine = null
@@ -108,24 +148,62 @@ func _exit_tree() -> void:
 
 
 ## Returns the PlayerState for a given player id (0 or 1).
-## On host/solo peers reads from turn_manager's game state. On client peers
-## (where turn_manager is null) falls back to the broadcast-state cache.
+## On host/solo peers reads from the game state. On client peers (no game
+## state) falls back to the last state broadcast (`client_match`).
 func get_player(player_id: int) -> PlayerState:
 	if player_id < 0 or player_id > 1:
 		return null
 	if game_state and player_id < game_state.players.size():
 		return game_state.players[player_id]
-	if player_id < client_players.size():
-		return client_players[player_id]
-	return null
+	return client_match.player(player_id)
+
+
+## Fill this screen's seats from SeatFillPolicy (NetworkManager, read once
+## here, and `config`'s Table and scripted seats when the board starts a
+## match from one). The board calls it first thing in _ready, before reading
+## the view; start_host_session refills it for the GameState it runs.
+func bind_table(config: SessionConfig = null) -> void:
+	_bind_seat_fills(SeatFillPolicy.local(config))
+
+
+## The dedicated server's seats: every one REMOTE, watched by nobody.
+func bind_server_table(seat_count: int) -> void:
+	_bind_seat_fills(SeatFillPolicy.server(seat_count))
+
+
+## A screen seated at `seat` with no NetworkManager seat of its own: the
+## multiplayer harness's stub client (seated by the dedicated server; call
+## again when it seats it, a rejoin seats it the same) and the session tests.
+## Its seat LOCAL, the other REMOTE, watched from `seat`, at Head-to-head (two
+## seats; online All Together, hunterdurbin/godzilla-sim-issue-tracker#236,
+## will need the seat count). A real client GameBoard calls bind_table, which
+## reads its seat from NetworkManager.
+func bind_seated_table(seat: int) -> void:
+	_bind_seat_fills(SeatFillPolicy.seated(seat))
+
+
+func _bind_seat_fills(policy: SeatFillPolicy) -> void:
+	_seat_fills = policy
+	table.bind(policy.fills(policy.seats_before_match), policy.viewer_seat)
+
+
+## Re-read the view for the GameState now run: one fill per seat of it (a
+## loaded save or a config may seat another Table), then `changed` if the
+## Table, a fill or the viewer differs.
+func _refill_table() -> void:
+	if _seat_fills == null or game_state == null:
+		table.refresh()
+		return
+	table.bind(_seat_fills.fills(game_state.seat_count()), _seat_fills.viewer_seat)
 
 
 ## Called by the board's RPC state handler after the first state broadcast
-## has populated client_players. Emits session_started once (idempotent).
+## has populated `client_match`. Emits session_started once (idempotent).
 func mark_client_started() -> void:
 	if _client_started:
 		return
 	_client_started = true
+	table.refresh()
 	session_started.emit()
 
 
@@ -144,6 +222,12 @@ func is_automated_seat(player_id: int) -> bool:
 ## True once the host session has been built and the game is running.
 func is_running() -> bool:
 	return turn_manager != null
+
+
+## True once the match this peer runs has ended in the engine (a claimed win
+## included). False on a client peer, which runs no engine.
+func is_match_over() -> bool:
+	return turn_manager != null and turn_manager.is_game_over
 
 
 ## Re-run the bot's deck analysis and drop any in-flight combo/planner state.
@@ -213,17 +297,42 @@ func compute_hand_power_mods(player: PlayerState) -> Array:
 	return out
 
 
+## The host's match flow (MatchHost, ADR 0014) for a board whose seats this
+## session hosts, with `local_seats` its adapter for the seats played at this
+## screen and `claim_win_check` its answer to "may this seat claim the win
+## now" (`(seat: int) -> bool`, asked only while the match is live). Call once, on a host only (a client has none: `match_host` stays
+## null); the MatchHost lives as long as the session and runs each match it
+## starts.
+func host_match(local_seats: LocalSeats, claim_win_check: Callable) -> MatchHost:
+	match_host = MatchHost.new(self, get_node("MultiplayerSync"), local_seats, claim_win_check)
+	return match_host
+
+
+## Tear down the current match's TurnManager and drop it; a no-op without
+## one. The engine graph is cyclic RefCounted, so an owner that only nulls the
+## field leaks the whole match ("ObjectDB instances leaked at exit"); every
+## GameSession path that discards a match goes through here (scene exit,
+## rematch, a new start — hunterdurbin/godzilla-sim-issue-tracker#281). The
+## MatchHost lets go of the match first (a first-player wait ends unstarted).
+## The other match fields (game_state, action_handler, ...) are left as they
+## are: the board may still read them until start_host_session replaces them.
+func discard_match() -> void:
+	if match_host:
+		match_host.teardown()
+	if turn_manager:
+		turn_manager.teardown()
+	_turn_manager = null
+
+
 ## Construct a fresh TurnManager for the host/solo path: runs setup() or
-## setup_from_save(), seeds the local player name, wires the typed
+## setup_from_save(), seeds the local player name at `viewer_seat` (the
+## board's `table.viewer()`; -1 on the dedicated server), wires the typed
 ## forwarders, and emits session_started. Single source of truth for
 ## host-side TurnManager construction (initial start and rematch).
-func start_host_session(card_data_node: Node, local_player_id: int, loaded_save: Dictionary = {}, config: SessionConfig = null) -> TurnManager:
+func start_host_session(card_data_node: Node, viewer_seat: int, loaded_save: Dictionary = {}, config: SessionConfig = null) -> TurnManager:
 	var cfg := config if config else SessionConfig.from_singletons()
-	if turn_manager:
-		# Rematch path: break the previous match's reference cycles so it
-		# doesn't leak when we drop the reference below.
-		turn_manager.teardown()
-	turn_manager = TurnManager.new()
+	discard_match() # a rematch over a live TurnManager (the headless board's)
+	_turn_manager = TurnManager.new()
 	var lesson_input: LessonPlayerInput = null
 	if cfg.is_lesson:
 		# The lesson answers its scripted seat and paces the engine
@@ -239,13 +348,13 @@ func start_host_session(card_data_node: Node, local_player_id: int, loaded_save:
 	if lesson_input != null:
 		lesson_input.bind_match(turn_manager)
 
-	if local_player_id >= 0 and not cfg.local_player_name.is_empty():
-		turn_manager.game_state.player_names[local_player_id] = cfg.local_player_name
-	if local_player_id >= 0:
+	if viewer_seat >= 0 and not cfg.local_player_name.is_empty():
+		turn_manager.game_state.player_names[viewer_seat] = cfg.local_player_name
+	if viewer_seat >= 0:
 		# GameLog is display-only and process-global; a dedicated server
-		# (local_player_id -1) must not touch it — clients disambiguate names
+		# (viewer_seat -1) must not touch it — clients disambiguate names
 		# themselves when applying state broadcasts.
-		GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, local_player_id)
+		GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, viewer_seat)
 
 	action_handler = turn_manager.action_handler
 	effect_handler = turn_manager.action_handler.effect_handler
@@ -254,14 +363,16 @@ func start_host_session(card_data_node: Node, local_player_id: int, loaded_save:
 	player_input = turn_manager.player_input
 	events = turn_manager.events
 
+	_refill_table() # the match may seat another Table (TableView.changed)
 	session_started.emit()
 	return turn_manager
 
 
 ## Construct + wire BotPlayer for Solo v Bot mode. Caller must have already
 ## run start_host_session(). Connects the bot to all decision signals, sets
-## player_names[1] to "Bot", and re-disambiguates the log.
-func setup_bot(local_player_id: int) -> BotPlayer:
+## player_names[1] to "Bot", and re-disambiguates the log as seen from
+## `viewer_seat` (the board's `table.viewer()`).
+func setup_bot(viewer_seat: int) -> BotPlayer:
 	bot_player = BotPlayer.new()
 	bot_player.config = NetworkManager.bot_config
 	bot_player.bot_player_id = 1
@@ -298,7 +409,7 @@ func setup_bot(local_player_id: int) -> BotPlayer:
 	bot_player.analyze_deck()
 
 	turn_manager.game_state.player_names[1] = "Bot"
-	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, local_player_id)
+	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, viewer_seat)
 
 	# KAIJU only: adapt evaluation to this opponent's replay history.
 	# Fire-and-forget — the profile lands within a few frames and applies at
@@ -324,7 +435,7 @@ func _load_opponent_profile(bot: BotPlayer) -> void:
 
 ## Construct + start ReplayRecorder. Caller must have already run
 ## start_host_session().
-func setup_replay_recorder(is_bot_game: bool) -> ReplayRecorder:
+func setup_replay_recorder() -> ReplayRecorder:
 	replay_recorder = ReplayRecorder.new()
 	var seed_val: int = NetworkManager.bot_seed if NetworkManager.bot_seed >= 0 else 0
 	var mode_str: String
@@ -334,7 +445,7 @@ func setup_replay_recorder(is_bot_game: bool) -> ReplayRecorder:
 		NetworkManager.Mode.HOST, NetworkManager.Mode.CLIENT: mode_str = "lan"
 		NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE: mode_str = "online"
 		_: mode_str = "unknown"
-	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if is_bot_game else ""
+	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if table.has_kind(TableView.SeatKind.BOT) else ""
 	var d_names: Array[String] = [
 		DecklistManager.get_player_deck_name(0),
 		DecklistManager.get_player_deck_name(1),
@@ -347,4 +458,10 @@ func setup_replay_recorder(is_bot_game: bool) -> ReplayRecorder:
 	turn_manager.effect_handler.log_message.connect(replay_recorder.on_log_message)
 	turn_manager.sub_phase_changed.connect(replay_recorder.on_phase_boundary)
 	turn_manager.events.card_flight.connect(replay_recorder.on_card_flight)
+	# A snapshot per frame in which a player's area changed (debounced by the
+	# recorder): the areas' own signals, not MatchHost's match_changed, which
+	# a phase change fires too. GameBoard fed these until
+	# hunterdurbin/godzilla-sim-issue-tracker#275 PR 4.
+	for player in turn_manager.game_state.players:
+		player.connect_area_changed(replay_recorder.on_state_changed)
 	return replay_recorder

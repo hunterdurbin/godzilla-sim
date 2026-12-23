@@ -5,6 +5,10 @@ extends Control
 ## stepping forward/back shows each card play, draw, etc.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+## The seat a replay is watched from: its boards' `viewer_seat` (seat 1's
+## board is mirrored on top), not NetworkManager's seat
+## (hunterdurbin/godzilla-sim-issue-tracker#286).
+const REPLAY_VIEWER_SEAT := 0
 
 var _replay: ReplayData
 var _snapshot_index: int = 0
@@ -24,10 +28,10 @@ var player_boards: Array[Control] = []
 ## hunterdurbin/godzilla-sim-issue-tracker#239 rows 6, 14); a seek cancels
 ## whatever is flying and lands on the end state.
 var _flights: FlightQueue
-## Per seat, the hand-panel cards the step before showed, by id
-## (PlayerBoard.hand_departure): where a flight leaving a hand takes off
-## (FlightQueue.claim_hand_departures; hunterdurbin/godzilla-sim-issue-tracker#248).
-var _hand_departures: Array[Dictionary] = [{}, {}]
+## Per seat, its hand panel as its hand's flight place (`_flight_place`;
+## docs/architecture/maintainability-patterns.md § T4,
+## hunterdurbin/godzilla-sim-issue-tracker#265).
+var _hand_places: Array[HandPanelPlace] = []
 
 # Deserialized player states for current snapshot (used by overlays)
 var _player_states: Array = []  # Array of PlayerState
@@ -100,13 +104,10 @@ func _ready() -> void:
 		_wire_pad_mesh()
 		return
 
-	# Reset local_player_id so PlayerBoard layouts are correct
-	# (may be stale from loading a save as player 2)
-	NetworkManager.local_player_id = 0
-
 	# Create player boards
 	var seat1_board: Control = player_board_scene.instantiate()
 	seat1_board.player_id = 1
+	seat1_board.viewer_seat = REPLAY_VIEWER_SEAT
 	seat1_board.is_mirrored = true
 	seat1_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_column.add_child(seat1_board)
@@ -118,6 +119,7 @@ func _ready() -> void:
 
 	var seat0_board: Control = player_board_scene.instantiate()
 	seat0_board.player_id = 0
+	seat0_board.viewer_seat = REPLAY_VIEWER_SEAT
 	seat0_board.is_mirrored = false
 	seat0_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_column.add_child(seat0_board)
@@ -125,8 +127,9 @@ func _ready() -> void:
 
 	_flights = FlightQueue.new()
 	_flights.name = "FlightQueue"
-	_flights.claim_hand = _claim_hand_cards
-	_flights.claim_hand_departures = _claim_hand_departures
+	_hand_places.assign([HandPanelPlace.new(p1_hand_grid, REPLAY_VIEWER_SEAT == 0),
+			HandPanelPlace.new(p2_hand_grid, REPLAY_VIEWER_SEAT == 1)])
+	_flights.places = _flight_place
 	add_child(_flights)
 
 	# Set up turn slider
@@ -263,8 +266,11 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 
 		# Where this step's flights leaving a hand take off: the hand panels
 		# as the step before showed them.
-		_hand_departures.assign([_hand_panel_places(p1_hand_grid), _hand_panel_places(p2_hand_grid)]
-				if with_flights else [{}, {}])
+		for hand in _hand_places:
+			if with_flights:
+				hand.remember()
+			else:
+				hand.forget()
 		# Sync hand displays
 		var p1_name: String = _replay.player_names[0] if _replay.player_names.size() > 0 else "P1"
 		var p2_name: String = _replay.player_names[1] if _replay.player_names.size() > 1 else "P2"
@@ -311,46 +317,15 @@ func _render_snapshot(index: int, with_flights: bool = false) -> void:
 
 # --- Hand display ---
 
-## The hand-panel cards of seat `seat` a flight of `card_ids` lands as, hidden
-## until it lands (FlightQueue.claim_hand); null for a card not in the hand
-## shown.
-func _claim_hand_cards(seat: int, card_ids: Array) -> Array[Control]:
-	var grid := p1_hand_grid if seat == 0 else p2_hand_grid
-	var out: Array[Control] = []
-	for raw_id: Variant in card_ids:
-		var found: Control = null
-		for child in grid.get_children():
-			var card := child as Control
-			if card and not card.is_queued_for_deletion() and "card_data" in card \
-					and str(card.card_data.get("id", "")) == str(raw_id):
-				found = card
-				break
-		if found:
-			PlayerBoardScript.hide_for_flight(found)
-		out.append(found)
-	return out
-
-
-## Seat `seat`'s hand-panel cards the step before showed for `card_ids`, in
-## the same order (FlightQueue.claim_hand_departures); {} for one not shown.
-func _claim_hand_departures(seat: int, card_ids: Array) -> Array[Dictionary]:
-	var places: Dictionary = _hand_departures[seat] if seat >= 0 and seat < _hand_departures.size() else {}
-	var out: Array[Dictionary] = []
-	for raw_id: Variant in card_ids:
-		var place: Dictionary = places.get(str(raw_id), {})
-		places.erase(str(raw_id))
-		out.append(place)
-	return out
-
-
-## Every card `grid` shows, by id → where it stands (PlayerBoard.hand_departure).
-static func _hand_panel_places(grid: HBoxContainer) -> Dictionary:
-	var out: Dictionary = {}
-	for child in grid.get_children():
-		var card := child as Control
-		if card and not card.is_queued_for_deletion() and card.is_visible_in_tree() and "card_data" in card:
-			out[str(card.card_data.get("id", ""))] = PlayerBoardScript.hand_departure(card)
-	return out
+## The flight place at `loc` (FlightQueue.places): a seat's hand panel, else
+## its board's place; null off the board (a token's `from`).
+func _flight_place(loc: Dictionary) -> FlightPlace:
+	var seat := LogPlace.side_of(loc)
+	if seat < 0 or seat >= player_boards.size():
+		return null
+	if LogPlace.area_of(loc) == LogPlace.AREA_HAND:
+		return _hand_places[seat]
+	return (player_boards[seat] as PlayerBoardScript).flight_place(LogPlace.area_of(loc), LogPlace.index_of(loc))
 
 
 func _sync_hand_display(grid: HBoxContainer, title: Label, hand_cards: Array, player_name: String) -> void:

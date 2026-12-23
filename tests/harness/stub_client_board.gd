@@ -16,8 +16,10 @@ signal match_ended(winner_id: int, reason_key: String)
 signal rematch_executed
 @warning_ignore_restore("unused_signal")
 
-# The one `_board` field MultiplayerSync and EffectUIRouter read.
-var local_player_id: int = -1
+## The session's view: whose side this client watches from is its
+## `viewer()`, which the driver binds when the server seats it
+## (GameSession.bind_seated_table); -1 until then.
+var table: TableView
 
 
 ## The stub's ClientBoard adapter: every decoded prompt becomes
@@ -99,9 +101,9 @@ class Port extends ClientBoard:
 	func play_flights(flights: Array[Dictionary]) -> void:
 		for flight in flights:
 			var ids: Array = flight[CardFlight.KEY_CARD_IDS]
-			if CardFlight.for_viewer(flight, _board.local_player_id)[CardFlight.KEY_CARD_IDS] != ids:
+			if CardFlight.for_viewer(flight, _board.table.viewer())[CardFlight.KEY_CARD_IDS] != ids:
 				print("DESYNC: hidden card id in a broadcast card flight: %s" % str(flight))
-			print("[Flights] seat %d got %s %d card(s)" % [_board.local_player_id,
+			print("[Flights] seat %d got %s %d card(s)" % [_board.table.viewer(),
 					flight[CardFlight.KEY_CAUSE], ids.size()])
 
 	func append_log_entry(entry: Variant) -> void:
@@ -110,5 +112,6 @@ class Port extends ClientBoard:
 
 
 func _ready() -> void:
+	table = (get_node("GameSession") as GameSession).table
 	var sync: MultiplayerSync = get_node("GameSession/MultiplayerSync")
 	sync.client_board = Port.new(self)

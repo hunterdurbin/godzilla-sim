@@ -9,7 +9,7 @@ extends RefCounted
 
 func run(v: Node) -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.NORMAL
-	if v.board.bot_player == null:
+	if v.board.session.bot_player == null:
 		v.note("FAIL no bot: run with SCENARIO_BOT=1")
 		return
 	v.tm.events.card_flight.connect(func(f: Dictionary) -> void:
@@ -17,13 +17,7 @@ func run(v: Node) -> void:
 			v.note("flight %s %s → %s" % [f[CardFlight.KEY_CAUSE], f[CardFlight.KEY_CARD_IDS],
 					f[CardFlight.KEY_TO]]))
 	# The coin-flip winner picks who goes first: seat 0 goes first.
-	for _i in range(40):
-		var pick: Node = v.board.find_child("FirstPlayerContainer", true, false)
-		if pick and pick.get_child_count() > 0:
-			(pick.get_child(0) as Button).pressed.emit()
-		if v.gs.turn_number >= 1 and v.tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
-			break
-		await v.wait(0.25)
+	await v.until_turn(0)
 	await v.wait(1.5) # the opening draws' flights
 	v.note("turn=%d current=%d" % [v.gs.turn_number, v.gs.current_player_id])
 	v.ed.set_monster_zone(0, 6) # the bot may play up to rank 6

@@ -1,8 +1,10 @@
 extends RefCounted
 ## The board's layout on your turn and on the opponents' turns, as stills
-## (hunterdurbin/godzilla-sim-issue-tracker#231): `turn_0` on seat 0's
-## turn, then `turn_<seat>` on each following seat's turn, up to the last
-## seat. Head-to-head before/after comparisons run it with a fixed seed
+## (hunterdurbin/godzilla-sim-issue-tracker#231): `turn_<seat>` on the
+## first player's turn, then on each following seat's turn, once round the
+## table (All Together draws the first player, AT-4.2.1:
+## hunterdurbin/godzilla-sim-issue-tracker#269; Head-to-head starts seat
+## 0). Head-to-head before/after comparisons run it with a fixed seed
 ## (identical deals) at a fixed size; All Together runs add SCENARIO_SEATS.
 ## Flights off and a solid turn outline, so two runs draw the same pixels.
 ## Run: SCENARIO_SEED=7 SCENARIO_RES=1920x1080 [SCENARIO_SEATS=4] \
@@ -13,13 +15,16 @@ func run(v: Node) -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GameSettings.turn_outline_effect = 6 # solid: no pulse between runs (in memory only)
 	var seats: int = v.gs.seat_count()
-	await _until_turn(v, 0)
+	var table: TableView = v.board.session.table
+	var first: int = 0 if table.is_head_to_head() else v.tm.first_player_id
+	await _until_turn(v, first)
 	_refresh_outline(v)
 	await v.wait(1.5)
-	v.note("viewport=%s seats=%d" % [v.get_viewport().get_visible_rect().size, seats])
-	v.shot("turn_0")
+	v.note("viewport=%s seats=%d first=%d" % [v.get_viewport().get_visible_rect().size, seats, first])
+	v.shot("turn_%d" % first)
 	_note_boards(v)
-	for seat in range(1, seats):
+	for step in range(1, seats):
+		var seat := (first + step) % seats
 		v.board.btn_end_main.pressed.emit()
 		await _until_turn(v, seat)
 		_refresh_outline(v)
@@ -41,6 +46,11 @@ func _until_turn(v: Node, seat: int) -> void:
 			(pick.get_child(0) as Button).pressed.emit()
 		if v.board.btn_confirm.visible and not v.board.btn_confirm.disabled:
 			v.board.btn_confirm.pressed.emit()
+		# All Together counter tie ("Choose your counter opponent"): the first
+		# one offered.
+		var asks: BoardAsks = v.board.asks
+		if asks.is_open(&"opponent_choice") and not asks.view.offered.is_empty():
+			v.board.input_router.ask_gesture(BoardGesture.board(asks.view.offered[0], &"verify"))
 		await v.wait(0.25)
 	v.note("WARN seat %d never awaited an action (current=%d flow=%d)" % [seat, v.gs.current_player_id, v.tm.flow_state])
 

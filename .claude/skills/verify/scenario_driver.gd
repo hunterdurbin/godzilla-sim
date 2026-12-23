@@ -5,13 +5,14 @@ extends Node
 ## or a throwaway in the scratchpad).
 ##
 ## User args: --scenario=<path to .gd> --shots=<dir> [--mobile] (the mobile
-## layout, set in memory only: settings.cfg is never saved) [--bot] (seat 1
-## is the bot: a Solo v Bot game) [--seed=<n>] (seeds the global RNG before
+## layout) [--bot] (seat 1 is the bot: a Solo v Bot game) [--seed=<n>] (seeds the global RNG before
 ## the board starts: the same deals every run) [--seats=<n>] (an All Together
 ## table of n seats, all played at this screen; GameBoard.session_config_override)
 ## [--local=<seat>] (the seat drawn at the bottom; NetworkManager.local_player_id).
 ## Prints "[Scenario] ..."
 ## lines; "[Scenario] DONE" is the completion marker.
+## Settings a scenario changes stay in memory: nothing saves during the run
+## (tests/ui/settings_override.gd).
 ##
 ## What a scenario gets (`v` = this node):
 ##   v.board  GameBoard        v.tm  TurnManager     v.gs  GameState
@@ -30,12 +31,19 @@ extends Node
 ##   await v.check_sync(pid, label) -> bool   rendered hand / zones vs
 ##            PlayerState; prints "[Scenario] <label> ... ok|MISMATCH" and
 ##            takes shot <label>.
+##   v.first_player_chooser() -> Node   the go-first chooser, or null
+##   v.answer_turn_prompts()   one pass: close overlays, go first on an open
+##            chooser, press an enabled Confirm
+##   await v.until_turn(seat[, ticks]) -> bool   until `seat` awaits its
+##            main-phase action, answering turn prompts on the way
 ## Every run also writes `causes.txt` into the shots dir: the card-flight
 ## causes (CardFlight.CAUSES) the engine emitted during the scenario, one per
 ## line (animation_smoke.sh checks them against the full list).
 ## Answering a prompt through tm.player_input.resolve_* resolves the engine
 ## but leaves its UI overlay open (close_overlays() only presses "close"
 ## buttons).
+
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 
 var board: Node
 var tm: TurnManager
@@ -49,32 +57,50 @@ var _seats: int = 2
 
 
 func _ready() -> void:
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--scenario="):
-			_scenario_path = arg.get_slice("=", 1)
-		elif arg.begins_with("--shots="):
-			shots_dir = arg.get_slice("=", 1)
-		elif arg == "--mobile":
-			GameSettings.use_mobile_layout = true
-		elif arg == "--bot":
-			NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
-		elif arg.begins_with("--seed="):
-			seed(int(arg.get_slice("=", 1)))
-		elif arg.begins_with("--seats="):
-			_seats = int(arg.get_slice("=", 1))
-		elif arg.begins_with("--local="):
-			NetworkManager.local_player_id = int(arg.get_slice("=", 1))
-	board = load("res://scenes/board/GameBoard.tscn").instantiate()
-	if _seats > 2:
-		board.session_config_override = _all_together_config(_seats)
-	add_child(board)
+	var args := user_args()
+	_scenario_path = args.get("scenario", "")
+	shots_dir = args.get("shots", "")
+	SettingsOverride.enter_memory_only()
+	if args.has("mobile"):
+		GameSettings.use_mobile_layout = true
+	if args.has("seed"):
+		seed(int(args["seed"]))
+	if args.has("local"):
+		NetworkManager.local_player_id = int(args["local"])
+	_seats = int(args.get("seats", "2"))
+	board = mount_board(self, args.has("bot"), _seats)
 	_run()
+
+
+## The user args (after `--`) by name: `--name=value` gives "value", a bare
+## `--name` gives "". Shared with leak_check_driver.gd.
+static func user_args() -> Dictionary[String, String]:
+	var args: Dictionary[String, String] = {}
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--"):
+			continue
+		var pair := arg.trim_prefix("--")
+		args[pair.get_slice("=", 0)] = pair.get_slice("=", 1) if "=" in pair else ""
+	return args
+
+
+## A real GameBoard under `parent`: `bot` makes seat 1 the bot (a Solo v Bot
+## game), `seats` > 2 an All Together table (all_together_config). Shared
+## with leak_check_driver.gd.
+static func mount_board(parent: Node, bot: bool, seats: int) -> Node:
+	if bot:
+		NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
+	var game_board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
+	if seats > 2:
+		game_board.session_config_override = all_together_config(seats)
+	parent.add_child(game_board)
+	return game_board
 
 
 ## An All Together table of `seats` seats (hunterdurbin/godzilla-sim-issue-tracker#211
 ## row 25: no menu offers it yet): the singletons' config with the table set
 ## and every seat past the chosen decks on the fallback deck.
-static func _all_together_config(seats: int) -> SessionConfig:
+static func all_together_config(seats: int) -> SessionConfig:
 	var cfg := SessionConfig.from_singletons()
 	cfg.table = GameState.Table.ALL_TOGETHER
 	cfg.seat_count = seats
@@ -85,7 +111,7 @@ static func _all_together_config(seats: int) -> SessionConfig:
 
 func _run() -> void:
 	await wait(2.0)
-	tm = board.turn_manager
+	tm = board.session.turn_manager
 	gs = tm.game_state
 	h = tm.effect_handler
 	ed = BoardEditor.new(tm)
@@ -120,11 +146,22 @@ func _write_causes() -> void:
 
 
 func wait(sec: float) -> void:
-	await get_tree().create_timer(sec).timeout
+	await wait_on(self, sec)
 
 
 func note(msg: String) -> void:
-	print("[Scenario] " + msg)
+	note_as("Scenario", msg)
+
+
+## `sec` seconds of `node`'s tree. Shared with leak_check_driver.gd.
+static func wait_on(node: Node, sec: float) -> void:
+	await node.get_tree().create_timer(sec).timeout
+
+
+## Prints "[<tag>] <msg>", the line a wrapper greps. Shared with
+## leak_check_driver.gd.
+static func note_as(tag: String, msg: String) -> void:
+	print("[%s] %s" % [tag, msg])
 
 
 func shot(label: String) -> void:
@@ -136,7 +173,14 @@ func shot(label: String) -> void:
 
 
 func close_overlays() -> void:
-	for b: Button in get_tree().root.find_children("*", "Button", true, false):
+	close_overlays_in(get_tree())
+
+
+## Presses every visible, enabled button reading "close" (an effect's reveal
+## overlay, the raw STR_GB_CLOSE key included). Shared with
+## leak_check_driver.gd.
+static func close_overlays_in(tree: SceneTree) -> void:
+	for b: Button in tree.root.find_children("*", "Button", true, false):
 		if b.is_visible_in_tree() and not b.disabled and String(b.text).to_lower().contains("close"):
 			b.pressed.emit()
 
@@ -177,6 +221,64 @@ func check_sync(pid: int, label: String) -> bool:
 		label, ps.hand.size(), shown_hand, zone_bad, "ok" if in_sync else "MISMATCH"])
 	shot(label)
 	return in_sync
+
+
+## The go-first chooser the coin-flip winner gets (FirstPlayerUI), or null
+## while none is open.
+func first_player_chooser() -> Node:
+	return board.find_child("FirstPlayerContainer", true, false)
+
+
+## One pass over what stands between a scenario and the next turn: closes
+## overlays, goes first on an open go-first chooser (its first button) and
+## presses an enabled Confirm (a draw or phase confirmation).
+func answer_turn_prompts() -> void:
+	answer_prompts_on(board, false)
+
+
+## answer_turn_prompts on `game_board`; with `asks`, also the asks a
+## scenario would rather answer itself: a choose-opponent prompt (a counter
+## tie) takes the first opponent offered, a hand discard the first cards
+## offered. Shared with leak_check_driver.gd.
+static func answer_prompts_on(game_board: Node, asks: bool) -> void:
+	close_overlays_in(game_board.get_tree())
+	var chooser: Node = game_board.find_child("FirstPlayerContainer", true, false)
+	if chooser != null and chooser.get_child_count() > 0:
+		(chooser.get_child(0) as Button).pressed.emit()
+	var confirm: Button = game_board.btn_confirm
+	if confirm.visible and not confirm.disabled:
+		confirm.pressed.emit()
+	if not asks:
+		return
+	var board_asks: BoardAsks = game_board.asks
+	var router: BoardInputRouter = game_board.input_router
+	if board_asks.is_open(&"opponent_choice") and not board_asks.view.offered.is_empty():
+		router.ask_gesture(BoardGesture.board(board_asks.view.offered[0], &"verify"))
+	elif board_asks.is_open(&"hand_discard"):
+		var view: AskView = board_asks.view
+		var hand: CardManager = game_board.hand_for(view.chooser)
+		var need := view.count - view.picked.size()
+		for slot in view.offered:
+			if need <= 0:
+				break
+			if slot not in view.picked:
+				router.ask_gesture(BoardGesture.hand_card(view.chooser, hand.managed_cards[slot].card_data["id"], &"verify"))
+				need -= 1
+		router.ask_gesture(BoardGesture.confirm(view.chooser, &"verify"))
+
+
+## Waits until `seat` awaits its main-phase action, answering turn prompts
+## every 0.25 s for up to `ticks` ticks. False, with a WARN line, if it
+## never does.
+func until_turn(seat: int, ticks: int = 160) -> bool:
+	for _i in range(ticks):
+		if gs.current_player_id == seat and tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
+			return true
+		answer_turn_prompts()
+		await wait(0.25)
+	note("WARN seat %d never awaited an action (current=%d flow=%d)" % [
+			seat, gs.current_player_id, tm.flow_state])
+	return false
 
 
 func _until_awaiting_action() -> void:

@@ -8,15 +8,21 @@ extends ActionResolver
 func execute_start_phase_draw(state: GameState) -> void:
 	## Draw as many cards as the opponent's monster rank (7.2.2) — at All
 	## Together the highest among the opponents' (AT-5.3.1;
-	## RulesEngine.start_phase_draw_count): logged (GameLog.cards_drawn),
-	## flown (CardFlight.emit_draw) and announced (GameEvents.cards_drawn).
+	## RulesEngine.start_phase_draw_count). Settles one rule DRAW
+	## (ChangeFinish, ADR 0013): logged (GameLog.cards_drawn), flown (deck →
+	## hand) and announced (GameEvents.cards_drawn, the count drawn); a rule's
+	## draw reports to no draw watcher. Nothing drawn (deck and discard pile
+	## empty) settles nothing.
 	var player := state.get_current_player()
-	var draw_count: int = RulesEngine.start_phase_draw_count(state, player.player_id)
-	var drawn := player.draw_cards(draw_count)
+	_settle_rule_draw(player.player_id, player.draw_cards(RulesEngine.start_phase_draw_count(state, player.player_id)))
+
+
+func _settle_rule_draw(player_id: int, drawn: Array[Dictionary]) -> void:
+	## The start-phase draw's and the end-phase refill's finish: one rule
+	## DRAW change, none for an empty draw.
 	if not drawn.is_empty():
-		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
-		CardFlight.emit_draw(events, player.player_id, drawn)
-	events.cards_drawn.emit(player.player_id, draw_count)
+		var effect_draw := false  # a rule's draw (7.2.2, 7.5.4): no draw watcher sees it
+		change_finish.settle(ChangeFinish.Change.draw(player_id, drawn, effect_draw))
 
 
 func execute_start_phase_discard(state: GameState) -> void:
@@ -76,9 +82,11 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 	## it is still on top does the monster card under it become the invading
 	## monster again; neither case is a play, so nothing enters (12.5.3,
 	## Q107: "No, it does not.")
-	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15). Logged
-	## (GameLog.burst_discarded) and flown from the monster to the discard
-	## pile (CardFlight CAUSE_BURST_DISCARD).
+	## (hunterdurbin/godzilla-sim-issue-tracker#35 row 15). Settles one PILE
+	## change (ChangeFinish, ADR 0013): logged (GameLog.burst_discarded) and
+	## flown from the monster to the discard pile (CardFlight
+	## CAUSE_BURST_DISCARD); then its on_burst_discard resolves on the spot
+	## (TriggerDispatcher.trigger_burst_discard: no change report, it awaits).
 	var player := state.get_current_player()
 	if player.burst_monster.is_empty():
 		return
@@ -92,9 +100,9 @@ func execute_end_phase_burst_discard(state: GameState) -> void:
 	elif not player.remove_from_monster_stack(burst_card):
 		return  # an effect already moved it out of the invading monster
 	player.add_to_discard(burst_card)
-	effect_handler.log_message.emit(GameLog.burst_discarded(player.player_id, burst_card.get("id", "")))
-	CardFlight.emit(events, [burst_card], LogPlace.location(player.player_id, LogPlace.AREA_MONSTER),
-			LogPlace.location(player.player_id, LogPlace.AREA_DISCARD), CardFlight.CAUSE_BURST_DISCARD)
+	change_finish.settle(ChangeFinish.Change.pile([burst_card], LogPlace.location(player.player_id,
+			LogPlace.AREA_MONSTER), LogPlace.location(player.player_id, LogPlace.AREA_DISCARD),
+			CardFlight.CAUSE_BURST_DISCARD, GameLog.burst_discarded(player.player_id, burst_card.get("id", ""))))
 	await dispatcher.trigger_burst_discard(player.player_id, burst_card)
 
 
@@ -125,9 +133,8 @@ func execute_end_phase_advance(state: GameState) -> void:
 
 func execute_end_phase_draw(state: GameState) -> void:
 	## Draw up to 5 cards (7.5.4) — at All Together up to the monster's zone
-	## in zones 6–8 (AT-5.3.3; RulesEngine.end_phase_hand_size): logged
-	## (GameLog.cards_drawn), flown (CardFlight.emit_draw) and announced
-	## (GameEvents.cards_drawn).
+	## in zones 6–8 (AT-5.3.3; RulesEngine.end_phase_hand_size): one rule
+	## DRAW settled, as the start-phase draw's (`_settle_rule_draw`).
 	var player := state.get_current_player()
 	var hand_size := RulesEngine.end_phase_hand_size(state, player.player_id)
 	# Skip silently if hand is already at the cap — no draw would happen anyway,
@@ -138,8 +145,4 @@ func execute_end_phase_draw(state: GameState) -> void:
 	if not blocker.is_empty():
 		effect_handler.log_message.emit(GameLog.end_phase_draw_blocked(str(blocker.get("id", ""))))
 		return
-	var drawn := player.draw_up_to(hand_size)
-	if drawn.size() > 0:
-		effect_handler.log_message.emit(GameLog.cards_drawn(player.player_id, drawn.size()))
-		CardFlight.emit_draw(events, player.player_id, drawn)
-		events.cards_drawn.emit(player.player_id, drawn.size())
+	_settle_rule_draw(player.player_id, player.draw_up_to(hand_size))

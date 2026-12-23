@@ -8,7 +8,7 @@ extends Node
 ##
 ## Run (no "Leaked instance" line may appear; the run prints
 ## "LESSON RUNNER TEARDOWN: PASS" and quits):
-##   godot --headless --verbose --path . res://tests/ui/LessonRunnerTeardownTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonRunnerTeardownTest
 
 const FIXTURE := "res://tests/fixtures/lessons/every_step_kind.json"
 

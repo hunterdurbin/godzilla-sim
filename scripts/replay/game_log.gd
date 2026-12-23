@@ -946,10 +946,11 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 				# (TurnManager.concede; hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
 				return TranslationServer.translate("STR_LOG_MATCH_ABANDONED_FMT") \
 					.replace("{REASON}", render_reason(reason_key))
-			var reason: String = String(TranslationServer.translate(reason_key)) if not reason_key.is_empty() else ""
+			# render_reason parses piped keys such as concede_reason_key's
+			# "|player=N" (hunterdurbin/godzilla-sim-issue-tracker#304).
 			return TranslationServer.translate("STR_LOG_GAME_OVER_FMT") \
 				.replace("{PLAYER}", _who(token.get("winner_id", 0), viewer_seat)) \
-				.replace("{REASON}", reason)
+				.replace("{REASON}", render_reason(reason_key))
 		"burst_played":
 			var rank: int = int(token.get("burst_rank", 0))
 			var prefix := _icon_or_fallback("res://assets/effects/icons/%s/bursts/Burst%d.png" % [_icon_locale_dir(), rank], "STR_LOG_BURST_FALLBACK_PREFIX_FMT", rank)

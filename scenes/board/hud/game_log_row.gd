@@ -189,7 +189,9 @@ func chip_card_id(index: int) -> String:
 
 ## The board outline for the whole row (LogLocator.row_targets; row H4).
 func row_targets() -> Array[Dictionary]:
-	return LogLocator.row_targets(token) if not token.is_empty() else [] as Array[Dictionary]
+	if token.is_empty():
+		return [] as Array[Dictionary]
+	return LogLocator.row_targets(token)
 
 
 ## The board outline for the chip with `meta` (LogLocator.chip_targets).

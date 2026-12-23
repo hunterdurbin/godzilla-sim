@@ -68,7 +68,12 @@ const FAKE_BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
 var player_hands: Array[CardManager] = []
 var _hand_spaces: Dictionary[int, Control] = {}
-var effect_stack_top: float = -1.0
+var effect_stack := FakeEffectStack.new()
+class FakeEffectStack:
+	var panel_top: float = -1.0
+var system_menu := FakeSystemMenu.new()
+class FakeSystemMenu:
+	var save_game_button: Button = null
 func board_for(seat: int) -> Control:
 	return player_boards[seat] if seat >= 0 and seat < player_boards.size() else null
 func hand_for(seat: int) -> CardManager:
@@ -85,12 +90,6 @@ func add_seat(pboard: Control, hand: CardManager) -> void:
 	player_boards.append(pboard)
 	player_hands.append(hand)
 	pboard.hand_manager = hand
-func current_seat() -> int:
-	return 0
-func save_game_button() -> Button:
-	return null
-func set_effect_stack_top(top: float) -> void:
-	effect_stack_top = top
 """
 
 var _fake: Control
@@ -100,9 +99,11 @@ var _column: Control
 
 ## A fake board shaped like GameBoard.tscn's board column (Player2HandSpace,
 ## Player2Board, Divider, Player1Board, Player1HandSpace), arranged for
-## `local_seat` as BoardLayoutController._arrange_for_local_player does
-## (seat 1 swaps the column and the mirrors), then built for `seats`.
-func _build_fake(seats: int, local_seat: int) -> void:
+## `local_seat` as BoardLayoutController.arrange_for_local_player does
+## (seat 1 swaps the column and the mirrors), then built for `seats` (not
+## built when `table` is false: Head-to-head, where GameBoard never calls
+## `build`).
+func _build_fake(seats: int, local_seat: int, table := true) -> void:
 	var script := GDScript.new()
 	script.source_code = FAKE_BOARD_SOURCE
 	script.reload()
@@ -152,12 +153,19 @@ func _build_fake(seats: int, local_seat: int) -> void:
 	p1.hand_manager = _fake.player_hands[0]
 	p2.hand_manager = _fake.player_hands[1]
 	_fake._hand_spaces = {0: _column.get_node("Player1HandSpace"), 1: _column.get_node("Player2HandSpace")} as Dictionary[int, Control]
+	# Whose turn it is: a session with no engine and no broadcast yet (seat 0).
+	var session := GameSession.new()
+	session.name = "GameSession"
+	var sync := Node.new()
+	sync.name = "MultiplayerSync"
+	session.add_child(sync)
+	_fake.add_child(session)
 	_layout = AllTogetherLayout.new()
 	_layout.name = "AllTogetherLayout"
 	_fake.add_child(_layout)
 	add_child(_fake)
 	if local_seat == 1:
-		# BoardLayoutController._arrange_for_local_player
+		# BoardLayoutController.arrange_for_local_player
 		_column.move_child(_fake.hand_space_for(0), 0)
 		_column.move_child(p1, 1)
 		_column.move_child(_column.get_node("Divider"), 2)
@@ -165,7 +173,8 @@ func _build_fake(seats: int, local_seat: int) -> void:
 		_column.move_child(_fake.hand_space_for(1), 4)
 		p1.toggle_mirrored()
 		p2.toggle_mirrored()
-	_layout.build(seats, local_seat)
+	if table:
+		_layout.build(seats, local_seat)
 
 
 func _check_built(seats: int, local_seat: int) -> void:
@@ -218,6 +227,25 @@ func test_build_for_local_seat_2() -> void:
 func test_build_at_three_seats_for_local_seat_2() -> void:
 	_build_fake(3, 2)
 	_check_built(3, 2)
+
+
+## The effect stack panel's top edge (GameBoard.effect_stack.panel_top) goes
+## below the opponents' row once the chrome is arranged (a frame after
+## `build`).
+func test_effect_stack_panel_goes_below_the_row_at_a_table() -> void:
+	_build_fake(4, 0)
+	await get_tree().process_frame
+	var row: Control = _fake.get_node("VBoxContainer/OpponentRow")
+	var below_row := row.position.y + row.custom_minimum_size.y
+	assert_float(below_row).is_greater(0.0)
+	assert_float(_fake.effect_stack.panel_top).is_equal_approx(below_row, 0.01)
+
+
+## Head-to-head (no `build`): the panel keeps its default top edge.
+func test_effect_stack_panel_keeps_its_default_top_at_head_to_head() -> void:
+	_build_fake(2, 0, false)
+	await get_tree().process_frame
+	assert_float(_fake.effect_stack.panel_top).is_equal(-1.0)
 
 
 func test_row_height_is_the_tallest_board_any_turn_draws() -> void:

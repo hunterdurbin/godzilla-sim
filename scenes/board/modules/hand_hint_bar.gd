@@ -37,14 +37,14 @@ func _ready() -> void:
 
 
 func _refresh() -> void:
-	if _board._is_mobile_layout or not GamepadHelper.is_using_gamepad():
+	if _board.mobile.is_mobile_layout or not GamepadHelper.is_using_gamepad():
 		_cluster.visible = false
 		return
 	var nav: GamepadBoardNav = _board.get_node("GamepadBoardNav")
 	var card: Control = nav.browse_hovered_hand_card()
 	var actions: Array[int] = []
 	if card:
-		actions = _board._selection.hand_card_hint_actions(card)
+		actions = _board.selection.hand_card_hint_actions(card)
 	_row_play.visible = actions.has(CardEnums.ActionType.PLAY_MONSTER) \
 			or actions.has(CardEnums.ActionType.PLAY_BATTLE) \
 			or actions.has(CardEnums.ActionType.PLAY_STRATEGY)

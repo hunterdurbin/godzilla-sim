@@ -170,6 +170,22 @@ func test_a_flat_effect_line_keeps_its_source_card() -> void:
 	assert_str(line).is_equal("Alice added ❰B❱ to hand (❰SRC❱)")
 
 
+# --- GAME OVER reason (hunterdurbin/godzilla-sim-issue-tracker#304) -----------
+
+func test_a_concede_game_over_line_renders_its_piped_reason() -> void:
+	var line := GameLog.render_plain(GameLog.game_over(1, GameLog.concede_reason_key(0)), GameLog.NO_VIEWER)
+	assert_str(line).not_contains("STR_LOG_REASON")
+	assert_str(line).not_contains("|player=")
+	assert_str(line).contains(GameLog.render_reason(GameLog.concede_reason_key(0)))
+	assert_str(line).contains("Alice")
+
+
+func test_a_plain_reason_key_still_renders_translated() -> void:
+	var line := GameLog.render_plain(GameLog.game_over(0, "STR_LOG_REASON_INVASION_VICTORY"), GameLog.NO_VIEWER)
+	assert_str(line).not_contains("STR_LOG_REASON")
+	assert_str(line).contains(TranslationServer.translate("STR_LOG_REASON_INVASION_VICTORY"))
+
+
 func test_every_new_line_renders_in_english_and_japanese() -> void:
 	var tokens: Array[Dictionary] = [
 		GameLog.cards_drawn(0, 1), GameLog.cards_drawn(0, 3), GameLog.play_cancelled(0),

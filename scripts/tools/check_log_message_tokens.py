@@ -12,7 +12,13 @@ misses the typed replay listener and shows the host's language to a client
 Flags every `log_message.emit(` under scripts/ and scenes/ whose argument
 does not start with a `GameLog.` call (the argument may sit on the next
 line). A new kind of log line gets a GameLog builder + `render` case. No
-allow-list -- the tree is clean.
+allow-list -- the tree is clean. RELAYS names the re-emits of tokens built
+elsewhere, by file and exact argument: ChangeFinish emits the GameLog
+tokens its Change factories were handed (`token.duplicate()`, ADR 0013),
+the builder call sitting at the operation; EnterZone emits an effect play's
+line before its Overload from `_entry_token`, the one builder of a play's
+line (the GameLog call sits there; settle logs it everywhere else). Any
+other emit in those files is checked like everywhere else.
 
 Usage: python3 scripts/tools/check_log_message_tokens.py
 """
@@ -25,6 +31,16 @@ from gd_ratchet import ROOT, strip_comment
 SCAN_DIRS = ("scripts", "scenes")
 EMIT_RE = re.compile(r"\blog_message\s*\.\s*emit\s*\(\s*")
 TOKEN_RE = re.compile(r"GameLog\s*\.\s*\w+\s*\(")
+# File -> {the exact emit argument it may relay: why}.
+RELAYS = {
+    "scripts/effects/change_finish.gd": {
+        "token.duplicate()": "settle emits the GameLog tokens a Change was built with",
+    },
+    "scripts/effects/enter_zone.gd": {
+        "_entry_token(player.player_id,card,zone_idx,source,by_effect)":
+            "an effect play onto a stack logs its line before the Overload, from the play line's one builder",
+    },
+}
 
 
 def gd_files():
@@ -35,10 +51,28 @@ def gd_files():
                     yield os.path.relpath(os.path.join(dirpath, f), ROOT)
 
 
+def emit_argument(text, start):
+    """The emit's argument text from `start` (just past `emit(`) to its
+    closing parenthesis, whitespace collapsed."""
+    depth = 0
+    for i in range(start, len(text)):
+        c = text[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            if depth == 0:
+                return re.sub(r"\s+", "", text[start:i])
+            depth -= 1
+    return re.sub(r"\s+", "", text[start:])
+
+
 def violations(path, lines):
+    relayed = RELAYS.get(path, {})
     text = "\n".join(lines)
     for m in EMIT_RE.finditer(text):
         if TOKEN_RE.match(text, m.end()):
+            continue
+        if emit_argument(text, m.end()) in relayed:
             continue
         line_no = text.count("\n", 0, m.start()) + 1
         yield "%s:%d  %s" % (path, line_no, lines[line_no - 1].strip())
@@ -59,6 +93,27 @@ def self_test():
     }
     bad = [src for src, expect in cases.items()
            if bool(list(violations("x.gd", src.split("\n")))) != expect]
+    # The relay is exempt only in its file, and only for its exact argument.
+    relay = "scripts/effects/change_finish.gd"
+    relay_cases = [
+        (relay, '\t\t\th.log_message.emit(token.duplicate())', False),
+        (relay, '\t\t\th.log_message.emit( token.duplicate() )', False),
+        (relay, '\th.log_message.emit(tr("STR_X"))', True),
+        (relay, '\th.log_message.emit("raw text")', True),
+        (relay, '\th.log_message.emit(token)', True),
+        (relay, '\th.log_message.emit(token.duplicate().merged({"a": 1}))', True),
+        (relay, '\th.log_message.emit(GameLog.turn_start(1, 0))', False),
+        ("x.gd", '\th.log_message.emit(token.duplicate())', True),
+        ("scripts/effects/enter_zone.gd",
+         '\th.log_message.emit(_entry_token(player.player_id, card, zone_idx, source, by_effect))', False),
+        ("scripts/effects/enter_zone.gd", '\th.log_message.emit(token.duplicate())', True),
+        ("scripts/effects/enter_zone.gd", '\th.log_message.emit(_entry_token(pid, card, 0, source, true))', True),
+        ("x.gd", '\th.log_message.emit(_entry_token(player.player_id, card, zone_idx, source, by_effect))', True),
+        # CardMover relays nothing any more (T2b step 3): every line settles.
+        ("scripts/effects/card_mover.gd", '\t\th.log_message.emit(effect_discard_line)', True),
+    ]
+    bad += ["%s: %s" % (path, src) for path, src, expect in relay_cases
+            if bool(list(violations(path, src.split("\n")))) != expect]
     for b in bad:
         print("SELF-TEST mismatch: " + b)
     return not bad

@@ -18,9 +18,13 @@ structured log both features share.
 
 `ReplayRecorder.on_card_flight` stores each flight (full ids) on the snapshot
 that shows where it landed (`flights`). The viewer owns a `FlightQueue`
-(`claim_hand` points it at the hand panels a flight lands in, and
-`claim_hand_departures` at the hand panels the step before showed, where a
-flight leaving a hand takes off): a one-step play (Next,
+and gives it its places (`FlightQueue.places` = `_flight_place`): each
+board's `PlayerBoard.flight_place`, except a hand, which is the viewer's
+hand panel, a `HandPanelPlace` (`scenes/replay/hand_panel_place.gd`, a
+HandPlace, docs/architecture/maintainability-patterns.md § T4): a flight
+landing in the hand lands as the panel card of its id, and one leaving it
+takes off from the panel card the step before showed (`remember`, before
+the step rebuilds the row; `forget` on a render with no flights): a one-step play (Next,
 auto-play) queues `ReplayData.flights_of(snapshot)` after the snapshot
 renders, at the Animation speed setting; every other render (Prev, turn
 jumps, the slider, Play From Here) first `clear()`s the queue and shows the

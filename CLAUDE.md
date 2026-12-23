@@ -67,6 +67,8 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
 Each runner's README owns its commands, flags and pass contract.
 
 - Unit (gdUnit4): `tests/run_unit_tests.sh` — `tests/README.md` (fixture policy).
+- UI scenes (`tests/ui/`): `tests/ui/run_ui_tests.sh <godot> [filter]`; only a
+  failure missing from `tests/ui/known_failures.txt` fails it (`tests/README.md` § UI tests).
 - Multiplayer harness, after touching the session/server/board RPC surface:
   `tests/harness/README.md`.
 - Bot sim diff, after changing cards, rules or bot code: `tests/sim/README.md`;
@@ -116,6 +118,11 @@ set) is recorded in `docs/restructure/` — read its `STATE.md` before
 resuming any unfinished phase.
 
 ## Agent skills
+
+### Parallel agents
+
+Working in a worktree, as a subagent or beside other agents: follow
+`docs/agents/parallel-agents.md` (logs, ports, kills, git, merging, user data).
 
 ### Issue tracker & ticket workflow
 

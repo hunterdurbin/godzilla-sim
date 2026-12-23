@@ -27,16 +27,18 @@ extends Node
 ## left, every other seat in the row.
 ## Not here: cross-board targeting and controller navigation
 ## (BoardTargets' `top<k>` sides from `row_seats`, BoardNavGraph's row,
-## OpponentChoicePrompt; hunterdurbin/godzilla-sim-issue-tracker#232), the turn tracker and
+## OpponentChoiceAsk; hunterdurbin/godzilla-sim-issue-tracker#232), the turn tracker and
 ## counter HUD (hunterdurbin/godzilla-sim-issue-tracker#233; the two-seat
 ## tracker is hidden), and choosing the table
 ## (hunterdurbin/godzilla-sim-issue-tracker#234).
 ##
 ## Talks to the board only through its public seat API (`player_boards`,
 ## `board_for`, `hand_for`, `hand_space_for`, `hand_space_nodes`,
-## `assign_hand_spaces`, `add_seat`, `current_seat`, `save_game_button`,
-## `set_effect_stack_top`) and named nodes, so a unit test can stand in a
-## fake board (tests/unit/board/test_all_together_layout.gd).
+## `assign_hand_spaces`, `add_seat`), two public modules' fields
+## (`effect_stack.panel_top`, `system_menu.save_game_button`) and named
+## nodes, and asks the GameSession whose turn it is (`current_seat`), so a
+## unit test can stand in a fake board
+## (tests/unit/board/test_all_together_layout.gd).
 
 const PlayerBoardScene := preload("res://scenes/board/PlayerBoard.tscn")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
@@ -67,6 +69,8 @@ var active: bool = false
 
 ## The GameBoard (a Node: a unit test's fake board has the same API).
 var _board: Node
+## The board's GameSession (whose turn it is).
+var _session: GameSession
 ## The opponents' row (a child of the board's VBoxContainer, above BoardArea).
 var _row: Control = null
 ## Opponent seats left to right: next player … previous player.
@@ -80,6 +84,7 @@ var _tween: Tween = null
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 
 
 func _exit_tree() -> void:
@@ -105,6 +110,7 @@ func build(seats: int, local_seat: int) -> void:
 		pboard.name = "Player%dBoard" % (seat + 1)
 		pboard.player_id = seat
 		pboard.is_mirrored = seat != local_seat
+		pboard.viewer_seat = local_seat
 		(column if seat == local_seat else _row).add_child(pboard)
 		# A hand laid out as the scene's (Player1Hand: horizontal, its spacing).
 		var template: CardManager = _board.hand_for(0)
@@ -142,7 +148,7 @@ func build(seats: int, local_seat: int) -> void:
 	var divider := column.get_node_or_null("Divider") as Control
 	if divider:
 		divider.visible = false
-	_turn_seat = _board.current_seat()
+	_turn_seat = _session.match.current_seat()
 	_update_row_height()
 	_row.resized.connect(_on_row_resized)
 	_board.get_viewport().size_changed.connect(_update_row_height)
@@ -167,7 +173,7 @@ func reset() -> void:
 	_rects.clear()
 	if not active:
 		return
-	_turn_seat = _board.current_seat()
+	_turn_seat = _session.match.current_seat()
 	_relayout(false)
 
 
@@ -235,7 +241,7 @@ func current_rects() -> Dictionary[int, Rect2]:
 
 ## Hands of the opponents in the row: each fans out above its board, mostly
 ## off the top edge (as the Head-to-head opponent hand), as wide as the
-## board. BoardLayoutController._position_hands calls it.
+## board. BoardLayoutController.position_hands calls it.
 func position_opponent_hands() -> void:
 	if not active:
 		return
@@ -246,7 +252,7 @@ func position_opponent_hands() -> void:
 			continue
 		var rect := pboard.get_global_rect()
 		hand.global_position = Vector2(rect.position.x + rect.size.x * 0.5,
-				_row.get_global_rect().position.y - GameBoard.OPPONENT_HAND_EXPAND_OFFSET)
+				_row.get_global_rect().position.y - HandController.OPPONENT_HAND_EXPAND_OFFSET)
 		# max_width spans the cards' positions: leave a card's width so the
 		# last card stays over the board (and off the system buttons).
 		var card_w := 0.0
@@ -329,7 +335,7 @@ func _arrange_chrome() -> void:
 		if btn is Control:
 			(btn as Control).visible = false
 	var log_top := below_row
-	var save: Button = _board.save_game_button()
+	var save: Button = _board.system_menu.save_game_button
 	if save:
 		save.position = Vector2(save.position.x, below_row)
 		log_top = below_row + save.size.y + GAP
@@ -337,4 +343,4 @@ func _arrange_chrome() -> void:
 	if log_panel:
 		log_panel.anchor_top = 0.0
 		log_panel.offset_top = log_top
-	_board.set_effect_stack_top(below_row)
+	_board.effect_stack.panel_top = below_row

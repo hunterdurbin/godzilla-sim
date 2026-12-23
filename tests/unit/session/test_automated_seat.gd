@@ -8,16 +8,12 @@ extends GdUnitTestSuite
 ## hunterdurbin/godzilla-sim-issue-tracker#152 rows 4, 14; ADR 0009).
 
 
-## The one board field the session layer reads.
-class StubBoard extends Node:
-	var local_player_id: int = 0
-
-
 const HUMAN := 0
 const SCRIPTED := 1
 const _CARDS: Array[Dictionary] = [{"id": "A"}, {"id": "B"}]
+const SessionTree := preload("res://tests/fixtures/session_tree.gd")
 
-var _board: StubBoard
+var _tree: SessionTree
 var _session: GameSession
 var _router: EffectUIRouter
 var _shown: Array = []
@@ -25,18 +21,9 @@ var _shown: Array = []
 
 func before_test() -> void:
 	_shown = []
-	_board = StubBoard.new()
-	_board.name = "GameBoard"
-	_session = GameSession.new()
-	_session.name = "GameSession"
-	var sync := MultiplayerSync.new()
-	sync.name = "MultiplayerSync"
-	_session.add_child(sync)
-	_router = EffectUIRouter.new()
-	_router.name = "EffectUIRouter"
-	_session.add_child(_router)
-	_board.add_child(_session)
-	add_child(_board)
+	_tree = SessionTree.new(self, true)
+	_session = _tree.session
+	_router = _tree.router
 	_router.register_handler("card_select", func(matching: Array, _all: Array, _prompt: String, _min: int, _max: int, _resolve: Callable) -> void:
 		_shown.append(["card_select", matching]))
 	_router.register_handler("cards_revealed", func(cards: Array, _title: String, _resolve: Callable) -> void:
@@ -44,7 +31,7 @@ func before_test() -> void:
 
 
 func after_test() -> void:
-	_board.free()
+	_tree.board.free()
 
 
 ## A lesson's session: started from a snapshot (lessons always load one)

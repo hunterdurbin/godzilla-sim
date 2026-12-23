@@ -6,7 +6,7 @@ extends RefCounted
 ## already picked and how many the pick takes. Presentation only — the
 ## engine never reads it back: the choose_opponent port names the candidate
 ## boards alone, and the board prompt lights every candidate's cards at once
-## from this (OpponentChoicePrompt; hunterdurbin/godzilla-sim-issue-tracker#232).
+## from this (OpponentChoiceAsk; hunterdurbin/godzilla-sim-issue-tracker#232).
 ## EffectHandler.target_board_pick holds it while the board is asked, null
 ## otherwise.
 

@@ -6,16 +6,17 @@ extends GdUnitTestSuite
 ## field is stood in for at its slot until it takes off — the board's state
 ## may already have taken it away — and the pile it lands on (the discard
 ## pile, or the deck for a redirect to its bottom) holds its count until it
-## lands (hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+## lands (hunterdurbin/godzilla-sim-issue-tracker#239 row 11). The stand-ins
+## are read on the stage (`BoardReads.stand_ins`): a zone's place makes them
+## and hands each over as it takes off.
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
-func acting_seat() -> int:
-	return 0
 """
 
 var _root: Control
@@ -81,8 +82,15 @@ func _deck_count(seat: int) -> String:
 	return _seats[seat]._deck_count_badge.text
 
 
-func _slot_center(seat: int, area: String, index: int) -> Vector2:
-	return _seats[seat].flight_rect(area, index).get_center()
+func _slot_rect(seat: int, area: String, index: int) -> Rect2:
+	var slots: Array[Slot] = _seats[seat].zone_slots if area == LogPlace.AREA_ZONE \
+			else _seats[seat].strategy_slots
+	return slots[index].get_global_rect()
+
+
+## The flying cards on the stage, in the order they were made.
+func _standing() -> Array[Control]:
+	return BoardReads.stand_ins(_root)
 
 
 func _drawn_center(card: Control) -> Vector2:
@@ -98,18 +106,21 @@ func test_a_destroyed_stack_stands_at_its_zone_and_lands_on_the_held_discard_pil
 	_queue.enqueue(_flight(1, ["TOP", "UNDER"], LogPlace.location(1, LogPlace.AREA_ZONE, 2),
 			LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY))
 
-	assert_int(_queue._flying.size()).override_failure_message("one stand-in per card").is_equal(2)
-	var stand_ins: Array[Control] = _queue._groups.back().entries[0].stand_ins
-	assert_int(stand_ins[0].z_index).override_failure_message("the top card stands on top") \
-			.is_greater(stand_ins[1].z_index)
-	for fly: Control in _queue._flying:
+	var standing := _standing()
+	assert_int(standing.size()).override_failure_message("one stand-in per card").is_equal(2)
+	if standing.size() != 2:
+		return
+	# TOP's stand-in is made first.
+	assert_int(standing[0].z_index).override_failure_message("the top card stands on top") \
+			.is_greater(standing[1].z_index)
+	for fly: Control in standing:
 		assert_vector(_drawn_center(fly)).is_equal_approx(
-				_slot_center(1, LogPlace.AREA_ZONE, 2), Vector2(1, 1))
+				_slot_rect(1, LogPlace.AREA_ZONE, 2).get_center(), Vector2(1, 1))
 		assert_bool(fly.is_face_down).is_false()
 	assert_str(_discard_count(1)).is_equal("0")
 	await _drained()
 	assert_str(_discard_count(1)).is_equal("2")
-	assert_int(_queue._flying.size()).is_equal(0)
+	assert_int(_standing().size()).is_equal(0)
 
 
 func test_a_redirect_to_the_deck_bottom_holds_the_decks_count_until_it_lands() -> void:
@@ -135,7 +146,7 @@ func test_a_client_stands_in_before_its_state_applies() -> void:
 			LogPlace.AREA_DISCARD, CardFlight.CAUSE_OVERLOAD)] as Array[Dictionary])
 	_seats[0].sync_to_state(_state(0, {"zone_cards": {5: Cards.battle(1, 1000, "NEW")}}, ["OLD"]))
 
-	assert_int(_queue._flying.size()).is_equal(1)
+	assert_int(_standing().size()).is_equal(1)
 	assert_str(_discard_count(0)).is_equal("0")
 	await _drained()
 	assert_str(_discard_count(0)).is_equal("1")
@@ -149,11 +160,12 @@ func test_a_strategy_card_stands_turned_in_its_slot_as_the_slot_shows_it() -> vo
 	_queue.enqueue(_flight(0, ["S1"], LogPlace.location(0, LogPlace.AREA_STRATEGY, 0),
 			LogPlace.AREA_DISCARD, CardFlight.CAUSE_STRATEGY_CLEAR))
 
-	assert_int(_queue._flying.size()).is_equal(1)
-	if _queue._flying.is_empty():
+	var standing := _standing()
+	assert_int(standing.size()).is_equal(1)
+	if standing.is_empty():
 		return
-	var fly: Control = _queue._flying[0]
-	var slot: Rect2 = _seats[0].flight_rect(LogPlace.AREA_STRATEGY, 0)
+	var fly: Control = standing[0]
+	var slot := _slot_rect(0, LogPlace.AREA_STRATEGY, 0)
 	assert_vector(_drawn_center(fly)).is_equal_approx(slot.get_center(), Vector2(1, 1))
 	var drawn: Rect2 = PlayerBoardScript.drawn_rect(fly)
 	assert_bool(slot.grow(1.0).encloses(drawn)).override_failure_message(
@@ -179,7 +191,43 @@ func test_flights_off_stands_in_nothing() -> void:
 	_queue.enqueue(_flight(1, ["X"], LogPlace.location(1, LogPlace.AREA_ZONE, 0),
 			LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY))
 
-	assert_int(_queue._flying.size()).is_equal(0)
+	assert_int(_standing().size()).is_equal(0)
+	assert_str(_discard_count(1)).is_equal("1")
+
+
+func test_switching_to_off_mid_queue_frees_a_field_stand_in_made_at_enqueue() -> void:
+	_seats[1].sync_to_state(_state(1, {}, ["X"]))
+	_queue.enqueue(_flight(1, ["X"], LogPlace.location(1, LogPlace.AREA_ZONE, 0),
+			LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY))
+	var standing := _standing()
+	assert_int(standing.size()).override_failure_message("stood in at enqueue").is_equal(1)
+	# Off before the group starts: it lands with no flight (§ T4's Off rule).
+	_queue.speed_override = 0.0
+	await _drained()
+	await get_tree().process_frame
+
+	assert_int(_standing().size()).is_equal(0)
+	for fly in standing:
+		assert_bool(is_instance_valid(fly)).override_failure_message("the stand-in is freed") \
+				.is_false()
+	assert_str(_discard_count(1)).is_equal("1")
+
+
+func test_a_hidden_zone_lands_its_card_with_no_flight() -> void:
+	_seats[1].visible = false
+	_seats[1].sync_to_state(_state(1, {}, ["X"]))
+	_queue.enqueue(_flight(1, ["X"], LogPlace.location(1, LogPlace.AREA_ZONE, 0),
+			LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY))
+
+	assert_int(_standing().size()).override_failure_message("nothing stands in").is_equal(0)
+	var flew := false
+	for _i in range(240):
+		flew = flew or not _standing().is_empty()
+		if not _queue.is_busy():
+			break
+		await get_tree().process_frame
+	assert_bool(_queue.is_busy()).is_false()
+	assert_bool(flew).override_failure_message("nothing flies").is_false()
 	assert_str(_discard_count(1)).is_equal("1")
 
 
@@ -200,10 +248,10 @@ func test_a_redirected_stack_keeps_its_top_card_on_top_while_it_stands() -> void
 	_queue.enqueue(_flight(0, ["R"], from, LogPlace.AREA_DECK, CardFlight.CAUSE_DESTROY))
 	_queue.enqueue(_flight(0, ["UNDER"], from, LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY))
 
-	assert_int(_queue._flying.size()).is_equal(2)
-	if _queue._flying.size() != 2:
+	var standing := _standing()
+	assert_int(standing.size()).is_equal(2)
+	if standing.size() != 2:
 		return
-	var top: Control = _queue._groups.back().entries[0].stand_ins[0]
-	var under: Control = _queue._groups.back().entries[1].stand_ins[0]
-	assert_int(top.z_index).is_greater(under.z_index)
+	# The top card's (R's flight is queued first) over the one under it.
+	assert_int(standing[0].z_index).is_greater(standing[1].z_index)
 	await _drained()

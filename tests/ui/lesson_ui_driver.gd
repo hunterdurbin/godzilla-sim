@@ -5,12 +5,13 @@ extends Node
 ## the pass / fail protocol. A test sets `_scene` (and `_test_name`, the
 ## "<NAME>: PASS" / "<NAME> FAIL" prefix) and calls `_finish` at the end.
 
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
 var _scene: LessonScene
 ## Printed as "<_test_name>: PASS" / "<_test_name> FAIL: <why>".
 var _test_name: String = "LESSON TEST"
-var _mobile_before: bool = false
+var _settings: Dictionary = {} # SettingsOverride snapshot
 ## LESSON_TEST_INPUT=pad plays the steps with the controller.
 var _pad: bool = OS.get_environment("LESSON_TEST_INPUT") == "pad"
 ## A check failed: the run is ending, so the helpers stop driving.
@@ -24,7 +25,7 @@ func _setup_input() -> void:
 	# the driver acts as soon as the board offers, not after the queue.
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map()
-	_mobile_before = GameSettings.use_mobile_layout
+	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = OS.get_environment("LESSON_TEST_MOBILE") == "1"
 
 
@@ -46,7 +47,7 @@ func _next() -> void:
 ## `cursor` returns the control the pad is on: the board's pad cursor by
 ## default; a gallery passes the GUI focus owner.
 func _pad_to(target: Control, cursor: Callable = Callable()) -> void:
-	var on := cursor if cursor.is_valid() else _scene.board.pad_cursor_control
+	var on := cursor if cursor.is_valid() else _scene.board.nav.cursor_control
 	for i in range(30):
 		var current: Control = on.call()
 		if current == target:
@@ -201,7 +202,7 @@ func _check(ok: bool, msg: String) -> void:
 
 
 func _finish(code: int) -> void:
-	GameSettings.use_mobile_layout = _mobile_before
+	SettingsOverride.restore(_settings)
 	if is_instance_valid(_scene):
 		_scene.queue_free()
 		_scene = null

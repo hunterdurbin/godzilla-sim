@@ -13,7 +13,7 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##
 ## Leak check (Exit, Restart and completion all run): no "Leaked instance"
 ## line may appear, and the run prints "LESSON LAYER TEST: PASS":
-##   godot --headless --verbose --path . res://tests/ui/LessonLayerTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonLayerTest
 ## Headful with screenshots: VERIFY_SHOT_DIR=<dir>; LESSON_TEST_MOBILE=1 for
 ## the mobile layout (in memory only).
 
@@ -90,7 +90,7 @@ func _action_step_pulses() -> void:
 	# zone 2, the step's zone) onto P1's empty zone 3.
 	var pulses := layer.pulse_count
 	await _press_physical(JOY_BUTTON_DPAD_RIGHT)
-	var cursor: Control = board.pad_cursor_control()
+	var cursor: Control = board.nav.cursor_control()
 	_check(cursor == board.board_targets.control_of("P1.Zone3"), "pad cursor on P1 zone 3: %s" % cursor)
 	await _press_physical(JOY_BUTTON_A)
 	_check(layer.pulse_count == pulses + 1, "pad A on a narrowed control did not pulse")

@@ -21,12 +21,13 @@
 # Stale class-name cache (a script added / moved / renamed outside the
 # editor; scripts/tools/check_class_cache.py) → tests/import.sh runs first.
 # Exit status: gdUnit's own exit code; 1 on parse error / crash / timeout;
-# --per-suite: 0 only when every suite passed.
+# --per-suite: 0 only when every suite passed. Either way 1 when the run
+# changed a value in user://settings.cfg ("SETTINGS LEAK", tests/settings_guard.sh).
 #
 # Wedge guard: headless Godot can hang at exit after gdUnit finishes, and a
 # parse error drops `-d` into an interactive `debug>` prompt. The run is
 # killed once gdUnit prints "Exit code: N", hits the debugger, or exceeds
-# $GDUNIT_TIMEOUT seconds (default 900).
+# $GDUNIT_TIMEOUT seconds (default 900) (tests/lib/wait_verdict.sh).
 set -u
 
 main() {
@@ -45,6 +46,10 @@ main() {
 	TIMEOUT="${GDUNIT_TIMEOUT:-900}"
 	JOBS="${GDUNIT_JOBS:-1}"
 	cd "$(dirname "$0")/.." || exit 1
+	. tests/lib/wait_verdict.sh # wait_verdict: the wedge guard
+	# Agent worktrees keep their own user:// (tests/agent_user_dir.sh): suites
+	# write user:// and GameSettings reads settings.cfg.
+	source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
 	# A script added, moved or renamed outside the editor leaves the class-name
 	# cache stale, and every suite touching that class fails to parse
@@ -54,36 +59,27 @@ main() {
 		./tests/import.sh "$GODOT" > /dev/null || { echo "run_unit_tests.sh: tests/import.sh failed"; exit 1; }
 	fi
 
+	# A suite that persists a GameSettings value without restoring it fails
+	# the run (tests/settings_guard.sh, hunterdurbin/godzilla-sim-issue-tracker#308).
+	source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 1
+
 	# run_one <target> <plain_log>: run gdUnit on one target, write the
 	# ANSI-stripped log to <plain_log>, return gdUnit's exit code (1 on abort).
+	# strip_raw: the ANSI-stripped copy of run_one's raw log (its locals).
+	strip_raw() { sed $'s/\x1b\\[[0-9;]*m//g' "$raw" > "$plain"; }
 	run_one() {
-		local target="$1" plain="$2" raw pid status="" elapsed=0
+		local target="$1" plain="$2" raw pid status=1
 		raw="$(mktemp "${TMPDIR:-/tmp}/gdunit_raw.XXXXXX")"
 		"$GODOT" --headless --path . -s -d addons/gdUnit4/bin/GdUnitCmdTool.gd \
 			--ignoreHeadlessMode -a "$target" -c > "$raw" 2>&1 &
 		pid=$!
-		while :; do
-			sleep 1
-			elapsed=$((elapsed + 1))
-			sed $'s/\x1b\\[[0-9;]*m//g' "$raw" > "$plain"
-			if grep -q "^Exit code: " "$plain"; then
-				sleep 1; sed $'s/\x1b\\[[0-9;]*m//g' "$raw" > "$plain"
-				status=$(grep -m1 "^Exit code: " "$plain" | sed 's/[^0-9]//g')
-				break
-			fi
-			if grep -q "Debugger Break\|^debug>" "$plain"; then
-				status=1; break
-			fi
-			if ! kill -0 "$pid" 2>/dev/null; then
-				status=1; break
-			fi
-			if [ "$elapsed" -ge "$TIMEOUT" ]; then
-				echo "TIMEOUT after ${TIMEOUT}s" >> "$plain"
-				status=1; break
-			fi
-		done
-		kill -9 "$pid" 2>/dev/null
-		wait "$pid" 2>/dev/null
+		# 1 s grace after gdUnit's "Exit code: N", then the wedge is killed.
+		wait_verdict "$pid" "$plain" "^Exit code: |Debugger Break|^debug>" "$TIMEOUT" 1 strip_raw
+		if grep -q "^Exit code: " "$plain"; then
+			status=$(grep -m1 "^Exit code: " "$plain" | sed 's/[^0-9]//g')
+		elif [ "$WV_TIMED_OUT" = 1 ]; then
+			echo "TIMEOUT after ${TIMEOUT}s" >> "$plain"
+		fi
 		rm -f "$raw"
 		return "${status:-1}"
 	}
@@ -108,7 +104,7 @@ main() {
 			while IFS= read -r f; do SUITES+=("$f"); done < <(find "$TARGET" -name 'test_*.gd' | sort)
 		fi
 		OUTDIR="$(mktemp -d "${TMPDIR:-/tmp}/gdunit_suites.XXXXXX")"
-		export -f run_one
+		export -f run_one strip_raw wait_verdict
 		export GODOT TIMEOUT
 		# Each suite: <OUTDIR>/<n>.log (plain log) + <n>.status (exit code).
 		for i in "${!SUITES[@]}"; do printf '%s\t%s\n' "$i" "${SUITES[$i]}"; done \
@@ -135,6 +131,7 @@ main() {
 		for b in ${BAD[@]+"${BAD[@]}"}; do echo "$b"; done
 		echo "Per-suite summary: ${#SUITES[@]} suites | $PASSED passed | $FAILED failed | $ABORTED aborted | $FAILED_TESTS failed test cases"
 		echo "Logs: $OUTDIR"
+		settings_guard_end || exit 1
 		[ $((FAILED + ABORTED)) -eq 0 ]
 		exit $?
 	fi
@@ -157,6 +154,7 @@ main() {
 		fi
 	fi
 	echo "Full log: $PLAIN"
+	settings_guard_end || exit 1
 	exit "$STATUS"
 }
 main "$@"; exit $?

@@ -16,7 +16,8 @@ extends RefCounted
 ## the gesture has chosen so far — a BEGIN_ACTION has no card, a
 ## PICK_HAND_CARD no zone — so answer each kind for the game action it leads
 ## to, with the unchosen fields left open. Answer a probe as the gesture
-## itself; `GameBoard.refresh_actions()` re-asks after your answers change.
+## itself; `BoardInputRouter.policy_answers_changed()` re-asks after your
+## answers change.
 ##
 ## A policy judges what the intent asks for (kind, seat, action, card, zone,
 ## prompt, value), never `source`. It does not check legality: the board's
