@@ -7,7 +7,8 @@ extends FlightHold
 ## each card until it takes off.
 
 var _taken: Dictionary[int, bool] = {}
-var _landed: Dictionary[int, bool] = {}
+## The cards `landed` was told of.
+var _heard: Dictionary[int, bool] = {}
 
 
 func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
@@ -41,12 +42,12 @@ func _take_off(_k: int) -> Control:
 ## hunterdurbin/godzilla-sim-issue-tracker#266 decision 7). At most once
 ## per card; nothing after the place's `reset`.
 func landed(k: int) -> void:
-	if is_stale() or _landed.has(k):
+	if is_stale() or _heard.has(k):
 		return
-	_landed[k] = true
-	_on_landed(k)
+	_heard[k] = true
+	_landed(k)
 
 
 ## What `landed` does, for an adapter.
-func _on_landed(_k: int) -> void:
+func _landed(_k: int) -> void:
 	pass

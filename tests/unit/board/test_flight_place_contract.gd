@@ -942,7 +942,7 @@ func test_a_step_onto_the_other_seats_board_hides_the_monster_until_it_lands_the
 
 
 func test_the_monster_deck_poses_its_rect_face_down_and_holds_nothing() -> void:
-	var rect := _board.monster_deck_display().get_global_rect()
+	var rect := _board.monster_info_display.get_global_rect()
 	for leaving: bool in [true, false]:
 		_board.reset_flight_places()
 		var unheld := _view()

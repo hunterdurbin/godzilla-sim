@@ -4,7 +4,8 @@ extends FieldPlace
 ## The invading monster of PlayerBoard's as a flight place
 ## (`PlayerBoard.flight_place` of LogPlace.AREA_MONSTER, whatever zone the
 ## flight names; docs/architecture/maintainability-patterns.md § T4,
-## hunterdurbin/godzilla-sim-issue-tracker#266). A FieldPlace — its
+## hunterdurbin/godzilla-sim-issue-tracker#266), the one FieldPlace
+## subclass (`pose_at`, `pose_for`, `slot_card`). A FieldPlace — its
 ## stand-ins, their depth, its holds in the board's FieldHolds, the fit of
 ## a card in a slot — with three differences:
 ##
@@ -34,6 +35,11 @@ func _init(on_board: PlayerBoardScript, shared: FieldHolds) -> void:
 
 func _leaving_hold(leg: FlightLeg) -> LeavingHold:
 	return MonsterLeaving.new(self, leg)
+
+
+## Where the monster stands now: `pose_for` with no zone.
+func pose_at() -> FlightPose:
+	return fitted_pose(zone_rect(-1))
 
 
 ## The zone `held` names (its location's index, the zone the monster left
@@ -69,18 +75,12 @@ class MonsterLeaving:
 	func start() -> void:
 		super()
 		if _crosses_seats():
-			var monster := _field()
-			monster.holds.hold(monster.area, monster.index, leg.ids(), false)
+			_field().hold_ids(leg.ids(), false)
 
 	## The monster shows here again (a stack: every card, as one).
-	func _on_landed(k: int) -> void:
-		if not _crosses_seats():
-			return
-		var monster := _field()
-		var ids := leg.ids()
-		var landing: Array = ids if leg.is_stack else ids.slice(k, k + 1)
-		for id: Variant in landing:
-			monster.holds.land(monster.area, monster.index, str(id))
+	func _landed(k: int) -> void:
+		if _crosses_seats():
+			_field().land_card(leg, k)
 
 	## Whether the flight lands on the other seat's board.
 	func _crosses_seats() -> bool:

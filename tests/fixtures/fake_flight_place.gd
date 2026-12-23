@@ -106,7 +106,7 @@ class FakeLeaving:
 	func _take_off(k: int) -> Control:
 		return place.call(&"hand_over", k)
 
-	func _on_landed(k: int) -> void:
+	func _landed(k: int) -> void:
 		place.call(&"note_heard_land", k)
 
 

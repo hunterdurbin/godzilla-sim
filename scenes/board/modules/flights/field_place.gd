@@ -8,8 +8,7 @@ extends FlightPlace
 ## depth and the fit of a card in its slot. What it holds goes in the
 ## board's FieldHolds, which every field place shares (an index of -1 holds
 ## the whole area; the strategy badge counts the area; stand-in depth
-## counts across the area). MonsterPlace, the monster's, is its one
-## subclass (`pose_for`, `slot_card`).
+## counts across the area).
 ##
 ## Index -1 (a play from under a strategy card whose zone is unknown): the
 ## area's shown slots taken together, with no Slot of its own.
@@ -159,6 +158,27 @@ func slot_card() -> Control:
 	return null if is_instance_valid(board) and card == board.monster_card else card
 
 
+## `card_ids` are flying here (FieldHolds.hold at this place): the card on
+## top hides until each lands (`land_id`); `show_under`, it shows the card
+## under it meanwhile.
+func hold_ids(card_ids: Array, show_under: bool) -> void:
+	holds.hold(area, index, card_ids, show_under)
+
+
+## Card `card_id` held here landed: it shows again (FieldHolds.land).
+func land_id(card_id: String) -> void:
+	holds.land(area, index, card_id)
+
+
+## Card `k` of `held` (a leg held here) landed: it shows again; a stack
+## (`FlightLeg.is_stack`) lands whole, every card as one.
+func land_card(held: FlightLeg, k: int) -> void:
+	var ids := held.ids()
+	var landing: Array = ids if held.is_stack else ids.slice(k, k + 1)
+	for id: Variant in landing:
+		land_id(str(id))
+
+
 ## How far down a new stand-in here is drawn: under every stand-in here
 ## or over here that stands or flies from here still (not freed yet),
 ## across the area (FieldHolds.depth).
@@ -221,7 +241,7 @@ class Leaving:
 		var field := _field()
 		if leg.comes_back():
 			if leg.kind == FlightQueue.KIND_SHOWCASE:
-				field.holds.hold(field.area, field.index, [leg.id_at(k)], false)
+				field.hold_ids([leg.id_at(k)], false)
 			return null
 		if k < 0 or k >= _stand_ins.size() or not is_instance_valid(_stand_ins[k]):
 			return null
@@ -242,7 +262,7 @@ class Arriving:
 		if not leg.comes_back():
 			var field := _field()
 			var show_under := leg.kind == FlightQueue.KIND_SHOWCASE
-			field.holds.hold(field.area, field.index, leg.ids(), show_under)
+			field.hold_ids(leg.ids(), show_under)
 
 	## The slot's pose; a Showcase's follows the slot's card, with the card
 	## it stands for.
@@ -256,8 +276,4 @@ class Arriving:
 
 	## The slot shows card `k` again (a stack: every card, as one).
 	func _land(k: int) -> void:
-		var field := _field()
-		var ids := leg.ids()
-		var landing: Array = ids if leg.is_stack else ids.slice(k, k + 1)
-		for id: Variant in landing:
-			field.holds.land(field.area, field.index, str(id))
+		_field().land_card(leg, k)

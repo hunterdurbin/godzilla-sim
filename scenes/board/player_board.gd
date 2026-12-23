@@ -230,12 +230,6 @@ func deck_display() -> Control:
 	return _deck_display
 
 
-## The monster deck's display (its card backs and count;
-## MonsterDeckPlace poses it).
-func monster_deck_display() -> Control:
-	return monster_info_display
-
-
 ## The main deck's card backs, bottom first, as drawn (a shuffle's jostle
 ## slides them, DeckPlace.jostle): a copy of the list.
 func deck_backs() -> Array[Control]:
@@ -1228,9 +1222,10 @@ func reset_flight_places() -> void:
 	_deck_flight_place().reset()
 	_rage_flight_place().reset()
 	_rage_supply_flight_place().reset()
-	_monster_flight_place().reset()
 	_monster_deck_flight_place().reset()
-	for place: FlightPlace in _field_flight_places.values() + _flight_places.values():
+	for place: FieldPlace in _all_field_places():
+		place.reset()
+	for place: FlightPlace in _flight_places.values():
 		place.reset()
 
 
@@ -1292,13 +1287,21 @@ func _render_field_holds() -> void:
 
 
 ## Every field place whose card a flight hides (`_render_field_holds`):
-## the monster, each zone and each strategy zone.
+## the monster, each zone and each strategy zone (made now if need be),
+## and every other field place made (a whole area, -1: no card of its own).
 func _drawn_field_places() -> Array[FieldPlace]:
-	var out: Array[FieldPlace] = [_monster_flight_place()]
 	for i in range(zone_slots.size()):
-		out.append(_field_flight_place(LogPlace.AREA_ZONE, i))
+		_field_flight_place(LogPlace.AREA_ZONE, i)
 	for i in range(strategy_slots.size()):
-		out.append(_field_flight_place(LogPlace.AREA_STRATEGY, i))
+		_field_flight_place(LogPlace.AREA_STRATEGY, i)
+	return _all_field_places()
+
+
+## The monster's place and every zone and strategy zone place made so far
+## (`reset_flight_places`, `reset_visuals`, `_render_field_holds`).
+func _all_field_places() -> Array[FieldPlace]:
+	var out: Array[FieldPlace] = [_monster_flight_place()]
+	out.append_array(_field_flight_places.values())
 	return out
 
 
@@ -1673,9 +1676,8 @@ func _on_match_reset() -> void:
 func reset_visuals() -> void:
 	# The field's flight places and holds start empty, whether or not the
 	# queue was cleared first (FlightQueue.clear's `reset_flight_places`).
-	for place: FieldPlace in _field_flight_places.values():
+	for place: FieldPlace in _all_field_places():
 		place.reset()
-	_monster_flight_place().reset()
 	_field_flight_holds().clear()
 	# Remove all cards from zone slots
 	for slot in zone_slots:

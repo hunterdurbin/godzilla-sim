@@ -9,7 +9,7 @@ extends FlightPlace
 ## landing and nothing is stood in (FlightQueue draws the flying card at
 ## its pose, as it did before the seam).
 ##
-## Poses: the monster deck's rect (PlayerBoard.monster_deck_display), face
+## Poses: the monster deck's rect (PlayerBoard.monster_info_display), face
 ## down (a hidden area).
 ##
 ## Not shown (the monster deck is not visible in the tree): every pose is
@@ -38,7 +38,7 @@ func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
 ## Where a card stands on the monster deck: its rect, face down; unshown,
 ## with no rect, when it is not shown.
 func pose_at() -> FlightPose:
-	var display: Control = board.monster_deck_display() if is_instance_valid(board) else null
+	var display: Control = board.monster_info_display if is_instance_valid(board) else null
 	if display == null or not display.is_visible_in_tree():
 		return FlightPose.new()
 	var out := FlightPose.at_rect(display.get_global_rect())
