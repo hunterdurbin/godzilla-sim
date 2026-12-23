@@ -20,8 +20,14 @@ extends Node
 ##                              seeds each coin flip (_seed_coin_flip)
 ##   --seed=N                   RNG seed (joiner offsets by +1)
 ##   --rematches=N              rematch count after game 1 (default 2)
-##   --codefile=PATH            room-code handoff file (default /tmp/gz_pilot_code.txt)
+##   --codefile=PATH            room-code handoff file (default /tmp/gz_pilot_code.txt);
+##                              claimwin-return also hands off PATH.claimed
 ##   --drill=claimwin           joiner quits abruptly mid-game; creator claims win
+##   --drill=claimwin-return    joiner drops its link mid-game and holds off
+##                              reconnecting; creator claims the win, then
+##                              waits for the joiner's return; the joiner
+##                              reconnects and must see the end panel with
+##                              the result (hunterdurbin/godzilla-sim-issue-tracker#297)
 ##   --drill=nodraw             simulates a window that stops drawing: the
 ##                              first board screenshot's frame_post_draw is
 ##                              withheld; _shot must time out, log
@@ -58,6 +64,12 @@ const SHOT_DRAW_TIMEOUT_S := 10.0
 const TURN_CAP := 100
 const DRILL_DROP_ACTIONS := 6
 const DRILL_DROP_TIMEOUT_S := 120.0
+## claimwin-return: how long the dropped joiner waits for the creator's
+## claim, and the creator for the joiner's return.
+const DRILL_RETURN_TIMEOUT_S := 80.0
+## claimwin-return: how long the creator stays after the joiner is back, so
+## the joiner's resync lands before the creator's leaving reaches it.
+const DRILL_RETURN_LINGER_S := 5.0
 # --listen coin-flip seeding (_seed_coin_flip): candidate seeds per match.
 const FLIP_SEED_STRIDE := 1000
 const FLIP_SEED_TRIES := 64
@@ -72,7 +84,7 @@ var is_creator := false
 var server_port := DEFAULT_PORT
 var rematches_target := 2
 var code_file := DEFAULT_CODE_FILE
-var drill := "" # --drill=: "claimwin", "nodraw" or none
+var drill := "" # --drill=: "claimwin", "claimwin-return", "nodraw" or none
 var listen_mode := false
 var seed_base := 42
 var shot_dir := ""
@@ -118,6 +130,14 @@ var _confirmations := 0
 var _own_turn_announcements := 0
 var _opponent_turn_announcements := 0
 var _announced_seat := -1 # the turn seat last checked by _check_turn_announcement
+# claimwin-return: the joiner's drop and return, and the creator's wait.
+enum ReturnStep { PLAYING, DROPPED, RECONNECTING }
+var _return_step := ReturnStep.PLAYING
+var _dropped_at_ms := 0 # joiner: when it closed its link
+var _claim_handed_off := false # creator: the .claimed file is written
+var _handoff_at_ms := 0 # creator: when it wrote it
+var _joiner_back_at_ms := 0 # creator: when the joiner's return was seen
+var _return_panel_checked := false # joiner: its end panel was checked
 
 
 func _ready() -> void:
@@ -149,7 +169,7 @@ func _ready() -> void:
 		DirAccess.make_dir_recursive_absolute(shot_dir)
 	seed_base = seed_val
 	rng.seed = seed_val + (0 if is_creator else 1)
-	if drill == "claimwin":
+	if drill.begins_with("claimwin"):
 		rematches_target = 0
 		global_timeout_s = 600.0
 
@@ -165,8 +185,10 @@ func _ready() -> void:
 		_start_tick()
 		return
 
-	if is_creator and FileAccess.file_exists(code_file):
-		DirAccess.remove_absolute(code_file)
+	if is_creator:
+		for path: String in [code_file, _claimed_file()]:
+			if FileAccess.file_exists(path):
+				DirAccess.remove_absolute(path)
 
 	NetworkManager.server_host = "127.0.0.1"
 	NetworkManager.server_port = server_port
@@ -238,6 +260,8 @@ func _wait_for_code_file() -> String:
 ## Seat granted: submit a seeded-random VALIDATED deck (user decklists vary in
 ## legality — the server rejects invalid ones, so filter locally first).
 func _on_seated(_room: String, pid: int) -> void:
+	if board != null:
+		return # a mid-match reconnect's re-seat (claimwin-return): no deck
 	var deck := _pick_valid_deck("")
 	if deck.is_empty():
 		_fail("no valid decklist available")
@@ -575,6 +599,10 @@ func _ladder() -> void:
 			_finished = true
 			get_tree().quit(0)
 			return
+
+	# Claim-win-return drill, joiner side: drop the link, hold off, return.
+	if drill == "claimwin-return" and not is_creator and _claimwin_return_joiner():
+		return
 
 	# 1. Reconnect overlay (drill: claim the win once the grace elapses)
 	var reconnect: Node = board._reconnect
@@ -1043,8 +1071,12 @@ func _handle_end_game() -> void:
 			_log("rematch %d before reset: turn label '%s'" % [matches_done, _turn_label_text()])
 		await _shot("end_game_panel")
 
+	if drill == "claimwin-return":
+		if not _claimwin_return_end_panel():
+			return
+
 	# Leave-dialog drill: pop the confirm, screenshot, CANCEL (must not leave).
-	if is_creator and not _leave_drill_done and drill != "claimwin":
+	if is_creator and not _leave_drill_done and not drill.begins_with("claimwin"):
 		_leave_drill_done = true
 		board._leave_dialog.popup_centered()
 		await get_tree().process_frame
@@ -1094,6 +1126,92 @@ func _handle_end_game() -> void:
 	_seed_coin_flip()
 	_log("requesting rematch (%d/%d)" % [matches_done, rematches_target])
 	board.btn_rematch.pressed.emit()
+
+
+## claimwin-return: the file the creator writes once its claimed win shows,
+## which the dropped joiner waits for before it reconnects.
+func _claimed_file() -> String:
+	return code_file + ".claimed"
+
+
+## claimwin-return, joiner side, until it starts reconnecting. PLAYING:
+## after DRILL_DROP_ACTIONS actions, drop the link to the server as a lost
+## connection does (the socket closes; the server holds the seat and starts
+## the creator's grace), with the reconnect loop held off (`attempting`).
+## DROPPED: once the creator has claimed the win (its handoff file), run
+## the board's own reconnect loop: token re-seat, then resync. True when
+## it handled this tick (the ladder stops there); false while the joiner
+## plays on, and from RECONNECTING on.
+func _claimwin_return_joiner() -> bool:
+	var reconnect: Node = board._reconnect
+	match _return_step:
+		ReturnStep.PLAYING:
+			if board.end_game_panel.visible:
+				_fail("drill: the match ended before the joiner dropped")
+				return true
+			var alive_s := (Time.get_ticks_msec() - _board_hook_ms) / 1000.0
+			if _actions_total < DRILL_DROP_ACTIONS and alive_s <= DRILL_DROP_TIMEOUT_S:
+				return false
+			_log("drill: dropping the link after %d actions (no reconnect yet)" % _actions_total)
+			_return_step = ReturnStep.DROPPED
+			_dropped_at_ms = Time.get_ticks_msec()
+			reconnect.attempting = true
+			NetworkManager.server_peer._ws.close()
+		ReturnStep.DROPPED:
+			if not FileAccess.file_exists(_claimed_file()):
+				if (Time.get_ticks_msec() - _dropped_at_ms) / 1000.0 > DRILL_RETURN_TIMEOUT_S:
+					_fail("drill: the creator never claimed the win")
+				return true
+			if not reconnect.waiting_for_reconnect:
+				_fail("drill: the dropped link never reached the reconnect overlay")
+				return true
+			if board.end_game_panel.visible:
+				_fail("drill: the end panel showed before the joiner reconnected")
+				return true
+			_log("drill: the creator claimed the win; reconnecting")
+			_return_step = ReturnStep.RECONNECTING
+			reconnect.attempting = false
+			reconnect._attempt_server_reconnect()
+		ReturnStep.RECONNECTING:
+			return false
+	return true
+
+
+## claimwin-return, on the end panel. The creator (its claimed win) hands
+## the claim off to the joiner, then waits for the joiner's return before
+## leaving (DRILL_RETURN_LINGER_S after it); the joiner checks its panel
+## reads the creator's win by disconnect. False while the creator still
+## waits.
+func _claimwin_return_end_panel() -> bool:
+	var win_label: Label = board.end_game_panel.get_node_or_null("VBox/WinLabel")
+	var text := win_label.text if win_label else ""
+	if is_creator:
+		if not _claim_handed_off:
+			_claim_handed_off = true
+			_handoff_at_ms = Time.get_ticks_msec()
+			_log("drill: claimed win shows '%s'; handing off" % text.replace("\n", " / "))
+			var f := FileAccess.open(_claimed_file(), FileAccess.WRITE)
+			f.store_string("claimed")
+			f.close()
+		if _joiner_back_at_ms == 0:
+			# (Once back, the joiner may leave again before the linger ends.)
+			if not NetworkManager.opponent_connected:
+				if (Time.get_ticks_msec() - _handoff_at_ms) / 1000.0 > DRILL_RETURN_TIMEOUT_S:
+					_fail("drill: the joiner never came back")
+				return false
+			_joiner_back_at_ms = Time.get_ticks_msec()
+			_log("drill: the joiner is back (rematch shown=%s)" % board.btn_rematch.visible)
+		return (Time.get_ticks_msec() - _joiner_back_at_ms) / 1000.0 >= DRILL_RETURN_LINGER_S
+	if _return_panel_checked:
+		return true
+	_return_panel_checked = true
+	var reason := GameLog.render_reason(TurnManager.REASON_OPPONENT_DISCONNECTED)
+	var winner := GameLog.player_name(session.table.head_to_head_opponent_seat())
+	_log("drill: end panel after reconnect reads '%s'" % text.replace("\n", " / "))
+	if not (reason in text and winner in text):
+		_fail("drill: the end panel lacks the result (want '%s' and '%s')" % [winner, reason])
+		return false
+	return true
 
 
 ## --listen: whether this side asks for the coming rematch second, after
