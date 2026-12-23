@@ -75,7 +75,8 @@ sub-issues are the queue, worked in sub-issue order. All open tracks:
    KAIJU + HARD sweep is not a per-ticket step: the nightly job runs it on
    `main` (`tests/sim/README.md` § Nightly sweep).
    Before calling a ticket of stacked commits or branches done (and after
-   any rebase, restack or `--no-verify` amend, which skip the pre-commit
+   any rebase, restack (`parallel-agents.md` § Restacking a stack of ticket
+   branches) or `--no-verify` amend, which skip the pre-commit
    hook), check every commit, not only the tip:
    `scripts/tools/check_each_commit.sh <feat>..<ticket-tip> [<godot>]`, the
    feat tip as the base (`scripts/tools/README.md`). It costs about one

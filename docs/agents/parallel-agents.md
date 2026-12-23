@@ -55,13 +55,39 @@ match the same pattern.
   tree.
 - **Rebase rule** (user decision, 2026-12-22): never rebase or amend a
   commit that is pushed or merged into a `feat/*` branch. Restacking a
-  local, unmerged stack is allowed, the way
-  hunterdurbin/godzilla-sim-issue-tracker#295 describes (pending).
+  local, unmerged stack is allowed (§ Restacking a stack of ticket
+  branches).
 - **Trigger map:** never run `generate_trigger_map.sh`, or commit, while a
   headless game runs in your tree (CLAUDE.md § Codegen & data invariants).
 - **Commit, push, merge, open PRs and comment on the tracker only when your
   brief says so.** The user approves each outward action, and an approval
   does not carry over to follow-up work.
+
+## Restacking a stack of ticket branches
+
+A stack is ticket branches built on each other (`ticket/a` <- `ticket/b` <-
+`ticket/c`). Restack to fix an early branch or to catch up with a moved
+`feat/*`, only while every branch in it is local and unmerged (§ Git, rebase
+rule). Local git is 2.39, where `--autosquash` works only with `-i`, and you
+cannot run an interactive editor, so always use:
+
+    GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash --update-refs <base>
+
+`<base>` is the `feat/*` branch (or `main` for a lone stack); run it with the
+stack's tip checked out. `--update-refs` moves every branch in the stack, not
+only the tip. Fixing an early branch: stay on the tip, commit the fix with
+`git commit --fixup=<sha of the commit to fix>`, then run the line above.
+
+- **Free every stack branch first.** A branch checked out in another
+  worktree is skipped without an error and is left on the old commits. Check
+  `git worktree list` first, and that each branch tip moved afterwards.
+- **Resolve a conflict as it stops you**, then `git rebase --continue`;
+  `git rebase --abort` returns every branch to where it was.
+- **Check every commit afterward.** A restack skips the pre-commit hook:
+  `scripts/tools/check_each_commit.sh <feat>..<tip> [<godot>]`
+  (hunterdurbin/godzilla-sim-issue-tracker#290, `scripts/tools/README.md`).
+- **Merge in stack order** with `merge_ticket.sh` (§ Merging). Once a branch
+  is merged or pushed it is off limits to this section.
 
 ## Merging
 
