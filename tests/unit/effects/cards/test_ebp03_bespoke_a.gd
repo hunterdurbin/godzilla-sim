@@ -314,7 +314,7 @@ func test_ebp03_004_rage_reduction_allowed_on_own_turn_or_below_awakening4() -> 
 	})
 	var s2 := _session(state2)
 	var handler2: EffectHandler = s2["effect_handler"]
-	assert_int(handler2.get_reducible_rage_by_opponent(0)).is_equal(2)
+	assert_int(handler2.queries.get_reducible_rage_by_opponent(0)).is_equal(2)
 
 
 func test_ebp03_004_can_replace_invasion_cost() -> void:

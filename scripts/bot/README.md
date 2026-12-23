@@ -39,18 +39,19 @@ and `_on_phase_start` also take the bot's EffectHandler (optional, last), so a
 hint can ask the query its effect asks (EBP05-062 Gravity Beam:
 `get_half_reducible_rage_by_opponent`, the Rage floor and reduction
 prevention, judged as the opponent's effect since no card code runs yet).
-Every hint for an opponent-Rage reduction that resolves on the bot's own turn
-answers through `CardEffect.opponent_rage_reducible_now` (or the amount
-queries), never `has_rage()`, and keeps the card's own condition or cost
-(EBP04-042's discard pile, EBP03-034's strategy card in hand); one that can
-resolve on the other turn reads the printed Rage (EBP03-060). The scorer's
+Hints that read Rage for an opponent-Rage reduction resolving on the bot's
+own turn answer through `CardEffect.opponent_rage_reducible_now` (or
+`get_half_reducible_rage_by_opponent` for a halving), never `has_rage()`, and keep the card's own condition or
+cost (EBP04-042's discard pile, EBP03-034's strategy card in hand); one that
+can resolve on the other turn reads the printed Rage (EBP03-060, the
+allowlist of `scripts/tools/check_bot_hint_rage_reads.py`). The scorer's
 list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice directly:
 
 - `bot_prefers_invasion_cost(owner, opponent, cost_card, effect_handler)` on the invading
   monster — the cost that makes its own effect fire (EBP05-015 / -017 / -019
   want a 《MINUS ZERO》 card, `CardUtils.is_minus_zero_cost`). The hint asks the
   queries the effect asks (EBP05-015 the field rank, -017
-  `EffectQueries.get_reducible_rage_by_opponent`), so hint and effect cannot drift. `BotInvasion.invasion_cost_preference`;
+  `CardEffect.opponent_rage_reducible_now`), so hint and effect cannot drift. `BotInvasion.invasion_cost_preference`;
   HARD prefers it within the icon count it would pick anyway, KAIJU adds it as an extra INVADE
   candidate so the search weighs the effect against the cheapest cost.
 - `bot_can_fulfill_on_when_invading(owner, opponent, effect_handler)` / `bot_wants_invasion(owner, opponent)`

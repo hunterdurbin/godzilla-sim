@@ -27,8 +27,8 @@ func get_effect_categories() -> Array[CardEnums.EffectCategory]:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
-	## The reduction resolves on our turn (<Enter>): what it can take now.
-	return opponent_rage_reducible_now(owner, opponent, effect_handler) and owner.hand.any(CardUtils.is_strategy)
+	return opponent_rage_reducible_now(owner, opponent, effect_handler) \
+			and owner.hand.any(CardUtils.is_strategy)
 
 
 func on_enter(ctx: EffectContext) -> void:

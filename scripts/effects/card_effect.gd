@@ -801,7 +801,7 @@ func get_bot_effect_costs() -> Array[Dictionary]:
 	return []
 
 
-func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary, _effect_handler = null) -> bool:
+func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary, _effect_handler: EffectHandler = null) -> bool:
 	## On the invading monster's effect: true when discarding `_cost_card`
 	## from the hand as the invasion cost would make this effect fire (e.g.
 	## EBP05-015/-017: "if you discarded a card with 《MINUS ZERO》 for this
@@ -821,7 +821,7 @@ func bot_wants_invasion(_owner: PlayerState, _opponent: PlayerState) -> bool:
 	return false
 
 
-func get_bot_zone_cp_bonus(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler = null) -> int:
+func get_bot_zone_cp_bonus(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler: EffectHandler = null) -> int:
 	## The counter power this card would gain from its own effect if played
 	## in own zone `_zone_idx` now, as of the owner's coming counter (e.g.
 	## EBP05-044 Godzilla Tower's column bonuses). Non-zero anywhere → the
@@ -838,7 +838,7 @@ func bot_prefers_zone(_owner: PlayerState, _opponent: PlayerState, _zone_idx: in
 	return false
 
 
-func get_bot_battle_play_destroys(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler = null) -> int:
+func get_bot_battle_play_destroys(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler: EffectHandler = null) -> int:
 	## On an own in-play card: how many of the opponent's battle cards its
 	## ability would destroy if its owner played a battle card in own zone
 	## `_zone_idx` now (e.g. EBP02-073 Bloody Chainsaw: those in that zone's
@@ -875,13 +875,13 @@ func get_bot_zone_target(_owner: PlayerState, _opponent: PlayerState, _card: Dic
 ## All return true by default (assume can fulfill).
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_enter(_owner: PlayerState, _opponent: PlayerState, _effect_handler: EffectHandler = null) -> bool:
 	## `_effect_handler` as in bot_prefers_invasion_cost (e.g. EBP05-062's
 	## Rage floor); null when the caller has none.
 	return true
 
 
-func bot_can_fulfill_on_when_invading(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_when_invading(_owner: PlayerState, _opponent: PlayerState, _effect_handler: EffectHandler = null) -> bool:
 	## `_effect_handler` as in bot_prefers_invasion_cost; null when the
 	## caller has none.
 	return true
@@ -915,7 +915,7 @@ func bot_can_fulfill_on_monster_advance(_owner: PlayerState, _opponent: PlayerSt
 	return true
 
 
-func bot_can_fulfill_on_phase_start(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_phase_start(_owner: PlayerState, _opponent: PlayerState, _effect_handler: EffectHandler = null) -> bool:
 	return true
 
 
@@ -999,21 +999,24 @@ func is_in_opponent_monster_column(ctx: EffectContext) -> bool:
 # --- Bot hint utilities ---
 
 static func opponent_rage_reducible_now(_owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler) -> bool:
-	## For a bot_can_fulfill_* hint whose effect reduces the opponent's Rage
-	## and resolves on this turn: the reduction would lower it now — neither
-	## prevented (EBP03-004) nor held at a Rage floor (EBP05-005; 5.19.2.1:
-	## 'If, for any reason, this value can only be decreased down to a
-	## certain value, the value is decreased until it reaches that value.')
-	## — EffectHandler.get_reducible_rage_by_opponent, the cap RageMover
-	## applies. Both
-	## are <Opponent's Turn> abilities: a hint for an effect that may resolve
-	## on the other turn should not ask (EBP03-060). Without a handler, the
-	## printed Rage.
+	## For a bot hint (bot_can_fulfill_*, get_bot_choice, an invasion-cost
+	## preference) whose effect reduces the opponent's Rage and resolves on
+	## this turn: the reduction would lower it now — neither prevented
+	## (EBP03-004) nor held at a Rage floor (EBP05-005; 5.19.2.1: 'If, for any
+	## reason, this value can only be decreased down to a certain value, the
+	## value is decreased until it reaches that value.') —
+	## EffectQueries.get_reducible_rage_by_opponent, the cap RageMover
+	## applies. Also right for "set to 0" (EBP03-079): set_to_zero is a
+	## decrease by the difference through the same cap (5.19.3). Both
+	## preventers are <Opponent's Turn> abilities: a hint for an effect that
+	## may resolve on the other turn should not ask (EBP03-060). Without a
+	## handler, the printed Rage.
 	if effect_handler == null:
 		return opponent.has_rage()
-	## The reduction is the owner's effect: EffectHandler plans it as the
-	## opponent's (get_reducible_rage_by_opponent), no card code running yet.
-	return effect_handler.get_reducible_rage_by_opponent(opponent.player_id) > 0
+	## The reduction is the owner's effect: EffectHandler plans it as an
+	## opponent's (get_reducible_rage_by_opponent), naming the controller
+	## itself, so the answer is the same before and while card code runs.
+	return effect_handler.queries.get_reducible_rage_by_opponent(opponent.player_id) > 0
 
 
 # --- Monster stack utilities ---

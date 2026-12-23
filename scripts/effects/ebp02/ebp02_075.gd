@@ -17,7 +17,6 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
-	## The reduction resolves on our turn (<Enter>): what it can take now.
 	if not opponent_rage_reducible_now(owner, opponent, effect_handler):
 		return false
 	return owner.has_card_in_zones_matching(

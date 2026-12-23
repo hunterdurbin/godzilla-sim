@@ -18,7 +18,9 @@ func get_bot_tags() -> Array[String]:
 	return ["boosts_threat", "weakens_opponent"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	if not opponent_rage_reducible_now(owner, opponent, effect_handler):
+		return false
 	var monster_count: int = 0
 	for card in owner.discard_pile:
 		if CardUtils.is_monster(card):
