@@ -1326,6 +1326,9 @@ func _on_zone_target_requested(player_id: int, target_player_id: int, valid_zone
 		if scripted is int and (scripted in valid_zones or (scripted == -1 and allow_skip)):
 			player_input.resolve_zone_target(scripted)
 			return
+		if skips_protected_only(target_player_id, valid_zones, allow_skip):
+			player_input.resolve_zone_target(-1)
+			return
 		player_input.resolve_zone_target(pick_zone_target(target_player_id, valid_zones, prompt, max_rank))
 	else:
 		player_input.resolve_zone_target(-1)
@@ -1353,33 +1356,19 @@ func pick_zone_target(target_player_id: int, valid_zones: Array[int], prompt: St
 		return declared
 	if target_player_id != bot_player_id:
 		return _pick_opponent_zone_target(valid_zones, player, opponent, max_rank, _resolving_destroy_whose(prompt))
-	return _pick_own_zone_target(destroyable_first(target_player_id, valid_zones), player)
+	return _pick_own_zone_target(valid_zones, player)
 
 
 func destroyable_zones(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
-	## While a destroy's target prompt is open
-	## (DestructionEngine.destroy_target_prompt_open), the zones of
-	## `valid_zones` whose card the destroy can destroy
-	## (DestructionEngine.can_destroy_card); every zone otherwise.
-	if effect_handler == null or effect_handler.destruction == null \
-			or not effect_handler.destruction.destroy_target_prompt_open:
-		return valid_zones
-	var target: PlayerState = game_state.players[target_player_id]
-	var out: Array[int] = []
-	for z in valid_zones:
-		if effect_handler.destruction.can_destroy_card(target, target.get_zone_top_card(z)):
-			out.append(z)
-	return out
+	return _zones.destroyable_zones(target_player_id, valid_zones)
 
 
-func destroyable_first(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
-	## destroyable_zones, or every zone when none is destroyable. A destroy
-	## may target a card that cannot be destroyed (Q804; hunterdurbin/
-	## godzilla-sim-issue-tracker#322): the bot does so only when forced
-	## (an exact count with nothing else left) or when its own resolving card
-	## declares the pick (CardEffect.get_bot_zone_target).
-	var destroyable := destroyable_zones(target_player_id, valid_zones)
-	return destroyable if not destroyable.is_empty() else valid_zones
+func prefer_destroyable(target_player_id: int, valid_zones: Array[int]) -> Array[int]:
+	return _zones.prefer_destroyable(target_player_id, valid_zones)
+
+
+func skips_protected_only(target_player_id: int, valid_zones: Array[int], allow_skip: bool) -> bool:
+	return _zones.skips_protected_only(target_player_id, valid_zones, allow_skip)
 
 
 func _resolving_destroy_whose(prompt: String) -> CardEnums.Whose:
@@ -1407,8 +1396,9 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 	# opponent zones; revisit if the primitive ever targets the bot's own board.
 	var player := game_state.players[bot_player_id]
 	var opponent := _target_board_owner(target_player_id)
-	# Up to: no pick of a card the destroy cannot destroy (exact: the pickers
-	# below take those last).
+	# In up-to mode, the bot never picks a card the open destroy cannot
+	# destroy (destroyable_zones). In exact mode it may have to, but the
+	# pickers below take those cards last (prefer_destroyable).
 	var pool := (destroyable_zones(target_player_id, valid_zones) if up_to else valid_zones).duplicate()
 	var picks: Array[int] = []
 	while picks.size() < count and not pool.is_empty():
@@ -1421,7 +1411,7 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 			break
 		var zone: int = _pick_opponent_zone_target(fits, player, opponent) \
 			if target_player_id != bot_player_id \
-			else _pick_own_zone_target(destroyable_first(target_player_id, fits), player)
+			else _pick_own_zone_target(fits, player)
 		if zone < 0:
 			break
 		picks.append(zone)
@@ -1532,7 +1522,9 @@ func pick_target_board(candidates: Array[int]) -> int:
 	## the previous player's zone-8 card when it blocks a near invasion
 	## victory first, then the highest counted CP of the zone the pick would
 	## take, then the candidate closest to winning. The card filter of the
-	## pick is not known here, so every battle card counts.
+	## pick is not known here, so every battle card counts — but during a
+	## destroy's target prompt, only those the destroy can destroy
+	## (destroyable_zones; Q804).
 	var player := game_state.players[bot_player_id]
 	var q: EffectQueries = effect_handler.queries
 	var ordered: Array[int] = candidates.duplicate()
@@ -1543,7 +1535,7 @@ func pick_target_board(candidates: Array[int]) -> int:
 	var best_score := Vector2i(-1, -1)
 	for pid in ordered:
 		var opponent: PlayerState = game_state.players[pid]
-		var zones := opponent.get_battle_card_zone_indices()
+		var zones := destroyable_zones(pid, opponent.get_battle_card_zone_indices())
 		if zones.is_empty():
 			continue
 		var zone := _pick_opponent_zone_target(zones, player, opponent)

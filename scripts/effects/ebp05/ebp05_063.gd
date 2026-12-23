@@ -12,7 +12,7 @@ extends CardEffect
 ##   Mandatory, not "up to".
 ## Rules: Q804: "Q: Can you choose a card that “cannot be destroyed” as a
 ##   target for a destroy effect? A: Yes, you may choose." (the engine's
-##   destroy target prompts, DestructionEngine.destroy_target_prompt_open).
+##   destroy target prompts, DestructionEngine.is_destroy_target_prompt_open).
 ## Interactions: Destroy protection (EBP05-040, EBP01-080, …).
 ## Implementation notes: No official EBP05 rulings yet.
 
