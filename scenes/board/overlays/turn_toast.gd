@@ -61,3 +61,9 @@ func show_turn_toast(text: String) -> void:
 	_tween.tween_interval(1.1)
 	_tween.tween_property(self, "modulate:a", 0.0, 0.35)
 	_tween.tween_callback(func() -> void: visible = false)
+
+
+## The text on screen now: the last toast's while it shows, "" once it has
+## faded (tests and verify scenarios read it back).
+func shown_text() -> String:
+	return _label.text if visible else ""
