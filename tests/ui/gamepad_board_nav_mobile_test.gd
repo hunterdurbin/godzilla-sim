@@ -19,6 +19,7 @@ extends Node
 ##   tests/ui/run_ui_tests.sh <godot> GamepadBoardNavMobileTest
 
 var _settings_mobile_before: bool = false
+var _saves_disabled_before: bool = false
 
 
 func _inject_action(action: StringName, pressed: bool = true) -> void:
@@ -88,6 +89,10 @@ func _ready() -> void:
 	# In-memory only; never touches the saved config.
 	GamepadInput._map = GlyphDB.default_map()
 	_settings_mobile_before = GameSettings.use_mobile_layout
+	_saves_disabled_before = GameSettings.saves_disabled
+	# The layout override is in memory only: no save during the run may
+	# persist it (hunterdurbin/godzilla-sim-issue-tracker#314).
+	GameSettings.saves_disabled = true
 	GameSettings.use_mobile_layout = true
 	await get_tree().process_frame
 	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
@@ -232,6 +237,7 @@ func _ready() -> void:
 
 	print("GAMEPAD_NAV_MOBILE_TEST_PASS")
 	GameSettings.use_mobile_layout = _settings_mobile_before
+	GameSettings.saves_disabled = _saves_disabled_before
 	get_tree().quit(0)
 
 

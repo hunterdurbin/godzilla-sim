@@ -13,4 +13,8 @@ Also provides `pick_weighted_random_deck()` (bot deck sampling) and
 storage, iOS `~/Documents/custom`, else `user://custom`).
 
 Call `GameSettings.save()` after mutating any persisted field — nothing
-autosaves.
+autosaves. `save()` writes every value held in memory; a run that overrides
+a setting in memory only (a mobile UI test, the verify skill's `--mobile`)
+sets `GameSettings.saves_disabled = true` first, and every save is then
+skipped with a log line (hunterdurbin/godzilla-sim-issue-tracker#314;
+`tests/README.md` § settings.cfg guard).

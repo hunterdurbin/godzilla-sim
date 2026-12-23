@@ -112,8 +112,12 @@ save run before it restores the value persists it, and every later Godot in
 that user dir boots with it: the desktop pad-nav UI tests then fail on the
 mobile layout (hunterdurbin/godzilla-sim-issue-tracker#308). So a test
 restores what it changes before anything saves, or keeps the change in
-memory with nothing saving (the `tests/ui/` mobile tests and the verify
-skill's `--mobile` do the latter).
+memory and sets `GameSettings.saves_disabled = true` first, which skips
+every save (one log line each) until it is cleared
+(hunterdurbin/godzilla-sim-issue-tracker#314). The `tests/ui/` tests that
+override `use_mobile_layout` and the verify skill's `--mobile` do the
+latter (`scripts/tools/check_settings_override_saves.py` enforces it for
+`use_mobile_layout`); the guard below stays as the backstop.
 
 `run_unit_tests.sh` (both modes), `ui/run_ui_tests.sh`,
 `ui/run_lesson_playthroughs.sh` and the verify skill's `scenario.sh` enforce

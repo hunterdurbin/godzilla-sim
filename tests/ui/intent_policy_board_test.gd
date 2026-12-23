@@ -59,6 +59,7 @@ var _policy := OnlyPlayPolicy.new()
 var _refused: Array[String] = []
 var _expected: Array[String] = []
 var _mobile_before: bool
+var _saves_disabled_before: bool = false
 
 
 func _ready() -> void:
@@ -67,6 +68,10 @@ func _ready() -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map()
 	_mobile_before = GameSettings.use_mobile_layout
+	_saves_disabled_before = GameSettings.saves_disabled
+	# The layout override is in memory only: no save during the run may
+	# persist it (hunterdurbin/godzilla-sim-issue-tracker#314).
+	GameSettings.saves_disabled = true
 	GameSettings.use_mobile_layout = false
 	await get_tree().process_frame
 	_board = load("res://scenes/board/GameBoard.tscn").instantiate()
@@ -535,6 +540,7 @@ func _fail(msg: String) -> void:
 ## Free the board (TurnManager teardown runs in its exit) before quitting.
 func _finish(code: int) -> void:
 	GameSettings.use_mobile_layout = _mobile_before
+	GameSettings.saves_disabled = _saves_disabled_before
 	_ed = null
 	_tm = null
 	if is_instance_valid(_board):

@@ -5,7 +5,7 @@ extends Node
 ## or a throwaway in the scratchpad).
 ##
 ## User args: --scenario=<path to .gd> --shots=<dir> [--mobile] (the mobile
-## layout, set in memory only: settings.cfg is never saved) [--bot] (seat 1
+## layout, set in memory only: GameSettings.saves_disabled keeps settings.cfg unsaved) [--bot] (seat 1
 ## is the bot: a Solo v Bot game) [--seed=<n>] (seeds the global RNG before
 ## the board starts: the same deals every run) [--seats=<n>] (an All Together
 ## table of n seats, all played at this screen; GameBoard.session_config_override)
@@ -58,6 +58,9 @@ func _ready() -> void:
 	_scenario_path = args.get("scenario", "")
 	shots_dir = args.get("shots", "")
 	if args.has("mobile"):
+		# In memory only: no save during the scenario (a Sound press, a
+		# rebind) may persist it (hunterdurbin/godzilla-sim-issue-tracker#314).
+		GameSettings.saves_disabled = true
 		GameSettings.use_mobile_layout = true
 	if args.has("seed"):
 		seed(int(args["seed"]))

@@ -7,6 +7,18 @@ const SETTINGS_PATH := "user://settings.cfg"
 const LEGACY_DEFAULT_FORMAT_KEY := "default_game_mode"  # [gameplay] → default_format
 const LEGACY_RECONNECT_FORMAT_KEY := "game_mode"  # [reconnect] → format
 
+## The file `_save` writes and `_load` reads. Only a unit test points it
+## elsewhere (a scratch user:// file), so it never touches the real one.
+var settings_path: String = SETTINGS_PATH
+## While true, every save is skipped (one log line each) and settings.cfg
+## keeps what it held. A run that overrides a setting in memory only (the
+## mobile UI tests and the verify skill's `--mobile` set
+## `use_mobile_layout`) sets it first, so no save during the run (a sound
+## button, a GamepadInput rebind, a deck deletion) persists the override
+## (hunterdurbin/godzilla-sim-issue-tracker#314). Never saved itself; the
+## settings.cfg guard (tests/settings_guard.sh, #308) stays the backstop.
+var saves_disabled: bool = false
+
 var _custom_base_path: String = ""
 
 
@@ -212,7 +224,10 @@ func has_valid_reconnect_session() -> bool:
 
 
 func _save() -> void:
-	_to_config().save(SETTINGS_PATH)
+	if saves_disabled:
+		print("GameSettings: save skipped (saves_disabled): %s keeps its values" % settings_path)
+		return
+	_to_config().save(settings_path)
 
 
 ## Every persisted setting as a ConfigFile (what `_save` writes).
@@ -273,7 +288,7 @@ func _to_config() -> ConfigFile:
 
 func _load() -> void:
 	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) != OK:
+	if config.load(settings_path) != OK:
 		return
 	_apply_config(config)
 

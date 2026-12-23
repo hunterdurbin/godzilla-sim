@@ -41,6 +41,7 @@ const BUTTONS := {
 }
 
 var _settings_mobile_before: bool = false
+var _saves_disabled_before: bool = false
 var _local_pid_before: int = -1
 var _failures: int = 0
 
@@ -61,6 +62,10 @@ func _ready() -> void:
 	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	_settings_mobile_before = GameSettings.use_mobile_layout
+	_saves_disabled_before = GameSettings.saves_disabled
+	# The layout override is in memory only: no save during the run may
+	# persist it (hunterdurbin/godzilla-sim-issue-tracker#314).
+	GameSettings.saves_disabled = true
 	_local_pid_before = NetworkManager.local_player_id
 	await get_tree().process_frame # root is busy adding this scene
 	await _run_layout("desktop P1 local", false, 0)
@@ -68,6 +73,7 @@ func _ready() -> void:
 	await _run_layout("mobile P1 local", true, 0)
 	await _run_layout("mobile P2 local", true, 1)
 	GameSettings.use_mobile_layout = _settings_mobile_before
+	GameSettings.saves_disabled = _saves_disabled_before
 	NetworkManager.local_player_id = _local_pid_before
 	if _failures == 0:
 		print("BOARD_TARGETS_TEST_PASS")

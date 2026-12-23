@@ -11,6 +11,7 @@ var _scene: LessonScene
 ## Printed as "<_test_name>: PASS" / "<_test_name> FAIL: <why>".
 var _test_name: String = "LESSON TEST"
 var _mobile_before: bool = false
+var _saves_disabled_before: bool = false
 ## LESSON_TEST_INPUT=pad plays the steps with the controller.
 var _pad: bool = OS.get_environment("LESSON_TEST_INPUT") == "pad"
 ## A check failed: the run is ending, so the helpers stop driving.
@@ -25,6 +26,10 @@ func _setup_input() -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map()
 	_mobile_before = GameSettings.use_mobile_layout
+	_saves_disabled_before = GameSettings.saves_disabled
+	# The layout override is in memory only: no save during the run may
+	# persist it (hunterdurbin/godzilla-sim-issue-tracker#314).
+	GameSettings.saves_disabled = true
 	GameSettings.use_mobile_layout = OS.get_environment("LESSON_TEST_MOBILE") == "1"
 
 
@@ -202,6 +207,7 @@ func _check(ok: bool, msg: String) -> void:
 
 func _finish(code: int) -> void:
 	GameSettings.use_mobile_layout = _mobile_before
+	GameSettings.saves_disabled = _saves_disabled_before
 	if is_instance_valid(_scene):
 		_scene.queue_free()
 		_scene = null

@@ -32,6 +32,7 @@ const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 var _select: LessonSelect
 var _progress_path := "user://test_lesson_select_progress.cfg"
 var _mobile_before: bool = false
+var _saves_disabled_before: bool = false
 ## A check failed: the run is ending, so the helpers stop driving.
 var _failed: bool = false
 
@@ -43,6 +44,10 @@ func _ready() -> void:
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map() # hermetic pad bindings (in memory)
 	_mobile_before = GameSettings.use_mobile_layout
+	_saves_disabled_before = GameSettings.saves_disabled
+	# The layout override is in memory only: no save during the run may
+	# persist it (hunterdurbin/godzilla-sim-issue-tracker#314).
+	GameSettings.saves_disabled = true
 	GameSettings.use_mobile_layout = OS.get_environment("LESSON_TEST_MOBILE") == "1"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(_progress_path))
 	await _tick(2)
@@ -274,6 +279,7 @@ func _check(ok: bool, msg: String) -> void:
 
 func _finish(code: int) -> void:
 	GameSettings.use_mobile_layout = _mobile_before
+	GameSettings.saves_disabled = _saves_disabled_before
 	if is_instance_valid(_select):
 		_select.queue_free()
 		_select = null
