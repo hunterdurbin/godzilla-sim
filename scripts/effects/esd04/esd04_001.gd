@@ -21,8 +21,9 @@ func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
 
-func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
-	return owner.monster_zone >= opponent.monster_zone and owner.hand.any(CardUtils.is_battle)
+func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+	# <Dominate> is the declared gate (BotScoring asks TriggerGate).
+	return owner.hand.any(CardUtils.is_battle)
 
 
 const ON_PHASE_START_ABILITIES := [

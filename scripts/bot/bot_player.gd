@@ -1011,6 +1011,29 @@ func _score_rankup_candidates(monsters: Array[Dictionary], valid_indices: Array[
 	return _scoring._score_rankup_candidates(monsters, valid_indices)
 
 
+func triggers_of(card: Dictionary) -> Array:
+	## The trigger-map methods `card`'s effect script overrides.
+	return _TriggerMap.TRIGGERS.get(card.get("effect_script", ""), [])
+
+
+func fulfill_method_for(trigger: String) -> StringName:
+	## The bot_can_fulfill_* hint answering for `trigger`; &"" = none.
+	return _TRIGGER_FULFILL_MAP.get(trigger, &"")
+
+
+func declared_abilities(card: Dictionary, method: String) -> Array:
+	## `card`'s printed-ability declarations on `method`
+	## (EffectRegistry.get_abilities): which filter keys the bot's planned
+	## events must fill.
+	return effect_handler.registry.get_abilities(card, method)
+
+
+func ability_filters_pass(card: Dictionary, event: TriggerEvent) -> bool:
+	## EffectQueries.ability_filters_pass: a planning question, never noting
+	## a lost ability.
+	return effect_handler.queries.ability_filters_pass(card, event)
+
+
 func _get_combo_rankup_bonus(monster: Dictionary, player: PlayerState,
 		opponent: PlayerState) -> int:
 	## Ask all active combos for rank-up preference on this monster.

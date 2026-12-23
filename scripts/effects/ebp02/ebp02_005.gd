@@ -17,10 +17,6 @@ func get_bot_tags() -> Array[String]:
 	return ["disrupts_hand"]
 
 
-func bot_can_fulfill_on_rage_changed(owner: PlayerState, _opponent: PlayerState) -> bool:
-	return owner.is_awakening(6)
-
-
 const ON_RAGE_CHANGED_ABILITIES := [{"own_turn": true, "direction": "increase", "awakening": 6}]
 func on_rage_changed(ctx: EffectContext, _old_rage: int, _new_rage: int) -> void:
 	var has_strategy: bool = ctx.owner.has_any_strategy_in_play()

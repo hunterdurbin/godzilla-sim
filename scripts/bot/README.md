@@ -96,6 +96,18 @@ list is `BotScoring._HANDLER_FULFILL_METHODS`. Two of them steer a choice direct
   whose column holds the most opponent cards; EBP05-057's zone mode
   centres where it destroys most (the count its mode choice uses).
 
+Card-play and rank-up scoring share one activation check
+(`BotScoring._unfulfilled_trigger_penalty`, config `use_activation_check`):
+a penalty per trigger whose `bot_can_fulfill_*` hint is false. Rank-up
+scoring adds a gate pre-filter (`_trigger_filters_pass`): TriggerGate's
+declared filters — <Awakening N>, <Dominate>, turn, phase — must pass in
+the zone the candidate ranks up in, in some planned event
+(`_planned_events`: the rank-up now, or any seat's later turn and phase;
+`EffectQueries.ability_filters_pass`), so a monster's hint holds only the
+conditions beyond its declared keyword, never a copied threshold
+(hunterdurbin/godzilla-sim-issue-tracker#109). Battle and strategy hints
+still copy theirs; card play passes no pre-filter.
+
 The `wants_empty_hand` tag (EBP05-005, -030) makes KAIJU try a hand-dump
 line (`kaiju/README.md`).
 
