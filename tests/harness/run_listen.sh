@@ -25,7 +25,7 @@
 # next match with on the host, the host exits leaking at most $LEAK_MAX
 # instances besides suspended coroutines, no log has DESYNC or SCRIPT ERROR, and the runner ends with
 # `LISTEN PASS` (else `LISTEN FAIL`).
-# On macOS the run holds `caffeinate -d` (harness_keep_awake).
+# On macOS the run holds `caffeinate -dimsu` (harness_keep_awake).
 
 set -u
 
