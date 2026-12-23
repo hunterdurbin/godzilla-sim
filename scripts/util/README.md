@@ -4,6 +4,7 @@
 |---|---|
 | `bug_report.gd` | `BugReport.build_body(board)` — builds the markdown diagnostic body (mode, turn/phase, per-player board state, last 50 log lines) for the in-game bug-report button |
 | `fuzzy_match.gd` | `FuzzyMatch.score(needle, haystack)` — VSCode-style subsequence fuzzy scorer (word-boundary/consecutive/case bonuses; -1 = no match); used by deck-builder search |
+| `app_quit.gd` | `AppQuit.quit(tree, code)` — the one way the app, the server and the test drivers quit (`scripts/tools/check_bare_quit.py`): releases SfxManager's and MusicManager's playbacks (`release_playbacks`), waits 50 ms to 1 s for the mixer to drop them (a playback still registered at quit leaks an `AudioStreamPlaybackWAV` + `AudioStreamWAV`; hunterdurbin/godzilla-sim-issue-tracker#313), then quits. A second call starts no second wait; the highest exit code wins. `is_quitting()` (no new sounds after it); `release_audio()` for a quit that cannot wait (UpdateInstaller.restart) |
 | `number_format.gd` | `NumberFormat.thousands(value)` — the one comma thousands-separator formatter (negatives, any int) for CP and threat displays; not locale-aware by design |
 | `card_search.gd` | `CardSearch.parse(raw)` / `matches(card, criteria)` — the deck builder's card-search grammar (comma AND, `!` negate, `cp>2000`-style compares, plain-substring fuzzy) as statics; used by the F4 board editor pool (the deck builder keeps its own printing-aware copy) |
 

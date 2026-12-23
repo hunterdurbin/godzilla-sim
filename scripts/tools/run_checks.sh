@@ -72,6 +72,7 @@ CHECKS=(
 	'check_engine_awaits.py'
 	'check_self_test_paths.py'
 	'check_rage_writers.py'
+	'check_bare_quit.py'
 	'check_hand_discard_owner.py'
 	'check_board_intents.py'
 	'check_card_then_rule.py'

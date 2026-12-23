@@ -42,8 +42,8 @@ shrinking allowlist (`tools/check_layering.py`).
 | `TouchHelper` | `scripts/services/touch_helper.gd` | Touch-vs-mouse detection, Android back button |
 | `GamepadInput` | `scripts/input/gamepad_input.gd` | Physical→logical controller action translation, rebinding, glyph lookup (see input/README.md) |
 | `GamepadHelper` | `scripts/services/gamepad_helper.gd` | Gamepad-vs-pointer device tracking, focus-context stack |
-| `SfxManager` | `scripts/audio/sfx_manager.gd` | Sound effects |
-| `MusicManager` | `scripts/audio/music_manager.gd` | Background music |
+| `SfxManager` | `scripts/audio/sfx_manager.gd` | Sound effects; handles the window close (`AppQuit.quit`); `release_playbacks()` for AppQuit (`scripts/util/app_quit.gd`) |
+| `MusicManager` | `scripts/audio/music_manager.gd` | Background music; `release_playbacks()` for AppQuit (`scripts/util/app_quit.gd`) |
 
 Keep autoloads at these 12 — new globals need a strong reason. Autoload
 scripts live in their domain dir; this table is the index. Demotion outcomes

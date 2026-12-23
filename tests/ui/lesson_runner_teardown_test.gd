@@ -17,7 +17,7 @@ func _ready() -> void:
 	for mode: String in ["exit", "exit_held", "restart", "complete"]:
 		await _run(mode)
 	print("LESSON RUNNER TEARDOWN: PASS")
-	get_tree().quit()
+	AppQuit.quit(get_tree())
 
 
 func _run(mode: String) -> void:

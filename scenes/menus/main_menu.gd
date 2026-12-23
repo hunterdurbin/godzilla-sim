@@ -717,7 +717,7 @@ func _on_options_pressed() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and OS.get_name() == "Android":
-		get_tree().quit()
+		AppQuit.quit(get_tree())
 
 
 # -- Update dialog ------------------------------------------------------------
@@ -919,8 +919,11 @@ func _start_in_app_update(popup: PopupPanel, vbox: VBoxContainer, choices: Contr
 		status.text = tr("STR_MENU_UPDATE_READY")
 		bar.indeterminate = false
 		bar.value = bar.max_value
+		var restart_button := _make_update_dialog_button(tr("STR_MENU_UPDATE_RESTART"), installer.restart)
+		# One restart: a second click would swap the install in again.
+		restart_button.pressed.connect(func() -> void: restart_button.disabled = true)
 		set_actions.call([
-			_make_update_dialog_button(tr("STR_MENU_UPDATE_RESTART"), installer.restart),
+			restart_button,
 			_make_update_dialog_button(tr("STR_MENU_UPDATE_CANCEL"), on_cancel),
 		])
 	)

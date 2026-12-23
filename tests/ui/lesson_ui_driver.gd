@@ -206,6 +206,6 @@ func _finish(code: int) -> void:
 	if is_instance_valid(_scene):
 		_scene.queue_free()
 		_scene = null
-	# Let the click / draw SFX finish so their playbacks don't count as leaks.
-	await get_tree().create_timer(1.0).timeout
-	get_tree().quit(code)
+	# AppQuit waits for the click / draw SFX playbacks to be dropped, so
+	# they don't count as leaks.
+	AppQuit.quit(get_tree(), code)
