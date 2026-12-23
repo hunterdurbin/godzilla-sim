@@ -118,9 +118,16 @@ var _field_flight_places: Dictionary[String, FieldPlace] = {}
 ## made on first use): the cards flying to each field place, each place's
 ## synced cards and its stand-ins; the field redraws whenever they change.
 var _field_holds: FieldHolds = null
-## The other places flights leave and land on (the monster, the monster
-## deck), by "area|index" (`flight_place`; LegacyPlace until each kind has
-## its adapter).
+## The monster as a flight place (`flight_place`, whatever zone a flight
+## names; made on first use): a FieldPlace sharing `_field_holds`.
+var _monster_place: MonsterPlace = null
+## The monster deck as a flight place (`flight_place`; made on first use):
+## it holds nothing, posing the monster deck.
+var _monster_deck_place: MonsterDeckPlace = null
+## A place of any other area, by "area|index" (`flight_place`): none is
+## named today; the migration-only LegacyPlace, posing the board's raw
+## geometry, until it goes (hunterdurbin/godzilla-sim-issue-tracker#266
+## step 5).
 var _flight_places: Dictionary[String, FlightPlace] = {}
 ## Per strategy slot, the ids of the battle cards placed under its card in
 ## the last synced state (EBP05-058): its stack badge leaves out the ones
@@ -221,6 +228,12 @@ static var _custom_card_back_tex: Texture2D = null  # null = no custom file foun
 ## The main-deck info control (a controller-cursor stop in BoardNavGraph).
 func deck_display() -> Control:
 	return _deck_display
+
+
+## The monster deck's display (its card backs and count;
+## MonsterDeckPlace poses it).
+func monster_deck_display() -> Control:
+	return monster_info_display
 
 
 ## The main deck's card backs, bottom first, as drawn (a shuffle's jostle
@@ -1178,12 +1191,17 @@ func deck_shown_count() -> int:
 ## hunterdurbin/godzilla-sim-issue-tracker#265). The hand is its
 ## BoardHandPlace (whatever `index`: a hand has none), the discard pile its
 ## DiscardPlace, the main deck its DeckPlace, the rage stack its RagePlace,
-## the rage supply its RageSupplyPlace, and each zone and strategy zone its
-## FieldPlace; the monster and the monster deck are for now a LegacyPlace
-## over the methods below.
+## the rage supply its RageSupplyPlace, each zone and strategy zone its
+## FieldPlace, the monster its MonsterPlace (whatever `index`: it is one
+## place) and the monster deck its MonsterDeckPlace; any other area the
+## migration-only LegacyPlace (none is named today).
 func flight_place(area: String, index: int = -1) -> FlightPlace:
 	if FieldPlace.AREAS.has(area):
 		return _field_flight_place(area, index)
+	if area == LogPlace.AREA_MONSTER:
+		return _monster_flight_place()
+	if area == LogPlace.AREA_MONSTER_DECK:
+		return _monster_deck_flight_place()
 	if area == LogPlace.AREA_HAND:
 		return _hand_flight_place()
 	if area == LogPlace.AREA_DISCARD:
@@ -1201,38 +1219,19 @@ func flight_place(area: String, index: int = -1) -> FlightPlace:
 
 
 ## FlightQueue.clear: every place of this board resets (its holds do
-## nothing from now on), and the board drops every flight hold and shows
-## every held card and count again, places or not (a late hand claim may
-## have hidden cards no flight still holds).
+## nothing from now on, and it drops what it holds and shows every held
+## card and count again; a late hand claim may have hidden cards no flight
+## still holds).
 func reset_flight_places() -> void:
 	_hand_flight_place().reset()
 	_discard_flight_place().reset()
 	_deck_flight_place().reset()
 	_rage_flight_place().reset()
 	_rage_supply_flight_place().reset()
+	_monster_flight_place().reset()
+	_monster_deck_flight_place().reset()
 	for place: FlightPlace in _field_flight_places.values() + _flight_places.values():
 		place.reset()
-	release_flight_holds()
-
-
-## `card_ids` are flying to the monster (`land_arrival`;
-## hunterdurbin/godzilla-sim-issue-tracker#239 row 11): its card hides
-## while its id is held (FieldHolds). `show_under` (a Showcase's play): it
-## shows the card under the arriving one meanwhile (the monster a new one
-## goes on), if any, instead of nothing. The monster's LegacyPlace only,
-## until MonsterPlace (hunterdurbin/godzilla-sim-issue-tracker#266 step 4);
-## every other place is its own (FieldPlace, the piles): `area` must be
-## LogPlace.AREA_MONSTER.
-func hold_arrivals(area: String, card_ids: Array, show_under: bool = false, index: int = -1) -> void:
-	assert(area == LogPlace.AREA_MONSTER, "hold_arrivals is the monster's only: %s" % area)
-	_field_flight_holds().hold(area, index, card_ids, show_under)
-
-
-## The card `card_id` flying to the monster (as held) landed: it shows
-## again (`area` must be LogPlace.AREA_MONSTER).
-func land_arrival(area: String, card_id: String, index: int = -1) -> void:
-	assert(area == LogPlace.AREA_MONSTER, "land_arrival is the monster's only: %s" % area)
-	_field_flight_holds().land(area, index, card_id)
 
 
 ## How many of `under` (ids under a strategy card) are shown: not still
@@ -1265,10 +1264,10 @@ func _render_strategy_badges() -> void:
 ## or reuse its control for another card.
 func _render_field_holds() -> void:
 	var holds := _field_flight_holds()
-	for place: Array in _field_places():
-		var area: String = place[0]
-		var index: int = place[1]
-		var card := flight_target(area, index)
+	for place: FieldPlace in _drawn_field_places():
+		var area := place.area
+		var index := place.index
+		var card := place.slot_card()
 		if card == null:
 			continue
 		var top := holds.top_card(area, index)
@@ -1292,44 +1291,19 @@ func _render_field_holds() -> void:
 			show_after_flight(card)
 
 
-## Drop the monster's flight holds (a rematch, a queue cleared mid-flight;
-## every other place drops its own, `reset_flight_places`). The monster's
-## LegacyPlace only, until MonsterPlace
-## (hunterdurbin/godzilla-sim-issue-tracker#266 step 4).
-func release_flight_holds() -> void:
-	_field_flight_holds().drop(LogPlace.AREA_MONSTER, -1)
-
-
-## Every field place a flight lands on: [area, index].
-func _field_places() -> Array[Array]:
-	var out: Array[Array] = [[LogPlace.AREA_MONSTER, -1]]
+## Every field place whose card a flight hides (`_render_field_holds`):
+## the monster, each zone and each strategy zone.
+func _drawn_field_places() -> Array[FieldPlace]:
+	var out: Array[FieldPlace] = [_monster_flight_place()]
 	for i in range(zone_slots.size()):
-		out.append([LogPlace.AREA_ZONE, i])
+		out.append(_field_flight_place(LogPlace.AREA_ZONE, i))
 	for i in range(strategy_slots.size()):
-		out.append([LogPlace.AREA_STRATEGY, i])
+		out.append(_field_flight_place(LogPlace.AREA_STRATEGY, i))
 	return out
 
 
 func _note_field_card(area: String, index: int, top: Dictionary, under: Dictionary) -> void:
 	_field_flight_holds().note_cards(area, index, top, under)
-
-
-## The top card at field place `area` / `index` in the last synced state
-## ({} for none): what `flight_target` stands for, even while it shows the
-## card under it.
-func field_card(area: String, index: int = -1) -> Dictionary:
-	return _field_flight_holds().top_card(area, index)
-
-
-## The card control shown at field place `area` / `index` (a zone's top
-## battle card, a strategy card, the invading monster), or null: where a
-## Showcase lands, read live as it lands.
-func flight_target(area: String, index: int = -1) -> Control:
-	if area == LogPlace.AREA_MONSTER:
-		return monster_card if is_instance_valid(monster_card) else null
-	if FieldPlace.AREAS.has(area):
-		return _field_flight_place(area, index).slot_card()
-	return null
 
 
 ## The field's flight holds (`_field_holds`), made on first use: the field
@@ -1358,6 +1332,20 @@ func _field_flight_place(area: String, index: int) -> FieldPlace:
 		var slot: Slot = slots[index] if index >= 0 and index < slots.size() else null
 		_field_flight_places[key] = FieldPlace.new(self, _field_flight_holds(), area, index, slot)
 	return _field_flight_places[key]
+
+
+## The monster's flight place (`flight_place`), made on first use.
+func _monster_flight_place() -> MonsterPlace:
+	if _monster_place == null:
+		_monster_place = MonsterPlace.new(self, _field_flight_holds())
+	return _monster_place
+
+
+## The monster deck's flight place (`flight_place`), made on first use.
+func _monster_deck_flight_place() -> MonsterDeckPlace:
+	if _monster_deck_place == null:
+		_monster_deck_place = MonsterDeckPlace.new(self)
+	return _monster_deck_place
 
 
 ## The hand's flight place (`flight_place`), made on first use.
@@ -1687,6 +1675,7 @@ func reset_visuals() -> void:
 	# queue was cleared first (FlightQueue.clear's `reset_flight_places`).
 	for place: FieldPlace in _field_flight_places.values():
 		place.reset()
+	_monster_flight_place().reset()
 	_field_flight_holds().clear()
 	# Remove all cards from zone slots
 	for slot in zone_slots:

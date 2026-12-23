@@ -8,7 +8,8 @@ extends FlightPlace
 ## depth and the fit of a card in its slot. What it holds goes in the
 ## board's FieldHolds, which every field place shares (an index of -1 holds
 ## the whole area; the strategy badge counts the area; stand-in depth
-## counts across the area).
+## counts across the area). MonsterPlace, the monster's, is its one
+## subclass (`pose_for`, `slot_card`).
 ##
 ## Index -1 (a play from under a strategy card whose zone is unknown): the
 ## area's shown slots taken together, with no Slot of its own.
@@ -124,7 +125,19 @@ func slot_rect() -> Rect2:
 ## Where a card stands in the slot: a card (FlightQueue.CARD_SIZE) fitted
 ## in it, face up; unshown when the slot is not.
 func pose_at() -> FlightPose:
-	var rect := slot_rect()
+	return fitted_pose(slot_rect())
+
+
+## Where a card of a flight held here (`held`, a leg of this place's)
+## stands: the slot's pose (`pose_at`). MonsterPlace reads the zone the
+## leg names.
+func pose_for(_held: FlightLeg) -> FlightPose:
+	return pose_at()
+
+
+## A card (FlightQueue.CARD_SIZE) fitted in global `rect`, face up;
+## unshown for a rect with no area.
+static func fitted_pose(rect: Rect2) -> FlightPose:
 	var out := FlightPose.new()
 	if not rect.has_area():
 		return out
@@ -136,8 +149,9 @@ func pose_at() -> FlightPose:
 
 ## The card control on top of the slot (a zone's top battle card, a
 ## strategy card), or null: none, the monster's card (it stands in a zone
-## slot but is the monster's place), or index -1. The one read of a field
-## slot's card (`PlayerBoard.flight_target`).
+## slot but is the monster's place: MonsterPlace's `slot_card`), or index
+## -1. The one read of a field slot's card (PlayerBoard's
+## `_render_field_holds`, a Showcase's landing pose).
 func slot_card() -> Control:
 	if not is_instance_valid(slot) or not slot.has_card():
 		return null
@@ -190,7 +204,7 @@ class Leaving:
 		if leg.comes_back() or leg.taken_on or leg.stage == null:
 			return
 		var field := _field()
-		var stood := field.pose_at()
+		var stood := field.pose_for(leg)
 		if not stood.shown:
 			return
 		var below := field.depth()
@@ -199,7 +213,7 @@ class Leaving:
 			_stand_ins[k] = field._stand_in(leg.stage, leg.id_at(k), stood, below + k)
 
 	func pose(_k: int) -> FlightPose:
-		return _field().pose_at()
+		return _field().pose_for(leg)
 
 	## Its stand-in (an activation's card: none, and the card hides at its
 	## slot until it comes back).
@@ -234,7 +248,7 @@ class Arriving:
 	## it stands for.
 	func pose(_k: int) -> FlightPose:
 		var field := _field()
-		var out := field.pose_at()
+		var out := field.pose_for(leg)
 		if leg.kind == FlightQueue.KIND_SHOWCASE:
 			out.follow = field.slot_card()
 			out.card_data = field.holds.top_card(field.area, field.index)

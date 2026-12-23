@@ -4,7 +4,8 @@ extends FlightPlace
 ## hunterdurbin/godzilla-sim-issue-tracker#265): it holds nothing on any
 ## board, poses every card at `rect` (unshown when `shown` is false), and
 ## writes each call into `calls` ("hold leaving", "pose arriving 0",
-## "take_off 1", "land 0", "reset", "animate 0.100"), so FlightQueue suites
+## "take_off 1", "land 0", "heard land 0" — a leaving end told its card
+## landed, `LeavingHold.landed` —, "reset", "animate 0.100"), so FlightQueue suites
 ## see exactly what the queue asked of a place. `stand_in`, when set, is
 ## what `take_off` hands over (once). With `moves`, a shown pose has an
 ## in-place motion (`FlightPose.animate`) that ends when the test emits
@@ -80,6 +81,10 @@ func note_land(k: int) -> void:
 	_note("land %d" % k)
 
 
+func note_heard_land(k: int) -> void:
+	_note("heard land %d" % k)
+
+
 func _note(made: String) -> void:
 	calls.append(made)
 	journal.append("%s %s" % [label, made])
@@ -100,6 +105,9 @@ class FakeLeaving:
 
 	func _take_off(k: int) -> Control:
 		return place.call(&"hand_over", k)
+
+	func _on_landed(k: int) -> void:
+		place.call(&"note_heard_land", k)
 
 
 class FakeArriving:
