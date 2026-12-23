@@ -23,8 +23,8 @@ extends Node
 ## place it used. The queue keeps the
 ## choreography; each place keeps its holds and counts. On a game board the
 ## places are each seat's `PlayerBoard.flight_place` (the hand's HandPlace,
-## the discard pile's DiscardPlace, the deck's DeckPlace; LegacyPlace for
-## the other kinds for now).
+## the piles' PilePlaces, the zones' and strategy zones' FieldPlaces;
+## LegacyPlace for the monster and the monster deck for now).
 ##
 ## Playing: flights of one engine operation (`CardFlight.KEY_GROUP`) fly
 ## together, each card `STAGGER` after the one before; groups play one
@@ -33,10 +33,11 @@ extends Node
 ## leaves it out of its count and top card until it lands (the discard pile
 ## and the deck). A card leaving a hand is stood in for at once where the
 ## hand card was, by its place (HandPlace, which hands the stand-in over at
-## `take_off`), and flies from there; so is a card leaving the field — a
-## zone, a strategy zone, the monster — at its slot, by the queue
-## (`_stand_in_field`; hunterdurbin/godzilla-sim-issue-tracker#245): the
-## board's state may already have taken it away. Cards fly face down unless
+## `take_off`), and flies from there; so is a card leaving the field at its
+## slot (hunterdurbin/godzilla-sim-issue-tracker#245) — a zone's or a
+## strategy zone's by its FieldPlace, the monster's still by the queue
+## (`_stand_in_field`, until MonsterPlace): the board's state may already
+## have taken it away. Cards fly face down unless
 ## they leave a public area; a card this viewer may see flips face up as it lands in a face-up
 ## hand, or as it leaves for a public pile (a discard) (row 9). Start and
 ## end points come from each seat's PlayerBoard geometry (row 18).
@@ -66,8 +67,9 @@ extends Node
 ## card on top of the destination zone hides until it lands
 ## (its place's arriving hold, per place: a card of the same id elsewhere,
 ## a mirror match's other monster, stays shown). The steps of a multi-zone advance are one
-## group each: the next step takes the landed card on (`Entry.next`), so the
-## monster is drawn once, zone by zone. A flight may land on the other
+## group each: the next step takes the landed card on (`Entry.next`; its
+## leaving leg is `FlightLeg.taken_on`, so its place stands nothing in), so
+## the monster is drawn once, zone by zone. A flight may land on the other
 ## seat's board (the victory step into the opponent's zone 8; the monster's
 ## own place holds it too, `Entry.source_hold`).
 ##
@@ -154,16 +156,6 @@ const PLAY_CAUSES: Array[String] = [
 	CardFlight.CAUSE_PLAY_BATTLE, CardFlight.CAUSE_PLAY_STRATEGY, CardFlight.CAUSE_PLAY_MONSTER,
 ]
 
-## Areas on the field: a card leaving one is stood in for at once
-## (`_stand_in_field`, or `_stand_in_stack` for a field move), and leaves or
-## lands as a card fitted to its slot (`_card_xf`). A flight from one to
-## another (a field move) flies its stack as one card, the top one
-## (stacked cards move together, 3.2.4;
-## hunterdurbin/godzilla-sim-issue-tracker#246).
-const FIELD_AREAS: Array[String] = [
-	LogPlace.AREA_ZONE, LogPlace.AREA_STRATEGY, LogPlace.AREA_MONSTER,
-]
-
 ## Seconds, at speed 1.0.
 const FLIGHT_TIME := 0.35
 const STAGGER := 0.08
@@ -172,8 +164,9 @@ const STAGGER := 0.08
 const META_LAST_TO := &"flight_last_to"
 const FLIP_TIME := 0.08
 const FLY_Z := 200
-## A card's width over its height (Card.tscn).
-const CARD_ASPECT := 150.0 / 210.0
+## A card's size (Card.tscn), and its width over its height.
+const CARD_SIZE := Vector2(150.0, 210.0)
+const CARD_ASPECT := CARD_SIZE.x / CARD_SIZE.y
 ## A showcased card's height, as a fraction of the board's (a strategy
 ## card's drawn width, turned). The card zoom is the reference look.
 const SHOWCASE_HEIGHT := 0.5
@@ -299,12 +292,12 @@ class Entry:
 		stand_ins.resize(ids().size())
 
 	## Whether the cards fly as one stack, a field move (from and to
-	## FIELD_AREAS): only the first (top) card is drawn, and the flight
-	## lands once.
+	## field areas, `is_field_area`): only the first (top) card is drawn,
+	## and the flight lands once.
 	## A Showcase (a play from under a strategy card, an activation) is not.
 	func is_stack() -> bool:
-		return not is_showcase() and FIELD_AREAS.has(LogPlace.area_of(from())) \
-				and FIELD_AREAS.has(LogPlace.area_of(to()))
+		return not is_showcase() and FlightQueue.is_field_area(LogPlace.area_of(from())) \
+				and FlightQueue.is_field_area(LogPlace.area_of(to()))
 
 	## The cards drawn in flight: the top card of a stack, else every card;
 	## a jostle plays once (the deck, no card).
@@ -444,17 +437,20 @@ func enqueue(flight: Dictionary) -> void:
 	if flight.get(CardFlight.KEY_BY_PLAY, false):
 		return # its card's play was showcased already (row 24)
 	var entry := Entry.new(flight)
+	var taken_on := _take_on(entry)
 	# A card that comes back (an activation, a reveal) never leaves its
 	# place: its places hold nothing (an activation's card hides at its
 	# place only once it takes off).
-	entry.leaving = _hold(entry, entry.from(), true) as LeavingHold
-	if entry.leaving and not entry.comes_back():
-		var from_area := LogPlace.area_of(entry.from())
-		if entry.is_stack():
-			_stand_in_stack(entry)
-		elif FIELD_AREAS.has(from_area):
+	entry.leaving = _hold(entry, entry.from(), true, taken_on) as LeavingHold
+	if entry.leaving and not entry.comes_back() \
+			and LogPlace.area_of(entry.from()) == LogPlace.AREA_MONSTER:
+		# The monster's LegacyPlace stands nothing in: the queue does, until
+		# MonsterPlace (hunterdurbin/godzilla-sim-issue-tracker#266 step 4).
+		if not entry.is_stack():
 			_stand_in_field(entry)
-		if from_area == LogPlace.AREA_MONSTER and LogPlace.side_of(entry.from()) != LogPlace.side_of(entry.to()):
+		elif not taken_on:
+			_stand_in_stack(entry)
+		if LogPlace.side_of(entry.from()) != LogPlace.side_of(entry.to()):
 			entry.source_hold = _hold(entry, entry.from(), false) as ArrivingHold
 	entry.arriving = _hold(entry, entry.to(), false) as ArrivingHold
 	var group_id := int(flight.get(CardFlight.KEY_GROUP, -1))
@@ -479,10 +475,14 @@ func _take_dropped_play(flight: Dictionary) -> bool:
 
 
 ## The place at `at` holding end `at` of `entry` (`FlightPlace.hold`), or
-## null when no place is there.
-func _hold(entry: Entry, at: Dictionary, leaving_end: bool) -> FlightHold:
+## null when no place is there; `taken_on`, its leg's (`FlightLeg.taken_on`).
+func _hold(entry: Entry, at: Dictionary, leaving_end: bool, taken_on: bool = false) -> FlightHold:
 	var place := _place_at(at)
-	return place.hold(entry.leg(at, leaving_end, _board)) if place else null
+	if place == null:
+		return null
+	var leg := entry.leg(at, leaving_end, _board)
+	leg.taken_on = taken_on
+	return place.hold(leg)
 
 
 ## The place at location `loc` (`places`), noted for `clear`; null for none.
@@ -501,21 +501,29 @@ func _board_place(loc: Dictionary) -> FlightPlace:
 	return pb.flight_place(LogPlace.area_of(loc), LogPlace.index_of(loc)) if pb else null
 
 
-## A flight leaving the field: its stack's top card stands where the stack
-## stood until it takes off (on a host the board already shows it moved).
-## A flight that takes on a stack an earlier queued flight is still taking
-## there (the next zone of an advance) gets that flight's card when it lands
-## instead (`Entry.next`), so the stack is drawn once.
-func _stand_in_stack(entry: Entry) -> void:
+## A field move that takes on a stack an earlier queued flight is still
+## taking to where this one leaves (the next zone of an advance): that
+## flight's card, when it lands, flies on as this one's (`Entry.next`), so
+## the stack is drawn once. True when it does: its places stand nothing in
+## (`FlightLeg.taken_on`).
+func _take_on(entry: Entry) -> bool:
+	if not entry.is_stack():
+		return false
 	var before := _pending_to(entry.from(), str(entry.ids()[0]))
-	if before:
-		before.next = entry
-		return
+	if before == null:
+		return false
+	before.next = entry
+	return true
+
+
+## A monster move: its stack's top card stands where the stack stood until
+## it takes off (on a host the board already shows it moved).
+func _stand_in_stack(entry: Entry) -> void:
 	var rect := entry.leaving.pose(0).rect()
 	if not rect.has_area():
 		return
 	var fly := _spawn(str(entry.ids()[0]), {}, false)
-	var at := _card_xf(rect, fly.size)
+	var at := FieldPlace.fitted_xf(rect, fly.size)
 	_place(0.0, fly, at, at, fly.size)
 	entry.stand_ins[0] = fly
 
@@ -537,14 +545,13 @@ func _pending_to(loc: Dictionary, top_id: String) -> Entry:
 	return null
 
 
-## A flight leaving the field: put a card at its slot for each card, face
+## A flight leaving the monster: put a card at its slot for each card, face
 ## up (the field is public), so the slot still shows it until its flight
 ## takes off — the state that took it away may apply first, and earlier
 ## groups may still be playing. The top card (the first id) is drawn on
-## top, and a stack whose cards fly as several flights (a redirect: the top
-## card to the deck, the rest to the discard pile) keeps its order: a later
-## flight's cards are drawn under the ones already standing there. By
-## z_index: a top_level card's draw order does not follow move_child.
+## top, and a later flight's cards are drawn under the ones already
+## standing there. By z_index: a top_level card's draw order does not follow
+## move_child. (A zone's and a strategy zone's FieldPlace stand in their own.)
 func _stand_in_field(entry: Entry) -> void:
 	var rect := entry.leaving.pose(0).rect()
 	if not rect.has_area():
@@ -553,7 +560,7 @@ func _stand_in_field(entry: Entry) -> void:
 	for k in range(entry.ids().size()):
 		var fly := _spawn(str(entry.ids()[k]), {}, false)
 		fly.z_index = FLY_Z - depth - k
-		var at := _card_xf(rect, fly.size)
+		var at := FieldPlace.fitted_xf(rect, fly.size)
 		_place(0.0, fly, at, at, fly.size)
 		entry.stand_ins[k] = fly
 
@@ -573,20 +580,6 @@ func _stand_ins_at(from: Dictionary) -> int:
 					if is_instance_valid(fly):
 						count += 1
 	return count
-
-
-## Where a card of `natural` size sits in a field slot's global `rect`:
-## centred, as big as fits, turned -90° in a landscape slot as a strategy
-## card is (Slot._fit_card_in_slot).
-static func _card_xf(rect: Rect2, natural: Vector2) -> Transform2D:
-	if rect.size.x > rect.size.y:
-		var s := minf(rect.size.x / natural.y, rect.size.y / natural.x)
-		var drawn := Vector2(natural.y, natural.x) * s
-		var corner := rect.position + (rect.size - drawn) / 2.0
-		return Transform2D(-PI / 2.0, Vector2(s, s), 0.0, corner + Vector2(0.0, drawn.y))
-	var scale := minf(rect.size.x / natural.x, rect.size.y / natural.y)
-	var size := natural * scale
-	return Transform2D(0.0, Vector2(scale, scale), 0.0, rect.position + (rect.size - size) / 2.0)
 
 
 ## A flying card on top of the board, showing `id` (`card_data` when the
@@ -624,7 +617,7 @@ static func make_card(stage: Node, id: String, card_data: Dictionary, face_down:
 static func stand_in(stage: Node, id: String, card_data: Dictionary, face_down: bool,
 		pose: FlightPose) -> Control:
 	var fly := make_card(stage, id, card_data, face_down)
-	put_card(fly, pose.xf * Transform2D(0.0, pose.size / fly.size, 0.0, Vector2.ZERO))
+	put_card(fly, pose.card_xf(fly.size))
 	return fly
 
 
@@ -761,25 +754,26 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	if _group_speed <= 0.0:
 		_land(entry, k, fly, epoch)
 		return
+	# Nowhere shown to land, or with no stand-in nowhere shown to leave
+	# from: it lands with no flight.
 	var landing: FlightPose = entry.arriving.pose(k) if entry.arriving else null
-	var to: Variant = _landing(landing)
-	var start := Rect2()
-	if fly == null:
-		start = entry.leaving.pose(k).rect() if entry.leaving else Rect2()
-	if to == null or (fly == null and not start.has_area()):
+	var stood: FlightPose = null
+	if fly == null and entry.leaving:
+		stood = entry.leaving.pose(k)
+	if landing == null or not landing.shown or (fly == null and (stood == null or not stood.shown)):
 		_land(entry, k, fly, epoch)
 		return
 	var from_xf: Transform2D
 	if fly == null:
 		fly = _spawn(id, landing.card_data, LogPlace.is_hidden_area(from) and not entry.is_revealed())
-		from_xf = Transform2D(0.0, start.size / fly.size, 0.0, start.position)
+		from_xf = stood.card_xf(fly.size)
 	else:
 		from_xf = Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
 	var natural: Vector2 = fly.size
-	if to is Rect2:
-		var rect: Rect2 = to
-		to = _card_xf(rect, natural) if FIELD_AREAS.has(LogPlace.area_of(entry.to())) \
-				else Transform2D(0.0, rect.size / natural, 0.0, rect.position)
+	# A hand card it lands as, followed as the fan settles; else its pose.
+	var to: Variant = landing.follow
+	if not is_instance_valid(to):
+		to = _card_at(landing, natural, entry.to())
 	_place(0.0, fly, from_xf, to, natural)
 	var tween := fly.create_tween()
 	var face_down: bool = fly.is_face_down
@@ -881,7 +875,7 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 		rage_card_launched.emit(landing.rect())
 	var natural := fly.size
 	var from_xf := Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
-	var to_xf := landing.xf * Transform2D(0.0, landing.size / natural, 0.0, Vector2.ZERO)
+	var to_xf := landing.card_xf(natural)
 	_place(0.0, fly, from_xf, to_xf, natural)
 	var duration := FLIGHT_TIME / _group_speed
 	var tween := fly.create_tween().set_parallel()
@@ -891,15 +885,40 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 	tween.chain().tween_callback(_land.bind(entry, k, fly, epoch))
 
 
-## Where a card lands, from its arriving `pose`: the Control it follows (a
-## hand card, followed as the fan settles), else the place's global rect;
-## null when the place is not shown (the card lands unanimated).
-static func _landing(pose: FlightPose) -> Variant:
-	if pose == null or not pose.shown:
-		return null
-	if is_instance_valid(pose.follow):
-		return pose.follow
-	return pose.rect()
+## Whether `area` is on the field: a card leaving one is stood in for at
+## once, and leaves or lands as a card fitted to its slot
+## (FieldPlace.fitted_xf: a zone's or a strategy zone's place poses it so; the monster's stand-in and
+## fit are still the queue's, `_stand_in_field` / `_stand_in_stack`, until
+## MonsterPlace). A flight from one to another (a field move) flies its
+## stack as one card, the top one (stacked cards move together, 3.2.4;
+## hunterdurbin/godzilla-sim-issue-tracker#246). They are the field's
+## flight holds' areas (FieldHolds.areas: FieldPlace's and the monster's;
+## the monster's entry goes with MonsterPlace,
+## hunterdurbin/godzilla-sim-issue-tracker#266 step 4). A function, not a
+## const: GDScript folds no array concatenation into a constant.
+static func is_field_area(area: String) -> bool:
+	return FieldHolds.areas().has(area)
+
+
+## The global transform that stands a card of `natural` size at `pose`, a
+## pose of the place at `loc`: the pose's own (`FlightPose.card_xf`; a
+## zone's or a strategy zone's carries its fit). The monster's raw rect is
+## fitted here (FieldPlace.fitted_xf): its LegacyPlace poses its slot
+## (until MonsterPlace, hunterdurbin/godzilla-sim-issue-tracker#266 step 4).
+static func _card_at(pose: FlightPose, natural: Vector2, loc: Dictionary) -> Transform2D:
+	if LogPlace.area_of(loc) == LogPlace.AREA_MONSTER:
+		return FieldPlace.fitted_xf(pose.rect(), natural)
+	return pose.card_xf(natural)
+
+
+## Where a Showcase lands a card of `natural` size at `pose`, a pose of the
+## place at `loc`: a zone's or a strategy zone's pose carries its fit
+## (`_card_at`); any other place's rect is fitted card-shaped
+## (FieldPlace.fitted_xf).
+static func _showcase_card_at(pose: FlightPose, natural: Vector2, loc: Dictionary) -> Transform2D:
+	if FieldPlace.AREAS.has(LogPlace.area_of(loc)):
+		return pose.card_xf(natural)
+	return FieldPlace.fitted_xf(pose.rect(), natural)
 
 
 func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
@@ -931,15 +950,16 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	var turned := int(fly.card_data.get("card_type", -1)) == CardEnums.CardType.STRATEGY \
 			if "card_data" in fly else false
 	var mid_xf := _showcase_xf(natural, turned)
-	var land_rect := landing.rect() if landing else Rect2()
-	var land_xf := _card_xf(land_rect, natural) if land_rect.has_area() else mid_xf
+	var land_xf := _showcase_card_at(landing, natural, entry.to()) if landing and landing.shown \
+			else mid_xf
 	if entry.stand_ins[k] == null:
-		var start := Rect2()
+		var stood: FlightPose = entry.leaving.pose(k) if entry.leaving else null
 		if entry.comes_back() and target:
 			from_xf = _target_xf(target, natural)
+		elif stood and stood.shown and FieldPlace.AREAS.has(LogPlace.area_of(entry.from())):
+			from_xf = stood.card_xf(natural) # a field place's pose carries its fit
 		else:
-			if entry.leaving:
-				start = card_rect_in(entry.leaving.pose(k).rect())
+			var start := card_rect_in(stood.rect()) if stood else Rect2()
 			appears = not start.has_area()
 			# A token comes from nowhere: it grows into view mid-board.
 			from_xf = _rect_xf(start, natural) if not appears \

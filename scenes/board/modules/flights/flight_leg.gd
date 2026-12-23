@@ -25,6 +25,12 @@ var is_stack: bool
 ## when it lands a card at speed Off, `FlightQueue._take_off_place`). A plain parent
 ## node, not § T4's rejected Stage seam (2D tweens vs VR 3D).
 var stage: Node
+## A field move whose stack an earlier queued flight is still taking to
+## this end (the next step of a multi-zone advance; FlightQueue.Entry.next):
+## that flight's card flies on as this one's, so the place stands nothing
+## in for it (hunterdurbin/godzilla-sim-issue-tracker#266). The queue sets
+## it on a leaving end before `FlightPlace.hold`.
+var taken_on: bool = false
 
 
 func _init(of_flight: Dictionary, at: Dictionary, is_leaving: bool, animation_kind: String,
