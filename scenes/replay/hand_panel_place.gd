@@ -15,13 +15,21 @@ extends HandPlace
 
 ## The panel's card row.
 var grid: HBoxContainer
+## Whether the panel's seat is the replay's viewer's
+## (`ReplayViewer.REPLAY_VIEWER_SEAT`; `is_viewers_side`).
+var viewers_side: bool
 ## Where each card the row showed the step before stood, by id; taken by
 ## the flights leaving the hand.
 var _shown: Dictionary[String, FlightPose] = {}
 
 
-func _init(row: HBoxContainer) -> void:
+func _init(row: HBoxContainer, on_viewers_side: bool) -> void:
 	grid = row
+	viewers_side = on_viewers_side
+
+
+func is_viewers_side() -> bool:
+	return viewers_side
 
 
 ## Note where every card the row shows now stands: the step about to render

@@ -31,6 +31,8 @@ var legs: Array[FlightLeg] = []
 var stand_in: Control = null
 ## Whether a shown pose moves the card in place (`animate`).
 var moves := false
+## What `is_viewers_side` answers (the base's default: true).
+var viewers_side := true
 
 
 func hold(leg: FlightLeg) -> FlightHold:
@@ -43,6 +45,10 @@ func hold(leg: FlightLeg) -> FlightHold:
 
 func _reset() -> void:
 	_note("reset")
+
+
+func is_viewers_side() -> bool:
+	return viewers_side
 
 
 ## The calls whose text starts with `prefix`.

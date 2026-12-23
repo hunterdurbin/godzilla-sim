@@ -44,8 +44,10 @@ signal card_preview_cleared()
 ## before its cards are drawn: GameBoard once its Table is bound,
 ## AllTogetherLayout, the replay viewer and SeatContainer before `add_child`.
 ## A set after `_ready` re-applies the rows, the playmat, the deck and
-## monster-deck backs and the discard card's flag; cards already drawn keep
-## theirs. A set before `add_child` only saves that second layout pass.
+## monster-deck backs and the flag (`Card.is_viewers_card`) of the discard
+## card and the hand's cards (hunterdurbin/godzilla-sim-issue-tracker#302:
+## SeatContainer's side swap); field cards already drawn keep theirs. A set
+## before `add_child` only saves that second layout pass.
 ## 0 until set (a bare board's).
 var viewer_seat: int = 0:
 	set(value):
@@ -729,7 +731,7 @@ func is_viewers_board() -> bool:
 
 ## Lays out what depends on whose board this is (`viewer_seat`), from the
 ## scene's state each time: the rage and CP rows, the playmat, the card
-## backs drawn so far and the discard card's back.
+## backs drawn so far and the discard and hand cards' flag.
 func _apply_viewer_layout() -> void:
 	var is_viewers := is_viewers_board()
 	if _rage_rows:
@@ -757,6 +759,9 @@ func _apply_viewer_layout() -> void:
 			back.texture = _get_card_back_texture()
 	if _discard_card:
 		_discard_card.is_viewers_card = is_viewers
+	if hand_manager:
+		for card: Control in hand_manager.get_cards():
+			card.is_viewers_card = is_viewers
 
 
 func _apply_custom_playmat() -> void:

@@ -36,6 +36,11 @@ func _init(on_board: PlayerBoardScript) -> void:
 	board = on_board
 
 
+## On its board's side: the board's `is_viewers_board`.
+func is_viewers_side() -> bool:
+	return board.is_viewers_board()
+
+
 ## A sync removes `card` from the hand (before it is freed).
 func note_departed(card: Control) -> void:
 	_departed_now.renew()
