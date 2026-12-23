@@ -5,6 +5,10 @@ extends Control
 ## stepping forward/back shows each card play, draw, etc.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+## The seat a replay is watched from: its boards' `viewer_seat` (seat 1's
+## board is mirrored on top), not NetworkManager's seat
+## (hunterdurbin/godzilla-sim-issue-tracker#286).
+const REPLAY_VIEWER_SEAT := 0
 
 var _replay: ReplayData
 var _snapshot_index: int = 0
@@ -100,13 +104,10 @@ func _ready() -> void:
 		_wire_pad_mesh()
 		return
 
-	# Reset local_player_id so PlayerBoard layouts are correct
-	# (may be stale from loading a save as player 2)
-	NetworkManager.local_player_id = 0
-
-	# Create player boards
+	# Create player boards, watched from seat 0 (seat 1 mirrored on top)
 	var seat1_board: Control = player_board_scene.instantiate()
 	seat1_board.player_id = 1
+	seat1_board.viewer_seat = REPLAY_VIEWER_SEAT
 	seat1_board.is_mirrored = true
 	seat1_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_column.add_child(seat1_board)
@@ -118,6 +119,7 @@ func _ready() -> void:
 
 	var seat0_board: Control = player_board_scene.instantiate()
 	seat0_board.player_id = 0
+	seat0_board.viewer_seat = REPLAY_VIEWER_SEAT
 	seat0_board.is_mirrored = false
 	seat0_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board_column.add_child(seat0_board)

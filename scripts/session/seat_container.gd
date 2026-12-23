@@ -100,6 +100,8 @@ func _auto_instantiate_player_board() -> void:
 		pb.player_id = get_player_id()
 	if "is_mirrored" in pb:
 		pb.is_mirrored = (role == Role.OPPONENT)
+	if "viewer_seat" in pb:
+		pb.viewer_seat = _local_seat()
 	# Position the runtime-instantiated board to fill the seat. Designer
 	# can override by manually placing a PlayerBoard child instead.
 	if pb is Control:
@@ -113,7 +115,7 @@ func _auto_instantiate_player_board() -> void:
 ## NetworkManager state. Modules call this in `_try_bind()` to set their
 ## initial `player_id`, then re-call from `role_changed` to update.
 func get_player_id() -> int:
-	var local: int = NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0
+	var local := _local_seat()
 	match role:
 		Role.LOCAL: return local
 		Role.OPPONENT: return 1 - local
@@ -137,3 +139,8 @@ func swap() -> void:
 		Role.OPPONENT: role = Role.LOCAL
 		Role.PLAYER_0: role = Role.PLAYER_1
 		Role.PLAYER_1: role = Role.PLAYER_0
+
+
+## This peer's seat at the current NetworkManager state (0 before one is set).
+func _local_seat() -> int:
+	return NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0

@@ -109,6 +109,7 @@ func build(seats: int, local_seat: int) -> void:
 		pboard.name = "Player%dBoard" % (seat + 1)
 		pboard.player_id = seat
 		pboard.is_mirrored = seat != local_seat
+		pboard.viewer_seat = local_seat
 		(column if seat == local_seat else _row).add_child(pboard)
 		# A hand laid out as the scene's (Player1Hand: horizontal, its spacing).
 		var template: CardManager = _board.hand_for(0)
