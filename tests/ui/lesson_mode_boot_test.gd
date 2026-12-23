@@ -44,6 +44,9 @@ func _hand_face_down(hand: Node) -> Array[bool]:
 
 
 func _ready() -> void:
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
+	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	NetworkManager.mode = NetworkManager.Mode.LESSON
 	NetworkManager.local_player_id = NetworkManager.LESSON_HUMAN_SEAT
 	await get_tree().process_frame

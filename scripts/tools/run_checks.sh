@@ -83,6 +83,7 @@ CHECKS=(
 	'check_tutorial_step_keys.py'
 	'check_rank_up_rule_owner.py'
 	'check_flight_place_methods.py'
+	'check_ui_test_flight_mode.py'
 	'check_game_board_forwarders.py'
 	'check_log_message_tokens.py'
 	'check_log_kinds.py'
