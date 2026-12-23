@@ -567,23 +567,20 @@ static func put_card(fly: Control, xf: Transform2D) -> void:
 
 
 ## Card `k` of `entry` takes off its leaving place (`LeavingHold.take_off`).
-## A stand-in the place hands over is the queue's from now on. At speed Off
-## (switched to mid-queue) the card lands with no flight and no pose asked:
-## its leg loses its stage first, so the place stands nothing in
-## (`FlightLeg.stage`).
+## A stand-in the place hands over is the queue's from now on; a leg taken
+## on (`FlightLeg.taken_on`) has its card handed on by the flight before it
+## (`Entry.next`), and its place hands nothing over. At speed Off (switched
+## to mid-queue) the card lands with no flight and no pose asked: its leg
+## loses its stage first, so the place stands nothing in (`FlightLeg.stage`).
 func _take_off_place(entry: Entry, k: int) -> void:
 	if entry.leaving == null:
 		return
 	if _group_speed <= 0.0:
 		entry.leaving.leg.stage = null
 	var handed := entry.leaving.take_off(k)
-	if handed == null:
-		return
-	if entry.stand_ins[k] == null:
+	if handed:
 		entry.stand_ins[k] = handed
 		_flying.append(handed)
-	else:
-		handed.queue_free() # a flight before it handed its card on (`Entry.next`)
 
 
 ## Drop everything queued or flying, show every held card and count
@@ -835,17 +832,6 @@ static func is_field_area(area: String) -> bool:
 	return FieldHolds.areas().has(area)
 
 
-## Where a Showcase lands a card of `natural` size at `pose`, a pose of the
-## place at `loc`: a field place's pose carries its fit
-## (`FlightPose.card_xf`); any other place's rect is fitted card-shaped
-## (FieldPlace.fitted_xf; only LegacyPlace's raw geometry, until
-## hunterdurbin/godzilla-sim-issue-tracker#266 step 5).
-static func _showcase_card_at(pose: FlightPose, natural: Vector2, loc: Dictionary) -> Transform2D:
-	if is_field_area(LogPlace.area_of(loc)):
-		return pose.card_xf(natural)
-	return FieldPlace.fitted_xf(pose.rect(), natural)
-
-
 func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	var id := str(entry.ids()[k])
 	# A play from the discard pile: the pile stops showing it now; an
@@ -875,8 +861,8 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 	var turned := int(fly.card_data.get("card_type", -1)) == CardEnums.CardType.STRATEGY \
 			if "card_data" in fly else false
 	var mid_xf := _showcase_xf(natural, turned)
-	var land_xf := _showcase_card_at(landing, natural, entry.to()) if landing and landing.shown \
-			else mid_xf
+	# Its place's pose carries the fit (a field place's, a card-shaped pile's).
+	var land_xf := landing.card_xf(natural) if landing and landing.shown else mid_xf
 	if entry.stand_ins[k] == null:
 		var stood: FlightPose = entry.leaving.pose(k) if entry.leaving else null
 		if entry.comes_back() and target:

@@ -98,9 +98,10 @@ func _leaving_pose(held: LeavingHold, _k: int) -> FlightPose:
 	return pose_at(held.leg.kind == FlightQueue.KIND_SHOWCASE)
 
 
-## The pile's rect, face up (a public pile).
-func _arriving_pose(_held: ArrivingHold, _k: int) -> FlightPose:
-	return pose_at(false)
+## The pile's rect, face up (a public pile); card-shaped for a Showcase
+## (an activation's card coming back to the pile).
+func _arriving_pose(held: ArrivingHold, _k: int) -> FlightPose:
+	return pose_at(held.leg.kind == FlightQueue.KIND_SHOWCASE)
 
 
 ## The index of the last card of `cards` with instance id `id`; for a blank
