@@ -17,7 +17,7 @@ extends Node
 ## Destructive row buttons are never pressed (real replay/save directories).
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/ExtrasPadNavTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> ExtrasPadNavTest
 
 func _tick(frames: int) -> void:
 	for i in range(frames):

@@ -22,7 +22,7 @@ extends Node
 ## - the allowed click on Zone 2 plays the card.
 ##
 ## Run:
-##   godot --headless --quit-after 6000 res://tests/ui/IntentPolicyBoardTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> IntentPolicyBoardTest
 ## Done = INTENT_POLICY_BOARD_PASS (exit 0).
 
 const ZONE_2 := 1 # Zone index of Zone 2

@@ -13,7 +13,7 @@ extends Node
 ##     B restores the focus that opened the gallery.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/ReplayViewerPadNavTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> ReplayViewerPadNavTest
 
 func _tick(frames: int) -> void:
 	for i in range(frames):

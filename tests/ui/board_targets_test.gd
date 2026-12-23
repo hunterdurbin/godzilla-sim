@@ -10,7 +10,7 @@ extends Node
 ## FAB is collapsed (the #156 mobile stall).
 ##
 ## Run:
-##   godot --headless --quit-after 6000 res://tests/ui/BoardTargetsTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> BoardTargetsTest
 ## Prints BOARD_TARGETS_TEST_PASS on success.
 
 ## The convention names of docs/tutorial/README.md § Conventions, written

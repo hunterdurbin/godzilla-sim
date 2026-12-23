@@ -16,7 +16,7 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##     by click, pad A on the focused button: Continue, or Lessons on the
 ##     last lesson) tears the match down.
 ##
-##   godot --path . res://tests/ui/LessonPlaythroughTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonPlaythroughTest
 ## Env: LESSON_PATH (default Lesson 05), LESSON_NUMBER (default 5),
 ## LESSON_TEST_INPUT=pad (controller) or =drag (the mouse, a card play
 ## dragged from the hand onto its zone), LESSON_TEST_MOBILE=1 (mobile layout),

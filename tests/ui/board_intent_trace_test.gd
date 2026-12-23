@@ -23,7 +23,7 @@ extends Node
 ## slot. Later router tickets (R8) extend the golden with their paths.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/BoardIntentTraceTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> BoardIntentTraceTest
 ## Done = BOARD_INTENT_TRACE_PASS (exit 0).
 
 ## Records every intent the router asks about, and allows it — except a
