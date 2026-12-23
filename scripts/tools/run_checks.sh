@@ -53,6 +53,7 @@ GHA=0
 # (hunterdurbin/godzilla-sim-issue-tracker#47).
 CHECKS=(
 	'check_engine_private_calls.py'
+	'check_layering.py'
 	'check_effect_handler_card_api.py'
 	'check_card_monster_zone_checks.py'
 	'check_card_duplicate_helpers.py'
