@@ -71,8 +71,12 @@ func _open(replay: ReplayData) -> void:
 	await get_tree().process_frame
 
 
-func _drained() -> void:
+## Waits until the queue drains; `each_frame`, when given, is called every
+## frame until then (first before anything waits).
+func _drained(each_frame: Callable = Callable()) -> void:
 	for _i in range(240):
+		if each_frame.is_valid():
+			each_frame.call()
 		if not _viewer._flights.is_busy():
 			return
 		await get_tree().process_frame
@@ -224,3 +228,27 @@ func test_a_card_leaving_a_hand_takes_off_from_its_hand_panel_card() -> void:
 	assert_vector(fly.global_position).is_equal_approx(at, Vector2(1, 1))
 	assert_bool(fly.is_face_down).is_false()
 	await _drained()
+
+
+func test_a_flight_is_the_viewers_card_only_on_the_replay_viewers_seat() -> void:
+	# The replay watches from REPLAY_VIEWER_SEAT (seat 0): custom card-back
+	# mode 1 shows the custom back on seat 0's flights only
+	# (hunterdurbin/godzilla-sim-issue-tracker#302). Snapshot 1 draws for
+	# both seats.
+	var replay := _replay(false)
+	var snap: Dictionary = replay.snapshots[1]
+	snap["players"][1] = _player(1, 3, 4)
+	snap["flights"] = [
+		_draw_flight(["%s_0_1" % _battle_id]),
+		CardFlight.make(["%s_1_2" % _battle_id], LogPlace.location(1, LogPlace.AREA_DECK),
+				LogPlace.location(1, LogPlace.AREA_HAND), CardFlight.CAUSE_DRAW, 2),
+	]
+	await _open(replay)
+	_viewer._flights.speed_override = 1.0
+	_viewer._on_next_pressed()
+
+	var flags := {}
+	await _drained(func() -> void:
+		for fly: Control in BoardReads.stand_ins(_viewer):
+			flags[str(fly.card_data.get("id", ""))] = fly.is_viewers_card)
+	assert_dict(flags).is_equal({"%s_0_1" % _battle_id: true, "%s_1_2" % _battle_id: false})

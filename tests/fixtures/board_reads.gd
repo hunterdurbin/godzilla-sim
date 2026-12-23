@@ -45,6 +45,13 @@ static func card_at(board: PlayerBoardScript, area: String, index: int) -> Contr
 	return place.slot_card() if place else null
 
 
+## The texture a Card shows as its back (Background/CardBack): the custom
+## or the default back, for custom card-back mode 1; null for none.
+static func card_back_texture(card: Control) -> Texture2D:
+	var back := card.get_node_or_null("Background/CardBack") as TextureRect
+	return back.texture if back else null
+
+
 ## The flying cards drawn on `stage` (top_level, not freed), in tree order:
 ## the stand-ins places made and have not handed over, and the queue's
 ## flights.

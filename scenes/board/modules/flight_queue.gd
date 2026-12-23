@@ -468,6 +468,7 @@ func _hold(entry: Entry, at: Dictionary, leaving_end: bool, taken_on: bool = fal
 		return null
 	var leg := entry.leg(at, leaving_end, _board)
 	leg.taken_on = taken_on
+	leg.is_viewers_side = place.is_viewers_side()
 	return place.hold(leg)
 
 
@@ -520,9 +521,10 @@ func _pending_to(loc: Dictionary, top_id: String) -> Entry:
 
 
 ## A flying card on top of the board, showing `id` (`card_data` when the
-## board had it, else looked up), face down when `face_down`.
-func _spawn(id: String, card_data: Dictionary, face_down: bool) -> Control:
-	var fly := make_card(_board, id, card_data, face_down)
+## board had it, else looked up), face down when `face_down`; the viewer's
+## card when `is_viewers` (`make_card`; `_is_viewers_entry`).
+func _spawn(id: String, card_data: Dictionary, face_down: bool, is_viewers: bool) -> Control:
+	var fly := make_card(_board, id, card_data, face_down, is_viewers)
 	_flying.append(fly)
 	return fly
 
@@ -531,9 +533,15 @@ func _spawn(id: String, card_data: Dictionary, face_down: bool) -> Control:
 ## queue flies, and what a place stands in for a card it holds
 ## (`LeavingHold.take_off` hands it over). Shows `id` (`card_data` when the
 ## place had it, else looked up), face down when `face_down` or the id is
-## hidden; it ignores the mouse.
-static func make_card(stage: Node, id: String, card_data: Dictionary, face_down: bool) -> Control:
+## hidden; it ignores the mouse. `is_viewers` is its `Card.is_viewers_card`:
+## whether the place it flies for is on the viewer's side
+## (`FlightPlace.is_viewers_side`), so custom card-back mode 1 shows the
+## custom back only on the viewer's cards
+## (hunterdurbin/godzilla-sim-issue-tracker#302).
+static func make_card(stage: Node, id: String, card_data: Dictionary, face_down: bool,
+		is_viewers: bool) -> Control:
 	var fly: Control = CARD_SCENE.instantiate()
+	fly.is_viewers_card = is_viewers
 	fly.top_level = true
 	# Card.tscn turns about its middle (hover); a flight's transforms place
 	# its top-left corner.
@@ -549,11 +557,13 @@ static func make_card(stage: Node, id: String, card_data: Dictionary, face_down:
 
 
 ## A place's stand-in for a card it holds (`LeavingHold.take_off` hands it
-## over): `make_card` under `stage`, standing where `pose` says, scaled to
-## its size.
-static func stand_in(stage: Node, id: String, card_data: Dictionary, face_down: bool,
+## over) of leaving end `leg`: `make_card` under the leg's stage, the
+## viewer's card when its place is on the viewer's side
+## (`FlightLeg.is_viewers_side`), standing where `pose` says, scaled to its
+## size. The caller checks the leg has a stage.
+static func stand_in(leg: FlightLeg, id: String, card_data: Dictionary, face_down: bool,
 		pose: FlightPose) -> Control:
-	var fly := make_card(stage, id, card_data, face_down)
+	var fly := make_card(leg.stage, id, card_data, face_down, leg.is_viewers_side)
 	put_card(fly, pose.card_xf(fly.size))
 	return fly
 
@@ -705,7 +715,8 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 		return
 	var from_xf: Transform2D
 	if fly == null:
-		fly = _spawn(id, landing.card_data, LogPlace.is_hidden_area(from) and not entry.is_revealed())
+		fly = _spawn(id, landing.card_data, LogPlace.is_hidden_area(from) and not entry.is_revealed(),
+				_is_viewers_entry(entry))
 		from_xf = stood.card_xf(fly.size)
 	else:
 		from_xf = Transform2D(fly.rotation, fly.scale, 0.0, fly.position)
@@ -748,7 +759,7 @@ func _take_off_flip(entry: Entry, k: int, epoch: int) -> void:
 		return
 	var toward := signf((_board as Control).get_global_rect().get_center().x - rect.get_center().x)
 	rect.position.x += toward * k * rect.size.x * FLIP_SPREAD
-	var fly := _spawn(str(entry.ids()[k]), {}, true)
+	var fly := _spawn(str(entry.ids()[k]), {}, true, _is_viewers_entry(entry))
 	var natural: Vector2 = fly.size
 	var xf := _rect_xf(rect, natural)
 	_place(0.0, fly, xf, xf, natural)
@@ -862,7 +873,7 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 			fly.set_card_data_dict(data)
 			fly.set_face_down(false)
 	else:
-		fly = _spawn(id, data, false)
+		fly = _spawn(id, data, false, _is_viewers_entry(entry))
 	var natural: Vector2 = fly.size
 	var turned := int(fly.card_data.get("card_type", -1)) == CardEnums.CardType.STRATEGY \
 			if "card_data" in fly else false
@@ -1033,6 +1044,20 @@ static func _ignore_mouse(node: Node) -> void:
 		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in node.get_children():
 		_ignore_mouse(child)
+
+
+## Whether the card `entry` spawns (no place stood it in) is the viewer's:
+## its leaving place's answer (`FlightPlace.is_viewers_side`), else, with no
+## place where it leaves (a token's `from`), its arriving place's; true with
+## neither (`Card.is_viewers_card`'s default). A flight onto another seat's
+## board (the victory step) keeps the sleeve of the side it left on
+## purpose: the card is still its owner's.
+func _is_viewers_entry(entry: Entry) -> bool:
+	if entry.leaving:
+		return entry.leaving.leg.is_viewers_side
+	if entry.arriving:
+		return entry.arriving.leg.is_viewers_side
+	return true
 
 
 func _player_boards() -> Array[PlayerBoardScript]:
