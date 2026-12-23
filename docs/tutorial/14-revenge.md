@@ -31,7 +31,7 @@ Turn **17** · turn player **P1** · phase **MAIN**, sub-phase 0 (the F4 Turn di
 - Monster deck: ESD05-002 King Ghidorah(1991)
 - Zones: Zone 4: EBP02-058 Dorat (battle 2, CP 1,000, inv 1); every other zone empty
 - Strategy zones: both empty
-- Hand (7): ESD05-004 Godzillasaurus (battle 5, CP 3,000, inv 1); ESD05-004 Godzillasaurus (battle 5, CP 3,000, inv 1); ESD05-003 Dorat (battle 3, CP 2,000, inv 1); EBP02-071 Godzilla vs. King Ghidorah (strategy 4, inv 1); ESD05-005 Constructed Future (strategy 6, inv 2); EBP02-058 Dorat (battle 2, CP 1,000, inv 1); EBP02-046 King Ghidorah(1965) (monster III, threat 23,000, inv 1)
+- Hand (7): ESD05-004 Godzillasaurus (battle 5, CP 3,000, inv 1); ESD05-004 Godzillasaurus (battle 5, CP 3,000, inv 1); ESD05-003 Dorat (battle 3, CP 2,000, inv 1); EBP02-071 Godzilla vs. King Ghidorah (strategy 4, inv 1); ESD05-005 Engineered Future (strategy 6, inv 2); EBP02-058 Dorat (battle 2, CP 1,000, inv 1); EBP02-046 King Ghidorah(1965) (monster III, threat 23,000, inv 1)
 - Discard pile (2): ESD05-001 King Ghidorah(1991); EBP02-046 King Ghidorah(1965)
 - Deck (40, top → bottom): positions 1–40: the rest of the list in card-id order — EBP02-045 ×4, EBP02-046 ×2, EBP02-047 ×3, EBP02-048 ×3, EBP02-049 ×4, EBP02-058 ×2, EBP02-065 ×2, EBP02-066 ×3, EBP02-068 ×2, EBP02-071 ×2, EPR-014 ×2, ESD05-001 ×2, ESD05-002 ×2, ESD05-003 ×3, ESD05-004 ×2, ESD05-005 ×2
 

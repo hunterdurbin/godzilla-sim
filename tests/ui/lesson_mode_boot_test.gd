@@ -18,7 +18,7 @@ extends Node
 ## Set VERIFY_SHOT_DIR to capture a screenshot (headful runs only).
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/LessonModeBootTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonModeBootTest
 
 const LESSON_SNAPSHOT := "res://assets/tutorial/boards/lesson_05_battle_card.json"
 
@@ -44,6 +44,9 @@ func _hand_face_down(hand: Node) -> Array[bool]:
 
 
 func _ready() -> void:
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
+	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	NetworkManager.mode = NetworkManager.Mode.LESSON
 	NetworkManager.local_player_id = NetworkManager.LESSON_HUMAN_SEAT
 	await get_tree().process_frame
@@ -52,21 +55,21 @@ func _ready() -> void:
 	await _tick(30) # solo-style boot + layout settle
 
 	# --- Scripted seat: no bot, hand face down; the human's face up ---
-	assert(board.is_lesson_game, "board did not boot as a lesson")
-	assert(board.bot_player == null, "a lesson started a bot")
-	var p2_hand := _hand_face_down(board.player2_hand)
+	assert(board.session.table.is_lesson(), "board did not boot as a lesson")
+	assert(board.session.bot_player == null, "a lesson started a bot")
+	var p2_hand := _hand_face_down(board.hand_for(1))
 	assert(not p2_hand.is_empty() and not p2_hand.has(false),
 		"scripted seat's hand is not face down: %s" % str(p2_hand))
-	var p1_hand := _hand_face_down(board.player1_hand)
+	var p1_hand := _hand_face_down(board.hand_for(0))
 	assert(not p1_hand.is_empty() and not p1_hand.has(true),
 		"human's hand is not face up: %s" % str(p1_hand))
-	assert(board._session.is_automated_seat(1), "seat 1 is not automated")
-	assert(not board._session.is_automated_seat(0), "the human's seat is automated")
+	assert(board.session.is_automated_seat(1), "seat 1 is not automated")
+	assert(not board.session.is_automated_seat(0), "the human's seat is automated")
 	assert(board.log_view.viewer_seat == 0, "log shows the scripted seat's hidden cards")
-	assert(board.replay_recorder == null, "a lesson recorded a replay")
+	assert(board.session.replay_recorder == null, "a lesson recorded a replay")
 
 	# --- System menu ---
-	assert(board._sys_menu._save_game_button == null, "Save Game shown in a lesson")
+	assert(board.system_menu.save_game_button == null, "Save Game shown in a lesson")
 	assert(not board.btn_concede.visible, "Concede shown in a lesson")
 	assert(not board.btn_export_log.visible, "Export Log shown in a lesson")
 	assert(not board.btn_rematch.visible, "rematch shown in a lesson")
@@ -74,7 +77,7 @@ func _ready() -> void:
 		"leave dialog still reads Leave game")
 	assert(board.btn_main_menu.text == tr("STR_GB_EXIT_LESSON"),
 		"Main Menu not renamed: %s" % board.btn_main_menu.text)
-	var restart: Button = board.btn_restart_lesson
+	var restart: Button = board.system_menu.restart_lesson_button
 	assert(restart != null and restart.visible, "no Restart button in a lesson")
 	assert(restart.text == tr("STR_GB_RESTART_LESSON"), "Restart label: %s" % restart.text)
 	await _shot("lesson_boot")
@@ -100,11 +103,12 @@ func _ready() -> void:
 	var loaded: GameBoard = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(loaded)
 	await _tick(30)
-	assert(not loaded.is_lesson_game, "a loaded lesson snapshot booted as a lesson")
-	assert(loaded.btn_restart_lesson == null or not loaded.btn_restart_lesson.visible,
+	assert(not loaded.session.table.is_lesson(), "a loaded lesson snapshot booted as a lesson")
+	var loaded_restart: Button = loaded.system_menu.restart_lesson_button
+	assert(loaded_restart == null or not loaded_restart.visible,
 		"a loaded lesson snapshot shows the lesson's Restart")
-	assert(loaded.turn_manager.flow_state == TurnManager.FlowState.AWAITING_ACTION,
-		"a loaded lesson snapshot never resumed: flow %d" % loaded.turn_manager.flow_state)
+	assert(loaded.session.turn_manager.flow_state == TurnManager.FlowState.AWAITING_ACTION,
+		"a loaded lesson snapshot never resumed: flow %d" % loaded.session.turn_manager.flow_state)
 
 	print("LESSON_MODE_BOOT_TEST_PASS")
 	NetworkManager.mode = NetworkManager.Mode.SOLO

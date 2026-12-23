@@ -75,6 +75,14 @@ signal counter_failed(player_id: int, total_cp: int, threat: int, rage_threat: i
 signal counter_succeeded(player_id: int, total_cp: int, threat: int, rage_threat: int, effect_threat: int)
 signal counter_immunity_triggered(player_id: int, total_cp: int, threshold: int)
 signal counter_prevented(player_id: int)
+## The turn player's counter opponent for this counter phase, chosen before
+## its 7.4.1 check timing (AT-5.4.1; hunterdurbin/godzilla-sim-issue-tracker#211
+## row 16). At Head-to-head, the opponent.
+signal counter_opponent_chosen(turn_player_id: int, opponent_id: int)
+## `player_id` scored `points` counter points (the countered monster's rank)
+## and now holds `total` (AT-5.4.3; hunterdurbin/godzilla-sim-issue-tracker#211
+## row 17). All Together only.
+signal counter_points_scored(player_id: int, points: int, total: int)
 signal play_cancelled(player_id: int)
 ## A card's ability starts resolving (trigger, standby entry, <Revenge>,
 ## <When Invading>, alternate play cost, ...). Restoring an outer effect
@@ -94,3 +102,22 @@ signal passive_applied(player_id: int, card_id: String, kind: String)
 ## Rows: { player_id, base_id, label, status: "resolving"|"pending", location }.
 ## Emitted with [] when the stack drains.
 signal effect_stack_changed(stack: Array)
+## A zone-mutation primitive moved cards (a CardFlight Dictionary, emitted
+## through `CardFlight.emit`; ADR 0012). Emitted after the move, with full
+## ids: a consumer that shows or sends it applies `CardFlight.for_viewer`.
+## Consumers: the board's FlightQueue, MultiplayerSync (host), the replay
+## recorder.
+signal card_flight(flight: Dictionary)
+@warning_ignore_restore("unused_signal")
+
+## The last flight group handed out (`next_flight_group`): flights of one
+## engine operation share a group (CardFlight). Not game state — only an
+## ordering label for presentation.
+var _flight_group: int = 0
+
+
+## A new flight group for one engine operation (CardFlight.emit takes one
+## per call unless its caller passes one: an operation of several flights).
+func next_flight_group() -> int:
+	_flight_group += 1
+	return _flight_group

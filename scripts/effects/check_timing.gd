@@ -11,6 +11,9 @@ extends RefCounted
 ## any abilities in standby, picks one of ALL of theirs (10.4.3.2), otherwise
 ## the non-turn player picks one of theirs (10.4.3.3); repeat until none
 ## remain (10.4.3.4). Abilities triggered while one resolves join the pool.
+## At an All Together table "turn player, then non-turn player" — here and
+## for the crush — is clockwise from the turn player (AT-6.3.1,
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 15).
 ##
 ## An effect that reaches "Then," performs the same rule actions once at that
 ## point (5.20.1.1, `perform_rule_actions` via EffectHandler.reach_then);
@@ -35,8 +38,10 @@ extends RefCounted
 ## (read-only via active_player_id / active_card).
 ##
 ## Dependencies (wired by EffectHandler.setup): game_state, the destroy
-## module (crush), the leave module (11.4 illegal cards), and the facade `h` for what it owns — the order-choice
-## prompt, the highlight signals and the GameEvents bus.
+## module (crush), the leave module (11.4 illegal cards), and the facade
+## `h` for what it owns — the order-choice prompt, the highlight signals,
+## the GameEvents bus and the change finish (`h.change_finish`: the
+## activation flight, an illegal strategy-zone card).
 
 ## open_ability_entry's `cause` for an ability resolved on the spot: the
 ## cause scope open now.
@@ -158,8 +163,9 @@ func note_passive_applied(player_id: int, card_data: Dictionary, kind: String) -
 ## card and kind within one cause: a prompt that leaves out three protected
 ## cards names their protector once. (A stop before a player action's own
 ## line, during its cost, sits at the level it is emitted at, like the cost
-## lines: CauseScope.)
-func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String) -> void:
+## lines: CauseScope.) `rank` > 0 names the original rank a per-card
+## strategy lock stopped (EBP05-045; GameLog.continuous_stop).
+func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String, rank: int = 0) -> void:
 	if card_data.is_empty():
 		return
 	if h != null:
@@ -171,7 +177,7 @@ func note_passive_stopped(player_id: int, card_data: Dictionary, kind: String) -
 		if cause < 0 or not _stops_logged.has(key):
 			if cause >= 0:
 				_stops_logged[key] = true
-			h.log_message.emit(GameLog.continuous_stop(player_id, str(card_data.get("id", "")), kind))
+			h.log_message.emit(GameLog.continuous_stop(player_id, str(card_data.get("id", "")), kind, rank))
 	note_passive_applied(player_id, card_data, kind)
 
 
@@ -217,16 +223,17 @@ func run_effect(player_id: int, card: Dictionary, callback: Callable, method: St
 
 
 func _run_ability(player_id: int, card: Dictionary, callback: Callable, method: String,
-		cause: int, from: int, keywords: Dictionary = {}) -> void:
+		cause: int, from: int, keywords: Dictionary = {}, by_play: bool = false) -> void:
 	## Resolve one ability: mark it active, open its ability resolution entry
-	## (in `cause`, open_ability_entry), announce it, await it, then restore
+	## (in `cause`, open_ability_entry; `by_play`: StandbyEntry.by_play),
+	## announce it, await it, then restore
 	## the ability that was active before (or clear). Abilities submitted
 	## meanwhile queue for the next check timing.
 	var saved_player_id: int = _active_player_id
 	var saved_card: Dictionary = _active_card
 	_active_player_id = player_id
 	_active_card = card
-	var eid := open_ability_entry(player_id, card, method, cause, from, keywords)
+	var eid := open_ability_entry(player_id, card, method, cause, from, keywords, by_play)
 	note_effect_resolving(player_id, card)
 	var saved_controller := open_controller(player_id, card)
 	await callback.call()
@@ -257,7 +264,7 @@ func close_controller(saved: Dictionary) -> void:
 
 
 func open_ability_entry(player_id: int, card: Dictionary, method: String, cause: int = CAUSE_OPEN,
-		from: int = -1, keywords: Dictionary = {}) -> int:
+		from: int = -1, keywords: Dictionary = {}, by_play: bool = false) -> int:
 	## An ability of `card` starts resolving: open its ability resolution
 	## entry (GameLog.ability_resolved, GLOSSARY) and its cause scope
 	## (ADR 0007). `cause` is the scope it belongs in — a standby entry's
@@ -265,11 +272,38 @@ func open_ability_entry(player_id: int, card: Dictionary, method: String, cause:
 	## the spot — and `from` the entry that triggered it; `keywords` the
 	## condition keywords that gated it (TriggerMatch.keywords). Returns the
 	## entry's eid for close_ability_entry (-1 without a handler).
+	## Settles a Change.activation first (ChangeFinish, ADR 0013): its card
+	## flight, CardFlight.CAUSE_ACTIVATE from = to = where `card` sits, marked
+	## KEY_BY_PLAY when `by_play`: its card's own play set the ability off
+	## (`_settle_activation`).
 	if h == null:
 		return -1
+	_settle_activation(player_id, card, by_play)
 	var scope := h.log_scope
 	return scope.open_resolution(GameLog.ability_resolved(player_id, str(card.get("id", "")), method, keywords),
 			scope.current_cause() if cause == CAUSE_OPEN else cause, from)
+
+
+func _settle_activation(player_id: int, card: Dictionary, by_play: bool) -> void:
+	## The resolving ability's card is showcased where it sits and returns
+	## there: one ACTIVATION change settled (Change.activation, a
+	## CAUSE_ACTIVATE flight from = to;
+	## hunterdurbin/godzilla-sim-issue-tracker#239 row 4). Its master's side
+	## is looked at first: monster cards carry no per-copy id, so both seats
+	## may hold the same one. A card on no board place (in the resolution
+	## area) or in a hidden area (a hand, a deck) flies nothing.
+	if game_state == null or h.change_finish == null:
+		return
+	var id := str(card.get("id", ""))
+	var at: Dictionary = {}
+	if player_id >= 0 and player_id < game_state.players.size():
+		at = LogPlace.index_all([game_state.players[player_id]]).get(id, {})
+	if at.is_empty():
+		at = LogPlace.index_all(game_state.players).get(id, {})
+	if LogPlace.is_hidden_area(at):
+		return # a card in a hand or deck shows nothing on the board
+	if not at.is_empty():
+		h.change_finish.settle(ChangeFinish.Change.activation(card, at, by_play))
 
 
 func close_ability_entry(eid: int, drop_if_empty: bool = false) -> void:
@@ -323,10 +357,11 @@ func perform_rule_actions() -> void:
 	while changed:
 		changed = false
 		# Interrupt rule actions first (11.1.2.1): crush rule (11.3)
-		if not _crush_both().is_empty():
+		if not _crush_every_player().is_empty():
 			changed = true
-		# Non-interrupt rule actions
-		for pid in range(2):
+		# Non-interrupt rule actions, performed simultaneously (10.4.3.1):
+		# every seat, in seat order.
+		for pid in range(game_state.seat_count()):
 			if _resolve_illegal_cards(game_state.players[pid]):
 				changed = true
 
@@ -334,8 +369,8 @@ func perform_rule_actions() -> void:
 func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome]:
 	## Perform the crush rule (11.3, an interrupt rule action, 11.1.2.1) now:
 	## destroy the battle card sharing a zone with the monster, for one
-	## player, or for both with the turn player first (11.1.2.1.1) when
-	## player_id < 0.
+	## player, or for every player with the turn player first (11.1.2.1.1;
+	## clockwise at All Together, _crush_every_player) when player_id < 0.
 	##
 	## The zone-write hook: every engine operation that writes a player's
 	## zones or monster position (EnterZone, CardMover, MonsterMover,
@@ -367,7 +402,7 @@ func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome
 	## MonsterMover reads it for <When invading>'s crush_destroyed_battle_card.
 	## Emits battle_card_crushed (GameEvents).
 	if player_id < 0:
-		return _crush_both()
+		return _crush_every_player()
 	var crushed: Dictionary[int, DestructionEngine.Outcome] = {}
 	var outcome := _check_crush_for_player(player_id)
 	if outcome:
@@ -375,12 +410,14 @@ func crush_now(player_id: int = -1) -> Dictionary[int, DestructionEngine.Outcome
 	return crushed
 
 
-func _crush_both() -> Dictionary[int, DestructionEngine.Outcome]:
-	## Crush for the turn player, then the non-turn player (11.1.2.1.1).
+func _crush_every_player() -> Dictionary[int, DestructionEngine.Outcome]:
+	## Crush for the turn player, then the non-turn player (11.1.2.1.1); at
+	## an All Together table, clockwise from the turn player (AT-6.3.1,
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 15).
 	## Returns each crushed player's destroy outcome (empty: no card left
 	## the field).
 	var crushed: Dictionary[int, DestructionEngine.Outcome] = {}
-	for pid: int in [game_state.current_player_id, 1 - game_state.current_player_id]:
+	for pid in game_state.seat_order_from(game_state.current_player_id):
 		var outcome := _check_crush_for_player(pid)
 		if outcome:
 			crushed[pid] = outcome
@@ -417,7 +454,10 @@ func _check_crush_for_player(player_id: int) -> DestructionEngine.Outcome:
 func _resolve_illegal_cards(player: PlayerState) -> bool:
 	## Rule 11.4 - Illegal Cards (non-interrupt rule action).
 	## A strategy or monster card on top of a zone's stack → discard, with
-	## the stack under it. Non-strategy cards in strategy zones → discard.
+	## the stack under it (a Leave, its line handed to the Leave's settle).
+	## Non-strategy cards in strategy zones → discard (Change.stack_discarded:
+	## no Leave, nothing reported, settled after the write: ChangeFinish, ADR
+	## 0013). Each flies there (CardFlight.CAUSE_ILLEGAL_CARD).
 	var changed := false
 
 	# 11.4.1: "If any zone has strategy cards that are not stacked under
@@ -430,8 +470,8 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 			continue
 		var top_card := player.get_zone_top_card(i)
 		if CardUtils.is_strategy(top_card) or CardUtils.is_monster(top_card):
-			h.log_message.emit(GameLog.illegal_card_discarded(player.player_id, top_card.get("id", ""), i))
-			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DISCARD)
+			leave_zone.leave(player.player_id, i, LeaveZone.Destination.DISCARD, CardFlight.CAUSE_ILLEGAL_CARD,
+					GameLog.illegal_card_discarded(player.player_id, top_card.get("id", ""), i))
 			changed = true
 
 	# Check strategy zones: non-strategy cards are illegal
@@ -440,9 +480,11 @@ func _resolve_illegal_cards(player: PlayerState) -> bool:
 			continue
 		if player.strategy_zones[i].get("card_type") != CardEnums.CardType.STRATEGY:
 			var illegal := player.clear_strategy_zone(i)
-			if not PlayerState.is_token(illegal): # a token is banished (9.1.4.2)
-				h.log_message.emit(GameLog.strategy_left(player.player_id, illegal.get("id", "")))
 			CardMover.banish_or_discard(player, [illegal])
+			# A token is banished (9.1.4.2): stack_discarded logs no line for it.
+			h.change_finish.settle(ChangeFinish.Change.stack_discarded(player.player_id, [illegal],
+					LogPlace.location(player.player_id, LogPlace.AREA_STRATEGY, i), CardFlight.CAUSE_ILLEGAL_CARD,
+					GameLog.strategy_left(player.player_id, illegal.get("id", ""))))
 			changed = true
 
 	return changed
@@ -506,9 +548,7 @@ func _run_pass() -> void:
 			break
 
 		# 10.4.3.2 / 10.4.3.3: turn player first, else non-turn player.
-		var turn_pid: int = game_state.current_player_id
-		var chooser: int = turn_pid if _has_entries_for(pool, turn_pid) else 1 - turn_pid
-		var entry: StandbyEntry = await _choose_entry(chooser, pool)
+		var entry: StandbyEntry = await _choose_entry(_next_chooser(pool), pool)
 
 		# Keep the chosen entry visible as "resolving" through any nested
 		# prompts its callback opens.
@@ -518,7 +558,7 @@ func _run_pass() -> void:
 		# "Can only activate once per turn": playing it is the activation.
 		note_ability_activated(entry.player_id, entry.once_per_turn_key)
 		await _run_ability(entry.player_id, entry.card, entry.callback, entry.method,
-				entry.cause, entry.from, entry.keywords)
+				entry.cause, entry.from, entry.keywords, entry.by_play)
 
 		_stack_active = null
 		_publish_stack()
@@ -678,6 +718,20 @@ func _merge_pending(pool: Array) -> void:
 		return
 	pool.append_array(_pending)
 	_pending = []
+
+
+func _next_chooser(pool: Array) -> int:
+	## The player who plays the next ability of the non-empty `pool`: the
+	## turn player if they have one (10.4.3.2), else the non-turn player
+	## (10.4.3.3); at an All Together table, the first seat with one,
+	## clockwise from the turn player (AT-6.3.1,
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 15). Within that
+	## player's abilities, they choose (_choose_entry).
+	for pid in game_state.seat_order_from(game_state.current_player_id):
+		if _has_entries_for(pool, pid):
+			return pid
+	push_error("CheckTiming: no seat has an ability in the pool")
+	return (pool[0] as StandbyEntry).player_id
 
 
 static func _has_entries_for(pool: Array, player_id: int) -> bool:

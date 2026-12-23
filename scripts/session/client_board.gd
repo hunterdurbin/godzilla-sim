@@ -55,6 +55,14 @@ func show_strategy_target(_target_player_id: int, _valid_indices: Array[int], _p
 	pass
 
 
+## Choose one of `candidates` (player ids) as the opponent of an effect
+## (PlayerInput.choose_opponent; `kind` says what the answer names). Asked only at an All Together table, which
+## is local-only until phase 3 (hunterdurbin/godzilla-sim-issue-tracker#211
+## row 5): no RPC delivers it yet.
+func show_opponent_choice(_candidates: Array[int], _prompt: String, _kind: PlayerInput.OpponentChoice) -> void:
+	pass
+
+
 ## Reorder / discard `cards` (first = top of deck).
 func show_deck_arrange(_cards: Array[Dictionary], _prompt: String) -> void:
 	pass
@@ -111,6 +119,15 @@ func apply_monster_gradients() -> void:
 
 ## The host's player names, in seat order.
 func set_player_names(_names: Array[String]) -> void:
+	pass
+
+
+# --- Card flights ---
+
+## Card flights (CardFlight, decoded and blanked for this seat by the host)
+## piggybacked on a state broadcast, in order. They arrive before that
+## broadcast's state is applied.
+func play_flights(_flights: Array[Dictionary]) -> void:
 	pass
 
 

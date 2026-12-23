@@ -16,7 +16,7 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##     by click, pad A on the focused button: Continue, or Lessons on the
 ##     last lesson) tears the match down.
 ##
-##   godot --path . res://tests/ui/LessonPlaythroughTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonPlaythroughTest
 ## Env: LESSON_PATH (default Lesson 05), LESSON_NUMBER (default 5),
 ## LESSON_TEST_INPUT=pad (controller) or =drag (the mouse, a card play
 ## dragged from the hand onto its zone), LESSON_TEST_MOBILE=1 (mobile layout),
@@ -128,7 +128,7 @@ func _action_step(n: int, step: LessonStep) -> void:
 	# (Not while a board overlay is open: the step's prompt covers the
 	# board and has the press, so there is no off-target point.)
 	var off_target := _off_target_point(step)
-	if off_target != Vector2.INF and not _pad and not board.any_overlay_open():
+	if off_target != Vector2.INF and not _pad and not board.nav.any_overlay_open():
 		var pulses := layer.pulse_count
 		await _click(off_target)
 		_check(layer.pulse_count == pulses + 1, "step %d: a click off the targets did not pulse" % n)

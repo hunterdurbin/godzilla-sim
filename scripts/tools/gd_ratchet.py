@@ -262,6 +262,68 @@ def func_chunks(text):
             for name, c in acc.items()}
 
 
+def statements(lines):
+    """The logical statements of GDScript source lines: trailing comments
+    stripped, blank lines dropped, and a line that continues the one above
+    it (inside brackets or a multi-line string, after a trailing `\\`)
+    joined to it with a space. Indentation is not kept."""
+    return [text for _first, text in indexed_statements(lines)]
+
+
+def indexed_statements(lines):
+    """statements(lines), each as (first line index, text): the 0-based
+    index of the line the statement starts on, for reporting."""
+    out = []
+    for i, (line, cont) in enumerate(zip(lines, _continued(lines))):
+        s = strip_comment(line).strip()
+        if cont and out:
+            out[-1][1].append(s)
+        elif s:
+            out.append((i, [s]))
+    return [(i, " ".join(parts)) for i, parts in out]
+
+
+def blank_strings_and_comments(text):
+    """`text` with string contents (single, double, triple quoted) and
+    comments replaced by spaces; newlines and quote characters are kept, so
+    line numbers, columns and brackets stay where they were."""
+    out, i, n = [], 0, len(text)
+    quote = None
+    while i < n:
+        ch = text[i]
+        if quote:
+            if text.startswith(quote, i):
+                out.append(quote)
+                i += len(quote)
+                quote = None
+                continue
+            if ch == "\\" and i + 1 < n:
+                out.append("  " if text[i + 1] != "\n" else " \n")
+                i += 2
+                continue
+            out.append("\n" if ch == "\n" else " ")
+            i += 1
+            continue
+        if text.startswith('"""', i) or text.startswith("'''", i):
+            quote = text[i:i + 3]
+            out.append(quote)
+            i += 3
+            continue
+        if ch in "\"'":
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "#":
+            while i < n and text[i] != "\n":
+                out.append(" ")
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def func_signature(header):
     """(prefix, params, tail) of a one-line func header: params split at
     top-level commas, tail is what follows `)` (return type and `:`, plus an

@@ -4,33 +4,39 @@
 Crush (11.3) is an interrupt rule action (11.1.2.1): a battle card that ends
 up in the same zone as its master's monster is destroyed at once, not at the
 next check timing (hunterdurbin/godzilla-sim-issue-tracker#77, #86). The engine
-does that with one hook, CheckTiming.crush_now(<player>), which each operation
-calls after reporting its own event to TriggerDispatcher (the move's own
-abilities must see the zone before the crush, so the hook is not inside the
-PlayerState mutator).
+does that with one hook, CheckTiming.crush_now(<player>), which the change
+finish runs, last, for an operation that ends with `change_finish.settle(` /
+`settle_all(` (ADR 0013) (the move's own abilities must see the zone before
+the crush, so the hook is not inside the PlayerState mutator).
+check_change_finish.py leaves `crush_now(` to the finish alone, so here the
+hook is the settle.
 
 Flags a top-level engine function (scripts/core/**, scripts/effects/*.gd)
 that calls a PlayerState mutator which can put a card in a zone or move the
 monster -- push_zone_card, add_card_under_zone, move_zone_stack,
-swap_zone_stacks, set_monster_zone -- without also calling `crush_now(` in
-the same function. The ALLOWED functions below write without crushing, each
-with its reason. Outside-play writers (state restore, hypothetical states,
-the board editor) live outside this scope. The check is per function, not
-per path: a crush_now anywhere in the function satisfies it. Receivers
-named like an engine module (MODULE_RECEIVERS) are skipped -- don't name a
-PlayerState local that way.
+swap_zone_stacks, set_monster_zone -- without also calling
+`change_finish.settle(` / `settle_all(` in the same function; a settle of a
+Change whose kind crushes nothing -- built by one of NON_CRUSHING_FACTORIES,
+inline or into a local first -- is no hook. The ALLOWED
+functions write without crushing, each with its reason: they are
+check_change_finish.py's EXEMPT write entries, kept in that one place. Outside-play
+writers (state restore, hypothetical states, the board editor) live outside
+this scope. The check is per function, not per path: a crushing settle
+anywhere in the function satisfies it. Receivers named like an engine module
+(MODULE_RECEIVERS) are skipped -- don't name a PlayerState local that way.
 
 Also flags an engine function that reports to TriggerDispatcher
-(`dispatcher.trigger_*(`) AFTER it crushes -- a `crush_now(` call or a call to
-a function of the same file that calls it (an inner-class method called as
+(`dispatcher.trigger_*(`) AFTER it crushes -- a crushing settle or a call to
+a function of the same file that makes one (an inner-class method called as
 `<Class>.<method>(`) -- the reverse of ADR 0005's order
 (write, report, crush; hunterdurbin/godzilla-sim-issue-tracker#88).
 
 A zone write inside an inner class's method (a column-0 `class Name:` block)
 is flagged outright: func_chunks lumps every inner class into the module-level
 chunk, so the per-function crush pairing cannot see inside it. Move the write
-into a top-level engine function (hunterdurbin/godzilla-sim-issue-tracker#106);
-"<file>::<Class>" in ALLOWED exempts one with a reason.
+into a top-level engine function (hunterdurbin/godzilla-sim-issue-tracker#106).
+(The self-test's "<file>::<Class>" ALLOWED key is the form an exemption would
+take; none is sanctioned.)
 
 Usage: python3 scripts/tools/check_zone_write_crush.py
 """
@@ -39,6 +45,7 @@ import os
 import re
 import sys
 
+from check_change_finish import EXEMPT
 from gd_ratchet import ROOT, func_chunks, strip_comment
 
 PLAYER_STATE = "scripts/core/player_state.gd"
@@ -50,13 +57,55 @@ MODULE_RECEIVERS = {"mover", "effect_handler", "h", "enter_zone", "monster_mover
 WRITE_RE = re.compile(
     r"(?:\b(\w+)|[\])])\s*\.\s*(push_zone_card|add_card_under_zone|move_zone_stack"
     r"|swap_zone_stacks|set_monster_zone)\s*\(")
-HOOK_RE = re.compile(r"\bcrush_now\s*\(")
+# The Crush hook: the change finish, whose settle ends with crush_now
+# (ChangeFinish.settle / settle_all, ADR 0013) -- only called on the
+# `change_finish` module, so another settle( is no hook.
+HOOK_RE = re.compile(r"\bchange_finish\s*\.\s*settle(?:_all)?\s*\(")
+# The Change factories whose kind crushes nothing (ChangeFinish.kinds:
+# Crush.NONE): a settle of one, named by its factory, is no hook, so a report
+# after it is no report after a crush.
+NON_CRUSHING_FACTORIES = ("pile", "draw", "activation", "reveal", "stack_discarded")
+_FACTORY_CALL = r"(?:ChangeFinish\s*\.\s*)?Change\s*\.\s*(?:%s)\s*\(" % "|".join(NON_CRUSHING_FACTORIES)
+# change_finish.settle(<a non-crushing factory call>
+NON_CRUSHING_SETTLE_RE = re.compile(r"\bchange_finish\s*\.\s*settle\s*\(\s*" + _FACTORY_CALL)
+# change_finish.settle(<local>) -- a Change built into a local first.
+SETTLE_LOCAL_RE = re.compile(r"\bchange_finish\s*\.\s*settle\s*\(\s*(\w+)\s*\)")
+# var <local> := <a non-crushing factory call>
+NON_CRUSHING_LOCAL_RE = re.compile(r"\bvar\s+(\w+)\s*(?::\s*[\w.]+\s*)?:?=\s*" + _FACTORY_CALL)
+SETTLE_ALL_RE = re.compile(r"\bchange_finish\s*\.\s*settle_all\s*\(")
 REPORT_RE = re.compile(r"\bdispatcher\s*\.\s*trigger_\w+\s*\(")
-# "<file>::<func>" -> why it writes without crushing.
-ALLOWED = {
-    "scripts/effects/monster_mover.gd::place_at_start":
-        "the starting zone at match setup: not a move, every zone is empty",
-}
+# "<file>::<func>" -> why it writes without crushing: check_change_finish.py's
+# EXEMPT write entries (a write with no settle at all).
+ALLOWED = {"%s::%s" % (path, func): why for (rule, path, func), why in EXEMPT.items() if rule == "write"}
+
+
+def _is_hook(line, non_crushing_locals=()):
+    """`line` (comment-stripped) runs the Crush hook: a change finish settle
+    whose Change can crush -- not one of a
+    NON_CRUSHING_FACTORIES Change, built inline or into one of
+    `non_crushing_locals` first (settle_all always counts: its changes are
+    built elsewhere)."""
+    if not HOOK_RE.search(line):
+        return False
+    if SETTLE_ALL_RE.search(line):
+        return True
+    if NON_CRUSHING_SETTLE_RE.search(line):
+        return False
+    m = SETTLE_LOCAL_RE.search(line)
+    return not (m and m.group(1) in non_crushing_locals)
+
+
+def _hook_lines(lines):
+    """Per comment-stripped line of one function: whether it runs the Crush
+    hook (`_is_hook`, with the function's non-crushing locals so far)."""
+    locals_seen = set()
+    out = []
+    for l in lines:
+        m = NON_CRUSHING_LOCAL_RE.search(l)
+        if m:
+            locals_seen.add(m.group(1))
+        out.append(_is_hook(l, locals_seen))
+    return out
 
 
 def engine_files():
@@ -67,13 +116,13 @@ def engine_files():
 
 
 def _crushing_call_re(text):
-    """A call to this file's functions that call crush_now, or None when none
-    does: a top-level func bare or as `self.<name>(` (func_chunks of the full
+    """A call to this file's functions that run the Crush hook, or None when
+    none does: a top-level func bare or as `self.<name>(` (func_chunks of the full
     text), an inner-class method as `<Class>.<name>(` (the innermost class
     owning it; func_chunks lumps inner classes into the module-level chunk, so
     _inner_class_crushers reads those)."""
     names = [re.escape(n) for n, chunk in func_chunks(text).items() if n and any(
-        HOOK_RE.search(strip_comment(l)) for l in chunk.body.split("\n"))]
+        _hook_lines([strip_comment(l) for l in chunk.body.split("\n")]))]
     alts = [r"(?<![\w.])(?:self\s*\.\s*)?(?:%s)" % "|".join(names)] if names else []
     alts += [r"\b%s\s*\.\s*%s" % (re.escape(c), re.escape(m)) for c, m in _inner_class_crushers(text)]
     if not alts:
@@ -86,8 +135,8 @@ NESTED_CLASS_RE = re.compile(r"^([ \t]*)class\s+(\w+)")
 
 
 def _inner_class_crushers(text):
-    """{(class, method)} for each inner-class method whose body calls
-    crush_now; class is the innermost class owning the method. A method runs
+    """{(class, method)} for each inner-class method whose body runs the
+    Crush hook; class is the innermost class owning the method. A method runs
     to the next non-blank, non-comment line indented no deeper than its
     header."""
     inner = _inner_class_lines(text)
@@ -113,7 +162,7 @@ def _inner_class_crushers(text):
             owners = [c for c in classes if c[0] < indent]
             method = (indent, owners[-1][1], m.group(2)) if owners else None
             continue
-        if method and HOOK_RE.search(code):
+        if method and _is_hook(code):
             out.add(method[1:])
     return out
 
@@ -127,10 +176,10 @@ def report_after_crush(path, text):
     for name, chunk in func_chunks(_without_inner_classes(text)).items():
         lines = [strip_comment(l) for l in chunk.body.split("\n")]
         crushed = False
-        for l in lines:
+        for l, hook in zip(lines, _hook_lines(lines)):
             if crushed and REPORT_RE.search(l):
                 yield "%s::%s  %s" % (path, name, l.strip())
-            if HOOK_RE.search(l) or (helper_re and helper_re.search(l)):
+            if hook or (helper_re and helper_re.search(l)):
                 crushed = True
 
 
@@ -184,7 +233,7 @@ def violations(path, text):
                   if m.group(1) not in MODULE_RECEIVERS]
         if not writes or "%s::%s" % (path, name) in ALLOWED:
             continue
-        if any(HOOK_RE.search(l) for l in lines):
+        if any(_hook_lines(lines)):
             continue
         for _recv, line in writes:
             yield "%s::%s  %s" % (path, name, line)
@@ -194,19 +243,21 @@ def self_test():
     p = "scripts/effects/x.gd"
     cases = {
         "func f() -> void:\n\tplayer.move_zone_stack(1, 2)\n": True,
-        "func f() -> void:\n\tplayer.move_zone_stack(1, 2)\n\tcheck_timing.crush_now(0)\n": False,
-        "func f() -> void:\n\tp.swap_zone_stacks(1, 2)\n\n\nfunc g() -> void:\n\tcheck_timing.crush_now(0)\n": True,
+        "func f() -> void:\n\tplayer.move_zone_stack(1, 2)\n\tchange_finish.settle(c)\n": False,
+        "func f() -> void:\n\tp.swap_zone_stacks(1, 2)\n\n\nfunc g() -> void:\n\tchange_finish.settle(c)\n": True,
         "func f() -> void:\n\tplayer.set_monster_zone(3)\n": True,
-        "func f() -> void:\n\tplayer.push_zone_card(1, c)  # check_timing.crush_now(0)\n": True,
+        "func f() -> void:\n\tplayer.push_zone_card(1, c)  # change_finish.settle(c)\n": True,
+        # crush_now( itself is no hook here: it is the finish's alone.
+        "func f() -> void:\n\tplayer.move_zone_stack(1, 2)\n\tcheck_timing.crush_now(0)\n": True,
         "func f() -> void:\n\tmover.move_zone_stack(player, 1, 2)\n": False,
         "func f() -> void:\n\tplayer.get_zone_stack(1)\n": False,
         "func f() -> void:\n\tgame_state.players[pid].push_zone_card(1, c)\n": True,
         "func f() -> void:\n\tget_player(0).set_monster_zone(3)\n": True,
         # hunterdurbin/godzilla-sim-issue-tracker#101: an inner class after a crushing func is not part of it.
-        "func f() -> void:\n\tcheck_timing.crush_now(0)\n\nclass Op:\n\tfunc w(p) -> void:\n"
+        "func f() -> void:\n\tchange_finish.settle(c)\n\nclass Op:\n\tfunc w(p) -> void:\n"
         "\t\tp.push_zone_card(1, c)\n": True,
         # hunterdurbin/godzilla-sim-issue-tracker#106: a crush in one inner class does not cover another's write.
-        "class A:\n\tfunc a(p) -> void:\n\t\tcheck_timing.crush_now(0)\n\nclass B:\n"
+        "class A:\n\tfunc a(p) -> void:\n\t\tchange_finish.settle(c)\n\nclass B:\n"
         "\tfunc b(p) -> void:\n\t\tp.set_monster_zone(1)\n": True,
         # hunterdurbin/godzilla-sim-issue-tracker#106: nested class, extends header.
         "class A extends RefCounted:\n\tclass B:\n\t\tfunc b(p) -> void:\n"
@@ -217,9 +268,17 @@ def self_test():
         # hunterdurbin/godzilla-sim-issue-tracker#106: the top-level func after an inner class is still checked.
         "class A:\n\tvar x := 1\n\nfunc f(p) -> void:\n\tp.push_zone_card(1, c)\n": True,
         "class A:\n\tvar x := 1\n\nfunc f(p) -> void:\n\tp.push_zone_card(1, c)\n"
-        "\tcheck_timing.crush_now(0)\n": False,
+        "\tchange_finish.settle(c)\n": False,
+        # the change finish's settle ends with the Crush hook (ADR 0013) ...
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tchange_finish.settle(c)\n": False,
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tchange_finish.settle_all(cs)\n": False,
+        # ... but only the change finish's: another settle( is no hook.
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tother.settle(c)\n": True,
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tsettle(c)\n": True,
+        # ... nor is a settle of a Change whose kind crushes nothing.
+        "func f() -> void:\n\tplayer.set_monster_zone(3)\n\tchange_finish.settle(Change.reveal(c, a))\n": True,
         # a wrapped call's column-0 `)` does not end the func.
-        "func f() -> void:\n\tplayer.move_zone_stack(\n\t\t1, 2,\n)\n\tcheck_timing.crush_now(0)\n": False,
+        "func f() -> void:\n\tplayer.move_zone_stack(\n\t\t1, 2,\n)\n\tchange_finish.settle(c)\n": False,
     }
     bad = [src for src, expect in cases.items()
            if bool(list(violations(p, src)) + list(inner_class_writes(p, src))) != expect]
@@ -238,34 +297,48 @@ def self_test():
     order_cases = {
         # report, then crush: ADR 0005's order.
         "func f() -> void:\n\tp.push_zone_card(1, c)\n\tdispatcher.trigger_x(0, c)\n"
-        "\tcheck_timing.crush_now(0)\n": False,
+        "\tchange_finish.settle(c)\n": False,
         # crush, then report.
-        "func f() -> void:\n\tp.push_zone_card(1, c)\n\tcheck_timing.crush_now(0)\n"
+        "func f() -> void:\n\tp.push_zone_card(1, c)\n\tchange_finish.settle(c)\n"
         "\tdispatcher.trigger_x(0, c)\n": True,
         # crush through a same-file helper, then report (#88).
-        "func g() -> void:\n\tp.add_card_under_zone(1, c)\n\tcheck_timing.crush_now(0)\n\n\n"
+        "func g() -> void:\n\tp.add_card_under_zone(1, c)\n\tchange_finish.settle(c)\n\n\n"
         "func f() -> void:\n\tg()\n\tdispatcher.trigger_x(0, c)\n": True,
-        "func g() -> void:\n\tcheck_timing.crush_now(0)\n\n\n"
+        "func g() -> void:\n\tchange_finish.settle(c)\n\n\n"
         "func f() -> void:\n\tdispatcher.trigger_x(0, c)\n\tg()\n": False,
+        # a report after the change finish's settle is after its crush.
+        "func f() -> void:\n\tp.set_monster_zone(3)\n\tchange_finish.settle(c)\n"
+        "\tdispatcher.trigger_x(0, c)\n": True,
+        # ... unless its Change's kind crushes nothing (a non-crushing factory,
+        # inline or built into a local first): the Burst discard's PILE.
+        "func f() -> void:\n\tchange_finish.settle(ChangeFinish.Change.pile([c], a, b, k, t))\n"
+        "\tdispatcher.trigger_x(0, c)\n": False,
+        "func f() -> void:\n\tvar ch := ChangeFinish.Change.draw(0, d, x)\n\tchange_finish.settle(ch)\n"
+        "\tdispatcher.trigger_x(0, c)\n": False,
+        # ... a crushing factory, or a local of one, still crushes.
+        "func f() -> void:\n\tchange_finish.settle(ChangeFinish.Change.swap(0, 1, 2, a, b, l))\n"
+        "\tdispatcher.trigger_x(0, c)\n": True,
+        "func f() -> void:\n\tvar ch := ChangeFinish.Change.swap(0, 1, 2, a, b, l)\n"
+        "\tchange_finish.settle(ch)\n\tdispatcher.trigger_x(0, c)\n": True,
         # a commented-out crush is no crush.
-        "func f() -> void:\n\t# crush_now(0)\n\tdispatcher.trigger_x(0, c)\n": False,
+        "func f() -> void:\n\t# change_finish.settle(c)\n\tdispatcher.trigger_x(0, c)\n": False,
         # hunterdurbin/godzilla-sim-issue-tracker#106: one inner class's crush
         # does not order another class's report.
-        "class A:\n\tfunc a() -> void:\n\t\tcheck_timing.crush_now(0)\n\nclass B:\n"
+        "class A:\n\tfunc a() -> void:\n\t\tchange_finish.settle(c)\n\nclass B:\n"
         "\tfunc b() -> void:\n\t\tdispatcher.trigger_x(0, c)\n": False,
         # an inner-class helper that crushes, called as `Class.method(` by a
         # top-level func before its report, is a crush.
-        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n\n"
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tchange_finish.settle(c)\n\n\n"
         "func f() -> void:\n\tOp.run(p)\n\tdispatcher.trigger_x(0, c)\n": True,
         # ... reported before the helper runs: ADR 0005's order.
-        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n\n"
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tchange_finish.settle(c)\n\n\n"
         "func f() -> void:\n\tdispatcher.trigger_x(0, c)\n\tOp.run(p)\n": False,
         # ... and a sibling method that does not crush is no crush.
-        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n"
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tchange_finish.settle(c)\n\n"
         "\tstatic func peek(p) -> void:\n\t\tpass\n\n\n"
         "func f() -> void:\n\tOp.peek(p)\n\tdispatcher.trigger_x(0, c)\n": False,
         # ... nor is another class's same-named method.
-        "class Op:\n\tstatic func run(p) -> void:\n\t\tcheck_timing.crush_now(p)\n\n"
+        "class Op:\n\tstatic func run(p) -> void:\n\t\tchange_finish.settle(c)\n\n"
         "class Other:\n\tstatic func run(p) -> void:\n\t\tpass\n\n\n"
         "func f() -> void:\n\tOther.run(p)\n\tdispatcher.trigger_x(0, c)\n": False,
     }
@@ -302,12 +375,12 @@ def main():
         print("ALLOWED entry no longer exists: " + k)
     if inner:
         print("\nMove the zone write out of the inner class into a top-level engine function"
-              " (the check covers those: write, report, crush_now), or add \"<file>::<Class>\""
-              " to ALLOWED in scripts/tools/check_zone_write_crush.py with the reason.")
+              " (the check covers those: write, then a crushing settle).")
     if found or late:
-        print("\nEnd the operation with check_timing.crush_now(<player>) after reporting its"
-              " event (ADR 0005; CheckTiming.crush_now: Crush is an interrupt, 11.1.2.1, 11.3),"
-              " or add it to ALLOWED in scripts/tools/check_zone_write_crush.py with the reason.")
+        print("\nEnd the operation with change_finish.settle(<a crushing Change>) after its write:"
+              " the finish reports, then crushes (ADR 0005, ADR 0013; Crush is an interrupt,"
+              " 11.1.2.1, 11.3), or exempt it in EXEMPT in scripts/tools/check_change_finish.py"
+              " with the reason.")
     if found or late or inner or stale:
         return 1
     print("zone write crush hook: OK (%d allowed)" % len(ALLOWED))

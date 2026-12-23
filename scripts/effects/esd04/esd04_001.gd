@@ -1,6 +1,6 @@
 extends CardEffect
 
-## ESD04-001: Destoroyah Juvenile Form - Monster Rank 1 (Blue)
+## ESD04-001: Destoroyah Larva Form - Monster Rank 1 (Blue)
 ## <Dominate> At the beginning of your end phase, you may reveal 1 battle card
 ## from your hand and place it on the bottom of your deck. If you do, draw 1
 ## card.
@@ -21,8 +21,9 @@ func get_bot_tags() -> Array[String]:
 	return ["draws_cards"]
 
 
-func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
-	return owner.monster_zone >= opponent.monster_zone and owner.hand.any(CardUtils.is_battle)
+func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+	# <Dominate> is the declared gate (BotScoring asks TriggerGate).
+	return owner.hand.any(CardUtils.is_battle)
 
 
 const ON_PHASE_START_ABILITIES := [

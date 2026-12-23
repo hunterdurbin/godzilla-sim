@@ -143,15 +143,15 @@ func validate_decklist(deck_name: String) -> Array[String]:
 	return DeckValidator.validate(data["monster"], data["main"])
 
 
-func is_decklist_valid_for_mode(deck_name: String, mode_id: String) -> bool:
-	## Empty mode_id = "Any" → always true. Otherwise loads the deck and runs
-	## GameModeValidator.validate; missing/unloadable decks count as ineligible.
-	if mode_id.is_empty():
+func is_decklist_valid_for_format(deck_name: String, format_id: String) -> bool:
+	## Empty format_id = "Any" → always true. Otherwise loads the deck and runs
+	## FormatValidator.validate; missing/unloadable decks count as ineligible.
+	if format_id.is_empty():
 		return true
 	var data := load_decklist(deck_name)
 	if data.is_empty():
 		return false
-	return GameModeValidator.validate(mode_id, data["monster"], data["main"]).is_empty()
+	return FormatValidator.validate(format_id, data["monster"], data["main"]).is_empty()
 
 
 func get_decklist_warnings(deck_name: String) -> Array[String]:
@@ -737,7 +737,7 @@ static func default_decklist_texts() -> Dictionary:
 4 ESD01-011
 4 ESD01-010
 4 ESD01-012
-2 ESD01-016
+2 EPR-004
 4 ESD01-013
 2 ESD01-014
 4 ESD01-015"""
@@ -760,7 +760,7 @@ static func default_decklist_texts() -> Dictionary:
 4 ESD02-011
 4 ESD02-012
 2 ESD02-013
-2 ESD01-016
+2 EPR-004
 4 ESD02-014
 4 ESD02-015"""
 
@@ -783,7 +783,7 @@ static func default_decklist_texts() -> Dictionary:
 2 EBP01-075
 4 ESD01-012
 3 ESD03-007
-4 ESD01-016
+4 EPR-004
 2 EBP01-029
 3 EBP01-030
 3 ESD03-008"""

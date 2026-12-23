@@ -32,10 +32,6 @@ class RecordingCommands extends MatchCommands:
 		calls.append(["choice", index])
 
 
-class FakeSession extends RefCounted:
-	var commands := RecordingCommands.new()
-
-
 ## EndGameController's concede, recorded.
 class FakeEndGame extends RefCounted:
 	var conceded: Array[int] = []
@@ -46,18 +42,39 @@ class FakeEndGame extends RefCounted:
 
 ## The board fields the router's executor reads, and a log of the calls.
 class FakeBoard extends Node:
-	var _session := FakeSession.new()
-	var _end_game := FakeEndGame.new()
+	## The GameSession the router finds (BoardModule.find_session): its
+	## commands record, and its match (a client's, no engine) is one blank
+	## seat whose turn it is.
+	var session: GameSession
+	## The session's commands, recorded.
+	var commands := RecordingCommands.new()
+	var end_game := FakeEndGame.new()
 	var trail: Array[String] = []
+	## The board's FlightQueue (BoardInputRouter tells it of a drop); null
+	## unless a test sets one.
+	var flight_queue: FlightQueue = null
+	## Seat 0's player state, for a PLAY's hand index.
+	var hand_state: PlayerState:
+		get: return session.match.player(0)
+	## The board's one open ask (BoardAsks): the router stages intents there.
+	var asks: BoardAsks = null
+
+	## Named GameBoard and holding a GameSession, so the router's
+	## `BoardModule.find_session` / `find_table` find it (its TableView
+	## unbound).
+	func _init() -> void:
+		name = "GameBoard"
+		session = GameSession.new()
+		session.name = "GameSession"
+		session.commands = commands
+		session.client_match.seat_blanks(1)
+		var sync := MultiplayerSync.new()
+		sync.name = "MultiplayerSync"
+		session.add_child(sync)
+		add_child(session)
 
 	func _before_action_sent() -> void:
 		trail.append("before_action_sent")
-
-	func refresh_actions() -> void:
-		trail.append("refresh_actions")
-
-	func _get_current_pid() -> int:
-		return 0
 
 
 class RecordingSelection extends SelectionController:
@@ -68,22 +85,42 @@ class RecordingSelection extends SelectionController:
 	func _ready() -> void:
 		pass # No board scene: nothing to resolve.
 
-	## A BEGIN_ACTION opens the card pick, a CANCEL closes it.
 	func stage(intent: BoardIntent) -> void:
 		staged.append(intent)
-		if intent.kind == BoardIntent.Kind.BEGIN_ACTION:
-			waiting_for_card_select = true
-		elif intent.kind == BoardIntent.Kind.CANCEL:
-			waiting_for_card_select = false
-
-	func has_staged_step() -> bool:
-		return waiting_for_card_select
 
 	func offers_hand_play(_card: Control, _action: CardEnums.ActionType) -> bool:
 		return offers_play
 
-	func clear_for_end_main() -> void:
-		pass
+
+## The board's asks, recorded: a BEGIN_ACTION opens the card pick (a play
+## stage), a CANCEL closes it.
+class RecordingAsks extends BoardAsks:
+	var staged: Array[BoardIntent] = []
+	var card_pick_open := false
+
+	func _ready() -> void:
+		pass # No board scene, no session.
+
+	func owns(intent: BoardIntent) -> bool:
+		return not intent.is_drag_pickup()
+
+	func stage(intent: BoardIntent) -> void:
+		staged.append(intent)
+		if intent.kind == BoardIntent.Kind.BEGIN_ACTION:
+			card_pick_open = true
+		elif intent.kind == BoardIntent.Kind.CANCEL:
+			card_pick_open = false
+
+	func is_open(kind: StringName = &"") -> bool:
+		return card_pick_open and (kind == &"" or kind == CardPickStage.KIND)
+
+
+## Records the drops the router reports (`play_as_dropped`).
+class DropQueue extends FlightQueue:
+	var dropped: Array[String] = []
+
+	func play_as_dropped(card_id: String) -> void:
+		dropped.append(card_id)
 
 
 ## A hand card the pad hovers: `is_selectable` is what the opened card
@@ -96,6 +133,7 @@ class FakeCard extends Control:
 var _board: FakeBoard
 var _router: BoardInputRouter
 var _sel: RecordingSelection
+var _asks: RecordingAsks
 var _refused: Array[BoardIntent] = []
 var _committed: Array[BoardIntent] = []
 
@@ -106,6 +144,8 @@ func before_test() -> void:
 	_board.add_child(_router)
 	_sel = auto_free(RecordingSelection.new())
 	_router._sel = _sel
+	_asks = auto_free(RecordingAsks.new())
+	_board.asks = _asks
 	_refused.clear()
 	_committed.clear()
 	_router.intent_refused.connect(func(intent: BoardIntent) -> void: _refused.append(intent))
@@ -116,6 +156,14 @@ func before_test() -> void:
 func after_test() -> void:
 	if is_instance_valid(_board) and _board.is_inside_tree():
 		remove_child(_board)
+
+
+## Every staging intent run, in BoardAsks or SelectionController.
+func _staged() -> Array[BoardIntent]:
+	var staged: Array[BoardIntent] = []
+	staged.append_array(_asks.staged)
+	staged.append_array(_sel.staged)
+	return staged
 
 
 func _choice_answer(index: int) -> BoardIntent:
@@ -145,7 +193,7 @@ func test_the_default_policy_allows_every_kind() -> void:
 func test_under_the_default_policy_an_answer_runs() -> void:
 	assert_bool(_router.submit(_choice_answer(2))).is_true()
 
-	assert_array(_board._session.commands.calls).is_equal([["choice", 2]])
+	assert_array(_board.commands.calls).is_equal([["choice", 2]])
 	assert_int(_committed.size()).is_equal(1)
 	assert_array(_refused).is_empty()
 
@@ -160,7 +208,7 @@ func test_a_refused_commit_is_signalled_and_nothing_runs() -> void:
 	assert_bool(ran).is_false()
 	assert_array(_refused).contains_exactly([intent])
 	assert_array(_committed).is_empty()
-	assert_array(_board._session.commands.calls).is_empty()
+	assert_array(_board.commands.calls).is_empty()
 	assert_bool(cleanup_ran[0]).override_failure_message(
 			"a refused intent ran its step cleanup (the prompt would close)").is_false()
 
@@ -172,7 +220,7 @@ func test_a_refused_staging_intent_is_signalled_and_not_staged() -> void:
 	assert_bool(_router.submit(intent)).is_false()
 
 	assert_array(_refused).contains_exactly([intent])
-	assert_array(_sel.staged).is_empty()
+	assert_array(_staged()).is_empty()
 
 
 func test_an_allowed_intent_runs_its_cleanup_before_the_executor() -> void:
@@ -182,7 +230,7 @@ func test_an_allowed_intent_runs_its_cleanup_before_the_executor() -> void:
 	_router.submit(intent, func() -> void: order.append("cleanup"))
 
 	assert_array(order).contains_exactly(["cleanup", "before_action_sent"])
-	assert_array(_board._session.commands.calls).is_equal(
+	assert_array(_board.commands.calls).is_equal(
 			[["submit_action", CardEnums.ActionType.PASS, {}]])
 
 
@@ -197,7 +245,7 @@ func test_looking_is_never_refused() -> void:
 	assert_array(_refused).is_empty()
 	assert_array(policy.asked).override_failure_message(
 			"the policy was asked about a read-only intent").is_empty()
-	assert_array(_sel.staged).is_empty()
+	assert_array(_staged()).is_empty()
 
 
 func test_conceding_is_never_refused_and_concedes_the_intents_seat() -> void:
@@ -209,7 +257,7 @@ func test_conceding_is_never_refused_and_concedes_the_intents_seat() -> void:
 	assert_bool(_router.allows(BoardIntent.concede(1, BoardIntent.PROBE))).is_true()
 	assert_bool(_router.submit(intent)).is_true()
 
-	assert_array(_board._end_game.conceded).contains_exactly([1])
+	assert_array(_board.end_game.conceded).contains_exactly([1])
 	assert_array(_committed).contains_exactly([intent])
 	assert_array(_refused).is_empty()
 	assert_array(policy.asked).override_failure_message(
@@ -227,7 +275,7 @@ func test_a_probe_asks_the_policy_and_runs_and_signals_nothing() -> void:
 	assert_array(policy.asked).contains_exactly([refused_probe, allowed_probe])
 	assert_array(_refused).is_empty()
 	assert_array(_committed).is_empty()
-	assert_array(_sel.staged).is_empty()
+	assert_array(_staged()).is_empty()
 
 
 func test_the_pad_a_twin_of_a_refused_commit_is_signalled_once() -> void:
@@ -251,11 +299,14 @@ func test_the_pad_a_twin_of_a_refused_staging_intent_is_signalled_once() -> void
 
 # --- Installing a policy ---
 
-func test_installing_a_policy_refreshes_the_offers() -> void:
-	_board.trail.clear()
-	_router.policy = KindPolicy.new()
+func test_installing_a_policy_announces_a_policy_change() -> void:
+	var changes := [0]
+	_router.policy_changed.connect(func() -> void: changes[0] += 1)
 
-	assert_array(_board.trail).contains_exactly(["refresh_actions"])
+	_router.policy = KindPolicy.new()
+	_router.policy_answers_changed()
+
+	assert_int(changes[0]).is_equal(2)
 
 
 func test_a_null_policy_means_allow_all() -> void:
@@ -283,7 +334,7 @@ func test_a_pad_play_of_a_card_the_pick_would_not_offer_opens_no_step() -> void:
 	var played := _router.play_hand_card(_pad_hand(card), card, CardEnums.ActionType.PLAY_BATTLE)
 
 	assert_bool(played).is_false()
-	assert_array(_sel.staged).override_failure_message(
+	assert_array(_staged()).override_failure_message(
 			"a card the pick would not offer opened the card pick").is_empty()
 	assert_array(_refused).is_empty()
 
@@ -295,7 +346,40 @@ func test_a_pad_play_backs_out_of_its_step_even_when_the_policy_refuses_cancel()
 	var played := _router.play_hand_card(_pad_hand(card), card, CardEnums.ActionType.PLAY_BATTLE)
 
 	assert_bool(played).is_false()
-	assert_bool(_sel.waiting_for_card_select).override_failure_message(
+	assert_bool(_asks.is_open()).override_failure_message(
 			"the policy's refused CANCEL left the pad's card pick open").is_false()
 	assert_array(_refused).override_failure_message(
 			"the pad's own back-out was signalled as a refusal").is_empty()
+
+
+# --- A drag-and-drop play (hunterdurbin/godzilla-sim-issue-tracker#239 row 23) ---
+
+func _drop_queue() -> DropQueue:
+	var queue: DropQueue = auto_free(DropQueue.new())
+	_board.flight_queue = queue
+	for id: String in ["B", "S", "M", "R", "I"]:
+		_board.hand_state.hand.append({"id": id})
+	return queue
+
+
+func test_a_card_dropped_on_its_place_plays_as_dropped_for_this_board() -> void:
+	var queue := _drop_queue()
+
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_BATTLE, "B", 2, &"drag"))
+	_router.submit(BoardIntent.play_strategy(0, "S", 1, &"drag"))
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_MONSTER, "M", -1, &"drag"))
+
+	assert_array(queue.dropped).contains_exactly(["B", "S", "M"])
+	assert_int(_board.commands.calls.size()).is_equal(3)
+
+
+func test_a_discard_drop_a_button_play_or_a_refused_drop_is_no_drop() -> void:
+	var queue := _drop_queue()
+
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.GAIN_RAGE, "R", -1, &"drag"))
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.INVADE, "I", -1, &"drag"))
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_BATTLE, "B", 2, &"action_button"))
+	_refuse([BoardIntent.Kind.PLAY])
+	_router.submit(BoardIntent.play(0, CardEnums.ActionType.PLAY_MONSTER, "M", -1, &"drag"))
+
+	assert_array(queue.dropped).is_empty()

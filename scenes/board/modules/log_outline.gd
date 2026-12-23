@@ -10,11 +10,14 @@ extends Node
 ## (row H7).
 
 var _board: Node
+## The board's session (BoardModule.find_session, kept from _ready).
+var _session: GameSession
 var _overlay: LogOutlineOverlay
 
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_overlay = _board.get_node_or_null("LogOutlineOverlay") as LogOutlineOverlay
 	var view: GameLogView = _board.get_node_or_null("LogPanel/LogVBox/LogView") as GameLogView
 	if _overlay == null or view == null:
@@ -27,23 +30,23 @@ func _ready() -> void:
 
 func _players() -> Array:
 	var out: Array = []
-	for pid: int in range(2):
-		var player: PlayerState = _board._get_player_state(pid) if _has_state() else null
+	for pid: int in range(_board.player_boards.size()):
+		var player: PlayerState = _session.match.player(pid) if _has_state() else null
 		if player:
 			out.append(player)
 	return out
 
 
 func _has_state() -> bool:
-	return _board.turn_manager != null or not _board._client_players.is_empty()
+	return _session.match.has_state()
 
 
 func _rects(loc: Dictionary, card: bool) -> Array[Rect2]:
-	var rects := LogOutlineOverlay.board_rects([_board.player1_board, _board.player2_board], loc, card)
+	var rects := LogOutlineOverlay.board_rects(_board.player_boards, loc, card)
 	var side := LogPlace.side_of(loc)
-	if rects.is_empty() and LogPlace.area_of(loc) == LogPlace.AREA_HAND and (side == 0 or side == 1):
+	if rects.is_empty() and LogPlace.area_of(loc) == LogPlace.AREA_HAND:
 		# No hand card shows (a collapsed fan, mobile): the hand's space.
-		var space: Control = _board.player1_hand_space if side == 0 else _board.player2_hand_space
+		var space: Control = _board.hand_space_for(side)
 		if space and space.is_visible_in_tree() and space.get_global_rect().has_area():
 			rects.append(space.get_global_rect())
 	return rects

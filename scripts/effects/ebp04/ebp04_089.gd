@@ -79,4 +79,4 @@ func _trigger_milestone(ctx: EffectContext, milestone: int) -> void:
 			await ctx.effect_handler.discard_hand_to(ctx.opponent.player_id, 0)
 		30:
 			ctx.effect_handler.log_message.emit(GameLog.inherited_life_milestone(30))
-			ctx.game_state.game_over.emit(ctx.owner.player_id, "STR_LOG_REASON_INHERITED_LIFE")
+			ctx.effect_handler.win_game(ctx.owner.player_id, "STR_LOG_REASON_INHERITED_LIFE")

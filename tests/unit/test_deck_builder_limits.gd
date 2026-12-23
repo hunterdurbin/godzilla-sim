@@ -13,7 +13,7 @@ var _builder: Control
 func before_test() -> void:
 	_builder = auto_free(load("res://scenes/deck_builder/DeckBuilder.tscn").instantiate())
 	add_child(_builder)
-	_builder._game_mode = "rumble_west"
+	_builder._format = "rumble_west"
 
 
 func after_test() -> void:
@@ -42,7 +42,7 @@ func test_copy_cap_still_enforced() -> void:
 
 
 func test_copy_cap_enforced_in_unrestricted() -> void:
-	_builder._game_mode = "unrestricted"
+	_builder._format = "unrestricted"
 	_builder._main_entries = [{"card_number": "ESD01-010", "quantity": 4}]
 	_builder._add_to_main_deck("ESD01-010")
 	assert_int(_builder._get_main_deck_total()).is_equal(4)

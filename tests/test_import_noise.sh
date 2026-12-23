@@ -31,7 +31,7 @@ case_run() {
 	mkdir -p "$proj/.godot/imported"
 	[ "$imported" = 1 ] && : > "$proj/.godot/imported/NotoSans-Regular.ttf-0123abcd.fontdata"
 	printf '%s\n' "$line" > "$T/$label.log"
-	FAKE_IMPORT_LOG="$T/$label.log" IMPORT_TIMEOUT=10 "$REPO/tests/import.sh" "$T/godot" "$proj" > "$T/$label.out" 2>&1
+	AGENT_USER_DIR=0 FAKE_IMPORT_LOG="$T/$label.log" IMPORT_TIMEOUT=10 "$REPO/tests/import.sh" "$T/godot" "$proj" > "$T/$label.out" 2>&1
 	local got=$?
 	rm -f "$(sed -n 's/^Full log: //p' "$T/$label.out")"
 	[ "$got" = "$want" ] || fail "$label: exit $got, want $want"$'\n'"$(cat "$T/$label.out")"

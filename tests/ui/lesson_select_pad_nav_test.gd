@@ -20,22 +20,30 @@ extends Node
 ##     lesson 1 shows its checkmark, lesson 3 none, and a reload agrees.
 ##
 ## Run (prints LESSON_SELECT_PAD_NAV_TEST_PASS):
-##   godot --headless --path . res://tests/ui/LessonSelectPadNavTest.tscn
-## Leak check: add --verbose; no "Leaked instance" line. Headful shots:
+##   tests/ui/run_ui_tests.sh <godot> LessonSelectPadNavTest
+## Leak check (off in the runner): the scene headless with --verbose; no
+## "Leaked instance" line. Headful shots:
 ## VERIFY_SHOT_DIR=<dir>; LESSON_TEST_MOBILE=1 for the mobile layout.
 
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 const FIXTURE := "res://tests/fixtures/lessons/every_step_kind.json"
 const SELECT_SCENE := preload("res://scenes/tutorial/LessonSelect.tscn")
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
 var _select: LessonSelect
 var _progress_path := "user://test_lesson_select_progress.cfg"
-var _mobile_before: bool = false
+var _settings: Dictionary = {} # SettingsOverride snapshot
+## A check failed: the run is ending, so the helpers stop driving.
+var _failed: bool = false
 
 
 func _ready() -> void:
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): an
+	# input sent mid-flight is held by BoardInputRouter, so the driver must
+	# not race the queue (LessonUIDriver does the same).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map() # hermetic pad bindings (in memory)
-	_mobile_before = GameSettings.use_mobile_layout
+	_settings = SettingsOverride.enter_memory_only()
 	GameSettings.use_mobile_layout = OS.get_environment("LESSON_TEST_MOBILE") == "1"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(_progress_path))
 	await _tick(2)
@@ -184,7 +192,7 @@ func _step(scene: LessonScene) -> int:
 ## Walk the board's pad cursor onto `target` (LessonLayerTest's `_pad_to`).
 func _pad_to(board: GameBoard, target: Control) -> void:
 	for i in range(30):
-		var cursor: Control = board.pad_cursor_control()
+		var cursor: Control = board.nav.cursor_control()
 		if cursor == target:
 			return
 		var to := PlayerBoardScript.drawn_rect(target).abs().get_center()
@@ -196,7 +204,7 @@ func _pad_to(board: GameBoard, target: Control) -> void:
 		else:
 			button = JOY_BUTTON_DPAD_RIGHT if d.x > 0 else JOY_BUTTON_DPAD_LEFT
 		await _press(button)
-	_check(false, "the pad cursor never reached %s (on %s)" % [target, board.pad_cursor_control()])
+	_check(false, "the pad cursor never reached %s (on %s)" % [target, board.nav.cursor_control()])
 
 
 func _press(button_index: JoyButton) -> void:
@@ -243,6 +251,8 @@ func _until(cond: Callable, what: String) -> void:
 func _tick(frames: int) -> void:
 	for i in range(frames):
 		await get_tree().process_frame
+	while _failed: # park the driving coroutine until the quit
+		await get_tree().process_frame
 
 
 func _shot(shot_name: String) -> void:
@@ -255,15 +265,16 @@ func _shot(shot_name: String) -> void:
 
 
 func _check(ok: bool, msg: String) -> void:
-	if ok:
+	if ok or _failed:
 		return
+	_failed = true
 	push_error("LESSON SELECT PAD NAV TEST FAIL: " + msg)
 	print("LESSON SELECT PAD NAV TEST FAIL: " + msg)
 	_finish(1)
 
 
 func _finish(code: int) -> void:
-	GameSettings.use_mobile_layout = _mobile_before
+	SettingsOverride.restore(_settings)
 	if is_instance_valid(_select):
 		_select.queue_free()
 		_select = null

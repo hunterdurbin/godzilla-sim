@@ -12,7 +12,8 @@ Each case builds a repo with a main base, a feat/x branch and a ticket/y
 branch, and runs the real merge_ticket.sh there against a fake Godot: on
 --import it writes translations/strings.<locale>.translation from the CSV
 (gen_translation below). The fixture carries the real tests/import.sh and
-stub unit-suite / run_checks scripts, so no real Godot runs (~5 s).
+stub unit-suite / run_checks scripts, so no real Godot runs (~5 s). A
+TMPDIR where mktemp fails refuses with the target tree intact.
 """
 import os
 import shutil
@@ -195,6 +196,36 @@ def case_regen_missing(root):
     check("regen-missing: says the regeneration failed", "regenerating the conflicted translations failed" in res.stderr, True)
 
 
+def case_mktemp_fails(root):
+    """mktemp fails (an unwritable, then a missing TMPDIR): refused before
+    anything is written. A failed mktemp once left WORK = the target tree,
+    which cleanup's rm -rf then deleted (hunterdurbin/godzilla-sim-issue-tracker#290)."""
+    fx = build(root, FEAT_CSV, TICKET_CSV)
+    for label, tmp in (("mktemp-unwritable", os.path.join(root, "ro")),
+                       ("mktemp-missing", os.path.join(root, "nope"))):
+        if label == "mktemp-unwritable":
+            os.makedirs(tmp)
+            os.chmod(tmp, 0o555)
+        files_before = sorted(os.listdir(fx.tree))
+        feat_before = fx.git("rev-parse", "feat/x")
+        try:
+            res = fx.merge({"TMPDIR": tmp})
+        finally:
+            if os.path.isdir(tmp):
+                os.chmod(tmp, 0o755)
+        if not os.path.isdir(fx.tree):
+            FAILS.append("%s: the target tree was DELETED\n%s%s" % (label, res.stdout, res.stderr))
+            return
+        check(label + ": exit", res.returncode, 1)
+        check(label + ": says why", "cannot create a temporary directory" in res.stderr, True)
+        check(label + ": target tree intact", sorted(os.listdir(fx.tree)), files_before)
+        check(label + ": feat/x untouched", fx.git("rev-parse", "feat/x"), feat_before)
+        check(label + ": target tree clean", fx.git("status", "--porcelain", "--untracked-files=no"), "")
+        check(label + ": no worktree added", fx.git("worktree", "list", "--porcelain").count("worktree "), 1)
+        if os.path.isdir(tmp):
+            check(label + ": nothing written to TMPDIR", os.listdir(tmp), [])
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         t = os.path.realpath(tmp)
@@ -203,6 +234,7 @@ def main():
         case_code_conflict(os.path.join(t, "code_conflict"))
         case_code_conflict_alone(os.path.join(t, "code_only"))
         case_regen_missing(os.path.join(t, "regen_missing"))
+        case_mktemp_fails(os.path.join(t, "mktemp_fails"))
     if FAILS:
         print("check_merge_ticket: FAIL")
         for f in FAILS:

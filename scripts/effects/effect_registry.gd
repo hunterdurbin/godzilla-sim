@@ -56,7 +56,8 @@ func get_abilities(card_data: Dictionary, method_name: String) -> Array:
 	## The card's declarations for `method_name`, one Dictionary of filter keys
 	## per printed ability, in printed order (ADR 0006): the script's
 	## `<METHOD>_ABILITIES` const. No const = [{}], one unfiltered ability.
-	## Only TriggerGate reads them. Caching a script validates its
+	## TriggerGate reads them, and the bot's rank-up planner
+	## (BotPlayer.declared_abilities) to see which event fields they need. Caching a script validates its
 	## declarations (TriggerGate.validate) and push_errors what is wrong; a
 	## method whose declaration fails gets [] — it fails closed, matching
 	## nothing, never running unfiltered.

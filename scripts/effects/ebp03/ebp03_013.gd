@@ -11,7 +11,10 @@ extends CardEffect
 ## Edge cases: None
 ## Rules: None
 ## Interactions: None
-## Implementation notes: None
+## Implementation notes: All Together ruling (scripts/cards/all_together/ledger.md;
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 18): the turn player wins
+## instead, one winner (EffectHandler.lose_game). At Head-to-head that is the
+## opponent.
 
 
 func get_bot_tags() -> Array[String]:
@@ -33,6 +36,4 @@ func on_phase_start(ctx: EffectContext, _phase: CardEnums.GamePhase) -> void:
 			break
 
 	if not has_strategy:
-		# You lose the game
-		var opponent_id: int = 1 - ctx.owner.player_id
-		ctx.game_state.game_over.emit(opponent_id, "STR_LOG_REASON_NO_STRATEGIES")
+		ctx.effect_handler.lose_game(ctx.owner.player_id, "STR_LOG_REASON_NO_STRATEGIES")

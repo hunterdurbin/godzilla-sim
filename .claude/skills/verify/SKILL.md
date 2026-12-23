@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Drive the real game (GameBoard) headfully and capture screenshots to verify presentation changes end-to-end. Use when a change touches scenes/board/, overlays, or other UI and you need runtime evidence, not just tests; for a one-command smoke run (smoke.sh) after an engine/logic change; or to check a specific card/effect on the real board (scenario.sh).
+description: Drive the real game (GameBoard) headfully and capture screenshots to verify presentation changes end-to-end. Use when a change touches scenes/board/, overlays, or other UI and you need runtime evidence, not just tests; for a one-command smoke run (smoke.sh) after an engine/logic change; to check a specific card/effect on the real board (scenario.sh); or to check rematches leak nothing (leak_check.sh).
 ---
 
 # Verifying UI changes by driving the real game
@@ -8,6 +8,24 @@ description: Drive the real game (GameBoard) headfully and capture screenshots t
 Godot binary: use `godot` if it's on PATH; otherwise discover the local
 install (e.g. `which godot`, shell aliases, or the platform's app location
 such as `<Godot.app>/Contents/MacOS/Godot` on macOS).
+
+## User data: your worktree's own user://
+
+**Work from a worktree, never the main checkout.** `smoke.sh`, `scenario.sh`
+(so `animation_smoke.sh`), `leak_check.sh` and the harness runners first write an untracked
+`override.cfg` that gives the tree its own user:// and print
+`agent user dir: <path>` (`tests/agent_user_dir.sh`,
+hunterdurbin/godzilla-sim-issue-tracker#306): saves, replays, game logs,
+`settings.cfg` and `deck_select.cfg` land there, never in the user's real
+game data, whose 50-newest pruning would delete their real saves and
+replays. It applies in a linked worktree or whenever `CLAUDECODE` is set
+(any Claude Code shell); `AGENT_USER_DIR=0` turns it off. The dir is
+`~/Library/Application Support/godzilla-sim-agent-<dir>-<hash>/`, seeded
+with copies of the real card art, custom assets and decklists; settings
+start at the defaults. Before a Godot you start yourself (a temporary
+driver scene, a `tests/ui/` scene) run `tests/agent_user_dir.sh`: it does
+the same and prints the dir. Never export from a worktree. Details:
+`tests/README.md` § User data.
 
 ## Smoke run: engine/logic changes
 
@@ -29,7 +47,28 @@ and commit one under `scenarios/` when it is worth re-running. The
 `scenarios/build_lesson_NN_snapshot.gd` ones are tutorial board specs for
 `lesson_board_builder.gd` (docs/tutorial/README.md § Building a lesson file).
 Done = `SCENARIO PASS`; read the `[Scenario]` lines and look at the shots.
-`SCENARIO_MOBILE=1` runs it on the mobile layout (set in memory only).
+`SCENARIO_MOBILE=1` runs it on the mobile layout (set in memory only);
+`SCENARIO_BOT=1` makes seat 1 the bot (a Solo v Bot game, in memory).
+`SCENARIO_SEED=<n>` seeds the deals (same hands every run: before/after
+pixel comparisons), `SCENARIO_RES=<w>x<h>` sets the window size (the
+viewport stays 1280x720 — canvas_items stretch, keep aspect — so a 1280x800
+capture is the letterboxed 1280x720 content and 1920x1080 is 1.5x), and
+`SCENARIO_SEATS=3|4` seats an All Together table, every seat played at this
+screen (`GameBoard.session_config_override`; no menu offers the table yet).
+`SCENARIO_LOCAL=<seat>` draws that seat at the bottom.
+`scenarios/at_choose_opponent.gd` (`SCENARIO_SEATS=4`) drives the All
+Together choose-opponent prompt: a PICK_ANY pick across three opponents by
+mouse and by controller, a SINGLE pick and a counter tie.
+`scenarios/at_first_player.gd` (`SCENARIO_SEATS=3`, with or without
+`SCENARIO_BOT=1`) checks that the drawn first player starts, with no chooser.
+`scenarios/viewers.gd` (desktop and `SCENARIO_MOBILE=1`) clicks through the
+board's looking (LookController): the discard pile, the monster deck, a
+zone's stack, the monster's zone with its monster stack, a strategy card
+with the stacks under it (EBP05-058), a right-click zoom, and a deck search
+parked on the minimize chip while a viewer opens; read its `RESULT` line.
+`scenarios/board_layout.gd` shoots the board on every seat's turn
+(`turn_<seat>`, flights off, solid turn outline): run it before and after a
+board layout change at a fixed seed and diff the PNGs.
 `scenario.sh` and `smoke.sh` kill Godot themselves on DONE or timeout: run
 them bare (macOS has no `timeout`) and redirect to a log before grepping.
 
@@ -50,11 +89,58 @@ them bare (macOS has no `timeout`) and redirect to a log before grepping.
   uses both: run it after any change to PlayerState signal emission or
   board sync timing.
 
+## Animation smoke: every card-flight kind
+
+`.claude/skills/verify/animation_smoke.sh <godot> [out_dir]` runs the
+per-ticket flight scenarios (`animation_smoke_plan.json` lists them; draws,
+discards, Showcase plays, field flights, field moves, rage cards, deck
+flights, plus `scenarios/animation_smoke_extras.gd` for retreat, monster
+move and shuffle-in) at Normal speed, each on a fresh board, and writes one
+mid-flight screenshot per animation kind (every `CardFlight.CAUSES` entry)
+as `<out_dir>/<cause>.png`; each scenario's own shots stay in
+`<out_dir>/<scenario>/`. Done = `ANIMATION SMOKE PASS`: every scenario passed
+and every cause was emitted at least once (`causes.txt`, which
+`scenario_driver.gd` writes for any scenario) and has its capture. It takes a
+few minutes; run it bare and redirect to a log. Look at the captures: the
+check proves they exist, not that they look right.
+
+Adding a flight cause: add a row to `shots` in the plan (and a scenario
+step if none drives it). `tests/unit/board/test_animation_smoke_plan.gd`
+fails until every `CardFlight.CAUSES` entry has one, so no headful run is
+needed to catch a forgotten step.
+
+## Leak check: rematches and teardown
+
+After a change to how a match is built, restarted or let go (GameSession,
+MatchHost, TurnManager ownership, a board module holding engine objects),
+run `.claude/skills/verify/leak_check.sh <godot> [--bot] [--seats N]
+[--rematches N] [--turns N] [--headless-board]`
+(hunterdurbin/godzilla-sim-issue-tracker#292). `leak_check_driver.gd` plays
+a match for `--turns` turns (default 2), concedes it and rematches through
+the board's buttons `--rematches` times (default 2), then quits with the last
+match live (the abandoned-match teardown at scene exit), all under
+`--verbose`. `--bot` is a Solo v Bot game, `--seats 3|4` an All Together
+table, and `--headless-board` the dedicated server's HeadlessBoard (two
+remote seats with no client, so each match is conceded at its first
+prompt). Godot runs headful in every mode and quits through the app's
+window-close path (why, and the audio-at-exit noise it avoids:
+`leak_check_driver.gd`, hunterdurbin/godzilla-sim-issue-tracker#313). Every
+prompt on the way is answered (`scenario_driver.gd`'s `answer_prompts_on`,
+hand discards and opponent choices included). Done = `LEAK CHECK PASS
+(leaked=0 coroutines=K ...)`: Godot exited and `leaked` is at most
+`$LEAK_MAX` (default 0); what `leaked` and `coroutines` count:
+`harness_count_leaks` in `tests/harness/lib.sh`, which `run_listen.sh`
+shares. On `LEAK CHECK FAIL` read the by-class tally, the listed
+`Leaked instance:` lines and `godot.log` in the printed log dir: a leaked
+TurnManager graph means some owner skipped `teardown()`
+(scripts/core/README.md § Contracts). Run it bare and redirect to a log
+(a bot run takes a couple of minutes).
+
 ## Recipe: temporary driver scene (other scenes)
 
 For scenes other than a running board (menus, deck builder) write a driver.
 `GameBoard.tscn` is directly launchable: with default autoload state
-(`NetworkManager.mode == Mode.SOLO`, `local_player_id -1 → 0`) it starts a
+(`NetworkManager.mode == Mode.SOLO`, `NetworkManager.local_player_id -1 → 0`) it starts a
 real solo hotseat game immediately (P1 goes first, decks load from
 DecklistManager). Wrap it in a throwaway driver scene at the project root
 (**delete both files when done**):
@@ -72,7 +158,9 @@ script = ExtResource("1")
 extends Node
 var board: Node
 func _ready() -> void:
-    # For mobile layout: GameSettings.use_mobile_layout = true (before instantiate)
+    # For mobile layout: preload("res://tests/ui/settings_override.gd")
+    # .enter_memory_only(), then GameSettings.use_mobile_layout = true,
+    # before instantiate (scripts/settings/README.md § Memory-only runs)
     board = load("res://scenes/board/GameBoard.tscn").instantiate()
     add_child(board)
     _run()
@@ -86,7 +174,8 @@ func _shot(n: String) -> void:
     get_viewport().get_texture().get_image().save_png("<scratchpad>/" + n + ".png")
 ```
 
-Run **headfully** (viewport capture needs rendering): 
+Run **headfully** (viewport capture needs rendering), after
+`tests/agent_user_dir.sh` (§ User data):
 `godot --path . res://__verify_driver.tscn` — pass user args after `--`
 (e.g. `-- --mobile-check` if the driver reads `OS.get_cmdline_user_args()`).
 
@@ -95,9 +184,9 @@ Run **headfully** (viewport capture needs rendering):
 - Press real buttons via `btn.pressed.emit()` — this exercises the same
   handlers as a click (including `await btn.pressed` confirmation flows).
 - Use the board's **@onready refs** (`board.btn_end_main`, `board.btn_confirm`,
-  `board._sys_menu._save_game_button`), NOT node paths — the mobile layout reparents
+  `board.system_menu.save_game_button`), NOT node paths — the mobile layout reparents
   the action panel, so `ActionPanel/Row2/EndMain` paths break there.
-- Read state via `board._get_current_pid()`, `board.turn_manager.game_state`
+- Read state via `board.session.match.current_seat()`, `board.session.turn_manager.game_state`
   (turn_number/current_phase/current_sub_phase), and the game log tail:
   `board.log_view.plain_lines()` (the GameLogView, one line per shown row).
 - **Card-effect overlays stall phase advance**: effects (e.g. mill reveals)
@@ -105,16 +194,17 @@ Run **headfully** (viewport capture needs rendering):
   Poll for any visible enabled Button whose text contains "close"
   (text may be the raw `STR_GB_CLOSE` key) and emit `pressed`.
 - Turn flow after End Main: PASS → Counter Phase (auto with default
-  settings) → End Phase → next turn. Poll `_get_current_pid()` for the flip.
+  settings) → End Phase → next turn. Poll `session.match.current_seat()` for the flip.
 
 ## Save/load probe
 
-`board._sys_menu._save_game_button.pressed.emit()` writes to
-`user://saves/<version>/recent/` (macOS:
-`~/Library/Application Support/Godot/app_userdata/Unofficial Godzilla Sim/saves/`).
+`board.system_menu.save_game_button.pressed.emit()` writes to
+`user://saves/<version>/recent/`: in an agent worktree the tree's own user
+dir (§ User data), else the real game's
+(`~/Library/Application Support/Godot/app_userdata/Unofficial Godzilla Sim/saves/`).
 To reload in-process: `GameSerializer.pending_load =
 GameSerializer.load_save_file(path)` then instantiate a fresh GameBoard.
-**Delete save files your runs created** (match by timestamp).
+From the main checkout, **delete save files your runs created** (match by timestamp).
 
 ## Other scenes
 
@@ -122,7 +212,8 @@ Menu scenes are directly launchable the same way — e.g. instantiate
 `res://scenes/menus/Options.tscn` in the driver and emit its buttons
 (`options.automation_button.pressed.emit()`). If a driver mutates
 GameSettings for a test, snapshot the original values and restore + `save()`
-before quitting — `user://settings.cfg` is the user's real config.
+before quitting — from the main checkout `user://settings.cfg` is the
+user's real config (an agent worktree's is its own, § User data).
 
 ## Multiplayer board UI: online pilot
 
@@ -131,7 +222,9 @@ overlays, first-player choice, rematch, end game, reconnect), run
 `./tests/harness/run_pilot.sh 1 <godot>`: the dedicated server plus two real
 GameBoard clients played through their UI, with a rematch. Add `claimwin` as
 the third argument (`run_pilot.sh 0 <godot> claimwin`) for the disconnect
-win. Done = `PILOT PASS`; look at the shots in the printed log dir. Every
+win. Done = `PILOT PASS`; look at the shots in the printed log dir. For the
+listen-server host (GameBoard as host, no dedicated server), run
+`./tests/harness/run_listen.sh 2 <godot>` (done = `LISTEN PASS`). Every
 harness runner picks a free port and kills only its own processes, so it is
 safe beside the user's dev server.
 

@@ -9,7 +9,18 @@ extends RefCounted
 
 ## Active format string (e.g. "" or a named mode); drives per-format card
 ## printing in TurnManager.setup().
-var game_mode: String = ""
+var format: String = ""
+
+## The table the match seats (GLOSSARY: Table), a separate axis from the
+## format (hunterdurbin/godzilla-sim-issue-tracker#211 row 2). Head-to-head
+## seats 2; All Together 3 or more (seat_count).
+var table: GameState.Table = GameState.Table.HEAD_TO_HEAD
+
+## Seats at the table, in the order added
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 26). The per-seat arrays
+## below may be shorter: a missing entry means the default (fallback deck,
+## "Player N").
+var seat_count: int = 2
 
 ## Per-player deck payloads. Entry i is {} to use the card-data fallback
 ## deck, otherwise {"monster_deck": Array, "main_deck": Array}.
@@ -41,12 +52,12 @@ var scripted_seats: Array[int] = []
 ## config. Behavior-identical to what TurnManager.setup() used to read.
 static func from_singletons() -> SessionConfig:
 	var cfg := SessionConfig.new()
-	# Public/online MP syncs the chosen format into NetworkManager.game_mode;
+	# Public/online MP syncs the chosen format into NetworkManager.format;
 	# solo-bot games leave it empty and use the player's saved default format.
 	if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:
-		cfg.game_mode = GameSettings.default_game_mode
+		cfg.format = GameSettings.default_format
 	else:
-		cfg.game_mode = NetworkManager.game_mode
+		cfg.format = NetworkManager.format
 	cfg.local_player_name = GameSettings.player_name
 	if NetworkManager.mode == NetworkManager.Mode.LESSON:
 		cfg.is_lesson = true

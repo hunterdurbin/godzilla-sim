@@ -14,9 +14,10 @@ extends CardEffect
 # Implementation notes: Both abilities are on_phase_start, declared as two
 #   entries of ON_PHASE_START_ABILITIES, each with its own turn and
 #   <Awakening> threshold, checked when the counter phase begins (12.4.2,
-#   10.6.7; ADR 0004, ADR 0006). The bot hint answers for
-#   either ability (hunterdurbin/godzilla-sim-issue-tracker#96); BotScoring
-#   scores strategy and battle cards only, so no bot reads it today.
+#   10.6.7; ADR 0004, ADR 0006). The bot hint holds only the hand
+#   requirement both abilities share: the rank-up scorer asks TriggerGate
+#   for the <Awakening> thresholds, in either player's turn
+#   (hunterdurbin/godzilla-sim-issue-tracker#96, #109).
 
 
 func get_bot_tags() -> Array[String]:
@@ -24,11 +25,6 @@ func get_bot_tags() -> Array[String]:
 
 
 func bot_can_fulfill_on_phase_start(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
-	# Either ability will do, whoever's turn it is: the opponent's counter
-	# phase, where <Awakening4> is enough, comes next unless this monster is
-	# countered (and ranked up) first (<Awakening8> implies it).
-	if not owner.is_awakening(4):
-		return false
 	for card in owner.hand:
 		if CardUtils.is_battle(card) and CardUtils.rank_at_least(card, 5):
 			return true

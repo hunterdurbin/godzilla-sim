@@ -47,6 +47,7 @@ extends Node
 ## consumed by NavDebugOverlay and the UI tests.
 signal nav_state_changed
 
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 const CURSOR_COLOR := Color(0.35, 1.0, 0.55, 0.95)
 const CURSOR_PAD := 4.0
 const DEFAULT_ELEMENT := "bot_z2"
@@ -71,6 +72,9 @@ const OVERLAY_PROPS: Array[String] = ["card_zoom_overlay", "deck_arrange_overlay
 		"zone_stack_view_overlay"]
 
 var _board: Node
+## The board's session (BoardModule.find_session, kept from _ready).
+var _session: GameSession
+var _table: TableView
 ## Current graph node id ("" = cursor parked; pointer is the active device).
 var _element: String = ""
 var _map: CursorMap = CursorMap.new({})
@@ -131,6 +135,8 @@ var _takeover_frame := -TAKEOVER_GRACE_FRAMES - 1
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
+	_table = BoardModule.find_table(self)
 	GamepadHelper.gamepad_detected.connect(_on_gamepad_detected)
 	GamepadHelper.pointer_detected.connect(_on_pointer_detected)
 	GamepadHelper.context_stack_changed.connect(_on_context_stack_changed)
@@ -141,19 +147,20 @@ func _ready() -> void:
 		selection.selection_context_changed.connect(_on_selection_context_changed)
 		selection.action_buttons_changed.connect(_on_action_buttons_changed)
 		selection.prompt_previews_changed.connect(_on_prompt_previews_changed)
-	var mobile: Node = _board.get_node_or_null("MobileLayout")
-	if mobile and mobile.has_signal("fab_toggled"):
+	# By node, not `_board.mobile`: the board's @onready fields are still
+	# unset while its children run _ready.
+	var mobile := _board.get_node_or_null("MobileLayout") as MobileLayout
+	if mobile:
 		mobile.fab_toggled.connect(_on_fab_toggled)
-	var stack: Node = _board.get_node_or_null("EffectStackPanel")
-	if stack:
-		stack.rows_changed.connect(_on_stack_rows_changed)
-	# The board's @onready hand refs resolve after this module's _ready
-	# (children ready first) — connect once the board has finished.
-	_connect_hand_signals.call_deferred()
+	# The board's @onready refs (its hands, `effect_stack`) resolve after
+	# this module's _ready (children ready first) — connect once the board
+	# has finished.
+	_connect_board_signals.call_deferred()
 
 
-func _connect_hand_signals() -> void:
-	for hand: CardManager in [_board.player1_hand, _board.player2_hand]:
+func _connect_board_signals() -> void:
+	_effect_stack().rows_changed.connect(_on_stack_rows_changed)
+	for hand: CardManager in _board.player_hands:
 		if hand:
 			hand.cards_reordered.connect(_on_hand_reordered.bind(hand))
 	# The card zoom never registers a modal (no focus-context push), so watch
@@ -246,7 +253,7 @@ func _rebuild_map() -> void:
 ## actually walks.
 func _graph_ctx() -> Dictionary:
 	return {
-		"mobile": _board._is_mobile_layout,
+		"mobile": _board.mobile.is_mobile_layout,
 		"hand_count": _hand_mgr().managed_cards.size() if _hand_mgr() else 0,
 		"opp_hand_count": _opp_hand_mgr().managed_cards.size() if _opp_hand_mgr() else 0,
 		"hand_at_top": _hand_at_top(),
@@ -256,6 +263,7 @@ func _graph_ctx() -> Dictionary:
 		"hint_count": _hint_count(),
 		"zone_jail_side": _zone_jail_side(),
 		"rect_of": _rect_of,
+		"row_boards": _targets().row_board_count(),
 	}
 
 
@@ -412,7 +420,7 @@ func _rebuild_ctx_elements() -> void:
 			var side := _side_for_pid(_ctx_board_pid)
 			for zone_num in range(1, 9):
 				_ctx_elements["%s_z%d" % [side, zone_num]] = true
-		"strategy_target":
+		"strategy_target", "play_strategy":
 			var side := _side_for_pid(_ctx_board_pid)
 			for strat_idx in _ctx_valid:
 				_ctx_elements["%s_strategy_%d" % [side, strat_idx]] = true
@@ -428,18 +436,20 @@ func _apply_context() -> void:
 	_choice_roaming = false
 	_rebuild_map()
 	match _mode:
-		"hand_select", "hand_discard":
+		"hand_select", HandDiscardAsk.KIND, HandCardAsk.KIND:
 			var valid := _hand_valid_indices()
 			if valid.is_empty():
 				_hide_cursor()
-			elif _hand_index() in valid:
-				_update_cursor()
+			elif _element.begins_with("hand_") and _hand_index() in valid:
+				_update_cursor() # already on a selectable card (a re-announce): stay
 			else:
 				_enter_element("hand_%d" % valid[0])
-		"card_to_zone", "zone_target", "zones_target", "strategy_target":
+		"card_to_zone", "zone_target", "zones_target", "strategy_target", "play_strategy":
 			var first := _first_ctx_element()
 			if first != "":
 				_enter_element(first)
+		"opponent_choice":
+			_enter_opponent_choice()
 		"choice":
 			if not _choice_buttons().is_empty():
 				_enter_element("choice_0")
@@ -454,6 +464,49 @@ func _apply_context() -> void:
 			else:
 				_update_cursor()
 	nav_state_changed.emit()
+
+
+## The choose-opponent prompt (All Together; OpponentChoiceAsk): the
+## whole board stays walkable, the cursor lands on the first lit card of a
+## target pick or mid-board on the first candidate, and the candidate under
+## it is ringed bold.
+func _enter_opponent_choice() -> void:
+	var asks := _asks()
+	var lit: Dictionary[int, Array] = asks.view.lit if asks else ({} as Dictionary[int, Array])
+	# Still on a candidate's board (the next card of a pick): stay on that
+	# board, on its first lit card when the cursor is not on one.
+	var here := _resolve(_element) if _element != "" else {}
+	var seats: Array[int] = _ctx_valid.duplicate()
+	var here_pid := int(here.get("pid", -1))
+	if here_pid in seats:
+		var here_lit: Array = lit.get(here_pid, [])
+		if here_lit.is_empty() or (here.get("kind", "") == "zone" and int(here["idx"]) in here_lit):
+			_enter_element(_element)
+			return
+		seats.erase(here_pid)
+		seats.push_front(here_pid)
+	var land := OpponentChoiceAsk.landing(seats, lit)
+	if land.x < 0:
+		return
+	var id := BoardTargets.element_id(_side_for_pid(land.x), "z%d" % (land.y + 1))
+	if _element_valid(id):
+		_enter_element(id)
+
+
+## The board's open ask (BoardAsks); null on a board without one.
+func _asks() -> BoardAsks:
+	return _board.get("asks")
+
+
+## The gesture the cursor's element `entry` (a `_resolve` result) makes on
+## its board: its zone, or the board itself; null off every board.
+func _board_gesture(entry: Dictionary) -> BoardGesture:
+	var pid := int(entry.get("pid", -1))
+	if pid < 0:
+		return null
+	if entry.get("kind", "") == "zone":
+		return BoardGesture.zone(pid, int(entry["idx"]), &"pad")
+	return BoardGesture.board(pid, &"pad")
 
 
 func _first_ctx_element() -> String:
@@ -567,6 +620,10 @@ func _enter_element(id: String) -> void:
 		else:
 			view.pad_clear()
 	_map.push_visited(id)
+	if _mode == "opponent_choice":
+		var asks := _asks()
+		if asks:
+			asks.point(_board_gesture(_resolve(id)))
 	# Landing back on the effects area by any route ends the roam.
 	if _choice_roaming and _in_effects_region(id):
 		_choice_roaming = false
@@ -617,7 +674,7 @@ func _jail_allows(id: String) -> bool:
 	if _choice_roaming:
 		return true
 	match _mode:
-		"hand_select", "hand_discard":
+		"hand_select", HandDiscardAsk.KIND, HandCardAsk.KIND:
 			return id.begins_with("hand_")
 		"choice":
 			# The pending-effect rows are part of the effects area — the dpad
@@ -637,9 +694,12 @@ func _element_usable(id: String) -> bool:
 		# No selection-mode gating — a hand in selection mode is by
 		# construction the hand_<i> row.
 		var opp := _opp_hand_mgr()
-		return opp != null and _id_index(id) < opp.managed_cards.size()
+		return opp != null and _id_index(id) < opp.managed_cards.size() \
+				and not PlayerBoardScript.is_in_flight(_opp_hand_card(_id_index(id)))
 	if id.begins_with("hand_"):
-		return _id_index(id) in _hand_valid_indices()
+		# A card still flying in (FlightQueue) is not there yet: never zoomed early.
+		return _id_index(id) in _hand_valid_indices() \
+				and not PlayerBoardScript.is_in_flight(_hand_card(_id_index(id)))
 	if id.begins_with("trk_"):
 		var labels := _tracker_labels()
 		var i := _id_index(id)
@@ -662,7 +722,7 @@ func _element_usable(id: String) -> bool:
 		return card != null and card.is_visible_in_tree()
 	if id == "log_panel":
 		# Mobile: always reachable — the bumper slides the tray in.
-		if _board._is_mobile_layout:
+		if _board.mobile.is_mobile_layout:
 			return true
 	var control := _resolve_control(id)
 	if control == null or not control.is_visible_in_tree():
@@ -679,7 +739,7 @@ func _hand_valid_indices() -> Array[int]:
 		return out
 	if hand.selection_mode and not hand.selectable_indices.is_empty():
 		# A pick the IntentPolicy narrowed to nothing selects index -1
-		# (SelectionController._enter_hand_selection): no card.
+		# (AskContext.light_hand_cards): no card.
 		for i: int in hand.selectable_indices:
 			if i >= 0 and i < hand.managed_cards.size():
 				out.append(i)
@@ -724,18 +784,18 @@ func consume_cancel_for_bumper_return() -> bool:
 
 func _enter_bumper_region(target: String) -> void:
 	if target == "log":
-		if _board._is_mobile_layout:
-			_mobile().set_log_tray_open(true)
-		_board._log_chat.set_cursor_hover(true)
+		if _board.mobile.is_mobile_layout:
+			_board.mobile.set_log_tray_open(true)
+		_board.log_chat.set_cursor_hover(true)
 		_rebuild_map()
 		_enter_element("log_panel")
 		return
 	# Turn tracker: temporarily un-collapse a prompt-collapsed tracker so RB
 	# never feels dead; restored on return.
-	if _board._is_mobile_layout:
-		_mobile().set_tracker_tray_open(true)
-	elif _board._tracker._collapsed:
-		_board._tracker.set_collapsed(false)
+	if _board.mobile.is_mobile_layout:
+		_board.mobile.set_tracker_tray_open(true)
+	elif _board.turn_tracker.is_collapsed():
+		_board.turn_tracker.set_collapsed(false)
 		_tracker_uncollapsed = true
 	_rebuild_map()
 	var labels := _tracker_labels()
@@ -772,12 +832,12 @@ func _bumper_exit_cleanup() -> void:
 
 func _leave_bumper_region(target: String) -> void:
 	if target == "log":
-		_board._log_chat.set_cursor_hover(false)
-		if _board._is_mobile_layout:
-			_mobile().set_log_tray_open(false)
+		_board.log_chat.set_cursor_hover(false)
+		if _board.mobile.is_mobile_layout:
+			_board.mobile.set_log_tray_open(false)
 	elif target == "tracker":
-		if _board._is_mobile_layout:
-			_mobile().set_tracker_tray_open(false)
+		if _board.mobile.is_mobile_layout:
+			_board.mobile.set_tracker_tray_open(false)
 		elif _tracker_uncollapsed:
 			_tracker_uncollapsed = false
 			_board._update_tracker_collapse()
@@ -992,16 +1052,8 @@ func _confirm() -> void:
 			return
 		_rebuild_map()
 		var roam_entry := _resolve(_element)
-		match roam_entry.get("kind", ""):
-			"zone":
-				_board._on_zone_slot_clicked(int(roam_entry["idx"]) + 1, int(roam_entry["pid"]))
-			"strategy":
-				_board._on_strategy_slot_clicked(int(roam_entry["idx"]), int(roam_entry["pid"]))
-			"discard":
-				_board._on_discard_clicked(int(roam_entry["pid"]))
-			"monster_deck":
-				_board._on_monster_deck_clicked(int(roam_entry["pid"]))
-			"hint":
+		if not _press_place(roam_entry):
+			if roam_entry.get("kind", "") == "hint":
 				_zoom_hint(int(roam_entry["idx"]))
 		return
 	_rebuild_map()
@@ -1043,7 +1095,7 @@ func _confirm() -> void:
 			_open_chat()
 			return
 		"tracker":
-			_board._tracker.toggle_label(entry["control"] as Label)
+			_board.turn_tracker.toggle_label(entry["control"] as Label)
 			return
 		"hint":
 			# Read-only zoom, same as clicking the preview — resolved BEFORE
@@ -1051,35 +1103,48 @@ func _confirm() -> void:
 			# select (hints are also never in _ctx_elements).
 			_zoom_hint(int(entry["idx"]))
 			return
+	# Choose-opponent prompt: A anywhere on a candidate's board picks that
+	# player (on a lit card, the card too) — the click there.
+	if _mode == "opponent_choice":
+		if _router().ask_gesture(_board_gesture(entry)):
+			return
 	# Prompt modes: the pick a click on the slot makes (the router ignores a
 	# slot the prompt does not take).
 	if entry["kind"] == "zone":
 		if _mode == "card_to_zone":
-			# Free roam: only the target board's zones act — an off-board
-			# zone at the same index must not misplay (the play call is
-			# pid-blind, it takes a bare zone index).
-			if _ctx_elements.has(_element):
-				_board._selection.play_selected_card_to_zone(int(entry["idx"]))
+			# Free roam: the zone's gesture names its board, so an
+			# off-board zone at the same index never misplays (ZoneSlotStage
+			# takes only its own board's zones).
+			_router().ask_gesture(BoardGesture.zone(int(entry["pid"]), int(entry["idx"]), &"pad"))
 			return
 		if _mode == "zone_target" or _mode == "zones_target":
 			_router().zone_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 			_update_cursor() # zones_target keeps selecting after a toggle
 			return
-	if entry["kind"] == "strategy" and _mode == "strategy_target":
+	if entry["kind"] == "strategy" and (_mode == "strategy_target" or _mode == "play_strategy"):
 		_router().strategy_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 		return
-	# Free browse = the pointer left-click path per element.
-	match entry["kind"]:
+	# Free browse = the pointer left-click path per element (rage / deck:
+	# nothing to activate, as with the mouse).
+	_press_place(entry)
+
+
+## A on a zone, strategy slot, discard pile or monster deck: the click the
+## pointer makes there, through BoardInputRouter (the F4 editor, an ask that
+## takes the slot, else an INSPECT: its viewer). False for any other element.
+func _press_place(entry: Dictionary) -> bool:
+	match entry.get("kind", ""):
 		"zone":
-			_board._on_zone_slot_clicked(int(entry["idx"]) + 1, int(entry["pid"]))
+			_router().zone_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 		"strategy":
-			_board._on_strategy_slot_clicked(int(entry["idx"]), int(entry["pid"]))
+			_router().strategy_slot_clicked(int(entry["pid"]), int(entry["idx"]))
 		"discard":
-			_board._on_discard_clicked(int(entry["pid"]))
+			_router().pile_clicked(int(entry["pid"]), BoardIntent.PLACE_DISCARD, &"pad")
 		"monster_deck":
-			_board._on_monster_deck_clicked(int(entry["pid"]))
+			_router().pile_clicked(int(entry["pid"]), BoardIntent.PLACE_MONSTER_DECK, &"pad")
 		_:
-			pass # rage/deck: nothing to activate (matches the mouse)
+			return false
+	return true
 
 
 ## Press a button element: the router does what its click does
@@ -1106,18 +1171,16 @@ func _inspect() -> void:
 	if _element.begins_with("hand_"):
 		var card := _hand_card(_hand_index())
 		if card and "card_data" in card:
-			_board._show_card_zoom(card.card_data)
+			_board.look.show_card_zoom(card.card_data)
 		return
 	var entry := _resolve(_element)
 	match entry.get("kind", ""):
 		"zone":
-			_board._on_zone_slot_right_clicked(int(entry["idx"]) + 1, int(entry["pid"]))
+			_router().place_zoomed(int(entry["pid"]), BoardIntent.PLACE_ZONE, int(entry["idx"]), &"pad")
 		"strategy":
-			_board._on_strategy_slot_right_clicked(int(entry["idx"]), int(entry["pid"]))
+			_router().place_zoomed(int(entry["pid"]), BoardIntent.PLACE_STRATEGY, int(entry["idx"]), &"pad")
 		"discard":
-			var player: Variant = _board._get_player_state(int(entry["pid"]))
-			if player and not player.discard_pile.is_empty():
-				_board._show_card_zoom(player.discard_pile.back())
+			_router().place_zoomed(int(entry["pid"]), BoardIntent.PLACE_DISCARD, -1, &"pad")
 		"stack":
 			# Same view the row's right-click opens.
 			var stack := _effect_stack()
@@ -1125,7 +1188,7 @@ func _inspect() -> void:
 			if not base_id.is_empty():
 				var dict: Dictionary = CardData.get_card_by_id(base_id)
 				if not dict.is_empty():
-					_board._show_card_zoom(dict.duplicate(true), 0)
+					_board.look.show_card_zoom(dict.duplicate(true), 0)
 		"hint":
 			_zoom_hint(int(entry["idx"]))
 
@@ -1136,7 +1199,7 @@ func _inspect() -> void:
 func _zoom_opp_hand(index: int) -> void:
 	var card := _opp_hand_card(index)
 	if card and "card_data" in card and not card.is_face_down:
-		_board._show_card_zoom(card.card_data)
+		_board.look.show_card_zoom(card.card_data)
 
 
 ## Open the card zoom for the prompt-preview card at `index` — the exact
@@ -1145,11 +1208,11 @@ func _zoom_hint(index: int) -> void:
 	var selection := _selection_ctrl()
 	var data: Dictionary = selection.prompt_preview_card_data(index) if selection else {}
 	if not data.is_empty():
-		_board._show_card_zoom(data, 0)
+		_board.look.show_card_zoom(data, 0)
 
 
 func _open_chat() -> void:
-	_board._log_chat.focus_chat()
+	_board.log_chat.focus_chat()
 
 
 # --- Cursor visual ---
@@ -1376,7 +1439,7 @@ func _refresh_preview() -> void:
 	if data.is_empty():
 		_clear_preview()
 		return
-	_board._show_card_preview(data)
+	_board.look.show_card_preview(data)
 	_previewing_card = true
 
 
@@ -1388,7 +1451,7 @@ func _cursor_preview_data() -> Dictionary:
 			if held and "card_data" in held and not held.is_face_down:
 				return held.card_data
 		"discard":
-			var player: Variant = _board._get_player_state(int(entry["pid"]))
+			var player: Variant = _session.match.player(int(entry["pid"]))
 			if player and not player.discard_pile.is_empty():
 				return player.discard_pile.back()
 		"log":
@@ -1406,7 +1469,7 @@ func _log_view() -> GameLogView:
 
 func _clear_preview() -> void:
 	if _previewing_card:
-		_board._hide_card_preview()
+		_board.look.hide_card_preview()
 		_previewing_card = false
 
 
@@ -1430,11 +1493,11 @@ func _hand_index() -> int:
 func _hand_pid() -> int:
 	if _mode != "none" and _ctx_hand_pid >= 0:
 		return _ctx_hand_pid
-	return _board.acting_seat() # hotseat: the shared pad follows the active seat
+	return _table.acting_seat() # hotseat: the shared pad follows the active seat
 
 
 func _hand_mgr() -> CardManager:
-	return _board.player1_hand if _hand_pid() == 0 else _board.player2_hand
+	return _board.hand_for(_hand_pid())
 
 
 func _hand_card(index: int) -> Control:
@@ -1445,10 +1508,13 @@ func _hand_card(index: int) -> Control:
 
 
 ## The opp_hand_<i> row is always the seat-relative complement of hand_<i>
-## — the two rows can never alias one CardManager, including while a prompt
-## repoints _ctx_hand_pid.
+## (the hand seat's Head-to-head opponent) — the two rows can never alias
+## one CardManager, including while a prompt repoints _ctx_hand_pid. None
+## (-1) at an All Together table: its opponents' hands fan above their own
+## boards and are no cursor stops (BoardNavGraph row_boards;
+## hunterdurbin/godzilla-sim-issue-tracker#232).
 func _opp_hand_pid() -> int:
-	return 1 - _hand_pid()
+	return _table.head_to_head_opponent_seat(_hand_pid())
 
 
 ## Whether the acting hand's fan physically sits above the TOP playmat
@@ -1459,7 +1525,7 @@ func _hand_at_top() -> bool:
 
 
 func _opp_hand_mgr() -> CardManager:
-	return _board.player1_hand if _opp_hand_pid() == 0 else _board.player2_hand
+	return _board.hand_for(_opp_hand_pid())
 
 
 func _opp_hand_card(index: int) -> Control:
@@ -1468,9 +1534,6 @@ func _opp_hand_card(index: int) -> Control:
 		return null
 	return hand.managed_cards[index]
 
-
-func _mobile() -> Node:
-	return _board.get_node_or_null("MobileLayout")
 
 
 func _tracker_labels() -> Array[Label]:
@@ -1488,11 +1551,13 @@ func _selection_ctrl() -> SelectionController:
 	return _board.get_node_or_null("SelectionController") as SelectionController
 
 
+## The open choice panel's option buttons (ChoiceAsk; [] with none up).
 func _choice_buttons() -> Array[Button]:
 	var selection := _selection_ctrl()
-	if selection == null:
+	var panel: ChoicePanel = selection.choice_panel() if selection else null
+	if panel == null:
 		return [] as Array[Button]
-	return selection._choice_buttons
+	return panel.buttons
 
 
 func _hint_count() -> int:
@@ -1501,7 +1566,7 @@ func _hint_count() -> int:
 
 
 func _effect_stack() -> EffectStackPanel:
-	return _board.get_node_or_null("EffectStackPanel") as EffectStackPanel
+	return _board.effect_stack
 
 
 func _stack_row_count() -> int:

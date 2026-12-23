@@ -24,22 +24,27 @@ func _run() -> void:
 	await get_tree().create_timer(2.0).timeout
 	_shot("start")
 	for i in range(turns):
-		var pid: int = board._get_current_pid()
+		var pid: int = board.session.match.current_seat()
+		# End Main is held while card flights play (FlightQueue): wait for it.
+		for _w in range(25):
+			if board.btn_end_main.is_visible_in_tree() and not board.btn_end_main.disabled:
+				break
+			await get_tree().create_timer(0.2).timeout
 		if board.btn_end_main.is_visible_in_tree() and not board.btn_end_main.disabled:
 			board.btn_end_main.pressed.emit()
 		var flipped := false
 		for _t in range(40):
 			await get_tree().create_timer(0.2).timeout
 			_close_overlays()
-			if board._get_current_pid() != pid:
+			if board.session.match.current_seat() != pid:
 				flipped = true
 				break
-		var gs: GameState = board.turn_manager.game_state
+		var gs: GameState = board.session.turn_manager.game_state
 		if not flipped:
 			print("[Smoke] STALL turn=%d pid=%d" % [gs.turn_number, pid])
 			_shot("stall")
 			break
-		print("[Smoke] turn=%d pid=%d" % [gs.turn_number, board._get_current_pid()])
+		print("[Smoke] turn=%d pid=%d" % [gs.turn_number, board.session.match.current_seat()])
 	_shot("end")
 	print("[Smoke] DONE")
 	get_tree().quit()

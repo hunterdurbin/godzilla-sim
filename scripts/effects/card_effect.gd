@@ -654,12 +654,17 @@ func hosts_play_on_top(_ctx: EffectContext, _card: Dictionary) -> bool:
 	return false
 
 
-func blocks_opponent_strategy_card(_ctx: EffectContext, _card: Dictionary) -> bool:
-	## Return true if the opponent cannot play the strategy card `_card` from
-	## their hand (EBP05-045: one original rank). Card-specific sibling of
-	## blocks_opponent_strategy_plays; asked by
-	## EffectQueries.is_opponent_strategy_card_blocked.
-	return false
+func locked_opponent_strategy_rank(_ctx: EffectContext) -> int:
+	## The original rank of the strategy cards the opponent cannot play from
+	## their hand right now because of this card, or 0 when it locks none
+	## (EBP05-045: its zone number on the opponent's turn while they have no
+	## strategy in play). Card-specific sibling of
+	## blocks_opponent_strategy_plays. The engine enforces it
+	## (EffectQueries.is_opponent_strategy_card_blocked) and logs it at the
+	## main-phase pass (EffectQueries.opponent_strategy_rank_locks;
+	## hunterdurbin/godzilla-sim-issue-tracker#134), so it reads public state
+	## only, without a hand card.
+	return 0
 
 
 func makes_lose_abilities(_ctx: EffectContext, _card: Dictionary) -> bool:
@@ -796,7 +801,7 @@ func get_bot_effect_costs() -> Array[Dictionary]:
 	return []
 
 
-func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary, _effect_handler = null) -> bool:
+func bot_prefers_invasion_cost(_owner: PlayerState, _opponent: PlayerState, _cost_card: Dictionary, _effect_handler: EffectHandler = null) -> bool:
 	## On the invading monster's effect: true when discarding `_cost_card`
 	## from the hand as the invasion cost would make this effect fire (e.g.
 	## EBP05-015/-017: "if you discarded a card with 《MINUS ZERO》 for this
@@ -816,7 +821,7 @@ func bot_wants_invasion(_owner: PlayerState, _opponent: PlayerState) -> bool:
 	return false
 
 
-func get_bot_zone_cp_bonus(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler = null) -> int:
+func get_bot_zone_cp_bonus(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler: EffectHandler = null) -> int:
 	## The counter power this card would gain from its own effect if played
 	## in own zone `_zone_idx` now, as of the owner's coming counter (e.g.
 	## EBP05-044 Godzilla Tower's column bonuses). Non-zero anywhere → the
@@ -833,7 +838,7 @@ func bot_prefers_zone(_owner: PlayerState, _opponent: PlayerState, _zone_idx: in
 	return false
 
 
-func get_bot_battle_play_destroys(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler = null) -> int:
+func get_bot_battle_play_destroys(_owner: PlayerState, _opponent: PlayerState, _zone_idx: int, _effect_handler: EffectHandler = null) -> int:
 	## On an own in-play card: how many of the opponent's battle cards its
 	## ability would destroy if its owner played a battle card in own zone
 	## `_zone_idx` now (e.g. EBP02-073 Bloody Chainsaw: those in that zone's
@@ -842,13 +847,15 @@ func get_bot_battle_play_destroys(_owner: PlayerState, _opponent: PlayerState, _
 	return 0
 
 
-func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String], _prompt: String) -> int:
+func get_bot_choice(_owner: PlayerState, _opponent: PlayerState, _card: Dictionary, _options: Array[String], _prompt: String, _effect_handler: EffectHandler = null) -> int:
 	## The option this card's effect wants when its own resolving ability
 	## asks its owner `select_choice` (`_card` is the instance resolving, as
 	## CheckTiming.active_card), e.g. the yes/no of an optional cost. Answer
 	## only the card's own prompt (match `_prompt`): any prompt the bot sees
 	## while the ability resolves is asked. -1 = no opinion: the bot's
-	## generic keyword scorer answers.
+	## generic keyword scorer answers. `_effect_handler` is the bot's, for a
+	## choice that asks the query its effect asks (EBP05-035:
+	## opponent_rage_reducible_now); null outside the bot.
 	return -1
 
 
@@ -868,13 +875,13 @@ func get_bot_zone_target(_owner: PlayerState, _opponent: PlayerState, _card: Dic
 ## All return true by default (assume can fulfill).
 
 
-func bot_can_fulfill_on_enter(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_enter(_owner: PlayerState, _opponent: PlayerState, _effect_handler: EffectHandler = null) -> bool:
 	## `_effect_handler` as in bot_prefers_invasion_cost (e.g. EBP05-062's
 	## Rage floor); null when the caller has none.
 	return true
 
 
-func bot_can_fulfill_on_when_invading(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_when_invading(_owner: PlayerState, _opponent: PlayerState, _effect_handler: EffectHandler = null) -> bool:
 	## `_effect_handler` as in bot_prefers_invasion_cost; null when the
 	## caller has none.
 	return true
@@ -908,7 +915,7 @@ func bot_can_fulfill_on_monster_advance(_owner: PlayerState, _opponent: PlayerSt
 	return true
 
 
-func bot_can_fulfill_on_phase_start(_owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_phase_start(_owner: PlayerState, _opponent: PlayerState, _effect_handler: EffectHandler = null) -> bool:
 	return true
 
 
@@ -979,7 +986,9 @@ func is_in_opponent_monster_column(ctx: EffectContext) -> bool:
 	## (4.4.5.4): this card is on top of one of the owner's zones, and the
 	## opponent's monster stands in a zone facing it (get_opponent_column_zones).
 	## False when the card is not in a zone or the opponent has no monster on
-	## the board (monster_zone 0).
+	## the board (monster_zone 0). The column is the pairwise one with
+	## ctx.opponent, the opponent the effect resolves against
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 9).
 	var zone_idx := find_zone_of_card(ctx)
 	if zone_idx < 0:
 		return false
@@ -990,21 +999,24 @@ func is_in_opponent_monster_column(ctx: EffectContext) -> bool:
 # --- Bot hint utilities ---
 
 static func opponent_rage_reducible_now(_owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler) -> bool:
-	## For a bot_can_fulfill_* hint whose effect reduces the opponent's Rage
-	## and resolves on this turn: the reduction would lower it now — neither
-	## prevented (EBP03-004) nor held at a Rage floor (EBP05-005; 5.19.2.1:
-	## 'If, for any reason, this value can only be decreased down to a
-	## certain value, the value is decreased until it reaches that value.')
-	## — EffectHandler.get_reducible_rage_by_opponent, the cap RageMover
-	## applies. Both
-	## are <Opponent's Turn> abilities: a hint for an effect that may resolve
-	## on the other turn should not ask (EBP03-060). Without a handler, the
-	## printed Rage.
+	## For a bot hint (bot_can_fulfill_*, get_bot_choice, an invasion-cost
+	## preference) whose effect reduces the opponent's Rage and resolves on
+	## this turn: the reduction would lower it now — neither prevented
+	## (EBP03-004) nor held at a Rage floor (EBP05-005; 5.19.2.1: 'If, for any
+	## reason, this value can only be decreased down to a certain value, the
+	## value is decreased until it reaches that value.') —
+	## EffectQueries.get_reducible_rage_by_opponent, the cap RageMover
+	## applies. Also right for "set to 0" (EBP03-079): set_to_zero is a
+	## decrease by the difference through the same cap (5.19.3). Both
+	## preventers are <Opponent's Turn> abilities: a hint for an effect that
+	## may resolve on the other turn should not ask (EBP03-060). Without a
+	## handler, the printed Rage.
 	if effect_handler == null:
 		return opponent.has_rage()
-	## The reduction is the owner's effect: EffectHandler plans it as the
-	## opponent's (get_reducible_rage_by_opponent), no card code running yet.
-	return effect_handler.get_reducible_rage_by_opponent(opponent.player_id) > 0
+	## The reduction is the owner's effect: EffectHandler plans it as an
+	## opponent's (get_reducible_rage_by_opponent), naming the controller
+	## itself, so the answer is the same before and while card code runs.
+	return effect_handler.queries.get_reducible_rage_by_opponent(opponent.player_id) > 0
 
 
 # --- Monster stack utilities ---
@@ -1039,7 +1051,7 @@ static func count_monster_stack_matching(player: PlayerState, filter: Callable) 
 
 # --- Column utilities ---
 
-static func get_adjacent_zone_refs(player_id: int, zone_idx: int) -> Array[Vector2i]:
+static func get_adjacent_zone_refs(player_id: int, zone_idx: int, opponent_ids: Array[int]) -> Array[Vector2i]:
 	## Every zone adjacent to `player_id`'s zone `zone_idx` (0-indexed), as
 	## (player, zone) pairs: Vector2i(player_id, zone_idx). Rule 4.4.5.2:
 	## "Zones that are "adjacent" means that they are either a player's pair
@@ -1050,11 +1062,20 @@ static func get_adjacent_zone_refs(player_id: int, zone_idx: int) -> Array[Vecto
 	## Q128 and Q565 (docs/adr/0010-newer-rules-text-beats-older-rulings.md).
 	## For "adjacent to this card/that zone" with no "your"/"opponent's"
 	## restriction; get_adjacent_zones is the same player's zones only.
+	## `opponent_ids`: the opponents the effect resolves against. Geometry
+	## between players is pairwise (hunterdurbin/godzilla-sim-issue-tracker#211
+	## row 9): `player_id` and each opponent X use the two-player layout, so
+	## zone 8 reaches the zone 8 of every id listed — the one opponent at
+	## Head-to-head, ctx.opponent for a resolved or named opponent, the
+	## opponent pool's ids for an effect that reaches each opponent.
+	## `player_id` itself in the list adds nothing.
 	var refs: Array[Vector2i] = []
 	for z in get_adjacent_zones(zone_idx):
 		refs.append(Vector2i(player_id, z))
 	if zone_idx == 7:
-		refs.append(Vector2i(1 - player_id, 7))
+		for opponent_id in opponent_ids:
+			if opponent_id >= 0 and opponent_id != player_id:
+				refs.append(Vector2i(opponent_id, 7))
 	return refs
 
 
@@ -1094,7 +1115,12 @@ static func get_column_zones(zone_idx: int) -> Array[int]:
 
 static func get_opponent_column_zones(zone_idx: int) -> Array[int]:
 	## Get the opponent's zone indices in the same column as the given zone.
-	## Accounts for 180° board mirroring between players.
+	## Accounts for 180° board mirroring between players. Columns between
+	## players are pairwise (4.4.5.4; hunterdurbin/godzilla-sim-issue-tracker#211
+	## row 9): every opponent faces you across this same two-player layout, so
+	## the indices hold for any opponent — read them on the board of the
+	## opponent the effect resolves against (ctx.opponent once resolved or
+	## named; get_opponent_column_zones_with_cards takes that board).
 	## Columns: 1=[1], 2=[2], 3=[3,8], 4=[4,7], 5=[5,6]
 	## Cross-board: your column 1 faces opponent's column 5, etc.
 	match zone_idx:

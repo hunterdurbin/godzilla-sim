@@ -8,7 +8,8 @@ extends Node
 ##   - controller-navigation ids (`bot_z2`, `top_rage`, `ap_play_battle`,
 ##     `sys_menu`, `log_panel`): `resolve_id`, used by GamepadBoardNav. A
 ##     playmat id names the VISUAL side (`bot` = the board drawn at the
-##     bottom, the local seat's).
+##     bottom, the local seat's; `top` the other at Head-to-head, `top<k>`
+##     the k-th opponent board of an All Together row, from the left).
 ##   - lesson spotlight names (docs/tutorial/README.md § Conventions):
 ##     `control_of` / `controls_of` / `rect_of` / `press_target`. `P1.*` /
 ##     `P2.*` name the SEAT (P1 = player id 0 = Player1Board), which the seat
@@ -37,6 +38,8 @@ extends Node
 ## control while the element itself is not drawn.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+## The All Together row's side names: `top0`, `top1`, … (`row_side`).
+const ROW_SIDE_PREFIX := "top"
 
 ## Seat-node name -> playmat nav-id suffix (`<side>_<suffix>`).
 const SEAT_ALIASES := {
@@ -129,29 +132,34 @@ func ui_button(id: String) -> Control:
 		"ap_sort_hand": return _board.sort_hand_button
 		"ap_opp_hand_toggle": return _board.opponent_hand_toggle_button
 		"ap_opp_sort_hand": return _board.opponent_sort_hand_button
-		"ap_fab_main": return _mobile().fab_main_button() if _board._is_mobile_layout else null
+		"ap_fab_main": return _board.mobile.fab_main_button()
 		"sys_bug_report": return _board.btn_bug_report
 		"sys_concede": return _board.btn_concede
-		"sys_restart": return _board.btn_restart_lesson
+		"sys_restart": return _board.system_menu.restart_lesson_button
 		"sys_main_menu": return _board.btn_main_menu
 		"sys_sound": return _board.btn_sound_toggle
 		"sys_music": return _board.btn_music_toggle
 		"sys_export_log": return _board.btn_export_log
-		"sys_save": return _board._sys_menu._save_game_button
-		# Runtime-built mobile chrome (MobileLayout owns the buttons).
-		"sys_menu": return _mobile().menu_button() if _board._is_mobile_layout else null
-		"sys_cp": return _mobile().cp_toggle_button() if _board._is_mobile_layout else null
-		"sys_log": return _mobile().log_toggle_button() if _board._is_mobile_layout else null
-		"sys_turns": return _mobile().tracker_toggle_button() if _board._is_mobile_layout else null
-		"sys_view": return _mobile().view_toggle_button() if _board._is_mobile_layout else null
+		"sys_save": return _board.system_menu.save_game_button
+		# Runtime-built mobile chrome (MobileLayout owns the buttons; null on desktop).
+		"sys_menu": return _board.mobile.menu_button()
+		"sys_cp": return _board.mobile.cp_toggle_button()
+		"sys_log": return _board.mobile.log_toggle_button()
+		"sys_turns": return _board.mobile.tracker_toggle_button()
+		"sys_view": return _board.mobile.view_toggle_button()
 	return null
 
 
 ## The physically-bottom playmat is `bot`; decided by where the boards are
-## drawn, so a future board swap keeps the map truthful.
+## drawn, so a future board swap keeps the map truthful. At an All Together
+## table `bot` is your board and `top<k>` the k-th opponent board of the row,
+## left to right (`side_of_seat`; hunterdurbin/godzilla-sim-issue-tracker#232).
 func board_for_side(side: String) -> Control:
-	var p1: Control = _board.player1_board
-	var p2: Control = _board.player2_board
+	var row: Array[int] = _row_seats()
+	if not row.is_empty():
+		return _board.board_for(seat_of_side(side, row))
+	var p1: Control = _board.board_for(0)
+	var p2: Control = _board.board_for(1)
 	if p1 == null or p2 == null:
 		return p1 if side == "bot" else p2
 	var p1_bottom: bool = p1.get_global_rect().position.y >= p2.get_global_rect().position.y
@@ -161,7 +169,76 @@ func board_for_side(side: String) -> Control:
 
 
 func side_for_pid(pid: int) -> String:
+	var row: Array[int] = _row_seats()
+	if not row.is_empty():
+		return side_of_seat(pid, row)
 	return "bot" if _seat_board(pid) == board_for_side("bot") else "top"
+
+
+## The All Together row's opponent boards (`top<k>` sides; 0 at Head-to-head,
+## whose one opponent board is `top`).
+func row_board_count() -> int:
+	return _row_seats().size()
+
+
+## The opponents' row left to right (AllTogetherLayout: the screen's order,
+## not a seat question for the view); [] at Head-to-head.
+func _row_seats() -> Array[int]:
+	return _board.all_together_layout.row_seats()
+
+
+## The k-th board of the All Together row's side name (`top<k>`, k from the
+## left). The one place it is built; `row_index_of` parses it back.
+static func row_side(k: int) -> String:
+	return "%s%d" % [ROW_SIDE_PREFIX, k]
+
+
+## The row index a `top<k>` side names; -1 for any other side (`bot`,
+## Head-to-head's `top`, junk).
+static func row_index_of(side: String) -> int:
+	if not side.begins_with(ROW_SIDE_PREFIX):
+		return -1
+	var digits := side.substr(ROW_SIDE_PREFIX.length())
+	return digits.to_int() if not digits.is_empty() and digits.is_valid_int() else -1
+
+
+## A playmat nav id: `<side>_<element>` (`bot_z2`, `top1_rage`).
+static func element_id(side: String, element: String) -> String:
+	return "%s_%s" % [side, element]
+
+
+## `seat`'s side at an All Together table whose opponents' row is `row`
+## (seats left to right; AllTogetherLayout.opponent_order): `bot` for your
+## seat (the one not in the row), `top<k>` for the row's k-th; "" for a seat
+## the table does not have.
+static func side_of_seat(seat: int, row: Array[int]) -> String:
+	var k := row.find(seat)
+	if k >= 0:
+		return row_side(k)
+	return "bot" if seat >= 0 and seat == bottom_seat_of(row) else ""
+
+
+## The seat drawn on `side` (side_of_seat's inverse); -1 for none.
+static func seat_of_side(side: String, row: Array[int]) -> int:
+	if side == "bot":
+		return bottom_seat_of(row)
+	var k := row_index_of(side)
+	return row[k] if k >= 0 and k < row.size() else -1
+
+
+## Your seat at an All Together table: the one seat its opponents' `row`
+## leaves out. Seats are 0 … row.size() with no gaps (GameState: players[i]
+## is seat i); a row that breaks that names no bottom seat (-1, and an
+## error), never a wrong one.
+static func bottom_seat_of(row: Array[int]) -> int:
+	var missing: Array[int] = []
+	for seat in range(row.size() + 1):
+		if seat not in row:
+			missing.append(seat)
+	if missing.size() != 1:
+		push_error("BoardTargets.bottom_seat_of: row %s is not every seat but one of 0..%d" % [row, row.size()])
+		return -1
+	return missing[0]
 
 
 # --- Lesson spotlight names --------------------------------------------------
@@ -238,9 +315,9 @@ func _element(target_name: String) -> Control:
 	if target_name == "ActionPrompt":
 		return _board.action_prompt_panel
 	if target_name == "ChoicePanel":
-		return _board._selection.choice_panel()
+		return _board.selection.choice_panel()
 	if target_name == "ActionPanel":
-		return _mobile().fab_container() if _board._is_mobile_layout else _board.action_panel
+		return _board.mobile.fab_container() if _board.mobile.is_mobile_layout else _board.action_panel
 	var tracker := _tracker_node()
 	if tracker == null:
 		return null
@@ -287,13 +364,13 @@ func _card_control(target_name: String) -> Control:
 ## A seat's hand cards; its hand space while the hand is empty.
 func _hand_controls(pid: int) -> Array[Control]:
 	var out: Array[Control] = []
-	var hand: Node = _board.player1_hand if pid == 0 else _board.player2_hand
+	var hand: Node = _board.hand_for(pid)
 	if hand:
 		for card: Control in hand.managed_cards:
 			if is_instance_valid(card):
 				out.append(card)
 	if out.is_empty():
-		var space: Control = _board.player1_hand_space if pid == 0 else _board.player2_hand_space
+		var space: Control = _board.hand_space_for(pid)
 		if space:
 			out.append(space)
 	return out
@@ -302,10 +379,10 @@ func _hand_controls(pid: int) -> Array[Control]:
 ## `control`, or the control that reveals it while a collapsed mobile
 ## container hides it.
 func _reachable(control: Control) -> Control:
-	if control == null or not _board._is_mobile_layout:
+	if control == null or not _board.mobile.is_mobile_layout:
 		return control
-	var mobile := _mobile()
-	if control is Button and _board._fab_action_btns.has(control as Button):
+	var mobile: MobileLayout = _board.mobile
+	if mobile.is_fab_action_button(control):
 		return control if mobile.fab_expanded() else mobile.fab_main_button()
 	# A closed tray slides off screen but stays visible: ask the tray.
 	var tracker := _tracker_node()
@@ -326,8 +403,5 @@ func _tracker_node() -> Control:
 
 
 func _seat_board(pid: int) -> Control:
-	return _board.player1_board if pid == 0 else _board.player2_board
+	return _board.board_for(pid)
 
-
-func _mobile() -> MobileLayout:
-	return _board._mobile

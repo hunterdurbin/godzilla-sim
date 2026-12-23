@@ -47,9 +47,9 @@ layer own the controller.
 
 1. `NetworkManager.mode = LESSON`; `GameSerializer.pending_load` = the
    lesson's snapshot; GameBoard boots it through `start_host_session`
-   (LessonPlayerInput, the snapshot's `game_seed`). In a lesson,
-   `GameBoard._start_game` does not resume a loaded match: the runner does,
-   once it has scripted the seat and armed the first wait.
+   (LessonPlayerInput, the snapshot's `game_seed`) through MatchHost. In a
+   lesson, `MatchHost.begin` does not resume a loaded match: the runner
+   does, once it has scripted the seat and armed the first wait.
 2. The board is moved before the layer, so the layer's `_input` sees a
    press first (it only observes: it never consumes a board press).
 3. Restart frees the board and mounts a fresh one (`LessonRunner.restart`
@@ -64,7 +64,7 @@ An engine choice put to the player can open while an explain step is shown
 your rank-up pick). An answer prompt — a gallery the engine waits on for a
 game-action answer: the rank-up pick, deck search, deck arrange, card
 select — is then **parked** on the board's minimize chip
-(`GameBoard.park_answer_prompt`), so the step's text and the board it
+(`GameBoard.look.park_answer_prompt`), so the step's text and the board it
 narrates stay readable, and comes back when the action step that answers
 it is reached (`LessonLayer._park_prompt`). A reveal is looking, not an
 answer: it is never parked. While a gallery prompt is open on its action
@@ -104,13 +104,12 @@ twin would press them again).
   only on a test registry (the fixture lesson twice around a missing one):
   the mesh, Coming soon, play to completion → checkmark saved, Continue
   skipping the missing lesson, the last lesson with no Continue, Exit
-  partway saving nothing. `godot --headless --path . res://tests/ui/LessonSelectPadNavTest.tscn`
-  (prints `LESSON_SELECT_PAD_NAV_TEST_PASS`; `--verbose` for the leak check).
+  partway saving nothing. `tests/ui/run_ui_tests.sh <godot> LessonSelectPadNavTest`
+  (its optional `--verbose` leak check is off in the runner).
 - `tests/ui/LessonLayerTest.tscn`: the fixture lesson end to end through
   LessonScene with real pointer and joypad events (pulses, Back / Next,
-  completion, Restart, Exit). Leak check:
-  `godot --headless --verbose --path . res://tests/ui/LessonLayerTest.tscn`
-  (no "Leaked instance" line). Headful: `VERIFY_SHOT_DIR=<dir>`,
+  completion, Restart, Exit), with its leak check (no "Leaked instance"
+  line): `tests/ui/run_ui_tests.sh <godot> LessonLayerTest`. Headful: `VERIFY_SHOT_DIR=<dir>`,
   `LESSON_TEST_MOBILE=1`, `LESSON_TEST_INPUT=pad`.
 - `tests/ui/LessonPlaythroughTest.tscn`: a shipped lesson
   (`LESSON_PATH`, default Lesson 05) played step by step on the board:

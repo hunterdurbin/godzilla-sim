@@ -7,13 +7,15 @@ extends Node
 ##
 ## Binds to TurnManager/EffectHandler log_message on
 ## GameSession.session_started (fires on initial start and every rematch;
-## connects are idempotent). The board keeps thin shims (_on_log_message,
-## _dispatch_chat) for its many direct callers until the final slimming pass;
-## received log lines and chat arrive through the board's ClientBoard /
-## HostBoard adapters.
+## connects are idempotent); GameBoard connects MatchHost's log_message to
+## `append_message` (host / solo). Public as `GameBoard.log_chat`:
+## callers append, dispatch and dim through it directly; received log
+## lines and chat arrive through the board's ClientBoard / HostBoard
+## adapters.
 
 var _board: Node
 var _session: GameSession
+var _table: TableView
 
 ## Log entries are Dictionaries (tokens rendered by GameLog.render) or
 ## Strings (legacy/system messages, translated by the board).
@@ -36,12 +38,14 @@ var _cursor_hover: bool = false
 
 func _ready() -> void:
 	_board = get_parent()
+	_table = BoardModule.find_table(self)
 	var session_node := _board.get_node_or_null("GameSession")
 	if session_node == null:
 		push_error("[LogChat] No GameSession sibling — log signals will not bind.")
 		return
 	_session = session_node
 	_session.session_started.connect(_bind_session)
+	_session.match_reset.connect(_on_match_reset)
 	_log_view = _board.get_node_or_null("LogPanel/LogVBox/LogView")
 	_chat_input = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/ChatInput")
 	_chat_char_count = _board.get_node_or_null("LogPanel/LogVBox/ChatRow/CharCount")
@@ -64,7 +68,7 @@ func _ready() -> void:
 
 
 func set_prompt_dim(active: bool) -> void:
-	if _board._is_mobile_layout:
+	if _board.mobile.is_mobile_layout:
 		active = false # Mobile log lives in a slide-out tray — never dim it
 	if active == _prompt_dim_active:
 		return
@@ -107,10 +111,8 @@ func scroll_log(lines: int) -> void:
 ## mobile floating chat bar. Shared by the pad_chat button and A on the
 ## LB-focused log panel.
 func focus_chat() -> void:
-	if _board._is_mobile_layout:
-		var mobile: Node = _board.get_node_or_null("MobileLayout")
-		if mobile:
-			mobile._open_mobile_chat_bar()
+	if _board.mobile.is_mobile_layout:
+		_board.mobile.open_chat_bar()
 	elif _chat_input and _chat_input.is_visible_in_tree():
 		_chat_input.grab_focus()
 
@@ -129,13 +131,8 @@ func _bind_session() -> void:
 	var tm: TurnManager = _session.turn_manager
 	if tm == null:
 		return # Client peer: log lines arrive via the state broadcast envelope
-	_connect_once(tm.log_message, append_message)
-	_connect_once(tm.action_handler.effect_handler.log_message, append_message)
-
-
-func _connect_once(sig: Signal, callback: Callable) -> void:
-	if not sig.is_connected(callback):
-		sig.connect(callback)
+	BoardModule.connect_once(tm.log_message, append_message)
+	BoardModule.connect_once(tm.action_handler.effect_handler.log_message, append_message)
 
 
 ## Appends a GameLog token, rendered in the local locale via GameLog.render.
@@ -145,7 +142,7 @@ func _connect_once(sig: Signal, callback: Callable) -> void:
 func append_message(token: Dictionary) -> void:
 	log_tokens.append(token)
 	_show(token)
-	if _board.is_multiplayer_game and NetworkManager.is_host():
+	if _table.has_remote_seats() and NetworkManager.is_host():
 		_board._sync.queue_log_token(token)
 
 
@@ -156,7 +153,8 @@ func append_remote_entry(entry) -> void:
 	_show(entry)
 
 
-func clear() -> void:
+## A rematch (the session's match_reset): the finished match's log goes.
+func _on_match_reset() -> void:
 	log_tokens.clear()
 	if _log_view:
 		_log_view.clear()
@@ -188,12 +186,12 @@ func dispatch_chat(text: String) -> void:
 	if trimmed.is_empty():
 		return
 	var filtered := ChatFilter.filter(trimmed)
-	var token := {"type": "chat", "sender_id": _board.local_player_id, "text": filtered}
+	var token := {"type": "chat", "sender_id": _table.viewer(), "text": filtered}
 	log_tokens.append(token)
 	_show(token)
-	if _board.is_multiplayer_game:
+	if _table.has_remote_seats():
 		RpcLogger.log_send("receive_chat", 4 + filtered.length())
-		_board._sync._rpc_receive_chat.rpc(_board.local_player_id, filtered)
+		_board._sync._rpc_receive_chat.rpc(_table.viewer(), filtered)
 
 
 # --- Remote receive (bodies for the MultiplayerSync forwarders) ---
@@ -212,4 +210,4 @@ func receive_chat(sender_player_id: int, text: String) -> void:
 	var token := {"type": "chat", "sender_id": sender_player_id, "text": filtered}
 	log_tokens.append(token)
 	_show(token)
-	_board._notify_mobile_log_chat()
+	_board.mobile.notify_chat_message()

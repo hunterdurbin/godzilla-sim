@@ -1,6 +1,19 @@
 extends Node
 
 const SETTINGS_PATH := "user://settings.cfg"
+## Compatibility shims: settings.cfg keys from before the Format rename
+## (hunterdurbin/godzilla-sim-issue-tracker#214), read only as a fallback when
+## the new key is missing (`_get_renamed_value`).
+const LEGACY_DEFAULT_FORMAT_KEY := "default_game_mode"  # [gameplay] → default_format
+const LEGACY_RECONNECT_FORMAT_KEY := "game_mode"  # [reconnect] → format
+
+## The file `_save` writes and `_load` reads. Test-only: a unit test points
+## its own instance at a scratch file; the game never changes it, and
+## tests/settings_guard_seed.gd reads SETTINGS_PATH directly.
+var settings_path: String = SETTINGS_PATH
+## While true, every save is skipped with a log line
+## (scripts/settings/README.md § Memory-only runs).
+var saves_disabled: bool = false
 
 var _custom_base_path: String = ""
 
@@ -33,7 +46,7 @@ var confirm_main_phase_pass: bool = false
 var hand_sort_type_order: int = 0  # 0-5 index into type permutations
 var hand_sort_rank_ascending: bool = true
 var stacked_view: bool = true  # Remembered stacked toggle for overlays
-var default_game_mode: String = "rumble_west"
+var default_format: String = "rumble_west"
 var deck_list_format: String = ""  # DeckListView format filter; "" = Any (grey ineligible decks)
 
 # Visual settings
@@ -43,14 +56,24 @@ var color_overlay_mode: int = 3  # 0=none, 1=self only, 2=opponent only, 3=both
 var custom_card_art_enabled: bool = false
 var custom_card_back_mode: int = 0  # 0=disabled, 1=myself only, 2=both players
 var custom_rage_marker_enabled: bool = false
-var turn_outline_mode: int = 0  # 0=own turn, 1=opponent's turn, 2=both, 3=none
+## When a turn indicator (the playmat outline, the turn toast) shows: on
+## a turn of a seat played at this screen, on another seat's turn, on
+## both, or never (TurnTrackerModule.indicator_applies). The value is the
+## Options dropdown index.
+enum IndicatorMode { OWN_TURN, OPPONENT_TURN, BOTH, NONE }
+var turn_outline_mode: int = IndicatorMode.OWN_TURN
 var turn_outline_effect: int = 0  # 0-2=breath slow/med/fast, 3-5=radial slow/med/fast, 6=solid
-var turn_alert_mode: int = 0  # same values as turn_outline_mode
+var turn_alert_mode: int = IndicatorMode.OWN_TURN
 var turn_indicator_color: Color = Color(1.0, 0.9, 0.3)
 
+## Card-flight animation speed (hunterdurbin/godzilla-sim-issue-tracker#239
+## row 6). The value is the Options dropdown index; FlightQueue reads it.
+enum AnimationSpeed { OFF, FAST, NORMAL }
+var animation_speed: int = AnimationSpeed.NORMAL
+
 # Audio settings
-var sound_volume: int = 1  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
-var music_volume: int = 0  # 0=OFF, 1=25%, 2=50%, 3=75%, 4=100%
+var sound_volume: int = 1  # index into VolumeLevels
+var music_volume: int = 0  # index into VolumeLevels
 
 # Advanced settings
 var use_mobile_layout: bool = false
@@ -73,7 +96,7 @@ var bot_speed_value: int = 0               # 0=Auto, 1-10 = 0.1s..1.0s delay
 var bot_playstyle_value: int = 0           # 0=Auto, 1=Invasion, 2=Counter, 3=Balanced
 var bot_random_deck_enabled: bool = false
 var bot_random_deck_on_rematch: bool = true  # When random deck is enabled, re-pick from the pool on each rematch
-var bot_random_deck_format: String = ""    # GameModeValidator mode id, "" = Any
+var bot_random_deck_format: String = ""    # FormatValidator format id, "" = Any
 var bot_deck_weights: Dictionary = {}      # {deck_name: int weight, 0=disabled, >=1=weight}
 var bot_folder_weights: Dictionary = {}    # {folder_path: int weight, 0/missing=disabled}
 
@@ -90,7 +113,7 @@ var applied_artwork_fixes: Array[String] = []
 var reconnect_room_code: String = ""
 var reconnect_timestamp_sec: int = 0  # Unix time (persists across restarts)
 var reconnect_is_host: bool = false
-var reconnect_game_mode: String = ""
+var reconnect_format: String = ""
 var reconnect_is_public: bool = false
 var reconnect_token: String = ""  # Dedicated-server seat token ("" = legacy relay session)
 const RECONNECT_TIMEOUT_SEC: int = 90 * 60  # 90 minutes
@@ -169,11 +192,11 @@ func save() -> void:
 	_save()
 
 
-func save_reconnect_session(room_code: String, is_host: bool, p_game_mode: String, p_is_public: bool, p_token: String = "") -> void:
+func save_reconnect_session(room_code: String, is_host: bool, p_format: String, p_is_public: bool, p_token: String = "") -> void:
 	reconnect_room_code = room_code
 	reconnect_timestamp_sec = int(Time.get_unix_time_from_system())
 	reconnect_is_host = is_host
-	reconnect_game_mode = p_game_mode
+	reconnect_format = p_format
 	reconnect_is_public = p_is_public
 	reconnect_token = p_token
 	_save()
@@ -183,7 +206,7 @@ func clear_reconnect_session() -> void:
 	reconnect_room_code = ""
 	reconnect_timestamp_sec = 0
 	reconnect_is_host = false
-	reconnect_game_mode = ""
+	reconnect_format = ""
 	reconnect_is_public = false
 	reconnect_token = ""
 	_save()
@@ -197,6 +220,14 @@ func has_valid_reconnect_session() -> bool:
 
 
 func _save() -> void:
+	if saves_disabled:
+		print("GameSettings: save skipped (saves_disabled): %s keeps its values" % settings_path)
+		return
+	_to_config().save(settings_path)
+
+
+## Every persisted setting as a ConfigFile (what `_save` writes).
+func _to_config() -> ConfigFile:
 	var config := ConfigFile.new()
 	config.set_value("gameplay", "player_name", player_name)
 	config.set_value("gameplay", "locale", locale)
@@ -211,7 +242,7 @@ func _save() -> void:
 	config.set_value("gameplay", "hand_sort_type_order", hand_sort_type_order)
 	config.set_value("gameplay", "hand_sort_rank_ascending", hand_sort_rank_ascending)
 	config.set_value("gameplay", "stacked_view", stacked_view)
-	config.set_value("gameplay", "default_game_mode", default_game_mode)
+	config.set_value("gameplay", "default_format", default_format)
 	config.set_value("gameplay", "deck_list_format", deck_list_format)
 	config.set_value("visual", "custom_playmat_enabled", custom_playmat_enabled)
 	config.set_value("visual", "custom_playmat_opponent", custom_playmat_opponent)
@@ -223,6 +254,7 @@ func _save() -> void:
 	config.set_value("visual", "turn_outline_effect", turn_outline_effect)
 	config.set_value("visual", "turn_alert_mode", turn_alert_mode)
 	config.set_value("visual", "turn_indicator_color", turn_indicator_color)
+	config.set_value("visual", "animation_speed", animation_speed)
 	config.set_value("audio", "sound_volume", sound_volume)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("bot", "difficulty", bot_difficulty)
@@ -244,16 +276,21 @@ func _save() -> void:
 	config.set_value("reconnect", "room_code", reconnect_room_code)
 	config.set_value("reconnect", "timestamp_sec", reconnect_timestamp_sec)
 	config.set_value("reconnect", "is_host", reconnect_is_host)
-	config.set_value("reconnect", "game_mode", reconnect_game_mode)
+	config.set_value("reconnect", "format", reconnect_format)
 	config.set_value("reconnect", "is_public", reconnect_is_public)
 	config.set_value("reconnect", "token", reconnect_token)
-	config.save(SETTINGS_PATH)
+	return config
 
 
 func _load() -> void:
 	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) != OK:
+	if config.load(settings_path) != OK:
 		return
+	_apply_config(config)
+
+
+## Reads every persisted setting from `config` (what `_load` reads).
+func _apply_config(config: ConfigFile) -> void:
 	player_name = config.get_value("gameplay", "player_name", "")
 	locale = config.get_value("gameplay", "locale", "")
 	card_art_locale = config.get_value("gameplay", "card_art_locale", "")
@@ -273,8 +310,8 @@ func _load() -> void:
 	hand_sort_type_order = config.get_value("gameplay", "hand_sort_type_order", 0)
 	hand_sort_rank_ascending = config.get_value("gameplay", "hand_sort_rank_ascending", true)
 	stacked_view = config.get_value("gameplay", "stacked_view", true)
-	default_game_mode = GameModeValidator.normalize_mode_id(
-		config.get_value("gameplay", "default_game_mode", "rumble_west"))
+	default_format = FormatValidator.normalize_format_id(_get_renamed_value(
+		config, "gameplay", "default_format", LEGACY_DEFAULT_FORMAT_KEY, "rumble_west"))
 	deck_list_format = config.get_value("gameplay", "deck_list_format", "")
 	custom_playmat_enabled = config.get_value("visual", "custom_playmat_enabled", false)
 	custom_playmat_opponent = config.get_value("visual", "custom_playmat_opponent", false)
@@ -282,10 +319,12 @@ func _load() -> void:
 	custom_card_art_enabled = config.get_value("visual", "custom_card_art_enabled", false)
 	custom_card_back_mode = config.get_value("visual", "custom_card_back_mode", 0)
 	custom_rage_marker_enabled = config.get_value("visual", "custom_rage_marker_enabled", false)
-	turn_outline_mode = config.get_value("visual", "turn_outline_mode", 0)
+	turn_outline_mode = config.get_value("visual", "turn_outline_mode", IndicatorMode.OWN_TURN)
 	turn_outline_effect = config.get_value("visual", "turn_outline_effect", 0)
-	turn_alert_mode = config.get_value("visual", "turn_alert_mode", 0)
+	turn_alert_mode = config.get_value("visual", "turn_alert_mode", IndicatorMode.OWN_TURN)
 	turn_indicator_color = config.get_value("visual", "turn_indicator_color", Color(1.0, 0.9, 0.3))
+	animation_speed = clampi(int(config.get_value("visual", "animation_speed", AnimationSpeed.NORMAL)),
+			AnimationSpeed.OFF, AnimationSpeed.NORMAL)
 	# Migrate old bool sound_enabled to new int sound_volume
 	var _old_sound: Variant = config.get_value("audio", "sound_enabled", "") if config.has_section_key("audio", "sound_enabled") else ""
 	if _old_sound is bool:
@@ -325,9 +364,19 @@ func _load() -> void:
 	reconnect_room_code = config.get_value("reconnect", "room_code", "")
 	reconnect_timestamp_sec = config.get_value("reconnect", "timestamp_sec", 0)
 	reconnect_is_host = config.get_value("reconnect", "is_host", false)
-	reconnect_game_mode = config.get_value("reconnect", "game_mode", "")
+	reconnect_format = _get_renamed_value(
+		config, "reconnect", "format", LEGACY_RECONNECT_FORMAT_KEY, "")
 	reconnect_is_public = config.get_value("reconnect", "is_public", false)
 	reconnect_token = config.get_value("reconnect", "token", "")
+
+
+static func _get_renamed_value(config: ConfigFile, section: String, key: String,
+		legacy_key: String, fallback: Variant) -> Variant:
+	## A renamed key: the new one wins; a settings.cfg written before the
+	## rename only has the legacy one. `_to_config` writes only the new key.
+	if config.has_section_key(section, key):
+		return config.get_value(section, key)
+	return config.get_value(section, legacy_key, fallback)
 
 
 func pick_weighted_random_deck() -> String:
@@ -346,7 +395,7 @@ func pick_weighted_random_deck() -> String:
 			return true
 		if eligibility_cache.has(deck_name):
 			return bool(eligibility_cache[deck_name])
-		var ok := DecklistManager.is_decklist_valid_for_mode(deck_name, format_id)
+		var ok := DecklistManager.is_decklist_valid_for_format(deck_name, format_id)
 		eligibility_cache[deck_name] = ok
 		return ok
 

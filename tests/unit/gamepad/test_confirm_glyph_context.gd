@@ -18,7 +18,7 @@ func _make_controller() -> SelectionController:
 func test_selection_modes_advertise_end_main() -> void:
 	var sel := _make_controller()
 	for mode: String in [
-			"none", "hand_select", "hand_discard", "card_to_zone",
+			"none", "hand_select", "hand_discard", "hand_card_selection", "card_to_zone",
 			"zone_target", "zones_target", "strategy_target", "choice"]:
 		sel._emit_ctx(mode)
 		assert_str(String(sel.confirm_glyph.action)) \

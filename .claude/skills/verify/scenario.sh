@@ -10,10 +10,19 @@
 #   shots_dir     default: a new temp dir (printed)
 #
 # Exit status: 0 = PASS (scenario finished, no SCRIPT/Parse error);
-#              1 = FAIL (error, scenario failed to load, crash, or timeout).
+#              1 = FAIL (error, scenario failed to load, crash, timeout, or a
+#              changed user://settings.cfg: "SETTINGS LEAK", tests/settings_guard.sh).
 # Wedge guard: killed once "[Scenario] DONE" prints or after
 # $SCENARIO_TIMEOUT seconds (default 180).
-# SCENARIO_MOBILE=1 boots the mobile layout (in memory; settings.cfg untouched).
+# SCENARIO_MOBILE=1 boots the mobile layout (in memory only).
+# SCENARIO_BOT=1 makes seat 1 the bot (a Solo v Bot game).
+# SCENARIO_SEED=<n> seeds the global RNG before the board starts (deck
+#   shuffles), so two runs draw the same hands: before/after screenshots.
+# SCENARIO_RES=<w>x<h> opens the window at that size (e.g. 1920x1080).
+# SCENARIO_SEATS=<n> (3 or 4) seats an All Together table: every seat at this
+#   screen, the fallback deck where none is chosen (verify only: no menu
+#   offers the table until hunterdurbin/godzilla-sim-issue-tracker#234).
+# SCENARIO_LOCAL=<seat> draws that seat at the bottom (your board).
 set -u
 
 GODOT="${1:-${GODOT_BIN:-godot}}"
@@ -22,17 +31,23 @@ SHOTS="${3:-$(mktemp -d "${TMPDIR:-/tmp}/scenario_shots.XXXXXX")}"
 TIMEOUT="${SCENARIO_TIMEOUT:-180}"
 case "$SCENARIO" in /*) ;; *) SCENARIO="$PWD/$SCENARIO" ;; esac
 cd "$(dirname "$0")/../../.."
+# Agent worktrees keep their own user:// (tests/agent_user_dir.sh).
+source tests/agent_user_dir.sh && agent_user_dir_ensure . || exit 1
 
 if ! command -v "$GODOT" > /dev/null 2>&1 && [ ! -x "$GODOT" ]; then
 	echo "scenario.sh: Godot binary not found: $GODOT (pass it as \$1 or set GODOT_BIN)"
 	exit 1
 fi
 [ -f "$SCENARIO" ] || { echo "scenario.sh: no such scenario: $SCENARIO"; exit 1; }
+# The driver runs with saves off (scripts/settings/README.md § Memory-only
+# runs); the settings.cfg guard (tests/settings_guard.sh) is the backstop.
+source tests/settings_guard.sh && settings_guard_begin "$GODOT" || exit 1
 mkdir -p "$SHOTS"
 LOG="$(mktemp "${TMPDIR:-/tmp}/scenario_log.XXXXXX")"
 
-"$GODOT" --path . res://.claude/skills/verify/scenario_driver.tscn \
-	-- --scenario="$SCENARIO" --shots="$SHOTS" ${SCENARIO_MOBILE:+--mobile} > "$LOG" 2>&1 &
+"$GODOT" --path . ${SCENARIO_RES:+--resolution "$SCENARIO_RES"} res://.claude/skills/verify/scenario_driver.tscn \
+	-- --scenario="$SCENARIO" --shots="$SHOTS" ${SCENARIO_MOBILE:+--mobile} ${SCENARIO_BOT:+--bot} \
+	${SCENARIO_SEED:+--seed="$SCENARIO_SEED"} ${SCENARIO_SEATS:+--seats="$SCENARIO_SEATS"} ${SCENARIO_LOCAL:+--local="$SCENARIO_LOCAL"} > "$LOG" 2>&1 &
 PID=$!
 
 STATUS=""
@@ -63,6 +78,7 @@ grep -E "SCRIPT ERROR|Parse Error" -A1 "$LOG" | grep -v "^--$"
 if grep -qE "SCRIPT ERROR|Parse Error|^\[Scenario\] FAIL" "$LOG"; then
 	STATUS=1
 fi
+settings_guard_end || STATUS=1
 if [ "$STATUS" = 0 ]; then
 	echo "SCENARIO PASS (${ELAPSED}s)"
 else

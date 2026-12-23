@@ -306,7 +306,7 @@ func invasion_cost_preference(player: PlayerState) -> Callable:
 	var effect := _bot.effect_handler.get_effect(player.current_monster)
 	if effect == null:
 		return Callable()
-	var opponent := _bot.game_state.players[1 - player.player_id]
+	var opponent := _bot.primary_opponent(player.player_id)
 	var handler := _bot.effect_handler
 	return func(hand_idx: int) -> bool:
 		return effect.bot_prefers_invasion_cost(player, opponent, player.hand[hand_idx], handler)

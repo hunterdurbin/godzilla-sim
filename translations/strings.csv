@@ -160,6 +160,10 @@ STR_OPTIONS_NOTIFICATIONS_HEADER,Notifications,通知
 STR_OPTIONS_TURN_OUTLINE,Turn Player Board Outline,ターンプレイヤーの盤面枠
 STR_OPTIONS_TURN_ALERT,Turn Player Alert,ターンプレイヤーの通知
 STR_OPTIONS_TURN_COLOR,Outline/Alert Color,枠/通知の色
+STR_OPTIONS_ANIMATION_SPEED,Animation Speed,アニメーション速度
+STR_OPTIONS_ANIMATION_OFF,Off,オフ
+STR_OPTIONS_ANIMATION_FAST,Fast,速い
+STR_OPTIONS_ANIMATION_NORMAL,Normal,普通
 STR_OPTIONS_OUTLINE_EFFECT,Outline Effect,枠のエフェクト
 STR_OPTIONS_EFFECT_BREATH_SLOW,Breath (Slow),明滅（遅い）
 STR_OPTIONS_EFFECT_BREATH_MEDIUM,Breath (Medium),明滅（普通）
@@ -473,6 +477,9 @@ STR_GB_LOG,Log,ログ
 STR_GB_CP,CP,撃退力
 STR_GB_TURNS,Turns,ターン
 STR_GB_SELECT_ZONE,Select a ZONE to place the battle card:,交戦カードを置くエリアを選択:
+STR_GB_CHOOSE_OPPONENT_HINT,Select their board.,対戦相手の盤面を選択。
+STR_GB_CHOOSE_TARGET_HINT,"Select a highlighted card, or the board to pick from.",ハイライトされたカード、または選ぶ盤面を選択。
+STR_GB_PICKED_PROGRESS_FMT,(%d / %d picked),（%d / %d 枚選択済み）
 STR_GB_SELECT_BATTLE_TO_PLAY,Select a BATTLE card to play:,出現させる交戦カードを選択:
 STR_GB_SELECT_MONSTER_TO_PLAY,Select a MONSTER card to play:,出現させる怪獣カードを選択:
 STR_GB_SELECT_STRATEGY_TO_ACTIVATE,Select a STRATEGY card to activate:,発動する戦略カードを選択:
@@ -487,6 +494,7 @@ STR_GB_STRATEGY_HEADER_FMT,Strategy {N} ({C} Cards),戦略 {N} ({C}枚)
 STR_GB_STRATEGY_HEADER_UNDER_FMT,"Strategy {N} ({C} Cards, {U} Under)",戦略 {N} ({C}枚、下に{U}枚)
 STR_GB_TITLE_COUNT_FMT,{TITLE} ({C} Cards),{TITLE} ({C}枚)
 STR_GB_WINS_FMT,{NAME} Wins!,{NAME} の勝利!
+STR_GB_MATCH_ABANDONED,Match abandoned,対戦中止
 STR_GB_SELECT_DISCARD_FMT,Select {N} cards to discard:,捨てるカードを {N} 枚選択:
 STR_GB_SELECT_MORE_DISCARD_FMT,Select {N} more cards to discard:,あと {N} 枚捨てるカードを選択:
 STR_GB_PRESS_CONFIRM_DISCARD,Press Confirm to discard selected cards,決定を押して選択したカードを捨てる
@@ -583,7 +591,7 @@ STR_PUBLIC_JOIN,Join,参加
 STR_PUBLIC_CREATING,Creating public lobby...,公開ロビーを作成中...
 STR_PUBLIC_CREATE_FAILED_FMT,Failed to create lobby (error %d),ロビーの作成に失敗しました (エラー %d)
 STR_PUBLIC_LOBBY_CREATED,Lobby created! Waiting for opponent...,ロビーを作成しました! 対戦相手を待機中...
-STR_PUBLIC_DECK_INVALID_MODE,Deck is not valid for this game mode.,このゲームモードでは無効なデッキです。
+STR_PUBLIC_DECK_INVALID_FORMAT,Deck is not valid for this format.,このフォーマットでは無効なデッキです。
 STR_PUBLIC_JOINING_FMT,Joining room %s...,ルーム %s に参加中...
 STR_PUBLIC_JOIN_FAILED_FMT,Failed to join room (error %d),ルームへの参加に失敗しました (エラー %d)
 STR_PUBLIC_OPPONENT_CONNECTED_STARTING,Opponent connected! Starting game...,対戦相手が接続しました! ゲームを開始します...
@@ -604,19 +612,19 @@ STR_GB_OPPONENT_FOUND_AUTO_FMT,Auto-start in %ds...,%d 秒後に自動開始...
 STR_GB_ACTION_SENDING,Syncing…,同期中…
 STR_PUBLIC_HOST_DECLINED_MATCH,Host is busy in a bot match. Please join another lobby.,ホストはボット対戦中です。別のロビーに参加してください。
 STR_PUBLIC_LOBBIES,Public Lobbies,公開ロビー
-STR_GAME_MODE,GAME MODE,ゲームモード
+STR_LOBBY_FORMAT,FORMAT,フォーマット
 STR_CREATE_LOBBY,Create Lobby,ロビー作成
-STR_MODE_RUMBLE_WEST,Rumble (West),攻防戦 (西)
-STR_MODE_RUMBLE_EAST,Rumble (East),攻防戦 (東)
-STR_MODE_UNRESTRICTED,Unrestricted,アンリミテッド
-STR_MODE_BULKZILLA,BULKZILLA,BULKZILLA
-STR_MODE_RUMBLE_WEST_DESC,Western tournament format. Uses every Western-released set with a small banlist.,西部トーナメント形式。西部で発売済みの全セットと少数の禁止カードを含みます。
-STR_MODE_RUMBLE_EAST_DESC,Tracks the latest Japanese release. Includes every currently-implemented set with a small banlist.,最新の日本版リリースに準拠。現在実装されている全セットと少数の禁止カードを含みます。
-STR_MODE_UNRESTRICTED_DESC,"Every implemented card is legal, with no banned or restricted cards. Newly spoiled cards are introduced here first, before they join a Rumble format. Standard deck-building rules still apply.",実装済みのすべてのカードが使用可能で、禁止・制限カードはありません。新しく公開されたカードは攻防戦に加わる前に、まずここで使用可能になります。通常のデッキ構築ルールは適用されます。
-STR_MODE_BULKZILLA_DESC,Budget format. Starter decks plus common and uncommon booster cards. The full allow list is shown below.,低予算形式。スターターデッキに加え、コモンとアンコモンのブースターカードが使用可能。許可リストの全体は下に表示されます。
+STR_FORMAT_RUMBLE_WEST,Rumble (West),攻防戦 (西)
+STR_FORMAT_RUMBLE_EAST,Rumble (East),攻防戦 (東)
+STR_FORMAT_UNRESTRICTED,Unrestricted,アンリミテッド
+STR_FORMAT_BULKZILLA,BULKZILLA,BULKZILLA
+STR_FORMAT_RUMBLE_WEST_DESC,Western tournament format. Uses every Western-released set with a small banlist.,西部トーナメント形式。西部で発売済みの全セットと少数の禁止カードを含みます。
+STR_FORMAT_RUMBLE_EAST_DESC,Tracks the latest Japanese release. Includes every currently-implemented set with a small banlist.,最新の日本版リリースに準拠。現在実装されている全セットと少数の禁止カードを含みます。
+STR_FORMAT_UNRESTRICTED_DESC,"Every implemented card is legal except those an errata replaced, with no other banned or restricted cards. Newly spoiled cards are introduced here first, before they join a Rumble format. Standard deck-building rules still apply.",エラッタで置き換えられたカードを除き、実装済みのすべてのカードが使用可能で、ほかに禁止・制限カードはありません。新しく公開されたカードは攻防戦に加わる前に、まずここで使用可能になります。通常のデッキ構築ルールは適用されます。
+STR_FORMAT_BULKZILLA_DESC,Budget format. Starter decks plus common and uncommon booster cards. The full allow list is shown below.,低予算形式。スターターデッキに加え、コモンとアンコモンのブースターカードが使用可能。許可リストの全体は下に表示されます。
 STR_DB_FORMAT_INFO_TOOLTIP,Show format rules,形式のルールを表示
 STR_DB_FORMAT_INFO_TITLE_FMT,Format Info — %s,形式情報 — %s
-STR_DB_FORMAT_INFO_ALL_ALLOWED,All cards are allowed in this format.,この形式ではすべてのカードが使用可能です。
+STR_DB_FORMAT_INFO_ALL_ALLOWED,"All cards are allowed in this format, except those an errata replaced.",この形式では、エラッタで置き換えられたカードを除き、すべてのカードが使用可能です。
 STR_DB_FORMAT_INFO_SPOILED_SETS,Newly spoiled cards,新規公開カード
 STR_DB_FORMAT_INFO_SPOILED_SETS_RULE,These sets are playable here but aren't in a Rumble format yet:,以下のセットはここで使用可能ですが、まだ攻防戦に含まれていません:
 STR_DB_FORMAT_INFO_SPOILED_SETS_NONE,None right now — every implemented set is in a Rumble format.,現在はありません — 実装済みの全セットが攻防戦に含まれています。
@@ -625,6 +633,8 @@ STR_DB_FORMAT_INFO_INCLUDED_SETS,Included Sets,含まれるセット
 STR_DB_FORMAT_INFO_INCLUDED_CARDS,Included Cards,含まれるカード
 STR_DB_FORMAT_INFO_INCLUDED_CARDS_SUMMARY_FMT,%d additional cards beyond the included sets.,含まれるセット以外に追加の %d 枚のカード。
 STR_DB_FORMAT_INFO_EXCLUDED_CARDS,Excluded Cards,除外カード
+STR_DB_FORMAT_INFO_ERRATA_BANNED,Replaced by Errata,エラッタによる置き換え
+STR_DB_FORMAT_INFO_ERRATA_BANNED_RULE,"Banned in every format: play the card on the right instead.",すべての形式で使用できません。代わりに右側のカードを使用してください。
 STR_DB_FORMAT_INFO_RESTRICTED,Restricted Cards,制限カード
 STR_DB_FORMAT_INFO_CHOICE_RESTRICTED,Choice-Restricted Cards,選択制限カード
 STR_DB_FORMAT_INFO_RESTRICTED_RULE,Limit of 1 copy per deck.,1デッキにつき1枚まで。
@@ -798,6 +808,7 @@ STR_VALIDATE_OR_SEPARATOR," or ",または
 STR_VALIDATE_RESTRICTED_FMT,"%s is restricted (max %d copies, has %d)","%s は制限カードです (最大%d枚、現在 %d 枚)"
 STR_VALIDATE_CHOICE_RESTRICTED_FMT,%s and %s are choice restricted (only one allowed),%s と %s は選択制限カードです (どちらか1枚のみ)
 STR_VALIDATE_NOT_IN_FORMAT_FMT,"%s [%s] is not allowed in %s","%s [%s] は %s では使用できません"
+STR_VALIDATE_BANNED_USE_INSTEAD_FMT,"%s [%s] is not allowed in %s: use %s instead","%s [%s] は %s では使用できません：代わりに %s を使用してください"
 STR_LOG_TURN_START_FMT,--- Turn {N}: {PLAYER} ---,--- ターン {N}: {PLAYER} ---
 STR_LOG_TURN_BANNER_FMT,Turn {N} · {PLAYER},ターン {N} · {PLAYER}
 STR_LOG_YOU,You,あなた
@@ -862,6 +873,7 @@ STR_LOG_STOP_RAGE_FLOOR_FMT,{CARD} kept Rage from going lower,{CARD}が<怒り>�
 STR_LOG_STOP_ADVANCE_FMT,{CARD} prevented the advance,{CARD}が前進を防いだ
 STR_LOG_STOP_MOVE_FMT,{CARD} could not be moved,{CARD}は移動できない
 STR_LOG_STOP_STRATEGY_FMT,{CARD} prevented playing a strategy card,{CARD}が戦略カードの出現を防いだ
+STR_LOG_STOP_STRATEGY_RANK_FMT,{CARD} stopped rank-{RANK} strategy plays,{CARD}が元々の等級{RANK}の戦略カードの出現を防いだ
 STR_LOG_STOP_DISCARD_RETURN_FMT,{CARD} kept the discard pile out of the deck,{CARD}が捨て札を山札に戻させなかった
 STR_LOG_STOP_MONSTER_MOVE_FMT,{CARD} prevented moving the monster,{CARD}が怪獣の移動を防いだ
 STR_LOG_STOP_INVASION_FMT,{CARD} prevented the invasion,{CARD}が進攻を防いだ
@@ -880,6 +892,7 @@ STR_LOG_INVADED_FMT,[b]{PLAYER}[/b]: Invaded! (discarded {CARD}),[b]{PLAYER}[/b]
 STR_LOG_INVADED_STEP2_MILLED_FMT,[b]{PLAYER}[/b]: {STEP2_ICON} Invaded! (milled {CARD}),[b]{PLAYER}[/b]: {STEP2_ICON} 進攻! (デッキから捨て札 {CARD})
 STR_LOG_INVADED_STEP2_FMT,[b]{PLAYER}[/b]: {STEP2_ICON} Invaded! (discarded {CARD}),[b]{PLAYER}[/b]: {STEP2_ICON} 進攻! (捨て札 {CARD})
 STR_LOG_GAME_OVER_FMT,GAME OVER! Winner: {PLAYER} — {REASON},ゲーム終了! {PLAYER} の勝利: {REASON}
+STR_LOG_MATCH_ABANDONED_FMT,MATCH ABANDONED — {REASON},対戦中止 — {REASON}
 STR_LOG_BURST_PLAYED_FMT,[b]{PLAYER}[/b]: {BURST_PREFIX} {CARD} {RAGE_ICON} x{N},[b]{PLAYER}[/b]: {BURST_PREFIX} {CARD} {RAGE_ICON} x{N}
 STR_LOG_BURST_FALLBACK_PREFIX_FMT,Burst {N}:,強襲 {N}:
 STR_LOG_REVENGE_FMT,[b]{PLAYER}[/b]: {REVENGE_ICON} {CARD},[b]{PLAYER}[/b]: {REVENGE_ICON} {CARD}
@@ -912,6 +925,7 @@ STR_LOG_COUNTER_PREVENTED_FMT,Counter PREVENTED — [b]{PLAYER}[/b] cannot be co
 STR_LOG_COUNTER_PREVENTED_BY_FMT,Counter PREVENTED by {CARD} — [b]{PLAYER}[/b] cannot be countered,撃退不可 — {CARD}により[b]{PLAYER}[/b] は撃退できない
 STR_LOG_THREAT_BREAKDOWN_FMT, ({BASE} base + {RAGE} rage + {EFFECTS} effects),（基本 {BASE} + 怒り {RAGE} + 効果 {EFFECTS}）
 STR_LOG_REASON_COUNTER_VICTORY,Victory through countering!,撃退による勝利!
+STR_LOG_REASON_COUNTER_POINT_VICTORY,Counter-point victory!,撃退勝利!
 STR_LOG_REASON_INVASION_VICTORY,Victory through invasion!,進攻による勝利!
 STR_LOG_REASON_NO_STRATEGIES,No strategy cards in play!,場に戦略カードなし!
 STR_LOG_REASON_INHERITED_LIFE,Victory through Inherited Life!,受け継がれし命による勝利!
@@ -929,6 +943,7 @@ STR_LOG_RECONNECTED,Reconnected!,再接続しました!
 STR_LOG_OPPONENT_RECONNECTED,Opponent reconnected!,対戦相手が再接続しました!
 STR_LOG_CLAIMED_WIN_DISCONNECT,Claimed win due to opponent disconnect.,対戦相手の切断により勝利を宣言しました。
 STR_EFF_CHOOSE_ONE,Choose one:,ひとつ選ぶ:
+STR_EFF_CHOOSE_OPPONENT,Choose an opponent,対戦相手を1人選ぶ
 STR_EFF_CHOOSE_EFFECT,Choose an effect:,効果を選ぶ:
 STR_EFF_CHOOSE_ABILITY,Choose which ability to resolve:,発動する能力を選ぶ:
 STR_EFF_ABILITY_LABEL_FMT,%s (ability %d),%s (能力%d)
@@ -1188,7 +1203,7 @@ STR_EFF_ESD03_004_SELECT,Add 1 red monster card with Godzilla to your hand:,<ゴ
 STR_EFF_ESD03_008_KEEP_PROMPT,Choose 1 of your battle cards to keep (all others are destroyed):,残す自分の交戦カードを1枚選ぶ (それ以外はすべて<破壊>):
 STR_EFF_ESD04_001_PROMPT,Reveal a battle card and put it on the bottom of your deck to draw 1 (or skip):,交戦カードを1枚公開してデッキの下に置き、1枚引く (またはスキップ):
 STR_EFF_ESD04_002_PROMPT,Choose a rank 6 or lower battle card with Evolution to evolve:,<進化>を持つ等級6以下の交戦カードを進化させる:
-STR_EFF_ESD04_003_ENTER_PROMPT,Return a Godzilla vs. Destoroyah card to your hand (or skip):,「ゴジラvsデストロイア」を1枚手札に戻す (またはスキップ):
+STR_EFF_ESD04_003_ENTER_PROMPT,Return a Godzilla vs. Destoroyah card to your hand:,「ゴジラvsデストロイア」を1枚手札に戻す:
 STR_EFF_ESD04_003_INVADE_PROMPT,Place a Destoroyah battle card from your discard pile on the bottom of your deck:,<デストロイア>を持つ交戦カードを1枚捨て札からデッキの下に置く:
 STR_EFF_ESD04_004_PROMPT,Discard a strategy card to reduce opponent's rage by 1 (or skip):,作戦カードを捨てて相手の<怒り>を1減らす (またはスキップ):
 STR_EFF_ESD05_005_DESTROY_PROMPT,Choose your battle cards to destroy (lowest rank first):,<破壊>する自分の交戦カードを選ぶ (等級の低い順):
@@ -1197,6 +1212,7 @@ STR_EFF_EBP04_089_MILESTONE_15,Inherited Life: 15 rage cards — destroying all 
 STR_EFF_EBP04_089_MILESTONE_22,Inherited Life: 22 rage cards — opponent discards entire hand!,「受け継がれる命」: <怒り>カード22枚 — 相手は手札をすべて捨てる!
 STR_EFF_EBP04_089_MILESTONE_30,Inherited Life: 30 rage cards — you win the game!,「受け継がれる命」: <怒り>カード30枚 — あなたの勝利!
 STR_AH_CHOOSE_RANKUP_FMT,Choose a Rank %d monster to rank up to.,等級%dの怪獣を選んで等級アップ。
+STR_AH_CHOOSE_COUNTER_OPPONENT,Choose your counter opponent from the most advanced opponents.,最も進んでいる対戦相手から撃退フェイズの相手を1人選ぶ。
 STR_AH_END_PHASE_DRAW_BLOCKED,End phase draw blocked by opponent's effect.,相手の効果でエンドフェイズのドローが妨げられました。
 STR_AH_INVADE1_BLOCKED,Invasion blocked: opponent prevents using Invade 1 cards as cost.,進攻不可: 相手が<足1>カードのコスト使用を阻止しています。
 STR_LOG_INVADE1_BLOCKED_BY_FMT,Invasion blocked: {CARD} prevents using Invade 1 cards as cost.,進攻不可: {CARD}が<足1>カードのコスト使用を阻止しています。

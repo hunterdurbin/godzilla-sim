@@ -84,7 +84,8 @@ _Avoid_: Active player, resolving player (that is the innermost ability resoluti
 **Check timing**:
 The point after the current effect finishes when rule actions resolve first,
 then abilities in standby resolve one at a time: the turn player picks one of
-theirs while they have any, otherwise the non-turn player picks one of theirs;
+theirs while they have any, otherwise the non-turn player picks one of theirs
+(at All Together, the next seat clockwise that has any);
 rule actions are performed again after each ability (10.4.3).
 _Avoid_: After the effect, resolution window
 
@@ -231,6 +232,24 @@ _Avoid_: Origin card, effect card
 The log entry that opens one ability's resolution ("✦ A · Enter"). Every resolution gets one, even when the effect changes nothing or its "may" is declined; what the effect did is shown inside it. It names the <Awakening> or <Dominate> keyword that gated the ability ("✦ A · Enter · Awakening 6").
 _Avoid_: Trigger line, effect header
 
+## Board presentation
+
+**Card flight**:
+A card travelling, as the players see it, from one place on the board to another: a play, a draw, a Move, a Leave, a discard or a rage gain. A card a viewer may not see flies face down; cards one operation sends together fly as one group.
+_Avoid_: Card move, transfer, animation
+
+**Showcase**:
+A card flight that stops in the middle of the board before it lands, so the players can follow a card being played; a card shows once per play.
+_Avoid_: Spotlight, preview
+
+**Rage card**:
+The game aid that shows an invading monster's rage as a stack of cards in its player's rage area, one card per point of rage (3.4.2, 6.2).
+_Avoid_: Rage counter, rage token
+
+**MatchView**:
+The match as one screen shows it: each seat's player and the numbers drawn on its board (counter power, threat level, the cost and power modifiers, the badges), whose turn it is, the turn number and phase, and what the turn player can play now. The host's screen reads it from the game it runs; another player's screen from the last state the host sent it. Either way the board asks the same questions.
+_Avoid_: Client cache, snapshot (for the whole view), board state
+
 ## Learning
 
 **Tutorial**:
@@ -262,7 +281,8 @@ _Avoid_: Pause, breakpoint, checkpoint, phase step (a lesson step is an instruct
 **Abandoned match**:
 A match its players leave before it has ended: by leaving to the menu,
 closing the game or disconnecting for good. Nothing that happens in it
-afterwards counts or is shown.
+afterwards counts or is shown. At an All Together table, conceding abandons
+the match too: it ends at once with no winner, since nobody is eliminated.
 _Avoid_: Torn-down match, quit mid-turn, dead match
 
 ## Tables and formats
@@ -299,6 +319,10 @@ _Avoid_: Kill point, score
 Winning an All Together match by reaching 10 counter points (撃退勝利). It is not a victory through countering: at an All Together table a monster that cannot rank up only retreats, and nobody loses for it.
 _Avoid_: Counter victory, victory through countering (for this)
 
+**Spectator**:
+Someone watching a match at a table without a seat. A spectator takes no game action and answers no engine choice, and watches the board from one seated player's side, which they can switch.
+_Avoid_: Observer, viewer, audience, spectating player
+
 ## Online play
 
 **Rematch**:
@@ -306,6 +330,25 @@ A new match between the same two seated players in the same room, started once
 both have asked for one after the match is over. A player may change deck for
 it when asking.
 _Avoid_: Replay (a recorded match), restart
+
+**Match reset**:
+Returning the board to a fresh state for the next match of a **Rematch**,
+on every screen playing it: GameSession's `match_reset` signal, after
+which every module (the end panel, the hands, the log, the open ask, …)
+resets its own state. It is not discarding the match: tearing down the
+finished match's engine (`discard_match`) is a separate step the host takes
+before it starts the next one.
+_Avoid_: Clearing the board, new game (for the reset)
+
+**MatchHost**:
+The part of the host that runs a match from start to rematch. It builds the
+match, flips for the first player, and sends each event addressed to a seat
+(the action prompt, an advance confirmation, a cancelled play, the first-player
+choice) to the screen that plays that seat: over the network for a remote
+player, to the host's own board for a seat played there, and to nobody for a
+bot or a lesson's scripted seat. The host's board only shows what it hands
+to the seats played there (ADR 0014).
+_Avoid_: Host board (for the flow), game driver, match runner
 
 **Declining a rematch**:
 Leaving the room once the match is over. There is no other way to refuse: a

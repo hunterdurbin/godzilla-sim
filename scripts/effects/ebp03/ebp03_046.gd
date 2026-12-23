@@ -16,11 +16,17 @@ func get_bot_tags() -> Array[String]:
 	return ["destroys_zone", "weakens_opponent"]
 
 
-func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effect_handler = null) -> bool:
+func bot_can_fulfill_on_enter(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
 	if not owner.is_awakening(4):
 		return false
-	return owner.has_card_in_zones_matching(func(c: Dictionary) -> bool:
+	var has_star_falcon := owner.has_card_in_zones_matching(func(c: Dictionary) -> bool:
 		return c.get("name", "") == "Star Falcon")
+	if not has_star_falcon:
+		return false
+	## Choose one: a strategy card to destroy, or a Rage reduction that
+	## takes something.
+	return opponent.has_any_strategy_in_play() \
+			or opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
 const ON_ENTER_ABILITIES := [{"awakening": 4}]

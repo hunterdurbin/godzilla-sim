@@ -45,7 +45,7 @@ var _entry_filter: Callable = Callable()  # Optional programmatic filter — (de
 var extra_top_band: Array[Control] = []
 var _compact_rows: bool = false
 var _active_overlay: Control = null
-var _format_id: String = ""              # GameModeValidator mode id; "" = Any
+var _format_id: String = ""              # FormatValidator format id; "" = Any
 var _eligibility: Dictionary = {}        # deck_name → bool (populated when _format_id set)
 
 var _header_label: Label
@@ -244,12 +244,12 @@ func _build_full_ui() -> void:
 		_format_option.add_item(tr("STR_MENU_FORMAT_ANY"), 0)
 		_format_option.set_item_metadata(0, "")
 		_format_id = GameSettings.deck_list_format
-		for i in range(GameModeValidator.MODES.size()):
-			var mode: Dictionary = GameModeValidator.MODES[i]
+		for i in range(FormatValidator.FORMATS.size()):
+			var format_def: Dictionary = FormatValidator.FORMATS[i]
 			var idx := _format_option.item_count
-			_format_option.add_item(tr(mode["label"]), idx)
-			_format_option.set_item_metadata(idx, mode["id"])
-			if String(mode["id"]) == _format_id:
+			_format_option.add_item(tr(format_def["label"]), idx)
+			_format_option.set_item_metadata(idx, format_def["id"])
+			if String(format_def["id"]) == _format_id:
 				_format_option.select(idx)
 		_format_option.item_selected.connect(_on_format_selected)
 		top_row.add_child(_format_option)
@@ -609,7 +609,7 @@ func _rebuild_eligibility() -> void:
 		return
 	for entry in _entries:
 		var dn: String = entry["name"]
-		_eligibility[dn] = DecklistManager.is_decklist_valid_for_mode(dn, _format_id)
+		_eligibility[dn] = DecklistManager.is_decklist_valid_for_format(dn, _format_id)
 
 
 func _is_deck_eligible(deck_name: String) -> bool:

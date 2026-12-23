@@ -59,7 +59,11 @@ var opponent_connected: bool = false
 var version_verified: bool = false
 var is_in_game: bool = false  ## True while actively in GameBoard
 var _room_code: String = ""
-var game_mode: String = ""  # "rumble_west", "rumble_east", "unrestricted", "bulkzilla", or "" (private/LAN)
+## The match's Format (GLOSSARY.md): a FormatValidator.FORMATS id, or ""
+## (private/LAN). On the wire to the relay and the dedicated server (room
+## query `mode=`, CREATE/START/rooms-list `"mode"`) it keeps the name `mode`:
+## the relay runs outside this repo and reads that key.
+var format: String = ""
 var is_public_room: bool = false
 var bot_config: BotConfig = BotConfig.normal()
 var bot_difficulty: BotConfig.Difficulty = BotConfig.Difficulty.NORMAL
@@ -237,14 +241,14 @@ func host_online() -> Error:
 
 ## Connect to the relay server and create a public room. Same as host_online()
 ## but appends ?public=true so the relay server lists it for other players.
-## p_game_mode: a GameModeValidator.MODES id (e.g. "rumble_west", "unrestricted")
-func host_public(p_game_mode: String = "rumble_west") -> Error:
+## p_format: a FormatValidator.FORMATS id (e.g. "rumble_west", "unrestricted")
+func host_public(p_format: String = "rumble_west") -> Error:
 	_room_code = _generate_room_code()
-	game_mode = p_game_mode
+	format = p_format
 	is_public_room = true
 	var relay_peer := RelayMultiplayerPeer.new()
 	var host_name := ChatFilter.filter(GameSettings.player_name).uri_encode()
-	var url := "ws://%s:%d/%s?public=true&version=%s&name=%s&mode=%s" % [RELAY_HOST, RELAY_PORT, _room_code, GAME_VERSION, host_name, game_mode.uri_encode()]
+	var url := "ws://%s:%d/%s?public=true&version=%s&name=%s&mode=%s" % [RELAY_HOST, RELAY_PORT, _room_code, GAME_VERSION, host_name, format.uri_encode()]
 	var err := relay_peer.connect_as_host(url)
 	if err != OK:
 		return err
@@ -275,8 +279,8 @@ func host_public(p_game_mode: String = "rumble_west") -> Error:
 ## (versions are gated at HELLO there), depending on USE_DEDICATED_SERVER.
 ## Returns an Array of Dictionaries: [{"code": "ABC123", "players": 1, "mode": "rumble_west"}, ...]
 ## Returns an empty Array on failure.
-## p_game_mode: filter to a specific mode, or "" for all modes.
-func fetch_public_rooms(p_game_mode: String = "") -> Array:
+## p_format: filter to a specific format, or "" for all formats.
+func fetch_public_rooms(p_format: String = "") -> Array:
 	var http := HTTPRequest.new()
 	add_child(http)
 	var url: String
@@ -284,8 +288,8 @@ func fetch_public_rooms(p_game_mode: String = "") -> Array:
 		url = "http://%s:%d/rooms?version=%s" % [server_host, server_port + 1, GAME_VERSION]
 	else:
 		url = "http://%s:%d/rooms?version=%s" % [RELAY_HOST, RELAY_PORT, GAME_VERSION]
-	if not p_game_mode.is_empty():
-		url += "&mode=%s" % p_game_mode.uri_encode()
+	if not p_format.is_empty():
+		url += "&mode=%s" % p_format.uri_encode()
 	var err := http.request(url)
 	if err != OK:
 		http.queue_free()
@@ -371,7 +375,7 @@ func disconnect_game() -> void:
 	version_verified = false
 	is_in_game = false
 	_room_code = ""
-	game_mode = ""
+	format = ""
 	is_public_room = false
 	_lobby_resume_active = false
 	_lobby_resume_mode = Mode.SOLO
@@ -497,10 +501,10 @@ func reconnect_to_server() -> Error:
 ## App-restart recovery: rejoin a dedicated-server match from a persisted
 ## session (room code + seat token). On success, loads the game board and
 ## pulls a full resync once the board chain exists.
-func resume_online_session(room_code: String, token: String, p_game_mode: String, p_is_public: bool) -> Error:
+func resume_online_session(room_code: String, token: String, p_format: String, p_is_public: bool) -> Error:
 	_room_code = room_code
 	room_token = token
-	game_mode = p_game_mode
+	format = p_format
 	is_public_room = p_is_public
 	var err := await reconnect_to_server()
 	if err != OK:
@@ -521,7 +525,7 @@ func resume_online_session(room_code: String, token: String, p_game_mode: String
 
 
 func create_room(p_public: bool = false, p_mode: String = "") -> void:
-	game_mode = p_mode
+	format = p_mode
 	is_public_room = p_public
 	server_peer.send_control({"type": "CREATE", "public": p_public, "mode": p_mode})
 
@@ -560,7 +564,7 @@ func _on_server_control(msg: Dictionary) -> void:
 				# player out of a bot game mid-match.
 				push_warning("[NetworkManager] START received during lobby-bot game — ignoring")
 				return
-			game_mode = str(msg.get("mode", ""))
+			format = str(msg.get("mode", ""))
 			opponent_connected = true
 			is_in_game = true
 			game_starting.emit()
@@ -693,7 +697,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	peer_player_map[multiplayer.get_unique_id()] = local_player_id
 	opponent_connected = true
 	_rpc_assign_player.rpc_id(peer_id, client_pid)
-	_rpc_assign_game_mode.rpc_id(peer_id, game_mode, is_public_room)
+	_rpc_assign_format.rpc_id(peer_id, format, is_public_room)
 	_rpc_exchange_version.rpc_id(peer_id, GAME_VERSION)
 	if is_in_game:
 		player_reconnected.emit(peer_id)
@@ -744,9 +748,12 @@ func _rpc_start_game() -> void:
 	get_tree().change_scene_to_file("res://scenes/board/GameBoard.tscn")
 
 
+# Renamed from _rpc_assign_game_mode with no old-name handler: peers must run
+# the same GAME_VERSION (checked on join, LAN included), so an old peer never
+# talks to this one (hunterdurbin/godzilla-sim-issue-tracker#214).
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_assign_game_mode(p_game_mode: String, p_is_public: bool) -> void:
-	game_mode = p_game_mode
+func _rpc_assign_format(p_format: String, p_is_public: bool) -> void:
+	format = p_format
 	is_public_room = p_is_public
 
 

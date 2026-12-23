@@ -36,11 +36,60 @@ signal card_preview_cleared()
 			else:
 				_reset_editor_preview()
 
+## The seat this screen watches from (`TableView.viewer()`; -1 for a
+## Spectator, whose screen has no board of its own). The viewer's board is
+## laid out as yours: its rage and CP rows, the custom playmat and, in custom
+## card-back mode 1 ("myself only"), the custom back.
+## Whoever builds the board sets it (hunterdurbin/godzilla-sim-issue-tracker#286),
+## before its cards are drawn: GameBoard once its Table is bound,
+## AllTogetherLayout, the replay viewer and SeatContainer before `add_child`.
+## A set after `_ready` re-applies the rows, the playmat, the deck and
+## monster-deck backs and the flag (`Card.is_viewers_card`) of the discard
+## card and the hand's cards (hunterdurbin/godzilla-sim-issue-tracker#302:
+## SeatContainer's side swap); field cards already drawn keep theirs. A set
+## before `add_child` only saves that second layout pass.
+## 0 until set (a bare board's).
+var viewer_seat: int = 0:
+	set(value):
+		if value == viewer_seat:
+			return
+		viewer_seat = value
+		if is_node_ready() and not Engine.is_editor_hint():
+			_apply_viewer_layout()
+
 var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 
 # SVG viewBox dimensions for aspect ratio calculation
 const SVG_W := 1728.0
 const SVG_H := 1008.0
+## The drawn playmat's width over its height: the SVG's aspect over the
+## content band `_update_layout` crops to (0.79 of the SVG's height, mirrored
+## or not). A rect wider than this draws the board centred in it.
+const VISIBLE_ASPECT := SVG_W / SVG_H / 0.79
+
+## Compact density (hunterdurbin/godzilla-sim-issue-tracker#231): the font
+## sizes of a board drawn small (an All Together table's shrunk opponents;
+## AllTogetherLayout.COMPACT_WIDTH), by part. Values autofit down to
+## COMPACT_MIN_FONT. The board's cards are card images (their names are in
+## the art, no text to clip); a card's full face shows in the hover preview.
+const COMPACT_FONT := {"title": 9, "value": 10, "rage": 16, "rage_threat": 11, "discard": 7, "zone": 11}
+const COMPACT_MIN_FONT := 6
+## The smallest font a CP / Threat value autofits down to at normal density.
+const AUTOFIT_MIN_FONT := 8
+var _compact: bool = false
+## The scene's RageDisplay child order, CPDisplay alignment and BoardBg
+## texture, captured once: the viewer layout starts from them each time.
+var _rage_scene_order: Array[Node] = []
+## The rows and the playmat the viewer layout sets (_setup_references).
+var _rage_rows: VBoxContainer = null
+var _cp_rows: VBoxContainer = null
+var _board_bg: TextureRect = null
+var _cp_scene_alignment: BoxContainer.AlignmentMode = BoxContainer.ALIGNMENT_BEGIN
+var _scene_board_bg: Texture2D = null
+## The scene's font size of each label compact density changes (read once
+## the references are set up), and the value labels' autofit ceiling.
+var _normal_fonts: Dictionary[Label, int] = {}
+var _normal_value_font_size: int = 0
 
 # Node references (set in _ready)
 var zone_slots: Array[Slot] = []
@@ -70,7 +119,68 @@ var _discard_count_badge: Label = null
 var _monster_deck_card_backs: Array[Control] = []
 var _monster_deck_count_badge: Label = null
 
+# Card flights (FlightQueue; hunterdurbin/godzilla-sim-issue-tracker#239 row 11):
+## The main deck's size in the last synced state (its flight place,
+## `_deck_place`, says how it counts while flights play).
+var _deck_size: int = 0
+## The discard pile in the last synced state (its flight place,
+## `_discard_place`, says how it shows while flights play).
+var _discard_pile: Array[Dictionary] = []
+## The hand as a flight place (`flight_place`; made on first use).
+var _hand_place: BoardHandPlace = null
+## The discard pile as a flight place (`flight_place`; made on first use):
+## it keeps the cards flying to and from the pile.
+var _discard_place: DiscardPlace = null
+## The main deck as a flight place (`flight_place`; made on first use): it
+## keeps the cards flying to and from the deck.
+var _deck_place: DeckPlace = null
+## The rage stack as a flight place (`flight_place`; made on first use): it
+## keeps the rage cards flying to and from the stack.
+var _rage_place: RagePlace = null
+## The rage supply as a flight place (`flight_place`; made on first use): it
+## holds nothing, posing where the stack's cards fly from and to.
+var _rage_supply_place: RageSupplyPlace = null
+## The zones and strategy zones as flight places, by "area|index" (-1:
+## the whole area; `flight_place`, made on first use). They share
+## `_field_holds`.
+var _field_flight_places: Dictionary[String, FieldPlace] = {}
+## The field's flight holds, shared by its field places (`_field_flight_holds`,
+## made on first use): the cards flying to each field place, each place's
+## synced cards and its stand-ins; the field redraws whenever they change.
+var _field_holds: FieldHolds = null
+## The monster as a flight place (`flight_place`, whatever zone a flight
+## names; made on first use): a FieldPlace sharing `_field_holds`.
+var _monster_place: MonsterPlace = null
+## The monster deck as a flight place (`flight_place`; made on first use):
+## it holds nothing, posing the monster deck.
+var _monster_deck_place: MonsterDeckPlace = null
+## Per strategy slot, the ids of the battle cards placed under its card in
+## the last synced state (EBP05-058): its stack badge leaves out the ones
+## still flying there (FieldHolds, LogPlace.AREA_STRATEGY).
+var _strategy_under_ids: Array[Array] = [[], [], []]
+## Rage cards (GLOSSARY; hunterdurbin/godzilla-sim-issue-tracker#247): the
+## rage in the last synced state, and the stack of rage-card faces showing
+## it in the Rage slot (`_render_rage`).
+var _synced_rage: int = 0
+var _rage_stack: Control = null
+var _rage_cards: Array[TextureRect] = []
+## Meta on a field card control showing the card under its top card.
+const _META_SHOWING_UNDER := &"showing_under"
+
 # Active-turn glow (pulsing border around the playmat, color from settings)
+## Meta on a hand card in flight: the mouse filter it had before it hid.
+const _META_IN_FLIGHT := &"in_flight_mouse_filter"
+## A rage card's face (3.4.2) and its width over its height.
+const RAGE_CARD_TEXTURE := preload("res://assets/rage/default.png")
+const RAGE_CARD_ASPECT := 460.0 / 642.0
+## Rage cards drawn on the stack at most; the badge still counts every one.
+const RAGE_STACK_LAYERS := 10
+## A stack card's height over the Rage slot's, and each card's shift from
+## the one under it (up and right, over the card's width).
+const RAGE_CARD_HEIGHT := 0.62
+const RAGE_CARD_STEP := 0.07
+## Meta on a field card `_render_field_holds` hid (so it only shows its own).
+const _META_FIELD_HOLD := &"field_flight_hold"
 ## Badge colour of a card that does not engage (its CP is not in the total).
 const NO_ENGAGE_COLOR := Color(0.6, 0.6, 0.62, 1)
 ## Badge colour of a battle card's "add … to your total" (the monster CP blue).
@@ -82,6 +192,19 @@ const GLOW_INSET := 6.0 # keeps the outward shadow inside the clipped rect
 var _active_glow: Panel = null
 var _glow_style: StyleBoxFlat = null
 var _glow_tween: Tween = null
+
+## The choose-opponent ring (OpponentChoiceAsk;
+## hunterdurbin/godzilla-sim-issue-tracker#232): NONE, a CANDIDATE board the
+## player may pick, or the candidate the pointer or the controller cursor is
+## on (FOCUSED).
+enum ChoiceRing { NONE, CANDIDATE, FOCUSED }
+## The prototype's pick colour (all_together_layout_prototype `--hit`).
+const CHOICE_RING_COLOR := Color(0.776, 0.957, 0.196)
+var _choice_ring: Panel = null
+var _choice_ring_style: StyleBoxFlat = null
+## The playmat's drawn area in this board's own coordinates (the board keeps
+## the playmat's aspect, centred: `_update_layout`).
+var _playmat_rect := Rect2()
 
 # "Radial" outline effect: a bright segment sweeping around the border.
 # StyleBoxFlat can't vary alpha along its length, so a shader fades the drawn
@@ -132,6 +255,12 @@ func deck_display() -> Control:
 	return _deck_display
 
 
+## The main deck's card backs, bottom first, as drawn (a shuffle's jostle
+## slides them, DeckPlace.jostle): a copy of the list.
+func deck_backs() -> Array[Control]:
+	return _deck_card_backs.duplicate()
+
+
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		# Editor preview: only the layout math — no autoloads, signals, or
@@ -142,9 +271,10 @@ func _ready() -> void:
 		return
 	clip_contents = true
 	_setup_references()
-	_apply_custom_playmat()
+	_apply_viewer_layout()
 	resized.connect(_update_layout)
 	_update_layout()
+	BoardModule.bind_match_reset(self, _on_match_reset)
 
 
 func _update_layout() -> void:
@@ -206,6 +336,10 @@ func _update_layout() -> void:
 	overlay.offset_left = x_offset
 	overlay.offset_right = x_offset + actual_width
 
+	_playmat_rect = Rect2(x_offset, 0.0, actual_width, size.y)
+	if _choice_ring:
+		_choice_ring.position = _playmat_rect.position
+		_choice_ring.size = _playmat_rect.size
 	if _active_glow:
 		_active_glow.position = Vector2(x_offset + GLOW_INSET, GLOW_INSET)
 		_active_glow.size = Vector2(actual_width - GLOW_INSET * 2.0, size.y - GLOW_INSET * 2.0)
@@ -239,6 +373,12 @@ func _reset_editor_preview() -> void:
 		ctrl.offset_top = 0.0
 		ctrl.offset_right = 0.0
 		ctrl.offset_bottom = 0.0
+
+
+## Whether the active-turn border (set_active_glow) shows on this playmat
+## (tests and verify scenarios read it back).
+func has_active_glow() -> bool:
+	return _active_glow != null and _active_glow.visible
 
 
 ## Pulsing gold border marking this playmat as the active player's. The panel
@@ -289,6 +429,40 @@ func set_active_glow(on: bool) -> void:
 				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
+## Rings the playmat for the choose-opponent prompt (`ChoiceRing`): a thin
+## ring on a board the player may pick, a bold one on the board under the
+## pointer or the controller cursor. Drawn over the cards; takes no input.
+func set_choice_ring(ring: ChoiceRing) -> void:
+	if ring == ChoiceRing.NONE:
+		if _choice_ring:
+			_choice_ring.visible = false
+		return
+	if _choice_ring == null:
+		_choice_ring = Panel.new()
+		_choice_ring.name = "ChoiceRing"
+		_choice_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_choice_ring_style = StyleBoxFlat.new()
+		_choice_ring_style.draw_center = false
+		_choice_ring_style.set_corner_radius_all(10)
+		_choice_ring_style.anti_aliasing = true
+		_choice_ring.add_theme_stylebox_override("panel", _choice_ring_style)
+		add_child(_choice_ring)
+		_choice_ring.position = _playmat_rect.position
+		_choice_ring.size = _playmat_rect.size
+	var focused := ring == ChoiceRing.FOCUSED
+	_choice_ring_style.set_border_width_all(6 if focused else 3)
+	_choice_ring_style.border_color = Color(CHOICE_RING_COLOR, 1.0 if focused else 0.55)
+	_choice_ring_style.bg_color = Color(CHOICE_RING_COLOR, 0.12)
+	_choice_ring_style.draw_center = focused
+	_choice_ring.visible = true
+
+
+## The playmat's drawn area in canvas coordinates (the board's rect less the
+## side margins its aspect leaves): where a click picks this board.
+func playmat_global_rect() -> Rect2:
+	return get_global_transform() * _playmat_rect
+
+
 func _apply_radial_glow(speed: float) -> void:
 	if _radial_shader == null:
 		_radial_shader = Shader.new()
@@ -326,13 +500,13 @@ func _apply_mobile_labels() -> void:
 		cp_label.clip_text = true
 		cp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cp_label.resized.connect(func(): _apply_autofit(cp_label, 8))
+		cp_label.resized.connect(func(): _apply_autofit(cp_label, AUTOFIT_MIN_FONT))
 	if threat_label:
 		threat_label.custom_minimum_size.x = 0.0
 		threat_label.clip_text = true
 		threat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		threat_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		threat_label.resized.connect(func(): _apply_autofit(threat_label, 8))
+		threat_label.resized.connect(func(): _apply_autofit(threat_label, AUTOFIT_MIN_FONT))
 	_rage_title = lc.find_child("RageTitle", true, false) as Label
 	# Apply default (balanced) font sizes
 	apply_mobile_label_scale(1.0)
@@ -362,32 +536,72 @@ func apply_mobile_label_scale(label_scale: float) -> void:
 		rage_threat_label.add_theme_font_size_override("font_size", rage_threat_size)
 
 
+## Compact density on or off (COMPACT_FONT): smaller titles, values, rage
+## and zone labels, Threat shortened; off restores the scene's sizes
+## (`_normal_fonts`). Only AllTogetherLayout sets it; a board never set
+## stays as the scene draws it.
+func set_compact(on: bool) -> void:
+	if on == _compact:
+		return
+	_compact = on
+	for label: Label in _normal_fonts:
+		var part: String = label.get_meta(&"compact_part")
+		if part == "zone" and not on:
+			label.remove_theme_font_size_override("font_size") # the theme's size
+		else:
+			label.add_theme_font_size_override("font_size", COMPACT_FONT[part] if on else _normal_fonts[label])
+	var threat_title := $LayoutContainer.find_child("ThreatTitle", true, false) as Label
+	if threat_title:
+		threat_title.text = tr("STR_PB_THREAT_SHORT") if on else tr("STR_PB_THREAT")
+	_target_value_font_size = COMPACT_FONT["value"] if on else _normal_value_font_size
+	for label: Label in [cp_label, threat_label]:
+		if label:
+			label.clip_text = on
+			_apply_autofit(label, COMPACT_MIN_FONT if on else AUTOFIT_MIN_FONT)
+
+
+## Whether compact density is on (`set_compact`).
+func is_compact() -> bool:
+	return _compact
+
+
+## Reads the scene's font sizes compact density replaces (`set_compact`).
+func _capture_normal_fonts() -> void:
+	var lc := $LayoutContainer
+	var parts := {"CPTitle": "title", "ThreatTitle": "title", "RageTitle": "title"}
+	for node_name: String in parts:
+		_note_normal_font(lc.find_child(node_name, true, false) as Label, parts[node_name])
+	_note_normal_font(rage_label, "rage")
+	_note_normal_font(rage_threat_label, "rage_threat")
+	_note_normal_font(_discard_empty_label, "discard")
+	for slot: Slot in zone_slots:
+		if slot:
+			_note_normal_font(slot.get_node_or_null("Label") as Label, "zone")
+	_normal_value_font_size = _target_value_font_size
+
+
+func _note_normal_font(label: Label, part: String) -> void:
+	if label == null:
+		return
+	label.set_meta(&"compact_part", part)
+	_normal_fonts[label] = label.get_theme_font_size("font_size")
+
+
 func _setup_references() -> void:
 	# Mirror for player 2: flip all child anchors and background
 	if is_mirrored:
 		_apply_mirror()
 
-	# Determine if this is the local player's board
-	var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
-	var is_local := player_id == local_id
-
-	var rage := $LayoutContainer.find_child("RageDisplay", false, false) as VBoxContainer
-	if rage:
-		if is_local:
-			# Local player: move RageTitle to the bottom of the VBox
-			var rage_title := rage.find_child("RageTitle", false, false)
-			if rage_title:
-				rage.move_child(rage_title, rage.get_child_count() - 1)
-		else:
-			# Opponent: move ThreatRow to bottom (closest to center divider)
-			var threat_row := rage.find_child("ThreatRow", false, false)
-			if threat_row:
-				rage.move_child(threat_row, rage.get_child_count() - 1)
-
-	var cp_disp := $LayoutContainer.find_child("CPDisplay", false, false) as VBoxContainer
-	if cp_disp and not is_local:
-		# Opponent: align CPRow to bottom (closest to center divider)
-		cp_disp.alignment = BoxContainer.ALIGNMENT_END
+	# The scene's state the viewer layout (_apply_viewer_layout) starts from
+	_rage_rows = $LayoutContainer.find_child("RageDisplay", false, false) as VBoxContainer
+	if _rage_rows:
+		_rage_scene_order.assign(_rage_rows.get_children())
+	_cp_rows = $LayoutContainer.find_child("CPDisplay", false, false) as VBoxContainer
+	if _cp_rows:
+		_cp_scene_alignment = _cp_rows.alignment
+	_board_bg = $BoardBg as TextureRect
+	if _board_bg:
+		_scene_board_bg = _board_bg.texture
 
 	# Zone slots (find by name so layout doesn't matter)
 	zone_slots.resize(8)
@@ -423,6 +637,7 @@ func _setup_references() -> void:
 	rage_threat_label = find_child("RageThreatLabel", true, false) as Label
 	rage_display = find_child("RageDisplay", true, false) as Control
 	_style_rage_bg()
+	_create_rage_stack()
 	_deck_display = find_child("DeckInfo", true, false) as Control
 	discard_display = find_child("DiscardInfo", true, false) as Control
 	monster_info_display = find_child("MonsterInfo", true, false) as Control
@@ -486,6 +701,8 @@ func _setup_references() -> void:
 		monster_info_display.mouse_filter = Control.MOUSE_FILTER_STOP
 		monster_info_display.gui_input.connect(_on_monster_info_gui_input)
 
+	_capture_normal_fonts()
+
 	# Add borders to info areas
 	for area in [_deck_display, discard_display, monster_info_display]:
 		if area:
@@ -507,21 +724,60 @@ func _find_custom_file(dir_path: String, base_name: String) -> String:
 	return ""
 
 
+## Whether this is the viewer's board (`viewer_seat`): laid out as yours.
+func is_viewers_board() -> bool:
+	return player_id == viewer_seat
+
+
+## Lays out what depends on whose board this is (`viewer_seat`), from the
+## scene's state each time: the rage and CP rows, the playmat, the card
+## backs drawn so far and the discard and hand cards' flag.
+func _apply_viewer_layout() -> void:
+	var is_viewers := is_viewers_board()
+	if _rage_rows:
+		for i in range(_rage_scene_order.size()):
+			_rage_rows.move_child(_rage_scene_order[i], i)
+		if is_viewers:
+			# The viewer's board: move RageTitle to the bottom of the VBox
+			var rage_title := _rage_rows.find_child("RageTitle", false, false)
+			if rage_title:
+				_rage_rows.move_child(rage_title, _rage_rows.get_child_count() - 1)
+		else:
+			# Another seat's board: move ThreatRow to bottom (closest to center divider)
+			var threat_row := _rage_rows.find_child("ThreatRow", false, false)
+			if threat_row:
+				_rage_rows.move_child(threat_row, _rage_rows.get_child_count() - 1)
+
+	if _cp_rows:
+		# Another seat's board: align CPRow to bottom (closest to center divider)
+		_cp_rows.alignment = _cp_scene_alignment if is_viewers else BoxContainer.ALIGNMENT_END
+
+	_apply_custom_playmat()
+	for panel: Control in _deck_card_backs + _monster_deck_card_backs:
+		var back := panel.get_child(0) as TextureRect
+		if back:
+			back.texture = _get_card_back_texture()
+	if _discard_card:
+		_discard_card.is_viewers_card = is_viewers
+	if hand_manager:
+		for card: Control in hand_manager.get_cards():
+			card.is_viewers_card = is_viewers
+
+
 func _apply_custom_playmat() -> void:
+	if _board_bg == null:
+		return
+	_board_bg.texture = _scene_board_bg
 	if not GameSettings.custom_playmat_enabled:
 		return
-	var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
-	if player_id != local_id and not GameSettings.custom_playmat_opponent:
+	if not is_viewers_board() and not GameSettings.custom_playmat_opponent:
 		return
 	var dir_path := GameSettings.get_custom_base_path().path_join("playmat")
 	var image_path := _find_custom_file(dir_path, "default")
 	if not image_path.is_empty():
 		var image := Image.load_from_file(image_path)
 		if image:
-			var tex := ImageTexture.create_from_image(image)
-			var board_bg := $BoardBg as TextureRect
-			if board_bg:
-				board_bg.texture = tex
+			_board_bg.texture = ImageTexture.create_from_image(image)
 
 
 ## Apply a gradient tint to the board background based on the rank 1 monster's colors.
@@ -529,11 +785,10 @@ func _apply_custom_playmat() -> void:
 func apply_monster_gradient(monster_data: Dictionary) -> void:
 	if GameSettings.color_overlay_mode == 0:
 		return
-	var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
-	var is_self := player_id == local_id
-	if is_self and GameSettings.color_overlay_mode == 2:
+	var is_viewers := is_viewers_board()
+	if is_viewers and GameSettings.color_overlay_mode == 2:
 		return
-	if not is_self and GameSettings.color_overlay_mode == 1:
+	if not is_viewers and GameSettings.color_overlay_mode == 1:
 		return
 	var overlay := $GradientOverlay as ColorRect
 	if not overlay:
@@ -588,6 +843,7 @@ func sync_to_state(player_state: PlayerState, cp_modifier: int = 0, threat_modif
 	_sync_hand(player_state)
 	_sync_hand_badges(player_state, hand_rank_mods, hand_power_mods)
 	_sync_info(player_state, cp_modifier, threat_modifier)
+	_render_field_holds()
 
 
 func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: Array = [], zone_var_bases: Array = [], zone_no_engage: Array = [], zone_total_bonuses: Array = []) -> void:
@@ -611,6 +867,8 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 		slot.set_monster_marker(false)
 		var zone_data: Dictionary = state.get_zone_top_card(i)
 		var stack_size: int = state.get_zone_stack(i).size()
+		_note_field_card(LogPlace.AREA_ZONE, i, zone_data,
+				state.get_zone_stack(i)[1] if stack_size > 1 else {})
 		var cp_mod: int = zone_cp_mods[i] if i < zone_cp_mods.size() else 0
 		var rank_mod: int = zone_rank_mods[i] if i < zone_rank_mods.size() else 0
 		var var_base: int = int(zone_var_bases[i]) if i < zone_var_bases.size() else -1
@@ -619,17 +877,17 @@ func _sync_zones(state: PlayerState, zone_cp_mods: Array = [], zone_rank_mods: A
 		var no_engage: bool = not zone_data.is_empty() and i < zone_no_engage.size() \
 				and bool(zone_no_engage[i])
 		var whole_cp: int = int(zone_data.get("counter_power", 0)) + cp_mod
-		slot.tooltip_text = tr("STR_PB_NO_ENGAGE_TIP").format({"CP": _format_number(whole_cp)}) \
+		slot.tooltip_text = tr("STR_PB_NO_ENGAGE_TIP").format({"CP": NumberFormat.thousands(whole_cp)}) \
 				if no_engage else ""
 		if no_engage:
-			left_out.append("%s (%s)" % [_tr_card_name(zone_data), _format_number(whole_cp)])
+			left_out.append("%s (%s)" % [_tr_card_name(zone_data), NumberFormat.thousands(whole_cp)])
 		# "Add … counter power to your total" (EBP05-022): the total's, not
 		# the card's counter power — added even when the card does not engage.
 		var total_bonus: int = int(zone_total_bonuses[i]) \
 				if not zone_data.is_empty() and i < zone_total_bonuses.size() else 0
 		if total_bonus != 0:
 			added.append("%s (%s%s)" % [_tr_card_name(zone_data), "+" if total_bonus > 0 else "",
-					_format_number(total_bonus)])
+					NumberFormat.thousands(total_bonus)])
 
 		# Update card in slot
 		if zone_data.is_empty() and slot.has_card() and slot.get_card() != monster_card:
@@ -673,11 +931,18 @@ func _sync_strategy_zones(state: PlayerState, strategy_cp_mods: Array = []) -> v
 		if not slot:
 			continue
 		var sz_data: Dictionary = state.strategy_zones[i]
+		_note_field_card(LogPlace.AREA_STRATEGY, i, sz_data, {})
 		var cp_mod: int = strategy_cp_mods[i] if i < strategy_cp_mods.size() else 0
 		# Battle cards placed under it (EBP05-058): public to both players,
 		# shown as the stack size; clicking the slot lists them.
-		var held: int = 0 if sz_data.is_empty() \
-				else state.count_cards_under_strategy(str(sz_data.get("id", "")))
+		var under: Array[String] = []
+		if not sz_data.is_empty():
+			for stack: Array in state.get_stacks_under_strategy(str(sz_data.get("id", ""))):
+				for card: Dictionary in stack:
+					under.append(str(card.get("id", "")))
+		if i < _strategy_under_ids.size():
+			_strategy_under_ids[i] = under
+		var held: int = _shown_under_count(under)
 
 		if sz_data.is_empty() and slot.has_card():
 			slot.remove_card(true)
@@ -742,6 +1007,7 @@ func _restore_strategy_slot_anchors() -> void:
 func _sync_monster(state: PlayerState, threat_mod: int = 0, cp_mod: int = 0, threat_var_base: int = -1) -> void:
 	var m: Dictionary = state.current_monster
 	var target_zone: int = mini(state.monster_zone - 1, zone_slots.size() - 1) # 0-indexed, clamped to zone 8
+	_note_field_card(LogPlace.AREA_MONSTER, -1, m, state.monster_stack[0] if not state.monster_stack.is_empty() else {})
 
 	if not m.is_empty():
 		# Create card if it doesn't exist yet
@@ -768,11 +1034,8 @@ func _sync_monster(state: PlayerState, threat_mod: int = 0, cp_mod: int = 0, thr
 		_update_threat_modifier_badge(monster_card, threat_mod, threat_var_base)
 		_update_monster_cp_badge(monster_card, cp_mod)
 
-	if rage_label:
-		rage_label.text = "%d" % state.rage
-	if rage_threat_label:
-		var threat_bonus: int = state.rage * 5000
-		rage_threat_label.text = "(+%s)" % _format_number(threat_bonus)
+	_synced_rage = state.rage
+	_render_rage()
 
 
 func _sync_hand(state: PlayerState) -> void:
@@ -806,6 +1069,7 @@ func _sync_hand(state: PlayerState) -> void:
 	hand_manager.auto_arrange = false
 
 	for card in cards_to_remove:
+		_hand_flight_place().note_departed(card)
 		hand_manager.remove_card(card, false)
 		card.queue_free()
 
@@ -816,6 +1080,7 @@ func _sync_hand(state: PlayerState) -> void:
 		if is_mirrored:
 			card.invert_hover = true
 		hand_manager.add_card(card, false)
+		_hand_flight_place().note_fresh(card)
 
 	# Pre-position new cards at their target slots so they appear at the end
 	# instead of flying in from (0,0)
@@ -886,20 +1151,42 @@ func _hand_set_matches(visual_cards: Array[Control], state_hand: Array) -> bool:
 
 
 func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int = 0) -> void:
-	# Deck: show/hide card backs proportional to remaining cards
-	var deck_size: int = state.main_deck.size()
-	if _deck_count_badge:
-		_deck_count_badge.text = "%d" % deck_size
-	var visible_count: int = mini(deck_size, _deck_card_backs.size())
-	for i in range(_deck_card_backs.size()):
-		_deck_card_backs[i].visible = i < visible_count
+	_deck_size = state.main_deck.size()
+	_render_deck()
 
-	# Discard: show top card face-up, update count badge
-	var discard_size: int = state.discard_pile.size()
+	_discard_pile = state.discard_pile.duplicate()
+	_render_discard()
+
+	# Monster deck: show/hide card backs proportional to remaining cards
+	var monster_deck_size: int = state.monster_deck.size()
+	if _monster_deck_count_badge:
+		_monster_deck_count_badge.text = "%d" % monster_deck_size
+	var monster_visible: int = mini(monster_deck_size, _monster_deck_card_backs.size())
+	for i in range(_monster_deck_card_backs.size()):
+		_monster_deck_card_backs[i].visible = i < monster_visible
+
+	if cp_label:
+		var total_cp: int = state.get_total_counter_power() + cp_modifier
+		_set_label_autofit(cp_label, NumberFormat.thousands(total_cp))
+		cp_label.tooltip_text = _cp_total_tip
+		cp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE if _cp_total_tip.is_empty() \
+				else Control.MOUSE_FILTER_PASS
+	if threat_label:
+		var total_threat: int = state.get_threat_level() + threat_modifier
+		_set_label_autofit(threat_label, NumberFormat.thousands(total_threat))
+
+
+## Discard: the top card face up and the count badge, as its flight place
+## shows the pile while flights play (`DiscardPlace.shown_pile`: the cards
+## still to take off it kept, those still flying to it left out;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func _render_discard() -> void:
+	var shown := discard_shown()
+	var discard_size: int = shown.size()
 	if _discard_count_badge:
 		_discard_count_badge.text = "%d" % discard_size
 	if discard_size > 0:
-		var top_card: Dictionary = state.discard_pile.back()
+		var top_card: Dictionary = shown.back()
 		var top_id: String = top_card.get("id", "")
 		if _discard_card:
 			if top_id != _discard_last_id:
@@ -915,23 +1202,274 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 		if _discard_empty_label:
 			_discard_empty_label.visible = true
 
-	# Monster deck: show/hide card backs proportional to remaining cards
-	var monster_deck_size: int = state.monster_deck.size()
-	if _monster_deck_count_badge:
-		_monster_deck_count_badge.text = "%d" % monster_deck_size
-	var monster_visible: int = mini(monster_deck_size, _monster_deck_card_backs.size())
-	for i in range(_monster_deck_card_backs.size()):
-		_monster_deck_card_backs[i].visible = i < monster_visible
 
-	if cp_label:
-		var total_cp: int = state.get_total_counter_power() + cp_modifier
-		_set_label_autofit(cp_label, _format_number(total_cp))
-		cp_label.tooltip_text = _cp_total_tip
-		cp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE if _cp_total_tip.is_empty() \
-				else Control.MOUSE_FILTER_PASS
-	if threat_label:
-		var total_threat: int = state.get_threat_level() + threat_modifier
-		_set_label_autofit(threat_label, _format_number(total_threat))
+## The discard pile as it shows now, bottom first: the last synced pile as
+## its flight place holds it while flights play (`_render_discard` draws
+## its size and top card).
+func discard_shown() -> Array[Dictionary]:
+	return _discard_flight_place().shown_pile(_discard_pile)
+
+
+## Whether the discard pile's top card counts as the viewer's
+## (`Card.is_viewers_card`, set from `viewer_seat`).
+func discard_card_is_viewers() -> bool:
+	return _discard_card != null and _discard_card.is_viewers_card
+
+
+## Deck: show/hide card backs proportional to the cards in it, as its flight
+## place counts it while flights play (`DeckPlace.shown_count`: the cards
+## still to take off it counted, those still flying to it left out).
+func _render_deck() -> void:
+	var deck_size := deck_shown_count()
+	if _deck_count_badge:
+		_deck_count_badge.text = "%d" % deck_size
+	var visible_count: int = mini(deck_size, _deck_card_backs.size())
+	for i in range(_deck_card_backs.size()):
+		_deck_card_backs[i].visible = i < visible_count
+
+
+## How many cards the main deck shows now: the last synced deck as its
+## flight place counts it while flights play (`_render_deck` draws it).
+func deck_shown_count() -> int:
+	return _deck_flight_place().shown_count(_deck_size)
+
+
+# --- Card flights (FlightQueue) ---
+
+## The place `area` / `index` (LogPlace; a field place's zone 0-7 or
+## strategy zone 0-2, the zone a monster flight names; -1 for a pile or the
+## hand) as FlightQueue sees it, one per place
+## (docs/architecture/maintainability-patterns.md § T4,
+## hunterdurbin/godzilla-sim-issue-tracker#265). The hand is its
+## BoardHandPlace (whatever `index`: a hand has none), the discard pile its
+## DiscardPlace, the main deck its DeckPlace, the rage stack its RagePlace,
+## the rage supply its RageSupplyPlace, each zone and strategy zone its
+## FieldPlace, the monster its MonsterPlace (whatever `index`: it is one
+## place) and the monster deck its MonsterDeckPlace. Those are every
+## LogPlace area a flight names; any other is an error, and null (no place:
+## the queue flies nothing to or from it).
+func flight_place(area: String, index: int = -1) -> FlightPlace:
+	if FieldPlace.AREAS.has(area):
+		return _field_flight_place(area, index)
+	if area == LogPlace.AREA_MONSTER:
+		return _monster_flight_place()
+	if area == LogPlace.AREA_MONSTER_DECK:
+		return _monster_deck_flight_place()
+	if area == LogPlace.AREA_HAND:
+		return _hand_flight_place()
+	if area == LogPlace.AREA_DISCARD:
+		return _discard_flight_place()
+	if area == LogPlace.AREA_DECK:
+		return _deck_flight_place()
+	if area == LogPlace.AREA_RAGE:
+		return _rage_flight_place()
+	if area == LogPlace.AREA_RAGE_SUPPLY:
+		return _rage_supply_flight_place()
+	push_error("PlayerBoard.flight_place: no flight place for area '%s'" % area)
+	return null
+
+
+## FlightQueue.clear: every place of this board resets (its holds do
+## nothing from now on, and it drops what it holds and shows every held
+## card and count again; a late hand claim may have hidden cards no flight
+## still holds).
+func reset_flight_places() -> void:
+	_hand_flight_place().reset()
+	_discard_flight_place().reset()
+	_deck_flight_place().reset()
+	_rage_flight_place().reset()
+	_rage_supply_flight_place().reset()
+	_monster_deck_flight_place().reset()
+	for place: FieldPlace in _all_field_places():
+		place.reset()
+
+
+## How many of `under` (ids under a strategy card) are shown: not still
+## flying there.
+func _shown_under_count(under: Array[String]) -> int:
+	var flying := _field_flight_holds().ids_flying_to(LogPlace.AREA_STRATEGY)
+	var n := 0
+	for id in under:
+		var k := flying.find(id)
+		if k >= 0:
+			flying.remove_at(k)
+		else:
+			n += 1
+	return n
+
+
+func _render_strategy_badges() -> void:
+	for i in range(mini(strategy_slots.size(), _strategy_under_ids.size())):
+		var slot := strategy_slots[i]
+		if slot and slot.has_card():
+			var under: Array[String] = []
+			under.assign(_strategy_under_ids[i])
+			_update_stack_badge(slot.get_card(), 1 + _shown_under_count(under))
+
+
+## Hide each card on top of a field place (a zone, the monster, a strategy
+## zone) whose id a flight to that place still holds (FieldHolds), or show
+## the card under it for a Showcase's play (`show_under`), and show the
+## others again: run after every sync, since a sync may make the card anew
+## or reuse its control for another card.
+func _render_field_holds() -> void:
+	var holds := _field_flight_holds()
+	for place: FieldPlace in _drawn_field_places():
+		var area := place.area
+		var index := place.index
+		var card := place.slot_card()
+		if card == null:
+			continue
+		var top := holds.top_card(area, index)
+		var under := holds.under_card(area, index)
+		var id := str(top.get("id", "")) if not top.is_empty() \
+				else str(card.card_data.get("id", "")) if "card_data" in card else ""
+		var is_held := holds.is_held(area, index, id)
+		var shows_under := is_held and holds.shows_under(area, index, id) and not under.is_empty()
+		if shows_under and not card.has_meta(_META_SHOWING_UNDER):
+			card.set_card_data_dict(under)
+			card.set_meta(_META_SHOWING_UNDER, true)
+		elif not shows_under and card.has_meta(_META_SHOWING_UNDER):
+			card.remove_meta(_META_SHOWING_UNDER)
+			if not top.is_empty():
+				card.set_card_data_dict(top)
+		if is_held and not shows_under:
+			hide_for_flight(card)
+			card.set_meta(_META_FIELD_HOLD, true)
+		elif card.has_meta(_META_FIELD_HOLD):
+			card.remove_meta(_META_FIELD_HOLD)
+			show_after_flight(card)
+
+
+## Every field place whose card a flight hides (`_render_field_holds`):
+## the monster, each zone and each strategy zone (made now if need be),
+## and every other field place made (a whole area, -1: no card of its own).
+func _drawn_field_places() -> Array[FieldPlace]:
+	for i in range(zone_slots.size()):
+		_field_flight_place(LogPlace.AREA_ZONE, i)
+	for i in range(strategy_slots.size()):
+		_field_flight_place(LogPlace.AREA_STRATEGY, i)
+	return _all_field_places()
+
+
+## The monster's place and every zone and strategy zone place made so far
+## (`reset_flight_places`, `reset_visuals`, `_render_field_holds`).
+func _all_field_places() -> Array[FieldPlace]:
+	var out: Array[FieldPlace] = [_monster_flight_place()]
+	out.append_array(_field_flight_places.values())
+	return out
+
+
+func _note_field_card(area: String, index: int, top: Dictionary, under: Dictionary) -> void:
+	_field_flight_holds().note_cards(area, index, top, under)
+
+
+## The field's flight holds (`_field_holds`), made on first use: the field
+## redraws whenever they change.
+func _field_flight_holds() -> FieldHolds:
+	if _field_holds == null:
+		_field_holds = FieldHolds.new()
+		_field_holds.changed.connect(_render_field_flights)
+	return _field_holds
+
+
+## Redraw what the field's flight holds show: the held cards, the strategy
+## badges.
+func _render_field_flights() -> void:
+	_render_field_holds()
+	_render_strategy_badges()
+
+
+## Zone or strategy zone `index`'s flight place (`flight_place`; -1 the
+## whole area), made on first use with its Slot (none for -1 or an index
+## past the slots).
+func _field_flight_place(area: String, index: int) -> FieldPlace:
+	var key := "%s|%d" % [area, index]
+	if not _field_flight_places.has(key):
+		var slots: Array[Slot] = zone_slots if area == LogPlace.AREA_ZONE else strategy_slots
+		var slot: Slot = slots[index] if index >= 0 and index < slots.size() else null
+		_field_flight_places[key] = FieldPlace.new(self, _field_flight_holds(), area, index, slot)
+	return _field_flight_places[key]
+
+
+## The monster's flight place (`flight_place`), made on first use.
+func _monster_flight_place() -> MonsterPlace:
+	if _monster_place == null:
+		_monster_place = MonsterPlace.new(self, _field_flight_holds())
+	return _monster_place
+
+
+## The monster deck's flight place (`flight_place`), made on first use.
+func _monster_deck_flight_place() -> MonsterDeckPlace:
+	if _monster_deck_place == null:
+		_monster_deck_place = MonsterDeckPlace.new(self)
+	return _monster_deck_place
+
+
+## The hand's flight place (`flight_place`), made on first use.
+func _hand_flight_place() -> BoardHandPlace:
+	if _hand_place == null:
+		_hand_place = BoardHandPlace.new(self)
+	return _hand_place
+
+
+## The discard pile's flight place (`flight_place`), made on first use: the
+## pile redraws whenever it changes.
+func _discard_flight_place() -> DiscardPlace:
+	if _discard_place == null:
+		_discard_place = DiscardPlace.new(self)
+		_discard_place.changed.connect(_render_discard)
+	return _discard_place
+
+
+## The main deck's flight place (`flight_place`), made on first use: the
+## deck redraws whenever its count changes.
+func _deck_flight_place() -> DeckPlace:
+	if _deck_place == null:
+		_deck_place = DeckPlace.new(self)
+		_deck_place.changed.connect(_render_deck)
+	return _deck_place
+
+
+## The rage stack's flight place (`flight_place`), made on first use: the
+## stack redraws whenever its count changes.
+func _rage_flight_place() -> RagePlace:
+	if _rage_place == null:
+		_rage_place = RagePlace.new(self)
+		_rage_place.changed.connect(_render_rage)
+	return _rage_place
+
+
+## The rage supply's flight place (`flight_place`), made on first use.
+func _rage_supply_flight_place() -> RageSupplyPlace:
+	if _rage_supply_place == null:
+		_rage_supply_place = RageSupplyPlace.new(_rage_flight_place())
+	return _rage_supply_place
+
+
+## Hide `card` until its flight lands (`show_after_flight`): a hand card
+## (HandPlace), a field card (`_render_field_holds`).
+static func hide_for_flight(card: Control) -> void:
+	if card.has_meta(_META_IN_FLIGHT):
+		return
+	card.set_meta(_META_IN_FLIGHT, card.mouse_filter)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.modulate.a = 0.0
+
+
+## Whether `card` is a hand card still in flight (hidden until it lands):
+## the controller cursor skips it, so it is never zoomed before it arrives.
+static func is_in_flight(card: Control) -> bool:
+	return is_instance_valid(card) and card.has_meta(_META_IN_FLIGHT)
+
+
+## Show `card` hidden by `hide_for_flight` again (no-op for any other card).
+static func show_after_flight(card: Control) -> void:
+	if not is_instance_valid(card) or not card.has_meta(_META_IN_FLIGHT):
+		return
+	card.mouse_filter = card.get_meta(_META_IN_FLIGHT)
+	card.remove_meta(_META_IN_FLIGHT)
+	card.modulate.a = 1.0
 
 
 func set_hand_face_down(face_down: bool) -> void:
@@ -1009,6 +1547,25 @@ func highlight_valid_zones(valid_zone_indices: Array[int]) -> void:
 			zone_slots[i].set_highlighted(i in valid_zone_indices)
 
 
+## Marks zone `zone` (0-based) picked — the selected look a multi-pick
+## prompt gives its picks — or not; out-of-range zones are ignored.
+func set_zone_picked(zone: int, on: bool) -> void:
+	var slot := _zone_slot(zone)
+	if slot:
+		slot.set_selected(on)
+
+
+## Zone `zone`'s (0-based) drawn rect in canvas coordinates; Rect2() for a
+## zone the board does not have.
+func zone_drawn_rect(zone: int) -> Rect2:
+	var slot := _zone_slot(zone)
+	return drawn_rect(slot).abs() if slot else Rect2()
+
+
+func _zone_slot(zone: int) -> Slot:
+	return zone_slots[zone] if zone >= 0 and zone < zone_slots.size() else null
+
+
 func highlight_strategy_zones() -> void:
 	for slot in strategy_slots:
 		if slot and not slot.has_card():
@@ -1024,6 +1581,98 @@ func _style_rage_bg() -> void:
 		style.set_border_width_all(0)
 		style.set_corner_radius_all(0)
 		rage_bg.add_theme_stylebox_override("panel", style)
+
+
+# --- Rage cards (hunterdurbin/godzilla-sim-issue-tracker#247) ---
+
+## The stack of rage-card faces (GLOSSARY Rage card;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 5), drawn under the Rage
+## slot's labels so the number reads as a badge on it.
+func _create_rage_stack() -> void:
+	var rage_bg := find_child("RageBg", true, false) as Control
+	if rage_bg == null:
+		return
+	_rage_stack = Control.new()
+	_rage_stack.name = "RageStack"
+	_rage_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rage_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rage_bg.add_child(_rage_stack)
+	for i in range(RAGE_STACK_LAYERS):
+		var face := make_rage_face()
+		face.visible = false
+		_rage_stack.add_child(face)
+		_rage_cards.append(face)
+	_rage_stack.resized.connect(_layout_rage_stack)
+	_layout_rage_stack()
+
+
+## A rage card's face, scaled to whatever size it is given, ignoring the
+## mouse: a stack card, or one in flight (FlightQueue).
+static func make_rage_face() -> TextureRect:
+	var face := TextureRect.new()
+	face.texture = RAGE_CARD_TEXTURE
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_SCALE
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return face
+
+
+func _layout_rage_stack() -> void:
+	for i in range(_rage_cards.size()):
+		var r := _rage_card_local_rect(i)
+		_rage_cards[i].position = r.position
+		_rage_cards[i].size = r.size
+
+
+## Stack card `i` (0 = the bottom one) in the stack's own coordinates: the
+## bottom card a little below and left of the slot's middle, each card above
+## it shifted up and right, cards past the drawn layers on the top one.
+func _rage_card_local_rect(i: int) -> Rect2:
+	var area := _rage_stack.size if _rage_stack else Vector2.ZERO
+	var card_h := area.y * RAGE_CARD_HEIGHT
+	var card := Vector2(card_h * RAGE_CARD_ASPECT, card_h)
+	var room := maxf(0.0, area.y - card_h) / float(RAGE_STACK_LAYERS + 1)
+	var step := minf(card.x * RAGE_CARD_STEP, room)
+	var shift := Vector2(step, -step)
+	var base := (area - card) / 2.0 - shift * (RAGE_STACK_LAYERS - 1) / 2.0
+	return Rect2(base + shift * mini(i, RAGE_STACK_LAYERS - 1), card)
+
+
+## Global rect of stack card `i` (0 = the bottom one): where a rage card
+## lands or leaves from (RagePlace). Empty when the stack is not shown.
+func rage_card_rect(i: int) -> Rect2:
+	if _rage_stack == null or not _rage_stack.is_visible_in_tree():
+		return Rect2()
+	var r := _rage_card_local_rect(i)
+	var xf := _rage_stack.get_global_transform()
+	return Rect2(xf * r.position, xf.basis_xform(r.size))
+
+
+## Rage cards on the stack now: the last synced rage as its flight place
+## counts it while flights play (`RagePlace.shown_count`: the cards still
+## to fly off counted, those still flying on left out;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func rage_stack_count() -> int:
+	return _rage_flight_place().shown_count(_synced_rage)
+
+
+## The rage-card faces of the stack, bottom first, as a copy (a test's
+## read-back of which show).
+func rage_faces() -> Array[TextureRect]:
+	return _rage_cards.duplicate()
+
+
+## One face per rage card on the stack, and the badge counting them. The
+## threat bonus beside it follows the synced rage at once, like every
+## threat number (hunterdurbin/godzilla-sim-issue-tracker#239 row 11).
+func _render_rage() -> void:
+	var shown := rage_stack_count()
+	for i in range(_rage_cards.size()):
+		_rage_cards[i].visible = i < shown
+	if rage_label:
+		rage_label.text = "%d" % shown
+	if rage_threat_label:
+		rage_threat_label.text = "(+%s)" % NumberFormat.thousands(_synced_rage * 5000)
 
 
 func highlight_rage_zone(highlight: bool) -> void:
@@ -1054,8 +1703,21 @@ func clear_highlights() -> void:
 	highlight_discard_zone(false)
 
 
-## Clear all visual state for a fresh game (called during rematch).
+## A rematch (the session's match_reset): the board and its hand start
+## empty, the next match's state syncs onto them.
+func _on_match_reset() -> void:
+	reset_visuals()
+	if hand_manager:
+		hand_manager.clear_cards(true)
+
+
+## Clear all visual state for a fresh game (on a rematch's match_reset).
 func reset_visuals() -> void:
+	# The field's flight places and holds start empty, whether or not the
+	# queue was cleared first (FlightQueue.clear's `reset_flight_places`).
+	for place: FieldPlace in _all_field_places():
+		place.reset()
+	_field_flight_holds().clear()
 	# Remove all cards from zone slots
 	for slot in zone_slots:
 		if slot:
@@ -1095,7 +1757,12 @@ func reset_visuals() -> void:
 			child.queue_free()
 		overlay.color = Color(0, 0, 0, 0)
 
+	_synced_rage = 0
+	_render_rage()
+
 	# Reset discard card display
+	_discard_pile.clear()
+	_strategy_under_ids = [[], [], []]
 	if _discard_card:
 		_discard_card.visible = false
 		_discard_last_id = ""
@@ -1192,7 +1859,7 @@ func _on_strategy_slot_right_clicked(_zone_num: int, _pid: int, strategy_idx: in
 
 func _create_card(data: Dictionary) -> Control:
 	var card: Control = card_scene.instantiate()
-	card.owner_player_id = player_id
+	card.is_viewers_card = is_viewers_board()
 	if card.has_method("set_card_data_dict"):
 		card.set_card_data_dict(data)
 	if card.has_signal("card_hover_started"):
@@ -1492,7 +2159,7 @@ func _draw_border(control: Control) -> void:
 
 # --- Formatting helpers ---
 
-func _set_label_autofit(label: Label, text: String, min_size: int = 8) -> void:
+func _set_label_autofit(label: Label, text: String, min_size: int = AUTOFIT_MIN_FONT) -> void:
 	label.text = text
 	_apply_autofit(label, min_size)
 
@@ -1521,19 +2188,6 @@ func _tr_card_name(card: Dictionary) -> String:
 	return translated if translated != key else str(card.get("name", ""))
 
 
-static func _format_number(value: int) -> String:
-	var negative := value < 0
-	var s := str(absi(value))
-	var result := ""
-	var count := 0
-	for i in range(s.length() - 1, -1, -1):
-		if count > 0 and count % 3 == 0:
-			result = "," + result
-		result = s[i] + result
-		count += 1
-	return ("-" + result) if negative else result
-
-
 # --- Card-back stack helpers ---
 
 func _get_card_back_texture() -> Texture2D:
@@ -1558,8 +2212,7 @@ func _should_use_custom_back() -> bool:
 	if mode == 2:
 		return true
 	# Mode 1: myself only
-	var local_id := NetworkManager.get_local_player_id() if NetworkManager.is_multiplayer() else (NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0)
-	return player_id == local_id
+	return is_viewers_board()
 
 
 func _create_card_back_panel() -> Panel:

@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Base for the engine modules behind the EffectHandler facade
 ## (TriggerDispatcher, DestructionEngine, CardMover, MonsterMover, EnterZone,
-## LeaveZone, RageMover, ValueChange, LastingModifier, EffectQueries). EffectHandler.setup wires each module once with direct
+## LeaveZone, RageMover, ValueChange, LastingModifier, EffectQueries, ChangeFinish). EffectHandler.setup wires each module once with direct
 ## references to the others (`wire`), so cross-module calls go straight to
 ## the owning module (`dispatcher.trigger_enter`, `queries.…`) —
 ## never through a facade delegate. The facade `h` is used only for what the
@@ -29,6 +29,7 @@ var rage_mover: RageMover
 var value_change: ValueChange
 var lasting_modifier: LastingModifier
 var queries: EffectQueries
+var change_finish: ChangeFinish
 ## Answers whether a filtered method's ability triggers / a filtered query
 ## virtual is consulted (ADR 0006). Built by `wire` with this module's
 ## context builder and lose-abilities note (_loss_note).
@@ -58,6 +59,7 @@ func wire(hub: EffectHandler) -> void:
 	value_change = hub.value_change
 	lasting_modifier = hub.lasting_modifier
 	queries = hub.queries
+	change_finish = hub.change_finish
 	gate = TriggerGate.new(game_state, registry, queries, _loss_note(), _build_context)
 
 
@@ -78,7 +80,68 @@ func unwire() -> void:
 	value_change = null
 	lasting_modifier = null
 	queries = null
+	change_finish = null
 	gate = null
+
+
+## Base card ids already reported as having no opponent-scope row, so a sim
+## logs each once.
+static var _unscoped_reported: Dictionary = {}
+
+
+func resolve_opponent(ctx: EffectContext) -> void:
+	## Resolve `ctx.opponent` before a SINGLE-scope ability resolves
+	## (docs/adr/0011; hunterdurbin/godzilla-sim-issue-tracker#211 rows 6, 7,
+	## 12): to the one player of the opponent pool, or the one the effect
+	## controller chooses (choose_opponent) when the pool holds more — at
+	## resolution, so before any target is chosen. Head-to-head, every other
+	## scope and an opponent the triggering event already named
+	## (EffectContext.opponent_named: a watcher of that opponent's Rage, draw,
+	## play or destroyed card; row 7 asks the controller only when one
+	## opponent is needed) keep ctx.opponent as built.
+	if ctx == null or ctx.opponent_named or not game_state.is_all_together() \
+			or not _resolves_single(ctx.card_data):
+		return
+	var pool := ctx.opponents
+	if pool.size() == 1:
+		ctx.opponent = pool[0]
+		return
+	var candidates: Array[int] = []
+	for player in pool:
+		candidates.append(player.player_id)
+	var chosen := await choose_opponent(ctx.owner.player_id, candidates, tr("STR_EFF_CHOOSE_OPPONENT"),
+			PlayerInput.OpponentChoice.PLAYER)
+	if chosen >= 0:
+		ctx.opponent = game_state.players[chosen]
+
+
+func choose_opponent(player_id: int, candidates: Array[int], prompt: String, kind: PlayerInput.OpponentChoice) -> int:
+	## `player_id` chooses one of `candidates` (player ids) through
+	## PlayerInput.choose_opponent, with the resolving ability highlighted;
+	## `kind` says whether the answer names a player or a target's board.
+	## An answer outside `candidates` counts as the first; -1 with none.
+	if candidates.is_empty():
+		return -1
+	if candidates.size() == 1:
+		return candidates[0]
+	_highlight_active_effect()
+	@warning_ignore("redundant_await")
+	var chosen: int = await input.choose_opponent(player_id, candidates, prompt, kind)
+	_unhighlight_active_effect()
+	return chosen if chosen in candidates else candidates[0]
+
+
+func _resolves_single(card_data: Dictionary) -> bool:
+	## Whether the card's opponent scope is SINGLE
+	## (AllTogetherOpponentScope). A card with no ledger row counts as SINGLE
+	## and is reported once as `[AllTogether] unscoped <id>`.
+	var id := CardUtils.base_id(card_data)
+	if not AllTogetherOpponentScope.CARDS.has(id):
+		if not _unscoped_reported.has(id):
+			_unscoped_reported[id] = true
+			print("[AllTogether] unscoped %s" % id)
+		return true
+	return AllTogetherOpponentScope.scope_of(id) == AllTogetherOpponentScope.Scope.SINGLE
 
 
 func get_effect(card_data: Dictionary) -> CardEffect:

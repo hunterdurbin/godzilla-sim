@@ -60,7 +60,8 @@ sub-issues are the queue, worked in sub-issue order. All open tracks:
    (see **Blocking** below).
 2. **Branch per ticket.** Each ticket gets its own branch
    (`ticket/<n>-<slug>`) off the `feat/*` branch that collects it, or off
-   `main` for a lone ticket.
+   `main` for a lone ticket. Beside other agents, work it in its own
+   worktree per `parallel-agents.md`.
 3. **Implement and review.** After implementing, run
    `mattpocock-skills:code-review` (standards + spec, against the ticket).
    Judgement rules live in `CODING_STANDARDS.md`; mechanical ones are checks
@@ -73,14 +74,23 @@ sub-issues are the queue, worked in sub-issue order. All open tracks:
    auto tier and pairs). Its verdict is read per § Acceptance there. The broad
    KAIJU + HARD sweep is not a per-ticket step: the nightly job runs it on
    `main` (`tests/sim/README.md` § Nightly sweep).
+   Before calling a ticket of stacked commits or branches done (and after
+   any rebase, restack (`parallel-agents.md` § Restacking a stack of ticket
+   branches) or `--no-verify` amend, which skip the pre-commit
+   hook), check every commit, not only the tip:
+   `scripts/tools/check_each_commit.sh <feat>..<ticket-tip> [<godot>]`, the
+   feat tip as the base (`scripts/tools/README.md`). It costs about one
+   `run_checks.sh` per commit.
 4. **Stop on a `DESIGN QUESTION`.** When the ticket leaves a decision that is
    the user's (a rules interpretation, a behaviour change with trade-offs,
    scope), stop and report `DESIGN QUESTION:` with the options and your
    recommendation.
 5. **Merge into the `feat/*` branch** with `merge_ticket.sh` (§ Merging a
-   ticket into a feat/* branch).
+   ticket into a feat/* branch). On a track's `feat/*` branch, push the
+   branch and close the ticket there (§ Closing tickets on a track's feat
+   branch).
 6. **PR to `main`.** The body closes its tickets (§ Closing tickets on
-   merge). Before merging, run the built-in `/code-review` (skill
+   merge); a track's `feat/*` PR closes its track issue. Before merging, run the built-in `/code-review` (skill
    `code-review`, correctness). Merge after CI passes (`main` requires it;
    auto-merge is disabled):
    `gh pr checks <n> --watch && gh pr merge <n> --squash --delete-branch`.
@@ -98,6 +108,27 @@ file before `gh pr create`: `python3 scripts/tools/check_pr_tracker_link.py < bo
 
 After merging, close a parent ticket (`Part of #N`) by hand once its last
 child is closed: `gh issue close <parent> --repo $ISSUES --comment "..."`.
+
+## Closing tickets on a track's feat branch
+
+A track that collects many tickets on one `feat/*` branch (e.g.
+`feat/maintainability` for the Maintainability track) closes each ticket when
+it lands on that branch, so the tracker shows the finished work long before
+the branch reaches `main`:
+
+1. Merge the ticket branch with `merge_ticket.sh`, in stack order.
+2. Push the `feat/*` branch (`git push origin <feat>`). Push only the `feat/*`
+   branch: the `ticket/*` branches stay local. Pushing opens no PR and runs no
+   CI (CI runs on the PR).
+3. Close the ticket with a comment naming the `feat/*` branch, its merge
+   commit and what landed: `gh issue close <n> --repo $ISSUES --comment "..."`.
+   A ticket merged only in part (some of its PRs or steps) gets the same
+   comment with `gh issue comment` and stays open.
+
+The `feat/*` PR to `main` then closes the **track issue**:
+`Closes hunterdurbin/godzilla-sim-issue-tracker#<track>` (the `PR Tracker
+Link` check is satisfied by that line). Opening that PR is still the user's
+call.
 
 ## Merging a ticket into a feat/* branch
 

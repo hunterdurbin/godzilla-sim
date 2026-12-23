@@ -27,7 +27,7 @@ extends Node
 ##     reorder within Keep, Confirm resolves keep+discard.
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/GamepadOverlayNavTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> GamepadOverlayNavTest
 
 func _tick(frames: int) -> void:
 	for i in range(frames):
@@ -61,6 +61,9 @@ func _is_grid_card(node: Control) -> bool:
 
 
 func _ready() -> void:
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
+	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	# Hermetic bindings: a connected controller loads the USER'S persisted
 	# rebinds (user://settings.cfg) — the walk assumes the default map.
 	# In-memory only; never touches the saved config.
@@ -79,7 +82,7 @@ func _ready() -> void:
 	_assert_no_focus(board, "gamepad takeover")
 
 	# Sample card dicts from the dealt hand.
-	var hand: CardManager = board.player1_hand
+	var hand: CardManager = board.hand_for(0)
 	assert(hand.managed_cards.size() >= 3, "solo boot dealt fewer than 3 cards")
 	var dicts: Array = []
 	for card in hand.managed_cards:
@@ -176,7 +179,7 @@ func _ready() -> void:
 	search._on_view_board()
 	await _tick(2)
 	assert(not search.visible, "View Board did not hide the overlay")
-	assert(board._minimize_chip.visible, "minimize chip not shown")
+	assert(board.look.minimize_chip.visible, "minimize chip not shown")
 	assert(nav._is_active(), "board cursor did not resume while minimized")
 	assert(GamepadHelper.is_top_context(board), "board not top context while minimized")
 
@@ -184,7 +187,7 @@ func _ready() -> void:
 	await _press_button(JOY_BUTTON_B)
 	await _tick(3)
 	assert(search.visible, "B did not restore the minimized overlay")
-	assert(not board._minimize_chip.visible, "chip still visible after restore")
+	assert(not board.look.minimize_chip.visible, "chip still visible after restore")
 	assert(_is_grid_card(_focus_owner(board)), "restore did not re-focus the grid")
 
 	# B again skips (allow_skip) and resolves with {}.

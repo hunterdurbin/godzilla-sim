@@ -18,10 +18,15 @@ extends EffectModule
 ##     on it.
 ##   * `place_at_start` — the starting zone at match setup (no move, no
 ##     events).
-## The abilities a move triggers enter standby as it happens (through
-## TriggerDispatcher and CheckTiming.crush_now — the zone-write hook, run
-## after each step's report whether or not an ActionHandler is wired); they
-## resolve at the next check timing, after the whole move. Blocking checks (advance
+## Every operation writes the monster's zone, then ends each step (a
+## teleport: the move) with one change finish (ChangeFinish.settle of a
+## Change.advance_step / retreat_step / teleport; ADR 0013,
+## hunterdurbin/godzilla-sim-issue-tracker#261), which runs the step's log
+## line, card flight, GameEvents.monster_advanced, report and Crush in that
+## order. The abilities a move triggers enter standby as it happens (the
+## finish's report and its CheckTiming.crush_now, run after each step's
+## report whether or not an ActionHandler is wired); they resolve at the
+## next check timing, after the whole move. Blocking checks (advance
 ## blocked, e.g. Biollante Rose Form; opponent-move blocked, EBP04-076) are
 ## the CALLERS' job — the operations themselves always move.
 ##
@@ -29,12 +34,18 @@ extends EffectModule
 ## …) are such callers: they apply the blocking checks, then use the
 ## operations above.
 ##
-## Every move emits GameEvents.monster_advanced(player, from, to) per step
-## for advance and retreat, once for a teleport; `to < from` is a move back.
-## Its log entry (GameLog.monster_moved) is one per move: the cause scope
-## folds the steps (CauseScope.hold_move, hunterdurbin/godzilla-sim-issue-tracker#123
-## row 24) and each operation ends the fold when it returns. `monster_changed` follows each step, except during an
-## invasion, whose resolver emits it once after movement.
+## Every move emits GameEvents.monster_advanced(player, from, to) and a card
+## flight of the monster's whole stack (3.3.2; CardFlight: advance, retreat,
+## monster_move), one flight group per step for advance and retreat
+## (hunterdurbin/godzilla-sim-issue-tracker#246), once for a teleport;
+## `to < from` is a move back. A flight's AREA_MONSTER index is the zone
+## (0-7) the monster left or reached; past zone 8 it flies into the zone 8
+## it invaded. Its log entry (GameLog.monster_moved) is one per move: the
+## cause scope folds the steps (CauseScope.hold_move,
+## hunterdurbin/godzilla-sim-issue-tracker#123 row 24); advance and retreat
+## end the fold when they return (ChangeFinish.close_fold), a teleport's
+## settle ends it before its crush (the TELEPORT row's `ends_fold`).
+## `monster_changed` follows each step (the PlayerState write).
 
 
 # --- Operations ---
@@ -47,18 +58,20 @@ func place_at_start(player_id: int, zone: int) -> void:
 
 
 func advance(player_id: int, steps: int, from_invasion: bool) -> bool:
-	## Advance up to `steps` zones, one at a time. Per step: emit the events,
-	## submit <When invading> (only `from_invasion`) and the "monster
-	## advances" abilities to standby, then run Crush (its abilities enter
-	## standby too), and stamp the step's <When invading> contexts with
+	## Advance up to `steps` zones, one at a time. Per step, settle it
+	## (ChangeFinish): its log line, flight and monster_advanced, then
+	## <When invading> (only `from_invasion`) and the "monster advances"
+	## abilities to standby, then Crush (its abilities enter standby too);
+	## then stamp the step's <When invading> contexts with
 	## `crush_destroyed_battle_card` (that crush <Destroy>ed the invader's own
 	## battle card). A non-invasion advance stops at zone 8. An invasion
 	## at zone 8 moves past it when the opponent's zone 8 holds no battle
-	## card — victory through invasion (5.13.1.1.2), returned as true — and
-	## otherwise stops.
+	## card — at All Together the previous player's (AT-3.1.2, AT-5.3.2.2;
+	## changes 5.13.1.1) — victory through invasion (5.13.1.1.2), returned
+	## as true — and otherwise stops.
 	## Every step emits GameEvents.monster_advanced.
 	var victory := _advance_steps(player_id, steps, from_invasion)
-	h.log_scope.end_move()
+	change_finish.close_fold()
 	return victory
 
 
@@ -68,24 +81,28 @@ func _advance_steps(player_id: int, steps: int, from_invasion: bool) -> bool:
 		if player.monster_zone >= 8:
 			if not from_invasion:
 				return false
-			var opponent := game_state.get_opponent(player_id)
-			if opponent.zone_has_battle_card(7):  # Zone 8 = index 7
+			# Invading into the previous player's zone 8 (AT-3.1.2,
+			# AT-5.3.2.2; hunterdurbin/godzilla-sim-issue-tracker#211 row 10):
+			# at Head-to-head, the opponent's.
+			var invaded := game_state.players[game_state.previous_player(player_id)]
+			if invaded.zone_has_battle_card(7):  # Zone 8 = index 7
 				return false
 			var last_zone: int = player.monster_zone
 			player.set_monster_zone(9)  # Past zone 8
-			_emit_advanced(player_id, last_zone, player.monster_zone)
-			# Past zone 8 there is no zone and no crush: nothing <Destroy>ed.
-			for ctx: EffectContext in dispatcher.trigger_when_invading(player_id, last_zone, player.monster_zone):
+			# Past zone 8 there is no zone, no advance watcher and no crush
+			# (Change.past_zone_8): nothing <Destroy>ed.
+			var past := change_finish.settle(ChangeFinish.Change.advance_step(
+					player_id, last_zone, player.monster_zone, true))
+			for ctx: EffectContext in past.invading:
 				ctx.metadata["crush_destroyed_battle_card"] = false
 			return true
 		var old_zone: int = player.monster_zone
 		player.set_monster_zone(old_zone + 1)
-		_emit_advanced(player_id, old_zone, player.monster_zone)
-		var invading: Array[EffectContext] = []
-		if from_invasion:
-			invading = dispatcher.trigger_when_invading(player_id, old_zone, player.monster_zone)
-		dispatcher.trigger_monster_advance(player_id, old_zone, player.monster_zone)
-		var crushed := check_timing.crush_now()
+		# The step's log line, flight, monster_advanced, <When invading> (only
+		# from an invasion) and "monster advances" reports, then the Crush of
+		# every player (ChangeFinish).
+		var step := change_finish.settle(ChangeFinish.Change.advance_step(
+				player_id, old_zone, player.monster_zone, from_invasion))
 		# "When this card <Destroy> your battle cards" (EBP01-007): this
 		# step's crush destroyed the invader's own battle card — not when a
 		# replacement saved it (10.2.1.3). Protection does not stop it, Q227:
@@ -96,9 +113,9 @@ func _advance_steps(player_id: int, steps: int, from_invasion: bool) -> bool:
 		# resolves first: the 【When Invading】 effect, or the monster card’s
 		# advancement from invading? A: Monster card effects that activate
 		# as a result of advancing will activate first."
-		var outcome: DestructionEngine.Outcome = crushed.get(player_id)
+		var outcome: DestructionEngine.Outcome = step.crush_outcomes.get(player_id)
 		var destroyed := outcome != null and not outcome.replaced
-		for ctx: EffectContext in invading:
+		for ctx: EffectContext in step.invading:
 			ctx.metadata["crush_destroyed_battle_card"] = destroyed
 	return false
 
@@ -120,24 +137,23 @@ func retreat_to_zone(player_id: int, target_zone: int) -> void:
 	while player.monster_zone > target_zone:
 		var old_zone: int = player.monster_zone
 		player.set_monster_zone(old_zone - 1)
-		_emit_advanced(player_id, old_zone, player.monster_zone)
-		check_timing.crush_now()
-	h.log_scope.end_move()
+		change_finish.settle(ChangeFinish.Change.retreat_step(player_id, old_zone, player.monster_zone))
+	change_finish.close_fold()
 
 
-func teleport(player_id: int, target_zone: int) -> void:
+func teleport(player_id: int, target_zone: int, cause: String = CardFlight.CAUSE_MONSTER_MOVE) -> void:
 	## Move straight to `target_zone` without crossing the zones between.
 	## Only the destination is crushed, right away — Crush is an interrupt
 	## rule action (11.1.2.1) — and the abilities it triggers enter standby
 	## (10.6.2). Crush checks the moved player only: no other monster moved,
 	## and no entry can put a card in a monster's zone. Emits
-	## GameEvents.monster_advanced.
+	## GameEvents.monster_advanced and one card flight of `cause`. Its log
+	## entry is emitted before the crush (the TELEPORT row's `ends_fold`), so
+	## a crushed card's flight and line follow the move's.
 	var player := game_state.players[player_id]
 	var old_zone: int = player.monster_zone
 	player.set_monster_zone(target_zone)
-	_emit_advanced(player_id, old_zone, player.monster_zone)
-	h.log_scope.end_move()
-	check_timing.crush_now(player_id)
+	change_finish.settle(ChangeFinish.Change.teleport(player_id, old_zone, player.monster_zone, cause))
 
 
 func counter_retreat(player_id: int) -> bool:
@@ -148,15 +164,8 @@ func counter_retreat(player_id: int) -> bool:
 	var retreat_zone: int = ActionHandler.get_counter_retreat_zone(player.monster_zone)
 	if retreat_zone == player.monster_zone:
 		return false
-	teleport(player_id, retreat_zone)
+	teleport(player_id, retreat_zone, CardFlight.CAUSE_RETREAT)
 	return true
-
-
-func _emit_advanced(player_id: int, from_zone: int, to_zone: int) -> void:
-	## Every step's notification and log step (folded per move).
-	h.log_scope.hold_move(GameLog.monster_moved(player_id, from_zone, to_zone))
-	if events:
-		events.monster_advanced.emit(player_id, from_zone, to_zone)
 
 
 # --- Effect-facing entry points (callers: blocking checks, then an operation) ---

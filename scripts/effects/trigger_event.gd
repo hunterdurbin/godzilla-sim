@@ -7,10 +7,11 @@ extends RefCounted
 ## factory — `_live_event(method)` (EffectModule: the live turn and phase) or
 ## `_view_event(method)` (EffectQueries: the counter view's) — the only engine
 ## code that reads the turn and phase, then adds what it knows with the
-## chained setters. The one exception is bot_zone_picker.gd, which builds a
-## hypothetical event (its own turn, MAIN) to plan a play that hasn't
-## happened. A field the method doesn't use stays unset; a declared key whose
-## field is unset never matches (row 19).
+## chained setters. The exceptions are the bot's planners, which build
+## hypothetical events for what hasn't happened: bot_zone_picker.gd (its own
+## turn, MAIN) for a play, bot_scoring.gd (_planned_events) for a rank-up.
+## A field the method doesn't use stays unset; a declared key whose field is
+## unset never matches (row 19).
 ##
 ## SUPPORTED_KEYS is the one table of the keys each method may declare and
 ## the event field each key reads; TriggerGate evaluates them and validates
@@ -146,6 +147,13 @@ var played_from_deck: bool = false
 var zone_idx: int = -1
 ## The player whose hand holds the modified strategy card.
 var target_player_id: int = -1
+## The opponent an opponent watcher's event is about (the player whose Rage
+## changed, who drew, played or lost a battle card): the match's
+## ctx.opponent, named (EffectContext.name_opponent; TriggerGate._context).
+## Every opponent's event reaches the watcher
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13). Not a key: -1
+## keeps the context's own opponent.
+var against_id: int = -1
 
 ## The fields a setter gave a value (has).
 var _given: Dictionary = {}
@@ -225,6 +233,11 @@ func at_zone(p_zone_idx: int) -> TriggerEvent:
 func targeting(player_id: int) -> TriggerEvent:
 	target_player_id = player_id
 	_given["target_player_id"] = true
+	return self
+
+
+func against(player_id: int) -> TriggerEvent:
+	against_id = player_id
 	return self
 
 

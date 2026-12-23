@@ -69,7 +69,7 @@ func _pay_invasion_cost(hand_index: int, state: GameState) -> Dictionary:
 		if choice == 0 and not player.main_deck.is_empty():
 			# Mill from deck; the invasion card stays in hand (unnamed: the
 			# log names the milled card instead)
-			var milled := player.mill_cards(1)
+			var milled := mover.mill(player.player_id, 1, CardFlight.CAUSE_INVADE_DISCARD)
 			if not milled.is_empty():
 				cost_card = milled[0]
 			replaced_cost = true

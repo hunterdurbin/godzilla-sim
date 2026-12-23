@@ -21,7 +21,7 @@ func submit_action(_action: CardEnums.ActionType, _params: Dictionary = {}) -> v
 	pass
 
 
-## Answer a draw / next-turn step confirmation.
+## Answer a draw / next-turn advance confirmation.
 func resolve_confirmation() -> void:
 	pass
 
@@ -80,4 +80,11 @@ func resolve_zones_target(_zone_indices: Array[int]) -> void:
 
 
 func resolve_strategy_target(_strategy_index: int) -> void:
+	pass
+
+
+## The opponent chosen (a player id) for PlayerInput.choose_opponent — All
+## Together, host / solo only until a client can sit at that table
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 5): no RPC carries it.
+func resolve_opponent_choice(_chosen_player_id: int) -> void:
 	pass

@@ -195,6 +195,11 @@ func _on_turn_alert_selected(index: int) -> void:
 	GameSettings.save()
 
 
+func _on_animation_speed_selected(index: int) -> void:
+	GameSettings.animation_speed = index
+	GameSettings.save()
+
+
 func _on_turn_indicator_color_changed(color: Color) -> void:
 	GameSettings.turn_indicator_color = color
 	GameSettings.save()
@@ -387,6 +392,14 @@ func _on_automation_pressed() -> void:
 	color_row.add_child(color_label)
 	color_row.add_child(color_btn)
 	vbox.add_child(color_row)
+
+	vbox.add_child(HSeparator.new())
+
+	# Card-flight animation speed (item index == GameSettings.AnimationSpeed)
+	_add_option_row(vbox, tr("STR_OPTIONS_ANIMATION_SPEED"),
+		["STR_OPTIONS_ANIMATION_OFF", "STR_OPTIONS_ANIMATION_FAST",
+		"STR_OPTIONS_ANIMATION_NORMAL"],
+		GameSettings.animation_speed, _on_animation_speed_selected)
 
 	_add_close_button(outer, popup)
 	_show_modal(popup)
@@ -1262,22 +1275,21 @@ func _on_audio_pressed() -> void:
 	sound_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sound_label.add_theme_font_size_override("font_size", 18)
 	sound_row.add_child(sound_label)
-	var sound_volume_labels := [tr("STR_VOL_OFF"), "25%", "50%", "75%", "100%"]
 	var sound_value_label := Label.new()
-	sound_value_label.text = sound_volume_labels[GameSettings.sound_volume]
+	sound_value_label.text = VolumeLevels.label(GameSettings.sound_volume)
 	sound_value_label.custom_minimum_size = Vector2(40, 0)
 	sound_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sound_value_label.add_theme_font_size_override("font_size", 16)
 	var sound_slider := HSlider.new()
 	sound_slider.min_value = 0
-	sound_slider.max_value = 4
+	sound_slider.max_value = VolumeLevels.COUNT - 1
 	sound_slider.step = 1
 	sound_slider.value = GameSettings.sound_volume
 	sound_slider.custom_minimum_size = Vector2(140, 0)
 	sound_slider.value_changed.connect(func(val: float):
 		GameSettings.sound_volume = int(val)
 		GameSettings.save()
-		sound_value_label.text = sound_volume_labels[int(val)]
+		sound_value_label.text = VolumeLevels.label(int(val))
 	)
 	sound_row.add_child(sound_slider)
 	sound_row.add_child(sound_value_label)
@@ -1290,15 +1302,14 @@ func _on_audio_pressed() -> void:
 	music_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	music_label.add_theme_font_size_override("font_size", 18)
 	music_row.add_child(music_label)
-	var music_volume_labels := [tr("STR_VOL_OFF"), "25%", "50%", "75%", "100%"]
 	var music_value_label := Label.new()
-	music_value_label.text = music_volume_labels[GameSettings.music_volume]
+	music_value_label.text = VolumeLevels.label(GameSettings.music_volume)
 	music_value_label.custom_minimum_size = Vector2(40, 0)
 	music_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	music_value_label.add_theme_font_size_override("font_size", 16)
 	var music_slider := HSlider.new()
 	music_slider.min_value = 0
-	music_slider.max_value = 4
+	music_slider.max_value = VolumeLevels.COUNT - 1
 	music_slider.step = 1
 	music_slider.value = GameSettings.music_volume
 	music_slider.custom_minimum_size = Vector2(140, 0)
@@ -1306,7 +1317,7 @@ func _on_audio_pressed() -> void:
 		GameSettings.music_volume = int(val)
 		GameSettings.save()
 		MusicManager.set_volume(int(val))
-		music_value_label.text = music_volume_labels[int(val)]
+		music_value_label.text = VolumeLevels.label(int(val))
 	)
 	music_row.add_child(music_slider)
 	music_row.add_child(music_value_label)

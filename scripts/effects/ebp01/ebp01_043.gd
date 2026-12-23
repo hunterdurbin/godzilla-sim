@@ -21,8 +21,7 @@ func get_bot_destroy_max_rank(_owner: PlayerState, _opponent: PlayerState) -> in
 
 
 func bot_can_fulfill_counter_success(owner: PlayerState, _opponent: PlayerState) -> bool:
-	if not owner.is_awakening(4):
-		return false
+	# <Awakening4> is the declared gate (BotScoring asks TriggerGate).
 	var monster_count := 0
 	for card in owner.discard_pile:
 		if CardUtils.is_monster(card):

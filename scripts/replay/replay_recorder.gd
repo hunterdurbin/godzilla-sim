@@ -13,6 +13,7 @@ extends RefCounted
 var _replay: ReplayData
 var _game_state: GameState
 var _pending_logs: Array = []
+var _pending_flights: Array = []
 var _snapshot_pending: bool = false  # Debounce flag — at most one snapshot per frame
 var _scene_tree: SceneTree  # Needed for deferred frame callback
 
@@ -32,7 +33,8 @@ func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: S
 
 
 func on_state_changed() -> void:
-	## Called from game_board._on_state_changed(). Debounces to one snapshot per
+	## Connected to each player's area signals
+	## (GameSession.setup_replay_recorder). Debounces to one snapshot per
 	## frame so a single game action that fires multiple signals (hand_changed +
 	## deck_changed, etc.) produces only one snapshot.
 	if _snapshot_pending:
@@ -43,6 +45,13 @@ func on_state_changed() -> void:
 
 func on_log_message(token: Dictionary) -> void:
 	_pending_logs.append(token)
+
+
+## A card flight (GameEvents.card_flight, full ids: the replay keeps every
+## card, like its log). Stored on the snapshot that shows where it landed,
+## under "flights" (hunterdurbin/godzilla-sim-issue-tracker#239 row 14).
+func on_card_flight(flight: Dictionary) -> void:
+	_pending_flights.append(flight)
 
 
 func on_phase_boundary(_sub_index: int) -> void:
@@ -69,8 +78,10 @@ func _do_capture(is_boundary: bool) -> void:
 			GameSerializer.serialize_player_state(_game_state.players[1]),
 		],
 		"log_lines": Array(_pending_logs),
+		"flights": Array(_pending_flights),
 	}
 	_pending_logs = [] as Array
+	_pending_flights = [] as Array
 	_replay.snapshots.append(snap)
 
 

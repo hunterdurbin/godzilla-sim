@@ -7,17 +7,22 @@ extends GdUnitTestSuite
 ## (hunterdurbin/godzilla-sim-issue-tracker#202, after #51 for the server).
 
 
+## The LogChat calls the modules make (`_board.log_chat`).
+class StubLogChat extends RefCounted:
+	var logged: Array[Dictionary] = []
+
+	func append_message(token: Dictionary) -> void:
+		logged.append(token)
+
+
 ## The board fields the rematch handlers read.
 class StubBoard extends Node:
 	var end_game_panel: Control
 	var btn_rematch: Button
-	var logged: Array[Dictionary] = []
+	var log_chat := StubLogChat.new()
 	var rematch_resets: int = 0
 
-	func _on_log_message(token: Dictionary) -> void:
-		logged.append(token)
-
-	func _execute_rematch() -> void:
+	func execute_rematch() -> void:
 		rematch_resets += 1
 
 
@@ -37,13 +42,13 @@ func before_test() -> void:
 	_board.btn_rematch.visible = true
 	_end_game = auto_free(EndGameController.new())
 	_end_game._board = _board
-	_saved_mode = NetworkManager.game_mode
-	NetworkManager.game_mode = "unrestricted"
+	_saved_mode = NetworkManager.format
+	NetworkManager.format = "unrestricted"
 	_saved_deck = DecklistManager._player_decks[SEAT]
 
 
 func after_test() -> void:
-	NetworkManager.game_mode = _saved_mode
+	NetworkManager.format = _saved_mode
 	DecklistManager._player_decks[SEAT] = _saved_deck
 
 
@@ -52,18 +57,18 @@ func test_mid_match_request_with_deck_changes_nothing() -> void:
 
 	assert_that(DecklistManager._player_decks[SEAT]).is_equal(_saved_deck)
 	assert_bool(_end_game.opponent_rematch_requested).is_false()
-	assert_array(_board.logged).is_empty()
+	assert_array(_board.log_chat.logged).is_empty()
 
 
 func test_mid_match_plain_request_changes_nothing() -> void:
 	_end_game.rpc_rematch_requested()
 
 	assert_bool(_end_game.opponent_rematch_requested).is_false()
-	assert_array(_board.logged).is_empty()
+	assert_array(_board.log_chat.logged).is_empty()
 
 
 func test_mid_match_decline_changes_nothing() -> void:
-	_end_game.rpc_rematch_declined()
+	_end_game.show_rematch_declined()
 
 	assert_bool(_board.btn_rematch.visible).is_true()
 
@@ -89,7 +94,7 @@ func test_request_with_deck_after_the_match_ends_is_taken() -> void:
 
 	assert_str(DecklistManager.get_player_deck_name(SEAT)).is_equal("Blue Mech")
 	assert_bool(_end_game.opponent_rematch_requested).is_true()
-	assert_array(_board.logged).has_size(1)
+	assert_array(_board.log_chat.logged).has_size(1)
 
 
 func test_plain_request_after_the_match_ends_is_taken() -> void:
@@ -98,7 +103,18 @@ func test_plain_request_after_the_match_ends_is_taken() -> void:
 	_end_game.rpc_rematch_requested()
 
 	assert_bool(_end_game.opponent_rematch_requested).is_true()
-	assert_array(_board.logged).has_size(1)
+	assert_array(_board.log_chat.logged).has_size(1)
+
+
+## A win this screen's player claimed because the opponent left reads "You
+## Win! Opponent disconnected" (the game-over path picks it from the reason
+## and the winner; hunterdurbin/godzilla-sim-issue-tracker#275 PR 3).
+func test_a_claimed_win_reads_you_win_opponent_disconnected() -> void:
+	var table := TableView.new(func() -> GameState: return null)
+	table.bind([TableView.Fill.new(TableView.SeatKind.LOCAL), TableView.Fill.new(TableView.SeatKind.REMOTE)] as Array[TableView.Fill], 0)
+	_end_game._table = table
+
+	assert_str(_end_game._end_text(0, EndGameController.REASON_DISCONNECT)).is_equal(tr("STR_GB_YOU_WIN_OPP_DISC"))
 
 
 ## A legal deck (a 50-card sim deck), as the rematch RPC carries it.
@@ -111,5 +127,5 @@ func _legal_deck_payload() -> Dictionary:
 			section = "monster" if line == "[monster deck]" else "main"
 		elif not line.is_empty():
 			payload[section].append({"card_number": line.get_slice(" ", 1), "quantity": int(line.get_slice(" ", 0))})
-	assert_array(GameModeValidator.validate("unrestricted", payload["monster"], payload["main"])).is_empty()
+	assert_array(FormatValidator.validate("unrestricted", payload["monster"], payload["main"])).is_empty()
 	return payload

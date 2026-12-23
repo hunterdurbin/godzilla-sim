@@ -16,8 +16,10 @@ signal match_ended(winner_id: int, reason_key: String)
 signal rematch_executed
 @warning_ignore_restore("unused_signal")
 
-# The one `_board` field MultiplayerSync and EffectUIRouter read.
-var local_player_id: int = -1
+## The session's view: whose side this client watches from is its
+## `viewer()`, which the driver binds when the server seats it
+## (GameSession.bind_seated_table); -1 until then.
+var table: TableView
 
 
 ## The stub's ClientBoard adapter: every decoded prompt becomes
@@ -56,6 +58,9 @@ class Port extends ClientBoard:
 	func show_strategy_target(target_player_id: int, valid_indices: Array[int], prompt: String, _source_id: String) -> void:
 		_emit("strategy_target", [target_player_id, valid_indices, prompt])
 
+	func show_opponent_choice(candidates: Array[int], prompt: String, kind: PlayerInput.OpponentChoice) -> void:
+		_emit("opponent_choice", [candidates, prompt, kind])
+
 	func show_deck_arrange(cards: Array[Dictionary], prompt: String) -> void:
 		_emit("deck_arrange", [cards, prompt])
 
@@ -89,11 +94,24 @@ class Port extends ClientBoard:
 	## The host blanks hidden cards' ids before broadcasting a log token
 	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 17): one that still
 	## carries one fails the run (the runner counts DESYNC lines).
+	## The host blanks the ids of flying cards this seat may not see
+	## (CardFlight.for_viewer, hunterdurbin/godzilla-sim-issue-tracker#239
+	## row 9): a flight that still carries one fails the run. Each flight
+	## received prints a [Flights] line.
+	func play_flights(flights: Array[Dictionary]) -> void:
+		for flight in flights:
+			var ids: Array = flight[CardFlight.KEY_CARD_IDS]
+			if CardFlight.for_viewer(flight, _board.table.viewer())[CardFlight.KEY_CARD_IDS] != ids:
+				print("DESYNC: hidden card id in a broadcast card flight: %s" % str(flight))
+			print("[Flights] seat %d got %s %d card(s)" % [_board.table.viewer(),
+					flight[CardFlight.KEY_CAUSE], ids.size()])
+
 	func append_log_entry(entry: Variant) -> void:
 		if entry is Dictionary and GameLog.has_hidden(entry) and GameLog.hidden_ids_kept(entry):
 			print("DESYNC: hidden card id in a broadcast log token: %s" % str(entry))
 
 
 func _ready() -> void:
+	table = (get_node("GameSession") as GameSession).table
 	var sync: MultiplayerSync = get_node("GameSession/MultiplayerSync")
 	sync.client_board = Port.new(self)

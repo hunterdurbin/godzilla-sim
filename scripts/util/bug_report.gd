@@ -41,22 +41,22 @@ static func build_body(board: Node) -> String:
 		var diff_names := {BotConfig.Difficulty.EASY: "Easy", BotConfig.Difficulty.NORMAL: "Normal", BotConfig.Difficulty.HARD: "Hard", BotConfig.Difficulty.KAIJU: "Kaiju"}
 		lines.append("- **Bot Difficulty:** %s" % diff_names.get(NetworkManager.bot_difficulty, "Unknown"))
 		lines.append("- **Bot Seed:** %d" % NetworkManager.bot_seed)
-	var gs: GameState = board.turn_manager.game_state if board.turn_manager else null
-	var turn_num: int = gs.turn_number if gs else board._client_turn_number
-	var phase: CardEnums.GamePhase = gs.current_phase if gs else board._client_phase
-	var cur_pid: int = gs.current_player_id if gs else board._client_current_player_id
+	var view: MatchView = board.session.match
+	var turn_num: int = view.turn_number()
+	var phase: CardEnums.GamePhase = view.phase()
+	var cur_pid: int = view.current_seat()
 	lines.append("- **Turn:** Turn %d - %s" % [turn_num, GameLog.player_names[cur_pid]])
 	lines.append("- **Phase:** %s" % CardEnums.phase_to_string(phase))
 	lines.append("")
 
 	for pid in range(2):
-		var ps: PlayerState = board._get_player_state(pid)
+		var ps: PlayerState = board.session.match.player(pid)
 		lines.append("### %s" % GameLog.player_names[pid])
 		var monster_name: String = ps.current_monster.get("name", "None") if not ps.current_monster.is_empty() else "None"
 		lines.append("- **Monster:** %s (Zone %d)" % [monster_name, ps.monster_zone])
 		lines.append("- **Rage:** %d" % ps.rage)
 		lines.append("- **Counter Power:** %d" % ps.get_total_counter_power())
-		var threat_mod: int = board._threat_mod_for(pid)
+		var threat_mod: int = view.threat_mod(pid)
 		if threat_mod != 0:
 			lines.append("- **Threat Level:** %d (%d + %d effects)" % [ps.get_threat_level() + threat_mod, ps.get_threat_level(), threat_mod])
 		else:
@@ -93,14 +93,14 @@ static func build_body(board: Node) -> String:
 		lines.append("")
 
 	# Game log (last 50 lines)
-	if board._log_tokens.size() > 0:
+	if board.log_chat.log_tokens.size() > 0:
 		lines.append("<details>")
 		lines.append("<summary>Game Log (last 50 lines)</summary>")
 		lines.append("")
 		lines.append("```")
 		# Laid out over the whole log (depth needs every cause), then cut.
-		var log_lines := GameLog.render_plain_lines(board._log_tokens, board.log_view.viewer_seat,
-				board._resolve_translated_text)
+		var log_lines := GameLog.render_plain_lines(board.log_chat.log_tokens,
+				board.log_view.viewer_seat, board._resolve_translated_text)
 		lines.append_array(log_lines.slice(maxi(0, log_lines.size() - 50)))
 		lines.append("```")
 		lines.append("")

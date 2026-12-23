@@ -97,9 +97,25 @@ func init_combos(quiet: bool = false) -> void:
 					print("[Bot] Shin combo skipped — deck lacks key pieces")
 
 
+func adapt_config_to_table() -> void:
+	## Setup step, once `game_state` (the table) is wired and before
+	## analyze_deck: KAIJU plays Head-to-head only, so at an All Together
+	## table the bot swaps in the HARD preset, keeping its action delay and
+	## playstyle override (hunterdurbin/godzilla-sim-issue-tracker#211 row 20).
+	## A new config, not an edit: the KAIJU one may be shared
+	## (NetworkManager.bot_config). Head-to-head: no change.
+	if not config.use_planner or not game_state.is_all_together():
+		return
+	var fallback := BotConfig.hard()
+	fallback.action_delay = config.action_delay
+	fallback.forced_playstyle = config.forced_playstyle
+	config = fallback
+	print("[Bot] p%d: KAIJU plays Head-to-head only; HARD at this All Together table" % (bot_player_id + 1))
+
+
 func analyze_deck() -> void:
 	## Scan all cards in the bot's deck + hand to determine playstyle.
-	## Call after game setup when deck is populated.
+	## Call after game setup when deck is populated (after adapt_config_to_table).
 	init_combos()
 
 	var player := game_state.players[bot_player_id]
@@ -305,9 +321,11 @@ func _pop_scripted(kind: String) -> Variant:
 
 func _decide_main_action(valid_actions: Array) -> Array:
 	var player := game_state.players[bot_player_id]
-	var opponent := game_state.players[1 - bot_player_id]
+	var opponent := primary_opponent()
 	var near_winning := player.monster_zone >= 6
-	var z8_blocked := opponent.zone_has_battle_card(7)
+	# The invasion past zone 8 is blocked by the previous player's zone 8 only
+	# (AT-3.1.2); at Head-to-head that is the opponent.
+	var z8_blocked := invasion_defender().zone_has_battle_card(7)
 	var cp_gap := get_cp_gap()  # positive = behind on CP, needs defense
 	var needs_defense := cp_gap > 0
 
@@ -671,7 +689,7 @@ func _card_has_zone_preference(card: Dictionary) -> bool:
 		if tag in ZONE_PREF_TAGS:
 			return true
 	var player := game_state.players[bot_player_id]
-	var opponent := game_state.players[1 - bot_player_id]
+	var opponent := primary_opponent()
 	for z in range(8):
 		if effect.bot_prefers_zone(player, opponent, z):
 			return true
@@ -705,7 +723,7 @@ func _is_zone_kept_for_hosted(player: PlayerState, zone_idx: int, card: Dictiona
 func _combo_log_state(event: String) -> void:
 	## Log a game state snapshot at a key combo moment.
 	var player := game_state.players[bot_player_id]
-	var opponent := game_state.players[1 - bot_player_id]
+	var opponent := primary_opponent()
 	var our_counter := _our_counter_numbers()
 	var their_counter := RulesEngine.counter_numbers(effect_handler.queries, opponent, player)
 	# A player's CP is what their counter brings; their threat is what the
@@ -730,7 +748,7 @@ func _combo_log_state(event: String) -> void:
 func _our_counter_numbers() -> Dictionary:
 	## The bot's counter numbers against the opponent (RulesEngine.counter_numbers).
 	return RulesEngine.counter_numbers(effect_handler.queries,
-			game_state.players[bot_player_id], game_state.players[1 - bot_player_id])
+			game_state.players[bot_player_id], primary_opponent())
 
 
 func get_cp_gap() -> int:
@@ -820,7 +838,7 @@ func _ensure_combo_plan() -> void:
 	if _combos.is_empty():
 		return
 	var player := game_state.players[bot_player_id]
-	var opponent := game_state.players[1 - bot_player_id]
+	var opponent := primary_opponent()
 	for combo in _combos:
 		if not combo.enabled:
 			continue
@@ -876,7 +894,7 @@ func _get_combo_adjusted_score(hand_idx: int, base_score: int) -> int:
 		return base_score
 	var combo_name_key: String = _active_combo_plan.get("combo_name", "")
 	var player := game_state.players[bot_player_id]
-	var opponent := game_state.players[1 - bot_player_id]
+	var opponent := primary_opponent()
 	for combo in _combos:
 		if combo.combo_name == combo_name_key:
 			return combo.adjust_card_score(_active_combo_plan, hand_idx, base_score,
@@ -890,7 +908,7 @@ func _get_combo_invasion_preference() -> Dictionary:
 		return {"preferred_steps": 0, "max_zone": -1, "target_zone": -1}
 	var combo_name_key: String = _active_combo_plan.get("combo_name", "")
 	var player := game_state.players[bot_player_id]
-	var opponent := game_state.players[1 - bot_player_id]
+	var opponent := primary_opponent()
 	for combo in _combos:
 		if combo.combo_name == combo_name_key:
 			return combo.get_invasion_preference(_active_combo_plan, player, opponent, effect_handler.queries)
@@ -991,6 +1009,29 @@ func _on_monster_rankup_requested(player_id: int, monsters: Array[Dictionary], v
 
 func _score_rankup_candidates(monsters: Array[Dictionary], valid_indices: Array[int]) -> int:
 	return _scoring._score_rankup_candidates(monsters, valid_indices)
+
+
+func triggers_of(card: Dictionary) -> Array:
+	## The trigger-map methods `card`'s effect script overrides.
+	return _TriggerMap.TRIGGERS.get(card.get("effect_script", ""), [])
+
+
+func fulfill_method_for(trigger: String) -> StringName:
+	## The bot_can_fulfill_* hint answering for `trigger`; &"" = none.
+	return _TRIGGER_FULFILL_MAP.get(trigger, &"")
+
+
+func declared_abilities(card: Dictionary, method: String) -> Array:
+	## `card`'s printed-ability declarations on `method`
+	## (EffectRegistry.get_abilities): which filter keys the bot's planned
+	## events must fill.
+	return effect_handler.registry.get_abilities(card, method)
+
+
+func ability_filters_pass(card: Dictionary, event: TriggerEvent) -> bool:
+	## EffectQueries.ability_filters_pass: a planning question, never noting
+	## a lost ability.
+	return effect_handler.queries.ability_filters_pass(card, event)
 
 
 func _get_combo_rankup_bonus(monster: Dictionary, player: PlayerState,
@@ -1306,7 +1347,7 @@ func pick_zone_target(target_player_id: int, valid_zones: Array[int], prompt: St
 	## (CardEffect.get_bot_zone_target, e.g. EBP05-056's Rodan), else the
 	## opponent-zone pick for their zones and the zone priority for its own.
 	var player := game_state.players[bot_player_id]
-	var opponent := game_state.players[1 - bot_player_id]
+	var opponent := _target_board_owner(target_player_id)
 	var declared: int = _zones._declared_zone_target(target_player_id, valid_zones, prompt, player, opponent)
 	if declared >= 0:
 		return declared
@@ -1339,7 +1380,7 @@ func _on_zones_target_requested(player_id: int, target_player_id: int, valid_zon
 	# picks the max even in up-to mode — fine while every caller destroys
 	# opponent zones; revisit if the primitive ever targets the bot's own board.
 	var player := game_state.players[bot_player_id]
-	var opponent := game_state.players[1 - bot_player_id]
+	var opponent := _target_board_owner(target_player_id)
 	var pool := valid_zones.duplicate()
 	var picks: Array[int] = []
 	while picks.size() < count and not pool.is_empty():
@@ -1392,6 +1433,101 @@ func _on_strategy_target_requested(player_id: int, _target_player_id: int, valid
 		player_input.resolve_strategy_target(scripted)
 		return
 	player_input.resolve_strategy_target(valid_indices[0])
+
+
+# --- Opponents (All Together) ---
+
+func primary_opponent(player_id: int = -1) -> PlayerState:
+	## The opponent the bot's plans are made against
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 20): at Head-to-head,
+	## the opponent; at an All Together table, the opponent closest to
+	## winning among `player_id`'s opponents (GameState.closest_to_winning)
+	## — the counter opponent the bot's counter phase would pick (AT-5.4.1),
+	## and in it the counter opponent itself (get_opponents leaves the
+	## isolated players out, AT-5.4.2). `player_id` -1: the bot's seat.
+	if player_id < 0:
+		player_id = bot_player_id
+	if not game_state.is_all_together():
+		return game_state.players[game_state.next_player(player_id)]
+	var candidates: Array[int] = []
+	for opponent in game_state.get_opponents(player_id):
+		candidates.append(opponent.player_id)
+	if candidates.is_empty():
+		return invasion_defender(player_id)
+	return game_state.players[game_state.closest_to_winning(candidates)]
+
+
+func invasion_defender(player_id: int = -1) -> PlayerState:
+	## The player whose zone 8 the bot's monster invades into: the previous
+	## player (AT-3.1.2; GLOSSARY: Previous player). Its zone-8 battle card is
+	## the only one that blocks the bot's victory through invasion. At
+	## Head-to-head, the opponent. `player_id` -1: the bot's seat.
+	return game_state.players[game_state.previous_player(bot_player_id if player_id < 0 else player_id)]
+
+
+func _target_board_owner(target_player_id: int) -> PlayerState:
+	## The opponent whose board a zone-target prompt asks about: the prompt's
+	## target player, or the primary opponent when the bot's own board is asked.
+	if target_player_id == bot_player_id or target_player_id < 0 \
+			or target_player_id >= game_state.players.size():
+		return primary_opponent()
+	return game_state.players[target_player_id]
+
+
+func _on_opponent_choice_requested(player_id: int, candidates: Array[int], _prompt: String,
+		kind: PlayerInput.OpponentChoice) -> void:
+	if player_id != bot_player_id:
+		return
+	await _delay()
+	if candidates.is_empty():
+		return
+	player_input.resolve_opponent_choice(pick_opponent(candidates, kind))
+
+
+func pick_opponent(candidates: Array[int], kind: PlayerInput.OpponentChoice) -> int:
+	## The bot's answer to PlayerInput.choose_opponent
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 20): for a choice of
+	## player (PLAYER: an effect's SINGLE opponent, the counter-opponent tie)
+	## the candidate closest to winning (GameState.closest_to_winning); for a
+	## PICK_ANY target pick's board (TARGET_BOARD) the board whose best target
+	## scores highest (pick_target_board).
+	if kind == PlayerInput.OpponentChoice.TARGET_BOARD:
+		return pick_target_board(candidates)
+	return game_state.closest_to_winning(candidates)
+
+
+func pick_target_board(candidates: Array[int]) -> int:
+	## A PICK_ANY target pick's board (AT-6.2.3;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 20): each candidate's
+	## battle cards are scored as the opponent-zone pick scores them
+	## (_pick_opponent_zone_target) and the board with the best target wins:
+	## the previous player's zone-8 card when it blocks a near invasion
+	## victory first, then the highest counted CP of the zone the pick would
+	## take, then the candidate closest to winning. The card filter of the
+	## pick is not known here, so every battle card counts.
+	var player := game_state.players[bot_player_id]
+	var q: EffectQueries = effect_handler.queries
+	var ordered: Array[int] = candidates.duplicate()
+	var closest := game_state.closest_to_winning(candidates)
+	ordered.erase(closest)
+	ordered.push_front(closest)
+	var best_pid: int = ordered[0]
+	var best_score := Vector2i(-1, -1)
+	for pid in ordered:
+		var opponent: PlayerState = game_state.players[pid]
+		var zones := opponent.get_battle_card_zone_indices()
+		if zones.is_empty():
+			continue
+		var zone := _pick_opponent_zone_target(zones, player, opponent)
+		var blocks: int = 1 if zone == 7 and player.monster_zone >= 6 \
+				and opponent == invasion_defender() else 0
+		var counted: Array[int] = q.in_counter_view(pid,
+				func() -> Array[int]: return q.get_counted_zone_cps(pid))
+		var score := Vector2i(blocks, counted[zone])
+		if score > best_score:
+			best_score = score
+			best_pid = pid
+	return best_pid
 
 
 # --- Cards revealed ---

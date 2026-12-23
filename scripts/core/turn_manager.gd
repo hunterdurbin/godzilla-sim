@@ -27,6 +27,14 @@ signal log_message(token: Dictionary)
 ##  GAME_OVER         — terminal
 enum FlowState { IDLE, AWAITING_ACTION, PROCESSING_ACTION, ADVANCING_PHASES, GAME_OVER }
 
+## game_ended's winner_id for a match that ended with no winner: an All
+## Together concession abandons it (concede;
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 18).
+const NO_WINNER := -1
+## game_ended's reason for a claimed win: the opponent left and did not come
+## back in time (claim_win).
+const REASON_OPPONENT_DISCONNECTED := "STR_LOG_REASON_OPPONENT_DISCONNECTED"
+
 var game_state: GameState
 var rules_engine: RulesEngine
 var action_handler: ActionHandler
@@ -38,6 +46,11 @@ var events: GameEvents
 ## SignalPlayerInput for live play.
 var player_input: PlayerInput
 var session_config: SessionConfig
+## The seat MatchFactory drew to go first at an All Together table
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 26); the session passes
+## it to start_game. 0 at Head-to-head, where the session's first-player
+## flow decides instead.
+var first_player_id: int = 0
 var is_game_over: bool = false
 var flow_state: FlowState = FlowState.IDLE
 ## Instance ids of the hand cards whose opponent's lock (_note_strategy_locks)
@@ -133,8 +146,8 @@ func _silence_listeners() -> void:
 
 # --- Game flow ---
 
-func start_game(first_player_id: int = 0) -> void:
-	_begin_turn(first_player_id)
+func start_game(starting_player_id: int = 0) -> void:
+	_begin_turn(starting_player_id)
 
 
 func resume_game() -> void:
@@ -178,6 +191,7 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 		log_message.emit(GameLog.player_pass(game_state.current_player_id))
 		_note_invasion_block()
 		_note_strategy_lock_block()
+		_note_strategy_rank_locks()
 		effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.MAIN)
 		effect_handler.log_scope.end_action()
 		phase_ended.emit(CardEnums.GamePhase.MAIN)
@@ -290,12 +304,11 @@ func _execute_start_phase(from_sub: int = 0) -> void:
 		effect_handler.dispatcher.trigger_phase_start(CardEnums.GamePhase.START)
 		await effect_handler.check_timing.resolve() # 7.2.1
 
-	var opponent := game_state.get_opponent_of_current()
-
 	if from_sub <= 1:
 		game_state.current_sub_phase = 1
 		sub_phase_changed.emit(1) # Draw Cards
-		if not await _await_confirmation("Draw %d card(s)" % opponent.get_monster_rank(), "auto_draw"):
+		var draw_count := RulesEngine.start_phase_draw_count(game_state, game_state.current_player_id)
+		if not await _await_confirmation("Draw %d card(s)" % draw_count, "auto_draw"):
 			return
 		action_handler.execute_start_phase_draw(game_state)
 
@@ -364,8 +377,7 @@ func _note_invasion_block() -> void:
 	## holds: a line that depended on the hand would reveal it
 	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26). Asked once, at
 	## the pass: the action prompts before it only offer what is legal.
-	var blocker := rules_engine.invasion_blocker(game_state.get_current_player(),
-			game_state.get_opponent_of_current())
+	var blocker := rules_engine.invasion_blocker(game_state.get_current_player())
 	if not blocker.is_empty():
 		effect_handler.check_timing.note_passive_stopped(int(blocker["owner"]), blocker["card"],
 				GameEvents.PASSIVE_INVASION_BLOCK)
@@ -383,8 +395,24 @@ func _note_strategy_lock_block() -> void:
 	var player := game_state.get_current_player()
 	var blocker := rules_engine.strategy_lock_blocker(player)
 	if not blocker.is_empty():
-		effect_handler.check_timing.note_passive_stopped(1 - player.player_id, blocker,
+		effect_handler.check_timing.note_passive_stopped(effect_handler.queries.active_card_owner(blocker), blocker,
 				GameEvents.PASSIVE_STRATEGY_LOCK)
+
+
+func _note_strategy_rank_locks() -> void:
+	## The main phase passes: each opponent's card whose per-card strategy
+	## lock (EBP05-045) applies to the acting player stopped their strategy
+	## plays of its rank — noted and logged inside the pass like
+	## _note_strategy_lock_block, one line per locking card
+	## (RulesEngine.strategy_rank_locks, CheckTiming.note_passive_stopped
+	## strategy_lock with the rank; hunterdurbin/godzilla-sim-issue-tracker#134).
+	## Whatever the hand holds and whatever rank the monster zone allows: a
+	## line that depended on the hand would reveal it
+	## (hunterdurbin/godzilla-sim-issue-tracker#123 row 26).
+	var player := game_state.get_current_player()
+	for lock: Dictionary in rules_engine.strategy_rank_locks(player):
+		effect_handler.check_timing.note_passive_stopped(int(lock["owner"]), lock["card"],
+				GameEvents.PASSIVE_STRATEGY_LOCK, int(lock["rank"]))
 
 
 func _note_strategy_locks() -> void:
@@ -401,9 +429,9 @@ func _note_strategy_locks() -> void:
 		if _hand_notes_this_phase.has(instance_id):
 			continue
 		_hand_notes_this_phase[instance_id] = true
-		effect_handler.check_timing.note_passive_applied(1 - player.player_id,
-				effect_handler.queries.opponent_strategy_card_blocker(player.player_id, player.hand[i]),
-				GameEvents.PASSIVE_STRATEGY_LOCK)
+		var blocker := effect_handler.queries.opponent_strategy_card_blocker(player.player_id, player.hand[i])
+		effect_handler.check_timing.note_passive_applied(effect_handler.queries.active_card_owner(blocker),
+				blocker, GameEvents.PASSIVE_STRATEGY_LOCK)
 
 
 func _note_hand_rank_raises() -> void:
@@ -414,7 +442,7 @@ func _note_hand_rank_raises() -> void:
 	if effect_handler == null or not effect_handler.check_timing.passives_watched():
 		return
 	var player := game_state.get_current_player()
-	var opponent := game_state.get_opponent_of_current()
+	var opponent := RulesEngine.any_opponent(game_state, player)
 	for i in rules_engine.get_battle_cards_raised_out_by_opponent(player, opponent):
 		var key := "raise:" + str(player.hand[i].get("id", ""))
 		if _hand_notes_this_phase.has(key):
@@ -436,6 +464,10 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 	game_state.current_phase = CardEnums.GamePhase.COUNTER
 	phase_started.emit(CardEnums.GamePhase.COUNTER)
 	log_message.emit(GameLog.phase_start(CardEnums.GamePhase.COUNTER))
+	if game_state.counter_opponent_id < 0:
+		await _choose_counter_opponent()
+		if is_game_over:
+			return
 
 	if from_sub <= 0:
 		game_state.current_sub_phase = 0
@@ -459,9 +491,34 @@ func _begin_counter_phase(from_sub: int = 0) -> void:
 	await effect_handler.check_timing.resolve() # 7.4.4
 	effect_handler.log_scope.end_action()
 	effect_handler.dispatcher.trigger_phase_end(CardEnums.GamePhase.COUNTER)
+	# The counter phase ends: the isolation with it (AT-5.4.2).
+	game_state.counter_opponent_id = -1
 	phase_ended.emit(CardEnums.GamePhase.COUNTER)
 	await _await_confirmation("End Phase", "auto_phase_advance")
 	_begin_end_phase()
+
+
+func _choose_counter_opponent() -> void:
+	## The turn player's counter opponent, before the 7.4.1 check timing: the
+	## most advanced opponent by monster zone number; the turn player chooses
+	## (PlayerInput.choose_opponent) only among a tie (AT-5.4.1;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). From here until
+	## the counter phase ends the other opponents are isolated
+	## (GameState.is_isolated, AT-5.4.2). At Head-to-head, the opponent, with
+	## no prompt. Signals: GameEvents.counter_opponent_chosen.
+	var turn_player_id := game_state.current_player_id
+	var candidates := game_state.counter_opponent_candidates(turn_player_id)
+	var chosen: int = candidates[0]
+	if candidates.size() > 1:
+		# Not redundant: SignalPlayerInput's override is a coroutine.
+		@warning_ignore("redundant_await")
+		var answer: int = await player_input.choose_opponent(turn_player_id, candidates,
+				tr("STR_AH_CHOOSE_COUNTER_OPPONENT"), PlayerInput.OpponentChoice.PLAYER)
+		if answer in candidates:
+			chosen = answer
+	game_state.counter_opponent_id = chosen
+	if events:
+		events.counter_opponent_chosen.emit(turn_player_id, chosen)
 
 
 func _begin_end_phase(from_sub: int = 0) -> void:
@@ -501,12 +558,13 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 		await effect_handler.check_timing.resolve() # 7.5.3
 
 	if from_sub <= 2:
-		# Draw up to 5 cards (7.5.4)
+		# Draw up to 5 cards (7.5.4; at All Together up to the monster's
+		# zone in zones 6-8, AT-5.3.3)
 		game_state.current_sub_phase = 2
 		sub_phase_changed.emit(2) # Refill Hand
 		if not await _await_step(PlayerInput.STEP_END_REFILL):
 			return
-		var draw_count := 5 - player.hand.size()
+		var draw_count := RulesEngine.end_phase_hand_size(game_state, player.player_id) - player.hand.size()
 		if draw_count > 0:
 			if not await _await_confirmation("Draw %d card(s)" % draw_count, "auto_draw"):
 				return
@@ -528,7 +586,8 @@ func _begin_end_phase(from_sub: int = 0) -> void:
 
 	# Switch turns
 	await _await_confirmation("Next Turn", "auto_phase_advance")
-	_begin_turn(1 - game_state.current_player_id)
+	# Turns go clockwise (AT-4.2.2, AT-5.2; hunterdurbin/godzilla-sim-issue-tracker#211 row 10).
+	_begin_turn(game_state.next_player(game_state.current_player_id))
 
 
 func _on_hand_changed() -> void:
@@ -538,10 +597,30 @@ func _on_hand_changed() -> void:
 		_prompt_player_actions()
 
 
+## Seat `loser_id` concedes (1.2.3): the game ends at once, with no check
+## timing. At Head-to-head the opponent wins. At an All Together table the
+## concession abandons the match (GLOSSARY: Abandoned match): it ends with no
+## winner, game_ended(NO_WINNER, …), and nothing after it counts
+## (hunterdurbin/godzilla-sim-issue-tracker#211 row 18). Does nothing once
+## the game is over.
+func concede(loser_id: int) -> void:
+	var winner_id := NO_WINNER if game_state.is_all_together() else game_state.next_player(loser_id)
+	_on_game_over(winner_id, GameLog.concede_reason_key(loser_id))
+
+
+## `winner_id` claims the win: its opponent left the match and did not come
+## back within the host's grace (the host checked it), so the game ends:
+## game_ended(winner_id, REASON_OPPONENT_DISCONNECTED), after the game-over
+## log line. Does nothing once the game is over.
+func claim_win(winner_id: int) -> void:
+	_on_game_over(winner_id, REASON_OPPONENT_DISCONNECTED)
+
+
 func _on_game_over(winner_id: int, reason_key: String) -> void:
 	if is_game_over:
 		return
 	is_game_over = true
 	flow_state = FlowState.GAME_OVER
+	game_state.counter_opponent_id = -1  # A counter-point victory ends the counter phase too.
 	log_message.emit(GameLog.game_over(winner_id, reason_key))
 	game_ended.emit(winner_id, reason_key)

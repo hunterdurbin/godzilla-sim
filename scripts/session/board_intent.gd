@@ -17,6 +17,14 @@ extends RefCounted
 ## is diagnostic: a policy answers a probe as it would the gesture.
 const PROBE := &"probe"
 
+## INSPECT places (`place`): a zone or a strategy slot (`place_index`),
+## the discard pile, the monster deck — each on `board_pid`'s board
+## (hunterdurbin/godzilla-sim-issue-tracker#279).
+const PLACE_ZONE := &"zone"
+const PLACE_STRATEGY := &"strategy"
+const PLACE_DISCARD := &"discard"
+const PLACE_MONSTER_DECK := &"monster_deck"
+
 enum Kind {
 	# Staging: a step on the way to a game action or answer; the router hands
 	# it to SelectionController's state machine (`stage`), which commits.
@@ -31,12 +39,12 @@ enum Kind {
 	# hands it to its executor, which sends it through MatchCommands.
 	PLAY, ## take `action` with `card_id` (into `zone` for a battle card, strategy zone `strategy_idx` for a strategy card)
 	END_MAIN, ## pass the main phase
-	ANSWER, ## answer the engine choice `prompt` (`value` / `card_id` / `zone` / `strategy_idx`)
-	CONFIRM_STEP, ## acknowledge a draw / next-turn step
+	ANSWER, ## answer the engine choice `prompt` (`value` / `card_id` / `zone` / `strategy_idx`); `opponent_choice`: `value` = the seat, `zone` = the lit card it was picked on (-1 none)
+	CONFIRM_ADVANCE, ## answer the advance confirmation: the engine waits for the player before the game advances (PlayerInput.confirm_step: the draw, the next turn)
 	CHOOSE_FIRST_PLAYER, ## the coin-flip winner's choice: `value` = seat going first
 	CONCEDE, ## give up the match: `seat` concedes. Never refused — a player can always leave (a lesson hides the button instead)
 	# Read-only: looking (zoom, viewers, the log, hand sort). Never refused.
-	INSPECT,
+	INSPECT, ## look at `place` (`place_index`) on `board_pid`'s board (LookController): its viewer (`inspect`), or with `zoom` its top card's zoom (`look_zoom`)
 	CHROME,
 }
 
@@ -56,6 +64,12 @@ var strategy_idx: int = -1
 ## kind (`&"zone_target"`, `&"choice"`, ...). A prompt pick (PICK_* /
 ## TOGGLE_PICK) names the prompt it picks for the same way.
 var prompt: StringName = &""
+## INSPECT: the place looked at (a PLACE_* constant), its zone or strategy
+## slot (-1 for a pile), and whether its top card is zoomed rather than its
+## viewer opened.
+var place: StringName = &""
+var place_index: int = -1
+var zoom: bool = false
 ## ANSWER / CHOOSE_FIRST_PLAYER payload (a choice index, zone indices, card
 ## ids, a seat). Gallery-overlay answers carry the card dictionaries the
 ## engine offered (shapes: EffectUIRouter's header), since only the prompt
@@ -194,13 +208,34 @@ static func answer(answer_seat: int, answer_prompt: StringName, answer_source: S
 	return intent
 
 
-static func confirm_step(confirm_seat: int, confirm_source: StringName) -> BoardIntent:
-	return BoardIntent.new(Kind.CONFIRM_STEP, confirm_seat, confirm_source)
+static func confirm_advance(confirm_seat: int, confirm_source: StringName) -> BoardIntent:
+	return BoardIntent.new(Kind.CONFIRM_ADVANCE, confirm_seat, confirm_source)
 
 
 static func choose_first_player(chooser: int, first_seat: int, choose_source: StringName) -> BoardIntent:
 	var intent := BoardIntent.new(Kind.CHOOSE_FIRST_PLAYER, chooser, choose_source)
 	intent.value = first_seat
+	return intent
+
+
+## Read-only: open the viewer of `look_place` (a PLACE_*) on
+## `look_board`'s board — `look_index` is its zone or strategy slot, -1 for a
+## pile (a slot or pile click, the pad's A).
+static func inspect(look_seat: int, look_board: int, look_place: StringName, look_index: int,
+		look_source: StringName) -> BoardIntent:
+	var intent := BoardIntent.new(Kind.INSPECT, look_seat, look_source)
+	intent.board_pid = look_board
+	intent.place = look_place
+	intent.place_index = look_index
+	return intent
+
+
+## Read-only: zoom the top card of `look_place` on `look_board`'s board (a
+## right-click, the pad's Y); arguments as `inspect`.
+static func look_zoom(look_seat: int, look_board: int, look_place: StringName, look_index: int,
+		look_source: StringName) -> BoardIntent:
+	var intent := inspect(look_seat, look_board, look_place, look_index, look_source)
+	intent.zoom = true
 	return intent
 
 
@@ -215,9 +250,11 @@ func same_request(other: BoardIntent) -> bool:
 	return other != null and kind == other.kind and seat == other.seat and action == other.action \
 			and card_id == other.card_id and zone == other.zone and board_pid == other.board_pid \
 			and strategy_idx == other.strategy_idx and prompt == other.prompt \
+			and place == other.place and place_index == other.place_index and zoom == other.zoom \
 			and var_to_str(value) == var_to_str(other.value)
 
 
 func _to_string() -> String:
-	return "BoardIntent(%s seat=%d action=%d card=%s zone=%d board=%d strategy=%d prompt=%s value=%s source=%s)" % [
-		Kind.keys()[kind], seat, action, card_id, zone, board_pid, strategy_idx, prompt, value, source]
+	return "BoardIntent(%s seat=%d action=%d card=%s zone=%d board=%d strategy=%d prompt=%s place=%s/%d%s value=%s source=%s)" % [
+		Kind.keys()[kind], seat, action, card_id, zone, board_pid, strategy_idx, prompt, place, place_index,
+		" zoom" if zoom else "", value, source]

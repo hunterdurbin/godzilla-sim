@@ -8,6 +8,7 @@ extends GdUnitTestSuite
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
+const Probe := preload("res://tests/fixtures/effects/enter_zone_probe.gd")
 
 ## "Cannot be <Destroy>": stops effect destroys, not Crush.
 const INDESTRUCTIBLE := "res://tests/fixtures/effects/indestructible_effect.gd"
@@ -984,6 +985,26 @@ func test_ebp03_063_plays_from_discard_when_monster_played_at_awakening4() -> vo
 	var p0 := state.players[0]
 	assert_str(str(p0.get_zone_top_card(2).get("id"))).is_equal(str(card.get("id")))
 	assert_int(p0.discard_pile.size()).is_equal(0)
+
+
+## One play meets a "when played" condition once (10.6.2): the discard
+## play's own settle reports it, and nothing reports it again.
+func test_ebp03_063_discard_play_fires_when_played_watchers_once() -> void:
+	var card := Real.instance("EBP03-063")
+	var state := States.make_state({"p0": {"monster_zone": 4, "zone_cards": {6: Probe.card("WATCH")}}})
+	state.players[0].discard_pile.append(card)
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"select_zone": [2]}
+	var s := States.make_session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	var probe := Probe.register(handler)
+
+	handler.dispatcher.trigger_monster_played(0, {}, state.players[0].current_monster)
+	await handler.check_timing.resolve()
+
+	assert_str(str(state.players[0].get_zone_top_card(2).get("id"))).is_equal(str(card.get("id")))
+	var played: Array = (probe.get("seen") as Array).filter(func(line: String) -> bool: return line.begins_with("played@"))
+	assert_array(played).contains_exactly(["played@WATCH:2:deck=false"])
 
 
 func test_ebp03_063_stays_in_discard_below_awakening4_or_on_opponent_turn() -> void:

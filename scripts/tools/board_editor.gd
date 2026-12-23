@@ -52,7 +52,7 @@ func _init(tm: TurnManager) -> void:
 
 
 func _player(pid: int) -> PlayerState:
-	return _tm.game_state.players[clampi(pid, 0, 1)]
+	return _tm.game_state.players[clampi(pid, 0, _tm.game_state.players.size() - 1)]
 
 
 ## Deep-copy a template and stamp a unique editor instance id. The "_ed_"

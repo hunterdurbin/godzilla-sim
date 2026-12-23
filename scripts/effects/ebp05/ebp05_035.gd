@@ -27,15 +27,18 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effec
 	return owner.hand.any(_is_freezing_maser)
 
 
-func bot_can_fulfill_on_phase_start(_owner: PlayerState, opponent: PlayerState, _effect_handler = null) -> bool:
-	return opponent.has_rage()
+func bot_can_fulfill_on_phase_start(owner: PlayerState, opponent: PlayerState, effect_handler: EffectHandler = null) -> bool:
+	## The -3 resolves on our turn (the start of our counter phase): what it
+	## can take now.
+	return opponent_rage_reducible_now(owner, opponent, effect_handler)
 
 
-func get_bot_choice(_owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String) -> int:
-	# Yes / No: spend the cards under it only when the opponent has Rage to lose.
+func get_bot_choice(owner: PlayerState, opponent: PlayerState, _card: Dictionary, options: Array[String], prompt: String, effect_handler: EffectHandler = null) -> int:
+	# Yes / No: spend the cards under it only when the decrease would lower
+	# the opponent's Rage — not prevented, not held at a floor.
 	if options.size() != 2 or prompt != tr("STR_EFF_EBP05_035_CONFIRM"):
 		return -1
-	return 0 if opponent.has_rage() else 1
+	return 0 if opponent_rage_reducible_now(owner, opponent, effect_handler) else 1
 
 
 func on_enter(ctx: EffectContext) -> void:

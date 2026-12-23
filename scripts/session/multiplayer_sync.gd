@@ -8,15 +8,17 @@ extends Node
 ##
 ## Owns outright: state broadcast (debounced, versioned, delta+gzip encoded
 ## via StateCodec), client-side receive/apply, resync + pending-interaction
-## replay, action submission (sent by RemoteMatchCommands via send_to_host),
+## replay (after game over: the match's end and replay, re-sent), action
+## submission (sent by RemoteMatchCommands via send_to_host),
 ## the host-side *_resolved bodies (thin parse -> player_input.resolve_*
 ## calls), and the host's log / sound broadcast buffers. Every other RPC is
 ## gated by direction, decoded here and handed to a port with typed
 ## arguments: what a client receives (prompts, effect highlights and stack,
 ## action context, applied state, log, chat, first-player choice, rematch,
 ## game end) to ClientBoard; what the host receives (with the sender's seat)
-## to HostBoard (hunterdurbin/godzilla-sim-issue-tracker#44). The only board field read
-## here is `_board.local_player_id`.
+## to HostBoard (hunterdurbin/godzilla-sim-issue-tracker#44). It reads no
+## board field: whose side this screen shows is the session's
+## `table.viewer()` (hunterdurbin/godzilla-sim-issue-tracker#264).
 
 const RESYNC_COOLDOWN_MS: int = 2000
 
@@ -45,8 +47,11 @@ var is_multiplayer_match: bool = false
 ## queue_sound.
 var pending_log_tokens: Array = []
 var pending_sound_events: PackedStringArray = []
+## Host: card flights (CardFlight, full ids) buffered for the next state
+## broadcast; each peer's envelope carries them as that seat may see them
+## (`CardFlight.for_viewer`). Appended via queue_flight.
+var pending_flights: Array[Dictionary] = []
 
-var _board: Node
 var _session: GameSession
 
 # Host broadcast state
@@ -57,6 +62,14 @@ var _last_sent_versions: Dictionary = {} # Host: peer_id -> version of that peer
 # Host: in-flight prompt a remote player must answer, replayed on resync.
 # {method: String, args: Array, player: int}
 var _pending_interaction: Dictionary = {}
+# Host: the finished match's end as it went out (send_game_ended /
+# send_replay), re-sent to a client that resyncs after game over
+# (resync_client). _game_ended is false while the match is live; an empty
+# _game_end_replay means no replay went out.
+var _game_ended: bool = false
+var _game_end_winner_id: int = -1
+var _game_end_reason_key: String = ""
+var _game_end_replay: PackedByteArray = PackedByteArray()
 
 # Client receive state
 var _client_state_version: int = 0 # Last received version (client only)
@@ -67,8 +80,10 @@ var _last_resync_request_ms: int = 0 # Client: rate-limit resync requests
 func _ready() -> void:
 	is_multiplayer_match = net.is_multiplayer()
 	_session = get_parent()
+	# Null for a bare MultiplayerSync whose _ready a test calls by hand
+	# (test_state_broadcast_fields: the match type is fixed at _ready).
 	if _session:
-		_board = _session.get_parent()
+		_session.match_reset.connect(_on_match_reset)
 
 
 # --- State broadcast (host) ---
@@ -117,7 +132,8 @@ func _do_broadcast() -> void:
 			envelope = {"v": _state_version, "bv": - 1, "d": state_dict}
 		else:
 			var delta := StateCodec.compute_delta(last_state, state_dict)
-			if delta.is_empty() and pending_log_tokens.is_empty() and pending_sound_events.is_empty():
+			if delta.is_empty() and pending_log_tokens.is_empty() and pending_sound_events.is_empty() \
+					and pending_flights.is_empty():
 				# Nothing changed for this peer, no logs, no sounds — skip
 				continue
 			envelope = {"v": _state_version, "bv": _last_sent_versions.get(peer_id, 0), "d": delta}
@@ -129,6 +145,12 @@ func _do_broadcast() -> void:
 		# Piggyback buffered sound events on the envelope
 		if not pending_sound_events.is_empty():
 			envelope["sfx"] = Array(pending_sound_events)
+
+		# Piggyback buffered card flights, blanked for this peer's seat: a
+		# card id the viewer may not see never leaves the host
+		# (hunterdurbin/godzilla-sim-issue-tracker#239 row 9).
+		if not pending_flights.is_empty():
+			envelope["fl"] = flights_for(viewer_id)
 
 		_last_sent_states[peer_id] = state_dict.duplicate(true)
 		_last_sent_versions[peer_id] = _state_version
@@ -148,12 +170,13 @@ func _do_broadcast() -> void:
 		RpcLogger.log_send("receive_state", wire_bytes.size())
 		_rpc_receive_state.rpc_id(peer_id, wire_bytes)
 	if not sent_any:
-		# Nothing went out to anyone (skips only happen with empty log/sfx
-		# buffers) — reclaim the version so idle frames don't churn it.
+		# Nothing went out to anyone (skips only happen with empty log/sfx/
+		# flight buffers) — reclaim the version so idle frames don't churn it.
 		_state_version -= 1
 		return
 	pending_log_tokens.clear()
 	pending_sound_events.clear()
+	pending_flights.clear()
 
 
 ## Host: buffer a log token for the next broadcast and request one, so a
@@ -174,6 +197,21 @@ func queue_sound(sound_name: String) -> void:
 	pending_sound_events.append(sound_name)
 
 
+## Host: buffer a card flight (GameEvents.card_flight, full ids) for the
+## next broadcast and request one. Each peer gets it blanked for its seat.
+func queue_flight(flight: Dictionary) -> void:
+	pending_flights.append(flight)
+	broadcast_state()
+
+
+## Host: the buffered flights as seat `viewer_id` receives them.
+func flights_for(viewer_id: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for flight in pending_flights:
+		out.append(CardFlight.for_viewer(flight, viewer_id))
+	return out
+
+
 func has_pending_logs() -> bool:
 	return not pending_log_tokens.is_empty()
 
@@ -183,6 +221,7 @@ func has_pending_logs() -> bool:
 func clear_broadcast_buffers() -> void:
 	pending_log_tokens.clear()
 	pending_sound_events.clear()
+	pending_flights.clear()
 
 
 ## The viewer-independent parts of the state message — the board's counter
@@ -246,32 +285,17 @@ func _serialize_game_state(viewer_id: int, shared: Dictionary = {}) -> Dictionar
 	return data
 
 
-func compute_playable_data() -> Dictionary:
-	var gs := _session.turn_manager.game_state
-	var player := gs.get_current_player()
-	var opponent := gs.get_opponent_of_current()
-	var rules := _session.turn_manager.rules_engine
-	var playable_battle := rules.get_playable_battle_cards(player, opponent)
-	var battle_zones_per_card: Dictionary = {}
-	for idx in playable_battle:
-		var card: Dictionary = player.hand[idx]
-		var card_id: String = card.get("id", "")
-		if not card_id.is_empty():
-			battle_zones_per_card[card_id] = rules.get_valid_zones_for_card(card, player, opponent)
-	return {
-		"valid_actions": rules.get_valid_actions(gs),
-		"battle_cards": playable_battle,
-		"battle_zones": battle_zones_per_card,
-		"strategy_cards": rules.get_playable_strategy_cards(player),
-		"monster_cards": rules.get_playable_monsters(player),
-		"rage_cards": rules.get_monster_cards_for_rage(player),
-		"invade_cards": rules.get_discardable_cards_for_invade(player, opponent),
-	}
-
-
 # --- Reset / resync helpers ---
 
-## Reset all sync state for a rematch (host and client paths).
+## A rematch (the session's match_reset): the sync state starts afresh.
+func _on_match_reset() -> void:
+	reset_for_rematch()
+
+
+## Reset all sync state for a rematch (host and client paths): on the
+## session's match_reset (GameSession.reset_match, which every host's and
+## board client's rematch runs), and called by the harness's headless test
+## client.
 func reset_for_rematch() -> void:
 	_state_version = 0
 	_client_state_version = 0
@@ -280,6 +304,10 @@ func reset_for_rematch() -> void:
 	_last_sent_versions = {}
 	_client_full_state = {}
 	_pending_interaction = {}
+	_game_ended = false
+	_game_end_winner_id = -1
+	_game_end_reason_key = ""
+	_game_end_replay = PackedByteArray()
 
 
 ## Client: reset the delta stream so the next broadcast must be a full state
@@ -305,9 +333,16 @@ func force_full_broadcast(peer_id: int = 0) -> void:
 
 ## Host: full-state resync for a (re)connected client, replaying the
 ## in-flight prompt if the host was waiting on that client's input, otherwise
-## re-prompting whoever's turn it is.
+## re-prompting whoever's turn it is. After game over it re-sends that
+## client the match's end and replay instead, as they first went out
+## (send_game_ended / send_replay): a client that was away when the match
+## ended (the opponent claimed the win) would otherwise be left on a frozen
+## board (hunterdurbin/godzilla-sim-issue-tracker#297).
 func resync_client(peer_id: int) -> void:
 	force_full_broadcast(peer_id)
+	if _session.is_match_over():
+		_resend_game_end(peer_id)
+		return
 	if not _pending_interaction.is_empty():
 		if peer_id > 0 and _pending_interaction_owned_by_peer(peer_id):
 			_resend_pending_interaction(peer_id)
@@ -316,6 +351,16 @@ func resync_client(peer_id: int) -> void:
 		var valid_actions := _session.turn_manager.rules_engine.get_valid_actions(_session.turn_manager.game_state)
 		if not valid_actions.is_empty():
 			host_board.resume_action_prompt(valid_actions)
+
+
+## Host: the recorded match end, to `peer_id` alone: the result, then the
+## replay where one went out. Nothing when no end was sent.
+func _resend_game_end(peer_id: int) -> void:
+	if not _game_ended or peer_id <= 0:
+		return
+	send_to_peer(peer_id, _rpc_receive_game_ended, [_game_end_winner_id, _game_end_reason_key])
+	if not _game_end_replay.is_empty():
+		send_to_peer(peer_id, _rpc_receive_replay, [_game_end_replay])
 
 
 ## True if the recorded pending prompt belongs to the player seated at
@@ -440,6 +485,76 @@ func _request_resync_throttled() -> void:
 ## overridable so unit tests record the wire instead of sending it.
 func send_to_host(rpc_method: Callable, args: Array = []) -> void:
 	callv(&"rpc_id", [net.host_peer_id, rpc_method.get_method()] + args)
+
+
+## Host -> the client(s) seated at `seat`: send one of this node's RPCs
+## (`rpc_method`, e.g. `_rpc_receive_action_context`) with `args`, as
+## `rpc_method.rpc_id(peer, ...)` would for each peer of the seat in the seat
+## map; nothing when no peer holds the seat (it is disconnected: its resync
+## replays the pending prompt). MatchHost's way to a REMOTE seat; overridable
+## so unit tests record the wire instead of sending it.
+func send_to_seat(seat: int, rpc_method: Callable, args: Array = []) -> void:
+	for peer_id: int in net.peer_player_map:
+		if int(net.peer_player_map[peer_id]) == seat:
+			send_to_peer(peer_id, rpc_method, args)
+
+
+## Host -> every peer: send one of this node's RPCs with `args`, as
+## `rpc_method.rpc(...)` would. Overridable like send_to_seat.
+func send_to_peers(rpc_method: Callable, args: Array = []) -> void:
+	var method := rpc_method.get_method()
+	RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))
+	callv(&"rpc", [method] + args)
+
+
+## Host -> the one peer `peer_id`: send one of this node's RPCs with `args`,
+## as `rpc_method.rpc_id(peer_id, ...)` would. Overridable like send_to_seat.
+func send_to_peer(peer_id: int, rpc_method: Callable, args: Array = []) -> void:
+	var method := rpc_method.get_method()
+	RpcLogger.log_send(String(method).trim_prefix("_rpc_"), _wire_size(args))
+	callv(&"rpc_id", [peer_id, method] + args)
+
+
+## Host -> every peer: the match ended (`winner_id`, `reason_key`). Recorded
+## as sent, so a client that resyncs after game over gets the same result
+## (resync_client). Every host's game end goes out here.
+func send_game_ended(winner_id: int, reason_key: String) -> void:
+	_game_ended = true
+	_game_end_winner_id = winner_id
+	_game_end_reason_key = reason_key
+	send_to_peers(_rpc_receive_game_ended, [winner_id, reason_key])
+
+
+## Host -> every peer: the finished match's replay (gzip-compressed JSON),
+## after send_game_ended. Recorded with the result for a later resync.
+func send_replay(compressed: PackedByteArray) -> void:
+	_game_end_replay = compressed
+	send_to_peers(_rpc_receive_replay, [compressed])
+
+
+## The RpcLogger size of an RPC's arguments: string lengths, byte-array
+## sizes, 4 per number.
+static func _wire_size(args: Array) -> int:
+	var size := 0
+	for arg: Variant in args:
+		if arg is String:
+			size += (arg as String).length()
+		elif arg is PackedByteArray:
+			size += (arg as PackedByteArray).size()
+		else:
+			size += 4
+	return size
+
+
+## Host: the prompt `seat` must answer (`method` as _resend_pending_interaction
+## names it, its RPC `args`), replayed when that seat's client resyncs.
+func record_pending_interaction(method: String, args: Array, seat: int) -> void:
+	_pending_interaction = {"method": method, "args": args, "player": seat}
+
+
+## Host: no prompt is pending (the match ended).
+func clear_pending_interaction() -> void:
+	_pending_interaction = {}
 
 
 ## The RPC's sending peer (overridable: unit tests have no SceneMultiplayer).
@@ -663,78 +778,30 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 		print("[STATE] Received state version %d but already at %d — out-of-order delivery" % [version, _client_state_version])
 	_client_state_version = version
 
-	_session.client_current_player_id = int(data["current_player_id"])
-	_session.client_turn_number = int(data.get("turn_number", 0))
-	_session.client_phase = int(data.get("current_phase", 0)) as CardEnums.GamePhase
-	_session.first_player_id = int(data.get("first_player_id", 0))
-
-	# Extract effect modifiers
-	if data.has("cp_modifiers"):
-		_session.client_cp_modifiers = data["cp_modifiers"]
-		for j in range(_session.client_cp_modifiers.size()):
-			_session.client_cp_modifiers[j] = int(_session.client_cp_modifiers[j])
-	if data.has("threat_modifiers"):
-		_session.client_threat_modifiers = data["threat_modifiers"]
-		for j in range(_session.client_threat_modifiers.size()):
-			_session.client_threat_modifiers[j] = int(_session.client_threat_modifiers[j])
-	if data.has("zone_cp_modifiers"):
-		_session.client_zone_cp_mods = data["zone_cp_modifiers"]
-		for i in range(_session.client_zone_cp_mods.size()):
-			var arr: Array = _session.client_zone_cp_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("strategy_cp_modifiers"):
-		_session.client_strategy_cp_mods = data["strategy_cp_modifiers"]
-		for i in range(_session.client_strategy_cp_mods.size()):
-			var arr: Array = _session.client_strategy_cp_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("zone_rank_modifiers"):
-		_session.client_zone_rank_mods = data["zone_rank_modifiers"]
-		for i in range(_session.client_zone_rank_mods.size()):
-			var arr: Array = _session.client_zone_rank_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("hand_rank_modifiers"):
-		_session.client_hand_rank_mods = data["hand_rank_modifiers"]
-		for i in range(_session.client_hand_rank_mods.size()):
-			var arr: Array = _session.client_hand_rank_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("hand_power_modifiers"):
-		_session.client_hand_power_mods = data["hand_power_modifiers"]
-		for i in range(_session.client_hand_power_mods.size()):
-			var arr: Array = _session.client_hand_power_mods[i]
-			for j in range(arr.size()):
-				arr[j] = int(arr[j])
-	if data.has("monster_cp_modifiers"):
-		_session.client_monster_cp_mods = data["monster_cp_modifiers"]
-		for j in range(_session.client_monster_cp_mods.size()):
-			_session.client_monster_cp_mods[j] = int(_session.client_monster_cp_mods[j])
-	if data.has("modifier_breakdowns"):
-		_session.client_modifier_breakdowns = ModifierBreakdown.normalize(data["modifier_breakdowns"])
-
-	# Reconstruct PlayerState objects
 	var players_data: Array = data["players"]
 	if players_data.size() < 2:
 		push_warning("[STATE] players array too small: %d" % players_data.size())
 		_request_resync_throttled()
 		return
-	for i in range(2):
+	_session.first_player_id = int(data.get("first_player_id", 0))
+	# The match as this client shows it (ClientMatchView): whose turn, the
+	# phase, every seat's player state and display values.
+	var view := _session.client_match
+	view.apply_snapshot(data, _session.table.viewer())
+	for i in range(players_data.size()):
 		var pd: Dictionary = players_data[i]
-		_session.client_players[i] = StateCodec.dict_to_player_state(pd, i == _board.local_player_id)
 		# Store stats fields for disconnect reporting
-		if pd.has("stats_deck_name"):
+		if i < _session.client_stats_deck_names.size() and pd.has("stats_deck_name"):
 			_session.client_stats_deck_names[i] = str(pd["stats_deck_name"])
-		if pd.has("stats_decklist"):
+		if i < _session.client_stats_decklists.size() and pd.has("stats_decklist"):
 			_session.client_stats_decklists[i] = pd["stats_decklist"]
 
 	# Stats timing from host, moved onto this client's clock
 	_session.match_clock.read_wire(data, Time.get_ticks_msec(), int(envelope.get("t", MatchClock.NO_SENDER_TIME)))
 
 	# Apply monster color gradient and send player name on first state receive
-	if not _session.client_gradients_applied:
-		_session.client_gradients_applied = true
+	if not view.gradients_applied:
+		view.gradients_applied = true
 		client_board.apply_monster_gradients()
 		RpcLogger.log_send("send_player_name", GameSettings.player_name.length())
 		_rpc_send_player_name.rpc_id(net.host_peer_id, GameSettings.player_name)
@@ -751,9 +818,9 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	if data.has("state_hash"):
 		var host_hash: int = int(data["state_hash"])
 		var local_hash: int = StateCodec.compute_client_state_hash(
-			_session.client_players,
+			view.players(),
 			int(data.get("turn_number", 0)),
-			_session.client_current_player_id,
+			view.current_seat(),
 			int(data.get("current_phase", 0)))
 		if host_hash != local_hash:
 			push_warning("[DESYNC] State hash mismatch at version %d (turn %d, phase %d) — host=%d local=%d" % [
@@ -766,14 +833,36 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 				push_warning("[DELTA] Hash mismatch after delta apply — requesting resync")
 				_request_resync_throttled()
 
+	# Queue piggybacked card flights just before the state applies, so the
+	# board holds their landing places when it renders the new state. Only
+	# here: an envelope refused above (a stale delta base, a resync) never
+	# applies, so its flights must not play (hunterdurbin/godzilla-sim#373
+	# review).
+	_play_envelope_flights(envelope)
+
 	# Update UI
 	var client_phase := int(data["current_phase"]) as CardEnums.GamePhase
 	var client_sub_phase: int = int(data.get("current_sub_phase", 0))
-	client_board.apply_state(_session.client_current_player_id, client_phase, client_sub_phase)
+	client_board.apply_state(view.current_seat(), client_phase, client_sub_phase)
 
 	# First successful apply: session is ready for client-side module binding
 	_session.mark_client_started()
 	_session.client_state_applied.emit()
+
+
+## Client: hand a state envelope's card flights (`fl`, CardFlight wire form,
+## already blanked for this seat) to the ClientBoard port, decoded; a
+## malformed one is dropped.
+func _play_envelope_flights(envelope: Dictionary) -> void:
+	if not envelope.get("fl") is Array:
+		return
+	var flights: Array[Dictionary] = []
+	for raw: Variant in envelope["fl"]:
+		var flight := CardFlight.from_wire(raw)
+		if not flight.is_empty():
+			flights.append(flight)
+	if not flights.is_empty():
+		client_board.play_flights(flights)
 
 
 ## Client -> Host: request full state resend (delta base version mismatch or
@@ -810,6 +899,8 @@ func _rpc_receive_action_context(actions_json: String, playable_json: String) ->
 				if arr[j] is float:
 					arr[j] = int(arr[j])
 	playable["valid_actions"] = actions.duplicate()
+	if _session != null:
+		_session.client_match.receive_playable(playable)
 	client_board.receive_action_context(actions, playable)
 
 
@@ -1233,7 +1324,7 @@ func _rpc_claim_win() -> void:
 	var winner_id := _sender_seat()
 	if winner_id < 0 or not host_board.can_claim_win(winner_id):
 		return # Only a dedicated server's HostBoard allows it
-	_session.turn_manager._on_game_over(winner_id, "STR_LOG_REASON_OPPONENT_DISCONNECTED")
+	_session.turn_manager.claim_win(winner_id)
 
 
 ## Server -> Client (dedicated only): display-only copy of a cards-revealed

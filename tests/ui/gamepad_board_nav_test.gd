@@ -30,13 +30,17 @@ extends Node
 ##     during a mandatory choice: A opens the pile/stack viewers, plays and
 ##     End Main stay dead, B returns), the ring sits on the choice button's
 ##     REAL rect from the first settled frame, and the Select hint rows
-##     name their destination.
+##     name their destination;
+##   - All Together (a second, four-seat board): the choose-opponent prompt
+##     lands on the first lit card, dpad walks across the row's boards, A on
+##     an unlit zone answers the board alone, the next pick stays on that
+##     board, A on a lit card answers the board and remembers the card.
 ##
 ## Set VERIFY_SHOT_DIR to capture screenshots at the effects-area steps
 ## (headful runs only).
 ##
 ## Run:
-##   godot --headless --quit-after 3000 res://tests/ui/GamepadBoardNavTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> GamepadBoardNavTest
 
 func _inject_action(action: StringName, pressed: bool = true) -> void:
 	var ev := InputEventAction.new()
@@ -102,6 +106,9 @@ func _assert_no_focus(board: Node, context: String) -> void:
 
 
 func _ready() -> void:
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
+	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	# Hermetic bindings: a connected controller loads the USER'S persisted
 	# rebinds (user://settings.cfg) — the walk assumes the default map.
 	# In-memory only; never touches the saved config.
@@ -128,7 +135,7 @@ func _ready() -> void:
 	# only valid zones act on confirm ---
 	# Valid zones Z2/Z4/Z6 on player 0's (bottom) board.
 	var valid: Array[int] = [1, 3, 5]
-	sel._show_zones_target_selection(0, 0, valid, 3, false, "pick zones", "ESD01-016")
+	board._router.open_board_ask("zones_target", 0, [0, valid, 3, false, "pick zones", "ESD01-016", {}])
 	await _tick(2)
 	assert(nav._mode == "zones_target", "module missed selection context: %s" % nav._mode)
 	assert(nav._zone_jail_side() == "", "zone prompt sealed the graph")
@@ -154,13 +161,13 @@ func _ready() -> void:
 	assert(nav._element == "hint_0", "left off the board did not land on the hint card: %s" % nav._element)
 	assert(nav._cursor.visible, "no cursor ring on the hint card")
 	_assert_no_focus(board, "cursor on hint card")
-	assert(board._preview_card.card_data.get("id", "") == "ESD01-016",
+	assert(board.look.preview_card.card_data.get("id", "") == "ESD01-016",
 		"hint hover did not mirror the source card to the big preview")
 	await _shot("hint_card_stop")
 	await _tap(&"pad_confirm")
 	assert(board.card_zoom_overlay.visible, "A on the hint card did not open the zoom")
-	assert(sel._zones_target_selecting, "A on the hint card ended the prompt")
-	assert(sel._zones_target_selected == [], "A on the hint card touched the selection: %s" % str(sel._zones_target_selected))
+	assert(board.asks.is_open(&"zones_target"), "A on the hint card ended the prompt")
+	assert(board.asks.view.picked == [], "A on the hint card touched the selection: %s" % str(board.asks.view.picked))
 	board.card_zoom_overlay.hide_zoom()
 	await _tick(3)
 	assert(nav._element == "hint_0", "zoom close did not restore the cursor to the hint card: %s" % nav._element)
@@ -176,18 +183,18 @@ func _ready() -> void:
 	assert(nav._element == "bot_z2", "walk did not return to bot_z2: %s" % nav._element)
 
 	await _tap(&"pad_confirm")
-	assert(sel._zones_target_selected == [1], "confirm did not select zone 2: %s" % str(sel._zones_target_selected))
+	assert(board.asks.view.picked == [1], "confirm did not select zone 2: %s" % str(board.asks.view.picked))
 
 	# Invalid Z3 is a cursor stop now, and confirm on it is a silent no-op.
 	await _tap(&"pad_nav_right")
 	assert(nav._element == "bot_z3", "right did not stop on invalid bot_z3: %s" % nav._element)
 	await _tap(&"pad_confirm")
-	assert(sel._zones_target_selected == [1], "confirm on an invalid zone selected something: %s" % str(sel._zones_target_selected))
+	assert(board.asks.view.picked == [1], "confirm on an invalid zone selected something: %s" % str(board.asks.view.picked))
 
 	await _tap(&"pad_nav_right")
 	assert(nav._element == "bot_z4", "right did not reach bot_z4: %s" % nav._element)
 	await _tap(&"pad_confirm")
-	assert(sel._zones_target_selected == [1, 3], "second confirm failed: %s" % str(sel._zones_target_selected))
+	assert(board.asks.view.picked == [1, 3], "second confirm failed: %s" % str(board.asks.view.picked))
 
 	# Free roam: the cursor leaves the zone grid mid-prompt to inspect any
 	# board state — the discard, the hand, even the opponent's playmat.
@@ -200,8 +207,8 @@ func _ready() -> void:
 	assert(nav._element.begins_with("hand_"), "down from the discard did not reach the hand: %s" % nav._element)
 	# A on a hand card mid-prompt is dead — plays are gated while a prompt is up.
 	await _tap(&"pad_confirm")
-	assert(sel._zones_target_selecting, "confirm on a hand card ended the prompt")
-	assert(sel._zones_target_selected == [1, 3], "confirm on a hand card changed the selection: %s" % str(sel._zones_target_selected))
+	assert(board.asks.is_open(&"zones_target"), "confirm on a hand card ended the prompt")
+	assert(board.asks.view.picked == [1, 3], "confirm on a hand card changed the selection: %s" % str(board.asks.view.picked))
 	await _tap(&"pad_nav_up")
 	assert(nav._element == "bot_discard", "history did not return the cursor to the discard: %s" % nav._element)
 	# Cross the divider onto the opponent board; A on their zone is a silent
@@ -213,8 +220,8 @@ func _ready() -> void:
 	await _tap(&"pad_nav_up")
 	assert(nav._element == "top_z8", "up from bot_z8 did not cross to the opponent board: %s" % nav._element)
 	await _tap(&"pad_confirm")
-	assert(sel._zones_target_selecting, "confirm on an opponent zone ended the prompt")
-	assert(sel._zones_target_selected == [1, 3], "confirm on an opponent zone selected something: %s" % str(sel._zones_target_selected))
+	assert(board.asks.is_open(&"zones_target"), "confirm on an opponent zone ended the prompt")
+	assert(board.asks.view.picked == [1, 3], "confirm on an opponent zone selected something: %s" % str(board.asks.view.picked))
 	# Walk back to Z2 for the bumper leg below.
 	await _tap(&"pad_nav_down") # bot_z8
 	await _tap(&"pad_nav_down") # bot_z3
@@ -237,7 +244,7 @@ func _ready() -> void:
 	await _press_b()
 	assert(nav._element == "bot_z2", "B did not return the cursor from the log: %s" % nav._element)
 	assert(nav._mode == "zones_target", "bumper return broke the prompt context")
-	assert(sel._zones_target_selecting, "B during bumper focus leaked into the prompt-skip ladder")
+	assert(board.asks.is_open(&"zones_target"), "B during bumper focus leaked into the prompt-skip ladder")
 
 	# Same bumper toggles back out too.
 	await _tap(&"pad_focus_log")
@@ -250,8 +257,8 @@ func _ready() -> void:
 	# nothing (End Main is disabled during prompts) — the selection survives.
 	assert(board.btn_confirm.disabled, "Confirm enabled below the exact count")
 	await _press_physical(JOY_BUTTON_X)
-	assert(sel._zones_target_selecting, "X below the exact count ended the prompt")
-	assert(sel._zones_target_selected == [1, 3], "X below the exact count changed the selection")
+	assert(board.asks.is_open(&"zones_target"), "X below the exact count ended the prompt")
+	assert(board.asks.view.picked == [1, 3], "X below the exact count changed the selection")
 	# Third pick: free-browse route z2 -> z3 -> z8 -> z7 -> z6 (valid).
 	await _tap(&"pad_nav_right")
 	await _tap(&"pad_nav_up")
@@ -259,34 +266,35 @@ func _ready() -> void:
 	await _tap(&"pad_nav_right")
 	assert(nav._element == "bot_z6", "walk did not reach bot_z6: %s" % nav._element)
 	await _tap(&"pad_confirm")
-	assert(sel._zones_target_selected == [1, 3, 5], "third confirm failed: %s" % str(sel._zones_target_selected))
+	assert(board.asks.view.picked == [1, 3, 5], "third confirm failed: %s" % str(board.asks.view.picked))
 	assert(not board.btn_confirm.disabled, "Confirm still disabled at 3/3")
 	await _press_physical(JOY_BUTTON_X)
-	assert(not sel._zones_target_selecting, "X at full count did not finalize the prompt")
+	assert(not board.asks.is_open(&"zones_target"), "X at full count did not finalize the prompt")
 	assert(nav._mode == "none", "context did not clear after prompt")
 
 	# --- Prompt teardown never strands the cursor on a freed hint card ---
 	var valid_one: Array[int] = [1]
-	sel._show_zones_target_selection(0, 0, valid_one, 1, true, "pick", "ESD01-016")
+	board._router.open_board_ask("zones_target", 0, [0, valid_one, 1, true, "pick", "ESD01-016", {}])
 	await _tick(3)
 	nav._enter_element("bot_monster_deck")
 	await _tick(1)
 	await _tap(&"pad_nav_left")
 	assert(nav._element == "hint_0", "second prompt's hint card unreachable: %s" % nav._element)
 	await _press_physical(JOY_BUTTON_X) # up_to prompt: X finalizes with zero picks
-	assert(not sel._zones_target_selecting, "X did not finalize the up_to prompt")
+	assert(not board.asks.is_open(&"zones_target"), "X did not finalize the up_to prompt")
 	assert(nav._mode == "none", "context did not clear after the up_to prompt")
 	assert(not nav._element.begins_with("hint_"),
 		"cursor stranded on a freed hint card: %s" % nav._element)
 	assert(nav._cursor != null and nav._cursor.visible, "cursor hidden after hint-row teardown")
 
-	# --- Pass confirmation is the one jail whose cursor sits ON the Confirm
-	# button — there the glyph advertises A (pad_confirm) again ---
-	sel._enter_pass_confirmation()
+	# --- The End Main confirmation is the one jail whose cursor sits ON the
+	# Confirm button — there the glyph advertises A (pad_confirm) again ---
+	var turn_seat: int = board.session.match.current_seat()
+	board.asks.open(EndMainConfirmStage.new(turn_seat))
 	await _tick(2)
 	assert(board.confirm_glyph.action == &"pad_confirm",
 		"Confirm glyph not restored to pad_confirm in confirm mode: %s" % board.confirm_glyph.action)
-	sel._cancel_pass_confirmation()
+	board.asks.stage(BoardIntent.cancel(turn_seat, &"test"))
 	await _tick(2)
 	assert(board.confirm_glyph.action == &"pad_end_main",
 		"Confirm glyph did not flip back after leaving confirm mode: %s" % board.confirm_glyph.action)
@@ -354,7 +362,7 @@ func _ready() -> void:
 	# --- Save button (solo/bot only): a cursor stop in the top-left corner;
 	# A presses it through the same pressed path the pointer uses. Entry is
 	# up from top_discard — on the log itself the dpad scrolls the text. ---
-	var save_btn: Button = board._sys_menu._save_game_button
+	var save_btn: Button = board.system_menu.save_game_button
 	assert(save_btn != null, "solo board did not create the save button")
 	nav._enter_element("top_discard")
 	await _tick(1)
@@ -369,13 +377,13 @@ func _ready() -> void:
 	assert(nav._element == "log_panel", "save button down should reach the log: %s" % nav._element)
 	# Absent button (multiplayer) is transparent, not a wall: null the ref so
 	# _ui_button resolves nothing, then walk the lane it sits on.
-	board._sys_menu._save_game_button = null
+	board.system_menu.save_game_button = null
 	nav._map.clear_history()
 	nav._enter_element("top_discard")
 	await _tick(1)
 	await _tap(&"pad_nav_left")
 	assert(nav._element == "log_panel", "missing save button should be skipped: %s" % nav._element)
-	board._sys_menu._save_game_button = save_btn
+	board.system_menu.save_game_button = save_btn
 
 	nav._enter_element("bot_deck")
 	await _tick(1)
@@ -453,14 +461,14 @@ func _ready() -> void:
 	await _tick(1)
 	await _tap(&"pad_nav_down")
 	assert(nav._element.begins_with("hand_"), "bot_z4 down should enter the hand")
-	var hand_ctl: Node = board.get_node("HandController")
+	var hand_ctl: HandController = board.hand
 	assert(not hand_ctl.hand_expanded, "hand browsing must not auto-expand the hand")
 	_assert_no_focus(board, "hand browsing")
 	await _tap(&"pad_nav_up")
 	assert(nav._element == "bot_z4", "hand up should return to bot_z4 (history): %s" % nav._element)
 
 	# --- Sorted hand keeps the same card under the cursor ---
-	var hand: CardManager = board.player1_hand
+	var hand: CardManager = board.hand_for(0)
 	if hand.managed_cards.size() >= 3:
 		hand.enter_selection_mode([0, 2] as Array[int])
 		nav._enter_element("hand_0")
@@ -492,7 +500,7 @@ func _ready() -> void:
 		"up off top_z3 should enter the opponent fan: %s" % nav._element)
 	assert(not hand_ctl.opponent_hand_expanded,
 		"fan browsing must not auto-expand the opponent hand")
-	assert(nav._cursor_card == board.player2_hand.managed_cards[nav._id_index(nav._element)],
+	assert(nav._cursor_card == board.hand_for(1).managed_cards[nav._id_index(nav._element)],
 		"cursor card is not the opponent card under the cursor")
 	_assert_no_focus(board, "opponent hand browsing")
 	await _tap(&"pad_confirm")
@@ -511,9 +519,9 @@ func _ready() -> void:
 	# hand (P2, physically the TOP fan) is wired to the top board and the
 	# opponent row (P1, bottom fan) to the bottom board. Flip the pid
 	# directly: the real End-Main flow is effect/prompt-dependent (flaky in
-	# a random solo game) and the nav only reads _get_current_pid(). Runs
+	# a random solo game) and the nav only reads session.match.current_seat(). Runs
 	# BEFORE the post-play legs drain player1's hand. ---
-	board.turn_manager.game_state.current_player_id = 1
+	board.session.turn_manager.game_state.current_player_id = 1
 	nav._map.clear_history()
 	nav._enter_element("top_z3")
 	await _tick(1)
@@ -522,7 +530,7 @@ func _ready() -> void:
 		"P2 turn: up off top_z3 should enter P2's acting hand: %s" % nav._element)
 	assert(nav._resolve(nav._element).get("pid", -1) == 1,
 		"P2 turn: the top fan must resolve to pid 1")
-	assert(nav._cursor_card in board.player2_hand.managed_cards,
+	assert(nav._cursor_card in board.hand_for(1).managed_cards,
 		"P2 turn: cursor card is not one of P2's cards")
 	nav._enter_element("bot_z4")
 	await _tick(1)
@@ -531,7 +539,7 @@ func _ready() -> void:
 		"P2 turn: down off bot_z4 should enter P1's fan: %s" % nav._element)
 	assert(nav._resolve(nav._element).get("pid", -1) == 0,
 		"P2 turn: the bottom fan must resolve to pid 0")
-	assert(nav._cursor_card in board.player1_hand.managed_cards,
+	assert(nav._cursor_card in board.hand_for(0).managed_cards,
 		"P2 turn: cursor card is not one of P1's cards")
 	# The F3 overlay's graph copy must match the live geometry (debug_graph
 	# once built its own ctx and drifted — regression guard).
@@ -543,7 +551,7 @@ func _ready() -> void:
 		"P2 turn: debug hand row not wired to the top board")
 	assert(dbg["opp_hand_0"]["edges"]["up"] == BoardNavGraph.HAND_EXITS,
 		"P2 turn: debug opp row not wired to the bottom board")
-	board.turn_manager.game_state.current_player_id = 0
+	board.session.turn_manager.game_state.current_player_id = 0
 	nav._map.clear_history()
 	nav._enter_element("bot_z2")
 	await _tick(1)
@@ -687,13 +695,13 @@ func _ready() -> void:
 	await _tick(1)
 	nav._enter_element("ap_end_main")
 	await _tick(1)
-	sel._disable_all_buttons()
+	sel.disable_action_buttons()
 	await _tick(2)
 	assert(nav._element != "ap_end_main", "cursor stayed on a disabled button")
 	assert(nav._element == "bot_z2",
 		"churn relocation should pick the history element: %s" % nav._element)
 	_assert_no_focus(board, "after button churn")
-	sel._update_action_buttons(sel.turn_manager.rules_engine.get_valid_actions(sel.turn_manager.game_state))
+	sel.update_action_buttons(board.session.turn_manager.rules_engine.get_valid_actions(board.session.turn_manager.game_state))
 	await _tick(1)
 
 	# --- Direct play from hand browse (A dispatches by card type) ---
@@ -713,13 +721,13 @@ func _ready() -> void:
 		await _tick(1)
 		await _tap(&"pad_confirm")
 		await _tick(3)
-		assert(not sel.waiting_for_card_select, "direct play left card selection dangling")
-		if sel.waiting_for_zone_select:
-			var expected := "bot_z%d" % sel.turn_manager.game_state.get_current_player().monster_zone
+		assert(not board.asks.is_open(CardPickStage.KIND), "direct play left card selection dangling")
+		if board.asks.is_open(ZoneSlotStage.KIND):
+			var expected := "bot_z%d" % board.session.turn_manager.game_state.get_current_player().monster_zone
 			assert(nav._element == expected,
 				"battle-card zone selection should park on the monster zone: %s" % nav._element)
 			await _press_b()
-			assert(not sel.waiting_for_zone_select, "cancel did not exit zone selection")
+			assert(not board.asks.is_open(ZoneSlotStage.KIND), "cancel did not exit zone selection")
 		assert(nav._is_active(), "module wedged after direct play")
 		await _tick(2)
 		if nav._element.begins_with("hand_") and not sel.hand_card_hint_actions(
@@ -735,17 +743,15 @@ func _ready() -> void:
 	# valid, so a broken gate would act and clear the prompt. ---
 	assert(not hand.managed_cards.is_empty(), "hand empty before the misplay-gate leg")
 	var gate_card: Control = hand.managed_cards[0]
-	sel._selected_card_data = gate_card.card_data
-	sel.selected_card_id = gate_card.card_data.get("id", "")
-	sel._enter_zone_selection()
-	await _tick(2)
-	assert(nav._mode == "card_to_zone", "synthesized zone select missed the nav module: %s" % nav._mode)
 	# Fixed zone 5, NOT the monster zone: the valid index is forced anyway,
 	# and top_z5 sits in no multi-target edge list, so visiting it can't
 	# steer a later leg's history tie-break (top_z1 would hijack the
 	# stack_0-left walk below).
 	var gate_zone := 5
-	sel._zone_select_valid.assign([gate_zone - 1])
+	board.asks.open(ZoneSlotStage.new(board.session.match.current_seat(), gate_card.card_data.get("id", ""),
+			[gate_zone - 1]))
+	await _tick(2)
+	assert(nav._mode == "card_to_zone", "synthesized zone select missed the nav module: %s" % nav._mode)
 	assert(nav._ctx_elements.has("bot_z%d" % gate_zone),
 		"the player's own zone fell out of the prompt set")
 	var opp_zone := "top_z%d" % gate_zone
@@ -753,10 +759,10 @@ func _ready() -> void:
 	nav._enter_element(opp_zone)
 	await _tick(1)
 	await _tap(&"pad_confirm")
-	assert(sel.waiting_for_zone_select,
+	assert(board.asks.is_open(ZoneSlotStage.KIND),
 		"A on the opponent's zone during card_to_zone acted (misplay gate broken)")
 	await _press_b()
-	assert(not sel.waiting_for_zone_select, "cancel did not exit the synthesized zone selection")
+	assert(not board.asks.is_open(ZoneSlotStage.KIND), "cancel did not exit the synthesized zone selection")
 	await _tick(2)
 
 	# --- Post-play cursor rule: left neighbor -> right neighbor -> Sort ---
@@ -832,8 +838,8 @@ func _ready() -> void:
 	_assert_no_focus(board, "empty-hand Sort stop")
 
 	# --- Effects area: stack rows as cursor stops + the Select toggle ---
-	var stack: Node = board.get_node("EffectStackPanel")
-	var local_pid: int = board.local_player_id
+	var stack: EffectStackPanel = board.effect_stack
+	var local_pid: int = board.session.table.viewer()
 	stack.show_stack([
 		{"base_id": "ESD01-016", "label": "Pending A", "player_id": local_pid, "status": "pending"},
 		{"base_id": "ESD01-016", "label": "Pending B", "player_id": local_pid + 1, "status": "pending"},
@@ -873,14 +879,14 @@ func _ready() -> void:
 	# Choice prompt: the cursor jails onto choice_0 and the ring must sit on
 	# the button's REAL rect once layout settles, without any cursor move —
 	# regression: the ring used to keep the pre-fit rect until the first dpad
-	# input (_fit_choice_panel moves the panel a frame after _emit_ctx).
+	# input (ChoicePanel._fit moves the panel a frame after the ask is announced).
 	var opts: Array[String] = ["Ability A", "Ability B"]
-	sel._show_choice_selection(0, opts, "Choose which ability to resolve:")
+	board.asks.open(ChoiceAsk.new(0, opts, "Choose which ability to resolve:"))
 	await _tick(1)
 	assert(nav._mode == "choice", "choice ctx did not reach the nav: %s" % nav._mode)
 	assert(nav._element == "choice_0", "cursor not jailed onto choice_0: %s" % nav._element)
-	await _tick(3) # _fit_choice_panel repositions the panel; the ring must follow
-	var btn0: Button = sel._choice_buttons[0]
+	await _tick(3) # ChoicePanel._fit repositions the panel; the ring must follow
+	var btn0: Button = sel.choice_panel().buttons[0]
 	var ring := Rect2(nav._cursor.global_position, nav._cursor.size)
 	var want: Rect2 = btn0.get_global_rect().grow(nav.CURSOR_PAD)
 	assert(ring.position.distance_to(want.position) < 1.0
@@ -896,8 +902,8 @@ func _ready() -> void:
 	await _tap(&"pad_nav_down")
 	assert(nav._element == "choice_0", "down did not return to the choice: %s" % nav._element)
 	assert(nav.select_toggle_target() == "board", "hint should name the board from the effects area")
-	assert(_hint_text(sel._choice_hint_row) == tr("STR_GB_HINT_BOARD"),
-		"choice hint row shows '%s'" % _hint_text(sel._choice_hint_row))
+	assert(_hint_text(sel.choice_panel().hint_row) == tr("STR_GB_HINT_BOARD"),
+		"choice hint row shows '%s'" % _hint_text(sel.choice_panel().hint_row))
 
 	# Select from the choice = read-only board roam: dpad + Y live, A opens
 	# the pile/stack viewers (mouse parity), plays / X / B-skip dead, and
@@ -905,10 +911,10 @@ func _ready() -> void:
 	await _tap(&"pad_chat")
 	assert(nav._choice_roaming, "Select from the choice did not start a roam")
 	assert(not nav._in_effects_region(nav._element), "roam left the cursor on the effects area")
-	assert(sel._choice_selecting and nav._mode == "choice", "roam disturbed the pending choice")
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "roam disturbed the pending choice")
 	assert(nav.select_toggle_target() == "effects", "hint should name the effects area while roaming")
-	assert(_hint_text(sel._choice_hint_row) == tr("STR_GB_HINT_EFFECTS"),
-		"choice hint row shows '%s' while roaming" % _hint_text(sel._choice_hint_row))
+	assert(_hint_text(sel.choice_panel().hint_row) == tr("STR_GB_HINT_EFFECTS"),
+		"choice hint row shows '%s' while roaming" % _hint_text(sel.choice_panel().hint_row))
 	assert(_hint_text(stack._hint_row) == tr("STR_GB_HINT_EFFECTS"),
 		"stack hint row shows '%s' while roaming" % _hint_text(stack._hint_row))
 	await _shot("03_roam")
@@ -923,7 +929,7 @@ func _ready() -> void:
 	await _tap(&"pad_confirm")
 	await _tick(2)
 	assert(board.discard_view_overlay.visible, "A on the discard did not open the viewer during the roam")
-	assert(sel._choice_selecting and nav._mode == "choice", "discard viewer disturbed the pending choice")
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "discard viewer disturbed the pending choice")
 	await _shot("03b_roam_discard_view")
 	board.discard_view_overlay.try_close()
 	await _tick(2)
@@ -933,14 +939,14 @@ func _ready() -> void:
 		"cursor did not restore to the discard after the viewer: %s" % nav._element)
 
 	# A on a zone with cards opens the zone stack viewer, same round-trip.
-	var roam_player: Variant = board._get_player_state(local_pid)
+	var roam_player: Variant = board.session.match.player(local_pid)
 	if not roam_player.current_monster.is_empty():
 		nav._enter_element("bot_z%d" % roam_player.monster_zone)
 		await _tick(1)
 		await _tap(&"pad_confirm")
 		await _tick(2)
 		assert(board.zone_stack_view_overlay.visible, "A on the monster zone did not open the stack viewer")
-		assert(sel._choice_selecting and nav._mode == "choice", "zone viewer disturbed the pending choice")
+		assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "zone viewer disturbed the pending choice")
 		board.zone_stack_view_overlay.try_close()
 		await _tick(2)
 		assert(nav._choice_roaming, "roam flag lost across the zone-viewer round-trip")
@@ -949,9 +955,9 @@ func _ready() -> void:
 	nav._enter_element("hand_0")
 	await _tick(1)
 	await _tap(&"pad_confirm")
-	assert(sel._choice_selecting and nav._mode == "choice", "A on a hand card during the roam activated something")
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "A on a hand card during the roam activated something")
 	await _tap(&"pad_end_main")
-	assert(sel._choice_selecting and nav._mode == "choice", "X during the roam pressed End Main")
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._mode == "choice", "X during the roam pressed End Main")
 	nav._enter_element("bot_discard")
 	await _tick(1)
 
@@ -959,10 +965,10 @@ func _ready() -> void:
 	await _press_b()
 	assert(nav._element == "choice_0", "B did not return the roam to the choice: %s" % nav._element)
 	assert(not nav._choice_roaming, "roam flag survived the return")
-	assert(sel._choice_selecting, "roam B-return leaked into the prompt ladder")
+	assert(board.asks.is_open(ChoiceAsk.KIND), "roam B-return leaked into the prompt ladder")
 	# ...while B ON the choice stays refused (mandatory prompt).
 	await _press_b()
-	assert(sel._choice_selecting and nav._element == "choice_0",
+	assert(board.asks.is_open(ChoiceAsk.KIND) and nav._element == "choice_0",
 		"B on the choice was not refused")
 	await _shot("04_back_on_choice")
 
@@ -976,9 +982,9 @@ func _ready() -> void:
 	assert(nav._element == "stack_0", "cursor did not clamp after the rebuild: %s" % nav._element)
 
 	# Cleanup restores free browse; an empty stack relocates the cursor.
-	sel._cleanup_choice_selection()
+	board.asks.close()
 	await _tick(2)
-	assert(nav._mode == "none", "choice cleanup did not clear the ctx")
+	assert(nav._mode == "none", "choice close did not clear the ctx")
 	stack.show_stack([])
 	await _tick(2)
 	assert(not nav._element.begins_with("stack_"), "cursor stranded on an empty stack")
@@ -1021,5 +1027,130 @@ func _ready() -> void:
 		await _tick(2)
 		assert(not debug_overlay.visible, "second F3 did not hide the overlay")
 
+	# --- Rematch: every module resets itself on the session's match_reset
+	# (hunterdurbin/godzilla-sim-issue-tracker#276). A match can end mid play
+	# stage (card_to_zone here): the reset closes it and clears the cursor's
+	# mode ---
+	var stage_seat: int = board.session.match.current_seat()
+	# No card needed: the battle-card zones (the hand may be empty by now).
+	board.asks.open(ZoneSlotStage.new(stage_seat, "", board.selection.battle_zones(stage_seat, "")))
+	await _tick(2)
+	assert(nav._mode == "card_to_zone" and board.asks.is_open(ZoneSlotStage.KIND),
+		"setup: no card_to_zone stage for the rematch leg: %s" % nav._mode)
+	var overlays: Array[Control] = [board.deck_search_overlay, board.deck_arrange_overlay,
+		board.card_pool_select_overlay, board.discard_view_overlay, board.monster_deck_view_overlay,
+		board.zone_stack_view_overlay, board.card_zoom_overlay]
+	board.discard_view_overlay.visible = true
+	board.card_zoom_overlay.visible = true
+	board.end_game_panel.visible = true
+	assert(not board.log_chat.log_tokens.is_empty(), "setup: the match logged nothing")
+	board.execute_rematch() # the reset runs synchronously up to its first frame wait
+	assert(nav._mode == "none", "rematch left the cursor in a stale mode: %s" % nav._mode)
+	assert(not board.asks.is_open(), "rematch left an ask open")
+	for overlay in overlays:
+		assert(not overlay.visible, "rematch left %s shown" % overlay.name)
+	assert(not board.end_game_panel.visible, "rematch left the end panel shown")
+	assert(board.log_chat.log_tokens.is_empty(), "rematch kept the finished match's log")
+	assert(board.turn_tracker._tracker_queue.is_empty() and board.turn_tracker._tracker_last_phase == -1,
+		"rematch kept the turn tracker's queue")
+	for seat in range(board.player_boards.size()):
+		assert(board.player_boards[seat].monster_card == null and board.player_hands[seat].get_card_count() == 0,
+			"rematch kept seat %d's cards" % seat)
+	assert(not board._first_player.choosing and not board._action_pending, "rematch kept a pending flow")
+	await _tick(10) # the new match starts
+	assert(nav._is_active(), "module wedged after the rematch")
+
+	# --- Hiding the action rows locks the action buttons; showing them
+	# leaves them locked until the next offer
+	# (hunterdurbin/godzilla-sim-issue-tracker#280 step 10) ---
+	board.selection.update_action_buttons([CardEnums.ActionType.GAIN_RAGE])
+	assert(not board.btn_gain_rage.disabled, "the offer did not enable Gain Rage")
+	board._set_action_buttons_visible(false)
+	assert(board.btn_gain_rage.disabled and board.btn_end_main.disabled,
+		"hiding the action rows left the action buttons enabled")
+	board._set_action_buttons_visible(true)
+	assert(board.btn_gain_rage.disabled, "showing the action rows re-offered without an offer")
+
+	# --- All Together: the choose-opponent prompt by pad (#232) ---
+	board.queue_free()
+	await _tick(3)
+	await _test_all_together_choose_opponent()
+
 	print("GAMEPAD_NAV_TEST_PASS")
 	get_tree().quit(0)
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#232: at a four-seat All Together
+## table a GvKG-style board pick lands the cursor on the first lit card, dpad
+## walks across the row's boards, A on a candidate's unlit zone answers the
+## board alone, the next pick keeps the cursor on that board (its first lit
+## card), and A on a lit card answers the board and remembers the card.
+func _test_all_together_choose_opponent() -> void:
+	var cfg := SessionConfig.from_singletons()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 4
+	for i in range(cfg.player_names.size(), 4):
+		cfg.player_names.append("Player %d" % (i + 1))
+	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
+	board.session_config_override = cfg
+	get_tree().root.add_child(board)
+	await _tick(30)
+	var tm: TurnManager = board.session.turn_manager
+	for _i in range(400):
+		if tm.flow_state == TurnManager.FlowState.AWAITING_ACTION:
+			break
+		if board.btn_confirm.visible and not board.btn_confirm.disabled:
+			board.btn_confirm.pressed.emit()
+		await _tick(1)
+	assert(tm.flow_state == TurnManager.FlowState.AWAITING_ACTION, "AT board never awaited an action")
+	if not GamepadHelper.is_using_gamepad():
+		await _press_physical(JOY_BUTTON_A)
+	var asks: BoardAsks = board.asks
+	var nav: Node = board.get_node("GamepadBoardNav")
+	var pick := TargetBoardPick.new()
+	pick.zones.assign({1: [1], 2: [2, 4], 3: [0]})
+	pick.count = 3
+	tm.effect_handler.target_board_pick = pick
+	var answers: Array[int] = []
+	var ask := func() -> void:
+		var choices: Array[int] = [1, 2, 3]
+		# Not redundant: SignalPlayerInput's override is a coroutine.
+		@warning_ignore("redundant_await")
+		var chosen: int = await tm.player_input.choose_opponent(0, choices, "Destroy",
+				PlayerInput.OpponentChoice.TARGET_BOARD)
+		answers.append(chosen)
+	ask.call()
+	# Offers wait for card flights to land (FlightQueue.holds), then re-derive.
+	for _i in range(300):
+		if not asks.view.offered.is_empty():
+			break
+		await _tick(1)
+	await _tick(2)
+	assert(asks.is_open(&"opponent_choice"), "the choose-opponent prompt did not open")
+	assert(nav._mode == "opponent_choice", "nav missed the prompt: %s" % nav._mode)
+	# Seat 1 is the row's first board (top0); its lit zone is Zone 2.
+	assert(nav._element == "top0_z2", "cursor did not land on the first lit card: %s" % nav._element)
+	_assert_no_focus(board, "choose-opponent landing")
+	# Walk right across the row onto seat 2's board, to its unlit Zone 4.
+	for _i in range(20):
+		if nav._element == "top1_z4":
+			break
+		await _tap(&"pad_nav_right")
+	assert(nav._element == "top1_z4", "dpad right never reached seat 2's Zone 4: %s" % nav._element)
+	assert(board.board_for(2)._choice_ring != null and board.board_for(2)._choice_ring.visible,
+			"seat 2's board is not ringed under the cursor")
+	await _tap(&"pad_confirm")
+	assert(answers == [2], "A on an unlit zone did not answer seat 2: %s" % [answers])
+	assert(not asks.is_open(), "the prompt stayed open after the answer")
+	assert(asks.take_handed() == null, "an unlit zone was handed on as the card")
+	# The next pick: the cursor stays on seat 2's board, on its first lit card.
+	ask.call()
+	await _tick(5)
+	assert(nav._element == "top1_z3", "next pick left seat 2's board: %s" % nav._element)
+	await _tap(&"pad_confirm")
+	assert(answers == [2, 2], "A on a lit card did not answer seat 2: %s" % [answers])
+	assert(OpponentChoiceAsk.pre_pick_zone(asks.take_handed(), 2, [2, 4] as Array[int]) == 2,
+			"A on a lit card did not hand it on")
+	tm.effect_handler.target_board_pick = null
+	board.queue_free()
+	await _tick(3)

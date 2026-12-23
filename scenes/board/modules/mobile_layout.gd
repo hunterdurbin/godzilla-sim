@@ -17,8 +17,14 @@ extends Node
 signal fab_toggled(expanded: bool)
 
 var _board: Node
+## The board's session (BoardModule.find_session, kept from _ready).
+var _session: GameSession
+var _table: TableView
 
 # --- Mobile state ---
+## Whether this board shows the phone layout: the one answer to "is this
+## the mobile layout?". Set once while the board readies, before the deferred
+## `apply_mobile_layout`; false at an All Together table.
 var is_mobile_layout: bool = false
 var _mobile_phase_label: Label = null
 var _mobile_log_tray_open: bool = false
@@ -55,11 +61,13 @@ var _mobile_menu_backdrop: ColorRect = null
 var _mobile_menu_open: bool = false
 var _mobile_sound_button: Button = null
 var _mobile_music_button: Button = null
-# Safe area insets in canvas units (set in _apply_safe_area_insets)
-var _safe_left: float = 0.0
-var _safe_right: float = 0.0
-var _safe_top: float = 0.0
-var _safe_bottom: float = 0.0
+## Safe-area insets (notch, cutouts, home bar) in canvas units, set by
+## `apply_safe_area_insets`; all zero on desktop and before the mobile layout
+## applies. Chrome placed near an edge keeps clear of them.
+var safe_left: float = 0.0
+var safe_right: float = 0.0
+var safe_top: float = 0.0
+var safe_bottom: float = 0.0
 # Floating chat input bar that docks above the on-screen keyboard (mobile only)
 var _mobile_chat_bar: PanelContainer = null
 var _mobile_chat_input: LineEdit = null
@@ -69,26 +77,16 @@ var _mobile_chat_bar_lift: float = 0.0
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
+	_table = BoardModule.find_table(self)
+	set_process(false) # Only while the chat bar is open (open_chat_bar)
+
+
+func _process(_delta: float) -> void:
+	_update_mobile_chat_bar()
 
 
 # --- Board bridge: state/helpers still owned elsewhere ---
-var _is_mobile_layout: bool:
-	get: return is_mobile_layout
-var turn_manager: TurnManager:
-	get: return _board.turn_manager
-var local_player_id: int:
-	get: return _board.local_player_id
-var is_multiplayer_game: bool:
-	get: return _board.is_multiplayer_game
-var _client_players: Array[PlayerState]:
-	get: return _board._client_players
-var _client_cp_modifiers: Array:
-	get: return _board._client_cp_modifiers
-var _client_threat_modifiers: Array:
-	get: return _board._client_threat_modifiers
-var _session: GameSession:
-	get: return _board._session
-
 var action_panel: Control:
 	get: return _board.action_panel
 var btn_play_battle: Button:
@@ -133,10 +131,6 @@ var opponent_hand_toggle_button: Button:
 	get: return _board.opponent_hand_toggle_button
 var opponent_sort_hand_button: Button:
 	get: return _board.opponent_sort_hand_button
-var player1_board: Control:
-	get: return _board.player1_board
-var player2_board: Control:
-	get: return _board.player2_board
 var deck_search_skip: Button:
 	get: return _board.deck_search_skip
 var deck_search_show_all: CheckButton:
@@ -170,54 +164,14 @@ var monster_deck_view_stacked: CheckButton:
 var zone_stack_view_close: Button:
 	get: return _board.zone_stack_view_close
 
-var _preview_container: Control:
-	get: return _board._preview_container
-var _VOLUME_VALUE_KEYS: Array:
-	get: return _board._VOLUME_VALUE_KEYS
+# --- The phone layout: its build, the trays, the FAB, the chat bar, and the calls the board makes ---
 
-func _on_bug_report_pressed() -> void:
-	_board._on_bug_report_pressed()
-
-func _on_concede_pressed() -> void:
-	_board._on_concede_pressed()
-
-func _on_export_log_pressed() -> void:
-	_board._on_export_log_pressed()
-
-func _dispatch_chat(text: String) -> void:
-	_board._dispatch_chat(text)
-
-func _fmt_num(n: int) -> String:
-	return _board._fmt_num(n)
-
-func _on_sound_toggle_pressed() -> void:
-	_board._on_sound_toggle_pressed()
-
-func _on_music_toggle_pressed() -> void:
-	_board._on_music_toggle_pressed()
-
-func _position_hands() -> void:
-	_board._position_hands()
-
-func _fit_button_text(btn: Button, base_size: int = 18, min_size: int = 10) -> void:
-	_board._fit_button_text(btn, base_size, min_size)
-
-func _on_main_menu_pressed() -> void:
-	_board._on_main_menu_pressed()
-
-func _resolve_translated_text(text: String) -> String:
-	return _board._resolve_translated_text(text)
-
-func _get_player_state(pid: int) -> PlayerState:
-	return _board._get_player_state(pid)
-
-
-# --- Moved bodies (verbatim from game_board.gd) ---
-
-func _apply_mobile_layout() -> void:
+## Restyles the desktop board into the phone layout. Once, deferred, after
+## `is_mobile_layout` is set.
+func apply_mobile_layout() -> void:
 	# --- 1. Safe area insets (iOS notch/dynamic island, Android cutouts) ---
-	# Must be computed FIRST so all button positioning can use _safe_left/_safe_right/etc.
-	_apply_safe_area_insets()
+	# Must be computed FIRST so all button positioning can use safe_left/safe_right/etc.
+	apply_safe_area_insets()
 
 	# --- 2. Expand board to use full width ---
 	var left_spacer := _board.get_node("VBoxContainer/BoardArea/LeftSpacer")
@@ -235,8 +189,10 @@ func _apply_mobile_layout() -> void:
 	var divider := board_column.get_node("Divider") as ColorRect
 	divider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_update_mobile_divider.call_deferred()
-	player1_board.resized.connect(_update_mobile_divider.call_deferred)
-	player2_board.resized.connect(_update_mobile_divider.call_deferred)
+	# Mobile is Head-to-head only: All Together is hidden there
+	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 22).
+	for pboard in _board.player_boards:
+		pboard.resized.connect(_update_mobile_divider.call_deferred)
 
 	# --- 4. Board view sizing + toggle button ---
 	_apply_mobile_board_view()
@@ -252,8 +208,7 @@ func _apply_mobile_layout() -> void:
 	_setup_mobile_cp_tray()
 
 	# --- 6. Hide card hover preview (mobile uses tap-to-zoom) ---
-	if _preview_container:
-		_preview_container.visible = false
+	_board.look.hide_card_preview()
 
 	# --- 7. Touch-friendly action panel (full width at bottom) ---
 	_apply_mobile_action_panel()
@@ -275,12 +230,12 @@ func _apply_mobile_layout() -> void:
 	_apply_mobile_action_prompt()
 
 	# --- 13. Re-position hands for wider board ---
-	_position_hands()
+	_board.layout.position_hands()
 
 	# --- 14. Retry safe area after a brief delay ---
 	# DisplayServer may not report safe area until the display is fully initialized.
 	# If we got zeros, retry shortly so floating buttons get repositioned.
-	if _safe_left == 0.0 and _safe_right == 0.0 and _safe_top == 0.0:
+	if safe_left == 0.0 and safe_right == 0.0 and safe_top == 0.0:
 		get_tree().create_timer(0.2).timeout.connect(_retry_safe_area_insets, CONNECT_ONE_SHOT)
 
 
@@ -288,8 +243,8 @@ func _apply_mobile_action_panel() -> void:
 	# Hide the default VBoxContainer panel — FAB replaces it
 	action_panel.visible = false
 
-	var pad_r := maxf(20.0, _safe_right + 4.0)
-	var pad_b := maxf(20.0, _safe_bottom + 4.0)
+	var pad_r := maxf(20.0, safe_right + 4.0)
+	var pad_b := maxf(20.0, safe_bottom + 4.0)
 
 	# --- Backdrop: full-screen dim overlay when FAB is expanded ---
 	_fab_backdrop = ColorRect.new()
@@ -405,7 +360,7 @@ func _apply_mobile_action_panel() -> void:
 		btn.set_meta("fab_target_pos", Vector2(target_x, target_y))
 		_apply_circle_style(btn, Color(0.2, 0.3, 0.5, 0.9))
 		btn.draw.connect(_draw_btn_texture.bind(btn, btn_textures[i]))
-		btn.pressed.connect(_collapse_fab_instant)
+		btn.pressed.connect(collapse_fab_instant)
 		_fab_container.add_child(btn)
 		_fab_action_btns.append(btn)
 
@@ -543,8 +498,9 @@ func _apply_mobile_utility_buttons() -> void:
 	btn_sound_toggle.visible = false
 	btn_music_toggle.visible = false
 	btn_export_log.visible = false
-	if _board.btn_restart_lesson:
-		_board.btn_restart_lesson.visible = false
+	var restart: Button = _board.system_menu.restart_lesson_button
+	if restart:
+		restart.visible = false
 
 	# Create a styled menu button in the top-right corner
 	_mobile_menu_btn = Button.new()
@@ -553,8 +509,8 @@ func _apply_mobile_utility_buttons() -> void:
 	_mobile_menu_btn.anchor_right = 1.0
 	_mobile_menu_btn.anchor_top = 0.0
 	_mobile_menu_btn.anchor_bottom = 0.0
-	var menu_pad_r := maxf(20.0, _safe_right + 4.0)
-	var menu_pad_t := maxf(40.0, _safe_top + 24.0)
+	var menu_pad_r := maxf(20.0, safe_right + 4.0)
+	var menu_pad_t := maxf(40.0, safe_top + 24.0)
 	_mobile_menu_btn.offset_left = - (menu_pad_r + 58.0)
 	_mobile_menu_btn.offset_top = menu_pad_t
 	_mobile_menu_btn.offset_right = - menu_pad_r
@@ -601,11 +557,9 @@ func _apply_mobile_utility_buttons() -> void:
 	_mobile_menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mobile_menu_panel)
 
-	var menu_items: Array = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_CONCEDE"), _on_concede_pressed], [tr("STR_GB_MAIN_MENU"), _on_main_menu_pressed], [tr("STR_GB_EXPORT_LOG"), _on_export_log_pressed]]
-	if _board.is_lesson_game:
-		# Lesson menu (SystemMenuController.setup_lesson_menu): no Concede or Export Log.
-		menu_items = [[tr("STR_GB_REPORT_BUG"), _on_bug_report_pressed], [tr("STR_GB_RESTART_LESSON"), _board._on_restart_lesson_pressed], [tr("STR_GB_EXIT_LESSON"), _on_main_menu_pressed]]
-	for item in menu_items:
+	var sys: SystemMenuController = _board.system_menu
+	# The match's or a lesson's items (SystemMenuController.menu_items).
+	for item: Array in sys.menu_items():
 		var btn := Button.new()
 		btn.text = item[0]
 		btn.custom_minimum_size.y = btn_h
@@ -620,27 +574,23 @@ func _apply_mobile_utility_buttons() -> void:
 
 	# Sound toggle in mobile menu
 	var sound_btn := Button.new()
-	sound_btn.text = tr("STR_GB_SOUND_FMT").replace("{VAL}", tr(_VOLUME_VALUE_KEYS[GameSettings.sound_volume]))
+	sound_btn.text = sys.sound_label()
 	sound_btn.custom_minimum_size.y = btn_h
 	sound_btn.add_theme_font_size_override("font_size", 18)
 	sound_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_apply_mobile_menu_pill_style(sound_btn)
-	sound_btn.pressed.connect(func():
-		_on_sound_toggle_pressed()
-	)
+	sound_btn.pressed.connect(sys.on_sound_toggle_pressed)
 	_mobile_menu_panel.add_child(sound_btn)
 	_mobile_sound_button = sound_btn
 
 	# Music toggle in mobile menu
 	var music_btn := Button.new()
-	music_btn.text = tr("STR_GB_MUSIC_FMT").replace("{VAL}", tr(_VOLUME_VALUE_KEYS[GameSettings.music_volume]))
+	music_btn.text = sys.music_label()
 	music_btn.custom_minimum_size.y = btn_h
 	music_btn.add_theme_font_size_override("font_size", 18)
 	music_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_apply_mobile_menu_pill_style(music_btn)
-	music_btn.pressed.connect(func():
-		_on_music_toggle_pressed()
-	)
+	music_btn.pressed.connect(sys.on_music_toggle_pressed)
 	_mobile_menu_panel.add_child(music_btn)
 	_mobile_music_button = music_btn
 
@@ -675,7 +625,7 @@ func _apply_mobile_utility_buttons() -> void:
 		btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 
 	# Minimize chip — fire on touch-down (sizing/clearance handled in show_chip)
-	_board._minimize_chip.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	_board.look.minimize_chip.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 
 	# End game buttons
 	btn_rematch.custom_minimum_size.y = 60
@@ -746,16 +696,17 @@ func _close_mobile_menu() -> void:
 func _update_mobile_divider() -> void:
 	var divider := _board.get_node("VBoxContainer/BoardArea/BoardColumn/Divider") as ColorRect
 	# Use the wider of the two boards' LayoutContainer widths
-	var lc1 := player1_board.get_node("LayoutContainer") as Control
-	var lc2 := player2_board.get_node("LayoutContainer") as Control
+	var lc1 := _board.board_for(0).get_node("LayoutContainer") as Control
+	var lc2 := _board.board_for(1).get_node("LayoutContainer") as Control
 	var w := maxf(lc1.size.x, lc2.size.x)
 	if w > 0.0:
 		divider.custom_minimum_size.x = w
 
 
 func _apply_mobile_board_view() -> void:
-	var local_board: Control = player1_board if local_player_id == 0 else player2_board
-	var opponent_board: Control = player2_board if local_player_id == 0 else player1_board
+	var local_board: Control = _board.board_for(_table.viewer())
+	# Head-to-head only: an All Together table has no mobile layout.
+	var opponent_board: Control = _board.board_for(_table.head_to_head_opponent_seat())
 	match _mobile_board_view:
 		MobileBoardView.LOCAL_ENLARGED:
 			local_board.size_flags_stretch_ratio = 0.62
@@ -777,7 +728,7 @@ func _apply_mobile_board_view() -> void:
 func _setup_mobile_view_toggle() -> void:
 	_mobile_view_toggle_btn = Button.new()
 	_mobile_view_toggle_btn.custom_minimum_size = Vector2(55, 60)
-	# Anchored to bottom-left — positioned dynamically in _position_hands()
+	# Anchored to bottom-left — positioned dynamically in BoardLayoutController.position_hands()
 	_mobile_view_toggle_btn.anchor_left = 0.0
 	_mobile_view_toggle_btn.anchor_right = 0.0
 	_mobile_view_toggle_btn.anchor_top = 1.0
@@ -877,7 +828,7 @@ func _setup_mobile_log_tray() -> void:
 	_mobile_log_toggle_btn.anchor_right = 0.0
 	_mobile_log_toggle_btn.anchor_top = 0.5
 	_mobile_log_toggle_btn.anchor_bottom = 0.5
-	var log_pad_l := maxf(4.0, _safe_left)
+	var log_pad_l := maxf(4.0, safe_left)
 	_mobile_log_toggle_btn.offset_left = log_pad_l
 	_mobile_log_toggle_btn.offset_top = -38.0
 	_mobile_log_toggle_btn.offset_right = log_pad_l + 50.0
@@ -981,12 +932,16 @@ func _on_tray_chat_tapped(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		tapped = true
 	if tapped:
-		_open_mobile_chat_bar()
+		open_chat_bar()
 
 
-func _open_mobile_chat_bar() -> void:
+## Opens the floating chat bar and focuses it (bringing up the OS keyboard)
+## whenever the player asks to chat on mobile. A no-op before the mobile
+## layout builds it.
+func open_chat_bar() -> void:
 	if _mobile_chat_bar == null:
 		return
+	set_process(true) # Track the keyboard height while open
 	_mobile_chat_input.text = ""
 	_mobile_chat_char_count.text = str(_mobile_chat_input.max_length)
 	_mobile_chat_bar_lift = 0.0
@@ -999,12 +954,13 @@ func _close_mobile_chat_bar() -> void:
 	if _mobile_chat_bar == null or not _mobile_chat_bar.visible:
 		return
 	_mobile_chat_bar.visible = false
+	set_process(false)
 	if _mobile_chat_input.has_focus():
 		_mobile_chat_input.release_focus()
 
 
 func _on_mobile_chat_submitted(text: String) -> void:
-	_dispatch_chat(text)
+	_board.log_chat.dispatch_chat(text)
 	_mobile_chat_input.clear()
 	_mobile_chat_char_count.text = str(_mobile_chat_input.max_length)
 	# Keep focus so the player can send several messages without re-tapping.
@@ -1014,8 +970,10 @@ func _on_mobile_chat_text_changed(new_text: String) -> void:
 	_mobile_chat_char_count.text = str(_mobile_chat_input.max_length - new_text.length())
 
 
-func _notify_mobile_log_chat() -> void:
-	if not _is_mobile_layout or _mobile_log_tray_open:
+## Counts a chat message on the closed log tray's unread badge: on each
+## received chat line. A no-op on desktop and while the tray is open.
+func notify_chat_message() -> void:
+	if not is_mobile_layout or _mobile_log_tray_open:
 		return
 	_mobile_log_unread += 1
 	if _mobile_log_badge:
@@ -1041,7 +999,7 @@ func _toggle_mobile_log_tray() -> void:
 	_mobile_log_tween.set_ease(Tween.EASE_OUT)
 	_mobile_log_tween.set_trans(Tween.TRANS_CUBIC)
 
-	var log_pad := maxf(4.0, _safe_left)
+	var log_pad := maxf(4.0, safe_left)
 	if _mobile_log_tray_open:
 		_clear_mobile_log_badge()
 		_mobile_log_tween.tween_property(log_panel, "position:x", 0.0, 0.25)
@@ -1056,7 +1014,7 @@ func _toggle_mobile_log_tray() -> void:
 func _setup_mobile_cp_tray() -> void:
 	# Panel container for CP/Threat display
 	_mobile_cp_panel = PanelContainer.new()
-	var safe_pad := maxf(0.0, _safe_left)
+	var safe_pad := maxf(0.0, safe_left)
 	_mobile_cp_panel_w = 180.0 + safe_pad
 	var cp_bg := StyleBoxFlat.new()
 	cp_bg.bg_color = Color(0.08, 0.08, 0.12, 0.95)
@@ -1132,7 +1090,7 @@ func _setup_mobile_cp_tray() -> void:
 	_mobile_cp_toggle_btn.anchor_right = 0.0
 	_mobile_cp_toggle_btn.anchor_top = 0.5
 	_mobile_cp_toggle_btn.anchor_bottom = 0.5
-	var cp_pad_l := maxf(4.0, _safe_left)
+	var cp_pad_l := maxf(4.0, safe_left)
 	_mobile_cp_toggle_btn.offset_left = cp_pad_l
 	_mobile_cp_toggle_btn.offset_top = -117.0
 	_mobile_cp_toggle_btn.offset_right = cp_pad_l + 50.0
@@ -1155,7 +1113,7 @@ func _toggle_mobile_cp_tray() -> void:
 	_mobile_cp_tween.set_ease(Tween.EASE_OUT)
 	_mobile_cp_tween.set_trans(Tween.TRANS_CUBIC)
 
-	var cp_pad := maxf(4.0, _safe_left)
+	var cp_pad := maxf(4.0, safe_left)
 	if _mobile_cp_tray_open:
 		_mobile_cp_tween.tween_property(_mobile_cp_panel, "position:x", 0.0, 0.25)
 		_mobile_cp_tween.parallel().tween_property(_mobile_cp_toggle_btn, "offset_left", _mobile_cp_panel_w + cp_pad, 0.25)
@@ -1166,40 +1124,36 @@ func _toggle_mobile_cp_tray() -> void:
 		_mobile_cp_tween.parallel().tween_property(_mobile_cp_toggle_btn, "offset_right", cp_pad + 50.0, 0.25)
 
 
-## `labels`: GameSession.compute_counter_label_mods() from the caller's sync,
-## computed here when not passed (host only).
-func _sync_mobile_cp_tray(labels: Dictionary = {}) -> void:
+## Refreshes the CP tray's counter-power and threat figures: on every board
+## sync while the mobile layout shows. `displays`:
+## the session's MatchView.seat_displays() from the caller's sync, asked here
+## when not passed.
+func sync_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
 	if not _mobile_cp_opp_cp_label:
 		return
+	if displays.is_empty():
+		displays = _session.match.seat_displays()
 	var states: Array[PlayerState] = [null, null]
 	var cp_mods: Array[int] = [0, 0]
 	var threat_mods: Array[int] = [0, 0]
-	if turn_manager and turn_manager.game_state:
-		states[0] = turn_manager.game_state.players[0]
-		states[1] = turn_manager.game_state.players[1]
-		var label_mods: Dictionary = labels if not labels.is_empty() else _session.compute_counter_label_mods()
-		for pid in 2:
-			cp_mods[pid] = label_mods["cp"][pid]
-			threat_mods[pid] = label_mods["threat"][pid]
-	elif not _client_players.is_empty():
-		states[0] = _client_players[0]
-		states[1] = _client_players[1]
-		cp_mods[0] = _client_cp_modifiers[0]
-		cp_mods[1] = _client_cp_modifiers[1]
-		threat_mods[0] = _client_threat_modifiers[0]
-		threat_mods[1] = _client_threat_modifiers[1]
-	var lid: int = local_player_id
-	var oid: int = 1 - lid
+	for pid in range(mini(2, displays.size())):
+		states[pid] = displays[pid].player
+		cp_mods[pid] = displays[pid].cp_mod
+		threat_mods[pid] = displays[pid].threat_mod
+	var lid: int = _table.viewer()
+	# Head-to-head only (an All Together table has no mobile layout); -1
+	# before the view is bound, which must not wrap to the last state.
+	var oid: int = _table.head_to_head_opponent_seat(lid)
 	if states[lid]:
-		_mobile_cp_local_cp_label.text = _fmt_num(states[lid].get_total_counter_power() + cp_mods[lid])
-		_mobile_cp_local_threat_label.text = _fmt_num(states[lid].get_threat_level() + threat_mods[lid])
-	if states[oid]:
-		_mobile_cp_opp_cp_label.text = _fmt_num(states[oid].get_total_counter_power() + cp_mods[oid])
-		_mobile_cp_opp_threat_label.text = _fmt_num(states[oid].get_threat_level() + threat_mods[oid])
+		_mobile_cp_local_cp_label.text = NumberFormat.thousands(states[lid].get_total_counter_power() + cp_mods[lid])
+		_mobile_cp_local_threat_label.text = NumberFormat.thousands(states[lid].get_threat_level() + threat_mods[lid])
+	if oid >= 0 and states[oid]:
+		_mobile_cp_opp_cp_label.text = NumberFormat.thousands(states[oid].get_total_counter_power() + cp_mods[oid])
+		_mobile_cp_opp_threat_label.text = NumberFormat.thousands(states[oid].get_threat_level() + threat_mods[oid])
 
 
 func _apply_mobile_hand_button_stacks() -> void:
-	# Stacks are dynamically positioned in _position_hands() on mobile,
+	# Stacks are dynamically positioned in BoardLayoutController.position_hands() on mobile,
 	# placed to the left of the hand / opponent board. Set anchors to 0,0
 	# for absolute offset positioning.
 	var hand_stack := _board.get_node("HandButtonStack") as HBoxContainer
@@ -1229,7 +1183,7 @@ func _apply_mobile_action_prompt() -> void:
 	# Position action prompt in bottom-left, capped at 25% screen width.
 	# Grows vertically upward if text wraps.
 	var prompt := _board.get_node("ActionPrompt") as PanelContainer
-	var pad_l := maxf(20.0, _safe_left + 4.0)
+	var pad_l := maxf(20.0, safe_left + 4.0)
 	prompt.anchor_left = 0.0
 	prompt.anchor_right = 0.25
 	prompt.anchor_top = 1.0
@@ -1283,8 +1237,8 @@ func _create_mobile_phase_label() -> void:
 	_mobile_phase_label.anchor_right = 1.0
 	_mobile_phase_label.anchor_top = 0.0
 	_mobile_phase_label.anchor_bottom = 0.0
-	var phase_pad_r := maxf(60.0, _safe_right + 50.0) # Leave room for "..." menu button
-	var phase_pad_t := maxf(20.0, _safe_top + 4.0)
+	var phase_pad_r := maxf(60.0, safe_right + 50.0) # Leave room for "..." menu button
+	var phase_pad_t := maxf(20.0, safe_top + 4.0)
 	_mobile_phase_label.offset_left = 0.0
 	_mobile_phase_label.offset_top = phase_pad_t
 	_mobile_phase_label.offset_right = - phase_pad_r
@@ -1340,7 +1294,7 @@ func _setup_mobile_tracker_tray() -> void:
 	_mobile_tracker_toggle_btn.anchor_right = 1.0
 	_mobile_tracker_toggle_btn.anchor_top = 0.5
 	_mobile_tracker_toggle_btn.anchor_bottom = 0.5
-	var trk_pad_r := maxf(4.0, _safe_right)
+	var trk_pad_r := maxf(4.0, safe_right)
 	_mobile_tracker_toggle_btn.offset_left = - (trk_pad_r + 50.0)
 	_mobile_tracker_toggle_btn.offset_top = -38.0
 	_mobile_tracker_toggle_btn.offset_right = - trk_pad_r
@@ -1366,7 +1320,7 @@ func _toggle_mobile_tracker_tray() -> void:
 	_mobile_tracker_tween.set_ease(Tween.EASE_OUT)
 	_mobile_tracker_tween.set_trans(Tween.TRANS_CUBIC)
 
-	var trk_pad := maxf(4.0, _safe_right)
+	var trk_pad := maxf(4.0, safe_right)
 	if _mobile_tracker_tray_open:
 		# Slide panel on-screen: offsets go to normal position
 		_mobile_tracker_tween.tween_property(panel, "offset_left", - (140.0 + trk_pad), 0.25)
@@ -1381,31 +1335,33 @@ func _toggle_mobile_tracker_tray() -> void:
 		_mobile_tracker_tween.parallel().tween_property(_mobile_tracker_toggle_btn, "offset_right", -trk_pad, 0.25)
 
 
-func _apply_safe_area_insets() -> void:
+## Re-reads the safe-area insets and pads the board's VBox by them: as the
+## mobile layout applies and on every board resize while it shows.
+func apply_safe_area_insets() -> void:
 	var safe_area := DisplayServer.get_display_safe_area()
 	var screen_size := DisplayServer.screen_get_size()
 	if screen_size.x > 0 and screen_size.y > 0:
 		var viewport_size := get_viewport().get_visible_rect().size
 		var scale_x := viewport_size.x / float(screen_size.x)
 		var scale_y := viewport_size.y / float(screen_size.y)
-		_safe_left = safe_area.position.x * scale_x
-		_safe_top = safe_area.position.y * scale_y
-		_safe_right = (screen_size.x - (safe_area.position.x + safe_area.size.x)) * scale_x
-		_safe_bottom = (screen_size.y - (safe_area.position.y + safe_area.size.y)) * scale_y
+		safe_left = safe_area.position.x * scale_x
+		safe_top = safe_area.position.y * scale_y
+		safe_right = (screen_size.x - (safe_area.position.x + safe_area.size.x)) * scale_x
+		safe_bottom = (screen_size.y - (safe_area.position.y + safe_area.size.y)) * scale_y
 		var vbox := _board.get_node("VBoxContainer")
-		vbox.offset_left = _safe_left
-		vbox.offset_right = - _safe_right
-		vbox.offset_top = _safe_top
+		vbox.offset_left = safe_left
+		vbox.offset_right = - safe_right
+		vbox.offset_top = safe_top
 
 
 func _retry_safe_area_insets() -> void:
-	_apply_safe_area_insets()
-	if _safe_left == 0.0 and _safe_right == 0.0 and _safe_top == 0.0:
+	apply_safe_area_insets()
+	if safe_left == 0.0 and safe_right == 0.0 and safe_top == 0.0:
 		return # Still no safe area data — nothing to update
 	# Reposition all floating elements with the now-available safe area insets
-	var pad_l := maxf(20.0, _safe_left + 4.0)
-	var pad_r := maxf(20.0, _safe_right + 4.0)
-	var pad_b := maxf(20.0, _safe_bottom + 4.0)
+	var pad_l := maxf(20.0, safe_left + 4.0)
+	var pad_r := maxf(20.0, safe_right + 4.0)
+	var pad_b := maxf(20.0, safe_bottom + 4.0)
 	# FAB container
 	if _fab_container:
 		var btn_size := 85.0
@@ -1423,7 +1379,7 @@ func _retry_safe_area_insets() -> void:
 		if _fab_main_btn:
 			_fab_main_btn.position = Vector2(container_w - btn_size, container_h - btn_size)
 	# Log toggle button
-	var log_pad := maxf(4.0, _safe_left)
+	var log_pad := maxf(4.0, safe_left)
 	if _mobile_log_toggle_btn:
 		if not _mobile_log_tray_open:
 			_mobile_log_toggle_btn.offset_left = log_pad
@@ -1439,9 +1395,9 @@ func _retry_safe_area_insets() -> void:
 		else:
 			_mobile_cp_toggle_btn.offset_left = _mobile_cp_panel_w + log_pad
 			_mobile_cp_toggle_btn.offset_right = _mobile_cp_panel_w + 50.0 + log_pad
-	# Board view toggle button — positioned dynamically in _position_hands()
+	# Board view toggle button — positioned dynamically in BoardLayoutController.position_hands()
 	# Tracker toggle button
-	var trk_pad := maxf(4.0, _safe_right)
+	var trk_pad := maxf(4.0, safe_right)
 	if _mobile_tracker_toggle_btn:
 		if not _mobile_tracker_tray_open:
 			_mobile_tracker_toggle_btn.offset_left = - (trk_pad + 50.0)
@@ -1451,23 +1407,23 @@ func _retry_safe_area_insets() -> void:
 			_mobile_tracker_toggle_btn.offset_right = - (140.0 + trk_pad)
 	# Menu button + panel (top-right)
 	if _mobile_menu_btn:
-		var menu_pad := maxf(20.0, _safe_right + 4.0)
-		var menu_pad_t := maxf(40.0, _safe_top + 24.0)
+		var menu_pad := maxf(20.0, safe_right + 4.0)
+		var menu_pad_t := maxf(40.0, safe_top + 24.0)
 		_mobile_menu_btn.offset_left = - (menu_pad + 58.0)
 		_mobile_menu_btn.offset_right = - menu_pad
 		_mobile_menu_btn.offset_top = menu_pad_t
 		_mobile_menu_btn.offset_bottom = menu_pad_t + 55.0
 	if _mobile_menu_panel:
-		var menu_pad2 := maxf(20.0, _safe_right + 4.0)
-		var menu_pad_t2 := maxf(40.0, _safe_top + 24.0)
+		var menu_pad2 := maxf(20.0, safe_right + 4.0)
+		var menu_pad_t2 := maxf(40.0, safe_top + 24.0)
 		var panel_top := menu_pad_t2 + 55.0 + 8.0
 		_mobile_menu_panel.offset_left = - (menu_pad2 + 200.0)
 		_mobile_menu_panel.offset_right = - menu_pad2
 		_mobile_menu_panel.offset_top = panel_top
 	# Phase label (top-right)
 	if _mobile_phase_label:
-		var phase_pad := maxf(60.0, _safe_right + 50.0)
-		var phase_pad_t := maxf(20.0, _safe_top + 4.0)
+		var phase_pad := maxf(60.0, safe_right + 50.0)
+		var phase_pad_t := maxf(20.0, safe_top + 4.0)
 		_mobile_phase_label.offset_right = - phase_pad
 		_mobile_phase_label.offset_top = phase_pad_t
 	# Action prompt — width capped at 25% via anchor_right
@@ -1475,8 +1431,8 @@ func _retry_safe_area_insets() -> void:
 	if prompt:
 		prompt.offset_left = pad_l
 		prompt.offset_right = 0.0
-	# Hand button stacks update via _position_hands
-	_position_hands()
+	# Hand button stacks update via BoardLayoutController.position_hands
+	_board.layout.position_hands()
 
 
 func _update_mobile_chat_bar() -> void:
@@ -1616,7 +1572,10 @@ func _collapse_fab() -> void:
 	_fab_main_btn.queue_redraw()
 
 
-func _collapse_fab_instant() -> void:
+## Closes the FAB grid without its tween: when a FAB action button is
+## pressed (a click or the pad), on B / Esc while the grid is open, and when
+## the action buttons hide (`set_fab_visible`).
+func collapse_fab_instant() -> void:
 	if not _fab_expanded and not _fab_action_btns.is_empty() and not _fab_action_btns[0].visible:
 		# Already collapsed — just ensure standalone button positions
 		if _fab_container:
@@ -1644,6 +1603,79 @@ func _collapse_fab_instant() -> void:
 
 func fab_expanded() -> bool:
 	return _fab_expanded
+
+
+## Whether `control` is one of the buttons the FAB grid fans out (Play
+## Battle, Strategy, Rage, Monster, Invade); always false on desktop.
+func is_fab_action_button(control: Control) -> bool:
+	return control is Button and _fab_action_btns.has(control)
+
+
+## Redraws the FAB grid's icons, which draw greyed while disabled: whenever
+## the action buttons' enables change. A no-op on desktop.
+func redraw_fab_icons() -> void:
+	for btn: Button in _fab_action_btns:
+		btn.queue_redraw()
+
+
+## Shows or hides the FAB with the End Main / Confirm / Cancel buttons it
+## carries, whenever the action rows show or hide; hiding collapses the grid.
+## Enables are the action buttons' owner's, not this. A no-op on desktop.
+func set_fab_visible(vis: bool) -> void:
+	if _fab_main_btn == null:
+		return
+	_fab_main_btn.visible = vis
+	btn_end_main.visible = vis
+	btn_confirm.visible = vis
+	btn_cancel.visible = vis
+	if not vis:
+		collapse_fab_instant()
+
+
+## Closes the floating chat bar when `event` is a press outside it; asked
+## of every board input event. The press itself goes on.
+func close_chat_bar_on_outside_press(event: InputEvent) -> void:
+	if _mobile_chat_bar == null or not _mobile_chat_bar.visible:
+		return
+	if event is InputEventMouseButton and event.pressed \
+			and not _mobile_chat_bar.get_global_rect().has_point(event.global_position):
+		_close_mobile_chat_bar()
+
+
+## Puts the board-view toggle just above `hand_stack`, left-aligned with it:
+## whenever the mobile hand button stack moves. A no-op before the mobile
+## layout builds the toggle.
+func place_view_toggle_above(hand_stack: Control) -> void:
+	if _mobile_view_toggle_btn == null:
+		return
+	var view_gap := 16.0
+	var view_w := 55.0
+	var view_h := 60.0
+	_mobile_view_toggle_btn.offset_left = hand_stack.offset_left
+	_mobile_view_toggle_btn.offset_right = hand_stack.offset_left + view_w
+	_mobile_view_toggle_btn.offset_bottom = hand_stack.offset_top - view_gap
+	_mobile_view_toggle_btn.offset_top = _mobile_view_toggle_btn.offset_bottom - view_h
+
+
+## Sets the compact phase label's text (turn, player, phase): on each phase
+## change. A no-op before the mobile layout builds the label.
+func set_phase_text(text: String) -> void:
+	if _mobile_phase_label:
+		_mobile_phase_label.text = text
+
+
+## The menu panel's Sound button text: after each sound volume change. A
+## no-op before the mobile menu is built.
+func set_sound_label(text: String) -> void:
+	if _mobile_sound_button:
+		_mobile_sound_button.text = text
+
+
+## The menu panel's Music button text: after each music volume change. A
+## no-op before the mobile menu is built.
+func set_music_label(text: String) -> void:
+	if _mobile_music_button:
+		_mobile_music_button.text = text
 
 
 ## Idempotent tray control for the controller bumpers (LB = log, RB =

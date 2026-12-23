@@ -13,7 +13,7 @@ extends "res://tests/ui/lesson_ui_driver.gd"
 ##
 ## Leak check (Exit, Restart and completion all run): no "Leaked instance"
 ## line may appear, and the run prints "LESSON LAYER TEST: PASS":
-##   godot --headless --verbose --path . res://tests/ui/LessonLayerTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> LessonLayerTest
 ## Headful with screenshots: VERIFY_SHOT_DIR=<dir>; LESSON_TEST_MOBILE=1 for
 ## the mobile layout (in memory only).
 
@@ -90,7 +90,7 @@ func _action_step_pulses() -> void:
 	# zone 2, the step's zone) onto P1's empty zone 3.
 	var pulses := layer.pulse_count
 	await _press_physical(JOY_BUTTON_DPAD_RIGHT)
-	var cursor: Control = board.pad_cursor_control()
+	var cursor: Control = board.nav.cursor_control()
 	_check(cursor == board.board_targets.control_of("P1.Zone3"), "pad cursor on P1 zone 3: %s" % cursor)
 	await _press_physical(JOY_BUTTON_A)
 	_check(layer.pulse_count == pulses + 1, "pad A on a narrowed control did not pulse")
@@ -127,13 +127,13 @@ func _action_step_pulses() -> void:
 	pulses = layer.pulse_count
 	other = _other_hand_card("ESD02-009")
 	from = await _drag_press(other)
-	var last := _scene.board.player1_hand.managed_cards[-1] as Control
+	var last := _scene.board.hand_for(0).managed_cards[-1] as Control
 	await _drag_drop(from, last)
 	_check(layer.pulse_count == pulses, "a reorder drag pulsed")
 	await _settle_pulse()
 	# A click on a hand card the step does not name pulses (on release).
 	# The fan's last card is drawn on top: its right part is its own.
-	var cards: Array = _scene.board.player1_hand.managed_cards
+	var cards: Array = _scene.board.hand_for(0).managed_cards
 	other = cards[-1] if CardUtils.base_id(cards[-1].card_data) != "ESD02-009" else cards[-2]
 	var click_at: Vector2 = other.get_global_transform() * Vector2(other.size.x * (0.8 if other == cards[-1] else 0.12), other.size.y * 0.3)
 	await _click(click_at)
@@ -238,7 +238,7 @@ func _restart_and_exit() -> void:
 # --- Helpers ---
 
 func _other_hand_card(not_id: String) -> Control:
-	for card: Control in _scene.board.player1_hand.managed_cards:
+	for card: Control in _scene.board.hand_for(0).managed_cards:
 		if CardUtils.base_id(card.card_data) != not_id:
 			return card
 	return null

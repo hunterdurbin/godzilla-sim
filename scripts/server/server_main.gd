@@ -61,11 +61,16 @@ func _ready() -> void:
 	if conn_mgr.listen(port) != OK:
 		get_tree().quit(1)
 		return
-	if _http.listen(port + 1) != OK:
+	var http_ok := _http.listen(port + 1) == OK
+	if not http_ok:
 		push_error("[Server] HTTP listener failed on port %d" % (port + 1))
 	else:
 		print("[Server] HTTP status/rooms endpoint on port %d" % (port + 1))
 	print("[Server] Godzilla TCG dedicated server v%s ready" % GAME_VERSION)
+	# Stable marker, both listeners bound: the harness waits for this exact
+	# line (harness_server_ready in tests/harness/lib.sh). Keep it as is.
+	if http_ok:
+		print("[Server] READY")
 
 
 func _on_control(conn_id: int, msg: Dictionary) -> void:
@@ -226,12 +231,12 @@ func get_public_rooms(mode_filter: String) -> Array:
 		var room: GameRoom = rooms[code]
 		if not room.is_public or room.match_started or not room.has_space():
 			continue
-		if not mode_filter.is_empty() and room.game_mode != mode_filter:
+		if not mode_filter.is_empty() and room.format != mode_filter:
 			continue
 		var creator = room.seats[0] if room.seats[0] != null else room.seats[1]
 		if creator == null:
 			continue
-		out.append({"code": code, "name": creator["name"], "players": 1, "mode": room.game_mode})
+		out.append({"code": code, "name": creator["name"], "players": 1, "mode": room.format})
 	return out
 
 

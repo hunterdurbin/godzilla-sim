@@ -7,16 +7,20 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 
 | File | Role |
 |---|---|
-| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game |
-| `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — and `queue_sound`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads only `_board.local_player_id` |
-| `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, log, chat, first-player choice, rematch, game end |
-| `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt) |
+| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bot_player`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
+| `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
+| `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
+| `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
+| `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
+| `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and each bot seat's random deck on a rematch |
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, written by the host's board, read back from the broadcast on clients |
 | `match_commands.gd` | `MatchCommands` — the send port for game actions and engine-choice answers (see § The send port) |
 | `local_match_commands.gd` / `remote_match_commands.gd` | Its adapters: host / solo (TurnManager, PlayerInput) and client (RPCs to the host) |
 | `board_intent.gd` / `intent_policy.gd` | `BoardIntent` — what the player asked the board for, by seat / card instance id / zone (staging, commit and read-only kinds) — and `IntentPolicy`, which BoardInputRouter asks before running one (default allows all); see § The send port |
-| `effect_ui_router.gd` | Routes effect-driven UI requests (choices, zone targets, highlights) between engine PlayerInput signals and board UI / RPCs |
+| `effect_ui_router.gd` | Routes effect-driven UI requests (choices, zone targets, highlights) between engine PlayerInput signals and board UI / RPCs; on the dedicated server (`bind_all_prompts`) it also mirrors the effect stack and the effect zone and card highlights to every client (a GameBoard host's EffectStackPanel / EffectHighlightController send those themselves). The board prompts are asks on the board's BoardAsks: `_BOARD_ASK_KEYS` lists the keys bound here, and `open_board_ask(key, seat, args)` is the one opener — a local seat's prompt on a host / solo board, and a prompt RPC'd to a client (GameBoardClientPort) — which hands the key to `board_asks.open_kind` (BoardAsks' `KINDS` builds the ask; the router names no presentation class: `board_asks` is a duck-typed `Node` the scene injects). **Off-turn cue** — one rule (`_cue_if_off_turn`) for the asks whose kind cues (`board_asks.cues_off_turn`: hand card, hand discard, zones target) and the rank-up overlay: it plays `action_required` when the *prompted* seat is not the turn seat (`GameSession.match.current_seat()`, MatchView: the engine's on a host, the snapshot's on a client). Two cue changes came with it (hunterdurbin/godzilla-sim-issue-tracker#278): the host's zones target now cues off turn too (it cued only on a client), and the rank-up cue checks the prompted seat, not the viewer — in hotseat it used to follow the turn alone (hunterdurbin/godzilla-sim-issue-tracker#285) |
 | `board_module.gd` | `BoardModule` base — helpers for board submodules to find the session/board via the named "GameBoard" subtree |
+| `table_view.gd` / `seat_fill_policy.gd` | `TableView` — the Table and its seats as this screen sees them, on `GameSession.table` — and `SeatFillPolicy`, which fills its seats; see § The Table view |
+| `match_view.gd` / `host_match_view.gd` / `client_match_view.gd` | `MatchView` — the match as this screen shows it, on `GameSession.match` — and its two adapters: `HostMatchView` (the engine) and `ClientMatchView` (the state broadcasts); see § The match view |
 | `seat_container.gd` | Seat/player-slot mapping helper for board layouts |
 | `session_config.gd` / `net_context.gd` | Per-match configuration and network-context plumbing |
 | `state_codec.gd` | State encode/decode helpers used by sync |
@@ -50,6 +54,11 @@ dropped) and calls a port with typed arguments:
 | `tests/harness/stub_client_board.gd` | inner `Port` → signals | base no-op (never a host) |
 | `scripts/server/headless_board.gd` | base no-op (never a client) | inner `HostPort` |
 
+GameBoardClientPort opens a board prompt through
+`EffectUIRouter.open_board_ask` with the viewer's seat, and a gallery
+overlay through the router's `show_*` — no GameBoard hop between
+(hunterdurbin/godzilla-sim-issue-tracker#278).
+
 A new PlayerInput prompt needs a `show_<kind>` on `ClientBoard` (and the two
 adapters): `check_player_input_contract.py` fails when a `<kind>_requested`
 signal of SignalPlayerInput has no port method, and when any `ClientBoard` /
@@ -59,6 +68,352 @@ unit-tested in `tests/unit/session/test_client_board_port.gd` and
 `test_lifecycle_ports.gd`; the multiplayer harness
 (`tests/harness/run_harness.sh`) covers the stub and HeadlessBoard
 end-to-end — run it after touching either port.
+
+## The host's match flow (`MatchHost`)
+
+`GameSession.match_host: MatchHost` runs a hosted match (ADR 0014,
+hunterdurbin/godzilla-sim-issue-tracker#275): a board creates it on a host
+with `GameSession.host_match(local_seats, claim_win_check)` (a client never does, and keeps
+`match_host` null) and calls `start(config, loaded_save = {})`: `prepare()`
+then `begin()`, which a board that lays itself out around the built match
+calls apart (GameBoard: prepare in `_ready`, begin a frame later). It is RefCounted; `discard_match()` calls its
+`teardown()` before tearing the TurnManager down (a first-player wait ends
+without starting the match; the rematch negotiation is forgotten), and the
+MatchHost stays for the next start.
+
+- **Start, by mode** (read from the SessionConfig and the TableView).
+  `prepare(config = null, loaded_save = {})` seeds the RNG (a save's
+  `game_seed` > 0; at a bot table `NetworkManager.bot_seed`, drawn when
+  unset and announced in the log — a seed the player or a save set is kept
+  for every rematch, a drawn one drawn afresh), re-picks every bot seat's
+  random deck on a rematch (both through `BotMatchSetup`,
+  `bot_match_setup.gd`, in that order), builds the match through `start_host_session` (seen
+  from `table.viewer()`; `config` null = `SessionConfig.from_singletons()`,
+  read after the seed and the pick; GameSession's `session_started` fires
+  inside, so a board's per-match wiring connects before MatchHost's), binds
+  it, sets up a BOT seat's
+  BotPlayer and, for a screen that plays a seat and is not a lesson, the
+  replay recorder. `begin()` resumes a loaded save (`match_resumed` first;
+  a lesson's runner resumes its own) or decides the first player: All
+  Together the drawn one (AT-4.2.1;
+  hunterdurbin/godzilla-sim-issue-tracker#269), Head-to-head with a remote
+  seat the coin flip (its winner chooses), with a bot the human here
+  chooses, otherwise (hotseat) seat 0.
+- **Seat routing.** Each seat-addressed event goes by `table.kind(seat)`:
+  REMOTE → `MultiplayerSync.send_to_seat(seat, _rpc_X, args)` (every peer of
+  the seat in `net.peer_player_map`; none when it is disconnected, whose
+  resync replays the prompt recorded by `record_pending_interaction`), LOCAL
+  → the board's `LocalSeats` adapter, BOT / SCRIPTED → nobody.
+- **Game end.** Every host sends the end through
+  `MultiplayerSync.send_game_ended` (a GameBoard host its replay through
+  `send_replay`), which records what went out; a resync after game over
+  re-sends that peer the recorded result and replay instead of a prompt, so
+  a client back after a claimed win sees the end panel
+  (hunterdurbin/godzilla-sim-issue-tracker#297).
+
+  | Event | REMOTE RPC | `LocalSeats` call |
+  |---|---|---|
+  | first-player choice (the coin flip's chooser chooses, the others wait) | `_rpc_first_player_choice_requested` / `_rpc_first_player_waiting` | `offer_first_player_choice(seat, chooser)` |
+  | action context (`awaiting_player_action`, and `resume_action_prompt`) | `_rpc_receive_action_context` (after a flushed broadcast) | `prompt_action(seat, valid_actions)` |
+  | advance confirmation (`SignalPlayerInput.confirmation_requested`) | `_rpc_confirmation_requested` | `request_confirmation(seat, prompt, setting)` |
+  | cancelled play (`GameEvents.play_cancelled`) | `_rpc_play_cancelled` | `restore_cancelled_play(seat)` |
+
+- **Signals:** `match_changed` (a phase began or ended, a sub-phase changed,
+  a player's hand / zones / rage / monster / discard / deck / strategy zones
+  changed; the broadcast is already queued), `log_message(token)` (the bot
+  seed, the coin flip and first-player lines), `first_player_decided(seat)`
+  (right before the first turn), `match_resumed` (a loaded save, right
+  before it resumes),
+  `rematch_deck_changed(seat, deck_name, monster, main)` (a deck that passed
+  the match's format check, for the board to store), `rematch_asked(seat,
+  deck_changed)` (a request that counts; GameBoard logs a remote player's),
+  `rematch_declined_by(seat)` (a player declined, the negotiation reset;
+  GameBoard's end panel says so and takes Rematch down) and `rematch_agreed`
+  (every LOCAL / REMOTE seat asked; the board builds the next config and
+  calls `restart(config)`). The first player arrives through
+  `first_player_chosen(sender_seat, chosen_seat)`, taken only from the
+  chooser and only for seat 0 or 1: no per-frame poll.
+- **HostBoard port calls** a host board serves through it:
+  `first_player_chosen`, `concede`, `can_claim_win` (the match is live and
+  the board's `claim_win_check` — `host_match`'s required
+  `(seat: int) -> bool` argument — allows it: the dedicated server's
+  reconnect grace; never on GameBoard, whose claimant's opponent is the
+  host), `rematch_requested` / `rematch_with_deck` /
+  `rematch_declined` (announced as `rematch_declined_by`),
+  `resume_action_prompt`. Chat and player names stay on the board.
+  The port's signatures are unchanged.
+- **Claim-win:** `claim_win(seat)` ends a live match in the engine
+  (`TurnManager.claim_win`, reason `STR_LOG_REASON_OPPONENT_DISCONNECTED`):
+  a relay host's own, from its reconnect overlay (ReconnectController). A
+  remote claimant's goes to the same `TurnManager.claim_win` from
+  MultiplayerSync's `_rpc_claim_win`, once `can_claim_win` allowed it. The engine is the one source of "match over", so
+  the game-over path runs as for any other end and a rematch is negotiated
+  here once the opponent is back.
+- **What stays on a board:** its local-seat UI, its log sink, and its own
+  per-match wiring (on GameSession's `session_started`): the dedicated
+  server's game-end, stats, log and flight wiring and its stall watchdog
+  (fed by `match_changed`).
+- **Adapters:** the dedicated server's HeadlessBoard (no-op `LocalSeats`:
+  it seats nobody) and GameBoard (`scenes/board/game_board_local_seats.gd`,
+  `GameBoardLocalSeats`: FirstPlayerUI's choice or wait, the action
+  buttons, the advance confirmation with the seat's auto-skip setting, the
+  dragged card back to hand). Both restart a rematch through MatchHost:
+  `restart(config)` (the server) is `prepare_restart(config)` then
+  `begin()`; GameBoard calls `prepare_restart` from `execute_rematch` and
+  begins a frame later. `prepare_restart` drops the broadcast buffers, runs
+  `GameSession.reset_match()` (the one reset: MultiplayerSync resets on its
+  `match_reset`), tears the old match down, sends `_rpc_execute_rematch`
+  when a seat is remote, then `prepare()`. A NEGOTIATED table's requests
+  (the host's own press, the client's RPCs) are counted here; an IMMEDIATE
+  one (solo, bot, hotseat) restarts on the press.
+- **One change source** (PR 4): MatchHost's broadcast and `match_changed`
+  are the only reaction to a change on a host. GameBoard redraws on it
+  (`_on_match_changed`) and no longer broadcasts or redraws on the phase,
+  sub-phase and area signals or the five card-moving GameEvents
+  (`battle_card_played`, `monster_advanced`, `battle_card_crushed`,
+  `counter_succeeded`, `monster_countered`). Four of them report an area
+  change its mutator already announced; `counter_succeeded` fires before
+  any mutation and may be followed by none (no retreat in zones 1–5, the
+  rank-up only after `choose_rankup`, none at All Together without a
+  candidate), so the board redraws at the next area signal, sub-phase or
+  phase edge. ADR 0014's PR 4 paragraph records the render trace that found
+  the board's drawing unchanged. The replay recorder's snapshot feed is the
+  areas' own signals (`setup_replay_recorder`,
+  `PlayerState.connect_area_changed`).
+- Tests: `tests/unit/session/test_match_host.gd` (start per mode — coin
+  flip, bot chooser, hotseat, All Together, save, lesson, seed
+  announcement, recorder — routing by each kind, change source (every
+  phase and area change, a card move announced by its area, the replay's
+  feed), the decline, the
+  wiring order after `session_started`, teardown, restart, claim-win and
+  the negotiation after it),
+  `test_bot_match_setup.gd` (the bot seed and the rematch deck re-pick) and
+  `tests/unit/server/test_headless_rematch_deck.gd` (the rematch deck
+  check), with a recording MultiplayerSync (`SessionTree.new(self, false,
+  sync)`) and a recording `LocalSeats`.
+
+## The Table view (`TableView`)
+
+`GameSession.table: TableView` answers the board's seat questions in
+GLOSSARY terms (maintainability T3,
+hunterdurbin/godzilla-sim-issue-tracker#263;
+`docs/architecture/maintainability-patterns.md` § T3): `viewer()` (the seat
+this screen watches from), `acting_seat()` (the seat the pad drives: the
+viewer, or the turn seat in hotseat; -1 with no seat of one's own),
+`opponents_of(seat = viewer())`, `is_remote(seat)` (its engine choices open on
+another screen), `is_played_here(seat)` (a LOCAL seat: whose turn the
+turn indicators call "your turn"), `has_remote_seats()`,
+`shows_hand(seat)`, `kind(seat)`
+(`SeatKind` LOCAL / REMOTE / BOT / SCRIPTED), `has_kind(kind)`, `is_lesson()`,
+`is_lobby_bot()`,
+`rematch()` (`Rematch` NONE / IMMEDIATE / NEGOTIATED), `table()`,
+`seat_count()`, and the signal `changed`, fired only when the Table, a
+seat's fill or the viewer actually changed. Bot, lesson, lobby bot and
+hotseat are seat fills, not Tables: hotseat is two LOCAL seats, a lesson a
+SCRIPTED seat, the lobby bot a tag on a BOT fill.
+
+- **Geometry is read, never copied.** The Table, the seats, their order and
+  isolation come from `GameSession.game_state` on every call. A client has
+  no GameState and assumes Head-to-head, one seat per fill, until online All
+  Together (hunterdurbin/godzilla-sim-issue-tracker#236) puts the table on
+  the wire; StateCodec is unchanged.
+- **Fills come from `SeatFillPolicy`**, the only code that reads
+  NetworkManager / SessionConfig for them (`check_table_view_reads.py`: a
+  ratchet). A policy reads the singletons once, when made
+  (`SeatFillPolicy.local(config)`, `SeatFillPolicy.server(seat_count)`), as
+  the old flags were set once (NetworkManager's mode changes under a live
+  lobby-bot board); `policy.fills(n)` gives one fill per seat of an n-seat
+  match. GameBoard calls `GameSession.bind_table(session_config_override)`
+  first thing in `_ready`; whose side it shows is the view's `viewer()`. The
+  dedicated server's HeadlessBoard calls `bind_server_table(seat_count)`:
+  every seat REMOTE, `viewer()` -1. The harness stub calls
+  `bind_seated_table(seat)` when the server seats it (it has no
+  NetworkManager seat; session tests call it too): its seat LOCAL, the other
+  REMOTE.
+  `start_host_session` refills the view
+  from the policy, one fill per seat of the GameState it runs (a loaded All
+  Together save seats more than the two filled before it), then `changed`
+  fires if anything differs; `mark_client_started` calls `table.refresh()`.
+- **`TableView.for_fills(state, fills, viewer)`** builds one without a
+  session: tests and the replay viewer. A fill is a typed
+  `TableView.Fill.new(kind, lobby_bot = false)` (the tag sticks only on a
+  BOT).
+- **Calls before binding** return -1 / [] / false, with no error; `kind` of
+  a seat off the Table is REMOTE (nobody here plays it). A seat **of** the
+  Table with no fill is a policy bug: `push_error`, and `kind` answers
+  `TableView.UNFILLED_KIND` (BOT: nobody here, nobody remote), never REMOTE,
+  so a local game can't read as online.
+- **`changed`** compares the Table, every seat's kind and lobby-bot tag, and
+  the viewer. The tag counts because `is_lobby_bot()` is one of the view's
+  answers: a listener that re-reads on `changed` must not miss it.
+- **Spectators** (planned, not built) are a viewer with no LOCAL fill:
+  `acting_seat()` -1, every seat `is_remote`. Whether `shows_hand` shows them
+  hidden cards is a rules decision for later, in that one function.
+- **Kept out:** host or client (the "send to peers" sites keep asking
+  `NetContext.is_host()`) and the mobile layout (`MobileLayout`). The board's
+  old `is_multiplayer_game` sends (broadcast state, logs, chat, highlights,
+  the effect stack, game end, concede, the client's commands port) ask
+  `has_remote_seats()` (the same value) with `NetworkManager.is_host()` where
+  they did: candidates for "broadcast if any seat is remote" moving into
+  MultiplayerSync.
+- **Reading it.** A board module keeps `BoardModule.find_table(self)` from
+  its `_ready` (the same object for the session's lifetime), the one place
+  an unbound view comes from; GameBoard, which owns the session, reads
+  `session.table`. GameBoard's seat flags are gone
+  (`_is_lobby_bot`, `is_hotseat_game`, `is_lesson_game`, `is_bot_game`,
+  `is_multiplayer_game`), and so are its `acting_seat()` forwarder and
+  `head_to_head_opponent_seat()` (modules ask the view), and its
+  `current_seat()`: whose turn it is is the session's
+  `match.current_seat()` (MatchView, § The match view: the engine's on
+  host/solo, the last state broadcast's on a client; not in the view's
+  source, which a client lacks). Its `opponent_row_seats()` went
+  too: the row's left-to-right order is the screen's, not a seat question,
+  so BoardTargets reads `all_together_layout.row_seats()`. `1 - <player id>`
+  in scenes/ is banned (`check_table_view_reads.py`). That completes T3a.
+  T3b (hunterdurbin/godzilla-sim-issue-tracker#264) is complete too:
+  GameBoard's `local_player_id` (a copy of `viewer()`) is deleted, and the
+  view's `viewer()` is the only answer to "whose side does this screen show"
+  (the session layer, the dedicated server, the harness, the board and its
+  modules all ask it). Outside NetworkManager (the network's seat, pre-Table
+  state) the name is banned in scripts/, scenes/ and tests/
+  (`check_table_view_reads.py`). SeatContainer still resolves its LOCAL
+  seat from `NetworkManager.local_player_id`: its callers (HandSortButton,
+  BoundLabel, and the PlayerBoard it instantiates, whose `viewer_seat` it
+  sets and re-sets on a side swap: hunterdurbin/godzilla-sim-issue-tracker#286)
+  resolve in their own `_ready`, before GameBoard binds the view. Hotseat is
+  `acting_seat()`
+  following the turn seat, `plays_every_seat()` ("every seat is LOCAL") for
+  the log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a
+  lesson's SCRIPTED seat is not a BOT;
+  online is `has_remote_seats()` for the table, `is_remote(seat)` for one
+  seat's prompt or panel (a seat field that idles at -1 keeps
+  `has_remote_seats()` and the viewer compare), `rematch()` for how a
+  rematch starts. Tests:
+  `tests/unit/session/test_table_view.gd`, `test_seat_fill_policy.gd`.
+- **Beyond the decided interface** (maintainability-patterns.md § T3 names
+  none of these; why each exists):
+  - `bind(fills, viewer)`: how a session installs fills; the doc gives only
+    `for_fills`, which needs a view it owns.
+  - `refresh()`: re-reads the GameState's Table on a new match or rematch,
+    so `changed` can fire without a rebind (a client's first state).
+  - `TableView.Fill.new(kind, lobby_bot)`: the doc's lobby bot is "a tag on
+    a BOT fill", and a tag needs a typed value beside the kind.
+  - `is_lobby_bot()`: one table-wide query (user decision, not per seat):
+    the waiting lobby is the screen's, whichever seat the bot fills.
+  - `has_kind(kind)`: the one scan `has_remote_seats`, `is_lesson` and the
+    old `is_bot_game` share, instead of each caller looping `kind()`.
+  - `plays_every_seat()`: the hotseat question ("every seat is played at
+    this screen", the log viewer's); the doc's interface had no query for it.
+  - `is_other_seat_here(seat)`: a seat played at this screen that is not the
+    viewer's (hotseat's other seat, the bot's or the lesson script's): the
+    hand SelectionController collapses during a placement step. It was
+    `not is_remote(seat) and seat != <the board's viewer copy>` at three
+    sites.
+  - `is_played_here(seat)`: a person plays the seat at this screen (its
+    fill is LOCAL; off the Table `kind()` answers REMOTE, so no seat check
+    of its own). The turn outline and toast ask it, so in hotseat every
+    seat's turn is "YOUR TURN" while a bot's, a lesson script's or a remote
+    seat's is the opponent's (hunterdurbin/godzilla-sim-issue-tracker#284,
+    user decision); with "opponent's turn only" a hotseat table shows no
+    indicator. It was `pid == <viewer>`, which in hotseat called seat 1's
+    turn the opponent's; `acting_seat()` would have read
+    `current_player_id` and depended on when the tracker drains. It sits
+    beside `shows_hand(seat)`, which answers the same today, because the
+    questions differ: whose turn this screen announces as its own, and
+    whose hand it may show. They part once Spectators (a shown hand, no
+    seat of one's own) or open hands (a shown hand that is not played
+    here) exist, and each then changes alone.
+  - `head_to_head_opponent_seat(seat = viewer())`: the one opponent at a
+    Head-to-head table, -1 at All Together (no one opponent). What only
+    Head-to-head has asks it: the opponent hand and its buttons, the mobile
+    layout's other board, a client's one peer (chat, rematch deck), the
+    pad's opponent-hand row. It was GameBoard's
+    (`-1 if all_together_layout.active else 1 - <the viewer>`) and the
+    `1 - x` idioms; `opponents_of(seat)[0]` would silently pick one opponent
+    at All Together.
+  - `is_head_to_head()`: which game the board starts (Head-to-head's
+    first-player chooser vs All Together's drawn first player) and whether
+    there is one opponent, asked as a yes/no instead of comparing `table()`
+    with `GameState.Table` at each site; false before binding, like every
+    unbound answer.
+  - `GameSession.bind_table(config)` / `bind_server_table(seat_count)` /
+    `bind_seated_table(seat)`: the doc places the view on the session but
+    says nothing of who fills it; these are the adapters (a screen, the
+    dedicated server, a screen seated with no NetworkManager seat: the
+    harness stub, the issue's "the stub sets `session.local_seat`", and
+    session tests; a real client GameBoard calls `bind_table`).
+    `bind_seated_table` binds Head-to-head's two seats; online All Together
+    (hunterdurbin/godzilla-sim-issue-tracker#236) will need the seat count.
+  - `BoardModule.find_table(node)`: how a module reaches the session's view
+    without `_board`, like `find_router` / `find_multiplayer_sync`.
+
+## The match view (`MatchView`)
+
+`GameSession.match: MatchView` answers what the board shows, without the
+reader asking who runs the engine (GLOSSARY: MatchView;
+hunterdurbin/godzilla-sim-issue-tracker#277): `has_state()`, `seat_count()`,
+`player(seat)` / `players()`, `current_seat()` (whose turn it is; it took over
+GameSession's `current_seat()`), `turn_number()`, `phase()`,
+`seat_displays()` (one `MatchView.SeatDisplay` per seat: the player and what
+`PlayerBoard.sync_to_state` draws — the CP / threat / monster CP labels'
+modifiers, the zone and strategy CP modifiers, the zone rank modifiers, the
+hand's cost modifiers and CP previews, the badge marks), `threat_mod(seat)`,
+`zoom_entries(seat, location, index)`, and what the turn seat can play:
+`playable()` (the action context's shape: `valid_actions`, `battle_cards`,
+`battle_zones` per card instance id, `strategy_cards`, `monster_cards`,
+`rage_cards`, `invade_cards`) and `battle_zones(seat, card_id)`.
+
+- **Two adapters.** `HostMatchView` reads the session's engine on every call
+  (TurnManager, effect handler, rules); `ClientMatchView`
+  (`GameSession.client_match`) holds the last state broadcast and action
+  context a client received. `match` is the host adapter while the session
+  runs a TurnManager and the client one otherwise, so read it fresh.
+- **The host's broadcast is the client's view.** MultiplayerSync's
+  `_rpc_receive_state` hands the decoded state to
+  `client_match.apply_snapshot(data, viewer)` and
+  `_rpc_receive_action_context` the playable data to `receive_playable`,
+  before calling the ClientBoard port (whose signatures are unchanged, so
+  the stub and headless boards need nothing); MatchHost sends a remote turn
+  seat `match.playable()` as its action context. The wire format
+  (StateCodec) is untouched.
+- **Written by the session's reception, not the port.** MultiplayerSync's
+  client side writes into `client_match`, so all three boards that take a
+  ClientBoard port (GameBoard, the harness stub, the headless board) get it
+  with no port change; a port adapter never stores the snapshot itself.
+- **Not in the view: `client_stats_*`.** `client_stats_opponent_hand`,
+  `client_stats_deck_names` and `client_stats_decklists` stay on
+  GameSession on purpose: they feed the disconnect stats report
+  (EndGameController), not the board.
+- **Sizes.** The host shows no counter labels for seats past 1
+  (`ModifierBreakdown.counter_labels` is Head-to-head only, until
+  hunterdurbin/godzilla-sim-issue-tracker#233); the client sizes itself from
+  the snapshot (one seat per broadcast player) and answers the same no-label
+  values past the end of a list. Before the first broadcast a client board
+  stands in a blank seat each (`client_match.seat_blanks`).
+- **Reset.** `client_match` resets itself on `match_reset` (GameSession
+  connects it): blank seats, nothing playable, and the next broadcast draws
+  the monster gradients again (`gradients_applied`). The turn number and
+  phase stay the last match's until the next broadcast, so the turn label
+  does not flash "Turn 0" during a client's rematch; a key a broadcast
+  lacks keeps its last value too.
+- **Shared helpers.** `MatchView.entry_or(list, seat, fallback)` (a
+  per-seat list's entry, or the no-label value past its end) and
+  `MatchView.badge_marks(zone_cp, threat, zone_total_cp)` serve both
+  adapters.
+- **Readers.** GameBoard's `_sync_boards` and the client monster
+  gradients; LookController, LogOutline, MobileLayout's CP tray,
+  SelectionController (its playable lists, drag targets, battle zones,
+  restored buttons), TurnTrackerModule, EndGameController's client
+  stats, ThreatDisplay, BoundLabel / SessionBoundLabel, the bug report,
+  MatchHost and EffectUIRouter (the turn seat), AllTogetherLayout, and the
+  harness (headless test client, online pilot).
+- **Tests.** `tests/unit/session/test_match_view.gd` is the adapter contract:
+  a host match (Head-to-head, and a 3-seat All Together one), its state
+  broadcast taken in by a client's real MultiplayerSync, and both adapters
+  answering the same display records, turn seat, turn and phase for every
+  seat and the same zoom entries; each adapter's playable data and battle
+  zones for the turn seat are checked against the RulesEngine queries
+  directly.
 
 ## Automated seats and LESSON mode
 
@@ -72,10 +427,10 @@ board disables the action panel and skips confirmations on its turn —
 whatever drives the seat (BotPlayer, the lesson runner's PlayerInput)
 answers. For a LESSON config `start_host_session` installs a
 `LessonPlayerInput` (`scripts/tutorial/README.md`): it answers the scripted
-seat from the lesson script and never asks for phase-step confirmations.
+seat from the lesson script and never asks for phase-advance confirmations.
 A LESSON board also hides the scripted seat's hand and hidden log
 cards, records no replay and swaps the system menu
-(`SystemMenuController.setup_lesson_menu`: Restart and Exit lesson emit
+(`SystemMenuController.setup`: Restart and Exit lesson emit
 `GameBoard.lesson_restart_requested` / `lesson_exit_requested`)
 (hunterdurbin/godzilla-sim-issue-tracker#186, ADR 0009). Tests:
 `tests/unit/session/test_automated_seat.gd`,
@@ -89,10 +444,26 @@ still never broadcast.
 Match facts both peers know live on GameSession, not on a board:
 `first_player_id` and `match_clock` (`MatchClock`), cleared for a rematch
 by `reset_match_facts()`; the sub-phase comes from
-`game_state.current_sub_phase`. The one board field the session layer still
-reads is `_board.local_player_id` (MultiplayerSync, EffectUIRouter).
+`game_state.current_sub_phase`.
 
-Multiplayer battle_zones are per-card (`compute_playable_data()` sends a
+**The match reset.** `GameSession.reset_match()` starts the session's next
+match afresh on any peer: it clears the match facts, then emits
+`match_reset`, on which every module holding match state resets itself
+(hunterdurbin/godzilla-sim-issue-tracker#276) — MultiplayerSync its delta
+streams and in-flight prompt, EffectUIRouter its ability banner, and on the
+board each module its own (`scenes/board/modules/README.md`). A host's
+rematch runs it inside MatchHost's `restart()` / `prepare_restart()`
+(hunterdurbin/godzilla-sim-issue-tracker#275), once, before the old match is
+torn down and the next one built; a client's runs it when the host tells it
+to (`GameBoard.execute_rematch`). Tests: `tests/unit/session/test_session_match_reset.gd`,
+`tests/unit/board/test_match_reset.gd`.
+
+The session layer reads no board field:
+MultiplayerSync and EffectUIRouter ask `table.viewer()` for whose side this
+screen shows (hunterdurbin/godzilla-sim-issue-tracker#264).
+
+Multiplayer battle_zones are per-card (`match.playable()`, the action context's
+playable data, sends a
 Dictionary card-id → zones, not a flat array).
 
 ## The send port (`MatchCommands`)
@@ -111,11 +482,17 @@ and never ask who runs the engine.
 | `LocalMatchCommands` | GameSession's default; GameBoard re-installs it on a host / solo board with its FirstPlayerUI as the first-player sink | `session.turn_manager.submit_action`, `session.player_input.resolve_*` (read per call; an answer with no live PlayerInput is dropped) |
 | `RemoteMatchCommands` | GameBoard `_ready` on a client | `MultiplayerSync.send_to_host(_rpc_X, args)`: `_rpc_submit_action` / `_rpc_<kind>_resolved`, wire format as the host decodes it (a dismissed reveal sends nothing) |
 
+`resolve_opponent_choice(seat)` (All Together's `choose_opponent`,
+OpponentChoiceAsk; hunterdurbin/godzilla-sim-issue-tracker#232) has no
+remote adapter yet: the table is host / solo only
+(hunterdurbin/godzilla-sim-issue-tracker#211 row 5), so
+`RemoteMatchCommands` keeps the base no-op and no RPC carries it.
+
 On the board, nothing calls the port but `BoardInputRouter`
 (`scenes/board/modules/board_input_router.gd`, ADR 0009,
 hunterdurbin/godzilla-sim-issue-tracker#178): input handlers build a
 `BoardIntent` (`PLAY`, `END_MAIN`, `ANSWER` with the `resolve_<kind>` name
-as `prompt`, `CONFIRM_STEP`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
+as `prompt`, `CONFIRM_ADVANCE`, `CHOOSE_FIRST_PLAYER`, `CONCEDE`) and
 `submit` it; the router's executor resolves hand indices from the card ids,
 runs the board's `_before_action_sent` bookkeeping for a game action and
 calls the port. The steps toward one — an action button (`BEGIN_ACTION`),
@@ -127,8 +504,10 @@ played into, sent as the action's `strategy_index` and validated by the host,
 rule 10.5.2.1.3, hunterdurbin/godzilla-sim-issue-tracker#189), a multi-pick
 toggle (`TOGGLE_PICK`),
 `CANCEL`, `BEGIN_END_MAIN` — are staging intents through the same policy,
-run by SelectionController's state machine
-(hunterdurbin/godzilla-sim-issue-tracker#179).
+run by the board's open ask (BoardAsks: the play stages and engine prompts,
+hunterdurbin/godzilla-sim-issue-tracker#179,
+hunterdurbin/godzilla-sim-issue-tracker#260; a drag pickup by
+SelectionController).
 The gallery overlays (deck search, card select, deck
 arrange, rank-up, reveal) answer the same way
 (hunterdurbin/godzilla-sim-issue-tracker#183): EffectUIRouter hands each
@@ -158,7 +537,9 @@ outside the adapters (and MultiplayerSync's host-side decode), and on a
 port call in `scenes/` outside BoardInputRouter (or in EffectUIRouter, but
 for that reveal auto-dismiss). Other sends
 (prompts and lifecycle — chat, concede, rematch, resync) still call
-`_sync._rpc_X.rpc(...)` directly. Adapters are unit-tested in
+`_sync._rpc_X.rpc(...)` directly, except the game end and the replay, which
+go through `send_game_ended` and `send_replay` (recorded for a resync after
+game over, whose re-send to the one returning peer is `send_to_peer`). Adapters are unit-tested in
 `tests/unit/session/test_match_commands.gd`.
 
 ## Conventions

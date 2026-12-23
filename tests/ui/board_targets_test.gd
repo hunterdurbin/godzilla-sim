@@ -10,8 +10,10 @@ extends Node
 ## FAB is collapsed (the #156 mobile stall).
 ##
 ## Run:
-##   godot --headless --quit-after 6000 res://tests/ui/BoardTargetsTest.tscn
+##   tests/ui/run_ui_tests.sh <godot> BoardTargetsTest
 ## Prints BOARD_TARGETS_TEST_PASS on success.
+
+const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 
 ## The convention names of docs/tutorial/README.md § Conventions, written
 ## out by hand (the independent source of truth; the scrape below adds the
@@ -27,6 +29,8 @@ const BOARD_NAMES: Array[String] = ["Player1Hand", "Player2Hand",
 const TRACKER_PHASES: Array[String] = ["P1Start", "P1StartDraw", "P1StartDiscard",
 		"P1StartReset", "P1Main", "P1Counter", "P1CounterCheck", "P1End",
 		"P1EndAdvance", "P1EndRefill"]
+## Marks the wait part of a lesson step line; the scrape stops there.
+const WAITS_FOR := "*waits for:*"
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 ## Action-panel convention name -> GameBoard button property.
 const BUTTONS := {
@@ -38,7 +42,7 @@ const BUTTONS := {
 	"ActionPanel/Row2/EndMain": "btn_end_main",
 }
 
-var _settings_mobile_before: bool = false
+var _settings: Dictionary = {} # SettingsOverride snapshot
 var _local_pid_before: int = -1
 var _failures: int = 0
 
@@ -55,14 +59,17 @@ func _check(ok: bool, message: String) -> void:
 
 
 func _ready() -> void:
-	_settings_mobile_before = GameSettings.use_mobile_layout
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
+	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
+	_settings = SettingsOverride.enter_memory_only()
 	_local_pid_before = NetworkManager.local_player_id
 	await get_tree().process_frame # root is busy adding this scene
 	await _run_layout("desktop P1 local", false, 0)
 	await _run_layout("desktop P2 local", false, 1)
 	await _run_layout("mobile P1 local", true, 0)
 	await _run_layout("mobile P2 local", true, 1)
-	GameSettings.use_mobile_layout = _settings_mobile_before
+	SettingsOverride.restore(_settings)
 	NetworkManager.local_player_id = _local_pid_before
 	if _failures == 0:
 		print("BOARD_TARGETS_TEST_PASS")
@@ -79,8 +86,9 @@ func _run_layout(label: String, mobile: bool, local_pid: int) -> void:
 	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(board)
 	await _tick(40) # solo game boot + (mobile) restyle settle
-	_check(board._is_mobile_layout == mobile, "%s: mobile layout is %s" % [label, board._is_mobile_layout])
-	_check(board.local_player_id == local_pid, "%s: local seat is %d" % [label, board.local_player_id])
+	_check(board.mobile.is_mobile_layout == mobile, "%s: mobile layout is %s" % [label, board.mobile.is_mobile_layout])
+	var viewer: int = board.session.table.viewer()
+	_check(viewer == local_pid, "%s: local seat is %d" % [label, viewer])
 	var targets: BoardTargets = board.get_node_or_null("BoardTargets") as BoardTargets
 	_check(targets != null, "%s: GameBoard has no BoardTargets module" % label)
 	if targets != null:
@@ -111,7 +119,9 @@ func _all_names() -> Array[String]:
 
 
 ## Every backticked name on a lesson step line (`N. **explain** · ...` /
-## `N. **action** · ...`) in docs/tutorial/*.md.
+## `N. **action** · ...`) in docs/tutorial/*.md, up to its "*waits for:*":
+## what follows names a wait moment (`end_refill`), not a spotlight
+## (hunterdurbin/godzilla-sim-issue-tracker#303).
 func _lesson_spotlight_names() -> Array[String]:
 	var out: Array[String] = []
 	var step_line := RegEx.create_from_string("^\\s*\\d+\\. \\*\\*(explain|action)\\*\\*")
@@ -127,7 +137,8 @@ func _lesson_spotlight_names() -> Array[String]:
 		for line in text.split("\n"):
 			if step_line.search(line) == null:
 				continue
-			for m in ticked.search_all(line):
+			var spotlight_part: String = line.get_slice(WAITS_FOR, 0)
+			for m in ticked.search_all(spotlight_part):
 				var token := m.get_string(1)
 				if token not in out:
 					out.append(token)
@@ -147,9 +158,10 @@ func _check_names(label: String, board: Node, targets: BoardTargets) -> void:
 ## P1 = Player1Board); the local seat is the bottom board.
 func _check_seats(label: String, board: Node, targets: BoardTargets) -> void:
 	var mid_y: float = board.get_viewport().get_visible_rect().size.y / 2.0
+	var viewer: int = board.session.table.viewer()
 	for seat in [0, 1]:
-		var seat_board: Control = board.player1_board if seat == 0 else board.player2_board
-		var bottom: bool = seat == board.local_player_id
+		var seat_board: Control = board.board_for(seat)
+		var bottom: bool = seat == viewer
 		for node in SEAT_NODES:
 			var target_name := "P%d.%s" % [seat + 1, node]
 			var control := targets.control_of(target_name)
@@ -158,9 +170,9 @@ func _check_seats(label: String, board: Node, targets: BoardTargets) -> void:
 		var zone := targets.rect_of("P%d.Zone4" % (seat + 1))
 		_check((zone.get_center().y > mid_y) == bottom,
 			"%s: P%d.Zone4 drawn on the wrong side (%s)" % [label, seat + 1, zone])
-	_check(targets.side_for_pid(board.local_player_id) == "bot",
+	_check(targets.side_for_pid(viewer) == "bot",
 		"%s: local seat is not the bottom side" % label)
-	_check(targets.board_for_side("bot") == (board.player1_board if board.local_player_id == 0 else board.player2_board),
+	_check(targets.board_for_side("bot") == (board.board_for(viewer)),
 		"%s: bottom board is not the local seat's" % label)
 
 
@@ -169,12 +181,12 @@ func _check_buttons(label: String, board: Node, targets: BoardTargets, mobile: b
 		var button: Button = board.get(BUTTONS[target_name])
 		_check(targets.control_of(target_name) == button,
 			"%s: %s does not resolve to %s" % [label, target_name, BUTTONS[target_name]])
-	var fab: Control = board.get_node("MobileLayout").fab_main_button() if mobile else null
+	var fab: Control = board.mobile.fab_main_button() if mobile else null
 	# End Main is a standalone pill on mobile, never behind the FAB.
 	_check(targets.press_target("ActionPanel/Row2/EndMain") == board.btn_end_main,
 		"%s: End Main press target is not the End Main button" % label)
 	if mobile:
-		_check(not board.get_node("MobileLayout").fab_expanded(), "%s: FAB starts expanded" % label)
+		_check(not board.mobile.fab_expanded(), "%s: FAB starts expanded" % label)
 		_check(targets.press_target("ActionPanel/Row1/PlayBattle") == fab,
 			"%s: collapsed FAB: Play Battle press target is not the FAB" % label)
 		_check(targets.rect_of("ActionPanel/Row1/PlayBattle") == PlayerBoardScript.drawn_rect(fab),
@@ -203,15 +215,15 @@ func _check_groups_and_cards(label: String, board: Node, targets: BoardTargets) 
 	_check(targets.control_of("NoSuchThing") == null and not targets.rect_of("NoSuchThing").has_area(),
 		"%s: an unknown name resolved" % label)
 	# card <id> @ <where>: a card in P1's hand and P1's monster in its zone.
-	var hand: Node = board.player1_hand
+	var hand: Node = board.hand_for(0)
 	_check(hand.managed_cards.size() > 0, "%s: P1 has no hand cards" % label)
 	if hand.managed_cards.size() > 0:
 		var card: Control = hand.managed_cards[0]
 		var card_id := CardUtils.base_id(card.card_data)
 		_check(targets.control_of("card %s @ Player1Hand" % card_id) == card,
 			"%s: card %s @ Player1Hand did not resolve to the hand card" % [label, card_id])
-	var monster_zone := int(board._session.turn_manager.game_state.players[0].monster_zone)
-	var zone_card: Control = board.player1_board.zone_slots[monster_zone - 1].get_card()
+	var monster_zone := int(board.session.turn_manager.game_state.players[0].monster_zone)
+	var zone_card: Control = board.board_for(0).zone_slots[monster_zone - 1].get_card()
 	if zone_card != null and "card_data" in zone_card:
 		var monster_id := CardUtils.base_id(zone_card.card_data)
 		_check(targets.control_of("card %s @ P1.Zone%d" % [monster_id, monster_zone]) == zone_card,
@@ -222,7 +234,7 @@ func _check_groups_and_cards(label: String, board: Node, targets: BoardTargets) 
 
 ## Opened, the FAB and the trays give way to the elements themselves.
 func _check_mobile_reveal(label: String, board: Node, targets: BoardTargets) -> void:
-	var mobile: Node = board.get_node("MobileLayout")
+	var mobile: MobileLayout = board.mobile
 	_check(targets.press_target("TurnTracker/P1Main") == mobile.tracker_toggle_button(),
 		"%s: closed tray: P1Main press target is not the tracker tab" % label)
 	_check(targets.press_target("LogPanel") == mobile.log_toggle_button(),
@@ -238,5 +250,5 @@ func _check_mobile_reveal(label: String, board: Node, targets: BoardTargets) -> 
 	_check(targets.rect_of("TurnTracker/P1Main") == PlayerBoardScript.drawn_rect(label_node).abs(),
 		"%s: open tray: P1Main spotlight is not the label" % label)
 	mobile.set_tracker_tray_open(false)
-	mobile._collapse_fab_instant()
+	mobile.collapse_fab_instant()
 	await _tick(5)

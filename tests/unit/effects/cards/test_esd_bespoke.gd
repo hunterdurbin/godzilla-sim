@@ -1278,19 +1278,21 @@ func test_esd04_003_enter_returns_godzilla_vs_destoroyah_from_discard() -> void:
 	assert_int(p0.discard_pile.size()).is_equal(1)
 
 
-func test_esd04_003_enter_may_skip_and_is_silent_without_target() -> void:
+func test_esd04_003_enter_is_mandatory_and_silent_without_target() -> void:
+	# JA SD04-003: 「…を１枚手札に戻す」 (no 「まで」) — returning 1 is not optional.
 	var monster := Real.instance("ESD04-003")
+	var gvd := Real.instance("EBP04-083")
 	var state := States.make_state({"p0": {"current_monster": monster}})
 	var p0 := state.players[0]
-	p0.discard_pile = [Real.instance("EBP04-083")]
+	p0.discard_pile = [gvd]
 	var input := ScriptedPlayerInput.new()
-	input.answers = {"search_cards": [{}]}
+	input.answers = {"search_cards": [{"id": gvd.get("id")}]}
 	var s := States.make_session(state, input)
 
 	s["effect_handler"].dispatcher.trigger_enter(0, monster)
 	await s["effect_handler"].check_timing.resolve()
-	assert_int(p0.hand.size()).is_equal(0)
-	assert_int(p0.discard_pile.size()).is_equal(1)
+	assert_bool(input.calls[0]["allow_skip"]).is_false()
+	assert_int(p0.hand.size()).is_equal(1)
 
 	p0.discard_pile = [Cards.strategy(3, "OTHER")]
 	s["effect_handler"].dispatcher.trigger_enter(0, monster)
@@ -1467,7 +1469,7 @@ func test_esd05_002_empty_deck_destroys_nothing() -> void:
 	assert_bool(state.players[1].zone_has_cards(0)).is_true()
 
 
-# --- ESD04-001: Destoroyah Juvenile Form — Dominate, end start: battle card
+# --- ESD04-001: Destoroyah Larva Form — Dominate, end start: battle card
 # --- from hand → deck bottom, draw 1 ---
 
 
@@ -1880,7 +1882,7 @@ func test_esd03_003_does_not_fire_on_own_counter_phase() -> void:
 	assert_bool(state.players[1].zone_has_cards(2)).is_true()
 
 
-# --- ESD05-005: Constructed Future — owner marks own battle cards lowest rank
+# --- ESD05-005: Engineered Future — owner marks own battle cards lowest rank
 # --- first (multi-zone prompt); if 3 are truly destroyed, play a highest-rank
 # --- battle card from discard; "when destroyed" triggers resolve last ---
 

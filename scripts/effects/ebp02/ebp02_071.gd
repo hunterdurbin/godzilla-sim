@@ -11,7 +11,8 @@ extends CardEffect
 ## Edge cases: None
 ## Rules: None
 ## Interactions: None
-## Implementation notes: None
+## Implementation notes: PICK_ANY (docs/adr/0011): at an All Together table
+## each card destroyed may belong to any opponent in the pool (AT-6.2.3).
 
 
 func get_bot_tags() -> Array[String]:
@@ -31,21 +32,22 @@ func on_enter(ctx: EffectContext) -> void:
 	var option_ids: Array[int] = []
 
 	# Option 0: Destroy 3 rank 4 or lower (if targets exist)
-	var has_r4_targets: bool = not ctx.effect_handler.get_zones_in_rank_range(ctx.opponent.player_id, -1, 4).is_empty()
+	var has_r4_targets: bool = _any_in_rank_range(ctx, 4)
 	if has_r4_targets:
 		options.append(tr("STR_EFF_EBP02_071_CHOICE_A"))
 		option_ids.append(0)
 
 	# Option 1: Awakening6 — Destroy 2 rank 6 or lower
 	if ctx.is_awakening(6):
-		var has_r6_targets: bool = not ctx.effect_handler.get_zones_in_rank_range(ctx.opponent.player_id, -1, 6).is_empty()
+		var has_r6_targets: bool = _any_in_rank_range(ctx, 6)
 		if has_r6_targets:
 			options.append(tr("STR_EFF_EBP02_071_CHOICE_B"))
 			option_ids.append(1)
 
 	# Option 2: Awakening8 — Destroy 1 any battle card
 	if ctx.is_awakening(8):
-		var has_any_target: bool = not ctx.opponent.get_battle_card_zone_indices().is_empty()
+		var has_any_target: bool = ctx.opponents.any(
+				func(opp: PlayerState) -> bool: return not opp.get_battle_card_zone_indices().is_empty())
 		if has_any_target:
 			options.append(tr("STR_EFF_EBP02_071_CHOICE_C"))
 			option_ids.append(2)
@@ -66,17 +68,23 @@ func on_enter(ctx: EffectContext) -> void:
 
 	match chosen_id:
 		0:
-			await ctx.effect_handler.destroy_zone_targets(
-				ctx.owner.player_id, ctx.opponent,
-				func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) <= 4,
+			await ctx.effect_handler.destroy_zone_targets_among(
+				ctx.owner.player_id, ctx.opponents,
+				func(card: Dictionary, pid: int) -> bool: return ctx.field_rank(card, pid) <= 4,
 				3, tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 4)
 		1:
-			await ctx.effect_handler.destroy_zone_targets(
-				ctx.owner.player_id, ctx.opponent,
-				func(card: Dictionary) -> bool: return ctx.field_rank(card, ctx.opponent.player_id) <= 6,
+			await ctx.effect_handler.destroy_zone_targets_among(
+				ctx.owner.player_id, ctx.opponents,
+				func(card: Dictionary, pid: int) -> bool: return ctx.field_rank(card, pid) <= 6,
 				2, tr("STR_EFF_DESTROY_OPP_RANK_LOWER_FMT") % 6)
 		2:
-			await ctx.effect_handler.destroy_zone_target(
-				ctx.owner.player_id, ctx.opponent,
-				func(_card: Dictionary) -> bool: return true,
+			await ctx.effect_handler.destroy_zone_target_among(
+				ctx.owner.player_id, ctx.opponents,
+				func(_card: Dictionary, _pid: int) -> bool: return true,
 				tr("STR_EFF_DESTROY_OPP_BATTLE"))
+
+
+func _any_in_rank_range(ctx: EffectContext, max_rank: int) -> bool:
+	## Whether any opponent in the pool has a battle card of rank max_rank or lower.
+	return ctx.opponents.any(func(opp: PlayerState) -> bool:
+		return not ctx.effect_handler.get_zones_in_rank_range(opp.player_id, -1, max_rank).is_empty())

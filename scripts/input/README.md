@@ -127,14 +127,30 @@ Related pieces elsewhere:
   `"hand"`/`"opp_hand"`/`"tracker"` sentinels expand at build time
   (nearest-card-by-X fan entry). @tool-safe and pure — unit tests and the
   editor overlay feed it fake rects.
+  **All Together** (ctx `row_boards` ≥ 2; hunterdurbin/godzilla-sim-issue-tracker#232,
+  hunterdurbin/godzilla-sim-issue-tracker#211 row 22): the `top_*` table is
+  copied once per opponent board of the row, `top0_*` (the next player, left)
+  … `top<n-1>_*` (the previous player, right), BoardTargets resolving each
+  to its seat. Right off a board's right column (monster deck / strategy
+  column) enters the next board's left column (discard / deck) and left
+  comes back; the row's top line has nothing above it; the row's lower line
+  and your board's upper line meet at the nearest element by center X
+  (`ROW_LOWER_LINE` / `BOT_UPPER_LINE`), and every other edge into the
+  two-seat `top` board (log, system column, stack, tracker) goes to its
+  nearest copy. The opponents' hands are no cursor stops there (face down
+  over their own boards; no `opp_hand_<i>` row) and the acting hand is the
+  bottom fan. Tests: `tests/unit/gamepad/test_board_nav_graph.gd`
+  (`test_all_together_*`).
 - `scenes/board/modules/gamepad_board_nav.gd` — board cursor driven by the
   graph; consumes `pad_nav_*`/`pad_confirm`/`pad_end_main`/LT/RT and names
   the element under the cursor to `BoardInputRouter` (ADR 0009,
   hunterdurbin/godzilla-sim-issue-tracker#182), which makes the intent a
   click there makes: `press_button` (a router-owned button runs its own
-  handler, a choice button answers; chrome — hand sort/toggles, trays,
+  handler, a choice button is the open ChoiceAsk's CHOICE_OPTION gesture
+  (`SelectionController.press_choice_button`), so it answers; chrome — hand sort/toggles, trays,
   menus — is the one press still synthesized, inside the router),
-  `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked`, and
+  `pick_hand_card`, `zone_slot_clicked` / `strategy_slot_clicked` /
+  `pile_clicked` / `place_zoomed`, and
   `play_hand_card` for the hovered play (A / LT / RT on a hand card in free
   browse: `BEGIN_ACTION` with `source=pad`, then the card's pick; a pick the
   IntentPolicy refuses is refused, and a card the action's card pick would
@@ -143,8 +159,11 @@ Related pieces elsewhere:
   hunterdurbin/godzilla-sim-issue-tracker#184). The nav fakes no pointer
   press — `pressed.emit()`, `simulate_click()` or `select_card_at()` in it
   fails `scripts/tools/check_board_intents.py`. Free-browse A on a slot,
-  the discard or the monster deck still calls the board's click handler
-  (it opens a viewer — looking, no intent). **THE FOCUS INVARIANT**: while
+  the discard or the monster deck makes the click the pointer makes there
+  (the router's order: the F4 editor, an ask that takes the slot, else a
+  read-only `INSPECT`, which opens LookController's viewer), and Y on a
+  slot or the discard pile its `place_zoomed` (an `INSPECT` zoom;
+  hunterdurbin/godzilla-sim-issue-tracker#279). **THE FOCUS INVARIANT**: while
   the board is the top focus context, no control holds real focus (its
   provider answers null) — mirrored `ui_*` events therefore can't
   double-drive anything. Pad A still arrives twice (`pad_confirm` + the
@@ -158,18 +177,44 @@ Related pieces elsewhere:
   click lands on its button) — otherwise the `ui_*` mirrors walk a second
   focus ring around the panel next to the cursor. Provider-backed contexts
   re-grab via the deferred `refocus()`.
-  Prompts (`SelectionController.selection_context_changed`) pick where the
-  cursor lands and which elements confirm acts on. Zone and strategy
-  targeting (`card_to_zone`/`zone_target`/`zones_target`/`strategy_target`)
+  The open ask (BoardAsks: an engine prompt or a play stage; GameBoard
+  announces it as `SelectionController.selection_context_changed`, mode =
+  its kind) picks where the cursor lands and which elements confirm acts
+  on. Zone and strategy targeting
+  (`card_to_zone`/`zone_target`/`zones_target`/`strategy_target`/`play_strategy`)
   leave the WHOLE board walkable — the player can inspect any state
   mid-decision; the prompt's element set only picks the landing element and
   gates confirm (A off the valid set is a no-op — the router makes no pick
-  for a slot the prompt does not take, and `card_to_zone` additionally checks the cursor is on
-  the target board so an opponent zone at the same index can't misplay).
+  for a slot the ask does not take; every gesture names its board, so an
+  opponent zone at the same index can't misplay a `card_to_zone`).
   The cursor can also rest on the prompt's own `hint_<i>` preview cards
   (effect source / card being placed): landing mirrors the card to the big
   right-side preview, and A and Y both open the read-only zoom — never a
   selection.
+  Hand picks (`hand_select`, and the hand card and hand discard prompts
+  `hand_card_selection` / `hand_discard`, HandCardAsk / HandDiscardAsk in
+  BoardAsks) jail the cursor to the hand row and land it on the first
+  selectable card; A on one is the click's pick
+  (`BoardInputRouter.pick_hand_card`, which tries the open ask's
+  `BoardGesture.hand_card` first). A hand discard's toggle leaves the
+  cursor where it is (a picks-only redraw is not re-announced); End Main /
+  Confirm confirms the picks.
+  The All Together **choose-opponent** prompt (`opponent_choice`,
+  OpponentChoiceAsk in BoardAsks) free-roams too: the cursor lands on the first lit
+  card of a target pick (else Zone 3 of the first candidate) and stays on
+  the board it is on for the next card of a pick; the candidate whose board
+  the cursor is on is ringed bold, and A anywhere on a candidate's board
+  picks that player (on a lit card, the card too): the cursor's element is
+  a `BoardGesture` on its board, `BoardAsks.point` while it rests there and
+  `BoardInputRouter.ask_gesture` on A, as the pointer's hover and click
+  are. B does nothing — the choice is mandatory.
+  The **choice** prompt (`choice`, ChoiceAsk in BoardAsks) jails the
+  cursor onto its panel's `choice_<i>` buttons (and the `stack_<i>` rows),
+  landing on `choice_0`; A on one is its click (the option's gesture, a
+  disabled one refused by the policy). The ask's redraws (a card flight
+  ending, a policy change) only re-enable options and are not
+  re-announced, so the cursor and a Select-toggle roam stay put. B does
+  nothing — the choice is mandatory.
   **Opponent hand** (`opp_hand_<i>`): the other seat's fan is a nav row in
   every play mode, and it behaves like the local hand — no auto-expand, the
   hover raise is the indicator (the toggle button expands the fan
@@ -270,7 +315,12 @@ are cursor stops on the board map — confirm on one opens its viewer.
 ## Testing
 
 `tests/unit/gamepad/` (glyph files exist per type, detect_type table, rebind
-swap-on-conflict + persistence); `tests/ui/GamepadBoardNavTest.tscn` boots a
-solo board and drives the cursor with injected actions. Headful glyph
+swap-on-conflict + persistence, the nav graph incl. the All Together row);
+`tests/ui/GamepadBoardNavTest.tscn` boots a solo board and drives the cursor
+with injected actions, ending on a four-seat All Together board (the
+choose-opponent prompt by pad: landing, walking the row, the next pick
+staying on its board, A on an unlit zone and on a lit card). The same runs
+headfully, with screenshots, in the verify scenario
+`.claude/skills/verify/scenarios/at_choose_opponent.gd`. Headful glyph
 placement: the `verify` skill with a synthetic `InputEventJoypadButton` to
 force gamepad mode (`GameSettings.use_mobile_layout = true` for mobile).

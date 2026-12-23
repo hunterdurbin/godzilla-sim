@@ -103,7 +103,7 @@ var _sort_mode: int = 0 # 0=ID, 1=Name, 2=Rank, 3=Type
 
 var _pending_action: Callable
 var _invalid_cards: Dictionary = {} # card_number -> true
-var _game_mode: String = "rumble_west"
+var _format: String = "rumble_west"
 var _pool_load_generation: int = 0 # Incremented to cancel stale batched loads
 
 # --- Preview ---
@@ -124,10 +124,10 @@ func _ready() -> void:
 	_build_pool_card_list()
 	_refresh_deck_list()
 
-	var saved_idx := _index_of_mode(GameSettings.default_game_mode)
-	_game_mode = GameModeValidator.MODES[saved_idx]["id"]
+	var saved_idx := _index_of_format(GameSettings.default_format)
+	_format = FormatValidator.FORMATS[saved_idx]["id"]
 	format_option.select(saved_idx)
-	default_mode_check.set_pressed_no_signal(_game_mode == GameSettings.default_game_mode)
+	default_mode_check.set_pressed_no_signal(_format == GameSettings.default_format)
 
 	_apply_filters()
 	_refresh_pool_display()
@@ -470,8 +470,8 @@ func _build_left_panel(parent: HBoxContainer) -> void:
 
 	format_option = OptionButton.new()
 	format_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for i in range(GameModeValidator.MODES.size()):
-		format_option.add_item(tr(GameModeValidator.MODES[i]["label"]), i)
+	for i in range(FormatValidator.FORMATS.size()):
+		format_option.add_item(tr(FormatValidator.FORMATS[i]["label"]), i)
 	format_row.add_child(format_option)
 
 	default_mode_check = CheckBox.new()
@@ -915,9 +915,9 @@ func _apply_filters() -> void:
 
 
 func _card_matches_filters(card: Dictionary) -> bool:
-	# Game mode card pool — hides cards outside the active format's pool.
-	# No-rules mode accepts every card.
-	if not GameModeValidator.is_card_valid_for_mode(card.get("id", ""), _game_mode):
+	# Format card pool — hides cards outside the active format's pool.
+	# Unrestricted accepts every card but the errata-replaced ones.
+	if not FormatValidator.is_card_valid_for_format(card.get("id", ""), _format):
 		return false
 
 	# Type filter
@@ -1077,7 +1077,7 @@ func _card_matches_fuzzy(card: Dictionary, needle: String) -> bool:
 		return true
 	if card.get("description", "").to_lower().contains(needle):
 		return true
-	for t in CardData.get_printed_field(card, "traits", CardData.printing_for_mode(_game_mode), []):
+	for t in CardData.get_printed_field(card, "traits", CardData.printing_for_format(_format), []):
 		if CardEnums.trait_to_string(t).to_lower().contains(needle):
 			return true
 		for alias in CardEnums.trait_search_aliases(t):
@@ -1449,7 +1449,7 @@ func _refresh_deck_display() -> void:
 	# was elsewhere (pool, chrome): no restore, the grid rewires beneath it.
 	var focus_idx := OverlayGridUtil.focused_index(deck_grid)
 	_clear_grid(deck_grid)
-	_invalid_cards = GameModeValidator.get_invalid_cards(_game_mode, _monster_entries, _main_entries)
+	_invalid_cards = FormatValidator.get_invalid_cards(_format, _monster_entries, _main_entries)
 	var entries: Array = _monster_entries if _showing_monster_tab else _main_entries
 	for entry in entries:
 		var card_data: Dictionary = CardData.CARD_TEMPLATES.get(entry["card_number"], {})
@@ -1783,7 +1783,7 @@ func _update_deck_stats() -> void:
 
 func _update_validation() -> void:
 	validation_label.clear()
-	var errors := GameModeValidator.validate(_game_mode, _monster_entries, _main_entries)
+	var errors := FormatValidator.validate(_format, _monster_entries, _main_entries)
 	var warnings := DeckValidator.warnings(_monster_entries, _main_entries)
 
 	if not errors.is_empty():
@@ -1953,8 +1953,8 @@ func _on_sort_changed(index: int) -> void:
 
 
 func _on_format_changed(index: int) -> void:
-	_game_mode = GameModeValidator.MODES[index]["id"]
-	default_mode_check.set_pressed_no_signal(_game_mode == GameSettings.default_game_mode)
+	_format = FormatValidator.FORMATS[index]["id"]
+	default_mode_check.set_pressed_no_signal(_format == GameSettings.default_format)
 	_apply_filters()
 	_refresh_pool_display()
 	_refresh_deck_display()
@@ -1964,15 +1964,15 @@ func _on_format_changed(index: int) -> void:
 func _on_default_mode_toggled(pressed: bool) -> void:
 	SfxManager.play("ui_click")
 	if pressed:
-		GameSettings.default_game_mode = _game_mode
+		GameSettings.default_format = _format
 	else:
-		GameSettings.default_game_mode = "rumble_west"
+		GameSettings.default_format = "rumble_west"
 	GameSettings.save()
 
 
-func _index_of_mode(mode_id: String) -> int:
-	for i in range(GameModeValidator.MODES.size()):
-		if GameModeValidator.MODES[i]["id"] == mode_id:
+func _index_of_format(format_id: String) -> int:
+	for i in range(FormatValidator.FORMATS.size()):
+		if FormatValidator.FORMATS[i]["id"] == format_id:
 			return i
 	return 0
 
@@ -1983,33 +1983,34 @@ func _index_of_mode(mode_id: String) -> int:
 
 func _show_format_info() -> void:
 	SfxManager.play("ui_click")
-	_populate_format_info(_game_mode)
+	_populate_format_info(_format)
 	format_info_dialog.popup_centered()
 
 
-func _populate_format_info(mode_id: String) -> void:
+func _populate_format_info(format_id: String) -> void:
 	for child in format_info_body.get_children():
 		child.queue_free()
 
-	var mode := GameModeValidator.get_mode(mode_id)
-	if mode.is_empty():
+	var format_def := FormatValidator.get_format(format_id)
+	if format_def.is_empty():
 		return
 
-	format_info_dialog.title = tr("STR_DB_FORMAT_INFO_TITLE_FMT") % tr(mode.get("label", ""))
+	format_info_dialog.title = tr("STR_DB_FORMAT_INFO_TITLE_FMT") % tr(format_def.get("label", ""))
 
 	_add_info_heading(tr("STR_DB_FORMAT_INFO_DESCRIPTION"))
-	_add_info_paragraph(tr(mode.get("desc", "")))
+	_add_info_paragraph(tr(format_def.get("desc", "")))
 
-	if not mode.has("card_pool"):
+	if not format_def.has("card_pool"):
 		_add_info_paragraph(tr("STR_DB_FORMAT_INFO_ALL_ALLOWED"))
-		var spoiled := GameModeValidator.get_spoiled_sets(CardData.CARD_TEMPLATES.keys())
+		_add_errata_info()
+		var spoiled := FormatValidator.get_spoiled_sets(CardData.CARD_TEMPLATES.keys())
 		_add_info_heading(tr("STR_DB_FORMAT_INFO_SPOILED_SETS"))
 		_add_info_paragraph(tr("STR_DB_FORMAT_INFO_SPOILED_SETS_RULE"))
 		_add_info_paragraph(", ".join(PackedStringArray(spoiled)) if not spoiled.is_empty() \
 			else tr("STR_DB_FORMAT_INFO_SPOILED_SETS_NONE"))
 		return
 
-	var pool: Dictionary = mode["card_pool"]
+	var pool: Dictionary = format_def["card_pool"]
 
 	var sets: Array = pool.get("include_sets", [])
 	if not sets.is_empty():
@@ -2028,6 +2029,7 @@ func _populate_format_info(mode_id: String) -> void:
 	if not excludes.is_empty():
 		_add_info_heading(tr("STR_DB_FORMAT_INFO_EXCLUDED_CARDS"))
 		_add_info_paragraph(_format_card_list(excludes))
+	_add_errata_info()
 
 	var restricted_0: Array = pool.get("restricted_0", [])
 	if not restricted_0.is_empty():
@@ -2069,6 +2071,20 @@ func _add_info_paragraph(text: String) -> void:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.text = text
 	format_info_body.add_child(label)
+
+
+func _add_errata_info() -> void:
+	## FormatValidator.ERRATA_REPLACED_BY bans hold in every format, so
+	## each format's info lists them with the number to play instead.
+	var replaced: Dictionary = FormatValidator.ERRATA_REPLACED_BY
+	if replaced.is_empty():
+		return
+	_add_info_heading(tr("STR_DB_FORMAT_INFO_ERRATA_BANNED"))
+	_add_info_paragraph(tr("STR_DB_FORMAT_INFO_ERRATA_BANNED_RULE"))
+	var lines := PackedStringArray()
+	for banned: String in replaced:
+		lines.append("%s  →  %s" % [_format_card_line(banned), _format_card_line(replaced[banned])])
+	_add_info_paragraph("\n".join(lines))
 
 
 func _format_card_list(card_ids: Array) -> String:

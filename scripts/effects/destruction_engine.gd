@@ -58,13 +58,19 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	## Otherwise the stack goes to the discard and the top card counts as
 	## destroyed this turn. Either way the card leaves through LeaveZone, which
 	## submits its leave-play for every cause.
-	## Signals: GameEvents.battle_card_crushed and its log line for a CRUSH
-	## that is not replaced, the overload line for an OVERLOAD; GameEvents.passive_applied for the protecting card
-	## (destroy_protection) or the replaced one (destroy_replacement). A
-	## replaced card logs GameLog.would_be_destroyed with the replacement
-	## (GameLog.destroy_replacement) under it, any cause (_replace_destroy);
-	## an EFFECT destroy otherwise logs the destroy. EFFECT emits
-	## EffectHandler.card_destroyed, replaced or not.
+	## The card leaves through LeaveZone (its own change finish: the
+	## flights, the leave-play); then the destroy settles (ChangeFinish, a
+	## Change.destroy; ADR 0013): its line (the crush line, the overload
+	## line, or an EFFECT's destroy line), its signal (GameEvents.battle_card_crushed
+	## for a CRUSH, EffectHandler.card_destroyed for an EFFECT), then the
+	## destroy reports above. A replaced card instead logs
+	## GameLog.would_be_destroyed with the leave and the replacement
+	## (GameLog.destroy_replacement) under it, any cause (_replace_destroy,
+	## which owns that log scope); an EFFECT still signals card_destroyed;
+	## nothing is reported.
+	## GameEvents.passive_applied for the protecting card
+	## (destroy_protection) or the replaced one (destroy_replacement).
+	## A destroy never crushes (the kind table: a crush destroys through it).
 	## Synchronous and never prompts: nothing resolves here — the abilities
 	## it triggers enter standby (CheckTiming) for the next check timing.
 	var out := Outcome.new()
@@ -83,38 +89,44 @@ func destroy(target: PlayerState, zone_idx: int, cause: Cause) -> Outcome:
 	if out.replaced:
 		check_timing.note_passive_applied(target.player_id, top_card, GameEvents.PASSIVE_DESTROY_REPLACEMENT)
 		_replace_destroy(target, zone_idx, top_card, cause)
-	else:
-		leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DISCARD)
-		target.cards_destroyed_this_turn.append(top_card)
-		if cause == Cause.CRUSH:
-			h.log_message.emit(GameLog.battle_card_crushed(top_card.get("id", ""), target.player_id, zone_idx))
-			if events:
-				events.battle_card_crushed.emit(target.player_id, zone_idx, top_card)
-		elif cause == Cause.OVERLOAD:
-			h.log_message.emit(GameLog.battle_card_overloaded(top_card.get("id", ""), target.player_id, zone_idx))
-	# Crush and Overload have their own lines (above); the Play action's
-	# entry, announced first, holds an Overload's (CauseScope.announce_action).
-	if not out.replaced and cause == Cause.EFFECT:
-		_log_destroy(target.player_id, zone_idx, top_card, cause_player_id)
-	if cause == Cause.EFFECT:
-		h.card_destroyed.emit(target.player_id, zone_idx)
-	if out.replaced:
 		return out
+	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DISCARD, _FLIGHT_BY[cause])
+	target.cards_destroyed_this_turn.append(top_card)
 	# Automatic abilities enter standby (10.6.2) and resolve at the next check
-	# timing (10.4.3).
+	# timing (10.4.3): the destroy reports (ChangeFinish._report_destroy).
 	# Crush (11.3.3) and Overload (11.5.1, 5.12.1.1) are <Destroy> too: the
 	# card's own on_destroy and every "whenever … is <Destroy>" watcher fire
 	# for all three causes. EFFECT resolves on_destroy on the spot instead
 	# (_destroy_by_effect).
-	if cause != Cause.EFFECT:
-		dispatcher.trigger_on_destroy(target.player_id, top_card, zone_idx)
-	if cause != Cause.OVERLOAD:
-		dispatcher.trigger_crush_and_revenge(target.player_id, top_card, cause == Cause.CRUSH)
-	dispatcher.trigger_zone_card_destroyed(target.player_id, top_card, zone_idx)
+	change_finish.settle(ChangeFinish.Change.destroy(target.player_id, top_card, zone_idx, cause, false,
+			_destroy_line(target.player_id, zone_idx, top_card, cause, cause_player_id)))
 	return out
 
 
+func _destroy_line(target_player_id: int, zone_idx: int, top_card: Dictionary, cause: Cause,
+		cause_player_id: int) -> Dictionary:
+	## A destroy's line: Crush and Overload have their own (the Play action's
+	## entry, announced first, holds an Overload's: CauseScope.announce_action);
+	## an EFFECT's names the destroying effect's controller and card (the
+	## effect controller scope) — no controller, no line ({}).
+	var card_id: String = top_card.get("id", "")
+	match cause:
+		Cause.CRUSH:
+			return GameLog.battle_card_crushed(card_id, target_player_id, zone_idx)
+		Cause.OVERLOAD:
+			return GameLog.battle_card_overloaded(card_id, target_player_id, zone_idx)
+	if cause_player_id < 0:
+		return {}
+	return GameLog.effect_destroyed_card(cause_player_id, check_timing.effect_controller_card.get("id", ""),
+			target_player_id, zone_idx, card_id)
 
+
+## The card flight each cause flies as (CardFlight; ADR 0012), to the
+## card's real destination (LeaveZone): a replaced destroy flies to the deck.
+const _FLIGHT_BY: Dictionary[Cause, String] = {
+	Cause.EFFECT: CardFlight.CAUSE_DESTROY, Cause.CRUSH: CardFlight.CAUSE_CRUSH,
+	Cause.OVERLOAD: CardFlight.CAUSE_OVERLOAD,
+}
 
 const _WOULD_BE_BY: Dictionary[Cause, String] = {
 	Cause.EFFECT: GameLog.WOULD_BE_DESTROYED, Cause.CRUSH: GameLog.WOULD_BE_CRUSHED,
@@ -130,20 +142,27 @@ func _replace_destroy(target: PlayerState, zone_idx: int, top_card: Dictionary, 
 	## levels (hunterdurbin/godzilla-sim-issue-tracker#123 row 28): the
 	## "would be …" entry, and under it the lines of the move and the
 	## replacement entry naming the replacing card (here the card itself); abilities the move triggers
-	## (leave-play) are under it too.
-	h.log_message.emit(GameLog.would_be_destroyed(top_card.get("id", ""), target.player_id, zone_idx,
-			_WOULD_BE_BY[cause]))
+	## (leave-play) are under it too. The scope is this operation's, not
+	## the change finish's (settle opens none, ADR 0013): each piece settles
+	## on its own — the "would be …" line (before the leave's write, so it
+	## names the card in its zone), then, inside that entry's log scope, the
+	## leave and the replacement line; the replaced destroy itself (an
+	## EFFECT's card_destroyed signal) settles after the scope closes.
+	var card_id: String = top_card.get("id", "")
+	change_finish.settle(ChangeFinish.Change.replaced_destroy_line(target.player_id, top_card, zone_idx, cause,
+			GameLog.would_be_destroyed(card_id, target.player_id, zone_idx, _WOULD_BE_BY[cause])))
 	var scope_eid := h.log_scope.push_last_entry()
 	# The move is the replacement effect's, whatever caused the destroy (a
 	# Crush or Overload names no controller): the line for the cards under it
 	# names the replacing card and its owner, not the card code open around
 	# the destroy (docs/adr/0008; hunterdurbin/godzilla-sim-issue-tracker#141).
 	var saved := check_timing.open_controller(target.player_id, top_card)
-	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM)
+	leave_zone.leave(target.player_id, zone_idx, LeaveZone.Destination.DECK_BOTTOM, _FLIGHT_BY[cause])
 	check_timing.close_controller(saved)
-	h.log_message.emit(GameLog.destroy_replacement(top_card.get("id", ""), top_card.get("id", ""),
-			target.player_id, zone_idx))
+	change_finish.settle(ChangeFinish.Change.replaced_destroy_line(target.player_id, top_card, zone_idx, cause,
+			GameLog.destroy_replacement(card_id, card_id, target.player_id, zone_idx)))
 	h.log_scope.pop(scope_eid)
+	change_finish.settle(ChangeFinish.Change.destroy(target.player_id, top_card, zone_idx, cause, true, {}))
 
 
 func _applies_destroy_replacement(target: PlayerState, top_card: Dictionary, cause_player_id: int) -> bool:
@@ -231,6 +250,105 @@ func destroy_zone_targets(player_id: int, target: PlayerState, filter: Callable,
 	if cleaned.is_empty():
 		return []
 	return await destroy_zones(target, cleaned)
+
+
+
+
+func destroy_zone_target_among(player_id: int, targets: Array[PlayerState], filter: Callable, prompt: String) -> Dictionary:
+	## destroy_zone_target over several players' boards — a PICK_ANY target
+	## pick over the opponent pool (docs/adr/0011;
+	## hunterdurbin/godzilla-sim-issue-tracker#211 row 6): the card may
+	## belong to any of `targets`. `filter` receives (card_data, owner_id).
+	## Prompts choose_opponent (only while more than one board has a valid
+	## card), then the zone; destroys as destroy_zone_target. Returns the
+	## destroyed card, {} for none. One target (Head-to-head): exactly
+	## destroy_zone_target.
+	if targets.size() == 1:
+		return await destroy_zone_target(player_id, targets[0], _filter_for(filter, targets[0].player_id), prompt)
+	var refs := await _pick_zone_refs(player_id, _destroyable_zones_among(targets, filter), 1, prompt, false)
+	if refs.is_empty():
+		return {}
+	return await _destroy_one_by_effect(game_state.players[refs[0].x], refs[0].y)
+
+
+func destroy_zone_targets_among(player_id: int, targets: Array[PlayerState], filter: Callable, count: int, prompt: String, up_to: bool = false) -> Array[Dictionary]:
+	## destroy_zone_targets over several players' boards — PICK_ANY: each card
+	## picked may belong to any of `targets`, `count` in total (AT-6.2.3, JA
+	## 「1枚ずつ合計3枚」; hunterdurbin/godzilla-sim-issue-tracker#211 row 6).
+	## `filter` receives (card_data, owner_id). One pick at a time: the board
+	## (choose_opponent, while more than one still has a valid card), then the
+	## zone; the picks are destroyed in one batch, as destroy_zones (their
+	## destroy abilities enter standby). Returns the destroyed cards. One
+	## target (Head-to-head): exactly destroy_zone_targets.
+	if targets.size() == 1:
+		return await destroy_zone_targets(player_id, targets[0], _filter_for(filter, targets[0].player_id),
+				count, prompt, up_to)
+	var valid := _destroyable_zones_among(targets, filter)
+	var total: int = 0
+	for pid: int in valid:
+		total += (valid[pid] as Array).size()
+	if total == 0 or count <= 0:
+		return []
+	var refs := await _pick_zone_refs(player_id, valid, count if up_to else mini(count, total), prompt, up_to)
+	if refs.is_empty():
+		return []
+	var batch := await _destroy_zone_refs_batch(refs)
+	return batch["results"]
+
+
+func _filter_for(filter: Callable, owner_id: int) -> Callable:
+	## A (card_data, owner_id) filter as the one-board (card_data) filter of `owner_id`'s board.
+	return func(card: Dictionary) -> bool: return filter.call(card, owner_id)
+
+
+func _destroyable_zones_among(targets: Array[PlayerState], filter: Callable) -> Dictionary:
+	## player id -> the zones of that player's board holding a battle card
+	## `filter` (card_data, owner_id) accepts that the effect controller can
+	## destroy, in `targets` order.
+	var valid: Dictionary = {}
+	for target in targets:
+		var zones: Array[int] = []
+		for i in range(8):
+			var zone_card := target.get_zone_top_card(i)
+			if not zone_card.is_empty() and filter.call(zone_card, target.player_id) \
+					and _can_destroy_card(target, zone_card, check_timing.effect_controller_id):
+				zones.append(i)
+		valid[target.player_id] = zones
+	return valid
+
+
+func _pick_zone_refs(player_id: int, valid: Dictionary, count: int, prompt: String, up_to: bool) -> Array[Vector2i]:
+	## Up to `count` (player, zone) picks from `valid` (player id -> zones),
+	## one at a time: the board first (choose_opponent among the boards with a
+	## zone left), then a zone on it. Up-to mode stops at a declined zone.
+	## While it asks for the board it writes EffectHandler.target_board_pick
+	## (each board's zones, the picks so far, `count`) for the board prompt
+	## to light, and clears it once answered (presentation only).
+	var refs: Array[Vector2i] = []
+	while refs.size() < count:
+		var boards: Array[int] = []
+		for pid: int in valid:
+			if not (valid[pid] as Array).is_empty():
+				boards.append(pid)
+		if boards.is_empty():
+			break
+		var by_board: Dictionary[int, Array] = {}
+		for pid: int in boards:
+			by_board[pid] = (valid[pid] as Array).duplicate()
+		var shown := TargetBoardPick.new()
+		shown.zones = by_board
+		shown.picked = refs.duplicate()
+		shown.count = count
+		h.target_board_pick = shown
+		var board: int = await choose_opponent(player_id, boards, prompt, PlayerInput.OpponentChoice.TARGET_BOARD)
+		h.target_board_pick = null
+		var zones: Array[int] = valid[board]
+		var zone: int = await h.select_zone_target(player_id, board, zones, prompt, up_to)
+		if zone not in zones:
+			break
+		refs.append(Vector2i(board, zone))
+		zones.erase(zone)
+	return refs
 
 
 
@@ -405,13 +523,19 @@ func destroy_zone_and_adjacent(player_id: int, target: PlayerState, valid_zones:
 	return batch["results"]
 
 
-static func zone_and_adjacent_refs(player_id: int, target_player_id: int, zone_idx: int, whose: CardEnums.Whose) -> Array[Vector2i]:
+static func zone_and_adjacent_refs(player_id: int, target_player_id: int, zone_idx: int,
+		whose: CardEnums.Whose) -> Array[Vector2i]:
 	## The zones a destroy_zone_and_adjacent centred on `target_player_id`'s
 	## `zone_idx` reaches for `player_id`'s effect: the zone, then its
 	## adjacent zones (CardEffect.get_adjacent_zone_refs), kept to `whose`
-	## boards. Shared with the bot, which scores a pick by them.
+	## boards. The adjacency is the pairwise geometry between `player_id` and
+	## the target, the opponent the effect resolves against
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 9): their zone 8
+	## reaches `player_id`'s zone 8 only, never a third player's. Shared with
+	## the bot, which scores a pick by them.
 	var refs: Array[Vector2i] = []
-	for ref: Vector2i in [Vector2i(target_player_id, zone_idx)] + CardEffect.get_adjacent_zone_refs(target_player_id, zone_idx):
+	for ref: Vector2i in [Vector2i(target_player_id, zone_idx)] \
+			+ CardEffect.get_adjacent_zone_refs(target_player_id, zone_idx, [player_id] as Array[int]):
 		match whose:
 			CardEnums.Whose.OPPONENTS:
 				if ref.x == player_id:
@@ -552,19 +676,6 @@ func _destroy_one_by_effect(target: PlayerState, zone_idx: int) -> Dictionary:
 
 
 
-func _log_destroy(target_player_id: int, zone_idx: int, destroyed_card: Dictionary, cause_player_id: int) -> void:
-	## The effect destroy line names the destroying effect's controller and
-	## card (the effect controller scope); no controller, no line.
-	if cause_player_id < 0:
-		return
-	h.log_message.emit(GameLog.effect_destroyed_card(
-		cause_player_id, check_timing.effect_controller_card.get("id", ""),
-		target_player_id, zone_idx, destroyed_card.get("id", "")
-	))
-
-
-
-
 func get_strategy_discard_interceptor(player_id: int) -> int:
 	## Check if any zone card can intercept strategy discards (e.g. EBP02-012 in zone 8).
 	## Returns the zone index (0-indexed) of the intercepting card, or -1 if none.
@@ -592,7 +703,8 @@ func destroy_strategy_zone(player: PlayerState, zone_index: int) -> Dictionary:
 
 
 
-func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protection: bool = false) -> Dictionary:
+func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protection: bool = false,
+		flight_cause: String = CardFlight.CAUSE_DESTROY, flight_group: int = -1) -> Dictionary:
 	## Remove a strategy card from a strategy zone, applying replacement effects (10.2.1.3).
 	## If an interceptor is active, stacks the card under it instead of discarding.
 	## Logs where it went (GameLog.strategy_left).
@@ -602,6 +714,9 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 	## set this for rule-driven moves (start phase discard, invasion-base destruction)
 	## that aren't <Destroy> by an effect. Effect-driven destroys leave it false so
 	## protectors like EBP04-048 (Little Godzilla) take effect.
+	## Flies the card (CardFlight `flight_cause`, in `flight_group` when the
+	## caller's operation sends several: the start-phase clear) to where it
+	## went: the discard pile, or under the intercepting zone card.
 	## Returns the removed card (empty dict if zone was already empty or protected).
 	var player := game_state.players[player_id]
 	var card: Dictionary = player.strategy_zones[zone_index]
@@ -633,17 +748,17 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 		player.add_card_under_zone(intercept_zone, card)
 	else:
 		CardMover.banish_or_discard(player, [card])
-	h.log_message.emit(GameLog.strategy_left(player_id, card.get("id", ""),
-			intercept_zone if intercepted else -1))
-
-	# Replacement means it wasn't truly discarded — skip discard triggers;
-	# it left the strategy card area either way.
-	if not intercepted:
-		dispatcher.trigger_strategy_discarded(player_id, card)
-	dispatcher.trigger_strategy_area_left(player_id, card)
-	# The zone-write hook, after the reports (a no-op: the interceptor's
-	# zone holds a card, so it is not the monster's).
-	check_timing.crush_now(player_id)
+	# One change finish (ChangeFinish, a Change.strategy_left): where it went
+	# (GameLog.strategy_left), its flight (in the caller's group), the
+	# strategy_discarded abilities — not when intercepted: it wasn't truly
+	# discarded — and on_strategy_area_left (it left the strategy card area
+	# either way), then the crush (a no-op: the interceptor's zone holds a
+	# card, so it is not the monster's).
+	change_finish.settle(ChangeFinish.Change.strategy_left(player_id, card, zone_index,
+			LogPlace.location(player_id, LogPlace.AREA_ZONE, intercept_zone) if intercepted
+					else LogPlace.location(player_id, LogPlace.AREA_DISCARD),
+			flight_cause, not intercepted,
+			GameLog.strategy_left(player_id, card.get("id", ""), intercept_zone if intercepted else -1), flight_group))
 	return card
 
 
@@ -651,10 +766,14 @@ func discard_strategy_from_zone(player_id: int, zone_index: int, bypass_protecti
 
 func destroy_base_strategies_on_invasion(to_zone: int) -> void:
 	## Destroy all <Base> strategy cards when any monster invades into zones 6-8 (12.9.2).
-	## Checks both players' strategy zones. Uses discard_strategy_from_zone for replacement effects.
+	## Checks every player's strategy zones, in seat order: the <Base> text is
+	## "When any monster card invades into zones 6–8, <Destroy> this card", so
+	## at an All Together table every seat's
+	## (hunterdurbin/godzilla-sim-issue-tracker#211 row 13).
+	## Uses discard_strategy_from_zone for replacement effects.
 	if to_zone < 6:
 		return
-	for pid in range(2):
+	for pid in range(game_state.seat_count()):
 		var player := game_state.players[pid]
 		for i in range(player.strategy_zones.size() - 1, -1, -1):
 			if not player.strategy_zones[i].is_empty() and queries.is_base_strategy(player.strategy_zones[i]):
