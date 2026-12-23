@@ -42,6 +42,8 @@ signal role_changed(new_player_id: int)
 		if role == value:
 			return
 		role = value
+		if _built_board and "viewer_seat" in _built_board:
+			_built_board.viewer_seat = _viewer_seat_for(_built_board)
 		role_changed.emit(get_player_id())
 
 ## Optional explicit references for the two main module classes a seat
@@ -72,6 +74,10 @@ signal role_changed(new_player_id: int)
 @export var player_board_scene: PackedScene = preload("res://scenes/board/PlayerBoard.tscn")
 @export_group("")
 
+## The PlayerBoard this seat instantiated (`_auto_instantiate_player_board`),
+## whose `viewer_seat` it keeps; null for a designer-dropped child.
+var _built_board: Node = null
+
 
 func _ready() -> void:
 	call_deferred("_auto_instantiate_player_board")
@@ -101,7 +107,7 @@ func _auto_instantiate_player_board() -> void:
 	if "is_mirrored" in pb:
 		pb.is_mirrored = (role == Role.OPPONENT)
 	if "viewer_seat" in pb:
-		pb.viewer_seat = _local_seat()
+		pb.viewer_seat = _viewer_seat_for(pb)
 	# Position the runtime-instantiated board to fill the seat. Designer
 	# can override by manually placing a PlayerBoard child instead.
 	if pb is Control:
@@ -109,6 +115,7 @@ func _auto_instantiate_player_board() -> void:
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(pb)
 	player_board = pb
+	_built_board = pb
 
 
 ## Resolve this seat's role to a concrete player_id at the current
@@ -144,3 +151,14 @@ func swap() -> void:
 ## This peer's seat at the current NetworkManager state (0 before one is set).
 func _local_seat() -> int:
 	return NetworkManager.local_player_id if NetworkManager.local_player_id >= 0 else 0
+
+
+## The seat `board` is drawn for (PlayerBoard.viewer_seat): the seat the
+## bottom side shows. A board at the bottom (unmirrored) is drawn for this
+## seat's player, the mirrored top one for the other seat's. So a side swap
+## (`role`, `swap()`) moves the viewer (maintainability-patterns.md § T3).
+## Two seats only, as `get_player_id`.
+func _viewer_seat_for(board: Node) -> int:
+	var seat := get_player_id()
+	var mirrored: bool = "is_mirrored" in board and board.is_mirrored
+	return 1 - seat if mirrored else seat

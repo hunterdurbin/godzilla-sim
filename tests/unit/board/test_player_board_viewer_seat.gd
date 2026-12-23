@@ -7,6 +7,9 @@ extends GdUnitTestSuite
 ## leaves NetworkManager's seat alone.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
+const States := preload("res://tests/fixtures/states.gd")
+const Real := preload("res://tests/fixtures/real_cards.gd")
 
 var _saved_back_mode: int = 0
 var _saved_local_id: int = -1
@@ -43,15 +46,12 @@ func _board(seat: int, viewer: int) -> Control:
 	return board
 
 
-func _rage_order(board: Control) -> Array[String]:
-	var out: Array[String] = []
-	for child: Node in board.get_node("LayoutContainer/RageDisplay").get_children():
-		out.append(String(child.name))
-	return out
-
-
-func _cp_alignment(board: Control) -> BoxContainer.AlignmentMode:
-	return (board.get_node("LayoutContainer/CPDisplay") as VBoxContainer).alignment
+## The card `board` draws in zone 3 once synced with one battle card there.
+func _zone_card(board: Control) -> Control:
+	var state := States.make_state({"p0": {"zone_cards": {2: Real.instance("EBP05-022")}},
+		"p1": {"zone_cards": {2: Real.instance("EBP05-022")}}})
+	board.sync_to_state(state.players[board.player_id])
+	return board.zone_slots[2].get_card()
 
 
 func test_the_viewers_board_puts_the_rage_title_last_and_an_opponents_the_threat_row() -> void:
@@ -59,11 +59,11 @@ func test_the_viewers_board_puts_the_rage_title_last_and_an_opponents_the_threat
 	var other := _board(1, 0)
 
 	assert_bool(own.is_viewers_board()).is_true()
-	assert_str(_rage_order(own).back()).is_equal("RageTitle")
-	assert_int(_cp_alignment(own)).is_equal(BoxContainer.ALIGNMENT_BEGIN)
+	assert_str(BoardReads.rage_row_order(own).back()).is_equal("RageTitle")
+	assert_int(BoardReads.cp_alignment(own)).is_equal(BoxContainer.ALIGNMENT_BEGIN)
 	assert_bool(other.is_viewers_board()).is_false()
-	assert_str(_rage_order(other).back()).is_equal("ThreatRow")
-	assert_int(_cp_alignment(other)).is_equal(BoxContainer.ALIGNMENT_END)
+	assert_str(BoardReads.rage_row_order(other).back()).is_equal("ThreatRow")
+	assert_int(BoardReads.cp_alignment(other)).is_equal(BoxContainer.ALIGNMENT_END)
 
 
 func test_setting_viewer_seat_after_ready_relays_the_board_as_if_built_for_it() -> void:
@@ -72,19 +72,19 @@ func test_setting_viewer_seat_after_ready_relays_the_board_as_if_built_for_it() 
 	var late := _board(1, 0)
 	late.viewer_seat = 1
 	var built := _board(1, 1)
-	assert_array(_rage_order(late)).is_equal(_rage_order(built))
-	assert_int(_cp_alignment(late)).is_equal(_cp_alignment(built))
+	assert_array(BoardReads.rage_row_order(late)).is_equal(BoardReads.rage_row_order(built))
+	assert_int(BoardReads.cp_alignment(late)).is_equal(BoardReads.cp_alignment(built))
 
 	late.viewer_seat = 0
 	var other := _board(1, 0)
-	assert_array(_rage_order(late)).is_equal(_rage_order(other))
-	assert_int(_cp_alignment(late)).is_equal(_cp_alignment(other))
+	assert_array(BoardReads.rage_row_order(late)).is_equal(BoardReads.rage_row_order(other))
+	assert_int(BoardReads.cp_alignment(late)).is_equal(BoardReads.cp_alignment(other))
 
 
 func test_a_spectator_has_no_board_of_their_own() -> void:
 	var board := _board(0, -1)
 	assert_bool(board.is_viewers_board()).is_false()
-	assert_str(_rage_order(board).back()).is_equal("ThreatRow")
+	assert_str(BoardReads.rage_row_order(board).back()).is_equal("ThreatRow")
 
 
 func test_custom_back_mode_1_follows_viewer_seat_on_the_deck_and_the_cards() -> void:
@@ -96,13 +96,15 @@ func test_custom_back_mode_1_follows_viewer_seat_on_the_deck_and_the_cards() -> 
 	var board := _board(1, 0)
 	var back := board.deck_backs()[0].get_child(0) as TextureRect
 	assert_object(back.texture).is_not_same(custom)
-	assert_bool(auto_free(board._create_card({})).is_viewers_card).is_false()
-	assert_bool(board._discard_card.is_viewers_card).is_false()
+	assert_bool(board.discard_card_is_viewers()).is_false()
+	assert_bool(_zone_card(board).is_viewers_card).is_false()
 
 	board.viewer_seat = 1
 	assert_object(back.texture).is_same(custom)
-	assert_bool(auto_free(board._create_card({})).is_viewers_card).is_true()
-	assert_bool(board._discard_card.is_viewers_card).is_true()
+	assert_bool(board.discard_card_is_viewers()).is_true()
+	# Set before the cards are drawn: a card drawn now is the viewer's.
+	var fresh := _board(1, 1)
+	assert_bool(_zone_card(fresh).is_viewers_card).is_true()
 
 
 func test_card_back_mode_1_shows_the_custom_back_only_on_the_viewers_cards() -> void:
@@ -137,5 +139,5 @@ func test_the_replay_viewer_sets_viewer_seat_and_leaves_network_managers_seat() 
 	assert_int(NetworkManager.local_player_id).is_equal(1)
 	assert_int(viewer.player_boards[0].viewer_seat).is_equal(0)
 	assert_int(viewer.player_boards[1].viewer_seat).is_equal(0)
-	assert_str(_rage_order(viewer.player_boards[0]).back()).is_equal("RageTitle")
-	assert_str(_rage_order(viewer.player_boards[1]).back()).is_equal("ThreatRow")
+	assert_str(BoardReads.rage_row_order(viewer.player_boards[0]).back()).is_equal("RageTitle")
+	assert_str(BoardReads.rage_row_order(viewer.player_boards[1]).back()).is_equal("ThreatRow")

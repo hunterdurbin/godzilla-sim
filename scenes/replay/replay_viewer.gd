@@ -104,7 +104,7 @@ func _ready() -> void:
 		_wire_pad_mesh()
 		return
 
-	# Create player boards, watched from seat 0 (seat 1 mirrored on top)
+	# Create player boards
 	var seat1_board: Control = player_board_scene.instantiate()
 	seat1_board.player_id = 1
 	seat1_board.viewer_seat = REPLAY_VIEWER_SEAT

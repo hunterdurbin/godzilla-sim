@@ -272,8 +272,9 @@ SCRIPTED seat, the lobby bot a tag on a BOT fill.
   state) the name is banned in scripts/, scenes/ and tests/
   (`check_table_view_reads.py`). SeatContainer still resolves its LOCAL
   seat from `NetworkManager.local_player_id`: its callers (HandSortButton,
-  BoundLabel) resolve in their own `_ready`, before GameBoard binds the
-  view. Hotseat is
+  BoundLabel, and the PlayerBoard it instantiates, whose `viewer_seat` it
+  sets and re-sets on a side swap: hunterdurbin/godzilla-sim-issue-tracker#286)
+  resolve in their own `_ready`, before GameBoard binds the view. Hotseat is
   `acting_seat()`
   following the turn seat, `plays_every_seat()` ("every seat is LOCAL") for
   the log's viewer; a lesson is `is_lesson()`, a bot is `has_kind(BOT)`; a

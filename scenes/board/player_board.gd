@@ -38,12 +38,15 @@ signal card_preview_cleared()
 
 ## The seat this screen watches from (`TableView.viewer()`; -1 for a
 ## Spectator, whose screen has no board of its own). The viewer's board is
-## laid out as yours: its rage and CP rows, the custom playmat, the monster
-## tint and, in custom card-back mode 1 ("myself only"), the custom back.
-## Whoever builds the board sets it (hunterdurbin/godzilla-sim-issue-tracker#286):
-## GameBoard once its Table is bound, AllTogetherLayout and the replay viewer
-## before `add_child`. `_ready` runs before GameBoard binds, so setting it
-## after re-applies the viewer layout. 0 until set (a bare board's).
+## laid out as yours: its rage and CP rows, the custom playmat and, in custom
+## card-back mode 1 ("myself only"), the custom back.
+## Whoever builds the board sets it (hunterdurbin/godzilla-sim-issue-tracker#286),
+## before its cards are drawn: GameBoard once its Table is bound,
+## AllTogetherLayout, the replay viewer and SeatContainer before `add_child`.
+## A set after `_ready` re-applies the rows, the playmat, the deck and
+## monster-deck backs and the discard card's flag; cards already drawn keep
+## theirs. A set before `add_child` only saves that second layout pass.
+## 0 until set (a bare board's).
 var viewer_seat: int = 0:
 	set(value):
 		if value == viewer_seat:
@@ -75,6 +78,10 @@ var _compact: bool = false
 ## The scene's RageDisplay child order, CPDisplay alignment and BoardBg
 ## texture, captured once: the viewer layout starts from them each time.
 var _rage_scene_order: Array[Node] = []
+## The rows and the playmat the viewer layout sets (_setup_references).
+var _rage_rows: VBoxContainer = null
+var _cp_rows: VBoxContainer = null
+var _board_bg: TextureRect = null
 var _cp_scene_alignment: BoxContainer.AlignmentMode = BoxContainer.ALIGNMENT_BEGIN
 var _scene_board_bg: Texture2D = null
 ## The scene's font size of each label compact density changes (read once
@@ -592,15 +599,15 @@ func _setup_references() -> void:
 		_apply_mirror()
 
 	# The scene's state the viewer layout (_apply_viewer_layout) starts from
-	var rage := $LayoutContainer.find_child("RageDisplay", false, false) as VBoxContainer
-	if rage:
-		_rage_scene_order.assign(rage.get_children())
-	var cp_disp := $LayoutContainer.find_child("CPDisplay", false, false) as VBoxContainer
-	if cp_disp:
-		_cp_scene_alignment = cp_disp.alignment
-	var board_bg := $BoardBg as TextureRect
-	if board_bg:
-		_scene_board_bg = board_bg.texture
+	_rage_rows = $LayoutContainer.find_child("RageDisplay", false, false) as VBoxContainer
+	if _rage_rows:
+		_rage_scene_order.assign(_rage_rows.get_children())
+	_cp_rows = $LayoutContainer.find_child("CPDisplay", false, false) as VBoxContainer
+	if _cp_rows:
+		_cp_scene_alignment = _cp_rows.alignment
+	_board_bg = $BoardBg as TextureRect
+	if _board_bg:
+		_scene_board_bg = _board_bg.texture
 
 	# Zone slots (find by name so layout doesn't matter)
 	zone_slots.resize(8)
@@ -732,26 +739,24 @@ func is_viewers_board() -> bool:
 ## scene's state each time: the rage and CP rows, the playmat, the card
 ## backs drawn so far and the discard card's back.
 func _apply_viewer_layout() -> void:
-	var is_local := is_viewers_board()
-	var rage := $LayoutContainer.find_child("RageDisplay", false, false) as VBoxContainer
-	if rage:
+	var is_viewers := is_viewers_board()
+	if _rage_rows:
 		for i in range(_rage_scene_order.size()):
-			rage.move_child(_rage_scene_order[i], i)
-		if is_local:
-			# Local player: move RageTitle to the bottom of the VBox
-			var rage_title := rage.find_child("RageTitle", false, false)
+			_rage_rows.move_child(_rage_scene_order[i], i)
+		if is_viewers:
+			# The viewer's board: move RageTitle to the bottom of the VBox
+			var rage_title := _rage_rows.find_child("RageTitle", false, false)
 			if rage_title:
-				rage.move_child(rage_title, rage.get_child_count() - 1)
+				_rage_rows.move_child(rage_title, _rage_rows.get_child_count() - 1)
 		else:
-			# Opponent: move ThreatRow to bottom (closest to center divider)
-			var threat_row := rage.find_child("ThreatRow", false, false)
+			# Another seat's board: move ThreatRow to bottom (closest to center divider)
+			var threat_row := _rage_rows.find_child("ThreatRow", false, false)
 			if threat_row:
-				rage.move_child(threat_row, rage.get_child_count() - 1)
+				_rage_rows.move_child(threat_row, _rage_rows.get_child_count() - 1)
 
-	var cp_disp := $LayoutContainer.find_child("CPDisplay", false, false) as VBoxContainer
-	if cp_disp:
-		# Opponent: align CPRow to bottom (closest to center divider)
-		cp_disp.alignment = _cp_scene_alignment if is_local else BoxContainer.ALIGNMENT_END
+	if _cp_rows:
+		# Another seat's board: align CPRow to bottom (closest to center divider)
+		_cp_rows.alignment = _cp_scene_alignment if is_viewers else BoxContainer.ALIGNMENT_END
 
 	_apply_custom_playmat()
 	for panel: Control in _deck_card_backs + _monster_deck_card_backs:
@@ -759,14 +764,13 @@ func _apply_viewer_layout() -> void:
 		if back:
 			back.texture = _get_card_back_texture()
 	if _discard_card:
-		_discard_card.is_viewers_card = is_local
+		_discard_card.is_viewers_card = is_viewers
 
 
 func _apply_custom_playmat() -> void:
-	var board_bg := $BoardBg as TextureRect
-	if board_bg == null:
+	if _board_bg == null:
 		return
-	board_bg.texture = _scene_board_bg
+	_board_bg.texture = _scene_board_bg
 	if not GameSettings.custom_playmat_enabled:
 		return
 	if not is_viewers_board() and not GameSettings.custom_playmat_opponent:
@@ -776,7 +780,7 @@ func _apply_custom_playmat() -> void:
 	if not image_path.is_empty():
 		var image := Image.load_from_file(image_path)
 		if image:
-			board_bg.texture = ImageTexture.create_from_image(image)
+			_board_bg.texture = ImageTexture.create_from_image(image)
 
 
 ## Apply a gradient tint to the board background based on the rank 1 monster's colors.
@@ -784,10 +788,10 @@ func _apply_custom_playmat() -> void:
 func apply_monster_gradient(monster_data: Dictionary) -> void:
 	if GameSettings.color_overlay_mode == 0:
 		return
-	var is_self := is_viewers_board()
-	if is_self and GameSettings.color_overlay_mode == 2:
+	var is_viewers := is_viewers_board()
+	if is_viewers and GameSettings.color_overlay_mode == 2:
 		return
-	if not is_self and GameSettings.color_overlay_mode == 1:
+	if not is_viewers and GameSettings.color_overlay_mode == 1:
 		return
 	var overlay := $GradientOverlay as ColorRect
 	if not overlay:
@@ -1207,6 +1211,12 @@ func _render_discard() -> void:
 ## its size and top card).
 func discard_shown() -> Array[Dictionary]:
 	return _discard_flight_place().shown_pile(_discard_pile)
+
+
+## Whether the discard pile's top card counts as the viewer's
+## (`Card.is_viewers_card`, set from `viewer_seat`).
+func discard_card_is_viewers() -> bool:
+	return _discard_card != null and _discard_card.is_viewers_card
 
 
 ## Deck: show/hide card backs proportional to the cards in it, as its flight
