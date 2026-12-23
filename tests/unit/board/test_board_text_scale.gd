@@ -187,3 +187,32 @@ func test_a_resize_that_changes_no_size_leaves_the_labels_alone() -> void:
 	assert_int(_font(rage)).is_equal(5)
 	_draw_at(board, REF * 2.0)
 	assert_int(_font(rage)).is_equal(56)
+
+
+func test_the_rage_title_never_hides() -> void:
+	var board := _board()
+	_draw_at(board, 40.0)
+	var rage_title := _label(board, "RageTitle")
+	assert_bool(rage_title.visible).is_true()
+	assert_str(rage_title.text).is_equal("STR_PB_RAGE_ZONE_SHORT")
+
+
+func test_slot_labels_trim_only_under_the_reference() -> void:
+	var board := _board()
+	var zone_label: Label = board.zone_slots[0].get_node("Label")
+	_draw_at(board, REF)
+	assert_int(zone_label.text_overrun_behavior).is_equal(TextServer.OVERRUN_NO_TRIMMING)
+	assert_bool(zone_label.clip_text).is_false()
+	_draw_at(board, 130.0)
+	assert_int(zone_label.text_overrun_behavior).is_equal(TextServer.OVERRUN_TRIM_ELLIPSIS)
+	assert_bool(zone_label.clip_text).is_false()
+
+
+func test_a_locale_change_refits_the_titles() -> void:
+	var board := _board()
+	_draw_at(board, REF)
+	var threat_title := _label(board, "ThreatTitle")
+	threat_title.text = "stale"
+	board.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	await await_idle_frame()
+	assert_str(threat_title.text).is_equal("STR_PB_THREAT")

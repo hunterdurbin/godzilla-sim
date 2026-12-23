@@ -74,8 +74,8 @@ const VISIBLE_ASPECT := SVG_W / SVG_H / 0.79
 ## the board's cards) is drawn at its base size × the drawn playmat's height
 ## over BoardTextScale.REFERENCE_HEIGHT, never under BoardTextScale.FLOOR
 ## (Q186-b). A title too wide for its place at that size switches to its
-## short form ("T:", "CP:", "Rage"), or hides when it has none (the
-## empty-discard placeholder; `_titles`). Base sizes: the scene's (read at
+## short form ("T:", "CP:", "Rage"), which always shows; only the
+## empty-discard placeholder, with no short form, hides (`_titles`). Base sizes: the scene's (read at
 ## setup) or the code's constants, carried on the label as
 ## `_META_TEXT_BASE`. The board's cards are card images (their names are in
 ## the art); a card's full face shows in the hover preview.
@@ -97,10 +97,22 @@ var _text_height: float = BoardTextScale.REFERENCE_HEIGHT
 ## tween) touches no label.
 var _text_bases: Dictionary[int, bool] = {}
 var _text_key: PackedInt32Array = PackedInt32Array()
-## The titles with a short form or none (`_add_title`): each {label, full,
-## short (key, "" for none), keep_short, area (the anchored Control whose
-## width it fits), half (shares a row with its value: half the row)}.
-var _titles: Array[Dictionary] = []
+## A board title fitted to its place (`_add_title`): its full and short
+## text (string keys; short "" for none), whether its short form shows even
+## when too wide, the anchored Control whose width it fits, and whether it
+## shares a row with its value (it fits half the row).
+class BoardTitle:
+	var label: Label
+	var full: String
+	var short: String
+	var keep_short: bool
+	var area: Control
+	var half: bool
+
+## The titles with a short form or none (`_add_title`).
+var _titles: Array[BoardTitle] = []
+## The slot labels ("Z1", "MONSTER"): an ellipsis under the reference height.
+var _slot_labels: Array[Label] = []
 ## The LayoutContainer's width the titles were fitted to (`_update_layout`).
 var _lc_width: float = 0.0
 ## Whether the empty-discard placeholder fits its box (hidden when not).
@@ -310,6 +322,14 @@ func _ready() -> void:
 	resized.connect(_update_layout)
 	_update_layout()
 	BoardModule.bind_match_reset(self, _on_match_reset)
+
+
+## A locale change: the titles' widths change, so the next layout fits them
+## afresh (full or short).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and not Engine.is_editor_hint() and is_node_ready():
+		_text_key = PackedInt32Array()
+		_update_layout.call_deferred()
 
 
 func _update_layout() -> void:
@@ -527,9 +547,9 @@ func _apply_mobile_labels() -> void:
 	if _mobile_labels_applied:
 		return
 	_mobile_labels_applied = true
-	for title: Dictionary in _titles:
-		if title["full"] == "STR_PB_THREAT":
-			title["full"] = "STR_PB_THREAT_SHORT"  # Abbreviate to save horizontal space
+	for title: BoardTitle in _titles:
+		if title.full == "STR_PB_THREAT":
+			title.full = "STR_PB_THREAT_SHORT"  # Abbreviate to save horizontal space
 	_text_key = PackedInt32Array()
 	for label: Label in [cp_label, threat_label]:
 		if label:
@@ -552,7 +572,7 @@ func _apply_text_scale(drawn_height: float) -> void:
 	for base: int in bases:
 		key.append(BoardTextScale.px(base, drawn_height))
 	var choices: Array[BoardTextScale.Title] = []
-	for title: Dictionary in _titles:
+	for title: BoardTitle in _titles:
 		var choice := _title_choice(title)
 		choices.append(choice)
 		key.append(choice)
@@ -564,6 +584,13 @@ func _apply_text_scale(drawn_height: float) -> void:
 			_apply_label_size(node as Label)
 	for i in _titles.size():
 		_apply_title(_titles[i], choices[i])
+	# Under the reference a slot label at the floor can be wider than its
+	# zone ("MONSTER"): trim it with an ellipsis (none at or above it, so
+	# Head-to-head draws as tuned).
+	var trim := BoardTextScale.ratio(drawn_height) < BoardTextScale.AT_REFERENCE
+	for label: Label in _slot_labels:
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if trim \
+				else TextServer.OVERRUN_NO_TRIMMING
 	_target_value_font_size = BoardTextScale.px(_value_font_base, drawn_height)
 	for label: Label in [cp_label, threat_label]:
 		if label:
@@ -598,40 +625,46 @@ func _apply_label_size(label: Label) -> void:
 ## `label` (already a scaled label) as a title with a short form (`short`,
 ## "" for none) used when the full one does not fit `area`'s width (half of
 ## it when `half`: the title shares a row with its value); `keep_short`:
-## the short form shows even when too wide (a number's name).
+## the short form shows even when too wide (every title but the discard
+## placeholder: CP, Threat and Rage always say what their number is).
 func _add_title(label: Label, full: String, short: String, keep_short: bool,
 		area: Control, half: bool) -> void:
 	if label == null or area == null:
 		return
-	_titles.append({"label": label, "full": full, "short": short,
-			"keep_short": keep_short, "area": area, "half": half})
+	var title := BoardTitle.new()
+	title.label = label
+	title.full = full
+	title.short = short
+	title.keep_short = keep_short
+	title.area = area
+	title.half = half
+	_titles.append(title)
 	_text_key = PackedInt32Array()
 
 
 ## Which form of `title` fits at the board's current size.
-func _title_choice(title: Dictionary) -> BoardTextScale.Title:
-	var label: Label = title["label"]
-	var area: Control = title["area"]
+func _title_choice(title: BoardTitle) -> BoardTextScale.Title:
+	var label := title.label
+	var area := title.area
 	var size_px := BoardTextScale.px(label.get_meta(_META_TEXT_BASE), _text_height)
 	var available := _lc_width * (area.anchor_right - area.anchor_left) + area.offset_right - area.offset_left
-	if title["half"]:
+	if title.half:
 		var row := label.get_parent() as Control
 		available = (available - row.get_theme_constant("separation")) / 2.0
-	var short: String = title["short"]
-	return BoardTextScale.title_choice(_text_width(label, title["full"], size_px),
-			_text_width(label, short, size_px) if not short.is_empty() else -1.0,
-			available, title["keep_short"])
+	return BoardTextScale.title_choice(_text_width(label, title.full, size_px),
+			_text_width(label, title.short, size_px) if not title.short.is_empty() else -1.0,
+			available, title.keep_short)
 
 
-func _apply_title(title: Dictionary, choice: BoardTextScale.Title) -> void:
-	var label: Label = title["label"]
-	label.text = title["short"] if choice == BoardTextScale.Title.SHORT else title["full"]
+func _apply_title(title: BoardTitle, choice: BoardTextScale.Title) -> void:
+	var label := title.label
+	label.text = title.short if choice == BoardTextScale.Title.SHORT else title.full
 	if label == _discard_empty_label:
 		_discard_label_fits = choice != BoardTextScale.Title.NONE
 		label.visible = _discard_label_fits and not (_discard_card and _discard_card.visible)
 	else:
 		label.visible = choice != BoardTextScale.Title.NONE
-	if title["half"]:
+	if title.half:
 		# A short title gives the rest of its row to the value beside it.
 		label.size_flags_horizontal = Control.SIZE_SHRINK_END if choice == BoardTextScale.Title.SHORT \
 				else Control.SIZE_EXPAND_FILL
@@ -702,8 +735,8 @@ func is_isolated() -> bool:
 
 ## Marks the scene's labels that scale with the board (`_scale_label`),
 ## their base sizes the scene's: the titles (with their short forms,
-## `_add_title`), the rage row and every slot's label (clipped: "MONSTER"
-## at the floor is wider than a mini board's zone); the values' base for
+## `_add_title`), the rage row and every slot's label (`_slot_labels`:
+## "MONSTER" at the floor is wider than a mini board's zone); the values' base for
 ## their autofit ceiling, refitted whenever their row resizes.
 func _capture_text_bases() -> void:
 	var lc := $LayoutContainer
@@ -711,7 +744,7 @@ func _capture_text_bases() -> void:
 	var titles := {
 		"ThreatTitle": ["STR_PB_THREAT", "STR_PB_THREAT_SHORT", true, rage_area, true],
 		"CPTitle": ["STR_PB_CP", "STR_PB_CP_SHORT", true, lc.find_child("CPDisplay", false, false), true],
-		"RageTitle": ["STR_PB_RAGE_ZONE", "STR_PB_RAGE_ZONE_SHORT", false, rage_area, false],
+		"RageTitle": ["STR_PB_RAGE_ZONE", "STR_PB_RAGE_ZONE_SHORT", true, rage_area, false],
 	}
 	for node_name: String in titles:
 		var title := lc.find_child(node_name, true, false) as Label
@@ -729,7 +762,7 @@ func _capture_text_bases() -> void:
 	for slot: Slot in slots:
 		var label := slot.get_node_or_null("Label") as Label if slot else null
 		if label:
-			label.clip_text = true
+			_slot_labels.append(label)
 			_scale_label(label, label.get_theme_font_size("font_size"))
 	if cp_label:
 		_value_font_base = cp_label.get_theme_font_size("font_size")
