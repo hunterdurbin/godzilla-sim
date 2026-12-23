@@ -210,6 +210,72 @@ func test_a_stand_in_the_place_hands_over_flies_and_is_freed_on_landing() -> voi
 			"a card with a stand-in needs no leaving pose").is_empty()
 
 
+## A flight from seat 0's zone `zone` to its discard pile, in group `group`.
+func _zone_to_discard(id: String, zone: int, group: int) -> Dictionary:
+	return CardFlight.make([id], LogPlace.location(0, LogPlace.AREA_ZONE, zone),
+			LogPlace.location(0, LogPlace.AREA_DISCARD), CardFlight.CAUSE_DESTROY, group)
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#335: the place moves (an All
+## Together turn change resizes its board) while its stand-in waits behind
+## an earlier group; the stand-in follows it.
+func test_a_stand_in_waiting_behind_an_earlier_group_follows_its_place() -> void:
+	_queue.speed_override = 0.25 # the first group plays for many frames
+	var waiting := _fake(LogPlace.location(0, LogPlace.AREA_ZONE, 1))
+	waiting.stands_in = true
+	_queue.enqueue(_deck_to_discard(["A"]))
+	_queue.enqueue(_zone_to_discard("B", 1, 2))
+	assert_int(waiting.stood_in.size()).is_equal(1)
+	var fly := waiting.stood_in[0]
+
+	waiting.rect = Rect2(400, 300, 30, 42)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_array(waiting.calls_of("take_off")).override_failure_message(
+			"still waiting behind the first group").is_empty()
+	assert_vector(fly.position).is_equal_approx(Vector2(400, 300), Vector2(0.01, 0.01))
+	assert_vector(fly.scale).is_equal_approx(Vector2(30, 42) / fly.size, Vector2(0.001, 0.001))
+	await _until_idle()
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#335: a place that never hands its
+## stand-in over leaves a loose card; a frame after the queue drains (the
+## Quiet board) the queue frees it and says so.
+func test_a_stand_in_its_place_never_hands_over_is_freed_at_the_quiet_board() -> void:
+	var broken := _fake(LogPlace.location(0, LogPlace.AREA_ZONE, 1))
+	broken.stands_in = true
+	broken.forgets_stand_in = true
+	var freed: Array[String] = []
+	_queue.loose_card_freed.connect(func(origin: String) -> void: freed.append(origin))
+	_queue.enqueue(_zone_to_discard("B", 1, 1))
+	var fly := broken.stood_in[0]
+	await _until_idle()
+
+	assert_bool(fly.is_queued_for_deletion()).override_failure_message(
+			"not yet: the net waits a frame past the drain").is_false()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_array(freed).has_size(1)
+	assert_str(freed[0] if not freed.is_empty() else "").contains("cause=destroy").contains("side=0")
+	assert_bool(not is_instance_valid(fly) or fly.is_queued_for_deletion()) \
+			.override_failure_message("the loose stand-in is freed").is_true()
+
+
+func test_a_quiet_board_with_no_loose_card_frees_nothing() -> void:
+	var place := _fake(LogPlace.location(0, LogPlace.AREA_ZONE, 1))
+	place.stands_in = true
+	var freed: Array[String] = []
+	_queue.loose_card_freed.connect(func(origin: String) -> void: freed.append(origin))
+	_queue.enqueue(_zone_to_discard("B", 1, 1))
+	await _until_idle()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	assert_array(freed).is_empty()
+
+
 func test_a_token_has_no_place_to_leave_and_still_lands() -> void:
 	var zone := LogPlace.location(0, LogPlace.AREA_ZONE, 2)
 	_queue.enqueue(CardFlight.make(["TOKEN"], {}, zone, CardFlight.CAUSE_PLAY_BATTLE, 1))

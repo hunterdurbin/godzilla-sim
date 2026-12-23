@@ -11,9 +11,10 @@ extends FlightPlace
 ## Leaving: when the hold starts, each card the hand showed is stood in for
 ## where it stood, as it looked there (`FlightQueue.make_card` under the
 ## leg's stage), so it does not vanish while its flight waits behind earlier
-## groups; `take_off` hands that stand-in over. A card the hand did not show
-## poses unshown until it takes off, then as a card-sized rect in the
-## middle of the hand (`middle_pose`), where it leaves from.
+## groups; `take_off` hands that stand-in over. While it waits it moves
+## with the hand (`pose_following`; the base's `follow_layout`). A card the
+## hand did not show poses unshown until it takes off, then as a card-sized
+## rect in the middle of the hand (`middle_pose`), where it leaves from.
 ##
 ## Arriving: the hand card each card lands as is hidden until it lands
 ## (`PlayerBoard.hide_for_flight`), and its pose follows that card as the
@@ -25,10 +26,6 @@ extends FlightPlace
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
-## Stand-ins made and not taken off yet (`reset` frees them). Typed arrays
-## may hold a freed card: read an element only after `is_instance_valid`,
-## never into a typed variable.
-var _waiting: Array[Control] = []
 ## Hand cards hidden for a flight and not landed yet (`reset` shows them).
 var _hidden: Array[Control] = []
 
@@ -42,10 +39,6 @@ func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
 
 
 func _reset() -> void:
-	for i in range(_waiting.size()):
-		if is_instance_valid(_waiting[i]):
-			_waiting[i].queue_free()
-	_waiting.clear()
 	for i in range(_hidden.size()):
 		if is_instance_valid(_hidden[i]):
 			PlayerBoardScript.show_after_flight(_hidden[i])
@@ -72,6 +65,13 @@ func _find_arrival(_card_id: String) -> Control:
 ## adapter.
 func _bounds() -> Rect2:
 	return Rect2()
+
+
+## The node the hand's cards are laid out under (a stand-in made where a
+## hand card stood moves with it: `pose_following`), or null when the hand
+## does not move. For an adapter.
+func _anchor() -> CanvasItem:
+	return null
 
 
 ## Whether a card that found no hand card when its flight was held looks
@@ -101,6 +101,28 @@ static func _id_of(card: Control) -> String:
 	return str(card.card_data.get("id", "")) if "card_data" in card else ""
 
 
+## `func() -> FlightPose`: where a card that stood at `stood` stands as
+## the hand is laid out now: `stood` moved, turned and scaled as the hand's
+## anchor (`_anchor`) has been since (an opponent's hand follows its board
+## across the All Together row; hunterdurbin/godzilla-sim-issue-tracker#335).
+## With no anchor, `stood` as it was.
+func pose_following(stood: FlightPose) -> Callable:
+	var anchor := _anchor()
+	if anchor == null:
+		return func() -> FlightPose: return stood
+	var in_hand := anchor.get_global_transform().affine_inverse() * stood.xf
+	return func() -> FlightPose:
+		if not is_instance_valid(anchor):
+			return stood
+		var now := FlightPose.new()
+		now.xf = anchor.get_global_transform() * in_hand
+		now.size = stood.size
+		now.card_data = stood.card_data
+		now.face_down = stood.face_down
+		now.shown = stood.shown
+		return now
+
+
 ## A card-sized pose in the middle of the hand: where a card the hand did
 ## not show leaves from. Unshown when no hand card shows.
 func middle_pose() -> FlightPose:
@@ -115,8 +137,9 @@ class Leaving:
 	## Where each card stood (unshown for one not found); empty for a card
 	## that comes back.
 	var _departures: Array[FlightPose] = []
-	## Each card's stand-in until it takes off, or null (as HandPlace._waiting:
-	## an element may be freed).
+	## Each card's stand-in until it takes off, or null (an element may be
+	## freed: read it only after `is_instance_valid`, never into a typed
+	## variable).
 	var _stand_ins: Array[Control] = []
 
 	## The HandPlace this hold is on.
@@ -138,7 +161,7 @@ class Leaving:
 				continue
 			var fly := FlightQueue.stand_in(leg, leg.id_at(k), stood.card_data, stood.face_down, stood)
 			_stand_ins[k] = fly
-			hand._waiting.append(fly)
+			hand._wait(fly, hand.pose_following(stood))
 
 	## Before it takes off, a card stands where it stood (unshown when the
 	## hand had no such card); after, or for a card that comes back, in the
@@ -153,7 +176,7 @@ class Leaving:
 			return null
 		var fly := _stand_ins[k]
 		_stand_ins[k] = null
-		_hand()._waiting.erase(fly)
+		_hand()._stop_waiting(fly)
 		return fly
 
 
@@ -161,8 +184,8 @@ class Leaving:
 class Arriving:
 	extends ArrivingHold
 
-	## The hand card each card lands as, null until claimed (as
-	## HandPlace._waiting: an element may be freed, #251).
+	## The hand card each card lands as, null until claimed (an element may
+	## be freed, #251: read it only after `is_instance_valid`).
 	var _cards: Array[Control] = []
 
 	func _init(at: FlightPlace, of_leg: FlightLeg) -> void:

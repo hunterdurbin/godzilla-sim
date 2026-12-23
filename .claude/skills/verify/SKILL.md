@@ -65,6 +65,15 @@ with the other opponents greyed out (no abilities) and a counter-point
 victory's end panel.
 `scenarios/at_first_player.gd` (`SCENARIO_SEATS=3`, with or without
 `SCENARIO_BOT=1`) checks that the drawn first player starts, with no chooser.
+`scenarios/at_standins_follow_layout.gd` (`SCENARIO_SEATS=4`) queues an
+opponent's flights behind blocking ones and lays the row out for two other
+turns: every waiting stand-in must stay in its place (`RESULT ... outside=0
+loose=0`; hunterdurbin/godzilla-sim-issue-tracker#335).
+`scenarios/at_bot_flights/run.sh <godot> <out_dir> [minutes] [--mode=spectate|h2h]
+[--seats=3|4] [--seed=<n>]` is its long form: an all-bot game (seat 0 a bot
+too) at Normal speed, checking the waiting stand-ins every half second and
+hearing the Quiet board safety net (`FlightQueue.loose_card_freed`), then a
+drain; `BOT_RES=<w>x<h>` sets the window. Done = `AT BOT FLIGHTS PASS`.
 `scenarios/viewers.gd` (desktop and `SCENARIO_MOBILE=1`) clicks through the
 board's looking (LookController): the discard pile, the monster deck, a
 zone's stack, the monster's zone with its monster stack, a strategy card

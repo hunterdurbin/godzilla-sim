@@ -9,7 +9,11 @@ extends FlightPlace
 ## see exactly what the queue asked of a place. `stand_in`, when set, is
 ## what `take_off` hands over (once). With `moves`, a shown pose has an
 ## in-place motion (`FlightPose.animate`) that ends when the test emits
-## `moved`.
+## `moved`. With `stands_in`, a leaving hold stands its first card in when
+## it starts, as a real place does (`FlightQueue.stand_in` at `rect`,
+## waiting in the place: it follows `rect`, `FlightPlace.follow_layout`),
+## and hands it over at take-off — unless `forgets_stand_in`: then it never
+## does (a broken place, for the Quiet board's safety net).
 
 ## The in-place motion `animate` started ends (the test emits it).
 signal moved
@@ -33,13 +37,24 @@ var stand_in: Control = null
 var moves := false
 ## What `is_viewers_side` answers (the base's default: true).
 var viewers_side := true
+## Whether a leaving hold stands its first card in when it starts.
+var stands_in := false
+## Whether that stand-in is never handed over (a broken place).
+var forgets_stand_in := false
+## The stand-ins made when a hold started, in order.
+var stood_in: Array[Control] = []
 
 
 func hold(leg: FlightLeg) -> FlightHold:
 	legs.append(leg)
 	_note("hold %s" % _end(leg))
 	if leg.leaving:
-		return FakeLeaving.new(self, leg)
+		var held := FakeLeaving.new(self, leg)
+		if stands_in and leg.stage != null and shown:
+			held.stand_in = FlightQueue.stand_in(leg, leg.id_at(0), {}, false, FlightPose.at_rect(rect))
+			stood_in.append(held.stand_in)
+			_wait(held.stand_in, func() -> FlightPose: return FlightPose.at_rect(rect))
+		return held
 	return FakeArriving.new(self, leg)
 
 
@@ -75,9 +90,13 @@ func play_motion(duration: float) -> Signal:
 	return moved
 
 
-## What `take_off` hands over: `stand_in`, once.
-func hand_over(k: int) -> Control:
+## What `take_off` hands over: `stand_in`, once; else the hold's own
+## (`stands_in`), unless `forgets_stand_in`.
+func hand_over(k: int, held: Control) -> Control:
 	_note("take_off %d" % k)
+	if stand_in == null and held != null and not forgets_stand_in:
+		_stop_waiting(held)
+		return held
 	var handed := stand_in
 	stand_in = null
 	return handed
@@ -103,6 +122,9 @@ static func _end(leg: FlightLeg) -> String:
 class FakeLeaving:
 	extends LeavingHold
 
+	## The card stood in when the hold started (`stands_in`), or null.
+	var stand_in: Control = null
+
 	func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
 		super(at, of_leg)
 
@@ -110,7 +132,8 @@ class FakeLeaving:
 		return place.call(&"pose_of", leg, k)
 
 	func _take_off(k: int) -> Control:
-		return place.call(&"hand_over", k)
+		var held: Control = stand_in if k == 0 and is_instance_valid(stand_in) else null
+		return place.call(&"hand_over", k, held)
 
 	func _landed(k: int) -> void:
 		place.call(&"note_heard_land", k)

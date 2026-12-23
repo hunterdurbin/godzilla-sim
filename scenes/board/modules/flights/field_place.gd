@@ -20,7 +20,8 @@ extends FlightPlace
 ## Leaving: when the hold starts, each card is stood in for at the slot,
 ## face up, so the slot still shows it until its flight takes off (the
 ## board's state may already have taken it away; earlier groups may still be
-## playing), and `take_off` hands that stand-in over
+## playing; meanwhile it follows the slot as the board is laid out), and
+## `take_off` hands that stand-in over
 ## (hunterdurbin/godzilla-sim-issue-tracker#245). A stack (a field move;
 ## `FlightLeg.is_stack`) is stood in for once, as its top card, unless an
 ## earlier flight is still taking it here (`FlightLeg.taken_on`: that
@@ -61,10 +62,6 @@ var holds: FieldHolds
 ## strategy zone 0-2; -1 for the whole area).
 var area: String
 var index: int
-## Stand-ins made and not taken off yet (`reset` frees them). Typed arrays
-## may hold a freed card: read an element only after `is_instance_valid`,
-## never into a typed variable.
-var _waiting: Array[Control] = []
 
 
 func _init(on_board: PlayerBoardScript, shared: FieldHolds, at_area: String, at_index: int,
@@ -90,10 +87,6 @@ func _arriving_hold(leg: FlightLeg) -> ArrivingHold:
 
 
 func _reset() -> void:
-	for i in range(_waiting.size()):
-		if is_instance_valid(_waiting[i]):
-			_waiting[i].queue_free()
-	_waiting.clear()
 	holds.forget_stand_ins(area, index)
 	holds.drop(area, index)
 
@@ -193,11 +186,12 @@ func depth() -> int:
 
 ## Card `card_id` of `leg` stood in for at the slot (`stood`), under the
 ## stand-ins already here by `below`, on top of its stage: kept until it
-## takes off.
+## takes off, following the slot as the board is laid out (`pose_for`;
+## the base's `follow_layout`).
 func _stand_in(leg: FlightLeg, card_id: String, stood: FlightPose, below: int) -> Control:
 	var fly := FlightQueue.stand_in(leg, card_id, {}, false, stood)
 	fly.z_index = FlightQueue.FLY_Z - below
-	_waiting.append(fly)
+	_wait(fly, pose_for.bind(leg))
 	holds.add_stand_in(area, index, fly, below)
 	return fly
 
@@ -206,7 +200,7 @@ func _stand_in(leg: FlightLeg, card_id: String, stood: FlightPose, below: int) -
 ## Freed instead at speed Off (`stage_gone`: no pose is asked, so it does
 ## not fly).
 func _hand_over(fly: Control, stage_gone: bool) -> Control:
-	_waiting.erase(fly)
+	_stop_waiting(fly)
 	if stage_gone:
 		fly.queue_free()
 		return null
@@ -218,8 +212,9 @@ func _hand_over(fly: Control, stage_gone: bool) -> Control:
 class Leaving:
 	extends LeavingHold
 
-	## Each card's stand-in until it takes off, or null (as
-	## FieldPlace._waiting: an element may be freed).
+	## Each card's stand-in until it takes off, or null (an element may be
+	## freed: read it only after `is_instance_valid`, never into a typed
+	## variable).
 	var _stand_ins: Array[Control] = []
 
 	## The FieldPlace this hold is on.

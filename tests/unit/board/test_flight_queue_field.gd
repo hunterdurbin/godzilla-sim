@@ -185,6 +185,75 @@ func test_the_burst_card_leaves_from_the_monster() -> void:
 	await _drained()
 
 
+## hunterdurbin/godzilla-sim-issue-tracker#335: an All Together turn change
+## moves and shrinks a board while a stand-in at its zone waits behind an
+## earlier group; the stand-in follows its slot.
+func test_a_waiting_field_stand_in_follows_its_slot_as_the_board_moves() -> void:
+	_queue.speed_override = 0.25 # the first group plays for many frames
+	_seats[1].sync_to_state(_state(1, {"zone_cards": {0: Cards.battle(1, 1000, "A"),
+			2: Cards.battle(1, 1000, "B")}}))
+	await get_tree().process_frame
+	_seats[1].sync_to_state(_state(1, {}, ["A", "B"]))
+	_queue.enqueue(CardFlight.make(["A"], LogPlace.location(1, LogPlace.AREA_ZONE, 0),
+			LogPlace.location(1, LogPlace.AREA_DISCARD), CardFlight.CAUSE_DESTROY, 1))
+	_queue.enqueue(CardFlight.make(["B"], LogPlace.location(1, LogPlace.AREA_ZONE, 2),
+			LogPlace.location(1, LogPlace.AREA_DISCARD), CardFlight.CAUSE_DESTROY, 2))
+	var standing := _standing()
+	assert_int(standing.size()).is_equal(2)
+	if standing.size() != 2:
+		return
+	var waiting := standing[1]
+	var was := _slot_rect(1, LogPlace.AREA_ZONE, 2)
+
+	_seats[1].position += Vector2(200, 60)
+	_seats[1].size = Vector2(700, 240)
+	for _i in range(3):
+		await get_tree().process_frame
+
+	var now := _slot_rect(1, LogPlace.AREA_ZONE, 2)
+	assert_bool(now.get_center().distance_to(was.get_center()) > 20.0) \
+			.override_failure_message("the slot moved").is_true()
+	assert_bool(is_instance_valid(waiting) and _queue.is_busy()) \
+			.override_failure_message("still waiting behind the first group").is_true()
+	var drawn := PlayerBoardScript.drawn_rect(waiting)
+	assert_vector(drawn.get_center()).is_equal_approx(now.get_center(), Vector2(1, 1))
+	assert_bool(now.grow(1.0).encloses(drawn)) \
+			.override_failure_message("fits its slot as drawn now: %s in %s" % [drawn, now]).is_true()
+	_queue.speed_override = 4.0 # the next group plays fast
+	await _drained()
+
+
+## hunterdurbin/godzilla-sim-issue-tracker#335: an opponent's hand follows
+## its board across the All Together row; a stand-in where its card stood
+## waits behind an earlier group and moves with the hand.
+func test_a_waiting_hand_stand_in_moves_with_its_hand() -> void:
+	_queue.speed_override = 0.25
+	_seats[1].sync_to_state(_state(1, {"hand": [Cards.battle(1, 1000, "H1"), Cards.battle(1, 1000, "H2")]}))
+	await get_tree().process_frame
+	_seats[1].sync_to_state(_state(1, {}, ["H1", "H2"]))
+	_queue.enqueue(CardFlight.make(["H1"], LogPlace.location(1, LogPlace.AREA_HAND),
+			LogPlace.location(1, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD, 1))
+	_queue.enqueue(CardFlight.make(["H2"], LogPlace.location(1, LogPlace.AREA_HAND),
+			LogPlace.location(1, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD, 2))
+	var standing := _standing()
+	assert_int(standing.size()).is_equal(2)
+	if standing.size() != 2:
+		return
+	var waiting := standing[1]
+	var stood := waiting.position
+
+	var hand: CardManager = _seats[1].hand_manager
+	hand.position += Vector2(300, 40)
+	for _i in range(3):
+		await get_tree().process_frame
+
+	assert_bool(is_instance_valid(waiting) and _queue.is_busy()) \
+			.override_failure_message("still waiting behind the first group").is_true()
+	assert_vector(waiting.position).is_equal_approx(stood + Vector2(300, 40), Vector2(0.5, 0.5))
+	_queue.speed_override = 4.0 # the next group plays fast
+	await _drained()
+
+
 func test_flights_off_stands_in_nothing() -> void:
 	_queue.speed_override = 0.0
 	_seats[1].sync_to_state(_state(1, {}, ["X"]))

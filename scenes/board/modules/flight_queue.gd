@@ -96,6 +96,16 @@ extends Node
 ## game-action intents (`holds`), and `busy_changed` re-derives the board's
 ## offers (`GameBoard.refresh_actions`, BoardAsks). Looking stays live.
 ##
+## Layout (hunterdurbin/godzilla-sim-issue-tracker#335): the board may be
+## laid out again while flights wait (an All Together turn change resizes
+## the row's boards, a window resize reflows every board); the layout never
+## waits for the queue. While busy, each frame every place used re-poses
+## the stand-ins still waiting to take off (`FlightPlace.follow_layout`).
+## A frame after the queue drains, any flight card left under the stage
+## (FLIGHT_CARD_GROUP) is loose: it is freed with a warning
+## (`_sweep_loose`), so a place that forgets a stand-in never leaves a card
+## hanging on the board.
+##
 ## Known limits: the boards are found by seat (`GameBoard.player_boards`;
 ## hunterdurbin/godzilla-sim-issue-tracker#231). A local
 ## flight is blanked for the acting seat when the engine emits it, so in
@@ -107,6 +117,10 @@ signal busy_changed(busy: bool)
 ## A rage card took off for the stack place `to` (a global rect): where
 ## each card of a group lands, for the unit tests and verify scenarios.
 signal rage_card_launched(to: Rect2)
+## The Quiet board's safety net freed a loose flight card (`_sweep_loose`):
+## `origin` says what made it (`note_origin`). For the unit tests and verify
+## scenarios; a warning says the same.
+signal loose_card_freed(origin: String)
 
 ## Animation kinds. Every cause the engine emits needs one
 ## (tests/unit/board/test_flight_coverage.gd, row 7).
@@ -164,6 +178,12 @@ const STAGGER := 0.08
 const META_LAST_TO := &"flight_last_to"
 const FLIP_TIME := 0.08
 const FLY_Z := 200
+## The group every card drawn for a flight is in (`make_card`, the rage
+## places' faces): what the Quiet board's safety net looks for
+## (`_sweep_loose`).
+const FLIGHT_CARD_GROUP := &"flight_card"
+## On a stand-in: what made it (`note_origin`), for the safety net's warning.
+const META_ORIGIN := &"flight_origin"
 ## A card's size (Card.tscn), and its width over its height.
 const CARD_SIZE := Vector2(150.0, 210.0)
 const CARD_ASPECT := CARD_SIZE.x / CARD_SIZE.y
@@ -242,6 +262,8 @@ var _landings_left: int = 0
 var _epoch: int = 0
 ## Every place `places` gave since the last `clear`, which resets them.
 var _places_used: Dictionary[FlightPlace, bool] = {}
+## Whether the Quiet board's safety net is due next frame (`_sweep_loose`).
+var _sweep_pending: bool = false
 ## The card this board's player just dropped on its place (`play_as_dropped`),
 ## "" for none.
 var _dropped_id: String = ""
@@ -347,6 +369,7 @@ class Group:
 
 func _ready() -> void:
 	_board = get_parent()
+	set_process(false) # on while busy: the waiting stand-ins follow their places
 	var injected := places.is_valid()
 	if not injected:
 		places = _board_place
@@ -385,6 +408,15 @@ func _on_engine_flight(flight: Dictionary) -> void:
 	if _sync and _sync.is_multiplayer_match and _sync.net.is_host():
 		_sync.queue_flight(flight)
 	enqueue(CardFlight.for_viewer(flight, _table.acting_seat()))
+
+
+## While busy, every frame: each place used re-poses the stand-ins still
+## waiting to take off where it stands now (`FlightPlace.follow_layout`; an
+## All Together turn change, a window resize;
+## hunterdurbin/godzilla-sim-issue-tracker#335).
+func _process(_delta: float) -> void:
+	for place: FlightPlace in _places_used:
+		place.follow_layout()
 
 
 ## Whether flights are queued or playing.
@@ -445,6 +477,7 @@ func enqueue(flight: Dictionary) -> void:
 	_groups.back().entries.append(entry)
 	if not _playing:
 		_playing = true
+		set_process(true)
 		busy_changed.emit(true)
 		_play_next.call_deferred(_epoch)
 
@@ -525,6 +558,7 @@ func _pending_to(loc: Dictionary, top_id: String) -> Entry:
 ## card when `is_viewers` (`make_card`; `_is_viewers_entry`).
 func _spawn(id: String, card_data: Dictionary, face_down: bool, is_viewers: bool) -> Control:
 	var fly := make_card(_board, id, card_data, face_down, is_viewers)
+	fly.set_meta(META_ORIGIN, "a flying card id=%s" % id)
 	_flying.append(fly)
 	return fly
 
@@ -547,6 +581,7 @@ static func make_card(stage: Node, id: String, card_data: Dictionary, face_down:
 	# its top-left corner.
 	fly.pivot_offset = Vector2.ZERO
 	fly.z_index = FLY_Z
+	fly.add_to_group(FLIGHT_CARD_GROUP)
 	_ignore_mouse(fly)
 	stage.add_child(fly)
 	var data := card_data if not card_data.is_empty() else StateCodec.id_to_card(id)
@@ -565,7 +600,16 @@ static func stand_in(leg: FlightLeg, id: String, card_data: Dictionary, face_dow
 		pose: FlightPose) -> Control:
 	var fly := make_card(leg.stage, id, card_data, face_down, leg.is_viewers_side)
 	put_card(fly, pose.card_xf(fly.size))
+	note_origin(fly, leg)
 	return fly
+
+
+## Note on stand-in `card` the leg it stands in for (its cause, area,
+## index and seat): what the Quiet board's safety net says of it if it is
+## left behind (`_sweep_loose`).
+static func note_origin(card: Control, leg: FlightLeg) -> void:
+	card.set_meta(META_ORIGIN, "a stand-in cause=%s area=%s index=%d side=%d ids=%s" % [
+			leg.cause(), leg.area(), leg.index(), leg.side(), leg.ids()])
 
 
 ## Put `fly`, a top_level card, at global transform `xf` (its top-left
@@ -620,6 +664,7 @@ func clear() -> void:
 	for place: FlightPlace in _places_used:
 		place.reset()
 	_places_used.clear()
+	set_process(false)
 	if _playing:
 		_playing = false
 		busy_changed.emit(false)
@@ -630,7 +675,12 @@ func _play_next(epoch: int) -> void:
 		return
 	if _groups.is_empty():
 		_playing = false
+		set_process(false)
 		busy_changed.emit(false)
+		# The safety net, a frame on (frees and dying cards settle first).
+		if is_inside_tree() and not _sweep_pending:
+			_sweep_pending = true
+			get_tree().process_frame.connect(_sweep_loose.bind(epoch), CONNECT_ONE_SHOT)
 		return
 	var group: Group = _groups.pop_front()
 	_current = group
@@ -969,6 +1019,27 @@ func _land_showcase(entry: Entry, k: int, fly: Control, epoch: int) -> void:
 	_landings_left -= 1
 	if _landings_left <= 0:
 		_play_next(epoch)
+
+
+## The Quiet board's safety net (hunterdurbin/godzilla-sim-issue-tracker#335;
+## the flights' share of a Quiet board,
+## hunterdurbin/godzilla-sim-issue-tracker#256): a frame after the queue
+## drains, every flight card still under the stage (FLIGHT_CARD_GROUP) and
+## not dying is loose — no place or flight will free it — so it is freed,
+## with a warning naming what made it (`note_origin`). Nothing when the
+## queue was cleared or is busy again since (the cards then may be waiting
+## legitimately; the next Quiet board looks again).
+func _sweep_loose(epoch: int) -> void:
+	_sweep_pending = false
+	if epoch != _epoch or is_busy() or not is_inside_tree():
+		return
+	for node: Node in get_tree().get_nodes_in_group(FLIGHT_CARD_GROUP):
+		if node.is_queued_for_deletion() or not _board.is_ancestor_of(node):
+			continue
+		var origin := str(node.get_meta(META_ORIGIN, "a flight card"))
+		push_warning("[FlightQueue] a loose flight card on a Quiet board, freed: %s" % origin)
+		node.queue_free()
+		loose_card_freed.emit(origin)
 
 
 ## Turn `fly` over at `t` of its way: squeeze it shut, show its other side,
