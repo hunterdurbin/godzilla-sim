@@ -49,7 +49,9 @@ var match_host: MatchHost
 ## installs a RemoteMatchCommands, and a host / solo board one whose
 ## first-player sink is FirstPlayerUI.chosen_here.
 var commands: MatchCommands = LocalMatchCommands.new(self)
-var bot_player: BotPlayer
+## The bots playing this screen's BOT seats (setup_bots), in seat order;
+## empty without one.
+var bots: Array[BotPlayer] = []
 var replay_recorder: ReplayRecorder
 ## The Table and its seats as this screen sees them (TableView;
 ## maintainability T3, hunterdurbin/godzilla-sim-issue-tracker#263): which
@@ -142,7 +144,7 @@ func _exit_tree() -> void:
 	game_state = null
 	player_input = null
 	events = null
-	bot_player = null
+	bots.clear()
 	replay_recorder = null
 
 
@@ -211,8 +213,9 @@ func mark_client_started() -> void:
 ## the board; whatever drives the seat answers them. Host/solo side: false
 ## on a client peer and on the dedicated server.
 func is_automated_seat(player_id: int) -> bool:
-	if bot_player != null and player_id == bot_player.bot_player_id:
-		return true
+	for bot in bots:
+		if player_id == bot.bot_player_id:
+			return true
 	if turn_manager == null or turn_manager.session_config == null:
 		return false
 	return player_id in turn_manager.session_config.scripted_seats
@@ -229,16 +232,15 @@ func is_match_over() -> bool:
 	return turn_manager != null and turn_manager.is_game_over
 
 
-## Re-run the bot's deck analysis and drop any in-flight combo/planner state.
+## Re-run each bot's deck analysis and drop any in-flight combo/planner state.
 ## Called by the F4 board editor after mid-game state edits — injected or
 ## removed cards invalidate the one-time deck scan and can leave the combo
 ## plan pointing at cards that no longer exist.
 func refresh_bot_analysis() -> void:
-	if bot_player == null:
-		return
-	bot_player._active_combo_plan = {}
-	bot_player._planner = null
-	bot_player.analyze_deck()
+	for bot in bots:
+		bot._active_combo_plan = {}
+		bot._planner = null
+		bot.analyze_deck()
 
 
 ## The board's counter numbers per player (ModifierBreakdown.counter_labels)
@@ -367,54 +369,88 @@ func start_host_session(card_data_node: Node, viewer_seat: int, loaded_save: Dic
 	return turn_manager
 
 
-## Construct + wire BotPlayer for Solo v Bot mode. Caller must have already
-## run start_host_session(). Connects the bot to all decision signals, sets
-## player_names[1] to "Bot", and re-disambiguates the log as seen from
-## `viewer_seat` (the board's `table.viewer()`).
-func setup_bot(viewer_seat: int) -> BotPlayer:
-	bot_player = BotPlayer.new()
-	bot_player.config = NetworkManager.bot_config
-	bot_player.bot_player_id = 1
-	bot_player.game_state = turn_manager.game_state
-	bot_player.rules_engine = turn_manager.rules_engine
-	bot_player.turn_manager = turn_manager
-	bot_player.action_handler = turn_manager.action_handler
-	bot_player.effect_handler = turn_manager.action_handler.effect_handler
-	bot_player.player_input = turn_manager.player_input
-	bot_player.scene_tree = get_tree()
-
-	turn_manager.awaiting_player_action.connect(bot_player._on_awaiting_action)
-	var pin: SignalPlayerInput = turn_manager.player_input
-	pin.confirmation_requested.connect(bot_player._on_confirmation_requested)
-	pin.monster_rankup_requested.connect(bot_player._on_monster_rankup_requested)
-	pin.choice_requested.connect(bot_player._on_choice_requested)
-	pin.hand_discard_requested.connect(bot_player._on_hand_discard_requested)
-	pin.deck_search_requested.connect(bot_player._on_deck_search_requested)
-	pin.deck_arrange_requested.connect(bot_player._on_deck_arrange_requested)
-	pin.card_select_requested.connect(bot_player._on_card_select_requested)
-	pin.hand_card_selection_requested.connect(bot_player._on_hand_card_selection_requested)
-	pin.zone_target_requested.connect(bot_player._on_zone_target_requested)
-	pin.zones_target_requested.connect(bot_player._on_zones_target_requested)
-	pin.strategy_target_requested.connect(bot_player._on_strategy_target_requested)
-	pin.cards_revealed_requested.connect(bot_player._on_cards_revealed_requested)
-	# All Together's choose-opponent prompt (PlayerInput.choose_opponent): the
-	# bot answers its own seat's ask. Required, not optional: the board's
-	# listener skips an automated seat, so without this one the ask is
-	# emitted to a connected listener and never answered.
-	pin.opponent_choice_requested.connect(bot_player._on_opponent_choice_requested)
-
-	bot_player.adapt_config_to_table()
-	bot_player.analyze_deck()
-
-	turn_manager.game_state.player_names[1] = "Bot"
-	GameLog.player_names = GameLog.disambiguate(turn_manager.game_state.player_names, viewer_seat)
+## Construct + wire a BotPlayer for each BOT seat of the table (Solo v Bot's
+## one, a local All Together table's two or three; TableView.kind). Caller
+## must have already run start_host_session(). Each bot listens to every
+## decision signal and answers its own seat's; its config is its seat's
+## difficulty (SessionConfig.bot_difficulties), else the session's
+## (NetworkManager.bot_config). Names the bots ("Bot"; "Bot 1", "Bot 2", ...
+## in seat order at an All Together table) and re-disambiguates the log as
+## seen from `viewer_seat` (the board's `table.viewer()`). Returns the bots.
+func setup_bots(viewer_seat: int) -> Array[BotPlayer]:
+	bots.clear()
+	for seat in range(table.seat_count()):
+		if table.kind(seat) == TableView.SeatKind.BOT:
+			bots.append(_make_bot(seat))
+	var names := turn_manager.game_state.player_names
+	for i in range(bots.size()):
+		names[bots[i].bot_player_id] = "Bot" if table.is_head_to_head() else "Bot %d" % (i + 1)
+	GameLog.player_names = GameLog.disambiguate(names, viewer_seat)
 
 	# KAIJU only: adapt evaluation to this opponent's replay history.
 	# Fire-and-forget — the profile lands within a few frames and applies at
 	# the bot's next replan; never wired in headless sims (determinism).
-	if bot_player.config.use_planner:
-		_load_opponent_profile(bot_player)
-	return bot_player
+	for bot in bots:
+		if bot.config.use_planner:
+			_load_opponent_profile(bot)
+	return bots
+
+
+## The bot playing `seat`, wired to the engine's decision signals.
+func _make_bot(seat: int) -> BotPlayer:
+	var bot := BotPlayer.new()
+	bot.config = _bot_config_for(seat)
+	bot.bot_player_id = seat
+	bot.game_state = turn_manager.game_state
+	bot.rules_engine = turn_manager.rules_engine
+	bot.turn_manager = turn_manager
+	bot.action_handler = turn_manager.action_handler
+	bot.effect_handler = turn_manager.action_handler.effect_handler
+	bot.player_input = turn_manager.player_input
+	bot.scene_tree = get_tree()
+
+	turn_manager.awaiting_player_action.connect(bot._on_awaiting_action)
+	var pin: SignalPlayerInput = turn_manager.player_input
+	pin.confirmation_requested.connect(bot._on_confirmation_requested)
+	pin.monster_rankup_requested.connect(bot._on_monster_rankup_requested)
+	pin.choice_requested.connect(bot._on_choice_requested)
+	pin.hand_discard_requested.connect(bot._on_hand_discard_requested)
+	pin.deck_search_requested.connect(bot._on_deck_search_requested)
+	pin.deck_arrange_requested.connect(bot._on_deck_arrange_requested)
+	pin.card_select_requested.connect(bot._on_card_select_requested)
+	pin.hand_card_selection_requested.connect(bot._on_hand_card_selection_requested)
+	pin.zone_target_requested.connect(bot._on_zone_target_requested)
+	pin.zones_target_requested.connect(bot._on_zones_target_requested)
+	pin.strategy_target_requested.connect(bot._on_strategy_target_requested)
+	pin.cards_revealed_requested.connect(bot._on_cards_revealed_requested)
+	# All Together's choose-opponent prompt (PlayerInput.choose_opponent): the
+	# bot answers its own seat's ask. Required, not optional: the board's
+	# listener skips an automated seat, so without this one the ask is
+	# emitted to a connected listener and never answered
+	# (hunterdurbin/godzilla-sim-issue-tracker#270).
+	pin.opponent_choice_requested.connect(bot._on_opponent_choice_requested)
+
+	bot.adapt_config_to_table()
+	bot.analyze_deck()
+	return bot
+
+
+## `seat`'s bot config: its difficulty at a local All Together table
+## (SessionConfig.bot_difficulties) with the session's action delay and
+## playstyle override, else the session's own (NetworkManager.bot_config, as
+## the menu tuned it).
+func _bot_config_for(seat: int) -> BotConfig:
+	var session_bot := NetworkManager.bot_config
+	var cfg := turn_manager.session_config
+	var difficulty := LocalTableSetup.NO_BOT
+	if cfg != null and seat < cfg.bot_difficulties.size():
+		difficulty = cfg.bot_difficulties[seat]
+	if difficulty == LocalTableSetup.NO_BOT:
+		return session_bot
+	var config := BotConfig.from_difficulty(difficulty as BotConfig.Difficulty)
+	config.action_delay = session_bot.action_delay
+	config.forced_playstyle = session_bot.forced_playstyle
+	return config
 
 
 func _load_opponent_profile(bot: BotPlayer) -> void:
@@ -423,7 +459,7 @@ func _load_opponent_profile(bot: BotPlayer) -> void:
 	var deck: String = DecklistManager.get_player_deck_name(opponent_id)
 	var profile: Dictionary = await KaijuOpponentProfile.build_for_opponent_async(
 			opponent_name, GameSerializer.id_to_card, get_tree(), deck)
-	if bot_player != bot or profile.is_empty():
+	if bot not in bots or profile.is_empty():
 		return # session torn down / rematch rebuilt the bot, or nothing usable
 	bot.config.kaiju_opponent_profile = profile
 	print("[Kaiju] Opponent profile loaded — %d games, cp/card %.0f, invade %.2f, hoard %.1f" % [

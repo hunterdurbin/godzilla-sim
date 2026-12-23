@@ -97,9 +97,10 @@ static func mount_board(parent: Node, bot: bool, seats: int) -> Node:
 	return game_board
 
 
-## An All Together table of `seats` seats (hunterdurbin/godzilla-sim-issue-tracker#211
-## row 25: no menu offers it yet): the singletons' config with the table set
-## and every seat past the chosen decks on the fallback deck.
+## An All Together table of `seats` seats, every seat a scenario plays
+## (the menus' table is scenes/menus/AllTogetherSetup,
+## hunterdurbin/godzilla-sim-issue-tracker#234): the singletons' config with
+## the table set and every seat past the chosen decks on the fallback deck.
 static func all_together_config(seats: int) -> SessionConfig:
 	var cfg := SessionConfig.from_singletons()
 	cfg.table = GameState.Table.ALL_TOGETHER

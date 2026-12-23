@@ -10,6 +10,7 @@ const DISCORD_URL := "https://discord.gg/fwCaYzWbPw"
 @onready var start_button: Button = $CenterContainer/VBoxContainer/StartButton
 @onready var solo_bot_button: Button = $CenterContainer/VBoxContainer/SoloBotRow/SoloBotButton
 @onready var bot_config_button: Button = $CenterContainer/VBoxContainer/SoloBotRow/BotConfigButton
+@onready var all_together_button: Button = $CenterContainer/VBoxContainer/AllTogetherButton
 @onready var lan_button: Button = $CenterContainer/VBoxContainer/LanButton
 @onready var online_button: Button = $CenterContainer/VBoxContainer/OnlineButton
 @onready var deck_builder_button: Button = $CenterContainer/VBoxContainer/DeckBuilderButton
@@ -36,6 +37,10 @@ func _ready() -> void:
 	solo_bot_button.pressed.connect(_on_solo_bot_pressed)
 	solo_bot_button.disabled = true
 	bot_config_button.pressed.connect(_on_bot_config_pressed)
+	all_together_button.pressed.connect(_on_all_together_pressed)
+	# The mobile layout has no All Together board yet
+	# (hunterdurbin/godzilla-sim-issue-tracker#211 row 22).
+	all_together_button.visible = not GameSettings.use_mobile_layout
 	lan_button.pressed.connect(_on_lan_pressed)
 	online_button.pressed.connect(_on_online_pressed)
 	deck_builder_button.pressed.connect(_on_deck_builder_pressed)
@@ -58,6 +63,9 @@ func _ready() -> void:
 		_on_update_available(UpdateChecker.pending_update)
 
 	DecklistManager.clear_selections()
+	# Every game started from here is Head-to-head unless the All Together
+	# setup seats a table again.
+	NetworkManager.local_table = null
 
 	deck_select_p1.set_header(tr("STR_DS_P1_DECK"))
 	deck_select_p2.set_header(tr("STR_DS_P2_DECK"))
@@ -100,10 +108,14 @@ func _wire_pad_mesh() -> void:
 	_wire_neighbors(sound_button, p2_picker, sound_button, options_button, music_button)
 	_wire_neighbors(music_button, p2_picker, music_button, sound_button, extras_button)
 
+	# All Together sits below Solo v Bot, absent on the mobile layout.
+	var below_bot: Control = all_together_button if all_together_button.visible else lan_button
 	_wire_neighbors(start_button, discord_button, extras_button, p1_picker, solo_bot_button)
-	_wire_neighbors(solo_bot_button, discord_button, bot_config_button, start_button, lan_button)
-	_wire_neighbors(bot_config_button, solo_bot_button, bot_config_button, start_button, lan_button)
-	_wire_neighbors(lan_button, discord_button, extras_button, solo_bot_button, online_button)
+	_wire_neighbors(solo_bot_button, discord_button, bot_config_button, start_button, below_bot)
+	_wire_neighbors(bot_config_button, solo_bot_button, bot_config_button, start_button, below_bot)
+	_wire_neighbors(all_together_button, discord_button, extras_button, solo_bot_button, lan_button)
+	_wire_neighbors(lan_button, discord_button, extras_button,
+			all_together_button if all_together_button.visible else solo_bot_button, online_button)
 	_wire_neighbors(online_button, discord_button, extras_button, lan_button, deck_builder_button)
 	_wire_neighbors(deck_builder_button, discord_button, extras_button, online_button, tutorial_button)
 	_wire_neighbors(tutorial_button, discord_button, extras_button, deck_builder_button, discord_button)
@@ -176,13 +188,7 @@ func _on_solo_bot_pressed() -> void:
 	# Catches the case where a deck was added or deleted directly via the
 	# filesystem without the gear modal being reopened.
 	_reconcile_bot_deck_weights()
-	# Apply persisted bot settings
-	NetworkManager.set_bot_difficulty(GameSettings.bot_difficulty)
-	if GameSettings.bot_speed_value > 0:
-		NetworkManager.bot_config.action_delay = GameSettings.bot_speed_value * 0.1
-	NetworkManager.bot_config.forced_playstyle = GameSettings.bot_playstyle_value - 1
-	var seed_text := GameSettings.bot_seed_text.strip_edges()
-	NetworkManager.bot_seed = seed_text.to_int() if seed_text.is_valid_int() else -1
+	BotMatchSetup.apply_saved_settings()
 	# Random deck override (replaces P2 dropdown selection if a deck pool is configured)
 	if GameSettings.bot_random_deck_enabled:
 		var picked := GameSettings.pick_weighted_random_deck()
@@ -191,6 +197,11 @@ func _on_solo_bot_pressed() -> void:
 	NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
 	NetworkManager.local_player_id = 0
 	NetworkManager.change_scene("res://scenes/board/GameBoard.tscn")
+
+
+func _on_all_together_pressed() -> void:
+	SfxManager.play("ui_click")
+	NetworkManager.change_scene(AllTogetherSetup.SCENE_PATH)
 
 
 func _on_bot_config_pressed() -> void:

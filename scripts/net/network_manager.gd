@@ -68,6 +68,11 @@ var is_public_room: bool = false
 var bot_config: BotConfig = BotConfig.normal()
 var bot_difficulty: BotConfig.Difficulty = BotConfig.Difficulty.NORMAL
 var bot_seed: int = -1  ## Deterministic RNG seed for bot games (-1 = auto-generate)
+## A local All Together table the setup screen started (SOLO_BOT mode;
+## hunterdurbin/godzilla-sim-issue-tracker#234), read by
+## SessionConfig.from_singletons for every match until the main menu clears
+## it. Null = a Head-to-head game.
+var local_table: LocalTableSetup = null
 var server_peer: GameServerPeer  ## Live bridge to the dedicated server (Mode.ONLINE)
 var room_token: String = ""  ## Reconnect credential issued by the dedicated server
 

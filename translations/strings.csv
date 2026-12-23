@@ -398,6 +398,16 @@ STR_LESSON_CALLOUT_COUNTER_POWER,Counter power,カウンターパワー
 STR_LESSON_CALLOUT_INVASION_ICON,Invasion icon,侵攻アイコン
 STR_LESSON_CALLOUT_COLOUR,Colour,色
 STR_MENU_TUTORIAL,Tutorial,チュートリアル
+STR_MENU_ALL_TOGETHER,All Together,みんなで！ゴジカ
+STR_AT_SETUP_SUBTITLE,"You and two or three bots at one table, seated in the order added. The first player is drawn at random.","あなたと2〜3体のボットで1つのテーブルを囲みます。席は追加した順に並び、先攻プレイヤーはランダムに決まります。"
+STR_AT_SETUP_SEAT_FMT,Seat {N},{N}番席
+STR_AT_SETUP_YOU,You,あなた
+STR_AT_SETUP_BOT_FMT,Bot {N},ボット{N}
+STR_AT_SETUP_ADD_BOT,Add Bot,ボットを追加
+STR_AT_SETUP_REMOVE_BOT,Remove Bot,ボットを外す
+STR_AT_SETUP_START,Start,開始
+STR_AT_SETUP_NOT_LEGAL_FMT,Not legal in {FORMAT},{FORMAT}では使用できません
+STR_AT_SETUP_PICK_DECKS,Choose a deck for every seat.,すべての席のデッキを選んでください。
 STR_TUTORIAL_SELECT_SUBTITLE,"Lessons in the recommended order. Every lesson is open.",おすすめの順に並んでいます。どのレッスンからでも始められます。
 STR_TUTORIAL_LESSON_NUMBER_FMT,Lesson {N},レッスン {N}
 STR_TUTORIAL_COMING_SOON,Coming soon,近日公開

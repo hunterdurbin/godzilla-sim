@@ -1,0 +1,131 @@
+extends GdUnitTestSuite
+
+## A local All Together table (hunterdurbin/godzilla-sim-issue-tracker#234):
+## LocalTableSetup's seats in the order added, and the SessionConfig the
+## singletons give for it
+## (hunterdurbin/godzilla-sim-issue-tracker#211 rows 5, 20, 26).
+
+var _mode_before: NetworkManager.Mode
+var _table_before: LocalTableSetup
+var _decks_before: Array
+
+
+func before_test() -> void:
+	_mode_before = NetworkManager.mode
+	_table_before = NetworkManager.local_table
+	_decks_before = DecklistManager._player_decks.duplicate()
+
+
+func after_test() -> void:
+	NetworkManager.mode = _mode_before
+	NetworkManager.local_table = _table_before
+	DecklistManager._player_decks = _decks_before
+
+
+func _table(difficulties: Array[BotConfig.Difficulty]) -> LocalTableSetup:
+	var setup := LocalTableSetup.new()
+	for d in difficulties:
+		setup.add_bot(d)
+	return setup
+
+
+# --- LocalTableSetup ---
+
+func test_the_human_is_seated_first_and_bots_in_the_order_added() -> void:
+	var setup := _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.HARD])
+
+	assert_array(setup.difficulties).is_equal(
+			[LocalTableSetup.NO_BOT, BotConfig.Difficulty.EASY, BotConfig.Difficulty.HARD])
+	assert_bool(setup.is_bot(0)).is_false()
+	assert_bool(setup.is_bot(1)).is_true()
+
+
+func test_a_table_seats_three_or_four() -> void:
+	var setup := _table([BotConfig.Difficulty.EASY])
+	assert_bool(setup.is_full_enough()).is_false()
+
+	setup.add_bot(BotConfig.Difficulty.EASY)
+	assert_bool(setup.is_full_enough()).is_true()
+	assert_bool(setup.add_bot(BotConfig.Difficulty.EASY)).is_true()
+	assert_bool(setup.add_bot(BotConfig.Difficulty.EASY)).is_false()
+	assert_int(setup.seat_count()).is_equal(LocalTableSetup.MAX_SEATS)
+
+
+func test_kaiju_seats_as_hard() -> void:
+	var setup := _table([BotConfig.Difficulty.KAIJU, BotConfig.Difficulty.EASY])
+	setup.set_difficulty(2, BotConfig.Difficulty.KAIJU)
+
+	assert_array(setup.difficulties).is_equal(
+			[LocalTableSetup.NO_BOT, BotConfig.Difficulty.HARD, BotConfig.Difficulty.HARD])
+
+
+func test_removing_a_bot_moves_the_later_seats_up() -> void:
+	var setup := _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL, BotConfig.Difficulty.HARD])
+
+	assert_bool(setup.remove_bot(1)).is_true()
+
+	assert_array(setup.difficulties).is_equal(
+			[LocalTableSetup.NO_BOT, BotConfig.Difficulty.NORMAL, BotConfig.Difficulty.HARD])
+
+
+func test_the_human_cannot_be_removed_or_given_a_difficulty() -> void:
+	var setup := _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.EASY])
+
+	assert_bool(setup.remove_bot(0)).is_false()
+	assert_bool(setup.set_difficulty(0, BotConfig.Difficulty.HARD)).is_false()
+	assert_int(setup.difficulties[0]).is_equal(LocalTableSetup.NO_BOT)
+
+
+# --- SessionConfig.from_singletons ---
+
+func test_a_solo_bot_game_with_a_local_table_seats_all_together() -> void:
+	var setup := _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL, BotConfig.Difficulty.HARD])
+	setup.format = "rumble_east"
+	NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
+	NetworkManager.local_table = setup
+	DecklistManager.clear_selections()
+	for seat in range(4):
+		DecklistManager.set_player_deck_from_entries(seat, "Deck %d" % seat, [], [])
+
+	var cfg := SessionConfig.from_singletons()
+
+	assert_int(cfg.table).is_equal(GameState.Table.ALL_TOGETHER)
+	assert_int(cfg.seat_count).is_equal(4)
+	assert_str(cfg.format).is_equal("rumble_east")
+	assert_array(cfg.bot_difficulties).is_equal(setup.difficulties)
+	assert_array(cfg.deck_names).is_equal(["Deck 0", "Deck 1", "Deck 2", "Deck 3"])
+	assert_int(cfg.decks.size()).is_equal(4)
+	assert_int(cfg.player_names.size()).is_equal(4)
+	for deck: Dictionary in cfg.decks:
+		assert_bool(deck.has("main_deck")).is_true()
+
+
+func test_a_seat_with_no_deck_takes_the_fallback() -> void:
+	NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
+	NetworkManager.local_table = _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.EASY])
+	DecklistManager.clear_selections()
+
+	var cfg := SessionConfig.from_singletons()
+
+	assert_array(cfg.decks).is_equal([{}, {}, {}])
+
+
+func test_a_stale_local_table_never_seats_another_mode() -> void:
+	NetworkManager.local_table = _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.EASY])
+	NetworkManager.mode = NetworkManager.Mode.SOLO
+
+	var cfg := SessionConfig.from_singletons()
+
+	assert_int(cfg.table).is_equal(GameState.Table.HEAD_TO_HEAD)
+	assert_int(cfg.seat_count).is_equal(2)
+	assert_array(cfg.bot_difficulties).is_empty()
+
+
+func test_solo_v_bot_without_a_local_table_is_head_to_head() -> void:
+	NetworkManager.local_table = null
+	NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
+
+	var cfg := SessionConfig.from_singletons()
+
+	assert_int(cfg.table).is_equal(GameState.Table.HEAD_TO_HEAD)
+	assert_int(cfg.seat_count).is_equal(2)

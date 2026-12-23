@@ -10,9 +10,13 @@ extends Node
 const DECKLIST_DIR := "user://decklists/"
 const DECK_EXTENSION := ".deck"
 
-## Per-player deck selections. Index 0 = player 0, index 1 = player 1.
-## Each entry is either null or {"deck_name": String, "monster_deck": Array, "main_entries": Array}
-var _player_decks: Array = [null, null]
+## Seats a selection can be made for: the largest table the product seats
+## (All Together, hunterdurbin/godzilla-sim-issue-tracker#211 row 4).
+const SEATS := 4
+
+## Per-seat deck selections, index = seat. Each entry is either null or
+## {"deck_name": String, "monster_deck": Array, "main_entries": Array}.
+var _player_decks: Array = _empty_selections()
 
 const LINE_DELIMITER_MONSTER_DECK := '[monster deck]'
 const LINE_DELIMITER_MAIN_DECK := '[main deck]'
@@ -132,7 +136,13 @@ func build_main_deck_for_player(deck_id: int) -> Array[Dictionary]:
 
 
 func clear_selections() -> void:
-	_player_decks = [null, null]
+	_player_decks = _empty_selections()
+
+
+static func _empty_selections() -> Array:
+	var out: Array = []
+	out.resize(SEATS)
+	return out
 
 
 func validate_decklist(deck_name: String) -> Array[String]:
@@ -259,7 +269,7 @@ func delete_decklist(deck_name: String) -> bool:
 	var folder := get_deck_folder(deck_name)
 	DirAccess.remove_absolute(path)
 	_cleanup_empty_folder_chain(folder)
-	for i in range(2):
+	for i in range(SEATS):
 		if _player_decks[i] != null and _player_decks[i]["deck_name"] == deck_name:
 			_player_decks[i] = null
 	# Drop any bot-deck weight entry so the random-pool list stays in sync

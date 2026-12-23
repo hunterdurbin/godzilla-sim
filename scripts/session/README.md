@@ -23,6 +23,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `match_view.gd` / `host_match_view.gd` / `client_match_view.gd` | `MatchView` — the match as this screen shows it, on `GameSession.match` — and its two adapters: `HostMatchView` (the engine) and `ClientMatchView` (the state broadcasts); see § The match view |
 | `seat_container.gd` | Seat/player-slot mapping helper for board layouts |
 | `session_config.gd` / `net_context.gd` | Per-match configuration and network-context plumbing |
+| `local_table_setup.gd` | `LocalTableSetup` — a local All Together table as `scenes/menus/AllTogetherSetup` leaves it on `NetworkManager.local_table` (you plus 2–3 bots in the order added, each bot's difficulty, the format); `SessionConfig.from_singletons` seats it in Solo v Bot mode, decks from DecklistManager's per-seat selections (hunterdurbin/godzilla-sim-issue-tracker#234) |
 | `state_codec.gd` | State encode/decode helpers used by sync |
 | `bound_label.gd` / `session_bound_label.gd` | Label bindings that track session state values |
 
@@ -91,8 +92,9 @@ MatchHost stays for the next start.
   from `table.viewer()`; `config` null = `SessionConfig.from_singletons()`,
   read after the seed and the pick; GameSession's `session_started` fires
   inside, so a board's per-match wiring connects before MatchHost's), binds
-  it, sets up a BOT seat's
-  BotPlayer and, for a screen that plays a seat and is not a lesson, the
+  it, sets up each BOT seat's
+  BotPlayer (`GameSession.setup_bots`: one per BOT seat, at its seat's
+  `SessionConfig.bot_difficulties` entry, else `NetworkManager.bot_config`) and, for a screen that plays a seat and is not a lesson, the
   replay recorder. `begin()` resumes a loaded save (`match_resumed` first;
   a lesson's runner resumes its own) or decides the first player: All
   Together the drawn one (AT-4.2.1;

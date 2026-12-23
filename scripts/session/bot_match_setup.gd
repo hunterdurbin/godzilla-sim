@@ -30,6 +30,20 @@ func _init(pick_deck: Callable = Callable(), select_deck: Callable = Callable())
 	_select_deck = select_deck if select_deck.is_valid() else DecklistManager.select_deck_for_player
 
 
+## The player's saved bot settings (the menu's gear: difficulty, action speed,
+## playstyle, seed) onto the session's bot (NetworkManager.bot_config and
+## bot_seed), before a bot game's board opens: Solo v Bot and a local All
+## Together table (whose seats keep their own difficulty but take the speed
+## and playstyle from here: GameSession.setup_bots).
+static func apply_saved_settings() -> void:
+	NetworkManager.set_bot_difficulty(GameSettings.bot_difficulty)
+	if GameSettings.bot_speed_value > 0:
+		NetworkManager.bot_config.action_delay = GameSettings.bot_speed_value * 0.1
+	NetworkManager.bot_config.forced_playstyle = GameSettings.bot_playstyle_value - 1
+	var seed_text := GameSettings.bot_seed_text.strip_edges()
+	NetworkManager.bot_seed = seed_text.to_int() if seed_text.is_valid_int() else -1
+
+
 ## Seed the RNG for the match about to be built at `table`. A save's seed
 ## (`saved_seed` > 0) is reused; at a bot table it is the bot's seed. A bot
 ## table seeds from NetworkManager.bot_seed, drawn (randi) when unset. A seed
