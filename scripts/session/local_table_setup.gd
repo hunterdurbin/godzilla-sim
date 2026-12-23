@@ -37,7 +37,7 @@ func seat_count() -> int:
 func add_bot(difficulty: BotConfig.Difficulty) -> bool:
 	if seat_count() >= MAX_SEATS:
 		return false
-	difficulties.append(bot_difficulty_for_table(difficulty))
+	difficulties.append(BotConfig.difficulty_at_table(difficulty, true))
 	return true
 
 
@@ -54,7 +54,7 @@ func remove_bot(seat: int) -> bool:
 func set_difficulty(seat: int, difficulty: BotConfig.Difficulty) -> bool:
 	if not is_bot(seat):
 		return false
-	difficulties[seat] = bot_difficulty_for_table(difficulty)
+	difficulties[seat] = BotConfig.difficulty_at_table(difficulty, true)
 	return true
 
 
@@ -65,11 +65,3 @@ func is_bot(seat: int) -> bool:
 ## Enough seats to start (MIN_SEATS..MAX_SEATS).
 func is_full_enough() -> bool:
 	return seat_count() >= MIN_SEATS and seat_count() <= MAX_SEATS
-
-
-## KAIJU plays Head-to-head only: it seats as HARD here
-## (hunterdurbin/godzilla-sim-issue-tracker#211 row 20), as BotPlayer.adapt_config_to_table would swap it in at the table anyway.
-static func bot_difficulty_for_table(difficulty: BotConfig.Difficulty) -> int:
-	if difficulty == BotConfig.Difficulty.KAIJU:
-		return BotConfig.Difficulty.HARD
-	return difficulty

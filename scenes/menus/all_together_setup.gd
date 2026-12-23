@@ -115,7 +115,7 @@ func _make_seat(seat: int) -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.name = "Seat%d" % (seat + 1)
 	panel.custom_minimum_size = Vector2(SEAT_WIDTH, 0)
-	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	panel.size_flags_vertical = Control.SIZE_FILL # every seat as tall as the tallest
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.12, 0.12, 0.15, 1.0)
 	style.border_color = GOLD if seat == LocalTableSetup.HUMAN_SEAT else Color(0.3, 0.3, 0.35, 1.0)
@@ -191,7 +191,7 @@ func _make_seat(seat: int) -> Dictionary:
 func _seat_title(seat: int) -> String:
 	var who := tr("STR_AT_SETUP_YOU") if seat == LocalTableSetup.HUMAN_SEAT \
 			else tr("STR_AT_SETUP_BOT_FMT").replace("{N}", str(seat))
-	return "%s · %s" % [tr("STR_AT_SETUP_SEAT_FMT").replace("{N}", str(seat + 1)), who]
+	return tr("STR_AT_SETUP_SEAT_TITLE_FMT").replace("{N}", str(seat + 1)).replace("{WHO}", who)
 
 
 func _on_deck_selected(deck_name: String, seat: int) -> void:
@@ -243,7 +243,8 @@ func _refresh() -> void:
 	for seat in range(seats.size()):
 		var warning: Label = seats[seat]["warning"]
 		var deck_name := seat_decks[seat]
-		var legal := deck_name.is_empty() or DecklistManager.is_decklist_valid_for_format(deck_name, setup.format)
+		var legal := deck_name.is_empty() \
+				or DecklistManager.is_decklist_valid_for_format(deck_name, setup.format)
 		warning.text = "" if legal else tr("STR_AT_SETUP_NOT_LEGAL_FMT").replace(
 				"{FORMAT}", format_option.get_item_text(format_option.selected))
 		warning.visible = not legal
@@ -264,7 +265,8 @@ func _on_start_pressed() -> void:
 	DecklistManager.clear_selections()
 	for seat in range(seat_decks.size()):
 		if not DecklistManager.select_deck_for_player(seat, seat_decks[seat]):
-			push_warning("[AllTogetherSetup] Seat %d's deck %s did not load: it plays the fallback deck." % [seat + 1, seat_decks[seat]])
+			push_warning("[AllTogetherSetup] Seat %d's deck %s did not load: it plays the fallback deck."
+					% [seat + 1, seat_decks[seat]])
 	BotMatchSetup.apply_saved_settings()
 	NetworkManager.local_table = setup
 	NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
@@ -302,8 +304,8 @@ func _wire_pad_mesh() -> void:
 		var column: Array = columns[col]
 		for row in range(column.size()):
 			var from: Control = column[row]
-			var left: Control = columns[col - 1][mini(row, columns[col - 1].size() - 1)] if col > 0 else from
-			var right: Control = columns[col + 1][mini(row, columns[col + 1].size() - 1)] if col < last else from
+			var left: Control = _row_of(columns[col - 1], row) if col > 0 else from
+			var right: Control = _row_of(columns[col + 1], row) if col < last else from
 			var up: Control = column[row - 1] if row > 0 else format_option
 			var down: Control = column[row + 1] if row < column.size() - 1 else footer_column.call(col)
 			_link(from, left, right, up, down)
@@ -314,6 +316,11 @@ func _wire_pad_mesh() -> void:
 		var left: Control = footer[i - 1] if i > 0 else footer[i]
 		var right: Control = footer[i + 1] if i < footer.size() - 1 else footer[i]
 		_link(footer[i], left, right, up_targets[i], footer[i])
+
+
+## `column`'s control at `row`, clamped to its foot.
+func _row_of(column: Array, row: int) -> Control:
+	return column[mini(row, column.size() - 1)]
 
 
 func _link(from: Control, left: Control, right: Control, up: Control, down: Control) -> void:

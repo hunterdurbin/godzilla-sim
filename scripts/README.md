@@ -33,9 +33,9 @@ shrinking allowlist (`tools/check_layering.py`).
 | Name | Path | Responsibility |
 |---|---|---|
 | `CardData` | `scripts/cards/card_database.gd` | Card template database (`CARD_TEMPLATES`, deck builders) |
-| `DecklistManager` | `scripts/cards/decklist_manager.gd` | `.deck` files under `user://decklists/`, per-player deck selection |
+| `DecklistManager` | `scripts/cards/decklist_manager.gd` | `.deck` files under `user://decklists/`, per-seat deck selection (`SEATS := 4`, an All Together table's too) |
 | `GameSettings` | `scripts/settings/game_settings.gd` | User prefs, locale, reconnect session |
-| `NetworkManager` | `scripts/net/network_manager.gd` | Connection lifecycle (LAN/relay/dedicated), scene handoff |
+| `NetworkManager` | `scripts/net/network_manager.gd` | Connection lifecycle (LAN/relay/dedicated), scene handoff; match-start handoff state (`mode`, `bot_config`, `bot_seed`, `local_table` — a local All Together table, cleared by the main menu and by a lobby's bot game) |
 | `ArtworkDownloader` | `scripts/services/artwork_downloader.gd` | Card art cache (`user://CardContent/Artwork`) |
 | `StatsUploader` | `scripts/services/stats_uploader.gd` | Game-result POST to api.godzillatcg.com |
 | `UpdateChecker` | `scripts/services/update_checker.gd` | GitHub release check |

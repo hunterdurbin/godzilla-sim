@@ -7,12 +7,12 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 
 | File | Role |
 |---|---|
-| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bot_player`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
+| `game_session.gd` | `GameSession` — owns the TurnManager/engine graph for one match, exposes `events` (GameEvents bus); the node a board parents to drive a game. On a GameBoard it is public as `GameBoard.session`, the one place to ask for the match's state (`turn_manager`, `match`, `table`, `commands`, `match_host`, `first_player_id`, `bots`, `replay_recorder`): the board keeps no copies or forwarders of them. A board module keeps its own (`BoardModule.find_session`, from `_ready`); read `GameBoard.session` when you hold the board instead. `turn_manager` is read-only: `start_host_session` builds it and `discard_match` drops it |
 | `multiplayer_sync.gd` | **The sole `@rpc` surface (all 49 RPCs).** Serializes state/actions between host and clients; owns the host's log/sound/flight broadcast buffers (`queue_log_token` — which blanks hidden cards' ids, `GameLog.for_broadcast` — `queue_sound`, and `queue_flight` — each peer's envelope `fl` blanked for its seat, `CardFlight.for_viewer`); gates every RPC by direction and decodes it onto the `ClientBoard` / `HostBoard` port; reads no board field (whose side this screen shows is `table.viewer()`) |
 | `client_board.gd` | `ClientBoard` — what a client receives: no-op typed `show_<kind>` per PlayerInput prompt, effect highlights and stack, action context, applied state, card flights (`play_flights`, before the state applies), log, chat, first-player choice, rematch, game end |
 | `host_board.gd` | `HostBoard` — what the host receives, with the sender's seat: first-player choice, concede, claim-win, rematch, chat; plus the session's host callbacks (player names changed, resync re-prompt). HeadlessBoard's adapter hands the match calls to MatchHost |
 | `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
-| `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and each bot seat's random deck on a rematch |
+| `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and, at Head-to-head, the bot seat's random deck on a rematch (an All Together table's bots keep their picked decks); `apply_saved_settings` puts the menu's saved bot settings on NetworkManager |
 | `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, written by the host's board, read back from the broadcast on clients |
 | `match_commands.gd` | `MatchCommands` — the send port for game actions and engine-choice answers (see § The send port) |
 | `local_match_commands.gd` / `remote_match_commands.gd` | Its adapters: host / solo (TurnManager, PlayerInput) and client (RPCs to the host) |
@@ -86,15 +86,15 @@ MatchHost stays for the next start.
   `prepare(config = null, loaded_save = {})` seeds the RNG (a save's
   `game_seed` > 0; at a bot table `NetworkManager.bot_seed`, drawn when
   unset and announced in the log — a seed the player or a save set is kept
-  for every rematch, a drawn one drawn afresh), re-picks every bot seat's
-  random deck on a rematch (both through `BotMatchSetup`,
+  for every rematch, a drawn one drawn afresh), re-picks the Head-to-head bot
+  seat's random deck on a rematch (both through `BotMatchSetup`,
   `bot_match_setup.gd`, in that order), builds the match through `start_host_session` (seen
   from `table.viewer()`; `config` null = `SessionConfig.from_singletons()`,
   read after the seed and the pick; GameSession's `session_started` fires
   inside, so a board's per-match wiring connects before MatchHost's), binds
-  it, sets up each BOT seat's
-  BotPlayer (`GameSession.setup_bots`: one per BOT seat, at its seat's
-  `SessionConfig.bot_difficulties` entry, else `NetworkManager.bot_config`) and, for a screen that plays a seat and is not a lesson, the
+  it, sets up each BOT seat's BotPlayer (`GameSession.setup_bots`: one per
+  BOT seat, at its seat's `SessionConfig.bot_difficulties` entry, else
+  `NetworkManager.bot_config`) and, for a screen that plays a seat and is not a lesson, the
   replay recorder. `begin()` resumes a loaded save (`match_resumed` first;
   a lesson's runner resumes its own) or decides the first player: All
   Together the drawn one (AT-4.2.1;

@@ -80,4 +80,5 @@ func test_every_seat_control_is_meshed() -> void:
 	assert_object(picker.get_node(picker.focus_neighbor_top)).is_same(_screen.format_option)
 	assert_object(picker.get_node(picker.focus_neighbor_bottom)).is_same(_screen.back_button)
 	var last_remove: Control = _screen.seats[3]["remove"]
-	assert_object(last_remove.get_node(last_remove.focus_neighbor_bottom)).is_same(_screen.start_button)
+	assert_object(last_remove.get_node(last_remove.focus_neighbor_bottom)) \
+		.is_same(_screen.start_button)

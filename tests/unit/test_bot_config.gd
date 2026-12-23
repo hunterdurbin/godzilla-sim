@@ -44,3 +44,26 @@ func test_eval_weights_have_matching_phase_keys() -> void:
 		var keys: Array = w[phase].keys()
 		keys.sort()
 		assert_that(keys).is_equal(early_keys)
+
+
+# --- Table presets (hunterdurbin/godzilla-sim-issue-tracker#211 row 20, #234) ---
+
+func test_kaiju_plays_hard_only_at_all_together() -> void:
+	const KAIJU := BotConfig.Difficulty.KAIJU
+	const EASY := BotConfig.Difficulty.EASY
+	assert_int(BotConfig.difficulty_at_table(KAIJU, true)).is_equal(BotConfig.Difficulty.HARD)
+	assert_int(BotConfig.difficulty_at_table(KAIJU, false)).is_equal(KAIJU)
+	assert_int(BotConfig.difficulty_at_table(EASY, true)).is_equal(EASY)
+
+
+func test_a_table_preset_keeps_the_tuning_delay_and_playstyle() -> void:
+	var tuning := BotConfig.normal()
+	tuning.action_delay = 0.3
+	tuning.forced_playstyle = 1
+
+	var config := BotConfig.preset_at_table(BotConfig.Difficulty.KAIJU, true, tuning)
+
+	assert_bool(config.use_planner).is_false()
+	assert_float(config.action_delay).is_equal(0.3)
+	assert_int(config.forced_playstyle).is_equal(1)
+	assert_object(config).is_not_same(tuning)

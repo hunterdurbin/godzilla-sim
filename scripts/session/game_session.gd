@@ -148,14 +148,14 @@ func _exit_tree() -> void:
 	replay_recorder = null
 
 
-## Returns the PlayerState for a given player id (0 or 1).
-## On host/solo peers reads from the game state. On client peers (no game
-## state) falls back to the last state broadcast (`client_match`).
+## Returns the PlayerState for a seat of the table (every seat at All
+## Together). On host/solo peers reads from the game state. On client peers
+## (no game state) falls back to the last state broadcast (`client_match`).
 func get_player(player_id: int) -> PlayerState:
-	if player_id < 0 or player_id > 1:
+	if player_id < 0:
 		return null
-	if game_state and player_id < game_state.players.size():
-		return game_state.players[player_id]
+	if game_state:
+		return game_state.players[player_id] if player_id < game_state.players.size() else null
 	return client_match.player(player_id)
 
 
@@ -447,13 +447,13 @@ func _bot_config_for(seat: int) -> BotConfig:
 		difficulty = cfg.bot_difficulties[seat]
 	if difficulty == LocalTableSetup.NO_BOT:
 		return session_bot
-	var config := BotConfig.from_difficulty(difficulty as BotConfig.Difficulty)
-	config.action_delay = session_bot.action_delay
-	config.forced_playstyle = session_bot.forced_playstyle
-	return config
+	return BotConfig.preset_at_table(difficulty as BotConfig.Difficulty,
+			turn_manager.game_state.is_all_together(), session_bot)
 
 
 func _load_opponent_profile(bot: BotPlayer) -> void:
+	# KAIJU only, so Head-to-head only (an All Together bot plays HARD): the
+	# one opponent is the other seat.
 	var opponent_id: int = 1 - bot.bot_player_id
 	var opponent_name: String = turn_manager.game_state.player_names[opponent_id]
 	var deck: String = DecklistManager.get_player_deck_name(opponent_id)

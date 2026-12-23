@@ -400,7 +400,7 @@ STR_LESSON_CALLOUT_COLOUR,Colour,色
 STR_MENU_TUTORIAL,Tutorial,チュートリアル
 STR_MENU_ALL_TOGETHER,All Together,みんなで！ゴジカ
 STR_AT_SETUP_SUBTITLE,"You and two or three bots at one table, seated in the order added. The first player is drawn at random.","あなたと2〜3体のボットで1つのテーブルを囲みます。席は追加した順に並び、先攻プレイヤーはランダムに決まります。"
-STR_AT_SETUP_SEAT_FMT,Seat {N},{N}番席
+STR_AT_SETUP_SEAT_TITLE_FMT,Seat {N} · {WHO},{N}番席・{WHO}
 STR_AT_SETUP_YOU,You,あなた
 STR_AT_SETUP_BOT_FMT,Bot {N},ボット{N}
 STR_AT_SETUP_ADD_BOT,Add Bot,ボットを追加

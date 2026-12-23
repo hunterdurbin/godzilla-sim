@@ -68,9 +68,12 @@ theme_override_font_sizes/font_size = 18
 
 [node name="Seats" type="HBoxContainer" parent="Margin/VBox"]
 layout_mode = 2
-size_flags_vertical = 3
 alignment = 1
 theme_override_constants/separation = 16
+
+[node name="Spacer" type="Control" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
 
 [node name="Status" type="Label" parent="Margin/VBox"]
 layout_mode = 2

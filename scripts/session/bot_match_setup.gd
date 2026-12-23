@@ -72,9 +72,14 @@ func seed_match(table: TableView, saved_seed: int, rematch: bool) -> int:
 ## A bot game's rematch: each BOT seat of `table` gets a deck drawn again
 ## from the player's random-deck pool, when it is on and set to re-pick on
 ## rematch (call after seed_match, so a set seed draws the same decks). An
-## empty pick keeps the seat's deck.
+## empty pick keeps the seat's deck. Head-to-head only: an All Together
+## table's bots keep the decks picked for them seat by seat
+## (hunterdurbin/godzilla-sim-issue-tracker#234; its setup never draws from
+## the pool).
 func repick_decks(table: TableView) -> void:
 	if not GameSettings.bot_random_deck_enabled or not GameSettings.bot_random_deck_on_rematch:
+		return
+	if not table.is_head_to_head():
 		return
 	for seat in range(table.seat_count()):
 		if table.kind(seat) != TableView.SeatKind.BOT:

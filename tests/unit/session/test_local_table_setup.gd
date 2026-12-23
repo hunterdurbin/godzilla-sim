@@ -60,7 +60,8 @@ func test_kaiju_seats_as_hard() -> void:
 
 
 func test_removing_a_bot_moves_the_later_seats_up() -> void:
-	var setup := _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL, BotConfig.Difficulty.HARD])
+	var setup := _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL,
+			BotConfig.Difficulty.HARD])
 
 	assert_bool(setup.remove_bot(1)).is_true()
 
@@ -79,7 +80,8 @@ func test_the_human_cannot_be_removed_or_given_a_difficulty() -> void:
 # --- SessionConfig.from_singletons ---
 
 func test_a_solo_bot_game_with_a_local_table_seats_all_together() -> void:
-	var setup := _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL, BotConfig.Difficulty.HARD])
+	var setup := _table([BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL,
+			BotConfig.Difficulty.HARD])
 	setup.format = "rumble_east"
 	NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
 	NetworkManager.local_table = setup
