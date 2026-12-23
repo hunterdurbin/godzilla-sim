@@ -31,7 +31,7 @@ func test_envelope_has_no_hidden_card_id_but_the_recorder_does() -> void:
 	game_session.add_child(sync)
 	board.add_child(game_session)
 	add_child(board)
-	game_session.turn_manager = tm
+	game_session._turn_manager = tm
 	game_session.events = tm.events
 	var recorder := game_session.setup_replay_recorder()
 	# The host's boards hand every token to the sync (LogChat / HeadlessBoard).
@@ -56,5 +56,5 @@ func test_envelope_has_no_hidden_card_id_but_the_recorder_does() -> void:
 	var kept := _of_type(recorded, "effect_added_card_to_hand")
 	assert_int(kept.size()).is_equal(1)
 	assert_str(str(kept[0].get("card_id"))).is_equal(SEARCHED)
-	game_session.turn_manager = null
+	game_session._turn_manager = null
 	tm.teardown()

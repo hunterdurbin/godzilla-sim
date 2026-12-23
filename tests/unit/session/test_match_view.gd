@@ -20,7 +20,7 @@ var _tm: TurnManager
 
 func after_test() -> void:
 	if _host != null:
-		_host.session.turn_manager = null
+		_host.session._turn_manager = null
 		_host.board.free()
 		_host = null
 	if _tm != null:
@@ -55,7 +55,7 @@ func _state() -> GameState:
 func _host_session(state: GameState) -> GameSession:
 	_host = SessionTree.new(self)
 	_tm = States.make_turn_manager(state)
-	_host.session.turn_manager = _tm
+	_host.session._turn_manager = _tm
 	return _host.session
 
 

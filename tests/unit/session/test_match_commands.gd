@@ -69,14 +69,14 @@ var _turn_manager: RecordingTurnManager
 func before_test() -> void:
 	_session = auto_free(GameSession.new())
 	_turn_manager = RecordingTurnManager.new()
-	_session.turn_manager = _turn_manager
+	_session._turn_manager = _turn_manager
 	_input = RecordingInput.new()
 	_session.player_input = _input
 
 
 func after_test() -> void:
 	_turn_manager.teardown()
-	_session.turn_manager = null
+	_session._turn_manager = null
 
 
 # --- Local ---

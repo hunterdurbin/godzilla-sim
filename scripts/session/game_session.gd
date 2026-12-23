@@ -36,10 +36,12 @@ signal match_reset
 @warning_ignore("unused_signal") # emitted by MultiplayerSync, not this class
 signal client_state_applied
 
-## The match's engine; host / solo only (null on a client). Replace or
-## drop it only through start_host_session / discard_match, which tear the
-## old one down (hunterdurbin/godzilla-sim-issue-tracker#281).
-var turn_manager: TurnManager
+## The match's engine; host / solo only (null on a client). Read-only:
+## start_host_session builds it and discard_match tears it down and drops
+## it, the only writers (hunterdurbin/godzilla-sim-issue-tracker#281).
+var turn_manager: TurnManager:
+	get: return _turn_manager
+var _turn_manager: TurnManager
 ## The host's match flow (ADR 0014); set by host_match on a host (GameBoard
 ## hosting or solo, the dedicated server's HeadlessBoard), null on a client.
 var match_host: MatchHost
@@ -319,7 +321,7 @@ func discard_match() -> void:
 		match_host.teardown()
 	if turn_manager:
 		turn_manager.teardown()
-	turn_manager = null
+	_turn_manager = null
 
 
 ## Construct a fresh TurnManager for the host/solo path: runs setup() or
@@ -330,7 +332,7 @@ func discard_match() -> void:
 func start_host_session(card_data_node: Node, viewer_seat: int, loaded_save: Dictionary = {}, config: SessionConfig = null) -> TurnManager:
 	var cfg := config if config else SessionConfig.from_singletons()
 	discard_match() # a rematch over a live TurnManager (the headless board's)
-	turn_manager = TurnManager.new()
+	_turn_manager = TurnManager.new()
 	var lesson_input: LessonPlayerInput = null
 	if cfg.is_lesson:
 		# The lesson answers its scripted seat and paces the engine

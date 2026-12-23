@@ -126,7 +126,7 @@ func test_game_session_replay_keeps_invade1_blocked_line() -> void:
 	game_session.add_child(sync)
 	board.add_child(game_session)
 	add_child(board)
-	game_session.turn_manager = tm
+	game_session._turn_manager = tm
 	game_session.events = tm.events
 	var recorder := game_session.setup_replay_recorder()
 
@@ -137,7 +137,7 @@ func test_game_session_replay_keeps_invade1_blocked_line() -> void:
 	for snap: Dictionary in replay.snapshots:
 		lines.append_array(snap.get("log_lines", []))
 	assert_array(LogTokens.entries(lines)).contains([GameLog.invade1_blocked("EBP04-029_T_0")])
-	game_session.turn_manager = null
+	game_session._turn_manager = null
 	tm.teardown()
 
 

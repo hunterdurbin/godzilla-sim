@@ -9,8 +9,9 @@ extends Node
 ## choice to a seat here through GameBoardLocalSeats (start_choice /
 ## start_waiting), takes the answer (`chosen_here`, or a client's RPC) and
 ## the board calls finish() once the first player is decided. The chooser
-## opens only at Head-to-head: at All Together the first player is drawn (AT-4.2.1; hunterdurbin/godzilla-sim-issue-tracker#269), so
-## "go second" names the one opponent.
+## opens only at Head-to-head: at All Together the first player is drawn
+## (AT-4.2.1; hunterdurbin/godzilla-sim-issue-tracker#269), so "go second"
+## names the one opponent.
 
 var _board: Node
 var _session: GameSession
@@ -47,10 +48,9 @@ func start_waiting() -> void:
 	_show_waiting()
 
 
-## The host / solo first-player sink (LocalMatchCommands.resolve_first_player):
-## the seat that chooses at this screen (`chooser_id`) picked `chosen_id`, and
-## MatchHost decides it. Deferred: the first turn starts out of the button
-## press, after the buttons have gone.
+## On a host / solo board, when the seat choosing at this screen
+## (`chooser_id`) has picked `chosen_id`: MatchHost decides it once the press
+## has returned (the first turn starts after the buttons have gone).
 func chosen_here(chosen_id: int) -> void:
 	_session.match_host.first_player_chosen.call_deferred(chooser_id, chosen_id)
 

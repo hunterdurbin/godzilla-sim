@@ -2,8 +2,13 @@
 
 Script-only submodules of GameBoard following the **BoardModule pattern**
 (`scripts/session/board_module.gd`): each module locates the board/session
-via the named "GameBoard" subtree, subscribes to GameEvents / UI signals, and
-reads the board's forwarded `_board._x` state. Seat questions (which Table,
+via the named "GameBoard" subtree and subscribes to GameEvents / UI signals.
+Match questions (the turn seat, a seat's player state, the engine, the send
+port, the first player) go to the session: `BoardModule.find_session(self)`,
+kept from `_ready`, with the match read fresh as `_session.match`
+(MatchView: the host adapter while an engine runs, the client one
+otherwise); other modules are reached through the board's public module
+fields, never a board forwarder. Seat questions (which Table,
 how each seat is filled, whose side this screen shows) go to the session's
 `TableView` instead — `BoardModule.find_table(self)`, kept from `_ready` —
 not to the board (its seat flags and its `local_player_id` copy of

@@ -214,10 +214,6 @@ func _end_main_probe() -> BoardIntent:
 	return BoardIntent.end_main(seat, BoardIntent.PROBE)
 
 
-## The turn seat's player state.
-func _get_current_player() -> PlayerState:
-	return _match.player(_match.current_seat())
-
 func _resolve_translated_text(text: String) -> String:
 	return _board._resolve_translated_text(text)
 
@@ -386,7 +382,7 @@ func _update_snap_preview() -> void:
 ## The empty strategy zone whose (shown) slot on `board` is under `pos`,
 ## else -1: where a dragged strategy card would go.
 func _free_strategy_slot_at(board: Control, pos: Vector2) -> int:
-	for strategy_idx in _get_current_player().get_empty_strategy_zone_indices():
+	for strategy_idx in _match.player(_match.current_seat()).get_empty_strategy_zone_indices():
 		var slot: Slot = board.strategy_slots[strategy_idx]
 		if slot and slot.visible and Rect2(slot.global_position, slot.size).has_point(pos):
 			return strategy_idx
@@ -482,7 +478,7 @@ func _get_active_player_board() -> Control:
 
 
 func _find_hand_index_by_id(card_id: String) -> int:
-	var player := _get_current_player()
+	var player := _match.player(_match.current_seat())
 	for i in range(player.hand.size()):
 		if player.hand[i].get("id") == card_id:
 			return i
@@ -556,7 +552,7 @@ func drag_pick_intent(hand: CardManager, card: Control) -> BoardIntent:
 ## (zones, strategy slots, the rage and discard displays) and light them.
 func _begin_drag(card: Control) -> void:
 	var card_data: Dictionary = card.card_data
-	var player := _get_current_player()
+	var player := _match.player(_match.current_seat())
 	var board := _get_active_player_board()
 	var card_type = card_data.get("card_type", -1)
 	_drag_card = card

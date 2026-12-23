@@ -23,7 +23,7 @@ var _sync: MultiplayerSync
 
 func before_test() -> void:
 	_session = auto_free(GameSession.new())
-	_session.turn_manager = TurnManager.new()
+	_session._turn_manager = TurnManager.new()
 	MatchFactory.setup_from_save(_session.turn_manager, {})
 	_sync = auto_free(MultiplayerSync.new())
 	_sync._session = _session

@@ -17,6 +17,8 @@ extends Node
 signal fab_toggled(expanded: bool)
 
 var _board: Node
+## The board's session (BoardModule.find_session, kept from _ready).
+var _session: GameSession
 var _table: TableView
 
 # --- Mobile state ---
@@ -75,6 +77,7 @@ var _mobile_chat_bar_lift: float = 0.0
 
 func _ready() -> void:
 	_board = get_parent()
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
 	set_process(false) # Only while the chat bar is open (open_chat_bar)
 
@@ -1129,7 +1132,7 @@ func sync_cp_tray(displays: Array[MatchView.SeatDisplay] = []) -> void:
 	if not _mobile_cp_opp_cp_label:
 		return
 	if displays.is_empty():
-		displays = _board.session.match.seat_displays()
+		displays = _session.match.seat_displays()
 	var states: Array[PlayerState] = [null, null]
 	var cp_mods: Array[int] = [0, 0]
 	var threat_mods: Array[int] = [0, 0]

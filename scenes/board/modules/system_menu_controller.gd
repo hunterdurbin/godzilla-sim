@@ -7,6 +7,9 @@ extends Node
 const _VOLUME_VALUE_KEYS := ["STR_VOL_OFF", "25%", "50%", "75%", "100%"]
 
 var _board: GameBoard
+## The board's session (BoardModule.find_session, kept from _ready): the
+## engine a save and a concede read (`turn_manager`, null on a client).
+var _session: GameSession
 var _table: TableView
 
 ## The Save Game button (solo/bot games, not a lesson), or null: built by `setup`.
@@ -17,6 +20,7 @@ var restart_lesson_button: Button
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
+	_session = BoardModule.find_session(self)
 	_table = BoardModule.find_table(self)
 
 
@@ -86,7 +90,7 @@ func on_restart_lesson_pressed() -> void:
 
 
 func _on_save_game_pressed() -> void:
-	if not _board.session.turn_manager or not _board.session.turn_manager.game_state:
+	if not _session.turn_manager or not _session.turn_manager.game_state:
 		return
 	SfxManager.play("ui_click")
 	var mode_str: String
@@ -103,7 +107,7 @@ func _on_save_game_pressed() -> void:
 	# deterministic bot behavior (the original seed is stale — RNG has advanced).
 	var save_seed: int = randi()
 	print("[Save] Capturing game_seed=%d for save file" % save_seed)
-	var data := GameSerializer.serialize_game_state(_board.session.turn_manager.game_state, _board.session.first_player_id, mode_str, diff_str, d_names, save_seed)
+	var data := GameSerializer.serialize_game_state(_session.turn_manager.game_state, _session.first_player_id, mode_str, diff_str, d_names, save_seed)
 	var path := GameSerializer.save_game_to_file(data)
 	if not path.is_empty():
 		save_game_button.text = tr("STR_GB_SAVED")
@@ -267,10 +271,10 @@ func on_main_menu_pressed() -> void:
 			if connected:
 				RpcLogger.log_send("rematch_declined", 0)
 				_board._sync._rpc_rematch_declined.rpc()
-		elif connected and _board.session.turn_manager and not _board.session.turn_manager.is_game_over:
+		elif connected and _session.turn_manager and not _session.turn_manager.is_game_over:
 			# Mid-game exit counts as concession
 			if NetworkManager.is_host():
-				_board.session.turn_manager.concede(_table.viewer())
+				_session.turn_manager.concede(_table.viewer())
 			else:
 				RpcLogger.log_send("concede", 0)
 				_board._sync._rpc_concede.rpc_id(NetworkManager.host_peer_id)
