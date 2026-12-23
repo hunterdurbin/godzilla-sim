@@ -400,7 +400,8 @@ func _planned_events(method: String, player: PlayerState) -> Array[TriggerEvent]
 	## `player`'s invading monster: <Enter> is the rank-up itself — now, a
 	## play from the monster deck (by_effect, EnterZone.play_monster); any
 	## other trigger comes at some phase of a later turn of any seat (so
-	## <Dominate> is read against each turn's opponent pool), in either Rage
+	## <Dominate> is read against each turn's opponent pool; no seat is ever
+	## eliminated, so every seat's turn comes: AT-3.3, AT-5.4.5.1), in either Rage
 	## direction and by any seat's effect where the method's keys read those.
 	## Every event sets the same fields (_trigger_filters_pass reads the
 	## first's). Like bot_zone_picker's, a hypothetical event: the bot's own
