@@ -24,6 +24,16 @@ bonuses), invasion decisions, and zone priority; combos override greedy
 choices when a plan is viable. Decision-path diagrams:
 `docs/bot-decisioning-paths/`.
 
+Pacing: every answer (turn action, prompt answer, draw / next-turn
+confirmation) first awaits `_delay()`, only with a `scene_tree`: a Quiet board
+first (`presentation_gate`, the board's `PresentationGate` handed over by
+`GameSession.setup_bot`; woken by its `busy_changed`, capped by
+`quiet_board_ceiling` ≈ 3 s, then it acts anyway with a warning and counts
+`quiet_board_ceiling_hits`), then `config.action_delay`
+(hunterdurbin/godzilla-sim-issue-tracker#256). The bot never reads `scenes/`:
+no gate (the sims, KAIJU rollouts, unit tests, the headless server) never
+waits.
+
 Helper pattern: each helper is `RefCounted` holding a **weakref**-backed
 `_bot: BotPlayer` property (a strong back-ref would form an uncollectable
 RefCounted cycle with the bot's strong ref to the helper). Method bodies were

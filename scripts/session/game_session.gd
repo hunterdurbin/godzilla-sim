@@ -50,6 +50,12 @@ var match_host: MatchHost
 ## first-player sink is FirstPlayerUI.chosen_here.
 var commands: MatchCommands = LocalMatchCommands.new(self)
 var bot_player: BotPlayer
+## The board's Quiet-board gate, handed over by a board before it sets up
+## bots (GameBoard `_ready`); every bot setup_bot builds waits for it before
+## each answer (BotPlayer._wait_for_quiet_board;
+## hunterdurbin/godzilla-sim-issue-tracker#256). Null without a board (the
+## headless server, the unit tests): the bots never wait.
+var presentation_gate: PresentationGate = null
 var replay_recorder: ReplayRecorder
 ## The Table and its seats as this screen sees them (TableView;
 ## maintainability T3, hunterdurbin/godzilla-sim-issue-tracker#263): which
@@ -143,6 +149,7 @@ func _exit_tree() -> void:
 	player_input = null
 	events = null
 	bot_player = null
+	presentation_gate = null
 	replay_recorder = null
 
 
@@ -382,6 +389,7 @@ func setup_bot(viewer_seat: int) -> BotPlayer:
 	bot_player.effect_handler = turn_manager.action_handler.effect_handler
 	bot_player.player_input = turn_manager.player_input
 	bot_player.scene_tree = get_tree()
+	bot_player.presentation_gate = presentation_gate
 
 	turn_manager.awaiting_player_action.connect(bot_player._on_awaiting_action)
 	var pin: SignalPlayerInput = turn_manager.player_input

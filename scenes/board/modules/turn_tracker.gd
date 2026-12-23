@@ -24,6 +24,11 @@ extends Node
 ## (PlayerBoard.set_isolated, AT-5.4.2; hunterdurbin/godzilla-sim-issue-tracker#211
 ## row 16). Head-to-head never builds them: the scene's tracker as it is.
 
+## A phase transition (the pause before the tracker moves to a new phase)
+## started or ended: a source of the board's PresentationGate
+## (hunterdurbin/godzilla-sim-issue-tracker#256).
+signal transition_busy_changed(busy: bool)
+
 const PHASE_TRANSITION_DELAY: float = 0.0
 
 const SETTING_KEYS: Array[String] = [
@@ -270,7 +275,9 @@ func _drain_tracker_queue() -> void:
 		_tracker_last_phase = entry.phase
 		_tracker_last_player = entry.player_id
 		if phase_changed:
+			transition_busy_changed.emit(true)
 			await get_tree().create_timer(PHASE_TRANSITION_DELAY).timeout
+			transition_busy_changed.emit(false)
 		apply_turn_tracker(entry.player_id, entry.phase as CardEnums.GamePhase, entry.sub_phase)
 		if player_changed:
 			_maybe_show_turn_toast(entry.player_id, first_apply)

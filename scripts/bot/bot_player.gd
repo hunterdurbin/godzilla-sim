@@ -25,6 +25,10 @@ const _TRIGGER_FULFILL_MAP: Dictionary = {
 	"on_counter_success": &"bot_can_fulfill_counter_success",
 }
 
+## About 3 s: a bot waits no longer than this for a Quiet board
+## (hunterdurbin/godzilla-sim-issue-tracker#256 Q136).
+const QUIET_BOARD_CEILING_SEC: float = 3.0
+
 enum Playstyle {INVASION, COUNTER, BALANCED}
 
 var bot_player_id: int = 1
@@ -48,6 +52,13 @@ var action_handler: ActionHandler
 var effect_handler: EffectHandler
 var player_input: SignalPlayerInput
 var scene_tree: SceneTree
+## The board's Quiet-board gate (GameSession.presentation_gate), awaited
+## before every answer (_wait_for_quiet_board); null where no board plays.
+var presentation_gate: PresentationGate = null
+## The longest one Quiet-board wait lasts before the bot acts anyway (Q136).
+var quiet_board_ceiling: float = QUIET_BOARD_CEILING_SEC
+## How many waits hit that ceiling (each also warns): for tests and verify.
+var quiet_board_ceiling_hits: int = 0
 var _selections: RefCounted = null
 var _invasion: RefCounted = null
 var _zones: RefCounted = null
@@ -259,12 +270,36 @@ func _scan_playstyle_scores(all_cards: Array[Dictionary]) -> Dictionary:
 	return {"invasion": invasion_score, "counter": counter_score}
 
 
+## The pause before every answer (a turn action, a prompt answer, a draw or
+## next-turn confirmation): a Quiet board first, then the bot's own
+## `action_delay` (hunterdurbin/godzilla-sim-issue-tracker#256 Q133). Only
+## with a scene tree; the sims and the KAIJU rollouts never pause.
 func _delay() -> void:
 	if scene_tree:
+		await _wait_for_quiet_board()
 		if config.action_delay > 0:
 			await scene_tree.create_timer(config.action_delay).timeout
 		else:
 			await Engine.get_main_loop().process_frame
+
+
+## Wait until `presentation_gate` is quiet: woken by its `busy_changed`, at
+## most `quiet_board_ceiling` seconds in all, then act anyway with a warning
+## (Q136). No gate, or a quiet one: no wait.
+func _wait_for_quiet_board() -> void:
+	if presentation_gate == null or not presentation_gate.is_busy():
+		return
+	var deadline_ms := Time.get_ticks_msec() + int(quiet_board_ceiling * 1000.0)
+	while presentation_gate.is_busy():
+		var left := float(deadline_ms - Time.get_ticks_msec()) / 1000.0
+		if left <= 0.0:
+			quiet_board_ceiling_hits += 1
+			push_warning("[Bot] p%d: the board is still busy after %.1f s; acting anyway"
+					% [bot_player_id + 1, quiet_board_ceiling])
+			return
+		var wait := QuietWait.new(presentation_gate.busy_changed,
+				scene_tree.create_timer(left).timeout)
+		await wait.done
 
 
 func is_bot_turn() -> bool:
@@ -1557,3 +1592,34 @@ func _on_cards_revealed_requested(player_id: int, _cards: Array[Dictionary], _ti
 		return
 	await _delay()
 	player_input.resolve_cards_revealed()
+
+
+# --- Inner classes ---
+
+## One Quiet-board wait (BotPlayer._wait_for_quiet_board): `done` fires once,
+## for whichever comes first of the gate's change and the ceiling's timeout,
+## deferred so the bot never acts inside the board code that emitted it.
+class QuietWait extends RefCounted:
+	signal done
+
+	var _changed: Signal
+	var _timeout: Signal
+
+	func _init(changed: Signal, timeout: Signal) -> void:
+		_changed = changed
+		_timeout = timeout
+		_changed.connect(_on_changed)
+		_timeout.connect(_fire)
+
+	func _on_changed(_busy: bool) -> void:
+		_fire()
+
+	func _fire() -> void:
+		if _changed.is_connected(_on_changed):
+			_changed.disconnect(_on_changed)
+		if _timeout.is_connected(_fire):
+			_timeout.disconnect(_fire)
+		_emit_done.call_deferred()
+
+	func _emit_done() -> void:
+		done.emit()
