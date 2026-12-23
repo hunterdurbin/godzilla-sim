@@ -40,14 +40,3 @@ func test_isolation_ends_back_to_normal() -> void:
 	assert_bool((board.get_node("IsolatedBanner") as Label).visible).is_false()
 	for part in ["BoardBg", "GradientOverlay", "LayoutContainer"]:
 		assert_object((board.get_node(part) as CanvasItem).modulate).is_equal(Color.WHITE)
-
-
-func test_the_banner_follows_compact_density() -> void:
-	var board := _board()
-	board.set_isolated(true)
-	var banner: Label = board.get_node("IsolatedBanner")
-	assert_int(banner.get_theme_font_size("font_size")).is_equal(board.ISOLATED_FONT)
-	board.set_compact(true)
-	assert_int(banner.get_theme_font_size("font_size")).is_equal(board.ISOLATED_COMPACT_FONT)
-	board.set_compact(false)
-	assert_int(banner.get_theme_font_size("font_size")).is_equal(board.ISOLATED_FONT)

@@ -703,6 +703,8 @@ func _update_mobile_divider() -> void:
 		divider.custom_minimum_size.x = w
 
 
+## The enlarged / balanced split of the two boards; their labels scale
+## with the heights it gives them (PlayerBoard, BoardTextScale).
 func _apply_mobile_board_view() -> void:
 	var local_board: Control = _board.board_for(_table.viewer())
 	# Head-to-head only: an All Together table has no mobile layout.
@@ -711,18 +713,12 @@ func _apply_mobile_board_view() -> void:
 		MobileBoardView.LOCAL_ENLARGED:
 			local_board.size_flags_stretch_ratio = 0.62
 			opponent_board.size_flags_stretch_ratio = 0.38
-			local_board.apply_mobile_label_scale(1.0)
-			opponent_board.apply_mobile_label_scale(0.6)
 		MobileBoardView.OPPONENT_ENLARGED:
 			local_board.size_flags_stretch_ratio = 0.38
 			opponent_board.size_flags_stretch_ratio = 0.62
-			local_board.apply_mobile_label_scale(0.6)
-			opponent_board.apply_mobile_label_scale(1.0)
 		MobileBoardView.BALANCED:
 			local_board.size_flags_stretch_ratio = 0.5
 			opponent_board.size_flags_stretch_ratio = 0.5
-			local_board.apply_mobile_label_scale(1.0)
-			opponent_board.apply_mobile_label_scale(1.0)
 
 
 func _setup_mobile_view_toggle() -> void:
