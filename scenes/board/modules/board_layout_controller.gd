@@ -71,7 +71,6 @@ func position_hands() -> void:
 	var hand_width_pct: float = 0.92 if _board._is_mobile_layout else 0.95
 	# Cap mobile hand width so cards don't cover action buttons
 	const MOBILE_MAX_HAND_WIDTH := 700.0
-	var mobile_hand_expand := 120.0 # Smaller expand offset on mobile to avoid obscuring board
 
 	# On mobile, center hands on the viewport (scene) center.
 	var viewport_center_x := get_viewport().get_visible_rect().size.x / 2.0
@@ -79,8 +78,7 @@ func position_hands() -> void:
 	# Local player hand: visible, centered in hand space
 	if local_space and local_hand:
 		var rect := local_space.get_global_rect()
-		var expand_offset := mobile_hand_expand if _board._is_mobile_layout else HandController.HAND_EXPAND_OFFSET
-		var y_offset := -expand_offset if _board.hand.hand_expanded else 0.0
+		var y_offset: float = _board.hand.raise_offset(true)
 		var center_x := viewport_center_x if _board._is_mobile_layout else rect.position.x + rect.size.x * hand_center_x
 		# Cards are positioned by top-left corner, so the visual center of the
 		# arc is shifted right by half a card width. Compensate on mobile.
@@ -129,7 +127,7 @@ func position_hands() -> void:
 			var c: Control = opponent_hand.managed_cards[0]
 			center_x -= c.size.x * c.scale.x / 2.0
 		var opp_base_y := rect.position.y - HandController.OPPONENT_HAND_EXPAND_OFFSET
-		var opp_y_offset := HandController.OPPONENT_HAND_EXPAND_OFFSET if _board.hand.opponent_hand_expanded else 0.0
+		var opp_y_offset: float = _board.hand.raise_offset(false)
 		opponent_hand.global_position = Vector2(center_x, opp_base_y + opp_y_offset)
 		var width := rect.size.x * hand_width_pct
 		if _board._is_mobile_layout:
@@ -256,8 +254,8 @@ func apply_desktop_hand_button_stacks() -> void:
 		_board._bot_visibility_button.custom_minimum_size = Vector2.ZERO
 
 
-## Turns each seat's hand face up or down for this screen: after a state
-## change, a turn change, or the bot-cards toggle.
+## Turns each seat's hand face up or down for this screen; run whenever who
+## sees which hand may have changed.
 func update_hand_visibility() -> void:
 	for seat in range(_board.player_boards.size()):
 		_board.board_for(seat).set_hand_face_down(_hand_face_down(seat))
