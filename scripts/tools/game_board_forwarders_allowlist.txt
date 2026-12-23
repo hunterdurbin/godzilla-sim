@@ -7,7 +7,6 @@ scenes/board/game_board.gd: func _build_bug_report_body
 scenes/board/game_board.gd: func _cleanup_opponent_found_dialog
 scenes/board/game_board.gd: func _close_mobile_chat_bar
 scenes/board/game_board.gd: func _collapse_fab_instant
-scenes/board/game_board.gd: func _disable_all_buttons
 scenes/board/game_board.gd: func _disconnect_lobby_bot_signals
 scenes/board/game_board.gd: func _fit_button_text
 scenes/board/game_board.gd: func _flush_broadcast
@@ -47,7 +46,6 @@ scenes/board/game_board.gd: func _start_game
 scenes/board/game_board.gd: func _sync_mobile_cp_tray
 scenes/board/game_board.gd: func _temporarily_collapse_hand
 scenes/board/game_board.gd: func _temporarily_collapse_opponent_hand
-scenes/board/game_board.gd: func _update_action_buttons
 scenes/board/game_board.gd: func _update_hand_visibility
 scenes/board/game_board.gd: func _update_lobby_banner_label
 scenes/board/game_board.gd: func _update_mobile_chat_bar
@@ -55,7 +53,6 @@ scenes/board/game_board.gd: func _update_music_button_text
 scenes/board/game_board.gd: func _update_opponent_found_countdown
 scenes/board/game_board.gd: func _update_sound_button_text
 scenes/board/game_board.gd: func _upload_stats
-scenes/board/game_board.gd: func disable_action_buttons
 scenes/board/game_board.gd: func save_game_button
 scenes/board/game_board.gd: var _fab_action_btns
 scenes/board/game_board.gd: var _fab_container

@@ -489,7 +489,7 @@ func _ready() -> void:
 
 	# --- Pass confirmation: End Main, Esc backs out; pad A on End Main,
 	# then Confirm passes ---
-	_board._update_action_buttons(_tm.rules_engine.get_valid_actions(_tm.game_state))
+	_board.selection.update_action_buttons(_tm.rules_engine.get_valid_actions(_tm.game_state))
 	_board.turn_tracker.player_settings[0]["confirm_main_phase_pass"] = true
 	await _tick(2)
 	_board.btn_end_main.pressed.emit()

@@ -24,7 +24,7 @@ class StubBoard extends Node:
 	var action_prompt_panel := Control.new()
 	var action_buttons_shown := false
 	var tracker_collapse_updates := 0
-	var _selection := StubSelection.new()
+	var selection := StubSelection.new()
 
 	func _init() -> void:
 		for node: Node in [end_game_panel, btn_concede, action_panel, action_prompt_panel]:
@@ -170,7 +170,7 @@ func test_effect_stack_panel_empties_and_lets_the_tracker_expand() -> void:
 
 	assert_bool(stack.has_rows()).is_false()
 	assert_int(_board.tracker_collapse_updates).is_equal(1)
-	assert_int(_board._selection.stack_hover_cleared).is_equal(1)
+	assert_int(_board.selection.stack_hover_cleared).is_equal(1)
 
 
 func test_effect_highlight_drops_the_attention_pulse() -> void:

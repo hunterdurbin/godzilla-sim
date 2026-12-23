@@ -31,9 +31,15 @@ const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 var _select: LessonSelect
 var _progress_path := "user://test_lesson_select_progress.cfg"
 var _mobile_before: bool = false
+## A check failed: the run is ending, so the helpers stop driving.
+var _failed: bool = false
 
 
 func _ready() -> void:
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): an
+	# input sent mid-flight is held by BoardInputRouter, so the driver must
+	# not race the queue (LessonUIDriver does the same).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	GamepadInput._map = GlyphDB.default_map() # hermetic pad bindings (in memory)
 	_mobile_before = GameSettings.use_mobile_layout
 	GameSettings.use_mobile_layout = OS.get_environment("LESSON_TEST_MOBILE") == "1"
@@ -243,6 +249,8 @@ func _until(cond: Callable, what: String) -> void:
 func _tick(frames: int) -> void:
 	for i in range(frames):
 		await get_tree().process_frame
+	while _failed: # park the driving coroutine until the quit
+		await get_tree().process_frame
 
 
 func _shot(shot_name: String) -> void:
@@ -255,8 +263,9 @@ func _shot(shot_name: String) -> void:
 
 
 func _check(ok: bool, msg: String) -> void:
-	if ok:
+	if ok or _failed:
 		return
+	_failed = true
 	push_error("LESSON SELECT PAD NAV TEST FAIL: " + msg)
 	print("LESSON SELECT PAD NAV TEST FAIL: " + msg)
 	_finish(1)

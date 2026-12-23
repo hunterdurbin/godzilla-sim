@@ -9,6 +9,9 @@ extends Node
 ##   godot --headless --quit-after 1800 res://tests/ui/ChoicePanelGeometryTest.tscn
 
 func _ready() -> void:
+	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
+	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	await get_tree().process_frame
 	var board: Node = load("res://scenes/board/GameBoard.tscn").instantiate()
 	get_tree().root.add_child(board)
