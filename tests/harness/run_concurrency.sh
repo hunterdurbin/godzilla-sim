@@ -4,8 +4,9 @@
 # Reports per-game results, peak server memory, and error/desync counts.
 #
 # Usage: ./tests/harness/run_concurrency.sh [num_concurrent_games] [godot_binary]
-# Port: $PORT if set, else the first free one from 12091. Only the processes
-# this run starts are killed (tests/harness/lib.sh).
+# Port: $PORT if set, else the first free one from 12091 (retried if a
+# concurrent run takes it first). Only the processes this run starts are
+# killed (tests/harness/lib.sh).
 
 set -u
 cd "$(dirname "$0")/../.." || exit 1
@@ -17,7 +18,7 @@ LOGDIR="$(mktemp -d /tmp/godzilla_conc.XXXXXX)"
 FAIL=0
 trap harness_cleanup EXIT
 
-harness_start_server "$PORT" || exit 1
+harness_start_server || exit 1
 echo "server on port $PORT"
 RSS_START=$(ps -o rss= -p $SERVER_PID | tr -d ' ')
 

@@ -13,8 +13,9 @@
 #          nodraw — simulates a window that stops drawing: each pilot's
 #          first board screenshot has its drawn-frame signal withheld; both must
 #          still PASS, each logging `shot skipped: window not drawing`.
-# Port: $PORT if set, else the first free one from 12091. Only the processes
-# this run starts are killed (tests/harness/lib.sh).
+# Port: $PORT if set, else the first free one from 12091 (retried if a
+# concurrent run takes it first). Only the processes this run starts are
+# killed (tests/harness/lib.sh).
 #
 # Pass contract: each pilot that must finish prints `[Pilot <role>] PASS`
 # (both for a match run and claimwin-return; the creator for claimwin), the
@@ -39,7 +40,7 @@ main() {
   harness_keep_awake
 
   SERVER_FLAGS=()
-  PILOT_FLAGS=(--port="$PORT" --seed="$SEED" --codefile="$LOGDIR/code")
+  PILOT_FLAGS=(--seed="$SEED" --codefile="$LOGDIR/code")
   WAIT_FOR="a b"
   if [ "$DRILL" = "claimwin" ]; then
     SERVER_FLAGS=(--grace=8)
@@ -54,7 +55,8 @@ main() {
   fi
 
   # (bash 3.2 + set -u: an empty array expands only through the + guard)
-  harness_start_server "$PORT" ${SERVER_FLAGS[@]+"${SERVER_FLAGS[@]}"} || exit 1
+  harness_start_server ${SERVER_FLAGS[@]+"${SERVER_FLAGS[@]}"} || exit 1
+  PILOT_FLAGS+=(--port="$PORT") # after the start: a retry can move PORT
   echo "server on port $PORT (logs: $LOGDIR)"
 
   "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_creator" > "$LOGDIR/a.log" 2>&1 &
