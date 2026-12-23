@@ -67,27 +67,26 @@ match the same pattern.
 
 A stack is ticket branches built on each other (`ticket/a` <- `ticket/b` <-
 `ticket/c`). Restack to fix an early branch or to catch up with a moved
-`feat/*`, only while every branch in it is local and unmerged (§ Git, rebase
-rule). Local git is 2.39, where `--autosquash` works only with `-i`, and you
-cannot run an interactive editor, so always use:
+`feat/*`, within the rebase rule (§ Git). Git before 2.44 runs `--autosquash`
+only with `-i`, and you cannot run an editor, so use:
 
+    git fetch origin
+    git worktree list
     GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash --update-refs <base>
 
-`<base>` is the `feat/*` branch (or `main` for a lone stack); run it with the
-stack's tip checked out. `--update-refs` moves every branch in the stack, not
-only the tip. Fixing an early branch: stay on the tip, commit the fix with
-`git commit --fixup=<sha of the commit to fix>`, then run the line above.
+Run it with the stack's tip checked out. `<base>` is `origin/feat/<name>`
+(`origin/main` for a stack off `main`). `--update-refs` moves every branch in
+the stack, not only the tip. To fix an early branch, stay on the tip, run
+`git commit --fixup=<sha of the commit to fix>`, then the rebase.
 
-- **Free every stack branch first.** A branch checked out in another
-  worktree is skipped without an error and is left on the old commits. Check
-  `git worktree list` first, and that each branch tip moved afterwards.
-- **Resolve a conflict as it stops you**, then `git rebase --continue`;
-  `git rebase --abort` returns every branch to where it was.
-- **Check every commit afterward.** A restack skips the pre-commit hook:
-  `scripts/tools/check_each_commit.sh <feat>..<tip> [<godot>]`
-  (hunterdurbin/godzilla-sim-issue-tracker#290, `scripts/tools/README.md`).
-- **Merge in stack order** with `merge_ticket.sh` (§ Merging). Once a branch
-  is merged or pushed it is off limits to this section.
+- **Free the stack branches first.** `git worktree list` shows any checked
+  out elsewhere. Git silently omits those from the rebase: afterwards,
+  confirm every stack branch except the tip appears under "Updated the
+  following refs".
+- **On a conflict**, resolve it and `git rebase --continue`; `git rebase
+  --abort` restores every branch (refs move only when the rebase finishes).
+- **Afterwards**, check every commit (§ Working a ticket in
+  `issue-tracker.md`), then merge in stack order (§ Merging).
 
 ## Merging
 
