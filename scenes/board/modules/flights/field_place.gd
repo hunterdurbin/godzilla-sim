@@ -124,7 +124,19 @@ func slot_rect() -> Rect2:
 ## Where a card stands in the slot: a card (FlightQueue.CARD_SIZE) fitted
 ## in it, face up; unshown when the slot is not.
 func pose_at() -> FlightPose:
-	var rect := slot_rect()
+	return fitted_pose(slot_rect())
+
+
+## Where a card of a flight held here (`held`, a leg of this place's)
+## stands: the slot's pose (`pose_at`). MonsterPlace reads the zone the
+## leg names.
+func pose_for(_held: FlightLeg) -> FlightPose:
+	return pose_at()
+
+
+## A card (FlightQueue.CARD_SIZE) fitted in global `rect`, face up;
+## unshown for a rect with no area.
+static func fitted_pose(rect: Rect2) -> FlightPose:
 	var out := FlightPose.new()
 	if not rect.has_area():
 		return out
@@ -136,13 +148,35 @@ func pose_at() -> FlightPose:
 
 ## The card control on top of the slot (a zone's top battle card, a
 ## strategy card), or null: none, the monster's card (it stands in a zone
-## slot but is the monster's place), or index -1. The one read of a field
-## slot's card (`PlayerBoard.flight_target`).
+## slot but is the monster's place: MonsterPlace's `slot_card`), or index
+## -1. The one read of a field slot's card (PlayerBoard's
+## `_render_field_holds`, a Showcase's landing pose).
 func slot_card() -> Control:
 	if not is_instance_valid(slot) or not slot.has_card():
 		return null
 	var card := slot.get_card()
 	return null if is_instance_valid(board) and card == board.monster_card else card
+
+
+## `card_ids` are flying here (FieldHolds.hold at this place): the card on
+## top hides until each lands (`land_id`); `show_under`, it shows the card
+## under it meanwhile.
+func hold_ids(card_ids: Array, show_under: bool) -> void:
+	holds.hold(area, index, card_ids, show_under)
+
+
+## Card `card_id` held here landed: it shows again (FieldHolds.land).
+func land_id(card_id: String) -> void:
+	holds.land(area, index, card_id)
+
+
+## Card `k` of `held` (a leg held here) landed: it shows again; a stack
+## (`FlightLeg.is_stack`) lands whole, every card as one.
+func land_card(held: FlightLeg, k: int) -> void:
+	var ids := held.ids()
+	var landing: Array = ids if held.is_stack else ids.slice(k, k + 1)
+	for id: Variant in landing:
+		land_id(str(id))
 
 
 ## How far down a new stand-in here is drawn: under every stand-in here
@@ -190,7 +224,7 @@ class Leaving:
 		if leg.comes_back() or leg.taken_on or leg.stage == null:
 			return
 		var field := _field()
-		var stood := field.pose_at()
+		var stood := field.pose_for(leg)
 		if not stood.shown:
 			return
 		var below := field.depth()
@@ -199,7 +233,7 @@ class Leaving:
 			_stand_ins[k] = field._stand_in(leg.stage, leg.id_at(k), stood, below + k)
 
 	func pose(_k: int) -> FlightPose:
-		return _field().pose_at()
+		return _field().pose_for(leg)
 
 	## Its stand-in (an activation's card: none, and the card hides at its
 	## slot until it comes back).
@@ -207,7 +241,7 @@ class Leaving:
 		var field := _field()
 		if leg.comes_back():
 			if leg.kind == FlightQueue.KIND_SHOWCASE:
-				field.holds.hold(field.area, field.index, [leg.id_at(k)], false)
+				field.hold_ids([leg.id_at(k)], false)
 			return null
 		if k < 0 or k >= _stand_ins.size() or not is_instance_valid(_stand_ins[k]):
 			return null
@@ -228,13 +262,13 @@ class Arriving:
 		if not leg.comes_back():
 			var field := _field()
 			var show_under := leg.kind == FlightQueue.KIND_SHOWCASE
-			field.holds.hold(field.area, field.index, leg.ids(), show_under)
+			field.hold_ids(leg.ids(), show_under)
 
 	## The slot's pose; a Showcase's follows the slot's card, with the card
 	## it stands for.
 	func pose(_k: int) -> FlightPose:
 		var field := _field()
-		var out := field.pose_at()
+		var out := field.pose_for(leg)
 		if leg.kind == FlightQueue.KIND_SHOWCASE:
 			out.follow = field.slot_card()
 			out.card_data = field.holds.top_card(field.area, field.index)
@@ -242,8 +276,4 @@ class Arriving:
 
 	## The slot shows card `k` again (a stack: every card, as one).
 	func _land(k: int) -> void:
-		var field := _field()
-		var ids := leg.ids()
-		var landing: Array = ids if leg.is_stack else ids.slice(k, k + 1)
-		for id: Variant in landing:
-			field.holds.land(field.area, field.index, str(id))
+		_field().land_card(leg, k)

@@ -113,6 +113,27 @@ func test_each_card_takes_off_then_lands_once() -> void:
 				.is_less(landed)
 
 
+func test_the_leaving_end_hears_each_card_land_after_the_arriving_end_shows_it() -> void:
+	# A victory step onto the other seat's board: the leaving end (the
+	# monster's place) is told each landing (LeavingHold.landed, decision 7
+	# of hunterdurbin/godzilla-sim-issue-tracker#266).
+	_queue.enqueue(CardFlight.make(["T-MON"], LogPlace.location(1, LogPlace.AREA_MONSTER, 7),
+			LogPlace.location(0, LogPlace.AREA_ZONE, 7), CardFlight.CAUSE_ADVANCE, 1))
+	_queue.enqueue(_deck_to_discard(["A", "B"]))
+	await _until_idle()
+
+	assert_array(_places["monster1_7"].calls_of("heard")).contains_exactly(["heard land 0"])
+	assert_array(_places["deck0"].calls_of("heard")).contains_exactly(
+			["heard land 0", "heard land 1"])
+	for k in range(2):
+		var landed := _journal.find("discard0 land %d" % k)
+		var heard := _journal.find("deck0 heard land %d" % k)
+		assert_int(landed).override_failure_message("card %d: %s" % [k, _journal]) \
+				.is_between(0, heard - 1)
+	var step := _journal.find("zone0_7 land 0")
+	assert_int(step).is_between(0, _journal.find("monster1_7 heard land 0") - 1)
+
+
 func test_speed_off_mid_queue_takes_off_and_lands_without_a_pose() -> void:
 	_queue.enqueue(_deck_to_discard(["A"]))
 	_queue.speed_override = 0.0 # before the group starts: it plays at Off
@@ -120,6 +141,7 @@ func test_speed_off_mid_queue_takes_off_and_lands_without_a_pose() -> void:
 
 	assert_array(_journal).contains_exactly([
 		"deck0 hold leaving", "discard0 hold arriving", "deck0 take_off 0", "discard0 land 0",
+		"deck0 heard land 0",
 	])
 
 

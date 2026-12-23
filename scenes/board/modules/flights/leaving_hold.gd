@@ -7,6 +7,8 @@ extends FlightHold
 ## each card until it takes off.
 
 var _taken: Dictionary[int, bool] = {}
+## The cards `landed` was told of.
+var _heard: Dictionary[int, bool] = {}
 
 
 func _init(at: FlightPlace, of_leg: FlightLeg) -> void:
@@ -31,3 +33,21 @@ func has_taken_off(k: int) -> bool:
 ## What `take_off` does, for an adapter.
 func _take_off(_k: int) -> Control:
 	return null
+
+
+## Card `k` landed at the flight's other end (FlightQueue calls it after
+## that end's `ArrivingHold.land`): a hook that does nothing by default.
+## The monster's place shows its card again here after a step onto the
+## other seat's board (the victory step; MonsterPlace,
+## hunterdurbin/godzilla-sim-issue-tracker#266 decision 7). At most once
+## per card; nothing after the place's `reset`.
+func landed(k: int) -> void:
+	if is_stale() or _heard.has(k):
+		return
+	_heard[k] = true
+	_landed(k)
+
+
+## What `landed` does, for an adapter.
+func _landed(_k: int) -> void:
+	pass
