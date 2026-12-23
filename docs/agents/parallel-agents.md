@@ -84,23 +84,18 @@ the coordinator's job.
 ## User data
 
 Godot's `user://` (`~/Library/Application Support/Godot/app_userdata/Unofficial Godzilla Sim/`)
-is the user's real game data, and every run of the project shares it:
-headless unit runs (settings.cfg, decks; `merge_ticket.sh`'s header), and
-the headful ones, which also write replays and saves: verify scenarios,
-`tests/ui/` scenes, lesson playthroughs and the pilot. The game keeps the
-50 most recent replays and saves, so every new one deletes one of the
-user's oldest, permanently.
+is the user's real game data. The game keeps the 50 most recent replays and
+saves, so every run that writes one there deletes one of the user's oldest,
+permanently.
 
-Until hunterdurbin/godzilla-sim-issue-tracker#306 lands, back up before
-such a run and restore after it:
-
-- `settings.cfg`, `deck_select.cfg`, `deck_list_state.cfg`,
-  `tutorial_progress.cfg`;
-- the `replays/` and `saves/` folders (restore removes the files your run
-  added and puts back the ones it deleted).
-
-hunterdurbin/godzilla-sim-issue-tracker#306 gives each worktree its own
-user dir through an untracked `override.cfg`, and will document it.
+**Work from a worktree, never the main checkout.** Every agent tree gets
+its own user dir through an untracked `override.cfg`
+(`tests/agent_user_dir.sh`, hunterdurbin/godzilla-sim-issue-tracker#306):
+the test, verify, harness, sim, import, check and merge runners make sure of
+it before Godot starts and print `agent user dir: <path>`. Before a Godot
+you start yourself (a `tests/ui/` scene, a driver scene), run
+`tests/agent_user_dir.sh`. Never export from a worktree. Rules, opt-out and
+`--prune`: `tests/README.md` § User data.
 
 ## Hand-back
 

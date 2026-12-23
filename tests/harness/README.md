@@ -50,6 +50,11 @@ Logs land in a `mktemp -d` dir printed in the summary line
 the pilot's dir also holds `shots_creator/`, `shots_joiner/`).
 `run_listen.sh`'s dir (`/tmp/godzilla_listen.XXXXXX`, or `$LOGDIR`) holds
 `host.log`, `client.log`, `shots_host/`, `shots_client/`.
+In an agent worktree (or any Claude Code shell: `CLAUDECODE`) every runner
+first gives the tree its own user://
+(`tests/agent_user_dir.sh`, hunterdurbin/godzilla-sim-issue-tracker#306):
+the server and every client of that run share it, never the real game's
+folder. It prints `agent user dir: <path>`; `tests/README.md` § User data.
 
 **Which to run.** After touching the session/server/board RPC surface
 (`scripts/session/`, `scripts/server/`, the ports and their adapters):
