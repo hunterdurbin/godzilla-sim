@@ -461,7 +461,7 @@ func _ready() -> void:
 	await _tick(1)
 	await _tap(&"pad_nav_down")
 	assert(nav._element.begins_with("hand_"), "bot_z4 down should enter the hand")
-	var hand_ctl: Node = board.get_node("HandController")
+	var hand_ctl: HandController = board.hand
 	assert(not hand_ctl.hand_expanded, "hand browsing must not auto-expand the hand")
 	_assert_no_focus(board, "hand browsing")
 	await _tap(&"pad_nav_up")
