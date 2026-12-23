@@ -27,6 +27,50 @@ extends EffectModule
 enum Cause { EFFECT, CRUSH, OVERLOAD }
 
 
+## Target prompts: destroy_zone_target(s), their _among variants,
+## destroy_chosen_zone and destroy_zones_within_rank_budget offer every
+## battle card the effect's own conditions allow, cards that cannot be
+## destroyed included, and leave protection to the destroy itself
+## (_can_destroy_card): a protected pick destroys nothing, and only then is
+## the protecting card noted. Q804 (EBP05-040): "Q: Can you choose a card
+## that “cannot be destroyed” as a target for a destroy effect? A: Yes, you
+## may choose." Q228 (EBP01-052, EBP01-075, EBP01-080), Q377 (FC01-006),
+## Q473 (EBP03-053) and Q606 (EBP04-048, EBP04-085) answer the same; JA
+## Q228: 「破壊されない状態のカードを、破壊する効果であえて選択することはできますか？」
+## 「はい、選択することはできます。」 (hunterdurbin/godzilla-sim-issue-tracker#322)
+##
+## True while such a prompt is open (is_destroy_target_prompt_open): each
+## zone it offers is a card the pick would <Destroy>, so a chooser that wants
+## the destroy to land asks can_destroy_card (the pure query; nothing is
+## noted) of each — the bot does
+## (BotZonePicker.prefer_destroyable). It lives here, not on the prompt
+## request, so the PlayerInput port and its RPC adapters stay unchanged: the
+## engine awaits one prompt at a time, and each EffectHandler (a KAIJU
+## rollout's scratch one too) has its own. Also true during the All Together
+## board prompt before the zone (_pick_target_refs' choose_opponent): the
+## board pick is part of choosing the card. Never set around
+## destroy_zone_and_adjacent, whose pick is a zone, not a card. Set and
+## restored by _open_target_prompt / _close_target_prompt only.
+var _destroy_target_prompt_open: bool = false
+
+
+func is_destroy_target_prompt_open() -> bool:
+	## Whether a destroy's target prompt is open (_destroy_target_prompt_open).
+	return _destroy_target_prompt_open
+
+
+func _open_target_prompt() -> bool:
+	## Mark a destroy target prompt open; returns the previous value for
+	## _close_target_prompt, so a nested prompt never drops an outer one's.
+	var saved := _destroy_target_prompt_open
+	_destroy_target_prompt_open = true
+	return saved
+
+
+func _close_target_prompt(saved: bool) -> void:
+	_destroy_target_prompt_open = saved
+
+
 ## What one destroy() did to one zone.
 class Outcome:
 	extends RefCounted
@@ -188,21 +232,21 @@ func _applies_destroy_replacement(target: PlayerState, top_card: Dictionary, cau
 func destroy_zone_target(player_id: int, target: PlayerState, filter: Callable, prompt: String) -> Dictionary:
 	## Let a player choose one of the target player's battle cards matching filter to destroy.
 	## filter receives (card_data: Dictionary) -> bool for each zone's top card.
-	## Respects can_be_destroyed and on_would_be_destroyed replacement effects.
+	## A card that cannot be destroyed is offered too
+	## (_destroy_target_prompt_open, Q804); the destroy then stops at its
+	## protection (can_be_destroyed), and on_would_be_destroyed replacement
+	## effects apply.
 	## Returns the destroyed card data, or empty dict if nothing was destroyed.
 	var valid_zones: Array[int] = []
 	for i in range(8):
 		var zone_card := target.get_zone_top_card(i)
 		if not zone_card.is_empty() and filter.call(zone_card):
-			# Check destroy prevention
-			if not _can_destroy_card(target, zone_card, check_timing.effect_controller_id):
-				continue
 			valid_zones.append(i)
 
 	if valid_zones.is_empty():
 		return {}
 
-	var chosen: int = await h.select_zone_target(player_id, target.player_id, valid_zones, prompt)
+	var chosen: int = await _select_target_zone(player_id, target.player_id, valid_zones, prompt)
 	if chosen < 0:
 		return {}
 
@@ -215,14 +259,14 @@ func destroy_zone_targets(player_id: int, target: PlayerState, filter: Callable,
 	## Let a player choose multiple battle cards matching filter to destroy in
 	## one batch (revenge deferred per 10.4.3 via destroy_zones).
 	## Exact mode (up_to = false): the player must pick count zones, clamped to
-	## the number of valid targets. Up-to mode: 0..count, [] declines.
+	## the number of valid targets — cards that cannot be destroyed included
+	## (_destroy_target_prompt_open, Q804): choosing one spares a destroyable
+	## card. Up-to mode: 0..count, [] declines.
 	## Returns the destroyed cards ([] when nothing was destroyed).
 	var valid_zones: Array[int] = []
 	for i in range(8):
 		var zone_card := target.get_zone_top_card(i)
 		if not zone_card.is_empty() and filter.call(zone_card):
-			if not _can_destroy_card(target, zone_card, check_timing.effect_controller_id):
-				continue
 			valid_zones.append(i)
 
 	if valid_zones.is_empty() or count <= 0:
@@ -232,12 +276,12 @@ func destroy_zone_targets(player_id: int, target: PlayerState, filter: Callable,
 	if ask_count == 1 or valid_zones.size() == 1:
 		# Nothing to multi-select — the single-zone click prompt is better UX
 		# than click + confirm (up-to declines via its allow_skip button).
-		var zone: int = await h.select_zone_target(player_id, target.player_id, valid_zones, prompt, up_to)
+		var zone: int = await _select_target_zone(player_id, target.player_id, valid_zones, prompt, up_to)
 		if zone < 0:
 			return []
 		return await destroy_zones(target, [zone])
 
-	var chosen: Array[int] = await h.select_zones_target(player_id, target.player_id, valid_zones, ask_count, prompt, up_to)
+	var chosen: Array[int] = await _select_target_zones(player_id, target.player_id, valid_zones, ask_count, prompt, up_to)
 
 	# Defensive re-validation (the UI/RPC layer validates too): membership,
 	# dedupe, cap at the requested count.
@@ -265,7 +309,7 @@ func destroy_zone_target_among(player_id: int, targets: Array[PlayerState], filt
 	## destroy_zone_target.
 	if targets.size() == 1:
 		return await destroy_zone_target(player_id, targets[0], _filter_for(filter, targets[0].player_id), prompt)
-	var refs := await _pick_zone_refs(player_id, _destroyable_zones_among(targets, filter), 1, prompt, false)
+	var refs := await _pick_target_refs(player_id, _target_zones_among(targets, filter), 1, prompt, false)
 	if refs.is_empty():
 		return {}
 	return await _destroy_one_by_effect(game_state.players[refs[0].x], refs[0].y)
@@ -283,13 +327,13 @@ func destroy_zone_targets_among(player_id: int, targets: Array[PlayerState], fil
 	if targets.size() == 1:
 		return await destroy_zone_targets(player_id, targets[0], _filter_for(filter, targets[0].player_id),
 				count, prompt, up_to)
-	var valid := _destroyable_zones_among(targets, filter)
+	var valid := _target_zones_among(targets, filter)
 	var total: int = 0
 	for pid: int in valid:
 		total += (valid[pid] as Array).size()
 	if total == 0 or count <= 0:
 		return []
-	var refs := await _pick_zone_refs(player_id, valid, count if up_to else mini(count, total), prompt, up_to)
+	var refs := await _pick_target_refs(player_id, valid, count if up_to else mini(count, total), prompt, up_to)
 	if refs.is_empty():
 		return []
 	var batch := await _destroy_zone_refs_batch(refs)
@@ -301,20 +345,49 @@ func _filter_for(filter: Callable, owner_id: int) -> Callable:
 	return func(card: Dictionary) -> bool: return filter.call(card, owner_id)
 
 
-func _destroyable_zones_among(targets: Array[PlayerState], filter: Callable) -> Dictionary:
+func _target_zones_among(targets: Array[PlayerState], filter: Callable) -> Dictionary:
 	## player id -> the zones of that player's board holding a battle card
-	## `filter` (card_data, owner_id) accepts that the effect controller can
-	## destroy, in `targets` order.
+	## `filter` (card_data, owner_id) accepts, in `targets` order — cards that
+	## cannot be destroyed included (_destroy_target_prompt_open, Q804).
 	var valid: Dictionary = {}
 	for target in targets:
 		var zones: Array[int] = []
 		for i in range(8):
 			var zone_card := target.get_zone_top_card(i)
-			if not zone_card.is_empty() and filter.call(zone_card, target.player_id) \
-					and _can_destroy_card(target, zone_card, check_timing.effect_controller_id):
+			if not zone_card.is_empty() and filter.call(zone_card, target.player_id):
 				zones.append(i)
 		valid[target.player_id] = zones
 	return valid
+
+
+func _pick_target_refs(player_id: int, valid: Dictionary, count: int, prompt: String, up_to: bool) -> Array[Vector2i]:
+	## _pick_zone_refs as a destroy's target prompt
+	## (_destroy_target_prompt_open), its board prompts included.
+	var saved := _open_target_prompt()
+	var refs := await _pick_zone_refs(player_id, valid, count, prompt, up_to)
+	_close_target_prompt(saved)
+	return refs
+
+
+func _select_target_zone(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String,
+		allow_skip: bool = false) -> int:
+	## EffectHandler.select_zone_target as a destroy's target prompt
+	## (_destroy_target_prompt_open).
+	var saved := _open_target_prompt()
+	var zone: int = await h.select_zone_target(player_id, target_player_id, valid_zones, prompt, allow_skip)
+	_close_target_prompt(saved)
+	return zone
+
+
+func _select_target_zones(player_id: int, target_player_id: int, valid_zones: Array[int], count: int,
+		prompt: String, up_to: bool, constraints: Dictionary = {}) -> Array[int]:
+	## EffectHandler.select_zones_target as a destroy's target prompt
+	## (_destroy_target_prompt_open).
+	var saved := _open_target_prompt()
+	var zones: Array[int] = await h.select_zones_target(player_id, target_player_id, valid_zones, count, prompt,
+			up_to, constraints)
+	_close_target_prompt(saved)
+	return zones
 
 
 func _pick_zone_refs(player_id: int, valid: Dictionary, count: int, prompt: String, up_to: bool) -> Array[Vector2i]:
@@ -362,7 +435,11 @@ func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budge
 	## cards are destroyed together in one destroy_zones batch — a single
 	## <Destroy> action (revenge etc. deferred per 10.4.3). `prompt_fmt` takes
 	## the budget as its single %d (defaults to the shared rank-budget prompt);
-	## `filter` (card_data) -> bool narrows the eligible cards further.
+	## `filter` (card_data) -> bool narrows the eligible cards further. A card
+	## that cannot be destroyed is eligible too (_destroy_target_prompt_open,
+	## Q804) and,
+	## chosen, takes its rank from the budget: the total is of the cards
+	## chosen, and choosing it destroys nothing.
 	## Returns the destroyed cards ([] when none).
 	if prompt_fmt.is_empty():
 		prompt_fmt = tr("STR_EFF_DESTROY_RANK_BUDGET_FMT")
@@ -377,15 +454,13 @@ func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budge
 		var rank: int = queries.get_effective_field_rank(zone_card, target.player_id)
 		if rank > budget:
 			continue
-		if not _can_destroy_card(target, zone_card, check_timing.effect_controller_id):
-			continue
 		eligible.append(i)
 		weights[i] = rank
 	if eligible.is_empty():
 		return []
 
 	var constraints := ZoneSelectConstraints.rank_budget(weights, budget)
-	var chosen: Array[int] = await h.select_zones_target(
+	var chosen: Array[int] = await _select_target_zones(
 		player_id, target.player_id, eligible, eligible.size(), prompt_fmt % budget, true, constraints)
 
 	# Defensive re-validation (the UI/RPC layer validates too): membership,
@@ -404,20 +479,17 @@ func destroy_zones_within_rank_budget(player_id: int, target: PlayerState, budge
 func destroy_chosen_zone(player_id: int, target: PlayerState, valid_zones: Array[int], prompt: String) -> Dictionary:
 	## Let a player choose one zone from a pre-computed list to destroy.
 	## Like destroy_zone_target but with pre-computed valid zones instead of a filter.
-	## Respects can_be_destroyed and on_would_be_destroyed replacement effects.
+	## Offers cards that cannot be destroyed too (_destroy_target_prompt_open, Q804).
 	## Returns the destroyed card data, or empty dict if nothing was destroyed.
-	var destroyable: Array[int] = []
+	var offered: Array[int] = []
 	for zi in valid_zones:
-		if zi < 0 or zi >= 8 or not target.zone_has_battle_card(zi):
-			continue
-		var top_card := target.get_zone_top_card(zi)
-		if _can_destroy_card(target, top_card, check_timing.effect_controller_id):
-			destroyable.append(zi)
+		if zi >= 0 and zi < 8 and target.zone_has_battle_card(zi):
+			offered.append(zi)
 
-	if destroyable.is_empty():
+	if offered.is_empty():
 		return {}
 
-	var chosen: int = await h.select_zone_target(player_id, target.player_id, destroyable, prompt)
+	var chosen: int = await _select_target_zone(player_id, target.player_id, offered, prompt)
 	if chosen < 0:
 		return {}
 
@@ -577,11 +649,10 @@ func _destroy_event(method_name: String, master_id: int, cause_player_id: int) -
 
 
 func _can_destroy_card(target: PlayerState, card_data: Dictionary, cause_player_id: int) -> bool:
-	## Whether an effect destroying this card now — the destroy itself or a
-	## destroy prompt about to offer it — may destroy it. A protecting card
-	## is noted and logged (CheckTiming.note_passive_stopped destroy_protection):
-	## a protected card left out of a destroy prompt counts, as the effect
-	## could not choose it.
+	## Whether an effect destroying this card now may destroy it. A
+	## protecting card is noted and logged (CheckTiming.note_passive_stopped
+	## destroy_protection): it stopped the destroy. Target prompts do not
+	## ask (_destroy_target_prompt_open).
 	var protector := _destruction_protector(target, card_data, cause_player_id)
 	if protector.is_empty():
 		return true

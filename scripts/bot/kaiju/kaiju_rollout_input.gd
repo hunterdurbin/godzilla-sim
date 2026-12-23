@@ -132,6 +132,9 @@ func select_zone(player_id: int, target_player_id: int, valid_zones: Array[int],
 	var bot := _bot_for(player_id)
 	if bot == null or valid_zones.is_empty():
 		return super(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
+	if bot.skips_protected_only(target_player_id, valid_zones, allow_skip):
+		_record(player_id, "zone", -1)
+		return -1
 	var pick: int = bot.pick_zone_target(target_player_id, valid_zones, prompt, max_rank)
 	if pick not in valid_zones:
 		pick = valid_zones[0]
@@ -147,7 +150,9 @@ func select_zones(player_id: int, target_player_id: int, valid_zones: Array[int]
 	# among zones that still fit the constraints (rank budget).
 	var player: PlayerState = bot.game_state.players[bot.bot_player_id]
 	var opponent: PlayerState = bot.game_state.players[1 - bot.bot_player_id]
-	var remaining: Array[int] = valid_zones.duplicate()
+	# Up to: no card the open destroy cannot destroy (as the live handler).
+	var remaining: Array[int] = (bot.destroyable_zones(target_player_id, valid_zones) \
+		if up_to else valid_zones).duplicate()
 	var picked: Array[int] = []
 	while picked.size() < count and not remaining.is_empty():
 		var fits: Array[int] = []

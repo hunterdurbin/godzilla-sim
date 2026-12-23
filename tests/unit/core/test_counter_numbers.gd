@@ -172,6 +172,22 @@ func test_label_mods_show_each_players_coming_counter() -> void:
 		assert_int(ModifierBreakdown.threat_label_mod(q, pid)).is_equal(mods["threat"][pid])
 
 
+func test_label_mods_cover_every_seat_of_an_all_together_table() -> void:
+	# hunterdurbin/godzilla-sim-issue-tracker#233: one entry per seat; each
+	# threat is threat_label_mod's (the next player's counter), each CP total
+	# the seat's own (counter_numbers against the next player).
+	var state := States.make_table(4, {"p2": {"zone_cards": {2: Cards.battle(2, 6000)}}})
+	var q := _queries(state)
+	var mods := ModifierBreakdown.counter_labels(q, state.players)
+	for key in ["cp", "threat", "zone_cp", "strategy_cp", "monster_cp"]:
+		assert_int((mods[key] as Array).size()).is_equal(4)
+	for pid in 4:
+		assert_int(mods["threat"][pid]).is_equal(ModifierBreakdown.threat_label_mod(q, pid))
+		var numbers := RulesEngine.counter_numbers(q, state.players[pid], state.players[state.next_player(pid)])
+		assert_int(mods["cp"][pid]).is_equal(int(numbers["total_cp"]) - state.players[pid].get_total_counter_power())
+		assert_int((mods["zone_cp"][pid] as Array).size()).is_equal(8)
+
+
 func test_threat_label_mod_reads_the_opponents_counter() -> void:
 	# EBP01-042-style threat modifiers are turn-gated; the label shows the
 	# threat the opponent's counter will face. A plain state: zero both ways.

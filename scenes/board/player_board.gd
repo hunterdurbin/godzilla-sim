@@ -77,6 +77,14 @@ const COMPACT_MIN_FONT := 6
 ## The smallest font a CP / Threat value autofits down to at normal density.
 const AUTOFIT_MIN_FONT := 8
 var _compact: bool = false
+## Isolation (hunterdurbin/godzilla-sim-issue-tracker#233): the playmat's
+## tint while its player sits out another player's counter phase, and the
+## banner's font size at normal and compact density.
+const ISOLATED_TINT := Color(0.22, 0.22, 0.26, 1.0)
+const ISOLATED_FONT := 15
+const ISOLATED_COMPACT_FONT := 10
+var _isolated: bool = false
+var _isolated_banner: Label = null
 ## The scene's RageDisplay child order, CPDisplay alignment and BoardBg
 ## texture, captured once: the viewer layout starts from them each time.
 var _rage_scene_order: Array[Node] = []
@@ -558,11 +566,63 @@ func set_compact(on: bool) -> void:
 		if label:
 			label.clip_text = on
 			_apply_autofit(label, COMPACT_MIN_FONT if on else AUTOFIT_MIN_FONT)
+	_apply_isolated_font()
 
 
 ## Whether compact density is on (`set_compact`).
 func is_compact() -> bool:
 	return _compact
+
+
+## Grey this playmat out, with a "no abilities" banner across it, while its
+## player is isolated: in another player's counter phase at an All Together
+## table, an opponent other than the counter opponent, whose cards lose all
+## their abilities until that counter phase ends (AT-5.4.2;
+## hunterdurbin/godzilla-sim-issue-tracker#211 row 16). TurnTrackerModule
+## sets it from MatchView.is_isolated; never at Head-to-head.
+func set_isolated(on: bool) -> void:
+	if on and _isolated_banner == null:
+		_isolated_banner = Label.new()
+		_isolated_banner.name = "IsolatedBanner"
+		_isolated_banner.text = "STR_PB_ISOLATED"
+		_isolated_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_isolated_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_isolated_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.08, 0.08, 0.1, 0.85)
+		style.border_color = Color(0.6, 0.6, 0.65, 0.9)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(4)
+		style.content_margin_left = 10.0
+		style.content_margin_right = 10.0
+		style.content_margin_top = 3.0
+		style.content_margin_bottom = 3.0
+		_isolated_banner.add_theme_stylebox_override("normal", style)
+		_isolated_banner.add_theme_color_override("font_color", Color(0.85, 0.85, 0.9, 1.0))
+		_isolated_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+		_isolated_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_isolated_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
+		add_child(_isolated_banner)
+	if _isolated_banner:
+		_apply_isolated_font()
+		_isolated_banner.visible = on
+	if on == _isolated:
+		return
+	_isolated = on
+	var tint := ISOLATED_TINT if on else Color.WHITE
+	for part: CanvasItem in [$BoardBg, $GradientOverlay, $LayoutContainer]:
+		part.modulate = tint
+
+
+func _apply_isolated_font() -> void:
+	if _isolated_banner:
+		_isolated_banner.add_theme_font_size_override("font_size",
+				ISOLATED_COMPACT_FONT if _compact else ISOLATED_FONT)
+
+
+## Whether this playmat is greyed out as isolated (`set_isolated`).
+func is_isolated() -> bool:
+	return _isolated
 
 
 ## Reads the scene's font sizes compact density replaces (`set_compact`).

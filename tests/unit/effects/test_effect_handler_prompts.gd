@@ -83,6 +83,30 @@ func test_search_deck_removes_selected_and_shuffles() -> void:
 	assert_int(input.calls[0]["matching"].size()).is_equal(2)
 
 
+func test_search_deck_with_no_match_always_offers_a_skip() -> void:
+	# A mandatory search (allow_skip false) with nothing matching must still
+	# be skippable at the PlayerInput boundary, or a human is stuck on a
+	# dimmed deck (Q799: the search then just shuffles).
+	var state := States.make_state({"p0": {"main_deck": [Cards.strategy(1, "S")]}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _make_handler(state, input)
+
+	var selected: Dictionary = await handler.search_deck(
+		0, func(card: Dictionary) -> bool: return card.get("card_type") == CardEnums.CardType.BATTLE,
+		"p", false)
+
+	assert_bool(selected.is_empty()).is_true()
+	assert_bool(input.calls[0]["allow_skip"]).is_true()
+
+
+func test_search_deck_mandatory_with_a_match_has_no_skip() -> void:
+	var state := States.make_state({"p0": {"main_deck": [Cards.battle(1, 5000, "A")]}})
+	var input := ScriptedPlayerInput.new()
+	var handler := _make_handler(state, input)
+	await handler.search_deck(0, func(_c: Dictionary) -> bool: return true, "p", false)
+	assert_bool(input.calls[0]["allow_skip"]).is_false()
+
+
 func test_search_discard_skip_returns_empty() -> void:
 	var state := States.make_state()
 	state.players[0].discard_pile.append(Cards.battle(1, 5000, "A"))

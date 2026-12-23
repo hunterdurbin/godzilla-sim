@@ -5,9 +5,9 @@ extends GdUnitTestSuite
 ## fills from that match's state broadcast (StateCodec, through the client's
 ## real MultiplayerSync reception) answer the same for every seat: the
 ## display records, whose turn, the turn and phase, and the turn seat's
-## playable data. Plus each adapter's own edges: the host's silent no-label
-## seats past 1, the client sizing itself from the snapshot and resetting on
-## match_reset.
+## playable data. Plus each adapter's own edges: the host's labels for every
+## seat and its counter opponent / isolated seats, the client sizing itself
+## from the snapshot and resetting on match_reset.
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
@@ -198,8 +198,10 @@ func test_both_adapters_show_every_seat_of_an_all_together_table_the_same() -> v
 		assert_dict(_plain(client_displays[seat].values()) as Dictionary) \
 				.is_equal(_plain(host_displays[seat].values()) as Dictionary)
 		_assert_same_player(client_displays[seat].player, host_displays[seat].player, seat == viewer)
-	assert_int(host_displays[2].cp_mod).is_equal(0) # silent past seat 1
-	assert_array(host_displays[2].zone_cp_mods).is_empty()
+	# Seat 2's labels are the engine's too (hunterdurbin/godzilla-sim-issue-tracker#233):
+	# its EBP01-017 in zone 8 counts.
+	assert_int(host_displays[2].cp_mod).is_equal(3000)
+	assert_int(host_displays[2].zone_cp_mods[7]).is_equal(3000)
 
 
 func test_both_adapters_zoom_a_zone_card_the_same() -> void:
@@ -211,7 +213,9 @@ func test_both_adapters_zoom_a_zone_card_the_same() -> void:
 			.is_equal(_plain(host.match.zoom_entries(0, "zone", 7)) as Array)
 
 
-func test_the_host_shows_no_counter_labels_past_seat_1() -> void:
+func test_the_host_shows_counter_labels_for_every_seat() -> void:
+	# All Together (hunterdurbin/godzilla-sim-issue-tracker#233): seat 2's
+	# labels and badges come from the engine as seats 0 and 1's do.
 	var state := States.make_table(3, {"p2": {"rage": 1}})
 	var host := _host_session(state)
 	var displays := host.match.seat_displays()
@@ -219,9 +223,29 @@ func test_the_host_shows_no_counter_labels_past_seat_1() -> void:
 	assert_int(displays.size()).is_equal(3)
 	assert_int(displays[2].cp_mod).is_equal(0)
 	assert_int(displays[2].threat_mod).is_equal(0)
-	assert_array(displays[2].zone_cp_mods).is_empty()
-	assert_array(displays[2].strategy_cp_mods).is_empty()
+	assert_int(displays[2].zone_cp_mods.size()).is_equal(8)
 	assert_object(displays[2].player).is_same(state.players[2])
+
+
+func test_the_host_names_the_counter_opponent_and_the_isolated_seats() -> void:
+	# Seat 0's counter phase against seat 2 at four seats: seats 1 and 3 sit
+	# it out (AT-5.4.2; hunterdurbin/godzilla-sim-issue-tracker#233).
+	var state := States.make_table(4)
+	var host := _host_session(state)
+	assert_int(host.match.counter_opponent()).is_equal(-1)
+	state.current_phase = CardEnums.GamePhase.COUNTER
+	state.counter_opponent_id = 2
+
+	assert_int(host.match.counter_opponent()).is_equal(2)
+	assert_array([0, 1, 2, 3].map(func(seat: int) -> bool: return host.match.is_isolated(seat))) \
+			.is_equal([false, true, false, true])
+	assert_bool(host.match.is_isolated(7)).is_false()
+
+
+func test_a_client_names_no_counter_opponent_and_isolates_no_one() -> void:
+	var view := ClientMatchView.new()
+	assert_int(view.counter_opponent()).is_equal(-1)
+	assert_bool(view.is_isolated(1)).is_false()
 
 
 func test_the_client_sizes_itself_from_the_snapshot() -> void:

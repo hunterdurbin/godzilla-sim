@@ -59,6 +59,10 @@ screen (`GameBoard.session_config_override`; no menu offers the table yet).
 `scenarios/at_choose_opponent.gd` (`SCENARIO_SEATS=4`) drives the All
 Together choose-opponent prompt: a PICK_ANY pick across three opponents by
 mouse and by controller, a SINGLE pick and a counter tie.
+`scenarios/at_counter_hud.gd` (`SCENARIO_SEATS=3|4`) shoots the All Together
+turn tracker and counter-point standings, a counter tie, the counter phase
+with the other opponents greyed out (no abilities) and a counter-point
+victory's end panel.
 `scenarios/at_first_player.gd` (`SCENARIO_SEATS=3`, with or without
 `SCENARIO_BOT=1`) checks that the drawn first player starts, with no chooser.
 `scenarios/viewers.gd` (desktop and `SCENARIO_MOBILE=1`) clicks through the

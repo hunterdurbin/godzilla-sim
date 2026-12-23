@@ -6,8 +6,8 @@ extends CardEffect
 ##
 ## Tested: Yes
 ## Known issues: None
-## Edge cases: No King Ghidorah card in the deck → nothing is sent (no empty
-##   search prompt).
+## Edge cases: No King Ghidorah card in the deck → nothing is sent, but the
+##   deck is still shuffled (Q799).
 ## Rules: None
 ## Interactions: Fuels EBP05-019 / EBP05-021 / EBP05-049 (discard counts).
 ## Implementation notes: No official EBP05 rulings yet.
@@ -22,8 +22,7 @@ func bot_can_fulfill_on_enter(owner: PlayerState, _opponent: PlayerState, _effec
 
 
 func on_enter(ctx: EffectContext) -> void:
-	if not ctx.owner.main_deck.any(_is_king_ghidorah):
-		return
+	# Q799: the search shuffles the deck even when nothing matches.
 	var selected := await ctx.effect_handler.search_deck(
 		ctx.owner.player_id, _is_king_ghidorah, tr("STR_EFF_EBP05_014_PROMPT"), false)
 	if selected.is_empty():
