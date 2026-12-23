@@ -270,11 +270,18 @@ func _drain_tracker_queue() -> void:
 		_tracker_last_phase = entry.phase
 		_tracker_last_player = entry.player_id
 		if phase_changed:
-			await get_tree().create_timer(PHASE_TRANSITION_DELAY).timeout
+			await _timeout_after(PHASE_TRANSITION_DELAY)
 		apply_turn_tracker(entry.player_id, entry.phase as CardEnums.GamePhase, entry.sub_phase)
 		if player_changed:
 			_maybe_show_turn_toast(entry.player_id, first_apply)
 	_tracker_draining = false
+
+
+## A fresh timer's timeout, `seconds` from now. Made here, not inline in an
+## `await`: a coroutine holds what its await expression made, so the two
+## would hold each other and a quit before the timeout leaks both.
+func _timeout_after(seconds: float) -> Signal:
+	return get_tree().create_timer(seconds).timeout
 
 
 func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: int = 0) -> void:

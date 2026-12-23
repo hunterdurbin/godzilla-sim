@@ -52,6 +52,12 @@ var commands: MatchCommands = LocalMatchCommands.new(self)
 ## The bots playing this screen's BOT seats (setup_bots), in seat order;
 ## empty without one.
 var bots: Array[BotPlayer] = []
+## The board's Quiet-board gate, handed over by a board before it sets up
+## bots (GameBoard `_ready`); every bot setup_bots builds waits for it before
+## each answer (BotPlayer._delay; hunterdurbin/godzilla-sim-issue-tracker#256).
+## Null without a board (the headless server, the unit tests): the bots never
+## wait.
+var presentation_gate: PresentationGate = null
 var replay_recorder: ReplayRecorder
 ## The Table and its seats as this screen sees them (TableView;
 ## maintainability T3, hunterdurbin/godzilla-sim-issue-tracker#263): which
@@ -145,6 +151,7 @@ func _exit_tree() -> void:
 	player_input = null
 	events = null
 	bots.clear()
+	presentation_gate = null
 	replay_recorder = null
 
 
@@ -213,12 +220,20 @@ func mark_client_started() -> void:
 ## the board; whatever drives the seat answers them. Host/solo side: false
 ## on a client peer and on the dedicated server.
 func is_automated_seat(player_id: int) -> bool:
-	for bot in bots:
-		if player_id == bot.bot_player_id:
-			return true
+	if is_bot_seat(player_id):
+		return true
 	if turn_manager == null or turn_manager.session_config == null:
 		return false
 	return player_id in turn_manager.session_config.scripted_seats
+
+
+## True for a seat one of this screen's bots plays (setup_bots): the bot
+## answers its prompts itself, after its pause (BotPlayer._delay).
+func is_bot_seat(player_id: int) -> bool:
+	for bot in bots:
+		if player_id == bot.bot_player_id:
+			return true
+	return false
 
 
 ## True once the host session has been built and the game is running.
@@ -408,6 +423,7 @@ func _make_bot(seat: int) -> BotPlayer:
 	bot.effect_handler = turn_manager.action_handler.effect_handler
 	bot.player_input = turn_manager.player_input
 	bot.scene_tree = get_tree()
+	bot.presentation_gate = presentation_gate
 
 	turn_manager.awaiting_player_action.connect(bot._on_awaiting_action)
 	var pin: SignalPlayerInput = turn_manager.player_input
