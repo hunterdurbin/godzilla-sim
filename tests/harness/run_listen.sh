@@ -49,7 +49,9 @@ main() {
 	PILOT_FLAGS=(--listen --port="$PORT" --seed="$SEED" --rematches="$REMATCHES")
 	echo "listen host on port $PORT, $GAMES games (logs: $LOGDIR)"
 
-	"$GODOT" --verbose --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_host" > "$LOGDIR/host.log" 2>&1 &
+	# Both pilots give the focus back to the app in front now (tests/headful_launch.sh).
+	export HEADFUL_RESTORE_APP="$(tests/headful_launch.sh --frontmost)"
+	tests/headful_launch.sh "$GODOT" --verbose --path . tests/harness/OnlinePilot.tscn -- --create "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_host" > "$LOGDIR/host.log" 2>&1 &
 	HOST_PID=$!
 	harness_track "$HOST_PID"
 
@@ -66,7 +68,7 @@ main() {
 		waited=$((waited + 1))
 	done
 
-	"$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
+	tests/headful_launch.sh "$GODOT" --path . tests/harness/OnlinePilot.tscn -- --join "${PILOT_FLAGS[@]}" --shots="$LOGDIR/shots_client" > "$LOGDIR/client.log" 2>&1 &
 	harness_track $!
 
 	harness_wait_verdicts "$TIMEOUT_S" "$LOGDIR/host.log" "$LOGDIR/client.log" || FAIL=1
