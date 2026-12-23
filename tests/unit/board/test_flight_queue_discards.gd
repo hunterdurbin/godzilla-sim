@@ -10,6 +10,7 @@ extends GdUnitTestSuite
 
 const Cards := preload("res://tests/fixtures/cards.gd")
 const States := preload("res://tests/fixtures/states.gd")
+const BoardReads := preload("res://tests/fixtures/board_reads.gd")
 
 const BOARD_SOURCE := """extends Control
 var player_boards: Array[Control] = []
@@ -185,7 +186,7 @@ func test_a_client_starts_an_opponents_discard_from_its_face_down_hand() -> void
 	_queue.enqueue_all([_discard(1, ["REAL"])] as Array[Dictionary])
 
 	# The hand's place stands it in on the stage (the board) until it takes off.
-	var standing := _stand_ins(_root)
+	var standing := BoardReads.stand_ins(_root)
 	var stand_in: Control = standing.back() if not standing.is_empty() else null
 	assert_object(stand_in).is_not_null()
 	if stand_in == null:
@@ -213,13 +214,3 @@ func _drained() -> void:
 			return
 		await get_tree().process_frame
 	fail("the flight queue never drained")
-
-
-## The flying cards drawn on `stage` (top_level, not freed): a hand place's
-## stand-ins before take-off, and the queue's flights.
-static func _stand_ins(stage: Node) -> Array[Control]:
-	var out: Array[Control] = []
-	for child in stage.get_children():
-		if child is Control and (child as Control).top_level and not child.is_queued_for_deletion():
-			out.append(child as Control)
-	return out

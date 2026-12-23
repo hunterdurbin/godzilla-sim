@@ -77,11 +77,12 @@ func _loc(seat: int, area: String, index: int = -1) -> Dictionary:
 	return LogPlace.location(seat, area, index)
 
 
-## Each frame until the queue drains, `probe` is called with the cards in
-## flight; returns once it is idle.
+## Each frame until the queue drains, `probe` is called with the flying
+## cards on the stage (a place's stand-ins before they take off, the cards
+## in flight); returns once it is idle.
 func _watch(probe: Callable) -> void:
 	for _i in range(600):
-		probe.call(_queue._flying.filter(func(c: Control) -> bool: return is_instance_valid(c)))
+		probe.call(BoardReads.stand_ins(_root))
 		if not _queue.is_busy():
 			return
 		await get_tree().process_frame
@@ -142,7 +143,7 @@ func test_an_unrevealed_search_flies_face_down_for_the_opponent() -> void:
 func test_a_reveal_flips_the_card_in_place_on_the_deck() -> void:
 	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(3)}))
 	await get_tree().process_frame
-	var deck: Rect2 = _seats[0].flight_rect(LogPlace.AREA_DECK)
+	var deck: Rect2 = _seats[0].deck_display().get_global_rect()
 
 	_queue.enqueue(CardFlight.make(["D0"], _loc(0, LogPlace.AREA_DECK), _loc(0, LogPlace.AREA_DECK),
 			CardFlight.CAUSE_REVEAL, 1))
@@ -233,7 +234,7 @@ func test_a_token_removed_from_the_game_fades_out_where_it_stood() -> void:
 	token["traits"] = [CardEnums.CardTrait.TOKEN]
 	_seats[0].sync_to_state(_player(0, {"zone_cards": {3: token}}))
 	await get_tree().process_frame
-	var zone: Rect2 = _seats[0].flight_rect(LogPlace.AREA_ZONE, 3)
+	var zone: Rect2 = _seats[0].zone_slots[3].get_global_rect()
 	# Host order: the token is gone from the state before the flight.
 	_seats[0].sync_to_state(_player(0, {}))
 
@@ -318,7 +319,7 @@ func test_a_card_placed_under_a_zone_card_lands_on_the_zone_without_hiding_its_t
 	_queue.enqueue(CardFlight.make(["R"], _loc(0, LogPlace.AREA_DISCARD), _loc(0, LogPlace.AREA_ZONE, 2),
 			CardFlight.CAUSE_PLACE_UNDER, 1, true))
 
-	var top: Control = _seats[0].flight_target(LogPlace.AREA_ZONE, 2)
+	var top: Control = _seats[0].zone_slots[2].get_card()
 	assert_object(top).is_not_null()
 	if top:
 		assert_float(top.modulate.a).is_equal(1.0)
