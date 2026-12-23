@@ -11,20 +11,21 @@ extends FlightPlace
 ## kind moves into its own adapter in turn (T4a, done: the hand —
 ## HandPlace —, the discard pile — DiscardPlace — and the deck —
 ## DeckPlace; T4b: the rage stack and its supply — RagePlace,
-## RageSupplyPlace, done —, zones, strategy zones, monster), and then this
-## class and the methods go.
+## RageSupplyPlace —, zones and strategy zones — FieldPlace —, done; the
+## monster and the monster deck left), and then this class and the methods
+## go.
 ##
-## Until then the queue still makes the stand-ins (a card leaving the
-## field) and fits a card in a pose's rect: these poses are the board's raw
-## geometry (`FlightPose.at_rect` of `flight_rect`), and `take_off` returns
-## no stand-in.
+## Until then the queue still makes the monster's stand-ins and fits a card
+## in a pose's rect: these poses are the board's raw geometry
+## (`FlightPose.at_rect` of `flight_rect`), and `take_off` returns no
+## stand-in.
 
 const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
 
 ## The board this place is on.
 var board: PlayerBoardScript
-## The LogPlace area and index (zone 0-7, strategy zone 0-2, the zone a
-## monster flight names; -1 for the monster deck).
+## The LogPlace area and index (the monster: the zone a flight names; -1
+## for the monster deck).
 var area: String
 var index: int
 
@@ -56,7 +57,7 @@ func rect_pose() -> FlightPose:
 
 
 ## A leaving end: the place keeps showing its cards (the queue stands in
-## the field's).
+## the monster's).
 class Leaving:
 	extends LeavingHold
 
@@ -78,7 +79,7 @@ class Leaving:
 			legacy.board.hold_arrivals(legacy.area, [id], false, legacy.index)
 		return null
 
-## An arriving end: the field place leaves its cards out until each lands
+## An arriving end: the monster leaves its cards out until each lands
 ## (`hold_arrivals`).
 class Arriving:
 	extends ArrivingHold
@@ -93,7 +94,7 @@ class Arriving:
 			legacy.board.hold_arrivals(legacy.area, leg.ids(), leg.kind == FlightQueue.KIND_SHOWCASE,
 					legacy.index)
 
-	## A Showcase's field place: its rect, the field card it lands on and the
+	## A Showcase's monster: its rect, the monster card it lands on and the
 	## card that card stands for. Anything else: its rect.
 	func pose(_k: int) -> FlightPose:
 		var legacy := _legacy()

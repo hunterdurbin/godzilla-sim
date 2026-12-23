@@ -195,6 +195,27 @@ func test_a_token_has_no_place_to_leave_and_still_lands() -> void:
 	assert_array(_places["zone0_2"].calls_of("land")).contains_exactly(["land 0"])
 
 
+func test_a_field_move_a_pending_flight_takes_on_is_held_taken_on() -> void:
+	# Two steps of one stack: zone 1 → 2, then 2 → 3, the second queued while
+	# the first is still to land.
+	var zone := func(i: int) -> Dictionary: return LogPlace.location(0, LogPlace.AREA_ZONE, i)
+	_queue.enqueue(CardFlight.make(["A"], zone.call(1), zone.call(2), CardFlight.CAUSE_MOVE, 1))
+	_queue.enqueue(CardFlight.make(["A"], zone.call(2), zone.call(3), CardFlight.CAUSE_MOVE, 2))
+
+	var first: FlightLeg = _places["zone0_1"].legs[0]
+	assert_bool(first.is_stack).is_true()
+	assert_bool(first.taken_on).override_failure_message("nothing takes the first step on") \
+			.is_false()
+	var at_two: Array[FlightLeg] = _places["zone0_2"].legs
+	var second: Array[FlightLeg] = at_two.filter(func(leg: FlightLeg) -> bool: return leg.leaving)
+	assert_int(second.size()).is_equal(1)
+	if second.size() == 1:
+		assert_bool(second[0].taken_on) \
+				.override_failure_message("the second step takes the first one's card on").is_true()
+	assert_bool(at_two.any(func(leg: FlightLeg) -> bool: return not leg.leaving and leg.taken_on)) \
+			.override_failure_message("only a leaving end is taken on").is_false()
+
+
 func test_an_in_place_motion_plays_for_the_scaled_time_and_lands_when_it_ends() -> void:
 	var deck := _fake(LogPlace.location(0, LogPlace.AREA_DECK))
 	deck.moves = true

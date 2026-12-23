@@ -13,8 +13,9 @@ extends GdUnitTestSuite
 ## - `reset` drops every hold, and a hold made before it does nothing;
 ## - a place not shown poses `shown = false`.
 ## The places are `PlayerBoard.flight_place` (its BoardHandPlace,
-## DiscardPlace, DeckPlace, RagePlace and RageSupplyPlace; LegacyPlace for
-## the kinds still migrating) and the replay viewer's HandPanelPlace (a
+## DiscardPlace, DeckPlace, RagePlace, RageSupplyPlace and a FieldPlace per
+## zone and strategy zone; LegacyPlace for the kinds still migrating) and
+## the replay viewer's HandPanelPlace (a
 ## hand-panel row of its own here); a new adapter joins `_specs`. The view
 ## counts the stand-ins a place made and has not handed over (`_root` is
 ## the stage; the queue frees what `take_off` hands it). The board's own
@@ -30,12 +31,12 @@ const ZONE := 3
 const MONSTER_ZONE := 1
 const SUPPLY := "rage_supply"
 ## The places whose LegacyPlace still poses a hidden board as shown:
-## `PlayerBoard.flight_rect` reads their slot or pile however the board is
-## drawn, and the queue flew to it before the seam too. Each place's own
-## adapter (T4b: zones, monster) poses it unshown and takes its row out;
-## the case below fails on a row that no longer needs to be here.
+## `PlayerBoard.flight_rect` reads their slot however the board is drawn,
+## and the queue flew to it before the seam too. Each place's own adapter
+## (T4b: the monster) poses it unshown and takes its row out; the case
+## below fails on a row that no longer needs to be here.
 const LEGACY_SHOWN_WHEN_HIDDEN: Array[String] = [
-	LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER,
+	LogPlace.AREA_MONSTER,
 ]
 
 var _root: Control
@@ -230,7 +231,7 @@ func _view() -> Dictionary:
 		[LogPlace.AREA_ZONE, ZONE], [LogPlace.AREA_STRATEGY, 0], [LogPlace.AREA_MONSTER, -1],
 	]
 	for place: Array in field:
-		var card := _board.flight_target(place[0], place[1])
+		var card := BoardReads.card_at(_board, place[0], place[1])
 		view["%s %d" % place] = "%s %s" % [str(card.card_data.get("id", "")),
 				str(not PlayerBoardScript.is_in_flight(card))] if card else "none"
 	return view
@@ -623,3 +624,200 @@ func test_the_rage_supply_poses_the_stack_slot_toward_the_seat_unseen() -> void:
 			leaving.pose(0).size))
 	assert_float(landing.pose(0).alpha).is_equal(0.0)
 	_board.reset_flight_places()
+
+
+## Seat 0's end at field place `area` / `index` of a field move (a stack:
+## `ids` fly as one card) leaving it for, or arriving from, zone `there`;
+## its leg `taken_on` as FlightQueue marks it.
+func _field_move(area: String, index: int, ids: Array, leaving: bool, there: int,
+		taken_on: bool = false) -> FlightHold:
+	var here := LogPlace.location(0, area, index)
+	var other := LogPlace.location(0, LogPlace.AREA_ZONE, there)
+	var flight := CardFlight.make(ids, here if leaving else other, other if leaving else here,
+			CardFlight.CAUSE_MOVE, 1)
+	var leg := FlightLeg.new(flight, here, leaving, FlightQueue.KIND_DIRECT, true, _root)
+	leg.taken_on = taken_on
+	return _board.flight_place(area, index).hold(leg)
+
+
+## The global rect of zone `index`'s slot, or strategy zone `index`'s.
+func _slot_rect(area: String, index: int) -> Rect2:
+	var slots: Array[Slot] = _board.zone_slots if area == LogPlace.AREA_ZONE \
+			else _board.strategy_slots
+	return slots[index].get_global_rect()
+
+
+func test_a_field_place_stands_each_leaving_card_in_at_its_slot_until_it_takes_off() -> void:
+	_board.reset_flight_places()
+	var slot := _slot_rect(LogPlace.AREA_ZONE, ZONE)
+	# A host's destroy: the state took the stack away already.
+	var held := _hold_at(LogPlace.AREA_ZONE, ["Z3", "U3"], true, LogPlace.AREA_DISCARD,
+			CardFlight.CAUSE_DESTROY, ZONE) as LeavingHold
+	var standing := BoardReads.stand_ins(_root)
+	assert_int(standing.size()).override_failure_message("one stand-in per card").is_equal(2)
+	if standing.size() != 2:
+		_board.reset_flight_places()
+		return
+	assert_int(standing[0].z_index).override_failure_message("the top card stands on top") \
+			.is_greater(standing[1].z_index)
+	for fly in standing:
+		assert_bool(fly.is_face_down).override_failure_message("the field is public").is_false()
+		assert_vector(PlayerBoardScript.drawn_rect(fly).get_center()) \
+				.is_equal_approx(slot.get_center(), Vector2(1, 1))
+	var pose := held.pose(0)
+	assert_bool(pose.shown).is_true()
+	assert_bool(slot.grow(1.0).encloses(pose.card_xf(pose.size) * Rect2(Vector2.ZERO, pose.size))) \
+			.override_failure_message("the pose fits the card in the slot").is_true()
+	var handed := held.take_off(0)
+	assert_object(handed).override_failure_message("its stand-in is handed over") \
+			.is_same(standing[0])
+	if handed:
+		handed.free()
+	# At speed Off (switched to mid-queue: its leg loses its stage) the card
+	# stood in at enqueue is freed as it takes off, not handed over.
+	held.leg.stage = null
+	assert_object(held.take_off(1)).is_null()
+	assert_int(BoardReads.stand_ins(_root).size()).is_equal(0)
+	# Held at speed Off from the start, nothing is stood in.
+	_hold_at(LogPlace.AREA_ZONE, ["Z3"], true, LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY,
+			ZONE, null, true)
+	assert_int(BoardReads.stand_ins(_root).size()).is_equal(0)
+	_board.reset_flight_places()
+
+
+func test_a_later_flight_from_a_field_place_stands_under_its_stand_ins() -> void:
+	_board.reset_flight_places()
+	# A redirect: the top card to the deck, the card under it to the pile.
+	_hold_at(LogPlace.AREA_ZONE, ["Z3"], true, LogPlace.AREA_DECK, CardFlight.CAUSE_DESTROY, ZONE)
+	_hold_at(LogPlace.AREA_ZONE, ["U3"], true, LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY,
+			ZONE)
+	var standing := BoardReads.stand_ins(_root)
+	assert_int(standing.size()).is_equal(2)
+	if standing.size() == 2:
+		assert_int(standing[0].z_index).is_greater(standing[1].z_index)
+	# Freed (landed), a stand-in no longer counts: the next stands on top.
+	for fly in standing:
+		fly.free()
+	_hold_at(LogPlace.AREA_ZONE, ["Z3"], true, LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY,
+			ZONE)
+	var next := BoardReads.stand_ins(_root)
+	assert_int(next.size()).is_equal(1)
+	if next.size() == 1:
+		assert_int(next[0].z_index).is_equal(FlightQueue.FLY_Z)
+	_board.reset_flight_places()
+
+
+func test_a_field_move_stands_its_stack_in_once_unless_a_pending_flight_takes_it_on() -> void:
+	_board.reset_flight_places()
+	var moved := _field_move(LogPlace.AREA_ZONE, ZONE, ["Z3", "U3"], true, 5) as LeavingHold
+	assert_int(BoardReads.stand_ins(_root).size()) \
+			.override_failure_message("one card for the stack").is_equal(1)
+	var handed := moved.take_off(0)
+	assert_object(handed).is_not_null()
+	if handed:
+		handed.free()
+	# The next step of an advance: the earlier flight's card flies on.
+	var taken := _field_move(LogPlace.AREA_ZONE, ZONE, ["Z3"], true, 5, true) as LeavingHold
+	assert_int(BoardReads.stand_ins(_root).size()).override_failure_message("taken on: none") \
+			.is_equal(0)
+	assert_object(taken.take_off(0)).is_null()
+	_board.reset_flight_places()
+
+
+func test_a_strategy_place_poses_its_card_turned_in_its_slot() -> void:
+	_board.reset_flight_places()
+	var slot := _slot_rect(LogPlace.AREA_STRATEGY, 0)
+	for leaving: bool in [true, false]:
+		var held := _hold_at(LogPlace.AREA_STRATEGY, ["S0"], leaving, LogPlace.AREA_DISCARD,
+				CardFlight.CAUSE_STRATEGY_CLEAR, 0)
+		var pose := held.pose(0)
+		var label := "leaving" if leaving else "arriving"
+		assert_bool(pose.shown).override_failure_message(label).is_true()
+		assert_float(pose.xf.get_rotation()).override_failure_message(label) \
+				.is_equal_approx(-PI / 2.0, 0.001)
+		var drawn := pose.card_xf(pose.size) * Rect2(Vector2.ZERO, pose.size)
+		assert_bool(slot.grow(1.0).encloses(drawn)).override_failure_message(
+				"%s: %s does not fit in %s" % [label, drawn, slot]).is_true()
+		assert_vector(drawn.get_center()).override_failure_message(label) \
+				.is_equal_approx(slot.get_center(), Vector2(1, 1))
+	_board.reset_flight_places()
+
+
+func test_a_field_place_hides_its_arriving_card_and_a_showcase_shows_the_card_under_it() -> void:
+	_board.reset_flight_places()
+	# An Evolve onto zone ZONE: the state shows EVO on Z3 already (a host).
+	var evolved := _state([])
+	evolved.push_zone_card(ZONE, Cards.battle(3, 5000, "EVO"))
+	_board.sync_to_state(evolved)
+	var card := BoardReads.card_at(_board, LogPlace.AREA_ZONE, ZONE)
+	var held := _hold_at(LogPlace.AREA_ZONE, ["EVO"], false, LogPlace.AREA_DECK,
+			CardFlight.CAUSE_PLAY_BATTLE, ZONE) as ArrivingHold
+	assert_str(_view()["%s %d" % [LogPlace.AREA_ZONE, ZONE]]) \
+			.override_failure_message("it shows the base card meanwhile").is_equal("Z3 true")
+	var pose := held.pose(0)
+	assert_object(pose.follow).override_failure_message("it lands on the slot's card") \
+			.is_same(card)
+	assert_str(str(pose.card_data.get("id", ""))) \
+			.override_failure_message("the card it stands for").is_equal("EVO")
+	held.land(0)
+	assert_str(_view()["%s %d" % [LogPlace.AREA_ZONE, ZONE]]).is_equal("EVO true")
+	# A move onto it hides it, the stack landing whole.
+	var moved := _field_move(LogPlace.AREA_ZONE, ZONE, ["EVO", "Z3"], false, 1) as ArrivingHold
+	assert_str(_view()["%s %d" % [LogPlace.AREA_ZONE, ZONE]]).is_equal("EVO false")
+	assert_object(moved.pose(0).follow).override_failure_message("a move flies to the slot") \
+			.is_null()
+	moved.land(0)
+	assert_str(_view()["%s %d" % [LogPlace.AREA_ZONE, ZONE]]).is_equal("EVO true")
+	_board.reset_flight_places()
+	_board.sync_to_state(_state([]))
+
+
+func test_a_flight_to_a_whole_area_holds_each_of_its_places() -> void:
+	_board.reset_flight_places()
+	# A strategy flight with no zone (-1) holds S0 at strategy zone 0.
+	var held := _hold_at(LogPlace.AREA_STRATEGY, ["S0"], false, LogPlace.AREA_HAND,
+			CardFlight.CAUSE_PLAY_STRATEGY, -1) as ArrivingHold
+	assert_str(_view()["%s 0" % LogPlace.AREA_STRATEGY]).is_equal("S0 false")
+	held.land(0)
+	assert_str(_view()["%s 0" % LogPlace.AREA_STRATEGY]).is_equal("S0 true")
+	_board.reset_flight_places()
+
+
+func test_a_strategy_cards_badge_leaves_out_the_cards_still_flying_under_it() -> void:
+	_board.reset_flight_places()
+	var placed := _state([])
+	placed.place_stack_under_strategy("S0",
+			[Cards.battle(1, 1000, "X"), Cards.battle(1, 1000, "XU")])
+	_board.sync_to_state(placed)
+	var badge := _stack_badge(BoardReads.card_at(_board, LogPlace.AREA_STRATEGY, 0))
+	assert_str(badge).is_equal("x3")
+	var under := _field_move(LogPlace.AREA_STRATEGY, 0, ["X", "XU"], false, 2) as ArrivingHold
+	assert_str(_stack_badge(BoardReads.card_at(_board, LogPlace.AREA_STRATEGY, 0))).is_equal("")
+	under.land(0)
+	assert_str(_stack_badge(BoardReads.card_at(_board, LogPlace.AREA_STRATEGY, 0))).is_equal("x3")
+	_board.reset_flight_places()
+	_board.sync_to_state(_state([]))
+
+
+func test_an_activation_on_a_field_place_hides_its_card_only_while_away() -> void:
+	_board.reset_flight_places()
+	# Both ends of one flight, on zone ZONE's place.
+	var at := LogPlace.location(0, LogPlace.AREA_ZONE, ZONE)
+	var flight := CardFlight.make(["Z3"], at, at, CardFlight.CAUSE_ACTIVATE, 1)
+	var place := _board.flight_place(LogPlace.AREA_ZONE, ZONE)
+	var away := place.hold(_leg(flight, at, true, false)) as LeavingHold
+	var back := place.hold(_leg(flight, at, false, false)) as ArrivingHold
+	assert_str(_view()["%s %d" % [LogPlace.AREA_ZONE, ZONE]]).is_equal("Z3 true")
+	assert_int(BoardReads.stand_ins(_root).size()).override_failure_message("it never leaves") \
+			.is_equal(0)
+	assert_object(away.take_off(0)).is_null()
+	assert_str(_view()["%s %d" % [LogPlace.AREA_ZONE, ZONE]]).is_equal("Z3 false")
+	back.land(0)
+	assert_str(_view()["%s %d" % [LogPlace.AREA_ZONE, ZONE]]).is_equal("Z3 true")
+	_board.reset_flight_places()
+
+
+## The stack badge `card` shows ("" when hidden or none).
+func _stack_badge(card: Control) -> String:
+	var badge := card.get_node_or_null("StackBadge") as Label if card else null
+	return badge.text if badge and badge.visible else ""

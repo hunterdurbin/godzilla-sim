@@ -20,7 +20,7 @@ var last_face_down := false
 var last_alpha := 1.0
 
 var _fly: Control
-## Its size before any scaling (as FlightQueue._card_xf takes it).
+## Its size before any scaling (as FieldPlace.fitted_xf takes it).
 var _natural := Vector2.ZERO
 
 
@@ -32,8 +32,8 @@ func _init(fly: Control) -> void:
 	fly.tree_exiting.connect(_on_exit)
 
 
-## Whether it stood (within `tolerance`) where FlightQueue fits a card in
-## the field slot `rect`, at some point of its path.
+## Whether it stood (within `tolerance`) where a card fits in the field
+## slot `rect` (FieldPlace.fitted_xf), at some point of its path.
 func stood_fitted_in(rect: Rect2, tolerance: float = 2.0) -> bool:
 	var at := fitted(rect)
 	for origin in origins:
@@ -42,9 +42,9 @@ func stood_fitted_in(rect: Rect2, tolerance: float = 2.0) -> bool:
 	return false
 
 
-## Where its corner sits fitted in the field slot `rect` (FlightQueue._card_xf).
+## Where its corner sits fitted in the field slot `rect` (FieldPlace.fitted_xf).
 func fitted(rect: Rect2) -> Vector2:
-	return FlightQueue._card_xf(rect, _natural).origin
+	return FieldPlace.fitted_xf(rect, _natural).origin
 
 
 func _origin() -> Vector2:

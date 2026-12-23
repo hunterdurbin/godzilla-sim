@@ -96,9 +96,6 @@ var _deck_size: int = 0
 ## The discard pile in the last synced state (its flight place,
 ## `_discard_place`, says how it shows while flights play).
 var _discard_pile: Array[Dictionary] = []
-## The cards still flying to each field area (`hold_arrivals`): a strategy
-## card's stack badge leaves them out until they land.
-var _incoming_ids: Dictionary[String, Array] = {}
 ## The hand as a flight place (`flight_place`; made on first use).
 var _hand_place: BoardHandPlace = null
 ## The discard pile as a flight place (`flight_place`; made on first use):
@@ -113,12 +110,21 @@ var _rage_place: RagePlace = null
 ## The rage supply as a flight place (`flight_place`; made on first use): it
 ## holds nothing, posing where the stack's cards fly from and to.
 var _rage_supply_place: RageSupplyPlace = null
-## The other places flights leave and land on, by "area|index"
-## (`flight_place`; LegacyPlace until each kind has its adapter).
+## The zones and strategy zones as flight places, by index (-1: the whole
+## area; `flight_place`, made on first use). They share `_field_holds`.
+var _zone_places: Dictionary[int, FieldPlace] = {}
+var _strategy_places: Dictionary[int, FieldPlace] = {}
+## The field's flight holds, shared by its field places (`_field_flight_holds`,
+## made on first use): the cards flying to each field place and each
+## place's synced cards; the field redraws whenever they change.
+var _field_holds: FieldHolds = null
+## The other places flights leave and land on (the monster, the monster
+## deck), by "area|index" (`flight_place`; LegacyPlace until each kind has
+## its adapter).
 var _flight_places: Dictionary[String, FlightPlace] = {}
 ## Per strategy slot, the ids of the battle cards placed under its card in
 ## the last synced state (EBP05-058): its stack badge leaves out the ones
-## still flying there (`hold_arrivals`, LogPlace.AREA_STRATEGY).
+## still flying there (FieldHolds, LogPlace.AREA_STRATEGY).
 var _strategy_under_ids: Array[Array] = [[], [], []]
 ## Rage cards (GLOSSARY; hunterdurbin/godzilla-sim-issue-tracker#247): the
 ## rage in the last synced state, and the stack of rage-card faces showing
@@ -126,20 +132,6 @@ var _strategy_under_ids: Array[Array] = [[], [], []]
 var _synced_rage: int = 0
 var _rage_stack: Control = null
 var _rage_cards: Array[TextureRect] = []
-## The ids still flying to each field place (`hold_arrivals`), by place
-## (`_field_key`): a place hides only the cards flying to it, never a card
-## of the same id elsewhere (a mirror match's monster cards share one id;
-## hunterdurbin/godzilla-sim#373 review). A zone or strategy flight with no
-## index holds its area's every place ("area|-1").
-var _field_incoming: Dictionary[String, Array] = {}
-## Held field arrivals (`"<place key>|<id>"`) whose place shows the card
-## under them meanwhile, not nothing: a Showcase's play (`show_under`).
-var _show_under_ids: Dictionary[String, bool] = {}
-## Each field place's top card and the card right under it in the last
-## synced state ("area|index" → [top, under]; {} for none): a place whose
-## top card is still arriving shows the card under it meanwhile (an Evolve's
-## base card, the monster a new one goes on).
-var _field_cards: Dictionary[String, Array] = {}
 ## Meta on a field card control showing the card under its top card.
 const _META_SHOWING_UNDER := &"showing_under"
 
@@ -155,8 +147,6 @@ const RAGE_STACK_LAYERS := 10
 ## the one under it (up and right, over the card's width).
 const RAGE_CARD_HEIGHT := 0.62
 const RAGE_CARD_STEP := 0.07
-## Areas whose arriving cards hide on the field (`_render_field_holds`).
-const FIELD_FLIGHT_AREAS: Array[String] = [LogPlace.AREA_ZONE, LogPlace.AREA_MONSTER, LogPlace.AREA_STRATEGY]
 ## Meta on a field card `_render_field_holds` hid (so it only shows its own).
 const _META_FIELD_HOLD := &"field_flight_hold"
 ## Badge colour of a card that does not engage (its CP is not in the total).
@@ -1181,10 +1171,13 @@ func deck_shown_count() -> int:
 ## (docs/architecture/maintainability-patterns.md § T4,
 ## hunterdurbin/godzilla-sim-issue-tracker#265). The hand is its
 ## BoardHandPlace (whatever `index`: a hand has none), the discard pile its
-## DiscardPlace, the main deck its DeckPlace, the rage stack its RagePlace
-## and the rage supply its RageSupplyPlace; every other place is for now a
-## LegacyPlace over the methods below.
+## DiscardPlace, the main deck its DeckPlace, the rage stack its RagePlace,
+## the rage supply its RageSupplyPlace, and each zone and strategy zone its
+## FieldPlace; the monster and the monster deck are for now a LegacyPlace
+## over the methods below.
 func flight_place(area: String, index: int = -1) -> FlightPlace:
+	if FieldPlace.AREAS.has(area):
+		return _field_flight_place(area, index)
 	if area == LogPlace.AREA_HAND:
 		return _hand_flight_place()
 	if area == LogPlace.AREA_DISCARD:
@@ -1211,72 +1204,35 @@ func reset_flight_places() -> void:
 	_deck_flight_place().reset()
 	_rage_flight_place().reset()
 	_rage_supply_flight_place().reset()
+	for place: FieldPlace in _zone_places.values() + _strategy_places.values():
+		place.reset()
 	for place: FlightPlace in _flight_places.values():
 		place.reset()
 	release_flight_holds()
 
 
-## `card_ids` are flying to field area `area` (`land_arrival`;
-## hunterdurbin/godzilla-sim-issue-tracker#239 row 11): on a zone or the
-## monster the card on top hides while its id is held; under a strategy
-## card, its stack badge leaves it out
-## (hunterdurbin/godzilla-sim-issue-tracker#246). The piles are their own
-## places (DeckPlace, DiscardPlace, RagePlace).
-##
-## `show_under` (a Showcase's play onto a field place): the place shows the
-## card under the arriving one meanwhile (an Evolve's base card, the
-## monster a new one goes on), if any, instead of nothing.
-##
-## `index`: the field place (zone 0-7, strategy zone 0-2; the monster has
-## one place): only that place hides the card (`_field_incoming`).
+## `card_ids` are flying to the monster (`land_arrival`;
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 11): its card hides
+## while its id is held (FieldHolds). `show_under` (a Showcase's play): it
+## shows the card under the arriving one meanwhile (the monster a new one
+## goes on), if any, instead of nothing. The monster's LegacyPlace only,
+## until MonsterPlace (hunterdurbin/godzilla-sim-issue-tracker#266 step 4);
+## every other place is its own (FieldPlace, the piles), and an area not on
+## the field holds nothing.
 func hold_arrivals(area: String, card_ids: Array, show_under: bool = false, index: int = -1) -> void:
-	var held: Array = _incoming_ids.get(area, [])
-	var key := _field_key(area, index)
-	var at_place: Array = _field_incoming.get(key, [])
-	for id: Variant in card_ids:
-		held.append(str(id))
-		if FIELD_FLIGHT_AREAS.has(area):
-			at_place.append(str(id))
-			if show_under:
-				_show_under_ids["%s|%s" % [key, str(id)]] = true
-	_incoming_ids[area] = held
-	if FIELD_FLIGHT_AREAS.has(area):
-		_field_incoming[key] = at_place
-	_render_arrivals(area)
+	_field_flight_holds().hold(area, index, card_ids, show_under)
 
 
-## A field place's key in `_field_incoming` and `_field_cards`: the monster
-## is one place, whatever zone it stands in.
-static func _field_key(area: String, index: int) -> String:
-	return "%s|%d" % [area, -1 if area == LogPlace.AREA_MONSTER else index]
-
-
-## The card `card_id` flying to field area `area` (field place `index`, as
-## held) landed: the place shows it again.
+## The card `card_id` flying to the monster (as held) landed: it shows
+## again.
 func land_arrival(area: String, card_id: String, index: int = -1) -> void:
-	var held: Array = _incoming_ids.get(area, [])
-	held.erase(card_id)
-	if FIELD_FLIGHT_AREAS.has(area):
-		var key := _field_key(area, index)
-		var at_place: Array = _field_incoming.get(key, [])
-		at_place.erase(card_id)
-		if not at_place.has(card_id):
-			_show_under_ids.erase("%s|%s" % [key, card_id])
-	_render_arrivals(area)
-
-
-## Redraw field area `area` after its arrivals changed.
-func _render_arrivals(area: String) -> void:
-	if FIELD_FLIGHT_AREAS.has(area):
-		if area == LogPlace.AREA_STRATEGY:
-			_render_strategy_badges()
-		_render_field_holds()
+	_field_flight_holds().land(area, index, card_id)
 
 
 ## How many of `under` (ids under a strategy card) are shown: not still
 ## flying there.
 func _shown_under_count(under: Array[String]) -> int:
-	var flying: Array = _incoming_ids.get(LogPlace.AREA_STRATEGY, []).duplicate()
+	var flying := _field_flight_holds().ids_flying_to(LogPlace.AREA_STRATEGY)
 	var n := 0
 	for id in under:
 		var k := flying.find(id)
@@ -1297,31 +1253,24 @@ func _render_strategy_badges() -> void:
 
 
 ## Hide each card on top of a field place (a zone, the monster, a strategy
-## zone) whose id a flight to that place still holds (`hold_arrivals`), or
-## show the card under it for a Showcase's play (`show_under`), and show
-## the others again: run after every sync, since a sync may make the card
-## anew or reuse its control for another card.
+## zone) whose id a flight to that place still holds (FieldHolds), or show
+## the card under it for a Showcase's play (`show_under`), and show the
+## others again: run after every sync, since a sync may make the card anew
+## or reuse its control for another card.
 func _render_field_holds() -> void:
+	var holds := _field_flight_holds()
 	for place: Array in _field_places():
-		var card := flight_target(place[0], place[1])
+		var area: String = place[0]
+		var index: int = place[1]
+		var card := flight_target(area, index)
 		if card == null:
 			continue
-		var cards: Array = _field_cards.get("%s|%d" % place, [{}, {}])
-		var top: Dictionary = cards[0]
-		var under: Dictionary = cards[1]
+		var top := holds.top_card(area, index)
+		var under := holds.under_card(area, index)
 		var id := str(top.get("id", "")) if not top.is_empty() \
 				else str(card.card_data.get("id", "")) if "card_data" in card else ""
-		# The flights to this place, and those to its area at no index.
-		var keys: Array[String] = [_field_key(place[0], place[1])]
-		if keys[0] != _field_key(place[0], -1):
-			keys.append(_field_key(place[0], -1))
-		var is_held := false
-		var flagged := false
-		for key in keys:
-			if not id.is_empty() and (_field_incoming.get(key, []) as Array).has(id):
-				is_held = true
-				flagged = flagged or _show_under_ids.has("%s|%s" % [key, id])
-		var shows_under := is_held and flagged and not under.is_empty()
+		var is_held := holds.is_held(area, index, id)
+		var shows_under := is_held and holds.shows_under(area, index, id) and not under.is_empty()
 		if shows_under and not card.has_meta(_META_SHOWING_UNDER):
 			card.set_card_data_dict(under)
 			card.set_meta(_META_SHOWING_UNDER, true)
@@ -1337,15 +1286,12 @@ func _render_field_holds() -> void:
 			show_after_flight(card)
 
 
-## Drop every field hold (a rematch, a queue cleared mid-flight; the
-## hand's, the piles' and the rage stack's own places show their cards, and
-## the deck's settles its jostle, `reset_flight_places`).
+## Drop the monster's flight holds (a rematch, a queue cleared mid-flight;
+## every other place drops its own, `reset_flight_places`). The monster's
+## LegacyPlace only, until MonsterPlace
+## (hunterdurbin/godzilla-sim-issue-tracker#266 step 4).
 func release_flight_holds() -> void:
-	_incoming_ids.clear()
-	_field_incoming.clear()
-	_render_field_holds()
-	_render_strategy_badges()
-	_show_under_ids.clear()
+	_field_flight_holds().drop(LogPlace.AREA_MONSTER, -1)
 
 
 ## Every field place a flight lands on: [area, index].
@@ -1359,14 +1305,14 @@ func _field_places() -> Array[Array]:
 
 
 func _note_field_card(area: String, index: int, top: Dictionary, under: Dictionary) -> void:
-	_field_cards["%s|%d" % [area, index]] = [top, under]
+	_field_flight_holds().note_cards(area, index, top, under)
 
 
 ## The top card at field place `area` / `index` in the last synced state
 ## ({} for none): what `flight_target` stands for, even while it shows the
 ## card under it.
 func field_card(area: String, index: int = -1) -> Dictionary:
-	return _field_cards.get("%s|%d" % [area, index], [{}, {}])[0]
+	return _field_flight_holds().top_card(area, index)
 
 
 ## The card control shown at field place `area` / `index` (a zone's top
@@ -1384,6 +1330,31 @@ func flight_target(area: String, index: int = -1) -> Control:
 	if slot == null or not slot.has_card() or slot.get_card() == monster_card:
 		return null
 	return slot.get_card()
+
+
+## The field's flight holds (`_field_holds`), made on first use: the field
+## redraws whenever they change.
+func _field_flight_holds() -> FieldHolds:
+	if _field_holds == null:
+		_field_holds = FieldHolds.new()
+		_field_holds.changed.connect(_render_field_flights)
+	return _field_holds
+
+
+## Redraw what the field's flight holds show: the held cards, the strategy
+## badges.
+func _render_field_flights() -> void:
+	_render_field_holds()
+	_render_strategy_badges()
+
+
+## Zone or strategy zone `index`'s flight place (`flight_place`; -1 the
+## whole area), made on first use.
+func _field_flight_place(area: String, index: int) -> FieldPlace:
+	var by_index := _zone_places if area == LogPlace.AREA_ZONE else _strategy_places
+	if not by_index.has(index):
+		by_index[index] = FieldPlace.new(self, _field_flight_holds(), area, index)
+	return by_index[index]
 
 
 ## The hand's flight place (`flight_place`), made on first use.
@@ -1709,9 +1680,7 @@ func _on_match_reset() -> void:
 
 ## Clear all visual state for a fresh game (on a rematch's match_reset).
 func reset_visuals() -> void:
-	_field_cards.clear()
-	_field_incoming.clear()
-	_show_under_ids.clear()
+	_field_flight_holds().forget_cards()
 	# Remove all cards from zone slots
 	for slot in zone_slots:
 		if slot:
