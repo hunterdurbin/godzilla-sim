@@ -29,8 +29,6 @@ var card_scene: PackedScene = preload("res://scenes/cards/Card.tscn")
 ## (hunterdurbin/godzilla-sim-issue-tracker#211 row 25, #234); the verify
 ## scenario driver seats one with it (`--seats=<n>`).
 var session_config_override: SessionConfig = null
-var _bot_cards_visible: bool = false
-var _bot_visibility_button: Button
 
 # In-flight action feedback (multiplayer client only)
 var _pending_indicator: Panel = null
@@ -87,7 +85,8 @@ const PENDING_INDICATOR_STALL_MS: int = 3000  ## silence after a submit before w
 ## All the board's looking: zoom, previews, the grid viewers, the minimize
 ## chip (hunterdurbin/godzilla-sim-issue-tracker#279).
 @onready var look: LookController = $LookController
-@onready var _lobby_bot: LobbyBotController = $LobbyBotController
+## scenes/board/modules/README.md, `lobby_bot_controller.gd` row.
+@onready var lobby_bot: LobbyBotController = $LobbyBotController
 ## scenes/board/modules/README.md, `gamepad_board_nav.gd` row.
 @onready var nav: GamepadBoardNav = $GamepadBoardNav
 ## Spotlight / controller-nav name table (public: the lesson runner reads it).
@@ -348,13 +347,9 @@ func _ready() -> void:
 	hand.setup()
 	opponent_hand_button_stack.visible = not session.table.has_remote_seats()
 
-	# Bot card visibility toggle
-	if session.table.has_kind(TableView.SeatKind.BOT):
-		_setup_bot_visibility_toggle()
-
 	# Lobby-bot mode: show waiting banner + listen for arriving opponent
 	if session.table.is_lobby_bot():
-		_setup_lobby_bot_ui()
+		lobby_bot.setup()
 
 	# Server-stall indicator (dedicated server only; relay/LAN games route
 	# through a player-host and disconnects are covered by ReconnectController)
@@ -502,21 +497,6 @@ func play_start_sounds(moment: StartMoment) -> void:
 		SfxManager.play("game_start")
 	if moment == StartMoment.DECIDED:
 		SfxManager.play("game_setup")
-
-
-func _setup_bot_visibility_toggle() -> void:
-	_bot_visibility_button = Button.new()
-	_bot_visibility_button.text = tr("STR_GB_SHOW_BOT_CARDS")
-	_bot_visibility_button.toggle_mode = true
-	_bot_visibility_button.custom_minimum_size = Vector2(140, 36)
-	_bot_visibility_button.toggled.connect(_on_bot_visibility_toggled)
-	add_child(_bot_visibility_button)
-
-
-func _on_bot_visibility_toggled(toggled_on: bool) -> void:
-	_bot_cards_visible = toggled_on
-	_bot_visibility_button.text = tr("STR_GB_HIDE_BOT_CARDS") if toggled_on else tr("STR_GB_SHOW_BOT_CARDS")
-	layout.update_hand_visibility()
 
 
 func _apply_gradients_and_sync() -> void:
@@ -762,7 +742,6 @@ func execute_rematch() -> void:
 
 
 func _process(_delta: float) -> void:
-	_process_lobby_banner_tick()
 	_process_pending_indicator()
 	# Reconnect overlay display
 	reconnect.process_tick()
@@ -978,61 +957,7 @@ func _on_player_names_updated() -> void:
 	turn_tracker.show_player_names()
 
 
-# --- Multiplayer: Disconnect handling ---
-
-# --- Play vs Bot While Waiting (lobby-bot mode) ---
-
-func _setup_lobby_bot_ui() -> void:
-	_lobby_bot._setup_lobby_bot_ui()
-
-
-func _disconnect_lobby_bot_signals() -> void:
-	_lobby_bot._disconnect_lobby_bot_signals()
-
-
-func _on_lobby_opponent_disconnected(_peer_id: int) -> void:
-	_lobby_bot._on_lobby_opponent_disconnected(_peer_id)
-
-
-func _process_lobby_banner_tick() -> void:
-	_lobby_bot._process_lobby_banner_tick()
-
-
-func _update_lobby_banner_label() -> void:
-	_lobby_bot._update_lobby_banner_label()
-
-
-func _on_lobby_banner_return_pressed() -> void:
-	_lobby_bot._on_lobby_banner_return_pressed()
-
-
-func _on_lobby_opponent_connected(_peer_id: int) -> void:
-	_lobby_bot._on_lobby_opponent_connected(_peer_id)
-
-
-func _show_opponent_found_dialog() -> void:
-	_lobby_bot._show_opponent_found_dialog()
-
-
-func _on_opponent_found_timer_tick() -> void:
-	_lobby_bot._on_opponent_found_timer_tick()
-
-
-func _update_opponent_found_countdown() -> void:
-	_lobby_bot._update_opponent_found_countdown()
-
-
-func _on_opponent_found_start() -> void:
-	_lobby_bot._on_opponent_found_start()
-
-
-func _on_opponent_found_custom_action(action: StringName) -> void:
-	_lobby_bot._on_opponent_found_custom_action(action)
-
-
-func _cleanup_opponent_found_dialog() -> void:
-	_lobby_bot._cleanup_opponent_found_dialog()
-
+# --- In-flight action indicator (multiplayer client) ---
 
 func _setup_pending_indicator() -> void:
 	_pending_indicator = Panel.new()
