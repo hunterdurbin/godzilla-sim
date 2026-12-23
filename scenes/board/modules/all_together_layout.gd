@@ -17,8 +17,8 @@ extends Node
 ## BoardColumn below at one size on every turn; the effect stack panel sits
 ## beside it, under the row. A turn change animates the boards to their new
 ## places (`RESIZE_SEC` at the Animation speed option; none when it is Off).
-## A board drawn narrower than `COMPACT_WIDTH` turns compact
-## (`PlayerBoard.set_compact`).
+## Each board's text scales with the size it is drawn at, on every frame
+## of the tween too (`PlayerBoard` / BoardTextScale).
 ##
 ## Inactive at Head-to-head: GameBoard calls `build` only for a table of
 ## three or more seats, so the two-seat board is the scene as it is.
@@ -57,11 +57,6 @@ const SHRUNK_HEIGHT := 0.57
 const GAP := 8.0
 ## The row's right inset: the top-right system button column stays clear.
 const RIGHT_INSET := 110.0
-## A board drawn narrower than this (canvas units: the 1280×720 base the
-## screen stretches from; ×1.5 on a 1920×1080 window) turns compact. At four
-## seats the two shrunk opponents draw ≈282 wide on an opponent's turn and
-## all three ≈382 on yours; at three seats the shrunk one ≈373.
-const COMPACT_WIDTH := 420.0
 ## The system buttons' column at the top right (GameBoard.tscn: Report Bug
 ## … Export Log, 95 wide, 5 from the right edge, 22 tall every 25): where
 ## the opponent-hand and bot-cards toggles go below it, in canvas units.
@@ -331,7 +326,6 @@ func _apply(rects: Dictionary[int, Rect2]) -> void:
 		var rect: Rect2 = rects[seat]
 		pboard.position = rect.position
 		pboard.size = rect.size
-		pboard.set_compact(minf(rect.size.x, rect.size.y * PlayerBoardScript.VISIBLE_ASPECT) < COMPACT_WIDTH)
 	position_opponent_hands()
 
 
