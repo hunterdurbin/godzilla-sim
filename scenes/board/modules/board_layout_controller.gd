@@ -152,7 +152,7 @@ func position_hands() -> void:
 		opp_stack.offset_top = top_pad
 		opp_stack.offset_bottom = top_pad + stack_h
 
-		# Bot visibility button below opponent hand stack
+		# The bot-cards toggle (HandController.bot_cards_button) below the opponent hand stack
 		var bot_btn: Button = _board.hand.bot_cards_button
 		if bot_btn:
 			bot_btn.anchor_left = 0.0
@@ -237,7 +237,7 @@ func apply_desktop_hand_button_stacks() -> void:
 	_board.opponent_sort_hand_button.offset_top = 10.0 + btn_h + gap
 	_board.opponent_sort_hand_button.offset_bottom = 10.0 + btn_h * 2 + gap
 
-	# Bot visibility button below sort button
+	# The bot-cards toggle (HandController.bot_cards_button) below the sort button
 	var bot_btn: Button = _board.hand.bot_cards_button
 	if bot_btn:
 		bot_btn.anchor_left = 1.0
@@ -265,8 +265,9 @@ func _hand_face_down(seat: int) -> bool:
 		# Multiplayer: local player always face-up, opponent always face-down
 		return not _table.shows_hand(seat)
 	if _table.has_kind(TableView.SeatKind.BOT):
-		# Bot mode: P1 (human) face-up, P2 (bot) respects visibility toggle
-		return seat != 0 and not _board.hand.bot_cards_visible
+		# Bot mode: P1 (human) face-up, P2 (bot) follows the bot-cards toggle
+		# (HandController.bot_cards_button)
+		return seat != 0 and not _board.hand.bot_cards_shown()
 	if _table.is_lesson():
 		# Lesson: the scripted seat's hand is face down, the human's face up
 		return _session.is_automated_seat(seat)

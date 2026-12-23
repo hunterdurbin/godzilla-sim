@@ -6,11 +6,11 @@ extends Node
 ## scenes/board/modules/README.md, `lobby_bot_controller.gd` row.
 
 var _board: GameBoard
-var _table: TableView
 
 var _lobby_banner: Control = null
 var _lobby_banner_label: Label = null
 var _lobby_banner_start_msec: int = 0
+var _lobby_banner_timer: Timer = null
 var _opponent_found_dialog: AcceptDialog = null
 var _opponent_found_timer: Timer = null
 var _opponent_found_remaining: int = 0
@@ -19,14 +19,11 @@ var _opponent_found_handled: bool = false
 
 func _ready() -> void:
 	_board = get_parent() as GameBoard
-	_table = BoardModule.find_table(self)
-	# The banner's clock ticks only once setup() has built it.
-	set_process(false)
 
 
 ## Once, from the board's _ready at a lobby-bot table: parks the waiting
-## banner in the log panel, starts its clock and listens for an arriving
-## opponent until this module leaves the tree.
+## banner in the log panel, starts its clock (a 1 s Timer) and listens for
+## an arriving opponent until this module leaves the tree.
 func setup() -> void:
 	_lobby_banner_start_msec = Time.get_ticks_msec()
 	# Park the banner under the chat row inside the log panel so cards/board
@@ -53,19 +50,18 @@ func setup() -> void:
 	log_vbox.add_child(hbox)
 	_lobby_banner = hbox
 	_update_lobby_banner_label()
-	set_process(true)
+	_lobby_banner_timer = Timer.new()
+	_lobby_banner_timer.wait_time = 1.0
+	_lobby_banner_timer.one_shot = false
+	_lobby_banner_timer.timeout.connect(_update_lobby_banner_label)
+	add_child(_lobby_banner_timer)
+	_lobby_banner_timer.start()
 
 	NetworkManager.player_connected.connect(_on_lobby_opponent_connected)
 	NetworkManager.player_disconnected.connect(_on_lobby_opponent_disconnected)
-	tree_exiting.connect(_disconnect_lobby_bot_signals)
 
 
-func _process(_delta: float) -> void:
-	if _table.is_lobby_bot() and is_instance_valid(_lobby_banner_label):
-		_update_lobby_banner_label()
-
-
-func _disconnect_lobby_bot_signals() -> void:
+func _exit_tree() -> void:
 	if NetworkManager.player_connected.is_connected(_on_lobby_opponent_connected):
 		NetworkManager.player_connected.disconnect(_on_lobby_opponent_connected)
 	if NetworkManager.player_disconnected.is_connected(_on_lobby_opponent_disconnected):
@@ -90,7 +86,7 @@ func _on_lobby_banner_return_pressed() -> void:
 
 
 func _on_lobby_opponent_connected(_peer_id: int) -> void:
-	if not _table.is_lobby_bot() or _opponent_found_handled:
+	if _opponent_found_handled:
 		return
 	_opponent_found_handled = true
 	_show_opponent_found_dialog()

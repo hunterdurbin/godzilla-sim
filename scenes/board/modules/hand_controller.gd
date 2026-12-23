@@ -31,11 +31,13 @@ var _table: TableView
 
 var hand_expanded: bool = false
 var opponent_hand_expanded: bool = false
-## Bot table: whether the bot-cards toggle shows the bot's hand face up.
-var bot_cards_visible: bool = false
 ## Bot table: the Show / Hide Bot Cards toggle (null at any other table);
-## BoardLayoutController places it with the hand buttons.
-var bot_cards_button: Button = null
+## BoardLayoutController places it with the hand buttons. Read-only: built
+## by setup().
+var bot_cards_button: Button:
+	get:
+		return _bot_cards_button
+var _bot_cards_button: Button = null
 var _hand_tween: Tween = null
 var _opponent_hand_tween: Tween = null
 
@@ -65,18 +67,23 @@ func setup() -> void:
 		_build_bot_cards_button()
 
 
+## Bot table: whether the bot-cards toggle shows the bot's hand face up
+## (false at any other table).
+func bot_cards_shown() -> bool:
+	return _bot_cards_button != null and _bot_cards_button.button_pressed
+
+
 func _build_bot_cards_button() -> void:
-	bot_cards_button = Button.new()
-	bot_cards_button.text = tr("STR_GB_SHOW_BOT_CARDS")
-	bot_cards_button.toggle_mode = true
-	bot_cards_button.custom_minimum_size = Vector2(140, 36)
-	bot_cards_button.toggled.connect(_on_bot_cards_toggled)
-	_board.add_child(bot_cards_button)
+	_bot_cards_button = Button.new()
+	_bot_cards_button.text = tr("STR_GB_SHOW_BOT_CARDS")
+	_bot_cards_button.toggle_mode = true
+	_bot_cards_button.custom_minimum_size = Vector2(140, 36)
+	_bot_cards_button.toggled.connect(_on_bot_cards_toggled)
+	_board.add_child(_bot_cards_button)
 
 
 func _on_bot_cards_toggled(toggled_on: bool) -> void:
-	bot_cards_visible = toggled_on
-	bot_cards_button.text = tr("STR_GB_HIDE_BOT_CARDS") if toggled_on else tr("STR_GB_SHOW_BOT_CARDS")
+	_bot_cards_button.text = tr("STR_GB_HIDE_BOT_CARDS") if toggled_on else tr("STR_GB_SHOW_BOT_CARDS")
 	_board.layout.update_hand_visibility()
 
 
