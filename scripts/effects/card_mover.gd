@@ -1056,7 +1056,8 @@ func move_zone_card_to_deck_bottom(player: PlayerState, card_data: Dictionary) -
 
 
 func apply_play_cost(player_id: int, card_data: Dictionary, zone_index: int) -> bool:
-	## Call the card's apply_play_cost hook. Returns true if play should proceed.
+	## Call the card's apply_play_cost hook. Returns whether the cost was paid
+	## (true when the card has none); PlayActions decides what a decline means.
 	var effect := get_effect(card_data)
 	if not effect:
 		return true

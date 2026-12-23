@@ -7,21 +7,30 @@ extends ActionResolver
 
 func play_battle_card(hand_index: int, zone_index: int, state: GameState) -> void:
 	## The Play action. Signals: GameEvents.play_cancelled when the optional
-	## cost is declined, else passive_applied per rank modifier the play used
+	## cost is declined and the card's rank needs its reduction, else
+	## passive_applied per rank modifier the play used
 	## (read while the card is still in the hand, as RulesEngine offered it).
 	var player := state.get_current_player()
 
 	var rank_terms := _play_passive_terms(player.player_id, player.hand[hand_index], zone_index)
+	# An optional play cost (ESC01-001: discard a <Godzilla> card for -4)
+	# reports only paid / declined; a declined one still plays the card when
+	# its rank fits without the reduction — read now, while the card is in
+	# the hand as RulesEngine offered it (hunterdurbin/godzilla-sim-issue-tracker#333).
+	var has_cost: bool = registry.has_trigger(player.hand[hand_index], "apply_play_cost")
+	var fits_unpaid: bool = has_cost and RulesEngine.battle_rank_fits_without_own_reduction(
+			queries, player, player.hand[hand_index], zone_index)
 	var card: Dictionary = player.remove_hand_card_at(hand_index)
 	# The play's entry comes first: its cost and the Overload at placement
 	# nest under it (CauseScope.announce_action;
 	# hunterdurbin/godzilla-sim-issue-tracker#123 row 27).
 	effect_handler.log_scope.announce_action(enter_zone.played_battle_token(player.player_id, card, zone_index))
 
-	# Apply optional play costs (e.g., ESC01-001 discard a Godzilla card for rank reduction)
-	var proceed: bool = await mover.apply_play_cost(player.player_id, card, zone_index)
-	if not proceed:
-		# Cost declined — restore card to hand
+	var paid: bool = true
+	if has_cost:
+		paid = await mover.apply_play_cost(player.player_id, card, zone_index)
+	if not paid and not fits_unpaid:
+		# Declined, and the rank needs the reduction: restore card to hand
 		player.insert_into_hand(mini(hand_index, player.hand.size()), card)
 		effect_handler.log_scope.cancel_action()
 		_cancel(player.player_id)

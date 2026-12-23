@@ -33,6 +33,24 @@ static func battle_rank_limit(state: GameState, player_id: int) -> int:
 	return state.most_advanced_zone(state.get_opponents(player_id))
 
 
+## Whether `card`, still in `player`'s hand, may be played into `zone_index`
+## by rank without its own play-rank reduction — what a declined optional
+## play cost leaves (CardEffect.apply_play_cost: EBP04-045, ESC01-001;
+## hunterdurbin/godzilla-sim-issue-tracker#333). The same rank cost as
+## can_play_battle_card_at_zone against battle_rank_limit (AT-5.3.2.1), every
+## other modifier and the card's zone modifier kept; rule legality is not
+## re-asked (the play was offered).
+static func battle_rank_fits_without_own_reduction(q: EffectQueries, player: PlayerState,
+		card: Dictionary, zone_index: int) -> bool:
+	if q.is_play_on_top_hosted(player.player_id, card, zone_index) \
+			or q.ignores_play_rank(player.player_id, card):
+		return true
+	var rank: int = int(card.get("rank", 99))
+	rank += q.get_play_rank_modifier(player.player_id, card, false)
+	rank += q.get_zone_play_rank_modifier(player.player_id, card, zone_index)
+	return rank <= battle_rank_limit(q.game_state, player.player_id)
+
+
 ## The hand size the end-phase draw refills to (7.5.4): 5; at All Together,
 ## after the advance, the monster's zone number when it is in zones 6–8
 ## (AT-5.3.3.1, AT-5.3.3.2; changes 7.5.4).

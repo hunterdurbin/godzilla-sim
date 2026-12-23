@@ -383,7 +383,12 @@ func apply_play_cost(_ctx: EffectContext, _zone_index: int) -> bool:
 	## Called after a battle card is popped from hand but before placement.
 	## Also called for monster cards with alternate play costs (zone_index = -1).
 	## Override to prompt the player for an optional cost (e.g., discard a card).
-	## Return true if the card should be played, false to cancel (restore to hand).
+	## Return whether the cost was paid; never re-check the play's rank here.
+	## The engine decides what a decline means (PlayActions,
+	## hunterdurbin/godzilla-sim-issue-tracker#333): a battle card still plays
+	## when its rank fits without its own play-rank reduction
+	## (RulesEngine.battle_rank_fits_without_own_reduction), else the play is
+	## cancelled (card back to hand); an unpaid monster alternate cost cancels.
 	## zone_index is the target zone (0-indexed), or -1 for monsters.
 	return true
 

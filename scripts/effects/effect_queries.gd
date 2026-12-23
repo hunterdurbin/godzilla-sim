@@ -746,23 +746,26 @@ func get_effective_threat_level(player_id: int) -> int:
 
 
 
-func get_play_rank_modifier(player_id: int, card: Dictionary) -> int:
+func get_play_rank_modifier(player_id: int, card: Dictionary, include_own: bool = true) -> int:
 	## Get total play rank modifier for a card being played from hand.
 	## Checks the card's own effect (self-modifier) and active strategy cards.
-	return ModifierBreakdown.sum(get_play_rank_breakdown(player_id, card))
+	## `include_own` false leaves out the card's own self-modifier — the
+	## reduction an optional play cost pays for (EBP04-045, ESC01-001;
+	## RulesEngine.battle_rank_fits_without_own_reduction).
+	return ModifierBreakdown.sum(get_play_rank_breakdown(player_id, card, include_own))
 
 
 
 
-func get_play_rank_breakdown(player_id: int, card: Dictionary) -> Array:
+func get_play_rank_breakdown(player_id: int, card: Dictionary, include_own: bool = true) -> Array:
 	## Play rank modifiers for a card being played from hand, with source
 	## attribution (the card's own effect, battle cards in zones and active
-	## strategy cards).
+	## strategy cards). `include_own` as in get_play_rank_modifier.
 	var entries: Array = []
 	var player := game_state.players[player_id]
 
 	# Check the card's own effect (self-modifier, e.g. EBP02-068)
-	var card_effect := get_effect(card)
+	var card_effect := get_effect(card) if include_own else null
 	if card_effect:
 		var ctx := _build_context(player_id, card)
 		# If the card uses zone stacking, its rank modifier is zone-specific
