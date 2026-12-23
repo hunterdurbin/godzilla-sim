@@ -77,6 +77,11 @@ class FakeSystemMenu:
 var turn_tracker := FakeTurnTracker.new()
 class FakeTurnTracker:
 	var standings: Control = null
+var hand := FakeHand.new()
+class FakeHand:
+	var bot_cards_button: Button = null
+	func raise_offset(_local: bool) -> float:
+		return 0.0
 func board_for(seat: int) -> Control:
 	return player_boards[seat] if seat >= 0 and seat < player_boards.size() else null
 func hand_for(seat: int) -> CardManager:

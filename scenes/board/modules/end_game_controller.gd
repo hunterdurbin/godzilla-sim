@@ -189,21 +189,23 @@ func _end_text(winner_id: int, reason_key: String) -> String:
 			+ _counter_points_line()
 
 
-## At an All Together table, a line under the result with every player's
-## counter points (AT-3.2, AT-5.4.3), seat order: "" at Head-to-head, which
-## has none. A counter-point victory reads its 10 there.
+## At an All Together table, the lines under the result with every
+## player's counter points (AT-3.2, AT-5.4.3): a header, then one player per
+## line in seat order (one long line overflowed the panel at 1280×800). ""
+## at Head-to-head, which has none. A counter-point victory reads its 10
+## there.
 func _counter_points_line() -> String:
 	if _table.table() != GameState.Table.ALL_TOGETHER:
 		return ""
-	var parts: PackedStringArray = []
+	var lines: PackedStringArray = []
 	for player in _session.match.players():
 		if player != null:
-			parts.append(tr("STR_GB_END_COUNTER_POINTS_ENTRY_FMT") \
+			lines.append(tr("STR_GB_END_COUNTER_POINTS_ENTRY_FMT") \
 					.replace("{NAME}", GameLog.player_name(player.player_id)) \
 					.replace("{N}", str(player.counter_points)))
-	if parts.is_empty():
+	if lines.is_empty():
 		return ""
-	return "\n" + tr("STR_GB_END_COUNTER_POINTS_FMT").replace("{LIST}", " · ".join(parts))
+	return "\n" + tr("STR_GB_END_COUNTER_POINTS_HEADER") + "\n" + "\n".join(lines)
 
 
 # --- Concede ---

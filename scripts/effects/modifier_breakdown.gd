@@ -185,7 +185,7 @@ static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dic
 	## on whom it counters, so each player's CP is read against the next
 	## player, and each threat as the next player's counter will face it
 	## (in_threat_view) — at Head-to-head, the opponent both ways.
-	var seats := 2 if not q else players.size()
+	var seats := players.size()
 	var out := {"cp": [], "threat": [], "zone_cp": [], "strategy_cp": [], "monster_cp": []}
 	for _seat in range(seats):
 		out["cp"].append(0)

@@ -80,8 +80,9 @@ var _compact: bool = false
 ## Isolation (hunterdurbin/godzilla-sim-issue-tracker#233): the playmat's
 ## tint while its player sits out another player's counter phase, and the
 ## banner's font size at normal and compact density.
-const ISOLATED_TINT := Color(0.45, 0.45, 0.5, 1.0)
-const ISOLATED_FONT := {false: 15, true: 10}
+const ISOLATED_TINT := Color(0.22, 0.22, 0.26, 1.0)
+const ISOLATED_FONT := 15
+const ISOLATED_COMPACT_FONT := 10
 var _isolated: bool = false
 var _isolated_banner: Label = null
 ## The scene's RageDisplay child order, CPDisplay alignment and BoardBg
@@ -565,6 +566,7 @@ func set_compact(on: bool) -> void:
 		if label:
 			label.clip_text = on
 			_apply_autofit(label, COMPACT_MIN_FONT if on else AUTOFIT_MIN_FONT)
+	_apply_isolated_font()
 
 
 ## Whether compact density is on (`set_compact`).
@@ -602,7 +604,7 @@ func set_isolated(on: bool) -> void:
 		_isolated_banner.grow_vertical = Control.GROW_DIRECTION_BOTH
 		add_child(_isolated_banner)
 	if _isolated_banner:
-		_isolated_banner.add_theme_font_size_override("font_size", ISOLATED_FONT[_compact])
+		_apply_isolated_font()
 		_isolated_banner.visible = on
 	if on == _isolated:
 		return
@@ -610,6 +612,12 @@ func set_isolated(on: bool) -> void:
 	var tint := ISOLATED_TINT if on else Color.WHITE
 	for part: CanvasItem in [$BoardBg, $GradientOverlay, $LayoutContainer]:
 		part.modulate = tint
+
+
+func _apply_isolated_font() -> void:
+	if _isolated_banner:
+		_isolated_banner.add_theme_font_size_override("font_size",
+				ISOLATED_COMPACT_FONT if _compact else ISOLATED_FONT)
 
 
 ## Whether this playmat is greyed out as isolated (`set_isolated`).

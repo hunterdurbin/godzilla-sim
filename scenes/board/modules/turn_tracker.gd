@@ -32,6 +32,31 @@ const SETTING_KEYS: Array[String] = [
 	"confirm_main_phase_pass",
 ]
 
+const PlayerBoardScript := preload("res://scenes/board/player_board.gd")
+
+# All Together (build_table; hunterdurbin/godzilla-sim-issue-tracker#233).
+## A wired label of the All Together column: it toggles the acting seat's
+## setting (`_label_seat`).
+const TABLE_SEAT := -2
+const STANDINGS_WIDTH := 210.0
+const STANDING_FONT := 12
+const STANDING_SMALL_FONT := 10
+const ACTIVE_COLOR := Color(1.0, 0.9, 0.3, 1.0)
+const INACTIVE_PHASE_COLOR := Color(0.4, 0.4, 0.5, 1.0)
+const INACTIVE_SUB_COLOR := Color(0.35, 0.35, 0.4, 1.0)
+const NAME_COLOR := Color(1.0, 1.0, 1.0, 1.0)
+const DIM_NAME_COLOR := Color(0.6, 0.6, 0.7, 1.0)
+const ISOLATED_NAME_COLOR := Color(0.4, 0.4, 0.45, 1.0)
+const COUNTER_OPPONENT_COLOR := Color(1.0, 0.45, 0.35, 1.0)
+
+
+## One seat's row of the All Together standings (`refresh_table`).
+class StandingRow extends RefCounted:
+	var marker: Label
+	var seat_name: Label
+	var tag: Label
+	var points: Label
+
 var _board: Node
 var _session: GameSession
 var _table: TableView
@@ -68,10 +93,11 @@ var _collapsed: bool = false
 # under the log (null at Head-to-head), its rows by seat, and the
 # turn seat's phase column (header, phases, sub-phases as `_phases[0]`'s).
 var standings: PanelContainer = null
-var _standing_rows: Array[Dictionary] = []
+var _standing_rows: Array[StandingRow] = []
 var _table_header: Label = null
 var _table_phases: Array[Label] = []
-var _table_subs: Array = []
+## Per phase, its sub-phase labels.
+var _table_subs: Array[Array] = []
 
 
 func _ready() -> void:
@@ -116,6 +142,7 @@ func _bind_session() -> void:
 	BoardModule.connect_once(tm.phase_ended, _on_phase_ended)
 	BoardModule.connect_once(tm.events.counter_opponent_chosen, _on_counter_opponent_chosen)
 	BoardModule.connect_once(tm.events.counter_points_scored, _on_counter_points_scored)
+	BoardModule.connect_once(tm.game_ended, _on_game_ended)
 
 
 func _on_phase_started(phase: CardEnums.GamePhase) -> void:
@@ -135,9 +162,9 @@ func _on_turn_started(_player_id: int) -> void:
 	current_sub_phase = 0
 
 
-## The counter phase ended (its isolation with it, AT-5.4.2), or the
-## counter opponent was just chosen: the standings and the greyed-out boards
-## follow.
+## The counter phase ended (its isolation with it, AT-5.4.2), the counter
+## opponent was just chosen or someone scored: the standings and the
+## greyed-out boards follow.
 func _on_phase_ended(_phase: CardEnums.GamePhase) -> void:
 	refresh_table()
 
@@ -147,6 +174,13 @@ func _on_counter_opponent_chosen(_turn_player_id: int, _opponent_id: int) -> voi
 
 
 func _on_counter_points_scored(_player_id: int, _points: int, _total: int) -> void:
+	refresh_table()
+
+
+## The match ended, a counter-point victory in mid counter phase too: the
+## game over clears the counter opponent (TurnManager._on_game_over), so
+## nobody stays greyed out.
+func _on_game_ended(_winner_id: int, _reason_key: String) -> void:
 	refresh_table()
 
 
@@ -244,33 +278,13 @@ func _drain_tracker_queue() -> void:
 
 
 func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: int = 0) -> void:
-	var active_color := Color(1.0, 0.9, 0.3, 1.0) # Gold for active phase/sub
-	var inactive_color := Color(0.4, 0.4, 0.5, 1.0) # Dim for inactive phases
-	var inactive_sub_color := Color(0.35, 0.35, 0.4, 1.0) # Dimmer for inactive sub-phases
-	var active_header_color := Color(1.0, 1.0, 1.0, 1.0) # White for active player
-	var inactive_header_color := Color(0.6, 0.6, 0.7, 1.0) # Dim for inactive player
 	# Update turn number label (chip form while collapsed)
 	_refresh_turn_label(int(phase))
 	var phase_idx := int(phase)
 	if standings != null:
 		_apply_table_phases(player_id, phase_idx, sub_phase)
-	for pid in range(headers.size() if standings == null else 0):
-		var first_marker := "* " if pid == _session.first_player_id else "  "
-		headers[pid].text = first_marker + GameLog.player_name(pid)
-		headers[pid].add_theme_color_override(
-			"font_color", active_header_color if pid == player_id else inactive_header_color)
-		for i in range(4):
-			var is_active_phase := pid == player_id and i == phase_idx
-			var label: Label = _phases[pid][i]
-			label.add_theme_color_override("font_color", active_color if is_active_phase else inactive_color)
-			var show_stop: bool = not _table.is_remote(pid) and not is_setting_auto("auto_phase_advance", pid)
-			var auto_indicator := "● " if show_stop else "  "
-			label.text = ("► " if is_active_phase else "  ") + auto_indicator + CardEnums.phase_to_string(i as CardEnums.GamePhase)
-			var subs: Array = _subs[pid][i]
-			for si in range(subs.size()):
-				var sub_label: Label = subs[si]
-				var is_active_sub := is_active_phase and si == sub_phase
-				sub_label.add_theme_color_override("font_color", active_color if is_active_sub else inactive_sub_color)
+	else:
+		_apply_head_to_head_phases(player_id, phase_idx, sub_phase)
 
 	# Update compact mobile phase indicator
 	if _board.mobile.is_mobile_layout:
@@ -284,6 +298,29 @@ func apply_turn_tracker(player_id: int, phase: CardEnums.GamePhase, sub_phase: i
 	for seat in range(_board.player_boards.size()):
 		_board.player_boards[seat].set_active_glow(glow_on and player_id == seat)
 	refresh_table()
+
+
+## The two Head-to-head columns: each seat's name (the first player's
+## marked), its phases with their stops, the turn seat's phase and
+## sub-phase now lit.
+func _apply_head_to_head_phases(player_id: int, phase_idx: int, sub_phase: int) -> void:
+	for pid in range(headers.size()):
+		var first_marker := "* " if pid == _session.first_player_id else "  "
+		headers[pid].text = first_marker + GameLog.player_name(pid)
+		headers[pid].add_theme_color_override(
+			"font_color", NAME_COLOR if pid == player_id else DIM_NAME_COLOR)
+		for i in range(4):
+			var is_active_phase := pid == player_id and i == phase_idx
+			var label: Label = _phases[pid][i]
+			label.add_theme_color_override("font_color", ACTIVE_COLOR if is_active_phase else INACTIVE_PHASE_COLOR)
+			var show_stop: bool = not _table.is_remote(pid) and not is_setting_auto("auto_phase_advance", pid)
+			var auto_indicator := "● " if show_stop else "  "
+			label.text = ("► " if is_active_phase else "  ") + auto_indicator + CardEnums.phase_to_string(i as CardEnums.GamePhase)
+			var subs: Array = _subs[pid][i]
+			for si in range(subs.size()):
+				var sub_label: Label = subs[si]
+				var is_active_sub := is_active_phase and si == sub_phase
+				sub_label.add_theme_color_override("font_color", ACTIVE_COLOR if is_active_sub else INACTIVE_SUB_COLOR)
 
 
 ## Whether a turn indicator configured with `mode` (a
@@ -470,16 +507,6 @@ func _label_seat(label: Label) -> int:
 
 # --- All Together: the N-seat tracker (hunterdurbin/godzilla-sim-issue-tracker#233) ---
 
-## A wired label of the All Together column: it toggles the acting seat's
-## setting (`_label_seat`).
-const TABLE_SEAT := -2
-const STANDINGS_WIDTH := 210.0
-const STANDING_FONT := 12
-const ACTIVE_COLOR := Color(1.0, 0.9, 0.3, 1.0)
-const NAME_COLOR := Color(1.0, 1.0, 1.0, 1.0)
-const DIM_NAME_COLOR := Color(0.6, 0.6, 0.7, 1.0)
-const ISOLATED_NAME_COLOR := Color(0.4, 0.4, 0.45, 1.0)
-const COUNTER_OPPONENT_COLOR := Color(1.0, 0.45, 0.35, 1.0)
 
 
 ## An All Together table of `seats` (GameBoard, once the host match is
@@ -499,7 +526,9 @@ func build_table(seats: int) -> void:
 	# From the top of the right spacer, not centred: under the taller
 	# opponents' row the centred column would run into the action buttons.
 	column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	column.add_theme_constant_override("separation", old_root.get_theme_constant("separation"))
+	# Tighter than the two-seat columns: the right spacer is shorter under
+	# the opponents' row.
+	column.add_theme_constant_override("separation", 0)
 	old_root.add_sibling(column)
 	old_root.visible = false
 	_tracker_root = column
@@ -545,23 +574,21 @@ static func _fresh_copy(label: Label) -> Label:
 ## The All Together phase column (`build_table`): the turn seat's name over
 ## its phases, the phase and sub-phase now lit, and the acting seat's stops.
 func _apply_table_phases(player_id: int, phase_idx: int, sub_phase: int) -> void:
-	var inactive_color := Color(0.4, 0.4, 0.5, 1.0)
-	var inactive_sub_color := Color(0.35, 0.35, 0.4, 1.0)
 	_table_header.text = GameLog.player_name(player_id)
 	_table_header.add_theme_color_override("font_color", NAME_COLOR)
 	var stops_seat := _table.acting_seat()
 	for i in range(_table_phases.size()):
 		var is_active_phase := i == phase_idx
 		var label := _table_phases[i]
-		label.add_theme_color_override("font_color", ACTIVE_COLOR if is_active_phase else inactive_color)
+		label.add_theme_color_override("font_color", ACTIVE_COLOR if is_active_phase else INACTIVE_PHASE_COLOR)
 		var show_stop: bool = stops_seat >= 0 and not is_setting_auto("auto_phase_advance", stops_seat)
 		label.text = ("► " if is_active_phase else "  ") + ("● " if show_stop else "  ") \
 				+ CardEnums.phase_to_string(i as CardEnums.GamePhase)
-		var subs: Array = _table_subs[i]
+		var subs: Array[Label] = []
+		subs.assign(_table_subs[i])
 		for si in range(subs.size()):
-			var sub_label: Label = subs[si]
-			sub_label.add_theme_color_override("font_color",
-					ACTIVE_COLOR if is_active_phase and si == sub_phase else inactive_sub_color)
+			subs[si].add_theme_color_override("font_color",
+					ACTIVE_COLOR if is_active_phase and si == sub_phase else INACTIVE_SUB_COLOR)
 
 
 func _build_standings(seats: int) -> void:
@@ -583,7 +610,7 @@ func _build_standings(seats: int) -> void:
 	rows.add_theme_constant_override("separation", 1)
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	standings.add_child(rows)
-	var title := _standing_label("STR_GB_COUNTER_POINTS_TITLE", 10, DIM_NAME_COLOR)
+	var title := _standing_label("STR_GB_COUNTER_POINTS_TITLE", STANDING_SMALL_FONT, DIM_NAME_COLOR)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	rows.add_child(title)
 	_standing_rows.clear()
@@ -591,21 +618,22 @@ func _build_standings(seats: int) -> void:
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_theme_constant_override("separation", 4)
-		var marker := _standing_label("", STANDING_FONT, ACTIVE_COLOR)
-		marker.custom_minimum_size.x = 12.0
-		var seat_name := _standing_label("", STANDING_FONT, NAME_COLOR)
-		seat_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		seat_name.clip_text = true
-		seat_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		var tag := _standing_label("STR_GB_COUNTER_OPPONENT_TAG", 10, COUNTER_OPPONENT_COLOR)
-		tag.visible = false
-		var points := _standing_label("", STANDING_FONT, NAME_COLOR)
-		points.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		points.custom_minimum_size.x = 44.0
-		for part: Label in [marker, seat_name, tag, points]:
+		var standing := StandingRow.new()
+		standing.marker = _standing_label("", STANDING_FONT, ACTIVE_COLOR)
+		standing.marker.custom_minimum_size.x = 12.0
+		standing.seat_name = _standing_label("", STANDING_FONT, NAME_COLOR)
+		standing.seat_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		standing.seat_name.clip_text = true
+		standing.seat_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		standing.tag = _standing_label("STR_GB_COUNTER_OPPONENT_TAG", STANDING_SMALL_FONT, COUNTER_OPPONENT_COLOR)
+		standing.tag.visible = false
+		standing.points = _standing_label("", STANDING_FONT, NAME_COLOR)
+		standing.points.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		standing.points.custom_minimum_size.x = 44.0
+		for part: Label in [standing.marker, standing.seat_name, standing.tag, standing.points]:
 			row.add_child(part)
 		rows.add_child(row)
-		_standing_rows.append({"marker": marker, "name": seat_name, "tag": tag, "points": points})
+		_standing_rows.append(standing)
 	_board.add_child(standings)
 
 
@@ -631,20 +659,18 @@ func refresh_table() -> void:
 	var turn_seat := view.current_seat()
 	var counter_opponent := view.counter_opponent()
 	for seat in range(_standing_rows.size()):
-		var row: Dictionary = _standing_rows[seat]
+		var row := _standing_rows[seat]
 		var player := view.player(seat)
 		var isolated := view.is_isolated(seat)
-		(row["marker"] as Label).text = "►" if seat == turn_seat else ("*" if seat == _session.first_player_id else "")
-		var seat_name := row["name"] as Label
-		seat_name.text = GameLog.player_name(seat)
-		seat_name.add_theme_color_override("font_color", NAME_COLOR if seat == turn_seat
+		row.marker.text = "►" if seat == turn_seat else ("*" if seat == _session.first_player_id else "")
+		row.seat_name.text = GameLog.player_name(seat)
+		row.seat_name.add_theme_color_override("font_color", NAME_COLOR if seat == turn_seat
 				else ISOLATED_NAME_COLOR if isolated else DIM_NAME_COLOR)
-		(row["tag"] as Label).visible = seat == counter_opponent and seat != turn_seat
-		var points := row["points"] as Label
-		points.text = tr("STR_GB_COUNTER_POINTS_FMT") \
+		row.tag.visible = seat == counter_opponent and seat != turn_seat
+		row.points.text = tr("STR_GB_COUNTER_POINTS_FMT") \
 				.replace("{N}", str(player.counter_points if player != null else 0)) \
 				.replace("{GOAL}", str(CounterResolver.COUNTER_POINTS_TO_WIN))
-		points.add_theme_color_override("font_color", ISOLATED_NAME_COLOR if isolated else NAME_COLOR)
-		var pboard: Control = _board.board_for(seat)
-		if pboard != null and pboard.has_method("set_isolated"):
+		row.points.add_theme_color_override("font_color", ISOLATED_NAME_COLOR if isolated else NAME_COLOR)
+		var pboard := _board.board_for(seat) as PlayerBoardScript
+		if pboard != null:
 			pboard.set_isolated(isolated)

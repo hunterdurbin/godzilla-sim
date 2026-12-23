@@ -51,9 +51,10 @@ func test_all_together_lists_every_players_counter_points() -> void:
 		state.players[seat].counter_points = [3, 10, 0, 7][seat]
 	var text := _end_game(state)._end_text(1, CounterResolver.REASON_COUNTER_POINT_VICTORY)
 	var lines := text.split("\n")
-	assert_int(lines.size()).is_equal(3)
+	# The result, the reason, the header, then one player per line.
+	assert_int(lines.size()).is_equal(7)
 	for seat in range(4):
-		assert_str(lines[2]).contains("P%d %d" % [seat, [3, 10, 0, 7][seat]])
+		assert_str(lines[3 + seat]).is_equal("P%d: %d" % [seat, [3, 10, 0, 7][seat]])
 
 
 func test_head_to_head_has_no_counter_point_line() -> void:
