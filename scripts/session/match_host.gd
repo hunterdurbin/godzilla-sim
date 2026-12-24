@@ -293,10 +293,9 @@ func _route_action_context(valid_actions: Array) -> void:
 	_route(seat, remote, func() -> void: _local_seats.prompt_action(seat, valid_actions))
 
 
-func _route_confirmation(prompt: String, setting: String) -> void:
+func _route_confirmation(seat: int, prompt: String, setting: String) -> void:
 	if not _is_live():
 		return
-	var seat := _session.match.current_seat()
 	var remote := func() -> void:
 		_sync.flush_broadcast()
 		_sync.record_pending_interaction("confirmation", [prompt, setting], seat)

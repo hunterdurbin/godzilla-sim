@@ -4,7 +4,7 @@ extends MatchCommands
 ## Client adapter: sends each command to the host as the RPC its
 ## MultiplayerSync already decodes (`_rpc_submit_action`, `_rpc_*_resolved`),
 ## wire format unchanged. The host validates and answers; nothing is applied
-## here.
+## here. No answer sends its seat: the host takes the sender's.
 
 var _sync: MultiplayerSync
 
@@ -18,7 +18,7 @@ func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> voi
 	_sync.send_to_host(_sync._rpc_submit_action, [int(action), params_json])
 
 
-func resolve_confirmation() -> void:
+func resolve_confirmation(_seat: int) -> void:
 	_sync.send_to_host(_sync._rpc_confirmation_resolved)
 
 
@@ -26,54 +26,53 @@ func resolve_first_player(chosen_id: int) -> void:
 	_sync.send_to_host(_sync._rpc_first_player_choice_resolved, [chosen_id])
 
 
-func resolve_choice(index: int) -> void:
+func resolve_choice(_seat: int, index: int) -> void:
 	_sync.send_to_host(_sync._rpc_choice_resolved, [index])
 
 
-func resolve_deck_search(selected: Dictionary) -> void:
+func resolve_deck_search(_seat: int, selected: Dictionary) -> void:
 	var json := JSON.stringify(selected)
 	_sync.send_to_host(_sync._rpc_deck_search_resolved, [json])
 
 
-func resolve_deck_arrange(keep: Array[Dictionary], discard: Array[Dictionary]) -> void:
+func resolve_deck_arrange(_seat: int, keep: Array[Dictionary], discard: Array[Dictionary]) -> void:
 	var keep_json := JSON.stringify(keep)
 	var discard_json := JSON.stringify(discard)
 	_sync.send_to_host(_sync._rpc_deck_arrange_resolved, [keep_json, discard_json])
 
 
 ## Sent as instance ids; the host maps them back to its own cards.
-func resolve_card_select(selected: Array[Dictionary]) -> void:
+func resolve_card_select(_seat: int, selected: Array[Dictionary]) -> void:
 	var json := JSON.stringify(StateCodec.cards_to_ids(selected))
 	_sync.send_to_host(_sync._rpc_card_select_resolved, [json])
 
 
 ## Only the host's engine waits on a dismissed reveal: nothing to send.
-func resolve_cards_revealed() -> void:
+func resolve_cards_revealed(_seat: int) -> void:
 	pass
 
 
-func resolve_monster_rankup(index: int) -> void:
+func resolve_monster_rankup(_seat: int, index: int) -> void:
 	_sync.send_to_host(_sync._rpc_monster_rankup_resolved, [index])
 
 
-## The host knows whose hand it asked about: the seat isn't sent.
-func resolve_hand_discard(_player_id: int, hand_indices: Array[int]) -> void:
+func resolve_hand_discard(_seat: int, hand_indices: Array[int]) -> void:
 	var indices_json := JSON.stringify(hand_indices)
 	_sync.send_to_host(_sync._rpc_hand_discard_resolved, [indices_json])
 
 
-func resolve_hand_card_selection(hand_index: int) -> void:
+func resolve_hand_card_selection(_seat: int, hand_index: int) -> void:
 	_sync.send_to_host(_sync._rpc_hand_card_selection_resolved, [hand_index])
 
 
-func resolve_zone_target(zone_index: int) -> void:
+func resolve_zone_target(_seat: int, zone_index: int) -> void:
 	_sync.send_to_host(_sync._rpc_zone_target_resolved, [zone_index])
 
 
-func resolve_zones_target(zone_indices: Array[int]) -> void:
+func resolve_zones_target(_seat: int, zone_indices: Array[int]) -> void:
 	var zones_json := JSON.stringify(zone_indices)
 	_sync.send_to_host(_sync._rpc_zones_target_resolved, [zones_json])
 
 
-func resolve_strategy_target(strategy_index: int) -> void:
+func resolve_strategy_target(_seat: int, strategy_index: int) -> void:
 	_sync.send_to_host(_sync._rpc_strategy_target_resolved, [strategy_index])

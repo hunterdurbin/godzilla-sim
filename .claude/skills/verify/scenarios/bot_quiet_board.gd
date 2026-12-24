@@ -133,8 +133,8 @@ func _on_awaiting_action(_valid: Array) -> void:
 	_ask(_v.gs.current_player_id)
 
 
-func _on_confirmation() -> void:
-	_ask(_v.gs.current_player_id)
+func _on_confirmation(seat: int) -> void:
+	_ask(seat)
 
 
 ## The engine heard from someone; the first time after a bot ask it is that

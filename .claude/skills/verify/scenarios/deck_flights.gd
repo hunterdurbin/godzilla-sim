@@ -165,7 +165,7 @@ func run(v: Node) -> void:
 	v.shot("k_intercept_before")
 	_as_effect(v, 1, func() -> void: await v.h.destroy_strategy_zone(v.gs.players[0], 0))
 	await v.wait(0.3)
-	v.tm.player_input.resolve_choice(0)
+	v.tm.player_input.resolve_choice(0, 0)
 	v.close_overlays()
 	await _watch(v, "k_intercept", 0, [0.1, 0.25])
 	v.note("K zone 8 stack = %d" % v.gs.players[0].get_zone_stack(7).size())

@@ -183,6 +183,13 @@ func try_close() -> void:
 	_close_view()
 
 
+## End a cards-revealed view unanswered (the engine moved past it;
+## EffectUIRouter.register_closer). A passive view stays.
+func close_revealed_unanswered() -> void:
+	if _revealed_active:
+		_close_view()
+
+
 ## Hide and empty the viewer, ending the cards-revealed mode.
 func _close_view() -> void:
 	visible = false

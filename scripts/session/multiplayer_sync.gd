@@ -975,7 +975,7 @@ func _rpc_deck_search_resolved(selected_json: String) -> void:
 		push_warning("[Sync] Rejected deck_search: card not offered")
 		return
 	_pending_interaction = {}
-	_session.player_input.resolve_deck_search(selected)
+	_session.player_input.resolve_deck_search(_sender_seat(), selected)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1020,7 +1020,7 @@ func _rpc_deck_arrange_resolved(keep_json: String, discard_json: String) -> void
 		push_warning("[Sync] Rejected deck_arrange: returned cards don't match offered set")
 		return
 	_pending_interaction = {}
-	_session.player_input.resolve_deck_arrange(keep, discard)
+	_session.player_input.resolve_deck_arrange(_sender_seat(), keep, discard)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1060,7 +1060,7 @@ func _rpc_card_select_resolved(selected_json: String) -> void:
 				return
 			pool.remove_at(idx)
 	_pending_interaction = {}
-	_session.player_input.resolve_card_select(selected)
+	_session.player_input.resolve_card_select(_sender_seat(), selected)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1088,7 +1088,7 @@ func _rpc_hand_card_selection_resolved(hand_index: int) -> void:
 		push_warning("[Sync] Rejected hand_card_selection: index not offered")
 		return
 	_pending_interaction = {}
-	_session.player_input.resolve_hand_card_selection(hand_index)
+	_session.player_input.resolve_hand_card_selection(_sender_seat(), hand_index)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1108,7 +1108,7 @@ func _rpc_confirmation_resolved() -> void:
 	if not _pending_matches("confirmation"):
 		return
 	_pending_interaction = {}
-	_session.player_input.resolve_confirmation()
+	_session.player_input.resolve_confirmation(_sender_seat())
 
 
 ## Client -> Host: send player name
@@ -1189,7 +1189,7 @@ func _rpc_zone_target_resolved(zone_index: int) -> void:
 		push_warning("[Sync] Rejected zone_target: zone not offered")
 		return
 	_pending_interaction = {}
-	_session.player_input.resolve_zone_target(zone_index)
+	_session.player_input.resolve_zone_target(_sender_seat(), zone_index)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1238,7 +1238,7 @@ func _rpc_zones_target_resolved(zones_json: String) -> void:
 			ZoneSelectConstraints.to_json(constraints), str(zone_indices)])
 		return
 	_pending_interaction = {}
-	_session.player_input.resolve_zones_target(zone_indices)
+	_session.player_input.resolve_zones_target(_sender_seat(), zone_indices)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1262,7 +1262,7 @@ func _rpc_strategy_target_resolved(strategy_index: int) -> void:
 		push_warning("[Sync] Rejected strategy_target: index not offered")
 		return
 	_pending_interaction = {}
-	_session.player_input.resolve_strategy_target(strategy_index)
+	_session.player_input.resolve_strategy_target(_sender_seat(), strategy_index)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1292,7 +1292,7 @@ func _rpc_choice_resolved(index: int) -> void:
 		push_warning("[Sync] Rejected choice: index %d out of range" % index)
 		return
 	_pending_interaction = {}
-	_session.player_input.resolve_choice(index)
+	_session.player_input.resolve_choice(_sender_seat(), index)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1315,7 +1315,7 @@ func _rpc_monster_rankup_resolved(index: int) -> void:
 		push_warning("[Sync] Rejected monster_rankup: index not offered")
 		return
 	_pending_interaction = {}
-	_session.player_input.resolve_monster_rankup(index)
+	_session.player_input.resolve_monster_rankup(_sender_seat(), index)
 
 
 ## Client -> Server (dedicated only): claim the win after the opponent's

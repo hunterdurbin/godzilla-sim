@@ -1387,3 +1387,46 @@ func test_the_match_reset_announces_nothing_with_no_ask_open() -> void:
 
 func _view_kinds() -> Array:
 	return _views.map(func(view: AskView) -> String: return String(view.kind))
+
+
+# --- An ask the engine moved past (hunterdurbin/godzilla-sim-issue-tracker#336) ---
+
+## The session's input, watched as BoardAsks watches it on session start.
+func _watched_input() -> SignalPlayerInput:
+	var pin := SignalPlayerInput.new()
+	_asks.watch_decisions(pin)
+	return pin
+
+
+func test_an_ask_the_engine_moved_past_closes_and_clears_its_prompt() -> void:
+	var pin := _watched_input()
+	_open_strategy_target([0, 2] as Array[int])
+
+	pin.decision_settled.emit("strategy_target", 0)
+	assert_bool(_asks.is_open()).is_true() # deferred: its own answer closes it first
+	await get_tree().process_frame
+
+	assert_bool(_asks.is_open()).is_false()
+	assert_array(_ctx.previews).is_empty() # the "Effect source" row too (AskPrompt.clear)
+
+
+func test_another_seats_or_kinds_settled_decision_leaves_the_ask_open() -> void:
+	var pin := _watched_input()
+	_open_strategy_target([0, 2] as Array[int])
+
+	pin.decision_settled.emit("strategy_target", 1)
+	pin.decision_settled.emit("zone_target", 0)
+	await get_tree().process_frame
+
+	assert_bool(_asks.is_open(&"strategy_target")).is_true()
+
+
+func test_a_fresh_ask_of_the_same_kind_stays_open() -> void:
+	var pin := _watched_input()
+	_open_strategy_target([0, 2] as Array[int])
+	pin.decision_settled.emit("strategy_target", 0)
+	_asks.close() # answered: closed as its step cleanup
+	_open_strategy_target([0] as Array[int]) # the engine's next one, same frame
+	await get_tree().process_frame
+
+	assert_bool(_asks.is_open(&"strategy_target")).is_true()

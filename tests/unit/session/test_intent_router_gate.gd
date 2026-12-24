@@ -28,8 +28,8 @@ class RecordingCommands extends MatchCommands:
 	func submit_action(action: CardEnums.ActionType, params: Dictionary = {}) -> void:
 		calls.append(["submit_action", action, params])
 
-	func resolve_choice(index: int) -> void:
-		calls.append(["choice", index])
+	func resolve_choice(seat: int, index: int) -> void:
+		calls.append(["choice", seat, index])
 
 
 ## EndGameController's concede, recorded.
@@ -208,7 +208,7 @@ func test_the_default_policy_allows_every_kind() -> void:
 func test_under_the_default_policy_an_answer_runs() -> void:
 	assert_bool(_router.submit(_choice_answer(2))).is_true()
 
-	assert_array(_board.commands.calls).is_equal([["choice", 2]])
+	assert_array(_board.commands.calls).is_equal([["choice", 0, 2]])
 	assert_int(_committed.size()).is_equal(1)
 	assert_array(_refused).is_empty()
 

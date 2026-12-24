@@ -101,6 +101,14 @@ func _bind_session() -> void:
 	var pin: SignalPlayerInput = tm.player_input
 	if not pin.opponent_choice_requested.is_connected(_on_opponent_choice_requested):
 		pin.opponent_choice_requested.connect(_on_opponent_choice_requested)
+	watch_decisions(pin)
+
+
+## Close an ask the engine moves past (`_on_decision_settled`) on `pin`'s
+## `decision_settled`; the session's input on session start. Idempotent.
+func watch_decisions(pin: SignalPlayerInput) -> void:
+	if not pin.decision_settled.is_connected(_on_decision_settled):
+		pin.decision_settled.connect(_on_decision_settled)
 
 
 func _on_opponent_choice_requested(player_id: int, choices: Array[int], prompt: String,
@@ -111,6 +119,26 @@ func _on_opponent_choice_requested(player_id: int, choices: Array[int], prompt: 
 	if kind == PlayerInput.OpponentChoice.TARGET_BOARD:
 		pick = _session.turn_manager.effect_handler.target_board_pick
 	open(OpponentChoiceAsk.new(player_id, choices, prompt, kind, pick))
+
+
+## The engine took an answer to `kind` asked of `seat` and moved on
+## (SignalPlayerInput.decision_settled; host / solo board): an engine
+## prompt's ask still open for it after this frame — answered some other way
+## than through it — closes, so nothing stays on screen and its prompt line
+## (AskPrompt) clears (hunterdurbin/godzilla-sim-issue-tracker#336). Deferred:
+## the ask's own answer closes it as its step cleanup, after the engine has
+## taken the answer, and the engine may open that seat's next ask of the
+## same kind meanwhile (a different ask: it stays).
+func _on_decision_settled(kind: String, seat: int) -> void:
+	if _ask == null or view.play_stage or view.kind != StringName(kind) or view.chooser != seat:
+		return
+	_close_if_still_open.call_deferred(_ask)
+
+
+func _close_if_still_open(ask: BoardAsk) -> void:
+	if _ask == ask:
+		push_warning("[BoardAsks] closing %s: the engine moved past it" % view)
+		close()
 
 
 ## Opens `ask` (null: as `close`). Forgets any handed value.

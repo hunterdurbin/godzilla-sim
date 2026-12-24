@@ -30,7 +30,7 @@ fi
 mkdir -p "$SHOTS"
 LOG="$(mktemp "${TMPDIR:-/tmp}/smoke_log.XXXXXX")"
 
-"$GODOT" --path . res://.claude/skills/verify/smoke_driver.tscn \
+tests/headful_launch.sh "$GODOT" --path . res://.claude/skills/verify/smoke_driver.tscn \
 	-- --turns="$TURNS" --shots="$SHOTS" > "$LOG" 2>&1 &
 PID=$!
 

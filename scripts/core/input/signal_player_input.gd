@@ -9,6 +9,12 @@ extends PlayerInput
 ## PlayerInput base defaults — preserving the old EffectHandler behavior where
 ## prompts auto-resolved without a UI attached.
 ##
+## Every resolve_*() names the seat answering; an answer whose seat was not
+## asked the pending decision is dropped (warned), never matched by kind
+## alone (hunterdurbin/godzilla-sim-issue-tracker#336). The seat asked is the
+## request's `player_id` (confirm_step's: the turn player, which
+## `confirmation_requested` carries like every other prompt).
+##
 ## Resolution is safe in either order: a handler may call resolve_*()
 ## synchronously during the request emit (the answer is recorded before the
 ## await starts) or any number of frames later.
@@ -28,9 +34,16 @@ signal opponent_choice_requested(player_id: int, candidates: Array[int], prompt:
 signal deck_arrange_requested(player_id: int, cards: Array[Dictionary], prompt: String)
 signal cards_revealed_requested(player_id: int, cards: Array[Dictionary], title: String)
 signal monster_rankup_requested(player_id: int, monsters: Array[Dictionary], valid_indices: Array[int], prompt: String)
-signal confirmation_requested(prompt: String, setting: String)
+signal confirmation_requested(player_id: int, prompt: String, setting: String)
 
-## Pending decisions keyed by kind: key -> {"resolved": bool, "value": Variant}.
+## The engine took the answer to decision `kind` asked of `seat` and moved
+## on (emitted inside the engine's flow, before it goes on: a listener that
+## closes a prompt still open for it defers the work). Not emitted when
+## teardown resumes a decision.
+signal decision_settled(kind: String, seat: int)
+
+## Pending decisions keyed by kind: key -> {"resolved": bool, "value":
+## Variant, "seat": int (the seat asked; only its answer resolves it)}.
 var _pending: Dictionary = {}
 signal _answer_delivered()
 
@@ -67,7 +80,7 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 		return -1
 	if _torn_down or choice_requested.get_connections().is_empty():
 		return super(player_id, options, prompt)
-	_open("choice")
+	_open("choice", player_id)
 	choice_requested.emit(player_id, options, prompt)
 	var answer: Variant = await _take("choice")
 	return super(player_id, options, prompt) if _torn_down else answer
@@ -76,7 +89,7 @@ func choose_option(player_id: int, options: Array[String], prompt: String) -> in
 func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> Dictionary:
 	if _torn_down or deck_search_requested.get_connections().is_empty():
 		return super(player_id, matching, all_cards, prompt, allow_skip)
-	_open("deck_search")
+	_open("deck_search", player_id)
 	deck_search_requested.emit(player_id, matching, all_cards, prompt, allow_skip)
 	var answer: Variant = await _take("deck_search")
 	return super(player_id, matching, all_cards, prompt, allow_skip) if _torn_down else answer
@@ -85,7 +98,7 @@ func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[
 func select_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> Array[Dictionary]:
 	if _torn_down or card_select_requested.get_connections().is_empty():
 		return super(player_id, matching, all_cards, prompt, min_count, max_count)
-	_open("card_select")
+	_open("card_select", player_id)
 	card_select_requested.emit(player_id, matching, all_cards, prompt, min_count, max_count)
 	var answer: Variant = await _take("card_select")
 	return super(player_id, matching, all_cards, prompt, min_count, max_count) if _torn_down else answer
@@ -94,7 +107,7 @@ func select_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[
 func choose_hand_discards(player_id: int, count: int, hand_size: int) -> Array[int]:
 	if _torn_down or hand_discard_requested.get_connections().is_empty():
 		return super(player_id, count, hand_size)
-	_open("hand_discard")
+	_open("hand_discard", player_id)
 	hand_discard_requested.emit(player_id, count)
 	var answer: Variant = await _take("hand_discard")
 	return super(player_id, count, hand_size) if _torn_down else answer
@@ -103,7 +116,7 @@ func choose_hand_discards(player_id: int, count: int, hand_size: int) -> Array[i
 func select_hand_card(player_id: int, valid_indices: Array[int], prompt: String, allow_skip: bool) -> int:
 	if _torn_down or hand_card_selection_requested.get_connections().is_empty():
 		return super(player_id, valid_indices, prompt, allow_skip)
-	_open("hand_card_selection")
+	_open("hand_card_selection", player_id)
 	hand_card_selection_requested.emit(player_id, valid_indices, prompt, allow_skip)
 	var answer: Variant = await _take("hand_card_selection")
 	return super(player_id, valid_indices, prompt, allow_skip) if _torn_down else answer
@@ -112,7 +125,7 @@ func select_hand_card(player_id: int, valid_indices: Array[int], prompt: String,
 func select_zone(player_id: int, target_player_id: int, valid_zones: Array[int], prompt: String, allow_skip: bool, max_rank: int = -1) -> int:
 	if _torn_down or zone_target_requested.get_connections().is_empty():
 		return super(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
-	_open("zone_target")
+	_open("zone_target", player_id)
 	zone_target_requested.emit(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank)
 	var answer: Variant = await _take("zone_target")
 	return super(player_id, target_player_id, valid_zones, prompt, allow_skip, max_rank) if _torn_down else answer
@@ -121,7 +134,7 @@ func select_zone(player_id: int, target_player_id: int, valid_zones: Array[int],
 func select_zones(player_id: int, target_player_id: int, valid_zones: Array[int], count: int, up_to: bool, prompt: String, constraints: Dictionary = {}) -> Array[int]:
 	if _torn_down or zones_target_requested.get_connections().is_empty():
 		return super(player_id, target_player_id, valid_zones, count, up_to, prompt, constraints)
-	_open("zones_target")
+	_open("zones_target", player_id)
 	zones_target_requested.emit(player_id, target_player_id, valid_zones, count, up_to, prompt, constraints)
 	var answer: Variant = await _take("zones_target")
 	return super(player_id, target_player_id, valid_zones, count, up_to, prompt, constraints) if _torn_down else answer
@@ -130,7 +143,7 @@ func select_zones(player_id: int, target_player_id: int, valid_zones: Array[int]
 func select_strategy(player_id: int, target_player_id: int, valid_indices: Array[int], prompt: String) -> int:
 	if _torn_down or strategy_target_requested.get_connections().is_empty():
 		return super(player_id, target_player_id, valid_indices, prompt)
-	_open("strategy_target")
+	_open("strategy_target", player_id)
 	strategy_target_requested.emit(player_id, target_player_id, valid_indices, prompt)
 	var answer: Variant = await _take("strategy_target")
 	return super(player_id, target_player_id, valid_indices, prompt) if _torn_down else answer
@@ -139,7 +152,7 @@ func select_strategy(player_id: int, target_player_id: int, valid_indices: Array
 func choose_opponent(player_id: int, candidates: Array[int], prompt: String, kind: PlayerInput.OpponentChoice) -> int:
 	if _torn_down or candidates.size() < 2 or opponent_choice_requested.get_connections().is_empty():
 		return super(player_id, candidates, prompt, kind)
-	_open("opponent_choice")
+	_open("opponent_choice", player_id)
 	opponent_choice_requested.emit(player_id, candidates, prompt, kind)
 	var answer: Variant = await _take("opponent_choice")
 	return super(player_id, candidates, prompt, kind) if _torn_down else answer
@@ -148,7 +161,7 @@ func choose_opponent(player_id: int, candidates: Array[int], prompt: String, kin
 func arrange_deck(player_id: int, cards: Array[Dictionary], prompt: String) -> Dictionary:
 	if _torn_down or deck_arrange_requested.get_connections().is_empty():
 		return super(player_id, cards, prompt)
-	_open("deck_arrange")
+	_open("deck_arrange", player_id)
 	deck_arrange_requested.emit(player_id, cards, prompt)
 	var answer: Variant = await _take("deck_arrange")
 	return super(player_id, cards, prompt) if _torn_down else answer
@@ -157,7 +170,7 @@ func arrange_deck(player_id: int, cards: Array[Dictionary], prompt: String) -> D
 func acknowledge_reveal(player_id: int, cards: Array[Dictionary], title: String) -> void:
 	if _torn_down or cards_revealed_requested.get_connections().is_empty():
 		return
-	_open("cards_revealed")
+	_open("cards_revealed", player_id)
 	cards_revealed_requested.emit(player_id, cards, title)
 	await _take("cards_revealed")
 
@@ -165,75 +178,78 @@ func acknowledge_reveal(player_id: int, cards: Array[Dictionary], title: String)
 func choose_rankup(player_id: int, monsters: Array[Dictionary], valid_indices: Array[int], prompt: String) -> int:
 	if _torn_down or monster_rankup_requested.get_connections().is_empty():
 		return super(player_id, monsters, valid_indices, prompt)
-	_open("monster_rankup")
+	_open("monster_rankup", player_id)
 	monster_rankup_requested.emit(player_id, monsters, valid_indices, prompt)
 	var answer: Variant = await _take("monster_rankup")
 	return super(player_id, monsters, valid_indices, prompt) if _torn_down else answer
 
 
-func confirm_step(_player_id: int, prompt: String, setting: String) -> void:
+func confirm_step(player_id: int, prompt: String, setting: String) -> void:
 	if _torn_down or confirmation_requested.get_connections().is_empty():
 		return
-	_open("confirmation")
-	confirmation_requested.emit(prompt, setting)
+	_open("confirmation", player_id)
+	confirmation_requested.emit(player_id, prompt, setting)
 	await _take("confirmation")
 
 
 # --- Resolve callbacks (presentation-facing; names kept from the old API) ---
+#
+# Each takes the seat answering first: the answer resolves the pending
+# decision of its kind only when that decision was asked of `seat`
+# (hunterdurbin/godzilla-sim-issue-tracker#336). A late answer from another
+# seat — a bot's after its delay, a stale overlay — is dropped with a
+# warning instead of resolving whichever seat's prompt of that kind is open.
 
-func resolve_choice(index: int) -> void:
-	_deliver("choice", index)
-
-
-func resolve_deck_search(selected_card: Dictionary) -> void:
-	_deliver("deck_search", selected_card)
-
-
-func resolve_card_select(selected: Array[Dictionary]) -> void:
-	_deliver("card_select", selected)
+func resolve_choice(seat: int, index: int) -> void:
+	_deliver("choice", seat, index)
 
 
-## player_id is accepted for signature compatibility with the old
-## EffectHandler.resolve_hand_discard; the awaiting caller already knows
-## whose hand is being discarded.
-func resolve_hand_discard(_player_id: int, hand_indices: Array[int]) -> void:
-	_deliver("hand_discard", hand_indices)
+func resolve_deck_search(seat: int, selected_card: Dictionary) -> void:
+	_deliver("deck_search", seat, selected_card)
 
 
-func resolve_hand_card_selection(hand_index: int) -> void:
-	_deliver("hand_card_selection", hand_index)
+func resolve_card_select(seat: int, selected: Array[Dictionary]) -> void:
+	_deliver("card_select", seat, selected)
 
 
-func resolve_zone_target(zone_index: int) -> void:
-	_deliver("zone_target", zone_index)
+func resolve_hand_discard(seat: int, hand_indices: Array[int]) -> void:
+	_deliver("hand_discard", seat, hand_indices)
 
 
-func resolve_zones_target(zone_indices: Array[int]) -> void:
-	_deliver("zones_target", zone_indices)
+func resolve_hand_card_selection(seat: int, hand_index: int) -> void:
+	_deliver("hand_card_selection", seat, hand_index)
 
 
-func resolve_strategy_target(strategy_index: int) -> void:
-	_deliver("strategy_target", strategy_index)
+func resolve_zone_target(seat: int, zone_index: int) -> void:
+	_deliver("zone_target", seat, zone_index)
 
 
-func resolve_opponent_choice(chosen_player_id: int) -> void:
-	_deliver("opponent_choice", chosen_player_id)
+func resolve_zones_target(seat: int, zone_indices: Array[int]) -> void:
+	_deliver("zones_target", seat, zone_indices)
 
 
-func resolve_deck_arrange(keep: Array[Dictionary], discard: Array[Dictionary]) -> void:
-	_deliver("deck_arrange", {"keep": keep, "discard": discard})
+func resolve_strategy_target(seat: int, strategy_index: int) -> void:
+	_deliver("strategy_target", seat, strategy_index)
 
 
-func resolve_cards_revealed() -> void:
-	_deliver("cards_revealed", null)
+func resolve_opponent_choice(seat: int, chosen_player_id: int) -> void:
+	_deliver("opponent_choice", seat, chosen_player_id)
 
 
-func resolve_monster_rankup(index: int) -> void:
-	_deliver("monster_rankup", index)
+func resolve_deck_arrange(seat: int, keep: Array[Dictionary], discard: Array[Dictionary]) -> void:
+	_deliver("deck_arrange", seat, {"keep": keep, "discard": discard})
 
 
-func resolve_confirmation() -> void:
-	_deliver("confirmation", null)
+func resolve_cards_revealed(seat: int) -> void:
+	_deliver("cards_revealed", seat, null)
+
+
+func resolve_monster_rankup(seat: int, index: int) -> void:
+	_deliver("monster_rankup", seat, index)
+
+
+func resolve_confirmation(seat: int) -> void:
+	_deliver("confirmation", seat, null)
 
 
 ## True if a decision of the given kind is awaiting an answer (diagnostics).
@@ -241,22 +257,32 @@ func pending_kinds() -> Array:
 	return _pending.keys()
 
 
+## The seat the pending decision of `key` was asked of; -1 when none is
+## pending.
+func pending_seat(key: String) -> int:
+	return int(_pending[key]["seat"]) if _pending.has(key) else -1
+
+
 # --- Internals ---
 
-func _open(key: String) -> void:
-	_pending[key] = {"resolved": false, "value": null}
+func _open(key: String, seat: int) -> void:
+	_pending[key] = {"resolved": false, "value": null, "seat": seat}
 
 
-func _deliver(key: String, value: Variant) -> void:
+func _deliver(key: String, seat: int, value: Variant) -> void:
 	if _torn_down:
 		# Late resolve after match teardown (e.g. a bot SceneTreeTimer that
 		# outlived the scene) — expected, drop silently.
 		return
 	if not _pending.has(key):
-		push_warning("[PlayerInput] Unsolicited resolve for '%s' ignored" % key)
+		push_warning("[PlayerInput] Unsolicited resolve for '%s' (seat %d) ignored" % [key, seat])
+		return
+	if int(_pending[key]["seat"]) != seat:
+		push_warning("[PlayerInput] Resolve for '%s' from seat %d ignored: seat %d's is pending" % [
+				key, seat, int(_pending[key]["seat"])])
 		return
 	if _pending[key]["resolved"]:
-		push_warning("[PlayerInput] Duplicate resolve for '%s' ignored" % key)
+		push_warning("[PlayerInput] Duplicate resolve for '%s' (seat %d) ignored" % [key, seat])
 		return
 	_pending[key]["resolved"] = true
 	_pending[key]["value"] = value
@@ -264,12 +290,15 @@ func _deliver(key: String, value: Variant) -> void:
 
 
 ## The answer to decision `key` once delivered; null when teardown resumes it
-## (the caller then answers with its PlayerInput default).
+## (the caller then answers with its PlayerInput default). Emits
+## `decision_settled` as the engine takes the answer.
 func _take(key: String) -> Variant:
 	while not _torn_down and not _pending[key]["resolved"]:
 		await _answer_delivered
 	if _torn_down:
 		return null
 	var value: Variant = _pending[key]["value"]
+	var seat: int = int(_pending[key]["seat"])
 	_pending.erase(key)
+	decision_settled.emit(key, seat)
 	return value

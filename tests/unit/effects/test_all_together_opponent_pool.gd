@@ -261,7 +261,7 @@ func test_signal_input_emits_the_request_and_takes_the_answer() -> void:
 	pin.opponent_choice_requested.connect(
 		func(pid: int, candidates: Array[int], _prompt: String, kind: PlayerInput.OpponentChoice) -> void:
 			asked.append([pid, candidates, kind])
-			pin.resolve_opponent_choice(candidates[1]))
+			pin.resolve_opponent_choice(pid, candidates[1]))
 	var answer: int = await pin.choose_opponent(0, [1, 2, 3] as Array[int], "pick",
 			PlayerInput.OpponentChoice.TARGET_BOARD)
 	assert_int(answer).is_equal(2)

@@ -149,6 +149,13 @@ hunterdurbin/godzilla-sim-issue-tracker#269). Test fixtures:
   (`scripts/bot/bot_player.gd`, `scenes/board/modules/selection_controller.gd`,
   `scripts/session/effect_ui_router.gd`).
   `scripts/tools/check_player_input_contract.py` fails on any one missed.
+- **Seat-matched answers**: every SignalPlayerInput `resolve_*` takes the
+  answering seat first; a pending decision remembers the seat it asked (the
+  request's `player_id`; `confirm_step`'s turn player) and drops an answer
+  from any other seat with a warning, instead of matching by kind
+  (hunterdurbin/godzilla-sim-issue-tracker#336). Taking an answer emits
+  `decision_settled(kind, seat)` (callers: `scripts/session/README.md` §
+  The send port).
 - Engine code awaits `input.*` — base PlayerInput methods are sync,
   SignalPlayerInput / LessonPlayerInput overrides are coroutines, so
   `await input.*` sites carry `@warning_ignore("redundant_await")`. Besides
