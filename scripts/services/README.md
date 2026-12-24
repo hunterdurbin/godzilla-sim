@@ -52,6 +52,14 @@ whose install dir is writable. Every other case (Flatpak, mobile, editor,
 read-only dir, or any install failure) falls back to opening the download in
 the browser.
 
+**macOS App Translocation.** A quarantined, ad-hoc-signed bundle launched
+from where it was unzipped (e.g. `~/Downloads`) runs from a read-only nullfs
+mount at `$TMPDIR/AppTranslocation/<UUID>/d/X.app`. `install_target()` maps
+that back to the original bundle via the `mount` table
+(`translocated_original()`), so the swap targets the real install. The
+replacement bundle is written by the game (no quarantine xattr), so the
+relaunched build isn't translocated again.
+
 1. **Download.** Fetch the platform zip to `<install dir>/.update_staging/pkg.zip`.
    Staging lives next to the install, so the final rename stays on one filesystem.
 2. **Verify.** Check the size, and the sha256 when GitHub supplies a `digest`.
