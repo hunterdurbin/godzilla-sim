@@ -591,6 +591,13 @@ func has_minimized() -> bool:
 	return _minimize_chip != null and _minimize_chip.visible
 
 
+## Drop the chip when it holds `overlay` (its prompt closed unanswered:
+## nothing to show again).
+func drop_minimized(overlay: Control) -> void:
+	if _minimized_overlay == overlay:
+		_clear_minimize_chip()
+
+
 ## The chip's press, B / Esc on the board: show the held prompt again.
 func restore_minimized() -> void:
 	var overlay := _minimized_overlay

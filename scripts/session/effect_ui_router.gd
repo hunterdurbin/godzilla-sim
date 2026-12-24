@@ -152,6 +152,14 @@ var board_asks: Node
 var play_cue: Callable = _play_action_required
 
 var _handlers: Dictionary = {}
+## Gallery key -> Callable() that hides its overlay unanswered
+## (`register_closer`).
+var _closers: Dictionary = {}
+## The gallery prompts shown on this board and not yet answered through it,
+## one per key: key -> {"seat", "token"} (`_note_gallery_shown`). Per key, so
+## a stale prompt still closes when another kind's shows in the same frame.
+var _gallery_open: Dictionary = {}
+var _gallery_token: int = 0
 
 
 func _ready() -> void:
@@ -171,6 +179,20 @@ func register_handler(key: String, handler: Callable) -> void:
 	if not _GALLERY_KEYS.has(key):
 		push_warning("[EffectUIRouter] Unknown handler key: %s" % key)
 	_handlers[key] = handler
+
+
+## Hide a gallery overlay the engine moves past (`_on_decision_settled`) on
+## `pin`'s `decision_settled`; the session's input on `_bind`. Idempotent.
+func watch_decisions(pin: SignalPlayerInput) -> void:
+	if not pin.decision_settled.is_connected(_on_decision_settled):
+		pin.decision_settled.connect(_on_decision_settled)
+
+
+## Register how to hide gallery `key`'s overlay unanswered, for a prompt the
+## engine has moved past (`_on_decision_settled`). Optional: a key without
+## one leaves its overlay as it is.
+func register_closer(key: String, closer: Callable) -> void:
+	_closers[key] = closer
 
 
 ## Connect request signals for every registered key and, with `board_asks`,
@@ -206,6 +228,7 @@ func _bind() -> void:
 		var cb: Callable = signal_map[key][1]
 		if not sig.is_connected(cb):
 			sig.connect(cb)
+	watch_decisions(pin)
 
 	# Dedicated server only: mirror the pending-effect stack to every client.
 	# Local boards (solo / P2P host) broadcast it themselves via
@@ -321,6 +344,7 @@ func _show_banner() -> void:
 ## A rematch (the session's match_reset): a mid-effect banner must not
 ## outlive its match.
 func _on_match_reset() -> void:
+	_gallery_open = {}
 	_hide_banner()
 
 
@@ -386,7 +410,7 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 	if _is_automated_seat(player_id):
 		# A lesson's scripted seat: nobody here views it and nothing else
 		# answers it; auto-resolve so the engine continues.
-		session.commands.resolve_cards_revealed()
+		session.commands.resolve_cards_revealed(player_id)
 		return
 	if _viewer() < 0:
 		# Dedicated server: a reveal is public, so push a display-only copy to
@@ -398,13 +422,15 @@ func _on_cards_revealed_requested(player_id: int, cards: Array, title: String) -
 		for peer_id in net.peer_player_map:
 			multiplayer_sync._rpc_ability_banner.rpc_id(peer_id, summary.get("card_id", ""), summary.get("label", ""))
 			multiplayer_sync._rpc_cards_revealed_shown.rpc_id(peer_id, ids_json, title)
-		session.commands.resolve_cards_revealed.call_deferred()
+		session.commands.resolve_cards_revealed.call_deferred(player_id)
 		return
 	# A reveal is public: show it on the local board (blocking — dismissing
 	# resolves the engine) and push a display-only copy to each remote player so
-	# both sides see the revealed cards. Networked, whoever was asked, the
-	# local board's dismissal is its own seat's; hotseat, the asked seat's.
-	show_cards_revealed(cards, title, -1 if is_multiplayer else player_id)
+	# both sides see the revealed cards. Only this (the host's) board's
+	# dismissal resolves it, so it answers for the asked seat even when a
+	# remote player was asked (the engine takes only that seat's answer,
+	# hunterdurbin/godzilla-sim-issue-tracker#336).
+	show_cards_revealed(cards, title, player_id)
 	if is_multiplayer:
 		var revealed_json := JSON.stringify(StateCodec.cards_to_ids(cards))
 		var summary := _active_summary()
@@ -587,41 +613,79 @@ func _play_action_required() -> void:
 # in a local two-player game seat 1 answers as seat 1. The client RPC path
 # passes none: a prompt RPC'd to this peer is its local seat's (-1).
 
-func _show(key: String, args: Array) -> void:
+func _show(key: String, args: Array, seat: int) -> void:
 	var handler: Callable = _handlers.get(key, Callable())
 	if handler.is_valid():
+		_note_gallery_shown(key, seat)
 		handler.callv(args)
 	else:
 		push_warning("[EffectUIRouter] No handler registered for '%s'" % key)
 
 
+## Gallery `key` is now shown for `seat`'s answer (replacing an earlier one
+## of that key).
+func _note_gallery_shown(key: String, seat: int) -> void:
+	_gallery_token += 1
+	_gallery_open[key] = {"seat": seat, "token": _gallery_token}
+
+
+## The engine took an answer to `kind` asked of `seat` and moved on
+## (SignalPlayerInput.decision_settled; host / solo): a gallery overlay still
+## shown for it after this frame — answered some other way than through it —
+## hides unanswered, so nothing stays on screen
+## (hunterdurbin/godzilla-sim-issue-tracker#336). Deferred: the overlay's own
+## accepted answer forgets it first (`_answer`), and the engine may show that
+## seat's next prompt of the same kind meanwhile (a new token: it stays). The
+## ability banner hides with it only when no other gallery prompt is still
+## shown (a newer prompt owns the banner).
+func _on_decision_settled(kind: String, seat: int) -> void:
+	var shown: Dictionary = _gallery_open.get(kind, {})
+	if not shown.is_empty() and int(shown["seat"]) == seat:
+		_close_gallery_if_still_open.call_deferred(kind, int(shown["token"]))
+
+
+func _close_gallery_if_still_open(key: String, token: int) -> void:
+	var shown: Dictionary = _gallery_open.get(key, {})
+	if shown.is_empty() or int(shown["token"]) != token:
+		return
+	_gallery_open.erase(key)
+	push_warning("[EffectUIRouter] closing the %s overlay: the engine moved past it" % key)
+	if _gallery_open.is_empty():
+		_hide_banner()
+	var closer: Callable = _closers.get(key, Callable())
+	if closer.is_valid():
+		closer.call()
+
+
 func show_deck_search(matching: Array, all_cards: Array, prompt: String, allow_skip: bool, seat: int = -1) -> void:
 	_show_banner()
 	_show("deck_search", [matching, all_cards, _translate(prompt), allow_skip,
-			_answer_deck_search.bind(_answer_seat(seat))])
+			_answer_deck_search.bind(_answer_seat(seat))], _answer_seat(seat))
 
 
 func show_deck_arrange(cards: Array, prompt: String, seat: int = -1) -> void:
 	_show_banner()
-	_show("deck_arrange", [cards, _translate(prompt), _answer_deck_arrange.bind(_answer_seat(seat))])
+	_show("deck_arrange", [cards, _translate(prompt), _answer_deck_arrange.bind(_answer_seat(seat))],
+			_answer_seat(seat))
 
 
 func show_card_select(matching: Array, all_cards: Array, prompt: String, min_count: int, max_count: int,
 		seat: int = -1) -> void:
 	_show_banner()
 	_show("card_select", [matching, all_cards, _translate(prompt), min_count, max_count,
-			_answer_card_select.bind(_answer_seat(seat))])
+			_answer_card_select.bind(_answer_seat(seat))], _answer_seat(seat))
 
 
 func show_cards_revealed(cards: Array, title: String, seat: int = -1) -> void:
 	var handler: Callable = _handlers.get("cards_revealed", Callable())
 	if handler.is_valid():
 		_show_banner()
+		_note_gallery_shown("cards_revealed", _answer_seat(seat))
 		handler.call(cards, _translate(title), _answer_cards_revealed.bind(_answer_seat(seat)))
 	else:
 		# No overlay: don't stall the engine.
 		_hide_banner()
-		session.commands.resolve_cards_revealed()
+		session.commands.resolve_cards_revealed(_answer_seat(seat))
 
 
 ## Rank-up cues when the prompted seat is not the turn seat
@@ -632,7 +696,8 @@ func show_monster_rankup(monsters: Array, valid_indices: Array, prompt: String, 
 	var typed: Array[int] = []
 	for v in valid_indices:
 		typed.append(int(v))
-	_show("monster_rankup", [monsters, typed, _translate(prompt), _answer_monster_rankup.bind(_answer_seat(seat))])
+	_show("monster_rankup", [monsters, typed, _translate(prompt), _answer_monster_rankup.bind(_answer_seat(seat))],
+			_answer_seat(seat))
 
 
 ## The seat a shown prompt's answer is tagged with: `seat`, or the viewer's
@@ -657,6 +722,7 @@ func _answer(seat: int, prompt: StringName, value: Variant, close: Callable) -> 
 	var intent := BoardIntent.answer(seat, prompt, _ANSWER_SOURCES[prompt])
 	intent.value = value
 	var close_prompt := func() -> void:
+		_gallery_open.erase(String(prompt))
 		_hide_banner()
 		if close.is_valid():
 			close.call()

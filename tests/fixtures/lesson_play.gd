@@ -207,7 +207,7 @@ func _on_zone_pick(pid: int, target: int, zones: Array[int], _prompt: String, _s
 	if pid != HUMAN:
 		return # the scripted seat answers from its own script
 	picks.append([pid, target, zones.duplicate()])
-	runner.input.resolve_zone_target.call_deferred(zone_index)
+	runner.input.resolve_zone_target.call_deferred(pid, zone_index)
 
 
 ## Answer each card search the engine puts to the human with the offered
@@ -226,10 +226,10 @@ func _on_search(pid: int, matching: Array[Dictionary], _all: Array[Dictionary], 
 	searches.append(base_ids(matching))
 	for card in matching:
 		if CardUtils.base_id(card) == card_id:
-			runner.input.resolve_deck_search.call_deferred(card)
+			runner.input.resolve_deck_search.call_deferred(pid, card)
 			return
 	push_error("answer_search_with: %s not offered (offered %s)" % [card_id, base_ids(matching)])
-	runner.input.resolve_deck_search.call_deferred({})
+	runner.input.resolve_deck_search.call_deferred(pid, {})
 
 
 ## Append the countering seat to `countered` each time a counter succeeds

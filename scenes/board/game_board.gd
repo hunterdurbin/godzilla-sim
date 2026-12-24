@@ -292,6 +292,18 @@ func _ready() -> void:
 	_router.register_handler("card_select", card_pool_select_overlay.show_prompt)
 	_router.register_handler("monster_rankup", _show_monster_rankup)
 	_router.register_handler("cards_revealed", zone_stack_view_overlay.show_revealed)
+	# A gallery prompt the engine moved past without its answer hides
+	# (hunterdurbin/godzilla-sim-issue-tracker#336).
+	_router.register_closer("deck_search", _close_stale_gallery.bind(deck_search_overlay,
+			deck_search_overlay.close_unanswered))
+	_router.register_closer("deck_arrange", _close_stale_gallery.bind(deck_arrange_overlay,
+			deck_arrange_overlay.close_unanswered))
+	_router.register_closer("card_select", _close_stale_gallery.bind(card_pool_select_overlay,
+			card_pool_select_overlay.close_unanswered))
+	_router.register_closer("monster_rankup", _close_stale_gallery.bind(monster_deck_view_overlay,
+			_close_stale_rankup))
+	_router.register_closer("cards_revealed", _close_stale_gallery.bind(zone_stack_view_overlay,
+			zone_stack_view_overlay.close_revealed_unanswered))
 	# Board prompts served by BoardAsks: the router opens a local seat's
 	# ask on them and RPCs a remote seat's (hunterdurbin/godzilla-sim-issue-tracker#259,
 	# hunterdurbin/godzilla-sim-issue-tracker#278).
@@ -895,6 +907,21 @@ func _show_monster_rankup(monsters: Array, valid_indices: Array[int], prompt: St
 			return resolve_cb.call(index, func() -> void:
 				btn_confirm.disabled = true
 				close.call()))
+
+
+## The rank-up overlay closed unanswered: as its answer's close, Confirm
+## off — unless the advance confirmation has it.
+func _close_stale_rankup() -> void:
+	if not _awaiting_confirmation:
+		btn_confirm.disabled = true
+	monster_deck_view_overlay.cleanup_rankup()
+
+
+## EffectUIRouter closer: `close` hides `overlay` unanswered, and the
+## minimize chip lets go of it if it holds it.
+func _close_stale_gallery(overlay: Control, close: Callable) -> void:
+	close.call()
+	look.drop_minimized(overlay)
 
 
 # --- Hooks called by MultiplayerSync while applying received state ---

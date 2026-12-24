@@ -245,19 +245,19 @@ func test_the_step_confirmation_goes_to_the_turn_seat_by_kind() -> void:
 	var pin: SignalPlayerInput = _session.turn_manager.player_input
 
 	_route_at(REMOTE)
-	pin.confirmation_requested.emit("STR_DRAW", "auto_draw")
+	pin.confirmation_requested.emit(_session.match.current_seat(), "STR_DRAW", "auto_draw")
 	assert_array(_sent_to(1, "_rpc_confirmation_requested")).is_equal([[1, "_rpc_confirmation_requested", "STR_DRAW", "auto_draw"]])
 	assert_str(_sync._pending_interaction.get("method", "")).is_equal("confirmation")
 	assert_array(_seats.calls).is_empty()
 
 	_route_at(LOCAL)
-	pin.confirmation_requested.emit("STR_DRAW", "auto_draw")
+	pin.confirmation_requested.emit(_session.match.current_seat(), "STR_DRAW", "auto_draw")
 	assert_array(_seats.calls).is_equal([["confirmation", 1, "STR_DRAW", "auto_draw"]])
 	assert_array(_sync.sent).is_empty()
 
 	for automated: TableView.SeatKind in [BOT, SCRIPTED]:
 		_route_at(automated)
-		pin.confirmation_requested.emit("STR_DRAW", "auto_draw")
+		pin.confirmation_requested.emit(_session.match.current_seat(), "STR_DRAW", "auto_draw")
 		assert_array(_seats.calls).is_empty()
 		assert_array(_sync.sent).is_empty()
 

@@ -39,9 +39,9 @@ extends Node
 ## Every run also writes `causes.txt` into the shots dir: the card-flight
 ## causes (CardFlight.CAUSES) the engine emitted during the scenario, one per
 ## line (animation_smoke.sh checks them against the full list).
-## Answering a prompt through tm.player_input.resolve_* resolves the engine
-## but leaves its UI overlay open (close_overlays() only presses "close"
-## buttons).
+## Answering a prompt through tm.player_input.resolve_*(seat, …) resolves
+## the engine; the board closes the prompt's ask / overlay a frame later
+## (decision_settled; close_overlays() only presses "close" buttons).
 
 const SettingsOverride := preload("res://tests/ui/settings_override.gd")
 

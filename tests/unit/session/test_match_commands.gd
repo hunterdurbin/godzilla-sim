@@ -16,41 +16,41 @@ class RecordingTurnManager extends TurnManager:
 class RecordingInput extends SignalPlayerInput:
 	var calls: Array = []
 
-	func resolve_choice(index: int) -> void:
-		calls.append(["choice", index])
+	func resolve_choice(seat: int, index: int) -> void:
+		calls.append(["choice", seat, index])
 
-	func resolve_deck_search(selected_card: Dictionary) -> void:
-		calls.append(["deck_search", selected_card])
+	func resolve_deck_search(seat: int, selected_card: Dictionary) -> void:
+		calls.append(["deck_search", seat, selected_card])
 
-	func resolve_card_select(selected: Array[Dictionary]) -> void:
-		calls.append(["card_select", selected])
+	func resolve_card_select(seat: int, selected: Array[Dictionary]) -> void:
+		calls.append(["card_select", seat, selected])
 
-	func resolve_hand_discard(player_id: int, hand_indices: Array[int]) -> void:
-		calls.append(["hand_discard", player_id, hand_indices])
+	func resolve_hand_discard(seat: int, hand_indices: Array[int]) -> void:
+		calls.append(["hand_discard", seat, hand_indices])
 
-	func resolve_hand_card_selection(hand_index: int) -> void:
-		calls.append(["hand_card_selection", hand_index])
+	func resolve_hand_card_selection(seat: int, hand_index: int) -> void:
+		calls.append(["hand_card_selection", seat, hand_index])
 
-	func resolve_zone_target(zone_index: int) -> void:
-		calls.append(["zone_target", zone_index])
+	func resolve_zone_target(seat: int, zone_index: int) -> void:
+		calls.append(["zone_target", seat, zone_index])
 
-	func resolve_zones_target(zone_indices: Array[int]) -> void:
-		calls.append(["zones_target", zone_indices])
+	func resolve_zones_target(seat: int, zone_indices: Array[int]) -> void:
+		calls.append(["zones_target", seat, zone_indices])
 
-	func resolve_strategy_target(strategy_index: int) -> void:
-		calls.append(["strategy_target", strategy_index])
+	func resolve_strategy_target(seat: int, strategy_index: int) -> void:
+		calls.append(["strategy_target", seat, strategy_index])
 
-	func resolve_deck_arrange(keep: Array[Dictionary], discard: Array[Dictionary]) -> void:
-		calls.append(["deck_arrange", keep, discard])
+	func resolve_deck_arrange(seat: int, keep: Array[Dictionary], discard: Array[Dictionary]) -> void:
+		calls.append(["deck_arrange", seat, keep, discard])
 
-	func resolve_cards_revealed() -> void:
-		calls.append(["cards_revealed"])
+	func resolve_cards_revealed(seat: int) -> void:
+		calls.append(["cards_revealed", seat])
 
-	func resolve_monster_rankup(index: int) -> void:
-		calls.append(["monster_rankup", index])
+	func resolve_monster_rankup(seat: int, index: int) -> void:
+		calls.append(["monster_rankup", seat, index])
 
-	func resolve_confirmation() -> void:
-		calls.append(["confirmation"])
+	func resolve_confirmation(seat: int) -> void:
+		calls.append(["confirmation", seat])
 
 
 ## Records what would go on the wire instead of sending it.
@@ -96,32 +96,32 @@ func test_local_answers_each_engine_choice_through_player_input() -> void:
 	var card := {"id": "C-1_0_0"}
 	var other := {"id": "C-2_0_1"}
 
-	commands.resolve_confirmation()
-	commands.resolve_choice(1)
-	commands.resolve_deck_search(card)
-	commands.resolve_deck_arrange([card] as Array[Dictionary], [other] as Array[Dictionary])
-	commands.resolve_card_select([card] as Array[Dictionary])
-	commands.resolve_cards_revealed()
-	commands.resolve_monster_rankup(2)
+	commands.resolve_confirmation(1)
+	commands.resolve_choice(1, 1)
+	commands.resolve_deck_search(1, card)
+	commands.resolve_deck_arrange(1, [card] as Array[Dictionary], [other] as Array[Dictionary])
+	commands.resolve_card_select(1, [card] as Array[Dictionary])
+	commands.resolve_cards_revealed(1)
+	commands.resolve_monster_rankup(1, 2)
 	commands.resolve_hand_discard(1, [0, 3] as Array[int])
-	commands.resolve_hand_card_selection(-1)
-	commands.resolve_zone_target(4)
-	commands.resolve_zones_target([5, 6] as Array[int])
-	commands.resolve_strategy_target(0)
+	commands.resolve_hand_card_selection(1, -1)
+	commands.resolve_zone_target(1, 4)
+	commands.resolve_zones_target(1, [5, 6] as Array[int])
+	commands.resolve_strategy_target(1, 0)
 
 	assert_array(_input.calls).contains_exactly([
-		["confirmation"],
-		["choice", 1],
-		["deck_search", card],
-		["deck_arrange", [card], [other]],
-		["card_select", [card]],
-		["cards_revealed"],
-		["monster_rankup", 2],
+		["confirmation", 1],
+		["choice", 1, 1],
+		["deck_search", 1, card],
+		["deck_arrange", 1, [card], [other]],
+		["card_select", 1, [card]],
+		["cards_revealed", 1],
+		["monster_rankup", 1, 2],
 		["hand_discard", 1, [0, 3]],
-		["hand_card_selection", -1],
-		["zone_target", 4],
-		["zones_target", [5, 6]],
-		["strategy_target", 0],
+		["hand_card_selection", 1, -1],
+		["zone_target", 1, 4],
+		["zones_target", 1, [5, 6]],
+		["strategy_target", 1, 0],
 	])
 
 
@@ -131,8 +131,8 @@ func test_local_drops_an_answer_without_a_player_input() -> void:
 	_session.player_input = null
 	var commands := LocalMatchCommands.new(_session)
 
-	commands.resolve_choice(1)
-	commands.resolve_cards_revealed()
+	commands.resolve_choice(0, 1)
+	commands.resolve_cards_revealed(0)
 
 	assert_array(_input.calls).is_empty()
 
@@ -169,18 +169,18 @@ func test_remote_sends_each_engine_choice_answer_to_the_host() -> void:
 	var card := {"id": "C-1_0_0", "name": "Card"}
 	var other := {"id": "C-2_0_1"}
 
-	commands.resolve_confirmation()
+	commands.resolve_confirmation(1)
 	commands.resolve_first_player(1)
-	commands.resolve_choice(1)
-	commands.resolve_deck_search(card)
-	commands.resolve_deck_arrange([card] as Array[Dictionary], [other] as Array[Dictionary])
-	commands.resolve_card_select([card, other] as Array[Dictionary])
-	commands.resolve_monster_rankup(2)
+	commands.resolve_choice(1, 1)
+	commands.resolve_deck_search(1, card)
+	commands.resolve_deck_arrange(1, [card] as Array[Dictionary], [other] as Array[Dictionary])
+	commands.resolve_card_select(1, [card, other] as Array[Dictionary])
+	commands.resolve_monster_rankup(1, 2)
 	commands.resolve_hand_discard(1, [0, 3] as Array[int])
-	commands.resolve_hand_card_selection(-1)
-	commands.resolve_zone_target(4)
-	commands.resolve_zones_target([5, 6] as Array[int])
-	commands.resolve_strategy_target(0)
+	commands.resolve_hand_card_selection(1, -1)
+	commands.resolve_zone_target(1, 4)
+	commands.resolve_zones_target(1, [5, 6] as Array[int])
+	commands.resolve_strategy_target(1, 0)
 
 	assert_array(sync.sent).contains_exactly([
 		["_rpc_confirmation_resolved"],
@@ -203,6 +203,6 @@ func test_remote_sends_nothing_for_a_dismissed_reveal() -> void:
 	var sync: RecordingSync = auto_free(RecordingSync.new())
 	var commands := RemoteMatchCommands.new(sync)
 
-	commands.resolve_cards_revealed()
+	commands.resolve_cards_revealed(1)
 
 	assert_array(sync.sent).is_empty()
