@@ -94,9 +94,11 @@ extends Node
 ##
 ## Input (row 13, as amended by hunterdurbin/godzilla-sim-issue-tracker#338):
 ## a person's game action is never held; the queue catches up instead. Every
-## tween it plays runs at the user's speed (the group's `_group_speed`)
-## times a live catch-up factor (`catch_up_factor`, re-read every frame and
-## at each queue change, and set on every running tween's `speed_scale`): by
+## tween it plays (`_tween`: the flights, the stagger delays, a shuffle's
+## jostle) runs at the user's speed (the group's `_group_speed`) times a
+## live catch-up factor (`catch_up_factor`, set on every running tween's
+## `speed_scale` whenever it changes: a group queued or started, `catch_up`,
+## the drain): by
 ## the backlog (`backlog_factor`: the groups waiting behind the one playing;
 ## none waiting = 1), and at CATCH_UP_FACTOR from the moment a person acts
 ## while busy (`catch_up`, BoardInputRouter) until the queue drains — a
@@ -315,11 +317,11 @@ static func showcase_hold_for(animation_mode: int) -> float:
 	return SHOWCASE_HOLD_BY_MODE.get(animation_mode, 0.7)
 
 
-## The catch-up factor for `waiting` groups queued behind the one playing:
-## 1 with none, BACKLOG_STEP more per group, at most CATCH_UP_FACTOR
+## The catch-up factor for `groups_waiting` groups queued behind the one
+## playing: 1 with none, BACKLOG_STEP more per group, at most CATCH_UP_FACTOR
 ## (hunterdurbin/godzilla-sim-issue-tracker#338).
-static func backlog_factor(waiting: int) -> float:
-	return minf(1.0 + BACKLOG_STEP * maxi(waiting, 0), CATCH_UP_FACTOR)
+static func backlog_factor(groups_waiting: int) -> float:
+	return minf(1.0 + BACKLOG_STEP * maxi(groups_waiting, 0), CATCH_UP_FACTOR)
 
 
 ## One queued flight and its places' holds on both ends (§ T4's Trip).
@@ -499,7 +501,6 @@ func _on_engine_flight(flight: Dictionary) -> void:
 ## All Together turn change, a window resize;
 ## hunterdurbin/godzilla-sim-issue-tracker#335).
 func _process(_delta: float) -> void:
-	_retime()
 	for place: FlightPlace in _places_used:
 		place.follow_layout()
 	# A key may be freed (a clear): read it only after is_instance_valid.
@@ -531,10 +532,15 @@ func catch_up() -> void:
 ## while catching up with groups still waiting, else by the backlog
 ## (`backlog_factor`).
 func catch_up_factor() -> float:
-	var waiting := _groups.size()
-	if _catching_up and waiting > 0:
+	if _catching_up and waiting() > 0:
 		return CATCH_UP_FACTOR
-	return backlog_factor(waiting)
+	return backlog_factor(waiting())
+
+
+## How many flight groups wait behind the one playing (or, before the first
+## starts, are queued).
+func waiting() -> int:
+	return _groups.size()
 
 
 ## Set every running tween to the catch-up factor now (`catch_up_factor`).
@@ -544,7 +550,7 @@ func _retime() -> void:
 		return
 	_factor = factor
 	var running: Array[Tween] = []
-	for tween in _tweens:
+	for tween: Tween in _tweens:
 		if tween.is_valid():
 			tween.set_speed_scale(factor)
 			running.append(tween)
@@ -788,7 +794,7 @@ func clear() -> void:
 	_flying.clear()
 	_parked.clear()
 	_landings_left = 0
-	for tween in _tweens:
+	for tween: Tween in _tweens:
 		if tween.is_valid():
 			tween.kill()
 	_tweens.clear()
@@ -991,7 +997,7 @@ func _take_off_jostle(entry: Entry, epoch: int) -> void:
 	if _group_speed > 0.0 and entry.leaving:
 		var pose := entry.leaving.pose(0)
 		if pose.shown and pose.animate.is_valid():
-			var ended: Signal = pose.animate.call(JOSTLE_TIME / (_group_speed * _factor))
+			var ended: Signal = pose.animate.call(JOSTLE_TIME / _group_speed, _tween)
 			if not ended.is_null():
 				await ended
 	_land(entry, 0, null, epoch)

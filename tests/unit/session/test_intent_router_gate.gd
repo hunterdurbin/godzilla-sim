@@ -414,7 +414,7 @@ func test_a_commit_while_flights_play_runs_at_once_and_the_queue_catches_up() ->
 	assert_bool(_router.submit(_choice_answer(1))).is_true()
 	assert_bool(_router.submit(BoardIntent.end_main(0, &"end_main_button"))).is_true()
 
-	assert_array(_board.commands.calls).is_equal([["choice", 1],
+	assert_array(_board.commands.calls).is_equal([["choice", 0, 1],
 			["submit_action", CardEnums.ActionType.PASS, {}]])
 	assert_int(queue.caught_up).is_equal(2)
 	assert_array(_refused).is_empty()

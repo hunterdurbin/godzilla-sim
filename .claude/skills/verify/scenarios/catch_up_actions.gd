@@ -31,7 +31,7 @@ func run(v: Node) -> void:
 	var tree: SceneTree = v.board.get_tree()
 	var watch := func() -> void:
 		_max_factor = maxf(_max_factor, queue.catch_up_factor())
-		_max_backlog = maxi(_max_backlog, queue._groups.size())
+		_max_backlog = maxi(_max_backlog, queue.waiting())
 	tree.process_frame.connect(watch)
 	var on_launch := func(to: Rect2) -> void:
 		_launches.append(to.get_center().y)
@@ -80,7 +80,7 @@ func _gain_rage_three_times(seat: int) -> void:
 		var accepted: bool = v.board.input_router.submit(
 				BoardIntent.play(seat, CardEnums.ActionType.GAIN_RAGE, ids[i], -1, &"verify"))
 		v.note("A seat %d press %d accepted=%s rage %d -> %d busy=%s groups=%d factor=%.2f" % [
-				seat, i + 1, accepted, before, p0.rage, queue.is_busy(), queue._groups.size(),
+				seat, i + 1, accepted, before, p0.rage, queue.is_busy(), queue.waiting(),
 				queue.catch_up_factor()])
 		if not accepted or p0.rage != before + 1:
 			_fail("press %d was not taken at once" % (i + 1))
@@ -141,7 +141,7 @@ func _play_during_bot_flights() -> void:
 	var id := str(battle["id"])
 	var zones: Array[int] = v.board.selection.battle_zones(0, id)
 	v.note("B seat 0 awaits its action busy=%s (at turn %s) groups=%d zones=%s" % [
-			queue.is_busy(), busy_at_turn, queue._groups.size(), zones])
+			queue.is_busy(), busy_at_turn, queue.waiting(), zones])
 	v.shot("b_bot_flights_queued")
 	if zones.is_empty():
 		_fail("no zone for the battle card")
@@ -153,9 +153,8 @@ func _play_during_bot_flights() -> void:
 	for card: Dictionary in v.gs.players[0].hand:
 		in_hand = in_hand or str(card.get("id", "")) == id
 	v.note("B log %s in_hand=%s" % [v.log_tail(3), in_hand])
-	v.note("B play accepted=%s in_zone=%s busy=%s groups=%d factor=%.2f catching_up=%s" % [
-			accepted, in_zone, queue.is_busy(), queue._groups.size(), queue.catch_up_factor(),
-			queue._catching_up])
+	v.note("B play accepted=%s in_zone=%s busy=%s groups=%d factor=%.2f" % [
+			accepted, in_zone, queue.is_busy(), queue.waiting(), queue.catch_up_factor()])
 	if not accepted or not in_zone:
 		_fail("the play during the bot's flights was not taken at once")
 	await v.wait(0.15)

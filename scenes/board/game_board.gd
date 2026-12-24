@@ -354,7 +354,7 @@ func _ready() -> void:
 	# Connect buttons
 	selection.setup()
 	input_router.setup()
-	# The open ask re-derives its own offers on it too (BoardAsks).
+	# The open ask re-derives its own offers on `policy_changed` too (BoardAsks).
 	input_router.policy_changed.connect(refresh_actions)
 	# The controller cursor follows the open ask (mode = AskView.kind).
 	asks.view_changed.connect(_on_ask_view_changed)

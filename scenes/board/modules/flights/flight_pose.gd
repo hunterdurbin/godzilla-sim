@@ -25,8 +25,11 @@ var alpha: float = 1.0
 ## Whether the place is shown: false lands the card with no flight.
 var shown: bool = false
 ## The place's in-place motion there, or an empty Callable for none:
-## `func(duration: float) -> Signal`. The place plays it for `duration`
-## seconds (FlightQueue scales it by speed) and the signal reports its end;
+## `func(duration: float, make_tween: Callable = Callable()) -> Signal`. The
+## place plays it for `duration` seconds (FlightQueue scales it by speed) on
+## a tween from `make_tween` (`func(node: Node) -> Tween`: FlightQueue's,
+## which follow its catch-up factor; unset, the place's own) and the signal
+## reports its end;
 ## an empty Signal when nothing plays (the card lands at once). Only a
 ## shown pose has one, and nothing asks for it at speed Off (§ T4). The one
 ## today: a shuffle's jostle on the deck (DeckPlace.jostle,

@@ -18,9 +18,12 @@ var player_boards: Array[Control] = []
 var _root: Control
 var _queue: FlightQueue
 var _seat0: Control
+var _saved_forced: int = -1
 
 
 func before_test() -> void:
+	# The speed is the queue's own (`speed_override`), whatever the mode.
+	_saved_forced = FlightQueue.forced_mode
 	var script := GDScript.new()
 	script.source_code = BOARD_SOURCE
 	script.reload()
@@ -54,6 +57,7 @@ func before_test() -> void:
 
 func after_test() -> void:
 	_queue.clear()
+	FlightQueue.forced_mode = _saved_forced
 
 
 func _state(hand_ids: Array, deck_size: int) -> PlayerState:
@@ -97,8 +101,10 @@ func _drained() -> void:
 	fail("the flight queue never drained")
 
 
-## The factor the queue's running tweens play at (Tween has no speed_scale
-## getter: `_retime` sets each to `_factor`), checked to have a tween to set.
+## The catch-up factor the queue last set on its running tweens (`_factor`,
+## cached: Tween has no speed_scale getter), once it has a tween running to
+## set it on. What a tween does with it, test_catching_up_cuts_a_showcase_short
+## steps through.
 func _running_factor() -> float:
 	var running := false
 	for tween: Tween in _queue._tweens:
@@ -142,7 +148,7 @@ func test_one_group_at_a_time_plays_at_the_users_speed() -> void:
 func test_the_group_playing_speeds_up_by_the_groups_waiting_behind_it() -> void:
 	await _queue_three_draws()
 	# N1 plays; N2 and N3 wait.
-	assert_int(_queue._groups.size()).is_equal(2)
+	assert_int(_queue.waiting()).is_equal(2)
 	assert_float(_queue.catch_up_factor()).is_equal(2.0)
 	await get_tree().process_frame
 	assert_float(_running_factor()).is_equal(2.0)
@@ -175,48 +181,144 @@ func test_a_person_acting_while_busy_jumps_everything_queued_to_top_speed() -> v
 
 	# The last group, with nothing behind it, plays at the user's speed.
 	for _i in range(600):
-		if _queue._groups.is_empty() and not _queue._flying.is_empty():
+		if _queue.waiting() == 0 and not _queue._flying.is_empty():
 			break
 		await get_tree().process_frame
-	assert_bool(_queue._groups.is_empty()).is_true()
+	assert_bool(_queue.waiting() == 0).is_true()
 	assert_float(_queue.catch_up_factor()).is_equal(1.0)
 	await get_tree().process_frame
 	assert_float(_running_factor()).is_equal(1.0)
 	await _drained()
-	assert_bool(_queue._catching_up).override_failure_message(
-			"the catch-up outlived the queue").is_false()
+	assert_float(_queue.catch_up_factor()).is_equal(1.0)
 	for id: String in ["N1", "N2", "N3"]:
 		assert_float(_shown(id)).override_failure_message("%s never landed" % id).is_equal(1.0)
 
 
 func test_catching_up_cuts_a_showcase_short() -> void:
-	_queue.speed_override = -1.0
-	FlightQueue.forced_mode = GameSettings.AnimationSpeed.NORMAL
+	# A play's Showcase (2 × 0.35 s travel + the 0.7 s hold at speed 1) with
+	# a draw waiting behind it: 1.5× by the backlog, 4× once a person acts.
 	var play := CardFlight.make(["P1"], LogPlace.location(0, LogPlace.AREA_HAND),
 			LogPlace.location(0, LogPlace.AREA_ZONE, 0), CardFlight.CAUSE_PLAY_BATTLE, 1)
 	_queue.enqueue(play)
 	_queue.enqueue(_draw("N1", 2))
 	await _until_flying()
-	var started := Time.get_ticks_msec()
+	var showcase: Variant = _queue._current
+	var running: Array[Tween] = []
+	for tween: Tween in _queue._tweens:
+		if tween.is_valid():
+			running.append(tween)
+	assert_int(running.size()).override_failure_message("one tween: the Showcase's").is_equal(1)
+	var whole := 2.0 * FlightQueue.FLIGHT_TIME + FlightQueue.showcase_hold_for(
+			GameSettings.AnimationSpeed.NORMAL)
 	_queue.catch_up()
+	# A quarter of the Showcase plus a little, stepped by hand: at 4× it ends
+	# (at the backlog's 1.5× it would still be mid-board).
+	running[0].custom_step(whole / FlightQueue.CATCH_UP_FACTOR + 0.01)
+	assert_bool(_queue._current != showcase).override_failure_message(
+			"the Showcase did not land when stepped a quarter of its time at 4x").is_true()
 	await _drained()
-	var took := Time.get_ticks_msec() - started
-	FlightQueue.forced_mode = -1
-	# At Normal the Showcase alone is 2 × 0.35 s + 0.7 s; at top speed its
-	# rest, plus the draw at the user's speed, ends well inside that.
-	assert_int(took).override_failure_message("the catch-up took %d ms" % took).is_less(1200)
 
 
 func test_catching_up_when_idle_does_nothing() -> void:
 	_queue.catch_up()
-	assert_bool(_queue._catching_up).is_false()
 	assert_float(_queue.catch_up_factor()).is_equal(1.0)
+	# Nothing was kept for later: a backlog queued now is not caught up.
+	_queue.enqueue(_draw("N1", 1))
+	_queue.enqueue(_draw("N2", 2))
+	assert_float(_queue.catch_up_factor()).is_equal(FlightQueue.backlog_factor(2))
 
 
 func test_a_clear_drops_the_catch_up() -> void:
 	await _queue_three_draws()
 	_queue.catch_up()
 	_queue.clear()
-	assert_bool(_queue._catching_up).is_false()
 	assert_float(_queue.catch_up_factor()).is_equal(1.0)
 	assert_array(_queue._tweens).is_empty()
+
+
+# --- A hand card answered before it lands (Q197) ---
+# A person may now answer a prompt that offers a card still flying into the
+# hand (a draw, then a discard prompt): the card leaves the hand before its
+# draw lands. It must be drawn once at a time (never a stand-in beside the
+# flying card), and nothing may be left behind once the queue drains.
+
+func _discard(id: String, group: int) -> Dictionary:
+	return CardFlight.make([id], LogPlace.location(0, LogPlace.AREA_HAND),
+			LogPlace.location(0, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD, group)
+
+
+## The visible Controls under the board showing card `id`: hand cards, stand-ins
+## and flying cards alike.
+func _visuals_of(id: String) -> int:
+	var n := 0
+	for node: Node in _root.find_children("*", "Control", true, false):
+		var card := node as Control
+		if card == null or not "card_data" in card or card.is_queued_for_deletion():
+			continue
+		if str(card.card_data.get("id", "")) != id or not card.is_visible_in_tree():
+			continue
+		if card.modulate.a > 0.01 and card.self_modulate.a > 0.01:
+			n += 1
+	return n
+
+
+func _flight_cards_left() -> int:
+	var n := 0
+	for node: Node in get_tree().get_nodes_in_group(FlightQueue.FLIGHT_CARD_GROUP):
+		if not node.is_queued_for_deletion() and _root.is_ancestor_of(node):
+			n += 1
+	return n
+
+
+## Watches every frame until the queue drains: the most visuals of `id`
+## seen at once.
+func _most_visuals_until_drained(id: String) -> int:
+	var most := 0
+	for _i in range(600):
+		most = maxi(most, _visuals_of(id))
+		if not _queue.is_busy():
+			break
+		await get_tree().process_frame
+	assert_bool(_queue.is_busy()).override_failure_message("the queue never drained").is_false()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return most
+
+
+func test_a_drawn_card_discarded_before_it_lands_on_a_host_is_drawn_once() -> void:
+	var loose: Array[String] = []
+	_queue.loose_card_freed.connect(func(origin: String) -> void: loose.append(origin))
+	_seat0.sync_to_state(_state(["OLD"], 10))
+	await get_tree().process_frame
+	# Host order: the board syncs, then the engine emits.
+	_seat0.sync_to_state(_state(["OLD", "N1"], 9))
+	_queue.enqueue(_draw("N1", 1))
+	await _until_flying()
+	# The person answers the discard prompt at once, N1 still flying in.
+	_seat0.sync_to_state(_state(["OLD"], 9))
+	_queue.enqueue(_discard("N1", 2))
+	_queue.catch_up()
+	var most := await _most_visuals_until_drained("N1")
+	assert_int(most).override_failure_message("N1 was drawn %d times at once" % most).is_less_equal(1)
+	assert_int(_flight_cards_left()).is_equal(0)
+	assert_array(loose).is_empty()
+	assert_float(_shown("OLD")).is_equal(1.0)
+
+
+func test_a_drawn_card_discarded_before_it_lands_on_a_client_is_drawn_once() -> void:
+	var loose: Array[String] = []
+	_queue.loose_card_freed.connect(func(origin: String) -> void: loose.append(origin))
+	_seat0.sync_to_state(_state(["OLD"], 10))
+	await get_tree().process_frame
+	# Client order: a broadcast's flights, then its state.
+	_queue.enqueue(_draw("N1", 1))
+	_seat0.sync_to_state(_state(["OLD", "N1"], 9))
+	await _until_flying()
+	_queue.enqueue(_discard("N1", 2))
+	_seat0.sync_to_state(_state(["OLD"], 9))
+	_queue.catch_up()
+	var most := await _most_visuals_until_drained("N1")
+	assert_int(most).override_failure_message("N1 was drawn %d times at once" % most).is_less_equal(1)
+	assert_int(_flight_cards_left()).is_equal(0)
+	assert_array(loose).is_empty()
+	assert_float(_shown("OLD")).is_equal(1.0)

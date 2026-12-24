@@ -89,7 +89,7 @@ func _process(_delta: float) -> void:
 	if queue == null or not queue.is_busy():
 		return
 	_busy_frames += 1
-	var waiting: int = queue._groups.size()
+	var waiting: int = queue.waiting()
 	if waiting > 0:
 		_backlog_frames += 1
 	if waiting > _max_backlog:
