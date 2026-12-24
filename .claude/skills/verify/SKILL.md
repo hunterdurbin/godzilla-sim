@@ -67,6 +67,12 @@ victory's end panel.
 `SCENARIO_SEATS=4` for a table of bots) checks that no bot answer starts
 while the flight queue is busy (hunterdurbin/godzilla-sim-issue-tracker#256);
 read its `RESULT` line.
+`scenarios/catch_up_actions.gd` (with `SCENARIO_BOT=1` for its bot part)
+checks that the flight queue catches up instead of holding a person's
+actions (hunterdurbin/godzilla-sim-issue-tracker#338): Gain Rage three times
+0.1 s apart, each taken at once, the rage cards launching in order; then a
+battle card played the moment seat 0's turn comes with the bot's flights
+still queued; read its `RESULT` line.
 `scenarios/at_first_player.gd` (`SCENARIO_SEATS=3`, with or without
 `SCENARIO_BOT=1`) checks that the drawn first player starts, with no chooser.
 `scenarios/at_standins_follow_layout.gd` (`SCENARIO_SEATS=4`) queues an

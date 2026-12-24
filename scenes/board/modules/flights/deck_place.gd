@@ -68,10 +68,13 @@ func pose_at() -> FlightPose:
 
 ## Jostle the deck for `duration` seconds (a shuffle; a FlightPose's
 ## `animate`): its shown card backs slide apart, every other one the other
-## way, twice, and settle back. Returns `settled`, emitted when it ends; an
+## way, twice, and settle back, on a tween from `make_tween`
+## (`func(node: Node) -> Tween`; FlightQueue's follows its catch-up factor,
+## hunterdurbin/godzilla-sim-issue-tracker#338), else the board's own.
+## Returns `settled`, emitted when it ends; an
 ## empty Signal when the deck is not shown or `duration` is not positive
 ## (nothing plays: the card lands at once).
-func jostle(duration: float) -> Signal:
+func jostle(duration: float, make_tween: Callable = Callable()) -> Signal:
 	var display: Control = board.deck_display() if is_instance_valid(board) else null
 	if display == null or not display.is_visible_in_tree() or duration <= 0.0:
 		return Signal()
@@ -82,7 +85,7 @@ func jostle(duration: float) -> Signal:
 			visible_backs.append(back)
 	visible_backs = visible_backs.slice(maxi(0, visible_backs.size() - JOSTLE_LAYERS))
 	var amp := display.size.x * JOSTLE_SHIFT
-	_jostle = board.create_tween()
+	_jostle = make_tween.call(board) as Tween if make_tween.is_valid() else board.create_tween()
 	var step := duration / 5.0
 	for swing: float in [1.0, -1.0, 0.6, -0.6, 0.0]:
 		for j in range(visible_backs.size()):

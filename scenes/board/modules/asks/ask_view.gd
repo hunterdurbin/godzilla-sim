@@ -86,8 +86,8 @@ func only_picks_changed_from(other: AskView) -> bool:
 ## Whether a redraw from `other` to this view leaves the controller cursor
 ## where it is (GameBoard re-announces the ask otherwise, which lands the
 ## cursor on its first element): a toggle that changed only the picks, or a
-## `fixed_stops` ask whose redraw changed at most what it offers (a card
-## flight ending, a policy change). False for a null `other`.
+## `fixed_stops` ask whose redraw changed at most what it offers (a policy
+## change). False for a null `other`.
 func keeps_cursor_from(other: AskView) -> bool:
 	if only_picks_changed_from(other):
 		return true

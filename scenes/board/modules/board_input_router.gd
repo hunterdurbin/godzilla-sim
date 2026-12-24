@@ -163,16 +163,20 @@ func policy_answers_changed() -> void:
 ## A probe names only what the gesture has chosen so far (a BEGIN_ACTION has
 ## no card, a PICK_HAND_CARD no zone) and carries source `BoardIntent.PROBE`.
 func allows(probe: BoardIntent) -> bool:
-	return probe.is_never_refused() or (not _held_by_flights(probe) and policy.allows(probe))
+	return probe.is_never_refused() or policy.allows(probe)
 
 
-## Card flights are playing and `intent` is game-action input, which waits
-## for the queue to empty (FlightQueue.holds;
-## hunterdurbin/godzilla-sim-issue-tracker#239 row 13). Not a refusal: the
-## offers re-derive when the queue drains (FlightQueue.busy_changed).
-func _held_by_flights(intent: BoardIntent) -> bool:
+## A person's game action is never held by the card flights: the queue
+## catches up instead (FlightQueue.catch_up;
+## hunterdurbin/godzilla-sim-issue-tracker#338, amending
+## hunterdurbin/godzilla-sim-issue-tracker#239 row 13). Told on each commit
+## but the engine's own auto-skipped confirmations.
+func _catch_up_flights(intent: BoardIntent) -> void:
+	if intent.source == &"auto_skip":
+		return
 	var queue := _flight_queue()
-	return queue != null and queue.holds(intent)
+	if queue != null:
+		queue.catch_up()
 
 
 ## The board's FlightQueue; null on a board without one (tests).
@@ -188,8 +192,6 @@ func _flight_queue() -> FlightQueue:
 ## (nothing is sent).
 func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 	if _is_twin(intent):
-		return false
-	if _held_by_flights(intent):
 		return false
 	if not allows(intent):
 		_refuse(intent)
@@ -220,6 +222,7 @@ func submit(intent: BoardIntent, before_run: Callable = Callable()) -> bool:
 			push_warning("[BoardInputRouter] %s: card not in hand" % intent)
 			return false
 	intent_committed.emit(intent)
+	_catch_up_flights(intent)
 	_note_drop(intent)
 	_execute(intent, hand_index)
 	return true

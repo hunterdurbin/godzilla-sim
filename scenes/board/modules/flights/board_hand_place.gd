@@ -10,7 +10,7 @@ extends HandPlace
 ##
 ## Leaving: by id, a hand card still shown (a client: its flights arrive
 ## before their state), else one removed this frame (a host: the engine
-## syncs the board before it emits); an id the hand does not show (an
+## syncs the board before it emits; unshown when it was still flying in); an id the hand does not show (an
 ## opponent's face-down hand on a client holds placeholders) takes a
 ## removed card, else the last face-down one — the card the state's
 ## shrinking hand will drop — shown face down, its data unknown.
@@ -41,10 +41,18 @@ func is_viewers_side() -> bool:
 	return board.is_viewers_board()
 
 
-## A sync removes `card` from the hand (before it is freed).
+## A sync removes `card` from the hand (before it is freed). A card still
+## flying in (hidden for its flight: a person answered a prompt with it
+## before it landed, hunterdurbin/godzilla-sim-issue-tracker#338) is not
+## shown where it stood — its own flight draws it — so nothing stands in for
+## it there: it is drawn once, as on a client, whose flights come before the
+## state and find no shown card.
 func note_departed(card: Control) -> void:
 	_departed_now.renew()
-	_departed.append(FlightPose.of_card(card))
+	var stood := FlightPose.of_card(card)
+	if PlayerBoardScript.is_in_flight(card):
+		stood.shown = false
+	_departed.append(stood)
 
 
 ## A sync makes `card` in the hand.

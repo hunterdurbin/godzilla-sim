@@ -90,7 +90,7 @@ func rect_pose() -> FlightPose:
 
 
 ## A pose's `animate`: notes the duration asked for; ends on `moved`.
-func play_motion(duration: float) -> Signal:
+func play_motion(duration: float, _make_tween: Callable = Callable()) -> Signal:
 	_note("animate %.3f" % duration)
 	return moved
 

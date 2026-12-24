@@ -92,9 +92,20 @@ extends Node
 ## token removed from the game fades out where it stood (KIND_VANISH). The
 ## discard pile keeps the cards leaving it until each takes off.
 ##
-## Input (row 13): while the queue is busy BoardInputRouter holds the
-## game-action intents (`holds`), and `busy_changed` re-derives the board's
-## offers (`GameBoard.refresh_actions`, BoardAsks). Looking stays live.
+## Input (row 13, as amended by hunterdurbin/godzilla-sim-issue-tracker#338):
+## a person's game action is never held; the queue catches up instead. Every
+## tween it plays (`_tween`: the flights, the stagger delays, a shuffle's
+## jostle) runs at the user's speed (the group's `_group_speed`) times a
+## live catch-up factor (`catch_up_factor`, set on every running tween's
+## `speed_scale` whenever it changes: a group queued or started, `catch_up`,
+## the drain): by
+## the backlog (`backlog_factor`: the groups waiting behind the one playing;
+## none waiting = 1), and at CATCH_UP_FACTOR from the moment a person acts
+## while busy (`catch_up`, BoardInputRouter) until the queue drains — a
+## Showcase's hold is cut short with the rest. The group playing with
+## nothing waiting behind it plays at the user's speed, so the last card
+## still visibly lands. A bot still waits for a Quiet board (#256: the
+## PresentationGate watches `busy_changed`).
 ##
 ## Layout (hunterdurbin/godzilla-sim-issue-tracker#335): the board may be
 ## laid out again while flights wait (an All Together turn change resizes
@@ -199,6 +210,12 @@ const TOKEN_APPEAR_SCALE := 0.6
 ## A shuffle's jostle, and a vanishing card's fade, in seconds at speed 1.0.
 const JOSTLE_TIME := 0.4
 const VANISH_TIME := 0.35
+## Catching up (hunterdurbin/godzilla-sim-issue-tracker#338): the factor on
+## the user's speed grows by BACKLOG_STEP per group waiting behind the one
+## playing (`backlog_factor`: 1, 1.5, 2, … ), up to CATCH_UP_FACTOR, the
+## top speed a person's action jumps the queue to (`catch_up`).
+const BACKLOG_STEP := 0.5
+const CATCH_UP_FACTOR := 4.0
 ## How far a vanishing card shrinks as it fades.
 const VANISH_SCALE := 0.7
 ## Cards one reveal flips at one place sit side by side, each this fraction
@@ -270,6 +287,14 @@ var _places_used: Dictionary[FlightPlace, bool] = {}
 ## advance's hand-off, `Entry.next`), each with where it stands: they follow
 ## their place until that flight takes off (`_process`).
 var _parked: Dictionary[Control, Aim] = {}
+## Whether a person acted while busy (`catch_up`): the queue plays at top
+## speed until it drains.
+var _catching_up: bool = false
+## The catch-up factor every running tween plays at now (`_retime`).
+var _factor: float = 1.0
+## The tweens the queue started (flights and the stagger delays), whose
+## `speed_scale` follows `_factor`.
+var _tweens: Array[Tween] = []
 ## Whether the Quiet board's safety net is due next frame (`_sweep_loose`).
 var _sweep_pending: bool = false
 ## The card this board's player just dropped on its place (`play_as_dropped`),
@@ -290,6 +315,13 @@ static func speed_for(animation_mode: int) -> float:
 ## The Showcase hold of `animation_mode`, in seconds (an unknown mode is Normal).
 static func showcase_hold_for(animation_mode: int) -> float:
 	return SHOWCASE_HOLD_BY_MODE.get(animation_mode, 0.7)
+
+
+## The catch-up factor for `groups_waiting` groups queued behind the one
+## playing: 1 with none, BACKLOG_STEP more per group, at most CATCH_UP_FACTOR
+## (hunterdurbin/godzilla-sim-issue-tracker#338).
+static func backlog_factor(groups_waiting: int) -> float:
+	return minf(1.0 + BACKLOG_STEP * maxi(groups_waiting, 0), CATCH_UP_FACTOR)
 
 
 ## One queued flight and its places' holds on both ends (§ T4's Trip).
@@ -484,12 +516,55 @@ func is_busy() -> bool:
 	return _playing or not _groups.is_empty()
 
 
-## Whether BoardInputRouter holds `intent` while the queue is busy: every
-## game-action step and answer. Looking and conceding are never held, nor is
-## an advance confirmation (an engine pacing hook, which auto-skip answers too).
-func holds(intent: BoardIntent) -> bool:
-	return is_busy() and not intent.is_never_refused() \
-			and intent.kind != BoardIntent.Kind.CONFIRM_ADVANCE
+## A person acted while flights play (BoardInputRouter, on each game-action
+## commit; hunterdurbin/godzilla-sim-issue-tracker#338 Q179): everything
+## queued plays at CATCH_UP_FACTOR until the queue drains, the group playing
+## included, but the last one (nothing waiting behind it) plays at the
+## user's speed. Nothing when idle.
+func catch_up() -> void:
+	if not is_busy():
+		return
+	_catching_up = true
+	_retime()
+
+
+## The factor on the user's speed the queue plays at now: CATCH_UP_FACTOR
+## while catching up with groups still waiting, else by the backlog
+## (`backlog_factor`).
+func catch_up_factor() -> float:
+	if _catching_up and waiting() > 0:
+		return CATCH_UP_FACTOR
+	return backlog_factor(waiting())
+
+
+## How many flight groups wait behind the one playing (or, before the first
+## starts, are queued).
+func waiting() -> int:
+	return _groups.size()
+
+
+## Set every running tween to the catch-up factor now (`catch_up_factor`).
+func _retime() -> void:
+	var factor := catch_up_factor()
+	if is_equal_approx(factor, _factor):
+		return
+	_factor = factor
+	var running: Array[Tween] = []
+	for tween: Tween in _tweens:
+		if tween.is_valid():
+			tween.set_speed_scale(factor)
+			running.append(tween)
+	_tweens = running
+
+
+## A tween on `node` that plays at the catch-up factor and follows it.
+func _tween(node: Node) -> Tween:
+	var tween := node.create_tween()
+	tween.set_speed_scale(_factor)
+	if _tweens.size() > 64:
+		_tweens = _tweens.filter(func(t: Tween) -> bool: return t.is_valid())
+	_tweens.append(tween)
+	return tween
 
 
 ## Queue flights received from the host, in order.
@@ -535,6 +610,7 @@ func enqueue(flight: Dictionary) -> void:
 	if _groups.is_empty() or _groups.back().id != group_id or group_id < 0:
 		_groups.append(Group.new(group_id))
 	_groups.back().entries.append(entry)
+	_retime()
 	if not _playing:
 		_playing = true
 		set_process(true)
@@ -718,6 +794,12 @@ func clear() -> void:
 	_flying.clear()
 	_parked.clear()
 	_landings_left = 0
+	for tween: Tween in _tweens:
+		if tween.is_valid():
+			tween.kill()
+	_tweens.clear()
+	_catching_up = false
+	_factor = 1.0
 	# Every board resets, touched or not (as before the seam), then every
 	# other place used (the replay viewer's hand panels, the tests' fakes).
 	for pb in _player_boards():
@@ -736,6 +818,8 @@ func _play_next(epoch: int) -> void:
 		return
 	if _groups.is_empty():
 		_playing = false
+		_catching_up = false
+		_retime()
 		set_process(false)
 		busy_changed.emit(false)
 		# The safety net, a frame on (frees and dying cards settle first).
@@ -745,6 +829,7 @@ func _play_next(epoch: int) -> void:
 		return
 	var group: Group = _groups.pop_front()
 	_current = group
+	_retime()
 	_landed.clear()
 	_group_speed = speed
 	_group_hold = _hold_now()
@@ -782,7 +867,10 @@ func _showcase_time() -> float:
 
 func _launch(entry: Entry, k: int, delay: float, epoch: int) -> void:
 	if delay > 0.0:
-		get_tree().create_timer(delay).timeout.connect(_take_off.bind(entry, k, epoch))
+		# A tween, not a timer: the stagger keeps pace with the catch-up.
+		var wait := _tween(self)
+		wait.tween_interval(delay)
+		wait.tween_callback(_take_off.bind(entry, k, epoch))
 	else:
 		_take_off(entry, k, epoch)
 
@@ -841,7 +929,7 @@ func _take_off(entry: Entry, k: int, epoch: int) -> void:
 	if not is_instance_valid(to):
 		to = Aim.following(entry.arriving, k, natural, landing.card_xf(natural))
 	_place(0.0, fly, from_aim, to, natural)
-	var tween := fly.create_tween()
+	var tween := _tween(fly)
 	var face_down: bool = fly.is_face_down
 	# A card that lands face up in a public area (a discard) turns over as
 	# it leaves (discards are public:
@@ -880,7 +968,7 @@ func _take_off_flip(entry: Entry, k: int, epoch: int) -> void:
 			return null
 		return _rect_xf(now, natural), _rect_xf(rect, natural))
 	_place(0.0, fly, at, at, natural)
-	var tween := fly.create_tween()
+	var tween := _tween(fly)
 	_tween_flip(tween, fly, 0.0, at, at, natural)
 	tween.tween_method(_place.bind(fly, at, at, natural), 0.0, 1.0, maxf(_group_hold, FLIGHT_TIME / _group_speed))
 	tween.tween_property(fly, "modulate:a", 0.0, FLIP_TIME / _group_speed)
@@ -909,7 +997,7 @@ func _take_off_jostle(entry: Entry, epoch: int) -> void:
 	if _group_speed > 0.0 and entry.leaving:
 		var pose := entry.leaving.pose(0)
 		if pose.shown and pose.animate.is_valid():
-			var ended: Signal = pose.animate.call(JOSTLE_TIME / _group_speed)
+			var ended: Signal = pose.animate.call(JOSTLE_TIME / _group_speed, _tween)
 			if not ended.is_null():
 				await ended
 	_land(entry, 0, null, epoch)
@@ -927,7 +1015,7 @@ func _take_off_vanish(entry: Entry, k: int, epoch: int) -> void:
 	var shrunk := Transform2D(0.0, Vector2.ONE * VANISH_SCALE, 0.0, natural * (1.0 - VANISH_SCALE) / 2.0)
 	var to_aim := Aim.new(func() -> Variant: return from_aim.xf() * shrunk, from_aim.xf() * shrunk)
 	var duration := VANISH_TIME / _group_speed
-	var tween := fly.create_tween().set_parallel()
+	var tween := _tween(fly).set_parallel()
 	tween.tween_method(_place.bind(fly, from_aim, to_aim, natural), 0.0, 1.0, duration)
 	tween.tween_property(fly, "modulate:a", 0.0, duration)
 	tween.chain().tween_callback(_land.bind(entry, k, fly, epoch))
@@ -960,7 +1048,7 @@ func _take_off_rage(entry: Entry, k: int, epoch: int) -> void:
 	var to_aim := Aim.following(entry.arriving, k, natural, landing.card_xf(natural))
 	_place(0.0, fly, from_aim, to_aim, natural)
 	var duration := FLIGHT_TIME / _group_speed
-	var tween := fly.create_tween().set_parallel()
+	var tween := _tween(fly).set_parallel()
 	tween.tween_method(_place.bind(fly, from_aim, to_aim, natural), 0.0, 1.0, duration) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_property(fly, "modulate:a", landing.alpha, duration)
@@ -1034,7 +1122,7 @@ func _take_off_showcase(entry: Entry, k: int, epoch: int) -> void:
 			if landing and landing.shown else mid_aim
 	_place(0.0, fly, from_aim, from_aim, natural)
 	var travel := FLIGHT_TIME / _group_speed
-	var tween := fly.create_tween()
+	var tween := _tween(fly)
 	tween.tween_method(_showcase_in.bind(fly, from_aim, mid_aim, natural), 0.0, 1.0, travel) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _group_hold > 0.0:

@@ -60,7 +60,7 @@ func _check(ok: bool, message: String) -> void:
 
 func _ready() -> void:
 	# Card flights Off (hunterdurbin/godzilla-sim-issue-tracker#300): the test
-	# ignores settings.cfg, and no input lands mid-flight (BoardInputRouter holds it).
+	# ignores settings.cfg (no flights play).
 	FlightQueue.forced_mode = GameSettings.AnimationSpeed.OFF
 	_settings = SettingsOverride.enter_memory_only()
 	_local_pid_before = NetworkManager.local_player_id
