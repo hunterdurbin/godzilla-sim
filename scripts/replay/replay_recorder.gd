@@ -9,6 +9,13 @@ extends RefCounted
 ##
 ## Runs on the host side only. In multiplayer, the host sends the finished
 ## replay to the client via RPC at game end so both players get a full copy.
+##
+## It takes log tokens before start(): MatchHost creates it before it builds
+## the match (GameSession.open_replay_recorder), so the seed line it
+## announces first lands in the first snapshot with the engine's
+## (hunterdurbin/godzilla-sim-issue-tracker#344). At an All Together table it
+## records every seat, the table and the counter opponent (ReplayData's
+## class comment).
 
 var _replay: ReplayData
 var _game_state: GameState
@@ -18,7 +25,10 @@ var _snapshot_pending: bool = false  # Debounce flag — at most one snapshot pe
 var _scene_tree: SceneTree  # Needed for deferred frame callback
 
 
-func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: String, deck_names: Array[String], scene_tree: SceneTree) -> void:
+## Start recording `game_state`'s match. `deck_names` holds one per seat;
+## at an All Together table `config` (the match's SessionConfig) gives the
+## format and each seat's bot difficulty, and `bot_difficulty` is unused.
+func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: String, deck_names: Array[String], scene_tree: SceneTree, config: SessionConfig = null) -> void:
 	_game_state = game_state
 	_scene_tree = scene_tree
 	_replay = ReplayData.new()
@@ -30,6 +40,21 @@ func start(game_state: GameState, seed_val: int, mode: String, bot_difficulty: S
 	_replay.bot_difficulty = bot_difficulty
 	_replay.deck_names = deck_names
 	_replay.player_names = game_state.player_names.duplicate()
+	if game_state.is_all_together():
+		_replay.table = game_state.table
+		_replay.seat_count = game_state.seat_count()
+		_replay.bot_difficulty = ""
+		_replay.format = config.format if config != null else ""
+		var difficulties: Array[int] = []
+		var saved: Array[int] = config.bot_difficulties if config != null else ([] as Array[int])
+		for seat in range(game_state.seat_count()):
+			difficulties.append(saved[seat] if seat < saved.size() else LocalTableSetup.NO_BOT)
+		_replay.bot_difficulties = difficulties
+
+
+## Whether start() ran (a recorder opened early takes log tokens before).
+func is_started() -> bool:
+	return _replay != null
 
 
 func on_state_changed() -> void:
@@ -37,7 +62,7 @@ func on_state_changed() -> void:
 	## (GameSession.setup_replay_recorder). Debounces to one snapshot per
 	## frame so a single game action that fires multiple signals (hand_changed +
 	## deck_changed, etc.) produces only one snapshot.
-	if _snapshot_pending:
+	if _snapshot_pending or _replay == null:
 		return
 	_snapshot_pending = true
 	_scene_tree.process_frame.connect(_capture_snapshot, CONNECT_ONE_SHOT)
@@ -67,25 +92,31 @@ func _capture_snapshot() -> void:
 
 
 func _do_capture(is_boundary: bool) -> void:
+	if _replay == null:
+		return # not started: no match to snapshot yet
 	var snap := {
 		"turn_number": _game_state.turn_number,
 		"current_player_id": _game_state.current_player_id,
 		"phase": int(_game_state.current_phase),
 		"sub_phase": _game_state.current_sub_phase,
 		"is_boundary": is_boundary,
-		"players": [
-			GameSerializer.serialize_player_state(_game_state.players[0]),
-			GameSerializer.serialize_player_state(_game_state.players[1]),
-		],
+		"players": _game_state.players.map(GameSerializer.serialize_player_state),
 		"log_lines": Array(_pending_logs),
 		"flights": Array(_pending_flights),
 	}
+	if _game_state.is_all_together():
+		# The isolation of the other opponents is derived from it, never
+		# stored (GameState.opponent_pool).
+		snap["counter_opponent_id"] = _game_state.counter_opponent_id
 	_pending_logs = [] as Array
 	_pending_flights = [] as Array
 	_replay.snapshots.append(snap)
 
 
+## The finished replay; null for a recorder never started.
 func finish(winner_id: int, reason: String, first_player_id: int) -> ReplayData:
+	if _replay == null:
+		return null
 	# Flush any pending snapshot
 	if _snapshot_pending:
 		_snapshot_pending = false
@@ -102,7 +133,10 @@ func finish(winner_id: int, reason: String, first_player_id: int) -> ReplayData:
 	return _replay
 
 
+## Save the finished replay; "" when there is none (never started).
 func save() -> String:
+	if _replay == null:
+		return ""
 	var ver := ReplayData._get_game_version()
 	var fname := "replay_%s.json" % _replay.timestamp.replace(" ", "_").replace(":", "").replace("-", "")
 	var path := ReplayData.get_version_recent_dir(ver) + fname

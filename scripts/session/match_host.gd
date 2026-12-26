@@ -44,7 +44,8 @@ extends RefCounted
 ## redraws then, or at the next sub-phase or phase edge (ADR 0014, PR 4).
 signal match_changed
 ## A system log entry of the flow (the coin flip, the first-player choice);
-## the board hands it to its log sink, as it does the engine's.
+## the board hands it to its log sink, as it does the engine's, and the
+## match's replay records it (`_record_log`).
 signal log_message(token: Dictionary)
 ## The first player is decided; the first turn starts right after.
 signal first_player_decided(seat: int)
@@ -98,6 +99,9 @@ func _init(session: GameSession, sync: MultiplayerSync, local_seats: LocalSeats,
 	_sync = sync
 	_local_seats = local_seats
 	_claim_win_check = claim_win_check
+	# The replay keeps the flow's lines too (the seed, the coin flip, the
+	# first player chosen or drawn): hunterdurbin/godzilla-sim-issue-tracker#344.
+	log_message.connect(_record_log)
 
 
 # --- Start ---
@@ -123,6 +127,16 @@ func start(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void:
 	_resuming = not loaded_save.is_empty()
 	var rematch := _matches_prepared > 0
+	# The replay is this screen's record of its player's match: a server
+	# watches from no seat, and a lesson keeps none
+	# (hunterdurbin/godzilla-sim-issue-tracker#152 row 14). Asked on every
+	# start, a rematch's too, and opened before the seed is announced so its
+	# line is recorded; started once the match is built.
+	var records := _session.table.viewer() >= 0 and not _session.table.is_lesson()
+	if records:
+		_session.open_replay_recorder()
+	else:
+		_session.replay_recorder = null
 	# RNG order: the seed, the bot decks, then the config and the build, so a
 	# set seed replays the same decks and match.
 	var bot_seed := _bot_setup.seed_match(_session.table, int(loaded_save.get("game_seed", -1)), rematch)
@@ -140,11 +154,7 @@ func prepare(config: SessionConfig = null, loaded_save: Dictionary = {}) -> void
 	_bind(tm)
 	if _session.table.has_kind(TableView.SeatKind.BOT):
 		_session.setup_bots(viewer)
-	# The replay is this screen's record of its player's match: a server
-	# watches from no seat, and a lesson keeps none
-	# (hunterdurbin/godzilla-sim-issue-tracker#152 row 14). Asked on every
-	# start, a rematch's too.
-	if viewer >= 0 and not _session.table.is_lesson():
+	if records:
 		_session.setup_replay_recorder()
 	_matches_prepared += 1
 
@@ -182,6 +192,13 @@ func begin() -> void:
 		_offer_first_player_choice(_session.table.viewer())
 	else:
 		_decide_first_player(0)
+
+
+## A flow log line, for this match's replay (none on a server or in a
+## lesson).
+func _record_log(token: Dictionary) -> void:
+	if _session.replay_recorder != null:
+		_session.replay_recorder.on_log_message(token)
 
 
 func _bind(tm: TurnManager) -> void:

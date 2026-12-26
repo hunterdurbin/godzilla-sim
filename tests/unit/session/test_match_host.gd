@@ -831,6 +831,60 @@ func test_a_bot_seat_gets_its_bot_and_an_announced_seed() -> void:
 	assert_array(_logged("seed")).is_equal([GameLog.seed_announce(NetworkManager.bot_seed)])
 
 
+## The replay records the flow's lines too, the seed first: the recorder is
+## opened before MatchHost announces it
+## (hunterdurbin/godzilla-sim-issue-tracker#344). At Head-to-head these lines
+## are the only new content of a replay file.
+func test_the_replay_records_the_announced_seed() -> void:
+	_start([LOCAL, BOT], 0)
+
+	var replay := _session.replay_recorder.finish(-1, "", 0)
+	assert_dict(replay.snapshots[0]["log_lines"][0]).is_equal(GameLog.seed_announce(NetworkManager.bot_seed))
+
+
+## A rematch records its own seed line in its own replay, not the last one's.
+func test_a_rematchs_replay_records_its_own_seed() -> void:
+	_start([LOCAL, BOT], 0)
+	var first := _session.replay_recorder
+
+	_host.restart(SessionConfig.new())
+
+	assert_object(_session.replay_recorder).is_not_same(first)
+	var lines: Array = []
+	for snap: Dictionary in _session.replay_recorder.finish(-1, "", 0).snapshots:
+		lines.append_array(snap["log_lines"])
+	var seeds := lines.filter(func(t: Variant) -> bool: return t is Dictionary and t.get("type") == "seed")
+	assert_array(seeds).is_equal([GameLog.seed_announce(NetworkManager.bot_seed)])
+
+
+## An All Together replay records the drawn first player's line, every
+## seat's deck and the table's per-seat bot difficulties and format.
+func test_an_all_together_replay_records_the_draw_and_every_seat() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	cfg.format = "unrestricted"
+	cfg.bot_difficulties = [LocalTableSetup.NO_BOT, BotConfig.Difficulty.EASY,
+			BotConfig.Difficulty.HARD] as Array[int]
+	_bind([LOCAL, BOT, BOT], 0)
+
+	_host.start(cfg)
+
+	var replay := _session.replay_recorder.finish(-1, "", _session.first_player_id)
+	var lines: Array = []
+	for snap: Dictionary in replay.snapshots:
+		lines.append_array(snap["log_lines"])
+		assert_array(snap["players"]).has_size(3)
+		assert_bool(snap.has("counter_opponent_id")).is_true()
+	assert_array(lines).contains([GameLog.first_player_drawn(_session.turn_manager.first_player_id)])
+	assert_bool(replay.is_all_together()).is_true()
+	assert_int(replay.seat_count).is_equal(3)
+	assert_str(replay.format).is_equal("unrestricted")
+	assert_array(Array(replay.bot_difficulties)).is_equal(Array(cfg.bot_difficulties))
+	assert_array(Array(replay.deck_names)).has_size(3)
+	assert_array(Array(replay.player_names)).is_equal(Array(_session.turn_manager.game_state.player_names))
+
+
 func test_no_bot_seat_no_bot() -> void:
 	_start([LOCAL, LOCAL], 0)
 
