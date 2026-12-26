@@ -118,6 +118,45 @@ func test_moving_between_decks_never_drops_an_over_limit_card() -> void:
 	assert_int(_builder._get_card_count_in_deck("EBP03-016")).is_equal(1)
 
 
+func test_monster_tab_stops_at_the_plain_copy_limit() -> void:
+	_builder._format = "unrestricted"
+	_builder._monster_entries = []
+	_builder._main_entries = [{"card_number": "EBP02-003", "quantity": 4}]
+	assert_bool(_builder._add_to_monster_deck("EBP02-003")).is_false()
+	assert_array(_builder._monster_entries).is_empty()
+	assert_bool(_builder.limit_notice_label.visible).is_true()
+
+
+func test_repicking_the_monster_in_its_slot_adds_no_copy() -> void:
+	_builder._monster_entries = [{"card_number": "EBP02-003", "quantity": 1}]
+	_builder._main_entries = [{"card_number": "EBP02-003", "quantity": 3}]
+	assert_bool(_builder._add_to_monster_deck("EBP02-003")).is_true()
+	assert_int(_builder._get_card_count_in_deck("EBP02-003")).is_equal(4)
+
+
+func test_move_to_main_takes_the_monster_printing_that_is_there() -> void:
+	_builder._monster_entries = [{"card_number": "EBP02-003+", "quantity": 1}]
+	_builder._main_entries = [{"card_number": "EBP02-003", "quantity": 1}]
+	_builder._move_monster_to_main("EBP02-003")
+	assert_array(_builder._monster_entries).is_empty()
+	assert_int(_builder._get_card_count_in_deck("EBP02-003")).is_equal(2)
+
+
+func test_move_to_main_without_a_monster_copy_adds_nothing() -> void:
+	_builder._monster_entries = []
+	_builder._main_entries = []
+	_builder._move_monster_to_main("EBP02-003")
+	assert_array(_builder._main_entries).is_empty()
+	assert_bool(_builder._has_unsaved_changes).is_false()
+
+
+func test_a_later_change_hides_the_notice() -> void:
+	_builder._main_entries = []
+	_builder._add_to_main_deck("EBP01-079")
+	_builder._update_pool_badges()
+	assert_bool(_builder.limit_notice_label.visible).is_false()
+
+
 func test_pool_badges_show_the_format_limit() -> void:
 	_builder._main_entries = [{"card_number": "EBP02-003", "quantity": 1}]
 	var wrappers := {}

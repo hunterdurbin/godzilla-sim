@@ -210,9 +210,13 @@ static func get_invalid_cards(format_id: String, monster_entries: Array, main_en
 ## How many copies of `card_id` (any printing) the format lets this deck hold
 ## across monster + main: {"limit": int, "partner": String}. `partner` is the
 ## id of the choice-restricted card already in the deck that lowers the limit
-## to 0, else "". Reads the same lists validate() checks.
+## to 0, else "". A card the format does not allow at all
+## (is_card_valid_for_format) has limit 0. Reads the same lists validate()
+## checks.
 static func get_card_limit(format_id: String, card_id: String, monster_entries: Array, main_entries: Array) -> Dictionary:
 	var base: String = card_id.trim_suffix("+")
+	if not is_card_valid_for_format(card_id, format_id):
+		return {"limit": 0, "partner": ""}
 	var pool: Dictionary = get_format(format_id).get("card_pool", {})
 	var limit := DeckValidator.copy_limit(CardData.CARD_TEMPLATES.get(card_id, {}))
 	for key in RESTRICTED_LIMITS:

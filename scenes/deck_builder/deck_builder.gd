@@ -10,6 +10,7 @@ const SCALED_SIZE := CARD_SIZE * CARD_SCALE
 const ZOOM_MIN_COLUMNS := 5 # most zoomed in (largest cards)
 const ZOOM_MAX_COLUMNS := 12 # most zoomed out (smallest cards)
 const ZOOM_DEFAULT_COLUMNS := 7
+const LIMIT_NOTICE_SECONDS := 4.0
 
 # --- Left panel ---
 var deck_name_edit: LineEdit
@@ -1147,7 +1148,6 @@ func _sort_by_type(a: Dictionary, b: Dictionary) -> bool:
 # ============================================================
 
 const POOL_BATCH_SIZE := 15
-const LIMIT_NOTICE_SECONDS := 4.0
 
 func _refresh_pool_display() -> void:
 	# Ordinal focus position, captured BEFORE the clear — restored (clamped)
@@ -1188,6 +1188,8 @@ func _load_pool_cards_batched(cards: Array[Dictionary], gen: int, restore_idx: i
 ## Every pool card is refreshed, not only the clicked one: adding a card can
 ## change another's limit (a choice-restricted partner, another printing).
 func _update_pool_badges() -> void:
+	# The deck changed, so the last refusal is stale (refused adds don't get here).
+	limit_notice_label.hide()
 	for wrapper in pool_grid.get_children():
 		if not wrapper.is_queued_for_deletion():
 			_apply_pool_badge(wrapper, wrapper.get_child(0))
@@ -1404,9 +1406,9 @@ func _create_badge(text: String) -> Label:
 	badge.add_theme_color_override("font_color", Color.WHITE)
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	badge.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	badge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	badge.offset_right = -4
-	badge.offset_bottom = -4
+	# Badges sit in a PanelContainer, which ignores anchors: the size flag
+	# puts the strip at the card's bottom edge (a Label defaults to centre).
+	badge.size_flags_vertical = Control.SIZE_SHRINK_END
 	# Background for readability
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0, 0, 0, 0.7)
@@ -1519,7 +1521,6 @@ func _on_pool_card_clicked(card_node: Control) -> void:
 			return
 	elif not _add_to_main_deck(card_id):
 		return
-	limit_notice_label.hide()
 	_has_unsaved_changes = true
 	_refresh_deck_display()
 	_update_pool_badges()
@@ -1604,7 +1605,7 @@ func _on_deck_card_secondary(card_node: Control) -> void:
 
 
 ## False when the card can't be added: no template, a full monster deck, or a
-## format limit (the notice says which).
+## format limit (which also shows the notice).
 func _add_to_monster_deck(card_id: String) -> bool:
 	var template: Dictionary = CardData.CARD_TEMPLATES.get(card_id, {})
 	if template.is_empty():
@@ -1621,13 +1622,10 @@ func _add_to_monster_deck(card_id: String) -> bool:
 	var adds_copy: bool = replaced.is_empty() \
 			or replaced["card_number"].trim_suffix("+") != card_id.trim_suffix("+")
 	if adds_copy:
-		# Only the format's lists block here; the plain copy limit is left to
-		# validation, as before.
 		var others: Array = _monster_entries.filter(
 				func(e): return replaced.is_empty() or e["card_number"] != replaced["card_number"])
 		var info := FormatValidator.get_card_limit(_format, card_id, others, _main_entries)
-		if info["limit"] < DeckValidator.copy_limit(template) \
-				and _get_card_count_in_deck(card_id) >= info["limit"]:
+		if _get_card_count_in_deck(card_id) >= info["limit"]:
 			_show_limit_notice(card_id, info)
 			return false
 	if not replaced.is_empty():
@@ -1699,8 +1697,16 @@ func _remove_all_from_main_deck(card_id: String) -> void:
 
 
 func _move_monster_to_main(card_id: String) -> void:
-	_remove_from_monster_deck(card_id)
-	_put_in_main_deck(card_id)
+	# The monster deck may hold another printing than the card that was picked.
+	var held: String = ""
+	for entry in _monster_entries:
+		if entry["card_number"].trim_suffix("+") == card_id.trim_suffix("+"):
+			held = entry["card_number"]
+			break
+	if held.is_empty():
+		return
+	_remove_from_monster_deck(held)
+	_put_in_main_deck(held)
 	_has_unsaved_changes = true
 	_refresh_deck_display()
 	_update_pool_badges()
