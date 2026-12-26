@@ -64,6 +64,9 @@ Received text is cleaned where it arrives: chat in `LogChat.receive_chat`,
 names through `ChatFilter.sanitize_name`. A host's raw log line is escaped
 (`LogChat.receive_log`), its non-token envelope entries are dropped
 (`append_remote_entry`), and token strings that reach BBCode are escaped or
-refused in `GameLog.render` (`card_link`, the exported file name). A replay
-file's String `log_lines` are the exception: they stay BBCode, because
-replays from before tokens hold rendered BBCode lines.
+refused in `GameLog.render` (card ids in `card_link` and the reshuffle link,
+unknown card labels, the exported file name). The replay a host sends loses
+its non-token `log_lines` and gets a plain file name before it is saved
+(`EndGameController.rpc_receive_replay`). A local replay file's String
+`log_lines` are the exception: they stay BBCode, because replays from before
+tokens hold rendered BBCode lines.

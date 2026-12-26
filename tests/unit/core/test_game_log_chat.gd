@@ -81,3 +81,15 @@ func test_an_exported_file_name_renders_literally() -> void:
 
 	assert_str(_shown(GameLog.render(token))).contains(file)
 	assert_str(GameLog.render_plain(token)).contains(file)
+
+
+func test_a_forged_reshuffle_entry_stays_out_of_the_link() -> void:
+	var forged := "x][img]res://icon.svg[/img][url=y"
+	var token := {"type": "effect_shuffled_discard_into_deck", "player_id": 0,
+			"cards": ["EBP01-001_0_1", forged, "a\"b", "a[", "EBP01-002_0_1"]}
+
+	var bbcode := GameLog.render(token)
+
+	assert_str(bbcode).not_contains("[img").not_contains("a\"b")
+	assert_str(bbcode).contains("[url=reshuffle:EBP01-001_0_1,EBP01-002_0_1]5 ")
+	assert_str(_shown(bbcode)).not_contains("[").contains("5 cards")

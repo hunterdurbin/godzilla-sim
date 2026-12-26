@@ -165,7 +165,8 @@ func append_remote_entry(entry: Variant) -> void:
 
 
 ## Append this screen's own line (a token, or a String the view translates):
-## never re-buffered for broadcast.
+## never re-buffered for broadcast. A String is shown as BBCode: pass only a
+## constant STR_ key or already-escaped text, never remote or file input.
 func append_local_entry(entry: Variant) -> void:
 	log_tokens.append(entry)
 	_show(entry)
