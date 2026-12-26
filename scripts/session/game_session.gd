@@ -483,10 +483,22 @@ func _load_opponent_profile(bot: BotPlayer) -> void:
 			profile.get("invade_tempo", 0.0), profile.get("hand_hoard", 0.0)])
 
 
-## Construct + start ReplayRecorder. Caller must have already run
-## start_host_session().
-func setup_replay_recorder() -> ReplayRecorder:
+## A fresh, unstarted ReplayRecorder for the next match: it takes log tokens
+## (MatchHost's seed line) before the match is built and
+## setup_replay_recorder starts it (hunterdurbin/godzilla-sim-issue-tracker#344).
+func open_replay_recorder() -> ReplayRecorder:
 	replay_recorder = ReplayRecorder.new()
+	return replay_recorder
+
+
+## Start the recorder open_replay_recorder opened (a fresh one when none is
+## open) and wire it to the engine. Caller must have already run
+## start_host_session(). Records every seat's deck name and, at an All
+## Together table, the SessionConfig's format and per-seat bot difficulties
+## in place of the session's one.
+func setup_replay_recorder() -> ReplayRecorder:
+	if replay_recorder == null or replay_recorder.is_started():
+		open_replay_recorder()
 	var seed_val: int = NetworkManager.bot_seed if NetworkManager.bot_seed >= 0 else 0
 	var mode_str: String
 	match NetworkManager.mode:
@@ -496,11 +508,8 @@ func setup_replay_recorder() -> ReplayRecorder:
 		NetworkManager.Mode.ONLINE_HOST, NetworkManager.Mode.ONLINE_CLIENT, NetworkManager.Mode.ONLINE: mode_str = "online"
 		_: mode_str = "unknown"
 	var diff_str: String = BotConfig.Difficulty.keys()[NetworkManager.bot_difficulty] if table.has_kind(TableView.SeatKind.BOT) else ""
-	var d_names: Array[String] = [
-		DecklistManager.get_player_deck_name(0),
-		DecklistManager.get_player_deck_name(1),
-	]
-	replay_recorder.start(turn_manager.game_state, seed_val, mode_str, diff_str, d_names, get_tree())
+	var d_names := DecklistManager.get_player_deck_names(turn_manager.game_state.seat_count())
+	replay_recorder.start(turn_manager.game_state, seed_val, mode_str, diff_str, d_names, get_tree(), turn_manager.session_config)
 	turn_manager.log_message.connect(replay_recorder.on_log_message)
 	# Effect-layer tokens (played_*, rage_gained, invaded, evolution, effect_*)
 	# are emitted on the effect handler, not the TurnManager — without this the

@@ -3,12 +3,27 @@ extends RefCounted
 
 ## Data class for a recorded game replay. Each snapshot captures the full game
 ## state at a turn boundary plus the log lines produced during that turn.
+##
+## The All Together keys (hunterdurbin/godzilla-sim-issue-tracker#344; #235
+## Q248, Q249): a file recorded at an All Together table is version 2 and
+## names its `table` (GameState.Table, an int as in a save), `seat_count`,
+## `format` and `bot_difficulties` (per seat, the SessionConfig's
+## BotConfig.Difficulty ints, LocalTableSetup.NO_BOT for a seat no bot
+## plays; its `bot_difficulty` is ""), with every seat's name and deck, and
+## each snapshot every seat's PlayerState and the `counter_opponent_id`. A
+## file that names no table is Head-to-head: a Head-to-head file is written
+## as before them, version 1, key for key, and an older file loads unchanged.
 
 const REPLAY_DIR := "user://replays/"
-const REPLAY_VERSION := 1
+## The newest format: an All Together file's.
+const REPLAY_VERSION := 2
+## A Head-to-head file's version, the format before the All Together keys.
+const HEAD_TO_HEAD_REPLAY_VERSION := 1
 const MAX_RECENT_REPLAYS := 50
 
-var version: int = REPLAY_VERSION
+## The version the file was read with (a recorded replay writes its table's:
+## `to_dict`).
+var version: int = HEAD_TO_HEAD_REPLAY_VERSION
 var game_version: String = ""
 var timestamp: String = ""
 var timestamp_unix: float = 0.0  # UTC unix seconds; 0 = unknown (legacy replay)
@@ -22,18 +37,35 @@ var win_reason: String = ""
 var first_player_id: int = 0
 var total_turns: int = 0
 var label: String = ""
+## The table the match seated; absent from the file = Head-to-head.
+var table: GameState.Table = GameState.Table.HEAD_TO_HEAD
+## Seats at the table (written at All Together only).
+var seat_count: int = 2
+## The match's format (written at All Together only).
+var format: String = ""
+## Per seat, the bot's BotConfig.Difficulty or LocalTableSetup.NO_BOT
+## (written at All Together only, in place of `bot_difficulty`).
+var bot_difficulties: Array[int] = []
 var snapshots: Array[Dictionary] = []
-# Each snapshot: { turn_number, current_player_id, phase, players: [serialized x2], log_lines: [],
+# Each snapshot: { turn_number, current_player_id, phase, players: [serialized, one per seat], log_lines: [],
 #   flights: [] (CardFlight dicts, full ids; missing in replays recorded before
-#   hunterdurbin/godzilla-sim-issue-tracker#241) }
+#   hunterdurbin/godzilla-sim-issue-tracker#241),
+#   counter_opponent_id (All Together only: GameState.counter_opponent_id, -1
+#   outside a counter phase's choice) }
 
 ## Static var for passing replay data to the viewer scene.
 static var pending_replay: ReplayData = null
 
 
+func is_all_together() -> bool:
+	return table == GameState.Table.ALL_TOGETHER
+
+
+## The file's dictionary: a Head-to-head replay's keys only, or those plus
+## the All Together keys (the class comment).
 func to_dict() -> Dictionary:
-	return {
-		"version": version,
+	var data := {
+		"version": REPLAY_VERSION if is_all_together() else version,
 		"game_version": game_version,
 		"timestamp": timestamp,
 		"timestamp_unix": timestamp_unix,
@@ -49,18 +81,33 @@ func to_dict() -> Dictionary:
 		"label": label,
 		"snapshots": snapshots,
 	}
+	if is_all_together():
+		data["table"] = int(table)
+		data["seat_count"] = seat_count
+		data["format"] = format
+		data["bot_difficulties"] = Array(bot_difficulties)
+	return data
 
 
+## Read a file's dictionary (`to_dict`'s, or a JSON parse of one: ints may
+## be floats). Every seat's name and deck is kept, at least two
+## ("Player N" and "" where the file names none); a file that names no table
+## is Head-to-head.
 func from_dict(data: Dictionary) -> void:
-	version = data.get("version", 1)
+	version = int(data.get("version", HEAD_TO_HEAD_REPLAY_VERSION))
 	game_version = data.get("game_version", "")
 	timestamp = data.get("timestamp", "")
 	timestamp_unix = data.get("timestamp_unix", 0.0)
 	game_seed = data.get("game_seed", 0)
-	var pn: Array = data.get("player_names", ["Player 1", "Player 2"])
-	player_names = [str(pn[0]) if pn.size() > 0 else "Player 1", str(pn[1]) if pn.size() > 1 else "Player 2"]
-	var dn: Array = data.get("deck_names", ["", ""])
-	deck_names = [str(dn[0]) if dn.size() > 0 else "", str(dn[1]) if dn.size() > 1 else ""]
+	var seats := seats_of(data)
+	table = seats["table"]
+	seat_count = seats["seat_count"]
+	player_names = seats["player_names"]
+	deck_names = seats["deck_names"]
+	format = str(data.get("format", ""))
+	bot_difficulties = []
+	for d: Variant in data.get("bot_difficulties", []):
+		bot_difficulties.append(int(d))
 	mode = data.get("mode", "")
 	bot_difficulty = data.get("bot_difficulty", "")
 	winner_id = data.get("winner_id", -1)
@@ -72,6 +119,32 @@ func from_dict(data: Dictionary) -> void:
 	snapshots = []
 	for s in raw_snaps:
 		snapshots.append(s)
+
+
+## The seats a replay file's dictionary names: `table` (Head-to-head where
+## it names none), `seat_count` (2 at Head-to-head) and every seat's
+## `player_names` and `deck_names`, at least two ("Player N" and "" where it
+## names none). Shared by from_dict and the list's metadata_of.
+static func seats_of(data: Dictionary) -> Dictionary:
+	var at := int(data.get("table", GameState.Table.HEAD_TO_HEAD)) == GameState.Table.ALL_TOGETHER
+	var pn: Array = data.get("player_names", [])
+	var dn: Array = data.get("deck_names", [])
+	var count := int(data.get("seat_count", maxi(2, pn.size()))) if at else 2
+	var seats := maxi(count, maxi(2, pn.size()))
+	return {
+		"table": GameState.Table.ALL_TOGETHER if at else GameState.Table.HEAD_TO_HEAD,
+		"seat_count": count,
+		"player_names": _per_seat(pn, seats, func(seat: int) -> String: return "Player %d" % (seat + 1)),
+		"deck_names": _per_seat(dn, maxi(seats, dn.size()), func(_seat: int) -> String: return ""),
+	}
+
+
+## `values` as `seats` strings, `fallback.call(seat)` past its end.
+static func _per_seat(values: Array, seats: int, fallback: Callable) -> Array[String]:
+	var out: Array[String] = []
+	for seat in range(seats):
+		out.append(str(values[seat]) if seat < values.size() else str(fallback.call(seat)))
+	return out
 
 
 ## The card flights `snapshot` recorded (CardFlight dicts, full ids), decoded
@@ -182,17 +255,25 @@ static func _load_metadata_from_file(path: String) -> Dictionary:
 	if json.parse(file.get_as_text()) != OK:
 		return {}
 	var data: Dictionary = json.data
-	var pn: Array = data.get("player_names", ["Player 1", "Player 2"])
-	var dn: Array = data.get("deck_names", ["", ""])
+	return metadata_of(data)
+
+
+## A list row's metadata of a replay file's dictionary: every seat's name and
+## deck (at least two), the table (Head-to-head where the file names none)
+## and its seat count.
+static func metadata_of(data: Dictionary) -> Dictionary:
+	var seats := seats_of(data)
 	return {
 		"timestamp": data.get("timestamp", ""),
-		"player_names": [str(pn[0]) if pn.size() > 0 else "Player 1", str(pn[1]) if pn.size() > 1 else "Player 2"],
+		"player_names": Array(seats["player_names"]),
 		"winner_id": data.get("winner_id", -1),
 		"turns": data.get("total_turns", 0),
 		"mode": data.get("mode", ""),
-		"deck_names": [str(dn[0]) if dn.size() > 0 else "", str(dn[1]) if dn.size() > 1 else ""],
+		"deck_names": Array(seats["deck_names"]),
 		"game_version": data.get("game_version", ""),
 		"label": data.get("label", ""),
+		"table": int(seats["table"]),
+		"seat_count": seats["seat_count"],
 	}
 
 

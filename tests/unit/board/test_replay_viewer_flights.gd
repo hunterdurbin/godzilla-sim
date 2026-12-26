@@ -177,6 +177,29 @@ func test_auto_play_waits_for_the_flights_before_the_next_step() -> void:
 	_viewer._auto_playing = false
 
 
+## Until the N-seat viewer (hunterdurbin/godzilla-sim-issue-tracker#346), an
+## All Together replay offers no Play From Here and says it shows two seats
+## (hunterdurbin/godzilla-sim-issue-tracker#344, Q267, Q268).
+func test_an_all_together_replay_holds_play_from_here_and_says_so() -> void:
+	var replay := _replay(false)
+	replay.table = GameState.Table.ALL_TOGETHER
+	await _open(replay)
+
+	assert_bool(_viewer.play_from_here_button.disabled).is_true()
+	assert_bool(_viewer.can_play_from(replay.snapshots[0])).is_false()
+	var notice: Label = _viewer.get_node_or_null("VBoxContainer/TopBar/AllTogetherNotice")
+	assert_object(notice).is_not_null()
+	if notice != null:
+		assert_str(notice.text).is_equal(tr("STR_RV_ALL_TOGETHER_TWO_SEATS"))
+
+
+func test_a_head_to_head_replay_plays_from_a_boundary_with_no_notice() -> void:
+	await _open(_replay(false))
+
+	assert_bool(_viewer.play_from_here_button.disabled).is_false()
+	assert_object(_viewer.get_node_or_null("VBoxContainer/TopBar/AllTogetherNotice")).is_null()
+
+
 func test_flights_of_decodes_json_and_drops_junk() -> void:
 	var snap := {"flights": [
 		{"card_ids": ["A"], "from": {"side": 0.0, "area": "deck", "index": -1.0},

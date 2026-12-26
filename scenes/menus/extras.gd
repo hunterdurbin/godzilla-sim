@@ -740,13 +740,13 @@ func _build_replay_row(entry: Dictionary, current_ver: String) -> HBoxContainer:
 	var line1 := ""
 	if not lbl.is_empty():
 		line1 = "[%s] " % lbl
-	line1 += tr("STR_EXTRAS_REPLAY_LINE_FMT") % [ts, names[0], names[1], turns, winner_name]
+	# Every seat's name and deck (an All Together replay's three or four;
+	# hunterdurbin/godzilla-sim-issue-tracker#344).
+	line1 += tr("STR_EXTRAS_REPLAY_LINE_FMT") % [ts, names[0], " vs ".join(PackedStringArray(names.slice(1))), turns, winner_name]
 	if not ver.is_empty() and ver != current_ver:
 		line1 += "  (v%s)" % ver
 
-	var line2 := ""
-	if not str(decks[0]).is_empty() or not str(decks[1]).is_empty():
-		line2 = "%s vs %s" % [str(decks[0]), str(decks[1])]
+	var line2 := GameSerializer.seats_line(decks)
 
 	info_btn.text = line1 if line2.is_empty() else line1 + "\n" + line2
 	info_btn.pressed.connect(func():
