@@ -98,8 +98,12 @@ Related pieces elsewhere:
   stays on the card behind the dim); the gallery mirrors
   `card_grid_viewer.gd` (`wire_overlay_focus`, stacked-toggle rebuild keeps
   the grid index, B restores the opener). `ReplayViewerPadHints` feeds a
-  ctx-driven hint row floating above both overlays. Regression test:
-  `tests/ui/ReplayViewerPadNavTest.tscn`.
+  ctx-driven hint row floating above both overlays. At an All Together
+  table the seat picker's buttons join the top row beside Exit (A picks a
+  seat and the cursor stays on its button) and the one hand panel is the
+  watched seat's (hunterdurbin/godzilla-sim-issue-tracker#346). Regression
+  tests: `tests/ui/ReplayViewerPadNavTest.tscn`,
+  `tests/ui/ReplayViewerAtPadNavTest.tscn` (All Together).
 - `scripts/input/cursor_map.gd` — **CursorMap**: generic directional
   navigation graph (element id → up/right/down/left candidate lists).
   Multi-candidate directions tie-break by the **last-10-visited history**
