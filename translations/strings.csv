@@ -659,6 +659,9 @@ STR_DB_FORMAT_INFO_CHOICE_RESTRICTED,Choice-Restricted Cards,選択制限カー�
 STR_DB_FORMAT_INFO_RESTRICTED_RULE,Limit of 1 copy per deck.,1デッキにつき1枚まで。
 STR_DB_FORMAT_INFO_RESTRICTED_0,Restricted Cards (0 copies),制限カード (0枚)
 STR_DB_FORMAT_INFO_RESTRICTED_0_RULE,Not allowed in this format (0 copies per deck).,このフォーマットでは使用不可 (1デッキにつき0枚)。
+STR_DB_LIMIT_BANNED_FMT,%s can't be added: 0 copies allowed in this format.,%s は追加できません: このフォーマットでは0枚までです。
+STR_DB_LIMIT_CHOICE_FMT,%s can't be added: choice restricted with %s.,%s は追加できません: %s と選択制限の組のため、同じデッキに入れられません。
+STR_DB_LIMIT_REACHED_FMT,%s: limit of %d reached.,%s: 上限の%d枚に達しています。
 STR_DB_FORMAT_INFO_CHOICE_RULE,Paired cards cannot be used in the same deck.,ペアのカードは同じデッキで使用できません。
 STR_DS_SELECT_DECK,SELECT DECK,デッキを選択
 STR_DS_SELECT_YOUR_DECK,SELECT YOUR DECK,あなたのデッキを選択
@@ -817,7 +820,7 @@ STR_VALIDATE_MISSING_RANK_FMT,Monster deck missing rank %d,怪獣デッキに等
 STR_VALIDATE_COLOR_MISMATCH_FMT,"%s [%s] color doesn't match monster deck","%s [%s] の色が怪獣デッキと合いません"
 STR_VALIDATE_MAIN_COUNT_FMT,Main deck must have exactly 50 cards (has %d),メインデッキはちょうど50枚必要です (現在 %d 枚)
 STR_VALIDATE_STEP2_LIMIT_FMT,Main deck has %d Step-2 cards (max 10),メインデッキの足2カードが %d 枚あります (最大10枚)
-STR_VALIDATE_COPY_LIMIT_FMT,Card %s has %d copies (max 4),カード %s が %d 枚あります (最大4枚)
+STR_VALIDATE_COPY_LIMIT_FMT,Card %s has %d copies (max %d),カード %s が %d 枚あります (最大%d枚)
 STR_VALIDATE_MISSING_TRAIT_FMT,"%s [%s] missing required trait (%s)","%s [%s] に必要な特徴がありません (%s)"
 STR_VALIDATE_BELOW_MIN_RANK_FMT,"%s [%s] rank %d is below minimum %d","%s [%s] の等級 %d は最低 %d 未満です"
 STR_VALIDATE_STRATEGY_COUNT_FMT,Deck needs at least %d strategy cards (has %d),デッキには戦略カードが最低 %d 枚必要です (現在 %d 枚)
