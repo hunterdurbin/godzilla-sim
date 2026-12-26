@@ -72,6 +72,8 @@ class ChangeWait extends RefCounted:
 		if _fired:
 			return
 		_fired = true
-		if _changed.is_connected(_on_changed):
+		# The gate may be freed by now (a board torn down mid-wait): a freed
+		# object has nothing left to disconnect from.
+		if _changed.get_object() != null and _changed.is_connected(_on_changed):
 			_changed.disconnect(_on_changed)
 		done.emit()
