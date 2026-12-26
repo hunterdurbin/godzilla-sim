@@ -391,14 +391,14 @@ STR_LESSON_HINT_WAITING,Watch the board…,盤面を見てください…
 STR_LESSON_COMPLETE,Lesson complete,レッスン完了
 STR_LESSON_CONTINUE,Continue,次へ進む
 STR_LESSON_LESSONS,Lessons,レッスン一覧
-STR_LESSON_CALLOUT_RANK,Rank,ランク
+STR_LESSON_CALLOUT_RANK,Rank,等級
 STR_LESSON_CALLOUT_TYPE,Card type,カードの種類
 STR_LESSON_CALLOUT_NAME,Name,カード名
 STR_LESSON_CALLOUT_TEXT,Text,テキスト
 STR_LESSON_CALLOUT_TRAIT,Traits,特徴
 STR_LESSON_CALLOUT_THREAT_LEVEL,Threat level,脅威度
-STR_LESSON_CALLOUT_COUNTER_POWER,Counter power,カウンターパワー
-STR_LESSON_CALLOUT_INVASION_ICON,Invasion icon,侵攻アイコン
+STR_LESSON_CALLOUT_COUNTER_POWER,Counter power,撃退力
+STR_LESSON_CALLOUT_INVASION_ICON,Invasion icon,進攻アイコン
 STR_LESSON_CALLOUT_COLOUR,Colour,色
 STR_MENU_TUTORIAL,Tutorial,チュートリアル
 STR_MENU_ALL_TOGETHER,All Together,みんなで！ゴジカ
@@ -749,11 +749,11 @@ STR_DB_TAB_MAIN,Main,メイン
 STR_DB_CARD_POOL,CARD POOL,カードプール
 "STR_DB_SEARCH_PLACEHOLDER","Search... e.g. godzilla, cp>1000, r=3","検索... 例: ゴジラ, cp>1000, r=3"
 STR_DB_FILTER_ALL,All,全て
-STR_DB_INVASION_STEP1,Step 1,進行：1
-STR_DB_INVASION_STEP2,Step 2,進行：2
+STR_DB_INVASION_STEP1,Step 1,<足1>
+STR_DB_INVASION_STEP2,Step 2,<足2>
 STR_DB_SORT_ID,Sort: ID,並び替え: ID
 STR_DB_SORT_NAME,Sort: Name,並び替え: 名前
-STR_DB_SORT_RANK,Sort: Rank,並び替え: ランク
+STR_DB_SORT_RANK,Sort: Rank,並び替え: 等級
 STR_DB_SORT_TYPE,Sort: Type,並び替え: タイプ
 STR_DB_POOL_COUNT_FMT,({N} cards),({N}枚)
 STR_DB_TO_MAIN,→Main,→メイン
@@ -783,30 +783,30 @@ STR_DB_MAIN_DECK,Main Deck:,メインデッキ:
 STR_DB_STEP2_CARDS,Step-2 Cards:,足2カード:
 STR_DB_ERRORS,Errors,エラー
 STR_DB_WARNINGS,Warnings,警告
-STR_DB_MAXCP,Max Counter Power,最大カウンターパワー
-STR_DB_MAXCP_TITLE,Maximum Counter Power,最大カウンターパワー
+STR_DB_MAXCP,Max Counter Power,最大撃退力
+STR_DB_MAXCP_TITLE,Maximum Counter Power,最大撃退力
 STR_DB_MAXCP_CALC,Calculating…,計算中…
-STR_DB_MAXCP_EMPTY,Add cards to the main deck to preview counter power.,メインデッキにカードを追加するとカウンターパワーを確認できます。
+STR_DB_MAXCP_EMPTY,Add cards to the main deck to preview counter power.,メインデッキにカードを追加すると撃退力を確認できます。
 STR_DB_MAXCP_ZONE_FMT,Zone {N},エリア {N}
-STR_DB_MAXCP_ASSUMPTIONS,"Assumes {RAGE} Rage, best-case setup, empty opponent board","{RAGE} 激昂、最良の展開、相手の場が空の想定"
+STR_DB_MAXCP_ASSUMPTIONS,"Assumes {RAGE} Rage, best-case setup, empty opponent board","怒り {RAGE}、最良の展開、相手の場が空の想定"
 STR_DB_MAXCP_PARAM_ZONE,Monster zone:,怪獣エリア:
 STR_DB_MAXCP_PARAM_OPP,Opp. monster zone:,相手怪獣エリア:
-STR_DB_MAXCP_PARAM_RAGE,Rage:,激昂:
+STR_DB_MAXCP_PARAM_RAGE,Rage:,怒り:
 STR_DB_MAXCP_ANY,Any,任意
 STR_DB_MAXCP_AUTO,Auto,自動
-STR_DB_MAXCP_PIN_RAGE,Rage pinned to {RAGE},激昂を {RAGE} に固定
+STR_DB_MAXCP_PIN_RAGE,Rage pinned to {RAGE},怒りを {RAGE} に固定
 STR_DB_MAXCP_PIN_ZONE,Monster in zone {N},怪獣はエリア {N}
 STR_DB_MAXCP_PIN_OPP,Opponent monster in zone {N},相手怪獣はエリア {N}
 STR_DB_MAXCP_BEST_OPP,Best vs. opponent monster in zone {N},相手怪獣がエリア {N} の場合が最大
 STR_DB_MAXCP_UNDER,1 under,下に1枚
 STR_DB_MAXCP_PARAM_STRATS,Strategy zones:,戦略エリア:
 STR_DB_MAXCP_THIRD_ZONE,Assumes 3rd strategy zone,戦略エリア3枠の想定
-STR_DB_MAXCP_PARAM_RANK,Monster rank:,怪獣ランク:
-STR_DB_MAXCP_PARAM_OPP_RANK,Opp. monster rank:,相手怪獣ランク:
-STR_DB_MAXCP_PIN_RANK,Monster rank {R},怪獣ランク {R}
-STR_DB_MAXCP_PIN_OPP_RANK,Opponent monster rank {R},相手怪獣ランク {R}
+STR_DB_MAXCP_PARAM_RANK,Monster rank:,怪獣等級:
+STR_DB_MAXCP_PARAM_OPP_RANK,Opp. monster rank:,相手怪獣等級:
+STR_DB_MAXCP_PIN_RANK,Monster rank {R},怪獣等級 {R}
+STR_DB_MAXCP_PIN_OPP_RANK,Opponent monster rank {R},相手怪獣等級 {R}
 STR_DB_MAXCP_TOTAL_BONUS,{N} to total,合計に{N}
-STR_DB_MAXCP_BEST_OPP_RANK,Best vs. opponent monster rank {R},相手怪獣がランク {R} の場合が最大
+STR_DB_MAXCP_BEST_OPP_RANK,Best vs. opponent monster rank {R},相手怪獣の等級が {R} の場合が最大
 STR_VALIDATE_UNKNOWN_CARD_FMT,Unknown card: %s,不明なカード: %s
 STR_VALIDATE_NOT_MONSTER_FMT,%s is not a monster card,%s は怪獣カードではありません
 STR_VALIDATE_TOKEN_IN_DECK_FMT,%s has Token trait (not allowed in decks),%s はトークン特徴を持っています (デッキに入れられません)
@@ -1187,7 +1187,7 @@ STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponen
 STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《MINUS ZERO》を持つカード1枚を手札に加える:
 STR_EFF_EBP05_002_COPY_VARIANT,step into zone 6,エリア6への進攻
 STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるゾーンの数と同じ枚数、山札の上からカードを公開しますか？
-STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<侵攻2>を持つカード1枚を手札に加える:
+STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<足2>を持つカード1枚を手札に加える:
 STR_EFF_EBP05_008_PROMPT,Play 1 Evolution battle card with Baby Godzilla or Little Godzilla from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_011_PROMPT,Choose up to 1 'Godzilla vs. Destoroyah' strategy card from your discard pile to play:,捨て札から「ゴジラVSデストロイア」の戦略カードを最大1枚選んで出現させる:
 STR_EFF_EBP05_014_PROMPT,Send 1 card with King Ghidorah from your deck to your discard pile:,山札から《キングギドラ》を持つカード1枚を捨て札に置く:
@@ -1291,19 +1291,19 @@ STR_GB_STACK_RESOLVING,Resolving,解決中
 STR_GB_EFFECT_STACK_TITLE,Pending Effects,待機中の効果
 STR_GB_STACK_OPPONENT,Opponent,相手
 STR_ZOOM_MOD_HEADER,Active modifiers,適用中の効果
-STR_ZOOM_MOD_SEC_POWER,Power,カウンターパワー
+STR_ZOOM_MOD_SEC_POWER,Power,撃退力
 STR_ZOOM_MOD_SEC_TOTAL,Added to your total,合計撃退力に加算
 STR_ZOOM_MOD_SEC_COST,Cost,コスト
-STR_ZOOM_MOD_SEC_RANK,Rank,ランク
-STR_ZOOM_MOD_SEC_THREAT,Threat,脅威レベル
+STR_ZOOM_MOD_SEC_RANK,Rank,等級
+STR_ZOOM_MOD_SEC_THREAT,Threat,脅威度
 STR_ZOOM_MOD_ZONE_FMT,Zone {N},エリア{N}
 STR_ZOOM_MOD_ZONES_FMT,Zones {LIST},エリア {LIST}
 STR_ZOOM_MOD_SRC_MONSTER,Monster zone,怪獣エリア
 STR_ZOOM_MOD_SRC_STRATEGY,Strategy zone,戦略エリア
 STR_ZOOM_MOD_DOUBLED,doubled,2倍
 STR_ZOOM_MOD_OWN_EFFECT,own effect,自身の効果
-STR_ZOOM_MOD_BASE_POWER,Base power,基本カウンターパワー
-STR_ZOOM_MOD_BASE_THREAT,Base threat level,基本脅威レベル
+STR_ZOOM_MOD_BASE_POWER,Base power,基本撃退力
+STR_ZOOM_MOD_BASE_THREAT,Base threat level,基本脅威度
 STR_GB_EXPORT_LOG,Export Log,ログ出力
 STR_LOG_EXPORTED_FMT,{PLAYER} exported the game log ({FILE}).,{PLAYER}がゲームログを出力しました（{FILE}）。
 STR_LOG_EXPORT_FAILED,Failed to export the game log.,ゲームログの出力に失敗しました。
@@ -1331,7 +1331,7 @@ STR_GLYPH_STYLE_PLAYSTATION,PlayStation,PlayStation
 STR_GLYPH_STYLE_SWITCH,Switch,Switch
 STR_GLYPH_STYLE_GENERIC,Generic,汎用
 STR_PAD_PLAY_CARD_INVASION,Play for Invasion,侵略に使う
-STR_PAD_PLAY_CARD_RAGE,Discard for Rage,レイジに使う
+STR_PAD_PLAY_CARD_RAGE,Discard for Rage,怒り獲得
 STR_EXT_OPEN_URL_TITLE,Open Link,リンクを開く
 STR_EXT_OPEN_FOLDER_TITLE,Open Folder,フォルダを開く
 STR_EXT_OPEN_URL_PROMPT_FMT,Leave the game and open %s in your browser?,ゲームを離れてブラウザで %s を開きますか？
