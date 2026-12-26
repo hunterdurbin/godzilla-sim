@@ -704,6 +704,7 @@ STR_RV_VERSION_MISMATCH_FMT,"Warning: replay recorded on v%s (current v%s) — m
 STR_RV_HAND_TITLE_FMT,"%s Hand (%d)","%s の手札 (%d)"
 STR_RV_GALLERY_TITLE_FMT,"%s (%d)","%s (%d)"
 STR_RV_ZONE_STACK_TITLE_FMT,"%s Zone %d Stack","%s のエリア %d スタック"
+STR_RV_STRATEGY_STACK_TITLE_FMT,"%s Strategy %d Stack","%s の戦略 %d スタック"
 STR_RV_DISCARD_TITLE_FMT,%s Discard Pile,%s の捨て札
 STR_RV_MAIN_DECK_TITLE_FMT,%s Main Deck,%s の山札
 STR_RV_MONSTER_DECK_TITLE_FMT,%s Monster Deck,%s の怪獣デッキ
