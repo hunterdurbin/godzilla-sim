@@ -77,6 +77,14 @@ class FakeSystemMenu:
 var turn_tracker := FakeTurnTracker.new()
 class FakeTurnTracker:
 	var standings: Control = null
+var end_game := FakeEndGame.new()
+class FakeEndGame:
+	var rematch_deck_select: Control = null
+var all_together_layout: Node = null
+var look := FakeLook.new()
+class FakeLook:
+	func hide_card_preview() -> void:
+		pass
 var hand := FakeHand.new()
 class FakeHand:
 	var bot_cards_button: Button = null
@@ -93,11 +101,11 @@ func hand_space_nodes() -> Array[Control]:
 			get_node("VBoxContainer/BoardArea/BoardColumn/Player2HandSpace")] as Array[Control]
 func assign_hand_spaces(spaces: Dictionary[int, Control]) -> void:
 	_hand_spaces = spaces
-func add_seat(pboard: Control, hand: CardManager) -> void:
-	player_hands[-1].add_sibling(hand)
+func add_seat(pboard: Control, seat_hand: CardManager) -> void:
+	player_hands[-1].add_sibling(seat_hand)
 	player_boards.append(pboard)
-	player_hands.append(hand)
-	pboard.hand_manager = hand
+	player_hands.append(seat_hand)
+	pboard.hand_manager = seat_hand
 """
 
 var _fake: Control
@@ -171,6 +179,7 @@ func _build_fake(seats: int, local_seat: int, table := true) -> void:
 	_layout = AllTogetherLayout.new()
 	_layout.name = "AllTogetherLayout"
 	_fake.add_child(_layout)
+	_fake.all_together_layout = _layout
 	add_child(_fake)
 	if local_seat == 1:
 		# BoardLayoutController.arrange_for_local_player
@@ -269,6 +278,213 @@ func test_standings_sit_under_the_log() -> void:
 	assert_float(standings.position.y).is_equal_approx(720.0 * 0.75 + AllTogetherLayout.GAP, 0.01)
 	assert_float(standings.size.x).is_equal_approx(1280.0 * 0.2 + 40.0, 0.01)
 	assert_float(standings.size.y).is_equal_approx(90.0, 0.01)
+
+
+## A LogPanel as GameBoard.tscn has it (left fifth, a quarter down to three
+## quarters) and a standings panel, on the fake board.
+func _add_log_and_standings() -> Array[Control]:
+	var log_panel := PanelContainer.new()
+	log_panel.name = "LogPanel"
+	log_panel.anchor_top = 0.25
+	log_panel.anchor_right = 0.2
+	log_panel.anchor_bottom = 0.75
+	log_panel.offset_left = 10.0
+	log_panel.offset_right = 50.0
+	_fake.add_child(log_panel)
+	var standings := Control.new()
+	standings.custom_minimum_size = Vector2(200, 90)
+	_fake.add_child(standings)
+	_fake.turn_tracker.standings = standings
+	return [log_panel, standings] as Array[Control]
+
+
+## Save Game (as SystemMenuController makes it) and the rematch deck pick
+## (EndGameController's, hidden, at its Head-to-head place) on the fake
+## board.
+func _add_save_and_pick() -> Array[Control]:
+	var save := Button.new()
+	save.custom_minimum_size = Vector2(120, 36)
+	save.size = Vector2(120, 36)
+	save.position = Vector2(10, 90)
+	_fake.add_child(save)
+	_fake.system_menu.save_game_button = save
+	var pick := VBoxContainer.new()
+	pick.custom_minimum_size = Vector2(240, 60)
+	pick.position = Vector2(10, 130)
+	pick.visible = false
+	_fake.add_child(pick)
+	_fake.end_game.rematch_deck_select = pick
+	return [save, pick] as Array[Control]
+
+
+## The end screen's rematch deck pick goes under Save Game (below the row),
+## not at its Head-to-head place over the first opponent's board, and the
+## log starts under it only while it shows
+## (hunterdurbin/godzilla-sim-issue-tracker#327).
+func test_rematch_deck_pick_sits_under_save_game_and_the_log_makes_way() -> void:
+	_build_fake(4, 0)
+	var nodes := _add_save_and_pick()
+	var save: Control = nodes[0]
+	var pick: Control = nodes[1]
+	var log_panel: Control = _add_log_and_standings()[0]
+	await get_tree().process_frame
+	var row: Control = _fake.get_node("VBoxContainer/OpponentRow")
+	var below_row := row.position.y + row.custom_minimum_size.y
+	var under_save := below_row + 36.0
+	assert_float(save.position.y).is_equal_approx(below_row, 0.01)
+	assert_float(pick.position.y).is_equal_approx(under_save + AllTogetherLayout.PICK_GAP, 0.01)
+	assert_float(pick.position.x).is_equal_approx(10.0, 0.01)
+	# Hidden: the log starts right under Save Game.
+	assert_float(log_panel.offset_top).is_equal_approx(under_save + AllTogetherLayout.GAP, 0.01)
+	# The end screen shows it: clear of every opponent's board, the log under it.
+	pick.visible = true
+	for seat in [1, 2, 3]:
+		assert_bool(pick.get_global_rect().intersects(_fake.board_for(seat).get_global_rect())).is_false()
+	assert_float(log_panel.offset_top).is_equal_approx(
+			pick.position.y + 60.0 + AllTogetherLayout.GAP, 0.01)
+	# The next match hides it: the log takes the space back.
+	pick.visible = false
+	assert_float(log_panel.offset_top).is_equal_approx(under_save + AllTogetherLayout.GAP, 0.01)
+
+
+## The prompt's mini previews go above the standings, the log ending above
+## them while they are up and the standings staying put
+## (hunterdurbin/godzilla-sim-issue-tracker#332).
+func test_preview_room_sits_above_the_standings_and_the_log_makes_way() -> void:
+	_build_fake(4, 0)
+	var nodes := _add_log_and_standings()
+	var log_panel: Control = nodes[0]
+	var standings: Control = nodes[1]
+	await get_tree().process_frame
+	var standings_top := standings.position.y
+	var log_bottom := log_panel.get_global_rect().end.y
+	assert_bool(_layout.has_preview_room()).is_true()
+	_layout.set_preview_room(101.0)
+	var bottom := _layout.preview_bottom()
+	assert_float(bottom).is_equal_approx(standings_top - AllTogetherLayout.GAP, 0.01)
+	assert_float(standings.position.y).is_equal_approx(standings_top, 0.01)
+	# The log ends a GAP above the previews' top.
+	assert_float(log_panel.get_global_rect().end.y).is_equal_approx(
+			bottom - 101.0 - AllTogetherLayout.GAP, 0.01)
+	# No previews up: the log reaches the standings again.
+	_layout.set_preview_room(0.0)
+	assert_float(log_panel.get_global_rect().end.y).is_equal_approx(log_bottom, 0.01)
+	assert_float(standings.position.y).is_equal_approx(standings_top, 0.01)
+
+
+## Releasing room never reserved changes nothing (no re-arrange).
+func test_preview_room_release_with_nothing_reserved_is_a_no_op() -> void:
+	_build_fake(4, 0)
+	var log_panel: Control = _add_log_and_standings()[0]
+	await get_tree().process_frame
+	var log_rect := log_panel.get_global_rect()
+	var arranged: Array[int] = [0]
+	_layout.chrome_arranged.connect(func() -> void: arranged[0] += 1)
+	_layout.set_preview_room(0.0)
+	assert_int(arranged[0]).is_equal(0)
+	assert_object(log_panel.get_global_rect()).is_equal(log_rect)
+
+
+## The rematch pick showing with previews still up: the log keeps its
+## minimum height under the pick instead of folding past its own top (it
+## may then reach under the previews; the end screen clears them, so this
+## is only the floor).
+func test_pick_and_previews_together_keep_the_log_its_minimum_height() -> void:
+	_build_fake(4, 0)
+	var pick: Control = _add_save_and_pick()[1]
+	var nodes := _add_log_and_standings()
+	var log_panel: Control = nodes[0]
+	var standings: Control = nodes[1]
+	log_panel.custom_minimum_size = Vector2(0, 40)
+	await get_tree().process_frame
+	var standings_top := standings.position.y
+	_layout.set_preview_room(300.0)
+	pick.visible = true
+	var rect := log_panel.get_global_rect()
+	assert_float(rect.position.y).is_equal_approx(pick.get_global_rect().end.y + AllTogetherLayout.GAP, 0.01)
+	assert_float(rect.size.y).is_greater_equal(40.0 - 0.01)
+	assert_float(standings.position.y).is_equal_approx(standings_top, 0.01)
+
+
+## A rematch drops the room: the log reaches the standings again.
+func test_reset_drops_the_preview_room() -> void:
+	_build_fake(4, 0)
+	var log_panel: Control = _add_log_and_standings()[0]
+	await get_tree().process_frame
+	var log_bottom := log_panel.get_global_rect().end.y
+	_layout.set_preview_room(101.0)
+	_layout.reset()
+	assert_float(log_panel.get_global_rect().end.y).is_equal_approx(log_bottom, 0.01)
+
+
+## Head-to-head: no room, the previews keep their place above the prompt
+## panel, and asking for room changes nothing.
+func test_no_preview_room_at_head_to_head() -> void:
+	_build_fake(2, 0, false)
+	var log_panel: Control = _add_log_and_standings()[0]
+	var offset := log_panel.offset_bottom
+	assert_bool(_layout.has_preview_room()).is_false()
+	_layout.set_preview_room(101.0)
+	assert_float(log_panel.offset_bottom).is_equal(offset)
+
+
+# --- SelectionController's prompt previews at a table ----------------------
+
+## A SelectionController on the fake board, its prompt panel bottom-left as
+## GameBoard.tscn's ActionPrompt, and a preview row 72×101 up (as
+## `_show_prompt_previews` makes one), positioned.
+func _selection_with_preview() -> SelectionController:
+	var sel := SelectionController.new()
+	sel.name = "SelectionController"
+	_fake.add_child(sel)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(10, 660)
+	panel.size = Vector2(310, 50)
+	_fake.add_child(panel)
+	sel.action_prompt_panel = panel
+	var row := HBoxContainer.new()
+	row.custom_minimum_size = Vector2(72, 101)
+	row.visible = false
+	sel.add_child(row)
+	sel._prompt_preview_root = row
+	return sel
+
+
+## At a table the preview sits above the standings, clear of the log; it
+## follows the chrome when it re-arranges; once it goes, the log takes its
+## room back (hunterdurbin/godzilla-sim-issue-tracker#332).
+func test_selection_places_the_preview_above_the_standings() -> void:
+	_build_fake(4, 0)
+	var pick: Control = _add_save_and_pick()[1]
+	var nodes := _add_log_and_standings()
+	var log_panel: Control = nodes[0]
+	var standings: Control = nodes[1]
+	var sel := _selection_with_preview()
+	await get_tree().process_frame # the deferred chrome and signal hookup
+	var log_bottom := log_panel.get_global_rect().end.y
+	await sel._position_prompt_previews()
+	var row: Control = sel._prompt_preview_root
+	assert_bool(row.visible).is_true()
+	var rect := row.get_global_rect()
+	assert_float(rect.end.y).is_equal_approx(standings.global_position.y - AllTogetherLayout.GAP, 0.01)
+	assert_float(rect.position.x).is_equal_approx(10.0, 0.01)
+	assert_bool(rect.intersects(standings.get_global_rect())).is_false()
+	assert_float(log_panel.get_global_rect().end.y).is_less_equal(rect.position.y + 0.01)
+	# A taller screen re-arranges the chrome (here through the pick): the
+	# preview follows the standings.
+	_fake.size = Vector2(1280, 800)
+	pick.visible = true
+	assert_float(row.get_global_rect().end.y).is_equal_approx(
+			standings.global_position.y - AllTogetherLayout.GAP, 0.01)
+	pick.visible = false
+	_fake.size = Vector2(1280, 720)
+	pick.visible = true
+	pick.visible = false
+	# The preview goes: a frame later the log reaches the standings again.
+	sel._cleanup_prompt_previews()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_float(log_panel.get_global_rect().end.y).is_equal_approx(log_bottom, 0.01)
 
 
 ## Head-to-head (no `build`): the panel keeps its default top edge.

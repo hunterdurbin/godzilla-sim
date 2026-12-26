@@ -107,6 +107,16 @@ func _ready() -> void:
 	_session.match_reset.connect(_on_match_reset)
 	# Sibling module — its _ready order is not guaranteed relative to ours.
 	_connect_nav.call_deferred()
+	_connect_layout.call_deferred()
+
+
+## All Together: the previews follow the left column when it re-arranges
+## (a resize, the rematch pick, the preview room itself). Deferred: the
+## board's `all_together_layout` is bound after its children's _ready.
+func _connect_layout() -> void:
+	var at: AllTogetherLayout = _board.get("all_together_layout")
+	if at and not at.chrome_arranged.is_connected(_on_chrome_arranged):
+		at.chrome_arranged.connect(_on_chrome_arranged)
 
 
 func _connect_nav() -> void:
@@ -778,10 +788,57 @@ func _position_prompt_previews() -> void:
 	await get_tree().process_frame
 	if _prompt_preview_root == null or not is_instance_valid(_prompt_preview_root):
 		return
-	var rect: Rect2 = action_prompt_panel.get_global_rect()
-	_prompt_preview_root.global_position = Vector2(
-		rect.position.x, rect.position.y - _prompt_preview_root.size.y - 6.0)
+	_prompt_preview_root.global_position = _preview_position(_prompt_preview_root)
 	_prompt_preview_root.visible = true
+
+
+## Where a preview node (the prompt row, or the sticky slot standing alone)
+## goes: its bottom-left 6 above the prompt panel, left-aligned with it. At
+## an All Together table the counter-point standings fill that space, so it
+## sits above them instead, the log making room
+## (AllTogetherLayout.reserve_preview_room;
+## hunterdurbin/godzilla-sim-issue-tracker#332).
+func _preview_position(node: Control) -> Vector2:
+	var rect: Rect2 = action_prompt_panel.get_global_rect()
+	var at: AllTogetherLayout = _board.all_together_layout
+	if at and at.has_preview_room():
+		at.set_preview_room(node.size.y)
+		return Vector2(rect.position.x, at.preview_bottom() - node.size.y)
+	return Vector2(rect.position.x, rect.position.y - node.size.y - 6.0)
+
+
+## AllTogetherLayout placed its chrome again: a preview on screen moves to
+## the standings' new top (never fires at Head-to-head).
+func _on_chrome_arranged() -> void:
+	var node := _live_preview_node()
+	if node == null or not node.visible:
+		return
+	var at: AllTogetherLayout = _board.all_together_layout
+	if at.has_preview_room():
+		node.global_position.y = at.preview_bottom() - node.size.y
+
+
+## The preview node on screen: the prompt row, else the sticky slot standing
+## alone; null when neither (or it is going).
+func _live_preview_node() -> Control:
+	if _prompt_preview_root != null and is_instance_valid(_prompt_preview_root) \
+			and not _prompt_preview_root.is_queued_for_deletion():
+		return _prompt_preview_root
+	var node := _stack_hover_root()
+	if node != null and node.get_parent() == self and not node.is_queued_for_deletion():
+		return node
+	return null
+
+
+## Deferred after a preview node goes: with none left, an All Together
+## table's log takes back the room it made (`_preview_position`).
+func _release_preview_room() -> void:
+	# Deferred: the board may be on its way out by now.
+	if not is_inside_tree() or not is_instance_valid(_board):
+		return
+	var at: AllTogetherLayout = _board.all_together_layout
+	if is_instance_valid(at) and _live_preview_node() == null:
+		at.set_preview_room(0.0)
 
 
 ## The prompt row's mini previews for a BoardAsks ask (AskContext):
@@ -810,6 +867,7 @@ func _cleanup_prompt_previews() -> void:
 	_prompt_preview_card = null
 	if had_row:
 		prompt_previews_changed.emit()
+		_release_preview_room.call_deferred()
 
 
 ## --- Prompt-preview nav registry (controller-cursor stops: hint_<i>) ---
@@ -935,6 +993,8 @@ func _free_stack_hover_node() -> void:
 		_board.look.hide_card_preview()
 		if was_in_row:
 			prompt_previews_changed.emit() # The row lost its last hint_<i> slot
+		else:
+			_release_preview_room.call_deferred()
 	_stack_hover_preview = null
 
 
@@ -945,9 +1005,7 @@ func _position_stack_hover_preview() -> void:
 	var node := _stack_hover_root()
 	if node == null or node.get_parent() != self:
 		return # Gone, or riding in the prompt row (which positions itself)
-	var rect: Rect2 = action_prompt_panel.get_global_rect()
-	node.global_position = Vector2(
-		rect.position.x, rect.position.y - node.size.y - 6.0)
+	node.global_position = _preview_position(node)
 	node.visible = true
 
 

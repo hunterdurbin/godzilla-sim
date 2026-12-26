@@ -58,7 +58,12 @@ class StubLogChat extends RefCounted:
 
 ## The SelectionController methods the modules call.
 class StubSelection extends RefCounted:
+	var previews_cleared: int = 0
 	func disable_action_buttons() -> void:
+		pass
+	func clear_prompt_previews() -> void:
+		previews_cleared += 1
+	func clear_stack_hover_preview() -> void:
 		pass
 
 
@@ -336,3 +341,13 @@ func test_a_game_end_takes_down_a_showing_reconnect_overlay() -> void:
 	assert_bool(_board.end_game_panel.visible).is_true()
 	assert_bool(_reconnect.waiting_for_reconnect).is_false()
 	assert_bool(_reconnect.overlay.visible).is_false()
+
+
+## A game end takes the last prompt's mini previews and the sticky
+## pending-effect slot off the board (at an All Together table they would
+## keep the log short beside the rematch pick;
+## hunterdurbin/godzilla-sim-issue-tracker#332): on the client's delivery.
+func test_a_game_end_clears_the_prompt_previews() -> void:
+	NetworkManager.opponent_connected = true
+	_end_game.rpc_receive_game_ended(1, "STR_LOG_REASON_INVASION_VICTORY")
+	assert_int(_board.selection.previews_cleared).is_equal(1)

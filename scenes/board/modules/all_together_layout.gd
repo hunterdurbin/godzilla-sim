@@ -34,9 +34,9 @@ extends Node
 ##
 ## Talks to the board only through its public seat API (`player_boards`,
 ## `board_for`, `hand_for`, `hand_space_for`, `hand_space_nodes`,
-## `assign_hand_spaces`, `add_seat`), three public modules' fields
+## `assign_hand_spaces`, `add_seat`), four public modules' fields
 ## (`effect_stack.panel_top`, `system_menu.save_game_button`,
-## `turn_tracker.standings`) and named
+## `turn_tracker.standings`, `end_game.rematch_deck_select`) and named
 ## nodes, and asks the GameSession whose turn it is (`current_seat`), so a
 ## unit test can stand in a fake board
 ## (tests/unit/board/test_all_together_layout.gd).
@@ -66,8 +66,16 @@ const SYSTEM_COLUMN_RIGHT := -5.0
 const SYSTEM_BUTTON_HEIGHT := 22.0
 const SYSTEM_BUTTON_GAP := 3.0
 const SYSTEM_BUTTON_FONT := 11
+## Space between Save Game and the rematch deck pick under it (as
+## EndGameController places it at Head-to-head).
+const PICK_GAP := 4.0
 ## The turn-change resize at Normal animation speed, in seconds.
 const RESIZE_SEC := 0.35
+
+## The chrome around the row was placed again (`_arrange_chrome`: a
+## resize, the rematch pick showing or going, the preview room changing):
+## SelectionController re-pins the prompt previews above the standings.
+signal chrome_arranged
 
 ## True once `build` made the table's boards (an All Together table).
 var active: bool = false
@@ -85,6 +93,14 @@ var _turn_seat: int = -1
 ## Each opponent board's rect in the row now (seat → Rect2, row-local).
 var _rects: Dictionary[int, Rect2] = {}
 var _tween: Tween = null
+## The height of the prompt's mini previews the left column makes room for
+## (`set_preview_room`; 0: none up).
+var _preview_room: float = 0.0
+## LogPanel's bottom offset as the scene has it, before any preview room
+## (`_log_offset_captured`: read at the first `_arrange_chrome`, as the log
+## is placed relative to it every time after).
+var _log_offset_bottom: float = 0.0
+var _log_offset_captured: bool = false
 
 
 func _ready() -> void:
@@ -179,10 +195,12 @@ func on_turn_changed(turn_seat: int) -> void:
 func reset() -> void:
 	_kill_tween()
 	_rects.clear()
+	_preview_room = 0.0
 	if not active:
 		return
 	_turn_seat = _session.match.current_seat()
 	_relayout(false)
+	_arrange_chrome()
 
 
 ## `local_seat`'s opponents left to right across the row: the next player
@@ -245,6 +263,33 @@ func row_seats() -> Array[int]:
 ## Each opponent board's rect in the row now (seat → Rect2, row-local).
 func current_rects() -> Dictionary[int, Rect2]:
 	return _rects
+
+
+## Whether the left column holds the prompt's mini previews
+## (SelectionController: the effect source, the card being placed, the
+## sticky pending effect). At Head-to-head they sit above the prompt panel;
+## at an All Together table the standings fill that space
+## (hunterdurbin/godzilla-sim-issue-tracker#332), so they go just above the
+## standings (`preview_bottom`) and the log's bottom rises to make room
+## while they are up (`set_preview_room`).
+func has_preview_room() -> bool:
+	return active and _board.turn_tracker.standings != null
+
+
+## Room for previews `height` tall (0: none up): the log ends a GAP above
+## them. Nothing at Head-to-head (`has_preview_room`).
+func set_preview_room(height: float) -> void:
+	if not has_preview_room() or is_equal_approx(height, _preview_room):
+		return
+	_preview_room = height
+	_arrange_chrome()
+
+
+## The previews' bottom edge (global y): a GAP above the standings. Only
+## meaningful when `has_preview_room`.
+func preview_bottom() -> float:
+	var standings: Control = _board.turn_tracker.standings
+	return standings.global_position.y - GAP if standings else 0.0
 
 
 ## Hands of the opponents in the row: each fans out above its board, mostly
@@ -333,10 +378,15 @@ func _apply(rects: Dictionary[int, Rect2]) -> void:
 ## button move below it, left of your board, and the turn tracker's
 ## standings (TurnTrackerModule.build_table: each seat's counter points)
 ## under the log, as wide; the effect stack panel goes below the row at the
-## right. The opponent-hand toggle (every opponent's fan dropped into view
-## over its board, HandController) and a bot table's bot-cards toggle join
-## the system buttons' column, clear of the row; the sort button hides (it
-## acts on one opponent's hand; hunterdurbin/godzilla-sim-issue-tracker#232).
+## right. The end screen's rematch deck pick (EndGameController) goes under
+## Save Game, as at Head-to-head, and the log starts under it while it shows
+## (hunterdurbin/godzilla-sim-issue-tracker#327: at its Head-to-head place
+## it would cover the first opponent's board); the log ends above the
+## prompt's mini previews while they are up (`set_preview_room`). The
+## opponent-hand toggle (every opponent's fan dropped into view over its
+## board, HandController) and a bot table's bot-cards toggle join the system
+## buttons' column, clear of the row; the sort button hides (it acts on one
+## opponent's hand; hunterdurbin/godzilla-sim-issue-tracker#232).
 ## The turn tracker's phase column stays in the right spacer beside your
 ## board (hunterdurbin/godzilla-sim-issue-tracker#233).
 func _arrange_chrome() -> void:
@@ -349,25 +399,52 @@ func _arrange_chrome() -> void:
 		if btn is Button:
 			_into_system_column(btn as Button, column_top)
 			column_top += SYSTEM_BUTTON_HEIGHT + SYSTEM_BUTTON_GAP
-	var log_top := below_row
+	var under_save := below_row
+	var left := GAP
 	var save: Button = _board.system_menu.save_game_button
 	if save:
 		save.position = Vector2(save.position.x, below_row)
-		log_top = below_row + save.size.y + GAP
+		under_save = below_row + save.size.y
+		left = save.position.x
+	var log_top := under_save + GAP
+	var pick: Control = _board.end_game.rematch_deck_select
+	if pick:
+		# Connected here, not in `build`: GameBoard builds the table before
+		# EndGameController makes the pick (setup_rematch_deck_select).
+		if not pick.visibility_changed.is_connected(_arrange_chrome):
+			pick.visibility_changed.connect(_arrange_chrome)
+		pick.position = Vector2(left, under_save + PICK_GAP)
+		if pick.visible:
+			# Down to its minimum: it keeps the height it had with its header
+			# shown (EndGameController hides the header after adding it).
+			pick.reset_size()
+			log_top = pick.position.y + pick.size.y + GAP
 	var log_panel := _board.get_node_or_null("LogPanel") as Control
 	if log_panel:
+		if not _log_offset_captured:
+			_log_offset_bottom = log_panel.offset_bottom
+			_log_offset_captured = true
 		log_panel.anchor_top = 0.0
 		log_panel.offset_top = log_top
+		# Its bottom: the scene's, raised by the preview room while previews
+		# are up, but never into its own top plus its minimum height (the
+		# end screen's pick and previews together leave it at that).
+		var bottom_anchor_y: float = log_panel.anchor_bottom * _board.size.y
+		var room := _preview_room + GAP if _preview_room > 0.0 else 0.0
+		var lowest := log_top + log_panel.get_combined_minimum_size().y - bottom_anchor_y
+		log_panel.offset_bottom = maxf(_log_offset_bottom - room, lowest)
 	_board.effect_stack.panel_top = below_row
 	var standings: Control = _board.turn_tracker.standings
 	if standings and log_panel:
 		var screen: Vector2 = _board.size
 		var log_left := log_panel.anchor_left * screen.x + log_panel.offset_left
 		var log_right := log_panel.anchor_right * screen.x + log_panel.offset_right
-		var log_bottom := log_panel.anchor_bottom * screen.y + log_panel.offset_bottom
+		# Under the log as it is with no previews up: the standings stay put.
+		var log_bottom := log_panel.anchor_bottom * screen.y + _log_offset_bottom
 		standings.position = Vector2(log_left, log_bottom + GAP)
 		standings.size = Vector2(maxf(log_right - log_left, standings.get_combined_minimum_size().x),
 				standings.get_combined_minimum_size().y)
+	chrome_arranged.emit()
 
 
 ## `btn` as one more of the system buttons, its top at `top`.
