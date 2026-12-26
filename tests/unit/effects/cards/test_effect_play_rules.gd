@@ -179,14 +179,60 @@ func test_ebp02_055_blocks_an_effect_play(from: int,
 	assert_bool(await _play(s, 0, from, 1)) \
 		.override_failure_message("EBP02-055 vs %s" % Source.keys()[from]).is_false()
 
-	# Nothing was played there (Evolve leaves its base card alone and never
-	# searches the deck).
+	# Nothing was played there (Evolve leaves its base card alone; its
+	# search still runs — test_a_refused_evolve_still_searches_and_shuffles).
 	var top: Dictionary = state.players[0].get_zone_top_card(1)
 	assert_bool(top.get("id", "") in ["", "BASE"]).is_true()
-	assert_int(input.count_calls("search_cards")).is_equal(0)
+	assert_int(input.count_calls("search_cards")).is_equal(1 if from == Source.EVOLUTION else 0)
 	assert_array(handler.legal_play_zones(0, {})).not_contains([1])
 	assert_array(handler.legal_play_zones(0, {})).contains([2])
 	assert_array(handler.legal_play_zones(0, {}, 2)).contains_exactly([3, 7])
+	_teardown(s)
+
+
+## Evolve into a zone it can't be played into still searches and shuffles
+## (hunterdurbin/godzilla-sim-issue-tracker#328): 12.6.2 "山札から…交戦カードを
+## 1 枚探して公開してよい。公開した場合、このカードをその公開したカードに
+## 進化させる。探した場合、山札をシャッフルする" — the shuffle follows the
+## search, not the evolve. The play alone is refused (1.3.2; 5.11.1.1; Q270),
+## so the revealed card stays in the deck, which is shuffled.
+func test_a_refused_evolve_still_searches_and_shuffles(blocker: String,
+		test_parameters := [
+			["spacegodzilla"],
+			["monster_zone"],
+		]) -> void:
+	var state: GameState
+	var zone: int
+	if blocker == "spacegodzilla":
+		state = _spacegodzilla_state()
+		zone = 1  # blocked by p1's SpaceGodzilla
+	else:
+		state = States.make_state({"p0": {"monster_zone": 3}})
+		zone = 2  # p0's own monster's zone (5.11.1.1)
+	var input := ScriptedPlayerInput.new()
+	var s := _session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	var p0: PlayerState = state.players[0]
+	var base := Cards.battle(2, 2000, "BASE")
+	base["evolution_rank"] = 5
+	base["evolution_trait"] = EVO_TRAIT
+	p0.push_zone_card(zone, base)
+	var target := Cards.battle(3, 3000, "TARGET", [EVO_TRAIT])
+	var filler := Cards.battle(1, 1000, "FILLER")
+	p0.main_deck.assign([filler, target])
+	var shuffles: Array[int] = [0]
+	p0.deck_changed.connect(func() -> void: shuffles[0] += 1)
+
+	assert_bool(await handler.perform_evolution(0, zone)) \
+		.override_failure_message("evolve vs %s" % blocker).is_false()
+
+	var searches := input.calls_of("search_cards")
+	assert_int(searches.size()).override_failure_message(blocker).is_equal(1)
+	if searches.size() == 1:  # an index error would abort the whole run
+		assert_array(searches[0]["matching"]).contains_exactly([target])
+	assert_array(p0.zones[zone]).contains_exactly([base])
+	assert_array(p0.main_deck).contains_exactly_in_any_order([filler, target])
+	assert_int(shuffles[0]).override_failure_message(blocker).is_greater_equal(1)
 	_teardown(s)
 
 
