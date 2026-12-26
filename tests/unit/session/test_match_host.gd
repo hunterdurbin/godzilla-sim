@@ -645,6 +645,62 @@ func test_all_together_starts_with_the_drawn_first_player() -> void:
 	assert_array(_logged("coin_flip_won")).is_empty()
 
 
+## The draw is logged once at match start, naming the drawn seat
+## (hunterdurbin/godzilla-sim-issue-tracker#330); no chooser lines.
+func test_all_together_logs_who_was_drawn_to_go_first() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+
+	_host.start(cfg)
+
+	var logged := _logged("first_player_drawn")
+	assert_array(logged).has_size(1)
+	assert_int(int(logged[0].get("player_id"))).is_equal(_session.turn_manager.first_player_id)
+	assert_array(_logged("first_player_chose")).is_empty()
+
+
+## Head-to-head never logs the draw.
+func test_head_to_head_does_not_log_a_drawn_first_player() -> void:
+	_start([LOCAL, LOCAL], 0)
+
+	assert_array(_logged("first_player_drawn")).is_empty()
+
+
+## A saved All Together match resumes at its saved boundary: the draw was
+## logged when it first started, so nothing is logged again.
+func test_a_resumed_all_together_save_does_not_log_the_draw_again() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+	_host.start(cfg)
+	var save := GameSerializer.serialize_game_state(_session.turn_manager.game_state, 1, "solo", "", ["", "", ""] as Array[String])
+	_session.discard_match()
+	_session.reset_match_facts()
+	_logs.clear()
+
+	_host.start(cfg, save)
+
+	assert_int(_resumed).is_equal(1)
+	assert_array(_logged("first_player_drawn")).is_empty()
+
+
+## A rematch draws again and logs the new draw once more.
+func test_an_all_together_rematch_logs_the_new_draw() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 3
+	_bind([LOCAL, LOCAL, LOCAL], 0)
+	_host.start(cfg)
+	_session.turn_manager.concede(0)
+
+	_host.restart(cfg)
+
+	assert_array(_logged("first_player_drawn")).has_size(2)
+
+
 ## An All Together rematch seats the same table again and starts its newly
 ## drawn first player; the screen's table view is refreshed for it.
 func test_an_all_together_restart_seats_the_table_again() -> void:

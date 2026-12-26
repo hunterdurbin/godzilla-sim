@@ -952,6 +952,7 @@ STR_LOG_REASON_CONCEDED_FMT,{PLAYER} conceded,{PLAYER} が降参
 STR_LOG_COIN_FLIP_WON_FMT,{PLAYER} won the coin flip!,{PLAYER} がコイントスに勝ちました!
 STR_LOG_CHOSE_TO_GO_FIRST_FMT,{PLAYER} chose to go first.,{PLAYER} が先攻を選びました。
 STR_LOG_CHOSE_TO_GO_SECOND_FMT,{PLAYER} chose to go second.,{PLAYER} が後攻を選びました。
+STR_LOG_FIRST_PLAYER_DRAWN_FMT,Drawn to go first: {PLAYER},{PLAYER} が抽選で先攻に決まりました。
 STR_LOG_SEED_FMT,Seed: {N},シード: {N}
 STR_LOG_OPPONENT_WANTS_REMATCH,Opponent wants a rematch!,対戦相手が再戦を希望しています!
 STR_LOG_OPPONENT_WANTS_REMATCH_NEW_DECK,Opponent wants a rematch (new deck)!,対戦相手が再戦を希望しています (新しいデッキ)!

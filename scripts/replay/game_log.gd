@@ -177,6 +177,7 @@ const KIND_BY_TYPE: Dictionary[String, Kind] = {
 	"game_over": Kind.SYSTEM,
 	"coin_flip_won": Kind.SYSTEM,
 	"first_player_chose": Kind.SYSTEM,
+	"first_player_drawn": Kind.SYSTEM,
 	"seed": Kind.SYSTEM,
 	"opponent_wants_rematch": Kind.SYSTEM,
 	"opponent_disconnected_waiting": Kind.SYSTEM,
@@ -790,6 +791,11 @@ static func coin_flip_won(player_id: int) -> Dictionary:
 	return {"type": "coin_flip_won", "player_id": player_id}
 
 
+## All Together: the seat MatchFactory drew to go first (AT-4.2.1).
+static func first_player_drawn(player_id: int) -> Dictionary:
+	return {"type": "first_player_drawn", "player_id": player_id}
+
+
 static func first_player_chose(player_id: int, went_first: bool) -> Dictionary:
 	return {"type": "first_player_chose", "player_id": player_id, "went_first": went_first}
 
@@ -1256,6 +1262,9 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			return chat_message(pname, String(token.get("text", "")))
 		"coin_flip_won":
 			return TranslationServer.translate("STR_LOG_COIN_FLIP_WON_FMT") \
+				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
+		"first_player_drawn":
+			return TranslationServer.translate("STR_LOG_FIRST_PLAYER_DRAWN_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat))
 		"first_player_chose":
 			var key := "STR_LOG_CHOSE_TO_GO_FIRST_FMT" if token.get("went_first", true) else "STR_LOG_CHOSE_TO_GO_SECOND_FMT"
