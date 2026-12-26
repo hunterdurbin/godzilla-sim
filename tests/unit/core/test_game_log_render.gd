@@ -43,6 +43,7 @@ func test_each_entry_kind_comes_from_the_kind_table() -> void:
 		GameLog.turn_start(2, 1): GameLog.Kind.TURN_PHASE,
 		GameLog.phase_start(CardEnums.GamePhase.MAIN): GameLog.Kind.TURN_PHASE,
 		GameLog.seed_announce(7): GameLog.Kind.SYSTEM,
+		GameLog.first_player_drawn(0): GameLog.Kind.SYSTEM,
 		{"type": "chat", "sender_id": 0, "text": "hi"}: GameLog.Kind.CHAT,
 	}
 	for token: Dictionary in cases:
@@ -237,3 +238,13 @@ func test_every_log_string_uses_glyphs_that_render() -> void:
 				if code > 127 and not cjk and not font.has_char(code) and not FALLBACK_SYMBOLS.contains(ch):
 					missing.append("%s: %s" % [row[0], ch])
 	assert_array(missing).is_empty()
+
+
+# --- First player drawn (hunterdurbin/godzilla-sim-issue-tracker#330) --------
+
+func test_first_player_drawn_names_the_seat_and_is_a_system_line() -> void:
+	var token := GameLog.first_player_drawn(1)
+
+	assert_int(GameLog.kind_of(token)).is_equal(GameLog.Kind.SYSTEM)
+	assert_str(GameLog.render_plain(token)).contains("Bob")
+	assert_str(GameLog.render_plain(token, 1)).contains("You")
