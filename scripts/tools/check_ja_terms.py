@@ -4,8 +4,10 @@ cards' terms (hunterdurbin/godzilla-sim-issue-tracker#240).
 
 Fails on a `ja` cell containing a term that neither
 comprehensive_rules/rules-ja.txt nor the Japanese cards use for the thing.
-No allow-list. 進行 on its own is an ordinary word (進行中, "in progress") and
-is flagged only as the invasion-icon label `進行：`.
+No allow-list of keys. 進行 on its own is an ordinary word (進行中, "in
+progress") and is flagged only as the invasion-icon label `進行：`. The words in
+EXCEPTIONS only contain a banned term by spelling and are removed before
+matching.
 
 Usage: python3 scripts/tools/check_ja_terms.py
 """
@@ -24,9 +26,16 @@ BANNED = (
     ("激昂", "怒り (rule 3.4)"),
     ("レイジ", "怒り (rule 3.4)"),
     ("侵攻", "進攻 (rule 8.6)"),
-    ("進行：", "<足１> / <足２>, as the cards print the invasion icon"),
-    ("進行:", "<足１> / <足２>, as the cards print the invasion icon"),
+    ("侵略", "進攻 (rule 8.6)"),
+    ("ゾーン", "エリア (rule 4.4)"),
+    ("作戦カード", "戦略カード (rule 2.3.2.3)"),
+    ("カウンターされ", "撃退され (rule 5.15)"),
+    ("進行：", "<足1> / <足2>, as the cards print the invasion icon"),
+    ("進行:", "<足1> / <足2>, as the cards print the invasion icon"),
 )
+
+# Ordinary words that contain ランク or レイジ.
+EXCEPTIONS = ("ブランク", "プランク", "クランク", "トランク", "クレイジー", "ブレイジング")
 
 
 def problems(rows):
@@ -36,8 +45,11 @@ def problems(rows):
     for row in rows[1:]:
         if len(row) <= ja:
             continue
+        text = row[ja]
+        for word in EXCEPTIONS:
+            text = text.replace(word, " ")
         for term, use in BANNED:
-            if term in row[ja]:
+            if term in text:
                 out.append("%s  %s: ja uses %s; write %s" % (STRINGS, row[0], term, use))
     return out
 
@@ -51,6 +63,8 @@ def self_test():
         ("each banned term", n(*(term for term, _ in BANNED)), len(BANNED)),
         ("inside a longer word", n("怪獣ランク", "基本脅威レベル"), 2),
         ("in progress is legal", n("進行中のゲーム", "自動フェイズ進行"), 0),
+        ("exception words are legal", n(*EXCEPTIONS), 0),
+        ("banned term beside an exception", n("クレイジーなランク"), 1),
         ("English column ignored", len(problems([["keys", "en", "ja"], ["K", "ランク", ""]])), 0),
         ("short row", len(problems([["keys", "en", "ja"], ["K", "x"]])), 0),
     ]

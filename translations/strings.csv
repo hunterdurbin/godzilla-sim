@@ -757,7 +757,7 @@ STR_DB_SORT_RANK,Sort: Rank,並び替え: 等級
 STR_DB_SORT_TYPE,Sort: Type,並び替え: タイプ
 STR_DB_POOL_COUNT_FMT,({N} cards),({N}枚)
 STR_DB_TO_MAIN,→Main,→メイン
-STR_DB_OVERLORD_TOOLTIP,"Overlord: no monster card can be played on top of this card, so you can never rank up from it. If it is countered, you lose.","【オーバーロード】：このカードの上に怪獣カードを出現させられないため、このカードから等級を上げられません。カウンターされると敗北します。"
+STR_DB_OVERLORD_TOOLTIP,"Overlord: no monster card can be played on top of this card, so you can never rank up from it. If it is countered, you lose.","【オーバーロード】：このカードの上に怪獣カードを出現させられないため、このカードから等級を上げられません。撃退されると敗北します。"
 STR_DB_TO_MONSTER,→Mon,→怪獣
 STR_DB_HINT_ADD,Add,追加
 STR_DB_HINT_REMOVE,Remove,削除
@@ -1183,10 +1183,10 @@ STR_EFF_EBP04_043_CONFIRM,Place an Invade 2 strategy card under this card?,<足2
 STR_EFF_EBP04_086_PROMPT,Play a Valkyrie from your discard pile:,捨て札から「ヴァルキリー」を出す:
 STR_EFF_EBP04_087_PROMPT,Choose a battle card to destroy (one per remaining color; skip when done):,<破壊>する交戦カードを選ぶ (残りの色ごとに1枚; 終わるならスキップ):
 STR_EFF_EBP04_088_PROMPT,Return up to 2 non-green battle cards from your discard pile to your hand:,捨て札から緑以外の交戦カードを最大2枚手札に戻す:
-STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1ゾーン前進させますか？
+STR_EFF_EBP05_001_CONFIRM,Decrease this card's Rage by 1 to advance your opponent's monster card by 1 zone?,このカードの<怒り>を1減らして、相手の怪獣カードを1エリア前進させますか？
 STR_EFF_EBP05_002_SELECT,Add 1 card with MINUS ZERO to your hand:,《MINUS ZERO》を持つカード1枚を手札に加える:
 STR_EFF_EBP05_002_COPY_VARIANT,step into zone 6,エリア6への進攻
-STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるゾーンの数と同じ枚数、山札の上からカードを公開しますか？
+STR_EFF_EBP05_003_CONFIRM,Reveal cards from the top of your deck equal to this card's zone number?,このカードがいるエリアの数字と同じ枚数、山札の上からカードを公開しますか？
 STR_EFF_EBP05_003_SELECT,Add 1 card with Step 2 to your hand:,<足2>を持つカード1枚を手札に加える:
 STR_EFF_EBP05_008_PROMPT,Play 1 Evolution battle card with Baby Godzilla or Little Godzilla from your discard pile:,捨て札から【進化】と《ベビーゴジラ》か《リトルゴジラ》を持つ交戦カード1枚を出現させる:
 STR_EFF_EBP05_011_PROMPT,Choose up to 1 'Godzilla vs. Destoroyah' strategy card from your discard pile to play:,捨て札から「ゴジラVSデストロイア」の戦略カードを最大1枚選んで出現させる:
@@ -1200,7 +1200,7 @@ STR_EFF_EBP05_021_PROMPT,Place 1 King Ghidorah monster card from your discard pi
 STR_EFF_EBP05_024_PROMPT,Look at the top 3 cards: keep any on top in any order and send the rest to your discard pile:,山札の上から3枚を見る: 好きな枚数を好きな順番で山札の上に置き、残りを捨て札に置く:
 STR_EFF_EBP05_025_CONFIRM,Send the top card of your deck to your discard pile?,山札の一番上のカードを捨て札に置きますか？
 STR_EFF_EBP05_034_SEARCH,Search your deck for up to 1 card identical to this card (or skip):,山札からこのカードと同じカードを最大1枚探す (またはスキップ):
-STR_EFF_EBP05_034_ZONE,Choose a zone 1–5 to play it in:,出現させるゾーン1〜5を選ぶ:
+STR_EFF_EBP05_034_ZONE,Choose a zone 1–5 to play it in:,出現させるエリア1〜5を選ぶ:
 STR_EFF_EBP05_035_CONFIRM,Send all cards underneath this card to your discard pile to decrease your opponent's Rage by 3?,このカードの下にあるカードをすべて捨て札に置き、相手の<怒り>を3減らしますか？
 STR_EFF_EBP05_035_PLACE,Place 1 「Operation Freezing Maser!」 from your hand underneath this card (or skip):,手札から「Operation Freezing Maser!」1枚をこのカードの下に置く (またはスキップ):
 STR_EFF_EBP05_042_PROMPT,Return 1 other battle card with 23rd century from your discard pile to your hand:,捨て札からこのカード以外の《23世紀》を持つ交戦カード1枚を手札に戻す:
@@ -1237,7 +1237,7 @@ STR_EFF_ESD04_001_PROMPT,Reveal a battle card and put it on the bottom of your d
 STR_EFF_ESD04_002_PROMPT,Choose a rank 6 or lower battle card with Evolution to evolve:,<進化>を持つ等級6以下の交戦カードを進化させる:
 STR_EFF_ESD04_003_ENTER_PROMPT,Return a Godzilla vs. Destoroyah card to your hand:,「ゴジラvsデストロイア」を1枚手札に戻す:
 STR_EFF_ESD04_003_INVADE_PROMPT,Place a Destoroyah battle card from your discard pile on the bottom of your deck:,<デストロイア>を持つ交戦カードを1枚捨て札からデッキの下に置く:
-STR_EFF_ESD04_004_PROMPT,Discard a strategy card to reduce opponent's rage by 1 (or skip):,作戦カードを捨てて相手の<怒り>を1減らす (またはスキップ):
+STR_EFF_ESD04_004_PROMPT,Discard a strategy card to reduce opponent's rage by 1 (or skip):,戦略カードを捨てて相手の<怒り>を1減らす (またはスキップ):
 STR_EFF_ESD05_005_DESTROY_PROMPT,Choose your battle cards to destroy (lowest rank first):,<破壊>する自分の交戦カードを選ぶ (等級の低い順):
 STR_EFF_ESD05_005_PLAY_PROMPT,Play 1 of the highest rank battle cards from your discard pile:,捨て札から等級が最も高い交戦カードを1枚出す:
 STR_EFF_EBP04_089_MILESTONE_15,Inherited Life: 15 rage cards — destroying all opponent battle cards!,「受け継がれる命」: <怒り>カード15枚 — 相手の交戦カードをすべて<破壊>!
@@ -1330,8 +1330,6 @@ STR_GLYPH_STYLE_XBOX,Xbox,Xbox
 STR_GLYPH_STYLE_PLAYSTATION,PlayStation,PlayStation
 STR_GLYPH_STYLE_SWITCH,Switch,Switch
 STR_GLYPH_STYLE_GENERIC,Generic,汎用
-STR_PAD_PLAY_CARD_INVASION,Play for Invasion,侵略に使う
-STR_PAD_PLAY_CARD_RAGE,Discard for Rage,怒り獲得
 STR_EXT_OPEN_URL_TITLE,Open Link,リンクを開く
 STR_EXT_OPEN_FOLDER_TITLE,Open Folder,フォルダを開く
 STR_EXT_OPEN_URL_PROMPT_FMT,Leave the game and open %s in your browser?,ゲームを離れてブラウザで %s を開きますか？
