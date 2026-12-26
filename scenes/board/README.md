@@ -11,6 +11,7 @@ Deeper architecture doc: [docs/game-board-architecture.md](../../docs/game-board
 | `hud/` | Small bound widgets: phase/turn labels, rage/threat displays, deck/discard counters, hand sort; `GameLogView.tscn` (+ script-only `game_log_row.gd`) — the game log, one row per entry with cause rails, kind icons, card chips, turn banners / phase and turn-end dividers and a "latest" pill, hosted by the board's LogPanel (desktop + mobile tray) and the ReplayViewer; `LogOutlineOverlay.tscn` — the log hover outline (dashed origin, solid destination, a buried card's area only; its own mouse-ignoring layer, never Slot/Card highlights), fed `GameLogView.log_targets_changed` by `modules/log_outline.gd` and the ReplayViewer |
 | `overlays/` | Modal card UIs: zoom, select, deck search/arrange, discard/monster-deck/zone-stack viewers (three viewers share `card_grid_viewer.gd`; opened and filled by `modules/look_controller.gd`), minimize chip (LookController's), banners/toasts |
 | `modules/` | Board submodules (BoardModule pattern) — see [modules/README.md](modules/README.md) |
+| `board_z.gd` | `BoardZ`: every draw layer (`z_index`) of the board, its cards and the replay viewer, by named band — see [modules/README.md](modules/README.md) § Draw layers (BoardZ) |
 
 ## Extraction idiom (how game_board.gd sheds weight)
 

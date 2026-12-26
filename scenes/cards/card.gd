@@ -211,7 +211,7 @@ func _on_mouse_press() -> void:
 		return
 	is_dragging = true
 	drag_offset = pointer_position - global_position
-	z_index = 100
+	z_index = BoardZ.DRAG
 	drag_started.emit()
 
 
@@ -227,7 +227,7 @@ func _on_mouse_release() -> void:
 	is_dragging = false
 	is_snap_previewing = false
 	_hover_active = false
-	z_index = 0
+	z_index = BoardZ.BOARD
 	drag_ended.emit()
 
 
@@ -271,7 +271,7 @@ func _on_touch_release() -> void:
 		is_dragging = false
 		is_snap_previewing = false
 		_hover_active = false
-		z_index = 0
+		z_index = BoardZ.BOARD
 		drag_ended.emit()
 
 
@@ -293,7 +293,7 @@ func _on_touch_motion() -> void:
 				# Exceeded dead zone — start drag
 				_touch_press_pending = false
 				is_dragging = true
-				z_index = 100
+				z_index = BoardZ.DRAG
 				drag_started.emit()
 			# If can't drag, keep _touch_press_pending true so release
 			# still emits card_clicked (finger slip on selectable card)
@@ -325,7 +325,7 @@ func _on_mouse_entered() -> void:
 			if not tween or not tween.is_running():
 				_pre_hover_position = position
 		_hover_active = true
-		z_index = 50
+		z_index = BoardZ.HOVER
 		_animate_hover(true)
 	if not is_face_down and not card_data.is_empty():
 		card_hover_started.emit(self )
@@ -776,7 +776,7 @@ func set_attention_highlight(enabled: bool, border_color: Color = Color(0.25, 0.
 			overlay.name = "AttentionOverlay"
 			overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			overlay.z_index = 3
+			overlay.z_index = BoardZ.CARD_ATTENTION
 			var style := StyleBoxFlat.new()
 			style.bg_color = Color(0, 0, 0, 0)
 			style.border_width_left = 4

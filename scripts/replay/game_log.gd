@@ -247,7 +247,8 @@ static func is_viewer(player_id: int, viewer_seat: int) -> bool:
 	return viewer_seat != NO_VIEWER and player_id == viewer_seat
 
 
-## Remote text (chat, player names) as BBCode that shows it literally.
+## Remote text (chat, player names, host or replay strings) as BBCode that
+## shows it literally.
 ## to_plain_text reverses it.
 static func escape_bbcode(text: String) -> String:
 	return text.replace("[", "[lb]")
@@ -303,7 +304,7 @@ static func card_number(raw_id: String) -> String:
 
 ## A card's chip label: its name in the current locale (`CARD_<id>_NAME`),
 ## else the English name from CardData, else the card number; long names
-## shortened.
+## shortened. BBCode: an unknown card's number is remote text, escaped.
 static func card_label(raw_id: String) -> String:
 	var number := _strip_card_id(raw_id)
 	var label := number
@@ -321,7 +322,13 @@ static func card_label(raw_id: String) -> String:
 		label = raw_name
 	if label.length() > 18:
 		label = label.left(15) + "..."
-	return label
+	return escape_bbcode(label)
+
+
+## Whether a token's card id may go inside a [url=] tag. No card id has a
+## bracket or a quote, and one would end the tag.
+static func _is_meta_safe(id: String) -> bool:
+	return not (id.contains("[") or id.contains("]") or id.contains("\""))
 
 
 static func card_link(raw_id: String, meta_prefix: String = "") -> String:
@@ -329,8 +336,8 @@ static func card_link(raw_id: String, meta_prefix: String = "") -> String:
 	## id, so a chip knows which copy it names (its places, LogLocator;
 	## hunterdurbin/godzilla-sim-issue-tracker#131); the label is
 	## card_label's. `meta_prefix` HIDDEN_META_PREFIX marks a replay's
-	## hidden card.
-	if _strip_card_id(raw_id).is_empty():
+	## hidden card. "" for an id that is not _is_meta_safe.
+	if _strip_card_id(raw_id).is_empty() or not _is_meta_safe(raw_id):
 		return ""
 	return "[url=%s%s]❰%s❱[/url]" % [meta_prefix, raw_id, card_label(raw_id)]
 
@@ -1189,7 +1196,11 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 			# Encode the card ids into the meta so the log line is clickable and shows
 			# a snapshot of what was shuffled in — stateless, so it works identically
 			# on host and client without a separate registry.
-			var snapshot_meta := "reshuffle:" + ",".join(PackedStringArray(shuffled_ids))
+			var linked_ids := PackedStringArray()
+			for raw_id: Variant in shuffled_ids:
+				if _is_meta_safe(str(raw_id)):
+					linked_ids.append(str(raw_id))
+			var snapshot_meta := "reshuffle:" + ",".join(linked_ids)
 			return TranslationServer.translate("STR_LOG_EFFECT_SHUFFLE_DISCARD_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
 				.replace("{IDS}", snapshot_meta) \
@@ -1371,7 +1382,7 @@ static func render(token: Dictionary, viewer_seat: int = NO_VIEWER, names_hidden
 		"log_exported":
 			return TranslationServer.translate("STR_LOG_EXPORTED_FMT") \
 				.replace("{PLAYER}", _who(token.get("player_id", 0), viewer_seat)) \
-				.replace("{FILE}", str(token.get("file", "")))
+				.replace("{FILE}", escape_bbcode(str(token.get("file", ""))))
 		_:
 			return ""
 

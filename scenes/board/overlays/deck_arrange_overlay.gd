@@ -36,7 +36,7 @@ var _resolve_cb: Callable = Callable()
 
 func _ready() -> void:
 	visible = false
-	z_index = 100
+	z_index = BoardZ.PROMPT_OVERLAY
 	_router = get_node_or_null("../GameSession/EffectUIRouter")
 	BoardModule.bind_match_reset(self, _on_match_reset)
 	_view_board.pressed.connect(_on_view_board)
@@ -184,7 +184,7 @@ func handle_drag_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton \
 			and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		_dragging_card.is_dragging = false
-		_dragging_card.z_index = 0
+		_dragging_card.z_index = BoardZ.BOARD
 		_on_card_drag_ended(_dragging_card)
 		return true
 	return false

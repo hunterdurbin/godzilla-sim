@@ -229,11 +229,11 @@ func on_export_log_pressed() -> void:
 	var path := GameLogExport.export_log(_board.log_chat.log_tokens, _board.log_view.viewer_seat,
 			_board.translated_text)
 	if path.is_empty():
-		_board.log_chat.append_remote_entry("STR_LOG_EXPORT_FAILED")
+		_board.log_chat.append_local_entry("STR_LOG_EXPORT_FAILED")
 		return
-	# Local-only notification: append_remote_entry never enters the MP
+	# Local-only notification: append_local_entry never enters the MP
 	# broadcast buffer, so the opponent's log is unaffected.
-	_board.log_chat.append_remote_entry(GameLog.log_exported(_table.viewer(), path.get_file()))
+	_board.log_chat.append_local_entry(GameLog.log_exported(_table.viewer(), path.get_file()))
 
 
 # --- Concede / Main Menu ---

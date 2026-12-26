@@ -130,6 +130,19 @@ func from_dict(data: Dictionary) -> void:
 		snapshots.append(s)
 
 
+## Keep only the log tokens in every snapshot's `log_lines`. For a replay
+## received from the host, whose recorder writes nothing else: a String there
+## would reach the viewer's BBCode as written. Local files are not filtered
+## (replays from before tokens hold rendered BBCode lines).
+func drop_non_token_log_lines() -> void:
+	for snap: Dictionary in snapshots:
+		if not snap.has("log_lines"):
+			continue
+		var lines: Variant = snap["log_lines"]
+		snap["log_lines"] = (lines as Array).filter(func(line: Variant) -> bool: return line is Dictionary) \
+				if lines is Array else []
+
+
 ## The seats a replay file's dictionary names: `table` (Head-to-head where
 ## it names none), `seat_count` (2 at Head-to-head) and every seat's
 ## `player_names` and `deck_names`, at least two ("Player N" and "" where it
