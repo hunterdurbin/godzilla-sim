@@ -64,3 +64,14 @@ func test_destroying_all_own_cards_gets_no_count_bonus() -> void:
 		"Destroy 2 of opponent's rank 4 or lower battle cards",
 	]
 	assert_int(bot._score_choice_options(options)).is_equal(1)
+
+
+func test_blocked_evolve_is_declined() -> void:
+	# CardMover.perform_evolution's choice when the Evolve zone can't be
+	# played into (hunterdurbin/godzilla-sim-issue-tracker#328): the search
+	# finds nothing it could play, so the bot never takes it.
+	var bot := _make_bot()
+	var options: Array[String] = [tr("STR_EFF_EVOLVE_BLOCKED_SEARCH"),
+			tr("STR_EFF_EVOLVE_BLOCKED_DECLINE")]
+	assert_int(bot._score_choice_options(options, tr("STR_EFF_EVOLVE_BLOCKED_FMT") % 2)) \
+		.is_equal(1)

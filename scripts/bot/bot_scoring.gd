@@ -502,6 +502,9 @@ func _rankup_score(monster: Dictionary, player: PlayerState, opponent: PlayerSta
 
 func _score_choice_options(options: Array[String], prompt: String = "") -> int:
 	## Score each choice option based on keywords and game state, return best index.
+	var forced := _forced_choice(options)
+	if forced >= 0:
+		return forced
 	var player := _bot.game_state.players[_bot.bot_player_id]
 	var opponent := _bot.primary_opponent()
 
@@ -611,6 +614,15 @@ func _destroy_count_in(opt: String) -> int:
 	## The N of the first "destroy N" in a lower-cased option, or -1.
 	var m := _destroy_count_re.search(opt)
 	return int(m.get_string(1)) if m != null else -1
+
+
+func _forced_choice(options: Array[String]) -> int:
+	## The option the bot always takes whatever its pick mode, or -1. An
+	## Evolve into a zone it can't be played into offers "search and shuffle"
+	## (nothing can be picked) or "don't evolve" (CardMover
+	## perform_evolution, hunterdurbin/godzilla-sim-issue-tracker#328): the
+	## search gains nothing, so the bot declines.
+	return options.find(tr("STR_EFF_EVOLVE_BLOCKED_DECLINE"))
 
 
 func _declared_choice(options: Array[String], prompt: String, player: PlayerState, opponent: PlayerState) -> int:
