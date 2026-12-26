@@ -246,7 +246,9 @@ func setup_rematch_deck_select() -> void:
 
 
 ## Offers the rematch deck pick afresh (no change picked yet, enabled) with
-## the decks legal at this table, the current one selected. Hidden when
+## the decks legal at this table, the current one selected. A current pick
+## that is not on disk (a loaded save's) is offered as its own entry, marked
+## "(from save)" (hunterdurbin/godzilla-sim-issue-tracker#350). Hidden when
 ## there is no other deck to pick.
 func populate_rematch_deck_select() -> void:
 	rematch_deck_changed = false
@@ -254,7 +256,7 @@ func populate_rematch_deck_select() -> void:
 	rematch_deck_select.set_disabled(false)
 
 	var current_deck := DecklistManager.get_player_deck_name(_table.viewer())
-	var all_decks := DecklistManager.get_all_decklists()
+	var all_decks := _listed_decks()
 	var valid_set: Dictionary = {}
 	var skip_validation: bool = not _table.has_remote_seats()
 	for deck_name in all_decks:
@@ -272,15 +274,23 @@ func populate_rematch_deck_select() -> void:
 		if errors.is_empty():
 			valid_set[deck_name] = true
 
-	if valid_set.size() <= 1:
+	var from_save := not current_deck.is_empty() and not all_decks.has(current_deck)
+	rematch_deck_select.from_save_deck = current_deck if from_save else ""
+	# A from-save pick is not in valid_set, so one listed deck is a choice.
+	if valid_set.size() < (1 if from_save else 2):
 		rematch_deck_select.visible = false
 		return
 
 	rematch_deck_select.set_filter(func(deck_name): return valid_set.has(deck_name))
 	rematch_deck_select.refresh()
-	if valid_set.has(current_deck):
+	if from_save or valid_set.has(current_deck):
 		rematch_deck_select.select_deck(current_deck)
 	rematch_deck_select.visible = true
+
+
+## Every deck on disk (a test lists its own).
+func _listed_decks() -> Array[String]:
+	return DecklistManager.get_all_decklists()
 
 
 func _on_rematch_deck_selected(deck_name: String) -> void:
