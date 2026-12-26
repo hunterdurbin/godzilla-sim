@@ -905,7 +905,7 @@ func _setup_mobile_chat_bar() -> void:
 
 	_mobile_chat_input = LineEdit.new()
 	_mobile_chat_input.placeholder_text = tr("STR_GB_CHAT_PLACEHOLDER")
-	_mobile_chat_input.max_length = chat_input.max_length
+	_mobile_chat_input.max_length = LogChat.CHAT_MAX_LENGTH
 	_mobile_chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mobile_chat_input.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_mobile_chat_input.text_submitted.connect(_on_mobile_chat_submitted)
