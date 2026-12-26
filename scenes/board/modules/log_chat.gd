@@ -157,8 +157,17 @@ func append_message(token: Dictionary) -> void:
 
 
 ## Append an entry received from the host (state-broadcast envelope) — same
-## rendering, but never re-buffered for broadcast.
-func append_remote_entry(entry) -> void:
+## rendering, but never re-buffered for broadcast. A host sends tokens only:
+## anything else would reach the BBCode as written, and is dropped.
+func append_remote_entry(entry: Variant) -> void:
+	if typeof(entry) == TYPE_DICTIONARY:
+		append_local_entry(entry)
+
+
+## Append this screen's own line (a token, or a String the view translates):
+## never re-buffered for broadcast. A String is shown as BBCode: pass only a
+## constant STR_ key or already-escaped text, never remote or file input.
+func append_local_entry(entry: Variant) -> void:
 	log_tokens.append(entry)
 	_show(entry)
 
@@ -207,8 +216,7 @@ func dispatch_chat(text: String) -> void:
 
 ## Host -> Client: log message (legacy raw-string path; kept for compatibility)
 func receive_log(text: String) -> void:
-	log_tokens.append(text)
-	_show(text)
+	append_local_entry(GameLog.escape_bbcode(text))
 
 
 ## Any peer -> Any peer: chat message

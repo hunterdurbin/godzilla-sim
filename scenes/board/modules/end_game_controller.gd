@@ -487,11 +487,14 @@ func rpc_receive_replay(compressed: PackedByteArray) -> void:
 		return
 	var replay := ReplayData.new()
 	replay.from_dict(json.data)
+	replay.drop_non_token_log_lines()
 	if replay.timestamp_unix > 0.0:
 		# Rewrite the host's local-time string into this client's timezone
 		replay.timestamp = ReplayData.local_datetime_string_from_unix(replay.timestamp_unix)
 	var ver := ReplayData._get_game_version()
-	var fname := "replay_%s.json" % replay.timestamp.replace(" ", "_").replace(":", "").replace("-", "")
+	# The timestamp is the host's: no path characters reach the file name.
+	var fname := ("replay_%s.json" % replay.timestamp.replace(" ", "_").replace(":", "").replace("-", "")) \
+			.validate_filename()
 	var path := ReplayData.get_version_recent_dir(ver) + fname
 	var err := ReplayData.save_to_file(replay, path)
 	if err == OK:
