@@ -190,6 +190,9 @@ tests/
 - **Core/rules tests** build card Dictionaries by hand via
   `fixtures/cards.gd` — no CardData dependency, so pure-logic suites run
   without the card database.
+- **Save/load (GameSerializer) suites** may use real cards
+  (`Real.instance(id)`): the serializer rebuilds cards by id through CardData,
+  so a hand-built card does not survive a round trip.
 - **Per-card effect tests** use `fixtures/real_cards.gd`
   (`Real.instance(id)`) — real card dicts, never raw CardData templates.
   Cluster/bespoke membership ledger: `unit/effects/cards/classification.md`.

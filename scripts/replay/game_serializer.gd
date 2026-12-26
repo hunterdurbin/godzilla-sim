@@ -237,16 +237,18 @@ static func load_mode(mode_str: String, fallback: NetworkManager.Mode) -> Networ
 	return fallback
 
 
-## A save of `gs`: every seat and, at an All Together table, the table and
-## the counter opponent (hunterdurbin/godzilla-sim-issue-tracker#268), which
-## MatchFactory.setup_from_save restores. A Head-to-head save carries
-## neither: it is the save written before them, read as Head-to-head.
-## `deck_names` holds one per seat.
-static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0) -> Dictionary:
+## A save of `gs`: every seat and, at an All Together table, the table, the
+## counter opponent (hunterdurbin/godzilla-sim-issue-tracker#268), which
+## MatchFactory.setup_from_save restores, and the table's per-seat bot
+## difficulties and format from `config` (the match's SessionConfig), which
+## local_table_from_save rebuilds. A Head-to-head save carries none of them:
+## it is the save written before them, read as Head-to-head. `deck_names`
+## holds one per seat.
+static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0, config: SessionConfig = null) -> Dictionary:
 	var players: Array = []
 	for player in gs.players:
 		players.append(serialize_player_state(player))
-	var data := {
+	var data: Dictionary = {
 		"version": 1,
 		"game_version": ProjectSettings.get_setting("application/config/version", ""),
 		"timestamp": Time.get_datetime_string_from_system(false, true).replace("T", " "),
@@ -269,7 +271,36 @@ static func serialize_game_state(gs: GameState, first_player_id: int, mode: Stri
 		# (AT-5.4.1, 5.4.2): a save in between resumes against it, unasked
 		# (hunterdurbin/godzilla-sim-issue-tracker#272).
 		data["counter_opponent_id"] = gs.counter_opponent_id
+		if config != null:
+			data["bot_difficulties"] = Array(config.bot_difficulties)
+			data["format"] = config.format
 	return data
+
+
+## True when `data` (a save) was taken at an All Together table: it names
+## one. A save that names none is Head-to-head.
+static func is_all_together_save(data: Dictionary) -> bool:
+	return int(data.get("table", GameState.Table.HEAD_TO_HEAD)) == GameState.Table.ALL_TOGETHER
+
+
+## The local All Together table an All Together save was taken at, for
+## NetworkManager.local_table (as the setup screen leaves it,
+## all_together_setup.gd): one seat per saved player, each with its saved
+## bot difficulty (LocalTableSetup.NO_BOT, the session's bot config, where
+## the save names none), and the saved format. Null for a Head-to-head save.
+static func local_table_from_save(data: Dictionary) -> LocalTableSetup:
+	if not is_all_together_save(data):
+		return null
+	var setup := LocalTableSetup.new()
+	setup.format = str(data.get("format", ""))
+	var saved: Array = data.get("bot_difficulties", [])
+	var difficulties: Array[int] = []
+	for seat in range((data.get("players", []) as Array).size()):
+		difficulties.append(int(saved[seat]) if seat < saved.size() else LocalTableSetup.NO_BOT)
+	if difficulties.size() > LocalTableSetup.HUMAN_SEAT:
+		difficulties[LocalTableSetup.HUMAN_SEAT] = LocalTableSetup.NO_BOT
+	setup.difficulties = difficulties
+	return setup
 
 
 # -- Versioned directory helpers --
@@ -357,17 +388,43 @@ static func _load_save_metadata(path: String) -> Dictionary:
 	var data := load_save_file(path)
 	if data.is_empty():
 		return {}
-	var pn: Array = data.get("player_names", ["?", "?"])
-	var dn: Array = data.get("deck_names", ["", ""])
+	return save_metadata(data)
+
+
+## A save list row's metadata of `data` (a save): every seat's player and
+## deck name (at least two, "?" and "" where the save names none), the table
+## (Head-to-head where the save names none) and its seat count.
+static func save_metadata(data: Dictionary) -> Dictionary:
+	var seats := maxi(2, (data.get("players", []) as Array).size())
+	var pn: Array = data.get("player_names", [])
+	var dn: Array = data.get("deck_names", [])
+	var names: Array = []
+	var decks: Array = []
+	for seat in range(seats):
+		names.append(str(pn[seat]) if seat < pn.size() else "?")
+		decks.append(str(dn[seat]) if seat < dn.size() else "")
 	return {
 		"timestamp": data.get("timestamp", ""),
-		"player_names": [str(pn[0]) if pn.size() > 0 else "?", str(pn[1]) if pn.size() > 1 else "?"],
+		"player_names": names,
 		"turn_number": data.get("turn_number", 0),
 		"mode": data.get("mode", ""),
-		"deck_names": [str(dn[0]) if dn.size() > 0 else "", str(dn[1]) if dn.size() > 1 else ""],
+		"deck_names": decks,
 		"game_version": data.get("game_version", ""),
 		"label": data.get("label", ""),
+		"table": int(data.get("table", GameState.Table.HEAD_TO_HEAD)),
+		"seat_count": seats,
 	}
+
+
+## Every seat's `values` (names or deck names) for a list row, " vs "
+## between them; "" when every one is empty.
+static func seats_line(values: Array) -> String:
+	var parts := PackedStringArray()
+	var any := false
+	for value in values:
+		parts.append(str(value))
+		any = any or not str(value).is_empty()
+	return " vs ".join(parts) if any else ""
 
 
 static func list_saves() -> Array[Dictionary]:

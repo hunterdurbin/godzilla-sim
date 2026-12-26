@@ -9,7 +9,7 @@ extends GdUnitTestSuite
 ## no second prompt (AT-5.4.1).
 ##
 ## The serializer resolves cards by id through CardData, so the cards are
-## real vanilla ones (tests/README.md § Fixture policy, the KAIJU rule):
+## real vanilla ones (tests/README.md § Fixture policy, save/load suites):
 ## ESD01-001 (rank 1 monster, threat 6000), ESD02-013 (battle, 13000 CP).
 
 const Real := preload("res://tests/fixtures/real_cards.gd")
@@ -182,3 +182,90 @@ func test_resuming_a_counter_check_save_counters_the_chosen_tied_opponent_withou
 	assert_int(tm.game_state.players[0].monster_zone).is_equal(5)  # 6 -> 5 (5.15.1.1)
 	assert_int(tm.game_state.players[3].monster_zone).is_equal(6)
 	tm.teardown()
+
+
+# --- The table the load seats (review F1-F5) ---
+
+## The session a local All Together table leaves: mixed bot difficulties
+## and a format.
+func _at_config() -> SessionConfig:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 4
+	cfg.format = "rumble_east"
+	cfg.bot_difficulties = [LocalTableSetup.NO_BOT, BotConfig.Difficulty.HARD,
+			BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL] as Array[int]
+	return cfg
+
+
+func test_an_all_together_save_keeps_the_bot_difficulties_and_format() -> void:
+	var state := _at_state([1, 1, 1, 1])
+	var save := _through_json(GameSerializer.serialize_game_state(
+			state, 0, "solo_bot", "HARD", _deck_names(["A", "B", "C", "D"]), 0, _at_config()))
+
+	var table := GameSerializer.local_table_from_save(save)
+
+	assert_object(table).is_not_null()
+	assert_array(Array(table.difficulties)).contains_exactly([LocalTableSetup.NO_BOT,
+			BotConfig.Difficulty.HARD, BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL])
+	assert_int(typeof(table.difficulties[1])).is_equal(TYPE_INT)
+	assert_str(table.format).is_equal("rumble_east")
+	assert_int(table.seat_count()).is_equal(4)
+
+
+func test_an_all_together_save_without_difficulties_seats_one_per_saved_player() -> void:
+	# The F4 board editor's save carries no per-seat difficulties: every seat
+	# but the human's takes the session's bot config.
+	var state := _at_state([1, 1, 1, 1])
+	var save := _through_json(GameSerializer.serialize_game_state(
+			state, 0, "solo_bot", "", _deck_names(["A", "B", "C", "D"])))
+	var table := GameSerializer.local_table_from_save(save)
+	assert_int(table.seat_count()).is_equal(4)
+	assert_array(Array(table.difficulties)).contains_exactly([LocalTableSetup.NO_BOT,
+			LocalTableSetup.NO_BOT, LocalTableSetup.NO_BOT, LocalTableSetup.NO_BOT])
+
+
+func test_a_head_to_head_save_keeps_no_table_setup_even_with_a_config() -> void:
+	var state := GameState.new()
+	for pid in range(2):
+		state.players[pid].current_monster = Real.instance(MONSTER, pid)
+	var cfg := SessionConfig.new()
+	cfg.format = "rumble_east"
+	cfg.bot_difficulties = [LocalTableSetup.NO_BOT, BotConfig.Difficulty.HARD] as Array[int]
+	var save := GameSerializer.serialize_game_state(state, 0, "solo_bot", "HARD", _deck_names(["A", "B"]), 0, cfg)
+	assert_bool(save.has("bot_difficulties")).is_false()
+	assert_bool(save.has("format")).is_false()
+	assert_object(GameSerializer.local_table_from_save(_through_json(save))).is_null()
+
+
+func test_save_metadata_names_every_seat_and_the_table() -> void:
+	var state := _at_state([1, 1, 1, 1])
+	var meta := GameSerializer.save_metadata(_through_json(GameSerializer.serialize_game_state(
+			state, 0, "solo_bot", "", _deck_names(["A", "B", "", "D"]), 0, _at_config())))
+	assert_int(int(meta["table"])).is_equal(GameState.Table.ALL_TOGETHER)
+	assert_int(int(meta["seat_count"])).is_equal(4)
+	assert_array(meta["player_names"]).contains_exactly(["Seat 0", "Seat 1", "Seat 2", "Seat 3"])
+	assert_array(meta["deck_names"]).contains_exactly(["A", "B", "", "D"])
+
+
+func test_save_metadata_of_an_old_head_to_head_save() -> void:
+	var meta := GameSerializer.save_metadata({"player_names": ["P1"], "players": [{}, {}]})
+	assert_int(int(meta["table"])).is_equal(GameState.Table.HEAD_TO_HEAD)
+	assert_int(int(meta["seat_count"])).is_equal(2)
+	assert_array(meta["player_names"]).contains_exactly(["P1", "?"])
+	assert_array(meta["deck_names"]).contains_exactly(["", ""])
+
+
+func test_seats_line_joins_every_seat() -> void:
+	assert_str(GameSerializer.seats_line(["A", "B"])).is_equal("A vs B")
+	assert_str(GameSerializer.seats_line(["A", "", "C", "D"])).is_equal("A vs  vs C vs D")
+	assert_str(GameSerializer.seats_line(["", "", ""])).is_equal("")
+
+
+func test_a_kaiju_snapshot_of_an_all_together_table_is_an_error() -> void:
+	# KAIJU plays Head-to-head only (BotConfig.difficulty_at_table): its
+	# rollout snapshot keeps seats 0 and 1.
+	var state := _at_state([1, 1, 1, 1])
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void: KaijuRollout.snapshot(state)) \
+			.is_push_error("[KaijuRollout] snapshot of a 4-seat table: KAIJU rolls out Head-to-head only, seats 0 and 1.")
