@@ -1385,6 +1385,7 @@ func _launch_load_game(path: String) -> void:
 	# reads it for the load and every rematch (local only, a Solo v Bot game).
 	# A Head-to-head save seats none.
 	NetworkManager.local_table = GameSerializer.local_table_from_save(data)
+	GameSerializer.restore_deck_picks(data)
 	if NetworkManager.local_table != null:
 		NetworkManager.mode = NetworkManager.Mode.SOLO_BOT
 	if NetworkManager.mode == NetworkManager.Mode.SOLO_BOT:

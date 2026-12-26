@@ -269,3 +269,47 @@ func test_a_kaiju_snapshot_of_an_all_together_table_is_an_error() -> void:
 	@warning_ignore("redundant_await")
 	await assert_error(func() -> void: KaijuRollout.snapshot(state)) \
 			.is_push_error("[KaijuRollout] snapshot of a 4-seat table: KAIJU rolls out Head-to-head only, seats 0 and 1.")
+
+
+# --- Each seat's deck pick (hunterdurbin/godzilla-sim-issue-tracker#342) ---
+
+func _pick(seat: int, deck_name: String, monster: String, main: String, qty: int) -> void:
+	DecklistManager.set_player_deck_from_entries(seat, deck_name,
+			[{"card_number": monster, "quantity": 1}],
+			[{"card_number": main, "quantity": qty}])
+
+
+func test_an_all_together_save_restores_each_seats_deck_pick() -> void:
+	DecklistManager.clear_selections()
+	_pick(0, "Mine", MONSTER, BATTLE, 3)
+	_pick(2, "Third", MONSTER, "ESD01-005", 4)
+	var save := _through_json(GameSerializer.serialize_game_state(
+			_at_state([1, 1, 1, 1]), 0, "solo_bot", "HARD", _deck_names(["Mine", "", "Third", ""]), 0, _at_config()))
+
+	# The player then changes the selection before loading.
+	DecklistManager.clear_selections()
+	_pick(0, "Other", MONSTER, "ESD01-005", 1)
+	GameSerializer.restore_deck_picks(save)
+
+	assert_str(DecklistManager.get_player_deck_name(0)).is_equal("Mine")
+	assert_bool(DecklistManager.has_player_deck(1)).is_false()
+	assert_str(DecklistManager.get_player_deck_name(2)).is_equal("Third")
+	assert_int(DecklistManager.build_main_deck_for_player(0).size()).is_equal(3)
+	assert_int(DecklistManager.build_main_deck_for_player(2).size()).is_equal(4)
+	assert_int(DecklistManager.get_player_monster_deck(0).size()).is_equal(1)
+	DecklistManager.clear_selections()
+
+
+func test_a_head_to_head_save_has_no_deck_picks_and_loads_leave_selections() -> void:
+	var state := GameState.new()
+	for pid in range(2):
+		state.players[pid].current_monster = Real.instance(MONSTER, pid)
+	var save := _through_json(GameSerializer.serialize_game_state(
+			state, 0, "solo", "", _deck_names(["A", "B"])))
+	assert_bool(save.has("deck_picks")).is_false()
+
+	DecklistManager.clear_selections()
+	_pick(0, "Keep", MONSTER, BATTLE, 2)
+	GameSerializer.restore_deck_picks(save)
+	assert_str(DecklistManager.get_player_deck_name(0)).is_equal("Keep")
+	DecklistManager.clear_selections()

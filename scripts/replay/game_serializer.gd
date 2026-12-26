@@ -241,7 +241,8 @@ static func load_mode(mode_str: String, fallback: NetworkManager.Mode) -> Networ
 ## counter opponent (hunterdurbin/godzilla-sim-issue-tracker#268), which
 ## MatchFactory.setup_from_save restores, and the table's per-seat bot
 ## difficulties and format from `config` (the match's SessionConfig), which
-## local_table_from_save rebuilds. A Head-to-head save carries none of them:
+## local_table_from_save rebuilds, and each seat's `deck_picks`, which
+## restore_deck_picks replays. A Head-to-head save carries none of them:
 ## it is the save written before them, read as Head-to-head. `deck_names`
 ## holds one per seat.
 static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0, config: SessionConfig = null) -> Dictionary:
@@ -271,6 +272,12 @@ static func serialize_game_state(gs: GameState, first_player_id: int, mode: Stri
 		# (AT-5.4.1, 5.4.2): a save in between resumes against it, unasked
 		# (hunterdurbin/godzilla-sim-issue-tracker#272).
 		data["counter_opponent_id"] = gs.counter_opponent_id
+		# Each seat's deck pick, as plain entries so a deck edited or deleted
+		# since still replays (hunterdurbin/godzilla-sim-issue-tracker#342).
+		var deck_picks: Array = []
+		for seat in range(gs.seat_count()):
+			deck_picks.append(DecklistManager.get_player_deck_entries(seat))
+		data["deck_picks"] = deck_picks
 		if config != null:
 			data["bot_difficulties"] = Array(config.bot_difficulties)
 			data["format"] = config.format
@@ -301,6 +308,23 @@ static func local_table_from_save(data: Dictionary) -> LocalTableSetup:
 		difficulties[LocalTableSetup.HUMAN_SEAT] = LocalTableSetup.NO_BOT
 	setup.difficulties = difficulties
 	return setup
+
+
+## Put an All Together save's per-seat deck picks back into DecklistManager's
+## selections, where a rematch reads them (hunterdurbin/godzilla-sim-issue-tracker#342).
+## A save with none (written before them, or Head-to-head) leaves the
+## selections as they are.
+static func restore_deck_picks(data: Dictionary) -> void:
+	if not is_all_together_save(data) or not data.has("deck_picks"):
+		return
+	DecklistManager.clear_selections()
+	var picks: Array = data["deck_picks"]
+	for seat in range(mini(picks.size(), DecklistManager.SEATS)):
+		var pick: Dictionary = picks[seat]
+		if pick.is_empty():
+			continue
+		DecklistManager.set_player_deck_from_entries(seat, str(pick["deck_name"]),
+				pick["monster_entries"], pick["main_entries"])
 
 
 # -- Versioned directory helpers --
