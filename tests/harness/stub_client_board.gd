@@ -37,8 +37,8 @@ class Port extends ClientBoard:
 	func show_choice(options: Array[String], prompt: String, card_ids: Array[String], _source_refs: Array[Dictionary]) -> void:
 		_emit("choice", [options, prompt, card_ids])
 
-	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> void:
-		_emit("deck_search", [matching, all_cards, prompt, allow_skip])
+	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: PlayerInput.SearchDecline) -> void:
+		_emit("deck_search", [matching, all_cards, prompt, allow_skip, decline])
 
 	func show_card_select(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, min_count: int, max_count: int) -> void:
 		_emit("card_select", [matching, all_cards, prompt, min_count, max_count])

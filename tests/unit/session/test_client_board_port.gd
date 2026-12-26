@@ -17,8 +17,8 @@ class RecordingPort extends ClientBoard:
 	func show_choice(options: Array[String], prompt: String, card_ids: Array[String], source_refs: Array[Dictionary]) -> void:
 		calls.append(["choice", options, prompt, card_ids, source_refs])
 
-	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool) -> void:
-		calls.append(["deck_search", matching, all_cards, prompt, allow_skip])
+	func show_deck_search(matching: Array[Dictionary], all_cards: Array[Dictionary], prompt: String, allow_skip: bool, decline: PlayerInput.SearchDecline) -> void:
+		calls.append(["deck_search", matching, all_cards, prompt, allow_skip, decline])
 
 	func show_deck_arrange(cards: Array[Dictionary], prompt: String) -> void:
 		calls.append(["deck_arrange", cards, prompt])
@@ -106,6 +106,13 @@ func test_deck_search_card_ids_become_display_cards() -> void:
 	# Unknown ids are dropped.
 	assert_int((rec[2] as Array).size()).is_equal(1)
 	assert_bool(rec[4]).is_false()
+	assert_int(rec[5]).is_equal(PlayerInput.SearchDecline.NONE)
+
+
+func test_deck_search_carries_the_decline_offer() -> void:
+	_sync._rpc_deck_search_requested("[]", "[]", "Search", true, PlayerInput.SearchDecline.EVOLVE)
+
+	assert_int(_port.calls[0][5]).is_equal(PlayerInput.SearchDecline.EVOLVE)
 
 
 func test_monster_rankup_indices_arrive_as_ints() -> void:

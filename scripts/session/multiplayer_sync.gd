@@ -442,7 +442,7 @@ func _resend_pending_interaction(peer_id: int) -> void:
 			_rpc_receive_action_context.rpc_id(peer_id, args[0], args[1])
 		"deck_search":
 			RpcLogger.log_send("deck_search_requested", args[0].length() + args[1].length() + args[2].length())
-			_rpc_deck_search_requested.rpc_id(peer_id, args[0], args[1], args[2], args[3])
+			_rpc_deck_search_requested.rpc_id(peer_id, args[0], args[1], args[2], args[3], args[4])
 		"deck_arrange":
 			RpcLogger.log_send("deck_arrange_requested", args[0].length() + args[1].length())
 			_rpc_deck_arrange_requested.rpc_id(peer_id, args[0], args[1])
@@ -979,14 +979,15 @@ func _rpc_ability_banner(card_id: String, label: String) -> void:
 # --- Effect overlay request/resolve pairs ---
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt: String, allow_skip: bool = true) -> void:
+func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt: String, allow_skip: bool = true, decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> void:
 	RpcLogger.log_receive("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
 	if not _from_authority(&"_rpc_deck_search_requested"):
 		return
-	client_board.show_deck_search(_json_cards(matching_json), _json_cards(all_json), prompt, allow_skip)
+	client_board.show_deck_search(_json_cards(matching_json), _json_cards(all_json), prompt, allow_skip, decline)
 
 
-## Client -> Host: deck search resolved (player chose a card or skipped)
+## Client -> Host: deck search resolved (player chose a card, skipped, or
+## declined to evolve)
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deck_search_resolved(selected_json: String) -> void:
 	RpcLogger.log_receive("deck_search_resolved", selected_json.length())
@@ -1000,9 +1001,14 @@ func _rpc_deck_search_resolved(selected_json: String) -> void:
 		var parsed: Variant = JSON.parse_string(selected_json)
 		if parsed is Dictionary:
 			selected = parsed
-	# Must be a skip (when allowed) or one of the offered cards.
+	# Must be a skip or a decline (when offered), or one of the offered cards.
 	var matching: Array = JSON.parse_string(pargs[0])
-	if selected.is_empty():
+	if PlayerInput.is_declined_search(selected):
+		if int(pargs[4]) == PlayerInput.SearchDecline.NONE:
+			push_warning("[Sync] Rejected deck_search decline: not offered")
+			return
+		selected = PlayerInput.DECLINED_SEARCH
+	elif selected.is_empty():
 		if not bool(pargs[3]):
 			push_warning("[Sync] Rejected deck_search skip: skipping not allowed")
 			return

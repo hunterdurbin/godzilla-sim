@@ -26,7 +26,7 @@ func before_test() -> void:
 		return true
 	# Each overlay handler keeps the resolve callback (its last argument).
 	_router.register_handler("deck_search", func(_matching: Array, _all: Array, _prompt: String,
-			_skip: bool, cb: Callable) -> void: _resolve["deck_search"] = cb)
+			_skip: bool, _decline: int, cb: Callable) -> void: _resolve["deck_search"] = cb)
 	_router.register_handler("deck_arrange", func(_cards: Array, _prompt: String,
 			cb: Callable) -> void: _resolve["deck_arrange"] = cb)
 	_router.register_handler("card_select", func(_matching: Array, _all: Array, _prompt: String,
@@ -88,7 +88,7 @@ func test_a_rankup_answer_is_the_prompted_seats() -> void:
 
 func test_a_prompt_shown_by_the_client_path_is_the_local_seats() -> void:
 	_watch_from(1, TableView.SeatKind.REMOTE)
-	_router.show_deck_search([], [], "search", true)
+	_router.show_deck_search([], [], "search", true, PlayerInput.SearchDecline.NONE)
 	(_resolve["deck_search"] as Callable).call({}, Callable())
 
 	assert_int(_only_answer_seat()).is_equal(1)
