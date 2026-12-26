@@ -220,7 +220,7 @@ func answer_search_with(card_id: String, searches: Array[Array] = []) -> void:
 
 
 func _on_search(pid: int, matching: Array[Dictionary], _all: Array[Dictionary], _prompt: String,
-		_skip: bool, card_id: String, searches: Array[Array]) -> void:
+		_skip: bool, _decline: PlayerInput.SearchDecline, card_id: String, searches: Array[Array]) -> void:
 	if pid != HUMAN:
 		return # the scripted seat answers from its own script
 	searches.append(base_ids(matching))
@@ -261,8 +261,8 @@ func allowed_main_actions() -> Array[Array]:
 ## Every engine-choice answer the board could send that the current step
 ## allows, in script-entry shape: a zone pick (select_zone 0-8), a strategy
 ## zone pick (select_strategy 0-2), and a hand card pick, hand discard,
-## rank-up pick and deck search pick (each with skip) naming any of the
-## human's cards.
+## rank-up pick and deck search pick (each with skip; the search also
+## "don't evolve") naming any of the human's cards.
 func allowed_answers() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for entry in _every_answer():
@@ -303,6 +303,7 @@ func _every_answer() -> Array[Dictionary]:
 	out.append({"choice": "select_hand_card", "skip": true})
 	out.append({"choice": "choose_rankup", "skip": true})
 	out.append({"choice": "search_cards", "skip": true})
+	out.append({"choice": "search_cards", "decline": true})
 	for id in _human_card_ids():
 		out.append({"choice": "select_hand_card", "card": id})
 		out.append({"choice": "choose_hand_discards", "cards": [id]})

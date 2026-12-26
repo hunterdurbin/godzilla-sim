@@ -128,10 +128,7 @@ func _answer_entry(intent: BoardIntent) -> Dictionary:
 		&"hand_discard":
 			return {"choice": "choose_hand_discards", "cards": _bases(intent.value)}
 		&"deck_search":
-			var found: Dictionary = intent.value if intent.value is Dictionary else {}
-			if found.is_empty():
-				return {"choice": "search_cards", "skip": true}
-			return {"choice": "search_cards", "card": CardUtils.base_id(found)}
+			return LessonPlayerInput.search_answer_entry(intent.value if intent.value is Dictionary else {})
 		&"card_select":
 			return {"choice": "select_cards", "cards": _bases(intent.value)}
 		&"deck_arrange":

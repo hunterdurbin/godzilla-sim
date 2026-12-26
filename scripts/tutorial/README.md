@@ -148,7 +148,7 @@ and leaves the steps alone, and two lessons can share a board.
 |---|---|
 | `format` | `1` |
 | `snapshot` | the preset board's snapshot file (above) |
-| `script` | the scripted seat's (P2's) game actions in order, in the `LessonPlayerInput` script-entry shape: a main-phase action `{"action": "<CardEnums.ActionType name>", "card": "<id>", "params": {...}}` or an answer to an engine choice `{"choice": "<PlayerInput method>", "value" / "card" / "cards" / "keep"+"discard" / "skip": ...}` (cards by id; `params` are `TurnManager.submit_action`'s, so `zone_index` counts zones from 0) |
+| `script` | the scripted seat's (P2's) game actions in order, in the `LessonPlayerInput` script-entry shape: a main-phase action `{"action": "<CardEnums.ActionType name>", "card": "<id>", "params": {...}}` or an answer to an engine choice `{"choice": "<PlayerInput method>", "value" / "card" / "cards" / "keep"+"discard" / "skip": ...}`, a deck search's "don't evolve" `{"choice": "search_cards", "decline": true}` (cards by id; `params` are `TurnManager.submit_action`'s, so `zone_index` counts zones from 0) |
 | `steps[].kind` | `explain` (passes on Next) or `action` (passes when its game action resolves; no Next) |
 | `steps[].text` | translation key of the step's text (row 15: keys only, strings in `translations/strings.csv`) |
 | `steps[].spotlight` | board element names lit together (`docs/tutorial/README.md` § Conventions; resolved by BoardTargets) |
@@ -156,7 +156,7 @@ and leaves the steps alone, and two lessons can share a board.
 | `steps[].card` | the one card shown enlarged: `{"card", "at", "callouts"}` |
 | `steps[].dialog` | `top`, `centre` (default) or `bottom`: a preference (hunterdurbin/godzilla-sim-issue-tracker#190 moves it off a spotlight) |
 | `steps[].action` | action steps: the one game action, same shape as a script entry (the player's), e.g. `{"action": "PASS"}` or `{"choice": "choose_hand_discards", "cards": ["ESD01-016"]}`. A `PLAY_BATTLE` must fix `params.zone_index` and a `PLAY_STRATEGY` `params.strategy_index` (a board commit always carries it, so a step without it could never pass: a load error) |
-| `steps[].answers` | action steps: fixed answers to the engine choices the action opens (row 27), `{"choice": ...}` entries |
+| `steps[].answers` | action steps: fixed answers to the engine choices the action opens (row 27), `{"choice": ...}` entries. An answer the step's action and answers do not name is refused: on an Evolve's search, Skip and "Don't evolve" alike unless named (`"skip": true` / `"decline": true`) |
 | `steps[].wait` | explain steps: `{"moment": "<LessonPlayerInput moment>", "seat": "P1" \| "P2"}` (seat optional: either) or `{"scripted_action": N}` (N counts `script` entries **from 1**, as the lesson scripts number opponent moves) |
 
 The **last step is the goal**: an explain step (the recap); reaching it
