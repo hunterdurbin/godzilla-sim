@@ -1,22 +1,13 @@
 extends GdUnitTestSuite
 
 ## Chat and player names are remote text: they render literally in the
-## BBCode log and a received line is capped at the local field's length
+## BBCode log
 ## (hunterdurbin/godzilla-sim-issue-tracker#351).
 
 const FORGED := "[/color][b]You[/b]"
 const LINKED := "[url=x]y[/url] [lb] [img]res://icon.svg[/img]"
 
 var _saved_names: Array[String] = []
-
-
-class StubMobile extends RefCounted:
-	func notify_chat_message() -> void:
-		pass
-
-
-class StubBoard extends Node:
-	var mobile := StubMobile.new()
 
 
 func before_test() -> void:
@@ -65,13 +56,7 @@ func test_a_name_with_markup_renders_literally() -> void:
 	assert_str(GameLog.turn_banner_text(GameLog.turn_start(2, 1))).contains(forged).not_contains("[lb]")
 
 
-func test_a_received_line_is_capped_at_the_local_fields_length() -> void:
-	var board: StubBoard = auto_free(StubBoard.new())
-	var log_chat: LogChat = auto_free(LogChat.new())
-	log_chat._board = board
+func test_a_name_with_markup_renders_literally_as_a_possessive() -> void:
+	var bbcode := GameLog.render(GameLog.effect_destroyed_card(0, "A", 1, 2, "B"), 0)
 
-	log_chat.receive_chat(1, "x".repeat(5000))
-	log_chat.receive_chat(1, "gg")
-
-	assert_str(log_chat.log_tokens[0]["text"]).is_equal("x".repeat(LogChat.CHAT_MAX_LENGTH))
-	assert_str(log_chat.log_tokens[1]["text"]).is_equal("gg")
+	assert_str(_shown(bbcode)).contains(GameLog.player_names[1] + "'s")

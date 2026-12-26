@@ -67,7 +67,6 @@ theme_override_font_sizes/font_size = 20
 layout_mode = 2
 custom_minimum_size = Vector2(200, 0)
 theme_override_font_sizes/font_size = 18
-max_length = 24
 placeholder_text = "STR_OPTIONS_NAME_PLACEHOLDER"
 
 [node name="PlayerNameSpacer" type="Control" parent="CenterContainer/PanelContainer/MarginContainer/VBoxContainer/PlayerNameRow"]

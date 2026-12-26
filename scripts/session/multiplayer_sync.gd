@@ -573,6 +573,15 @@ func _sender_seat() -> int:
 	return int(net.peer_player_map.get(_remote_sender_id(), -1))
 
 
+## The host's seat names as a client takes them (before disambiguation, so
+## its " (2)" suffix is never cut).
+static func _received_names(names_data: Array) -> Array[String]:
+	var names: Array[String] = []
+	for seat in names_data.size():
+		names.append(ChatFilter.sanitize_name(str(names_data[seat]), "Player %d" % (seat + 1)))
+	return names
+
+
 ## A JSON object payload, or null when it isn't one.
 static func _json_dict(json: String) -> Variant:
 	var parsed: Variant = JSON.parse_string(json)
@@ -814,10 +823,7 @@ func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	# Sync player names from host (disambiguate from client's perspective)
 	var names_data: Variant = data.get("player_names", [])
 	if names_data is Array and names_data.size() == 2:
-		var names: Array[String] = []
-		for n in names_data:
-			names.append(str(n))
-		client_board.set_player_names(names)
+		client_board.set_player_names(_received_names(names_data))
 
 	# Desync detection: compare state hash from host with locally reconstructed state
 	if data.has("state_hash"):
@@ -1119,7 +1125,8 @@ func _rpc_send_player_name(pname: String) -> void:
 		return
 	var sender_player_id := _sender_seat()
 	if sender_player_id >= 0 and sender_player_id < 2:
-		_session.turn_manager.game_state.player_names[sender_player_id] = pname
+		var names := _session.turn_manager.game_state.player_names
+		names[sender_player_id] = ChatFilter.sanitize_name(pname, names[sender_player_id])
 		host_board.player_names_changed()
 		# Re-broadcast so clients get the updated names
 		broadcast_state()

@@ -909,7 +909,8 @@ static func concede_reason_key(loser_id: int) -> String:
 static func render_reason(reason_key: String) -> String:
 	## Translate a game-over reason key, supporting pipe-separated params
 	## (e.g. "STR_LOG_REASON_CONCEDED_FMT|player=0"). `player=N` is substituted
-	## as `{PLAYER}` using the local player_names table.
+	## as `{PLAYER}` using the local player_names table. Returns plain text; a
+	## BBCode caller passes it through escape_bbcode.
 	if reason_key.is_empty():
 		return ""
 	var parts := reason_key.split("|")

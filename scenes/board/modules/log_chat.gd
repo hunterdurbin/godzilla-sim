@@ -64,6 +64,8 @@ func _ready() -> void:
 		# navigation must never wander into the chat field, where the pad
 		# goes dead until an escape press.
 		_chat_input.focus_mode = Control.FOCUS_CLICK
+	if _chat_char_count:
+		_chat_char_count.text = str(CHAT_MAX_LENGTH)
 	_log_panel = _board.get_node_or_null("LogPanel")
 	set_process(false)
 	# Zone/strategy/hand prompts all toggle the ActionPrompt panel; mirror its
@@ -213,7 +215,10 @@ func receive_log(text: String) -> void:
 func receive_chat(sender_player_id: int, text: String) -> void:
 	if sender_player_id < 0 or sender_player_id > 1:
 		return
-	var filtered := ChatFilter.filter(text.left(CHAT_MAX_LENGTH))
+	var line := ChatFilter.strip_controls(text.left(CHAT_MAX_LENGTH), " ")
+	if line.strip_edges().is_empty():
+		return
+	var filtered := ChatFilter.filter(line)
 	var token := {"type": "chat", "sender_id": sender_player_id, "text": filtered}
 	log_tokens.append(token)
 	_show(token)
