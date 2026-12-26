@@ -256,6 +256,53 @@ func test_a_shuffle_jostles_the_deck_and_puts_it_back() -> void:
 	_assert_settled(0)
 
 
+## Two shuffles of one deck in one group: the second takes off a STAGGER
+## after the first, mid-jostle, and its jostle cuts the first short
+## (DeckPlace.jostle settles the one playing). The first still lands (the
+## cut emits `settled`), so the queue drains and the next group plays
+## (hunterdurbin/godzilla-sim-issue-tracker#253).
+func test_two_shuffles_of_one_deck_in_one_group_both_land_and_the_next_group_plays() -> void:
+	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(6)}))
+	await get_tree().process_frame
+	var deck_place: DeckPlace = _seats[0].flight_place(LogPlace.AREA_DECK)
+	var settled := {"count": 0}
+	deck_place.settled.connect(func() -> void: settled["count"] += 1)
+	var deck := _loc(0, LogPlace.AREA_DECK)
+
+	_queue.enqueue_all([
+		CardFlight.make([], deck, deck, CardFlight.CAUSE_DECK_SHUFFLE, 1),
+		CardFlight.make([], deck, deck, CardFlight.CAUSE_DECK_SHUFFLE, 1),
+		CardFlight.make(["X"], deck, _loc(0, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD, 2),
+	] as Array[Dictionary])
+
+	assert_bool(FlightQueue.STAGGER < FlightQueue.JOSTLE_TIME) \
+			.override_failure_message("the second shuffle no longer takes off mid-jostle").is_true()
+	var flown := {"v": false}
+	await _watch(func(flying: Array) -> void:
+		if not flying.is_empty():
+			flown["v"] = true)
+	assert_int(settled["count"]).override_failure_message("a jostle never settled").is_equal(2)
+	assert_bool(flown["v"]).override_failure_message("the next group never played").is_true()
+	_assert_settled(0)
+
+
+## At speed Off two shuffles of one deck land at once, jostling nothing,
+## and the next group plays.
+func test_two_shuffles_at_speed_off_land_at_once() -> void:
+	_queue.speed_override = 0.0
+	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(6)}))
+	await get_tree().process_frame
+	var deck := _loc(0, LogPlace.AREA_DECK)
+	_queue.enqueue_all([
+		CardFlight.make([], deck, deck, CardFlight.CAUSE_DECK_SHUFFLE, 1),
+		CardFlight.make([], deck, deck, CardFlight.CAUSE_DECK_SHUFFLE, 1),
+		CardFlight.make(["X"], deck, _loc(0, LogPlace.AREA_DISCARD), CardFlight.CAUSE_EFFECT_DISCARD, 2),
+	] as Array[Dictionary])
+	await _watch(func(_flying: Array) -> void:
+		assert_bool(BoardReads.deck_jostled(_seats[0])) \
+				.override_failure_message("a shuffle jostled at speed Off").is_false())
+
+
 func test_a_clear_mid_jostle_settles_the_deck_and_drops_the_hold() -> void:
 	_seats[0].sync_to_state(_player(0, {"main_deck": _deck(6)}))
 	await get_tree().process_frame

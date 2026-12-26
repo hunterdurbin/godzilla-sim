@@ -310,6 +310,8 @@ func _wait_for_quiet_board() -> bool:
 		if left <= 0.0:
 			_hit_quiet_board_ceiling()
 			break
+		# Teardown can free the gate mid-await; after waking, the loop
+		# re-checks the match, not the gate.
 		await presentation_gate.wait_change(scene_tree, left)
 		# Woken inside the code that changed the gate: look again a frame on,
 		# so a source that starts straight after (the next flight group)
