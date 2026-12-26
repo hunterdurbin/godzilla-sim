@@ -49,9 +49,11 @@ func wait_change(tree: SceneTree, seconds: float) -> Signal:
 	return ChangeWait.start(busy_changed, tree, seconds)
 
 
-## One `wait_change`. Only its timer holds it (neither the gate nor the
-## awaiting coroutine holds it or the timer), so a wait cut short by quitting
-## frees with the scene tree's timers instead of leaking in a cycle.
+## One `wait_change`. Teardown can free the gate while this wait's timer is
+## pending, so `_fire` never assumes the gate is alive. Only its timer holds
+## the wait (neither the gate nor the awaiting coroutine holds it or the
+## timer), so a wait cut short by quitting frees with the scene tree's timers
+## instead of leaking in a cycle.
 class ChangeWait extends RefCounted:
 	signal done
 
