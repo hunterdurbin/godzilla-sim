@@ -63,6 +63,11 @@ mouse and by controller, a SINGLE pick and a counter tie.
 turn tracker and counter-point standings, a counter tie, the counter phase
 with the other opponents greyed out (no abilities) and a counter-point
 victory's end panel.
+`scenarios/at_chrome_overlaps.gd` (`SCENARIO_SEATS=4`, and without it for
+the Head-to-head placement) shoots a prompt's effect-source preview and the
+end screen's rematch deck pick: neither may overlap the standings or an
+opponent's board (hunterdurbin/godzilla-sim-issue-tracker#327, #332); read
+its `RESULT` line.
 `scenarios/bot_quiet_board.gd` (`SCENARIO_BOT=1`, and with
 `SCENARIO_SEATS=4` for a table of bots) checks that no bot answer starts
 while the flight queue is busy (hunterdurbin/godzilla-sim-issue-tracker#256);

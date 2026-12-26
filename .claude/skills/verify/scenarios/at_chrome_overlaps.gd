@@ -11,7 +11,10 @@ extends RefCounted
 ##                     deck pick, the pick clear of the opponents' boards
 ##                     (#327); `over_log` says whether it covers the log
 ##                     (it does at Head-to-head, as it always has)
-## Each shot's `[Scenario]` line gives the rects and an OVERLAP verdict.
+## Each shot's `[Scenario]` line gives the rects and an OVERLAP verdict;
+## the run FAILs on either overlap. `RenderingServer.force_draw()` before
+## each shot: a window macOS treats as hidden stops drawing, and the shot
+## would be the last frame drawn.
 ## Run: SCENARIO_SEED=7 SCENARIO_RES=1920x1080 SCENARIO_SEATS=4 \
 ##   .claude/skills/verify/scenario.sh <godot> .claude/skills/verify/scenarios/at_chrome_overlaps.gd <shots>
 
@@ -53,6 +56,14 @@ func run(v: Node) -> void:
 	v.tm.player_input.resolve_hand_discard(0, [0, 1] as Array[int])
 	await v.wait(0.6)
 	v.close_overlays()
+	# The prompt gone: the log reaches down to the standings again.
+	var log_end: float = (v.board.get_node("LogPanel") as Control).get_global_rect().end.y
+	v.note("a2 preview gone log_end=%s standings_top=%s" % [log_end,
+			standings.global_position.y if standings else -1.0])
+	if standings and standings.visible \
+			and absf(standings.global_position.y - AllTogetherLayout.GAP - log_end) > 0.5:
+		v.note("WARN a2: the log did not take its room back")
+		a_bad = true
 
 	# --- b: the end screen ---
 	v.board.end_game.concede(0)
@@ -82,6 +93,8 @@ func run(v: Node) -> void:
 	RenderingServer.force_draw()
 	v.shot("b_end_screen")
 	v.note("RESULT preview_clear=%s pick_clear=%s" % [not a_bad, not b_bad])
+	if a_bad or b_bad:
+		v.note("FAIL the preview or the rematch deck pick overlaps")
 
 
 ## Passes the turns before `seat`'s main phase, a counter tie on the way

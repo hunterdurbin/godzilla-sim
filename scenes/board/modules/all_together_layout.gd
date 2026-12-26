@@ -394,8 +394,10 @@ func _arrange_chrome() -> void:
 			pick.visibility_changed.connect(_arrange_chrome)
 		pick.position = Vector2(left, under_save + PICK_GAP)
 		if pick.visible:
-			# Its minimum: `size` keeps the height it had with its header shown.
-			log_top = pick.position.y + pick.get_combined_minimum_size().y + GAP
+			# Down to its minimum: it keeps the height it had with its header
+			# shown (EndGameController hides the header after adding it).
+			pick.reset_size()
+			log_top = pick.position.y + pick.size.y + GAP
 	var log_panel := _board.get_node_or_null("LogPanel") as Control
 	if log_panel:
 		if is_nan(_log_offset_bottom):
