@@ -46,6 +46,12 @@ var _targets: Array[Dictionary] = []
 var _shown_at: float = 0.0
 
 
+## Its layer, set before the .tscn's properties: a host may lower it before
+## adding it (the ReplayViewer, BoardZ.REPLAY_LOG_OUTLINE).
+func _init() -> void:
+	z_index = BoardZ.LOG_OUTLINE
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_process(false)

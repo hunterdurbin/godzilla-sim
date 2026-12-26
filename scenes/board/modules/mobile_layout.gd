@@ -252,7 +252,7 @@ func _apply_mobile_action_panel() -> void:
 	_fab_backdrop = ColorRect.new()
 	_fab_backdrop.color = Color(0, 0, 0, 0.4)
 	_fab_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_fab_backdrop.z_index = 56
+	_fab_backdrop.z_index = BoardZ.CHOICE
 	_fab_backdrop.visible = false
 	_fab_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_fab_backdrop)
@@ -278,7 +278,7 @@ func _apply_mobile_action_panel() -> void:
 	_fab_container.offset_right = - pad_r
 	_fab_container.offset_top = - (pad_b + container_h)
 	_fab_container.offset_bottom = - pad_b
-	_fab_container.z_index = 57
+	_fab_container.z_index = BoardZ.MOBILE_FAB
 	_fab_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fab_container)
 
@@ -521,7 +521,7 @@ func _apply_mobile_utility_buttons() -> void:
 	_mobile_menu_btn.custom_minimum_size.y = 55
 	_mobile_menu_btn.add_theme_font_size_override("font_size", 20)
 	_mobile_menu_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	_mobile_menu_btn.z_index = 50
+	_mobile_menu_btn.z_index = BoardZ.MOBILE_CHROME
 	_apply_mobile_menu_pill_style(_mobile_menu_btn)
 	_mobile_menu_btn.pressed.connect(_toggle_mobile_menu)
 	add_child(_mobile_menu_btn)
@@ -530,7 +530,7 @@ func _apply_mobile_utility_buttons() -> void:
 	_mobile_menu_backdrop = ColorRect.new()
 	_mobile_menu_backdrop.color = Color(0, 0, 0, 0.4)
 	_mobile_menu_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_mobile_menu_backdrop.z_index = 55
+	_mobile_menu_backdrop.z_index = BoardZ.HUD
 	_mobile_menu_backdrop.visible = false
 	_mobile_menu_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_mobile_menu_backdrop.gui_input.connect(func(event: InputEvent):
@@ -554,7 +554,7 @@ func _apply_mobile_utility_buttons() -> void:
 	_mobile_menu_panel.offset_top = panel_top
 	_mobile_menu_panel.offset_bottom = panel_top + (btn_h + gap) * 4.0
 	_mobile_menu_panel.add_theme_constant_override("separation", int(gap))
-	_mobile_menu_panel.z_index = 56
+	_mobile_menu_panel.z_index = BoardZ.CHOICE
 	_mobile_menu_panel.visible = false
 	_mobile_menu_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_mobile_menu_panel)
@@ -731,7 +731,7 @@ func _setup_mobile_view_toggle() -> void:
 	_mobile_view_toggle_btn.anchor_right = 0.0
 	_mobile_view_toggle_btn.anchor_top = 1.0
 	_mobile_view_toggle_btn.anchor_bottom = 1.0
-	_mobile_view_toggle_btn.z_index = 61
+	_mobile_view_toggle_btn.z_index = BoardZ.MOBILE_VIEW_TOGGLE
 	_mobile_view_toggle_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_mobile_view_toggle_btn.pressed.connect(_cycle_mobile_board_view)
 	add_child(_mobile_view_toggle_btn)
@@ -813,7 +813,7 @@ func _setup_mobile_log_tray() -> void:
 	log_panel.offset_right = 320.0
 	log_panel.offset_top = 0.0
 	log_panel.offset_bottom = 0.0
-	log_panel.z_index = 90
+	log_panel.z_index = BoardZ.TOAST
 	# Start hidden off-screen to the left
 	log_panel.position.x = -320.0
 	log_panel.visible = true
@@ -833,7 +833,7 @@ func _setup_mobile_log_tray() -> void:
 	_mobile_log_toggle_btn.offset_bottom = 37.0
 	_mobile_log_toggle_btn.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_mobile_log_toggle_btn.add_theme_font_size_override("font_size", 15)
-	_mobile_log_toggle_btn.z_index = 91
+	_mobile_log_toggle_btn.z_index = BoardZ.TOAST_TOGGLE
 	_mobile_log_toggle_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_apply_tab_style(_mobile_log_toggle_btn, "left")
 	_mobile_log_toggle_btn.pressed.connect(_toggle_mobile_log_tray)
@@ -897,7 +897,7 @@ func _setup_mobile_chat_bar() -> void:
 	_mobile_chat_bar.offset_top = -64.0
 	_mobile_chat_bar.offset_bottom = 0.0
 	_mobile_chat_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_mobile_chat_bar.z_index = 200
+	_mobile_chat_bar.z_index = BoardZ.MOBILE_CHAT
 	_mobile_chat_bar.visible = false
 	add_child(_mobile_chat_bar)
 
@@ -1031,7 +1031,7 @@ func _setup_mobile_cp_tray() -> void:
 	_mobile_cp_panel.offset_right = _mobile_cp_panel_w
 	_mobile_cp_panel.offset_top = -135.0
 	_mobile_cp_panel.offset_bottom = -25.0
-	_mobile_cp_panel.z_index = 90
+	_mobile_cp_panel.z_index = BoardZ.TOAST
 	_mobile_cp_panel.position.x = -_mobile_cp_panel_w
 	add_child(_mobile_cp_panel)
 
@@ -1095,7 +1095,7 @@ func _setup_mobile_cp_tray() -> void:
 	_mobile_cp_toggle_btn.offset_bottom = -42.0
 	_mobile_cp_toggle_btn.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_mobile_cp_toggle_btn.add_theme_font_size_override("font_size", 15)
-	_mobile_cp_toggle_btn.z_index = 91
+	_mobile_cp_toggle_btn.z_index = BoardZ.TOAST_TOGGLE
 	_mobile_cp_toggle_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_apply_tab_style(_mobile_cp_toggle_btn, "left")
 	_mobile_cp_toggle_btn.pressed.connect(_toggle_mobile_cp_tray)
@@ -1160,7 +1160,7 @@ func _apply_mobile_hand_button_stacks() -> void:
 	hand_stack.anchor_top = 0.0
 	hand_stack.anchor_bottom = 0.0
 	hand_stack.grow_horizontal = Control.GROW_DIRECTION_END
-	hand_stack.z_index = 56
+	hand_stack.z_index = BoardZ.CHOICE
 	hand_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var opp_stack := _board.get_node("OpponentHandButtonStack") as HBoxContainer
@@ -1169,7 +1169,7 @@ func _apply_mobile_hand_button_stacks() -> void:
 	opp_stack.anchor_top = 0.0
 	opp_stack.anchor_bottom = 0.0
 	opp_stack.grow_horizontal = Control.GROW_DIRECTION_END
-	opp_stack.z_index = 56
+	opp_stack.z_index = BoardZ.CHOICE
 	opp_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Apply split-pill styling: [▲|Sort] / [▼|Sort]
@@ -1191,7 +1191,7 @@ func _apply_mobile_action_prompt() -> void:
 	prompt.offset_right = 0.0
 	prompt.offset_bottom = -160.0
 	prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	prompt.z_index = 56
+	prompt.z_index = BoardZ.CHOICE
 
 
 func _apply_mobile_overlays() -> void:
@@ -1242,7 +1242,7 @@ func _create_mobile_phase_label() -> void:
 	_mobile_phase_label.offset_right = - phase_pad_r
 	_mobile_phase_label.offset_bottom = phase_pad_t + 18.0
 	_mobile_phase_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mobile_phase_label.z_index = 50
+	_mobile_phase_label.z_index = BoardZ.MOBILE_CHROME
 	add_child(_mobile_phase_label)
 
 
@@ -1265,7 +1265,7 @@ func _setup_mobile_tracker_tray() -> void:
 	panel.anchor_bottom = 0.85
 	panel.offset_left = -140.0
 	panel.offset_right = 0.0
-	panel.z_index = 90
+	panel.z_index = BoardZ.TOAST
 	# Start off-screen: shift offsets right by 140px
 	panel.offset_left = 0.0
 	panel.offset_right = 140.0
@@ -1299,7 +1299,7 @@ func _setup_mobile_tracker_tray() -> void:
 	_mobile_tracker_toggle_btn.offset_bottom = 37.0
 	_mobile_tracker_toggle_btn.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_mobile_tracker_toggle_btn.add_theme_font_size_override("font_size", 12)
-	_mobile_tracker_toggle_btn.z_index = 91
+	_mobile_tracker_toggle_btn.z_index = BoardZ.TOAST_TOGGLE
 	_mobile_tracker_toggle_btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	_apply_tab_style(_mobile_tracker_toggle_btn, "right")
 	_mobile_tracker_toggle_btn.pressed.connect(_toggle_mobile_tracker_tray)

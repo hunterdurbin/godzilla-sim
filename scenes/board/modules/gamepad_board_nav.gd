@@ -1304,7 +1304,7 @@ func _update_cursor() -> void:
 		style.set_corner_radius_all(6)
 		_cursor.add_theme_stylebox_override("panel", style)
 		_cursor.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_cursor.z_index = 100
+		_cursor.z_index = BoardZ.GAMEPAD_CURSOR
 		_board.add_child(_cursor)
 	_cursor_card = target if _is_fan_element(_element) else null
 	_set_hovered_card(_cursor_card)

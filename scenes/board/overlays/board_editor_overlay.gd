@@ -128,6 +128,10 @@ static func arm_slots(slots: Array, on: bool) -> void:
 			slot.in_selection_mode = on
 
 
+func _init() -> void:
+	z_index = BoardZ.PROMPT_OVERLAY
+
+
 func _ready() -> void:
 	visible = false
 	_board = get_parent() as GameBoard

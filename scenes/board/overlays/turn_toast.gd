@@ -20,7 +20,7 @@ var _tween: Tween
 
 func _ready() -> void:
 	visible = false
-	z_index = 90 # above mobile FABs/trays (z 55-61), below prompt overlays (z 100)
+	z_index = BoardZ.TOAST # above the mobile FABs/trays, below flights and prompt overlays
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 

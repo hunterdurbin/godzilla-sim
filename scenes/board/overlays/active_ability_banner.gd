@@ -16,7 +16,7 @@ var _card_id: String = ""
 
 func _ready() -> void:
 	visible = false
-	z_index = 110 # above the prompt overlays (z 100)
+	z_index = BoardZ.BANNER # above the prompt overlays (BoardZ.PROMPT_OVERLAY)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Anchored strip at the top-center of the screen
 	anchor_left = 0.5
@@ -91,7 +91,7 @@ func hide_banner() -> void:
 	_card_id = ""
 
 
-## The banner draws above everything (z 110) but early tree order means GUI
+## The banner draws above the prompts (BoardZ.BANNER) but early tree order means GUI
 ## picking would never deliver events to it — so catch right-clicks on its
 ## rect here and stop them from reaching whatever sits underneath.
 func _input(event: InputEvent) -> void:
