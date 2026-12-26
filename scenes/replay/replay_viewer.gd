@@ -364,7 +364,7 @@ func _connect_board_signals(board: Control) -> void:
 	board.card_preview_requested.connect(_show_card_preview)
 	board.card_preview_cleared.connect(_hide_card_preview)
 	board.zone_slot_clicked.connect(_on_zone_clicked)
-	board.zone_slot_right_clicked.connect(_on_zone_right_clicked)
+	board.zone_slot_right_clicked.connect(_on_zone_clicked)
 	board.strategy_slot_right_clicked.connect(_on_strategy_right_clicked)
 	board.discard_clicked.connect(_on_discard_clicked)
 	board.deck_clicked.connect(_on_deck_clicked)
@@ -923,44 +923,30 @@ func _add_count_badge(card: Control, count: int) -> void:
 
 # --- Board signal handlers ---
 
+## A zone's left or right click.
 func _on_zone_clicked(zone_num: int, pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		var zone_idx := zone_num - 1
-		var stack: Array = state.get_zone_stack(zone_idx)
-		if stack.size() > 1:
-			var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-			_show_gallery(tr("STR_RV_ZONE_STACK_TITLE_FMT") % [pname, zone_num], stack, false)
-		elif stack.size() == 1:
-			_show_card_zoom(stack[0])
-		else:
-			if state.monster_zone == zone_num and not state.current_monster.is_empty():
-				_show_card_zoom(state.current_monster)
-
-
-func _on_zone_right_clicked(zone_num: int, pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		var zone_idx := zone_num - 1
-		var stack: Array = state.get_zone_stack(zone_idx)
-		if stack.size() > 1:
-			var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
-			_show_gallery(tr("STR_RV_ZONE_STACK_TITLE_FMT") % [pname, zone_num], stack, false)
-		elif stack.size() == 1:
-			_show_card_zoom(stack[0])
-		else:
-			# Check if monster is in this zone
-			if state.monster_zone == zone_num and not state.current_monster.is_empty():
-				_show_card_zoom(state.current_monster)
+	_look_at(pid, BoardIntent.PLACE_ZONE, zone_num - 1, "STR_RV_ZONE_STACK_TITLE_FMT")
 
 
 func _on_strategy_right_clicked(strategy_idx: int, pid: int) -> void:
-	if pid < _player_states.size():
-		var state: PlayerState = _player_states[pid]
-		if strategy_idx < state.strategy_zones.size():
-			var card_data: Dictionary = state.strategy_zones[strategy_idx]
-			if not card_data.is_empty():
-				_show_card_zoom(card_data)
+	_look_at(pid, BoardIntent.PLACE_STRATEGY, strategy_idx, "STR_RV_STRATEGY_STACK_TITLE_FMT")
+
+
+## Shows the cards at `place` as the live board does
+## (LookController.place_content): a card with others under it opens the
+## gallery, titled `title_key` (player name, 1-based index); a single card
+## zooms.
+func _look_at(pid: int, place: StringName, index: int, title_key: String) -> void:
+	if pid >= _player_states.size():
+		return
+	var content := LookController.place_content(_player_states[pid], place, index)
+	if content == null:
+		return
+	if content.cards.size() == 1:
+		_show_card_zoom(content.cards[0])
+		return
+	var pname: String = _replay.player_names[pid] if pid < _replay.player_names.size() else "P%d" % (pid + 1)
+	_show_gallery(tr(title_key) % [pname, index + 1], content.cards, false)
 
 
 func _on_discard_clicked(pid: int) -> void:
