@@ -746,7 +746,8 @@ func test_a_later_flight_from_a_field_place_stands_under_its_stand_ins() -> void
 	assert_int(standing.size()).is_equal(2)
 	if standing.size() == 2:
 		assert_int(standing[0].z_index).is_greater(standing[1].z_index)
-	# Freed (landed), a stand-in no longer counts: the next stands on top.
+	# Freed (landed), a stand-in no longer counts: the next stands on top,
+	# one under FLIGHT_STAND_IN so it never ties with a parked card (Q321).
 	for fly in standing:
 		fly.free()
 	_hold_at(LogPlace.AREA_ZONE, ["Z3"], true, LogPlace.AREA_DISCARD, CardFlight.CAUSE_DESTROY,
@@ -754,7 +755,8 @@ func test_a_later_flight_from_a_field_place_stands_under_its_stand_ins() -> void
 	var next := BoardReads.stand_ins(_root)
 	assert_int(next.size()).is_equal(1)
 	if next.size() == 1:
-		assert_int(next[0].z_index).is_equal(BoardZ.FLIGHT_STAND_IN)
+		assert_int(next[0].z_index).is_equal(BoardZ.stand_in_z(1))
+		assert_int(next[0].z_index).is_less(BoardZ.FLIGHT_STAND_IN)
 	_board.reset_flight_places()
 
 
