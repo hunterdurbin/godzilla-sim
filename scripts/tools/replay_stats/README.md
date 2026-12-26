@@ -16,6 +16,11 @@ and propose `BotConfig` weight adjustments for the KAIJU planner.
   `user://replays/<version>/recent/` work too — same format).
 - `--out` / `--tag` — writes `report_<tag>.json` + `report_<tag>.md`.
 
+Head-to-head only: All Together replays (and any with other than 2 seats)
+are skipped with a printed line and left out of the report
+(`schema_version` 2). N-seat metrics come with
+hunterdurbin/godzilla-sim-issue-tracker#237.
+
 It is a scene-run tool (not `--script`) because rehydrating card ids needs
 the `CardData` autoload.
 
