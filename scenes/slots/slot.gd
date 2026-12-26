@@ -154,7 +154,7 @@ func place_card(card: Control, animate: bool = true) -> bool:
 
 	_fit_card_in_slot(card, animate)
 
-	card.z_index = 0
+	card.z_index = BoardZ.BOARD
 	# Make card and all children transparent to mouse so slot handles all input
 	_set_mouse_filter_recursive(card, Control.MOUSE_FILTER_IGNORE)
 
@@ -331,7 +331,7 @@ func _update_highlight_overlay() -> void:
 		_highlight_overlay = Panel.new()
 		_highlight_overlay.name = "HighlightOverlay"
 		_highlight_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_highlight_overlay.z_index = 2  # Held cards are placed with z_index = 0
+		_highlight_overlay.z_index = BoardZ.SLOT_HIGHLIGHT  # Held cards are placed at BoardZ.BOARD
 		var style := StyleBoxFlat.new()
 		style.bg_color = Color(0, 0, 0, 0)  # Outline only — keep the card visible
 		style.set_border_width_all(4)

@@ -744,7 +744,7 @@ func _show_prompt_previews(source_id: String, placed_id: String) -> void:
 	var row := HBoxContainer.new()
 	row.name = "PromptPreviews"
 	row.add_theme_constant_override("separation", 8)
-	row.z_index = 56
+	row.z_index = BoardZ.CHOICE
 	# Hidden until the deferred positioner pins it (no top-left flash)
 	row.visible = false
 	if source_ok:
@@ -777,7 +777,7 @@ func _make_preview_caption(text_key: String) -> Label:
 	caption.anchor_left = 0.0
 	caption.anchor_right = 1.0
 	caption.offset_top = 2.0
-	caption.z_index = 1
+	caption.z_index = BoardZ.CAPTION
 	return caption
 
 
@@ -961,7 +961,7 @@ func _mount_stack_hover_slot() -> void:
 		var box := HBoxContainer.new()
 		box.name = "StackHoverBox" # May be auto-renamed; identity is the meta
 		box.set_meta("stack_hover_box", true)
-		box.z_index = 56
+		box.z_index = BoardZ.CHOICE
 		box.visible = false
 		box.add_child(card)
 		add_child(box)

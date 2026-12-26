@@ -82,7 +82,7 @@ func build_preview_panel() -> void:
 	_preview_container.anchor_top = 0.05
 	_preview_container.anchor_bottom = 0.75
 	_preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview_container.z_index = 100
+	_preview_container.z_index = BoardZ.HOVER_PREVIEW
 	_preview_container.visible = false
 	_board.add_child(_preview_container)
 

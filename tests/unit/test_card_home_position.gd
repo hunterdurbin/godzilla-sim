@@ -41,7 +41,7 @@ func test_hovered_card_keeps_lift_and_z() -> void:
 	# Re-home to the SAME base (a no-op resync) — the jitter regression
 	_card.set_home_position(Vector2(100, 0), 4)
 	assert_vector(_card.position).is_equal(lifted)
-	assert_int(_card.z_index).is_equal(50)
+	assert_int(_card.z_index).is_equal(BoardZ.HOVER)
 	assert_int(_card._pre_hover_z_index).is_equal(4)
 	assert_object(_card.tween).is_same(hover_tween)
 
@@ -66,11 +66,11 @@ func test_hovered_card_glides_to_new_slot() -> void:
 func test_dragging_card_untouched() -> void:
 	_card.is_dragging = true
 	_card.position = Vector2(300, 300)
-	_card.z_index = 100
+	_card.z_index = BoardZ.DRAG
 	var pre_hover: Vector2 = _card._pre_hover_position
 	_card.set_home_position(Vector2(50, 50), 3)
 	assert_vector(_card.position).is_equal(Vector2(300, 300))
-	assert_int(_card.z_index).is_equal(100)
+	assert_int(_card.z_index).is_equal(BoardZ.DRAG)
 	assert_vector(_card._pre_hover_position).is_equal(pre_hover)
 
 
@@ -137,7 +137,7 @@ func test_manager_resync_is_stable_for_hovered_card() -> void:
 	# Simulated board-state broadcasts while the opponent acts
 	mgr.arrange_cards(false)
 	assert_vector(middle.position).is_equal(lifted)
-	assert_int(middle.z_index).is_equal(50)
+	assert_int(middle.z_index).is_equal(BoardZ.HOVER)
 	mgr.arrange_cards(false)
 	assert_vector(middle.position).is_equal(lifted)
 

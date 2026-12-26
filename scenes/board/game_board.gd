@@ -392,8 +392,8 @@ func _ready() -> void:
 	end_game_panel.visible = false
 	action_prompt_panel.visible = false
 
-	# Ensure overlays render above hand cards (which have incrementing z_index)
-	end_game_panel.z_index = 100
+	# Above the hand fan and the flights (BoardZ)
+	end_game_panel.z_index = BoardZ.END_GAME
 
 	# Leave game confirmation dialog
 	_leave_dialog = ConfirmationDialog.new()

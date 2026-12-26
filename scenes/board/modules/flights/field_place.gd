@@ -190,7 +190,7 @@ func depth() -> int:
 ## the base's `follow_layout`).
 func _stand_in(leg: FlightLeg, card_id: String, stood: FlightPose, below: int) -> Control:
 	var fly := FlightQueue.stand_in(leg, card_id, {}, false, stood)
-	fly.z_index = FlightQueue.FLY_Z - below
+	fly.z_index = BoardZ.stand_in_z(below)
 	_wait(fly, pose_for.bind(leg))
 	holds.add_stand_in(area, index, fly, below)
 	return fly

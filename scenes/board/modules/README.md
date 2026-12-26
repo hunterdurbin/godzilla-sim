@@ -88,6 +88,45 @@ use stub/headless boards) — only a headful run catches these.
 rotated −90° in their slots. Rects of board cards come from
 `PlayerBoard.drawn_rect` (hunterdurbin/godzilla-sim-issue-tracker#136).
 
+## Draw layers (BoardZ)
+
+Every `z_index` on the board, its cards, its overlays and the replay viewer
+names a band in `BoardZ` (`scenes/board/board_z.gd`; its header holds the
+band table; `scripts/tools/check_board_z.py` bans a raw number and a `.tscn`
+`z_index`) (hunterdurbin/godzilla-sim-issue-tracker#255). Bottom to top:
+board and slots, hand fan (index capped at `HAND_FAN_MAX`), hover, HUD
+panels / effect stack / choice, log outline, toast and mobile panels, drag,
+**flights** (waiting stand-ins by clamped depth < cards on their way <
+the Showcase), then the surfaces a person opens (prompt overlays, hover
+preview, end-game panel, pad cursor), the minimize chip and the
+active-ability banner, card zoom / reconnect / mobile chat, and the nav
+debug overlay on top.
+
+- The board has no CanvasLayer: the values are absolute, and a tie goes by
+  tree order. A `top_level` item (every flight card) wins a tie with a
+  non-top-level one, and a later-added top_level sibling wins over an
+  earlier one: give anything that must stay on top its own band, never a
+  tie.
+- A flight card is made at `FLIGHT_STAND_IN` (`stand_in_z(depth)`, depth
+  1 and up, for a field place's stand-ins, so the first one never ties with
+  a parked card) and lifted as it takes off (`FLIGHT`,
+  `SHOWCASE`); a landed card parked for the next step of an advance drops
+  back to `FLIGHT_STAND_IN`.
+- A node built from a `.tscn` sets its layer in its script's `_init`, so a
+  host can still lower it before adding it (the replay viewer's log
+  outline). A `@tool` script sets it in `_ready` behind
+  `not Engine.is_editor_hint()` instead (NavDebugOverlay): an editor save
+  would write a z set in the editor into the scene.
+- Only the mobile button stacks sit at `CHOICE`. Hand cards live under the
+  root-level `Node2D` hands, not under a stack, so their z (fan, hover,
+  drag) is absolute.
+- `BoardZ` lives in `scenes/board/` but is shared: scenes/cards (Card,
+  CardManager), scenes/slots (Slot), the replay viewer and, through Card,
+  the deck builder use it too, so a
+  band change moves them as well.
+- z is not input priority: GUI picking is tree order (scenes/README.md
+  § Presentation gotchas).
+
 ## Adding a module
 
 1. Create `snake_case.gd` here extending the BoardModule base.
