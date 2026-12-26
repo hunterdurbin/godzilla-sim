@@ -131,3 +131,60 @@ func test_solo_v_bot_without_a_local_table_is_head_to_head() -> void:
 
 	assert_int(cfg.table).is_equal(GameState.Table.HEAD_TO_HEAD)
 	assert_int(cfg.seat_count).is_equal(2)
+
+
+# --- apply_save: the table a loaded save seats (#340) ---
+
+func _save(table: GameState.Table, config: SessionConfig) -> Dictionary:
+	var seats: int = 4 if table == GameState.Table.ALL_TOGETHER else 2
+	var state := GameState.new(seats, table)
+	var names: Array[String] = []
+	for seat in range(seats):
+		names.append("")
+	return JSON.parse_string(JSON.stringify(GameSerializer.serialize_game_state(
+			state, 0, "solo_bot", "HARD", names, 0, config)))
+
+
+func _session(table: GameState.Table, seats: int) -> SessionConfig:
+	var cfg := SessionConfig.new()
+	cfg.table = table
+	cfg.seat_count = seats
+	cfg.format = "rumble_east"
+	var all: Array[int] = [LocalTableSetup.NO_BOT, BotConfig.Difficulty.HARD,
+			BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL]
+	cfg.bot_difficulties.assign(all.slice(0, seats))
+	return cfg
+
+
+func test_apply_save_seats_an_all_together_save_with_its_difficulties_and_format() -> void:
+	NetworkManager.mode = NetworkManager.Mode.SOLO
+	NetworkManager.local_table = null
+
+	LocalTableSetup.apply_save(_save(GameState.Table.ALL_TOGETHER, _session(GameState.Table.ALL_TOGETHER, 4)))
+
+	assert_object(NetworkManager.local_table).is_not_null()
+	assert_str(NetworkManager.local_table.format).is_equal("rumble_east")
+	assert_array(Array(NetworkManager.local_table.difficulties)).contains_exactly([
+			LocalTableSetup.NO_BOT, BotConfig.Difficulty.HARD,
+			BotConfig.Difficulty.EASY, BotConfig.Difficulty.NORMAL])
+	assert_int(NetworkManager.mode).is_equal(NetworkManager.Mode.SOLO_BOT)
+
+
+func test_apply_save_clears_a_stale_table_for_a_head_to_head_save_and_keeps_the_mode() -> void:
+	NetworkManager.mode = NetworkManager.Mode.SOLO
+	NetworkManager.local_table = _table([BotConfig.Difficulty.HARD, BotConfig.Difficulty.EASY])
+
+	LocalTableSetup.apply_save(_save(GameState.Table.HEAD_TO_HEAD, null))
+
+	assert_object(NetworkManager.local_table).is_null()
+	assert_int(NetworkManager.mode).is_equal(NetworkManager.Mode.SOLO)
+
+
+func test_a_head_to_head_save_is_the_same_with_or_without_a_session_config() -> void:
+	var with_cfg := _save(GameState.Table.HEAD_TO_HEAD, _session(GameState.Table.HEAD_TO_HEAD, 2))
+	var without := _save(GameState.Table.HEAD_TO_HEAD, null)
+	assert_bool(with_cfg.has("bot_difficulties")).is_false()
+	assert_bool(with_cfg.has("format")).is_false()
+	with_cfg.erase("timestamp")
+	without.erase("timestamp")
+	assert_str(JSON.stringify(with_cfg, "\t", true)).is_equal(JSON.stringify(without, "\t", true))
