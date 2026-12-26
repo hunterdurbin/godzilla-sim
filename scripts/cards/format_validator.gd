@@ -8,10 +8,15 @@ class_name FormatValidator
 ##   exclude_cards      : Array[String] — ban list; wins over every include above
 ##   restricted_0       : Array[String] — 0 copies allowed across monster + main
 ##   restricted_1       : Array[String] — max 1 copy across monster + main
-##                        (every version of the card counts, "+" included:
-##                        Q664 "Q: If a version of the same card without the
-##                        (   ), can I put 2 or more copies of it in my deck?
-##                        A: No, you cannot.", EBP01-077; _count_by_base)
+##   (restricted_*: entries are card IDs, resolved to the card's canonical
+##                        English `name` in the set data; the limit is keyed by
+##                        that NAME, so every printing counts — "+" versions
+##                        and any future reprint: Q664 "Q: If a version of the
+##                        same card without the (   ), can I put 2 or more
+##                        copies of it in my deck? A: No, you cannot.",
+##                        EBP01-077; _count_by_name. The name is read from
+##                        CardData.CARD_TEMPLATES, never the translated display
+##                        name.)
 ##   choice_restricted  : Array[Array[String]] — pair lists; only one per pair allowed
 ## Formats without a `card_pool` (e.g. unrestricted) accept every card except
 ## the ERRATA_REPLACED_BY ones and run no other per-pool checks — standard
@@ -207,6 +212,22 @@ static func _count_by_base(entries: Array) -> Dictionary:
 	return counts
 
 
+static func _name_of(card_number: String) -> String:
+	## Canonical English name from the set data (not the translated display
+	## name); falls back to the base id for a card without a template.
+	var base: String = card_number.trim_suffix("+")
+	return str(CardData.CARD_TEMPLATES.get(base, {}).get("name", base))
+
+
+static func _count_by_name(entries: Array) -> Dictionary:
+	## Copies per canonical card name — every printing of a card counts (Q664).
+	var counts: Dictionary = {}
+	for entry in entries:
+		var nm := _name_of(entry["card_number"])
+		counts[nm] = counts.get(nm, 0) + entry["quantity"]
+	return counts
+
+
 static func _flag_pool_invalid(pool: Dictionary, format_id: String, monster_entries: Array, main_entries: Array, invalid: Dictionary) -> void:
 	var all_entries: Array = monster_entries + main_entries
 	var card_counts: Dictionary = _count_by_base(all_entries)
@@ -217,13 +238,15 @@ static func _flag_pool_invalid(pool: Dictionary, format_id: String, monster_entr
 		if not is_card_valid_for_format(cn, format_id):
 			invalid[cn] = true
 
-	# Restricted lists: flag every copy if the base id is over its limit.
+	# Restricted lists: flag every copy (any printing) if the card name is over its limit.
+	var name_counts: Dictionary = _count_by_name(all_entries)
 	for key in RESTRICTED_LIMITS:
 		var limit: int = RESTRICTED_LIMITS[key]
 		for cn in pool.get(key, []):
-			if card_counts.get(cn, 0) > limit:
+			var nm := _name_of(cn)
+			if name_counts.get(nm, 0) > limit:
 				for entry in all_entries:
-					if entry["card_number"].trim_suffix("+") == cn:
+					if _name_of(entry["card_number"]) == nm:
 						invalid[entry["card_number"]] = true
 
 	# Choice restricted: flag every copy of both cards when both appear.
@@ -243,6 +266,7 @@ static func _validate_pool_restrictions(format_def: Dictionary, monster_entries:
 	var format_id: String = format_def.get("id", "")
 	var format_label: String = Loc.t(format_def.get("label", ""))
 	var card_counts: Dictionary = _count_by_base(monster_entries + main_entries)
+	var name_counts: Dictionary = _count_by_name(monster_entries + main_entries)
 	var seen_out_of_format: Dictionary = {}
 
 	# Out-of-format check: any entry the pool's allow/exclude rules reject.
@@ -265,8 +289,9 @@ static func _validate_pool_restrictions(format_def: Dictionary, monster_entries:
 	for key in RESTRICTED_LIMITS:
 		var limit: int = RESTRICTED_LIMITS[key]
 		for cn in pool.get(key, []):
-			if card_counts.get(cn, 0) > limit:
-				errors.append(Loc.t(ERR_RESTRICTED) % [cn, limit, card_counts[cn]])
+			var nm := _name_of(cn)
+			if name_counts.get(nm, 0) > limit:
+				errors.append(Loc.t(ERR_RESTRICTED) % [cn, limit, name_counts[nm]])
 
 	# Choice restricted: mutually exclusive pairs.
 	for pair in pool.get("choice_restricted", []):
