@@ -188,6 +188,10 @@ static func _normalize_win_condition(reason: String, is_disconnect: bool) -> Str
 		return "disconnect"
 	if "invasion" in reason.to_lower():
 		return "invasion"
+	# Reaching 10 counter points at an All Together table (AT-3.2.1, AT-5.4.4)
+	# is not a victory through countering, though both reasons say "counter".
+	if reason == CounterResolver.REASON_COUNTER_POINT_VICTORY:
+		return "counter_point"
 	if "counter" in reason.to_lower():
 		return "counter"
 	if "concede" in reason.to_lower():
