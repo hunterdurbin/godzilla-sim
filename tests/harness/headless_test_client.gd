@@ -376,6 +376,9 @@ func _on_match_ended(winner_id: int, reason_key: String) -> void:
 	if reason_key == FORGED:
 		_fail("took a forged game end from the opponent")
 		return
+	if NetworkManager.format == FORGED:
+		_fail("took a forged NetworkManager format from the opponent")
+		return
 	matches_completed += 1
 	print("[TestClient %s] Match %d ended: winner=%d reason=%s (after %d actions)" % [
 		_tag(), matches_completed, winner_id, reason_key, actions_submitted])
@@ -431,6 +434,12 @@ func _send_garbage() -> void:
 	sync_node._rpc_execute_rematch.rpc()
 	sync_node._rpc_receive_game_ended.rpc(my_pid, FORGED)
 	sync_node._rpc_choice_requested.rpc(JSON.stringify([FORGED]), FORGED, "[]", "[]")
+	# And a connection RPC: NetworkManager is on every client's tree too. Sent
+	# to the opponent's peer only (the server's room has no NetworkManager
+	# node to resolve it on), which the relay announced to this client.
+	for peer_id: int in multiplayer.get_peers():
+		if peer_id != 1:
+			NetworkManager._rpc_assign_format.rpc_id(peer_id, FORGED, true)
 
 
 func _drop_and_reconnect() -> void:

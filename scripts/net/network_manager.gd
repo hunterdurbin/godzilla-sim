@@ -84,7 +84,7 @@ var _lobby_resume_pid: int = -1
 var _lobby_resume_active: bool = false
 var _lobby_queued_deck_name: String = ""  ## Deck the host queued with; restored on exit so bot-rematch deck swaps don't leak into PvP
 var _keepalive_elapsed: float = 0.0
-## Who may send this node's RPCs to a client (from_authority).
+## Who may send this node's RPCs (from_host_only, from_authority).
 var _sender_guard: RpcSenderGuard = RpcSenderGuard.new()
 
 
@@ -746,26 +746,33 @@ func _on_server_disconnected() -> void:
 
 # --- RPCs ---
 
-## The gate every RPC below (and a lobby's host -> client one) opens with
-## (check_rpc_sender_guard.py): on a client, the call must come from the host
-## (`host_peer_id`) or be a direct one (RpcSenderGuard; one warning per
-## refused sender and RPC). On LAN and the WebSocket relay that is a
-## client's one peer, but a client seated on the dedicated server hears its
-## opponent's RPCs through the server's relay, under the opponent's peer id:
-## unchecked, a forged `_rpc_start_game` could reload its board mid-match and a
-## forged version mismatch disconnect it
-## (hunterdurbin/godzilla-sim-issue-tracker#204). The host (this peer is
-## `host_peer_id`; asked of the peer, not the mode, which a lobby's bot game
-## changes under a live lobby) takes them from its one client, as before.
+## The gates the RPCs below (and a lobby's host -> client one) open with
+## (check_rpc_sender_guard.py; RpcSenderGuard, one warning per refused
+## sender and RPC). On LAN and the WebSocket relay a client's one peer is the
+## host, but a client seated on the dedicated server hears its opponent's
+## RPCs through the server's relay, under the opponent's peer id: unchecked,
+## a forged `_rpc_start_game` could reload its board mid-match and a forged
+## version mismatch disconnect it (hunterdurbin/godzilla-sim-issue-tracker#204).
+## Both ask the peer id, not the mode, which a lobby's bot game changes
+## under a live lobby.
+##
+## from_host_only: a host -> client RPC. A client takes it only from the host;
+## the host (this peer is `host_peer_id`) never takes one.
+func from_host_only(method: StringName) -> bool:
+	return _sender_guard.host_only(method, multiplayer.get_remote_sender_id(),
+		multiplayer.get_unique_id(), host_peer_id)
+
+
+## from_authority: an RPC both sides send (the version exchange, leaving).
+## The host takes it from its one client, a client only from the host.
 func from_authority(method: StringName) -> bool:
-	if multiplayer.get_unique_id() == host_peer_id:
-		return true
-	return _sender_guard.allows(method, multiplayer.get_remote_sender_id(), host_peer_id)
+	return _sender_guard.two_way(method, multiplayer.get_remote_sender_id(),
+		multiplayer.get_unique_id(), host_peer_id)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_assign_player(pid: int) -> void:
-	if not from_authority(&"_rpc_assign_player"):
+	if not from_host_only(&"_rpc_assign_player"):
 		return
 	# Client receives its player ID from the host
 	local_player_id = pid
@@ -773,7 +780,7 @@ func _rpc_assign_player(pid: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_start_game() -> void:
-	if not from_authority(&"_rpc_start_game"):
+	if not from_host_only(&"_rpc_start_game"):
 		return
 	# Client receives signal to start the game
 	get_tree().change_scene_to_file("res://scenes/board/GameBoard.tscn")
@@ -784,7 +791,7 @@ func _rpc_start_game() -> void:
 # talks to this one (hunterdurbin/godzilla-sim-issue-tracker#214).
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_assign_format(p_format: String, p_is_public: bool) -> void:
-	if not from_authority(&"_rpc_assign_format"):
+	if not from_host_only(&"_rpc_assign_format"):
 		return
 	format = p_format
 	is_public_room = p_is_public
@@ -812,7 +819,7 @@ func notify_leaving() -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_decline_match() -> void:
-	if not from_authority(&"_rpc_decline_match"):
+	if not from_host_only(&"_rpc_decline_match"):
 		return
 	match_declined.emit()
 

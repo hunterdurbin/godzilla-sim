@@ -22,9 +22,8 @@ extends Node
 ## only with the sender's seat (`_sender_seat`, `_pending_matches`); the
 ## peer-to-peer ones (chat, rematch requested / with deck / declined) are
 ## open on a client. check_rpc_sender_guard.py holds every handler to one of
-## the three. It reads no
-## board field: whose side this screen shows is the session's
-## `table.viewer()` (hunterdurbin/godzilla-sim-issue-tracker#264).
+## the three. It reads no board field: whose side this screen shows is the
+## session's `table.viewer()` (hunterdurbin/godzilla-sim-issue-tracker#264).
 
 const RESYNC_COOLDOWN_MS: int = 2000
 
@@ -903,6 +902,8 @@ func _rpc_request_resync() -> void:
 	if not net.is_host():
 		return
 	RpcLogger.log_receive("request_resync", 0)
+	if _sender_seat() < 0:
+		return # A seatless peer has no match view to resync
 	resync_client(_remote_sender_id())
 
 

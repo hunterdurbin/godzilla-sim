@@ -9,7 +9,8 @@
 # killed (tests/harness/lib.sh).
 # MALICIOUS=1: every joiner runs --malicious (forged RPCs to the server and,
 # through its relay, to the creator); each creator must log that it refused
-# a forged execute rematch from the joiner's peer id
+# a forged execute rematch (MultiplayerSync) and a forged format
+# (NetworkManager) from the joiner's peer id
 # (hunterdurbin/godzilla-sim-issue-tracker#204).
 
 set -u
@@ -50,13 +51,15 @@ main() {
 	    echo "  --- joiner tail ---"; tail -6 "$LOGDIR/g${i}_b.log"
 	  fi
 	  if [ "${MALICIOUS:-0}" = "1" ]; then
-	    REFUSED=$(grep -m1 -o "Rejected client RPC _rpc_execute_rematch from peer [0-9]*" "$LOGDIR/g${i}_a.log")
-	    if [ -n "$REFUSED" ]; then
-	      echo "  creator: $REFUSED"
-	    else
-	      FAIL=1
-	      echo "  creator never refused the joiner's forged execute rematch"
-	    fi
+	    for RPC in _rpc_execute_rematch _rpc_assign_format; do
+	      REFUSED=$(grep -m1 -o "Rejected RPC $RPC from peer [0-9]*" "$LOGDIR/g${i}_a.log")
+	      if [ -n "$REFUSED" ]; then
+	        echo "  creator: $REFUSED"
+	      else
+	        FAIL=1
+	        echo "  creator never refused the joiner's forged $RPC"
+	      fi
+	    done
 	  fi
 	done
 

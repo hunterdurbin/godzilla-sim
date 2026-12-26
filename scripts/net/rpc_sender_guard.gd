@@ -1,35 +1,65 @@
 class_name RpcSenderGuard
 extends RefCounted
 
-## The one rule for an RPC only the host or dedicated server may send
-## (hunterdurbin/godzilla-sim-issue-tracker#204): every `@rpc` here is
-## `any_peer`, and the dedicated server relays one client's RPC to the other
-## under the original sender's peer id, so a client must check the sender
-## itself. `allows` passes the host (`host_peer_id`: peer 1 in every mode —
-## LAN host, relay host, dedicated server) and a direct call (sender 0:
-## Godot's `get_remote_sender_id()` outside an RPC, this peer's own call,
-## which no remote peer can produce). Anything else is refused with one
-## warning per sender and RPC, so a flooding peer can't flood the log.
-## MultiplayerSync (`_from_authority`) and NetworkManager (`from_authority`)
-## each hold one; check_rpc_sender_guard.py requires the call as the first
-## statement of every host -> client handler.
+## The rule for who may send an RPC (hunterdurbin/godzilla-sim-issue-tracker#204):
+## every `@rpc` here is `any_peer`, and the dedicated server relays one
+## client's RPC to the other under the original sender's peer id, so the
+## receiver must check the sender itself. The host is `host_peer_id`, peer 1
+## in every mode (LAN host, relay host, dedicated server); a direct call is
+## sender 0 (Godot's `get_remote_sender_id()` outside an RPC: this peer's own
+## call, which no remote peer can produce). A refused call is warned about
+## once per sender and RPC (at most MAX_WARNED pairs remembered), so a
+## flooding peer can't flood the log or grow memory. MultiplayerSync
+## (`_from_authority`) and NetworkManager (`from_host_only`,
+## `from_authority`) each hold one; check_rpc_sender_guard.py requires the
+## call as the first statement of every guarded handler.
 
-# "<method>:<sender>" of every refused call, so each is warned about once.
+## The most "<method>:<sender>" pairs remembered for warn-once; past it a
+## refusal is still refused, just not warned about again.
+const MAX_WARNED: int = 128
+
+# "<method>:<sender>" of the refused calls warned about.
 var _rejected: Dictionary = {}
 
 
-## Whether `method`, sent by peer `sender`, is the host's (or no RPC at all).
+## A host -> client RPC as a client receives it: true when `sender` is the
+## host or the call is a direct one.
 func allows(method: StringName, sender: int, host_peer_id: int) -> bool:
 	if sender == 0 or sender == host_peer_id:
 		return true
-	var key := "%s:%d" % [method, sender]
-	if not _rejected.has(key):
-		_rejected[key] = true
-		push_warning("[Sync] Rejected client RPC %s from peer %d: only the host (peer %d) sends it" % [
-			method, sender, host_peer_id])
+	_refuse(method, sender, host_peer_id)
 	return false
 
 
-## The refused calls so far, each "<method>:<sender>" once.
-func rejected() -> Array:
-	return _rejected.keys()
+## A host -> client RPC where this peer (`self_id`) may be the host: the host
+## never takes one (whoever sent it), a client only from the host (allows).
+func host_only(method: StringName, sender: int, self_id: int, host_peer_id: int) -> bool:
+	if self_id == host_peer_id:
+		_refuse(method, sender, host_peer_id)
+		return false
+	return allows(method, sender, host_peer_id)
+
+
+## An RPC either side sends: the host takes it from its client, a client only
+## from the host (allows). Asked of the peer id, not a mode.
+func two_way(method: StringName, sender: int, self_id: int, host_peer_id: int) -> bool:
+	if self_id == host_peer_id:
+		return true
+	return allows(method, sender, host_peer_id)
+
+
+## The refused calls warned about so far, each "<method>:<sender>" once.
+func rejected() -> Array[String]:
+	var out: Array[String] = []
+	for key: String in _rejected:
+		out.append(key)
+	return out
+
+
+func _refuse(method: StringName, sender: int, host_peer_id: int) -> void:
+	var key := "%s:%d" % [method, sender]
+	if _rejected.has(key) or _rejected.size() >= MAX_WARNED:
+		return
+	_rejected[key] = true
+	push_warning("[RpcGuard] Rejected RPC %s from peer %d: only the host (peer %d) sends it" % [
+		method, sender, host_peer_id])

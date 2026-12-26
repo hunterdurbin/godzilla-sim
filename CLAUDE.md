@@ -20,7 +20,7 @@ scripts/                 # LOGIC LAYER (see scripts/README.md — incl. the 12-a
 ├── bot/                 #   BotPlayer + scoring/zone/invasion/selection helpers, combos
 ├── input/               #   controller support: GamepadInput autoload, GlyphDB,
 │                        #   ControllerGlyph (@tool WYSIWYG glyph) — see input/README.md
-├── session/             #   GameSession, MultiplayerSync (ALL 47 @rpc), EffectUIRouter
+├── session/             #   GameSession, MultiplayerSync (the 49 match @rpcs), EffectUIRouter
 ├── server/              #   dedicated headless server (rooms, HeadlessBoard)
 ├── net/ replay/ audio/ services/ localization/ settings/ util/ tools/
 scenes/                  # PRESENTATION LAYER (see scenes/README.md)
@@ -44,7 +44,9 @@ assets/ translations/ docs/ comprehensive_rules/ deploy/ flatpak/
   tests call its modules (`scripts/effects/README.md`). **GameEvents**
   carries gameplay notifications; **RulesEngine** stays pure/synchronous
   (queries injected).
-- All RPCs live in `scripts/session/multiplayer_sync.gd`, which hands what it
+- All match RPCs live in `scripts/session/multiplayer_sync.gd`; connection/lobby
+  RPCs (NetworkManager, the lobbies) follow RpcSenderGuard, enforced by
+  `check_rpc_sender_guard.py`. MultiplayerSync hands what it
   receives to typed ports — `ClientBoard` (client side) and `HostBoard`
   (host side, sender's seat) — with adapters on game_board, the harness stub
   and headless_board: **port changes must hit all three**
