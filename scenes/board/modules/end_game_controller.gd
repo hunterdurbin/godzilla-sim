@@ -129,6 +129,7 @@ func on_game_ended(winner_id: int, reason_key: String) -> void:
 	_board.clear_action_pending()
 	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
+	_clear_prompt_previews()
 	# Defensive: hide reconnect overlay if game ends normally
 	_board.reconnect.hide_overlay()
 	rematch_requested = false
@@ -442,6 +443,7 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 	_board.clear_action_pending()
 	game_ended_by_disconnect = false
 	_board.hide_ability_banner()
+	_clear_prompt_previews()
 	rematch_requested = false
 	opponent_rematch_requested = false
 	_board.end_game_panel.visible = true
@@ -451,6 +453,15 @@ func rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 	_show_rematch_controls(reason_key)
 	_board.selection.disable_action_buttons()
 	RpcLogger.print_summary()
+
+
+## The match is over: a prompt's mini previews and the sticky
+## pending-effect slot go, so nothing of the last prompt stays on the end
+## screen (at an All Together table they would keep the log short beside
+## the rematch pick; hunterdurbin/godzilla-sim-issue-tracker#332).
+func _clear_prompt_previews() -> void:
+	_board.selection.clear_prompt_previews()
+	_board.selection.clear_stack_hover_preview()
 
 
 func rpc_receive_replay(compressed: PackedByteArray) -> void:

@@ -72,6 +72,11 @@ const PICK_GAP := 4.0
 ## The turn-change resize at Normal animation speed, in seconds.
 const RESIZE_SEC := 0.35
 
+## The chrome around the row was placed again (`_arrange_chrome`: a
+## resize, the rematch pick showing or going, the preview room changing):
+## SelectionController re-pins the prompt previews above the standings.
+signal chrome_arranged
+
 ## True once `build` made the table's boards (an All Together table).
 var active: bool = false
 
@@ -89,10 +94,13 @@ var _turn_seat: int = -1
 var _rects: Dictionary[int, Rect2] = {}
 var _tween: Tween = null
 ## The height of the prompt's mini previews the left column makes room for
-## (`reserve_preview_room`; 0: none up).
+## (`set_preview_room`; 0: none up).
 var _preview_room: float = 0.0
-## LogPanel's bottom offset as the scene has it (before any preview room).
-var _log_offset_bottom: float = NAN
+## LogPanel's bottom offset as the scene has it, before any preview room
+## (`_log_offset_captured`: read at the first `_arrange_chrome`, as the log
+## is placed relative to it every time after).
+var _log_offset_bottom: float = 0.0
+var _log_offset_captured: bool = false
 
 
 func _ready() -> void:
@@ -187,10 +195,12 @@ func on_turn_changed(turn_seat: int) -> void:
 func reset() -> void:
 	_kill_tween()
 	_rects.clear()
+	_preview_room = 0.0
 	if not active:
 		return
 	_turn_seat = _session.match.current_seat()
 	_relayout(false)
+	_arrange_chrome()
 
 
 ## `local_seat`'s opponents left to right across the row: the next player
@@ -255,22 +265,31 @@ func current_rects() -> Dictionary[int, Rect2]:
 	return _rects
 
 
-## Room in the left column for the prompt's mini previews
+## Whether the left column holds the prompt's mini previews
 ## (SelectionController: the effect source, the card being placed, the
-## sticky pending effect), `height` tall (0: no previews up). At
-## Head-to-head they sit above the prompt panel, but here the standings
-## fill that space (hunterdurbin/godzilla-sim-issue-tracker#332): the
-## previews go just above the standings and the log's bottom rises to make
-## room while they are up. Returns the previews' bottom edge (global y), or
-## NAN off an All Together table (SelectionController keeps its own place).
-func reserve_preview_room(height: float) -> float:
-	var standings: Control = _board.turn_tracker.standings if active else null
-	if standings == null:
-		return NAN
-	if not is_equal_approx(height, _preview_room):
-		_preview_room = height
-		_arrange_chrome()
-	return standings.global_position.y - GAP
+## sticky pending effect). At Head-to-head they sit above the prompt panel;
+## at an All Together table the standings fill that space
+## (hunterdurbin/godzilla-sim-issue-tracker#332), so they go just above the
+## standings (`preview_bottom`) and the log's bottom rises to make room
+## while they are up (`set_preview_room`).
+func has_preview_room() -> bool:
+	return active and _board.turn_tracker.standings != null
+
+
+## Room for previews `height` tall (0: none up): the log ends a GAP above
+## them. Nothing at Head-to-head (`has_preview_room`).
+func set_preview_room(height: float) -> void:
+	if not has_preview_room() or is_equal_approx(height, _preview_room):
+		return
+	_preview_room = height
+	_arrange_chrome()
+
+
+## The previews' bottom edge (global y): a GAP above the standings. Only
+## meaningful when `has_preview_room`.
+func preview_bottom() -> float:
+	var standings: Control = _board.turn_tracker.standings
+	return standings.global_position.y - GAP if standings else 0.0
 
 
 ## Hands of the opponents in the row: each fans out above its board, mostly
@@ -363,7 +382,7 @@ func _apply(rects: Dictionary[int, Rect2]) -> void:
 ## Save Game, as at Head-to-head, and the log starts under it while it shows
 ## (hunterdurbin/godzilla-sim-issue-tracker#327: at its Head-to-head place
 ## it would cover the first opponent's board); the log ends above the
-## prompt's mini previews while they are up (`reserve_preview_room`). The
+## prompt's mini previews while they are up (`set_preview_room`). The
 ## opponent-hand toggle (every opponent's fan dropped into view over its
 ## board, HandController) and a bot table's bot-cards toggle join the system
 ## buttons' column, clear of the row; the sort button hides (it acts on one
@@ -390,6 +409,8 @@ func _arrange_chrome() -> void:
 	var log_top := under_save + GAP
 	var pick: Control = _board.end_game.rematch_deck_select
 	if pick:
+		# Connected here, not in `build`: GameBoard builds the table before
+		# EndGameController makes the pick (setup_rematch_deck_select).
 		if not pick.visibility_changed.is_connected(_arrange_chrome):
 			pick.visibility_changed.connect(_arrange_chrome)
 		pick.position = Vector2(left, under_save + PICK_GAP)
@@ -400,12 +421,18 @@ func _arrange_chrome() -> void:
 			log_top = pick.position.y + pick.size.y + GAP
 	var log_panel := _board.get_node_or_null("LogPanel") as Control
 	if log_panel:
-		if is_nan(_log_offset_bottom):
+		if not _log_offset_captured:
 			_log_offset_bottom = log_panel.offset_bottom
+			_log_offset_captured = true
 		log_panel.anchor_top = 0.0
 		log_panel.offset_top = log_top
-		log_panel.offset_bottom = _log_offset_bottom \
-				- (_preview_room + GAP if _preview_room > 0.0 else 0.0)
+		# Its bottom: the scene's, raised by the preview room while previews
+		# are up, but never into its own top plus its minimum height (the
+		# end screen's pick and previews together leave it at that).
+		var bottom_anchor_y: float = log_panel.anchor_bottom * _board.size.y
+		var room := _preview_room + GAP if _preview_room > 0.0 else 0.0
+		var lowest := log_top + log_panel.get_combined_minimum_size().y - bottom_anchor_y
+		log_panel.offset_bottom = maxf(_log_offset_bottom - room, lowest)
 	_board.effect_stack.panel_top = below_row
 	var standings: Control = _board.turn_tracker.standings
 	if standings and log_panel:
@@ -417,6 +444,7 @@ func _arrange_chrome() -> void:
 		standings.position = Vector2(log_left, log_bottom + GAP)
 		standings.size = Vector2(maxf(log_right - log_left, standings.get_combined_minimum_size().x),
 				standings.get_combined_minimum_size().y)
+	chrome_arranged.emit()
 
 
 ## `btn` as one more of the system buttons, its top at `top`.

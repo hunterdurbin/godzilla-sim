@@ -107,6 +107,16 @@ func _ready() -> void:
 	_session.match_reset.connect(_on_match_reset)
 	# Sibling module — its _ready order is not guaranteed relative to ours.
 	_connect_nav.call_deferred()
+	_connect_layout.call_deferred()
+
+
+## All Together: the previews follow the left column when it re-arranges
+## (a resize, the rematch pick, the preview room itself). Deferred: the
+## board's `all_together_layout` is bound after its children's _ready.
+func _connect_layout() -> void:
+	var at: AllTogetherLayout = _board.get("all_together_layout")
+	if at and not at.chrome_arranged.is_connected(_on_chrome_arranged):
+		at.chrome_arranged.connect(_on_chrome_arranged)
 
 
 func _connect_nav() -> void:
@@ -790,10 +800,22 @@ func _position_prompt_previews() -> void:
 ## hunterdurbin/godzilla-sim-issue-tracker#332).
 func _preview_position(node: Control) -> Vector2:
 	var rect: Rect2 = action_prompt_panel.get_global_rect()
-	var bottom: float = _board.all_together_layout.reserve_preview_room(node.size.y)
-	if is_nan(bottom):
-		bottom = rect.position.y - 6.0
-	return Vector2(rect.position.x, bottom - node.size.y)
+	var at: AllTogetherLayout = _board.all_together_layout
+	if at and at.has_preview_room():
+		at.set_preview_room(node.size.y)
+		return Vector2(rect.position.x, at.preview_bottom() - node.size.y)
+	return Vector2(rect.position.x, rect.position.y - node.size.y - 6.0)
+
+
+## AllTogetherLayout placed its chrome again: a preview on screen moves to
+## the standings' new top (never fires at Head-to-head).
+func _on_chrome_arranged() -> void:
+	var node := _live_preview_node()
+	if node == null or not node.visible:
+		return
+	var at: AllTogetherLayout = _board.all_together_layout
+	if at.has_preview_room():
+		node.global_position.y = at.preview_bottom() - node.size.y
 
 
 ## The preview node on screen: the prompt row, else the sticky slot standing
@@ -811,8 +833,12 @@ func _live_preview_node() -> Control:
 ## Deferred after a preview node goes: with none left, an All Together
 ## table's log takes back the room it made (`_preview_position`).
 func _release_preview_room() -> void:
-	if _live_preview_node() == null:
-		_board.all_together_layout.reserve_preview_room(0.0)
+	# Deferred: the board may be on its way out by now.
+	if not is_inside_tree() or not is_instance_valid(_board):
+		return
+	var at: AllTogetherLayout = _board.all_together_layout
+	if is_instance_valid(at) and _live_preview_node() == null:
+		at.set_preview_room(0.0)
 
 
 ## The prompt row's mini previews for a BoardAsks ask (AskContext):
