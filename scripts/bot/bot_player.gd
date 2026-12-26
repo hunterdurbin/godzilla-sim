@@ -1124,7 +1124,10 @@ func _on_choice_requested(player_id: int, options: Array[String], _prompt: Strin
 	if scripted is int and scripted >= 0 and scripted < options.size():
 		player_input.resolve_choice(bot_player_id, scripted)
 		return
-	var pick: int
+	var pick: int = _scoring._forced_choice(options)
+	if pick >= 0:
+		player_input.resolve_choice(bot_player_id, pick)
+		return
 	match config.choice_pick_mode:
 		0:
 			pick = 0

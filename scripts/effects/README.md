@@ -396,7 +396,12 @@ Every play (JA 出現: the Play action, effect plays from hand / deck /
 discard, tokens and Evolve) refuses the monster zone and a zone the
 opponent blocks (EBP02-055, Q270), stacks a stack-on-play card (Godzilla
 Jr.), and fires the "when played" watchers — Evolve as a play from the deck
-(Q176). Only the Play action also applies the card's required zones.
+(Q176). An Evolve into a refused zone plays nothing, but its search and
+shuffle stay available: `perform_evolution` asks "search and shuffle" (a
+search with nothing to pick) or "don't evolve" (no shuffle, Q124)
+(JA 12.6.2 "探した場合、山札をシャッフルする";
+hunterdurbin/godzilla-sim-issue-tracker#328). Only the Play action also
+applies the card's required zones.
 `play_battle_card_from_hand` / `_from_deck`, `play_from_discard` and
 `create_token_in_zone` refuse an illegal zone and report "not
 played" (`false` / `-1`) and the card stays in its area — hand, discard,

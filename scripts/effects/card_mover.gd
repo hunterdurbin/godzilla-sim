@@ -828,9 +828,10 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 	## Reads evolution_rank and evolution_trait from the zone's top card,
 	## searches deck for a matching battle card, and stacks it on top.
 	## Evolve is a play from the deck: it fires <Enter> and the "when played"
-	## watchers (played_from_deck=true). Returns true if evolution occurred;
-	## false, without searching, for a zone it can't be played into (the
-	## monster's zone, a zone the opponent blocks — EnterZone).
+	## watchers (played_from_deck=true). Returns true if evolution occurred.
+	## For a zone it can't be played into (the monster's zone, a zone the
+	## opponent blocks — EnterZone) it asks first: search and shuffle the deck
+	## (nothing can be picked) or don't evolve (no shuffle); false either way.
 	var player := game_state.players[player_id]
 	var zone_card := player.get_zone_top_card(zone_idx)
 	if zone_card.is_empty():
@@ -840,9 +841,9 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 	var evo_trait: int = zone_card.get("evolution_trait", -1)
 	if evo_rank < 0 or evo_trait < 0:
 		return false
-	# Evolve is a play (出現): a zone it can't be played into (the monster's
-	# zone, an EBP02-055 block — Q270) evolves nothing, so skip the search.
+	var search_prompt: String = tr("STR_EFF_SEARCH_EVOLVE_FMT") % evo_rank
 	if not enter_zone.can_enter(player_id, {}, zone_idx):
+		await _search_for_blocked_evolve(player_id, zone_idx, search_prompt)
 		return false
 
 	var selected := await search_deck(
@@ -854,7 +855,7 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 				return false
 			var traits: Array = card.get("traits", [])
 			return evo_trait in traits,
-		tr("STR_EFF_SEARCH_EVOLVE_FMT") % evo_rank
+		search_prompt
 	)
 
 	if selected.is_empty():
@@ -864,6 +865,43 @@ func perform_evolution(player_id: int, zone_idx: int) -> bool:
 	# marks itself as played through evolution (e.g. ESD02-010) and fires
 	# the "when played" watchers as a deck play (EBP04-028, EBP04-072).
 	return enter_zone.enter(player_id, selected, zone_idx, EnterZone.Source.EVOLUTION)
+
+
+func _search_for_blocked_evolve(player_id: int, zone_idx: int, search_prompt: String) -> void:
+	## An Evolve into a zone it can't be played into (the monster's zone,
+	## 5.11.1.1; an EBP02-055 block — Q270 "Q: Does this effect also prevent
+	## cards from being played via effects such as 【Evolution】? A: Yes, it
+	## does." / "この効果は【進化】などのカードの効果による出現も「できない」
+	## のですか？ A: はい、そうです。") evolves nothing, but the search and the
+	## shuffle are still the player's to make
+	## (hunterdurbin/godzilla-sim-issue-tracker#328): the Japanese 12.6.2 ties
+	## the shuffle to the search, not the evolve — "山札から…交戦カードを 1 枚
+	## 探して公開してよい。公開した場合、このカードをその公開したカードに進化
+	## させる。探した場合、山札をシャッフルする" ("If you searched, shuffle the
+	## deck"; the English "If you revealed a card, play that card …, and
+	## shuffle the deck" reads as if the shuffle needs the reveal). A search
+	## needs no playable target (5.8.1.2 "there is no guarantee that there are
+	## cards with that information in the deck"; Q123/Q697 "Nothing will
+	## happen. Shuffle the deck and continue the game." / "特に何も起こりま
+	## せん。 見た山札をシャッフルしてゲームを続けます。"), and only the
+	## impossible part is skipped (1.3.2 "If anything attempts to make a
+	## player do something they can only partially perform, then the player
+	## only performs the part they can."). The player may also skip it all —
+	## Q124 "Q: At the start of the Main Phase, can I choose not to activate
+	## Evolution at all, including the searching and shuffling of my deck?
+	## A: Yes, you may." / "Q: メインフェイズ開始時にあえて進化させない、山札
+	## も見ずシャッフルもしないということはできますか？ A: はい、できます。"
+	## So: a plain choice naming the reason; "search" opens the deck search
+	## with nothing to pick (no card found could be played), then shuffles;
+	## "don't evolve" leaves the deck unshuffled.
+	var options: Array[String] = [tr("STR_EFF_EVOLVE_BLOCKED_SEARCH"),
+			tr("STR_EFF_EVOLVE_BLOCKED_DECLINE")]
+	var decline_index: int = 1
+	var chosen: int = await h.select_choice(player_id, options,
+			tr("STR_EFF_EVOLVE_BLOCKED_FMT") % (zone_idx + 1), [], decline_index)
+	if chosen != 0:
+		return
+	await search_deck(player_id, func(_card: Dictionary) -> bool: return false, search_prompt)
 
 
 func evolve_zones_in_order(player_id: int, eligible_zones: Array[int]) -> void:
