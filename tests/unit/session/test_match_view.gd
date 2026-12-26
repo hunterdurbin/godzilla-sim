@@ -61,7 +61,8 @@ func _host_session(state: GameState) -> GameSession:
 
 ## A client watching from `viewer`, after the host's state broadcast and (on
 ## the viewer's turn) its action context reached it, as MatchHost sends them.
-func _client_session(host: GameSession, viewer: int) -> GameSession:
+## `older_host`: the broadcast also carries the stats fields older hosts sent.
+func _client_session(host: GameSession, viewer: int, older_host: bool = false) -> GameSession:
 	# Its own parent: a second "GameBoard" beside the host's would be renamed.
 	var screen: Node = auto_free(Node.new())
 	add_child(screen)
@@ -71,7 +72,12 @@ func _client_session(host: GameSession, viewer: int) -> GameSession:
 	client.client_match.gradients_applied = true # no first-apply RPC to a host
 	var host_sync: MultiplayerSync = host.get_node("MultiplayerSync")
 	var sync: MultiplayerSync = client.get_node("MultiplayerSync")
-	var envelope := {"v": 1, "bv": -1, "d": host_sync._serialize_game_state(viewer)}
+	var data := host_sync._serialize_game_state(viewer)
+	if older_host:
+		data.merge({"stats_elapsed_ms": [3000, 0], "stats_game_start_ms": 1000, "stats_turn_start_ms": 4000})
+		for player: Dictionary in data["players"]:
+			player.merge({"stats_deck_name": "Deck", "stats_decklist": {"main_entries": [], "monster_deck": []}})
+	var envelope := {"v": 1, "bv": -1, "d": data}
 	sync._rpc_receive_state(StateCodec.wrap_state_payload(var_to_bytes(envelope)))
 	if host.match.current_seat() == viewer:
 		var actions: Array = _tm.rules_engine.get_valid_actions(_tm.game_state)
@@ -87,9 +93,13 @@ func test_both_adapters_show_every_seat_the_same_to_the_other_seat() -> void:
 	_assert_same_seats(1)
 
 
-func _assert_same_seats(viewer: int) -> void:
+func test_a_client_takes_an_older_hosts_broadcast_with_stats_fields() -> void:
+	_assert_same_seats(1, true)
+
+
+func _assert_same_seats(viewer: int, older_host: bool = false) -> void:
 	var host := _host_session(_state())
-	var client := _client_session(host, viewer)
+	var client := _client_session(host, viewer, older_host)
 	var host_view := host.match
 	var client_view := client.match
 

@@ -95,9 +95,9 @@ var match: MatchView:
 var client_match: ClientMatchView = ClientMatchView.new()
 var _host_match: HostMatchView = HostMatchView.new(self)
 
-# Match facts both peers know (hunterdurbin/godzilla-sim-issue-tracker#44
-# rows 4-5). The host's board writes them; a client reads the host's values
-# from each state broadcast.
+# Match facts (hunterdurbin/godzilla-sim-issue-tracker#44 rows 4-5), written on
+# the host. A client reads first_player_id from each state broadcast; the
+# clock is the host's alone, for the stats report.
 var first_player_id: int = 0
 var match_clock: MatchClock = MatchClock.new()
 
@@ -119,11 +119,6 @@ func reset_match_facts() -> void:
 func reset_match() -> void:
 	reset_match_facts()
 	match_reset.emit()
-
-# Client-side stats snapshot (synced from host for disconnect reporting)
-var client_stats_opponent_hand: Array = []
-var client_stats_deck_names: Array[String] = ["", ""]
-var client_stats_decklists: Array = [null, null]
 
 var _client_started: bool = false
 var _board: Node

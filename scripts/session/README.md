@@ -14,7 +14,7 @@ board: session lifecycle, multiplayer state sync, and effect-UI routing.
 | `match_host.gd` / `local_seats.gd` | `MatchHost` — the host's match flow (start, coin flip, broadcast on change, seat routing, rematch negotiation and restart), on `GameSession.match_host`, host only — and `LocalSeats`, the board's adapter for the seats played at its screen; see § The host's match flow |
 | `presentation_gate.gd` | `PresentationGate` — whether the board is a Quiet board (GLOSSARY): named busy sources (`set_busy`, `watch` a `busy_changed(busy)` signal; one gate per board, a watch is never undone), `is_busy()`, `busy_changed`, and `wait_change(tree, seconds)` (a signal at the next change or the timeout, made leak-safe: only its timer holds the wait). GameBoard `_ready` builds one from FlightQueue (`card_flights`) and TurnToast (`turn_toast`) and sets `GameSession.presentation_gate` before MatchHost.prepare; `setup_bots` (`_make_bot`) hands it to every bot, which waits on it before each answer, at most about 3 s (`BotPlayer._delay`; ADR 0012; hunterdurbin/godzilla-sim-issue-tracker#256). No board (headless server, unit tests, sims): no gate, never waits. A new one-off board effect with a duration watches in on GameBoard; the bot never changes for it |
 | `bot_match_setup.gd` | `BotMatchSetup` — MatchHost's bot-game setup before a build: the RNG seed (`NetworkManager.bot_seed`, a save's) and, at Head-to-head, the bot seat's random deck on a rematch (an All Together table's bots keep their picked decks); `apply_saved_settings` puts the menu's saved bot settings on NetworkManager |
-| `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, written by the host's board, read back from the broadcast on clients |
+| `match_clock.gd` | `MatchClock` — each player's think time for the stats report; on `GameSession.match_clock`, kept by the host only (not in the broadcast) |
 | `match_commands.gd` | `MatchCommands` — the send port for game actions and engine-choice answers (see § The send port) |
 | `local_match_commands.gd` / `remote_match_commands.gd` | Its adapters: host / solo (TurnManager, PlayerInput) and client (RPCs to the host) |
 | `board_intent.gd` / `intent_policy.gd` | `BoardIntent` — what the player asked the board for, by seat / card instance id / zone (staging, commit and read-only kinds) — and `IntentPolicy`, which BoardInputRouter asks before running one (default allows all); see § The send port |
@@ -418,10 +418,6 @@ hunterdurbin/godzilla-sim-issue-tracker#236), and what the turn seat can play:
   client side writes into `client_match`, so all three boards that take a
   ClientBoard port (GameBoard, the harness stub, the headless board) get it
   with no port change; a port adapter never stores the snapshot itself.
-- **Not in the view: `client_stats_*`.** `client_stats_opponent_hand`,
-  `client_stats_deck_names` and `client_stats_decklists` stay on
-  GameSession on purpose: they feed the disconnect stats report
-  (EndGameController), not the board.
 - **Sizes.** The host shows counter labels for every seat
   (`ModifierBreakdown.counter_labels`, one entry per seat;
   hunterdurbin/godzilla-sim-issue-tracker#233); the client sizes itself from
@@ -481,9 +477,9 @@ MultiplayerSync is ready (`is_multiplayer_match`, also read by `BoardSfx`):
 NetworkManager's mode can change under a live lobby-bot board, which must
 still never broadcast.
 
-Match facts both peers know live on GameSession, not on a board:
-`first_player_id` and `match_clock` (`MatchClock`), cleared for a rematch
-by `reset_match_facts()`; the sub-phase comes from
+Match facts live on GameSession, not on a board: `first_player_id` (both
+peers know it) and the host's `match_clock` (`MatchClock`), cleared for a
+rematch by `reset_match_facts()`; the sub-phase comes from
 `game_state.current_sub_phase`.
 
 **The match reset.** `GameSession.reset_match()` starts the session's next
