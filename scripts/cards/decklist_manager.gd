@@ -122,6 +122,29 @@ func get_player_deck_names(seat_count: int) -> Array[String]:
 	return names
 
 
+## A seat's selected deck as plain data a save can keep and
+## set_player_deck_from_entries replays: {"deck_name", "monster_entries",
+## "main_entries"} (entries are {"card_number", "quantity"}), {} for a seat
+## with no selection (hunterdurbin/godzilla-sim-issue-tracker#342).
+func get_player_deck_entries(player_id: int) -> Dictionary:
+	if player_id < 0 or player_id >= SEATS or _player_decks[player_id] == null:
+		return {}
+	var counts: Dictionary = {}
+	for card: Dictionary in _player_decks[player_id]["monster_deck"]:
+		counts[card["id"]] = int(counts.get(card["id"], 0)) + 1
+	var monster_entries: Array = []
+	for card_number: String in counts:
+		monster_entries.append({"card_number": card_number, "quantity": counts[card_number]})
+	var main_entries: Array = []
+	for entry: Dictionary in _player_decks[player_id]["main_entries"]:
+		main_entries.append({"card_number": str(entry["card_number"]), "quantity": int(entry["quantity"])})
+	return {
+		"deck_name": _player_decks[player_id]["deck_name"],
+		"monster_entries": monster_entries,
+		"main_entries": main_entries,
+	}
+
+
 func get_player_monster_deck(player_id: int) -> Array[Dictionary]:
 	if _player_decks[player_id] == null:
 		return []
