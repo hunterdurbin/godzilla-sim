@@ -67,8 +67,8 @@ func test_destroying_all_own_cards_gets_no_count_bonus() -> void:
 
 
 ## CardMover.perform_evolution's deck search for an Evolve whose zone can't
-## be played into (hunterdurbin/godzilla-sim-issue-tracker#328, #341 in the
-## tracker): the search gains nothing, so the bot answers "don't evolve". A
+## be played into (hunterdurbin/godzilla-sim-issue-tracker#328,
+## hunterdurbin/godzilla-sim-issue-tracker#341): the search gains nothing, so the bot answers "don't evolve". A
 ## playable Evolve it never declines: with nothing to pick it skips.
 func test_bot_declines_only_a_blocked_evolve_search(decline: PlayerInput.SearchDecline,
 		test_parameters := [
@@ -85,3 +85,38 @@ func test_bot_declines_only_a_blocked_evolve_search(decline: PlayerInput.SearchD
 	assert_bool(PlayerInput.is_declined_search(answer)) \
 		.is_equal(decline == PlayerInput.SearchDecline.EVOLVE_BLOCKED)
 	input.teardown()
+
+
+## A KAIJU rollout records "don't evolve" as its own value (a skip records
+## ""), and the live bot replays it where the search offers a decline.
+func test_kaiju_records_a_decline_and_the_bot_replays_it() -> void:
+	var bot := _make_bot()
+	var rollout := KaijuRolloutInput.new()
+	rollout.policy = bot
+	rollout.planner_player_id = 1
+	var none: Array[Dictionary] = []
+	var declined: Dictionary = rollout.search_cards(1, none, none, "evolve", true,
+			PlayerInput.SearchDecline.EVOLVE_BLOCKED)
+	var skipped: Dictionary = rollout.search_cards(1, none, none, "search", true,
+			PlayerInput.SearchDecline.NONE)
+	assert_bool(PlayerInput.is_declined_search(declined)).is_true()
+	assert_dict(skipped).is_empty()
+	assert_array(rollout.decision_log).is_equal([
+		{"m": "deck_search", "v": BotPlayer.SCRIPTED_DECLINE},
+		{"m": "deck_search", "v": ""},
+	])
+
+	var input := SignalPlayerInput.new()
+	bot.player_input = input
+	input.deck_search_requested.connect(bot._on_deck_search_requested)
+	bot._prime_scripted_decisions([{"m": "deck_search", "v": BotPlayer.SCRIPTED_DECLINE}])
+	var replayed: Dictionary = await input.search_cards(1, none, none, "evolve", true,
+			PlayerInput.SearchDecline.EVOLVE)
+	assert_bool(PlayerInput.is_declined_search(replayed)).is_true()
+	# Where no decline is offered, a recorded one is not taken.
+	bot._prime_scripted_decisions([{"m": "deck_search", "v": BotPlayer.SCRIPTED_DECLINE}])
+	var plain: Dictionary = await input.search_cards(1, none, none, "search", true,
+			PlayerInput.SearchDecline.NONE)
+	assert_bool(PlayerInput.is_declined_search(plain)).is_false()
+	input.teardown()
+	rollout.teardown()

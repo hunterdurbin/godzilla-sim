@@ -172,6 +172,27 @@ func test_another_pick_does_not_pass_the_evolution_step() -> void:
 	assert_int(_play.step()).is_equal(2)
 
 
+func test_dont_evolve_is_refused_like_skip() -> void:
+	_play = _start()
+	_play.next_to(2)
+	# The search offers "Don't evolve" (Q124;
+	# hunterdurbin/godzilla-sim-issue-tracker#341), but the board's lesson
+	# policy refuses it, as it refuses Skip: only the imago passes step 2.
+	var policy := LessonPolicy.new(_play.runner)
+	var answer := BoardIntent.answer(HUMAN, &"deck_search", &"dont_evolve_button")
+	answer.value = PlayerInput.DECLINED_SEARCH
+	assert_bool(policy.allows(answer)).is_false()
+	answer.value = {}
+	assert_bool(policy.allows(answer)).is_false()
+	for card in _play.you().main_deck:
+		if CardUtils.base_id(card) == IMAGO:
+			answer.value = card
+			break
+	assert_bool(policy.allows(answer)).is_true()
+	assert_bool(_play.runner.allows_answer({"choice": "search_cards", "decline": true})).is_false()
+	assert_int(_play.step()).is_equal(2)
+
+
 func test_back_returns_through_the_explain_steps_only() -> void:
 	_play = _start()
 	await _play.check_back_stops_at(2, func() -> void: await _pick(IMAGO))

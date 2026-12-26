@@ -105,10 +105,12 @@ override them.
    (hunterdurbin/godzilla-sim-issue-tracker#152 row 18 amendment): the
    Evolution prompt is an action step with a fixed answer. The engine has no
    separate "evolve?" yes/no: 【Evolution】 opens the deck search at once
-   (`CardMover.perform_evolution` → `search_deck`, skippable), so "yes" *is*
-   picking a card and "no" is Skip. The step's one game action is therefore
-   the pick, `{"choice": "search_cards", "card": "ESD02-010"}`; Skip and
-   every other card are refused. The search opens as the lesson loads, while
+   (`CardMover.perform_evolution` → `search_deck`), so "yes" *is* picking a
+   card; "no" is Skip (searched, nothing chosen: the deck is shuffled) or
+   "Don't evolve" (no search, no shuffle: Q124;
+   hunterdurbin/godzilla-sim-issue-tracker#341). The step's one game action
+   is therefore the pick, `{"choice": "search_cards", "card": "ESD02-010"}`;
+   Skip, "Don't evolve" and every other card are refused. The search opens as the lesson loads, while
    step 1 is shown: the lesson layer parks it and brings it back on step 2,
    where the step dialog collapses to its header (every gallery prompt does),
    so step 1's text also names the card to pick. The board's action buttons

@@ -323,6 +323,31 @@ func test_a_playable_evolve_skip_shuffles_and_decline_does_not(decline: bool,
 	_teardown(s)
 
 
+## A "don't evolve" answer to a search that offers no decline is taken as a
+## skip (searched, nothing chosen: shuffled), never as a card
+## (hunterdurbin/godzilla-sim-issue-tracker#341). It also push_errors.
+func test_an_unoffered_decline_is_a_skip() -> void:
+	var state := States.make_state({})
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"search_cards": [PlayerInput.DECLINED_SEARCH]}
+	var s := _session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	var p0: PlayerState = state.players[0]
+	var target := Cards.battle(3, 3000, "TARGET")
+	p0.main_deck.assign([target])
+	var hand_before := p0.hand.size()
+	var shuffles: Array[int] = [0]
+	p0.deck_changed.connect(func() -> void: shuffles[0] += 1)
+
+	var found: Dictionary = await handler.search_deck(0, func(_c: Dictionary) -> bool: return true, "search")
+
+	assert_dict(found).is_empty()
+	assert_int(shuffles[0]).is_equal(1)
+	assert_array(p0.main_deck).contains_exactly([target])
+	assert_int(p0.hand.size()).is_equal(hand_before)
+	_teardown(s)
+
+
 # --- EBP03-051 Godzilla Jr.: stacks on Little Godzilla when played by an effect ---
 
 func test_ebp03_051_stacks_on_little_godzilla_through_an_effect_play(from: int,

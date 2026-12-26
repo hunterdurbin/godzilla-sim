@@ -42,7 +42,8 @@ extends Node
 ## Handler signatures (resolve callback always last) and ANSWER values; every
 ## resolve_cb also takes the overlay's `close: Callable` last and returns bool:
 ##   "deck_search":    (matching, all_cards, prompt, allow_skip, decline, resolve_cb)
-##                      resolve_cb takes (Dictionary selected card ({} = skip), close)
+##                      resolve_cb takes (Dictionary selected card ({} = skip,
+##                      PlayerInput.DECLINED_SEARCH = "don't evolve"), close)
 ##                      value: that Dictionary
 ##   "deck_arrange":   (cards, prompt, resolve_cb)
 ##                      resolve_cb takes (Array keep, Array discard, close)

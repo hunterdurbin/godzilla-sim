@@ -366,9 +366,13 @@ func search_deck(player_id: int, filter: Callable, prompt: String, allow_skip: b
 	var selected: Dictionary = await input.search_cards(player_id, matching, player.main_deck.duplicate(), prompt,
 			allow_skip or matching.is_empty(), decline)
 	_unhighlight_active_effect()
-	if decline != PlayerInput.SearchDecline.NONE and PlayerInput.is_declined_search(selected):
-		h.log_scope.note_declined()
-		return {}
+	if PlayerInput.is_declined_search(selected):
+		if decline != PlayerInput.SearchDecline.NONE:
+			h.log_scope.note_declined()
+			return {}
+		# A decline this search never offered: take it as a skip.
+		push_error("[CardMover] search_deck: a declined answer to a search that offers no decline; skipped")
+		selected = {}
 	if allow_skip and selected.is_empty() and not matching.is_empty():
 		h.log_scope.note_declined()
 

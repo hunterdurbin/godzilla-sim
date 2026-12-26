@@ -76,11 +76,12 @@ func search_cards(player_id: int, matching: Array[Dictionary], all_cards: Array[
 	var selected: Dictionary
 	if decline == PlayerInput.SearchDecline.EVOLVE_BLOCKED:
 		selected = PlayerInput.DECLINED_SEARCH
-	elif "evolve" in prompt.to_lower():
+	elif decline == PlayerInput.SearchDecline.EVOLVE:
 		selected = bot._pick_evolution_card(matching)
 	else:
 		selected = bot._pick_best_card(matching)
-	_record(player_id, "deck_search", str(selected.get("id", "")))
+	_record(player_id, "deck_search", BotPlayer.SCRIPTED_DECLINE if PlayerInput.is_declined_search(selected)
+			else str(selected.get("id", "")))
 	return selected
 
 

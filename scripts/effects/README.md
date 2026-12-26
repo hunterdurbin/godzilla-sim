@@ -404,6 +404,16 @@ but that search still opens, with nothing to pick (JA 12.6.2
 hunterdurbin/godzilla-sim-issue-tracker#328, hunterdurbin/godzilla-sim-issue-tracker#341).
 Only the Play action also
 applies the card's required zones.
+
+*Rules note — "Don't evolve" on an effect's evolve.* An effect that evolves
+one named target (The Legend of Infant Island ESD02-014, Yakusugi EBP03-075,
+Destoroyah Aggregate Form ESD04-002, Ghogo EBP03-042, Godzilla(1995)
+ESC01-002) offers "Don't evolve" too: no ruling covers the single-target
+case, so it rests on Q234/Q457 "A: No. Since 【Evolution】 itself is
+optional, you may choose to evolve only one of the cards, even if there are
+multiple." / 「【進化】そのものが任意なので、例えば２枚のうち１枚だけ
+進化させることもできます。」 Every evolve goes through `perform_evolution`,
+so every one offers it.
 `play_battle_card_from_hand` / `_from_deck`, `play_from_discard` and
 `create_token_in_zone` refuse an illegal zone and report "not
 played" (`false` / `-1`) and the card stays in its area — hand, discard,

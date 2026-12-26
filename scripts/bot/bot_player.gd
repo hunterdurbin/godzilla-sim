@@ -31,6 +31,9 @@ const _TRIGGER_FULFILL_MAP: Dictionary = {
 ## About 3 s: a bot waits no longer than this for a Quiet board
 ## (hunterdurbin/godzilla-sim-issue-tracker#256 Q136).
 const QUIET_BOARD_CEILING_SEC: float = 3.0
+## A KAIJU rollout's recorded "deck_search" value for "don't evolve"
+## (PlayerInput.DECLINED_SEARCH); a skip records "" and a pick its card id.
+const SCRIPTED_DECLINE := "<declined>"
 
 enum Playstyle {INVASION, COUNTER, BALANCED}
 
@@ -1192,7 +1195,7 @@ func _sort_cards_by_value(cards: Array[Dictionary]) -> Array[Dictionary]:
 	return _scoring._sort_cards_by_value(cards)
 
 
-func _on_deck_search_requested(player_id: int, matching_cards: Array[Dictionary], _all_cards: Array[Dictionary], prompt: String, allow_skip: bool = true, decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> void:
+func _on_deck_search_requested(player_id: int, matching_cards: Array[Dictionary], _all_cards: Array[Dictionary], _prompt: String, allow_skip: bool = true, decline: PlayerInput.SearchDecline = PlayerInput.SearchDecline.NONE) -> void:
 	if player_id != bot_player_id:
 		return
 	await _delay()
@@ -1200,7 +1203,9 @@ func _on_deck_search_requested(player_id: int, matching_cards: Array[Dictionary]
 	var scripted: Variant = _pop_scripted("deck_search")
 	# An Evolve that can't be played into its zone: the search gains nothing,
 	# so the bot doesn't evolve (hunterdurbin/godzilla-sim-issue-tracker#328).
-	if decline == PlayerInput.SearchDecline.EVOLVE_BLOCKED:
+	# A rollout's recorded decline replays as one where it is offered.
+	if decline == PlayerInput.SearchDecline.EVOLVE_BLOCKED \
+			or (scripted is String and scripted == SCRIPTED_DECLINE and decline != PlayerInput.SearchDecline.NONE):
 		player_input.resolve_deck_search(bot_player_id, PlayerInput.DECLINED_SEARCH)
 		return
 	if scripted is String:
@@ -1214,7 +1219,7 @@ func _on_deck_search_requested(player_id: int, matching_cards: Array[Dictionary]
 
 	var selected: Dictionary
 	# Evolution search: only evolve if a candidate has >= CP, prefer highest rank
-	if "evolve" in prompt.to_lower():
+	if decline == PlayerInput.SearchDecline.EVOLVE:
 		selected = _pick_evolution_card(matching_cards)
 	else:
 		# Default: pick best matching card by CP/threat then lowest rank
