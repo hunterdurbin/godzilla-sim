@@ -778,10 +778,41 @@ func _position_prompt_previews() -> void:
 	await get_tree().process_frame
 	if _prompt_preview_root == null or not is_instance_valid(_prompt_preview_root):
 		return
-	var rect: Rect2 = action_prompt_panel.get_global_rect()
-	_prompt_preview_root.global_position = Vector2(
-		rect.position.x, rect.position.y - _prompt_preview_root.size.y - 6.0)
+	_prompt_preview_root.global_position = _preview_position(_prompt_preview_root)
 	_prompt_preview_root.visible = true
+
+
+## Where a preview node (the prompt row, or the sticky slot standing alone)
+## goes: its bottom-left 6 above the prompt panel, left-aligned with it. At
+## an All Together table the counter-point standings fill that space, so it
+## sits above them instead, the log making room
+## (AllTogetherLayout.reserve_preview_room;
+## hunterdurbin/godzilla-sim-issue-tracker#332).
+func _preview_position(node: Control) -> Vector2:
+	var rect: Rect2 = action_prompt_panel.get_global_rect()
+	var bottom: float = _board.all_together_layout.reserve_preview_room(node.size.y)
+	if is_nan(bottom):
+		bottom = rect.position.y - 6.0
+	return Vector2(rect.position.x, bottom - node.size.y)
+
+
+## The preview node on screen: the prompt row, else the sticky slot standing
+## alone; null when neither (or it is going).
+func _live_preview_node() -> Control:
+	if _prompt_preview_root != null and is_instance_valid(_prompt_preview_root) \
+			and not _prompt_preview_root.is_queued_for_deletion():
+		return _prompt_preview_root
+	var node := _stack_hover_root()
+	if node != null and node.get_parent() == self and not node.is_queued_for_deletion():
+		return node
+	return null
+
+
+## Deferred after a preview node goes: with none left, an All Together
+## table's log takes back the room it made (`_preview_position`).
+func _release_preview_room() -> void:
+	if _live_preview_node() == null:
+		_board.all_together_layout.reserve_preview_room(0.0)
 
 
 ## The prompt row's mini previews for a BoardAsks ask (AskContext):
@@ -810,6 +841,7 @@ func _cleanup_prompt_previews() -> void:
 	_prompt_preview_card = null
 	if had_row:
 		prompt_previews_changed.emit()
+		_release_preview_room.call_deferred()
 
 
 ## --- Prompt-preview nav registry (controller-cursor stops: hint_<i>) ---
@@ -935,6 +967,8 @@ func _free_stack_hover_node() -> void:
 		_board.look.hide_card_preview()
 		if was_in_row:
 			prompt_previews_changed.emit() # The row lost its last hint_<i> slot
+		else:
+			_release_preview_room.call_deferred()
 	_stack_hover_preview = null
 
 
@@ -945,9 +979,7 @@ func _position_stack_hover_preview() -> void:
 	var node := _stack_hover_root()
 	if node == null or node.get_parent() != self:
 		return # Gone, or riding in the prompt row (which positions itself)
-	var rect: Rect2 = action_prompt_panel.get_global_rect()
-	node.global_position = Vector2(
-		rect.position.x, rect.position.y - node.size.y - 6.0)
+	node.global_position = _preview_position(node)
 	node.visible = true
 
 

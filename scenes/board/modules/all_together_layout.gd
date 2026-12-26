@@ -34,9 +34,9 @@ extends Node
 ##
 ## Talks to the board only through its public seat API (`player_boards`,
 ## `board_for`, `hand_for`, `hand_space_for`, `hand_space_nodes`,
-## `assign_hand_spaces`, `add_seat`), three public modules' fields
+## `assign_hand_spaces`, `add_seat`), four public modules' fields
 ## (`effect_stack.panel_top`, `system_menu.save_game_button`,
-## `turn_tracker.standings`) and named
+## `turn_tracker.standings`, `end_game.rematch_deck_select`) and named
 ## nodes, and asks the GameSession whose turn it is (`current_seat`), so a
 ## unit test can stand in a fake board
 ## (tests/unit/board/test_all_together_layout.gd).
@@ -66,6 +66,9 @@ const SYSTEM_COLUMN_RIGHT := -5.0
 const SYSTEM_BUTTON_HEIGHT := 22.0
 const SYSTEM_BUTTON_GAP := 3.0
 const SYSTEM_BUTTON_FONT := 11
+## Space between Save Game and the rematch deck pick under it (as
+## EndGameController places it at Head-to-head).
+const PICK_GAP := 4.0
 ## The turn-change resize at Normal animation speed, in seconds.
 const RESIZE_SEC := 0.35
 
@@ -85,6 +88,11 @@ var _turn_seat: int = -1
 ## Each opponent board's rect in the row now (seat → Rect2, row-local).
 var _rects: Dictionary[int, Rect2] = {}
 var _tween: Tween = null
+## The height of the prompt's mini previews the left column makes room for
+## (`reserve_preview_room`; 0: none up).
+var _preview_room: float = 0.0
+## LogPanel's bottom offset as the scene has it (before any preview room).
+var _log_offset_bottom: float = NAN
 
 
 func _ready() -> void:
@@ -247,6 +255,24 @@ func current_rects() -> Dictionary[int, Rect2]:
 	return _rects
 
 
+## Room in the left column for the prompt's mini previews
+## (SelectionController: the effect source, the card being placed, the
+## sticky pending effect), `height` tall (0: no previews up). At
+## Head-to-head they sit above the prompt panel, but here the standings
+## fill that space (hunterdurbin/godzilla-sim-issue-tracker#332): the
+## previews go just above the standings and the log's bottom rises to make
+## room while they are up. Returns the previews' bottom edge (global y), or
+## NAN off an All Together table (SelectionController keeps its own place).
+func reserve_preview_room(height: float) -> float:
+	var standings: Control = _board.turn_tracker.standings if active else null
+	if standings == null:
+		return NAN
+	if not is_equal_approx(height, _preview_room):
+		_preview_room = height
+		_arrange_chrome()
+	return standings.global_position.y - GAP
+
+
 ## Hands of the opponents in the row: each fans out above its board, mostly
 ## off the top edge (as the Head-to-head opponent hand), as wide as the
 ## board. BoardLayoutController.position_hands calls it.
@@ -333,10 +359,15 @@ func _apply(rects: Dictionary[int, Rect2]) -> void:
 ## button move below it, left of your board, and the turn tracker's
 ## standings (TurnTrackerModule.build_table: each seat's counter points)
 ## under the log, as wide; the effect stack panel goes below the row at the
-## right. The opponent-hand toggle (every opponent's fan dropped into view
-## over its board, HandController) and a bot table's bot-cards toggle join
-## the system buttons' column, clear of the row; the sort button hides (it
-## acts on one opponent's hand; hunterdurbin/godzilla-sim-issue-tracker#232).
+## right. The end screen's rematch deck pick (EndGameController) goes under
+## Save Game, as at Head-to-head, and the log starts under it while it shows
+## (hunterdurbin/godzilla-sim-issue-tracker#327: at its Head-to-head place
+## it would cover the first opponent's board); the log ends above the
+## prompt's mini previews while they are up (`reserve_preview_room`). The
+## opponent-hand toggle (every opponent's fan dropped into view over its
+## board, HandController) and a bot table's bot-cards toggle join the system
+## buttons' column, clear of the row; the sort button hides (it acts on one
+## opponent's hand; hunterdurbin/godzilla-sim-issue-tracker#232).
 ## The turn tracker's phase column stays in the right spacer beside your
 ## board (hunterdurbin/godzilla-sim-issue-tracker#233).
 func _arrange_chrome() -> void:
@@ -349,22 +380,38 @@ func _arrange_chrome() -> void:
 		if btn is Button:
 			_into_system_column(btn as Button, column_top)
 			column_top += SYSTEM_BUTTON_HEIGHT + SYSTEM_BUTTON_GAP
-	var log_top := below_row
+	var under_save := below_row
+	var left := GAP
 	var save: Button = _board.system_menu.save_game_button
 	if save:
 		save.position = Vector2(save.position.x, below_row)
-		log_top = below_row + save.size.y + GAP
+		under_save = below_row + save.size.y
+		left = save.position.x
+	var log_top := under_save + GAP
+	var pick: Control = _board.end_game.rematch_deck_select
+	if pick:
+		if not pick.visibility_changed.is_connected(_arrange_chrome):
+			pick.visibility_changed.connect(_arrange_chrome)
+		pick.position = Vector2(left, under_save + PICK_GAP)
+		if pick.visible:
+			# Its minimum: `size` keeps the height it had with its header shown.
+			log_top = pick.position.y + pick.get_combined_minimum_size().y + GAP
 	var log_panel := _board.get_node_or_null("LogPanel") as Control
 	if log_panel:
+		if is_nan(_log_offset_bottom):
+			_log_offset_bottom = log_panel.offset_bottom
 		log_panel.anchor_top = 0.0
 		log_panel.offset_top = log_top
+		log_panel.offset_bottom = _log_offset_bottom \
+				- (_preview_room + GAP if _preview_room > 0.0 else 0.0)
 	_board.effect_stack.panel_top = below_row
 	var standings: Control = _board.turn_tracker.standings
 	if standings and log_panel:
 		var screen: Vector2 = _board.size
 		var log_left := log_panel.anchor_left * screen.x + log_panel.offset_left
 		var log_right := log_panel.anchor_right * screen.x + log_panel.offset_right
-		var log_bottom := log_panel.anchor_bottom * screen.y + log_panel.offset_bottom
+		# Under the log as it is with no previews up: the standings stay put.
+		var log_bottom := log_panel.anchor_bottom * screen.y + _log_offset_bottom
 		standings.position = Vector2(log_left, log_bottom + GAP)
 		standings.size = Vector2(maxf(log_right - log_left, standings.get_combined_minimum_size().x),
 				standings.get_combined_minimum_size().y)
