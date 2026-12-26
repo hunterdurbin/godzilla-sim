@@ -8,6 +8,9 @@ signal deck_activated(deck_name: String)  ## Double-click / Enter — used by bu
 
 const STATE_PATH := "user://deck_list_state.cfg"
 const ROW_INDENT := 18
+## The selection key of the `from_save_deck` entry. Not the deck's name: a
+## deck on disk may hold that name with other cards. No deck name holds "/".
+const FROM_SAVE_KEY := "/from-save"
 
 ## When true, render as a picker button that opens the full list in a modal.
 ## When false, render the full inline list with search + folders.
@@ -27,15 +30,19 @@ const ROW_INDENT := 18
 ## Optional persist key — when set, last-selected deck is remembered across scenes.
 @export var persist_key: String = ""
 
-## A deck that is not on disk (a loaded save's, since deleted or renamed),
-## offered as the first entry, marked "(from save)", and never remembered as
-## the last pick (hunterdurbin/godzilla-sim-issue-tracker#350). "" = none.
+## The name of a deck that is not on disk as saved (a loaded save's, since
+## deleted, renamed or edited), offered as the first entry, marked
+## "(from save)", selected as FROM_SAVE_KEY and never remembered as the last
+## pick (hunterdurbin/godzilla-sim-issue-tracker#350,
+## hunterdurbin/godzilla-sim-issue-tracker#356). "" = none.
 var from_save_deck: String = "":
 	set(value):
 		from_save_deck = value
 		if is_node_ready():
 			_rebuild()
 			_update_picker_button()
+## The picker button's translation key while nothing is selected.
+var empty_text_key: String = "STR_DLV_PICKER_EMPTY"
 
 var current_selection: String = "":
 	get:
@@ -343,7 +350,7 @@ func select_deck(deck_name: String) -> void:
 	_update_move_button()
 	_update_picker_button()
 	if not persist_key.is_empty() and not deck_name.is_empty() \
-			and deck_name != from_save_deck:
+			and deck_name != FROM_SAVE_KEY:
 		_save_last_selected(deck_name)
 
 
@@ -595,13 +602,14 @@ func _add_from_save_row() -> void:
 	var row := DeckRow.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.set_data(from_save_deck, "", null)
+	row.deck_name = FROM_SAVE_KEY # what picking it selects; the label stays
 	row.set_note(tr("STR_DLV_FROM_SAVE"))
 	row.selected.connect(_on_row_selected)
 	row.activated.connect(_on_row_activated)
 	_list_vbox.add_child(row)
 	row.set_compact_mode(_compact_rows)
-	_row_buttons[from_save_deck] = row
-	if from_save_deck == _selected_deck:
+	_row_buttons[FROM_SAVE_KEY] = row
+	if _selected_deck == FROM_SAVE_KEY:
 		row.set_selected(true)
 
 
@@ -667,25 +675,27 @@ func _update_picker_button() -> void:
 	if _picker_button == null:
 		return
 	if _selected_deck.is_empty():
-		_picker_label.text = tr("STR_DLV_PICKER_EMPTY")
+		_picker_label.text = tr(empty_text_key)
 		_picker_folder_label.text = ""
 		_picker_folder_label.visible = false
 		_picker_thumb.visible = false
 		_picker_thumb.texture = null
 		_picker_placeholder.text = "?"
 		return
-	_picker_label.text = _selected_deck
-	var folder := DecklistManager.get_deck_folder(_selected_deck)
-	# A from-save deck has no folder: the line under its name marks it instead
-	# (never trimmed away, however long the name).
-	if _selected_deck == from_save_deck:
+	# A from-save deck has no file, so no folder or thumbnail: the line under
+	# its name marks it instead (never trimmed away, however long the name).
+	var from_save := _selected_deck == FROM_SAVE_KEY
+	var deck_name := from_save_deck if from_save else _selected_deck
+	_picker_label.text = deck_name
+	var folder := "" if from_save else DecklistManager.get_deck_folder(deck_name)
+	if from_save:
 		_picker_folder_label.text = tr("STR_DLV_FROM_SAVE")
 	elif folder.is_empty():
 		_picker_folder_label.text = tr("STR_DLV_ROOT")
 	else:
 		_picker_folder_label.text = folder
 	_picker_folder_label.visible = true
-	var thumb_id := DecklistManager.get_decklist_thumbnail_card_id(_selected_deck)
+	var thumb_id := "" if from_save else DecklistManager.get_decklist_thumbnail_card_id(deck_name)
 	var tex := DeckRow.resolve_thumbnail_texture(thumb_id, _texture_cache)
 	if tex != null:
 		_picker_thumb.texture = tex
@@ -694,7 +704,7 @@ func _update_picker_button() -> void:
 	else:
 		_picker_thumb.texture = null
 		_picker_thumb.visible = false
-		_picker_placeholder.text = _selected_deck.substr(0, 1).to_upper()
+		_picker_placeholder.text = deck_name.substr(0, 1).to_upper()
 
 
 func _open_expanded_overlay() -> void:
@@ -836,7 +846,7 @@ func _apply_filter() -> void:
 
 
 func _on_move_pressed() -> void:
-	if _selected_deck.is_empty():
+	if _selected_deck.is_empty() or _selected_deck == FROM_SAVE_KEY:
 		return
 	SfxManager.play("ui_click")
 	_open_folder_picker(_selected_deck)

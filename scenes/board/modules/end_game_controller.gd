@@ -246,10 +246,14 @@ func setup_rematch_deck_select() -> void:
 
 
 ## Offers the rematch deck pick afresh (no change picked yet, enabled) with
-## the decks legal at this table, the current one selected. A current pick
-## that is not on disk (a loaded save's) is offered as its own entry, marked
-## "(from save)" (hunterdurbin/godzilla-sim-issue-tracker#350). Hidden when
-## there is no other deck to pick.
+## the decks legal at this table, the current one selected, or none when this
+## screen has no current pick (a loaded Head-to-head save records none). A
+## current pick that is not on disk as saved (a loaded save's deck, since
+## deleted, renamed or edited) is offered as its own entry, marked
+## "(from save)", beside the disk deck of that name if there is one
+## (hunterdurbin/godzilla-sim-issue-tracker#350,
+## hunterdurbin/godzilla-sim-issue-tracker#356). Hidden when there is no
+## other deck to pick.
 func populate_rematch_deck_select() -> void:
 	rematch_deck_changed = false
 	rematch_deck_name = ""
@@ -274,7 +278,9 @@ func populate_rematch_deck_select() -> void:
 		if errors.is_empty():
 			valid_set[deck_name] = true
 
-	var from_save := not current_deck.is_empty() and not all_decks.has(current_deck)
+	var from_save := not current_deck.is_empty() and (not all_decks.has(current_deck)
+			or not DecklistManager.selection_matches_disk(_table.viewer()))
+	rematch_deck_select.empty_text_key = "STR_DLV_PICKER_PLACEHOLDER"
 	rematch_deck_select.from_save_deck = current_deck if from_save else ""
 	# A from-save pick is not in valid_set, so one listed deck is a choice.
 	if valid_set.size() < (1 if from_save else 2):
@@ -283,8 +289,13 @@ func populate_rematch_deck_select() -> void:
 
 	rematch_deck_select.set_filter(func(deck_name): return valid_set.has(deck_name))
 	rematch_deck_select.refresh()
-	if from_save or valid_set.has(current_deck):
+	if from_save:
+		rematch_deck_select.select_deck(DeckListView.FROM_SAVE_KEY)
+	elif valid_set.has(current_deck):
 		rematch_deck_select.select_deck(current_deck)
+	elif current_deck.is_empty():
+		# The picker's remembered pick is not what Rematch would play.
+		rematch_deck_select.clear_selection()
 	rematch_deck_select.visible = true
 
 
@@ -294,8 +305,13 @@ func _listed_decks() -> Array[String]:
 
 
 func _on_rematch_deck_selected(deck_name: String) -> void:
-	var current_deck := DecklistManager.get_player_deck_name(_table.viewer())
-	rematch_deck_changed = deck_name != current_deck
+	if deck_name == DeckListView.FROM_SAVE_KEY:
+		rematch_deck_changed = false
+		rematch_deck_name = ""
+		return
+	# Beside a from-save entry, the disk deck of the same name is another deck.
+	rematch_deck_changed = not rematch_deck_select.from_save_deck.is_empty() \
+			or deck_name != DecklistManager.get_player_deck_name(_table.viewer())
 	rematch_deck_name = deck_name
 
 
