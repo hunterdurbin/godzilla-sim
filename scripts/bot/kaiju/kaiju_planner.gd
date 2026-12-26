@@ -453,8 +453,11 @@ func _enumerate_candidates(rollout: KaijuRollout, pid: int, config: BotConfig) -
 					BotPlayer.strategy_play_params(player, idx), player.hand[idx]))
 
 	if CardEnums.ActionType.PLAY_BATTLE in valid:
+		# A card cancelled in every zone it may go to takes no candidate slot.
 		var battle_pool := re.get_playable_battle_cards(player, opponent).filter(
-				func(idx: int) -> bool: return idx not in combo_reserved)
+				func(idx: int) -> bool: return idx not in combo_reserved \
+						and not bot.open_zones(player.hand[idx],
+								re.get_valid_zones_for_card(player.hand[idx], player, opponent)).is_empty())
 		var battle_order := _score_hand_indices(battle_pool, policy, player, opponent, near_winning, z8_blocked)
 		for i in range(mini(config.kaiju_battle_candidates, battle_order.size())):
 			var idx: int = battle_order[i]
