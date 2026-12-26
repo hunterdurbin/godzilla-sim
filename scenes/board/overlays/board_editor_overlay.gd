@@ -947,7 +947,7 @@ func _serialize_current() -> Dictionary:
 	var d_names := DecklistManager.get_player_deck_names(_session.game_state.seat_count())
 	var data := GameSerializer.serialize_game_state(
 			_session.game_state, _session.first_player_id, mode_str,
-			diff_str, d_names, randi(), _session.turn_manager.session_config)
+			diff_str, d_names, randi(), _session.turn_manager.session_config, _table.viewer())
 	data["editor_snapshot"] = true
 	return data
 

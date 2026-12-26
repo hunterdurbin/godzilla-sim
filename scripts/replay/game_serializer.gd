@@ -242,10 +242,12 @@ static func load_mode(mode_str: String, fallback: NetworkManager.Mode) -> Networ
 ## MatchFactory.setup_from_save restores, and the table's per-seat bot
 ## difficulties and format from `config` (the match's SessionConfig), which
 ## local_table_from_save rebuilds, and each seat's `deck_picks`, which
-## LocalTableSetup.apply_save replays. A Head-to-head save carries none of them:
+## LocalTableSetup.apply_save replays, and `human_seat` (the screen's seat,
+## TableView.viewer(); hunterdurbin/godzilla-sim-issue-tracker#346, Q292),
+## which human_seat_of_save reads. A Head-to-head save carries none of them:
 ## it is the save written before them, read as Head-to-head. `deck_names`
 ## holds one per seat.
-static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0, config: SessionConfig = null) -> Dictionary:
+static func serialize_game_state(gs: GameState, first_player_id: int, mode: String, bot_difficulty: String, deck_names: Array[String], game_seed: int = 0, config: SessionConfig = null, human_seat: int = -1) -> Dictionary:
 	var players: Array = []
 	for player in gs.players:
 		players.append(serialize_player_state(player))
@@ -281,6 +283,8 @@ static func serialize_game_state(gs: GameState, first_player_id: int, mode: Stri
 		if config != null:
 			data["bot_difficulties"] = Array(config.bot_difficulties)
 			data["format"] = config.format
+		if human_seat >= 0 and human_seat < gs.seat_count():
+			data["human_seat"] = human_seat
 	return data
 
 
@@ -294,7 +298,8 @@ static func is_all_together_save(data: Dictionary) -> bool:
 ## NetworkManager.local_table (as the setup screen leaves it,
 ## all_together_setup.gd): one seat per saved player, each with its saved
 ## bot difficulty (LocalTableSetup.NO_BOT, the session's bot config, where
-## the save names none), and the saved format. Null for a Head-to-head save.
+## the save names none), the human's seat (human_seat_of_save) no bot's, and
+## the saved format. Null for a Head-to-head save.
 static func local_table_from_save(data: Dictionary) -> LocalTableSetup:
 	if not is_all_together_save(data):
 		return null
@@ -304,10 +309,30 @@ static func local_table_from_save(data: Dictionary) -> LocalTableSetup:
 	var difficulties: Array[int] = []
 	for seat in range((data.get("players", []) as Array).size()):
 		difficulties.append(int(saved[seat]) if seat < saved.size() else LocalTableSetup.NO_BOT)
-	if difficulties.size() > LocalTableSetup.HUMAN_SEAT:
-		difficulties[LocalTableSetup.HUMAN_SEAT] = LocalTableSetup.NO_BOT
+	var human := human_seat_of_save(data)
+	if human < difficulties.size():
+		difficulties[human] = LocalTableSetup.NO_BOT
 	setup.difficulties = difficulties
 	return setup
+
+
+## The seat the human sits in when an All Together save loads: its
+## `human_seat` (hunterdurbin/godzilla-sim-issue-tracker#346, Q292), else
+## the first seat no bot played (`bot_difficulties`, LocalTableSetup.NO_BOT),
+## else LocalTableSetup.HUMAN_SEAT, as every save before the key seated it.
+## HUMAN_SEAT for a Head-to-head save.
+static func human_seat_of_save(data: Dictionary) -> int:
+	if not is_all_together_save(data):
+		return LocalTableSetup.HUMAN_SEAT
+	var seats := (data.get("players", []) as Array).size()
+	var key := int(data.get("human_seat", -1))
+	if key >= 0 and key < seats:
+		return key
+	var saved: Array = data.get("bot_difficulties", [])
+	for seat in range(mini(seats, saved.size())):
+		if int(saved[seat]) == LocalTableSetup.NO_BOT:
+			return seat
+	return LocalTableSetup.HUMAN_SEAT
 
 
 ## The per-seat deck picks an All Together save carries
@@ -454,13 +479,14 @@ static func save_metadata(data: Dictionary) -> Dictionary:
 	return {
 		"timestamp": data.get("timestamp", ""),
 		"player_names": names,
-		"turn_number": data.get("turn_number", 0),
+		"turn_number": int(data.get("turn_number", 0)),
 		"mode": data.get("mode", ""),
 		"deck_names": decks,
 		"game_version": data.get("game_version", ""),
 		"label": data.get("label", ""),
 		"table": int(data.get("table", GameState.Table.HEAD_TO_HEAD)),
 		"seat_count": seats,
+		"human_seat": human_seat_of_save(data),
 	}
 
 

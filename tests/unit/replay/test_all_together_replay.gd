@@ -239,3 +239,22 @@ func test_all_together_numbers_each_clashing_seat_but_the_viewers() -> void:
 			.is_equal(["Ann", "Bot (2)", "Bot (3)"])
 	assert_array(Array(GameLog.disambiguate(_names(["Ann", "Bob", "Cy"]), 1))) \
 			.is_equal(["Ann", "Bob", "Cy"])
+
+
+## The recorder writes the screen's seat as the human's at an All Together
+## table (hunterdurbin/godzilla-sim-issue-tracker#346, Q292), never at
+## Head-to-head; a file without it reads -1.
+func test_the_recorder_writes_the_human_seat_at_all_together_only() -> void:
+	var cfg := SessionConfig.new()
+	cfg.table = GameState.Table.ALL_TOGETHER
+	cfg.seat_count = 4
+	var at := ReplayRecorder.new()
+	at.start(_state(4), 1, "solo_bot", "", _names(["A", "B", "C", "D"]), get_tree(), cfg, 2)
+	var at_replay := ReplayData.load_from_file(_saved(at.finish(-1, "", 0)))
+	assert_int(at_replay.human_seat).is_equal(2)
+
+	var h2h := ReplayRecorder.new()
+	h2h.start(_state(2), 1, "solo_bot", "HARD", _names(["A", "B"]), get_tree(), null, 1)
+	var h2h_replay := h2h.finish(0, "", 0)
+	assert_bool(h2h_replay.to_dict().has("human_seat")).is_false()
+	assert_int(ReplayData.load_from_file(_saved(_four_seat_replay())).human_seat).is_equal(-1)
