@@ -7,6 +7,10 @@
 # Port: $PORT if set, else the first free one from 12091 (retried if a
 # concurrent run takes it first). Only the processes this run starts are
 # killed (tests/harness/lib.sh).
+# MALICIOUS=1: every joiner runs --malicious (forged RPCs to the server and,
+# through its relay, to the creator); each creator must log that it refused
+# a forged execute rematch from the joiner's peer id
+# (hunterdurbin/godzilla-sim-issue-tracker#204).
 
 set -u
 
@@ -31,7 +35,9 @@ main() {
 	  CA=$!
 	  harness_track $CA
 	  sleep 2
-	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --join --play --seed=$SEED --codefile="$LOGDIR/code_$i" > "$LOGDIR/g${i}_b.log" 2>&1 &
+	  JOIN_FLAGS=()
+	  [ "${MALICIOUS:-0}" = "1" ] && JOIN_FLAGS=(--malicious)
+	  "$GODOT" --headless --path . tests/harness/HeadlessTestClient.tscn -- --port=$PORT --join --play --seed=$SEED --codefile="$LOGDIR/code_$i" "${JOIN_FLAGS[@]+"${JOIN_FLAGS[@]}"}" > "$LOGDIR/g${i}_b.log" 2>&1 &
 	  CB=$!
 	  harness_track $CB
 	  wait $CA; EA=$?
@@ -42,6 +48,15 @@ main() {
 	    FAIL=1
 	    echo "  --- creator tail ---"; tail -6 "$LOGDIR/g${i}_a.log"
 	    echo "  --- joiner tail ---"; tail -6 "$LOGDIR/g${i}_b.log"
+	  fi
+	  if [ "${MALICIOUS:-0}" = "1" ]; then
+	    REFUSED=$(grep -m1 -o "Rejected client RPC _rpc_execute_rematch from peer [0-9]*" "$LOGDIR/g${i}_a.log")
+	    if [ -n "$REFUSED" ]; then
+	      echo "  creator: $REFUSED"
+	    else
+	      FAIL=1
+	      echo "  creator never refused the joiner's forged execute rematch"
+	    fi
 	  fi
 	done
 

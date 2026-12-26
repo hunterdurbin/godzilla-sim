@@ -11,6 +11,11 @@ GameBoard hosts a listen-server match (`run_listen.sh`).
 # N sequential games (server + creator + joiner per game):
 ./tests/harness/run_harness.sh 3 <godot>
 
+# The same with every joiner --malicious: forged RPCs to the server and,
+# through its relay, forged host -> client RPCs to the creator, which must
+# refuse them (each creator's refusal line is printed; none fails):
+MALICIOUS=1 ./tests/harness/run_harness.sh 1 <godot>
+
 # N concurrent games against one server (room-code isolation):
 ./tests/harness/run_concurrency.sh 5 <godot>
 

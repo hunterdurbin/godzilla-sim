@@ -16,7 +16,13 @@ extends Node
 ## arguments: what a client receives (prompts, effect highlights and stack,
 ## action context, applied state, log, chat, first-player choice, rematch,
 ## game end) to ClientBoard; what the host receives (with the sender's seat)
-## to HostBoard (hunterdurbin/godzilla-sim-issue-tracker#44). It reads no
+## to HostBoard (hunterdurbin/godzilla-sim-issue-tracker#44). A client takes
+## a host -> client RPC only from the host or server (`_from_authority`,
+## hunterdurbin/godzilla-sim-issue-tracker#204); the host takes a client's
+## only with the sender's seat (`_sender_seat`, `_pending_matches`); the
+## peer-to-peer ones (chat, rematch requested / with deck / declined) are
+## open on a client. check_rpc_sender_guard.py holds every handler to one of
+## the three. It reads no
 ## board field: whose side this screen shows is the session's
 ## `table.viewer()` (hunterdurbin/godzilla-sim-issue-tracker#264).
 
@@ -75,6 +81,8 @@ var _game_end_replay: PackedByteArray = PackedByteArray()
 var _client_state_version: int = 0 # Last received version (client only)
 var _client_full_state: Dictionary = {} # Client: accumulated full state from deltas
 var _last_resync_request_ms: int = 0 # Client: rate-limit resync requests
+# Client: who may send a host -> client RPC (_from_authority).
+var _sender_guard: RpcSenderGuard = RpcSenderGuard.new()
 
 
 func _ready() -> void:
@@ -563,8 +571,24 @@ func clear_pending_interaction() -> void:
 
 
 ## The RPC's sending peer (overridable: unit tests have no SceneMultiplayer).
+## 0 outside an RPC (a direct call), and off the tree.
 func _remote_sender_id() -> int:
-	return multiplayer.get_remote_sender_id()
+	return multiplayer.get_remote_sender_id() if is_inside_tree() else 0
+
+
+## Client-side gate for every host -> client RPC, the first statement of
+## each such handler (check_rpc_sender_guard.py): true when this peer is a
+## client and the call came from the host or dedicated server, or is a
+## direct call (RpcSenderGuard: one warning per refused sender and RPC;
+## `method` is the handler's name). Without it the server's relay let a
+## modified client reset its opponent into a rematch, end its game or open
+## prompts on it (hunterdurbin/godzilla-sim-issue-tracker#204). On the host
+## the RPC is dropped silently, as before: the server receives every client
+## broadcast it relays.
+func _from_authority(method: StringName) -> bool:
+	if net.is_host():
+		return false
+	return _sender_guard.allows(method, _remote_sender_id(), net.host_peer_id)
 
 
 ## Host: the sending peer's seat, or -1 when it has none (then the RPC is
@@ -585,7 +609,7 @@ static func _json_dict(json: String) -> Variant:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_first_player_waiting() -> void:
 	RpcLogger.log_receive("first_player_waiting", 0)
-	if net.is_host():
+	if not _from_authority(&"_rpc_first_player_waiting"):
 		return
 	client_board.first_player_waiting()
 
@@ -594,7 +618,7 @@ func _rpc_first_player_waiting() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_first_player_choice_requested() -> void:
 	RpcLogger.log_receive("first_player_choice_requested", 0)
-	if net.is_host():
+	if not _from_authority(&"_rpc_first_player_choice_requested"):
 		return
 	client_board.first_player_choice_requested()
 
@@ -615,7 +639,7 @@ func _rpc_first_player_choice_resolved(chosen_id: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_cleanup_first_player() -> void:
 	RpcLogger.log_receive("cleanup_first_player", 0)
-	if net.is_host():
+	if not _from_authority(&"_rpc_cleanup_first_player"):
 		return
 	client_board.first_player_cleanup()
 
@@ -666,7 +690,7 @@ func _rpc_rematch_with_deck(payload_json: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_execute_rematch() -> void:
 	RpcLogger.log_receive("execute_rematch", 0)
-	if net.is_host():
+	if not _from_authority(&"_rpc_execute_rematch"):
 		return
 	client_board.rematch_executed()
 
@@ -725,6 +749,8 @@ func _rpc_submit_action(action_type: int, params_json: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_receive_state(state_bytes: PackedByteArray) -> void:
 	RpcLogger.log_receive("receive_state", state_bytes.size())
+	if not _from_authority(&"_rpc_receive_state"):
+		return
 	if state_bytes.is_empty():
 		return
 	var raw_bytes := StateCodec.unwrap_state_payload(state_bytes)
@@ -886,7 +912,7 @@ func _rpc_request_resync() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_receive_action_context(actions_json: String, playable_json: String) -> void:
 	RpcLogger.log_receive("receive_action_context", actions_json.length() + playable_json.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_receive_action_context"):
 		return
 	var parsed_actions: Variant = JSON.parse_string(actions_json)
 	var parsed_playable: Variant = _json_dict(playable_json)
@@ -913,7 +939,7 @@ func _rpc_receive_action_context(actions_json: String, playable_json: String) ->
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_receive_log(text: String) -> void:
 	RpcLogger.log_receive("receive_log", text.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_receive_log"):
 		return
 	client_board.receive_log(text)
 
@@ -936,6 +962,8 @@ func _rpc_receive_chat(_sender_player_id: int, text: String) -> void:
 ## just before the prompt RPC, so ordering is guaranteed).
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_ability_banner(card_id: String, label: String) -> void:
+	if not _from_authority(&"_rpc_ability_banner"):
+		return
 	var router: EffectUIRouter = get_node_or_null("../EffectUIRouter")
 	if router:
 		router.set_remote_banner(card_id, label)
@@ -946,7 +974,7 @@ func _rpc_ability_banner(card_id: String, label: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deck_search_requested(matching_json: String, all_json: String, prompt: String, allow_skip: bool = true) -> void:
 	RpcLogger.log_receive("deck_search_requested", matching_json.length() + all_json.length() + prompt.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_deck_search_requested"):
 		return
 	client_board.show_deck_search(_json_cards(matching_json), _json_cards(all_json), prompt, allow_skip)
 
@@ -981,7 +1009,7 @@ func _rpc_deck_search_resolved(selected_json: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deck_arrange_requested(cards_json: String, prompt: String) -> void:
 	RpcLogger.log_receive("deck_arrange_requested", cards_json.length() + prompt.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_deck_arrange_requested"):
 		return
 	client_board.show_deck_arrange(_json_cards(cards_json), prompt)
 
@@ -1026,7 +1054,7 @@ func _rpc_deck_arrange_resolved(keep_json: String, discard_json: String) -> void
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_card_select_requested(matching_json: String, all_json: String, prompt: String, min_count: int, max_count: int) -> void:
 	RpcLogger.log_receive("card_select_requested", matching_json.length() + all_json.length() + prompt.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_card_select_requested"):
 		return
 	client_board.show_card_select(_json_cards(matching_json), _json_cards(all_json), prompt, min_count, max_count)
 
@@ -1066,7 +1094,7 @@ func _rpc_card_select_resolved(selected_json: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_hand_card_selection_requested(indices_json: String, prompt: String, allow_skip: bool, source_id: String = "") -> void:
 	RpcLogger.log_receive("hand_card_selection_requested", indices_json.length() + prompt.length() + 1)
-	if net.is_host():
+	if not _from_authority(&"_rpc_hand_card_selection_requested"):
 		return
 	client_board.show_hand_card_selection(_json_int_array(indices_json), prompt, allow_skip, source_id)
 
@@ -1094,7 +1122,7 @@ func _rpc_hand_card_selection_resolved(hand_index: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_confirmation_requested(prompt: String, setting: String) -> void:
 	RpcLogger.log_receive("confirmation_requested", prompt.length() + setting.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_confirmation_requested"):
 		return
 	client_board.show_confirmation(prompt, setting)
 
@@ -1128,7 +1156,7 @@ func _rpc_send_player_name(pname: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_hand_discard_requested(discard_count: int, source_id: String = "") -> void:
 	RpcLogger.log_receive("hand_discard_requested", 4)
-	if net.is_host():
+	if not _from_authority(&"_rpc_hand_discard_requested"):
 		return
 	client_board.show_hand_discard(discard_count, source_id)
 
@@ -1167,7 +1195,7 @@ func _rpc_hand_discard_resolved(indices_json: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_zone_target_requested(target_player_id: int, zones_json: String, prompt: String, allow_skip: bool, card_id: String = "", source_id: String = "") -> void:
 	RpcLogger.log_receive("zone_target_requested", 4 + zones_json.length() + prompt.length() + 1)
-	if net.is_host():
+	if not _from_authority(&"_rpc_zone_target_requested"):
 		return
 	client_board.show_zone_target(target_player_id, _json_int_array(zones_json), prompt, allow_skip, card_id, source_id)
 
@@ -1195,7 +1223,7 @@ func _rpc_zone_target_resolved(zone_index: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_zones_target_requested(target_player_id: int, zones_json: String, count: int, up_to: bool, prompt: String, source_id: String = "", constraints_json: String = "") -> void:
 	RpcLogger.log_receive("zones_target_requested", 4 + zones_json.length() + prompt.length() + 2)
-	if net.is_host():
+	if not _from_authority(&"_rpc_zones_target_requested"):
 		return
 	client_board.show_zones_target(target_player_id, _json_int_array(zones_json), count, up_to, prompt, source_id,
 		ZoneSelectConstraints.from_json(constraints_json))
@@ -1244,7 +1272,7 @@ func _rpc_zones_target_resolved(zones_json: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_strategy_target_requested(target_player_id: int, indices_json: String, prompt: String, source_id: String = "") -> void:
 	RpcLogger.log_receive("strategy_target_requested", 4 + indices_json.length() + prompt.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_strategy_target_requested"):
 		return
 	client_board.show_strategy_target(target_player_id, _json_int_array(indices_json), prompt, source_id)
 
@@ -1268,7 +1296,7 @@ func _rpc_strategy_target_resolved(strategy_index: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_choice_requested(options_json: String, prompt: String, card_ids_json: String = "[]", source_refs_json: String = "[]") -> void:
 	RpcLogger.log_receive("choice_requested", options_json.length() + prompt.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_choice_requested"):
 		return
 	# One ref per option (an empty ref keeps the list parallel to options).
 	var source_refs: Array[Dictionary] = []
@@ -1298,7 +1326,7 @@ func _rpc_choice_resolved(index: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_monster_rankup_requested(monsters_json: String, indices_json: String, prompt: String) -> void:
 	RpcLogger.log_receive("monster_rankup_requested", monsters_json.length() + indices_json.length() + prompt.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_monster_rankup_requested"):
 		return
 	client_board.show_monster_rankup(_json_cards(monsters_json), _json_int_array(indices_json), prompt)
 
@@ -1338,7 +1366,7 @@ func _rpc_claim_win() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_cards_revealed_shown(cards_json: String, title: String) -> void:
 	RpcLogger.log_receive("cards_revealed_shown", cards_json.length() + title.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_cards_revealed_shown"):
 		return
 	var cards := _json_cards(cards_json)
 	if not cards.is_empty():
@@ -1350,7 +1378,7 @@ func _rpc_cards_revealed_shown(cards_json: String, title: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_play_cancelled(player_id: int) -> void:
 	RpcLogger.log_receive("play_cancelled", 4)
-	if net.is_host():
+	if not _from_authority(&"_rpc_play_cancelled"):
 		return
 	client_board.play_cancelled(player_id)
 
@@ -1360,7 +1388,7 @@ func _rpc_play_cancelled(player_id: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_zone_highlighted(pid: int, zone_index: int) -> void:
 	RpcLogger.log_receive("effect_zone_highlighted", 8)
-	if net.is_host():
+	if not _from_authority(&"_rpc_effect_zone_highlighted"):
 		return
 	client_board.set_zone_highlight(pid, zone_index, true)
 
@@ -1368,7 +1396,7 @@ func _rpc_effect_zone_highlighted(pid: int, zone_index: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
 	RpcLogger.log_receive("effect_zone_unhighlighted", 8)
-	if net.is_host():
+	if not _from_authority(&"_rpc_effect_zone_unhighlighted"):
 		return
 	client_board.set_zone_highlight(pid, zone_index, false)
 
@@ -1376,7 +1404,7 @@ func _rpc_effect_zone_unhighlighted(pid: int, zone_index: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_card_highlighted(pid: int, card_id: String) -> void:
 	RpcLogger.log_receive("effect_card_highlighted", 4 + card_id.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_effect_card_highlighted"):
 		return
 	client_board.set_card_highlight(pid, card_id, true)
 
@@ -1384,7 +1412,7 @@ func _rpc_effect_card_highlighted(pid: int, card_id: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_card_unhighlighted(pid: int, card_id: String) -> void:
 	RpcLogger.log_receive("effect_card_unhighlighted", 4 + card_id.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_effect_card_unhighlighted"):
 		return
 	client_board.set_card_highlight(pid, card_id, false)
 
@@ -1392,7 +1420,7 @@ func _rpc_effect_card_unhighlighted(pid: int, card_id: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_effect_stack_changed(stack_json: String) -> void:
 	RpcLogger.log_receive("effect_stack_changed", stack_json.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_effect_stack_changed"):
 		return
 	var rows: Array[Dictionary] = []
 	var parsed: Variant = JSON.parse_string(stack_json)
@@ -1413,7 +1441,7 @@ func _rpc_effect_stack_changed(stack_json: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 	RpcLogger.log_receive("receive_game_ended", 4 + reason_key.length())
-	if net.is_host():
+	if not _from_authority(&"_rpc_receive_game_ended"):
 		return
 	client_board.game_ended(winner_id, reason_key)
 
@@ -1421,6 +1449,6 @@ func _rpc_receive_game_ended(winner_id: int, reason_key: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_receive_replay(compressed: PackedByteArray) -> void:
 	RpcLogger.log_receive("receive_replay", compressed.size())
-	if net.is_host():
+	if not _from_authority(&"_rpc_receive_replay"):
 		return
 	client_board.replay_received(compressed)

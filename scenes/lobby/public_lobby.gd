@@ -359,6 +359,8 @@ func _on_match_declined() -> void:
 func _rpc_request_deck() -> void:
 	# Host returned from a bot game and may have missed our initial deck send.
 	# Re-send so the auto-start handshake can complete.
+	if not NetworkManager.from_authority(&"_rpc_request_deck"):
+		return
 	if NetworkManager.is_host():
 		return
 	_send_deck_to_host()
