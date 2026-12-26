@@ -130,7 +130,7 @@ func _build_overlay() -> void:
 	overlay = ColorRect.new()
 	overlay.color = Color(0, 0, 0, 0.75)
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	overlay.z_index = 200
+	overlay.z_index = BoardZ.RECONNECT
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.visible = false
 

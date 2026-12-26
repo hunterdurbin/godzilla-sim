@@ -13,7 +13,7 @@ var _glyph: ControllerGlyph
 
 func _ready() -> void:
 	visible = false
-	z_index = 105 # above the passive viewers (z 100) so it stays clickable
+	z_index = BoardZ.MINIMIZE_CHIP # above the passive viewers (PROMPT_OVERLAY) so it stays clickable
 	anchor_left = 0.0
 	anchor_right = 0.0
 	anchor_top = 1.0

@@ -46,6 +46,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if Engine.is_editor_hint():
 		return
+	# Set here, not in _init: this is a @tool script, so an editor save of
+	# GameBoard.tscn would write a z set in the editor into the scene (Q317).
+	z_index = BoardZ.NAV_DEBUG
 	visible = false
 	_nav = get_parent().get_node_or_null("GamepadBoardNav")
 	if _nav:
