@@ -44,3 +44,25 @@ func test_restricted_1_two_copies_is_an_error() -> void:
 func test_bulkzilla_bans_restricted_0_cards() -> void:
 	var entries := [{"card_number": "EBP03-016", "quantity": 1}]
 	assert_array(_errors("bulkzilla", entries)).has_size(1)
+
+
+func test_every_listed_id_exists() -> void:
+	for f in FormatValidator.FORMATS:
+		var pool: Dictionary = f.get("card_pool", {})
+		var ids: Array = []
+		ids.append_array(pool.get("restricted_0", []))
+		ids.append_array(pool.get("restricted_1", []))
+		for pair in pool.get("choice_restricted", []):
+			ids.append_array(pair)
+		for id in ids:
+			assert_bool(CardData.CARD_TEMPLATES.has(id)).override_failure_message("%s: unknown id %s" % [f["id"], id]).is_true()
+
+
+func test_same_named_different_cards_stay_legal() -> void:
+	# Names aren't unique: these share a name with restricted cards but are not them.
+	for id in ["EBP03-017", "EBP04-015", "EPR-020", "EPR-019"]:
+		var entries := [{"card_number": id, "quantity": 1}]
+		for format_id in ["rumble_east", "rumble_west"]:
+			if FormatValidator.is_card_valid_for_format(id, format_id):
+				assert_array(_errors(format_id, entries)).is_empty()
+				assert_dict(_invalid(format_id, entries)).is_empty()
