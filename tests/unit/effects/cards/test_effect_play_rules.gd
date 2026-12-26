@@ -180,43 +180,71 @@ func test_ebp02_055_blocks_an_effect_play(from: int,
 		.override_failure_message("EBP02-055 vs %s" % Source.keys()[from]).is_false()
 
 	# Nothing was played there (Evolve leaves its base card alone; its
-	# search still runs — test_a_refused_evolve_still_searches_and_shuffles).
+	# search and shuffle: test_a_refused_evolve_*).
 	var top: Dictionary = state.players[0].get_zone_top_card(1)
 	assert_bool(top.get("id", "") in ["", "BASE"]).is_true()
-	assert_int(input.count_calls("search_cards")).is_equal(1 if from == Source.EVOLUTION else 0)
 	assert_array(handler.legal_play_zones(0, {})).not_contains([1])
 	assert_array(handler.legal_play_zones(0, {})).contains([2])
 	assert_array(handler.legal_play_zones(0, {}, 2)).contains_exactly([3, 7])
 	_teardown(s)
 
 
-## Evolve into a zone it can't be played into still searches and shuffles
+## An Evolve into a zone it can't be played into plays nothing, but its
+## search and shuffle stay the player's to make
 ## (hunterdurbin/godzilla-sim-issue-tracker#328): 12.6.2 "山札から…交戦カードを
 ## 1 枚探して公開してよい。公開した場合、このカードをその公開したカードに
 ## 進化させる。探した場合、山札をシャッフルする" — the shuffle follows the
-## search, not the evolve. The play alone is refused (1.3.2; 5.11.1.1; Q270),
-## so the revealed card stays in the deck, which is shuffled.
-func test_a_refused_evolve_still_searches_and_shuffles(blocker: String,
-		test_parameters := [
-			["spacegodzilla"],
-			["monster_zone"],
-		]) -> void:
-	var state: GameState
-	var zone: int
-	if blocker == "spacegodzilla":
-		state = _spacegodzilla_state()
-		zone = 1  # blocked by p1's SpaceGodzilla
-	else:
-		state = States.make_state({"p0": {"monster_zone": 3}})
-		zone = 2  # p0's own monster's zone (5.11.1.1)
-	var input := ScriptedPlayerInput.new()
-	var s := _session(state, input)
-	var handler: EffectHandler = s["effect_handler"]
-	var p0: PlayerState = state.players[0]
+## search, not the evolve; a search needs no playable target (Q123/Q697
+## "Nothing will happen. Shuffle the deck and continue the game."); and the
+## player may skip it all (Q124 "…can I choose not to activate Evolution at
+## all, including the searching and shuffling of my deck? A: Yes, you may.").
+## The engine asks "search and shuffle" / "don't evolve" first; the search
+## offers nothing to pick.
+const _CHOICE_SEARCH := 0
+const _CHOICE_DECLINE := 1
+
+
+## A state where p0's zone `["zone"]` can't be played into, by `blocker`:
+##   spacegodzilla — p1's EBP02-055 (Head-to-head);
+##   monster_zone — p0's own monster's zone (5.11.1.1). The base card sits
+##     in the monster's zone, which a check timing would crush (11.3), so the
+##     state is built with allow_illegal and no check timing runs;
+##   all_together — p2's EBP02-055 at a 3-seat All Together table, on p0's
+##     turn: p2 is not the seat after p0, and its block still applies.
+func _blocked_evolve_state(blocker: String) -> Dictionary:
 	var base := Cards.battle(2, 2000, "BASE")
 	base["evolution_rank"] = 5
 	base["evolution_trait"] = EVO_TRAIT
-	p0.push_zone_card(zone, base)
+	var zone: int = 1
+	var crystals := {}
+	for i in range(3):
+		crystals[5 + i] = Real.instance(TOKEN_ID, i)
+	var space := {"current_monster": Real.instance("EBP02-055"), "monster_zone": 4,
+			"zone_cards": crystals}
+	var state: GameState
+	match blocker:
+		"spacegodzilla":
+			state = States.make_state({"p0": {"zone_cards": {zone: base}}, "p1": space})
+		"monster_zone":
+			zone = 2
+			state = States.make_state({"allow_illegal": true,
+					"p0": {"monster_zone": zone + 1, "zone_cards": {zone: base}}})
+		_:
+			state = States.make_table(3, {"p0": {"zone_cards": {zone: base}}, "p2": space})
+	return {"state": state, "zone": zone, "base": base}
+
+
+func _run_blocked_evolve(blocker: String, answer: int) -> Dictionary:
+	var built := _blocked_evolve_state(blocker)
+	var state: GameState = built["state"]
+	var zone: int = built["zone"]
+	var input := ScriptedPlayerInput.new()
+	input.answers = {"choose_option": [answer]}
+	var s := _session(state, input)
+	var handler: EffectHandler = s["effect_handler"]
+	var p0: PlayerState = state.players[0]
+	assert_bool(zone in handler.legal_play_zones(0, {})) \
+		.override_failure_message("%s: zone %d should be blocked" % [blocker, zone + 1]).is_false()
 	var target := Cards.battle(3, 3000, "TARGET", [EVO_TRAIT])
 	var filler := Cards.battle(1, 1000, "FILLER")
 	p0.main_deck.assign([filler, target])
@@ -226,14 +254,41 @@ func test_a_refused_evolve_still_searches_and_shuffles(blocker: String,
 	assert_bool(await handler.perform_evolution(0, zone)) \
 		.override_failure_message("evolve vs %s" % blocker).is_false()
 
+	assert_int(input.count_calls("choose_option")).override_failure_message(blocker).is_equal(1)
+	assert_array(p0.zones[zone]).contains_exactly([built["base"]])
+	assert_array(p0.main_deck).contains_exactly_in_any_order([filler, target])
+	return {"s": s, "input": input, "shuffles": shuffles[0]}
+
+
+func test_a_refused_evolve_searches_and_shuffles(blocker: String,
+		test_parameters := [
+			["spacegodzilla"],
+			["monster_zone"],
+			["all_together"],
+		]) -> void:
+	var run := await _run_blocked_evolve(blocker, _CHOICE_SEARCH)
+	var input: ScriptedPlayerInput = run["input"]
+
 	var searches := input.calls_of("search_cards")
 	assert_int(searches.size()).override_failure_message(blocker).is_equal(1)
 	if searches.size() == 1:  # an index error would abort the whole run
-		assert_array(searches[0]["matching"]).contains_exactly([target])
-	assert_array(p0.zones[zone]).contains_exactly([base])
-	assert_array(p0.main_deck).contains_exactly_in_any_order([filler, target])
-	assert_int(shuffles[0]).override_failure_message(blocker).is_greater_equal(1)
-	_teardown(s)
+		assert_array(searches[0]["matching"]).override_failure_message(blocker).is_empty()
+	assert_int(run["shuffles"]).override_failure_message(blocker).is_equal(1)
+	_teardown(run["s"])
+
+
+func test_a_refused_evolve_declined_does_not_search_or_shuffle(blocker: String,
+		test_parameters := [
+			["spacegodzilla"],
+			["monster_zone"],
+			["all_together"],
+		]) -> void:
+	var run := await _run_blocked_evolve(blocker, _CHOICE_DECLINE)
+	var input: ScriptedPlayerInput = run["input"]
+
+	assert_int(input.count_calls("search_cards")).override_failure_message(blocker).is_equal(0)
+	assert_int(run["shuffles"]).override_failure_message(blocker).is_equal(0)
+	_teardown(run["s"])
 
 
 # --- EBP03-051 Godzilla Jr.: stacks on Little Godzilla when played by an effect ---
