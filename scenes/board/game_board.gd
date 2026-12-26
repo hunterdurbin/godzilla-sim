@@ -873,9 +873,8 @@ func _sync_boards() -> void:
 		if seat == held:
 			continue
 		var d := displays[seat]
-		player_boards[seat].sync_to_state(d.player, d.cp_mod, d.threat_mod, d.zone_cp_mods,
-				d.strategy_cp_mods, d.zone_rank_mods, d.monster_cp_mod, d.hand_rank_mods,
-				d.hand_power_mods, d.badge_marks)
+		player_boards[seat].sync_to_state(d.player, d.cp_shares, d.threat_shares, d.zone_rank_mods,
+				d.hand_rank_mods, d.hand_power_mods)
 	if mobile.is_mobile_layout:
 		mobile.sync_cp_tray(displays)
 	layout.position_hands.call_deferred()

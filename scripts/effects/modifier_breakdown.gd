@@ -154,8 +154,8 @@ static func hand_entries(eh: EffectHandler, player_id: int, card: Dictionary) ->
 # The board shows each player's numbers as of a counter: their CP as of
 # their own counter phase (the counter they will make), their threat as of
 # the opponent's (the counter it will face) — RulesEngine.counter_numbers'
-# view. Labels, badges and zoom breakdowns all read through these, so they
-# agree in any phase or turn.
+# view. Labels, badges, chips (the Total breakdown) and zoom breakdowns all
+# read through these, so they agree in any phase or turn.
 
 
 static func in_cp_view(q: EffectQueries, pid: int, query: Callable) -> Variant:
@@ -169,53 +169,31 @@ static func in_threat_view(q: EffectQueries, pid: int, query: Callable) -> Varia
 	return q.in_counter_view(q.game_state.next_player(pid), query)
 
 
-static func counter_labels(q: EffectQueries, players: Array[PlayerState]) -> Dictionary:
-	## The board's counter numbers per player, one entry per seat each:
-	##   "cp"     — CP label modifier over the printed total (non-engaging
-	##              cards' counter power subtracted);
-	##   "threat" — threat label modifier (threat_label_mod);
-	##   "zone_cp", "strategy_cp", "monster_cp" — the CP badges.
-	## The badges sum to the label except for a non-engaging card's counter
-	## power (non_engaging_zones), which counter_numbers subtracts on top,
-	## and a battle card's "add … to your total" (EffectQueries.
-	## get_zone_total_cp_modifiers, EBP05-022), whose badge reads
-	## zone_total_cp instead. Immunity and prevention stay out. Zeros for a
-	## null `q`. Every seat of an All Together table too
-	## (hunterdurbin/godzilla-sim-issue-tracker#233): a total doesn't depend
-	## on whom it counters, so each player's CP is read against the next
-	## player, and each threat as the next player's counter will face it
-	## (in_threat_view) — at Head-to-head, the opponent both ways.
-	var seats := players.size()
-	var out := {"cp": [], "threat": [], "zone_cp": [], "strategy_cp": [], "monster_cp": []}
-	for _seat in range(seats):
-		out["cp"].append(0)
-		out["threat"].append(0)
-		out["zone_cp"].append([])
-		out["strategy_cp"].append([])
-		out["monster_cp"].append(0)
-	if not q:
-		return out
-	for pid in seats:
-		var me := players[pid]
-		var our_counter := RulesEngine.counter_numbers(q, me, players[q.game_state.next_player(pid)])
-		out["cp"][pid] = int(our_counter["total_cp"]) - me.get_total_counter_power()
-		out["threat"][pid] = threat_label_mod(q, pid)
-		var badges: Dictionary = in_cp_view(q, pid, func() -> Dictionary: return {
-			"zone_cp": q.get_zone_cp_modifiers(pid),
-			"strategy_cp": q.get_strategy_cp_modifiers(pid),
-			"monster_cp": q.get_monster_cp_modifier(pid),
-		})
-		for key in badges:
-			out[key][pid] = badges[key]
+static func board_cp(q: EffectQueries, pid: int) -> Array:
+	## `pid`'s counter power Total breakdown (TotalBreakdown.cp) in the
+	## board's CP view — the counter numbers' own (RulesEngine.counter_numbers
+	## against the next player: a total doesn't depend on whom it counters).
+	return in_cp_view(q, pid, func() -> Array: return q.totals.cp(pid))
+
+
+static func board_threat(q: EffectQueries, pid: int) -> Array:
+	## `pid`'s threat level Total breakdown (TotalBreakdown.threat) as the
+	## next player's counter will face it (in_threat_view; at Head-to-head
+	## the opponent's).
+	return in_threat_view(q, pid, func() -> Array: return q.totals.threat(pid))
+
+
+static func board_totals(q: EffectQueries, seats: int) -> Dictionary:
+	## Every seat's Total breakdowns in the board's views, {"cp": [Shares per
+	## seat], "threat": [Shares per seat]} — every seat of an All Together
+	## table too (hunterdurbin/godzilla-sim-issue-tracker#233). Each seat's
+	## labels and badges read these (MatchView.SeatDisplay); [] per seat for
+	## a null `q` (the printed totals, TotalBreakdown.printed_*_shares).
+	var out := {"cp": [], "threat": []}
+	for pid in range(seats):
+		out["cp"].append(board_cp(q, pid) if q else [])
+		out["threat"].append(board_threat(q, pid) if q else [])
 	return out
-
-
-static func threat_label_mod(q: EffectQueries, pid: int) -> int:
-	## `pid`'s threat label modifier alone — counter_labels' "threat" (the
-	## effect_threat of the opponent's counter_numbers) without the CP sum.
-	if not q:
-		return 0
-	return in_threat_view(q, pid, func() -> int: return q.get_threat_level_modifier(pid))
 
 
 static func zone_total_cp(q: EffectQueries, pid: int) -> Array:
@@ -242,7 +220,7 @@ static func build_all(eh: EffectHandler, gs: GameState, viewer_id: int,
 	## the state message for the same privacy reason.
 	var out: Dictionary = (board if not board.is_empty() else build_board(eh, gs)).duplicate()
 	var hand: Array = []
-	for pid in range(2):
+	for pid in range(gs.players.size()):
 		var hand_cards: Array = []
 		if pid == viewer_id:
 			for card in gs.players[pid].hand:
@@ -262,7 +240,7 @@ static func build_board(eh: EffectHandler, gs: GameState) -> Dictionary:
 	var threat: Array = []
 	var monster_cp: Array = []
 	var strategy_cp: Array = []
-	for pid in range(2):
+	for pid in range(gs.players.size()):
 		var player := gs.players[pid]
 		var q: EffectQueries = eh.queries
 		field_rank.append(q.get_field_rank_breakdown(pid))

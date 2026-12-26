@@ -3,8 +3,8 @@ extends GdUnitTestSuite
 ## PlayerBoard's badge for a battle card's "add … counter power to your
 ## total" (EBP05-022 / -060 / -064; EffectQueries.get_zone_total_cp_modifiers):
 ## a TotalCPBadge on the card, plus a line naming it on the CP total label's
-## tooltip. The bonus reaches sync_to_state through badge_marks
-## ("zone_total_cp"), on host and client alike.
+## tooltip. The bonus reaches sync_to_state as its own Share of the CP
+## Total breakdown (TotalBreakdown.KIND_CP_TOTAL), on host and client alike.
 
 const States := preload("res://tests/fixtures/states.gd")
 const Real := preload("res://tests/fixtures/real_cards.gd")
@@ -23,7 +23,14 @@ func _player() -> PlayerState:
 
 
 func _sync(board: Control, player: PlayerState, total: Array) -> void:
-	board.sync_to_state(player, int(total[2]), 0, [], [], [], 0, [], [], {"zone_total_cp": total})
+	var card := player.get_zone_top_card(2)
+	var shares: Array = [TotalBreakdown.make(BoardLocation.zone(0, 2), TotalBreakdown.KIND_CP, card,
+			int(card.get("counter_power", 0)), [])]
+	if int(total[2]) != 0:
+		var entries: Array = []
+		ModifierBreakdown.append(entries, "cp_total", int(total[2]), card, 2, 0, BoardLocation.zone(0, 2))
+		shares.append(TotalBreakdown.make(BoardLocation.zone(0, 2), TotalBreakdown.KIND_CP_TOTAL, card, 0, entries))
+	board.sync_to_state(player, shares)
 
 
 func test_total_bonus_badges_its_card_and_names_it_on_the_total() -> void:

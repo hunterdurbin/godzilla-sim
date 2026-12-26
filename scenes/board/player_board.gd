@@ -152,6 +152,11 @@ var threat_label: Label
 ## CP label tooltip naming the cards left out of the total (5.16.1) and the
 ## cards adding to it (EBP05-022), set by _sync_zones for _sync_info.
 var _cp_total_tip: String = ""
+## The seat's Total breakdowns as last synced (sync_to_state: the engine's
+## Shares, or the printed totals): the labels' sums, the badges' and the
+## chips' source.
+var _cp_shares: Array = []
+var _threat_shares: Array = []
 
 # Card-based info displays
 var _deck_display: Control = null
@@ -1010,23 +1015,31 @@ func apply_monster_gradient(monster_data: Dictionary) -> void:
 
 
 ## Sync the entire board display to match a PlayerState.
-## badge_marks: {"zone_cp": Array (8 per-zone resolved "counter power X"
-## values, -1 = not variable), "threat": int (resolved "threat level X",
-## -1 = not variable), "zone_no_engage": Array (8 per-zone bools)} — cards
-## whose printed stat is a variable X show the resolved base as a plain value
-## instead of a "+N" modifier badge; a card that does not engage (5.16.1)
-## shows its counter power greyed out, with a tooltip on it and on the CP
-## total it is left out of. "zone_total_cp": Array (8 per-zone "add …
-## counter power to your total" bonuses, EBP05-022) — a TotalCPBadge on the
-## card and a line naming it on the CP total's tooltip.
-func sync_to_state(player_state: PlayerState, cp_modifier: int = 0, threat_modifier: int = 0, zone_cp_mods: Array = [], strategy_cp_mods: Array = [], zone_rank_mods: Array = [], monster_cp_mod: int = 0, hand_rank_mods: Array = [], hand_power_mods: Array = [], badge_marks: Dictionary = {}) -> void:
-	_sync_zones(player_state, zone_cp_mods, zone_rank_mods, badge_marks.get("zone_cp", []),
-			badge_marks.get("zone_no_engage", []), badge_marks.get("zone_total_cp", []))
-	_sync_strategy_zones(player_state, strategy_cp_mods)
-	_sync_monster(player_state, threat_modifier, monster_cp_mod, int(badge_marks.get("threat", -1)))
+## cp_shares / threat_shares: the seat's Total breakdowns (TotalBreakdown
+## Shares, MatchView.SeatDisplay) — [] shows the printed totals
+## (MatchView.shown_shares). The labels sum them; the CP / threat badges read
+## them: a card's CP modifier, a variable printed base ("counter power /
+## threat level X") as a plain value instead of a "+N" badge, a card that
+## does not engage (5.16.1) with its counter power greyed out and a tooltip
+## on it and on the CP total it is left out of, and a battle card's "add …
+## counter power to your total" (EBP05-022) as a TotalCPBadge on the card
+## and a line naming it on the CP total's tooltip.
+func sync_to_state(player_state: PlayerState, cp_shares: Array = [], threat_shares: Array = [], zone_rank_mods: Array = [], hand_rank_mods: Array = [], hand_power_mods: Array = []) -> void:
+	_cp_shares = MatchView.shown_shares(cp_shares, player_state, false)
+	_threat_shares = MatchView.shown_shares(threat_shares, player_state, true)
+	var seat: int = player_state.player_id
+	var zone_var_bases: Array[int] = []
+	for i in range(8):
+		zone_var_bases.append(TotalBreakdown.variable_base(_cp_shares, BoardLocation.zone(seat, i), "cp_var_base"))
+	_sync_zones(player_state, TotalBreakdown.zone_cp_mods(_cp_shares), zone_rank_mods, zone_var_bases,
+			TotalBreakdown.non_engaging_zones(_cp_shares), TotalBreakdown.zone_bonuses(_cp_shares))
+	_sync_strategy_zones(player_state, TotalBreakdown.strategy_cp_mods(_cp_shares, player_state.strategy_zones.size()))
+	var threat_mod: int = TotalBreakdown.sum(_threat_shares) - TotalBreakdown.printed_threat(_threat_shares)
+	_sync_monster(player_state, threat_mod, TotalBreakdown.monster_cp_mod(_cp_shares),
+			TotalBreakdown.variable_base(_threat_shares, BoardLocation.monster(seat), "threat_var_base"))
 	_sync_hand(player_state)
 	_sync_hand_badges(player_state, hand_rank_mods, hand_power_mods)
-	_sync_info(player_state, cp_modifier, threat_modifier)
+	_sync_info(player_state)
 	_render_field_holds()
 
 
@@ -1334,7 +1347,7 @@ func _hand_set_matches(visual_cards: Array[Control], state_hand: Array) -> bool:
 	return visual_counts == state_counts
 
 
-func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int = 0) -> void:
+func _sync_info(state: PlayerState) -> void:
 	_deck_size = state.main_deck.size()
 	_render_deck()
 
@@ -1350,14 +1363,12 @@ func _sync_info(state: PlayerState, cp_modifier: int = 0, threat_modifier: int =
 		_monster_deck_card_backs[i].visible = i < monster_visible
 
 	if cp_label:
-		var total_cp: int = state.get_total_counter_power() + cp_modifier
-		_set_label_autofit(cp_label, NumberFormat.thousands(total_cp))
+		_set_label_autofit(cp_label, NumberFormat.thousands(TotalBreakdown.sum(_cp_shares)))
 		cp_label.tooltip_text = _cp_total_tip
 		cp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE if _cp_total_tip.is_empty() \
 				else Control.MOUSE_FILTER_PASS
 	if threat_label:
-		var total_threat: int = state.get_threat_level() + threat_modifier
-		_set_label_autofit(threat_label, NumberFormat.thousands(total_threat))
+		_set_label_autofit(threat_label, NumberFormat.thousands(TotalBreakdown.sum(_threat_shares)))
 
 
 ## Discard: the top card face up and the count badge, as its flight place
